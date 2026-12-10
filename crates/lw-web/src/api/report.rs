@@ -152,9 +152,18 @@ pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> Ca
             unique_seen_max: l.unique_seen_max,
         }),
         kept_from: rep.kept_from,
+        marks: None,
     };
     response.set_headline(live_verdict.headline(&basis));
     CachedReport { response, basis }
+}
+
+/// [`build_report`] with the marks of the session in `dir` (task 0428), without their notes.
+fn build_with_marks(rep: Report, dir: &Path, id: String, live_verdict: Monitor) -> CachedReport {
+    let marks: Vec<_> = session::evidence::marks::mark_rows(dir, &rep).into_iter().map(|m| m.without_note()).collect();
+    let mut built = build_report(rep, id, live_verdict);
+    built.response.marks = (!marks.is_empty()).then_some(marks);
+    built
 }
 
 /// Whether `id` is the session that the monitor writes now, and where its folder is.
@@ -179,14 +188,20 @@ pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> R
 }
 
 pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQuery>) -> ApiResult {
+    let (built, live_verdict) = built_report(&st, q.session).await?;
+    Ok(built.json(live_verdict))
+}
+
+/// The built report of `session` (the running one when `None`) and the live verdict to put on it.
+pub(super) async fn built_report(st: &AppState, session: Option<String>) -> Result<(Arc<CachedReport>, Monitor), ApiError> {
     let monitor_verdict = st.live.read(|s| Monitor { verdict: s.verdict });
-    let (id, dir) = resolve_report_target(&st, q.session)?;
+    let (id, dir) = resolve_report_target(st, session)?;
     let Some(dir) = dir else {
         // The running session before its first file, or no session at all.
-        return Ok(build_report(Report::default(), id, monitor_verdict).json(monitor_verdict));
+        return Ok((Arc::new(build_report(Report::default(), id, monitor_verdict)), monitor_verdict));
     };
     // The running session is read incrementally; any other session is read whole and cached by file state.
-    let running = running_dir(&st).map(|(_, d)| d);
+    let running = running_dir(st).map(|(_, d)| d);
     let is_running = running.as_ref() == Some(&dir);
     // The verdict of the monitor says how the running session is now. It does not describe a session
     // that is over, so an old session gets the headline of its own data, as in the CLI.
@@ -195,21 +210,22 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
     let fresh_key = dir.display().to_string();
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
     if let Some(hit) = hit {
-        return Ok(hit.json(live_verdict));
+        return Ok((hit, live_verdict));
     }
     // One analysis at a time: viewers that arrive while it runs wait and then hit the cache.
-    let build = build_permit(&st).await?;
+    let build = build_permit(st).await?;
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_fresh(&fresh_key);
     if let Some(hit) = hit {
-        return Ok(hit.json(live_verdict));
+        return Ok((hit, live_verdict));
     }
     let cache = st.reports.clone();
     let running_slot = st.running.clone();
     let index = st.index.clone();
-    let rep = blocking_build(&st, build, move || {
+    let rep = blocking_build(st, build, move || {
         if is_running {
             // The files change every few seconds: no file-state key, only the short reuse window.
-            let built = Arc::new(build_report(analyze_report(&running_slot, &dir, running.as_deref())?, id, live_verdict));
+            let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
+            let built = Arc::new(build_with_marks(rep, &dir, id, live_verdict));
             cache.lock().unwrap_or_else(|e| e.into_inner()).put_fresh(fresh_key, built.clone());
             return Ok::<_, anyhow::Error>(built);
         }
@@ -223,7 +239,7 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
                 let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
                 // The session list gives this number from now on (task 0261).
                 index.lock().unwrap_or_else(|e| e.into_inner()).note_report(&id, stamp, ListedNumbers::of(&rep));
-                let built = Arc::new(build_report(rep, id, live_verdict));
+                let built = Arc::new(build_with_marks(rep, &dir, id, live_verdict));
                 c = cache.lock().unwrap_or_else(|e| e.into_inner());
                 c.put(key, built.clone());
                 built
@@ -234,7 +250,7 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
     })
     .await?
     .map_err(internal)?;
-    Ok(rep.json(live_verdict))
+    Ok((rep, live_verdict))
 }
 
 #[derive(Deserialize)]

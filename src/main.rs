@@ -156,6 +156,15 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = cli::evidence::Format::Text)]
         format: cli::evidence::Format,
     },
+    /// Mark "bad now": the running service records the time and keeps the evidence around it.
+    Mark {
+        /// A short note, at most 200 characters; only the admin pack shows it.
+        #[arg(long)]
+        note: Option<String>,
+        /// The problem started this many seconds ago (0 to 3600).
+        #[arg(long, default_value_t = 0)]
+        ago: u32,
+    },
 }
 
 #[derive(Subcommand)]
@@ -305,6 +314,10 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg.web),
         Cmd::Level { level, hours, off } => cli::level::main(&cfg, config, &cli::level::Opts { level, hours, off }),
         Cmd::Evidence { session, key, format } => cli::evidence::main(&cfg, session, key, format),
+        Cmd::Mark { note, ago } => {
+            let (cfg, _) = cli::level::resolve(&cfg, config, std::path::Path::new(cli::level::DEFAULT_CONFIG))?;
+            cli::mark::main(&cfg.data_dir, cli::mark::Opts { note, ago_s: ago })
+        }
         Cmd::Sessions => {
             for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
                 let done = if dir.join("summary.json").exists() { "done" } else { "open" };

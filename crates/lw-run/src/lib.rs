@@ -494,3 +494,5 @@ pub mod level_task;
 // Task 0429: the opt-in statistics digest.
 mod digest_task;
 pub use digest_task::{DigestBuilder, DigestPeriod, install_digest_builder};
+// Task 0428: the one intake of marks.
+pub mod mark_intake;

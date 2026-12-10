@@ -80,6 +80,7 @@ pub fn render_short_text(pack: &SupportPack) -> String {
     }
 
     s.push_str(&evidence);
+    s.push_str(&crate::marks::short(pack)); // task 0428
 
     if let Some(m) = pack.methodology.first() {
         let _ = write!(s, "\n{m}");
@@ -188,6 +189,7 @@ pub fn render_markdown(pack: &SupportPack) -> String {
 
     md_incidents(&mut s, pack);
     evidence::markdown(&mut s, pack);
+    crate::marks::markdown(&mut s, pack); // task 0428
 
     if !pack.security_notes.is_empty() {
         let _ = writeln!(s);
@@ -297,6 +299,7 @@ th {{ background: var(--card); font-weight: 600; }}
 
     html_incidents(&mut s, pack);
     evidence::html(&mut s, pack);
+    crate::marks::html(&mut s, pack); // task 0428
     html_list(&mut s, h.security, &pack.security_notes);
     html_list(&mut s, h.free_notes, &pack.free_text_notes);
 
@@ -304,11 +307,11 @@ th {{ background: var(--card); font-weight: 600; }}
     s
 }
 
-fn md_cell(s: &str) -> String {
+pub(crate) fn md_cell(s: &str) -> String {
     s.replace('|', "\\|").replace(['\n', '\r'], " ")
 }
 
-fn html_esc(s: &str) -> String {
+pub(crate) fn html_esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         match ch {

@@ -138,6 +138,11 @@ pub(crate) struct ReportResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub kept_from: Option<DateTime<Utc>>,
+    /// The marks "bad now" of the session and what linkwatch saw at each (task 0428). Never the
+    /// note: the cache serves every reader; the owner reads notes from `GET /api/marks`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub marks: Option<Vec<crate::session::evidence::marks::MarkRow>>,
 }
 
 impl ReportResponse {

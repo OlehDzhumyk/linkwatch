@@ -389,6 +389,8 @@ mod guest_tests;
 #[cfg(test)]
 mod guest_trace_tests; // task 0483 f1
 #[cfg(test)]
+mod mark_tests; // task 0428
+#[cfg(test)]
 mod pairing_route_tests;
 #[cfg(test)]
 mod pairing_tests;

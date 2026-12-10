@@ -134,16 +134,23 @@ fn start_words(t: DateTime<Utc>) -> String {
 /// The line of `m` in `lang`, for a text surface (the support pack, the CLI). The web UI
 /// translates `m.msg` by its code; the same words are in `locale_uk.ts` (`m.mk_*`).
 pub fn line(m: &MarkMatch, lang: Lang) -> String {
+    code_line(&m.msg, lang)
+}
+
+/// [`line`] from the stored message alone (its code `mk_*` and its arguments): a row that was
+/// sent or kept as JSON has no [`MarkOutcome`] any more.
+pub fn code_line(msg: &Msg, lang: Lang) -> String {
     if lang == Lang::En {
-        return m.msg.text.clone();
+        return msg.text.clone();
     }
-    let arg = |k: &str| m.msg.args.get(k).cloned().unwrap_or_default();
-    match m.outcome {
-        MarkOutcome::NotMeasured => "linkwatch не вимірював у цей час.".to_owned(),
-        MarkOutcome::CanaryNotHealthy(_) => format!("linkwatch не може оцінити цей час: канарка не в нормі ({}).", arg("reason")),
-        MarkOutcome::InIncident => format!("Цей час усередині інциденту {}, {}.", arg("start"), arg("place")),
-        MarkOutcome::NearBad(_) => format!("linkwatch бачив короткий збій за {} с від цього часу.", arg("n")),
-        MarkOutcome::NoFault => "linkwatch не бачив збою в цей час.".to_owned(),
+    let arg = |k: &str| msg.args.get(k).cloned().unwrap_or_default();
+    match msg.code.as_str() {
+        "mk_not_measured" => "linkwatch не вимірював у цей час.".to_owned(),
+        "mk_canary_not_healthy" => format!("linkwatch не може оцінити цей час: канарка не в нормі ({}).", arg("reason")),
+        "mk_in_incident" => format!("Цей час усередині інциденту {}, {}.", arg("start"), arg("place")),
+        "mk_near_bad" => format!("linkwatch бачив короткий збій за {} с від цього часу.", arg("n")),
+        "mk_no_fault" => "linkwatch не бачив збою в цей час.".to_owned(),
+        _ => msg.text.clone(),
     }
 }
 

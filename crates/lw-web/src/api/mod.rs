@@ -19,6 +19,7 @@ mod level; // task 0431
 mod limits;
 mod live;
 mod live_stream;
+mod marks; // task 0428
 mod pair;
 mod report;
 mod report_cache;
@@ -99,6 +100,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/credentials/revoke", post(credentials_revoke).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/start-check", post(crate::start_check::post).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/level", get(level::level_get).post(level::level_post).layer(DefaultBodyLimit::max(level::LEVEL_BODY_LIMIT)))
+        .route("/api/mark", post(marks::mark_post).layer(DefaultBodyLimit::max(marks::MARK_BODY_LIMIT)))
+        .route("/api/marks", get(marks::marks_get))
         .merge(router_audit_routes())
         .merge(cve_routes())
 }

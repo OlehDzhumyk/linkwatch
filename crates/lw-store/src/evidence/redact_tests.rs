@@ -33,7 +33,10 @@ const TRACE_ISP_HOP: [u8; 4] = [203, 0, 113, 50];
 const TRACE_PUBLIC: [[u8; 4]; 2] = [[62, 40, 112, 7], [62, 40, 112, 9]];
 const TRACE_PRIVATE: [u8; 4] = [10, 77, 0, 5];
 const TRACE_CGNAT: [u8; 4] = [100, 77, 0, 5];
-const PLANTED: [&str; 18] = [
+/// Task 0428: the note of a mark is person text.
+const MARK_NOTE: &str = "PlantedMarkNote";
+const PLANTED: [&str; 19] = [
+    MARK_NOTE,
     SSID,
     OWN_BSSID,
     NEIGHBOUR_SSID,
@@ -110,6 +113,13 @@ fn planted_records(at: DateTime<Utc>, i: i64) -> Vec<Record> {
         }));
     }
     match i {
+        5 => v.push(Record::Event(EventKind::Mark(crate::model::Mark {
+            id: "m-20260301T120005Z-0001".into(),
+            at,
+            source: crate::model::MarkSource::Web,
+            note: Some(MARK_NOTE.into()),
+            late: false,
+        }))),
         -100 => v.push(Record::Event(EventKind::Note { text: ISP_HOP_NOTE.into() })),
         -50 => v.push(Record::Event(EventKind::DhcpLease(DhcpLeaseEvent {
             iface: "wlo1".into(),
@@ -227,7 +237,17 @@ fn no_planted_private_item_reaches_the_bundle_or_the_index() {
             assert!(!text.contains(p), "{p:?} is in the written text");
         }
     }
-    for role in ["\"ap1\"", "\"nb1\"", "\"self\"", "\"gateway\"", "\"dns_router\"", "\"public\"", "\"note\"", "\"wlo1\""] {
+    for role in [
+        "\"ap1\"",
+        "\"nb1\"",
+        "\"self\"",
+        "\"gateway\"",
+        "\"dns_router\"",
+        "\"public\"",
+        "\"note\"",
+        "\"wlo1\"",
+        "\"m-20260301T120005Z-0001\"",
+    ] {
         assert!(bundle.contains(role), "{role} stands in place of the private item");
     }
     // Task 0226 (spec path-trace §6.1): the trace keeps its classes; public hops are `pubN` in order
