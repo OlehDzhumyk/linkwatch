@@ -27,6 +27,19 @@ redaction prints addresses the trace calls not global. Kind: privacy. Model: Opu
 
 - [x] 0462 r1 f6: IPv6 address fields of samples and `link_change` are hidden from guests by one rule that fails closed (one struct cleared as a whole, or a test that serializes a guest `/api/status` with every `Ipv6Addr` field set and finds no address).
 
+- [x] Review r1 (2026-12-10) f1-f7: the cut aggregates hold the alias; the layer per path and the
+  pack match join a MAC-form path by alias, a crash entry keeps the stored names; a guest gets no
+  ISP hop, SSID, BSSID, router model or DNS server (`/api/status`, `/api/scan`, `/api/live`,
+  events); a lease role `reserved`; one MAC-form rule in lw-sense; the lease test literal.
+
+## Decisions (coordinator, owner may revert)
+
+- r1 f4: strip now. A guest gets no Wi-Fi `ssid`/`bssid`, scan SSIDs/BSSIDs, router `model` or
+  `sample.dns.server`.
+- r1 f5: a new lease role `reserved` (no address stored) for an address that is neither global
+  nor of a LAN.
+- r1 f8: dropped (the guest copy and compare per envelope stays).
+
 ## How to check
 
 `ak check fast`; full CI (`FULL=1 ak ci remote`).
