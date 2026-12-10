@@ -25,6 +25,9 @@ fn with(l: Ladder, level: EvidenceLevel) -> Ladder {
     Ladder { level, ..l }
 }
 
+/// [case, incidents, ladder, accepted, the step (None: no item)]
+type Row = (&'static str, Vec<PastIncident>, Ladder, &'static [&'static str], Option<Step>);
+
 #[test]
 fn the_cases_of_the_brief() {
     use BlindCause::{BusyChannel, ClockUnsynced, IspHopUnknown, MonitorGap, ObserverPolluted, WeakSignal};
@@ -40,8 +43,7 @@ fn the_cases_of_the_brief() {
         inc(2, Attribution::Network, &[BusyChannel]),
         inc(3, Attribution::Network, &[BusyChannel]),
     ];
-    // [case, incidents, ladder, accepted, the step (None: no item)]
-    let rows: [(&str, Vec<PastIncident>, Ladder, &[&str], Option<Step>); 16] = [
+    let rows: [Row; 16] = [
         ("reject 1: 3 in 7 days, same blind, cable path present", three_busy.clone(), BOTH, &[], Some(Step::Diagnose)),
         ("reject 1: 2 incidents give none", blinded(&[1, 2], BusyChannel), BOTH, &[], None),
         (
