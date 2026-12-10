@@ -74,13 +74,14 @@ mod tests {
         assert_eq!(top.code, "escalate_diagnose");
         assert_eq!(
             top.evidence,
-            "3 incidents in 7 days ended inconclusive, hidden by busy_channel: 2026-03-02 08:00 UTC, 2026-03-02 12:00 UTC, \
+            "3 incidents in 7 days ended inconclusive, hidden by a busy Wi-Fi channel (busy_channel): 2026-03-02 08:00 UTC, 2026-03-02 12:00 UTC, \
              2026-03-02 20:00 UTC (threshold: fewer than 3 incidents in 7 days end inconclusive with the same blind)"
         );
         assert_eq!(top.fix, "raise the evidence level: sudo linkwatch level diagnose, then restart the service");
         let uk = assess_in(&[line.localized(Lang::Uk)], &cfg(&[]), Lang::Uk).top.expect("uk");
         assert_eq!(uk.code, "escalate_diagnose");
         assert!(uk.evidence.starts_with("інцидентів за 7 днів, які не вдалося віднести до причини: 3;"), "{}", uk.evidence);
+        assert!(uk.evidence.contains("умова «зайнятий канал Wi-Fi» (busy_channel)"), "words, not only the code: {}", uk.evidence);
         assert!(line_at(&cfg(&[]), at("2026-03-09T10:00:00Z")).is_none(), "2 incidents give none");
         // Accepted: the rule skips the code; with both accepted there is no line at all.
         let deep = line_at(&cfg(&["escalate_diagnose"]), next_day).expect("deep is due");
