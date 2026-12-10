@@ -42,7 +42,7 @@ mod tz;
 use crate::classify::median;
 use crate::model::*;
 use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
-pub use coverage::coverage_limits;
+pub use coverage::{Coverage, coverage_limits, coverage_msg};
 pub use engine::Analyzer;
 pub use export::{ReportWithHeadline, analysis_text, with_headline};
 pub(crate) use markdown::snake;
@@ -62,11 +62,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 pub(crate) use tz::utc;
 pub use tz::{session_tz, zone_label};
-
-/// Markdown table cells must not contain `|` or line breaks.
-fn cell(s: &str) -> String {
-    s.replace('|', "\\|").replace(['\n', '\r'], " ")
-}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Episode {
@@ -264,6 +259,9 @@ pub struct IfaceReport {
     /// The longest unbroken run of such ticks, in seconds.
     #[serde(default, skip_serializing_if = "is_zero_f64")]
     pub degraded_longest_s: f64,
+    /// The measured and the not-measured time of the path (task 0470).
+    #[serde(default)]
+    pub coverage: Coverage,
 }
 
 impl IfaceReport {

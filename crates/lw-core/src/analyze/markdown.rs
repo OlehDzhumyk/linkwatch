@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// Markdown table cells must not contain `|` or line breaks.
+fn cell(s: &str) -> String {
+    s.replace('|', "\\|").replace(['\n', '\r'], " ")
+}
+
 /// Markdown rendering for people and for handing to an assistant.
 pub fn to_markdown(r: &Report) -> String {
     use std::fmt::Write;
@@ -17,6 +22,7 @@ pub fn to_markdown(r: &Report) -> String {
             let _ = writeln!(s, "- {x}");
         }
     }
+    let _ = write!(s, "\n{}", super::coverage::md_section(r));
     bands_section(&mut s, r);
     outages_section(&mut s, r);
     observer_section(&mut s, r);

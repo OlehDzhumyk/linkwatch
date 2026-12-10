@@ -23,7 +23,7 @@ pub use ask_times::{AskEvidence, AskTimes, OutagePaths};
 pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_scope_only};
 pub use dns_causes::DnsCauses;
 pub use evening::EveningSigns;
-pub use faults::{FaultRules, is_healthy_wired};
+pub use faults::{FaultRules, is_healthy_wired, shows_healthy_wired};
 pub use layers::{LayerIncidents, counted_episodes, counted_sessions, every_point_polluted, only_polluted_measured};
 pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, measured_hours, readiness};
@@ -45,7 +45,7 @@ pub struct RuleFacts {
     /// A counted session measured a wired path.
     pub counted_wired: bool,
     pub has_wifi: bool,
-    /// Every wired path of the counted sessions is healthy ([`is_healthy_wired`]). True when they
+    /// Every wired path of the counted sessions shows a healthy line ([`shows_healthy_wired`]). True when they
     /// have none.
     pub all_wired_healthy: bool,
     /// One session measured a wired and a Wi-Fi path.

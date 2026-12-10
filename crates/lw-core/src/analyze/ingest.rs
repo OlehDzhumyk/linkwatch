@@ -9,7 +9,7 @@ use super::engine::{HostAcc, IfAcc, local_hour};
 use super::stages::dns_tally::DnsQuery;
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::{DnsServerCount, wifi_band};
-use crate::classify::{WindowTick, discounted, has_link, is_bad, is_no_link_tick};
+use crate::classify::{TickClass, WindowTick, discounted, has_link, is_bad, tick_class};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
@@ -186,7 +186,8 @@ impl Ingested {
         let linked_in_run = record_link(&mut a.link, run, ts, s);
         let (own, loss_window) = own_activity(a, run, ts, s, opts.window_ticks);
         record_dns(&mut self.dns_servers, s, discounted(own.any(), host_late));
-        let no_link = is_no_link_tick(s.role, s.state, linked_in_run);
+        let class = tick_class(s.role, s.state, linked_in_run);
+        let no_link = class == TickClass::NoLink;
         let bad = is_bad(s.state);
         // The analyzer's copy of the classifier's loss window, with the heavy ticks marked (tasks
         // 0358, 0372; ANALYSIS-MAP D5). Every tick enters it, also one without link. While it
@@ -200,8 +201,7 @@ impl Ingested {
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);
             return;
         }
-        a.link.ticks += 1;
-        record_coverage(a, ts, tick, gap);
+        record_coverage(a, ts, tick, gap, class);
         a.own.overrun_ticks += u64::from(s.overrun);
         let band = band_of(a, s);
         let load = TickLoad { own: own.any(), host_late, heavy, in_window };
@@ -251,7 +251,7 @@ struct TickLoad {
 }
 
 /// The link part of one tick at `ts`: role, carrier, and the run in which the path had link.
-/// Returns whether the path had link in this run (`is_no_link_tick`).
+/// Returns whether the path had link in this run (`classify::tick_class`).
 fn record_link(l: &mut super::accs::LinkAcc, run: &str, ts: DateTime<Utc>, s: &Sample) -> bool {
     l.role = Some(s.role);
     if s.link.carrier {

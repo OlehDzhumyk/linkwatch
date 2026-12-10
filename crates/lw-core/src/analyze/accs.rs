@@ -64,10 +64,12 @@ pub(super) fn parts<'a, T>(ifs: &'a BTreeMap<String, IfAcc>, f: impl Fn(&'a IfAc
 #[derive(Default)]
 pub(super) struct LinkAcc {
     pub(super) role: Option<IfaceRole>,
-    /// Ticks with link and address.
+    /// Measured ticks (`classify::tick_class`): with link and address and a probe result.
     pub(super) ticks: u64,
     pub(super) bad_ticks: u64,
     pub(super) no_link_ticks: u64,
+    /// Ticks with link but without a probe result (task 0470): not measured.
+    pub(super) no_result_ticks: u64,
     /// Merged intervals without link or address, each with the last time the path had carrier
     /// in this run up to the end of the interval (`None`: never before; such a path takes no part in the
     /// cross-path verdict, see `classify::takes_part_in_verdict`).

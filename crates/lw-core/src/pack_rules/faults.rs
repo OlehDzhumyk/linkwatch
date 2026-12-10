@@ -1,6 +1,7 @@
 //! Which fault the evidence of a pack shows.
 
 use super::{RuleFacts, limits};
+use crate::analyze::IfaceReport;
 use crate::compare::{CompareReport, CorrelatedKind, NetworkMatch};
 use crate::limits::{is_high_retry_rate, is_weak_signal};
 use crate::model::Verdict;
@@ -9,6 +10,13 @@ use crate::model::Verdict;
 #[must_use]
 pub fn is_healthy_wired(availability_pct: f64) -> bool {
     availability_pct >= limits::HEALTHY_WIRED_PCT
+}
+
+/// Whether a wired path of a report shows a healthy line: healthy ([`is_healthy_wired`]) and
+/// measured for at least [`limits::COVERAGE_MIN_CLAIM_PCT`] of the session (task 0470).
+#[must_use]
+pub fn shows_healthy_wired(iface: &IfaceReport) -> bool {
+    is_healthy_wired(iface.availability_pct) && iface.coverage.measured_pct() >= limits::COVERAGE_MIN_CLAIM_PCT
 }
 
 /// The fault rules of a pack, judged from its facts and the comparison of its sessions.
@@ -64,6 +72,30 @@ impl FaultRules {
             wifi_only_fault,
             load_only_fault,
             concurrent_observers,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analyze::Coverage;
+
+    #[test]
+    fn a_healthy_line_needs_half_of_the_session_measured() {
+        let path = |pct: f64, measured_s: u64| IfaceReport {
+            availability_pct: pct,
+            coverage: Coverage { span_s: 100, measured_s, no_link_s: 100 - measured_s, ..Default::default() },
+            ..Default::default()
+        };
+        let rows = [
+            ("healthy, fully measured", 100.0, 100, true),
+            ("healthy, half measured", 100.0, 50, true),
+            ("healthy, 49 % measured", 100.0, 49, false),
+            ("not healthy, fully measured", 99.0, 100, false),
+        ];
+        for (name, pct, measured, want) in rows {
+            assert_eq!(shows_healthy_wired(&path(pct, measured)), want, "{name}");
         }
     }
 }
