@@ -428,9 +428,10 @@ async fn the_listener_closes_at_the_stop_signal() {
     // The server accepts in order: this answer comes after it took the open connection.
     assert_eq!(get(addr, "/api/status").await.0, 200);
     let _ = stop.send(());
-    // The stop goes through a few tasks; each try gives them a turn. 200 tries take milliseconds.
+    // The stop goes through a few tasks; each try gives them a turn. Fewer tries than the listen
+    // backlog (128 on the CI host): an open listener with a full queue refuses too.
     let mut refused = false;
-    for _ in 0..200 {
+    for _ in 0..50 {
         refused = tokio::net::TcpStream::connect(addr).await.is_err();
         if refused {
             break;
