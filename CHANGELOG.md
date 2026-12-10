@@ -535,6 +535,13 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **Review follow-ups of 0261, 0476, 0152 and 0477 (task 0478):** the one-path router caveat in
+  an incident row of the support pack no longer takes one of the 3 evidence details (a third
+  context message or a DOCSIS note was dropped). A right token on `/pair` keeps `lang` in the
+  redirect, so the pairing page stays in that language. `docs/LIMITS.md` says why the report of
+  one session and a pack of 2+ sessions can name a different cause for a one-path outage. Tests:
+  the F4 slow client uses a small receive buffer, the F2 HTML sink list is longer, and typos skips
+  the generated `pack-hashes.txt` files.
 - **Journal reader: no host fault lost (task 0476):** after a hot add the reader opens again only
   after a poll that reached the tail, so a firmware restart in an unread backlog is still read.
   The repeat window is fixed: a crash loop gives a fact and a `driver_reset` each 10 s, not only

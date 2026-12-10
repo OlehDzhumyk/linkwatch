@@ -302,6 +302,8 @@ fn the_templates_give_typed_parts_only() {
 /// A journal file that cannot be read next to one that can: an idle poll still waits, so the
 /// caller's loop does not spin. Polls of 100 ms in 1 s are about 10; a spin is thousands. Each
 /// step there opens and scans every file again: after the first poll, one step a poll.
+/// As root (local Docker) `chmod 000` does not close the file: the test then checks only the idle
+/// back-off, which must hold for root too (0476 r1 f1).
 #[test]
 fn an_idle_poll_waits_also_beside_a_file_that_cannot_be_read() {
     use std::os::unix::fs::PermissionsExt;
@@ -336,12 +338,15 @@ fn an_idle_poll_waits_also_beside_a_file_that_cannot_be_read() {
     assert!(steps.iter().skip(1).all(|&n| n <= 1), "library steps a poll: {steps:?}");
 }
 
-/// A scan that reads nothing is not a wait, also when it takes longer than the step wait (300 ms of
-/// many archived files, with a 250 ms step): beside a file that cannot be read, the reader backs off
-/// to one scan a poll (0474 r2 f4). A step wait of zero makes every scan longer than its wait; the
-/// test counts steps, not time.
+/// An empty step is an empty step for any step wait: beside a file that cannot be read, the reader
+/// backs off to one scan a poll (0474 r2 f4: a slow scan of many files once did not count). The
+/// zero sets only `Reader::step`, the reader's own class and sleep; the library wait that the
+/// reader got at open stays. So no scan here is really longer than its wait: the test fails only
+/// on a rule that classes a step by `elapsed < step`. It counts steps, not time.
+/// As root (local Docker) `chmod 000` does not close the file: the test then checks only the idle
+/// back-off, which must hold for root too (0476 r1 f1).
 #[test]
-fn a_scan_longer_than_its_step_wait_backs_off_too() {
+fn an_empty_step_backs_off_for_any_step_wait() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     fixture::write(&dir.path().join("system.journal"), &[firmware_restart()], 16);
