@@ -25,3 +25,5 @@ pub mod marks;
 // Review 0428 r1 f3: the "Marks" table of the Markdown report; root-declared for the same reason.
 #[path = "analyze/markdown/marks.rs"]
 pub mod report_marks;
+// Task 0432: the escalation rule of the readiness advisor (docs/ADVISOR.md, "after incidents").
+pub mod advisor;
