@@ -132,7 +132,7 @@ fn write_session(data_dir: &Path, sum: &Summary, recorded: &[Envelope]) -> std::
 fn both(dir: &Path) -> (String, String) {
     let list = crate::store::read::summary(dir).unwrap()["availability_pct"].as_f64().unwrap();
     let report = session::load(dir, &session::LoadOpts::default()).unwrap().report;
-    let first = report.ifaces.iter().filter(|i| i.ticks > 0).map(|i| i.availability_pct).min_by(f64::total_cmp).unwrap();
+    let first = lw_core::analyze::availability::session_pct(&report).unwrap();
     (format!("{list:.2}"), format!("{first:.2}"))
 }
 

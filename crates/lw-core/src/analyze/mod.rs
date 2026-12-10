@@ -21,6 +21,7 @@ mod accs;
 pub mod attribution;
 #[cfg(test)]
 mod attribution_tests;
+pub mod availability;
 mod coverage;
 mod detect;
 mod engine;
