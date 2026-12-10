@@ -105,8 +105,8 @@ impl Round6 {
 }
 
 /// True for an error code of a probe that never left the host (ADR 0012 rule 7): the socket could
-/// not open, bind, connect locally (UDP and ICMPv6 only: a TCP connect error is `tcp_failed` or
-/// `prohibited`, see [`code_at`]) or send, the host has no usable source address (for example a
+/// not open, bind, connect locally (a UDP or ICMPv6 `connect`, or a TCP `connect(2)` that fails at
+/// once, before EINPROGRESS: [`super::tcp6`]) or send, the host has no usable source address (for example a
 /// privacy address that just expired), or the ping socket is not allowed.
 pub fn is_local_error(code: &str) -> bool {
     matches!(
@@ -128,13 +128,14 @@ pub fn is_local_error(code: &str) -> bool {
 /// one stage and a network answer at another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Stage {
-    /// `socket`, `bind_device`, a UDP or ICMPv6 `connect` (it sends nothing).
+    /// `socket`, `bind_device`, a UDP or ICMPv6 `connect` (it sends nothing), or a TCP
+    /// `connect(2)` that fails at once (no SYN left the host; review 0228 r2 f1).
     Open,
     /// The first `send`.
     Send,
     /// A `recv` after the request left the host (ICMPv6 echo, DNS over UDP).
     Recv,
-    /// A TCP `connect`: the SYN may have left the host.
+    /// A TCP connect error after EINPROGRESS: the SYN left the host.
     TcpConnect,
 }
 

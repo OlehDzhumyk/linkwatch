@@ -35,7 +35,7 @@ pub(crate) fn begun(r: &io::Result<()>) -> Begun {
         Ok(()) => Begun::Connected,
         Err(e) if e.raw_os_error() == Some(libc::EINPROGRESS) => Begun::Pending,
         Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => Begun::Refused,
-        Err(e) => Begun::Failed(code_at(Stage::TcpConnect, e)),
+        Err(e) => Begun::Failed(code_at(Stage::Open, e)),
     }
 }
 
