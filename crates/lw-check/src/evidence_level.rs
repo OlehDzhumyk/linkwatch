@@ -109,6 +109,13 @@ mod tests {
                 "WARN evidence level diagnose: set, not met (linkwatch not restarted) | fix: restart the service: sudo systemctl daemon-reload && sudo systemctl restart linkwatch",
             ),
             (Basic, Some(None), false, "INFO evidence level basic: not recorded yet by the running session"),
+            // r1 f8: `deep` over `diagnose` keeps the journal; a journal that does not open shows.
+            (
+                Diagnose,
+                ev(Deep, Diagnose, vec![LevelSource::Journal]),
+                true,
+                "WARN evidence level deep until LOCAL; diagnose: set, not met (journal not readable) | fix: sudo linkwatch level diagnose, then restart",
+            ),
         ];
         for (configured, live, dropin, want) in rows {
             assert_eq!(line(configured, live, dropin), want);
