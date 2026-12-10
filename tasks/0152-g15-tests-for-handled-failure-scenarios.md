@@ -23,7 +23,7 @@ depend on each other.
 1. **Network facts** (adapters, `link`, `probe`, `check`): A14 DHCP lease or IP change,
    B11 two interfaces in one subnet (`check` rp_filter and gateway MAC cross-check),
    C5 probe rate per profile, C6 ISP first hop changes, C7 DNS stub resolver is skipped.
-   Done: A14, B11, C7. Open: C5 and C6.
+   Done: A14, B11, C7. C5 and C6: batch 3 (t3/w78-0152b3).
    C5: `fs_c05` covers the byte deltas only. The probe rate needs the paused tokio clock: add
    `tokio = { workspace = true, features = ["test-util"] }` to the dev-dependencies of `lw-run`.
    C6: `isp_loop` calls the TTL walk and writes the note in one body, so no test can give it a
@@ -41,6 +41,19 @@ depend on each other.
    `static_and_status_endpoints` (no `innerHTML` in any UI module): make it a named `fs_f02_`
    test. F5–F7 are browser behaviour: if no UI test runner exists, write the cheapest
    one (a pure-function test in the UI package) and say so; do not add a new heavy dependency.
+   Batch 3 done on t3/w78-0152b3: C5, C6, F2, F4. Open: F5, F6, F7 (see Decisions).
+
+## Decisions
+
+- 0152 batch 3 UI (after 0431 merges; 0431 owns `src/web/ui/**`): F5, F6, F7 as UI tests in
+  `src/web/ui/test/`, the `.mjs` glob in `tools/check-scenarios.py`, then the removal of the
+  `"tested"` filter. D6 and D8 stay `partial` for the owner.
+- F4 row text (batch 3): a slow live client is not dropped; it skips records and gets
+  `event: lagged`. The row now says what the code does and the test proves.
+
+## Follow-ups
+
+- 0152 batch 3 UI: see Decisions.
 
 ## Done when
 
