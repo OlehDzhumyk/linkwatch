@@ -53,16 +53,20 @@ pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
         if ctx.stopping() {
             return Ok(());
         }
-        // The evidence level `deep` can change the periods during the run (task 0431).
-        let now_iv = ctx.intervals();
-        if (now_iv.wifi_s, now_iv.survey_s, now_iv.scan_s) != (iv.wifi_s, iv.survey_s, iv.scan_s) {
-            poll.retime(&now_iv);
-            iv = now_iv;
-        }
+        follow_level(&ctx, &mut iv, &mut poll);
         poll.round(&ctx, &mut nl);
         if sleep_blocking_until_stop(&ctx, poll.base) {
             return Ok(());
         }
+    }
+}
+
+/// New periods when the level in force changes them: `deep` starts or ends during the run (task 0431).
+pub(super) fn follow_level(ctx: &Ctx, iv: &mut config::Intervals, poll: &mut WifiPoll) {
+    let now_iv = ctx.intervals();
+    if (now_iv.wifi_s, now_iv.survey_s, now_iv.scan_s) != (iv.wifi_s, iv.survey_s, iv.scan_s) {
+        poll.retime(&now_iv);
+        *iv = now_iv;
     }
 }
 
