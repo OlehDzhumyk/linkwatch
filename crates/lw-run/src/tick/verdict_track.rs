@@ -4,7 +4,7 @@ use super::*;
 use crate::model::StartReadiness;
 use crate::model::daily_summary::DailyCanary;
 use lw_core::analyze::HOST_NEAR_BEFORE_S;
-use lw_core::verdict::canary_health::CanaryHealth;
+use lw_core::verdict::canary_health::{self, Facts};
 
 type Time = chrono::DateTime<chrono::Utc>;
 
@@ -95,10 +95,20 @@ impl VerdictTrack {
         self.live = v;
         self.bad_since = if v.failing() { Some(self.bad_since.unwrap_or(at)) } else { None };
         let gate = self.proof.gate(self.hold.alert_gate(), v.verdict);
-        let _ = (&self.canary.readiness, &self.canary.host_alerts); // red commit: the facts are not used yet
-        let fired = self.alert.fire(v, self.outage_since(), gate, at, self.min_outage_s, CanaryHealth::Unknown);
+        let (since, c) = (self.outage_since(), &self.canary);
+        // The mark of the outage: its readiness, a host alert near it, and the stall of the gate
+        // (the proof gate decides when a stall stops counting, task 0371). The one rule: lw-core.
+        let outage = Facts {
+            at: since,
+            until: at,
+            readiness: c.readiness,
+            host_stalled: gate == AlertGate::HostStalled,
+            host_alerts: &c.host_alerts,
+        };
+        let tick = canary_health::live(&Facts::tick(at, c.readiness, v.host_stalled, &c.host_alerts));
+        let fired = self.alert.fire(v, since, gate, at, self.min_outage_s, canary_health::live(&outage));
         let (alert, entry) = fired.map(|f| (f.msg, f.entry)).unzip();
-        Step { live: v, change, alert, entry, canary: None }
+        Step { live: v, change, alert, entry, canary: tick.stored() }
     }
 
     /// Takes the facts of the canary health mark for the next step.
