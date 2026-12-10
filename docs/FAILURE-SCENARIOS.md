@@ -83,11 +83,11 @@ Two goals for every row:
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
-| E1 | Panic in a task | supervisor restarts the task after a bounded, doubling backoff (1 s, 2 s, ... 60 s), `task_restart` event | tested (run: restart events; gaps at least 1 s and 1.9 s, lower bounds only) |
+| E1 | Panic in a task | supervisor restarts the task after a bounded, doubling backoff (1 s, 2 s, ... 60 s), `task_restart` event | tested (run: restart events; first gap at least 0.9 s, second gap at least 1.9 s and not shorter than the first; lower bounds only) |
 | E2 | Tick loop hangs | watchdog not fed → systemd restarts | tested (run) |
 | E3 | Web port in use | monitor continues without UI | tested (wire) |
 | E4 | Bad config | refuse to start with the exact field | tested |
-| E5 | Upgrade of the package during a session | same session continues after restart; a key that the new package writes with its default into a measurement section is no change | tested (run: a changed speed setting; an old meta.json without `targets.ipv6`; a changed target opens a new session) |
+| E5 | Upgrade of the package during a session | same session continues after restart; a stored config may miss only a key of the explicit list (`MAY_BE_ABSENT`, today `targets.ipv6`, absent equals `auto`); any other missing, unknown or changed measurement key opens a new session | tested (run: a changed speed setting; an old meta.json without `targets.ipv6`; a changed target opens a new session. unit: `ipv6 = off` with an old meta.json, a missing key not in the list, an unknown key, a changed value each open a new session) |
 | E6 | Interface renamed / USB adapter re-plugged | link reads `present=false`, recovers by name | tested (run) |
 
 ## F. Web UI and security
