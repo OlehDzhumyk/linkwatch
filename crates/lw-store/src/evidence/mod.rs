@@ -8,12 +8,14 @@
 
 mod collect;
 mod cut;
+mod files;
 mod head;
 pub(crate) mod index;
 mod limits;
 mod redact;
 mod write;
 
+pub use files::{is_read, mark_read, read_bundle, read_index, valid_key};
 pub use limits::BUNDLE_MIN_OUTAGE_S;
 
 use crate::model::{EvidenceKind, EvidenceLive, NotWrittenReason};
