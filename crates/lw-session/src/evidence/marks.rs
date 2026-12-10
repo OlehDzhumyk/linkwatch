@@ -134,13 +134,43 @@ pub fn incident_key(iface: &str, start: DateTime<Utc>) -> String {
 
 /// The marks of the session in `dir`, time order.
 pub fn marks(dir: &Path) -> Vec<Mark> {
-    let _ = dir;
-    Vec::new() // RED stub
+    EventFacts::read(dir).marks
 }
 
 /// Each mark of the session in `dir` with what linkwatch saw at its time; `rep` is the report of
 /// the same session. With the note: the caller takes it away for a reader that is not the owner.
 pub fn mark_rows(dir: &Path, rep: &Report) -> Vec<MarkRow> {
-    let _ = (dir, rep);
-    Vec::new() // RED stub
+    let ev = EventFacts::read(dir);
+    if ev.marks.is_empty() {
+        return Vec::new();
+    }
+    let samples = SampleFacts::read(dir, &ev.marks);
+    let keys: Vec<(String, String)> =
+        rep.episodes.iter().map(|e| (incident_key(&e.iface, e.start), format!("{} ({})", e.iface, e.cause.as_str()))).collect();
+    let incidents: Vec<MarkIncident<'_>> =
+        rep.episodes.iter().zip(&keys).map(|(e, (key, place))| MarkIncident { key, start: e.start, end: Some(e.end), place }).collect();
+    ev.marks
+        .iter()
+        .map(|m| {
+            let health = Facts::tick(m.at, ev.runs.at(m.at), ev.stalled_near(m.at), &ev.host_alerts);
+            let facts = MarkFacts {
+                health,
+                trust: rep.observer_trust.level,
+                measured: samples.measured(m.at),
+                incidents: &incidents,
+                bad_ticks: &samples.bad,
+            };
+            let found = mark_match(&facts);
+            MarkRow {
+                id: m.id.clone(),
+                at: m.at,
+                source: m.source,
+                late: m.late,
+                note: m.note.clone(),
+                outcome: found.outcome.code().into(),
+                incident: found.incident,
+                msg: found.msg,
+            }
+        })
+        .collect()
 }
