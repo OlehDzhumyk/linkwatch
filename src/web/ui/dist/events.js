@@ -42,17 +42,20 @@ function leaseText(ev) {
     const parts = changed.map((f) => tDyn("ev.lease_field." + f, f)).join(", ");
     return [t("ev.lease_changed", { iface: ev.iface, parts }), changed.includes("server") ? "warn" : "info", "outages"];
 }
-/** A retention pass (review f2): deleted days and deleted evidence bundles, each counted apart;
- * a pass that deleted nothing says the clock state (hold, ahead), never "0 days". A clock code of
- * a newer server shows as its code. */
+/** A retention pass (review f2): deleted days and deleted evidence bundles, each counted apart by
+ * the `bundle` mark of the row (`budget` and `free_space` delete both, r2 f1); a pass that deleted
+ * nothing says the clock state, never "0 days". The `ahead` words only in `stable` and `suspect`,
+ * where age deletion runs slowly; in `hold` and `unsynced` it waits (r2 f2). A clock code of a
+ * newer server shows as its code. */
 function retentionText(ev) {
     const deleted = ev.deleted ?? [];
     if (!deleted.length) {
-        if (ev.ahead_days !== undefined)
+        const slow = ev.clock === "stable" || ev.clock === "suspect";
+        if (slow && ev.ahead_days !== undefined)
             return t("ev.retention_ahead", { days: ev.ahead_days });
         return t("ev.retention_clock", { what: tDyn("ev.retention_clock." + ev.clock, ev.clock) });
     }
-    const bundles = deleted.filter((d) => d.rule === "bundle_age" || d.rule === "bundle_share").length;
+    const bundles = deleted.filter((d) => d.bundle).length;
     const days = deleted.length - bundles;
     const parts = [];
     if (days)
