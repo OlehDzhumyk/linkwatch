@@ -4,13 +4,19 @@ title: N8: ICMP path diagnostics: low-rate per-hop trace on an incident, Path MT
 status: todo
 priority: p2
 size: l
-depends: 0235
+depends: 0235, 0431
 branch:
 ---
 
 ## Why
 
 Owner questionnaire 2026-12-09: collect only (as IPv6 in 0228): record the per-hop trace and PMTU in the session, no new Verdict or finding (analyzer frozen). Size l -> m. A spec (0226a) with the owner's yes comes first (session format, config).
+
+**Spec: task 0226a, [docs/design/path-trace.md](../docs/design/path-trace.md)** (approved by the coordinator under the owner's
+2026-12-10 overnight mandate; owner may revert). Where this file and the spec differ, the spec wins.
+Before 1.0 only the collection: no trace stage, no `f_mtu_black_hole`, no `check` item, no
+surface change (spec sections 1, 6.2, 9). The "How" and "Scenarios" below that name a rule or a
+finding are the plan after 1.0 (Follow-ups).
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "ISP and internet".
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
@@ -79,13 +85,17 @@ probe: future"). Both methods use the same socket machinery (`IP_RECVERR`, `MSG_
 
 ## Done when
 
-- [ ] Trace and PMTU probes with the packet limits above; a test proves the rate limit per path.
-- [ ] `PathTrace` and `Pmtu` events; old sessions load unchanged; golden files do not change.
-- [ ] The trace stage refines the verdict only under the 2-hop rule; rows for scenarios 1-4 pass; scenario 2 fails on master.
-- [ ] `f_mtu_black_hole` and the `check --deep` item; rows for scenarios 5-6 pass.
-- [ ] Every surface: headline cause, Markdown, support pack EN and natural UK (hop table with private hops hidden), advice, web incident detail, locales, ts-rs bindings, `dist`; ADR 0009 gets a note; H21 updated; CHANGELOG.
+- [ ] Trace and PMTU probes at level `deep` only, with the limits of spec section 3 and 4; tests prove the per-path gap, the day cap, 36 packets and 5000 ms.
+- [ ] `path_trace` and `pmtu` events (spec section 5); old sessions load unchanged; `session-fields.txt` new lines only.
+- [ ] Hop class table with the order cases (spec 5.3); no private, LAN, gateway or CGNAT address stored.
+- [ ] Bundle copy rule (spec 6.1) when 0427 is on master, with the planted-address test; else a Follow-up line.
+- [ ] No golden file changes; no `lw-core` change; CHANGELOG `Unreleased`.
+
+## Follow-ups
+
+- After 1.0: trace stage (loss location), `f_mtu_black_hole`, `check --deep` item `path mtu`, surfaces; see "How" and "Scenarios" above.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0226 scripts/ci.sh --docker`.
-Files you own: `crates/lw-sense/src/probe/{trace,pmtu,icmp,mod}.rs`, `crates/lw-run/src/tick.rs`, `crates/lw-run/src/tick/**`, `crates/lw-run/src/background.rs`, `crates/lw-check/src/deep.rs`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/analyze/stages/{trace,mod,cross_path}.rs`, `crates/lw-core/src/analyze/detect.rs`, `crates/lw-core/src/verdict/**`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/**`, `src/web/ui/dist/**`, `docs/adr/0009-*.md`, `docs/HOST-ISOLATION-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0226-*.md`.
+Files you own: `crates/lw-sense/src/probe/{trace,trace_class,pmtu,icmp,mod}.rs`, `crates/lw-run/src/trace_task.rs`, `crates/lw-run/src/tick/{trace_trigger,limits}.rs`, `crates/lw-run/src/tick.rs`, `crates/lw-run/src/background.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/trace.rs`, `crates/lw-store/src/evidence/redact.rs` (only when 0427 is on master), `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `tasks/0226-*.md`.
