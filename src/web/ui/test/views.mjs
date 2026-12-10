@@ -18,6 +18,7 @@ import { checkReportCoverage } from "./report_coverage.mjs";
 import { runScenarioF } from "./scenarios_f.mjs";
 import { checkEventKinds } from "./event_kinds.mjs";
 import { checkEvidenceLoad } from "./evidence_load.mjs";
+import { runPlaybookTests } from "./playbooks.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -547,6 +548,7 @@ export async function runViewTests(root, fail) {
   await runScenarioF(ui, liveStatus, emptyReport, fail);
   await checkEventKinds(ui, fail);
   await checkEvidenceLoad(ui, fail);
+  await runPlaybookTests(ui, root, fail); // task 0433
   // Each case alone: a missing key or element fails its case and does not hide the others.
   for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {
     try {
