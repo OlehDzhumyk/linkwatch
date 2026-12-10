@@ -301,3 +301,7 @@ async fn close(
     });
     handle.close(summary_json).await
 }
+
+#[cfg(test)]
+#[path = "tests/b3_readiness_open.rs"]
+mod b3_readiness_open;
