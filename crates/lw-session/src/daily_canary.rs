@@ -31,6 +31,12 @@ struct Seen {
 /// Per session folder. Only the folder of one session is read for it; no other session is.
 static SEEN: Mutex<BTreeMap<PathBuf, Seen>> = Mutex::new(BTreeMap::new());
 
+/// Forgets the memo of `dir`, as a new process has none (tests).
+#[cfg(test)]
+pub(crate) fn forget(dir: &Path) {
+    SEEN.lock().unwrap_or_else(PoisonError::into_inner).remove(dir);
+}
+
 /// The readiness events of one day file set, time order.
 fn readiness_of_day(dir: &Path, day: NaiveDate) -> Vec<(DateTime<Utc>, StartReadiness)> {
     let lines = crate::Capped::open(dir, Stream::Events, None, Some(day));
@@ -100,7 +106,7 @@ impl DayFacts {
     }
 
     /// The readiness of the run that holds `at`: the newest event at or before it.
-    fn readiness_at(&self, at: DateTime<Utc>) -> Option<StartReadiness> {
+    pub(crate) fn readiness_at(&self, at: DateTime<Utc>) -> Option<StartReadiness> {
         self.readiness.iter().rev().find(|(ts, _)| *ts <= at).map(|(_, level)| *level)
     }
 

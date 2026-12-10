@@ -128,6 +128,12 @@ pub struct LiveSnapshot {
     /// headline, the advisor and the web read it (ADR 0010, tasks 0317, 0322).
     pub verdict: Option<LiveVerdict>,
     pub verdict_since: Option<chrono::DateTime<chrono::Utc>>,
+    /// The readiness of the newest start check of the process (task 0461); `None` until it ends.
+    /// The run writes it at the session open and when a check ends; the tick reads it here.
+    pub readiness: Option<StartReadiness>,
+    /// The canary health mark of the last tick (`verdict::canary_health::live`, task 0461);
+    /// `None`: unknown.
+    pub canary: Option<daily_summary::DailyCanary>,
     pub ifaces: BTreeMap<String, IfaceLive>,
     pub last_scan: BTreeMap<String, ScanReport>,
     pub speed: VecDeque<(chrono::DateTime<chrono::Utc>, SpeedResult)>,
@@ -280,6 +286,9 @@ pub struct AlertEntry {
     pub verdict: Verdict,
     pub en: AlertWords,
     pub uk: AlertWords,
+    /// The canary health mark of the outage alert (task 0461): a mark that is not healthy blames no
+    /// network. `None`: unknown, and for a recovery.
+    pub canary: Option<daily_summary::DailyCanary>,
 }
 
 impl LiveSnapshot {
@@ -300,7 +309,7 @@ mod alert_tests {
     fn entry(i: i64, kind: AlertKind) -> AlertEntry {
         let words = AlertWords { title: i.to_string(), body: String::new() };
         let at = chrono::DateTime::from_timestamp(1_800_000_000 + i, 0).unwrap();
-        AlertEntry { at, kind, verdict: Verdict::RouterProblem, en: words.clone(), uk: words }
+        AlertEntry { at, kind, verdict: Verdict::RouterProblem, en: words.clone(), uk: words, canary: None }
     }
 
     /// Task 0420: an alert is open until its recovery, and only the newest alerts stay.

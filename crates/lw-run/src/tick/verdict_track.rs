@@ -1,6 +1,22 @@
 //! The live verdict of the tick loop: held over late ticks, its change events and the alert.
 
 use super::*;
+use crate::model::StartReadiness;
+use crate::model::daily_summary::DailyCanary;
+use lw_core::analyze::HOST_NEAR_BEFORE_S;
+use lw_core::verdict::canary_health::CanaryHealth;
+
+type Time = chrono::DateTime<chrono::Utc>;
+
+/// The facts of the canary health mark that the tick finds in the live state (task 0461): no
+/// file is read. Empty until [`VerdictTrack::read_canary`]: the mark is then unknown.
+#[derive(Debug, Default, Clone)]
+pub(super) struct CanaryInput {
+    /// The readiness of the newest start check (`LiveSnapshot::readiness`).
+    pub(super) readiness: Option<StartReadiness>,
+    /// The times of the recent `HostAlert` events (`LiveSnapshot::events`).
+    pub(super) host_alerts: Vec<Time>,
+}
 
 /// The live verdict with its one-path fact, its start, the hold and the open alert.
 pub(super) struct VerdictTrack {
@@ -15,6 +31,8 @@ pub(super) struct VerdictTrack {
     alert: OutageAlert,
     /// `alerts.min_outage_s`: how long a bad verdict lasts before the outage alert.
     min_outage_s: u64,
+    /// The facts of the canary health mark for the next step (task 0461).
+    canary: CanaryInput,
 }
 
 /// What one tick makes of the live verdict ([`VerdictTrack::step`]).
@@ -27,6 +45,8 @@ pub(super) struct Step {
     pub(super) alert: Option<notify::AlertMsg>,
     /// The same alert in every language, for the web UI (task 0420).
     pub(super) entry: Option<lw_live::AlertEntry>,
+    /// The canary health mark of the tick, for the Now view (task 0461); `None`: unknown.
+    pub(super) canary: Option<DailyCanary>,
 }
 
 impl VerdictTrack {
@@ -39,6 +59,7 @@ impl VerdictTrack {
             proof: ProofGate::new(debounce_ticks, min_outage_s),
             alert: OutageAlert::default(),
             min_outage_s,
+            canary: CanaryInput::default(),
         }
     }
 
@@ -74,9 +95,36 @@ impl VerdictTrack {
         self.live = v;
         self.bad_since = if v.failing() { Some(self.bad_since.unwrap_or(at)) } else { None };
         let gate = self.proof.gate(self.hold.alert_gate(), v.verdict);
-        let fired = self.alert.fire(v, self.outage_since(), gate, at, self.min_outage_s);
+        let _ = (&self.canary.readiness, &self.canary.host_alerts); // red commit: the facts are not used yet
+        let fired = self.alert.fire(v, self.outage_since(), gate, at, self.min_outage_s, CanaryHealth::Unknown);
         let (alert, entry) = fired.map(|f| (f.msg, f.entry)).unzip();
-        Step { live: v, change, alert, entry }
+        Step { live: v, change, alert, entry, canary: None }
+    }
+
+    /// Takes the facts of the canary health mark for the next step.
+    pub(super) fn set_canary(&mut self, input: CanaryInput) {
+        self.canary = input;
+    }
+
+    /// Reads the facts of the canary health mark from the live state, before [`VerdictTrack::step`]
+    /// at `at`: the readiness, and the host alerts from [`HOST_NEAR_BEFORE_S`] before the start of
+    /// the bad run (the start of the outage of the alert) or before `at` when no run is bad. The
+    /// events of the live state are in time order; the look stops at the first older one.
+    pub(super) fn read_canary(&mut self, live: &Live, at: Time) {
+        let from = if self.bad_since.is_some() { self.outage_since().min(at) } else { at };
+        let from = from - chrono::Duration::seconds(HOST_NEAR_BEFORE_S);
+        let input = live.read(|s| CanaryInput {
+            readiness: s.readiness,
+            host_alerts: s
+                .events
+                .iter()
+                .rev()
+                .take_while(|e| e.ts >= from)
+                .filter(|e| matches!(e.rec, Record::Event(EventKind::HostAlert { .. })))
+                .map(|e| e.ts)
+                .collect(),
+        });
+        self.set_canary(input);
     }
 
     /// The start of the outage time for the alert ([`OverrunHold::outage_since`]): the start of
@@ -115,11 +163,12 @@ impl VerdictTrack {
         if let (Some(tx), Some(msg)) = (&ctx.notifier, step.alert) {
             tx.send(msg);
         }
-        let (live, since) = (self.live, self.since);
+        let (live, since, canary) = (self.live, self.since, step.canary);
         ctx.live.update(|snap| {
             if let Some(entry) = step.entry {
                 snap.push_alert(entry);
             }
+            snap.canary = canary;
             snap.verdict = Some(live);
             snap.verdict_since = Some(since);
             snap.isp_hop = isp_hop;
@@ -130,3 +179,7 @@ impl VerdictTrack {
 #[cfg(test)]
 #[path = "verdict_track_props.rs"]
 mod props;
+
+#[cfg(test)]
+#[path = "canary_live_tests.rs"]
+mod canary_live_tests;

@@ -1277,3 +1277,8 @@ LevelResponse.level
 LevelResponse.max_hours
 LevelResponse.not_met
 LevelResponse.until
+AlertEntry.canary
+DailyCanary
+DailyCanary.healthy
+DailyCanary.reason
+StatusResponse.canary

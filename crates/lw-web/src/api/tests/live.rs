@@ -187,3 +187,33 @@ fn minutes_from_a_long_session_keep_the_newest_lines_and_count_the_cut() {
     let all = super::super::live::minutes_from_disk(d.path(), None, 60, 10);
     assert_eq!((all.ifaces["wlo1"].len(), all.cut_lines, all.newer_lines), (10, 0, 1));
 }
+
+/// Task 0461: the status gives the canary mark of the last tick and the mark of the open outage
+/// alert; a mark that is not healthy has its reason, and no mark is `null` (unknown).
+#[tokio::test]
+async fn the_status_gives_the_canary_mark_of_the_tick_and_of_the_open_alert() {
+    use crate::live::{AlertEntry, AlertKind, AlertWords};
+    use crate::model::daily_summary::DailyCanary;
+    let d = tempfile::tempdir().unwrap();
+    let live = Live::new();
+    let (addr, _stop) = start(live.clone(), d.path().to_path_buf(), None).await;
+    let (_, body) = get(addr, "/api/status").await;
+    assert_eq!(json(&body)["canary"], serde_json::Value::Null, "no tick yet: unknown");
+    let bad = DailyCanary { healthy: false, reason: Some("host_alert".into()) };
+    live.update(|s| {
+        s.canary = Some(bad.clone());
+        let words = AlertWords { title: "t".into(), body: "b".into() };
+        let at = chrono::Utc::now();
+        s.push_alert(AlertEntry {
+            at,
+            kind: AlertKind::Network,
+            verdict: crate::model::Verdict::WifiProblem,
+            en: words.clone(),
+            uk: words,
+            canary: Some(bad),
+        });
+    });
+    let v = json(&get(addr, "/api/status").await.1);
+    let want = serde_json::json!({"healthy": false, "reason": "host_alert"});
+    assert_eq!((&v["canary"], &v["outage_alert"]["canary"]), (&want, &want), "{v}");
+}

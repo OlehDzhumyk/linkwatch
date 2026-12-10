@@ -4,6 +4,7 @@
 use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
 use crate::agg::severity;
 use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
+use crate::model::daily_summary::DailyCanary;
 use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
 use crate::session::Capped;
 use crate::store::read;
@@ -46,6 +47,9 @@ pub(crate) struct StatusResponse<'a> {
     /// The outage alert that is open, in every language of the alert text (task 0420).
     pub outage_alert: Option<&'a AlertEntry>,
     pub first_run: Option<FirstRun>,
+    /// The canary health mark of the last tick (task 0461): `healthy: false` blames no network;
+    /// `null`: unknown (the start check has not ended, or recorded nothing).
+    pub canary: Option<&'a DailyCanary>,
 }
 
 /// Session metadata of the running session, without its config.
@@ -159,6 +163,7 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
             lan: snap.lan.as_ref(),
             outage_alert: snap.outage_alert.as_ref(),
             first_run: st.first_run(role.owner()),
+            canary: snap.canary.as_ref(),
         })
     })
 }
