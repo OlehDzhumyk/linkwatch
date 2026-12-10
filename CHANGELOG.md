@@ -112,7 +112,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Changed
 - **Canary mark: a host stall inside the outage (task 0481 f1):** the urgent outage alert is `not_healthy("host_stalled")` when any tick of the outage had the host stall mark, also after the proof gate; the daily summary of the outage gives the same mark.
-- **Readiness of a network-change session (task 0481 f2):** a session that a network change opens writes no readiness at open; `linkwatch run` starts one new start check after the run that goes on, and the session records its level. Until then the canary mark is unknown.
+- **Readiness of a network-change session (task 0481 f2):** a session that a network change opens writes no readiness at open; `linkwatch run` starts one new start check after the run that goes on, and the session records its level. Until then the canary mark is unknown. Until a check of the new network ends with a level, a later session switch (or the fallback after a failed switch) also writes no level of the network before and starts its own check (r1 f1); the own check takes only the level of its own run (r1 f3).
 - **Canary facts (task 0481 f3, f5, f6):** the live look for host alerts reads the whole event ring (an NTP step back no longer hides one); the daily summary carries only the level of the day before its first day with data; the outage bundle reads the live readiness, as the tick.
 - **Observer loops (task 0437 items 2, 9):** every loop of a run that is dropped without a stop ends (a closed stop channel is a stop); with `intervals.host_s = 0` the counters task does not start.
 - **Evidence level `deep` (review 0431 r1 f9):** the host and Wi-Fi scan loops take the new period at once when the level changes, not after their current sleep.

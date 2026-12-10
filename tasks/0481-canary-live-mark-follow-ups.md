@@ -29,6 +29,14 @@ network change opens takes the readiness of a check that ran on the earlier netw
   the run that goes on now; a run that times out gives no level. The session ignores the feed until
   its own check ends (a run that ends first began on the network before), then reads it as before.
   A session switch with no network change still writes the newest level at open.
+- r1 f1 (worker): `Process::level_stale` is set on a network change and cleared when an own check
+  ends with a level. While it is set, no session writes the level at open (also a switch and the
+  fallback after a failed switch); each such session starts its own check. A timed-out own check
+  keeps it set.
+- r1 f3 (worker): `own_run` takes the level from the `JoinHandle` of its own run (`Published`),
+  not from the shared feed, so a late write of a run before is never its answer.
+- f2 hard case (NO-GO at start, Wi-Fi comes up without a network change): the session keeps NO-GO
+  (safe direction: blames no one); a check on target fill is a follow-up.
 - f5 (worker): carry only the summary of the day before the first day with data. A session has
   data on every day (a continue comes within 12 h), so a missing summary of that day gives unknown.
 
@@ -40,6 +48,8 @@ network change opens takes the readiness of a check that ran on the earlier netw
 - [x] f3: `read_canary` does not stop early on a backward clock step (filter the ring, or use `mono_ns`); test row.
 - [x] f5: `carried` does not carry the level of an earlier run when a later run's summary is missing; test row.
 - [x] f6: `bundle_task::run_facts` reads `LiveSnapshot::readiness`.
+- [x] r1 f1: a switch after a network change writes no level of the network before; test rows: switch before the own check ends, own check timed out then a switch.
+- [x] r1 f3: a timed-out own run gives no late level of a run before; test row.
 - [x] CHANGELOG `Unreleased`; golden diff none.
 
 ## Moved out
