@@ -7,6 +7,7 @@ use super::*;
 use crate::classify::is_bad;
 
 mod dns_class;
+mod driver_reset_bound;
 mod headline_trust;
 mod late_ticks;
 
