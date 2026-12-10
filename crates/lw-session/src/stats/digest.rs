@@ -90,7 +90,7 @@ pub fn digest(s: &Stats, lang: Lang) -> DigestText {
     }
     let (bad, unknown) = (s.blame.canary_not_healthy_s.round(), s.blame.canary_unknown_s.round());
     let _ = if uk {
-        writeln!(b, "Пристрій заміру не був справний: {bad} с; стан невідомий: {unknown} с (не враховано як збої мережі).")
+        writeln!(b, "Канарка не в нормі: {bad} с; стан канарки невідомий: {unknown} с (не враховано як збої мережі).")
     } else {
         writeln!(b, "Canary not healthy: {bad} s; health unknown: {unknown} s (not counted as network downtime).")
     };
