@@ -60,6 +60,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("client.js", include_str!("../../../src/web/ui/dist/client.js")),
     ("dom.js", include_str!("../../../src/web/ui/dist/dom.js")),
     ("events.js", include_str!("../../../src/web/ui/dist/events.js")),
+    ("evidence.js", include_str!("../../../src/web/ui/dist/evidence.js")),
     ("first_run.js", include_str!("../../../src/web/ui/dist/first_run.js")),
     ("format.js", include_str!("../../../src/web/ui/dist/format.js")),
     ("i18n.js", include_str!("../../../src/web/ui/dist/i18n.js")),
