@@ -263,9 +263,6 @@ pub(super) struct Probed {
     slowest_rtt_ms: Option<f64>,
     /// The DNS query asked the gateway ([`lw_sense::probe::dns_set::RouterDns::note`]).
     router_try: Option<RouterTry>,
-    /// False: a probe that failed on the host left no layer to classify ([`local_error`]); the
-    /// tick is not measured for this path.
-    measured: bool,
 }
 
 /// The probes of one path: IPv4 and, beside them with a hard limit, IPv6 (task 0462). The IPv6
@@ -309,7 +306,7 @@ async fn probe_v4(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
         pkt_delta: traffic.packets,
     };
     if !usable {
-        return Probed { s, dns_ans: None, slowest_rtt_ms: None, router_try: None, measured: true };
+        return Probed { s, dns_ans: None, slowest_rtt_ms: None, router_try: None };
     }
     let gw_target = t.gateway.or(link.gateway.map(Into::into));
     let gw_f = async {
@@ -354,17 +351,17 @@ struct Answers {
 fn probed(mut s: Sample, a: Answers) -> Probed {
     let slowest_rtt_ms =
         slowest_rtt(a.gw.iter().chain(&a.isp).chain(&a.net).chain(a.tcp.iter().flatten()).chain(a.dns.as_ref().map(|(_, r)| &r.result)));
-    let local_error::Kept { answers: Answers { gw, isp, net, tcp, dns }, measured } = local_error::drop_local(a);
+    let Answers { gw, isp, net, tcp, dns } = local_error::drop_local(a);
     s.gw = gw;
     s.isp = isp;
     s.net = multi(&net);
     s.tcp = tcp.as_deref().map(multi);
-    let Some((ask, reply)) = dns else { return Probed { s, dns_ans: None, slowest_rtt_ms, router_try: None, measured } };
+    let Some((ask, reply)) = dns else { return Probed { s, dns_ans: None, slowest_rtt_ms, router_try: None } };
     let router_try = dns_slot::record(&mut s, ask, &reply);
     // A records are IPv4, and the security check reads IPv4 only.
     let ans: Vec<Ipv4Addr> = reply.a.into_iter().filter_map(as_v4).collect();
     let dns_ans = (s.dns.is_some() && !ans.is_empty()).then_some((ask.pick.server, ans));
-    Probed { s, dns_ans, slowest_rtt_ms, router_try, measured }
+    Probed { s, dns_ans, slowest_rtt_ms, router_try }
 }
 
 /// The largest RTT of the probe results `rs`.

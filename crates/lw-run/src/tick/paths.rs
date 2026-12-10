@@ -62,10 +62,7 @@ impl Paths {
     /// instant states (task 0343).
     pub(super) fn record(&mut self, ctx: &Ctx, hop: &mut IspHop, sum: &mut Summary, samples: Vec<Probed>, f: &TickFacts) -> &TickPaths {
         self.set.begin_tick();
-        for Probed { mut s, dns_ans, measured, .. } in samples {
-            if !measured {
-                continue; // no data for this path in this tick (`local_error`, task 0500)
-            }
+        for Probed { mut s, dns_ans, .. } in samples {
             f.stamp(&mut s);
             check_dns_answers(ctx, &s.iface, dns_ans);
             let Some(fed) = self.set.feed(hop, &mut s, f.host_late, f.at) else { continue };

@@ -79,9 +79,9 @@ Rules for the fields:
    packet loss: that probe does not count as lost, a tick whose IPv6 probes all fail locally has
    `state6` absent, and such errors over `V6_BROKEN_MIN_S` give an observer note. Only a probe
    that left the host and got no reply (or an ICMPv6 error from the network) counts as loss.
-   IPv4 has the same rule (one function, task 0500): a local error is not loss, and a tick where
-   no internet probe answered and a local error hid the internet or gateway layer is not recorded
-   (not-measured time, never an outage).
+   IPv4 has the same rule (one function, task 0500): a local error is not loss and is left out of
+   the sample. A tick with no internet probe left is recorded as `unknown` (not-measured time,
+   never an outage); a gateway not measured is never `lan_down`.
 
 Why an old reader loads such a session: `Sample` and `LinkState` have no `deny_unknown_fields`,
 so serde skips `gw6`, `net6`, `tcp6`, `dns6`, `state6`, `link.ipv6`, `link.ipv6_dad_failed` and
