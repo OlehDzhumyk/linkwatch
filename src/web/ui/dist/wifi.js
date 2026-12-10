@@ -5,7 +5,7 @@ import { byId, el, patch } from "./dom.js";
 import { band, classifyBss, fmtDur, freqToChannel, sigPct, stateLabel } from "./format.js";
 import { maskedMac } from "./mac.js";
 import { renderSite } from "./site.js";
-import { renderSpectrum } from "./spectrum.js";
+import { bssidCell, renderSpectrum } from "./spectrum.js";
 import { state } from "./state.js";
 import { t } from "./i18n.js";
 import { tip } from "./tips.js";
@@ -87,7 +87,7 @@ export function renderScan() {
             const sig = b.signal_dbm;
             return el("tr", { class: meta.rowCls || null }, el("td", { text: b.ssid || t("wifi.hidden") }), el("td", null, el("span", { class: "pill small " + meta.cls, text: meta.label })), el("td", { class: "num", text: meta.ch ?? "?" }), el("td", { class: "num", text: b.width_mhz ? b.width_mhz + " MHz" : "–" }), el("td", { text: meta.bBand || "–" }), securityCell(b), el("td", { class: "num" }, sig !== undefined
                 ? el("span", { class: "sig-cell" }, el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }), el("span", { text: Math.round(sig) + " dBm" }))
-                : "–"), el("td", { class: "mono small" }, maskedMac(b.bssid)));
+                : "–"), el("td", { class: "mono small" }, bssidCell(b.bssid)));
         });
         if (!rows.length)
             rows.push(el("tr", null, el("td", { colspan: 8, class: "empty", text: t("wifi.empty") })));
