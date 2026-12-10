@@ -1,0 +1,28 @@
+---
+id: 0486
+title: "Release arch review 16 must: guest event filter fails closed; one IPv4 scope rule"
+status: todo
+priority: p1
+size: s
+depends: 0462
+branch:
+---
+
+## Why
+
+Release architecture review 16 (2026-12-10, range adb33e49..754d2350, 7/10). The guest event
+filter `owner_only` (`crates/lw-web/src/api/guest_view.rs:11-16`) is a deny-list that ends in
+`_ => false`: a new event kind goes to guests in full. Now `DhcpLease` gives guests the DHCP
+server and DNS addresses (`crates/lw-sense/src/lease.rs:98`), which name the ISP like the hidden
+trace hops. Four places decide "public or private IPv4" with four different lists, so ntfy
+redaction prints addresses the trace calls not global. Kind: privacy. Model: Opus.
+
+## Done when
+
+- [ ] The guest filter matches every `EventKind` with no `_` arm (a new kind does not compile until it is decided).
+- [ ] Guests get `DhcpLease` without `lease.server`, `lease.dns` and `prev_server` addresses; one test row fails on master.
+- [ ] One `Ipv4Scope` function in lw-model; `lw-notify/src/redact.rs:132`, `lw-sense/src/probe/trace_class.rs:36-58`, `lw-store/src/evidence/redact.rs:308-317`, `lw-sense/src/lease.rs:87-93` call it; a table test covers multicast, 198.18/15, 240/4, 0/8, 192.0.0/24, broadcast and the documentation ranges.
+
+## How to check
+
+`ak check fast`; full CI (`FULL=1 ak ci remote`).
