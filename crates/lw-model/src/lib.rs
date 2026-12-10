@@ -29,3 +29,8 @@ pub use retention_cfg::{Retention, RetentionClock, RetentionDeletion, RetentionE
 // Task 0326 round 2c (ADR 0013 D6).
 pub mod daily_summary;
 pub use daily_summary::{DailyRead, DailySummary};
+
+// Task 0428: the mark request and its one check. Declared here so `model.rs` keeps its lines.
+#[path = "model/mark.rs"]
+pub mod mark;
+pub use mark::{Mark, MarkRefusal, MarkRequest, MarkSource, check_mark_input, mark_id, mark_limits};
