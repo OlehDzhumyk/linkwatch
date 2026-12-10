@@ -1,5 +1,6 @@
 //! Report tab: the structured session report, its cache and the report export.
 
+use super::canary_mark::CanaryMark;
 use super::report_cache::{CachedReport, Export, Monitor, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
@@ -110,6 +111,7 @@ pub(super) fn report_episodes(rep: &Report) -> Vec<ReportEpisode> {
 /// The report as the UI gets it. `live_verdict` is what the running monitor says now, if anything.
 pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> CachedReport {
     let basis = verdict::basis(&rep);
+    let canary = CanaryMark::of_session(&rep);
     let mut response = ReportResponse {
         session: id,
         from: rep.from,
@@ -129,6 +131,7 @@ pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> Ca
         patterns: rep.patterns_msg,
         observer_findings: rep.observer_findings_msg,
         observer_trust: rep.observer_trust,
+        canary,
         session_blinds: rep.session_blinds,
         router: rep.router.map(|r| ReportRouter {
             samples: r.samples,

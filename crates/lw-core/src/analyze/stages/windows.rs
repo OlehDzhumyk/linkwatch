@@ -4,9 +4,9 @@
 use super::super::*;
 
 /// Host alerts (driver reset, throttling, low memory) count from this long before the episode.
-pub(in crate::analyze) const HOST_NEAR_BEFORE_S: i64 = 30;
+pub const HOST_NEAR_BEFORE_S: i64 = 30;
 /// Host alerts count up to this long after the episode ends (a reset can lag the loss).
-pub(super) const HOST_NEAR_AFTER_S: i64 = 15;
+pub const HOST_NEAR_AFTER_S: i64 = 15;
 /// An AP-initiated disconnect or timeout this close to an episode explains it.
 pub(super) const AP_DISCONNECT_WINDOW_S: i64 = 15;
 /// Router (DOCSIS) log lines this close to an episode are shown and count as router evidence.

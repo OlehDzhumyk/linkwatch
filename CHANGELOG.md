@@ -5,6 +5,15 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Canary health mark, part A (task 0435):** one pure rule `verdict::canary_health` says whether
+  the measuring host could be trusted: readiness at the start was not `NO-GO`, no host stall, no
+  host alert from 30 s before to 15 s after (the analyzer's near window), and for a report Observer
+  Trust is not `polluted`. The answer is `healthy`, `not_healthy` with a reason, or `unknown`
+  (no readiness event: old sessions). New: `EventKind::Readiness` (the run writes it in task
+  0461), `ReportResponse.canary` and a line in the web report (EN, UK), `DailyOutage.canary` in
+  the daily summary (`DAILY_SCHEMA_VERSION` 2: the catch-up builds the days again; v1 files still
+  read, with no mark), and `alert_text::outage_with_canary` (the live alert is wired in 0461). No
+  new verdict, cause or attribution; the golden files do not change.
 - **Readiness rule `wifi_not_connected` (task 0458):** the readiness advisor and the first-run
   card "Do this first" now show the OS step (`nmcli`, netplan, placeholders only) when a Wi-Fi
   interface is joined to no network. It is a caveat, not a blocker; a blocker stays on top and

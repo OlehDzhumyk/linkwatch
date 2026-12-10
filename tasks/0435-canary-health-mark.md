@@ -1,11 +1,11 @@
 ---
 id: 0435
 title: Canary health mark next to every answer (Now, alerts, statistics)
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0419, 0420, 0270
-branch:
+branch: t3/w59-0435
 ---
 
 ## Why
@@ -30,3 +30,45 @@ them. Model: Sonnet. Kind: feature; no new verdict or cause.
 ## How to check
 
 Full CI; UI check and build; local golden check.
+
+## Part A (branch t3/w59-0435) and live part: task 0461
+
+Coordinator decision 2026-12-09: this branch is part A. The live wiring is task 0461 (after 0228
+and 0457). Boxes of "Done when" that stay open here: the live test, the run writing the readiness
+event, the Now view and the outage alert (the words exist: `alert_text::outage_with_canary`).
+
+State of the rule (hard cases, one table in `canary_health_tests.rs`): a host alert 31 s before
+the tick is outside, 30 s before and 15 s after are inside; `GO WITH CAVEATS` is healthy; no
+readiness event (old session) is `unknown`: neither healthy nor not healthy, and any fact against
+the host still gives `not_healthy`; a host-stalled tick is `not_healthy`; polluted trust with a
+live `GO` is healthy live and `not_healthy` in the report.
+
+## Follow-ups
+
+- 0461 (live): the run writes `EventKind::Readiness` at start (level from `main.rs`, not from
+  `lw-check`: layer rule); the tick builds `Facts` (host alerts of the near window, `host_stalled`)
+  and calls `canary_health::live`; `LiveSnapshot` and `AlertEntry` carry the mark; `outage_alert`
+  calls `alert_text::outage_with_canary`; the Now view shows it.
+- 0461 (report): the loader (`analyze/ingest.rs`, `stages/summary.rs`, not owned here) fills
+  `Report.readiness` from the event. Until then every report that is not `polluted` says
+  `unknown`, never `healthy`.
+- 0461 (recovery text): `alert_text::recovery` quotes the layer sentence of the alert. After a
+  `not_healthy` alert it names a layer; decide the words with the owner.
+- The report headline (`verdict::headline`) is unchanged for a `not_healthy` report: the web
+  report shows the mark line next to it that says to treat the network answer above with doubt
+  (review r1 f1, option a). Option b, a headline that yields to the mark, stays for the owner in
+  0461 (size M, golden review).
+- The Markdown report and the support pack do not show the mark yet.
+- Daily: a host alert within 30 s of midnight is not seen on the neighbouring day (the day is read
+  alone); the readiness event is looked up in the older days of the same session (no limit).
+- 0429 (statistics view) reads `DailyOutage.canary`; `None` means "canary health unknown".
+- 0429 (statistics view): a v2 outage keeps `kind: network` and `attribution: network` next to
+  `canary: {healthy: false}`. The view must apply the canary mark before it counts network blame
+  (spec §2.2, Blame row "canary not healthy") (review r1 f3).
+- Daily readiness lookup (review r1 f2, fixed): the newest readiness event at or before the outage,
+  in the same session folder only, back to its first day (no cap of days). A restart within 12 h
+  writes a new event, so later outages use it (`lw-run/src/session_choice.rs` `CONTINUE_WITHIN_S`).
+  The daily task builds one day per call, so `daily_canary.rs` keeps an in-process memo per session
+  folder (closed days only); each day is read once per process, not D x D times. The memo lives
+  until the process ends; a session folder that is rewritten in place while the process runs would
+  show old readiness events (not a case of the data flow today).

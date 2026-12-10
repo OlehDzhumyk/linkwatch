@@ -10,6 +10,7 @@ import { runSignInTests } from "./signin.mjs";
 import { runFirstRunTests } from "./first_run.mjs";
 import { checkClock } from "./clock.mjs";
 import { checkKeptFrom } from "./kept_from.mjs";
+import { checkCanaryMark } from "./canary.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -37,7 +38,7 @@ export function emptyReport(over = {}) {
     session: "s1", from: null, to: null, hours: 0, verdict: null, verdict_summary: "", verdict_code: "unknown",
     verdict_args: {}, network_incidents: 0, load_incidents: 0, observer_incidents: 0, inconclusive_incidents: 0,
     ifaces: [], episodes: [], findings: [], patterns: [], observer_findings: [],
-    observer_trust: { level: "clean", reasons: [] }, session_blinds: [], router: null, lan: null, ...over,
+    observer_trust: { level: "clean", reasons: [] }, canary: { state: "unknown" }, session_blinds: [], router: null, lan: null, ...over,
   };
 }
 
@@ -525,6 +526,7 @@ export async function runViewTests(root, fail) {
   checkStaleOpenRun(ui, fail);
   checkLittleMeasured(ui, fail);
   checkKeptFrom(ui, emptyReport, fail);
+  checkCanaryMark(ui, emptyReport, fail);
   checkClock(ui, fail);
   await checkOutageAlert(ui, fail);
   // Each case alone: a missing key or element fails its case and does not hide the others.

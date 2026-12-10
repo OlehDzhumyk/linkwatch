@@ -22,3 +22,9 @@ Split from 0435 on 2026-12-09 (worker w59 blocked report): the live part touches
 ## How to check
 
 Full CI on the CI host; local golden check (coordinator).
+
+## Follow-ups from 0435 r2 (reviews/2026-12-10-0435-claude-opus-5-5-r2.md)
+
+- f6: retention can delete day 1 of a run longer than the retention age; a day rebuilt after a restart then gets "unknown" (never a false healthy). Carry the readiness in the previous daily summary or in the session meta.
+- f7: the global SEEN memo in `crates/lw-session/src/daily_canary.rs` holds its lock during file reads and never drops entries.
+- f8: UK reason `observer_polluted` repeats "в цьому сеансі" in one line.

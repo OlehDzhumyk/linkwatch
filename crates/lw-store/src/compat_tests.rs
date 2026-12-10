@@ -285,6 +285,7 @@ fn run_events() -> Vec<EventKind> {
             reason_code: Some(1),
             why: Some(LogNotSeen::Permission),
         }),
+        Readiness { level: StartReadiness::GoWithCaveats },
         Unknown,
     ]
 }
@@ -454,5 +455,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Unknown => "unknown",
         E::Retention(_) => "retention",
         E::LogFact(_) => "log_fact",
+        E::Readiness { .. } => "readiness",
     );
 }

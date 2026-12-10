@@ -362,6 +362,11 @@ pub enum EventKind {
     Retention(crate::RetentionEvent),
     /// A template hit of the systemd journal, or a state of the journal reader (task 0423).
     LogFact(LogFact),
+    /// The readiness level of the preflight check at the start of the run (task 0435). The
+    /// canary health mark reads it; a session without this event has an unknown readiness.
+    Readiness {
+        level: StartReadiness,
+    },
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -468,8 +473,10 @@ mod probe;
 pub use probe::ProbeResult;
 mod host_alert;
 mod observer_samples;
+mod readiness;
 pub use host_alert::{HostAlertCause, HostAlertKind, host_alert_iface};
 pub use observer_samples::{HostSample, LanSample, RouterSample};
+pub use readiness::StartReadiness;
 mod path_state;
 mod record;
 #[cfg(test)]

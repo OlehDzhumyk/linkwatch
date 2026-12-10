@@ -55,6 +55,8 @@ pub use stages::incidents::{IncidentKind, IncidentSpan, incident_spans};
 /// the session loader gives it, the daily summaries read it).
 pub const BLIND_DATA_KEPT_FROM: &str = "b_data_kept_from";
 pub use stages::windows::router_log_near;
+/// The near window of a host alert, for the canary health rule (`verdict::canary_health`): one definition.
+pub use stages::windows::{HOST_NEAR_AFTER_S, HOST_NEAR_BEFORE_S};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 pub(crate) use tz::utc;
@@ -422,6 +424,11 @@ pub struct Report {
     /// analysis window (ADR 0013 D4); `None` when nothing was cut. Set by the session loader.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_from: Option<DateTime<Utc>>,
+    /// The readiness level that the run recorded at its start (task 0435), for the canary health
+    /// mark of the report (`verdict::canary_health::session`). `None`: not recorded, the mark is
+    /// unknown. No stage fills it yet: the run writes the event and the loader reads it in task 0461.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<StartReadiness>,
 }
 
 impl Report {

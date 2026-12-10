@@ -117,6 +117,9 @@ pub(crate) struct ReportResponse {
     pub observer_findings: Vec<Msg>,
     /// Observer Trust Score of the session (`clean | caution | polluted` + reasons).
     pub observer_trust: crate::analyze::ObserverTrust,
+    /// The canary health mark of the session (task 0435): `healthy`, `not_healthy` with a reason,
+    /// or `unknown`. A `not_healthy` mark means no surface blames the network for this session.
+    pub canary: super::canary_mark::CanaryMark,
     /// Conditions that blind one element for the whole session (reported once).
     pub session_blinds: Vec<crate::analyze::SessionBlind>,
     pub router: Option<ReportRouter>,

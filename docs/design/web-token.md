@@ -148,7 +148,7 @@ without client isolation, an ARP spoofer, a hacked smart device. With the token 
 the measurement (start or stop a session) and read everything the UI shows (addresses, Wi-Fi
 names, neighbour networks). It cannot run commands on the device. Limits that stay:
 
-- The token is never in logs: `Referrer-Policy: no-referrer`, the redirect drops `?token=`
+- The token is never in logs: `Referrer-Policy: same-origin` (no `Referer` to another origin; 0475), the redirect drops `?token=`
   (0439), the postinst does not print it.
 - A changed token (`--new`) stops every captured copy within 2 s.
 - HTTPS needs a certificate that phones trust and a domain name. That is not in 1.0
