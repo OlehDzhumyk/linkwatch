@@ -327,7 +327,7 @@ async fn a_browser_form_on_plain_http_signs_in_by_its_real_origin() {
 #[tokio::test]
 async fn a_token_in_the_signin_url_never_stays_in_the_url() {
     let addr = start_tok(false).await;
-    // (method, target, Location, signed in)
+    // (method, target, Location). `req` lower-cases the head, so `Location` is compared in lower case.
     let right = [
         ("GET", format!("/signin?token={TOK}&next=/sessions"), "/sessions"),
         ("GET", format!("/signin?token={TOK}&next=%2Fsessions"), "/sessions"),
@@ -338,7 +338,7 @@ async fn a_token_in_the_signin_url_never_stays_in_the_url() {
     ];
     for (method, target, want) in &right {
         let (c, h, b) = req(addr, method, target, &[]).await;
-        assert_eq!((c, location(&h), b.as_str()), (303, *want, ""), "{target}: {h}");
+        assert_eq!((c, location(&h), b.as_str()), (303, want.to_ascii_lowercase().as_str(), ""), "{target}: {h}");
         assert_cookie_with_lifetime(&h);
     }
     let wrong = [
@@ -350,7 +350,7 @@ async fn a_token_in_the_signin_url_never_stays_in_the_url() {
     ];
     for (target, want) in wrong {
         let (c, h, _) = req(addr, "GET", target, &[]).await;
-        assert_eq!((c, location(&h)), (303, want), "{target}: {h}");
+        assert_eq!((c, location(&h)), (303, want.to_ascii_lowercase().as_str()), "{target}: {h}");
         assert!(!h.contains("set-cookie: linkwatch_token"), "{target}: {h}");
     }
     // The page at the new URL keeps the language and `next`, and shows no token.
