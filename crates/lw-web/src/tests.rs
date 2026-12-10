@@ -287,3 +287,45 @@ async fn fs_f03_session_ids_with_path_parts_are_refused() {
     assert_eq!(get(addr, "/api/sessions/missing/summary").await.0, 404);
     let _ = stop.send(());
 }
+
+/// True when the server closed `s`: EOF or a reset within `wait`. False: still open.
+async fn closed_within(s: &mut tokio::net::TcpStream, wait: std::time::Duration) -> bool {
+    use tokio::io::AsyncReadExt;
+    let mut buf = [0u8; 4096];
+    loop {
+        match tokio::time::timeout(wait, s.read(&mut buf)).await {
+            Err(_) => return false,
+            Ok(Ok(0) | Err(_)) => return true,
+            Ok(Ok(_)) => {} // the rest of a response: read on
+        }
+    }
+}
+
+/// Release arch review C f3 (task 0499): a LAN peer with no credential cannot hold the file
+/// descriptors of the measuring process. Over the cap a new connection closes at once; slow
+/// headers and idle kept-alive connections close after the header timeout; then a new client works.
+#[tokio::test]
+async fn slow_clients_cannot_hold_more_than_the_connection_limit() {
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpStream;
+    let (addr, stop) = start(Live::new(), PathBuf::from("/nonexistent"), None).await;
+    // One idle kept-alive connection after a full request.
+    let mut idle = TcpStream::connect(addr).await.unwrap();
+    idle.write_all(b"GET /api/status HTTP/1.1\r\nHost: t\r\n\r\n").await.unwrap();
+    let mut slow = Vec::new();
+    for _ in 1..limits::MAX_CONNECTIONS {
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        s.write_all(b"G").await.unwrap(); // a header that never ends
+        slow.push(s);
+    }
+    let mut over = TcpStream::connect(addr).await.unwrap();
+    assert!(closed_within(&mut over, Duration::from_secs(3)).await, "a connection over the limit stays open");
+
+    let t = limits::HEADER_READ_TIMEOUT + Duration::from_secs(2);
+    assert!(closed_within(&mut idle, t).await, "an idle kept-alive connection stays open after the header timeout");
+    for s in &mut slow {
+        assert!(closed_within(s, Duration::from_secs(2)).await, "a slow header stays open after the header timeout");
+    }
+    assert_eq!(get(addr, "/api/status").await.0, 200, "a new client after the header timeout");
+    let _ = stop.send(());
+}

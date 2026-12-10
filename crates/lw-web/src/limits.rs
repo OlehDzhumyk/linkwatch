@@ -65,3 +65,16 @@ pub(crate) const WRONG_TOKEN_WINDOW_S: u64 = 60;
 /// fewer devices; when it is full, the oldest entry that is not waiting goes. A waiting entry never
 /// goes (task 0493 r1 f4): a new address with a wrong token then waits too.
 pub(crate) const WRONG_TOKEN_PEERS: usize = 256;
+
+/// Most open connections of the web listener (release arch review C f3). Each one holds a file
+/// descriptor of the measuring process. Without a cap, a LAN peer with no credential can take all
+/// of them, and the probes then fail with EMFILE. Over the cap, a new connection closes at once.
+/// One browser opens at most 6 connections to one host: 16 live streams ([`crate::MAX_SSE`]) and
+/// one owner browser need 22, so 64 leaves room for 7 more browsers.
+pub(crate) const MAX_CONNECTIONS: usize = 64;
+
+/// Time a client gets to send a full request header, and the longest idle time of a kept-alive
+/// connection (hyper `header_read_timeout`). A slow-header client (slowloris) frees its slot after
+/// this time. A LAN browser sends a header in milliseconds and opens a new connection when an idle
+/// one closes; 10 s also covers a phone that wakes its radio.
+pub(crate) const HEADER_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
