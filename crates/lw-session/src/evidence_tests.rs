@@ -120,3 +120,17 @@ fn the_read_mark_needs_a_read_bundle_and_the_dirs() {
     assert_eq!(mark_read(d.path(), &vs[0], false).unwrap(), Marked::Written, "with the dirs there a CLI marks too");
     assert!(store::evidence::is_read(d.path(), KEY));
 }
+
+/// Review 0427b r1 f3: one bundle that cannot be opened (a link to itself) does not fail the list of
+/// the pack; it is skipped as malformed and the other bundles read.
+#[test]
+fn one_bundle_that_cannot_be_opened_is_skipped_not_an_error() {
+    let d = session(INDEX, BUNDLE);
+    let bad = d.path().join("evidence").join(format!("{KEY}-2.json.gz"));
+    std::os::unix::fs::symlink(&bad, &bad).unwrap();
+    let vs = views(d.path()).expect("one bad file fails the list");
+    let state = |k: &str| vs.iter().find(|v| v.item.entry.key == k).map(|v| matches!(v.bundle, BundleFile::Read(_)));
+    assert_eq!((state(KEY), state(&format!("{KEY}-2"))), (Some(true), Some(false)));
+    let v = one(d.path(), &format!("{KEY}-2")).expect("one bad file fails the read").unwrap();
+    assert_eq!(v.bundle, BundleFile::Malformed);
+}

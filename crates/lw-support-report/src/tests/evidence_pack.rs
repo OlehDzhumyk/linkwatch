@@ -42,6 +42,27 @@ fn view() -> EvidenceView {
     EvidenceView { item, bundle: BundleFile::Read(Box::new(bundle())) }
 }
 
+/// The view `view()` moved to another key and time `at`, where no incident is.
+fn view_at(key: &str, at: &str) -> EvidenceView {
+    let mut v = view();
+    let t: DateTime<Utc> = at.parse().unwrap();
+    v.item.entry.key = key.to_owned();
+    (v.item.entry.from, v.item.entry.onset, v.item.entry.to) = (t - Duration::minutes(2), t, t + Duration::minutes(2));
+    v
+}
+
+/// A network outage of `wlo1` at `at` (RFC 3339), 60 s.
+fn outage(at: &str) -> Episode {
+    mk_ep("wlo1", IfaceRole::Wifi, at.parse().unwrap(), 60, PathState::LanDown, Verdict::WifiProblem, IncidentOrigin::Network, false)
+}
+
+/// The incident of the bundle (12:00:00 to 12:01:00) and `more` other outages on later days.
+fn sessions(more: usize) -> [SessionResult; 1] {
+    let mut eps = vec![outage("2026-03-01T12:00:00Z")];
+    eps.extend((0..more).map(|i| outage(&format!("2026-03-{:02}T08:00:00Z", 2 + i))));
+    [mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 0, None, None)], eps)]
+}
+
 /// Every format of a pack: short text, Markdown, HTML, JSON.
 fn formats(pack: &SupportPack) -> [(&'static str, String); 4] {
     [
@@ -52,11 +73,15 @@ fn formats(pack: &SupportPack) -> [(&'static str, String); 4] {
     ]
 }
 
-fn pack(audience: Audience, lang: SupportLang, lines: bool) -> SupportPack {
-    let sessions = [mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 0, None, None)], vec![])];
+fn pack_of(audience: Audience, lang: SupportLang, lines: bool, more: usize, views: Vec<EvidenceView>) -> SupportPack {
+    let sessions = sessions(more);
     let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-    let evidence = PackEvidence { lines, views: vec![view()] };
+    let evidence = PackEvidence { lines, views };
     build_pack(&input, &SupportOpts { audience, lang, evidence, ..Default::default() })
+}
+
+fn pack(audience: Audience, lang: SupportLang, lines: bool) -> SupportPack {
+    pack_of(audience, lang, lines, 0, vec![view()])
 }
 
 #[test]
@@ -108,4 +133,37 @@ fn a_pack_without_bundles_has_no_evidence_section() {
     let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
     let p = build_pack(&input, &SupportOpts::default());
     assert!(serde_json::to_value(&p).unwrap().get("evidence").is_none(), "an old pack keeps its JSON");
+}
+
+/// Review 0427b r1 f4 (ADR 0018 D6): a pack carries only the bundles of the incidents it lists. Two
+/// bundles of one session, one incident listed: one bundle in the pack, in every audience.
+#[test]
+fn a_pack_carries_only_the_bundles_of_its_listed_incidents() {
+    for audience in [Audience::Admin, Audience::Isp, Audience::Landlord] {
+        let p = pack_of(audience, SupportLang::En, false, 0, vec![view(), view_at("outage-20260310T080000Z", "2026-03-10T08:00:00Z")]);
+        let keys: Vec<&str> = p.evidence.iter().flatten().map(|e| e.key.as_str()).collect();
+        assert_eq!(keys, [KEY], "{audience:?}");
+        assert!(!render_markdown(&p).contains("outage-20260310T080000Z"), "{audience:?}: the bundle of no listed incident is in the pack");
+    }
+}
+
+/// Review 0427b r1 f2: a full incident table never cuts the evidence part of the ticket text. The
+/// headline grows step by step; whenever an incident row is in the text, the evidence line is too.
+#[test]
+fn a_full_incident_table_keeps_the_evidence_part_of_the_ticket_text() {
+    for audience in [Audience::Isp, Audience::Landlord, Audience::Admin] {
+        let mut p = pack_of(audience, SupportLang::En, false, 12, vec![view()]);
+        let mut both = 0;
+        for n in 0..150 {
+            p.verdict_headline = "long headline ".repeat(n);
+            let text = render::render_short_text(&p);
+            assert!(text.chars().count() <= 2000, "{audience:?} {n}: {} chars", text.chars().count());
+            let has_evidence = text.contains("firmware_restart 2026-03-01 12:00:04 UTC");
+            if text.contains("wlo1 60s") {
+                assert!(has_evidence, "{audience:?} {n}: the incident rows cut the evidence part:\n{text}");
+                both += 1;
+            }
+        }
+        assert!(both > 0, "{audience:?}: no text held an incident row");
+    }
 }

@@ -90,7 +90,7 @@ pub(crate) fn support_report(
     Ok(true)
 }
 
-fn support_report_text(
+pub(crate) fn support_report_text(
     cfg: &Config,
     sessions: Vec<String>,
     opts: &SupportOpts,

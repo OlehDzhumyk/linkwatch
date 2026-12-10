@@ -109,3 +109,82 @@ async fn a_higher_version_is_shown_as_a_newer_bundle_format_and_skipped() {
     );
     assert!(!mark(&dir).exists(), "a skipped bundle is not read");
 }
+
+/// The wlo1 network outage 10:01:40-10:01:50 of `synthetic-dual-path`: a row of the incident table.
+const LISTED: &str = "outage-20260115T100140Z";
+/// The observer incident at 10:07:35: never a row of the table.
+const NOT_LISTED: &str = "outage-20260115T100735Z";
+const DUAL: &str = "synthetic-dual-path";
+
+/// A copy of `synthetic-dual-path` in `data_dir` with 2 bundles (LISTED, NOT_LISTED) and the dirs
+/// of the run.
+fn dual_path(data_dir: &Path) -> PathBuf {
+    let dir = data_dir.join(DUAL);
+    std::fs::create_dir_all(&dir).unwrap();
+    for e in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/golden").join(DUAL)).unwrap() {
+        let p = e.unwrap().path();
+        std::fs::copy(&p, dir.join(p.file_name().unwrap())).unwrap();
+    }
+    let ev = dir.join("evidence");
+    std::fs::create_dir_all(ev.join("read")).unwrap();
+    let entry = |key: &str, at: &str| {
+        let t: chrono::DateTime<chrono::Utc> = at.parse().unwrap();
+        let s = chrono::TimeDelta::seconds(30);
+        serde_json::json!({ "key": key, "kind": "outage", "from": t - s, "to": t + s, "onset": t, "paths": ["wlo1"],
+                            "status": "written", "report_state": "not_made" })
+    };
+    let index =
+        serde_json::json!({ "v": 1, "entries": [entry(LISTED, "2026-01-15T10:01:40Z"), entry(NOT_LISTED, "2026-01-15T10:07:35Z")] });
+    std::fs::write(ev.join("index.json"), index.to_string()).unwrap();
+    for key in [LISTED, NOT_LISTED] {
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(BUNDLE.as_bytes()).unwrap();
+        std::fs::write(ev.join(format!("{key}.json.gz")), gz.finish().unwrap()).unwrap();
+    }
+    dir
+}
+
+fn marked(dir: &Path, key: &str) -> bool {
+    dir.join("evidence/read").join(key).exists()
+}
+
+/// Review 0427b r1 f6 (ADR 0018 D6 rule 2): only an `admin` pack of an owner writes read marks, and
+/// only of the bundles it gives (f4: the listed incidents). A guest `admin` pack and an owner `isp`
+/// pack write none.
+#[tokio::test]
+async fn only_an_owner_admin_pack_marks_its_bundles_as_read() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = dual_path(d.path());
+    let (addr, _) = start(d.path(), false).await;
+    let gc = cookie(&guest(addr, "guest-p3xw").await);
+    let pack = |audience: &str| format!("/api/support-report?sessions={DUAL}&audience={audience}&format=json");
+    for (who, auth, audience) in [("guest", gc.as_str(), "admin"), ("owner", AUTH, "isp")] {
+        let (c, b) = get_with(addr, &pack(audience), auth).await;
+        assert_eq!(c, 200, "{who} {audience}: {b}");
+        assert!(!marked(&dir, LISTED), "a {who} {audience} pack wrote a read mark");
+    }
+    let (c, b) = get_with(addr, &pack("admin"), AUTH).await;
+    assert_eq!(c, 200, "{b}");
+    let keys: Vec<String> =
+        json(&b)["evidence"].as_array().into_iter().flatten().filter_map(|e| e["key"].as_str().map(String::from)).collect();
+    assert_eq!(keys, [LISTED], "the bundles of the listed incidents only");
+    assert_eq!((marked(&dir, LISTED), marked(&dir, NOT_LISTED)), (true, false), "the owner admin pack marks the bundles it gives");
+}
+
+/// Review 0427b r1 f3: a read mark that cannot be written (`evidence/read` is a file) never fails
+/// the read: the owner GET of a bundle and the owner `admin` pack still answer with the data.
+#[tokio::test]
+async fn a_read_mark_that_cannot_be_written_never_fails_the_read() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = dual_path(d.path());
+    let read = dir.join("evidence/read");
+    std::fs::remove_dir(&read).unwrap();
+    std::fs::write(&read, "").unwrap();
+    let (addr, _) = start(d.path(), false).await;
+    let (c, b) = get_with(addr, &format!("/api/sessions/{DUAL}/evidence/{LISTED}"), AUTH).await;
+    assert_eq!(c, 200, "{b}");
+    assert_eq!((json(&b)["bundle_state"].as_str(), json(&b)["entry"]["read"].as_bool()), (Some("read"), Some(false)), "{b}");
+    let (c, b) = get_with(addr, &format!("/api/support-report?sessions={DUAL}&audience=admin&format=json"), AUTH).await;
+    assert_eq!(c, 200, "{b}");
+    assert_eq!(json(&b)["evidence"][0]["key"], LISTED, "{b}");
+}

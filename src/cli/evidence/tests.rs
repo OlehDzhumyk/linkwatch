@@ -3,6 +3,7 @@
 //! data; a bundle file is in the loader and web tests.
 
 use super::*;
+use lw_support_report::{SupportFormat, SupportOpts};
 
 const INDEX: &str = include_str!("../../../testdata/compat/evidence/index-v1.json");
 
@@ -86,11 +87,64 @@ fn a_newer_index_is_named_and_skipped() {
     assert_eq!((out.as_str(), found), ("s: the evidence index is of a newer bundle format (v 2): skipped\n", true));
 }
 
+/// The wlo1 network outage 10:01:40-10:01:50 of `synthetic-dual-path`: a row of the incident table.
+const LISTED: &str = "outage-20260115T100140Z";
+/// The observer incident at 10:07:35: never a row of the table.
+const NOT_LISTED: &str = "outage-20260115T100735Z";
+
+/// A copy of `synthetic-dual-path` in a data folder, with an evidence index of 2 bundles (LISTED and
+/// NOT_LISTED; `bundle.json.gz` is a small v1 bundle with one log fact) and the dirs of the run.
+fn session_with_bundles() -> (tempfile::TempDir, PathBuf) {
+    let data = tempfile::tempdir().unwrap();
+    let session = data.path().join("synthetic-dual-path");
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden/synthetic-dual-path");
+    std::fs::create_dir_all(&session).unwrap();
+    for e in std::fs::read_dir(golden).unwrap() {
+        let p = e.unwrap().path();
+        std::fs::copy(&p, session.join(p.file_name().unwrap())).unwrap();
+    }
+    let ev = session.join("evidence");
+    std::fs::create_dir_all(ev.join("read")).unwrap();
+    let entry = |key: &str, at: &str| {
+        let t: chrono::DateTime<chrono::Utc> = at.parse().unwrap();
+        let s = chrono::TimeDelta::seconds(30);
+        serde_json::json!({ "key": key, "kind": "outage", "from": t - s, "to": t + s, "onset": t, "paths": ["wlo1"],
+                            "status": "written", "report_state": "not_made" })
+    };
+    let index =
+        serde_json::json!({ "v": 1, "entries": [entry(LISTED, "2026-01-15T10:01:40Z"), entry(NOT_LISTED, "2026-01-15T10:07:35Z")] });
+    std::fs::write(ev.join("index.json"), index.to_string()).unwrap();
+    for key in [LISTED, NOT_LISTED] {
+        std::fs::write(ev.join(format!("{key}.json.gz")), include_bytes!("bundle.json.gz")).unwrap();
+    }
+    (data, session)
+}
+
+/// Review 0427b r1 f4, f5, f12 (ADR 0018 D6): `support-report` takes the bundles of the incidents it
+/// lists from the sessions it loads; an `admin` pack marks them as read only after it is built.
 #[test]
-fn the_pack_input_takes_every_entry_of_the_named_sessions() {
-    let d = two_sessions();
-    let cfg = Config { data_dir: d.path().to_path_buf(), ..Config::default() };
-    let ev = pack_input(&cfg, &[], Audience::Isp, true).unwrap();
-    assert_eq!((ev.lines, ev.views.len()), (true, 3), "the newest session");
-    assert_eq!(pack_input(&cfg, &["old".into()], Audience::Admin, false).unwrap().views.len(), 0);
+fn a_pack_carries_the_bundles_of_its_listed_incidents_and_an_admin_pack_marks_them_after_it_is_built() {
+    let (data, session) = session_with_bundles();
+    let cfg = Config { data_dir: data.path().into(), ..Default::default() };
+    let marked = |k: &str| session.join("evidence/read").join(k).exists();
+    let opts = |audience| SupportOpts { audience, ..Default::default() };
+    let out = crate::cli::reports::support_report_text(&cfg, vec![], &opts(Audience::Isp), SupportFormat::Json, None, false).unwrap();
+    let pack: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let keys: Vec<&str> = pack["evidence"].as_array().into_iter().flatten().filter_map(|e| e["key"].as_str()).collect();
+    assert_eq!(keys, [LISTED], "the newest session, the listed incident only");
+    assert!(!marked(LISTED), "an isp pack writes no read mark");
+    let nine = vec!["synthetic-dual-path".to_string(); 9];
+    assert!(crate::cli::reports::support_report_text(&cfg, nine, &opts(Audience::Admin), SupportFormat::Text, None, false).is_err());
+    assert!(!marked(LISTED), "a pack that failed wrote a read mark");
+    let text = crate::cli::reports::support_report_text(
+        &cfg,
+        vec!["synthetic-dual-path".into()],
+        &opts(Audience::Admin),
+        SupportFormat::Text,
+        None,
+        false,
+    )
+    .unwrap();
+    assert!(text.contains("firmware_restart"), "{text}");
+    assert_eq!((marked(LISTED), marked(NOT_LISTED)), (true, false), "the admin pack marks the bundles it gives");
 }
