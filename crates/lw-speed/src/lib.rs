@@ -4,7 +4,8 @@
 //! * Supports `Content-Length`, `Transfer-Encoding: chunked` and bodies
 //!   delimited by connection close.
 //! * Follows up to [`MAX_REDIRECTS`] redirects (301/302/303/307/308) to
-//!   `http://` URLs only.
+//!   `http://` URLs only, and only to a global address or to the host and port of the
+//!   configured URL (error `redirect_to_local`).
 //! * Time-based: the body is read for `duration` after its first byte, or until
 //!   `max_bytes`, or until the whole-request `timeout`; reaching any of them after
 //!   the body started is a normal result, not an error.
@@ -25,7 +26,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, timeout_at};
-use url::{parse_url, resolve_location};
+use url::{Url, parse_url, public_target, resolve_location};
 
 pub const MAX_REDIRECTS: usize = 3;
 const MAX_HEADER: usize = 16 * 1024;
@@ -63,8 +64,11 @@ async fn fetch(iface: &str, url: &str, opts: &Opts) -> SpeedResult {
     let deadline = Instant::now() + opts.timeout;
     let mut res = SpeedResult { iface: iface.to_string(), url: url.to_string(), ..Default::default() };
     let mut current = url.to_string();
+    // The host and port the owner configured: a redirect there sends no GET to a new target.
+    let origin = parse_url(url).map(|u| u.host_header()).unwrap_or_default();
     for hop in 0..=MAX_REDIRECTS {
-        match get_once(iface, &current, opts, deadline).await {
+        let hop_rule = (hop > 0).then_some(origin.as_str());
+        match get_once(iface, &current, opts, deadline, hop_rule).await {
             Ok(Outcome::Body(b)) => {
                 res.bytes = b.bytes;
                 res.secs = b.secs;
@@ -111,7 +115,14 @@ enum Outcome {
     Redirect(String),
 }
 
-async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Result<Outcome, String> {
+/// Should 3: a redirect hop (`origin` is the host and port of the configured URL) must not send a
+/// GET to the home network, the router or this host. The resolved address is checked, so a DNS
+/// name that resolves to a LAN address is refused too.
+fn refused_hop(u: &Url, addr: SocketAddr, origin: Option<&str>) -> bool {
+    origin.is_some_and(|o| !u.host_header().eq_ignore_ascii_case(o) && !public_target(addr.ip()))
+}
+
+async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, origin: Option<&str>) -> Result<Outcome, String> {
     let max_bytes = opts.max_bytes;
     let u = parse_url(url)?;
     let addrs: Vec<SocketAddr> = match timeout_at(deadline, tokio::net::lookup_host((u.host.as_str(), u.port))).await {
@@ -120,6 +131,9 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Res
         Err(_) => return Err("timeout".into()),
     };
     let addr = addrs.iter().find(|a| a.is_ipv4()).or_else(|| addrs.first()).copied().ok_or_else(|| "dns_failed".to_string())?;
+    if refused_hop(&u, addr, origin) {
+        return Err("redirect_to_local".into());
+    }
     let sock = bound_socket(iface, &addr).map_err(|r| r.err.unwrap_or_else(|| "bind_failed".into()))?;
     let mut stream = match timeout_at(deadline, sock.connect(addr)).await {
         Ok(Ok(s)) => s,
