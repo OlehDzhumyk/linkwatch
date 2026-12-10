@@ -1,11 +1,11 @@
 ---
 id: 0483
 title: "Path trace review follow-ups (web feed hops, echo timeout, drop counter)"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0226
-branch:
+branch: t3/w95-b8
 ---
 
 ## Why
@@ -25,13 +25,18 @@ Open findings of reviews/2026-12-10-0226-claude-opus-5-5-r1.md (no must). Kind: 
 ## Done when
 
 - [ ] f1: a test row: a guest gets a `path_trace` event without hop addresses; the owner gets them.
-- [ ] f2: spec section 3 and the code use the short echo timeout; a test with 3 silent hops ends with
+- [x] f2: spec section 3 and the code use the short echo timeout; a test with 3 silent hops ends with
       `silent`, not `timeout`.
 - [ ] f4: `trace_dropped` is a run counter that the session records.
 - [ ] f5: a socket error writes its reason into the event (PMTU `sizes: []` names why).
-- [ ] f6: an "unreachable" answer from the target stops the walk.
-- [ ] f8: the trace gap uses a monotonic clock; a step back of the wall clock does not block traces.
+- [x] f6: an "unreachable" answer from the target stops the walk.
+- [x] f8: the trace gap uses a monotonic clock; a step back of the wall clock does not block traces.
 - [ ] f7: the 4 re-exports not related to evidence leave `model/evidence.rs`.
+
+Blocked in batch 8 (t3/w95-b8): f4 and f5 add a session field, and a new field does not compile
+until `crates/lw-store/src/compat_tests.rs` sets it; f5 also needs
+`crates/lw-store/src/evidence/redact_tests.rs` (`PathTrace` literal) and f4
+`crates/lw-model/src/model/run_counters.rs`. Those files were outside the batch list.
 
 ## How to check
 

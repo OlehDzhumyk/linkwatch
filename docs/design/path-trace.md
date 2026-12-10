@@ -32,7 +32,8 @@ docs/design/evidence-levels.md (level `deep`), docs/CONTRACTS.md "Session format
       beyond the router).
    2. No trace of P ran in this outage of P. An outage of P ends at the first tick of P that is
       not in the states of item 1. So: **one trace per incident per path.**
-   3. The last trace of P (any trigger) started at least `TRACE_MIN_GAP_S` (300 s) ago.
+   3. The last trace of P (any trigger) started at least `TRACE_MIN_GAP_S` (300 s) ago, on the
+      boot clock: a step of the wall clock does not block a trace (task 0483).
    4. P has fewer than `TRACE_MAX_PER_DAY` (96) traces in this UTC day.
 3. States `link_down`, `no_ip`, `lan_down` and `dns_down` never trigger: hop 1 does not answer,
    or the fault is not on the route.
@@ -51,14 +52,15 @@ docs/design/evidence-levels.md (level `deep`), docs/CONTRACTS.md "Session format
 | `TRACE_MAX_HOPS` | 12 | a home route reaches a large network in at most 10 to 12 hops |
 | `TRACE_PROBES_PER_HOP` | 3 | 3 answers give loss in steps of 33 %, as `traceroute` |
 | `TRACE_SEND_GAP_MS` | 100 | at most 10 packets per second, below common ICMP rate limits (1 to 100 per s) |
-| `TRACE_PROBE_TIMEOUT_MS` | 1000 | the internet probe timeout of the default profile |
+| `TRACE_PROBE_TIMEOUT_MS` | 300 | a home route answers well under 300 ms; 4 silent hops (12 x 300 ms = 3.6 s) after up to 4 answering hops end `silent` inside 5000 ms, and one router that ignores ICMP costs 0.9 s (task 0483, decision 9) |
 | `TRACE_SILENT_STOP` | 4 | after 4 hops in a row with no answer, more hops add no fact |
 | `TRACE_MAX_PACKETS` | 36 | 12 x 3; a hard stop also when a bug makes more |
-| `TRACE_MAX_DURATION_MS` | 5000 | 36 x 100 ms plus the last timeout, rounded up |
+| `TRACE_MAX_DURATION_MS` | 5000 | 36 x 100 ms plus the last timeout (3.9 s), rounded up; it also bounds slow answers |
 
 1. Target: the first configured internet target of the path (the target of the internet
    probe). TTL 1 to 12, one echo in flight at a time, the next one 100 ms after the last send.
-2. Stop at the first of: the target answers with an echo reply (`reached`), hop 12 is done
+2. Stop at the first of: the target answers with an echo reply or an "unreachable" from the
+   target address itself (`reached`, task 0483), hop 12 is done
    (`max_hops`), 4 silent hops in a row (`silent`), a socket error (`error`), the run stops
    (`cancelled`), 5000 ms passed (`timeout`).
 3. Socket: the unprivileged ICMP ping socket of `crates/lw-sense/src/probe/icmp.rs`, bound to
@@ -191,6 +193,7 @@ One pure function `crates/lw-sense/src/probe/trace_class.rs::hop_class(addr, ctx
 | The ISP hop is not known yet | class order 3 never matches; that hop is `public`, `cgnat` or `private` |
 | Load balancing at one TTL | `other = true`; class and address of the first answer |
 | Clock step during a trace | `duration_ms` from the monotonic clock; `ts` from the wall clock as every event |
+| Clock step between traces | the gaps (trace, baseline, PMTU) use the boot clock; the onset and the UTC day of the day cap use the wall clock |
 
 ## 8. Files that task 0226 owns
 
@@ -250,3 +253,7 @@ The reviewer returns the branch when any of these is true:
 8. **Dependencies.** a) Chosen: 0226 depends on 0431 (level); the bundle copy rule waits for
    0427, and the D5 default keeps bundles safe until then. b) 0226 waits for 0427 too.
    Reason: the event is useful in the session at once; fail closed covers the order.
+9. **Echo timeout of a trace** (task 0483, review 0226 f2). a) Chosen: 300 ms per echo.
+   b) 1000 ms, the internet probe timeout. Reason: with 1000 ms one silent hop used about 3.2 s
+   of the 5000 ms limit, so `silent` could not occur and one router that ignores ICMP ended
+   the trace; an answer later than 300 ms counts as lost for that hop.

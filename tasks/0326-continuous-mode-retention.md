@@ -187,10 +187,11 @@ Round 2c: daily summaries. Size m. After 2b (uses the one-day window load and th
   (test process or analysis) and fix it or raise the margin with a reason.
 
 Round 2d: bundle rules. Size s. After 0427 merges (needs its index and `read` mark).
-- `crates/lw-store/src/retention/bundles.rs` (new): read bundles by age (180), unread by the
+- [x] `crates/lw-store/src/retention/bundles.rs` (new): read bundles by age (180), unread by the
   outer limit (365), share (10 %), budget order, free-space rule deletes read bundles only.
-- Tests: share; unread kept by share and free space, deleted by `max_bytes` last and by 365
-  days with `max_bytes = 0`; non-network bundles go before network-caused ones.
+- [x] Tests: share; unread kept by share and free space, deleted by `max_bytes` last and by 365
+  days with `max_bytes = 0`; non-network bundles go before network-caused ones
+  (`retention/bundles_tests.rs`, `pass_tests.rs` `bundles_go_by_age_and_the_index_stays_as_it_is`; branch t3/w95-b8).
 
 Round 3 open items (coordinator 2026-12-09):
 - [ ] Phase B of `sixty_day_continuous_session_window_memory` compares VmHWM, a high-water mark:
