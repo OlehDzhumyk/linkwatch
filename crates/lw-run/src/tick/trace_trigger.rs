@@ -152,6 +152,10 @@ pub(crate) struct TraceTriggers {
 
 impl TraceTriggers {
     /// One tick: the requests that are due. At `basic` and `diagnose` (`deep` false) none (spec §2.1).
+    pub(crate) fn step_at(&mut self, deep: bool, facts: &[PathFacts], now: DateTime<Utc>, _mono: std::time::Duration) -> Vec<TraceRequest> {
+        self.step(deep, facts, now) // RED stub
+    }
+
     pub(crate) fn step(&mut self, deep: bool, facts: &[PathFacts], now: DateTime<Utc>) -> Vec<TraceRequest> {
         if !deep && self.deep_since.take().is_some() {
             self.paths.values_mut().for_each(PathTrack::deep_off);

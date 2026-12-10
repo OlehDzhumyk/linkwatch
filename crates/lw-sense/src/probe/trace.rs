@@ -125,7 +125,7 @@ impl Walk {
 }
 
 /// Walks TTL 1 to [`TRACE_MAX_HOPS`] with `io` and classifies each responder with `ctx`.
-pub async fn walk<I: TraceIo>(io: &mut I, ctx: &HopCtx) -> TraceOutcome {
+pub async fn walk<I: TraceIo>(io: &mut I, ctx: &HopCtx, _target: Ipv4Addr) -> TraceOutcome {
     let mut w = Walk { packets: 0, last_send: None };
     let mut hops = Vec::new();
     let mut silent = 0u8;
@@ -216,7 +216,7 @@ impl TraceIo for IcmpIo<'_> {
 /// Traces the path `iface` towards `target`. `cancel` is read before each send.
 pub async fn trace(iface: &str, target: Ipv4Addr, ctx: &HopCtx, cancel: &(dyn Fn() -> bool + Send + Sync)) -> TraceOutcome {
     let mut io = IcmpIo { iface, target, start: tokio::time::Instant::now(), cancel };
-    walk(&mut io, ctx).await
+    walk(&mut io, ctx, target).await
 }
 
 #[cfg(test)]
