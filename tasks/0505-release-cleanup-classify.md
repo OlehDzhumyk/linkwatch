@@ -25,6 +25,8 @@ small 0403/0482 code lines in the same files. Kind: behaviour fix (small) + refa
 - [ ] 0403 f1 + Arch 15 f2: one `IfaceReport::measured()` used by analyze/coverage.rs,
       verdict/single.rs and compare.rs (refactor: no golden change).
 - [ ] 0482: 0403 r2 f4 paths.rs comment; 0403 r2 f3 on_time own-bad-tick row.
+- [ ] 0502 r1 f2: known limit D18 in docs/ANALYSIS-MAP.md (live host_fault ignores other failing
+      paths); 0502 r1 f5 blank line before "Count".
 - [ ] Tick each done line in tasks 0403 and 0482.
 
 ## How to check

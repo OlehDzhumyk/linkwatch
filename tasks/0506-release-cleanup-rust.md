@@ -21,9 +21,7 @@ Review follow-ups of the 2026-12-10 wave outside classify. Kind: small fixes and
 - [ ] 0498 r2 f2: a Wi-Fi target with no SSID uses the subnet rule alone.
 - [ ] 0501 r1 f1: an IPv6 peer counts by its /64 (named in limits.rs); one row.
 - [ ] 0494 r1 f1: a test that the sign-in paths answer the same for owner, guest and stale cookie.
-- [ ] b11 r3: "while the clock is new" -> "newly synced" (Msg f_retention_age_waits_slow, locale keys, lw-check); kept.rs counts bundles by `RetentionDeletion.bundle`; events.ts counts bundle rows without the field.
-- [ ] 0403: one Msg `cp_not_ranked` for Markdown, pack and web; `cmp.not_ranked` deleted. Tick the line in task 0403.
 
 ## How to check
 
-A red test on base for each fix; `FULL=1 ak ci remote` GREEN; UI check and build if events.ts or locale changes.
+A red test on base for each fix; `FULL=1 ak ci remote` GREEN. No UI files (task 0504 owns them).

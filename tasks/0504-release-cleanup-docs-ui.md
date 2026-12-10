@@ -20,15 +20,15 @@ Kind: cleanup. Model: Sonnet.
       (text in tasks/0482 line 37); 0499 rows (report-0499 "## LIMITS"); 0501 row (report-0501
       "## LIMITS line"); 0494 r1 f3 cookie rule and the many-address peer (also INSTALL.md).
 - [ ] docs/INCIDENT-ATTRIBUTION.md: 0496 suspend and overlap rows and threshold table; 0502 r1 f3
-      (row 72 "at most 60 s", a `DRIVER_RESET_RECOVER_MAX_S` threshold row); 0502 r1 f2 as known
-      limit D18 in docs/ANALYSIS-MAP.md (live host_fault ignores other failing paths); 0502 r1 f5
-      blank line before "Count".
+      (row 72 "at most 60 s", a `DRIVER_RESET_RECOVER_MAX_S` threshold row).
 - [ ] docs/FAILURE-SCENARIOS.md D-row for fs_d07 clock step (0497 worker).
 - [ ] docs/web-token.md:158 wording (0494 r1 f2).
 - [ ] 0403: f2 report.ts one-path and 30-day limit lines; f3 locale_uk.ts "самого" -> "цього".
 - [ ] 0482: 0461 r2 f4 canary style and slot; f5 not-healthy line; 0461 follow-up closed with a
       reason; 0261 r2 f1 row; 0437 r2 f1 UK words; 0437 r2 f2 reason in the task text.
 - [ ] 0496 `a_suspend` locale text (EN and natural UK).
+- [ ] b11 r3: "while the clock is new" -> "newly synced" (Msg f_retention_age_waits_slow, locale keys, lw-check); kept.rs counts bundles by `RetentionDeletion.bundle`; events.ts counts bundle rows without the field.
+- [ ] 0403: one Msg `cp_not_ranked` for Markdown, pack and web; `cmp.not_ranked` deleted.
 - [ ] Tick each done line in tasks 0403 and 0482.
 
 ## How to check
