@@ -7,6 +7,7 @@ import type { SupportAudience } from "./SupportAudience.js";
 import type { SupportEvidence } from "./SupportEvidence.js";
 import type { SupportIncidentRow } from "./SupportIncidentRow.js";
 import type { SupportLang } from "./SupportLang.js";
+import type { SupportMark } from "./SupportMark.js";
 import type { SupportPointRow } from "./SupportPointRow.js";
 
 export type SupportPack = { generated_at: string, audience: SupportAudience, lang: SupportLang, redaction: RedactionLevel, title: string, verdict_headline: string, methodology: Array<string>, readiness: ReadinessAssessment, ruled_out: AlreadyRuledOut, asks: Array<SupportAsk>, findings: Array<string>, 
@@ -21,4 +22,8 @@ incidents_total: number, security_notes: Array<string>, free_text_notes: Array<s
 /**
  * The evidence bundles of the sessions (task 0427 part b); absent when there is none.
  */
-evidence?: Array<SupportEvidence>, };
+evidence?: Array<SupportEvidence>, 
+/**
+ * The marks "bad now" of the sessions (task 0428); the note in an `admin` pack only.
+ */
+marks?: Array<SupportMark>, };

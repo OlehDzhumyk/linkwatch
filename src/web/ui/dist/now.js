@@ -9,6 +9,7 @@ import { episodeRow, verdictSentence } from "./report.js";
 import { alertWords, canaryWords, loadEvents } from "./events.js";
 import { LIVE, isStale, lastDataAt, state } from "./state.js";
 import { renderTopology } from "./topology.js";
+import { renderMarkBox } from "./mark.js";
 /** An outage that ended less than this ago says how long ago; for an older one the clock time of
  * its start is enough. One hour: the time in which a person still asks "is it over?". */
 const RECENT_OUTAGE_S = 3600;
@@ -225,5 +226,6 @@ export function renderNowIncidents() {
 export function renderNow() {
     renderHero();
     renderNowMeasure();
+    renderMarkBox();
     renderNowIncidents();
 }

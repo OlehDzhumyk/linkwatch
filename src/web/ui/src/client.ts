@@ -9,6 +9,7 @@ import type { EventsResponse } from "./api/EventsResponse.js";
 import type { EvidenceListBody } from "./api/EvidenceListBody.js";
 import type { EvidenceViewBody } from "./api/EvidenceViewBody.js";
 import type { LevelResponse } from "./api/LevelResponse.js";
+import type { MarkResponse } from "./api/MarkResponse.js";
 import type { Limits } from "./api/Limits.js";
 import type { MinutesResponse } from "./api/MinutesResponse.js";
 import type { PlanResponse } from "./api/PlanResponse.js";
@@ -191,6 +192,15 @@ export const fetchLevel = (): Promise<LevelResponse | null> => getJSON<LevelResp
 /** Sets `deep` for some hours, or ends it (owner only). */
 export const postLevel = (body: { hours: number } | { off: true }): Promise<PostResult<LevelResponse>> =>
   postJSON<LevelResponse>("/api/level", body, TIMEOUT_MS, "command_diagnose");
+
+/** Body of POST /api/mark (task 0428): both fields optional. */
+export interface MarkBody {
+  note?: string;
+  ago_s?: number;
+}
+
+/** The mark "bad now" (task 0428). The server checks the role, the note and `ago_s`. */
+export const postMark = (body: MarkBody): Promise<PostResult<MarkResponse>> => postJSON<MarkResponse>("/api/mark", body, 10_000, "mark");
 
 export const postRouterProbe = (body: RouterProbeBody): Promise<PostResult<RouterAudit>> =>
   postJSON<RouterAudit>("/api/router/probe", body, 25000, "adapter_used");

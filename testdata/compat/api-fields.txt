@@ -1406,3 +1406,34 @@ StatsPathChange
 StatsPathChange.before_pct
 StatsPathChange.iface
 StatsPathChange.now_pct
+EventKind(kind="mark") & Mark
+EventKind(kind="mark").kind
+Mark
+Mark.at
+Mark.id
+Mark.late
+Mark.note
+Mark.source
+MarkSource
+MarkSource = "cli"
+MarkSource = "web"
+MarkRow
+MarkRow.at
+MarkRow.id
+MarkRow.incident
+MarkRow.late
+MarkRow.msg
+MarkRow.note
+MarkRow.outcome
+MarkRow.source
+MarkResponse
+MarkResponse.mark
+MarksResponse
+MarksResponse.marks
+MarksResponse.session
+ReportResponse.marks
+SupportMark
+SupportMark.at
+SupportMark.line
+SupportMark.note
+SupportPack.marks

@@ -289,6 +289,8 @@ export function describe(env) {
             return [t("ev.security", { sev: ev.severity, det: ev.detector }) + (ev.iface ? " " + ev.iface : "") + ": " + ev.detail, ev.severity === "high" ? "bad" : "warn", "security"];
         case "network_info":
             return [t("ev.netinfo"), "detail", "detail"];
+        case "mark": // task 0428: the server sends the note to the owner only
+            return [t("ev.mark", { t: fmtTimeShort(ev.at) }) + (ev.note ? ": " + ev.note : ""), "warn", "outages"];
         case "unknown":
             return [t("ev.event"), "info", "detail"];
         default: {
