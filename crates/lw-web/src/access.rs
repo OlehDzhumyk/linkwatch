@@ -88,14 +88,26 @@ fn host_refused(headers: &HeaderMap) -> Option<Response> {
 
 /// The token in the `Authorization`, `Cookie` and URL of a request.
 struct Creds {
-    bearer: bool,
+    bearer: Given,
     cookie: Given,
     query: Given,
 }
 
 impl Creds {
     fn owner(&self) -> bool {
-        self.bearer || self.cookie == Given::Right || self.query == Given::Right
+        [self.bearer, self.cookie, self.query].contains(&Given::Right)
+    }
+
+    /// The request gives a token or a guest secret in some way.
+    fn gives(&self) -> bool {
+        [self.bearer, self.cookie, self.query].iter().any(|g| *g != Given::Absent)
+    }
+
+    /// A wrong token that counts for the limit of should 1: a bearer or `?token=` that is not the
+    /// owner's; a cookie only when it is no guest's either.
+    fn wrong(&self, role: Role) -> bool {
+        role != Role::Owner
+            && (self.bearer == Given::Wrong || self.query == Given::Wrong || (role == Role::Anonymous && self.cookie == Given::Wrong))
     }
 }
 
@@ -110,16 +122,32 @@ fn token_cookies(headers: &HeaderMap) -> impl Iterator<Item = &str> {
         .filter_map(|(k, v)| (k == TOKEN_COOKIE).then_some(v))
 }
 
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).map(str::trim)
+}
+
+fn query_tokens(req: &Request) -> impl Iterator<Item = &str> {
+    req.uri().query().unwrap_or("").split('&').filter_map(|kv| kv.split_once('=')).filter_map(|(k, v)| (k == "token").then_some(v))
+}
+
 fn creds(req: &Request, tok: Option<&[u8]>) -> Creds {
     let headers = req.headers();
-    let bearer = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .is_some_and(|v| tok.is_some_and(|t| eq_const(v.trim().as_bytes(), t)));
-    let query =
-        req.uri().query().unwrap_or("").split('&').filter_map(|kv| kv.split_once('=')).filter_map(|(k, v)| (k == "token").then_some(v));
-    Creds { bearer, cookie: Given::of(token_cookies(headers), tok), query: Given::of(query, tok) }
+    Creds {
+        bearer: Given::of(bearer(headers).into_iter(), tok),
+        cookie: Given::of(token_cookies(headers), tok),
+        query: Given::of(query_tokens(req), tok),
+    }
+}
+
+/// Every token value of a request, for the keyed hash of the wrong-token count (never kept).
+fn given_values(req: &Request) -> Vec<u8> {
+    let values = bearer(req.headers()).into_iter().chain(query_tokens(req)).chain(token_cookies(req.headers()));
+    values.flat_map(|v| v.bytes().chain([0])).collect()
+}
+
+/// A request that gives a token: in a way the guard sees, or as the body of `POST /signin`.
+fn gives_token(req: &Request, c: &Creds) -> bool {
+    c.gives() || (req.method() == Method::POST && req.uri().path() == "/signin")
 }
 
 /// The answer of the guard to a guest (`View`) before any handler runs (ADR 0017): every method
@@ -164,7 +192,17 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         Access::Locked => None,
     };
     let c = creds(&req, tok.as_deref().map(str::as_bytes));
+    // Should 1: a peer with too many wrong tokens waits; a locked server has no token to guess.
+    if tok.is_some()
+        && gives_token(&req, &c)
+        && let Some(wait) = st.wrong_tokens.wait_at(peer, st.wrong_tokens.now())
+    {
+        return secured(crate::token_guard::too_many(wait), None);
+    }
     let (role, guest) = role_of(&st, &req, &c, tok.as_deref());
+    if tok.is_some() && c.wrong(role) {
+        st.wrong_tokens.wrong(peer, &given_values(&req));
+    }
     if role == Role::View
         && let Some(r) = view_refused(req.method(), req.uri().path())
     {

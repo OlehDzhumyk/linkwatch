@@ -379,8 +379,13 @@ pub(crate) async fn submit(
     }
     let next = safe_next(&f.next);
     let problem = if tok.is_none() { Problem::BadFile } else { Problem::WrongToken };
-    if let Some(tok) = tok.filter(|t| eq_const(pasted_token(&f.token).as_bytes(), t.as_bytes())) {
-        return signed_in(&next, &tok);
+    let pasted = pasted_token(&f.token);
+    if let Some(tok) = tok.as_deref() {
+        if eq_const(pasted.as_bytes(), tok.as_bytes()) {
+            return signed_in(&next, tok);
+        }
+        // Should 1: the guard answers 429 to this peer after too many.
+        st.wrong_tokens.wrong(peer, pasted.as_bytes());
     }
     signin_page(&st, &headers, peer, &View { query: uri.query(), next: &next, problem, alert: None, status: StatusCode::UNAUTHORIZED })
 }

@@ -10,6 +10,10 @@ pub const TOKEN_FILE_RECHECK_S: u64 = 2;
 /// most 16 streams, costs nothing.
 pub(crate) const LIVE_TOKEN_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// Live slots that only the owner may use (release security review should 6): a guest, or anyone
+/// with `view = "open"`, can hold at most `crate::MAX_SSE - 4` streams, so the owner's Live tab still opens.
+pub(crate) const LIVE_OWNER_SLOTS: usize = 4;
+
 /// Life of a pairing code (docs/design/web-pairing.md §3): owner rule, 5 minutes.
 pub(crate) const PAIR_CODE_LIFE_S: u64 = 300;
 

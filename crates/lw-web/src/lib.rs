@@ -124,6 +124,8 @@ pub(crate) struct AppState {
     pub disk: Arc<tokio::sync::Semaphore>,
     /// Limits concurrent live (SSE) streams.
     pub sse: Arc<tokio::sync::Semaphore>,
+    /// The part of [`Self::sse`] that readers who are not the owner may use (should 6).
+    pub sse_guest: Arc<tokio::sync::Semaphore>,
     /// Results of history reads, keyed by the state of the files they were built from.
     pub history: Arc<std::sync::Mutex<api::HistoryCache>>,
     /// Session switching (None when the monitor does not accept commands, e.g. in tests).
@@ -158,6 +160,8 @@ pub(crate) struct AppState {
     pub pairing: Arc<std::sync::Mutex<pairing::Pairing>>,
     /// The guest (view-only) credentials (task 0443 step 3).
     pub guests: Arc<guests::Guests>,
+    /// Wrong tokens per peer (release security review should 1).
+    pub wrong_tokens: Arc<token_guard::TokenGuard>,
     /// The start check of the service (task 0419).
     pub start_check: Option<StartCheckFeed>,
     /// Time of the last accepted "Check again" (rate limit).
@@ -183,6 +187,7 @@ impl AppState {
             tokens: Arc::new(token::Tokens::new(token, opts.token_file.clone())),
             disk: Arc::new(tokio::sync::Semaphore::new(MAX_DISK_READS)),
             sse: Arc::new(tokio::sync::Semaphore::new(MAX_SSE)),
+            sse_guest: Arc::new(tokio::sync::Semaphore::new(MAX_SSE - limits::LIVE_OWNER_SLOTS)),
             history: Arc::default(),
             control,
             last_switch: Arc::default(),
@@ -198,6 +203,7 @@ impl AppState {
             open_view: opts.open_view,
             pairing: Arc::default(),
             guests: Arc::new(guests::Guests::new(opts.guests)),
+            wrong_tokens: Arc::new(token_guard::TokenGuard::new()),
             start_check: opts.start_check,
             last_check: Arc::default(),
         }
@@ -248,7 +254,7 @@ pub struct WebRouterOpts {
 
 /// Concurrent history reads.
 const MAX_DISK_READS: usize = 2;
-/// Concurrent SSE clients.
+/// Concurrent SSE clients; [`limits::LIVE_OWNER_SLOTS`] of them only for the owner.
 const MAX_SSE: usize = 16;
 
 /// Serves the UI and API on `listen` until `shutdown` completes. Tests only: the binary calls
