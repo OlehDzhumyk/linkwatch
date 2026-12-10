@@ -5,7 +5,7 @@ import { fetchEvidence, fetchEvidenceOne } from "./client.js";
 import { byId, el } from "./dom.js";
 import { fmtDur, fmtTime, stateLabel, verdictLabel } from "./format.js";
 import { t, tDyn } from "./i18n.js";
-import { LIVE, state } from "./state.js";
+import { LIVE, bus, state } from "./state.js";
 import { errorState } from "./ui.js";
 let list = null;
 let open = null;
@@ -113,6 +113,11 @@ export async function loadEvidence() {
     }
     list = r;
     render();
+}
+/** Loads the list again after each load of the session list (the first page load, the 300 s
+ * refresh, a change of the running session): "Live" needs the id of the running session. */
+export function initEvidence() {
+    bus.addEventListener("sessions-loaded", () => void loadEvidence());
 }
 /** Re-draws the panel (after a language change). */
 export function refreshEvidence() {

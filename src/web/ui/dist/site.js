@@ -364,5 +364,6 @@ export async function loadSessions() {
         renderSessionList();
         if (state.site)
             renderSite();
+        bus.dispatchEvent(new Event("sessions-loaded"));
     }
 }
