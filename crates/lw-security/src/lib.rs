@@ -44,8 +44,9 @@ impl SecurityMonitor {
         Self::default()
     }
 
-    /// Detects gateway MAC changes on one interface or conflicting MACs for the same gateway IP
-    /// across different interfaces (deduplicated per transition).
+    /// Detects gateway MAC changes on one interface (high: ARP spoofing) or conflicting MACs for the
+    /// same gateway IP across different interfaces (medium: a Wi-Fi repeater that answers ARP for
+    /// the gateway with its own MAC gives the same picture, task 0498). Deduplicated per transition.
     pub fn check_gateway_mac(&mut self, iface: &str, gw_ip: Ipv4Addr, mac: &str) -> Vec<EventKind> {
         let mac = mac.to_ascii_lowercase();
         let mut out = Vec::new();
@@ -69,9 +70,12 @@ impl SecurityMonitor {
                 if insert_bounded(&mut self.cross_iface_alerted, (gw_ip, a, b), CAP_TRANSITIONS) {
                     out.push(EventKind::Security {
                         detector: "gateway_mac_change".into(),
-                        severity: "high".into(),
+                        severity: "medium".into(),
                         iface: Some(iface.to_string()),
-                        detail: format!("gateway {gw_ip} has different MACs across interfaces: {other_if}={other_mac} vs {iface}={mac}"),
+                        detail: format!(
+                            "gateway {gw_ip} has different MACs across interfaces: {other_if}={other_mac} vs {iface}={mac} \
+                             (a Wi-Fi repeater can cause this)"
+                        ),
                     });
                 }
             }
@@ -249,7 +253,15 @@ mod tests {
         assert!(m.check_gateway_mac("enp1s0", gw, "02:00:00:00:00:04").is_empty());
         let ev = m.check_gateway_mac("wlo1", gw, "02:00:00:00:00:99");
         assert_eq!(ev.len(), 2);
-        assert!(matches!(&ev[0], EventKind::Security { detector, severity, .. } if detector == "gateway_mac_change" && severity == "high"));
+        // Two MACs on one path: high. Two MACs on two paths: medium, a repeater can cause it (task 0498).
+        let sev = |e: &EventKind| match e {
+            EventKind::Security { detector, severity, detail, .. } if detector == "gateway_mac_change" => {
+                (severity.clone(), detail.contains("repeater"))
+            }
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(sev(&ev[0]), ("high".to_string(), false), "{:?}", ev[0]);
+        assert_eq!(sev(&ev[1]), ("medium".to_string(), true), "{:?}", ev[1]);
         // Flapping back and forth must NOT flood duplicates once the transition is recorded.
         let ev_back = m.check_gateway_mac("wlo1", gw, "02:00:00:00:00:04");
         assert_eq!(ev_back.len(), 1);

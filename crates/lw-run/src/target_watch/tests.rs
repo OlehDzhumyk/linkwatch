@@ -139,3 +139,29 @@ fn a_hot_added_path_is_given_to_meta_with_its_first_read() {
     assert_eq!(w.observe(down("eth1")), None);
     assert_eq!(w.take_filled(), None, "a second read of a known path with nothing new");
 }
+
+/// Task 0498 (review r1 f1, f3): the gateway/DHCP check runs on the LAN of the session target only.
+#[test]
+fn the_dhcp_check_runs_on_the_lan_of_the_session_target_only() {
+    const MAC_C: &str = "02:00:00:00:00:03";
+    // A path with no gateway at all: no IP and no MAC, only a subnet (f3).
+    let no_gw = PathTarget { gateway_ip: None, gateway_mac: None, ..target("eth1", IfaceRole::Ethernet, None, None) };
+    let mut targets = start_a();
+    targets.push(no_gw.clone());
+    let w = TargetWatch::new(targets);
+    let rows: [(&str, Observation, bool); 10] = [
+        ("same network", on_a("eth0"), true),
+        ("rogue gateway on the same subnet (f1)", gw("eth0", "192.0.2.99", Some(MAC_C), "192.0.2.0/24"), true),
+        ("rogue gateway on the same subnet and SSID", read("wlo1", "TestNet", "192.0.2.99", Some(MAC_C), "192.0.2.0/24"), true),
+        ("same subnet, SSID not read", read("wlo1", "", "192.0.2.99", Some(MAC_C), "192.0.2.0/24"), false),
+        ("same subnet, another SSID", read("wlo1", "OtherNet", "192.0.2.1", Some(MAC_A), "192.0.2.0/24"), false),
+        ("another network", on_b("eth0"), false),
+        ("path down", down("eth0"), false),
+        ("no gateway on the target and on the read (f3)", no_gw, true),
+        ("no gateway on the target, a gateway on the read", gw("eth1", "192.0.2.1", Some(MAC_A), "192.0.2.0/24"), false),
+        ("a path not in the targets yet", on_a("eth9"), false),
+    ];
+    for (case, obs, want) in rows {
+        assert_eq!(w.on_session_lan(&obs), want, "{case}");
+    }
+}

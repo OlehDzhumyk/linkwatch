@@ -477,7 +477,9 @@ fn s4_router_reboots_and_s5_household_surge_and_s6_dns() {
 #[test]
 fn s7_security_rogue_dhcp_cve_and_passive_scope() {
     let mut sv = mk_session("s7", "kitchen", None, 4.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
-    sv.report.security_events.push("12:00:00 [high] rogue_gateway (eth0): second DHCP at aa:bb:cc:11:22:99 (192.168.42.99)".into());
+    sv.report.security_events.push("12:00:00 [high] rogue_gateway (eth0): DHCP server changed from 192.0.2.1 to 192.0.2.99".into());
+    // The analyzer sets the change time from this event (stage `context`); the pack reads it.
+    sv.report.last_dhcp_server_change = chrono::DateTime::from_timestamp(1_800_000_000, 0);
 
     let no_audit = build_pack(
         &SupportInput { sessions: &[sv.clone()], site: None, router_audit: None, cve: None, router_log: &[] },

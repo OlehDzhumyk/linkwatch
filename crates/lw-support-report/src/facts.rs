@@ -31,7 +31,8 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) total_obs_incidents: u32,
     pub(crate) total_load_incidents: u32,
     pub(crate) router_resets: u32,
-    pub(crate) rogue_dhcp: bool,
+    /// The DHCP server of the LAN changed in a session: the one rule `Evidence::dhcp_server_changed`
+    /// (task 0498). The headline, the readiness and the asks read it.
     pub(crate) dhcp_server_changed: bool,
     pub(crate) has_router_telemetry: bool,
     pub(crate) loaded_rtt_peak: Option<f64>,
@@ -89,7 +90,6 @@ impl<'a> PackFacts<'a> {
             total_obs_incidents: 0,
             total_load_incidents: 0,
             router_resets: 0,
-            rogue_dhcp: false,
             dhcp_server_changed: false,
             has_router_telemetry: false,
             loaded_rtt_peak: None,
@@ -139,7 +139,7 @@ impl<'a> PackFacts<'a> {
             router_resets: self.router_resets,
             has_router_telemetry: self.has_router_telemetry,
             router_audit_uptime_s: input.router_audit.and_then(|a| a.uptime_s),
-            rogue_dhcp: self.rogue_dhcp,
+            rogue_dhcp: self.dhcp_server_changed,
             loaded_rtt_peak_ms: self.loaded_rtt_peak,
             idle_rtt_ms: self.idle_rtt_med,
             evening: self.evening,
@@ -200,7 +200,6 @@ impl<'a> PackFacts<'a> {
         let evidence = verdict::Evidence::of_report(&s.report);
         self.router_resets += evidence.router_resets;
         self.dhcp_server_changed |= evidence.dhcp_server_changed;
-        self.rogue_dhcp |= s.report.security_events.iter().any(|ev| verdict::is_gateway_or_dhcp_change(ev));
     }
 
     /// The paths of one session. Returns whether it had a wired and a Wi-Fi path.

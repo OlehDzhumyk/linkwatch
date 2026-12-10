@@ -45,14 +45,19 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
             #[cfg(test)]
             let read = fs_b11_security_loop::gateway_of(name, read);
             let (gw_ip, mac, sub) = (read.ip, read.mac.clone(), read.subnet.clone());
-            ctx.observe_target(read.target(name, *role, ssid_of(name, *role, nl.as_mut())));
+            let on_lan = ctx.observe_target(read.target(name, *role, ssid_of(name, *role, nl.as_mut())));
             if !(l.carrier && l.ipv4.is_some()) {
                 continue;
             }
             let dhcp = link::dhcp_server(name);
+            #[cfg(test)]
+            let dhcp = fs_b11_security_loop::dhcp_of(name, dhcp);
             let evs = {
                 let mut sec = ctx.security.lock().unwrap_or_else(|e| e.into_inner());
-                let mut evs = sec.check_gateway_dhcp(name, l.gateway, dhcp);
+                // A gateway or DHCP server change counts only on the LAN of the session (rule:
+                // `TargetWatch::on_session_lan`). On another network the target watch splits the
+                // session (task 0498): no security event.
+                let mut evs = if on_lan { sec.check_gateway_dhcp(name, l.gateway, dhcp) } else { Vec::new() };
                 if let (Some(g), Some(m)) = (gw_ip, mac.as_deref()) {
                     evs.extend(sec.check_gateway_mac(name, g, m));
                 }
