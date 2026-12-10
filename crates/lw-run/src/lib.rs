@@ -123,7 +123,7 @@ impl Ctx {
         self.fingerprint.observe(obs);
     }
     fn stopping(&self) -> bool {
-        *self.shutdown.borrow()
+        stop_wanted(&self.shutdown)
     }
     fn isp(&self) -> tick::IspHop {
         *self.isp_hop.read().unwrap_or_else(|e| e.into_inner())
@@ -137,6 +137,11 @@ impl Ctx {
             self.emit(EventKind::NetworkInfo { fingerprint });
         }
     }
+}
+
+/// The stop request, or a run dropped without one (closed channel, task 0437 item 2): loops end.
+fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
+    *shutdown.borrow() || shutdown.has_changed().is_err()
 }
 
 /// Sleep that ends early on shutdown. Returns true if shutdown was requested.
@@ -290,8 +295,7 @@ struct Process {
     config_json: serde_json::Value,
     /// The observation queue of the current session's target watch (tests feed it).
     watch_tap: target_watch::WatchTap,
-    /// The start check results ([`RunOpts::readiness`]) and a new check ([`RunOpts::new_check`]).
-    readiness: Option<ReadinessFeed>,
+    readiness: Option<ReadinessFeed>, // [`RunOpts::readiness`]
     new_check: Option<NewCheck>,
 }
 

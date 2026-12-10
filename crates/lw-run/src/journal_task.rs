@@ -46,12 +46,6 @@ pub(super) async fn journal_loop(ctx: Ctx) -> anyhow::Result<()> {
     .context("journal thread")
 }
 
-/// The stop request, or a run that was dropped without one. The runtime waits for this thread when
-/// it shuts down, so the thread must end in both cases.
-fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
-    *shutdown.borrow() || shutdown.has_changed().is_err()
-}
-
 /// Stores the facts until the stop request. A journal that cannot open gives one `not_seen` (and
 /// one log line); a failed poll gives a `gap`. Both get a new try after `RETRY`. The run goes on.
 /// Each open reads the run list `ifaces` now; a path added later (hot add) opens the reader again

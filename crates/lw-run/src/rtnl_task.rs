@@ -47,12 +47,6 @@ fn follow<S: Source>(
     }
 }
 
-/// The stop request, or a run that was dropped without one. The runtime waits for this thread when
-/// it shuts down, so the thread must end in both cases.
-fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
-    *shutdown.borrow() || shutdown.has_changed().is_err()
-}
-
 /// How long a listener that could not start waits between two looks at the stop request.
 const IDLE: Duration = Duration::from_secs(1);
 /// Looks at the stop request between two tries to open (`IDLE` each, so one try each 60 s). The
