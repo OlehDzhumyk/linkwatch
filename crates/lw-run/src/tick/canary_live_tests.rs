@@ -127,10 +127,11 @@ fn missing_readiness_is_unknown_and_the_near_window_has_its_edges() {
     assert_eq!(outage(&live(Some(Go), &[5])).tick, HEALTHY);
 }
 
-/// Hard case: a host stall that ends before the urgent alert. The stall alert names the host and
-/// has the mark; after the proof gate (task 0371) the urgent alert has the mark of the facts.
+/// Task 0481 f1 (0461 r1 f1): a host stall inside the outage marks the urgent alert of that outage,
+/// also after the proof gate (task 0371): the alert, the daily summary (`stalled_in`) and the
+/// lw-core doc of `Facts::host_stalled` give one mark. The stall alert names the host.
 #[test]
-fn a_host_stall_that_ends_before_the_urgent_alert_does_not_mark_it() {
+fn a_host_stall_inside_the_outage_marks_the_urgent_alert_as_the_daily_summary_does() {
     let late = classify::limits::MAX_HELD_OVERRUN_TICKS + 58;
     let ok = std::iter::once((LiveVerdict::new(Verdict::AllOk, false), ON_TIME, TickClass::Good));
     let rp = LiveVerdict::new(Verdict::RouterProblem, false);
@@ -138,11 +139,36 @@ fn a_host_stall_that_ends_before_the_urgent_alert_does_not_mark_it() {
     let on_time = std::iter::repeat_n((rp, ON_TIME, TickClass::Evidence), 200);
     let got = run(&live(Some(StartReadiness::Go), &[]), ok.chain(stall).chain(on_time));
     let marks: Vec<_> = got.entries.iter().map(|e| (e.kind, e.canary.clone())).collect();
-    assert_eq!(marks, vec![(lw_live::AlertKind::HostStalled, not_healthy("host_stalled")), (lw_live::AlertKind::Network, HEALTHY)]);
+    let stalled = not_healthy("host_stalled");
+    assert_eq!(marks, vec![(lw_live::AlertKind::HostStalled, stalled.clone()), (lw_live::AlertKind::Network, stalled)]);
     let first = &got.entries[0];
     assert!(
         first.en.title.contains("host stalled") && first.en.body.contains("Canary (the measuring host) not healthy"),
         "{}",
         first.en.body
     );
+}
+
+/// Hard cases of task 0481 f1, as the daily rule reads them: a stall that starts before the outage
+/// and ends inside it marks the outage; a stall that comes after the outage ended does not mark
+/// the next outage (the bad run ended between them).
+#[test]
+fn a_stall_counts_only_for_the_outage_it_touches() {
+    let late = (classify::limits::MAX_HELD_OVERRUN_TICKS + 58) as usize;
+    let good = LiveVerdict::new(Verdict::AllOk, false);
+    let rp = LiveVerdict::new(Verdict::RouterProblem, false);
+    let stall_good = std::iter::repeat_n((good, LATE, TickClass::Good), 5);
+    let stall_bad = std::iter::repeat_n((rp, LATE, TickClass::Evidence), late);
+    let bad = |n| std::iter::repeat_n((rp, ON_TIME, TickClass::Evidence), n);
+    let ok = |n| std::iter::repeat_n((good, ON_TIME, TickClass::Good), n);
+    let urgent =
+        |r: &Run| -> Vec<_> { r.entries.iter().filter(|e| e.kind == lw_live::AlertKind::Network).map(|e| e.canary.clone()).collect() };
+    let go = || live(Some(StartReadiness::Go), &[]);
+    let before = run(&go(), ok(1).chain(stall_good).chain(stall_bad).chain(bad(200)));
+    assert_eq!(urgent(&before), vec![not_healthy("host_stalled")], "a stall from before into the outage");
+    let after = run(
+        &go(),
+        ok(1).chain(bad(60)).chain(ok(60)).chain(std::iter::repeat_n((good, LATE, TickClass::Good), late)).chain(ok(60)).chain(bad(60)),
+    );
+    assert_eq!(urgent(&after), vec![HEALTHY, HEALTHY], "a stall between two outages marks neither");
 }
