@@ -88,8 +88,8 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Host temperature | finding only | `lw-core/src/analyze/stages/observer.rs:findings` | `TEMP_ALERT_C` = 75 |
 | Throttle or undervoltage | attr suspect `Throttling` (weak); trust | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `THROTTLE_MAX_S` 15; `THROTTLED_POLLUTED_SHARE` 0.1; `HOST_NEAR_BEFORE_S` 30, `HOST_NEAR_AFTER_S` 15 |
 | Low memory | attr suspect `LowMemory` (weak) | same | `LOW_MEMORY_MAX_S` = 15 |
-| Wi-Fi power-save | suspect `PowerSave` (weak); session blind M4; trust | `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:power_save_blind`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `POWER_SAVE_MAX_TICKS` 2; `POWER_SAVE_BLIND_PCT` 5 % |
-| Suspend gap | attr suspect `Suspend` (confirmed); session blind M9 | `lw-run/src/tick/timing.rs:TickClock::start`; `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind` | `SUSPEND_WINDOW_S` 10; live limit `CLOCK_STEP_S` = 2 s (`lw-run/src/tick/limits.rs`) |
+| Wi-Fi power-save | suspect `PowerSave` (weak); session blind M4; trust | `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:power_save_blind`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `POWER_SAVE_MAX_TICKS` 2; `POWER_SAVE_BLIND_PCT` 5 %; on only with a reading "on" of that interface in [start − `HOST_NEAR_BEFORE_S`, end] (task 0496) |
+| Suspend gap | attr suspect `Suspend` (confirmed); session blind M9 | `lw-run/src/tick/timing.rs:TickClock::start`; `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind` | `SUSPEND_WINDOW_S` 10; explains at most `SUSPEND_RECOVER_MAX_S` 30 s, never rounded up by `OBSERVER_RATIO` (task 0496); live limit `CLOCK_STEP_S` = 2 s (`lw-run/src/tick/limits.rs`) |
 | Monitor restart gap | session blind M9; note | `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind`, `lw-core/src/analyze/stages/context.rs:notices` | `START_GAP_MIN_S` = 5 s |
 | Clock jump | attr suspect `ClockJump` (strong) | `lw-core/src/analyze/attribution/candidates.rs:host_faults` | `CLOCK_JUMP_WINDOW_S` 5; `CLOCK_JUMP_MAX_S` 5; live limit `CLOCK_STEP_S` = 2 s (`lw-run/src/tick/limits.rs`) |
 | Clock not synced | router log not used; blind "clock"; trust "caution" | `attribution/network.rs:collect`, `lw-core/src/analyze/attribution/blinding.rs:apply_masking` | none |
@@ -97,14 +97,15 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | DHCP server change | headline sentence before any layer sentence | `lw-security/src/lib.rs:check_gateway_dhcp`; `lw-core/src/verdict/evidence.rs:is_dhcp_server_change`, `before_layer` | none |
 | Router reboot, WAN down, log line | network evidence; contradicts any host suspect; unblinds; headline "router resets" | `lw-core/src/analyze/stages/telemetry.rs:router_events`; `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/verdict/evidence.rs:after_layer` | `UPTIME_RESET_SLACK_S` 30; `ROUTER_REBOOT_WINDOW_S` 60; `ROUTER_WAN_DOWN_WINDOW_S` 30; `ROUTER_LOG_WINDOW_S` 120 |
 | AP disconnect, channel change, roam, carrier loss | network evidence (AP side or cable side) | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/attribution/network.rs:NetworkSignals::contradicts` | `AP_DISCONNECT_WINDOW_S` 15; `CHANNEL_CHANGE_BEFORE_S` 15; `ROAM_BEFORE_S` 10; `CARRIER_LOSS_WINDOW_S` 5 |
-| Other path fails at the same time | episode layer; contradicts host suspects; confidence | `lw-core/src/analyze/stages/cross_path.rs:analyze`, `overlap_needed_s` | overlap = min(half, 3 ticks) |
+| Other path fails at the same time | episode layer; contradicts host suspects; confidence | `lw-core/src/analyze/stages/cross_path.rs:analyze`, `failing_too` | the outages of the other path cover `CROSS_PATH_OVERLAP_SHARE` = 0.5 of the episode, at least one tick (task 0496) |
 | Bad ticks in an episode | dominant state (nearest layer with a share) | `lw-core/src/analyze/stages/episodes.rs:dominant_state` | `NEAR_STATE_SHARE` = 0.25; `Opts::merge_gap_s` 5 |
 | Host share of the outage | attr grade | `lw-core/src/analyze/attribution/grade.rs:initial_attribution` | `OBSERVER_RATIO` 0.8; `MIXED_RATIO` 0.1 |
 | Speed test and short outage | episode is a load incident, not network | `lw-core/src/analyze/mod.rs:is_load_provoked` | `LOAD_EPISODE_MAX_S` 45 s, `analyze/limits.rs` (see D7) |
 | Degraded share or run | finding `f_degraded`; headline "degraded" only without network incidents | `lw-core/src/analyze/detect.rs:degraded_is_finding`; `lw-core/src/verdict/mod.rs:caveat` | `DEGRADED_SHARE_PCT` 5, `DEGRADED_RUN_S` 300, `DEGRADED_MIN_S` 60 |
 | Network incidents of the final episodes, by cause | support pack: which asks apply, Wi-Fi-only and load-only fault, the count and times of the ISP, router and DNS asks (not the counts of the report) | `lw-core/src/pack_rules/layers.rs:LayerIncidents`; `lw-core/src/pack_rules/ask_times.rs:AskTimes`; both read `lw-core/src/analyze/stages/incidents.rs:network_incidents` | `lw-support-report/src/incident_rows.rs`: `MAX_QUOTED` = 5 |
 | Wi-Fi outage while a cable stayed up | support pack: it can show a Wi-Fi-only fault unless analyze places it beyond the radio (`dns_down`; or `isp_down`, `wan_down`, except one path with no router proof, ADR 0010). No cable of any session failed then, and a cable was measured with no outage for all of it (task 0388). An unproven one needs that cable in another session on a `Same` or `Likely` network (rule 4). A `wifi_problem` one needs only that no cable failed then; the fault needs one such outage | `lw-core/src/pack_rules/wifi_only.rs:wifi_only_episodes`, `:can_disprove`, `:cable_stayed_up`; `lw-core/src/pack_rules/faults.rs:FaultRules::judge`; `lw-core/src/analyze/stages/cross_path.rs:Episode::failed_beyond_radio` | `GATEWAY_EVIDENCE_SHARE` 0.95, `MIN_GATEWAY_EVIDENCE_TICKS` 3 |
-| Beyond-router episodes with hop seen | `UpstreamProblem` headline becomes line or internet | `lw-core/src/verdict/mod.rs:dominant_cause` | `LOCATED_SHARE_MIN` = 1/3 |
+| Network incidents by cause | headline layer: one vote per network incident, the cause of its longest network-caused episode, as the count line (task 0496) | `lw-core/src/verdict/mod.rs:tally`, `lw-core/src/analyze/stages/incidents.rs:incident_spans` | none |
+| Beyond-router incidents with hop seen | `UpstreamProblem` headline becomes line or internet | `lw-core/src/verdict/mod.rs:dominant_cause` | `LOCATED_SHARE_MIN` = 1/3 |
 
 ## 3. Masking and observer
 
@@ -234,12 +235,12 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   Known limit: a heavy tick that raises the window's median RTT above the limit without a lost
   probe does not start the copy, so the `degraded` ticks after it still count as network
   Degraded time.
-- **D6. Power-save flag is session-wide for an incident.** `power_save_on` is true if the interface had
-  power-save on at any time (`lw-core/src/analyze/stages/facts.rs:incident_facts`, set in
-  `lw-core/src/analyze/ingest.rs:host_sample` and `wifi`). The blind M4 needs 5 % of readings
-  (`lw-core/src/analyze/stages/masking.rs:power_save_blind`, `POWER_SAVE_BLIND_PCT`). So one reading gives a
-  weak `PowerSave` suspect to every outage of 2 ticks or less on that interface. Also two streams add to
-  the same counters (`host_sample` and `wifi`); whether both exist in one session: not verified.
+- **D6. Power-save flag per episode (closed, task 0496).** `power_save_on` is true only when a
+  reading of that interface in [start − `HOST_NEAR_BEFORE_S`, end] says "on"
+  (`lw-core/src/analyze/stages/facts.rs:incident_facts`, `PowerSaveAcc::on_between`; readings from
+  `lw-core/src/analyze/ingest.rs:power_save_reading`). No reading there: unknown, no suspect. The M4
+  share (`lw-core/src/analyze/stages/masking.rs:power_save_blind`) counts one stream per interface (the
+  one with more readings) and takes the interface with the highest share (`HostAcc::seal_power_save`).
 - **D7. Speed test: two limits.** Attribution lets a test explain at most 30 s
   (`lw-core/src/analyze/attribution/limits.rs`, `SPEEDTEST_MAX_S`). The load-incident rule uses
   `LOAD_EPISODE_MAX_S` = 45 s (`lw-core/src/analyze/limits.rs`). Task 0351 named the 45 and gave
