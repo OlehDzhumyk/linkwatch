@@ -214,3 +214,28 @@ fn a_long_host_fault_ends_the_live_outage() {
     assert_eq!(il.state, Some(PathState::Unknown), "live state after 30 ticks of fd_limit");
     assert_eq!(il.down_s, 10.0, "down time: wan_down from tick 3 up to the hold (tick 13)");
 }
+
+/// Task 0505 (review 0503 r1 f3): the live run builds its paths from the intervals of the config.
+/// With TCP every 30 s at 1 s ticks the hold is 2 TCP periods (60 ticks): 30 ticks of `fd_limit`
+/// keep the measured state, the 60th moves it to `unknown`. A hold of the default 10 ticks, or of
+/// the two intervals swapped, fails here.
+#[test]
+fn the_live_paths_take_the_unknown_hold_from_the_tcp_period() {
+    use R::{F, O};
+    let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut cfg = Classify::default();
+    cfg.resolve(1000);
+    let iv = crate::config::Intervals { probe_ms: 1000, tcp_s: 30, ..crate::config::Intervals::default() };
+    let mut set = super::super::paths::PathSet::for_intervals(&cfg, &iv, ["wlo1"].into_iter(), t0);
+    let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
+    let mut states = vec![];
+    for i in 0..=60 {
+        let r = if i == 0 { O } else { F };
+        let a = Answers { gw: Some(res(r)), isp: Some(res(r)), net: all(&[r, r, r]), tcp: None, dns: None };
+        let mut s = probed(linked_sample(), a).s;
+        let fed = set.feed(&mut hop, &mut s, false, t0 + chrono::Duration::seconds(i)).expect("a path of the run");
+        states.push(fed.debounced);
+    }
+    let got = (states[30], states[59], states[60]);
+    assert_eq!(got, (PathState::Ok, PathState::Ok, PathState::Unknown), "debounced state after 30, 59 and 60 ticks of fd_limit");
+}

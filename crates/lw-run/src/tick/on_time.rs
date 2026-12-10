@@ -58,4 +58,18 @@ mod tests {
         p.feed(ok, false, false);
         assert_eq!(p.state(), ok, "three good ticks on time");
     }
+
+    /// Our own bad tick reaches the debounce (review 0403 r2 f3): it does not count and resets
+    /// the candidate, so two bad ticks before it and two after it do not make the path bad.
+    #[test]
+    fn an_own_bad_tick_on_time_resets_the_candidate() {
+        let (ok, bad) = (PathState::Ok, PathState::LanDown);
+        let mut p = OnTimePath::new(3, classify::limits::MIN_UNKNOWN_HOLD_TICKS);
+        for (inst, own) in [(ok, false), (bad, false), (bad, false), (bad, true), (bad, false), (bad, false)] {
+            p.feed(inst, own, false);
+        }
+        assert_eq!(p.state(), ok, "2 bad, 1 own bad, 2 bad");
+        p.feed(bad, false, false);
+        assert_eq!(p.state(), bad, "3 bad ticks after our own tick");
+    }
 }
