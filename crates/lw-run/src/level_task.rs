@@ -10,12 +10,16 @@ pub use config::evidence::{RESTART_LINE, RUNTIME_FILE, RuntimeFile, SetBy, effec
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+mod cache;
+pub use cache::{LevelCache, last_level_event_kept, level_lines_read};
+
 mod limits {
     use std::time::Duration;
     /// How often the run looks at the runtime file (mtime check; design §5 rule 5).
     pub(super) const POLL: Duration = Duration::from_secs(10);
     /// The longest `deep` against a clock that steps back: CLOCK_BOOTTIME from the first read.
-    pub(super) const DEEP_BOOT_MAX_NS: u64 = 72 * 3600 * 1_000_000_000;
+    /// The same hours as the request limit (`lw_config::evidence::limits::DEEP_MAX_HOURS`).
+    pub(super) const DEEP_BOOT_MAX_NS: u64 = super::level_limits::DEEP_MAX_HOURS as u64 * 3600 * 1_000_000_000;
     /// The runtime file is about 150 bytes; a larger file is not ours.
     pub(super) const MAX_FILE_BYTES: u64 = 4096;
     /// A session whose heartbeat is older than this (and at least 3 heartbeat periods) is not running.

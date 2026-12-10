@@ -7,10 +7,12 @@ import type { Envelope } from "./api/Envelope.js";
 import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
 import type { DhcpLeaseEvent } from "./api/DhcpLeaseEvent.js";
+import type { EventKind } from "./api/EventKind.js";
+import type { RetentionEvent } from "./api/RetentionEvent.js";
 import type { RtnlChange } from "./api/RtnlChange.js";
 import type { RtnlEvent } from "./api/RtnlEvent.js";
 import { type EventCategory, type EventSeverity, type EventText, describe, fmtTime } from "./format.js";
-import { type MsgKey, getLang, t, tDyn } from "./i18n.js";
+import { type MsgKey, getLang, t, tDyn, tPlural } from "./i18n.js";
 import { LIVE, bus, state } from "./state.js";
 
 /** Most event lines shown. */
@@ -53,12 +55,66 @@ function leaseText(ev: DhcpLeaseEvent): EventText {
   return [t("ev.lease_changed", { iface: ev.iface, parts }), changed.includes("server") ? "warn" : "info", "outages"];
 }
 
-/** Text, severity and category of an event; the kinds of the kernel and the lease listeners here,
- * the others in `describe`. */
+/** A retention pass (review f2): deleted days and deleted evidence bundles, each counted apart by
+ * the `bundle` mark of the row (`budget` and `free_space` delete both, r2 f1); a pass that deleted
+ * nothing says the clock state, never "0 days". The `ahead` words only in `stable` and `suspect`,
+ * where age deletion runs slowly; in `hold` and `unsynced` it waits (r2 f2). A clock code of a
+ * newer server shows as its code. */
+function retentionText(ev: RetentionEvent): string {
+  const deleted = ev.deleted ?? [];
+  if (!deleted.length) {
+    const slow = ev.clock === "stable" || ev.clock === "suspect";
+    if (slow && ev.ahead_days !== undefined) return t("ev.retention_ahead", { days: ev.ahead_days });
+    return t("ev.retention_clock", { what: tDyn("ev.retention_clock." + ev.clock, ev.clock) });
+  }
+  const bundles = deleted.filter((d) => d.bundle).length;
+  const days = deleted.length - bundles;
+  const parts: string[] = [];
+  if (days) parts.push(tPlural("ev.retention_days_one", "ev.retention_days_other", days));
+  if (bundles) parts.push(t("ev.retention_bundles", { n: bundles }));
+  return parts.join("; ");
+}
+
+/** `iface: ` before a line, when the event names an interface. */
+const onIface = (iface: string | undefined, text: string): string => (iface ? iface + ": " + text : text);
+
+/** The words of the kinds of the newer listeners and of `deep` (task 0487): never the kind code.
+ * Null for a kind of `describe`. A code inside a kind of a newer server shows as its code. */
+function listenerText(ev: EventKind | { kind: "path_trace" | "pmtu" }): EventText | null {
+  switch (ev.kind) {
+    case "uevent": {
+      const listener = ev.action === "gap" || ev.action === "not_seen";
+      return [onIface(ev.iface, t("ev.uevent", { what: tDyn("ev.uevent." + ev.action, ev.action) })), "detail", listener ? "observer" : "detail"];
+    }
+    case "network_change":
+      return [t("ev.network_change", { iface: ev.iface }), "warn", "outages"];
+    case "retention":
+      return [retentionText(ev), "detail", "observer"];
+    case "log_fact": {
+      const listener = ev.template === "gap" || ev.template === "not_seen";
+      return [onIface(ev.iface, t("ev.log_fact", { what: tDyn("ev.log." + ev.template, ev.template) })), listener ? "detail" : "info", "observer"];
+    }
+    case "readiness":
+      return [t("ev.readiness", { level: tDyn("ev.readiness." + ev.level, ev.level) }), ev.level === "no_go" ? "warn" : "info", "observer"];
+    case "evidence_level":
+      return [t("ev.evidence_level", { level: ev.level }), "info", "observer"];
+    // No API type (ts skip in lw-model): the server sends them, their payload is not read here.
+    case "path_trace":
+      return [t("ev.path_trace"), "detail", "detail"];
+    case "pmtu":
+      return [t("ev.pmtu"), "detail", "detail"];
+    default:
+      return null;
+  }
+}
+
+/** Text, severity and category of an event; the kinds of the listeners here, the others in
+ * `describe`. */
 function eventText(env: Envelope): EventText {
-  if (env.type === "event" && env.kind === "rtnl") return rtnlText(env);
-  if (env.type === "event" && env.kind === "dhcp_lease") return leaseText(env);
-  return describe(env);
+  if (env.type !== "event") return describe(env);
+  if (env.kind === "rtnl") return rtnlText(env);
+  if (env.kind === "dhcp_lease") return leaseText(env);
+  return listenerText(env) ?? describe(env);
 }
 
 export function makeEventItem(env: Envelope): { item: HTMLLIElement; sev: EventSeverity; cat: EventCategory } {

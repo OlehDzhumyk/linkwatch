@@ -118,11 +118,12 @@ fn tree_bytes(dir: &Path, depth: u8) -> u64 {
     total
 }
 
-/// Unlinks one bundle file; the index entry stays (its one writer is `evidence::index`).
+/// Unlinks one bundle file; the index entry stays (its one writer is `evidence::index`). The row
+/// is marked `bundle` under every rule: `budget` and `free_space` also delete days.
 pub(crate) fn unlink(b: &Bundle, file: &Path, rule: RetentionRule) -> RetentionDeletion {
     let bytes = super::scan::unlink_day(&[file.to_path_buf()]);
     tracing::info!(session = %b.session, key = %b.key, bytes, rule = ?rule, "retention: deleted bundle");
-    RetentionDeletion { session: b.session.clone(), day: b.day, rule, bytes }
+    RetentionDeletion { session: b.session.clone(), day: b.day, rule, bytes, bundle: true }
 }
 
 /// The onset day or the write day is the clock's today, the day before it or later.

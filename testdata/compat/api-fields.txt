@@ -791,6 +791,7 @@ RetentionClock = "stable"
 RetentionClock = "suspect"
 RetentionClock = "unsynced"
 RetentionDeletion
+RetentionDeletion.bundle
 RetentionDeletion.bytes
 RetentionDeletion.day
 RetentionDeletion.rule
@@ -1383,6 +1384,7 @@ StatsBlame.canary_not_healthy_s
 StatsBlame.canary_unknown_s
 StatsBlame.inconclusive_s
 StatsBlame.network_s
+StatsBlame.network_s_lower_bound
 StatsBlame.observer_s
 StatsChange
 StatsChange.outages_before

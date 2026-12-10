@@ -4,11 +4,14 @@
 //! task restarts with backoff; the monitor as a whole keeps running.
 
 mod background;
+mod config_json;
 pub mod control;
 mod counters_task;
 mod frontend;
 mod hot_add;
+mod ifaces;
 mod lease_task;
+mod next_start;
 mod observer;
 mod session_choice;
 mod session_run;
@@ -19,12 +22,17 @@ mod tick;
 mod trace_task;
 mod wifi_tasks;
 
+pub use config_json::config_json;
 pub use frontend::{Frontend, StartFrontend};
+use ifaces::resolve_ifaces_in;
+pub use ifaces::{auto_mode, resolve_ifaces};
 use lw_core::target_network::first_difference;
 pub use lw_core::target_network::same_target;
 use lw_core::{analyze, classify};
 use lw_live::{self as live, agg};
 use lw_sense::{clock, host, lan, link, probe, wifi};
+pub use next_start::{NextStart, next_start};
+use next_start::{load_site, start_params};
 pub use target_watch::read::read_targets;
 use {lw_config as config, lw_model as model, lw_notify as notify, lw_router as router, lw_security as security};
 use {lw_site as site, lw_speed as speed, lw_store as store};
@@ -199,91 +207,6 @@ fn hostname() -> String {
         .or_else(|_| std::fs::read_to_string("/etc/hostname"))
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|_| "unknown".into())
-}
-
-/// Resolve the interface list: configured ones, or auto-detected physical interfaces.
-pub fn resolve_ifaces(cfg: &Config) -> Vec<(String, IfaceRole)> {
-    resolve_ifaces_in(cfg, std::path::Path::new(link::SYS_NET))
-}
-
-/// [`resolve_ifaces`] with the sysfs directory `root` (a fake one in tests).
-fn resolve_ifaces_in(cfg: &Config, root: &std::path::Path) -> Vec<(String, IfaceRole)> {
-    if auto_mode(cfg) {
-        link::list_candidates_in(root)
-    } else {
-        cfg.interfaces.iter().map(|i| (i.name.clone(), i.role.unwrap_or_else(|| link::detect_role(&i.name)))).collect()
-    }
-}
-
-/// Auto mode: the config lists no interface, so the run takes the physical ones, also those that
-/// appear later (task 0434).
-pub fn auto_mode(cfg: &Config) -> bool {
-    cfg.interfaces.is_empty()
-}
-
-/// What the next start of [`run`] does with the newest session (`linkwatch check`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NextStart {
-    /// There is no session: the start opens the first one.
-    First,
-    /// The data folder is there, but this user cannot read it.
-    Unreadable(std::io::ErrorKind),
-    /// The start continues session `id`. `compared`: a path was found on the same network.
-    Continues { id: String, compared: bool },
-    /// A new session, because `iface` is on another network than session `previous`.
-    OtherNetwork { previous: String, iface: String, step: TargetStep },
-    /// A new session for another reason: age, point, label, note or measurement settings.
-    NewSession { previous: String },
-}
-
-/// The answer of the start rule for a start now, with no command line option. `targets` is the
-/// network of each path now ([`read_targets`]).
-pub fn next_start(cfg: &Config, targets: &[PathTarget]) -> NextStart {
-    match std::fs::read_dir(&cfg.data_dir) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return NextStart::Unreadable(e.kind()),
-        _ => {}
-    }
-    let mut sessions = store::read::sessions(&cfg.data_dir);
-    sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
-    let Some((_, newest)) = sessions.first() else { return NextStart::First };
-    let (params, _) = start_params(cfg, &RunOpts::default(), load_site(cfg).as_deref());
-    let choice = choose_session(&cfg.data_dir, &params, false, &config_json(cfg), targets);
-    let previous = newest.session.clone();
-    if choice.started.is_some() {
-        let same = |a: &PathTarget| targets.iter().any(|b| a.iface == b.iface && matches!(same_target(a, b), TargetMatch::Same(_)));
-        return NextStart::Continues { id: choice.id, compared: newest.targets.iter().any(same) };
-    }
-    match first_difference(&newest.targets, targets).filter(|_| choice.network_note.is_some()) {
-        Some((iface, step)) => NextStart::OtherNetwork { previous, iface: iface.into(), step },
-        None => NextStart::NewSession { previous },
-    }
-}
-
-/// The optional site model. A broken site file must never stop the measurements: the error is
-/// logged and the monitor runs without the map (points are then free text).
-fn load_site(cfg: &Config) -> Option<Arc<site::Site>> {
-    let path = cfg.site.file.as_ref()?;
-    match site::Site::load(path) {
-        Ok(s) => Some(Arc::new(s)),
-        Err(e) => {
-            // The error names the file: do not name it a second time.
-            error!("the site map is not used: {e:#}");
-            None
-        }
-    }
-}
-
-/// The point, label and note of a start: command line > control.json (the last choice made in the
-/// web UI) > [site] in the config.
-fn start_params(cfg: &Config, opts: &RunOpts, site: Option<&site::Site>) -> (SessionRequest, control::Source) {
-    let cli = SessionRequest { point: opts.point.clone(), label: opts.label.clone(), note: None };
-    let from_config = SessionRequest { point: cfg.site.point.clone(), label: cfg.site.label.clone(), note: None };
-    control::initial(&cli, control::load(&cfg.data_dir), &from_config, site)
-}
-
-/// The configuration as `meta.json` stores it.
-pub fn config_json(cfg: &Config) -> serde_json::Value {
-    serde_json::to_value(cfg).unwrap_or(serde_json::Value::Null)
 }
 
 /// Parts that live as long as the process; sessions come and go inside.

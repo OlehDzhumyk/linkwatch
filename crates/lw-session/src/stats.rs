@@ -206,7 +206,7 @@ impl<'a> Part<'a> {
     }
 
     fn blame(&self) -> StatsBlame {
-        let mut b = StatsBlame::default();
+        let mut b = StatsBlame { network_s_lower_bound: self.days.iter().any(|s| s.outages_more > 0), ..Default::default() };
         for o in self.outages() {
             let secs = secs(o);
             match (o.kind.as_str(), o.canary.as_ref().map(|c| c.healthy)) {

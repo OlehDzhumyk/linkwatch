@@ -20,6 +20,7 @@ import { checkEventKinds } from "./event_kinds.mjs";
 import { checkGuestRows } from "./guest_rows.mjs"; // task 0491
 import { checkSpectrumLabels } from "./spectrum.mjs";
 import { checkEvidenceLoad } from "./evidence_load.mjs";
+import { checkStatsBound } from "./stats_bound.mjs";
 import { runPlaybookTests } from "./playbooks.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
@@ -552,6 +553,7 @@ export async function runViewTests(root, fail) {
   await checkGuestRows(ui, fail);
   await checkSpectrumLabels(ui, fail); // task 0486 r3
   await checkEvidenceLoad(ui, fail);
+  await checkStatsBound(ui, fail); // task 0487
   await runPlaybookTests(ui, root, liveStatus, fail); // task 0433
   // Each case alone: a missing key or element fails its case and does not hide the others.
   for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {

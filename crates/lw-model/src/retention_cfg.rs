@@ -104,15 +104,25 @@ pub enum RetentionRule {
     Other,
 }
 
-/// One deleted day of one session.
+/// One deleted day or evidence bundle of one session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct RetentionDeletion {
     pub session: String,
+    /// The day; of a bundle, the day of its onset.
     pub day: NaiveDate,
     pub rule: RetentionRule,
     /// Bytes on disk of the deleted files.
     pub bytes: u64,
+    /// An evidence bundle, not a day (review b11 r2 f1): `budget` and `free_space` delete both.
+    /// Events written before this field read as false.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub bundle: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// The event `retention`: one pass that deleted days or changed the clock state.

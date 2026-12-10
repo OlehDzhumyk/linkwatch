@@ -4,6 +4,7 @@
 // canary that is not healthy, or of unknown health, shows its mark and is never network downtime.
 
 import type { Stats } from "./api/Stats.js";
+import type { StatsBlame } from "./api/StatsBlame.js";
 import type { StatsOutage } from "./api/StatsOutage.js";
 import { fetchStats } from "./client.js";
 import { byId, el } from "./dom.js";
@@ -37,6 +38,12 @@ function outageRow(o: StatsOutage): HTMLElement {
     el("td", { text: canary(o) }));
 }
 
+/** Network downtime; "at least" when a day lists only some of its outages (task 0487: the
+ * server decides `network_s_lower_bound`). */
+function network(b: StatsBlame): string {
+  return b.network_s_lower_bound ? t("stats.at_least", { d: fmtDur(b.network_s) }) : fmtDur(b.network_s);
+}
+
 function parts(s: Stats): (HTMLElement | null)[] {
   const b = s.blame;
   const change = s.change
@@ -49,7 +56,8 @@ function parts(s: Stats): (HTMLElement | null)[] {
     s.newer_skipped ? el("p", { class: "small muted", text: t("stats.newer", { n: s.newer_skipped }) }) : null,
     el("ul", null, ...s.paths.map((p) => el("li", { text: p.iface + ": " + t("stats.available", { pct: pct(p.availability_pct) }) }))),
     el("p", { class: "small", text: t("stats.change") + ": " + change }),
-    el("p", { class: "small", text: t("stats.blame", { net: fmtDur(b.network_s), host: fmtDur(b.observer_s), inc: fmtDur(b.inconclusive_s), bad: fmtDur(b.canary_not_healthy_s), unk: fmtDur(b.canary_unknown_s) }) }),
+    el("p", { class: "small", text: t("stats.blame", { net: network(b), host: fmtDur(b.observer_s), inc: fmtDur(b.inconclusive_s), bad: fmtDur(b.canary_not_healthy_s), unk: fmtDur(b.canary_unknown_s) }) }),
+    b.network_s_lower_bound ? el("p", { class: "small muted", text: t("stats.lower_bound") }) : null,
     hours ? el("p", { class: "small", text: t("stats.worst_hours") + ": " + hours }) : null,
     s.outages.length
       ? el("table", { class: "tbl" },

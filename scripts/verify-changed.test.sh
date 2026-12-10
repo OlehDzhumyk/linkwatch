@@ -29,8 +29,13 @@ crate crates/top top '[dev-dependencies]\nmid = { path = "../mid" }\n'
 crate crates/alone alone
 crate crates/lw-support-report lw-support-report
 crate crates/lw-web lw-web '[dependencies]\nlw-support-report = { path = "../lw-support-report", optional = true }\n'
-mkdir -p "$w/scripts" "$w/docs" "$w/src/web/ui" "$w/tests" "$w/testdata"
+mkdir -p "$w/scripts" "$w/docs" "$w/src/web/ui" "$w/tests" "$w/testdata" "$w/ci"
 cp "$here/verify-changed.sh" "$w/scripts/"
+# The pin of the test workspace is the rustc of this host, so the real cargo below needs no other
+# toolchain. Outside a project folder: no rust-toolchain.toml chooses it.
+pin=$(cd / && rustc --version | awk '{print $2}')
+printf '[toolchain]\nchannel = "%s"\ncomponents = ["rustfmt", "clippy"]\n' "$pin" >"$w/rust-toolchain.toml"
+printf '# ak-ci-files: scripts/verify-changed.sh\nFROM scratch\n' >"$w/ci/Containerfile"
 : >"$w/Cargo.lock"
 g() { git -C "$w" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
 g init -q -b master
@@ -57,6 +62,7 @@ expect() { # name, expected exit, text that the output must hold...
   printf 'ok: %s\n' "$name"
 }
 run() { rc=0; out=$(sh "$w/scripts/verify-changed.sh" "$@" 2>&1) || rc=$?; }
+run_default() { rc=0; out=$(env -u IMAGE sh "$w/scripts/verify-changed.sh" 2>&1) || rc=$?; } # no IMAGE
 
 plan_case() { # changed file, text...
   file=$1
@@ -92,12 +98,17 @@ g commit -q -m remove
 run --plan
 expect "a removed file counts" 0 "scope: whole workspace, because of: Cargo.lock"
 
-# The run itself. The stub of docker prints $tmp/container and ends with $tmp/status.
+# The run itself. The stub of docker prints $tmp/container and ends with $tmp/status. Each stub
+# of docker first answers the rustc question of the script (STUB_RUSTC, default the pin), lists
+# its other calls in $tmp/docker.log, and has no image except $IMAGE.
 mkdir "$tmp/bin"
+export IMAGE=lw-verify-test
+# shellcheck disable=SC2016 # $1, $* and $@ are text of the stub
+rustc_stub=$(printf 'case "$*" in\n  *"rustc --version"*) echo "rustc ${STUB_RUSTC:-%s} (0123abc 2026-01-01)"; exit 0 ;;\n  "image inspect $IMAGE") exit 0 ;;\n  "image inspect "*) exit 1 ;;\nesac\necho "$*" >>"%s/docker.log"\n' "$pin" "$tmp")
 # shellcheck disable=SC2016 # $1 and $@ are text of the stub
 printf '#!/bin/sh\n[ "$1 $2 $3" = "heavy run --" ] || exit 3\nshift 3\nexec "$@"\n' >"$tmp/bin/ak" # a slot first
 # shellcheck disable=SC2016 # $* and $(...) are text of the stub
-printf '#!/bin/sh\necho "$*" >"%s/args"\ncat "%s/container"\nexit "$(cat "%s/status")"\n' "$tmp" "$tmp" "$tmp" >"$tmp/bin/docker"
+printf '#!/bin/sh\n%s\necho "$*" >"%s/args"\ncat "%s/container"\nexit "$(cat "%s/status")"\n' "$rustc_stub" "$tmp" "$tmp" "$tmp" >"$tmp/bin/docker"
 chmod +x "$tmp/bin/ak" "$tmp/bin/docker"
 PATH=$tmp/bin:$PATH
 phase_out() { printf '@@verify begin %s\n%b\n@@verify end %s %s\n' "$1" "$3" "$1" "$2"; } # name exit lines
@@ -131,6 +142,25 @@ echo 125 >"$tmp/status"
 echo "docker: no such image" >"$tmp/container"
 run
 expect "the container does not start" 2 "did not finish" "no such image"
+
+# Task 0484: the rustc of the image must be the pin, else one line and exit 3 before any build.
+container 0 0 "" 0 "$passed"
+rm -f "$tmp/args"
+export STUB_RUSTC=1.0.0 # not `VAR=x run`: sh keeps an assignment before a function call
+run
+unset STUB_RUSTC
+expect "an image of another rustc stops before the build" 3 "image rustc 1.0.0, need $pin"
+[ ! -e "$tmp/args" ] || { echo "FAIL: an image of another rustc started the checks"; failed=1; }
+case "$out" in
+  *"running in Docker"* | *"verify-changed: "*) printf 'FAIL: the toolchain stop says more than the plan and one line:\n%s\n' "$out"; failed=1 ;;
+esac
+# Without IMAGE: the CI image of the repository (ci/Containerfile with the pin), built when missing.
+: >"$tmp/docker.log"
+run_default
+expect "the default image is the CI image of the repository" 0 "verify-changed: ok"
+out=$(cat "$tmp/docker.log")
+expect "a missing CI image is built with the pin" 0 "build --build-arg RUST_CHANNEL=$pin -t linkwatch-ci:rust$pin-" "-f "
+case "$out" in *deskd-dev-check*) echo "FAIL: the default image is still deskd-dev-check"; failed=1 ;; esac
 reset
 touch_file docs/a.md
 rm "$tmp/args"
@@ -187,6 +217,7 @@ exit 101
 STUB
 cat >"$tmp/bin/docker" <<STUB
 #!/bin/sh
+$rustc_stub
 while [ "\$1" != --in-container ]; do shift; done
 VERIFY_CHANGED_REPO="$w" VERIFY_CHANGED_WORK="$tmp/work" exec sh "$w/scripts/verify-changed.sh" "\$@"
 STUB
@@ -222,6 +253,7 @@ case "\$1" in metadata | test) exec "$real_cargo" "\$@" ;; esac
 STUB
 cat >"$tmp/bin/docker" <<STUB
 #!/bin/sh
+$rustc_stub
 while [ "\$1" != --in-container ]; do
   case "\$1" in
     *:/repo:ro) export VERIFY_CHANGED_REPO="\${1%:/repo:ro}" ;;

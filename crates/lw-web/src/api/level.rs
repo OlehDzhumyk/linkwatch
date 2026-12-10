@@ -65,7 +65,7 @@ async fn response(st: &AppState, role: Role) -> ApiResult {
     let session = st.live.read(|s| s.session.as_ref().map(|m| (m.session.clone(), m.config.clone())));
     let now = Utc::now();
     let (last, text, escalation) = blocking(st, move || {
-        let last = session.as_ref().and_then(|(id, _)| level_task::last_level_event(&data_dir.join(id)));
+        let last = session.as_ref().and_then(|(id, _)| level_task::last_level_event_kept(&data_dir.join(id)));
         let escalation = super::escalate::item(session.as_ref().map(|(_, c)| c), &data_dir, now);
         (last, level_task::read_runtime(&data_dir), escalation)
     })

@@ -5,7 +5,7 @@ use crate::model::Verdict;
 use crate::model::daily_summary::{DAILY_SCHEMA_VERSION, DailyBlame, DailyCanary, DailyHour, DailyOutage, DailyPath, DailyTrust};
 use chrono::Utc;
 use chrono::{Duration, TimeZone};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn d(y: i32, m: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, day).unwrap()
@@ -138,4 +138,68 @@ fn the_digest_is_short_and_holds_numbers_of_the_stats_only() {
     let uk = digest::digest(&s, lw_core::verdict::text::Lang::Uk);
     assert!(uk.body.contains("wlo1: доступність 98.00%") && uk.body.contains("Обривів: 28"), "{}", uk.body);
     assert!(!uk.body.contains("http") && !en.body.contains("http"), "no web link");
+}
+
+/// Task 0487 (quality review should 2): a day with more outages than its summary lists
+/// (`outages_more`) adds no seconds of the others, so the API and the digest say "at least".
+#[test]
+fn a_day_with_more_outages_than_listed_marks_network_downtime_as_a_lower_bound() {
+    let mut busy = summary(d(2026, 3, 2), 600.0, healthy());
+    busy.outages_more = 3;
+    let days = vec![summary(d(2026, 3, 1), 300.0, healthy()), busy];
+    let all = Summaries { days, newer: 0 };
+    let api = |s: &Stats| serde_json::to_value(s).unwrap()["blame"]["network_s_lower_bound"].clone();
+    let s = stats(&all, Period::Week, d(2026, 3, 2));
+    assert_eq!(s.blame.network_s, 900.0);
+    assert_eq!(api(&s), serde_json::Value::Bool(true), "the API marks the sum");
+    let en = digest::digest(&s, lw_core::verdict::text::Lang::En).body;
+    assert!(en.contains("Network downtime: at least 900 s"), "{en}");
+    let uk = digest::digest(&s, lw_core::verdict::text::Lang::Uk).body;
+    assert!(uk.contains("Простій мережі: щонайменше 900 с"), "{uk}");
+
+    let s = stats(&all, Period::Day, d(2026, 3, 1));
+    assert_eq!(api(&s), serde_json::Value::Bool(false), "a day with every outage listed");
+    let en = digest::digest(&s, lw_core::verdict::text::Lang::En).body;
+    assert!(en.contains("Network downtime: 300 s.") && !en.contains("at least"), "{en}");
+}
+
+/// One day of 10 s lines of `wlo1` (Wi-Fi) and `eth0` (good) on 2026-03-02, with `n` Wi-Fi outages
+/// of 120 s, one every 20 minutes from 00:10.
+fn day_with_outages(data: &Path, n: i64) -> PathBuf {
+    use crate::model::{IfaceRole, LinkState, PathState, Record};
+    const TICK: i64 = 10;
+    let sample = |iface: &str, role: IfaceRole, bad: bool| {
+        let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
+        let s = serde_json::json!({
+            "iface": iface, "role": role, "link": link, "net": {"ok": if bad { 0 } else { 3 }, "of": 3},
+            "gw": {"ok": !bad}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": false,
+            "state": if bad { PathState::LanDown } else { PathState::Ok },
+        });
+        Record::Sample(serde_json::from_value(s).unwrap())
+    };
+    let start = Utc.with_ymd_and_hms(2026, 3, 2, 0, 0, 0).unwrap();
+    let mut meta = crate::store::synth::meta(&format!("n{n}"), start);
+    meta.config = serde_json::json!({"intervals": {"probe_ms": TICK * 1000}});
+    let mut s = crate::store::synth::SynthSession::create(data, &meta, start).unwrap();
+    for second in (0..86_400).step_by(TICK as usize) {
+        let bad = (0..n).any(|i| (600 + i * 1_200..600 + i * 1_200 + 120).contains(&second));
+        s.write(start + Duration::seconds(second), vec![sample("wlo1", IfaceRole::Wifi, bad), sample("eth0", IfaceRole::Ethernet, false)]);
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    dir
+}
+
+/// Review f5: the daily build lists at most 50 outages. A day of 50 outages lists all of them and
+/// the sum is exact; a day of 51 has one more than listed, so the sum is a lower bound.
+#[test]
+fn a_built_day_of_51_outages_marks_the_sum_as_a_lower_bound_and_50_does_not() {
+    let data = tempfile::tempdir().unwrap();
+    for (n, listed, more, bound) in [(50, 50, 0, false), (51, 50, 1, true)] {
+        let dir = day_with_outages(data.path(), n);
+        let day = crate::daily::build(&dir, d(2026, 3, 2)).unwrap().expect("a day with lines");
+        assert_eq!((day.outages.len(), day.outages_more), (listed, more), "{n} outages");
+        let s = stats(&Summaries { days: vec![day], newer: 0 }, Period::Day, d(2026, 3, 2));
+        assert_eq!(s.blame.network_s_lower_bound, bound, "{n} outages");
+    }
 }
