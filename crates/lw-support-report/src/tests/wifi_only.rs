@@ -334,3 +334,48 @@ fn a_polluted_point_neither_causes_nor_cancels_the_evening_ask() {
         .unzip();
     assert_eq!(got, want);
 }
+
+/// A Wi-Fi-only point with 3 network line faults (`isp_down`, `line_problem`) at `hours` after `t0`.
+fn line_point3(label: &str, level: TrustLevel, hours: [i64; 3]) -> SessionResult {
+    let mut s = line_point(label, level);
+    let ep = s.report.episodes[0].clone();
+    s.report.episodes = hours
+        .iter()
+        .map(|h| Episode { start: t0() + Duration::hours(*h), end: t0() + Duration::hours(*h) + Duration::seconds(30), ..ep.clone() })
+        .collect();
+    s.report.ifaces[0].episodes = 3;
+    s
+}
+
+/// Task 0489 (release quality review): the incident table, `incidents_total` and `listed` read the
+/// counted sessions only (`pack_rules::counted_episodes`, rule M15), as the headline does. So no
+/// polluted point gives the provider a row, in any format. State table: tasks/0489.
+#[test]
+fn the_incident_table_lists_the_counted_sessions_only() {
+    use TrustLevel::{Clean, Polluted};
+    let stamp = |h: i64| incident_rows::fmt_utc(t0() + Duration::hours(h));
+    let b = |level| line_point3("b", level, [2, 3, 4]);
+    // Name, sessions, the hours of the rows the pack lists, newest first.
+    let rows: [(&str, Vec<SessionResult>, &[i64]); 5] = [
+        ("all points polluted", vec![point("a", Polluted, false, false), b(Polluted)], &[]),
+        ("clean A up, polluted B down", vec![point("a", Clean, false, false), b(Polluted)], &[]),
+        ("clean A down, polluted B down", vec![point("a", Clean, false, true), b(Polluted)], &[1]),
+        ("clean A up, clean B down", vec![point("a", Clean, false, false), b(Clean)], &[4, 3, 2]),
+        // One session alone is compared with nothing: its rows stand.
+        ("polluted B alone", vec![b(Polluted)], &[4, 3, 2]),
+    ];
+    for (name, sessions, hours) in rows {
+        let pack = isp_pack(&sessions);
+        let got: Vec<_> = pack.incidents.iter().map(|r| r.start_utc.clone()).collect();
+        let want: Vec<_> = hours.iter().map(|h| stamp(*h)).collect();
+        assert_eq!((got, pack.incidents_total as usize, pack.listed.len()), (want.clone(), hours.len(), hours.len()), "{name}");
+        let json = serde_json::to_string(&pack).unwrap();
+        for (format, out) in [("text", &pack.short_text), ("md", &render_markdown(&pack)), ("html", &render_html(&pack)), ("json", &json)] {
+            for h in [2, 3, 4].into_iter().filter(|h| !hours.contains(h)) {
+                assert!(!out.contains(&stamp(h)), "{name}: {format} lists the polluted outage at {h} h");
+            }
+        }
+    }
+    let all_polluted = isp_pack(&[point("a", Polluted, false, false), b(Polluted)]);
+    assert_eq!(all_polluted.verdict_headline, "Every measuring point was busy or faulty, so no point can confirm a network fault.");
+}
