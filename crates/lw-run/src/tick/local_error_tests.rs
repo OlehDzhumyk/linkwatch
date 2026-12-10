@@ -202,7 +202,9 @@ fn a_long_host_fault_ends_the_live_outage() {
             1..=3 => T,
             _ => F,
         };
-        let a = Answers { gw: Some(res(r)), isp: Some(res(r)), net: all(&[r, r, r]), tcp: (i % 5 == 0).then(|| all(&[r])), dns: None };
+        // The router answers in the outage (`wan_down`, not `lan_down`); the host fault hits it too.
+        let gw = if matches!(r, T) { O } else { r };
+        let a = Answers { gw: Some(res(gw)), isp: Some(res(gw)), net: all(&[r, r, r]), tcp: (i % 5 == 0).then(|| all(&[r])), dns: None };
         let at = t0 + chrono::Duration::seconds(i);
         let mut s = probed(linked_sample(), a).s;
         let fed = set.feed(&mut hop, &mut s, false, at).expect("a path of the run");
