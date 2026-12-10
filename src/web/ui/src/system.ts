@@ -6,6 +6,8 @@ import { fmtDur, fmtTime, secsSince } from "./format.js";
 import { t } from "./i18n.js";
 import { bus, state } from "./state.js";
 import { kv } from "./ui.js";
+import { fetchLevel, postLevel } from "./client.js";
+import type { LevelResponse } from "./api/LevelResponse.js";
 import { maskedMac } from "./mac.js";
 
 interface AlertItem {
@@ -174,6 +176,71 @@ function renderLanSection(): void {
   patch(box, dl);
 }
 
+// ---------- evidence level (task 0431, docs/design/evidence-levels.md §4.5) ----------
+
+/** The last answer of `GET /api/level`, the time of the request, and the last error of a set. */
+let level: LevelResponse | null = null;
+let levelAt = 0;
+let levelErr = "";
+/** `GET /api/level` reads the session events on disk: at most once in this period. */
+const LEVEL_REFRESH_MS = 30000;
+
+function loadLevel(force = false): void {
+  if (!force && Date.now() - levelAt < LEVEL_REFRESH_MS) return;
+  levelAt = Date.now();
+  void fetchLevel().then((r) => {
+    level = r;
+    renderLevelSection();
+  });
+}
+
+async function setDeep(body: { hours: number } | { off: true }): Promise<void> {
+  const r = await postLevel(body);
+  levelErr = r.ok ? "" : r.error;
+  if (r.ok) level = r.data;
+  renderLevelSection();
+}
+
+function command(text: string): HTMLElement {
+  return el("code", { class: "level-cmd", text });
+}
+
+function deepControls(l: LevelResponse): HTMLElement {
+  const hours = el("input", { type: "number", min: "1", max: String(l.max_hours), value: String(l.default_hours), class: "ctrl level-hours" });
+  hours.setAttribute("aria-label", t("level.hours"));
+  const set = el("button", { type: "button", class: "ctrl", text: t("level.set_deep") });
+  set.onclick = () => void setDeep({ hours: Number(hours.value) });
+  const row = el("div", { class: "level-deep" }, el("span", { text: t("level.hours") }), hours, set);
+  if (l.asked_until) {
+    const end = el("button", { type: "button", class: "ctrl", text: t("level.end_deep") });
+    end.onclick = () => void setDeep({ off: true });
+    row.append(end);
+  }
+  return row;
+}
+
+function renderLevelSection(): void {
+  const box = byId("sys-level");
+  const l = level;
+  if (!l) {
+    box.replaceChildren(el("div", { class: "empty small", text: t("level.unknown") }));
+    return;
+  }
+  const dl = el("dl", { class: "kv" });
+  kv(dl, t("level.in_force"), l.level ?? t("level.not_recorded"), l.not_met.length ? "warn" : undefined);
+  if (l.configured) kv(dl, t("level.configured"), l.configured);
+  if (l.until) kv(dl, t("level.until"), fmtTime(l.until));
+  if (l.not_met.length) kv(dl, t("level.not_met"), t("level.not_met_journal"), "warn");
+  if (l.asked_until && l.asked_until !== l.until) kv(dl, t("level.asked"), fmtTime(l.asked_until));
+  const cmds = el("div", { class: "level-cmds small" },
+    el("div", { class: "muted", text: t("level.cmd_hint") }),
+    command(l.configured === "diagnose" ? l.command_basic : l.command_diagnose),
+    command(l.command_restart));
+  const err = levelErr ? el("div", { class: "err small", text: levelErr }) : null;
+  const deep = l.can_set ? deepControls(l) : el("div", { class: "muted small", text: t("level.owner_only") });
+  patch(box, dl, cmds, deep, err ?? el("span"));
+}
+
 export function renderSystemEvents(): void {
   const items: HTMLLIElement[] = [];
   for (const env of state.events) {
@@ -191,5 +258,7 @@ export function renderSystem(): void {
   renderHostSection();
   renderRouterSection();
   renderLanSection();
+  renderLevelSection();
+  loadLevel();
   renderSystemEvents();
 }

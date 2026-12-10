@@ -6,6 +6,7 @@ import type { ControlResponse } from "./api/ControlResponse.js";
 import type { CveLookupResponse } from "./api/CveLookupResponse.js";
 import type { Envelope } from "./api/Envelope.js";
 import type { EventsResponse } from "./api/EventsResponse.js";
+import type { LevelResponse } from "./api/LevelResponse.js";
 import type { Limits } from "./api/Limits.js";
 import type { MinutesResponse } from "./api/MinutesResponse.js";
 import type { PlanResponse } from "./api/PlanResponse.js";
@@ -172,6 +173,13 @@ export async function postSession(body: SessionRequestBody): Promise<SwitchResul
   const r = await postJSON<{ session: string }>("/api/control/session", body, 90000, "session");
   return r.ok ? { ok: true, session: r.data.session } : r;
 }
+
+/** `GET /api/level`: the evidence level in force and the commands (task 0431). */
+export const fetchLevel = (): Promise<LevelResponse | null> => getJSON<LevelResponse>("/api/level", "command_diagnose");
+
+/** Sets `deep` for some hours, or ends it (owner only). */
+export const postLevel = (body: { hours: number } | { off: true }): Promise<PostResult<LevelResponse>> =>
+  postJSON<LevelResponse>("/api/level", body, TIMEOUT_MS, "command_diagnose");
 
 export const postRouterProbe = (body: RouterProbeBody): Promise<PostResult<RouterAudit>> =>
   postJSON<RouterAudit>("/api/router/probe", body, 25000, "adapter_used");

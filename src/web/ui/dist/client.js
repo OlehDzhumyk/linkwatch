@@ -108,6 +108,10 @@ export async function postSession(body) {
     const r = await postJSON("/api/control/session", body, 90000, "session");
     return r.ok ? { ok: true, session: r.data.session } : r;
 }
+/** `GET /api/level`: the evidence level in force and the commands (task 0431). */
+export const fetchLevel = () => getJSON("/api/level", "command_diagnose");
+/** Sets `deep` for some hours, or ends it (owner only). */
+export const postLevel = (body) => postJSON("/api/level", body, TIMEOUT_MS, "command_diagnose");
 export const postRouterProbe = (body) => postJSON("/api/router/probe", body, 25000, "adapter_used");
 export const postRouterCve = (body) => postJSON("/api/router/cve", body, 25000, "items");
 /**

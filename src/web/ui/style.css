@@ -906,3 +906,9 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 .mac-btn { font: inherit; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-decoration: underline dotted; }
 /* The speed table sits in the narrow side column of Now: keep time, path, speed and result. */
 #speed .col-wide { display: none; }
+
+/* Evidence level (task 0431): commands to copy, and the hours of deep. */
+.level-cmds { margin-top: 8px; display: grid; gap: 4px; }
+.level-cmd { display: block; padding: 4px 6px; overflow-x: auto; white-space: pre; user-select: all; border-radius: 4px; background: var(--bg-soft, rgba(127, 127, 127, 0.12)); }
+.level-deep { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.level-hours { width: 5em; }
