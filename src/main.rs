@@ -127,6 +127,19 @@ enum Cmd {
         #[arg(long)]
         reclassify: bool,
     },
+    /// Show or set the evidence level: basic (default), diagnose (journal; run with sudo, then
+    /// restart), or deep (faster Wi-Fi and host samples for a limited time; no restart).
+    Level {
+        /// basic, diagnose or deep. Without it: show the level in force.
+        #[arg(value_enum)]
+        level: Option<cli::level::LevelArg>,
+        /// Hours of deep, 1 to 72.
+        #[arg(long, default_value_t = lw_config::evidence::limits::DEEP_DEFAULT_HOURS)]
+        hours: u32,
+        /// End deep now: the configured level returns.
+        #[arg(long)]
+        off: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -195,7 +208,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let res = rt.block_on(dispatch(cfg, cli.cmd));
+    let res = rt.block_on(dispatch(cfg, cli.cmd, cli.config.as_deref()));
     match res {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
@@ -207,7 +220,7 @@ fn main() -> ExitCode {
 }
 
 /// Runs one command. `Ok(false)` is a failed check: exit code 1 without an error text.
-async fn dispatch(cfg: lw_config::Config, cmd: Cmd) -> anyhow::Result<bool> {
+async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::Path>) -> anyhow::Result<bool> {
     match cmd {
         Cmd::Run { point, label, new_session, no_web } => {
             // Beside the measurement, never before it: the run does not wait for the start check.
@@ -255,6 +268,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd) -> anyhow::Result<bool> {
             cli::web_guests::revoke_main(&cfg.web, &which)
         }
         Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg.web),
+        Cmd::Level { level, hours, off } => cli::level::main(&cfg, config, &cli::level::Opts { level, hours, off }),
         Cmd::Sessions => {
             for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
                 let done = if dir.join("summary.json").exists() { "done" } else { "open" };

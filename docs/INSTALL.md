@@ -166,25 +166,43 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
    networks, so use `open` only on a network that you trust.
 5. Save the file.
 
-### Evidence level `diagnose`: the system journal (optional)
+### Evidence level: `basic`, `diagnose`, `deep` (optional)
 
-At the default level the service does not read the system journal. Each session then has one
-`log_fact` entry `not_seen` (`why: permission`): kernel and network-service facts are unknown,
-not absent. To give the service read access to the journal, add a drop-in file:
+The level sets what extra evidence the service collects. The default is `basic`: no extra
+permission. `linkwatch level` shows the level in force.
+
+**`diagnose`: the system journal.** At `basic` the service does not read the system journal. Each
+session then has one `log_fact` entry `not_seen` (`why: permission`): kernel and network-service
+facts are unknown, not absent. To give the service read access to the journal:
 
 ```sh
-sudo mkdir -p /etc/systemd/system/linkwatch.service.d
-printf '[Service]\nSupplementaryGroups=systemd-journal\n' | sudo tee /etc/systemd/system/linkwatch.service.d/diagnose.conf
+sudo linkwatch level diagnose
 sudo systemctl daemon-reload && sudo systemctl restart linkwatch
 ```
 
-The service then reads the kernel lines and the lines of NetworkManager, wpa_supplicant, iwd,
-systemd-networkd, dhcpcd and dhclient, from the time it starts. It stores only a template id and
-typed fields (driver, monitored interface, reason code) for a fixed list: Wi-Fi firmware restart,
-USB disconnect and reset, transmit timeout, OOM kill, supplicant disconnect, DHCP failure. It never
-stores the text of a line. The cost: the group can read the logs of every service on this
-computer. `ProtectKernelLogs=yes` and `PrivateDevices=yes` stay. To go back to the default level,
-delete the file and run the last command again.
+The first command sets `[evidence] level = "diagnose"` in the config and writes the drop-in file
+`/etc/systemd/system/linkwatch.service.d/50-evidence-diagnose.conf`
+(`SupplementaryGroups=systemd-journal`). The service then reads the kernel lines and the lines of
+NetworkManager, wpa_supplicant, iwd, systemd-networkd, dhcpcd and dhclient, from the time it
+starts. It stores only a template id and typed fields (driver, monitored interface, reason code)
+for a fixed list: Wi-Fi firmware restart, USB disconnect and reset, transmit timeout, OOM kill,
+supplicant disconnect, DHCP failure. It never stores the text of a line. The cost: the group can
+read the logs of every service on this computer. `ProtectKernelLogs=yes` and `PrivateDevices=yes`
+stay. To go back, run `sudo linkwatch level basic` and the restart command again.
+
+**`deep`: more samples for a limited time.** `deep` polls Wi-Fi each second, the channel survey
+each 2 s and the host each 5 s, and scans at most each 10 min. It needs no restart and starts no
+new session:
+
+```sh
+sudo linkwatch level deep --hours 24   # 1 to 72 hours, default 48
+sudo linkwatch level deep --off        # end it before the time
+```
+
+The owner can also set and end `deep` on the System tab of the web UI. At the end time, after
+72 h of uptime, or when the disk is low, the configured level comes back by itself.
+`linkwatch check` shows a level that is set but not met, for example
+`WARN evidence level diagnose: set, not met (journal not readable)`.
 
 ## 5. Check before the run
 

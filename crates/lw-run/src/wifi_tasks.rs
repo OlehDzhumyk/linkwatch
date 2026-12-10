@@ -47,15 +47,26 @@ pub(super) async fn wifi_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let Some(mut nl) = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211"))? else { return Ok(()) };
-    let mut poll = WifiPoll::new(&ctx.cfg.intervals);
+    let mut iv = ctx.intervals();
+    let mut poll = WifiPoll::new(&iv);
     loop {
         if ctx.stopping() {
             return Ok(());
         }
+        follow_level(&ctx, &mut iv, &mut poll);
         poll.round(&ctx, &mut nl);
         if sleep_blocking_until_stop(&ctx, poll.base) {
             return Ok(());
         }
+    }
+}
+
+/// New periods when the level in force changes them: `deep` starts or ends during the run (task 0431).
+pub(super) fn follow_level(ctx: &Ctx, iv: &mut config::Intervals, poll: &mut WifiPoll) {
+    let now_iv = ctx.intervals();
+    if (now_iv.wifi_s, now_iv.survey_s, now_iv.scan_s) != (iv.wifi_s, iv.survey_s, iv.scan_s) {
+        poll.retime(&now_iv);
+        *iv = now_iv;
     }
 }
 
@@ -90,18 +101,27 @@ pub(super) struct WifiPoll {
 
 impl WifiPoll {
     pub(super) fn new(iv: &config::Intervals) -> Self {
-        let base = Duration::from_secs(iv.wifi_s.min(iv.survey_s).max(1));
-        Self {
-            base,
-            station_every: (iv.wifi_s / base.as_secs()).max(1),
-            survey_every: (iv.survey_s / base.as_secs()).max(1),
-            // Full survey (all frequencies) only rarely, to keep logs small.
-            full_survey_s: iv.scan_s.max(300),
+        let mut poll = Self {
+            base: Duration::from_secs(1),
+            station_every: 1,
+            survey_every: 1,
+            full_survey_s: 300,
             prev_survey: HashMap::new(),
             last_poll: HashMap::new(),
             last_full_survey: None,
             n: 0,
-        }
+        };
+        poll.retime(iv);
+        poll
+    }
+
+    /// Sets the periods from `iv`; the survey state stays (task 0431: `deep` changes them).
+    pub(super) fn retime(&mut self, iv: &config::Intervals) {
+        self.base = Duration::from_secs(iv.wifi_s.min(iv.survey_s).max(1));
+        self.station_every = (iv.wifi_s / self.base.as_secs()).max(1);
+        self.survey_every = (iv.survey_s / self.base.as_secs()).max(1);
+        // Full survey (all frequencies) only rarely, to keep logs small.
+        self.full_survey_s = iv.scan_s.max(300);
     }
 
     /// One round over the Wi-Fi paths of now, so a path added during the run is polled in the
@@ -213,7 +233,7 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
         if ctx.stopping() {
             return Ok(());
         }
-        let scan_s = ctx.cfg.intervals.scan_s;
+        let scan_s = ctx.intervals().scan_s; // task 0431: faster under `deep`; 0 stays 0
         if scan_s == 0 {
             return Ok(());
         }

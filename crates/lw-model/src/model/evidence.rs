@@ -14,6 +14,11 @@ use crate::daily_summary::DailyCanary;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+// Task 0431: the evidence level types live here so model.rs stays at 500 lines.
+#[path = "evidence_level.rs"]
+mod evidence_level;
+pub use evidence_level::{EvidenceLevel, EvidenceLevelEvent, LevelSource, LevelWhy};
+
 /// The format version of a bundle and of the index that this build writes and reads.
 pub const EVIDENCE_SCHEMA_VERSION: u32 = 1;
 

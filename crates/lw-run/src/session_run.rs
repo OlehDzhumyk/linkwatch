@@ -57,6 +57,7 @@ pub(crate) async fn run_session(
         security: Arc::new(Mutex::new(security::SecurityMonitor::new())),
         fingerprint: watch.view,
         notifier,
+        evidence: Default::default(),
     };
     let summary = Arc::new(Mutex::new(Summary::default()));
     let mut tasks = JoinSet::new();
@@ -217,8 +218,16 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     tasks.spawn(supervise("counters", ctx.clone(), counters_task::counters_loop));
     tasks.spawn(supervise("lease", ctx.clone(), lease_loop));
     tasks.spawn(supervise("sentinels", ctx.clone(), crate::sentinels_task::sentinels_loop));
-    tasks.spawn(supervise("journal", ctx.clone(), crate::journal_task::journal_loop));
+    if journal_wanted(cfg) {
+        tasks.spawn(supervise("journal", ctx.clone(), crate::journal_task::journal_loop)); // task 0431: level diagnose only
+    }
     tasks.spawn(supervise("daily", ctx.clone(), crate::daily_task::daily_loop)); // ADR 0013 D6: jobs go to the heavy queue
+    tasks.spawn(supervise("level", ctx.clone(), crate::level_task::level_loop)); // task 0431
+}
+
+/// The journal task runs only at a level that reads the journal (task 0431: `diagnose`).
+pub(crate) fn journal_wanted(cfg: &config::Config) -> bool {
+    config::evidence::Sources::sources(cfg.evidence.level).journal
 }
 
 /// Stops the tasks within a bounded time, writes the stop record and closes the store.

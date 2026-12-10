@@ -10,3 +10,5 @@ pub(crate) mod web_approve;
 pub(crate) mod web_guests;
 pub(crate) mod web_token;
 pub(crate) mod wire;
+// Task 0431.
+pub(crate) mod level;

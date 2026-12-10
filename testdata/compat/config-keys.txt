@@ -83,3 +83,6 @@ alerts.lang = "uk"
 targets.ipv6
 targets.ipv6 = "auto"
 targets.ipv6 = "off"
+evidence.level
+evidence.level = "basic"
+evidence.level = "diagnose"

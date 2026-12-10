@@ -94,6 +94,7 @@ pub async fn check(cfg: &Config) -> Vec<Item> {
     let guests = lw_config::guests::read(&lw_config::guests::path(&cfg.data_dir));
     out.extend(web_guests::guests_file(cfg, &guests));
     out.extend(preflight_local::web_port(cfg, cfg.web.resolve(&file).listen));
+    out.push(evidence_level::item_now(cfg)); // task 0431
     if let Some(gw) = scan.first_gw {
         preflight_router::router_checks(cfg, gw, &mut out).await;
     }
@@ -121,3 +122,5 @@ pub fn print(items: &[Item]) -> bool {
 // Task 0434.
 #[cfg(test)]
 mod wifi_join_tests;
+// Task 0431.
+mod evidence_level;

@@ -47,6 +47,7 @@ pub(crate) async fn ctx_on(dir: &Path, ifaces: &[&str], mut cfg: Config) -> (Ctx
         security: Arc::new(Mutex::new(crate::security::SecurityMonitor::new())),
         fingerprint: Default::default(),
         notifier: None,
+        evidence: Default::default(),
     };
     (ctx, stop)
 }

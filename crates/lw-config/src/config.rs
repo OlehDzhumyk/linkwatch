@@ -28,6 +28,9 @@ pub struct Config {
     pub router: Router,
     pub alerts: Alerts,
     pub advisor: Advisor,
+    /// Evidence level (task 0431): what the run may read beyond the measurement. Not the profile.
+    #[serde(default)]
+    pub evidence: crate::evidence::Evidence,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -253,6 +256,7 @@ impl Default for Config {
             router: Router::default(),
             alerts: Alerts::default(),
             advisor: Advisor::default(),
+            evidence: crate::evidence::Evidence::default(),
         }
     }
 }
