@@ -42,8 +42,18 @@ impl Kept {
     }
 
     fn get(&self, key: Key, read: impl FnOnce() -> Vec<PastIncident>) -> Vec<PastIncident> {
-        let _ = (&self.0, &key.dir, key.day, key.writes, MAX_ENTRIES); // RED stub: no entry is kept
-        read()
+        let mut kept = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, v)) = kept.iter().find(|(k, _)| *k == key) {
+            return v.clone();
+        }
+        // An entry of another day, or of an older summary count, is never asked again.
+        kept.retain(|(k, _)| k.day == key.day && k.writes == key.writes);
+        if kept.len() >= MAX_ENTRIES {
+            kept.clear();
+        }
+        let v = read();
+        kept.push((key, v.clone()));
+        v
     }
 }
 

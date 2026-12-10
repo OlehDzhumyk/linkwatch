@@ -97,7 +97,8 @@ fn session_with(accept: &str) -> crate::model::SessionMeta {
 }
 
 /// Task 0432, Reject 1 (web): `GET /api/level` gives the item of `check` and the run for the
-/// fixture (code, step, blind, the 3 starts); an accepted code gives none; 2 incidents give none.
+/// fixture (code, step, blind, the 3 starts); an accepted code gives none; 2 incidents give none
+/// after the run writes the summary again.
 #[tokio::test]
 async fn the_level_answer_has_the_escalation_item_of_the_fixture() {
     let (d, starts) = escalate_fixture();
@@ -120,5 +121,8 @@ async fn the_level_answer_has_the_escalation_item_of_the_fixture() {
     let mut s: serde_json::Value = serde_json::from_str(&text).unwrap();
     s["outages"].as_array_mut().unwrap().pop();
     std::fs::write(&file, s.to_string()).unwrap();
+    // Review 0432 r1 f2: the same day reads no daily file again; the run says when it wrote one.
+    assert_eq!(json(&get(addr, "/api/level").await.1)["escalation"]["code"], "escalate_diagnose", "kept for the day");
+    lw_run::escalate_input::summary_written();
     assert_eq!(json(&get(addr, "/api/level").await.1)["escalation"], serde_json::Value::Null, "2 incidents give none");
 }

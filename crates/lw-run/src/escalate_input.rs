@@ -4,6 +4,7 @@
 //!
 //! - The incidents: the `outages` of the daily summaries of the window, in every session of the
 //!   data dir. A summary is small; no session is loaded and nothing is analysed again.
+//!   One read pass per UTC day and data dir: the web asks on every request ([`cache`]).
 //! - The ladder: the paths of [`crate::resolve_ifaces`] and the evidence level in force (the
 //!   config key, or `deep` from the runtime file).
 //! - The accepted codes: `[advisor] accept`.
