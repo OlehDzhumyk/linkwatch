@@ -482,6 +482,7 @@ pub mod heavy_queue;
 // Task 0326 round 2c (ADR 0013 D6).
 mod daily_task;
 pub use daily_task::{DailyBuilder, DayJob, install_daily_builder};
+pub use daily_task::{EvidenceHook, install_evidence_hook}; // task 0427 part a2
 mod bundle_task;
 mod journal_task;
 mod rtnl_task;

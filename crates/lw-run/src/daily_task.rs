@@ -128,6 +128,39 @@ pub struct DailyBuilder {
 
 static BUILDER: OnceLock<DailyBuilder> = OnceLock::new();
 
+/// The evidence step of the summary job (ADR 0018 D2 rules 2 and 4, `lw_session::evidence::report_part`):
+/// a written summary fills the report parts of its day and names the `report` triggers.
+#[derive(Clone, Copy)]
+pub struct EvidenceHook {
+    /// The late days to summarize once more (match days of `not_made` entries), any order.
+    pub late: fn(&Path, NaiveDate) -> Vec<DayJob>,
+    /// After the summary of the day: the `report` triggers. `open`: the open incident onset of
+    /// the live session, `None` for another session.
+    pub after: AfterSummary,
+}
+
+/// `lw_session::evidence::report_part::after_summary`.
+pub type AfterSummary = fn(&Path, NaiveDate, Option<DateTime<Utc>>) -> std::io::Result<Vec<lw_store::evidence::Trigger>>;
+
+static HOOK: OnceLock<EvidenceHook> = OnceLock::new();
+
+/// Makes `h` the evidence step of this process (the first call wins). Without it the summary job
+/// makes no report part and no `report` trigger.
+pub fn install_evidence_hook(h: EvidenceHook) {
+    let _ = HOOK.set(h);
+}
+
+/// The days to build: the missing summaries and the late days, newest first, each once.
+fn todo(builder: DailyBuilder, data_dir: &Path, today: NaiveDate) -> Vec<DayJob> {
+    let mut all = (builder.missing)(data_dir, today);
+    if let Some(h) = HOOK.get() {
+        all.extend((h.late)(data_dir, today));
+    }
+    all.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    all.dedup();
+    all
+}
+
 /// Makes `b` the daily builder of this process (the first call wins). Without it, no daily
 /// summary is built.
 pub fn install_daily_builder(b: DailyBuilder) {
@@ -174,9 +207,10 @@ pub(super) async fn daily_loop(ctx: Ctx) -> anyhow::Result<()> {
         let now = Utc::now();
         if pending.is_none() && plan.may_run(now) {
             let dir = ctx.cfg.data_dir.clone();
-            let missing = tokio::task::spawn_blocking(move || (builder.missing)(&dir, now.date_naive())).await.unwrap_or_default();
+            let missing = tokio::task::spawn_blocking(move || todo(builder, &dir, now.date_naive())).await.unwrap_or_default();
             if let Some(job) = plan.next(now, &missing) {
-                pending = submit(&queue, builder, &job, &mut plan).map(|done| (job, done));
+                let live = LiveDir { dir: live_dir(&ctx), store: ctx.store.clone() };
+                pending = submit(&queue, builder, live, &job, &mut plan).map(|done| (job, done));
             }
         }
         if sleep_or_stop(&mut rx, LOOK_EVERY).await {
@@ -192,18 +226,44 @@ async fn wait_for_stop(rx: &mut watch::Receiver<bool>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Puts the build of `job` on the heavy queue.
-fn submit(queue: &crate::heavy_queue::HeavyQueue, builder: DailyBuilder, job: &DayJob, plan: &mut Plan) -> Option<Done> {
+/// The live session: its dir and the store that takes its bundle triggers.
+struct LiveDir {
+    dir: Option<PathBuf>,
+    store: Arc<store::StoreHandle>,
+}
+
+fn live_dir(ctx: &Ctx) -> Option<PathBuf> {
+    ctx.live.read(|s| s.session.as_ref().map(|m| ctx.cfg.data_dir.join(&m.session)))
+}
+
+/// Puts the build of `job` on the heavy queue; then the evidence step of the day.
+fn submit(queue: &crate::heavy_queue::HeavyQueue, builder: DailyBuilder, live: LiveDir, job: &DayJob, plan: &mut Plan) -> Option<Done> {
     let (tx, done) = tokio::sync::oneshot::channel();
     let (dir, day) = job.clone();
     if queue.submit(Box::new(move || {
-        let _ = tx.send((builder.build)(&dir, day));
+        let r = (builder.build)(&dir, day).and_then(|built| evidence_step(built, &dir, day, &live).map(|()| built));
+        let _ = tx.send(r);
     })) {
         Some(done)
     } else {
         plan.failed(job);
         None
     }
+}
+
+/// The report parts of a built day, and its `report` triggers to the store of the live session
+/// (a trigger only sends; the store writes later). A failed step fails the job: it counts as a
+/// try, so a broken index does not loop.
+fn evidence_step(built: bool, dir: &Path, day: NaiveDate, live: &LiveDir) -> anyhow::Result<()> {
+    let Some(h) = HOOK.get().filter(|_| built) else { return Ok(()) };
+    let is_live = live.dir.as_deref() == Some(dir);
+    let triggers = (h.after)(dir, day, if is_live { live.store.open_incident() } else { None })?;
+    if is_live {
+        for t in triggers {
+            live.store.evidence(t);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

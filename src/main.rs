@@ -246,6 +246,11 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
                 missing: lw_session::daily::missing,
                 build: lw_session::daily::build_and_write,
             });
+            // Task 0427 part a2: the summary job fills the report parts and names the `report` triggers.
+            run::install_evidence_hook(run::EvidenceHook {
+                late: lw_session::evidence::report_part::late_jobs,
+                after: lw_session::evidence::report_part::after_summary,
+            });
             // Task 0429: the opt-in digest reads the statistics of the session service.
             run::install_digest_builder(run::DigestBuilder {
                 summarized: lw_session::stats::summarized,
