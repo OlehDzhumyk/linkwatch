@@ -35,6 +35,8 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 
 Part A done on t3/w89-batch5: f4 docs rows, Arch 15 f1 docs, 0412 doc, 0392 doc (sections 7-8
 only), 0398 r2 f1 comment, 0397 r1 f1 row.
+- [ ] 0403 r1 f1: docs/ARCHITECTURE.md:36 (P9 row): `discover_isp_hop` gives `None` and a warning, not `ipv6_unsupported`.
+- [ ] 0403 r1 f3: docs/CONTRACTS.md:101 names `resolvers.rs` for `resolv_conf_servers`.
 
 ## How to check
 
