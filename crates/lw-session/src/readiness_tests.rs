@@ -94,15 +94,16 @@ fn folder(data: &std::path::Path, name: &str, events: &[Envelope]) -> std::path:
 /// No event is unknown, never GO; a NO-GO run anywhere in the report is NO-GO.
 #[test]
 fn the_loaded_report_carries_the_readiness_of_its_runs() {
-    use StartReadiness::{Go, GoWithCaveats, NoGo};
+    use StartReadiness::{Go, GoWithCaveats, NoGo, Other};
     let data = tempfile::tempdir().unwrap();
-    let rows: [(&str, Vec<Envelope>, Option<StartReadiness>); 6] = [
+    let rows: [(&str, Vec<Envelope>, Option<StartReadiness>); 7] = [
         ("a NO-GO event", vec![start(0), level(5, NoGo)], Some(NoGo)),
         ("no readiness event: unknown", vec![start(0)], None),
         ("a GO event", vec![start(0), level(5, Go)], Some(Go)),
         ("a restart: GO, then NO-GO", vec![start(0), level(5, Go), start(300), level(304, NoGo)], Some(NoGo)),
         ("a restart: NO-GO, then GO", vec![start(0), level(5, NoGo), start(300), level(304, Go)], Some(NoGo)),
         ("a restart with no readiness after a GO run: unknown", vec![start(0), level(5, GoWithCaveats), start(300)], None),
+        ("a level of a newer version after GO: that level, never GO", vec![start(0), level(5, Go), level(9, Other)], Some(Other)),
     ];
     for (n, (case, events, want)) in rows.into_iter().enumerate() {
         let dir = folder(data.path(), &format!("s{n}"), &events);

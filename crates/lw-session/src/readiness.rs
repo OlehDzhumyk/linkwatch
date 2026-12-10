@@ -95,7 +95,7 @@ impl Runs {
     }
 }
 
-/// The worse of two levels: `NO-GO`, then `GO WITH CAVEATS`, then `GO`.
+/// The worse of two levels: `NO-GO`, an unknown level, `GO WITH CAVEATS`, `GO`.
 #[derive(Debug, Clone, Copy)]
 struct Worst(StartReadiness);
 
@@ -104,7 +104,9 @@ impl Worst {
         let rank = |l: StartReadiness| match l {
             StartReadiness::Go => 0,
             StartReadiness::GoWithCaveats => 1,
-            StartReadiness::NoGo => 2,
+            // A level of a newer version: the canary rule reads it as unknown, never as GO.
+            StartReadiness::Other => 2,
+            StartReadiness::NoGo => 3,
         };
         if rank(other) > rank(self.0) { Self(other) } else { self }
     }
