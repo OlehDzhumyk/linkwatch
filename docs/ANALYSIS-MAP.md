@@ -155,6 +155,12 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
    - host share ≥ `OBSERVER_RATIO` and not contradicted: `ObserverConfirmed` (strong suspect) or
      `ObserverLikely` (weak);
    - share ≥ `MIXED_RATIO`: `HostAndNetwork`; below: `NetworkDespiteHost`.
+   - A suspend explains at most `SUSPEND_RECOVER_MAX_S` (30 s, task 0496) and a driver reset at the
+     start at most `DRIVER_RESET_RECOVER_MAX_S` (60 s, task 0502). With one of them as the main
+     suspect the share covers the outage only when it is the whole outage (`grade.rs:covers`), so
+     `OBSERVER_RATIO` never rounds a second past the bound up to the observer. The live open run
+     uses the same bound (`DriverReset::explains_run`). Golden:
+     `testdata/golden/synthetic-host-rules` (part C).
 4. A contradiction (`lw-core/src/analyze/attribution/network.rs:contradicts`): router side evidence
    contradicts every suspect. Cable side contradicts interface-only or weak suspects. A failing other
    path contradicts a speed test, a scan, power-save, and any weak or interface-only suspect. Own
@@ -288,4 +294,15 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   `lw-core/src/verdict/mod.rs:25` says "`Mixed`"; the enum value is `HostAndNetwork` (`mixed` is a serde
   alias, `lw-core/src/analyze/attribution.rs`).
 
-Count: 15 items.
+- **D16. A short router outage inside a long Wi-Fi outage (known limit, review 0496 r1 f2).** The
+  other path counts only when it fails for at least `CROSS_PATH_OVERLAP_SHARE` (half) of the episode
+  (`lw-core/src/analyze/stages/cross_path.rs`). Example: `wlo1` `lan_down` for 1000 s, `eth0`
+  `lan_down` for the first 450 s. The `wlo1` episode is `wifi_problem`, the `eth0` episode
+  `router_problem`, and the incident is named by its longest network episode (`wlo1`). The headline
+  and the count line say Wi-Fi; the 450 s router outage shows only in the episode list. Golden:
+  `testdata/golden/synthetic-host-rules` (part A). A change needs an owner decision.
+- **D17. Support pack over sessions that overlap in time (known limit, review 0496 r1 f4).** The tally
+  (`lw-core/src/verdict/mod.rs:tally`) groups the episodes of all joined sessions into incidents; the
+  count line sums the incident counts of each session. One failure seen by two overlapping sessions
+  is one vote in the tally and two in the count line. Sessions of one host do not normally overlap.
+Count: 17 items.

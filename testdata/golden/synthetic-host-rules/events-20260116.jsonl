@@ -1,0 +1,4 @@
+{"v":1,"run":"synthetic-run","seq":1,"ts":"2026-01-16T10:00:00.000Z","mono_ns":0,"type":"event","kind":"start","version":"0.0.0-synthetic","boot_id":"boot-synthetic"}
+{"v":1,"run":"synthetic-run","seq":1262,"ts":"2026-01-16T10:15:00.000Z","mono_ns":900000000000,"type":"event","kind":"suspend_gap","secs":300.0}
+{"v":1,"run":"synthetic-run","seq":1263,"ts":"2026-01-16T10:15:00.000Z","mono_ns":900000000000,"type":"event","kind":"host_alert","alert":"driver_reset","detail":"wlo1: kernel ifindex changed 3 -> 7","iface":"wlo1","cause":"index_change"}
+{"v":1,"run":"synthetic-run","seq":3280,"ts":"2026-01-16T10:30:59.000Z","mono_ns":1859000000000,"type":"event","kind":"stop","reason":"synthetic"}

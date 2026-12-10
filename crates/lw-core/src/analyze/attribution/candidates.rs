@@ -83,7 +83,13 @@ fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes:
         c.push(Candidate { suspect: Suspect::Suspend, explains_s, strength: Strength::Confirmed, iface_only: false });
     }
     match f.driver_reset.map(|r| (r.offset_s, r.is_near_start(t))) {
-        Some((_, true)) => c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true }),
+        // The bound of the dose: after the reset the adapter needs only its recovery (task 0502).
+        Some((_, true)) => c.push(Candidate {
+            suspect: Suspect::DriverReset,
+            explains_s: d.min(limits::DRIVER_RESET_RECOVER_MAX_S),
+            strength: Strength::Strong,
+            iface_only: true,
+        }),
         // The facts hold no reset from before the window, so this one came after the start.
         Some((off, false)) => notes.push(Evidence {
             suspect: Some(Suspect::DriverReset),
@@ -161,6 +167,14 @@ impl DriverReset {
     /// the origin of the live open run.
     pub fn is_near_start(self, tick_s: f64) -> bool {
         self.offset_s >= -(HOST_NEAR_BEFORE_S as f64) && self.offset_s <= driver_reset_max_offset_s(self.cause, tick_floor(tick_s))
+    }
+
+    /// Whether this reset explains a whole run of bad ticks of `run_s` seconds: it is near the
+    /// start ([`Self::is_near_start`]) and the run is not longer than the recovery after a reset
+    /// ([`limits::DRIVER_RESET_RECOVER_MAX_S`]). The live open run uses it; the report applies the
+    /// same bound in its grade.
+    pub fn explains_run(self, tick_s: f64, run_s: f64) -> bool {
+        self.is_near_start(tick_s) && run_s <= limits::DRIVER_RESET_RECOVER_MAX_S + 1e-9
     }
 }
 

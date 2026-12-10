@@ -45,7 +45,8 @@ struct RunFacts {
     /// Our speed test or scan loads this path in this tick.
     own_load: bool,
     /// The measuring host is the cause: a driver reset of the interface (also: it is gone) came
-    /// near the start of the run.
+    /// near the start of the run, and the run is not longer than its recovery
+    /// ([`DriverReset::explains_run`], task 0502).
     host_fault: bool,
 }
 
@@ -120,8 +121,10 @@ fn facts_of(
     at: At,
 ) -> Option<RunFacts> {
     let s = il.last.as_ref()?;
+    // The run so far, as the report counts an episode: to the end of this tick.
+    let run_s = |start: At| (at - start).num_milliseconds() as f64 / 1000.0 + cfg.tick_s;
     let reset = reset_of(mem, start, il.open_run.is_some(), events, &il.name)
-        .is_some_and(|(start, (t, cause))| DriverReset::seen_at(t, cause, start).is_near_start(cfg.tick_s));
+        .is_some_and(|(start, (t, cause))| DriverReset::seen_at(t, cause, start).explains_run(cfg.tick_s, run_s(start)));
     let in_verdict = classify::takes_part_in_verdict(s.role, s.link.carrier, mem.carrier_seen, at);
     Some(RunFacts {
         bad: il.state.is_some_and(classify::is_bad),

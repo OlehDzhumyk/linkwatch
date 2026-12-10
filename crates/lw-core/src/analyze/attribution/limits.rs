@@ -28,6 +28,13 @@ pub(super) const CLOCK_JUMP_MAX_S: f64 = 5.0;
 /// the host's fault. Engineering estimate; a suspend is exact only up to this bound, so the
 /// observer share rule (`OBSERVER_RATIO`) does not round it up (`grade::covers`).
 pub(super) const SUSPEND_RECOVER_MAX_S: f64 = 30.0;
+/// A driver reset at the start explains at most this much of the outage (task 0502, review 0496
+/// r1 f1). The kernel re-probes the adapter and loads its firmware (a few seconds; a USB adapter
+/// re-enumerates), then the host re-associates and renews its DHCP lease: the recovery after a
+/// resume (`SUSPEND_RECOVER_MAX_S`), so twice that bound. Bad ticks after it are real network
+/// evidence: an ISP line that stays down is not the adapter's fault. Engineering estimate; as a
+/// suspend, a reset is exact only up to this bound, so `OBSERVER_RATIO` does not round it up.
+pub(super) const DRIVER_RESET_RECOVER_MAX_S: f64 = 2.0 * SUSPEND_RECOVER_MAX_S;
 /// A driver reset after this offset is a consequence of the outage, not its cause. Engineering estimate.
 /// For causes other than `gone` the window is at least `DRIVER_GONE_MAX_OFFSET_TICKS` ticks (task
 /// 0335): the alert is stamped by the next tick, so at a 5 s tick a reset at the start shows at
