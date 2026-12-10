@@ -1,7 +1,7 @@
 ---
 id: 0503
 title: "Classify: a mid-run unknown tick holds the state only for a bounded time"
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0500
@@ -20,12 +20,12 @@ Kind: behaviour fix. Model: Opus.
 
 ## Done when
 
-- [ ] A named limit in `classify::limits` (with a reason): a run of mid-run `Unknown` ticks longer
+- [x] A named limit in `classify::limits` (with a reason): a run of mid-run `Unknown` ticks longer
       than the limit moves the debounced state to `unknown` and clears the candidate. The limit is
       longer than the TCP period in ticks, so the no-ping flicker of 0500 r1 f1 does not return.
-- [ ] Rows: ok, U x limit -> `unknown`; wan_down, U x limit -> `unknown`, down_s stops; ok,
+- [x] Rows: ok, U x limit -> `unknown`; wan_down, U x limit -> `unknown`, down_s stops; ok,
       U x (limit-1), ok -> no move; ok, timeout x2, U x limit, timeout -> no `wan_down` yet.
-- [ ] An own `Unknown` tick resets the candidate, as an own bad tick does (0316 R2-1).
+- [x] An own `Unknown` tick resets the candidate, as an own bad tick does (0316 R2-1).
 
 ## How to check
 
