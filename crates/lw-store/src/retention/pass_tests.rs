@@ -470,3 +470,53 @@ fn a_queued_trigger_and_a_pending_entry_keep_their_days_until_the_bundle_is_writ
     let old = now() - chrono::Duration::hours(2);
     assert_eq!(gone(false, old), vec![ago(6), ago(4), ago(3), ago(2)], "pending for over 1 h: failed, protects nothing");
 }
+
+/// Task 0326 round 2d: in `stable` the pass deletes bundle files by the index and the `read/<key>`
+/// marks (read: 180 days, unread: 365 days), keeps their entries, never rewrites `index.json`, and
+/// a session with no `evidence/` dir is no problem. In `suspect` the old bundles wait.
+#[test]
+fn bundles_go_by_age_and_the_index_stays_as_it_is() {
+    use crate::evidence::{Trigger, index, mark_read};
+    use crate::model::EvidenceKind;
+    let d = tempfile::tempdir().unwrap();
+    put(d.path(), "plain", ago(10), true, 10); // an old session with no evidence dir
+    put(d.path(), "live", ago(0), false, 10);
+    let s = d.path().join("live");
+    crate::evidence::make_dirs(&s).unwrap();
+    let later = now() + chrono::Duration::hours(25); // the time of the second pass
+    let add = |age: u64, read: bool| {
+        let onset = (later.date_naive() - Days::new(age)).and_hms_opt(12, 0, 0).unwrap().and_utc();
+        let t = Trigger { kind: EvidenceKind::Outage, onset, end: onset, paths: vec![], network_caused: Some(true), live: None };
+        let written = index::Outcome::Written { bytes: 100, over_target: false };
+        let key = index::update(&s, |i| {
+            let k = index::add_pending(i, &s, &t);
+            index::finish(i, &k, &written, now());
+            k
+        })
+        .unwrap();
+        std::fs::write(s.join("evidence").join(format!("{key}.json.gz")), vec![b'x'; 100]).unwrap();
+        if read {
+            mark_read(&s, &key).unwrap();
+        }
+        (key, onset.date_naive())
+    };
+    let [r181, r100, u366, u364] = [add(181, true), add(100, true), add(366, false), add(364, false)];
+    let index_file = s.join("evidence").join("index.json");
+    let before = std::fs::read(&index_file).unwrap();
+    let file = |k: &(String, NaiveDate)| s.join("evidence").join(format!("{}.json.gz", k.0)).exists();
+    let host = Host::new(now(), true);
+    let mut e = host.engine(d.path(), age_cfg(30), Some(ago(0)), Some(u64::MAX));
+    let (_, wanted) = e.pass_with(true);
+    assert!(!wanted, "suspect: no age job");
+    assert!([&r181, &r100, &u366, &u364].iter().all(|k| file(k)), "suspect: no bundle goes by age");
+    host.later(25 * 3600);
+    let (ev, wanted) = e.pass_with(true);
+    assert!(ev.is_none_or(|ev| ev.deleted.is_empty()) && wanted, "stable with a queue: the old bundles wait for the age job");
+    let ev = e.pass_with(false).0.unwrap();
+    let got: Vec<_> = ev.deleted.iter().map(|x| (x.session.as_str(), x.day, x.rule, x.bytes)).collect();
+    assert_eq!(got, vec![("live", r181.1, RetentionRule::BundleAge, 100), ("live", u366.1, RetentionRule::BundleAge, 100)]);
+    assert_eq!([file(&r181), file(&r100), file(&u366), file(&u364)], [false, true, false, true]);
+    assert_eq!(std::fs::read(&index_file).unwrap(), before, "the pass never writes index.json");
+    assert_eq!(has_day(d.path(), "plain", ago(10)), 4);
+    assert!(e.pass_with(false).0.is_none_or(|ev| ev.deleted.is_empty()), "a deleted bundle is not counted again");
+}

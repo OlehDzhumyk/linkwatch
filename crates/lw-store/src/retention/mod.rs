@@ -9,7 +9,9 @@
 //! goes. The age job of `stable` runs on the serial low-priority queue of the process when the
 //! run set it (`StoreHandle::set_heavy_queue`, ADR 0013 D3 guard 4), else on that task too.
 
+mod bundles;
 mod clock_state;
+mod limits;
 mod plan;
 mod protect;
 mod scan;
@@ -287,7 +289,7 @@ impl Engine {
         let mut s = clock_state::advance(prev.as_ref(), &r, open_newest.filter(|_| first));
         s.reserved.clear();
         let newest = if r.boot_s.saturating_sub(open_boot_s) < OPEN_LIST_FOR.as_secs() { open_newest } else { list.newest() };
-        let (deleted, wanted) = self.delete(&list, &mut s, newest, &r, defer_age);
+        let (deleted, wanted) = self.delete((&list, &bundles::list(&self.data_dir)), &mut s, newest, &r, defer_age);
         s.last_newest_day = list.newest();
         let changed = prev
             .as_ref()
@@ -305,7 +307,7 @@ impl Engine {
     /// still delete).
     fn delete(
         &self,
-        list: &scan::Listing,
+        (list, bundles): (&scan::Listing, &bundles::Listing),
         s: &mut Saved,
         newest: Option<NaiveDate>,
         r: &Reading,
@@ -318,31 +320,33 @@ impl Engine {
         }
         let d0 = s.ahead.as_ref().and(s.pre_step_newest_day);
         let keep_d0 = s.ahead.as_ref().is_some_and(|a| a.stable_s < AHEAD_PROTECT.as_secs());
-        let mut age = plan::AgeLimit { days: allow.days, d0, keep_d0 };
+        let mut age = plan::AgeLimit { days: allow.days, d0, keep_d0, bundles: !allow.capped && allow.days > 0 };
         let mut claimed = Claimed { days: list.days.clone(), tried: vec![false; list.days.len()], claims: Vec::new() };
         let session = self.data_dir.join(&self.live);
         let pending = crate::evidence::protected_days(&session, &self.hooks.incident.evidence, r.wall, PROTECT_OPEN_MAX_DAYS);
         protect::pending(&mut claimed.days, &self.live, &pending);
         let plan = loop {
-            let p = self.plan_claimed(list, &mut claimed, newest, r, age);
+            let p = self.plan_claimed((list, &bundles.bundles), &mut claimed, newest, r, age);
             if self.reserve(&p, &claimed.days, s, allow.capped) {
                 break p;
             }
-            age.days = 0;
+            (age.days, age.bundles) = (0, false);
         };
         (s.age_backlog_days, s.over_budget_bytes) = (plan.age_backlog_days, plan.over_budget_bytes);
         if !keep_d0 && plan.backlog_before_d0 == 0 {
             s.ahead = None; // ADR 0013 D3 guard 6: 7 stable days passed and no older day waits
         }
-        let out = plan.delete.iter().map(|&(k, rule)| unlink(&claimed.days[k], &list.files[k], rule)).collect();
+        // Bundles first: a reader of the event takes the rule of the last day of a session.
+        let gone_bundles = plan.bundles.iter().map(|&(k, rule)| bundles::unlink(&bundles.bundles[k], &bundles.files[k], rule));
+        let out = gone_bundles.chain(plan.delete.iter().map(|&(k, rule)| unlink(&claimed.days[k], &list.files[k], rule))).collect();
         drop(claimed);
-        (out, deferred && plan.age_backlog_days > 0)
+        (out, deferred && (plan.age_backlog_days > 0 || plan.bundle_age_waits))
     }
 
     /// The plan whose days are all claimed: a day whose claim fails is marked and planned again.
     fn plan_claimed(
         &self,
-        list: &scan::Listing,
+        (list, bundles): (&scan::Listing, &[bundles::Bundle]),
         c: &mut Claimed,
         newest: Option<NaiveDate>,
         r: &Reading,
@@ -358,6 +362,7 @@ impl Engine {
                 cfg: &self.retention,
                 min_free_bytes: self.min_free_bytes,
                 days: &c.days,
+                bundles,
                 other_bytes: list.other_bytes,
                 protect,
                 newest,

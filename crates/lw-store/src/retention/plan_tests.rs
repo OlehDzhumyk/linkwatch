@@ -168,7 +168,7 @@ fn protect_rows() -> Vec<Row> {
             )
         },
         Row {
-            age: AgeLimit { days: 2, d0: Some(d(60)), keep_d0: true },
+            age: AgeLimit { days: 2, d0: Some(d(60)), keep_d0: true, ..AgeLimit::default() },
             want: vec![("old", 55, Age), ("old", 61, Age)],
             backlog: 1,
             ..base(
@@ -199,6 +199,7 @@ fn check(row: &Row) {
         cfg: &row.cfg,
         min_free_bytes: 200 * MIB,
         days: &days,
+        bundles: &[],
         other_bytes: 0,
         protect: Protect { today: d(row.today), live: "live", live_newest, incident: row.incident },
         newest: row.newest.map(d),
