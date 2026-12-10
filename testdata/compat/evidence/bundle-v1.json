@@ -32,8 +32,8 @@
       "from": "2026-03-01T12:10:00Z",
       "step_s": 60,
       "ticks": 60,
-      "bad_ticks": 58,
-      "worst": "lan_down",
+      "not_ok_ticks": 58,
+      "top_not_ok": "lan_down",
       "gw_rtt_ms": 2.5,
       "net_rtt_ms": 21.0
     }

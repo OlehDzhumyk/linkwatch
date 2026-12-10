@@ -93,7 +93,7 @@ fn a_13_min_outage_has_a_head_file_that_the_bundle_joins() {
     let b = bundle(&dir, &key);
     let [cut] = &b.window.cut[..] else { panic!("one middle span: {:?}", b.window.cut) };
     assert_eq!((cut.from, cut.to, cut.step_s), (t0() + secs(600), t0() + secs(13 * 60 + 60 - 120), 60));
-    assert!(!b.aggregates.is_empty() && b.aggregates.iter().all(|a| a.worst == Some(PathState::LanDown)));
+    assert!(!b.aggregates.is_empty() && b.aggregates.iter().all(|a| a.top_not_ok == Some(PathState::LanDown)));
     let in_middle =
         |v: &serde_json::Value| v["ts"].as_str().is_some_and(|t| t > "2026-03-01T12:10:00.000Z" && t < "2026-03-01T12:12:00.000Z");
     assert!(!b.samples.iter().any(in_middle), "the middle samples are aggregates only");

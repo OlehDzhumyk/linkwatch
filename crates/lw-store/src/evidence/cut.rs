@@ -1,8 +1,9 @@
 //! The cut of a long window (ADR 0018 D3 rule 2): the first 10 min after the onset and the last
 //! 2 min stay at full rate; the samples of the middle become aggregates per path and step.
 //!
-//! An aggregate counts facts; it judges nothing: `bad_ticks` counts the states other than `ok` and
-//! `unknown`, and `worst` is the most frequent of those states (the first in time on a tie).
+//! An aggregate counts facts; it judges nothing (not the outage rule `lw_core::classify::is_bad`):
+//! `not_ok_ticks` counts the states other than `ok` and `unknown`, and `top_not_ok` is the most
+//! frequent of those states (the first in time on a tie).
 
 use super::limits::{BUNDLE_MIDDLE_ROWS, FULL_AFTER_ONSET_S, FULL_BEFORE_TO_S, STEP_MIN_S};
 use crate::model::{CutSpan, Envelope, EvidenceAggregate, PathState, Record, Sample};
@@ -53,7 +54,7 @@ impl Acc {
         self.dns.extend(s.dns.as_ref().and_then(|p| p.rtt_ms));
     }
 
-    fn worst(&self) -> Option<PathState> {
+    fn top_not_ok(&self) -> Option<PathState> {
         let mut count: Vec<(PathState, usize)> = Vec::new();
         for s in &self.states {
             match count.iter_mut().find(|(k, _)| k == s) {
@@ -71,8 +72,8 @@ impl Acc {
             from,
             step_s,
             ticks: self.ticks,
-            bad_ticks: self.states.len() as u32,
-            worst: self.worst(),
+            not_ok_ticks: self.states.len() as u32,
+            top_not_ok: self.top_not_ok(),
             gw_rtt_ms: median(self.gw),
             isp_rtt_ms: median(self.isp),
             net_rtt_ms: median(self.net),

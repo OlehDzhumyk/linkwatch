@@ -171,9 +171,11 @@ pub struct EvidenceAggregate {
     pub from: DateTime<Utc>,
     pub step_s: u64,
     pub ticks: u32,
-    pub bad_ticks: u32,
+    /// Ticks with a state other than `ok` and `unknown` (a count, not the outage rule).
+    pub not_ok_ticks: u32,
+    /// The most frequent of those states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub worst: Option<PathState>,
+    pub top_not_ok: Option<PathState>,
     /// RTT medians per layer (ms) of the answered probes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gw_rtt_ms: Option<f64>,
