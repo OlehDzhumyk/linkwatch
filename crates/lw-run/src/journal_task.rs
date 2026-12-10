@@ -2,7 +2,7 @@
 //! the 1 s tick, and a send to that queue never blocks. A poll takes at most about 1.25 s (1 s and
 //! one library step of at most 0.25 s), and a pause looks every 0.25 s, so the thread sees the stop
 //! request within about 1.25 s. The journal filter names the paths of the run: a hot-added path
-//! opens the reader again with the new list (task 0474).
+//! opens the reader again with the new list (task 0474), once the reader reached the tail (0476).
 
 use super::*;
 use lw_sense::journal::{self, OpenError, Polled, Reader};
@@ -55,7 +55,9 @@ fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
 /// Stores the facts until the stop request. A journal that cannot open gives one `not_seen` (and
 /// one log line); a failed poll gives a `gap`. Both get a new try after `RETRY`. The run goes on.
 /// Each open reads the run list `ifaces` now; a path added later (hot add) opens the reader again
-/// at once with the new list, in this thread, with no `gap` and no pause.
+/// with the new list after the first poll that reached the tail, in this thread, with no `gap` and
+/// no pause. A new reader starts at the tail: an open while the reader is behind would skip the
+/// backlog (0474 r2 f1).
 fn follow<S: Source>(
     ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
     mut open: impl FnMut(&[(String, IfaceRole)]) -> Result<S, OpenError>,
@@ -72,7 +74,7 @@ fn follow<S: Source>(
                 // The list only grows, and a change is a new `Arc`.
                 let changed = || !Arc::ptr_eq(&ifaces(), &list);
                 if read(reader, changed, &mut emit, &mut pause, &stopping) {
-                    info!("a path was added: the journal reader opens again at the tail with it");
+                    info!("a path was added: the journal reader opens again with it");
                     continue;
                 }
             }
@@ -90,8 +92,9 @@ fn follow<S: Source>(
 }
 
 /// Polls `reader` until the stop request or a failed poll (one `gap`). Returns true when the run
-/// list `changed`: looked at after each poll and its pause, so two paths added in one poll are one
-/// new open. The reader is closed on return, before a new one opens.
+/// list `changed`: looked at after each poll that is not behind (and its pause), so two paths added
+/// in one poll, or while the reader is behind, are one new open. The reader is closed on return,
+/// before a new one opens.
 fn read<S: Source>(
     mut reader: S,
     changed: impl Fn() -> bool,
@@ -101,12 +104,12 @@ fn read<S: Source>(
 ) -> bool {
     while !stopping() {
         match reader.poll() {
-            Ok(Polled { events, full, .. }) => {
+            Ok(Polled { events, full, behind, .. }) => {
                 events.into_iter().for_each(&mut *emit);
                 if full {
                     pause(limits::BUSY);
                 }
-                if changed() {
+                if !behind && changed() {
                     return true;
                 }
             }

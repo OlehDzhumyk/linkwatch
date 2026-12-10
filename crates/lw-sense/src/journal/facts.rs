@@ -22,7 +22,7 @@ struct Seen {
     monitored: bool,
 }
 
-/// The facts of the hits; drops a repeat of the same key within [`REPEAT`].
+/// The facts of the hits; drops a repeat of the same key within [`REPEAT`] of its last event.
 pub(super) struct Facts {
     devices: Devices,
     last: HashMap<Key, Seen>,
@@ -73,11 +73,15 @@ impl Facts {
         if !self.last.contains_key(&key) && self.last.len() >= REPEAT_KEYS {
             self.drop_oldest();
         }
+        // A fixed window: the time is stored only when the event passes, so a key that repeats more
+        // often than `REPEAT` (a crash loop) passes once each window (0474 r2 f2). An earlier
+        // entry time (a clock step back) starts a new window.
         let window = u64::try_from(REPEAT.as_micros()).unwrap_or(u64::MAX);
-        match self.last.insert(key, Seen { usec, monitored }) {
-            Some(before) => usec.saturating_sub(before.usec) >= window || usec < before.usec,
-            None => true,
+        let repeat = self.last.get(&key).is_some_and(|before| usec >= before.usec && usec - before.usec < window);
+        if !repeat {
+            self.last.insert(key, Seen { usec, monitored });
         }
+        !repeat
     }
 
     /// Drops the key with the oldest entry time. A key of a monitored interface goes only when all
