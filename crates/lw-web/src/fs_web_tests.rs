@@ -33,7 +33,19 @@ async fn fs_f02_a_hostile_ssid_reaches_the_page_as_data_and_no_ui_module_writes_
     for (name, _) in UI_MODULES {
         let (c, js_body) = get(addr, &format!("/js/{name}")).await;
         assert_eq!(c, 200, "{name}");
-        for bad in ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("] {
+        // Each sink runs text as HTML or code (0152 r3 f2).
+        let sinks = [
+            "innerHTML",
+            "outerHTML",
+            "insertAdjacentHTML",
+            "document.write",
+            "eval(",
+            "createContextualFragment",
+            "setHTMLUnsafe",
+            "srcdoc",
+            "new Function(",
+        ];
+        for bad in sinks {
             assert!(!js_body.contains(bad), "{name} uses {bad}");
         }
     }
