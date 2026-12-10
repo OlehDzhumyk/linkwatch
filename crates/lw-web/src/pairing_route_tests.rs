@@ -167,14 +167,23 @@ async fn a_cross_site_approval_is_refused() {
     let same = format!("Origin: http://{addr}");
     let owner = owner();
     let owner = owner.as_str();
-    let cases: Vec<Vec<&str>> =
-        vec![vec![owner, "Origin: http://evil.example"], vec![owner, &same, "Sec-Fetch-Site: cross-site"], vec![owner]];
+    // The same host on another port is another origin (task 0477).
+    let other_port = "Origin: http://127.0.0.1:1";
+    let cases: Vec<Vec<&str>> = vec![
+        vec![owner, "Origin: http://evil.example"],
+        vec![owner, &same, "Sec-Fetch-Site: cross-site"],
+        vec![owner],
+        vec![owner, other_port],
+        vec![owner, other_port, "Sec-Fetch-Site: same-origin"],
+    ];
     for extra in &cases {
         let (c, body) = form_approve(addr, &code, extra).await;
         assert_eq!(c, 403, "{extra:?}: {body}");
     }
-    let (c, body) = api_approve(addr, &code, &[owner, JSON, "Origin: http://evil.example"]).await;
-    assert_eq!(c, 403, "{body}");
+    for origin in ["Origin: http://evil.example", other_port] {
+        let (c, body) = api_approve(addr, &code, &[owner, JSON, origin]).await;
+        assert_eq!(c, 403, "{origin}: {body}");
+    }
     assert_eq!(state(addr, &wait).await, "waiting");
 }
 
