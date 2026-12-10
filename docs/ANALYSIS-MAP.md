@@ -74,7 +74,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Gateway RTT median | `Degraded` | same | `DEGRADED_GW_RTT_MS` = 50 ms |
 | Internet RTT median | `Degraded` | same | `DEGRADED_NET_RTT_MS` = 150 ms |
 | State must hold | debounce before a transition | `lw-core/src/classify.rs:PathClassifier::debounce` | `DEFAULT_DEBOUNCE_TICKS` = 3 |
-| Run of `Unknown` ticks mid-run | holds the state, then `Unknown` (host fault: no down time; task 0503) | `lw-core/src/classify/debounce.rs:Debounce::feed` | `unknown_hold_ticks`: 2 TCP periods, at least `MIN_UNKNOWN_HOLD_TICKS` = 10 |
+| Run of `Unknown` ticks mid-run | holds the state, then `Unknown` (host fault: no down time; task 0503) | `lw-core/src/classify/debounce.rs:Debounce::feed` | `unknown_hold_ticks`: 2 TCP periods (2 x `tcp_s`: 10 s default, 60 s at `tcp_s` 30, up to 2 days at the largest `tcp_s`), at least `MIN_UNKNOWN_HOLD_TICKS` = 10 |
 | DNS failure count | `DnsDown` only from the Nth failure in a row; cleared by carrier loss | `lw-core/src/classify/dns.rs:DnsMemory::record`, `for_state` | `DNS_FAILS_TO_COUNT` = 2 |
 | DNS server of the tick | one server for all paths in one tick | `lw-run/src/tick.rs:dns_server_of_tick` | none |
 | DNS answers per server (session, all paths) | finding `f_dns_server_dead` for a server with no answer while another answered; a lost query counts only in state `ok`, `degraded` or `dns_down`, not under own load or on a late host; no verdict, episode, incident or alert reads it | `lw-core/src/analyze/ingest/record.rs:record_dns`; `lw-core/src/analyze/detect.rs:dns_server_findings` | `MIN_DNS_SERVER_QUERIES` = 10 |
@@ -307,4 +307,11 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   (`lw-core/src/verdict/mod.rs:tally`) groups the episodes of all joined sessions into incidents; the
   count line sums the incident counts of each session. One failure seen by two overlapping sessions
   is one vote in the tally and two in the count line. Sessions of one host do not normally overlap.
-Count: 17 items.
+- **D18. Live driver reset with another failing path (known limit, review 0502 r1 f2).** The live
+  open run (`lw-run/src/tick/open_run.rs:facts_of`) blames a driver reset of a path on the observer
+  and ignores the other paths. The report treats the reset as contradicted when another path fails
+  too (`HostAndNetwork`). Example: `wlo1` reset at the start, `wlo1` and `eth0` both `lan_down`
+  for 40 s. Report: `HostAndNetwork` 39/1. Live: the `wlo1` run is `observer`; the `eth0` run is
+  still `network`, so the Now view counts the failure.
+
+Count: 18 items.
