@@ -361,22 +361,26 @@ async fn one_address_cannot_hold_every_connection() {
     }
     assert_eq!(status_from(two, addr, "/signin").await, Some(200), "another address after 64 slow bodies from one");
     assert_eq!(status_from(one, addr, "/signin").await, None, "an address over its share gets one more connection");
-    drop(held.swap_remove(0));
+    // The client ends its body early; the server answers and closes. The place is free right after
+    // the close: each next try of the same address is a new connection.
+    let mut first = held.swap_remove(0);
+    tokio::io::AsyncWriteExt::shutdown(&mut first).await.unwrap();
+    assert!(closed_within(&mut first, Duration::from_secs(5)).await, "a body that ended early keeps its connection");
     let mut again = None;
-    for _ in 0..20 {
+    for _ in 0..100 {
         again = status_from(one, addr, "/signin").await;
         if again.is_some() {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::task::yield_now().await;
     }
     assert_eq!(again, Some(200), "a closed connection did not give its place back");
 }
 
 /// Review 0499 f1 (task 0501): slow request bodies from 4 addresses (16 each) fill every
 /// connection. Each one closes after the body timeout, on the sign-in form and on a control POST,
-/// and a new client then gets an answer. A 4 KiB body that comes in parts within the time still
-/// signs in.
+/// and a new client then gets an answer. A 4 KiB body that comes in parts (a full request of
+/// another client between two parts) still signs in.
 #[tokio::test]
 async fn slow_request_bodies_close_after_the_body_timeout() {
     use std::net::Ipv4Addr;
@@ -406,7 +410,7 @@ async fn slow_request_bodies_close_after_the_body_timeout() {
     s.write_all(head.as_bytes()).await.unwrap();
     for part in body.as_bytes().chunks(1000) {
         s.write_all(part).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(status_from(Ipv4Addr::new(127, 0, 0, 6), addr, "/signin").await, Some(200));
     }
     let mut buf = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut buf)).await.unwrap().unwrap();
@@ -421,9 +425,18 @@ async fn slow_request_bodies_close_after_the_body_timeout() {
 async fn the_listener_closes_at_the_stop_signal() {
     let (addr, stop) = start(Live::new(), PathBuf::from("/nonexistent"), None).await;
     let mut open = slow_body(std::net::Ipv4Addr::LOCALHOST, addr, "/signin", &[FORM]).await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // The server accepts in order: this answer comes after it took the open connection.
+    assert_eq!(get(addr, "/api/status").await.0, 200);
     let _ = stop.send(());
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(tokio::net::TcpStream::connect(addr).await.is_err(), "a new client can connect after the stop signal");
+    // The stop goes through a few tasks; each try gives them a turn. 200 tries take milliseconds.
+    let mut refused = false;
+    for _ in 0..200 {
+        refused = tokio::net::TcpStream::connect(addr).await.is_err();
+        if refused {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(refused, "a new client can connect after the stop signal");
     assert!(closed_within(&mut open, limits::BODY_READ_TIMEOUT + Duration::from_secs(2)).await, "an open connection stays after stop");
 }
