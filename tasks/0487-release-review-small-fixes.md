@@ -25,6 +25,8 @@ next change. Kind: cleanup. Model: Sonnet.
 
 - [x] 0462 follow-up: `examples/linkwatch.toml` has `internet6` and `tcp6` (commented defaults, ADR 0012).
 
+Decisions (coordinator, owner may revert): f2 split day and bundle counts; f4 inode in stamp; f3 owner step.
+
 ## How to check
 
 `ak check fast`; UI `npm run check && npm run build`; full CI.
