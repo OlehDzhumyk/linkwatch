@@ -67,7 +67,10 @@ async fn the_owner_makes_a_mark_and_a_guest_is_refused() {
 
     let got: Arc<std::sync::Mutex<Vec<Mark>>> = Arc::default();
     let g = got.clone();
-    desk().open(Arc::new(move |m| g.lock().unwrap().push(m)));
+    desk().open(Arc::new(move |m| {
+        g.lock().unwrap().push(m);
+        true
+    }));
     let (c, b) = post_mark(addr, &gc, r#"{"note":"guest"}"#).await;
     assert_eq!(c, 403, "a guest: {b}");
     assert_eq!(post_mark(addr, JSON, "{}").await.0, 401, "no token");

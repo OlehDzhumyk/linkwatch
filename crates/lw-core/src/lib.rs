@@ -22,3 +22,6 @@ use lw_model::msg;
 // the file stays in `analyze/`.
 #[path = "analyze/marks.rs"]
 pub mod marks;
+// Review 0428 r1 f3: the "Marks" table of the Markdown report; root-declared for the same reason.
+#[path = "analyze/markdown/marks.rs"]
+pub mod report_marks;

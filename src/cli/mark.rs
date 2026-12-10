@@ -42,18 +42,21 @@ pub(crate) fn run(data_dir: &Path, o: Opts, now: chrono::DateTime<chrono::Utc>, 
             let _ = writeln!(out, "mark sent: linkwatch records it within 5 s while it runs.");
             true
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let _ = writeln!(err, "error: linkwatch has not run yet with this data dir ({})", data_dir.display());
-            false
-        }
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-            let _ = writeln!(err, "error: no write access to the mark folder: run with sudo, or as a member of the linkwatch group");
-            false
-        }
         Err(e) => {
-            let _ = writeln!(err, "error: cannot write the mark: {e}");
+            let _ = writeln!(err, "error: {}", failure_text(&e, data_dir));
             false
         }
+    }
+}
+
+/// The error text of a request file that was not written.
+fn failure_text(e: &io::Error, data_dir: &Path) -> String {
+    match e.kind() {
+        io::ErrorKind::NotFound => format!("linkwatch has not run yet with this data dir ({})", data_dir.display()),
+        io::ErrorKind::PermissionDenied => {
+            "no write access to the mark folder: run with sudo, or as a member of the linkwatch group".to_owned()
+        }
+        _ => format!("cannot write the mark: {e}"),
     }
 }
 
@@ -74,6 +77,17 @@ mod tests {
         let mut v: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap()).collect();
         v.sort();
         v
+    }
+
+    /// Review 0428 r1 f5: the mark folder has mode 0750 (the group cannot write), so the advice
+    /// names only the ways that can write: sudo, or user `linkwatch`.
+    #[test]
+    fn the_advice_for_no_write_access_names_only_ways_that_can_write() {
+        use lw_run::mark_intake::limits::DIR_MODE;
+        assert_eq!(DIR_MODE & 0o020, 0, "the group of the mark folder has no write access");
+        let text = failure_text(&io::Error::from(io::ErrorKind::PermissionDenied), Path::new("/data"));
+        assert!(text.contains("run with sudo, or as user linkwatch"), "{text}");
+        assert!(!text.contains("group"), "{text}");
     }
 
     #[test]

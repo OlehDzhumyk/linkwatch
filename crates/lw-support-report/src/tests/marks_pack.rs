@@ -61,3 +61,30 @@ fn an_admin_pack_holds_the_note_and_the_line_in_its_language() {
     let en = pack(Audience::Admin, SupportLang::En);
     assert!(render_markdown(&en).contains("linkwatch saw no fault at this time."));
 }
+
+/// Review 0428 r1 f4: a full incident table never cuts the marks part of the ticket text (as the
+/// evidence part, review 0427b r1 f2). The headline grows step by step; whenever an incident row
+/// is in the text, the whole marks part with its note is too.
+#[test]
+fn a_full_incident_table_keeps_the_marks_part_of_the_ticket_text() {
+    let outage = |at: String| {
+        mk_ep("wlo1", IfaceRole::Wifi, at.parse().unwrap(), 60, PathState::LanDown, Verdict::WifiProblem, IncidentOrigin::Network, false)
+    };
+    let eps = (0..12).map(|i| outage(format!("2026-03-{:02}T08:00:00Z", 2 + i))).collect();
+    let sessions = [mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 0, None, None)], eps)];
+    let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+    let mut p = build_pack(&input, &SupportOpts { audience: Audience::Admin, ..Default::default() });
+    let long_note = format!("{PLANT} {}", "n".repeat(180));
+    p.add_marks(&[MarkRow { note: Some(long_note.clone()), ..row() }]);
+    let mut both = 0;
+    for n in 0..150 {
+        p.verdict_headline = "long headline ".repeat(n);
+        let text = render::render_short_text(&p);
+        assert!(text.chars().count() <= 2000, "{n}: {} chars", text.chars().count());
+        if text.contains("wlo1 60s") {
+            assert!(text.contains(&long_note), "{n}: the incident rows cut the marks part:\n{text}");
+            both += 1;
+        }
+    }
+    assert!(both > 0, "no text held an incident row");
+}

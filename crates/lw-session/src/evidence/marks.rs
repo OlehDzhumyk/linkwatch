@@ -132,6 +132,42 @@ pub fn incident_key(iface: &str, start: DateTime<Utc>) -> String {
     format!("{iface}-{}", start.format("%Y%m%dT%H%M%SZ"))
 }
 
+/// The lines that one build of the rows read (review 0428 r1 f2).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ReadCount {
+    pub events: u64,
+    pub samples: u64,
+}
+
+/// The mark facts of one session, kept between the builds of the running report.
+#[derive(Default)]
+pub struct MarkCache {
+    read: ReadCount,
+}
+
+impl MarkCache {
+    /// [`mark_rows`] with what this cache keeps.
+    pub fn rows(&mut self, dir: &Path, rep: &Report) -> Vec<MarkRow> {
+        let ev = EventFacts::read(dir);
+        let since = ev.marks.first().map(|m| (m.at - TimeDelta::seconds(MARK_NEAR_S)).date_naive());
+        self.read = ReadCount {
+            events: read::iter(dir, Stream::Events).count() as u64,
+            samples: since.map_or(0, |d| read::iter_since(dir, Stream::Samples, d).count() as u64),
+        };
+        mark_rows(dir, rep)
+    }
+
+    /// The marks of the session in `dir`, time order.
+    pub fn marks(&mut self, dir: &Path) -> Vec<Mark> {
+        marks(dir)
+    }
+
+    /// What the last call read.
+    pub fn last_read(&self) -> ReadCount {
+        self.read
+    }
+}
+
 /// The marks of the session in `dir`, time order.
 pub fn marks(dir: &Path) -> Vec<Mark> {
     EventFacts::read(dir).marks

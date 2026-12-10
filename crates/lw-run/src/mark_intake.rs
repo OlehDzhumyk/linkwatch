@@ -42,8 +42,9 @@ pub enum Refused {
     NotRunning,
 }
 
-/// Where an accepted mark goes: the `mark` event and the trigger queue of the session.
-pub type Sink = Arc<dyn Fn(Mark) + Send + Sync>;
+/// Where an accepted mark goes: the `mark` event and the trigger queue of the session. `false`:
+/// nothing took the mark (the store of the session is closed).
+pub type Sink = Arc<dyn Fn(Mark) -> bool + Send + Sync>;
 
 #[derive(Default)]
 struct DeskState {
@@ -80,6 +81,13 @@ impl Desk {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).sink = Some(sink);
     }
 
+    /// [`Desk::open`] for the mark task of a session: the desk closes when the guard drops, also
+    /// when the task is aborted or restarted.
+    pub fn open_guarded(&'static self, sink: Sink) -> OpenDesk {
+        self.open(sink);
+        OpenDesk { desk: self }
+    }
+
     /// The session closed: no mark until the next one opens.
     pub fn close(&self) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).sink = None;
@@ -102,8 +110,19 @@ impl Desk {
             st.last = Some((req.requested_at, mark.id.clone()));
             (mark, sink)
         };
-        sink(mark.clone());
+        let _ = sink(mark.clone());
         Ok(mark)
+    }
+}
+
+/// The desk of a running mark task ([`Desk::open_guarded`]).
+pub struct OpenDesk {
+    desk: &'static Desk,
+}
+
+impl Drop for OpenDesk {
+    fn drop(&mut self) {
+        let _ = self.desk;
     }
 }
 
@@ -230,6 +249,7 @@ fn store_sink(store: Arc<store::StoreHandle>, due: Arc<Mutex<Due>>, started: Opt
         if on_disk {
             due.lock().unwrap_or_else(|e| e.into_inner()).push(m);
         }
+        true
     })
 }
 
@@ -288,7 +308,10 @@ mod tests {
         let got = Arc::new(Mutex::new(Vec::new()));
         let g = got.clone();
         let d = Desk::new();
-        d.open(Arc::new(move |m| g.lock().unwrap().push(m)));
+        d.open(Arc::new(move |m| {
+            g.lock().unwrap().push(m);
+            true
+        }));
         (d, got)
     }
 
@@ -345,5 +368,35 @@ mod tests {
         let got: Vec<Option<String>> = read_requests(&dir).into_iter().map(|r| r.note).collect();
         assert_eq!(got, [Some("a".to_string()), Some("b".to_string())]);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "read, refused and broken files are all deleted");
+    }
+    /// Review 0428 r1 f7: a mark gets an id only when the store of the session takes it. A closed
+    /// store gives no mark and keeps no gap, so the next request is not "too soon".
+    #[tokio::test]
+    async fn a_closed_store_gives_no_mark_and_no_gap() {
+        let data = tempfile::tempdir().unwrap();
+        let (ctx, _stop) = crate::fs_network_facts::ctx_on(data.path(), &[], crate::config::Config::default()).await;
+        let d = Desk::new();
+        d.open(store_sink(ctx.store.clone(), Arc::default(), None));
+        (*ctx.store).clone().close(serde_json::json!({})).await.unwrap();
+        assert_eq!(d.accept(&req(0, 0, None), MarkSource::Web, t(0)), Err(Refused::NotRunning), "no 200 for a lost mark");
+        d.open(Arc::new(|_| true));
+        assert!(d.accept(&req(5, 0, None), MarkSource::Web, t(5)).is_ok(), "the refused request set no gap");
+    }
+
+    /// Review 0428 r1 f7: when the mark task is aborted (a slow stop, a restart), its desk closes.
+    #[tokio::test]
+    async fn an_aborted_mark_task_closes_its_desk() {
+        static D: Desk = Desk::new();
+        let (opened, wait) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let _open = D.open_guarded(Arc::new(|_| true));
+            let _ = opened.send(());
+            std::future::pending::<()>().await
+        });
+        wait.await.unwrap();
+        assert!(D.accept(&req(0, 0, None), MarkSource::Web, t(0)).is_ok(), "open while the task runs");
+        task.abort();
+        let _ = task.await;
+        assert_eq!(D.accept(&req(60, 0, None), MarkSource::Web, t(60)), Err(Refused::NotRunning));
     }
 }

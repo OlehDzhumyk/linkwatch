@@ -77,6 +77,13 @@ pub(crate) fn process(dir: &Path, t: &Trigger, now: DateTime<Utc>, disk_mode: bo
     process_with(dir, t, now, disk_mode, None)
 }
 
+/// [`process`] in disk mode (no bundle file): the `pending` entry as the store adds it, for the
+/// tests of the services that read the index.
+#[cfg(any(test, feature = "test-util"))]
+pub fn add_entry_for_test(dir: &Path, t: &Trigger, now: DateTime<Utc>) -> io::Result<()> {
+    process(dir, t, now, true)
+}
+
 /// [`process`]; `gap_until`: the run stopped with the outage open and started again then (D4 rule 4).
 pub(crate) fn process_with(
     dir: &Path,

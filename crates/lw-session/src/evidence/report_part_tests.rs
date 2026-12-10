@@ -168,3 +168,29 @@ fn a_mark_with_no_incident_near_is_no_incident() {
     let f = fills(&s, &[m]);
     assert_eq!((f[0].part.clone(), f[0].network_caused), (None, None));
 }
+
+/// Review 0428 r1 f1 (AGENTS rule 2): three short incidents with no bundle give three `report`
+/// entries. Each takes its part from the summary that named it, so the day is analysed once by the
+/// daily job and is never queued again as a late day.
+#[test]
+fn a_day_with_three_report_incidents_gives_one_analysis_run() {
+    let s = summary(vec![
+        incident(t(9, 0, 0), 3, "wlo1", false),
+        incident(t(12, 0, 0), 4, "wlo1", false),
+        incident(t(15, 0, 0), 5, "eth0", false),
+    ]);
+    let (data, dir) = session(&s, vec![]);
+    let runs_of_the_daily_job = 1;
+    let triggers = after_summary(&dir, day(), None).unwrap();
+    assert_eq!(triggers.len(), 3);
+    for tr in &triggers {
+        ev::add_entry_for_test(&dir, tr, t(23, 59, 0) + TimeDelta::hours(1)).unwrap();
+    }
+    for today in [day() + TimeDelta::days(1), day() + TimeDelta::days(2)] {
+        let runs = runs_of_the_daily_job + late_jobs(data.path(), today).len();
+        assert_eq!(runs, 1, "the report entries queue no second analysis of their day ({today})");
+    }
+    let parts: Vec<_> = ev::entries(&dir).into_iter().map(|e| (e.kind, e.report_state, e.report.map(|p| p.incident_start))).collect();
+    let made = |h| (EvidenceKind::Report, ReportState::Made, Some(t(h, 0, 0)));
+    assert_eq!(parts, vec![made(9), made(12), made(15)], "each entry has the part of its own incident");
+}

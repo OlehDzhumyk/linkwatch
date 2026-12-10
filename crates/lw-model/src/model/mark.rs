@@ -109,6 +109,19 @@ mod tests {
         assert_eq!(check_mark_input(None, MARK_MAX_AGO_S + 1), Err(MarkRefusal::AgoTooLarge));
     }
 
+    /// Review 0428 r1 f6: the JSON leaves `late` out when it is false, so the TypeScript binding
+    /// says that the field can be absent.
+    #[cfg(feature = "ts")]
+    #[test]
+    fn late_is_optional_in_the_binding_as_in_the_json() {
+        use ts_rs::TS;
+        let at = Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 5).unwrap();
+        let m = Mark { id: mark_id(at, 1), at, source: MarkSource::Web, note: None, late: false };
+        assert!(serde_json::to_value(&m).unwrap().get("late").is_none(), "the JSON has no `late` when false");
+        let decl = Mark::decl(&ts_rs::Config::default());
+        assert!(decl.contains("late?: boolean"), "{decl}");
+    }
+
     #[test]
     fn a_mark_id_holds_the_second_and_four_hex() {
         let at = Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 5).unwrap();
