@@ -8,8 +8,9 @@ use super::*;
 /// The most session dirs kept at one time (one in a real process; tests use more).
 const MAX_ENTRIES: usize = 8;
 
-/// An events day file as the cache compares it: path, size, change time, inode. The inode tells a
-/// file replaced by another of the same size and time (a restore with `cp -p`) apart (review f4).
+/// An events day file as the cache compares it: path, size, modification time (mtime), inode. The
+/// inode tells a file replaced by rename (as rsync does) with one of the same size and mtime apart
+/// (review f4). A `cp -p` onto the same file keeps the inode: it shows at the next append.
 type FileStamp = (PathBuf, u64, Option<SystemTime>, u64);
 
 /// The events of one session dir as the last call saw them.
@@ -24,7 +25,7 @@ struct Seen {
 
 /// The last level event of one session dir, and the event lines read for it in this process.
 ///
-/// - No file changed since the last call (same paths, sizes, times and inodes): no line is read.
+/// - No file changed since the last call (same paths, sizes, mtimes and inodes): no line is read.
 /// - Only the newest day file changed (the run appends there): only that day is read.
 /// - Another file changed (a new day, a compressed or deleted day): the newest day and then the
 ///   whole stream are read (the first call too, when the session has more than one day).
