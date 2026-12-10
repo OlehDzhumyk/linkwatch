@@ -20,7 +20,7 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0496 | worktree | task 0496 (Opus) | running | headline trust, arch A f1-f4 (Opus; the one local-Docker worker); brief .git/briefs/0496.md |
-| 0497 | t3/task-0497-implementation | task 0497 (Opus) | reported aa586427 FULL GREEN; review r1 fix (f1 must: step back then return during gzip loses lines); round 2 running | |
+| 0497 | t3/task-0497-implementation | task 0497 (Opus) | r2 6c74c788 GREEN; review r2 fix (f1 must: start with a wrong clock gzips today, return appends under gzip); round 3 (last) running | after r3: merge or move the rest to a task |
 | 0498 | t3/task-0498-implementation | task 0498 (Opus) | reported dde56479 FULL GREEN (blocked only on verdict/mod.rs:92, owned by 0496); review r1 fix (f1 must: rogue DHCP that is also the gateway gives no event); round 2 running (Opus) | after merge of 0496 and 0498: remove the unused re-export verdict::is_gateway_or_dhcp_change (mod.rs:92) |
 | 0501 | worktree | task 0501 (Sonnet) | running | per-IP share and body timeout (0499 r1 f1, f2); brief .git/briefs/0501.md |
 | arch review A/B/C | done | release arch review, 3 parts (Opus x3) | all "ready after musts": A 8/6/8/7/8/6, B 8/6/7/7/7/7, C 7/5/7/7/6/6; musts -> 0496-0499; shoulds -> after 1.0 list below |
