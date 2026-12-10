@@ -61,6 +61,13 @@ is never counted as a kept line.
   A newer file is skipped and counted (`session::daily::read_all`), and never built again. Only
   `session::daily` writes them, with `write_atomic`, on the heavy queue. `testdata/compat/daily-v1.json`
   is frozen: never write it again.
+- Evidence bundles (`<session>/evidence/<key>.json.gz` and `index.json`, ADR 0018): the same
+  rules with their own version `EVIDENCE_SCHEMA_VERSION` (`crates/lw-model/src/model/evidence.rs`,
+  `evidence_read`). Lines are redacted at write time by the allow-list of
+  `crates/lw-store/src/evidence/redact.rs`: a record or event kind with no rule keeps only `ts` and
+  `type`. Only `lw-store` `evidence/index.rs` writes the index; only `session::evidence` reads
+  bundles for a surface, and a file of a higher `v` is skipped as "newer bundle format".
+  `testdata/compat/evidence/` pins one v1 bundle and one v1 index: never write them again.
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 

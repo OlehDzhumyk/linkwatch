@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "entries": [
+    {
+      "key": "outage-20260301T120000Z",
+      "kind": "outage",
+      "from": "2026-03-01T11:58:00Z",
+      "to": "2026-03-01T12:30:00Z",
+      "onset": "2026-03-01T12:00:00Z",
+      "paths": ["wlo1"],
+      "status": "written",
+      "bytes": 4096,
+      "written_at": "2026-03-01T12:30:01Z",
+      "over_target": true,
+      "network_caused": false,
+      "report": {
+        "verdict": "wifi_problem",
+        "attribution": "observer",
+        "confidence": "medium",
+        "blinds": ["power_save"],
+        "incident_start": "2026-03-01T12:00:00Z"
+      },
+      "report_state": "made"
+    },
+    {
+      "key": "outage-20260301T120000Z-2",
+      "kind": "outage",
+      "from": "2026-03-01T11:58:00Z",
+      "to": "2026-03-01T12:01:10Z",
+      "onset": "2026-03-01T12:00:00.300Z",
+      "paths": [],
+      "status": "not_written",
+      "reason": "daily_limit",
+      "report_state": "not_made"
+    },
+    {
+      "key": "mark-20260301T130000Z",
+      "kind": "mark",
+      "from": "2026-03-01T12:58:00Z",
+      "to": "2026-03-01T13:01:00Z",
+      "onset": "2026-03-01T13:00:00Z",
+      "paths": [],
+      "status": "pending",
+      "report_state": "no_incident"
+    }
+  ]
+}

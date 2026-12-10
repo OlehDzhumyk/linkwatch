@@ -227,6 +227,7 @@ mod counters_tests {
     }
 }
 
+pub mod evidence;
 #[cfg(test)]
 mod window_tests;
 #[cfg(test)]

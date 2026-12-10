@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
 pub const SCHEMA_VERSION: u32 = 1;
-
 /// Wi-Fi frequency band label for a centre frequency in MHz.
 pub fn wifi_band(freq_mhz: u32) -> &'static str {
     match freq_mhz {
@@ -16,7 +15,6 @@ pub fn wifi_band(freq_mhz: u32) -> &'static str {
         _ => "other",
     }
 }
-
 /// Whether an outage episode was caused by the network or by the measuring device itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -498,3 +496,5 @@ mod ipv6_mode;
 pub use ipv6_mode::Ipv6Mode;
 mod log_fact;
 pub use log_fact::{LogFact, LogNotSeen, LogTemplate};
+mod evidence;
+pub use evidence::*;

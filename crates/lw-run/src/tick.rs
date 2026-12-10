@@ -113,7 +113,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let step = verdict.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), late, tp.class(), at);
         sum.verdict_tick(step.live.verdict, period);
         drop(sum);
-        incident.note(&ctx.store, step.live.failing(), verdict.outage_since(), at);
+        incident.note(&ctx, step.live, verdict.outage_since(), at);
         verdict.publish(&ctx, step, hop.addr());
         open_run::publish(&ctx.live, &ctx.cfg.classify, paths.classifiers(), &mut runs, at);
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
