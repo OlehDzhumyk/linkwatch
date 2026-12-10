@@ -112,10 +112,6 @@ pub fn mark_match(f: &MarkFacts<'_>) -> MarkMatch {
 }
 
 fn outcome(f: &MarkFacts<'_>, inside: Option<&MarkIncident<'_>>) -> MarkOutcome {
-    if true {
-        let _ = (f, inside);
-        return MarkOutcome::NoFault; // RED stub
-    }
     if !f.measured {
         return MarkOutcome::NotMeasured;
     }
