@@ -32,7 +32,7 @@ pub(crate) fn item_now(cfg: &Config) -> Item {
 
 /// The table of design §7. `local` writes the end of `deep` in local time.
 pub(crate) fn item_of(configured: EvidenceLevel, seen: &Seen, local: &dyn Fn(chrono::DateTime<chrono::Utc>) -> String) -> Item {
-    if seen.dropin && configured == EvidenceLevel::Basic {
+    if seen.dropin && !configured.sources().journal {
         return item(Level::Warn, "evidence", "journal group present, level basic", Some("sudo linkwatch level basic"));
     }
     // The service records its own level as an event; a session found now is not yet its own.

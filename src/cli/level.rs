@@ -4,7 +4,7 @@
 //! `systemctl` or another program: it prints the command to run.
 
 use lw_config::Config;
-use lw_config::evidence::{DROPIN, DROPIN_PATH, RESTART_LINE, RuntimeFile, SetBy, effective_level};
+use lw_config::evidence::{DROPIN, DROPIN_PATH, RESTART_LINE, RuntimeFile, SetBy, Sources, effective_level};
 use lw_model::EvidenceLevel;
 use lw_run::level_task;
 use std::io::Write;
@@ -142,7 +142,7 @@ fn set_configured(host: &Host, level: EvidenceLevel, out: &mut dyn Write) -> Res
     }
     write_key(&host.config, level)?;
     say(out, &format!("{}: [evidence] level = \"{}\"", host.config.display(), level.as_str()));
-    if level == EvidenceLevel::Diagnose {
+    if level.sources().journal {
         write_dropin(&host.dropin).map_err(|e| format!("cannot write {}: {e}", host.dropin.display()))?;
         say(out, &format!("wrote {}", host.dropin.display()));
     } else {
