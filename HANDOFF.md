@@ -20,8 +20,9 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0226 | t3/w90-0226 | 0226 (Opus) | path trace + PMTU collection at deep | review, merge |
-| 0479 | t3/w91-0479 | 0479 (Sonnet) | check --lang en/uk | review, merge |
+| 0479 | t3/w91-0479 | 0479 (Sonnet) | done 25cf9087 (coordinator: cli.txt lines, letter escapes) | Opus review r1, merge |
 | 0427b | t3/w92-0427b | 0427b (Opus) | evidence readers: loader, CLI, web panel, pack (UI chain) | review, merge (main.rs: added lines vs 0479) |
+| batch 6 (ratchet test-sleep fix, 0403 part B) | t3/w93-batch6 | batch 6 (Sonnet) | master fails ak check fast (3 test sleeps from 0481) | review, merge first |
 Next (batches of 3-4 small tasks per worker, owner 2026-12-10): after 0427b (UI chain): 0428 + 0429 (canary-mark-and-stats.md), then 0427 a2 (mark, report triggers), 0432 + 0433; 0326 2d; 0462; then 0244 rc replay, 0133 rc.1 (owner); 0403 and 0482 rest after batch 3 and 0470 (tick/**, UI); 0431 owner UI review; 0479 (p2, check output language).
 Merged 2026-12-10: 0470 (c766561b; r1 f1 must fixed in round 2, f2 spec exception); batch 3 = 0481, 0437 items 2 4 9, 0431 f9 (bc738bfc; r1 f1 must fixed in round 2); batch 5 = 0403 part A, 0482 part A (69ebf297); batch 4 UI = 0461 UI, 0261 UI, 0152 b3 UI, 0437 item 3, 0481 f7 (d08046f4; coordinator fixed 0461 r2 f1-f3); batch 2 = 0480, 0376, 0377 (a12d8d3b); 0461 (b71c779e; r1 open, f1-f8 -> 0481); batch 1 = 0465, 0467, 0473 (b567d883); 0294 (f556eea0); 0478 (fb938820); 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
