@@ -113,11 +113,21 @@ fn wifi(name: &str) -> hot_add::IfaceRoles {
     vec![(name.to_string(), IfaceRole::Wifi)]
 }
 
-/// What [`follow`] did on the run list `list` until its second open: the names given to each
-/// open, the stored events, and the pauses. `opened(n)` is open `n` (from 1). The run also stops
-/// after 100 looks at the stop request, so a reader that never opens again cannot hang the test.
+/// What [`follow`] did on the run list `list` until its second open (see [`until_open`]).
 fn until_second_open<'a>(
     list: &'a hot_add::IfaceList,
+    opened: impl FnMut(usize) -> Result<HotAdd<'a>, OpenError>,
+) -> (Vec<Vec<String>>, Vec<EventKind>, Vec<Duration>) {
+    until_open(list, 2, opened)
+}
+
+/// What [`follow`] did on the run list `list` until its open number `last`: the names given to
+/// each open, the stored events, and the pauses. `opened(n)` is open `n` (from 1). The run also
+/// stops after 100 looks at the stop request, so a reader that never opens again cannot hang the
+/// test.
+fn until_open<'a>(
+    list: &'a hot_add::IfaceList,
+    last: usize,
     mut opened: impl FnMut(usize) -> Result<HotAdd<'a>, OpenError>,
 ) -> (Vec<Vec<String>>, Vec<EventKind>, Vec<Duration>) {
     let (opens, mut stored, pauses, looks) = (RefCell::new(Vec::new()), Vec::new(), RefCell::new(Vec::new()), Cell::new(0));
@@ -128,7 +138,7 @@ fn until_second_open<'a>(
     };
     let stop = || {
         looks.set(looks.get() + 1);
-        opens.borrow().len() == 2 || looks.get() > 100
+        opens.borrow().len() == last || looks.get() > 100
     };
     follow(|| list.get(), open, |e| stored.push(e), |d| pauses.borrow_mut().push(d), stop);
     (opens.into_inner(), stored, pauses.into_inner())
@@ -201,6 +211,17 @@ fn a_path_added_while_the_journal_cannot_be_read_is_in_the_next_try() {
     assert_eq!(opens, [names(&["wlo1"]), names(&["wlo1", "eth0"])]);
     assert_eq!(stored, [EventKind::LogFact(LogFact::not_seen(LogNotSeen::Permission))]);
     assert_eq!(pauses, [limits::RETRY], "one try a pause");
+}
+
+/// Task 0467 (0463 review f1): an open that works clears the `not_seen` flag. A second outage of
+/// the journal (open fails, open works, hot add, open fails) says `not_seen` again.
+#[test]
+fn a_second_outage_after_a_working_open_says_not_seen_again() {
+    let list = hot_add::IfaceList::new(wifi("wlo1"));
+    let (opens, stored, _) = until_open(&list, 3, |n| if n == 2 { Ok(at_tail(&list, vec![wifi("eth0")])) } else { Err(denied()) });
+    assert_eq!(opens, [names(&["wlo1"]), names(&["wlo1"]), names(&["wlo1", "eth0"])], "fail, work, fail");
+    let not_seen = EventKind::LogFact(LogFact::not_seen(LogNotSeen::Permission));
+    assert_eq!(stored, [not_seen.clone(), not_seen], "each outage says not_seen");
 }
 
 /// The CPU time of the reader on the journal of this host, per hour, and the bytes of its facts.

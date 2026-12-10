@@ -3,6 +3,15 @@ use lw_sense::rtnl_events::Received;
 use std::cell::Cell;
 use std::rc::Rc;
 
+/// The most opens of one test: a loop that opens again and again fails the test instead of hanging
+/// it (0463 review f2).
+const MAX_OPENS: usize = 10;
+
+/// Checks the number of the open that starts now against [`MAX_OPENS`].
+fn within_cap(open: usize) {
+    assert!(open <= MAX_OPENS, "open number {open}: the listener loop does not end");
+}
+
 #[test]
 fn a_run_that_is_dropped_without_a_stop_request_ends_the_thread() {
     let (tx, rx) = watch::channel(false);
@@ -126,6 +135,7 @@ fn the_listener_opens_again_with_the_new_list_after_a_path_is_added() {
     let mut opened: Vec<Vec<String>> = Vec::new();
     let open = |names: &[String]| {
         opened.push(names.to_vec());
+        within_cap(opened.len());
         Listener::new(Waiting { list: list.clone(), receives: receives.clone(), stop: stop.clone() }, names)
     };
     let ended = follow(&list, || stop.get(), open, |_| {}, || {});
@@ -141,6 +151,7 @@ fn a_listener_that_cannot_open_says_not_seen_once_also_after_a_hot_add() {
     let (idles, mut stored, mut opens) = (Cell::new(0), Vec::new(), Vec::new());
     let open = |names: &[String]| -> anyhow::Result<Listener<Fake>> {
         opens.push(names.len());
+        within_cap(opens.len());
         anyhow::bail!("denied")
     };
     let idle = || {
@@ -154,4 +165,24 @@ fn a_listener_that_cannot_open_says_not_seen_once_also_after_a_hot_add() {
     assert!(ended.is_ok(), "{ended:?}");
     assert_eq!(opens[..2], [1, 2], "the new list opens at once after the add");
     assert_eq!(stored, [RtnlChange::NotSeen]);
+}
+
+/// Task 0467 (0463 review f1): an open that works clears the `NotSeen` flag. A second outage of the
+/// listener (open fails, open works, hot add, open fails) says `NotSeen` again.
+#[test]
+fn a_second_outage_after_a_working_open_says_not_seen_again() {
+    let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
+    let (receives, stop, opens) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(false)), Cell::new(0));
+    let mut stored = Vec::new();
+    let open = |names: &[String]| -> anyhow::Result<Listener<Waiting>> {
+        opens.set(opens.get() + 1);
+        within_cap(opens.get());
+        anyhow::ensure!(opens.get() == 2, "denied");
+        // The third receive adds `wlx9`: the listen ends and the third open has the new list.
+        Listener::new(Waiting { list: list.clone(), receives: receives.clone(), stop: stop.clone() }, names)
+    };
+    let ended = follow(&list, || stop.get() || opens.get() >= 3, open, |e| stored.push(e.change), || {});
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(opens.get(), 3, "fail, work, fail");
+    assert_eq!(stored, [RtnlChange::NotSeen, RtnlChange::NotSeen], "each outage says NotSeen");
 }
