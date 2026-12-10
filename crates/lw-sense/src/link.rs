@@ -11,6 +11,8 @@ use std::path::Path;
 
 mod tether;
 
+pub use tether::{SkippedTether, skipped_tethers_in};
+
 /// The sysfs directory of the network interfaces.
 pub const SYS_NET: &str = "/sys/class/net";
 /// `IFF_UP` from `<net/if.h>`.
@@ -97,21 +99,28 @@ pub fn list_candidates() -> Vec<(String, IfaceRole)> {
 
 /// [`list_candidates`] under the sysfs directory `root` (a fake one in tests; task 0434).
 pub fn list_candidates_in(root: &Path) -> Vec<(String, IfaceRole)> {
-    let Ok(dir) = std::fs::read_dir(root) else {
-        return Vec::new();
-    };
-    let mut out: Vec<(String, IfaceRole)> = dir
-        .filter_map(|e| e.ok())
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| valid_name(n) && !is_virtual_name(n))
-        .filter(|n| root.join(n).join("device").exists())
+    physical_names(root)
+        .into_iter()
         .filter(|n| !tether::is_usb_tether(root, n))
         .map(|n| {
             let r = detect_role_in(root, &n);
             (n, r)
         })
+        .collect()
+}
+
+/// The names of the physical, non-virtual interfaces under the sysfs directory `root`, sorted.
+fn physical_names(root: &Path) -> Vec<String> {
+    let Ok(dir) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = dir
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| valid_name(n) && !is_virtual_name(n))
+        .filter(|n| root.join(n).join("device").exists())
         .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.sort();
     out
 }
 

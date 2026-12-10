@@ -47,6 +47,7 @@ pub fn checks(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Ite
         out.extend(bus_power(root, &base, name));
         out.extend(mac_and_mtu(&base, name, *role));
     }
+    out.extend(skipped_tethers(&net, ifaces));
     out.extend(default_routes(root, ifaces));
     out.extend(local_resolver(root, ctx));
     out.extend(tunnels(&net, ifaces));
@@ -182,6 +183,19 @@ fn mac_and_mtu(base: &Path, iface: &str, role: IfaceRole) -> Vec<Item> {
         ));
     }
     out
+}
+
+/// Task 0473: each USB tethering link that auto mode does not measure (the rule is in
+/// `lw_sense::link`), with the way to measure it. A link that the config names is measured: no line.
+fn skipped_tethers(net: &Path, monitored: &[(String, IfaceRole)]) -> Vec<Item> {
+    lw_sense::link::skipped_tethers_in(net)
+        .into_iter()
+        .filter(|s| !monitored.iter().any(|(n, _)| *n == s.iface))
+        .map(|s| {
+            let fix = format!("to measure it, add [[interfaces]] name = \"{}\" to the config", s.iface);
+            item(Level::Info, format!("tethering {}", s.iface), format!("USB tethering ({}), not measured", s.driver), Some(&fix))
+        })
+        .collect()
 }
 
 /// Default routes `(iface, metric)` from `/proc/net/route`.
@@ -385,3 +399,49 @@ fn rfkill(root: &Path, ifaces: &[(String, IfaceRole)], ctx: &Ctx) -> Vec<Item> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod tether_tests {
+    //! Task 0473: `check` lists each tethering link that auto mode skips, with the hint to measure
+    //! it. The rule is in lw-sense (`link::skipped_tethers_in`); this only formats it.
+    use super::*;
+
+    /// A USB NIC under the fake sysfs `net`: its driver link and its MAC.
+    fn usb_nic(net: &Path, name: &str, driver: &str, mac: &str) {
+        let dev = net.join(name).join("device");
+        std::fs::create_dir_all(&dev).unwrap();
+        std::fs::write(net.join(name).join("type"), "1\n").unwrap();
+        std::fs::write(net.join(name).join("address"), format!("{mac}\n")).unwrap();
+        std::os::unix::fs::symlink(format!("../../../bus/usb/drivers/{driver}"), dev.join("driver")).unwrap();
+    }
+
+    /// The tethering lines of `items`: (name, detail, fix).
+    fn tether_lines(items: &[Item]) -> Vec<(String, String, String)> {
+        items
+            .iter()
+            .filter(|i| i.name.starts_with("tethering"))
+            .map(|i| (i.name.clone(), i.detail.clone(), i.fix.clone().unwrap_or_default()))
+            .collect()
+    }
+
+    #[test]
+    fn a_skipped_tethering_link_is_listed_with_the_interfaces_hint() {
+        let root = std::env::temp_dir().join(format!("lw-hostcheck-tether-{}", uuid::Uuid::new_v4()));
+        let net = root.join("sys/class/net");
+        usb_nic(&net, "usb0", "rndis_host", "da:4f:1e:00:00:02");
+        usb_nic(&net, "enx00e04c6", "cdc_ncm", "00:e0:4c:68:00:01"); // a dock: a path, no line
+
+        let auto = checks(&root, &[("enx00e04c6".into(), IfaceRole::Ethernet)], &Ctx::default());
+        let lines = tether_lines(&auto);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let (name, detail, fix) = &lines[0];
+        assert_eq!(name, "tethering usb0");
+        assert!(detail.contains("rndis_host") && detail.contains("not measured"), "{detail}");
+        assert!(fix.contains("[[interfaces]]") && fix.contains("\"usb0\""), "{fix}");
+
+        // The config names usb0 (the config wins): it is measured, so no line.
+        let named = checks(&root, &[("usb0".into(), IfaceRole::Ethernet)], &Ctx::default());
+        assert_eq!(tether_lines(&named), [], "a configured link is measured");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}
