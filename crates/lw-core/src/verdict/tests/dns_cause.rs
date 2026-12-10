@@ -77,3 +77,58 @@ fn the_router_dns_headline_names_the_upstream_when_no_provider_class_was_asked()
         assert_eq!((h.code, h.text.as_str()), (code, text), "{name}");
     }
 }
+
+/// Review 0489 r1 f1: the router votes are one side against the lease votes, as before task
+/// 0489. The router-or-upstream words apply only when the router side wins and no router vote had
+/// a provider class that answered.
+#[test]
+fn the_router_votes_count_together_against_the_lease_votes() {
+    let either = "IP probes succeeded, but the router's DNS failed while public DNS servers answered — the router or the provider DNS behind it failed.";
+    let router = "IP probes succeeded, but the router's DNS failed while other DNS servers answered — check the router.";
+    let answered = || router_ep(ClassTally { ok: 3, fail: 0 });
+    let unasked = || router_ep(ClassTally::default());
+    let lease = || dns_ep(Some(NetworkCause::DnsProvider), Attribution::Network);
+    let rows = [
+        (
+            "2 answered + 2 unasked router votes beat 3 lease votes",
+            vec![answered(), answered(), unasked(), unasked(), lease(), lease(), lease()],
+            "dns_router",
+            router,
+        ),
+        ("2 unasked router votes beat 1 lease vote", vec![unasked(), unasked(), lease()], "dns_router_or_upstream", either),
+        ("a tie: the router side first", vec![lease(), unasked()], "dns_router_or_upstream", either),
+    ];
+    for (name, episodes, code, text) in rows {
+        let h = headline(&two_paths(episodes), None);
+        assert_eq!((h.code, h.text.as_str()), (code, text), "{name}");
+    }
+}
+
+/// A `dns_provider` episode of the router relay: the relay answered SERVFAIL, no provider class
+/// was asked, public 3 of 3 answered (`a_dns_provider_relay`).
+fn relay_ep() -> Episode {
+    let mut e = dns_ep(Some(NetworkCause::DnsProvider), Attribution::Network);
+    e.finding.dns_classes = Some(DnsClassCounts {
+        router: ClassTally { ok: 0, fail: 3 },
+        provider: ClassTally::default(),
+        public: ClassTally { ok: 3, fail: 0 },
+    });
+    e
+}
+
+/// Review 0489 r1 f3: the relay SERVFAIL case keeps its precise words: the lease names only the
+/// router, so "the assigned DNS servers failed" is not what the analyzer saw.
+#[test]
+fn the_relay_servfail_headline_names_the_dns_behind_the_router() {
+    let relay = "IP probes succeeded, but the router's DNS relay answered SERVFAIL while public DNS servers answered — the provider DNS behind the router failed.";
+    let lease = "IP probes succeeded, but the assigned DNS servers (from the DHCP lease) failed while public DNS servers answered.";
+    let lease_ep = || dns_ep(Some(NetworkCause::DnsProvider), Attribution::Network);
+    let rows = [
+        ("relay only", vec![relay_ep()], "dns_provider_relay", relay),
+        ("a lease vote among relay votes", vec![relay_ep(), relay_ep(), lease_ep()], "dns_provider", lease),
+    ];
+    for (name, episodes, code, text) in rows {
+        let h = headline(&two_paths(episodes), None);
+        assert_eq!((h.code, h.text.as_str()), (code, text), "{name}");
+    }
+}
