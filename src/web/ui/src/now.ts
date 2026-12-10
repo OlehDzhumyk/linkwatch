@@ -63,17 +63,11 @@ function renderAlertLine(): void {
   }
 }
 
-/** The line of the live canary mark (task 0461), right after the alert line. index.html has no
- * slot for it, so the view makes it once. */
-let canaryBox: HTMLElement | null = null;
-
-/** The live canary health mark of the last tick, one line. No mark (an older monitor, or the
- * start check has not ended) and stale data show no line: never "healthy" by default. */
+/** The live canary health mark of the last tick (task 0461), one line right after the alert line
+ * (slot `hero-canary` in index.html, review 0461 r2 f4). No mark (an older monitor, or the start
+ * check has not ended) and stale data show no line: never "healthy" by default. */
 function renderCanaryLine(stale: boolean): void {
-  if (!canaryBox) {
-    canaryBox = el("p", { id: "hero-canary", class: "small", hidden: true });
-    byId("hero-alert").after(canaryBox);
-  }
+  const canaryBox = byId("hero-canary");
   const c = stale ? null : state.status?.canary ?? null;
   canaryBox.hidden = c === null;
   canaryBox.textContent = c ? canaryWords(c, "now.canary.healthy", "now.canary.not_healthy") : "";

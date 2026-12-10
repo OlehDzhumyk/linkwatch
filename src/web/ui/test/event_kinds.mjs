@@ -6,7 +6,9 @@
 // pass with no deletion says the clock state, never "0 days".
 // Task 0487 r3 (r2 f1, f2, f4): a row with `bundle: true` is a bundle under any rule (`budget` and
 // `free_space` delete both); the `ahead` words only in clock `stable` and `suspect`, as `hold`
-// waits; `suspect` says "newly synced".
+// waits; `suspect` says "newly synced". Review b11 r3 f2: a `bundle_*` row without the mark (an
+// event of a dev build) is a bundle too. Review 0437 r2 f1: the UK "lease seen" words are not in
+// the "not seen" line.
 
 /** An event envelope of `kind` with the fields `over`. */
 function event(kind, over) {
@@ -31,7 +33,7 @@ const CASES = [
   ["listener not seen, no interface", event("rtnl", { change: "not_seen" }), ["Kernel", "not available"], ["ядра", "недоступні"]],
   ["a change of a newer server", event("rtnl", { change: "a_newer_change", iface: "wlo1" }), ["wlo1", "a_newer_change"], ["wlo1", "a_newer_change"]],
   ["lease seen", event("dhcp_lease", { iface: "wlo1", lease: { source: "networkd", server: { role: "public", addr: PUBLIC }, lease_s: 3600 } }),
-    ["wlo1", "DHCP lease seen"], ["wlo1", "DHCP-оренду"]],
+    ["wlo1", "DHCP lease seen"], ["wlo1", "DHCP-оренду видно"], [["not seen"], ["не видно"]]],
   ["lease changed", event("dhcp_lease", { iface: "wlo1", lease: { source: "dhclient", dns: [{ role: "public", addr: PUBLIC }] }, changed: ["server", "dns"],
     prev_server: { role: "public", addr: PUBLIC } }), ["wlo1", "DHCP lease changed", "DHCP server", "DNS servers"], ["wlo1", "змінилася", "DHCP-сервер", "DNS-сервери"]],
   ["lease not seen", event("dhcp_lease", { iface: "eth0", not_seen: "no_permission" }), ["eth0", "not seen", "no permission"], ["eth0", "не видно", "немає дозволу"]],
@@ -44,6 +46,8 @@ const CASES = [
   ["one day deleted", event("retention", { clock: "stable", age_backlog_days: 0, deleted: gone("age") }),
     ["Old data deleted: 1 day"], ["Видалено старі дані: 1 дн."], [["1 days", "bundle"], ["набор"]]],
   ["3 bundles deleted", event("retention", { clock: "stable", age_backlog_days: 0, deleted: goneBundles("bundle_age", "bundle_share", "bundle_age") }),
+    ["Old evidence bundles deleted: 3"], ["Видалено старі набори доказів: 3"], [["day"], ["дн."]]],
+  ["3 bundles of a dev build without the mark", event("retention", { clock: "stable", age_backlog_days: 0, deleted: gone("bundle_age", "bundle_share", "bundle_age") }),
     ["Old evidence bundles deleted: 3"], ["Видалено старі набори доказів: 3"], [["day"], ["дн."]]],
   ["days and bundles", event("retention", { clock: "stable", age_backlog_days: 0, deleted: [...gone("age", "age"), ...goneBundles("bundle_share")] }),
     ["Old data deleted: 2 days", "Old evidence bundles deleted: 1"], ["Видалено старі дані: 2 дн.", "Видалено старі набори доказів: 1"], [["3 days"], ["3 дн."]]],
