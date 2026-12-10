@@ -47,3 +47,16 @@ pub(crate) const FIRST_RUN_CARD_S: u64 = 3600;
 /// A wall clock that differs by more than this from the start time of the service was set meanwhile
 /// (a host without a clock battery, before NTP). Smaller differences are the drift of a slow sync.
 pub(crate) const CLOCK_SET_S: i64 = 5;
+
+/// Most wrong tokens of one peer in [`WRONG_TOKEN_WINDOW_S`] (release security review should 1).
+/// A person who mistypes the token needs a few tries; 10 per minute makes a guess loop of a weak
+/// config token (16 characters) take far longer than its life.
+pub(crate) const WRONG_TOKEN_MAX: u32 = 10;
+
+/// Length of the window of [`WRONG_TOKEN_MAX`]: one minute, so an owner who typed it wrong 10 times
+/// waits at most one minute.
+pub(crate) const WRONG_TOKEN_WINDOW_S: u64 = 60;
+
+/// Most peers in the wrong-token table: the table stays small when many addresses try. A LAN has
+/// fewer devices; when it is full, the oldest entry that is not waiting goes first.
+pub(crate) const WRONG_TOKEN_PEERS: usize = 256;

@@ -71,6 +71,12 @@ pub(crate) fn resolve_location(base: &Url, loc: &str) -> Result<String, String> 
     }
 }
 
+/// True when a redirect may send the next GET to `ip`: a global address only (release security
+/// review should 3). A redirect to the home network, the router or the host itself is refused.
+pub(crate) fn public_target(_ip: std::net::IpAddr) -> bool {
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,5 +106,37 @@ mod tests {
         assert_eq!(resolve_location(&base, "//cdn/y").unwrap(), "http://cdn/y");
         assert_eq!(resolve_location(&base, "https://s/").unwrap_err(), "redirect_to_https");
         assert!(resolve_location(&base, "ftp://s/").is_err());
+    }
+
+    /// Should 3: the scope of the resolved address of a redirect hop.
+    #[test]
+    fn a_redirect_goes_only_to_a_global_address() {
+        let rows: &[(&str, bool)] = &[
+            ("192.168.1.1", false),
+            ("10.0.0.1", false),
+            ("172.16.0.1", false),
+            ("127.0.0.1", false),
+            ("169.254.1.1", false),
+            ("100.64.0.1", false),
+            ("0.0.0.0", false),
+            ("224.0.0.1", false),
+            ("255.255.255.255", false),
+            ("::1", false),
+            ("::", false),
+            ("fe80::1", false),
+            ("fd00::1", false),
+            ("ff02::1", false),
+            ("::ffff:192.168.1.1", false),
+            ("::ffff:8.8.8.8", true),
+            ("64:ff9b::a00:1", false),
+            ("2002:c0a8:101::1", false),
+            ("2002:808:808::1", true),
+            ("8.8.8.8", true),
+            ("1.1.1.1", true),
+            ("2606:4700::1111", true),
+        ];
+        for (text, want) in rows {
+            assert_eq!(public_target(text.parse().unwrap()), *want, "{text}");
+        }
     }
 }

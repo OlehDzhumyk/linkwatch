@@ -288,3 +288,50 @@ async fn a_guest_gets_no_isp_hop_network_name_router_model_or_dns_server() {
         }
     }
 }
+
+/// Opens `GET /api/live` with the header `extra` and reads the head. Returns the status and the
+/// open connection: the slot stays taken while the caller keeps it.
+async fn open_live(addr: std::net::SocketAddr, extra: &str) -> (u16, TcpStream) {
+    let mut s = TcpStream::connect(addr).await.unwrap();
+    s.write_all(format!("GET /api/live HTTP/1.1\r\nHost: {addr}\r\n{extra}\r\n\r\n").as_bytes()).await.unwrap();
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        let mut b = [0u8; 1];
+        let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut b)).await.unwrap().unwrap();
+        assert_eq!(n, 1, "the connection closed in the head: {}", String::from_utf8_lossy(&head));
+        head.push(b[0]);
+    }
+    let code = String::from_utf8_lossy(&head).split(' ').nth(1).unwrap().parse().unwrap();
+    (code, s)
+}
+
+/// Release security review should 6: readers that are not the owner never take the last live
+/// slots. 16 guest streams: 12 open, 4 are refused, and the owner still opens a stream; the owner
+/// can use every slot that is left.
+#[tokio::test]
+async fn guests_leave_live_slots_for_the_owner() {
+    use crate::guest_tests::{cookie, guest, start};
+    let dir = tempfile::tempdir().unwrap();
+    let (addr, _) = start(dir.path(), false).await;
+    let gc = cookie(&guest(addr, "guest-k7mq").await);
+    let mut held = Vec::new();
+    let mut guest_codes = Vec::new();
+    for _ in 0..16 {
+        let (code, s) = open_live(addr, &gc).await;
+        guest_codes.push(code);
+        held.push(s);
+    }
+    let (owner, s) = open_live(addr, AUTH).await;
+    held.push(s);
+    assert_eq!(owner, 200, "16 guest streams took the slot of the owner; guests: {guest_codes:?}");
+    let want: Vec<u16> = [200; 12].into_iter().chain([503; 4]).collect();
+    assert_eq!(guest_codes, want);
+    // 12 guests and the owner hold 13 of 16 slots: the owner opens 3 more, then the total limit holds.
+    let mut owner_codes = Vec::new();
+    for _ in 0..4 {
+        let (code, s) = open_live(addr, AUTH).await;
+        owner_codes.push(code);
+        held.push(s);
+    }
+    assert_eq!(owner_codes, [200, 200, 200, 503]);
+}

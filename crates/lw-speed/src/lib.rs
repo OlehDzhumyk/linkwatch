@@ -455,6 +455,7 @@ mod tests {
     async fn server() -> SocketAddr {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap();
+        let port = addr.port();
         tokio::spawn(async move {
             loop {
                 let Ok((mut s, _)) = l.accept().await else {
@@ -481,6 +482,14 @@ mod tests {
                         "/r2" => b"HTTP/1.1 301 Moved\r\nLocation: chunked\r\nContent-Length: 0\r\n\r\n".to_vec(),
                         "/loop" => b"HTTP/1.1 307 Again\r\nLocation: /loop\r\n\r\n".to_vec(),
                         "/https" => b"HTTP/1.1 301 Moved\r\nLocation: https://x/\r\n\r\n".to_vec(),
+                        // Should 3: a redirect to an address that is not global.
+                        "/lan" => b"HTTP/1.1 302 Found\r\nLocation: http://192.168.1.1/x\r\n\r\n".to_vec(),
+                        "/ten" => b"HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1/x\r\n\r\n".to_vec(),
+                        "/cgnat" => b"HTTP/1.1 302 Found\r\nLocation: http://100.64.0.1/x\r\n\r\n".to_vec(),
+                        "/v6lo" => b"HTTP/1.1 302 Found\r\nLocation: http://[::1]/x\r\n\r\n".to_vec(),
+                        "/ll" => b"HTTP/1.1 302 Found\r\nLocation: http://[fe80::1]/x\r\n\r\n".to_vec(),
+                        "/name" => format!("HTTP/1.1 302 Found\r\nLocation: http://localhost:{port}/chunked\r\n\r\n").into_bytes(),
+                        "/lo2" => format!("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.2:{port}/chunked\r\n\r\n").into_bytes(),
                         "/hang" => {
                             let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 999999\r\n\r\nab").await;
                             tokio::time::sleep(Duration::from_secs(5)).await;
@@ -531,6 +540,12 @@ mod tests {
         assert_eq!(r.err.as_deref(), Some("too_many_redirects"));
         let r = get(a, "/https", u64::MAX).await;
         assert_eq!(r.err.as_deref(), Some("redirect_to_https"));
+        // Should 3: the host never follows a redirect to the home network, the router or itself;
+        // a redirect to the same host and port as the configured URL (`/r1`) still works.
+        for path in ["/lan", "/ten", "/cgnat", "/v6lo", "/ll", "/name", "/lo2"] {
+            let r = get(a, path, u64::MAX).await;
+            assert_eq!((r.bytes, r.err.as_deref()), (0, Some("redirect_to_local")), "{path}: {r:?}");
+        }
         let r = get(a, "/missing", u64::MAX).await;
         assert_eq!(r.err.as_deref(), Some("http_404"));
         let r = get(a, "/huge", u64::MAX).await;

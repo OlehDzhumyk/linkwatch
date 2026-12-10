@@ -24,6 +24,7 @@ mod pairing_routes;
 mod signin;
 mod start_check;
 mod token;
+mod token_guard;
 
 pub use guests::{GuestEntry, GuestList, GuestsRead, GuestsStore};
 pub use start_check::{
@@ -408,3 +409,5 @@ mod test_util;
 mod tests;
 #[cfg(test)]
 mod token_file_tests;
+#[cfg(test)]
+mod token_guard_tests; // task 0493 S1

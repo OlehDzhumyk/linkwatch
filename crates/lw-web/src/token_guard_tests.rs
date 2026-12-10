@@ -1,0 +1,219 @@
+//! The wrong-token limit (release security review should 1, task 0493): the count per peer, and
+//! the 429 of the server for `POST /signin`, `?token=` and `Authorization: Bearer`.
+
+use super::test_util::{AUTH, TOK, raw, status_and_body};
+use super::token_guard::TokenGuard;
+use super::*;
+use crate::limits::{WRONG_TOKEN_MAX, WRONG_TOKEN_PEERS, WRONG_TOKEN_WINDOW_S};
+use std::net::IpAddr;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+const T0: Duration = Duration::from_secs(5);
+
+fn ip(text: &str) -> IpAddr {
+    text.parse().unwrap()
+}
+
+/// `n` different wrong values of `ip` at `now`; the count of `true` (log moments).
+fn wrong_n(g: &TokenGuard, ip: IpAddr, n: u32, tag: &str, now: Duration) -> usize {
+    (0..n).filter(|i| g.wrong_at(ip, format!("{tag}-{i}").as_bytes(), now)).count()
+}
+
+// ---------- the count ----------
+
+#[test]
+fn the_limit_is_per_peer_and_ends_with_its_window() {
+    let g = TokenGuard::new();
+    let (a, b) = (ip("192.0.2.7"), ip("192.0.2.8"));
+    assert_eq!(wrong_n(&g, a, WRONG_TOKEN_MAX - 1, "x", T0), 0);
+    assert_eq!(g.wait_at(a, T0), None, "below the limit");
+    assert_eq!(wrong_n(&g, a, 1, "y", T0), 1, "the try that reaches the limit is the log moment");
+    let later = T0 + Duration::from_secs(20);
+    assert_eq!(g.wait_at(a, later), Some(WRONG_TOKEN_WINDOW_S - 20));
+    assert_eq!(g.wait_at(b, later), None, "another peer is not slowed");
+    // More wrong tries in the window give no second log line and do not extend the wait.
+    assert_eq!(wrong_n(&g, a, 5, "z", later), 0);
+    assert_eq!(g.wait_at(a, later), Some(WRONG_TOKEN_WINDOW_S - 20));
+    // Window rollover: the peer may try again, and the count starts at zero.
+    let next = T0 + Duration::from_secs(WRONG_TOKEN_WINDOW_S);
+    assert_eq!(g.wait_at(a, next), None, "the wait ends with the window");
+    assert_eq!(wrong_n(&g, a, WRONG_TOKEN_MAX - 1, "n", next), 0);
+    assert_eq!(g.wait_at(a, next), None, "the new window counts from zero");
+    assert_eq!(wrong_n(&g, a, 1, "m", next), 1, "one log line in the new window");
+}
+
+#[test]
+fn the_same_wrong_value_again_counts_once() {
+    // An old cookie of the owner goes with each request of the UI: it must never lock them out.
+    let g = TokenGuard::new();
+    let a = ip("192.0.2.7");
+    for _ in 0..50 {
+        g.wrong_at(a, b"old-cookie-value-1234", T0);
+    }
+    assert_eq!(g.wait_at(a, T0), None);
+}
+
+#[test]
+fn ipv4_mapped_and_one_ipv6_prefix_count_as_one_peer() {
+    let g = TokenGuard::new();
+    wrong_n(&g, ip("192.0.2.7"), 5, "v4", T0);
+    wrong_n(&g, ip("::ffff:192.0.2.7"), 5, "mapped", T0);
+    assert!(g.wait_at(ip("192.0.2.7"), T0).is_some(), "the IPv4-mapped form is the same peer");
+    assert!(g.wait_at(ip("::ffff:192.0.2.7"), T0).is_some());
+    // An IPv6 host picks any address of its /64: the count is per /64.
+    wrong_n(&g, ip("2001:db8:1:2::a"), 5, "a", T0);
+    wrong_n(&g, ip("2001:db8:1:2:ffff::b"), 5, "b", T0);
+    assert!(g.wait_at(ip("2001:db8:1:2::c"), T0).is_some(), "same /64");
+    assert_eq!(g.wait_at(ip("2001:db8:1:3::a"), T0), None, "another /64");
+    assert_eq!(g.wait_at(ip("192.0.2.8"), T0), None);
+}
+
+#[test]
+fn the_table_stays_bounded_and_keeps_a_waiting_peer() {
+    let g = TokenGuard::new();
+    let a = ip("198.51.100.1");
+    wrong_n(&g, a, WRONG_TOKEN_MAX, "a", T0);
+    for i in 0..4 * WRONG_TOKEN_PEERS {
+        let other = IpAddr::from([10, (i >> 16) as u8, (i >> 8) as u8, i as u8]);
+        g.wrong_at(other, b"one-guess-only", T0);
+    }
+    assert!(g.peers() <= WRONG_TOKEN_PEERS, "{} peers", g.peers());
+    assert!(g.wait_at(a, T0).is_some(), "many other peers pushed a waiting peer out");
+}
+
+// ---------- the server ----------
+
+/// A server with the token [`TOK`].
+async fn start_tok() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let d = PathBuf::from("/nonexistent");
+    tokio::spawn(serve_on_with_opts(
+        listener,
+        Live::new(),
+        d,
+        None,
+        Some(TOK.into()),
+        None,
+        WebRouterOpts::default(),
+        std::future::pending(),
+    ));
+    addr
+}
+
+/// One way to give a token.
+#[derive(Clone, Copy, Debug)]
+enum Way {
+    Form,
+    Query,
+    Bearer,
+}
+
+/// The request that gives `value` the way `way`.
+fn request(addr: SocketAddr, way: Way, value: &str) -> String {
+    match way {
+        Way::Form => {
+            let body = format!("token={value}");
+            format!(
+                "POST /signin HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nConnection: close\r\n\
+                 Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+        }
+        Way::Query => format!("GET /api/status?token={value} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"),
+        Way::Bearer => format!("GET /api/status HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {value}\r\nConnection: close\r\n\r\n"),
+    }
+}
+
+/// Status, lower-case head and body of `way` with `value` from 127.0.0.1.
+async fn give(addr: SocketAddr, way: Way, value: &str) -> (u16, String, String) {
+    let text = raw(addr, &request(addr, way, value)).await;
+    let head = text.split_once("\r\n\r\n").map_or(text.as_str(), |(h, _)| h).to_ascii_lowercase();
+    let (code, body) = status_and_body(&text);
+    (code, head, body)
+}
+
+/// The status of `req` sent from the source address 127.0.0.2 (another peer on the same host).
+async fn status_from_other_peer(addr: SocketAddr, req: &str) -> u16 {
+    let sock = tokio::net::TcpSocket::new_v4().unwrap();
+    sock.bind("127.0.0.2:0".parse().unwrap()).unwrap();
+    let mut s = sock.connect(addr).await.unwrap();
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut buf = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut buf)).await.unwrap().unwrap();
+    status_and_body(&String::from_utf8_lossy(&buf)).0
+}
+
+fn guess(i: usize) -> String {
+    format!("wrongguess{i:02}abcdefgh")
+}
+
+/// The 429 of the limit: `Retry-After` within the window, and no guess in the answer.
+fn assert_limited(code: u16, head: &str, body: &str, what: &str) {
+    assert_eq!(code, 429, "{what}: {body}");
+    let wait: u64 = head
+        .lines()
+        .find_map(|l| l.strip_prefix("retry-after:"))
+        .unwrap_or_else(|| panic!("{what}: no Retry-After"))
+        .trim()
+        .parse()
+        .unwrap();
+    assert!((1..=WRONG_TOKEN_WINDOW_S).contains(&wait), "{what}: Retry-After {wait}");
+    assert!(!body.contains("wrongguess") && !head.contains("wrongguess"), "{what}: the answer shows a guess");
+}
+
+/// Rejects of should 1: the 11th wrong token of one peer in a minute gets 429, for each way alone
+/// and for the three ways together; the 10 before it get the normal answer.
+#[tokio::test]
+async fn the_eleventh_wrong_token_of_a_peer_gets_429() {
+    let max = WRONG_TOKEN_MAX as usize;
+    let mixed: Vec<Way> = (0..max).map(|i| [Way::Form, Way::Query, Way::Bearer][i % 3]).collect();
+    let rows: [(&str, Vec<Way>, Way); 4] = [
+        ("form", vec![Way::Form; max], Way::Form),
+        ("query", vec![Way::Query; max], Way::Query),
+        ("bearer", vec![Way::Bearer; max], Way::Bearer),
+        ("three ways", mixed, Way::Form),
+    ];
+    for (what, ways, last) in rows {
+        let addr = start_tok().await;
+        for (i, way) in ways.into_iter().enumerate() {
+            let (code, _, body) = give(addr, way, &guess(i)).await;
+            assert_eq!(code, 401, "{what}: try {} ({way:?}): {body}", i + 1);
+        }
+        let (code, head, body) = give(addr, last, &guess(99)).await;
+        assert_limited(code, &head, &body, what);
+    }
+}
+
+/// A peer that waits cannot try the right token either (else the limit would not stop a guess
+/// loop), but another peer is not slowed: a stranger cannot lock the owner out.
+#[tokio::test]
+async fn a_waiting_peer_does_not_slow_another_peer() {
+    let addr = start_tok().await;
+    for i in 0..WRONG_TOKEN_MAX as usize {
+        give(addr, Way::Bearer, &guess(i)).await;
+    }
+    let (code, head, body) = give(addr, Way::Bearer, TOK).await;
+    assert_limited(code, &head, &body, "the right token of the waiting peer");
+    for way in [Way::Bearer, Way::Query] {
+        assert_eq!(status_from_other_peer(addr, &request(addr, way, TOK)).await, 200, "{way:?} from another peer");
+    }
+    assert_eq!(status_from_other_peer(addr, &request(addr, Way::Form, TOK)).await, 303, "the form from another peer");
+}
+
+/// The owner sees no change when no limit is hit: many right tokens, and an old cookie that goes
+/// with each request of the UI, never give 429.
+#[tokio::test]
+async fn right_tokens_and_an_old_cookie_never_reach_the_limit() {
+    let addr = start_tok().await;
+    for _ in 0..3 * WRONG_TOKEN_MAX {
+        let text = raw(addr, &format!("GET /api/status HTTP/1.1\r\nHost: {addr}\r\n{AUTH}\r\nConnection: close\r\n\r\n")).await;
+        assert_eq!(status_and_body(&text).0, 200);
+    }
+    for _ in 0..3 * WRONG_TOKEN_MAX {
+        let r = format!("GET / HTTP/1.1\r\nHost: {addr}\r\nCookie: linkwatch_token=an-old-token-0123456789\r\nConnection: close\r\n\r\n");
+        let (code, body) = status_and_body(&raw(addr, &r).await);
+        assert_eq!(code, 401, "{body}");
+    }
+    assert_eq!(give(addr, Way::Bearer, TOK).await.0, 200);
+}

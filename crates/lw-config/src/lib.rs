@@ -4,8 +4,10 @@
 mod config;
 pub mod credentials;
 pub mod guests;
+mod redacted;
 
 pub use config::*;
+pub use redacted::HIDDEN;
 
 #[cfg(test)]
 mod compat_tests;
