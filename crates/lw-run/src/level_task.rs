@@ -165,37 +165,39 @@ impl LevelTask {
     }
 }
 
-/// The task of a session: one event at the start and one at each change.
+/// The task of a session: one event at the start and one at each change. The wait is async and
+/// each read is one short blocking call, so no thread outlives an aborted run.
 pub(super) async fn level_loop(ctx: Ctx) -> anyhow::Result<()> {
-    tokio::task::spawn_blocking(move || {
-        let ifaces = ctx.ifaces.clone();
-        let io = LevelIo {
-            data_dir: ctx.cfg.data_dir.clone(),
-            min_free_bytes: ctx.cfg.storage.min_free_bytes,
-            free_bytes: store::free_bytes,
-            opens: Box::new(move |s| match s {
-                LevelSource::Journal => journal_opens(&ifaces.get()),
-                LevelSource::Other => false,
-            }),
-        };
-        let mut task = LevelTask::new(ctx.cfg.evidence.level);
-        loop {
-            if ctx.stopping() {
-                return;
-            }
-            let now = chrono::Utc::now();
-            if let Some((ev, sources)) = task.poll(&io, now, clock::boot_ns()) {
-                info!(level = ev.level.as_str(), why = ?ev.why, not_met = ?ev.not_met, "evidence level");
-                ctx.evidence.set(sources);
-                ctx.emit(EventKind::EvidenceLevel(ev));
-            }
-            if sleep_blocking_until_stop(&ctx, task.state.wait(now)) {
-                return;
-            }
+    let ifaces = ctx.ifaces.clone();
+    let mut io = LevelIo {
+        data_dir: ctx.cfg.data_dir.clone(),
+        min_free_bytes: ctx.cfg.storage.min_free_bytes,
+        free_bytes: store::free_bytes,
+        opens: Box::new(move |s| match s {
+            LevelSource::Journal => journal_opens(&ifaces.get()),
+            LevelSource::Other => false,
+        }),
+    };
+    let mut task = LevelTask::new(ctx.cfg.evidence.level);
+    let mut rx = ctx.shutdown.clone();
+    loop {
+        let now = chrono::Utc::now();
+        let (t, i, found) = tokio::task::spawn_blocking(move || {
+            let found = task.poll(&io, now, clock::boot_ns());
+            (task, io, found)
+        })
+        .await
+        .context("level read")?;
+        (task, io) = (t, i);
+        if let Some((ev, sources)) = found {
+            info!(level = ev.level.as_str(), why = ?ev.why, not_met = ?ev.not_met, "evidence level");
+            ctx.evidence.set(sources);
+            ctx.emit(EventKind::EvidenceLevel(ev));
         }
-    })
-    .await
-    .context("level thread")
+        if sleep_or_stop(&mut rx, task.state.wait(now)).await {
+            return Ok(());
+        }
+    }
 }
 
 /// The journal opens for this process now: its own try, not the drop-in file (design §8 row 4).
