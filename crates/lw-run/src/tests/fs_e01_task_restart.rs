@@ -8,7 +8,9 @@ use std::sync::atomic::AtomicUsize;
 /// Longest wait for the two restarts: the backoff is 1 s, then 2 s.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The second backoff is 2 s; a little less, as timers may fire early by a few milliseconds.
+/// The first backoff is 1 s, the second 2 s; a little less, as timers may fire early by a few
+/// milliseconds.
+const FIRST_GAP_MIN: Duration = Duration::from_millis(900);
 const SECOND_GAP_MIN: Duration = Duration::from_millis(1900);
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -62,6 +64,7 @@ async fn fs_e01_a_task_that_panics_twice_is_restarted_twice_and_runs_again() {
     let starts = starts.lock().unwrap().clone();
     let gaps: Vec<Duration> = starts.windows(2).map(|w| w[1] - w[0]).collect();
     assert_eq!(gaps.len(), 2, "three starts: {starts:?}");
+    assert!(gaps[0] >= FIRST_GAP_MIN, "the first backoff is 1 s: {gaps:?}");
     assert!(gaps[1] >= gaps[0], "the second backoff is not shorter than the first: {gaps:?}");
     assert!(gaps[1] >= SECOND_GAP_MIN, "the second backoff doubles to 2 s: {gaps:?}");
 }

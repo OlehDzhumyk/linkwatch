@@ -611,6 +611,7 @@ ProbeResult.ok
 ProbeResult.rtt_ms
 ProbeResult.server
 ReadinessAssessment
+ReadinessAssessment.choose_recipient
 ReadinessAssessment.do_not_file_isp_line_ticket
 ReadinessAssessment.level
 ReadinessAssessment.suggested_audience
@@ -661,6 +662,7 @@ ReportEpisode.finding
 ReportEpisode.iface
 ReportEpisode.load_provoked
 ReportEpisode.network_caused
+ReportEpisode.one_path_layer
 ReportEpisode.onset_state
 ReportEpisode.origin
 ReportEpisode.role

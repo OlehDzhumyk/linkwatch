@@ -56,6 +56,10 @@ pub struct Readiness {
     pub warnings: Vec<Warning>,
     /// Set only for a pack to the provider.
     pub redirect: Option<Redirect>,
+    /// The person must choose the recipient before a pack to the provider goes out: a local fault
+    /// redirects it, or the measuring host was not clean (tasks 0279, 0376). Only for a pack to the
+    /// provider; the UI reads this and holds no rule of its own.
+    pub choose_recipient: bool,
 }
 
 /// The hours of `r` that count as observation time: its span, or 0 for a session with no
@@ -69,7 +73,9 @@ pub fn measured_hours(r: &Report) -> f64 {
 /// cable ([`RuleFacts::counted_wired`], task 0416) takes the pack out of "Wi-Fi only".
 #[must_use]
 pub fn readiness(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Readiness {
-    Readiness { level: level(f, r, for_isp), warnings: warnings(f, r, for_isp), redirect: for_isp.then(|| redirect(f, r)).flatten() }
+    let redirect = for_isp.then(|| redirect(f, r)).flatten();
+    let choose_recipient = for_isp && (redirect.is_some() || f.any_polluted);
+    Readiness { level: level(f, r, for_isp), warnings: warnings(f, r, for_isp), redirect, choose_recipient }
 }
 
 fn warnings(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Vec<Warning> {

@@ -24,6 +24,10 @@ Follow-ups from wave A (2026-12-08): reviews/2026-12-08-0420-claude-opus-5-5-r1.
 10. (0425 r1 f3, after the analyzer freeze) `dhcp_server_changed` still comes from lw-security `rogue_gateway` via `link::dhcp_server` (networkd only); the lease reader is the second path. Want: one path.
 
 Part A done on t3/w52-0437a: items 1, 5, 6, 7, 8
+Item 3 done on t3/w87-ui: `events.ts` (`rtnlText`, `leaseText`; the event list and the System
+events), test `src/web/ui/test/event_kinds.mjs`. Lines name the change and the lease parts, never
+the MAC hash or an address; a change code of a newer server shows as its code.
+
 Batch 3 done on t3/w86-batch3: items 2, 4, 9. Item 3 goes to the UI batch; item 10 stays open.
 
 ## Decisions

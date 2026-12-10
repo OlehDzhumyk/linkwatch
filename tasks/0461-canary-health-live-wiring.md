@@ -16,7 +16,7 @@ Split from 0435 on 2026-12-09 (worker w59 blocked report): the live part touches
 
 - [ ] The run records the readiness level at start as an `EventKind::Readiness` event (written next to `Start` in session_run.rs), passed in from `main.rs`.
 - [ ] `verdict_track.rs` gives `OutageAlert::fire` the live health input (readiness, host alerts in the near window, `host_stalled`) and uses the 0435 rule.
-- [ ] `LiveSnapshot` and `AlertEntry` carry the canary mark; the Now view and the alert show it, EN and UK; ts bindings and `dist` committed.
+- [x] `LiveSnapshot` and `AlertEntry` carry the canary mark; the Now view and the alert show it, EN and UK; ts bindings and `dist` committed.
 - [ ] Test that fails on master (live): a Wi-Fi outage alert with a `driver_reset` host alert in the near window, or readiness NO-GO, says "canary not healthy" and blames no network; GO and no host alert gives "canary healthy".
 
 ## How to check
@@ -52,12 +52,17 @@ Full CI on the CI host; local golden check (coordinator).
 - f7: the memo reads day files outside its lock, drops folders that are gone and keeps at most 4
   sessions (the least recently asked goes).
 
-## 0461 UI (open, after the backend branch merges)
+## 0461 UI (done on t3/w87-ui)
 
 - The Now view line of the mark (`StatusResponse.canary`), EN and UK; the alert list shows
   `AlertEntry.canary`.
 - f8: UK `observer_polluted` repeats "в цьому сеансі" in one line.
 - `dist`.
+- Decisions (w87): no mark (field absent, or `null`) and stale data show no line, never "healthy".
+  The line is made by `now.ts` after `#hero-alert` (index.html is not in this branch). An alert row
+  adds "Canary healthy" or, for a not healthy mark, only the reason (the Rust title says "canary not
+  healthy"). The row tone is the alert kind only (review r2 f1: ntfy sends the same alert as urgent;
+  a lower tone needs one Rust rule for ntfy and web: follow-up). Test: `src/web/ui/test/canary_live.mjs`.
 
 ## 0461 backend items 1 and 4 (done after the owner added the 2 files)
 

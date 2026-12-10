@@ -16,7 +16,8 @@ type Change = fn(&mut RuleFacts);
 type FaultRow<'a> = (&'a str, Change, Option<&'a CompareReport>, bool);
 /// A name, the change, the comparison, whether the pack goes to the provider, level and warnings.
 type LevelRow<'a> = (&'a str, Change, Option<&'a CompareReport>, bool, Level, &'a [Warning]);
-type RedirectRow<'a> = (&'a str, Change, bool, Option<(Redirect, Recipient)>);
+/// (case, change, for the provider, redirect and recipient, the person must choose the recipient)
+type RedirectRow<'a> = (&'a str, Change, bool, Option<(Redirect, Recipient)>, bool);
 
 fn healthy(change: Change) -> RuleFacts {
     let mut f = RuleFacts {
@@ -181,8 +182,8 @@ fn the_readiness_level_follows_the_hours_the_paths_and_the_doubts() {
 
 #[test]
 fn a_local_fault_redirects_the_ticket_of_the_provider() {
-    let rows: [RedirectRow; 6] = [
-        ("healthy", same, true, None),
+    let rows: [RedirectRow; 9] = [
+        ("healthy", same, true, None, false),
         (
             "Wi-Fi only, first",
             |f| {
@@ -191,16 +192,37 @@ fn a_local_fault_redirects_the_ticket_of_the_provider() {
             },
             true,
             Some((Redirect::WifiOnly, Recipient::Landlord)),
+            true,
         ),
-        ("load only, before DHCP", |f| (f.load_incidents, f.rogue_dhcp) = (1, true), true, Some((Redirect::LoadOnly, Recipient::Admin))),
-        ("a second DHCP server", |f| f.rogue_dhcp = true, true, Some((Redirect::RogueDhcp, Recipient::Admin))),
-        ("only the host failed", |f| f.observer_incidents = 3, true, None),
-        ("not to the provider", |f| f.rogue_dhcp = true, false, None),
+        (
+            "load only, before DHCP",
+            |f| (f.load_incidents, f.rogue_dhcp) = (1, true),
+            true,
+            Some((Redirect::LoadOnly, Recipient::Admin)),
+            true,
+        ),
+        ("a second DHCP server", |f| f.rogue_dhcp = true, true, Some((Redirect::RogueDhcp, Recipient::Admin)), true),
+        ("only the host failed", |f| f.observer_incidents = 3, true, None, false),
+        ("not to the provider", |f| f.rogue_dhcp = true, false, None, false),
+        // Task 0376: a disturbed host has no redirect, but the person must choose the recipient.
+        ("host disturbed, to the provider", |f| f.any_polluted = true, true, None, true),
+        ("host disturbed, not to the provider", |f| f.any_polluted = true, false, None, false),
+        (
+            "Wi-Fi only and host disturbed",
+            |f| {
+                wifi_incident(f);
+                f.any_polluted = true;
+            },
+            true,
+            Some((Redirect::WifiOnly, Recipient::Landlord)),
+            true,
+        ),
     ];
-    for (name, change, for_isp, want) in rows {
+    for (name, change, for_isp, want, choose) in rows {
         let f = healthy(change);
-        let got = readiness(&f, &FaultRules::judge(&f, None), for_isp).redirect;
-        assert_eq!(got.map(|r| (r, r.recipient())), want, "{name}");
+        let got = readiness(&f, &FaultRules::judge(&f, None), for_isp);
+        assert_eq!(got.redirect.map(|r| (r, r.recipient())), want, "{name}");
+        assert_eq!(got.choose_recipient, choose, "{name}: choose the recipient");
     }
 }
 

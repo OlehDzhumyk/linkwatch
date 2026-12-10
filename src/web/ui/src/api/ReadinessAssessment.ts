@@ -2,4 +2,8 @@
 import type { ReadinessLevel } from "./ReadinessLevel.js";
 import type { SupportAudience } from "./SupportAudience.js";
 
-export type ReadinessAssessment = { level: ReadinessLevel, warnings: Array<string>, warning_codes: Array<string>, do_not_file_isp_line_ticket: boolean, suggested_audience: SupportAudience | null, };
+export type ReadinessAssessment = { level: ReadinessLevel, warnings: Array<string>, warning_codes: Array<string>, do_not_file_isp_line_ticket: boolean, suggested_audience: SupportAudience | null, 
+/**
+ * The person chooses the recipient before a pack to the provider (`pack_rules::readiness`).
+ */
+choose_recipient: boolean, };

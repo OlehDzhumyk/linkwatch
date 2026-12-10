@@ -46,6 +46,18 @@ class FakeNode {
     this.childNodes = [];
     this.append(...ns);
   }
+  /** Puts `ns` right after this node in its parent; a node without a parent keeps them nowhere. */
+  after(...ns) {
+    const parent = this.parentNode;
+    if (!parent) return;
+    let at = parent.childNodes.indexOf(this) + 1;
+    for (const n of ns) {
+      const node = typeof n === "string" ? new FakeText(n) : n;
+      node.parentNode?.removeChild(node);
+      node.parentNode = parent;
+      parent.childNodes.splice(at++, 0, node);
+    }
+  }
   replaceWith(n) {
     this.parentNode?.replaceChild(n, this);
   }
@@ -69,6 +81,9 @@ class FakeText extends FakeNode {
   }
 }
 
+/** The ids of the page: index.html and the elements that a module makes with an id. */
+let registry = null;
+
 class FakeElement extends FakeNode {
   constructor(tag) {
     super(1, tag.toUpperCase());
@@ -83,6 +98,7 @@ class FakeElement extends FakeNode {
   }
   setAttribute(k, v) {
     this.attrs.set(k, String(v));
+    if (k === "id") registry?.set(String(v), this); // an element that a module makes with an id
     if (k.startsWith("data-")) this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = String(v);
   }
   getAttribute(k) {
@@ -205,6 +221,7 @@ function make(tag) {
 export function installFakeDom(indexHtml) {
   const html = fs.readFileSync(indexHtml, "utf8").replace(/<!--[\s\S]*?-->/g, "");
   const ids = new Map();
+  registry = ids;
   const re = /<([a-z0-9]+)\b([^>]*)>/gi;
   let m;
   while ((m = re.exec(html)) !== null) {

@@ -75,21 +75,24 @@ is never counted as a kept line.
 // crates/lw-sense/src/probe/icmp.rs  — unprivileged ICMP (SOCK_DGRAM, IPPROTO_ICMP), bound to interface
 // with SO_BINDTODEVICE. Verify reply type, sequence and a random payload token;
 // ignore foreign/duplicate replies; reply after timeout => fail("timeout").
-pub async fn ping(iface: &str, dst: Ipv4Addr, timeout: Duration) -> ProbeResult;
-// Optional TTL-limited probe used for ISP-hop discovery (IP_TTL + IP_RECVERR / MSG_ERRQUEUE):
-pub async fn probe_ttl(iface: &str, dst: Ipv4Addr, ttl: u8, timeout: Duration) -> Option<Ipv4Addr>; // responder addr
+// IPv4 only: an IPv6 dst => fail("ipv6_unsupported") (probe::IPV6_UNSUPPORTED), no socket opened.
+pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult;
+// The TTL-limited probe of ISP-hop discovery (IP_TTL + IP_RECVERR / MSG_ERRQUEUE) is
+// `pub(super) probe_ttl`: internal to `probe`, no public contract.
 
 // crates/lw-sense/src/probe/tcp.rs — TCP connect bound to interface; refused counts as ok (host reachable).
 pub async fn connect(iface: &str, dst: SocketAddr, timeout: Duration) -> ProbeResult;
 
 // crates/lw-sense/src/probe/dns.rs — minimal hand-built DNS A query over UDP bound to interface.
-pub async fn query_with_answers(iface: &str, server: Ipv4Addr, name: &str, timeout: Duration)
-    -> (ProbeResult, Vec<Ipv4Addr>); // probe result and the A records of the reply
+// IPv4 server only: an IPv6 server => fail("ipv6_unsupported"), no socket opened.
+pub async fn query_with_answers(iface: &str, server: IpAddr, name: &str, timeout: Duration)
+    -> DnsReply; // { result: ProbeResult, answer: Option<DnsAnswer>, a: Vec<IpAddr> (A records) }
 
 // crates/lw-sense/src/probe/mod.rs
 pub mod icmp; pub mod tcp; pub mod dns;
 /// First hop after the gateway that is not private-LAN (walk TTL 2..=4 towards 1.1.1.1).
-pub async fn discover_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Option<Ipv4Addr>;
+/// IPv4 walk only: an IPv6 gateway => None and a warning.
+pub async fn discover_isp_hop(iface: &str, gateway: IpAddr, timeout: Duration) -> Option<IpAddr>;
 
 // crates/lw-sense/src/link.rs — sysfs/procfs/getifaddrs, synchronous and cheap.
 pub fn read(iface: &str) -> LinkState;            // never panics; missing iface => present=false
@@ -115,6 +118,10 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
 pub struct Opts { pub max_bytes: u64, pub timeout: Duration, pub duration: Duration, pub warmup: Duration }
 pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult;
 ```
+
+The config check `Config::validate_target_family` (`crates/lw-config/src/config/validate.rs`)
+refuses an IPv6 address in `targets.gateway`, `isp_hop`, `internet` and `dns_servers`, so these
+probes get IPv4 targets from the config. `targets.tcp` may hold both families.
 
 ## Agent B: storage, site layout, web (`crates/lw-store/src/`, `crates/lw-site/src/lib.rs`, `crates/lw-web/src/`)
 

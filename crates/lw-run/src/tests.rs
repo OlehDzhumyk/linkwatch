@@ -223,18 +223,44 @@ async fn the_surface_stops_only_after_the_store_is_closed() {
 #[test]
 fn upgrade_defaults_do_not_split_a_session() {
     use serde_json::json;
-    let old = json!({"interfaces": [{"name": "wlo1"}], "targets": {"internet": ["1.1.1.1"]}, "intervals": {"probe_ms": 1000, "host_s": 10}, "classify": {"debounce": 3}, "speed": {"interval_min": 60}});
+    // A stored configuration is complete: the package wrote every key it knew (`config_json`).
+    let old = config_json(&test_config(Path::new("/data")));
     // New package: lighter speed tests, a new [advisor] section, another host interval.
-    let new = json!({"interfaces": [{"name": "wlo1"}], "targets": {"internet": ["1.1.1.1"]}, "intervals": {"probe_ms": 1000, "host_s": 30}, "classify": {"debounce": 3}, "speed": {"interval_min": 360}, "advisor": {"accept": []}});
+    let mut new = old.clone();
+    new["intervals"]["host_s"] = json!(old["intervals"]["host_s"].as_u64().unwrap() + 20);
+    new["speed"]["interval_min"] = json!(old["speed"]["interval_min"].as_u64().unwrap() + 60);
+    new["advisor"]["accept"] = json!(["wifi_not_connected"]);
     assert!(same_measurement(&old, &new));
     assert_eq!(changed_sections(&old, &new), ["advisor", "intervals", "speed"]);
-    // A different probe interval or target changes what a sample means.
-    let mut faster = new.clone();
-    faster["intervals"]["probe_ms"] = json!(500);
-    assert!(!same_measurement(&old, &faster));
-    let mut other = new.clone();
-    other["targets"]["internet"] = json!(["9.9.9.9"]);
-    assert!(!same_measurement(&old, &other));
+
+    // (stored, now) pairs. Only a key of the explicit list may be absent in the stored config.
+    let without = |key: &str| {
+        let mut c = old.clone();
+        c["targets"].as_object_mut().unwrap().remove(key).expect("a key of this package");
+        c
+    };
+    let with = |pointer: &str, v: serde_json::Value| {
+        let mut c = old.clone();
+        *c.pointer_mut(pointer).unwrap() = v;
+        c
+    };
+    let mut unknown = old.clone();
+    unknown["targets"]["ping6"] = json!(true);
+    #[rustfmt::skip]
+    let rows: Vec<(&str, serde_json::Value, serde_json::Value, bool)> = vec![
+        ("0.13 meta without targets.ipv6, now the default auto: same session", without("ipv6"), old.clone(), true),
+        ("0.13 meta without targets.ipv6, now ipv6 = off: new session", without("ipv6"), with("/targets/ipv6", json!("off")), false),
+        ("stored without targets.gateway (not in the list): new session", without("gateway"), old.clone(), false),
+        ("stored with a key this package does not know: new session", unknown, old.clone(), false),
+        ("a changed probe interval: new session", old.clone(), with("/intervals/probe_ms", json!(500)), false),
+        ("a changed target: new session", old.clone(), with("/targets/internet", json!(["9.9.9.9"])), false),
+        ("a changed debounce: new session", old.clone(), with("/classify/debounce_s", json!(5.0)), false),
+    ];
+    for (case, stored, now, same) in rows {
+        assert_eq!(same_measurement(&stored, &now), same, "{case}");
+    }
+    // A continued 0.13 session gets no "config changed: targets" note (review 0480 r1 f2).
+    assert_eq!(changed_sections(&without("ipv6"), &old), Vec::<String>::new(), "0.13 meta without targets.ipv6");
 }
 
 /// Waits up to 15 s for `f` to give a value, looking every 50 ms.

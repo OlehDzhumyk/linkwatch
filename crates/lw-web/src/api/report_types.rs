@@ -66,6 +66,9 @@ pub(crate) struct ReportEpisode {
     pub finding: crate::analyze::attribution::Finding,
     /// The core rule "counts as network-caused" (`Episode::is_network_caused`).
     pub network_caused: bool,
+    /// A layer that one path named alone: the router itself is not excluded (ADR 0010;
+    /// `Episode::is_one_path_layer`, task 0261).
+    pub one_path_layer: bool,
     /// A short outage during the monitor's own speed test (`analyze::is_load_provoked`).
     pub load_provoked: bool,
 }

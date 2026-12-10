@@ -204,34 +204,38 @@ pub(super) fn suspect_msg(s: Suspect, explains_s: f64) -> Msg {
 mod tests {
     use super::*;
 
-    /// A reset as `(seconds from the run start, interface, cause)`.
+    /// A reset as `(milliseconds from the run start, interface, cause)`.
     type Reset = (i64, &'static str, HostAlertCause);
 
     #[test]
     fn the_reset_of_a_run_is_the_earliest_one_of_its_interface_from_the_window_start() {
         use HostAlertCause::{Gone, IndexChange};
+        const W: &str = "wlo1";
         let start = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let edge = -HOST_NEAR_BEFORE_S;
-        // (case, resets in any order, the offset and cause that count)
+        let s = |sec: i64| sec * 1000;
+        let edge = s(-HOST_NEAR_BEFORE_S);
+        // (case, resets in any order, the offset in ms and cause that count)
         type Row = (&'static str, Vec<Reset>, Option<(i64, HostAlertCause)>);
-        let rows: [Row; 5] = [
-            ("one before the window, one in it", vec![(edge - 1, "wlo1", Gone), (-2, "wlo1", IndexChange)], Some((-2, IndexChange))),
-            ("exactly at the window start", vec![(edge, "wlo1", Gone), (-2, "wlo1", IndexChange)], Some((edge, Gone))),
-            ("another interface", vec![(-5, "eth0", Gone)], None),
-            ("the earliest, not the first in the list", vec![(40, "wlo1", Gone), (3, "wlo1", IndexChange)], Some((3, IndexChange))),
-            ("too late to be the cause, still the one", vec![(500, "wlo1", Gone)], Some((500, Gone))),
+        let rows: [Row; 6] = [
+            ("one before the window, one in it", vec![(edge - s(1), W, Gone), (s(-2), W, IndexChange)], Some((s(-2), IndexChange))),
+            ("1 ms before the window start", vec![(edge - 1, W, Gone), (s(-2), W, IndexChange)], Some((s(-2), IndexChange))),
+            ("exactly at the window start", vec![(edge, W, Gone), (s(-2), W, IndexChange)], Some((edge, Gone))),
+            ("another interface", vec![(s(-5), "eth0", Gone)], None),
+            ("the earliest, not the first in the list", vec![(s(40), W, Gone), (s(3), W, IndexChange)], Some((s(3), IndexChange))),
+            ("too late to be the cause, still the one", vec![(s(500), W, Gone)], Some((s(500), Gone))),
         ];
         for (case, resets, want) in rows {
             let events: Vec<_> = resets
                 .iter()
-                .map(|&(s, iface, cause)| {
+                .map(|&(ms, iface, cause)| {
                     let alert = HostAlertKind::DriverReset;
                     let ev = EventKind::HostAlert { alert, detail: "d".into(), iface: Some(iface.into()), cause: Some(cause) };
-                    (start + Duration::seconds(s), ev)
+                    (start + Duration::milliseconds(ms), ev)
                 })
                 .collect();
-            let got = DriverReset::first_for_run(events.iter().map(|(t, ev)| (*t, ev)), "wlo1", start);
-            let want = want.map(|(s, cause)| (start + Duration::seconds(s), DriverReset { offset_s: s as f64, cause: Some(cause) }));
+            let got = DriverReset::first_for_run(events.iter().map(|(t, ev)| (*t, ev)), W, start);
+            let want = want
+                .map(|(ms, cause)| (start + Duration::milliseconds(ms), DriverReset { offset_s: ms as f64 / 1000.0, cause: Some(cause) }));
             assert_eq!(got, want, "{case}");
         }
     }

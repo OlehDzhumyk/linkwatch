@@ -5,6 +5,18 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Live canary mark in the web UI (task 0461 UI):** the Now view has one line of the live canary
+  mark (`StatusResponse.canary`), EN and UK; no mark (an older server, or the start check has not
+  ended) and stale data show no line. An outage alert row in the event list adds its mark (for a
+  not healthy mark only the reason; the title already says it); the row tone stays the alert kind. The UK report line of a polluted session no
+  longer repeats "в цьому сеансі".
+- **Web report paths (task 0261 UI):** the availability tile and its "weakest path" note use only
+  paths with a measured tick, as the session list and the support pack do (a configured cable with
+  no link no longer shows 0.00 %). The incident row of a layer that one path named alone says that
+  the router itself is not excluded; new API field `ReportEpisode.one_path_layer`.
+- **Event list words for `rtnl` and `dhcp_lease` (task 0437 item 3):** kernel network messages
+  and DHCP lease events have a short EN and UK line (the change, the lease parts that changed, or
+  why the lease is not seen) instead of the bare kind code; no MAC hash and no lease address.
 - **Canary health mark, live part (task 0461):** the run records each finished start check as `EventKind::Readiness` (next to `Start` when the check already ended); the outage alert has the canary mark of the outage (readiness, a host alert near it, a host stall): not healthy blames no network, in EN and UK; `AlertEntry.canary` and `StatusResponse.canary` (new type `DailyCanary`); the daily summary carries `readiness`, so a day built after retention deleted the start of the run keeps its mark. `linkwatch run` passes the level of the start check to the run; the session loader fills `Report.readiness` (the worst level of the runs in the report; a run without a level is unknown).
 - **Evidence levels (task 0431):** `[evidence] level = "basic" | "diagnose"` and the command
   `linkwatch level` (`diagnose` writes the key and a unit drop-in for the journal group; `deep
@@ -122,7 +134,18 @@ All notable changes to `linkwatch` are documented in this file.
   is skipped, a vendor MAC (an RTL8153 dock, an RTL8156 adapter on an older kernel) is a path.
   `rndis_host` and `ipheth` are still skipped by driver. `linkwatch check` gives one INFO line per
   skipped link (`tethering <name>`, its driver, and the `[[interfaces]]` line that measures it);
-  a link named in the config gets no line.
+  a link named in the config gets no line. An LTE stick in router mode (HiLink type, `cdc_ether`,
+  a vendor MAC) is now a path in auto mode too: it measures a mobile uplink; name the interfaces
+  under `[[interfaces]]` to leave it out.
+- **The pack says when the person must choose the recipient (task 0376):** the readiness of a
+  pack to the provider has `choose_recipient` (true for a Wi-Fi-only, load-only or rogue-DHCP
+  fault, or a measuring host that was not clean). The support dialog reads only this field; it no
+  longer looks for the code `warn_observer_polluted`.
+- **Only a listed key may be missing after an upgrade (task 0480, E5):** the session choice no
+  longer fills every missing measurement key with the default of the new package. A key of the
+  explicit list (today `[targets] ipv6`, added after 0.13.0; its absence equals `auto`) may be
+  missing in the stored configuration; any other missing or unknown key, `ipv6 = "off"` against
+  an old session, or a changed value opens a new session.
 - **An upgrade that adds a measurement setting continues the session (task 0465, E5):** the
   session choice compares the stored configuration with the defaults of this package filled in,
   so a new key with its default (as `[targets] ipv6`) no longer opens a new session after the

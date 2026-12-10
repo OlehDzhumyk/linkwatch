@@ -83,11 +83,11 @@ Two goals for every row:
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
-| E1 | Panic in a task | supervisor restarts the task after a bounded, doubling backoff (1 s, 2 s, ... 60 s), `task_restart` event | tested (run: restart events; gaps at least 1 s and 1.9 s, lower bounds only) |
+| E1 | Panic in a task | supervisor restarts the task after a bounded, doubling backoff (1 s, 2 s, ... 60 s), `task_restart` event | tested (run: restart events; first gap at least 0.9 s, second gap at least 1.9 s and not shorter than the first; lower bounds only) |
 | E2 | Tick loop hangs | watchdog not fed → systemd restarts | tested (run) |
 | E3 | Web port in use | monitor continues without UI | tested (wire) |
 | E4 | Bad config | refuse to start with the exact field | tested |
-| E5 | Upgrade of the package during a session | same session continues after restart; a key that the new package writes with its default into a measurement section is no change | tested (run: a changed speed setting; an old meta.json without `targets.ipv6`; a changed target opens a new session) |
+| E5 | Upgrade of the package during a session | same session continues after restart; a stored config may miss only a key of the explicit list (`MAY_BE_ABSENT`, today `targets.ipv6`, absent equals `auto`); any other missing, unknown or changed measurement key opens a new session | tested (run: a changed speed setting; an old meta.json without `targets.ipv6`; a changed target opens a new session. unit: `ipv6 = off` with an old meta.json, a missing key not in the list, an unknown key, a changed value each open a new session) |
 | E6 | Interface renamed / USB adapter re-plugged | link reads `present=false`, recovers by name | tested (run) |
 
 ## F. Web UI and security
@@ -98,9 +98,9 @@ Two goals for every row:
 | F2 | Hostile SSID text (`<script>` etc.) | rendered as text only (`textContent`, never `innerHTML`) | tested (web) |
 | F3 | Path traversal via session id | ids validated against `[A-Za-z0-9_.-]` and existing `meta.json` | tested (web) |
 | F4 | Many SSE clients / slow clients | bounded (16 streams, then 503); a slow client skips records (`event: lagged`), the others keep their feed | tested (web) |
-| F5 | SSE live stream disconnects or stalls | Header connection dot switches to reconnecting with exponential backoff; stale-data badge shown after 2× refresh interval (60 s) without fresh data | handled |
-| F6 | Report / compare / history API fails (500 / 401 / 429) | Inline error banner with retry button or clear auth/rate-limit message; UI never stays stuck on loading | handled |
-| F7 | Narrow phone screen (390 px) & live EN ↔ UK language switching | Zero horizontal overflow (`scrollWidth === innerWidth`), dynamic panels & open selections re-render in place without losing state | handled |
+| F5 | SSE live stream disconnects or stalls | Header connection dot switches to reconnecting; the page connects again after 1, 2, 4 … s (at most 30 s, back to 1 s after an open feed); stale-data badge after 60 s without fresh data | tested (web UI) |
+| F6 | Report / minutes (history) / compare API fails (500 / 401 / 429) | Inline error with a retry button, never stuck on loading; a 401 opens the sign-in page (task 0440). The test covers the report and the minutes; the compare panel uses the same error row | tested (web UI) |
+| F7 | Narrow phone screen (390 px) & live EN ↔ UK language switching | Views render again in place in the new language; the chosen session, the event filter and open sections stay. Zero horizontal overflow at 390 px needs a browser: checked by hand, not by the test | tested (web UI, language switch) |
 
 ## How to test what is not tested yet
 

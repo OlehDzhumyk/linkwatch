@@ -54,7 +54,7 @@ network change opens takes the readiness of a check that ran on the earlier netw
 
 ## Moved out
 
-- f7: the doc of `Report.readiness` (crates/lw-core/src/analyze/mod.rs:430) says who fills it. Moved to the UI batch (coordinator, brief b3).
+- f7: the doc of `Report.readiness` (crates/lw-core/src/analyze/mod.rs:430) says who fills it. Done in the UI batch (t3/w87-ui, merged d08046f4).
 - f4 (optional, XS): `remember` reads the missing days again when its entry is new. Not done in batch 3: the daily builds are serial, so the race cannot occur now. A follow-up.
 
 ## How to check

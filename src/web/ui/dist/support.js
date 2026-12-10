@@ -56,14 +56,6 @@ function updateDownloadLinks() {
     byId("sup-dl-md", HTMLAnchorElement).href = supportReportUrl(targetSessions, opts, "md");
     byId("sup-dl-html", HTMLAnchorElement).href = supportReportUrl(targetSessions, opts, "html");
 }
-/**
- * The pack says that the provider is the wrong recipient: it redirects a local fault (Wi-Fi only,
- * load only, rogue DHCP) or warns that the measuring host was not clean. Then the dialog warns
- * first and lets the person choose (task 0279); the rules are in `pack_rules`, not here.
- */
-function warnFirst(pack) {
-    return pack.readiness.do_not_file_isp_line_ticket || pack.readiness.warning_codes.includes("warn_observer_polluted");
-}
 /** Copy and download need a chosen recipient; without one they are off. */
 function setExportsEnabled(on) {
     byId("sup-copy", HTMLButtonElement).disabled = !on;
@@ -77,9 +69,12 @@ function setExportsEnabled(on) {
         }
     }
 }
+/** Shows a pack. With no audience chosen yet, the pack says when the person must choose first
+ * (`readiness.choose_recipient`, `pack_rules::readiness`, tasks 0279, 0376): then the dialog warns
+ * first and preselects no recipient. The dialog holds no rule of its own. */
 function renderPack(pack) {
     const sel = byId("sup-audience", HTMLSelectElement);
-    const choose = sel.value === "" && warnFirst(pack);
+    const choose = sel.value === "" && pack.readiness.choose_recipient;
     if (sel.value === "" && !choose)
         sel.value = pack.audience;
     const [rTxt, rTone] = readinessPill(pack.readiness.level);

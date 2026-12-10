@@ -18,26 +18,58 @@ const CONTINUE_WITHIN_S: i64 = 12 * 3600;
 const MEASUREMENT_KEYS: [&str; 7] =
     ["/interfaces", "/targets", "/intervals/probe_ms", "/intervals/probe_timeout_ms", "/intervals/dns_s", "/intervals/tcp_s", "/classify"];
 
-/// True when two stored configurations measure the same way (see [`MEASUREMENT_KEYS`]). Both are
-/// compared with the defaults of this package filled in (task 0465, E5): a key that a new package
-/// writes with its default into a measurement section (as `targets.ipv6`) is no change.
-pub(crate) fn same_measurement(a: &serde_json::Value, b: &serde_json::Value) -> bool {
-    let (a, b) = (with_defaults(a), with_defaults(b));
-    MEASUREMENT_KEYS.iter().all(|k| a.pointer(k) == b.pointer(k))
+/// A measurement key that a stored configuration may miss: a later package added it, and a
+/// stored configuration without it measured as `equals` does (task 0480). Every other key is in each
+/// stored configuration: `config_json` writes every field, and each measured struct denies unknown
+/// fields. So a stored configuration without any other key, or with a key this package does not
+/// know, measured another way: it opens a new session.
+struct MayBeAbsent {
+    /// JSON pointer, inside one of [`MEASUREMENT_KEYS`].
+    pointer: &'static str,
+    /// The release after which a package writes the key.
+    #[cfg_attr(not(test), expect(dead_code, reason = "a record for people; the list test reads it"))]
+    since: &'static str,
+    /// The value (JSON text) that a stored configuration without the key equals.
+    equals: &'static str,
 }
 
-/// The measurement sections of a stored configuration, read as this package reads a config file
-/// (a missing key takes its default) and written again. A configuration that this package cannot
-/// read (a key it does not know) stays as it is.
-fn with_defaults(stored: &serde_json::Value) -> serde_json::Value {
-    let Some(all) = stored.as_object() else { return stored.clone() };
-    let measured = |k: &str| MEASUREMENT_KEYS.iter().any(|m| m.split('/').nth(1) == Some(k));
-    let sections = all.iter().filter(|(k, _)| measured(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
-    serde_json::from_value::<Config>(serde_json::Value::Object(sections)).map(|c| crate::config_json(&c)).unwrap_or_else(|_| stored.clone())
+/// The keys added to a measurement section since v0.11.0. A new key in such a section either
+/// gets a row here, with the value its absence equals, or its task names the new session.
+const MAY_BE_ABSENT: [MayBeAbsent; 1] = [
+    // 0.13 sent no IPv6 probe. Until task 0462 this package records no IPv6 result in a sample, so
+    // `auto` (the default) measures the same samples. Task 0462 must change this row to "off"
+    // (an old session then ends at the upgrade) or name why `auto` still equals it.
+    MayBeAbsent { pointer: "/targets/ipv6", since: "after 0.13.0 (task 0228)", equals: "\"auto\"" },
+];
+
+/// True when the session with the `stored` configuration may continue under the configuration of
+/// `now`: each of [`MEASUREMENT_KEYS`] is equal. A key of [`MAY_BE_ABSENT`] that `stored` misses
+/// takes the value its absence equals; no other key is filled in (task 0480, E5).
+pub(crate) fn same_measurement(stored: &serde_json::Value, now: &serde_json::Value) -> bool {
+    let stored = with_absent_keys(stored);
+    MEASUREMENT_KEYS.iter().all(|k| stored.pointer(k) == now.pointer(k))
 }
 
-/// Top-level configuration sections that differ (for the note in a continued session).
+/// `stored` with each missing key of [`MAY_BE_ABSENT`] set, when its section is there.
+fn with_absent_keys(stored: &serde_json::Value) -> serde_json::Value {
+    let mut out = stored.clone();
+    for key in &MAY_BE_ABSENT {
+        let Some((section, name)) = key.pointer.rsplit_once('/') else { continue };
+        if let Some(obj) = out.pointer_mut(section).and_then(serde_json::Value::as_object_mut)
+            && !obj.contains_key(name)
+            && let Ok(v) = serde_json::from_str(key.equals)
+        {
+            obj.insert(name.to_string(), v);
+        }
+    }
+    out
+}
+
+/// Top-level configuration sections that differ (for the note in a continued session). A key of
+/// [`MAY_BE_ABSENT`] that `old` misses takes the value its absence equals, as in
+/// [`same_measurement`]: a later package that added it changed no section (review 0480 r1 f2).
 pub(crate) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value) -> Vec<String> {
+    let old = with_absent_keys(old);
     let (Some(o), Some(n)) = (old.as_object(), new.as_object()) else { return Vec::new() };
     let mut keys: Vec<String> = o.keys().chain(n.keys()).filter(|k| o.get(*k) != n.get(*k)).cloned().collect();
     keys.sort();

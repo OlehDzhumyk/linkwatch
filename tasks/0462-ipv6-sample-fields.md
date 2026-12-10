@@ -14,6 +14,8 @@ Split from 0228 on 2026-12-09 (worker w60 blocked report): ADR 0012 adds 5 field
 
 ## Done when
 
+- [ ] 0480 r1 f1 (session choice): the new sample keys of this task (`internet6`, `tcp6`, any IPv6 config key) are NOT in `MAY_BE_ABSENT` (crates/lw-run/src/session_choice.rs); a session stored before this task does not continue under IPv6 probing. Fix the row comment at session_choice.rs:39 to say this.
+
 - [ ] Choose: IPv6 fields in one struct with `#[serde(flatten)]` (1 line per literal) or direct fields; measure the read cost of a 2-day, 2-path session for the chosen form on the CI host and write it here.
 - [ ] Every literal gets the new fields; JSON names as ADR 0012; old sessions read (fields absent); `session-fields.txt` appended.
 - [ ] The tick runs the 0228 probes per path with own timeouts and never delays the IPv4 tick (test).

@@ -468,3 +468,41 @@ fn report_episodes_carry_the_network_and_load_flags_of_the_core_rule() {
         assert_eq!(sent["load_provoked"], serde_json::json!(load_provoked), "{name}: load_provoked");
     }
 }
+
+/// Task 0261 UI: the web report row of a layer that one path named alone says that the router
+/// itself is not excluded, as the Markdown report and the support pack do; the API sends the core
+/// rule (`Episode::is_one_path_layer`), so the UI decides nothing.
+#[test]
+fn report_episodes_carry_the_one_path_layer_of_the_core_rule() {
+    use crate::analyze::attribution::Attribution::{self, Inconclusive, Network};
+
+    let d = tempfile::tempdir().unwrap();
+    let mut s = SynthSession::create(d.path(), &synth::meta("S", base()), base()).unwrap();
+    write(&mut s, 0, 200);
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let mut rep = analyze_session_raw(&dir).unwrap();
+    let real = rep.episodes[0].clone();
+    // (name, one path, attribution, cause, one_path_layer)
+    let rows: [(&str, bool, Attribution, Verdict, bool); 5] = [
+        ("one path, line", true, Network, Verdict::LineProblem, true),
+        ("one path, DNS", true, Network, Verdict::Dns, true),
+        ("two paths, line", false, Network, Verdict::LineProblem, false),
+        ("one path, inconclusive", true, Inconclusive, Verdict::LineProblem, false),
+        ("one path, Wi-Fi", true, Network, Verdict::WifiProblem, false),
+    ];
+    for (name, one_path, attribution, cause, want) in rows {
+        let mut ep = crate::analyze::Episode {
+            origin: crate::model::IncidentOrigin::Network,
+            speedtest_active: false,
+            duration_s: 10.0,
+            one_path,
+            cause,
+            ..real.clone()
+        };
+        ep.finding.attribution = attribution;
+        rep.episodes = vec![ep];
+        let sent = serde_json::to_value(&report_episodes(&rep)[0]).unwrap();
+        assert_eq!(sent["one_path_layer"], serde_json::json!(want), "{name}");
+    }
+}
