@@ -194,6 +194,7 @@ pub fn err_code(e: &io::Error, fallback: &'static str) -> &'static str {
         Some(libc::EPERM | libc::EACCES) => "permission",
         Some(libc::ECONNREFUSED) => "refused",
         Some(libc::EADDRNOTAVAIL) => "no_addr",
+        Some(libc::EMFILE | libc::ENFILE) => FD_LIMIT,
         _ => fallback,
     }
 }
