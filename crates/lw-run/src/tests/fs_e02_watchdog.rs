@@ -55,3 +55,53 @@ async fn fs_e02_the_watchdog_is_fed_only_while_the_tick_loop_and_the_store_are_a
     assert!(!ctx.store.writer_alive(), "the writer must be stopped");
     assert_eq!(feeds_in_one_round(ctx, &stop).await, 0, "a dead store writer must not feed the watchdog");
 }
+
+/// What `heartbeat_loop` did in `secs` of paused time: the 10 s windows without a feed, and the
+/// heartbeat records it wrote. `stalled`: the tick loop made its last tick a minute ago.
+async fn run_for(heartbeat_s: u64, secs: u64, stalled: bool) -> (Vec<u64>, usize) {
+    let d = tempfile::tempdir().unwrap();
+    let mut cfg = Config::default();
+    cfg.intervals.heartbeat_s = heartbeat_s;
+    let (ctx, stop) = ctx_on(d.path(), &["lo"], cfg).await;
+    let last = if stalled { mono_ns() - STALL_NS } else { mono_ns() };
+    ctx.last_tick_mono.store(last, Ordering::Relaxed);
+    FEEDS.with(|n| n.set(0));
+    tokio::time::pause();
+    let run = tokio::spawn(heartbeat_loop(ctx.clone()));
+    let mut unfed = Vec::new();
+    for w in 0..secs / FEED_WINDOW_S {
+        let before = FEEDS.with(Cell::get);
+        tokio::time::sleep(Duration::from_secs(FEED_WINDOW_S)).await;
+        if FEEDS.with(Cell::get) == before {
+            unfed.push(w * FEED_WINDOW_S);
+        }
+    }
+    stop.send(true).unwrap();
+    run.await.unwrap().unwrap();
+    tokio::time::resume();
+    (*ctx.store).clone().close(serde_json::json!({})).await.unwrap();
+    let dir = d.path().join("facts");
+    let beats = Stream::ALL.iter().flat_map(|s| store::read::iter(&dir, *s)).filter(|e| matches!(e.rec, Record::Heartbeat { .. })).count();
+    (unfed, beats)
+}
+
+/// A window in which the watchdog must be fed at least once: a third of `WatchdogSec=30`
+/// (deploy/linkwatch.service), so two late feeds still do not restart the monitor.
+const FEED_WINDOW_S: u64 = 10;
+
+/// Task 0497 f1 (arch review B): `heartbeat_s` may be 1..=60, but the watchdog was fed once per
+/// `heartbeat_s`. With 40 or 60 systemd killed a healthy monitor every ~33 s. The feed now has its
+/// own timer; `heartbeat_s` sets only the heartbeat records.
+#[tokio::test]
+async fn fs_e02_the_watchdog_is_fed_every_10_s_whatever_heartbeat_s_is() {
+    const SECS: u64 = 60;
+    for heartbeat_s in [1, 30, 60] {
+        let (unfed, beats) = run_for(heartbeat_s, SECS, false).await;
+        assert_eq!(unfed, Vec::<u64>::new(), "heartbeat_s = {heartbeat_s}: 10 s windows (start s) without a feed");
+        let want = SECS / heartbeat_s;
+        assert!((want..=want + 1).contains(&(beats as u64)), "heartbeat_s = {heartbeat_s}: {beats} heartbeats in {SECS} s");
+    }
+    // Hard case: the tick loop hangs with heartbeat_s 60: no feed at all, systemd restarts it.
+    let (unfed, _) = run_for(60, SECS, true).await;
+    assert_eq!(unfed.len() as u64, SECS / FEED_WINDOW_S, "a hung tick loop fed the watchdog");
+}

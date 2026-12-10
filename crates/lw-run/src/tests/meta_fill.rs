@@ -77,3 +77,36 @@ async fn a_continued_session_gets_its_targets_and_keeps_every_other_field() {
     m.run.await.unwrap().unwrap();
     assert_eq!(without_targets(new), old);
 }
+
+/// Task 0497 f3 (arch review B): `meta.json` kept `[web] token`, `alerts.bearer_token`, the ntfy
+/// topic and `router.nvd_api_key` in clear text, and a session folder sent for a bug report sent
+/// them. A run with each secret planted writes a `meta.json` that holds none of them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn meta_json_holds_no_secret_of_the_config() {
+    const SECRETS: [&str; 4] = ["PLANTED_WEB", "PLANTED_BEARER", "https://ntfy.invalid/PLANTED_TOPIC", "PLANTED_NVD"];
+    let d = tempfile::tempdir().unwrap();
+    let mut cfg = test_config(d.path());
+    cfg.web.token = Some(SECRETS[0].into());
+    cfg.alerts.bearer_token = Some(SECRETS[1].into());
+    cfg.alerts.webhook_url = Some(SECRETS[2].into());
+    cfg.router.nvd_api_key = Some(SECRETS[3].into());
+    let cfg = Arc::new(cfg);
+    let p = Arc::new(Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new()));
+    let (_ctl, mut ctl_rx) = control::channel();
+    let (stop, mut stop_rx) = mpsc::channel(1);
+    let pp = p.clone();
+    let run = tokio::spawn(async move { session_loop(&pp, SessionRequest::default(), false, &mut stop_rx, &mut ctl_rx).await });
+    let session = wait_session(&p.live, None).await.session;
+    stop.send("test").await.unwrap();
+    run.await.unwrap().unwrap();
+
+    let meta = std::fs::read_to_string(d.path().join(&session).join("meta.json")).unwrap();
+    for secret in SECRETS {
+        assert!(!meta.contains(secret), "meta.json holds a secret of the config");
+    }
+    assert_eq!(read_meta(&d.path().join(&session).join("meta.json")).unwrap()["config"]["web"]["token"], "<hidden>");
+
+    // Hard case: a config with no secrets is stored as it is.
+    let plain = test_config(d.path());
+    assert_eq!(config_json(&plain), serde_json::to_value(&plain).unwrap());
+}
