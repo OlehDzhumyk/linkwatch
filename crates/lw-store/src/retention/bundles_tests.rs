@@ -20,9 +20,15 @@ fn day(session: &str, n: u64, bytes: u64) -> Day {
     Day { session: session.into(), day: d(n), disk: bytes, budget: bytes, claimed: false, session_last: last }
 }
 
-/// A bundle `key` of the session `old`, `age` days before today.
+/// A bundle `key` of the session `old`, `age` days before today, written on its onset day.
 fn bundle(key: &str, age: u64, bytes: u64, read: bool, network: bool) -> Bundle {
-    Bundle { session: "old".into(), key: key.into(), day: d(TODAY - age), bytes, read, kept_first: network }
+    let day = d(TODAY - age);
+    Bundle { session: "old".into(), key: key.into(), day, written: Some(day), bytes, read, kept_first: network }
+}
+
+/// `b`, written `age` days before today (an outage that ended later than its onset day).
+fn written(b: Bundle, age: u64) -> Bundle {
+    Bundle { written: Some(d(TODAY - age)), ..b }
 }
 
 struct Row {
@@ -37,6 +43,12 @@ struct Row {
     want: Vec<(&'static str, RetentionRule)>,
     waits: bool,
     over: Option<u64>,
+}
+
+impl Row {
+    fn want_only(self, want: Vec<(&'static str, RetentionRule)>) -> Row {
+        Row { want, ..self }
+    }
 }
 
 fn base(name: &'static str, cfg: Retention, bundles: Vec<Bundle>) -> Row {
@@ -176,6 +188,33 @@ fn size_rows() -> Vec<Row> {
             )
         },
         Row {
+            days: vec![day("live", TODAY, 40)],
+            over: Some(80),
+            ..base(
+                "budget: a bundle with onset 2 days ago, written today or yesterday, stays (review 0326 r3 f3)",
+                budget(10),
+                vec![
+                    written(bundle("u2", 2, 20, false, false), 0),
+                    written(bundle("r9", 9, 20, true, false), 1),
+                    bundle("r2", 2, 20, true, false),
+                ],
+            )
+            .want_only(vec![("r2", Budget)])
+        },
+        base(
+            "share: a read bundle written today stays (review 0326 r3 f3)",
+            Retention { max_bytes: 1000 * MIB, bundle_share_pct: 10, ..Retention::default() },
+            vec![written(bundle("r30", 30, 90 * MIB, true, false), 0), written(bundle("r20", 20, 90 * MIB, true, false), 0)],
+        ),
+        Row {
+            free: Some(0),
+            ..base(
+                "free space: a read bundle written today stays (review 0326 r3 f3)",
+                big(),
+                vec![written(bundle("r", 100, MIB, true, false), 0)],
+            )
+        },
+        Row {
             free: Some(0),
             ..base(
                 "free space: with only unread bundles nothing goes",
@@ -218,4 +257,34 @@ fn check(row: &Row) {
     assert_eq!(days, want_days, "days: {}", row.name);
     assert_eq!(p.bundle_age_waits, row.waits, "waits: {}", row.name);
     assert_eq!(p.over_budget_bytes, row.over, "over budget: {}", row.name);
+}
+
+/// Review 0326 r3 f4: `index.json`, the `read/` marks and a head file count in the retention total
+/// as other bytes; a written bundle counts as a bundle, once.
+#[test]
+fn the_other_files_of_evidence_count_in_the_total() {
+    use crate::evidence::{Trigger, index, mark_read};
+    use chrono::TimeZone;
+    let d = tempfile::tempdir().unwrap();
+    let s = d.path().join("live");
+    crate::evidence::make_dirs(&s).unwrap();
+    let onset = chrono::Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap();
+    let t = Trigger { kind: EvidenceKind::Outage, onset, end: onset, paths: vec![], network_caused: Some(true), live: None };
+    let written = index::Outcome::Written { bytes: 100, over_target: false };
+    let key = index::update(&s, |i| {
+        let k = index::add_pending(i, &s, &t);
+        index::finish(i, &k, &written, onset);
+        k
+    })
+    .unwrap();
+    let ev = s.join(EVIDENCE_DIR);
+    fs::write(ev.join(format!("{key}.json.gz")), vec![b'x'; 100]).unwrap();
+    mark_read(&s, &key).unwrap();
+    fs::write(ev.join("outage-20260602T000000Z.head.json.gz"), vec![b'h'; 30]).unwrap();
+    let len = |p: PathBuf| fs::metadata(p).unwrap().len();
+    let marks: u64 = fs::read_dir(ev.join(crate::evidence::READ_DIR)).unwrap().flatten().map(|e| len(e.path())).sum();
+    let found = list(d.path());
+    assert_eq!(found.bundles.iter().map(|b| b.bytes).collect::<Vec<_>>(), [100]);
+    assert!(len(ev.join("index.json")) > 0);
+    assert_eq!(found.other_bytes, len(ev.join("index.json")) + marks + 30);
 }

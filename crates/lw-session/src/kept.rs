@@ -193,3 +193,7 @@ fn over_budget(ev: &RetentionEvent) -> Option<Msg> {
         mib = format!("{:.0}", (bytes as f64 / (1024.0 * 1024.0)).ceil()),
     ))
 }
+
+#[cfg(test)]
+#[path = "kept_tests.rs"]
+mod tests;

@@ -141,7 +141,7 @@ mod tests {
             stop_tx.send(true).unwrap();
             changed.expect("a change of the carrier counter")
         };
-        let (done, changed) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop), observe);
+        let (done, changed) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop, &AtomicU64::new(0)), observe);
         done.unwrap();
         assert_eq!(changed.links[0].carrier_changes, Some(2));
         handle.close(serde_json::Value::Null).await.unwrap();
@@ -194,11 +194,41 @@ mod tests {
             stop_tx.send(true).unwrap();
             first
         };
-        let (done, first) = tokio::join!(record(reads, Duration::from_millis(20), &handle, stop), observe);
+        let (done, first) = tokio::join!(record(reads, Duration::from_millis(20), &handle, stop, &AtomicU64::new(0)), observe);
         done.unwrap();
         assert_eq!(first, RunCounters { not_seen: vec!["read_timeout".into()], ..Default::default() });
         drop(release);
         handle.close(serde_json::Value::Null).await.unwrap();
+    }
+
+    /// Review 0226 f4 (spec §2.5): the trace requests that the full queue dropped are in the next
+    /// stored counters line, read back from the session; the line after it has none.
+    #[tokio::test]
+    async fn a_dropped_trace_request_is_in_the_session() {
+        static NOT_STORED: AtomicU64 = AtomicU64::new(0);
+        let data = tempfile::tempdir().unwrap();
+        let (handle, mut written) = open(data.path()).await;
+        let (stop_tx, stop) = watch::channel(false);
+        NOT_STORED.store(2, Ordering::Relaxed);
+        let reads = reader(RunCounters::default, Duration::from_millis(20)).unwrap();
+        let observe = async {
+            let first = written.recv().await.unwrap();
+            let second = written.recv().await.unwrap();
+            stop_tx.send(true).unwrap();
+            (first.host.trace_dropped, second.host.trace_dropped)
+        };
+        let (done, seen) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop, &NOT_STORED), observe);
+        done.unwrap();
+        assert_eq!(seen, (Some(2), None));
+        handle.close(serde_json::Value::Null).await.unwrap();
+        let stored: Vec<Option<u64>> = store::read::iter(&data.path().join("s"), Stream::Host)
+            .filter_map(|e| match e.rec {
+                Record::Counters(c) => Some(c.host.trace_dropped),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(stored.first(), Some(&Some(2)), "read back from the session: {stored:?}");
+        assert!(stored.iter().skip(1).all(Option::is_none), "{stored:?}");
     }
 
     /// The cost of one hour of reads on this host with two paths, as stored lines.

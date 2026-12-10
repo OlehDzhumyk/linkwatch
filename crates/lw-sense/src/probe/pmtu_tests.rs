@@ -12,16 +12,21 @@ struct Path {
     sent: Vec<u16>,
     slept: Duration,
     cancel_after: Option<usize>,
+    /// The echo with this number (from 1) gets a socket error.
+    fail_at: Option<usize>,
 }
 
 impl Path {
     fn new(mtu: u16) -> Self {
-        Self { mtu, local_mtu: 1500, frag: false, sent: Vec::new(), slept: Duration::ZERO, cancel_after: None }
+        Self { mtu, local_mtu: 1500, frag: false, sent: Vec::new(), slept: Duration::ZERO, cancel_after: None, fail_at: None }
     }
 }
 
 impl PmtuIo for Path {
     async fn echo(&mut self, size: u16) -> PmtuEcho {
+        if self.fail_at == Some(self.sent.len() + 1) {
+            return PmtuEcho::Failed("permission");
+        }
         if size > self.local_mtu {
             return PmtuEcho::LocalEmsgsize;
         }
@@ -42,9 +47,13 @@ impl PmtuIo for Path {
     }
 }
 
-fn run(p: &mut Path) -> Vec<PmtuSize> {
+fn outcome(p: &mut Path) -> PmtuOutcome {
     let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
     rt.block_on(sizes(p))
+}
+
+fn run(p: &mut Path) -> Vec<PmtuSize> {
+    outcome(p).sizes
 }
 
 fn rows(r: &[PmtuSize]) -> Vec<(u16, u8, u8, bool, Option<u16>)> {
@@ -112,6 +121,25 @@ fn a_cancel_ends_the_probe() {
     assert_eq!(rows(&r), vec![(1500, 3, 0, false, None), (1492, 1, 0, false, None)]);
 }
 
+/// Review 0226 f5: a socket error (no permission for the ping socket) ends the probe and names its
+/// code, so an empty `sizes` list says why. A cancel or a full probe has no code.
+#[test]
+fn a_socket_error_names_its_code() {
+    let mut p = Path::new(1500);
+    p.fail_at = Some(1);
+    let out = outcome(&mut p);
+    assert_eq!((out.sizes, out.error), (vec![], Some("permission")), "an error at the first send");
+    let mut p = Path::new(0);
+    p.fail_at = Some(5);
+    let out = outcome(&mut p);
+    assert_eq!(rows(&out.sizes), vec![(1500, 3, 0, false, None), (1492, 1, 0, false, None)]);
+    assert_eq!(out.error, Some("permission"), "an error after some rows");
+    let mut p = Path::new(0);
+    p.cancel_after = Some(4);
+    assert_eq!(outcome(&mut p).error, None, "a cancel is not a socket error");
+    assert_eq!(outcome(&mut Path::new(1500)).error, None);
+}
+
 /// The stored event has no decision (spec §9 item 2): no `black_hole` key in its JSON.
 #[test]
 fn the_event_has_no_decision_field() {
@@ -120,6 +148,7 @@ fn the_event_has_no_decision_field() {
         trigger: crate::model::PmtuTrigger::DeepStart,
         target_role: crate::model::PmtuRole::Internet,
         sizes: run(&mut Path::new(1492)),
+        error: None,
     };
     let text = serde_json::to_string(&ev).unwrap();
     assert!(!text.contains("black_hole"), "{text}");

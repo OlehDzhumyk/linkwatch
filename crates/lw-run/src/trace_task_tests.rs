@@ -2,21 +2,23 @@
 //! runs one request at a time, and a request that waited past the end of `deep` does not run.
 
 use super::*;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicU64, AtomicUsize};
 
 fn req(iface: &str) -> TraceRequest {
     TraceRequest { iface: iface.into(), job: TraceJob::Trace { trigger: TraceTrigger::Baseline, onset: None, state: None } }
 }
 
 /// Spec §7 "channel full": the request is dropped, `trace_dropped` + 1, no retry. `offer` is not
-/// async: the tick loop cannot wait on it.
+/// async: the tick loop cannot wait on it. The count also goes to the next counters line (review
+/// 0226 f4).
 #[test]
 fn a_full_queue_drops_and_counts() {
+    static NOT_STORED: AtomicU64 = AtomicU64::new(0);
     let (tx, _rx) = mpsc::channel(TRACE_QUEUE);
-    let mut q = TraceQueue::new(tx);
+    let mut q = TraceQueue::counting(tx, &NOT_STORED);
     let took: Vec<bool> = (0..6).map(|i| q.offer(req(&format!("p{i}")))).collect();
     assert_eq!(took, [true, true, true, true, false, false]);
-    assert_eq!(q.dropped, 2);
+    assert_eq!((q.dropped, NOT_STORED.load(Ordering::Relaxed)), (2, 2), "the log count and the count for the session");
     assert!(!q.closed());
 }
 
@@ -81,11 +83,26 @@ async fn the_gate_skips_after_deep_and_stops_on_a_stop() {
 
 #[test]
 fn the_event_holds_the_outcome() {
-    let out = trace::TraceOutcome { stop: TraceStop::Silent, duration_ms: 4100, hops: vec![], packets: 15 };
+    let out = trace::TraceOutcome { stop: TraceStop::Silent, duration_ms: 4100, hops: vec![], packets: 15, error: None };
     let at = chrono::Utc::now();
     let ev = trace_event("eth0".into(), TraceTrigger::Incident, Some(at), Some(PathState::WanDown), Ipv4Addr::new(9, 9, 9, 9), out);
     assert_eq!((ev.stop, ev.duration_ms, ev.onset, ev.state), (TraceStop::Silent, 4100, Some(at), Some(PathState::WanDown)));
     let line = serde_json::to_value(EventKind::PathTrace(ev)).unwrap();
     assert_eq!(line["kind"], "path_trace");
     assert_eq!(line["trigger"], "incident");
+}
+
+/// Review 0226 f5: the PMTU event after a socket error names the code, so an empty `sizes` list
+/// says why; without an error the line has no `error` key.
+#[test]
+fn a_pmtu_event_after_a_socket_error_names_the_reason() {
+    let line = |error| {
+        let out = pmtu::PmtuOutcome { sizes: vec![], error };
+        serde_json::to_value(EventKind::Pmtu(pmtu_event("eth0".into(), PmtuTrigger::DeepStart, PmtuRole::Gateway, out))).unwrap()
+    };
+    let failed = line(Some("permission"));
+    assert_eq!((failed["kind"].as_str(), failed["error"].as_str()), (Some("pmtu"), Some("permission")), "{failed}");
+    assert_eq!(failed["sizes"], serde_json::json!([]));
+    let ok = line(None);
+    assert!(ok.get("error").is_none(), "{ok}");
 }
