@@ -13,10 +13,12 @@ use std::path::Path;
 const NAME: &str = "evidence level";
 
 /// What the item reads: the running session (None: linkwatch is not running) and its last level
-/// event (None: none yet), and whether the drop-in of `diagnose` is present.
+/// event (None: none yet), whether the drop-in of `diagnose` is present, and whether the check
+/// runs inside the service at its start (its own session has no heartbeat yet: review r1 f3).
 pub(crate) struct Seen {
     pub live: Option<Option<EvidenceLevelEvent>>,
     pub dropin: bool,
+    pub in_service: bool,
 }
 
 /// The item of `cfg` on this host now.
@@ -24,7 +26,7 @@ pub(crate) fn item_now(cfg: &Config) -> Item {
     let now = chrono::Utc::now();
     let live = lw_run::level_task::live_session_dir(&cfg.data_dir, now, cfg.intervals.heartbeat_s)
         .map(|dir| lw_run::level_task::last_level_event(&dir));
-    let seen = Seen { live, dropin: Path::new(DROPIN_PATH).exists() };
+    let seen = Seen { live, dropin: Path::new(DROPIN_PATH).exists(), in_service: crate::start::in_service() };
     item_of(cfg.evidence.level, &seen, &|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
 }
 
@@ -32,6 +34,10 @@ pub(crate) fn item_now(cfg: &Config) -> Item {
 pub(crate) fn item_of(configured: EvidenceLevel, seen: &Seen, local: &dyn Fn(chrono::DateTime<chrono::Utc>) -> String) -> Item {
     if seen.dropin && configured == EvidenceLevel::Basic {
         return item(Level::Warn, "evidence", "journal group present, level basic", Some("sudo linkwatch level basic"));
+    }
+    // The service records its own level as an event; a session found now is not yet its own.
+    if seen.in_service {
+        return item(Level::Info, NAME, format!("{}: this run records the level in force in its events", configured.as_str()), None);
     }
     let Some(live) = &seen.live else {
         return item(Level::Warn, NAME, format!("{}: not known, linkwatch is not running", configured.as_str()), None);
@@ -68,7 +74,7 @@ mod tests {
     }
 
     fn line(configured: EvidenceLevel, live: Option<Option<EvidenceLevelEvent>>, dropin: bool) -> String {
-        let i = item_of(configured, &Seen { live, dropin }, &|_| "LOCAL".into());
+        let i = item_of(configured, &Seen { live, dropin, in_service: false }, &|_| "LOCAL".into());
         assert_ne!(i.level, Level::Fail, "the item is never FAIL");
         assert_eq!(i.code, "", "the item is not a readiness code");
         let tag = match i.level {
