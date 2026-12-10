@@ -140,7 +140,7 @@ pub(super) fn share(i: &Input, gone: &mut [bool], out: &mut Plan) {
     if i.cfg.max_bytes == 0 {
         return;
     }
-    let cap = i.cfg.max_bytes / 100 * u64::from(i.cfg.bundle_share_pct);
+    let cap = u64::try_from(u128::from(i.cfg.max_bytes) * u128::from(i.cfg.bundle_share_pct) / 100).unwrap_or(u64::MAX);
     let mut total = left(i, gone);
     for k in order(i, gone).into_iter().filter(|&k| i.bundles[k].read) {
         if total <= cap {

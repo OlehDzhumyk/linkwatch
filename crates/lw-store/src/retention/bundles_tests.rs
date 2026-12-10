@@ -63,8 +63,9 @@ fn big() -> Retention {
     budget(1 << 50)
 }
 
+/// A budget with a bundle share of 50 %, so that the share rule does not act in the budget rows.
 fn budget(max_bytes: u64) -> Retention {
-    Retention { max_bytes, ..Retention::default() }
+    Retention { max_bytes, bundle_share_pct: 50, ..Retention::default() }
 }
 
 fn rows() -> Vec<Row> {
@@ -149,8 +150,8 @@ fn size_rows() -> Vec<Row> {
                 vec![
                     bundle("u-net", 300, 10, false, true),
                     bundle("u-local", 10, 5, false, false),
-                    bundle("r-net", 100, 15, true, true),
-                    bundle("r-local", 10, 15, true, false),
+                    bundle("r-net", 100, 5, true, true),
+                    bundle("r-local", 10, 5, true, false),
                 ],
             )
         },
