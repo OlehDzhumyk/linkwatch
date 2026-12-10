@@ -528,6 +528,12 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **The session list gives the report's availability (task 0261):** when the web has built the
+  report of a session, `/api/sessions` shows its number: observer ticks left
+  out and every run of a restarted session counted. Before, it showed `summary.json` (last run
+  only, observer ticks counted). One rule in `lw_core::analyze::availability`. `summary.json`
+  writes `null`, not `0.00`, when no path was measured (task 0297 item 1). The Markdown report and
+  the support pack row of a one-path layer say that the router itself is not excluded.
 - **Browser sign-in no longer refused (task 0468):** the sign-in page sends `Referrer-Policy:
   no-referrer`, so a browser posts the form with `Origin: null`. `same_origin` now accepts `null`
   only with `Sec-Fetch-Site: same-origin`, for sign-in, pairing and the JSON POSTs; every other

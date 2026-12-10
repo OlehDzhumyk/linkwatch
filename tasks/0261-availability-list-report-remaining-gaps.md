@@ -1,11 +1,11 @@
 ---
 id: 0261
 title: R6: the session list and the report still differ for host incidents, restarted sessions and paths with no link (after 0192)
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0192
-branch:
+branch: t3/w77-0261
 ---
 
 ## Why
@@ -33,14 +33,46 @@ Model: Sonnet. Kind: behaviour change.
 ## Done when
 
 - [ ] Item 3: the web report skips paths with 0 ticks, as the support pack does; a UI test fails on master.
-- [ ] Items 1 and 2: the owner's rule is written in a doc line, and a test per case compares the two surfaces.
-- [ ] One function holds the availability rule; `lw-run` calls it.
+- [x] Items 1 and 2: the owner's rule is written in a doc line, and a test per case compares the two surfaces.
+- [x] One function holds the availability rule; `lw-run` calls it.
 - [ ] From 0319 (architecture review of 0300, RELEASE-1.0 A5): the JSON API, the Markdown and the
       web report rows of a one-path layer episode (`Episode::is_one_path_layer`) show the router
       caveat (`Episode::one_path` is `#[serde(skip)]` today); `compare::one_path::reconcile` gives
       the same cause in the web and CLI report as in the support pack, or the difference is listed
       in R4 (0313). A behaviour change: Golden-change trailer if a snapshot changes.
 - [ ] Owned files: src/web/ui/src/**, src/web/ui/dist/**, crates/lw-run/src/summary.rs, crates/lw-run/src/summary/**, crates/lw-core/src/analyze/**, crates/lw-core/src/compare/**, crates/lw-web/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0261-*.md
+
+## Decisions
+
+- Owner rule 2026-12-08: the Sessions list reads the report when one exists. "Exists" = the web
+  built the report of that session in this process (`/api/report`), and the stream files are
+  unchanged since (`report_cache::all_stream_files_stamp`). `lw-web` `index.rs` keeps the number
+  (at most 64, `MAX_REPORT_NUMBERS`); else the list falls back to `summary.json`. The running
+  session is not noted: its files change every second. Rule line: docs/ARCHITECTURE.md §3.2.
+- The rule is `lw_core::analyze::availability` (`PathTicks`, `path_pct`, `lowest`,
+  `lowest_path`, `session_pct`); the report stage, `lw-run` `summary.rs`, the pack point row and
+  the web list call it. `summary.json` writes null without a measured path (0297 item 1).
+- One-path caveat: the Markdown outage row and the pack incident row (`detail`, first, EN and UK)
+  of `Episode::is_one_path_layer`. No new API field (the pack row type is unchanged).
+- `reconcile`: the CLI report (`linkwatch analyze`) and the pack of the same one session give
+  the same cause and caveat (test `one_path_rows`). A pack of two or more sessions on one network
+  corrects a one-path cause with a concurrent session; a one-session report cannot. That
+  difference needs a row in R4 (`docs/LIMITS.md`), which this branch does not own (follow-up).
+
+### 0261 UI (after 0431 merges)
+
+- Item 3: `worstIface` in `src/web/ui/src/report.ts` skips paths with 0 ticks (UI test that fails
+  on master).
+- The JSON API field of `Episode::one_path` (regenerates `src/web/ui/src/api/Episode.ts`), its
+  router caveat in the web report row, and `dist`.
+
+## Follow-ups
+
+- R4 row in `docs/LIMITS.md`: "The report of one session does not use a concurrent session. The
+  support pack or comparison of two or more sessions on one network can correct the cause of a
+  one-path outage; `linkwatch analyze` of one session keeps the layer with the router caveat."
+- The site plan (`lw-web` `api/site.rs`, `/api/plan`) still reads `summary.json`; give it the
+  report number by `index::report_numbers` too (needs `api/site.rs`, `api/tests/site.rs`).
 
 ## How to check
 
