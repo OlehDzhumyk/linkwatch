@@ -19,10 +19,10 @@ Updated: 2026-12-10 04:00 by coordinator thread 12 (night run to 1.0, owner mand
 Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
+| batch 1 (0465, 0467, 0473) | t3/w84-batch1 | batch 1 (Sonnet) | E5/E1 tests, listener reset test, cdc dock rule + check list | review, merge |
 | 0461 | t3/w76-0461 | 0461 (Opus) | canary health live wiring, readiness event, f6 f7 | Opus review, local golden, merge |
-| 0294 | t3/w82-0294 | 0294 (Sonnet) | single_* text by path role; backend green c74ffb57, UI part running (report.ts given) | review, merge |
-Next: 0437 (after 0461), 0470 implementation (0261 merged: ready), 0226 (0431 merged: ready), UI follow-ups one at a time ("0261 UI", "0461 UI", "0152 b3 UI", 0431 owner UI review).
-Merged 2026-12-10: 0478 (fb938820); 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
+Next (batches of 3-4 small tasks per worker, owner 2026-12-10): UI batch after 0461 ("0261 UI", "0461 UI", "0152 b3 UI", 0431 nits); small batch 0376, 0377, 0403, 0437; 0470 implementation (0261 merged: ready), 0226 (0431 merged: ready), UI follow-ups one at a time ("0261 UI", "0461 UI", "0152 b3 UI", 0431 owner UI review).
+Merged 2026-12-10: 0294 (f556eea0); 0478 (fb938820); 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
 
 Owner waits (2026-12-08 evening):
