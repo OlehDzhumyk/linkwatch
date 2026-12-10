@@ -274,8 +274,8 @@ export function describe(env) {
             const key = DISK_MODE[ev.mode];
             return [t("ev.disk", { mb, mode: key ? t(key) : ev.mode }), ev.mode === "normal" ? "ok" : "bad", "observer"];
         }
-        case "note":
-            return [ev.text, "detail", "detail"];
+        case "note": // task 0491: a guest gets the note without its text
+            return [ev.text || t("wifi.hidden"), "detail", "detail"];
         case "reconnect":
             return [t("ev.reconnect", { iface: ev.iface }) + (ev.bssid ? " (" + ev.bssid + ")" : ""), "warn", "wifi"];
         case "wifi_disconnect": {
@@ -286,7 +286,7 @@ export function describe(env) {
         case "host_alert":
             return [t("ev.host_alert", { alert: ev.alert, detail: ev.detail }), "warn", ev.alert === "wifi_power_save" ? "wifi" : "observer"];
         case "security":
-            return [t("ev.security", { sev: ev.severity, det: ev.detector }) + (ev.iface ? " " + ev.iface : "") + ": " + ev.detail, ev.severity === "high" ? "bad" : "warn", "security"];
+            return [t("ev.security", { sev: ev.severity, det: ev.detector }) + (ev.iface ? " " + ev.iface : "") + (ev.detail ? ": " + ev.detail : ""), ev.severity === "high" ? "bad" : "warn", "security"];
         case "network_info":
             return [t("ev.netinfo"), "detail", "detail"];
         case "mark": // task 0428: the server sends the note to the owner only
