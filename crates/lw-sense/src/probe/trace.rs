@@ -1,6 +1,6 @@
 //! A low-rate per-hop ICMP trace of one path towards its first internet target (task 0226,
 //! docs/design/path-trace.md §3). TTL 1 to 12, 3 echoes per TTL, one echo in flight, the next one
-//! 100 ms after the last send; at most 36 packets and 5000 ms. The unprivileged ping socket of
+//! 100 ms after the last send, each echo waits at most 300 ms; at most 36 packets and 5000 ms. The unprivileged ping socket of
 //! [`super::icmp`]; no new capability, no subprocess. Each responder gets its class at record time
 //! ([`hop_class`]): only `isp_hop` and `public` keep the address.
 
@@ -20,13 +20,16 @@ pub mod limits {
     pub const TRACE_PROBES_PER_HOP: u8 = 3;
     /// At most 10 packets per second, below common ICMP rate limits (1 to 100 per s).
     pub const TRACE_SEND_GAP: Duration = Duration::from_millis(100);
-    /// The internet probe timeout of the default profile.
-    pub const TRACE_PROBE_TIMEOUT: Duration = Duration::from_millis(1000);
+    /// The wait for one echo of a trace (review 0226 f2, task 0483). A router on a home route answers
+    /// in well under 300 ms; a later answer counts as lost for that hop. 4 silent hops (12 x 300 ms
+    /// = 3.6 s) after up to 4 hops that answer then end `silent` inside the 5000 ms limit, and one
+    /// router that does not answer ICMP costs 0.9 s, not 3 s, so the walk goes on beyond it.
+    pub const TRACE_PROBE_TIMEOUT: Duration = Duration::from_millis(300);
     /// After 4 hops in a row with no answer, more hops add no fact.
     pub const TRACE_SILENT_STOP: u8 = 4;
     /// 12 x 3; a hard stop also when a bug makes more.
     pub const TRACE_MAX_PACKETS: u32 = 36;
-    /// 36 x 100 ms plus the last timeout, rounded up.
+    /// 36 x 100 ms plus the last timeout (3.9 s), rounded up; it also bounds slow answers.
     pub const TRACE_MAX_DURATION: Duration = Duration::from_millis(5000);
 }
 use limits::*;
@@ -125,7 +128,9 @@ impl Walk {
 }
 
 /// Walks TTL 1 to [`TRACE_MAX_HOPS`] with `io` and classifies each responder with `ctx`.
-pub async fn walk<I: TraceIo>(io: &mut I, ctx: &HopCtx, _target: Ipv4Addr) -> TraceOutcome {
+/// The walk stops `reached` at an echo reply, or at an "unreachable" from `target` itself (review
+/// 0226 f6): the echo came to the target host, more TTLs get the same answer.
+pub async fn walk<I: TraceIo>(io: &mut I, ctx: &HopCtx, target: Ipv4Addr) -> TraceOutcome {
     let mut w = Walk { packets: 0, last_send: None };
     let mut hops = Vec::new();
     let mut silent = 0u8;
@@ -145,7 +150,7 @@ pub async fn walk<I: TraceIo>(io: &mut I, ctx: &HopCtx, _target: Ipv4Addr) -> Tr
                 match io.probe(ttl, timeout).await {
                     Ok(Some(a)) => {
                         row.answers.push(a);
-                        if a.kind == HopAnswer::EchoReply {
+                        if a.kind == HopAnswer::EchoReply || (a.kind == HopAnswer::Unreachable && a.from == target) {
                             end = Some(TraceStop::Reached);
                             break;
                         }
