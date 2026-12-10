@@ -159,6 +159,7 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- Fixed: a driver reset at the start of an outage explains at most 60 s (re-probe, re-association, DHCP); a longer outage after a reset, also after a resume, counts for the network, in the report and in the Now view (task 0502).
 - Changed: in the web UI one address can hold at most 32 of the 64 connections, a request body must arrive within 10 s after its header (else 400 and the connection closes), and the listener closes at the stop signal (task 0501).
 - Fixed: a path that joins another network (another subnet or SSID) no longer makes a high "rogue_gateway" security alert and urgent push before the session splits; a new gateway or DHCP server on the same subnet still alerts high; the support pack flags a rogue DHCP server only when the DHCP server changed (a default gateway change no longer says "do not file an ISP ticket"); one gateway IP with two MACs on two paths is now medium, as a Wi-Fi repeater can cause it (task 0498).
 - Fixed: the systemd watchdog is fed every 5 s, apart from `heartbeat_s`; `heartbeat_s` 40 or 60 no longer makes a restart loop (task 0497).
