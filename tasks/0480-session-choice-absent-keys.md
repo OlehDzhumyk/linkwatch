@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Review reviews/2026-12-10-0465-claude-opus-5-5-r1.md f1-f3 and reviews/2026-12-10-0473-claude-opus-5-5-r1.md f1-f2. 0465 fills defaults on both sides before the compare (crates/lw-run/src/session_choice.rs). A missing key then takes the default of the NEW package, not the behaviour of the old one (old session without IPv6 probes continues under `ipv6 = auto`; a new config with `ipv6 = off` splits). One session must never mix two measurement setups.
+Review reviews/2026-12-10-0465-claude-opus-5-5-r2.md f1-f3 and reviews/2026-12-10-0473-claude-opus-5-5-r1.md f1-f2. 0465 fills defaults on both sides before the compare (crates/lw-run/src/session_choice.rs). A missing key then takes the default of the NEW package, not the behaviour of the old one (old session without IPv6 probes continues under `ipv6 = auto`; a new config with `ipv6 = off` splits). One session must never mix two measurement setups.
 
 ## Done when
 
