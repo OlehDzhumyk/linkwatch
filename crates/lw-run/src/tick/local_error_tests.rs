@@ -141,7 +141,8 @@ fn a_host_without_ping_permission_gives_a_steady_state() {
     let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     // (name, the TCP answers of tick i, the expected state changes (tick, from, to)).
     type Tcp = fn(i64) -> R;
-    let rows: [(&str, Tcp, Vec<(i64, PathState, PathState)>); 2] = [
+    type Changes = Vec<(i64, PathState, PathState)>;
+    let rows: [(&str, Tcp, Changes); 2] = [
         ("healthy line", |_| O, vec![(0, PathState::Unknown, PathState::Ok)]),
         (
             "TCP times out after tick 0",
