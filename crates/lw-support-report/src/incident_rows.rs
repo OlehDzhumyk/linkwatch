@@ -4,6 +4,7 @@
 use super::evidence::IncidentSpan;
 use super::{Audience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n, redact::Redactor};
 use crate::analyze::{Episode, router_log_near};
+use crate::model::iface_alias;
 use chrono::{DateTime, FixedOffset, Utc};
 use lw_core::pack_rules::{AskEvidence, AskTimes, RowOrder, counted_episodes};
 
@@ -96,7 +97,9 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
         start_utc: fmt_utc(ep.start),
         start_local: fmt_local(ep.start, input.sessions[idx].report.tz()),
         duration_s: ep.duration_s,
-        iface: ep.iface.clone(),
+        // A name made from a MAC leaves the host as its kind (ADR 0018 D5, task 0490); the span
+        // keeps the stored name to join the bundle index.
+        iface: iface_alias(&ep.iface).into_owned(),
         state: ep.state.as_str().into(),
         cause: ep.cause.as_str().into(),
         detail: caveat.into_iter().chain(evidence).collect::<Vec<_>>().join("; "),

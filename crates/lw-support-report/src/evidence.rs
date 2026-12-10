@@ -5,7 +5,8 @@
 //! again). `isp` and `landlord` get a short time line: start, end and the layer per path; from a
 //! log fact only its template id and time. `--evidence` adds samples (time, path, state) and events
 //! (time, type). Each copied value is checked against an allow-list shape, so a text that a writer
-//! put where it must not (a note, an SSID) never reaches these packs.
+//! put where it must not (a note, an SSID) never reaches these packs. A path name made from a MAC
+//! (the index `paths`, the samples of an older bundle) becomes its alias (`iface_alias`, task 0490).
 
 use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState, iface_alias};
 use crate::session::evidence::{BundleFile, EvidenceView, path_layers};
@@ -132,7 +133,7 @@ fn log_fact(v: &Value) -> Option<SupportLogFact> {
 
 fn sample(v: &Value) -> Option<SupportEvidenceSample> {
     let state = serde_json::from_value(v.get("state")?.clone()).ok()?;
-    Some(SupportEvidenceSample { ts: ts_of(v)?, iface: str_of(v, "iface", iface_shape)?.to_owned(), state })
+    Some(SupportEvidenceSample { ts: ts_of(v)?, iface: iface_alias(str_of(v, "iface", iface_shape)?).into_owned(), state })
 }
 
 fn event(v: &Value) -> Option<SupportEvidenceEvent> {
@@ -164,7 +165,12 @@ fn one(v: &EvidenceView, lines: bool, admin: bool) -> SupportEvidence {
         start: entry.onset,
         end: None,
         note: None,
-        paths: entry.paths.iter().filter(|p| iface_shape(p)).map(|p| SupportEvidencePath { iface: p.clone(), state: None }).collect(),
+        paths: entry
+            .paths
+            .iter()
+            .filter(|p| iface_shape(p))
+            .map(|p| SupportEvidencePath { iface: iface_alias(p).into_owned(), state: None })
+            .collect(),
         log_facts: Vec::new(),
         samples: None,
         events: None,
