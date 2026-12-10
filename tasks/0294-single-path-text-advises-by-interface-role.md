@@ -1,7 +1,7 @@
 ---
 id: 0294
 title: "single_load and single_clean advise to add a cable to an Ethernet-only session"
-status: blocked
+status: done
 priority: p2
 size: xs
 depends: 0300
@@ -14,9 +14,9 @@ Opus review 7 (2026-12-06, range 640fa34..551be19), architecture should-fix 8, C
 
 ## Done when
 
-- [ ] A test with one `eth0` path: no advice to add a cable (fails on Base).
-- [ ] EN and natural UK text; ts-rs, `dist` if needed; CHANGELOG.
-- [ ] Owned files: crates/lw-core/src/verdict/**, crates/lw-support-report/src/**, src/web/ui/src/**, src/web/ui/dist/**, testdata/golden/**, CHANGELOG.md, tasks/0294-*.md
+- [x] A test with one `eth0` path: no advice to add a cable (fails on Base).
+- [x] EN and natural UK text; ts-rs, `dist` if needed; CHANGELOG.
+- [x] Owned files: crates/lw-core/src/verdict/**, crates/lw-support-report/src/**, src/web/ui/src/**, src/web/ui/dist/**, testdata/golden/**, CHANGELOG.md, tasks/0294-*.md
 
 ## Decisions
 
@@ -34,10 +34,9 @@ Opus review 7 (2026-12-06, range 640fa34..551be19), architecture should-fix 8, C
   The headline carries the choice in the arg `advice` (`cable` | `second_path`), not the role, so
   the UK text and the page read one rule (`verdict/single.rs` `Advice::of`). Role `Other` gets
   `second_path` (no Wi-Fi to add a cable beside); unknown role (`None`) keeps `cable`.
-  Blocked: the web page picks `vc.<code>` and cannot branch on an arg from `locale_*.ts` alone.
-  It needs `src/web/ui/src/report.ts` (`verdictSentence`: fill `{advice_clause}` from
-  `report.single_advice.<advice>`), outside this brief. Until then the page shows the cable text
-  for an Ethernet path, as before.
+  Web page: `report.ts` `verdictSentence` fills `{advice_clause}` of both codes from
+  `report.single_advice_cable` / `report.single_advice_second` by `advice`; no `advice` arg (an
+  older server) gives the cable text. `i18n/catalog_tests.rs` checks pack UK == page UK.
 
 ## How to check
 

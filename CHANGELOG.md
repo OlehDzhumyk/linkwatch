@@ -539,8 +539,8 @@ All notable changes to `linkwatch` are documented in this file.
   say "connect Ethernet" when the one measured path is Ethernet (or another non-Wi-Fi role). That
   path gets "add a second path to tell a fault of this path from the line" (EN, UK); a Wi-Fi path
   or one of unknown role keeps the cable advice. The headline has a new arg `advice`
-  (`cable` | `second_path`); the codes do not change. The support pack and its Markdown follow; the
-  web page still shows the cable text until `report.ts` reads `advice`.
+  (`cable` | `second_path`); the codes do not change. The support pack, its Markdown and the web
+  page follow.
 - **Journal reader: no host fault lost (task 0476):** after a hot add the reader opens again only
   after a poll that reached the tail, so a firmware restart in an unread backlog is still read.
   The repeat window is fixed: a crash loop gives a fact and a `driver_reset` each 10 s, not only
