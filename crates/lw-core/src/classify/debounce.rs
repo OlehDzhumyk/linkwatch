@@ -109,4 +109,49 @@ mod tests {
             assert_eq!(&got, want, "{name}: (tick, new state)");
         }
     }
+
+    /// The ticks of a word: a letter per state (`o` ok, `w` wan_down, `u` unknown), upper case for
+    /// our own activity, an optional count after it. `"o w3 U2"`: ok, 3 x wan_down, 2 x own unknown.
+    fn word(w: &str) -> Vec<(PathState, bool)> {
+        let mut ticks = vec![];
+        for t in w.split_whitespace() {
+            let (c, n) = t.split_at(1);
+            let state = match c.to_ascii_lowercase().as_str() {
+                "o" => PathState::Ok,
+                "w" => PathState::WanDown,
+                _ => PathState::Unknown,
+            };
+            let own = c.chars().all(|c| c.is_ascii_uppercase());
+            ticks.extend(std::iter::repeat_n((state, own), n.parse().unwrap_or(1)));
+        }
+        ticks
+    }
+
+    /// Task 0503 (review 0500 r2 f1, f2): a run of mid-run `Unknown` ticks holds the state only up
+    /// to the limit (10 ticks here); at the limit the state is `unknown` and the candidate is
+    /// gone, so a host fault never keeps an outage open. A mid-run `unknown` is left by the
+    /// debounce, not at once as at startup. An own `Unknown` tick resets the candidate, as an own
+    /// bad tick does.
+    #[test]
+    fn a_long_run_of_unknown_ticks_moves_the_state_to_unknown() {
+        use PathState::{Ok as O, Unknown as U, WanDown as W};
+        type Moves = &'static [(usize, PathState)];
+        #[rustfmt::skip]
+        let rows: &[(&str, Moves)] = &[
+            ("o u10", &[(0, O), (10, U)]),
+            ("o w3 u10", &[(0, O), (3, W), (13, U)]),
+            ("o u9 o", &[(0, O)]),
+            ("o w2 u10 w", &[(0, O), (12, U)]),
+            ("o w U w w", &[(0, O)]),
+            ("u10 o", &[(10, O)]),
+            ("o u10 o3", &[(0, O), (10, U), (13, O)]),
+            ("o w3 U10", &[(0, O), (3, W), (13, U)]),
+        ];
+        for (w, want) in rows {
+            let mut d = Debounce::new(3);
+            let got: Vec<(usize, PathState)> =
+                word(w).into_iter().enumerate().filter_map(|(i, (t, own))| d.feed(t, own).map(|_| (i, d.state()))).collect();
+            assert_eq!(&got, want, "`{w}`: (tick, new state)");
+        }
+    }
 }

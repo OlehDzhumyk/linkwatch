@@ -181,3 +181,34 @@ fn an_all_local_sample_keeps_its_other_fields() {
     let want = Sample { gw: None, isp: None, net: MultiResult { ok: 0, of: 0, rtt_ms: None }, tcp: None, dns: None, ..s };
     assert_eq!(got, want);
 }
+
+/// Task 0503 (review 0500 r2 f1): default config, the path goes `wan_down` (3 timeouts), then the
+/// host runs out of file descriptors: every probe is `fd_limit` for 30 ticks. The live state moves
+/// to `unknown` after the hold (10 ticks) and the down time stops: a host fault is no network
+/// down time.
+#[test]
+fn a_long_host_fault_ends_the_live_outage() {
+    use R::{F, O, T};
+    let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut cfg = Classify::default();
+    cfg.resolve(1000);
+    let mut set = super::super::paths::PathSet::new(&cfg, ["wlo1"].into_iter(), t0);
+    let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
+    let (mut il, mut acc) = (IfaceLive::default(), BucketAcc::default());
+    let period = Duration::from_secs(1);
+    for i in 0..34 {
+        let r = match i {
+            0 => O,
+            1..=3 => T,
+            _ => F,
+        };
+        let a = Answers { gw: Some(res(r)), isp: Some(res(r)), net: all(&[r, r, r]), tcp: (i % 5 == 0).then(|| all(&[r])), dns: None };
+        let at = t0 + chrono::Duration::seconds(i);
+        let mut s = probed(linked_sample(), a).s;
+        let fed = set.feed(&mut hop, &mut s, false, at).expect("a path of the run");
+        let p = LivePath { inst: fed.inst, deb: fed.debounced, since: fed.since, at, period };
+        update_live_path(&mut il, &mut acc, &mut s, p);
+    }
+    assert_eq!(il.state, Some(PathState::Unknown), "live state after 30 ticks of fd_limit");
+    assert_eq!(il.down_s, 10.0, "down time: wan_down from tick 3 up to the hold (tick 13)");
+}
