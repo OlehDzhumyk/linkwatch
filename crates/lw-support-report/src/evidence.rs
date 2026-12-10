@@ -197,3 +197,25 @@ impl SupportPack {
         self.short_text = crate::render::render_short_text(self);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::IncidentSpan;
+    use crate::model::{EvidenceEntry, EvidenceIndex};
+
+    const INDEX: &str = include_str!("../../../testdata/compat/evidence/index-v1.json");
+    const MAC_NAME: &str = "wlx00c0ca123456";
+
+    /// Task 0486 (ADR 0018 D5 MAC row): an entry of a MAC-form path belongs to its incident when
+    /// its `paths` hold the stored name or the alias (a crash entry whose day files were gone).
+    #[test]
+    fn an_entry_of_a_mac_form_path_belongs_to_its_incident() {
+        let i: EvidenceIndex = serde_json::from_str(INDEX).unwrap();
+        let mut e: EvidenceEntry = i.entries[0].clone();
+        let span = IncidentSpan { start: e.onset, end: e.onset, iface: MAC_NAME.into() };
+        for (paths, holds) in [(MAC_NAME, true), ("wifi-usb", true), ("wlo1", false)] {
+            e.paths = vec![paths.into()];
+            assert_eq!(span.holds(&e), holds, "{paths}");
+        }
+    }
+}
