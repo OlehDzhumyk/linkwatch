@@ -5,12 +5,14 @@
 //! A `dhcp_lease` event loses the addresses of its servers (task 0486: they name the ISP as the
 //! trace hops do); the roles stay. A sample loses the DNS server address, a Wi-Fi station and a
 //! scan their SSIDs and BSSIDs, a router sample its model, a roam, reconnect or Wi-Fi disconnect
-//! event its BSSIDs, and the network fingerprint (a `network_info` event and `session.network`
-//! of `/api/status`) its gateway address and MAC, BSSIDs and ISP hop (task 0486 r2 and r3, owner
-//! decision "strip now": they name the home, the ISP or the router).
+//! event its BSSIDs, a `note` event its text, a `security` event its detail, and the network
+//! fingerprint (a `network_info` event and `session.network` of `/api/status`) its gateway
+//! address and MAC, BSSIDs and ISP hop (task 0486 r2 to r4, owner decision "strip now": they
+//! name the home, the ISP or the router).
 //! The owner keeps them (the ISP hop is shown to the owner already). Used by `/api/events`,
 //! `/api/sessions/{id}/events`, the `/api/live` feed, `/api/status` and `/api/scan`. The other
-//! routes (report, summary, support pack, compare, evidence) do not use it yet: task 0491.
+//! routes (report, summary, support pack, compare, evidence, router audit) do not use it yet:
+//! task 0491.
 //!
 //! Every record type and event kind is named below, with no `_` arm (task 0486): a new kind does
 //! not compile until it is decided here.
@@ -131,8 +133,11 @@ fn strip_event(ev: &mut EventKind) {
         EventKind::Reconnect { bssid, .. } | EventKind::WifiDisconnect { bssid, .. } => *bssid = None,
         // Free text: a note can name the ISP hop ("isp hop <addr> (was <prev>)"). No UI reads it.
         EventKind::Note { text } => text.clear(),
-        // As stored: a guest saw these before task 0486, and none holds an address, a BSSID, an
-        // SSID or a model. `Unknown` holds no field.
+        // Free text: the gateway, its MACs, the DHCP and DNS servers, our SSID, a BSSID. The
+        // detector, the severity and the interface stay.
+        EventKind::Security { detail, .. } => detail.clear(),
+        // As stored: a guest saw these before task 0486. Not checked here: the free text of
+        // `HostAlert.detail` and `TaskRestart.error` (task 0491). `Unknown` holds no field.
         EventKind::Start { .. }
         | EventKind::Stop { .. }
         | EventKind::StateChange { .. }
@@ -144,7 +149,6 @@ fn strip_event(ev: &mut EventKind) {
         | EventKind::TaskRestart { .. }
         | EventKind::DiskPressure { .. }
         | EventKind::HostAlert { .. }
-        | EventKind::Security { .. }
         | EventKind::Rtnl(_)
         | EventKind::Uevent(_)
         | EventKind::NetworkChange(_)
