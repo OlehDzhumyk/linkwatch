@@ -89,3 +89,83 @@ async fn a_level_in_the_feed_before_the_run_is_written_right_after_start() {
     assert!(matches!(next, Some(EventKind::Readiness { level: StartReadiness::NoGo })), "after start: {next:?}");
     assert_eq!(levels_of(&d.path().join(&id)), [StartReadiness::NoGo], "written once");
 }
+
+/// The observation queue of the target watch of session `id`.
+async fn watch_of(p: &Process, id: &str) -> mpsc::Sender<target_watch::Observation> {
+    let now = || p.live.read(|s| s.session.as_ref().map(|m| m.session.clone()));
+    poll_for(&format!("no target watch in session {id}"), || if now().as_deref() == Some(id) { p.watch_tap.get() } else { None }).await
+}
+
+/// The first read fills the empty gateway fields of `lo`; two reads of another router confirm the
+/// change (as `tests::send_split`). A session that already ended has closed its queue.
+async fn send_split(tx: &mpsc::Sender<target_watch::Observation>) {
+    for mac in ["02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:02"] {
+        let read = PathTarget {
+            iface: "lo".into(),
+            role: IfaceRole::Ethernet,
+            gateway_ip: "192.0.2.1".parse().ok(),
+            gateway_mac: Some(mac.into()),
+            subnet: Some("192.0.2.0/24".into()),
+            ssid: None,
+        };
+        if tx.send(read).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// A start check of the binary as the run sees it: the feed of each finished run, and a new check
+/// whose level the test gives (each start sends its answer slot to `asked`). Its level also goes
+/// into the feed, as the runner does it.
+fn fake_check(first: StartReadiness) -> (ReadinessFeed, NewCheck, mpsc::UnboundedReceiver<oneshot::Sender<StartReadiness>>) {
+    let (level, feed) = watch::channel(Some(first));
+    let (ask, asked) = mpsc::unbounded_channel();
+    let level = Arc::new(level);
+    let check = NewCheck::new(move || {
+        let (answer, got) = oneshot::channel();
+        let _ = ask.send(answer);
+        let level = level.clone();
+        Box::pin(async move {
+            let got = got.await.ok();
+            level.send_replace(got);
+            got
+        })
+    });
+    (feed, check, asked)
+}
+
+/// f2 (0461 r1 f2) and its hard cases. Row 1: GO on network 1, a move to network 2 -> no GO in
+/// the new session before its own check ends. Row 2: NO-GO at start (no Wi-Fi), the path comes
+/// up on a new network -> the own check gives GO, the session records it. Then a switch with no
+/// network change carries the newest level, as before, and starts no check.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_network_change_opens_a_session_that_waits_for_its_own_check() {
+    use StartReadiness::{Go, NoGo};
+    for (case, before, own) in [("GO on network 1", Go, NoGo), ("NO-GO at start", NoGo, Go)] {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = Arc::new(lo_config(d.path()));
+        let (feed, check, mut asked) = fake_check(before);
+        let mut p = Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new());
+        (p.readiness, p.new_check) = (Some(feed), Some(check));
+        let p = Arc::new(p);
+        let (ctl, mut ctl_rx) = control::channel();
+        let (stop, mut stop_rx) = mpsc::channel(1);
+        let pp = p.clone();
+        let run = tokio::spawn(async move { session_loop(&pp, SessionRequest::default(), false, &mut stop_rx, &mut ctl_rx).await });
+        let first = session_after(&p.live, None).await;
+        send_split(&watch_of(&p, &first).await).await;
+        let second = session_after(&p.live, Some(&first)).await;
+        let answer = tokio::time::timeout(PATIENCE, asked.recv()).await.expect("the new session starts a check").unwrap();
+        assert_eq!(p.live.read(|s| s.readiness), None, "{case}: unknown before the own check ends");
+        answer.send(own).unwrap();
+        poll_for(&format!("{case}: the own level is not live"), || (p.live.read(|s| s.readiness) == Some(own)).then_some(())).await;
+        let desk = SessionRequest { point: Some("Desk".into()), ..Default::default() };
+        let third = ctl.start_session(desk).await.expect("the switch is answered");
+        poll_for(&format!("{case}: the switch carries no level"), || (p.live.read(|s| s.readiness) == Some(own)).then_some(())).await;
+        stop.send("test").await.unwrap();
+        run.await.unwrap().unwrap();
+        let levels = |id: &str| levels_of(&d.path().join(id));
+        assert_eq!((levels(&first), levels(&second), levels(&third)), (vec![before], vec![own], vec![own]), "{case}");
+        assert!(asked.try_recv().is_err(), "{case}: a switch starts no check");
+    }
+}
