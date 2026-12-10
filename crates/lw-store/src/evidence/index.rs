@@ -118,8 +118,7 @@ pub(crate) fn over_mark_limit(idx: &EvidenceIndex, t: &Trigger) -> bool {
         .iter()
         .filter(|e| e.kind == EvidenceKind::Mark && e.status == EvidenceStatus::Written && e.onset.date_naive() == day)
         .count();
-    let _ = (written, MARK_BUNDLES_PER_DAY);
-    false // RED stub
+    t.kind == EvidenceKind::Mark && written >= MARK_BUNDLES_PER_DAY
 }
 
 /// The end of a written or not written entry.

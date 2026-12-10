@@ -26,9 +26,6 @@ fn overlap(a: (DateTime<Utc>, DateTime<Utc>), b: (DateTime<Utc>, DateTime<Utc>))
 /// window among the incidents that share a path name; on a tie the earliest start. `mark`: the
 /// incident that holds the mark time, else the nearest within `MARK_NEAR_S`, else none.
 pub fn match_entry<'a>(e: &EvidenceEntry, outages: &'a [DailyOutage]) -> Option<&'a DailyOutage> {
-    if true {
-        return None; // RED stub
-    }
     if e.kind == EvidenceKind::Mark {
         let dist = |o: &DailyOutage| {
             if e.onset < o.start { o.start - e.onset } else { (e.onset - o.end).max(TimeDelta::zero()) }
@@ -90,9 +87,6 @@ pub fn report_candidates<'a>(
     heads: &[DateTime<Utc>],
     open: Option<DateTime<Utc>>,
 ) -> Vec<&'a DailyOutage> {
-    if true {
-        return Vec::new(); // RED stub
-    }
     let day_end = (s.day + TimeDelta::days(1)).and_hms_opt(0, 0, 0).unwrap_or_default().and_utc();
     s.outages
         .iter()
@@ -131,9 +125,6 @@ pub fn after_summary(dir: &Path, day: NaiveDate, open: Option<DateTime<Utc>>) ->
 /// `today` while a day file of that day exists, in every session. A day with a summary of a newer
 /// format is left out: this build must not write over it.
 pub fn late_jobs(data_dir: &Path, today: NaiveDate) -> Vec<(PathBuf, NaiveDate)> {
-    if true {
-        return Vec::new(); // RED stub
-    }
     let mut out = Vec::new();
     for (dir, _) in crate::store::read::sessions(data_dir) {
         let files = crate::store::list_stream_files(&dir).unwrap_or_default();

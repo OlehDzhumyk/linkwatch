@@ -29,9 +29,6 @@ pub fn set_report_parts(session_dir: &Path, fills: &[ReportFill]) -> io::Result<
 }
 
 fn apply(idx: &mut EvidenceIndex, fills: &[ReportFill]) {
-    if true {
-        return; // RED stub
-    }
     for f in fills {
         let Some(e) = idx.entries.iter_mut().find(|e| e.key == f.key && e.report_state == ReportState::NotMade) else { continue };
         match &f.part {
