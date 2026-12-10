@@ -32,7 +32,7 @@ pub(crate) async fn run_session(
     ctl_rx: &mut mpsc::Receiver<control::Command>,
 ) -> anyhow::Result<SessionEnd> {
     let cfg = &p.cfg;
-    let Opened { session, store, init_fp, targets } = open_store(p, params, start, reply).await?;
+    let Opened { session, store, init_fp, targets, readiness } = open_store(p, params, start, reply).await?;
     let watch = watch_parts(targets, init_fp.unwrap_or_default(), &p.watch_tap);
 
     let (stop_tx, stop_rx_tasks) = watch::channel(false);
@@ -65,6 +65,9 @@ pub(crate) async fn run_session(
         tasks.spawn(notify::run_loop(cfg.alerts.clone(), rx, ctx.shutdown.clone()));
     }
     spawn_tasks(&ctx, &summary, &mut tasks);
+    if let Some(feed) = readiness {
+        tasks.spawn(readiness_loop(store.clone(), p.live.clone(), feed, ctx.shutdown.clone()));
+    }
     let task = watch.task;
     tasks.spawn(supervise("target_watch", ctx.clone(), move |c| watch_loop(c, task.clone())));
     let mut split = watch.split;
@@ -102,6 +105,49 @@ struct Opened {
     store: Arc<StoreHandle>,
     init_fp: Option<NetworkFingerprint>,
     targets: Vec<PathTarget>,
+    /// The start check results, after the one written at the open ([`readiness_loop`]).
+    readiness: Option<ReadinessFeed>,
+}
+
+/// Records a readiness level (task 0461): the event in the session, the value in the live state
+/// for the tick (no file read there).
+fn record_readiness(store: &StoreHandle, live: &Live, level: StartReadiness) {
+    live.update(|s| s.readiness = Some(level));
+    store.send(Record::Event(EventKind::Readiness { level }));
+}
+
+/// Next to `Start`: the readiness of a start check that already ended (a session switch, a network
+/// change). Else the check is still running, and [`readiness_loop`] writes it when it ends.
+fn readiness_at_open(p: &Process, store: &StoreHandle) -> Option<ReadinessFeed> {
+    let mut feed = p.readiness.clone()?;
+    let level = *feed.borrow_and_update();
+    if let Some(level) = level {
+        record_readiness(store, &p.live, level);
+    }
+    Some(feed)
+}
+
+/// Records each start check that ends during the session (the first one ends a few seconds after
+/// the start; a repeat after a dead path, task 0449; one that a person asks for).
+async fn readiness_loop(store: Arc<StoreHandle>, live: Live, mut feed: ReadinessFeed, mut stop: watch::Receiver<bool>) {
+    loop {
+        tokio::select! {
+            r = feed.changed() => {
+                if r.is_err() {
+                    return;
+                }
+                let level = *feed.borrow_and_update();
+                if let Some(level) = level {
+                    record_readiness(&store, &live, level);
+                }
+            }
+            r = stop.changed() => {
+                if r.is_err() || *stop.borrow() {
+                    return;
+                }
+            }
+        }
+    }
 }
 
 /// Chooses the session, resets `live`, opens the store and writes the start records. `note` is the
@@ -164,6 +210,7 @@ async fn open_store(
         boot_id: boot_id(),
         prev_boot_id: info.prev_boot_id.clone(),
     }));
+    let readiness = readiness_at_open(p, &store);
     if let Some(g) = info.gap_s {
         warn!(gap_s = g, "previous run of this session stopped; gap recorded");
     }
@@ -176,7 +223,7 @@ async fn open_store(
         warn!("{text}");
         store.send(Record::Event(EventKind::Note { text }));
     }
-    Ok(Opened { session, store, init_fp, targets: choice.targets })
+    Ok(Opened { session, store, init_fp, targets: choice.targets, readiness })
 }
 
 /// Starts the supervised tasks of a session that its configuration enables.

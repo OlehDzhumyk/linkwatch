@@ -231,7 +231,10 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
                 build: lw_session::daily::build_and_write,
             });
             let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend_with(&cfg, Some(start_check)));
-            run::run(cfg, run::RunOpts { point, label, new_session }, frontend).await.map(|_| true)
+            // Task 0461: the readiness of the start check reaches the run here. Not wired yet: the
+            // start check (`cli/start_check.rs`) gives no level out; until then the mark is unknown.
+            let readiness = None;
+            run::run(cfg, run::RunOpts { point, label, new_session, readiness }, frontend).await.map(|_| true)
         }
         Cmd::Check { deep } => {
             let mut items = check::check(&cfg).await;
