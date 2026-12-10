@@ -29,6 +29,11 @@ export function verdictSentence(rep: ReportResponse): string {
   const args: Record<string, string> = { ...rep.verdict_args };
   const inc = args["inconclusive"];
   if (inc !== undefined) args["inconclusive_clause"] = inc === "0" ? "" : t("report.single_inconclusive", { n: inc });
+  // A clean single path advises by its role (task 0294): no cable advice when it is Ethernet.
+  // An older server sends no `advice` arg: the cable advice, as before.
+  if (rep.verdict_code === "single_clean" || rep.verdict_code === "single_load") {
+    args["advice_clause"] = t(args["advice"] === "second_path" ? "report.single_advice_second" : "report.single_advice_cable");
+  }
   // The stall sentence names the layer (task 0364): the label, not the server value.
   if (args["layer"] !== undefined) args["layer"] = verdictLabel(args["layer"])[0];
   return tDyn("vc." + rep.verdict_code, rep.verdict_summary, args);
