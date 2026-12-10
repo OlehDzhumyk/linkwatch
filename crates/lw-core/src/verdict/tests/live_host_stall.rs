@@ -46,3 +46,17 @@ fn other_network_evidence_comes_before_the_stall_sentence() {
     let c = Counts { one_path: OnePath { live: stalled(Verdict::RouterProblem, false), ..c.one_path.clone() }, ..c };
     assert_eq!(explain_with(Some(Verdict::RouterProblem), &c).code, "other_network");
 }
+
+/// Task 0437 item 4: the Ukrainian stall sentence names the layer in words, as the English one
+/// names it, never by its code (`router_problem`).
+#[test]
+fn the_ukrainian_stall_sentence_names_the_layer_in_words() {
+    use crate::verdict::text::{Lang, localized};
+    for v in Verdict::ALL.into_iter().filter(|v| v.names_failure()) {
+        let uk = localized(Lang::Uk, &headline(&two_paths(), stalled(v, false)));
+        assert!(uk.starts_with("Вимірювальний пристрій гальмував"), "{v:?}: {uk}");
+        assert!(!uk.contains(v.as_str()) && !uk.contains('_'), "{v:?}: a code in the sentence: {uk}");
+    }
+    let uk = localized(Lang::Uk, &headline(&two_paths(), stalled(Verdict::RouterProblem, false)));
+    assert!(uk.contains("«проблема роутера»"), "{uk}");
+}
