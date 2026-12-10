@@ -17,8 +17,11 @@ pub(super) async fn live_sse(
     axum::Extension(GuestKey(guest)): axum::Extension<GuestKey>,
     axum::Extension(role): axum::Extension<crate::Role>,
 ) -> Result<Sse<impl FStream<Item = Result<Event, Infallible>>>, ApiError> {
-    let permit =
-        st.sse.clone().try_acquire_owned().map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into()))?;
+    let busy = || ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into());
+    // Should 6: a reader that is not the owner also needs a guest slot, so the owner keeps
+    // `LIVE_OWNER_SLOTS` free.
+    let guest_permit = if role.owner() { None } else { Some(st.sse_guest.clone().try_acquire_owned().map_err(|_| busy())?) };
+    let permit = (st.sse.clone().try_acquire_owned().map_err(|_| busy())?, guest_permit);
     let rx = st.live.feed.subscribe();
     let (mut stop, tokens) = (st.stop.clone(), st.tokens.clone());
     let revoked = crate::guests::revoked(st.clone(), guest);
@@ -34,7 +37,7 @@ pub(super) async fn live_sse(
         .take_until(async move {
             tokio::select! { _ = stop.wait_for(|v| *v) => {}, () = tokens.changed() => {}, () = revoked => {} }
         })
-        // The permit lives as long as the stream.
+        // The permits live as long as the stream.
         .map(move |e| {
             let _ = &permit;
             e

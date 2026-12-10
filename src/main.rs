@@ -6,6 +6,7 @@
 mod cli;
 #[cfg(test)]
 mod compat_tests;
+mod config_cmd;
 
 use lw_check as check;
 use lw_run as run;
@@ -55,8 +56,13 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = support_report::SupportLang::En)]
         lang: support_report::SupportLang,
     },
-    /// Print the effective configuration as TOML.
-    Config,
+    /// Print the effective configuration as TOML. Secret values (web token, alert token and URL,
+    /// NVD key) are shown as "<hidden>".
+    Config {
+        /// Print the secret values too.
+        #[arg(long)]
+        show_secrets: bool,
+    },
     /// Measure the idle baseline of this device and its paths (gateway RTT, loss, NIC errors,
     /// timer jitter) and write it to <data_dir>/calibration.json (informational: not yet used by analyze/compare).
     Calibrate {
@@ -285,8 +291,8 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
             };
             Ok(check::print_check(&lines, &cfg, lang))
         }
-        Cmd::Config => {
-            println!("{}", toml::to_string_pretty(&cfg).unwrap_or_default());
+        Cmd::Config { show_secrets } => {
+            println!("{}", config_cmd::render(&cfg, show_secrets));
             Ok(true)
         }
         Cmd::Analyze { session, router_log, json, reclassify } => cli::reports::analyze(&cfg, session, router_log, json, reclassify),

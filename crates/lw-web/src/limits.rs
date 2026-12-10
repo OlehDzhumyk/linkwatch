@@ -10,6 +10,10 @@ pub const TOKEN_FILE_RECHECK_S: u64 = 2;
 /// most 16 streams, costs nothing.
 pub(crate) const LIVE_TOKEN_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// Live slots that only the owner may use (release security review should 6): a guest, or anyone
+/// with `view = "open"`, can hold at most `crate::MAX_SSE - 4` streams, so the owner's Live tab still opens.
+pub(crate) const LIVE_OWNER_SLOTS: usize = 4;
+
 /// Life of a pairing code (docs/design/web-pairing.md §3): owner rule, 5 minutes.
 pub(crate) const PAIR_CODE_LIFE_S: u64 = 300;
 
@@ -47,3 +51,17 @@ pub(crate) const FIRST_RUN_CARD_S: u64 = 3600;
 /// A wall clock that differs by more than this from the start time of the service was set meanwhile
 /// (a host without a clock battery, before NTP). Smaller differences are the drift of a slow sync.
 pub(crate) const CLOCK_SET_S: i64 = 5;
+
+/// Most wrong tokens of one peer in [`WRONG_TOKEN_WINDOW_S`] (release security review should 1).
+/// A person who mistypes the token needs a few tries; 10 per minute makes a guess loop of a weak
+/// config token (16 characters) take far longer than its life.
+pub(crate) const WRONG_TOKEN_MAX: u32 = 10;
+
+/// Length of the window of [`WRONG_TOKEN_MAX`]: one minute, so an owner who typed it wrong 10 times
+/// waits at most one minute.
+pub(crate) const WRONG_TOKEN_WINDOW_S: u64 = 60;
+
+/// Most peers in the wrong-token table: the table stays small when many addresses try. A LAN has
+/// fewer devices; when it is full, the oldest entry that is not waiting goes. A waiting entry never
+/// goes (task 0493 r1 f4): a new address with a wrong token then waits too.
+pub(crate) const WRONG_TOKEN_PEERS: usize = 256;

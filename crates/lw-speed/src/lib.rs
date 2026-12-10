@@ -4,7 +4,9 @@
 //! * Supports `Content-Length`, `Transfer-Encoding: chunked` and bodies
 //!   delimited by connection close.
 //! * Follows up to [`MAX_REDIRECTS`] redirects (301/302/303/307/308) to
-//!   `http://` URLs only.
+//!   `http://` URLs only, and only to a global address or to the resolved address of the
+//!   configured URL (error `redirect_to_local`). Limit of a scope rule: a global address of a
+//!   LAN device (IPv6) or the router's public WAN address is not refused.
 //! * Time-based: the body is read for `duration` after its first byte, or until
 //!   `max_bytes`, or until the whole-request `timeout`; reaching any of them after
 //!   the body started is a normal result, not an error.
@@ -16,13 +18,16 @@
 //! The host name is resolved with `tokio::net::lookup_host`, which is not
 //! bound to the interface (acceptable: only the download itself must be).
 
+mod url;
+
 use lw_model::SpeedResult;
 use lw_sense::probe::tcp::bound_socket;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, timeout_at};
+use url::{parse_url, public_target, resolve_location};
 
 pub const MAX_REDIRECTS: usize = 3;
 const MAX_HEADER: usize = 16 * 1024;
@@ -60,8 +65,10 @@ async fn fetch(iface: &str, url: &str, opts: &Opts) -> SpeedResult {
     let deadline = Instant::now() + opts.timeout;
     let mut res = SpeedResult { iface: iface.to_string(), url: url.to_string(), ..Default::default() };
     let mut current = url.to_string();
+    // The resolved address of the configured URL (hop 0): the one local target a redirect may reach.
+    let mut pin = None;
     for hop in 0..=MAX_REDIRECTS {
-        match get_once(iface, &current, opts, deadline).await {
+        match get_once(iface, &current, opts, deadline, &mut pin).await {
             Ok(Outcome::Body(b)) => {
                 res.bytes = b.bytes;
                 res.secs = b.secs;
@@ -108,7 +115,16 @@ enum Outcome {
     Redirect(String),
 }
 
-async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Result<Outcome, String> {
+/// Should 3: a redirect hop (`pin` is the resolved address of hop 0) must not send a GET to the home
+/// network, the router or this host. The resolved address of the hop is checked, whatever its host
+/// name: a new DNS answer for the configured name (task 0493 r1 f1) is refused too.
+fn refused_hop(addr: SocketAddr, pin: Option<IpAddr>) -> bool {
+    pin.is_some_and(|p| addr.ip() != p && !public_target(addr.ip()))
+}
+
+/// One GET of `url`. `pin` is None at hop 0 and takes its resolved address; later hops are checked
+/// against it.
+async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &mut Option<IpAddr>) -> Result<Outcome, String> {
     let max_bytes = opts.max_bytes;
     let u = parse_url(url)?;
     let addrs: Vec<SocketAddr> = match timeout_at(deadline, tokio::net::lookup_host((u.host.as_str(), u.port))).await {
@@ -117,6 +133,10 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant) -> Res
         Err(_) => return Err("timeout".into()),
     };
     let addr = addrs.iter().find(|a| a.is_ipv4()).or_else(|| addrs.first()).copied().ok_or_else(|| "dns_failed".to_string())?;
+    if refused_hop(addr, *pin) {
+        return Err("redirect_to_local".into());
+    }
+    pin.get_or_insert(addr.ip());
     let sock = bound_socket(iface, &addr).map_err(|r| r.err.unwrap_or_else(|| "bind_failed".into()))?;
     let mut stream = match timeout_at(deadline, sock.connect(addr)).await {
         Ok(Ok(s)) => s,
@@ -216,77 +236,6 @@ async fn read_some(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) ->
 
 fn find_subslice(h: &[u8], n: &[u8]) -> Option<usize> {
     h.windows(n.len()).position(|w| w == n)
-}
-
-#[derive(Debug, PartialEq)]
-struct Url {
-    host: String,
-    port: u16,
-    /// Path plus query, always starting with '/'.
-    path: String,
-}
-
-impl Url {
-    fn host_header(&self) -> String {
-        let h = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
-        if self.port == 80 { h } else { format!("{h}:{}", self.port) }
-    }
-}
-
-fn parse_url(s: &str) -> Result<Url, String> {
-    let Some(rest) = s.strip_prefix("http://") else {
-        return Err(if s.starts_with("https://") { "https_unsupported" } else { "bad_url" }.into());
-    };
-    let rest = rest.split('#').next().unwrap_or_default();
-    let split = rest.find(['/', '?']).unwrap_or(rest.len());
-    let (auth, path) = rest.split_at(split);
-    let path = if path.is_empty() {
-        "/".to_string()
-    } else if path.starts_with('?') {
-        format!("/{path}")
-    } else {
-        path.to_string()
-    };
-    if auth.is_empty() || auth.contains('@') || path.bytes().any(|b| b <= b' ' || b == 0x7f) {
-        return Err("bad_url".into());
-    }
-    let (host, port) = if let Some(v6) = auth.strip_prefix('[') {
-        let (h, after) = v6.split_once(']').ok_or_else(|| "bad_url".to_string())?;
-        let port = match after.strip_prefix(':') {
-            Some(p) => p.parse().map_err(|_| "bad_url".to_string())?,
-            None if after.is_empty() => 80,
-            None => return Err("bad_url".into()),
-        };
-        (h.to_string(), port)
-    } else {
-        match auth.rsplit_once(':') {
-            Some((h, p)) => (h.to_string(), p.parse().map_err(|_| "bad_url".to_string())?),
-            None => (auth.to_string(), 80),
-        }
-    };
-    if host.is_empty() || port == 0 {
-        return Err("bad_url".into());
-    }
-    Ok(Url { host, port, path })
-}
-
-fn resolve_location(base: &Url, loc: &str) -> Result<String, String> {
-    let loc = loc.trim();
-    if loc.starts_with("http://") {
-        Ok(loc.to_string())
-    } else if loc.starts_with("https://") {
-        Err("redirect_to_https".into())
-    } else if let Some(r) = loc.strip_prefix("//") {
-        Ok(format!("http://{r}"))
-    } else if loc.starts_with('/') {
-        Ok(format!("http://{}{loc}", base.host_header()))
-    } else if loc.contains("://") {
-        Err("redirect_unsupported_scheme".into())
-    } else {
-        let path = base.path.split('?').next().unwrap_or("/");
-        let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-        Ok(format!("http://{}{dir}/{loc}", base.host_header()))
-    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -460,33 +409,6 @@ mod tests {
     use tokio::net::TcpListener;
 
     #[test]
-    fn url_parsing() {
-        assert_eq!(
-            parse_url("http://example.com/50MB.zip").unwrap(),
-            Url { host: "example.com".into(), port: 80, path: "/50MB.zip".into() }
-        );
-        assert_eq!(parse_url("http://1.2.3.4:8080?x=1#frag").unwrap(), Url { host: "1.2.3.4".into(), port: 8080, path: "/?x=1".into() });
-        let v6 = parse_url("http://[::1]:81/a").unwrap();
-        assert_eq!(v6.host, "::1");
-        assert_eq!(v6.host_header(), "[::1]:81");
-        assert_eq!(parse_url("https://x/").unwrap_err(), "https_unsupported");
-        for bad in ["ftp://x", "http://", "http://:80/", "http://h:x/", "http://u@h/", "http://h/a b", "http://h:0/"] {
-            assert!(parse_url(bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn redirects_resolve() {
-        let base = parse_url("http://h:81/dir/file?q").unwrap();
-        assert_eq!(resolve_location(&base, "http://o/x").unwrap(), "http://o/x");
-        assert_eq!(resolve_location(&base, "/abs").unwrap(), "http://h:81/abs");
-        assert_eq!(resolve_location(&base, "rel").unwrap(), "http://h:81/dir/rel");
-        assert_eq!(resolve_location(&base, "//cdn/y").unwrap(), "http://cdn/y");
-        assert_eq!(resolve_location(&base, "https://s/").unwrap_err(), "redirect_to_https");
-        assert!(resolve_location(&base, "ftp://s/").is_err());
-    }
-
-    #[test]
     fn head_parsing() {
         let h = parse_head(b"HTTP/1.1 200 OK\r\nContent-Length: 42\r\nX-A:  b \r\n\r\n").unwrap();
         assert_eq!(h.status, 200);
@@ -538,6 +460,31 @@ mod tests {
         assert!(!c.finish_on_eof());
     }
 
+    /// Task 0493 r1 f1: at hop > 0 a non-global address is allowed only when it is the address of
+    /// hop 0, whatever the host name; so a new DNS answer for the configured name cannot reach the LAN.
+    #[test]
+    fn a_hop_reaches_a_local_address_only_at_the_address_of_hop_0() {
+        let net = "203.0.113.10".parse().ok();
+        let lan_server = "192.168.1.20".parse().ok();
+        let rows: [(&str, &str, Option<std::net::IpAddr>, bool); 7] = [
+            ("http://speed.example.net/x", "192.168.1.1:80", net, true),
+            ("http://speed.example.net/x", "127.0.0.1:80", net, true),
+            ("http://other.example/x", "10.0.0.1:80", net, true),
+            ("http://speed.example.net/x", "203.0.113.10:80", net, false),
+            ("http://other.example/x", "8.8.8.8:80", net, false),
+            ("http://other.example/x", "192.168.1.20:80", lan_server, false),
+            ("http://speed.example.net/x", "192.168.1.1:80", None, false),
+        ];
+        for (url, addr, hop0, want) in rows {
+            assert_eq!(hop_refused(url, addr, hop0), want, "{url} at {addr}, hop 0 at {hop0:?}");
+        }
+    }
+
+    /// The host name of the hop (`_url`) does not change the answer.
+    fn hop_refused(_url: &str, addr: &str, hop0: Option<std::net::IpAddr>) -> bool {
+        refused_hop(addr.parse().unwrap(), hop0)
+    }
+
     #[test]
     fn length_body_caps() {
         let mut c = BodyCounter::new(BodyKind::Length(3));
@@ -550,6 +497,7 @@ mod tests {
     async fn server() -> SocketAddr {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap();
+        let port = addr.port();
         tokio::spawn(async move {
             loop {
                 let Ok((mut s, _)) = l.accept().await else {
@@ -576,6 +524,14 @@ mod tests {
                         "/r2" => b"HTTP/1.1 301 Moved\r\nLocation: chunked\r\nContent-Length: 0\r\n\r\n".to_vec(),
                         "/loop" => b"HTTP/1.1 307 Again\r\nLocation: /loop\r\n\r\n".to_vec(),
                         "/https" => b"HTTP/1.1 301 Moved\r\nLocation: https://x/\r\n\r\n".to_vec(),
+                        // Should 3: a redirect to an address that is not global.
+                        "/lan" => b"HTTP/1.1 302 Found\r\nLocation: http://192.168.1.1/x\r\n\r\n".to_vec(),
+                        "/ten" => b"HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1/x\r\n\r\n".to_vec(),
+                        "/cgnat" => b"HTTP/1.1 302 Found\r\nLocation: http://100.64.0.1/x\r\n\r\n".to_vec(),
+                        "/v6lo" => b"HTTP/1.1 302 Found\r\nLocation: http://[::1]/x\r\n\r\n".to_vec(),
+                        "/ll" => b"HTTP/1.1 302 Found\r\nLocation: http://[fe80::1]/x\r\n\r\n".to_vec(),
+                        "/name" => format!("HTTP/1.1 302 Found\r\nLocation: http://localhost:{port}/chunked\r\n\r\n").into_bytes(),
+                        "/lo2" => format!("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.2:{port}/chunked\r\n\r\n").into_bytes(),
                         "/hang" => {
                             let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 999999\r\n\r\nab").await;
                             tokio::time::sleep(Duration::from_secs(5)).await;
@@ -626,6 +582,14 @@ mod tests {
         assert_eq!(r.err.as_deref(), Some("too_many_redirects"));
         let r = get(a, "/https", u64::MAX).await;
         assert_eq!(r.err.as_deref(), Some("redirect_to_https"));
+        // Should 3: the host never follows a redirect to the home network, the router or itself;
+        // a redirect to the address of the configured URL (`/r1`, `/name`: localhost) still works.
+        let r = get(a, "/name", u64::MAX).await;
+        assert_eq!((r.bytes, r.err.as_deref()), (5, None), "{r:?}");
+        for path in ["/lan", "/ten", "/cgnat", "/v6lo", "/ll", "/lo2"] {
+            let r = get(a, path, u64::MAX).await;
+            assert_eq!((r.bytes, r.err.as_deref()), (0, Some("redirect_to_local")), "{path}: {r:?}");
+        }
         let r = get(a, "/missing", u64::MAX).await;
         assert_eq!(r.err.as_deref(), Some("http_404"));
         let r = get(a, "/huge", u64::MAX).await;

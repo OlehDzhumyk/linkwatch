@@ -226,6 +226,9 @@ One loader, `crates/lw-session/src/evidence.rs`, gives `EvidenceView` = bundle +
    `Owner` (today `Authed(true)`). A `View` guest and an open-view reader (`Authed(false)`) read
    and change nothing. The CLI and the pack (both run by a person with data-dir access) write it.
    Test: a guest GET and an open-view GET leave no `read/<key>` file; an owner GET makes it.
+   Known cost (release security review 2026-12-10, nit 1): the mark comes from a GET. The cookie
+   is `SameSite=Lax`, so a link on another site that the owner opens can mark a bundle read
+   (a top-level GET carries the cookie). The harm is only the unread badge; no data leaves.
 
 ## Hard cases
 

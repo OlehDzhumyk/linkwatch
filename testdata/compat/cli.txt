@@ -44,6 +44,8 @@ compare <1>
 compare <1> args=2..
 compare <1> required
 config
+config --show-secrets
+config --show-secrets args=0
 run
 run --label
 run --label args=1

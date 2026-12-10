@@ -97,6 +97,12 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
   come from the caller, so tests need no sleep.
 - No code, wait secret or token is logged. One `info` line per approval: code prefix (first 4
   chars), how (`scan` / `command`), kind.
+- Known cost (release security review 2026-12-10, should 2): the table holds at most 8 waiting
+  entries (`PAIR_MAX_WAITING`) and 2 per source IP (`PAIR_MAX_PER_IP`). A LAN peer with 4
+  addresses that loads the sign-in page twice per 5 minutes keeps the table full. The owner's
+  new device then gets the `too_many` alert and no code; it signs in with the token field or
+  `sudo linkwatch web token --qr`. Pairing is denied, no access is given. Not chosen: a reserved
+  place or dropping the oldest entry of the busiest IP; both add rules for a rare attack.
 
 ## 5. What a person on the same Wi-Fi can and cannot do
 
