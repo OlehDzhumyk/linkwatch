@@ -285,7 +285,7 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
                 Err(e) => warn!(iface = %w, "scan results failed: {e:#}"),
             }
         }
-        if sleep_blocking_until_stop(&ctx, Duration::from_secs(scan_s)) {
+        if sleep_blocking_while(&ctx, Duration::from_secs(scan_s), || ctx.intervals().scan_s == scan_s) {
             return Ok(());
         }
     }

@@ -44,8 +44,8 @@ impl Runner {
         self.launch().is_some()
     }
 
-    /// The task of a new run says whether a path failed. None while a run goes on.
-    fn launch(&self) -> Option<JoinHandle<bool>> {
+    /// The task of a new run says what [`Runner::publish`] gives. None while a run goes on.
+    fn launch(&self) -> Option<JoinHandle<Published>> {
         let claimed = self.state.send_if_modified(|r| {
             let free = !r.busy;
             if free {
@@ -71,21 +71,21 @@ impl Runner {
         Some(tokio::spawn(self.clone().publish(rx)))
     }
 
-    /// Waits for the thread, at most the time limit, then logs and publishes what it found. True
-    /// when a path failed that can still come up.
-    async fn publish(self, found: oneshot::Receiver<Option<Vec<Item>>>) -> bool {
+    /// Waits for the thread, at most the time limit, then logs and publishes what it found.
+    async fn publish(self, found: oneshot::Receiver<Option<Vec<Item>>>) -> Published {
         let items = tokio::time::timeout(self.limit, found).await.ok().and_then(Result::ok).flatten();
         let Some(items) = items else {
             warn!("start check: did not finish in {} s; run `linkwatch check` on the device", self.limit.as_secs());
             self.state.send_modify(|r| r.phase = web::StartCheckPhase::TimedOut);
-            return false;
+            return Published::default();
         };
         let ready = readiness::assess(&items, &self.cfg);
         journal(&items, &ready);
-        self.level.send_replace(Some(start_level(ready.level)));
+        let level = start_level(ready.level);
+        self.level.send_replace(Some(level));
         let check = Some(web_check(&items, &ready));
         self.state.send_modify(|r| (r.phase, r.check) = (web::StartCheckPhase::Done, check));
-        check::path_may_come_up(&items)
+        Published { may_come_up: check::path_may_come_up(&items), level: Some(level) }
     }
 
     /// What the run gets (`RunOpts::readiness`, task 0461): the level of each finished run.
@@ -93,11 +93,40 @@ impl Runner {
         self.level.subscribe()
     }
 
+    /// What the run gets for a session that a network change opens (`RunOpts::new_check`, task
+    /// 0481 f2): a run of its own, started after the run that goes on now (that one began on the
+    /// network before), and its level. `None`: the run did not end within the limit.
+    pub(crate) fn new_check(&self) -> lw_run::NewCheck {
+        let runner = self.clone();
+        lw_run::NewCheck::new(move || Box::pin(runner.clone().own_run()))
+    }
+
+    /// One run that this call starts, and its level: the one its own task gives, never the shared
+    /// feed (a run before can write there late, r1 f3).
+    async fn own_run(self) -> Option<StartReadiness> {
+        let mut state = self.state.subscribe();
+        loop {
+            if let Some(run) = self.launch() {
+                return run.await.ok()?.level;
+            }
+            state.wait_for(|r| !r.busy).await.ok()?;
+        }
+    }
+
     /// What the web server gets: the results, and the way to start a new run.
     pub(crate) fn feed(&self) -> web::StartCheckFeed {
         let runner = self.clone();
         web::StartCheckFeed::new(self.state.subscribe(), Arc::new(move || runner.start()))
     }
+}
+
+/// What one run gave. Default: it did not end within the limit.
+#[derive(Debug, Default, Clone, Copy)]
+struct Published {
+    /// A path failed that can still come up (task 0449).
+    may_come_up: bool,
+    /// The readiness level; None for a run that timed out.
+    level: Option<StartReadiness>,
 }
 
 /// Marks the thread of a run as ended, also when the check panics.
@@ -120,6 +149,8 @@ fn run_here(check: &CheckFn, limit: Duration) -> Option<Vec<Item>> {
 pub(crate) struct Started {
     pub(crate) web: web::StartCheckFeed,
     pub(crate) readiness: lw_run::ReadinessFeed,
+    /// A run of its own for a session that a network change opens (task 0481 f2).
+    pub(crate) new_check: lw_run::NewCheck,
 }
 
 /// Starts the check of the service. `linkwatch run` calls it before the monitor.
@@ -131,7 +162,7 @@ pub(crate) fn spawn(cfg: &Config) -> Started {
     });
     let runner = Runner::new(cfg, check, Duration::from_secs(web::limits::START_CHECK_TIMEOUT_S));
     runner.start_first(tokio::time::sleep);
-    Started { web: runner.feed(), readiness: runner.readiness() }
+    Started { web: runner.feed(), readiness: runner.readiness(), new_check: runner.new_check() }
 }
 
 /// The record of a result, also for a host without the web UI: the summary line, then every `FAIL`

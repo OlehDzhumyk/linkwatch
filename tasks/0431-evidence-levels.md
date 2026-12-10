@@ -61,8 +61,13 @@ Full CI on the CI host; security review of the drop-in.
   level in force in its events"); the run writes its own level event.
 - Review r1 f5: only the span rule (`until - set_at` at most 72 h) is added. A rule `now < set_at`
   would end `deep` on a clock step back, against design §8 row 5 (the 72 h CLOCK_BOOTTIME limit).
-- Review r1 f9 accepted: the scan and host loops read new intervals after their current sleep
-  (up to `scan_s`, default 30 min; `host_s`, 30 s). Small against a `deep` of hours.
+- Review r1 f9 (batch 3, smallest fix): the host and scan sleeps end when the period in force
+  changes (`sleep_blocking_while`, polled with the stop every 200 ms), so `deep` takes effect at
+  once. The Wi-Fi station poll already retimes each round (`follow_level`).
+- Review r1 f5 (batch 3, smallest fix: no code). The span rule above already makes a hand-written
+  file end within 72 h of `set_at`, across restarts. The rest needs a boot stamp that survives a
+  restart, in `RuntimeFile` (crates/lw-config, not in the batch 3 files); a rule `now < set_at`
+  stays refused (design §8 row 5).
 
 ## Follow-ups
 
@@ -70,4 +75,3 @@ Full CI on the CI host; security review of the drop-in.
 - UI: owner review of the System tab level section (layout and texts).
 - Review r1 f5: the 72 h CLOCK_BOOTTIME count starts again after a service restart (process memory).
   The span rule caps a hand-written file; a persisted boot stamp would close the rest.
-- Review r1 f9: wake the scan and host sleeps on a level change (size S).

@@ -27,7 +27,7 @@ pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
             }
         }
         ctx.emit_all(alerts);
-        if sleep_blocking_until_stop(&ctx, every) {
+        if sleep_blocking_while(&ctx, every, || host_every(&ctx) == every) {
             return Ok(());
         }
     }
@@ -245,3 +245,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/b3_observer_stop.rs"]
+mod b3_observer_stop;

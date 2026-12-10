@@ -52,12 +52,6 @@ fn follow<S: Source>(
     }
 }
 
-/// The stop request, or a run that was dropped without one. The runtime waits for this thread when
-/// it shuts down, so the thread must end in both cases.
-fn stop_wanted(shutdown: &watch::Receiver<bool>) -> bool {
-    *shutdown.borrow() || shutdown.has_changed().is_err()
-}
-
 /// Stores the events until the stop request. A listener that cannot open gives one `not_seen`
 /// (`said_not_seen` says it was given already; an open that works clears it), one that fails gives
 /// a `gap`; both get a new try after `pause`. The run goes on.

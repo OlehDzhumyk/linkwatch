@@ -28,6 +28,20 @@ Item 3 done on t3/w87-ui: `events.ts` (`rtnlText`, `leaseText`; the event list a
 events), test `src/web/ui/test/event_kinds.mjs`. Lines name the change and the lease parts, never
 the MAC hash or an address; a change code of a newer server shows as its code.
 
+Batch 3 done on t3/w86-batch3: items 2, 4, 9. Item 3 goes to the UI batch; item 10 stays open.
+
+## Decisions
+
+- Item 2: `Ctx::stopping` and the three blocking tasks (journal, rtnl, sentinels) use one
+  `stop_wanted` in lib.rs: a closed stop channel is a stop. Test per loop kind: a blocking loop
+  that asks `Ctx::stopping` (host, a Wi-Fi loop that waits for a path), an async loop with
+  `sleep_or_stop` (LAN), an async loop with `wait_for` (counters). The rtnl, journal and sentinels
+  loops have their own tests.
+- Item 4: the UK sentence takes the words of `verdict.<code>` in `locale_uk.ts`, lower case, in
+  «»; the EN sentence keeps the code (its text is pinned by the headline tests).
+- Item 9: the counters task starts with the host task, only when `host_s > 0` (coordinator); it
+  also stops the link counters at `host_s = 0`.
+
 ## Done when
 
 - [ ] Items 1-4 and 6-9 each have a test red on base; golden diff none.

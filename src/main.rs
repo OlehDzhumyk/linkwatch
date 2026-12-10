@@ -232,8 +232,9 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
             });
             let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend_with(&cfg, Some(start_check.web)));
             // Task 0461: the level of each finished start check; the run records it (lw-run imports no lw-check).
-            let readiness = Some(start_check.readiness);
-            run::run(cfg, run::RunOpts { point, label, new_session, readiness }, frontend).await.map(|_| true)
+            // Task 0481 f2: a session that a network change opens asks for a check of its own.
+            let (readiness, new_check) = (Some(start_check.readiness), Some(start_check.new_check));
+            run::run(cfg, run::RunOpts { point, label, new_session, readiness, new_check }, frontend).await.map(|_| true)
         }
         Cmd::Check { deep } => {
             let mut items = check::check(&cfg).await;

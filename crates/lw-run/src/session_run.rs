@@ -4,7 +4,31 @@ use super::*;
 use crate::store::StoreHandle;
 use crate::target_watch::read::read_targets;
 use crate::target_watch::task::{watch_loop, watch_parts};
+use futures::future::BoxFuture;
 use tokio::task::JoinSet;
+
+/// Starts one new start check and gives its level when it ends; `None`: it did not end (task 0481
+/// f2). The binary gives it (lw-run imports no lw-check): a run of its own, after the run that
+/// goes on now, so its level is of the network of now.
+#[derive(Clone)]
+pub struct NewCheck(Arc<dyn Fn() -> BoxFuture<'static, Option<StartReadiness>> + Send + Sync>);
+
+impl NewCheck {
+    pub fn new(start: impl Fn() -> BoxFuture<'static, Option<StartReadiness>> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(start))
+    }
+
+    /// Starts the check; the future ends with its level.
+    pub fn start(&self) -> BoxFuture<'static, Option<StartReadiness>> {
+        (self.0)()
+    }
+}
+
+impl std::fmt::Debug for NewCheck {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("NewCheck")
+    }
+}
 
 /// Feeds the systemd watchdog while `f` runs (a session switch stops the heartbeat task).
 async fn with_watchdog<T>(f: impl std::future::Future<Output = T>) -> T {
@@ -65,8 +89,8 @@ pub(crate) async fn run_session(
         tasks.spawn(notify::run_loop(cfg.alerts.clone(), rx, ctx.shutdown.clone()));
     }
     spawn_tasks(&ctx, &summary, &mut tasks);
-    if let Some(feed) = readiness {
-        tasks.spawn(readiness_loop(store.clone(), p.live.clone(), feed, ctx.shutdown.clone()));
+    if let Some(r) = readiness {
+        tasks.spawn(readiness_loop(store.clone(), p.live.clone(), r, ctx.shutdown.clone()));
     }
     let task = watch.task;
     tasks.spawn(supervise("target_watch", ctx.clone(), move |c| watch_loop(c, task.clone())));
@@ -106,7 +130,16 @@ struct Opened {
     init_fp: Option<NetworkFingerprint>,
     targets: Vec<PathTarget>,
     /// The start check results, after the one written at the open ([`readiness_loop`]).
-    readiness: Option<ReadinessFeed>,
+    readiness: Option<SessionReadiness>,
+}
+
+/// What the session reads its readiness from: the results of the process, and a check of its own
+/// that it waits for first (the newest level is of the network before a change, task 0481 f2).
+struct SessionReadiness {
+    feed: ReadinessFeed,
+    own: Option<NewCheck>,
+    /// [`Process::level_stale`]: the own check clears it when it ends with a level.
+    stale: Arc<AtomicBool>,
 }
 
 /// Records a readiness level (task 0461): the event in the session, the value in the live state
@@ -116,20 +149,42 @@ fn record_readiness(store: &StoreHandle, live: &Live, level: StartReadiness) {
     store.send(Record::Event(EventKind::Readiness { level }));
 }
 
-/// Next to `Start`: the readiness of a start check that already ended (a session switch, a network
-/// change). Else the check is still running, and [`readiness_loop`] writes it when it ends.
-fn readiness_at_open(p: &Process, store: &StoreHandle) -> Option<ReadinessFeed> {
+/// Next to `Start`: the readiness of a start check that already ended (a session switch, a restart
+/// of the run). Else the check is still running, and [`readiness_loop`] writes it when it ends.
+/// After a network change, no session writes it (also one that a switch or the fallback after a
+/// failed switch opens) until a check of the network of now ends with a level: the check ran on
+/// the network before, and its path items (`wifi_not_connected`) can be wrong here. The session
+/// waits for a check of its own; until then its level is unknown (task 0481 f2, r1 f1).
+fn readiness_at_open(p: &Process, store: &StoreHandle) -> Option<SessionReadiness> {
     let mut feed = p.readiness.clone()?;
     let level = *feed.borrow_and_update();
+    let stale = p.level_stale.clone();
+    if stale.load(Ordering::SeqCst) {
+        return Some(SessionReadiness { feed, own: p.new_check.clone(), stale });
+    }
     if let Some(level) = level {
         record_readiness(store, &p.live, level);
     }
-    Some(feed)
+    Some(SessionReadiness { feed, own: None, stale })
 }
 
 /// Records each start check that ends during the session (the first one ends a few seconds after
-/// the start; a repeat after a dead path, task 0449; one that a person asks for).
-async fn readiness_loop(store: Arc<StoreHandle>, live: Live, mut feed: ReadinessFeed, mut stop: watch::Receiver<bool>) {
+/// the start; a repeat after a dead path, task 0449; one that a person asks for). With a check of
+/// its own, that one first: a check that ends before it began on the network before.
+async fn readiness_loop(store: Arc<StoreHandle>, live: Live, r: SessionReadiness, mut stop: watch::Receiver<bool>) {
+    let SessionReadiness { mut feed, own, stale } = r;
+    if let Some(check) = own {
+        tokio::select! {
+            level = check.start() => {
+                if let Some(level) = level {
+                    stale.store(false, Ordering::SeqCst);
+                    record_readiness(&store, &live, level);
+                }
+                feed.mark_unchanged(); // its level is in the feed too: written once
+            }
+            _ = stop.wait_for(|s| *s) => return,
+        }
+    }
     loop {
         tokio::select! {
             r = feed.changed() => {
@@ -243,6 +298,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     }
     if cfg.intervals.host_s > 0 {
         tasks.spawn(supervise("host", ctx.clone(), host_loop));
+        tasks.spawn(supervise("counters", ctx.clone(), counters_task::counters_loop)); // task 0437 item 9: host lines too
     }
     if cfg.targets.isp_hop.is_none() && cfg.targets.isp_hop_auto {
         tasks.spawn(supervise("isp_discovery", ctx.clone(), isp_loop));
@@ -262,7 +318,6 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     tasks.spawn(supervise("heartbeat", ctx.clone(), heartbeat_loop));
     tasks.spawn(supervise("security", ctx.clone(), security_loop));
     tasks.spawn(supervise("rtnl", ctx.clone(), crate::rtnl_task::rtnl_loop));
-    tasks.spawn(supervise("counters", ctx.clone(), counters_task::counters_loop));
     tasks.spawn(supervise("lease", ctx.clone(), lease_loop));
     tasks.spawn(supervise("sentinels", ctx.clone(), crate::sentinels_task::sentinels_loop));
     if journal_wanted(cfg) {
@@ -301,3 +356,7 @@ async fn close(
     });
     handle.close(summary_json).await
 }
+
+#[cfg(test)]
+#[path = "tests/b3_readiness_open.rs"]
+mod b3_readiness_open;

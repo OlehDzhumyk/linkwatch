@@ -4,6 +4,27 @@ use super::*;
 use crate::clock::mono_ns;
 use crate::target_watch::read::{GatewayRead, ssid_of};
 
+/// A sleep of a blocking thread that ends early on a stop. True on a stop.
+pub(super) fn sleep_blocking_until_stop(ctx: &Ctx, d: Duration) -> bool {
+    sleep_blocking_while(ctx, d, || true)
+}
+
+/// [`sleep_blocking_until_stop`] that also ends early, with false, once `same` is false: the
+/// period in force changed (`deep` starts or ends, review 0431 r1 f9), so the loop retimes now.
+pub(super) fn sleep_blocking_while(ctx: &Ctx, d: Duration, same: impl Fn() -> bool) -> bool {
+    let until = std::time::Instant::now() + d;
+    while std::time::Instant::now() < until {
+        if ctx.stopping() {
+            return true;
+        }
+        if !same() {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    ctx.stopping()
+}
+
 /// Gateway / DHCP-server / gateway-MAC checks and the network fingerprint, every few seconds.
 /// Kept out of the per-second probe loop: it reads lease files and the ARP table.
 pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {

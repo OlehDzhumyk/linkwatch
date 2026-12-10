@@ -277,6 +277,61 @@ async fn a_run_that_goes_on_is_not_started_twice() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
+/// Task 0481 f2: the new check of a session that a network change opened is a run of its own. A
+/// run that goes on (it began on the network before) ends first, and its NO-GO is not the answer.
+/// A run that does not end in time gives no level, not the GO of an earlier run.
+#[tokio::test]
+async fn a_new_check_is_a_run_of_its_own_after_the_run_that_goes_on() {
+    let (release, hold) = std::sync::mpsc::channel::<()>();
+    let hold = Arc::new(Mutex::new(hold));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let check: CheckFn = Arc::new(move || {
+        let first = count.fetch_add(1, Ordering::SeqCst) == 0;
+        let hold = hold.clone();
+        Box::pin(async move {
+            if first {
+                let _ = hold.lock().unwrap().recv();
+                return vec![icmp_fail()];
+            }
+            Vec::new()
+        })
+    });
+    let runner = Runner::new(&Config::default(), check, PATIENCE);
+    assert!(runner.start());
+    let own = tokio::spawn(runner.new_check().start());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "the own run waits for the run that goes on");
+    release.send(()).unwrap();
+    let got = tokio::time::timeout(PATIENCE, own).await.expect("the own run ends").unwrap();
+    assert_eq!((got, calls.load(Ordering::SeqCst)), (Some(StartReadiness::Go), 2));
+
+    let (check, _) = fake(vec![Vec::new, || vec![icmp_fail()]]);
+    let never: CheckFn = Arc::new(move || {
+        let items = check();
+        Box::pin(async move {
+            let items = items.await;
+            if items.is_empty() { items } else { std::future::pending().await }
+        })
+    });
+    let runner = Runner::new(&Config::default(), never, Duration::from_millis(500));
+    assert!(runner.start());
+    assert_eq!(wait_for(&runner, StartCheckPhase::Done).await.check.map(|c| c.level), Some(CheckLevel::Go));
+    let got = tokio::time::timeout(PATIENCE, runner.new_check().start()).await.expect("the limit ends the run");
+    assert_eq!(got, None, "a run that timed out gives no level");
+
+    // r1 f3: a run before writes its level late (its `publish` comes after it freed `busy`), while
+    // the own run goes on; then the own run times out. It gives no level, not that late one.
+    let hangs: CheckFn = Arc::new(|| Box::pin(std::future::pending()));
+    let runner = Runner::new(&Config::default(), hangs, Duration::from_millis(500));
+    let own = tokio::spawn(runner.new_check().start());
+    let mut state = runner.state.subscribe();
+    tokio::time::timeout(PATIENCE, state.wait_for(|r| r.busy)).await.expect("the own run starts").unwrap();
+    runner.level.send_replace(Some(StartReadiness::Go));
+    let got = tokio::time::timeout(PATIENCE, own).await.expect("the limit ends the run").unwrap();
+    assert_eq!(got, None, "a late level of a run before is not the answer");
+}
+
 /// Spec §6 row 11: a FAIL line without a readiness code stays listed; the level stays GO.
 #[test]
 fn a_fail_line_without_a_code_is_listed_and_the_level_stays_go() {

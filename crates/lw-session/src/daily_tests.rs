@@ -361,3 +361,22 @@ fn a_restart_without_readiness_does_not_take_the_level_of_the_run_before() {
     let of = |d| marks(&build(&dir, day(d)).unwrap().unwrap());
     assert_eq!((of(2), of(3)), (vec![Some((true, None))], vec![None]));
 }
+
+/// Task 0481 f5 (0461 r1 f5): the summary of the day before the first day with data is missing
+/// (its build failed, then retention deleted the days). An older summary holds the level of an
+/// earlier run (GO); a later run started on day 10 without a level. The outage of day 20 is
+/// unknown, never "healthy" with the GO of the run before.
+#[test]
+fn a_missing_summary_before_the_first_day_does_not_carry_an_older_run() {
+    let data = tempfile::tempdir().unwrap();
+    let at = |d, h, s| Utc.with_ymd_and_hms(2026, 3, d, h, 0, s).unwrap();
+    let events = [(at(1, 1, 0), start_event()), (at(1, 1, 5), readiness(StartReadiness::Go)), (at(10, 1, 0), start_event())];
+    let dir = sparse_session(data.path(), "gap", 20, &[ten(20)], &events);
+    build_and_write(&dir, day(5)).unwrap();
+    assert_eq!(read_all(&dir).days[0].readiness, Some(StartReadiness::Go), "day 5 carries the GO of the first run");
+    for f in store::list_stream_files(&dir).unwrap().into_iter().filter(|f| f.day < day(20)) {
+        std::fs::remove_file(f.path).unwrap();
+    }
+    crate::daily_canary::forget(&dir);
+    assert_eq!(marks(&build(&dir, day(20)).unwrap().unwrap()), vec![None]);
+}
