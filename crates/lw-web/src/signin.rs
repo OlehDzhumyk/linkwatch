@@ -217,7 +217,8 @@ fn no_store(r: &mut Response) {
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
 }
 
-/// 303 to `target` with the token cookie. `target` comes from [`local_target`] and never holds the token.
+/// 303 to `target` with the token cookie. `target` comes from [`local_target`] or [`target_without`]
+/// with `token` dropped, so it never holds the token.
 pub(crate) fn signed_in(target: &str, tok: &str) -> Response {
     let mut r = see_other(target);
     if let Some(v) = token_cookie(tok) {
