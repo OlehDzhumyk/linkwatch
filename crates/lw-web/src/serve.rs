@@ -6,7 +6,7 @@ use axum::Router;
 use axum::body::{Body, Bytes, HttpBody};
 use hyper::body::{Frame, SizeHint};
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
@@ -66,15 +66,24 @@ async fn serve_conn(tcp: TcpStream, peer: SocketAddr, app: Router, mut stop: wat
     let _ = conn.await;
 }
 
-/// Open connections per peer IP. An IPv4-mapped IPv6 address counts as its IPv4 address, so a
-/// dual-stack listener does not give one host two shares.
+/// Open connections per peer ([`share_key`]).
 #[derive(Clone, Default)]
 struct PeerCounts(Arc<Mutex<HashMap<IpAddr, usize>>>);
 
+/// The peer of a share. An IPv4-mapped IPv6 address counts as its IPv4 address, so a dual-stack
+/// listener does not give one host two shares. A native IPv6 address counts by its network of
+/// [`limits::PEER_V6_PREFIX`] bits: one host can take many addresses of its /64.
+fn share_key(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & (u128::MAX << (128 - limits::PEER_V6_PREFIX)))),
+        v4 => v4,
+    }
+}
+
 impl PeerCounts {
-    /// A place for one more connection of `ip`; None when `ip` has its full share open.
+    /// A place for one more connection of `ip`; None when its peer has its full share open.
     fn take(&self, ip: IpAddr) -> Option<PeerShare> {
-        let ip = ip.to_canonical();
+        let ip = share_key(ip);
         let mut m = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let n = m.entry(ip).or_default();
         if *n >= limits::MAX_CONNECTIONS_PER_IP {
@@ -86,7 +95,7 @@ impl PeerCounts {
 
     #[cfg(test)]
     fn open(&self, ip: IpAddr) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&ip.to_canonical()).copied().unwrap_or(0)
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&share_key(ip)).copied().unwrap_or(0)
     }
 }
 

@@ -86,6 +86,13 @@ pub(crate) const HEADER_READ_TIMEOUT: std::time::Duration = std::time::Duration:
 /// connection. One browser opens at most 6 connections to one host. Over the share, a new
 /// connection closes at once.
 pub(crate) const MAX_CONNECTIONS_PER_IP: usize = 32;
+/// A native IPv6 peer counts by its network of this many bits for [`MAX_CONNECTIONS_PER_IP`]
+/// (review 0501 f1). A host takes any number of addresses of its /64 (SLAAC temporary addresses,
+/// `ip addr add`), so a count per address gave it many shares. Accepted cost: devices of one /64
+/// share 32; two owner browsers with every live stream need 6 + 6 + 16 = 28. The wrong-token count
+/// stays per address (`token_guard::peer_key`): there a count per /64 would let one device make
+/// every other device of the LAN wait.
+pub(crate) const PEER_V6_PREFIX: u32 = 64;
 
 /// Time a client gets to send the whole request body after the header (review 0499 f1: hyper http1
 /// has no body timeout, so a slow body holds its slot for ever). The largest body that a route
