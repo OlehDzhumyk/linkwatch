@@ -90,9 +90,16 @@ fn outages_section(s: &mut String, r: &Report) {
             snake(&e.cause),
             snake(&e.origin),
             attribution_cell(&e.finding),
-            cell(&e.context.join("; "))
+            cell(&context_cell(e))
         );
     }
+}
+
+/// The context of an outage row. A layer that one path named alone first says that the router
+/// itself is not excluded (`Episode::is_one_path_layer`, ADR 0010), as the support pack row does.
+fn context_cell(e: &Episode) -> String {
+    let caveat = e.is_one_path_layer().then_some(crate::verdict::ROUTER_NOT_EXCLUDED);
+    caveat.into_iter().chain(e.context.iter().map(String::as_str)).collect::<Vec<_>>().join("; ")
 }
 
 /// Observer trust and observer findings.

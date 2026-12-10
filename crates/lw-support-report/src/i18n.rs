@@ -72,6 +72,15 @@ pub fn status_poor(lang: SupportLang) -> &'static str {
     }
 }
 
+/// The router caveat of a layer that one path named alone (ADR 0010): the same words as the
+/// headline (`verdict::ROUTER_NOT_EXCLUDED`) and the web page (`hero.one_path`).
+pub fn router_not_excluded(lang: SupportLang) -> &'static str {
+    match lang {
+        SupportLang::En => lw_core::verdict::ROUTER_NOT_EXCLUDED,
+        SupportLang::Uk => ROUTER_NOT_EXCLUDED_UK,
+    }
+}
+
 /// The facts of a pack that the method line states. Named fields, so a swap cannot compile.
 #[derive(Debug, Clone, Copy)]
 pub struct MethodFacts {
