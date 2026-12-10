@@ -158,7 +158,8 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
    - A suspend explains at most `SUSPEND_RECOVER_MAX_S` (30 s, task 0496) and a driver reset at the
      start at most `DRIVER_RESET_RECOVER_MAX_S` (60 s, task 0502). With one of them as the main
      suspect the share covers the outage only when it is the whole outage (`grade.rs:covers`), so
-     `OBSERVER_RATIO` never rounds a second past the bound up to the observer. Golden:
+     `OBSERVER_RATIO` never rounds a second past the bound up to the observer. The live open run
+     uses the same bound (`DriverReset::explains_run`). Golden:
      `testdata/golden/synthetic-host-rules` (part C).
 4. A contradiction (`lw-core/src/analyze/attribution/network.rs:contradicts`): router side evidence
    contradicts every suspect. Cable side contradicts interface-only or weak suspects. A failing other
@@ -304,11 +305,4 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   (`lw-core/src/verdict/mod.rs:tally`) groups the episodes of all joined sessions into incidents; the
   count line sums the incident counts of each session. One failure seen by two overlapping sessions
   is one vote in the tally and two in the count line. Sessions of one host do not normally overlap.
-- **D18. Live origin of a long run after a driver reset (open, task 0502).** The report bounds the
-  dose of a reset (`DRIVER_RESET_RECOVER_MAX_S`, §3.2 item 3). The live open run
-  (`lw-run/src/tick/open_run.rs:facts_of`) still marks the whole run `observer` when a reset came
-  near its start, also past 60 s. Test that shows it:
-  `the_live_origin_of_a_driver_reset_is_the_origin_of_the_report`, row "a short return inside one
-  outage" (74 s: live observer, report not).
-
-Count: 18 items.
+Count: 17 items.
