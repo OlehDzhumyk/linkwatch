@@ -111,6 +111,12 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- **Canary mark: a host stall inside the outage (task 0481 f1):** the urgent outage alert is `not_healthy("host_stalled")` when any tick of the outage had the host stall mark, also after the proof gate; the daily summary of the outage gives the same mark.
+- **Readiness of a network-change session (task 0481 f2):** a session that a network change opens writes no readiness at open; `linkwatch run` starts one new start check after the run that goes on, and the session records its level. Until then the canary mark is unknown.
+- **Canary facts (task 0481 f3, f5, f6):** the live look for host alerts reads the whole event ring (an NTP step back no longer hides one); the daily summary carries only the level of the day before its first day with data; the outage bundle reads the live readiness, as the tick.
+- **Observer loops (task 0437 items 2, 9):** every loop of a run that is dropped without a stop ends (a closed stop channel is a stop); with `intervals.host_s = 0` the counters task does not start.
+- **Evidence level `deep` (review 0431 r1 f9):** the host and Wi-Fi scan loops take the new period at once when the level changes, not after their current sleep.
+- **UK host-stall sentence (task 0437 item 4):** names the layer in words («проблема роутера»), not by its code.
 - **A `cdc_ether` / `cdc_ncm` dock stays a path; `check` lists skipped tethering links (task
   0473):** for the CDC drivers the MAC now decides: a locally administered MAC (a phone gadget)
   is skipped, a vendor MAC (an RTL8153 dock, an RTL8156 adapter on an older kernel) is a path.
