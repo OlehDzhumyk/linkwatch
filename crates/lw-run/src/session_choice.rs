@@ -18,9 +18,22 @@ const CONTINUE_WITHIN_S: i64 = 12 * 3600;
 const MEASUREMENT_KEYS: [&str; 7] =
     ["/interfaces", "/targets", "/intervals/probe_ms", "/intervals/probe_timeout_ms", "/intervals/dns_s", "/intervals/tcp_s", "/classify"];
 
-/// True when two stored configurations measure the same way (see [`MEASUREMENT_KEYS`]).
+/// True when two stored configurations measure the same way (see [`MEASUREMENT_KEYS`]). Both are
+/// compared with the defaults of this package filled in (task 0465, E5): a key that a new package
+/// writes with its default into a measurement section (as `targets.ipv6`) is no change.
 pub(crate) fn same_measurement(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    let (a, b) = (with_defaults(a), with_defaults(b));
     MEASUREMENT_KEYS.iter().all(|k| a.pointer(k) == b.pointer(k))
+}
+
+/// The measurement sections of a stored configuration, read as this package reads a config file
+/// (a missing key takes its default) and written again. A configuration that this package cannot
+/// read (a key it does not know) stays as it is.
+fn with_defaults(stored: &serde_json::Value) -> serde_json::Value {
+    let Some(all) = stored.as_object() else { return stored.clone() };
+    let measured = |k: &str| MEASUREMENT_KEYS.iter().any(|m| m.split('/').nth(1) == Some(k));
+    let sections = all.iter().filter(|(k, _)| measured(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
+    serde_json::from_value::<Config>(serde_json::Value::Object(sections)).map(|c| crate::config_json(&c)).unwrap_or_else(|_| stored.clone())
 }
 
 /// Top-level configuration sections that differ (for the note in a continued session).
