@@ -2,11 +2,17 @@
 //! baseline and the PMTU triggers.
 
 use super::*;
-use chrono::TimeZone;
+use chrono::{TimeDelta, TimeZone};
 use std::net::Ipv4Addr;
+use std::time::Duration;
 
 fn t(s: i64) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 3, 1, 0, 0, 0).unwrap() + TimeDelta::seconds(s)
+}
+
+/// The monotonic clock of the tick at second `s`.
+fn m(s: i64) -> Duration {
+    Duration::from_secs(s.unsigned_abs())
 }
 
 fn link(gw: [u8; 4]) -> LinkState {
@@ -46,7 +52,7 @@ fn no_request_without_deep() {
     let mut tr = TraceTriggers::default();
     for s in 0..4000 {
         let state = if s < 2000 { PathState::IspDown } else { PathState::Ok };
-        assert!(tr.step(false, &[path("eth0", state, true)], t(s)).is_empty(), "tick {s}");
+        assert!(tr.step_at(false, &[path("eth0", state, true)], t(s), m(s)).is_empty(), "tick {s}");
     }
 }
 
@@ -58,7 +64,7 @@ fn one_incident_trace_per_outage_after_3_ticks() {
     let mut got = Vec::new();
     for s in 0..1000 {
         let state = if s >= 10 { PathState::WanDown } else { PathState::Degraded };
-        for r in tr.step(true, &[path("wlo1", state, false)], t(s)) {
+        for r in tr.step_at(true, &[path("wlo1", state, false)], t(s), m(s)) {
             got.push((s, r));
         }
     }
@@ -84,7 +90,7 @@ fn only_failures_beyond_the_router_trigger() {
     ];
     for (state, gw_ok, want) in cases {
         let mut tr = TraceTriggers::default();
-        let n: usize = (0..20).map(|s| incidents(&tr.step(true, &[path("eth0", state, gw_ok)], t(s)))).sum();
+        let n: usize = (0..20).map(|s| incidents(&tr.step_at(true, &[path("eth0", state, gw_ok)], t(s), m(s)))).sum();
         assert_eq!(n == 1, want, "{state:?} gw_ok {gw_ok}");
     }
 }
@@ -96,7 +102,7 @@ fn a_flapping_outage_gives_at_most_one_trace_per_300_s() {
     let mut at = Vec::new();
     for s in 0..1200 {
         let state = if s % 4 == 3 { PathState::Ok } else { PathState::IspDown };
-        if incidents(&tr.step(true, &[path("eth0", state, true)], t(s))) > 0 {
+        if incidents(&tr.step_at(true, &[path("eth0", state, true)], t(s), m(s))) > 0 {
             at.push(s);
         }
     }
@@ -110,7 +116,7 @@ fn the_gap_is_per_path() {
     let mut tr = TraceTriggers::default();
     let mut n = 0;
     for s in 0..10 {
-        n += incidents(&tr.step(true, &[path("eth0", PathState::IspDown, true), path("wlo1", PathState::IspDown, true)], t(s)));
+        n += incidents(&tr.step_at(true, &[path("eth0", PathState::IspDown, true), path("wlo1", PathState::IspDown, true)], t(s), m(s)));
     }
     assert_eq!(n, 2);
 }
@@ -126,7 +132,7 @@ fn at_most_96_traces_per_path_per_utc_day() {
         let base = k * 301;
         for (d, state) in [(0, PathState::IspDown), (1, PathState::IspDown), (2, PathState::IspDown), (3, PathState::Ok)] {
             let now = t(base + d);
-            let n = traces(&tr.step(true, &[path("eth0", state, true)], now)).len();
+            let n = traces(&tr.step_at(true, &[path("eth0", state, true)], now, m(base + d))).len();
             per_day[(now - t(0)).num_days() as usize] += n;
         }
     }
@@ -139,7 +145,7 @@ fn the_baseline_runs_60_s_after_deep_starts_then_hourly() {
     let mut tr = TraceTriggers::default();
     let mut at = Vec::new();
     for s in 0..7400 {
-        let r = tr.step(true, &[path("eth0", PathState::Ok, true)], t(s));
+        let r = tr.step_at(true, &[path("eth0", PathState::Ok, true)], t(s), m(s));
         if traces(&r).iter().any(|(_, x)| *x == TraceTrigger::Baseline) {
             at.push(s);
         }
@@ -155,7 +161,7 @@ fn pmtu_after_deep_start_and_after_a_link_change() {
     let mut pmtu = Vec::new();
     let mut step = |tr: &mut TraceTriggers, deep: bool, s: i64, gw: [u8; 4]| {
         let f = PathFacts::new("eth0", PathState::Ok, true, &link(gw));
-        for r in tr.step(deep, &[f], t(s)) {
+        for r in tr.step_at(deep, &[f], t(s), m(s)) {
             if let TraceJob::Pmtu(p) = r.job {
                 pmtu.push((s, p));
             }
@@ -188,11 +194,29 @@ fn no_pmtu_while_the_link_is_down() {
     for s in 0..1000 {
         let l = if (400..500).contains(&s) { down.clone() } else { link([192, 168, 0, 1]) };
         let state = if (400..500).contains(&s) { PathState::LinkDown } else { PathState::Ok };
-        for r in tr.step(true, &[PathFacts::new("eth0", state, false, &l)], t(s)) {
+        for r in tr.step_at(true, &[PathFacts::new("eth0", state, false, &l)], t(s), m(s)) {
             if let TraceJob::Pmtu(p) = r.job {
                 kinds.push((s, p));
             }
         }
     }
     assert_eq!(kinds, vec![(60, PmtuTrigger::DeepStart), (500, PmtuTrigger::LinkChange)]);
+}
+
+/// Review 0226 f8 (spec §7 "clock step"): the wall clock steps back 1 h between two outages; the
+/// second outage traces when 300 s passed on the boot clock (the wall-clock gap would block it for
+/// 1 h). The ok gap is too short for a baseline.
+#[test]
+fn a_wall_clock_step_back_does_not_block_the_next_trace() {
+    let mut tr = TraceTriggers::default();
+    let mut at = Vec::new();
+    for s in 0..700 {
+        let state = if (200..205).contains(&s) { PathState::Ok } else { PathState::IspDown };
+        // The same UTC day before and after the step.
+        let wall = if s < 203 { t(s + 7200) } else { t(s + 7200 - 3600) };
+        if incidents(&tr.step_at(true, &[path("eth0", state, true)], wall, m(s))) > 0 {
+            at.push(s);
+        }
+    }
+    assert_eq!(at, vec![2, 302], "the second outage traces 300 s after the first trace");
 }

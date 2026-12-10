@@ -1,12 +1,37 @@
 //! When a trace or a PMTU probe of a path is due (task 0226, docs/design/path-trace.md §2 and §4).
 //! Pure: the tick loop gives the facts of each path and whether `deep` is in force; the requests go
 //! to the trace task without a wait ([`crate::trace_task::TraceQueue`]).
+//!
+//! Two clocks (review 0226 f8, task 0483): every gap (trace, baseline, PMTU, the start of `deep`)
+//! runs on the boot clock, so a step of the wall clock never blocks or hurries a trace; the onset
+//! and the UTC day of the day cap come from the wall clock, as the spec says.
 
 use super::limits::{TRACE_BASELINE_FIRST_S, TRACE_BASELINE_S, TRACE_MAX_PER_DAY, TRACE_MIN_GAP_S, TRACE_TRIGGER_TICKS};
 use crate::live::LiveSnapshot;
 use crate::model::{LinkState, PathState, PmtuTrigger, TraceTrigger};
-use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use std::collections::HashMap;
+use std::time::Duration;
+
+/// A limit of `limits` in seconds as a span of the boot clock.
+fn secs(n: i64) -> Duration {
+    Duration::from_secs(n.unsigned_abs())
+}
+
+/// The time of one tick on both clocks.
+#[derive(Debug, Clone, Copy)]
+struct Now {
+    wall: DateTime<Utc>,
+    /// The boot clock: it never steps.
+    mono: Duration,
+}
+
+impl Now {
+    /// At least `gap_s` passed since `last` on the boot clock (or there was none).
+    fn after(&self, last: Option<Duration>, gap_s: i64) -> bool {
+        last.is_none_or(|l| self.mono.saturating_sub(l) >= secs(gap_s))
+    }
+}
 
 /// The link facts that a PMTU probe follows: a change of one of them with the link up is a link change.
 type LinkKey = (bool, bool, bool, Option<std::net::Ipv4Addr>, Option<u8>, Option<std::net::Ipv4Addr>);
@@ -61,16 +86,17 @@ struct PathTrack {
     onset: Option<DateTime<Utc>>,
     /// A trace of this path ran in this outage.
     traced: bool,
-    last_trace: Option<DateTime<Utc>>,
+    /// Boot-clock times of the last trace, baseline and PMTU probe.
+    last_trace: Option<Duration>,
     /// The UTC day of `today` and the traces of the path in it.
     day: Option<NaiveDate>,
     today: u32,
-    last_baseline: Option<DateTime<Utc>>,
+    last_baseline: Option<Duration>,
     link: Option<LinkKey>,
     /// The PMTU probe after `deep` started ran (or the path was not usable then and ran later).
     start_pmtu_done: bool,
     link_pmtu: bool,
-    last_pmtu: Option<DateTime<Utc>>,
+    last_pmtu: Option<Duration>,
 }
 
 impl PathTrack {
@@ -89,29 +115,28 @@ impl PathTrack {
     }
 
     /// The gap and the day cap of spec §2.2 items 3 and 4 (any trigger).
-    fn trace_allowed(&mut self, now: DateTime<Utc>) -> bool {
-        let day = now.date_naive();
+    fn trace_allowed(&mut self, now: Now) -> bool {
+        let day = now.wall.date_naive();
         if self.day != Some(day) {
             (self.day, self.today) = (Some(day), 0);
         }
-        let gap_ok = self.last_trace.is_none_or(|l| now - l >= TimeDelta::seconds(TRACE_MIN_GAP_S));
-        gap_ok && self.today < TRACE_MAX_PER_DAY
+        now.after(self.last_trace, TRACE_MIN_GAP_S) && self.today < TRACE_MAX_PER_DAY
     }
 
-    fn mark_trace(&mut self, now: DateTime<Utc>) {
-        self.last_trace = Some(now);
+    fn mark_trace(&mut self, now: Now) {
+        self.last_trace = Some(now.mono);
         self.today += 1;
     }
 
     /// The one request of this path in this tick, if any: incident, then PMTU, then baseline.
-    fn due(&mut self, f: &PathFacts, now: DateTime<Utc>, deep_since: DateTime<Utc>) -> Option<TraceJob> {
-        let settled = now - deep_since >= TimeDelta::seconds(TRACE_BASELINE_FIRST_S);
+    fn due(&mut self, f: &PathFacts, now: Now, deep_since: Duration) -> Option<TraceJob> {
+        let settled = now.after(Some(deep_since), TRACE_BASELINE_FIRST_S);
         if self.bad_ticks >= TRACE_TRIGGER_TICKS && !self.traced && self.trace_allowed(now) {
             self.traced = true;
             self.mark_trace(now);
             return Some(TraceJob::Trace { trigger: TraceTrigger::Incident, onset: self.onset, state: Some(f.inst) });
         }
-        let pmtu_gap = self.last_pmtu.is_none_or(|l| now - l >= TimeDelta::seconds(TRACE_MIN_GAP_S));
+        let pmtu_gap = now.after(self.last_pmtu, TRACE_MIN_GAP_S);
         let pmtu = if !self.start_pmtu_done && settled {
             Some(PmtuTrigger::DeepStart)
         } else if self.link_pmtu {
@@ -120,15 +145,15 @@ impl PathTrack {
             None
         };
         if let Some(trigger) = pmtu.filter(|_| f.usable() && pmtu_gap) {
-            (self.start_pmtu_done, self.link_pmtu, self.last_pmtu) = (true, false, Some(now));
+            (self.start_pmtu_done, self.link_pmtu, self.last_pmtu) = (true, false, Some(now.mono));
             return Some(TraceJob::Pmtu(trigger));
         }
         let baseline = match self.last_baseline {
             None => settled,
-            Some(b) => now - b >= TimeDelta::seconds(TRACE_BASELINE_S),
+            Some(_) => now.after(self.last_baseline, TRACE_BASELINE_S),
         };
         if f.inst == PathState::Ok && baseline && self.trace_allowed(now) {
-            self.last_baseline = Some(now);
+            self.last_baseline = Some(now.mono);
             self.mark_trace(now);
             return Some(TraceJob::Trace { trigger: TraceTrigger::Baseline, onset: None, state: None });
         }
@@ -145,22 +170,28 @@ impl PathTrack {
 /// The trace and PMTU triggers of all paths of a run.
 #[derive(Default)]
 pub(crate) struct TraceTriggers {
-    /// When `deep` started; `None`: `deep` is not in force.
-    deep_since: Option<DateTime<Utc>>,
+    /// When `deep` started, on the boot clock; `None`: `deep` is not in force.
+    deep_since: Option<Duration>,
     paths: HashMap<String, PathTrack>,
 }
 
 impl TraceTriggers {
     /// One tick: the requests that are due. At `basic` and `diagnose` (`deep` false) none (spec §2.1).
     pub(crate) fn step(&mut self, deep: bool, facts: &[PathFacts], now: DateTime<Utc>) -> Vec<TraceRequest> {
+        self.step_at(deep, facts, now, Duration::from_nanos(lw_sense::clock::boot_ns()))
+    }
+
+    /// [`TraceTriggers::step`] with the boot-clock time `mono` of the tick.
+    pub(crate) fn step_at(&mut self, deep: bool, facts: &[PathFacts], wall: DateTime<Utc>, mono: Duration) -> Vec<TraceRequest> {
+        let now = Now { wall, mono };
         if !deep && self.deep_since.take().is_some() {
             self.paths.values_mut().for_each(PathTrack::deep_off);
         }
-        let since = if deep { Some(*self.deep_since.get_or_insert(now)) } else { None };
+        let since = if deep { Some(*self.deep_since.get_or_insert(mono)) } else { None };
         let mut out = Vec::new();
         for f in facts {
             let track = self.paths.entry(f.iface.clone()).or_default();
-            track.note(f, now, deep);
+            track.note(f, wall, deep);
             if let Some(job) = since.and_then(|s| track.due(f, now, s)) {
                 out.push(TraceRequest { iface: f.iface.clone(), job });
             }

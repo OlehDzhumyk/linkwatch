@@ -69,7 +69,7 @@ impl TraceIo for Fake {
 
 fn run(fake: &mut Fake) -> TraceOutcome {
     let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
-    rt.block_on(walk(fake, &ctx()))
+    rt.block_on(walk(fake, &ctx(), TARGET))
 }
 
 fn te(a: [u8; 4], ms: u64) -> Option<(Ipv4Addr, HopAnswer, u64)> {
@@ -91,42 +91,79 @@ fn at_most_36_packets_and_the_send_gap() {
     assert!(out.duration_ms <= 5000, "{}", out.duration_ms);
 }
 
-/// No answer at all: each echo waits its timeout, and the trace ends at 5000 ms (spec §3), before
-/// the 4 silent hops (12 s).
+/// Answers that come just inside the echo timeout (290 ms each): the trace ends at 5000 ms (spec
+/// §3); the last echo gets only the time that is left.
 #[test]
 fn at_most_5000_ms() {
     let mut f = Fake::new(Plan::new());
+    f.default = te([62, 40, 112, 1], 290);
     let out = run(&mut f);
     assert_eq!(out.stop, TraceStop::Timeout);
     assert_eq!(out.duration_ms, 5000);
     assert!(f.sends.last().unwrap().1 < TRACE_MAX_DURATION);
-    assert_eq!(out.packets, 5, "5 echoes of 1000 ms");
-    assert_eq!(out.hops.iter().map(|h| (h.ttl, h.sent, h.answered)).collect::<Vec<_>>(), vec![(1, 3, 0), (2, 2, 0)]);
+    assert_eq!(out.packets, 18, "17 answers of 290 ms, then 70 ms left for the 18th echo");
 }
 
-/// Slow answers (900 ms each) also end at 5000 ms, never later.
+/// No answer at all: 4 silent hops of 3 echoes of 300 ms end the walk `silent` at 3600 ms
+/// (review 0226 f2: with 1000 ms per echo the trace ended `timeout` after 5 echoes).
 #[test]
-fn slow_answers_end_at_5000_ms() {
+fn no_answer_at_all_ends_silent() {
+    let out = run(&mut Fake::new(Plan::new()));
+    assert_eq!((out.stop, out.duration_ms, out.packets), (TraceStop::Silent, 3600, 12));
+    assert_eq!(out.hops.iter().map(|h| (h.ttl, h.sent, h.answered)).collect::<Vec<_>>(), vec![(1, 3, 0), (2, 3, 0), (3, 3, 0), (4, 3, 0)]);
+}
+
+/// Answers later than the 300 ms echo timeout (900 ms each) count as lost: the walk ends `silent`
+/// inside 5000 ms, never later.
+#[test]
+fn answers_after_the_echo_timeout_count_as_lost() {
     let mut f = Fake::new(Plan::new());
     f.default = te([62, 40, 112, 1], 900);
     let out = run(&mut f);
-    assert_eq!(out.stop, TraceStop::Timeout);
-    assert!(out.duration_ms <= 5000, "{}", out.duration_ms);
+    assert_eq!((out.stop, out.duration_ms), (TraceStop::Silent, 3600));
+    assert!(out.hops.iter().all(|h| h.answered == 0));
 }
 
-/// Spec §7 "WAN dead": hop 1 is the gateway, then silence; recorded as is, no address of the gateway.
+/// Spec §7 "WAN dead" (review 0226 f2): hop 1 is the gateway, then 4 silent hops; the walk ends
+/// `silent`, not `timeout`, inside 5000 ms: 300 ms for hop 1 (send gap) + 12 x 300 ms. Recorded as
+/// is, no address of the gateway.
 #[test]
 fn a_dead_wan_shows_the_gateway_then_silence() {
     let mut plan = Plan::new();
     plan.insert(1, vec![te(GW.octets(), 2), te(GW.octets(), 2), te(GW.octets(), 2)]);
-    plan.insert(2, vec![None, None, None]);
-    // Fast losses: a fake timeout of 1000 ms for each; the trace ends by time.
     let out = run(&mut Fake::new(plan));
     assert_eq!(out.hops[0].class, HopClass::Gateway);
     assert_eq!(out.hops[0].addr, None, "a gateway address is never stored");
     assert_eq!(out.hops[0].answered, 3);
     assert!(out.hops[1..].iter().all(|h| h.class == HopClass::None && h.addr.is_none()));
-    assert!(matches!(out.stop, TraceStop::Timeout | TraceStop::Silent));
+    assert_eq!((out.stop, out.hops.len(), out.packets, out.duration_ms), (TraceStop::Silent, 5, 15, 3900));
+}
+
+/// 3 silent hops do not stop the walk: the target answers at TTL 4, inside 5000 ms.
+#[test]
+fn three_silent_hops_then_the_target() {
+    let mut plan = Plan::new();
+    plan.insert(4, vec![Some((TARGET, HopAnswer::EchoReply, 20))]);
+    let out = run(&mut Fake::new(plan));
+    assert_eq!((out.stop, out.packets, out.duration_ms), (TraceStop::Reached, 10, 2720));
+    assert_eq!(out.hops.iter().map(|h| h.answered).collect::<Vec<_>>(), vec![0, 0, 0, 1]);
+}
+
+/// Review 0226 f6: an "unreachable" answer from the target stops the walk (`reached`: the echo
+/// came to the target host); one from a router on the way does not.
+#[test]
+fn an_unreachable_from_the_target_stops_the_walk() {
+    let unreach = |a: Ipv4Addr| Some((a, HopAnswer::Unreachable, 5));
+    let mut plan = Plan::new();
+    plan.insert(1, vec![te(GW.octets(), 1); 3]);
+    plan.insert(2, vec![unreach(Ipv4Addr::new(62, 40, 112, 2)); 3]);
+    plan.insert(3, vec![unreach(TARGET); 3]);
+    let out = run(&mut Fake::new(plan));
+    assert_eq!((out.stop, out.packets), (TraceStop::Reached, 7));
+    assert_eq!(
+        out.hops.iter().map(|h| (h.ttl, h.answered, h.kind)).collect::<Vec<_>>(),
+        vec![(1, 3, Some(HopAnswer::TimeExceeded)), (2, 3, Some(HopAnswer::Unreachable)), (3, 1, Some(HopAnswer::Unreachable)),]
+    );
 }
 
 /// The target answers at TTL 4: stop `reached` at once; the rows and classes as the table says.
@@ -190,7 +227,7 @@ fn four_silent_hops_stop_the_walk() {
     plan.insert(1, vec![te(GW.octets(), 1); 3]);
     let mut f = FastLoss(Fake::new(plan));
     let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
-    let out = rt.block_on(walk(&mut f, &ctx()));
+    let out = rt.block_on(walk(&mut f, &ctx(), TARGET));
     assert_eq!(out.stop, TraceStop::Silent);
     assert_eq!(out.hops.len(), 5, "hop 1 and 4 silent hops");
     assert_eq!(out.packets, 15);
