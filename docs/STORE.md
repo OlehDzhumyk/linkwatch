@@ -1,0 +1,43 @@
+# Store: accepted limits
+
+The store (`crates/lw-store`) writes the files of a session. This page lists the limits that a
+review found and that the project accepts, each with its reason. The thresholds and their reasons
+are in `crates/lw-store/src/limits.rs`.
+
+## 1. One extra heartbeat after a stall
+
+Source: review 0497 r1 f3.
+
+The heartbeat loop (`crates/lw-run/src/background.rs`) sets the next beat to the later of
+"last due time + `heartbeat_s`" and "now". After a stall longer than `heartbeat_s`, it writes one
+heartbeat at once and one more at its next turn. The comment "no burst" there means "at most one
+extra line".
+
+Reason to accept: a heartbeat line only marks a time when the monitor was alive. The restart gap
+uses the latest heartbeat (the `heartbeat` file and the last line before a `start`), and no
+analysis counts heartbeat lines. One more line costs some bytes and changes no result.
+
+## 2. A clock step of exactly one day
+
+Source: review 0497 r1 f4. Constant: `STEP_DAYS`.
+
+A day file more than one day ahead of the day of a record is from a clock step. A step of exactly
+one day forward and back is no step: it looks the same as a real midnight. The file of day D is
+compressed at the step, and the rest of day D goes to the file of day D+1.
+
+Reason to accept: no line is lost, and a reader orders the lines by their time. Only the daily
+summary of day D misses those lines. To tell this step from a real midnight, the writer needs a
+second clock (CLOCK_BOOTTIME) in this rule.
+
+## 3. A stop during a long gzip can take more than 20 s
+
+Source: review 0497 r3 f1. Constants: `CLOSE_COMPRESS_WAIT`, `OPEN_COMPRESS_WAIT`.
+
+The service has `TimeoutStopSec=20` (`deploy/linkwatch.service`). A stop waits at most 10 s for
+the running gzip. A writer step that waits for the gzip of the day file it opens holds the stop
+for 10 s more. systemd can then kill the process during the gzip wait.
+
+Reason to accept: the writer flushes and fsyncs every file before it waits for the gzip, so no
+written line is lost. The next open removes the temporary file of the killed gzip. The records
+that the writer could not write are counted lost (a `DroppedRecords` event, or the close log line
+when the events file is the one that waits).
