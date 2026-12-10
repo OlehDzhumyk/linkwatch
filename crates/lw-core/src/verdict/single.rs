@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 pub struct Single {
     /// The only interface with probes (`ticks > 0`); a report with two or more has no `Single`.
     pub iface: String,
+    /// Its role, `None` when unknown: the advice of a clean path depends on it ([`Advice`]).
+    pub role: Option<IfaceRole>,
     /// Its availability in percent, as the `f_iface` finding shows it (three decimals): downtime of
     /// every cause but the measuring host, inconclusive and load episodes included.
     pub pct: String,
@@ -57,6 +59,7 @@ pub(super) fn single(report: &Report) -> Option<Single> {
     }
     Some(Single {
         iface: path.iface.clone(),
+        role: path.role,
         pct: format!("{:.3}", path.availability_pct),
         longest: format!("{:.0}", longest_network_outage_s(report, &path.iface)),
         unlinked: Unlinked::of(&report.ifaces, path.role),
@@ -68,29 +71,64 @@ fn longest_network_outage_s(report: &Report, iface: &str) -> f64 {
     report.episodes.iter().filter(|e| e.iface == iface && e.is_network_caused()).map(|e| e.duration_s).fold(0.0, f64::max)
 }
 
-pub(super) fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
-    if let Some(h) = caveat(verdict, c) {
-        return h;
+/// The `advice` arg of `single_clean` and `single_load` that sends a path of no Wi-Fi role to a
+/// second path, not to a cable (task 0294). The Ukrainian text reads it.
+pub(super) const ADVICE_SECOND_PATH: &str = "second_path";
+
+/// What a clean single path advises: a cable beside Wi-Fi, or a second path of any kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Advice {
+    /// A Wi-Fi path, or one of unknown role: connect Ethernet alongside it.
+    Cable,
+    /// An Ethernet or other path: a cable is there already, so add a second path.
+    SecondPath,
+}
+
+impl Advice {
+    fn of(single: Option<&Single>) -> Self {
+        match single.and_then(|s| s.role) {
+            Some(IfaceRole::Ethernet | IfaceRole::Other) => Self::SecondPath,
+            Some(IfaceRole::Wifi) | None => Self::Cable,
+        }
     }
-    if c.net == 0 && c.load > 0 {
+
+    fn arg(self) -> &'static str {
+        match self {
+            Self::Cable => "cable",
+            Self::SecondPath => ADVICE_SECOND_PATH,
+        }
+    }
+
+    fn text(self) -> &'static str {
+        match self {
+            Self::Cable => "connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults",
+            Self::SecondPath => "add a second path to tell a fault of this path from the line",
+        }
+    }
+}
+
+/// The sentence of a single path with no network incident: clean, or drops under our own speed
+/// test only. `None` when the path had network incidents.
+fn no_incident_headline(verdict: Option<Verdict>, c: &Counts) -> Option<Headline> {
+    if c.net > 0 {
+        return None;
+    }
+    let advice = Advice::of(c.single.as_ref());
+    let mut args = BTreeMap::from([("advice".to_string(), advice.arg().to_string())]);
+    let words = advice.text();
+    if c.load > 0 {
         let n = c.load;
-        return with(
-            verdict,
-            "single_load",
-            "n",
-            n.to_string(),
-            format!(
-                "Monitoring a single path: no drops except {n} during our own speed test (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults)."
-            ),
-        );
+        args.insert("n".into(), n.to_string());
+        let text = format!("Monitoring a single path: no drops except {n} during our own speed test ({words}).");
+        return Some(Headline { verdict, code: "single_load", args, text });
     }
-    if c.net == 0 {
-        return Headline {
-            verdict,
-            code: "single_clean",
-            args: BTreeMap::new(),
-            text: "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).".into(),
-        };
+    let text = format!("Monitoring a single path cleanly ({words}).");
+    Some(Headline { verdict, code: "single_clean", args, text })
+}
+
+pub(super) fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
+    if let Some(h) = caveat(verdict, c).or_else(|| no_incident_headline(verdict, c)) {
+        return h;
     }
     let n = c.net;
     let Some(s) = &c.single else {
