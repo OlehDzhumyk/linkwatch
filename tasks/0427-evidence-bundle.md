@@ -71,3 +71,7 @@ Part a (branch of 0427a), where ADR 0018 does not settle a point:
 - The report part, `report_state` and late entries (D2 rule 4), with the catch-up of
   `daily_task.rs`.
 - ts-rs types of `EvidenceView` and the readers of part b (web, CLI, pack).
+
+## Decisions (coordinator, owner may revert), review 0427b r1
+
+- f4: a support pack carries only the bundles of the incidents it lists (ADR 0018 D6), not every bundle of its sessions; this also bounds the load on the measuring host.
