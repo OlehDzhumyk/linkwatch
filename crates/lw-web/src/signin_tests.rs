@@ -272,9 +272,10 @@ async fn a_browser_form_on_plain_http_signs_in_by_its_real_origin() {
     let cookie = format!("Cookie: linkwatch_token={TOK}");
     // The sign-in page, the 401 sign-in page (also at a URL with a wrong token: its asset requests
     // send `Referer` to this host only) and an app page (default `secured`).
-    for (target, extra) in [("/signin", None), ("/", None), ("/?token=wrong", None), ("/", Some(cookie.as_str()))] {
+    let pages = [("/signin", None, 200), ("/", None, 401), ("/?token=wrong", None, 401), ("/", Some(cookie.as_str()), 200)];
+    for (target, extra, status) in pages {
         let (c, h, b) = req(addr, "GET", target, extra.as_slice()).await;
-        assert!(c == 200 || c == 401, "{target}: {h}");
+        assert_eq!(c, status, "{target} {extra:?}: {h}");
         assert_eq!(referrer_policy(&h), "same-origin", "{target} {extra:?}: {h}");
         if extra.is_none() {
             assert!(b.contains(r#"<meta name="referrer" content="same-origin">"#), "{target}: {b}");
@@ -306,6 +307,9 @@ async fn a_browser_form_on_plain_http_signs_in_by_its_real_origin() {
         vec!["Origin: NULL", "Sec-Fetch-Site: same-origin"],
         vec!["Origin: http://evil.example", "Sec-Fetch-Site: same-origin"],
         vec!["Origin: http://evil.example"],
+        // The same host on another port is another origin (task 0477).
+        vec!["Origin: http://127.0.0.1:1"],
+        vec!["Origin: http://127.0.0.1:1", "Sec-Fetch-Site: same-origin"],
     ];
     for extra in &refused {
         let (c, h, _) = post_form(addr, &form, extra).await;
@@ -316,4 +320,42 @@ async fn a_browser_form_on_plain_http_signs_in_by_its_real_origin() {
     let (c, h, _) = post_form(addr, "token=wrong&next=%2F", &["Origin: null", "Sec-Fetch-Site: same-origin"]).await;
     assert_eq!(c, 401, "{h}");
     assert!(!h.contains("set-cookie: linkwatch_token"), "{h}");
+}
+
+/// Task 0477: a `token` in the URL of a public page (`/signin`, `/pair`) never stays in the URL of
+/// the page, so the 2 s poll of signin.js never sends it in `Referer`. A right token signs in.
+#[tokio::test]
+async fn a_token_in_the_signin_url_never_stays_in_the_url() {
+    let addr = start_tok(false).await;
+    // (method, target, Location). `req` lower-cases the head, so `Location` is compared in lower case.
+    let right = [
+        ("GET", format!("/signin?token={TOK}&next=/sessions"), "/sessions"),
+        ("GET", format!("/signin?token={TOK}&next=%2Fsessions"), "/sessions"),
+        ("GET", format!("/signin?token={TOK}&next=%2F%2Fevil"), "/"),
+        ("GET", format!("/signin?lang=uk&token={TOK}"), "/"),
+        ("HEAD", format!("/signin?token={TOK}"), "/"),
+        ("GET", format!("/pair?code=abc&token={TOK}"), "/pair?code=abc"),
+    ];
+    for (method, target, want) in &right {
+        let (c, h, b) = req(addr, method, target, &[]).await;
+        assert_eq!((c, location(&h), b.as_str()), (303, want.to_ascii_lowercase().as_str(), ""), "{target}: {h}");
+        assert_cookie_with_lifetime(&h);
+    }
+    let wrong = [
+        ("/signin?token=wrongwrongwrongwrong", "/signin"),
+        ("/signin?token=", "/signin"),
+        ("/signin?lang=uk&token=wrongwrongwrongwrong", "/signin?lang=uk"),
+        ("/signin?lang=uk&token=wrong&next=%2Fsessions", "/signin?lang=uk&next=%2Fsessions"),
+        ("/pair?code=abc&token=wrong", "/pair?code=abc"),
+    ];
+    for (target, want) in wrong {
+        let (c, h, _) = req(addr, "GET", target, &[]).await;
+        assert_eq!((c, location(&h)), (303, want.to_ascii_lowercase().as_str()), "{target}: {h}");
+        assert!(!h.contains("set-cookie: linkwatch_token"), "{target}: {h}");
+    }
+    // The page at the new URL keeps the language and `next`, and shows no token.
+    let (c, _, b) = req(addr, "GET", "/signin?lang=uk&next=%2Fsessions", &[]).await;
+    assert_eq!(c, 200);
+    assert!(b.contains(r#"<html lang="uk">"#) && b.contains(r#"name="next" value="/sessions""#), "{b}");
+    assert!(!b.contains("token=") && !b.contains(TOK), "{b}");
 }
