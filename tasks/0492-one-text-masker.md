@@ -21,6 +21,11 @@ lives in one place. Kind: privacy, refactor. Model: Opus.
 - [ ] lw-support-report, lw-notify and lw-web call it; the old three are gone.
 - [ ] One table test with the union of the three old test tables; owner and golden output unchanged.
 
+## Follow-ups (0493 r1)
+
+- f5: one IPv6 scope function in lw-model (2000::/3, mapped IPv4, 6to4, 2001:db8::/32 local); lw-speed url.rs `v6_public` and lw-notify redact_v6.rs use it.
+- f8: config secrets as a `Secret` newtype, or a test that lists every `Option<String>` field of `Config`.
+
 ## Follow-ups (0491 r2 nits)
 
 - Test: `evidence_list` back on `json_for` fails no test (assert no `WLX_MAC` on the list body, guest_trace_tests.rs:324); a `closing_quote` row with 3 backslashes.
