@@ -240,3 +240,35 @@ above; it moves the judging part to after 1.0.
    `#[serde(flatten)]` struct per type (one new line in each of about 32 struct literals; the
    JSON names stay as in the table; cost: flatten makes reading a session slower), or direct
    fields (3 to 5 new lines in each literal). Task 0462 measures the read cost and chooses.
+
+## Addendum 2026-12-10: task 0462 (fields, error codes by stage, tick)
+
+1. **Error codes by stage (review 0228 r1 f1, r2 f1, f3).** The same errno is local at one stage
+   and an answer of the network at another (`probe::v6::code_at`):
+   - local, not loss (rule 7): `socket`, `bind_device`, a UDP or ICMPv6 `connect` (it sends
+     nothing), the first `send`, and a TCP `connect(2)` that fails at once, before EINPROGRESS
+     (a local `prohibit` or `blackhole` route, an LSM or BPF denial: EACCES, EPERM, EINVAL). The
+     TCP connect is non-blocking by hand (`probe::tcp6`) so this stage is known.
+   - loss: after the request left the host, EACCES or EPERM is `prohibited` (ICMPv6 Destination
+     Unreachable codes 1, 5, 6, or a TCP reject); another TCP error after EINPROGRESS is
+     `tcp_failed`; a recv error is `recv_failed`.
+   Known limit (r2 f2): a local OUTPUT rule `REJECT --reject-with icmp6-adm-prohibited` gives
+   `prohibited` at recv, as a router reject does.
+2. **Fields.** Addendum item 3: one `#[serde(flatten)]` struct per type (`Sample6`, `Link6`).
+   Read cost on the CI host (dev profile, 345,600 sample lines, best of 3): without IPv6 values
+   9.404 s direct, 9.589 s flatten (1.02); with IPv6 values 12.554 s direct, 13.230 s flatten
+   (1.05). The envelope already buffers its record, so the inner flatten costs little.
+3. **`dns6.server` is not stored.** The table above says it is an IPv6 address, but
+   `ProbeResult.server` is `Ipv4Addr` (rule 2). The field stays empty; a later field
+   (`dns6_server`, rule 6) can add it.
+4. **The tick.** A path gets the IPv6 round when the link is present, up and has carrier,
+   `ipv6 = "auto"`, and DAD did not fail; this does not depend on IPv4. `state6 = no_ip` with no
+   probe when the path has no usable global address or no IPv6 default route with a next hop.
+   A probe with a local error is left out of `gw6`, `dns6` and the `of` count of `net6` and
+   `tcp6`; a round of local errors only, or over the limit, is absent. No internet result
+   (`net6` and `tcp6` absent): `state6` absent. `tcp6` runs on TCP ticks, `dns6` on DNS ticks.
+   The AAAA resolver: the host's IPv6 servers (per link, then global; no link-local server),
+   else the default IPv6 internet targets, which are public resolvers; in turn by round. No
+   IPv6 RTT counts for the tick overrun.
+5. **Upgrade.** A stored configuration without `[targets] ipv6` measured as `off`, and one
+   without `internet6` or `tcp6` opens a new session (task 0480 list, reject 2).

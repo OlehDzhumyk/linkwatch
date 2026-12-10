@@ -109,11 +109,22 @@ pub async fn discover_isp_hop(iface: &str, gateway: IpAddr, timeout: Duration) -
 
 // crates/lw-sense/src/link.rs — sysfs/procfs/getifaddrs, synchronous and cheap.
 pub fn read(iface: &str) -> LinkState;            // never panics; missing iface => present=false
+                                                  // IPv6 part from /proc/net/if_inet6, ipv6_route (link/ipv6.rs)
 pub fn detect_role(iface: &str) -> IfaceRole;      // /sys/class/net/<if>/wireless or phy80211 => Wifi
 pub fn list_candidates() -> Vec<(String, IfaceRole)>; // physical ifaces, skip lo/docker/veth/br/tun
 
 // crates/lw-sense/src/resolvers.rs
 pub fn resolv_conf_servers() -> Vec<Ipv4Addr>;      // skip 127.0.0.0/8; also read /run/systemd/resolve/resolv.conf
+// crates/lw-sense/src/resolvers6.rs — the IPv6 servers for `dns6` (per link, then global); no link-local.
+pub fn v6_for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>) -> Vec<Ipv6Addr>;
+
+// crates/lw-sense/src/probe/v6.rs — the IPv6 round of one path (ADR 0012, collect only).
+// `Net6` is the socket factory (`Kernel`, or a fake in tests). None: not measured (off, no global
+// address, nothing to probe, or over `round_limit(timeout)` = timeout + 50 ms).
+pub async fn round<N: Net6>(net: &N, mode: Ipv6Mode, iface: &str, plan: &Plan6<'_>) -> Option<Round6>;
+// Error code by stage (review 0228 r1 f1, r2 f1): a socket, bind, local connect or send error, and
+// a TCP connect(2) that fails at once, is local (`is_local_error`, not loss). After the request
+// left the host: EACCES/EPERM => "prohibited", another TCP error after EINPROGRESS => "tcp_failed".
 
 // crates/lw-sense/src/wifi/ — nl80211 over generic netlink, hand-written (libc netlink socket + TLV parsing).
 pub struct Nl80211 { /* socket, family id */ }
