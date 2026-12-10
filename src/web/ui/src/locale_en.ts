@@ -299,6 +299,8 @@ export const EN = {
   "hero.last_outage": "Last outage: {layer}, {t}, lasted {d}.",
   "hero.last_outage_recent": "Last outage: {layer}, {t}, lasted {d}, ended {ago} ago.",
   "hero.no_outage": "No outages in this session.",
+  "now.canary.healthy": "Canary healthy: the measuring host can be trusted now.",
+  "now.canary.not_healthy": "Canary not healthy ({reason}): the measuring host cannot be trusted now. Treat the answer above with doubt.",
   "hero.details": "Details",
   "strip.wifi": "Wi-Fi",
   "strip.cable": "Cable",
@@ -587,6 +589,8 @@ export const EN = {
   "ev.host_alert": "Observer [{alert}]: {detail}",
   "ev.security": "Security [{sev} · {det}]",
   "ev.netinfo": "Network fingerprint updated",
+  "ev.alert_canary_healthy": "Canary healthy",
+  "ev.alert_canary_not_healthy": "Canary not healthy: {reason}",
 
   "speed.ok": "ok",
   "speed.row_tip": "{mb} MB in {s} s",

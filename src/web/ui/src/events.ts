@@ -2,11 +2,12 @@
 
 import type { AlertEntry } from "./api/AlertEntry.js";
 import type { AlertWords } from "./api/AlertWords.js";
+import type { DailyCanary } from "./api/DailyCanary.js";
 import type { Envelope } from "./api/Envelope.js";
 import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
 import { type EventCategory, type EventSeverity, describe, fmtTime } from "./format.js";
-import { getLang, t } from "./i18n.js";
+import { type MsgKey, getLang, t, tDyn } from "./i18n.js";
 import { LIVE, bus, state } from "./state.js";
 
 /** Most event lines shown. */
@@ -36,15 +37,29 @@ export function alertWords(a: AlertEntry): AlertWords {
   return getLang() === "uk" ? a.uk : a.en;
 }
 
+/**
+ * The words of a live canary health mark (task 0461) with the keys of one surface. The server
+ * decides the mark; a reason code of a newer server shows as its code.
+ */
+export function canaryWords(c: DailyCanary, healthy: MsgKey, notHealthy: MsgKey): string {
+  if (c.healthy) return t(healthy);
+  const code = c.reason ?? "";
+  return t(notHealthy, { reason: tDyn("report.canary.reason." + code, code) });
+}
+
 const ALERT_SEVERITY = { network: "bad", host_stalled: "warn", recovery: "ok" } as const;
 
-/** An outage alert as a line of the event list: its title, the body on hover. */
+/** An outage alert as a line of the event list: its title and canary mark, the body on hover. A
+ * mark that is not healthy blames no network, so the line is never in the bad tone. */
 function makeAlertItem(a: AlertEntry): { item: HTMLLIElement; sev: EventSeverity; cat: EventCategory } {
   const w = alertWords(a);
-  const sev: EventSeverity = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
+  const canary = a.canary ?? null; // an older monitor sends none
+  const kindSev: EventSeverity = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
+  const sev: EventSeverity = canary?.healthy === false && kindSev === "bad" ? "warn" : kindSev;
+  const mark = canary ? " · " + canaryWords(canary, "ev.alert_canary_healthy", "ev.alert_canary_not_healthy") : "";
   const item = el("li", { class: sev, title: w.body },
     el("time", { datetime: a.at, text: fmtTime(a.at) }),
-    el("span", { class: "txt", text: w.title }));
+    el("span", { class: "txt", text: w.title + mark }));
   return { item, sev, cat: "outages" };
 }
 

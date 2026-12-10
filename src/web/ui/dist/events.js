@@ -2,7 +2,7 @@
 import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
 import { describe, fmtTime } from "./format.js";
-import { getLang, t } from "./i18n.js";
+import { getLang, t, tDyn } from "./i18n.js";
 import { LIVE, bus, state } from "./state.js";
 /** Most event lines shown. */
 const MAX_SHOWN = 300;
@@ -27,12 +27,26 @@ export function makeEventItem(env) {
 export function alertWords(a) {
     return getLang() === "uk" ? a.uk : a.en;
 }
+/**
+ * The words of a live canary health mark (task 0461) with the keys of one surface. The server
+ * decides the mark; a reason code of a newer server shows as its code.
+ */
+export function canaryWords(c, healthy, notHealthy) {
+    if (c.healthy)
+        return t(healthy);
+    const code = c.reason ?? "";
+    return t(notHealthy, { reason: tDyn("report.canary.reason." + code, code) });
+}
 const ALERT_SEVERITY = { network: "bad", host_stalled: "warn", recovery: "ok" };
-/** An outage alert as a line of the event list: its title, the body on hover. */
+/** An outage alert as a line of the event list: its title and canary mark, the body on hover. A
+ * mark that is not healthy blames no network, so the line is never in the bad tone. */
 function makeAlertItem(a) {
     const w = alertWords(a);
-    const sev = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
-    const item = el("li", { class: sev, title: w.body }, el("time", { datetime: a.at, text: fmtTime(a.at) }), el("span", { class: "txt", text: w.title }));
+    const canary = a.canary ?? null; // an older monitor sends none
+    const kindSev = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
+    const sev = canary?.healthy === false && kindSev === "bad" ? "warn" : kindSev;
+    const mark = canary ? " · " + canaryWords(canary, "ev.alert_canary_healthy", "ev.alert_canary_not_healthy") : "";
+    const item = el("li", { class: sev, title: w.body }, el("time", { datetime: a.at, text: fmtTime(a.at) }), el("span", { class: "txt", text: w.title + mark }));
     return { item, sev, cat: "outages" };
 }
 export function fillEventList(box, countEl, items, emptyMsg) {
