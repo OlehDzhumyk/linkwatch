@@ -71,8 +71,9 @@ async fn run_for(heartbeat_s: u64, secs: u64, stalled: bool) -> (Vec<u64>, usize
     let mut unfed = Vec::new();
     for w in 0..secs / FEED_WINDOW_S {
         let before = FEEDS.with(Cell::get);
-        for _ in 0..FEED_WINDOW_S {
-            tokio::time::advance(Duration::from_secs(1)).await;
+        // Small steps: each lets the loop run before the clock moves on.
+        for _ in 0..FEED_WINDOW_S * 10 {
+            tokio::time::advance(Duration::from_millis(100)).await;
             tokio::task::yield_now().await;
         }
         if FEEDS.with(Cell::get) == before {
