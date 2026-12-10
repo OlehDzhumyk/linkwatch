@@ -64,13 +64,20 @@ fn dual() -> Link6 {
     Link6 { ipv6: Some(a("2001:db8::10")), ipv6_dad_failed: false, gateway6: Some(a("fe80::1")) }
 }
 
-/// The IPv6 fields of one tick of the path `link`, and the number of probes sent.
-async fn tick6(mode: Ipv6Mode, link: &LinkState, net: &Fake6) -> (Sample6, usize) {
-    let mut t = config::Config::default().targets;
-    t.ipv6 = mode;
-    let want = want(&t, link, plan());
-    let r = beside_v4(std::future::ready(()), round(net, "eth0", &want), round_limit(TIMEOUT)).await.1;
-    (sample6(&want, r), net.sent().len())
+/// The IPv6 fields of one tick of the path `link` through the tick (`probe_all`), the IPv6 part
+/// of the link state that the sample stores, and the number of probes sent. No IPv4 target, so
+/// no IPv4 probe leaves the test host.
+async fn tick6(mode: Ipv6Mode, link: &LinkState, net: &Fake6) -> (Sample6, Link6, usize) {
+    let d = tempfile::tempdir().unwrap();
+    let mut cfg = config::Config::default();
+    (cfg.targets.internet, cfg.targets.tcp, cfg.targets.ipv6) = (Vec::new(), Vec::new(), mode);
+    let (ctx, _stop) = ctx_on(d.path(), &["lw6row0"], cfg).await;
+    let l = link.clone();
+    let mut track = LinkTrack::with_link_reader(Box::new(move |_| l.clone()));
+    let routers = Default::default();
+    let mut ps = probe_all(&ctx, net, &ctx.ifaces.get(), &mut track, plan(), DnsPlan { round: None, routers: &routers }).await;
+    let p = ps.pop().expect("one path");
+    (p.s.v6, p.s.link.v6, net.sent().len())
 }
 
 /// Task 0462 reject 3: an IPv6 round that never ends (a stalled target) gives the IPv4 sample
@@ -89,7 +96,8 @@ type Row = (&'static str, Ipv6Mode, LinkState, Fake6, Option<PathState>, Option<
 
 /// The state table of task 0462, tick side (ADR 0012 rules 3, 5, 7). Rows: (hard case, mode,
 /// link, answers, `state6`, `net6` as ok of total, probes sent). 3 internet targets and one AAAA
-/// query by default; the gateway is the fourth echo.
+/// query by default; the gateway is the fourth echo. The sample stores the IPv6 part of the link
+/// as read, except under `ipv6 = "off"`: then none (review 0462 r1 f2).
 #[tokio::test]
 async fn ipv6_state_per_hard_case() {
     use PathState::*;
@@ -111,6 +119,7 @@ async fn ipv6_state_per_hard_case() {
         ("DAD failed: observer fault, all absent, no probe", Ipv6Mode::Auto, link(true, dad), Fake6::default(), None, None, 0),
         ("IPv6 address, no default route: no_ip, no probe", Ipv6Mode::Auto, link(true, no_route), Fake6::default(), Some(NoIp), None, 0),
         ("ipv6 = off: all absent, no probe", Ipv6Mode::Off, link(true, dual()), Fake6::default(), None, None, 0),
+        ("ipv6 = off, IPv6-only link: all absent, no probe", Ipv6Mode::Off, link(false, dual()), Fake6::default(), None, None, 0),
         ("link down: all absent, state says link_down", Ipv6Mode::Auto, down, Fake6::default(), None, None, 0),
         ("dual stack, all answer", Ipv6Mode::Auto, link(true, dual()), all(&ok, &ok, &ok), Some(Ok), Some((3, 3)), 5),
         (
@@ -162,9 +171,10 @@ async fn ipv6_state_per_hard_case() {
     ];
     let mut wrong = Vec::new();
     for (case, mode, l, net, state, net6, sends) in rows {
-        let (s, sent) = tick6(mode, &l, &net).await;
-        let got = (s.state6, s.net6.as_ref().map(|m| (m.ok, m.of)), sent);
-        if got != (state, net6, sends) {
+        let (s, link6, sent) = tick6(mode, &l, &net).await;
+        let stored = if mode == Ipv6Mode::Off { Link6::default() } else { l.v6.clone() };
+        let got = (s.state6, s.net6.as_ref().map(|m| (m.ok, m.of)), sent, link6);
+        if got != (state, net6, sends, stored) {
             wrong.push(format!("{case}: {got:?}"));
         }
     }
@@ -175,7 +185,7 @@ async fn ipv6_state_per_hard_case() {
 #[tokio::test]
 async fn a_local_error_is_left_out_of_the_count() {
     let net = Fake6::answering(ProbeResult::fail("no_addr"), ProbeResult::ok(5.0), ProbeResult::fail("send_failed"));
-    let (s, _) = tick6(Ipv6Mode::Auto, &link(true, dual()), &net).await;
+    let (s, _, _) = tick6(Ipv6Mode::Auto, &link(true, dual()), &net).await;
     assert_eq!((s.gw6, s.dns6, s.state6), (None, None, Some(PathState::Ok)), "no gw6, no dns6, the internet answered");
 }
 
