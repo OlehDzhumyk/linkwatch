@@ -242,6 +242,9 @@ mod tests {
 
     /// `supervise` restarts a stopped tick loop with the same `Ctx`. The restarted loop must keep
     /// what the run learned about the ISP hop: a failure beyond the router is then the line.
+    /// A host without ping permission (the CI container) fails every ICMP probe locally: its
+    /// samples are recorded as `unknown` (task 0500, ADR 0012 rule 7), so there the test checks
+    /// that result in place of the hop memory.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_restarted_tick_loop_keeps_the_hop_memory_of_the_run() {
         // No early pass: a test that returns here cannot fail. CI and Docker have a default route.
@@ -249,11 +252,15 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let h = Ipv4Addr::new(192, 0, 2, 2);
         let (ctx, _stop) = silent_ctx(d.path(), &iface, IspHop::new(Some(h))).await;
+        let probe = lw_sense::probe::icmp::ping(&iface, h.into(), std::time::Duration::from_millis(100)).await;
+        let no_ping = probe.err.as_deref() == Some("permission");
+        let (first_want, restarted_want) =
+            if no_ping { (PathState::Unknown, PathState::Unknown) } else { (PathState::WanDown, PathState::IspDown) };
         let mut feed = ctx.live.feed.subscribe();
         let summary = std::sync::Arc::new(std::sync::Mutex::new(crate::Summary::default()));
         let first = tokio::spawn(super::super::tick_loop(ctx.clone(), summary.clone()));
         let st = first_state(&mut feed, &iface, chrono::Utc::now()).await;
-        assert_eq!(st, PathState::WanDown, "the hop has not answered in this run yet");
+        assert_eq!(st, first_want, "the hop has not answered in this run yet (no ping permission: {no_ping})");
         // A tick of the first loop in which the hop answered gives its copy back to `Ctx`.
         let mut tick = ctx.isp();
         tick.seen = true;
@@ -264,7 +271,7 @@ mod tests {
         let second = tokio::spawn(super::super::tick_loop(ctx.clone(), summary));
         let st = first_state(&mut feed, &iface, restarted).await;
         second.abort();
-        assert_eq!(st, PathState::IspDown, "the restarted loop forgot that the hop answered in this run");
+        assert_eq!(st, restarted_want, "the restarted loop forgot that the hop answered in this run (no ping permission: {no_ping})");
     }
 
     /// One run of paths wlo1 and eth0. Hop A answers at ticks `a_ok`; discovery sets hop B

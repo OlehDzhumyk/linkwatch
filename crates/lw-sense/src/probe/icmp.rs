@@ -11,6 +11,7 @@
 //! This works unprivileged because the kernel delivers ICMP errors that quote
 //! our echo request to the ping socket that sent it.
 
+use super::v6::{Stage, code_at};
 use super::{IPV6_UNSUPPORTED, err_code, ms, random_bytes};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
@@ -68,7 +69,7 @@ pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult {
                     return ProbeResult::ok(ms(start.elapsed()));
                 }
             }
-            Ok(Err(e)) => return ProbeResult::fail(err_code(&e, "recv_failed")),
+            Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Recv, &e)),
             Err(_) => return ProbeResult::fail("timeout"),
         }
     }

@@ -4,6 +4,7 @@
 //! QCLASS IN). A reply counts when its id matches, QR is set and the question
 //! echoes ours. RCODE NOERROR and NXDOMAIN are both `ok`: the server answered.
 
+use super::v6::{Stage, code_at};
 use super::{IPV6_UNSUPPORTED, err_code, ms, random_bytes};
 use crate::model::{DnsAnswer, ProbeResult};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
@@ -68,7 +69,7 @@ pub async fn query_with_answers(iface: &str, server: IpAddr, name: &str, timeout
                 }
             }
             // ICMP port unreachable from the server shows up as ECONNREFUSED.
-            Ok(Err(e)) => return DnsReply::failed(err_code(&e, "recv_failed"), None),
+            Ok(Err(e)) => return DnsReply::failed(code_at(Stage::Recv, &e), None),
             Err(_) => return DnsReply::failed("timeout", Some(DnsAnswer::Timeout)),
         }
     }

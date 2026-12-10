@@ -11,6 +11,7 @@ mod hop;
 mod ipv6;
 mod limits;
 mod links;
+mod local_error;
 mod on_time;
 mod open_incident;
 mod open_run;
@@ -348,9 +349,9 @@ struct Answers {
 
 /// The sample `s` with the probe answers `a`, and the largest RTT of all of them.
 fn probed(mut s: Sample, a: Answers) -> Probed {
-    let Answers { gw, isp, net, tcp, dns } = a;
     let slowest_rtt_ms =
-        slowest_rtt(gw.iter().chain(&isp).chain(&net).chain(tcp.iter().flatten()).chain(dns.as_ref().map(|(_, r)| &r.result)));
+        slowest_rtt(a.gw.iter().chain(&a.isp).chain(&a.net).chain(a.tcp.iter().flatten()).chain(a.dns.as_ref().map(|(_, r)| &r.result)));
+    let Answers { gw, isp, net, tcp, dns } = local_error::drop_local(a);
     s.gw = gw;
     s.isp = isp;
     s.net = multi(&net);

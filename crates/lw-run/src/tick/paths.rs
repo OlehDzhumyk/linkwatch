@@ -34,7 +34,9 @@ pub(super) struct Paths {
 
 impl Paths {
     pub(super) fn new(ctx: &Ctx, now: chrono::DateTime<chrono::Utc>) -> Self {
-        let set = PathSet::new(&ctx.cfg.classify, ctx.ifaces.get().iter().map(|(n, _)| n.as_str()), now);
+        let (iv, ifaces) = (&ctx.cfg.intervals, ctx.ifaces.get());
+        let hold = classify::limits::unknown_hold_ticks(iv.tcp_s, iv.probe_ms);
+        let set = PathSet::with_unknown_hold(&ctx.cfg.classify, ifaces.iter().map(|(n, _)| n.as_str()), now, hold);
         Self { set, accs: HashMap::new() }
     }
 
@@ -100,6 +102,8 @@ pub(crate) struct PathSet {
     had_link: HashMap<String, chrono::DateTime<chrono::Utc>>,
     /// The paths of the last tick that take part in the verdict, kept so a tick allocates no list.
     tick: TickPaths,
+    /// The hold of mid-run `Unknown` ticks of each new path (`classify::Debounce`, task 0503).
+    unknown_hold: u32,
 }
 
 /// What one sample of a path gave ([`PathSet::feed`]).
@@ -117,8 +121,21 @@ pub(crate) struct Fed {
 }
 
 impl PathSet {
+    /// A set with the minimum hold of mid-run `Unknown` ticks (the test harnesses).
+    #[cfg(test)]
     pub(crate) fn new<'a>(cfg: &Classify, ifaces: impl Iterator<Item = &'a str>, now: chrono::DateTime<chrono::Utc>) -> Self {
-        let mut set = Self { paths: HashMap::new(), had_link: HashMap::new(), tick: TickPaths::default() };
+        Self::with_unknown_hold(cfg, ifaces, now, classify::limits::MIN_UNKNOWN_HOLD_TICKS)
+    }
+
+    /// The same, with a hold of `unknown_hold` mid-run `Unknown` ticks for every path
+    /// (`classify::limits::unknown_hold_ticks`: from the TCP period).
+    pub(crate) fn with_unknown_hold<'a>(
+        cfg: &Classify,
+        ifaces: impl Iterator<Item = &'a str>,
+        now: chrono::DateTime<chrono::Utc>,
+        unknown_hold: u32,
+    ) -> Self {
+        let mut set = Self { paths: HashMap::new(), had_link: HashMap::new(), tick: TickPaths::default(), unknown_hold };
         for n in ifaces {
             set.add(cfg, n, now);
         }
@@ -130,7 +147,8 @@ impl PathSet {
         if self.paths.contains_key(iface) {
             return false;
         }
-        self.paths.insert(iface.to_string(), (PathClassifier::new(cfg.clone(), now), OnTimePath::new(cfg.debounce_ticks)));
+        let c = PathClassifier::new(cfg.clone(), now).with_unknown_hold(self.unknown_hold);
+        self.paths.insert(iface.to_string(), (c, OnTimePath::new(cfg.debounce_ticks, self.unknown_hold)));
         true
     }
 

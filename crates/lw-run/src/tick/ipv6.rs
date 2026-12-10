@@ -71,7 +71,7 @@ pub(super) fn sample6(want: &Want6<'_>, round: Option<Round6>) -> Sample6 {
 }
 
 fn answered(r: Round6, class: Option<Dns6Class>) -> Sample6 {
-    let left_host = |p: &ProbeResult| !p.err.as_deref().is_some_and(v6::is_local_error);
+    let left_host = |p: &ProbeResult| !v6::failed_locally(p);
     let some_multi = |rs: Vec<ProbeResult>| {
         let rs: Vec<ProbeResult> = rs.into_iter().filter(left_host).collect();
         (!rs.is_empty()).then(|| multi(&rs))

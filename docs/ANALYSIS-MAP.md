@@ -65,7 +65,8 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Carrier, link up, present | `LinkDown`; wired path leaves the layer verdict after a delay | `lw-core/src/classify.rs:instant_state`, `takes_part_in_verdict` | `WIRED_LINK_LOSS_WINDOW_S` = 15 s |
 | No IPv4 or no gateway | `NoIp`; network cause "DHCP" | `lw-core/src/classify.rs:instant_state`; `lw-core/src/analyze/attribution/network.rs:router_and_link_hints` | none |
 | Internet ICMP or TCP answer | any answer: path works (`Ok`, `DnsDown`) | `lw-core/src/classify.rs:instant_state` | none |
-| Gateway reply lost | `LanDown`, only after the gateway answered once in the run | `lw-core/src/classify.rs:instant_state` (`gw_seen`) | none |
+| No internet probe left the host | `Unknown` (not measured; ADR 0012 rule 7, task 0500) | `lw-core/src/classify.rs:instant_state` | none |
+| Gateway reply lost | `LanDown`, only after the gateway answered once in the run; a gateway not measured never | `lw-core/src/classify.rs:instant_state` (`gw_seen`) | none |
 | ISP hop reply lost | `IspDown` if the hop is known, else `WanDown` | `lw-core/src/classify.rs:instant_state`, `without_unseen_hop`; known per run: `lw-core/src/analyze/hop.rs:HopKnown` | none (ADR 0009) |
 | Internet loss in window | `Degraded` | `lw-core/src/classify/loss_window.rs:LossWindow::degraded` | `DEGRADED_LOSS_PCT` = 2 %, `PARTIAL_LOSS_WEIGHT` = 0.5, `DEFAULT_WINDOW_TICKS` = 30 |
 | Gateway loss in window | `Degraded`; zero if the gateway never answered in the window | same | `MIN_LOST_GW_PROBES` = 2 |
@@ -73,6 +74,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Gateway RTT median | `Degraded` | same | `DEGRADED_GW_RTT_MS` = 50 ms |
 | Internet RTT median | `Degraded` | same | `DEGRADED_NET_RTT_MS` = 150 ms |
 | State must hold | debounce before a transition | `lw-core/src/classify.rs:PathClassifier::debounce` | `DEFAULT_DEBOUNCE_TICKS` = 3 |
+| Run of `Unknown` ticks mid-run | holds the state, then `Unknown` (host fault: no down time; task 0503) | `lw-core/src/classify/debounce.rs:Debounce::feed` | `unknown_hold_ticks`: 2 TCP periods, at least `MIN_UNKNOWN_HOLD_TICKS` = 10 |
 | DNS failure count | `DnsDown` only from the Nth failure in a row; cleared by carrier loss | `lw-core/src/classify/dns.rs:DnsMemory::record`, `for_state` | `DNS_FAILS_TO_COUNT` = 2 |
 | DNS server of the tick | one server for all paths in one tick | `lw-run/src/tick.rs:dns_server_of_tick` | none |
 | DNS answers per server (session, all paths) | finding `f_dns_server_dead` for a server with no answer while another answered; a lost query counts only in state `ok`, `degraded` or `dns_down`, not under own load or on a late host; no verdict, episode, incident or alert reads it | `lw-core/src/analyze/ingest/record.rs:record_dns`; `lw-core/src/analyze/detect.rs:dns_server_findings` | `MIN_DNS_SERVER_QUERIES` = 10 |

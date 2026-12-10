@@ -82,6 +82,34 @@ fn instant_states() {
     assert_eq!(instant_state(&sample(true, true, 3), true, Some(&ProbeResult::fail("timeout")), true), PathState::DnsDown);
 }
 
+/// Task 0500 (ADR 0012 rule 7): a probe that failed on the host is not in the sample. With no
+/// internet probe left no layer can be named; a gateway not measured is never `LanDown`. Each row:
+/// gateway (`None`: not measured), internet (ok, of), TCP (ok, of), the state.
+type Row = (&'static str, Option<ProbeResult>, (u8, u8), Option<(u8, u8)>, PathState);
+
+#[test]
+fn a_sample_without_an_internet_probe_is_unknown() {
+    let gw = |ok: bool| Some(if ok { ProbeResult::ok(3.0) } else { ProbeResult::fail("timeout") });
+    #[rustfmt::skip]
+    let rows: &[Row] = &[
+        ("gateway ok, every internet probe local", gw(true), (0, 0), None, PathState::Unknown),
+        ("gateway times out, every internet probe local", gw(false), (0, 0), None, PathState::Unknown),
+        ("gateway local, every internet probe local", None, (0, 0), None, PathState::Unknown),
+        ("an old sample with no internet target and no TCP", gw(false), (0, 0), Some((0, 0)), PathState::Unknown),
+        ("gateway local, internet times out: not LanDown", None, (0, 3), None, PathState::WanDown),
+        ("gateway times out, internet times out: LanDown", gw(false), (0, 3), None, PathState::LanDown),
+        ("internet local, TCP times out: measured by TCP", gw(true), (0, 0), Some((0, 2)), PathState::WanDown),
+        ("internet local, TCP answers", gw(true), (0, 0), Some((1, 2)), PathState::Ok),
+    ];
+    for (name, g, (ok, of), tcp, want) in rows {
+        let mut s = sample(true, true, 0);
+        s.gw = g.clone();
+        s.net = MultiResult { ok: *ok, of: *of, rtt_ms: None };
+        s.tcp = tcp.map(|(ok, of)| MultiResult { ok, of, rtt_ms: None });
+        assert_eq!(instant_state(&s, false, None, true), *want, "{name}");
+    }
+}
+
 #[test]
 fn tcp_success_counts_as_internet() {
     let mut s = sample(true, true, 0);
