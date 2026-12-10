@@ -50,14 +50,19 @@ pub(crate) fn item_of(configured: EvidenceLevel, seen: &Seen, local: &dyn Fn(chr
         let fix = format!("restart the service: {RESTART_LINE}");
         return item(Level::Warn, NAME, "diagnose: set, not met (linkwatch not restarted)", Some(&fix));
     }
+    const NO_JOURNAL: &str = "diagnose: set, not met (journal not readable)";
+    const JOURNAL_FIX: &str = "sudo linkwatch level diagnose, then restart";
+    let no_journal = ev.not_met.contains(&LevelSource::Journal);
     match ev.level {
         EvidenceLevel::Deep => {
             let until = ev.until.map(|u| format!(" until {}", local(u))).unwrap_or_default();
-            item(Level::Ok, NAME, format!("deep{until}"), None)
+            if no_journal {
+                item(Level::Warn, NAME, format!("deep{until}; {NO_JOURNAL}"), Some(JOURNAL_FIX))
+            } else {
+                item(Level::Ok, NAME, format!("deep{until}"), None)
+            }
         }
-        EvidenceLevel::Diagnose if ev.not_met.contains(&LevelSource::Journal) => {
-            item(Level::Warn, NAME, "diagnose: set, not met (journal not readable)", Some("sudo linkwatch level diagnose, then restart"))
-        }
+        EvidenceLevel::Diagnose if no_journal => item(Level::Warn, NAME, NO_JOURNAL, Some(JOURNAL_FIX)),
         EvidenceLevel::Diagnose => item(Level::Ok, NAME, "diagnose (journal)", None),
         EvidenceLevel::Basic => item(Level::Ok, NAME, "basic", None),
     }
