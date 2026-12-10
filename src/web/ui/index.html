@@ -358,6 +358,7 @@
   <section id="tab-diag" class="view" role="tabpanel" aria-labelledby="tab-btn-diag" hidden>
     <nav class="chips" id="diag-nav" data-i18n-aria="diag.sections" aria-label="Sections">
       <button type="button" class="chip" data-target="advice-panel" data-i18n="sys.advice">Recommendations</button>
+      <button type="button" class="chip" data-target="problem-panel" data-i18n="problem.title">I have this problem</button>
       <button type="button" class="chip" data-target="wifi-link-panel" data-i18n="diag.wifi">Wi-Fi</button>
       <button type="button" class="chip" data-target="sys-grid" data-i18n="diag.router">Router &amp; observer</button>
       <button type="button" class="chip" data-target="sys-events-panel" data-i18n="diag.events">Events</button>
@@ -370,6 +371,12 @@
         <button type="button" id="advice-refresh" class="ctrl" data-i18n="sys.refresh">Refresh</button>
       </div>
       <ul id="advice-list" class="advice-list"></ul>
+    </section>
+
+    <section class="card-sec" id="problem-panel" aria-labelledby="h-problem">
+      <div class="sec-head"><h2 id="h-problem" data-i18n="problem.title">I have this problem</h2></div>
+      <select id="problem-pick" class="ctrl" data-i18n-aria="problem.pick" aria-label="Symptom"></select>
+      <div id="problem-body"></div>
     </section>
 
     <section class="card-sec" id="wifi-link-panel" aria-labelledby="h-wifi-link">

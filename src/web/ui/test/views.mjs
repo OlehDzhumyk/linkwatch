@@ -548,7 +548,7 @@ export async function runViewTests(root, fail) {
   await runScenarioF(ui, liveStatus, emptyReport, fail);
   await checkEventKinds(ui, fail);
   await checkEvidenceLoad(ui, fail);
-  await runPlaybookTests(ui, root, fail); // task 0433
+  await runPlaybookTests(ui, root, liveStatus, fail); // task 0433
   // Each case alone: a missing key or element fails its case and does not hide the others.
   for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {
     try {

@@ -7,6 +7,7 @@ import { bus, state } from "./state.js";
 import { kv } from "./ui.js";
 import { fetchLevel, postLevel } from "./client.js";
 import { maskedMac } from "./mac.js";
+import { renderProblem } from "./problem.js"; // task 0433
 function collectAlerts() {
     const s = state.status;
     if (!s)
@@ -201,6 +202,7 @@ function loadLevel(force = false) {
     void fetchLevel().then((r) => {
         level = r;
         renderLevelSection();
+        renderProblem(r?.level ?? null);
     });
 }
 async function setDeep(body) {
@@ -266,6 +268,7 @@ export function renderSystem() {
     renderRouterSection();
     renderLanSection();
     renderLevelSection();
+    renderProblem(level?.level ?? null);
     loadLevel();
     renderSystemEvents();
 }

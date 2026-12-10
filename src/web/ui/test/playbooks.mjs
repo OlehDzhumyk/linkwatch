@@ -81,6 +81,7 @@ export function checkStepPicker(pb, fail) {
   const rows = [
     ["basic met, cable path present: diagnose next", "P1", { level: "basic", cable: true, readiness: go }, "raise", "diagnose"],
     ["no cable path: the free physical step first", "P1", { level: "basic", cable: false, readiness: go }, "physical", "cable"],
+    ["cable path unknown: never a done step", "P2", { level: "basic", cable: null, readiness: go }, "physical", "cable"],
     ["level not recorded: start with basic", "P1", { level: null, cable: true, readiness: go }, "start", "basic"],
     ["a NO-GO start check: fix it first", "P1", { level: "basic", cable: true, readiness: "no_go" }, "readiness", null],
     ["diagnose in force: send the pack", "P1", { level: "diagnose", cable: true, readiness: go }, "send", null],
@@ -100,9 +101,38 @@ export function checkStepPicker(pb, fail) {
   }
 }
 
-/** Runs both checks on the built table (`dist/playbooks.js`). */
-export async function runPlaybookTests(ui, root, fail) {
+/** The entry in the Diagnostics tab: the state and the next step, in English and in Ukrainian. */
+async function checkProblemView(ui, liveStatus, fail) {
+  const { dom, state, i18n } = ui;
+  const view = await ui.dist("problem");
+  const nic = (name, role, st) => ({ name, role, state: st, state_since: null, last: null, wifi: null, channel_load: null,
+    minutes_count: 0, ticks: 0, gw_fail: 0, net_fail: 0, down_s: 0 });
+  const both = { wlo1: nic("wlo1", "wifi", "ok"), eth0: nic("eth0", "ethernet", "ok") };
+  const cableDown = { wlo1: nic("wlo1", "wifi", "ok"), eth0: nic("eth0", "ethernet", "link_down") };
+  // [case, language, interfaces, level in force, the key of the next step]
+  const rows = [
+    ["P1, basic, cable path: diagnose", "en", both, "basic", "problem.next_diagnose"],
+    ["P1, basic, cable path: diagnose (UK)", "uk", both, "basic", "problem.next_diagnose"],
+    ["P1, the Ethernet path is down: cable first", "en", cableDown, "basic", "problem.next_cable"],
+    ["P1, level not recorded: basic first (UK)", "uk", both, null, "problem.next_start"],
+  ];
+  for (const [what, lang, ifaces, level, key] of rows) {
+    i18n.setLang(lang);
+    state.status = liveStatus({ ifaces });
+    view.renderProblem(level);
+    const body = dom.byId("problem-body").textContent;
+    const picker = dom.byId("problem-pick").textContent;
+    if (!body.includes(i18n.t(key))) fail(`problem view: ${what}: the next step is not "${i18n.t(key)}" ("${body}")`);
+    if (/\b(pb|problem)\.[a-z0-9_.]+/.test(body + picker)) fail(`problem view: ${what}: a raw message key is shown`);
+    if (!picker.includes(i18n.t("pb.p10.symptom"))) fail(`problem view: ${what}: the picker does not list P10`);
+  }
+  i18n.setLang("en");
+}
+
+/** Runs the checks on the built table (`dist/playbooks.js`) and the entry (`dist/problem.js`). */
+export async function runPlaybookTests(ui, root, liveStatus, fail) {
   const pb = await ui.dist("playbooks");
   checkPlaybookDocs(pb, readSources(root), fail);
   checkStepPicker(pb, fail);
+  await checkProblemView(ui, liveStatus, fail);
 }

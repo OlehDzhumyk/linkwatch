@@ -9,6 +9,7 @@ import { kv } from "./ui.js";
 import { fetchLevel, postLevel } from "./client.js";
 import type { LevelResponse } from "./api/LevelResponse.js";
 import { maskedMac } from "./mac.js";
+import { renderProblem } from "./problem.js"; // task 0433
 
 interface AlertItem {
   tone: "warn" | "bad";
@@ -191,6 +192,7 @@ function loadLevel(force = false): void {
   void fetchLevel().then((r) => {
     level = r;
     renderLevelSection();
+    renderProblem(r?.level ?? null);
   });
 }
 
@@ -259,6 +261,7 @@ export function renderSystem(): void {
   renderRouterSection();
   renderLanSection();
   renderLevelSection();
+  renderProblem(level?.level ?? null);
   loadLevel();
   renderSystemEvents();
 }
