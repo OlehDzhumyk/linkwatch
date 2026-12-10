@@ -1,14 +1,10 @@
 //! IP addresses in free text. Both families are replaced by documentation addresses
 //! (RFC 5737 and RFC 3849), so the text still shows which kind of address stood there.
 
-/// Private, shared, link-local and loopback IPv4 addresses.
+/// Private, shared, link-local and loopback IPv4 addresses (`Ipv4Scope::is_lan`, task 0486). Every
+/// address is replaced; these by 192.0.2.x, all others by 198.51.100.x.
 fn is_private_v4(o: [u8; 4]) -> bool {
-    o[0] == 10
-        || (o[0] == 172 && (16..=31).contains(&o[1]))
-        || (o[0] == 192 && o[1] == 168)
-        || (o[0] == 100 && (64..=127).contains(&o[1]))
-        || (o[0] == 169 && o[1] == 254)
-        || o[0] == 127
+    lw_model::Ipv4Scope::of(o.into()).is_lan()
 }
 
 pub(super) fn mask_ipv4s(raw: &str) -> String {
