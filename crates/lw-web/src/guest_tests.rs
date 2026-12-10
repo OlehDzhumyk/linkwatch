@@ -93,6 +93,7 @@ pub(super) async fn start_with(dir: &Path, token_file: bool, live: Live) -> (Soc
 
 /// A server with the token and the guests file, and its state: a test can set the cached router
 /// audit (review 0491 r1 f8).
+#[cfg(feature = "router-audit")]
 pub(super) async fn start_with_state(dir: &Path, live: Live) -> (SocketAddr, AppState) {
     let opts = WebRouterOpts { guests: Some(store(dir)), ..Default::default() };
     let (stop, stop_rx) = tokio::sync::watch::channel(false);
