@@ -5,8 +5,8 @@
 //! The file helpers are public: the CLI and the web write and read the same file.
 
 use super::*;
-pub use config::evidence::{RUNTIME_FILE, RuntimeFile, SetBy, limits as level_limits};
-use config::evidence::{SourceSet, effective_level};
+use config::evidence::SourceSet;
+pub use config::evidence::{RESTART_LINE, RUNTIME_FILE, RuntimeFile, SetBy, effective_level, limits as level_limits};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -67,9 +67,6 @@ impl LevelState {
     }
 
     pub(crate) fn step(&mut self, text: Option<&str>, now: chrono::DateTime<chrono::Utc>, boot_ns: u64, disk_ok: bool) -> Step {
-        if std::hint::black_box(true) {
-            return Step { change: None, delete: false }; // RED stub
-        }
         let (mut level, mut until) = effective_level(self.configured, text, now);
         let mut end = LevelWhy::RuntimeEnd;
         if let (EvidenceLevel::Deep, Some(u)) = (level, until) {
