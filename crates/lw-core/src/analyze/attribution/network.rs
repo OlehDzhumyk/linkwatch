@@ -121,7 +121,11 @@ fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<Network
 /// - A class that never answered in the session is not in the facts (`stages::dns_tally`): it is
 ///   unknown, so a network that blocks public DNS does not turn a provider outage into `dns_all`.
 /// - `dns_router`: the router fails, the provider does not fail, and the provider or a public
-///   server works. A timeout or REFUSED of the router is the router.
+///   server works. A timeout or REFUSED of the router is the router when the provider class
+///   answered. Without a provider class (the lease names only the gateway) the line names the
+///   router or the provider DNS behind it (task 0489): a relay can time out when its upstream does.
+/// - The provider class holds the servers of the lease, and a lease can name a public resolver:
+///   no line calls them "the provider's" (task 0489).
 /// - `dns_all`: every measured class fails, at least [`DNS_ALL_MIN_CLASSES`] of them, while TCP to
 ///   the internet answered. The `dns_down` state needs an ICMP or a TCP answer; this rule needs
 ///   TCP.
@@ -135,7 +139,7 @@ fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
     if fails(DnsClass::Provider) && works(DnsClass::Public) {
         let m = crate::msg!(
             "a_dns_provider",
-            "The provider's DNS servers failed ({provider} queries) while a public DNS server answered ({public} failed).",
+            "The assigned DNS servers (from the DHCP lease) failed ({provider} queries) while a public DNS server answered ({public} failed).",
             provider = provider,
             public = public
         );
@@ -153,6 +157,15 @@ fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
             public = public
         );
         return Some((NetworkCause::DnsProvider, m));
+    }
+    if fails(DnsClass::Router) && tally(DnsClass::Provider).is_empty() && works(DnsClass::Public) {
+        let m = crate::msg!(
+            "a_dns_router_or_upstream",
+            "The router's DNS failed ({router} queries) while a public DNS server answered ({public} failed), and the lease names no other DNS server: the router or the provider DNS behind it failed.",
+            router = router,
+            public = public
+        );
+        return Some((NetworkCause::DnsRouter, m));
     }
     if fails(DnsClass::Router) && !fails(DnsClass::Provider) && (works(DnsClass::Provider) || works(DnsClass::Public)) {
         let m = crate::msg!(

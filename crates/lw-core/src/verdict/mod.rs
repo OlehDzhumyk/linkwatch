@@ -88,6 +88,7 @@ mod tests;
 pub mod text;
 
 pub use dbm::printed_dbm;
+pub use dns_cause::DnsCause;
 pub use evidence::{Evidence, is_gateway_or_dhcp_change};
 pub use nothing_measured::{Unmeasured, unmeasured};
 pub use one_path::{LiveVerdict, OnePath, ROUTER_NOT_EXCLUDED};
@@ -187,6 +188,7 @@ pub const CODES: &[&str] = &[
     "upstream",
     "dns",
     "dns_router",
+    "dns_router_or_upstream",
     "dns_provider",
     "dns_all",
     "mixed",
@@ -236,8 +238,8 @@ pub struct Counts {
     pub dhcp_change_lead_s: Option<i64>,
     /// Nothing or almost nothing was measured (`nothing_measured::of`, tasks 0383 and 0390).
     pub unmeasured: Option<Unmeasured>,
-    /// The failing DNS server class of the `dns` incidents (`dns_cause::of`, task 0224).
-    pub dns_cause: Option<crate::analyze::attribution::NetworkCause>,
+    /// The failing DNS server class of the `dns` incidents (`dns_cause::of`, tasks 0224, 0489).
+    pub dns_cause: Option<DnsCause>,
     /// Every session of a pack is a polluted point. Only a caller that compares sessions knows it
     /// (the support pack, `pack_rules::every_point_polluted`); one report never sets it.
     pub all_points_polluted: bool,
