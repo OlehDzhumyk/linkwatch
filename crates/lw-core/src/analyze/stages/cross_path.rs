@@ -200,7 +200,8 @@ mod tests {
         ifs.insert("wlo1".to_string(), acc_role(100, IfaceRole::Wifi));
         ifs.insert("eth0".to_string(), acc_role(100, IfaceRole::Ethernet));
         // (case, Wi-Fi episode (start, ticks), cable episodes, cause of the Wi-Fi episode)
-        let rows: [(&str, (i64, i64), &[(i64, i64)], Verdict); 5] = [
+        type Row = (&'static str, (i64, i64), &'static [(i64, i64)], Verdict);
+        let rows: [Row; 5] = [
             ("a 4 s blip in a 600 s outage", (0, 600), &[(300, 4)], Verdict::WifiProblem),
             ("3 of 600 ticks", (0, 600), &[(300, 3)], Verdict::WifiProblem),
             ("3 of 4 ticks", (0, 4), &[(1, 3)], Verdict::RouterProblem),

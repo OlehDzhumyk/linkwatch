@@ -414,7 +414,8 @@ fn the_other_path_fails_too_only_when_it_covers_a_share_of_the_episode() {
         e
     };
     // (case, Wi-Fi down, cable down, cause of the Wi-Fi episode, headline code)
-    let rows: [(&str, Range<i64>, Range<i64>, Verdict, &str); 2] = [
+    type Row = (&'static str, Range<i64>, Range<i64>, Verdict, &'static str);
+    let rows: [Row; 2] = [
         ("4 s blip in a 600 s outage", 100..700, 400..404, Verdict::WifiProblem, "wifi"),
         ("3 of 4 ticks", 100..104, 101..104, Verdict::RouterProblem, "router"),
     ];

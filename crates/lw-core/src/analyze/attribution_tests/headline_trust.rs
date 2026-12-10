@@ -121,7 +121,8 @@ fn power_save_session(ps: impl Fn(i64) -> Option<bool>, drops: &[i64]) -> Report
 fn power_save_explains_a_drop_only_when_it_was_on_at_that_drop() {
     let drops = [1200, 1800, 2400, 3000];
     // (case, power save at second s, observer)
-    let rows: [(&str, &dyn Fn(i64) -> Option<bool>, bool); 5] = [
+    type Row<'a> = (&'a str, &'a dyn Fn(i64) -> Option<bool>, bool);
+    let rows: [Row; 5] = [
         ("on in the first 10 min only", &|s| Some(s < 600), false),
         ("on the whole hour", &|_| Some(true), true),
         ("off in each window, on outside", &|s| Some(drops.iter().all(|d| !(d - 30..=d + 2).contains(&s))), false),
