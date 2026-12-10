@@ -12,3 +12,9 @@ use std::collections::BTreeMap;
 pub(crate) mod golden_tests;
 mod perf_tests;
 mod v6_read_cost_tests;
+
+/// TEMPORARY (task 0462): prints the read cost on the CI host as a failure; reverted after one run.
+#[test]
+fn v6_read_cost_on_the_ci_host() {
+    panic!("v6 read cost (dev profile, CI host): {}", v6_read_cost_tests::measure());
+}
