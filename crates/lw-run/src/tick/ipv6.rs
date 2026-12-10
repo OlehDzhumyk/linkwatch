@@ -2,35 +2,120 @@
 //! episode or incident reads what it records.
 
 use super::*;
-use lw_sense::probe::v6::Round6;
+use lw_sense::probe::v6::{self, Ipv6Mode, Net6, Plan6, Round6};
 use std::future::Future;
+use std::net::Ipv6Addr;
+
+/// Public IPv6 resolvers for `dns6` when the host has no IPv6 server of its own: the default IPv6
+/// internet targets are the anycast addresses of public resolvers.
+const PUBLIC_DNS6: [Ipv6Addr; 3] = config::DEFAULT_INTERNET6;
+
+/// What the IPv6 part of a path does in this tick.
+#[derive(Debug)]
+pub(super) enum Want6<'a> {
+    /// Not measured: `ipv6 = "off"`, the link is down, or the host's own address failed DAD (ADR
+    /// 0012 rules 3, 5, 7). Every IPv6 field is absent.
+    NotMeasured,
+    /// Measured, no IPv6 here: no usable global address or no IPv6 default route. No probe.
+    NoIp,
+    Probe(Plan6<'a>),
+}
+
+/// The IPv6 part of the path with the link state `link` in a tick with the plan `plan`.
+pub(super) fn want<'a>(t: &'a config::Targets, link: &LinkState, plan: TickPlan) -> Want6<'a> {
+    let up = link.present && link.up && link.carrier;
+    if t.ipv6 == Ipv6Mode::Off || !up || link.v6.ipv6_dad_failed {
+        return Want6::NotMeasured;
+    }
+    let (Some(_), Some(gateway6)) = (link.v6.ipv6, link.v6.gateway6) else { return Want6::NoIp };
+    Want6::Probe(Plan6 {
+        has_global: true,
+        gateway6: Some(gateway6),
+        internet6: &t.internet6,
+        tcp6: if plan.do_tcp { &t.tcp6 } else { &[] },
+        dns6: plan.dns6,
+        dns_name: &t.dns_name,
+        timeout: plan.timeout,
+    })
+}
+
+/// The IPv6 round of `want`; `None` when it sends nothing.
+pub(super) async fn round<N: Net6>(net: &N, iface: &str, want: &Want6<'_>) -> Option<Round6> {
+    let Want6::Probe(plan) = want else { return None };
+    v6::round(net, Ipv6Mode::Auto, iface, plan).await
+}
 
 /// Runs the IPv4 probes `v4` and the IPv6 round `v6` of one path side by side. The IPv6 round gets
 /// at most `limit` (`probe::v6::round_limit` of the probe timeout); over it, it is "not measured"
 /// (ADR 0012 rule 5). So a stalled IPv6 probe never holds the IPv4 sample longer than that.
-#[cfg_attr(not(test), expect(dead_code, reason = "red commit: the tick wiring comes next"))]
 pub(super) async fn beside_v4<A>(
     v4: impl Future<Output = A>,
     v6: impl Future<Output = Option<Round6>>,
     limit: Duration,
 ) -> (A, Option<Round6>) {
-    let _ = limit;
-    tokio::join!(v4, v6)
+    tokio::join!(v4, async { tokio::time::timeout(limit, v6).await.ok().flatten() })
+}
+
+/// The IPv6 fields of a sample from `want` and the answers `round`. A probe with a local error
+/// never left the host (ADR 0012 rule 7): it is left out, and a round of local errors only is
+/// "not measured".
+pub(super) fn sample6(want: &Want6<'_>, round: Option<Round6>) -> Sample6 {
+    match (want, round) {
+        (Want6::NoIp, _) => Sample6 { state6: Some(PathState::NoIp), ..Sample6::default() },
+        (Want6::Probe(_), Some(r)) if !r.all_local() => answered(r),
+        _ => Sample6::default(),
+    }
+}
+
+fn answered(r: Round6) -> Sample6 {
+    let left_host = |p: &ProbeResult| !p.err.as_deref().is_some_and(v6::is_local_error);
+    let some_multi = |rs: Vec<ProbeResult>| {
+        let rs: Vec<ProbeResult> = rs.into_iter().filter(left_host).collect();
+        (!rs.is_empty()).then(|| multi(&rs))
+    };
+    let mut s = Sample6 {
+        gw6: r.gw6.filter(left_host),
+        net6: some_multi(r.net6),
+        tcp6: some_multi(r.tcp6),
+        // The server is not stored: `ProbeResult.server` is `Ipv4Addr` (ADR 0012 rule 2).
+        dns6: r.dns6.map(|d| d.result).filter(left_host),
+        state6: None,
+    };
+    s.state6 = state6(&s);
+    s
+}
+
+/// ADR 0012 rule 3: the IPv6 state from the measured fields. A gateway that does not answer
+/// while the internet answers is `ok` (it filters ICMPv6 echo). No internet result: not judged.
+fn state6(s: &Sample6) -> Option<PathState> {
+    let answered = |m: &Option<MultiResult>| m.as_ref().map(|m| m.ok > 0);
+    let internet = match (answered(&s.net6), answered(&s.tcp6)) {
+        (None, None) => return None,
+        (a, b) => a == Some(true) || b == Some(true),
+    };
+    Some(match (internet, s.gw6.as_ref().is_some_and(|g| g.ok), s.dns6.as_ref().map(|d| d.ok)) {
+        (true, _, Some(false)) => PathState::DnsDown,
+        (true, _, _) => PathState::Ok,
+        (false, true, _) => PathState::WanDown,
+        (false, false, _) => PathState::LanDown,
+    })
+}
+
+/// The resolver of the AAAA query of this tick, `None` when the tick has no DNS query or IPv6 is
+/// off (no file is read then). The host's IPv6 servers, else the public ones, in turn by round.
+pub(super) fn dns6_of_tick(ctx: &Ctx, tick: u64, dns_every: u64) -> Option<Ipv6Addr> {
+    if ctx.cfg.targets.ipv6 == Ipv6Mode::Off {
+        return None;
+    }
+    let round = dns_slot::round_of_tick(tick, dns_every)?;
+    pick_dns6(lw_sense::resolvers6::v6_for_paths(ctx.ifaces.get().iter().map(|(n, _)| n.as_str())), round)
+}
+
+fn pick_dns6(host: Vec<Ipv6Addr>, round: u64) -> Option<Ipv6Addr> {
+    let list = if host.is_empty() { PUBLIC_DNS6.to_vec() } else { host };
+    list.get((round % list.len() as u64) as usize).copied()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use lw_sense::probe::v6::round_limit;
-
-    /// Task 0462 reject 3: an IPv6 round that never ends (a stalled target) gives the IPv4 sample
-    /// at the round limit, with the IPv6 part "not measured".
-    #[tokio::test(start_paused = true)]
-    async fn a_stalled_ipv6_round_never_holds_the_ipv4_sample() {
-        let limit = round_limit(Duration::from_millis(900));
-        let joined = beside_v4(std::future::ready("ipv4 sample"), std::future::pending::<Option<Round6>>(), limit);
-        // Virtual time: the guard is the limit and 1 ms.
-        let r = tokio::time::timeout(limit + Duration::from_millis(1), joined).await;
-        assert_eq!(r, Ok(("ipv4 sample", None)), "the IPv4 sample on time, IPv6 not measured");
-    }
-}
+#[path = "ipv6_tests.rs"]
+mod tests;

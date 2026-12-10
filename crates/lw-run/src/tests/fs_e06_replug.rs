@@ -27,8 +27,9 @@ fn no_targets() -> Config {
 
 /// One tick of the probe loop, with no probe to send.
 async fn tick(ctx: &Ctx, track: &mut LinkTrack) -> Vec<super::super::Probed> {
-    let plan = TickPlan { isp: None, do_tcp: false, timeout: Duration::from_millis(100) };
-    probe_all(ctx, &ctx.ifaces.get(), track, plan, DnsPlan { round: None, routers: &Default::default() }).await
+    let plan = TickPlan { isp: None, do_tcp: false, timeout: Duration::from_millis(100), dns6: None };
+    probe_all(ctx, &lw_sense::probe::v6::Kernel, &ctx.ifaces.get(), track, plan, DnsPlan { round: None, routers: &Default::default() })
+        .await
 }
 
 /// The `link_change` events as (interface, present before, present after).

@@ -6,6 +6,8 @@ use lw_sense::counters::Counters;
 
 /// Reads the kernel index of an interface (`link::ifindex_sysfs`; a fake one in tests).
 type IfindexReader = Box<dyn Fn(&str) -> Option<u32> + Send>;
+/// Reads the link state of an interface (`link::read`; a fake one in tests).
+type LinkReader = Box<dyn Fn(&str) -> LinkState + Send>;
 
 /// What the last tick read of every interface.
 pub(super) struct LinkTrack {
@@ -13,6 +15,7 @@ pub(super) struct LinkTrack {
     counters: HashMap<String, Counters>,
     ifindex: link::IfindexWatch,
     ifindex_of: IfindexReader,
+    link_of: LinkReader,
 }
 
 impl Default for LinkTrack {
@@ -23,7 +26,15 @@ impl Default for LinkTrack {
 
 impl LinkTrack {
     fn with_reader(ifindex_of: IfindexReader) -> Self {
-        Self { links: HashMap::new(), counters: HashMap::new(), ifindex: link::IfindexWatch::default(), ifindex_of }
+        let link_of = Box::new(link::read);
+        Self { links: HashMap::new(), counters: HashMap::new(), ifindex: link::IfindexWatch::default(), ifindex_of, link_of }
+    }
+
+    /// A track that reads the link states through `link_of` (task 0462: a hot-added path with
+    /// IPv6, which the test host does not have).
+    #[cfg(test)]
+    pub(super) fn with_link_reader(link_of: LinkReader) -> Self {
+        Self { link_of, ..Self::default() }
     }
 
     /// The `DriverReset` alert of `iface` in this tick, if any (`link::IfindexWatch`).
@@ -38,7 +49,7 @@ impl LinkTrack {
         if let Some(reset) = self.driver_reset(iface) {
             ctx.emit(reset);
         }
-        let l = link::read(iface);
+        let l = (self.link_of)(iface);
         if let Some(prev) = self.links.get(iface)
             && link_key(prev) != link_key(&l)
         {
