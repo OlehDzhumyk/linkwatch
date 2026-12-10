@@ -22,6 +22,12 @@ async fn start_tok(open_view: bool) -> SocketAddr {
 
 /// One response: status, lower-case head, body.
 async fn req(addr: SocketAddr, method: &str, target: &str, extra: &[&str]) -> (u16, String, String) {
+    let (code, head, body) = req_raw(addr, method, target, extra).await;
+    (code, head.to_ascii_lowercase(), body)
+}
+
+/// One response: status, head as sent (the letter case of each value stays), body.
+async fn req_raw(addr: SocketAddr, method: &str, target: &str, extra: &[&str]) -> (u16, String, String) {
     let mut r = format!("{method} {target} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n");
     for h in extra {
         r.push_str(h);
@@ -29,7 +35,7 @@ async fn req(addr: SocketAddr, method: &str, target: &str, extra: &[&str]) -> (u
     }
     r.push_str("\r\n");
     let text = raw(addr, &r).await;
-    let head = text.split_once("\r\n\r\n").map_or(text.as_str(), |(h, _)| h).to_ascii_lowercase();
+    let head = text.split_once("\r\n\r\n").map_or(text.as_str(), |(h, _)| h).to_string();
     let (code, body) = status_and_body(&text);
     (code, head, body)
 }
@@ -45,7 +51,7 @@ async fn post_form(addr: SocketAddr, body: &str, extra: &[&str]) -> (u16, String
     r.push_str("\r\n");
     r.push_str(body);
     let text = raw(addr, &r).await;
-    let head = text.split_once("\r\n\r\n").map_or(text.as_str(), |(h, _)| h).to_ascii_lowercase();
+    let head = text.split_once("\r\n\r\n").map_or(text.as_str(), |(h, _)| h).to_string();
     let (code, body) = status_and_body(&text);
     (code, head, body)
 }
@@ -55,8 +61,9 @@ fn form_encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
+/// The `Location` value of `head`, in its own letter case; the header name may have any case.
 fn location(head: &str) -> &str {
-    head.lines().find_map(|l| l.strip_prefix("location: ")).unwrap_or("")
+    head.lines().find_map(|l| l.split_once(": ").filter(|(k, _)| k.eq_ignore_ascii_case("location")).map(|(_, v)| v)).unwrap_or("")
 }
 
 fn assert_cookie_with_lifetime(head: &str) {
@@ -327,32 +334,38 @@ async fn a_browser_form_on_plain_http_signs_in_by_its_real_origin() {
 #[tokio::test]
 async fn a_token_in_the_signin_url_never_stays_in_the_url() {
     let addr = start_tok(false).await;
-    // (method, target, Location). `req` lower-cases the head, so `Location` is compared in lower case.
+    // (method, target, Location). `req_raw` keeps the letter case, so `Location` is compared exactly.
     let right = [
         ("GET", format!("/signin?token={TOK}&next=/sessions"), "/sessions"),
         ("GET", format!("/signin?token={TOK}&next=%2Fsessions"), "/sessions"),
         ("GET", format!("/signin?token={TOK}&next=%2F%2Fevil"), "/"),
         ("GET", format!("/signin?lang=uk&token={TOK}"), "/"),
         ("HEAD", format!("/signin?token={TOK}"), "/"),
-        ("GET", format!("/pair?code=abc&token={TOK}"), "/pair?code=abc"),
+        ("GET", format!("/pair?code=aBc&token={TOK}"), "/pair?code=aBc"),
+        ("GET", format!("/pair?lang=uk&code=aBc&token={TOK}"), "/pair?lang=uk&code=aBc"),
     ];
     for (method, target, want) in &right {
-        let (c, h, b) = req(addr, method, target, &[]).await;
-        assert_eq!((c, location(&h), b.as_str()), (303, want.to_ascii_lowercase().as_str(), ""), "{target}: {h}");
-        assert_cookie_with_lifetime(&h);
+        let (c, h, b) = req_raw(addr, method, target, &[]).await;
+        assert_eq!((c, location(&h), b.as_str()), (303, *want, ""), "{target}: {h}");
+        assert_cookie_with_lifetime(&h.to_ascii_lowercase());
     }
     let wrong = [
         ("/signin?token=wrongwrongwrongwrong", "/signin"),
         ("/signin?token=", "/signin"),
         ("/signin?lang=uk&token=wrongwrongwrongwrong", "/signin?lang=uk"),
         ("/signin?lang=uk&token=wrong&next=%2Fsessions", "/signin?lang=uk&next=%2Fsessions"),
-        ("/pair?code=abc&token=wrong", "/pair?code=abc"),
+        ("/pair?code=aBc&token=wrong", "/pair?code=aBc"),
+        ("/pair?lang=uk&code=aBc&token=wrong", "/pair?lang=uk&code=aBc"),
     ];
     for (target, want) in wrong {
-        let (c, h, _) = req(addr, "GET", target, &[]).await;
-        assert_eq!((c, location(&h)), (303, want.to_ascii_lowercase().as_str()), "{target}: {h}");
-        assert!(!h.contains("set-cookie: linkwatch_token"), "{target}: {h}");
+        let (c, h, _) = req_raw(addr, "GET", target, &[]).await;
+        assert_eq!((c, location(&h)), (303, want), "{target}: {h}");
+        assert!(!h.to_ascii_lowercase().contains("set-cookie: linkwatch_token"), "{target}: {h}");
     }
+    // `/pair` with no token: no redirect, the page is in the language of `lang`.
+    let (c, h, b) = req(addr, "GET", "/pair?lang=uk&code=abc", &[]).await;
+    assert_eq!((c, location(&h)), (200, ""), "{h}");
+    assert!(b.contains(r#"<html lang="uk">"#), "{b}");
     // The page at the new URL keeps the language and `next`, and shows no token.
     let (c, _, b) = req(addr, "GET", "/signin?lang=uk&next=%2Fsessions", &[]).await;
     assert_eq!(c, 200);
