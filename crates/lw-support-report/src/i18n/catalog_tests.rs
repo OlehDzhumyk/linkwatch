@@ -61,6 +61,29 @@ fn the_one_path_health_says_the_same_in_the_pack_and_on_the_page() {
 }
 
 #[test]
+fn the_clean_one_path_advice_says_the_same_in_the_pack_and_on_the_page() {
+    // Task 0294: the page fills `{advice_clause}` from `report.single_advice_*` by the `advice`
+    // arg, as `report.ts` does; a path that is not Wi-Fi gets no cable advice on either surface.
+    let en = parse(include_str!("../../../../src/web/ui/src/locale_en.ts"));
+    for code in ["single_clean", "single_load"] {
+        for (advice, key) in [("cable", "report.single_advice_cable"), ("second_path", "report.single_advice_second")] {
+            let args: std::collections::BTreeMap<String, String> =
+                [("n", "3"), ("advice", advice)].map(|(k, v)| (k.to_string(), v.to_string())).into();
+            let page = |vc: &str, clause: &str| {
+                fill(vc, |k| if k == "advice_clause" { Some(clause.to_string()) } else { args.get(k).cloned() }).unwrap()
+            };
+            let vc = format!("vc.{code}");
+            let page_uk = page(uk(&vc).unwrap(), uk(key).unwrap_or(""));
+            let page_en = page(&en[vc.as_str()], en.get(key).map_or("", String::as_str));
+            let h = crate::verdict::Headline { verdict: None, code, args: args.clone(), text: "english".into() };
+            assert_eq!(crate::i18n::headline_text(SupportLang::Uk, &h), page_uk, "{code}, {advice}");
+            let cable = page_uk.contains("кабель") || page_en.contains("cable") || page_en.contains("Ethernet");
+            assert_eq!(cable, advice == "cable", "{code}, {advice}: {page_en} / {page_uk}");
+        }
+    }
+}
+
+#[test]
 fn a_layer_of_one_path_has_one_text_in_rust_and_on_the_page() {
     // Task 0300 (ADR 0010): the English sentence is the same in Rust and in `locale_en.ts`, and
     // ends with the caveat; the pack has the Ukrainian text of the page.
