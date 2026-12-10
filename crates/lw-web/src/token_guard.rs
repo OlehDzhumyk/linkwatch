@@ -8,7 +8,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use std::collections::HashMap;
 use std::hash::BuildHasher;
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -38,12 +38,10 @@ pub(crate) struct TokenGuard {
 }
 
 /// The key of a peer: an IPv4-mapped IPv6 address is its IPv4 address; an IPv6 address counts by
-/// its /64, because a host picks any address of its prefix.
+/// the full address. Not by its /64: a home LAN is one /64, and one device of it could lock out
+/// every other (task 0493 r1 f2). A peer that takes many addresses meets a full table instead.
 fn peer_key(ip: IpAddr) -> IpAddr {
-    match ip.to_canonical() {
-        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(v6.to_bits() & !u128::from(u64::MAX))),
-        v4 => v4,
-    }
+    ip.to_canonical()
 }
 
 impl TokenGuard {
