@@ -21,7 +21,8 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 |------|-------------------|-----------|--------------|-------------|
 | batch 3 (0481, 0437 items 2 4 9, 0431 f5 f9) | t3/w86-batch3 | batch 3 (Opus) | live mark follow-ups, observer stop, counters | review, merge |
 | 0470 | t3/w88-0470 | 0470 (Opus) | not-measured time, coverage line on every surface | review, local golden, merge |
-Next (batches of 3-4 small tasks per worker, owner 2026-12-10): 0226 after batch 3 (session_run.rs); 0403; 0482 (review nits); 0431 owner UI review; 0479 (p2, check output language).
+| batch 5 (0403 part A, 0482 part A) | t3/w89-batch5 | batch 5 (Sonnet) | docs rows, 0480 f2, check self-test, candidates row | review, merge |
+Next (batches of 3-4 small tasks per worker, owner 2026-12-10): 0226 and 0479 after batch 3 (session_run.rs, main.rs); 0403 and 0482 rest after batch 3 and 0470 (tick/**, UI); 0431 owner UI review; 0479 (p2, check output language).
 Merged 2026-12-10: batch 4 UI = 0461 UI, 0261 UI, 0152 b3 UI, 0437 item 3, 0481 f7 (d08046f4; coordinator fixed 0461 r2 f1-f3); batch 2 = 0480, 0376, 0377 (a12d8d3b); 0461 (b71c779e; r1 open, f1-f8 -> 0481); batch 1 = 0465, 0467, 0473 (b567d883); 0294 (f556eea0); 0478 (fb938820); 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
 
