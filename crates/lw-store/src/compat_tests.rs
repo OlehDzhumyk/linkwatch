@@ -293,6 +293,17 @@ fn run_events() -> Vec<EventKind> {
             why: LevelWhy::RuntimeSet,
             not_met: vec![LevelSource::Journal],
         }),
+        Unknown,
+    ]
+    .into_iter()
+    .chain(trace_events())
+    .collect()
+}
+
+/// The trace and Path MTU events of level `deep` (task 0226).
+fn trace_events() -> Vec<EventKind> {
+    use EventKind::*;
+    vec![
         PathTrace(crate::model::PathTrace {
             iface: text(),
             trigger: TraceTrigger::Incident,
@@ -318,7 +329,6 @@ fn run_events() -> Vec<EventKind> {
             target_role: PmtuRole::Gateway,
             sizes: vec![PmtuSize { size: 1500, sent: 3, answered: 0, local_emsgsize: true, frag_needed_mtu: Some(1492) }],
         }),
-        Unknown,
     ]
 }
 
