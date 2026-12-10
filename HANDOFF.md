@@ -21,7 +21,7 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 |------|-------------------|-----------|--------------|-------------|
 | 0496 | worktree | task 0496 (Opus) | running | headline trust, arch A f1-f4 (Opus; the one local-Docker worker); brief .git/briefs/0496.md |
 | 0497 | worktree | task 0497 (Opus) | running | store clock step, watchdog, meta secrets, arch B f1-f3 (Opus); brief .git/briefs/0497.md |
-| 0498 | worktree | task 0498 (Opus) | running | security events on network change, pack DHCP rule, arch C f1 f2 f4 (Opus); brief .git/briefs/0498.md |
+| 0498 | t3/task-0498-implementation | task 0498 (Opus) | reported dde56479 FULL GREEN (blocked only on verdict/mod.rs:92, owned by 0496); review r1 Opus running | after merge of 0496 and 0498: remove the unused re-export verdict::is_gateway_or_dhcp_change (mod.rs:92) |
 | 0499 | worktree | task 0499 (Opus) | running | web connection limit, EMFILE local, arch C f3 PLAUSIBLE (Opus); brief .git/briefs/0499.md |
 | arch review A/B/C | done | release arch review, 3 parts (Opus x3) | all "ready after musts": A 8/6/8/7/8/6, B 8/6/7/7/7/7, C 7/5/7/7/6/6; musts -> 0496-0499; shoulds -> after 1.0 list below |
 | release security review | done | release security review (Opus) | APPROVED 8/10, no must; S5 -> ADR 0019 + task 0495 (after 1.0); shoulds -> task 0493, merged 2c479f0a (3 rounds, CI green 248 s) |
