@@ -90,12 +90,12 @@ fn a_driver_reset_at_resume_does_not_hide_a_long_isp_outage() {
         assert_eq!(e.finding.attribution.is_observer(), observer, "{case}: {e:#?}");
         let h = crate::verdict::headline(&r, None);
         if observer {
-            // One path only: no failure is named, and the observer has the incident.
-            assert_eq!((r.network_incidents, r.observer_incidents), (0, 1), "{case}: {h:?}");
-            assert!(!h.verdict.is_some_and(Verdict::names_failure), "{case}: {h:?}");
+            // One path only: the observer has the incident, and the headline says "clean".
+            assert_eq!((r.network_incidents, r.observer_incidents, h.code), (0, 1, "single_clean"), "{case}: {h:?}");
             continue;
         }
         assert_eq!(r.network_incidents, 1, "{case}: {:?}", r.incidents);
+        assert_ne!(h.code, "single_clean", "{case}: {h:?}");
         assert!(h.verdict.is_some_and(Verdict::names_failure), "{case}: {h:?}");
         assert!(e.finding.network_s >= (out_s - i64::from(BOUND)) as f64, "{case}: {e:#?}");
     }
