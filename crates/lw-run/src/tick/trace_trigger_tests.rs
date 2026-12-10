@@ -130,7 +130,7 @@ fn at_most_96_traces_per_path_per_utc_day() {
             per_day[(now - t(0)).num_days() as usize] += n;
         }
     }
-    assert_eq!(per_day, [TRACE_MAX_PER_DAY as usize; 2]);
+    assert_eq!(per_day, [96, 96]);
 }
 
 /// Spec §2.4: the baseline 60 s after `deep` starts, then once per 3600 s while the path is ok.
