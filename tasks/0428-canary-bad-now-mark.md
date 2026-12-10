@@ -1,7 +1,7 @@
 ---
 id: 0428
 title: Bad-now mark (web UI, CLI, API) makes a note event and an evidence bundle
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0427,0429
