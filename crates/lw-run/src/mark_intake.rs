@@ -54,6 +54,8 @@ struct DeskState {
     last: Option<(DateTime<Utc>, String)>,
     /// A counter for the 16 bits of the id.
     count: u16,
+    /// Counts the opens: a guard closes only the open it made ([`OpenDesk`]).
+    opened: u64,
 }
 
 /// The intake of the process: the web and the request files of the CLI both go through it.
@@ -74,19 +76,25 @@ impl Default for Desk {
 
 impl Desk {
     pub const fn new() -> Self {
-        Self(Mutex::new(DeskState { sink: None, last: None, count: 0 }))
+        Self(Mutex::new(DeskState { sink: None, last: None, count: 0, opened: 0 }))
     }
 
     /// A session opened: accepted marks go to `sink`.
     pub fn open(&self, sink: Sink) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).sink = Some(sink);
+        self.open_counted(sink);
+    }
+
+    fn open_counted(&self, sink: Sink) -> u64 {
+        let mut st = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        st.opened += 1;
+        st.sink = Some(sink);
+        st.opened
     }
 
     /// [`Desk::open`] for the mark task of a session: the desk closes when the guard drops, also
-    /// when the task is aborted or restarted.
+    /// when the task is aborted or restarted (review 0428 r1 f7). A later open is not closed.
     pub fn open_guarded(&'static self, sink: Sink) -> OpenDesk {
-        self.open(sink);
-        OpenDesk { desk: self }
+        OpenDesk { desk: self, open: self.open_counted(sink) }
     }
 
     /// The session closed: no mark until the next one opens.
@@ -96,34 +104,40 @@ impl Desk {
 
     /// Checks and records one request. The gap rule compares the request times, so a double
     /// click is one mark, and the files that waited while the service was down are each a mark.
+    /// A mark that the sink does not take is no mark: [`Refused::NotRunning`], and no gap.
     pub fn accept(&self, req: &MarkRequest, source: MarkSource, now: DateTime<Utc>) -> Result<Mark, Refused> {
-        let (mark, sink) = {
-            let mut st = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            let Some(sink) = st.sink.clone() else { return Err(Refused::NotRunning) };
-            if let Some((t, id)) = &st.last
-                && (req.requested_at - *t).num_seconds().abs() < MARK_MIN_GAP_S
-            {
-                return Err(Refused::Input(MarkRefusal::TooSoon(id.clone())));
-            }
-            st.count = st.count.wrapping_add(1);
-            let random = (now.timestamp_subsec_nanos() as u16) ^ st.count.wrapping_mul(0x9e37);
-            let mark = make(req, source, now, random).map_err(Refused::Input)?;
-            st.last = Some((req.requested_at, mark.id.clone()));
-            (mark, sink)
-        };
-        let _ = sink(mark.clone());
+        let mut st = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(sink) = st.sink.clone() else { return Err(Refused::NotRunning) };
+        if let Some((t, id)) = &st.last
+            && (req.requested_at - *t).num_seconds().abs() < MARK_MIN_GAP_S
+        {
+            return Err(Refused::Input(MarkRefusal::TooSoon(id.clone())));
+        }
+        st.count = st.count.wrapping_add(1);
+        let random = (now.timestamp_subsec_nanos() as u16) ^ st.count.wrapping_mul(0x9e37);
+        let mark = make(req, source, now, random).map_err(Refused::Input)?;
+        // The sink only queues (no wait, no file work), so it runs under the lock: the gap and the
+        // record are one step.
+        if !sink(mark.clone()) {
+            return Err(Refused::NotRunning);
+        }
+        st.last = Some((req.requested_at, mark.id.clone()));
         Ok(mark)
     }
 }
 
-/// The desk of a running mark task ([`Desk::open_guarded`]).
+/// The desk of a running mark task ([`Desk::open_guarded`]): its drop closes that open.
 pub struct OpenDesk {
     desk: &'static Desk,
+    open: u64,
 }
 
 impl Drop for OpenDesk {
     fn drop(&mut self) {
-        let _ = self.desk;
+        let mut st = self.desk.0.lock().unwrap_or_else(|e| e.into_inner());
+        if st.opened == self.open {
+            st.sink = None;
+        }
     }
 }
 
@@ -245,6 +259,10 @@ fn live_part(live: &Live) -> EvidenceLive {
 /// window is before the session (not on disk).
 fn store_sink(store: Arc<store::StoreHandle>, due: Arc<Mutex<Due>>, started: Option<DateTime<Utc>>) -> Sink {
     Arc::new(move |m: Mark| {
+        // A closed store (a slow stop, a restart) drops every record: no mark (review 0428 r1 f7).
+        if !store.writer_alive() {
+            return false;
+        }
         let on_disk = !m.late || started.is_some_and(|s| m.at >= s);
         store.send(Record::Event(EventKind::Mark(m.clone())));
         if on_disk {
@@ -262,7 +280,7 @@ pub(crate) async fn mark_loop(ctx: Ctx) -> anyhow::Result<()> {
     }
     let due = Arc::new(Mutex::new(Due::default()));
     let started = ctx.live.read(|s| s.started);
-    desk().open(store_sink(ctx.store.clone(), due.clone(), started));
+    let open = desk().open_guarded(store_sink(ctx.store.clone(), due.clone(), started));
     let mut rx = ctx.shutdown.clone();
     let mut last_read: Option<std::time::Instant> = None;
     loop {
@@ -283,7 +301,7 @@ pub(crate) async fn mark_loop(ctx: Ctx) -> anyhow::Result<()> {
             break;
         }
     }
-    desk().close();
+    drop(open);
     // The session ends: the bundles of the marks that wait hold what is on disk now.
     for m in due.lock().unwrap_or_else(|e| e.into_inner()).take_all() {
         ctx.store.evidence(trigger(&m, Some(live_part(&ctx.live))));
