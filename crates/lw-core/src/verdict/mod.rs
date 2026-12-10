@@ -14,15 +14,17 @@
 //!
 //! 1. The layer verdict is the live verdict, if the caller has one. `Unknown` is not a verdict:
 //!    the monitor has not classified anything yet, so it counts as no live verdict.
-//! 2. Otherwise it is the most frequent `Episode::cause` among the episodes that count (ties:
-//!    more outage seconds, then the later verdict in `key_of` order, so `SinglePath` loses every
-//!    tie and `Mixed` loses every tie except the one with `SinglePath`).
-//!    When the winner is `UpstreamProblem` (ISP hop unseen) and located episodes (`LineProblem`,
-//!    `InternetProblem`) are at least `limits::LOCATED_SHARE_MIN` of all episodes beyond the
+//! 2. Otherwise it is the most frequent cause among the network incidents (task 0496): one vote
+//!    per incident, the cause of its longest network-caused episode, as the count line
+//!    (`Report::incidents`) counts it. Ties: more outage seconds of those episodes, then the later
+//!    verdict in `key_of` order, so `SinglePath` loses every tie and `Mixed` loses every tie
+//!    except the one with `SinglePath`.
+//!    When the winner is `UpstreamProblem` (ISP hop unseen) and located incidents (`LineProblem`,
+//!    `InternetProblem`) are at least `limits::LOCATED_SHARE_MIN` of all incidents beyond the
 //!    router, the headline names the located layer with the most votes (ADR 0009 addendum).
-//!    An episode counts only when `Episode::is_network_caused` holds (the one rule that every
-//!    surface shares) and its cause is neither `AllOk` nor `Unknown`. `is_network_caused` holds
-//!    when all of these are true:
+//!    An episode names an incident only when `Episode::is_network_caused` holds (the one rule
+//!    that every surface shares), and the vote counts only when its cause is neither `AllOk` nor
+//!    `Unknown`. `is_network_caused` holds when all of these are true:
 //!    - its attribution is `Network`, `NetworkDespiteHost` or `Mixed`. `ObserverLikely`,
 //!      `ObserverConfirmed` and `Inconclusive` never set the headline layer: the first two blame
 //!      the observer host, and an inconclusive incident cannot judge the element it would blame;
@@ -64,7 +66,7 @@
 //! had link (`IfaceReport::never_had_link`) and whose role differs from the measured one: connect
 //! the cable to an Ethernet path, connect a Wi-Fi path to the Wi-Fi; else add a second path.
 
-use crate::analyze::Report;
+use crate::analyze::{IncidentKind, Report};
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
@@ -399,7 +401,7 @@ fn all_ok_headline(verdict: Option<Verdict>, c: &Counts) -> Headline {
     }
 }
 
-/// The failing layer that most episodes name: step 2 of the Rule in the module comment above.
+/// The failing layer that most network incidents name: step 2 of the Rule in the module comment above.
 fn dominant_cause(rep: &Report) -> Option<Verdict> {
     let counts = tally(rep);
     let winner = most_votes(counts.iter())?;
@@ -407,7 +409,7 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
         return Some(winner);
     }
     // ADR 0009 addendum: name the located layer only when the located episodes are a fair share
-    // of the episodes beyond the router; one short located episode does not speak for many.
+    // of the incidents beyond the router; one short located incident does not speak for many.
     let votes = |pick: fn(Verdict) -> bool| counts.iter().filter(|t| pick(t.0)).map(|t| t.1).sum::<u32>();
     let located = votes(Verdict::locates_beyond_router);
     if f64::from(located) / f64::from(votes(Verdict::is_beyond_router)) >= limits::LOCATED_SHARE_MIN {
@@ -416,7 +418,8 @@ fn dominant_cause(rep: &Report) -> Option<Verdict> {
     Some(winner)
 }
 
-/// Layer, episode count and outage seconds of every cause that counts, in tie order: the vaguest
+/// Layer, network incident count and outage seconds (of the episodes that name the incidents)
+/// of every cause that counts, in tie order: the vaguest
 /// verdict first, so it loses every tie. `SinglePath` is the vaguest: one path that names no
 /// layer (task 0299). `Mixed` still says that several paths failed together.
 fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
@@ -435,10 +438,10 @@ fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
         Verdict::AllOk => 9,
         Verdict::Unknown => 10,
     };
-    for ep in &rep.episodes {
-        if !ep.is_network_caused() {
-            continue;
-        }
+    // One vote per network incident, by the cause of its longest network-caused episode, as the
+    // count line counts it (`Report::incidents`): a failure of two paths is one vote (task 0496).
+    let spans = crate::analyze::incident_spans(&rep.episodes);
+    for ep in spans.iter().filter(|s| s.kind == IncidentKind::Network).map(|s| &rep.episodes[s.named_by]) {
         let c = ep.cause;
         if !c.names_failure() {
             continue;
@@ -450,7 +453,7 @@ fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
     counts.into_values().collect()
 }
 
-/// The most episodes, then the most outage seconds, then the later entry in tie order.
+/// The most incidents, then the most outage seconds, then the later entry in tie order.
 fn most_votes<'a>(it: impl Iterator<Item = &'a (Verdict, u32, f64)>) -> Option<Verdict> {
     it.max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.2.total_cmp(&b.2))).map(|t| t.0)
 }

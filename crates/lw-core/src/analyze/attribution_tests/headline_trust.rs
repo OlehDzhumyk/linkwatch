@@ -35,6 +35,31 @@ fn session(bad: std::ops::Range<i64>, sleeps: &[(i64, i64)]) -> Report {
     a.finish(&[])
 }
 
+/// f1 hard cases: the share of a suspend in an outage right after resume, both paths out or one
+/// path alone. The suspend explains at most `SUSPEND_RECOVER_MAX_S` (30 s), and an outage longer
+/// than that is never rounded up to the observer.
+#[test]
+fn the_suspend_dose_is_bounded_by_the_recovery_after_resume() {
+    use Attribution::{HostAndNetwork, NetworkDespiteHost, ObserverConfirmed};
+    // (outage s, attribution, host s, network s)
+    let rows = [
+        (10, ObserverConfirmed, 10.0, 0.0),
+        (30, ObserverConfirmed, 30.0, 0.0),
+        (31, HostAndNetwork, 30.0, 1.0),
+        (100, HostAndNetwork, 30.0, 70.0),
+        (1800, NetworkDespiteHost, 30.0, 1800.0),
+    ];
+    for (out_s, want, host_s, network_s) in rows {
+        for (case, f) in [("both paths", both_out(wifi(out_s))), ("one path", wifi(out_s))] {
+            let mut f = f;
+            f.suspend_near = true;
+            let r = attribute(&f);
+            assert_eq!(r.attribution, want, "{case}, {out_s} s: {r:#?}");
+            assert!(near(r.host_s, host_s) && near(r.network_s, network_s), "{case}, {out_s} s: {r:#?}");
+        }
+    }
+}
+
 /// f1: a suspend explains at most the recovery after resume (re-association and DHCP). A short
 /// outage right after resume stays the observer's; a long one is a network incident, and its
 /// headline is not "healthy".

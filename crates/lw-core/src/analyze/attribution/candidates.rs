@@ -78,7 +78,9 @@ fn own_load(f: &IncidentFacts, t: f64, c: &mut Vec<Candidate>) {
 /// Faults of the host itself: suspend, driver reset, throttling, low memory, clock step, power save.
 fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes: &mut Vec<Evidence>) {
     if f.suspend_near {
-        c.push(Candidate { suspect: Suspect::Suspend, explains_s: d, strength: Strength::Confirmed, iface_only: false });
+        // The bound of the dose: after resume the host needs only the recovery (task 0496).
+        let explains_s = d.min(limits::SUSPEND_RECOVER_MAX_S);
+        c.push(Candidate { suspect: Suspect::Suspend, explains_s, strength: Strength::Confirmed, iface_only: false });
     }
     match f.driver_reset.map(|r| (r.offset_s, r.is_near_start(t))) {
         Some((_, true)) => c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true }),

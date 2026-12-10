@@ -13,6 +13,12 @@ pub(crate) fn tick_floor(tick_s: f64) -> f64 {
     tick_s.max(MIN_TICK_S)
 }
 
+/// Another path counts as failing too (stage `cross_path`) only when its outages cover at least
+/// this share of the episode (task 0496, arch review A f3). The layer verdict of the whole episode
+/// takes the state of that path, so a short blip there must not name the layer of a long outage:
+/// a 4 s router blip on the cable inside a 600 s Wi-Fi outage is not a router fault. Half: the
+/// other path then failed for most of the time that the two can be compared. Engineering estimate.
+pub(crate) const CROSS_PATH_OVERLAP_SHARE: f64 = 0.5;
 /// A path that was `Degraded` for at least this share (%) of its ticks gets a quality finding.
 /// Engineering estimate: the classifier already needs 2 % loss or a slow median to say
 /// `Degraded`; if that holds for one tick in twenty, a user feels it every day, while a few
