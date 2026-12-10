@@ -88,8 +88,22 @@ impl Desk {
     /// Checks and records one request. The gap rule compares the request times, so a double
     /// click is one mark, and the files that waited while the service was down are each a mark.
     pub fn accept(&self, req: &MarkRequest, source: MarkSource, now: DateTime<Utc>) -> Result<Mark, Refused> {
-        let _ = (req, source, now, &self.0);
-        Err(Refused::NotRunning) // RED stub
+        let (mark, sink) = {
+            let mut st = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(sink) = st.sink.clone() else { return Err(Refused::NotRunning) };
+            if let Some((t, id)) = &st.last
+                && (req.requested_at - *t).num_seconds().abs() < MARK_MIN_GAP_S
+            {
+                return Err(Refused::Input(MarkRefusal::TooSoon(id.clone())));
+            }
+            st.count = st.count.wrapping_add(1);
+            let random = (now.timestamp_subsec_nanos() as u16) ^ st.count.wrapping_mul(0x9e37);
+            let mark = make(req, source, now, random).map_err(Refused::Input)?;
+            st.last = Some((req.requested_at, mark.id.clone()));
+            (mark, sink)
+        };
+        sink(mark.clone());
+        Ok(mark)
     }
 }
 
@@ -142,8 +156,24 @@ fn make_in_dir(dir: &Path) -> io::Result<()> {
 /// Reads and deletes every request file, oldest request first. A file that is too large or does
 /// not parse is deleted with one warning that holds no text of it.
 pub(crate) fn read_requests(dir: &Path) -> Vec<MarkRequest> {
-    let _ = dir;
-    Vec::new() // RED stub
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out = Vec::new();
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || !name.ends_with(".json") {
+            continue;
+        }
+        let path = e.path();
+        match read_one(&path) {
+            Ok(r) => out.push(r),
+            Err(why) => warn!(file = %name, "mark request dropped: {why}"),
+        }
+        if let Err(err) = std::fs::remove_file(&path) {
+            warn!(file = %name, error = %err, "cannot delete a mark request file");
+        }
+    }
+    out.sort_by_key(|r| r.requested_at);
+    out
 }
 
 fn read_one(path: &Path) -> Result<MarkRequest, &'static str> {
