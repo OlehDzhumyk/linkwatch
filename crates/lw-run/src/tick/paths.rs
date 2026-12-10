@@ -34,9 +34,8 @@ pub(super) struct Paths {
 
 impl Paths {
     pub(super) fn new(ctx: &Ctx, now: chrono::DateTime<chrono::Utc>) -> Self {
-        let (iv, ifaces) = (&ctx.cfg.intervals, ctx.ifaces.get());
-        let hold = classify::limits::unknown_hold_ticks(iv.tcp_s, iv.probe_ms);
-        let set = PathSet::with_unknown_hold(&ctx.cfg.classify, ifaces.iter().map(|(n, _)| n.as_str()), now, hold);
+        let ifaces = ctx.ifaces.get();
+        let set = PathSet::for_intervals(&ctx.cfg.classify, &ctx.cfg.intervals, ifaces.iter().map(|(n, _)| n.as_str()), now);
         Self { set, accs: HashMap::new() }
     }
 
@@ -91,7 +90,8 @@ impl Paths {
 }
 
 /// The classify state of the paths of a run. [`PathSet::feed`] is the one per-tick step of a
-/// path: the tick loop and the test harnesses (`stall_tests`, `stall_oracle`, `summary`) call it.
+/// path: the tick loop and the test harnesses (`stall_tests`, `stall_oracle`, `summary`,
+/// `speedtest_tests`, `verdict_input_tests`, `local_error_tests`) call it.
 pub(crate) struct PathSet {
     /// Per interface: the path classifier (it keeps the DNS memory and the scan tail of the path)
     /// and the debounced state over the ticks on time (task 0371). Made once, so a tick allocates
@@ -127,9 +127,20 @@ impl PathSet {
         Self::with_unknown_hold(cfg, ifaces, now, classify::limits::MIN_UNKNOWN_HOLD_TICKS)
     }
 
+    /// The set of the live run: the hold of mid-run `Unknown` ticks comes from the TCP period and
+    /// the probe interval of `iv` (`classify::limits::unknown_hold_ticks`, task 0503).
+    pub(crate) fn for_intervals<'a>(
+        cfg: &Classify,
+        iv: &crate::config::Intervals,
+        ifaces: impl Iterator<Item = &'a str>,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Self {
+        Self::with_unknown_hold(cfg, ifaces, now, classify::limits::unknown_hold_ticks(iv.tcp_s, iv.probe_ms))
+    }
+
     /// The same, with a hold of `unknown_hold` mid-run `Unknown` ticks for every path
     /// (`classify::limits::unknown_hold_ticks`: from the TCP period).
-    pub(crate) fn with_unknown_hold<'a>(
+    fn with_unknown_hold<'a>(
         cfg: &Classify,
         ifaces: impl Iterator<Item = &'a str>,
         now: chrono::DateTime<chrono::Utc>,

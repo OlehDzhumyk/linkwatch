@@ -20,7 +20,7 @@ use crate::msg;
 pub fn coverage_limits(r: &Report) -> Vec<Msg> {
     let mut out = Vec::new();
     // One path that measured, as the headline counts it: a path without a probe is no second one.
-    if r.ifaces.iter().filter(|i| i.ticks > 0).count() == 1 {
+    if r.ifaces.iter().filter(|i| i.measured()).count() == 1 {
         out.push(msg!(
             "sb_one_path",
             "Only one path was measured: linkwatch cannot tell a fault of the router from a fault of this link (Wi-Fi radio or cable)."

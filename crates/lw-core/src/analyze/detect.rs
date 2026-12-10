@@ -124,7 +124,7 @@ fn opt0(v: Option<f64>) -> String {
 
 pub(super) fn findings(r: &Report) -> Vec<Msg> {
     let mut f = session_findings(r);
-    for i in r.ifaces.iter().filter(|i| i.ticks > 0) {
+    for i in r.ifaces.iter().filter(|i| i.measured()) {
         iface_summary_findings(r, i, &mut f);
         iface_wifi_findings(r, i, &mut f);
     }
@@ -143,7 +143,7 @@ pub(super) fn findings(r: &Report) -> Vec<Msg> {
 fn session_findings(r: &Report) -> Vec<Msg> {
     use crate::msg;
     let mut f = vec![];
-    for i in r.ifaces.iter().filter(|i| i.ticks == 0) {
+    for i in r.ifaces.iter().filter(|i| !i.measured()) {
         if i.never_had_link() {
             f.push(msg!("f_never_link", "{iface}: never had link during this session (not connected)", iface = i.iface));
         } else {

@@ -52,7 +52,7 @@ impl Unlinked {
 /// The measured path of a report with exactly one interface with probes, else `None` (no
 /// measured interface, or two or more).
 pub(super) fn single(report: &Report) -> Option<Single> {
-    let mut measured = report.ifaces.iter().filter(|i| i.ticks > 0);
+    let mut measured = report.ifaces.iter().filter(|i| i.measured());
     let path = measured.next()?;
     if measured.next().is_some() {
         return None;

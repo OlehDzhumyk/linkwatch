@@ -95,6 +95,10 @@ pub const SCAN_TAIL_HOLD_S: f64 = 3.0;
 /// permission measures only on its TCP ticks, so the hold must cover the gap between two of them
 /// with room for one lost TCP round; a longer run is a host fault (e.g. `fd_limit` on every probe),
 /// and holding a bad state over it would count host-fault time as network down time.
+/// Bound in time: 2 x `tcp_s` (10 s at the default 5 s, 60 s at 30 s, up to 2 days at the largest
+/// `tcp_s` of 86400 s). The hold applies also on a host with ping permission, which needs none: in
+/// that time a host fault during an outage still shows the outage and adds down time (review 0503
+/// r1 f2).
 pub const UNKNOWN_HOLD_TCP_PERIODS: u64 = 2;
 /// The hold of [`UNKNOWN_HOLD_TCP_PERIODS`] is never shorter than this many ticks.
 /// Engineering estimate: 10 s at the default probe interval; a few lost ticks of a busy host are

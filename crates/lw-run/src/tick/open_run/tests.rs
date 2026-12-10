@@ -270,13 +270,14 @@ fn observer_live_and_report(probe_ms: u64, phases: &[(Net, i64)], resets: &[(i64
 }
 
 /// The live open run starts where the report episode of the same ticks starts: at its first
-/// bad tick, not when the debounced state turns bad (task 0402, arch review 14 f2).
+/// bad tick, not when the debounced state turns bad (task 0402, arch review 14 f2); also past the
+/// recovery after a driver reset, where the origin turns from observer to network (task 0505).
 #[test]
 fn the_live_run_starts_where_the_report_episode_starts() {
     use Net::{Gone as Absent, Lan, Ok as Up, Wan};
     // (case, probe ms, phases, resets at ticks, start tick of the run and the episode)
     type Row = (&'static str, u64, &'static [(Net, i64)], &'static [(i64, HostAlertCause)], i64);
-    let rows: [Row; 7] = [
+    let rows: [Row; 8] = [
         ("wan_down from t0, debounce 3", 1000, &[(Up, 10), (Wan, 20)], &[], 10),
         ("bad from the first tick", 1000, &[(Wan, 20)], &[], 0),
         ("a run shorter than the debounce, then a real run", 1000, &[(Up, 10), (Wan, 2), (Up, 10), (Wan, 20)], &[], 22),
@@ -284,6 +285,7 @@ fn the_live_run_starts_where_the_report_episode_starts() {
         ("link lost and back inside one run", 1000, &[(Up, 10), (Wan, 5), (Absent, 3), (Lan, 10)], &[], 10),
         ("a short return inside one outage", 1000, &[(Up, 10), (Wan, 50), (Up, 4), (Wan, 10)], &[], 10),
         ("a driver reset near the run start", 1000, &[(Up, 10), (Absent, 20)], &[(10, HostAlertCause::Gone)], 10),
+        ("an outage of 1800 s after a reset", 1000, &[(Up, 10), (Wan, 1800)], &[(10, HostAlertCause::IndexChange)], 10),
     ];
     let wrong: Vec<_> = rows
         .into_iter()
@@ -397,7 +399,7 @@ fn the_live_origin_of_a_driver_reset_is_the_origin_of_the_report() {
     use Net::{Gone as Absent, Lan, Ok as Up, Wan};
     // (case, probe ms, phases, resets at ticks, the observer is to blame)
     type Row = (&'static str, u64, &'static [(Net, i64)], &'static [(i64, HostAlertCause)], bool);
-    let rows: [Row; 16] = [
+    let rows: [Row; 18] = [
         ("gone 3 s into an outage", 1000, &[(Up, 10), (Wan, 20)], &[(13, Gone)], false),
         ("adapter pulled 3 s into an outage", 1000, &[(Up, 10), (Wan, 3), (Absent, 20)], &[(13, Gone)], false),
         ("another bad state long after a reset", 1000, &[(Up, 10), (Lan, 40), (Wan, 10)], &[(10, IndexChange)], true),
@@ -414,6 +416,8 @@ fn the_live_origin_of_a_driver_reset_is_the_origin_of_the_report() {
         ("an outage of 1800 s after a reset", 1000, &[(Up, 10), (Wan, 1800)], &[(10, IndexChange)], false),
         ("5 s ticks, seen by the next tick", 5000, &[(Up, 4), (Wan, 8)], &[(5, IndexChange)], true),
         ("5 s ticks, gone two ticks later", 5000, &[(Up, 4), (Wan, 8)], &[(6, Gone)], false),
+        ("5 s ticks, 60 s after a reset", 5000, &[(Up, 4), (Wan, 12)], &[(5, IndexChange)], true),
+        ("5 s ticks, 65 s after a reset", 5000, &[(Up, 4), (Wan, 13)], &[(5, IndexChange)], false),
     ];
     let wrong: Vec<_> = rows
         .into_iter()
