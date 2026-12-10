@@ -192,9 +192,10 @@ impl Reader {
 }
 
 /// A step that read `raw` file entries in `elapsed`, with the step wait `step`, read nothing and
-/// returned at once: it is not a wait.
+/// returned before its wait ended: it is not a wait. A full scan of many files can take more than
+/// half a step and is still not a wait (0474 r1 f1).
 pub(super) fn empty_step(elapsed: Duration, step: Duration, raw: usize) -> bool {
-    raw == 0 && elapsed < step / 2
+    raw == 0 && elapsed < step
 }
 
 /// The allow-list as exact `_SYSTEMD_UNIT` values.
