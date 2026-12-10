@@ -115,25 +115,30 @@ impl Ingested {
         if let Some(t) = h.temp_c {
             self.host.max_temp = Some(self.host.max_temp.map_or(t, |m| m.max(t)));
         }
-        if !h.wifi_power_save.is_empty() {
-            self.host.power_save_known += 1;
-            self.host.power_save_on += u64::from(h.wifi_power_save.values().any(|&on| on));
-        }
         for (iface, &on) in &h.wifi_power_save {
-            if on {
-                self.host.power_save_ifaces.insert(iface.clone());
-            }
+            self.power_save_reading(ts, iface, on, true);
+        }
+    }
+
+    /// One power-save reading of `iface` at `ts`, from the host stream (`host`) or the Wi-Fi
+    /// station stream (task 0496).
+    fn power_save_reading(&mut self, ts: DateTime<Utc>, iface: &str, on: bool, host: bool) {
+        let a = self.host.power_save.entry(iface.to_string()).or_default();
+        if host {
+            a.host.add(on)
+        } else {
+            a.station.add(on)
+        }
+        if on {
+            a.on_at.push(ts);
+            self.host.power_save_ifaces.insert(iface.to_string());
         }
     }
 
     /// One Wi-Fi station record: power save, frequency, signal, channel and the counter deltas.
     fn wifi(&mut self, ts: DateTime<Utc>, w: &WifiStation) {
-        if let Some(ps) = w.power_save {
-            self.host.power_save_known += 1;
-            self.host.power_save_on += u64::from(ps);
-        }
-        if w.power_save == Some(true) {
-            self.host.power_save_ifaces.insert(w.iface.clone());
+        if let Some(on) = w.power_save {
+            self.power_save_reading(ts, &w.iface, on, false);
         }
         let a = self.ifs.entry(w.iface.clone()).or_default();
         if let Some(f) = w.freq_mhz {
@@ -230,6 +235,7 @@ impl Ingested {
     pub(super) fn seal(&mut self) {
         self.events.sort_by_key(|(t, _)| *t);
         self.host.throttled_at.sort();
+        self.host.seal_power_save();
         self.router_samples.sort_by_key(|(t, _)| *t);
         self.lan_samples.sort_by_key(|(t, _)| *t);
         for a in self.ifs.values_mut() {

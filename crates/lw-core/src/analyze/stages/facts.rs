@@ -137,7 +137,8 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
             lo < hi
         },
         low_memory_near: in_window(events, near_lo, near_hi).iter().any(|(_, ev)| is_low_memory(ev)),
-        power_save_on: host.power_save_ifaces.contains(&ep.iface),
+        // On at this episode: a reading from the host window before it to its end (task 0496).
+        power_save_on: host.power_save.get(&ep.iface).is_some_and(|p| p.on_between(near_lo, ep.end)),
         other_failed: path.others.clone(),
         comparable_paths: path.comparable,
         router_hit: inp.router_log.iter().any(|r| router_log_near(r.ts, ep.start, ep.end)),

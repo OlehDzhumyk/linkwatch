@@ -8,6 +8,7 @@ use super::super::accs::{LinkAcc, Parts};
 use super::super::*;
 use super::episodes::ClosedEp;
 use super::windows::overlapping;
+use crate::analyze::limits::CROSS_PATH_OVERLAP_SHARE;
 
 /// The cross-path result for one episode.
 pub(in crate::analyze) struct PathContext {
@@ -23,8 +24,8 @@ pub(in crate::analyze) struct PathContext {
 
 /// One result per episode, in the order of `episodes`.
 ///
-/// Another path counts as failing too only when its outage covers a real part (at least half,
-/// or 3 ticks) of this one; a 1-tick blip there must not flip the cause. Every other comparable
+/// Another path counts as failing too only when its outages cover a share of this one
+/// ([`CROSS_PATH_OVERLAP_SHARE`]); a short blip there must not flip the cause of a long outage. Every other comparable
 /// path that is not failing counts as fine, so the layer verdict sees the whole picture
 /// ("a path is still fine") as the live loop does. A wired path that lost its carrier just
 /// before the episode counts as failing (`LinkDown`): see [`link_lost_paths`].
@@ -37,12 +38,7 @@ pub(in crate::analyze) fn analyze(episodes: &[ClosedEp], links: &Parts<LinkAcc>,
     episodes
         .iter()
         .map(|ep| {
-            let need = overlap_needed_s(ep.duration_s, tick_s);
-            let failing: Vec<&ClosedEp> = overlap_candidates(episodes, ep, sorted, longest)
-                .iter()
-                .filter(|o| o.iface != ep.iface && o.start < ep.end && ep.start < o.end)
-                .filter(|o| overlap_s(o, ep) >= need)
-                .collect();
+            let failing = failing_too(overlap_candidates(episodes, ep, sorted, longest), ep, tick_s);
             let fine = comparable_paths(ep, links);
             let lost = link_lost_paths(ep, links, &failing);
             let mut others: Vec<attribution::OtherFailure> = failing
@@ -74,9 +70,16 @@ fn overlap_candidates<'a>(episodes: &'a [ClosedEp], ep: &ClosedEp, sorted: bool,
     &episodes[lo..hi.max(lo)]
 }
 
-/// Seconds of overlap another path's episode needs to count as "failing too".
-fn overlap_needed_s(duration_s: f64, tick_s: f64) -> f64 {
-    (duration_s / 2.0).min(3.0 * tick_s).max(tick_s * 0.99)
+/// The episodes of other paths that count as failing too: those of each path whose outages
+/// together cover [`CROSS_PATH_OVERLAP_SHARE`] of `ep`, at least one tick (task 0496).
+fn failing_too<'a>(candidates: &'a [ClosedEp], ep: &ClosedEp, tick_s: f64) -> Vec<&'a ClosedEp> {
+    let need = (ep.duration_s * CROSS_PATH_OVERLAP_SHARE).max(tick_s * 0.99);
+    let overlapping: Vec<&ClosedEp> = candidates.iter().filter(|o| o.iface != ep.iface && o.start < ep.end && ep.start < o.end).collect();
+    let mut by_iface: BTreeMap<&str, f64> = BTreeMap::new();
+    for o in &overlapping {
+        *by_iface.entry(o.iface.as_str()).or_default() += overlap_s(o, ep);
+    }
+    overlapping.into_iter().filter(|o| by_iface[o.iface.as_str()] >= need).collect()
 }
 
 fn overlap_s(a: &ClosedEp, b: &ClosedEp) -> f64 {
@@ -189,12 +192,31 @@ mod tests {
         ifs
     }
 
+    /// Task 0496 f3 (replaces the formula test, review f7): another path fails too only when its
+    /// outages cover half of the episode, summed over its episodes. All in `lan_down`.
     #[test]
-    fn needed_overlap_is_half_the_episode_capped_at_three_ticks() {
-        assert!((overlap_needed_s(1.0, 1.0) - 0.99).abs() < 1e-9, "never less than one tick");
-        assert!((overlap_needed_s(4.0, 1.0) - 2.0).abs() < 1e-9);
-        assert!((overlap_needed_s(100.0, 1.0) - 3.0).abs() < 1e-9);
-        assert!((overlap_needed_s(100.0, 5.0) - 15.0).abs() < 1e-9);
+    fn the_other_path_fails_too_only_over_half_of_the_episode() {
+        let mut ifs = BTreeMap::new();
+        ifs.insert("wlo1".to_string(), acc_role(100, IfaceRole::Wifi));
+        ifs.insert("eth0".to_string(), acc_role(100, IfaceRole::Ethernet));
+        // (case, Wi-Fi episode (start, ticks), cable episodes, cause of the Wi-Fi episode)
+        type Row = (&'static str, (i64, i64), &'static [(i64, i64)], Verdict);
+        let rows: [Row; 5] = [
+            ("a 4 s blip in a 600 s outage", (0, 600), &[(300, 4)], Verdict::WifiProblem),
+            ("3 of 600 ticks", (0, 600), &[(300, 3)], Verdict::WifiProblem),
+            ("3 of 4 ticks", (0, 4), &[(1, 3)], Verdict::RouterProblem),
+            ("299 of 600 s", (0, 600), &[(0, 299)], Verdict::WifiProblem),
+            ("two outages of 200 s cover 400 of 600 s", (0, 600), &[(0, 200), (300, 200)], Verdict::RouterProblem),
+        ];
+        for (case, (start, ticks), cable, want) in rows {
+            let mut eps = vec![closed("wlo1", IfaceRole::Wifi, start, ticks, PathState::LanDown)];
+            eps.extend(cable.iter().map(|&(s, t)| closed("eth0", IfaceRole::Ethernet, s, t, PathState::LanDown)));
+            eps.sort_by_key(|e| e.start);
+            let out = analyze(&eps, &view(&ifs), 1.0);
+            let wifi = eps.iter().position(|e| e.iface == "wlo1").unwrap();
+            assert_eq!(out[wifi].cause, want, "{case}");
+            assert_eq!(out[wifi].others.is_empty(), want == Verdict::WifiProblem, "{case}");
+        }
     }
 
     /// [`decide`] for an episode of `role` in `state` (60 ticks, the hop known or not) without a

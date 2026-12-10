@@ -241,3 +241,28 @@ fn the_tick_right_after_a_long_tick_counts_as_late() {
         assert_eq!(d.ifs["wlo1"].degraded.ticks, u64::from(!bad && stalls == 1), "{name}: degraded time");
     }
 }
+
+/// Task 0496 (ANALYSIS-MAP D6): the M4 share counts one stream per interface. Power save is on
+/// for the first 600 s of an hour. The host stream reads it every 10 s over the hour; the Wi-Fi
+/// station stream reads it every 30 s only while the station is up (the first 600 s). Added, the
+/// two streams would give (60 + 20) / (360 + 20) = 21 %; the host stream alone gives 1/6.
+/// A second interface with power save off never lowers the share of the first.
+#[test]
+fn the_power_save_share_counts_one_stream_per_interface() {
+    let mut d = Ingested::default();
+    for s in 0..3600 {
+        if s % 10 == 0 {
+            let ps = BTreeMap::from([("wlo1".to_string(), s < 600), ("wlan1".to_string(), false)]);
+            d.push(&Opts::default(), &env("r1", s, Record::Host(HostSample { wifi_power_save: ps, ..Default::default() })));
+        }
+        if s % 30 == 0 && s < 600 {
+            let w = WifiStation { iface: "wlo1".into(), connected: true, power_save: Some(true), ..Default::default() };
+            d.push(&Opts::default(), &env("r1", s, Record::Wifi(w)));
+        }
+    }
+    d.seal();
+    assert_eq!((d.host.power_save_known, d.host.power_save_on), (360, 60));
+    let ps = &d.host.power_save["wlo1"];
+    assert!(ps.on_between(at(590), at(600)), "the last reading on, at 590 s");
+    assert!(!ps.on_between(at(600), at(3600)), "off from 600 s");
+}

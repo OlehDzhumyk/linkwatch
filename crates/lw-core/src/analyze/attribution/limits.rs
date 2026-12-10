@@ -21,6 +21,13 @@ pub(super) const THROTTLE_MAX_S: f64 = 15.0;
 pub(super) const LOW_MEMORY_MAX_S: f64 = 15.0;
 /// A clock step distorts the timing of about one short window. Engineering estimate.
 pub(super) const CLOCK_JUMP_MAX_S: f64 = 5.0;
+/// A host suspend explains at most this much of an outage near it (task 0496, arch review A f1).
+/// After resume the host re-associates to the access point (a few seconds) and renews its DHCP
+/// lease (a few seconds more); the monitor measures nothing during the sleep itself. Bad ticks
+/// after this bound are real network evidence: an ISP line that is down after resume is not
+/// the host's fault. Engineering estimate; a suspend is exact only up to this bound, so the
+/// observer share rule (`OBSERVER_RATIO`) does not round it up (`grade::covers`).
+pub(super) const SUSPEND_RECOVER_MAX_S: f64 = 30.0;
 /// A driver reset after this offset is a consequence of the outage, not its cause. Engineering estimate.
 /// For causes other than `gone` the window is at least `DRIVER_GONE_MAX_OFFSET_TICKS` ticks (task
 /// 0335): the alert is stamped by the next tick, so at a 5 s tick a reset at the start shows at

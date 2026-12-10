@@ -6,8 +6,8 @@ use crate::analyze::attribution::Attribution;
 use crate::analyze::{Episode, IfaceReport};
 use crate::model::{IncidentOrigin, PathState};
 use chrono::{DateTime, Duration, Utc};
-
 mod dns_cause;
+mod headline_tally;
 mod live_dhcp;
 mod live_host_stall;
 mod nothing_measured;
@@ -510,38 +510,6 @@ fn an_unknown_live_verdict_is_no_live_verdict() {
 }
 
 #[test]
-fn dominant_cause_skips_observer_load_provoked_and_neutral_causes() {
-    let eps = vec![
-        ep(Verdict::RouterProblem, 600, IncidentOrigin::Observer, false),
-        ep(Verdict::Dns, 30, IncidentOrigin::Network, true), // load-provoked: speed test, <= 45 s
-        ep(Verdict::AllOk, 300, IncidentOrigin::Network, false),
-        ep(Verdict::Unknown, 300, IncidentOrigin::Network, false),
-        net_ep(Verdict::LineProblem, 10),
-    ];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
-    assert_eq!(dominant_cause(&Report::default()), None);
-}
-
-#[test]
-fn a_long_episode_during_a_speed_test_still_counts() {
-    let eps = vec![ep(Verdict::Dns, 46, IncidentOrigin::Network, true)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::Dns));
-}
-
-#[test]
-fn dominant_cause_prefers_count_then_duration() {
-    // Two short line episodes beat one long router episode.
-    let eps = vec![net_ep(Verdict::LineProblem, 5), net_ep(Verdict::LineProblem, 5), net_ep(Verdict::RouterProblem, 900)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
-    // Same count: the longer total wins.
-    let eps = vec![net_ep(Verdict::LineProblem, 5), net_ep(Verdict::RouterProblem, 900)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::RouterProblem));
-    // Same count and same total: the later verdict in key order wins.
-    let eps = vec![net_ep(Verdict::RouterProblem, 10), net_ep(Verdict::Dns, 10)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::Dns));
-}
-
-#[test]
 fn mixed_names_its_code_and_text() {
     let r = report(vec![iface(IfaceRole::Wifi, None), iface(IfaceRole::Ethernet, None)], vec![net_ep(Verdict::Mixed, 30)], 1, 0);
     let h = headline(&r, None);
@@ -549,81 +517,10 @@ fn mixed_names_its_code_and_text() {
     check(&h, "mixed", &[], "Paths failed at different points at the same time — see the incidents for each path.");
 }
 
-#[test]
-fn mixed_loses_a_tie_to_a_concrete_layer() {
-    // Same count and same total: the concrete layer wins; Mixed has the lowest key.
-    let eps = vec![net_ep(Verdict::Mixed, 10), net_ep(Verdict::LineProblem, 10)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
-    // More Mixed episodes beat one concrete episode.
-    let eps = vec![net_ep(Verdict::Mixed, 10), net_ep(Verdict::Mixed, 10), net_ep(Verdict::LineProblem, 10)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::Mixed));
-    // `UpstreamProblem` names no single layer beyond the router: it loses a tie to the line and
-    // wins one against `Mixed`.
-    let eps = vec![net_ep(Verdict::UpstreamProblem, 10), net_ep(Verdict::LineProblem, 10)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::LineProblem));
-    let eps = vec![net_ep(Verdict::Mixed, 10), net_ep(Verdict::UpstreamProblem, 10)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Verdict::UpstreamProblem));
-    // Task 0299: `SinglePath` names no layer, so it is the vaguest and loses every tie.
-    for layer in [Verdict::Mixed, Verdict::UpstreamProblem, Verdict::LineProblem, Verdict::InternetProblem, Verdict::Dns] {
-        let eps = vec![net_ep(Verdict::SinglePath, 10), net_ep(layer, 10)];
-        assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(layer), "{layer:?}");
-    }
-}
-
-/// ADR 0009 addendum: `UpstreamProblem` keeps its vote against layers inside the router, and the
-/// headline names a located layer beyond the router only when located episodes are at least
-/// `LOCATED_SHARE_MIN` of all episodes beyond the router.
-#[test]
-fn an_upstream_winner_yields_to_a_located_layer_only_with_a_fair_share() {
-    let n = |v: Verdict, k: usize| (0..k).map(move |_| net_ep(v, 10));
-    let cause = |groups: Vec<(Verdict, usize)>| {
-        let eps: Vec<Episode> = groups.into_iter().flat_map(|(v, k)| n(v, k)).collect();
-        dominant_cause(&report(vec![], eps, 0, 0))
-    };
-    use Verdict::{InternetProblem as Internet, LineProblem as Line, RouterProblem as Router, UpstreamProblem as Up};
-    // One located episode in four or more beyond the router: too small a share.
-    assert_eq!(cause(vec![(Up, 3), (Internet, 1), (Router, 2)]), Some(Up));
-    assert_eq!(cause(vec![(Up, 10), (Line, 1), (Router, 4)]), Some(Up));
-    assert_eq!(cause(vec![(Up, 20), (Internet, 1)]), Some(Up));
-    assert_eq!(cause(vec![(Up, 3), (Line, 1)]), Some(Up));
-    // Two in five: the headline names the located layer.
-    assert_eq!(cause(vec![(Up, 3), (Line, 2)]), Some(Line));
-    // Exactly the share (1 in 3) passes; the located layer with the most votes wins.
-    assert_eq!(cause(vec![(Up, 2), (Internet, 1)]), Some(Internet));
-    assert_eq!(cause(vec![(Up, 4), (Line, 1), (Internet, 2)]), Some(Internet));
-    // The rule applies only when `UpstreamProblem` wins: a router winner stays.
-    assert_eq!(cause(vec![(Up, 2), (Line, 2), (Router, 3)]), Some(Router));
-    // A located episode that the observer explains does not count.
-    let eps = vec![net_ep(Up, 60), attributed(Line, 10, Attribution::ObserverConfirmed)];
-    assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(Up));
-    // The headline uses the same rule.
-    let ifaces = vec![iface(IfaceRole::Wifi, None), iface(IfaceRole::Ethernet, None)];
-    let eps = vec![net_ep(Up, 60), net_ep(Up, 60), net_ep(Line, 10)];
-    assert_eq!(headline(&report(ifaces, eps, 3, 0), None).verdict, Some(Line));
-}
-
 fn attributed(cause: Verdict, secs: i64, attribution: Attribution) -> Episode {
     let mut e = net_ep(cause, secs);
     e.finding.attribution = attribution;
     e
-}
-
-#[test]
-fn dominant_cause_counts_only_network_caused_attributions() {
-    // The long line episode would win by duration. The short DNS episode is a plain network
-    // incident. The line episode counts only when its attribution keeps it as a network incident.
-    let cases = [
-        (Attribution::Network, Verdict::LineProblem),
-        (Attribution::NetworkDespiteHost, Verdict::LineProblem),
-        (Attribution::HostAndNetwork, Verdict::LineProblem),
-        (Attribution::ObserverLikely, Verdict::Dns),
-        (Attribution::ObserverConfirmed, Verdict::Dns),
-        (Attribution::Inconclusive, Verdict::Dns),
-    ];
-    for (attribution, want) in cases {
-        let eps = vec![attributed(Verdict::LineProblem, 600, attribution), net_ep(Verdict::Dns, 10)];
-        assert_eq!(dominant_cause(&report(vec![], eps, 0, 0)), Some(want), "attribution {attribution:?}");
-    }
 }
 
 #[test]

@@ -206,10 +206,69 @@ pub(super) struct HostAcc {
     /// Time-sorted after `seal`.
     pub(super) throttled_at: Vec<DateTime<Utc>>,
     pub(super) power_save_ifaces: BTreeSet<String>,
-    /// Readings of the power-save state, and how many of them said "on".
+    /// The power-save readings of each Wi-Fi interface (task 0496).
+    pub(super) power_save: BTreeMap<String, PowerSaveAcc>,
+    /// Readings of the power-save state, and how many of them said "on": those of the interface
+    /// with the highest share, from one stream ([`PowerSaveAcc::counts`]). Set by `seal`.
     pub(super) power_save_known: u64,
     pub(super) power_save_on: u64,
     pub(super) clock_unsynced: bool,
     pub(super) max_cpu: Option<f64>,
     pub(super) max_temp: Option<f64>,
+}
+
+/// Power-save readings of one interface from one stream: how many, and how many said "on".
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PowerSaveCount {
+    pub(super) known: u64,
+    pub(super) on: u64,
+}
+
+impl PowerSaveCount {
+    pub(super) fn add(&mut self, on: bool) {
+        self.known += 1;
+        self.on += u64::from(on);
+    }
+}
+
+/// The power-save readings of one Wi-Fi interface (task 0496, ANALYSIS-MAP D6). The host stream
+/// and the Wi-Fi station stream both read it, at different rates.
+#[derive(Debug, Default)]
+pub(super) struct PowerSaveAcc {
+    /// Times of the readings that said "on", of both streams. Time-sorted after `seal`.
+    pub(super) on_at: Vec<DateTime<Utc>>,
+    pub(super) host: PowerSaveCount,
+    pub(super) station: PowerSaveCount,
+}
+
+impl PowerSaveAcc {
+    /// The counts of one stream: the one with more readings (the station stream on a tie). Two
+    /// streams at two rates are never added: the share would weigh one of them twice.
+    pub(super) fn counts(&self) -> PowerSaveCount {
+        if self.host.known > self.station.known { self.host } else { self.station }
+    }
+
+    /// A reading of this interface from `lo` to `hi` (both ends inclusive) said "on".
+    pub(super) fn on_between(&self, lo: DateTime<Utc>, hi: DateTime<Utc>) -> bool {
+        let a = self.on_at.partition_point(|t| *t < lo);
+        a < self.on_at.partition_point(|t| *t <= hi)
+    }
+}
+
+impl HostAcc {
+    /// Sorts the power-save readings and sets the session share (`power_save_known` and
+    /// `power_save_on`) from the interface with the highest share (the M4 blind of stage
+    /// `masking`).
+    pub(super) fn seal_power_save(&mut self) {
+        let share = |c: &PowerSaveCount| c.on as f64 / c.known.max(1) as f64;
+        let mut best = PowerSaveCount::default();
+        for a in self.power_save.values_mut() {
+            a.on_at.sort();
+            let c = a.counts();
+            if c.known > 0 && (best.known == 0 || share(&c) > share(&best)) {
+                best = c;
+            }
+        }
+        (self.power_save_known, self.power_save_on) = (best.known, best.on);
+    }
 }

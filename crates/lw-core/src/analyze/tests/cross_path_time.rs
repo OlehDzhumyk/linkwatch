@@ -396,3 +396,37 @@ fn a_restart_within_the_gap_leaves_no_linked_hole_between_spans_without_link() {
     let r = a.finish(&[]);
     assert_eq!(wifi_causes(&r), [Verdict::SinglePath], "{:#?}", r.episodes);
 }
+
+/// Task 0496 f3: another path fails "too" only when its outage covers a share of this episode.
+/// `wlo1` and `eth0` fail at the router (`lan_down`) over `wifi` and `cable` seconds; the gateway
+/// does not answer. A 4 s router blip on the cable inside a 600 s Wi-Fi outage does not make the
+/// Wi-Fi outage a router fault; 3 of 4 ticks do.
+#[test]
+fn the_other_path_fails_too_only_when_it_covers_a_share_of_the_episode() {
+    let lan_down = |sec: i64, iface: &str, role: IfaceRole, down: bool| {
+        let mut e = tick(sec, iface, role, false);
+        if let Record::Sample(s) = &mut e.rec
+            && down
+        {
+            (s.gw, s.isp, s.net, s.state) =
+                (Some(ProbeResult::fail("timeout")), None, MultiResult { ok: 0, of: 3, rtt_ms: None }, PathState::LanDown);
+        }
+        e
+    };
+    // (case, Wi-Fi down, cable down, cause of the Wi-Fi episode, headline code)
+    type Row = (&'static str, Range<i64>, Range<i64>, Verdict, &'static str);
+    let rows: [Row; 2] = [
+        ("4 s blip in a 600 s outage", 100..700, 400..404, Verdict::WifiProblem, "wifi"),
+        ("3 of 4 ticks", 100..104, 101..104, Verdict::RouterProblem, "router"),
+    ];
+    for (case, wifi, cable, want, code) in rows {
+        let mut a = Analyzer::new(Opts::default());
+        for sec in 0..900 {
+            a.push(&lan_down(sec, "wlo1", IfaceRole::Wifi, wifi.contains(&sec)));
+            a.push(&lan_down(sec, "eth0", IfaceRole::Ethernet, cable.contains(&sec)));
+        }
+        let r = a.finish(&[]);
+        assert_eq!(wifi_causes(&r), [want], "{case}: {:#?}", r.episodes);
+        assert_eq!(crate::verdict::headline(&r, None).code, code, "{case}: {:?}", r.incidents);
+    }
+}
