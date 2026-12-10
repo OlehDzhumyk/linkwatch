@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 // Task 0427 part b: the JSON of the readers and the layer per path.
 mod body;
 mod layers;
+// Task 0427 part a2: the report part and the `report` trigger of the summary job.
+pub mod report_part;
 pub use body::{EvidenceEntryBody, EvidenceLayerBody, EvidenceListBody, EvidenceReportBody, EvidenceViewBody};
 pub use layers::{PathLayer, path_layers};
 pub use store::evidence::valid_key;

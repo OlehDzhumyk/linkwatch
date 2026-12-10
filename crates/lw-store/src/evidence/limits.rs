@@ -43,3 +43,7 @@ pub(crate) const DIR_MODE: u32 = 0o750;
 
 /// How long the driver waits between two checks of old `pending` entries.
 pub(crate) const EXPIRE_EVERY: Duration = Duration::from_secs(600);
+
+/// Mark bundles of one onset day (canary-mark-and-stats.md 1.1 rule 4): marks are kept first in
+/// the day limit, so a held key or a script must not fill the disk with them.
+pub const MARK_BUNDLES_PER_DAY: usize = 50;
