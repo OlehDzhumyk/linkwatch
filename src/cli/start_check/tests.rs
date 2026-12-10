@@ -309,7 +309,7 @@ async fn a_new_check_is_a_run_of_its_own_after_the_run_that_goes_on() {
     let runner = Runner::new(&Config::default(), check, PATIENCE);
     assert!(runner.start());
     tokio::time::timeout(PATIENCE, first_began.recv()).await.expect("the first run begins");
-    let mut state = runner.state.subscribe();
+    let state = runner.state.subscribe();
     let mut own = runner.new_check().start();
     // One poll takes the own run to its wait for the run that goes on: it claims no run (the
     // state that the web reads stays) and calls no check.
