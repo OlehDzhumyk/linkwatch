@@ -46,7 +46,7 @@ async fn one_request_at_a_time() {
             let (busy, log) = (busy.clone(), log.clone());
             async move {
                 assert_eq!(busy.fetch_add(1, Ordering::SeqCst), 0, "a second trace started while one ran");
-                tokio::time::sleep(Duration::from_millis(5)).await;
+                tokio::task::yield_now().await;
                 log.lock().unwrap().push(r.iface);
                 busy.fetch_sub(1, Ordering::SeqCst);
             }
