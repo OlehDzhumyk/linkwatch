@@ -5,7 +5,7 @@ status: doing
 priority: p2
 size: s
 depends: 0226
-branch: t3/w95-b8
+branch: t3/w97-b10
 ---
 
 ## Why
@@ -27,15 +27,18 @@ Open findings of reviews/2026-12-10-0226-claude-opus-5-5-r1.md (no must). Kind: 
 - [x] f1: a test row: a guest gets a `path_trace` event without hop addresses; the owner gets them.
 - [x] f2: spec section 3 and the code use the short echo timeout; a test with 3 silent hops ends with
       `silent`, not `timeout` (a dead WAN; 3 silent hops then the target end `reached`, review 0326 r3 f5).
-- [ ] f4: `trace_dropped` is a run counter that the session records.
-- [ ] f5: a socket error writes its reason into the event (PMTU `sizes: []` names why).
+- [x] f4: `trace_dropped` is a run counter that the session records (`counters.host.trace_dropped`).
+- [x] f5: a socket error writes its reason into the event (PMTU `sizes: []` names why): `pmtu.error`;
+      the trace log line names the code.
+- [ ] f5b: the `path_trace` event gets the `error` code too. Blocked in batch 10: a new `PathTrace`
+      field breaks the `PathTrace` literal in `crates/lw-web/src/guest_trace_tests.rs` (batch 9 file).
 - [x] f6: an "unreachable" answer from the target stops the walk.
 - [x] f8: the trace gap uses a monotonic clock; a step back of the wall clock does not block traces.
-- [ ] f7: the 4 re-exports not related to evidence leave `model/evidence.rs`.
-- [ ] 0326 r3 f1: `kept.rs` skips deletion rows with `day` >= the `kept_from` day, so a bundle-only pass does not change the rule word of the kept-data line (or `RetentionDeletion` gets a bundle key).
-- [ ] 0326 r3 f3: a bundle is also protected by its `written_at` day, not only by its onset day.
-- [ ] 0326 r3 f2 (coordinator decision): docs/LIMITS.md says that a `degraded` trace with RTT over 300 ms per hop ends `silent` like a dead WAN; analysis that reads traces comes after 1.0.
-- [ ] 0326 r3 f4 (nit): `index.json`, `read/` and head files count in the retention total, or CONTRACTS says why not.
+- [x] f7: the 4 re-exports not related to evidence leave `model/evidence.rs`.
+- [x] 0326 r3 f1: `kept.rs` skips deletion rows with `day` >= the `kept_from` day, so a bundle-only pass does not change the rule word of the kept-data line (or `RetentionDeletion` gets a bundle key).
+- [x] 0326 r3 f3: a bundle is also protected by its `written_at` day, not only by its onset day.
+- [x] 0326 r3 f2 (coordinator decision): docs/LIMITS.md says that a `degraded` trace with RTT over 300 ms per hop ends `silent` like a dead WAN; analysis that reads traces comes after 1.0.
+- [x] 0326 r3 f4 (nit): `index.json`, `read/` and head files count in the retention total, or CONTRACTS says why not.
 
 Blocked in batch 8 (t3/w95-b8): f4 and f5 add a session field, and a new field does not compile
 until `crates/lw-store/src/compat_tests.rs` sets it; f5 also needs
