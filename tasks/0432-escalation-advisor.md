@@ -29,3 +29,10 @@ crates/lw-check/src/readiness.rs); no second advisor. It reads the existing blin
 ## How to check
 
 Full CI; UI check and build.
+
+## Decisions (coordinator, owner may revert), batch 9 round 2
+
+- `[advisor] accept` knows `escalate_diagnose` and `escalate_deep`: 2 rows in `crates/lw-config/src/config/risks.rs`.
+- Source of blinds for `check`, the web and the run: an optional `blinds` field in `DailyOutage` (additive, old summaries load), filled in `daily.rs` and `report_part.rs`; one input loader in lw-run gives the same input to all three surfaces.
+- The run task starts from `spawn_tasks` in `crates/lw-run/src/session_run.rs` (one line).
+- The playbook table is `src/web/ui/src/playbooks.ts` (task 0433): only the UI and the docs check read it.
