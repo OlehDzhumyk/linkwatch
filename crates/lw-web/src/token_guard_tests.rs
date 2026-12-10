@@ -113,6 +113,8 @@ enum Way {
     Cookie,
     /// A cookie on `GET /pair`: its answer depends on the role, so the cookie counts.
     PairCookie,
+    /// A cookie on `POST /signin.css`: a guest gets 403, so the cookie counts.
+    CookiePostCss,
     /// `?token=` on the sign-in page.
     QueryOnSignin,
     /// A Bearer token on the style of the sign-in page.
@@ -128,7 +130,7 @@ impl Way {
             Self::Form | Self::Query | Self::Bearer | Self::Cookie => Some(401),
             Self::QueryOnSignin => Some(303),
             Self::BearerOnCss | Self::CookieOn(_) => Some(200),
-            Self::PairCookie => None,
+            Self::PairCookie | Self::CookiePostCss => None,
         }
     }
 }
@@ -144,6 +146,7 @@ fn request(addr: SocketAddr, way: Way, value: &str) -> String {
     match way {
         Way::Cookie => get_with(addr, "/api/status", &cookie),
         Way::PairCookie => get_with(addr, "/pair", &cookie),
+        Way::CookiePostCss => get_with(addr, "/signin.css", &format!("{cookie}\r\nContent-Length: 0")).replacen("GET", "POST", 1),
         Way::CookieOn(path) => get_with(addr, path, &cookie),
         Way::QueryOnSignin => format!("GET /signin?token={value} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"),
         Way::BearerOnCss => get_with(addr, "/signin.css", &format!("Authorization: Bearer {value}")),
@@ -200,18 +203,19 @@ fn assert_limited(code: u16, head: &str, body: &str, what: &str) {
 /// Rejects of should 1: the 11th wrong token of one peer in a minute gets 429, for each way alone
 /// and for the three ways together; the 10 before it get the normal answer. Task 0494: a Bearer
 /// or `?token=` counts on the sign-in paths too, and a cookie still counts on an API path and on
-/// `/pair`.
+/// `/pair`, and on any method but GET of a sign-in path.
 #[tokio::test]
 async fn the_eleventh_wrong_token_of_a_peer_gets_429() {
     let max = WRONG_TOKEN_MAX as usize;
     let mixed: Vec<Way> = (0..max).map(|i| [Way::Form, Way::Query, Way::Bearer][i % 3]).collect();
-    let rows: [(&str, Vec<Way>, Way); 8] = [
+    let rows: [(&str, Vec<Way>, Way); 9] = [
         ("form", vec![Way::Form; max], Way::Form),
         ("query", vec![Way::Query; max], Way::Query),
         ("bearer", vec![Way::Bearer; max], Way::Bearer),
         ("three ways", mixed, Way::Form),
         ("cookie on an API path", vec![Way::Cookie; max], Way::Cookie),
         ("cookie on /pair", vec![Way::PairCookie; max], Way::PairCookie),
+        ("cookie on POST /signin.css", vec![Way::CookiePostCss; max], Way::CookiePostCss),
         ("?token= on /signin", vec![Way::QueryOnSignin; max], Way::QueryOnSignin),
         ("bearer on /signin.css", vec![Way::BearerOnCss; max], Way::BearerOnCss),
     ];
