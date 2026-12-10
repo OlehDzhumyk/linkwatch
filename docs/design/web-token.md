@@ -155,10 +155,16 @@ names, neighbour networks). It cannot run commands on the device. Limits that st
   (access-model.md §8).
 - Wrong-token limit (task 0493): after 10 wrong tokens in one minute, a source address gets
   `429` until its minute ends (max 60 s). In that time a right token or a valid cookie from that
-  address also gets `429`. Devices behind one source address (a reverse proxy, a NAT port
-  forward, a VPN gateway) share one count, so one of them can make the others wait. IPv6 counts
-  per full address, not per /64. When 256 addresses wait, a new address with a wrong token waits
-  too; a right token from a new address is never slowed.
+  address also gets `429`; only the sign-in form loads. Devices behind one source address (a
+  reverse proxy, a NAT port forward, a VPN gateway) share one count, so one of them can make the
+  others wait. IPv6 counts per full address, not per /64. When 256 addresses wait, a new address
+  with a wrong token waits too; a right token from a new address is never slowed. A peer with many
+  addresses (one IPv6 device can take many of its /64) is not bounded: with 9 wrong tokens per
+  address no address waits. The defence against a guess is the token length (a made token has
+  130 random bits), not this limit. A cookie does not count on a GET of the sign-in page, its
+  style and script, the pairing status and the pairing end, nor on the sign-in form POST (task
+  0494): a browser with a stale cookie always gets the sign-in form. A wrong token in the URL or
+  the `Authorization` header counts on every path.
 
 This text goes to `docs/INSTALL.md` (web section) and to `docs/LIMITS.md`.
 
