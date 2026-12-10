@@ -71,7 +71,10 @@ async fn run_for(heartbeat_s: u64, secs: u64, stalled: bool) -> (Vec<u64>, usize
     let mut unfed = Vec::new();
     for w in 0..secs / FEED_WINDOW_S {
         let before = FEEDS.with(Cell::get);
-        tokio::time::sleep(Duration::from_secs(FEED_WINDOW_S)).await;
+        for _ in 0..FEED_WINDOW_S {
+            tokio::time::advance(Duration::from_secs(1)).await;
+            tokio::task::yield_now().await;
+        }
         if FEEDS.with(Cell::get) == before {
             unfed.push(w * FEED_WINDOW_S);
         }
