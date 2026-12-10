@@ -17,7 +17,7 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [x] Docs rows of f4 match the code.
 - [ ] One Msg `cp_not_ranked` used by Markdown, pack and web (tMsg); `cmp.not_ranked` deleted.
 - [ ] `CompareReport.blinds` deleted (bindings, api-fields: say if the compat check needs an owner yes).
-- [ ] OnTimePath test keeps only the late-skip assertions.
+- [x] OnTimePath test keeps only the late-skip assertions.
 - [x] 0398 r2 f1: the comment at crates/lw-core/src/verdict/tests/nothing_measured.rs:99 describes the rule of round 2 (no per-path share).
 - [ ] 0312 nits: a named constant for overlap_needed_s, a clear step name in scripts/ci.sh, self-test cases for the threshold check.
 - [ ] 0313 f1: one `IfaceReport::measured()` rule used by analyze/coverage.rs:14 and verdict/single.rs:53.
@@ -27,16 +27,20 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [x] Arch 15 f1: docs/CONTRACTS.md:65-79 (probe API takes IpAddr, ipv6_unsupported, probe_ttl not public, the config check that refuses IPv6 targets) and docs/ARCHITECTURE.md:36, :133, :228 match 0235.
 - [ ] Arch 15 f2: the "path measured" rule also at compare.rs:135 uses `IfaceReport::measured()`.
 - [x] 0412: docs/INCIDENT-ATTRIBUTION.md:351-355 (M15) says a polluted point that failed takes no part in an incident that a clean point saw.
-- [ ] 0392: docs/design/0371-stall-hold.md sections 7-8 name PathSet::feed and stall_oracle/reference.rs (no frozen step, no KeepWeak); tick/verdict_input_tests.rs uses PathSet::feed instead of hand-made note_link states.
-      (Docs half done on t3/w89-batch5; verdict_input_tests.rs still open.)
+- [x] 0392: docs/design/0371-stall-hold.md sections 7-8 name PathSet::feed and stall_oracle/reference.rs (no frozen step, no KeepWeak); tick/verdict_input_tests.rs uses PathSet::feed instead of hand-made note_link states.
+      (Docs half done on t3/w89-batch5; verdict_input_tests.rs on t3/w93-batch6.)
 - [x] 0397 r1 f1: a candidates.rs table row at the window start minus 1 ms.
-- [ ] 0392 r1 f1-f3: stall_oracle module comment says what the oracle no longer guards (live hold and alert); speedtest_tests.rs uses PathSet::feed.
+- [x] 0392 r1 f1-f3: stall_oracle module comment says what the oracle no longer guards (live hold and alert); speedtest_tests.rs uses PathSet::feed.
 - [ ] 0412 r2 f2: merge short not_confirmed pieces of one polluted event (for example 2395-2398 s) or name them as one in the detail.
 
 Part A done on t3/w89-batch5: f4 docs rows, Arch 15 f1 docs, 0412 doc, 0392 doc (sections 7-8
 only), 0398 r2 f1 comment, 0397 r1 f1 row.
-- [ ] 0403 r1 f1: docs/ARCHITECTURE.md:36 (P9 row): `discover_isp_hop` gives `None` and a warning, not `ipv6_unsupported`.
-- [ ] 0403 r1 f3: docs/CONTRACTS.md:101 names `resolvers.rs` for `resolv_conf_servers`.
+- [x] 0403 r1 f1: docs/ARCHITECTURE.md:36 (P9 row): `discover_isp_hop` gives `None` and a warning, not `ipv6_unsupported`.
+- [x] 0403 r1 f3: docs/CONTRACTS.md:101 names `resolvers.rs` for `resolv_conf_servers`.
+
+Part B done on t3/w93-batch6: OnTimePath test, 0392 verdict_input_tests.rs, 0392 r1 f1-f3
+(f2: no fix), 0403 r1 f1 and f3; also the ratchet `test-sleep` fault (b3_readiness_open.rs,
+start_check/tests.rs).
 
 ## How to check
 
