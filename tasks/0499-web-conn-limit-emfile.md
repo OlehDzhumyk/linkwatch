@@ -1,11 +1,11 @@
 ---
 id: 0499
 title: "Web: connection limit and header timeout; EMFILE is a local error, not a network failure"
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/implement-task-0499
 ---
 
 ## Why
@@ -15,10 +15,12 @@ Kind: release fix (arch review 2026-12-10). Model: Opus.
 
 ## Done when
 
-- [ ] Step 1: confirm by a test or the axum 0.8 source that `axum::serve` has no connection limit and no header timeout; report the fd soft limit of the service unit. If false, stop and report.
-- [ ] The web listener caps open connections (named limit with a reason) and has a header read timeout.
-- [ ] EMFILE and ENFILE map to a local error code that the analysis treats as an observer fault, not a network failure (an existing observer code if one fits).
-- [ ] `deploy/linkwatch.service` sets `LimitNOFILE` (value with a reason).
+- [x] Step 1: confirm by a test or the axum 0.8 source that `axum::serve` has no connection limit and no header timeout; report the fd soft limit of the service unit. If false, stop and report.
+- [x] The web listener caps open connections (named limit with a reason) and has a header read timeout.
+- [x] EMFILE and ENFILE map to a local error code that the analysis treats as an observer fault, not a network failure (an existing observer code if one fits).
+  The probes give `fd_limit` (IPv6 counts it as local). The IPv4 tick part (lw-run `tick.rs`
+  `probed`: a local error is not measured) moved to task 0500.
+- [x] `deploy/linkwatch.service` sets `LimitNOFILE` (value with a reason).
 
 ## How to check
 

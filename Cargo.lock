@@ -1449,6 +1449,8 @@ dependencies = [
  "flate2",
  "futures",
  "getrandom 0.3.4",
+ "hyper",
+ "hyper-util",
  "lw-config",
  "lw-core",
  "lw-live",
@@ -1466,6 +1468,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-stream",
+ "tower-service",
  "tracing",
  "ts-rs",
 ]

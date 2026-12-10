@@ -14,6 +14,10 @@ chrono = { workspace = true }
 futures = { workspace = true }
 # The random code and wait secret of pairing (task 0443).
 getrandom = { workspace = true }
+# The web listener with a connection limit and a header read timeout (task 0499): `axum::serve`
+# has neither. The same versions and features as axum already uses, so no new crate is built.
+hyper = { version = "1.13", features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
 lw-core = { workspace = true }
 lw-live = { workspace = true }
 lw-model = { workspace = true }
@@ -31,6 +35,8 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
+# Calls the axum router from the hyper connection (task 0499).
+tower-service = "0.3"
 tracing = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 

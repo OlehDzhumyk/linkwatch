@@ -34,6 +34,11 @@ use std::time::Duration;
 /// address. IPv6 is probed by [`v6`].
 pub const IPV6_UNSUPPORTED: &str = "ipv6_unsupported";
 
+/// Error code of a probe whose socket could not open because the measuring host ran out of file
+/// descriptors (EMFILE: this process; ENFILE: the whole system). The probe never left the host:
+/// an observer fault, never a network failure (release arch review C f3, task 0499).
+pub const FD_LIMIT: &str = "fd_limit";
+
 /// Target of the TTL walk used for ISP-hop discovery.
 const ISP_WALK_TARGET: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);
 
@@ -189,6 +194,7 @@ pub fn err_code(e: &io::Error, fallback: &'static str) -> &'static str {
         Some(libc::EPERM | libc::EACCES) => "permission",
         Some(libc::ECONNREFUSED) => "refused",
         Some(libc::EADDRNOTAVAIL) => "no_addr",
+        Some(libc::EMFILE | libc::ENFILE) => FD_LIMIT,
         _ => fallback,
     }
 }
@@ -268,6 +274,36 @@ mod tests {
         assert_eq!(err_code(&e, "x"), "permission");
         let e = io::Error::from_raw_os_error(libc::EINVAL);
         assert_eq!(err_code(&e, "x"), "x");
+    }
+
+    /// Task 0499: out of file descriptors is a local code at every probe stage, never the
+    /// fallback (`socket_failed` is the fallback of the socket stage of ICMP, TCP and DNS).
+    /// The other errno rows keep their codes.
+    #[test]
+    fn fd_exhaustion_is_a_local_code() {
+        let rows = [
+            (libc::EMFILE, FD_LIMIT),
+            (libc::ENFILE, FD_LIMIT),
+            (libc::ENETUNREACH, "unreachable"),
+            (libc::EHOSTUNREACH, "unreachable"),
+            (libc::EHOSTDOWN, "unreachable"),
+            (libc::ENETDOWN, "net_down"),
+            (libc::ENODEV, "no_device"),
+            (libc::EPERM, "permission"),
+            (libc::EACCES, "permission"),
+            (libc::ECONNREFUSED, "refused"),
+            (libc::EADDRNOTAVAIL, "no_addr"),
+            (libc::ENOBUFS, "socket_failed"),
+            (libc::EINVAL, "socket_failed"),
+        ];
+        for (errno, want) in rows {
+            let e = io::Error::from_raw_os_error(errno);
+            assert_eq!(err_code(&e, "socket_failed"), want, "errno {errno}");
+        }
+        for fallback in ["socket_failed", "connect_failed", "send_failed", "recv_failed", "tcp_failed"] {
+            assert_eq!(err_code(&io::Error::from_raw_os_error(libc::EMFILE), fallback), FD_LIMIT, "{fallback}");
+        }
+        assert!(v6::is_local_error(FD_LIMIT), "an IPv6 probe out of descriptors is not loss");
     }
 
     #[tokio::test]

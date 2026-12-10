@@ -39,12 +39,13 @@ use axum::Router;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use std::future::{Future, IntoFuture};
+use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::OwnedSemaphorePermit;
 use tokio::sync::watch;
 
 const INDEX_HTML: &str = include_str!("../../../src/web/ui/index.html");
@@ -316,28 +317,60 @@ pub(crate) async fn serve_on_with_opts(
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
     let (stop_tx, stop_rx) = watch::channel(false);
-    let mut stop_wait = stop_rx.clone();
     let state = AppState::new(live, data_dir, site, token, control, opts, stop_rx.clone());
     if let Ok(listen) = listener.local_addr() {
         log_access(listen, &state);
     }
-    tokio::spawn(api::sweep_idle(Arc::downgrade(&state.running), stop_rx));
-    let server = axum::serve(listener, router(state).into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(async move {
-            shutdown.await;
-            let _ = stop_tx.send(true);
-        })
-        .into_future();
+    tokio::spawn(api::sweep_idle(Arc::downgrade(&state.running), stop_rx.clone()));
+    let stop_then_grace = async move {
+        shutdown.await;
+        let _ = stop_tx.send(true);
+        tokio::time::sleep(SHUTDOWN_GRACE).await;
+    };
     tokio::select! {
-        r = server => r.map_err(|e| anyhow::anyhow!("web: server error: {e}")),
-        _ = async {
-            let _ = stop_wait.wait_for(|v| *v).await;
-            tokio::time::sleep(SHUTDOWN_GRACE).await;
-        } => {
+        () = serve_capped(listener, router(state), stop_rx) => Ok(()),
+        () = stop_then_grace => {
             tracing::warn!("web: connections still open at shutdown, stopping anyway");
             Ok(())
         }
     }
+}
+
+/// Serves `app` on `listener` with at most [`limits::MAX_CONNECTIONS`] open connections and the
+/// header timeout [`limits::HEADER_READ_TIMEOUT`] (release arch review C f3): `axum::serve` has
+/// neither. Returns when `stop` is true and every connection has closed.
+async fn serve_capped(mut listener: TcpListener, app: Router, mut stop: watch::Receiver<bool>) {
+    let slots = Arc::new(tokio::sync::Semaphore::new(limits::MAX_CONNECTIONS));
+    loop {
+        // axum's accept logs an accept error (EMFILE too) and tries again after 1 s.
+        let (tcp, peer) = tokio::select! {
+            c = axum::serve::Listener::accept(&mut listener) => c,
+            _ = stop.wait_for(|v| *v) => break,
+        };
+        match slots.clone().try_acquire_owned() {
+            Ok(slot) => drop(tokio::spawn(serve_conn(tcp, peer, app.clone(), stop.clone(), slot))),
+            Err(_) => tracing::debug!(%peer, "web: connection limit reached, connection closed"),
+        }
+    }
+    let _ = slots.acquire_many(limits::MAX_CONNECTIONS as u32).await;
+}
+
+/// One HTTP/1.1 connection; `_slot` frees its place in the connection limit when it ends.
+async fn serve_conn(tcp: TcpStream, peer: SocketAddr, app: Router, mut stop: watch::Receiver<bool>, _slot: OwnedSemaphorePermit) {
+    let svc = hyper::service::service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
+        req.extensions_mut().insert(axum::extract::ConnectInfo(peer));
+        tower_service::Service::call(&mut app.clone(), req.map(axum::body::Body::new))
+    });
+    let conn = hyper::server::conn::http1::Builder::new()
+        .timer(hyper_util::rt::TokioTimer::new())
+        .header_read_timeout(limits::HEADER_READ_TIMEOUT)
+        .serve_connection(hyper_util::rt::TokioIo::new(tcp), svc);
+    let mut conn = std::pin::pin!(conn);
+    tokio::select! {
+        _ = conn.as_mut() => return,
+        _ = stop.wait_for(|v| *v) => conn.as_mut().graceful_shutdown(),
+    }
+    let _ = conn.await;
 }
 
 /// One line on the access rule at start, and a warning when everyone on the network can read the UI.

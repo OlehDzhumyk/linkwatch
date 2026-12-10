@@ -49,6 +49,11 @@ LockPersonality=yes
 # process. A session of many days may need more than 256M (not yet measured, see docs/ROADMAP.md).
 # If systemd kills the service for memory, raise this value in a drop-in file.
 MemoryMax=256M
+# File descriptors (task 0499). The systemd default soft limit is 1024. The service needs about 100:
+# at most 64 web connections (lw-web limits MAX_CONNECTIONS), the probe sockets of each tick, the
+# session file and netlink. An explicit 4096 does not depend on the distribution default and keeps
+# room for many paths. EMFILE in a probe is an observer fault (code fd_limit), never the network.
+LimitNOFILE=4096
 # Nice=-5 gives the probe loop a better CPU priority, so probe timing stays steady when the host
 # is busy. The trade-off: the web UI analysis in the same process also runs at this priority.
 Nice=-5
