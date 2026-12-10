@@ -10,6 +10,9 @@ pub use config::evidence::{RESTART_LINE, RUNTIME_FILE, RuntimeFile, SetBy, effec
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+mod cache;
+pub use cache::{LevelCache, last_level_event_kept, level_lines_read};
+
 mod limits {
     use std::time::Duration;
     /// How often the run looks at the runtime file (mtime check; design §5 rule 5).

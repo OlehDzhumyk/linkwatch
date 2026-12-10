@@ -126,3 +126,35 @@ async fn the_level_answer_has_the_escalation_item_of_the_fixture() {
     lw_run::escalate_input::summary_written();
     assert_eq!(json(&get(addr, "/api/level").await.1)["escalation"], serde_json::Value::Null, "2 incidents give none");
 }
+
+/// Task 0487 (quality review should 3): two `GET /api/level` read the events stream of the running
+/// session once; a new level event shows at the next request.
+#[tokio::test]
+async fn two_level_requests_read_the_events_stream_once() {
+    use crate::model::{Envelope, EventKind, EvidenceLevel, EvidenceLevelEvent, LevelWhy, Record};
+    let d = tempfile::tempdir().unwrap();
+    let session = d.path().join("20260301-120000");
+    std::fs::create_dir_all(&session).unwrap();
+    let events = session.join("events-20260301.jsonl");
+    let line = |seq: u64, ev: EventKind| {
+        let env = Envelope { v: 1, run: "r".into(), seq, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(ev) };
+        serde_json::to_string(&env).unwrap() + "\n"
+    };
+    let level = |level, why| {
+        EventKind::EvidenceLevel(EvidenceLevelEvent { level, configured: EvidenceLevel::Basic, until: None, why, not_met: vec![] })
+    };
+    let mut text: String = (1..=20).map(|s| line(s, EventKind::Note { text: "x".into() })).collect();
+    text += &line(21, level(EvidenceLevel::Basic, LevelWhy::Start));
+    std::fs::write(&events, &text).unwrap();
+    let live = crate::live::Live::new();
+    live.update(|s| s.session = Some(session_with("")));
+    let (addr, _stop) = start(live, d.path().to_path_buf(), None).await;
+
+    assert_eq!(json(&get(addr, "/api/level").await.1)["level"], "basic");
+    assert_eq!(json(&get(addr, "/api/level").await.1)["level"], "basic");
+    assert_eq!(lw_run::level_task::level_lines_read(&session), 21, "the second request reads no line");
+
+    text += &line(22, level(EvidenceLevel::Diagnose, LevelWhy::Config));
+    std::fs::write(&events, &text).unwrap();
+    assert_eq!(json(&get(addr, "/api/level").await.1)["level"], "diagnose", "a new level event shows at the next request");
+}
