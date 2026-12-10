@@ -5,7 +5,11 @@
 #   sh scripts/verify-changed.sh                # commits since the base, plus uncommitted files
 #   sh scripts/verify-changed.sh --base <ref>   # another base
 #   sh scripts/verify-changed.sh --plan         # what would be checked, and why; no Docker
-#   TARGET_VOLUME=... (default lw-target-ci), IMAGE=..., JOBS=... (default 2): as scripts/ci.sh
+#   TARGET_VOLUME=... (default lw-target-ci), JOBS=... (default 2): as scripts/ci.sh
+#   IMAGE=...   another image; default the CI image of this repository (task 0484): ci/Containerfile
+#               with the Rust pin of rust-toolchain.toml, tag linkwatch-ci:rust<pin>-<hash of its
+#               files>, built here when it is missing. The checks run as root in it (the volumes).
+# Before any build the rustc of the image must be the pin, else one line `image rustc X, need Y`.
 # Each worktree builds into its own folder `wt/<hash of its path>` of that volume (task 0360;
 # `tree_key`).
 # Cargo compares file times, not contents: in one shared folder a worktree ran the binaries of
@@ -19,7 +23,8 @@
 #   --tree-key, --live-keys     on the host: the values of VERIFY_CHANGED_TREE and _LIVE
 #   --in-tree-target <cmd>...   in the container: run cmd with the build folder of the worktree
 #   --stamp-sources             in a copy of the tree: set its file times, before cargo runs
-# Exit: 0 passed or no Rust input changed; 1 a check failed; 2 the check could not run.
+# Exit: 0 passed or no Rust input changed; 1 a check failed; 2 the check could not run; 3 the
+# rustc of the image is not the pin of rust-toolchain.toml.
 # The base: the older of the merge-bases with origin/master and with master, so commits that are
 # only local (also on master itself) are checked. On master, or detached, without origin/master:
 # no base holds all committed work, so the whole workspace is checked.
@@ -269,16 +274,43 @@ fi
 
 live=$(live_keys)
 command -v ak >/dev/null 2>&1 || die "ak not found (it limits the heavy jobs: ak heavy)"
+pin=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml 2>/dev/null) || true
+[ -n "$pin" ] || die "no channel in rust-toolchain.toml (the one Rust pin)"
+image=${IMAGE:-}
+if [ -z "$image" ]; then
+  # The files of the image: the Containerfile and the files it names (`# ak-ci-files:`).
+  files="ci/Containerfile $(sed -n 's/^# ak-ci-files://p' ci/Containerfile 2>/dev/null)"
+  # $files is a list of paths without spaces: it must split into words.
+  # shellcheck disable=SC2086
+  hash=$(cat $files | git hash-object --stdin | cut -c1-12) || die "cannot read the files of ci/Containerfile"
+  image="linkwatch-ci:rust$pin-$hash"
+  if ! docker image inspect "$image" >/dev/null 2>&1; then
+    echo "building the CI image $image (once) after a free 'ak heavy' slot"
+    mkdir "$tmp/context"
+    # shellcheck disable=SC2086
+    for f in $files; do mkdir -p "$tmp/context/$(dirname "$f")" && cp "$f" "$tmp/context/$f"; done
+    ak heavy run -- docker build --build-arg "RUST_CHANNEL=$pin" -t "$image" -f "$tmp/context/ci/Containerfile" "$tmp/context" \
+      >"$tmp/build" 2>&1 || die "the build of $image failed: $(tail -n 5 "$tmp/build")"
+  fi
+fi
+# Outside the tree: no rust-toolchain.toml makes rustup choose (or download) another toolchain.
+found=$(docker run --rm --user 0 "$image" sh -c 'cd / && rustc --version' 2>&1) || die "cannot run rustc in $image: $found"
+found=$(printf '%s\n' "$found" | awk '/^rustc / { print $2; exit }')
+if [ "$found" != "$pin" ]; then
+  echo "image rustc ${found:-unknown}, need $pin" >&2
+  exit 3
+fi
 log=$(mktemp "${TMPDIR:-/tmp}/verify-changed-log.XXXXXX") || die "mktemp"
 echo "running in Docker after a free 'ak heavy' slot; full log: $log"
 start=$(date +%s)
 rc=0
 # $select is a list of cargo flags and crate names: it must split into words.
 # shellcheck disable=SC2086
-ak heavy run -- docker run --rm -v "$root:/repo:ro" -v "${TARGET_VOLUME:-lw-target-ci}:/target" \
-  -v lw-cargo:/root/.cargo/registry -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" \
+# Root in the image: the volumes belong to root. The registry is the one of $CARGO_HOME there.
+ak heavy run -- docker run --rm --user 0 -v "$root:/repo:ro" -v "${TARGET_VOLUME:-lw-target-ci}:/target" \
+  -v lw-cargo:/usr/local/cargo/registry -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="${JOBS:-2}" \
   -e VERIFY_CHANGED_TREE="$(tree_key "$root")" -e VERIFY_CHANGED_LIVE="$live" \
-  "${IMAGE:-deskd-dev-check:latest}" sh /repo/scripts/verify-changed.sh --in-container $select >"$log" 2>&1 || rc=$?
+  "$image" sh /repo/scripts/verify-changed.sh --in-container $select >"$log" 2>&1 || rc=$?
 took=$(($(date +%s) - start))
 
 phase_rc() { sed -n "s/^@@verify end $1 //p" "$log" | tail -n 1; }

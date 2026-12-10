@@ -146,7 +146,9 @@ expect "the container does not start" 2 "did not finish" "no such image"
 # Task 0484: the rustc of the image must be the pin, else one line and exit 3 before any build.
 container 0 0 "" 0 "$passed"
 rm -f "$tmp/args"
-STUB_RUSTC=1.0.0 run
+export STUB_RUSTC=1.0.0 # not `VAR=x run`: sh keeps an assignment before a function call
+run
+unset STUB_RUSTC
 expect "an image of another rustc stops before the build" 3 "image rustc 1.0.0, need $pin"
 [ ! -e "$tmp/args" ] || { echo "FAIL: an image of another rustc started the checks"; failed=1; }
 case "$out" in
