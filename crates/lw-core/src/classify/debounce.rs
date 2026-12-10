@@ -98,14 +98,15 @@ impl Debounce {
     }
 
     /// The candidate `cand` and the tick `inst` are both good (`ok` or `degraded`) while the
-    /// debounced state is bad: one recovery, so they count together (task 0343 f3). A switch
-    /// between `ok` and `degraded` is no evidence of the outage; it must not start the count of
-    /// good ticks again (after a host stall it kept the stall in the paths past the settle window
-    /// of the live hold). The state moves to the state of the last tick. Bad states still need
-    /// `debounce_ticks` equal ticks.
+    /// debounced state is bad or a mid-run `Unknown`: one recovery, so they count together (task
+    /// 0343 f3; task 0505 for the mid-run `Unknown`, review 0503 r1 f1). A switch between `ok` and
+    /// `degraded` is no evidence of the outage; it must not start the count of good ticks again
+    /// (after a host stall it kept the stall in the paths past the settle window of the live hold;
+    /// after a host fault it kept a line near the RTT limit in `unknown`). The state moves to the
+    /// state of the last tick. Bad states still need `debounce_ticks` equal ticks.
     fn is_recovery(&self, cand: PathState, inst: PathState) -> bool {
         let good = |s| matches!(s, PathState::Ok | PathState::Degraded);
-        is_bad(self.current) && good(cand) && good(inst)
+        !good(self.current) && good(cand) && good(inst)
     }
 }
 
@@ -170,7 +171,9 @@ mod tests {
     /// to the limit (10 ticks here); at the limit the state is `unknown` and the candidate is
     /// gone, so a host fault never keeps an outage open. A mid-run `unknown` is left by the
     /// debounce, not at once as at startup; `Unknown` ticks between its measured ticks keep the
-    /// count. An own `Unknown` tick resets the candidate, as an own bad tick does.
+    /// count. An own `Unknown` tick resets the candidate, as an own bad tick does. Good ticks that
+    /// switch between `ok` and `degraded` count as one recovery out of a mid-run `unknown`, as out
+    /// of a bad state (task 0505); a bad tick between them starts the count again.
     #[test]
     fn a_long_run_of_unknown_ticks_moves_the_state_to_unknown() {
         use PathState::{Ok as O, Unknown as U, WanDown as W};
@@ -187,6 +190,9 @@ mod tests {
             ("o w3 U10", &[(0, O), (3, W), (13, U)]),
             ("o u10 o u4 o u4 o", &[(0, O), (10, U), (21, O)]),
             ("o u10 o d o", &[(0, O), (10, U), (13, O)]),
+            ("o u10 d o d", &[(0, O), (10, U), (13, PathState::Degraded)]),
+            ("o u10 w3", &[(0, O), (10, U), (13, W)]),
+            ("o u10 o w o", &[(0, O), (10, U)]),
         ];
         for (w, want) in rows {
             let mut d = Debounce::new(3);
