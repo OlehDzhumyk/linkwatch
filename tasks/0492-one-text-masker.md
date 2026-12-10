@@ -21,6 +21,11 @@ lives in one place. Kind: privacy, refactor. Model: Opus.
 - [ ] lw-support-report, lw-notify and lw-web call it; the old three are gone.
 - [ ] One table test with the union of the three old test tables; owner and golden output unchanged.
 
+## Follow-ups (0491 r2 nits)
+
+- Test: `evidence_list` back on `json_for` fails no test (assert no `WLX_MAC` on the list body, guest_trace_tests.rs:324); a `closing_quote` row with 3 backslashes.
+- guest_view.rs is 494/500 lines: the masker move frees it.
+
 ## How to check
 
 `ak check fast`; full CI.
