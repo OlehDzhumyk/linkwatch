@@ -6,7 +6,7 @@ import { fmtDur, fmtTimeShort, headlineLabel, isEvidenceCode, liveLabel, nextSte
 import { t, tDyn, tPlural } from "./i18n.js";
 import { planItem, pointLabel, progressText, statusChip } from "./points.js";
 import { episodeRow, verdictSentence } from "./report.js";
-import { alertWords, loadEvents } from "./events.js";
+import { alertWords, canaryWords, loadEvents } from "./events.js";
 import { LIVE, isStale, lastDataAt, state } from "./state.js";
 import { renderTopology } from "./topology.js";
 /** An outage that ended less than this ago says how long ago; for an older one the clock time of
@@ -52,6 +52,21 @@ function renderAlertLine() {
         if (state.selectedSession === LIVE)
             void loadEvents();
     }
+}
+/** The line of the live canary mark (task 0461), right after the alert line. index.html has no
+ * slot for it, so the view makes it once. */
+let canaryBox = null;
+/** The live canary health mark of the last tick, one line. No mark (an older monitor, or the
+ * start check has not ended) and stale data show no line: never "healthy" by default. */
+function renderCanaryLine(stale) {
+    if (!canaryBox) {
+        canaryBox = el("p", { id: "hero-canary", class: "small", hidden: true });
+        byId("hero-alert").after(canaryBox);
+    }
+    const c = stale ? null : state.status?.canary ?? null;
+    canaryBox.hidden = c === null;
+    canaryBox.textContent = c ? canaryWords(c, "now.canary.healthy", "now.canary.not_healthy") : "";
+    canaryBox.className = "small canary-live " + (c === null ? "" : c.healthy ? "ok muted" : "warn");
 }
 /** The newest network outage of the session, shown only under the title "All OK". */
 function renderLastOutage(allOk, now) {
@@ -107,6 +122,7 @@ export function renderHero() {
         verdict: s.verdict, routerNotExcluded: s.router_not_excluded === true,
     });
     renderAlertLine();
+    renderCanaryLine(last !== null);
     renderFirstRun();
     renderLastOutage(!last && !evidence && !s.host_stalled && s.verdict === "all_ok", s.now);
     renderTopology();

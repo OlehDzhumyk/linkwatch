@@ -29,7 +29,7 @@ network change opens takes the readiness of a check that ran on the earlier netw
 - [ ] f3: `read_canary` does not stop early on a backward clock step (filter the ring, or use `mono_ns`); test row.
 - [ ] f5: `carried` does not carry the level of an earlier run when a later run's summary is missing; test row.
 - [ ] f6: `bundle_task::run_facts` reads `LiveSnapshot::readiness`.
-- [ ] f7: the doc of `Report.readiness` (crates/lw-core/src/analyze/mod.rs:430) says who fills it.
+- [x] f7: the doc of `Report.readiness` (crates/lw-core/src/analyze/mod.rs:430) says who fills it (t3/w87-ui).
 - [ ] f4 (optional, XS): `remember` reads the missing days again when its entry is new.
 - [ ] CHANGELOG `Unreleased`; golden diff none.
 

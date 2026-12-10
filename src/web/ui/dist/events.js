@@ -2,7 +2,7 @@
 import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
 import { describe, fmtTime } from "./format.js";
-import { getLang, t } from "./i18n.js";
+import { getLang, t, tDyn } from "./i18n.js";
 import { LIVE, bus, state } from "./state.js";
 /** Most event lines shown. */
 const MAX_SHOWN = 300;
@@ -17,8 +17,42 @@ function eventMatchesFilter(sev, cat) {
         return sev !== "detail" || state.showAll;
     return false;
 }
+/** Kernel messages that say a path lost something: the warn tone; the rest are details. */
+const RTNL_WARN = ["link_down", "link_removed", "self_addr_removed", "default_route_removed", "gateway_failed", "gap"];
+/** A kernel network message (task 0421): the change in words, the address family; never the MAC
+ * hash. A change code of a newer server shows as its code. */
+function rtnlText(ev) {
+    const words = ev.change === "gap" && ev.lost !== undefined
+        ? t("ev.rtnl_lost", { n: ev.lost })
+        : tDyn("ev.rtnl." + ev.change, ev.change);
+    const what = words + (ev.family ? ", " + (ev.family === "ipv6" ? "IPv6" : "IPv4") : "");
+    const text = ev.iface ? t("ev.rtnl_iface", { iface: ev.iface, what }) : t("ev.rtnl", { what });
+    const listener = ev.change === "gap" || ev.change === "not_seen";
+    return [text, RTNL_WARN.includes(ev.change) ? "warn" : "detail", listener ? "observer" : "outages"];
+}
+/** The DHCP lease of an interface (task 0425): seen, changed (which parts), or not seen (why).
+ * Never an address of the lease. */
+function leaseText(ev) {
+    if (ev.not_seen) {
+        return [t("ev.lease_not_seen", { iface: ev.iface, why: tDyn("ev.lease_why." + ev.not_seen, ev.not_seen) }), "info", "observer"];
+    }
+    const changed = ev.changed ?? [];
+    if (!changed.length)
+        return [t("ev.lease_seen", { iface: ev.iface }), "detail", "detail"];
+    const parts = changed.map((f) => tDyn("ev.lease_field." + f, f)).join(", ");
+    return [t("ev.lease_changed", { iface: ev.iface, parts }), changed.includes("server") ? "warn" : "info", "outages"];
+}
+/** Text, severity and category of an event; the kinds of the kernel and the lease listeners here,
+ * the others in `describe`. */
+function eventText(env) {
+    if (env.type === "event" && env.kind === "rtnl")
+        return rtnlText(env);
+    if (env.type === "event" && env.kind === "dhcp_lease")
+        return leaseText(env);
+    return describe(env);
+}
 export function makeEventItem(env) {
-    const [text, sev, cat] = describe(env);
+    const [text, sev, cat] = eventText(env);
     const item = el("li", { class: sev === "detail" ? "" : sev }, el("time", { datetime: env.ts, text: fmtTime(env.ts) }), el("span", { class: "txt", text }));
     return { item, sev, cat };
 }
@@ -27,12 +61,26 @@ export function makeEventItem(env) {
 export function alertWords(a) {
     return getLang() === "uk" ? a.uk : a.en;
 }
+/**
+ * The words of a live canary health mark (task 0461) with the keys of one surface. The server
+ * decides the mark; a reason code of a newer server shows as its code.
+ */
+export function canaryWords(c, healthy, notHealthy) {
+    if (c.healthy)
+        return t(healthy);
+    const code = c.reason ?? "";
+    return t(notHealthy, { reason: tDyn("report.canary.reason." + code, code) });
+}
 const ALERT_SEVERITY = { network: "bad", host_stalled: "warn", recovery: "ok" };
-/** An outage alert as a line of the event list: its title, the body on hover. */
+/** An outage alert as a line of the event list: its title and canary mark, the body on hover. The
+ * tone comes from the alert kind only (Rust decides the urgency). A not healthy mark adds only its
+ * reason: the Rust title already says "canary not healthy". */
 function makeAlertItem(a) {
     const w = alertWords(a);
+    const canary = a.canary ?? null; // an older monitor sends none
     const sev = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
-    const item = el("li", { class: sev, title: w.body }, el("time", { datetime: a.at, text: fmtTime(a.at) }), el("span", { class: "txt", text: w.title }));
+    const mark = canary ? " · " + canaryWords(canary, "ev.alert_canary_healthy", "ev.alert_canary_reason") : "";
+    const item = el("li", { class: sev, title: w.body }, el("time", { datetime: a.at, text: fmtTime(a.at) }), el("span", { class: "txt", text: w.title + mark }));
     return { item, sev, cat: "outages" };
 }
 export function fillEventList(box, countEl, items, emptyMsg) {

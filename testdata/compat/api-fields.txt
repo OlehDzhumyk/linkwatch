@@ -662,6 +662,7 @@ ReportEpisode.finding
 ReportEpisode.iface
 ReportEpisode.load_provoked
 ReportEpisode.network_caused
+ReportEpisode.one_path_layer
 ReportEpisode.onset_state
 ReportEpisode.origin
 ReportEpisode.role

@@ -5,6 +5,18 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Live canary mark in the web UI (task 0461 UI):** the Now view has one line of the live canary
+  mark (`StatusResponse.canary`), EN and UK; no mark (an older server, or the start check has not
+  ended) and stale data show no line. An outage alert row in the event list adds its mark (for a
+  not healthy mark only the reason; the title already says it); the row tone stays the alert kind. The UK report line of a polluted session no
+  longer repeats "в цьому сеансі".
+- **Web report paths (task 0261 UI):** the availability tile and its "weakest path" note use only
+  paths with a measured tick, as the session list and the support pack do (a configured cable with
+  no link no longer shows 0.00 %). The incident row of a layer that one path named alone says that
+  the router itself is not excluded; new API field `ReportEpisode.one_path_layer`.
+- **Event list words for `rtnl` and `dhcp_lease` (task 0437 item 3):** kernel network messages
+  and DHCP lease events have a short EN and UK line (the change, the lease parts that changed, or
+  why the lease is not seen) instead of the bare kind code; no MAC hash and no lease address.
 - **Canary health mark, live part (task 0461):** the run records each finished start check as `EventKind::Readiness` (next to `Start` when the check already ended); the outage alert has the canary mark of the outage (readiness, a host alert near it, a host stall): not healthy blames no network, in EN and UK; `AlertEntry.canary` and `StatusResponse.canary` (new type `DailyCanary`); the daily summary carries `readiness`, so a day built after retention deleted the start of the run keeps its mark. `linkwatch run` passes the level of the start check to the run; the session loader fills `Report.readiness` (the worst level of the runs in the report; a run without a level is unknown).
 - **Evidence levels (task 0431):** `[evidence] level = "basic" | "diagnose"` and the command
   `linkwatch level` (`diagnose` writes the key and a unit drop-in for the journal group; `deep
