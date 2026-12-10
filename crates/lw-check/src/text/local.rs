@@ -49,7 +49,7 @@ texts! {
     RETENTION_AHEAD: "clock moved {days} days ahead of the newest data at {at} (age deletion runs slowly)"
         => "годинник пішов на {days} дн. уперед від найновіших даних о {at} (видалення за віком іде повільно)";
     RETENTION_SUSPECT: "age deletion runs slowly while the clock is newly synced ({n} old days left)"
-        => "видалення за віком іде повільно, поки годинник новий (лишилося старих днів: {n})";
+        => "видалення за віком іде повільно, бо годинник щойно синхронізовано (лишилося старих днів: {n})";
     RETENTION_RUNS: "age deletion runs ({n} old days left)" => "видалення за віком працює (лишилося старих днів: {n})";
 
     EVIDENCE_NAME: "evidence level" => "рівень доказів";
