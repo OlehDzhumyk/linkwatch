@@ -248,7 +248,9 @@ above; it moves the judging part to after 1.0.
    - local, not loss (rule 7): `socket`, `bind_device`, a UDP or ICMPv6 `connect` (it sends
      nothing), the first `send`, and a TCP `connect(2)` that fails at once, before EINPROGRESS
      (a local `prohibit` or `blackhole` route, an LSM or BPF denial: EACCES, EPERM, EINVAL). The
-     TCP connect is non-blocking by hand (`probe::tcp6`) so this stage is known.
+     TCP connect is non-blocking by hand (`probe::tcp6`) so this stage is known. Every error of
+     that first call is local: ENETUNREACH or EHOSTUNREACH there (a local `unreachable` route,
+     no default route) is `connect_failed` (review 0462 r1 f4).
    - loss: after the request left the host, EACCES or EPERM is `prohibited` (ICMPv6 Destination
      Unreachable codes 1, 5, 6, or a TCP reject); another TCP error after EINPROGRESS is
      `tcp_failed`; a recv error is `recv_failed`.
@@ -270,8 +272,10 @@ above; it moves the judging part to after 1.0.
    A probe with a local error is left out of `gw6`, `dns6` and the `of` count of `net6` and
    `tcp6`; a round of local errors only, or over the limit, is absent. No internet result
    (`net6` and `tcp6` absent): `state6` absent. `tcp6` runs on TCP ticks, `dns6` on DNS ticks.
-   The AAAA resolver: the host's IPv6 servers (per link, then global; no link-local server),
-   else the default IPv6 internet targets, which are public resolvers; in turn by round. No
-   IPv6 RTT counts for the tick overrun.
+   The AAAA resolver of a path: the IPv6 servers of its own link, then the global ones (no
+   link-local server), else the default IPv6 internet targets, which are public resolvers; in
+   turn by round. Each path has its own list: a path never asks a server of another link
+   (review 0462 r1 f1). No IPv6 RTT counts for the tick overrun. With `ipv6 = "off"` the link
+   state is read without its IPv6 part, and no sample or `link_change` stores one (r1 f2).
 5. **Upgrade.** A stored configuration without `[targets] ipv6` measured as `off`, and one
    without `internet6` or `tcp6` opens a new session (task 0480 list, reject 2).
