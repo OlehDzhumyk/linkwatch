@@ -18,7 +18,13 @@ duration_s: number | null,
  * The report's lowest measured path when the web has built the report (task 0261), else
  * summary.json; `None` when no path was measured.
  */
-availability_pct: number | null, verdict: string | null, drops_per_h: number | null, 
+availability_pct: number | null, 
+/**
+ * The measured share (whole percent, rounded down) of the path that summary.json names, only
+ * when that path did not measure at least `COVERAGE_NOTE_MIN_S` (task 0470): the list shows
+ * it next to the availability. Absent otherwise, and for a summary.json written before it.
+ */
+measured_pct?: number, verdict: string | null, drops_per_h: number | null, 
 /**
  * summary.json as written at the end of the session (free-form).
  */

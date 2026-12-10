@@ -70,10 +70,25 @@ pub(crate) struct SessionEntry {
     /// The report's lowest measured path when the web has built the report (task 0261), else
     /// summary.json; `None` when no path was measured.
     pub availability_pct: Option<f64>,
+    /// The measured share (whole percent, rounded down) of the path that summary.json names, only
+    /// when that path did not measure at least `COVERAGE_NOTE_MIN_S` (task 0470): the list shows
+    /// it next to the availability. Absent otherwise, and for a summary.json written before it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub measured_pct: Option<u64>,
     pub verdict: Option<String>,
     pub drops_per_h: Option<f64>,
     /// summary.json as written at the end of the session (free-form).
     pub summary: Option<Value>,
+}
+
+/// The `measured_pct` of summary.json when its path has enough not-measured time to show
+/// ([`SessionEntry::measured_pct`]).
+fn coverage_note(summary: Option<&Value>) -> Option<u64> {
+    let j = summary?;
+    let pct = j.get("measured_pct")?.as_u64()?;
+    let not_measured_s = j.get("not_measured_s")?.as_f64()?;
+    (pct < 100 && not_measured_s >= crate::analyze::limits::COVERAGE_NOTE_MIN_S as f64).then_some(pct)
 }
 
 /// Sessions (newest first) with meta, duration and summary; tiny ones left out.
@@ -105,6 +120,7 @@ pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
                     note: s.note.clone(),
                     duration_s,
                     availability_pct: reports.get(&s.id).copied().unwrap_or_else(|| s.availability_pct()),
+                    measured_pct: coverage_note(s.summary.as_ref()),
                     verdict: s.verdict(),
                     drops_per_h: s.drops().zip(s.recorded_s()).filter(|(_, d)| *d > 0.0).map(|(n, d)| n as f64 / (d / 3600.0)),
                     summary: s.summary.clone(),
@@ -331,4 +347,28 @@ pub(super) async fn support_report(
     .await?
     .map_err(internal)?;
     Ok(pack_response(&pack, format, &safe_slug(&slug_src, "session")))
+}
+
+#[cfg(test)]
+mod coverage_note_tests {
+    use super::coverage_note;
+    use serde_json::json;
+
+    /// Task 0470: the session list shows the measured share only from one minute not measured,
+    /// as the report does; an old summary.json without the fields shows nothing.
+    #[test]
+    fn the_session_list_shows_the_measured_share_only_from_one_minute_not_measured() {
+        let rows = [
+            ("half not measured", json!({"measured_pct": 50, "not_measured_s": 14_400.0}), Some(50)),
+            ("60 s is a note", json!({"measured_pct": 99, "not_measured_s": 60.0}), Some(99)),
+            ("59 s is noise", json!({"measured_pct": 99, "not_measured_s": 59.0}), None),
+            ("all measured", json!({"measured_pct": 100, "not_measured_s": 0.0}), None),
+            ("old summary.json", json!({"availability_pct": 99.0}), None),
+            ("no measured path", json!({"measured_pct": null, "not_measured_s": null}), None),
+        ];
+        for (name, summary, want) in rows {
+            assert_eq!(coverage_note(Some(&summary)), want, "{name}");
+        }
+        assert_eq!(coverage_note(None), None);
+    }
 }

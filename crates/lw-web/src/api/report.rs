@@ -63,6 +63,8 @@ fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
             stalls: i.stalls,
             roams: i.roams,
             speed_med_mbps: i.speed_med_mbps,
+            coverage: i.coverage,
+            coverage_note_pct: i.coverage.needs_note().then(|| i.coverage.measured_pct()),
             hours: i
                 .hours
                 .iter()
