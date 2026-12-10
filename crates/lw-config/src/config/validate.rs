@@ -9,6 +9,7 @@ impl Config {
     pub fn validate(&self) -> anyhow::Result<()> {
         self.validate_inputs()?;
         self.validate_target_family()?;
+        self.validate_v6_targets()?;
         self.validate_intervals()?;
         self.validate_classify()?;
         self.validate_speed_and_storage()?;
