@@ -25,6 +25,8 @@ redaction prints addresses the trace calls not global. Kind: privacy. Model: Opu
 
 - [ ] Quality review should 4 (decision, coordinator, owner may revert: alias, per ADR 0018 "a MAC becomes a role"): an interface name made from a MAC (`wlx<12 hex>`, `enx<12 hex>`) gets an alias in bundles (`crates/lw-store/src/evidence/redact.rs:177` and other `iface` fields), pack rows and push titles; reuse the lw-sense name-form check. Test row fails on master.
 
+- [ ] 0462 r1 f6: IPv6 address fields of samples and `link_change` are hidden from guests by one rule that fails closed (one struct cleared as a whole, or a test that serializes a guest `/api/status` with every `Ipv6Addr` field set and finds no address).
+
 ## How to check
 
 `ak check fast`; full CI (`FULL=1 ak ci remote`).
