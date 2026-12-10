@@ -18,6 +18,10 @@ use serde::{Deserialize, Serialize};
 #[path = "evidence_level.rs"]
 mod evidence_level;
 pub use evidence_level::{EvidenceLevel, EvidenceLevelEvent, LevelSource, LevelWhy};
+// Task 0226: the trace and Path MTU types live here so model.rs stays at 500 lines.
+#[path = "trace.rs"]
+mod trace;
+pub use trace::{HopAnswer, HopClass, PathTrace, PmtuEvent, PmtuRole, PmtuSize, PmtuTrigger, TraceHop, TraceStop, TraceTrigger};
 
 /// The format version of a bundle and of the index that this build writes and reads.
 pub const EVIDENCE_SCHEMA_VERSION: u32 = 1;

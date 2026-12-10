@@ -124,8 +124,7 @@ pub enum Verdict {
     LineProblem,
     /// All paths fail beyond the ISP hop.
     InternetProblem,
-    /// All paths fail beyond the router, but the ISP hop was never seen, so the line and the
-    /// internet cannot be told apart (ADR 0009).
+    /// All paths fail beyond the router, but the ISP hop was never seen, so the line and the internet cannot be told apart (ADR 0009).
     UpstreamProblem,
     Dns,
     /// Paths fail at different layers at the same time (for example Wi-Fi cannot reach the
@@ -245,9 +244,8 @@ pub enum EventKind {
         from: Verdict,
         to: Verdict,
         prev_duration_s: f64,
-        /// The new verdict shows the stall view (`LiveVerdict::host_stall_caveat`, task 0364):
-        /// the measuring host stalled, the layer is not confirmed. Optional: absent is false
-        /// (CONTRACTS "Session format": a new field with a default). The analyzer does not read it.
+        /// The new verdict shows the stall view (`LiveVerdict::host_stall_caveat`, task 0364): the measuring host stalled, the layer
+        /// is not confirmed. Optional: absent is false (CONTRACTS "Session format"). The analyzer does not read it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         host_stalled: bool,
@@ -358,13 +356,16 @@ pub enum EventKind {
     Retention(crate::RetentionEvent),
     /// A template hit of the systemd journal, or a state of the journal reader (task 0423).
     LogFact(LogFact),
-    /// The readiness level of the preflight check at the start of the run (task 0435). The
-    /// canary health mark reads it; a session without this event has an unknown readiness.
+    /// The start check readiness (task 0435), read by the canary health mark; none in a session: unknown readiness.
     Readiness {
         level: StartReadiness,
     },
     /// The evidence level in force, at the start and at each change (task 0431).
     EvidenceLevel(EvidenceLevelEvent),
+    #[cfg_attr(feature = "ts", ts(skip))] // task 0226: the trace and the PMTU probe of `deep` (model/trace.rs); no API type, no surface
+    PathTrace(PathTrace),
+    #[cfg_attr(feature = "ts", ts(skip))]
+    Pmtu(PmtuEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -420,8 +421,7 @@ impl Stream {
     }
 }
 
-/// On-disk line. `seq` is assigned by the writer and is gap-free per data dir
-/// across restarts; a gap in seq means lost records.
+/// On-disk line. `seq` is assigned by the writer and is gap-free per data dir across restarts; a gap in seq means lost records.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct Envelope {
