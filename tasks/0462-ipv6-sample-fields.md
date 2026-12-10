@@ -49,3 +49,14 @@ Full CI on the CI host; local golden check; perf test `sixty_day` (coordinator).
 - Done (881382e0, `probe/tcp6.rs`). f1 (should): the IPv6 TCP connect maps an immediate `connect(2)` error (local `prohibit` route, LSM/BPF denial: EACCES/EPERM; `blackhole` route: EINVAL) as network loss, while ICMPv6 and DNS keep it local. Do the non-blocking connect by hand (socket2): an immediate error uses `Stage::Open`, only the error after EINPROGRESS uses `Stage::TcpConnect`. Fix before 0462 records IPv6 data.
 - Done as a stated trade-off (ADR 0012 addendum 2026-12-10 item 1). f2 (nit): a local OUTPUT `REJECT --reject-with icmp6-adm-prohibited` looks like a router reject (EACCES at recv). Read the error origin (IPV6_RECVERR, SO_EE_OFFENDER) or state the trade-off in ADR 0012.
 - Done (ADR 0012 addendum 2026-12-10 item 1; CHANGELOG 0462 line). f3 (nit): ADR 0012 addendum (line ~234) must state the by-stage rule; CHANGELOG must name `prohibited` and `tcp_failed`.
+
+## Decisions (coordinator, owner may revert), review r1
+
+- f1 (must): each path asks only the AAAA servers of its own link, then the global ones. Not the
+  IPv4 `shared` rule: with no server in common (paths on different networks, the failing case)
+  that rule gives every server to every path, so the defect stays.
+- f3: `dns6_class` (`host` or `public`, optional, set when `dns6` is) is stored by ADR 0012
+  rule 6; the resolver address is never stored.
+- f6: moved to task 0486 (guest view fails closed).
+- f7: accepted; the live lag is a row in docs/LIMITS.md. Stored data is not changed.
+- The neon review is pending (quota); run it on master later.
