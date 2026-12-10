@@ -195,3 +195,44 @@ fn no_alert_kind_shows_a_token_a_mac_a_lan_address_or_the_ssid() {
     assert_eq!(header.as_deref(), Some("linkwatch security alert: evil_twin (medium)"));
     assert_eq!(sent, "body");
 }
+
+#[test]
+fn a_push_shows_only_a_global_ipv4_address() {
+    // Task 0486 Reject 3: the push reads the one scope rule (`lw_model::Ipv4Scope`).
+    for ip in [
+        "224.0.0.1",
+        "198.18.0.1",
+        "240.0.0.1",
+        "0.1.2.3",
+        "192.0.0.8",
+        "255.255.255.255",
+        "192.0.2.1",
+        "198.51.100.1",
+        "203.0.113.1",
+        "239.255.255.250",
+    ] {
+        let (header, body) = push(&format!("peer {ip} lost"), &format!("peer {ip} lost"));
+        assert_eq!(header.as_deref(), Some("peer <private address> lost"), "{ip}");
+        assert_eq!(body, "peer <private address> lost", "{ip}");
+    }
+    assert_eq!(push("t", "peer 8.8.8.8 up").1, "peer 8.8.8.8 up");
+}
+
+#[test]
+fn a_push_names_a_mac_form_interface_by_its_alias() {
+    // Task 0486 Reject 4: a name made from a MAC leaves the host as its kind only (`lw_model::iface_alias`).
+    // (title or body, what the push shows)
+    let rows = [
+        ("ISP hop unreachable on wlx00c0ca123456", "ISP hop unreachable on wifi-usb"),
+        ("[enx00e04c680001] gateway lost", "[eth-usb] gateway lost"),
+        ("wwx0a1b2c3d4e5f: down", "wwan-usb: down"),
+        ("power save on wlxA0B1C2D3E4F5; wlan0 fine", "power save on wifi-usb; wlan0 fine"),
+        // Other names stay, also one that only looks like hex.
+        ("wlan0 wlan0abc eth0 wlo1 enp0s31f6", "wlan0 wlan0abc eth0 wlo1 enp0s31f6"),
+        ("wlx00c0ca12345 wlx00c0ca1234567 xwlx00c0ca123456", "wlx00c0ca12345 wlx00c0ca1234567 xwlx00c0ca123456"),
+    ];
+    for (text, shown) in rows {
+        let (header, body) = push(text, text);
+        assert_eq!((title_text(&header.unwrap_or_default()), body), (shown.to_string(), shown.to_string()), "{text}");
+    }
+}
