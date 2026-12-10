@@ -58,6 +58,8 @@ pub struct Mark {
     pub note: Option<String>,
     /// Accepted after the service was down (the request was older than `MARK_MAX_AGO_S`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    // Absent in the JSON when false: optional in the binding too (review 0428 r1 f6).
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub late: bool,
 }
 

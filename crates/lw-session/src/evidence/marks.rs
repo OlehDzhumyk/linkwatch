@@ -38,6 +38,8 @@ pub struct MarkRow {
     pub at: DateTime<Utc>,
     pub source: MarkSource,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    // Absent in the JSON when false: optional in the binding too (review 0428 r1 f6).
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub late: bool,
     /// The note: only for the owner role and the `admin` pack (§1.2 rule 2).
     #[serde(skip_serializing_if = "Option::is_none")]
