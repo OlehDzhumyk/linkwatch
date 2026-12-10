@@ -175,6 +175,15 @@ fn take_isp_hop(ctx: &Ctx, found: Option<Ipv4Addr>) {
     }
 }
 
+/// Starts the trace task of a tick loop (task 0226) and gives its queue. The task ends when the
+/// queue closes (the tick loop ended) after the trace in progress: a stop cancels that trace and
+/// its event is still written (spec §7). The tick loop starts a new task when this one died.
+pub(super) fn spawn_trace_task(ctx: &Ctx) -> crate::trace_task::TraceQueue {
+    let (tx, rx) = mpsc::channel(crate::trace_task::TRACE_QUEUE);
+    tokio::spawn(crate::trace_task::trace_loop(ctx.clone(), rx));
+    crate::trace_task::TraceQueue::new(tx)
+}
+
 const ISP_RETRY_MIN_S: u64 = 30;
 const ISP_RETRY_MAX_S: u64 = 600;
 

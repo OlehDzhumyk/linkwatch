@@ -1,11 +1,11 @@
 ---
 id: 0226
 title: N8: ICMP path diagnostics: low-rate per-hop trace on an incident, Path MTU and MTU black hole
-status: todo
+status: done
 priority: p2
 size: l
 depends: 0235, 0431
-branch:
+branch: t3/w90-0226
 ---
 
 ## Why
@@ -85,11 +85,11 @@ probe: future"). Both methods use the same socket machinery (`IP_RECVERR`, `MSG_
 
 ## Done when
 
-- [ ] Trace and PMTU probes at level `deep` only, with the limits of spec section 3 and 4; tests prove the per-path gap, the day cap, 36 packets and 5000 ms.
-- [ ] `path_trace` and `pmtu` events (spec section 5); old sessions load unchanged; `session-fields.txt` new lines only.
-- [ ] Hop class table with the order cases (spec 5.3); no private, LAN, gateway or CGNAT address stored.
-- [ ] Bundle copy rule (spec 6.1) when 0427 is on master, with the planted-address test; else a Follow-up line.
-- [ ] No golden file changes; no `lw-core` change; CHANGELOG `Unreleased`.
+- [x] Trace and PMTU probes at level `deep` only, with the limits of spec section 3 and 4; tests prove the per-path gap, the day cap, 36 packets and 5000 ms.
+- [x] `path_trace` and `pmtu` events (spec section 5); old sessions load unchanged; `session-fields.txt` new lines only.
+- [x] Hop class table with the order cases (spec 5.3); no private, LAN, gateway or CGNAT address stored.
+- [x] Bundle copy rule (spec 6.1) when 0427 is on master, with the planted-address test; else a Follow-up line.
+- [x] No golden file changes; no `lw-core` change; CHANGELOG `Unreleased`.
 
 ## Follow-ups
 

@@ -27,6 +27,11 @@ calibrate --seconds default=60
 check
 check --deep
 check --deep args=0
+check --lang
+check --lang args=1
+check --lang default=en
+check --lang=en
+check --lang=uk
 compare
 compare --json
 compare --json args=0

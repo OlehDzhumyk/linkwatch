@@ -30,7 +30,12 @@ fn rp_filter_lines(values: [&str; 3], shared_subnet: bool) -> Vec<(String, Level
     }
     let items = host::checks(&root, &ifaces(), &host::Ctx { shared_subnet, ..Default::default() });
     std::fs::remove_dir_all(&root).unwrap();
-    items.into_iter().filter(|i| i.name.starts_with("rp_filter")).map(|i| (i.name, i.level, i.fix.is_some())).collect()
+    items
+        .into_iter()
+        .map(crate::Line::into_item)
+        .filter(|i| i.name.starts_with("rp_filter"))
+        .map(|i| (i.name, i.level, i.fix.is_some()))
+        .collect()
 }
 
 #[test]
@@ -55,7 +60,8 @@ fn fs_b11_check_wants_arp_ignore_1_and_arp_announce_2_when_two_paths_share_a_sub
         let subnet = |third| u32::from(std::net::Ipv4Addr::new(192, 0, third, 0));
         let mut out = Vec::new();
         let same = preflight_net::arp_same_subnet(&[("wlo1".into(), subnet(2)), ("eth0".into(), subnet(third_of_wired))], &mut out);
-        let lines: Vec<_> = out.into_iter().map(|i| (i.name, i.code, i.level, i.detail, i.fix.is_some())).collect();
+        let lines: Vec<_> =
+            out.into_iter().map(crate::Line::into_item).map(|i| (i.name, i.code, i.level, i.detail, i.fix.is_some())).collect();
         (same, lines)
     };
     let of_package = (package_value("net.ipv4.conf.all.arp_ignore"), package_value("net.ipv4.conf.all.arp_announce"));
@@ -93,7 +99,7 @@ fn fs_b11_check_compares_the_gateway_mac_of_the_two_paths() {
         ("one router", a, Vec::new()),
     ] {
         let now = [path("wlo1", IfaceRole::Wifi, a), path("eth0", IfaceRole::Ethernet, mac_of_wired)];
-        let got: Vec<_> = items(&cfg, &now, None).into_iter().filter(|i| i.level == Level::Warn).map(|i| i.detail).collect();
+        let got: Vec<_> = items(&cfg, &now, None).into_iter().filter(|i| i.level == Level::Warn).map(|i| i.into_item().detail).collect();
         assert_eq!(got, warnings, "{case}");
     }
 }

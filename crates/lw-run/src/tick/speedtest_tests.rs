@@ -7,7 +7,7 @@ use crate::config::Classify;
 use crate::model::{Envelope, LinkState, MultiResult, ProbeResult, Record};
 
 /// One tick of a path: the gateway answers; the internet answers when `net` is true.
-fn sample(iface: &str, role: IfaceRole, net: bool) -> Sample {
+pub(super) fn sample(iface: &str, role: IfaceRole, net: bool) -> Sample {
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
         iface: iface.into(),
@@ -45,15 +45,15 @@ fn sample(iface: &str, role: IfaceRole, net: bool) -> Sample {
 /// The internet of `eth0` is dead in these ticks (12 s: a load episode would be at most 45 s).
 const ETH_DOWN: std::ops::Range<i64> = 40..52;
 
-/// Records 120 ticks of `wlo1` and `eth0` into `dir` as the live loop stamps them. Our speed test
-/// loads `speedtest` (if any) in ticks 30..60. Returns the `speedtest_active` flag of each
-/// recorded `eth0` sample.
+/// Records 120 ticks of `wlo1` and `eth0` into `dir` as the live loop stamps and classifies them
+/// ([`TickFacts::stamp`], [`PathSet::feed`]). Our speed test loads `speedtest` (if any) in ticks
+/// 30..60. Returns the `speedtest_active` flag of each recorded `eth0` sample.
 fn record(dir: &std::path::Path, speedtest: Option<&str>) -> Vec<bool> {
     let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut cfg = Classify::default();
     cfg.resolve(1000);
     let paths = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
-    let mut cs: Vec<_> = paths.iter().map(|_| PathClassifier::new(cfg.clone(), t0)).collect();
+    let mut set = PathSet::new(&cfg, paths.iter().map(|(name, _)| *name), t0);
     let mut hop = IspHop::new(None);
     let (mut lines, mut eth_flags) = (String::new(), vec![]);
     for i in 0..120i64 {
@@ -61,11 +61,12 @@ fn record(dir: &std::path::Path, speedtest: Option<&str>) -> Vec<bool> {
         let speedtest_iface = speedtest.filter(|_| (30..60).contains(&i)).map(str::to_string);
         let facts =
             TickFacts { at, period: Duration::from_secs(1), overrun: false, host_late: false, speedtest_iface, scanning: HashSet::new() };
-        for ((name, role), c) in paths.iter().zip(cs.iter_mut()) {
-            let mut s = sample(name, *role, !(*name == "eth0" && ETH_DOWN.contains(&i)));
+        set.begin_tick();
+        for (name, role) in paths {
+            let mut s = sample(name, role, !(name == "eth0" && ETH_DOWN.contains(&i)));
             facts.stamp(&mut s);
-            s.state = classify_sample(c, &mut hop, &s, at).0;
-            if *name == "eth0" {
+            set.feed(&mut hop, &mut s, facts.host_late, at).expect("a path of the run");
+            if name == "eth0" {
                 eth_flags.push(s.speedtest_active);
             } else if speedtest.is_some() && (30..60).contains(&i) {
                 assert!(s.speedtest_active, "tick {i}: the tested interface is own activity");

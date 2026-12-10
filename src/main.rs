@@ -51,6 +51,9 @@ enum Cmd {
         /// pressure, and proof that replies arrive on the interface that sent the probe.
         #[arg(long)]
         deep: bool,
+        /// Output language: en or uk.
+        #[arg(long, value_enum, default_value_t = support_report::SupportLang::En)]
+        lang: support_report::SupportLang,
     },
     /// Print the effective configuration as TOML.
     Config,
@@ -249,14 +252,16 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
             let (readiness, new_check) = (Some(start_check.readiness), Some(start_check.new_check));
             run::run(cfg, run::RunOpts { point, label, new_session, readiness, new_check }, frontend).await.map(|_| true)
         }
-        Cmd::Check { deep } => {
-            let mut items = check::check(&cfg).await;
+        Cmd::Check { deep, lang } => {
+            let mut lines = check::check_lines(&cfg).await;
             if deep {
-                items.extend(check::deep(&run::resolve_ifaces(&cfg), cfg.targets.gateway).await);
+                lines.extend(check::deep(&run::resolve_ifaces(&cfg), cfg.targets.gateway).await);
             }
-            let ok = check::print(&items);
-            check::readiness::print(&check::readiness::assess(&items, &cfg));
-            Ok(ok)
+            let lang = match lang {
+                support_report::SupportLang::En => check::Lang::En,
+                support_report::SupportLang::Uk => check::Lang::Uk,
+            };
+            Ok(check::print_check(&lines, &cfg, lang))
         }
         Cmd::Config => {
             println!("{}", toml::to_string_pretty(&cfg).unwrap_or_default());

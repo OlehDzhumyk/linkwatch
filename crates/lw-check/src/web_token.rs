@@ -1,37 +1,35 @@
 //! The `check` line for the web token file (task 0440, docs/design/web-token.md §2.9): `FAIL` with
 //! a fix when the file exists but gives no token. It never shows the secret.
 
-use crate::{Item, Level, item};
+use crate::text::local as t;
+use crate::text::report::VALUE;
+use crate::{Level, Line, item};
 use lw_config::Config;
 use lw_config::credentials::FileToken;
 use std::path::Path;
 
 /// None when the file does not matter (web off, config token) or does not exist (as before 0440).
-pub(crate) fn token_file(cfg: &Config, file: &FileToken, path: &Path) -> Option<Item> {
+pub(crate) fn token_file(cfg: &Config, file: &FileToken, path: &Path) -> Option<Line> {
     if !cfg.web.enabled || cfg.web.token.is_some() {
         return None;
     }
     match file {
         FileToken::Missing => None,
-        FileToken::Good(_) => Some(item(Level::Ok, "web token", format!("from {}", path.display()), None)),
+        FileToken::Good(_) => Some(item(Level::Ok, t::TOKEN_NAME.p(), t::TOKEN_GOOD.arg("path", path.display()), None)),
         FileToken::Bad(why) => Some(bad_file(why)),
         // The service user (group linkwatch) may read it; this user may not. Never advise --new:
         // it would sign out every device for a file that is good.
-        FileToken::NoAccess(why) => Some(item(
-            Level::Warn,
-            "web token",
-            why.clone(),
-            Some("run the check with sudo, or as the service user: sudo -u linkwatch linkwatch check"),
-        )),
+        FileToken::NoAccess(why) => Some(item(Level::Warn, t::TOKEN_NAME.p(), VALUE.arg("v", why), Some(t::TOKEN_NO_ACCESS_FIX.p()))),
     }
 }
 
 /// The reader names a repair command when the file content is not the problem (mode, owner).
 /// `--new` signs out every device, so it is the fix only when the reader names none.
-fn bad_file(reason: &str) -> Item {
+fn bad_file(reason: &str) -> Line {
     let (why, fix) = lw_config::credentials::split_fix(reason);
-    let fix = fix.unwrap_or("write a new file: sudo linkwatch web token --new (every device signs in again)");
-    item(Level::Fail, "web token", format!("{why}; the UI shows only the sign-in page, the measurement runs"), Some(fix))
+    // The reader (lw-config) names the reason and its repair: their words stay as they are.
+    let fix = fix.map_or_else(|| t::TOKEN_BAD_FIX.p(), |f| VALUE.arg("v", f));
+    item(Level::Fail, t::TOKEN_NAME.p(), t::TOKEN_BAD.arg("why", why), Some(fix))
 }
 
 #[cfg(test)]

@@ -295,6 +295,41 @@ fn run_events() -> Vec<EventKind> {
         }),
         Unknown,
     ]
+    .into_iter()
+    .chain(trace_events())
+    .collect()
+}
+
+/// The trace and Path MTU events of level `deep` (task 0226).
+fn trace_events() -> Vec<EventKind> {
+    use EventKind::*;
+    vec![
+        PathTrace(crate::model::PathTrace {
+            iface: text(),
+            trigger: TraceTrigger::Incident,
+            onset: Some(at()),
+            state: Some(PathState::WanDown),
+            target: IP,
+            stop: TraceStop::Silent,
+            duration_ms: 1,
+            hops: vec![TraceHop {
+                ttl: 1,
+                class: HopClass::Public,
+                addr: Some(IP),
+                sent: 3,
+                answered: 1,
+                kind: Some(HopAnswer::TimeExceeded),
+                rtt_ms: Some(1.0),
+                other: true,
+            }],
+        }),
+        Pmtu(PmtuEvent {
+            iface: text(),
+            trigger: PmtuTrigger::LinkChange,
+            target_role: PmtuRole::Gateway,
+            sizes: vec![PmtuSize { size: 1500, sent: 3, answered: 0, local_emsgsize: true, frag_needed_mtu: Some(1492) }],
+        }),
+    ]
 }
 
 fn records() -> Vec<Record> {
@@ -415,6 +450,27 @@ fn session_fields_change_only_by_adding() {
     );
 }
 
+/// Task 0226 (spec path-trace §5.3 rule 3): one pinned line of each new kind loads, and an older
+/// reader that does not know a kind keeps the line as `unknown`.
+#[test]
+fn a_pinned_path_trace_and_pmtu_line_load() {
+    let trace = r#"{"v":1,"run":"r","seq":7,"ts":"2026-03-01T12:00:00Z","mono_ns":1,"type":"event","kind":"path_trace","iface":"eth0","trigger":"incident","onset":"2026-03-01T11:59:57Z","state":"wan_down","target":"192.0.2.1","stop":"silent","duration_ms":4100,"hops":[{"ttl":1,"class":"gateway","sent":3,"answered":3,"kind":"time_exceeded","rtt_ms":1.2},{"ttl":2,"class":"public","addr":"192.0.2.9","sent":3,"answered":1,"other":true},{"ttl":3,"class":"none","sent":3,"answered":0}]}"#;
+    let pmtu = r#"{"v":1,"run":"r","seq":8,"ts":"2026-03-01T12:00:00Z","mono_ns":2,"type":"event","kind":"pmtu","iface":"eth0","trigger":"deep_start","target_role":"internet","sizes":[{"size":1500,"sent":3,"answered":0,"frag_needed_mtu":1492},{"size":1492,"sent":3,"answered":3}]}"#;
+    let Ok(Envelope { rec: Record::Event(EventKind::PathTrace(t)), .. }) = serde_json::from_str::<Envelope>(trace) else {
+        panic!("{trace}")
+    };
+    assert_eq!((t.stop, t.hops.len(), t.hops[1].addr, t.hops[1].other), (TraceStop::Silent, 3, Some(Ipv4Addr::new(192, 0, 2, 9)), true));
+    assert_eq!((t.hops[0].class, t.hops[0].addr, t.hops[2].class), (HopClass::Gateway, None, HopClass::None));
+    let Ok(Envelope { rec: Record::Event(EventKind::Pmtu(p)), .. }) = serde_json::from_str::<Envelope>(pmtu) else { panic!("{pmtu}") };
+    assert_eq!((p.sizes[0].frag_needed_mtu, p.sizes[0].local_emsgsize, p.sizes[1].answered), (Some(1492), false, 3));
+    // A newer value of an enum reads as `other`, not as an error.
+    let newer = trace.replace("\"silent\"", "\"from_a_newer_version\"");
+    let Ok(Envelope { rec: Record::Event(EventKind::PathTrace(t)), .. }) = serde_json::from_str::<Envelope>(&newer) else {
+        panic!("{newer}")
+    };
+    assert_eq!(t.stop, TraceStop::Other);
+}
+
 /// An unset value would hide its field from the list (`skip_serializing_if`).
 #[test]
 fn the_samples_set_every_field() {
@@ -464,5 +520,7 @@ fn the_samples_have_every_record_and_event_kind() {
         E::LogFact(_) => "log_fact",
         E::Readiness { .. } => "readiness",
         E::EvidenceLevel(_) => "evidence_level",
+        E::PathTrace(_) => "path_trace",
+        E::Pmtu(_) => "pmtu",
     );
 }

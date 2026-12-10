@@ -365,6 +365,10 @@ pub enum EventKind {
     },
     /// The evidence level in force, at the start and at each change (task 0431).
     EvidenceLevel(EvidenceLevelEvent),
+    #[cfg_attr(feature = "ts", ts(skip))] // task 0226: the trace and the PMTU probe of `deep` (model/trace.rs); no API type, no surface
+    PathTrace(PathTrace),
+    #[cfg_attr(feature = "ts", ts(skip))]
+    Pmtu(PmtuEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -467,14 +471,12 @@ pub struct SessionMeta {
 }
 
 mod event;
-mod probe;
-pub use probe::ProbeResult;
 mod host_alert;
 mod observer_samples;
+mod probe;
 mod readiness;
 pub use host_alert::{HostAlertCause, HostAlertKind, host_alert_iface};
 pub use observer_samples::{HostSample, LanSample, RouterSample};
-pub use readiness::StartReadiness;
 mod path_state;
 mod record;
 #[cfg(test)]
@@ -482,19 +484,17 @@ mod tests;
 mod verdict;
 mod wifi;
 pub use wifi::{ChannelLoad, ScanBss, ScanReport, SurveyEntry, WifiStation};
-mod rtnl_event;
-pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
-mod run_counters;
-pub use run_counters::{HostCounters, LinkCounters, RunCounters};
 mod lease;
+mod rtnl_event;
+mod run_counters;
 pub use lease::{DhcpLeaseEvent, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};
 mod sentinels;
 mod target;
 pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEvent, UeventSubsystem};
 pub use target::{NetworkChange, NetworkFingerprint, PathTarget, TargetMatch, TargetStep};
-mod ipv6_mode;
-pub use ipv6_mode::Ipv6Mode;
-mod log_fact;
-pub use log_fact::{LogFact, LogNotSeen, LogTemplate};
 mod evidence;
+mod ipv6_mode;
+mod log_fact;
 pub use evidence::*;
+pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
+pub use run_counters::{HostCounters, LinkCounters, RunCounters};

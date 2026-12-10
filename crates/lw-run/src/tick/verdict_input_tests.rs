@@ -1,27 +1,40 @@
-//! The verdict of one tick from the paths that take part in it (`note_link`, `verdict_of_tick`).
+//! The verdict of one tick from the paths that take part in it: each sample goes through the path
+//! step of the tick loop ([`PathSet::feed`], `note_link` inside), then `verdict_of_tick`.
 
 use super::*;
+use crate::config::Classify;
 
 use chrono::{Duration as CD, TimeZone, Utc};
 
-type Seen = HashMap<String, chrono::DateTime<chrono::Utc>>;
+/// A Wi-Fi and a wired path with debounce 1: each tick moves the debounced state.
+fn paths() -> PathSet {
+    let cfg = Classify { debounce_ticks: 1, ..Classify::default() };
+    PathSet::new(&cfg, ["wlan0", "eth0"].into_iter(), t0())
+}
+
+/// A sample of `iface` whose instant state is `state`: `Ok`, `WanDown` (the gateway answers, the
+/// internet does not) or `LinkDown` (no carrier).
+fn sample(iface: &str, role: IfaceRole, state: PathState) -> Sample {
+    let mut s = super::speedtest_tests::sample(iface, role, state == PathState::Ok);
+    s.link.carrier = state != PathState::LinkDown;
+    s
+}
 
 /// The verdict of one tick and whether exactly one path takes part in it, as the live loop
 /// decides both (`verdict_of_tick`): the alert, the headline, the advisor and the web read it.
-fn tick_of(had: &mut Seen, at: chrono::DateTime<Utc>, wifi: PathState, eth: PathState, wifi_c: bool, eth_c: bool) -> (Verdict, bool) {
-    let mut states = Vec::new();
-    if note_link(had, "wlan0", IfaceRole::Wifi, wifi_c, at) {
-        states.push(classify::VerdictPath::new(IfaceRole::Wifi, wifi));
+fn tick_of(set: &mut PathSet, at: chrono::DateTime<Utc>, wifi: PathState, eth: PathState) -> (Verdict, bool) {
+    let mut hop = IspHop::new(None);
+    set.begin_tick();
+    for (iface, role, want) in [("wlan0", IfaceRole::Wifi, wifi), ("eth0", IfaceRole::Ethernet, eth)] {
+        let fed = set.feed(&mut hop, &mut sample(iface, role, want), false, at).expect("a path of the run");
+        assert_eq!(fed.inst, want, "{iface} at {at}");
     }
-    if note_link(had, "eth0", IfaceRole::Ethernet, eth_c, at) {
-        states.push(classify::VerdictPath::new(IfaceRole::Ethernet, eth));
-    }
-    let live = verdict_of_tick(&states, true);
+    let live = set.tick().of_tick(true);
     (live.verdict, live.one_path)
 }
 
-fn tick(had: &mut Seen, at: chrono::DateTime<Utc>, wifi: PathState, eth: PathState, wifi_c: bool, eth_c: bool) -> Verdict {
-    tick_of(had, at, wifi, eth, wifi_c, eth_c).0
+fn tick(set: &mut PathSet, at: chrono::DateTime<Utc>, wifi: PathState, eth: PathState) -> Verdict {
+    tick_of(set, at, wifi, eth).0
 }
 
 /// Task 0321 (architecture review 2, must): the one rule of "one path" that every surface
@@ -31,21 +44,21 @@ fn exactly_one_path_that_takes_part_gets_the_router_caveat() {
     use PathState::{LinkDown, Ok, WanDown};
     let at = |s: i64| t0() + CD::seconds(s);
     // Case A: Ethernet only; the Wi-Fi adapter never had carrier, so it takes no part.
-    let mut had = Seen::new();
-    assert_eq!(tick_of(&mut had, at(0), LinkDown, WanDown, false, true), (Verdict::SinglePath, true));
-    assert_eq!(tick_of(&mut had, at(1), LinkDown, Ok, false, true), (Verdict::AllOk, true));
+    let mut set = paths();
+    assert_eq!(tick_of(&mut set, at(0), LinkDown, WanDown), (Verdict::SinglePath, true));
+    assert_eq!(tick_of(&mut set, at(1), LinkDown, Ok), (Verdict::AllOk, true));
     // Case B: Wi-Fi alone after the cable was unplugged. Within the window the cable takes part
     // without link (no layer, still one comparable path); after it the Wi-Fi is alone.
-    let mut had = Seen::new();
-    assert_eq!(tick_of(&mut had, at(0), Ok, Ok, true, true), (Verdict::AllOk, false));
-    assert_eq!(tick_of(&mut had, at(5), WanDown, LinkDown, true, false), (Verdict::SinglePath, true));
-    assert_eq!(tick_of(&mut had, at(30), WanDown, LinkDown, true, false), (Verdict::SinglePath, true));
+    let mut set = paths();
+    assert_eq!(tick_of(&mut set, at(0), Ok, Ok), (Verdict::AllOk, false));
+    assert_eq!(tick_of(&mut set, at(5), WanDown, LinkDown), (Verdict::SinglePath, true));
+    assert_eq!(tick_of(&mut set, at(30), WanDown, LinkDown), (Verdict::SinglePath, true));
     // Two paths with link: no caveat, whatever the verdict.
-    let mut had = Seen::new();
-    assert_eq!(tick_of(&mut had, at(0), WanDown, Ok, true, true), (Verdict::WifiProblem, false));
+    let mut set = paths();
+    assert_eq!(tick_of(&mut set, at(0), WanDown, Ok), (Verdict::WifiProblem, false));
     // No path takes part: no layer and no one-path fact.
-    let mut had = Seen::new();
-    assert_eq!(tick_of(&mut had, at(0), LinkDown, LinkDown, false, false), (Verdict::Unknown, false));
+    let mut set = paths();
+    assert_eq!(tick_of(&mut set, at(0), LinkDown, LinkDown), (Verdict::Unknown, false));
 }
 
 fn t0() -> chrono::DateTime<Utc> {
@@ -54,46 +67,46 @@ fn t0() -> chrono::DateTime<Utc> {
 
 #[test]
 fn unused_ethernet_port_does_not_make_router_problem() {
-    let mut had = Seen::new();
-    assert_eq!(tick(&mut had, t0(), PathState::Ok, PathState::LinkDown, true, false), Verdict::AllOk);
-    let v = tick(&mut had, t0() + CD::seconds(1), PathState::LinkDown, PathState::LinkDown, false, false);
+    let mut set = paths();
+    assert_eq!(tick(&mut set, t0(), PathState::Ok, PathState::LinkDown), Verdict::AllOk);
+    let v = tick(&mut set, t0() + CD::seconds(1), PathState::LinkDown, PathState::LinkDown);
     assert_eq!(v, Verdict::SinglePath);
 }
 
 #[test]
 fn both_paths_had_link_and_lost_it_is_router_problem() {
-    let mut had = Seen::new();
-    assert_eq!(tick(&mut had, t0(), PathState::Ok, PathState::Ok, true, true), Verdict::AllOk);
-    let v = tick(&mut had, t0() + CD::seconds(1), PathState::LinkDown, PathState::LinkDown, false, false);
+    let mut set = paths();
+    assert_eq!(tick(&mut set, t0(), PathState::Ok, PathState::Ok), Verdict::AllOk);
+    let v = tick(&mut set, t0() + CD::seconds(1), PathState::LinkDown, PathState::LinkDown);
     assert_eq!(v, Verdict::RouterProblem);
 }
 
 #[test]
 fn cable_unplugged_long_before_wifi_drop_is_not_router_problem() {
-    let mut had = Seen::new();
-    tick(&mut had, t0(), PathState::Ok, PathState::Ok, true, true);
-    tick(&mut had, t0() + CD::seconds(1), PathState::Ok, PathState::LinkDown, true, false);
-    let v = tick(&mut had, t0() + CD::seconds(601), PathState::LinkDown, PathState::LinkDown, false, false);
+    let mut set = paths();
+    tick(&mut set, t0(), PathState::Ok, PathState::Ok);
+    tick(&mut set, t0() + CD::seconds(1), PathState::Ok, PathState::LinkDown);
+    let v = tick(&mut set, t0() + CD::seconds(601), PathState::LinkDown, PathState::LinkDown);
     assert_ne!(v, Verdict::RouterProblem);
     assert_eq!(v, Verdict::SinglePath);
 }
 
 #[test]
 fn cable_and_wifi_lost_three_seconds_apart_is_router_problem() {
-    let mut had = Seen::new();
-    tick(&mut had, t0(), PathState::Ok, PathState::Ok, true, true);
-    tick(&mut had, t0() + CD::seconds(1), PathState::Ok, PathState::LinkDown, true, false);
-    let v = tick(&mut had, t0() + CD::seconds(4), PathState::LinkDown, PathState::LinkDown, false, false);
+    let mut set = paths();
+    tick(&mut set, t0(), PathState::Ok, PathState::Ok);
+    tick(&mut set, t0() + CD::seconds(1), PathState::Ok, PathState::LinkDown);
+    let v = tick(&mut set, t0() + CD::seconds(4), PathState::LinkDown, PathState::LinkDown);
     assert_eq!(v, Verdict::RouterProblem);
 }
 
 #[test]
 fn reconnected_cable_counts_again() {
-    let mut had = Seen::new();
-    tick(&mut had, t0(), PathState::Ok, PathState::Ok, true, true);
-    tick(&mut had, t0() + CD::seconds(600), PathState::Ok, PathState::LinkDown, true, false);
-    tick(&mut had, t0() + CD::seconds(700), PathState::Ok, PathState::Ok, true, true);
-    let v = tick(&mut had, t0() + CD::seconds(702), PathState::LinkDown, PathState::LinkDown, false, false);
+    let mut set = paths();
+    tick(&mut set, t0(), PathState::Ok, PathState::Ok);
+    tick(&mut set, t0() + CD::seconds(600), PathState::Ok, PathState::LinkDown);
+    tick(&mut set, t0() + CD::seconds(700), PathState::Ok, PathState::Ok);
+    let v = tick(&mut set, t0() + CD::seconds(702), PathState::LinkDown, PathState::LinkDown);
     assert_eq!(v, Verdict::RouterProblem);
 }
 

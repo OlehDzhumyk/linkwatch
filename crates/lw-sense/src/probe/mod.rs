@@ -6,6 +6,8 @@
 //! * [`dns`]: a hand-built DNS A query over UDP.
 //! * [`dns_set`]: the resolver set of a path (router, provider, public) and its rotation.
 //! * [`v6`]: the IPv6 probes of a path ([`icmp6`], [`dns6`], TCP), collect only (task 0228).
+//! * [`trace`] and [`pmtu`]: the per-hop trace and the Path MTU probe of level `deep`, collect
+//!   only (task 0226); [`trace_class`] gives each responder its class.
 //!
 //! Every probe has an explicit timeout and never panics. Failures are
 //! reported as [`ProbeResult::fail`] with a short machine-readable code.
@@ -17,7 +19,10 @@ pub mod dns6;
 pub mod dns_set;
 pub mod icmp;
 pub mod icmp6;
+pub mod pmtu;
 pub mod tcp;
+pub mod trace;
+pub mod trace_class;
 pub mod v6;
 
 use std::io;

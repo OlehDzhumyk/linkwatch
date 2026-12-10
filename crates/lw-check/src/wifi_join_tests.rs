@@ -8,8 +8,8 @@ use lw_config::Config;
 use lw_model::IfaceRole;
 
 /// (level, name, detail, fix) of an item, for the assert messages (`Item` has no `Debug`).
-fn show(items: &[Item]) -> Vec<(Level, &str, &str, Option<&str>)> {
-    items.iter().map(|i| (i.level, i.name.as_str(), i.detail.as_str(), i.fix.as_deref())).collect()
+fn show<I: std::borrow::Borrow<Item>>(items: &[I]) -> Vec<(Level, &str, &str, Option<&str>)> {
+    items.iter().map(|i| i.borrow()).map(|i| (i.level, i.name.as_str(), i.detail.as_str(), i.fix.as_deref())).collect()
 }
 
 /// Reject (b): a joined radio gets the OK line; one that is not joined gets `wifi_not_connected`

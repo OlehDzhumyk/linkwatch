@@ -35,8 +35,9 @@ impl OnTimePath {
 mod tests {
     use super::*;
 
-    /// The on-time state follows the debounce rule and skips late ticks: two late bad ticks and
-    /// one bad tick on time do not make it bad with debounce 3; three bad ticks on time do.
+    /// Late ticks are skipped: two late bad ticks and one bad tick on time do not make it bad
+    /// with debounce 3; three bad ticks on time do. A late good tick does not count in the
+    /// recovery either. (The debounce rule itself is tested in `classify::Debounce`.)
     #[test]
     fn late_ticks_do_not_move_the_on_time_state() {
         let (ok, bad) = (PathState::Ok, PathState::LanDown);
@@ -49,15 +50,11 @@ mod tests {
         p.feed(bad, false, false);
         p.feed(bad, false, false);
         assert_eq!(p.state(), bad, "three bad ticks on time");
-        // An own bad tick resets a candidate; good ticks of both kinds count as one recovery.
-        p.feed(ok, false, false);
-        p.feed(bad, true, false);
-        p.feed(ok, false, false);
-        p.feed(PathState::Degraded, false, false);
-        assert_eq!(p.state(), bad, "the own tick reset the count");
-        p.feed(ok, false, true);
+        for (inst, late) in [(ok, false), (ok, false), (ok, true)] {
+            p.feed(inst, false, late);
+        }
         assert_eq!(p.state(), bad, "a late good tick does not count");
         p.feed(ok, false, false);
-        assert_eq!(p.state(), ok, "a late good tick is skipped, not counted");
+        assert_eq!(p.state(), ok, "three good ticks on time");
     }
 }

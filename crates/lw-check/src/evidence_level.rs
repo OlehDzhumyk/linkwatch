@@ -4,13 +4,12 @@
 //! The item is never `FAIL` and has no readiness code: a level that is not met reduces evidence,
 //! not measurement.
 
-use crate::{Item, Level, item};
+use crate::text::local as t;
+use crate::{Level, Line, item};
 use lw_config::Config;
 use lw_config::evidence::{DROPIN_PATH, RESTART_LINE, Sources};
 use lw_model::{EvidenceLevel, EvidenceLevelEvent, LevelSource};
 use std::path::Path;
-
-const NAME: &str = "evidence level";
 
 /// What the item reads: the running session (None: linkwatch is not running) and its last level
 /// event (None: none yet), whether the drop-in of `diagnose` is present, and whether the check
@@ -22,7 +21,7 @@ pub(crate) struct Seen {
 }
 
 /// The item of `cfg` on this host now.
-pub(crate) fn item_now(cfg: &Config) -> Item {
+pub(crate) fn item_now(cfg: &Config) -> Line {
     let now = chrono::Utc::now();
     let live = lw_run::level_task::live_session_dir(&cfg.data_dir, now, cfg.intervals.heartbeat_s)
         .map(|dir| lw_run::level_task::last_level_event(&dir));
@@ -31,40 +30,42 @@ pub(crate) fn item_now(cfg: &Config) -> Item {
 }
 
 /// The table of design §7. `local` writes the end of `deep` in local time.
-pub(crate) fn item_of(configured: EvidenceLevel, seen: &Seen, local: &dyn Fn(chrono::DateTime<chrono::Utc>) -> String) -> Item {
+pub(crate) fn item_of(configured: EvidenceLevel, seen: &Seen, local: &dyn Fn(chrono::DateTime<chrono::Utc>) -> String) -> Line {
+    let name = || t::EVIDENCE_NAME.p();
     if seen.dropin && !configured.sources().journal {
-        return item(Level::Warn, "evidence", "journal group present, level basic", Some("sudo linkwatch level basic"));
+        return item(Level::Warn, t::EVIDENCE_SHORT_NAME.p(), t::EVIDENCE_DROPIN.p(), Some(t::EVIDENCE_DROPIN_FIX.p()));
     }
+    let level = configured.as_str();
     // The service records its own level as an event; a session found now is not yet its own.
     if seen.in_service {
-        return item(Level::Info, NAME, format!("{}: this run records the level in force in its events", configured.as_str()), None);
+        return item(Level::Info, name(), t::EVIDENCE_IN_SERVICE.arg("level", level), None);
     }
     let Some(live) = &seen.live else {
-        return item(Level::Warn, NAME, format!("{}: not known, linkwatch is not running", configured.as_str()), None);
+        return item(Level::Warn, name(), t::EVIDENCE_NOT_RUNNING.arg("level", level), None);
     };
     let Some(ev) = live else {
-        return item(Level::Info, NAME, format!("{}: not recorded yet by the running session", configured.as_str()), None);
+        return item(Level::Info, name(), t::EVIDENCE_NOT_RECORDED.arg("level", level), None);
     };
     // The key was changed after the start: the run still has the level before (design §8 row 3).
     if configured.sources().journal && !ev.configured.sources().journal {
-        let fix = format!("restart the service: {RESTART_LINE}");
-        return item(Level::Warn, NAME, "diagnose: set, not met (linkwatch not restarted)", Some(&fix));
+        let fix = t::EVIDENCE_RESTART_FIX.arg("line", RESTART_LINE);
+        return item(Level::Warn, name(), t::EVIDENCE_NOT_RESTARTED.p(), Some(fix));
     }
-    const NO_JOURNAL: &str = "diagnose: set, not met (journal not readable)";
-    const JOURNAL_FIX: &str = "sudo linkwatch level diagnose, then restart";
+    let journal_fix = || Some(t::EVIDENCE_JOURNAL_FIX.p());
     let no_journal = ev.not_met.contains(&LevelSource::Journal);
     match ev.level {
         EvidenceLevel::Deep => {
-            let until = ev.until.map(|u| format!(" until {}", local(u))).unwrap_or_default();
+            let until = ev.until.map_or_else(|| crate::text::report::VALUE.arg("v", ""), |u| t::EVIDENCE_UNTIL.arg("at", local(u)));
             if no_journal {
-                item(Level::Warn, NAME, format!("deep{until}; {NO_JOURNAL}"), Some(JOURNAL_FIX))
+                let detail = t::EVIDENCE_DEEP_NO_JOURNAL.sub("until", until).sub("no_journal", t::EVIDENCE_NO_JOURNAL.p());
+                item(Level::Warn, name(), detail, journal_fix())
             } else {
-                item(Level::Ok, NAME, format!("deep{until}"), None)
+                item(Level::Ok, name(), t::EVIDENCE_DEEP.sub("until", until), None)
             }
         }
-        EvidenceLevel::Diagnose if no_journal => item(Level::Warn, NAME, NO_JOURNAL, Some(JOURNAL_FIX)),
-        EvidenceLevel::Diagnose => item(Level::Ok, NAME, "diagnose (journal)", None),
-        EvidenceLevel::Basic => item(Level::Ok, NAME, "basic", None),
+        EvidenceLevel::Diagnose if no_journal => item(Level::Warn, name(), t::EVIDENCE_NO_JOURNAL.p(), journal_fix()),
+        EvidenceLevel::Diagnose => item(Level::Ok, name(), t::EVIDENCE_DIAGNOSE.p(), None),
+        EvidenceLevel::Basic => item(Level::Ok, name(), t::EVIDENCE_BASIC.p(), None),
     }
 }
 
@@ -79,7 +80,7 @@ mod tests {
     }
 
     fn line(configured: EvidenceLevel, live: Option<Option<EvidenceLevelEvent>>, dropin: bool) -> String {
-        let i = item_of(configured, &Seen { live, dropin, in_service: false }, &|_| "LOCAL".into());
+        let i = item_of(configured, &Seen { live, dropin, in_service: false }, &|_| "LOCAL".into()).into_item();
         assert_ne!(i.level, Level::Fail, "the item is never FAIL");
         assert_eq!(i.code, "", "the item is not a readiness code");
         let tag = match i.level {
@@ -136,7 +137,7 @@ mod tests {
         cfg.interfaces = vec![lw_config::IfaceConfig { name: "lo".into(), role: Some(lw_model::IfaceRole::Ethernet) }];
         cfg.router.enabled = false;
         cfg.evidence.level = EvidenceLevel::Diagnose;
-        let ours = |items: Vec<Item>| items.into_iter().find(|i| i.name == NAME).map(|i| (i.level, i.detail));
+        let ours = |items: Vec<crate::Item>| items.into_iter().find(|i| i.name == t::EVIDENCE_NAME.en).map(|i| (i.level, i.detail));
         let by_hand = ours(crate::check(&cfg).await);
         let at_start = ours(crate::check_at_start(&cfg).await);
         let _ = std::fs::remove_dir_all(&dir);

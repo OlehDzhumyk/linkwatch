@@ -105,6 +105,8 @@ pub async fn discover_isp_hop(iface: &str, gateway: IpAddr, timeout: Duration) -
 pub fn read(iface: &str) -> LinkState;            // never panics; missing iface => present=false
 pub fn detect_role(iface: &str) -> IfaceRole;      // /sys/class/net/<if>/wireless or phy80211 => Wifi
 pub fn list_candidates() -> Vec<(String, IfaceRole)>; // physical ifaces, skip lo/docker/veth/br/tun
+
+// crates/lw-sense/src/resolvers.rs
 pub fn resolv_conf_servers() -> Vec<Ipv4Addr>;      // skip 127.0.0.0/8; also read /run/systemd/resolve/resolv.conf
 
 // crates/lw-sense/src/wifi/ — nl80211 over generic netlink, hand-written (libc netlink socket + TLV parsing).

@@ -16,6 +16,7 @@ mod speedtest_flag;
 mod summary;
 mod target_watch;
 mod tick;
+mod trace_task;
 mod wifi_tasks;
 
 pub use frontend::{Frontend, StartFrontend};

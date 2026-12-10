@@ -22,7 +22,8 @@ use tokio::time::{Instant, timeout_at};
 
 const ICMP_ECHO_REPLY: u8 = 0;
 const ICMP_ECHO_REQUEST: u8 = 8;
-const ICMP_TIME_EXCEEDED: u8 = 11;
+pub(super) const ICMP_TIME_EXCEEDED: u8 = 11;
+pub(super) const ICMP_DEST_UNREACH: u8 = 3;
 /// `SO_EE_ORIGIN_ICMP` from `<linux/errqueue.h>`.
 const SO_EE_ORIGIN_ICMP: u8 = 2;
 const TOKEN_LEN: usize = 16;
@@ -77,42 +78,108 @@ pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult {
 /// the router that sent "time exceeded", or `dst` itself on an echo reply.
 /// `None` on timeout or on any socket error (documented best effort).
 pub(super) async fn probe_ttl(iface: &str, dst: Ipv4Addr, ttl: u8, timeout: Duration) -> Option<Ipv4Addr> {
-    use nix::sys::socket::{MsgFlags, recv, setsockopt, sockopt};
+    match echo_detailed(iface, dst, EchoSpec { ttl: Some(ttl), ..EchoSpec::default() }, timeout).await {
+        EchoEnd::Reply { .. } => Some(dst),
+        EchoEnd::Icmp { icmp_type: ICMP_TIME_EXCEEDED, from, .. } => from,
+        _ => None,
+    }
+}
+
+/// How one echo of [`echo_detailed`] is sent.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct EchoSpec {
+    /// The IP TTL; `None`: the system default.
+    pub ttl: Option<u8>,
+    /// The total IPv4 packet size (20 IP + 8 ICMP + payload); `None`: the small echo of [`ping`].
+    pub size: Option<u16>,
+    /// `IP_MTU_DISCOVER = IP_PMTUDISC_PROBE`: "don't fragment" set, the cached path MTU ignored.
+    pub probe_pmtu: bool,
+}
+
+/// What one echo of [`echo_detailed`] got.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum EchoEnd {
+    /// Our echo reply.
+    Reply { rtt: Duration },
+    /// An ICMP error that quotes our echo: time exceeded, unreachable, fragmentation needed.
+    Icmp { from: Option<Ipv4Addr>, icmp_type: u8, code: u8, info: u32, rtt: Duration },
+    /// The host refused the send: the packet is larger than the interface MTU.
+    LocalEmsgsize,
+    /// No answer within the timeout.
+    Timeout,
+    /// A socket error (code of [`err_code`]).
+    Failed(&'static str),
+}
+
+/// `IP_MTU_DISCOVER` of `<linux/in.h>`; nix 0.32 has no option for it, its macro makes one.
+mod pmtu_opt {
+    use nix::{setsockopt_impl, sockopt_impl};
+    sockopt_impl!(IpMtuDiscover, SetOnly, libc::IPPROTO_IP, libc::IP_MTU_DISCOVER, usize);
+}
+
+/// Sends one echo to `dst` through `iface` as `spec` says and waits up to `timeout` for the reply
+/// or an ICMP error from the error queue (`IP_RECVERR` + `MSG_ERRQUEUE`).
+pub(super) async fn echo_detailed(iface: &str, dst: Ipv4Addr, spec: EchoSpec, timeout: Duration) -> EchoEnd {
+    use nix::sys::socket::{setsockopt, sockopt};
     let deadline = Instant::now() + timeout;
-    let sock = open(iface).ok()?;
-    sock.set_ttl_v4(u32::from(ttl.max(1))).ok()?;
-    setsockopt(&sock, sockopt::Ipv4RecvErr, &true).ok()?;
+    let sock = match open(iface) {
+        Ok(s) => s,
+        Err(code) => return EchoEnd::Failed(code),
+    };
+    if let Some(ttl) = spec.ttl
+        && let Err(e) = sock.set_ttl_v4(u32::from(ttl.max(1)))
+    {
+        return EchoEnd::Failed(err_code(&e, "socket_failed"));
+    }
+    if spec.probe_pmtu && setsockopt(&sock, pmtu_opt::IpMtuDiscover, &(libc::IP_PMTUDISC_PROBE as usize)).is_err() {
+        return EchoEnd::Failed("socket_failed");
+    }
+    if setsockopt(&sock, sockopt::Ipv4RecvErr, &true).is_err() {
+        return EchoEnd::Failed("socket_failed");
+    }
     let token = random_bytes();
     let seq = u16::from_be_bytes([token[0], token[1]]);
-    let pkt = echo_request(seq, &token);
+    let pkt = echo_packet(seq, &token, spec.size);
     let to = SockAddr::from(SocketAddr::V4(SocketAddrV4::new(dst, 0)));
-    sock.send_to(&pkt, &to).ok()?;
+    let start = Instant::now();
+    if let Err(e) = sock.send_to(&pkt, &to) {
+        return match e.raw_os_error() {
+            Some(libc::EMSGSIZE) => EchoEnd::LocalEmsgsize,
+            _ => EchoEnd::Failed(err_code(&e, "send_failed")),
+        };
+    }
     // A tokio UdpSocket owns the ping socket safely and gives readiness (incl. EPOLLERR).
     let std_sock: std::net::UdpSocket = sock.into();
-    let afd = tokio::net::UdpSocket::from_std(std_sock).ok()?;
-    let fd = afd.as_raw_fd();
+    let Ok(afd) = tokio::net::UdpSocket::from_std(std_sock) else { return EchoEnd::Failed("socket_failed") };
+    match timeout_at(deadline, wait_answer(&afd, seq, &token, start)).await {
+        Ok(end) => end,
+        Err(_) => EchoEnd::Timeout,
+    }
+}
 
+/// Reads the error queue and the socket until our reply or an ICMP error that quotes our echo.
+async fn wait_answer(afd: &tokio::net::UdpSocket, seq: u16, token: &[u8; TOKEN_LEN], start: Instant) -> EchoEnd {
+    use nix::sys::socket::{MsgFlags, recv};
+    let fd = afd.as_raw_fd();
     let mut buf = [0u8; 256];
     loop {
-        timeout_at(deadline, afd.ready(Interest::READABLE | Interest::ERROR)).await.ok()?.ok()?;
+        if afd.ready(Interest::READABLE | Interest::ERROR).await.is_err() {
+            return EchoEnd::Failed("recv_failed");
+        }
         // Error queue first: a pending error would also fail a plain recv.
         while let Some(msg) = recv_errqueue(fd) {
             let quoted_seq = msg.data.get(6..8).map(|b| u16::from_be_bytes([b[0], b[1]]));
-            let ours = quoted_seq.is_none_or(|s| s == seq);
-            if ours
-                && msg.origin == SO_EE_ORIGIN_ICMP
-                && msg.icmp_type == ICMP_TIME_EXCEEDED
-                && let Some(a) = msg.offender
-            {
-                return Some(a);
+            if quoted_seq.is_none_or(|s| s == seq) && msg.origin == SO_EE_ORIGIN_ICMP {
+                let (from, icmp_type, code, info) = (msg.offender, msg.icmp_type, msg.code, msg.info);
+                return EchoEnd::Icmp { from, icmp_type, code, info, rtt: start.elapsed() };
             }
         }
         // Bounded: a socket that keeps returning errors must not spin this task.
         for _ in 0..64 {
             match recv(fd, &mut buf, MsgFlags::MSG_DONTWAIT) {
                 Ok(n) => {
-                    if is_our_reply(&buf[..n.min(buf.len())], seq, &token) {
-                        return Some(dst);
+                    if is_our_reply(&buf[..n.min(buf.len())], seq, token) {
+                        return EchoEnd::Reply { rtt: start.elapsed() };
                     }
                 }
                 Err(nix::errno::Errno::EAGAIN) => break,
@@ -131,6 +198,25 @@ fn open(iface: &str) -> Result<Socket, &'static str> {
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
     s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
     Ok(s)
+}
+
+/// IPv4 header bytes before the ICMP header of a total packet size.
+const IP_HDR_LEN: usize = 20;
+
+/// An echo request of `size` total bytes (IP header included), padded with zeros after the token;
+/// `None` or a size below the small echo gives the small echo.
+fn echo_packet(seq: u16, token: &[u8; TOKEN_LEN], size: Option<u16>) -> Vec<u8> {
+    let small = echo_request(seq, token);
+    let len = size.map_or(0, |s| usize::from(s).saturating_sub(IP_HDR_LEN));
+    if len <= small.len() {
+        return small.to_vec();
+    }
+    let mut p = vec![0u8; len];
+    p[..small.len()].copy_from_slice(&small);
+    p[2..4].copy_from_slice(&[0, 0]);
+    let c = checksum(&p);
+    p[2..4].copy_from_slice(&c.to_be_bytes());
+    p
 }
 
 /// Echo request: header (identifier left 0, the kernel sets it) + token.
@@ -175,6 +261,9 @@ fn is_our_reply(pkt: &[u8], seq: u16, token: &[u8; TOKEN_LEN]) -> bool {
 struct ErrQueueMsg {
     origin: u8,
     icmp_type: u8,
+    code: u8,
+    /// `ee_info`: the next-hop MTU of a "fragmentation needed".
+    info: u32,
     offender: Option<Ipv4Addr>,
     /// Quoted original datagram (our ICMP header + payload).
     data: Vec<u8>,
@@ -193,11 +282,11 @@ fn recv_errqueue(fd: std::os::fd::RawFd) -> Option<ErrQueueMsg> {
         if let ControlMessageOwned::Ipv4RecvErr(ee, addr) = c {
             let offender =
                 addr.filter(|a| i32::from(a.sin_family) == libc::AF_INET).map(|a| Ipv4Addr::from(u32::from_be(a.sin_addr.s_addr)));
-            found = Some((ee.ee_origin, ee.ee_type, offender));
+            found = Some((ee.ee_origin, ee.ee_type, ee.ee_code, ee.ee_info, offender));
         }
     }
-    let (origin, icmp_type, offender) = found?;
-    Some(ErrQueueMsg { origin, icmp_type, offender, data: data[..n.min(256)].to_vec() })
+    let (origin, icmp_type, code, info, offender) = found?;
+    Some(ErrQueueMsg { origin, icmp_type, code, info, offender, data: data[..n.min(256)].to_vec() })
 }
 
 #[cfg(test)]
