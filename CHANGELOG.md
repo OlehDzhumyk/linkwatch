@@ -159,6 +159,9 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- Fixed: the systemd watchdog is fed every 5 s, apart from `heartbeat_s`; `heartbeat_s` 40 or 60 no longer makes a restart loop (task 0497).
+- Fixed: a clock step of more than one day (forward or back) closes the day file of the step without compressing it, writes one note, and goes on in today's file; the next start compresses that file and does not continue it. The writer never appends to a day file while its gzip runs: it waits up to 10 s for the gzip and then writes a new plain file next to the .gz; if the gzip takes longer, the records of that file are counted in a DroppedRecords event until the gzip ends (task 0497).
+- Changed: meta.json stores the config with `web.token`, `alerts.bearer_token`, `alerts.webhook_url` and `router.nvd_api_key` as `<hidden>`. Sessions recorded before this version keep the values in clear text in their meta.json (task 0497).
 - Fixed: a host suspend explains at most 30 s of an outage after resume; Wi-Fi power save explains a drop only when it was on at that drop; another path counts as failing too only when it failed for half of the outage; the headline layer counts network incidents, as the incident counts do (task 0496, arch review A f1-f4).
 - Fixed: the web UI listener holds at most 64 connections and closes a connection that sends no full request header within 10 s (also an idle kept-alive one), so a LAN peer can no longer take the file descriptors of the measuring process; the service unit sets `LimitNOFILE=4096`; a probe that gets EMFILE/ENFILE records `fd_limit` (IPv6: not loss).
 - Web UI: a stale sign-in cookie no longer counts toward the wrong-token limit on the sign-in page, its style and script, and the sign-in form. A browser with an old cookie always gets the sign-in form, and each typo counts once (task 0494).
