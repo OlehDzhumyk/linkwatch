@@ -5,7 +5,7 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Canary health mark, live part (task 0461):** the run records each finished start check as `EventKind::Readiness` (next to `Start` when the check already ended); the outage alert has the canary mark of the outage (readiness, a host alert near it, a host stall): not healthy blames no network, in EN and UK; `AlertEntry.canary` and `StatusResponse.canary` (new type `DailyCanary`); the daily summary carries `readiness`, so a day built after retention deleted the start of the run keeps its mark. Not wired yet: the binary passes no readiness, so the live mark stays `unknown` until the start check gives its level out.
+- **Canary health mark, live part (task 0461):** the run records each finished start check as `EventKind::Readiness` (next to `Start` when the check already ended); the outage alert has the canary mark of the outage (readiness, a host alert near it, a host stall): not healthy blames no network, in EN and UK; `AlertEntry.canary` and `StatusResponse.canary` (new type `DailyCanary`); the daily summary carries `readiness`, so a day built after retention deleted the start of the run keeps its mark. `linkwatch run` passes the level of the start check to the run; the session loader fills `Report.readiness` (the worst level of the runs in the report; a run without a level is unknown).
 - **Evidence levels (task 0431):** `[evidence] level = "basic" | "diagnose"` and the command
   `linkwatch level` (`diagnose` writes the key and a unit drop-in for the journal group; `deep
   --hours N`, 1 to 72, sets more Wi-Fi, survey and host samples for a limited time without a new

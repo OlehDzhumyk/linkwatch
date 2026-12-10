@@ -59,9 +59,11 @@ Full CI on the CI host; local golden check (coordinator).
 - f8: UK `observer_polluted` repeats "в цьому сеансі" in one line.
 - `dist`.
 
-## 0461 open backend items (blocked: files outside the w76 list)
+## 0461 backend items 1 and 4 (done after the owner added the 2 files)
 
-- `src/cli/start_check.rs`: give the level of each finished check out (a `watch::Sender`), so
-  `src/main.rs` can pass `RunOpts::readiness`. Until then production writes no readiness.
-- `crates/lw-session/src/acc.rs`: a `Runs` scan next to `Kept`, so `load`, `LiveSession` and the
-  web all fill `Report.readiness` (one place; `lib.rs::load` alone would make the surfaces differ).
+- `src/cli/start_check.rs` gives the level of each finished run (`Started::readiness`, a
+  `watch::Receiver`); `src/main.rs` passes it as `RunOpts::readiness`.
+- `crates/lw-session/src/acc.rs` keeps a `Runs` scan, so `load`, `LiveSession` and the web fill
+  `Report.readiness` in one place. Decision: the report value is the worst level of the runs that
+  hold a time of the report (`Runs::over`): `NO-GO` in any run is `NO-GO`; else a run without a
+  level makes it unknown; a windowed load that did not read the `Start` of its first run is unknown.
