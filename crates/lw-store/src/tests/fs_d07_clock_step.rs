@@ -207,3 +207,115 @@ async fn fs_d07_a_clock_step_back_and_return_writes_every_line_to_todays_file() 
     assert_eq!(samples.lines().count(), 3, "the samples of today are not in today's file");
     assert_eq!(calls.load(Ordering::SeqCst), 0, "a day file was compressed during the run");
 }
+
+/// The samples on disk (plain and gz) of the day `day`, as `YYYY-MM-DD`.
+fn samples_of(dir: &Path, day: &str) -> usize {
+    read::iter(dir, Stream::Samples).filter(|e| e.ts.date_naive().to_string() == day).count()
+}
+
+/// Review 0497 r2 f1: a start with a past clock (dead RTC battery, no saved clock) found the real
+/// today's files a step ahead and queued their gzip at open. The clock correction then sent the
+/// rest of the day into the file under gzip: the gzip removed it, every later line was lost.
+#[tokio::test]
+async fn fs_d07_a_start_with_a_past_clock_keeps_every_line_of_today() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    let clock = TestClock::at(t(2026, 3, 1, 10, 0, 0));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live.clone(), hooks(clock.clone())).await.unwrap();
+    h.send(sample());
+    h.send(note("first run"));
+    wait_note(&mut feed, "first run").await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    clock.set(t(2026, 1, 30, 10, 0, 0)); // the next start has a past clock
+    let (held_tx, mut held) = mpsc::unbounded_channel();
+    let (release, gate) = std::sync::mpsc::channel::<()>();
+    let hk = Hooks { compress: holding_compressor(held_tx, gate, Arc::new(AtomicUsize::new(0))), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
+    let under_gzip = tokio::time::timeout(Duration::from_secs(5), held.recv()).await.expect("no gzip at open");
+    assert!(under_gzip.is_some_and(|p| p.to_string_lossy().contains("20260301")));
+
+    clock.set(t(2026, 3, 1, 10, 0, 30)); // NTP corrects the clock
+    h.send(sample());
+    h.send(note("corrected"));
+    // The writer waits for the gzip now; before the fix it wrote at once.
+    let _ = tokio::time::timeout(Duration::from_secs(1), wait_note(&mut feed, "corrected")).await;
+    drop(release);
+    h.send(sample());
+    h.send(note("later"));
+    let last = wait_note(&mut feed, "later").await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    assert_eq!(all_seqs(&dir), (0..=last).collect::<Vec<_>>(), "a line was lost or doubled");
+    assert_eq!(samples_of(&dir, "2026-03-01"), 3, "the samples of today are not all on disk");
+}
+
+/// Review 0497 r2 f2: midnight queues the gzip of the day D; a step back closes D+1, and a return
+/// to D inside the gzip opened the file under gzip.
+#[tokio::test]
+async fn fs_d07_a_return_to_a_day_under_gzip_loses_no_line() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    let clock = TestClock::at(t(2026, 3, 1, 23, 59, 58));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (held_tx, mut held) = mpsc::unbounded_channel();
+    let (release, gate) = std::sync::mpsc::channel::<()>();
+    let hk = Hooks { compress: holding_compressor(held_tx, gate, Arc::new(AtomicUsize::new(0))), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
+    h.send(note("day"));
+    wait_note(&mut feed, "day").await;
+    clock.set(t(2026, 3, 2, 0, 0, 1));
+    h.send(note("midnight"));
+    wait_note(&mut feed, "midnight").await;
+    tokio::time::timeout(Duration::from_secs(5), held.recv()).await.expect("no gzip at midnight");
+
+    clock.set(t(2026, 1, 30, 0, 0, 2)); // 30 days back
+    h.send(note("back"));
+    wait_note(&mut feed, "back").await;
+    clock.set(t(2026, 3, 1, 23, 59, 59)); // a wrong correction lands on the day under gzip
+    h.send(note("return"));
+    let _ = tokio::time::timeout(Duration::from_secs(1), wait_note(&mut feed, "return")).await;
+    drop(release);
+    h.send(note("later"));
+    let last = wait_note(&mut feed, "later").await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    assert_eq!(all_seqs(&dir), (0..=last).collect::<Vec<_>>(), "a line was lost or doubled");
+}
+
+/// Review 0497 r2 f3: a record stamped before the clock came back (a step ahead of the clock)
+/// goes to today's file; it does not open the future day again and make a second step note.
+#[tokio::test]
+async fn fs_d07_a_record_stamped_before_the_return_goes_to_today() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    let clock = TestClock::at(t(2026, 1, 2, 10, 0, 0));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hooks(clock.clone())).await.unwrap();
+    h.send(note("before"));
+    wait_note(&mut feed, "before").await;
+    clock.set(t(2026, 2, 1, 10, 0, 0));
+    h.send(note("ahead"));
+    wait_note(&mut feed, "ahead").await;
+    clock.set(t(2026, 1, 2, 10, 1, 0));
+    h.send(note("back"));
+    wait_note(&mut feed, "back").await;
+
+    // A sender stamps a record while the clock is ahead once more; the writer sees it after the
+    // clock is back (no await between: the writer task cannot run in between).
+    clock.set(t(2026, 2, 1, 10, 1, 1));
+    h.send(note("late"));
+    clock.set(t(2026, 1, 2, 10, 1, 2));
+    h.send(note("after"));
+    wait_note(&mut feed, "after").await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    let today = fs::read_to_string(dir.join("events-20260102.jsonl")).unwrap();
+    assert!(today.contains("late") && today.contains("after"), "the late record is not in today's file");
+    let steps = notes(&dir).iter().filter(|n| n.starts_with("clock stepped back")).count();
+    assert_eq!(steps, 1, "{:?}", notes(&dir));
+}
