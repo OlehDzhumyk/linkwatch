@@ -143,7 +143,8 @@ mod tests {
             stop_tx.send(true).unwrap();
             changed.expect("a change of the carrier counter")
         };
-        let (done, changed) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop, &AtomicU64::new(0)), observe);
+        let none_dropped = AtomicU64::new(0);
+        let (done, changed) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop, &none_dropped), observe);
         done.unwrap();
         assert_eq!(changed.links[0].carrier_changes, Some(2));
         handle.close(serde_json::Value::Null).await.unwrap();
@@ -196,7 +197,8 @@ mod tests {
             stop_tx.send(true).unwrap();
             first
         };
-        let (done, first) = tokio::join!(record(reads, Duration::from_millis(20), &handle, stop, &AtomicU64::new(0)), observe);
+        let none_dropped = AtomicU64::new(0);
+        let (done, first) = tokio::join!(record(reads, Duration::from_millis(20), &handle, stop, &none_dropped), observe);
         done.unwrap();
         assert_eq!(first, RunCounters { not_seen: vec!["read_timeout".into()], ..Default::default() });
         drop(release);
