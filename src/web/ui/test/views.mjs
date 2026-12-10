@@ -14,6 +14,7 @@ import { checkKeptFrom } from "./kept_from.mjs";
 import { checkCanaryMark } from "./canary.mjs";
 import { checkCanaryLive } from "./canary_live.mjs";
 import { checkReportPaths } from "./report_paths.mjs";
+import { checkReportCoverage } from "./report_coverage.mjs";
 import { runScenarioF } from "./scenarios_f.mjs";
 import { checkEventKinds } from "./event_kinds.mjs";
 
@@ -539,6 +540,7 @@ export async function runViewTests(root, fail) {
   checkCanaryMark(ui, emptyReport, fail);
   await checkCanaryLive(ui, liveStatus, emptyReport, fail);
   checkReportPaths(ui, emptyReport, fail);
+  checkReportCoverage(ui, emptyReport, fail);
   checkClock(ui, fail);
   await checkOutageAlert(ui, fail);
   await runScenarioF(ui, liveStatus, emptyReport, fail);

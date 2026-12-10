@@ -81,6 +81,8 @@ export function renderSessionList(): void {
     if (s.availability_pct !== null) {
       const a = availTone(s.availability_pct);
       facts.push(el("span", { class: a === "bad" ? "pill small bad" : "muted", text: s.availability_pct.toFixed(2) + "%" }));
+      // Task 0470: the server sends the measured share only when a minute or more was not measured.
+      if (s.measured_pct !== undefined) facts.push(el("span", { class: "muted", text: t("cov.of_time", { pct: s.measured_pct }), title: t("cov.tip") }));
     }
     const title = s.label || (s.point ? pointLabel(s.point) : s.id);
     const sub = [s.label && s.point ? pointLabel(s.point) : null, fmtTime(s.started), s.duration_s !== null ? fmtDur(s.duration_s) : null]

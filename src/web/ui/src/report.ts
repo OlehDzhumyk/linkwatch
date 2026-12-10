@@ -45,6 +45,22 @@ function measured(ifaces: readonly ReportIface[]): ReportIface[] {
   return ifaces.filter((i) => i.ticks > 0);
 }
 
+/** "measured N% of the time" for a path that did not measure at least a minute (task 0470); the
+ * server decides when (`coverage_note_pct`), the page only formats it. */
+function coverageSub(i: ReportIface | null): string | null {
+  const pct = i?.coverage_note_pct;
+  return pct === null || pct === undefined ? null : t("cov.of_time", { pct });
+}
+
+/** The parts of the time of a path, for the hint of the availability tile: what was measured and
+ * why the rest was not, then what availability counts. */
+function coverageHint(i: ReportIface): string {
+  const c = i.coverage;
+  const parts: [MsgKey, number][] = [["cov.measured", c.measured_s], ["cov.no_link", c.no_link_s], ["cov.no_result", c.no_result_s],
+    ["cov.observer", c.observer_s], ["cov.no_data", c.no_data_s]];
+  return i.iface + ": " + parts.map(([k, v]) => t(k) + " " + fmtDur(v)).join(" · ") + ". " + t("cov.tip");
+}
+
 /** The path that sets the headline numbers: the measured one with the lowest availability. */
 function worstIface(ifaces: readonly ReportIface[]): ReportIface | null {
   return measured(ifaces).sort((a, b) => a.availability_pct - b.availability_pct)[0] ?? null;
@@ -131,7 +147,8 @@ function renderKpis(rep: ReportResponse): void {
   ].filter(Boolean).join(" · ") || null;
   const cards = [
     kpi(t("report.avail"), "availability", net ? net.availability_pct.toFixed(2) : "–", net ? "%" : "",
-      net && measured(rep.ifaces).length > 1 ? t("report.worst_path", { iface: net.iface }) : null, availTone(net?.availability_pct) ?? "", scrollTo("h-timeline")),
+      [net && measured(rep.ifaces).length > 1 ? t("report.worst_path", { iface: net.iface }) : null, coverageSub(net)].filter(Boolean).join(" · ") || null,
+      availTone(net?.availability_pct) ?? "", scrollTo("h-timeline")),
     kpi(t("report.net_inc"), "micro_drops", String(rep.network_incidents), "",
       micro ? t("report.micro_n", { n: micro }) : null, incidentsTone(rep.network_incidents, micro) ?? "", scrollTo("h-incidents")),
     kpi(t("report.gw_med"), "router_rtt", net?.gw_rtt_med !== null && net?.gw_rtt_med !== undefined ? ms(net.gw_rtt_med) : "–", "", null, ""),
@@ -163,6 +180,7 @@ function renderKpis(rep: ReportResponse): void {
     cards.push(kpi(t("report.wan_med"), "wan_traffic", rep.router.wan_rx_mbps_med.toFixed(1), "Mbit/s",
       rep.router.wan_rx_mbps_p95 !== null ? t("report.p95", { v: rep.router.wan_rx_mbps_p95.toFixed(1) }) : null, ""));
   }
+  if (net && coverageSub(net) && cards[0]) cards[0].title = coverageHint(net);
   box.replaceChildren(...cards);
 }
 
