@@ -61,8 +61,8 @@ Two goals for every row:
 | C2 | ICMP to the router deprioritised under load | not an outage when internet answers | tested |
 | C3 | Late replies after timeout | counted as loss, never matched to the next probe | tested (icmp) |
 | C4 | Probe interval longer than a drop (light profile) | report states time resolution per session (`tick_s` from meta) | tested (analyze) |
-| C5 | Many probes per second disturb a weak link | probe rate per profile; bytes counted in rx/tx deltas | handled (byte deltas have `fs_c05`; the probe rate has no test) |
-| C6 | ISP first hop changes (re-routing) | rediscovery, note event | handled |
+| C5 | Many probes per second disturb a weak link | probe rate per profile; bytes counted in rx/tx deltas | tested (run, tick) |
+| C6 | ISP first hop changes (re-routing) | rediscovery, note event | tested (run) |
 | C7 | DNS cached by a local stub resolver | query servers directly, not 127.0.0.53 | tested (`resolvers`) |
 | C8 | Speed test server slow or down | fallback URL, error recorded, not an outage | tested (speed) |
 
@@ -95,9 +95,9 @@ Two goals for every row:
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
 | F1 | UI reachable by everyone on the LAN | read-only; local-only default (127.0.0.1), optional `web.token`, Host check & CSP | tested (web) |
-| F2 | Hostile SSID text (`<script>` etc.) | rendered as text only (`textContent`, never `innerHTML`) | handled (textContent rule) |
+| F2 | Hostile SSID text (`<script>` etc.) | rendered as text only (`textContent`, never `innerHTML`) | tested (web) |
 | F3 | Path traversal via session id | ids validated against `[A-Za-z0-9_.-]` and existing `meta.json` | tested (web) |
-| F4 | Many SSE clients / slow clients | bounded, slow clients dropped | handled |
+| F4 | Many SSE clients / slow clients | bounded (16 streams, then 503); a slow client skips records (`event: lagged`), the others keep their feed | tested (web) |
 | F5 | SSE live stream disconnects or stalls | Header connection dot switches to reconnecting with exponential backoff; stale-data badge shown after 2× refresh interval (60 s) without fresh data | handled |
 | F6 | Report / compare / history API fails (500 / 401 / 429) | Inline error banner with retry button or clear auth/rate-limit message; UI never stays stuck on loading | handled |
 | F7 | Narrow phone screen (390 px) & live EN ↔ UK language switching | Zero horizontal overflow (`scrollWidth === innerWidth`), dynamic panels & open selections re-render in place without losing state | handled |

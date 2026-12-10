@@ -36,6 +36,8 @@ alerts = ["lw-notify/alerts"]
 lw-session = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
+# The paused clock of the C5 probe rate test (task 0152).
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

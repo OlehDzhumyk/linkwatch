@@ -112,27 +112,7 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
                 }
             }
         }
-        // `discover_isp_hop` returns only hops that answered echo; a silent or
-        // private (second NAT) hop is logged there. The hop counts as known only after it
-        // answers in the tick loop (`tick/hop.rs`), also when it is set in the config.
-        let prev = ctx.isp().addr();
-        if let Some(h) = found
-            && prev != Some(h)
-        {
-            info!(hop = %h, "ISP first hop");
-            // The analyzer reads this note as the change of the hop (`analyze::hop`).
-            ctx.emit(EventKind::Note { text: crate::analyze::hop::change_note(h, prev) });
-            // A new address resets "known": it must answer in the tick loop first.
-            ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).set(h);
-            ctx.update_fingerprint(|fp| {
-                if fp.isp_hop != Some(h) {
-                    fp.isp_hop = Some(h);
-                    true
-                } else {
-                    false
-                }
-            });
-        }
+        take_isp_hop(&ctx, found);
         // Retry soon while unknown (with backoff), rarely once found.
         let wait = if ctx.isp().addr().is_some() {
             miss_wait = ISP_RETRY_MIN_S;
@@ -145,6 +125,32 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
         if sleep_or_stop(&mut rx, Duration::from_secs(wait)).await {
             return Ok(());
         }
+    }
+}
+
+/// Takes the result `found` of one ISP hop discovery. A new address gives the note, the hop and the
+/// fingerprint; the same address again, or no address (discovery failed), changes nothing.
+fn take_isp_hop(ctx: &Ctx, found: Option<Ipv4Addr>) {
+    // `discover_isp_hop` returns only hops that answered echo; a silent or
+    // private (second NAT) hop is logged there. The hop counts as known only after it
+    // answers in the tick loop (`tick/hop.rs`), also when it is set in the config.
+    let prev = ctx.isp().addr();
+    if let Some(h) = found
+        && prev != Some(h)
+    {
+        info!(hop = %h, "ISP first hop");
+        // The analyzer reads this note as the change of the hop (`analyze::hop`).
+        ctx.emit(EventKind::Note { text: crate::analyze::hop::change_note(h, prev) });
+        // A new address resets "known": it must answer in the tick loop first.
+        ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).set(h);
+        ctx.update_fingerprint(|fp| {
+            if fp.isp_hop != Some(h) {
+                fp.isp_hop = Some(h);
+                true
+            } else {
+                false
+            }
+        });
     }
 }
 
@@ -226,3 +232,7 @@ mod fs_b11_security_loop;
 #[cfg(test)]
 #[path = "tests/fs_e02_watchdog.rs"]
 mod fs_e02_watchdog;
+
+#[cfg(test)]
+#[path = "tests/fs_c06_isp_hop.rs"]
+mod fs_c06_isp_hop;
