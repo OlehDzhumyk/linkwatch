@@ -159,6 +159,7 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- Fixed: a path that joins another network (another subnet or SSID) no longer makes a high "rogue_gateway" security alert and urgent push before the session splits; a new gateway or DHCP server on the same subnet still alerts high; the support pack flags a rogue DHCP server only when the DHCP server changed (a default gateway change no longer says "do not file an ISP ticket"); one gateway IP with two MACs on two paths is now medium, as a Wi-Fi repeater can cause it (task 0498).
 - Fixed: the systemd watchdog is fed every 5 s, apart from `heartbeat_s`; `heartbeat_s` 40 or 60 no longer makes a restart loop (task 0497).
 - Fixed: a clock step of more than one day (forward or back) closes the day file of the step without compressing it, writes one note, and goes on in today's file; the next start compresses that file and does not continue it. The writer never appends to a day file while its gzip runs: it waits up to 10 s for the gzip and then writes a new plain file next to the .gz; if the gzip takes longer, the records of that file are counted in a DroppedRecords event until the gzip ends (task 0497).
 - Changed: meta.json stores the config with `web.token`, `alerts.bearer_token`, `alerts.webhook_url` and `router.nvd_api_key` as `<hidden>`. Sessions recorded before this version keep the values in clear text in their meta.json (task 0497).
