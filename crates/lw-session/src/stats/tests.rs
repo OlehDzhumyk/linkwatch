@@ -139,3 +139,26 @@ fn the_digest_is_short_and_holds_numbers_of_the_stats_only() {
     assert!(uk.body.contains("wlo1: доступність 98.00%") && uk.body.contains("Обривів: 28"), "{}", uk.body);
     assert!(!uk.body.contains("http") && !en.body.contains("http"), "no web link");
 }
+
+/// Task 0487 (quality review should 2): a day with more outages than its summary lists
+/// (`outages_more`) adds no seconds of the others, so the API and the digest say "at least".
+#[test]
+fn a_day_with_more_outages_than_listed_marks_network_downtime_as_a_lower_bound() {
+    let mut busy = summary(d(2026, 3, 2), 600.0, healthy());
+    busy.outages_more = 3;
+    let days = vec![summary(d(2026, 3, 1), 300.0, healthy()), busy];
+    let all = Summaries { days, newer: 0 };
+    let api = |s: &Stats| serde_json::to_value(s).unwrap()["blame"]["network_s_lower_bound"].clone();
+    let s = stats(&all, Period::Week, d(2026, 3, 2));
+    assert_eq!(s.blame.network_s, 900.0);
+    assert_eq!(api(&s), serde_json::Value::Bool(true), "the API marks the sum");
+    let en = digest::digest(&s, lw_core::verdict::text::Lang::En).body;
+    assert!(en.contains("Network downtime: at least 900 s"), "{en}");
+    let uk = digest::digest(&s, lw_core::verdict::text::Lang::Uk).body;
+    assert!(uk.contains("Простій мережі: щонайменше 900 с"), "{uk}");
+
+    let s = stats(&all, Period::Day, d(2026, 3, 1));
+    assert_eq!(api(&s), serde_json::Value::Bool(false), "a day with every outage listed");
+    let en = digest::digest(&s, lw_core::verdict::text::Lang::En).body;
+    assert!(en.contains("Network downtime: 300 s.") && !en.contains("at least"), "{en}");
+}
