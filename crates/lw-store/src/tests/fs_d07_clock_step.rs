@@ -5,6 +5,7 @@
 //! today's file; a reopen does not continue it. fs_d07 (a 2 s step back) stays as it is.
 
 use super::*;
+use std::sync::atomic::AtomicUsize;
 
 /// The notes in the order the writer wrote them (seq); the reader gives time order, and the
 /// lines of the step forward have the later time.
@@ -129,4 +130,74 @@ async fn fs_d07_midnight_is_not_a_clock_step() {
     let dir = d.path().join("s");
     assert_eq!(notes(&dir), ["late", "next", "stays"]);
     assert!(fs::read_to_string(dir.join("events-20260203.jsonl")).unwrap().contains("stays"));
+}
+
+/// Reads the feed until the note `text` arrives; gives its seq.
+async fn wait_note(feed: &mut broadcast::Receiver<Arc<Envelope>>, text: &str) -> u64 {
+    loop {
+        let e = tokio::time::timeout(Duration::from_secs(5), feed.recv()).await.expect("feed timeout").expect("feed closed");
+        if matches!(&e.rec, Record::Event(EventKind::Note { text: t }) if t == text) {
+            return e.seq;
+        }
+    }
+}
+
+/// A compressor that counts its calls and holds the first one complete, before the rename,
+/// until the test drops the sender of `gate`.
+fn holding_compressor(held: mpsc::UnboundedSender<PathBuf>, gate: std::sync::mpsc::Receiver<()>, calls: Arc<AtomicUsize>) -> CompressFn {
+    let gate = Mutex::new(gate);
+    Arc::new(move |path| {
+        let first = calls.fetch_add(1, Ordering::SeqCst) == 0;
+        compress::compress_observed(path, &|at| {
+            if first && at == compress::Stage::Written {
+                let _ = held.send(path.to_path_buf());
+                let _ = gate.lock().unwrap().recv();
+            }
+        })
+    })
+}
+
+/// Review 0497 r1 f1, the mirror case: a correct clock steps back 30 days (a typo in `date -s`)
+/// and returns a few seconds later. The day file of today was compressed at the step, and the
+/// return wrote into the file under compression: the compression then removed it, and every
+/// later line of the day went to a removed file. Now no step file is compressed in this run.
+#[tokio::test]
+async fn fs_d07_a_clock_step_back_and_return_writes_every_line_to_todays_file() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    let clock = TestClock::at(t(2026, 3, 1, 10, 0, 0));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (held_tx, mut held) = mpsc::unbounded_channel();
+    let (release, gate) = std::sync::mpsc::channel::<()>();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let hk = Hooks { compress: holding_compressor(held_tx, gate, calls.clone()), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
+    h.send(sample());
+    h.send(note("before"));
+    wait_note(&mut feed, "before").await;
+
+    clock.set(t(2026, 1, 30, 10, 0, 0)); // 30 days back
+    h.send(sample());
+    h.send(note("back"));
+    wait_note(&mut feed, "back").await;
+    // A compression of a day file that started at the step holds before its end now.
+    let _ = tokio::time::timeout(Duration::from_secs(2), held.recv()).await;
+
+    clock.set(t(2026, 3, 1, 10, 0, 5));
+    h.send(sample());
+    h.send(note("after"));
+    wait_note(&mut feed, "after").await;
+    drop(release);
+    h.send(sample());
+    h.send(note("later"));
+    let last = wait_note(&mut feed, "later").await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    assert_eq!(all_seqs(&dir), (0..=last).collect::<Vec<_>>(), "a line was lost or doubled");
+    let events = fs::read_to_string(dir.join("events-20260301.jsonl")).unwrap_or_default();
+    assert!(events.contains("after") && events.contains("later"), "the lines after the return are not in today's file");
+    let samples = fs::read_to_string(dir.join("samples-20260301.jsonl")).unwrap_or_default();
+    assert_eq!(samples.lines().count(), 3, "the samples of today are not in today's file");
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "a day file was compressed during the run");
 }
