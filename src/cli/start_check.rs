@@ -8,6 +8,7 @@ mod recheck;
 use lw_check::readiness::{self, Readiness, ReadyLevel};
 use lw_check::{self as check, Item, Level};
 use lw_config::Config;
+use lw_model::StartReadiness;
 use lw_web as web;
 use std::future::Future;
 use std::pin::Pin;
@@ -28,12 +29,14 @@ pub(crate) struct Runner {
     check: CheckFn,
     limit: Duration,
     state: Arc<watch::Sender<web::CheckRun>>,
+    /// The readiness level of the newest finished run, for the run (task 0461).
+    level: Arc<watch::Sender<Option<StartReadiness>>>,
 }
 
 impl Runner {
     pub(crate) fn new(cfg: &Config, check: CheckFn, limit: Duration) -> Self {
         let state = watch::Sender::new(web::CheckRun { phase: web::StartCheckPhase::Running, check: None, busy: false });
-        Self { cfg: Arc::new(cfg.clone()), check, limit, state: Arc::new(state) }
+        Self { cfg: Arc::new(cfg.clone()), check, limit, state: Arc::new(state), level: Arc::new(watch::Sender::new(None)) }
     }
 
     /// Starts one run in the background. False while a run goes on.
@@ -82,6 +85,11 @@ impl Runner {
         let check = Some(web_check(&items, &ready));
         self.state.send_modify(|r| (r.phase, r.check) = (web::StartCheckPhase::Done, check));
         check::path_may_come_up(&items)
+    }
+
+    /// What the run gets (`RunOpts::readiness`, task 0461): the level of each finished run.
+    pub(crate) fn readiness(&self) -> lw_run::ReadinessFeed {
+        self.level.subscribe()
     }
 
     /// What the web server gets: the results, and the way to start a new run.

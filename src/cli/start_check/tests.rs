@@ -3,7 +3,7 @@ use crate::cli::test_log::Log;
 use crate::cli::wire::web_frontend_with;
 use lw_check::readiness::ReadyItem;
 use lw_config::IfaceConfig;
-use lw_model::{IfaceRole, Record};
+use lw_model::{EventKind, IfaceRole, Record};
 use lw_run::{Frontend, RunOpts, StartFrontend};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
@@ -115,6 +115,55 @@ async fn a_no_go_start_check_never_stops_the_run() {
     let held = log.holds("start check: NO-GO; top action: set the ping_group_range sysctl", PATIENCE).await;
     assert!(held, "the log never got the line: {}", log.text());
     assert!(!monitor.is_finished(), "the monitor ended");
+    monitor.abort();
+}
+
+/// Task 0461: the level of the start check reaches the run (`RunOpts::readiness`, as `main.rs`
+/// gives it): the run writes a `Readiness` event, and the live canary mark is "not healthy",
+/// never "unknown".
+#[tokio::test]
+async fn a_no_go_start_check_is_recorded_by_the_run_and_marks_the_canary() {
+    let data = tempfile::tempdir().unwrap();
+    let cfg = loopback_config(data.path());
+    let (check, _) = fake(vec![|| vec![icmp_fail()]]);
+    let runner = Runner::new(&cfg, check, PATIENCE);
+    let (live_tx, live_rx) = oneshot::channel();
+    let frontend: StartFrontend = Box::new(move |f: Frontend| {
+        let _ = live_tx.send(f.live.clone());
+        let mut stop = f.stop;
+        tokio::spawn(async move {
+            let _ = stop.wait_for(|s| *s).await;
+        })
+    });
+    let opts = RunOpts { readiness: Some(runner.readiness()), ..RunOpts::default() };
+    let monitor = tokio::spawn(lw_run::run(cfg, opts, Some(frontend)));
+    let live = live_rx.await.unwrap();
+    let mut feed = live.feed.subscribe();
+    runner.start();
+
+    let event = async {
+        loop {
+            match feed.recv().await {
+                Ok(env) if matches!(env.rec, Record::Event(EventKind::Readiness { .. })) => return env,
+                Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => panic!("the monitor stopped"),
+            }
+        }
+    };
+    let env = tokio::time::timeout(PATIENCE, event).await.expect("the run writes no readiness event");
+    assert!(matches!(env.rec, Record::Event(EventKind::Readiness { level: StartReadiness::NoGo })), "{:?}", env.rec);
+
+    let want = Some((false, Some("readiness_no_go".to_string())));
+    let marked = async {
+        loop {
+            next_sample(&mut feed).await;
+            if live.read(|s| s.canary.clone()).map(|c| (c.healthy, c.reason)) == want {
+                return;
+            }
+        }
+    };
+    let held = tokio::time::timeout(PATIENCE, marked).await;
+    assert!(held.is_ok(), "the live mark stays {:?}", live.read(|s| s.canary.clone()));
     monitor.abort();
 }
 

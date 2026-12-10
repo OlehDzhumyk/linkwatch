@@ -68,3 +68,45 @@ fn the_carried_level_holds_only_before_the_first_start_read() {
     r.prepend(vec![(t(-10), Mark::Start)]);
     assert_eq!(r.at(t(500)), None, "a start read in an earlier day ends the carried level");
 }
+
+/// A session folder: a good Wi-Fi sample every 10 s for 10 min from `t(0)`, and the `events`.
+fn folder(data: &std::path::Path, name: &str, events: &[Envelope]) -> std::path::PathBuf {
+    use crate::model::{IfaceRole, LinkState, PathState};
+    use crate::store::synth::{self, SynthSession};
+    let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
+    let sample = serde_json::json!({
+        "iface": "wlo1", "role": IfaceRole::Wifi, "link": link, "net": {"ok": 3, "of": 3},
+        "gw": {"ok": true}, "rx_delta": 0, "tx_delta": 0, "state": PathState::Ok,
+    });
+    let mut lines: Vec<(DateTime<Utc>, Record)> = events.iter().map(|e| (e.ts, e.rec.clone())).collect();
+    lines.extend((1..60).map(|k| (t(k * 10), Record::Sample(serde_json::from_value(sample.clone()).unwrap()))));
+    lines.sort_by_key(|l| l.0);
+    let mut s = SynthSession::create(data, &synth::meta(name, t(0)), t(0)).unwrap();
+    for (ts, rec) in lines {
+        s.write(ts, vec![rec]);
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    dir
+}
+
+/// Task 0461 item 4 (brief Rejects): the loader fills `Report.readiness` from the stored events.
+/// No event is unknown, never GO; a NO-GO run anywhere in the report is NO-GO.
+#[test]
+fn the_loaded_report_carries_the_readiness_of_its_runs() {
+    use StartReadiness::{Go, GoWithCaveats, NoGo};
+    let data = tempfile::tempdir().unwrap();
+    let rows: [(&str, Vec<Envelope>, Option<StartReadiness>); 6] = [
+        ("a NO-GO event", vec![start(0), level(5, NoGo)], Some(NoGo)),
+        ("no readiness event: unknown", vec![start(0)], None),
+        ("a GO event", vec![start(0), level(5, Go)], Some(Go)),
+        ("a restart: GO, then NO-GO", vec![start(0), level(5, Go), start(300), level(304, NoGo)], Some(NoGo)),
+        ("a restart: NO-GO, then GO", vec![start(0), level(5, NoGo), start(300), level(304, Go)], Some(NoGo)),
+        ("a restart with no readiness after a GO run: unknown", vec![start(0), level(5, GoWithCaveats), start(300)], None),
+    ];
+    for (n, (case, events, want)) in rows.into_iter().enumerate() {
+        let dir = folder(data.path(), &format!("s{n}"), &events);
+        let got = crate::load(&dir, &crate::LoadOpts::default()).unwrap().report.readiness;
+        assert_eq!(got, want, "{case}");
+    }
+}
