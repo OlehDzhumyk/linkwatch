@@ -68,3 +68,15 @@ fn merge(list: &mut Vec<Value>, new: Value) {
         (_, new) => list.push(new),
     }
 }
+
+/// The name of a session directory: letters, digits, `-`, `_` and `.`, not hidden, at most 128.
+pub(crate) fn validate_session_name(s: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !s.is_empty()
+            && s.len() <= 128
+            && !s.starts_with('.')
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')),
+        "invalid session name {s:?}: use letters, digits, '-', '_' or '.'"
+    );
+    Ok(())
+}
