@@ -59,8 +59,12 @@ fn the_headline_layer_counts_incidents_not_episodes() {
         ),
     ];
     for (case, episodes, code) in rows {
-        let h = headline(&two_paths(episodes), None);
+        let h = headline(&two_paths(episodes.clone()), None);
         assert_eq!(h.code, code, "{case}: {h:?}");
+        // The support pack joins the sessions one after the other: the episodes are not by start.
+        let mut joined = two_paths(episodes);
+        joined.episodes.reverse();
+        assert_eq!(headline(&joined, None).code, code, "{case}, episodes not by start");
     }
 }
 

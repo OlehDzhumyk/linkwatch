@@ -66,7 +66,7 @@
 //! had link (`IfaceReport::never_had_link`) and whose role differs from the measured one: connect
 //! the cable to an Ethernet path, connect a Wi-Fi path to the Wi-Fi; else add a second path.
 
-use crate::analyze::{IncidentKind, Report};
+use crate::analyze::{Episode, IncidentKind, Report};
 use crate::model::{IfaceRole, Verdict};
 use std::collections::BTreeMap;
 
@@ -440,8 +440,21 @@ fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
     };
     // One vote per network incident, by the cause of its longest network-caused episode, as the
     // count line counts it (`Report::incidents`): a failure of two paths is one vote (task 0496).
-    let spans = crate::analyze::incident_spans(&rep.episodes);
-    for ep in spans.iter().filter(|s| s.kind == IncidentKind::Network).map(|s| &rep.episodes[s.named_by]) {
+    // The incidents need the episodes by start; the support pack joins the episodes of several
+    // sessions one session after the other.
+    let sorted: Vec<Episode>;
+    let eps = if rep.episodes.is_sorted_by_key(|e| e.start) {
+        &rep.episodes
+    } else {
+        sorted = {
+            let mut v = rep.episodes.clone();
+            v.sort_by_key(|e| e.start);
+            v
+        };
+        &sorted
+    };
+    let spans = crate::analyze::incident_spans(eps);
+    for ep in spans.iter().filter(|s| s.kind == IncidentKind::Network).map(|s| &eps[s.named_by]) {
         let c = ep.cause;
         if !c.names_failure() {
             continue;
