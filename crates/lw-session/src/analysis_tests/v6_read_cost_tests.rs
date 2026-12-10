@@ -175,15 +175,18 @@ fn parse_all<T: serde::de::DeserializeOwned>(lines: &[String]) -> f64 {
     start.elapsed().as_secs_f64() // ak-allow(test-wall-clock): an ignored measurement, no assert until 2027-03-01
 }
 
-/// The parse times (s) of the three forms for old lines and for IPv6 lines, best of 3 runs.
+/// The parse times (s) of the three forms for old lines and for IPv6 lines, best of 3 rounds.
 pub(super) fn measure() -> String {
     let mut out = String::new();
     for v6 in [false, true] {
         let lines: Vec<String> = (0..LINES).map(|i| line(i, v6)).collect();
-        let best = |f: fn(&[String]) -> f64| (0..3).map(|_| f(&lines)).fold(f64::INFINITY, f64::min);
-        let today = best(parse_all::<Envelope>);
-        let direct = best(parse_all::<Env<Rec<SampleDirect>>>);
-        let flat = best(parse_all::<Env<Rec<SampleFlat>>>);
+        // Rounds of the three forms in turn, so a busy host slows each form alike; the best round counts.
+        let (mut today, mut direct, mut flat) = (f64::INFINITY, f64::INFINITY, f64::INFINITY);
+        for _ in 0..3 {
+            today = today.min(parse_all::<Envelope>(&lines));
+            direct = direct.min(parse_all::<Env<Rec<SampleDirect>>>(&lines));
+            flat = flat.min(parse_all::<Env<Rec<SampleFlat>>>(&lines));
+        }
         out.push_str(&format!(
             "{} lines {}: today {today:.3} s, direct {direct:.3} s, flatten {flat:.3} s (flatten/direct {:.2}); ",
             LINES,
