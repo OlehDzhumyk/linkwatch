@@ -31,12 +31,6 @@ pub struct Evidence {
     pub wifi_only: bool,
 }
 
-/// A security event line of a changed default gateway or DHCP server (detector `rogue_gateway`,
-/// `lw_security::SecurityMonitor::check_gateway_dhcp`).
-pub fn is_gateway_or_dhcp_change(event: &str) -> bool {
-    event.contains("rogue_gateway")
-}
-
 impl Evidence {
     /// The evidence that one report holds.
     pub fn of_report(r: &Report) -> Self {
