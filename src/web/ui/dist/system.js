@@ -7,6 +7,8 @@ import { bus, state } from "./state.js";
 import { kv } from "./ui.js";
 import { fetchLevel, postLevel } from "./client.js";
 import { maskedMac } from "./mac.js";
+import { renderProblem } from "./problem.js"; // task 0433
+import { escalationBlock } from "./escalate.js"; // task 0432
 function collectAlerts() {
     const s = state.status;
     if (!s)
@@ -201,6 +203,7 @@ function loadLevel(force = false) {
     void fetchLevel().then((r) => {
         level = r;
         renderLevelSection();
+        renderProblem(r?.level ?? null);
     });
 }
 async function setDeep(body) {
@@ -246,7 +249,7 @@ function renderLevelSection() {
     const cmds = el("div", { class: "level-cmds small" }, el("div", { class: "muted", text: t("level.cmd_hint") }), command(l.configured === "diagnose" ? l.command_basic : l.command_diagnose), command(l.command_restart));
     const err = levelErr ? el("div", { class: "err small", text: levelErr }) : null;
     const deep = l.can_set ? deepControls(l) : el("div", { class: "muted small", text: t("level.owner_only") });
-    patch(box, dl, cmds, deep, err ?? el("span"));
+    patch(box, dl, escalationBlock(l.escalation), cmds, deep, err ?? el("span"));
 }
 export function renderSystemEvents() {
     const items = [];
@@ -266,6 +269,7 @@ export function renderSystem() {
     renderRouterSection();
     renderLanSection();
     renderLevelSection();
+    renderProblem(level?.level ?? null);
     loadLevel();
     renderSystemEvents();
 }

@@ -242,6 +242,9 @@ fn submit(queue: &crate::heavy_queue::HeavyQueue, builder: DailyBuilder, live: L
     let (dir, day) = job.clone();
     if queue.submit(Box::new(move || {
         let r = (builder.build)(&dir, day).and_then(|built| evidence_step(built, &dir, day, &live).map(|()| built));
+        if matches!(r, Ok(true)) {
+            crate::escalate_input::summary_written(); // new incidents for the escalation rule
+        }
         let _ = tx.send(r);
     })) {
         Some(done)

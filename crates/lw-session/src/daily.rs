@@ -25,14 +25,14 @@ use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use std::path::{Path, PathBuf};
 
 /// The folder of the daily summaries in a session folder.
-pub const DAILY_DIR: &str = "daily";
+pub use crate::model::daily_summary::DAILY_DIR;
 
 /// A time span: start, end.
 type Span = (DateTime<Utc>, DateTime<Utc>);
 
 /// The file of the summary of `day` in the session folder `dir`.
 pub fn path(dir: &Path, day: NaiveDate) -> PathBuf {
-    dir.join(DAILY_DIR).join(format!("{}.json", day.format("%Y%m%d")))
+    crate::model::daily_summary::daily_file(dir, day)
 }
 
 /// One day read alone.
@@ -174,11 +174,25 @@ fn outages(r: &Report, (start, end): Span, facts: &DayFacts) -> (Vec<DailyOutage
                 cut_at_start: eps.iter().any(|e| e.finding.blinded.iter().any(|b| b.msg.code == BLIND_DATA_KEPT_FROM)),
                 cut_at_end: to >= near_end,
                 canary: facts.mark(from, to, r.observer_trust.level),
+                blinds: blinds(named),
             })
         })
         .collect();
     let more = all.len().saturating_sub(DAILY_OUTAGES_MAX) as u32;
     (all.into_iter().take(DAILY_OUTAGES_MAX).collect(), more)
+}
+
+/// The blinds of the episode that names an incident, by name, each once (task 0432): the masking
+/// of `attribution` as the report has it, never made again here.
+fn blinds(named: &Episode) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for b in &named.finding.blinded {
+        let n = name(&b.by);
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    out
 }
 
 /// Bad path-seconds by the one attribution rules of `Episode`. A load-provoked episode (our own

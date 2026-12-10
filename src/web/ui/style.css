@@ -912,3 +912,8 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 .level-cmd { display: block; padding: 4px 6px; overflow-x: auto; white-space: pre; user-select: all; border-radius: 4px; background: var(--bg-soft, rgba(127, 127, 127, 0.12)); }
 .level-deep { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .level-hours { width: 5em; }
+
+/* Task 0433: "I have this problem" (Diagnostics). */
+.problem-next { font-weight: 600; margin: var(--s2) 0; }
+.problem-steps { margin: 0 0 var(--s2); padding-left: 1.25rem; }
+#problem-pick { margin-bottom: var(--s2); }

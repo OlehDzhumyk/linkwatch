@@ -63,3 +63,66 @@ async fn a_guest_and_an_open_view_reader_cannot_set_deep() {
     }
     assert!(asked(d.path()).is_none());
 }
+
+/// The fixture of task 0432 (lw-run `escalate_input::FIXTURE`), moved to yesterday: the web reads
+/// the clock of now. Gives the data dir and the 3 incident starts, oldest first.
+fn escalate_fixture() -> (tempfile::TempDir, Vec<chrono::DateTime<chrono::Utc>>) {
+    use crate::model::daily_summary::daily_file;
+    use crate::model::{DailyRead, DailySummary};
+    const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/compat/escalate/20260301-120000");
+    let d = tempfile::tempdir().unwrap();
+    let session = d.path().join("20260301-120000");
+    std::fs::create_dir_all(session.join("daily")).unwrap();
+    std::fs::copy(format!("{FIXTURE}/meta.json"), session.join("meta.json")).unwrap();
+    let text = std::fs::read_to_string(format!("{FIXTURE}/daily/20260302.json")).unwrap();
+    let DailyRead::Read(mut s) = DailySummary::from_json(text.as_bytes()) else { panic!("the fixture loads") };
+    let yesterday = chrono::Utc::now().date_naive().pred_opt().unwrap();
+    let shift = yesterday - s.day;
+    s.day = yesterday;
+    for o in &mut s.outages {
+        (o.start, o.end) = (o.start + shift, o.end + shift);
+    }
+    std::fs::write(daily_file(&session, yesterday), serde_json::to_vec(&*s).unwrap()).unwrap();
+    (d, s.outages.iter().map(|o| o.start).collect())
+}
+
+/// A running session whose config (as `meta.json` stores it) has a Wi-Fi and a cable path and `accept`.
+fn session_with(accept: &str) -> crate::model::SessionMeta {
+    let text = format!(
+        "[advisor]\naccept = [{accept}]\n[[interfaces]]\nname = \"wlo1\"\nrole = \"wifi\"\n[[interfaces]]\nname = \"eth0\"\nrole = \"ethernet\"\n"
+    );
+    let mut meta = meta_at("20260301-120000", None, chrono::Utc::now());
+    meta.config = lw_run::config_json(&lw_config::Config::from_toml(&text).unwrap());
+    meta
+}
+
+/// Task 0432, Reject 1 (web): `GET /api/level` gives the item of `check` and the run for the
+/// fixture (code, step, blind, the 3 starts); an accepted code gives none; 2 incidents give none
+/// after the run writes the summary again.
+#[tokio::test]
+async fn the_level_answer_has_the_escalation_item_of_the_fixture() {
+    let (d, starts) = escalate_fixture();
+    let live = crate::live::Live::new();
+    live.update(|s| s.session = Some(session_with("")));
+    let (addr, _stop) = start(live.clone(), d.path().to_path_buf(), None).await;
+    let v = json(&get(addr, "/api/level").await.1);
+    let e = &v["escalation"];
+    let item = (e["code"].clone(), e["step"].clone(), e["blind"].clone(), e["days"].clone());
+    assert_eq!(item, ("escalate_diagnose".into(), "diagnose".into(), "busy_channel".into(), 7.into()), "{v}");
+    let got: Vec<chrono::DateTime<chrono::Utc>> = serde_json::from_value(e["incidents"].clone()).unwrap();
+    assert_eq!(got, starts);
+
+    live.update(|s| s.session = Some(session_with(r#""escalate_diagnose", "escalate_deep""#)));
+    assert_eq!(json(&get(addr, "/api/level").await.1)["escalation"], serde_json::Value::Null, "accepted codes give none");
+
+    live.update(|s| s.session = Some(session_with("")));
+    let file = crate::model::daily_summary::daily_file(&d.path().join("20260301-120000"), starts[0].date_naive());
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mut s: serde_json::Value = serde_json::from_str(&text).unwrap();
+    s["outages"].as_array_mut().unwrap().pop();
+    std::fs::write(&file, s.to_string()).unwrap();
+    // Review 0432 r1 f2: the same day reads no daily file again; the run says when it wrote one.
+    assert_eq!(json(&get(addr, "/api/level").await.1)["escalation"]["code"], "escalate_diagnose", "kept for the day");
+    lw_run::escalate_input::summary_written();
+    assert_eq!(json(&get(addr, "/api/level").await.1)["escalation"], serde_json::Value::Null, "2 incidents give none");
+}

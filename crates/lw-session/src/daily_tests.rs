@@ -380,3 +380,43 @@ fn a_missing_summary_before_the_first_day_does_not_carry_an_older_run() {
     crate::daily_canary::forget(&dir);
     assert_eq!(marks(&build(&dir, day(20)).unwrap().unwrap()), vec![None]);
 }
+
+/// Task 0432: an incident keeps the blinds of the episode that names it, by name and each once
+/// (the busy channel blinds the router and the line: one name); an incident without a blind has
+/// none, so the file has no `blinds` key for it.
+#[test]
+fn an_outage_keeps_the_blinds_of_the_episode_that_names_it() {
+    use crate::analyze::attribution::{Attribution, Blind, BlindCause, Element, Finding};
+    let ep = |start: DateTime<Utc>, blinds: &[(Element, BlindCause)]| {
+        let mut finding = Finding::network();
+        finding.attribution = if blinds.is_empty() { Attribution::Network } else { Attribution::Inconclusive };
+        finding.blinded = blinds.iter().map(|(element, by)| Blind { element: *element, by: *by, msg: Default::default() }).collect();
+        Episode {
+            iface: "wlo1".into(),
+            role: IfaceRole::Wifi,
+            start,
+            end: start + Duration::seconds(60),
+            duration_s: 60.0,
+            ticks: 60,
+            state: PathState::LanDown,
+            onset_state: PathState::LanDown,
+            cause: Verdict::WifiProblem,
+            origin: IncidentOrigin::default(),
+            band: None,
+            speedtest_active: false,
+            context: vec![],
+            context_msg: vec![],
+            finding,
+            one_path: false,
+        }
+    };
+    let at = |h| Utc.with_ymd_and_hms(2026, 3, 2, h, 0, 0).unwrap();
+    let busy = [(Element::Router, BlindCause::BusyChannel), (Element::Line, BlindCause::BusyChannel)];
+    let r = Report { tick_s: 1.0, episodes: vec![ep(at(8), &busy), ep(at(12), &[])], ..Default::default() };
+    let start = at(0);
+    let (outages, _) = outages(&r, (start, start + Duration::days(1)), &crate::daily_canary::DayFacts::default());
+    let got: Vec<(String, Vec<String>)> = outages.iter().map(|o| (o.attribution.clone(), o.blinds.clone())).collect();
+    assert_eq!(got, vec![("inconclusive".into(), vec!["busy_channel".into()]), ("network".into(), vec![])]);
+    let json = serde_json::to_string(&outages[1]).unwrap();
+    assert!(!json.contains("blinds"), "{json}");
+}

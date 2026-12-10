@@ -9,6 +9,8 @@ import { kv } from "./ui.js";
 import { fetchLevel, postLevel } from "./client.js";
 import type { LevelResponse } from "./api/LevelResponse.js";
 import { maskedMac } from "./mac.js";
+import { renderProblem } from "./problem.js"; // task 0433
+import { escalationBlock } from "./escalate.js"; // task 0432
 
 interface AlertItem {
   tone: "warn" | "bad";
@@ -191,6 +193,7 @@ function loadLevel(force = false): void {
   void fetchLevel().then((r) => {
     level = r;
     renderLevelSection();
+    renderProblem(r?.level ?? null);
   });
 }
 
@@ -238,7 +241,7 @@ function renderLevelSection(): void {
     command(l.command_restart));
   const err = levelErr ? el("div", { class: "err small", text: levelErr }) : null;
   const deep = l.can_set ? deepControls(l) : el("div", { class: "muted small", text: t("level.owner_only") });
-  patch(box, dl, cmds, deep, err ?? el("span"));
+  patch(box, dl, escalationBlock(l.escalation), cmds, deep, err ?? el("span"));
 }
 
 export function renderSystemEvents(): void {
@@ -259,6 +262,7 @@ export function renderSystem(): void {
   renderRouterSection();
   renderLanSection();
   renderLevelSection();
+  renderProblem(level?.level ?? null);
   loadLevel();
   renderSystemEvents();
 }

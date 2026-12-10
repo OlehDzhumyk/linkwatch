@@ -25,6 +25,7 @@ fn incident(start: DateTime<Utc>, secs: i64, path: &str, cut_at_end: bool) -> Da
         cut_at_start: false,
         cut_at_end,
         canary: None,
+        blinds: Vec::new(),
     }
 }
 
@@ -193,4 +194,20 @@ fn a_day_with_three_report_incidents_gives_one_analysis_run() {
     let parts: Vec<_> = ev::entries(&dir).into_iter().map(|e| (e.kind, e.report_state, e.report.map(|p| p.incident_start))).collect();
     let made = |h| (EvidenceKind::Report, ReportState::Made, Some(t(h, 0, 0)));
     assert_eq!(parts, vec![made(9), made(12), made(15)], "each entry has the part of its own incident");
+}
+
+/// Task 0432: the report part takes the blinds of the summary; a summary without them gives none.
+#[test]
+fn the_report_part_takes_the_blinds_of_the_incident() {
+    let mut blinded = incident(t(10, 0, 0), 60, "wlo1", false);
+    blinded.attribution = "inconclusive".into();
+    blinded.blinds = vec!["busy_channel".into()];
+    let plain = incident(t(12, 0, 0), 60, "wlo1", false);
+    let s = summary(vec![blinded, plain]);
+    let entries = [
+        entry(EvidenceKind::Outage, t(10, 0, 0), t(10, 1, 0), &["wlo1"]),
+        entry(EvidenceKind::Outage, t(12, 0, 0), t(12, 1, 0), &["wlo1"]),
+    ];
+    let parts: Vec<Vec<String>> = fills(&s, &entries).into_iter().map(|f| f.part.map(|p| p.blinds).unwrap_or_default()).collect();
+    assert_eq!(parts, vec![vec!["busy_channel".to_string()], vec![]]);
 }

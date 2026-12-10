@@ -41,13 +41,14 @@ pub fn match_entry<'a>(e: &EvidenceEntry, outages: &'a [DailyOutage]) -> Option<
         .map(|(_, o)| o)
 }
 
-/// The stored part of an incident. The summary keeps no masking codes, so `blinds` stays empty.
+/// The stored part of an incident. `blinds`: the names of the summary (task 0432); empty for a
+/// summary written before them.
 fn part(o: &DailyOutage) -> ReportPart {
     ReportPart {
         verdict: o.verdict,
         attribution: o.attribution.clone(),
         confidence: o.confidence.clone(),
-        blinds: Vec::new(),
+        blinds: o.blinds.clone(),
         incident_start: o.start,
     }
 }

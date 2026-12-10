@@ -10,6 +10,9 @@ use crate::text::{Lang, rules};
 use lw_config::{Config, RULES};
 use std::borrow::Borrow;
 
+// Task 0432: the line of the escalation rule (phase "after incidents").
+pub(crate) mod escalate;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadyLevel {
     Go,
