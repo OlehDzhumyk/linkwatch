@@ -65,6 +65,8 @@ pub struct ReadinessAssessment {
     pub warning_codes: Vec<String>,
     pub do_not_file_isp_line_ticket: bool,
     pub suggested_audience: Option<Audience>,
+    /// The person chooses the recipient before a pack to the provider (`pack_rules::readiness`).
+    pub choose_recipient: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

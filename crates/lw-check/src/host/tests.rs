@@ -203,3 +203,21 @@ fn usb_autosuspend_warns() {
     assert!(b.detail.starts_with("usb"), "{}", b.detail);
     let _ = fs::remove_dir_all(r);
 }
+
+/// Review 0473 f2: with no monitored interface, a dock (a vendor MAC) gets no tethering line and a
+/// phone gadget on the same driver (a locally administered MAC) gets one. The line comes only from
+/// the rule, not from the monitored list.
+#[test]
+fn a_dock_is_no_tethering_line_and_a_phone_on_the_same_driver_is() {
+    let r = tree();
+    for (name, mac) in [("enx00e04c6", "00:e0:4c:68:00:01"), ("usb0", "da:4f:1e:00:00:02")] {
+        w(&r, &format!("sys/class/net/{name}/type"), "1\n");
+        w(&r, &format!("sys/class/net/{name}/address"), &format!("{mac}\n"));
+        let dev = r.join(format!("sys/class/net/{name}/device"));
+        fs::create_dir_all(&dev).unwrap();
+        std::os::unix::fs::symlink("../../../bus/usb/drivers/cdc_ncm", dev.join("driver")).unwrap();
+    }
+    let lines: Vec<String> = checks(&r, &[], &Ctx::default()).into_iter().map(|i| i.name).filter(|n| n.starts_with("tethering")).collect();
+    assert_eq!(lines, ["tethering usb0"], "a dock is a path; a phone gadget is listed");
+    let _ = fs::remove_dir_all(r);
+}
