@@ -1,0 +1,186 @@
+//! ADR 0018 D5 rule 1: no planted private item reaches a bundle or the index; roles and `apN`
+//! names stand in their place.
+
+use super::*;
+use crate::model::{
+    DhcpLeaseEvent, EventKind, HostAlertKind, HostRole, IfaceRole, LeaseHost, LeaseInfo, LeaseSource, LinkState, MultiResult, PathState,
+    ProbeResult, Record, Sample, ScanBss, ScanReport, WifiStation,
+};
+use crate::synth::{SynthSession, meta};
+use chrono::{TimeDelta, TimeZone};
+use std::io::Read;
+use std::path::PathBuf;
+
+pub(super) fn t0() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
+}
+
+/// The planted private items. Each must be absent from every byte the store writes for a bundle.
+const SSID: &str = "PlantedHomeNet";
+const OWN_BSSID: &str = "aa:bb:cc:11:22:33";
+const NEIGHBOUR_SSID: &str = "PlantedNeighbour";
+const NEIGHBOUR_BSSID: &str = "de:ad:be:ef:00:01";
+const LAN_ADDR: [u8; 4] = [192, 168, 77, 23];
+const GATEWAY: [u8; 4] = [192, 168, 77, 1];
+const ISP_HOP_NOTE: &str = "isp hop 198.51.100.77 of PlantedProvider";
+const POINT: &str = "PlantedPoint-R9";
+const ALERT_DETAIL: &str = "PlantedAlertDetail";
+const LEASE_SERVER: [u8; 4] = [203, 0, 113, 99];
+const PLANTED: [&str; 12] = [
+    SSID,
+    OWN_BSSID,
+    NEIGHBOUR_SSID,
+    NEIGHBOUR_BSSID,
+    "192.168.77.23",
+    "192.168.77.1",
+    "198.51.100.77",
+    "PlantedProvider",
+    POINT,
+    ALERT_DETAIL,
+    "203.0.113.99",
+    "point-slug-r9",
+];
+
+pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample {
+    Sample {
+        iface: iface.into(),
+        role: IfaceRole::Wifi,
+        link: LinkState {
+            present: true,
+            up: true,
+            carrier: true,
+            ipv4: Some(LAN_ADDR.into()),
+            prefix_len: Some(24),
+            gateway: Some(GATEWAY.into()),
+            rx_bytes: 1,
+            tx_bytes: 2,
+        },
+        gw: Some(if state == PathState::Ok { ProbeResult::ok(2.0) } else { ProbeResult::fail("timeout") }),
+        isp: None,
+        net: MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0) },
+        tcp: None,
+        dns: Some(ProbeResult::ok(9.0).from_server(GATEWAY.into())),
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state,
+        speedtest_active: false,
+        overrun: false,
+        scan_active: false,
+        t: Some(ts),
+        freq_mhz: Some(5180),
+        pkt_delta: None,
+    }
+}
+
+fn planted_records(at: DateTime<Utc>, i: i64) -> Vec<Record> {
+    let state = if (0..10).contains(&i) { PathState::LanDown } else { PathState::Ok };
+    let mut v = vec![Record::Sample(sample("wlo1", state, at))];
+    if i % 5 == 0 {
+        v.push(Record::Wifi(WifiStation {
+            iface: "wlo1".into(),
+            connected: true,
+            bssid: Some(OWN_BSSID.into()),
+            ssid: Some(SSID.into()),
+            signal_dbm: Some(-60),
+            ..WifiStation::default()
+        }));
+        v.push(Record::Scan(ScanReport {
+            iface: "wlo1".into(),
+            bss: vec![
+                ScanBss { bssid: NEIGHBOUR_BSSID.into(), ssid: Some(NEIGHBOUR_SSID.into()), freq_mhz: 2412, ..ScanBss::default() },
+                ScanBss { bssid: OWN_BSSID.to_uppercase(), ssid: Some(SSID.into()), freq_mhz: 5180, ..ScanBss::default() },
+            ],
+            fresh: true,
+        }));
+    }
+    match i {
+        -100 => v.push(Record::Event(EventKind::Note { text: ISP_HOP_NOTE.into() })),
+        -50 => v.push(Record::Event(EventKind::DhcpLease(DhcpLeaseEvent {
+            iface: "wlo1".into(),
+            lease: Some(LeaseInfo {
+                source: LeaseSource::Networkd,
+                server: Some(LeaseHost { role: HostRole::Public, addr: Some(LEASE_SERVER.into()) }),
+                dns: vec![LeaseHost { role: HostRole::Public, addr: Some(LEASE_SERVER.into()) }],
+                start: None,
+                lease_s: None,
+                renew_s: None,
+                rebind_s: None,
+            }),
+            changed: vec![],
+            prev_server: Some(LeaseHost { role: HostRole::Public, addr: Some(LEASE_SERVER.into()) }),
+            not_seen: None,
+        }))),
+        2 => v.push(Record::Event(EventKind::HostAlert {
+            alert: HostAlertKind::DriverReset,
+            detail: ALERT_DETAIL.into(),
+            iface: Some("wlo1".into()),
+            cause: None,
+        })),
+        3 => v.push(Record::Event(EventKind::Roam {
+            iface: "wlo1".into(),
+            from_bssid: Some(OWN_BSSID.into()),
+            to_bssid: Some(OWN_BSSID.into()),
+            not_before: None,
+        })),
+        _ => {}
+    }
+    v
+}
+
+/// A session in `<data_dir>/<name>` with a 10 s outage at [`t0`], lines from 130 s before to 70 s after.
+pub(super) fn planted_session(data_dir: &Path, name: &str) -> PathBuf {
+    let mut m = meta(name, t0() - TimeDelta::seconds(200));
+    m.point = Some(POINT.into());
+    m.label = Some(POINT.into());
+    m.note = Some(ISP_HOP_NOTE.into());
+    let mut s = SynthSession::create(data_dir, &m, t0() - TimeDelta::seconds(200)).unwrap();
+    for i in -130..=80 {
+        let at = t0() + TimeDelta::seconds(i);
+        s.write(at, planted_records(at, i));
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    dir
+}
+
+pub(super) fn outage(onset: DateTime<Utc>, secs: i64) -> Trigger {
+    Trigger {
+        kind: EvidenceKind::Outage,
+        onset,
+        end: onset + TimeDelta::seconds(secs),
+        paths: vec!["wlo1".into()],
+        network_caused: None,
+        live: None,
+    }
+}
+
+pub(super) fn gunzip(path: &Path) -> String {
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut s).unwrap();
+    s
+}
+
+#[test]
+fn no_planted_private_item_reaches_the_bundle_or_the_index() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = planted_session(tmp.path(), "point-slug-r9");
+    process(&dir, &outage(t0(), 10), t0() + TimeDelta::seconds(70), false).unwrap();
+
+    let index_text = std::fs::read_to_string(dir.join("evidence/index.json")).unwrap();
+    let index: crate::model::EvidenceIndex = serde_json::from_str(&index_text).unwrap();
+    let [entry] = &index.entries[..] else { panic!("one entry: {index_text}") };
+    assert_eq!(entry.status, crate::model::EvidenceStatus::Written, "{index_text}");
+    let bundle = gunzip(&dir.join("evidence").join(format!("{}.json.gz", entry.key)));
+    for text in [&index_text, &bundle] {
+        for p in PLANTED {
+            assert!(!text.contains(p), "{p:?} is in the written text");
+        }
+    }
+    for role in ["\"ap1\"", "\"nb1\"", "\"self\"", "\"gateway\"", "\"dns_router\"", "\"public\"", "\"note\"", "\"wlo1\""] {
+        assert!(bundle.contains(role), "{role} stands in place of the private item");
+    }
+    assert!(!bundle.contains("\"ap2\""), "one own AP, also when the scan writes its BSSID in capitals");
+}
