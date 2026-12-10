@@ -40,6 +40,9 @@ const MAY_BE_ABSENT: [MayBeAbsent; 1] = [
     // measured as `off`. So a session stored before IPv6 probing does not continue under `auto`
     // (task 0462 reject 2, review 0480 r1 f1). The keys `/targets/internet6` and `/targets/tcp6`
     // (task 0462) are not in this list: a stored configuration without them opens a new session.
+    // Every real stored configuration without `ipv6` (0.13) also has no `internet6` and `tcp6`,
+    // so a session stored before task 0462 also ends under `ipv6 = "off"`. This row changes a
+    // result only for a synthetic configuration (review 0462 r1 f5).
     MayBeAbsent { pointer: "/targets/ipv6", since: "after 0.13.0 (task 0228)", equals: "\"off\"" },
 ];
 

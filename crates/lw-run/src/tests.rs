@@ -252,7 +252,8 @@ fn upgrade_defaults_do_not_split_a_session() {
     let rows: Vec<(&str, serde_json::Value, serde_json::Value, bool)> = vec![
         // Task 0462: a session stored before IPv6 probing does not continue under it (reject 2).
         ("meta without targets.ipv6, now the default auto: new session", without("ipv6"), old.clone(), false),
-        ("meta without targets.ipv6, now ipv6 = off: same session", without("ipv6"), with("/targets/ipv6", json!("off")), true),
+        // Synthetic: no package wrote it (a real meta without `ipv6` has no `internet6`, `tcp6`).
+        ("synthetic meta without targets.ipv6 only, now ipv6 = off: same session", without("ipv6"), with("/targets/ipv6", json!("off")), true),
         ("meta without targets.internet6 (not in the list): new session", without("internet6"), old.clone(), false),
         ("meta without targets.tcp6 (not in the list): new session", without("tcp6"), old.clone(), false),
         ("stored without targets.gateway (not in the list): new session", without("gateway"), old.clone(), false),

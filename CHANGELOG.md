@@ -184,8 +184,9 @@ All notable changes to `linkwatch` are documented in this file.
 - **Only a listed key may be missing after an upgrade (task 0480, E5):** the session choice no
   longer fills every missing measurement key with the default of the new package. A key of the
   explicit list (today `[targets] ipv6`, added after 0.13.0; its absence equals `off` since task 0462) may be
-  missing in the stored configuration; any other missing or unknown key, `ipv6 = "off"` against
-  an old session, or a changed value opens a new session.
+  missing in the stored configuration; any other missing or unknown key, or a changed value
+  opens a new session. A session stored before task 0462 also ends under `ipv6 = "off"`: its
+  configuration has no `internet6` and `tcp6`, and these keys are not in the list.
 - **An upgrade that adds a measurement setting continues the session (task 0465, E5):** the
   session choice compares the stored configuration with the defaults of this package filled in,
   so a new key with its default (as `[targets] ipv6`) no longer opens a new session after the
