@@ -103,7 +103,7 @@ fn age_rows() -> Vec<Row> {
             cfg: Retention { bundle_max_age_days: 0, ..age_on() },
             ..base("bundle_max_age_days = 0: no age limit for read bundles", age_on(), vec![bundle("r300", 300, 1, true, true)])
         },
-        Row { ..base("retention off deletes no bundle", Retention::default(), vec![bundle("r400", 399, 1, true, false)]) },
+        base("retention off deletes no bundle", Retention::default(), vec![bundle("r400", 399, 1, true, false)]),
     ]
 }
 
@@ -123,13 +123,11 @@ fn size_rows() -> Vec<Row> {
                 ],
             )
         },
-        Row {
-            ..base(
-                "share: unread bundles over the share stay",
-                share_cfg,
-                vec![bundle("u1", 300, 90 * MIB, false, false), bundle("u2", 200, 90 * MIB, false, true)],
-            )
-        },
+        base(
+            "share: unread bundles over the share stay",
+            share_cfg,
+            vec![bundle("u1", 300, 90 * MIB, false, false), bundle("u2", 200, 90 * MIB, false, true)],
+        ),
         Row {
             days: vec![day("old", 300, 20), day("live", TODAY - 1, 35), day("live", TODAY, 35)],
             want_days: vec![(300, Budget)],

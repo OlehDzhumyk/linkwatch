@@ -84,8 +84,8 @@ pub(crate) fn list(data_dir: &Path) -> Listing {
 }
 
 /// Unlinks one bundle file; the index entry stays (its one writer is `evidence::index`).
-pub(crate) fn unlink(b: &Bundle, file: &PathBuf, rule: RetentionRule) -> RetentionDeletion {
-    let bytes = super::scan::unlink_day(std::slice::from_ref(file));
+pub(crate) fn unlink(b: &Bundle, file: &Path, rule: RetentionRule) -> RetentionDeletion {
+    let bytes = super::scan::unlink_day(&[file.to_path_buf()]);
     tracing::info!(session = %b.session, key = %b.key, bytes, rule = ?rule, "retention: deleted bundle");
     RetentionDeletion { session: b.session.clone(), day: b.day, rule, bytes }
 }
@@ -120,23 +120,55 @@ pub(super) fn left(i: &Input, gone: &[bool]) -> u64 {
 /// Rule 1. With the age of the clock state not allowed, the old bundles wait
 /// (`Plan::bundle_age_waits`).
 pub(super) fn age(i: &Input, gone: &mut [bool], out: &mut Plan) {
-    let _ = (i, gone, out, UNREAD_BUNDLE_MAX_DAYS, reference_day as fn(_, _) -> _, order as fn(_, _) -> _, take as fn(_, _, _, _, _) -> _); // RED stub
+    let reference = reference_day(i.protect.today, i.newest);
+    let limit = |b: &Bundle| if b.read { i.cfg.bundle_max_age_days } else { UNREAD_BUNDLE_MAX_DAYS };
+    let old = |b: &Bundle| {
+        let max = limit(b);
+        max > 0 && reference.checked_sub_days(Days::new(u64::from(max))).is_some_and(|cut| b.day < cut)
+    };
+    for k in order(i, gone).into_iter().filter(|&k| old(&i.bundles[k])) {
+        if i.age.bundles {
+            take(i, k, RetentionRule::BundleAge, gone, out);
+        } else {
+            out.bundle_age_waits = true;
+        }
+    }
 }
 
 /// Rule 2: read bundles only; with no `max_bytes`, no share limit (ADR 0013 D7).
 pub(super) fn share(i: &Input, gone: &mut [bool], out: &mut Plan) {
-    let _ = (i, gone, out); // RED stub
+    if i.cfg.max_bytes == 0 {
+        return;
+    }
+    let cap = i.cfg.max_bytes / 100 * u64::from(i.cfg.bundle_share_pct);
+    let mut total = left(i, gone);
+    for k in order(i, gone).into_iter().filter(|&k| i.bundles[k].read) {
+        if total <= cap {
+            break;
+        }
+        total -= take(i, k, RetentionRule::BundleShare, gone, out);
+    }
 }
 
 /// Rule 3: called after the day files; `total` is the budget size so far. Returns it after.
 pub(super) fn budget(i: &Input, gone: &mut [bool], out: &mut Plan, mut total: u64) -> u64 {
-    let _ = (i, gone, out); // RED stub
+    for k in order(i, gone) {
+        if total <= i.cfg.max_bytes {
+            break;
+        }
+        total -= take(i, k, RetentionRule::Budget, gone, out);
+    }
     total
 }
 
 /// Rule 4: called after the day files with the bytes freed so far; read bundles only.
 pub(super) fn free_space(i: &Input, gone: &mut [bool], out: &mut Plan, need: u64, mut freed: u64) {
-    let _ = (i, gone, out, need, freed); // RED stub
+    for k in order(i, gone).into_iter().filter(|&k| i.bundles[k].read) {
+        if freed >= need {
+            break;
+        }
+        freed += take(i, k, RetentionRule::FreeSpace, gone, out);
+    }
 }
 
 #[cfg(test)]

@@ -307,7 +307,7 @@ impl Engine {
     /// still delete).
     fn delete(
         &self,
-        (list, bundles): (&scan::Listing, &bundles::Listing),
+        (list, found): (&scan::Listing, &bundles::Listing),
         s: &mut Saved,
         newest: Option<NaiveDate>,
         r: &Reading,
@@ -326,7 +326,7 @@ impl Engine {
         let pending = crate::evidence::protected_days(&session, &self.hooks.incident.evidence, r.wall, PROTECT_OPEN_MAX_DAYS);
         protect::pending(&mut claimed.days, &self.live, &pending);
         let plan = loop {
-            let p = self.plan_claimed((list, &bundles.bundles), &mut claimed, newest, r, age);
+            let p = self.plan_claimed((list, &found.bundles), &mut claimed, newest, r, age);
             if self.reserve(&p, &claimed.days, s, allow.capped) {
                 break p;
             }
@@ -337,7 +337,7 @@ impl Engine {
             s.ahead = None; // ADR 0013 D3 guard 6: 7 stable days passed and no older day waits
         }
         // Bundles first: a reader of the event takes the rule of the last day of a session.
-        let gone_bundles = plan.bundles.iter().map(|&(k, rule)| bundles::unlink(&bundles.bundles[k], &bundles.files[k], rule));
+        let gone_bundles = plan.bundles.iter().map(|&(k, rule)| bundles::unlink(&found.bundles[k], &found.files[k], rule));
         let out = gone_bundles.chain(plan.delete.iter().map(|&(k, rule)| unlink(&claimed.days[k], &list.files[k], rule))).collect();
         drop(claimed);
         (out, deferred && (plan.age_backlog_days > 0 || plan.bundle_age_waits))

@@ -508,7 +508,7 @@ fn bundles_go_by_age_and_the_index_stays_as_it_is() {
     let mut e = host.engine(d.path(), age_cfg(30), Some(ago(0)), Some(u64::MAX));
     let (_, wanted) = e.pass_with(true);
     assert!(!wanted, "suspect: no age job");
-    assert!([&r181, &r100, &u366, &u364].iter().all(|k| file(k)), "suspect: no bundle goes by age");
+    assert!([&r181, &r100, &u366, &u364].into_iter().all(&file), "suspect: no bundle goes by age");
     host.later(25 * 3600);
     let (ev, wanted) = e.pass_with(true);
     assert!(ev.is_none_or(|ev| ev.deleted.is_empty()) && wanted, "stable with a queue: the old bundles wait for the age job");
