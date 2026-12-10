@@ -327,6 +327,15 @@ The service keeps only a SHA-256 hash of each guest secret, in `web-guests.toml`
 directory (mode 0600). When `linkwatch check` says that this file is not valid, no guest has
 access, and the owner keeps access: run `sudo linkwatch web revoke --all`.
 
+### Security on a shared host
+
+Two kernel settings of "Kernel settings" apply to the whole host, not only to linkwatch. An
+admin of a host that other people use must decide on them:
+- `net.ipv4.ping_group_range = 0 2147483647` lets every local user open ICMP sockets, not
+  only the service.
+- `rp_filter = 2` and the `arp_ignore` and `arp_announce` values apply to all interfaces of the
+  host, also to a bridge, a VPN or a container network.
+
 ### Web UI security: plain HTTP
 
 The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
@@ -338,6 +347,10 @@ The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
   networks). The UI cannot run commands on the computer.
 - A new token (`--new`) stops new requests with the old one within 2 seconds. A live data feed
   that is already open can continue until it closes. `sudo systemctl restart linkwatch` closes it.
+- After 10 wrong tokens in one minute from one address, that address gets `429 Too Many
+  Requests` until the minute ends. Other devices are not slowed.
+- `linkwatch config` shows the token and the other secret values as `"<hidden>"`, so you can
+  paste its output into an issue. `--show-secrets` prints them.
 - `0.0.0.0:8080` means every IPv4 address of the computer: also a VPN, a container bridge, or a
   guest or public Wi-Fi that the computer joins. The sign-in page is reachable there. Data and
   control still need the token (with `view = "open"`, reading does not).

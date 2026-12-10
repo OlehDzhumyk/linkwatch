@@ -164,7 +164,7 @@ linkwatch check [--deep]                               # preflight; --deep adds 
 linkwatch calibrate --seconds 60                       # idle baseline of every path -> calibration.json (informational; not yet used by analyze/compare)
 linkwatch run --point B1/F2/R3                         # start monitoring loop + Web UI
 linkwatch sessions                                     # list recorded sessions
-linkwatch config                                       # print the effective configuration as TOML
+linkwatch config [--show-secrets]                      # print the effective configuration as TOML; secrets show as "<hidden>"
 linkwatch analyze /var/lib/linkwatch/<id> --router-log docsis.txt > report.md
 linkwatch compare /var/lib/linkwatch/<s1> /var/lib/linkwatch/<s2> > compare.md
 linkwatch analyze <session> --reclassify               # recompute the path state of every sample with the current classifier

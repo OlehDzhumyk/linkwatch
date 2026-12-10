@@ -1,11 +1,11 @@
 ---
 id: 0493
 title: "Release security review: sign-in rate limit, speed test redirects, config secrets, live slots"
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/w102-0493
 ---
 
 ## Why
@@ -16,13 +16,13 @@ token by one paste. Kind: security. Model: Opus.
 
 ## Done when
 
-- [ ] S1: wrong tokens (POST /signin, `?token=`, Bearer) are counted per peer IP; after N per window (constants in `crates/lw-web/src/limits.rs` with a reason, for example 10 per minute) the reply is 429 with `Retry-After`; one `warn` line per IP per window, no value. Test: the N+1th wrong try gets 429; a right token after the window works.
-- [ ] S3: the speed test refuses a redirect whose resolved address is not global (`HostRole::of_scope`), error `redirect_to_local`; one row in the `resolve_location` table.
-- [ ] S4: `linkwatch config` prints `"<hidden>"` for `web.token`, `alerts.bearer_token`, `alerts.webhook_url`, `router.nvd_api_key`; `--show-secrets` prints them; test: output has no planted token. README.md and FEATURES.md lines updated.
-- [ ] S6: readers that are not the owner use at most `MAX_SSE - 4` live slots; test: 16 guest streams, the owner still gets a stream.
-- [ ] S2: docs/design/web-pairing.md §4 names the pairing table limit (8 total, 2 per IP) as a known cost.
-- [ ] Nit 1: ADR 0018 D6 says an owner GET of a bundle marks it read (SameSite=Lax link can do it; harm: badge only).
-- [ ] Nit 3: INSTALL.md security part names `ping_group_range` and the host-wide `rp_filter`/`arp_*` values.
+- [x] S1: wrong tokens (POST /signin, `?token=`, Bearer) are counted per peer IP; after N per window (constants in `crates/lw-web/src/limits.rs` with a reason, for example 10 per minute) the reply is 429 with `Retry-After`; one `warn` line per IP per window, no value. Test: the N+1th wrong try gets 429; a right token after the window works.
+- [x] S3: the speed test refuses a redirect whose resolved address is not global (`HostRole::of_scope`), error `redirect_to_local`; one row in the `resolve_location` table.
+- [x] S4: `linkwatch config` prints `"<hidden>"` for `web.token`, `alerts.bearer_token`, `alerts.webhook_url`, `router.nvd_api_key`; `--show-secrets` prints them; test: output has no planted token. README.md and FEATURES.md lines updated.
+- [x] S6: readers that are not the owner use at most `MAX_SSE - 4` live slots; test: 16 guest streams, the owner still gets a stream.
+- [x] S2: docs/design/web-pairing.md §4 names the pairing table limit (8 total, 2 per IP) as a known cost.
+- [x] Nit 1: ADR 0018 D6 says an owner GET of a bundle marks it read (SameSite=Lax link can do it; harm: badge only).
+- [x] Nit 3: INSTALL.md security part names `ping_group_range` and the host-wide `rp_filter`/`arp_*` values.
 
 ## Owner decision
 
