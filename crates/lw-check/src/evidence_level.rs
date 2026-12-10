@@ -30,9 +30,6 @@ pub(crate) fn item_now(cfg: &Config) -> Item {
 
 /// The table of design §7. `local` writes the end of `deep` in local time.
 pub(crate) fn item_of(configured: EvidenceLevel, seen: &Seen, local: &dyn Fn(chrono::DateTime<chrono::Utc>) -> String) -> Item {
-    if std::hint::black_box(true) {
-        return item(Level::Ok, NAME, "basic", None); // RED stub
-    }
     if seen.dropin && configured == EvidenceLevel::Basic {
         return item(Level::Warn, "evidence", "journal group present, level basic", Some("sudo linkwatch level basic"));
     }
