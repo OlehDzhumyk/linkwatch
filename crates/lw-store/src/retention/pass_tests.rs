@@ -490,7 +490,7 @@ fn bundles_go_by_age_and_the_index_stays_as_it_is() {
         let written = index::Outcome::Written { bytes: 100, over_target: false };
         let key = index::update(&s, |i| {
             let k = index::add_pending(i, &s, &t);
-            index::finish(i, &k, &written, now());
+            index::finish(i, &k, &written, onset); // written on its onset day: not protected by the write day
             k
         })
         .unwrap();

@@ -206,7 +206,7 @@ fn written_rows() -> Vec<Row> {
             over: Some(80),
             ..base(
                 "budget: a bundle with onset 2 days ago, written today or yesterday, stays (review 0326 r3 f3)",
-                budget(10),
+                Retention { bundle_share_pct: 100, ..budget(10) },
                 vec![
                     written(bundle("u2", 2, 20, false, false), 0),
                     written(bundle("r9", 9, 20, true, false), 1),
