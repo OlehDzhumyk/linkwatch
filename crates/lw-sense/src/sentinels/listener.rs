@@ -3,7 +3,7 @@
 use super::budget::Budget;
 use super::limits::{BURST, BURST_MONITORED};
 use super::uevent;
-use crate::model::{EventKind, HostAlertCause, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem, mac_form_prefix};
+use crate::model::{EventKind, HostAlertCause, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem, iface_alias};
 use crate::rtnl_events::Received;
 use anyhow::Result;
 use std::collections::HashMap;
@@ -112,8 +112,9 @@ impl<S: Source> Listener<S> {
     }
 }
 
-/// A predictable name made from a MAC (`enx001122334455`, `lw_model::mac_form_prefix`) gives only
-/// its prefix.
+/// A predictable name made from a MAC (`enx001122334455`) gives the alias of its kind
+/// (`eth-usb`, `lw_model::iface_alias`, task 0491): the name that a bundle line and a pack row of
+/// the same device show.
 fn without_mac(iface: String) -> String {
-    mac_form_prefix(&iface).map_or(iface, str::to_owned)
+    iface_alias(&iface).into_owned()
 }
