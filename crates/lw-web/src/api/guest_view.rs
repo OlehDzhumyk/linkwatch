@@ -338,12 +338,14 @@ fn mask_ssids(s: &str) -> Option<String> {
     (last > 0).then(|| out + &s[last..])
 }
 
-/// The offset of the quote `q` that ends a quoted name (one after a backslash is part of it).
+/// The offset of the quote `q` that ends a quoted name. A quote after an odd number of backslashes
+/// is part of the name; after an even number the backslashes are escaped and the quote ends it
+/// (`"Cafe\\"` is the Debug form of `Cafe\`, review 0491 r1 f1).
 fn closing_quote(s: &str, q: &str) -> Option<usize> {
     let mut from = 0;
     while let Some(k) = s[from..].find(q) {
         let at = from + k;
-        if at == 0 || s.as_bytes()[at - 1] != b'\\' {
+        if s.as_bytes()[..at].iter().rev().take_while(|&&b| b == b'\\').count() % 2 == 0 {
             return Some(at);
         }
         from = at + q.len();
@@ -365,6 +367,41 @@ pub(crate) fn json_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response
             super::json_body(&value)
         }
         Err(e) => super::internal(e).into_response(),
+    }
+}
+
+/// An evidence body (`v`) for `role`: as it is for the owner. Another reader gets the alias of
+/// every interface name made from a MAC (an `iface` field at any depth, the names of `paths`: a
+/// bundle of a writer before task 0486 keeps them, review 0491 r1 f3), then [`json_for`].
+pub(crate) fn evidence_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response::Response {
+    if role == Role::Owner {
+        return super::json_body(v);
+    }
+    match serde_json::to_value(v) {
+        Ok(mut value) => {
+            alias_ifaces(&mut value);
+            json_for(&value, role)
+        }
+        Err(e) => super::internal(e).into_response(),
+    }
+}
+
+/// [`lw_model::iface_alias`] on every `iface` string and every name of a `paths` list of `v`.
+fn alias_ifaces(v: &mut serde_json::Value) {
+    use serde_json::Value;
+    let alias = |s: &mut String| *s = lw_model::iface_alias(s).into_owned();
+    match v {
+        Value::Object(m) => m.iter_mut().for_each(|(k, x)| match (k.as_str(), x) {
+            ("iface", Value::String(s)) => alias(s),
+            ("paths", Value::Array(a)) => a.iter_mut().for_each(|p| {
+                if let Value::String(s) = p {
+                    alias(s)
+                }
+            }),
+            (_, x) => alias_ifaces(x),
+        }),
+        Value::Array(a) => a.iter_mut().for_each(alias_ifaces),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
     }
 }
 
@@ -412,8 +449,9 @@ pub(crate) fn strip_report(r: &mut Report) {
 /// ([`strip_meta`]) and its report ([`strip_report`]). The network fingerprint stays: the
 /// comparison tells from it whether two sessions measured one network; its words get the form rule.
 pub(crate) fn strip_session(s: &mut SessionResult) {
-    s.meta.iter_mut().for_each(strip_meta);
-    strip_report(&mut s.report);
+    let SessionResult { id: _, label: _, meta, network: _, clock_synced: _, clock_jumps: _, gaps: _, report } = s;
+    meta.iter_mut().for_each(strip_meta);
+    strip_report(report);
 }
 
 /// A row of `GET /api/sessions` for a reader that is not the owner: no note; the summary (free
