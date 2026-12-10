@@ -2,12 +2,12 @@
 //!
 //! The non-blocking connect is done by hand (review 0228 r2 f1), so the error code says where the
 //! error came: `connect(2)` that fails at once never sent a SYN (a local `prohibit` or `blackhole`
-//! route, an LSM or BPF denial: EACCES, EPERM, EINVAL), so it is local ([`Stage::Open`]); only an
+//! route, an LSM or BPF denial: EACCES, EPERM, EINVAL; a local `unreachable` route: ENETUNREACH), so it is local ([`Stage::Open`]); only an
 //! error after EINPROGRESS came after the SYN left the host ([`Stage::TcpConnect`]). A completed
 //! handshake and a refusal (RST) both prove that the host answered: both are `ok`, as in
 //! [`super::tcp`].
 
-use super::v6::{Stage, code_at};
+use super::v6::{Stage, code_at, is_local_error};
 use super::{err_code, ms};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
@@ -35,8 +35,16 @@ pub(crate) fn begun(r: &io::Result<()>) -> Begun {
         Ok(()) => Begun::Connected,
         Err(e) if e.raw_os_error() == Some(libc::EINPROGRESS) => Begun::Pending,
         Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => Begun::Refused,
-        Err(e) => Begun::Failed(code_at(Stage::Open, e)),
+        Err(e) => Begun::Failed(local_code(code_at(Stage::Open, e))),
     }
+}
+
+/// The code of a first `connect(2)` call that failed: always local, since no SYN left the host
+/// (ADR 0012 addendum item 1). A code that names a network answer elsewhere (`unreachable` of
+/// ENETUNREACH or EHOSTUNREACH: a local `unreachable` route, or no default route) becomes
+/// `connect_failed` (review 0462 r1 f4).
+fn local_code(code: &'static str) -> &'static str {
+    if is_local_error(code) { code } else { "connect_failed" }
 }
 
 /// Connects to `dst` through `iface` within `timeout_d`; RTT is the handshake time.
