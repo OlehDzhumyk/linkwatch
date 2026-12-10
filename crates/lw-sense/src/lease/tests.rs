@@ -231,17 +231,20 @@ fn only_a_global_server_keeps_its_address() {
     let mut f = Facts::empty(LeaseSource::Networkd);
     (f.address, f.router) = (Some([10, 0, 0, 50].into()), Some([10, 0, 0, 1].into()));
     let iface = LeaseIface { name: "wlan0", ifindex: Some(3), ipv4: None, gateway: None };
-    let rows: [([u8; 4], HostRole); 10] = [
+    let rows: [([u8; 4], HostRole); 13] = [
         ([9, 9, 9, 9], HostRole::Public),
         ([10, 0, 0, 1], HostRole::Gateway),
         ([10, 0, 0, 50], HostRole::Own),
         ([127, 0, 0, 53], HostRole::Own),
         ([10, 0, 0, 2], HostRole::Lan),
         ([100, 64, 0, 1], HostRole::Lan),
-        ([192, 0, 2, 53], HostRole::Lan),
-        ([224, 0, 0, 251], HostRole::Lan),
-        ([240, 0, 0, 1], HostRole::Lan),
-        ([255, 255, 255, 255], HostRole::Lan),
+        ([169, 254, 0, 9], HostRole::Lan),
+        ([192, 0, 2, 53], HostRole::Reserved),
+        ([198, 18, 0, 1], HostRole::Reserved),
+        ([0, 1, 2, 3], HostRole::Reserved),
+        ([224, 0, 0, 251], HostRole::Reserved),
+        ([240, 0, 0, 1], HostRole::Reserved),
+        ([255, 255, 255, 255], HostRole::Reserved),
     ];
     for (a, role) in rows {
         let got = host(a.into(), &f, &iface);
