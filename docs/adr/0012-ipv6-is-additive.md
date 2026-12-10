@@ -258,9 +258,12 @@ above; it moves the judging part to after 1.0.
    Read cost on the CI host (dev profile, 345,600 sample lines, best of 3): without IPv6 values
    9.404 s direct, 9.589 s flatten (1.02); with IPv6 values 12.554 s direct, 13.230 s flatten
    (1.05). The envelope already buffers its record, so the inner flatten costs little.
-3. **`dns6.server` is not stored.** The table above says it is an IPv6 address, but
-   `ProbeResult.server` is `Ipv4Addr` (rule 2). The field stays empty; a later field
-   (`dns6_server`, rule 6) can add it.
+3. **`dns6.server` is not stored; `dns6_class` is.** The table above says it is an IPv6
+   address, but `ProbeResult.server` is `Ipv4Addr` (rule 2). The field stays empty; a later
+   field (`dns6_server`, rule 6) can add it. By rule 6, `dns6_class` (optional, set when `dns6`
+   is) says which kind of resolver answered: `host` (an IPv6 server of the host) or `public`
+   (a public anycast resolver, when the host has none). Without it a later reader cannot tell
+   the two kinds apart (review 0462 r1 f3; coordinator decision, the owner may revert).
 4. **The tick.** A path gets the IPv6 round when the link is present, up and has carrier,
    `ipv6 = "auto"`, and DAD did not fail; this does not depend on IPv4. `state6 = no_ip` with no
    probe when the path has no usable global address or no IPv6 default route with a next hop.

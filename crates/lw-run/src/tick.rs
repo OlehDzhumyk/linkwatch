@@ -249,8 +249,8 @@ pub(super) struct IfaceTick {
     traffic: Traffic,
     /// The DNS query of this path in this tick; `None`: no DNS query (task 0224).
     dns: Option<DnsAsk>,
-    /// The resolver of the AAAA query of this path in this tick (`ipv6::dns6_of_path`).
-    dns6: Option<std::net::Ipv6Addr>,
+    /// The resolver of the AAAA query of this path in this tick and its class (`ipv6::dns6_of_path`).
+    dns6: Option<(std::net::Ipv6Addr, Dns6Class)>,
 }
 
 /// One interface after the probes of a tick.

@@ -32,9 +32,25 @@ pub struct Sample6 {
     /// empty: the field is `Ipv4Addr` (ADR 0012 rule 2), so the IPv6 resolver is not stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dns6: Option<ProbeResult>,
+    /// The kind of resolver that `dns6` asked (ADR 0012 rule 6, review 0462 r1 f3); set when
+    /// `dns6` is. The address is never stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dns6_class: Option<Dns6Class>,
     /// The IPv6 state of the path in this tick (ADR 0012 rule 3), with the variants of `state`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state6: Option<PathState>,
+}
+
+/// The kind of resolver of the AAAA query (`Sample6::dns6_class`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum Dns6Class {
+    /// An IPv6 server of the host: a per-link server of the path, or one of `/etc/resolv.conf` or
+    /// the upstream file of systemd-resolved.
+    Host,
+    /// A public anycast resolver: the host has no IPv6 server of its own.
+    Public,
 }
 
 impl Sample6 {

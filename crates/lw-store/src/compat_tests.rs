@@ -56,7 +56,14 @@ fn fingerprint() -> NetworkFingerprint {
 
 fn sample() -> Sample {
     Sample {
-        v6: Sample6 { gw6: Some(probe()), net6: Some(multi()), tcp6: Some(multi()), dns6: Some(probe()), state6: Some(PathState::Ok) },
+        v6: Sample6 {
+            gw6: Some(probe()),
+            net6: Some(multi()),
+            tcp6: Some(multi()),
+            dns6: Some(probe()),
+            dns6_class: Some(Dns6Class::Host),
+            state6: Some(PathState::Ok),
+        },
         iface: text(),
         role: IfaceRole::Wifi,
         link: link(),

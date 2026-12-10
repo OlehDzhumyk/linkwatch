@@ -423,6 +423,7 @@ sample.dns6.err
 sample.dns6.ok
 sample.dns6.rtt_ms
 sample.dns6.server
+sample.dns6_class
 sample.gw6
 sample.gw6.err
 sample.gw6.ok

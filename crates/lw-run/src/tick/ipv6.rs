@@ -18,31 +18,33 @@ pub(super) enum Want6<'a> {
     NotMeasured,
     /// Measured, no IPv6 here: no usable global address or no IPv6 default route. No probe.
     NoIp,
-    Probe(Plan6<'a>),
+    /// Probe; the class of the AAAA resolver of the plan, if it has one.
+    Probe(Plan6<'a>, Option<Dns6Class>),
 }
 
 /// The IPv6 part of the path with the link state `link` in a tick with the plan `plan`; `dns6`:
-/// the resolver of its AAAA query.
-pub(super) fn want<'a>(t: &'a config::Targets, link: &LinkState, plan: TickPlan, dns6: Option<Ipv6Addr>) -> Want6<'a> {
+/// the resolver of its AAAA query and its class.
+pub(super) fn want<'a>(t: &'a config::Targets, link: &LinkState, plan: TickPlan, dns6: Option<(Ipv6Addr, Dns6Class)>) -> Want6<'a> {
     let up = link.present && link.up && link.carrier;
     if t.ipv6 == Ipv6Mode::Off || !up || link.v6.ipv6_dad_failed {
         return Want6::NotMeasured;
     }
     let (Some(_), Some(gateway6)) = (link.v6.ipv6, link.v6.gateway6) else { return Want6::NoIp };
-    Want6::Probe(Plan6 {
+    let plan6 = Plan6 {
         has_global: true,
         gateway6: Some(gateway6),
         internet6: &t.internet6,
         tcp6: if plan.do_tcp { &t.tcp6 } else { &[] },
-        dns6,
+        dns6: dns6.map(|d| d.0),
         dns_name: &t.dns_name,
         timeout: plan.timeout,
-    })
+    };
+    Want6::Probe(plan6, dns6.map(|d| d.1))
 }
 
 /// The IPv6 round of `want`; `None` when it sends nothing.
 pub(super) async fn round<N: Net6>(net: &N, iface: &str, want: &Want6<'_>) -> Option<Round6> {
-    let Want6::Probe(plan) = want else { return None };
+    let Want6::Probe(plan, _) = want else { return None };
     v6::round(net, Ipv6Mode::Auto, iface, plan).await
 }
 
@@ -63,12 +65,12 @@ pub(super) async fn beside_v4<A>(
 pub(super) fn sample6(want: &Want6<'_>, round: Option<Round6>) -> Sample6 {
     match (want, round) {
         (Want6::NoIp, _) => Sample6 { state6: Some(PathState::NoIp), ..Sample6::default() },
-        (Want6::Probe(_), Some(r)) if !r.all_local() => answered(r),
+        (Want6::Probe(_, class), Some(r)) if !r.all_local() => answered(r, *class),
         _ => Sample6::default(),
     }
 }
 
-fn answered(r: Round6) -> Sample6 {
+fn answered(r: Round6, class: Option<Dns6Class>) -> Sample6 {
     let left_host = |p: &ProbeResult| !p.err.as_deref().is_some_and(v6::is_local_error);
     let some_multi = |rs: Vec<ProbeResult>| {
         let rs: Vec<ProbeResult> = rs.into_iter().filter(left_host).collect();
@@ -80,8 +82,10 @@ fn answered(r: Round6) -> Sample6 {
         tcp6: some_multi(r.tcp6),
         // The server is not stored: `ProbeResult.server` is `Ipv4Addr` (ADR 0012 rule 2).
         dns6: r.dns6.map(|d| d.result).filter(left_host),
+        dns6_class: None,
         state6: None,
     };
+    s.dns6_class = s.dns6.as_ref().and(class);
     s.state6 = state6(&s);
     s
 }
@@ -111,15 +115,15 @@ pub(super) fn dns6_round(ctx: &Ctx, tick: u64, dns_every: u64) -> Option<u64> {
     dns_slot::round_of_tick(tick, dns_every)
 }
 
-/// The resolver of the AAAA query of the path `iface` in the round `round`: a server of its own
-/// link or a global one (review 0462 r1 f1), else a public one, in turn by round.
-pub(super) fn dns6_of_path(iface: &str, round: Option<u64>) -> Option<Ipv6Addr> {
+/// The resolver of the AAAA query of the path `iface` in the round `round`, and its class: a
+/// server of its own link or a global one (review 0462 r1 f1), else a public one, in turn by round.
+pub(super) fn dns6_of_path(iface: &str, round: Option<u64>) -> Option<(Ipv6Addr, Dns6Class)> {
     pick_dns6(lw_sense::resolvers6::v6_for_path(iface), round?)
 }
 
-fn pick_dns6(host: Vec<Ipv6Addr>, round: u64) -> Option<Ipv6Addr> {
-    let list = if host.is_empty() { PUBLIC_DNS6.to_vec() } else { host };
-    list.get((round % list.len() as u64) as usize).copied()
+fn pick_dns6(host: Vec<Ipv6Addr>, round: u64) -> Option<(Ipv6Addr, Dns6Class)> {
+    let (list, class) = if host.is_empty() { (PUBLIC_DNS6.to_vec(), Dns6Class::Public) } else { (host, Dns6Class::Host) };
+    list.get((round % list.len() as u64) as usize).map(|a| (*a, class))
 }
 
 #[cfg(test)]

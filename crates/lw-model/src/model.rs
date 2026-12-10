@@ -483,7 +483,7 @@ pub use target::{NetworkChange, NetworkFingerprint, PathTarget, TargetMatch, Tar
 mod evidence;
 pub(crate) mod ipv6_fields;
 pub(crate) mod ipv6_mode;
-pub use ipv6_fields::{Link6, Sample6};
+pub use ipv6_fields::{Dns6Class, Link6, Sample6};
 pub(crate) mod log_fact;
 pub use evidence::*;
 pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};

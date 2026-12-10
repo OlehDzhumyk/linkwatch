@@ -156,6 +156,9 @@ DhcpLeaseEvent.iface
 DhcpLeaseEvent.lease
 DhcpLeaseEvent.not_seen
 DhcpLeaseEvent.prev_server
+Dns6Class
+Dns6Class = "host"
+Dns6Class = "public"
 DnsAnswer
 DnsAnswer = "bad_reply"
 DnsAnswer = "nxdomain"
@@ -858,6 +861,7 @@ RunOrigin = "own_load"
 Sample
 Sample.dns
 Sample.dns6
+Sample.dns6_class
 Sample.dns_answer
 Sample.dns_class
 Sample.dns_used
