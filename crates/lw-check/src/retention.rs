@@ -97,7 +97,13 @@ mod tests {
                 Level::Info,
                 "after a clock step until 2026-03-02 10:00 UTC (4 old days kept)",
             ),
-            ("suspect", on(), Some(ev(RetentionClock::Suspect)), Level::Info, "runs slowly while the clock is new (4 old days left)"),
+            (
+                "suspect",
+                on(),
+                Some(ev(RetentionClock::Suspect)),
+                Level::Info,
+                "runs slowly while the clock is newly synced (4 old days left)",
+            ),
             (
                 "ahead",
                 on(),

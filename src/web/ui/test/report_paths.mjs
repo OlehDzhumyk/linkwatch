@@ -16,12 +16,13 @@ function checkAvailability(ui, emptyReport, fail) {
   const { dom, state, i18n } = ui;
   i18n.setLang("en");
   const cases = [
-    // [case, paths, the value of the tile, words that must not be in the tiles]
-    ["a cable never plugged and Wi-Fi at 98 %", [path("eth0", 0, 0), path("wlo1", 5000, 98)], "98.00", ["eth0", "0.00"]],
-    ["two measured paths", [path("eth0", 5000, 99.5), path("wlo1", 5000, 98)], "98.00", []],
-    ["no path has a tick", [path("eth0", 0, 0), path("wlo1", 0, 0)], "–", ["0.00"]],
+    // [case, paths, the value of the tile, words that must be in the tile, words that must not]
+    // Review 0261 r2 f1: two measured paths name the weakest one; one measured path names none.
+    ["a cable never plugged and Wi-Fi at 98 %", [path("eth0", 0, 0), path("wlo1", 5000, 98)], "98.00", [], ["eth0", "0.00", "weakest"]],
+    ["two measured paths", [path("eth0", 5000, 99.5), path("wlo1", 5000, 98)], "98.00", ["weakest path: wlo1"], ["eth0"]],
+    ["no path has a tick", [path("eth0", 0, 0), path("wlo1", 0, 0)], "–", [], ["0.00"]],
   ];
-  for (const [what, ifaces, want, hasNot] of cases) {
+  for (const [what, ifaces, want, has, hasNot] of cases) {
     state.selectedSession = "s1";
     state.brushRange = null;
     state.report = emptyReport({ hours: 2, ifaces });
@@ -30,6 +31,7 @@ function checkAvailability(ui, emptyReport, fail) {
     const value = tile?.querySelector(".val")?.textContent ?? "";
     const text = dom.byId("report-kpis").textContent;
     if (!value.startsWith(want)) fail(`report paths: ${what}: the availability tile says "${value}"; want ${want}`);
+    for (const w of has) if (!(tile?.textContent ?? "").includes(w)) fail(`report paths: ${what}: the availability tile lacks "${w}" ("${tile?.textContent}")`);
     for (const w of hasNot) if ((tile?.textContent ?? "").includes(w)) fail(`report paths: ${what}: the availability tile has "${w}" ("${tile?.textContent}")`);
     if (/[{}]/.test(text)) fail(`report paths: ${what}: an unfilled placeholder in "${text}"`);
   }

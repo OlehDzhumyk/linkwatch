@@ -302,6 +302,8 @@ details.disc > summary:hover { color: var(--fg); }
 .strip .arrow { color: var(--muted); }
 .hero-details { font-size: 13px; }
 #hero-alert-text { white-space: pre-line; }
+/* The live canary line of the Now view (task 0461, review 0461 r2 f4): not healthy in the warn colour. */
+.canary-live.warn { color: var(--warn); }
 .hero-details summary { cursor: pointer; color: var(--muted); }
 /* The start check card (task 0419). A long fix or command wraps: no horizontal scroll. */
 .first-run { display: grid; gap: var(--s2); max-width: 72ch; padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; overflow-wrap: anywhere; }

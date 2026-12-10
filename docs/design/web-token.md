@@ -154,10 +154,14 @@ names, neighbour networks). It cannot run commands on the device. Limits that st
 - HTTPS needs a certificate that phones trust and a domain name. That is not in 1.0
   (access-model.md §8).
 - Wrong-token limit (task 0493): after 10 wrong tokens in one minute, a source address gets
-  `429` until its minute ends (max 60 s). In that time a right token or a valid cookie from that
-  address also gets `429`; only the sign-in form loads. Devices behind one source address (a
-  reverse proxy, a NAT port forward, a VPN gateway) share one count, so one of them can make the
-  others wait. IPv6 counts per full address, not per /64. When 256 addresses wait, a new address
+  `429` until its minute ends (max 60 s). In that time each request of that address that gives a
+  token gets `429`, also with the right token: a Bearer header or `?token=` on any path, a cookie on
+  any path but the public GETs below, and the sign-in form POST. The sign-in page, its style and
+  script, the pairing status and the pairing end still load with a cookie or with no token (review
+  0494 r1 f2). Devices behind one source address (a reverse proxy, a NAT port forward, a VPN
+  gateway) share one count, so one of them can make the others wait. IPv6 counts per full address, not per /64;
+  the connection share (32 of the 64 web connections, `PEER_V6_PREFIX`) counts per /64, unlike
+  this count. When 256 addresses wait, a new address
   with a wrong token waits too; a right token from a new address is never slowed. A peer with many
   addresses (one IPv6 device can take many of its /64) is not bounded: with 9 wrong tokens per
   address no address waits. The defence against a guess is the token length (a made token has

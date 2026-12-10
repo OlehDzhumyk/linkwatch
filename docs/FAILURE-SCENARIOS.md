@@ -76,7 +76,7 @@ Two goals for every row:
 | D4 | Queue full (writer slow) | producers never block; drops counted and reported | tested |
 | D5 | Second instance on the same data dir | lock refuses with a clear error | tested |
 | D6 | SD card wear (Raspberry Pi) | batched writes, fsync interval | partial (no write-volume estimate in docs) |
-| D7 | Day boundary, clock goes backwards | no backwards rotation | tested |
+| D7 | Day boundary, clock goes backwards; a clock step forward (more than one day) or back, then a return (task 0497) | no backwards rotation. A day file more than one day ahead of a record is a step: the writer closes it plain, writes one note and goes on in today's file; the next open compresses a future day file and does not continue it. A return during a step or during the gzip of a day loses no line, and seq has no gap | tested |
 | D8 | Schema change in a later version | `v` field; reader keeps old versions readable | partial (only v1 exists) |
 
 ## E. Process and operations

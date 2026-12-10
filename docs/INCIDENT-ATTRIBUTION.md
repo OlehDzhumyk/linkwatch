@@ -43,9 +43,9 @@ new measurements. `start` and `end` are those of the episode. The windows are na
 | `driver_reset` (`DriverReset { offset_s, cause }`) | first `HostAlert driver_reset` for this iface in `[start − 30 s, end + 15 s]`<!--lim: HOST_NEAR_BEFORE_S, HOST_NEAR_AFTER_S-->: `offset_s` = seconds from `start` (negative = before); `cause` = its cause (`gone` has the exact time: the interface went away; `index_change`, `other`, none for old files; task 0334) |
 | `throttled_near`, `low_memory_near` | `HostSample.throttled` / `HostAlert low_memory` in `[start − 30 s, end + 15 s]`<!--lim: HOST_NEAR_BEFORE_S, HOST_NEAR_AFTER_S--> |
 | `clock_jump_near` | `ClockJump` event within ±5 s<!--lim: CLOCK_JUMP_WINDOW_S--> |
-| `power_save_on` | Wi-Fi power-save was on for this iface at some time in the session |
+| `power_save_on` | a Wi-Fi power-save reading of this iface was on in `[start − 30 s, end]`<!--lim: HOST_NEAR_BEFORE_S-->; a reading on only before or after that window does not count (task 0496) |
 | `clock_unsynced` | a host sample of the session said that the clock was not synchronized |
-| `other_failed` (`OtherFailure { iface, role, self_traffic }`) | other interfaces whose outage covers at least half (or 3 ticks)<!--lim: inline--> of this one; also a wired path that lost its link shortly before |
+| `other_failed` (`OtherFailure { iface, role, self_traffic }`) | other interfaces whose outages together cover at least 50 %<!--lim: CROSS_PATH_OVERLAP_SHARE--> of this one, and at least one tick (stage `cross_path`, task 0496): a short blip on another path does not name the layer of a long outage; also a wired path that lost its link shortly before |
 | `comparable_paths` | other interfaces that had link for the whole episode |
 | `router_hit` | imported router (DOCSIS) log line within ±120 s<!--lim: ROUTER_LOG_WINDOW_S--> |
 | `router_reboot_near`, `router_wan_down_near` | router telemetry: uptime went back within ±60 s<!--lim: ROUTER_REBOOT_WINDOW_S--> / WAN down within ±30 s<!--lim: ROUTER_WAN_DOWN_WINDOW_S--> |
@@ -68,8 +68,8 @@ new measurements. `start` and `end` are those of the episode. The windows are na
 | `speed_test` (own) | all paths (shares the WAN) | `own.speedtest·tick + 5 s`<!--lim: SPEEDTEST_BASE_S-->, max 30 s<!--lim: SPEEDTEST_MAX_S--> | strong | a provocation, not a fault: with other paths failing too it is a **load incident** (network weakness under load) |
 | `self_traffic` (host's own load) | this iface only | `own.self_traffic·tick + 5 s`<!--lim: SELF_TRAFFIC_BASE_S-->, max 30 s<!--lim: SELF_TRAFFIC_MAX_S--> | strong | other path without own traffic failing = counter-evidence |
 | `overrun` (late ticks) | all paths | `own.overrun_ms` as seconds | strong if ≥ 50 %<!--lim: OVERRUN_STRONG_SHARE--> of ticks, else weak | each late tick explains its wall time (a 2.8 s freeze at a 1 s tick: 2.8 s<!--lim: none, none, none-->), at most 3.5 ticks<!--lim: OVERRUN_TICK_MAX_TICKS-->; no gap known: one tick (task 0350) |
-| `suspend` | all paths | whole outage | confirmed | the host was not running |
-| `driver_reset` | this iface only | whole outage, **only if** offset ≤ max(+5 s, +1.5 ticks)<!--lim: DRIVER_RESET_MAX_OFFSET_S, DRIVER_GONE_MAX_OFFSET_TICKS--> (cause `gone`: ≤ +1.5 ticks<!--lim: DRIVER_GONE_MAX_OFFSET_TICKS-->, `DRIVER_GONE_MAX_OFFSET_TICKS`; task 0335) | strong | later = a consequence, not the cause (noted) |
+| `suspend` | all paths | at most 30 s<!--lim: SUSPEND_RECOVER_MAX_S--> (the recovery after resume; task 0496) | confirmed | the host was not running; it covers an outage only when the bound covers all of it (no round-up by `OBSERVER_RATIO`), so the rest of a longer outage is network evidence |
+| `driver_reset` | this iface only | at most 60 s<!--lim: inline--> (`DRIVER_RESET_RECOVER_MAX_S`, twice the suspend bound; task 0502), **only if** offset ≤ max(+5 s, +1.5 ticks)<!--lim: DRIVER_RESET_MAX_OFFSET_S, DRIVER_GONE_MAX_OFFSET_TICKS--> (cause `gone`: ≤ +1.5 ticks<!--lim: DRIVER_GONE_MAX_OFFSET_TICKS-->, `DRIVER_GONE_MAX_OFFSET_TICKS`; task 0335) | strong | later = a consequence, not the cause (noted); as `suspend`, it covers an outage only when the bound covers all of it |
 | `throttling` | all paths | max 15 s<!--lim: THROTTLE_MAX_S--> | weak | throttling causes late ticks; alone it is a hint |
 | `low_memory` | all paths | max 15 s<!--lim: LOW_MEMORY_MAX_S--> | weak | |
 | `power_save` | this Wi-Fi iface only | whole outage **only if** ≤ 2 ticks<!--lim: POWER_SAVE_MAX_TICKS--> | weak | power-save adds latency and 1–2 missed beacons, not long full loss |
@@ -203,6 +203,9 @@ another place. "Engineering estimate" means there is no measured source: the val
 | `BUSY_CHANNEL_PCT` | 70 %<!--lim: BUSY_CHANNEL_PCT--> | Little air time is left at or above this. Engineering estimate. An alias of `lw_model::limits::BUSY_CONGESTED_PCT` (task 0361). |
 | `OBSERVER_RATIO` | 0.8<!--lim: OBSERVER_RATIO--> | A host effect at 80 %<!--lim: OBSERVER_RATIO--> or more of the outage counts as covering it. Engineering estimate. |
 | `MIXED_RATIO` | 0.1<!--lim: MIXED_RATIO--> | Below 10 %<!--lim: MIXED_RATIO--> a host effect is noise. Engineering estimate. |
+| `SUSPEND_RECOVER_MAX_S` | 30 s<!--lim: SUSPEND_RECOVER_MAX_S--> | A suspend explains at most this much of an outage near it (task 0496). After resume the host re-associates to the access point and renews its DHCP lease, a few seconds each. Bad ticks after the bound are network evidence: an ISP line that is down after resume is not the host's fault. Engineering estimate. The bound is exact, so `OBSERVER_RATIO` does not round it up. |
+| `DRIVER_RESET_RECOVER_MAX_S` | 60 s<!--lim: inline--> | A driver reset at the start explains at most this much of the outage (task 0502). The kernel re-probes the adapter and loads its firmware (a USB adapter re-enumerates), then the host re-associates and renews its DHCP lease: the recovery after a resume, so the code sets it to twice `SUSPEND_RECOVER_MAX_S`. Bad ticks after it are network evidence. Engineering estimate. As for a suspend, `OBSERVER_RATIO` does not round it up. |
+| `CROSS_PATH_OVERLAP_SHARE` | 0.5<!--lim: CROSS_PATH_OVERLAP_SHARE--> | Another path counts as failing too only when its outages cover at least this share of the episode, and at least one tick (task 0496). The layer verdict of the episode takes the state of that path, so a 4 s<!--lim: none--> router blip on the cable inside a 600 s<!--lim: none--> Wi-Fi outage must not name the router. Engineering estimate. In `analyze::limits` (`crates/lw-core/src/analyze/limits.rs`). |
 
 ### Mapping to the existing fields (backward compatible)
 
@@ -224,6 +227,11 @@ first rule that holds:
 
 An episode is load-provoked when it has own speed test ticks, its origin is not `observer` and it
 lasts at most 45 s<!--lim: LOAD_EPISODE_MAX_S--> (`analyze::limits::LOAD_EPISODE_MAX_S`).
+
+The headline layer counts network incidents the same way: one vote per network incident, by the
+episode that names it (`verdict::tally`, task 0496). Known limits (docs/ANALYSIS-MAP.md D16, D17):
+a router outage of up to half of a longer Wi-Fi outage shows only in the episode list, and the
+support pack joins the episodes of sessions that overlap in time into one vote.
 
 ### Explanations
 
@@ -281,6 +289,22 @@ counts and origin, not the grade).
 | A32 | Wi-Fi out 30 s, 15 of 30 ticks late, router log line | `host_and_network`, high, host 15 s | strong overrun, but the router also logged an event |
 | A33 | Both paths out 10 s, own heavy traffic on both | `observer_confirmed` on both | the other path had own traffic too, so it is not independent |
 | A34 | Wi-Fi out 3 s, power-save on, `ChannelChange` | `network_despite_host`, high, cause `channel_switch` | weak suspect contradicted by the AP |
+
+Bounds of tasks 0496 and 0502. These scenarios have tests outside the table above, with the
+names in brackets. The golden `synthetic-host-rules` checks the suspend and reset bounds, the
+power-save window and the overlap share together.
+
+| Situation | Expected | Test |
+|---|---|---|
+| Suspend, then both paths or one path out 10 s / 30 s / 31 s / 100 s / 1800 s | `observer_confirmed` 10 / 30; `host_and_network` host 30, network 1 / 70; `network_despite_host` network 1800 | `the_suspend_dose_is_bounded_by_the_recovery_after_resume` |
+| Suspend, then both paths `wan_down` 1800 s after resume | one network incident; the headline names a failure | `a_suspend_explains_only_the_recovery_after_resume` |
+| 5 s suspend inside an 1800 s outage | both parts network-caused | `a_short_suspend_inside_a_long_outage_hides_neither_part` |
+| Driver reset at the start, Wi-Fi out 60 s / 61 s / 1800 s | `observer_confirmed`; `host_and_network` host 60, network 1; `network_despite_host` network 1800 | `the_driver_reset_dose_is_bounded_by_the_recovery_after_it` |
+| Driver reset, another path out too, 40 s | `host_and_network`, host 39, network 1 (contradicted) | same |
+| Driver reset at resume, then the ISP is down 1800 s | network incident | `a_driver_reset_at_resume_does_not_hide_a_long_isp_outage` |
+| Power-save on only in the first 10 min, 4 Wi-Fi drops later in the hour, cable fine | 4 `wifi_problem` network incidents, headline `wifi` | `power_save_explains_a_drop_only_when_it_was_on_at_that_drop` |
+| Wi-Fi `lan_down` 600 s, Ethernet `lan_down` 4 s inside it | Wi-Fi cause `wifi_problem`, not `router_problem` | `the_other_path_fails_too_only_when_it_covers_a_share_of_the_episode` |
+| 3 Wi-Fi incidents, 2 router incidents of 2 episodes each | headline `wifi` | `the_headline_layer_counts_incidents_not_episodes` |
 <!--lim-on-->
 
 Clock trust (an unsynchronized clock when two observers are compared) belongs to `compare`,

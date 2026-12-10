@@ -43,7 +43,8 @@ function leaseText(ev) {
     return [t("ev.lease_changed", { iface: ev.iface, parts }), changed.includes("server") ? "warn" : "info", "outages"];
 }
 /** A retention pass (review f2): deleted days and deleted evidence bundles, each counted apart by
- * the `bundle` mark of the row (`budget` and `free_space` delete both, r2 f1); a pass that deleted
+ * the `bundle` mark of the row (`budget` and `free_space` delete both, r2 f1; a `bundle_*` row is
+ * always a bundle, also in an event of a dev build before the mark, r3 f2); a pass that deleted
  * nothing says the clock state, never "0 days". The `ahead` words only in `stable` and `suspect`,
  * where age deletion runs slowly; in `hold` and `unsynced` it waits (r2 f2). A clock code of a
  * newer server shows as its code. */
@@ -55,7 +56,7 @@ function retentionText(ev) {
             return t("ev.retention_ahead", { days: ev.ahead_days });
         return t("ev.retention_clock", { what: tDyn("ev.retention_clock." + ev.clock, ev.clock) });
     }
-    const bundles = deleted.filter((d) => d.bundle).length;
+    const bundles = deleted.filter((d) => d.bundle || d.rule === "bundle_age" || d.rule === "bundle_share").length;
     const days = deleted.length - bundles;
     const parts = [];
     if (days)

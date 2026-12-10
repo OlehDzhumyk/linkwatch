@@ -109,17 +109,19 @@ fn nothing_is_cut_without_a_window_or_a_deletion() {
 #[test]
 fn deleted_days_are_named_with_the_rule_of_the_retention_event_only_where_retention_ran() {
     let data = tempfile::tempdir().unwrap();
-    // The pass at 00:15 of day 2 deleted day 1 by age (a test can delete what is not old).
+    // The pass at 00:15 of day 2 deleted day 1 by age (a test can delete what is not old), and
+    // an evidence bundle with its onset on day 1 by the budget: a bundle row does not name the rule
+    // of the deleted days (review b11 r3).
     let deletion = |second: i64| {
         if second != 2100 {
             return Vec::new();
         }
-        let d = RetentionDeletion {
+        let row = |rule, bundle| RetentionDeletion {
             session: "s".into(),
             day: NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
-            rule: RetentionRule::Age,
+            rule,
             bytes: 1,
-            bundle: false,
+            bundle,
         };
         let ev = RetentionEvent {
             clock: RetentionClock::Stable,
@@ -127,7 +129,7 @@ fn deleted_days_are_named_with_the_rule_of_the_retention_event_only_where_retent
             until: None,
             ahead_days: None,
             age_backlog_days: 0,
-            deleted: vec![d],
+            deleted: vec![row(RetentionRule::Age, false), row(RetentionRule::Budget, true)],
             over_budget_bytes: Some(400 * 1024 * 1024),
             ahead_at: None,
         };
