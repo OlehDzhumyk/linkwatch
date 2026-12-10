@@ -5,7 +5,7 @@ import type { Msg } from "./Msg.js";
 /**
  * One mark and what linkwatch saw at its time (`ReportResponse.marks`, `GET /api/marks`).
  */
-export type MarkRow = { id: string, at: string, source: MarkSource, late: boolean, 
+export type MarkRow = { id: string, at: string, source: MarkSource, late?: boolean, 
 /**
  * The note: only for the owner role and the `admin` pack (§1.2 rule 2).
  */

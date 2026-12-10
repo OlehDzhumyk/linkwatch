@@ -20,4 +20,4 @@ note?: string,
 /**
  * Accepted after the service was down (the request was older than `MARK_MAX_AGO_S`).
  */
-late: boolean, };
+late?: boolean, };
