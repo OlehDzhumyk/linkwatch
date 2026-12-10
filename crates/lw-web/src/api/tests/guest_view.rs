@@ -255,6 +255,7 @@ fn the_form_rule_hides_addresses_macs_and_quoted_ssids_only() {
         ("hop 203.0.113.1:53, range 10.0.0.1-10.0.0.9", "hop [hidden]:53, range [hidden]-[hidden]"),
         ("subnet 192.0.2.0/24 ends.", "subnet [hidden]/24 ends."),
         ("advertising our SSID \"Home \\\"7\\\" Net\" now", "advertising our SSID \"[hidden]\" now"),
+        ("our SSID \"Cafe\\\\\" now", "our SSID \"[hidden]\" now"),
         ("SSID &quot;Flat&quot; in HTML", "SSID &quot;[hidden]&quot; in HTML"),
         ("at 10:00:05 on 2026-01-15T10:00:05Z v0.13.0 12.5 ms", "at 10:00:05 on 2026-01-15T10:00:05Z v0.13.0 12.5 ms"),
         ("wlx00c0ca123456 cafe beef dead:beef ::", "wlx00c0ca123456 cafe beef dead:beef ::"),

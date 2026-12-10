@@ -133,8 +133,13 @@ const ISP: &str = "203.0.113.1";
 const DNS: &str = "198.51.100.53";
 const MODEL: &str = "RouterModel-X9";
 const NOTE: &str = "Note-Kitchen-Window";
+/// An SSID that ends in a backslash (`Cafe\`): its Debug form ends in `\\"` (review 0491 r1 f1).
+const CAFE: &str = "Cafe";
 /// Every value that names the home, the ISP or the router (task 0491 Rejects).
-const PRIVATE: [&str; 8] = [SSID, BSSID, GW, GW_MAC, ISP, DNS, MODEL, NOTE];
+const PRIVATE: [&str; 9] = [SSID, BSSID, GW, GW_MAC, ISP, DNS, MODEL, NOTE, CAFE];
+/// An adapter name made from a MAC in a bundle of an older writer (review 0491 r1 f3).
+const WLX: &str = "wlx00c0ca123456";
+const WLX_MAC: &str = "00c0ca123456";
 
 fn at(ts: &str, seq: u64, rec: Record) -> String {
     let env = Envelope { v: 1, run: "synthetic-run".into(), seq, ts: ts.parse().unwrap(), mono_ns: 0, rec };
@@ -168,14 +173,25 @@ fn home_events() -> String {
         ),
         at("2026-01-15T10:00:08Z", 5, security("dns_hijack", format!("DNS {DNS} returned non-public IP 10.0.0.1 for example.com"))),
         at("2026-01-15T10:01:38Z", 6, Record::Event(roam)),
+        at(
+            "2026-01-15T10:01:39Z",
+            7,
+            security(
+                "evil_twin",
+                format!("unknown BSSID {BSSID} (ch Some(1), Some(-50) dBm) advertising our SSID {:?}", format!("{CAFE}\\")),
+            ),
+        ),
     ]
     .concat()
 }
 
-/// A bundle of an older writer (before task 0486): its lease keeps the server and DNS addresses.
+/// A bundle of an older writer (before task 0486): its lease keeps the server and DNS addresses, and
+/// its path is a USB adapter named by its MAC ([`WLX`]).
 fn old_bundle() -> String {
     let mut b: serde_json::Value = serde_json::from_str(include_str!("../../../testdata/compat/evidence/bundle-v1.json")).unwrap();
-    let lease = serde_json::json!({ "ts": "2026-03-01T12:00:04.000Z", "type": "dhcp_lease", "iface": "wlo1",
+    b["samples"][0]["iface"] = WLX.into();
+    b["aggregates"][0]["iface"] = WLX.into();
+    let lease = serde_json::json!({ "ts": "2026-03-01T12:00:04.000Z", "type": "dhcp_lease", "iface": WLX,
         "lease": { "source": "networkd", "server": { "role": "public", "addr": ISP }, "dns": [{ "role": "public", "addr": DNS }] } });
     b["events"].as_array_mut().unwrap().push(lease);
     b.to_string()
@@ -210,7 +226,7 @@ fn home_session(data_dir: &Path, id: &str, gw_mac: &str) {
     std::fs::write(dir.join("summary.json"), summary.to_string()).unwrap();
     std::fs::write(dir.join("heartbeat"), r#"{"ts":"2026-01-15T10:09:59Z","boot_id":"b","mono_ns":0}"#).unwrap();
     let index = include_str!("../../../testdata/compat/evidence/index-v1.json");
-    std::fs::write(ev.join("index.json"), index).unwrap();
+    std::fs::write(ev.join("index.json"), index.replace(r#"["wlo1"]"#, &format!(r#"["{WLX}"]"#))).unwrap();
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     std::io::Write::write_all(&mut gz, old_bundle().as_bytes()).unwrap();
     std::fs::write(ev.join(format!("{BUNDLE_KEY}.json.gz")), gz.finish().unwrap()).unwrap();
@@ -256,7 +272,7 @@ async fn a_guest_gets_no_home_value_from_the_report() {
 #[tokio::test]
 async fn a_guest_gets_no_home_value_from_the_report_export() {
     let (_d, addr, _, gc) = home_server().await;
-    let has = [MODEL, BSSID, SSID, GW, GW_MAC, DNS];
+    let has = [MODEL, BSSID, SSID, GW, GW_MAC, DNS, CAFE];
     let seen = owner_and_guest(addr, &gc, "/api/report/export?session=nest&format=json", &has).await;
     assert!(test_util::json(&seen)["episodes"].as_array().is_some_and(|e| !e.is_empty()), "{seen}");
     let seen = owner_and_guest(addr, &gc, "/api/report/export?session=nest&format=md", &has).await;
@@ -302,8 +318,9 @@ async fn a_guest_gets_no_home_value_from_the_comparison() {
 #[tokio::test]
 async fn a_guest_gets_no_home_value_from_the_evidence_routes() {
     let (_d, addr, _, gc) = home_server().await;
-    let seen = owner_and_guest(addr, &gc, &format!("/api/sessions/nest/evidence/{BUNDLE_KEY}"), &[ISP, DNS]).await;
+    let seen = owner_and_guest(addr, &gc, &format!("/api/sessions/nest/evidence/{BUNDLE_KEY}"), &[ISP, DNS, WLX_MAC]).await;
     assert!(test_util::json(&seen)["bundle"]["events"].as_array().is_some_and(|e| e.len() == 4), "the guest keeps the events: {seen}");
+    assert!(!seen.contains(WLX_MAC) && seen.contains("wifi-usb"), "a guest got the adapter MAC: {seen}");
     let seen = owner_and_guest(addr, &gc, "/api/sessions/nest/evidence", &[]).await;
     assert!(seen.contains(BUNDLE_KEY), "{seen}");
 }
@@ -314,6 +331,29 @@ async fn a_guest_gets_no_owner_note_in_the_status() {
     live.update(|s| s.session.as_mut().unwrap().note = Some(NOTE.into()));
     let seen = owner_and_guest(addr, &gc, "/api/status", &[NOTE]).await;
     assert_eq!(test_util::json(&seen)["session"]["point"], "B1/F2/R3", "{seen}");
+}
+
+/// Review 0491 r1 f2: the control route gives a guest no owner note.
+#[tokio::test]
+async fn a_guest_gets_no_owner_note_from_the_control_route() {
+    let (_d, addr, live, gc) = home_server().await;
+    live.update(|s| s.session.as_mut().unwrap().note = Some(NOTE.into()));
+    let seen = owner_and_guest(addr, &gc, "/api/control", &[NOTE]).await;
+    assert_eq!(test_util::json(&seen)["point"], "B1/F2/R3", "{seen}");
+}
+
+/// Review 0491 r1 f8: the advice of a cached audit names the gateway; a guest gets it hidden.
+#[cfg(feature = "router-audit")]
+#[tokio::test]
+async fn a_guest_gets_no_gateway_from_the_advice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (addr, st) = super::guest_tests::start_with_state(dir.path(), Live::new()).await;
+    let port = crate::router::PortCheck { port: 23, service: "telnet".into(), open: true, risk: "high".into() };
+    let audit = crate::router::RouterAudit { gateway_ip: Some(GW.into()), ports: vec![port], ..Default::default() };
+    *st.router_audit.lock().await = Some(audit);
+    let gc = cookie(&guest(addr, "guest-adv1ce").await);
+    let seen = owner_and_guest(addr, &gc, "/api/advice", &[GW]).await;
+    assert!(seen.contains("port_high_23"), "the guest keeps the advice: {seen}");
 }
 
 #[cfg(feature = "router-audit")]
