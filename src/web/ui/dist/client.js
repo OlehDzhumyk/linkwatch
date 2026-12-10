@@ -65,6 +65,9 @@ export function fetchEvents(session) {
         ? getJSON("/api/events?limit=500", "events")
         : getJSON("/api/sessions/" + enc(session) + "/events?limit=500", "events");
 }
+/** The evidence bundles of a session (task 0427 part b). */
+export const fetchEvidence = (session) => getJSON("/api/sessions/" + enc(session) + "/evidence", "entries");
+export const fetchEvidenceOne = (session, key) => getJSON("/api/sessions/" + enc(session) + "/evidence/" + enc(key), "entry");
 export const fetchSpeed = () => getJSON("/api/speed", "speed");
 export const fetchScan = () => getJSON("/api/scan", "scan");
 export const fetchSite = () => getJSON("/api/site", "buildings");

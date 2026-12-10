@@ -9,10 +9,11 @@ use super::{
 };
 use crate::live::EVENTS_KEPT;
 use crate::model::{Envelope, Record, Stream};
-use crate::session;
+use crate::session::{self, evidence};
 use crate::store::read;
 use crate::support_report::{
-    Audience, RedactionLevel, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html, render_markdown,
+    Audience, PackEvidence, RedactionLevel, SupportFormat, SupportInput, SupportLang, SupportOpts, SupportPack, build_pack, render_html,
+    render_markdown,
 };
 use crate::{AppState, Role};
 use axum::extract::{Path as UrlPath, Query, State};
@@ -242,6 +243,8 @@ pub(super) struct SupportReportQuery {
     redact: Option<String>,
     format: Option<String>,
     tolerance_s: Option<f64>,
+    /// `1`: the evidence time line also lists samples and events (`--evidence`, task 0427 part b).
+    evidence: Option<String>,
 }
 
 /// The options of a support pack request, checked.
@@ -282,7 +285,26 @@ fn pack_request(q: &SupportReportQuery, authed: bool) -> Result<PackRequest, Api
         "html" => SupportFormat::Html,
         _ => return bad_request("format must be json, text, md, or html"),
     };
-    Ok(PackRequest { opts: SupportOpts { audience, lang, redaction, tolerance_s: tolerance(q.tolerance_s)? }, format })
+    let lines = match q.evidence.as_deref().unwrap_or("0") {
+        "0" | "false" => false,
+        "1" | "true" => true,
+        _ => return bad_request("evidence must be 0 or 1"),
+    };
+    let evidence = PackEvidence { lines, views: Vec::new() };
+    Ok(PackRequest { opts: SupportOpts { audience, lang, redaction, tolerance_s: tolerance(q.tolerance_s)?, evidence }, format })
+}
+
+/// Puts the bundles of the listed incidents in `pack`, from the one loader (ADR 0018 D6 rule 1):
+/// only these bundle files are opened. An `admin` pack of an `Owner` request then marks them as
+/// read (rule 2); a guest marks nothing. A mark that fails is a log line, never a failed pack.
+fn add_pack_evidence(pack: &mut SupportPack, dirs: &[PathBuf], lines: bool, owner: bool) {
+    let views = evidence::PackViews::load(dirs, |e| pack.lists(e));
+    pack.add_evidence(&PackEvidence { lines, views: views.views() });
+    if owner && pack.audience == Audience::Admin {
+        for note in views.mark_read(true) {
+            tracing::warn!("{note}");
+        }
+    }
 }
 
 /// The pack in the format of the request.
@@ -330,12 +352,13 @@ pub(super) async fn support_report(
     let audit = st.router_audit.lock().await.clone();
     let site = st.site.clone();
     let build = build_permit(&st).await?;
+    let owner = role.owner();
     let pack = blocking_build(&st, build, move || {
         let views = load_sessions(&dirs)?;
-        Ok::<_, anyhow::Error>(build_pack(
-            &SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] },
-            &pack_opts,
-        ))
+        let input = SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] };
+        let mut pack = build_pack(&input, &pack_opts);
+        add_pack_evidence(&mut pack, &dirs, pack_opts.evidence.lines, owner);
+        Ok::<_, anyhow::Error>(pack)
     })
     .await?
     .map_err(internal)?;

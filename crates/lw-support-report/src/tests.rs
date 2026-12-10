@@ -12,6 +12,7 @@ use std::net::Ipv4Addr;
 
 mod ask_words;
 mod coverage_limits;
+mod evidence_pack;
 mod golden_packs;
 mod headline;
 mod limits;
@@ -189,7 +190,7 @@ fn s1_ideal_dual_path_isp_line_outage_and_docsis_match() {
 
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &router_log },
-        &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+        &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, ..Default::default() },
     );
     assert_eq!(pack.readiness.level, ReadinessLevel::High);
     assert!(!pack.readiness.do_not_file_isp_line_ticket);
@@ -226,7 +227,7 @@ fn an_upstream_outage_with_an_unseen_isp_hop_asks_the_isp_and_quotes_its_time() 
     {
         let pack = build_pack(
             &SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] },
-            &SupportOpts { audience: Audience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+            &SupportOpts { audience: Audience::Isp, lang, ..Default::default() },
         );
         let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
         assert_eq!(ask.evidence_timestamps.len(), 1, "{ask:?}");
@@ -259,7 +260,7 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
     for (lang, line_word, only_note) in
         [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збою")]
     {
-        let opts = SupportOpts { audience: Audience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+        let opts = SupportOpts { audience: Audience::Isp, lang, ..Default::default() };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
         let pack = build_pack(&input, &opts);
         let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
@@ -270,7 +271,7 @@ fn the_access_line_ask_quotes_only_times_with_the_isp_hop_seen_down() {
     // The ISP hop answered in an `internet_problem` incident: no access-line ask.
     let eps = (1..4).map(|h| at(h, PathState::WanDown, Verdict::InternetProblem)).collect();
     let sv = mk_session("s2", "kitchen", None, 8.0, ifaces(), eps);
-    let opts = SupportOpts { audience: Audience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+    let opts = SupportOpts { audience: Audience::Isp, lang: SupportLang::En, ..Default::default() };
     let pack = build_pack(&SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
     assert!(!pack.asks.iter().any(|a| a.code == "isp_check_access_line"), "{:?}", pack.asks);
 }
@@ -295,7 +296,7 @@ fn the_access_line_ask_lists_the_line_time_when_it_is_older_than_the_table_rows(
     for (lang, line_word, only_note) in
         [(SupportLang::En, "access line", "only the 1 outage(s)"), (SupportLang::Uk, "лінії доступу", "лише 1 збою")]
     {
-        let opts = SupportOpts { audience: Audience::Isp, lang, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+        let opts = SupportOpts { audience: Audience::Isp, lang, ..Default::default() };
         let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
         let pack = build_pack(&input, &opts);
         assert_eq!(pack.incidents.len(), 50, "all of one duration: the table keeps the newest 50");
@@ -405,7 +406,7 @@ fn an_inconclusive_line_outage_is_listed_as_not_attributed_and_never_sent_to_the
 
     let pack = build_pack(
         &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+        &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, ..Default::default() },
     );
     assert!(!pack.asks.iter().any(|a| a.code == "isp_check_access_line"), "{:?}", pack.asks);
     assert_eq!(pack.incidents.len(), 1, "the row stays in the log");
@@ -585,7 +586,7 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     // Standard: masks MAC/paths, omits LAN occupancy, keeps point name; Low readiness (S8/S11).
     let std_uk = build_pack(
         &SupportInput { sessions: &[s_early.clone(), s_late.clone()], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: Audience::Isp, lang: SupportLang::Uk, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+        &SupportOpts { audience: Audience::Isp, lang: SupportLang::Uk, ..Default::default() },
     );
     assert_eq!(std_uk.readiness.level, ReadinessLevel::Low);
     assert!(std_uk.short_text.chars().count() <= 2000, "len={}", std_uk.short_text.chars().count());
@@ -607,7 +608,7 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     // Strict: strips IPs, SSIDs, hostnames, generalizes point labels.
     let strict_en = build_pack(
         &SupportInput { sessions: &[s_early], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: Audience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Strict, tolerance_s: 2.0 },
+        &SupportOpts { audience: Audience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Strict, ..Default::default() },
     );
     assert_eq!(strict_en.points[0].label, "Point A");
     let joined_notes = strict_en.free_text_notes.join(" ");
@@ -649,7 +650,7 @@ fn polluted_observer_lowers_readiness() {
     );
     s.clock_synced = Some(true);
     s.meta = Some(mk_meta("late-ticks", Some("B1/F1/R1"), Some("Hall"), None, Some(true)));
-    let opts = SupportOpts { audience: Audience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 };
+    let opts = SupportOpts { audience: Audience::Admin, lang: SupportLang::En, ..Default::default() };
     let clean =
         build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
     assert!(!clean.readiness.warning_codes.iter().any(|c| c == "warn_observer_polluted"));
@@ -662,7 +663,7 @@ fn polluted_observer_lowers_readiness() {
     assert_eq!(p.readiness.level, ReadinessLevel::Low, "{:?}", p.readiness);
     assert!(p.readiness.warning_codes.iter().any(|c| c == "warn_observer_polluted"));
     // Task 0376: no redirect, but the pack for the provider says that the person chooses first.
-    let isp = SupportOpts { audience: Audience::Isp, ..opts };
+    let isp = SupportOpts { audience: Audience::Isp, ..opts.clone() };
     let r =
         build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &isp)
             .readiness;

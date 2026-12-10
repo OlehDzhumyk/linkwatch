@@ -13,6 +13,7 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 
 mod asks;
 mod assess;
+mod evidence; // task 0427 part b
 mod facts;
 mod findings;
 pub mod i18n;
@@ -36,6 +37,7 @@ use lw_core::pack_rules::{self, AskKind, FaultRules};
 use points::{before_after_deltas, build_rows};
 use redact::Redactor;
 
+pub use evidence::{PackEvidence, SupportEvidence, SupportEvidenceEvent, SupportEvidencePath, SupportEvidenceSample, SupportLogFact};
 pub use lw_core::pack_rules::{Audience, Severity};
 pub use pack_types::{
     AlreadyRuledOut, ReadinessAssessment, ReadinessLevel, RedactionLevel, SupportAsk, SupportFormat, SupportIncidentRow, SupportInput,
@@ -70,7 +72,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 
     // Build UTC + local incident table rows (unprovoked non-observer only).
     f.unprovoked_eps.sort_by(|a, b| b.1.time_order(a.1));
-    let IncidentRows { rows: incidents, total: incidents_total, docsis_matched_notes, stamps } =
+    let IncidentRows { rows: incidents, spans, total: incidents_total, docsis_matched_notes, stamps } =
         incident_rows::build(&f.unprovoked_eps, input, &redactor, lang, opts.audience);
 
     let due = pack_rules::asks(&facts, &rules, opts.audience);
@@ -119,8 +121,10 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         security_notes,
         free_text_notes: std::mem::take(&mut f.free_text_notes).into_iter().collect(),
         short_text: String::new(),
+        evidence: None,
+        listed: spans,
     };
-    pack.short_text = render::render_short_text(&pack);
+    pack.add_evidence(&opts.evidence); // also renders the ticket text
     pack
 }
 

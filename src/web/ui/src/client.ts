@@ -6,6 +6,8 @@ import type { ControlResponse } from "./api/ControlResponse.js";
 import type { CveLookupResponse } from "./api/CveLookupResponse.js";
 import type { Envelope } from "./api/Envelope.js";
 import type { EventsResponse } from "./api/EventsResponse.js";
+import type { EvidenceListBody } from "./api/EvidenceListBody.js";
+import type { EvidenceViewBody } from "./api/EvidenceViewBody.js";
 import type { LevelResponse } from "./api/LevelResponse.js";
 import type { Limits } from "./api/Limits.js";
 import type { MinutesResponse } from "./api/MinutesResponse.js";
@@ -97,6 +99,12 @@ export function fetchEvents(session: string): Promise<EventsResponse | SessionEv
     ? getJSON<EventsResponse>("/api/events?limit=500", "events")
     : getJSON<SessionEventsResponse>("/api/sessions/" + enc(session) + "/events?limit=500", "events");
 }
+
+/** The evidence bundles of a session (task 0427 part b). */
+export const fetchEvidence = (session: string): Promise<EvidenceListBody | null> =>
+  getJSON<EvidenceListBody>("/api/sessions/" + enc(session) + "/evidence", "entries");
+export const fetchEvidenceOne = (session: string, key: string): Promise<EvidenceViewBody | null> =>
+  getJSON<EvidenceViewBody>("/api/sessions/" + enc(session) + "/evidence/" + enc(key), "entry");
 
 export const fetchSpeed = (): Promise<SpeedResponse | null> => getJSON<SpeedResponse>("/api/speed", "speed");
 export const fetchScan = (): Promise<ScanResponse | null> => getJSON<ScanResponse>("/api/scan", "scan");

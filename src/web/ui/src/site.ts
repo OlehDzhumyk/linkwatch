@@ -400,5 +400,6 @@ export async function loadSessions(): Promise<void> {
     state.sessionsLoaded = true;
     renderSessionList();
     if (state.site) renderSite();
+    bus.dispatchEvent(new Event("sessions-loaded"));
   }
 }

@@ -1,6 +1,7 @@
 //! The incident table of the support pack: one row per episode, with its time in UTC and in the
 //! UTC offset of the session that recorded it, and the time lists that the asks quote.
 
+use super::evidence::IncidentSpan;
 use super::{Audience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n, redact::Redactor};
 use crate::analyze::{Episode, router_log_near};
 use chrono::{DateTime, FixedOffset, Utc};
@@ -20,6 +21,8 @@ const MAX_QUOTED: usize = 5;
 /// The table and the evidence lists built from the same episodes.
 pub(super) struct IncidentRows {
     pub rows: Vec<SupportIncidentRow>,
+    /// The time and path of each row (the bundles of the pack, ADR 0018 D6).
+    pub spans: Vec<IncidentSpan>,
     /// How many episodes there are: the table can hold fewer (`MAX_ROWS`).
     pub total: u32,
     pub docsis_matched_notes: Vec<String>,
@@ -58,6 +61,7 @@ pub(super) fn build(
 ) -> IncidentRows {
     let mut out = IncidentRows {
         rows: Vec::new(),
+        spans: Vec::new(),
         total: u32::try_from(eps.len()).unwrap_or(u32::MAX),
         docsis_matched_notes: Vec::new(),
         stamps: ask_stamps(input),
@@ -67,6 +71,7 @@ pub(super) fn build(
         out.docsis_matched_notes.extend(docsis_notes(ep, input, redactor).map(|n| format!("{utc_s} ({n})")));
     }
     let kept = RowOrder::of(audience).keep(eps, MAX_ROWS, |(_, ep)| (ep.is_inconclusive(), ep.duration_s));
+    out.spans = kept.iter().map(|(_, ep)| IncidentSpan { start: ep.start, end: ep.end, iface: ep.iface.clone() }).collect();
     out.rows = kept.into_iter().map(|(idx, ep)| row(*idx, ep, input, redactor, lang)).collect();
     out
 }

@@ -39,9 +39,11 @@ ts-rs = { workspace = true, optional = true }
 router-audit = ["lw-router/router-audit"]
 cve = ["lw-router/cve"]
 # TypeScript bindings of the API types (src/web/ui/src/api/), written by `cargo test`.
-ts = ["dep:ts-rs", "lw-core/ts", "lw-live/ts", "lw-model/ts", "lw-router/ts", "lw-site/ts", "lw-support-report/ts"]
+ts = ["dep:ts-rs", "lw-core/ts", "lw-live/ts", "lw-model/ts", "lw-router/ts", "lw-session/ts", "lw-site/ts", "lw-support-report/ts"]
 
 [dev-dependencies]
+# The tests write a gzipped evidence bundle (task 0427 part b).
+flate2 = { workspace = true }
 lw-config = { workspace = true }
 lw-core = { workspace = true, features = ["test-util"] }
 lw-store = { workspace = true, features = ["test-util"] }

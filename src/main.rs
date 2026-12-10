@@ -129,6 +129,9 @@ enum Cmd {
         /// using the state recorded at the time.
         #[arg(long)]
         reclassify: bool,
+        /// The evidence time line also lists samples (time, path, state) and events (time, type).
+        #[arg(long)]
+        evidence: bool,
     },
     /// Show or set the evidence level: basic (default), diagnose (journal; run with sudo, then
     /// restart), or deep (faster Wi-Fi and host samples for a limited time; no restart).
@@ -142,6 +145,16 @@ enum Cmd {
         /// End deep now: the configured level returns.
         #[arg(long)]
         off: bool,
+    },
+    /// Show the incident evidence bundles of a session (default: the newest), or one bundle by key.
+    Evidence {
+        /// A session dir or id under data_dir; or a bundle key of the newest session.
+        session: Option<String>,
+        /// The bundle key, for example outage-20260301T120000Z.
+        key: Option<String>,
+        /// Output format: text or json.
+        #[arg(long, value_enum, default_value_t = cli::evidence::Format::Text)]
+        format: cli::evidence::Format,
     },
 }
 
@@ -256,8 +269,9 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         }
         Cmd::Analyze { session, router_log, json, reclassify } => cli::reports::analyze(&cfg, session, router_log, json, reclassify),
         Cmd::Compare { sessions, tolerance_s, json, reclassify } => cli::reports::compare(&cfg, sessions, tolerance_s, json, reclassify),
-        Cmd::SupportReport { sessions, audience, lang, redact, format, router_log, tolerance_s, reclassify } => {
-            let opts = support_report::SupportOpts { audience, lang, redaction: redact, tolerance_s: tolerance_s.max(0.0) };
+        Cmd::SupportReport { sessions, audience, lang, redact, format, router_log, tolerance_s, reclassify, evidence } => {
+            let evidence = support_report::PackEvidence { lines: evidence, views: Vec::new() };
+            let opts = support_report::SupportOpts { audience, lang, redaction: redact, tolerance_s: tolerance_s.max(0.0), evidence };
             cli::reports::support_report(&cfg, sessions, &opts, format, router_log, reclassify)
         }
         Cmd::Calibrate { seconds } => cli::calibrate::run(&cfg, seconds).await,
@@ -277,6 +291,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         }
         Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg.web),
         Cmd::Level { level, hours, off } => cli::level::main(&cfg, config, &cli::level::Opts { level, hours, off }),
+        Cmd::Evidence { session, key, format } => cli::evidence::main(&cfg, session, key, format),
         Cmd::Sessions => {
             for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
                 let done = if dir.join("summary.json").exists() { "done" } else { "open" };

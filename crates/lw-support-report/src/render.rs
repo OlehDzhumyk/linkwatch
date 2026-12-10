@@ -6,6 +6,7 @@ use lw_core::pack_rules::RowOrder;
 use lw_core::verdict::printed_dbm;
 use std::fmt::Write;
 
+mod evidence; // task 0427 part b
 mod tables;
 use tables::{html_incidents, html_points, md_incidents, md_points};
 
@@ -61,8 +62,10 @@ pub fn render_short_text(pack: &SupportPack) -> String {
         }
     }
 
+    // Review 0427b r1 f2: the evidence part keeps its room; the incident rows take what is left.
+    let evidence = evidence::short(pack);
     if !pack.incidents.is_empty() {
-        let section = short_incidents(pack, &s);
+        let section = short_incidents(pack, &s, evidence.chars().count());
         s.push_str(&section);
     } else if !pack.points.is_empty() {
         let _ = writeln!(s, "\n{}:", h.points);
@@ -76,6 +79,8 @@ pub fn render_short_text(pack: &SupportPack) -> String {
         }
     }
 
+    s.push_str(&evidence);
+
     if let Some(m) = pack.methodology.first() {
         let _ = write!(s, "\n{m}");
     }
@@ -83,9 +88,10 @@ pub fn render_short_text(pack: &SupportPack) -> String {
     truncate_chars(s.trim(), SHORT_TEXT_LIMIT)
 }
 
-/// The incident section of the ticket text. It lists as many rows as fit after `before`, so the
-/// cut at `SHORT_TEXT_LIMIT` never makes the "N of M shown" line false.
-fn short_incidents(pack: &SupportPack, before: &str) -> String {
+/// The incident section of the ticket text. It lists as many rows as fit after `before` and
+/// before the `reserved` characters of the evidence part, so the cut at `SHORT_TEXT_LIMIT` never
+/// makes the "N of M shown" line false and never cuts the evidence part.
+fn short_incidents(pack: &SupportPack, before: &str, reserved: usize) -> String {
     let h = i18n::sec_headings(pack.lang);
     let order = RowOrder::of(pack.audience);
     let section = |n: usize| {
@@ -99,7 +105,7 @@ fn short_incidents(pack: &SupportPack, before: &str) -> String {
         }
         s
     };
-    let room = SHORT_TEXT_LIMIT.saturating_sub(before.chars().count());
+    let room = SHORT_TEXT_LIMIT.saturating_sub(before.chars().count() + reserved);
     let most = pack.incidents.len().min(SHORT_TEXT_ROWS);
     (1..=most).rev().map(&section).find(|s| s.chars().count() <= room).unwrap_or_else(|| section(0))
 }
@@ -181,6 +187,7 @@ pub fn render_markdown(pack: &SupportPack) -> String {
     }
 
     md_incidents(&mut s, pack);
+    evidence::markdown(&mut s, pack);
 
     if !pack.security_notes.is_empty() {
         let _ = writeln!(s);
@@ -289,6 +296,7 @@ th {{ background: var(--card); font-weight: 600; }}
     }
 
     html_incidents(&mut s, pack);
+    evidence::html(&mut s, pack);
     html_list(&mut s, h.security, &pack.security_notes);
     html_list(&mut s, h.free_notes, &pack.free_text_notes);
 

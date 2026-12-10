@@ -17,7 +17,7 @@ fn the_pack_headline_is_the_web_headline_and_follows_the_same_counts() {
         let web = crate::verdict::headline(&sv.report, None);
         let pack = build_pack(
             &SupportInput { sessions: &[sv], site: None, router_audit: None, cve: None, router_log: &[] },
-            &SupportOpts { audience, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 },
+            &SupportOpts { audience, lang: SupportLang::En, ..Default::default() },
         );
         (web, pack)
     };

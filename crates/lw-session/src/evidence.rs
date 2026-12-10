@@ -9,7 +9,14 @@ use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceRead, ReportState};
 use crate::store;
 use std::collections::BTreeSet;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+// Task 0427 part b: the JSON of the readers and the layer per path.
+mod body;
+mod layers;
+pub use body::{EvidenceEntryBody, EvidenceLayerBody, EvidenceListBody, EvidenceReportBody, EvidenceViewBody};
+pub use layers::{PathLayer, path_layers};
+pub use store::evidence::valid_key;
 
 /// The words of a file of a newer format (ADR 0018 D1 rule 4).
 pub const NEWER_FORMAT: &str = "newer bundle format";
@@ -35,6 +42,16 @@ impl ReportNote {
             ReportNote::NotMadeYet => "report part not made yet (the next summary run fills it)",
             ReportNote::NotSummarized => "the report part was not made while the data of the day was kept",
             ReportNote::NoIncident => "the report lists no incident at this time",
+        }
+    }
+
+    /// The code in JSON; a surface translates it.
+    pub const fn code(self) -> &'static str {
+        match self {
+            ReportNote::Made => "made",
+            ReportNote::NotMadeYet => "not_made_yet",
+            ReportNote::NotSummarized => "not_summarized",
+            ReportNote::NoIncident => "no_incident",
         }
     }
 }
@@ -102,13 +119,111 @@ pub fn list(session_dir: &Path) -> io::Result<EvidenceList> {
 pub fn one(session_dir: &Path, key: &str) -> io::Result<Option<EvidenceView>> {
     let EvidenceList::Read(items) = list(session_dir)? else { return Ok(None) };
     let Some(item) = items.into_iter().find(|i| i.entry.key == key) else { return Ok(None) };
-    let bundle = match store::evidence::read_bundle(session_dir, key)? {
-        None => BundleFile::Missing,
-        Some(EvidenceRead::Read(b)) => BundleFile::Read(Box::new(b)),
-        Some(EvidenceRead::Newer(v)) => BundleFile::Newer(v),
-        Some(EvidenceRead::Malformed) => BundleFile::Malformed,
-    };
-    Ok(Some(EvidenceView { item, bundle }))
+    Ok(Some(EvidenceView { bundle: bundle_file(session_dir, key), item }))
+}
+
+/// Every entry of the session with its bundle file, oldest first. An index of a newer format gives
+/// none.
+pub fn views(session_dir: &Path) -> io::Result<Vec<EvidenceView>> {
+    views_where(session_dir, |_| true)
+}
+
+/// The entries that `keep` holds, with their bundle files, oldest first. Only these files are
+/// opened (a pack opens the bundles of its listed incidents only, ADR 0018 D6).
+pub fn views_where(session_dir: &Path, keep: impl Fn(&EvidenceEntry) -> bool) -> io::Result<Vec<EvidenceView>> {
+    let EvidenceList::Read(items) = list(session_dir)? else { return Ok(Vec::new()) };
+    Ok(items
+        .into_iter()
+        .filter(|i| keep(&i.entry))
+        .map(|item| EvidenceView { bundle: bundle_file(session_dir, &item.entry.key), item })
+        .collect())
+}
+
+/// The file of `key`. A file that cannot be opened is skipped as `Malformed` with a log line, so
+/// one bad file never fails a list or a pack (review 0427b r1 f3).
+fn bundle_file(session_dir: &Path, key: &str) -> BundleFile {
+    match store::evidence::read_bundle(session_dir, key) {
+        Ok(None) => BundleFile::Missing,
+        Ok(Some(EvidenceRead::Read(b))) => BundleFile::Read(Box::new(b)),
+        Ok(Some(EvidenceRead::Newer(v))) => BundleFile::Newer(v),
+        Ok(Some(EvidenceRead::Malformed)) => BundleFile::Malformed,
+        Err(e) => {
+            tracing::warn!(key, error = %e, "evidence bundle not readable: skipped");
+            BundleFile::Malformed
+        }
+    }
+}
+
+/// What [`mark_read`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Marked {
+    Written,
+    /// `evidence/read/` is not there and the caller may not make it (ADR 0018 D1 rule 3: a CLI
+    /// never creates the dirs): nothing written.
+    NoDir,
+    /// The view has no bundle that was read: nothing to mark.
+    NoBundle,
+}
+
+/// Writes the `read/<key>` mark of a bundle that was read (ADR 0018 D6 rule 2). Callers: the CLI,
+/// the pack of a person with data-dir access, and the web for an `Owner` request only.
+/// `make_dirs`: the service may make `evidence/read/` (an older session); a CLI may not.
+pub fn mark_read(session_dir: &Path, view: &EvidenceView, make_dirs: bool) -> io::Result<Marked> {
+    if !matches!(view.bundle, BundleFile::Read(_)) {
+        return Ok(Marked::NoBundle);
+    }
+    let dir_there = session_dir.join(store::evidence::EVIDENCE_DIR).join(store::evidence::READ_DIR).is_dir();
+    if !dir_there && !make_dirs {
+        return Ok(Marked::NoDir);
+    }
+    store::evidence::mark_read(session_dir, &view.item.entry.key)?;
+    Ok(Marked::Written)
+}
+
+/// The session dir that a reader names (`crate::session_path`). `None` when it is no session (no
+/// `meta.json`).
+pub fn session_dir(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let dir = crate::session_path(data_dir, name);
+    dir.join(store::META_FILE).is_file().then_some(dir)
+}
+
+/// The bundles of a support pack, by session dir (ADR 0018 D6).
+#[derive(Debug, Default)]
+pub struct PackViews(Vec<(PathBuf, EvidenceView)>);
+
+impl PackViews {
+    /// The entries of each dir that `listed` holds (the listed incidents of the pack), with their
+    /// files. A session whose index cannot be read gives none and a log line: the pack goes on.
+    pub fn load(dirs: &[PathBuf], listed: impl Fn(&EvidenceEntry) -> bool) -> Self {
+        let mut out = Vec::new();
+        for d in dirs {
+            match views_where(d, &listed) {
+                Ok(vs) => out.extend(vs.into_iter().map(|v| (d.clone(), v))),
+                Err(e) => tracing::warn!(session = %d.display(), error = %e, "evidence index not readable: no bundles of this session"),
+            }
+        }
+        Self(out)
+    }
+
+    /// The views, for `PackEvidence`.
+    pub fn views(&self) -> Vec<EvidenceView> {
+        self.0.iter().map(|(_, v)| v.clone()).collect()
+    }
+
+    /// Marks each read bundle as read (an `admin` pack, after it is built; ADR 0018 D6 rule 2).
+    /// Returns a note per mark not written; a failed mark never fails the pack.
+    pub fn mark_read(&self, make_dirs: bool) -> Vec<String> {
+        let mut notes = Vec::new();
+        for (d, v) in &self.0 {
+            let key = &v.item.entry.key;
+            match mark_read(d, v, make_dirs) {
+                Ok(Marked::Written | Marked::NoBundle) => {}
+                Ok(Marked::NoDir) => notes.push(format!("read mark of {key} not written: the session has no evidence/read dir")),
+                Err(e) => notes.push(format!("read mark of {key} not written: {e}")),
+            }
+        }
+        notes
+    }
 }
 
 #[cfg(test)]

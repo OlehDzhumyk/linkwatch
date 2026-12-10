@@ -16,14 +16,15 @@ lw-router = { workspace = true }
 lw-session = { workspace = true }
 lw-site = { workspace = true }
 serde = { workspace = true }
+# The bundle of an admin pack goes out as written (task 0427 part b).
+serde_json = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 
 [features]
-ts = ["dep:ts-rs", "lw-core/ts", "lw-router/ts", "lw-site/ts"]
+ts = ["dep:ts-rs", "lw-core/ts", "lw-router/ts", "lw-session/ts", "lw-site/ts"]
 
 [dev-dependencies]
 lw-core = { workspace = true, features = ["test-util"] }
-serde_json = { workspace = true }
 
 [lints]
 workspace = true

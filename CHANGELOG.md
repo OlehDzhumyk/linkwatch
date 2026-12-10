@@ -5,6 +5,10 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Evidence readers, CLI (task 0427 part b):** `linkwatch evidence [<session>] [<key>] [--format text|json]` lists the evidence bundles of a session (the newest when none is named) or shows one bundle; it writes the `read/<key>` mark of a bundle it shows, never makes the evidence dirs, skips a newer bundle format with a note, and exits 1 for an unknown or bad key.
+- **Evidence readers, web API (task 0427 part b):** `GET /api/sessions/{id}/evidence` and `/evidence/{key}` (types `EvidenceListBody`, `EvidenceViewBody`); only the owner role writes the read mark, a guest or open view does not; a key with `/` or `..` gives 404.
+- **Evidence panel in the web UI (task 0427 part b):** the Sessions tab lists the bundles of the selected session and shows one (window, report part, layer per path, log facts, what was not seen), EN and UK.
+- **Evidence in the support pack (task 0427 part b):** `admin` gets the bundles as written; `isp` and `landlord` get a short time line (start, end, layer per path) and, from log facts, only the template id and the time; `support-report --evidence` (web `evidence=1`) adds samples and events with the same allow-list. A pack carries only the bundles of the incidents it lists, the ticket text keeps room for them, an `admin` pack marks them as read after it is built, and a failed mark or an unreadable bundle never fails the pack or a read.
 - **Not-measured time and a coverage line per path (task 0470):** time without link or address,
   without a probe result (`unknown`), with an observer fault, or without the monitor is "not
   measured": it is neither up nor down, and availability counts measured time only. Each path of

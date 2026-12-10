@@ -16,6 +16,11 @@ lw-store = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[features]
+# TypeScript bindings of the evidence reader JSON (task 0427 part b); lw-web turns it on.
+ts = ["dep:ts-rs", "lw-model/ts", "lw-core/ts"]
 
 [dev-dependencies]
 flate2 = { workspace = true }
