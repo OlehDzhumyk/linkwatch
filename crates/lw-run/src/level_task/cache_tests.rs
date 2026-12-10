@@ -19,11 +19,16 @@ fn note(text: &str) -> EventKind {
     EventKind::Note { text: text.into() }
 }
 
+/// One event line of run `run` at second `s`, with its line end.
+fn line(run: &str, seq: u64, s: i64, ev: EventKind) -> String {
+    let env = Envelope { v: 1, run: run.into(), seq, ts: at(s), mono_ns: 0, rec: Record::Event(ev) };
+    format!("{}\n", serde_json::to_string(&env).unwrap())
+}
+
 /// Appends one event line of run `run` at second `s` to the events file of the day of `day`.
 fn append(dir: &Path, day: &str, run: &str, seq: u64, s: i64, ev: EventKind) {
-    let env = Envelope { v: 1, run: run.into(), seq, ts: at(s), mono_ns: 0, rec: Record::Event(ev) };
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("events-{day}.jsonl"))).unwrap();
-    writeln!(f, "{}", serde_json::to_string(&env).unwrap()).unwrap();
+    f.write_all(line(run, seq, s, ev).as_bytes()).unwrap();
 }
 
 fn level_of(cache: &mut LevelCache, dir: &Path) -> Option<(EvidenceLevel, LevelWhy)> {
@@ -87,4 +92,30 @@ fn another_session_dir_has_its_own_event() {
     let read = level_lines_read(a.path());
     assert_eq!(last_level_event_kept(a.path()).map(|e| e.level), Some(EvidenceLevel::Deep));
     assert_eq!(level_lines_read(a.path()), read, "the entry of a is kept while b is asked");
+}
+
+/// Review f4: an events file replaced by another file of the same size and the same change time
+/// (a restore with `cp -p` or `rsync -t`): the event of the new file shows (another inode).
+#[test]
+fn a_replaced_file_of_the_same_size_and_time_shows_its_event() {
+    use std::os::unix::fs::MetadataExt;
+    let d = tempfile::tempdir().unwrap();
+    let mut cache = LevelCache::default();
+    let path = d.path().join("events-20260301.jsonl");
+    append(d.path(), "20260301", "r1", 1, 0, level(EvidenceLevel::Basic, None, LevelWhy::Start));
+    append(d.path(), "20260301", "r1", 2, 1, note(""));
+    assert_eq!(level_of(&mut cache, d.path()), Some((EvidenceLevel::Basic, LevelWhy::Start)));
+    let old = std::fs::metadata(&path).unwrap();
+
+    let first = line("r1", 1, 0, level(EvidenceLevel::Deep, None, LevelWhy::Start));
+    let pad = old.len() as usize - first.len() - line("r1", 2, 1, note("")).len();
+    let new_path = d.path().join("restore.tmp");
+    std::fs::write(&new_path, first + &line("r1", 2, 1, note(&"x".repeat(pad)))).unwrap();
+    std::fs::File::options().write(true).open(&new_path).unwrap().set_modified(old.modified().unwrap()).unwrap();
+    std::fs::rename(&new_path, &path).unwrap();
+    let new = std::fs::metadata(&path).unwrap();
+    assert_eq!((new.len(), new.modified().ok()), (old.len(), old.modified().ok()), "the same size and change time");
+    assert_ne!(new.ino(), old.ino(), "another file");
+
+    assert_eq!(level_of(&mut cache, d.path()), Some((EvidenceLevel::Deep, LevelWhy::Start)), "the event of the new file");
 }
