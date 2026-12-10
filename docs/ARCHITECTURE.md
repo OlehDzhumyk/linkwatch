@@ -85,7 +85,7 @@ What enforces this, and what does not:
 | adapter | `lw-store` | the session files: writer, reader, recovery | model, sense (the clock) |
 | state | `lw-live` | the live state (`Live`), minute buckets (`agg`) | model, config, store (its `Sink`) |
 | extension | `lw-tls` | the TLS client of `cve` and `alerts` | none |
-| extension | `lw-notify` | alerts (feature `alerts`; without it the same API drops them) | config, tls |
+| extension | `lw-notify` | alerts (feature `alerts`; without it the same API drops them) | model, config, tls |
 | extension | `lw-security` | passive security detectors | model |
 | extension | `lw-site` | the site model | core (compare types) |
 | extension | `lw-speed` | the speed test | model, sense |

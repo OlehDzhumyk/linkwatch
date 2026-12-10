@@ -3,11 +3,13 @@
 //! A record or an event kind with no rule here (`Unknown`, a variant added later) is copied as
 //! `{ts, type}` only: the list fails closed. No text that a person or a log wrote is copied; SSIDs
 //! are removed; BSSIDs become `apN` (own AP) and `nbN` (neighbour) names per bundle; addresses
-//! become roles (`self`, `gateway`, `dns_router`, `lan`, `dns_public`); public trace hops become
-//! `pubN` names per bundle (task 0226).
+//! become roles (`self`, `gateway`, `dns_router`, `lan`, `reserved`, `dns_public`); public trace
+//! hops become `pubN` names per bundle (task 0226); an interface name made from a MAC becomes its
+//! alias (`wifi-usb`, task 0486).
 
 use crate::model::{
-    DhcpLeaseEvent, Envelope, EventKind, HopClass, LeaseHost, LinkState, PathTrace, ProbeResult, Record, Sample, ScanReport, WifiStation,
+    DhcpLeaseEvent, Envelope, EventKind, HopClass, HostRole, Ipv4Scope, LeaseHost, LinkState, PathTrace, ProbeResult, Record, Sample,
+    ScanReport, WifiStation, iface_alias, mac_form_prefix,
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -107,6 +109,13 @@ impl Redactor {
     /// The redacted copy of one stored line and its section; `None` for a line that no section
     /// holds (speed results, heartbeats).
     pub(crate) fn line(&mut self, e: &Envelope) -> Option<(Section, Value)> {
+        self.copy(e).map(|(s, mut v)| {
+            alias_ifaces(&mut v);
+            (s, v)
+        })
+    }
+
+    fn copy(&mut self, e: &Envelope) -> Option<(Section, Value)> {
         let ts = e.ts;
         Some(match &e.rec {
             Record::Sample(s) => (Section::Samples, sample(ts, s)),
@@ -304,15 +313,29 @@ fn link(l: &LinkState) -> Value {
         .done()
 }
 
-/// The role of a DNS server address: the gateway of the path, another private address, or public.
+/// The role of a DNS server address: the gateway of the path, else the lease role of its scope
+/// (`HostRole::of_scope`, task 0486 r3): `dns_public`, `lan` or `reserved`.
 fn dns_role(server: Ipv4Addr, gateway: Option<Ipv4Addr>) -> &'static str {
-    let o = server.octets();
     if Some(server) == gateway {
-        "dns_router"
-    } else if server.is_private() || server.is_link_local() || server.is_loopback() || (o[0] == 100 && (64..128).contains(&o[1])) {
-        "lan"
-    } else {
-        "dns_public"
+        return "dns_router";
+    }
+    match HostRole::of_scope(Ipv4Scope::of(server)) {
+        HostRole::Public => "dns_public",
+        HostRole::Lan => "lan",
+        _ => "reserved",
+    }
+}
+
+/// Task 0486 (ADR 0018 D5, MAC row): an `iface` field at any depth of a line shows the alias of
+/// an interface name made from a MAC; every other name stays.
+fn alias_ifaces(v: &mut Value) {
+    match v {
+        Value::Object(m) => m.iter_mut().for_each(|(k, x)| match x {
+            Value::String(name) if k == "iface" && mac_form_prefix(name).is_some() => *name = iface_alias(name).into_owned(),
+            _ => alias_ifaces(x),
+        }),
+        Value::Array(a) => a.iter_mut().for_each(alias_ifaces),
+        _ => {}
     }
 }
 

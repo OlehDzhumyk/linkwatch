@@ -3,4 +3,4 @@
 /**
  * What an address of a lease is, seen from the measuring host.
  */
-export type HostRole = "self" | "gateway" | "lan" | "public" | "other";
+export type HostRole = "self" | "gateway" | "lan" | "reserved" | "public" | "other";

@@ -63,7 +63,7 @@ fn zone_len(rest: &str) -> usize {
 /// follows the IPv4 rule.
 fn is_local(ip: Ipv6Addr, owned: &[Prefix]) -> bool {
     if let Some(v4) = ip.to_ipv4_mapped() {
-        return !crate::redact::is_public(v4);
+        return !lw_model::Ipv4Scope::of(v4).is_global();
     }
     let s = ip.segments();
     let global = s[0] & 0xe000 == 0x2000;

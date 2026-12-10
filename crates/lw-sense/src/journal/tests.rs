@@ -259,7 +259,7 @@ fn hit(template: LogTemplate, driver: Option<&'static str>, iface: Option<&'stat
 #[test]
 fn the_templates_give_typed_parts_only() {
     use LogTemplate as T;
-    let rows: [(bool, &str, Option<Hit<'static>>); 18] = [
+    let rows: [(bool, &str, Option<Hit<'static>>); 19] = [
         (true, "iwlwifi 0000:00:14.3: Microcode SW error detected. Restarting 0x0.", hit(T::FirmwareRestart, Some("iwlwifi"), None, None)),
         (
             true,
@@ -274,6 +274,8 @@ fn the_templates_give_typed_parts_only() {
         // (0474 r2 f3): the facts store it only if it is a monitored one.
         (true, "wlan1: firmware crashed", hit(T::FirmwareRestart, None, Some("wlan1"), None)),
         (true, "wlx02000000000a: firmware crashed", hit(T::FirmwareRestart, None, Some("wlx02000000000a"), None)),
+        // The MAC form of a WWAN name is an interface too (`lw_model::mac_form_prefix`, task 0486 r2).
+        (true, "wwx02000000000a: firmware crashed", hit(T::FirmwareRestart, None, Some("wwx02000000000a"), None)),
         (true, "usb 1-2: USB disconnect, device number 5", hit(T::UsbDisconnect, None, None, None)),
         (true, "usb 1-2: reset high-speed USB device number 5 using xhci_hcd", hit(T::UsbReset, None, None, None)),
         (true, "NETDEV WATCHDOG: eth0 (r8169): transmit queue 0 timed out", hit(T::TxTimeout, Some("r8169"), Some("eth0"), None)),

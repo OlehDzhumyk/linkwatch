@@ -17,7 +17,7 @@ fn time(secs: u64) -> SystemTime {
 fn lease(server: &str) -> String {
     format!(
         "# This is private data. Do not parse.\nADDRESS=10.0.0.50\nROUTER=10.0.0.1\nSERVER_ADDRESS={server}\n\
-         T1=12h\nT2=21h\nLIFETIME=1d\nDNS=10.0.0.1 203.0.113.53\nHOSTNAME=secret-host\nDOMAINNAME=secret.example\n"
+         T1=12h\nT2=21h\nLIFETIME=1d\nDNS=10.0.0.1 9.9.9.9\nHOSTNAME=secret-host\nDOMAINNAME=secret.example\n"
     )
 }
 
@@ -79,7 +79,7 @@ fn role(role: HostRole) -> LeaseHost {
 
 /// The lease of [`lease`] as it is stored.
 fn stored(source: LeaseSource, server: HostRole) -> LeaseInfo {
-    let public = LeaseHost { role: HostRole::Public, addr: Some([203, 0, 113, 53].into()) };
+    let public = LeaseHost { role: HostRole::Public, addr: Some([9, 9, 9, 9].into()) };
     LeaseInfo {
         source,
         server: Some(role(server)),
@@ -151,9 +151,9 @@ fn a_renewal_or_a_new_time_of_the_file_is_no_change() {
     assert_eq!(host.check(), None, "same content, new time");
     host.write(NETWORKD, &lease("10.0.0.1").replace("T1=12h", "T1=11h"), 20);
     assert_eq!(host.check(), None, "a renewal with the same server");
-    host.write(NETWORKD, &lease("10.0.0.1").replace("203.0.113.53", "198.51.100.53"), 30);
+    host.write(NETWORKD, &lease("10.0.0.1").replace("9.9.9.9", "149.112.112.112"), 30);
     assert_eq!(changed(host.check()), [LeaseField::Dns]);
-    host.write(NETWORKD, &lease("10.0.0.1").replace("203.0.113.53", "198.51.100.53").replace("10.0.0.50", "10.0.0.51"), 40);
+    host.write(NETWORKD, &lease("10.0.0.1").replace("9.9.9.9", "149.112.112.112").replace("10.0.0.50", "10.0.0.51"), 40);
     assert_eq!(changed(host.check()), [LeaseField::Address]);
 }
 
@@ -222,4 +222,34 @@ fn a_file_that_states_no_start_does_not_expire() {
     let mut host = Host::new();
     host.write(NETWORKD, &lease("10.0.0.1"), 0);
     assert!(changed(host.check_at(86_401)).is_empty());
+}
+
+/// Task 0486: only a global address (`Ipv4Scope`) is `public` and keeps its address. A LAN range
+/// is `lan`, every other range `reserved` (r2: a broken or hostile server does not look like a
+/// LAN resolver); neither stores the address.
+#[test]
+fn only_a_global_server_keeps_its_address() {
+    let mut f = Facts::empty(LeaseSource::Networkd);
+    (f.address, f.router) = (Some([10, 0, 0, 50].into()), Some([10, 0, 0, 1].into()));
+    let iface = LeaseIface { name: "wlan0", ifindex: Some(3), ipv4: None, gateway: None };
+    let rows: [([u8; 4], HostRole); 13] = [
+        ([9, 9, 9, 9], HostRole::Public),
+        ([10, 0, 0, 1], HostRole::Gateway),
+        ([10, 0, 0, 50], HostRole::Own),
+        ([127, 0, 0, 53], HostRole::Own),
+        ([10, 0, 0, 2], HostRole::Lan),
+        ([100, 64, 0, 1], HostRole::Lan),
+        ([169, 254, 0, 9], HostRole::Lan),
+        ([192, 0, 2, 53], HostRole::Reserved),
+        ([198, 18, 0, 1], HostRole::Reserved),
+        ([0, 1, 2, 3], HostRole::Reserved),
+        ([224, 0, 0, 251], HostRole::Reserved),
+        ([240, 0, 0, 1], HostRole::Reserved),
+        ([255, 255, 255, 255], HostRole::Reserved),
+    ];
+    for (a, role) in rows {
+        let got = host(a.into(), &f, &iface);
+        let want = LeaseHost { role, addr: (role == HostRole::Public).then_some(a.into()) };
+        assert_eq!(got, want, "{a:?}");
+    }
 }

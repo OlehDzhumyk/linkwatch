@@ -1,7 +1,17 @@
 // Channel spectrum of the neighbour networks: one canvas per band, with hover details.
 import { byId, cssVar, el, prepareCanvas } from "./dom.js";
 import { t } from "./i18n.js";
+import { maskedMac } from "./mac.js";
 import { state } from "./state.js";
+/** The spectrum label of a network: its SSID, else the end of its BSSID in brackets. A guest
+ * scan has neither (task 0486 r3): no label, not empty brackets. */
+export function bssLabel(b) {
+    return b.ssid || (b.bssid ? "(" + b.bssid.slice(-5) + ")" : "");
+}
+/** The BSSID cell of the networks table; a dash for the empty BSSID of a guest scan. */
+export function bssidCell(bssid) {
+    return bssid ? maskedMac(bssid) : "–";
+}
 const CENTER_CH_5GHZ_40 = {
     36: 38, 40: 38, 44: 46, 48: 46, 52: 54, 56: 54, 60: 62, 64: 62,
     100: 102, 104: 102, 108: 110, 112: 110, 116: 118, 120: 118,
@@ -119,7 +129,9 @@ function drawSpectrum(canvas, cfg) {
     for (const d of [...drawn].reverse()) {
         if (placed.length >= 7)
             break;
-        const name = d.item.b.ssid || ("(" + d.item.b.bssid.slice(-5) + ")");
+        const name = bssLabel(d.item.b);
+        if (!name)
+            continue;
         const lbl = name.length > 14 ? name.slice(0, 13) + "…" : name;
         const tw = c.measureText(lbl).width + 6;
         const lx = Math.max(L + tw / 2, Math.min(W - R - tw / 2, d.cx));

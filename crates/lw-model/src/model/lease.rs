@@ -30,13 +30,32 @@ pub enum HostRole {
     Own,
     /// The router that the lease or the default route names.
     Gateway,
-    /// Another address of a private, link-local or shared (CGNAT) range.
+    /// An address of a home or carrier network (`Ipv4Scope::is_lan`): private, link-local, shared
+    /// (CGNAT). No address is stored.
     Lan,
-    /// An address outside those ranges.
+    /// An address that is neither global nor of a LAN (task 0486 r2): "this network",
+    /// documentation, benchmarking, multicast, broadcast, reserved. A DHCP server that gives one is
+    /// broken or hostile. No address is stored.
+    Reserved,
+    /// A global address (`Ipv4Scope::is_global`).
     Public,
     /// A role this version does not know (for example from a newer version).
     #[serde(other)]
     Other,
+}
+
+impl HostRole {
+    /// The role of an address that is neither the host nor the gateway: the one rule of the
+    /// lease roles and of the DNS server role in a bundle (task 0486 r1 f5, r3).
+    pub fn of_scope(scope: crate::Ipv4Scope) -> Self {
+        if scope.is_global() {
+            Self::Public
+        } else if scope.is_lan() {
+            Self::Lan
+        } else {
+            Self::Reserved
+        }
+    }
 }
 
 /// One server of a lease.
@@ -139,7 +158,7 @@ mod tests {
     /// The stored lines of `dhcp_lease`, byte for byte: with every field, and with none that may be absent.
     #[test]
     fn the_stored_lines() {
-        let host = LeaseHost { role: HostRole::Public, addr: Some([203, 0, 113, 53].into()) };
+        let host = LeaseHost { role: HostRole::Public, addr: Some([9, 9, 9, 9].into()) };
         let lease = LeaseInfo {
             source: LeaseSource::Networkd,
             server: Some(host),
@@ -159,8 +178,8 @@ mod tests {
         let bare =
             EventKind::DhcpLease(DhcpLeaseEvent { iface: "wlan0".into(), lease: None, changed: vec![], prev_server: None, not_seen: None });
         const FULL: &str = concat!(
-            r#"{"type":"event","kind":"dhcp_lease","iface":"wlan0","lease":{"source":"networkd","server":{"role":"public","addr":"203.0.113.53"},"#,
-            r#""dns":[{"role":"public","addr":"203.0.113.53"}],"start":"2027-01-15T08:00:00Z","lease_s":3,"renew_s":1,"rebind_s":2},"#,
+            r#"{"type":"event","kind":"dhcp_lease","iface":"wlan0","lease":{"source":"networkd","server":{"role":"public","addr":"9.9.9.9"},"#,
+            r#""dns":[{"role":"public","addr":"9.9.9.9"}],"start":"2027-01-15T08:00:00Z","lease_s":3,"renew_s":1,"rebind_s":2},"#,
             r#""changed":["server"],"prev_server":{"role":"self"},"not_seen":"no_file"}"#
         );
         for (event, line) in [(full, FULL), (bare, r#"{"type":"event","kind":"dhcp_lease","iface":"wlan0"}"#)] {

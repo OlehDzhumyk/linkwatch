@@ -3,6 +3,8 @@
 
 pub mod classify_cfg;
 mod dns_class;
+mod iface_alias;
+mod ipv4_scope;
 pub mod limits;
 mod live_verdict;
 mod model;
@@ -14,6 +16,8 @@ pub mod stored_line;
 
 pub use classify_cfg::Classify;
 pub use dns_class::{ClassTally, DnsAnswer, DnsClass, DnsClassCounts};
+pub use iface_alias::{iface_alias, mac_form_prefix};
+pub use ipv4_scope::Ipv4Scope;
 pub use live_verdict::LiveVerdict;
 pub use model::*;
 // Review 0226 f7: re-exports of `model` modules that are not about evidence; here, as model.rs is at

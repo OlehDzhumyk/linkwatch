@@ -7,7 +7,7 @@ import { byId, el, patch } from "./dom.js";
 import { type BssMeta, type ClassifiedBss, band, classifyBss, fmtDur, freqToChannel, sigPct, stateLabel } from "./format.js";
 import { maskedMac } from "./mac.js";
 import { renderSite } from "./site.js";
-import { renderSpectrum } from "./spectrum.js";
+import { bssidCell, renderSpectrum } from "./spectrum.js";
 import { state } from "./state.js";
 import { t } from "./i18n.js";
 import { tip } from "./tips.js";
@@ -97,7 +97,7 @@ export function renderScan(): void {
                 el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }),
                 el("span", { text: Math.round(sig) + " dBm" }))
             : "–"),
-        el("td", { class: "mono small" }, maskedMac(b.bssid)));
+        el("td", { class: "mono small" }, bssidCell(b.bssid)));
     });
     if (!rows.length) rows.push(el("tr", null, el("td", { colspan: 8, class: "empty", text: t("wifi.empty") })));
     chunks.push(el("div", { class: "scroll" },

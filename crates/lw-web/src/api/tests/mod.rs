@@ -3,6 +3,7 @@
 
 mod canary;
 mod control;
+mod guest_view; // task 0486
 mod level; // task 0431
 mod limits;
 mod live;

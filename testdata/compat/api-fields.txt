@@ -404,6 +404,7 @@ HostRole = "gateway"
 HostRole = "lan"
 HostRole = "other"
 HostRole = "public"
+HostRole = "reserved"
 HostRole = "self"
 HostSample
 HostSample.clock_synced

@@ -7,7 +7,7 @@
 //! (time, type). Each copied value is checked against an allow-list shape, so a text that a writer
 //! put where it must not (a note, an SSID) never reaches these packs.
 
-use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState};
+use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState, iface_alias};
 use crate::session::evidence::{BundleFile, EvidenceView, path_layers};
 use crate::{Audience, SupportPack};
 use chrono::{DateTime, Utc};
@@ -32,11 +32,15 @@ pub(crate) struct IncidentSpan {
 
 impl IncidentSpan {
     /// The bundle entry `e` belongs to this incident: an `outage` or `report` entry whose window
-    /// overlaps it and whose paths name its path; a `mark` whose time is in it (ADR 0018 D2 rule 5
-    /// words, without the `MARK_NEAR_S` reach).
+    /// overlaps it and whose paths name its path (by alias: a crash entry can hold the alias of a
+    /// MAC-form path, task 0486); a `mark` whose time is in it (ADR 0018 D2 rule 5 words, without
+    /// the `MARK_NEAR_S` reach).
     fn holds(&self, e: &EvidenceEntry) -> bool {
         match e.kind {
-            EvidenceKind::Outage | EvidenceKind::Report => e.from <= self.end && e.to >= self.start && e.paths.contains(&self.iface),
+            EvidenceKind::Outage | EvidenceKind::Report => {
+                let path = iface_alias(&self.iface);
+                e.from <= self.end && e.to >= self.start && e.paths.iter().any(|p| iface_alias(p) == path)
+            }
             EvidenceKind::Mark => self.start <= e.onset && e.onset <= self.end,
             EvidenceKind::Other => false,
         }
@@ -195,5 +199,27 @@ impl SupportPack {
     pub fn add_evidence(&mut self, ev: &PackEvidence) {
         self.evidence = build(ev, self.audience, &self.listed);
         self.short_text = crate::render::render_short_text(self);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IncidentSpan;
+    use crate::model::{EvidenceEntry, EvidenceIndex};
+
+    const INDEX: &str = include_str!("../../../testdata/compat/evidence/index-v1.json");
+    const MAC_NAME: &str = "wlx00c0ca123456";
+
+    /// Task 0486 (ADR 0018 D5 MAC row): an entry of a MAC-form path belongs to its incident when
+    /// its `paths` hold the stored name or the alias (a crash entry whose day files were gone).
+    #[test]
+    fn an_entry_of_a_mac_form_path_belongs_to_its_incident() {
+        let i: EvidenceIndex = serde_json::from_str(INDEX).unwrap();
+        let mut e: EvidenceEntry = i.entries[0].clone();
+        let span = IncidentSpan { start: e.onset, end: e.onset, iface: MAC_NAME.into() };
+        for (paths, holds) in [(MAC_NAME, true), ("wifi-usb", true), ("wlo1", false)] {
+            e.paths = vec![paths.into()];
+            assert_eq!(span.holds(&e), holds, "{paths}");
+        }
     }
 }
