@@ -52,8 +52,22 @@ Full CI on the CI host; security review of the drop-in.
   lines merged, so the change there is not only added lines.
 - The web UI part is done (System tab, EN and UK, dist), although one brief line said "No dist":
   the later brief line and the owned-file list ask for it. A UI review by the owner is still open.
+- Review r1 f1: without `--config`, `linkwatch level` loads `/etc/linkwatch/linkwatch.toml` when it
+  exists. `--data-dir` wins only when it differs from the built-in data dir: `main.rs` does not
+  pass the flag, so an explicit `--data-dir` equal to the built-in one does not override the file.
+- Review r1 f2: no test: the symlink swap is a race inside `write_runtime` that a test cannot
+  place. The fix is `fchown` on the open file.
+- Review r1 f3: inside the service start check the level item is INFO ("this run records the
+  level in force in its events"); the run writes its own level event.
+- Review r1 f5: only the span rule (`until - set_at` at most 72 h) is added. A rule `now < set_at`
+  would end `deep` on a clock step back, against design §8 row 5 (the 72 h CLOCK_BOOTTIME limit).
+- Review r1 f9 accepted: the scan and host loops read new intervals after their current sleep
+  (up to `scan_s`, default 30 min; `host_s`, 30 s). Small against a `deep` of hours.
 
 ## Follow-ups
 
 - The `deep` packet trace waits for task 0226.
 - UI: owner review of the System tab level section (layout and texts).
+- Review r1 f5: the 72 h CLOCK_BOOTTIME count starts again after a service restart (process memory).
+  The span rule caps a hand-written file; a persisted boot stamp would close the rest.
+- Review r1 f9: wake the scan and host sleeps on a level change (size S).
