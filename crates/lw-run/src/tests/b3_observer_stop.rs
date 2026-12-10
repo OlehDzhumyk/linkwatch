@@ -30,7 +30,6 @@ fn ends_on_a_thread(body: impl FnOnce() + Send + 'static) -> bool {
 async fn each_observer_loop_kind_ends_when_the_run_is_dropped() {
     let d = tempfile::tempdir().unwrap();
     let ctx = dropped_run(d.path()).await;
-    assert!(ctx.stopping(), "a closed stop channel is a stop");
     let c = ctx.clone();
     assert!(ends_on_a_thread(move || drop(host_blocking(c))), "blocking: the host loop (sleep_blocking_until_stop)");
     let c = ctx.clone();
@@ -39,4 +38,5 @@ async fn each_observer_loop_kind_ends_when_the_run_is_dropped() {
     assert!(lan.is_ok(), "async: the LAN loop (sleep_or_stop)");
     let counters = tokio::time::timeout(LIMIT, counters_task::counters_loop(ctx.clone())).await;
     assert!(counters.is_ok(), "async: the counters loop (wait_for)");
+    assert!(ctx.stopping(), "a closed stop channel is a stop");
 }
