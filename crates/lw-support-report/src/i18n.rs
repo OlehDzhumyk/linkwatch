@@ -7,6 +7,8 @@ mod ask;
 pub use ask::*;
 mod catalog;
 pub use catalog::*;
+mod evidence;
+pub use evidence::*;
 mod headline;
 pub use headline::*;
 

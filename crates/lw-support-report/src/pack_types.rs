@@ -3,6 +3,7 @@
 
 use super::{Audience, Severity, SupportPointRow};
 use crate::analyze::RouterLine;
+use crate::evidence::{PackEvidence, SupportEvidence};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
 use crate::site::Site;
@@ -120,6 +121,10 @@ pub struct SupportPack {
     pub security_notes: Vec<String>,
     pub free_text_notes: Vec<String>,
     pub short_text: String,
+    /// The evidence bundles of the sessions (task 0427 part b); absent when there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub evidence: Option<Vec<SupportEvidence>>,
 }
 
 #[derive(Debug, Clone)]
@@ -128,11 +133,19 @@ pub struct SupportOpts {
     pub lang: SupportLang,
     pub redaction: RedactionLevel,
     pub tolerance_s: f64,
+    /// The evidence bundles of the sessions, from the one loader (ADR 0018 D6 rule 1).
+    pub evidence: PackEvidence,
 }
 
 impl Default for SupportOpts {
     fn default() -> Self {
-        Self { audience: Audience::Isp, lang: SupportLang::En, redaction: RedactionLevel::Standard, tolerance_s: 2.0 }
+        Self {
+            audience: Audience::Isp,
+            lang: SupportLang::En,
+            redaction: RedactionLevel::Standard,
+            tolerance_s: 2.0,
+            evidence: PackEvidence::default(),
+        }
     }
 }
 

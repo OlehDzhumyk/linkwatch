@@ -6,6 +6,7 @@ use lw_core::pack_rules::RowOrder;
 use lw_core::verdict::printed_dbm;
 use std::fmt::Write;
 
+mod evidence; // task 0427 part b
 mod tables;
 use tables::{html_incidents, html_points, md_incidents, md_points};
 
@@ -75,6 +76,8 @@ pub fn render_short_text(pack: &SupportPack) -> String {
             };
         }
     }
+
+    s.push_str(&evidence::short(pack));
 
     if let Some(m) = pack.methodology.first() {
         let _ = write!(s, "\n{m}");
@@ -181,6 +184,7 @@ pub fn render_markdown(pack: &SupportPack) -> String {
     }
 
     md_incidents(&mut s, pack);
+    evidence::markdown(&mut s, pack);
 
     if !pack.security_notes.is_empty() {
         let _ = writeln!(s);
@@ -289,6 +293,7 @@ th {{ background: var(--card); font-weight: 600; }}
     }
 
     html_incidents(&mut s, pack);
+    evidence::html(&mut s, pack);
     html_list(&mut s, h.security, &pack.security_notes);
     html_list(&mut s, h.free_notes, &pack.free_text_notes);
 
