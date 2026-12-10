@@ -1,6 +1,7 @@
 //! Sessions tab: the session list, per-session summary and events, comparison and the
 //! support report.
 
+use super::guest_view;
 use super::index::{index_sessions, report_numbers};
 use super::report::resolve_report_target;
 use super::{
@@ -84,12 +85,13 @@ pub(crate) struct SessionEntry {
     pub summary: Option<Value>,
 }
 
-/// Sessions (newest first) with meta, duration and summary; tiny ones left out.
-pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
+/// Sessions (newest first) with meta, duration and summary; tiny ones left out. A reader that is
+/// not the owner gets the rows of `guest_view::strip_session_entry` (task 0491).
+pub(super) async fn sessions(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
     let data_dir = st.data_dir.clone();
     let cache = st.index.clone();
     let current = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()));
-    let list = blocking(&st, move || {
+    let mut list: Vec<SessionEntry> = blocking(&st, move || {
         let now = Utc::now();
         let cur = current.as_deref();
         let sessions = index_sessions(&data_dir, &cache);
@@ -123,12 +125,24 @@ pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
             .collect()
     })
     .await?;
+    if !role.owner() {
+        list.iter_mut().for_each(guest_view::strip_session_entry);
+    }
     Ok(json_body(&SessionsResponse { sessions: list }))
 }
 
-pub(super) async fn session_summary(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> ApiResult {
+/// summary.json of a session. It holds the ISP hop: a reader that is not the owner gets the form
+/// rule on it (task 0491).
+pub(super) async fn session_summary(
+    State(st): State<AppState>,
+    Extension(role): Extension<Role>,
+    UrlPath(id): UrlPath<String>,
+) -> ApiResult {
     let dir = session_dir(&st, &id)?;
-    let s = blocking(&st, move || read::summary(&dir)).await?;
+    let mut s = blocking(&st, move || read::summary(&dir)).await?;
+    if !role.owner() {
+        s.iter_mut().for_each(guest_view::scrub_value);
+    }
     s.map(|v| Json(v).into_response()).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("session {id} has no summary yet")))
 }
 
@@ -197,11 +211,15 @@ fn session_dirs(st: &AppState, raw: &str) -> Result<(Vec<PathBuf>, Vec<String>),
 /// Loads the sessions one after the other. The analyzer of a session is freed before the next
 /// session is read, so only the results stay in memory: a request for 8 sessions holds 8 results
 /// and one analyzer, never more. Callers hold the build permit ([`build_permit`]), so no second
-/// request does the same at the same time.
-fn load_sessions(dirs: &[PathBuf]) -> anyhow::Result<Vec<session::SessionResult>> {
+/// request does the same at the same time. `guest`: the copies of `guest_view::strip_session`.
+fn load_sessions(dirs: &[PathBuf], guest: bool) -> anyhow::Result<Vec<session::SessionResult>> {
     let mut results = Vec::with_capacity(dirs.len());
     for d in dirs {
-        results.push(session::load(d, &web_load_opts())?);
+        let mut s = session::load(d, &web_load_opts())?;
+        if guest {
+            guest_view::strip_session(&mut s);
+        }
+        results.push(s);
     }
     Ok(results)
 }
@@ -215,7 +233,14 @@ fn tolerance(q: Option<f64>) -> Result<f64, ApiError> {
     Ok(tol)
 }
 
-pub(super) async fn compare_sessions(State(st): State<AppState>, Query(q): Query<CompareQuery>) -> ApiResult {
+/// The comparison of 2..=8 sessions. A reader that is not the owner gets it from the copies of
+/// `guest_view::strip_session`, with the form rule on the result (gateway MACs, BSSIDs, ISP hops of
+/// the network match); the match kind stays (task 0491).
+pub(super) async fn compare_sessions(
+    State(st): State<AppState>,
+    Extension(role): Extension<Role>,
+    Query(q): Query<CompareQuery>,
+) -> ApiResult {
     let fmt = q.format.as_deref().unwrap_or("json");
     if !matches!(fmt, "json" | "md") {
         return Err(ApiError(StatusCode::BAD_REQUEST, "format must be json or md".into()));
@@ -227,8 +252,9 @@ pub(super) async fn compare_sessions(State(st): State<AppState>, Query(q): Query
     }
     let site = st.site.clone();
     let build = build_permit(&st).await?;
+    let guest = !role.owner();
     let rep = blocking_build(&st, build, move || {
-        let views = load_sessions(&dirs)?;
+        let views = load_sessions(&dirs, guest)?;
         let mut rep = crate::compare::compare(views, &crate::compare::CompareOpts { tolerance_s: tol });
         if let Some(site) = site.as_deref() {
             site.attach_rf(&mut rep);
@@ -240,9 +266,10 @@ pub(super) async fn compare_sessions(State(st): State<AppState>, Query(q): Query
 
     if fmt == "md" {
         let md = crate::compare::to_markdown(&rep);
+        let md = if guest { guest_view::scrub_text(&md).into_owned() } else { md };
         Ok(attachment_response("text/markdown; charset=utf-8", "linkwatch-compare.md", md.into_bytes()))
     } else {
-        Ok(json_body(&rep))
+        Ok(guest_view::json_for(&rep, role))
     }
 }
 
@@ -268,7 +295,7 @@ fn bad_request<T>(msg: &str) -> Result<T, ApiError> {
     Err(ApiError(StatusCode::BAD_REQUEST, msg.into()))
 }
 
-fn pack_request(q: &SupportReportQuery, authed: bool) -> Result<PackRequest, ApiError> {
+fn pack_request(q: &SupportReportQuery) -> Result<PackRequest, ApiError> {
     let audience = match q.audience.as_deref().unwrap_or("isp") {
         "isp" => Audience::Isp,
         "landlord" => Audience::Landlord,
@@ -280,15 +307,12 @@ fn pack_request(q: &SupportReportQuery, authed: bool) -> Result<PackRequest, Api
         "uk" => SupportLang::Uk,
         _ => return bad_request("lang must be en or uk"),
     };
-    let mut redaction = match q.redact.as_deref().unwrap_or("standard") {
+    let redaction = match q.redact.as_deref().unwrap_or("standard") {
         "standard" => RedactionLevel::Standard,
         "strict" => RedactionLevel::Strict,
         "none" => RedactionLevel::None,
         _ => return bad_request("redact must be standard, strict, or none"),
     };
-    if !authed && redaction == RedactionLevel::None {
-        redaction = RedactionLevel::Standard;
-    }
     let format = match q.format.as_deref().unwrap_or("json") {
         "json" => SupportFormat::Json,
         "text" => SupportFormat::Text,
@@ -318,18 +342,22 @@ fn add_pack_evidence(pack: &mut SupportPack, dirs: &[PathBuf], lines: bool, owne
     }
 }
 
-/// The pack in the format of the request.
-fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str) -> Response {
+/// The pack in the format of the request. A reader that is not the owner gets the form rule on the
+/// whole text (task 0491).
+fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str, role: Role) -> Response {
+    let text = |t: String| if role.owner() { t } else { guest_view::scrub_text(&t).into_owned() };
     match format {
-        SupportFormat::Json => json_body(pack),
+        SupportFormat::Json => guest_view::json_for(pack, role),
         SupportFormat::Text => {
-            ([(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))], pack.short_text.clone()).into_response()
+            ([(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))], text(pack.short_text.clone())).into_response()
         }
-        SupportFormat::Md => {
-            attachment_response("text/markdown; charset=utf-8", &format!("support-report-{slug}.md"), render_markdown(pack).into_bytes())
-        }
+        SupportFormat::Md => attachment_response(
+            "text/markdown; charset=utf-8",
+            &format!("support-report-{slug}.md"),
+            text(render_markdown(pack)).into_bytes(),
+        ),
         SupportFormat::Html => {
-            attachment_response("text/html; charset=utf-8", &format!("support-report-{slug}.html"), render_html(pack).into_bytes())
+            attachment_response("text/html; charset=utf-8", &format!("support-report-{slug}.html"), text(render_html(pack)).into_bytes())
         }
     }
 }
@@ -339,7 +367,8 @@ pub(super) async fn support_report(
     Extension(role): Extension<Role>,
     Query(q): Query<SupportReportQuery>,
 ) -> ApiResult {
-    let PackRequest { opts: pack_opts, format } = pack_request(&q, role.owner())?;
+    let PackRequest { opts: mut pack_opts, format } = pack_request(&q)?;
+    guest_view::pack_opts(&mut pack_opts, role);
     let (mut dirs, seen) = match q.sessions.as_deref() {
         Some(raw) => session_dirs(&st, raw)?,
         None => (Vec::new(), Vec::new()),
@@ -360,12 +389,14 @@ pub(super) async fn support_report(
         "multi".to_string()
     };
 
-    let audit = st.router_audit.lock().await.clone();
+    // Task 0491: the audit names the router and its gateway; a reader that is not the owner gets a
+    // pack without it.
+    let audit = if role.owner() { st.router_audit.lock().await.clone() } else { None };
     let site = st.site.clone();
     let build = build_permit(&st).await?;
     let owner = role.owner();
     let pack = blocking_build(&st, build, move || {
-        let views = load_sessions(&dirs)?;
+        let views = load_sessions(&dirs, !owner)?;
         let input = SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] };
         let mut pack = build_pack(&input, &pack_opts);
         add_pack_evidence(&mut pack, &dirs, pack_opts.evidence.lines, owner);
@@ -374,5 +405,5 @@ pub(super) async fn support_report(
     })
     .await?
     .map_err(internal)?;
-    Ok(pack_response(&pack, format, &safe_slug(&slug_src, "session")))
+    Ok(pack_response(&pack, format, &safe_slug(&slug_src, "session"), role))
 }

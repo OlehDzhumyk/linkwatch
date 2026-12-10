@@ -1,7 +1,7 @@
 //! Router audit, CVE lookup and advice. The audit and CVE handlers sit behind the
 //! `router-audit` and `cve` features; without them the routes answer with a clear error.
 
-use super::{ApiError, ApiResult, json_body};
+use super::{ApiError, ApiResult};
 use crate::AppState;
 use axum::Router;
 use axum::extract::State;
@@ -11,6 +11,8 @@ use axum::http::StatusCode;
 use super::auth::{rate_limited, require_post_auth};
 #[cfg(any(feature = "router-audit", feature = "cve"))]
 use super::control::CONTROL_BODY_LIMIT;
+#[cfg(any(feature = "router-audit", feature = "cve"))]
+use super::json_body;
 #[cfg(any(feature = "router-audit", feature = "cve"))]
 use axum::extract::DefaultBodyLimit;
 #[cfg(any(feature = "router-audit", feature = "cve"))]
@@ -81,14 +83,25 @@ fn live_gateway(live: &crate::live::Live) -> (Option<std::net::Ipv4Addr>, Option
 
 /// Last audit result only. A GET never sends anything to the network: viewers (possibly without
 /// a token) must not be able to trigger port checks or adapter logins. Probes run only through
-/// `POST /api/router/probe`, which needs the token.
+/// `POST /api/router/probe`, which needs the token. A reader that is not the owner gets the copy
+/// of `guest_view::strip_audit` (task 0491).
 #[cfg(feature = "router-audit")]
-async fn router_audit_get(State(st): State<AppState>) -> ApiResult {
-    if let Some(cached) = st.router_audit.lock().await.clone() {
-        return Ok(json_body(&cached));
+async fn router_audit_get(State(st): State<AppState>, axum::Extension(role): axum::Extension<crate::Role>) -> ApiResult {
+    let mut audit = match st.router_audit.lock().await.clone() {
+        Some(cached) => cached,
+        None => not_probed(&st.live),
+    };
+    if !role.owner() {
+        super::guest_view::strip_audit(&mut audit);
     }
-    let (gw, gw_mac) = live_gateway(&st.live);
-    Ok(json_body(&crate::router::RouterAudit {
+    Ok(super::guest_view::json_for(&audit, role))
+}
+
+/// The audit before the first probe: the gateway of the live state and a warning.
+#[cfg(feature = "router-audit")]
+fn not_probed(live: &crate::live::Live) -> crate::router::RouterAudit {
+    let (gw, gw_mac) = live_gateway(live);
+    crate::router::RouterAudit {
         probed_at: Utc::now(),
         gateway_ip: gw.map(|g| g.to_string()),
         gateway_mac: gw_mac,
@@ -99,7 +112,7 @@ async fn router_audit_get(State(st): State<AppState>) -> ApiResult {
             "Default gateway IP not detected yet.".into()
         }],
         ..Default::default()
-    }))
+    }
 }
 
 #[cfg(feature = "router-audit")]
@@ -156,8 +169,10 @@ async fn router_cve_post(State(st): State<AppState>, headers: HeaderMap, body: a
     Ok(json_body(&res))
 }
 
-pub(super) async fn advice_get(State(st): State<AppState>) -> ApiResult {
+/// The advice of the live state and the last audit. Its evidence names BSSIDs and the gateway: a
+/// reader that is not the owner gets the form rule on it (task 0491).
+pub(super) async fn advice_get(State(st): State<AppState>, axum::Extension(role): axum::Extension<crate::Role>) -> ApiResult {
     let audit = st.router_audit.lock().await.clone();
     let resp = st.live.read(|snap| crate::router::advice::evaluate(snap, audit.as_ref()));
-    Ok(json_body(&resp))
+    Ok(super::guest_view::json_for(&resp, role))
 }

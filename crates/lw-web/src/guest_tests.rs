@@ -91,6 +91,21 @@ pub(super) async fn start_with(dir: &Path, token_file: bool, live: Live) -> (Soc
     (addr, count)
 }
 
+/// A server with the token and the guests file, and its state: a test can set the cached router
+/// audit (review 0491 r1 f8).
+#[cfg(feature = "router-audit")]
+pub(super) async fn start_with_state(dir: &Path, live: Live) -> (SocketAddr, AppState) {
+    let opts = WebRouterOpts { guests: Some(store(dir)), ..Default::default() };
+    let (stop, stop_rx) = tokio::sync::watch::channel(false);
+    std::mem::forget(stop); // The server never stops in a test.
+    let state = AppState::new(live, dir.to_path_buf(), None, Some(TOK.to_string()), None, opts, stop_rx);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (addr, state)
+}
+
 fn bearer(tok: &str) -> String {
     format!("Authorization: Bearer {tok}")
 }

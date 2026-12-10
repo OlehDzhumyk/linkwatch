@@ -109,11 +109,11 @@ async fn support_report_endpoint_formats_and_redaction() {
     // Reject unknown/unsupported languages (including ru).
     assert_eq!(get(addr, "/api/support-report?sessions=s1&lang=ru").await.0, 400);
 
-    // JSON pack + unauthenticated open_view clamps redact=none down to standard.
+    // JSON pack: an unauthenticated open_view reader always gets the strict redaction (task 0491).
     let (c, jbody) = get(addr, "/api/support-report?sessions=s1&audience=landlord&lang=uk&redact=none&format=json").await;
     assert_eq!(c, 200, "{jbody}");
     let v = json(&jbody);
-    assert_eq!(v["redaction"], "standard");
+    assert_eq!(v["redaction"], "strict");
     assert_eq!(v["lang"], "uk");
 
     // With token, redact=none is honoured.

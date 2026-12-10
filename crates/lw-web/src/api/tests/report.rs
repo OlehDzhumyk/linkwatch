@@ -379,7 +379,11 @@ async fn the_build_permit_stays_with_the_analysis_when_the_handler_is_dropped() 
     });
     held_rx.recv().unwrap();
     let query = serde_json::from_value(serde_json::json!({})).unwrap();
-    let mut handler = Box::pin(crate::api::report::report(axum::extract::State(st.clone()), axum::extract::Query(query)));
+    let mut handler = Box::pin(crate::api::report::report(
+        axum::extract::State(st.clone()),
+        axum::Extension(crate::Role::Owner),
+        axum::extract::Query(query),
+    ));
     // Poll the handler until its analysis holds the permit; the analysis then waits for the reader.
     // The wait is bounded: a handler that waits for something else must fail the test, not hang it.
     let give_up = std::time::Instant::now() + Duration::from_secs(30);

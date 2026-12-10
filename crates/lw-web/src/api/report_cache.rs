@@ -1,8 +1,8 @@
 //! What the report tab keeps between requests: finished reports (`ReportCache`) and the
 //! running session with its read positions (`RunningSession`).
 
+use super::attachment_response;
 use super::report_types::ReportResponse;
-use super::{attachment_response, json_body};
 use crate::analyze::Report;
 use crate::session::windowed::WindowedSession;
 use crate::session::{LiveSession, LoadOpts};
@@ -50,9 +50,9 @@ impl CachedReport {
         Cow::Owned(r)
     }
 
-    /// The JSON response for the monitor at the moment `live`.
-    pub(crate) fn json(&self, live: Monitor) -> Response {
-        json_body(&*self.with_live(live))
+    /// The JSON response for the monitor at the moment `live`, as `role` may see it (task 0491).
+    pub(crate) fn json(&self, live: Monitor, role: crate::Role) -> Response {
+        super::guest_view::report_body(&self.with_live(live), role)
     }
 }
 

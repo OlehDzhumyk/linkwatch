@@ -1,8 +1,12 @@
 //! Evidence panel of the Sessions tab (ADR 0018 D6, task 0427 part b): the bundle list of a session
 //! and one bundle, from the one loader (`lw_session::evidence`). The read rule of the report
-//! routes; only an `Owner` request writes the `read/<key>` mark (D6 rule 2).
+//! routes; only an `Owner` request writes the `read/<key>` mark (D6 rule 2). A reader that is not the
+//! owner gets the form rule of `guest_view` on the body: a bundle of an older writer can hold an
+//! address that a newer one writes as a role (task 0491), and an interface name made from a MAC
+//! that a newer one writes as its alias (review 0491 r1 f3).
 
-use super::{ApiError, ApiResult, blocking, internal, json_body, session_dir};
+use super::guest_view::evidence_for;
+use super::{ApiError, ApiResult, blocking, internal, session_dir};
 use crate::session::evidence::{self, EvidenceListBody, EvidenceViewBody, Marked};
 use crate::{AppState, Role};
 use axum::Extension;
@@ -10,10 +14,10 @@ use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 
 /// `GET /api/sessions/{id}/evidence`: the entries, oldest first. A newer index is no error.
-pub(super) async fn evidence_list(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> ApiResult {
+pub(super) async fn evidence_list(State(st): State<AppState>, Extension(role): Extension<Role>, UrlPath(id): UrlPath<String>) -> ApiResult {
     let dir = session_dir(&st, &id)?;
     let list = blocking(&st, move || evidence::list(&dir)).await?.map_err(internal)?;
-    Ok(json_body(&EvidenceListBody::of(&list)))
+    Ok(evidence_for(&EvidenceListBody::of(&list), role))
 }
 
 /// `GET /api/sessions/{id}/evidence/{key}`: one bundle with its entry. 404 for a key that is not a
@@ -44,5 +48,5 @@ pub(super) async fn evidence_one(
     .await?
     .map_err(internal)?;
     let v = view.ok_or_else(not_found)?;
-    Ok(json_body(&EvidenceViewBody::of(&v)))
+    Ok(evidence_for(&EvidenceViewBody::of(&v), role))
 }

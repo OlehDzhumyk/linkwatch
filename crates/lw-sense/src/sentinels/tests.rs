@@ -127,14 +127,14 @@ fn a_burst_is_bounded_and_counted_and_does_not_hide_a_monitored_remove() {
 }
 
 #[test]
-fn a_veth_pair_is_dropped_and_a_name_made_from_a_mac_keeps_only_its_prefix() {
+fn a_veth_pair_is_dropped_and_a_name_made_from_a_mac_gets_its_alias() {
     let got = events(vec![
         uevent("add", "net", &["INTERFACE=veth1a2b3c"]),
         uevent("add", "net", &["INTERFACE=enx020000000001"]),
         uevent("change", "net", &["INTERFACE=eth7"]),
         uevent("remove", "block", &[]),
     ]);
-    assert_eq!(stored(&got).iter().map(|u| u.iface.as_deref()).collect::<Vec<_>>(), [Some("enx")]);
+    assert_eq!(stored(&got).iter().map(|u| u.iface.as_deref()).collect::<Vec<_>>(), [Some("eth-usb")]);
 }
 
 /// A tunnel interface as sysfs shows it: no device behind it.
