@@ -21,11 +21,16 @@ fn bundle(dir: &Path, key: &str) -> EvidenceBundle {
 
 /// A session with one sample of `wlo1` every `step` s from `from` to `to` (bad from `t0` for `bad` s).
 fn session(data_dir: &Path, from: DateTime<Utc>, to: DateTime<Utc>, step: i64, bad: i64) -> PathBuf {
+    session_on(data_dir, "wlo1", from, to, step, bad)
+}
+
+/// [`session`] with the path `iface`.
+fn session_on(data_dir: &Path, iface: &str, from: DateTime<Utc>, to: DateTime<Utc>, step: i64, bad: i64) -> PathBuf {
     let mut s = SynthSession::create(data_dir, &meta("live", from), from).unwrap();
     let mut at = from;
     while at <= to {
         let state = if at >= t0() && at < t0() + secs(bad) { PathState::LanDown } else { PathState::Ok };
-        s.write(at, vec![Record::Sample(sample("wlo1", state, at))]);
+        s.write(at, vec![Record::Sample(sample(iface, state, at))]);
         at += secs(step);
     }
     let dir = s.dir().to_path_buf();
@@ -97,6 +102,41 @@ fn a_13_min_outage_has_a_head_file_that_the_bundle_joins() {
     let in_middle =
         |v: &serde_json::Value| v["ts"].as_str().is_some_and(|t| t > "2026-03-01T12:10:00.000Z" && t < "2026-03-01T12:12:00.000Z");
     assert!(!b.samples.iter().any(in_middle), "the middle samples are aggregates only");
+}
+
+/// A name made from a MAC (task 0486, ADR 0018 D5 MAC row).
+const MAC_NAME: &str = "wlx00c0ca123456";
+
+/// ADR 0018 D5 MAC row: every `iface` of a written bundle shows the alias, the aggregates of the
+/// cut middle too; the index entry keeps the stored name (rule 2).
+#[test]
+fn a_mac_form_path_has_its_alias_in_every_part_of_the_bundle() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = session_on(tmp.path(), MAC_NAME, t0() - secs(130), t0() + secs(13 * 60 + 70), 1, 13 * 60);
+    let t = Trigger { paths: vec![MAC_NAME.into()], ..outage(t0(), 13 * 60) };
+    process(&dir, &t, t0() + secs(13 * 60 + 60), false).unwrap();
+    let [e] = &index_of(&dir).entries[..] else { panic!() };
+    assert_eq!(e.paths, vec![MAC_NAME.to_string()], "the index keeps the stored name");
+    let b = bundle(&dir, &e.key);
+    assert!(!b.aggregates.is_empty(), "a cut middle");
+    let aggregates: Vec<&str> = b.aggregates.iter().map(|a| a.iface.as_str()).collect();
+    assert!(aggregates.iter().all(|i| *i == "wifi-usb"), "{aggregates:?}");
+    assert!(b.samples.iter().all(|v| v["iface"] == "wifi-usb"));
+    let text = gunzip(&dir.join(EVIDENCE_DIR).join(format!("{}.json.gz", e.key)));
+    assert!(!text.contains(MAC_NAME), "no MAC in the bundle file");
+}
+
+/// ADR 0018 D4 rule 4 and D5 rule 2: a crash entry of a MAC-form path keeps the stored name in its
+/// `paths` (the head samples show the alias), so a reader matches it with the stored paths.
+#[test]
+fn a_crash_entry_of_a_mac_form_path_keeps_the_stored_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = session_on(tmp.path(), MAC_NAME, t0() - secs(130), t0() + secs(80), 1, 80);
+    head::write_head(&dir, t0()).unwrap();
+    let started = t0() + TimeDelta::hours(1);
+    head::recover(&dir, started, started, false).unwrap();
+    let [e] = &index_of(&dir).entries[..] else { panic!() };
+    assert_eq!(e.paths, vec![MAC_NAME.to_string()]);
 }
 
 /// ADR 0018 D4 rule 3: day files that retention removed before the end are `not_kept`.
