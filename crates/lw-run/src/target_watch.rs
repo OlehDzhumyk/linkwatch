@@ -93,24 +93,33 @@ impl Watched {
 /// - `Different` with the subnet of the target and, on Wi-Fi, its SSID (both known): yes. It is the
 ///   same L2 segment, so a new gateway or DHCP server there is not a move to another router: a rogue
 ///   DHCP server that gives its own address as the gateway (review 0498 r1 f1). Accepted cost: a
-///   router swap that keeps the subnet alerts too, as `gateway_mac_change` does.
-/// - `Unknown` when neither the target nor the read has a gateway IP or MAC: yes. Such a path can
-///   never decide, and its DHCP server must still be checked (review 0498 r1 f3).
+///   router swap that keeps the subnet alerts too, as `gateway_mac_change` does. A Wi-Fi target
+///   with no SSID (never read) uses the subnet alone (review 0498 r2 f2); a target with an SSID and
+///   a read without one is skipped.
+/// - `Unknown` when neither the target nor the read has a gateway IP or MAC, on the subnet of the
+///   target: yes. Such a path can never decide, and its DHCP server must still be checked (review
+///   0498 r1 f3); on another subnet it is another LAN (review 0498 r2 f1).
 /// - Else no: another subnet, or a read that says nothing (a path down, IPv6 against IPv4).
 fn on_lan(target: &PathTarget, now: &PathTarget) -> bool {
+    let same_subnet = same_known(target.subnet.as_deref(), now.subnet.as_deref());
     match same_target(target, now) {
         TargetMatch::Same(_) => true,
         TargetMatch::Different(_) => {
-            same_known(target.subnet.as_deref(), now.subnet.as_deref())
-                && (target.role != IfaceRole::Wifi || same_known(target.ssid.as_deref(), now.ssid.as_deref()))
+            let ssid = target.ssid.as_deref();
+            same_subnet && (target.role != IfaceRole::Wifi || !known(ssid) || same_known(ssid, now.ssid.as_deref()))
         }
-        TargetMatch::Unknown => no_gateway(target) && no_gateway(now),
+        TargetMatch::Unknown => same_subnet && no_gateway(target) && no_gateway(now),
     }
 }
 
-/// Both values known (not empty) and equal.
+/// Known: there and not empty.
+fn known(a: Option<&str>) -> bool {
+    a.is_some_and(|x| !x.trim().is_empty())
+}
+
+/// Both values known and equal.
 fn same_known(a: Option<&str>, b: Option<&str>) -> bool {
-    matches!((a.map(str::trim), b.map(str::trim)), (Some(x), Some(y)) if !x.is_empty() && x == y)
+    known(a) && a.map(str::trim) == b.map(str::trim)
 }
 
 fn no_gateway(t: &PathTarget) -> bool {
