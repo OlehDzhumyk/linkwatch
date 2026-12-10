@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::model::{
-    DhcpLeaseEvent, EventKind, HostAlertKind, HostRole, IfaceRole, LeaseHost, LeaseInfo, LeaseSource, LinkState, MultiResult, PathState,
-    ProbeResult, Record, Sample, ScanBss, ScanReport, WifiStation,
+    DhcpLeaseEvent, EventKind, HopAnswer, HopClass, HostAlertKind, HostRole, IfaceRole, LeaseHost, LeaseInfo, LeaseSource, LinkState,
+    MultiResult, PathState, PathTrace, ProbeResult, Record, Sample, ScanBss, ScanReport, TraceHop, TraceStop, TraceTrigger, WifiStation,
 };
 use crate::synth::{SynthSession, meta};
 use chrono::{TimeDelta, TimeZone};
@@ -26,7 +26,14 @@ const ISP_HOP_NOTE: &str = "isp hop 198.51.100.77 of PlantedProvider";
 const POINT: &str = "PlantedPoint-R9";
 const ALERT_DETAIL: &str = "PlantedAlertDetail";
 const LEASE_SERVER: [u8; 4] = [203, 0, 113, 99];
-const PLANTED: [&str; 12] = [
+/// Task 0226: the addresses of two traces. The session keeps only the public hops and the ISP hop;
+/// the private and CGNAT rows carry an address here to prove that the copy rule drops it anyway.
+const TRACE_TARGET: [u8; 4] = [198, 51, 100, 200];
+const TRACE_ISP_HOP: [u8; 4] = [203, 0, 113, 50];
+const TRACE_PUBLIC: [[u8; 4]; 2] = [[62, 40, 112, 7], [62, 40, 112, 9]];
+const TRACE_PRIVATE: [u8; 4] = [10, 77, 0, 5];
+const TRACE_CGNAT: [u8; 4] = [100, 77, 0, 5];
+const PLANTED: [&str; 18] = [
     SSID,
     OWN_BSSID,
     NEIGHBOUR_SSID,
@@ -39,6 +46,12 @@ const PLANTED: [&str; 12] = [
     ALERT_DETAIL,
     "203.0.113.99",
     "point-slug-r9",
+    "198.51.100.200",
+    "203.0.113.50",
+    "62.40.112.7",
+    "62.40.112.9",
+    "10.77.0.5",
+    "100.77.0.5",
 ];
 
 pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample {
@@ -119,6 +132,8 @@ fn planted_records(at: DateTime<Utc>, i: i64) -> Vec<Record> {
             iface: Some("wlo1".into()),
             cause: None,
         })),
+        4 => v.push(Record::Event(EventKind::PathTrace(path_trace(&[TRACE_PRIVATE, TRACE_CGNAT, TRACE_ISP_HOP, TRACE_PUBLIC[0]])))),
+        6 => v.push(Record::Event(EventKind::PathTrace(path_trace(&[TRACE_PUBLIC[1], TRACE_PUBLIC[0]])))),
         3 => v.push(Record::Event(EventKind::Roam {
             iface: "wlo1".into(),
             from_bssid: Some(OWN_BSSID.into()),
@@ -128,6 +143,39 @@ fn planted_records(at: DateTime<Utc>, i: i64) -> Vec<Record> {
         _ => {}
     }
     v
+}
+
+/// A `path_trace` with one row per address of `addrs`, classed as the record time would.
+fn path_trace(addrs: &[[u8; 4]]) -> PathTrace {
+    let class = |a: [u8; 4]| match a {
+        TRACE_PRIVATE => HopClass::Private,
+        TRACE_CGNAT => HopClass::Cgnat,
+        TRACE_ISP_HOP => HopClass::IspHop,
+        _ => HopClass::Public,
+    };
+    let hops = (1u8..)
+        .zip(addrs)
+        .map(|(ttl, a)| TraceHop {
+            ttl,
+            class: class(*a),
+            addr: Some((*a).into()),
+            sent: 3,
+            answered: 2,
+            kind: Some(HopAnswer::TimeExceeded),
+            rtt_ms: Some(4.5),
+            other: false,
+        })
+        .collect();
+    PathTrace {
+        iface: "wlo1".into(),
+        trigger: TraceTrigger::Incident,
+        onset: Some(t0()),
+        state: Some(PathState::WanDown),
+        target: TRACE_TARGET.into(),
+        stop: TraceStop::Silent,
+        duration_ms: 4200,
+        hops,
+    }
 }
 
 /// A session in `<data_dir>/<name>` with a 10 s outage at [`t0`], lines from 130 s before to 70 s after.
@@ -182,6 +230,23 @@ fn no_planted_private_item_reaches_the_bundle_or_the_index() {
     for role in ["\"ap1\"", "\"nb1\"", "\"self\"", "\"gateway\"", "\"dns_router\"", "\"public\"", "\"note\"", "\"wlo1\""] {
         assert!(bundle.contains(role), "{role} stands in place of the private item");
     }
+    // Task 0226 (spec path-trace §6.1): the trace keeps its classes; public hops are `pubN` in order
+    // of first appearance, the same address has the same name in both traces.
+    let doc: serde_json::Value = serde_json::from_str(&bundle).unwrap();
+    let traces: Vec<&serde_json::Value> = doc["events"].as_array().unwrap().iter().filter(|v| v["type"] == "path_trace").collect();
+    let rows = |v: &&serde_json::Value| -> Vec<(String, String)> {
+        v["hops"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| (h["class"].as_str().unwrap().into(), h["addr"].as_str().unwrap_or("-").into()))
+            .collect()
+    };
+    let [a, b] = &traces[..] else { panic!("two traces in the bundle: {bundle}") };
+    let s = |x: &str, y: &str| (x.to_owned(), y.to_owned());
+    assert_eq!(rows(a), vec![s("private", "-"), s("cgnat", "-"), s("isp_hop", "-"), s("public", "pub1")]);
+    assert_eq!(rows(b), vec![s("public", "pub2"), s("public", "pub1")]);
+    assert_eq!((a["target"].as_str(), a["answered"].as_u64()), (Some("internet"), None));
     assert!(!bundle.contains("\"ap2\""), "one own AP, also when the scan writes its BSSID in capitals");
 }
 

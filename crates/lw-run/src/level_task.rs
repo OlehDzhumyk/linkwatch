@@ -31,6 +31,11 @@ impl LevelNow {
         *self.0.write().unwrap_or_else(|e| e.into_inner()) = s;
     }
 
+    /// `deep` is in force: the trace and the PMTU probe run (task 0226, `SourceSet::deep`).
+    pub(crate) fn deep(&self) -> bool {
+        self.0.read().unwrap_or_else(|e| e.into_inner()).deep
+    }
+
     /// The intervals in force: `base` with the `deep` rule of `SourceSet::intervals`.
     pub(crate) fn intervals(&self, base: &config::Intervals) -> config::Intervals {
         self.0.read().unwrap_or_else(|e| e.into_inner()).intervals(base)
