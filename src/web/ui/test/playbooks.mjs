@@ -19,7 +19,7 @@ export function advisorCodes(risksRs, escalateRs) {
   return codes;
 }
 
-/** The `- Rows:` and `- Codes:` lines of each `## Pn` section of docs/PLAYBOOKS.md. */
+/** The `- Rows:` and `- Codes:` lines of each playbook section (`## P1`, `## P2`, ...) of docs/PLAYBOOKS.md. */
 export function docSections(md) {
   const out = new Map();
   for (const part of md.split(/^## /m).slice(1)) {
