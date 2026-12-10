@@ -76,7 +76,7 @@ fn folder(data: &std::path::Path, name: &str, events: &[Envelope]) -> std::path:
     let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
     let sample = serde_json::json!({
         "iface": "wlo1", "role": IfaceRole::Wifi, "link": link, "net": {"ok": 3, "of": 3},
-        "gw": {"ok": true}, "rx_delta": 0, "tx_delta": 0, "state": PathState::Ok,
+        "gw": {"ok": true}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": false, "state": PathState::Ok,
     });
     let mut lines: Vec<(DateTime<Utc>, Record)> = events.iter().map(|e| (e.ts, e.rec.clone())).collect();
     lines.extend((1..60).map(|k| (t(k * 10), Record::Sample(serde_json::from_value(sample.clone()).unwrap()))));
