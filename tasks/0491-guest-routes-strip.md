@@ -18,6 +18,7 @@ or `view = "open"`, so the default install is not hit. Kind: privacy. Model: Opu
 ## Done when
 
 - [ ] A guest gets no SSID, BSSID, gateway IP or MAC, ISP hop, DNS server address or router model from `/api/report`, `/api/sessions/{id}/summary`, `/api/support-report`, `/api/compare` and the evidence routes; the owner output is unchanged.
+- [ ] A guest gets no `session.note` in `/api/status` and no `note` in `/api/sessions` (free text the owner wrote; may hold place or names).
 - [ ] One guest copy rule per record type (`guest_view.rs`), no `_` arm; a new field fails to compile or fails a test until it is decided.
 - [ ] Test row per route: guest response has none of the values; fails on master.
 - [ ] uevent lines store the alias of 0486, not the prefix (`enx`), or a LIMITS row says why not (stored data change: say it in the report).
