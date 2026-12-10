@@ -4,7 +4,7 @@
 //! stream backs off and is reopened later, and lost records are counted.
 
 use super::Sink;
-use super::claim::compress_claimed;
+use super::claim::{Claim, claim_for_append, compress_claimed};
 use super::compress_queue::CompressQueue;
 use super::disk::DiskMode;
 use super::queued::{Queued, Stamp, stamp};
@@ -23,6 +23,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
 
+mod clock_step;
+
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
 
@@ -33,6 +35,8 @@ struct OpenFile {
     /// Lines written into the buffer since the last successful flush.
     unflushed: u64,
     unsynced: bool,
+    /// While the file is open no compression runs on it. Dropped before a compression is queued.
+    claim: Claim,
 }
 
 struct Retry {
@@ -138,6 +142,7 @@ impl Writer {
         if let Some(rec) = self.retention.tick(self.mode != DiskMode::Normal) {
             self.write_own(rec, at);
         }
+        self.end_clock_step(self.hooks.clock.now().date_naive(), at);
         self.rotate_idle();
         self.emit_pending_drops(at);
         self.flush_all();
@@ -199,6 +204,7 @@ impl Writer {
     }
 
     fn write_record(&mut self, q: Queued) {
+        self.end_clock_step(self.record_day(q.ts), (q.ts, q.mono_ns));
         let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts: q.ts, mono_ns: q.mono_ns, rec: q.rec };
         self.next_seq += 1;
         let stream = env.rec.stream();
@@ -244,7 +250,7 @@ impl Writer {
 
     /// Day of the file a record goes to. Never moves backwards (clock jumps).
     fn effective_day(&mut self, ts: DateTime<Utc>) -> NaiveDate {
-        let d = ts.date_naive();
+        let d = self.record_day(ts);
         let d = match self.last_day {
             Some(l) if l > d => l,
             _ => d,
@@ -264,7 +270,7 @@ impl Writer {
         line.push(b'\n');
         let day = self.effective_day(env.ts);
         if self.files.get(&stream).is_some_and(|f| f.day != day) {
-            self.close_file(stream, true);
+            self.leave_day(stream, day);
         }
         if !self.files.contains_key(&stream) {
             self.open_file(stream, day)?;
@@ -284,10 +290,13 @@ impl Writer {
             return Err(());
         }
         let path = self.dir.join(stream_file_name(stream, day));
-        match open_append(&path) {
-            Ok(file) => {
-                self.files
-                    .insert(stream, OpenFile { day, path, w: BufWriter::with_capacity(64 * 1024, file), unflushed: 0, unsynced: false });
+        let opened = claim_for_append(&path)
+            .and_then(|c| c.ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "a compression of this file still runs")))
+            .and_then(|claim| Ok((open_append(&path)?, claim)));
+        match opened {
+            Ok((file, claim)) => {
+                let w = BufWriter::with_capacity(64 * 1024, file);
+                self.files.insert(stream, OpenFile { day, path, w, unflushed: 0, unsynced: false, claim });
                 Ok(())
             }
             Err(e) => {
@@ -334,6 +343,7 @@ impl Writer {
             return;
         }
         drop(f.w);
+        drop(f.claim);
         if compress && self.cfg.compress_old {
             self.spawn_compress(f.path);
         }
@@ -349,7 +359,7 @@ impl Writer {
             self.last_day = self.last_day.max(Some(today));
         }
         for s in old {
-            self.close_file(s, true);
+            self.leave_day(s, today);
         }
     }
 

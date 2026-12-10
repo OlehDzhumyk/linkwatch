@@ -6,6 +6,14 @@ use std::time::Duration;
 /// once, so this covers one day file only. The service has `TimeoutStopSec=20`
 /// (`deploy/linkwatch.service`): half of it stays for the rest of a stop.
 pub(crate) const CLOSE_COMPRESS_WAIT: Duration = Duration::from_secs(10);
+/// How long the writer waits, before it opens a day file, for a compression that runs on that
+/// file (review 0497 r2 f1). The longest day file (~120 MB plain, `GZ_RATIO_EST`) gzips in some
+/// seconds on a small host, and the record queue (4096 by default, some records per second) holds
+/// far more than this. After it, the records of that file are counted lost and the open is
+/// tried again (the backoff of a failed open), so the writer never blocks longer than this.
+pub(crate) const OPEN_COMPRESS_WAIT: Duration = Duration::from_secs(10);
+/// The poll step of that wait: short against the wait, long enough to cost no CPU.
+pub(crate) const CLAIM_POLL: Duration = Duration::from_millis(20);
 
 // Retention (task 0326, ADR 0013). `RETENTION_MIN_BYTES` lives in lw-model (`retention_cfg`):
 // `lw-config` and `linkwatch check` refuse a smaller `max_bytes` with it.
@@ -48,3 +56,7 @@ pub(crate) const FREE_MARGIN_BYTES: u64 = 100 * 1024 * 1024;
 pub(crate) const GZ_RATIO_EST: u64 = 11;
 /// Guard 1 uses the file list taken at open until the writer has written this long (ADR 0013 D3).
 pub(crate) const OPEN_LIST_FOR: Duration = Duration::from_secs(3600);
+/// A day file at most this many days after the day of a record (or of the clock) is a day that
+/// ended a moment ago: a 2 s step back across midnight (fs_d07), or a record stamped before
+/// midnight and written after. A file further ahead is from a clock step forward (task 0497 f2).
+pub(crate) const STEP_DAYS: u64 = 1;

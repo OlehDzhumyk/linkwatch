@@ -33,7 +33,7 @@ impl std::fmt::Debug for NewCheck {
 /// Feeds the systemd watchdog while `f` runs (a session switch stops the heartbeat task).
 async fn with_watchdog<T>(f: impl std::future::Future<Output = T>) -> T {
     tokio::pin!(f);
-    let mut every = tokio::time::interval(Duration::from_secs(5));
+    let mut every = tokio::time::interval(crate::background::limits::WATCHDOG_FEED_EVERY);
     loop {
         tokio::select! {
             r = &mut f => return r,
