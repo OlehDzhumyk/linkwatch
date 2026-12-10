@@ -81,7 +81,7 @@ fn budget(max_bytes: u64) -> Retention {
 }
 
 fn rows() -> Vec<Row> {
-    age_rows().into_iter().chain(size_rows()).collect()
+    age_rows().into_iter().chain(size_rows()).chain(written_rows()).collect()
 }
 
 /// Rule 1: the age of read (180 days) and unread (365 days) bundles.
@@ -188,6 +188,20 @@ fn size_rows() -> Vec<Row> {
             )
         },
         Row {
+            free: Some(0),
+            ..base(
+                "free space: with only unread bundles nothing goes",
+                big(),
+                vec![bundle("u1", 350, 100 * MIB, false, false), bundle("u2", 200, 100 * MIB, false, true)],
+            )
+        },
+    ]
+}
+
+/// Review 0326 r3 f3: a bundle written today or yesterday stays, also when its onset is older.
+fn written_rows() -> Vec<Row> {
+    vec![
+        Row {
             days: vec![day("live", TODAY, 40)],
             over: Some(80),
             ..base(
@@ -212,14 +226,6 @@ fn size_rows() -> Vec<Row> {
                 "free space: a read bundle written today stays (review 0326 r3 f3)",
                 big(),
                 vec![written(bundle("r", 100, MIB, true, false), 0)],
-            )
-        },
-        Row {
-            free: Some(0),
-            ..base(
-                "free space: with only unread bundles nothing goes",
-                big(),
-                vec![bundle("u1", 350, 100 * MIB, false, false), bundle("u2", 200, 100 * MIB, false, true)],
             )
         },
     ]
