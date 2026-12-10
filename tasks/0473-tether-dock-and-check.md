@@ -15,7 +15,7 @@ Review 0471 r1. f1 (should, PLAUSIBLE): `cdc_ether` and `cdc_ncm` are skipped by
 ## Done when
 
 - [x] `cdc_ether` / `cdc_ncm` with a globally administered MAC stay paths; with a local MAC they are skipped. `rndis_host` and `ipheth` stay skipped by driver.
-- [ ] `tether.rs` returns the skipped names; `linkwatch check` lists them with the `[[interfaces]]` hint (EN and UK).
+- [x] `tether.rs` returns the skipped names; `linkwatch check` lists them with the `[[interfaces]]` hint (EN; the UK text moved to task 0479, coordinator 2026-12-10).
 - [x] Red rows first; CHANGELOG line.
 - [x] Owned files: crates/lw-sense/src/link.rs, crates/lw-sense/src/link/**, crates/lw-check/src/host.rs, tasks/0473-tether-dock-and-check.md, CHANGELOG.md
 
