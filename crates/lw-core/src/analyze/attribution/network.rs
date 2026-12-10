@@ -252,3 +252,6 @@ pub(super) fn network_only(net: NetworkSignals, evidence: Vec<Evidence>, d: f64)
         dns_classes: None,
     }
 }
+
+#[cfg(test)]
+mod tests;
