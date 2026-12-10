@@ -375,7 +375,8 @@ async fn one_address_cannot_hold_every_connection() {
 
 /// Review 0499 f1 (task 0501): slow request bodies from 4 addresses (16 each) fill every
 /// connection. Each one closes after the body timeout, on the sign-in form and on a control POST,
-/// and a new client then gets an answer. A 4 KiB body that comes in parts within the time still signs in.
+/// and a new client then gets an answer. A 4 KiB body that comes in parts within the time still
+/// signs in.
 #[tokio::test]
 async fn slow_request_bodies_close_after_the_body_timeout() {
     use std::net::Ipv4Addr;
