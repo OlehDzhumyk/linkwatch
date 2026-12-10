@@ -11,6 +11,9 @@ use lw_core::pack_rules::{AskEvidence, AskTimes, RowOrder, counted_episodes};
 /// the provider, network-caused episodes are kept before inconclusive ones (`pack_rules::RowOrder`). The
 /// rows that stay are listed newest first. Every format says how many of how many it shows.
 const MAX_ROWS: usize = 50;
+/// A row shows at most this many evidence details (context messages, then DOCSIS notes), so the
+/// table stays readable; the one-path caveat comes on top of them.
+const MAX_DETAILS: usize = 3;
 /// An ask quotes at most this many times, newest first.
 const MAX_QUOTED: usize = 5;
 
@@ -78,11 +81,12 @@ fn docsis_notes<'a>(ep: &'a Episode, input: &'a SupportInput<'_>, redactor: &'a 
 }
 
 fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, lang: SupportLang) -> SupportIncidentRow {
-    // A layer that one path named alone: the router itself is not excluded (ADR 0010), first, so
-    // that the three details shown keep it. The Markdown report row says the same.
-    let mut details: Vec<String> = ep.is_one_path_layer().then(|| i18n::router_not_excluded(lang).to_string()).into_iter().collect();
-    details.extend(ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&i18n::message(lang, m))));
-    details.extend(docsis_notes(ep, input, redactor));
+    // A layer that one path named alone: the router itself is not excluded (ADR 0010), first and
+    // outside the `MAX_DETAILS` of evidence, so it never pushes out a message or a DOCSIS note.
+    // The Markdown report row says the same.
+    let caveat = ep.is_one_path_layer().then(|| i18n::router_not_excluded(lang).to_string());
+    let msgs = ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&i18n::message(lang, m)));
+    let evidence = msgs.chain(docsis_notes(ep, input, redactor)).take(MAX_DETAILS);
     SupportIncidentRow {
         start_utc: fmt_utc(ep.start),
         start_local: fmt_local(ep.start, input.sessions[idx].report.tz()),
@@ -90,7 +94,7 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
         iface: ep.iface.clone(),
         state: ep.state.as_str().into(),
         cause: ep.cause.as_str().into(),
-        detail: details.into_iter().take(3).collect::<Vec<_>>().join("; "),
+        detail: caveat.into_iter().chain(evidence).collect::<Vec<_>>().join("; "),
         inconclusive: ep.is_inconclusive(),
     }
 }

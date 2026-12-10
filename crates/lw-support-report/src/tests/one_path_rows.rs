@@ -65,3 +65,26 @@ fn a_corrected_one_path_row_has_the_corrected_cause_and_no_caveat() {
     assert_eq!(row.cause, Verdict::WifiProblem.as_str(), "{row:?}");
     assert!(!row.detail.contains(ROUTER_NOT_EXCLUDED), "{row:?}");
 }
+
+/// Task 0478 (0261 r1 f2): the caveat is shown beside the evidence, never in place of it. The row
+/// shows the caveat and at most 3 evidence details (context messages, then DOCSIS notes).
+#[test]
+fn the_caveat_does_not_take_a_slot_of_the_evidence() {
+    let note = |i: usize| lw_model::Msg { code: format!("c_t{i}"), args: Default::default(), text: format!("note {i}") };
+    // (context messages, one-path layer, the details that the row shows)
+    let rows: [(usize, bool, &[&str]); 6] = [
+        (0, true, &[ROUTER_NOT_EXCLUDED]),
+        (2, true, &[ROUTER_NOT_EXCLUDED, "note 1", "note 2"]),
+        (3, true, &[ROUTER_NOT_EXCLUDED, "note 1", "note 2", "note 3"]),
+        (4, true, &[ROUTER_NOT_EXCLUDED, "note 1", "note 2", "note 3"]),
+        (3, false, &["note 1", "note 2", "note 3"]),
+        (4, false, &["note 1", "note 2", "note 3"]),
+    ];
+    for (n, one_path, want) in rows {
+        let mut ep = outage("wlo1", IfaceRole::Wifi, PathState::IspDown, Verdict::LineProblem, one_path);
+        ep.context_msg = (1..=n).map(note).collect();
+        let p = pack(&[("wlo1", IfaceRole::Wifi)], ep, SupportLang::En);
+        let row = p.incidents.first().expect("the row");
+        assert_eq!(row.detail, want.join("; "), "{n} messages, one path {one_path}");
+    }
+}
