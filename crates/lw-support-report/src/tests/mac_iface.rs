@@ -68,10 +68,40 @@ fn session() -> [SessionResult; 1] {
 }
 
 fn pack(audience: Audience, lang: SupportLang, lines: bool, sample_iface: &str) -> SupportPack {
-    let sessions = session();
-    let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-    let evidence = PackEvidence { lines, views: views(sample_iface) };
-    build_pack(&input, &SupportOpts { audience, lang, evidence, ..Default::default() })
+    pack_of(&session(), audience, lang, RedactionLevel::Standard, PackEvidence { lines, views: views(sample_iface) })
+}
+
+fn pack_of(
+    sessions: &[SessionResult],
+    audience: Audience,
+    lang: SupportLang,
+    redaction: RedactionLevel,
+    evidence: PackEvidence,
+) -> SupportPack {
+    let input = SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+    build_pack(&input, &SupportOpts { audience, lang, redaction, evidence, ..Default::default() })
+}
+
+const LEVELS: [RedactionLevel; 3] = [RedactionLevel::None, RedactionLevel::Standard, RedactionLevel::Strict];
+
+/// Every pack of `sessions` (audience x language x redaction level) with its label.
+fn every_pack(sessions: &[SessionResult]) -> Vec<(String, SupportPack)> {
+    let mut out = Vec::new();
+    for audience in AUDIENCES {
+        for lang in [SupportLang::En, SupportLang::Uk] {
+            for level in LEVELS {
+                let p = pack_of(sessions, audience, lang, level, PackEvidence { lines: true, views: views(ALIAS) });
+                out.push((format!("{audience:?} {lang:?} {level:?}"), p));
+            }
+        }
+    }
+    out
+}
+
+fn assert_no_mac(at: &str, p: &SupportPack) {
+    for (format, out) in formats(p) {
+        assert!(!out.to_ascii_lowercase().contains(MAC_HEX), "{at} {format}: the MAC is in the pack:\n{out}");
+    }
 }
 
 fn formats(p: &SupportPack) -> [(&'static str, String); 4] {
@@ -113,5 +143,56 @@ fn an_isp_or_landlord_pack_names_the_path_of_an_older_bundle_by_its_alias() {
         }
         let samples = p.evidence.iter().flatten().flat_map(|e| e.samples.iter().flatten()).map(|s| s.iface.as_str());
         assert_eq!(samples.collect::<Vec<_>>(), [ALIAS], "{audience:?}");
+    }
+}
+
+/// Review r1 f1: a context message of an incident names the other Wi-Fi path by its stored name
+/// (`c_other_wifi`). The row `detail` names it by its alias, at every redaction level.
+#[test]
+fn an_incident_detail_names_the_other_wifi_path_by_its_alias() {
+    let mut sessions = session();
+    let ep = sessions[0].report.episodes.iter_mut().find(|e| e.iface == "wlan0").unwrap();
+    ep.context_msg = vec![lw_model::msg!("c_other_wifi", "other Wi-Fi {other} ({band}) was OK", other = MAC_NAME, band = "5 GHz")];
+    for (at, p) in every_pack(&sessions) {
+        let row = p.incidents.iter().find(|r| r.iface == "wlan0").expect("the wlan0 row");
+        assert!(row.detail.contains(ALIAS), "{at}: the detail does not name the other path: {}", row.detail);
+        assert_no_mac(&at, &p);
+    }
+}
+
+/// An outage of the one path `MAC_NAME`: one path names no layer (`SinglePath`).
+fn single_path_outage() -> Episode {
+    let at = "2026-03-01T12:00:00Z".parse().unwrap();
+    mk_ep(MAC_NAME, IfaceRole::Wifi, at, 60, PathState::LanDown, Verdict::SinglePath, IncidentOrigin::Network, false)
+}
+
+/// Review r1 f2: the usual host with only a USB Wi-Fi adapter. The headline (`single_health`)
+/// and the findings (`f_iface`) name the one path by its alias, at every redaction level.
+#[test]
+fn the_headline_and_the_findings_name_a_single_mac_form_path_by_its_alias() {
+    let mut s = mk_session(
+        "m1",
+        "kitchen",
+        None,
+        8.0,
+        vec![mk_iface(MAC_NAME, IfaceRole::Wifi, 97.0, 1, Some(-60.0), Some(20.0))],
+        vec![single_path_outage()],
+    );
+    s.report.findings_msg = vec![lw_model::msg!(
+        "f_iface",
+        "{iface} ({role}): available {avail}%, {ep} outages, {micro} micro-drops, longest {longest}s, router RTT {gw} ms, internet RTT {net} ms",
+        iface = MAC_NAME,
+        role = "wifi",
+        avail = "97.000",
+        ep = 1,
+        micro = 0,
+        longest = "60",
+        gw = "4.5",
+        net = "12.4"
+    )];
+    for (at, p) in every_pack(&[s]) {
+        assert!(p.verdict_headline.contains(ALIAS), "{at}: the headline does not name the path: {}", p.verdict_headline);
+        assert!(p.findings.iter().any(|f| f.contains(ALIAS)), "{at}: no finding names the path: {:?}", p.findings);
+        assert_no_mac(&at, &p);
     }
 }

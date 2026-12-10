@@ -228,4 +228,17 @@ mod tests {
             assert_eq!(span.holds(&e), holds, "{paths}");
         }
     }
+
+    /// Review r1 f4: two MAC-form names of one kind in an entry give one path row, as
+    /// `path_layers` does for a read bundle. A bundle that is missing keeps the entry paths only.
+    #[test]
+    fn two_mac_form_names_of_one_kind_give_one_path_row() {
+        use crate::session::evidence::{BundleFile, EvidenceItem, EvidenceView, ReportNote};
+        let i: EvidenceIndex = serde_json::from_str(INDEX).unwrap();
+        let mut entry: EvidenceEntry = i.entries[0].clone();
+        entry.paths = vec![MAC_NAME.into(), "wlo1".into(), "wlx00c0ca654321".into()];
+        let v = EvidenceView { item: EvidenceItem { entry, read: false, report: ReportNote::NotMadeYet }, bundle: BundleFile::Missing };
+        let paths: Vec<String> = super::one(&v, false, false).paths.into_iter().map(|p| p.iface).collect();
+        assert_eq!(paths, ["wifi-usb", "wlo1"]);
+    }
 }
