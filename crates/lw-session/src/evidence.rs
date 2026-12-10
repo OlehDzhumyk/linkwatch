@@ -9,7 +9,14 @@ use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceRead, ReportState};
 use crate::store;
 use std::collections::BTreeSet;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+// Task 0427 part b: the JSON of the readers and the layer per path.
+mod body;
+mod layers;
+pub use body::{EvidenceEntryBody, EvidenceLayerBody, EvidenceListBody, EvidenceReportBody, EvidenceViewBody};
+pub use layers::{PathLayer, path_layers};
+pub use store::evidence::valid_key;
 
 /// The words of a file of a newer format (ADR 0018 D1 rule 4).
 pub const NEWER_FORMAT: &str = "newer bundle format";
@@ -35,6 +42,16 @@ impl ReportNote {
             ReportNote::NotMadeYet => "report part not made yet (the next summary run fills it)",
             ReportNote::NotSummarized => "the report part was not made while the data of the day was kept",
             ReportNote::NoIncident => "the report lists no incident at this time",
+        }
+    }
+
+    /// The code in JSON; a surface translates it.
+    pub const fn code(self) -> &'static str {
+        match self {
+            ReportNote::Made => "made",
+            ReportNote::NotMadeYet => "not_made_yet",
+            ReportNote::NotSummarized => "not_summarized",
+            ReportNote::NoIncident => "no_incident",
         }
     }
 }
@@ -102,13 +119,62 @@ pub fn list(session_dir: &Path) -> io::Result<EvidenceList> {
 pub fn one(session_dir: &Path, key: &str) -> io::Result<Option<EvidenceView>> {
     let EvidenceList::Read(items) = list(session_dir)? else { return Ok(None) };
     let Some(item) = items.into_iter().find(|i| i.entry.key == key) else { return Ok(None) };
-    let bundle = match store::evidence::read_bundle(session_dir, key)? {
+    Ok(Some(EvidenceView { bundle: bundle_file(session_dir, key)?, item }))
+}
+
+/// Every entry of the session with its bundle file, oldest first (the support pack). An index of a
+/// newer format gives none.
+pub fn views(session_dir: &Path) -> io::Result<Vec<EvidenceView>> {
+    let EvidenceList::Read(items) = list(session_dir)? else { return Ok(Vec::new()) };
+    items.into_iter().map(|item| Ok(EvidenceView { bundle: bundle_file(session_dir, &item.entry.key)?, item })).collect()
+}
+
+fn bundle_file(session_dir: &Path, key: &str) -> io::Result<BundleFile> {
+    Ok(match store::evidence::read_bundle(session_dir, key)? {
         None => BundleFile::Missing,
         Some(EvidenceRead::Read(b)) => BundleFile::Read(Box::new(b)),
         Some(EvidenceRead::Newer(v)) => BundleFile::Newer(v),
         Some(EvidenceRead::Malformed) => BundleFile::Malformed,
-    };
-    Ok(Some(EvidenceView { item, bundle }))
+    })
+}
+
+/// What [`mark_read`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Marked {
+    Written,
+    /// `evidence/read/` is not there and the caller may not make it (ADR 0018 D1 rule 3: a CLI
+    /// never creates the dirs): nothing written.
+    NoDir,
+    /// The view has no bundle that was read: nothing to mark.
+    NoBundle,
+}
+
+/// Writes the `read/<key>` mark of a bundle that was read (ADR 0018 D6 rule 2). Callers: the CLI,
+/// the pack of a person with data-dir access, and the web for an `Owner` request only.
+/// `make_dirs`: the service may make `evidence/read/` (an older session); a CLI may not.
+pub fn mark_read(session_dir: &Path, view: &EvidenceView, make_dirs: bool) -> io::Result<Marked> {
+    if !matches!(view.bundle, BundleFile::Read(_)) {
+        return Ok(Marked::NoBundle);
+    }
+    let dir_there = session_dir.join(store::evidence::EVIDENCE_DIR).join(store::evidence::READ_DIR).is_dir();
+    if !dir_there && !make_dirs {
+        return Ok(Marked::NoDir);
+    }
+    store::evidence::mark_read(session_dir, &view.item.entry.key)?;
+    Ok(Marked::Written)
+}
+
+/// The session dir that a reader names: a path to a dir, else a name under `data_dir`. `None` when
+/// it is no session (no `meta.json`).
+pub fn session_dir(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let p = Path::new(name);
+    let dir = if p.is_dir() { p.to_path_buf() } else { data_dir.join(name) };
+    dir.join(store::META_FILE).is_file().then_some(dir)
+}
+
+/// The session that started last (a reader names no session).
+pub fn newest_session(data_dir: &Path) -> Option<PathBuf> {
+    store::read::sessions(data_dir).into_iter().max_by_key(|(_, m)| m.started).map(|(d, _)| d)
 }
 
 #[cfg(test)]

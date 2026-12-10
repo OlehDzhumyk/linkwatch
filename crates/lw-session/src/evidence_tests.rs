@@ -68,3 +68,55 @@ fn a_higher_version_is_a_newer_bundle_format() {
     let empty = tempfile::tempdir().unwrap();
     assert_eq!(list(empty.path()).unwrap(), EvidenceList::Read(Vec::new()), "no evidence dir: no entry");
 }
+
+/// Task 0427 part b: the layer per path counts the bad states from onset to end; samples one each,
+/// an aggregate its `not_ok_ticks`.
+#[test]
+fn the_layer_of_a_path_is_its_most_frequent_bad_state() {
+    let mut b: EvidenceBundle = serde_json::from_str(BUNDLE).unwrap();
+    let layers = |b: &EvidenceBundle, paths: &[&str]| -> Vec<(String, Option<&'static str>)> {
+        let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
+        path_layers(b, &paths).into_iter().map(|l| (l.iface, l.state.map(crate::model::PathState::as_str))).collect()
+    };
+    assert_eq!(layers(&b, &["wlo1", "eth0"]), vec![("wlo1".into(), Some("lan_down")), ("eth0".into(), None)]);
+    let sample = |iface: &str, state: &str, ts: &str| serde_json::json!({ "ts": ts, "type": "sample", "iface": iface, "state": state });
+    b.samples = vec![
+        sample("eth0", "wan_down", "2026-03-01T12:00:01Z"),
+        sample("eth0", "ok", "2026-03-01T12:00:02Z"),
+        sample("eth0", "dns_down", "2026-03-01T11:59:00Z"),
+        sample("eth0", "dns_down", "2026-03-01T11:59:01Z"),
+    ];
+    assert_eq!(
+        layers(&b, &[]),
+        vec![("eth0".into(), Some("wan_down")), ("wlo1".into(), Some("lan_down"))],
+        "states before the onset do not count; a path not in the entry follows by name"
+    );
+}
+
+#[test]
+fn views_read_every_entry_once_and_the_json_has_codes() {
+    let d = session(INDEX, BUNDLE);
+    let vs = views(d.path()).unwrap();
+    let states: Vec<&str> = vs.iter().map(|v| if matches!(v.bundle, BundleFile::Read(_)) { "read" } else { "missing" }).collect();
+    assert_eq!(states, ["read", "missing", "missing"]);
+    let body = serde_json::to_value(EvidenceViewBody::of(&vs[0])).unwrap();
+    assert_eq!((body["bundle_state"].as_str(), body["entry"]["report_note"].as_str()), (Some("read"), Some("made")));
+    assert_eq!(body["layers"][0], serde_json::json!({ "iface": "wlo1", "state": "lan_down" }));
+    assert_eq!(body["bundle"]["key"], KEY, "the bundle as written");
+    let failed = serde_json::to_value(EvidenceEntryBody::of(&vs[1].item)).unwrap();
+    assert_eq!((failed["status"].as_str(), failed["reason"].as_str()), (Some("not_written"), Some("daily_limit")));
+}
+
+/// ADR 0018 D1 rule 3 and D6 rule 2: a CLI never makes the dirs; the service may; a view with no
+/// bundle that was read is not marked.
+#[test]
+fn the_read_mark_needs_a_read_bundle_and_the_dirs() {
+    let d = session(INDEX, BUNDLE);
+    let vs = views(d.path()).unwrap();
+    assert_eq!(mark_read(d.path(), &vs[0], false).unwrap(), Marked::NoDir, "no read/ dir: a CLI writes nothing");
+    assert!(!d.path().join("evidence/read").exists());
+    assert_eq!(mark_read(d.path(), &vs[1], true).unwrap(), Marked::NoBundle);
+    assert_eq!(mark_read(d.path(), &vs[0], true).unwrap(), Marked::Written, "the service makes the dirs");
+    assert_eq!(mark_read(d.path(), &vs[0], false).unwrap(), Marked::Written, "with the dirs there a CLI marks too");
+    assert!(store::evidence::is_read(d.path(), KEY));
+}
