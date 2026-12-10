@@ -113,6 +113,8 @@ pub(crate) fn support_report_text(
     let mut pack = support_report::build_pack(&input, opts);
     // After the pack is built: the bundles of its listed incidents, then the read marks (review 0427b r1 f4, f12).
     super::evidence::add_to_pack(&mut pack, &dirs, opts.evidence.lines);
+    // The marks "bad now" (task 0428): the local reader may read notes; only an `admin` pack keeps them.
+    pack.add_session_marks(&dirs, &views, true);
     Ok(match format {
         SupportFormat::Text => format!("{}\n", pack.short_text),
         SupportFormat::Md => support_report::render_markdown(&pack),

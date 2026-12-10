@@ -318,19 +318,6 @@ fn add_pack_evidence(pack: &mut SupportPack, dirs: &[PathBuf], lines: bool, owne
     }
 }
 
-/// Puts the marks "bad now" of the sessions in `pack` (task 0428). The note reaches only an
-/// `admin` pack of an `Owner` request: a guest may ask for `admin`, so its rows lose the note here,
-/// and `SupportPack::add_marks` drops it for every other audience.
-fn add_pack_marks(pack: &mut SupportPack, dirs: &[PathBuf], views: &[session::SessionResult], owner: bool) {
-    let rows: Vec<_> = dirs
-        .iter()
-        .zip(views)
-        .flat_map(|(d, v)| evidence::marks::mark_rows(d, &v.report))
-        .map(|r| if owner { r } else { r.without_note() })
-        .collect();
-    pack.add_marks(&rows);
-}
-
 /// The pack in the format of the request.
 fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str) -> Response {
     match format {
@@ -382,7 +369,7 @@ pub(super) async fn support_report(
         let input = SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] };
         let mut pack = build_pack(&input, &pack_opts);
         add_pack_evidence(&mut pack, &dirs, pack_opts.evidence.lines, owner);
-        add_pack_marks(&mut pack, &dirs, &views, owner);
+        pack.add_session_marks(&dirs, &views, owner);
         Ok::<_, anyhow::Error>(pack)
     })
     .await?
