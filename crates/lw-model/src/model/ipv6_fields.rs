@@ -16,7 +16,7 @@ use std::net::Ipv6Addr;
 /// "off"`, a link that is down, an observer fault, a round over its time limit, or a session
 /// before task 0462; ADR 0012 rule 5).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 #[serde(default)]
 pub struct Sample6 {
     /// ICMPv6 echo to `link.gateway6`; `rtt_ms` in ms, as `gw`.
@@ -46,7 +46,7 @@ impl Sample6 {
 
 /// The IPv6 part of a link state, read from `/proc/net/if_inet6` and `/proc/net/ipv6_route`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 #[serde(default)]
 pub struct Link6 {
     /// The global address used for the probes (not tentative, not `dadfailed`, not deprecated).

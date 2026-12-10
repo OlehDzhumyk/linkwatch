@@ -501,7 +501,10 @@ LinkCounters.tx_errors
 LinkState
 LinkState.carrier
 LinkState.gateway
+LinkState.gateway6
 LinkState.ipv4
+LinkState.ipv6
+LinkState.ipv6_dad_failed
 LinkState.prefix_len
 LinkState.present
 LinkState.rx_bytes
@@ -854,15 +857,18 @@ RunOrigin = "observer"
 RunOrigin = "own_load"
 Sample
 Sample.dns
+Sample.dns6
 Sample.dns_answer
 Sample.dns_class
 Sample.dns_used
 Sample.freq_mhz
 Sample.gw
+Sample.gw6
 Sample.iface
 Sample.isp
 Sample.link
 Sample.net
+Sample.net6
 Sample.overrun
 Sample.pkt_delta
 Sample.role
@@ -870,8 +876,10 @@ Sample.rx_delta
 Sample.scan_active
 Sample.speedtest_active
 Sample.state
+Sample.state6
 Sample.t
 Sample.tcp
+Sample.tcp6
 Sample.tx_delta
 ScanBss
 ScanBss.associated
