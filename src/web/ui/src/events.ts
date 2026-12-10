@@ -7,6 +7,7 @@ import type { Envelope } from "./api/Envelope.js";
 import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
 import type { DhcpLeaseEvent } from "./api/DhcpLeaseEvent.js";
+import type { EventKind } from "./api/EventKind.js";
 import type { RtnlChange } from "./api/RtnlChange.js";
 import type { RtnlEvent } from "./api/RtnlEvent.js";
 import { type EventCategory, type EventSeverity, type EventText, describe, fmtTime } from "./format.js";
@@ -53,12 +54,46 @@ function leaseText(ev: DhcpLeaseEvent): EventText {
   return [t("ev.lease_changed", { iface: ev.iface, parts }), changed.includes("server") ? "warn" : "info", "outages"];
 }
 
-/** Text, severity and category of an event; the kinds of the kernel and the lease listeners here,
- * the others in `describe`. */
+/** `iface: ` before a line, when the event names an interface. */
+const onIface = (iface: string | undefined, text: string): string => (iface ? iface + ": " + text : text);
+
+/** The words of the kinds of the newer listeners and of `deep` (task 0487): never the kind code.
+ * Null for a kind of `describe`. A code inside a kind of a newer server shows as its code. */
+function listenerText(ev: EventKind | { kind: "path_trace" | "pmtu" }): EventText | null {
+  switch (ev.kind) {
+    case "uevent": {
+      const listener = ev.action === "gap" || ev.action === "not_seen";
+      return [onIface(ev.iface, t("ev.uevent", { what: tDyn("ev.uevent." + ev.action, ev.action) })), "detail", listener ? "observer" : "detail"];
+    }
+    case "network_change":
+      return [t("ev.network_change", { iface: ev.iface }), "warn", "outages"];
+    case "retention":
+      return [t("ev.retention", { n: ev.deleted?.length ?? 0 }), "detail", "observer"];
+    case "log_fact": {
+      const listener = ev.template === "gap" || ev.template === "not_seen";
+      return [onIface(ev.iface, t("ev.log_fact", { what: tDyn("ev.log." + ev.template, ev.template) })), listener ? "detail" : "info", "observer"];
+    }
+    case "readiness":
+      return [t("ev.readiness", { level: tDyn("ev.readiness." + ev.level, ev.level) }), ev.level === "no_go" ? "warn" : "info", "observer"];
+    case "evidence_level":
+      return [t("ev.evidence_level", { level: ev.level }), "info", "observer"];
+    // No API type (ts skip in lw-model): the server sends them, their payload is not read here.
+    case "path_trace":
+      return [t("ev.path_trace"), "detail", "detail"];
+    case "pmtu":
+      return [t("ev.pmtu"), "detail", "detail"];
+    default:
+      return null;
+  }
+}
+
+/** Text, severity and category of an event; the kinds of the listeners here, the others in
+ * `describe`. */
 function eventText(env: Envelope): EventText {
-  if (env.type === "event" && env.kind === "rtnl") return rtnlText(env);
-  if (env.type === "event" && env.kind === "dhcp_lease") return leaseText(env);
-  return describe(env);
+  if (env.type !== "event") return describe(env);
+  if (env.kind === "rtnl") return rtnlText(env);
+  if (env.kind === "dhcp_lease") return leaseText(env);
+  return listenerText(env) ?? describe(env);
 }
 
 export function makeEventItem(env: Envelope): { item: HTMLLIElement; sev: EventSeverity; cat: EventCategory } {
