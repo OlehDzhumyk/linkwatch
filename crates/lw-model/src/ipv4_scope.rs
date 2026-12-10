@@ -35,12 +35,29 @@ pub enum Ipv4Scope {
 
 impl Ipv4Scope {
     pub fn of(a: Ipv4Addr) -> Self {
-        // RED stub: the former rule of lw-notify `is_public` (task 0486 replaces it).
         let o = a.octets();
-        let cgnat = o[0] == 100 && (64..=127).contains(&o[1]);
-        if a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified() || a.is_broadcast() || a.is_documentation() || cgnat
-        {
+        if o[0] == 0 {
+            Self::ThisNetwork
+        } else if a.is_loopback() {
+            Self::Loopback
+        } else if a.is_private() {
             Self::Private
+        } else if o[0] == 100 && (o[1] & 0xc0) == 64 {
+            Self::Shared
+        } else if a.is_link_local() {
+            Self::LinkLocal
+        } else if o[..3] == [192, 0, 0] {
+            Self::IetfProtocol
+        } else if a.is_documentation() {
+            Self::Documentation
+        } else if o[0] == 198 && (o[1] & 0xfe) == 18 {
+            Self::Benchmarking
+        } else if a.is_multicast() {
+            Self::Multicast
+        } else if a.is_broadcast() {
+            Self::Broadcast
+        } else if o[0] >= 240 {
+            Self::Reserved
         } else {
             Self::Global
         }
