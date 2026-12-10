@@ -32,6 +32,8 @@ Part A done on t3/w89-batch5: 0152 r4 f2 (self-test row), 0480 r1 f2 (fix and ro
 (kept beside the UI test; reason in crates/lw-core/src/verdict/dbm.rs test comment).
 - [ ] 0403 r2 f4: the paths.rs:91 comment names the `speedtest_tests` and `verdict_input_tests` harnesses.
 - [ ] 0403 r2 f3: one on_time row feeds own bad ticks through `OnTimePath::feed` (a wiring check).
+- [ ] b7 follow-up (0428 r1 f7): a mark is lost without a message when the store queue is full (counted as DroppedRecords); marks waiting for their trigger are lost when the mark task restarts. Decide how a lost mark is reported.
+- [ ] b7 follow-up (0428 r1 f3): `linkwatch analyze` Markdown has no `--lang` flag (marks table English only).
 
 ## How to check
 
