@@ -40,6 +40,7 @@ use futures::FutureExt;
 use lease_task::lease_loop;
 use observer::*;
 use session_choice::{choose_session, initial_fingerprint};
+pub use session_run::NewCheck;
 use session_run::run_session;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::Ipv4Addr;
@@ -61,6 +62,8 @@ pub struct RunOpts {
     /// The readiness level of each finished start check of the process (task 0461). The binary
     /// runs the check beside the run (lw-run imports no lw-check); `None`: no check, unknown.
     pub readiness: Option<ReadinessFeed>,
+    /// Starts one more start check for a session that a network change opened (task 0481 f2).
+    pub new_check: Option<NewCheck>,
 }
 
 /// The readiness of the newest finished start check: `None` until the first one ends.
@@ -287,15 +290,16 @@ struct Process {
     config_json: serde_json::Value,
     /// The observation queue of the current session's target watch (tests feed it).
     watch_tap: target_watch::WatchTap,
-    /// The start check results ([`RunOpts::readiness`]).
+    /// The start check results ([`RunOpts::readiness`]) and a new check ([`RunOpts::new_check`]).
     readiness: Option<ReadinessFeed>,
+    new_check: Option<NewCheck>,
 }
 
 impl Process {
     fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
         let config_json = config_json(&cfg);
         let ifaces = hot_add::IfaceList::new(ifaces);
-        Self { cfg, ifaces, hot_add: None, live, config_json, watch_tap: Default::default(), readiness: None }
+        Self { cfg, ifaces, hot_add: None, live, config_json, watch_tap: Default::default(), readiness: None, new_check: None }
     }
 }
 
@@ -305,6 +309,8 @@ impl Process {
 struct SessionStart {
     new_session: bool,
     note: Option<String>,
+    /// A path joined another network: the start check of the process ran on the one before.
+    network_change: bool,
 }
 
 /// What ended a session.
@@ -375,7 +381,7 @@ pub(crate) async fn run_on(
 
     let mut p = Process::new(cfg.clone(), ifaces, live.clone());
     p.hot_add = auto_mode(&cfg).then_some(sys);
-    p.readiness = opts.readiness.clone();
+    (p.readiness, p.new_check) = (opts.readiness.clone(), opts.new_check.clone());
     // The one serial low-priority queue of the process (ADR 0013 D5 rule 8), for the web report
     // and the store of every session; `MemTotal` is read once here (D5 rule 1).
     let queue = heavy_queue::shared().context("cannot start the heavy-work thread")?;
@@ -405,7 +411,7 @@ async fn session_loop(
     stop_rx: &mut mpsc::Receiver<&'static str>,
     ctl_rx: &mut mpsc::Receiver<control::Command>,
 ) -> anyhow::Result<()> {
-    let mut start = SessionStart { new_session, note: None };
+    let mut start = SessionStart { new_session, ..Default::default() };
     let mut reply: Option<control::Reply> = None;
     let mut previous: Option<SessionRequest> = None;
     loop {
@@ -414,13 +420,13 @@ async fn session_loop(
             Ok(SessionEnd::Switch(req, r)) => {
                 info!(point = ?req.point, label = ?req.label, "switching to a new session");
                 previous = Some(std::mem::replace(&mut params, req));
-                start = SessionStart { new_session: true, note: None };
+                start = SessionStart { new_session: true, ..Default::default() };
                 reply = Some(r);
             }
             Ok(SessionEnd::NetworkChanged { previous: old, change }) => {
                 info!(iface = %change.iface, "a path joined another network: opening a new session");
                 let note = session_choice::network_note(&old, &change.iface, change.step);
-                start = SessionStart { new_session: true, note: Some(note) };
+                start = SessionStart { new_session: true, note: Some(note), network_change: true };
                 previous = None;
             }
             Err(e) => match (reply.take(), previous.take()) {

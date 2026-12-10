@@ -93,6 +93,29 @@ impl Runner {
         self.level.subscribe()
     }
 
+    /// What the run gets for a session that a network change opens (`RunOpts::new_check`, task
+    /// 0481 f2): a run of its own, started after the run that goes on now (that one began on the
+    /// network before), and its level. `None`: the run did not end within the limit.
+    pub(crate) fn new_check(&self) -> lw_run::NewCheck {
+        let runner = self.clone();
+        lw_run::NewCheck::new(move || Box::pin(runner.clone().own_run()))
+    }
+
+    /// One run that this call starts, and its level.
+    async fn own_run(self) -> Option<StartReadiness> {
+        let mut state = self.state.subscribe();
+        let mut level = self.level.subscribe();
+        loop {
+            level.mark_unchanged();
+            if let Some(run) = self.launch() {
+                run.await.ok()?;
+                // `publish` writes the level only for a run that ended in time.
+                return level.has_changed().ok()?.then(|| *level.borrow_and_update()).flatten();
+            }
+            state.wait_for(|r| !r.busy).await.ok()?;
+        }
+    }
+
     /// What the web server gets: the results, and the way to start a new run.
     pub(crate) fn feed(&self) -> web::StartCheckFeed {
         let runner = self.clone();
@@ -120,6 +143,8 @@ fn run_here(check: &CheckFn, limit: Duration) -> Option<Vec<Item>> {
 pub(crate) struct Started {
     pub(crate) web: web::StartCheckFeed,
     pub(crate) readiness: lw_run::ReadinessFeed,
+    /// A run of its own for a session that a network change opens (task 0481 f2).
+    pub(crate) new_check: lw_run::NewCheck,
 }
 
 /// Starts the check of the service. `linkwatch run` calls it before the monitor.
@@ -131,7 +156,7 @@ pub(crate) fn spawn(cfg: &Config) -> Started {
     });
     let runner = Runner::new(cfg, check, Duration::from_secs(web::limits::START_CHECK_TIMEOUT_S));
     runner.start_first(tokio::time::sleep);
-    Started { web: runner.feed(), readiness: runner.readiness() }
+    Started { web: runner.feed(), readiness: runner.readiness(), new_check: runner.new_check() }
 }
 
 /// The record of a result, also for a host without the web UI: the summary line, then every `FAIL`
