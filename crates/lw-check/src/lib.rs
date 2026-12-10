@@ -124,3 +124,6 @@ pub fn print(items: &[Item]) -> bool {
 mod wifi_join_tests;
 // Task 0431.
 mod evidence_level;
+
+#[cfg(test)]
+mod lang_tests;
