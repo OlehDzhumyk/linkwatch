@@ -142,15 +142,20 @@ impl RuntimeFile {
 }
 
 /// The level in force and the end of `deep` (design §5 rule 4). A file with `until` in the past,
-/// a higher `v`, a parse error or another level gives the configured level; the run then deletes it.
+/// a higher `v`, a parse error, another level, or a span `until - set_at` above
+/// [`limits::DEEP_MAX_HOURS`] (a file written by hand: r1 f5) gives the configured level; the run
+/// then deletes it.
 pub fn effective_level(
     configured: EvidenceLevel,
     runtime_file: Option<&str>,
     now: chrono::DateTime<chrono::Utc>,
 ) -> (EvidenceLevel, Option<chrono::DateTime<chrono::Utc>>) {
-    let deep = runtime_file
-        .and_then(|t| serde_json::from_str::<RuntimeFile>(t).ok())
-        .filter(|f| f.v <= limits::RUNTIME_VERSION && f.level == EvidenceLevel::Deep && f.until > now);
+    let deep = runtime_file.and_then(|t| serde_json::from_str::<RuntimeFile>(t).ok()).filter(|f| {
+        f.v <= limits::RUNTIME_VERSION
+            && f.level == EvidenceLevel::Deep
+            && f.until > now
+            && f.until - f.set_at <= chrono::Duration::hours(i64::from(limits::DEEP_MAX_HOURS))
+    });
     match deep {
         Some(f) => (EvidenceLevel::Deep, Some(f.until)),
         None => (configured, None),
@@ -192,7 +197,7 @@ mod tests {
         let b = EvidenceLevel::Basic;
         let d = EvidenceLevel::Diagnose;
         type Row = (EvidenceLevel, Option<String>, (EvidenceLevel, Option<DateTime<Utc>>));
-        let rows: [Row; 7] = [
+        let rows: [Row; 9] = [
             (b, None, (b, None)),
             (d, Some(file(1, "deep", 60)), (EvidenceLevel::Deep, Some(at(60)))),
             // `until` in the past or now: the configured level.
@@ -202,6 +207,9 @@ mod tests {
             (b, Some(file(2, "deep", 60)), (b, None)),
             (b, Some(file(1, "diagnose", 60)), (b, None)),
             (b, Some("{not json".into()), (b, None)),
+            // A span above 72 h from `set_at` (a file written by hand): the configured level.
+            (b, Some(file(1, "deep", 72 * 3600)), (EvidenceLevel::Deep, Some(at(72 * 3600)))),
+            (b, Some(file(1, "deep", 72 * 3600 + 1)), (b, None)),
         ];
         for (configured, text, want) in rows {
             assert_eq!(effective_level(configured, text.as_deref(), at(0)), want, "{text:?}");
