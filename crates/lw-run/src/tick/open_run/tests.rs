@@ -389,13 +389,15 @@ fn a_run_keeps_its_reset_when_its_outage_run_ends_under_a_bad_state() {
     assert_eq!(path.il.open_run, observer, "the outage run ended, the debounced state is still bad");
 }
 
+/// The live open run and the report blame a driver reset for the same runs: one near the start,
+/// and only while the run is not longer than the recovery after it (60 s, task 0502).
 #[test]
 fn the_live_origin_of_a_driver_reset_is_the_origin_of_the_report() {
     use HostAlertCause::{Gone, IndexChange};
     use Net::{Gone as Absent, Lan, Ok as Up, Wan};
     // (case, probe ms, phases, resets at ticks, the observer is to blame)
     type Row = (&'static str, u64, &'static [(Net, i64)], &'static [(i64, HostAlertCause)], bool);
-    let rows: [Row; 12] = [
+    let rows: [Row; 16] = [
         ("gone 3 s into an outage", 1000, &[(Up, 10), (Wan, 20)], &[(13, Gone)], false),
         ("adapter pulled 3 s into an outage", 1000, &[(Up, 10), (Wan, 3), (Absent, 20)], &[(13, Gone)], false),
         ("another bad state long after a reset", 1000, &[(Up, 10), (Lan, 40), (Wan, 10)], &[(10, IndexChange)], true),
@@ -405,7 +407,11 @@ fn the_live_origin_of_a_driver_reset_is_the_origin_of_the_report() {
         ("a reset before the window and one in it", 1000, &[(Up, 50), (Wan, 10)], &[(5, IndexChange), (48, IndexChange)], true),
         ("a reset before the window only", 1000, &[(Up, 50), (Wan, 10)], &[(19, IndexChange)], false),
         ("bad from the first tick", 1000, &[(Wan, 20)], &[(0, IndexChange)], true),
-        ("a short return inside one outage", 1000, &[(Up, 10), (Wan, 50), (Up, 4), (Wan, 10)], &[(10, IndexChange)], true),
+        ("a short return inside one outage", 1000, &[(Up, 10), (Wan, 40), (Up, 4), (Wan, 10)], &[(10, IndexChange)], true),
+        ("a short return, the outage past the bound", 1000, &[(Up, 10), (Wan, 50), (Up, 4), (Wan, 10)], &[(10, IndexChange)], false),
+        ("an outage of 60 s after a reset", 1000, &[(Up, 10), (Wan, 60)], &[(10, IndexChange)], true),
+        ("an outage of 61 s after a reset", 1000, &[(Up, 10), (Wan, 61)], &[(10, IndexChange)], false),
+        ("an outage of 1800 s after a reset", 1000, &[(Up, 10), (Wan, 1800)], &[(10, IndexChange)], false),
         ("5 s ticks, seen by the next tick", 5000, &[(Up, 4), (Wan, 8)], &[(5, IndexChange)], true),
         ("5 s ticks, gone two ticks later", 5000, &[(Up, 4), (Wan, 8)], &[(6, Gone)], false),
     ];

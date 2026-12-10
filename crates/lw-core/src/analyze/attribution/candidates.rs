@@ -168,6 +168,14 @@ impl DriverReset {
     pub fn is_near_start(self, tick_s: f64) -> bool {
         self.offset_s >= -(HOST_NEAR_BEFORE_S as f64) && self.offset_s <= driver_reset_max_offset_s(self.cause, tick_floor(tick_s))
     }
+
+    /// Whether this reset explains a whole run of bad ticks of `run_s` seconds: it is near the
+    /// start ([`Self::is_near_start`]) and the run is not longer than the recovery after a reset
+    /// ([`limits::DRIVER_RESET_RECOVER_MAX_S`]). The live open run uses it; the report applies the
+    /// same bound in its grade.
+    pub fn explains_run(self, tick_s: f64, run_s: f64) -> bool {
+        self.is_near_start(tick_s) && run_s <= limits::DRIVER_RESET_RECOVER_MAX_S + 1e-9
+    }
 }
 
 /// How late after the start a driver reset is still the cause. An "interface gone" alert has the
