@@ -172,6 +172,10 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     }
     req.extensions_mut().insert(GuestKey(guest.map(Into::into)));
     req.extensions_mut().insert(role);
+    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
+    if read_only && c.query != Given::Absent && public_path(req.uri().path()) {
+        return secured(signin::token_left_url(req.uri().path(), req.uri().query(), c.query, tok.as_deref()), None);
+    }
     if public_path(req.uri().path()) || role == Role::View {
         // The owner may approve a browser on a public path: the handler needs to know who asks.
         return secured(next.run(req).await, None);
