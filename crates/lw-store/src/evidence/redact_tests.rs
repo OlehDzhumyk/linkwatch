@@ -338,3 +338,28 @@ fn an_interface_name_made_from_a_mac_gets_an_alias() {
         }
     }
 }
+
+/// Task 0486 r3 (r2 f3): the role of the DNS server of a sample uses the one rule of the lease
+/// roles: a global address is `dns_public`, an address of a LAN `lan`, every other `reserved`.
+#[test]
+fn the_dns_server_of_a_sample_has_the_role_of_its_scope() {
+    let env = |rec| crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
+    for (server, role) in [
+        (GATEWAY, "dns_router"),
+        ([192, 168, 77, 53], "lan"),
+        ([100, 64, 0, 53], "lan"),
+        ([169, 254, 1, 1], "lan"),
+        ([9, 9, 9, 9], "dns_public"),
+        ([240, 0, 0, 1], "reserved"),
+        ([0, 1, 2, 3], "reserved"),
+        ([192, 0, 2, 53], "reserved"),
+        ([198, 18, 0, 1], "reserved"),
+        ([224, 0, 0, 1], "reserved"),
+    ] {
+        let mut s = sample("wlo1", PathState::Ok, t0());
+        s.dns = Some(ProbeResult::ok(9.0).from_server(server.into()));
+        let e = env(Record::Sample(s));
+        let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
+        assert_eq!(v["dns"]["server"], role, "{server:?}: {v}");
+    }
+}
