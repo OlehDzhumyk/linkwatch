@@ -13,7 +13,12 @@
 //!
 //! In each rule, bundles of incidents that are not network-caused go before the others (ADR 0018
 //! D2 rule 3: absent and marks count as network-caused), then the oldest first. A bundle whose
-//! onset is on the clock's today or the day before it is kept, as a day file.
+//! onset or whose write is on the clock's today or the day before it is kept, as a day file (review
+//! 0326 r3 f3: an outage of more than one day is written on its last day).
+//!
+//! The other files of `evidence/` (`index.json`, the `read/` marks, head files, the file of an entry
+//! that is not `written`) are never deleted here; their bytes count in the budget total
+//! ([`Listing::other_bytes`], review 0326 r3 f4).
 
 use super::limits::UNREAD_BUNDLE_MAX_DAYS;
 use super::plan::{Input, Plan, reference_day};
@@ -30,6 +35,8 @@ pub(crate) struct Bundle {
     pub key: String,
     /// The UTC day of the onset (ADR 0018 D2 rule 6): the day of its age.
     pub day: NaiveDate,
+    /// The UTC day of `written_at`; None in an index that has no time.
+    pub written: Option<NaiveDate>,
     /// The file length on disk.
     pub bytes: u64,
     /// The `read/<key>` mark is there.
@@ -44,6 +51,8 @@ pub(crate) struct Listing {
     pub bundles: Vec<Bundle>,
     /// The file of each entry of `bundles`, same index.
     pub files: Vec<PathBuf>,
+    /// The bytes of the other files of the `evidence/` dirs.
+    pub other_bytes: u64,
 }
 
 /// Lists the bundles with status `written` whose file is there, from the index of each session.
@@ -63,24 +72,50 @@ pub(crate) fn list(data_dir: &Path) -> Listing {
         if !session.join(EVIDENCE_DIR).is_dir() {
             continue;
         }
-        let Ok(EvidenceRead::Read(idx)) = read_index(&session) else {
-            continue;
-        };
-        for entry in idx.entries.iter().filter(|x| x.status == EvidenceStatus::Written && valid_key(&x.key)) {
-            let path = session.join(EVIDENCE_DIR).join(format!("{}.json.gz", entry.key));
-            let Ok(meta) = fs::metadata(&path) else { continue };
-            out.bundles.push(Bundle {
-                session: name.clone(),
-                key: entry.key.clone(),
-                day: entry.onset.date_naive(),
-                bytes: meta.len(),
-                read: is_read(&session, &entry.key),
-                kept_first: entry.kind == EvidenceKind::Mark || entry.network_caused != Some(false),
-            });
-            out.files.push(path);
-        }
+        let listed = out.bundles.len();
+        add_session(&mut out, &session, &name);
+        let bundle_bytes: u64 = out.bundles[listed..].iter().map(|b| b.bytes).sum();
+        out.other_bytes += tree_bytes(&session.join(EVIDENCE_DIR), 2).saturating_sub(bundle_bytes);
     }
     out
+}
+
+/// The written bundles of one session whose file is there.
+fn add_session(out: &mut Listing, session: &Path, name: &str) {
+    let Ok(EvidenceRead::Read(idx)) = read_index(session) else {
+        return;
+    };
+    for entry in idx.entries.iter().filter(|x| x.status == EvidenceStatus::Written && valid_key(&x.key)) {
+        let path = session.join(EVIDENCE_DIR).join(format!("{}.json.gz", entry.key));
+        let Ok(meta) = fs::metadata(&path) else { continue };
+        out.bundles.push(Bundle {
+            session: name.to_string(),
+            key: entry.key.clone(),
+            day: entry.onset.date_naive(),
+            written: entry.written_at.map(|t| t.date_naive()),
+            bytes: meta.len(),
+            read: is_read(session, &entry.key),
+            kept_first: entry.kind == EvidenceKind::Mark || entry.network_caused != Some(false),
+        });
+        out.files.push(path);
+    }
+}
+
+/// The bytes of the plain files below `dir`, `depth` levels deep (`evidence/` and `read/`); a link
+/// is not followed.
+fn tree_bytes(dir: &Path, depth: u8) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut total = 0;
+    for e in entries.flatten() {
+        match e.file_type() {
+            Ok(t) if t.is_file() => total += e.metadata().map_or(0, |m| m.len()),
+            Ok(t) if t.is_dir() && depth > 1 => total += tree_bytes(&e.path(), depth - 1),
+            _ => {}
+        }
+    }
+    total
 }
 
 /// Unlinks one bundle file; the index entry stays (its one writer is `evidence::index`).
@@ -90,9 +125,9 @@ pub(crate) fn unlink(b: &Bundle, file: &Path, rule: RetentionRule) -> RetentionD
     RetentionDeletion { session: b.session.clone(), day: b.day, rule, bytes }
 }
 
-/// The onset day is the clock's today, the day before it or later.
+/// The onset day or the write day is the clock's today, the day before it or later.
 fn protected(i: &Input, b: &Bundle) -> bool {
-    i.protect.today.pred_opt().is_none_or(|y| b.day >= y)
+    i.protect.today.pred_opt().is_none_or(|y| b.day >= y || b.written.is_some_and(|w| w >= y))
 }
 
 /// The unprotected bundles that are not gone, in deletion order: read first, then not
