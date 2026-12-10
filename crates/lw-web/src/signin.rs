@@ -228,12 +228,13 @@ pub(crate) fn signed_in(target: &str, tok: &str) -> Response {
 
 /// A `GET` or `HEAD` of a public page with `token=` in the URL (task 0477): 303, so the page is
 /// never shown at a URL with the token and the 2 s poll of signin.js never sends it in `Referer`.
-/// A right token signs in: `/signin` goes to its `next`, another path to itself without the token.
+/// A right token signs in: `/signin` goes to its `next`, another path (`/pair`) to itself without
+/// the token; its `lang` stays, because the pairing page reads it (0477 r1 f1).
 /// A wrong or empty one goes to the same URL without it (the language and `next` stay), no cookie.
 pub(crate) fn token_left_url(path: &str, query: Option<&str>, given: Given, tok: Option<&str>) -> Response {
     match tok.filter(|_| given == Given::Right) {
         Some(tok) if path == "/signin" => signed_in(&query_next(query), tok),
-        Some(tok) => signed_in(&local_target(path, query), tok),
+        Some(tok) => signed_in(&target_without(path, query, &["token"]), tok),
         None => see_other(&target_without(path, query, &["token"])),
     }
 }
