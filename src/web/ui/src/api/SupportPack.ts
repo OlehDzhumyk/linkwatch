@@ -4,6 +4,7 @@ import type { ReadinessAssessment } from "./ReadinessAssessment.js";
 import type { RedactionLevel } from "./RedactionLevel.js";
 import type { SupportAsk } from "./SupportAsk.js";
 import type { SupportAudience } from "./SupportAudience.js";
+import type { SupportEvidence } from "./SupportEvidence.js";
 import type { SupportIncidentRow } from "./SupportIncidentRow.js";
 import type { SupportLang } from "./SupportLang.js";
 import type { SupportPointRow } from "./SupportPointRow.js";
@@ -16,4 +17,8 @@ session_limits: Array<string>, points: Array<SupportPointRow>, incidents: Array<
 /**
  * Incidents in the log before the cut: `incidents` can hold fewer.
  */
-incidents_total: number, security_notes: Array<string>, free_text_notes: Array<string>, short_text: string, };
+incidents_total: number, security_notes: Array<string>, free_text_notes: Array<string>, short_text: string, 
+/**
+ * The evidence bundles of the sessions (task 0427 part b); absent when there is none.
+ */
+evidence?: Array<SupportEvidence>, };

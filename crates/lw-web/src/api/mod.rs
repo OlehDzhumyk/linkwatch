@@ -12,6 +12,7 @@ mod canary_mark;
 mod compat_tests;
 mod control;
 mod credentials;
+mod evidence; // task 0427 part b
 mod index;
 mod level; // task 0431
 mod limits;
@@ -82,6 +83,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/support-report", get(support_report))
         .route("/api/sessions/{id}/summary", get(session_summary))
         .route("/api/sessions/{id}/events", get(session_events))
+        .route("/api/sessions/{id}/evidence", get(evidence::evidence_list))
+        .route("/api/sessions/{id}/evidence/{key}", get(evidence::evidence_one))
         .route("/api/live", get(live_sse))
         .route("/api/plan", get(plan))
         .route("/api/control", get(control_get))

@@ -314,6 +314,39 @@ Evidence.explains_s
 Evidence.host
 Evidence.msg
 Evidence.suspect
+EvidenceEntryBody
+EvidenceEntryBody.bytes
+EvidenceEntryBody.from
+EvidenceEntryBody.key
+EvidenceEntryBody.kind
+EvidenceEntryBody.network_caused
+EvidenceEntryBody.onset
+EvidenceEntryBody.over_target
+EvidenceEntryBody.paths
+EvidenceEntryBody.read
+EvidenceEntryBody.reason
+EvidenceEntryBody.report
+EvidenceEntryBody.report_note
+EvidenceEntryBody.status
+EvidenceEntryBody.to
+EvidenceLayerBody
+EvidenceLayerBody.iface
+EvidenceLayerBody.state
+EvidenceListBody
+EvidenceListBody.entries
+EvidenceListBody.newer_format
+EvidenceReportBody
+EvidenceReportBody.attribution
+EvidenceReportBody.blinds
+EvidenceReportBody.confidence
+EvidenceReportBody.incident_start
+EvidenceReportBody.verdict
+EvidenceViewBody
+EvidenceViewBody.bundle
+EvidenceViewBody.bundle_state
+EvidenceViewBody.entry
+EvidenceViewBody.layers
+EvidenceViewBody.newer_format
 Finding
 Finding.attribution
 Finding.blinded
@@ -978,6 +1011,27 @@ SupportAudience
 SupportAudience = "admin"
 SupportAudience = "isp"
 SupportAudience = "landlord"
+SupportEvidence
+SupportEvidence.bundle
+SupportEvidence.end
+SupportEvidence.events
+SupportEvidence.key
+SupportEvidence.kind
+SupportEvidence.log_facts
+SupportEvidence.note
+SupportEvidence.paths
+SupportEvidence.samples
+SupportEvidence.start
+SupportEvidenceEvent
+SupportEvidenceEvent.ts
+SupportEvidenceEvent.type
+SupportEvidencePath
+SupportEvidencePath.iface
+SupportEvidencePath.state
+SupportEvidenceSample
+SupportEvidenceSample.iface
+SupportEvidenceSample.state
+SupportEvidenceSample.ts
 SupportIncidentRow
 SupportIncidentRow.cause
 SupportIncidentRow.detail
@@ -990,9 +1044,13 @@ SupportIncidentRow.state
 SupportLang
 SupportLang = "en"
 SupportLang = "uk"
+SupportLogFact
+SupportLogFact.template
+SupportLogFact.ts
 SupportPack
 SupportPack.asks
 SupportPack.audience
+SupportPack.evidence
 SupportPack.findings
 SupportPack.free_text_notes
 SupportPack.generated_at

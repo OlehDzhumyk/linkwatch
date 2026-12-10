@@ -1,0 +1,43 @@
+//! Evidence panel of the Sessions tab (ADR 0018 D6, task 0427 part b): the bundle list of a session
+//! and one bundle, from the one loader (`lw_session::evidence`). The read rule of the report
+//! routes; only an `Owner` request writes the `read/<key>` mark (D6 rule 2).
+
+use super::{ApiError, ApiResult, blocking, internal, json_body, session_dir};
+use crate::session::evidence::{self, EvidenceListBody, EvidenceViewBody, Marked};
+use crate::{AppState, Role};
+use axum::Extension;
+use axum::extract::{Path as UrlPath, State};
+use axum::http::StatusCode;
+
+/// `GET /api/sessions/{id}/evidence`: the entries, oldest first. A newer index is no error.
+pub(super) async fn evidence_list(State(st): State<AppState>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    let dir = session_dir(&st, &id)?;
+    let list = blocking(&st, move || evidence::list(&dir)).await?.map_err(internal)?;
+    Ok(json_body(&EvidenceListBody::of(&list)))
+}
+
+/// `GET /api/sessions/{id}/evidence/{key}`: one bundle with its entry. 404 for a key that is not a
+/// bundle key (`/`, `..`) or not in the index.
+pub(super) async fn evidence_one(
+    State(st): State<AppState>,
+    Extension(role): Extension<Role>,
+    UrlPath((id, key)): UrlPath<(String, String)>,
+) -> ApiResult {
+    let not_found = || ApiError(StatusCode::NOT_FOUND, "no such evidence bundle".into());
+    if !evidence::valid_key(&key) {
+        return Err(not_found());
+    }
+    let dir = session_dir(&st, &id)?;
+    let owner = role.owner();
+    let view = blocking(&st, move || {
+        let Some(mut v) = evidence::one(&dir, &key)? else { return Ok(None) };
+        if owner && evidence::mark_read(&dir, &v, true)? == Marked::Written {
+            v.item.read = true;
+        }
+        Ok::<_, std::io::Error>(Some(v))
+    })
+    .await?
+    .map_err(internal)?;
+    let v = view.ok_or_else(not_found)?;
+    Ok(json_body(&EvidenceViewBody::of(&v)))
+}
