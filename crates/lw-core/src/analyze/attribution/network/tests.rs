@@ -11,7 +11,7 @@ fn facts(router: ClassTally, provider: ClassTally, public: ClassTally) -> DnsFac
     DnsFacts { classes: DnsClassCounts { router, provider, public }, router_servfail: 0, tcp_ok: 5 }
 }
 
-/// The router timed out and no provider class was asked (the lease names only the gateway): the
+/// The router timed out and no provider class answered (none was counted): the
 /// line names the router or the provider DNS behind it. The provider class holds the lease
 /// servers, and a lease can name a public resolver: no line calls them "the provider's".
 #[test]

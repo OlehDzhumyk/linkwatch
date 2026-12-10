@@ -122,7 +122,8 @@ fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<Network
 ///   unknown, so a network that blocks public DNS does not turn a provider outage into `dns_all`.
 /// - `dns_router`: the router fails, the provider does not fail, and the provider or a public
 ///   server works. A timeout or REFUSED of the router is the router when the provider class
-///   answered. Without a provider class (the lease names only the gateway) the line names the
+///   answered. Without a provider class (no answer from another assigned DNS server was counted:
+///   the lease may name only the gateway, or its other servers never answered) the line names the
 ///   router or the provider DNS behind it (task 0489): a relay can time out when its upstream does.
 /// - The provider class holds the servers of the lease, and a lease can name a public resolver:
 ///   no line calls them "the provider's" (task 0489).
@@ -150,7 +151,7 @@ fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
     if fails(DnsClass::Router) && servfail && upstream {
         let m = crate::msg!(
             "a_dns_provider_relay",
-            "The router's DNS relay answered SERVFAIL ({servfail} of {router} queries): the relay works and the provider's DNS behind it failed (provider {provider}, public {public} failed).",
+            "The router's DNS relay answered SERVFAIL ({servfail} of {router} queries): the relay works and the provider DNS behind it failed (assigned {provider}, public {public} failed).",
             servfail = d.router_servfail.to_string(),
             router = router,
             provider = provider,
@@ -161,7 +162,7 @@ fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
     if fails(DnsClass::Router) && tally(DnsClass::Provider).is_empty() && works(DnsClass::Public) {
         let m = crate::msg!(
             "a_dns_router_or_upstream",
-            "The router's DNS failed ({router} queries) while a public DNS server answered ({public} failed), and the lease names no other DNS server: the router or the provider DNS behind it failed.",
+            "The router's DNS failed ({router} queries) while a public DNS server answered ({public} failed), and no answer from another assigned DNS server was counted: the router or the provider DNS behind it failed.",
             router = router,
             public = public
         );
@@ -170,7 +171,7 @@ fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
     if fails(DnsClass::Router) && !fails(DnsClass::Provider) && (works(DnsClass::Provider) || works(DnsClass::Public)) {
         let m = crate::msg!(
             "a_dns_router",
-            "The router's DNS failed ({router} queries) while other DNS servers answered (provider {provider}, public {public} failed).",
+            "The router's DNS failed ({router} queries) while other DNS servers answered (assigned {provider}, public {public} failed).",
             router = router,
             provider = provider,
             public = public
@@ -181,7 +182,7 @@ fn dns_cause(d: &DnsFacts) -> Option<(NetworkCause, Msg)> {
     (all_fail && d.tcp_ok > 0).then(|| {
         let m = crate::msg!(
             "a_dns_all",
-            "Every DNS server failed (router {router}, provider {provider}, public {public}) while the internet answered: port 53 is blocked or intercepted.",
+            "Every DNS server failed (router {router}, assigned {provider}, public {public}) while the internet answered: port 53 is blocked or intercepted.",
             router = router,
             provider = provider,
             public = public
