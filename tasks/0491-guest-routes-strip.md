@@ -1,0 +1,31 @@
+---
+id: 0491
+title: "Guest readers get no SSID, BSSID, gateway or hop on any route (0486 rest)"
+status: todo
+priority: p1
+size: m
+depends: 0486
+branch:
+---
+
+## Why
+
+Task 0486 stripped SSID, BSSID, router model, DNS server and ISP hop for a guest in
+`/api/live`, `/api/status`, `/api/scan` and events. Review 0486 r2 found the same values on
+other routes; all were on master before 0486. A guest exists only with a token and a guest link
+or `view = "open"`, so the default install is not hit. Kind: privacy. Model: Opus.
+
+## Done when
+
+- [ ] A guest gets no SSID, BSSID, gateway IP or MAC, ISP hop, DNS server address or router model from `/api/report`, `/api/sessions/{id}/summary`, `/api/support-report`, `/api/compare` and the evidence routes; the owner output is unchanged.
+- [ ] One guest copy rule per record type (`guest_view.rs`), no `_` arm; a new field fails to compile or fails a test until it is decided.
+- [ ] Test row per route: guest response has none of the values; fails on master.
+- [ ] uevent lines store the alias of 0486, not the prefix (`enx`), or a LIMITS row says why not (stored data change: say it in the report).
+
+## Follow-ups (from 0486 r2, nits)
+
+- `crates/lw-session/src/evidence/report_part.rs:37` compares index paths by equal strings (misses only a crash entry that holds the alias).
+
+## How to check
+
+`ak check fast`; full CI.
