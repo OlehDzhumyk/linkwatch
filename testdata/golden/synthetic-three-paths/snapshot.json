@@ -324,6 +324,14 @@
       "availability_pct": 92.0,
       "beacon_loss_total": 0,
       "busy_med": null,
+      "coverage": {
+        "measured_s": 500,
+        "no_data_s": 0,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 0,
+        "span_s": 500
+      },
       "down_s": 40.0,
       "episodes": 2,
       "gw_rtt_med": 1.0,
@@ -367,6 +375,14 @@
       "availability_pct": 88.0,
       "beacon_loss_total": 0,
       "busy_med": null,
+      "coverage": {
+        "measured_s": 500,
+        "no_data_s": 0,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 0,
+        "span_s": 500
+      },
       "down_s": 60.0,
       "episodes": 3,
       "gw_rtt_med": 3.0,
@@ -410,6 +426,14 @@
       "availability_pct": 92.0,
       "beacon_loss_total": 0,
       "busy_med": null,
+      "coverage": {
+        "measured_s": 500,
+        "no_data_s": 0,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 0,
+        "span_s": 500
+      },
       "down_s": 40.0,
       "episodes": 2,
       "gw_rtt_med": 3.0,

@@ -1,5 +1,14 @@
 //! What the data of one session cannot show (docs/LIMITS.md). A limit is a note for the reader:
 //! it names no cause and changes no verdict, so it is no [`SessionBlind`](super::SessionBlind).
+//! The time that each path did not measure is its [`Coverage`] (task 0470).
+
+mod line;
+mod parts;
+
+pub use line::coverage_msg;
+pub(super) use line::md_section;
+pub use parts::Coverage;
+pub(super) use parts::{CoverageTicks, span_s};
 
 use super::Report;
 use super::limits::LONG_SESSION_DAYS;

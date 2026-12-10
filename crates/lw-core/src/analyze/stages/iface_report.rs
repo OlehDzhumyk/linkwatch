@@ -3,6 +3,7 @@
 //! Observer-origin episodes and their ticks are left out of availability and of the per-band and
 //! per-hour rows: the host failed there, not the network.
 
+use super::super::coverage::CoverageTicks;
 use super::super::detect::robust_anomalies;
 use super::super::engine::{IfAcc, is_evening, local_hour, pct};
 use super::super::limits::{BUSY_ANOMALY_FLOOR_PCT, tick_floor};
@@ -40,6 +41,8 @@ pub(in crate::analyze) struct IfaceParams {
     pub z: f64,
     /// The session's time zone ([`Opts::tz`]).
     pub tz: FixedOffset,
+    /// The report span in seconds (`coverage::span_s`), for the coverage of each path.
+    pub span_s: f64,
 }
 
 #[derive(Default)]
@@ -94,6 +97,7 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
         ticks: eff_ticks,
         no_link_ticks: a.link.no_link_ticks,
         had_link: a.link.had_link,
+        coverage: coverage(a, eff_ticks, p),
         ..Default::default()
     };
     r.reconnects = a.radio.reconnects;
@@ -141,6 +145,14 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     r.bands = band_rows(a, eps, share, micro);
     r.hours = hour_rows(a, eps, share, micro, p.tz);
     r
+}
+
+/// The coverage of one path (task 0470): `eff_ticks` are its measured ticks without the ticks of
+/// observer episodes, which are a part of their own.
+fn coverage(a: &IfAcc, eff_ticks: u64, p: &IfaceParams) -> Coverage {
+    let l = &a.link;
+    let t = CoverageTicks { measured: eff_ticks, no_link: l.no_link_ticks, no_result: l.no_result_ticks, observer: l.ticks - eff_ticks };
+    Coverage::of(t, p.tick_s, p.span_s)
 }
 
 /// Stalls on an idle local link that happened while the channel was busy.
@@ -237,7 +249,7 @@ mod tests {
     use super::*;
 
     fn params() -> IfaceParams {
-        IfaceParams { tick_s: 1.0, micro_max_s: 2.5, z: 4.0, tz: utc() }
+        IfaceParams { tick_s: 1.0, micro_max_s: 2.5, z: 4.0, tz: utc(), span_s: 1000.0 }
     }
 
     fn at(s: i64) -> DateTime<Utc> {

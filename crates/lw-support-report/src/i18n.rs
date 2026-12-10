@@ -65,6 +65,15 @@ pub fn no_data(lang: SupportLang) -> &'static str {
     }
 }
 
+/// After the availability of a point with not-measured time (task 0470): the words of `cov.of_time`
+/// on the web page. `pct` is rounded down (`Coverage::measured_pct`).
+pub fn measured_of_time(lang: SupportLang, pct: u64) -> String {
+    match lang {
+        SupportLang::En => format!("measured {pct}% of the time"),
+        SupportLang::Uk => format!("виміряно {pct}% часу"),
+    }
+}
+
 pub fn status_poor(lang: SupportLang) -> &'static str {
     match lang {
         SupportLang::En => "Poor",

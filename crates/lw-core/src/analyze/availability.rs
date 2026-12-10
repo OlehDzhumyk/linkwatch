@@ -1,8 +1,9 @@
 //! The availability rule (tasks 0192, 0261): the one place for the report, the run totals
 //! (`summary.json`, the session list) and the support pack.
 //!
-//! - A path is measured from its first tick with link in a run (`classify::is_no_link_tick`): a
-//!   tick before that is not measured, and a wired path without link is never downtime.
+//! - A tick is measured by the one rule `classify::tick_class` (task 0470): a tick without link
+//!   (`classify::is_no_link_tick`) or without a probe result is not measured, and a wired path
+//!   without link is never downtime.
 //! - Every bad tick counts (`classify::is_bad`), also one that the debounce of the live verdict hides.
 //! - The number of a session is that of its lowest measured path. A path with 0 measured ticks
 //!   never sets it; a session without a measured path has no number (`None`, never 0).
@@ -11,7 +12,7 @@
 //!   the number of the report when the web has built one (docs/ARCHITECTURE.md §3.2).
 
 use super::{IfaceReport, Report};
-use crate::classify::{has_link, is_bad, is_no_link_tick};
+use crate::classify::{TickClass, has_link, is_bad, tick_class};
 use crate::model::{IfaceRole, PathState};
 
 /// The ticks of one path in one run, as the rule counts them.
@@ -23,18 +24,22 @@ pub struct PathTicks {
     pub bad: u64,
     /// Ticks without link that take no part (`classify::is_no_link_tick`): seen, not measured.
     pub no_link: u64,
+    /// Ticks without a probe result (state `unknown`): seen, not measured, never good.
+    pub no_result: u64,
 }
 
 impl PathTicks {
     /// One tick: the role of the path, its carrier and its instantaneous (not debounced) state.
     pub fn add(&mut self, role: IfaceRole, carrier: bool, state: PathState) {
         self.linked |= has_link(carrier, state);
-        if is_no_link_tick(role, state, self.linked) {
-            self.no_link += 1;
-            return;
+        match tick_class(role, state, self.linked) {
+            TickClass::NoLink => self.no_link += 1,
+            TickClass::NoResult => self.no_result += 1,
+            TickClass::Measured => {
+                self.measured += 1;
+                self.bad += u64::from(is_bad(state));
+            }
         }
-        self.measured += 1;
-        self.bad += u64::from(is_bad(state));
     }
 
     /// `None` for a path without a measured tick.
@@ -70,7 +75,7 @@ pub fn session_pct(r: &Report) -> Option<f64> {
 mod tests {
     use super::*;
     use IfaceRole::{Ethernet, Wifi};
-    use PathState::{LanDown, LinkDown, Ok, WanDown};
+    use PathState::{LanDown, LinkDown, Ok, Unknown, WanDown};
 
     fn ticks(role: IfaceRole, states: &[(bool, PathState)]) -> PathTicks {
         let mut p = PathTicks::default();
@@ -78,21 +83,23 @@ mod tests {
         p
     }
 
-    /// A row: name, role, ticks as (carrier, state), and the measured, bad and no-link counts.
-    type Row = (&'static str, IfaceRole, &'static [(bool, PathState)], u64, u64, u64);
+    /// A row: name, role, ticks as (carrier, state), and the measured, bad, no-link and no-result
+    /// counts.
+    type Row = (&'static str, IfaceRole, &'static [(bool, PathState)], u64, u64, u64, u64);
 
     #[test]
     fn a_path_is_measured_from_its_first_link_and_every_bad_tick_counts() {
-        let rows: [Row; 5] = [
-            ("healthy", Ethernet, &[(true, Ok), (true, Ok)], 2, 0, 0),
-            ("one bad tick counts", Wifi, &[(true, Ok), (true, WanDown), (true, Ok)], 3, 1, 0),
-            ("a Wi-Fi that joins late", Wifi, &[(false, LinkDown), (true, Ok)], 1, 0, 1),
-            ("a Wi-Fi that loses its link is down", Wifi, &[(true, Ok), (false, LinkDown)], 2, 1, 0),
-            ("a cable without link is never down", Ethernet, &[(true, Ok), (false, LinkDown), (true, LanDown)], 2, 1, 1),
+        let rows: [Row; 6] = [
+            ("healthy", Ethernet, &[(true, Ok), (true, Ok)], 2, 0, 0, 0),
+            ("one bad tick counts", Wifi, &[(true, Ok), (true, WanDown), (true, Ok)], 3, 1, 0, 0),
+            ("a Wi-Fi that joins late", Wifi, &[(false, LinkDown), (true, Ok)], 1, 0, 1, 0),
+            ("a Wi-Fi that loses its link is down", Wifi, &[(true, Ok), (false, LinkDown)], 2, 1, 0, 0),
+            ("a cable without link is never down", Ethernet, &[(true, Ok), (false, LinkDown), (true, LanDown)], 2, 1, 1, 0),
+            ("a tick without a result is not measured (task 0470)", Ethernet, &[(true, Unknown), (true, Ok)], 1, 0, 0, 1),
         ];
-        for (name, role, states, measured, bad, no_link) in rows {
+        for (name, role, states, measured, bad, no_link, no_result) in rows {
             let p = ticks(role, states);
-            assert_eq!((p.measured, p.bad, p.no_link), (measured, bad, no_link), "{name}");
+            assert_eq!((p.measured, p.bad, p.no_link, p.no_result), (measured, bad, no_link, no_result), "{name}");
         }
     }
 

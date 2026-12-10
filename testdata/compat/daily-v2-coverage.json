@@ -1,0 +1,53 @@
+{
+  "v": 2,
+  "day": "2026-03-02",
+  "session": "20260301-120000",
+  "generator": "0.14.0",
+  "complete": true,
+  "paths": [
+    { "iface": "wlo1", "measured_s": 86400.0, "bad_s": 300.0, "outages": 3, "longest_s": 120.0, "no_link_s": 0.0, "no_result_s": 0.0, "observer_s": 0.0 },
+    { "iface": "eth0", "measured_s": 72000.0, "bad_s": 0.0, "outages": 0, "longest_s": 0.0, "no_link_s": 14400.0, "no_result_s": 0.0, "observer_s": 0.0 }
+  ],
+  "outages": [
+    {
+      "start": "2026-03-02T08:00:00Z",
+      "end": "2026-03-02T08:02:00Z",
+      "kind": "network",
+      "verdict": "wifi_problem",
+      "attribution": "network",
+      "confidence": "medium",
+      "paths": ["wlo1"],
+      "cut_at_start": false,
+      "cut_at_end": false,
+      "canary": { "healthy": true }
+    },
+    {
+      "start": "2026-03-02T12:00:00Z",
+      "end": "2026-03-02T12:01:00Z",
+      "kind": "network",
+      "verdict": "wifi_problem",
+      "attribution": "network",
+      "confidence": "low",
+      "paths": ["wlo1"],
+      "cut_at_start": false,
+      "cut_at_end": false,
+      "canary": { "healthy": false, "reason": "host_alert" }
+    },
+    {
+      "start": "2026-03-02T23:59:00Z",
+      "end": "2026-03-02T23:59:59Z",
+      "kind": "network",
+      "verdict": "wifi_problem",
+      "attribution": "network",
+      "confidence": "medium",
+      "paths": ["wlo1"],
+      "cut_at_start": false,
+      "cut_at_end": true
+    }
+  ],
+  "outages_more": 0,
+  "blame": { "network_s": 300.0, "observer_s": 0.0, "inconclusive_s": 0.0 },
+  "worst_hours": [ { "hour": 8, "bad_s": 120.0 }, { "hour": 12, "bad_s": 60.0 }, { "hour": 23, "bad_s": 60.0 } ],
+  "trust": { "observer_trust": "clean", "host_alerts": 1 },
+  "monitor_gaps_s": 0
+}

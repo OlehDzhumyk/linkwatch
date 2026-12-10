@@ -164,6 +164,11 @@ pub(crate) const LAN_EVENING_RATIO: f64 = 1.5;
 /// Engineering estimate.
 pub(crate) const LAN_EVENING_RISE: f64 = 3.0;
 
+/// A path with at least this much not-measured time (s) gets the coverage line (`f_coverage`) and
+/// shows its coverage next to its availability on every surface (task 0470). Reason: below one
+/// minute the line is noise; a restart gap is about 10 to 30 s.
+pub const COVERAGE_NOTE_MIN_S: u64 = 60;
+
 #[cfg(test)]
 mod tests {
     use super::*;

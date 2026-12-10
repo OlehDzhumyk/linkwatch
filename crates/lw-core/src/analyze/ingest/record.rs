@@ -6,7 +6,7 @@ use super::super::engine::{IfAcc, is_evening, minute};
 use super::super::limits::tick_floor;
 use super::super::{DnsServerCount, Opts};
 use crate::analyze::accs::OwnRun;
-use crate::classify::{LossWindow, OwnActivity, ScanTail, is_bad};
+use crate::classify::{LossWindow, OwnActivity, ScanTail, TickClass, is_bad};
 use crate::model::{PathState, Sample};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
@@ -45,9 +45,16 @@ pub(super) fn record_no_link(a: &mut LinkAcc, run: &str, ts: DateTime<Utc>, tick
     a.no_link_run = Some(run.to_string());
 }
 
-/// Extends the coverage of the path by one tick with link at `ts`. A tick within `gap_s` of the
-/// last span extends it; a longer pause starts a new span.
-pub(super) fn record_coverage(a: &mut IfAcc, ts: DateTime<Utc>, tick: Duration, gap_s: i64) {
+/// Counts one tick with link at `ts` as measured, or as without a result (`class`, task 0470),
+/// and extends the coverage of the path by it. A tick within `gap_s` of the last span extends it;
+/// a longer pause starts a new span. A tick without a result keeps every other count (episodes,
+/// hour rows): it only leaves the measured time.
+pub(super) fn record_coverage(a: &mut IfAcc, ts: DateTime<Utc>, tick: Duration, gap_s: i64, class: TickClass) {
+    if class == TickClass::NoResult {
+        a.link.no_result_ticks += 1;
+    } else {
+        a.link.ticks += 1;
+    }
     match a.link.coverage.last_mut() {
         Some(span) if (ts - span.1).num_seconds() <= gap_s => span.1 = span.1.max(ts + tick),
         _ => a.link.coverage.push((ts, ts + tick)),

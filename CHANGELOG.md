@@ -5,6 +5,19 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Not-measured time and a coverage line per path (task 0470):** time without link or address,
+  without a probe result (`unknown`), with an observer fault, or without the monitor is "not
+  measured": it is neither up nor down, and availability counts measured time only. Each path of
+  the report has `IfaceReport.coverage` (measured, no link, no result, observer, no data; whole
+  seconds that add up to the span). A path with 60 s or more not measured gets the finding
+  `f_coverage` (it replaces `f_no_link`) and "measured N% of the time" beside its availability in
+  the web report tile (the hint names every part), the session list (`SessionEntry.measured_pct`),
+  and the support pack point row (EN and UK). The Markdown report has a `## Coverage` table. A
+  cable measured for less than half the time no longer counts as a healthy cable in the pack.
+  The session list takes this share from the same source as its availability (the report, else
+  `summary.json`). `summary.json` adds `measured_pct`, `not_measured_s`, `coverage` (over the run
+  span, so a host suspend inside a run is not measured) and `no_link_s`; the daily summary path adds
+  `no_link_s`, `no_result_s` and `observer_s`. No new verdict; the headline does not change.
 - **Live canary mark in the web UI (task 0461 UI):** the Now view has one line of the live canary
   mark (`StatusResponse.canary`), EN and UK; no mark (an older server, or the start check has not
   ended) and stale data show no line. An outage alert row in the event list adds its mark (for a

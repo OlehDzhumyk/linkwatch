@@ -43,6 +43,12 @@ pub(crate) struct ReportIface {
     pub roams: u32,
     pub speed_med_mbps: Option<f64>,
     pub hours: Vec<ReportHour>,
+    /// The measured and the not-measured time of the path (task 0470): availability counts only
+    /// the measured time.
+    pub coverage: crate::analyze::Coverage,
+    /// The measured share (whole percent, rounded down) when the path did not measure at least
+    /// `COVERAGE_NOTE_MIN_S` (`Coverage::needs_note`): the UI shows it next to the availability.
+    pub coverage_note_pct: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]

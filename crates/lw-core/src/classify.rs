@@ -4,6 +4,7 @@
 use crate::model::Classify as Cfg;
 use crate::model::{IfaceRole, PathState, ProbeResult, Sample};
 
+mod coverage;
 mod cross_path;
 mod debounce;
 mod dns;
@@ -13,6 +14,7 @@ pub mod limits;
 mod loss_window;
 mod scan_tail;
 
+pub use coverage::{TickClass, tick_class};
 use cross_path::beyond_router;
 pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, takes_part_in_verdict, verdict, verdict_of};
 pub use debounce::Debounce;

@@ -5,6 +5,12 @@
 /// is only on Wi-Fi. At most 18 s down each hour. Engineering estimate.
 pub const HEALTHY_WIRED_PCT: f64 = 99.5;
 
+/// A wired path must have measured at least this share (whole percent) of the session to show that
+/// the line is healthy (task 0470): a path measured for a short part must not tell a provider that
+/// the line is fine. Same value as `STATS_MIN_COVERAGE` of the statistics view: one value for one
+/// idea, "enough data".
+pub const COVERAGE_MIN_CLAIM_PCT: u64 = 50;
+
 /// A run shorter than this (hours) is too short for a conclusion: readiness is low and the pack
 /// warns. It cannot show a fault that comes a few times a day. Engineering estimate.
 pub const SHORT_RUN_HOURS: f64 = 2.0;

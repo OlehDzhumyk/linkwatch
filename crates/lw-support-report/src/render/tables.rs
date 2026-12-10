@@ -2,6 +2,7 @@
 
 use super::{cause_label, html_esc, md_cell};
 use crate::{SupportIncidentRow, SupportLang, SupportPack, SupportPointRow, i18n};
+use lw_core::analyze::coverage_msg;
 use lw_core::pack_rules::RowOrder;
 use lw_core::verdict::printed_dbm;
 use std::fmt::Write;
@@ -72,6 +73,20 @@ pub(super) fn md_points(s: &mut String, pack: &SupportPack) {
             md_cell(&p.status),
         );
     }
+    let notes = coverage_notes(pack);
+    if !notes.is_empty() {
+        s.push('\n');
+        for n in notes {
+            let _ = writeln!(s, "- {}", md_cell(&n));
+        }
+    }
+}
+
+/// The coverage sentence of each point row that has one (task 0470), after its label: the
+/// availability of such a row counts only its measured time.
+fn coverage_notes(pack: &SupportPack) -> Vec<String> {
+    let line = |p: &SupportPointRow| p.coverage.map(|c| format!("{}: {}", p.label, i18n::message(pack.lang, &coverage_msg(&p.iface, &c))));
+    pack.points.iter().filter_map(line).collect()
 }
 
 fn html_head(s: &mut String, cols: &[&str]) {
@@ -106,6 +121,9 @@ pub(super) fn html_points(s: &mut String, pack: &SupportPack) {
         );
     }
     s.push_str("</tbody></table>\n");
+    for n in coverage_notes(pack) {
+        let _ = writeln!(s, "<p>{}</p>", html_esc(&n));
+    }
 }
 
 /// The state and cause cells in the pack language.

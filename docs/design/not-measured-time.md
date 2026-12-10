@@ -45,6 +45,9 @@ path's time:
    disabled" state in the config today; none is added.
 3. `no_result` is new: it moves `unknown` ticks out of the measured time. Today they count as
    good; "unknown, never good" (design 0417) forbids that.
+   A tick with no probe result (`unknown`) still counts in the hour rows, band rows and
+   episodes. The classifier gives no `Unknown` tick today, so no real data has one. A rule for
+   it waits for the analyzer to unfreeze. (Coordinator, task 0470 r1 f2.)
 4. `no_data` per path = `span_s` - (measured + no_link + no_result + observer) x `tick_s`,
    never below 0, rounded to whole seconds. `span_s` = (`Report.to` - `Report.from`) +
    `tick_s`. So the five parts always add up to the span.
@@ -94,7 +97,7 @@ Percent: whole numbers, rounded down, so 99.6 % shows 99 %, never 100 %.
 | Markdown report | new section `## Coverage` after the per-path findings: table `iface \| measured \| no link or address \| no result \| observer fault \| monitor not running \| total \| measured %`; one row per path; always present |
 | Web UI report view (`src/web/ui/src/report.ts`) | under the availability KPI, the line `cov.of_time` for the weakest path when the coverage note applies; a "Measured" column in the per-path table with the `cov.tip` hint; the parts in the path detail |
 | Web UI session list (`src/web/ui/src/sessions.ts`) | after the availability pill, `cov.of_time` when `SessionEntry.measured_pct` is below 100 and the not-measured time is at least 60 s |
-| Run summary `summary.json` (`crates/lw-run/src/summary.rs`) | new optional `measured_pct` of the path that `availability_pct` names, and per path `no_link_s`; `no_result` moves out of measured |
+| Run summary `summary.json` (`crates/lw-run/src/summary.rs`) | new optional `measured_pct` and `coverage` (the parts over the run span, first to last tick) of the path that `availability_pct` names, and per path `no_link_s`; `no_result` moves out of measured. The session list shows the coverage of the source of its availability: the report when the web built it, else `summary.json` |
 | Daily summary (`DailyPath`) | new optional `no_link_s`, `no_result_s`, `observer_s` (section 6.3) |
 | Statistics view and digest (0429) | per path: measured, no link, monitor not running, summed over the days; "not measured" never adds to good or bad |
 | Support pack (all audiences, EN and UK) | the coverage sentence under each path row whose not-measured time is at least 60 s; row field `coverage` on those rows only |

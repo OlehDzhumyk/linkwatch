@@ -102,11 +102,12 @@ impl Analyzer {
         context::annotate(&mut episodes, &context_input(d, &self.opts, router));
         let notices = context::notices(&episodes, &d.events, router, self.opts.tz);
 
-        // 5. per-interface totals (observer incidents excluded)
+        // 5. per-interface totals (observer incidents excluded) and coverage
+        let span_s = super::coverage::span_s(d.from, d.to, tick_s);
         let ifaces = iface_report::build(
             &mut d.ifs,
             &episodes,
-            &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz },
+            &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz, span_s },
         );
         // The M16 count of step 9 reads the hop flags, which end here.
         let beyond_hop_unknown = masking::beyond_router_hop_unknown(&episodes);

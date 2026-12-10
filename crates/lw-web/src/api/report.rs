@@ -1,11 +1,12 @@
 //! Report tab: the structured session report, its cache and the report export.
 
 use super::canary_mark::CanaryMark;
+use super::index::ListedNumbers;
 use super::report_cache::{CachedReport, Export, Monitor, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
 use crate::AppState;
-use crate::analyze::{Report, availability, is_load_provoked};
+use crate::analyze::{Report, is_load_provoked};
 use crate::session;
 use crate::verdict;
 use axum::extract::{Query, State};
@@ -63,6 +64,8 @@ fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
             stalls: i.stalls,
             roams: i.roams,
             speed_med_mbps: i.speed_med_mbps,
+            coverage: i.coverage,
+            coverage_note_pct: i.coverage.note_pct(),
             hours: i
                 .hours
                 .iter()
@@ -219,7 +222,7 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
                 drop(c);
                 let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
                 // The session list gives this number from now on (task 0261).
-                index.lock().unwrap_or_else(|e| e.into_inner()).note_report(&id, stamp, availability::session_pct(&rep));
+                index.lock().unwrap_or_else(|e| e.into_inner()).note_report(&id, stamp, ListedNumbers::of(&rep));
                 let built = Arc::new(build_report(rep, id, live_verdict));
                 c = cache.lock().unwrap_or_else(|e| e.into_inner());
                 c.put(key, built.clone());

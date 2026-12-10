@@ -51,6 +51,8 @@ pub struct DailySummary {
 }
 
 /// One path in the day. Availability = 1 - `bad_s` / `measured_s`; unmeasured time is in neither.
+/// The three optional parts (task 0470) say why time was not measured; they are absent in a file
+/// written before them: its unmeasured time has an unknown reason, never good.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DailyPath {
     pub iface: String,
@@ -59,6 +61,15 @@ pub struct DailyPath {
     /// Outages of the path (micro-drops not counted), as the report counts them.
     pub outages: u32,
     pub longest_s: f64,
+    /// Seconds without link or address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_link_s: Option<f64>,
+    /// Seconds without a probe result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_result_s: Option<f64>,
+    /// Seconds of measuring-host (observer) episodes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observer_s: Option<f64>,
 }
 
 /// One incident of the day.
@@ -163,6 +174,7 @@ mod tests {
 
     const FROZEN_V1: &str = include_str!("../../../testdata/compat/daily-v1.json");
     const FROZEN_V2: &str = include_str!("../../../testdata/compat/daily-v2.json");
+    const FROZEN_V2_COVERAGE: &str = include_str!("../../../testdata/compat/daily-v2-coverage.json");
 
     #[test]
     fn a_frozen_v1_file_loads_and_a_newer_one_is_skipped() {
@@ -193,5 +205,20 @@ mod tests {
         // A v2 file read back by this build writes the same marks.
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(DailySummary::from_json(json.as_bytes()), DailyRead::Read(s));
+    }
+
+    /// Task 0470: the reasons of the unmeasured time are optional fields of v2. A file without them
+    /// reads `None` (reason unknown); a file with them keeps them when it is written again.
+    #[test]
+    fn the_reasons_of_unmeasured_time_are_optional_in_v2() {
+        let DailyRead::Read(old) = DailySummary::from_json(FROZEN_V2.as_bytes()) else { panic!("v2") };
+        assert!(old.paths.iter().all(|p| (p.no_link_s, p.no_result_s, p.observer_s) == (None, None, None)));
+        let DailyRead::Read(s) = DailySummary::from_json(FROZEN_V2_COVERAGE.as_bytes()) else { panic!("v2 with coverage") };
+        assert_eq!(s.v, 2, "no version step");
+        let eth = s.paths.iter().find(|p| p.iface == "eth0").expect("eth0");
+        assert_eq!((eth.measured_s, eth.no_link_s, eth.no_result_s, eth.observer_s), (72_000.0, Some(14_400.0), Some(0.0), Some(0.0)));
+        let json = serde_json::to_string(&s).unwrap();
+        assert_eq!(DailySummary::from_json(json.as_bytes()), DailyRead::Read(s));
+        assert!(!serde_json::to_string(&old).unwrap().contains("no_link_s"), "an absent reason stays absent");
     }
 }

@@ -136,6 +136,9 @@ fn paths(r: &Report) -> Vec<DailyPath> {
                 bad_s: bad_ticks * r.tick_s,
                 outages: i.episodes,
                 longest_s: i.longest_s,
+                no_link_s: Some(i.coverage.no_link_s as f64),
+                no_result_s: Some(i.coverage.no_result_s as f64),
+                observer_s: Some(i.coverage.observer_s as f64),
             }
         })
         .collect()
@@ -314,3 +317,19 @@ pub fn missing(data_dir: &Path, today: NaiveDate) -> Vec<(PathBuf, NaiveDate)> {
 #[cfg(test)]
 #[path = "daily_tests.rs"]
 mod tests;
+
+/// Task 0470: a day path says why its time was not measured, from the coverage of the report.
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+    use crate::analyze::{Coverage, IfaceReport};
+
+    #[test]
+    fn a_day_path_carries_the_reasons_of_its_unmeasured_time() {
+        let coverage = Coverage { span_s: 100_800, measured_s: 86_400, no_link_s: 14_400, ..Default::default() };
+        let iface = IfaceReport { iface: "eth0".into(), ticks: 86_400, availability_pct: 100.0, coverage, ..Default::default() };
+        let r = Report { tick_s: 1.0, ifaces: vec![iface], ..Default::default() };
+        let p = &paths(&r)[0];
+        assert_eq!((p.measured_s, p.no_link_s, p.no_result_s, p.observer_s), (86_400.0, Some(14_400.0), Some(0.0), Some(0.0)));
+    }
+}

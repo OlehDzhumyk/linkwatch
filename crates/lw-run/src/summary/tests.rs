@@ -294,3 +294,68 @@ fn a_run_without_a_measured_path_lists_no_availability() {
         assert_eq!((list, first), (&serde_json::Value::Null, None), "{name}: (summary.json, report)");
     }
 }
+
+/// Task 0470: `summary.json` says how much of the run its availability path measured, with the
+/// percent of the report's coverage of the same samples, and the seconds without link per path.
+#[test]
+fn the_session_list_measured_share_follows_the_coverage_of_the_report() {
+    use IfaceRole::{Ethernet, Wifi};
+    let cases: [(&str, &[Path_], u64, serde_json::Value); 4] = [
+        ("all measured", &[("eth0", Ethernet, up)], 100, serde_json::json!({})),
+        ("a cable plugged late", &[("eth0", Ethernet, late_link)], 50, serde_json::json!({"eth0": 5000.0})),
+        ("10 s pulled: 99.9 % is 99, never 100", &[("eth0", Ethernet, lost_link)], 99, serde_json::json!({"eth0": 10.0})),
+        (
+            "the lower path (eth0, 99.6 %) names it",
+            &[("eth0", Ethernet, late_link), ("wlan0", Wifi, blips)],
+            50,
+            serde_json::json!({"eth0": 5000.0}),
+        ),
+    ];
+    for (name, paths, want, no_link_s) in cases {
+        let (sum, recorded) = record(paths, 10_000);
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = write_session(tmp.path(), &sum, &recorded);
+        let json = crate::store::read::summary(&dir).unwrap();
+        let report = session::load(&dir, &session::LoadOpts::default()).unwrap().report;
+        let first = lw_core::analyze::availability::lowest_path(&report).expect("a measured path");
+        assert_eq!(json["measured_pct"].as_u64(), Some(want), "{name}: summary.json");
+        assert_eq!(first.coverage.measured_pct(), want, "{name}: report");
+        assert_eq!(json["no_link_s"], no_link_s, "{name}");
+        let not_measured = no_link_s.as_object().map_or(0.0, |m| m.get("eth0").and_then(serde_json::Value::as_f64).unwrap_or(0.0));
+        assert_eq!(json["not_measured_s"].as_f64(), Some(not_measured), "{name}: the seconds of the named path");
+    }
+}
+
+/// Task 0470 r1 f3: a host suspend of 3 h inside one run (the wall clock jumps, no tick) is not
+/// measured in `summary.json`, as in the report: the session list fallback shows its coverage.
+#[test]
+fn time_inside_a_run_with_no_tick_is_not_measured_in_summary_json() {
+    let mut sum = Summary::default();
+    let mut recorded = Vec::new();
+    for i in 0..1200u64 {
+        let at = t0() + chrono::Duration::seconds(if i < 600 { i } else { i + 10_800 } as i64);
+        let mut s = sample("wlo1", IfaceRole::Wifi, Probe::Up, at);
+        s.state = PathState::Ok;
+        sum.ticks += 1;
+        sum.path_tick(&s, PathState::Ok, false, PERIOD);
+        sum.verdict_tick(Verdict::AllOk, PERIOD);
+        recorded.push(Envelope {
+            v: SCHEMA_VERSION,
+            run: "r1".into(),
+            seq: i + 1,
+            ts: at,
+            mono_ns: i * 1_000_000_000,
+            rec: Record::Sample(s),
+        });
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = write_session(tmp.path(), &sum, &recorded);
+    let json = crate::store::read::summary(&dir).unwrap();
+    let report = session::load(&dir, &session::LoadOpts::default()).unwrap().report;
+    let first = lw_core::analyze::availability::lowest_path(&report).expect("a measured path");
+    assert_eq!(json["coverage"]["no_data_s"], 10_800, "summary.json: no data 3:00:00");
+    assert_eq!(first.coverage.no_data_s, 10_800, "the report: no data 3:00:00");
+    // 1200 measured of 12 000 s.
+    assert_eq!((json["measured_pct"].as_u64(), json["not_measured_s"].as_u64()), (Some(10), Some(10_800)));
+    assert_eq!(serde_json::from_value::<lw_core::analyze::Coverage>(json["coverage"].clone()).unwrap(), first.coverage);
+}

@@ -126,6 +126,13 @@ CorrelatedKind = "not_confirmed"
 CorrelatedKind = "partial_overlap"
 CorrelatedKind = "shared_outage"
 CorrelatedKind = "wifi_only_outage"
+Coverage
+Coverage.measured_s
+Coverage.no_data_s
+Coverage.no_link_s
+Coverage.no_result_s
+Coverage.observer_s
+Coverage.span_s
 CveItem
 CveItem.cvss
 CveItem.id
@@ -681,6 +688,8 @@ ReportHour.ticks
 ReportIface
 ReportIface.availability_pct
 ReportIface.busy_med
+ReportIface.coverage
+ReportIface.coverage_note_pct
 ReportIface.down_s
 ReportIface.episodes
 ReportIface.gw_rtt_med
@@ -870,6 +879,7 @@ SessionEntry.host
 SessionEntry.id
 SessionEntry.label
 SessionEntry.last_seen
+SessionEntry.measured_pct
 SessionEntry.note
 SessionEntry.point
 SessionEntry.started
@@ -1002,6 +1012,7 @@ SupportPack.verdict_headline
 SupportPointRow
 SupportPointRow.availability_pct
 SupportPointRow.bands
+SupportPointRow.coverage
 SupportPointRow.distance_m
 SupportPointRow.gw_rtt_med
 SupportPointRow.hours

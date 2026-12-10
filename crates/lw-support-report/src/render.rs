@@ -68,8 +68,9 @@ pub fn render_short_text(pack: &SupportPack) -> String {
         let _ = writeln!(s, "\n{}:", h.points);
         for p in pack.points.iter().take(6) {
             let sig = p.signal_med.map_or_else(String::new, |v| format!(", {} dBm", printed_dbm(v)));
+            let cov = p.coverage.map_or_else(String::new, |c| format!(", {}", i18n::measured_of_time(pack.lang, c.measured_pct())));
             let _ = match p.availability_pct {
-                Some(pct) => writeln!(s, "- {}: {pct:.2}% ({}{sig})", p.label, p.status),
+                Some(pct) => writeln!(s, "- {}: {pct:.2}% ({}{sig}{cov})", p.label, p.status),
                 None => writeln!(s, "- {}: {}", p.label, p.status),
             };
         }

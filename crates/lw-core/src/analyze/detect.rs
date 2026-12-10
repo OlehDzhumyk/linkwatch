@@ -153,6 +153,7 @@ fn session_findings(r: &Report) -> Vec<Msg> {
                 iface = i.iface
             ));
         }
+        coverage_finding(i, &mut f);
     }
     if r.tick_s > limits::RESOLUTION_NOTE_TICK_S {
         f.push(msg!(
@@ -164,18 +165,19 @@ fn session_findings(r: &Report) -> Vec<Msg> {
     f
 }
 
+/// The coverage line of a path with enough not-measured time (task 0470); it replaces the old
+/// count of ticks without link (`f_no_link`).
+fn coverage_finding(i: &IfaceReport, f: &mut Vec<Msg>) {
+    if i.coverage.needs_note() {
+        f.push(super::coverage_msg(&i.iface, &i.coverage));
+    }
+}
+
 /// Availability line, speed, busy channel, stalls, degraded time, reconnects, bufferbloat.
 fn iface_summary_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
     use crate::msg;
     let iface = i.iface.as_str();
-    if i.no_link_ticks > 0 {
-        f.push(msg!(
-            "f_no_link",
-            "{iface}: no link or address for {n} ticks (unplugged, disconnected or no DHCP)",
-            iface = iface,
-            n = i.no_link_ticks
-        ));
-    }
+    coverage_finding(i, f);
     let role = i.role.map(|r| format!("{r:?}")).unwrap_or_default().to_lowercase();
     if let Some(s) = i.signal_med {
         f.push(msg!("f_iface_sig",

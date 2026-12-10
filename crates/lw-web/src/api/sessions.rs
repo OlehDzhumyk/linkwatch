@@ -70,6 +70,13 @@ pub(crate) struct SessionEntry {
     /// The report's lowest measured path when the web has built the report (task 0261), else
     /// summary.json; `None` when no path was measured.
     pub availability_pct: Option<f64>,
+    /// The measured share (whole percent, rounded down) of the path that `availability_pct`
+    /// names, from the same source (the report, else summary.json), only when that path did not
+    /// measure at least `COVERAGE_NOTE_MIN_S` (task 0470): the list shows it next to the
+    /// availability. Absent otherwise, and for a summary.json written before it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub measured_pct: Option<u64>,
     pub verdict: Option<String>,
     pub drops_per_h: Option<f64>,
     /// summary.json as written at the end of the session (free-form).
@@ -93,6 +100,7 @@ pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
             .take(MAX_SESSIONS)
             .map(|s| {
                 let duration_s = s.duration_s(cur, now);
+                let numbers = reports.get(&s.id).copied().unwrap_or_else(|| s.listed_numbers());
                 SessionEntry {
                     id: s.id.clone(),
                     current: cur == Some(s.id.as_str()),
@@ -104,7 +112,8 @@ pub(super) async fn sessions(State(st): State<AppState>) -> ApiResult {
                     label: s.label.clone(),
                     note: s.note.clone(),
                     duration_s,
-                    availability_pct: reports.get(&s.id).copied().unwrap_or_else(|| s.availability_pct()),
+                    availability_pct: numbers.pct,
+                    measured_pct: numbers.measured_pct,
                     verdict: s.verdict(),
                     drops_per_h: s.drops().zip(s.recorded_s()).filter(|(_, d)| *d > 0.0).map(|(n, d)| n as f64 / (d / 3600.0)),
                     summary: s.summary.clone(),

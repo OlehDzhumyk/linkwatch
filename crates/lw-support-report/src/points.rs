@@ -2,7 +2,7 @@
 //! of the sessions that share a point. The status rule is in `lw_core::pack_rules`.
 
 use super::{SupportInput, SupportLang, i18n, redact::Redactor};
-use crate::analyze::{IfaceReport, Report};
+use crate::analyze::{Coverage, IfaceReport, Report};
 use crate::compare::{CompareReport, SessionRow};
 use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
@@ -32,6 +32,11 @@ pub struct SupportPointRow {
     pub obstacle_loss_db: Option<f64>,
     /// The status word, or "no data" (in the pack language) when there is no measured time.
     pub status: String,
+    /// The coverage of the path (task 0470), only when its not-measured time is long enough to
+    /// show (`Coverage::needs_note`): the pack prints the coverage sentence under the table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub coverage: Option<Coverage>,
 }
 
 pub(crate) fn status_word(status: Option<PointStatus>, lang: SupportLang) -> String {
@@ -44,7 +49,7 @@ pub(crate) fn status_word(status: Option<PointStatus>, lang: SupportLang) -> Str
     .into()
 }
 
-fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPointRow {
+fn point_row(label: String, row: &SessionRow, coverage: Option<Coverage>, lang: SupportLang) -> SupportPointRow {
     let measured = row.measured;
     let known = |v: f64| measured.then_some(v);
     let mut status = status_word(point_status(row), lang);
@@ -70,7 +75,14 @@ fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPoint
         walls_crossed: row.rf.as_ref().map(|r| r.walls_crossed),
         obstacle_loss_db: row.rf.as_ref().map(|r| r.obstacle_loss_db),
         status,
+        coverage: coverage.filter(Coverage::needs_note),
     }
+}
+
+/// The coverage of the path of `row`, from the report of its session.
+fn row_coverage(sessions: &[SessionResult], row: &SessionRow) -> Option<Coverage> {
+    let s = sessions.iter().find(|s| s.id == row.id)?;
+    s.report.ifaces.iter().find(|i| i.iface == row.iface).map(|i| i.coverage)
 }
 
 /// The path that the report shows first (`availability::lowest_path`); without a measured path, the
@@ -134,7 +146,7 @@ pub(super) fn build_rows(
     if let Some(cmp) = cmp {
         for (idx, row) in cmp.sessions.iter().enumerate() {
             let lbl = label(idx, row);
-            points.push(point_row(lbl.clone(), row, lang));
+            points.push(point_row(lbl.clone(), row, row_coverage(input.sessions, row), lang));
             if row.measured {
                 measured_rows.push((idx, lbl, row.clone()));
             }
@@ -142,7 +154,7 @@ pub(super) fn build_rows(
     } else if let Some(s) = input.sessions.first() {
         // One session has nothing to compare before and after.
         let row = single_session_row(s, input.site);
-        points.push(point_row(label(0, &row), &row, lang));
+        points.push(point_row(label(0, &row), &row, row_coverage(input.sessions, &row), lang));
     }
     (points, measured_rows)
 }
@@ -211,7 +223,7 @@ mod tests {
         let sessions = vec![session("a", TrustLevel::Polluted), session("b", TrustLevel::Clean)];
         let cmp = compare(sessions, &CompareOpts::default());
         for (lang, mark) in [(SupportLang::En, "not ranked"), (SupportLang::Uk, "не порівнюється")] {
-            let status = |i: usize| point_row("p".into(), &cmp.sessions[i], lang).status;
+            let status = |i: usize| point_row("p".into(), &cmp.sessions[i], None, lang).status;
             assert_eq!(status(0), format!("{} ({mark})", status(1)), "{lang:?}");
         }
     }
