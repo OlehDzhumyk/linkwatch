@@ -30,8 +30,31 @@ fn refusal_text(r: &MarkRefusal) -> String {
 }
 
 pub(crate) fn run(data_dir: &Path, o: Opts, now: chrono::DateTime<chrono::Utc>, out: &mut dyn Write, err: &mut dyn Write) -> bool {
-    let _ = (data_dir, o, now, out, err);
-    false // RED stub
+    let note = match check_mark_input(o.note.as_deref(), o.ago_s) {
+        Ok(n) => n,
+        Err(r) => {
+            let _ = writeln!(err, "error: {}", refusal_text(&r));
+            return false;
+        }
+    };
+    match write_request(data_dir, &web_request(note, o.ago_s, now)) {
+        Ok(_) => {
+            let _ = writeln!(out, "mark sent: linkwatch records it within 5 s while it runs.");
+            true
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let _ = writeln!(err, "error: linkwatch has not run yet with this data dir ({})", data_dir.display());
+            false
+        }
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+            let _ = writeln!(err, "error: no write access to the mark folder: run with sudo, or as a member of the linkwatch group");
+            false
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: cannot write the mark: {e}");
+            false
+        }
+    }
 }
 
 #[cfg(test)]

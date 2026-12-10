@@ -46,7 +46,13 @@ impl SupportPack {
     /// Puts the marks of the sessions in the pack and renders the ticket text again. The note
     /// stays only in an `admin` pack.
     pub fn add_marks(&mut self, rows: &[MarkRow]) {
-        let _ = rows; // RED stub
+        let admin = self.audience == Audience::Admin;
+        let marks: Vec<SupportMark> = rows
+            .iter()
+            .map(|r| SupportMark { at: r.at, line: code_line(&r.msg, lang(self.lang)), note: r.note.clone().filter(|_| admin) })
+            .collect();
+        self.marks = (!marks.is_empty()).then_some(marks);
+        self.short_text = crate::render::render_short_text(self);
     }
 }
 
