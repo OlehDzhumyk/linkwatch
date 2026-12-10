@@ -129,6 +129,8 @@ fn strip_event(ev: &mut EventKind) {
         EventKind::NetworkInfo { fingerprint } => drop_network_addresses(fingerprint),
         EventKind::Roam { from_bssid, to_bssid, .. } => (*from_bssid, *to_bssid) = (None, None),
         EventKind::Reconnect { bssid, .. } | EventKind::WifiDisconnect { bssid, .. } => *bssid = None,
+        // Free text: a note can name the ISP hop ("isp hop <addr> (was <prev>)"). No UI reads it.
+        EventKind::Note { text } => text.clear(),
         // As stored: a guest saw these before task 0486, and none holds an address, a BSSID, an
         // SSID or a model. `Unknown` holds no field.
         EventKind::Start { .. }
@@ -141,7 +143,6 @@ fn strip_event(ev: &mut EventKind) {
         | EventKind::DroppedRecords { .. }
         | EventKind::TaskRestart { .. }
         | EventKind::DiskPressure { .. }
-        | EventKind::Note { .. }
         | EventKind::HostAlert { .. }
         | EventKind::Security { .. }
         | EventKind::Rtnl(_)
