@@ -3,7 +3,7 @@
 use super::budget::Budget;
 use super::limits::{BURST, BURST_MONITORED};
 use super::uevent;
-use crate::model::{EventKind, HostAlertCause, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem};
+use crate::model::{EventKind, HostAlertCause, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem, mac_form_prefix};
 use crate::rtnl_events::Received;
 use anyhow::Result;
 use std::collections::HashMap;
@@ -112,12 +112,8 @@ impl<S: Source> Listener<S> {
     }
 }
 
-/// A predictable name made from a MAC (`enx001122334455`) gives only its prefix.
+/// A predictable name made from a MAC (`enx001122334455`, `lw_model::mac_form_prefix`) gives only
+/// its prefix.
 fn without_mac(iface: String) -> String {
-    for prefix in ["enx", "wlx", "wwx"] {
-        if iface.strip_prefix(prefix).is_some_and(|rest| rest.len() == 12 && rest.bytes().all(|b| b.is_ascii_hexdigit())) {
-            return prefix.to_string();
-        }
-    }
-    iface
+    mac_form_prefix(&iface).map_or(iface, str::to_owned)
 }

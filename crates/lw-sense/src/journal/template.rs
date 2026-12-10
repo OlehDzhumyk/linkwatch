@@ -2,7 +2,7 @@
 //! that name a device are resolved against the monitored interfaces before anything is stored.
 
 use super::limits::MAX_TOKEN;
-use crate::model::LogTemplate;
+use crate::model::{LogTemplate, mac_form_prefix};
 
 /// The fields of one journal entry that the templates read.
 #[derive(Debug, Clone, Copy)]
@@ -128,13 +128,12 @@ const DIGIT_DRIVERS: [&str; 27] = [
 ];
 
 /// A driver name of a message: [`plain`], and not an interface name (one that ends in a digit and
-/// is not in [`DIGIT_DRIVERS`], or the MAC form `wlx`/`enx` and 12 hex digits). The monitored names
-/// are checked by the facts.
+/// is not in [`DIGIT_DRIVERS`], or the MAC form: `lw_model::mac_form_prefix`). The monitored
+/// names are checked by the facts.
 fn driver_word(s: &str) -> Option<&str> {
     let s = plain(s)?;
     let numbered = s.ends_with(|c: char| c.is_ascii_digit()) && !DIGIT_DRIVERS.contains(&s);
-    let mac = s.len() == 15 && (s.starts_with("wlx") || s.starts_with("enx")) && s[3..].bytes().all(|b| b.is_ascii_hexdigit());
-    (!numbered && !mac).then_some(s)
+    (!numbered && mac_form_prefix(s).is_none()).then_some(s)
 }
 
 /// A driver name: short, lower case letters, digits, `_` and `-` only.
