@@ -4,11 +4,14 @@
 //! The session list gives the availability of the report when the web has built the report of
 //! that session and its stream files are unchanged since ([`report_numbers`]); else the number of
 //! `summary.json`, which covers the last run only and counts the ticks of observer episodes
-//! (owner rule 2026-12-08, task 0261; docs/ARCHITECTURE.md §3.2).
+//! (owner rule 2026-12-08, task 0261; docs/ARCHITECTURE.md §3.2). The measured share beside it
+//! comes from the same source (task 0470 r1 f1): summary.json never sees the time between runs.
 
 use super::report_cache::all_stream_files_stamp;
+use crate::analyze::{Coverage, Report, availability};
 use crate::store::read;
 use chrono::{DateTime, Utc};
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
@@ -69,6 +72,14 @@ impl IndexedSession {
         Some(worst.div_ceil(2))
     }
 
+    /// The numbers of summary.json: the run totals of the last run (`lw-run` `summary.rs`). The
+    /// measured share only with a note (`Coverage::note_pct`); absent in a summary.json without
+    /// `coverage`.
+    pub(super) fn listed_numbers(&self) -> ListedNumbers {
+        let coverage = self.summary.as_ref().and_then(|j| j.get("coverage")).and_then(|c| Coverage::deserialize(c).ok());
+        ListedNumbers { pct: self.availability_pct(), measured_pct: coverage.and_then(|c| c.note_pct()) }
+    }
+
     pub(super) fn verdict(&self) -> Option<String> {
         self.summary.as_ref()?.get("verdict")?.as_str().map(str::to_string)
     }
@@ -82,19 +93,36 @@ pub(crate) struct SessionIndex {
     reports: VecDeque<ReportNumber>,
 }
 
-/// The availability of a report (`availability::session_pct`; `None`: no measured path) and the
-/// stamp of the stream files that it read (`report_cache::all_stream_files_stamp`).
+/// The numbers of a report for the session list, of its lowest measured path
+/// (`availability::lowest_path`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct ListedNumbers {
+    /// The availability (`availability::session_pct`); `None`: no measured path.
+    pub pct: Option<f64>,
+    /// The measured share of the same path, only with a note (`Coverage::note_pct`).
+    pub measured_pct: Option<u64>,
+}
+
+impl ListedNumbers {
+    pub(crate) fn of(r: &Report) -> Self {
+        let first = availability::lowest_path(r);
+        Self { pct: first.map(|i| i.availability_pct), measured_pct: first.and_then(|i| i.coverage.note_pct()) }
+    }
+}
+
+/// The numbers of a report and the stamp of the stream files that it read
+/// (`report_cache::all_stream_files_stamp`).
 struct ReportNumber {
     id: String,
     stamp: String,
-    pct: Option<f64>,
+    numbers: ListedNumbers,
 }
 
 impl SessionIndex {
-    /// Keeps the number of the report of session `id`, built from its stream files in the state `stamp`.
-    pub(crate) fn note_report(&mut self, id: &str, stamp: String, pct: Option<f64>) {
+    /// Keeps the numbers of the report of session `id`, built from its stream files in the state `stamp`.
+    pub(crate) fn note_report(&mut self, id: &str, stamp: String, numbers: ListedNumbers) {
         self.reports.retain(|r| r.id != id);
-        self.reports.push_back(ReportNumber { id: id.to_string(), stamp, pct });
+        self.reports.push_back(ReportNumber { id: id.to_string(), stamp, numbers });
         while self.reports.len() > MAX_REPORT_NUMBERS {
             self.reports.pop_front();
         }
@@ -103,10 +131,10 @@ impl SessionIndex {
 
 /// The report numbers of the sessions in `data_dir` whose stream files are unchanged since the
 /// report was built, by session id. The number of changed files is dropped.
-pub(super) fn report_numbers(data_dir: &Path, cache: &std::sync::Mutex<SessionIndex>) -> HashMap<String, Option<f64>> {
+pub(super) fn report_numbers(data_dir: &Path, cache: &std::sync::Mutex<SessionIndex>) -> HashMap<String, ListedNumbers> {
     let mut idx = cache.lock().unwrap_or_else(|e| e.into_inner());
     idx.reports.retain(|r| r.stamp == all_stream_files_stamp(&data_dir.join(&r.id)));
-    idx.reports.iter().map(|r| (r.id.clone(), r.pct)).collect()
+    idx.reports.iter().map(|r| (r.id.clone(), r.numbers)).collect()
 }
 
 fn file_stamp(path: &Path) -> String {
@@ -170,4 +198,46 @@ pub(crate) fn index_sessions(data_dir: &Path, cache: &std::sync::Mutex<SessionIn
     idx.reports.retain(|r| seen.contains(&r.id));
     out.sort_by(|a, b| a.started.cmp(&b.started).then_with(|| a.id.cmp(&b.id)));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn listed(summary: Option<Value>) -> ListedNumbers {
+        let started = DateTime::<Utc>::UNIX_EPOCH;
+        let s = IndexedSession {
+            id: "s".into(),
+            started,
+            host: "h".into(),
+            version: "v".into(),
+            point: None,
+            label: None,
+            note: None,
+            last_seen: None,
+            summary,
+        };
+        s.listed_numbers()
+    }
+
+    /// Task 0470: before the web builds the report, the list shows the measured share of
+    /// summary.json only from one minute not measured, as the report does; an old summary.json
+    /// without `coverage` shows nothing.
+    #[test]
+    fn the_summary_json_fallback_shows_the_measured_share_only_from_one_minute_not_measured() {
+        let cov = |span: u64, measured: u64| json!({"span_s": span, "measured_s": measured, "no_link_s": 0, "no_result_s": 0, "observer_s": 0, "no_data_s": span - measured});
+        let rows = [
+            ("half not measured", json!({"availability_pct": 99.0, "coverage": cov(28_800, 14_400)}), Some(50)),
+            ("60 s is a note", json!({"availability_pct": 99.0, "coverage": cov(6_000, 5_940)}), Some(99)),
+            ("59 s is noise", json!({"availability_pct": 99.0, "coverage": cov(6_000, 5_941)}), None),
+            ("all measured", json!({"availability_pct": 99.0, "coverage": cov(600, 600)}), None),
+            ("old summary.json", json!({"availability_pct": 99.0}), None),
+            ("no measured path", json!({"availability_pct": null, "coverage": null}), None),
+        ];
+        for (name, summary, want) in rows {
+            assert_eq!(listed(Some(summary)).measured_pct, want, "{name}");
+        }
+        assert_eq!(listed(None), ListedNumbers::default());
+    }
 }

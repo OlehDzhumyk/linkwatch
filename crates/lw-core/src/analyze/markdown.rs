@@ -3,7 +3,7 @@
 use super::*;
 
 /// Markdown table cells must not contain `|` or line breaks.
-fn cell(s: &str) -> String {
+pub(super) fn cell(s: &str) -> String {
     s.replace('|', "\\|").replace(['\n', '\r'], " ")
 }
 

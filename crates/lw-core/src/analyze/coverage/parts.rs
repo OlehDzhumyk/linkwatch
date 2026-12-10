@@ -46,10 +46,18 @@ impl Coverage {
     /// rest of the span. With tick jitter the counted ticks can be longer than the span: then the
     /// span is their sum and no data is 0, so the parts still add up and no percent tops 100.
     pub(in crate::analyze) fn of(t: CoverageTicks, tick_s: f64, span_s: f64) -> Self {
-        let secs = |n: u64| (n as f64 * tick_s).round() as u64;
-        let (measured_s, no_link_s, no_result_s, observer_s) = (secs(t.measured), secs(t.no_link), secs(t.no_result), secs(t.observer));
+        let secs = |n: u64| n as f64 * tick_s;
+        Self::of_seconds(span_s, [secs(t.measured), secs(t.no_link), secs(t.no_result), secs(t.observer)])
+    }
+
+    /// The parts from seconds `[measured, no link, no result, observer]` and the span, each
+    /// rounded to whole seconds, as [`Self::of`]. The run totals (`summary.json`) use it: a live run
+    /// sums the length of its ticks and finds no observer time.
+    pub fn of_seconds(span_s: f64, [measured, no_link, no_result, observer]: [f64; 4]) -> Self {
+        let secs = |v: f64| v.max(0.0).round() as u64;
+        let (measured_s, no_link_s, no_result_s, observer_s) = (secs(measured), secs(no_link), secs(no_result), secs(observer));
         let counted = measured_s + no_link_s + no_result_s + observer_s;
-        let span_s = (span_s.max(0.0).round() as u64).max(counted);
+        let span_s = secs(span_s).max(counted);
         Self { span_s, measured_s, no_link_s, no_result_s, observer_s, no_data_s: span_s - counted }
     }
 
@@ -67,6 +75,12 @@ impl Coverage {
     /// The not-measured time is long enough to show (`COVERAGE_NOTE_MIN_S`).
     pub fn needs_note(&self) -> bool {
         self.not_measured_s() >= COVERAGE_NOTE_MIN_S
+    }
+
+    /// The measured share that a surface shows next to the availability: only with a note
+    /// ([`Self::needs_note`]).
+    pub fn note_pct(&self) -> Option<u64> {
+        self.needs_note().then(|| self.measured_pct())
     }
 }
 
@@ -102,5 +116,6 @@ mod tests {
         assert_eq!(c(0, 0).measured_pct(), 100);
         assert_eq!(c(86_400, 100_800).measured_pct(), 85);
         assert!(!c(941, 1000).needs_note() && c(940, 1000).needs_note(), "59 s is noise, 60 s is a note");
+        assert_eq!((c(941, 1000).note_pct(), c(940, 1000).note_pct()), (None, Some(94)));
     }
 }

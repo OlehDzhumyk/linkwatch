@@ -20,9 +20,10 @@ duration_s: number | null,
  */
 availability_pct: number | null, 
 /**
- * The measured share (whole percent, rounded down) of the path that summary.json names, only
- * when that path did not measure at least `COVERAGE_NOTE_MIN_S` (task 0470): the list shows
- * it next to the availability. Absent otherwise, and for a summary.json written before it.
+ * The measured share (whole percent, rounded down) of the path that `availability_pct`
+ * names, from the same source (the report, else summary.json), only when that path did not
+ * measure at least `COVERAGE_NOTE_MIN_S` (task 0470): the list shows it next to the
+ * availability. Absent otherwise, and for a summary.json written before it.
  */
 measured_pct?: number, verdict: string | null, drops_per_h: number | null, 
 /**

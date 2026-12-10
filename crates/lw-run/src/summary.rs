@@ -5,29 +5,32 @@
 //! has not built the report of the session (docs/ARCHITECTURE.md §3.2). Without a measured path it
 //! is null, never 0 (task 0297 item 1). So does the verdict of a run that measured too little to be
 //! called healthy (`lw_core::verdict::unmeasured`, task 0390). Which ticks are measured is the one
-//! rule `lw_core::classify::tick_class` (task 0470): `measured_pct` and `no_link_s` say how much of
-//! the run was not measured, so no list shows the availability without it.
+//! rule `lw_core::classify::tick_class` (task 0470): `coverage`, `measured_pct` and `no_link_s` say
+//! how much of the run was not measured, also the time inside the run with no tick (a host suspend,
+//! a clock step), so no list shows the availability without it.
 
 use super::Ctx;
 use crate::clock;
 use crate::live::LiveSnapshot;
 use crate::model::*;
+use lw_core::analyze::Coverage;
 use lw_core::analyze::availability::{self, PathTicks};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+mod path_time;
 #[cfg(test)]
 mod tests;
+
+use path_time::PathTime;
 
 /// Totals for summary.json.
 #[derive(Default)]
 pub(crate) struct Summary {
     pub(crate) ticks: u64,
     paths: BTreeMap<String, PathTicks>,
-    /// Seconds without link or address of each path (the ticks that [`PathTicks`] counts as no link).
-    no_link_s: BTreeMap<String, f64>,
-    /// Seconds of each path that [`PathTicks`] did not count as measured (no link, no result).
-    not_measured_s: BTreeMap<String, f64>,
+    /// The time of each path in this run, by the class that [`PathTicks`] gives each tick.
+    time: BTreeMap<String, PathTime>,
     state_s: BTreeMap<String, BTreeMap<String, f64>>,
     /// Seconds of each verdict that the run saw, one entry per verdict. A list, because
     /// [`Verdict`] has no order and no hash; it has only a few values.
@@ -40,14 +43,9 @@ impl Summary {
     pub(crate) fn path_tick(&mut self, s: &Sample, debounced: PathState, changed: bool, period: Duration) {
         // The instantaneous state, as recorded: every bad tick counts, also one that the debounce hides.
         let p = self.paths.entry(s.iface.clone()).or_default();
-        let (no_link, measured) = (p.no_link, p.measured);
+        let before = *p;
         p.add(s.role, s.link.carrier, s.state);
-        if p.no_link > no_link {
-            *self.no_link_s.entry(s.iface.clone()).or_default() += period.as_secs_f64();
-        }
-        if p.measured == measured {
-            *self.not_measured_s.entry(s.iface.clone()).or_default() += period.as_secs_f64();
-        }
+        self.time.entry(s.iface.clone()).or_default().add(&before, p, s.t, period);
         if changed {
             *self.transitions.entry(s.iface.clone()).or_default() += 1;
         }
@@ -79,12 +77,16 @@ impl Summary {
         self.paths.iter().filter(|(_, p)| p.pct().is_some()).min_by(|a, b| pct(a.1).total_cmp(&pct(b.1)))
     }
 
-    /// The measured share (whole percent, rounded down, as `analyze::Coverage::measured_pct`) of
-    /// [`Self::lowest_path`] and its not-measured seconds. `None` when no path was measured.
-    fn coverage(&self) -> Option<(u64, f64)> {
-        let (name, p) = self.lowest_path()?;
-        let pct = p.measured * 100 / (p.measured + p.no_link + p.no_result);
-        Some((pct, self.not_measured_s.get(name).copied().unwrap_or(0.0)))
+    /// The coverage of [`Self::lowest_path`] in this run (`analyze::Coverage`); `None` when no path
+    /// was measured.
+    fn coverage(&self) -> Option<Coverage> {
+        let (name, _) = self.lowest_path()?;
+        Some(self.time.get(name).map_or_else(Coverage::default, PathTime::coverage))
+    }
+
+    /// Seconds without link or address of each path that had such a tick.
+    fn no_link_s(&self) -> BTreeMap<&str, f64> {
+        self.time.iter().filter(|(_, t)| t.parts[1] > 0.0).map(|(k, t)| (k.as_str(), t.parts[1])).collect()
     }
 
     /// The run measured nothing or almost nothing, even on its best path.
@@ -109,9 +111,10 @@ impl Summary {
         serde_json::json!({
             "v": SCHEMA_VERSION,
             "availability_pct": self.availability_pct(),
-            "measured_pct": self.coverage().map(|c| c.0),
-            "not_measured_s": self.coverage().map(|c| c.1),
-            "no_link_s": self.no_link_s,
+            "measured_pct": self.coverage().map(|c| c.measured_pct()),
+            "not_measured_s": self.coverage().map(|c| c.not_measured_s()),
+            "coverage": self.coverage(),
+            "no_link_s": self.no_link_s(),
             "verdict": worst.as_str(),
             "ended": chrono::Utc::now(),
             "session": snap.session.as_ref().map(|s| s.session.clone()),

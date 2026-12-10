@@ -41,7 +41,7 @@ pub(in crate::analyze) fn md_section(r: &Report) -> String {
         let _ = writeln!(
             s,
             "| {} | {} | {} | {} | {} | {} | {} | {}% |",
-            i.iface.replace('|', "\\|"),
+            super::super::markdown::cell(&i.iface),
             hms(c.measured_s),
             hms(c.no_link_s),
             hms(c.no_result_s),
