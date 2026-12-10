@@ -55,10 +55,12 @@ fn initial_attribution(main: &Candidate, share: &HostShare, d: f64) -> Attributi
 }
 
 /// Whether the host share covers the outage: at least [`limits::OBSERVER_RATIO`] of it. A suspend
-/// has a hard bound ([`limits::SUSPEND_RECOVER_MAX_S`]): it covers only the whole outage, so no
-/// second past the bound is hidden as the observer's (task 0496).
+/// and a driver reset have a hard bound ([`limits::SUSPEND_RECOVER_MAX_S`],
+/// [`limits::DRIVER_RESET_RECOVER_MAX_S`]): they cover only the whole outage, so no second past
+/// the bound is hidden as the observer's (tasks 0496, 0502).
 fn covers(main: &Candidate, host_s: f64, d: f64) -> bool {
-    if main.suspect == Suspect::Suspend { host_s >= d - 1e-9 } else { host_s / d >= limits::OBSERVER_RATIO }
+    let bounded = matches!(main.suspect, Suspect::Suspend | Suspect::DriverReset);
+    if bounded { host_s >= d - 1e-9 } else { host_s / d >= limits::OBSERVER_RATIO }
 }
 
 pub(super) fn grade(main: &Candidate, share: &HostShare, d: f64, t: f64) -> Grade {

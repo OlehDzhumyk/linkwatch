@@ -83,7 +83,13 @@ fn host_faults(f: &IncidentFacts, t: f64, d: f64, c: &mut Vec<Candidate>, notes:
         c.push(Candidate { suspect: Suspect::Suspend, explains_s, strength: Strength::Confirmed, iface_only: false });
     }
     match f.driver_reset.map(|r| (r.offset_s, r.is_near_start(t))) {
-        Some((_, true)) => c.push(Candidate { suspect: Suspect::DriverReset, explains_s: d, strength: Strength::Strong, iface_only: true }),
+        // The bound of the dose: after the reset the adapter needs only its recovery (task 0502).
+        Some((_, true)) => c.push(Candidate {
+            suspect: Suspect::DriverReset,
+            explains_s: d.min(limits::DRIVER_RESET_RECOVER_MAX_S),
+            strength: Strength::Strong,
+            iface_only: true,
+        }),
         // The facts hold no reset from before the window, so this one came after the start.
         Some((off, false)) => notes.push(Evidence {
             suspect: Some(Suspect::DriverReset),

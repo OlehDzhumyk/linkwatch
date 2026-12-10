@@ -186,9 +186,10 @@ fn a11b_gone_alert_window_is_one_and_a_half_ticks() {
         (5.0, 5.003, Some(Other), true, "unknown cause, tick 5 s, seen by the next tick"),
         (1.0, 6.0, Some(IndexChange), false, "index change, tick 1 s: past the 5 s window"),
     ];
+    // 12 ticks: within the dose bound of a reset (60 s) at each tick, so only the offset decides.
     for (tick, off, cause, observer, why) in rows {
-        let mut f = eth_ok(wifi(40));
-        (f.tick_s, f.duration_s) = (tick, 40.0 * tick);
+        let mut f = eth_ok(wifi(12));
+        (f.tick_s, f.duration_s) = (tick, 12.0 * tick);
         f.driver_reset = Some(DriverReset { offset_s: off, cause });
         let r = attribute(&f);
         let want = if observer { Attribution::ObserverConfirmed } else { Attribution::Network };
