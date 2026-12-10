@@ -373,9 +373,9 @@ async fn one_address_cannot_hold_every_connection() {
     assert_eq!(again, Some(200), "a closed connection did not give its place back");
 }
 
-/// Review 0499 f1 (task 0501): slow request bodies from 4 addresses fill every connection. Each
-/// one closes after the body timeout, on the sign-in form and on a control POST, and a new client
-/// then gets an answer. A 4 KiB body that comes in parts within the time still signs in.
+/// Review 0499 f1 (task 0501): slow request bodies from 4 addresses (16 each) fill every
+/// connection. Each one closes after the body timeout, on the sign-in form and on a control POST,
+/// and a new client then gets an answer. A 4 KiB body that comes in parts within the time still signs in.
 #[tokio::test]
 async fn slow_request_bodies_close_after_the_body_timeout() {
     use std::net::Ipv4Addr;
@@ -383,7 +383,7 @@ async fn slow_request_bodies_close_after_the_body_timeout() {
     let (addr, _d, _count) = start_control(None, Some(TOK)).await;
     let mut slow = Vec::new();
     for i in 0..limits::MAX_CONNECTIONS {
-        let src = Ipv4Addr::new(127, 0, 0, 1 + (i / limits::MAX_CONNECTIONS_PER_IP) as u8);
+        let src = Ipv4Addr::new(127, 0, 0, 1 + (i % 4) as u8);
         let s = match i % 2 {
             0 => slow_body(src, addr, "/signin", &[FORM]).await,
             _ => slow_body(src, addr, "/api/control/session", &[AUTH, JSON]).await,
