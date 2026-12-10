@@ -471,17 +471,6 @@ async fn signal_task(tx: mpsc::Sender<&'static str>) {
     }
 }
 
-fn sleep_blocking_until_stop(ctx: &Ctx, d: Duration) -> bool {
-    let until = std::time::Instant::now() + d;
-    while std::time::Instant::now() < until {
-        if ctx.stopping() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    ctx.stopping()
-}
-
 #[cfg(test)]
 #[path = "tests/fs_network_facts.rs"]
 mod fs_network_facts;
