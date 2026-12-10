@@ -293,6 +293,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     }
     if cfg.intervals.host_s > 0 {
         tasks.spawn(supervise("host", ctx.clone(), host_loop));
+        tasks.spawn(supervise("counters", ctx.clone(), counters_task::counters_loop)); // task 0437 item 9: host lines too
     }
     if cfg.targets.isp_hop.is_none() && cfg.targets.isp_hop_auto {
         tasks.spawn(supervise("isp_discovery", ctx.clone(), isp_loop));
@@ -312,7 +313,6 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     tasks.spawn(supervise("heartbeat", ctx.clone(), heartbeat_loop));
     tasks.spawn(supervise("security", ctx.clone(), security_loop));
     tasks.spawn(supervise("rtnl", ctx.clone(), crate::rtnl_task::rtnl_loop));
-    tasks.spawn(supervise("counters", ctx.clone(), counters_task::counters_loop));
     tasks.spawn(supervise("lease", ctx.clone(), lease_loop));
     tasks.spawn(supervise("sentinels", ctx.clone(), crate::sentinels_task::sentinels_loop));
     if journal_wanted(cfg) {
