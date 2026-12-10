@@ -58,3 +58,7 @@ pub fn path_layers(b: &EvidenceBundle, paths: &[String]) -> Vec<PathLayer> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "layers_tests.rs"]
+mod tests;
