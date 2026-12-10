@@ -32,6 +32,14 @@ redaction prints addresses the trace calls not global. Kind: privacy. Model: Opu
   ISP hop, SSID, BSSID, router model or DNS server (`/api/status`, `/api/scan`, `/api/live`,
   events); a lease role `reserved`; one MAC-form rule in lw-sense; the lease test literal.
 
+- [x] Review r2 (2026-12-10) f1, f2, f3, f5: `/api/status` gives a guest `session.network` without
+  the gateway address and MAC, BSSIDs and ISP hop; roam, reconnect, Wi-Fi disconnect and
+  `network_info` events have no BSSID or gateway for a guest; a bundle names a DNS server that is
+  neither global nor of a LAN `reserved` (the lease role rule); a guest scan shows no empty label
+  or BSSID cell. Other routes (`/api/report`, `/api/sessions/{id}/summary`, `/api/support-report`,
+  `/api/compare`, evidence routes) and r2 f4: task 0491. This task covers only the routes named
+  here.
+
 ## Decisions (coordinator, owner may revert)
 
 - r1 f4: strip now. A guest gets no Wi-Fi `ssid`/`bssid`, scan SSIDs/BSSIDs, router `model` or
@@ -39,6 +47,9 @@ redaction prints addresses the trace calls not global. Kind: privacy. Model: Opu
 - r1 f5: a new lease role `reserved` (no address stored) for an address that is neither global
   nor of a LAN.
 - r1 f8: dropped (the guest copy and compare per envelope stays).
+- r2 f1, f2: strip now (as r1 f4). A guest gets no `gateway_ip`, `gateway_mac`, `bssids`,
+  `isp_hop` of the network fingerprint (the `subnet` stays) and no BSSID of a roam, reconnect or
+  Wi-Fi disconnect event.
 
 ## How to check
 

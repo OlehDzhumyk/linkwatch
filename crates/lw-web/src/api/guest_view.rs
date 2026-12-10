@@ -9,7 +9,8 @@
 //! of `/api/status`) its gateway address and MAC, BSSIDs and ISP hop (task 0486 r2 and r3, owner
 //! decision "strip now": they name the home, the ISP or the router).
 //! The owner keeps them (the ISP hop is shown to the owner already). Used by `/api/events`,
-//! `/api/sessions/{id}/events`, the `/api/live` feed, `/api/status` and `/api/scan`.
+//! `/api/sessions/{id}/events`, the `/api/live` feed, `/api/status` and `/api/scan`. The other
+//! routes (report, summary, support pack, compare, evidence) do not use it yet: task 0491.
 //!
 //! Every record type and event kind is named below, with no `_` arm (task 0486): a new kind does
 //! not compile until it is decided here.
