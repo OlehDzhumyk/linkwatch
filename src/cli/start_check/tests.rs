@@ -313,7 +313,8 @@ async fn a_new_check_is_a_run_of_its_own_after_the_run_that_goes_on() {
     let mut own = runner.new_check().start();
     // One poll takes the own run to its wait for the run that goes on: it claims no run (the
     // state that the web reads stays) and calls no check.
-    assert!(futures::poll!(&mut own).is_pending(), "the own run ended before the run that goes on");
+    let first = std::future::poll_fn(|cx| std::task::Poll::Ready(own.as_mut().poll(cx))).await;
+    assert!(first.is_pending(), "the own run ended before the run that goes on");
     assert!(!state.has_changed().unwrap(), "the own run claimed a run while the run before went on");
     assert_eq!(calls.load(Ordering::SeqCst), 1, "the own run waits for the run that goes on");
     release.send(()).unwrap();
