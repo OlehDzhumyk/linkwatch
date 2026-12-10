@@ -190,6 +190,7 @@ pub const CODES: &[&str] = &[
     "dns_router",
     "dns_router_or_upstream",
     "dns_provider",
+    "dns_provider_relay",
     "dns_all",
     "mixed",
     "single_clean",
