@@ -30,9 +30,9 @@ Open nits from reviews/2026-12-10-0480-claude-opus-5-5-r1.md, 0377 r1, 0261 r2, 
 
 Part A done on t3/w89-batch5: 0152 r4 f2 (self-test row), 0480 r1 f2 (fix and row), 0377 r1 f1
 (kept beside the UI test; reason in crates/lw-core/src/verdict/dbm.rs test comment).
+- [ ] 0403 r2 f4: the paths.rs:91 comment names the `speedtest_tests` and `verdict_input_tests` harnesses.
+- [ ] 0403 r2 f3: one on_time row feeds own bad ticks through `OnTimePath::feed` (a wiring check).
 
 ## How to check
 
 `ak check fast`; UI check and build; full CI.
-- [ ] 0403 r2 f4: the paths.rs:91 comment names the `speedtest_tests` and `verdict_input_tests` harnesses.
-- [ ] 0403 r2 f3: one on_time row feeds own bad ticks through `OnTimePath::feed` (a wiring check).

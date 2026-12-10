@@ -32,3 +32,7 @@ Open findings of reviews/2026-12-10-0226-claude-opus-5-5-r1.md (no must). Kind: 
 - [ ] f6: an "unreachable" answer from the target stops the walk.
 - [ ] f8: the trace gap uses a monotonic clock; a step back of the wall clock does not block traces.
 - [ ] f7: the 4 re-exports not related to evidence leave `model/evidence.rs`.
+
+## How to check
+
+`ak check fast`; full CI; `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh` (session rule change).
