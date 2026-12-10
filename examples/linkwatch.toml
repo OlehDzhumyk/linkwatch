@@ -47,6 +47,11 @@ dns_name = "example.com"
 # (gateway, internet, TCP, DNS AAAA); "off" sends no IPv6 packet. Results are
 # recorded only; no verdict uses them yet.
 # ipv6 = "auto"
+# IPv6 ICMP targets on the internet (ADR 0012): literal addresses, never names, so
+# a DNS64 answer cannot send a probe to a NAT64 prefix. These are the defaults.
+# internet6 = ["2606:4700:4700::1111", "2001:4860:4860::8888", "2620:fe::fe"]
+# TCP connect targets over IPv6, "[address]:port", with the same rules (defaults).
+# tcp6 = ["[2606:4700:4700::1111]:443", "[2001:4860:4860::8888]:443"]
 
 [intervals]
 # Probe tick in milliseconds (minimum 200).
