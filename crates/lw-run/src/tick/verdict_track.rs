@@ -25,6 +25,9 @@ pub(super) struct VerdictTrack {
     /// The start of the run of failing verdicts that shows now, across layer changes (task
     /// 0362); `None` while the verdict is not failing.
     bad_since: Option<chrono::DateTime<chrono::Utc>>,
+    /// A tick of the bad run that shows now had the host stall mark (task 0481 f1): the outage
+    /// mark is `host_stalled`, as the daily summary reads it. Cleared when the bad run ends.
+    stalled_in_outage: bool,
     hold: OverrunHold,
     /// The proof of the on-time ticks after a host stall (task 0371).
     proof: ProofGate,
@@ -55,6 +58,7 @@ impl VerdictTrack {
             live: LiveVerdict::new(Verdict::Unknown, false),
             since: now,
             bad_since: None,
+            stalled_in_outage: false,
             hold: OverrunHold::new(debounce_ticks),
             proof: ProofGate::new(debounce_ticks, min_outage_s),
             alert: OutageAlert::default(),
@@ -94,15 +98,17 @@ impl VerdictTrack {
         }
         self.live = v;
         self.bad_since = if v.failing() { Some(self.bad_since.unwrap_or(at)) } else { None };
+        self.stalled_in_outage = self.bad_since.is_some() && (self.stalled_in_outage || v.host_stalled);
         let gate = self.proof.gate(self.hold.alert_gate(), v.verdict);
         let (since, c) = (self.outage_since(), &self.canary);
-        // The mark of the outage: its readiness, a host alert near it, and the stall of the gate
-        // (the proof gate decides when a stall stops counting, task 0371). The one rule: lw-core.
+        // The mark of the outage: its readiness, a host alert near it, and a stall in the bad run
+        // (task 0481 f1: any stall in the outage, as `Facts::host_stalled` says; the proof gate
+        // decides only when the urgent alert may fire, task 0371). The one rule: lw-core.
         let outage = Facts {
             at: since,
             until: at,
             readiness: c.readiness,
-            host_stalled: gate == AlertGate::HostStalled,
+            host_stalled: self.stalled_in_outage || gate == AlertGate::HostStalled,
             host_alerts: &c.host_alerts,
         };
         let tick = canary_health::live(&Facts::tick(at, c.readiness, v.host_stalled, &c.host_alerts));
