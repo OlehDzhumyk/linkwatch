@@ -290,7 +290,7 @@ impl Writer {
             return Err(());
         }
         let path = self.dir.join(stream_file_name(stream, day));
-        let opened = claim_for_append(&path)
+        let opened = claim_for_append(&path, self.hooks.open_wait)
             .and_then(|c| c.ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "a compression of this file still runs")))
             .and_then(|claim| Ok((open_append(&path)?, claim)));
         match opened {

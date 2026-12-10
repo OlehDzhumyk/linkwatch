@@ -6,7 +6,7 @@ use axum::Router;
 use axum::body::{Body, Bytes, HttpBody};
 use hyper::body::{Frame, SizeHint};
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
@@ -66,15 +66,24 @@ async fn serve_conn(tcp: TcpStream, peer: SocketAddr, app: Router, mut stop: wat
     let _ = conn.await;
 }
 
-/// Open connections per peer IP. An IPv4-mapped IPv6 address counts as its IPv4 address, so a
-/// dual-stack listener does not give one host two shares.
+/// Open connections per peer ([`share_key`]).
 #[derive(Clone, Default)]
 struct PeerCounts(Arc<Mutex<HashMap<IpAddr, usize>>>);
 
+/// The peer of a share. An IPv4-mapped IPv6 address counts as its IPv4 address, so a dual-stack
+/// listener does not give one host two shares. A native IPv6 address counts by its network of
+/// [`limits::PEER_V6_PREFIX`] bits: one host can take many addresses of its /64.
+fn share_key(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & (u128::MAX << (128 - limits::PEER_V6_PREFIX)))),
+        v4 => v4,
+    }
+}
+
 impl PeerCounts {
-    /// A place for one more connection of `ip`; None when `ip` has its full share open.
+    /// A place for one more connection of `ip`; None when its peer has its full share open.
     fn take(&self, ip: IpAddr) -> Option<PeerShare> {
-        let ip = ip.to_canonical();
+        let ip = share_key(ip);
         let mut m = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let n = m.entry(ip).or_default();
         if *n >= limits::MAX_CONNECTIONS_PER_IP {
@@ -86,7 +95,7 @@ impl PeerCounts {
 
     #[cfg(test)]
     fn open(&self, ip: IpAddr) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&ip.to_canonical()).copied().unwrap_or(0)
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&share_key(ip)).copied().unwrap_or(0)
     }
 }
 
@@ -169,5 +178,25 @@ mod tests {
         held.clear();
         assert_eq!(peers.open(v4), 0);
         assert!(peers.0.lock().unwrap().is_empty(), "no entry stays for a peer with no connection");
+    }
+
+    /// Review 0501 f1: one host can take many addresses of its /64 (SLAAC temporary addresses), so
+    /// a native IPv6 peer counts by its /64. Two owner devices in one /64 still fit: each browser
+    /// opens at most 6 connections, and one of them also holds every live stream.
+    #[test]
+    fn an_ipv6_peer_counts_by_its_64() {
+        let peers = PeerCounts::default();
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let laptop: Vec<PeerShare> = (0..6 + crate::MAX_SSE).filter_map(|_| peers.take(ip("2001:db8:0:1::a"))).collect();
+        let phone: Vec<PeerShare> = (0..6).filter_map(|_| peers.take(ip("2001:db8:0:1::b"))).collect();
+        assert_eq!((laptop.len(), phone.len()), (6 + crate::MAX_SSE, 6), "two browsers of one /64 do not fit in its share");
+        let rest = limits::MAX_CONNECTIONS_PER_IP - laptop.len() - phone.len();
+        let temp: Vec<PeerShare> = (0..rest).filter_map(|i| peers.take(ip(&format!("2001:db8:0:1::{:x}", 0x100 + i)))).collect();
+        assert_eq!(temp.len(), rest);
+        assert!(peers.take(ip("2001:db8:0:1:ffff::1")).is_none(), "a new address of the same /64 gets a second share");
+        assert!(peers.take(ip("2001:db8:0:2::a")).is_some(), "another /64 has its own share");
+        assert!(peers.take(ip("::ffff:192.0.2.7")).is_some(), "an IPv4-mapped peer is not in an IPv6 /64");
+        drop((laptop, phone, temp));
+        assert!(peers.0.lock().unwrap().is_empty(), "no entry stays for a /64 with no connection");
     }
 }

@@ -6,11 +6,11 @@
 //! compression that goes on, nor remove it. The flock holds between stores of one process
 //! and between processes, and the kernel releases it when its process dies.
 
-use crate::limits::{CLAIM_POLL, OPEN_COMPRESS_WAIT};
+use crate::limits::CLAIM_POLL;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Held until dropped.
 pub(crate) type Claim = fd_lock::RwLock<File>;
@@ -21,10 +21,11 @@ pub(crate) fn claim(src: &Path) -> io::Result<Option<Claim>> {
 }
 
 /// Claims the day file `path` for appending; creates it when it is not there. Waits for a
-/// compression that runs on it, at most [`OPEN_COMPRESS_WAIT`]; `None` after that time. While the
-/// writer holds the claim, a compression of `path` leaves the file alone (`compress_claimed`).
-pub(crate) fn claim_for_append(path: &Path) -> io::Result<Option<Claim>> {
-    let until = Instant::now() + OPEN_COMPRESS_WAIT;
+/// compression that runs on it, at most `wait` (`limits::OPEN_COMPRESS_WAIT`); `None` after that
+/// time. While the writer holds the claim, a compression of `path` leaves the file alone
+/// (`compress_claimed`).
+pub(crate) fn claim_for_append(path: &Path, wait: Duration) -> io::Result<Option<Claim>> {
+    let until = Instant::now() + wait;
     loop {
         if let Some(c) = try_claim(OpenOptions::new().create(true).append(true).open(path)?)? {
             // The compression that held the lock removed this file: claim the new one.

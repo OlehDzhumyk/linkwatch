@@ -358,3 +358,29 @@ async fn the_allow_page_approves_view_only_by_default() {
     assert_eq!(v["access"].as_str(), Some("view"));
     assert!(get(addr, "/api/credentials", AUTH).await.1.contains("\"tablet\""));
 }
+
+/// Review 0494 r1 f1: the public sign-in paths answer the same for the owner cookie, a guest cookie
+/// and a stale cookie. A cookie there never counts as a token try (task 0494), so an answer that
+/// changed with the role would let a stranger test cookie guesses with no limit.
+#[tokio::test]
+async fn the_sign_in_paths_answer_the_same_for_owner_guest_and_stale_cookies() {
+    let dir = tempfile::tempdir().unwrap();
+    let (addr, _) = start(dir.path(), false).await;
+    let g = guest(addr, "guest-k7mq").await;
+    // One waiting browser: each answer shows its code, not a new one. The seconds left can change
+    // between two answers, so digits are not compared.
+    let (_, wait) = new_code(addr, "/signin", &[]).await;
+    let shape = |s: &str| s.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect::<String>();
+    let kept = |h: &str| ["location:", "set-cookie:", "content-type:"].iter().any(|k| h.starts_with(k));
+    for path in ["/signin", "/signin.css", "/signin.js", "/signin/pair/status", "/signin/pair/done"] {
+        let mut answers = Vec::new();
+        for value in [TOK, g.as_str(), "an-old-token-0123456789"] {
+            let c = format!("Cookie: linkwatch_pair={wait}; linkwatch_token={value}");
+            let (code, head, body) = req(addr, "GET", path, &[&c], "").await;
+            let head: Vec<&str> = head.lines().filter(|h| kept(h)).collect();
+            answers.push((code, head.join("\n"), shape(&body)));
+        }
+        assert_eq!(answers[1], answers[0], "{path}: a guest cookie and the owner cookie get other answers");
+        assert_eq!(answers[2], answers[0], "{path}: a stale cookie and the owner cookie get other answers");
+    }
+}

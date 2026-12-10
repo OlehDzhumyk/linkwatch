@@ -319,3 +319,59 @@ async fn fs_d07_a_record_stamped_before_the_return_goes_to_today() {
     let steps = notes(&dir).iter().filter(|n| n.starts_with("clock stepped back")).count();
     assert_eq!(steps, 1, "{:?}", notes(&dir));
 }
+
+/// Reads the feed until a `DroppedRecords` event arrives; gives its count.
+async fn wait_drop(feed: &mut broadcast::Receiver<Arc<Envelope>>) -> u64 {
+    loop {
+        let e = tokio::time::timeout(Duration::from_secs(5), feed.recv()).await.expect("no DroppedRecords").expect("feed closed");
+        if let Record::Event(EventKind::DroppedRecords { count }) = e.rec {
+            return count;
+        }
+    }
+}
+
+/// Review 0497 r3 f2: a gzip that takes longer than the wait of the writer (`open_wait`). The
+/// records of that file are lost, one `DroppedRecords` event gives their true count, and after the
+/// gzip a new plain file goes on next to the .gz.
+#[tokio::test]
+async fn fs_d07_a_gzip_longer_than_the_wait_counts_each_lost_record_once() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    let clock = TestClock::at(t(2026, 3, 1, 10, 0, 0));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live.clone(), hooks(clock.clone())).await.unwrap();
+    h.send(note("first run"));
+    wait_note(&mut feed, "first run").await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    clock.set(t(2026, 1, 30, 10, 0, 0)); // a past clock: the open queues the gzip of today's file
+    let (held_tx, mut held) = mpsc::unbounded_channel();
+    let (release, gate) = std::sync::mpsc::channel::<()>();
+    let compress = holding_compressor(held_tx, gate, Arc::new(AtomicUsize::new(0)));
+    let hk = Hooks { compress, open_wait: Duration::from_millis(200), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), held.recv()).await.expect("no gzip at open");
+
+    clock.set(t(2026, 3, 1, 10, 0, 30)); // NTP corrects the clock; the gzip of today goes on
+    h.send(note("lost 1"));
+    let first = wait_note(&mut feed, "lost 1").await;
+    h.send(note("lost 2"));
+    let second = wait_note(&mut feed, "lost 2").await;
+    drop(release);
+    // After the backoff of the failed open, the writer reports the loss in a new plain file.
+    let count = wait_drop(&mut feed).await;
+    h.send(note("later"));
+    let last = wait_note(&mut feed, "later").await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    let on_disk = all_seqs(&dir);
+    let lost: Vec<u64> = (0..=last).filter(|s| !on_disk.contains(s)).collect();
+    assert_eq!(lost, [first, second], "the lost records are not the ones sent during the gzip");
+    assert_eq!(count, lost.len() as u64, "the DroppedRecords count is not the true count");
+    let drops = read::iter(&dir, Stream::Events).filter(|e| matches!(e.rec, Record::Event(EventKind::DroppedRecords { .. }))).count();
+    assert_eq!(drops, 1, "the loss is not reported once");
+    let plain = dir.join("events-20260301.jsonl");
+    assert!(compress::gz_path(&plain).exists(), "the gzip of today's file did not end");
+    assert!(fs::read_to_string(&plain).unwrap_or_default().contains("later"), "no new plain file next to the .gz");
+}

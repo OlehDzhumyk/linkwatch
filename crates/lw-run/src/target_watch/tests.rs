@@ -146,10 +146,14 @@ fn the_dhcp_check_runs_on_the_lan_of_the_session_target_only() {
     const MAC_C: &str = "02:00:00:00:00:03";
     // A path with no gateway at all: no IP and no MAC, only a subnet (f3).
     let no_gw = PathTarget { gateway_ip: None, gateway_mac: None, ..target("eth1", IfaceRole::Ethernet, None, None) };
+    let no_gw_other_lan = PathTarget { subnet: Some("198.51.100.0/24".into()), ..no_gw.clone() };
+    // A Wi-Fi path whose SSID is never read (review 0498 r2 f2): the subnet rule alone.
+    let no_ssid = target("wlan1", IfaceRole::Wifi, None, Some(MAC_A));
+    let rogue_no_ssid = PathTarget { gateway_ip: "192.0.2.99".parse().ok(), gateway_mac: Some(MAC_C.into()), ..no_ssid.clone() };
     let mut targets = start_a();
-    targets.push(no_gw.clone());
+    targets.extend([no_gw.clone(), no_ssid.clone()]);
     let w = TargetWatch::new(targets);
-    let rows: [(&str, Observation, bool); 10] = [
+    let rows: [(&str, Observation, bool); 13] = [
         ("same network", on_a("eth0"), true),
         ("rogue gateway on the same subnet (f1)", gw("eth0", "192.0.2.99", Some(MAC_C), "192.0.2.0/24"), true),
         ("rogue gateway on the same subnet and SSID", read("wlo1", "TestNet", "192.0.2.99", Some(MAC_C), "192.0.2.0/24"), true),
@@ -158,6 +162,9 @@ fn the_dhcp_check_runs_on_the_lan_of_the_session_target_only() {
         ("another network", on_b("eth0"), false),
         ("path down", down("eth0"), false),
         ("no gateway on the target and on the read (f3)", no_gw, true),
+        ("no gateway on both sides, another subnet (r2 f1)", no_gw_other_lan, false),
+        ("Wi-Fi with no SSID: rogue gateway on the same subnet (r2 f2)", rogue_no_ssid.clone(), true),
+        ("Wi-Fi with no SSID: another subnet", PathTarget { subnet: Some("198.51.100.0/24".into()), ..rogue_no_ssid }, false),
         ("no gateway on the target, a gateway on the read", gw("eth1", "192.0.2.1", Some(MAC_A), "192.0.2.0/24"), false),
         ("a path not in the targets yet", on_a("eth9"), false),
     ];

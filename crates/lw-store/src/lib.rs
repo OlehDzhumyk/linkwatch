@@ -103,6 +103,8 @@ pub(crate) struct Hooks {
     pub compress: CompressFn,
     /// How long `close` waits for the compression that runs (`limits::CLOSE_COMPRESS_WAIT`).
     pub close_wait: Duration,
+    /// How long the writer waits for a compression of a file it opens (`OPEN_COMPRESS_WAIT`).
+    pub open_wait: Duration,
     pub retention: retention::Hooks,
 }
 
@@ -114,6 +116,7 @@ impl Default for Hooks {
             disk_check_every: Duration::from_secs(10),
             compress: Arc::new(compress::compress_file),
             close_wait: limits::CLOSE_COMPRESS_WAIT,
+            open_wait: limits::OPEN_COMPRESS_WAIT,
             retention: retention::Hooks::default(),
         }
     }
@@ -124,7 +127,7 @@ impl Default for Hooks {
 pub struct OpenInfo {
     /// Seconds since a previous run of this session stopped: since the later of its last heartbeat
     /// and the line with the highest `seq` of its stream files (a heartbeat comes only every
-    /// `heartbeat_s`, task 0331). `None` for a new session.
+    /// `heartbeat_s`, task 0331). `None` for a new session; 0 when the clock is behind that time.
     pub gap_s: Option<f64>,
     /// Boot id stored in that heartbeat.
     pub prev_boot_id: Option<String>,
@@ -210,7 +213,7 @@ pub(crate) async fn open_with(
     sink: impl Sink,
     hooks: Hooks,
 ) -> anyhow::Result<(StoreHandle, OpenInfo)> {
-    validate_session_name(&meta.session)?;
+    meta::validate_session_name(&meta.session)?;
     let data_dir = data_dir.to_path_buf();
     let clock = hooks.clock.clone();
     let prep_clock = clock.clone();
@@ -258,17 +261,6 @@ struct Prepared {
     old_files: Vec<PathBuf>,
 }
 
-fn validate_session_name(s: &str) -> anyhow::Result<()> {
-    anyhow::ensure!(
-        !s.is_empty()
-            && s.len() <= 128
-            && !s.starts_with('.')
-            && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')),
-        "invalid session name {s:?}: use letters, digits, '-', '_' or '.'"
-    );
-    Ok(())
-}
-
 /// Blocking part of `open`.
 fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Result<Prepared> {
     fs::create_dir_all(data_dir).map_err(|e| anyhow::anyhow!("cannot create data dir {}: {e}", data_dir.display()))?;
@@ -288,7 +280,7 @@ fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Re
     let hb = recover::latest_heartbeat(&session_dir);
     let stopped = hb.as_ref().map(|h| h.ts).max(rec.last_ts);
     let info = OpenInfo {
-        gap_s: stopped.map(|t| (now - t).num_milliseconds() as f64 / 1000.0),
+        gap_s: stopped.map(|t| ((now - t).num_milliseconds() as f64 / 1000.0).max(0.0)),
         prev_boot_id: hb.map(|h| h.boot_id),
         next_seq: rec.next_seq,
     };
