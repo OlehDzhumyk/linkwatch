@@ -5,6 +5,13 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Path trace and Path MTU collection (task 0226, docs/design/path-trace.md):** at evidence level
+  `deep` only, a low-rate per-hop ICMP trace runs on an outage beyond the router (3 ticks; at most
+  1 per 300 s and 96 per UTC day per path, 36 packets and 5 s per trace), plus a baseline trace
+  per hour, and a raw Path MTU probe (sizes 1500 to 1280, DF, at most 18 packets) after `deep`
+  starts and after a link change. New session events `path_trace` and `pmtu`; hop addresses are
+  kept only for the ISP hop and public hops, and the bundle keeps public hops only as `pubN`. No
+  analysis, no API type and no surface change.
 - **Live canary mark in the web UI (task 0461 UI):** the Now view has one line of the live canary
   mark (`StatusResponse.canary`), EN and UK; no mark (an older server, or the start check has not
   ended) and stale data show no line. An outage alert row in the event list adds its mark (for a

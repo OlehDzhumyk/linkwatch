@@ -1,11 +1,11 @@
 ---
 id: 0226
 title: N8: ICMP path diagnostics: low-rate per-hop trace on an incident, Path MTU and MTU black hole
-status: todo
+status: done
 priority: p2
 size: l
 depends: 0235, 0431
-branch:
+branch: t3/w90-0226
 ---
 
 ## Why
