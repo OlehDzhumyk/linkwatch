@@ -126,6 +126,7 @@ mod tests {
 
     fn s(gw: Option<f64>) -> Sample {
         Sample {
+            v6: Default::default(),
             iface: "x".into(),
             role: IfaceRole::Ethernet,
             link: LinkState::default(),

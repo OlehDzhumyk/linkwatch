@@ -70,6 +70,7 @@ mod tests {
     fn sample(iface: &str, role: IfaceRole, state: PathState) -> Sample {
         let bad = classify::is_bad(state);
         Sample {
+            v6: Default::default(),
             iface: iface.into(),
             role,
             link: LinkState { present: true, up: true, carrier: true, ..LinkState::default() },

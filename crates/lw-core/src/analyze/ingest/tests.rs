@@ -8,6 +8,7 @@ fn at(s: i64) -> DateTime<Utc> {
 
 fn sample(iface: &str, state: PathState) -> Sample {
     Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role: if iface.starts_with('w') { IfaceRole::Wifi } else { IfaceRole::Ethernet },
         link: LinkState { carrier: true, ..LinkState::default() },

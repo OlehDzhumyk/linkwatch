@@ -89,6 +89,7 @@ mod tests {
 
     fn link_ok() -> LinkState {
         LinkState {
+            v6: Default::default(),
             present: true,
             up: true,
             carrier: true,
@@ -104,6 +105,7 @@ mod tests {
     fn env(n: u64, gw: Option<bool>, isp: Option<bool>, net: u8, recorded: PathState) -> Envelope {
         let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
         let s = Sample {
+            v6: Default::default(),
             iface: "eth0".into(),
             role: IfaceRole::Ethernet,
             link: link_ok(),

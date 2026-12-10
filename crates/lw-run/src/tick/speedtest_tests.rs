@@ -10,9 +10,11 @@ use crate::model::{Envelope, LinkState, MultiResult, ProbeResult, Record};
 pub(super) fn sample(iface: &str, role: IfaceRole, net: bool) -> Sample {
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState {
+            v6: Default::default(),
             present: true,
             up: true,
             carrier: true,

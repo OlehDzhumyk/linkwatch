@@ -125,6 +125,7 @@ mod tests {
 
     fn sample(run: &str, sec: i64, isp_ok: Option<bool>) -> Envelope {
         let s = Sample {
+            v6: Default::default(),
             iface: "eth0".into(),
             role: IfaceRole::Ethernet,
             link: LinkState { present: true, up: true, carrier: true, ..Default::default() },

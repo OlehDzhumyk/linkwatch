@@ -104,6 +104,7 @@ fn sample(state: PathState) -> Record {
 fn sample_on(iface: &str, role: IfaceRole, state: PathState) -> Record {
     let bad = state == PathState::LanDown;
     Record::Sample(Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState::default(),

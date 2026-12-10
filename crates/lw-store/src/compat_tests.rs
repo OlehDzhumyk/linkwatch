@@ -13,10 +13,11 @@ use crate::recover::Heartbeat;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
 const SNAPSHOT: &str = include_str!("../../../testdata/compat/session-fields.txt");
 const IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
+const IP6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
 
 fn at() -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000, 0).unwrap_or_default()
@@ -35,7 +36,18 @@ fn multi() -> MultiResult {
 }
 
 fn link() -> LinkState {
-    LinkState { present: true, up: true, carrier: true, ipv4: Some(IP), prefix_len: Some(24), gateway: Some(IP), rx_bytes: 1, tx_bytes: 1 }
+    let v6 = Link6 { ipv6: Some(IP6), ipv6_dad_failed: true, gateway6: Some(IP6) };
+    LinkState {
+        present: true,
+        up: true,
+        carrier: true,
+        ipv4: Some(IP),
+        prefix_len: Some(24),
+        gateway: Some(IP),
+        rx_bytes: 1,
+        tx_bytes: 1,
+        v6,
+    }
 }
 
 fn fingerprint() -> NetworkFingerprint {
@@ -44,6 +56,7 @@ fn fingerprint() -> NetworkFingerprint {
 
 fn sample() -> Sample {
     Sample {
+        v6: Sample6 { gw6: Some(probe()), net6: Some(multi()), tcp6: Some(multi()), dns6: Some(probe()), state6: Some(PathState::Ok) },
         iface: text(),
         role: IfaceRole::Wifi,
         link: link(),

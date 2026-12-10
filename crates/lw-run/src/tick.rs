@@ -255,6 +255,7 @@ pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick)
     let t = &cfg.targets;
     let usable = link.present && link.up && link.carrier && link.ipv4.is_some();
     let s = Sample {
+        v6: Default::default(),
         iface: iface.clone(),
         role,
         link: link.clone(),
@@ -363,6 +364,7 @@ mod probed_tests {
 
     pub(super) fn empty_sample() -> Sample {
         Sample {
+            v6: Default::default(),
             iface: "wlo1".into(),
             role: IfaceRole::Wifi,
             link: LinkState::default(),

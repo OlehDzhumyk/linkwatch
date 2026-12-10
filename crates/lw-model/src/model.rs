@@ -64,6 +64,9 @@ pub struct LinkState {
     pub gateway: Option<Ipv4Addr>,
     pub rx_bytes: u64,
     pub tx_bytes: u64,
+    /// IPv6 address, DAD failure and IPv6 gateway (ADR 0012, task 0462); flattened.
+    #[serde(flatten)]
+    pub v6: Link6,
 }
 
 /// Classified state of one interface path at one moment.
@@ -192,6 +195,9 @@ pub struct Sample {
     /// at a low byte rate (torrent/DHT, sync clients).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pkt_delta: Option<u64>,
+    /// The IPv6 results of this tick (ADR 0012, task 0462); flattened, collect only.
+    #[serde(flatten)]
+    pub v6: Sample6,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -475,7 +481,9 @@ mod target;
 pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEvent, UeventSubsystem};
 pub use target::{NetworkChange, NetworkFingerprint, PathTarget, TargetMatch, TargetStep};
 mod evidence;
+pub(crate) mod ipv6_fields;
 pub(crate) mod ipv6_mode;
+pub use ipv6_fields::{Link6, Sample6};
 pub(crate) mod log_fact;
 pub use evidence::*;
 pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};

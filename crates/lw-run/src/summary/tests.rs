@@ -36,6 +36,7 @@ fn sample(iface: &str, role: IfaceRole, p: Probe, at: DateTime<Utc>) -> Sample {
     let up = p == Probe::Up;
     let gw = linked.then(|| ProbeResult::ok(2.0));
     Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState {

@@ -44,6 +44,7 @@ mod tests {
     fn sample(sec: i64, written: i64) -> Envelope {
         let mut e = note(written);
         let s = crate::model::Sample {
+            v6: Default::default(),
             iface: format!("s{sec}"),
             role: crate::model::IfaceRole::Ethernet,
             link: Default::default(),

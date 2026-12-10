@@ -71,6 +71,7 @@ fn write_old_session(data_dir: &std::path::Path) {
         ts: old_t,
         mono_ns: 0,
         rec: Record::Sample(crate::model::Sample {
+            v6: Default::default(),
             iface: "wlo1".into(),
             role: crate::model::IfaceRole::Wifi,
             link: crate::model::LinkState::default(),
@@ -144,6 +145,7 @@ async fn old_session_minutes_still_readable() {
 /// A samples line of `wlo1` at `ts`.
 fn sample_line(seq: u64, ts: chrono::DateTime<chrono::Utc>) -> String {
     let rec = Record::Sample(crate::model::Sample {
+        v6: Default::default(),
         iface: "wlo1".into(),
         role: crate::model::IfaceRole::Wifi,
         link: crate::model::LinkState::default(),

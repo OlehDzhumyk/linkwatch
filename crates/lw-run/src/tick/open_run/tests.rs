@@ -34,6 +34,7 @@ struct Path {
 fn live(name: &str, p: &Path, since: T) -> P {
     let link = LinkState { present: p.present, up: p.present, carrier: p.carrier, ..LinkState::default() };
     let s = Sample {
+        v6: Default::default(),
         iface: name.into(),
         role: p.role,
         link,
@@ -176,6 +177,7 @@ fn measured(role: IfaceRole, net: Net, at: T) -> Sample {
     let gw = carrier.then(|| if net == Net::Lan { ProbeResult::fail("timeout") } else { ProbeResult::ok(2.0) });
     let ok = if net == Net::Ok { 3 } else { 0 };
     Sample {
+        v6: Default::default(),
         iface: if role == IfaceRole::Wifi { "wlo1" } else { "eth0" }.into(),
         role,
         link,

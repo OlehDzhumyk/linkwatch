@@ -22,6 +22,7 @@ fn query(class: Option<DnsClass>, ok: bool, router_used: Option<bool>) -> Sample
 
 fn sample(class: Option<DnsClass>, ok: bool) -> Sample {
     Sample {
+        v6: Default::default(),
         iface: "wlo1".into(),
         role: IfaceRole::Wifi,
         link: LinkState { carrier: true, ..LinkState::default() },

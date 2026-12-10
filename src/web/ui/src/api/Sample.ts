@@ -57,4 +57,25 @@ freq_mhz?: number,
  * Packets (rx + tx) since the previous sample: many small packets load Wi-Fi airtime even
  * at a low byte rate (torrent/DHT, sync clients).
  */
-pkt_delta?: number, };
+pkt_delta?: number, 
+/**
+ * ICMPv6 echo to `link.gateway6`; `rtt_ms` in ms, as `gw`.
+ */
+gw6?: ProbeResult, 
+/**
+ * ICMPv6 echo to the IPv6 internet targets (`[targets] internet6`), as `net`.
+ */
+net6?: MultiResult, 
+/**
+ * TCP connect over IPv6 (`[targets] tcp6`), as `tcp`.
+ */
+tcp6?: MultiResult, 
+/**
+ * AAAA query over IPv6 transport; `ok` for NOERROR and NXDOMAIN, as `dns`. Its `server` stays
+ * empty: the field is `Ipv4Addr` (ADR 0012 rule 2), so the IPv6 resolver is not stored.
+ */
+dns6?: ProbeResult, 
+/**
+ * The IPv6 state of the path in this tick (ADR 0012 rule 3), with the variants of `state`.
+ */
+state6?: PathState, };

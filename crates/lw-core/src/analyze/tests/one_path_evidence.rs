@@ -21,6 +21,7 @@ const FINE: Tick = Tick { gw: true, isp: true, net: true };
 
 fn sample(t: Tick) -> Sample {
     let link = LinkState {
+        v6: Default::default(),
         present: true,
         up: true,
         carrier: true,
@@ -32,6 +33,7 @@ fn sample(t: Tick) -> Sample {
     };
     let probe = |ok: bool, rtt: f64| if ok { ProbeResult::ok(rtt) } else { ProbeResult::fail("timeout") };
     Sample {
+        v6: Default::default(),
         iface: "wlo1".into(),
         role: IfaceRole::Wifi,
         link,

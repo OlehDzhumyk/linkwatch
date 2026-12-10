@@ -19,4 +19,17 @@ carrier: boolean, ipv4?: string, prefix_len?: number,
 /**
  * Default gateway reachable through this interface, if any.
  */
-gateway?: string, rx_bytes: number, tx_bytes: number, };
+gateway?: string, rx_bytes: number, tx_bytes: number, 
+/**
+ * The global address used for the probes (not tentative, not `dadfailed`, not deprecated).
+ */
+ipv6?: string, 
+/**
+ * The monitor's own global address failed duplicate address detection (`IFA_F_DADFAILED`):
+ * an observer fault, never "no IPv6 here" (ADR 0012 rule 7).
+ */
+ipv6_dad_failed?: boolean, 
+/**
+ * Next hop of the IPv6 default route of this interface, usually `fe80::/10`.
+ */
+gateway6?: string, };

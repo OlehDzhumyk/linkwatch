@@ -90,9 +90,11 @@ pub(super) fn sample(iface: &str, role: IfaceRole, t: Letter) -> Sample {
     let up = t.up(role);
     let probe = if up || t == Letter::UpDead { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState {
+            v6: Default::default(),
             present: true,
             up: true,
             carrier: true,

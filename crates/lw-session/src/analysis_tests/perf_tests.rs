@@ -15,6 +15,7 @@ fn env(ts: DateTime<Utc>, rec: Record) -> Envelope {
 fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
     let bad = matches!(state, PathState::LanDown | PathState::IspDown);
     Record::Sample(Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState::default(),

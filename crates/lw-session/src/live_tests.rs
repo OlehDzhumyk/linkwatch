@@ -140,6 +140,7 @@ const TICK_S: i64 = 30;
 fn sample(iface: &str, role: IfaceRole, state: PathState, rtt: f64) -> Record {
     let bad = matches!(state, PathState::LanDown | PathState::IspDown);
     Record::Sample(Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState {

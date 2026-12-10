@@ -12,6 +12,7 @@ fn t0() -> chrono::DateTime<chrono::Utc> {
 }
 fn link_ok() -> LinkState {
     LinkState {
+        v6: Default::default(),
         present: true,
         up: true,
         carrier: true,
@@ -24,6 +25,7 @@ fn link_ok() -> LinkState {
 }
 fn sample(gw: bool, isp: bool, net: u8) -> Sample {
     Sample {
+        v6: Default::default(),
         iface: "wlo1".into(),
         role: IfaceRole::Wifi,
         link: link_ok(),

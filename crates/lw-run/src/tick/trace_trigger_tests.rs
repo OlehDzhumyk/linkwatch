@@ -17,6 +17,7 @@ fn m(s: i64) -> Duration {
 
 fn link(gw: [u8; 4]) -> LinkState {
     LinkState {
+        v6: Default::default(),
         present: true,
         up: true,
         carrier: true,

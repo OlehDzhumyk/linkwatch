@@ -35,6 +35,7 @@ pub fn read(iface: &str) -> LinkState {
         None => (None, None),
     };
     LinkState {
+        v6: Default::default(),
         present: true,
         up,
         carrier,

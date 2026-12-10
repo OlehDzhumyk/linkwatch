@@ -15,6 +15,7 @@ pub(super) fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, sta
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     let role = if iface == "eth0" { IfaceRole::Ethernet } else { IfaceRole::Wifi };
     let s = Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState {
