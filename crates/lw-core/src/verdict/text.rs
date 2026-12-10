@@ -7,6 +7,7 @@
 
 use super::Headline;
 use super::evidence::EVERY_POINT_BUSY;
+use super::single::ADVICE_SECOND_PATH;
 
 /// The language of a headline sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -49,11 +50,10 @@ pub fn localized(lang: Lang, h: &Headline) -> String {
         "dns_provider" => "IP-перевірки працювали, але DNS-сервери провайдера не відповідали, хоча публічні DNS-сервери відповідали.".into(),
         "dns_all" => "IP-перевірки працювали, але жоден DNS-сервер не відповідав — DNS-запити, можливо, блокуються дорогою.".into(),
         "mixed" => "Шляхи одночасно обривалися в різних місцях — дивіться інциденти кожного шляху.".into(),
-        "single_load" => format!(
-            "Вимірюється один шлях: обривів не було, крім {} під час нашого тесту швидкості. Додайте кабель, щоб відрізнити Wi-Fi від лінії.",
-            arg("n")
-        ),
-        "single_clean" => "Вимірюється один шлях, і він чистий. Додайте кабель, щоб відрізнити Wi-Fi від лінії.".into(),
+        "single_load" => {
+            format!("Вимірюється один шлях: обривів не було, крім {} під час нашого тесту швидкості. {}", arg("n"), single_advice_uk(h))
+        }
+        "single_clean" => format!("Вимірюється один шлях, і він чистий. {}", single_advice_uk(h)),
         "single_health" => format!("{} Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", health()),
         "single_health_no_link" => format!(
             "{} {} жодного разу не мав з'єднання: під'єднайте кабель, щоб відрізнити Wi-Fi від лінії.",
@@ -100,6 +100,16 @@ fn evidence_uk(h: &Headline) -> Option<String> {
         "."
     };
     Some(format!("{text}{end}"))
+}
+
+/// The advice of a clean single path, in Ukrainian, by its `advice` arg (`single.rs`): a cable
+/// only beside a Wi-Fi path or one of unknown role (task 0294).
+fn single_advice_uk(h: &Headline) -> &'static str {
+    if h.args.get("advice").map(String::as_str) == Some(ADVICE_SECOND_PATH) {
+        "Додайте другий шлях, щоб відрізнити несправність цього шляху від лінії."
+    } else {
+        "Додайте кабель, щоб відрізнити Wi-Fi від лінії."
+    }
 }
 
 /// The health of the one measured path, in Ukrainian, as `vc.single_health*` in `locale_uk.ts`:

@@ -254,6 +254,28 @@ fn a_single_path_with_only_speed_test_drops_names_them() {
 }
 
 #[test]
+fn a_clean_single_cable_path_never_advises_a_cable_in_the_pack() {
+    // Task 0294: one Ethernet path, clean or with speed-test drops only. The pack and its
+    // Markdown carry the web headline in both languages; only a Wi-Fi path gets the cable advice.
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    for (name, role) in [("eth0", IfaceRole::Ethernet), ("wlo1", IfaceRole::Wifi)] {
+        let load = mk_ep(name, role, t0 + Duration::hours(1), 6, PathState::WanDown, Verdict::SinglePath, IncidentOrigin::Network, true);
+        for episodes in [vec![], vec![load]] {
+            let sv = mk_session("s1", "kitchen", None, 8.0, vec![mk_iface(name, role, 100.0, 0, None, None)], episodes);
+            for lang in [SupportLang::En, SupportLang::Uk] {
+                let (web, pack) = pack_and_web(std::slice::from_ref(&sv), lang);
+                assert!(matches!(web.code, "single_clean" | "single_load"), "{name}: {}", web.code);
+                assert_eq!(pack.verdict_headline, i18n::headline_text(lang, &web));
+                assert!(render_markdown(&pack).contains(&pack.verdict_headline), "{name}: no headline in the Markdown");
+                let h = pack.verdict_headline.to_lowercase();
+                let cable = h.contains("cable") || h.contains("ethernet") || h.contains("кабель");
+                assert_eq!(cable, role == IfaceRole::Wifi, "{name} {lang:?}: {h}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_line_outage_of_one_path_does_not_say_every_path_and_keeps_the_router_caveat() {
     // Task 0299/0300 (ADR 0010): one Wi-Fi path named the line from its own evidence.
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();

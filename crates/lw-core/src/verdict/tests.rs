@@ -12,6 +12,7 @@ mod live_dhcp;
 mod live_host_stall;
 mod nothing_measured;
 mod printed_dbm;
+mod single_advice;
 
 fn t0() -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000, 0).unwrap()
@@ -296,10 +297,10 @@ fn layer_causes_name_their_code() {
 
 #[test]
 fn single_path_clean() {
-    let r = report(vec![iface(IfaceRole::Ethernet, None)], vec![], 0, 0);
+    let r = report(vec![iface(IfaceRole::Wifi, None)], vec![], 0, 0);
     let h = headline(&r, None);
     assert_eq!(h.verdict, Some(Verdict::SinglePath));
-    check(&h, "single_clean", &[], "Monitoring a single path cleanly (connect Ethernet alongside Wi-Fi to isolate Wi-Fi vs ISP faults).");
+    assert_eq!((h.code, h.args["advice"].as_str()), ("single_clean", "cable"), "full texts: tests/single_advice.rs");
     // Task 0420: a live single path that fails now, with no network incident in the report, is
     // never "clean"; the same words with no report facts at all (the alert).
     let failing = "The one measured path is failing now; with one path the failing layer cannot be named. Add a second path to tell Wi-Fi from the line.";

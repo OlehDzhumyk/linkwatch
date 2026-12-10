@@ -535,6 +535,12 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **One clean path advises by its role (task 0294):** `single_clean` and `single_load` no longer
+  say "connect Ethernet" when the one measured path is Ethernet (or another non-Wi-Fi role). That
+  path gets "add a second path to tell a fault of this path from the line" (EN, UK); a Wi-Fi path
+  or one of unknown role keeps the cable advice. The headline has a new arg `advice`
+  (`cable` | `second_path`); the codes do not change. The support pack, its Markdown and the web
+  page follow.
 - **Review follow-ups of 0261, 0476, 0152 and 0477 (task 0478):** the one-path router caveat in
   an incident row of the support pack no longer takes one of the 3 evidence details (a third
   context message or a DOCSIS note was dropped). A right token on `/pair` keeps `lang` in the
