@@ -48,6 +48,9 @@ struct RunFacts {
     /// near the start of the run, and the run is not longer than its recovery
     /// ([`DriverReset::explains_run`], task 0502).
     host_fault: bool,
+    /// A driver reset near the start of the run explained it, but the run is now longer than its
+    /// recovery: the report counts the whole run for the network (task 0505, review 0502 r1 f1).
+    reset_outlived: bool,
 }
 
 /// The origin of the run of a path with the facts `f` under the live verdict `v`; `None` while the
@@ -124,7 +127,9 @@ fn facts_of(
     // The run so far, as the report counts an episode: to the end of this tick.
     let run_s = |start: At| (at - start).num_milliseconds() as f64 / 1000.0 + cfg.tick_s;
     let reset = reset_of(mem, start, il.open_run.is_some(), events, &il.name)
-        .is_some_and(|(start, (t, cause))| DriverReset::seen_at(t, cause, start).explains_run(cfg.tick_s, run_s(start)));
+        .map(|(start, (t, cause))| (DriverReset::seen_at(t, cause, start), start));
+    let near = reset.is_some_and(|(r, _)| r.is_near_start(cfg.tick_s));
+    let reset = reset.is_some_and(|(r, start)| r.explains_run(cfg.tick_s, run_s(start)));
     let in_verdict = classify::takes_part_in_verdict(s.role, s.link.carrier, mem.carrier_seen, at);
     Some(RunFacts {
         bad: il.state.is_some_and(classify::is_bad),
@@ -132,12 +137,15 @@ fn facts_of(
         own_load: s.speedtest_active || s.scan_active,
         // An adapter that is absent and out of the verdict is only a path that takes no part.
         host_fault: reset && (s.link.present || in_verdict),
+        reset_outlived: near && !reset,
     })
 }
 
 /// Sets the open run of one path after the tick at `at`, with the classifier's outage run
 /// `outage`. The open run opens when the debounced state turns bad, at [`shown_since`]; a change
-/// of origin starts it again at `at`. It stays open, with its origin, while its outage run is open,
+/// of origin starts it again at `at`, except when the run outlived the recovery after its driver
+/// reset: the network run then shows the start of the run, as the report episode ([`keeps_start`]).
+/// It stays open, with its origin, while its outage run is open,
 /// so it ends where the report closes the episode (task 0402 r2 f3). Keeps the carrier memory of
 /// the path, as `note_link` does for the verdict.
 fn step(
@@ -163,9 +171,19 @@ fn step(
         return;
     }
     let start = run_start(il, outage, at);
-    let origin = facts_of(il, mem, start, events, cfg, at).and_then(|f| origin_of(f, v));
-    let since = if il.open_run.is_none() { shown_since(outage, start, at) } else { at };
+    let facts = facts_of(il, mem, start, events, cfg, at);
+    let origin = facts.and_then(|f| origin_of(f, v));
+    let new_run = il.open_run.is_none() || keeps_start(il.open_run, facts, origin);
+    let since = if new_run { shown_since(outage, start, at) } else { at };
     il.open_run = OpenRun::next(il.open_run, origin, since);
+}
+
+/// The open run `prev` was the observer's only for the driver reset at its start, and the run has
+/// outlived the recovery after it: the network run that follows keeps the start of the run, so the
+/// live run and the report episode start at the same tick (task 0505, review 0502 r1 f1).
+fn keeps_start(prev: Option<OpenRun>, facts: Option<RunFacts>, origin: Option<RunOrigin>) -> bool {
+    let was_observer = prev.is_some_and(|r| r.origin == RunOrigin::Observer);
+    was_observer && facts.is_some_and(|f| f.reset_outlived) && origin == Some(RunOrigin::Network)
 }
 
 /// Writes the open run of every path after the verdict of the tick at `at` is public. Reads the
