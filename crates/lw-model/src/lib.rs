@@ -16,7 +16,7 @@ pub mod stored_line;
 
 pub use classify_cfg::Classify;
 pub use dns_class::{ClassTally, DnsAnswer, DnsClass, DnsClassCounts};
-pub use iface_alias::{iface_alias, mac_form_prefix};
+pub use iface_alias::{alias_mac_names, iface_alias, mac_form_prefix};
 pub use ipv4_scope::Ipv4Scope;
 pub use live_verdict::LiveVerdict;
 pub use model::*;

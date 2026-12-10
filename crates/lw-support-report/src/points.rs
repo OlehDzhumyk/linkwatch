@@ -4,6 +4,7 @@
 use super::{SupportInput, SupportLang, i18n, redact::Redactor};
 use crate::analyze::{Coverage, IfaceReport, Report};
 use crate::compare::{CompareReport, SessionRow};
+use crate::model::iface_alias;
 use crate::session::SessionResult;
 use crate::site::{RfPathEstimate, Site};
 use lw_core::pack_rules::{PointStatus, point_status};
@@ -59,7 +60,8 @@ fn point_row(label: String, row: &SessionRow, coverage: Option<Coverage>, lang: 
     }
     SupportPointRow {
         label,
-        iface: row.iface.clone(),
+        // A name made from a MAC leaves the host as its kind (ADR 0018 D5, task 0490).
+        iface: iface_alias(&row.iface).into_owned(),
         bands: row.bands.clone(),
         hours: known(row.hours),
         availability_pct: known(row.availability_pct),

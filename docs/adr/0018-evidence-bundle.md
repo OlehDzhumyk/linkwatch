@@ -204,7 +204,11 @@ nothing that redactor masks.
    from the stored samples of the head window, and from the head samples (the alias) only when
    retention removed those day files. The cut aggregates hold the alias too. A reader (the layer
    per path, the pack incident match) compares names by alias. A push (`lw-notify` `redact`)
-   uses the same function for the title and the body; support pack rows: task 0490.
+   uses the same function for the title and the body. The support pack (task 0490) uses it for
+   the incident, point, coverage and evidence rows. One text pass (`lw_model::alias_mac_names`,
+   each run of letters and digits) gives the alias in the headline, the findings, the incident
+   details and all other free text of the pack, at each redaction level (`none` too). The
+   `admin` pack holds each bundle as written (D6).
 
 ### D6. Readers
 

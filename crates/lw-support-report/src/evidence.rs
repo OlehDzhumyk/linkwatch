@@ -5,7 +5,8 @@
 //! again). `isp` and `landlord` get a short time line: start, end and the layer per path; from a
 //! log fact only its template id and time. `--evidence` adds samples (time, path, state) and events
 //! (time, type). Each copied value is checked against an allow-list shape, so a text that a writer
-//! put where it must not (a note, an SSID) never reaches these packs.
+//! put where it must not (a note, an SSID) never reaches these packs. A path name made from a MAC
+//! (the index `paths`, the samples of an older bundle) becomes its alias (`iface_alias`, task 0490).
 
 use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState, iface_alias};
 use crate::session::evidence::{BundleFile, EvidenceView, path_layers};
@@ -132,7 +133,7 @@ fn log_fact(v: &Value) -> Option<SupportLogFact> {
 
 fn sample(v: &Value) -> Option<SupportEvidenceSample> {
     let state = serde_json::from_value(v.get("state")?.clone()).ok()?;
-    Some(SupportEvidenceSample { ts: ts_of(v)?, iface: str_of(v, "iface", iface_shape)?.to_owned(), state })
+    Some(SupportEvidenceSample { ts: ts_of(v)?, iface: iface_alias(str_of(v, "iface", iface_shape)?).into_owned(), state })
 }
 
 fn event(v: &Value) -> Option<SupportEvidenceEvent> {
@@ -156,6 +157,18 @@ fn read_bundle(e: &mut SupportEvidence, b: &EvidenceBundle, paths: &[String], li
     }
 }
 
+/// The path rows of an index entry: each alias once, in the entry order, as `path_layers` names
+/// them for a read bundle (two MAC-form names of one kind share one alias).
+fn entry_paths(paths: &[String]) -> Vec<SupportEvidencePath> {
+    let mut out: Vec<SupportEvidencePath> = Vec::new();
+    for iface in paths.iter().filter(|p| iface_shape(p)).map(|p| iface_alias(p).into_owned()) {
+        if !out.iter().any(|x| x.iface == iface) {
+            out.push(SupportEvidencePath { iface, state: None });
+        }
+    }
+    out
+}
+
 fn one(v: &EvidenceView, lines: bool, admin: bool) -> SupportEvidence {
     let entry = &v.item.entry;
     let mut e = SupportEvidence {
@@ -164,7 +177,7 @@ fn one(v: &EvidenceView, lines: bool, admin: bool) -> SupportEvidence {
         start: entry.onset,
         end: None,
         note: None,
-        paths: entry.paths.iter().filter(|p| iface_shape(p)).map(|p| SupportEvidencePath { iface: p.clone(), state: None }).collect(),
+        paths: entry_paths(&entry.paths),
         log_facts: Vec::new(),
         samples: None,
         events: None,
@@ -221,5 +234,18 @@ mod tests {
             e.paths = vec![paths.into()];
             assert_eq!(span.holds(&e), holds, "{paths}");
         }
+    }
+
+    /// Review r1 f4: two MAC-form names of one kind in an entry give one path row, as
+    /// `path_layers` does for a read bundle. A bundle that is missing keeps the entry paths only.
+    #[test]
+    fn two_mac_form_names_of_one_kind_give_one_path_row() {
+        use crate::session::evidence::{BundleFile, EvidenceItem, EvidenceView, ReportNote};
+        let i: EvidenceIndex = serde_json::from_str(INDEX).unwrap();
+        let mut entry: EvidenceEntry = i.entries[0].clone();
+        entry.paths = vec![MAC_NAME.into(), "wlo1".into(), "wlx00c0ca654321".into()];
+        let v = EvidenceView { item: EvidenceItem { entry, read: false, report: ReportNote::NotMadeYet }, bundle: BundleFile::Missing };
+        let paths: Vec<String> = super::one(&v, false, false).paths.into_iter().map(|p| p.iface).collect();
+        assert_eq!(paths, ["wifi-usb", "wlo1"]);
     }
 }
