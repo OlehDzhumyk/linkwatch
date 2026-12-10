@@ -19,13 +19,11 @@ Updated: 2026-12-10 04:00 by coordinator thread 12 (night run to 1.0, owner mand
 Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0431 | t3/w73-0431 | w73-0431 (Opus) | evidence levels incl. UI; resumed: CI + report | Opus review, local golden, merge |
-| 0261+0294 | t3/w77-0261 | w77-0261 (Sonnet) | list reads report; one-path advice (golden diffs) | Opus review, local golden, merge |
-| 0152 b3 | t3/w78-0152b3 | w78-0152b3 (Sonnet) | fs tests C5, C6, F2, F4 | review, merge |
-| 0476 | t3/w80-0476 | w80-0476 (Sonnet) | journal reopen at tail, fixed window, back-off | review, merge |
-| 0477 | t3/w81-0477 | 0477 signin follow-ups (Sonnet) | /signin?token strip, exact rows, other-port rows | review, merge; f5 lab check by owner |
-Next: 0461 (after 0431 + 0427a), 0437 (after 0461), 0470 (after 0261), 0226 (after 0431), UI follow-ups one at a time.
-Merged 2026-12-10: 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
+| 0461 | t3/w76-0461 | 0461 (Opus) | canary health live wiring, readiness event, f6 f7 | Opus review, local golden, merge |
+| 0294 | t3/w82-0294 | 0294 (Sonnet) | single_* text by path role (EN, UK, UI) | review, local golden, merge |
+| 0478 | t3/w83-0478 | 0478 (Sonnet) | review nits of 0261, 0476, 0152 b3, 0477 | review, merge |
+Next: 0437 (after 0461), 0470 implementation (0261 merged: ready), 0226 (0431 merged: ready), UI follow-ups one at a time ("0261 UI", "0461 UI", "0152 b3 UI", 0431 owner UI review).
+Merged 2026-12-10: 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
 
 Owner waits (2026-12-08 evening):

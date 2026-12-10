@@ -1,11 +1,11 @@
 ---
 id: 0294
 title: "single_load and single_clean advise to add a cable to an Ethernet-only session"
-status: blocked
+status: todo
 priority: p2
 size: xs
 depends: 0300
-branch: t3/w77-0261
+branch: t3/w82-0294
 ---
 
 ## Why
