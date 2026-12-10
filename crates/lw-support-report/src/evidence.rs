@@ -7,7 +7,7 @@
 //! (time, type). Each copied value is checked against an allow-list shape, so a text that a writer
 //! put where it must not (a note, an SSID) never reaches these packs.
 
-use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState};
+use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState, iface_alias};
 use crate::session::evidence::{BundleFile, EvidenceView, path_layers};
 use crate::{Audience, SupportPack};
 use chrono::{DateTime, Utc};
@@ -32,11 +32,15 @@ pub(crate) struct IncidentSpan {
 
 impl IncidentSpan {
     /// The bundle entry `e` belongs to this incident: an `outage` or `report` entry whose window
-    /// overlaps it and whose paths name its path; a `mark` whose time is in it (ADR 0018 D2 rule 5
-    /// words, without the `MARK_NEAR_S` reach).
+    /// overlaps it and whose paths name its path (by alias: a crash entry can hold the alias of a
+    /// MAC-form path, task 0486); a `mark` whose time is in it (ADR 0018 D2 rule 5 words, without
+    /// the `MARK_NEAR_S` reach).
     fn holds(&self, e: &EvidenceEntry) -> bool {
         match e.kind {
-            EvidenceKind::Outage | EvidenceKind::Report => e.from <= self.end && e.to >= self.start && e.paths.contains(&self.iface),
+            EvidenceKind::Outage | EvidenceKind::Report => {
+                let path = iface_alias(&self.iface);
+                e.from <= self.end && e.to >= self.start && e.paths.iter().any(|p| iface_alias(p) == path)
+            }
             EvidenceKind::Mark => self.start <= e.onset && e.onset <= self.end,
             EvidenceKind::Other => false,
         }

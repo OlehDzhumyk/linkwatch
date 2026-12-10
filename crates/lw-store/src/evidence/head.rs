@@ -8,7 +8,7 @@
 use super::limits::{BEFORE_ONSET_S, FULL_AFTER_ONSET_S};
 use super::write::{self, Plan};
 use super::{Trigger, collect, index};
-use crate::model::{EvidenceBundle, EvidenceKind, EvidenceRead, EvidenceStatus, evidence_read};
+use crate::model::{EvidenceBundle, EvidenceKind, EvidenceRead, EvidenceStatus, Record, evidence_read};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -73,15 +73,27 @@ pub(crate) fn write_head(session_dir: &Path, onset: DateTime<Utc>) -> io::Result
 
 /// The trigger of a head file with no index entry: a run stopped while its outage was open. It
 /// ends at the last stored line before `started` (the open of this run). Its paths are the
-/// interfaces of the head samples (the store judges no state).
+/// interfaces of the samples of the head window (the store judges no state).
 fn crashed(session_dir: &Path, key: &str, started: DateTime<Utc>) -> Option<Trigger> {
     let h = read(session_dir, key)?;
     let onset = h.window.onset;
     let end = collect::last_line_before(session_dir, h.window.from.date_naive(), started).unwrap_or(h.window.to).max(onset);
-    let mut paths: Vec<String> = h.samples.iter().filter_map(|s| s.get("iface")?.as_str().map(str::to_owned)).collect();
+    Some(Trigger { kind: EvidenceKind::Outage, onset, end, paths: head_paths(session_dir, &h), network_caused: None, live: None })
+}
+
+/// The stored names of the paths of the head window (ADR 0018 D5 rule 2: an index entry keeps
+/// them). When retention removed those day files, the names of the head samples: a MAC-form path
+/// shows only its alias there (task 0486).
+fn head_paths(session_dir: &Path, h: &EvidenceBundle) -> Vec<String> {
+    let stored = collect::lines(session_dir, h.window.from, h.window.to);
+    let mut paths: Vec<String> =
+        stored.iter().filter_map(|e| if let Record::Sample(s) = &e.rec { Some(s.iface.clone()) } else { None }).collect();
+    if paths.is_empty() {
+        paths = h.samples.iter().filter_map(|s| s.get("iface")?.as_str().map(str::to_owned)).collect();
+    }
     paths.sort();
     paths.dedup();
-    Some(Trigger { kind: EvidenceKind::Outage, onset, end, paths, network_caused: None, live: None })
+    paths
 }
 
 /// At open (ADR 0018 D4 rule 4 and the crash case of D2): old `pending` entries fail, the others

@@ -2,8 +2,11 @@
 //! path state other than `ok` and `unknown` that the bundle holds most often from onset to end.
 //! It counts stored states; it judges nothing. Samples count one each, an aggregate its
 //! `not_ok_ticks` for its `top_not_ok`.
+//!
+//! A path made from a MAC has its stored name in the index and its alias in the bundle (task
+//! 0486, ADR 0018 D5 MAC row): every name is compared and shown by its alias.
 
-use crate::model::{EvidenceBundle, PathState};
+use crate::model::{EvidenceBundle, PathState, iface_alias};
 use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 
@@ -18,14 +21,14 @@ fn counted(s: PathState) -> bool {
     !matches!(s, PathState::Ok | PathState::Unknown)
 }
 
-/// The paths of `paths` first (in that order), then every other path of the bundle with a bad
-/// state, by name.
+/// The paths of `paths` first (in that order, by alias, once each), then every other path of the
+/// bundle with a bad state, by name.
 pub fn path_layers(b: &EvidenceBundle, paths: &[String]) -> Vec<PathLayer> {
     let (from, to) = (b.window.onset, b.window.end);
     let mut counts: BTreeMap<String, BTreeMap<&'static str, (PathState, u64)>> = BTreeMap::new();
     let mut add = |iface: &str, s: PathState, n: u64| {
         if counted(s) && n > 0 {
-            counts.entry(iface.to_owned()).or_default().entry(s.as_str()).or_insert((s, 0)).1 += n;
+            counts.entry(iface_alias(iface).into_owned()).or_default().entry(s.as_str()).or_insert((s, 0)).1 += n;
         }
     };
     for v in &b.samples {
@@ -52,8 +55,14 @@ pub fn path_layers(b: &EvidenceBundle, paths: &[String]) -> Vec<PathLayer> {
             })
         })
     };
-    let mut out: Vec<PathLayer> = paths.iter().map(|p| PathLayer { iface: p.clone(), state: top(p).map(|t| t.0) }).collect();
-    for iface in counts.keys().filter(|k| !paths.contains(k)) {
+    let mut named: Vec<String> = Vec::new();
+    for p in paths.iter().map(|p| iface_alias(p).into_owned()) {
+        if !named.contains(&p) {
+            named.push(p);
+        }
+    }
+    let mut out: Vec<PathLayer> = named.iter().map(|p| PathLayer { iface: p.clone(), state: top(p).map(|t| t.0) }).collect();
+    for iface in counts.keys().filter(|k| !named.contains(k)) {
         out.push(PathLayer { iface: iface.clone(), state: top(iface).map(|t| t.0) });
     }
     out
