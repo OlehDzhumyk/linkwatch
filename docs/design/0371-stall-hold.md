@@ -136,9 +136,19 @@ the tick; a layer change of a failing shadow verdict keeps s.
 ## 7. Exhaustive check
 
 `crates/lw-run/src/tick/stall_oracle/`, one line in `crates/lw-run/src/tick.rs`. It drives the
-real step (the real path classifiers, `paths::take_part`, `verdict_of_tick`,
-`VerdictTrack::step`), and over the same inputs the frozen base step B and the gate rules
-(the candidate of section 5 and the simpler rules of section 8). The oracle judges each run.
+real step (the path step of the tick loop `PathSet::feed`, then `VerdictTrack::step`;
+`stall_oracle/head.rs`), and over the same inputs the reference step and the gate rules (the
+candidate of section 5 and the simpler rules of section 8). The reference step
+(`stall_oracle/reference.rs`) is `VerdictTrack::step` without the proof gate: the live hold
+`OverrunHold` and the live alert `OutageAlert` with a `GateRule` as the urgent gate. The oracle
+judges each run.
+
+Task 0392 retired the frozen base step B (`base_step.rs`, `base_hold.rs`), the "copy" check
+against it, the gate rule `KeepWeak` (it changed the hold itself) and the split of the pin event
+into a weak-cap pin and a settle-cap pin. The results below from before task 0392 name them. The
+reference and the real step share `OverrunHold` and `OutageAlert`, so this check cannot fail for a
+change of the hold or the alert alone; the recorded tables guard those (`tick/stall_tests/`,
+`tick/stall_tests.rs`, `tick/overrun_tests.rs`).
 
 - Parameters: d in 1..=6; min 5 (small), 5 and 10 (deep); two paths (layers Wi-Fi, wired, router,
   upstream); EvidenceUnderOwn (X); LATE_OK (L).
@@ -148,9 +158,9 @@ real step (the real path classifiers, `paths::take_part`, `verdict_of_tick`,
   the weak cap, a pin, the mark clear and the bound.
 - Named inputs: every case of section 2, the rows with their base alert tick, and the input of
   each simpler rule.
-- It also checks that the real step equals B on every tick (on base) and that every d reaches
-  each event of the hold: weak-cap pin, settle-cap pin (not for d=1: its settle window is empty),
-  late-run mark, mark clear, pin left.
+- It also checks that the real step equals the reference step with the candidate gate on every
+  tick, and that every d reaches each event of the hold: pin (at the weak cap or at the cap of a
+  settle window), late-run mark, mark clear, pin left.
 - Limits: the sweeps take d 1..=6 and min 5 and 10; C5 and C9 add min 60 and d 9. Other values
   of min rest on section 5 (min only sizes the recent window and the outage time).
 
@@ -213,9 +223,11 @@ named, real step: no violation; first urgent alert = "Wanted" of section 2 on C1
 
 ## 8. Why each simpler rule fails
 
-Each row is a gate rule in the check (`GateRule`), with the input that breaks it
-(`each_simpler_rule_breaks_the_oracle_on_its_input`). The last row is the real step of 27fe17b
-(section 7). The candidate keeps the oracle on each input.
+Each row is a gate rule in the check (`GateRule`, `stall_oracle/reference.rs`), with the input
+that breaks it (`named::SIMPLER_BREAKS`, test `each_simpler_rule_breaks_the_oracle_on_its_input`).
+The row "the weak count kept over one O" was the rule `KeepWeak`; task 0392 removed it from the
+check, so its row is a record only. The last row is the real step of 27fe17b (section 7), also a
+record only. The candidate keeps the oracle on each input.
 
 | Rule | Input | Breaks | Why |
 |------|-------|--------|-----|

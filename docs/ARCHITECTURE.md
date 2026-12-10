@@ -33,7 +33,7 @@ All problems are solved except P9.
 | P6 | Flat top-level modules | 33 modules in `main.rs`; check code in 4 files, router code in 5 files | The core and the extensions look the same. Freezing extensions is hard. | Solved, R5, R6 and task 0213: crates (§3.0). |
 | P7 | The live report rebuilds the full session | `web/api.rs::report` | Cost grows with session length. No checkpoint. | Solved, R9: `LiveSession`. |
 | P8 | Magic numbers outside named limits | `classify.rs` (half weight, minimum evidence, lost-probe count) | A threshold change has no single place and no reason text. | Solved, R4: `classify::limits`. |
-| P9 | IPv4 only, in types | `Ipv4Addr` in `model.rs`, `probe/*` | IPv6 needs changes in many files. | **Open** (R10). |
+| P9 | IPv4 only, in types | `Ipv4Addr` in `model.rs`, `probe/*` | IPv6 needs changes in many files. | Types solved, task 0235: config targets and the probe API take `IpAddr`, and the IPv4-only probes give `ipv6_unsupported`. The recorded `LinkState` fields `ipv4` and `gateway` stay `Ipv4Addr`; IPv6 fields come as new fields (R10, task 0462). |
 
 ## 3. Structure
 
@@ -130,7 +130,8 @@ A crate root keeps the old module paths with aliases, for example `use lw_model 
 Rules: no sockets, no files, no `Utc::now()`. Time comes in the data. Every threshold is a
 named constant with a reason, in one `limits` module per area, or a `config` field.
 
-- `model`: shared types. Addresses become `IpAddr` when IPv6 work starts (P9).
+- `model`: shared types. Config targets are `IpAddr` (task 0235); the recorded `LinkState` addresses
+  stay `Ipv4Addr`, and IPv6 data comes as new fields (R10, task 0462).
 - `classify`: per-tick path state (`instant_state`, `PathClassifier`) and the instant layer
   verdict (`verdict`). Magic numbers move to `classify::limits` (P8). One path names a layer
   only with the gateway evidence of its episode (`one_path_verdict`, ADR 0010).
@@ -228,8 +229,10 @@ Surfaces format and transport. They hold no rules.
 
 `lw-sense` (`probe/`, `link.rs`, `wifi/`, `host.rs`, `lan.rs`, `clock.rs`) and `lw-store`.
 `lw_store::read::iter` gives one iterator per stream. The time merge of samples and events is not
-in the store: it lives in `crates/lw-session/src/by_time.rs`. One change is open: addresses become
-`IpAddr` in the IPv6 phase (R10).
+in the store: it lives in `crates/lw-session/src/by_time.rs`. The probe API takes `IpAddr` (task
+0235): `ping` and `query_with_answers` give `ipv6_unsupported` for an IPv6 address, and
+`discover_isp_hop` gives no hop. IPv6 probes are in `probe/v6.rs`; no tick calls them yet (R10,
+task 0462).
 
 Portability (owner 2026-12-08): macOS and Windows observers come after 1.0 (tasks 0404-0411). Until
 then, when the portable way costs nothing extra, new code takes it: Linux-only calls (netlink,

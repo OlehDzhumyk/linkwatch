@@ -87,6 +87,12 @@ class CheckScenarios(unittest.TestCase):
             (root / "t.rs").write_text("fn fs_b03_x() {}\nfn fs_a01_y() {}\n")
             self.assertEqual(cs.test_ids(root, ["*.rs"], "fs_{l}", "AB"), {("B", 3), ("A", 1)})
 
+    def test_function_form_of_a_ui_test(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "t.mjs").write_text("export function fs_f05_x() {}\nexport async function fs_f06_y() {}\n")
+            self.assertEqual(cs.test_ids(root, ["*.mjs"], "fs_{l}", "F"), {("F", 5), ("F", 6)})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=0)

@@ -21,6 +21,9 @@ mod tests {
 
     /// Task 0377: the UI copy `printedDbm` (src/web/ui/src/status.ts) is checked against the same
     /// table in src/web/ui/test/views.mjs, so a change of either rule fails one of the two tests.
+    /// The table stays beside the UI test (review 0377 r1 f1): the workspace is not published
+    /// (`publish = false`), every build and CI step has the whole tree, and lw-core tests already
+    /// read UI files (`analyze/attribution_tests.rs`, the locale files).
     #[test]
     fn printed_dbm_gives_the_strings_of_the_shared_parity_table() {
         let table: serde_json::Value = serde_json::from_str(include_str!("../../../../src/web/ui/test/dbm-parity.json")).unwrap();

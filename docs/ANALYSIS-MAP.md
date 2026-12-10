@@ -93,7 +93,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Monitor restart gap | session blind M9; note | `lw-core/src/analyze/stages/masking.rs:monitor_gap_blind`, `lw-core/src/analyze/stages/context.rs:notices` | `START_GAP_MIN_S` = 5 s |
 | Clock jump | attr suspect `ClockJump` (strong) | `lw-core/src/analyze/attribution/candidates.rs:host_faults` | `CLOCK_JUMP_WINDOW_S` 5; `CLOCK_JUMP_MAX_S` 5; live limit `CLOCK_STEP_S` = 2 s (`lw-run/src/tick/limits.rs`) |
 | Clock not synced | router log not used; blind "clock"; trust "caution" | `attribution/network.rs:collect`, `lw-core/src/analyze/attribution/blinding.rs:apply_masking` | none |
-| Driver reset | attr suspect `DriverReset` (strong); later reset is a consequence | `lw-core/src/analyze/attribution/candidates.rs:host_faults`, `driver_reset_max_offset_s` | cause `gone`: `DRIVER_GONE_MAX_OFFSET_TICKS` = 1.5 ticks (= `OVERRUN_PERIODS`); other or no cause: max(`DRIVER_RESET_MAX_OFFSET_S` = 5 s, 1.5 ticks) |
+| Driver reset | attr suspect `DriverReset` (strong); the earliest reset of the path from `HOST_NEAR_BEFORE_S` before the run start counts, a later reset is a consequence; the live open run uses the same pick and window | `lw-core/src/analyze/attribution/candidates.rs:host_faults`, `DriverReset::first_for_run`, `DriverReset::is_near_start`, `driver_reset_max_offset_s`; live: `lw-run/src/tick/open_run.rs:facts_of` | lower bound `HOST_NEAR_BEFORE_S` = 30 s before the start; upper bound, cause `gone`: `DRIVER_GONE_MAX_OFFSET_TICKS` = 1.5 ticks (= `OVERRUN_PERIODS`); other or no cause: max(`DRIVER_RESET_MAX_OFFSET_S` = 5 s, 1.5 ticks) |
 | DHCP server change | headline sentence before any layer sentence | `lw-security/src/lib.rs:check_gateway_dhcp`; `lw-core/src/verdict/evidence.rs:is_dhcp_server_change`, `before_layer` | none |
 | Router reboot, WAN down, log line | network evidence; contradicts any host suspect; unblinds; headline "router resets" | `lw-core/src/analyze/stages/telemetry.rs:router_events`; `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/verdict/evidence.rs:after_layer` | `UPTIME_RESET_SLACK_S` 30; `ROUTER_REBOOT_WINDOW_S` 60; `ROUTER_WAN_DOWN_WINDOW_S` 30; `ROUTER_LOG_WINDOW_S` 120 |
 | AP disconnect, channel change, roam, carrier loss | network evidence (AP side or cable side) | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/attribution/network.rs:NetworkSignals::contradicts` | `AP_DISCONNECT_WINDOW_S` 15; `CHANNEL_CHANGE_BEFORE_S` 15; `ROAM_BEFORE_S` 10; `CARRIER_LOSS_WINDOW_S` 5 |
@@ -164,6 +164,9 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 6. Observer Trust (`lw-core/src/analyze/stages/observer.rs:observer_trust`): `polluted`, `caution` or `clean` from
    power-save, late ticks (`OVERRUN_POLLUTED_PCT` 1, `OVERRUN_CAUTION_PCT` 0.1), throttle,
    clock, own traffic (`SELF_TRAFFIC_MIN_S` 60), observer incidents, CPU.
+   Readers across sessions: compare (`lw-core/src/compare/trust.rs:is_polluted`, M15) and the support pack
+   (`lw-core/src/pack_rules/layers.rs:counted_sessions`, used by `pack_rules/wifi_only.rs`) take a
+   polluted point out when more than one point is compared.
 7. Counters of own load: ticks of own load are never stalls (`lw-core/src/analyze/ingest.rs:record_stall`) and never
    a Degraded run (`lw-core/src/analyze/ingest.rs:sample`).
 

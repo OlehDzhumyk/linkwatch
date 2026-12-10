@@ -150,12 +150,12 @@ data in the repository (synthetic fixtures, RFC 5737 and RFC 3849 addresses).
 |---|---|---|---|
 | Layer verdict (where it broke) | yes | per-tick path states over all paths | done: `crates/lw-core/src/classify/`, `verdict/` |
 | Attribution (whether the network is to blame) | yes | suspects, counter-evidence, causes | done: `crates/lw-core/src/analyze/attribution/` |
-| Masking (inconclusive results, session blinds) | yes | per incident and per session | done: `attribution/blinding.rs`, `stages/masking.rs` (M1-M16 except M7, M12, M15) |
+| Masking (inconclusive results, session blinds) | yes | per incident and per session | done: `attribution/blinding.rs`, `stages/masking.rs`, M15 in `compare/trust.rs` (M1-M16 except M7, M12) |
 | Load incidents (fault under own load) | yes | speed test and own traffic | done (FS A9, B8) |
 | Hour and evening patterns of drops | yes | episodes by local hour | done: `analyze/detect.rs` (`pt_hour`, `pt_evening`) |
 | Evening congestion by segment | yes | quiet against evening RTT for gateway, ISP hop, internet | 0227 (core) |
 | Compare sessions (rooms, devices) | yes | fingerprint, time alignment | done: `crates/lw-core/src/compare.rs` (FS A18) |
-| Observer Trust in compare and advice (M15) | yes | trust level of each observer | 0222 (core) |
+| Observer Trust in compare and advice (M15) | yes | trust level of each observer | done in compare and support pack: `crates/lw-core/src/compare/trust.rs` (`is_polluted`), `pack_rules/layers.rs` (`counted_sessions`); advice side not built |
 | Labelled nights (confusion table) | yes | external labels for real fixtures | open in ARCHITECTURE §4.3; not part of this plan |
 | Machine-learning anomaly models | yes | - | not planned: rules stay deterministic and explained (IA §8) |
 
