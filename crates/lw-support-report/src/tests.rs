@@ -18,6 +18,7 @@ mod limits;
 mod network_end;
 mod no_data;
 mod observer;
+mod one_path_rows;
 mod pack_text;
 mod uk_plural;
 mod wifi_only;

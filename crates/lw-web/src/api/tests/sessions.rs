@@ -274,3 +274,143 @@ fn the_event_timeline_shows_the_restart_gap_of_the_report() {
     let named = format!("monitor was not running for {}s", gaps[0].as_f64().unwrap());
     assert!(report.monitor_gaps.iter().any(|g| g.ends_with(&named)), "{named:?} in {:?}", report.monitor_gaps);
 }
+
+/// What one path does in one tick of [`list_session`].
+#[derive(Clone, Copy, PartialEq)]
+enum Tick {
+    Up,
+    /// The router does not answer.
+    Down,
+    /// The router does not answer, while the host scans for Wi-Fi networks: a fault of the
+    /// measuring host (an observer episode).
+    ScanDown,
+    /// No carrier and no address.
+    NoLink,
+}
+
+fn list_sample(iface: &str, role: crate::model::IfaceRole, t: Tick) -> Record {
+    use crate::model::{LinkState, MultiResult, PathState, ProbeResult, Sample};
+    let (state, ok) = match t {
+        Tick::Up => (PathState::Ok, true),
+        Tick::Down | Tick::ScanDown => (PathState::LanDown, false),
+        Tick::NoLink => (PathState::LinkDown, false),
+    };
+    Record::Sample(Sample {
+        iface: iface.into(),
+        role,
+        link: LinkState { present: true, up: true, carrier: t != Tick::NoLink, ..LinkState::default() },
+        gw: (t != Tick::NoLink).then(|| if ok { ProbeResult::ok(4.0) } else { ProbeResult::fail("timeout") }),
+        isp: None,
+        net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(12.0) },
+        tcp: None,
+        dns: None,
+        rx_delta: 0,
+        tx_delta: 0,
+        state,
+        speedtest_active: false,
+        overrun: false,
+        scan_active: t == Tick::ScanDown,
+        t: None,
+        freq_mhz: (role == crate::model::IfaceRole::Wifi).then_some(5180),
+        dns_class: None,
+        dns_answer: None,
+        dns_used: None,
+        pkt_delta: None,
+    })
+}
+
+/// What `wlo1` and `eth0` do in second `i` of run `run` (0 or 1); `None`: the path is not in the run.
+type Plan = fn(usize, i64) -> [Option<Tick>; 2];
+
+/// A closed session `id` of 600 s per run (one run, or two with a restart 100 s after the first),
+/// with the `summary.json` that the live loop wrote: `live_pct` (its last run, observer ticks
+/// counted, 0 when unmeasured, as before task 0261).
+fn list_session(data: &std::path::Path, id: &str, runs: usize, plan: Plan, live_pct: f64) {
+    use crate::model::IfaceRole::{Ethernet, Wifi};
+    use crate::store::synth::{self, SynthSession};
+    let t0 = chrono::Utc::now() - chrono::TimeDelta::hours(3);
+    let at = |run: usize, i: i64| t0 + chrono::TimeDelta::seconds(700 * run as i64 + i);
+    let mut s = SynthSession::create(data, &synth::meta(id, t0), t0).unwrap();
+    for run in 0..runs {
+        if run > 0 {
+            s = s.restart(&format!("r{run}"), "b", at(run, 0)).unwrap().0;
+            let start = EventKind::Start { version: "x".into(), gap_s: Some(100.0), boot_id: "b".into(), prev_boot_id: None };
+            s.write(at(run, 0), vec![Record::Event(start)]);
+        }
+        for i in 0..600 {
+            let [w, e] = plan(run, i);
+            let recs = [w.map(|t| list_sample("wlo1", Wifi, t)), e.map(|t| list_sample("eth0", Ethernet, t))];
+            s.write(at(run, i), recs.into_iter().flatten().collect());
+        }
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let last = at(runs - 1, 599);
+    std::fs::write(dir.join("heartbeat"), serde_json::json!({"ts": last, "boot_id": "b", "mono_ns": 0}).to_string()).unwrap();
+    std::fs::write(dir.join("summary.json"), serde_json::json!({"availability_pct": live_pct, "verdict": "all_ok"}).to_string()).unwrap();
+}
+
+fn in_(i: i64, from: i64, to: i64) -> bool {
+    (from..to).contains(&i)
+}
+
+/// `Down` in seconds `from..to`, else `Up`.
+fn down_in(i: i64, from: i64, to: i64) -> Tick {
+    if in_(i, from, to) { Tick::Down } else { Tick::Up }
+}
+
+/// Task 0261 (owner rule 2026-12-08): the session list reads the report when the web has built
+/// one, so it gives the report's number; before that it falls back to `summary.json`.
+#[tokio::test]
+async fn the_session_list_gives_the_availability_of_the_report() {
+    use Tick::{NoLink, ScanDown, Up};
+    // (session, runs, plan, summary.json of the live loop, the report's number)
+    let rows: [(&str, usize, Plan, f64, Option<f64>); 4] = [
+        // (a) The host scanned during the Wi-Fi drop: the report leaves the 10 ticks out.
+        ("host", 1, |_, i| [Some(if in_(i, 200, 210) { ScanDown } else { Up }), Some(Up)], 98.33, Some(100.0)),
+        // (a) A host fault inside an outage of both paths: the outage stays network downtime.
+        (
+            "host-in-outage",
+            1,
+            |_, i| [Some(if in_(i, 210, 215) { ScanDown } else { down_in(i, 200, 230) }), Some(down_in(i, 200, 230))],
+            95.0,
+            Some(95.0),
+        ),
+        // (b) Restarted: the outage is in run 1, and wlo1 has no link in run 2; summary.json is run 2 only.
+        (
+            "restart",
+            2,
+            |run, i| [Some(if run == 1 { NoLink } else { Up }), Some(if run == 0 { down_in(i, 100, 130) } else { Up })],
+            100.0,
+            Some(97.5),
+        ),
+        // (d) No path had link: no number, never 0.00.
+        ("unmeasured", 1, |_, _| [None, Some(NoLink)], 0.0, None),
+    ];
+    let d = tempfile::tempdir().unwrap();
+    let data = d.path().to_path_buf();
+    tokio::task::spawn_blocking(move || rows.iter().for_each(|&(id, runs, plan, live, _)| list_session(&data, id, runs, plan, live)))
+        .await
+        .unwrap();
+    let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
+    let listed = |v: &serde_json::Value, id: &str| {
+        v["sessions"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap_or_else(|| panic!("{id} not listed: {v}"))["availability_pct"]
+            .clone()
+    };
+    let before = json(&get(addr, "/api/sessions").await.1);
+    let (mut got, mut want) = (Vec::new(), Vec::new());
+    for (id, _, _, live, report) in rows {
+        assert_eq!(listed(&before, id), serde_json::json!(live), "{id}: no report yet: summary.json");
+        let (code, body) = get(addr, &format!("/api/report?session={id}")).await;
+        assert_eq!(code, 200, "{body}");
+        // The report's number: the lowest path with measured ticks.
+        let ifaces = json(&body)["ifaces"].as_array().unwrap().clone();
+        let lowest =
+            ifaces.iter().filter(|i| i["ticks"].as_u64() > Some(0)).filter_map(|i| i["availability_pct"].as_f64()).min_by(f64::total_cmp);
+        let after = json(&get(addr, "/api/sessions").await.1);
+        got.push((id, lowest.map(|v| format!("{v:.2}")), listed(&after, id).as_f64().map(|v| format!("{v:.2}"))));
+        want.push((id, report.map(|v| format!("{v:.2}")), report.map(|v| format!("{v:.2}"))));
+    }
+    assert_eq!(got, want, "(session, report, list after the report)");
+    let _ = stop.send(());
+}
