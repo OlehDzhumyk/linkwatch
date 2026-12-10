@@ -230,10 +230,9 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
                 missing: lw_session::daily::missing,
                 build: lw_session::daily::build_and_write,
             });
-            let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend_with(&cfg, Some(start_check)));
-            // Task 0461: the readiness of the start check reaches the run here. Not wired yet: the
-            // start check (`cli/start_check.rs`) gives no level out; until then the mark is unknown.
-            let readiness = None;
+            let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend_with(&cfg, Some(start_check.web)));
+            // Task 0461: the level of each finished start check; the run records it (lw-run imports no lw-check).
+            let readiness = Some(start_check.readiness);
             run::run(cfg, run::RunOpts { point, label, new_session, readiness }, frontend).await.map(|_| true)
         }
         Cmd::Check { deep } => {

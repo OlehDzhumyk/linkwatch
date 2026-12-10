@@ -82,6 +82,7 @@ impl Runner {
         };
         let ready = readiness::assess(&items, &self.cfg);
         journal(&items, &ready);
+        self.level.send_replace(Some(start_level(ready.level)));
         let check = Some(web_check(&items, &ready));
         self.state.send_modify(|r| (r.phase, r.check) = (web::StartCheckPhase::Done, check));
         check::path_may_come_up(&items)
@@ -114,8 +115,15 @@ fn run_here(check: &CheckFn, limit: Duration) -> Option<Vec<Item>> {
     runtime.block_on(async { tokio::time::timeout(limit, check()).await.ok() })
 }
 
+/// What the start check of the service gives: the feed of the web server, and the level of each
+/// finished run for the run (`RunOpts::readiness`, task 0461).
+pub(crate) struct Started {
+    pub(crate) web: web::StartCheckFeed,
+    pub(crate) readiness: lw_run::ReadinessFeed,
+}
+
 /// Starts the check of the service. `linkwatch run` calls it before the monitor.
-pub(crate) fn spawn(cfg: &Config) -> web::StartCheckFeed {
+pub(crate) fn spawn(cfg: &Config) -> Started {
     let own = Arc::new(cfg.clone());
     let check: CheckFn = Arc::new(move || {
         let cfg = own.clone();
@@ -123,7 +131,7 @@ pub(crate) fn spawn(cfg: &Config) -> web::StartCheckFeed {
     });
     let runner = Runner::new(cfg, check, Duration::from_secs(web::limits::START_CHECK_TIMEOUT_S));
     runner.start_first(tokio::time::sleep);
-    runner.feed()
+    Started { web: runner.feed(), readiness: runner.readiness() }
 }
 
 /// The record of a result, also for a host without the web UI: the summary line, then every `FAIL`
@@ -146,6 +154,15 @@ fn summary_line(ready: &Readiness) -> String {
     };
     let top = ready.top.as_ref().map(|t| format!("; top action: {}", t.fix)).unwrap_or_default();
     format!("start check: {word}{top}")
+}
+
+/// The level that the run records (`EventKind::Readiness`); the advisor decides it.
+fn start_level(level: ReadyLevel) -> StartReadiness {
+    match level {
+        ReadyLevel::Go => StartReadiness::Go,
+        ReadyLevel::GoWithCaveats => StartReadiness::GoWithCaveats,
+        ReadyLevel::NoGo => StartReadiness::NoGo,
+    }
 }
 
 /// The result of `check` and the advisor in the types of the web API.
