@@ -204,18 +204,19 @@ fn no_pmtu_while_the_link_is_down() {
 }
 
 /// Review 0226 f8 (spec §7 "clock step"): the wall clock steps back 1 h between two outages; the
-/// next trace is not blocked, because the gap runs on the monotonic clock.
+/// second outage traces when 300 s passed on the boot clock (the wall-clock gap would block it for
+/// 1 h). The ok gap is too short for a baseline.
 #[test]
 fn a_wall_clock_step_back_does_not_block_the_next_trace() {
     let mut tr = TraceTriggers::default();
     let mut at = Vec::new();
     for s in 0..700 {
-        let state = if (300..310).contains(&s) { PathState::Ok } else { PathState::IspDown };
+        let state = if (200..205).contains(&s) { PathState::Ok } else { PathState::IspDown };
         // The same UTC day before and after the step.
-        let wall = if s < 305 { t(s + 7200) } else { t(s + 7200 - 3600) };
+        let wall = if s < 203 { t(s + 7200) } else { t(s + 7200 - 3600) };
         if incidents(&tr.step_at(true, &[path("eth0", state, true)], wall, m(s))) > 0 {
             at.push(s);
         }
     }
-    assert_eq!(at, vec![2, 312], "the second outage traces 310 s after the first trace");
+    assert_eq!(at, vec![2, 302], "the second outage traces 300 s after the first trace");
 }
