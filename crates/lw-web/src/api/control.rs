@@ -90,7 +90,8 @@ pub(super) async fn control_get(State(st): State<AppState>, Extension(role): Ext
         off,
         point,
         label,
-        note,
+        // Review 0491 r1 f2: the owner note is for the owner only (as `/api/status`, `/api/marks`).
+        note: note.filter(|_| role.owner()),
         session,
         started,
         site: st.site.is_some(),
