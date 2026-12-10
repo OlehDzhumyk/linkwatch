@@ -63,7 +63,7 @@ pub fn lowest(paths: impl IntoIterator<Item = Option<f64>>) -> Option<f64> {
 /// The path that a report shows first: the lowest availability of the paths with measured ticks
 /// (`ticks > 0`, observer ticks left out). Of two equal paths, the first.
 pub fn lowest_path(r: &Report) -> Option<&IfaceReport> {
-    r.ifaces.iter().filter(|i| i.ticks > 0).min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct))
+    r.ifaces.iter().filter(|i| i.measured()).min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct))
 }
 
 /// The number of a report ([`lowest_path`]); `None` when no path was measured.

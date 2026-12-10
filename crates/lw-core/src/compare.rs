@@ -6,7 +6,7 @@
 //! (router/line/ISP) from local Wi-Fi or band-specific problems. Also provides
 //! side-by-side comparison for sequential runs (e.g. bedroom 1 vs bedroom 2, or 2.4 vs 5 GHz).
 
-use crate::analyze::{Report, SessionBlind, SessionResult};
+use crate::analyze::{IfaceReport, Report, SessionBlind, SessionResult};
 use crate::model::{Msg, NetworkFingerprint};
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
@@ -132,7 +132,7 @@ pub struct SessionRow {
 impl SessionRow {
     /// The one rule for [`SessionRow::measured`]: some interface has a tick with probes.
     pub fn measures(report: &Report) -> bool {
-        report.ifaces.iter().any(|i| i.ticks > 0)
+        report.ifaces.iter().any(IfaceReport::measured)
     }
 }
 
