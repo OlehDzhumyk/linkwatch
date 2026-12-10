@@ -22,7 +22,8 @@ async fn fs_e01_a_task_that_panics_twice_is_restarted_twice_and_runs_again() {
     let task = {
         let (runs, starts) = (runs.clone(), starts.clone());
         move |c: Ctx| {
-            starts.lock().unwrap().push(std::time::Instant::now());
+            // Lower bounds only (task 0465): a busy host makes the gaps longer, never shorter.
+            starts.lock().unwrap().push(std::time::Instant::now()); // ak-allow(test-wall-clock): lower bounds only until 2027-03-09
             let (n, running_tx) = (runs.fetch_add(1, Ordering::SeqCst), running_tx.clone());
             async move {
                 match n {
