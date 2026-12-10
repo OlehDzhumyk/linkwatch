@@ -39,7 +39,9 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) worst_signal: Option<f64>,
     pub(crate) max_retry_rate: Option<f64>,
     pub(crate) evening: EveningSigns,
-    /// Network-caused or inconclusive episodes that load did not provoke, with the session index.
+    /// Network-caused or inconclusive episodes that load did not provoke, with the session index:
+    /// the incident table, `incidents_total` and `listed`. Of the counted sessions only
+    /// (`pack_rules::counted_episodes`), as the headline and the asks (task 0489).
     pub(crate) unprovoked_eps: Vec<(usize, &'a Episode)>,
     /// Start stamps of the load-provoked episodes.
     pub(crate) load_eps_ts: Vec<String>,
@@ -52,14 +54,13 @@ impl<'a> PackFacts<'a> {
     pub fn collect(sessions: &'a [SessionResult], redactor: &Redactor) -> Self {
         let mut f = Self::empty(!sessions.is_empty());
         f.evening = EveningSigns::from_sessions(sessions);
-        for (idx, s) in sessions.iter().enumerate() {
+        for s in sessions {
             f.add_counts(s);
             f.add_observer(s);
             let (s_has_wired, s_has_wifi) = f.add_ifaces(&s.report.ifaces);
             if s_has_wired && s_has_wifi {
                 f.dual_path = true;
             }
-            f.add_episodes(idx, s);
             if let Some(note) = s.meta.as_ref().and_then(|m| m.note.as_deref()) {
                 let trimmed = redactor.text(note.trim());
                 if !trimmed.is_empty() {
@@ -68,6 +69,7 @@ impl<'a> PackFacts<'a> {
             }
         }
         pack_rules::counted_sessions(sessions).for_each(|s| f.add_load(s));
+        pack_rules::counted_episodes(sessions).enumerate().for_each(|(idx, eps)| f.add_episodes(idx, eps));
         f
     }
 
@@ -258,9 +260,9 @@ impl<'a> PackFacts<'a> {
         }
     }
 
-    /// The outages of one session that the incident table lists.
-    fn add_episodes(&mut self, idx: usize, s: &'a SessionResult) {
-        for ep in &s.report.episodes {
+    /// The outages of one counted session (`idx` in the pack) that the incident table lists.
+    fn add_episodes(&mut self, idx: usize, episodes: &'a [Episode]) {
+        for ep in episodes {
             if ep.origin == IncidentOrigin::Observer || is_load_provoked(ep) {
                 continue;
             }

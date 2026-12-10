@@ -79,3 +79,20 @@ fn report_parts_fill_only_not_made_entries_and_end_the_late_day() {
     set_report_parts(&dir, &again).unwrap();
     assert_eq!(entry_of(&dir, "outage-20260301T120000Z").report_state, ReportState::Made, "a made part stays");
 }
+
+/// Task 0489 (release quality review): a 70 s live outage with a healthy canary was sent as
+/// network-caused, but the report has no episode then (`no_incident`): the entry no longer says
+/// `network_caused`, so the index and `/api/sessions/{id}/evidence` give `null`. A made part keeps
+/// the value of the report.
+#[test]
+fn no_incident_clears_the_live_network_caused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = planted_session(tmp.path(), "live");
+    let live = Trigger { network_caused: Some(true), ..redact_tests::outage(t0(), 70) };
+    process(&dir, &live, t0() + TimeDelta::seconds(130), false).unwrap();
+    let key = "outage-20260301T120000Z";
+    assert_eq!(entry_of(&dir, key).network_caused, Some(true), "the live value is stored first");
+    set_report_parts(&dir, &[ReportFill { key: key.into(), part: None, network_caused: None }]).unwrap();
+    let e = entry_of(&dir, key);
+    assert_eq!((e.report_state, e.network_caused), (ReportState::NoIncident, None));
+}
