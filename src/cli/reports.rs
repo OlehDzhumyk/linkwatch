@@ -9,18 +9,14 @@ use lw_store as store;
 use lw_support_report::{self as support_report, SupportFormat, SupportInput, SupportOpts};
 use std::path::{Path, PathBuf};
 
-/// A session argument is a folder, or a session id under the data folder.
+/// A session argument is a folder, or a session id under the data folder (`lw_session`: one rule).
 fn session_dir(cfg: &Config, s: &str) -> PathBuf {
-    if Path::new(s).is_dir() { PathBuf::from(s) } else { cfg.data_dir.join(s) }
+    lw_session::session_path(&cfg.data_dir, s)
 }
 
 /// The session that started last.
 fn newest_session(cfg: &Config) -> anyhow::Result<PathBuf> {
-    store::read::sessions(&cfg.data_dir)
-        .into_iter()
-        .max_by_key(|(_, m)| m.started)
-        .map(|(d, _)| d)
-        .ok_or_else(|| anyhow::anyhow!("no sessions in {}", cfg.data_dir.display()))
+    lw_session::newest_session(&cfg.data_dir).ok_or_else(|| anyhow::anyhow!("no sessions in {}", cfg.data_dir.display()))
 }
 
 /// The lines of a cable-modem event log file, with times in the zone of the session `meta`.
@@ -101,14 +97,16 @@ pub(crate) fn support_report_text(
     anyhow::ensure!(sessions.len() <= 8, "at most 8 sessions supported");
     let dirs: Vec<PathBuf> =
         if sessions.is_empty() { vec![newest_session(cfg)?] } else { sessions.iter().map(|s| session_dir(cfg, s)).collect() };
-    let views = load_all(dirs, reclassify)?;
+    let views = load_all(dirs.iter().cloned(), reclassify)?;
     let site = cfg.site.file.as_ref().and_then(|p| lw_site::Site::load(p).ok());
     let router_lines = match router_log {
         Some(p) => read_router_log(&p, views.first().and_then(|v| v.meta.as_ref()))?,
         None => vec![],
     };
     let input = SupportInput { sessions: &views, site: site.as_ref(), router_audit: None, cve: None, router_log: &router_lines };
-    let pack = support_report::build_pack(&input, opts);
+    let mut pack = support_report::build_pack(&input, opts);
+    // After the pack is built: the bundles of its listed incidents, then the read marks (review 0427b r1 f4, f12).
+    super::evidence::add_to_pack(&mut pack, &dirs, opts.evidence.lines);
     Ok(match format {
         SupportFormat::Text => format!("{}\n", pack.short_text),
         SupportFormat::Md => support_report::render_markdown(&pack),

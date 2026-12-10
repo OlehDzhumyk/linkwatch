@@ -3,7 +3,7 @@
 
 use super::{Audience, Severity, SupportPointRow};
 use crate::analyze::RouterLine;
-use crate::evidence::{PackEvidence, SupportEvidence};
+use crate::evidence::{IncidentSpan, PackEvidence, SupportEvidence};
 use crate::router::{CveLookupResponse, RouterAudit};
 use crate::session::SessionResult;
 use crate::site::Site;
@@ -125,6 +125,10 @@ pub struct SupportPack {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub evidence: Option<Vec<SupportEvidence>>,
+    /// The time and path of each incident row: the bundles a pack may carry. Not in the JSON.
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub(crate) listed: Vec<IncidentSpan>,
 }
 
 #[derive(Debug, Clone)]

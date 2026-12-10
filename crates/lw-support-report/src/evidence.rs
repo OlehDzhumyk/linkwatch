@@ -7,9 +7,9 @@
 //! (time, type). Each copied value is checked against an allow-list shape, so a text that a writer
 //! put where it must not (a note, an SSID) never reaches these packs.
 
-use crate::Audience;
-use crate::model::{EvidenceBundle, PathState};
+use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState};
 use crate::session::evidence::{BundleFile, EvidenceView, path_layers};
+use crate::{Audience, SupportPack};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
@@ -20,6 +20,27 @@ pub struct PackEvidence {
     /// `--evidence`: also samples and events, by allowed fields only.
     pub lines: bool,
     pub views: Vec<EvidenceView>,
+}
+
+/// The time and the path of one listed incident (a row of the incident table).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct IncidentSpan {
+    pub(crate) start: DateTime<Utc>,
+    pub(crate) end: DateTime<Utc>,
+    pub(crate) iface: String,
+}
+
+impl IncidentSpan {
+    /// The bundle entry `e` belongs to this incident: an `outage` or `report` entry whose window
+    /// overlaps it and whose paths name its path; a `mark` whose time is in it (ADR 0018 D2 rule 5
+    /// words, without the `MARK_NEAR_S` reach).
+    fn holds(&self, e: &EvidenceEntry) -> bool {
+        match e.kind {
+            EvidenceKind::Outage | EvidenceKind::Report => e.from <= self.end && e.to >= self.start && e.paths.contains(&self.iface),
+            EvidenceKind::Mark => self.start <= e.onset && e.onset <= self.end,
+            EvidenceKind::Other => false,
+        }
+    }
 }
 
 /// One path of an incident and its most frequent bad state.
@@ -154,10 +175,25 @@ fn one(v: &EvidenceView, lines: bool, admin: bool) -> SupportEvidence {
     e
 }
 
-/// The evidence section of a pack; `None` when the sessions have no bundle entry (an older pack
-/// keeps its JSON).
-pub(crate) fn build(ev: &PackEvidence, audience: Audience) -> Option<Vec<SupportEvidence>> {
+/// The evidence section of a pack: the views of the listed incidents only (ADR 0018 D6); `None`
+/// when there is none (an older pack keeps its JSON).
+fn build(ev: &PackEvidence, audience: Audience, listed: &[IncidentSpan]) -> Option<Vec<SupportEvidence>> {
     let admin = audience == Audience::Admin;
-    let out: Vec<SupportEvidence> = ev.views.iter().map(|v| one(v, ev.lines, admin)).collect();
+    let lists = |v: &&EvidenceView| listed.iter().any(|s| s.holds(&v.item.entry));
+    let out: Vec<SupportEvidence> = ev.views.iter().filter(lists).map(|v| one(v, ev.lines, admin)).collect();
     (!out.is_empty()).then_some(out)
+}
+
+impl SupportPack {
+    /// The pack lists the incident of the bundle entry `e`: a reader opens only these bundles.
+    pub fn lists(&self, e: &EvidenceEntry) -> bool {
+        self.listed.iter().any(|s| s.holds(e))
+    }
+
+    /// Puts the bundles of the listed incidents from `ev` in the pack (the others are dropped) and
+    /// renders the ticket text again.
+    pub fn add_evidence(&mut self, ev: &PackEvidence) {
+        self.evidence = build(ev, self.audience, &self.listed);
+        self.short_text = crate::render::render_short_text(self);
+    }
 }

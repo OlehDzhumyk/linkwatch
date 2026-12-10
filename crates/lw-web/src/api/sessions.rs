@@ -294,20 +294,17 @@ fn pack_request(q: &SupportReportQuery, authed: bool) -> Result<PackRequest, Api
     Ok(PackRequest { opts: SupportOpts { audience, lang, redaction, tolerance_s: tolerance(q.tolerance_s)?, evidence }, format })
 }
 
-/// The evidence bundles of the pack sessions, from the one loader (ADR 0018 D6 rule 1). An `admin`
-/// pack of an `Owner` request marks the bundles it gives as read (rule 2); a guest marks nothing.
-fn pack_evidence(dirs: &[PathBuf], audience: Audience, owner: bool) -> std::io::Result<Vec<evidence::EvidenceView>> {
-    let mut out = Vec::new();
-    for d in dirs {
-        let views = evidence::views(d)?;
-        if owner && audience == Audience::Admin {
-            for v in &views {
-                evidence::mark_read(d, v, true)?;
-            }
+/// Puts the bundles of the listed incidents in `pack`, from the one loader (ADR 0018 D6 rule 1):
+/// only these bundle files are opened. An `admin` pack of an `Owner` request then marks them as
+/// read (rule 2); a guest marks nothing. A mark that fails is a log line, never a failed pack.
+fn add_pack_evidence(pack: &mut SupportPack, dirs: &[PathBuf], lines: bool, owner: bool) {
+    let views = evidence::PackViews::load(dirs, |e| pack.lists(e));
+    pack.add_evidence(&PackEvidence { lines, views: views.views() });
+    if owner && pack.audience == Audience::Admin {
+        for note in views.mark_read(true) {
+            tracing::warn!("{note}");
         }
-        out.extend(views);
     }
-    Ok(out)
 }
 
 /// The pack in the format of the request.
@@ -331,7 +328,7 @@ pub(super) async fn support_report(
     Extension(role): Extension<Role>,
     Query(q): Query<SupportReportQuery>,
 ) -> ApiResult {
-    let PackRequest { opts: mut pack_opts, format } = pack_request(&q, role.owner())?;
+    let PackRequest { opts: pack_opts, format } = pack_request(&q, role.owner())?;
     let (mut dirs, seen) = match q.sessions.as_deref() {
         Some(raw) => session_dirs(&st, raw)?,
         None => (Vec::new(), Vec::new()),
@@ -358,11 +355,10 @@ pub(super) async fn support_report(
     let owner = role.owner();
     let pack = blocking_build(&st, build, move || {
         let views = load_sessions(&dirs)?;
-        pack_opts.evidence.views = pack_evidence(&dirs, pack_opts.audience, owner)?;
-        Ok::<_, anyhow::Error>(build_pack(
-            &SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] },
-            &pack_opts,
-        ))
+        let input = SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] };
+        let mut pack = build_pack(&input, &pack_opts);
+        add_pack_evidence(&mut pack, &dirs, pack_opts.evidence.lines, owner);
+        Ok::<_, anyhow::Error>(pack)
     })
     .await?
     .map_err(internal)?;

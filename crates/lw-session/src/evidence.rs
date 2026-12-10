@@ -180,17 +180,50 @@ pub fn mark_read(session_dir: &Path, view: &EvidenceView, make_dirs: bool) -> io
     Ok(Marked::Written)
 }
 
-/// The session dir that a reader names: a path to a dir, else a name under `data_dir`. `None` when
-/// it is no session (no `meta.json`).
+/// The session dir that a reader names (`crate::session_path`). `None` when it is no session (no
+/// `meta.json`).
 pub fn session_dir(data_dir: &Path, name: &str) -> Option<PathBuf> {
-    let p = Path::new(name);
-    let dir = if p.is_dir() { p.to_path_buf() } else { data_dir.join(name) };
+    let dir = crate::session_path(data_dir, name);
     dir.join(store::META_FILE).is_file().then_some(dir)
 }
 
-/// The session that started last (a reader names no session).
-pub fn newest_session(data_dir: &Path) -> Option<PathBuf> {
-    store::read::sessions(data_dir).into_iter().max_by_key(|(_, m)| m.started).map(|(d, _)| d)
+/// The bundles of a support pack, by session dir (ADR 0018 D6).
+#[derive(Debug, Default)]
+pub struct PackViews(Vec<(PathBuf, EvidenceView)>);
+
+impl PackViews {
+    /// The entries of each dir that `listed` holds (the listed incidents of the pack), with their
+    /// files. A session whose index cannot be read gives none and a log line: the pack goes on.
+    pub fn load(dirs: &[PathBuf], listed: impl Fn(&EvidenceEntry) -> bool) -> Self {
+        let mut out = Vec::new();
+        for d in dirs {
+            match views_where(d, &listed) {
+                Ok(vs) => out.extend(vs.into_iter().map(|v| (d.clone(), v))),
+                Err(e) => tracing::warn!(session = %d.display(), error = %e, "evidence index not readable: no bundles of this session"),
+            }
+        }
+        Self(out)
+    }
+
+    /// The views, for `PackEvidence`.
+    pub fn views(&self) -> Vec<EvidenceView> {
+        self.0.iter().map(|(_, v)| v.clone()).collect()
+    }
+
+    /// Marks each read bundle as read (an `admin` pack, after it is built; ADR 0018 D6 rule 2).
+    /// Returns a note per mark not written; a failed mark never fails the pack.
+    pub fn mark_read(&self, make_dirs: bool) -> Vec<String> {
+        let mut notes = Vec::new();
+        for (d, v) in &self.0 {
+            let key = &v.item.entry.key;
+            match mark_read(d, v, make_dirs) {
+                Ok(Marked::Written | Marked::NoBundle) => {}
+                Ok(Marked::NoDir) => notes.push(format!("read mark of {key} not written: the session has no evidence/read dir")),
+                Err(e) => notes.push(format!("read mark of {key} not written: {e}")),
+            }
+        }
+        notes
+    }
 }
 
 #[cfg(test)]

@@ -25,7 +25,7 @@ pub use crate::analyze::SessionResult;
 use crate::model::{Envelope, NetworkFingerprint, Record, SessionMeta, Stream};
 use acc::Acc;
 use seed::HopSeed;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 mod acc;
 mod by_time;
@@ -229,6 +229,18 @@ mod counters_tests {
 }
 
 pub mod evidence;
+
+/// The dir that a session argument names: a path to a dir, else a session id under `data_dir`.
+/// The one rule of the CLI commands and the evidence readers (review 0427b r1 f5).
+pub fn session_path(data_dir: &Path, name: &str) -> PathBuf {
+    let p = Path::new(name);
+    if p.is_dir() { p.to_path_buf() } else { data_dir.join(name) }
+}
+
+/// The session that started last (a command names no session).
+pub fn newest_session(data_dir: &Path) -> Option<PathBuf> {
+    store::read::sessions(data_dir).into_iter().max_by_key(|(_, m)| m.started).map(|(d, _)| d)
+}
 #[cfg(test)]
 mod window_tests;
 #[cfg(test)]

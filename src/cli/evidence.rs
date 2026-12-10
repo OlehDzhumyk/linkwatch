@@ -1,11 +1,11 @@
 //! `linkwatch evidence [<session>] [<key>] [--format text|json]` (ADR 0018 D6, task 0427 part b):
 //! the bundle list of a session, or one bundle. It reads through the one loader
 //! (`lw_session::evidence`) and only formats. It writes the `read/<key>` mark of a bundle it shows,
-//! and never makes the evidence dirs (D1 rule 3). Also the evidence input of `support-report`.
+//! and never makes the evidence dirs (D1 rule 3). Also the evidence part of `support-report`.
 
 use lw_config::Config;
-use lw_session::evidence::{self, BundleFile, EvidenceListBody, EvidenceView, EvidenceViewBody, Marked};
-use lw_support_report::{Audience, PackEvidence};
+use lw_session::evidence::{self, EvidenceListBody, EvidenceView, EvidenceViewBody, Marked, PackViews};
+use lw_support_report::{Audience, PackEvidence, SupportPack};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -29,7 +29,7 @@ enum Target {
 
 /// One argument is a session when it names one, else a key of the newest session.
 fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>) -> Target {
-    let newest = || evidence::newest_session(data_dir).ok_or_else(|| format!("no sessions in {}", data_dir.display()));
+    let newest = || lw_session::newest_session(data_dir).ok_or_else(|| format!("no sessions in {}", data_dir.display()));
     let named = |s: &str| evidence::session_dir(data_dir, s).ok_or_else(|| format!("no session {s}"));
     let found = match (first, key) {
         (None, _) => newest().map(Target::List),
@@ -95,30 +95,17 @@ fn mark(dir: &Path, v: &mut EvidenceView) -> String {
     }
 }
 
-/// The session dirs of `support-report`: the named ones, else the newest.
-fn pack_dirs(data_dir: &Path, sessions: &[String]) -> Vec<PathBuf> {
-    if sessions.is_empty() {
-        return evidence::newest_session(data_dir).into_iter().collect();
-    }
-    sessions.iter().filter_map(|s| evidence::session_dir(data_dir, s)).collect()
-}
-
-/// The evidence input of `support-report` (`--evidence`: samples and events too). An `admin` pack
-/// marks the bundles it gives as read (ADR 0018 D6 rule 2); a missing dir is left as it is.
-pub(crate) fn pack_input(cfg: &Config, sessions: &[String], audience: Audience, lines: bool) -> anyhow::Result<PackEvidence> {
-    let mut views = Vec::new();
-    for dir in pack_dirs(&cfg.data_dir, sessions) {
-        let vs = evidence::views(&dir)?;
-        if audience == Audience::Admin {
-            for v in vs.iter().filter(|v| matches!(v.bundle, BundleFile::Read(_))) {
-                if let Err(e) = evidence::mark_read(&dir, v, false) {
-                    eprintln!("read mark of {} not written: {e}", v.item.entry.key);
-                }
-            }
+/// Puts the bundles of the listed incidents of `pack` from the session `dirs` in it (`--evidence`:
+/// samples and events too). An `admin` pack then marks them as read (ADR 0018 D6 rule 2); a
+/// missing dir is left as it is and a failed mark is a note on stderr.
+pub(crate) fn add_to_pack(pack: &mut SupportPack, dirs: &[PathBuf], lines: bool) {
+    let views = PackViews::load(dirs, |e| pack.lists(e));
+    pack.add_evidence(&PackEvidence { lines, views: views.views() });
+    if pack.audience == Audience::Admin {
+        for note in views.mark_read(false) {
+            eprintln!("{note}");
         }
-        views.extend(vs);
     }
-    Ok(PackEvidence { lines, views })
 }
 
 #[cfg(test)]

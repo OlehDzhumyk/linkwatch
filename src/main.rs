@@ -265,7 +265,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         Cmd::Analyze { session, router_log, json, reclassify } => cli::reports::analyze(&cfg, session, router_log, json, reclassify),
         Cmd::Compare { sessions, tolerance_s, json, reclassify } => cli::reports::compare(&cfg, sessions, tolerance_s, json, reclassify),
         Cmd::SupportReport { sessions, audience, lang, redact, format, router_log, tolerance_s, reclassify, evidence } => {
-            let evidence = cli::evidence::pack_input(&cfg, &sessions, audience, evidence)?;
+            let evidence = support_report::PackEvidence { lines: evidence, views: Vec::new() };
             let opts = support_report::SupportOpts { audience, lang, redaction: redact, tolerance_s: tolerance_s.max(0.0), evidence };
             cli::reports::support_report(&cfg, sessions, &opts, format, router_log, reclassify)
         }
