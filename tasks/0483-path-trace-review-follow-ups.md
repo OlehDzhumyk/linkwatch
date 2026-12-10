@@ -44,6 +44,11 @@ Blocked in batch 8 (t3/w95-b8): f4 and f5 add a session field, and a new field d
 until `crates/lw-store/src/compat_tests.rs` sets it; f5 also needs
 `crates/lw-store/src/evidence/redact_tests.rs` (`PathTrace` literal) and f4
 `crates/lw-model/src/model/run_counters.rs`. Those files were outside the batch list.
+- [ ] 0483 r1 f1: the bundle copy of the `pmtu` event keeps the `error` field (crates/lw-store/src/evidence/redact.rs:226), and spec §5.2 (docs/design/path-trace.md) gets the `error` row. Do it with f5b.
+- [ ] 0483 r1 f2 (nit): the budget row of bundles_tests.rs:211 can fail on `u2` (`budget(60)` and an `over` value).
+- [ ] 0483 r1 f3 (nit): an index that does not read: say in CONTRACTS that its bundle files count as `other_bytes`, or count them as bundles.
+- [ ] 0483 r1 f4 (nit): a doc line on `TRACE_DROPPED`: drops of the last 10 s go into the next session.
+- [ ] Lock the shrunk entry of tools/size-baseline.json (`tools/size-ratchet.py update`, needs the clippy JSON of a Linux build).
 
 ## How to check
 
