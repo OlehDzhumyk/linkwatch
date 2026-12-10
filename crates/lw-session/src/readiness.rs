@@ -45,10 +45,12 @@ pub(crate) struct Runs {
 }
 
 impl Runs {
-    /// Takes one envelope; keeps only `Start` and `Readiness` events.
+    /// Takes one envelope; keeps only `Start` and `Readiness` events. In time order also when a
+    /// live session pushes a held `Start` after later events; a mark of the same second goes last.
     pub(crate) fn push(&mut self, e: &Envelope) {
         if let Some(m) = Mark::of(e) {
-            self.marks.push(m);
+            let at = self.marks.partition_point(|(ts, _)| *ts <= m.0);
+            self.marks.insert(at, m);
         }
     }
 
@@ -66,6 +68,45 @@ impl Runs {
             Some((_, Mark::Start)) => None,
             None => self.prior,
         }
+    }
+
+    /// The readiness of a report over `from..=to` (`Report.readiness`): the worst level of the runs
+    /// that hold a time of it. A run without a level is unknown and makes the whole report unknown,
+    /// but `NO-GO` in any run is `NO-GO`. Each run counts with all its levels (a repeat check too);
+    /// the seconds between a `Start` and its first level are not a run without a level.
+    pub(crate) fn over(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Option<StartReadiness> {
+        // The run that holds `from`: from its `Start`, or (none read) the run of the carried level.
+        let (next, mut run) = match self.marks.iter().rposition(|(ts, m)| *ts <= from && *m == Mark::Start) {
+            Some(i) => (i + 1, None),
+            None => (0, self.prior.map(Worst)),
+        };
+        let mut runs = Vec::new();
+        for (_, m) in self.marks[next..].iter().take_while(|(ts, _)| *ts <= to) {
+            match m {
+                Mark::Start => runs.push(run.take()),
+                Mark::Level(l) => run = Some(run.map_or(Worst(*l), |w| w.and(*l))),
+            }
+        }
+        runs.push(run);
+        if runs.iter().flatten().any(|w| w.0 == StartReadiness::NoGo) {
+            return Some(StartReadiness::NoGo);
+        }
+        runs.into_iter().try_fold(Worst(StartReadiness::Go), |acc, r| r.map(|w| acc.and(w.0))).map(|w| w.0)
+    }
+}
+
+/// The worse of two levels: `NO-GO`, then `GO WITH CAVEATS`, then `GO`.
+#[derive(Debug, Clone, Copy)]
+struct Worst(StartReadiness);
+
+impl Worst {
+    fn and(self, other: StartReadiness) -> Self {
+        let rank = |l: StartReadiness| match l {
+            StartReadiness::Go => 0,
+            StartReadiness::GoWithCaveats => 1,
+            StartReadiness::NoGo => 2,
+        };
+        if rank(other) > rank(self.0) { Self(other) } else { self }
     }
 }
 
