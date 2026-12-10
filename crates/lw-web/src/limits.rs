@@ -62,5 +62,6 @@ pub(crate) const WRONG_TOKEN_MAX: u32 = 10;
 pub(crate) const WRONG_TOKEN_WINDOW_S: u64 = 60;
 
 /// Most peers in the wrong-token table: the table stays small when many addresses try. A LAN has
-/// fewer devices; when it is full, the oldest entry that is not waiting goes first.
+/// fewer devices; when it is full, the oldest entry that is not waiting goes. A waiting entry never
+/// goes (task 0493 r1 f4): a new address with a wrong token then waits too.
 pub(crate) const WRONG_TOKEN_PEERS: usize = 256;

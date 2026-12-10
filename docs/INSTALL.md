@@ -348,7 +348,9 @@ The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
 - A new token (`--new`) stops new requests with the old one within 2 seconds. A live data feed
   that is already open can continue until it closes. `sudo systemctl restart linkwatch` closes it.
 - After 10 wrong tokens in one minute from one address, that address gets `429 Too Many
-  Requests` until the minute ends. Other devices are not slowed.
+  Requests` until the minute ends, also for the right token. Devices with other addresses are
+  not slowed. Devices behind one address (a reverse proxy, a NAT port forward, a VPN) share
+  the count.
 - `linkwatch config` shows the token and the other secret values as `"<hidden>"`, so you can
   paste its output into an issue. `--show-secrets` prints them.
 - `0.0.0.0:8080` means every IPv4 address of the computer: also a VPN, a container bridge, or a

@@ -1,6 +1,7 @@
 //! The count of wrong tokens per peer (release security review should 1): after
 //! [`WRONG_TOKEN_MAX`] wrong tokens in [`WRONG_TOKEN_WINDOW_S`] a peer waits until its window ends.
-//! The count is per peer only, so a stranger can never lock the owner out of another device.
+//! The count is per peer address only (IPv6: the full address), so a stranger can never lock the
+//! owner out of a device with another address. Known cost: docs/design/web-token.md §6.
 //! No token value and no guess is kept or logged: only a keyed hash of the last wrong value.
 
 use crate::limits::{WRONG_TOKEN_MAX, WRONG_TOKEN_PEERS, WRONG_TOKEN_WINDOW_S};

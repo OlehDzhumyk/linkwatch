@@ -153,6 +153,12 @@ names, neighbour networks). It cannot run commands on the device. Limits that st
 - A changed token (`--new`) stops every captured copy within 2 s.
 - HTTPS needs a certificate that phones trust and a domain name. That is not in 1.0
   (access-model.md §8).
+- Wrong-token limit (task 0493): after 10 wrong tokens in one minute, a source address gets
+  `429` until its minute ends (max 60 s). In that time a right token or a valid cookie from that
+  address also gets `429`. Devices behind one source address (a reverse proxy, a NAT port
+  forward, a VPN gateway) share one count, so one of them can make the others wait. IPv6 counts
+  per full address, not per /64. When 256 addresses wait, a new address with a wrong token waits
+  too; a right token from a new address is never slowed.
 
 This text goes to `docs/INSTALL.md` (web section) and to `docs/LIMITS.md`.
 
