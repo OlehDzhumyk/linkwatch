@@ -114,11 +114,11 @@ pub(super) async fn heartbeat_loop(ctx: Ctx) -> anyhow::Result<()> {
         if now >= next_beat {
             let up = mono_ns().saturating_sub(ctx.started_mono) as f64 / 1e9;
             ctx.store.send(Record::Heartbeat { uptime_s: up });
-            next_beat = now + every;
+            next_beat = (next_beat + every).max(now); // no drift, no burst after a stall
         }
         if now >= next_feed {
             feed_watchdog(&ctx);
-            next_feed = now + limits::WATCHDOG_FEED_EVERY;
+            next_feed = (next_feed + limits::WATCHDOG_FEED_EVERY).max(now);
         }
         if sleep_or_stop(&mut rx, next_beat.min(next_feed).saturating_duration_since(Instant::now())).await {
             return Ok(());
