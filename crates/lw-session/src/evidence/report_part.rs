@@ -114,19 +114,46 @@ fn trigger(o: &DailyOutage) -> Trigger {
 /// triggers. `open`: the onset of the open incident of the live session (None for another
 /// session). A session without a summary of the day gives nothing.
 pub fn after_summary(dir: &Path, day: NaiveDate, open: Option<DateTime<Utc>>) -> std::io::Result<Vec<Trigger>> {
-    let Ok(bytes) = std::fs::read(crate::daily::path(dir, day)) else { return Ok(Vec::new()) };
-    let DailyRead::Read(s) = DailySummary::from_json(&bytes) else { return Ok(Vec::new()) };
+    let Some(s) = read_summary(dir, day) else { return Ok(Vec::new()) };
     let entries = ev::entries(dir);
     ev::set_report_parts(dir, &fills(&s, &entries))?;
     Ok(report_candidates(&s, &entries, &ev::head_onsets(dir), open).into_iter().map(trigger).collect())
 }
 
+/// The summary of `day` in `dir`, when this build reads it.
+fn read_summary(dir: &Path, day: NaiveDate) -> Option<DailySummary> {
+    let bytes = std::fs::read(crate::daily::path(dir, day)).ok()?;
+    match DailySummary::from_json(&bytes) {
+        DailyRead::Read(s) => Some(*s),
+        _ => None,
+    }
+}
+
+/// The parts of the `not_made` `report` entries, from the summary that named their incidents (D2
+/// rule 2): it is on disk, so the part needs no second analysis of the day (review 0428 r1 f1,
+/// AGENTS rule 2). Reads the index and the small summary files; writes only when it fills a part.
+fn fill_report_entries(dir: &Path) -> std::io::Result<()> {
+    let report: Vec<EvidenceEntry> =
+        ev::entries(dir).into_iter().filter(|e| e.kind == EvidenceKind::Report && e.report_state == ReportState::NotMade).collect();
+    let mut days: Vec<NaiveDate> = report.iter().map(|e| e.onset.date_naive()).collect();
+    days.sort_unstable();
+    days.dedup();
+    for s in days.into_iter().filter_map(|d| read_summary(dir, d)) {
+        ev::set_report_parts(dir, &fills(&s, &report))?;
+    }
+    Ok(())
+}
+
 /// The late days to summarize once more (D2 rule 4): the match days of `not_made` entries before
 /// `today` while a day file of that day exists, in every session. A day with a summary of a newer
-/// format is left out: this build must not write over it.
+/// format is left out: this build must not write over it. A `report` entry first takes its part
+/// from the summary of its day, so it queues no second analysis.
 pub fn late_jobs(data_dir: &Path, today: NaiveDate) -> Vec<(PathBuf, NaiveDate)> {
     let mut out = Vec::new();
     for (dir, _) in crate::store::read::sessions(data_dir) {
+        if let Err(e) = fill_report_entries(&dir) {
+            tracing::warn!(dir = %dir.display(), error = %e, "evidence: cannot store the report parts of the report entries");
+        }
         let files = crate::store::list_stream_files(&dir).unwrap_or_default();
         let ours = |d: &NaiveDate| match std::fs::read(crate::daily::path(&dir, *d)) {
             Ok(b) => !matches!(DailySummary::from_json(&b), DailyRead::Newer(_)), // a newer summary is kept
