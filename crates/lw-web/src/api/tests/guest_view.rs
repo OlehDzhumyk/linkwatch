@@ -70,11 +70,13 @@ fn json(e: &Envelope) -> String {
     serde_json::to_string(e).unwrap()
 }
 
-/// Each row: the line, and the texts a guest must not see. The owner gets every line as stored.
-#[test]
-fn a_guest_gets_no_address_of_a_lease_a_link_or_the_isp_hop() {
-    let addr = |a: [u8; 4]| std::net::Ipv4Addr::from(a).to_string();
-    let rows: Vec<(&str, EventKind, Vec<String>)> = vec![
+fn addr(a: [u8; 4]) -> String {
+    std::net::Ipv4Addr::from(a).to_string()
+}
+
+/// Each row: the line, and the texts a guest must not see.
+fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
+    vec![
         ("a lease with no DNS", lease(public(SERVER), vec![], None), vec![addr(SERVER)]),
         ("a lease whose DNS is the gateway", lease(role(HostRole::Gateway), vec![role(HostRole::Gateway)], None), vec![]),
         (
@@ -121,17 +123,40 @@ fn a_guest_gets_no_address_of_a_lease_a_link_or_the_isp_hop() {
             },
             vec![BSSID_B.into()],
         ),
-    ];
-    for (case, kind, hidden) in rows {
+        // Task 0486 r3 f1: free text that names the ISP hop, the gateway or its MACs.
+        (
+            "the ISP hop of a note",
+            EventKind::Note { text: format!("isp hop {} (was None)", addr(ISP_HOP)) },
+            vec![addr(ISP_HOP), "isp hop".into()],
+        ),
+        (
+            "the gateway and its MACs of a security event",
+            EventKind::Security {
+                detector: "gateway_mac_change".into(),
+                severity: "high".into(),
+                iface: Some("wlo1".into()),
+                detail: format!("gateway {} MAC changed from {GW_MAC} to {BSSID_A}", addr(GW)),
+            },
+            vec![addr(GW), GW_MAC.into(), BSSID_A.into()],
+        ),
+    ]
+}
+
+/// The owner gets every line as stored; a guest gets none of the texts of its row.
+#[test]
+fn a_guest_gets_no_address_of_a_lease_a_link_or_the_isp_hop() {
+    for (case, kind, hidden) in hidden_rows() {
         let e = env(kind);
         assert_eq!(*for_role(&e, Role::Owner), e, "{case}: the owner gets the line as stored");
+        let owner = json(&e);
         let seen = for_role(&e, Role::View);
         let text = json(&seen);
         for h in &hidden {
+            assert!(owner.contains(h.as_str()), "{case}: the owner gets {h}: {owner}");
             assert!(!text.contains(h.as_str()), "{case}: a guest got {h}: {text}");
         }
         assert!(
-            text.contains("wlo1") || matches!(seen.rec, Record::Event(EventKind::NetworkInfo { .. })),
+            text.contains("wlo1") || matches!(seen.rec, Record::Event(EventKind::NetworkInfo { .. } | EventKind::Note { .. })),
             "{case}: the rest stays: {text}"
         );
         if hidden.is_empty() {
