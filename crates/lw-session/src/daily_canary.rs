@@ -87,18 +87,13 @@ fn remember(dir: &Path, day: NaiveDate, read: Vec<(NaiveDate, Marks)>) -> Marks 
     seen.marks.iter().copied().chain(open).filter(|(ts, _)| ts.date_naive() < day).collect()
 }
 
-/// The readiness that the newest daily summary before `first_day` carries: the run in force at
-/// the end of that day, whose start may be deleted.
+/// The readiness that the daily summary of the day before `first_day` carries: the run in force at
+/// the end of that day, whose start may be deleted. Only that day: a session has data on every
+/// day from its start (a restart that continues it comes within 12 h), so an older summary can
+/// hold the level of an earlier run when the summaries after it are missing (task 0481 f5).
 fn carried(dir: &Path, first_day: NaiveDate) -> Option<StartReadiness> {
-    let prev = |d: NaiveDate| std::fs::read(crate::daily::path(dir, d)).ok().map(|b| DailySummary::from_json(&b));
-    let Ok(rd) = std::fs::read_dir(dir.join(crate::daily::DAILY_DIR)) else { return None };
-    let mut days: Vec<NaiveDate> = rd
-        .flatten()
-        .filter_map(|e| NaiveDate::parse_from_str(e.file_name().to_str()?.strip_suffix(".json")?, "%Y%m%d").ok())
-        .filter(|d| *d < first_day)
-        .collect();
-    days.sort_unstable();
-    match prev(*days.last()?)? {
+    let bytes = std::fs::read(crate::daily::path(dir, first_day.pred_opt()?)).ok()?;
+    match DailySummary::from_json(&bytes) {
         DailyRead::Read(s) => s.readiness,
         DailyRead::Newer(_) | DailyRead::Malformed => None,
     }
