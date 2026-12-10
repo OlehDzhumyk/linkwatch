@@ -48,16 +48,20 @@ fn a_host_stall_or_a_near_host_alert_makes_it_not_network_caused() {
     assert_eq!(b.finish(t(0), t(30), &alert).unwrap().network_caused, Some(false), "an alert 10 s after the end is near");
 }
 
+/// Task 0481 f6 (0461 r1 f6): the readiness comes from `LiveSnapshot::readiness`, the value that
+/// the tick reads too, not from the event ring (2000 events: a long session loses the event, and
+/// the bundle would say unknown while the alert of the same outage has a mark). Host alerts come
+/// from the recent events.
 #[test]
-fn the_run_facts_come_from_the_recent_live_events() {
+fn the_run_facts_come_from_the_live_readiness_and_the_recent_live_events() {
     let live = Live::new();
-    assert!(run_facts(&live).readiness.is_none(), "no readiness event: unknown");
+    assert!(run_facts(&live).readiness.is_none(), "no readiness: unknown");
     let env = |s: i64, kind: EventKind| Envelope { v: 1, run: "r".into(), seq: s as u64, ts: t(s), mono_ns: 0, rec: Record::Event(kind) };
     let alert = EventKind::HostAlert { alert: HostAlertKind::DriverReset, detail: String::new(), iface: None, cause: None };
     live.update(|s| {
-        s.events.push_back(env(0, EventKind::Readiness { level: StartReadiness::GoWithCaveats }));
+        s.readiness = Some(StartReadiness::GoWithCaveats);
         s.events.push_back(env(5, alert));
     });
     let f = run_facts(&live);
-    assert_eq!((f.readiness, f.host_alerts), (Some(StartReadiness::GoWithCaveats), vec![t(5)]));
+    assert_eq!((f.readiness, f.host_alerts), (Some(StartReadiness::GoWithCaveats), vec![t(5)]), "the event left the ring");
 }
