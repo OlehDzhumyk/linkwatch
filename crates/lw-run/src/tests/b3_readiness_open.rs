@@ -170,3 +170,33 @@ async fn a_network_change_opens_a_session_that_waits_for_its_own_check() {
         assert!(asked.try_recv().is_err(), "{case}: a switch starts no check");
     }
 }
+
+/// Task 0437 item 9 (0422 r1 f2): with `intervals.host_s = 0` the run writes no counters line; with
+/// a host period it writes one at the start of the session (the first read comes at once).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn host_s_zero_starts_no_counters_task() {
+    const WINDOW: Duration = Duration::from_secs(4);
+    for (host_s, want) in [(30, true), (0, false)] {
+        let d = tempfile::tempdir().unwrap();
+        let mut cfg = lo_config(d.path());
+        cfg.intervals.host_s = host_s;
+        let live = Live::new();
+        let mut feed = live.feed.subscribe();
+        let (ctl, ctl_rx) = control::channel();
+        let (stop, stop_rx) = mpsc::channel(1);
+        let run = tokio::spawn(run_with(cfg, RunOpts::default(), live.clone(), (ctl, ctl_rx), stop_rx, None));
+        let counters = async {
+            loop {
+                match feed.recv().await {
+                    Ok(env) if matches!(env.rec, Record::Counters(_)) => return,
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => std::future::pending().await,
+                }
+            }
+        };
+        let got = tokio::time::timeout(WINDOW, counters).await.is_ok();
+        stop.send("test").await.unwrap();
+        run.await.unwrap().unwrap();
+        assert_eq!(got, want, "host_s = {host_s}");
+    }
+}
