@@ -6,6 +6,7 @@ use super::*;
 use crate::model::Stream;
 use crate::model::daily_summary::DailyCanary;
 use std::path::Path;
+use tokio::sync::oneshot;
 
 /// Longest wait for a thing that takes a few seconds at most.
 const PATIENCE: Duration = Duration::from_secs(15);
