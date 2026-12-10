@@ -20,10 +20,9 @@ Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 buil
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
 | 0461 | t3/w76-0461 | 0461 (Opus) | canary health live wiring, readiness event, f6 f7 | Opus review, local golden, merge |
-| 0294 | t3/w82-0294 | 0294 (Sonnet) | single_* text by path role (EN, UK, UI) | review, local golden, merge |
-| 0478 | t3/w83-0478 | 0478 (Sonnet) | review nits of 0261, 0476, 0152 b3, 0477 | review, merge |
+| 0294 | t3/w82-0294 | 0294 (Sonnet) | single_* text by path role; backend green c74ffb57, UI part running (report.ts given) | review, merge |
 Next: 0437 (after 0461), 0470 implementation (0261 merged: ready), 0226 (0431 merged: ready), UI follow-ups one at a time ("0261 UI", "0461 UI", "0152 b3 UI", 0431 owner UI review).
-Merged 2026-12-10: 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
+Merged 2026-12-10: 0478 (fb938820); 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
 
 Owner waits (2026-12-08 evening):
