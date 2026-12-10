@@ -28,7 +28,6 @@ Kind: cleanup. Model: Sonnet.
       reason; 0261 r2 f1 row; 0437 r2 f1 UK words; 0437 r2 f2 reason in the task text.
 - [ ] 0496 `a_suspend` locale text (EN and natural UK).
 - [ ] b11 r3: "while the clock is new" -> "newly synced" (Msg f_retention_age_waits_slow, locale keys, lw-check); kept.rs counts bundles by `RetentionDeletion.bundle`; events.ts counts bundle rows without the field.
-- [ ] 0403: one Msg `cp_not_ranked` for Markdown, pack and web; `cmp.not_ranked` deleted.
 - [ ] Tick each done line in tasks 0403 and 0482.
 
 ## How to check

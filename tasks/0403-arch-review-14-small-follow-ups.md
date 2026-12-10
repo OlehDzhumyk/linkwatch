@@ -15,7 +15,7 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 ## Done when
 
 - [x] Docs rows of f4 match the code.
-- [ ] One Msg `cp_not_ranked` used by Markdown, pack and web (tMsg); `cmp.not_ranked` deleted.
+- [ ] (after 1.0: overlaps the 0504 and 0505 files) One Msg `cp_not_ranked` used by Markdown, pack and web (tMsg); `cmp.not_ranked` deleted.
 - [ ] `CompareReport.blinds` deleted (bindings, api-fields: say if the compat check needs an owner yes).
 - [x] OnTimePath test keeps only the late-skip assertions.
 - [x] 0398 r2 f1: the comment at crates/lw-core/src/verdict/tests/nothing_measured.rs:99 describes the rule of round 2 (no per-path share).
