@@ -44,7 +44,7 @@ async fn fs_d07_a_clock_step_forward_and_back_closes_the_future_day_and_goes_on_
     let (h, _) = open_with(d.path(), meta("s"), &cfg(), live.clone(), hk).await.unwrap();
     h.send(note("before"));
     h.send(sample());
-    wait_feed(&mut feed, 3).await; // with the start event
+    wait_feed(&mut feed, 2).await;
 
     clock.set(t(2026, 2, 1, 10, 0, 0)); // 30 days ahead for one minute
     h.send(note("ahead"));
@@ -72,7 +72,7 @@ async fn fs_d07_a_clock_step_forward_and_back_closes_the_future_day_and_goes_on_
     let (h, _) =
         open_with(d.path(), meta("s"), &cfg(), live, Hooks { compress: reporting_compressor(done), ..hooks(clock) }).await.unwrap();
     h.send(note("reopened"));
-    wait_feed(&mut feed, 2).await;
+    wait_feed(&mut feed, 1).await;
     h.close(serde_json::json!({})).await.unwrap();
     assert!(fs::read_to_string(&day_files(&dir, "20260102")[0]).unwrap().contains("reopened"), "the reopen did not write today");
     assert!(day_files(&dir, "20260201").iter().all(|p| !p.exists()), "the reopen wrote the future day");
@@ -97,7 +97,7 @@ async fn fs_d07_a_future_day_file_found_at_open_is_closed_and_today_goes_on() {
     let (h, info) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
     assert_eq!(info.next_seq, 6);
     h.send(note("today"));
-    wait_feed(&mut feed, 2).await;
+    wait_feed(&mut feed, 1).await;
     assert_eq!(compressed(&mut finished, 1).await, vec![ahead.clone()], "the future day file is not compressed");
     h.close(serde_json::json!({})).await.unwrap();
     assert!(fs::read_to_string(dir.join("events-20260102.jsonl")).unwrap().contains("today"));
@@ -113,7 +113,7 @@ async fn fs_d07_midnight_is_not_a_clock_step() {
     let mut feed = live.feed.subscribe();
     let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hooks(clock.clone())).await.unwrap();
     h.send(note("late"));
-    wait_feed(&mut feed, 2).await;
+    wait_feed(&mut feed, 1).await;
     clock.set(t(2026, 1, 3, 0, 0, 1));
     h.send(note("next"));
     wait_feed(&mut feed, 1).await;
