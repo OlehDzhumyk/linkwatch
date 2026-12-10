@@ -19,11 +19,10 @@ Updated: 2026-12-10 04:00 by coordinator thread 12 (night run to 1.0, owner mand
 Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| batch 2 (0480, 0376, 0377) | t3/w85-batch2 | batch 2 (Sonnet) | absent-key list, choose_recipient field, dBm parity test | review, merge |
 | batch 3 (0481, 0437 items 2 4 9, 0431 f5 f9) | t3/w86-batch3 | batch 3 (Opus) | live mark follow-ups, observer stop, counters | review, merge |
-| batch 4 UI (0461 UI, 0261 UI, 0152 b3 UI, 0437 item 3, 0481 f7) | t3/w87-ui | batch 4 (Sonnet) | Now line, worstIface, F5-F7, event texts | review, merge (dist conflict with batch 2: rebuild) |
-Next (batches of 3-4 small tasks per worker, owner 2026-12-10): 0403; 0470 implementation (0261 merged: ready), 0226 (0431 merged: ready), 0431 owner UI review; 0479 (p2, check output language).
-Merged 2026-12-10: 0461 (b71c779e; r1 open, f1-f8 -> 0481); batch 1 = 0465, 0467, 0473 (b567d883); 0294 (f556eea0); 0478 (fb938820); 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
+| 0470 | t3/w88-0470 | 0470 (Opus) | not-measured time, coverage line on every surface | review, local golden, merge |
+Next (batches of 3-4 small tasks per worker, owner 2026-12-10): 0226 after batch 3 (session_run.rs); 0403; 0482 (review nits); 0431 owner UI review; 0479 (p2, check output language).
+Merged 2026-12-10: batch 4 UI = 0461 UI, 0261 UI, 0152 b3 UI, 0437 item 3, 0481 f7 (d08046f4; coordinator fixed 0461 r2 f1-f3); batch 2 = 0480, 0376, 0377 (a12d8d3b); 0461 (b71c779e; r1 open, f1-f8 -> 0481); batch 1 = 0465, 0467, 0473 (b567d883); 0294 (f556eea0); 0478 (fb938820); 0476, 0152 b3, 0261, 0477 (series 002b93f1, --plan --build); 0431 (2b20b783); 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
 
 Owner waits (2026-12-08 evening):
