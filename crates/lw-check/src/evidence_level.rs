@@ -108,4 +108,23 @@ mod tests {
             assert_eq!(line(configured, live, dropin), want);
         }
     }
+
+    /// Review r1 f3: the start check runs inside the service before its session has a heartbeat.
+    /// It must not say "not running" there, nor show the level of the run before a restart.
+    #[tokio::test]
+    async fn the_start_check_of_the_service_gives_no_not_running_warn() {
+        let dir = std::env::temp_dir().join(format!("lw-level-start-{}", std::process::id()));
+        let mut cfg = Config { data_dir: dir.clone(), ..Config::default() };
+        cfg.interfaces = vec![lw_config::IfaceConfig { name: "lo".into(), role: Some(lw_model::IfaceRole::Ethernet) }];
+        cfg.router.enabled = false;
+        cfg.evidence.level = EvidenceLevel::Diagnose;
+        let ours = |items: Vec<Item>| items.into_iter().find(|i| i.name == NAME).map(|i| (i.level, i.detail));
+        let by_hand = ours(crate::check(&cfg).await);
+        let at_start = ours(crate::check_at_start(&cfg).await);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(by_hand, Some((Level::Warn, "diagnose: not known, linkwatch is not running".into())));
+        assert_eq!(at_start, Some((Level::Info, "diagnose: this run records the level in force in its events".into())));
+        let stale = Seen { live: ev(EvidenceLevel::Deep, EvidenceLevel::Basic, vec![]), dropin: false, in_service: true };
+        assert_eq!(item_of(EvidenceLevel::Basic, &stale, &|_| "LOCAL".into()).level, Level::Info, "not the run before");
+    }
 }
