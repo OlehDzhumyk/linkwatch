@@ -65,8 +65,11 @@ fn with_absent_keys(stored: &serde_json::Value) -> serde_json::Value {
     out
 }
 
-/// Top-level configuration sections that differ (for the note in a continued session).
+/// Top-level configuration sections that differ (for the note in a continued session). A key of
+/// [`MAY_BE_ABSENT`] that `old` misses takes the value its absence equals, as in
+/// [`same_measurement`]: a later package that added it changed no section (review 0480 r1 f2).
 pub(crate) fn changed_sections(old: &serde_json::Value, new: &serde_json::Value) -> Vec<String> {
+    let old = with_absent_keys(old);
     let (Some(o), Some(n)) = (old.as_object(), new.as_object()) else { return Vec::new() };
     let mut keys: Vec<String> = o.keys().chain(n.keys()).filter(|k| o.get(*k) != n.get(*k)).cloned().collect();
     keys.sort();

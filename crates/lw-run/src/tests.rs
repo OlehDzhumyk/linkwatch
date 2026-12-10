@@ -259,6 +259,8 @@ fn upgrade_defaults_do_not_split_a_session() {
     for (case, stored, now, same) in rows {
         assert_eq!(same_measurement(&stored, &now), same, "{case}");
     }
+    // A continued 0.13 session gets no "config changed: targets" note (review 0480 r1 f2).
+    assert_eq!(changed_sections(&without("ipv6"), &old), Vec::<String>::new(), "0.13 meta without targets.ipv6");
 }
 
 /// Waits up to 15 s for `f` to give a value, looking every 50 ms.
