@@ -20,6 +20,9 @@ next change. Kind: cleanup. Model: Sonnet.
 - [ ] `level_task.rs:18` `DEEP_BOOT_MAX_NS` is derived from `lw_config::evidence::limits::DEEP_MAX_HOURS`.
 - [ ] `deep_disk_ok(None)` (`crates/lw-config/src/evidence.rs:167-169`): unknown free space keeps deep on; a `docs/LIMITS.md` row says so and why, or unknown ends deep (pick one, say which).
 
+- [ ] Quality review should 3: `GET /api/level` does not read the whole events stream (`level_task.rs:273` `last_level_event`, `api/level.rs:68`): keep the last `EvidenceLevel` event in kept facts (the `MarkCache` pattern) or in `LiveSnapshot`; a counting reader test shows one read.
+- [ ] Quality review should 2 (decision, coordinator, owner may revert: show the undercount now, store seconds after 1.0): when a day has more than 50 outages (`outages_more`), stats (`lw-session/src/stats.rs:207`) mark `network_s` as a lower bound in API, Markdown and UI; storing the seconds per kind and canary is a daily-format change for after 1.0.
+
 ## How to check
 
 `ak check fast`; UI `npm run check && npm run build`; full CI.

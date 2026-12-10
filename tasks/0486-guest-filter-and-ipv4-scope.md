@@ -23,6 +23,8 @@ redaction prints addresses the trace calls not global. Kind: privacy. Model: Opu
 - [ ] Guests get `DhcpLease` without `lease.server`, `lease.dns` and `prev_server` addresses; one test row fails on master.
 - [ ] One `Ipv4Scope` function in lw-model; `lw-notify/src/redact.rs:132`, `lw-sense/src/probe/trace_class.rs:36-58`, `lw-store/src/evidence/redact.rs:308-317`, `lw-sense/src/lease.rs:87-93` call it; a table test covers multicast, 198.18/15, 240/4, 0/8, 192.0.0/24, broadcast and the documentation ranges.
 
+- [ ] Quality review should 4 (decision, coordinator, owner may revert: alias, per ADR 0018 "a MAC becomes a role"): an interface name made from a MAC (`wlx<12 hex>`, `enx<12 hex>`) gets an alias in bundles (`crates/lw-store/src/evidence/redact.rs:177` and other `iface` fields), pack rows and push titles; reuse the lw-sense name-form check. Test row fails on master.
+
 ## How to check
 
 `ak check fast`; full CI (`FULL=1 ak ci remote`).
