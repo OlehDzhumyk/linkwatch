@@ -224,8 +224,9 @@ fn a_file_that_states_no_start_does_not_expire() {
     assert!(changed(host.check_at(86_401)).is_empty());
 }
 
-/// Task 0486: only a global address (`Ipv4Scope`) is `public` and keeps its address; every other
-/// range is `lan` with no address, so no documentation, multicast or reserved address is stored.
+/// Task 0486: only a global address (`Ipv4Scope`) is `public` and keeps its address. A LAN range
+/// is `lan`, every other range `reserved` (r2: a broken or hostile server does not look like a
+/// LAN resolver); neither stores the address.
 #[test]
 fn only_a_global_server_keeps_its_address() {
     let mut f = Facts::empty(LeaseSource::Networkd);

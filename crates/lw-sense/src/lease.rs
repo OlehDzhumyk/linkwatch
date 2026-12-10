@@ -83,16 +83,19 @@ fn addr(text: &str) -> Option<Ipv4Addr> {
 }
 
 /// The role of `a`, seen from the host with the lease `f` on the interface `iface`. Only a
-/// global address (`Ipv4Scope`, task 0486) is `public` and keeps its address.
+/// global address (`Ipv4Scope`, task 0486) is `public` and keeps its address; an address of a LAN
+/// is `lan`, every other one `reserved` (task 0486 r2).
 fn host(a: Ipv4Addr, f: &Facts, iface: &LeaseIface<'_>) -> LeaseHost {
     let role = if a.is_loopback() || Some(a) == f.address || Some(a) == iface.ipv4 {
         HostRole::Own
     } else if Some(a) == f.router || Some(a) == iface.gateway {
         HostRole::Gateway
-    } else if Ipv4Scope::of(a).is_global() {
-        HostRole::Public
     } else {
-        HostRole::Lan
+        match Ipv4Scope::of(a) {
+            s if s.is_global() => HostRole::Public,
+            s if s.is_lan() => HostRole::Lan,
+            _ => HostRole::Reserved,
+        }
     };
     LeaseHost { role, addr: (role == HostRole::Public).then_some(a) }
 }
