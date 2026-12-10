@@ -153,10 +153,21 @@ pub(super) fn recent_events(dir: &std::path::Path, limit: usize, max_lines: usiz
 }
 
 /// Last `limit` events of a session, newest first (heartbeats excluded).
-pub(super) async fn session_events(State(st): State<AppState>, UrlPath(id): UrlPath<String>, Query(q): Query<LimitQuery>) -> ApiResult {
+/// A reader that is not the owner gets `path_trace` events without hop addresses (task 0483 f1).
+pub(super) async fn session_events(
+    State(st): State<AppState>,
+    axum::Extension(role): axum::Extension<crate::Role>,
+    UrlPath(id): UrlPath<String>,
+    Query(q): Query<LimitQuery>,
+) -> ApiResult {
     let dir = session_dir(&st, &id)?;
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
-    let events = blocking(&st, move || recent_events(&dir, limit, MAX_SCAN_LINES)).await?;
+    let mut events = blocking(&st, move || recent_events(&dir, limit, MAX_SCAN_LINES)).await?;
+    for e in &mut events.events {
+        if let std::borrow::Cow::Owned(seen) = super::guest_view::for_role(e, role) {
+            *e = seen;
+        }
+    }
     Ok(json_body(&events))
 }
 

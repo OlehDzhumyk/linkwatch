@@ -15,6 +15,7 @@ use tokio_stream::wrappers::BroadcastStream;
 pub(super) async fn live_sse(
     State(st): State<AppState>,
     axum::Extension(GuestKey(guest)): axum::Extension<GuestKey>,
+    axum::Extension(role): axum::Extension<crate::Role>,
 ) -> Result<Sse<impl FStream<Item = Result<Event, Infallible>>>, ApiError> {
     let permit =
         st.sse.clone().try_acquire_owned().map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into()))?;
@@ -22,9 +23,10 @@ pub(super) async fn live_sse(
     let (mut stop, tokens) = (st.stop.clone(), st.tokens.clone());
     let revoked = crate::guests::revoked(st.clone(), guest);
     let stream = BroadcastStream::new(rx)
-        .filter_map(|r| async move {
+        .filter_map(move |r| async move {
             match r {
-                Ok(env) => Event::default().json_data(&*env).ok().map(Ok),
+                // Task 0483 f1: no hop address of a `path_trace` event for a reader that is not the owner.
+                Ok(env) => Event::default().json_data(&*super::guest_view::for_role(&env, role)).ok().map(Ok),
                 Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
             }
         })

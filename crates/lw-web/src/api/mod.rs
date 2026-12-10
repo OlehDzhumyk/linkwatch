@@ -13,6 +13,7 @@ mod compat_tests;
 mod control;
 mod credentials;
 mod evidence; // task 0427 part b
+mod guest_view; // task 0483 f1
 mod index;
 mod level; // task 0431
 mod limits;
