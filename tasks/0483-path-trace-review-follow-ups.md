@@ -48,7 +48,7 @@ until `crates/lw-store/src/compat_tests.rs` sets it; f5 also needs
 - [ ] 0483 r1 f2 (nit): the budget row of bundles_tests.rs:211 can fail on `u2` (`budget(60)` and an `over` value).
 - [ ] 0483 r1 f3 (nit): an index that does not read: say in CONTRACTS that its bundle files count as `other_bytes`, or count them as bundles.
 - [ ] 0483 r1 f4 (nit): a doc line on `TRACE_DROPPED`: drops of the last 10 s go into the next session.
-- [ ] Lock the shrunk entry of tools/size-baseline.json (`tools/size-ratchet.py update`, needs the clippy JSON of a Linux build).
+- [x] Lock the shrunk entry of tools/size-baseline.json (`tools/size-ratchet.py update`, needs the clippy JSON of a Linux build).
 
 ## How to check
 
