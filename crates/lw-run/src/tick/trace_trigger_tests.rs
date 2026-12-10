@@ -2,7 +2,7 @@
 //! baseline and the PMTU triggers.
 
 use super::*;
-use chrono::TimeZone;
+use chrono::{TimeDelta, TimeZone};
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
