@@ -109,11 +109,47 @@ enum Way {
     Form,
     Query,
     Bearer,
+    /// A cookie on an API path.
+    Cookie,
+    /// A cookie on `GET /pair`: its answer depends on the role, so the cookie counts.
+    PairCookie,
+    /// A cookie on `POST /signin.css`: a guest gets 403, so the cookie counts.
+    CookiePostCss,
+    /// `?token=` on the sign-in page.
+    QueryOnSignin,
+    /// A Bearer token on the style of the sign-in page.
+    BearerOnCss,
+    /// A cookie on a sign-in path whose answer is the same for each role: it never counts.
+    CookieOn(&'static str),
+}
+
+impl Way {
+    /// The answer to a wrong `value` before the limit; None when the test does not check it.
+    fn normal(self) -> Option<u16> {
+        match self {
+            Self::Form | Self::Query | Self::Bearer | Self::Cookie => Some(401),
+            Self::QueryOnSignin => Some(303),
+            Self::BearerOnCss | Self::CookieOn(_) => Some(200),
+            Self::PairCookie | Self::CookiePostCss => None,
+        }
+    }
+}
+
+/// `GET path` with one more header line `line`.
+fn get_with(addr: SocketAddr, path: &str, line: &str) -> String {
+    format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\n{line}\r\nConnection: close\r\n\r\n")
 }
 
 /// The request that gives `value` the way `way`.
 fn request(addr: SocketAddr, way: Way, value: &str) -> String {
+    let cookie = format!("Cookie: linkwatch_token={value}");
     match way {
+        Way::Cookie => get_with(addr, "/api/status", &cookie),
+        Way::PairCookie => get_with(addr, "/pair", &cookie),
+        Way::CookiePostCss => get_with(addr, "/signin.css", &format!("{cookie}\r\nContent-Length: 0")).replacen("GET", "POST", 1),
+        Way::CookieOn(path) => get_with(addr, path, &cookie),
+        Way::QueryOnSignin => format!("GET /signin?token={value} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"),
+        Way::BearerOnCss => get_with(addr, "/signin.css", &format!("Authorization: Bearer {value}")),
         Way::Form => {
             let body = format!("token={value}");
             format!(
@@ -165,22 +201,32 @@ fn assert_limited(code: u16, head: &str, body: &str, what: &str) {
 }
 
 /// Rejects of should 1: the 11th wrong token of one peer in a minute gets 429, for each way alone
-/// and for the three ways together; the 10 before it get the normal answer.
+/// and for the three ways together; the 10 before it get the normal answer. Task 0494: a Bearer
+/// or `?token=` counts on the sign-in paths too, and a cookie still counts on an API path and on
+/// `/pair`, and on any method but GET of a sign-in path.
 #[tokio::test]
 async fn the_eleventh_wrong_token_of_a_peer_gets_429() {
     let max = WRONG_TOKEN_MAX as usize;
     let mixed: Vec<Way> = (0..max).map(|i| [Way::Form, Way::Query, Way::Bearer][i % 3]).collect();
-    let rows: [(&str, Vec<Way>, Way); 4] = [
+    let rows: [(&str, Vec<Way>, Way); 9] = [
         ("form", vec![Way::Form; max], Way::Form),
         ("query", vec![Way::Query; max], Way::Query),
         ("bearer", vec![Way::Bearer; max], Way::Bearer),
         ("three ways", mixed, Way::Form),
+        ("cookie on an API path", vec![Way::Cookie; max], Way::Cookie),
+        ("cookie on /pair", vec![Way::PairCookie; max], Way::PairCookie),
+        ("cookie on POST /signin.css", vec![Way::CookiePostCss; max], Way::CookiePostCss),
+        ("?token= on /signin", vec![Way::QueryOnSignin; max], Way::QueryOnSignin),
+        ("bearer on /signin.css", vec![Way::BearerOnCss; max], Way::BearerOnCss),
     ];
     for (what, ways, last) in rows {
         let addr = start_tok().await;
         for (i, way) in ways.into_iter().enumerate() {
             let (code, _, body) = give(addr, way, &guess(i)).await;
-            assert_eq!(code, 401, "{what}: try {} ({way:?}): {body}", i + 1);
+            if let Some(want) = way.normal() {
+                assert_eq!(code, want, "{what}: try {} ({way:?}): {body}", i + 1);
+            }
+            assert_ne!(code, 429, "{what}: try {} ({way:?})", i + 1);
         }
         let (code, head, body) = give(addr, last, &guess(99)).await;
         assert_limited(code, &head, &body, what);
@@ -222,24 +268,64 @@ async fn a_full_table_of_waiting_peers_keeps_them_and_lets_the_right_token_in() 
         status_from(addr, src(new), &request(addr, Way::Bearer, &guess(t))).await;
     }
     assert_eq!(status_from(addr, src(1), &request(addr, Way::Bearer, &guess(50))).await, 429, "address 1 no longer waits");
-    assert_eq!(status_from(addr, src(new + 1), &request(addr, Way::Bearer, TOK)).await, 200, "the right token of a new address");
+    // Task 0494 (0493 r2 f2): a device with a stale cookie on a new address still gets the
+    // sign-in form; every counted wrong token from a new address still waits.
+    let with_stale = |r: String| r.replacen("Connection: close\r\n", &format!("Connection: close\r\nCookie: linkwatch_token={OLD}\r\n"), 1);
+    let rows: [(&str, String, u16); 8] = [
+        ("stale cookie, GET /signin", request(addr, Way::CookieOn("/signin"), OLD), 200),
+        ("stale cookie, GET /signin.css", request(addr, Way::CookieOn("/signin.css"), OLD), 200),
+        ("stale cookie, POST /signin, right token", with_stale(request(addr, Way::Form, TOK)), 303),
+        ("stale cookie, POST /signin, wrong token", with_stale(request(addr, Way::Form, &guess(60))), 429),
+        ("stale cookie, GET /api/status", request(addr, Way::Cookie, OLD), 429),
+        ("wrong ?token= on /signin", request(addr, Way::QueryOnSignin, &guess(61)), 429),
+        ("wrong Bearer on /signin.css", request(addr, Way::BearerOnCss, &guess(62)), 429),
+        ("right Bearer", request(addr, Way::Bearer, TOK), 200),
+    ];
+    for (k, (what, req, want)) in rows.into_iter().enumerate() {
+        assert_eq!(status_from(addr, src(new + 1 + k), &req).await, want, "a new address: {what}");
+    }
 }
 
-/// Task 0493 r1 f7: an owner with an old cookie who types wrong tokens: each typed try counts
-/// once; the old cookie on `POST /signin` does not count too.
+/// Task 0494 (0493 r2 f2, f3): a cookie on a sign-in path whose answer is the same for each role
+/// never counts: a browser with a stale cookie loads the form and its style as often as it needs.
+#[tokio::test]
+async fn a_cookie_on_the_sign_in_paths_never_counts() {
+    for path in ["/signin", "/signin.css", "/signin.js", "/signin/pair/status"] {
+        let addr = start_tok().await;
+        let way = Way::CookieOn(path);
+        for i in 0..3 * WRONG_TOKEN_MAX as usize {
+            let (code, _, body) = give(addr, way, &guess(i)).await;
+            assert_eq!(Some(code), way.normal(), "{path}: cookie {}: {body}", i + 1);
+        }
+        assert_eq!(give(addr, Way::Bearer, TOK).await.0, 200, "{path}: the cookies were counted");
+    }
+}
+
+/// An old cookie of the owner: a token that is no longer the configured one.
+const OLD: &str = "an-old-token-0123456789";
+
+/// One wrong typed try `i` in a browser with the old cookie: `POST /signin` gives the 401 page,
+/// and the page loads its style with the same cookie.
+async fn typed_in_browser(addr: SocketAddr, i: usize) {
+    let cookie = format!("Connection: close\r\nCookie: linkwatch_token={OLD}\r\n");
+    let typed = request(addr, Way::Form, &guess(i)).replacen("Connection: close\r\n", &cookie, 1);
+    assert_eq!(status_and_body(&raw(addr, &typed).await).0, 401, "typed try {}", i + 1);
+    assert_eq!(give(addr, Way::CookieOn("/signin.css"), OLD).await.0, 200, "the style after typed try {}", i + 1);
+}
+
+/// Task 0493 r1 f7, task 0494 (0493 r2 f3): an owner with an old cookie who types wrong tokens in
+/// a browser: each typed try counts once. The old cookie does not count too, neither on
+/// `POST /signin` nor on the `GET /signin.css` of each 401 page.
 #[tokio::test]
 async fn an_old_cookie_on_the_sign_in_form_does_not_count_twice() {
     let addr = start_tok().await;
-    let cookie = "Cookie: linkwatch_token=an-old-token-0123456789\r\n";
-    let typed =
-        |i: usize| request(addr, Way::Form, &guess(i)).replacen("Connection: close\r\n", &format!("Connection: close\r\n{cookie}"), 1);
     let half = WRONG_TOKEN_MAX as usize / 2;
     for i in 0..half {
-        assert_eq!(status_and_body(&raw(addr, &typed(i)).await).0, 401, "typed try {}", i + 1);
+        typed_in_browser(addr, i).await;
     }
-    assert_eq!(give(addr, Way::Bearer, TOK).await.0, 200, "{half} typed tries counted as {}", 2 * half);
+    assert_eq!(give(addr, Way::Bearer, TOK).await.0, 200, "{half} typed tries counted as more");
     for i in half..2 * half {
-        assert_eq!(status_and_body(&raw(addr, &typed(i)).await).0, 401, "typed try {}", i + 1);
+        typed_in_browser(addr, i).await;
     }
     let (code, head, body) = give(addr, Way::Form, &guess(99)).await;
     assert_limited(code, &head, &body, "the typed tries still count");

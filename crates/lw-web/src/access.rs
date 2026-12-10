@@ -98,9 +98,9 @@ impl Creds {
         [self.bearer, self.cookie, self.query].contains(&Given::Right)
     }
 
-    /// The request gives a token or a guest secret in some way.
-    fn gives(&self) -> bool {
-        [self.bearer, self.cookie, self.query].iter().any(|g| *g != Given::Absent)
+    /// The request gives a token or a guest secret in a way that `cookie_counts` lets count.
+    fn gives(&self, cookie_counts: bool) -> bool {
+        self.bearer != Given::Absent || self.query != Given::Absent || (cookie_counts && self.cookie != Given::Absent)
     }
 
     /// A wrong token that counts for the limit of should 1: a bearer or `?token=` that is not the
@@ -146,14 +146,26 @@ fn given_values(req: &Request) -> Vec<u8> {
 }
 
 /// `POST /signin`: its form value is the try, and `signin::submit` counts it. An old cookie on it
-/// does not count too (task 0493 r1 f7).
+/// does not count too (task 0493 r1 f7; [`cookie_counts`]).
 fn sign_in_form(req: &Request) -> bool {
     req.method() == Method::POST && req.uri().path() == "/signin"
 }
 
-/// A request that gives a token: in a way the guard sees, or as the body of `POST /signin`.
+/// A wrong cookie counts for the limit of should 1, except on a request whose answer is the same
+/// for each role (task 0494, 0493 r2 f2 f3): a GET of a public path but `/pair`, and the form
+/// POST. A stale cookie goes with each load of the sign-in form and its style, and must never
+/// close that form. `/pair` shows the Allow page only to the owner, and a guest gets 403 on any
+/// other method, so a cookie there is a checked guess and counts. A Bearer or `?token=` always counts.
+fn cookie_counts(req: &Request) -> bool {
+    let path = req.uri().path();
+    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
+    let same_for_each_role = public_path(path) && path != "/pair" && (read_only || sign_in_form(req));
+    !same_for_each_role
+}
+
+/// A request that gives a token: in a way the guard counts, or as the body of `POST /signin`.
 fn gives_token(req: &Request, c: &Creds) -> bool {
-    c.gives() || sign_in_form(req)
+    c.gives(cookie_counts(req)) || sign_in_form(req)
 }
 
 /// The answer of the guard to a guest (`View`) before any handler runs (ADR 0017): every method
@@ -207,7 +219,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     }
     let (role, guest) = role_of(&st, &req, &c, tok.as_deref());
     if tok.is_some()
-        && c.wrong(role, !sign_in_form(&req))
+        && c.wrong(role, cookie_counts(&req))
         && let Some(wait) = st.wrong_tokens.wrong(peer, &given_values(&req))
     {
         return secured(crate::token_guard::too_many(wait), None);

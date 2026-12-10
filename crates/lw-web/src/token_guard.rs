@@ -40,7 +40,9 @@ pub(crate) struct TokenGuard {
 
 /// The key of a peer: an IPv4-mapped IPv6 address is its IPv4 address; an IPv6 address counts by
 /// the full address. Not by its /64: a home LAN is one /64, and one device of it could lock out
-/// every other (task 0493 r1 f2). A peer that takes many addresses meets a full table instead.
+/// every other (task 0493 r1 f2). A peer that takes a new address for each 9 wrong tokens is not
+/// bounded (0493 r2 f1): no address reaches the limit. The defence is the token length (130 random
+/// bits, docs/design/web-token.md §6), not this count.
 fn peer_key(ip: IpAddr) -> IpAddr {
     ip.to_canonical()
 }
