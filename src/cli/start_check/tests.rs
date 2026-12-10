@@ -319,6 +319,17 @@ async fn a_new_check_is_a_run_of_its_own_after_the_run_that_goes_on() {
     assert_eq!(wait_for(&runner, StartCheckPhase::Done).await.check.map(|c| c.level), Some(CheckLevel::Go));
     let got = tokio::time::timeout(PATIENCE, runner.new_check().start()).await.expect("the limit ends the run");
     assert_eq!(got, None, "a run that timed out gives no level");
+
+    // r1 f3: a run before writes its level late (its `publish` comes after it freed `busy`), while
+    // the own run goes on; then the own run times out. It gives no level, not that late one.
+    let hangs: CheckFn = Arc::new(|| Box::pin(std::future::pending()));
+    let runner = Runner::new(&Config::default(), hangs, Duration::from_millis(500));
+    let own = tokio::spawn(runner.new_check().start());
+    let mut state = runner.state.subscribe();
+    tokio::time::timeout(PATIENCE, state.wait_for(|r| r.busy)).await.expect("the own run starts").unwrap();
+    runner.level.send_replace(Some(StartReadiness::Go));
+    let got = tokio::time::timeout(PATIENCE, own).await.expect("the limit ends the run").unwrap();
+    assert_eq!(got, None, "a late level of a run before is not the answer");
 }
 
 /// Spec §6 row 11: a FAIL line without a readiness code stays listed; the level stays GO.

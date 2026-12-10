@@ -128,7 +128,9 @@ fn fake_check(first: StartReadiness) -> (ReadinessFeed, NewCheck, mpsc::Unbounde
         let level = level.clone();
         Box::pin(async move {
             let got = got.await.ok();
-            level.send_replace(got);
+            if got.is_some() {
+                level.send_replace(got); // a run that timed out writes no level
+            }
             got
         })
     });
@@ -168,6 +170,48 @@ async fn a_network_change_opens_a_session_that_waits_for_its_own_check() {
         let levels = |id: &str| levels_of(&d.path().join(id));
         assert_eq!((levels(&first), levels(&second), levels(&third)), (vec![before], vec![own], vec![own]), "{case}");
         assert!(asked.try_recv().is_err(), "{case}: a switch starts no check");
+    }
+}
+
+/// f1 (r1): a session switch after a network change, before a check of the new network gave a
+/// level. Row 1: the switch comes before the own check ends. Row 2: the own check timed out, then
+/// a switch. The switched session writes no GO of the network before (no "Canary healthy"); it
+/// starts a check of its own and records that level.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_switch_after_a_network_change_carries_no_level_of_the_network_before() {
+    use StartReadiness::{Go, NoGo};
+    for case in ["switch before the own check ends", "own check timed out, then a switch"] {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = Arc::new(lo_config(d.path()));
+        let (feed, check, mut asked) = fake_check(Go);
+        let mut p = Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new());
+        (p.readiness, p.new_check) = (Some(feed), Some(check));
+        let p = Arc::new(p);
+        let (ctl, mut ctl_rx) = control::channel();
+        let (stop, mut stop_rx) = mpsc::channel(1);
+        let pp = p.clone();
+        let run = tokio::spawn(async move { session_loop(&pp, SessionRequest::default(), false, &mut stop_rx, &mut ctl_rx).await });
+        let first = session_after(&p.live, None).await;
+        send_split(&watch_of(&p, &first).await).await;
+        let second = session_after(&p.live, Some(&first)).await;
+        let own = tokio::time::timeout(PATIENCE, asked.recv()).await.expect("the new session starts a check").unwrap();
+        if case.starts_with("own check timed out") {
+            drop(own); // the own check ends with no level
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        let before = watch_of(&p, &second).await;
+        let desk = SessionRequest { point: Some("Desk".into()), ..Default::default() };
+        let third = ctl.start_session(desk).await.expect("the switch is answered");
+        // The target watch of the third session starts after its open (and its readiness write).
+        poll_for("no target watch in the third session", || p.watch_tap.get().filter(|tx| !tx.same_channel(&before))).await;
+        assert_eq!(p.live.read(|s| s.readiness), None, "{case}: the switch writes no level of the network before");
+        let answer = tokio::time::timeout(PATIENCE, asked.recv()).await.expect("the switched session starts a check").unwrap();
+        answer.send(NoGo).unwrap();
+        poll_for(&format!("{case}: the own level is not live"), || (p.live.read(|s| s.readiness) == Some(NoGo)).then_some(())).await;
+        stop.send("test").await.unwrap();
+        run.await.unwrap().unwrap();
+        let levels = |id: &str| levels_of(&d.path().join(id));
+        assert_eq!((levels(&first), levels(&second), levels(&third)), (vec![Go], vec![], vec![NoGo]), "{case}");
     }
 }
 
