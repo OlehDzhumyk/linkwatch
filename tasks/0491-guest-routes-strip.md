@@ -25,6 +25,10 @@ or `view = "open"`, so the default install is not hit. Kind: privacy. Model: Opu
 - [ ] Test row per route: guest response has none of the values; fails on master.
 - [ ] uevent lines store the alias of 0486, not the prefix (`enx`), or a LIMITS row says why not (stored data change: say it in the report).
 
+## Brief note
+
+Before code: a table of every route x every record type x every field, with keep/strip for a guest (0486 took 4 review rounds because each round found one more kind). The reviewer checks the table.
+
 ## Follow-ups (from 0486 r2, nits)
 
 - `crates/lw-session/src/evidence/report_part.rs:37` compares index paths by equal strings (misses only a crash entry that holds the alias).
