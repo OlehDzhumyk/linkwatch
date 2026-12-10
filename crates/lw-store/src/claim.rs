@@ -1,20 +1,47 @@
-//! The claim on a day file: an exclusive flock on the `.jsonl` while it is compressed.
+//! The claim on a day file: an exclusive flock on the `.jsonl` while it is compressed, or while
+//! the writer appends to it (review 0497 r2 f1: a line written into a file under gzip is lost).
 //!
 //! `close` waits for the running compression with a time limit, then releases the data
 //! directory lock. A new open of the session must not write the temporary file of a
 //! compression that goes on, nor remove it. The flock holds between stores of one process
 //! and between processes, and the kernel releases it when its process dies.
 
-use std::fs::File;
+use crate::limits::{CLAIM_POLL, OPEN_COMPRESS_WAIT};
+use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 /// Held until dropped.
 pub(crate) type Claim = fd_lock::RwLock<File>;
 
 /// Claims `src` without waiting. `None`: another compression holds it.
 pub(crate) fn claim(src: &Path) -> io::Result<Option<Claim>> {
-    let mut lock = fd_lock::RwLock::new(File::open(src)?);
+    try_claim(File::open(src)?)
+}
+
+/// Claims the day file `path` for appending; creates it when it is not there. Waits for a
+/// compression that runs on it, at most [`OPEN_COMPRESS_WAIT`]; `None` after that time. While the
+/// writer holds the claim, a compression of `path` leaves the file alone (`compress_claimed`).
+pub(crate) fn claim_for_append(path: &Path) -> io::Result<Option<Claim>> {
+    let until = Instant::now() + OPEN_COMPRESS_WAIT;
+    loop {
+        if let Some(c) = try_claim(OpenOptions::new().create(true).append(true).open(path)?)? {
+            // The compression that held the lock removed this file: claim the new one.
+            if path.exists() {
+                return Ok(Some(c));
+            }
+            continue;
+        }
+        if Instant::now() >= until {
+            return Ok(None);
+        }
+        std::thread::sleep(CLAIM_POLL);
+    }
+}
+
+fn try_claim(file: File) -> io::Result<Option<Claim>> {
+    let mut lock = fd_lock::RwLock::new(file);
     match lock.try_write() {
         // The flock stays until the file is closed, as in `take_lock`.
         Ok(guard) => std::mem::forget(guard),
@@ -25,13 +52,13 @@ pub(crate) fn claim(src: &Path) -> io::Result<Option<Claim>> {
 }
 
 /// One queued compression: `compress` runs only while this call holds the claim on `src`.
-/// A file that another compression holds is left to it; if that one fails, the file stays
-/// plain and the next open finds it.
+/// A file that another compression or the writer holds is left alone; it stays plain, and a later
+/// close of the day or the next open compresses it.
 pub(crate) fn compress_claimed(src: &Path, compress: &dyn Fn(&Path) -> io::Result<PathBuf>) {
     let _claim = match claim(src) {
         Ok(Some(c)) => c,
         Ok(None) => {
-            tracing::info!(path = %src.display(), "store: an earlier compression of this file still runs");
+            tracing::info!(path = %src.display(), "store: the file is in use (writer or an earlier compression), not compressed now");
             return;
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => return, // an earlier one finished

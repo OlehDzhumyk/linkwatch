@@ -6,6 +6,14 @@ use std::time::Duration;
 /// once, so this covers one day file only. The service has `TimeoutStopSec=20`
 /// (`deploy/linkwatch.service`): half of it stays for the rest of a stop.
 pub(crate) const CLOSE_COMPRESS_WAIT: Duration = Duration::from_secs(10);
+/// How long the writer waits, before it opens a day file, for a compression that runs on that
+/// file (review 0497 r2 f1). The longest day file (~120 MB plain, `GZ_RATIO_EST`) gzips in some
+/// seconds on a small host, and the record queue (4096 by default, some records per second) holds
+/// far more than this. After it, the records of that file are counted lost and the open is
+/// tried again (the backoff of a failed open), so the writer never blocks longer than this.
+pub(crate) const OPEN_COMPRESS_WAIT: Duration = Duration::from_secs(10);
+/// The poll step of that wait: short against the wait, long enough to cost no CPU.
+pub(crate) const CLAIM_POLL: Duration = Duration::from_millis(20);
 
 // Retention (task 0326, ADR 0013). `RETENTION_MIN_BYTES` lives in lw-model (`retention_cfg`):
 // `lw-config` and `linkwatch check` refuse a smaller `max_bytes` with it.

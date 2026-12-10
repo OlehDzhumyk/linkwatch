@@ -4,7 +4,7 @@
 //! stream backs off and is reopened later, and lost records are counted.
 
 use super::Sink;
-use super::claim::compress_claimed;
+use super::claim::{Claim, claim_for_append, compress_claimed};
 use super::compress_queue::CompressQueue;
 use super::disk::DiskMode;
 use super::queued::{Queued, Stamp, stamp};
@@ -35,6 +35,8 @@ struct OpenFile {
     /// Lines written into the buffer since the last successful flush.
     unflushed: u64,
     unsynced: bool,
+    /// While the file is open no compression runs on it. Dropped before a compression is queued.
+    claim: Claim,
 }
 
 struct Retry {
@@ -288,10 +290,13 @@ impl Writer {
             return Err(());
         }
         let path = self.dir.join(stream_file_name(stream, day));
-        match open_append(&path) {
-            Ok(file) => {
-                self.files
-                    .insert(stream, OpenFile { day, path, w: BufWriter::with_capacity(64 * 1024, file), unflushed: 0, unsynced: false });
+        let opened = claim_for_append(&path)
+            .and_then(|c| c.ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "a compression of this file still runs")))
+            .and_then(|claim| Ok((open_append(&path)?, claim)));
+        match opened {
+            Ok((file, claim)) => {
+                let w = BufWriter::with_capacity(64 * 1024, file);
+                self.files.insert(stream, OpenFile { day, path, w, unflushed: 0, unsynced: false, claim });
                 Ok(())
             }
             Err(e) => {
@@ -338,6 +343,7 @@ impl Writer {
             return;
         }
         drop(f.w);
+        drop(f.claim);
         if compress && self.cfg.compress_old {
             self.spawn_compress(f.path);
         }
