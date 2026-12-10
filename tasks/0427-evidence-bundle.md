@@ -80,8 +80,16 @@ Part a (branch of 0427a), where ADR 0018 does not settle a point:
   aggregates (a tie: the first by name); the entry paths first. No bad state gives `null`.
 - `mark_read(.., make_dirs)`: the web Owner makes the dirs (the service may run without them on an
   old session); the CLI and the pack pass `false` (D1 rule 3) and print a note.
-- An `admin` pack marks every bundle it gives as read (D6 rule 2): the CLI always, the web only for
-  the Owner role.
+- An `admin` pack marks every bundle it gives as read (D6 rule 2), after the pack is built: the CLI
+  always, the web only for the Owner role. A failed mark is a log line or a note, never a failed read.
+- Review r1 f4 (coordinator): a pack carries only the bundles of the incidents it lists (D6). An
+  `outage` or `report` entry belongs to a table row when its window overlaps the row and its paths
+  name the row's path; a `mark` when its time is in the row (no `MARK_NEAR_S` reach yet). Only these
+  bundle files are opened.
+- Review r1 f2: the ticket text reserves the room of the evidence part before it fits the incident
+  rows. Reason: the "N of M shown" line stays true, and the incident order of the text stays as it is.
+- Review r1 f3: a bundle file that cannot be opened is `malformed` (log line); one bad file never
+  fails a list or a pack.
 - The CLI with one argument: a session name first, else a key of the newest session.
 - `isp`/`landlord`: start, end, layer per path, log fact template id and time; `--evidence` adds
   samples (`ts`, `iface`, `state`) and events (`ts`, `type`) only, each value shape-checked.

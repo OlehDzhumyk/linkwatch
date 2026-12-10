@@ -69,9 +69,12 @@ is never counted as a kept line.
   bundles for a surface, and a file of a higher `v` is skipped as "newer bundle format".
   `testdata/compat/evidence/` pins one v1 bundle and one v1 index: never write them again.
   Readers (task 0427 part b): the CLI, the web API and the support pack read through
-  `session::evidence` (`EvidenceView`) only; the pack opens no bundle file. Only the Owner role, the
-  CLI and an `admin` pack write `read/<key>`, and a reader never makes the evidence dirs. `isp` and
-  `landlord` packs get a time line and log fact template ids and times, never bundle text.
+  `session::evidence` (`EvidenceView`) only; the pack opens no bundle file. A pack carries only the
+  bundles of the incidents it lists, and only those files are opened. Only the Owner role, the CLI
+  and an `admin` pack (after it is built) write `read/<key>`; a failed mark never fails a read, and
+  one unreadable bundle is skipped as malformed. The CLI never makes the evidence dirs; the service
+  may. `isp` and `landlord` packs get a time line and log fact template ids and times, never bundle
+  text.
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 
