@@ -6,8 +6,8 @@ use crate::analyze::attribution::Attribution;
 use crate::analyze::{Episode, IfaceReport};
 use crate::model::{IncidentOrigin, PathState};
 use chrono::{DateTime, Duration, Utc};
-
 mod dns_cause;
+mod headline_tally;
 mod live_dhcp;
 mod live_host_stall;
 mod nothing_measured;
