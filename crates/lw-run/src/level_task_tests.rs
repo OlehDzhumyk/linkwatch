@@ -154,3 +154,29 @@ fn the_run_wakes_at_the_end_of_deep() {
     let _ = st.step(Some(&deep_text(1, 4)), at(0), 0, true);
     assert_eq!(st.wait(at(0)), Duration::from_secs(4));
 }
+
+/// Review r1 f4: the Wi-Fi and host tasks follow `deep` and its end, and the journal task starts
+/// only at a level that reads the journal.
+#[tokio::test]
+async fn the_run_tasks_follow_deep_and_basic_starts_no_journal_task() {
+    use crate::{observer::host_every, wifi_tasks::follow_level};
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = crate::fs_network_facts::ctx_on(dir.path(), &["eth0"], Config::default()).await;
+    let base = ctx.cfg.intervals.clone();
+    let slow = (Duration::from_secs(base.host_s.max(1)), Duration::from_secs(base.wifi_s.min(base.survey_s).max(1)));
+    assert!(slow.0 > Duration::from_secs(5) && slow.1 > Duration::from_secs(1), "the default is slower than deep");
+    let mut iv = ctx.intervals();
+    let mut poll = crate::wifi_tasks::WifiPoll::new(&iv);
+    assert_eq!((host_every(&ctx), poll.base), slow);
+    ctx.evidence.set(SourceSet::of(EvidenceLevel::Basic, EvidenceLevel::Deep));
+    follow_level(&ctx, &mut iv, &mut poll);
+    assert_eq!((host_every(&ctx), poll.base, iv.scan_s), (Duration::from_secs(5), Duration::from_secs(1), 600));
+    ctx.evidence.set(SourceSet::of(EvidenceLevel::Basic, EvidenceLevel::Basic));
+    follow_level(&ctx, &mut iv, &mut poll);
+    assert_eq!((host_every(&ctx), poll.base, iv.scan_s), (slow.0, slow.1, base.scan_s), "the end of deep restores them");
+    let mut cfg = Config::default();
+    for (level, want) in [(EvidenceLevel::Basic, false), (EvidenceLevel::Diagnose, true)] {
+        cfg.evidence.level = level;
+        assert_eq!(crate::session_run::journal_wanted(&cfg), want, "{level:?}");
+    }
+}
