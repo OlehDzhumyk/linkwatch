@@ -15,21 +15,29 @@ enum Seen {
     Fingerprint(Option<Ipv4Addr>),
 }
 
+/// One discovery: the hop it found, what the feed shows, and the hop of the run after it.
+struct Row {
+    case: &'static str,
+    found: Option<Ipv4Addr>,
+    want: Vec<Seen>,
+    hop: Option<Ipv4Addr>,
+}
+
 #[tokio::test]
 async fn fs_c06_a_new_isp_hop_gives_one_note_and_a_failed_discovery_keeps_the_old_hop() {
     let note = |hop, prev| Seen::Note(format!("isp hop {hop} (was {prev:?})"));
-    // (case, the hop found by this discovery, what the feed shows, the hop of the run after it)
-    let rows: [(&str, Option<Ipv4Addr>, Vec<Seen>, Option<Ipv4Addr>); 5] = [
-        ("first hop", Some(OLD), vec![note(OLD, None), Seen::Fingerprint(Some(OLD))], Some(OLD)),
-        ("the same hop again", Some(OLD), vec![], Some(OLD)),
-        ("discovery fails", None, vec![], Some(OLD)),
-        ("a new hop", Some(NEW), vec![note(NEW, Some(OLD)), Seen::Fingerprint(Some(NEW))], Some(NEW)),
-        ("discovery fails after the change", None, vec![], Some(NEW)),
+    let row = |case, found, want, hop| Row { case, found, want, hop };
+    let rows = [
+        row("first hop", Some(OLD), vec![note(OLD, None), Seen::Fingerprint(Some(OLD))], Some(OLD)),
+        row("the same hop again", Some(OLD), vec![], Some(OLD)),
+        row("discovery fails", None, vec![], Some(OLD)),
+        row("a new hop", Some(NEW), vec![note(NEW, Some(OLD)), Seen::Fingerprint(Some(NEW))], Some(NEW)),
+        row("discovery fails after the change", None, vec![], Some(NEW)),
     ];
     let d = tempfile::tempdir().unwrap();
     let (ctx, _stop) = ctx_on(d.path(), &["lo"], Config::default()).await;
     let mut feed = ctx.live.feed.subscribe();
-    for (case, found, want, hop) in rows {
+    for Row { case, found, want, hop } in rows {
         take_isp_hop(&ctx, found);
         let got: Vec<_> = events_so_far(&ctx, &mut feed)
             .await
