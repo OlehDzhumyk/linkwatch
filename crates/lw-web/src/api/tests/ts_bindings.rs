@@ -38,6 +38,7 @@ pub(in crate::api) fn export_api_types(dir: &Path) {
     crate::support_report::SupportPack::export_all(&cfg).unwrap();
     crate::session::evidence::EvidenceListBody::export_all(&cfg).unwrap(); // task 0427 part b
     crate::session::evidence::EvidenceViewBody::export_all(&cfg).unwrap();
+    crate::session::stats::Stats::export_all(&cfg).unwrap(); // task 0429
     // The live feed (SSE) sends envelopes; `Record` is inlined there (flattened) but exported too.
     Envelope::export_all(&cfg).unwrap();
     Record::export_all(&cfg).unwrap();
