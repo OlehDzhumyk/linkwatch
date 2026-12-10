@@ -30,6 +30,14 @@ fn servers_in(run_systemd: &Path, ifindexes: &[Option<u32>], resolv_confs: &[Str
     out
 }
 
+/// The IPv6 servers of each path `ifindexes`, in path order (the list that [`v6_for_paths`] gives
+/// every path).
+#[cfg(test)] // the tick uses it from the fix commit on
+fn lists_in(run_systemd: &Path, ifindexes: &[Option<u32>], resolv_confs: &[String]) -> Vec<Vec<Ipv6Addr>> {
+    let all = servers_in(run_systemd, ifindexes, resolv_confs);
+    ifindexes.iter().map(|_| all.clone()).collect()
+}
+
 /// IPv6 servers of the link `ifindex`: `DNS=` of the networkd link state, else `SERVERS=` of
 /// resolved (as [`crate::resolvers`] reads the IPv4 ones).
 fn per_link_in(run_systemd: &Path, ifindex: u32) -> Vec<Ipv6Addr> {
@@ -112,5 +120,21 @@ mod tests {
         std::fs::remove_dir_all(&run).unwrap();
         assert_eq!(got, [a("2001:db8::1"), a("2001:db8::2")]);
         assert_eq!(only_v4, Vec::<Ipv6Addr>::new(), "an IPv4-only host has no IPv6 server");
+    }
+
+    /// Review 0462 r1 f1: two paths on different networks. Each path asks only the servers of its
+    /// own link, then the global ones: a server of the other link is never in its list.
+    #[test]
+    fn each_path_gets_only_the_servers_of_its_own_link() {
+        let run = std::env::temp_dir().join(format!("lw-sense-dns6-{}", uuid::Uuid::new_v4()));
+        let links = run.join("netif/links");
+        std::fs::create_dir_all(&links).unwrap();
+        std::fs::write(links.join("2"), "DNS=fd00:a::1\n").unwrap(); // wlo1
+        std::fs::write(links.join("3"), "DNS=2001:db8:b::53\n").unwrap(); // eth0
+        let conf = "nameserver 2001:db8::2\n".to_string();
+        let got = lists_in(&run, &[Some(2), Some(3), None], &[conf]);
+        std::fs::remove_dir_all(&run).unwrap();
+        let want = vec![vec![a("fd00:a::1"), a("2001:db8::2")], vec![a("2001:db8:b::53"), a("2001:db8::2")], vec![a("2001:db8::2")]];
+        assert_eq!(got, want, "wlo1, eth0, a path without a link list");
     }
 }
