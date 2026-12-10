@@ -140,3 +140,35 @@ fn judge(f: &Facts<'_>, polluted: bool) -> CanaryHealth {
         (None, _) => CanaryHealth::Unknown,
     }
 }
+
+/// Does an outage count as network-caused for the bundle budget (ADR 0018 D2 rule 3)? `verdict`:
+/// the live verdict that the outage had at its end; `health`: the [`live`] mark over the outage,
+/// with the span from its onset to its end.
+///
+/// - `Some(true)`: the verdict names one network layer and the canary is healthy.
+/// - `Some(false)`: the canary is not healthy, or the verdict is `all_ok` (no layer).
+/// - `None` (not known; a reader keeps it first, as network-caused): the health is unknown, or the
+///   verdict names no single layer (`mixed`, `single_path`, `unknown`).
+pub fn network_caused(verdict: crate::model::Verdict, health: CanaryHealth) -> Option<bool> {
+    use crate::model::Verdict as V;
+    if health.is_not_healthy() || verdict == V::AllOk {
+        return Some(false);
+    }
+    let layer = matches!(
+        verdict,
+        V::WifiProblem | V::WiredProblem | V::RouterProblem | V::LineProblem | V::InternetProblem | V::UpstreamProblem | V::Dns
+    );
+    (layer && health == CanaryHealth::Healthy).then_some(true)
+}
+
+impl CanaryHealth {
+    /// The stored form of the mark (`DailyCanary`, also the bundle `live.canary`); `None` for
+    /// [`CanaryHealth::Unknown`].
+    pub fn stored(self) -> Option<crate::model::daily_summary::DailyCanary> {
+        match self {
+            CanaryHealth::Healthy => Some(crate::model::daily_summary::DailyCanary { healthy: true, reason: None }),
+            CanaryHealth::NotHealthy(r) => Some(crate::model::daily_summary::DailyCanary { healthy: false, reason: Some(r.code().into()) }),
+            CanaryHealth::Unknown => None,
+        }
+    }
+}

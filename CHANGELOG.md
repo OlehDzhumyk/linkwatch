@@ -11,6 +11,7 @@ All notable changes to `linkwatch` are documented in this file.
   session). A new event `evidence_level` records the level and each change; `check` shows a level
   that is set but not met (never FAIL); `GET/POST /api/level` and the System tab (EN, UK) show the
   commands, and the owner sets and ends `deep`.
+- **Evidence bundle, writer and loader (task 0427a, ADR 0018):** after a live outage of at least 5 s ends (+ 60 s), the store writes `<session>/evidence/<key>.json.gz` (samples, events, Wi-Fi, scan, log facts, counters and host lines around it, redacted at write time: no SSID, BSSID, address, note or point name) and `evidence/index.json`, with the 5 MiB day limit (network-caused bundles kept first), the head part of a long outage and crash recovery. `session::evidence` loads it; the web, CLI and pack readers come in part b.
 - **Canary health mark, part A (task 0435):** one pure rule `verdict::canary_health` says whether
   the measuring host could be trusted: readiness at the start was not `NO-GO`, no host stall, no
   host alert from 30 s before to 15 s after (the analyzer's near window), and for a report Observer
@@ -534,6 +535,31 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **Journal reader: no host fault lost (task 0476):** after a hot add the reader opens again only
+  after a poll that reached the tail, so a firmware restart in an unread backlog is still read.
+  The repeat window is fixed: a crash loop gives a fact and a `driver_reset` each 10 s, not only
+  the first. Every step that reads nothing counts toward the back-off, for any scan time.
+  `wlo1: firmware crashed` (no device field) is now a restart of the monitored `wlo1`; 7 more
+  drivers whose name ends in a digit (`sky2`, `b44`, ...) keep their `driver`.
+- **Journal reader: hot-added paths and the back-off (task 0474):** the journal task now opens the
+  reader again with the new interface list when a path is hot-added (before, its units and device
+  were not in the filter). A step that reads nothing before its wait ends now counts as empty, so
+  a slow scan of many journal files also backs off to one scan a second. A USB crash gives one
+  `driver_reset` alert, not two; an interface name is no longer stored as `driver`.
+- **No token in the URL of the sign-in page (task 0477):** `GET /signin?token=` (and `/pair`)
+  now answers 303, so the page is never shown at a URL with the token and its 2 s status poll never
+  sends the token in `Referer`. A right token signs in and opens `next`; a wrong or empty one goes
+  to the same address without it (language and `next` stay), with no cookie.
+- **Browser sign-in on plain HTTP (task 0475):** pages now send `Referrer-Policy: same-origin`
+  (was `no-referrer`), so a browser on `http://` posts the sign-in and pairing forms with the real
+  `Origin` instead of `Origin: null` without `Sec-Fetch-Site`, and is no longer refused with 403.
+  No `Referer` goes to another origin; `Origin: null` stays refused without `Sec-Fetch-Site: same-origin`.
+- **The session list gives the report's availability (task 0261):** when the web has built the
+  report of a session, `/api/sessions` shows its number: observer ticks left
+  out and every run of a restarted session counted. Before, it showed `summary.json` (last run
+  only, observer ticks counted). One rule in `lw_core::analyze::availability`. `summary.json`
+  writes `null`, not `0.00`, when no path was measured (task 0297 item 1). The Markdown report and
+  the support pack row of a one-path layer say that the router itself is not excluded.
 - **Browser sign-in no longer refused (task 0468):** the sign-in page sends `Referrer-Policy:
   no-referrer`, so a browser posts the form with `Origin: null`. `same_origin` now accepts `null`
   only with `Sec-Fetch-Site: same-origin`, for sign-in, pairing and the JSON POSTs; every other

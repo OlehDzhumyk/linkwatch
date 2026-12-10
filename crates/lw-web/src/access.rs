@@ -16,6 +16,13 @@ pub(crate) const TOKEN_COOKIE: &str = "linkwatch_token";
 /// and a token change stops every device at once.
 pub(crate) const COOKIE_MAX_AGE_S: u64 = 90 * 24 * 3600;
 
+/// `Referrer-Policy` of every response (task 0475). `same-origin`: a same-origin form POST carries
+/// the real `Origin` (a browser on plain HTTP sends no `Sec-Fetch-*`, and under `no-referrer` it
+/// sends `Origin: null`), and no `Referer` goes to another origin, so a URL with `?token=` never
+/// leaves this host. Never `unsafe-url`, `origin-when-cross-origin` or `no-referrer-when-downgrade`.
+/// The sign-in and pairing pages repeat it in `<meta name="referrer">`.
+const REFERRER_POLICY: &str = "same-origin";
+
 /// The app page CSP. The sign-in page sets its own (it must send a form); `secured` keeps it.
 const APP_CSP: &str = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
@@ -165,6 +172,10 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     }
     req.extensions_mut().insert(GuestKey(guest.map(Into::into)));
     req.extensions_mut().insert(role);
+    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
+    if read_only && c.query != Given::Absent && public_path(req.uri().path()) {
+        return secured(signin::token_left_url(req.uri().path(), req.uri().query(), c.query, tok.as_deref()), None);
+    }
     if public_path(req.uri().path()) || role == Role::View {
         // The owner may approve a browser on a public path: the handler needs to know who asks.
         return secured(next.run(req).await, None);
@@ -223,7 +234,7 @@ pub(crate) fn secured(mut r: Response, set_cookie: Option<&str>) -> Response {
     let h = r.headers_mut();
     h.entry(header::CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static(APP_CSP));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static(REFERRER_POLICY));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     if let Some(v) = set_cookie.and_then(token_cookie) {
         h.insert(header::SET_COOKIE, v);

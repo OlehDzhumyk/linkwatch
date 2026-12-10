@@ -78,8 +78,10 @@ fn docsis_notes<'a>(ep: &'a Episode, input: &'a SupportInput<'_>, redactor: &'a 
 }
 
 fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, lang: SupportLang) -> SupportIncidentRow {
-    let mut details: Vec<String> =
-        ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&i18n::message(lang, m))).collect();
+    // A layer that one path named alone: the router itself is not excluded (ADR 0010), first, so
+    // that the three details shown keep it. The Markdown report row says the same.
+    let mut details: Vec<String> = ep.is_one_path_layer().then(|| i18n::router_not_excluded(lang).to_string()).into_iter().collect();
+    details.extend(ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&i18n::message(lang, m))));
     details.extend(docsis_notes(ep, input, redactor));
     SupportIncidentRow {
         start_utc: fmt_utc(ep.start),

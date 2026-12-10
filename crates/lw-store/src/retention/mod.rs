@@ -16,7 +16,7 @@ mod scan;
 mod state_file;
 mod sync;
 
-use crate::limits::{AHEAD_PROTECT, OPEN_LIST_FOR, RETENTION_EVERY, RETENTION_LOW_SPACE_EVERY};
+use crate::limits::{AHEAD_PROTECT, OPEN_LIST_FOR, PROTECT_OPEN_MAX_DAYS, RETENTION_EVERY, RETENTION_LOW_SPACE_EVERY};
 use crate::model::{EventKind, Record, Retention, RetentionDeletion, RetentionEvent, RetentionRule};
 use crate::writer::WriterInit;
 use crate::{Clock, FreeSpaceFn};
@@ -39,17 +39,24 @@ pub type HeavySubmit = Arc<dyn Fn(Box<dyn FnOnce() + Send>) -> bool + Send + Syn
 pub(crate) struct Incident {
     onset: watch::Sender<Option<DateTime<Utc>>>,
     queue: Arc<Mutex<Option<HeavySubmit>>>,
+    /// Bundle triggers not in the index yet (ADR 0018 D4 rule 2): their days are protected.
+    pub(crate) evidence: crate::evidence::Queue,
 }
 
 impl Default for Incident {
     fn default() -> Self {
-        Self { onset: watch::channel(None).0, queue: Arc::default() }
+        Self { onset: watch::channel(None).0, queue: Arc::default(), evidence: Arc::default() }
     }
 }
 
 impl Incident {
     fn borrow(&self) -> Option<DateTime<Utc>> {
         *self.onset.borrow()
+    }
+
+    /// The onset as the bundle driver reads it (ADR 0018 D4 rule 3).
+    pub(crate) fn watch(&self) -> watch::Receiver<Option<DateTime<Utc>>> {
+        self.onset.subscribe()
     }
 
     fn queue(&self) -> Option<HeavySubmit> {
@@ -134,6 +141,8 @@ pub(crate) struct Runner {
     age_pending: Arc<std::sync::atomic::AtomicBool>,
     /// Where the run puts the queue handle.
     shared: Incident,
+    /// The bundle work (ADR 0018), also with retention off.
+    evidence: crate::evidence::Driver,
 }
 
 impl Runner {
@@ -163,12 +172,14 @@ impl Runner {
             age_job: mpsc::channel(),
             age_pending: Arc::default(),
             shared: i.hooks.retention.incident.clone(),
+            evidence: crate::evidence::Driver::new(i.dir.clone(), i.hooks.clock.clone(), i.rt.clone(), &i.hooks.retention.incident),
         }
     }
 
     /// Called by `Writer::maintain` (about once per second). Starts a pass when one is due and
     /// none runs; returns the `Retention` event of a pass that finished.
     pub(crate) fn tick(&mut self, low_space: bool) -> Option<Record> {
+        self.evidence.tick(low_space);
         let engine = self.engine.clone()?;
         if let Ok(ev) = self.age_job.1.try_recv() {
             return ev.map(|e| Record::Event(EventKind::Retention(e)));
@@ -309,6 +320,9 @@ impl Engine {
         let keep_d0 = s.ahead.as_ref().is_some_and(|a| a.stable_s < AHEAD_PROTECT.as_secs());
         let mut age = plan::AgeLimit { days: allow.days, d0, keep_d0 };
         let mut claimed = Claimed { days: list.days.clone(), tried: vec![false; list.days.len()], claims: Vec::new() };
+        let session = self.data_dir.join(&self.live);
+        let pending = crate::evidence::protected_days(&session, &self.hooks.incident.evidence, r.wall, PROTECT_OPEN_MAX_DAYS);
+        protect::pending(&mut claimed.days, &self.live, &pending);
         let plan = loop {
             let p = self.plan_claimed(list, &mut claimed, newest, r, age);
             if self.reserve(&p, &claimed.days, s, allow.capped) {

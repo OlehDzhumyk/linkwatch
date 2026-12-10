@@ -110,3 +110,26 @@ fn the_mark_of_a_session_reads_readiness_and_trust() {
         assert_eq!(session(readiness, trust), want, "{readiness:?} {trust:?}");
     }
 }
+
+/// Task 0427a (ADR 0018 D2 rule 3): a not healthy canary never makes a network-caused bundle.
+#[test]
+fn network_caused_needs_a_layer_and_a_healthy_canary() {
+    use crate::model::Verdict::{AllOk, Dns, InternetProblem, Mixed, SinglePath, WifiProblem};
+    let not = CanaryHealth::NotHealthy(Reason::HostAlert);
+    let rows = [
+        (WifiProblem, CanaryHealth::Healthy, Some(true)),
+        (InternetProblem, CanaryHealth::Healthy, Some(true)),
+        (Dns, CanaryHealth::Healthy, Some(true)),
+        (WifiProblem, not, Some(false)),
+        (InternetProblem, CanaryHealth::NotHealthy(Reason::HostStalled), Some(false)),
+        (Mixed, not, Some(false)),
+        (AllOk, CanaryHealth::Healthy, Some(false)),
+        (AllOk, CanaryHealth::Unknown, Some(false)),
+        (WifiProblem, CanaryHealth::Unknown, None),
+        (Mixed, CanaryHealth::Healthy, None),
+        (SinglePath, CanaryHealth::Healthy, None),
+    ];
+    for (verdict, health, want) in rows {
+        assert_eq!(network_caused(verdict, health), want, "{verdict:?} {health:?}");
+    }
+}

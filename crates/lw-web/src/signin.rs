@@ -145,12 +145,14 @@ pub(crate) fn escape(s: &str) -> String {
 /// A path on this server for a redirect: one leading `/` (so never `//host`), no `token` or
 /// `lang` parameter, only visible ASCII; `/` when that is not possible.
 pub(crate) fn local_target(path: &str, query: Option<&str>) -> String {
+    target_without(path, query, &["token", "lang"])
+}
+
+/// [`local_target`] that drops only the parameters `drop`.
+fn target_without(path: &str, query: Option<&str>, drop: &[&str]) -> String {
     let path = format!("/{}", path.trim_start_matches(['/', '\\']));
-    let kept: Vec<&str> = query
-        .unwrap_or("")
-        .split('&')
-        .filter(|kv| !kv.is_empty() && !matches!(kv.split_once('=').map_or(*kv, |(k, _)| k), "token" | "lang"))
-        .collect();
+    let kept: Vec<&str> =
+        query.unwrap_or("").split('&').filter(|kv| !kv.is_empty() && !drop.contains(&kv.split_once('=').map_or(*kv, |(k, _)| k))).collect();
     let target = if kept.is_empty() { path } else { format!("{path}?{}", kept.join("&")) };
     if target.bytes().all(|b| b.is_ascii_graphic()) { target } else { "/".into() }
 }
@@ -163,6 +165,11 @@ fn safe_next(next: &str) -> String {
     }
     let (p, q) = next.split_once('?').map_or((next, None), |(p, q)| (p, Some(q)));
     local_target(p, q)
+}
+
+/// The `next` of a query through [`safe_next`]; `/` when it has none.
+fn query_next(query: Option<&str>) -> String {
+    query_value(query, "next").map_or_else(|| "/".to_string(), |n| safe_next(&n))
 }
 
 /// The token in a pasted text: the token itself, the output of `sudo linkwatch web token` (the
@@ -219,6 +226,18 @@ pub(crate) fn signed_in(target: &str, tok: &str) -> Response {
     r
 }
 
+/// A `GET` or `HEAD` of a public page with `token=` in the URL (task 0477): 303, so the page is
+/// never shown at a URL with the token and the 2 s poll of signin.js never sends it in `Referer`.
+/// A right token signs in: `/signin` goes to its `next`, another path to itself without the token.
+/// A wrong or empty one goes to the same URL without it (the language and `next` stay), no cookie.
+pub(crate) fn token_left_url(path: &str, query: Option<&str>, given: Given, tok: Option<&str>) -> Response {
+    match tok.filter(|_| given == Given::Right) {
+        Some(tok) if path == "/signin" => signed_in(&query_next(query), tok),
+        Some(tok) => signed_in(&local_target(path, query), tok),
+        None => see_other(&target_without(path, query, &["token"])),
+    }
+}
+
 pub(crate) fn see_other(target: &str) -> Response {
     let loc = HeaderValue::from_str(target).unwrap_or(HeaderValue::from_static("/"));
     let mut r = (StatusCode::SEE_OTHER, [(header::LOCATION, loc)]).into_response();
@@ -258,7 +277,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <title>{title}</title>
 <link rel="stylesheet" href="/signin.css">
 </head>
@@ -317,7 +336,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 /// `GET /signin`: the page (also in `view = "open"`, to sign in for control). `?next=` (from the
 /// UI after a 401) is the page to open after the sign-in, when it is a path on this server.
 pub(crate) async fn show(State(st): State<AppState>, Extension(Peer(peer)): Extension<Peer>, headers: HeaderMap, uri: Uri) -> Response {
-    let next = query_value(uri.query(), "next").map_or_else(|| "/".to_string(), |n| safe_next(&n));
+    let next = query_next(uri.query());
     let problem = match st.tokens.access() {
         Access::Open => return see_other("/"),
         Access::Token(_) => Problem::None,

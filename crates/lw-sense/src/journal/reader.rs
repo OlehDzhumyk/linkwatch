@@ -35,16 +35,21 @@ pub struct Polled {
     pub steps: usize,
     /// The entry bound of the poll was reached: more entries wait in the journal files.
     pub full: bool,
+    /// The last step read a full batch: more entries can wait in the journal files. A new reader
+    /// starts at the tail, so the journal task opens one only after a poll that is not behind
+    /// (0474 r2 f1).
+    pub behind: bool,
 }
 
 /// What one library step read.
 struct Step {
-    /// Entries of the files, before the filter.
+    /// Entries of the files, before the filter. None is an empty step: a wait with no change, an
+    /// object write before its header, or a file that the library cannot read (it scans all files
+    /// again at each step). The class does not use the time of the step: a slow scan of many files
+    /// is empty too (0474 r2 f4).
     raw: usize,
     /// Entries that passed the filter.
     matched: usize,
-    /// The step returned at once: nothing to read, or a file it cannot read.
-    at_once: bool,
 }
 
 /// The tail of the journal files from the time of [`Reader::open`].
@@ -56,13 +61,14 @@ pub struct Reader {
     facts: Facts,
     /// The longest time of a poll (`WAIT`; a test can make it longer).
     pub(super) wait: Duration,
-    /// The longest wait of one library step, as given to the library at open.
-    step: Duration,
+    /// The longest wait of one library step, as given to the library at open; also the sleep after
+    /// one empty step. A test can make it zero: each scan is then longer than its wait.
+    pub(super) step: Duration,
     /// An entry that the library could not read was logged once.
     said_skipped: bool,
     /// Steps in a row that read a full batch (over polls).
     busy: usize,
-    /// Steps in a row that returned at once with nothing (over polls).
+    /// Empty steps in a row (over polls).
     empty: usize,
 }
 
@@ -109,7 +115,8 @@ impl Reader {
     /// the step that read an allowed entry, after `WAIT`, or after [`MAX_STEPS`] steps. A step
     /// waits at most `WAIT / 4` for a change. A poll that read nothing takes `WAIT`, so the
     /// caller's loop does not spin. `full` is set after [`MAX_STEPS`] full steps in a row, also
-    /// over more polls: the CPU budget before a pause. An error means the reader must open again.
+    /// over more polls: the CPU budget before a pause. `behind` is set when the last step was
+    /// full. An error means the reader must open again.
     pub fn poll(&mut self) -> anyhow::Result<Polled> {
         let started = Instant::now();
         let mut out = Polled::default();
@@ -117,15 +124,19 @@ impl Reader {
             let step = self.step(&mut out.events)?;
             out.steps += 1;
             out.entries += step.matched;
-            self.busy = if step.raw >= BATCH { self.busy + 1 } else { 0 };
-            self.empty = if step.at_once && step.raw == 0 { self.empty + 1 } else { 0 };
+            out.behind = step.raw >= BATCH;
+            self.busy = if out.behind { self.busy + 1 } else { 0 };
+            self.empty = if step.raw == 0 { self.empty + 1 } else { 0 };
             if step.matched > 0 || started.elapsed() >= self.wait {
                 break;
             }
-            // A step that returned at once with nothing is not a wait. Once it can be an object
-            // write before its header: step again after one step wait. Twice in a row it is a file
-            // that the library cannot open and scans again at each step: wait the rest of the
-            // poll, as the library itself does then (`retry_backoff_requested`).
+            // An empty step once can be an object write before its header: step again after one
+            // step wait. Twice in a row (also over polls) the reader backs off the rest of the
+            // poll: one scan a second, not four, for any scan time (a file that the library cannot
+            // open and scans again at each step, or a slow scan of many files). The library backs
+            // off one `poll_interval` then too (`retry_backoff_requested`). The idle poll is one
+            // waited step and a sleep of about 0.75 s: a hit written in the sleep is read by the
+            // first step of the next poll, at most about 1 s after its write.
             let rest = self.wait.saturating_sub(started.elapsed());
             match self.empty {
                 0 => {}
@@ -144,12 +155,10 @@ impl Reader {
     }
 
     fn step(&mut self, out: &mut Vec<EventKind>) -> anyhow::Result<Step> {
-        let started = Instant::now();
         self.live.poll_once().map_err(|e| anyhow::anyhow!(short(&e.to_string())))?;
-        let at_once = started.elapsed() < self.step / 2;
         let raw = std::iter::from_fn(|| self.raw.try_recv().ok()).count();
         let matched = self.drain(out)?;
-        Ok(Step { raw, matched, at_once })
+        Ok(Step { raw, matched })
     }
 
     /// The allowed entries of the last step: their count.

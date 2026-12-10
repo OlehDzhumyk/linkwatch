@@ -77,7 +77,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    `/usage-limits`; the owner checks it before leaving.
    No hand counters in `HANDOFF.md`: numbers come from scripts and files (review files, git, rule 14).
    At the end of each wave, follow `.claude/skills/reflect/SKILL.md`, rewrite `HANDOFF.md` and run
-   `bash .claude/skills/coordinate/handoff-check.sh` in the main checkout. Fix each FAIL line
+   `ak handoff check` in the main checkout. Fix each FAIL line
    before the wave ends; give each WARN line to the owner.
    If returns or red series grow, the briefs or the task size are wrong.
 10. Trailers `Golden-change:` and `Baseline-change:`: row H3a of [rules-map.md](rules-map.md). `ak trailers` names the fix.
@@ -119,6 +119,11 @@ themselves are in [AGENTS.md](../../AGENTS.md).
   Each worktree has its own build folder in the volume (task 0360): about 4 GB for 5 crates, and
   its first run builds everything. A run removes the folders of removed worktrees.
 - `ak merge` (agent-kit): rules 4 and 10 (task 0327 replaced the merge-agent skill). Rule 11 is by hand.
+  Before a series: `ak merge --plan --build <b1> <b2> ...` (order, conflicts and one build of the merged plan in a temp worktree; on the device CI with `merge.ci_host = "auto"`; no ref changes). Then `ak merge <b> --no-ci` in that order and `ak merge --finish` once.
+  A conflict: `ak merge` undoes it. Resolve it in the branch worktree `<W>`: `git -C <W> merge --no-ff --no-commit master`,
+  resolve, `git -C <W> commit --cleanup=strip --no-edit`, full CI on the new head, then a new review round or
+  `ak merge <b> --merge-resolution "<reason>"`. Never finish a merge by hand in the main checkout.
+  A must finding closes only by `ak review verify` (a test that fails without the fix), not by a reviewer note.
 - `.worktreeinclude`: `claude -w` and subagent worktrees get `testdata/golden/local-*` copied.
   T3 worktrees may not read this file: keep the `Setup: cp -R ...` line in briefs.
 

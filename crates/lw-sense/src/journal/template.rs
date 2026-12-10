@@ -67,7 +67,14 @@ fn kernel(m: &str) -> Option<Hit<'_>> {
     {
         return Some(tx_timeout(m, at));
     }
-    FIRMWARE.iter().any(|n| m.contains(n)).then(|| Hit { driver: device_driver(m), ..Hit::new(LogTemplate::FirmwareRestart) })
+    FIRMWARE.iter().any(|n| m.contains(n)).then(|| firmware(m))
+}
+
+/// A firmware line: the driver, and the first word as an interface (`wlo1: firmware crashed`, a
+/// `pr_err` line with no device). The facts take that word only if it names a monitored interface.
+fn firmware(m: &str) -> Hit<'_> {
+    let iface = m.split_once(": ").map(|(w, _)| w).filter(|w| !w.contains(' '));
+    Hit { driver: device_driver(m), iface, ..Hit::new(LogTemplate::FirmwareRestart) }
 }
 
 /// `NETDEV WATCHDOG: eth0 (r8169): transmit queue 0 timed out` (before Linux 6.9), or
@@ -103,14 +110,31 @@ fn dhcp_iface(m: &str) -> Option<&str> {
 }
 
 /// The driver of a device line: `<driver> <bus id>: ...` (`dev_err`), `<driver> <bus id> <iface>:
-/// ...` (`netdev_err`), or `<driver>: ...`.
+/// ...` (`netdev_err`), or `<driver>: ...`. A first word that is an interface name is not a driver.
 fn device_driver(m: &str) -> Option<&str> {
     let mut words = m.split(' ');
     let first = words.next()?;
     if let Some(driver) = first.strip_suffix(':') {
-        return plain(driver);
+        return driver_word(driver);
     }
-    words.take(2).any(|w| w.len() > 1 && w.ends_with(':')).then(|| plain(first)).flatten()
+    words.take(2).any(|w| w.len() > 1 && w.ends_with(':')).then(|| driver_word(first)).flatten()
+}
+
+/// Network drivers whose name ends in a digit, as most interface names do (`wlan1`, `eth0`,
+/// `wlp2s0`): another word that ends in a digit is an interface (`wlan1: firmware crashed`).
+const DIGIT_DRIVERS: [&str; 27] = [
+    "adm8211", "aqc111", "ar5523", "atl1", "atl2", "b43", "b44", "bnx2", "carl9170", "e100", "e1000", "ipw2100", "ipw2200", "iwl3945",
+    "iwl4965", "mt76", "r8125", "r8126", "r8152", "r8168", "r8169", "rtl8180", "rtl8187", "rtw88", "rtw89", "sky2", "tg3",
+];
+
+/// A driver name of a message: [`plain`], and not an interface name (one that ends in a digit and
+/// is not in [`DIGIT_DRIVERS`], or the MAC form `wlx`/`enx` and 12 hex digits). The monitored names
+/// are checked by the facts.
+fn driver_word(s: &str) -> Option<&str> {
+    let s = plain(s)?;
+    let numbered = s.ends_with(|c: char| c.is_ascii_digit()) && !DIGIT_DRIVERS.contains(&s);
+    let mac = s.len() == 15 && (s.starts_with("wlx") || s.starts_with("enx")) && s[3..].bytes().all(|b| b.is_ascii_hexdigit());
+    (!numbered && !mac).then_some(s)
 }
 
 /// A driver name: short, lower case letters, digits, `_` and `-` only.

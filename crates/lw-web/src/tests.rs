@@ -87,19 +87,13 @@ fn fill_wifi(s: &mut crate::live::LiveSnapshot) {
     }
 }
 
-/// The page, the UI modules (no HTML sinks), their headers and the 404s of the static files.
+/// The page, the headers of the UI modules and the 404s of the static files. Each UI module and its
+/// HTML sinks: `fs_f02_` in `fs_web_tests.rs`.
 async fn check_static_files(addr: std::net::SocketAddr) {
     let (c, body) = get(addr, "/").await;
     assert_eq!(c, 200);
     assert!(body.contains("<html"));
     assert!(body.contains(r#"<script type="module" src="/js/main.js"></script>"#));
-    for (name, _) in UI_MODULES {
-        let (c, js_body) = get(addr, &format!("/js/{name}")).await;
-        assert_eq!(c, 200, "{name}");
-        for bad in ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("] {
-            assert!(!js_body.contains(bad), "{name} uses {bad}");
-        }
-    }
     let r = raw(addr, "GET /js/main.js HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n").await.to_ascii_lowercase();
     assert!(r.contains("content-type: text/javascript; charset=utf-8"), "{r}");
     assert!(r.contains("content-security-policy: default-src 'self'"), "{r}");

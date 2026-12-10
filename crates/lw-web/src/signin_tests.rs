@@ -257,22 +257,43 @@ async fn get_signin_keeps_a_local_next_and_never_another_host() {
     }
 }
 
-/// Task 0468: the page sends `Referrer-Policy: no-referrer`, so a browser puts `Origin: null` on
-/// the form POST. Only `Sec-Fetch-Site: same-origin` makes that origin this site; the state table
-/// is in `tasks/0468-signin-origin-null.md`.
+/// The `referrer-policy` value of a response head (lower case), or "" when it has none.
+fn referrer_policy(head: &str) -> &str {
+    head.lines().find_map(|l| l.strip_prefix("referrer-policy: ")).unwrap_or("")
+}
+
+/// Task 0475: every page sends `Referrer-Policy: same-origin`. A browser on plain HTTP sends no
+/// `Sec-Fetch-*`; under this policy it puts the real `Origin` on the form POST, and `same_origin`
+/// accepts it by the host. `same-origin` sends no `Referer` to another origin, so the token never
+/// leaves this host. `Origin: null` keeps the 0468 rule (only with `Sec-Fetch-Site: same-origin`).
 #[tokio::test]
-async fn a_browser_form_with_origin_null_signs_in_only_when_same_origin() {
+async fn a_browser_form_on_plain_http_signs_in_by_its_real_origin() {
     let addr = start_tok(false).await;
-    // The page keeps the policy that sends `null`: the token never goes out in `Referer`.
-    let (c, h, b) = req(addr, "GET", "/signin", &[]).await;
-    assert_eq!(c, 200, "{h}");
-    assert!(h.contains("referrer-policy: no-referrer"), "{h}");
-    assert!(b.contains(r#"<meta name="referrer" content="no-referrer">"#), "{b}");
+    let cookie = format!("Cookie: linkwatch_token={TOK}");
+    // The sign-in page, the 401 sign-in page (also at a URL with a wrong token: its asset requests
+    // send `Referer` to this host only) and an app page (default `secured`).
+    let pages = [("/signin", None, 200), ("/", None, 401), ("/?token=wrong", None, 401), ("/", Some(cookie.as_str()), 200)];
+    for (target, extra, status) in pages {
+        let (c, h, b) = req(addr, "GET", target, extra.as_slice()).await;
+        assert_eq!(c, status, "{target} {extra:?}: {h}");
+        assert_eq!(referrer_policy(&h), "same-origin", "{target} {extra:?}: {h}");
+        if extra.is_none() {
+            assert!(b.contains(r#"<meta name="referrer" content="same-origin">"#), "{target}: {b}");
+        }
+    }
+    // A right `?token=` on a page: 303 to the URL without it, so no later `Referer` holds it.
+    let (c, h, _) = req(addr, "GET", &format!("/sessions?token={TOK}"), &[]).await;
+    assert_eq!((c, location(&h), referrer_policy(&h)), (303, "/sessions", "same-origin"), "{h}");
 
     let form = format!("token={TOK}&next=%2F");
     let host_origin = format!("Origin: http://{addr}");
-    let signed_in: Vec<Vec<&str>> =
-        vec![vec!["Origin: null", "Sec-Fetch-Site: same-origin"], vec![host_origin.as_str(), "Sec-Fetch-Site: same-origin"], vec![]];
+    // Plain HTTP: the real `Origin` and no `Sec-Fetch-*` (step 0 of the task).
+    let signed_in: Vec<Vec<&str>> = vec![
+        vec![host_origin.as_str()],
+        vec!["Origin: null", "Sec-Fetch-Site: same-origin"],
+        vec![host_origin.as_str(), "Sec-Fetch-Site: same-origin"],
+        vec![],
+    ];
     for extra in &signed_in {
         let (c, h, _) = post_form(addr, &form, extra).await;
         assert_eq!(c, 303, "{extra:?}: {h}");
@@ -285,6 +306,10 @@ async fn a_browser_form_with_origin_null_signs_in_only_when_same_origin() {
         vec!["Origin: null"],
         vec!["Origin: NULL", "Sec-Fetch-Site: same-origin"],
         vec!["Origin: http://evil.example", "Sec-Fetch-Site: same-origin"],
+        vec!["Origin: http://evil.example"],
+        // The same host on another port is another origin (task 0477).
+        vec!["Origin: http://127.0.0.1:1"],
+        vec!["Origin: http://127.0.0.1:1", "Sec-Fetch-Site: same-origin"],
     ];
     for extra in &refused {
         let (c, h, _) = post_form(addr, &form, extra).await;
@@ -295,4 +320,42 @@ async fn a_browser_form_with_origin_null_signs_in_only_when_same_origin() {
     let (c, h, _) = post_form(addr, "token=wrong&next=%2F", &["Origin: null", "Sec-Fetch-Site: same-origin"]).await;
     assert_eq!(c, 401, "{h}");
     assert!(!h.contains("set-cookie: linkwatch_token"), "{h}");
+}
+
+/// Task 0477: a `token` in the URL of a public page (`/signin`, `/pair`) never stays in the URL of
+/// the page, so the 2 s poll of signin.js never sends it in `Referer`. A right token signs in.
+#[tokio::test]
+async fn a_token_in_the_signin_url_never_stays_in_the_url() {
+    let addr = start_tok(false).await;
+    // (method, target, Location). `req` lower-cases the head, so `Location` is compared in lower case.
+    let right = [
+        ("GET", format!("/signin?token={TOK}&next=/sessions"), "/sessions"),
+        ("GET", format!("/signin?token={TOK}&next=%2Fsessions"), "/sessions"),
+        ("GET", format!("/signin?token={TOK}&next=%2F%2Fevil"), "/"),
+        ("GET", format!("/signin?lang=uk&token={TOK}"), "/"),
+        ("HEAD", format!("/signin?token={TOK}"), "/"),
+        ("GET", format!("/pair?code=abc&token={TOK}"), "/pair?code=abc"),
+    ];
+    for (method, target, want) in &right {
+        let (c, h, b) = req(addr, method, target, &[]).await;
+        assert_eq!((c, location(&h), b.as_str()), (303, want.to_ascii_lowercase().as_str(), ""), "{target}: {h}");
+        assert_cookie_with_lifetime(&h);
+    }
+    let wrong = [
+        ("/signin?token=wrongwrongwrongwrong", "/signin"),
+        ("/signin?token=", "/signin"),
+        ("/signin?lang=uk&token=wrongwrongwrongwrong", "/signin?lang=uk"),
+        ("/signin?lang=uk&token=wrong&next=%2Fsessions", "/signin?lang=uk&next=%2Fsessions"),
+        ("/pair?code=abc&token=wrong", "/pair?code=abc"),
+    ];
+    for (target, want) in wrong {
+        let (c, h, _) = req(addr, "GET", target, &[]).await;
+        assert_eq!((c, location(&h)), (303, want.to_ascii_lowercase().as_str()), "{target}: {h}");
+        assert!(!h.contains("set-cookie: linkwatch_token"), "{target}: {h}");
+    }
+    // The page at the new URL keeps the language and `next`, and shows no token.
+    let (c, _, b) = req(addr, "GET", "/signin?lang=uk&next=%2Fsessions", &[]).await;
+    assert_eq!(c, 200);
+    assert!(b.contains(r#"<html lang="uk">"#) && b.contains(r#"name="next" value="/sessions""#), "{b}");
+    assert!(!b.contains("token=") && !b.contains(TOK), "{b}");
 }

@@ -1,7 +1,7 @@
 ---
 id: 0427
 title: Incident evidence bundle: ADR, writer, budget, reader in web UI, CLI and support pack
-status: todo
+status: doing
 priority: p1
 size: l
 depends: 0326,0419,0423
@@ -31,3 +31,43 @@ Kind: feature; ADR first. Split into two branches if one round is not enough: (1
 ## How to check
 
 Full CI on the CI host; local golden check; UI check and build; privacy review of a pack.
+
+## Decisions
+
+Part a (branch of 0427a), where ADR 0018 does not settle a point:
+
+- The key time is the onset (D1 rule 1); a second key in the same second gets `-2`, `-3`.
+- `network_caused(verdict, health)`: the verdict is the live verdict of the last failing tick
+  (the verdict "at the end" of the outage, not the `all_ok` after it). `all_ok` or a not healthy
+  canary gives `false`; a health `unknown`, or a verdict with no single layer (`mixed`,
+  `single_path`, `unknown`), gives absent (kept first). Readiness and host alert times come from
+  the recent live events (`EVENTS_KEPT`); an older readiness is not known.
+- `host_stalled` counts over the ticks from the first failing tick to the clear (end + 60 s).
+- The bundle task is a struct in the tick loop (`bundle_task::BundleTask`), fed by the open-incident
+  step: no own tokio task. The store does the file work on a blocking task from the writer's
+  maintenance step (`retention::Runner::tick`), also with retention off.
+- A trigger waits in a memory queue that the retention pass reads as protected until its
+  `pending` entry is in the index (D4 rule 2). Protected days are marked as held days of the pass.
+- Aggregates: `not_ok_ticks` (states other than `ok` and `unknown`) and `top_not_ok` (the most
+  frequent of them, the first on a tie), not "bad ticks" and "worst state" of D3: the store judges
+  no state, and `classify::is_bad` counts `degraded` as not bad.
+- In the middle span, `events` and `log_facts` stay whole; samples, Wi-Fi, scan, counters and host
+  lines are dropped there (the aggregates stand for the samples).
+- An empty section gives a `not_seen` entry `gap`; `levels` gives `not_configured` (no level
+  event on this base); a day file removed by retention gives `not_kept`.
+- The head file is used only when the day files of the head part are gone; its `apN` names can then
+  differ from the rest of the bundle.
+- The age of a `pending` entry for `PENDING_MAX` counts from `to`. The day limit is 5 MiB.
+- A recovered head file (stopped run) takes its paths from the interfaces of its samples and ends at
+  the last stored line before the restart, with a `gap` to the restart.
+- The role `lan` covers private, link-local and CGNAT addresses.
+- `lw-store` `evidence::valid_key`: letters, digits and `-` only, so a key from a request never
+  names another file. `mark_read` makes the dirs when they are missing (older sessions).
+
+## Part a2 (not in branch 0427a)
+
+- The `mark` trigger (task 0428) and the `MARK` day limit.
+- The `report` trigger of the daily summary job (D2 rule 2).
+- The report part, `report_state` and late entries (D2 rule 4), with the catch-up of
+  `daily_task.rs`.
+- ts-rs types of `EvidenceView` and the readers of part b (web, CLI, pack).

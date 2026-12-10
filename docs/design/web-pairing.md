@@ -150,7 +150,9 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
   `Authed` for them (today it inserts `Authed(false)` for public paths without a check); the
   handler decides.
 - CSRF: `POST /pair` requires an `Origin` header that `same_origin` accepts: equal to `Host`, or
-  `null` with `Sec-Fetch-Site: same-origin` (a page under `Referrer-Policy: no-referrer`). This is
+  `null` with `Sec-Fetch-Site: same-origin`. Pages send `Referrer-Policy: same-origin` (task
+  0475), so a browser posts the real `Origin`, also on plain HTTP, where it sends no
+  `Sec-Fetch-*`; no `Referer` goes to another origin. This is
   stricter than `same_origin`, which allows a missing `Origin`; every browser sends `Origin` on a
   form POST. `POST
   /api/pair/approve` uses `require_post_auth` (same origin + JSON). The Allow page answers with

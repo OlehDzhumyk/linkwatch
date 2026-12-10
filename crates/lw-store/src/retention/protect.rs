@@ -33,3 +33,13 @@ impl Protect<'_> {
         Some(d.day) == self.live_newest || self.incident_days().is_some_and(|(a, b)| (a..=b).contains(&d.day))
     }
 }
+
+/// Marks the days of the live session that a bundle still needs (ADR 0018 D4 rule 2) as held: no
+/// rule of this pass deletes them, as a day whose compression claim is held.
+pub(crate) fn pending(days: &mut [Day], live: &str, spans: &[(NaiveDate, NaiveDate)]) {
+    for d in days.iter_mut().filter(|d| d.session == live) {
+        if spans.iter().any(|(a, b)| (*a..=*b).contains(&d.day)) {
+            d.claimed = true;
+        }
+    }
+}

@@ -496,5 +496,5 @@ mod ipv6_mode;
 pub use ipv6_mode::Ipv6Mode;
 mod log_fact;
 pub use log_fact::{LogFact, LogNotSeen, LogTemplate};
-mod evidence_level;
-pub use evidence_level::{EvidenceLevel, EvidenceLevelEvent, LevelSource, LevelWhy};
+mod evidence;
+pub use evidence::*;

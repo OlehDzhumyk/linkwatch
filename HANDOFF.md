@@ -1,13 +1,13 @@
 # HANDOFF
 
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run
-     .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
+     `ak handoff check` in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-09 15:20 by coordinator thread 12 (wave of 7 workers)
+Updated: 2026-12-10 04:00 by coordinator thread 12 (night run to 1.0, owner mandate 2026-12-10)
 
 ## 1. State
-- master HEAD: 617e119d — CI: green at 617e119d (sugarlap) — on origin since: 2026-12-09 — last release: none
+- master HEAD: 5004a2fc — CI: green at 5004a2fc (sugarlap) — on origin since: 2026-12-10 — last release: none
 - Goal: linkwatch 1.0 (`docs/RELEASE-1.0.md`). Mode: coordinator plus waves of `delegate_task` workers;
   reviews by Opus, second family (gemini-4-neon) on verdict and risk paths. The lead does not code.
 - Work items: `ak tasks next`, `ak tasks list`. Briefs: `.git/briefs/`. Reviews: `reviews/`.
@@ -19,14 +19,13 @@ Updated: 2026-12-09 15:20 by coordinator thread 12 (wave of 7 workers)
 Plan to 1.0: `.git/handover/plan-1.0.md` (Opus, 2026-12-09): 26 IN tasks, 8 build waves + 1 fix wave + release; owner questions D1-D6 in §4.
 | Task | Branch / worktree | T3 thread | Agent status | Next action |
 |------|-------------------|-----------|--------------|-------------|
-| 0423 | t3/w58-0423 | w58-0423 (Opus) | journal reader, sdjournal 0.1.24 | Opus review, privacy, merge |
-| 0435 | t3/w59-0435 | w59-0435 (Sonnet) | canary health mark (UI chain) | Opus review, local golden, merge |
-| 0228 | t3/w60-0228 | w60-0228 (Opus) | IPv6 collect only (D2) | Opus review, local golden, merge |
-| 0152 b2 | t3/w61-0152b2 | w61-0152b2 (Sonnet) | fs tests E1-E3, E5, E6 | review, merge |
-| 0457 | t3/w62-0457 | w62-0457 (Opus) | hot-added path gets background tasks | Opus review, local golden, merge |
-| 0459 | t3/w63-0459 | w63-0459 (Sonnet) | push: no SSID, IPv6 redaction | review, merge |
-| 0458+0460 | t3/w64-0458-0460 | w64-0458-0460 (Sonnet) | readiness rule wifi_not_connected; CONTRACTS clap; start-check flake | review, merge |
-Merged today: 0434, 0176, 0456 (all CI green, pushed).
+| 0431 | t3/w73-0431 | w73-0431 (Opus) | evidence levels incl. UI; resumed: CI + report | Opus review, local golden, merge |
+| 0261+0294 | t3/w77-0261 | w77-0261 (Sonnet) | list reads report; one-path advice (golden diffs) | Opus review, local golden, merge |
+| 0152 b3 | t3/w78-0152b3 | w78-0152b3 (Sonnet) | fs tests C5, C6, F2, F4 | review, merge |
+| 0476 | t3/w80-0476 | w80-0476 (Sonnet) | journal reopen at tail, fixed window, back-off | review, merge |
+| 0477 | t3/w81-0477 | 0477 signin follow-ups (Sonnet) | /signin?token strip, exact rows, other-port rows | review, merge; f5 lab check by owner |
+Next: 0461 (after 0431 + 0427a), 0437 (after 0461), 0470 (after 0261), 0226 (after 0431), UI follow-ups one at a time.
+Merged 2026-12-10: 0435 part A (bd82a63e); 0474, 0475, specs 0226a + 0470 (5004a2fc); 0427a (9e816623; part a2 and b open). Rate limit 2026-12-10 01:xx-06:30 stopped 4 workers; resumed 08:05 in the same worktrees. Merged 2026-12-09: 0152b2, 0228, 0423, 0463, 0464, 0466, 0468, 0469, 0471.
 
 
 Owner waits (2026-12-08 evening):
@@ -54,6 +53,7 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 | A10 | Drop-rate bands differ: UI 0.5 and 2 per hour, pack 0.25 and 1 (found in 0347) | one band / keep both | keep both (refactor kept results) |
 
 ## 5. Known traps (keep short; move stable rules to AGENTS.md)
+- ak cfeccd7f (2026-12-10; 0146 skips a CI host that does not answer, 0219 `--plan --build`): CI_HOST=auto in ci-host.txt and `merge.ci_host = "auto"` (hosts: ~/.config/agent-kit/ci-hosts.conf). Since 8f853848: a conflict is resolved in the BRANCH worktree (`git -C <W> merge --no-ff --no-commit master`, resolve, `commit --cleanup=strip --no-edit`), then `ak merge --merge-resolution`; a must closes only by `ak review verify`, not "closed by hand". Project config (owner allowed): `merge.ci_host = "auto"`, `review.max_rounds = 3`. Image rust:1.100.1-bookworm has no clippy and runs as root: local golden = tests phase only; one lw-sense journal permission test fails as root (0474 code; give it to 0476 review).
 - Local Docker: sdjournal 0.1.24 (0423) needs rustc 1.100.1; `deskd-dev-check` and `rust:1.100.0-bookworm` are 1.100.0. Use `rust:1.100.1-bookworm` (pulled 2026-12-09) for lab builds and checks; `verify-changed.sh` needs `IMAGE=` with clippy, or an owner image update.
 - `ak merge --finish` needs `set -a; . .git/handover/ci-host.txt; set +a` first; without it CI runs on the Mac and fails (netlink).
 - The global `coordinate` skill is the canon text: briefs are in `.git/briefs/` (not `.briefs/`), merge with `ak merge` (not merge-agent.sh), level 1 review is `.claude/agents/branch-reviewer.md` via `Agent` or an Opus `delegate_task`. Worker rules: `.claude/agents/worker.md` (added 2026-12-08).

@@ -73,8 +73,10 @@ fn point_row(label: String, row: &SessionRow, lang: SupportLang) -> SupportPoint
     }
 }
 
+/// The path that the report shows first (`availability::lowest_path`); without a measured path, the
+/// first configured one, whose row then has no measured time.
 fn pick_primary_iface(r: &Report) -> Option<&IfaceReport> {
-    r.ifaces.iter().filter(|i| i.ticks > 0).min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct)).or_else(|| r.ifaces.first())
+    lw_core::analyze::availability::lowest_path(r).or_else(|| r.ifaces.first())
 }
 
 /// The point row of a single session: its weakest interface stands for it.
