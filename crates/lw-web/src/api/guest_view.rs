@@ -3,16 +3,22 @@
 //! canary-mark-and-stats §1.2 rule 2). A sample or a `link_change` event loses the host's global
 //! IPv6 address and the IPv6 gateway (task 0462: the address holds the home's delegated prefix).
 //! A `dhcp_lease` event loses the addresses of its servers and a `network_info` event the ISP hop
-//! (task 0486: they name the ISP as the trace hops do); the roles stay.
+//! (task 0486: they name the ISP as the trace hops do); the roles stay. A sample loses the DNS
+//! server address, a Wi-Fi station and a scan their SSIDs and BSSIDs, a router sample its model
+//! (task 0486 r2, owner decision "strip now": they name the home, the ISP or the router).
 //! The owner keeps them (the ISP hop is shown to the owner already). Used by `/api/events`,
-//! `/api/sessions/{id}/events`, the `/api/live` feed and `/api/status`.
+//! `/api/sessions/{id}/events`, the `/api/live` feed, `/api/status` and `/api/scan`.
 //!
 //! Every record type and event kind is named below, with no `_` arm (task 0486): a new kind does
 //! not compile until it is decided here.
 
 use crate::Role;
-use crate::model::{DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, Record, Sample};
+use crate::live::LiveSnapshot;
+use crate::model::{
+    DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, Record, RouterSample, Sample, ScanReport, WifiStation,
+};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 /// `env` as `role` may see it. No copy when nothing is taken away.
 pub(crate) fn for_role(env: &Envelope, role: Role) -> Cow<'_, Envelope> {
@@ -24,33 +30,86 @@ pub(crate) fn for_role(env: &Envelope, role: Role) -> Cow<'_, Envelope> {
     if out == *env { Cow::Borrowed(env) } else { Cow::Owned(out) }
 }
 
-/// The last sample of a path as a reader that is not the owner may see it; `None`: as stored.
-pub(crate) fn sample_for(s: &Sample, role: Role) -> Option<Sample> {
+/// `v` as a reader that is not the owner may see it, with `strip` applied; `None`: as stored.
+fn copy_for<T: Clone + PartialEq>(v: &T, role: Role, strip: fn(&mut T)) -> Option<T> {
     if role == Role::Owner {
         return None;
     }
-    let mut out = s.clone();
-    drop_v6_address(&mut out.link);
-    (out != *s).then_some(out)
+    let mut out = v.clone();
+    strip(&mut out);
+    (out != *v).then_some(out)
+}
+
+/// The last sample of a path as a reader that is not the owner may see it; `None`: as stored.
+pub(crate) fn sample_for(s: &Sample, role: Role) -> Option<Sample> {
+    copy_for(s, role, strip_sample)
+}
+
+/// The copies of the live state that `/api/status` and `/api/scan` give to `role` in place of the
+/// stored values, by path name. Empty for the owner and where nothing is taken away.
+#[derive(Default)]
+pub(crate) struct LiveCopies {
+    pub last: BTreeMap<String, Sample>,
+    pub wifi: BTreeMap<String, WifiStation>,
+    pub scan: BTreeMap<String, ScanReport>,
+    pub router: Option<RouterSample>,
+}
+
+impl LiveCopies {
+    pub(crate) fn of(snap: &LiveSnapshot, role: Role) -> Self {
+        if role == Role::Owner {
+            return Self::default();
+        }
+        Self {
+            last: by_name(&snap.ifaces, |i| i.last.as_ref().and_then(|s| sample_for(s, role))),
+            wifi: by_name(&snap.ifaces, |i| i.wifi.as_ref().and_then(|w| copy_for(w, role, drop_network_ids))),
+            scan: by_name(&snap.last_scan, |r| copy_for(r, role, strip_scan)),
+            router: snap.router.as_ref().and_then(|r| copy_for(r, role, |r| r.model = None)),
+        }
+    }
+}
+
+/// The values that `copy` gives, by the name of their path.
+fn by_name<S, T>(m: &BTreeMap<String, S>, copy: impl Fn(&S) -> Option<T>) -> BTreeMap<String, T> {
+    m.iter().filter_map(|(n, v)| copy(v).map(|c| (n.clone(), c))).collect()
 }
 
 /// Takes from `rec` every value that only the owner may see.
 fn strip(rec: &mut Record) {
     match rec {
-        Record::Sample(s) => drop_v6_address(&mut s.link),
+        Record::Sample(s) => strip_sample(s),
         Record::Event(ev) => strip_event(ev),
-        // As stored (unchanged by task 0486): no feed of a guest holds them today.
-        Record::Wifi(_)
-        | Record::Survey { .. }
+        Record::Wifi(w) => drop_network_ids(w),
+        Record::Scan(r) => strip_scan(r),
+        Record::Router(r) => r.model = None,
+        // As stored: radio, speed, host and LAN counts hold no address, network name or model.
+        Record::Survey { .. }
         | Record::ChannelLoad(_)
-        | Record::Scan(_)
         | Record::Speed(_)
         | Record::Heartbeat { .. }
         | Record::Host(_)
-        | Record::Router(_)
         | Record::Lan(_)
         | Record::Counters(_)
         | Record::Unknown => {}
+    }
+}
+
+/// The IPv6 addresses of the link and the address of the DNS server asked.
+fn strip_sample(s: &mut Sample) {
+    drop_v6_address(&mut s.link);
+    if let Some(d) = s.dns.as_mut() {
+        d.server = None;
+    }
+}
+
+fn drop_network_ids(w: &mut WifiStation) {
+    (w.ssid, w.bssid) = (None, None);
+}
+
+/// Every network of a scan loses its name and BSSID (the BSSID becomes empty: it is not optional).
+fn strip_scan(r: &mut ScanReport) {
+    for b in &mut r.bss {
+        (b.ssid, b.bssid) = (None, String::new());
     }
 }
 

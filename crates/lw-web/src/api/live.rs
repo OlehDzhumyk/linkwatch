@@ -1,13 +1,12 @@
 //! Live tab: status, minute buckets, events, speed and scans, plus the minute history that is read
 //! from session files. The SSE feed: `live_stream`.
 
+use super::guest_view::LiveCopies;
 use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
 use crate::agg::severity;
 use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
 use crate::model::daily_summary::DailyCanary;
-use crate::model::{
-    Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, Sample, ScanReport, SpeedResult, Stream, Verdict,
-};
+use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
 use crate::session::Capped;
 use crate::store::read;
 use crate::{AppState, FirstRun, Role};
@@ -133,12 +132,8 @@ pub(crate) struct ScanEntry<'a> {
 pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): axum::Extension<Role>) -> Response {
     let has_site = st.site.is_some();
     st.live.read(|snap| {
-        // Task 0462: a guest gets the last sample of a path without the IPv6 addresses.
-        let seen: BTreeMap<&str, Sample> = snap
-            .ifaces
-            .iter()
-            .filter_map(|(n, i)| i.last.as_ref().and_then(|s| super::guest_view::sample_for(s, role)).map(|s| (n.as_str(), s)))
-            .collect();
+        // Tasks 0462, 0486: a guest gets the live state without the values that `guest_view` strips.
+        let g = LiveCopies::of(snap, role);
         json_body(&StatusResponse {
             now: Utc::now(),
             session: snap.session.as_ref().map(|m| StatusSession {
@@ -165,17 +160,17 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
                 .iter()
                 .map(|(name, i)| {
                     let mut status = i.status();
-                    status.last = seen.get(name.as_str()).or(status.last);
+                    (status.last, status.wifi) = (g.last.get(name).or(status.last), g.wifi.get(name).or(status.wifi));
                     (name.as_str(), status)
                 })
                 .collect(),
             dropped_records: snap.dropped_records,
-            isp_hop: snap.isp_hop,
+            isp_hop: snap.isp_hop.filter(|_| role.owner()),
             events_count: snap.events.len(),
             speed_count: snap.speed.len(),
             site: has_site,
             host: snap.host.as_ref(),
-            router: snap.router.as_ref(),
+            router: g.router.as_ref().or(snap.router.as_ref()),
             lan: snap.lan.as_ref(),
             outage_alert: snap.outage_alert.as_ref(),
             first_run: st.first_run(role.owner()),
@@ -261,19 +256,22 @@ pub(super) async fn speed(State(st): State<AppState>) -> Response {
 }
 
 /// Last scan per interface, with the channel the interface uses now.
-pub(super) async fn scan(State(st): State<AppState>, Extension(_role): Extension<Role>) -> Response {
+/// A guest gets no SSID or BSSID (task 0486 r2, `guest_view`).
+pub(super) async fn scan(State(st): State<AppState>, Extension(role): Extension<Role>) -> Response {
     st.live.read(|snap| {
+        let g = LiveCopies::of(snap, role);
         let scan = snap
             .last_scan
             .iter()
             .map(|(iface, report)| {
                 let wifi = snap.ifaces.get(iface).and_then(|i| i.wifi.as_ref());
+                let ids = wifi.filter(|_| role.owner());
                 let entry = ScanEntry {
-                    report,
+                    report: g.scan.get(iface).unwrap_or(report),
                     our_channel: wifi.and_then(|w| w.channel),
                     our_freq_mhz: wifi.and_then(|w| w.freq_mhz),
-                    our_bssid: wifi.and_then(|w| w.bssid.as_deref()),
-                    our_ssid: wifi.and_then(|w| w.ssid.as_deref()),
+                    our_bssid: ids.and_then(|w| w.bssid.as_deref()),
+                    our_ssid: ids.and_then(|w| w.ssid.as_deref()),
                 };
                 (iface.as_str(), entry)
             })
