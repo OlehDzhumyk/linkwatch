@@ -1,11 +1,11 @@
 ---
 id: 0501
 title: "Web: per-IP connection share and a request body timeout"
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0499
-branch:
+branch: t3/web-per-ip-share-body-timeout
 ---
 
 ## Why
@@ -18,10 +18,10 @@ Model: Sonnet.
 
 ## Done when
 
-- [ ] `serve_capped` caps open connections per peer IP (named limit in crates/lw-web/src/limits.rs with a reason; one browser opens at most 6), released with the slot.
-- [ ] Routes that read a body have a whole-request timeout (named limit), so a slow body frees its slot.
-- [ ] Test: 64 slow-body connections from 127.0.0.1 -> a client from 127.0.0.2 gets 200.
-- [ ] f2: the listener is dropped right after the accept loop ends.
+- [x] `serve_capped` caps open connections per peer IP (named limit in crates/lw-web/src/limits.rs with a reason; one browser opens at most 6), released with the slot. Value 32, not 16: one address keeps every live stream and the 503 of the live limit.
+- [x] Routes that read a body have a whole-request timeout (named limit), so a slow body frees its slot.
+- [x] Test: 64 slow-body connections from 127.0.0.1 -> a client from 127.0.0.2 gets 200.
+- [x] f2: the listener is dropped right after the accept loop ends.
 
 ## How to check
 

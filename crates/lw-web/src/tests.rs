@@ -1,7 +1,10 @@
 //! Server-level web tests over a real local socket: static files, the token and Host checks,
 //! the UI module table. The tests of each API tab are in `web/api/tests/`.
 
-use super::test_util::{JSON, TOK, get, get_auth, json, meta_at, note_env, post, raw, start, status_and_body};
+use super::test_util::{
+    AUTH, JSON, TOK, connect_from, get, get_auth, json, meta_at, note_env, post, raw, slow_body, start, start_control, status_and_body,
+    status_from,
+};
 use super::*;
 use crate::access::host_allowed;
 use crate::live::{IfaceLive, MinuteBucket};
@@ -340,4 +343,101 @@ async fn slow_clients_cannot_hold_more_than_the_connection_limit() {
         assert!(n > 0, "the live stream closed at the header timeout");
     }
     let _ = stop.send(());
+}
+
+const FORM: &str = "Content-Type: application/x-www-form-urlencoded";
+
+/// Review 0499 f1 (task 0501): one address with no credential cannot take every connection with
+/// slow request bodies: another address still gets the sign-in page. When one of its connections
+/// closes, the address gets a place again.
+#[tokio::test]
+async fn one_address_cannot_hold_every_connection() {
+    use std::net::Ipv4Addr;
+    let (addr, _d, _count) = start_control(None, Some(TOK)).await;
+    let (one, two) = (Ipv4Addr::new(127, 0, 0, 1), Ipv4Addr::new(127, 0, 0, 2));
+    let mut held = Vec::new();
+    for _ in 0..limits::MAX_CONNECTIONS {
+        held.push(slow_body(one, addr, "/signin", &[FORM]).await);
+    }
+    assert_eq!(status_from(two, addr, "/signin").await, Some(200), "another address after 64 slow bodies from one");
+    assert_eq!(status_from(one, addr, "/signin").await, None, "an address over its share gets one more connection");
+    // The client ends its body early; the server answers and closes. The place is free right after
+    // the close: each next try of the same address is a new connection.
+    let mut first = held.swap_remove(0);
+    tokio::io::AsyncWriteExt::shutdown(&mut first).await.unwrap();
+    assert!(closed_within(&mut first, Duration::from_secs(5)).await, "a body that ended early keeps its connection");
+    let mut again = None;
+    for _ in 0..100 {
+        again = status_from(one, addr, "/signin").await;
+        if again.is_some() {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(again, Some(200), "a closed connection did not give its place back");
+}
+
+/// Review 0499 f1 (task 0501): slow request bodies from 4 addresses (16 each) fill every
+/// connection. Each one closes after the body timeout, on the sign-in form and on a control POST,
+/// and a new client then gets an answer. A 4 KiB body that comes in parts (a full request of
+/// another client between two parts) still signs in.
+#[tokio::test]
+async fn slow_request_bodies_close_after_the_body_timeout() {
+    use std::net::Ipv4Addr;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (addr, _d, _count) = start_control(None, Some(TOK)).await;
+    let mut slow = Vec::new();
+    for i in 0..limits::MAX_CONNECTIONS {
+        let src = Ipv4Addr::new(127, 0, 0, 1 + (i % 4) as u8);
+        let s = match i % 2 {
+            0 => slow_body(src, addr, "/signin", &[FORM]).await,
+            _ => slow_body(src, addr, "/api/control/session", &[AUTH, JSON]).await,
+        };
+        slow.push(s);
+    }
+    let new = Ipv4Addr::new(127, 0, 0, 5);
+    assert_eq!(status_from(new, addr, "/signin").await, None, "a client over the connection limit gets an answer");
+    let t = limits::BODY_READ_TIMEOUT + Duration::from_secs(3);
+    for (i, s) in slow.iter_mut().enumerate() {
+        assert!(closed_within(s, t).await, "slow body {i} holds its connection after the body timeout");
+    }
+    assert_eq!(status_from(new, addr, "/signin").await, Some(200), "a new client after the body timeout");
+
+    let body = format!("token={TOK}&next=%2F&pad={}", "x".repeat(3900));
+    assert!(body.len() <= api::CONTROL_BODY_LIMIT);
+    let mut s = connect_from(new, addr).await;
+    let head = format!("POST /signin HTTP/1.1\r\nHost: {addr}\r\n{FORM}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+    s.write_all(head.as_bytes()).await.unwrap();
+    for part in body.as_bytes().chunks(1000) {
+        s.write_all(part).await.unwrap();
+        assert_eq!(status_from(Ipv4Addr::new(127, 0, 0, 6), addr, "/signin").await, Some(200));
+    }
+    let mut buf = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut buf)).await.unwrap().unwrap();
+    let (code, _) = status_and_body(&String::from_utf8_lossy(&buf));
+    assert_eq!(code, 303, "a large body within the time does not sign in");
+}
+
+/// Review 0499 f2 (task 0501): at the stop signal the listener closes at once, also while a
+/// connection is still open: a new client gets "connection refused", not a wait with no answer.
+/// The open connection then ends too.
+#[tokio::test]
+async fn the_listener_closes_at_the_stop_signal() {
+    let (addr, stop) = start(Live::new(), PathBuf::from("/nonexistent"), None).await;
+    let mut open = slow_body(std::net::Ipv4Addr::LOCALHOST, addr, "/signin", &[FORM]).await;
+    // The server accepts in order: this answer comes after it took the open connection.
+    assert_eq!(get(addr, "/api/status").await.0, 200);
+    let _ = stop.send(());
+    // The stop goes through a few tasks; each try gives them a turn. Fewer tries than the listen
+    // backlog (128 on the CI host): an open listener with a full queue refuses too.
+    let mut refused = false;
+    for _ in 0..50 {
+        refused = tokio::net::TcpStream::connect(addr).await.is_err();
+        if refused {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(refused, "a new client can connect after the stop signal");
+    assert!(closed_within(&mut open, limits::BODY_READ_TIMEOUT + Duration::from_secs(2)).await, "an open connection stays after stop");
 }

@@ -78,3 +78,17 @@ pub(crate) const MAX_CONNECTIONS: usize = 64;
 /// this time. A LAN browser sends a header in milliseconds and opens a new connection when an idle
 /// one closes; 10 s also covers a phone that wakes its radio.
 pub(crate) const HEADER_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Most open connections of one peer IP (review 0499 f1). Without it, one LAN peer with no
+/// credential can hold all [`MAX_CONNECTIONS`] slots, and the owner gets no UI. Half of
+/// [`MAX_CONNECTIONS`]: another address always has 32. One address can still hold every live stream
+/// ([`crate::MAX_SSE`]) and load pages, and gets the 503 of the live limit, not a closed
+/// connection. One browser opens at most 6 connections to one host. Over the share, a new
+/// connection closes at once.
+pub(crate) const MAX_CONNECTIONS_PER_IP: usize = 32;
+
+/// Time a client gets to send the whole request body after the header (review 0499 f1: hyper http1
+/// has no body timeout, so a slow body holds its slot for ever). The largest body that a route
+/// takes is 4 KiB ([`crate::api::CONTROL_BODY_LIMIT`]): at 10 kbit/s it arrives in 3.3 s. A slow
+/// body gets 400 and its connection closes. The response (a live stream) has no such limit.
+pub(crate) const BODY_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
