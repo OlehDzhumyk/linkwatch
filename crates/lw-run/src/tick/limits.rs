@@ -15,3 +15,19 @@ pub(super) const CLOCK_STEP_S: f64 = 2.0;
 /// The onset goes to retention until this long after the outage ends (ADR 0013 D2 rule 4): the
 /// incident bundle closes and is written then (task 0427: close plus 60 s).
 pub(super) const OPEN_INCIDENT_AFTER: chrono::TimeDelta = chrono::TimeDelta::seconds(60);
+
+/// Task 0226 (docs/design/path-trace.md §2): a path is traced when it fails beyond the router for
+/// this many instant ticks in a row: one tick of loss is noise, 3 s is an outage worth a trace.
+pub(crate) const TRACE_TRIGGER_TICKS: u32 = 3;
+/// At most one trace per path in this many seconds (any trigger): a flapping outage gives no
+/// trace storm, and the ICMP rate limits of the routers on the way are not hit.
+pub(crate) const TRACE_MIN_GAP_S: i64 = 300;
+/// At most this many traces per path per UTC day: 96 x 36 packets = 3456 small packets.
+pub(crate) const TRACE_MAX_PER_DAY: u32 = 96;
+/// One baseline trace per path in this many seconds while the path is `ok`: the normal route.
+pub(crate) const TRACE_BASELINE_S: i64 = 3600;
+/// The first baseline trace and the first PMTU probe this long after `deep` starts: the run
+/// settles first.
+pub(crate) const TRACE_BASELINE_FIRST_S: i64 = 60;
+/// Requests waiting for the trace task; a full queue drops the request (the tick loop never waits).
+pub(crate) const TRACE_QUEUE: usize = 4;

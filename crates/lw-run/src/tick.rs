@@ -18,10 +18,12 @@ mod paths;
 mod proof_gate;
 mod tick_class;
 mod timing;
+pub(crate) mod trace_trigger;
 mod verdict_track;
 use dns_slot::{DnsAsk, DnsRound, RouterTry};
 pub(super) use hop::IspHop;
 use hop::*;
+pub(crate) use limits::TRACE_QUEUE;
 use links::LinkTrack;
 use on_time::OnTimePath;
 use outage_alert::*;
@@ -74,6 +76,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
     let mut clock = TickClock::new(period, timeout);
     let mut router_dns = lw_sense::probe::dns_set::RouterDns::default();
     let mut incident = open_incident::OpenIncident::default();
+    let (mut traces, mut trace_due) = (spawn_trace_task(&ctx), trace_trigger::TraceTriggers::default()); // task 0226: level `deep` only
     let dns_every = (cfg.intervals.dns_s * 1000 / cfg.intervals.probe_ms).max(1);
     let tcp_every = (cfg.intervals.tcp_s * 1000 / cfg.intervals.probe_ms).max(1);
 
@@ -116,9 +119,28 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         drop(sum);
         incident.note(&ctx, step.live, verdict.outage_since(), at);
         verdict.publish(&ctx, step, hop.addr());
+        offer_traces(&ctx, &mut traces, &mut trace_due, at);
         open_run::publish(&ctx.live, &ctx.cfg.classify, paths.classifiers(), &mut runs, at);
         ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
         tick += 1;
+    }
+}
+
+/// Gives the traces and PMTU probes due after the tick at `at` to the trace task, without a wait
+/// (task 0226). A dead task is started again.
+fn offer_traces(
+    ctx: &Ctx,
+    queue: &mut crate::trace_task::TraceQueue,
+    due: &mut trace_trigger::TraceTriggers,
+    at: chrono::DateTime<chrono::Utc>,
+) {
+    let facts = ctx.live.read(|s| trace_trigger::facts_of(s, at));
+    let reqs = due.step(ctx.evidence.deep(), &facts, at);
+    if !reqs.is_empty() && queue.closed() {
+        *queue = spawn_trace_task(ctx);
+    }
+    for r in reqs {
+        queue.offer(r);
     }
 }
 
