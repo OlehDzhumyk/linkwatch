@@ -37,14 +37,16 @@ pub struct MarkRequest {
 
 /// Where a mark came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum MarkSource {
     Web,
     Cli,
 }
 
-/// A recorded mark.
+/// A recorded mark: the `mark` event of the events stream (ADR 0018 option a).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Mark {
     /// `m-<YYYYMMDDTHHMMSSZ>-<4 hex>`.
     pub id: String,

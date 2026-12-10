@@ -401,3 +401,9 @@ event.pmtu.sizes[].sent
 event.pmtu.sizes[].size
 event.pmtu.target_role
 event.pmtu.trigger
+event.mark
+event.mark.at
+event.mark.id
+event.mark.late
+event.mark.note
+event.mark.source

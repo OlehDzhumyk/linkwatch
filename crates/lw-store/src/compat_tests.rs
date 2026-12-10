@@ -329,6 +329,7 @@ fn trace_events() -> Vec<EventKind> {
             target_role: PmtuRole::Gateway,
             sizes: vec![PmtuSize { size: 1500, sent: 3, answered: 0, local_emsgsize: true, frag_needed_mtu: Some(1492) }],
         }),
+        Mark(crate::model::Mark { id: text(), at: at(), source: MarkSource::Web, note: Some(text()), late: true }),
     ]
 }
 
@@ -522,5 +523,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::EvidenceLevel(_) => "evidence_level",
         E::PathTrace(_) => "path_trace",
         E::Pmtu(_) => "pmtu",
+        E::Mark(_) => "mark",
     );
 }
