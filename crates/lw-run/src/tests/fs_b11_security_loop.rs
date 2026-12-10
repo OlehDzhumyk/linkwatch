@@ -93,6 +93,10 @@ const ROUTER_A: Fake =
     Fake { name: IFACE, gw: Ipv4Addr::new(192, 0, 2, 1), mac: "02:00:00:00:00:0a", dhcp: Some(Ipv4Addr::new(192, 0, 2, 1)) };
 /// Router A, and a second DHCP server on its LAN.
 const A_NEW_DHCP: Fake = Fake { dhcp: Some(Ipv4Addr::new(192, 0, 2, 99)), ..ROUTER_A };
+/// A rogue DHCP server on the LAN of router A that gives its own address as the gateway: another
+/// gateway IP and MAC, the same subnet (review 0498 r1 f1).
+const ROGUE: Fake =
+    Fake { name: IFACE, gw: Ipv4Addr::new(192, 0, 2, 99), mac: "02:00:00:00:00:0c", dhcp: Some(Ipv4Addr::new(192, 0, 2, 99)) };
 const ROUTER_B: Fake =
     Fake { name: IFACE, gw: Ipv4Addr::new(198, 51, 100, 1), mac: "02:00:00:00:00:0b", dhcp: Some(Ipv4Addr::new(198, 51, 100, 1)) };
 
@@ -136,8 +140,12 @@ async fn run_reads(reads: &[Fake]) -> (Vec<String>, bool) {
 #[tokio::test]
 async fn fs_b11_a_network_change_is_no_rogue_gateway_and_a_new_dhcp_server_is() {
     let dhcp = "rogue_gateway high: DHCP server changed from 192.0.2.1 to 192.0.2.99".to_string();
-    let cases: [(&str, Vec<Fake>, Vec<String>, bool); 3] = [
-        ("same network, new DHCP server", vec![ROUTER_A, A_NEW_DHCP], vec![dhcp], false),
+    let gw = "rogue_gateway high: default gateway changed from 192.0.2.1 to 192.0.2.99".to_string();
+    let cases: [(&str, Vec<Fake>, Vec<String>, bool); 4] = [
+        ("same network, new DHCP server", vec![ROUTER_A, A_NEW_DHCP], vec![dhcp.clone()], false),
+        // The same subnet is the same L2 segment: a new DHCP server there is high, and the split
+        // still happens (coordinator decision, review 0498 r1 f1).
+        ("same subnet, rogue DHCP that is also the gateway", vec![ROUTER_A, ROGUE, ROGUE], vec![gw, dhcp, "network_change".into()], true),
         ("new network: first read and confirm read", vec![ROUTER_A, ROUTER_B, ROUTER_B], vec!["network_change".into()], true),
         ("another network for one read only", vec![ROUTER_A, ROUTER_B, ROUTER_A], Vec::new(), false),
     ];
