@@ -116,7 +116,18 @@ All notable changes to `linkwatch` are documented in this file.
   is skipped, a vendor MAC (an RTL8153 dock, an RTL8156 adapter on an older kernel) is a path.
   `rndis_host` and `ipheth` are still skipped by driver. `linkwatch check` gives one INFO line per
   skipped link (`tethering <name>`, its driver, and the `[[interfaces]]` line that measures it);
-  a link named in the config gets no line.
+  a link named in the config gets no line. An LTE stick in router mode (HiLink type, `cdc_ether`,
+  a vendor MAC) is now a path in auto mode too: it measures a mobile uplink; name the interfaces
+  under `[[interfaces]]` to leave it out.
+- **The pack says when the person must choose the recipient (task 0376):** the readiness of a
+  pack to the provider has `choose_recipient` (true for a Wi-Fi-only, load-only or rogue-DHCP
+  fault, or a measuring host that was not clean). The support dialog reads only this field; it no
+  longer looks for the code `warn_observer_polluted`.
+- **Only a listed key may be missing after an upgrade (task 0480, E5):** the session choice no
+  longer fills every missing measurement key with the default of the new package. A key of the
+  explicit list (today `[targets] ipv6`, added after 0.13.0; its absence equals `auto`) may be
+  missing in the stored configuration; any other missing or unknown key, `ipv6 = "off"` against
+  an old session, or a changed value opens a new session.
 - **An upgrade that adds a measurement setting continues the session (task 0465, E5):** the
   session choice compares the stored configuration with the defaults of this package filled in,
   so a new key with its default (as `[targets] ipv6`) no longer opens a new session after the

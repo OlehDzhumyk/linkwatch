@@ -3,6 +3,7 @@
 // Each case renders through the real module functions, so a check fails when a surface shows
 // the wrong text or tone, not when the code is only written another way.
 
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { installFakeDom } from "./fake_dom.mjs";
@@ -187,7 +188,8 @@ function supportPack(readiness) {
     generated_at: new Date().toISOString(), audience: "isp", lang: "en", redaction: "standard", title: "T",
     verdict_headline: "H", methodology: [], ruled_out: { items: [] }, asks: [], findings: [], session_limits: [],
     points: [], incidents: [], incidents_total: 0, security_notes: [], free_text_notes: [], short_text: "ticket text",
-    readiness: { level: "low", warnings: ["W"], warning_codes: [], do_not_file_isp_line_ticket: false, suggested_audience: null, ...readiness },
+    readiness: { level: "low", warnings: ["W"], warning_codes: [], do_not_file_isp_line_ticket: false, suggested_audience: null,
+      choose_recipient: false, ...readiness },
   };
 }
 
@@ -198,10 +200,13 @@ async function checkSupportDialog(ui, fail) {
   const { dom, state } = ui;
   const support = await ui.dist("support");
   support.initSupportDialog();
+  // Task 0376: the dialog reads only `choose_recipient` (`pack_rules::readiness`), no warning code.
   const cases = [
-    ["a Wi-Fi-only fault", { do_not_file_isp_line_ticket: true, suggested_audience: "landlord", warning_codes: ["warn_isp_line_healthy_wifi_only"] }, true],
-    ["an observer verdict", { warning_codes: ["warn_observer_polluted"] }, true],
+    ["a Wi-Fi-only fault", { do_not_file_isp_line_ticket: true, suggested_audience: "landlord", warning_codes: ["warn_isp_line_healthy_wifi_only"], choose_recipient: true }, true],
+    ["an observer verdict", { warning_codes: ["warn_observer_polluted"], choose_recipient: true }, true],
+    ["a disturbed host with another warning code", { warning_codes: ["warn_host_renamed"], choose_recipient: true }, true],
     ["a line fault", {}, false],
+    ["a line fault with the observer code", { warning_codes: ["warn_observer_polluted"] }, false],
   ];
   for (const [what, readiness, warnFirst] of cases) {
     globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => supportPack(readiness) });
@@ -310,14 +315,15 @@ function checkStallView(ui, fail) {
   }
 }
 
-/** Task 0361 r1 F1: the UI copy of `printed_dbm` gives the strings of the Rust rule. Expected
- * strings: printed by `detect_tests::the_interface_line_prints_the_signal_as_the_one_dbm_rule`
- * (same values), where Rust `{:.0}` rounds a tie to even. UI copy until task 0377. */
+/** Task 0377 (owner decision: keep the UI copy): `printedDbm` gives the strings of the shared table
+ * `dbm-parity.json`. The Rust test in `crates/lw-core/src/verdict/dbm.rs` checks `printed_dbm`
+ * against the same table, so a change of either rule fails one of the two tests. */
 async function checkPrintedDbmParity(ui, fail) {
   const status = await ui.dist("status");
+  const table = JSON.parse(readFileSync(new URL("./dbm-parity.json", import.meta.url), "utf8"));
+  if (LIMITS.signal_weak_dbm !== table.weak_dbm) fail(`dBm parity: the table has the weak limit ${table.weak_dbm}; the UI test ${LIMITS.signal_weak_dbm}`);
   status.setLimits(LIMITS);
-  const rows = [[-74.5, "-74"], [-72.5, "-72"], [-74.6, "-74.6"], [-75.0, "-75"], [-75.5, "-76"], [-74.75, "-74.8"], [-74.96, "-74.9"]];
-  for (const [dbm, want] of rows) {
+  for (const [dbm, want] of table.rows) {
     const got = status.printedDbm(dbm);
     if (got !== want) fail(`dBm parity: the UI prints ${dbm} as "${got}"; the Rust rule prints "${want}"`);
   }

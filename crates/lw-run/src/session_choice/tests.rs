@@ -81,3 +81,22 @@ fn another_point_opens_a_new_session_with_no_network_note() {
     assert_ne!(c.id, STORED);
     assert_eq!(c.network_note, None);
 }
+
+/// Each row of the list names a key of this package inside a measurement section, the version that
+/// added it, and a value this package reads for it; a stored config without the key gets that value.
+#[test]
+fn each_key_that_may_be_absent_is_a_measurement_key_with_a_readable_value() {
+    let full = crate::config_json(&Config::default());
+    for key in &MAY_BE_ABSENT {
+        assert!(MEASUREMENT_KEYS.iter().any(|m| key.pointer.starts_with(&format!("{m}/"))), "{}", key.pointer);
+        assert!(!key.since.is_empty(), "{}", key.pointer);
+        let (section, name) = key.pointer.rsplit_once('/').unwrap();
+        let mut old = full.clone();
+        old.pointer_mut(section).and_then(serde_json::Value::as_object_mut).unwrap().remove(name).expect("a key this package writes");
+        let filled = with_absent_keys(&old);
+        let equals: serde_json::Value = serde_json::from_str(key.equals).unwrap();
+        assert_eq!(filled.pointer(key.pointer), Some(&equals), "{}", key.pointer);
+        let read: Config = serde_json::from_value(filled).unwrap_or_else(|e| panic!("{}: {e}", key.pointer));
+        assert_eq!(crate::config_json(&read).pointer(key.pointer), Some(&equals), "{}", key.pointer);
+    }
+}
