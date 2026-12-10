@@ -1,7 +1,7 @@
 # HANDOFF
 
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run
-     .claude/skills/coordinate/handoff-check.sh in the main checkout. Sections 1-6: max 80 lines.
+     `ak handoff check` in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
 Updated: 2026-12-10 03:40 by coordinator thread 12 (night run to 1.0, owner mandate 2026-12-10)
@@ -52,7 +52,7 @@ Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next aft
 | A10 | Drop-rate bands differ: UI 0.5 and 2 per hour, pack 0.25 and 1 (found in 0347) | one band / keep both | keep both (refactor kept results) |
 
 ## 5. Known traps (keep short; move stable rules to AGENTS.md)
-- ak 8f853848 (2026-12-10): a conflict is resolved in the BRANCH worktree (`git -C <W> merge --no-ff --no-commit master`, resolve, `commit --cleanup=strip --no-edit`), then `ak merge --merge-resolution`; a must closes only by `ak review verify`, not "closed by hand". `merge.ci_host` not set (owner config); keep sourcing ci-host.txt. Image rust:1.100.1-bookworm has no clippy: local golden = tests phase only.
+- ak 8f853848 (2026-12-10): a conflict is resolved in the BRANCH worktree (`git -C <W> merge --no-ff --no-commit master`, resolve, `commit --cleanup=strip --no-edit`), then `ak merge --merge-resolution`; a must closes only by `ak review verify`, not "closed by hand". Project config (owner allowed): `merge.ci_host` set, `review.max_rounds = 3`. Image rust:1.100.1-bookworm has no clippy: local golden = tests phase only.
 - Local Docker: sdjournal 0.1.24 (0423) needs rustc 1.100.1; `deskd-dev-check` and `rust:1.100.0-bookworm` are 1.100.0. Use `rust:1.100.1-bookworm` (pulled 2026-12-09) for lab builds and checks; `verify-changed.sh` needs `IMAGE=` with clippy, or an owner image update.
 - `ak merge --finish` needs `set -a; . .git/handover/ci-host.txt; set +a` first; without it CI runs on the Mac and fails (netlink).
 - The global `coordinate` skill is the canon text: briefs are in `.git/briefs/` (not `.briefs/`), merge with `ak merge` (not merge-agent.sh), level 1 review is `.claude/agents/branch-reviewer.md` via `Agent` or an Opus `delegate_task`. Worker rules: `.claude/agents/worker.md` (added 2026-12-08).

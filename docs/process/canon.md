@@ -16,7 +16,6 @@ Canon commit: `808ddaf` (2026-12-07). Checked rows up to `e3848da` (`bbaa385`, `
 | Docker rules in the template | volume `lw-target-local` only, one local-Docker worker | the laptop is shared with other projects and their containers |
 | `handoff-check.sh` check 4 counts lines before a "Counts" heading | counts every line | linkwatch has no "Counts" section (no hand counters, rule 9) |
 | scripts run with `bash` | copied scripts re-exec in bash when run with `sh` | briefs and CI run them with `sh`; dash on Linux fails on bash syntax |
-| `ak handoff check` (agent-kit 0190) | `.claude/skills/coordinate/handoff-check.sh` | the installed `ak` has no `handoff` command yet; switch when it does |
 | `verify-app` skill | not copied | the golden fixtures and `scripts/ui-demo.mjs` cover the app; open when a UI task needs screenshots |
 | `prune`, `mine-transcripts` skills | not copied | worktree cleanup is `ak merge --finish` plus a coordinator pass; no transcript mining planned |
 | `coordinate/SKILL.md` (canon `e149727`: a coordinator started by an agent reads the skill file) | no coordinate skill; the coordinator reads `docs/process/coordinator.md` and `HANDOFF.md` | linkwatch coordinator rules live in `coordinator.md`; a thread message names that file |
