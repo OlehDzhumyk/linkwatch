@@ -660,6 +660,12 @@ fn polluted_observer_lowers_readiness() {
         build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &opts);
     assert_eq!(p.readiness.level, ReadinessLevel::Low, "{:?}", p.readiness);
     assert!(p.readiness.warning_codes.iter().any(|c| c == "warn_observer_polluted"));
+    // Task 0376: no redirect, but the pack for the provider says that the person chooses first.
+    let isp = SupportOpts { audience: Audience::Isp, ..opts };
+    let r =
+        build_pack(&SupportInput { sessions: std::slice::from_ref(&s), site: None, router_audit: None, cve: None, router_log: &[] }, &isp)
+            .readiness;
+    assert!(!r.do_not_file_isp_line_ticket && r.choose_recipient, "{r:?}");
 }
 
 #[test]

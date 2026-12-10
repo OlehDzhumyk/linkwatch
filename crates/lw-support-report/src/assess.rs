@@ -18,7 +18,14 @@ pub(super) fn readiness_words(r: &Readiness, lang: SupportLang, polluted_cable: 
         Recipient::Landlord => Audience::Landlord,
         Recipient::Admin => Audience::Admin,
     });
-    ReadinessAssessment { level, warnings, warning_codes, do_not_file_isp_line_ticket: r.redirect.is_some(), suggested_audience }
+    ReadinessAssessment {
+        level,
+        warnings,
+        warning_codes,
+        do_not_file_isp_line_ticket: r.redirect.is_some(),
+        suggested_audience,
+        choose_recipient: r.choose_recipient,
+    }
 }
 
 fn warning(w: Warning, lang: SupportLang, polluted_cable: bool) -> (&'static str, String) {
