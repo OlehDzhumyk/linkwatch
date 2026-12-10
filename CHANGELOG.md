@@ -534,6 +534,10 @@ All notable changes to `linkwatch` are documented in this file.
   were not in the filter). A step that reads nothing before its wait ends now counts as empty, so
   a slow scan of many journal files also backs off to one scan a second. A USB crash gives one
   `driver_reset` alert, not two; an interface name is no longer stored as `driver`.
+- **No token in the URL of the sign-in page (task 0477):** `GET /signin?token=` (and `/pair`)
+  now answers 303, so the page is never shown at a URL with the token and its 2 s status poll never
+  sends the token in `Referer`. A right token signs in and opens `next`; a wrong or empty one goes
+  to the same address without it (language and `next` stay), with no cookie.
 - **Browser sign-in on plain HTTP (task 0475):** pages now send `Referrer-Policy: same-origin`
   (was `no-referrer`), so a browser on `http://` posts the sign-in and pairing forms with the real
   `Origin` instead of `Origin: null` without `Sec-Fetch-Site`, and is no longer refused with 403.
