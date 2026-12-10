@@ -34,3 +34,5 @@ Part A done on t3/w89-batch5: 0152 r4 f2 (self-test row), 0480 r1 f2 (fix and ro
 ## How to check
 
 `ak check fast`; UI check and build; full CI.
+- [ ] 0403 r2 f4: the paths.rs:91 comment names the `speedtest_tests` and `verdict_input_tests` harnesses.
+- [ ] 0403 r2 f3: one on_time row feeds own bad ticks through `OnTimePath::feed` (a wiring check).
