@@ -1,11 +1,11 @@
 ---
 id: 0489
 title: "Release quality review must: pack incident table from counted sessions; DNS headline names router or provider"
-status: todo
+status: done
 priority: p1
 size: m
 depends: 0462
-branch:
+branch: t3/w99-0489
 ---
 
 ## Why
@@ -23,11 +23,11 @@ Decisions (coordinator, owner may revert):
 
 ## Done when
 
-- [ ] Pack incident rows, `incidents_total` and `listed` (bundle spans) come from counted sessions only; JSON, Markdown, HTML and `short_text` agree.
-- [ ] Two rows in `tests/wifi_only.rs` (0412 state table): (a) A and B polluted, B has 3 network `line_problem` episodes, audience `isp` -> headline `all_points_polluted` and 0 rows; (b) A clean and up, B polluted as above -> 0 B rows. Both fail on master.
-- [ ] `attribution/network.rs:157` `dns_router`: router 4/4 failed by timeout, provider 0/0, public 3/3 -> headline names router or provider DNS; a public resolver given by the lease is not named "provider" (`dns_provider`). Test rows fail on master.
-- [ ] `evidence/report.rs:39`: on `NoIncident` the entry sets `network_caused` to `None` (index and `/api/sessions/{id}/evidence`); a 70 s live outage with a healthy canary that makes no episode -> `network_caused: null`. Fails on master.
-- [ ] Message codes and both locales for the new headline text.
+- [x] Pack incident rows, `incidents_total` and `listed` (bundle spans) come from counted sessions only; JSON, Markdown, HTML and `short_text` agree.
+- [x] Two rows in `tests/wifi_only.rs` (0412 state table): (a) A and B polluted, B has 3 network `line_problem` episodes, audience `isp` -> headline `all_points_polluted` and 0 rows; (b) A clean and up, B polluted as above -> 0 B rows. Both fail on master.
+- [x] `attribution/network.rs:157` `dns_router`: router 4/4 failed by timeout, provider 0/0, public 3/3 -> headline names router or provider DNS; a public resolver given by the lease is not named "provider" (`dns_provider`). Test rows fail on master.
+- [x] `evidence/report.rs:39`: on `NoIncident` the entry sets `network_caused` to `None` (index and `/api/sessions/{id}/evidence`); a 70 s live outage with a healthy canary that makes no episode -> `network_caused: null`. Fails on master.
+- [x] Message codes and both locales for the new headline text.
 
 ## How to check
 
