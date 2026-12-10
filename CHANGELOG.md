@@ -5,6 +5,11 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **`linkwatch check --lang en|uk` (task 0479):** every check item (also the tethering line of
+  task 0473), the `--deep` lines and the readiness block print in English or natural Ukrainian. The
+  flag has the type and default of `support-report --lang`; without it the output is the English
+  of before. The words are one table per item code (EN and UK side by side); the start check and
+  the web get the same codes and English data as before.
 - **Live canary mark in the web UI (task 0461 UI):** the Now view has one line of the live canary
   mark (`StatusResponse.canary`), EN and UK; no mark (an older server, or the start check has not
   ended) and stale data show no line. An outage alert row in the event list adds its mark (for a
