@@ -81,6 +81,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("site_zoom.js", include_str!("../../../src/web/ui/dist/site_zoom.js")),
     ("spectrum.js", include_str!("../../../src/web/ui/dist/spectrum.js")),
     ("state.js", include_str!("../../../src/web/ui/dist/state.js")),
+    ("stats.js", include_str!("../../../src/web/ui/dist/stats.js")),
     ("status.js", include_str!("../../../src/web/ui/dist/status.js")),
     ("support.js", include_str!("../../../src/web/ui/dist/support.js")),
     ("system.js", include_str!("../../../src/web/ui/dist/system.js")),

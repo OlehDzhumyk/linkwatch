@@ -20,6 +20,7 @@ import type { SessionEventsResponse } from "./api/SessionEventsResponse.js";
 import type { SessionsResponse } from "./api/SessionsResponse.js";
 import type { SiteResponse } from "./api/SiteResponse.js";
 import type { SpeedResponse } from "./api/SpeedResponse.js";
+import type { Stats } from "./api/Stats.js";
 import type { StatusResponse } from "./api/StatusResponse.js";
 import type { SupportAudience } from "./api/SupportAudience.js";
 import type { SupportLang } from "./api/SupportLang.js";
@@ -105,6 +106,8 @@ export const fetchEvidence = (session: string): Promise<EvidenceListBody | null>
   getJSON<EvidenceListBody>("/api/sessions/" + enc(session) + "/evidence", "entries");
 export const fetchEvidenceOne = (session: string, key: string): Promise<EvidenceViewBody | null> =>
   getJSON<EvidenceViewBody>("/api/sessions/" + enc(session) + "/evidence/" + enc(key), "entry");
+
+export const fetchStats = (period: string): Promise<Stats | null> => getJSON<Stats>("/api/stats?period=" + enc(period), "paths");
 
 export const fetchSpeed = (): Promise<SpeedResponse | null> => getJSON<SpeedResponse>("/api/speed", "speed");
 export const fetchScan = (): Promise<ScanResponse | null> => getJSON<ScanResponse>("/api/scan", "scan");

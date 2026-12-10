@@ -25,6 +25,7 @@ mod report_types;
 mod router;
 mod sessions;
 mod site;
+mod stats; // task 0429
 #[cfg(test)]
 mod tests;
 
@@ -86,6 +87,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/sessions/{id}/evidence", get(evidence::evidence_list))
         .route("/api/sessions/{id}/evidence/{key}", get(evidence::evidence_one))
         .route("/api/live", get(live_sse))
+        .route("/api/stats", get(stats::stats_get))
         .route("/api/plan", get(plan))
         .route("/api/control", get(control_get))
         .route("/api/control/session", post(control_session).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
