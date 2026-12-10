@@ -15,6 +15,7 @@ mod coverage_limits;
 mod golden_packs;
 mod headline;
 mod limits;
+mod measured_time;
 mod network_end;
 mod no_data;
 mod observer;

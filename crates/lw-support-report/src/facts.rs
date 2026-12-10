@@ -223,7 +223,7 @@ impl<'a> PackFacts<'a> {
 
     fn add_counted_wired(&mut self, iface: &IfaceReport) {
         self.counted_wired_paths += 1;
-        if pack_rules::is_healthy_wired(iface.availability_pct) {
+        if pack_rules::shows_healthy_wired(iface) {
             self.counted_healthy += 1;
         }
     }
