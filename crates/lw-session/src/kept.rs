@@ -63,12 +63,8 @@ impl Kept {
     pub(super) fn take(&mut self, env: &Envelope) {
         let Record::Event(EventKind::Retention(ev)) = &env.rec else { return };
         let kept_day = self.cut.map(|c| c.kept_from.date_naive());
-        // A bundle row has the onset day of its bundle; only `bundle_*` rules are bundle-only.
-        let cuts = |d: &&RetentionDeletion| {
-            d.session == self.session
-                && !matches!(d.rule, RetentionRule::BundleAge | RetentionRule::BundleShare)
-                && kept_day.is_none_or(|k| d.day < k)
-        };
+        // A bundle row has the onset day of its bundle, not a deleted day (review b11 r3).
+        let cuts = |d: &&RetentionDeletion| d.session == self.session && !is_bundle(d) && kept_day.is_none_or(|k| d.day < k);
         for d in ev.deleted.iter().filter(cuts) {
             if self.deleted_by.is_none_or(|(day, _)| d.day >= day) {
                 self.deleted_by = Some((d.day, d.rule));
@@ -158,6 +154,12 @@ fn push_finding(report: &mut Report, m: Msg) {
     report.findings_msg.push(m);
 }
 
+/// A row of an evidence bundle, not of a day: its `bundle` mark (`budget` and `free_space` delete
+/// both). A `bundle_*` row is always a bundle, also in an event of a dev build before the mark.
+fn is_bundle(d: &RetentionDeletion) -> bool {
+    d.bundle || matches!(d.rule, RetentionRule::BundleAge | RetentionRule::BundleShare)
+}
+
 /// A time in a finding: date, minute and zone of the session.
 fn local_time(t: DateTime<Utc>, tz: FixedOffset) -> String {
     format!("{} {}", t.with_timezone(&tz).format("%Y-%m-%d %H:%M"), analyze::zone_label(tz))
@@ -189,9 +191,11 @@ fn age_waits(ev: &RetentionEvent, tz: FixedOffset) -> Option<Msg> {
             until = at(ev.until),
             n = n,
         )),
-        RetentionClock::Suspect if n > 0 => {
-            Some(crate::msg!("f_retention_age_waits_slow", "Age deletion runs slowly while the clock is new ({n} old days left).", n = n))
-        }
+        RetentionClock::Suspect if n > 0 => Some(crate::msg!(
+            "f_retention_age_waits_slow",
+            "Age deletion runs slowly while the clock is newly synced ({n} old days left).",
+            n = n
+        )),
         _ => None,
     }
 }
