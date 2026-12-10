@@ -5,7 +5,7 @@ use super::report_cache::{CachedReport, Export, Monitor, RunningSession, all_str
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
 use crate::AppState;
-use crate::analyze::{Report, is_load_provoked};
+use crate::analyze::{Report, availability, is_load_provoked};
 use crate::session;
 use crate::verdict;
 use axum::extract::{Query, State};
@@ -201,6 +201,7 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
     }
     let cache = st.reports.clone();
     let running_slot = st.running.clone();
+    let index = st.index.clone();
     let rep = blocking_build(&st, build, move || {
         if is_running {
             // The files change every few seconds: no file-state key, only the short reuse window.
@@ -208,13 +209,17 @@ pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQue
             cache.lock().unwrap_or_else(|e| e.into_inner()).put_fresh(fresh_key, built.clone());
             return Ok::<_, anyhow::Error>(built);
         }
-        let key = format!("{}|{}", dir.display(), all_stream_files_stamp(&dir));
+        let stamp = all_stream_files_stamp(&dir);
+        let key = format!("{}|{stamp}", dir.display());
         let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
         let built = match c.get(&key) {
             Some(hit) => hit,
             None => {
                 drop(c);
-                let built = Arc::new(build_report(analyze_report(&running_slot, &dir, running.as_deref())?, id, live_verdict));
+                let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
+                // The session list gives this number from now on (task 0261).
+                index.lock().unwrap_or_else(|e| e.into_inner()).note_report(&id, stamp, availability::session_pct(&rep));
+                let built = Arc::new(build_report(rep, id, live_verdict));
                 c = cache.lock().unwrap_or_else(|e| e.into_inner());
                 c.put(key, built.clone());
                 built

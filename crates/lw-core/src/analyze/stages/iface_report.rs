@@ -102,13 +102,9 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     r.degraded_longest_s = a.degraded.longest_s;
     r.loaded_gw_rtt_med = pct(&mut a.rtt.loaded_gw, 0.5);
     r.loaded_net_rtt_med = pct(&mut a.rtt.loaded_net, 0.5);
-    r.availability_pct = if eff_ticks > 0 {
-        100.0 * (1.0 - eff_bad as f64 / eff_ticks as f64)
-    } else if a.link.ticks > 0 {
-        100.0
-    } else {
-        0.0
-    };
+    // A path whose every measured tick was the measuring host's is fully available; a path
+    // without a measured tick shows 0, and `availability::lowest_path` never takes it.
+    r.availability_pct = availability::path_pct(eff_ticks, eff_bad).unwrap_or(if a.link.ticks > 0 { 100.0 } else { 0.0 });
     r.micro_drops = eps.iter().filter(|e| e.duration_s <= micro).count() as u32;
     r.episodes = eps.len() as u32 - r.micro_drops;
     r.down_s = eps.iter().map(|e| e.duration_s).sum();

@@ -281,6 +281,7 @@ mod markdown_anomalies;
 mod monitor_gap_cut;
 mod never_linked_wifi;
 mod one_path_evidence;
+mod one_path_rows;
 mod open_outage;
 mod time_zone;
 mod trust_masking_episodes;

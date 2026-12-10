@@ -132,7 +132,7 @@ fn write_session(data_dir: &Path, sum: &Summary, recorded: &[Envelope]) -> std::
 fn both(dir: &Path) -> (String, String) {
     let list = crate::store::read::summary(dir).unwrap()["availability_pct"].as_f64().unwrap();
     let report = session::load(dir, &session::LoadOpts::default()).unwrap().report;
-    let first = report.ifaces.iter().filter(|i| i.ticks > 0).map(|i| i.availability_pct).min_by(f64::total_cmp).unwrap();
+    let first = lw_core::analyze::availability::session_pct(&report).unwrap();
     (format!("{list:.2}"), format!("{first:.2}"))
 }
 
@@ -271,5 +271,26 @@ fn the_session_list_verdict_from_the_seconds_of_each_verdict() {
         }
         let json = sum.json(&LiveSnapshot::default(), 0.0);
         assert_eq!((&json["verdict"], &json["verdict_seconds"]), (&serde_json::json!(want), &seconds), "{name}");
+    }
+}
+
+/// Task 0297 item 1 (owner 2026-12-08): a run in which no path was measured lists no
+/// availability (null), never 0.00; the report of the same samples has no measured path either.
+#[test]
+fn a_run_without_a_measured_path_lists_no_availability() {
+    use IfaceRole::{Ethernet, Wifi};
+    fn no_link(_: u64) -> Probe {
+        Probe::NoLink
+    }
+    let cases: [(&str, &[Path_]); 2] =
+        [("a cable without link", &[("eth0", Ethernet, no_link)]), ("a Wi-Fi that never joined", &[("wlan0", Wifi, no_link)])];
+    for (name, paths) in cases {
+        let (sum, recorded) = record(paths, 600);
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = write_session(tmp.path(), &sum, &recorded);
+        let list = &crate::store::read::summary(&dir).unwrap()["availability_pct"];
+        let report = session::load(&dir, &session::LoadOpts::default()).unwrap().report;
+        let first = lw_core::analyze::availability::session_pct(&report);
+        assert_eq!((list, first), (&serde_json::Value::Null, None), "{name}: (summary.json, report)");
     }
 }

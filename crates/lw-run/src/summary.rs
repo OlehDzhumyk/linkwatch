@@ -1,51 +1,21 @@
 //! Totals of one run of a session: what `summary.json` says when the session closes.
 //!
-//! `availability_pct` follows the rule of the report (task 0192), because the session list shows it:
-//! see [`PathTicks`] and docs/ARCHITECTURE.md §3.2. So does the verdict of a run that measured
-//! too little to be called healthy (`lw_core::verdict::unmeasured`, task 0390).
+//! `availability_pct` follows the rule of the report, from its one place
+//! (`lw_core::analyze::availability`, tasks 0192, 0261): the session list shows it when the web
+//! has not built the report of the session (docs/ARCHITECTURE.md §3.2). Without a measured path it
+//! is null, never 0 (task 0297 item 1). So does the verdict of a run that measured too little to be
+//! called healthy (`lw_core::verdict::unmeasured`, task 0390).
 
 use super::Ctx;
-use crate::classify::{has_link, is_bad, is_no_link_tick};
 use crate::clock;
 use crate::live::LiveSnapshot;
 use crate::model::*;
+use lw_core::analyze::availability::{self, PathTicks};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 #[cfg(test)]
 mod tests;
-
-/// The ticks of one path as the report counts them (`analyze`, stages `ingest` and
-/// `iface_report`): every bad tick of the instantaneous state, not the debounced one, so a drop
-/// of 1 s counts. A tick without link that takes no part (`classify::is_no_link_tick`) is not
-/// measured; it only counts as seen.
-/// Observer episodes are not left out: only the analyzer finds them, after the run.
-#[derive(Default)]
-struct PathTicks {
-    /// The path had link in this run.
-    linked: bool,
-    measured: u64,
-    bad: u64,
-    no_link: u64,
-}
-
-impl PathTicks {
-    /// One sample; `s.state` is the instantaneous state, as recorded.
-    fn add(&mut self, s: &Sample) {
-        self.linked |= has_link(s.link.carrier, s.state);
-        if is_no_link_tick(s.role, s.state, self.linked) {
-            self.no_link += 1;
-            return;
-        }
-        self.measured += 1;
-        self.bad += u64::from(is_bad(s.state));
-    }
-
-    /// `None` for a path without a measured tick.
-    fn availability_pct(&self) -> Option<f64> {
-        (self.measured > 0).then(|| 100.0 * (1.0 - self.bad as f64 / self.measured as f64))
-    }
-}
 
 /// Totals for summary.json.
 #[derive(Default)]
@@ -62,7 +32,8 @@ pub(crate) struct Summary {
 impl Summary {
     /// One sample of one path: its debounced state, and whether that state just changed.
     pub(crate) fn path_tick(&mut self, s: &Sample, debounced: PathState, changed: bool, period: Duration) {
-        self.paths.entry(s.iface.clone()).or_default().add(s);
+        // The instantaneous state, as recorded: every bad tick counts, also one that the debounce hides.
+        self.paths.entry(s.iface.clone()).or_default().add(s.role, s.link.carrier, s.state);
         if changed {
             *self.transitions.entry(s.iface.clone()).or_default() += 1;
         }
@@ -82,10 +53,10 @@ impl Summary {
         self.json(&ctx.live.snapshot(), uptime_s)
     }
 
-    /// The lowest availability of the measured paths: the path that the report shows first.
-    /// 0 when no path was measured, as the report says for such a path.
-    fn availability_pct(&self) -> f64 {
-        self.paths.values().filter_map(PathTicks::availability_pct).min_by(f64::total_cmp).unwrap_or(0.0)
+    /// The lowest availability of the measured paths (`availability::lowest`); `None` when no path
+    /// was measured. Observer episodes are not left out: only the analyzer finds them.
+    fn availability_pct(&self) -> Option<f64> {
+        availability::lowest(self.paths.values().map(PathTicks::pct))
     }
 
     /// The run measured nothing or almost nothing, even on its best path.
