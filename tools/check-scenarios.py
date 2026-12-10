@@ -5,8 +5,8 @@
 
 A scenario table that no check reads goes stale: a row says "tested" after the test is gone, or a
 test exists for a row that was renamed. Each entry of TABLES names a Markdown table (rows start
-with `| <ID> |`) and the test functions that cover it (`fn <prefix><nn>_...`, nn = the id number,
-two digits). For an enforced table the check fails when:
+with `| <ID> |`) and the test functions that cover it (`fn <prefix><nn>_...` in Rust,
+`function <prefix><nn>_...` in a UI test `.mjs`; nn = the id number, two digits). For an enforced table the check fails when:
   - a row has no test function with its prefix and number;
   - a test function with the prefix has no row.
 A table that is not enforced yet is only reported (coverage line), so a migration can land in steps.
@@ -26,7 +26,8 @@ TABLES = [
     # FAILURE-SCENARIOS ids collide with the ones above (A1..), so its tests use the `fs_` prefix:
     # fn fs_a01_..., fs_b03_... Enforced for the rows whose status says `tested`; `handled` rows
     # get a test in follow-up tasks (0152 and on), then the filter goes away.
-    ("docs/FAILURE-SCENARIOS.md", "", "ABCDEF", ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs"], "fs_{l}", True, "tested"),
+    # The web UI rows (F5-F7) have their tests in the UI checks (`src/web/ui/test/*.mjs`, task 0152).
+    ("docs/FAILURE-SCENARIOS.md", "", "ABCDEF", ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs", "src/web/ui/test/*.mjs"], "fs_{l}", True, "tested"),
 ]
 
 ROW = re.compile(r"^\|\s*([A-Z])(\d{1,2})\s*\|")
@@ -53,14 +54,15 @@ def rows(text, section, letters, status=None):
 
 
 def test_ids(root, globs, prefix, letters):
-    """Ids covered by test functions: `fn a07_x` -> ('A', 7); `fn fs_b03_x` -> ('B', 3)."""
+    """Ids covered by test functions: `fn a07_x` -> ('A', 7); `fn fs_b03_x` -> ('B', 3);
+    `function fs_f05_x` (a UI test) -> ('F', 5)."""
     found = set()
     for g in globs:
         for f in root.glob(g):
             text = f.read_text(encoding="utf-8", errors="replace")
             for letter in letters:
                 p = prefix.replace("{l}", letter.lower())
-                for m in re.finditer(r"\bfn\s+" + re.escape(p) + r"(\d{2})_", text):
+                for m in re.finditer(r"\b(?:fn|function)\s+" + re.escape(p) + r"(\d{2})_", text):
                     found.add((letter, int(m.group(1))))
     return found
 

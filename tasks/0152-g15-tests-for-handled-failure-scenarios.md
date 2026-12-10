@@ -1,11 +1,11 @@
 ---
 id: 0152
 title: G15: real tests for the handled rows of FAILURE-SCENARIOS
-status: todo
+status: blocked
 priority: p3
 size: m
 depends: 0151
-branch:
+branch: t3/w87-ui
 ---
 
 ## Why
@@ -41,7 +41,8 @@ depend on each other.
    `static_and_status_endpoints` (no `innerHTML` in any UI module): make it a named `fs_f02_`
    test. F5–F7 are browser behaviour: if no UI test runner exists, write the cheapest
    one (a pure-function test in the UI package) and say so; do not add a new heavy dependency.
-   Batch 3 done on t3/w78-0152b3: C5, C6, F2, F4. Open: F5, F6, F7 (see Decisions).
+   Batch 3 done on t3/w78-0152b3: C5, C6, F2, F4. F5, F6, F7 done on t3/w87-ui
+   (`src/web/ui/test/scenarios_f.mjs`, `function fs_f0N_`; the tool reads `src/web/ui/test/*.mjs`).
 
 ## Decisions
 
@@ -51,16 +52,25 @@ depend on each other.
 - F4 row text (batch 3): a slow live client is not dropped; it skips records and gets
   `event: lagged`. The row now says what the code does and the test proves.
 
+- Blocked (w87, 2026-12-10): with the `"tested"` filter removed, the check exits 1:
+  `rows without a test fn fs_{l}NN_: D6, D8`. D6 and D8 are `partial` and stay so for the owner
+  (Decision above), so the filter stays. Choice for the owner: (a) tests for D6 and D8 after their
+  design decision, then remove the filter; (b) recommended: change the filter to skip only rows
+  marked `partial` (a new option in `tools/check-scenarios.py` with a self-test row in
+  `tools/test_check_scenarios.py`), so a new `handled` row needs a test at once.
+- F6 covers the report and the minutes; the compare panel has the same error row, not tested
+  (`runCompare` is not exported). F7: the 390 px layout needs a browser; the row says so.
+
 ## Follow-ups
 
-- 0152 batch 3 UI: see Decisions.
+- The filter removal: see the blocked note in Decisions.
 
 ## Done when
 
-- [ ] Each row of the batch has a test whose name starts with `fs_<letter><nn>_`.
-- [ ] The test fails when the behaviour is wrong (check it once against a broken copy of the code).
-- [ ] The row status in `docs/FAILURE-SCENARIOS.md` is `tested (<module>)`.
-- [ ] `python3 tools/check-scenarios.py` exits 0.
+- [x] Each row of the batch has a test whose name starts with `fs_<letter><nn>_`.
+- [x] The test fails when the behaviour is wrong (check it once against a broken copy of the code).
+- [x] The row status in `docs/FAILURE-SCENARIOS.md` is `tested (<module>)`.
+- [x] `python3 tools/check-scenarios.py` exits 0.
 - [ ] After the last batch: remove the status filter (`"tested"`) from the FAILURE-SCENARIOS
       entry of `TABLES` in `tools/check-scenarios.py`, so every row needs a test.
 
