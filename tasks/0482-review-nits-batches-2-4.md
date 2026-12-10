@@ -1,0 +1,33 @@
+---
+id: 0482
+title: "Review nits of batches 2 and 4 (UI words, styles, tests that check too little)"
+status: todo
+priority: p3
+size: s
+depends:
+branch:
+---
+
+## Why
+
+Open nits from reviews/2026-12-10-0480-claude-opus-5-5-r1.md, 0377 r1, 0261 r2, 0152 r4, 0437 r2,
+0461 r2. Kind: cleanup. Model: Sonnet.
+
+## Done when
+
+- [ ] 0461 r2 f4: a style for the Now canary line (`.canary-live.warn`) and a slot in index.html.
+- [ ] 0461 r2 f5: EN and UK not healthy line without the repeated host and the two brackets.
+- [ ] 0461 r2 follow-up: if a lower tone for a not healthy alert is wanted, Rust decides it once
+      for ntfy and web (`AlertEntry.urgent`); else close this line.
+- [ ] 0261 r2 f1: the "two measured paths" row checks the "weakest path" note.
+- [ ] 0437 r2 f1: the UK "lease seen" row uses words that the "not seen" line does not have.
+- [ ] 0437 r2 f2: the tone and category of rtnl and lease change codes come from Rust, or the task
+      says why the UI table is formatting only.
+- [ ] 0152 r4 f2: a self-test row for the `function` form in tools/test_check_scenarios.py.
+- [ ] 0480 r1 f2: `changed_sections` compares `with_absent_keys(stored)`.
+- [ ] 0377 r1 f1: the dBm parity table file location (lw-core reads a UI test file): keep with a
+      reason, or move it to testdata/.
+
+## How to check
+
+`ak check fast`; UI check and build; full CI.
