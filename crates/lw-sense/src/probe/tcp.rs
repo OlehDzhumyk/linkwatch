@@ -21,9 +21,14 @@ pub async fn connect(iface: &str, dst: SocketAddr, timeout_d: Duration) -> Probe
     match timeout(timeout_d, sock.connect(dst)).await {
         Ok(Ok(_stream)) => ProbeResult::ok(ms(start.elapsed())),
         Ok(Err(e)) if e.kind() == io::ErrorKind::ConnectionRefused => ProbeResult::ok(ms(start.elapsed())),
-        Ok(Err(e)) => ProbeResult::fail(err_code(&e, "connect_failed")),
+        Ok(Err(e)) => ProbeResult::fail(connect_code(&e)),
         Err(_) => ProbeResult::fail("timeout"),
     }
+}
+
+/// The code of a connect error. RED stub: the code on master.
+fn connect_code(e: &io::Error) -> &'static str {
+    err_code(e, "connect_failed")
 }
 
 /// Creates a TCP socket of the right family bound to `iface`.
@@ -37,6 +42,17 @@ pub fn bound_socket(iface: &str, dst: &SocketAddr) -> Result<TcpSocket, ProbeRes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Task 0500: an error after the SYN left (reset, abort, protocol error) is an answer of the
+    /// network: loss, never the local error of a socket that could not open.
+    #[test]
+    fn a_connect_error_after_the_syn_is_loss() {
+        use crate::probe::v6::counts_as_loss;
+        for errno in [libc::ECONNRESET, libc::ECONNABORTED, libc::EPROTO, libc::EIO] {
+            let r = ProbeResult::fail(connect_code(&io::Error::from_raw_os_error(errno)));
+            assert!(counts_as_loss(&r), "errno {errno}: {r:?}");
+        }
+    }
 
     #[tokio::test]
     async fn missing_device_fails_cleanly() {

@@ -1,0 +1,104 @@
+//! Task 0500: an IPv4 probe that failed on the host is not loss, and a tick that it leaves
+//! without a layer to classify is not measured (ADR 0012 rule 7).
+
+use super::super::probed_tests::empty_sample;
+use super::super::*;
+use lw_sense::probe::FD_LIMIT;
+use lw_sense::probe::dns::DnsReply;
+use lw_sense::probe::dns_set::Pick;
+
+#[derive(Clone, Copy, Debug)]
+enum R {
+    /// An answer.
+    O,
+    /// Sent, no answer: loss.
+    T,
+    /// The socket could not open: the host ran out of file descriptors.
+    F,
+    /// The socket could not open for another local reason.
+    S,
+}
+
+fn res(r: R) -> ProbeResult {
+    match r {
+        R::O => ProbeResult::ok(10.0),
+        R::T => ProbeResult::fail("timeout"),
+        R::F => ProbeResult::fail(FD_LIMIT),
+        R::S => ProbeResult::fail("socket_failed"),
+    }
+}
+
+fn all(rs: &[R]) -> Vec<ProbeResult> {
+    rs.iter().copied().map(res).collect()
+}
+
+struct Row {
+    name: &'static str,
+    gw: R,
+    isp: Option<R>,
+    net: &'static [R],
+    tcp: Option<&'static [R]>,
+    /// Expected: the tick is measured (recorded and classified).
+    measured: bool,
+    /// Expected: the recorded gateway answer (`None`: not measured) and ISP hop answer.
+    gw_ok: Option<bool>,
+    isp_ok: Option<bool>,
+    /// Expected: the recorded internet and TCP counts (ok, of).
+    net_counts: (u8, u8),
+    tcp_counts: Option<(u8, u8)>,
+}
+
+#[rustfmt::skip]
+const ROWS: &[Row] = {
+    use R::{F, O, S, T};
+    &[
+        Row { name: "every internet target fd_limit: not measured, no loss", gw: O, isp: None, net: &[F, F, F], tcp: None, measured: false, gw_ok: Some(true), isp_ok: None, net_counts: (0, 0), tcp_counts: None },
+        Row { name: "every internet target times out: loss", gw: O, isp: None, net: &[T, T, T], tcp: None, measured: true, gw_ok: Some(true), isp_ok: None, net_counts: (0, 3), tcp_counts: None },
+        Row { name: "one of three fd_limit, the others answer", gw: O, isp: None, net: &[F, O, O], tcp: None, measured: true, gw_ok: Some(true), isp_ok: None, net_counts: (2, 2), tcp_counts: None },
+        Row { name: "one fd_limit, the others time out: the two are loss", gw: O, isp: None, net: &[F, T, T], tcp: None, measured: true, gw_ok: Some(true), isp_ok: None, net_counts: (0, 2), tcp_counts: None },
+        Row { name: "socket_failed is local as fd_limit", gw: O, isp: None, net: &[S, S, S], tcp: None, measured: false, gw_ok: Some(true), isp_ok: None, net_counts: (0, 0), tcp_counts: None },
+        Row { name: "every TCP target fd_limit: no TCP loss", gw: O, isp: None, net: &[O, O, O], tcp: Some(&[F, F]), measured: true, gw_ok: Some(true), isp_ok: None, net_counts: (3, 3), tcp_counts: None },
+        Row { name: "a TCP timeout is loss", gw: O, isp: None, net: &[O, O, O], tcp: Some(&[T, T]), measured: true, gw_ok: Some(true), isp_ok: None, net_counts: (3, 3), tcp_counts: Some((0, 2)) },
+        Row { name: "internet fd_limit, TCP answers: measured by TCP", gw: O, isp: None, net: &[F, F, F], tcp: Some(&[O]), measured: true, gw_ok: Some(true), isp_ok: None, net_counts: (0, 0), tcp_counts: Some((1, 1)) },
+        Row { name: "internet fd_limit, TCP times out: TCP measures the loss", gw: O, isp: None, net: &[F, F, F], tcp: Some(&[T]), measured: true, gw_ok: Some(true), isp_ok: None, net_counts: (0, 0), tcp_counts: Some((0, 1)) },
+        Row { name: "gateway fd_limit, internet answers: gateway not measured", gw: F, isp: None, net: &[O, O, O], tcp: None, measured: true, gw_ok: None, isp_ok: None, net_counts: (3, 3), tcp_counts: None },
+        Row { name: "gateway fd_limit, internet times out: no layer can be named", gw: F, isp: None, net: &[T, T, T], tcp: None, measured: false, gw_ok: None, isp_ok: None, net_counts: (0, 3), tcp_counts: None },
+        Row { name: "gateway times out: loss", gw: T, isp: None, net: &[O, O, O], tcp: None, measured: true, gw_ok: Some(false), isp_ok: None, net_counts: (3, 3), tcp_counts: None },
+        Row { name: "ISP hop fd_limit, internet times out: hop not measured", gw: O, isp: Some(F), net: &[T, T, T], tcp: None, measured: true, gw_ok: Some(true), isp_ok: None, net_counts: (0, 3), tcp_counts: None },
+        Row { name: "ISP hop times out: loss", gw: O, isp: Some(T), net: &[T, T, T], tcp: None, measured: true, gw_ok: Some(true), isp_ok: Some(false), net_counts: (0, 3), tcp_counts: None },
+        Row { name: "every probe fd_limit", gw: F, isp: Some(F), net: &[F, F, F], tcp: Some(&[F]), measured: false, gw_ok: None, isp_ok: None, net_counts: (0, 0), tcp_counts: None },
+    ]
+};
+
+#[test]
+fn a_probe_that_failed_on_the_host_is_not_loss() {
+    for r in ROWS {
+        let a = Answers { gw: Some(res(r.gw)), isp: r.isp.map(res), net: all(r.net), tcp: r.tcp.map(all), dns: None };
+        let p = probed(empty_sample(), a);
+        let name = r.name;
+        assert_eq!(p.measured, r.measured, "{name}: measured");
+        assert_eq!((p.s.net.ok, p.s.net.of), r.net_counts, "{name}: internet");
+        assert_eq!(p.s.tcp.map(|t| (t.ok, t.of)), r.tcp_counts, "{name}: TCP");
+        assert_eq!(p.s.gw.map(|g| g.ok), r.gw_ok, "{name}: gateway");
+        assert_eq!(p.s.isp.map(|i| i.ok), r.isp_ok, "{name}: ISP hop");
+    }
+}
+
+/// A DNS query whose socket failed on the host is not recorded (no DNS failure) and is no try of
+/// the gateway as a resolver; a timeout is both.
+#[test]
+fn a_dns_query_that_failed_on_the_host_is_not_recorded() {
+    let server = Ipv4Addr::new(192, 0, 2, 1);
+    let ask = DnsAsk { pick: Pick { class: DnsClass::Router, server, used: true }, trial: false };
+    for (name, reply, recorded) in [
+        ("fd_limit", DnsReply { result: res(R::F), answer: None, a: vec![] }, false),
+        ("socket_failed", DnsReply { result: res(R::S), answer: None, a: vec![] }, false),
+        ("timeout", DnsReply { result: res(R::T), answer: Some(DnsAnswer::Timeout), a: vec![] }, true),
+    ] {
+        let a = Answers { gw: Some(res(R::O)), isp: None, net: all(&[R::O]), tcp: None, dns: Some((ask, reply)) };
+        let p = probed(empty_sample(), a);
+        assert_eq!(p.s.dns.is_some(), recorded, "{name}: DNS recorded");
+        assert_eq!(p.router_try.is_some(), recorded, "{name}: router try");
+        assert!(p.measured, "{name}: the internet answered, so the tick is measured");
+    }
+}
