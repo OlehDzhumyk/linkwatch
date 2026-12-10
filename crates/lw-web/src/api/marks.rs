@@ -7,7 +7,7 @@ use super::auth::{ControlOff, NO_TOKEN, control_off, require_post_auth};
 use super::report::{built_report, resolve_report_target};
 use super::{ApiError, ApiResult, blocking, json_body};
 use crate::model::{Mark, MarkRefusal};
-use crate::session::evidence::marks::{self, MarkRow};
+use crate::session::evidence::marks::MarkRow;
 use crate::{AppState, Role};
 use axum::Extension;
 use axum::extract::{Query, State};
@@ -85,7 +85,8 @@ pub(super) async fn marks_get(State(st): State<AppState>, Extension(role): Exten
     let mut rows = built.response.marks.clone().unwrap_or_default();
     let (id, dir) = resolve_report_target(&st, q.session)?;
     if let (Role::Owner, Some(dir)) = (role, dir) {
-        let notes = blocking(&st, move || marks::marks(&dir)).await?;
+        // The kept facts of the running session: no full read of its events per request (review 0428 r1 f2).
+        let notes = blocking(&st, move || super::report::running_marks().marks(&dir)).await?;
         for r in &mut rows {
             r.note = notes.iter().find(|m| m.id == r.id).and_then(|m| m.note.clone());
         }

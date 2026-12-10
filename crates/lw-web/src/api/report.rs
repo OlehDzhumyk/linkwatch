@@ -158,9 +158,18 @@ pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> Ca
     CachedReport { response, basis }
 }
 
+/// The mark facts of the running session, kept between its builds (review 0428 r1 f2): a build
+/// reads the newest events day and the windows of new marks only.
+pub(super) fn running_marks() -> std::sync::MutexGuard<'static, session::evidence::marks::MarkCache> {
+    static CACHE: std::sync::LazyLock<std::sync::Mutex<session::evidence::marks::MarkCache>> = std::sync::LazyLock::new(Default::default);
+    CACHE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// [`build_report`] with the marks of the session in `dir` (task 0428), without their notes.
-fn build_with_marks(rep: Report, dir: &Path, id: String, live_verdict: Monitor) -> CachedReport {
-    let marks: Vec<_> = session::evidence::marks::mark_rows(dir, &rep).into_iter().map(|m| m.without_note()).collect();
+/// `running`: the session that the monitor writes now (its facts are kept in [`running_marks`]).
+fn build_with_marks(rep: Report, dir: &Path, id: String, live_verdict: Monitor, running: bool) -> CachedReport {
+    let rows = if running { running_marks().rows(dir, &rep) } else { session::evidence::marks::mark_rows(dir, &rep) };
+    let marks: Vec<_> = rows.into_iter().map(|m| m.without_note()).collect();
     let mut built = build_report(rep, id, live_verdict);
     built.response.marks = (!marks.is_empty()).then_some(marks);
     built
@@ -225,7 +234,7 @@ pub(super) async fn built_report(st: &AppState, session: Option<String>) -> Resu
         if is_running {
             // The files change every few seconds: no file-state key, only the short reuse window.
             let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
-            let built = Arc::new(build_with_marks(rep, &dir, id, live_verdict));
+            let built = Arc::new(build_with_marks(rep, &dir, id, live_verdict, true));
             cache.lock().unwrap_or_else(|e| e.into_inner()).put_fresh(fresh_key, built.clone());
             return Ok::<_, anyhow::Error>(built);
         }
@@ -239,7 +248,7 @@ pub(super) async fn built_report(st: &AppState, session: Option<String>) -> Resu
                 let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
                 // The session list gives this number from now on (task 0261).
                 index.lock().unwrap_or_else(|e| e.into_inner()).note_report(&id, stamp, ListedNumbers::of(&rep));
-                let built = Arc::new(build_with_marks(rep, &dir, id, live_verdict));
+                let built = Arc::new(build_with_marks(rep, &dir, id, live_verdict, false));
                 c = cache.lock().unwrap_or_else(|e| e.into_inner());
                 c.put(key, built.clone());
                 built

@@ -7,11 +7,9 @@
 //! the owner role or the `admin` pack calls it (§1.2 rule 2).
 
 use crate::analyze::Report;
-use crate::model::{Envelope, EventKind, Mark, MarkSource, Msg, Record, Stream};
+use crate::model::{Envelope, EventKind, Mark, MarkSource, Msg, Record};
 use crate::readiness::Runs;
-use crate::store::read;
 use chrono::{DateTime, TimeDelta, Utc};
-use lw_core::classify;
 use lw_core::marks::limits::MARK_NEAR_S;
 use lw_core::marks::{MarkFacts, MarkIncident, mark_match};
 use lw_core::verdict::canary_health::Facts;
@@ -27,6 +25,9 @@ pub mod limits {
     pub const MARK_MEASURED_S: i64 = 5;
 }
 use limits::MARK_MEASURED_S;
+
+mod cache;
+pub use cache::{MarkCache, ReadCount};
 
 /// One mark and what linkwatch saw at its time (`ReportResponse.marks`, `GET /api/marks`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -68,15 +69,16 @@ struct EventFacts {
 }
 
 impl EventFacts {
-    fn read(dir: &Path) -> Self {
+    /// The facts of the event lines `envs` (any order of days; a repeated mark line is one mark).
+    fn of<'a>(envs: impl IntoIterator<Item = &'a Envelope>) -> Self {
         let mut f = Self::default();
         let mut ids = BTreeSet::new();
-        for e in read::iter(dir, Stream::Events) {
+        for e in envs {
             let Record::Event(kind) = &e.rec else { continue };
             match kind {
                 EventKind::Mark(m) if ids.insert(m.id.clone()) => f.marks.push(m.clone()),
                 EventKind::HostAlert { .. } => f.host_alerts.push(e.ts),
-                EventKind::Start { .. } | EventKind::Readiness { .. } => f.runs.push(&e),
+                EventKind::Start { .. } | EventKind::Readiness { .. } => f.runs.push(e),
                 EventKind::VerdictChange { host_stalled, .. } => f.stalls.push((e.ts, *host_stalled)),
                 _ => {}
             }
@@ -94,32 +96,17 @@ impl EventFacts {
 }
 
 /// The sample times near the marks: every line, and the lines with a bad state.
-#[derive(Default)]
+#[derive(Debug, Default, Clone)]
 struct SampleFacts {
     seen: Vec<DateTime<Utc>>,
     bad: Vec<DateTime<Utc>>,
 }
 
 impl SampleFacts {
-    /// Reads the samples from the day of the first mark on; keeps only lines within
-    /// [`MARK_NEAR_S`] of a mark.
-    fn read(dir: &Path, marks: &[Mark]) -> Self {
-        let mut f = Self::default();
-        let Some(first) = marks.first() else { return f };
-        let reach = TimeDelta::seconds(MARK_NEAR_S);
-        let near = |ts: DateTime<Utc>| marks.iter().any(|m| (ts - m.at).abs() <= reach);
-        let since = (first.at - reach).date_naive();
-        for e in read::iter_since(dir, Stream::Samples, since) {
-            let Envelope { ts, rec: Record::Sample(s), .. } = &e else { continue };
-            let at = s.t.unwrap_or(*ts);
-            if near(at) {
-                f.seen.push(at);
-                if classify::is_bad(s.state) {
-                    f.bad.push(at);
-                }
-            }
-        }
-        f
+    /// Adds the facts of `other` (the window of another mark).
+    fn add(&mut self, other: &Self) {
+        self.seen.extend_from_slice(&other.seen);
+        self.bad.extend_from_slice(&other.bad);
     }
 
     fn measured(&self, at: DateTime<Utc>) -> bool {
@@ -132,55 +119,20 @@ pub fn incident_key(iface: &str, start: DateTime<Utc>) -> String {
     format!("{iface}-{}", start.format("%Y%m%dT%H%M%SZ"))
 }
 
-/// The lines that one build of the rows read (review 0428 r1 f2).
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct ReadCount {
-    pub events: u64,
-    pub samples: u64,
-}
-
-/// The mark facts of one session, kept between the builds of the running report.
-#[derive(Default)]
-pub struct MarkCache {
-    read: ReadCount,
-}
-
-impl MarkCache {
-    /// [`mark_rows`] with what this cache keeps.
-    pub fn rows(&mut self, dir: &Path, rep: &Report) -> Vec<MarkRow> {
-        let ev = EventFacts::read(dir);
-        let since = ev.marks.first().map(|m| (m.at - TimeDelta::seconds(MARK_NEAR_S)).date_naive());
-        self.read = ReadCount {
-            events: read::iter(dir, Stream::Events).count() as u64,
-            samples: since.map_or(0, |d| read::iter_since(dir, Stream::Samples, d).count() as u64),
-        };
-        mark_rows(dir, rep)
-    }
-
-    /// The marks of the session in `dir`, time order.
-    pub fn marks(&mut self, dir: &Path) -> Vec<Mark> {
-        marks(dir)
-    }
-
-    /// What the last call read.
-    pub fn last_read(&self) -> ReadCount {
-        self.read
-    }
-}
-
 /// The marks of the session in `dir`, time order.
 pub fn marks(dir: &Path) -> Vec<Mark> {
-    EventFacts::read(dir).marks
+    MarkCache::default().marks(dir)
 }
 
 /// Each mark of the session in `dir` with what linkwatch saw at its time; `rep` is the report of
 /// the same session. With the note: the caller takes it away for a reader that is not the owner.
+/// One build; the running report keeps a [`MarkCache`].
 pub fn mark_rows(dir: &Path, rep: &Report) -> Vec<MarkRow> {
-    let ev = EventFacts::read(dir);
-    if ev.marks.is_empty() {
-        return Vec::new();
-    }
-    let samples = SampleFacts::read(dir, &ev.marks);
+    MarkCache::default().rows(dir, rep)
+}
+
+/// The rows of the marks of `ev` from the facts.
+fn rows_of(ev: &EventFacts, samples: &SampleFacts, rep: &Report) -> Vec<MarkRow> {
     let keys: Vec<(String, String)> =
         rep.episodes.iter().map(|e| (incident_key(&e.iface, e.start), format!("{} ({})", e.iface, e.cause.as_str()))).collect();
     let incidents: Vec<MarkIncident<'_>> =

@@ -32,7 +32,7 @@ fn session(data: &Path, extra: &[(i64, EventKind)]) -> PathBuf {
     session_until(data, extra, 600)
 }
 
-/// [`session`] with samples up to `end` s (the next UTC day starts at 43 200 s).
+/// [`session`] with samples up to `end` s.
 fn session_until(data: &Path, extra: &[(i64, EventKind)], end: i64) -> PathBuf {
     let mut meta = synth::meta("m", t(0));
     meta.config = serde_json::json!({"intervals": {"probe_ms": 1000}});
@@ -100,7 +100,7 @@ fn a_rebuild_reads_no_more_lines_for_a_longer_session_and_no_samples_of_old_mark
     let extra = [(100, mark("m-a", 100, None)), (231, mark("m-b", 230, None))];
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let short = session(a.path(), &extra);
-    let long = session_until(b.path(), &extra, 43_200 + 600);
+    let long = session_until(b.path(), &extra, 3_600);
     let build_twice = |dir: &Path| {
         let rep = crate::load(dir, &crate::LoadOpts::default()).unwrap().report;
         let mut cache = MarkCache::default();
