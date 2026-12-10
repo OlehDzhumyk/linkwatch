@@ -199,7 +199,8 @@ nothing that redactor masks.
 2. Interface names (`wlo1`, `eth0`) stay: the pack rules treat them as not private. A name made
    from a MAC is the exception (task 0486): it holds the MAC, so it becomes the alias of its kind
    (`lw_model::iface_alias`). Two such names of one kind get the same alias. The index `paths`
-   keep the stored name: the index is not a bundle.
+   keep the stored name (the index is not a bundle), except for a head file of a stopped run:
+   its paths come from the bundle samples, so they hold the alias.
 
 ### D6. Readers
 
