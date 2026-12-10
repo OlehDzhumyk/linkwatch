@@ -425,9 +425,11 @@ pub struct Report {
     /// analysis window (ADR 0013 D4); `None` when nothing was cut. Set by the session loader.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_from: Option<DateTime<Utc>>,
-    /// The readiness level that the run recorded at its start (task 0435), for the canary health
-    /// mark of the report (`verdict::canary_health::session`). `None`: not recorded, the mark is
-    /// unknown. No stage fills it yet: the run writes the event and the loader reads it in task 0461.
+    /// The readiness level of the runs of the report (task 0435), for the canary health mark of
+    /// the report (`verdict::canary_health::session`). `None`: not recorded, the mark is unknown.
+    /// No analysis stage fills it: the session loader does (`lw-session` `acc.rs`, task 0461), with
+    /// the worst level of the runs that hold a time of the report (`readiness::Runs::over`), so
+    /// `session::load`, `LiveSession` and the web report have it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readiness: Option<StartReadiness>,
 }
