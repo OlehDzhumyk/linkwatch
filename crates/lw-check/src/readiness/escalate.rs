@@ -3,12 +3,13 @@
 //! only gives the item its words. The readiness block reads it as every other line: its code is
 //! in `lw_config::RULES`, so `[advisor] accept` silences it.
 
+use crate::text::Phrase;
 use crate::text::local::WIRED_FIX;
 use crate::text::report as t;
 use crate::{Level, Line, item};
 use chrono::{DateTime, Utc};
 use lw_config::Config;
-use lw_run::escalate_input::{Escalation, Step, advice, blind_name, limits};
+use lw_run::escalate_input::{BlindCause, Escalation, Step, advice, blind_name, limits};
 
 /// The line of the host of `cfg` now, or None.
 pub(crate) fn line_now(cfg: &Config) -> Option<Line> {
@@ -27,7 +28,8 @@ fn line_of(e: &Escalation) -> Line {
     let detail = t::ESC_DETAIL
         .arg("n", e.incidents.len())
         .arg("days", limits::WINDOW_DAYS)
-        .arg("blind", blind_name(e.blind))
+        .sub("blind", blind_words(e.blind))
+        .arg("code", blind_name(e.blind))
         .arg("starts", starts.join(", "));
     let fix = match e.step {
         Step::CablePath => WIRED_FIX.p(),
@@ -37,6 +39,22 @@ fn line_of(e: &Escalation) -> Line {
         Step::SendPack => t::ESC_FIX_PACK.p(),
     };
     item(Level::Warn, t::ESC_NAME.p(), detail, Some(fix)).code(e.step.code())
+}
+
+/// The words of a blind (the web has the same words in `esc.blind.*`).
+fn blind_words(b: BlindCause) -> Phrase {
+    match b {
+        BlindCause::BusyChannel => t::BLIND_BUSY_CHANNEL.p(),
+        BlindCause::WeakSignal => t::BLIND_WEAK_SIGNAL.p(),
+        BlindCause::ClockUnsynced => t::BLIND_CLOCK_UNSYNCED.p(),
+        BlindCause::PowerSave => t::BLIND_POWER_SAVE.p(),
+        BlindCause::Vpn => t::BLIND_VPN.p(),
+        BlindCause::MonitorGap => t::BLIND_MONITOR_GAP.p(),
+        BlindCause::ObserverPolluted => t::BLIND_OBSERVER_POLLUTED.p(),
+        BlindCause::SelfTraffic => t::BLIND_SELF_TRAFFIC.p(),
+        BlindCause::OwnSpeedTests => t::BLIND_OWN_SPEED_TESTS.p(),
+        BlindCause::IspHopUnknown => t::BLIND_ISP_HOP_UNKNOWN.p(),
+    }
 }
 
 #[cfg(test)]

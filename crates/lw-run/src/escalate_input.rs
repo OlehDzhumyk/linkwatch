@@ -11,7 +11,8 @@
 
 pub use lw_core::advisor::escalate::{Escalation, Step, limits};
 use lw_core::advisor::escalate::{Ladder, PastIncident, escalate};
-use lw_core::analyze::attribution::{Attribution, BlindCause};
+use lw_core::analyze::attribution::Attribution;
+pub use lw_core::analyze::attribution::BlindCause;
 
 use crate::config::Config;
 use crate::model::daily_summary::{DailyOutage, daily_file};
