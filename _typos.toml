@@ -5,6 +5,11 @@ extend-exclude = [
   # Compiled from src/web/ui/src, which is checked.
   "src/web/ui/dist/",
   "package-lock.json",
+  # Generated FNV hashes with no prose: a hex part can read as a typo (task 0478).
+  "testdata/golden/*/pack-hashes.txt",
+  # A review record that quotes the old hash-word row of 0261; a word row would allow it
+  # in every file (task 0478).
+  "reviews/2026-12-10-0261-claude-opus-5-5-r1.md",
 ]
 
 [default.extend-identifiers]
@@ -29,5 +34,3 @@ flate = "flate"
 routeros = "routeros"
 # Part of a git commit id (0e48ede) in a review record that `ak review verify` writes.
 ede = "ede"
-# Part of a hex hash (30e26afe...) in testdata/golden/one-path-wifi/pack-hashes.txt (task 0261).
-afe = "afe"
