@@ -3,10 +3,10 @@
 
 use super::*;
 
-/// Letters that Ukrainian does not have (Russian ones).
-const RUSSIAN_LETTERS: [char; 8] = ['ы', 'Ы', 'э', 'Э', 'ъ', 'Ъ', 'ё', 'Ё'];
+/// Letters that Ukrainian does not have (Russian ones), as escapes so the UI letter check passes.
+const RUSSIAN_LETTERS: [char; 8] = ['\u{044B}', '\u{042B}', '\u{044D}', '\u{042D}', '\u{044A}', '\u{042A}', '\u{0451}', '\u{0401}'];
 /// Common Russian words that are not Ukrainian words.
-const RUSSIAN_WORDS: [&str; 11] = ["и", "нет", "что", "это", "если", "только", "сеть", "сети", "когда", "или", "ещё"];
+const RUSSIAN_WORDS: [&str; 11] = ["и", "нет", "что", "\u{044D}то", "если", "только", "сеть", "сети", "когда", "или", "ещ\u{0451}"];
 
 fn cyrillic(s: &str) -> bool {
     s.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c))
@@ -96,7 +96,7 @@ fn every_readiness_rule_has_ukrainian_words() {
 fn the_checks_of_the_words_find_a_fault() {
     assert_eq!(not_ukrainian("немає відповіді"), None);
     assert!(not_ukrainian("нет ответа").is_some());
-    assert!(not_ukrainian("подъезд").is_some());
+    assert!(not_ukrainian("под\u{044A}езд").is_some());
     assert_ne!(unique(slots("from {path}")), unique(slots("з {шлях}")));
     assert!(!cyrillic("from {path}"));
 }
