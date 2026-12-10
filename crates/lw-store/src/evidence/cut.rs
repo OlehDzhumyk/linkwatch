@@ -3,10 +3,11 @@
 //!
 //! An aggregate counts facts; it judges nothing (not the outage rule `lw_core::classify::is_bad`):
 //! `not_ok_ticks` counts the states other than `ok` and `unknown`, and `top_not_ok` is the most
-//! frequent of those states (the first in time on a tie).
+//! frequent of those states (the first in time on a tie). A path made from a MAC is named by its
+//! alias, as in the bundle lines (task 0486, ADR 0018 D5 MAC row).
 
 use super::limits::{BUNDLE_MIDDLE_ROWS, FULL_AFTER_ONSET_S, FULL_BEFORE_TO_S, STEP_MIN_S};
-use crate::model::{CutSpan, Envelope, EvidenceAggregate, PathState, Record, Sample};
+use crate::model::{CutSpan, Envelope, EvidenceAggregate, PathState, Record, Sample, iface_alias};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::collections::BTreeMap;
 
@@ -88,7 +89,7 @@ pub(crate) fn aggregate(lines: &[Envelope], a: DateTime<Utc>, b: DateTime<Utc>, 
     for e in lines.iter().filter(|e| e.ts > a && e.ts < b) {
         if let Record::Sample(s) = &e.rec {
             let bucket = (e.ts - a).num_seconds() / step_s as i64;
-            acc.entry((s.iface.clone(), bucket)).or_default().add(s);
+            acc.entry((iface_alias(&s.iface).into_owned(), bucket)).or_default().add(s);
         }
     }
     let rows = acc.into_iter().map(|((iface, k), x)| x.done(iface, a + TimeDelta::seconds(k * step_s as i64), step_s)).collect();
