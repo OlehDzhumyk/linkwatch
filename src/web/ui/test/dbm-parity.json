@@ -1,0 +1,5 @@
+{
+  "about": "Task 0377: one table for two rules. crates/lw-core/src/verdict/dbm.rs tests printed_dbm against it; src/web/ui/test/views.mjs tests printedDbm (src/web/ui/src/status.ts). Rust {:.0} rounds a tie to even. Change a row only together with both rules.",
+  "weak_dbm": -75,
+  "rows": [[-74.5, "-74"], [-72.5, "-72"], [-74.6, "-74.6"], [-75.0, "-75"], [-75.5, "-76"], [-74.75, "-74.8"], [-74.96, "-74.9"]]
+}

@@ -39,7 +39,8 @@ const ONE_DECIMAL_DB = 0.1;
  * A Wi-Fi signal in dBm, without the unit, as `lw_core::verdict::printed_dbm` prints it (task
  * 0361): whole dBm, except where rounding would move a signal that is not weak onto the weak
  * limit; such a value gets one decimal (-74.6 prints as -74.6), at least one step above the limit.
- * A UI copy of the Rust rule until task 0377; `checkPrintedDbmParity` holds the two equal.
+ * A UI copy of the Rust rule (task 0377, owner decision: keep it): the table
+ * `src/web/ui/test/dbm-parity.json` holds the two equal (a Rust test and `checkPrintedDbmParity`).
  */
 export function printedDbm(dbm) {
     const whole = wholeHalfEven(dbm);
