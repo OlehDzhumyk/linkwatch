@@ -12,6 +12,7 @@ import { checkClock } from "./clock.mjs";
 import { checkKeptFrom } from "./kept_from.mjs";
 import { checkCanaryMark } from "./canary.mjs";
 import { checkCanaryLive } from "./canary_live.mjs";
+import { checkReportPaths } from "./report_paths.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -529,6 +530,7 @@ export async function runViewTests(root, fail) {
   checkKeptFrom(ui, emptyReport, fail);
   checkCanaryMark(ui, emptyReport, fail);
   await checkCanaryLive(ui, liveStatus, emptyReport, fail);
+  checkReportPaths(ui, emptyReport, fail);
   checkClock(ui, fail);
   await checkOutageAlert(ui, fail);
   // Each case alone: a missing key or element fails its case and does not hide the others.
