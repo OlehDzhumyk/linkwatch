@@ -39,14 +39,27 @@ pub(crate) struct Opts {
 
 /// The command on this host; `Ok(false)` is exit code 1.
 pub(crate) fn main(cfg: &Config, config: Option<&Path>, o: &Opts) -> anyhow::Result<bool> {
-    let host = Host {
-        root: lw_check::web_access::is_root(),
-        config: config.map_or_else(|| PathBuf::from(DEFAULT_CONFIG), Path::to_path_buf),
-        dropin: PathBuf::from(DROPIN_PATH),
-        now: chrono::Utc::now(),
-    };
+    let (cfg, config) = resolve(cfg, config, Path::new(DEFAULT_CONFIG))?;
+    let host = Host { root: lw_check::web_access::is_root(), config, dropin: PathBuf::from(DROPIN_PATH), now: chrono::Utc::now() };
     let (stdout, stderr) = (std::io::stdout(), std::io::stderr());
-    Ok(run(cfg, &host, o, &mut stdout.lock(), &mut stderr.lock()))
+    Ok(run(&cfg, &host, o, &mut stdout.lock(), &mut stderr.lock()))
+}
+
+/// The config of the command and the file it edits. Without `--config` both come from `default`
+/// when it exists (review r1 f1), so the read, the write and `data_dir` agree. A `data_dir` other
+/// than the built-in one came from `--data-dir` and wins.
+pub(crate) fn resolve(cfg: &Config, config: Option<&Path>, default: &Path) -> anyhow::Result<(Config, PathBuf)> {
+    if let Some(p) = config {
+        return Ok((cfg.clone(), p.to_path_buf()));
+    }
+    if !default.exists() {
+        return Ok((cfg.clone(), default.to_path_buf()));
+    }
+    let mut file = Config::load(Some(default))?;
+    if cfg.data_dir != Config::default().data_dir {
+        file.data_dir.clone_from(&cfg.data_dir);
+    }
+    Ok((file, default.to_path_buf()))
 }
 
 fn say(w: &mut dyn Write, line: &str) {
