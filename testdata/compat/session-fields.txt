@@ -36,6 +36,7 @@ counters.host.softnet_dropped
 counters.host.swap_in
 counters.host.swap_out
 counters.host.tcp_retrans
+counters.host.trace_dropped
 counters.host.tunnel_up
 counters.host.udp_rcvbuf_errors
 counters.host.vpn_active
@@ -392,6 +393,7 @@ event.path_trace.stop
 event.path_trace.target
 event.path_trace.trigger
 event.pmtu
+event.pmtu.error
 event.pmtu.iface
 event.pmtu.sizes
 event.pmtu.sizes[].answered

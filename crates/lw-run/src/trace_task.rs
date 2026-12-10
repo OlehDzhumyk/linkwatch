@@ -11,16 +11,28 @@ use std::future::Future;
 
 pub(crate) use crate::tick::TRACE_QUEUE;
 
+/// Dropped requests that no counters line holds yet (spec §2.5 `trace_dropped`, review 0226 f4):
+/// the counters task takes them into its next line (`counters.host.trace_dropped`). A static, so
+/// the tick loop and the counters task need no shared handle; one run at a time per process.
+pub(crate) static TRACE_DROPPED: AtomicU64 = AtomicU64::new(0);
+
 /// The sending side of the queue, kept by the tick loop.
 pub(crate) struct TraceQueue {
     tx: mpsc::Sender<TraceRequest>,
-    /// Requests dropped because the queue was full (spec §2.5 `trace_dropped`): memory only, logged.
+    /// Requests dropped because the queue was full, in this tick loop: the count of the log line.
     pub(crate) dropped: u64,
+    /// Where each drop is also counted for the session.
+    not_stored: &'static AtomicU64,
 }
 
 impl TraceQueue {
     pub(crate) fn new(tx: mpsc::Sender<TraceRequest>) -> Self {
-        Self { tx, dropped: 0 }
+        Self::counting(tx, &TRACE_DROPPED)
+    }
+
+    /// A queue that counts its drops for the session in `not_stored`.
+    pub(crate) fn counting(tx: mpsc::Sender<TraceRequest>, not_stored: &'static AtomicU64) -> Self {
+        Self { tx, dropped: 0, not_stored }
     }
 
     /// Gives `req` to the trace task without a wait. False: the queue was full (the request is
@@ -30,6 +42,7 @@ impl TraceQueue {
             Ok(()) => true,
             Err(mpsc::error::TrySendError::Full(r)) => {
                 self.dropped += 1;
+                self.not_stored.fetch_add(1, Ordering::Relaxed); // one atomic add: no wait in the tick
                 warn!(iface = %r.iface, trace_dropped = self.dropped, "trace queue full; request dropped");
                 false
             }
@@ -107,7 +120,7 @@ async fn run_one(ctx: Ctx, req: TraceRequest) {
             };
             let hops = HopCtx { gateway, subnet: link.ipv4.zip(link.prefix_len), isp_hop: ctx.isp().addr() };
             let out = trace::trace(&req.iface, target, &hops, &cancel).await;
-            info!(iface = %req.iface, ?trigger, stop = ?out.stop, hops = out.hops.len(), packets = out.packets, "path trace");
+            info!(iface = %req.iface, ?trigger, stop = ?out.stop, error = out.error, hops = out.hops.len(), packets = out.packets, "path trace");
             ctx.emit(EventKind::PathTrace(trace_event(req.iface, trigger, onset, state, target, out)));
         }
         TraceJob::Pmtu(trigger) => {
@@ -116,9 +129,9 @@ async fn run_one(ctx: Ctx, req: TraceRequest) {
                 if cancel() {
                     return;
                 }
-                let sizes = pmtu::probe(&req.iface, dst, &cancel).await;
-                info!(iface = %req.iface, ?trigger, ?role, rows = sizes.len(), "path mtu probe");
-                ctx.emit(EventKind::Pmtu(PmtuEvent { iface: req.iface.clone(), trigger, target_role: role, sizes }));
+                let out = pmtu::probe(&req.iface, dst, &cancel).await;
+                info!(iface = %req.iface, ?trigger, ?role, rows = out.sizes.len(), error = out.error, "path mtu probe");
+                ctx.emit(EventKind::Pmtu(pmtu_event(req.iface.clone(), trigger, role, out)));
             }
         }
     }
@@ -134,6 +147,11 @@ pub(crate) fn trace_event(
     out: trace::TraceOutcome,
 ) -> PathTrace {
     PathTrace { iface, trigger, onset, state, target, stop: out.stop, duration_ms: out.duration_ms, hops: out.hops }
+}
+
+/// The `pmtu` event of one probe of one target; a socket error keeps its code (review 0226 f5).
+pub(crate) fn pmtu_event(iface: String, trigger: PmtuTrigger, target_role: PmtuRole, out: pmtu::PmtuOutcome) -> PmtuEvent {
+    PmtuEvent { iface, trigger, target_role, sizes: out.sizes, error: out.error.map(String::from) }
 }
 
 #[cfg(test)]

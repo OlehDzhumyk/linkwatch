@@ -276,7 +276,9 @@ impl Engine {
             return (None, false);
         }
         let r = self.reading();
-        let list = scan::list(&self.data_dir);
+        let mut list = scan::list(&self.data_dir);
+        let found = bundles::list(&self.data_dir);
+        list.other_bytes += found.other_bytes; // review 0326 r3 f4: index, read marks, head files
         let first = self.open.is_none();
         if first {
             // The list before the first record: this session's newest day from `recover`, the
@@ -289,7 +291,7 @@ impl Engine {
         let mut s = clock_state::advance(prev.as_ref(), &r, open_newest.filter(|_| first));
         s.reserved.clear();
         let newest = if r.boot_s.saturating_sub(open_boot_s) < OPEN_LIST_FOR.as_secs() { open_newest } else { list.newest() };
-        let (deleted, wanted) = self.delete((&list, &bundles::list(&self.data_dir)), &mut s, newest, &r, defer_age);
+        let (deleted, wanted) = self.delete((&list, &found), &mut s, newest, &r, defer_age);
         s.last_newest_day = list.newest();
         let changed = prev
             .as_ref()

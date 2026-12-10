@@ -20,7 +20,7 @@ mod limits {
 
 pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
     let reads = reader(following(ctx.ifaces.clone(), |names| host_read("/", names)), limits::EVERY)?;
-    record(reads, limits::EVERY + limits::READ_LIMIT, &ctx.store, ctx.shutdown.clone()).await
+    record(reads, limits::EVERY + limits::READ_LIMIT, &ctx.store, ctx.shutdown.clone(), &crate::trace_task::TRACE_DROPPED).await
 }
 
 /// The read of the paths of now. A path added during the run (task 0457) makes a new read with the
@@ -67,23 +67,25 @@ fn reader(mut read: impl FnMut() -> RunCounters + Send + 'static, every: Duratio
 }
 
 /// Stores each read until the session stops. After `limit` without a read, it stores that nothing
-/// was seen.
+/// was seen. Each line takes the trace requests dropped since the line before from `trace_dropped`.
 async fn record(
     mut reads: mpsc::Receiver<RunCounters>,
     limit: Duration,
     store: &store::StoreHandle,
     mut stop: watch::Receiver<bool>,
+    trace_dropped: &AtomicU64,
 ) -> anyhow::Result<()> {
     loop {
         let next = tokio::select! {
             r = tokio::time::timeout(limit, reads.recv()) => r,
             _ = stop.wait_for(|v| *v) => return Ok(()),
         };
-        let counters = match next {
+        let mut counters = match next {
             Ok(Some(c)) => c,
             Ok(None) => anyhow::bail!("the counter thread ended"),
             Err(_) => RunCounters { not_seen: vec![limits::TIMED_OUT.into()], ..Default::default() },
         };
+        counters.host.trace_dropped = Some(trace_dropped.swap(0, Ordering::Relaxed)).filter(|n| *n > 0);
         store.send(Record::Counters(counters));
     }
 }
@@ -141,7 +143,8 @@ mod tests {
             stop_tx.send(true).unwrap();
             changed.expect("a change of the carrier counter")
         };
-        let (done, changed) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop), observe);
+        let none_dropped = AtomicU64::new(0);
+        let (done, changed) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop, &none_dropped), observe);
         done.unwrap();
         assert_eq!(changed.links[0].carrier_changes, Some(2));
         handle.close(serde_json::Value::Null).await.unwrap();
@@ -194,11 +197,42 @@ mod tests {
             stop_tx.send(true).unwrap();
             first
         };
-        let (done, first) = tokio::join!(record(reads, Duration::from_millis(20), &handle, stop), observe);
+        let none_dropped = AtomicU64::new(0);
+        let (done, first) = tokio::join!(record(reads, Duration::from_millis(20), &handle, stop, &none_dropped), observe);
         done.unwrap();
         assert_eq!(first, RunCounters { not_seen: vec!["read_timeout".into()], ..Default::default() });
         drop(release);
         handle.close(serde_json::Value::Null).await.unwrap();
+    }
+
+    /// Review 0226 f4 (spec §2.5): the trace requests that the full queue dropped are in the next
+    /// stored counters line, read back from the session; the line after it has none.
+    #[tokio::test]
+    async fn a_dropped_trace_request_is_in_the_session() {
+        static NOT_STORED: AtomicU64 = AtomicU64::new(0);
+        let data = tempfile::tempdir().unwrap();
+        let (handle, mut written) = open(data.path()).await;
+        let (stop_tx, stop) = watch::channel(false);
+        NOT_STORED.store(2, Ordering::Relaxed);
+        let reads = reader(RunCounters::default, Duration::from_millis(20)).unwrap();
+        let observe = async {
+            let first = written.recv().await.unwrap();
+            let second = written.recv().await.unwrap();
+            stop_tx.send(true).unwrap();
+            (first.host.trace_dropped, second.host.trace_dropped)
+        };
+        let (done, seen) = tokio::join!(record(reads, Duration::from_secs(60), &handle, stop, &NOT_STORED), observe);
+        done.unwrap();
+        assert_eq!(seen, (Some(2), None));
+        handle.close(serde_json::Value::Null).await.unwrap();
+        let stored: Vec<Option<u64>> = store::read::iter(&data.path().join("s"), Stream::Host)
+            .filter_map(|e| match e.rec {
+                Record::Counters(c) => Some(c.host.trace_dropped),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(stored.first(), Some(&Some(2)), "read back from the session: {stored:?}");
+        assert!(stored.iter().skip(1).all(Option::is_none), "{stored:?}");
     }
 
     /// The cost of one hour of reads on this host with two paths, as stored lines.

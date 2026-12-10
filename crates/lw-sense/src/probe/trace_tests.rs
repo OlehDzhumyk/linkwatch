@@ -241,7 +241,7 @@ fn a_cancel_ends_the_trace_and_keeps_the_rows() {
     f.cancel_after = Some(4);
     let out = run(&mut f);
     assert_eq!(out.stop, TraceStop::Cancelled);
-    assert_eq!(out.packets, 4);
+    assert_eq!((out.packets, out.error), (4, None));
     assert_eq!(out.hops.iter().map(|h| h.sent).collect::<Vec<_>>(), vec![3, 1]);
 }
 
@@ -253,6 +253,7 @@ fn a_socket_error_ends_the_trace() {
     let out = run(&mut f);
     assert_eq!(out.stop, TraceStop::Error);
     assert_eq!(out.hops.len(), 1);
+    assert_eq!(out.error, Some("send_failed"), "review 0226 f5: the code of the socket error");
 }
 
 /// Spec §7 "load balancing at one TTL": `other` is set; class and address of the first answer.

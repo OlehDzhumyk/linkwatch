@@ -145,14 +145,14 @@ pub struct Sample {
     pub role: IfaceRole,
     pub link: LinkState,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub gw: Option<ProbeResult>,
+    pub gw: Option<probe::ProbeResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub isp: Option<ProbeResult>,
+    pub isp: Option<probe::ProbeResult>,
     pub net: MultiResult,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tcp: Option<MultiResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dns: Option<ProbeResult>,
+    pub dns: Option<probe::ProbeResult>,
     /// The class of the DNS server of `dns` (task 0224). Sessions before it have none: one class.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dns_class: Option<crate::DnsClass>,
@@ -337,11 +337,11 @@ pub enum EventKind {
     /// A retention pass deleted days or changed its clock state (task 0326, ADR 0013 D3 rule 7).
     Retention(crate::RetentionEvent),
     /// A template hit of the systemd journal, or a state of the journal reader (task 0423).
-    LogFact(LogFact),
+    LogFact(log_fact::LogFact),
     /// The readiness level of the preflight check at the start of the run (task 0435). The
     /// canary health mark reads it; a session without this event has an unknown readiness.
     Readiness {
-        level: StartReadiness,
+        level: readiness::StartReadiness,
     },
     /// The evidence level in force, at the start and at each change (task 0431).
     EvidenceLevel(EvidenceLevelEvent),
@@ -455,8 +455,8 @@ pub struct SessionMeta {
 mod event;
 mod host_alert;
 mod observer_samples;
-mod probe;
-mod readiness;
+pub(crate) mod probe;
+pub(crate) mod readiness;
 pub use host_alert::{HostAlertCause, HostAlertKind, host_alert_iface};
 pub use observer_samples::{HostSample, LanSample, RouterSample};
 mod path_state;
@@ -475,8 +475,8 @@ mod target;
 pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEvent, UeventSubsystem};
 pub use target::{NetworkChange, NetworkFingerprint, PathTarget, TargetMatch, TargetStep};
 mod evidence;
-mod ipv6_mode;
-mod log_fact;
+pub(crate) mod ipv6_mode;
+pub(crate) mod log_fact;
 pub use evidence::*;
 pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
 pub use run_counters::{HostCounters, LinkCounters, RunCounters};

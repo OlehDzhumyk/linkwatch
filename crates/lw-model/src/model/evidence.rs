@@ -22,11 +22,6 @@ pub use evidence_level::{EvidenceLevel, EvidenceLevelEvent, LevelSource, LevelWh
 #[path = "trace.rs"]
 mod trace;
 pub use trace::{HopAnswer, HopClass, PathTrace, PmtuEvent, PmtuRole, PmtuSize, PmtuTrigger, TraceHop, TraceStop, TraceTrigger};
-// Task 0226: re-exports of model.rs, moved here for the same reason; `pub use evidence::*` keeps the paths.
-pub use super::ipv6_mode::Ipv6Mode;
-pub use super::log_fact::{LogFact, LogNotSeen, LogTemplate};
-pub use super::probe::ProbeResult;
-pub use super::readiness::StartReadiness;
 
 /// The format version of a bundle and of the index that this build writes and reads.
 pub const EVIDENCE_SCHEMA_VERSION: u32 = 1;

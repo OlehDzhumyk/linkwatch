@@ -111,4 +111,10 @@ pub struct HostCounters {
     /// In the read of each 60 s only. None also without a PCIe network card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pcie_errors: Option<Vec<PcieErrors>>,
+    /// Path trace requests (task 0226, spec §2.5) that the full trace queue dropped since the read
+    /// before (review 0226 f4). None: none dropped, or a version before task 0483; a line has it
+    /// only when the count is above 0. Not in the web API.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub trace_dropped: Option<u64>,
 }
