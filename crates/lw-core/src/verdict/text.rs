@@ -69,7 +69,7 @@ pub fn localized(lang: Lang, h: &Headline) -> String {
         "single_incidents" => format!("Єдиний шлях мав інцидентів: {}. Додайте другий шлях, щоб відрізнити Wi-Fi від лінії.", arg("n")),
         "live_host_stalled" => format!(
             "Вимірювальний пристрій гальмував; його проби могли не дочекатися відповіді через сам пристрій. Шляхи показують «{}», але збій мережі не підтверджено.",
-            arg("layer")
+            layer_uk(arg("layer"))
         ),
         "nothing_measured" => "Жодного шляху не виміряно: за весь сеанс жоден інтерфейс не мав з'єднання й адреси.".into(),
         "little_measured" => {
@@ -81,6 +81,25 @@ pub fn localized(lang: Lang, h: &Headline) -> String {
         "only_polluted_measured" => "Дані дали лише перевантажені або несправні точки; решта точок нічого не виміряла.".into(),
         "waiting" => "Чекаю на достатньо вимірів, щоб оцінити шляхи.".into(),
         _ => h.text.clone(),
+    }
+}
+
+/// The words of a layer code (`Verdict::as_str`) in a Ukrainian sentence, as `verdict.<code>` in
+/// `locale_uk.ts` (task 0437 item 4); a code of a newer version stays as it is.
+fn layer_uk(code: &str) -> &str {
+    match code {
+        "wifi_problem" => "проблема Wi-Fi",
+        "wired_problem" => "проблема кабелю",
+        "router_problem" => "проблема роутера",
+        "line_problem" => "проблема лінії провайдера",
+        "internet_problem" => "проблема інтернету",
+        "upstream_problem" => "збій за роутером",
+        "dns" => "проблема DNS",
+        "mixed" => "змішана проблема",
+        "single_path" => "один шлях",
+        "all_ok" => "усе гаразд",
+        "unknown" => "невідомо",
+        other => other,
     }
 }
 
