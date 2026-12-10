@@ -60,8 +60,9 @@ Full CI on the CI host; local golden check (coordinator).
 - `dist`.
 - Decisions (w87): no mark (field absent, or `null`) and stale data show no line, never "healthy".
   The line is made by `now.ts` after `#hero-alert` (index.html is not in this branch). An alert row
-  adds "Canary healthy" or "Canary not healthy: <reason>"; a not healthy mark turns the bad tone of
-  a network alert into warn (the mark blames no network). Test: `src/web/ui/test/canary_live.mjs`.
+  adds "Canary healthy" or, for a not healthy mark, only the reason (the Rust title says "canary not
+  healthy"). The row tone is the alert kind only (review r2 f1: ntfy sends the same alert as urgent;
+  a lower tone needs one Rust rule for ntfy and web: follow-up). Test: `src/web/ui/test/canary_live.mjs`.
 
 ## 0461 backend items 1 and 4 (done after the owner added the 2 files)
 

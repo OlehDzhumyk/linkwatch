@@ -18,19 +18,21 @@ function checkNowLine(ui, liveStatus, fail) {
     ["uk", { healthy: true }, ["Канарка в нормі"], ["не в нормі"]],
     ["en", absent, null, []],
     ["en", null, null, []],
+    // Review 0461 r2 f3: a healthy mark over stale data shows no line.
+    ["en", { healthy: true }, null, [], { staleMs: 120_000 }],
   ];
-  for (const [lang, canary, has, hasNot] of cases) {
+  for (const [lang, canary, has, hasNot, opt] of cases) {
     i18n.setLang(lang);
     const status = liveStatus({ verdict: "wifi_problem" });
     if (canary === absent) delete status.canary;
     else status.canary = canary;
     state.status = status;
     state.liveReport = null;
-    state.lastUpdateMs = Date.now();
+    state.lastUpdateMs = Date.now() - (opt?.staleMs ?? 0);
     state.selectedSession = "s1"; // no event reload from the server
     ui.now.renderHero();
     const box = dom.byId("hero-canary");
-    const what = `live canary (${lang}, ${canary === absent ? "absent" : JSON.stringify(canary)})`;
+    const what = `live canary (${lang}, ${canary === absent ? "absent" : JSON.stringify(canary)}${opt?.staleMs ? ", stale" : ""})`;
     if (!box) {
       fail(`${what}: the Now view has no canary line element`);
       continue;
@@ -50,22 +52,28 @@ function checkNowLine(ui, liveStatus, fail) {
   i18n.setLang("en");
 }
 
-/** The alert list row of an outage alert with its mark: a mark that is not healthy is never in
- * the bad (network) tone and says the mark; no mark adds no words. */
+/** The alert list row of an outage alert with its mark. The tone comes from the alert kind only
+ * (review 0461 r2 f1: ntfy sends the same alert as urgent). A not healthy mark adds its reason
+ * once; the Rust title already says "canary not healthy" (f2). No mark adds no words. */
 async function checkAlertRow(ui, fail) {
   const { dom, state, i18n } = ui;
   const events = await ui.dist("events");
   const words = (title) => ({ title, body: title + " body" });
   const cases = [
     // [language, mark, words in the row, words not in the row, tone]
-    ["en", { healthy: false, reason: "host_alert" }, ["Canary not healthy", "host alert"], [], "warn"],
-    ["uk", { healthy: false, reason: "host_alert" }, ["не в нормі", "сповіщення про стан пристрою"], [], "warn"],
+    ["en", { healthy: false, reason: "host_alert" }, ["canary not healthy", "host alert"], [], "bad"],
+    ["uk", { healthy: false, reason: "host_alert" }, ["не в нормі", "сповіщення про стан пристрою"], [], "bad"],
     ["en", { healthy: true }, ["Canary healthy"], ["not healthy"], "bad"],
     ["en", null, [], ["Canary", "canary"], "bad"],
   ];
+  // The titles Rust sends for these alerts (crates/lw-core/src/verdict/alert_text.rs canary_title).
+  const rustTitle = { en: "linkwatch: canary not healthy, no one is blamed", uk: "linkwatch: канарка не в нормі, нікого не звинувачуємо" };
   for (const [lang, canary, has, hasNot, tone] of cases) {
     i18n.setLang(lang);
-    const alert = { at: new Date().toISOString(), kind: "network", verdict: "wifi_problem", en: words("EN alert"), uk: words("UK alert"), canary };
+    const notHealthy = canary?.healthy === false;
+    const en = words(notHealthy ? rustTitle.en : "EN alert");
+    const uk = words(notHealthy ? rustTitle.uk : "UK alert");
+    const alert = { at: new Date().toISOString(), kind: "network", verdict: "wifi_problem", en, uk, canary };
     state.events = [];
     state.alerts = [alert];
     state.evFilter = "important";
@@ -75,6 +83,8 @@ async function checkAlertRow(ui, fail) {
     const what = `alert row (${lang}, ${JSON.stringify(canary)})`;
     for (const w of has) if (!text.includes(w)) fail(`${what}: "${text}" lacks "${w}"`);
     for (const w of hasNot) if (text.includes(w)) fail(`${what}: "${text}" has "${w}"`);
+    const said = text.toLowerCase().split(lang === "uk" ? "не в нормі" : "not healthy").length - 1;
+    if (notHealthy && said !== 1) fail(`${what}: the mark is said ${said} times in "${text}"`);
     if (!new RegExp("\\b" + tone + "\\b").test(row?.className ?? "")) fail(`${what}: the tone is "${row?.className}"; want ${tone}`);
   }
   state.alerts = [];

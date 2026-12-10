@@ -7,8 +7,8 @@ All notable changes to `linkwatch` are documented in this file.
 ### Added
 - **Live canary mark in the web UI (task 0461 UI):** the Now view has one line of the live canary
   mark (`StatusResponse.canary`), EN and UK; no mark (an older server, or the start check has not
-  ended) and stale data show no line. An outage alert row in the event list says its mark, and a
-  mark that is not healthy is not in the bad tone. The UK report line of a polluted session no
+  ended) and stale data show no line. An outage alert row in the event list adds its mark (for a
+  not healthy mark only the reason; the title already says it); the row tone stays the alert kind. The UK report line of a polluted session no
   longer repeats "в цьому сеансі".
 - **Web report paths (task 0261 UI):** the availability tile and its "weakest path" note use only
   paths with a measured tick, as the session list and the support pack do (a configured cable with

@@ -87,14 +87,14 @@ export function canaryWords(c: DailyCanary, healthy: MsgKey, notHealthy: MsgKey)
 
 const ALERT_SEVERITY = { network: "bad", host_stalled: "warn", recovery: "ok" } as const;
 
-/** An outage alert as a line of the event list: its title and canary mark, the body on hover. A
- * mark that is not healthy blames no network, so the line is never in the bad tone. */
+/** An outage alert as a line of the event list: its title and canary mark, the body on hover. The
+ * tone comes from the alert kind only (Rust decides the urgency). A not healthy mark adds only its
+ * reason: the Rust title already says "canary not healthy". */
 function makeAlertItem(a: AlertEntry): { item: HTMLLIElement; sev: EventSeverity; cat: EventCategory } {
   const w = alertWords(a);
   const canary = a.canary ?? null; // an older monitor sends none
-  const kindSev: EventSeverity = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
-  const sev: EventSeverity = canary?.healthy === false && kindSev === "bad" ? "warn" : kindSev;
-  const mark = canary ? " · " + canaryWords(canary, "ev.alert_canary_healthy", "ev.alert_canary_not_healthy") : "";
+  const sev: EventSeverity = ALERT_SEVERITY[a.kind] ?? "warn"; // a kind from a newer monitor
+  const mark = canary ? " · " + canaryWords(canary, "ev.alert_canary_healthy", "ev.alert_canary_reason") : "";
   const item = el("li", { class: sev, title: w.body },
     el("time", { datetime: a.at, text: fmtTime(a.at) }),
     el("span", { class: "txt", text: w.title + mark }));

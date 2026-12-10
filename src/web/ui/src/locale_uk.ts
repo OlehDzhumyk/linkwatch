@@ -617,7 +617,7 @@ export const UK: Record<MsgKey, string> = {
   "ev.lease_why.expired": "оренда закінчилася",
   "ev.lease_why.other": "інша причина",
   "ev.alert_canary_healthy": "Канарка в нормі",
-  "ev.alert_canary_not_healthy": "Канарка не в нормі: {reason}",
+  "ev.alert_canary_reason": "{reason}",
 
   "speed.ok": "ok",
   "speed.row_tip": "{mb} МБ за {s} с",

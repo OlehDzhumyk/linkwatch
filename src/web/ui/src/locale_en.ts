@@ -618,7 +618,7 @@ export const EN = {
   "ev.lease_why.expired": "the lease expired",
   "ev.lease_why.other": "other reason",
   "ev.alert_canary_healthy": "Canary healthy",
-  "ev.alert_canary_not_healthy": "Canary not healthy: {reason}",
+  "ev.alert_canary_reason": "{reason}",
 
   "speed.ok": "ok",
   "speed.row_tip": "{mb} MB in {s} s",
