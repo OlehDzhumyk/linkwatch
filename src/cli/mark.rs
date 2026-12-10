@@ -53,9 +53,7 @@ pub(crate) fn run(data_dir: &Path, o: Opts, now: chrono::DateTime<chrono::Utc>, 
 fn failure_text(e: &io::Error, data_dir: &Path) -> String {
     match e.kind() {
         io::ErrorKind::NotFound => format!("linkwatch has not run yet with this data dir ({})", data_dir.display()),
-        io::ErrorKind::PermissionDenied => {
-            "no write access to the mark folder: run with sudo, or as a member of the linkwatch group".to_owned()
-        }
+        io::ErrorKind::PermissionDenied => "no write access to the mark folder: run with sudo, or as user linkwatch".to_owned(),
         _ => format!("cannot write the mark: {e}"),
     }
 }

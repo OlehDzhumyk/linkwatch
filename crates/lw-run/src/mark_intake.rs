@@ -24,7 +24,8 @@ pub mod limits {
     pub const POLL: Duration = Duration::from_secs(5);
     /// The request dir under the data dir.
     pub const IN_DIR: &str = "marks/in";
-    /// The mode of the request dir: the service deletes the files, the group writes them.
+    /// The mode of the request dir: the service (user `linkwatch`) writes and deletes; root writes
+    /// with sudo. The group reads only.
     pub const DIR_MODE: u32 = 0o750;
     /// The mode of a request file: the service (group `linkwatch`) reads it.
     pub const FILE_MODE: u32 = 0o640;
