@@ -4,7 +4,11 @@
 //! It drives the real tick step over two paths and, over the same inputs, the reference step (the
 //! step without the proof gate, `reference`) and the gate rules of the spec: the candidate rule and
 //! the simpler rules that fail. Since task 0371 the real step is the candidate rule: the gate check
-//! compares it with the reference step under the candidate gate. The deep sweeps are ignored (about
+//! compares it with the reference step under the candidate gate. What it no longer guards: the
+//! reference and the real step share the live hold (`OverrunHold`) and the live alert
+//! (`OutageAlert`), so a change of the hold or the alert alone gives the same output in both (task
+//! 0392). The recorded tables guard them: `stall_tests/table.rs`, `stall_tests.rs`,
+//! `overrun_tests.rs` and the "Wanted" test of C1-C22 below. The deep sweeps are ignored (about
 //! 1 min). Run them all (about 65 s in debug on the CI host):
 //! `cargo test --locked -p lw-run --lib stall_oracle -- --include-ignored --nocapture`.
 
