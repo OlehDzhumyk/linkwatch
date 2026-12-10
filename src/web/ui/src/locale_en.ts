@@ -734,7 +734,7 @@ export const EN = {
   "ev.retention_clock": "Data cleanup: {what}",
   "ev.retention_clock.unsynced": "age deletion waits: the clock is not in sync",
   "ev.retention_clock.hold": "age deletion waits after a clock step",
-  "ev.retention_clock.suspect": "age deletion runs slowly while the clock is new",
+  "ev.retention_clock.suspect": "age deletion runs slowly while the clock is newly synced",
   "ev.retention_clock.stable": "clock stable, nothing deleted",
   "ev.retention_clock.other": "clock state unknown, nothing deleted",
   "ev.log_fact": "System journal: {what}",

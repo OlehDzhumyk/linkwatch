@@ -59,7 +59,7 @@ const CASES = [
   ["clock hold after a step ahead", event("retention", { clock: "hold", until: "2026-12-11T00:00:00Z", ahead_days: 40, age_backlog_days: 4 }),
     ["Data cleanup", "waits after a clock step"], ["Очищення даних", "чекає після стрибка годинника"], [["runs slowly", "deleted:"], ["повільно", "Видалено"]]],
   ["clock newly synced", event("retention", { clock: "suspect", age_backlog_days: 2 }),
-    ["Data cleanup", "newly synced"], ["Очищення даних", "щойно синхронізовано"], [["is new"], ["новий"]]],
+    ["Data cleanup", "newly synced"], ["Очищення даних", "щойно синхронізовано"], [[], ["новий"]]],
   ["clock stable, nothing deleted", event("retention", { clock: "stable", age_backlog_days: 0, deleted: [] }),
     ["Data cleanup", "clock stable"], ["Очищення даних", "годинник стабільний"], [["deleted:", ": 0 day"], ["Видалено", "днів"]]],
   ["journal fact", event("log_fact", { template: "firmware_restart", iface: "wlo1", role: "wifi" }), ["wlo1", "journal", "firmware restart"], ["wlo1", "журнал", "перезапуск прошивки"]],

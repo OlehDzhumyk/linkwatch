@@ -733,7 +733,7 @@ export const UK: Record<MsgKey, string> = {
   "ev.retention_clock": "Очищення даних: {what}",
   "ev.retention_clock.unsynced": "видалення за віком чекає, бо годинник не синхронізований",
   "ev.retention_clock.hold": "видалення за віком чекає після стрибка годинника",
-  "ev.retention_clock.suspect": "поки годинник новий, видалення за віком іде повільно",
+  "ev.retention_clock.suspect": "видалення за віком іде повільно, бо годинник щойно синхронізовано",
   "ev.retention_clock.stable": "годинник стабільний, нічого не видалено",
   "ev.retention_clock.other": "стан годинника невідомий, нічого не видалено",
   "ev.log_fact": "Системний журнал: {what}",
