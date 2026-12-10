@@ -169,6 +169,14 @@
       "availability_pct": 85.4839,
       "beacon_loss_total": 0,
       "busy_med": null,
+      "coverage": {
+        "measured_s": 620,
+        "no_data_s": 0,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 0,
+        "span_s": 620
+      },
       "down_s": 90.0,
       "episodes": 3,
       "gw_rtt_med": 3.0,

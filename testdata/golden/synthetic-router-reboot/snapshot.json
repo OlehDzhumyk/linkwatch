@@ -66,7 +66,7 @@
     }
   ],
   "findings": [
-    "eth0: no link or address for 210 ticks (unplugged, disconnected or no DHCP)",
+    "eth0: measured 0:04:50 of 0:08:20 (58%). Not measured: no link or address 0:03:30, no result 0:00:00, observer fault 0:00:00, monitor not running 0:00:00.",
     "eth0 (ethernet): available 100.000%, 0 outages, 0 micro-drops, longest 0s, router RTT 1.0 ms, internet RTT 15.0 ms",
     "wlo1 (wifi): available 86.000%, 2 outages, 0 micro-drops, longest 50s, router RTT 3.0 ms, internet RTT 15.0 ms",
     "Of 2 network incidents (outages and micro-drops, merged across interfaces): 0 only on Wi-Fi (cable fine), 0 only on cable, 1 router, 0 line/ISP, 0 internet beyond the ISP, 0 beyond the router (line or internet unknown), 0 DNS, 0 paths failing at different points, 1 not comparable (one path only), 0 unclear."
@@ -75,10 +75,16 @@
     {
       "args": {
         "iface": "eth0",
-        "n": "210"
+        "measured": "0:04:50",
+        "no_data": "0:00:00",
+        "no_link": "0:03:30",
+        "no_result": "0:00:00",
+        "observer": "0:00:00",
+        "pct": "58",
+        "span": "0:08:20"
       },
-      "code": "f_no_link",
-      "text": "eth0: no link or address for 210 ticks (unplugged, disconnected or no DHCP)"
+      "code": "f_coverage",
+      "text": "eth0: measured 0:04:50 of 0:08:20 (58%). Not measured: no link or address 0:03:30, no result 0:00:00, observer fault 0:00:00, monitor not running 0:00:00."
     },
     {
       "args": {
@@ -133,6 +139,14 @@
       "availability_pct": 100.0,
       "beacon_loss_total": 0,
       "busy_med": null,
+      "coverage": {
+        "measured_s": 290,
+        "no_data_s": 0,
+        "no_link_s": 210,
+        "no_result_s": 0,
+        "observer_s": 0,
+        "span_s": 500
+      },
       "down_s": -0.0,
       "episodes": 0,
       "gw_rtt_med": 1.0,
@@ -176,6 +190,14 @@
       "availability_pct": 86.0,
       "beacon_loss_total": 0,
       "busy_med": null,
+      "coverage": {
+        "measured_s": 500,
+        "no_data_s": 0,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 0,
+        "span_s": 500
+      },
       "down_s": 70.0,
       "episodes": 2,
       "gw_rtt_med": 3.0,

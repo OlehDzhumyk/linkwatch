@@ -1,11 +1,11 @@
 ---
 id: 0470
 title: Time without link counts as not measured, with a coverage line (owner 2026-12-09)
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/w88-0470
 ---
 
 ## Why
@@ -20,12 +20,12 @@ time out; the defect is that no surface shows the coverage. Model: Opus (report 
 ## Done when
 
 - [x] Spec: docs/design/not-measured-time.md (coordinator approval under the 2026-12-10 mandate).
-- [ ] The lab case test fails on the base first (spec section 10 item 3).
-- [ ] Availability excludes no-link, no-result, observer and no-data time; `f_coverage` and `IfaceReport.coverage` per path (spec sections 2 to 4, 6).
-- [ ] Every surface of spec section 5: Markdown, web report and session list, run and daily summary, support pack EN and UK; `locale_en.ts`, `locale_uk.ts`; bindings and `dist`; CHANGELOG.
-- [ ] Golden diff only as spec section 7, explained entry by entry (`Golden-change:`).
+- [x] The lab case test fails on the base first (spec section 10 item 3).
+- [x] Availability excludes no-link, no-result, observer and no-data time; `f_coverage` and `IfaceReport.coverage` per path (spec sections 2 to 4, 6).
+- [x] Every surface of spec section 5: Markdown, web report and session list, run and daily summary, support pack EN and UK; `locale_en.ts`, `locale_uk.ts`; bindings and `dist`; CHANGELOG.
+- [x] Golden diff only as spec section 7, explained entry by entry (`Golden-change:`).
 
 ## How to check
 
 Full CI on the CI host; local golden check; a fixture with a long no-link stretch shows the coverage line.
-Files you own: `crates/lw-core/src/classify.rs`, `crates/lw-core/src/classify/coverage.rs`, `crates/lw-core/src/analyze/{coverage,mod,accs,detect,markdown,limits}.rs`, `crates/lw-core/src/analyze/ingest/record.rs`, `crates/lw-core/src/analyze/stages/iface_report.rs`, `crates/lw-core/src/pack_rules/{faults,limits}.rs`, `crates/lw-run/src/summary.rs`, `crates/lw-run/src/summary/tests.rs`, `crates/lw-model/src/daily_summary.rs`, `crates/lw-session/src/daily.rs`, `crates/lw-web/src/api/{report_types,sessions}.rs`, `crates/lw-support-report/src/{points,facts,i18n}.rs`, `crates/lw-support-report/src/render/tables.rs`, `src/web/ui/src/{report,sessions,locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `testdata/golden/*/snapshot*.json`, `testdata/golden/synthetic-router-reboot/pack-hashes.txt`, `testdata/compat/api-fields.txt`, `testdata/compat/daily-v2-coverage.json`, `crates/lw-session/src/stats.rs` (only if 0429 is on master first), `CHANGELOG.md`, `tasks/0470-no-link-not-measured.md`.
+Files you own: `crates/lw-core/src/classify.rs`, `crates/lw-core/src/classify/coverage.rs`, `crates/lw-core/src/analyze/{coverage,mod,accs,detect,markdown,limits}.rs`, `crates/lw-core/src/analyze/ingest/record.rs`, `crates/lw-core/src/analyze/stages/iface_report.rs`, `crates/lw-core/src/pack_rules/{faults,limits}.rs`, `crates/lw-run/src/summary.rs`, `crates/lw-run/src/summary/tests.rs`, `crates/lw-model/src/daily_summary.rs`, `crates/lw-session/src/daily.rs`, `crates/lw-web/src/api/{report_types,sessions}.rs`, `crates/lw-support-report/src/{points,facts,i18n}.rs`, `crates/lw-support-report/src/render/tables.rs`, `src/web/ui/src/{report,sessions,locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `testdata/golden/*/snapshot*.json`, `testdata/golden/synthetic-router-reboot/pack-hashes.txt`, `testdata/compat/api-fields.txt`, `testdata/compat/daily-v2-coverage.json`, `crates/lw-session/src/stats.rs` (only if 0429 is on master first), `CHANGELOG.md`, `tasks/0470-no-link-not-measured.md`. Also needed by the spec (worker 0470, in the report): `crates/lw-core/src/analyze/{ingest,engine,availability}.rs`, `crates/lw-core/src/pack_rules.rs`, `crates/lw-web/src/api/report.rs`, `crates/lw-support-report/src/render.rs`.

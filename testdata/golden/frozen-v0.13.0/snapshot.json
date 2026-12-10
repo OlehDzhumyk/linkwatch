@@ -215,6 +215,14 @@
       "availability_pct": 96.6667,
       "beacon_loss_total": 0,
       "busy_med": null,
+      "coverage": {
+        "measured_s": 600,
+        "no_data_s": 0,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 0,
+        "span_s": 600
+      },
       "down_s": 20.0,
       "episodes": 1,
       "gw_rtt_med": 1.0,
@@ -258,6 +266,14 @@
       "availability_pct": 94.941,
       "beacon_loss_total": 0,
       "busy_med": null,
+      "coverage": {
+        "measured_s": 593,
+        "no_data_s": 0,
+        "no_link_s": 0,
+        "no_result_s": 0,
+        "observer_s": 7,
+        "span_s": 600
+      },
       "down_s": 30.0,
       "episodes": 2,
       "gw_rtt_med": 3.0,
