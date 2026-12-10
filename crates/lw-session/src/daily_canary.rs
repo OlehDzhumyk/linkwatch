@@ -11,7 +11,7 @@
 use crate::analyze::TrustLevel;
 use crate::model::daily_summary::DailyCanary;
 use crate::model::{DailyRead, DailySummary, Envelope, EventKind, Record, StartReadiness, Stream};
-use crate::readiness::{Mark, Runs};
+use crate::readiness::{Mark, Marks, Runs};
 use chrono::{DateTime, NaiveDate, Utc};
 use lw_core::verdict::canary_health::{self, CanaryHealth, Facts};
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,7 +27,7 @@ use std::sync::{Mutex, PoisonError};
 struct Seen {
     days: BTreeSet<NaiveDate>,
     /// Time order.
-    marks: Vec<(DateTime<Utc>, Mark)>,
+    marks: Marks,
     /// When this folder was last asked for ([`SEEN_SESSIONS_MAX`]).
     used: u64,
 }
@@ -47,7 +47,7 @@ pub(crate) fn forget(dir: &Path) {
 }
 
 /// The run marks of one day file set, time order.
-fn marks_of_day(dir: &Path, day: NaiveDate) -> Vec<(DateTime<Utc>, Mark)> {
+fn marks_of_day(dir: &Path, day: NaiveDate) -> Marks {
     let lines = crate::Capped::open(dir, Stream::Events, None, Some(day));
     lines.take_while(|e| e.ts.date_naive() <= day).filter_map(|e| Mark::of(&e)).collect()
 }
@@ -71,7 +71,7 @@ fn days_to_read(dir: &Path, day: NaiveDate, days: &[NaiveDate]) -> Vec<NaiveDate
 
 /// Keeps the marks of the closed days that were read and gives every mark of `dir` before `day`:
 /// the memo, and the open days of `read`.
-fn remember(dir: &Path, day: NaiveDate, read: Vec<(NaiveDate, Vec<(DateTime<Utc>, Mark)>)>) -> Vec<(DateTime<Utc>, Mark)> {
+fn remember(dir: &Path, day: NaiveDate, read: Vec<(NaiveDate, Marks)>) -> Marks {
     let today = Utc::now().date_naive();
     let mut guard = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
     let seen = guard.1.entry(dir.to_path_buf()).or_default();

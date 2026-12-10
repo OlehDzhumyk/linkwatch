@@ -14,6 +14,9 @@
 use crate::model::{Envelope, EventKind, Record, StartReadiness};
 use chrono::{DateTime, Utc};
 
+/// Run marks in time order: when each was written.
+pub(crate) type Marks = Vec<(DateTime<Utc>, Mark)>;
+
 /// One fact of a run: its start, or a readiness level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mark {
@@ -38,7 +41,7 @@ pub(crate) struct Runs {
     /// The level of the run that holds the first line read, when its `Start` was not read.
     pub(crate) prior: Option<StartReadiness>,
     /// Time order (a stable order: `Readiness` stays after a `Start` of the same second).
-    marks: Vec<(DateTime<Utc>, Mark)>,
+    marks: Marks,
 }
 
 impl Runs {
@@ -50,7 +53,7 @@ impl Runs {
     }
 
     /// Puts `earlier` marks (of days before the marks held now) in front, in time order.
-    pub(crate) fn prepend(&mut self, mut earlier: Vec<(DateTime<Utc>, Mark)>) {
+    pub(crate) fn prepend(&mut self, mut earlier: Marks) {
         earlier.sort_by_key(|(ts, _)| *ts);
         earlier.append(&mut self.marks);
         self.marks = earlier;
@@ -58,13 +61,11 @@ impl Runs {
 
     /// The readiness of the run that holds `at`; `None` when that run has none (unknown).
     pub(crate) fn at(&self, at: DateTime<Utc>) -> Option<StartReadiness> {
-        for (_, m) in self.marks.iter().rev().filter(|(ts, _)| *ts <= at) {
-            match m {
-                Mark::Level(level) => return Some(*level),
-                Mark::Start => return None,
-            }
+        match self.marks.iter().rev().find(|(ts, _)| *ts <= at) {
+            Some((_, Mark::Level(level))) => Some(*level),
+            Some((_, Mark::Start)) => None,
+            None => self.prior,
         }
-        self.prior
     }
 }
 
