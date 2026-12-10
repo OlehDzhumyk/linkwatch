@@ -1,11 +1,11 @@
 ---
 id: 0431
 title: Evidence levels basic, diagnose, deep
-status: todo
+status: done
 priority: p1
 size: m
 depends: 0423
-branch:
+branch: t3/w73-0431
 ---
 
 ## Why
@@ -28,3 +28,32 @@ for a limited time. Model: Opus (unit drop-in, time limit). Kind: feature.
 ## How to check
 
 Full CI on the CI host; security review of the drop-in.
+
+## Decisions
+
+- Spec: docs/design/evidence-levels.md (owner approved). Only `crates/lw-config/src/evidence.rs`
+  maps a level to its sources (`Sources` trait: an inherent impl on `lw_model::EvidenceLevel` is
+  not allowed in lw-config by the orphan rule).
+- `why = config` exists in the event but the run does not write it now: the config key changes
+  only with a restart, and a restart writes `start`.
+- `check` reads the last `evidence_level` event of the running session (a session with a heartbeat
+  in the last 60 s, or 3 heartbeat periods, and no summary). New line: key changed, service not
+  restarted gives `WARN ... diagnose: set, not met (linkwatch not restarted)` with the restart
+  command. No event yet gives `INFO ... not recorded yet`.
+- `linkwatch level diagnose|basic` refuses a config with an inline table, dotted key, two
+  `[evidence]` tables, or `[evidence]` without a `level` line: it does not guess.
+- A `deep` request on low disk is deleted without an event when the level does not change.
+- `level basic|diagnose --hours N` ignores `--hours`.
+- Files outside the brief list (each needed to compile): `src/main.rs` (`enum Cmd` is there, not
+  in `src/cli/mod.rs`), `crates/lw-config/Cargo.toml` and `Cargo.lock` (chrono, serde_json),
+  `crates/lw-store/src/compat_tests.rs` (the new variant), `crates/lw-run/src/tests/fs_network_facts.rs`
+  and `crates/lw-run/src/tick/hop.rs` (the new `Ctx` field).
+- `crates/lw-model/src/model.rs` was at the 500-line limit: two blank lines removed and two `use`
+  lines merged, so the change there is not only added lines.
+- The web UI part is done (System tab, EN and UK, dist), although one brief line said "No dist":
+  the later brief line and the owned-file list ask for it. A UI review by the owner is still open.
+
+## Follow-ups
+
+- The `deep` packet trace waits for task 0226.
+- UI: owner review of the System tab level section (layout and texts).

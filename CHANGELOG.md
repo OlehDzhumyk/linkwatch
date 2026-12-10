@@ -5,6 +5,12 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Evidence levels (task 0431):** `[evidence] level = "basic" | "diagnose"` and the command
+  `linkwatch level` (`diagnose` writes the key and a unit drop-in for the journal group; `deep
+  --hours N`, 1 to 72, sets more Wi-Fi, survey and host samples for a limited time without a new
+  session). A new event `evidence_level` records the level and each change; `check` shows a level
+  that is set but not met (never FAIL); `GET/POST /api/level` and the System tab (EN, UK) show the
+  commands, and the owner sets and ends `deep`.
 - **Canary health mark, part A (task 0435):** one pure rule `verdict::canary_health` says whether
   the measuring host could be trusted: readiness at the start was not `NO-GO`, no host stall, no
   host alert from 30 s before to 15 s after (the analyzer's near window), and for a report Observer
