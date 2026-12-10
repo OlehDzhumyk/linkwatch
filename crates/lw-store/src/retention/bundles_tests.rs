@@ -202,11 +202,11 @@ fn size_rows() -> Vec<Row> {
 fn written_rows() -> Vec<Row> {
     vec![
         Row {
-            days: vec![day("live", TODAY, 40)],
-            over: Some(80),
+            // The bundles (60) stay under the share cap (100 %); the total (110) is over the budget.
+            days: vec![day("live", TODAY, 50)],
             ..base(
                 "budget: a bundle with onset 2 days ago, written today or yesterday, stays (review 0326 r3 f3)",
-                Retention { bundle_share_pct: 100, ..budget(10) },
+                Retention { bundle_share_pct: 100, ..budget(100) },
                 vec![
                     written(bundle("u2", 2, 20, false, false), 0),
                     written(bundle("r9", 9, 20, true, false), 1),
