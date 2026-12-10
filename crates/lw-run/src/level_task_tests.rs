@@ -180,3 +180,22 @@ async fn the_run_tasks_follow_deep_and_basic_starts_no_journal_task() {
         assert_eq!(crate::session_run::journal_wanted(&cfg), want, "{level:?}");
     }
 }
+
+/// A new request written while the run reads (here: during the disk check).
+fn writes_a_new_request(dir: &Path) -> Option<u64> {
+    std::fs::write(runtime_path(dir), format!("{} ", deep_text(1, 7200))).unwrap();
+    Some(u64::MAX)
+}
+
+/// Review r1 f6: the run deletes only the file it read; a request written after the read stays,
+/// and the next read starts it.
+#[test]
+fn the_run_keeps_a_request_written_after_its_read() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(runtime_path(dir.path()), deep_text(1, -60)).unwrap();
+    let mut task = LevelTask::new(EvidenceLevel::Basic);
+    let _ = task.poll(&io(dir.path(), true, writes_a_new_request), at(0), 0);
+    assert!(runtime_path(dir.path()).exists(), "the new request stays");
+    let (e, _) = task.poll(&io(dir.path(), true, plenty), at(10), 10).unwrap();
+    assert_eq!((e.level, e.why), (EvidenceLevel::Deep, LevelWhy::RuntimeSet));
+}
