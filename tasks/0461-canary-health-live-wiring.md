@@ -1,11 +1,11 @@
 ---
 id: 0461
 title: 0435b: canary health live wiring (readiness event from main.rs, tick health input, LiveSnapshot and AlertEntry field)
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0435, 0228, 0457
-branch:
+branch: t3/w76-0461
 ---
 
 ## Why
@@ -28,3 +28,40 @@ Full CI on the CI host; local golden check (coordinator).
 - f6: retention can delete day 1 of a run longer than the retention age; a day rebuilt after a restart then gets "unknown" (never a false healthy). Carry the readiness in the previous daily summary or in the session meta.
 - f7: the global SEEN memo in `crates/lw-session/src/daily_canary.rs` holds its lock during file reads and never drops entries.
 - f8: UK reason `observer_polluted` repeats "в цьому сеансі" in one line.
+
+## Decisions (0461 backend, worker w76)
+
+- Readiness reaches the run as `RunOpts::readiness`, a `watch::Receiver<Option<StartReadiness>>`
+  (`ReadinessFeed`): the start check runs beside the run and ends seconds after the start
+  (`cli/start_check.rs`, task 0419), so a plain value at start does not exist. Each finished check
+  (also the repeat of task 0449 and one that a person asks for) writes one `Readiness` event; the
+  level of the run at a time is the newest event of that run (`lw-session/src/readiness.rs`).
+- A run with a `Start` and no `Readiness` after it is "unknown", not the level of the run before
+  (a check that timed out after a restart). Before the first `Start` that was read, the level that
+  the newest earlier daily summary carries holds (f6, `DailySummary.readiness`, add-only, no step
+  of `DAILY_SCHEMA_VERSION`; older v2 files have no field: unknown).
+- The live mark of the alert: readiness, host alerts from 30 s before the start of the bad run to
+  now, and the stall of the alert gate (the proof gate of task 0371 decides when a stall stops
+  counting). The mark of the Now view: the same facts for the tick alone. The facts come from the
+  live state (`LiveSnapshot::readiness`, the recent events): no file read in the tick.
+- The alert of a host stall keeps its own words (they name the host, not the network) and adds
+  the canary line; every other not-healthy alert has the canary words of task 0435.
+- The API mark is `DailyCanary` (`healthy`, `reason`; `null` is unknown), the stored form that the
+  daily summary and the bundle already use. `CanaryMark` of the report is in `lw-web` and cannot
+  be used by `lw-live`.
+- f7: the memo reads day files outside its lock, drops folders that are gone and keeps at most 4
+  sessions (the least recently asked goes).
+
+## 0461 UI (open, after the backend branch merges)
+
+- The Now view line of the mark (`StatusResponse.canary`), EN and UK; the alert list shows
+  `AlertEntry.canary`.
+- f8: UK `observer_polluted` repeats "в цьому сеансі" in one line.
+- `dist`.
+
+## 0461 open backend items (blocked: files outside the w76 list)
+
+- `src/cli/start_check.rs`: give the level of each finished check out (a `watch::Sender`), so
+  `src/main.rs` can pass `RunOpts::readiness`. Until then production writes no readiness.
+- `crates/lw-session/src/acc.rs`: a `Runs` scan next to `Kept`, so `load`, `LiveSession` and the
+  web all fill `Report.readiness` (one place; `lib.rs::load` alone would make the surfaces differ).
