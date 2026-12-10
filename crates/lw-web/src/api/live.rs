@@ -5,7 +5,9 @@ use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_
 use crate::agg::severity;
 use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
 use crate::model::daily_summary::DailyCanary;
-use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
+use crate::model::{
+    Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, Sample, ScanReport, SpeedResult, Stream, Verdict,
+};
 use crate::session::Capped;
 use crate::store::read;
 use crate::{AppState, FirstRun, Role};
@@ -131,6 +133,12 @@ pub(crate) struct ScanEntry<'a> {
 pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): axum::Extension<Role>) -> Response {
     let has_site = st.site.is_some();
     st.live.read(|snap| {
+        // Task 0462: a guest gets the last sample of a path without the IPv6 addresses.
+        let seen: BTreeMap<&str, Sample> = snap
+            .ifaces
+            .iter()
+            .filter_map(|(n, i)| i.last.as_ref().and_then(|s| super::guest_view::sample_for(s, role)).map(|s| (n.as_str(), s)))
+            .collect();
         json_body(&StatusResponse {
             now: Utc::now(),
             session: snap.session.as_ref().map(|m| StatusSession {
@@ -152,7 +160,15 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
             verdict_since: snap.verdict_since,
             router_not_excluded: snap.router_not_excluded(),
             host_stalled: snap.host_stall_caveat(),
-            ifaces: snap.ifaces.iter().map(|(name, i)| (name.as_str(), i.status())).collect(),
+            ifaces: snap
+                .ifaces
+                .iter()
+                .map(|(name, i)| {
+                    let mut status = i.status();
+                    status.last = seen.get(name.as_str()).or(status.last);
+                    (name.as_str(), status)
+                })
+                .collect(),
             dropped_records: snap.dropped_records,
             isp_hop: snap.isp_hop,
             events_count: snap.events.len(),

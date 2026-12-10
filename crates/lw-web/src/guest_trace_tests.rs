@@ -1,5 +1,6 @@
 //! Task 0483 f1: a view-only guest reads `path_trace` events without hop addresses, in the live
 //! events, the events of a session and the live feed; the owner reads them with the addresses.
+//! Task 0462: a guest reads no IPv6 address of the host.
 
 use super::guest_tests::{cookie, get, guest, start_with};
 use super::test_util::{AUTH, meta_at};
@@ -90,4 +91,33 @@ async fn a_guest_gets_path_trace_events_without_hop_addresses_and_the_owner_with
     assert!(owner.contains(HOP), "{owner}");
     let seen = first_live_data(addr, &gc, &live).await;
     assert!(!seen.contains(HOP) && seen.contains("isp_hop"), "{seen}");
+}
+
+/// Task 0462: a guest gets no IPv6 address of the host or of its IPv6 gateway, in `/api/status`
+/// (the last sample of a path) and in the live events (a `link_change`); the owner gets them.
+#[tokio::test]
+async fn a_guest_gets_no_ipv6_address_of_the_host() {
+    use crate::model::{IfaceRole, Link6, LinkState};
+    const V6: &str = "2001:db8:5::10";
+    const GW6: &str = "fe80::1";
+    let dir = tempfile::tempdir().unwrap();
+    past_session(dir.path());
+    let mut s = crate::demo::sample("wlo1", IfaceRole::Wifi);
+    s.link.v6 = Link6 { ipv6: Some(V6.parse().unwrap()), ipv6_dad_failed: false, gateway6: Some(GW6.parse().unwrap()) };
+    let change = EventKind::LinkChange { iface: "wlo1".into(), from: LinkState::default(), to: s.link.clone() };
+    let env = Envelope { v: 1, run: "r".into(), seq: 3, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(change) };
+    let live = Live::new();
+    live.update(|st| {
+        st.events.push_back(env);
+        st.ifaces.insert("wlo1".into(), crate::live::IfaceLive { last: Some(s.clone()), ..Default::default() });
+    });
+    let (addr, _) = start_with(dir.path(), false, live.clone()).await;
+    let gc = cookie(&guest(addr, "guest-p4xz").await);
+    for target in ["/api/status", "/api/events"] {
+        let (c, owner) = get(addr, target, AUTH).await;
+        assert!(c == 200 && owner.contains(V6) && owner.contains(GW6), "{target}: the owner keeps them: {owner}");
+        let (c, seen) = get(addr, target, &gc).await;
+        assert_eq!(c, 200, "{target}: {seen}");
+        assert!(seen.contains("wlo1") && !seen.contains(V6) && !seen.contains(GW6), "{target}: a guest got an IPv6 address: {seen}");
+    }
 }
