@@ -24,6 +24,7 @@ fn outage(day: NaiveDate, secs: i64, canary: Option<DailyCanary>) -> DailyOutage
         cut_at_start: false,
         cut_at_end: false,
         canary,
+        blinds: Vec::new(),
     }
 }
 

@@ -22,8 +22,10 @@ pub mod limits {
 /// The codes this rule adds to the advisor (the physical steps keep their `check` codes).
 pub const CODES: [&str; 2] = ["escalate_diagnose", "escalate_deep"];
 
-/// One step of the ladder, in ladder order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// One step of the ladder, in ladder order. The web API names it in snake_case.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, rename = "EscalateStep"))]
+#[serde(rename_all = "snake_case")]
 pub enum Step {
     /// Add a monitored Ethernet path (free, physical; code `no_wired_path`).
     CablePath,

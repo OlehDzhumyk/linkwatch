@@ -22,6 +22,19 @@ texts! {
     READY_EVIDENCE: "{detail} (threshold: {threshold})" => "{detail} (поріг: {threshold})";
     READY_NO_FIX: "see docs/ADVISOR.md" => "див. docs/ADVISOR.md";
 
+    /// Task 0432: the item of the escalation rule (`readiness/escalate.rs`). `{blind}` is the code of the blind.
+    ESC_NAME: "after incidents" => "після інцидентів";
+    ESC_DETAIL: "{n} incidents in {days} days ended inconclusive, hidden by {blind}: {starts}"
+        => "інцидентів за {days} днів, які не вдалося віднести до причини: {n}; їх приховала умова {blind}: {starts}";
+    ESC_FIX_POWER_SAVE: "turn Wi-Fi power save off: sudo iw dev <iface> set power_save off (or NetworkManager wifi.powersave = 2)"
+        => "вимкніть енергозбереження Wi-Fi: sudo iw dev <iface> set power_save off (або в NetworkManager wifi.powersave = 2)";
+    ESC_FIX_DIAGNOSE: "raise the evidence level: sudo linkwatch level diagnose, then restart the service"
+        => "підвищте рівень доказів: sudo linkwatch level diagnose, потім перезапустіть службу";
+    ESC_FIX_DEEP: "set the evidence level deep for 48 h: sudo linkwatch level deep --hours 48"
+        => "увімкніть рівень доказів deep на 48 год: sudo linkwatch level deep --hours 48";
+    ESC_FIX_PACK: "deep did not remove the blind: measure from a second point, or send the support pack to the router admin"
+        => "deep не прибрав цю умову: виміряйте з другої точки або надішліть пакет підтримки адміністраторові роутера";
+
     CAL_JITTER_DETAIL: "p99 {p99} ms, max {max} ms over {s} s" => "p99 {p99} мс, макс. {max} мс за {s} с";
     CAL_JITTER_FIX: "the host is busy; idle RTT below includes host delay" => "хост зайнятий; RTT у спокої нижче містить затримку хоста";
     CAL_GATEWAY_NAME: "gateway" => "шлюз";

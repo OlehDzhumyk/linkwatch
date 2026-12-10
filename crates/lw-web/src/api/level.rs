@@ -39,6 +39,8 @@ pub(crate) struct LevelResponse {
     /// This client may set and end `deep` (the owner).
     pub can_set: bool,
     pub access: ControlAccess,
+    /// The next step after blinded incidents (task 0432), the item of `check` and the run. None: none due.
+    pub escalation: Option<super::escalate::EscalationView>,
 }
 
 /// `POST /api/level`: `{"hours": N}` sets `deep` for N hours, `{"off": true}` ends it.
@@ -60,13 +62,14 @@ fn refused(st: &AppState, role: Role) -> Option<ControlOff> {
 
 async fn response(st: &AppState, role: Role) -> ApiResult {
     let data_dir = st.data_dir.clone();
-    let session = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()));
-    let (last, text) = blocking(st, move || {
-        let last = session.and_then(|id| level_task::last_level_event(&data_dir.join(id)));
-        (last, level_task::read_runtime(&data_dir))
+    let session = st.live.read(|s| s.session.as_ref().map(|m| (m.session.clone(), m.config.clone())));
+    let now = Utc::now();
+    let (last, text, escalation) = blocking(st, move || {
+        let last = session.as_ref().and_then(|(id, _)| level_task::last_level_event(&data_dir.join(id)));
+        let escalation = super::escalate::item(session.as_ref().map(|(_, c)| c), &data_dir, now);
+        (last, level_task::read_runtime(&data_dir), escalation)
     })
     .await?;
-    let now = Utc::now();
     let asked_until = match level_task::effective_level(EvidenceLevel::Basic, text.as_deref(), now) {
         (EvidenceLevel::Deep, until) => until,
         _ => None,
@@ -84,6 +87,7 @@ async fn response(st: &AppState, role: Role) -> ApiResult {
         max_hours: level_limits::DEEP_MAX_HOURS,
         can_set: refused(st, role).is_none(),
         access: control_access(st, role),
+        escalation,
     }))
 }
 

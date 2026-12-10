@@ -145,4 +145,15 @@ mod tests {
         }
         assert!(rule("no_live_path").is_some_and(|r| r.blocking));
     }
+
+    /// Task 0432: `[advisor] accept` takes the two codes of the escalation rule.
+    #[test]
+    fn the_escalation_codes_can_be_accepted() {
+        for code in ["escalate_diagnose", "escalate_deep"] {
+            assert!(is_acceptable(code), "{code}");
+        }
+        let cfg = crate::Config::from_toml("[advisor]\naccept = [\"escalate_diagnose\"]\n").expect("parse");
+        cfg.validate().expect("an accepted escalation code is valid");
+        assert_eq!(cfg.advisor.accept, ["escalate_diagnose"]);
+    }
 }

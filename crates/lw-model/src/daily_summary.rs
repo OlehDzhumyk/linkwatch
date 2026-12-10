@@ -22,6 +22,15 @@ pub const DAILY_OUTAGES_MAX: usize = 50;
 /// The most hours in `worst_hours` (ADR 0013 D6 rule 3).
 pub const DAILY_WORST_HOURS: usize = 3;
 
+/// The folder of the daily summaries in a session folder.
+pub const DAILY_DIR: &str = "daily";
+
+/// The file of the summary of `day` in the session folder `dir`: the writer (lw-session) and the
+/// readers that cannot load a session (the escalation input of lw-run, task 0432) use this one path.
+pub fn daily_file(dir: &std::path::Path, day: NaiveDate) -> std::path::PathBuf {
+    dir.join(DAILY_DIR).join(format!("{}.json", day.format("%Y%m%d")))
+}
+
 /// One UTC day of one session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DailySummary {
@@ -98,6 +107,11 @@ pub struct DailyOutage {
     /// start of the run is not recorded: a reader says "canary health unknown", never healthy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canary: Option<DailyCanary>,
+    /// The blinds of the episode that names the incident (task 0432): the snake_case names of
+    /// `analyze::attribution::BlindCause`, each once. Empty in an older file and when nothing
+    /// blinded the incident. A reader keeps a name that it does not know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blinds: Vec<String>,
 }
 
 /// The canary health mark of one outage; also the live mark of the Now view and of an outage
@@ -175,6 +189,9 @@ mod tests {
     const FROZEN_V1: &str = include_str!("../../../testdata/compat/daily-v1.json");
     const FROZEN_V2: &str = include_str!("../../../testdata/compat/daily-v2.json");
     const FROZEN_V2_COVERAGE: &str = include_str!("../../../testdata/compat/daily-v2-coverage.json");
+    /// The fixture of task 0432 too (`escalate_input`, `check`, the web): 3 inconclusive incidents
+    /// that a busy channel blinded.
+    const FROZEN_V2_BLINDS: &str = include_str!("../../../testdata/compat/escalate/20260301-120000/daily/20260302.json");
 
     #[test]
     fn a_frozen_v1_file_loads_and_a_newer_one_is_skipped() {
@@ -203,6 +220,24 @@ mod tests {
         let bad = DailyCanary { healthy: false, reason: Some("host_alert".into()) };
         assert_eq!(marks, vec![Some(DailyCanary { healthy: true, reason: None }), Some(bad), None]);
         // A v2 file read back by this build writes the same marks.
+        let json = serde_json::to_string(&s).unwrap();
+        assert_eq!(DailySummary::from_json(json.as_bytes()), DailyRead::Read(s));
+    }
+
+    /// Task 0432: `blinds` is additive. A file without it (every file before it) loads with none;
+    /// the frozen file with it keeps its names, also one this build does not know.
+    #[test]
+    fn the_blinds_of_an_outage_are_optional_in_v2() {
+        let DailyRead::Read(old) = DailySummary::from_json(FROZEN_V2.as_bytes()) else { panic!("v2") };
+        assert!(old.outages.iter().all(|o| o.blinds.is_empty()), "an older file has no blinds");
+        assert!(!serde_json::to_string(&old).unwrap().contains("blinds"), "no blind stays absent");
+        let DailyRead::Read(s) = DailySummary::from_json(FROZEN_V2_BLINDS.as_bytes()) else { panic!("v2 with blinds") };
+        assert_eq!(s.v, 2, "no version step");
+        let blinds: Vec<Vec<&str>> = s.outages.iter().map(|o| o.blinds.iter().map(String::as_str).collect()).collect();
+        assert_eq!(blinds, [["busy_channel"]; 3]);
+        let newer = FROZEN_V2_BLINDS.replacen("\"busy_channel\"", "\"a_later_blind\"", 1);
+        let DailyRead::Read(n) = DailySummary::from_json(newer.as_bytes()) else { panic!("an unknown blind name") };
+        assert_eq!(n.outages[0].blinds, ["a_later_blind"]);
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(DailySummary::from_json(json.as_bytes()), DailyRead::Read(s));
     }

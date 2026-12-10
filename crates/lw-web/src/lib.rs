@@ -59,6 +59,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("chart_draw.js", include_str!("../../../src/web/ui/dist/chart_draw.js")),
     ("client.js", include_str!("../../../src/web/ui/dist/client.js")),
     ("dom.js", include_str!("../../../src/web/ui/dist/dom.js")),
+    ("escalate.js", include_str!("../../../src/web/ui/dist/escalate.js")), // task 0432
     ("events.js", include_str!("../../../src/web/ui/dist/events.js")),
     ("evidence.js", include_str!("../../../src/web/ui/dist/evidence.js")),
     ("first_run.js", include_str!("../../../src/web/ui/dist/first_run.js")),

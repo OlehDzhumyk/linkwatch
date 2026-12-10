@@ -104,6 +104,7 @@ pub async fn check_lines(cfg: &Config) -> Vec<Line> {
     out.extend(web_guests::guests_file(cfg, &guests));
     out.extend(preflight_local::web_port(cfg, cfg.web.resolve(&file).listen));
     out.push(evidence_level::item_now(cfg)); // task 0431
+    out.extend(readiness::escalate::line_now(cfg)); // task 0432: after incidents
     if let Some(gw) = scan.first_gw {
         preflight_router::router_checks(cfg, gw, &mut out).await;
     }

@@ -1437,3 +1437,16 @@ SupportMark.at
 SupportMark.line
 SupportMark.note
 SupportPack.marks
+EscalateStep
+EscalateStep = "cable_path"
+EscalateStep = "deep"
+EscalateStep = "diagnose"
+EscalateStep = "power_save_off"
+EscalateStep = "send_pack"
+EscalationView
+EscalationView.blind
+EscalationView.code
+EscalationView.days
+EscalationView.incidents
+EscalationView.step
+LevelResponse.escalation
