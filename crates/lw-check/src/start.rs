@@ -1,7 +1,7 @@
 //! The check that the running service makes at its start (task 0419, docs/design/first-run.md
 //! §2.1): the items of `check`, without what would disturb the run or does not apply to it.
 
-use crate::{Item, check, web_token};
+use crate::{Item, Line, check, web_token};
 use lw_config::{Config, credentials};
 use std::path::Path;
 
@@ -27,7 +27,7 @@ pub async fn check_at_start(cfg: &Config) -> Vec<Item> {
     web_off.web.enabled = false;
     let mut items = IN_SERVICE.scope((), check(&web_off)).await;
     let path = Path::new(credentials::CREDENTIALS_PATH);
-    put_token_line(&mut items, web_token::token_file(cfg, &credentials::read(path), path));
+    put_token_line(&mut items, web_token::token_file(cfg, &credentials::read(path), path).map(Line::into_item));
     items
 }
 
@@ -90,8 +90,8 @@ mod tests {
         let path = dir.0.join("web-credentials.toml");
         let bad = format!("version = 1\n[[credential]]\nname = \"owner\"\nkind = \"{SECRET}\"\nsecret = \"{SECRET}\"\ncreated = \"x\"\n");
         credentials::write_atomic(&path, &bad, None).unwrap();
-        let line = || web_token::token_file(&cfg, &credentials::read(&path), &path);
-        let named = |n: &str| crate::item(Level::Ok, n, "", None);
+        let line = || web_token::token_file(&cfg, &credentials::read(&path), &path).map(Line::into_item);
+        let named = |n: &str| crate::plain(Level::Ok, n, "", None).into_item();
         // (the lines of `check` with the web off) -> the lines of the start check
         let rows: [(&[&str], &[&str]); 3] = [
             (&["clock", "gateway ports"], &["clock", "web token", "gateway ports"]),

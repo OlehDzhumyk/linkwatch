@@ -3,6 +3,8 @@
 
 use super::deep::quantile;
 use super::{Item, Level, item};
+use crate::text::net::JITTER_NAME;
+use crate::text::report as t;
 use lw_model::{IfaceRole, as_v4};
 use lw_sense::{link, probe};
 use std::net::{IpAddr, Ipv4Addr};
@@ -102,29 +104,20 @@ pub async fn calibrate(ifaces: &[(String, IfaceRole)], gateway: Option<IpAddr>, 
     Calibration { at, seconds: dur.as_secs(), timer_p99_ms, timer_max_ms, ifaces, ipv6_gateway_dropped }
 }
 
-/// The warning when `[targets] gateway` is IPv6. It names no address (ADR 0012, task 0228).
-const IPV6_GATEWAY_DROPPED: &str = "the configured gateway is IPv6; calibrate pings IPv4 only and used the IPv4 gateway of each interface";
-
 /// Check-style lines for a calibration result.
 pub fn calibration_items(c: &Calibration) -> Vec<Item> {
     let mut out = Vec::new();
-    let t = if c.timer_p99_ms >= 5.0 { Level::Warn } else { Level::Ok };
-    out.push(
-        item(
-            t,
-            "timer jitter",
-            format!("p99 {:.1} ms, max {:.1} ms over {} s", c.timer_p99_ms, c.timer_max_ms, c.seconds),
-            (t != Level::Ok).then_some("the host is busy; idle RTT below includes host delay"),
-        )
-        .code("timer_jitter"),
-    );
+    let lvl = if c.timer_p99_ms >= 5.0 { Level::Warn } else { Level::Ok };
+    let detail =
+        t::CAL_JITTER_DETAIL.arg("p99", format!("{:.1}", c.timer_p99_ms)).arg("max", format!("{:.1}", c.timer_max_ms)).arg("s", c.seconds);
+    out.push(item(lvl, JITTER_NAME.p(), detail, (lvl != Level::Ok).then(|| t::CAL_JITTER_FIX.p())).code("timer_jitter"));
     if c.ipv6_gateway_dropped {
-        out.push(item(Level::Warn, "gateway", IPV6_GATEWAY_DROPPED, None));
+        out.push(item(Level::Warn, t::CAL_GATEWAY_NAME.p(), t::CAL_IPV6.p(), None));
     }
     for b in &c.ifaces {
-        let name = format!("baseline {}", b.iface);
+        let name = t::CAL_BASELINE_NAME.arg("iface", &b.iface);
         let Some(gw) = b.gateway else {
-            out.push(item(Level::Warn, name, "no carrier, address or gateway: not measured", None));
+            out.push(item(Level::Warn, name, t::CAL_NOT_MEASURED.p(), None));
             continue;
         };
         let loss = b.lost as f64 * 100.0 / b.sent.max(1) as f64;
@@ -133,22 +126,18 @@ pub fn calibration_items(c: &Calibration) -> Vec<Item> {
         let p99 = b.gw_rtt_p99_ms.unwrap_or(f64::INFINITY);
         let bad = loss > 1.0 || p99 > limit || b.nic_errors > 0;
         let f = |v: Option<f64>| v.map_or("-".into(), |v| format!("{v:.1}"));
-        out.push(item(
-            if bad { Level::Warn } else { Level::Ok },
-            name,
-            format!(
-                "{gw}: p50 {} p95 {} p99 {} ms, loss {loss:.1}% ({}/{}), nic errors {}",
-                f(b.gw_rtt_p50_ms),
-                f(b.gw_rtt_p95_ms),
-                f(b.gw_rtt_p99_ms),
-                b.lost,
-                b.sent,
-                b.nic_errors
-            ),
-            bad.then_some("the idle path is already noisy: later RTT spikes below this level are normal for this device and place"),
-        ));
+        let detail = t::CAL_BASELINE
+            .arg("gw", gw)
+            .arg("p50", f(b.gw_rtt_p50_ms))
+            .arg("p95", f(b.gw_rtt_p95_ms))
+            .arg("p99", f(b.gw_rtt_p99_ms))
+            .arg("loss", format!("{loss:.1}"))
+            .arg("lost", b.lost)
+            .arg("sent", b.sent)
+            .arg("nic", b.nic_errors);
+        out.push(item(if bad { Level::Warn } else { Level::Ok }, name, detail, bad.then(|| t::CAL_BASELINE_FIX.p())));
     }
-    out
+    crate::line::items(out)
 }
 
 #[cfg(test)]
@@ -166,7 +155,7 @@ mod tests {
             ifaces: vec![],
             ipv6_gateway_dropped: dropped,
         };
-        let warned = |c: &Calibration| calibration_items(c).iter().any(|i| i.level == Level::Warn && i.detail == IPV6_GATEWAY_DROPPED);
+        let warned = |c: &Calibration| calibration_items(c).iter().any(|i| i.level == Level::Warn && i.detail == t::CAL_IPV6.en);
         assert!(warned(&c(true)));
         assert!(!warned(&c(false)));
     }
