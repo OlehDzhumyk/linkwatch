@@ -19,7 +19,7 @@ changes the report and API JSON: owner yes first.
 ## Done when
 
 - [x] Owner decision: add the text fields (format addition) or keep the UI copy with a parity test.
-- [ ] If fields: the UI shows them and `printedDbm` is deleted; ts-rs bindings; golden entries explained.
+- [x] If fields: not chosen (decision: keep the UI copy), so nothing to do. (Was: the UI shows them and `printedDbm` is deleted; ts-rs bindings; golden entries explained.)
 - [x] If the copy stays: one parity test runs both rules on the same values (-74.5, -72.5, -74.6, -75.0).
 
 ## How to check
