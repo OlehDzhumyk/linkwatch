@@ -125,7 +125,8 @@ impl VerdictTrack {
     /// Reads the facts of the canary health mark from the live state, before [`VerdictTrack::step`]
     /// at `at`: the readiness, and the host alerts from [`HOST_NEAR_BEFORE_S`] before the start of
     /// the bad run (the start of the outage of the alert) or before `at` when no run is bad. The
-    /// events of the live state are in time order; the look stops at the first older one.
+    /// look reads the whole ring (memory, once per tick): an NTP step back puts newer events
+    /// before older times, so a stop at the first older one could miss an alert (task 0481 f3).
     pub(super) fn read_canary(&mut self, live: &Live, at: Time) {
         let from = if self.bad_since.is_some() { self.outage_since().min(at) } else { at };
         let from = from - chrono::Duration::seconds(HOST_NEAR_BEFORE_S);
@@ -134,9 +135,7 @@ impl VerdictTrack {
             host_alerts: s
                 .events
                 .iter()
-                .rev()
-                .take_while(|e| e.ts >= from)
-                .filter(|e| matches!(e.rec, Record::Event(EventKind::HostAlert { .. })))
+                .filter(|e| e.ts >= from && matches!(e.rec, Record::Event(EventKind::HostAlert { .. })))
                 .map(|e| e.ts)
                 .collect(),
         });
