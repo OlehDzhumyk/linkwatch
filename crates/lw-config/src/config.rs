@@ -115,6 +115,7 @@ pub struct Intervals {
     /// Active scan of neighbouring networks. 0 = off. Needs CAP_NET_ADMIN to trigger;
     /// without it only cached results are read.
     pub scan_s: u64,
+    /// Seconds between heartbeat records (1..=60). The systemd watchdog has its own 5 s feed.
     pub heartbeat_s: u64,
     pub isp_rediscover_s: u64,
     /// Host health sampling interval in seconds (0 = off).

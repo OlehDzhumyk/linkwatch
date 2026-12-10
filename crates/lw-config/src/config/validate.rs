@@ -71,7 +71,7 @@ impl Config {
             anyhow::ensure!(v <= DAY_S, "intervals.{name} must be <= {DAY_S}");
         }
         anyhow::ensure!(iv.lan_s == 0 || iv.lan_s >= 60, "intervals.lan_s must be 0 (off) or >= 60");
-        anyhow::ensure!((1..=60).contains(&iv.heartbeat_s), "intervals.heartbeat_s must be 1..=60 (the systemd watchdog is fed with it)");
+        anyhow::ensure!((1..=60).contains(&iv.heartbeat_s), "intervals.heartbeat_s must be 1..=60");
         Ok(())
     }
 

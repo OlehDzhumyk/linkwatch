@@ -89,27 +89,55 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
     }
 }
 
+/// Thresholds of the watchdog feed, each with its reason.
+pub(super) mod limits {
+    use std::time::Duration;
+
+    /// How often the systemd watchdog is fed, apart from `heartbeat_s` (task 0497 f1). The unit has
+    /// `WatchdogSec=30` (deploy/linkwatch.service): a third of it, so one late feed does not restart
+    /// a healthy monitor. `heartbeat_s` may be 60, so it cannot be the feed period.
+    pub const WATCHDOG_FEED_EVERY: Duration = Duration::from_secs(5);
+    /// The tick loop is hung after this long without a tick: the watchdog is no longer fed, and
+    /// systemd restarts the monitor once `WatchdogSec` (30 s) more has passed.
+    pub const TICK_STALL_NS: u64 = 15_000_000_000;
+}
+
+/// Writes a heartbeat record every `heartbeat_s` and feeds the systemd watchdog every
+/// [`limits::WATCHDOG_FEED_EVERY`], only while the tick loop and the store writer are alive.
 pub(super) async fn heartbeat_loop(ctx: Ctx) -> anyhow::Result<()> {
+    use tokio::time::Instant;
     let mut rx = ctx.shutdown.clone();
     let every = Duration::from_secs(ctx.cfg.intervals.heartbeat_s.max(1));
+    let (mut next_beat, mut next_feed) = (Instant::now(), Instant::now());
     loop {
-        let up = mono_ns().saturating_sub(ctx.started_mono) as f64 / 1e9;
-        ctx.store.send(Record::Heartbeat { uptime_s: up });
-        // Feed the systemd watchdog only while the probe loop is alive.
-        let since_tick = mono_ns().saturating_sub(ctx.last_tick_mono.load(Ordering::Relaxed));
-        if !ctx.store.writer_alive() {
-            error!("store writer stopped; not feeding watchdog so systemd restarts the monitor");
-        } else if since_tick < 15_000_000_000 {
-            #[cfg(test)]
-            fs_e02_watchdog::fed();
-            #[cfg(not(test))]
-            let _ = sd_notify::notify(&[sd_notify::NotifyState::Watchdog]);
-        } else {
-            warn!(secs = since_tick / 1_000_000_000, "probe loop stalled; not feeding watchdog");
+        let now = Instant::now();
+        if now >= next_beat {
+            let up = mono_ns().saturating_sub(ctx.started_mono) as f64 / 1e9;
+            ctx.store.send(Record::Heartbeat { uptime_s: up });
+            next_beat = now + every;
         }
-        if sleep_or_stop(&mut rx, every).await {
+        if now >= next_feed {
+            feed_watchdog(&ctx);
+            next_feed = now + limits::WATCHDOG_FEED_EVERY;
+        }
+        if sleep_or_stop(&mut rx, next_beat.min(next_feed).saturating_duration_since(Instant::now())).await {
             return Ok(());
         }
+    }
+}
+
+/// Feeds the systemd watchdog only while the probe loop and the store writer are alive.
+fn feed_watchdog(ctx: &Ctx) {
+    let since_tick = mono_ns().saturating_sub(ctx.last_tick_mono.load(Ordering::Relaxed));
+    if !ctx.store.writer_alive() {
+        error!("store writer stopped; not feeding watchdog so systemd restarts the monitor");
+    } else if since_tick < limits::TICK_STALL_NS {
+        #[cfg(test)]
+        fs_e02_watchdog::fed();
+        #[cfg(not(test))]
+        let _ = sd_notify::notify(&[sd_notify::NotifyState::Watchdog]);
+    } else {
+        warn!(secs = since_tick / 1_000_000_000, "probe loop stalled; not feeding watchdog");
     }
 }
 
