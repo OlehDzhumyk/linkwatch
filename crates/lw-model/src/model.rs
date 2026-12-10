@@ -2,11 +2,8 @@
 //! modules. A change follows the session format rule (docs/CONTRACTS.md, `stored_line`).
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::net::Ipv4Addr;
-
+use std::{collections::BTreeMap, net::Ipv4Addr};
 pub const SCHEMA_VERSION: u32 = 1;
-
 /// Wi-Fi frequency band label for a centre frequency in MHz.
 pub fn wifi_band(freq_mhz: u32) -> &'static str {
     match freq_mhz {
@@ -16,7 +13,6 @@ pub fn wifi_band(freq_mhz: u32) -> &'static str {
         _ => "other",
     }
 }
-
 /// Whether an outage episode was caused by the network or by the measuring device itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -367,6 +363,8 @@ pub enum EventKind {
     Readiness {
         level: StartReadiness,
     },
+    /// The evidence level in force, at the start and at each change (task 0431).
+    EvidenceLevel(EvidenceLevelEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -498,3 +496,5 @@ mod ipv6_mode;
 pub use ipv6_mode::Ipv6Mode;
 mod log_fact;
 pub use log_fact::{LogFact, LogNotSeen, LogTemplate};
+mod evidence_level;
+pub use evidence_level::{EvidenceLevel, EvidenceLevelEvent, LevelSource, LevelWhy};

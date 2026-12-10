@@ -106,3 +106,14 @@ web revoke --all
 web revoke --all args=0
 web revoke <1>
 web revoke <1> args=1
+level
+level --hours
+level --hours args=1
+level --hours default=48
+level --off
+level --off args=0
+level <1>
+level <1> args=1
+level <1>=basic
+level <1>=deep
+level <1>=diagnose

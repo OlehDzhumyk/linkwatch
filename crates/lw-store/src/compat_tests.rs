@@ -286,6 +286,13 @@ fn run_events() -> Vec<EventKind> {
             why: Some(LogNotSeen::Permission),
         }),
         Readiness { level: StartReadiness::GoWithCaveats },
+        EvidenceLevel(EvidenceLevelEvent {
+            level: crate::model::EvidenceLevel::Deep,
+            configured: crate::model::EvidenceLevel::Diagnose,
+            until: Some(at()),
+            why: LevelWhy::RuntimeSet,
+            not_met: vec![LevelSource::Journal],
+        }),
         Unknown,
     ]
 }
@@ -456,5 +463,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Retention(_) => "retention",
         E::LogFact(_) => "log_fact",
         E::Readiness { .. } => "readiness",
+        E::EvidenceLevel(_) => "evidence_level",
     );
 }

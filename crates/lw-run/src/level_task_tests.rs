@@ -1,0 +1,156 @@
+//! The evidence level of the run (task 0431): the state table of design §8 and the two rejects of
+//! the brief that live in the run.
+
+use super::*;
+use crate::session_choice::same_measurement;
+use chrono::{DateTime, Utc};
+use config::evidence::Sources;
+
+const H: u64 = 3600 * 1_000_000_000;
+
+fn at(s: i64) -> DateTime<Utc> {
+    DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap_or_default()
+}
+
+fn deep_text(v: u32, until: i64) -> String {
+    format!(r#"{{"v":{v},"level":"deep","until":"{}","set_by":"cli","set_at":"{}"}}"#, at(until).to_rfc3339(), at(0).to_rfc3339())
+}
+
+fn io(dir: &Path, journal: bool, free: fn(&Path) -> Option<u64>) -> LevelIo {
+    LevelIo { data_dir: dir.to_path_buf(), min_free_bytes: 0, free_bytes: free, opens: Box::new(move |_| journal) }
+}
+
+fn plenty(_: &Path) -> Option<u64> {
+    Some(u64::MAX)
+}
+
+fn ev(level: EvidenceLevel, configured: EvidenceLevel, until: Option<DateTime<Utc>>, why: LevelWhy) -> EvidenceLevelEvent {
+    EvidenceLevelEvent { level, configured, until, why, not_met: vec![] }
+}
+
+/// Reject (a): a `deep` file that ended before the start gives the configured level, one event
+/// `runtime_end`, and no file.
+#[test]
+fn a_deep_file_that_ended_before_the_start_gives_the_configured_level_and_one_runtime_end_event() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(runtime_path(dir.path()), deep_text(1, -60)).unwrap();
+    let io = io(dir.path(), true, plenty);
+    let mut task = LevelTask::new(EvidenceLevel::Diagnose);
+    let mut events = Vec::new();
+    for s in [0, 10, 20] {
+        events.extend(task.poll(&io, at(s), s as u64 * 1_000_000_000).map(|(e, _)| e));
+    }
+    assert_eq!(events, vec![ev(EvidenceLevel::Diagnose, EvidenceLevel::Diagnose, None, LevelWhy::RuntimeEnd)]);
+    assert!(!runtime_path(dir.path()).exists(), "the run deletes the file");
+}
+
+/// Reject (c): `deep` keeps every measurement key, so the session goes on; off stays off.
+#[test]
+fn deep_keeps_the_measurement_keys_and_a_source_that_is_off_stays_off() {
+    let base = Config::default();
+    let mut off = Config::default();
+    off.intervals.scan_s = 0;
+    for cfg in [base, off] {
+        let mut deep = cfg.clone();
+        deep.intervals = SourceSet::of(EvidenceLevel::Basic, EvidenceLevel::Deep).intervals(&cfg.intervals);
+        assert!(same_measurement(&config_json(&cfg), &config_json(&deep)), "deep must not split the session");
+        let (b, d) = (&cfg.intervals, &deep.intervals);
+        assert_eq!((d.wifi_s, d.survey_s, d.host_s), (1, 2, 5), "deep reads faster");
+        assert_eq!(d.scan_s, if b.scan_s == 0 { 0 } else { 600 }, "scan_s = 0 stays 0");
+    }
+    let mut slow = Config::default().intervals;
+    slow.host_s = 2;
+    assert_eq!(SourceSet::of(EvidenceLevel::Basic, EvidenceLevel::Deep).intervals(&slow).host_s, 2, "faster wins");
+}
+
+/// One read: file text, wall time (s), boot time (s), disk ok; the change; the file is deleted.
+type Row<'a> = (Option<&'a str>, i64, u64, bool, Option<(EvidenceLevel, LevelWhy)>, bool);
+
+/// Design §8 and §6: one event at the start and one per change, with its reason.
+#[test]
+fn each_change_of_the_level_is_one_event_with_its_reason() {
+    let (b, d) = (EvidenceLevel::Basic, EvidenceLevel::Deep);
+    let mut st = LevelState::new(b);
+    let t1 = deep_text(1, 3600);
+    let t2 = deep_text(1, 7200);
+    let rows: [Row; 10] = [
+        (None, 0, 0, true, Some((b, LevelWhy::Start)), false),
+        (None, 10, 10, true, None, false),
+        (Some(&t1), 20, 20, true, Some((d, LevelWhy::RuntimeSet)), false),
+        (Some(&t1), 30, 30, true, None, false),
+        // Two requests: the newer replaces the older, one event.
+        (Some(&t2), 40, 40, true, Some((d, LevelWhy::RuntimeSet)), false),
+        // Off by hand: the file is gone.
+        (None, 50, 50, true, Some((b, LevelWhy::RuntimeOff)), false),
+        (Some(&t1), 60, 60, true, Some((d, LevelWhy::RuntimeSet)), false),
+        // `until` passed (a forward clock step ends it too).
+        (Some(&t1), 3600, 70, true, Some((b, LevelWhy::RuntimeEnd)), true),
+        (Some(&t2), 3700, 80, true, Some((d, LevelWhy::RuntimeSet)), false),
+        // Free disk below the margin ends `deep` early.
+        (Some(&t2), 3710, 90, false, Some((b, LevelWhy::LowDisk)), true),
+    ];
+    for (i, (text, now, boot_s, disk, want, delete)) in rows.into_iter().enumerate() {
+        let step = st.step(text, at(now), boot_s * 1_000_000_000, disk);
+        assert_eq!(step.change.map(|c| (c.level, c.why)), want, "row {i}");
+        assert_eq!(step.delete, delete, "row {i}");
+    }
+}
+
+/// Design §8 row 5: against a clock that steps back, `deep` ends after 72 h of CLOCK_BOOTTIME.
+#[test]
+fn deep_ends_after_72_hours_of_boot_time_when_the_wall_clock_steps_back() {
+    let mut st = LevelState::new(EvidenceLevel::Diagnose);
+    let t = deep_text(1, 3600);
+    assert_eq!(st.step(Some(&t), at(0), 5 * H, true).change.map(|c| c.level), Some(EvidenceLevel::Deep));
+    assert!(st.step(Some(&t), at(-100), 5 * H + 72 * H - 1, true).change.is_none());
+    let end = st.step(Some(&t), at(-100), 5 * H + 72 * H, true);
+    assert_eq!(end.change.map(|c| (c.level, c.why)), Some((EvidenceLevel::Diagnose, LevelWhy::RuntimeEnd)));
+    assert!(end.delete);
+}
+
+/// A file of a newer version or a broken file gives the configured level, and the run deletes it.
+#[test]
+fn a_newer_or_broken_file_gives_the_configured_level_and_is_deleted() {
+    for text in [deep_text(2, 3600), "{broken".to_string()] {
+        let mut st = LevelState::new(EvidenceLevel::Basic);
+        let step = st.step(Some(&text), at(0), 0, true);
+        assert_eq!(step.change.map(|c| (c.level, c.why)), Some((EvidenceLevel::Basic, LevelWhy::RuntimeEnd)), "{text}");
+        assert!(step.delete, "{text}");
+    }
+}
+
+/// A restart during `deep` keeps it until `until` (design §5 rule 6).
+#[test]
+fn a_restart_during_deep_keeps_deep_until_its_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = RuntimeFile::deep(48, SetBy::Cli, at(0)).unwrap();
+    write_runtime(dir.path(), &f).unwrap();
+    let (ev0, sources) = LevelTask::new(EvidenceLevel::Basic).poll(&io(dir.path(), true, plenty), at(60), 0).unwrap();
+    assert_eq!(ev0, ev(EvidenceLevel::Deep, EvidenceLevel::Basic, Some(at(48 * 3600)), LevelWhy::Start));
+    assert!(sources.deep && !sources.journal);
+    assert!(runtime_path(dir.path()).exists());
+    assert!(remove_runtime(dir.path()).unwrap());
+    assert!(!remove_runtime(dir.path()).unwrap());
+}
+
+/// `diagnose` without the group: the event names the journal as not met (design §8 rows 3 and 4).
+#[test]
+fn a_source_the_run_cannot_open_is_not_met_and_basic_tries_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = LevelTask::new(EvidenceLevel::Diagnose).poll(&io(dir.path(), false, plenty), at(0), 0).unwrap();
+    assert_eq!(e.not_met, vec![LevelSource::Journal]);
+    let (e, _) = LevelTask::new(EvidenceLevel::Diagnose).poll(&io(dir.path(), true, plenty), at(0), 0).unwrap();
+    assert_eq!(e.not_met, vec![]);
+    let (e, s) = LevelTask::new(EvidenceLevel::Basic).poll(&io(dir.path(), false, plenty), at(0), 0).unwrap();
+    assert_eq!((e.not_met, s.journal), (vec![], false));
+    assert!(!EvidenceLevel::Basic.sources().journal, "basic starts no journal task");
+}
+
+/// The run wakes at `until`, and looks again at least every 10 s.
+#[test]
+fn the_run_wakes_at_the_end_of_deep() {
+    let mut st = LevelState::new(EvidenceLevel::Basic);
+    assert_eq!(st.wait(at(0)), Duration::from_secs(10));
+    let _ = st.step(Some(&deep_text(1, 4)), at(0), 0, true);
+    assert_eq!(st.wait(at(0)), Duration::from_secs(4));
+}

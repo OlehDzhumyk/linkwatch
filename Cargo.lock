@@ -1214,9 +1214,11 @@ name = "lw-config"
 version = "0.13.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "getrandom 0.3.4",
  "lw-model",
  "serde",
+ "serde_json",
  "tempfile",
  "toml",
  "tracing",

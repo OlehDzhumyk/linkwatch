@@ -10,11 +10,12 @@ pub(super) async fn host_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let mut mon = host::HostMonitor::with_accept(ctx.cfg.advisor.accept.clone());
-    let every = Duration::from_secs(ctx.cfg.intervals.host_s.max(1));
     loop {
         if ctx.stopping() {
             return Ok(());
         }
+        // Read at each round: the evidence level `deep` can make it faster (task 0431).
+        let every = Duration::from_secs(ctx.intervals().host_s.max(1));
         let wifi_ps: BTreeMap<String, bool> = ctx.live.read(|s| {
             s.ifaces.iter().filter_map(|(n, il)| il.wifi.as_ref().and_then(|w| w.power_save).map(|ps| (n.clone(), ps))).collect()
         });

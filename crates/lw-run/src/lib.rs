@@ -82,9 +82,15 @@ struct Ctx {
     /// The host fingerprint and the queue of the target watch (task 0442).
     fingerprint: target_watch::task::NetworkView,
     notifier: Option<notify::Notifier>,
+    /// The sources of the evidence level in force (task 0431): the `deep` intervals.
+    evidence: level_task::LevelNow,
 }
 
 impl Ctx {
+    /// The intervals in force: the config with the `deep` rule of the evidence level (task 0431).
+    fn intervals(&self) -> config::Intervals {
+        self.evidence.intervals(&self.cfg.intervals)
+    }
     fn emit(&self, ev: EventKind) {
         if let (Some(tx), EventKind::Security { detector, severity, iface, detail }) = (&self.notifier, &ev)
             && self.cfg.alerts.security_events
@@ -468,3 +474,5 @@ mod rtnl_task;
 mod sentinels_task;
 #[cfg(test)]
 mod tests;
+// Task 0431.
+pub mod level_task;

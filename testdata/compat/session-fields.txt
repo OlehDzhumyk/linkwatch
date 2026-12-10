@@ -368,3 +368,9 @@ event.log_fact.reason_code
 event.log_fact.role
 event.log_fact.template
 event.log_fact.why
+event.evidence_level
+event.evidence_level.configured
+event.evidence_level.level
+event.evidence_level.not_met
+event.evidence_level.until
+event.evidence_level.why

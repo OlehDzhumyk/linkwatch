@@ -213,6 +213,7 @@ mod tests {
             security: Arc::new(Mutex::new(crate::security::SecurityMonitor::new())),
             fingerprint: Default::default(),
             notifier: None,
+            evidence: Default::default(),
         };
         (ctx, stop)
     }

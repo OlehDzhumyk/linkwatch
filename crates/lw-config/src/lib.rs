@@ -13,3 +13,5 @@ mod compat_tests;
 mod credentials_tests;
 #[cfg(test)]
 mod guests_tests;
+// Task 0431.
+pub mod evidence;
