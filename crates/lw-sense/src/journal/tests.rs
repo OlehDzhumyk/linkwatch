@@ -2,7 +2,7 @@ use super::devices::Devices;
 use super::facts::Facts;
 use super::fixture::{self, Field, field};
 use super::limits::{BATCH, MAX_STEPS, REPEAT_KEYS};
-use super::reader::{Reader, empty_step};
+use super::reader::Reader;
 use super::template::{Entry, Hit, classify};
 use crate::model::{EventKind, HostAlertKind, IfaceRole, LogFact, LogTemplate};
 use std::path::Path;
@@ -182,23 +182,27 @@ fn a_backlog_over_the_poll_budget_pauses_once_before_the_hit() {
     assert_eq!((full, polls), (1, 2), "full polls and polls up to the hit");
 }
 
-/// A step that read nothing is a wait only when it took its whole wait. A slow scan of many files
-/// that returns before its wait ended is not a wait: the back-off starts (0474 r1 f1).
+/// A reader behind a burst says so after each poll until a poll reached the tail: the journal task
+/// opens a new reader (at the tail) for a hot add only then, so a hit in the backlog is read
+/// (0474 r2 f1). A burst of 10 000 kernel lines with a firmware restart at entry 8 000.
 #[test]
-fn a_step_is_empty_when_it_read_nothing_before_its_wait_ended() {
-    let ms = Duration::from_millis;
-    let rows = [
-        (ms(0), 0, true),
-        (ms(200), 0, true),
-        (ms(249), 0, true),
-        (ms(250), 0, false),
-        (ms(400), 0, false),
-        (ms(0), 1, false),
-        (ms(200), 1, false),
-    ];
-    for (elapsed, raw, empty) in rows {
-        assert_eq!(empty_step(elapsed, ms(250), raw), empty, "{elapsed:?} with {raw} entries");
+fn a_reader_behind_a_burst_is_behind_until_a_poll_reached_the_tail() {
+    const BURST: usize = 10_000;
+    const HIT: usize = 8_000;
+    let (_dir, file, mut reader) = open(Duration::from_millis(20));
+    reader.wait = Duration::from_secs(30);
+    let line = |i| if i == HIT { firmware_restart() } else { kernel("+pci:0000:00:14.3", &format!("iwlwifi 0000:00:14.3: line {i}")) };
+    let all: Vec<Vec<Field>> = std::iter::once(firmware_restart()).chain((0..BURST).map(line)).collect();
+    fixture::write(&file, &all, CAPACITY);
+    let (mut events, mut behind) = (Vec::new(), Vec::new());
+    while behind.last() != Some(&false) && behind.len() < 100 {
+        let polled = reader.poll().unwrap();
+        events.extend(polled.events);
+        behind.push(polled.behind);
     }
+    assert_firmware_restart(&events, HIT + 1);
+    let (last, before) = behind.split_last().unwrap();
+    assert!(!last && before.len() > 1 && before.iter().all(|&b| b), "behind after each poll: {behind:?}");
 }
 
 /// Lines that the filter drops do not delay a hit behind them: a busy host writes many lines of
@@ -255,14 +259,21 @@ fn hit(template: LogTemplate, driver: Option<&'static str>, iface: Option<&'stat
 #[test]
 fn the_templates_give_typed_parts_only() {
     use LogTemplate as T;
-    let rows: [(bool, &str, Option<Hit<'static>>); 17] = [
+    let rows: [(bool, &str, Option<Hit<'static>>); 18] = [
         (true, "iwlwifi 0000:00:14.3: Microcode SW error detected. Restarting 0x0.", hit(T::FirmwareRestart, Some("iwlwifi"), None, None)),
-        (true, "brcmfmac: brcmf_fw_crashed: Firmware has halted or crashed", hit(T::FirmwareRestart, Some("brcmfmac"), None, None)),
+        (
+            true,
+            "brcmfmac: brcmf_fw_crashed: Firmware has halted or crashed",
+            hit(T::FirmwareRestart, Some("brcmfmac"), Some("brcmfmac"), None),
+        ),
         (true, "mt7921e 0000:01:00.0: chip reset", hit(T::FirmwareRestart, Some("mt7921e"), None, None)),
-        (true, "mt76: chip reset", hit(T::FirmwareRestart, Some("mt76"), None, None)),
-        // An interface name is not a driver (0423 r1 f4).
-        (true, "wlan1: firmware crashed", hit(T::FirmwareRestart, None, None, None)),
-        (true, "wlx02000000000a: firmware crashed", hit(T::FirmwareRestart, None, None, None)),
+        (true, "mt76: chip reset", hit(T::FirmwareRestart, Some("mt76"), Some("mt76"), None)),
+        // A driver whose name ends in a digit (0474 r2 f5).
+        (true, "sky2 0000:03:00.0: firmware crashed", hit(T::FirmwareRestart, Some("sky2"), None, None)),
+        // An interface name is not a driver (0423 r1 f4); the first word can be an interface
+        // (0474 r2 f3): the facts store it only if it is a monitored one.
+        (true, "wlan1: firmware crashed", hit(T::FirmwareRestart, None, Some("wlan1"), None)),
+        (true, "wlx02000000000a: firmware crashed", hit(T::FirmwareRestart, None, Some("wlx02000000000a"), None)),
         (true, "usb 1-2: USB disconnect, device number 5", hit(T::UsbDisconnect, None, None, None)),
         (true, "usb 1-2: reset high-speed USB device number 5 using xhci_hcd", hit(T::UsbReset, None, None, None)),
         (true, "NETDEV WATCHDOG: eth0 (r8169): transmit queue 0 timed out", hit(T::TxTimeout, Some("r8169"), Some("eth0"), None)),
@@ -323,6 +334,24 @@ fn an_idle_poll_waits_also_beside_a_file_that_cannot_be_read() {
     timer.join().unwrap();
     assert!(polls <= 20, "{polls} idle polls in 1 s");
     assert!(steps.iter().skip(1).all(|&n| n <= 1), "library steps a poll: {steps:?}");
+}
+
+/// A scan that reads nothing is not a wait, also when it takes longer than the step wait (300 ms of
+/// many archived files, with a 250 ms step): beside a file that cannot be read, the reader backs off
+/// to one scan a poll (0474 r2 f4). A step wait of zero makes every scan longer than its wait; the
+/// test counts steps, not time.
+#[test]
+fn a_scan_longer_than_its_step_wait_backs_off_too() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    fixture::write(&dir.path().join("system.journal"), &[firmware_restart()], 16);
+    let closed = dir.path().join("user-1000.journal");
+    fixture::write(&closed, &[firmware_restart()], 16);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let mut reader = Reader::open_dirs(&[dir.path().to_path_buf()], dir.path(), &[], Duration::from_millis(100)).unwrap();
+    reader.step = Duration::ZERO;
+    let steps: Vec<usize> = (0..5).map(|_| reader.poll().unwrap().steps).collect();
+    assert!(steps.iter().skip(1).all(|&n| n == 1), "library steps a poll: {steps:?}");
 }
 
 #[test]
@@ -405,19 +434,37 @@ fn a_flood_of_driver_names_keeps_the_window_of_a_monitored_interface() {
     assert_eq!(got[hits.len() - 1], [], "the same crash 4.5 s later");
 }
 
-/// A first word that names a monitored interface is not a driver: the templates do not know the
-/// monitored names, so the facts check them (0423 r1 f4).
+/// A firmware crash loop (a crash every 8 s for 60 s) gives a fact and an alert in each repeat
+/// window: the window starts at the event that passed, and a dropped repeat does not move it
+/// (0474 r2 f2).
 #[test]
-fn a_monitored_interface_name_is_not_a_driver() {
+fn a_crash_loop_gives_a_fact_each_repeat_window() {
     let dir = tempfile::tempdir().unwrap();
     sysfs(dir.path());
-    let restart = Hit { template: LogTemplate::FirmwareRestart, driver: Some("wlo1"), iface: None, reason_code: None };
-    let got = facts_of(dir.path(), &[(restart, None, 1_000)]).concat();
-    assert_eq!(
-        got,
-        [EventKind::LogFact(LogFact {
-            at: chrono::DateTime::from_timestamp_micros(1_000_000),
-            ..LogFact::new(LogTemplate::FirmwareRestart)
-        })]
-    );
+    let restart = Hit { template: LogTemplate::FirmwareRestart, driver: Some("iwlwifi"), iface: None, reason_code: None };
+    let hits: Vec<_> = (0..60_000).step_by(8_000).map(|ms| (restart, Some("+pci:0000:00:14.3"), ms)).collect();
+    let got = facts_of(dir.path(), &hits);
+    let passed: Vec<u64> = hits.iter().zip(&got).filter(|(_, e)| !e.is_empty()).map(|((_, _, ms), _)| *ms).collect();
+    assert_eq!(passed, [0, 16_000, 32_000, 48_000]);
+    assert!(got.iter().all(|e| e.is_empty() || (templates(e) == [LogTemplate::FirmwareRestart] && alerts(e) == 1)), "{got:?}");
+}
+
+/// A line that names a monitored interface first (`wlo1: firmware crashed`, a `pr_err` line with
+/// no `_KERNEL_DEVICE`) is a firmware restart of that interface: the driver from sysfs and the
+/// alert. The name is not a driver (0423 r1 f4, 0474 r2 f3).
+#[test]
+fn a_line_that_names_a_monitored_interface_is_its_firmware_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    sysfs(dir.path());
+    let hit = classify(Entry { kernel: true, message: "wlo1: firmware crashed" }).unwrap();
+    let got = facts_of(dir.path(), &[(hit, None, 1_000)]).concat();
+    let restart = LogFact {
+        at: chrono::DateTime::from_timestamp_micros(1_000_000),
+        driver: Some("iwlwifi".into()),
+        iface: Some("wlo1".into()),
+        role: Some(IfaceRole::Wifi),
+        ..LogFact::new(LogTemplate::FirmwareRestart)
+    };
+    assert_eq!(got.first(), Some(&EventKind::LogFact(restart)), "{got:?}");
+    assert_eq!((got.len(), alerts(&got)), (2, 1), "{got:?}");
 }

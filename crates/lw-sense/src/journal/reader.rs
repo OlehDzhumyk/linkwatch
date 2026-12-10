@@ -35,6 +35,9 @@ pub struct Polled {
     pub steps: usize,
     /// The entry bound of the poll was reached: more entries wait in the journal files.
     pub full: bool,
+    /// The last step read a full batch: more entries can wait in the journal files. A new reader
+    /// starts at the tail, so the journal task opens one only after a poll that is not behind.
+    pub behind: bool,
 }
 
 /// What one library step read.
@@ -57,8 +60,9 @@ pub struct Reader {
     facts: Facts,
     /// The longest time of a poll (`WAIT`; a test can make it longer).
     pub(super) wait: Duration,
-    /// The longest wait of one library step, as given to the library at open.
-    step: Duration,
+    /// The longest wait of one library step, as given to the library at open (a test can make it
+    /// shorter: a scan that takes longer than its wait).
+    pub(super) step: Duration,
     /// An entry that the library could not read was logged once.
     said_skipped: bool,
     /// Steps in a row that read a full batch (over polls).
