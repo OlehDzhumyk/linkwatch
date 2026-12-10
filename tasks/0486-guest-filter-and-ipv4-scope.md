@@ -36,8 +36,11 @@ redaction prints addresses the trace calls not global. Kind: privacy. Model: Opu
   the gateway address and MAC, BSSIDs and ISP hop; roam, reconnect, Wi-Fi disconnect and
   `network_info` events have no BSSID or gateway for a guest; a bundle names a DNS server that is
   neither global nor of a LAN `reserved` (the lease role rule); a guest scan shows no empty label
-  or BSSID cell. Other routes (`/api/report`, `/api/sessions/{id}/summary`, `/api/support-report`,
-  `/api/compare`, evidence routes) and r2 f4: task 0491. This task covers only the routes named
+  or BSSID cell. Review r3 f1: a guest gets a `note` event with no text and a `security` event
+  with no detail (they named the ISP hop, the gateway, MACs, servers, an SSID). Task 0491: other
+  routes (`/api/report`, `/api/sessions/{id}/summary`, `/api/support-report`, `/api/compare`,
+  evidence routes, `/api/router/audit`), r2 f4, and the free text of `HostAlert.detail` and
+  `TaskRestart.error` (a guest still gets it as stored). This task covers only the routes named
   here.
 
 ## Decisions (coordinator, owner may revert)
