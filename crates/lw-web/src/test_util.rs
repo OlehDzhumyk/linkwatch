@@ -143,3 +143,38 @@ pub(super) fn example_site() -> Arc<Site> {
 pub(super) fn switches(c: &Counter) -> usize {
     c.load(std::sync::atomic::Ordering::SeqCst)
 }
+
+// ---------- connections from more than one address (task 0501) ----------
+
+/// A connection to `addr` from the loopback address `src` (Linux answers on all of 127.0.0.0/8).
+pub(super) async fn connect_from(src: std::net::Ipv4Addr, addr: SocketAddr) -> TcpStream {
+    let s = tokio::net::TcpSocket::new_v4().unwrap();
+    s.bind(SocketAddr::new(src.into(), 0)).unwrap();
+    s.connect(addr).await.unwrap()
+}
+
+/// The status of `GET path` from `src`; None when the server closed the connection with no answer.
+pub(super) async fn status_from(src: std::net::Ipv4Addr, addr: SocketAddr, path: &str) -> Option<u16> {
+    let mut s = connect_from(src, addr).await;
+    let req = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    s.write_all(req.as_bytes()).await.ok()?;
+    let mut buf = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut buf)).await.ok()?.ok()?;
+    let text = String::from_utf8_lossy(&buf);
+    text.split(' ').nth(1)?.parse().ok()
+}
+
+/// A connection from `src` that sends a full `POST path` header with `Content-Length: 100` and
+/// then 1 byte of the body: the rest never comes. A connection the server closed at once is
+/// returned too (its writes may fail).
+pub(super) async fn slow_body(src: std::net::Ipv4Addr, addr: SocketAddr, path: &str, headers: &[&str]) -> TcpStream {
+    let mut s = connect_from(src, addr).await;
+    let mut req = format!("POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 100\r\n");
+    for h in headers {
+        req.push_str(h);
+        req.push_str("\r\n");
+    }
+    req.push_str("\r\nt");
+    let _ = s.write_all(req.as_bytes()).await;
+    s
+}
