@@ -13,6 +13,20 @@ const SERVER: [u8; 4] = [8, 8, 4, 4];
 const ISP_HOP: [u8; 4] = [8, 8, 8, 8];
 const V6: &str = "2001:db8:5::10";
 const GW6: &str = "fe80::1";
+const GW: [u8; 4] = [10, 77, 0, 1];
+const GW_MAC: &str = "02:00:00:00:00:cc";
+const BSSID_A: &str = "02:00:00:00:00:aa";
+const BSSID_B: &str = "02:00:00:00:00:bb";
+
+fn network_ids() -> NetworkFingerprint {
+    NetworkFingerprint {
+        gateway_ip: Some(GW.into()),
+        gateway_mac: Some(GW_MAC.into()),
+        subnet: Some("10.77.0.0/24".into()),
+        bssids: vec![BSSID_A.into()],
+        isp_hop: None,
+    }
+}
 
 fn env(kind: EventKind) -> Envelope {
     Envelope {
@@ -78,6 +92,34 @@ fn a_guest_gets_no_address_of_a_lease_a_link_or_the_isp_hop() {
             "the ISP hop of the network",
             EventKind::NetworkInfo { fingerprint: NetworkFingerprint { isp_hop: Some(ISP_HOP.into()), ..Default::default() } },
             vec![addr(ISP_HOP)],
+        ),
+        // Task 0486 r3 (f2, owner decision "strip now"): the BSSIDs and the gateway of an event.
+        (
+            "the gateway and the BSSIDs of the network",
+            EventKind::NetworkInfo { fingerprint: network_ids() },
+            vec![addr(GW), GW_MAC.into(), BSSID_A.into()],
+        ),
+        (
+            "the BSSIDs of a roam",
+            EventKind::Roam { iface: "wlo1".into(), from_bssid: Some(BSSID_A.into()), to_bssid: Some(BSSID_B.into()), not_before: None },
+            vec![BSSID_A.into(), BSSID_B.into()],
+        ),
+        (
+            "the BSSID of a reconnect",
+            EventKind::Reconnect { iface: "wlo1".into(), bssid: Some(BSSID_A.into()), not_before: None },
+            vec![BSSID_A.into()],
+        ),
+        (
+            "the BSSID of a Wi-Fi disconnect",
+            EventKind::WifiDisconnect {
+                iface: "wlo1".into(),
+                bssid: Some(BSSID_B.into()),
+                reason_code: Some(3),
+                reason: None,
+                by_ap: Some(true),
+                timed_out: false,
+            },
+            vec![BSSID_B.into()],
         ),
     ];
     for (case, kind, hidden) in rows {

@@ -220,8 +220,8 @@ async fn the_status_gives_the_canary_mark_of_the_tick_and_of_the_open_alert() {
     assert_eq!((&v["canary"], &v["outage_alert"]["canary"]), (&want, &want), "{v}");
 }
 
-/// Task 0486 r2 (f3, f4): a guest gets no ISP hop, SSID, BSSID, router model or DNS server from
-/// `/api/status` and `/api/scan`; the owner gets each.
+/// Task 0486 r2 (f3, f4) and r3 (f1): a guest gets no ISP hop, SSID, BSSID, router model or DNS
+/// server from `/api/status` and `/api/scan`, also not from `session.network`; the owner gets each.
 #[tokio::test]
 async fn a_guest_gets_no_isp_hop_network_name_router_model_or_dns_server() {
     use crate::Role;
@@ -236,8 +236,20 @@ async fn a_guest_gets_no_isp_hop_network_name_router_model_or_dns_server() {
     const BSSID: &str = "02:00:00:00:00:aa";
     const NEAR_SSID: &str = "planted-neighbour";
     const NEAR_BSSID: &str = "02:00:00:00:00:bb";
+    const NET_GW: [u8; 4] = [10, 77, 0, 1];
+    const NET_GW_MAC: &str = "02:00:00:00:00:cc";
+    const NET_BSSID: &str = "02:00:00:00:00:dd";
+    const NET_ISP: [u8; 4] = [198, 51, 100, 9];
     let live = Live::new();
     live.update(|s| {
+        let network = crate::model::NetworkFingerprint {
+            gateway_ip: Some(NET_GW.into()),
+            gateway_mac: Some(NET_GW_MAC.into()),
+            subnet: None,
+            bssids: vec![NET_BSSID.into()],
+            isp_hop: Some(NET_ISP.into()),
+        };
+        s.session = Some(SessionMeta { network: Some(network), ..meta_at("cur", None, chrono::Utc::now()) });
         s.isp_hop = Some(ISP.into());
         s.router = Some(RouterSample { model: Some(MODEL.into()), ..Default::default() });
         let mut last = crate::demo::sample("wlo1", IfaceRole::Wifi);
@@ -254,7 +266,19 @@ async fn a_guest_gets_no_isp_hop_network_name_router_model_or_dns_server() {
         String::from_utf8(axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap()
     };
     let addr = |a: [u8; 4]| std::net::Ipv4Addr::from(a).to_string();
-    let hidden = [addr(ISP), addr(DNS), MODEL.into(), SSID.into(), BSSID.into(), NEAR_SSID.into(), NEAR_BSSID.into()];
+    let hidden = [
+        addr(ISP),
+        addr(DNS),
+        MODEL.into(),
+        SSID.into(),
+        BSSID.into(),
+        NEAR_SSID.into(),
+        NEAR_BSSID.into(),
+        addr(NET_GW),
+        NET_GW_MAC.into(),
+        NET_BSSID.into(),
+        addr(NET_ISP),
+    ];
     for role in [Role::Owner, Role::View] {
         let body =
             text(status(State(st.clone()), Extension(role)).await).await + &text(scan(State(st.clone()), Extension(role)).await).await;
