@@ -1,7 +1,7 @@
 ---
 id: 0473
 title: cdc_* docks stay paths (MAC check); check lists skipped tethering links (0471 review f1 f2)
-status: blocked
+status: done
 priority: p2
 size: s
 depends: 0471
@@ -52,3 +52,7 @@ State table (tether.rs test `usb_tethering_links_are_not_candidates`):
 | `ipheth` | vendor | skipped |
 | `r8152` | local (set by user) | path |
 | any, named in `[[interfaces]]` | any | measured; no check line (`resolve_ifaces` does not filter; check test) |
+
+## Coordinator decision (2026-12-10)
+
+The UK text of the check line is not part of 0473: no `linkwatch check` item has a UK text and `check` has no language choice. Task 0479 adds the language choice for all of `check`.
