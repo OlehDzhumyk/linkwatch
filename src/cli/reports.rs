@@ -60,7 +60,13 @@ fn analyze_text(
         None => vec![],
     };
     let rep = load(&dir, &LoadOpts { reclassify, router_log, max_lines: None })?.report;
-    Ok(analyze::analysis_text(&rep, json)?)
+    let text = analyze::analysis_text(&rep, json)?;
+    if json {
+        return Ok(text);
+    }
+    // The "Marks" table (design canary-mark-and-stats §1.3 rule 3): no note.
+    let cells: Vec<_> = lw_session::evidence::marks::mark_rows(&dir, &rep).iter().map(|r| r.cell()).collect();
+    Ok(lw_core::report_marks::with_marks(&rep, text, &cells, lw_core::verdict::text::Lang::En))
 }
 
 pub(crate) fn compare(cfg: &Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<bool> {
@@ -107,6 +113,8 @@ pub(crate) fn support_report_text(
     let mut pack = support_report::build_pack(&input, opts);
     // After the pack is built: the bundles of its listed incidents, then the read marks (review 0427b r1 f4, f12).
     super::evidence::add_to_pack(&mut pack, &dirs, opts.evidence.lines);
+    // The marks "bad now" (task 0428): the local reader may read notes; only an `admin` pack keeps them.
+    pack.add_session_marks(&dirs, &views, true);
     Ok(match format {
         SupportFormat::Text => format!("{}\n", pack.short_text),
         SupportFormat::Md => support_report::render_markdown(&pack),

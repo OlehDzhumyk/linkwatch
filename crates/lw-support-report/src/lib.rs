@@ -18,6 +18,7 @@ mod facts;
 mod findings;
 pub mod i18n;
 mod incident_rows;
+mod marks; // task 0428
 mod pack_types;
 mod points;
 mod redact;
@@ -39,6 +40,7 @@ use redact::Redactor;
 
 pub use evidence::{PackEvidence, SupportEvidence, SupportEvidenceEvent, SupportEvidencePath, SupportEvidenceSample, SupportLogFact};
 pub use lw_core::pack_rules::{Audience, Severity};
+pub use marks::SupportMark;
 pub use pack_types::{
     AlreadyRuledOut, ReadinessAssessment, ReadinessLevel, RedactionLevel, SupportAsk, SupportFormat, SupportIncidentRow, SupportInput,
     SupportLang, SupportOpts, SupportPack,
@@ -122,6 +124,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         free_text_notes: std::mem::take(&mut f.free_text_notes).into_iter().collect(),
         short_text: String::new(),
         evidence: None,
+        marks: None,
         listed: spans,
     };
     pack.add_evidence(&opts.evidence); // also renders the ticket text

@@ -1,7 +1,7 @@
 //! `<session>/evidence/index.json` (ADR 0018 D1, D2): the one writer of the index. Only the store
 //! of the holder of `<data_dir>/.lock` calls it, and one process lock orders its writes.
 
-use super::limits::{DAY_LIMIT_BYTES, PENDING_MAX};
+use super::limits::{DAY_LIMIT_BYTES, MARK_BUNDLES_PER_DAY, PENDING_MAX};
 use super::{EVIDENCE_DIR, Trigger};
 use crate::model::{
     EvidenceBundle, EvidenceEntry, EvidenceIndex, EvidenceKind, EvidenceRead, EvidenceStatus, NotWrittenReason, ReportState, evidence_read,
@@ -108,6 +108,17 @@ pub(crate) fn day_bytes(idx: &EvidenceIndex, day: NaiveDate) -> u64 {
 pub(crate) fn over_day_limit(idx: &EvidenceIndex, t: &Trigger, len: u64) -> bool {
     let kept_first = t.kind == EvidenceKind::Mark || t.network_caused != Some(false);
     !kept_first && day_bytes(idx, t.onset.date_naive()) + len > DAY_LIMIT_BYTES
+}
+
+/// The mark day limit: [`MARK_BUNDLES_PER_DAY`] mark bundles are written on the onset day of `t`.
+pub(crate) fn over_mark_limit(idx: &EvidenceIndex, t: &Trigger) -> bool {
+    let day = t.onset.date_naive();
+    let written = idx
+        .entries
+        .iter()
+        .filter(|e| e.kind == EvidenceKind::Mark && e.status == EvidenceStatus::Written && e.onset.date_naive() == day)
+        .count();
+    t.kind == EvidenceKind::Mark && written >= MARK_BUNDLES_PER_DAY
 }
 
 /// The end of a written or not written entry.

@@ -1,0 +1,140 @@
+//! Task 0429: the statistics come from the daily summaries only, so they outlive the day files.
+
+use super::*;
+use crate::model::Verdict;
+use crate::model::daily_summary::{DAILY_SCHEMA_VERSION, DailyBlame, DailyCanary, DailyHour, DailyOutage, DailyPath, DailyTrust};
+use chrono::Utc;
+use chrono::{Duration, TimeZone};
+use std::path::Path;
+
+fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, day).unwrap()
+}
+
+fn outage(day: NaiveDate, secs: i64, canary: Option<DailyCanary>) -> DailyOutage {
+    let start = Utc.from_utc_datetime(&day.and_hms_opt(10, 0, 0).unwrap());
+    DailyOutage {
+        start,
+        end: start + Duration::seconds(secs),
+        kind: "network".into(),
+        verdict: Verdict::WifiProblem,
+        attribution: "network".into(),
+        confidence: "high".into(),
+        paths: vec!["wlo1".into()],
+        cut_at_start: false,
+        cut_at_end: false,
+        canary,
+    }
+}
+
+/// One full day of `wlo1` with `bad_s` bad seconds, and one outage of `bad_s` with `canary`.
+fn summary(day: NaiveDate, bad_s: f64, canary: Option<DailyCanary>) -> DailySummary {
+    DailySummary {
+        v: DAILY_SCHEMA_VERSION,
+        day,
+        session: "s1".into(),
+        generator: "test".into(),
+        complete: true,
+        paths: vec![DailyPath {
+            iface: "wlo1".into(),
+            measured_s: 86_400.0,
+            bad_s,
+            outages: 1,
+            longest_s: bad_s,
+            no_link_s: None,
+            no_result_s: None,
+            observer_s: None,
+        }],
+        outages: vec![outage(day, bad_s as i64, canary)],
+        outages_more: 0,
+        blame: DailyBlame { network_s: bad_s, ..Default::default() },
+        worst_hours: vec![DailyHour { hour: 10, bad_s }],
+        trust: DailyTrust::default(),
+        monitor_gaps_s: 0,
+        readiness: None,
+    }
+}
+
+fn healthy() -> Option<DailyCanary> {
+    Some(DailyCanary { healthy: true, reason: None })
+}
+
+/// A session dir with only `meta.json` and `daily/`: retention deleted every day file.
+fn session_with(data: &Path, days: &[DailySummary]) {
+    let dir = data.join("s1");
+    std::fs::create_dir_all(&dir).unwrap();
+    let meta = crate::store::synth::meta("s1", Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap());
+    std::fs::write(dir.join(crate::store::META_FILE), serde_json::to_vec(&meta).unwrap()).unwrap();
+    for s in days {
+        crate::daily::write(&dir, s).unwrap();
+    }
+}
+
+/// 70 days from 2026-01-01: January 864 s bad a day (99 %), February 1 728 s (98 %), March 0.
+fn seventy_days() -> Vec<DailySummary> {
+    (0..70)
+        .map(|i| {
+            let day = d(2026, 1, 1) + Duration::days(i);
+            let bad = match day.format("%m").to_string().as_str() {
+                "01" => 864.0,
+                "02" => 1_728.0,
+                _ => 0.0,
+            };
+            summary(day, bad, healthy())
+        })
+        .collect()
+}
+
+#[test]
+fn seventy_summaries_without_day_files_give_a_month_and_its_change() {
+    let data = tempfile::tempdir().unwrap();
+    session_with(data.path(), &seventy_days());
+    assert!(crate::store::list_stream_files(&data.path().join("s1")).unwrap().is_empty(), "no day file is left");
+    let all = load(data.path());
+    assert_eq!(all.days.len(), 70);
+    let s = stats(&all, Period::Month, d(2026, 2, 28));
+    assert_eq!((s.from, s.to, s.days.total, s.days.measured), (d(2026, 2, 1), d(2026, 2, 28), 28, 28));
+    let wlo1 = &s.paths[0];
+    assert_eq!(wlo1.iface, "wlo1");
+    assert!((wlo1.availability_pct.unwrap() - 98.0).abs() < 1e-9, "{wlo1:?}");
+    let change = s.change.expect("both months are measured");
+    assert_eq!((change.prev_from, change.prev_to), (d(2026, 1, 1), d(2026, 1, 31)));
+    let p = &change.paths[0];
+    assert!((p.before_pct - 99.0).abs() < 1e-9 && (p.now_pct - 98.0).abs() < 1e-9, "{p:?}");
+    assert_eq!((change.outages_before, change.outages_now), (31, 28));
+    assert!((s.blame.network_s - 28.0 * 1_728.0).abs() < 1e-9);
+}
+
+#[test]
+fn an_outage_with_a_canary_that_is_not_healthy_is_no_network_downtime() {
+    let bad = Some(DailyCanary { healthy: false, reason: Some("host_alert".into()) });
+    let days = vec![summary(d(2026, 3, 1), 300.0, healthy()), summary(d(2026, 3, 2), 600.0, bad), summary(d(2026, 3, 3), 60.0, None)];
+    let s = stats(&Summaries { days, newer: 0 }, Period::Week, d(2026, 3, 3));
+    assert_eq!((s.blame.network_s, s.blame.canary_not_healthy_s, s.blame.canary_unknown_s), (300.0, 600.0, 60.0));
+    let canaries: Vec<_> = s.outages.iter().map(|o| (o.canary.as_str(), o.canary_reason.as_deref())).collect();
+    assert_eq!(canaries, vec![("unknown", None), ("not_healthy", Some("host_alert")), ("healthy", None)], "newest first");
+}
+
+#[test]
+fn a_period_with_little_measured_time_has_no_change() {
+    // A week with 2 measured days (docs/design/canary-mark-and-stats.md §4): no change line.
+    let days: Vec<_> = (0..9).filter(|i| *i < 7 || *i == 8).map(|i| summary(d(2026, 3, 1) + Duration::days(i), 0.0, healthy())).collect();
+    let s = stats(&Summaries { days: days.clone(), newer: 0 }, Period::Week, d(2026, 3, 14));
+    assert_eq!((s.days.measured, s.days.not_measured), (1, 6));
+    assert_eq!(s.change, None, "not enough data");
+    let s = stats(&Summaries { days, newer: 2 }, Period::All, d(2026, 3, 9));
+    assert_eq!((s.from, s.days.total, s.days.measured, s.newer_skipped), (d(2026, 3, 1), 9, 8, 2));
+}
+
+#[test]
+fn the_digest_is_short_and_holds_numbers_of_the_stats_only() {
+    let all = Summaries { days: seventy_days(), newer: 0 };
+    let s = stats(&all, Period::Month, d(2026, 2, 28));
+    let en = digest::digest(&s, lw_core::verdict::text::Lang::En);
+    assert!(en.body.len() <= digest::DIGEST_MAX_BYTES, "{}", en.body.len());
+    assert!(en.body.contains("wlo1: available 98.00%") && en.body.contains("wlo1: was 99.00%, now 98.00%."), "{}", en.body);
+    assert!(en.body.contains("Outages: 28 (Wi-Fi 28)."), "{}", en.body);
+    let uk = digest::digest(&s, lw_core::verdict::text::Lang::Uk);
+    assert!(uk.body.contains("wlo1: доступність 98.00%") && uk.body.contains("Обривів: 28"), "{}", uk.body);
+    assert!(!uk.body.contains("http") && !en.body.contains("http"), "no web link");
+}

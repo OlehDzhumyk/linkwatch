@@ -8,6 +8,7 @@ import { connect, loadStatus, syncRangeButtons, updateStaleState } from "./live.
 import { initMeasure, loadControl, loadPlan, openMeasureDialog, renderMeasure, renderMeasureCurrent, renderPlan } from "./measure.js";
 import { renderNow, renderNowIncidents, renderNowMeasure } from "./now.js";
 import { initEvidence, loadEvidence, refreshEvidence } from "./evidence.js";
+import { initStats, loadStats, refreshStats } from "./stats.js";
 import { loadLiveReport, loadReport, renderIncidentsForCurrentReport, renderPointsCompare, renderReport } from "./report.js";
 import { initSessions, refreshCompare, renderSessionList, setSessionDetailOpen } from "./sessions.js";
 import { focusPoint, initSiteControls, loadSessions, loadSite, refreshSelection, renderSite } from "./site.js";
@@ -226,6 +227,7 @@ function initControls() {
     initAudit();
     initSessions();
     initEvidence();
+    initStats();
     for (const id of ["findings-disc", "events-disc", "points-compare-panel", "router-audit-panel"]) {
         initDisclosurePersistence(id);
     }
@@ -244,6 +246,7 @@ function initControls() {
         renderSessionList();
         refreshCompare();
         refreshEvidence();
+        refreshStats();
         refreshSelection();
         renderReport();
         renderNowTimeline();
@@ -312,7 +315,7 @@ function initControls() {
         renderSessionList();
         state.report = null;
         renderReport();
-        void Promise.all([loadMinutes(), loadEvents(), loadReport(), loadEvidence()]);
+        void Promise.all([loadMinutes(), loadEvents(), loadReport(), loadEvidence(), loadStats()]);
     });
     bus.addEventListener("focus-time", (ev) => {
         if (!(ev instanceof CustomEvent) || typeof ev.detail !== "string")

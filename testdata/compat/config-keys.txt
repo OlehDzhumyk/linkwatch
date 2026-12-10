@@ -86,3 +86,7 @@ targets.ipv6 = "off"
 evidence.level
 evidence.level = "basic"
 evidence.level = "diagnose"
+alerts.digest
+alerts.digest = "monthly"
+alerts.digest = "off"
+alerts.digest = "weekly"

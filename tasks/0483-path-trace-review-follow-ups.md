@@ -24,7 +24,7 @@ Open findings of reviews/2026-12-10-0226-claude-opus-5-5-r1.md (no must). Kind: 
 
 ## Done when
 
-- [ ] f1: a test row: a guest gets a `path_trace` event without hop addresses; the owner gets them.
+- [x] f1: a test row: a guest gets a `path_trace` event without hop addresses; the owner gets them.
 - [x] f2: spec section 3 and the code use the short echo timeout; a test with 3 silent hops ends with
       `silent`, not `timeout` (a dead WAN; 3 silent hops then the target end `reached`, review 0326 r3 f5).
 - [ ] f4: `trace_dropped` is a run counter that the session records.

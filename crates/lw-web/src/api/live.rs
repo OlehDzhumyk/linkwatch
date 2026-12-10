@@ -9,7 +9,7 @@ use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, 
 use crate::session::Capped;
 use crate::store::read;
 use crate::{AppState, FirstRun, Role};
-use axum::extract::{Query, State};
+use axum::extract::{Extension, Query, State};
 use axum::response::Response;
 use chrono::{DateTime, DurationRound, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
@@ -229,10 +229,12 @@ pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQ
 }
 
 /// Newest events first, from memory.
-pub(super) async fn events(State(st): State<AppState>, Query(q): Query<LimitQuery>) -> Response {
+/// A reader that is not the owner gets `path_trace` events without hop addresses (task 0483 f1).
+pub(super) async fn events(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<LimitQuery>) -> Response {
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
     st.live.read(|snap| {
-        json_body(&EventsResponse { events: snap.events.iter().rev().take(limit).collect(), alerts: snap.alerts.iter().rev().collect() })
+        let seen: Vec<_> = snap.events.iter().rev().take(limit).map(|e| super::guest_view::for_role(e, role)).collect();
+        json_body(&EventsResponse { events: seen.iter().map(AsRef::as_ref).collect(), alerts: snap.alerts.iter().rev().collect() })
     })
 }
 

@@ -13,10 +13,12 @@ mod head;
 pub(crate) mod index;
 mod limits;
 mod redact;
+mod report;
 mod write;
 
 pub use files::{is_read, mark_read, read_bundle, read_index, valid_key};
-pub use limits::BUNDLE_MIN_OUTAGE_S;
+pub use limits::{BUNDLE_MIN_OUTAGE_S, MARK_BUNDLES_PER_DAY};
+pub use report::{ReportFill, entries, head_onsets, late_days, set_report_parts};
 
 use crate::model::{EvidenceKind, EvidenceLive, NotWrittenReason};
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
@@ -62,11 +64,24 @@ impl crate::StoreHandle {
     pub fn evidence(&self, t: Trigger) {
         self.incident.evidence.lock().unwrap_or_else(|e| e.into_inner()).push(t);
     }
+
+    /// The onset of the open incident of the live session (the watch of ADR 0013 D3 rule 2);
+    /// `None` when none is open. The summary job skips that incident (ADR 0018 D2 rule 2).
+    pub fn open_incident(&self) -> Option<DateTime<Utc>> {
+        *self.incident.watch().borrow()
+    }
 }
 
 /// Takes one trigger in the session dir `dir`: a `pending` entry, the bundle, then the entry state.
 pub(crate) fn process(dir: &Path, t: &Trigger, now: DateTime<Utc>, disk_mode: bool) -> io::Result<()> {
     process_with(dir, t, now, disk_mode, None)
+}
+
+/// [`process`] in disk mode (no bundle file): the `pending` entry as the store adds it, for the
+/// tests of the services that read the index.
+#[cfg(any(test, feature = "test-util"))]
+pub fn add_entry_for_test(dir: &Path, t: &Trigger, now: DateTime<Utc>) -> io::Result<()> {
+    process(dir, t, now, true)
 }
 
 /// [`process`]; `gap_until`: the run stopped with the outage open and started again then (D4 rule 4).
@@ -87,6 +102,9 @@ pub(crate) fn process_with(
     };
     let out = if disk_mode {
         Outcome::NotWritten(NotWrittenReason::DiskMode)
+    } else if index::over_mark_limit(&index::read(dir)?, t) {
+        tracing::warn!(key = %key, "evidence: {MARK_BUNDLES_PER_DAY} mark bundles on this day already; this mark is recorded without a bundle");
+        Outcome::NotWritten(NotWrittenReason::MarkLimit)
     } else {
         let plan = write::Plan {
             key: &key,
@@ -222,5 +240,7 @@ fn take(dir: &Path, queue: &Queue, t: &Trigger, now: DateTime<Utc>, disk_mode: b
 mod compat_tests;
 #[cfg(test)]
 mod redact_tests;
+#[cfg(test)]
+mod report_tests;
 #[cfg(test)]
 mod write_tests;

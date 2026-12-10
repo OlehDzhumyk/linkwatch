@@ -101,3 +101,51 @@ fn copy_dir(from: &Path, to: &Path) {
         std::fs::copy(&p, to.join(p.file_name().unwrap())).unwrap();
     }
 }
+
+/// A planted note of a mark: it must reach only an `admin` pack.
+const MARK_NOTE: &str = "PLANTED-MARK-NOTE";
+
+/// A copy of `synthetic-dual-path` as the data folder, with one mark of the CLI at 10:05:00 UTC.
+fn data_with_mark() -> (tempfile::TempDir, Config) {
+    let data = tempfile::tempdir().unwrap();
+    let session = data.path().join("synthetic-dual-path");
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden/synthetic-dual-path"), &session);
+    let line = format!(
+        "{{\"v\":1,\"run\":\"synthetic-run\",\"seq\":5000,\"ts\":\"2026-01-15T10:05:00.000Z\",\"mono_ns\":300000000000,\
+         \"type\":\"event\",\"kind\":\"mark\",\"id\":\"m-20260115T100500Z-ab12\",\"at\":\"2026-01-15T10:05:00Z\",\
+         \"source\":\"cli\",\"note\":\"{MARK_NOTE}\"}}\n"
+    );
+    let events = session.join("events-20260115.jsonl");
+    let mut text = std::fs::read_to_string(&events).unwrap();
+    text.push_str(&line);
+    std::fs::write(&events, text).unwrap();
+    let cfg = Config { data_dir: data.path().into(), ..Default::default() };
+    (data, cfg)
+}
+
+/// Review 0428 r1 f3: `linkwatch analyze` (the Markdown report) lists the marks in a table "Marks",
+/// with no note.
+#[test]
+fn analyze_lists_the_marks_in_a_table_without_the_note() {
+    let (_data, cfg) = data_with_mark();
+    let out = analyze_text(&cfg, None, None, false, false).unwrap();
+    assert!(out.contains("## Marks \"bad now\""), "{out}");
+    assert!(out.contains("| 2026-01-15 10:05:00 | CLI |"), "{out}");
+    assert!(!out.contains(MARK_NOTE), "the Markdown report holds no note");
+}
+
+/// Review 0428 r1 follow-up: `linkwatch support-report` carries the marks; the note reaches only
+/// the `admin` pack, in every format.
+#[test]
+fn support_report_carries_the_marks_and_the_note_only_in_an_admin_pack() {
+    use lw_support_report::Audience;
+    let (_data, cfg) = data_with_mark();
+    for format in [SupportFormat::Text, SupportFormat::Md, SupportFormat::Html, SupportFormat::Json] {
+        for audience in [Audience::Isp, Audience::Landlord, Audience::Admin] {
+            let opts = SupportOpts { audience, ..Default::default() };
+            let out = support_report_text(&cfg, vec![], &opts, format, None, false).unwrap();
+            assert!(out.contains("2026-01-15 10:05:00") || out.contains("2026-01-15T10:05:00Z"), "{format:?} {audience:?}: no mark: {out}");
+            assert_eq!(out.contains(MARK_NOTE), audience == Audience::Admin, "{format:?} {audience:?}: the note");
+        }
+    }
+}

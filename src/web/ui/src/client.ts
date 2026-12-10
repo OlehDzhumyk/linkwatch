@@ -9,6 +9,7 @@ import type { EventsResponse } from "./api/EventsResponse.js";
 import type { EvidenceListBody } from "./api/EvidenceListBody.js";
 import type { EvidenceViewBody } from "./api/EvidenceViewBody.js";
 import type { LevelResponse } from "./api/LevelResponse.js";
+import type { MarkResponse } from "./api/MarkResponse.js";
 import type { Limits } from "./api/Limits.js";
 import type { MinutesResponse } from "./api/MinutesResponse.js";
 import type { PlanResponse } from "./api/PlanResponse.js";
@@ -20,6 +21,7 @@ import type { SessionEventsResponse } from "./api/SessionEventsResponse.js";
 import type { SessionsResponse } from "./api/SessionsResponse.js";
 import type { SiteResponse } from "./api/SiteResponse.js";
 import type { SpeedResponse } from "./api/SpeedResponse.js";
+import type { Stats } from "./api/Stats.js";
 import type { StatusResponse } from "./api/StatusResponse.js";
 import type { SupportAudience } from "./api/SupportAudience.js";
 import type { SupportLang } from "./api/SupportLang.js";
@@ -106,6 +108,8 @@ export const fetchEvidence = (session: string): Promise<EvidenceListBody | null>
 export const fetchEvidenceOne = (session: string, key: string): Promise<EvidenceViewBody | null> =>
   getJSON<EvidenceViewBody>("/api/sessions/" + enc(session) + "/evidence/" + enc(key), "entry");
 
+export const fetchStats = (period: string): Promise<Stats | null> => getJSON<Stats>("/api/stats?period=" + enc(period), "paths");
+
 export const fetchSpeed = (): Promise<SpeedResponse | null> => getJSON<SpeedResponse>("/api/speed", "speed");
 export const fetchScan = (): Promise<ScanResponse | null> => getJSON<ScanResponse>("/api/scan", "scan");
 export const fetchSite = (): Promise<SiteResponse | null> => getJSON<SiteResponse>("/api/site", "buildings");
@@ -188,6 +192,15 @@ export const fetchLevel = (): Promise<LevelResponse | null> => getJSON<LevelResp
 /** Sets `deep` for some hours, or ends it (owner only). */
 export const postLevel = (body: { hours: number } | { off: true }): Promise<PostResult<LevelResponse>> =>
   postJSON<LevelResponse>("/api/level", body, TIMEOUT_MS, "command_diagnose");
+
+/** Body of POST /api/mark (task 0428): both fields optional. */
+export interface MarkBody {
+  note?: string;
+  ago_s?: number;
+}
+
+/** The mark "bad now" (task 0428). The server checks the role, the note and `ago_s`. */
+export const postMark = (body: MarkBody): Promise<PostResult<MarkResponse>> => postJSON<MarkResponse>("/api/mark", body, 10_000, "mark");
 
 export const postRouterProbe = (body: RouterProbeBody): Promise<PostResult<RouterAudit>> =>
   postJSON<RouterAudit>("/api/router/probe", body, 25000, "adapter_used");

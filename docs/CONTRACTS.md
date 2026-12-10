@@ -75,6 +75,12 @@ is never counted as a kept line.
   one unreadable bundle is skipped as malformed. The CLI never makes the evidence dirs; the service
   may. `isp` and `landlord` packs get a time line and log fact template ids and times, never bundle
   text.
+  Report part (task 0427 part a2): after the summary of a day is written, the summary job matches
+  the `not_made` entries of that match day to the summary `outages[]` and names the `report`
+  triggers (`session::evidence::report_part`, the one match rule); lw-store only stores the result
+  (`evidence::set_report_parts`, still through `index.rs`). The job runs once more for the match
+  day of a `not_made` entry while a day file of that day exists. At most `MARK_BUNDLES_PER_DAY`
+  (50) mark bundles per onset day; more are `not_written`/`mark_limit` with a log line.
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 

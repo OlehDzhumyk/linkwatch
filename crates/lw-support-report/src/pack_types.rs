@@ -125,6 +125,10 @@ pub struct SupportPack {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub evidence: Option<Vec<SupportEvidence>>,
+    /// The marks "bad now" of the sessions (task 0428); the note in an `admin` pack only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub marks: Option<Vec<crate::marks::SupportMark>>,
     /// The time and path of each incident row: the bundles a pack may carry. Not in the JSON.
     #[serde(skip)]
     #[cfg_attr(feature = "ts", ts(skip))]

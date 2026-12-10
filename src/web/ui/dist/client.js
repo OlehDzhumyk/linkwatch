@@ -68,6 +68,7 @@ export function fetchEvents(session) {
 /** The evidence bundles of a session (task 0427 part b). */
 export const fetchEvidence = (session) => getJSON("/api/sessions/" + enc(session) + "/evidence", "entries");
 export const fetchEvidenceOne = (session, key) => getJSON("/api/sessions/" + enc(session) + "/evidence/" + enc(key), "entry");
+export const fetchStats = (period) => getJSON("/api/stats?period=" + enc(period), "paths");
 export const fetchSpeed = () => getJSON("/api/speed", "speed");
 export const fetchScan = () => getJSON("/api/scan", "scan");
 export const fetchSite = () => getJSON("/api/site", "buildings");
@@ -115,6 +116,8 @@ export async function postSession(body) {
 export const fetchLevel = () => getJSON("/api/level", "command_diagnose");
 /** Sets `deep` for some hours, or ends it (owner only). */
 export const postLevel = (body) => postJSON("/api/level", body, TIMEOUT_MS, "command_diagnose");
+/** The mark "bad now" (task 0428). The server checks the role, the note and `ago_s`. */
+export const postMark = (body) => postJSON("/api/mark", body, 10_000, "mark");
 export const postRouterProbe = (body) => postJSON("/api/router/probe", body, 25000, "adapter_used");
 export const postRouterCve = (body) => postJSON("/api/router/cve", body, 25000, "items");
 /**

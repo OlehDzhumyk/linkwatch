@@ -17,3 +17,11 @@ pub mod verdict;
 // in the root crate.
 use lw_model as model;
 use lw_model::msg;
+
+// Task 0428: the mark lookup. Declared here (append-only root) so `analyze/mod.rs` keeps its lines;
+// the file stays in `analyze/`.
+#[path = "analyze/marks.rs"]
+pub mod marks;
+// Review 0428 r1 f3: the "Marks" table of the Markdown report; root-declared for the same reason.
+#[path = "analyze/markdown/marks.rs"]
+pub mod report_marks;

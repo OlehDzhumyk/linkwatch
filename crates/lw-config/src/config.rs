@@ -215,6 +215,8 @@ pub struct Alerts {
     pub cooldown_s: u64,
     /// Language of the outage alert text (task 0420). Default English.
     pub lang: AlertLang,
+    /// The opt-in statistics digest by ntfy (task 0429). Default `off`.
+    pub digest: AlertDigest,
 }
 
 /// Readiness advisor (docs/ADVISOR.md).
@@ -236,6 +238,7 @@ impl Default for Alerts {
             security_events: true,
             cooldown_s: 300,
             lang: AlertLang::En,
+            digest: AlertDigest::Off,
         }
     }
 }
@@ -445,4 +448,15 @@ pub enum AlertLang {
     #[default]
     En,
     Uk,
+}
+
+/// The statistics digest (`[alerts] digest`, task 0429; docs/design/canary-mark-and-stats.md §2.3):
+/// one short ntfy message per week or month. Off by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AlertDigest {
+    #[default]
+    Off,
+    Weekly,
+    Monthly,
 }

@@ -3,7 +3,8 @@
 import { fetchReport } from "./client.js";
 import { byId, el } from "./dom.js";
 import { fmtDur, fmtTime, fmtTimeShort, headlineLabel, ms, secsSince, stateLabel, verdictLabel } from "./format.js";
-import { t, tDyn, tMsg } from "./i18n.js";
+import { getLang, t, tDyn, tMsg } from "./i18n.js";
+import { renderReportMarks } from "./mark.js";
 import { availTone, dropsTone, pointLabel, progressText, statusChip } from "./points.js";
 import { LIVE, bus, state } from "./state.js";
 import { incidentsTone, printedDbm, sigTone } from "./status.js";
@@ -340,7 +341,7 @@ export function renderReport() {
     const tooShort = state.selectedSession === LIVE && startedS < 60 && maxTicks < 60;
     const mdLink = byId("report-export-md", HTMLAnchorElement);
     const jsonLink = byId("report-export-json", HTMLAnchorElement);
-    mdLink.href = "/api/report/export?format=md" + sessQ;
+    mdLink.href = "/api/report/export?format=md&lang=" + (getLang() === "uk" ? "uk" : "en") + sessQ;
     jsonLink.href = "/api/report/export?format=json" + sessQ;
     for (const link of [mdLink, jsonLink]) {
         if (tooShort)
@@ -353,6 +354,7 @@ export function renderReport() {
     byId("h-report").textContent = title;
     byId("rep-sub").textContent = sub;
     const vEl = byId("rep-verdict");
+    renderReportMarks(rep);
     if (!rep) {
         vEl.hidden = true;
         byId("report-canary").hidden = true;

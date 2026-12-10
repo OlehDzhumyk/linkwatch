@@ -156,6 +156,15 @@ enum Cmd {
         #[arg(long, value_enum, default_value_t = cli::evidence::Format::Text)]
         format: cli::evidence::Format,
     },
+    /// Mark "bad now": the running service records the time and keeps the evidence around it.
+    Mark {
+        /// A short note, at most 200 characters; only the admin pack shows it.
+        #[arg(long)]
+        note: Option<String>,
+        /// The problem started this many seconds ago (0 to 3600).
+        #[arg(long, default_value_t = 0)]
+        ago: u32,
+    },
 }
 
 #[derive(Subcommand)]
@@ -246,6 +255,19 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
                 missing: lw_session::daily::missing,
                 build: lw_session::daily::build_and_write,
             });
+            // Task 0427 part a2: the summary job fills the report parts and names the `report` triggers.
+            run::install_evidence_hook(run::EvidenceHook {
+                late: lw_session::evidence::report_part::late_jobs,
+                after: lw_session::evidence::report_part::after_summary,
+            });
+            // Task 0429: the opt-in digest reads the statistics of the session service.
+            run::install_digest_builder(run::DigestBuilder {
+                summarized: lw_session::stats::summarized,
+                text: |dir, period, end, lang| {
+                    let t = lw_session::stats::digest_text(dir, period == run::DigestPeriod::Week, end, lang);
+                    (t.title, t.body)
+                },
+            });
             let frontend = (cfg.web.enabled && !no_web).then(|| cli::wire::web_frontend_with(&cfg, Some(start_check.web)));
             // Task 0461: the level of each finished start check; the run records it (lw-run imports no lw-check).
             // Task 0481 f2: a session that a network change opens asks for a check of its own.
@@ -292,6 +314,10 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg.web),
         Cmd::Level { level, hours, off } => cli::level::main(&cfg, config, &cli::level::Opts { level, hours, off }),
         Cmd::Evidence { session, key, format } => cli::evidence::main(&cfg, session, key, format),
+        Cmd::Mark { note, ago } => {
+            let (cfg, _) = cli::level::resolve(&cfg, config, std::path::Path::new(cli::level::DEFAULT_CONFIG))?;
+            cli::mark::main(&cfg.data_dir, cli::mark::Opts { note, ago_s: ago })
+        }
         Cmd::Sessions => {
             for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
                 let done = if dir.join("summary.json").exists() { "done" } else { "open" };

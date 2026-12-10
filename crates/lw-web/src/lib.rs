@@ -69,6 +69,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("locale_uk.js", include_str!("../../../src/web/ui/dist/locale_uk.js")),
     ("mac.js", include_str!("../../../src/web/ui/dist/mac.js")),
     ("main.js", include_str!("../../../src/web/ui/dist/main.js")),
+    ("mark.js", include_str!("../../../src/web/ui/dist/mark.js")), // task 0428
     ("measure.js", include_str!("../../../src/web/ui/dist/measure.js")),
     ("now.js", include_str!("../../../src/web/ui/dist/now.js")),
     ("points.js", include_str!("../../../src/web/ui/dist/points.js")),
@@ -81,6 +82,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("site_zoom.js", include_str!("../../../src/web/ui/dist/site_zoom.js")),
     ("spectrum.js", include_str!("../../../src/web/ui/dist/spectrum.js")),
     ("state.js", include_str!("../../../src/web/ui/dist/state.js")),
+    ("stats.js", include_str!("../../../src/web/ui/dist/stats.js")),
     ("status.js", include_str!("../../../src/web/ui/dist/status.js")),
     ("support.js", include_str!("../../../src/web/ui/dist/support.js")),
     ("system.js", include_str!("../../../src/web/ui/dist/system.js")),
@@ -385,6 +387,10 @@ mod evidence_tests; // task 0427 part b
 mod fs_web_tests;
 #[cfg(test)]
 mod guest_tests;
+#[cfg(test)]
+mod guest_trace_tests; // task 0483 f1
+#[cfg(test)]
+mod mark_tests; // task 0428
 #[cfg(test)]
 mod pairing_route_tests;
 #[cfg(test)]

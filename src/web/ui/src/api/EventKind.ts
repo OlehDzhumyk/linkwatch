@@ -5,6 +5,7 @@ import type { HostAlertCause } from "./HostAlertCause.js";
 import type { HostAlertKind } from "./HostAlertKind.js";
 import type { LinkState } from "./LinkState.js";
 import type { LogFact } from "./LogFact.js";
+import type { Mark } from "./Mark.js";
 import type { NetworkChange } from "./NetworkChange.js";
 import type { NetworkFingerprint } from "./NetworkFingerprint.js";
 import type { PathState } from "./PathState.js";
@@ -44,4 +45,4 @@ iface?: string,
 /**
  * What the sensor saw (task 0334). Old session files have none.
  */
-cause?: HostAlertCause, } | { "kind": "security", detector: string, severity: string, iface?: string, detail: string, } | { "kind": "network_info", fingerprint: NetworkFingerprint, } | { "kind": "rtnl" } & RtnlEvent | { "kind": "dhcp_lease" } & DhcpLeaseEvent | { "kind": "uevent" } & UeventEvent | { "kind": "network_change" } & NetworkChange | { "kind": "retention" } & RetentionEvent | { "kind": "log_fact" } & LogFact | { "kind": "readiness", level: StartReadiness, } | { "kind": "evidence_level" } & EvidenceLevelEvent | { "kind": "unknown" };
+cause?: HostAlertCause, } | { "kind": "security", detector: string, severity: string, iface?: string, detail: string, } | { "kind": "network_info", fingerprint: NetworkFingerprint, } | { "kind": "rtnl" } & RtnlEvent | { "kind": "dhcp_lease" } & DhcpLeaseEvent | { "kind": "uevent" } & UeventEvent | { "kind": "network_change" } & NetworkChange | { "kind": "retention" } & RetentionEvent | { "kind": "log_fact" } & LogFact | { "kind": "readiness", level: StartReadiness, } | { "kind": "evidence_level" } & EvidenceLevelEvent | { "kind": "mark" } & Mark | { "kind": "unknown" };

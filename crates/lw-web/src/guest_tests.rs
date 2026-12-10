@@ -62,7 +62,11 @@ fn write_token(path: &Path, secret: &str) {
 /// switches. `token_file`: the owner token from a file in `dir` (re-read on every request), else
 /// the config token [`TOK`].
 pub(super) async fn start(dir: &Path, token_file: bool) -> (SocketAddr, Counter) {
-    let live = Live::new();
+    start_with(dir, token_file, Live::new()).await
+}
+
+/// [`start`] with the live state `live` (the caller keeps a clone to feed it).
+pub(super) async fn start_with(dir: &Path, token_file: bool, live: Live) -> (SocketAddr, Counter) {
     live.update(|s| s.session = Some(meta_at("cur", Some("B1/F2/R3"), chrono::Utc::now())));
     let (ctl, mut rx) = crate::control::channel();
     let count: Counter = Arc::default();
@@ -96,7 +100,7 @@ pub(super) fn cookie(secret: &str) -> String {
 }
 
 /// A browser that the owner (`owner_auth`) approved as view only: its guest cookie value.
-async fn guest_as(addr: SocketAddr, owner_auth: &str, name: &str) -> String {
+pub(super) async fn guest_as(addr: SocketAddr, owner_auth: &str, name: &str) -> String {
     let (code, wait) = new_code(addr, "/signin", &[]).await;
     let body = format!(r#"{{"code":"{code}","kind":"view","name":"{name}"}}"#);
     let (c, _, b) = req(addr, "POST", "/api/pair/approve", &[owner_auth, JSON], &body).await;
@@ -111,7 +115,7 @@ pub(super) async fn guest(addr: SocketAddr, name: &str) -> String {
     guest_as(addr, AUTH, name).await
 }
 
-async fn get(addr: SocketAddr, target: &str, extra: &str) -> (u16, String) {
+pub(super) async fn get(addr: SocketAddr, target: &str, extra: &str) -> (u16, String) {
     let (c, _, b) = req(addr, "GET", target, &[extra], "").await;
     (c, b)
 }

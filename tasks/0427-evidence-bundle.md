@@ -93,3 +93,25 @@ Part a (branch of 0427a), where ADR 0018 does not settle a point:
 - The CLI with one argument: a session name first, else a key of the newest session.
 - `isp`/`landlord`: start, end, layer per path, log fact template id and time; `--evidence` adds
   samples (`ts`, `iface`, `state`) and events (`ts`, `type`) only, each value shape-checked.
+
+## Decisions, part a2 (branch t3/w94-b7)
+
+- The match rule and the `report` trigger rule are in `lw_session::evidence::report_part` (the
+  session service): lw-store runs no rule, lw-run imports no lw-session (the binary installs
+  `run::EvidenceHook`). The incidents are the daily summary `outages[]` (no second analysis).
+- The summary keeps no masking codes, so `report.blinds` stays empty for now.
+- `network_caused` from the report attribution uses `Attribution::is_network_caused` and
+  `is_observer` (the one rule): network-caused `true`, observer `false`, inconclusive absent.
+- An incident is open at job time when it is cut at the day end and the live watch onset, or the
+  onset of a head file, is from 120 s before its start to the end of the day.
+- Late days come from the index (`evidence::late_days`); the scheduler adds them to the missing
+  days of each look, so a late entry waits at most about `IDLE_LOOK` (1 h) after its day is ready.
+  A late step that fails counts as a try (at most 3 per session). A day with a summary of a newer
+  format is not queued (this build must not write over it).
+- A `report` trigger goes only to the store of the live session; the report parts of an older
+  session are still filled.
+- The `mark` trigger of the run (send at mark time + 60 s) waits for task 0428 (the mark intake);
+  the store side (window, `-2` key, day limit) is done.
+- Round 2 (task 0428): the run side is `lw_run::mark_intake` (the `Due` queue sends the trigger at
+  mark time + 60 s, outside the tick loop; a late mark with its window before the session start
+  sends none).

@@ -134,3 +134,9 @@ evidence <2>
 evidence <2> args=1
 support-report --evidence
 support-report --evidence args=0
+mark
+mark --ago
+mark --ago args=1
+mark --ago default=0
+mark --note
+mark --note args=1

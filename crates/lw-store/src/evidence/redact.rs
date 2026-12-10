@@ -220,6 +220,8 @@ impl Redactor {
             EventKind::LogFact(f) => return (Section::LogFacts, log_fact(o("log_fact"), f).done()),
             EventKind::Readiness { level } => o("readiness").put("level", level),
             EventKind::PathTrace(p) => self.path_trace(o("path_trace"), p),
+            // Task 0428 (ADR 0018 D5 table): `mark_id` and time only; the note is person text.
+            EventKind::Mark(m) => o("mark").put("mark_id", &m.id).put("at", m.at),
             EventKind::Pmtu(p) => {
                 o("pmtu").put("iface", &p.iface).put("trigger", p.trigger).put("target_role", p.target_role).put("sizes", &p.sizes)
             }
