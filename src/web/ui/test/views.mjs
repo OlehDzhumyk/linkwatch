@@ -14,6 +14,7 @@ import { checkCanaryMark } from "./canary.mjs";
 import { checkCanaryLive } from "./canary_live.mjs";
 import { checkReportPaths } from "./report_paths.mjs";
 import { runScenarioF } from "./scenarios_f.mjs";
+import { checkEventKinds } from "./event_kinds.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -535,6 +536,7 @@ export async function runViewTests(root, fail) {
   checkClock(ui, fail);
   await checkOutageAlert(ui, fail);
   await runScenarioF(ui, liveStatus, emptyReport, fail);
+  await checkEventKinds(ui, fail);
   // Each case alone: a missing key or element fails its case and does not hide the others.
   for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {
     try {
