@@ -8,16 +8,21 @@ use std::sync::atomic::AtomicUsize;
 /// Longest wait for the two restarts: the backoff is 1 s, then 2 s.
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// The second backoff is 2 s; a little less, as timers may fire early by a few milliseconds.
+const SECOND_GAP_MIN: Duration = Duration::from_millis(1900);
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn fs_e01_a_task_that_panics_twice_is_restarted_twice_and_runs_again() {
     let d = tempfile::tempdir().unwrap();
     let (ctx, stop) = ctx_on(d.path(), &["lo"], Default::default()).await;
     let mut feed = ctx.live.feed.subscribe();
     let runs = Arc::new(AtomicUsize::new(0));
+    let starts = Arc::new(Mutex::new(Vec::new()));
     let (running_tx, mut running) = mpsc::unbounded_channel();
     let task = {
-        let runs = runs.clone();
+        let (runs, starts) = (runs.clone(), starts.clone());
         move |c: Ctx| {
+            starts.lock().unwrap().push(std::time::Instant::now());
             let (n, running_tx) = (runs.fetch_add(1, Ordering::SeqCst), running_tx.clone());
             async move {
                 match n {
@@ -50,4 +55,12 @@ async fn fs_e01_a_task_that_panics_twice_is_restarted_twice_and_runs_again() {
         .collect();
     let want = [("probe".to_string(), "panic: boom one".to_string()), ("probe".to_string(), "panic: boom two".to_string())];
     assert_eq!(restarts, want, "one task_restart event for each panic, none for the stop");
+
+    // The backoff is bounded and doubles: 1 s, then 2 s. Lower bounds only: a slow host makes
+    // the gaps longer, never shorter.
+    let starts = starts.lock().unwrap().clone();
+    let gaps: Vec<Duration> = starts.windows(2).map(|w| w[1] - w[0]).collect();
+    assert_eq!(gaps.len(), 2, "three starts: {starts:?}");
+    assert!(gaps[1] >= gaps[0], "the second backoff is not shorter than the first: {gaps:?}");
+    assert!(gaps[1] >= SECOND_GAP_MIN, "the second backoff doubles to 2 s: {gaps:?}");
 }

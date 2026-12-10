@@ -55,3 +55,22 @@ async fn fs_e05_a_restart_with_the_settings_of_a_new_package_continues_the_sessi
     other.targets.internet = vec![Ipv4Addr::new(192, 0, 2, 9).into()];
     assert_ne!(run_until_heartbeat(other).await, first);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fs_e05_b_a_new_package_that_writes_a_new_default_key_continues_the_session() {
+    let d = tempfile::tempdir().unwrap();
+    let cfg = test_config(d.path());
+    let first = run_until_heartbeat(cfg.clone()).await;
+
+    // The old package did not know `targets.ipv6` (task 0228): its meta.json has no such key. The
+    // new package writes the key with its default inside a measurement section.
+    let meta_path = d.path().join(&first).join(store::META_FILE);
+    let mut meta: serde_json::Value = serde_json::from_slice(&std::fs::read(&meta_path).unwrap()).unwrap();
+    let removed = meta["config"]["targets"].as_object_mut().unwrap().remove("ipv6");
+    assert!(removed.is_some(), "the new package writes targets.ipv6");
+    std::fs::write(&meta_path, serde_json::to_vec(&meta).unwrap()).unwrap();
+
+    let second = run_until_heartbeat(cfg).await;
+    assert_eq!(second, first, "a new key with its default is not another measurement");
+    assert_eq!(stop_reasons(&d.path().join(&first)), ["test", "test"], "two runs, one session");
+}
