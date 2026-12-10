@@ -117,6 +117,9 @@ the `outages` of the daily summaries of the window, each with the blinds of its 
 - The web: the System tab, from `GET /api/level` (`escalation`).
 - The run: one log line a day at most, each code once per session (`escalate_task.rs`).
 
-Only blinds stored per incident count. A session-level blind (power save, observer polluted, ISP
-hop unknown) is not stored per incident yet, so those rows do not fire from stored data.
+Only an `inconclusive` incident counts, and today only a busy channel or a weak signal makes an
+incident `inconclusive` (`attribution/blinding.rs`). Other blinds (power save, observer polluted,
+ISP hop unknown, clock, monitor gaps) only lower the confidence. So the power save, observer and
+ISP hop ladders never fire from real data, and an Ethernet-only host gets no item. The result is
+missing advice, never wrong advice.
 Scenario playbooks use the same steps: [PLAYBOOKS.md](PLAYBOOKS.md).

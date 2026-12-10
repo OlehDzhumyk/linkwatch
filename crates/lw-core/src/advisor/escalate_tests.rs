@@ -61,9 +61,10 @@ fn the_cases_of_the_brief() {
         ("hard: monitor gaps: no step removes them", blinded(&[1, 2, 3], MonitorGap), WIFI_ONLY, &[], None),
         ("hard: accepted escalate_diagnose while escalate_deep is due", three_busy.clone(), BOTH, &["escalate_diagnose"], Some(Step::Deep)),
         ("hard: a session with no incidents", Vec::new(), BOTH, &[], None),
+        // Synthetic data: the analyzer makes no `inconclusive` incident with these blinds today (docs/ADVISOR.md).
         ("hard: Ethernet only: no Wi-Fi step", blinded(&[1, 2, 3], IspHopUnknown), WIRED_ONLY, &[], Some(Step::Deep)),
         (
-            "Ethernet only: a polluted observer asks for diagnose",
+            "Ethernet only: a polluted observer asks for diagnose (synthetic data)",
             blinded(&[1, 2, 3], ObserverPolluted),
             WIRED_ONLY,
             &[],
