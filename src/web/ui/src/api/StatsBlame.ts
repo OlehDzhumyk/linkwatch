@@ -4,4 +4,11 @@
  * Seconds of outages by who is to blame. Only `network_s` is network downtime: an outage with a
  * canary that is not healthy, or of unknown health, never counts there.
  */
-export type StatsBlame = { network_s: number, observer_s: number, inconclusive_s: number, canary_not_healthy_s: number, canary_unknown_s: number, };
+export type StatsBlame = { network_s: number, 
+/**
+ * A day of the period has more outages than its summary lists (`outages_more`, at most
+ * `DAILY_OUTAGES_MAX` listed): their seconds are in no sum here, so `network_s` (and each
+ * other sum) is a lower bound. Storing those seconds per kind is a daily-format change after
+ * 1.0 (task 0487).
+ */
+network_s_lower_bound: boolean, observer_s: number, inconclusive_s: number, canary_not_healthy_s: number, canary_unknown_s: number, };

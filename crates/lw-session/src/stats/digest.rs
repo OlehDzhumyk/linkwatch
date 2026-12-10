@@ -4,6 +4,7 @@
 //! fact or web link. At most [`DIGEST_MAX_BYTES`].
 
 use super::{Stats, StatsOutage};
+use crate::model::daily_summary::DAILY_OUTAGES_MAX;
 use lw_core::verdict::text::Lang;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -88,6 +89,13 @@ pub fn digest(s: &Stats, lang: Lang) -> DigestText {
             writeln!(b, "Longest: {secs} s, {at}, {}.", place(lang, o))
         };
     }
+    let (net, least, max) = (s.blame.network_s.round(), s.blame.network_s_lower_bound, DAILY_OUTAGES_MAX);
+    let _ = match (uk, least) {
+        (true, true) => writeln!(b, "Простій мережі: щонайменше {net} с (дні з понад {max} обривами враховано не повністю)."),
+        (true, false) => writeln!(b, "Простій мережі: {net} с."),
+        (false, true) => writeln!(b, "Network downtime: at least {net} s (days with more than {max} outages are not counted in full)."),
+        (false, false) => writeln!(b, "Network downtime: {net} s."),
+    };
     let (bad, unknown) = (s.blame.canary_not_healthy_s.round(), s.blame.canary_unknown_s.round());
     let _ = if uk {
         writeln!(b, "Канарка не в нормі: {bad} с; стан канарки невідомий: {unknown} с (не враховано як збої мережі).")

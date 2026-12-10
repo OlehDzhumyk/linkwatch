@@ -1335,6 +1335,8 @@ export const EN = {
   "stats.worst_hours": "Worst hours",
   "stats.no_outages": "No outages in this period.",
   "stats.more": "{n} more outages not shown.",
+  "stats.at_least": "at least {d}",
+  "stats.lower_bound": "A day of this period has more than 50 outages: its summary lists only 50, so the times above are at least these.",
   "stats.where_host": "measuring host",
   "stats.canary_healthy": "canary healthy",
   "stats.canary_not_healthy": "canary not healthy ({reason})",

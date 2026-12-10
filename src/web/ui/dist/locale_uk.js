@@ -1282,6 +1282,8 @@ export const UK = {
     "stats.worst_hours": "Найгірші години",
     "stats.no_outages": "У цьому періоді обривів немає.",
     "stats.more": "Ще обривів, не показаних тут: {n}.",
+    "stats.at_least": "щонайменше {d}",
+    "stats.lower_bound": "У цьому періоді є день із понад 50 обривами: його підсумок містить лише 50, тож час вище — щонайменше такий.",
     "stats.where_host": "пристрій заміру",
     "stats.canary_healthy": "канарка в нормі",
     "stats.canary_not_healthy": "канарка не в нормі ({reason})",

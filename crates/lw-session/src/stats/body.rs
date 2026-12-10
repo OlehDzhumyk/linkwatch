@@ -85,6 +85,11 @@ pub struct StatsOutage {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct StatsBlame {
     pub network_s: f64,
+    /// A day of the period has more outages than its summary lists (`outages_more`, at most
+    /// `DAILY_OUTAGES_MAX` listed): their seconds are in no sum here, so `network_s` (and each
+    /// other sum) is a lower bound. Storing those seconds per kind is a daily-format change after
+    /// 1.0 (task 0487).
+    pub network_s_lower_bound: bool,
     pub observer_s: f64,
     pub inconclusive_s: f64,
     pub canary_not_healthy_s: f64,
