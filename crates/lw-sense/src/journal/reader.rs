@@ -123,10 +123,11 @@ impl Reader {
             if step.matched > 0 || started.elapsed() >= self.wait {
                 break;
             }
-            // A step that returned at once with nothing is not a wait. Once it can be an object
-            // write before its header: step again after one step wait. Twice in a row it is a file
-            // that the library cannot open and scans again at each step: wait the rest of the
-            // poll, as the library itself does then (`retry_backoff_requested`).
+            // A step that read nothing before its wait ended is not a wait. Once it can be an
+            // object write before its header: step again after one step wait. Twice in a row it is
+            // a file that the library cannot open and scans again at each step. The library backs
+            // off one `poll_interval` then (`retry_backoff_requested`); this reader backs off the
+            // rest of the poll: one scan a second, not four.
             let rest = self.wait.saturating_sub(started.elapsed());
             match self.empty {
                 0 => {}
