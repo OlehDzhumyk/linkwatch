@@ -30,7 +30,7 @@ pub use find::LeaseDirs;
 pub use keyfile::parse_systemd_lease_server;
 pub use watch::{LeaseIface, LeaseWatch};
 
-use crate::model::{HostRole, LeaseHost, LeaseInfo, LeaseSource};
+use crate::model::{HostRole, Ipv4Scope, LeaseHost, LeaseInfo, LeaseSource};
 use std::net::Ipv4Addr;
 use std::time::SystemTime;
 
@@ -82,18 +82,17 @@ fn addr(text: &str) -> Option<Ipv4Addr> {
     text.trim().parse().ok().filter(|a: &Ipv4Addr| !a.is_unspecified())
 }
 
-/// The role of `a`, seen from the host with the lease `f` on the interface `iface`.
+/// The role of `a`, seen from the host with the lease `f` on the interface `iface`. Only a
+/// global address (`Ipv4Scope`, task 0486) is `public` and keeps its address.
 fn host(a: Ipv4Addr, f: &Facts, iface: &LeaseIface<'_>) -> LeaseHost {
-    // 100.64.0.0/10: the shared range of carrier-grade NAT (RFC 6598).
-    let shared = a.octets()[0] == 100 && (a.octets()[1] & 0xc0) == 64;
     let role = if a.is_loopback() || Some(a) == f.address || Some(a) == iface.ipv4 {
         HostRole::Own
     } else if Some(a) == f.router || Some(a) == iface.gateway {
         HostRole::Gateway
-    } else if a.is_private() || a.is_link_local() || a.is_broadcast() || shared {
-        HostRole::Lan
-    } else {
+    } else if Ipv4Scope::of(a).is_global() {
         HostRole::Public
+    } else {
+        HostRole::Lan
     };
     LeaseHost { role, addr: (role == HostRole::Public).then_some(a) }
 }

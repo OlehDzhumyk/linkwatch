@@ -30,9 +30,10 @@ pub enum HostRole {
     Own,
     /// The router that the lease or the default route names.
     Gateway,
-    /// Another address of a private, link-local or shared (CGNAT) range.
+    /// Another address that is not global (`Ipv4Scope`, task 0486): private, link-local, shared
+    /// (CGNAT), and also documentation, multicast or reserved. No address is stored.
     Lan,
-    /// An address outside those ranges.
+    /// A global address (`Ipv4Scope::is_global`).
     Public,
     /// A role this version does not know (for example from a newer version).
     #[serde(other)]
