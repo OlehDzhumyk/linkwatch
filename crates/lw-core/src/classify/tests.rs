@@ -85,11 +85,13 @@ fn instant_states() {
 /// Task 0500 (ADR 0012 rule 7): a probe that failed on the host is not in the sample. With no
 /// internet probe left no layer can be named; a gateway not measured is never `LanDown`. Each row:
 /// gateway (`None`: not measured), internet (ok, of), TCP (ok, of), the state.
+type Row = (&'static str, Option<ProbeResult>, (u8, u8), Option<(u8, u8)>, PathState);
+
 #[test]
 fn a_sample_without_an_internet_probe_is_unknown() {
     let gw = |ok: bool| Some(if ok { ProbeResult::ok(3.0) } else { ProbeResult::fail("timeout") });
     #[rustfmt::skip]
-    let rows: &[(&str, Option<ProbeResult>, (u8, u8), Option<(u8, u8)>, PathState)] = &[
+    let rows: &[Row] = &[
         ("gateway ok, every internet probe local", gw(true), (0, 0), None, PathState::Unknown),
         ("gateway times out, every internet probe local", gw(false), (0, 0), None, PathState::Unknown),
         ("gateway local, every internet probe local", None, (0, 0), None, PathState::Unknown),
