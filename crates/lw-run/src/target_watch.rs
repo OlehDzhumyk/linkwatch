@@ -2,7 +2,7 @@
 //! `TargetWatch` is a pure state machine: it holds the target of each path and counts `Different`
 //! reads in a row. The rule "same network" is `lw_core::target_network`; this file only counts.
 
-use crate::model::{NetworkChange, PathTarget, TargetMatch, TargetStep};
+use crate::model::{IfaceRole, NetworkChange, PathTarget, TargetMatch, TargetStep};
 use lw_core::limits::CONFIRM_READS;
 use lw_core::target_network::{fill, same_target};
 use std::sync::{Arc, Mutex};
@@ -55,10 +55,12 @@ impl TargetWatch {
         Some(NetworkChange { iface: now.iface, step })
     }
 
-    /// How read `now` compares with the target of its path, by the rule of [`Watched::read`]. A path
-    /// that is not in the targets yet is `Unknown`: its first read becomes the target.
-    pub(crate) fn matches(&self, now: &Observation) -> TargetMatch {
-        self.paths.iter().find(|w| w.target.iface == now.iface).map_or(TargetMatch::Unknown, |w| same_target(&w.target, now))
+    /// Whether the gateway/DHCP check runs on read `now` (task 0498): the read is on the LAN of the
+    /// session target of its path. The check is skipped on another network, because the watch
+    /// splits the session there. A path not in the targets yet is skipped: its first read becomes
+    /// the target, and its next read is checked.
+    pub(crate) fn on_session_lan(&self, now: &Observation) -> bool {
+        self.paths.iter().find(|w| w.target.iface == now.iface).is_some_and(|w| on_lan(&w.target, now))
     }
 
     /// The targets of all paths, once after reads filled a field of any of them.
@@ -84,6 +86,35 @@ impl Watched {
         }
         (None, self.streak == 0 && fill(&mut self.target, now))
     }
+}
+
+/// The rule of [`TargetWatch::on_session_lan`] for one path:
+/// - `Same`: yes.
+/// - `Different` with the subnet of the target and, on Wi-Fi, its SSID (both known): yes. It is the
+///   same L2 segment, so a new gateway or DHCP server there is not a move to another router: a rogue
+///   DHCP server that gives its own address as the gateway (review 0498 r1 f1). Accepted cost: a
+///   router swap that keeps the subnet alerts too, as `gateway_mac_change` does.
+/// - `Unknown` when neither the target nor the read has a gateway IP or MAC: yes. Such a path can
+///   never decide, and its DHCP server must still be checked (review 0498 r1 f3).
+/// - Else no: another subnet, or a read that says nothing (a path down, IPv6 against IPv4).
+fn on_lan(target: &PathTarget, now: &PathTarget) -> bool {
+    match same_target(target, now) {
+        TargetMatch::Same(_) => true,
+        TargetMatch::Different(_) => {
+            same_known(target.subnet.as_deref(), now.subnet.as_deref())
+                && (target.role != IfaceRole::Wifi || same_known(target.ssid.as_deref(), now.ssid.as_deref()))
+        }
+        TargetMatch::Unknown => no_gateway(target) && no_gateway(now),
+    }
+}
+
+/// Both values known (not empty) and equal.
+fn same_known(a: Option<&str>, b: Option<&str>) -> bool {
+    matches!((a.map(str::trim), b.map(str::trim)), (Some(x), Some(y)) if !x.is_empty() && x == y)
+}
+
+fn no_gateway(t: &PathTarget) -> bool {
+    t.gateway_ip.is_none() && t.gateway_mac.as_deref().is_none_or(|m| m.trim().is_empty())
 }
 
 /// The observation queue of the current session's watch. `run_session` puts it here; tests take it

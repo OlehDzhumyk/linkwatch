@@ -4,7 +4,7 @@
 
 use super::{Observation, TargetWatch, WatchTap};
 use crate::Ctx;
-use crate::model::{EventKind, NetworkChange, NetworkFingerprint, PathTarget, TargetMatch};
+use crate::model::{EventKind, NetworkChange, NetworkFingerprint, PathTarget};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
@@ -24,11 +24,11 @@ pub(crate) struct NetworkView {
 }
 
 impl NetworkView {
-    /// Gives one observation to the watch and returns how it compares with the target of its path.
-    /// Never waits on the queue: with a full or closed queue the observation is dropped. With no
-    /// watch the match is `Unknown`.
-    pub(crate) fn observe(&self, obs: Observation) -> TargetMatch {
-        let now = self.state.as_ref().map_or(TargetMatch::Unknown, |w| lock(w).matches(&obs));
+    /// Gives one observation to the watch and returns whether it is on the LAN of the session
+    /// target of its path ([`TargetWatch::on_session_lan`]). Never waits on the queue: with a full
+    /// or closed queue the observation is dropped. With no watch it is false.
+    pub(crate) fn observe(&self, obs: Observation) -> bool {
+        let now = self.state.as_ref().is_some_and(|w| lock(w).on_session_lan(&obs));
         if let Some(tx) = &self.watch {
             let _ = tx.try_send(obs);
         }
