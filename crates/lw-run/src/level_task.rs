@@ -220,6 +220,8 @@ pub fn read_runtime(data_dir: &Path) -> Option<String> {
 
 /// Writes the runtime file atomically (a temporary file in the same directory, then a rename).
 /// The file gets the owner of the data dir, so the service can read it after a write by root.
+/// The owner change is `fchown` on the open file, never by path: the data dir belongs to the
+/// service user, who could put a symlink at the path between the open and the change (r1 f2).
 pub fn write_runtime(data_dir: &Path, f: &RuntimeFile) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -230,7 +232,7 @@ pub fn write_runtime(data_dir: &Path, f: &RuntimeFile) -> std::io::Result<()> {
     file.write_all(&body)?;
     file.sync_all()?;
     let dir = std::fs::metadata(data_dir)?;
-    if let Err(e) = std::os::unix::fs::chown(&tmp, Some(dir.uid()), Some(dir.gid()))
+    if let Err(e) = std::os::unix::fs::fchown(&file, Some(dir.uid()), Some(dir.gid()))
         && e.kind() != std::io::ErrorKind::PermissionDenied
     {
         let _ = std::fs::remove_file(&tmp);
