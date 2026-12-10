@@ -30,6 +30,10 @@ pub use scan_tail::{OwnActivity, ScanTail};
 ///
 /// `gw_seen` is true when the gateway has answered ICMP at least once in this run. A gateway that
 /// never answers ICMP says nothing about the LAN, so its timeout is not a `LanDown`.
+///
+/// A probe that failed on the host is not in the sample (ADR 0012 rule 7, task 0500). With no
+/// internet probe left (no ICMP target, no TCP target) no layer can be named: `Unknown`, not an
+/// outage. A gateway not measured (`gw: None`) is never a `LanDown`.
 pub(crate) fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&ProbeResult>, gw_seen: bool) -> PathState {
     let l = &s.link;
     if !l.present || !l.up || !l.carrier {
@@ -38,8 +42,11 @@ pub(crate) fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&Probe
     if l.ipv4.is_none() || l.gateway.is_none() {
         return PathState::NoIp;
     }
+    if s.net.of == 0 && s.tcp.as_ref().is_none_or(|t| t.of == 0) {
+        return PathState::Unknown;
+    }
     let net_ok = s.net.ok > 0 || s.tcp.as_ref().is_some_and(|t| t.ok > 0);
-    let gw_ok = s.gw.as_ref().is_some_and(|g| g.ok);
+    let gw_failed = s.gw.as_ref().is_some_and(|g| !g.ok);
     let isp_ok = s.isp.as_ref().map(|i| i.ok);
     if net_ok {
         // The path works end to end. A router that ignores ICMP is not an outage.
@@ -50,7 +57,7 @@ pub(crate) fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&Probe
         }
         return PathState::Ok;
     }
-    if !gw_ok && gw_seen {
+    if gw_failed && gw_seen {
         return PathState::LanDown;
     }
     match (isp_known, isp_ok) {

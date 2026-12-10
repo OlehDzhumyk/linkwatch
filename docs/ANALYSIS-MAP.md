@@ -65,7 +65,8 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Carrier, link up, present | `LinkDown`; wired path leaves the layer verdict after a delay | `lw-core/src/classify.rs:instant_state`, `takes_part_in_verdict` | `WIRED_LINK_LOSS_WINDOW_S` = 15 s |
 | No IPv4 or no gateway | `NoIp`; network cause "DHCP" | `lw-core/src/classify.rs:instant_state`; `lw-core/src/analyze/attribution/network.rs:router_and_link_hints` | none |
 | Internet ICMP or TCP answer | any answer: path works (`Ok`, `DnsDown`) | `lw-core/src/classify.rs:instant_state` | none |
-| Gateway reply lost | `LanDown`, only after the gateway answered once in the run | `lw-core/src/classify.rs:instant_state` (`gw_seen`) | none |
+| No internet probe left the host | `Unknown` (not measured; ADR 0012 rule 7, task 0500) | `lw-core/src/classify.rs:instant_state` | none |
+| Gateway reply lost | `LanDown`, only after the gateway answered once in the run; a gateway not measured never | `lw-core/src/classify.rs:instant_state` (`gw_seen`) | none |
 | ISP hop reply lost | `IspDown` if the hop is known, else `WanDown` | `lw-core/src/classify.rs:instant_state`, `without_unseen_hop`; known per run: `lw-core/src/analyze/hop.rs:HopKnown` | none (ADR 0009) |
 | Internet loss in window | `Degraded` | `lw-core/src/classify/loss_window.rs:LossWindow::degraded` | `DEGRADED_LOSS_PCT` = 2 %, `PARTIAL_LOSS_WEIGHT` = 0.5, `DEFAULT_WINDOW_TICKS` = 30 |
 | Gateway loss in window | `Degraded`; zero if the gateway never answered in the window | same | `MIN_LOST_GW_PROBES` = 2 |
