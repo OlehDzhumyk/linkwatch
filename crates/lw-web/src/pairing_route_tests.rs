@@ -178,8 +178,9 @@ async fn a_cross_site_approval_is_refused() {
     assert_eq!(state(addr, &wait).await, "waiting");
 }
 
-/// Task 0468: a form POST under `no-referrer` carries `Origin: null`. `POST /pair` and the JSON
-/// approve take it only with `Sec-Fetch-Site: same-origin` (the one rule is `same_origin`).
+/// Task 0468: a form POST under `no-referrer` carries `Origin: null` (pages now send `same-origin`,
+/// task 0475). `POST /pair` and the JSON approve take `null` only with `Sec-Fetch-Site:
+/// same-origin` (the one rule is `same_origin`).
 #[tokio::test]
 async fn origin_null_approves_only_when_same_origin() {
     let addr = start(Some(TOK), None).await;

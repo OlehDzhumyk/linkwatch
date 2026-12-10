@@ -91,9 +91,10 @@ fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 /// CSRF defence, the one rule for sign-in, pairing and the JSON POSTs: an `Origin` header, when
 /// present, must name this host; a browser that says the request is cross-site is refused too.
-/// `Origin: null` is what a browser sends under `Referrer-Policy: no-referrer` (the sign-in page);
-/// it counts as this site only when the browser also says `Sec-Fetch-Site: same-origin`. Other
-/// sources of `null` (a sandboxed frame, a `data:` page) never arrive as `same-origin`.
+/// Pages send `Referrer-Policy: same-origin` (task 0475), so a browser form POST carries the real
+/// `Origin`, also on plain HTTP where no `Sec-Fetch-*` is sent. `Origin: null` (a page with
+/// another policy) counts as this site only with `Sec-Fetch-Site: same-origin`. Other sources of
+/// `null` (a sandboxed frame, a `data:` page) never arrive as `same-origin`.
 pub(crate) fn same_origin(headers: &HeaderMap) -> bool {
     let site = header_text(headers, "sec-fetch-site");
     if site.is_some_and(|v| v.eq_ignore_ascii_case("cross-site")) {
