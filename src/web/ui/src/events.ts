@@ -6,7 +6,10 @@ import type { DailyCanary } from "./api/DailyCanary.js";
 import type { Envelope } from "./api/Envelope.js";
 import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
-import { type EventCategory, type EventSeverity, describe, fmtTime } from "./format.js";
+import type { DhcpLeaseEvent } from "./api/DhcpLeaseEvent.js";
+import type { RtnlChange } from "./api/RtnlChange.js";
+import type { RtnlEvent } from "./api/RtnlEvent.js";
+import { type EventCategory, type EventSeverity, type EventText, describe, fmtTime } from "./format.js";
 import { type MsgKey, getLang, t, tDyn } from "./i18n.js";
 import { LIVE, bus, state } from "./state.js";
 
@@ -23,8 +26,43 @@ function eventMatchesFilter(sev: EventSeverity, cat: EventCategory): boolean {
   return false;
 }
 
+/** Kernel messages that say a path lost something: the warn tone; the rest are details. */
+const RTNL_WARN: readonly RtnlChange[] = ["link_down", "link_removed", "self_addr_removed", "default_route_removed", "gateway_failed", "gap"];
+
+/** A kernel network message (task 0421): the change in words, the address family; never the MAC
+ * hash. A change code of a newer server shows as its code. */
+function rtnlText(ev: RtnlEvent): EventText {
+  const words = ev.change === "gap" && ev.lost !== undefined
+    ? t("ev.rtnl_lost", { n: ev.lost })
+    : tDyn("ev.rtnl." + ev.change, ev.change);
+  const what = words + (ev.family ? ", " + (ev.family === "ipv6" ? "IPv6" : "IPv4") : "");
+  const text = ev.iface ? t("ev.rtnl_iface", { iface: ev.iface, what }) : t("ev.rtnl", { what });
+  const listener = ev.change === "gap" || ev.change === "not_seen";
+  return [text, RTNL_WARN.includes(ev.change) ? "warn" : "detail", listener ? "observer" : "outages"];
+}
+
+/** The DHCP lease of an interface (task 0425): seen, changed (which parts), or not seen (why).
+ * Never an address of the lease. */
+function leaseText(ev: DhcpLeaseEvent): EventText {
+  if (ev.not_seen) {
+    return [t("ev.lease_not_seen", { iface: ev.iface, why: tDyn("ev.lease_why." + ev.not_seen, ev.not_seen) }), "info", "observer"];
+  }
+  const changed = ev.changed ?? [];
+  if (!changed.length) return [t("ev.lease_seen", { iface: ev.iface }), "detail", "detail"];
+  const parts = changed.map((f) => tDyn("ev.lease_field." + f, f)).join(", ");
+  return [t("ev.lease_changed", { iface: ev.iface, parts }), changed.includes("server") ? "warn" : "info", "outages"];
+}
+
+/** Text, severity and category of an event; the kinds of the kernel and the lease listeners here,
+ * the others in `describe`. */
+function eventText(env: Envelope): EventText {
+  if (env.type === "event" && env.kind === "rtnl") return rtnlText(env);
+  if (env.type === "event" && env.kind === "dhcp_lease") return leaseText(env);
+  return describe(env);
+}
+
 export function makeEventItem(env: Envelope): { item: HTMLLIElement; sev: EventSeverity; cat: EventCategory } {
-  const [text, sev, cat] = describe(env);
+  const [text, sev, cat] = eventText(env);
   const item = el("li", { class: sev === "detail" ? "" : sev },
     el("time", { datetime: env.ts, text: fmtTime(env.ts) }),
     el("span", { class: "txt", text }));

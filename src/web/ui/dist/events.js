@@ -17,8 +17,42 @@ function eventMatchesFilter(sev, cat) {
         return sev !== "detail" || state.showAll;
     return false;
 }
+/** Kernel messages that say a path lost something: the warn tone; the rest are details. */
+const RTNL_WARN = ["link_down", "link_removed", "self_addr_removed", "default_route_removed", "gateway_failed", "gap"];
+/** A kernel network message (task 0421): the change in words, the address family; never the MAC
+ * hash. A change code of a newer server shows as its code. */
+function rtnlText(ev) {
+    const words = ev.change === "gap" && ev.lost !== undefined
+        ? t("ev.rtnl_lost", { n: ev.lost })
+        : tDyn("ev.rtnl." + ev.change, ev.change);
+    const what = words + (ev.family ? ", " + (ev.family === "ipv6" ? "IPv6" : "IPv4") : "");
+    const text = ev.iface ? t("ev.rtnl_iface", { iface: ev.iface, what }) : t("ev.rtnl", { what });
+    const listener = ev.change === "gap" || ev.change === "not_seen";
+    return [text, RTNL_WARN.includes(ev.change) ? "warn" : "detail", listener ? "observer" : "outages"];
+}
+/** The DHCP lease of an interface (task 0425): seen, changed (which parts), or not seen (why).
+ * Never an address of the lease. */
+function leaseText(ev) {
+    if (ev.not_seen) {
+        return [t("ev.lease_not_seen", { iface: ev.iface, why: tDyn("ev.lease_why." + ev.not_seen, ev.not_seen) }), "info", "observer"];
+    }
+    const changed = ev.changed ?? [];
+    if (!changed.length)
+        return [t("ev.lease_seen", { iface: ev.iface }), "detail", "detail"];
+    const parts = changed.map((f) => tDyn("ev.lease_field." + f, f)).join(", ");
+    return [t("ev.lease_changed", { iface: ev.iface, parts }), changed.includes("server") ? "warn" : "info", "outages"];
+}
+/** Text, severity and category of an event; the kinds of the kernel and the lease listeners here,
+ * the others in `describe`. */
+function eventText(env) {
+    if (env.type === "event" && env.kind === "rtnl")
+        return rtnlText(env);
+    if (env.type === "event" && env.kind === "dhcp_lease")
+        return leaseText(env);
+    return describe(env);
+}
 export function makeEventItem(env) {
-    const [text, sev, cat] = describe(env);
+    const [text, sev, cat] = eventText(env);
     const item = el("li", { class: sev === "detail" ? "" : sev }, el("time", { datetime: env.ts, text: fmtTime(env.ts) }), el("span", { class: "txt", text }));
     return { item, sev, cat };
 }
