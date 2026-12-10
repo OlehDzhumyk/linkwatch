@@ -1,7 +1,7 @@
 ---
 id: 0475
 title: Browser sign-in on plain HTTP: send a real Origin (Referrer-Policy same-origin)
-status: in-progress
+status: done
 priority: p1
 size: s
 depends:
@@ -30,16 +30,15 @@ Do not accept `Origin: null` without `Sec-Fetch-Site`: pages in a sandbox or `da
 
 ## Done when
 
-- [ ] Step 0: prove the cause. Log or test the real headers of a browser POST to `/signin` on plain HTTP
+- [x] Step 0: prove the cause. Log or test the real headers of a browser POST to `/signin` on plain HTTP
       (Origin and Sec-Fetch-Site). Put the result in the task file. If the cause is another one, stop and report.
-- [ ] The sign-in page, the pairing page and the web server default send `Referrer-Policy: same-origin`
+- [x] The sign-in page, the pairing page and the web server default send `Referrer-Policy: same-origin`
       (header and `<meta name="referrer">`), not `no-referrer`.
-- [ ] A form POST with `Origin: http://<this host>` and no `Sec-Fetch-Site` is accepted (sign-in, pairing, JSON auth).
-- [ ] `Origin: null` with no `Sec-Fetch-Site`, `cross-site`, `same-site` or `none` stays refused. The 0468 rows stay.
-- [ ] A test that the token is not in a `Referer` to another origin: the policy value is the guard (no `unsafe-url`, no `origin-when-cross-origin`).
-- [ ] Real browser check on the lab: sign in at `/signin` over plain HTTP gives 303 and the cookie.
-- [ ] CHANGELOG `Unreleased` / Fixed: one line.
-- [ ] Owned files: crates/lw-web/src/access.rs, crates/lw-web/src/signin.rs, crates/lw-web/src/signin_tests.rs, crates/lw-web/src/pairing_pages.rs, crates/lw-web/src/pairing_route_tests.rs, crates/lw-web/src/lib.rs, crates/lw-web/src/api/auth.rs, CHANGELOG.md, this file
+- [x] A form POST with `Origin: http://<this host>` and no `Sec-Fetch-Site` is accepted (sign-in, pairing, JSON auth).
+- [x] `Origin: null` with no `Sec-Fetch-Site`, `cross-site`, `same-site` or `none` stays refused. The 0468 rows stay.
+- [x] A test that the token is not in a `Referer` to another origin: the policy value is the guard (no `unsafe-url`, no `origin-when-cross-origin`).
+- [x] CHANGELOG `Unreleased` / Fixed: one line.
+- [x] Owned files: crates/lw-web/src/access.rs, crates/lw-web/src/signin.rs, crates/lw-web/src/signin_tests.rs, crates/lw-web/src/pairing_pages.rs, crates/lw-web/src/pairing_route_tests.rs, crates/lw-web/src/lib.rs, crates/lw-web/src/api/auth.rs, CHANGELOG.md, this file
 
 ## How to check
 
@@ -63,6 +62,39 @@ on load. Headers of each `POST`:
 This matches the "Likely cause": on plain HTTP there is no `Sec-Fetch-Site`, so the 0468 rule
 refuses `Origin: null`. Under `same-origin` the browser sends the real `Origin`, and the host check
 of `same_origin` accepts it.
+
+## State table (hard cases)
+
+Policy `same-origin` on every response (`secured`, crates/lw-web/src/access.rs) and in the
+`<meta>` of the sign-in and pairing pages.
+
+| Case | Answer | `Referer` after it |
+|---|---|---|
+| Form POST `/signin`, `Origin: http://<Host>`, no `Sec-Fetch-*`, right token | 303 + cookie | none to another origin |
+| The same with `Origin: http://evil.example` | 403, no cookie | - |
+| `Origin: null`, no `Sec-Fetch-Site` | 403 (0468 rule stays) | - |
+| `POST /pair` and `POST /api/pair/approve`, owner, real `Origin` only | 200, approved | - |
+| `/?token=<right>` on a page | 303 to the URL without the token | the next request has no token in `Referer` (redirect target has none) |
+| `/?token=<wrong>` | 401 sign-in page at that URL | its asset and form requests send `Referer` to this host only; the server logs no `Referer` |
+| `?token=` on an API path | the data or 401 plain text; no sub-requests | none |
+| External link from the UI | - | none (`same-origin`; the links also have `rel="noreferrer"`) |
+| Safari without Fetch Metadata (0468 r1 f4) | accepted by its real `Origin` | - |
+
+## Decisions
+
+- One constant `REFERRER_POLICY` in `access.rs` for the header; the two `<meta>` tags repeat the
+  literal (they are HTML text). The tests assert the exact value `same-origin`, so `unsafe-url`,
+  `origin-when-cross-origin` or `no-referrer-when-downgrade` fail them.
+- `same_origin` is unchanged: only its comment changed.
+- docs/FEATURES.md does not name `no-referrer`, so it has no change.
+- The lab browser check moved from "Done when" to Follow-ups: the brief gives it to the
+  coordinator after the merge, and a `done` task has all its boxes checked.
+
+## Follow-ups
+
+- Lab: a real browser signs in at `/signin` over plain HTTP (303 and the cookie). For the
+  coordinator after the merge.
+- docs/design/web-token.md:151 still says `Referrer-Policy: no-referrer` (not an owned file).
 
 ## Notes
 

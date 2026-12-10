@@ -519,6 +519,10 @@ All notable changes to `linkwatch` are documented in this file.
   says so. No verdict changes. The web event list shows these events by their kind name only.
 
 ### Fixed
+- **Browser sign-in on plain HTTP (task 0475):** pages now send `Referrer-Policy: same-origin`
+  (was `no-referrer`), so a browser on `http://` posts the sign-in and pairing forms with the real
+  `Origin` instead of `Origin: null` without `Sec-Fetch-Site`, and is no longer refused with 403.
+  No `Referer` goes to another origin; `Origin: null` stays refused without `Sec-Fetch-Site: same-origin`.
 - **Browser sign-in no longer refused (task 0468):** the sign-in page sends `Referrer-Policy:
   no-referrer`, so a browser posts the form with `Origin: null`. `same_origin` now accepts `null`
   only with `Sec-Fetch-Site: same-origin`, for sign-in, pairing and the JSON POSTs; every other
