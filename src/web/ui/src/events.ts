@@ -8,10 +8,11 @@ import { fetchEvents, fetchSpeed } from "./client.js";
 import { byId, el } from "./dom.js";
 import type { DhcpLeaseEvent } from "./api/DhcpLeaseEvent.js";
 import type { EventKind } from "./api/EventKind.js";
+import type { RetentionEvent } from "./api/RetentionEvent.js";
 import type { RtnlChange } from "./api/RtnlChange.js";
 import type { RtnlEvent } from "./api/RtnlEvent.js";
 import { type EventCategory, type EventSeverity, type EventText, describe, fmtTime } from "./format.js";
-import { type MsgKey, getLang, t, tDyn } from "./i18n.js";
+import { type MsgKey, getLang, t, tDyn, tPlural } from "./i18n.js";
 import { LIVE, bus, state } from "./state.js";
 
 /** Most event lines shown. */
@@ -54,6 +55,23 @@ function leaseText(ev: DhcpLeaseEvent): EventText {
   return [t("ev.lease_changed", { iface: ev.iface, parts }), changed.includes("server") ? "warn" : "info", "outages"];
 }
 
+/** A retention pass (review f2): deleted days and deleted evidence bundles, each counted apart;
+ * a pass that deleted nothing says the clock state (hold, ahead), never "0 days". A clock code of
+ * a newer server shows as its code. */
+function retentionText(ev: RetentionEvent): string {
+  const deleted = ev.deleted ?? [];
+  if (!deleted.length) {
+    if (ev.ahead_days !== undefined) return t("ev.retention_ahead", { days: ev.ahead_days });
+    return t("ev.retention_clock", { what: tDyn("ev.retention_clock." + ev.clock, ev.clock) });
+  }
+  const bundles = deleted.filter((d) => d.rule === "bundle_age" || d.rule === "bundle_share").length;
+  const days = deleted.length - bundles;
+  const parts: string[] = [];
+  if (days) parts.push(tPlural("ev.retention_days_one", "ev.retention_days_other", days));
+  if (bundles) parts.push(t("ev.retention_bundles", { n: bundles }));
+  return parts.join("; ");
+}
+
 /** `iface: ` before a line, when the event names an interface. */
 const onIface = (iface: string | undefined, text: string): string => (iface ? iface + ": " + text : text);
 
@@ -68,7 +86,7 @@ function listenerText(ev: EventKind | { kind: "path_trace" | "pmtu" }): EventTex
     case "network_change":
       return [t("ev.network_change", { iface: ev.iface }), "warn", "outages"];
     case "retention":
-      return [t("ev.retention", { n: ev.deleted?.length ?? 0 }), "detail", "observer"];
+      return [retentionText(ev), "detail", "observer"];
     case "log_fact": {
       const listener = ev.template === "gap" || ev.template === "not_seen";
       return [onIface(ev.iface, t("ev.log_fact", { what: tDyn("ev.log." + ev.template, ev.template) })), listener ? "detail" : "info", "observer"];
