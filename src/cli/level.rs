@@ -226,6 +226,28 @@ fn write_dropin(path: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    /// Review r1 f1: without `--config` the command reads the file it writes (when it exists), so
+    /// `level` shows the level just set and `deep` goes to the `data_dir` of that file.
+    #[test]
+    fn without_config_the_command_reads_the_packaged_file_it_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = host(dir.path(), true);
+        let other = dir.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(&h.config, format!("data_dir = {:?}\n", other.display().to_string())).unwrap();
+        assert!(go(&Config::default(), &h, Some(LevelArg::Diagnose), 48, false).0);
+        let (cfg, path) = resolve(&Config::default(), None, &h.config).unwrap();
+        assert_eq!(path, h.config);
+        let (ok, out, _) = go(&cfg, &h, None, 48, false);
+        assert!(ok && out.contains("configured: diagnose"), "{out}");
+        assert!(go(&cfg, &h, Some(LevelArg::Deep), 2, false).0);
+        assert!(level_task::read_runtime(&other).is_some(), "deep goes to the data_dir of the file");
+        let flag = Config { data_dir: dir.path().join("flag"), ..Config::default() };
+        assert_eq!(resolve(&flag, None, &h.config).unwrap().0.data_dir, dir.path().join("flag"), "--data-dir wins");
+        let missing = dir.path().join("none.toml");
+        assert_eq!(resolve(&Config::default(), None, &missing).unwrap().0.evidence.level, EvidenceLevel::Basic);
+    }
+
     const KEY: &str = "[evidence]\nlevel = \"diagnose\"";
 
     fn host(dir: &Path, root: bool) -> Host {
