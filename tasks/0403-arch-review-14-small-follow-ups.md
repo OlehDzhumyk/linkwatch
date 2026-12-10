@@ -22,7 +22,10 @@ Arch review 14 (.git/handover/1-0-arch-review-14.md): f4 stale docs (`docs/DIAGN
 - [ ] 0312 nits: a named constant for overlap_needed_s, a clear step name in scripts/ci.sh, self-test cases for the threshold check.
 - [ ] 0313 f1: one `IfaceReport::measured()` rule used by analyze/coverage.rs:14 and verdict/single.rs:53.
 - [ ] 0313 f2: the web report view shows the one-path and 30-day limit lines (src/web/ui/src/report.ts:162).
-- [ ] 0313 f3: locale_uk.ts:859 "самого" -> "цього".
+      Task 0504: not done. It needs `coverage_limits` in the report response
+      (crates/lw-core/src/analyze/export.rs `ReportWithHeadline`, files of task 0505) and a binding;
+      the UI must not count the measured paths itself.
+- [x] 0313 f3: locale_uk.ts:859 "самого" -> "цього".
 - [ ] 0401 r1 f2: the Now view counts from the 100 newest episodes only; the server sends the count (src/web/ui/src/now.ts:135).
 - [x] Arch 15 f1: docs/CONTRACTS.md:65-79 (probe API takes IpAddr, ipv6_unsupported, probe_ttl not public, the config check that refuses IPv6 targets) and docs/ARCHITECTURE.md:36, :133, :228 match 0235.
 - [ ] Arch 15 f2: the "path measured" rule also at compare.rs:135 uses `IfaceReport::measured()`.
