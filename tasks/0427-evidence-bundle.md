@@ -112,3 +112,6 @@ Part a (branch of 0427a), where ADR 0018 does not settle a point:
   session are still filled.
 - The `mark` trigger of the run (send at mark time + 60 s) waits for task 0428 (the mark intake);
   the store side (window, `-2` key, day limit) is done.
+- Round 2 (task 0428): the run side is `lw_run::mark_intake` (the `Due` queue sends the trigger at
+  mark time + 60 s, outside the tick loop; a late mark with its window before the session start
+  sends none).
