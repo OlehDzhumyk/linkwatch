@@ -219,3 +219,48 @@ async fn the_status_gives_the_canary_mark_of_the_tick_and_of_the_open_alert() {
     let want = serde_json::json!({"healthy": false, "reason": "host_alert"});
     assert_eq!((&v["canary"], &v["outage_alert"]["canary"]), (&want, &want), "{v}");
 }
+
+/// Task 0486 r2 (f3, f4): a guest gets no ISP hop, SSID, BSSID, router model or DNS server from
+/// `/api/status` and `/api/scan`; the owner gets each.
+#[tokio::test]
+async fn a_guest_gets_no_isp_hop_network_name_router_model_or_dns_server() {
+    use crate::Role;
+    use crate::api::live::{scan, status};
+    use crate::live::IfaceLive;
+    use crate::model::{IfaceRole, ProbeResult, RouterSample, ScanBss, ScanReport, WifiStation};
+    use axum::extract::{Extension, State};
+    const ISP: [u8; 4] = [203, 0, 113, 77];
+    const DNS: [u8; 4] = [149, 112, 112, 112];
+    const MODEL: &str = "RT-PLANTED-9";
+    const SSID: &str = "planted-ssid";
+    const BSSID: &str = "02:00:00:00:00:aa";
+    const NEAR_SSID: &str = "planted-neighbour";
+    const NEAR_BSSID: &str = "02:00:00:00:00:bb";
+    let live = Live::new();
+    live.update(|s| {
+        s.isp_hop = Some(ISP.into());
+        s.router = Some(RouterSample { model: Some(MODEL.into()), ..Default::default() });
+        let mut last = crate::demo::sample("wlo1", IfaceRole::Wifi);
+        last.dns = Some(ProbeResult::ok(5.0).from_server(DNS.into()));
+        let wifi = WifiStation { iface: "wlo1".into(), ssid: Some(SSID.into()), bssid: Some(BSSID.into()), ..Default::default() };
+        s.ifaces.insert("wlo1".into(), IfaceLive { name: "wlo1".into(), last: Some(last), wifi: Some(wifi), ..Default::default() });
+        let near = ScanBss { bssid: NEAR_BSSID.into(), ssid: Some(NEAR_SSID.into()), freq_mhz: 2412, ..Default::default() };
+        s.last_scan.insert("wlo1".into(), ScanReport { iface: "wlo1".into(), bss: vec![near], fresh: true });
+    });
+    let d = tempfile::tempdir().unwrap();
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let st = crate::AppState::new(live, d.path().to_path_buf(), None, Some("t".into()), None, Default::default(), rx);
+    let text = |r: axum::response::Response| async {
+        String::from_utf8(axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap()
+    };
+    let addr = |a: [u8; 4]| std::net::Ipv4Addr::from(a).to_string();
+    let hidden = [addr(ISP), addr(DNS), MODEL.into(), SSID.into(), BSSID.into(), NEAR_SSID.into(), NEAR_BSSID.into()];
+    for role in [Role::Owner, Role::View] {
+        let body =
+            text(status(State(st.clone()), Extension(role)).await).await + &text(scan(State(st.clone()), Extension(role)).await).await;
+        assert!(body.contains("wlo1") && body.contains("2412"), "{role:?}: the rest stays: {body}");
+        for h in &hidden {
+            assert_eq!(body.contains(h.as_str()), role.owner(), "{role:?} and {h}: {body}");
+        }
+    }
+}

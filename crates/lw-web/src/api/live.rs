@@ -261,7 +261,7 @@ pub(super) async fn speed(State(st): State<AppState>) -> Response {
 }
 
 /// Last scan per interface, with the channel the interface uses now.
-pub(super) async fn scan(State(st): State<AppState>) -> Response {
+pub(super) async fn scan(State(st): State<AppState>, Extension(_role): Extension<Role>) -> Response {
     st.live.read(|snap| {
         let scan = snap
             .last_scan

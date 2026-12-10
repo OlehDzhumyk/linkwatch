@@ -116,3 +116,46 @@ fn a_guest_gets_the_last_sample_without_ipv6_addresses() {
     let seen = sample_for(&s, Role::View).expect("a copy for a guest");
     assert_eq!(seen.link.v6, Link6 { ipv6: None, ipv6_dad_failed: true, gateway6: None });
 }
+
+/// Task 0486 r2 (f4, owner decision "strip now"): the `/api/live` feed sends every stored record.
+/// A guest gets no SSID, BSSID, router model or DNS server address; the rest of the line stays.
+#[test]
+fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
+    use crate::model::{ProbeResult, RouterSample, ScanBss, ScanReport, WifiStation};
+    const MODEL: &str = "RT-PLANTED-9";
+    let mut s = crate::demo::sample("wlo1", IfaceRole::Wifi);
+    s.dns = Some(ProbeResult::ok(5.0).from_server(RESOLVER.into()));
+    let near = ScanBss { bssid: "02:00:00:00:00:bb".into(), ssid: Some("planted-near".into()), freq_mhz: 2412, ..Default::default() };
+    let wifi = WifiStation {
+        iface: "wlo1".into(),
+        ssid: Some("planted-ssid".into()),
+        bssid: Some("02:00:00:00:00:aa".into()),
+        ..Default::default()
+    };
+    let rows: Vec<(&str, Record, Vec<&str>)> = vec![
+        ("the DNS server of a sample", Record::Sample(s.clone()), vec!["9.9.9.9"]),
+        ("the network of a station", Record::Wifi(wifi), vec!["planted-ssid", "02:00:00:00:00:aa"]),
+        (
+            "the networks of a scan",
+            Record::Scan(ScanReport { iface: "wlo1".into(), bss: vec![near], fresh: true }),
+            vec!["planted-near", "02:00:00:00:00:bb"],
+        ),
+        (
+            "the router model",
+            Record::Router(RouterSample { model: Some(MODEL.into()), uptime_s: Some(7), ..Default::default() }),
+            vec![MODEL],
+        ),
+    ];
+    for (case, rec, hidden) in rows {
+        let e = Envelope { rec, ..env(EventKind::Unknown) };
+        assert_eq!(*for_role(&e, Role::Owner), e, "{case}: the owner gets the line as stored");
+        let owner = json(&e);
+        let text = json(&for_role(&e, Role::View));
+        for h in hidden {
+            assert!(owner.contains(h) && !text.contains(h), "{case}: a guest got {h}: {text}");
+        }
+        assert!(text.contains("wlo1") || text.contains("\"uptime_s\":7"), "{case}: the rest stays: {text}");
+    }
+    let seen = sample_for(&s, Role::View).expect("a copy for a guest");
+    assert_eq!(seen.dns.map(|d| (d.ok, d.server)), Some((true, None)), "the last sample of a path");
+}
