@@ -172,7 +172,7 @@ pub(crate) fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) 
     let mut ordered: Vec<&(String, IfaceRole)> = ifaces.iter().collect();
     ordered.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
     for (name, _) in ordered {
-        let l = link::read(name);
+        let l = link::read_with(name, false);
         if l.carrier && l.ipv4.is_some() {
             let gw = cfg.targets.gateway.and_then(as_v4).or(l.gateway);
             if fp.gateway_ip.is_none() {

@@ -105,7 +105,7 @@ fn first_target(cfg: &Config) -> Option<Ipv4Addr> {
 
 /// Runs one request and writes its events.
 async fn run_one(ctx: Ctx, req: TraceRequest) {
-    let link = link::read(&req.iface);
+    let link = link::read_with(&req.iface, false);
     let gateway = ctx.cfg.targets.gateway.and_then(as_v4).or(link.gateway);
     let cancel = {
         let c = ctx.clone();

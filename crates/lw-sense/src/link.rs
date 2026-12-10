@@ -19,8 +19,14 @@ pub const SYS_NET: &str = "/sys/class/net";
 /// `IFF_UP` from `<net/if.h>`.
 const IFF_UP: u32 = 0x1;
 
-/// Reads the current layer-1/3 state of `iface`.
+/// Reads the current layer-1/3 state of `iface`, with its IPv6 part.
 pub fn read(iface: &str) -> LinkState {
+    read_with(iface, true)
+}
+
+/// [`read`]; `v6` false: the IPv6 files are not read and the IPv6 part stays empty (`[targets]
+/// ipv6 = "off"`, review 0462 r1 f2).
+pub fn read_with(iface: &str, v6: bool) -> LinkState {
     if !valid_name(iface) {
         return LinkState::default();
     }
@@ -36,7 +42,7 @@ pub fn read(iface: &str) -> LinkState {
         None => (None, None),
     };
     LinkState {
-        v6: ipv6::read(iface),
+        v6: if v6 { ipv6::read(iface) } else { Default::default() },
         present: true,
         up,
         carrier,

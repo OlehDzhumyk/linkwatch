@@ -76,8 +76,18 @@ pub(crate) async fn hot_add_loop(ctx: Ctx) -> anyhow::Result<()> {
         return Ok(());
     };
     let mut rx = ctx.shutdown.clone();
-    rescan_until_stop(&sys, &ctx.ifaces, &mut rx, |ev| ctx.emit(ev)).await;
+    let off = ctx.cfg.targets.ipv6 == lw_sense::probe::v6::Ipv6Mode::Off;
+    rescan_until_stop(&sys, &ctx.ifaces, &mut rx, |ev| ctx.emit(if off { without_v6(ev) } else { ev })).await;
     Ok(())
+}
+
+/// A `link_change` without the IPv6 part of its link states: under `[targets] ipv6 = "off"` no
+/// IPv6 address is stored (ADR 0012 rule 5; review 0462 r1 f2).
+fn without_v6(mut ev: EventKind) -> EventKind {
+    if let EventKind::LinkChange { from, to, .. } = &mut ev {
+        (from.v6, to.v6) = Default::default();
+    }
+    ev
 }
 
 /// Runs [`rescan`] every `sys.rescan` until the stop request.

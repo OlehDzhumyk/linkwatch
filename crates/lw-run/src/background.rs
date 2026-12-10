@@ -36,7 +36,7 @@ pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
         // Opened at each read: a failed open gives no SSID (Unknown), and the next read tries again.
         let mut nl = if has_wifi { wifi::Nl80211::open().ok() } else { None };
         for (name, role) in ifaces.iter() {
-            let l = link::read(name);
+            let l = link::read_with(name, false);
             #[cfg(test)]
             let l = fs_b11_security_loop::link_of(name, l);
             // One read of the target watch per path, a path down too (task 0442): the gateway and
@@ -125,7 +125,7 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
         order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
         let mut found = None;
         for (name, _) in order {
-            let l = link::read(name);
+            let l = link::read_with(name, false);
             if let Some(gw) = l.gateway.filter(|_| l.carrier) {
                 found = probe::discover_isp_hop(name, gw.into(), Duration::from_secs(2)).await.and_then(as_v4);
                 if found.is_some() {
@@ -206,7 +206,7 @@ pub(super) async fn speed_loop(ctx: Ctx) -> anyhow::Result<()> {
             if ctx.stopping() {
                 return Ok(());
             }
-            let l = link::read(name);
+            let l = link::read_with(name, false);
             if !(l.carrier && l.ipv4.is_some()) {
                 continue;
             }

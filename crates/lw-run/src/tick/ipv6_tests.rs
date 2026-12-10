@@ -73,7 +73,7 @@ async fn tick6(mode: Ipv6Mode, link: &LinkState, net: &Fake6) -> (Sample6, Link6
     (cfg.targets.internet, cfg.targets.tcp, cfg.targets.ipv6) = (Vec::new(), Vec::new(), mode);
     let (ctx, _stop) = ctx_on(d.path(), &["lw6row0"], cfg).await;
     let l = link.clone();
-    let mut track = LinkTrack::with_link_reader(Box::new(move |_| l.clone()));
+    let mut track = LinkTrack::with_link_reader(Box::new(move |_, _| l.clone()));
     let routers = Default::default();
     let mut ps = probe_all(&ctx, net, &ctx.ifaces.get(), &mut track, plan(), DnsPlan { round: None, routers: &routers }).await;
     let p = ps.pop().expect("one path");
@@ -198,7 +198,7 @@ async fn a_hot_added_path_gets_the_ipv6_round() {
     (cfg.targets.internet, cfg.targets.tcp) = (Vec::new(), Vec::new());
     let (ctx, _stop) = ctx_on(d.path(), &["lw6start0"], cfg).await;
     // IPv6 only: no IPv4 probe leaves the test host.
-    let mut track = LinkTrack::with_link_reader(Box::new(|_| link(false, dual())));
+    let mut track = LinkTrack::with_link_reader(Box::new(|_, _| link(false, dual())));
     let net = Fake6::answering(ProbeResult::ok(1.0), ProbeResult::ok(2.0), ProbeResult::ok(3.0));
     let routers = Default::default();
     let mut tick = async |net: &Fake6| {

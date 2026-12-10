@@ -6,8 +6,9 @@ use lw_sense::counters::Counters;
 
 /// Reads the kernel index of an interface (`link::ifindex_sysfs`; a fake one in tests).
 type IfindexReader = Box<dyn Fn(&str) -> Option<u32> + Send>;
-/// Reads the link state of an interface (`link::read`; a fake one in tests).
-type LinkReader = Box<dyn Fn(&str) -> LinkState + Send>;
+/// Reads the link state of an interface, with the IPv6 part when the flag is true
+/// (`link::read_with`; a fake one in tests).
+type LinkReader = Box<dyn Fn(&str, bool) -> LinkState + Send>;
 
 /// What the last tick read of every interface.
 pub(super) struct LinkTrack {
@@ -26,7 +27,7 @@ impl Default for LinkTrack {
 
 impl LinkTrack {
     fn with_reader(ifindex_of: IfindexReader) -> Self {
-        let link_of = Box::new(link::read);
+        let link_of = Box::new(link::read_with);
         Self { links: HashMap::new(), counters: HashMap::new(), ifindex: link::IfindexWatch::default(), ifindex_of, link_of }
     }
 
@@ -44,12 +45,17 @@ impl LinkTrack {
 
     /// Reads the link state and the traffic since the last tick of `iface`. Emits a `LinkChange`
     /// event when the link state changed, and a `DriverReset` alert when the interface went away or
-    /// the kernel index changed: both carry the time of this tick.
+    /// the kernel index changed: both carry the time of this tick. Under `[targets] ipv6 = "off"`
+    /// the IPv6 part is not read and not stored (ADR 0012 rule 5; review 0462 r1 f2).
     pub(super) fn read(&mut self, ctx: &Ctx, iface: &str) -> (LinkState, Traffic) {
         if let Some(reset) = self.driver_reset(iface) {
             ctx.emit(reset);
         }
-        let l = (self.link_of)(iface);
+        let v6 = ctx.cfg.targets.ipv6 != lw_sense::probe::v6::Ipv6Mode::Off;
+        let mut l = (self.link_of)(iface, v6);
+        if !v6 {
+            l.v6 = Default::default();
+        }
         if let Some(prev) = self.links.get(iface)
             && link_key(prev) != link_key(&l)
         {

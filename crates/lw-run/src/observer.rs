@@ -72,7 +72,7 @@ pub(super) fn router_gateway(ctx: &Ctx) -> Option<Ipv4Addr> {
     let mut order: Vec<_> = ifaces.iter().collect();
     order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
     for (name, _) in order {
-        let l = link::read(name);
+        let l = link::read_with(name, false);
         if l.carrier
             && let Some(gw) = l.gateway
         {
@@ -145,7 +145,7 @@ fn lan_targets(ctx: &Ctx) -> (Vec<Ipv4Addr>, Vec<LanTarget>) {
     let mut own_ips = Vec::new();
     let mut links = Vec::with_capacity(order.len());
     for (name, _) in order {
-        let l = link::read(name);
+        let l = link::read_with(name, false);
         if let Some(ip) = l.ipv4 {
             own_ips.push(ip);
         }
