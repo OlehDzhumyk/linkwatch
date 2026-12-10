@@ -132,13 +132,14 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
 }
 
 /// The headline of the web report over all sessions, with the evidence of the pack (ADR 0002,
-/// task 0217): `verdict` makes it, the pack only translates it.
+/// task 0217): `verdict` makes it, the pack only translates it. A path name made from a MAC
+/// becomes its alias (ADR 0018 D5 rule 2, task 0490).
 fn pack_headline(sessions: &[SessionResult], evidence: verdict::Evidence, lang: SupportLang) -> String {
     let mut basis = verdict::basis(&headline_report(sessions));
     basis.counts.evidence = evidence;
     basis.counts.all_points_polluted = pack_rules::every_point_polluted(sessions);
     basis.counts.only_polluted_measured = pack_rules::only_polluted_measured(sessions);
-    i18n::headline_text(lang, &basis.headline(None))
+    model::alias_mac_names(&i18n::headline_text(lang, &basis.headline(None))).into_owned()
 }
 
 /// The counted sessions as one [`Report`] for `verdict::headline`: all interfaces and episodes, the

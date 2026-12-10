@@ -157,6 +157,18 @@ fn read_bundle(e: &mut SupportEvidence, b: &EvidenceBundle, paths: &[String], li
     }
 }
 
+/// The path rows of an index entry: each alias once, in the entry order, as `path_layers` names
+/// them for a read bundle (two MAC-form names of one kind share one alias).
+fn entry_paths(paths: &[String]) -> Vec<SupportEvidencePath> {
+    let mut out: Vec<SupportEvidencePath> = Vec::new();
+    for iface in paths.iter().filter(|p| iface_shape(p)).map(|p| iface_alias(p).into_owned()) {
+        if !out.iter().any(|x| x.iface == iface) {
+            out.push(SupportEvidencePath { iface, state: None });
+        }
+    }
+    out
+}
+
 fn one(v: &EvidenceView, lines: bool, admin: bool) -> SupportEvidence {
     let entry = &v.item.entry;
     let mut e = SupportEvidence {
@@ -165,12 +177,7 @@ fn one(v: &EvidenceView, lines: bool, admin: bool) -> SupportEvidence {
         start: entry.onset,
         end: None,
         note: None,
-        paths: entry
-            .paths
-            .iter()
-            .filter(|p| iface_shape(p))
-            .map(|p| SupportEvidencePath { iface: iface_alias(p).into_owned(), state: None })
-            .collect(),
+        paths: entry_paths(&entry.paths),
         log_facts: Vec::new(),
         samples: None,
         events: None,

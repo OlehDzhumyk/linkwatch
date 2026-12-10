@@ -9,6 +9,7 @@ mod ssid;
 mod tests;
 
 use super::RedactionLevel;
+use crate::model::alias_mac_names;
 use crate::session::SessionResult;
 
 #[derive(Clone)]
@@ -32,8 +33,10 @@ impl Redactor {
         Self { level, secrets_and_ids: pairs }
     }
 
+    /// `raw` as it may leave the host at this level. A name made from a MAC becomes its alias at
+    /// every level, `none` too (ADR 0018 D5 rule 2, task 0490).
     pub(super) fn text(&self, raw: &str) -> String {
-        let mut out = paths::strip_paths_and_secrets(raw);
+        let mut out = paths::strip_paths_and_secrets(&alias_mac_names(raw));
         if matches!(self.level, RedactionLevel::Standard | RedactionLevel::Strict) {
             out = mac::mask_macs(&out);
         }

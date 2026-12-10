@@ -32,7 +32,32 @@ pub fn iface_alias(name: &str) -> Cow<'_, str> {
 /// maximal run of ASCII letters and digits; every other byte stays. A support pack passes its free
 /// text (headline, findings, incident details) through it (task 0490, ADR 0018 D5 rule 2).
 pub fn alias_mac_names(text: &str) -> Cow<'_, str> {
-    Cow::Borrowed(text)
+    let bytes = text.as_bytes();
+    let mut out = String::new();
+    let (mut kept, mut i) = (0, 0);
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_alphanumeric() {
+            i += 1;
+            continue;
+        }
+        // A run starts and ends next to an ASCII byte: both are char boundaries.
+        let start = i;
+        while i < bytes.len() && bytes[i].is_ascii_alphanumeric() {
+            i += 1;
+        }
+        let run = &text[start..i];
+        let alias = iface_alias(run);
+        if alias != run {
+            out.push_str(&text[kept..start]);
+            out.push_str(&alias);
+            kept = i;
+        }
+    }
+    if kept == 0 {
+        return Cow::Borrowed(text);
+    }
+    out.push_str(&text[kept..]);
+    Cow::Owned(out)
 }
 
 #[cfg(test)]
