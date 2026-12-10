@@ -5,6 +5,7 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **IPv6 is recorded, part b (task 0462, ADR 0012, collect only):** each tick probes IPv6 per path beside IPv4, with the hard limit probe timeout + 50 ms, also on a hot-added or IPv6-only path; samples get `gw6`, `net6`, `tcp6`, `dns6`, `state6` and links get `ipv6`, `ipv6_dad_failed`, `gateway6`; new `[targets] internet6` and `tcp6` refuse a NAT64, mapped or non-global address; `dns6` asks the IPv6 servers of the path's own link, then the global ones, else public ones, and `dns6_class` (`host` or `public`) says which kind answered; with `ipv6 = "off"` no IPv6 address of the link is read or stored; an error after the request left the host is `prohibited` (EACCES, EPERM) or `tcp_failed`, while every immediate TCP `connect(2)` error is local and not loss (review 0228 r2 f1, 0462 r1 f4); a session stored before 0462 does not continue under IPv6 probing. No verdict reads IPv6.
 - **Escalation advisor (task 0432):** one pure rule (`crates/lw-core/src/advisor/escalate.rs`): at least 3 incidents in 7 days that end `inconclusive` with the same blind that a step removes give one step, a free physical step first (`no_wired_path`, `wifi_power_save`), then `escalate_diagnose`, then `escalate_deep`, then a second point or the pack. An accepted code is skipped. No new verdict or cause. `check` (a readiness caveat), the web (System tab, `GET /api/level` `escalation`) and the run (one log line a day, each code once) call it through one input, `lw_run::escalate_input`, on the daily summaries of 7 days; an outage of a daily summary keeps the blinds of its incident (`blinds`, optional). `[advisor] accept` takes `escalate_diagnose` and `escalate_deep`.
 - **Scenario playbooks (task 0433):** `docs/PLAYBOOKS.md` with 10 playbooks (symptom, scenario rows, steps level by level, the physical step, when and to whom to send the pack) and the entry "I have this problem" in the Diagnostics tab (EN, UK): the steps of one playbook with the level in force, the cable path, the start check and the next step. One typed table (`src/web/ui/src/playbooks.ts`) is the source; the UI check fails when the doc differs or names a row or an advisor code that does not exist.
 - **Evidence report part and `report` trigger (task 0427 part a2):** after the daily summary of a day is written, each `not_made` bundle entry of that day gets the report verdict, attribution and confidence of its incident (`made`) or `no_incident`; an incident that no bundle overlaps and that is not still open gets a `report` bundle; an entry that comes after the job of its day (an outage across midnight) is filled by one more job of that day while its day files exist. At most 50 mark bundles per UTC day; the next mark is recorded without a bundle (`mark_limit`) and a log line says so.
@@ -182,9 +183,10 @@ All notable changes to `linkwatch` are documented in this file.
   longer looks for the code `warn_observer_polluted`.
 - **Only a listed key may be missing after an upgrade (task 0480, E5):** the session choice no
   longer fills every missing measurement key with the default of the new package. A key of the
-  explicit list (today `[targets] ipv6`, added after 0.13.0; its absence equals `auto`) may be
-  missing in the stored configuration; any other missing or unknown key, `ipv6 = "off"` against
-  an old session, or a changed value opens a new session.
+  explicit list (today `[targets] ipv6`, added after 0.13.0; its absence equals `off` since task 0462) may be
+  missing in the stored configuration; any other missing or unknown key, or a changed value
+  opens a new session. A session stored before task 0462 also ends under `ipv6 = "off"`: its
+  configuration has no `internet6` and `tcp6`, and these keys are not in the list.
 - **An upgrade that adds a measurement setting continues the session (task 0465, E5):** the
   session choice compares the stored configuration with the defaults of this package filled in,
   so a new key with its default (as `[targets] ipv6`) no longer opens a new session after the

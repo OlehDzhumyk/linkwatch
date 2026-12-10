@@ -237,6 +237,7 @@ fn the_event_timeline_shows_the_restart_gap_of_the_report() {
     let t0 = chrono::DateTime::parse_from_rfc3339("2026-06-01T12:00:00Z").unwrap().to_utc();
     let at = |s: i64| t0 + chrono::TimeDelta::seconds(s);
     let sample = Record::Sample(Sample {
+        v6: Default::default(),
         iface: "eth0".into(),
         role: IfaceRole::Ethernet,
         link: Default::default(),
@@ -296,6 +297,7 @@ fn list_sample(iface: &str, role: crate::model::IfaceRole, t: Tick) -> Record {
         Tick::NoLink => (PathState::LinkDown, false),
     };
     Record::Sample(Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState { present: true, up: true, carrier: t != Tick::NoLink, ..LinkState::default() },

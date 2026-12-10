@@ -1,7 +1,7 @@
 ---
 id: 0228
 title: N10: IPv6 dual-stack probing (ARCHITECTURE R10, ROADMAP "Before 1.0")
-status: doing
+status: done
 priority: p2
 size: l
 depends: 0224, 0226, 0235
@@ -74,14 +74,14 @@ and the tick wiring).
 - [x] `[targets] ipv6 = "auto" | "off"` in config and `examples/linkwatch.toml`.
 - [x] Arch 15 f5: resolvers.rs and calibrate.rs warn when they drop an IPv6 entry.
 - [x] CHANGELOG.
-- [ ] part b: task 0462 (fields, `state6`, link-state reading, tick wiring, session-fields list).
+- [x] part b: task 0462 (fields, `state6`, link-state reading, tick wiring, session-fields list).
 
 ## Follow-ups
 
 - After 1.0, owner D2: `f_ipv6_broken`, `f_ipv6_path` and the no-duplicate rule; rows for scenarios 1-5 (scenario 1 fails on master).
 - After 1.0, owner D2: every surface (headline, Markdown, support pack EN and UK, advice, alerts, web, locales, ts-rs bindings, `dist`); ROADMAP "IPv6 probing" item done.
-- Task 0462: IPv6 internet and TCP targets in config (`internet6`, `tcp6`; documentation addresses only in tests, `2001:db8::/32`) and the NAT64 refusal of ADR 0012 hard case 3; the IPv6 resolver of `dns6`.
-- Task 0462: the 0434 hot-added path gets IPv6 too: it goes through the same `probe_iface` of `crates/lw-run/src/tick.rs`, so the wiring must call `probe::v6::round` there.
+- Done in 0462: IPv6 internet and TCP targets in config (`internet6`, `tcp6`; documentation addresses only in tests, `2001:db8::/32`) and the NAT64 refusal of ADR 0012 hard case 3; the IPv6 resolver of `dns6`.
+- Done in 0462: the 0434 hot-added path gets IPv6 too: it goes through the same `probe_iface` of `crates/lw-run/src/tick.rs`, so the wiring must call `probe::v6::round` there.
 
 ## How to check
 

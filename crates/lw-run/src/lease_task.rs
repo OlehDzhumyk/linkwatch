@@ -16,7 +16,7 @@ fn check_all(watch: &mut LeaseWatch, ifaces: &[(String, IfaceRole)]) -> Vec<Even
     ifaces
         .iter()
         .filter_map(|(name, _)| {
-            let l = link::read(name);
+            let l = link::read_with(name, false);
             let iface = LeaseIface { name, ifindex: link::ifindex_sysfs(name), ipv4: l.ipv4, gateway: l.gateway };
             watch.check(&iface, now)
         })

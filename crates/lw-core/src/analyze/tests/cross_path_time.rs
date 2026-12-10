@@ -9,6 +9,7 @@ use std::ops::Range;
 
 fn link_ok() -> LinkState {
     LinkState {
+        v6: Default::default(),
         present: true,
         up: true,
         carrier: true,
@@ -25,6 +26,7 @@ fn link_ok() -> LinkState {
 fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     let s = Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: link_ok(),

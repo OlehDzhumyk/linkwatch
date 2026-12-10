@@ -174,6 +174,7 @@ mod tests {
     /// A good Wi-Fi tick with the gateway RTT `gw_ms` and the flag `overrun`.
     fn sample(gw_ms: f64, overrun: bool) -> Sample {
         Sample {
+            v6: Default::default(),
             iface: "wlo1".into(),
             role: IfaceRole::Wifi,
             link: LinkState { present: true, up: true, carrier: true, ..LinkState::default() },

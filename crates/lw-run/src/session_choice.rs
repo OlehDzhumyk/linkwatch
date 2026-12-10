@@ -36,10 +36,14 @@ struct MayBeAbsent {
 /// The keys added to a measurement section since v0.11.0. A new key in such a section either
 /// gets a row here, with the value its absence equals, or its task names the new session.
 const MAY_BE_ABSENT: [MayBeAbsent; 1] = [
-    // 0.13 sent no IPv6 probe. Until task 0462 this package records no IPv6 result in a sample, so
-    // `auto` (the default) measures the same samples. Task 0462 must change this row to "off"
-    // (an old session then ends at the upgrade) or name why `auto` still equals it.
-    MayBeAbsent { pointer: "/targets/ipv6", since: "after 0.13.0 (task 0228)", equals: "\"auto\"" },
+    // A package before task 0462 sent no IPv6 probe: a stored configuration without the key
+    // measured as `off`. So a session stored before IPv6 probing does not continue under `auto`
+    // (task 0462 reject 2, review 0480 r1 f1). The keys `/targets/internet6` and `/targets/tcp6`
+    // (task 0462) are not in this list: a stored configuration without them opens a new session.
+    // Every real stored configuration without `ipv6` (0.13) also has no `internet6` and `tcp6`,
+    // so a session stored before task 0462 also ends under `ipv6 = "off"`. This row changes a
+    // result only for a synthetic configuration (review 0462 r1 f5).
+    MayBeAbsent { pointer: "/targets/ipv6", since: "after 0.13.0 (task 0228)", equals: "\"off\"" },
 ];
 
 /// True when the session with the `stored` configuration may continue under the configuration of
@@ -171,7 +175,7 @@ pub(crate) fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) 
     let mut ordered: Vec<&(String, IfaceRole)> = ifaces.iter().collect();
     ordered.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
     for (name, _) in ordered {
-        let l = link::read(name);
+        let l = link::read_with(name, false);
         if l.carrier && l.ipv4.is_some() {
             let gw = cfg.targets.gateway.and_then(as_v4).or(l.gateway);
             if fp.gateway_ip.is_none() {

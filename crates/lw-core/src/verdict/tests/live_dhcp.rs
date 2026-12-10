@@ -23,6 +23,7 @@ fn tick(run: &str, sec: i64, (iface, role): (&str, IfaceRole), state: PathState)
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     let ok = state == PathState::Ok;
     let link = LinkState {
+        v6: Default::default(),
         present: true,
         up: true,
         carrier: true,
@@ -33,6 +34,7 @@ fn tick(run: &str, sec: i64, (iface, role): (&str, IfaceRole), state: PathState)
         tx_bytes: 0,
     };
     let s = Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link,

@@ -13,6 +13,7 @@ pub mod lease;
 pub mod link;
 pub mod probe;
 pub mod resolvers;
+pub mod resolvers6;
 pub mod run_counters;
 pub mod wifi;
 

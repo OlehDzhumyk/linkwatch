@@ -3,10 +3,12 @@
 use super::*;
 use crate::clock::{boot_ns, mono_ns};
 use lw_sense::counters::Traffic;
+use lw_sense::probe::v6::Net6;
 use lw_sense::resolvers;
 
 mod dns_slot;
 mod hop;
+mod ipv6;
 mod limits;
 mod links;
 mod on_time;
@@ -97,10 +99,11 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let speedtest_iface = ctx.speedtest.iface();
         let scanning = ctx.scanning_ifaces.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
-        let plan = TickPlan { isp: hop.addr(), do_tcp, timeout };
+        let plan = TickPlan { isp: hop.addr(), do_tcp, timeout, dns6_round: ipv6::dns6_round(&ctx, tick, dns_every) };
         let ifaces = ctx.ifaces.get(); // in auto mode a new interface is a path from this tick on (task 0434)
         paths.adopt(&ctx, &ifaces, at);
-        let samples = probe_all(&ctx, &ifaces, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
+        let samples =
+            probe_all(&ctx, &probe::v6::Kernel, &ifaces, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
         dns_slot::note_tries(&mut router_dns, samples.iter().filter_map(|p| p.router_try));
         let end_mono = mono_ns();
         let slowest = samples.iter().filter_map(|p| p.slowest_rtt_ms).reduce(f64::max);
@@ -150,14 +153,23 @@ struct DnsPlan<'a> {
     routers: &'a lw_sense::probe::dns_set::RouterDns,
 }
 
-/// Probes all interfaces `ifaces` concurrently.
-async fn probe_all(ctx: &Ctx, ifaces: &[(String, IfaceRole)], links: &mut LinkTrack, plan: TickPlan, dns: DnsPlan<'_>) -> Vec<Probed> {
+/// Probes all interfaces `ifaces` concurrently, IPv6 through `net`. A path added in this tick
+/// (hot add) gets the IPv6 round too.
+async fn probe_all<N: Net6>(
+    ctx: &Ctx,
+    net: &N,
+    ifaces: &[(String, IfaceRole)],
+    links: &mut LinkTrack,
+    plan: TickPlan,
+    dns: DnsPlan<'_>,
+) -> Vec<Probed> {
     let mut futs = Vec::new();
     for (name, role) in ifaces {
         let (link, traffic) = links.read(ctx, name);
         let gw = ctx.cfg.targets.gateway.and_then(as_v4).or(link.gateway);
         let dns = dns.round.and_then(|r| r.ask(gw, dns.routers));
-        futs.push(probe_iface(ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link, traffic, dns }));
+        let dns6 = ipv6::dns6_of_path(name, plan.dns6_round);
+        futs.push(probe_iface(net, ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link, traffic, dns, dns6 }));
     }
     futures::future::join_all(futs).await
 }
@@ -225,6 +237,8 @@ pub(super) struct TickPlan {
     isp: Option<Ipv4Addr>,
     do_tcp: bool,
     timeout: Duration,
+    /// The DNS round of the AAAA query of this tick (`ipv6::dns6_round`); `None`: no AAAA query.
+    dns6_round: Option<u64>,
 }
 
 /// Per-interface input of one tick.
@@ -235,6 +249,8 @@ pub(super) struct IfaceTick {
     traffic: Traffic,
     /// The DNS query of this path in this tick; `None`: no DNS query (task 0224).
     dns: Option<DnsAsk>,
+    /// The resolver of the AAAA query of this path in this tick and its class (`ipv6::dns6_of_path`).
+    dns6: Option<(std::net::Ipv6Addr, Dns6Class)>,
 }
 
 /// One interface after the probes of a tick.
@@ -248,12 +264,25 @@ pub(super) struct Probed {
     router_try: Option<RouterTry>,
 }
 
-pub(super) async fn probe_iface(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
-    let TickPlan { isp, do_tcp, timeout } = plan;
-    let IfaceTick { iface, role, link, traffic, dns } = it;
+/// The probes of one path: IPv4 and, beside them with a hard limit, IPv6 (task 0462). The IPv6
+/// round does not depend on IPv4: an IPv6-only link gets it too.
+pub(super) async fn probe_iface<N: Net6>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
+    let want = ipv6::want(&cfg.targets, &it.link, plan, it.dns6);
+    let iface = it.iface.clone();
+    let v4 = probe_v4(cfg.clone(), plan, it);
+    let (mut p, round) = ipv6::beside_v4(v4, ipv6::round(net, &iface, &want), probe::v6::round_limit(plan.timeout)).await;
+    p.s.v6 = ipv6::sample6(&want, round);
+    p
+}
+
+/// The IPv4 probes of one path.
+async fn probe_v4(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
+    let TickPlan { isp, do_tcp, timeout, .. } = plan;
+    let IfaceTick { iface, role, link, traffic, dns, .. } = it;
     let t = &cfg.targets;
     let usable = link.present && link.up && link.carrier && link.ipv4.is_some();
     let s = Sample {
+        v6: Default::default(),
         iface: iface.clone(),
         role,
         link: link.clone(),
@@ -362,6 +391,7 @@ mod probed_tests {
 
     pub(super) fn empty_sample() -> Sample {
         Sample {
+            v6: Default::default(),
             iface: "wlo1".into(),
             role: IfaceRole::Wifi,
             link: LinkState::default(),

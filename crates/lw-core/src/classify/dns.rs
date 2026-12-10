@@ -128,6 +128,7 @@ mod tests {
 
         fn tick(&mut self, dns: Option<ProbeResult>, own_activity: bool, carrier: bool) -> &DnsMemory {
             let s = Sample {
+                v6: Default::default(),
                 iface: "wlo1".into(),
                 role: IfaceRole::Wifi,
                 link: LinkState { carrier, ..LinkState::default() },

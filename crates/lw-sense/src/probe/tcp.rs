@@ -13,11 +13,6 @@ use tokio::time::{Instant, timeout};
 
 /// Connects to `dst` through `iface` within `timeout`; RTT is the handshake time.
 pub async fn connect(iface: &str, dst: SocketAddr, timeout_d: Duration) -> ProbeResult {
-    connect_with(iface, dst, timeout_d, |e| err_code(e, "connect_failed")).await
-}
-
-/// [`connect`] with `code` for a connect error (the IPv6 probe names errors by stage, `v6::code_at`).
-pub(crate) async fn connect_with(iface: &str, dst: SocketAddr, timeout_d: Duration, code: fn(&io::Error) -> &'static str) -> ProbeResult {
     let sock = match bound_socket(iface, &dst) {
         Ok(s) => s,
         Err(r) => return r,
@@ -26,7 +21,7 @@ pub(crate) async fn connect_with(iface: &str, dst: SocketAddr, timeout_d: Durati
     match timeout(timeout_d, sock.connect(dst)).await {
         Ok(Ok(_stream)) => ProbeResult::ok(ms(start.elapsed())),
         Ok(Err(e)) if e.kind() == io::ErrorKind::ConnectionRefused => ProbeResult::ok(ms(start.elapsed())),
-        Ok(Err(e)) => ProbeResult::fail(code(&e)),
+        Ok(Err(e)) => ProbeResult::fail(err_code(&e, "connect_failed")),
         Err(_) => ProbeResult::fail("timeout"),
     }
 }

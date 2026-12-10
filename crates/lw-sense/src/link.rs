@@ -1,4 +1,4 @@
-//! Interface link state from sysfs, procfs and `getifaddrs(3)`.
+//! Interface link state from sysfs, procfs and `getifaddrs(3)`; the IPv6 part in [`ipv6`].
 //!
 //! Everything here is synchronous and cheap (a few small file reads), so it is
 //! safe to call from async code once per tick. Nothing panics: a missing
@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
+mod ipv6;
 mod tether;
 
 pub use tether::{SkippedTether, skipped_tethers_in};
@@ -18,8 +19,14 @@ pub const SYS_NET: &str = "/sys/class/net";
 /// `IFF_UP` from `<net/if.h>`.
 const IFF_UP: u32 = 0x1;
 
-/// Reads the current layer-1/3 state of `iface`.
+/// Reads the current layer-1/3 state of `iface`, with its IPv6 part.
 pub fn read(iface: &str) -> LinkState {
+    read_with(iface, true)
+}
+
+/// [`read`]; `v6` false: the IPv6 files are not read and the IPv6 part stays empty (`[targets]
+/// ipv6 = "off"`, review 0462 r1 f2).
+pub fn read_with(iface: &str, v6: bool) -> LinkState {
     if !valid_name(iface) {
         return LinkState::default();
     }
@@ -35,6 +42,7 @@ pub fn read(iface: &str) -> LinkState {
         None => (None, None),
     };
     LinkState {
+        v6: if v6 { ipv6::read(iface) } else { Default::default() },
         present: true,
         up,
         carrier,

@@ -15,9 +15,11 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
     let (partial, overrun) = (t.partial, t.late.overrun);
     let probe = if up || t.gw_only { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState {
+            v6: Default::default(),
             present: true,
             up: true,
             carrier: !(t.wifi_down && role == IfaceRole::Wifi),

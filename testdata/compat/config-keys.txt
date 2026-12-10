@@ -90,3 +90,5 @@ alerts.digest
 alerts.digest = "monthly"
 alerts.digest = "off"
 alerts.digest = "weekly"
+targets.internet6
+targets.tcp6

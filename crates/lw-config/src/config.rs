@@ -3,7 +3,7 @@
 use lw_model::IfaceRole;
 pub use lw_model::{Classify, Storage};
 use serde::{Deserialize, Serialize};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6};
 use std::path::{Path, PathBuf};
 
 // Task 0228.
@@ -95,6 +95,11 @@ pub struct Targets {
     /// IPv6 probes (task 0228, ADR 0012): "auto" probes IPv6 on a path that has a usable global
     /// IPv6 address; "off" sends no IPv6 packet. Collect only: no verdict reads the results.
     pub ipv6: Ipv6Mode,
+    /// IPv6 ICMP targets on the internet (task 0462, ADR 0012): literal native addresses, never
+    /// names, so a DNS64 answer cannot send a probe to a NAT64 prefix (the check refuses one).
+    pub internet6: Vec<Ipv6Addr>,
+    /// TCP connect targets over IPv6 (`"[address]:port"`), with the rules of `internet6`.
+    pub tcp6: Vec<SocketAddrV6>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -269,6 +274,14 @@ impl Default for Config {
 /// key, and the internet targets already ping them.
 pub const DEFAULT_PUBLIC_DNS: [IpAddr; 2] = [IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9))];
 
+/// The IPv6 internet targets by default: the IPv6 addresses of the operators of the IPv4 defaults
+/// (Cloudflare, Google, Quad9), so both families ask the same networks.
+pub const DEFAULT_INTERNET6: [Ipv6Addr; 3] = [
+    Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111),
+    Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888),
+    Ipv6Addr::new(0x2620, 0xfe, 0, 0, 0, 0, 0, 0xfe),
+];
+
 impl Targets {
     /// The servers of the `public` DNS class: `dns_servers`, else [`DEFAULT_PUBLIC_DNS`].
     pub fn public_dns(&self) -> Vec<IpAddr> {
@@ -287,6 +300,8 @@ impl Default for Targets {
             dns_servers: vec![],
             dns_name: "example.com".into(),
             ipv6: Ipv6Mode::Auto,
+            internet6: DEFAULT_INTERNET6.to_vec(),
+            tcp6: DEFAULT_INTERNET6[..2].iter().map(|ip| SocketAddrV6::new(*ip, 443, 0, 0)).collect(),
         }
     }
 }
@@ -339,6 +354,7 @@ impl Default for Web {
 
 mod http_url;
 mod risks;
+mod v6_targets;
 mod validate;
 mod web_plan;
 

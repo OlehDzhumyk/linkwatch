@@ -26,6 +26,8 @@ fn test_config(data_dir: &Path) -> Config {
     cfg.targets.isp_hop_auto = false;
     cfg.targets.internet = vec![Ipv4Addr::LOCALHOST.into()];
     cfg.targets.tcp = Vec::new();
+    cfg.targets.internet6 = Vec::new();
+    cfg.targets.tcp6 = Vec::new();
     cfg.targets.dns_servers = vec![Ipv4Addr::LOCALHOST.into()];
     cfg.speed.enabled = false;
     cfg.router.enabled = false;
@@ -248,8 +250,12 @@ fn upgrade_defaults_do_not_split_a_session() {
     unknown["targets"]["ping6"] = json!(true);
     #[rustfmt::skip]
     let rows: Vec<(&str, serde_json::Value, serde_json::Value, bool)> = vec![
-        ("0.13 meta without targets.ipv6, now the default auto: same session", without("ipv6"), old.clone(), true),
-        ("0.13 meta without targets.ipv6, now ipv6 = off: new session", without("ipv6"), with("/targets/ipv6", json!("off")), false),
+        // Task 0462: a session stored before IPv6 probing does not continue under it (reject 2).
+        ("meta without targets.ipv6, now the default auto: new session", without("ipv6"), old.clone(), false),
+        // Synthetic: no package wrote it (a real meta without `ipv6` has no `internet6`, `tcp6`).
+        ("synthetic meta without targets.ipv6 only, now ipv6 = off: same session", without("ipv6"), with("/targets/ipv6", json!("off")), true),
+        ("meta without targets.internet6 (not in the list): new session", without("internet6"), old.clone(), false),
+        ("meta without targets.tcp6 (not in the list): new session", without("tcp6"), old.clone(), false),
         ("stored without targets.gateway (not in the list): new session", without("gateway"), old.clone(), false),
         ("stored with a key this package does not know: new session", unknown, old.clone(), false),
         ("a changed probe interval: new session", old.clone(), with("/intervals/probe_ms", json!(500)), false),
@@ -259,8 +265,9 @@ fn upgrade_defaults_do_not_split_a_session() {
     for (case, stored, now, same) in rows {
         assert_eq!(same_measurement(&stored, &now), same, "{case}");
     }
-    // A continued 0.13 session gets no "config changed: targets" note (review 0480 r1 f2).
-    assert_eq!(changed_sections(&without("ipv6"), &old), Vec::<String>::new(), "0.13 meta without targets.ipv6");
+    // A continued session gets no "config changed: targets" note for a key of the list (review 0480 r1 f2).
+    let off = with("/targets/ipv6", json!("off"));
+    assert_eq!(changed_sections(&without("ipv6"), &off), Vec::<String>::new(), "meta without targets.ipv6, now off");
 }
 
 /// Waits up to 15 s for `f` to give a value, looking every 50 ms.

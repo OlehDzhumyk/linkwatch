@@ -624,6 +624,7 @@ fn samp_link(iface: &str, role: IfaceRole, state: PathState) -> Record {
     let Record::Sample(mut s) = samp(iface, role, state, 3.0) else { unreachable!("samp gives a sample") };
     if state != PathState::LinkDown {
         s.link = LinkState {
+            v6: Default::default(),
             present: true,
             up: true,
             carrier: true,

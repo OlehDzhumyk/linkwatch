@@ -156,6 +156,7 @@ mod tests {
 
     fn sample() -> Record {
         Record::Sample(Sample {
+            v6: Default::default(),
             iface: "eth0".into(),
             role: IfaceRole::Ethernet,
             link: Default::default(),

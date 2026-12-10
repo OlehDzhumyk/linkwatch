@@ -29,8 +29,9 @@ fn wifi_minutes(now: chrono::DateTime<Utc>, wifi: bool) -> std::collections::Vec
         .collect()
 }
 
-fn sample(name: &str, role: IfaceRole) -> Sample {
+pub(crate) fn sample(name: &str, role: IfaceRole) -> Sample {
     Sample {
+        v6: Default::default(),
         iface: name.into(),
         role,
         link: LinkState {

@@ -140,3 +140,13 @@ fn a_configured_tethering_link_is_still_a_path() {
     let auto = Config { interfaces: Vec::new(), ..Default::default() };
     assert!(resolve_ifaces_in(&auto, root.path()).is_empty(), "auto mode must skip it");
 }
+
+/// Review 0462 r1 f2: under `ipv6 = "off"` the `link_change` of a new path stores no IPv6 part.
+#[test]
+fn a_link_change_under_ipv6_off_has_no_ipv6_part() {
+    let v6 = Link6 { ipv6: Some("2001:db8::10".parse().unwrap()), ipv6_dad_failed: true, gateway6: Some("fe80::1".parse().unwrap()) };
+    let to = LinkState { present: true, v6, ..LinkState::default() };
+    let ev = without_v6(EventKind::LinkChange { iface: "eth1".into(), from: to.clone(), to });
+    let EventKind::LinkChange { from, to, .. } = ev else { panic!("{ev:?}") };
+    assert_eq!((from.v6, to.v6, to.present), (Link6::default(), Link6::default(), true));
+}

@@ -44,6 +44,7 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Sample {
     let dns = asked.then(|| if answer.is_answer() { ProbeResult::ok(12.0) } else { ProbeResult::fail("dns_servfail") });
     let net_ok = if out && !o.internet { 0 } else { 3 };
     Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role,
         link: LinkState {

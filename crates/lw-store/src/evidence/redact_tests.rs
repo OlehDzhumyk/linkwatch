@@ -59,9 +59,11 @@ const PLANTED: [&str; 19] = [
 
 pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample {
     Sample {
+        v6: Default::default(),
         iface: iface.into(),
         role: IfaceRole::Wifi,
         link: LinkState {
+            v6: Default::default(),
             present: true,
             up: true,
             carrier: true,

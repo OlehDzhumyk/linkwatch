@@ -261,6 +261,7 @@ mod tests {
     fn the_router_answered_when_the_gateway_or_the_internet_answered() {
         let link = LinkState { present: true, up: true, carrier: true, ..LinkState::default() };
         let base = Sample {
+            v6: Default::default(),
             iface: "wlo1".into(),
             role: crate::model::IfaceRole::Wifi,
             link,
