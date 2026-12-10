@@ -1,5 +1,6 @@
 //! What a push may show (task 0456, 0459). A push can go to a public ntfy server, so its text has no
-//! MAC address, no non-public IPv4 or IPv6 address (`redact_v6`) and no SSID. The detector code, the
+//! MAC address, no non-public IPv4 or IPv6 address (`redact_v6`), no SSID and no interface name
+//! made from a MAC (`lw_model::iface_alias`, task 0486). The detector code, the
 //! severity, the interface name and the role words ("gateway", "DHCP server", "BSSID", "our network")
 //! stay, so the reader knows what broke. The full detail stays in the local record
 //! (`Record::Event`) and the web UI. A public address stays: it names no one's network. This is the
@@ -7,6 +8,8 @@
 
 use crate::local_prefixes::Prefix;
 use crate::redact_v6;
+use lw_model::{Ipv4Scope, iface_alias, mac_form_prefix};
+use std::borrow::Cow;
 use std::net::Ipv4Addr;
 
 const MAC: &str = "<mac>";
@@ -20,7 +23,7 @@ const MIN_MAC_PAIRS: usize = 6;
 /// An IPv6 group has at most 4 hex digits; a longer word before a colon is a label.
 const MAX_GROUP_DIGITS: usize = 4;
 
-/// Replaces every SSID, MAC address and non-public address in `text`. `owned` are the IPv6 /64
+/// Replaces every SSID, MAC address, non-public address and MAC-form interface name in `text`. `owned` are the IPv6 /64
 /// prefixes of this host (`local_prefixes`).
 pub(crate) fn redact(text: &str, owned: &[Prefix]) -> String {
     let text = &strip_ssid(text);
@@ -28,6 +31,11 @@ pub(crate) fn redact(text: &str, owned: &[Prefix]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < bytes.len() {
+        if let Some((len, alias)) = alias_at(text, i) {
+            out.push_str(&alias);
+            i += len;
+            continue;
+        }
         if let Some((len, shown)) = address_at(text, i, owned) {
             out.push_str(shown);
             i += len;
@@ -38,6 +46,18 @@ pub(crate) fn redact(text: &str, owned: &[Prefix]) -> String {
         i += ch.len_utf8().max(1);
     }
     out
+}
+
+/// The alias of the interface name that starts at `i`, if a word of letters and digits starts there
+/// and is made from a MAC (`wlx00c0ca123456` -> `wifi-usb`). Every other name stays.
+fn alias_at(text: &str, i: usize) -> Option<(usize, Cow<'_, str>)> {
+    let bytes = text.as_bytes();
+    if !bytes[i].is_ascii_alphabetic() || i.checked_sub(1).is_some_and(|p| bytes[p].is_ascii_alphanumeric()) {
+        return None;
+    }
+    let len = bytes[i..].iter().take_while(|c| c.is_ascii_alphanumeric()).count();
+    let word = &text[i..i + len];
+    mac_form_prefix(word).map(|_| (len, iface_alias(word)))
 }
 
 /// The address that starts at `i`, if one does. A MAC or an IPv4 address may follow any byte that
@@ -117,7 +137,7 @@ fn mac_at(b: &[u8], start: usize) -> Option<(usize, &'static str)> {
     (pairs >= MIN_MAC_PAIRS && !single_group_end).then_some((end - start, MAC))
 }
 
-/// An IPv4 address that is not public (RFC 1918, loopback, link-local, CGNAT, documentation...).
+/// An IPv4 address that is not global (`lw_model::Ipv4Scope`, the one rule of task 0486).
 fn private_address_at(text: &str, start: usize) -> Option<(usize, &'static str)> {
     let b = text.as_bytes();
     if !b[start].is_ascii_digit() || (start > 0 && b[start - 1] == b'.') {
@@ -126,16 +146,5 @@ fn private_address_at(text: &str, start: usize) -> Option<(usize, &'static str)>
     let run = b[start..].iter().take_while(|c| c.is_ascii_digit() || **c == b'.').count();
     let candidate = text[start..start + run].trim_end_matches('.');
     let ip: Ipv4Addr = candidate.parse().ok()?;
-    (!is_public(ip)).then_some((candidate.len(), PRIVATE_ADDRESS))
-}
-
-pub(crate) fn is_public(ip: Ipv4Addr) -> bool {
-    let cgnat = ip.octets()[0] == 100 && (64..=127).contains(&ip.octets()[1]);
-    !(ip.is_private()
-        || ip.is_loopback()
-        || ip.is_link_local()
-        || ip.is_unspecified()
-        || ip.is_broadcast()
-        || ip.is_documentation()
-        || cgnat)
+    (!Ipv4Scope::of(ip).is_global()).then_some((candidate.len(), PRIVATE_ADDRESS))
 }

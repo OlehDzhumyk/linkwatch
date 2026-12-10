@@ -11,6 +11,7 @@ publish.workspace = true
 anyhow = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }
 lw-config = { workspace = true }
+lw-model = { workspace = true, optional = true }
 lw-tls = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
 tokio = { workspace = true }
@@ -19,7 +20,7 @@ tracing = { workspace = true }
 [features]
 # ntfy alerts over HTTP or HTTPS. Without it the crate has the same API and drops
 # the alerts (`off.rs`), so `run` has one code path.
-alerts = ["dep:anyhow", "dep:chrono", "dep:lw-tls", "dep:rustls"]
+alerts = ["dep:anyhow", "dep:chrono", "dep:lw-model", "dep:lw-tls", "dep:rustls"]
 
 [lints]
 workspace = true
