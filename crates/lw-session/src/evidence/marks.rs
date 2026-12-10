@@ -12,6 +12,7 @@ use crate::readiness::Runs;
 use chrono::{DateTime, TimeDelta, Utc};
 use lw_core::marks::limits::MARK_NEAR_S;
 use lw_core::marks::{MarkFacts, MarkIncident, mark_match};
+use lw_core::report_marks::MarkCell;
 use lw_core::verdict::canary_health::Facts;
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -55,6 +56,11 @@ impl MarkRow {
     pub fn without_note(mut self) -> Self {
         self.note = None;
         self
+    }
+
+    /// The row of the "Marks" table of the Markdown report (review 0428 r1 f3): no note, by type.
+    pub fn cell(&self) -> MarkCell {
+        MarkCell { at: self.at, source: self.source, late: self.late, msg: self.msg.clone() }
     }
 }
 

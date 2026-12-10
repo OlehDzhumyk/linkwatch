@@ -9,6 +9,7 @@ use crate::AppState;
 use crate::analyze::{Report, is_load_provoked};
 use crate::session;
 use crate::verdict;
+use crate::verdict::text::Lang;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
@@ -266,6 +267,15 @@ pub(super) async fn built_report(st: &AppState, session: Option<String>) -> Resu
 pub(super) struct ExportQuery {
     session: Option<String>,
     format: Option<String>,
+    /// The language of the "Marks" table of the Markdown: `en` (default) or `uk`.
+    lang: Option<String>,
+}
+
+/// The Markdown of `rep` with its "Marks" table (design canary-mark-and-stats §1.3 rule 3), no note.
+fn markdown_with_marks(rep: &Report, dir: &Path, running: bool, lang: Lang) -> String {
+    let rows = if running { running_marks().rows(dir, rep) } else { session::evidence::marks::mark_rows(dir, rep) };
+    let cells: Vec<_> = rows.iter().map(|r| r.cell()).collect();
+    lw_core::report_marks::with_marks(rep, crate::analyze::to_markdown(rep), &cells, lang)
 }
 
 /// `GET /api/report/export`: the report as Markdown or JSON. It is built like the report itself:
@@ -275,11 +285,16 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
     if !matches!(fmt, "md" | "json") {
         return Err(ApiError(StatusCode::BAD_REQUEST, "format must be md or json".into()));
     }
+    let lang = match q.lang.as_deref().unwrap_or("en") {
+        "en" => Lang::En,
+        "uk" => Lang::Uk,
+        _ => return Err(ApiError(StatusCode::BAD_REQUEST, "lang must be en or uk".into())),
+    };
     let (id, dir) = resolve_report_target(&st, q.session)?;
     let Some(dir) = dir else {
         return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
     };
-    let key = format!("{}|{fmt}", dir.display());
+    let key = format!("{}|{fmt}|{lang:?}", dir.display());
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
     if let Some(hit) = hit {
         return Ok(hit.response());
@@ -292,6 +307,7 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
     let running = running_dir(&st).map(|(_, d)| d);
     let (cache, running_slot, json) = (st.reports.clone(), st.running.clone(), fmt == "json");
     let export = blocking_build(&st, build, move || {
+        let is_running = running.as_deref() == Some(dir.as_path());
         let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
         let slug = safe_slug(&id, "session");
         let export = Arc::new(if json {
@@ -304,7 +320,7 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
             Export {
                 content_type: "text/markdown; charset=utf-8",
                 filename: format!("linkwatch-{slug}.md"),
-                body: crate::analyze::to_markdown(&rep).into_bytes(),
+                body: markdown_with_marks(&rep, &dir, is_running, lang).into_bytes(),
             }
         });
         cache.lock().unwrap_or_else(|e| e.into_inner()).put_export(key, export.clone());

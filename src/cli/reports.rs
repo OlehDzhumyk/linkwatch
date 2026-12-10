@@ -60,7 +60,13 @@ fn analyze_text(
         None => vec![],
     };
     let rep = load(&dir, &LoadOpts { reclassify, router_log, max_lines: None })?.report;
-    Ok(analyze::analysis_text(&rep, json)?)
+    let text = analyze::analysis_text(&rep, json)?;
+    if json {
+        return Ok(text);
+    }
+    // The "Marks" table (design canary-mark-and-stats §1.3 rule 3): no note.
+    let cells: Vec<_> = lw_session::evidence::marks::mark_rows(&dir, &rep).iter().map(|r| r.cell()).collect();
+    Ok(lw_core::report_marks::with_marks(&rep, text, &cells, lw_core::verdict::text::Lang::En))
 }
 
 pub(crate) fn compare(cfg: &Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<bool> {

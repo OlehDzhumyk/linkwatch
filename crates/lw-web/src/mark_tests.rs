@@ -138,3 +138,23 @@ async fn the_note_reaches_only_the_owner_admin_pack() {
         }
     }
 }
+
+/// Review 0428 r1 f3: the Markdown export lists the mark in a table "Marks" (EN, and UK with
+/// `lang=uk`); it holds no note, for the owner either.
+#[tokio::test]
+async fn the_markdown_export_lists_the_marks_without_the_note() {
+    let dir = tempfile::tempdir().unwrap();
+    past_session(dir.path()).await;
+    let (addr, _) = start_with(dir.path(), false, Live::new()).await;
+    for (lang, heading, line) in [
+        ("en", "## Marks \"bad now\"", "| 2026-03-01 12:01:00 | web | linkwatch saw no fault at this time. |"),
+        ("uk", "## Позначки «погано зараз»", "| 2026-03-01 12:01:00 | веб | linkwatch не бачив збою в цей час. |"),
+    ] {
+        let (c, md) = get(addr, &format!("/api/report/export?session=past&format=md&lang={lang}"), AUTH).await;
+        assert_eq!(c, 200, "{md}");
+        assert!(md.contains(heading) && md.contains(line), "{lang}: {md}");
+        assert!(!md.contains(NOTE), "{lang}: the Markdown holds no note");
+    }
+    let (c, b) = get(addr, "/api/report/export?session=past&format=md&lang=ru", AUTH).await;
+    assert_eq!(c, 400, "{b}");
+}
