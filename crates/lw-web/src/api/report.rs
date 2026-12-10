@@ -5,11 +5,12 @@ use super::index::ListedNumbers;
 use super::report_cache::{CachedReport, Export, Monitor, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
 use super::{ApiError, ApiResult, blocking_build, build_permit, internal, safe_slug, session_dir, web_load_opts};
-use crate::AppState;
 use crate::analyze::{Report, is_load_provoked};
 use crate::session;
 use crate::verdict;
 use crate::verdict::text::Lang;
+use crate::{AppState, Role};
+use axum::Extension;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use serde::Deserialize;
@@ -197,9 +198,9 @@ pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> R
     }
 }
 
-pub(super) async fn report(State(st): State<AppState>, Query(q): Query<ReportQuery>) -> ApiResult {
+pub(super) async fn report(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<ReportQuery>) -> ApiResult {
     let (built, live_verdict) = built_report(&st, q.session).await?;
-    Ok(built.json(live_verdict))
+    Ok(built.json(live_verdict, role))
 }
 
 /// The built report of `session` (the running one when `None`) and the live verdict to put on it.
@@ -278,9 +279,28 @@ fn markdown_with_marks(rep: &Report, dir: &Path, running: bool, lang: Lang) -> S
     lw_core::report_marks::with_marks(rep, crate::analyze::to_markdown(rep), &cells, lang)
 }
 
+/// The export body of `rep`: JSON or the Markdown of `lang`. A reader that is not the owner
+/// (`guest`) gets the copy of `guest_view::strip_report`, and the form rule on the whole text.
+fn export_body(mut rep: Report, dir: &Path, running: bool, json: bool, lang: Lang, guest: bool) -> anyhow::Result<Vec<u8>> {
+    if guest {
+        super::guest_view::strip_report(&mut rep);
+    }
+    if json && guest {
+        let mut v = serde_json::to_value(crate::analyze::with_headline(&rep))?;
+        super::guest_view::scrub_value(&mut v);
+        return Ok(serde_json::to_vec_pretty(&v)?);
+    }
+    if json {
+        return Ok(serde_json::to_vec_pretty(&crate::analyze::with_headline(&rep))?);
+    }
+    let md = markdown_with_marks(&rep, dir, running, lang);
+    Ok(if guest { super::guest_view::scrub_text(&md).into_owned() } else { md }.into_bytes())
+}
+
 /// `GET /api/report/export`: the report as Markdown or JSON. It is built like the report itself:
-/// one analysis at a time ([`build_permit`]), and the result is reused for [`REPORT_FRESH`].
-pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<ExportQuery>) -> ApiResult {
+/// one analysis at a time ([`build_permit`]), and the result is reused for [`REPORT_FRESH`]. The
+/// copy of a reader that is not the owner has its own cache key (task 0491).
+pub(super) async fn report_export(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<ExportQuery>) -> ApiResult {
     let fmt = q.format.as_deref().unwrap_or("md");
     if !matches!(fmt, "md" | "json") {
         return Err(ApiError(StatusCode::BAD_REQUEST, "format must be md or json".into()));
@@ -294,7 +314,8 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
     let Some(dir) = dir else {
         return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
     };
-    let key = format!("{}|{fmt}|{lang:?}", dir.display());
+    let guest = !role.owner();
+    let key = format!("{}|{fmt}|{lang:?}|{}", dir.display(), if guest { "guest" } else { "owner" });
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
     if let Some(hit) = hit {
         return Ok(hit.response());
@@ -310,18 +331,11 @@ pub(super) async fn report_export(State(st): State<AppState>, Query(q): Query<Ex
         let is_running = running.as_deref() == Some(dir.as_path());
         let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
         let slug = safe_slug(&id, "session");
+        let body = export_body(rep, &dir, is_running, json, lang, guest)?;
         let export = Arc::new(if json {
-            Export {
-                content_type: "application/json",
-                filename: format!("linkwatch-{slug}.json"),
-                body: serde_json::to_vec_pretty(&crate::analyze::with_headline(&rep))?,
-            }
+            Export { content_type: "application/json", filename: format!("linkwatch-{slug}.json"), body }
         } else {
-            Export {
-                content_type: "text/markdown; charset=utf-8",
-                filename: format!("linkwatch-{slug}.md"),
-                body: markdown_with_marks(&rep, &dir, is_running, lang).into_bytes(),
-            }
+            Export { content_type: "text/markdown; charset=utf-8", filename: format!("linkwatch-{slug}.md"), body }
         });
         cache.lock().unwrap_or_else(|e| e.into_inner()).put_export(key, export.clone());
         Ok::<_, anyhow::Error>(export)

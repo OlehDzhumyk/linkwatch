@@ -132,11 +132,11 @@ pub(crate) struct ScanEntry<'a> {
 pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): axum::Extension<Role>) -> Response {
     let has_site = st.site.is_some();
     st.live.read(|snap| {
-        // Tasks 0462, 0486: a guest gets the live state without the values that `guest_view` strips.
+        // Tasks 0462, 0486, 0491: a guest gets the live state without the values that `guest_view` strips.
         let g = LiveCopies::of(snap, role);
         json_body(&StatusResponse {
             now: Utc::now(),
-            session: snap.session.as_ref().map(|m| StatusSession {
+            session: g.meta.as_ref().or(snap.session.as_ref()).map(|m| StatusSession {
                 v: m.v,
                 session: &m.session,
                 started: m.started,
@@ -148,7 +148,7 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
                 host_id: m.host_id.as_deref(),
                 tz_offset_s: m.tz_offset_s,
                 clock_synced: m.clock_synced,
-                network: g.network.as_ref().or(m.network.as_ref()),
+                network: m.network.as_ref(),
             }),
             started: snap.started,
             verdict: snap.verdict.map(|l| l.verdict),

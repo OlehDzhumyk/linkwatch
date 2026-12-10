@@ -139,6 +139,22 @@ fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
             },
             vec![addr(GW), GW_MAC.into(), BSSID_A.into()],
         ),
+        // Task 0491: free text of the kernel and of an error keeps its words, not its addresses.
+        (
+            "the MAC of a host alert",
+            EventKind::HostAlert {
+                alert: crate::model::HostAlertKind::DriverReset,
+                detail: format!("wlo1: reset by {GW_MAC}"),
+                iface: Some("wlo1".into()),
+                cause: None,
+            },
+            vec![GW_MAC.into()],
+        ),
+        (
+            "the address of a task error",
+            EventKind::TaskRestart { task: "wlo1 probe".into(), error: format!("connect {}:53 refused", addr(GW)) },
+            vec![addr(GW)],
+        ),
     ]
 }
 
@@ -225,4 +241,35 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
     }
     let seen = sample_for(&s, Role::View).expect("a copy for a guest");
     assert_eq!(seen.dns.map(|d| (d.ok, d.server)), Some((true, None)), "the last sample of a path");
+}
+
+/// Task 0491: the form rule of free text. Each row: the text, and what a reader that is not the
+/// owner gets. A time, a date, a version, a number and an interface name stay.
+#[test]
+fn the_form_rule_hides_addresses_macs_and_quoted_ssids_only() {
+    use crate::api::guest_view::scrub_text;
+    let rows = [
+        ("gateway 192.0.2.1 MAC changed", "gateway [hidden] MAC changed"),
+        ("from 02:aa:bb:cc:dd:ee to 02-AA-BB-CC-DD-EF.", "from [hidden] to [hidden]."),
+        ("via fe80::1%wlo1 and 2001:db8::", "via [hidden]%wlo1 and [hidden]"),
+        ("hop 203.0.113.1:53, range 10.0.0.1-10.0.0.9", "hop [hidden]:53, range [hidden]-[hidden]"),
+        ("subnet 192.0.2.0/24 ends.", "subnet [hidden]/24 ends."),
+        ("advertising our SSID \"Home \\\"7\\\" Net\" now", "advertising our SSID \"[hidden]\" now"),
+        ("SSID &quot;Flat&quot; in HTML", "SSID &quot;[hidden]&quot; in HTML"),
+        ("at 10:00:05 on 2026-01-15T10:00:05Z v0.13.0 12.5 ms", "at 10:00:05 on 2026-01-15T10:00:05Z v0.13.0 12.5 ms"),
+        ("wlx00c0ca123456 cafe beef dead:beef ::", "wlx00c0ca123456 cafe beef dead:beef ::"),
+        ("Привіт 192.0.2.7 світ", "Привіт [hidden] світ"),
+    ];
+    for (raw, want) in rows {
+        assert_eq!(scrub_text(raw), want, "{raw}");
+    }
+}
+
+/// Task 0491: a JSON value gets the form rule on every string, and an object key that is an
+/// address goes with its value.
+#[test]
+fn the_form_rule_reaches_every_string_and_drops_address_keys() {
+    let mut v = serde_json::json!({ "isp_hop": "203.0.113.1", "n": 3, "list": [{ "t": "dns 9.9.9.9" }], "203.0.113.9": { "q": 1 } });
+    crate::api::guest_view::scrub_value(&mut v);
+    assert_eq!(v, serde_json::json!({ "isp_hop": "[hidden]", "n": 3, "list": [{ "t": "dns [hidden]" }] }));
 }
