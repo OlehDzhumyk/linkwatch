@@ -14,7 +14,9 @@ All notable changes to `linkwatch` are documented in this file.
   the web report tile (the hint names every part), the session list (`SessionEntry.measured_pct`),
   and the support pack point row (EN and UK). The Markdown report has a `## Coverage` table. A
   cable measured for less than half the time no longer counts as a healthy cable in the pack.
-  `summary.json` adds `measured_pct`, `not_measured_s` and `no_link_s`; the daily summary path adds
+  The session list takes this share from the same source as its availability (the report, else
+  `summary.json`). `summary.json` adds `measured_pct`, `not_measured_s`, `coverage` (over the run
+  span, so a host suspend inside a run is not measured) and `no_link_s`; the daily summary path adds
   `no_link_s`, `no_result_s` and `observer_s`. No new verdict; the headline does not change.
 - **Live canary mark in the web UI (task 0461 UI):** the Now view has one line of the live canary
   mark (`StatusResponse.canary`), EN and UK; no mark (an older server, or the start check has not
