@@ -23,6 +23,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
 
+mod clock_step;
+
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
 
@@ -78,6 +80,8 @@ pub(crate) struct Writer {
     published_drops: u64,
     heartbeat_failing: bool,
     compressions: Vec<JoinHandle<()>>,
+    /// Day files a clock step forward left, still plain (`clock_step`).
+    left_by_step: Vec<(NaiveDate, PathBuf)>,
     boot_id: String,
     /// Retention passes (ADR 0013); dropped before `_lock`, after a running pass.
     retention: Runner,
@@ -110,6 +114,7 @@ impl Writer {
             published_drops: 0,
             heartbeat_failing: false,
             compressions: Vec::new(),
+            left_by_step: Vec::new(),
             boot_id: i.boot_id,
             retention,
             _lock: i.lock,
@@ -138,6 +143,7 @@ impl Writer {
         if let Some(rec) = self.retention.tick(self.mode != DiskMode::Normal) {
             self.write_own(rec, at);
         }
+        self.end_clock_step(self.hooks.clock.now().date_naive(), at);
         self.rotate_idle();
         self.emit_pending_drops(at);
         self.flush_all();
@@ -199,6 +205,7 @@ impl Writer {
     }
 
     fn write_record(&mut self, q: Queued) {
+        self.end_clock_step(q.ts.date_naive(), (q.ts, q.mono_ns));
         let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts: q.ts, mono_ns: q.mono_ns, rec: q.rec };
         self.next_seq += 1;
         let stream = env.rec.stream();
@@ -264,7 +271,7 @@ impl Writer {
         line.push(b'\n');
         let day = self.effective_day(env.ts);
         if self.files.get(&stream).is_some_and(|f| f.day != day) {
-            self.close_file(stream, true);
+            self.leave_day(stream, day);
         }
         if !self.files.contains_key(&stream) {
             self.open_file(stream, day)?;
@@ -349,7 +356,7 @@ impl Writer {
             self.last_day = self.last_day.max(Some(today));
         }
         for s in old {
-            self.close_file(s, true);
+            self.leave_day(s, today);
         }
     }
 

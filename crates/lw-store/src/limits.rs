@@ -48,3 +48,7 @@ pub(crate) const FREE_MARGIN_BYTES: u64 = 100 * 1024 * 1024;
 pub(crate) const GZ_RATIO_EST: u64 = 11;
 /// Guard 1 uses the file list taken at open until the writer has written this long (ADR 0013 D3).
 pub(crate) const OPEN_LIST_FOR: Duration = Duration::from_secs(3600);
+/// A day file at most this many days after the day of a record (or of the clock) is a day that
+/// ended a moment ago: a 2 s step back across midnight (fs_d07), or a record stamped before
+/// midnight and written after. A file further ahead is from a clock step forward (task 0497 f2).
+pub(crate) const STEP_DAYS: u64 = 1;

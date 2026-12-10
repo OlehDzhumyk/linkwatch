@@ -3,6 +3,7 @@
 
 use super::claim::claim;
 use super::compress::source_of_tmp;
+use super::limits::STEP_DAYS;
 use super::read::{Line, open_lines};
 use super::{HEARTBEAT_FILE, StreamFile, list_stream_files};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -214,10 +215,17 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
     }
     out.last_ts = last_line.and_then(|(_, ts)| ts);
     out.next_seq = max_seq.map_or(0, |s| s.saturating_add(1));
-    out.last_day = files.iter().map(|f| f.day).max();
+    // A day file ahead of today is from a clock step forward: not continued, compressed (task 0497 f2).
+    out.last_day = files.iter().map(|f| f.day).filter(|d| !is_step(today, *d)).max();
     let current = out.last_day.map_or(today, |d| d.max(today));
-    out.old_files = plain.into_iter().filter(|f| f.day < current).map(|f| f.path.clone()).collect();
+    out.old_files = plain.into_iter().filter(|f| f.day < current || is_step(today, f.day)).map(|f| f.path.clone()).collect();
     Ok(out)
+}
+
+/// True when `day` is more than [`STEP_DAYS`] after `today`: its day file is from a clock step
+/// forward, not a day that ended a moment ago.
+pub(crate) fn is_step(today: NaiveDate, day: NaiveDate) -> bool {
+    today.checked_add_days(chrono::Days::new(STEP_DAYS)).is_some_and(|limit| day > limit)
 }
 
 fn jsonl_sibling(gz: &StreamFile) -> PathBuf {
