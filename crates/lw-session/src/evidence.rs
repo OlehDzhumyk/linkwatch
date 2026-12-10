@@ -119,23 +119,39 @@ pub fn list(session_dir: &Path) -> io::Result<EvidenceList> {
 pub fn one(session_dir: &Path, key: &str) -> io::Result<Option<EvidenceView>> {
     let EvidenceList::Read(items) = list(session_dir)? else { return Ok(None) };
     let Some(item) = items.into_iter().find(|i| i.entry.key == key) else { return Ok(None) };
-    Ok(Some(EvidenceView { bundle: bundle_file(session_dir, key)?, item }))
+    Ok(Some(EvidenceView { bundle: bundle_file(session_dir, key), item }))
 }
 
-/// Every entry of the session with its bundle file, oldest first (the support pack). An index of a
-/// newer format gives none.
+/// Every entry of the session with its bundle file, oldest first. An index of a newer format gives
+/// none.
 pub fn views(session_dir: &Path) -> io::Result<Vec<EvidenceView>> {
-    let EvidenceList::Read(items) = list(session_dir)? else { return Ok(Vec::new()) };
-    items.into_iter().map(|item| Ok(EvidenceView { bundle: bundle_file(session_dir, &item.entry.key)?, item })).collect()
+    views_where(session_dir, |_| true)
 }
 
-fn bundle_file(session_dir: &Path, key: &str) -> io::Result<BundleFile> {
-    Ok(match store::evidence::read_bundle(session_dir, key)? {
-        None => BundleFile::Missing,
-        Some(EvidenceRead::Read(b)) => BundleFile::Read(Box::new(b)),
-        Some(EvidenceRead::Newer(v)) => BundleFile::Newer(v),
-        Some(EvidenceRead::Malformed) => BundleFile::Malformed,
-    })
+/// The entries that `keep` holds, with their bundle files, oldest first. Only these files are
+/// opened (a pack opens the bundles of its listed incidents only, ADR 0018 D6).
+pub fn views_where(session_dir: &Path, keep: impl Fn(&EvidenceEntry) -> bool) -> io::Result<Vec<EvidenceView>> {
+    let EvidenceList::Read(items) = list(session_dir)? else { return Ok(Vec::new()) };
+    Ok(items
+        .into_iter()
+        .filter(|i| keep(&i.entry))
+        .map(|item| EvidenceView { bundle: bundle_file(session_dir, &item.entry.key), item })
+        .collect())
+}
+
+/// The file of `key`. A file that cannot be opened is skipped as `Malformed` with a log line, so
+/// one bad file never fails a list or a pack (review 0427b r1 f3).
+fn bundle_file(session_dir: &Path, key: &str) -> BundleFile {
+    match store::evidence::read_bundle(session_dir, key) {
+        Ok(None) => BundleFile::Missing,
+        Ok(Some(EvidenceRead::Read(b))) => BundleFile::Read(Box::new(b)),
+        Ok(Some(EvidenceRead::Newer(v))) => BundleFile::Newer(v),
+        Ok(Some(EvidenceRead::Malformed)) => BundleFile::Malformed,
+        Err(e) => {
+            tracing::warn!(key, error = %e, "evidence bundle not readable: skipped");
+            BundleFile::Malformed
+        }
+    }
 }
 
 /// What [`mark_read`] did.

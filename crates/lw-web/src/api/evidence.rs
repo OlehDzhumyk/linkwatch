@@ -31,8 +31,13 @@ pub(super) async fn evidence_one(
     let owner = role.owner();
     let view = blocking(&st, move || {
         let Some(mut v) = evidence::one(&dir, &key)? else { return Ok(None) };
-        if owner && evidence::mark_read(&dir, &v, true)? == Marked::Written {
-            v.item.read = true;
+        // Review 0427b r1 f3: a read never depends on a write; a failed mark is a log line.
+        if owner {
+            match evidence::mark_read(&dir, &v, true) {
+                Ok(Marked::Written) => v.item.read = true,
+                Ok(_) => {}
+                Err(e) => tracing::warn!(key = %key, error = %e, "evidence read mark not written"),
+            }
         }
         Ok::<_, std::io::Error>(Some(v))
     })
