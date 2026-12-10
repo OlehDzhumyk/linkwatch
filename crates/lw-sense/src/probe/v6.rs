@@ -12,6 +12,8 @@
 //!   [`is_local_error`], [`Round6::all_local`], [`Round6::lost`].
 
 use super::dns6::Dns6Reply;
+/// The local-error rule is one for both families (task 0500): [`super::is_local_error`].
+pub use super::{counts_as_loss, failed_locally, is_local_error};
 use crate::model::ProbeResult;
 use std::future::Future;
 use std::net::{Ipv6Addr, SocketAddrV6};
@@ -104,28 +106,6 @@ impl Round6 {
     }
 }
 
-/// True for an error code of a probe that never left the host (ADR 0012 rule 7): the socket could
-/// not open, bind, connect locally (a UDP or ICMPv6 `connect`, or a TCP `connect(2)` that fails at
-/// once, before EINPROGRESS: [`super::tcp6`]) or send, the host has no usable source address (for example a
-/// privacy address that just expired), the host has no free file descriptor, or the ping socket is
-/// not allowed.
-pub fn is_local_error(code: &str) -> bool {
-    matches!(
-        code,
-        "socket_failed"
-            | "bind_failed"
-            | "connect_failed"
-            | "send_failed"
-            | "permission"
-            | "no_device"
-            | "no_addr"
-            | "net_down"
-            | "bad_name"
-            | super::FD_LIMIT
-            | super::IPV6_UNSUPPORTED
-    )
-}
-
 /// Where in a probe a socket error came (review 0228 r1 f1, f2): the same errno can be local at
 /// one stage and a network answer at another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,11 +136,6 @@ pub(crate) fn code_at(stage: Stage, e: &std::io::Error) -> &'static str {
         Stage::TcpConnect if rejected => "prohibited",
         Stage::TcpConnect => err_code(e, "tcp_failed"),
     }
-}
-
-/// True when `r` is a probe that left the host and got no reply, or an ICMPv6 error from the network.
-pub fn counts_as_loss(r: &ProbeResult) -> bool {
-    !r.ok && !r.err.as_deref().is_some_and(is_local_error)
 }
 
 /// Whether a round sends anything: `ipv6 = "auto"`, a usable global address and a target.

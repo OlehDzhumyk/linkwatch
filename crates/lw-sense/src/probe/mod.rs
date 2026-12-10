@@ -26,6 +26,7 @@ pub mod trace;
 pub mod trace_class;
 pub mod v6;
 
+use crate::model::ProbeResult;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
@@ -38,6 +39,39 @@ pub const IPV6_UNSUPPORTED: &str = "ipv6_unsupported";
 /// descriptors (EMFILE: this process; ENFILE: the whole system). The probe never left the host:
 /// an observer fault, never a network failure (release arch review C f3, task 0499).
 pub const FD_LIMIT: &str = "fd_limit";
+
+/// True for an error code of a probe that never left the host (ADR 0012 rule 7; IPv4 too since
+/// task 0500): the socket could not open, bind, connect locally (a UDP or ICMP `connect`, or a TCP
+/// `connect(2)` that fails at once, before EINPROGRESS: [`tcp6`]) or send, the host has no usable
+/// source address (for example a privacy address that just expired), the host has no free file
+/// descriptor, or the ping socket is not allowed. A code that comes after the request left the
+/// host is never one of these (IPv4 TCP: `tcp_failed`, [`tcp`]; a `recv`: [`v6::code_at`]).
+pub fn is_local_error(code: &str) -> bool {
+    matches!(
+        code,
+        "socket_failed"
+            | "bind_failed"
+            | "connect_failed"
+            | "send_failed"
+            | "permission"
+            | "no_device"
+            | "no_addr"
+            | "net_down"
+            | "bad_name"
+            | FD_LIMIT
+            | IPV6_UNSUPPORTED
+    )
+}
+
+/// True when `r` failed before it left the host ([`is_local_error`]): not measured, never loss.
+pub fn failed_locally(r: &ProbeResult) -> bool {
+    !r.ok && r.err.as_deref().is_some_and(is_local_error)
+}
+
+/// True when `r` is a probe that left the host and got no reply, or an error from the network.
+pub fn counts_as_loss(r: &ProbeResult) -> bool {
+    !r.ok && !failed_locally(r)
+}
 
 /// Target of the TTL walk used for ISP-hop discovery.
 const ISP_WALK_TARGET: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);

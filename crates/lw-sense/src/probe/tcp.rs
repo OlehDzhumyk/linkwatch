@@ -26,9 +26,11 @@ pub async fn connect(iface: &str, dst: SocketAddr, timeout_d: Duration) -> Probe
     }
 }
 
-/// The code of a connect error. RED stub: the code on master.
+/// The code of a connect error. tokio gives the error of `connect(2)` and the one after the SYN
+/// in one call, so the fallback is the code of an error after the SYN, which is loss; the known
+/// local errnos keep their local codes ([`err_code`]; task 0500).
 fn connect_code(e: &io::Error) -> &'static str {
-    err_code(e, "connect_failed")
+    err_code(e, "tcp_failed")
 }
 
 /// Creates a TCP socket of the right family bound to `iface`.

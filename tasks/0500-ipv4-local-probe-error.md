@@ -1,11 +1,11 @@
 ---
 id: 0500
 title: "IPv4 tick: a probe with a local error (fd_limit) is not measured, not loss"
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0496, 0499
-branch:
+branch: t3/implement-task-0500
 ---
 
 ## Why
@@ -17,9 +17,9 @@ as a network outage on IPv4: an observer fault blamed on the network. Kind: beha
 
 ## Done when
 
-- [ ] In the IPv4 tick, a probe result with a local error code is dropped from the loss count (not measured), as in IPv6.
-- [ ] One line in ADR 0012 extends rule 7 to IPv4.
-- [ ] Test: an internet probe with `fd_limit` on every target gives no loss for that tick; a real timeout still gives loss.
+- [x] In the IPv4 tick, a probe result with a local error code is dropped from the loss count (not measured), as in IPv6.
+- [x] One line in ADR 0012 extends rule 7 to IPv4.
+- [x] Test: an internet probe with `fd_limit` on every target gives no loss for that tick; a real timeout still gives loss.
 
 ## How to check
 
