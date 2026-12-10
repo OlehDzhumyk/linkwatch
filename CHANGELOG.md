@@ -533,6 +533,10 @@ All notable changes to `linkwatch` are documented in this file.
   were not in the filter). A step that reads nothing before its wait ends now counts as empty, so
   a slow scan of many journal files also backs off to one scan a second. A USB crash gives one
   `driver_reset` alert, not two; an interface name is no longer stored as `driver`.
+- **Browser sign-in on plain HTTP (task 0475):** pages now send `Referrer-Policy: same-origin`
+  (was `no-referrer`), so a browser on `http://` posts the sign-in and pairing forms with the real
+  `Origin` instead of `Origin: null` without `Sec-Fetch-Site`, and is no longer refused with 403.
+  No `Referer` goes to another origin; `Origin: null` stays refused without `Sec-Fetch-Site: same-origin`.
 - **Browser sign-in no longer refused (task 0468):** the sign-in page sends `Referrer-Policy:
   no-referrer`, so a browser posts the form with `Origin: null`. `same_origin` now accepts `null`
   only with `Sec-Fetch-Site: same-origin`, for sign-in, pairing and the JSON POSTs; every other

@@ -178,8 +178,9 @@ async fn a_cross_site_approval_is_refused() {
     assert_eq!(state(addr, &wait).await, "waiting");
 }
 
-/// Task 0468: a form POST under `no-referrer` carries `Origin: null`. `POST /pair` and the JSON
-/// approve take it only with `Sec-Fetch-Site: same-origin` (the one rule is `same_origin`).
+/// Task 0468: a form POST under `no-referrer` carries `Origin: null` (pages now send `same-origin`,
+/// task 0475). `POST /pair` and the JSON approve take `null` only with `Sec-Fetch-Site:
+/// same-origin` (the one rule is `same_origin`).
 #[tokio::test]
 async fn origin_null_approves_only_when_same_origin() {
     let addr = start(Some(TOK), None).await;
@@ -212,6 +213,27 @@ async fn origin_null_approves_only_when_same_origin() {
     // The JSON path takes the same headers (a second code: the first is used).
     let (code, wait) = new_code(addr, "/signin", &[]).await;
     let (c, body) = api_approve(addr, &code, &[owner, JSON, "Origin: null", "Sec-Fetch-Site: same-origin"]).await;
+    assert_eq!(c, 200, "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+}
+
+/// Task 0475: on plain HTTP a browser sends no `Sec-Fetch-*`; the pairing page sends
+/// `Referrer-Policy: same-origin`, so the form and the JSON approve carry the real `Origin`.
+#[tokio::test]
+async fn a_plain_http_approval_with_the_real_origin_is_accepted() {
+    let addr = start(Some(TOK), None).await;
+    let owner = owner();
+    let host_origin = format!("Origin: http://{addr}");
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (c, head, body) = req(addr, "GET", &format!("/pair?code={code}"), &[&owner], "").await;
+    assert_eq!(c, 200, "{body}");
+    assert!(head.lines().any(|l| l == "referrer-policy: same-origin"), "{head}");
+    assert!(body.contains(r#"<meta name="referrer" content="same-origin">"#), "{body}");
+    let (c, body) = form_approve(addr, &code, &[&owner, &host_origin]).await;
+    assert_eq!(c, 200, "{body}");
+    assert_eq!(state(addr, &wait).await, "approved");
+    let (code, wait) = new_code(addr, "/signin", &[]).await;
+    let (c, body) = api_approve(addr, &code, &[&owner, JSON, &host_origin]).await;
     assert_eq!(c, 200, "{body}");
     assert_eq!(state(addr, &wait).await, "approved");
 }
