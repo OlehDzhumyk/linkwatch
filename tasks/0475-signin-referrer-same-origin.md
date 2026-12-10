@@ -38,7 +38,7 @@ Do not accept `Origin: null` without `Sec-Fetch-Site`: pages in a sandbox or `da
 - [x] `Origin: null` with no `Sec-Fetch-Site`, `cross-site`, `same-site` or `none` stays refused. The 0468 rows stay.
 - [x] A test that the token is not in a `Referer` to another origin: the policy value is the guard (no `unsafe-url`, no `origin-when-cross-origin`).
 - [x] CHANGELOG `Unreleased` / Fixed: one line.
-- [x] Owned files: crates/lw-web/src/access.rs, crates/lw-web/src/signin.rs, crates/lw-web/src/signin_tests.rs, crates/lw-web/src/pairing_pages.rs, crates/lw-web/src/pairing_route_tests.rs, crates/lw-web/src/lib.rs, crates/lw-web/src/api/auth.rs, CHANGELOG.md, this file
+- [x] Owned files: crates/lw-web/src/access.rs, crates/lw-web/src/signin.rs, crates/lw-web/src/signin_tests.rs, crates/lw-web/src/pairing_pages.rs, crates/lw-web/src/pairing_route_tests.rs, crates/lw-web/src/lib.rs, crates/lw-web/src/api/auth.rs, CHANGELOG.md, tasks/0475-signin-referrer-same-origin.md
 
 ## How to check
 
