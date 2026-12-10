@@ -187,6 +187,7 @@ nothing that redactor masks.
 | BSSID (own AP) | Wi-Fi lines, `Roam`, `Reconnect`, `WifiDisconnect` | `ap1`, `ap2` ... per bundle, in order of first appearance |
 | Neighbour SSID, BSSID | scan lines | SSID removed; BSSID as `nb1`, `nb2` ...; a scan BSSID equal to an own-AP BSSID of the bundle takes its `apN` name |
 | LAN, gateway, MAC address | samples, events | role: `self`, `gateway`, `dns_router`, `lan` |
+| DNS server address that is neither global nor of a LAN ("this network", documentation, benchmarking, multicast, 240/4) | samples | role: `reserved` (`HostRole::of_scope`, the rule of the lease roles; task 0486 r3) |
 | Public target, ISP hop address | samples | role: `internet`, `isp_hop`, `dns_public` (only a global address, `Ipv4Scope`, task 0486) |
 | Interface name made from a MAC (`wlx`, `enx`, `wwx` and 12 hex digits) | every `iface` field | alias of its kind: `wifi-usb`, `eth-usb`, `wwan-usb` (task 0486) |
 | Lease addresses (`LeaseHost.addr` in `LeaseInfo.server`, `LeaseInfo.dns`, `DhcpLeaseEvent.prev_server`) | `DhcpLease` events | `addr` not copied; `role` stays |

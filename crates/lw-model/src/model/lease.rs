@@ -44,6 +44,20 @@ pub enum HostRole {
     Other,
 }
 
+impl HostRole {
+    /// The role of an address that is neither the host nor the gateway: the one rule of the
+    /// lease roles and of the DNS server role in a bundle (task 0486 r1 f5, r3).
+    pub fn of_scope(scope: crate::Ipv4Scope) -> Self {
+        if scope.is_global() {
+            Self::Public
+        } else if scope.is_lan() {
+            Self::Lan
+        } else {
+            Self::Reserved
+        }
+    }
+}
+
 /// One server of a lease.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]

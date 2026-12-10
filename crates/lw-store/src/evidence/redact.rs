@@ -3,13 +3,13 @@
 //! A record or an event kind with no rule here (`Unknown`, a variant added later) is copied as
 //! `{ts, type}` only: the list fails closed. No text that a person or a log wrote is copied; SSIDs
 //! are removed; BSSIDs become `apN` (own AP) and `nbN` (neighbour) names per bundle; addresses
-//! become roles (`self`, `gateway`, `dns_router`, `lan`, `dns_public`); public trace hops become
-//! `pubN` names per bundle (task 0226); an interface name made from a MAC becomes its alias
-//! (`wifi-usb`, task 0486).
+//! become roles (`self`, `gateway`, `dns_router`, `lan`, `reserved`, `dns_public`); public trace
+//! hops become `pubN` names per bundle (task 0226); an interface name made from a MAC becomes its
+//! alias (`wifi-usb`, task 0486).
 
 use crate::model::{
-    DhcpLeaseEvent, Envelope, EventKind, HopClass, Ipv4Scope, LeaseHost, LinkState, PathTrace, ProbeResult, Record, Sample, ScanReport,
-    WifiStation, iface_alias, mac_form_prefix,
+    DhcpLeaseEvent, Envelope, EventKind, HopClass, HostRole, Ipv4Scope, LeaseHost, LinkState, PathTrace, ProbeResult, Record, Sample,
+    ScanReport, WifiStation, iface_alias, mac_form_prefix,
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -313,15 +313,16 @@ fn link(l: &LinkState) -> Value {
         .done()
 }
 
-/// The role of a DNS server address: the gateway of the path, a global address (`Ipv4Scope`,
-/// task 0486), or any other address.
+/// The role of a DNS server address: the gateway of the path, else the lease role of its scope
+/// (`HostRole::of_scope`, task 0486 r3): `dns_public`, `lan` or `reserved`.
 fn dns_role(server: Ipv4Addr, gateway: Option<Ipv4Addr>) -> &'static str {
     if Some(server) == gateway {
-        "dns_router"
-    } else if Ipv4Scope::of(server).is_global() {
-        "dns_public"
-    } else {
-        "lan"
+        return "dns_router";
+    }
+    match HostRole::of_scope(Ipv4Scope::of(server)) {
+        HostRole::Public => "dns_public",
+        HostRole::Lan => "lan",
+        _ => "reserved",
     }
 }
 

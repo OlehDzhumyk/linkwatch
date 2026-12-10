@@ -91,11 +91,7 @@ fn host(a: Ipv4Addr, f: &Facts, iface: &LeaseIface<'_>) -> LeaseHost {
     } else if Some(a) == f.router || Some(a) == iface.gateway {
         HostRole::Gateway
     } else {
-        match Ipv4Scope::of(a) {
-            s if s.is_global() => HostRole::Public,
-            s if s.is_lan() => HostRole::Lan,
-            _ => HostRole::Reserved,
-        }
+        HostRole::of_scope(Ipv4Scope::of(a))
     };
     LeaseHost { role, addr: (role == HostRole::Public).then_some(a) }
 }
