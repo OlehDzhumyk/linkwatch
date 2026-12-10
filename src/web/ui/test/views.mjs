@@ -187,7 +187,8 @@ function supportPack(readiness) {
     generated_at: new Date().toISOString(), audience: "isp", lang: "en", redaction: "standard", title: "T",
     verdict_headline: "H", methodology: [], ruled_out: { items: [] }, asks: [], findings: [], session_limits: [],
     points: [], incidents: [], incidents_total: 0, security_notes: [], free_text_notes: [], short_text: "ticket text",
-    readiness: { level: "low", warnings: ["W"], warning_codes: [], do_not_file_isp_line_ticket: false, suggested_audience: null, ...readiness },
+    readiness: { level: "low", warnings: ["W"], warning_codes: [], do_not_file_isp_line_ticket: false, suggested_audience: null,
+      choose_recipient: false, ...readiness },
   };
 }
 
@@ -198,10 +199,13 @@ async function checkSupportDialog(ui, fail) {
   const { dom, state } = ui;
   const support = await ui.dist("support");
   support.initSupportDialog();
+  // Task 0376: the dialog reads only `choose_recipient` (`pack_rules::readiness`), no warning code.
   const cases = [
-    ["a Wi-Fi-only fault", { do_not_file_isp_line_ticket: true, suggested_audience: "landlord", warning_codes: ["warn_isp_line_healthy_wifi_only"] }, true],
-    ["an observer verdict", { warning_codes: ["warn_observer_polluted"] }, true],
+    ["a Wi-Fi-only fault", { do_not_file_isp_line_ticket: true, suggested_audience: "landlord", warning_codes: ["warn_isp_line_healthy_wifi_only"], choose_recipient: true }, true],
+    ["an observer verdict", { warning_codes: ["warn_observer_polluted"], choose_recipient: true }, true],
+    ["a disturbed host with another warning code", { warning_codes: ["warn_host_renamed"], choose_recipient: true }, true],
     ["a line fault", {}, false],
+    ["a line fault with the observer code", { warning_codes: ["warn_observer_polluted"] }, false],
   ];
   for (const [what, readiness, warnFirst] of cases) {
     globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => supportPack(readiness) });
