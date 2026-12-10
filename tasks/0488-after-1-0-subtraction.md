@@ -25,6 +25,8 @@ the review output kept by the coordinator. Kind: refactor (no golden file change
 - [ ] `daily_task.rs:129,145,166` and `digest_task.rs:86` global `OnceLock` hooks become required `RunOpts` fields.
 - [ ] UI rules: one server `connected` flag per path replaces `problem.ts:28-31` and `first_run.ts:155-157`; the playbook table and `nextStep` (`playbooks.ts:31-60`) move to Rust or an ADR says why the UI holds them; `playbooks.ts:9` uses the generated `EvidenceLevel`.
 
+- [ ] 0489 follow-up: `lw-router` advice text `advice.verdict_dns.rec` says "the provider's DNS"; align with the neutral "assigned DNS servers (from DHCP)" of 0489 (frozen extension: owner yes first).
+
 ## How to check
 
 `ak check fast`; full CI; no golden file changes.
