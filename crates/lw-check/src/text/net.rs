@@ -18,7 +18,7 @@ texts! {
     IFACE_MISSING_FIX: "check the name `{iface}` with `ip link`" => "перевірте назву `{iface}` командою `ip link`";
     IFACE_NO_CARRIER: "no carrier / not associated" => "немає зв'язку / не під'єднано";
     IFACE_NO_CARRIER_WIFI_FIX: "connect Wi-Fi to the network under test" => "під'єднайте Wi-Fi до мережі, яку перевіряєте";
-    IFACE_NO_CARRIER_WIRED_FIX: "plug the cable into a router LAN port" => "увімкніть кабель у LAN-порт роутера";
+    IFACE_NO_CARRIER_WIRED_FIX: "plug the cable into a router LAN port" => "під'єднайте кабель до LAN-порту роутера";
     IFACE_NO_IPV4: "no IPv4 address" => "немає адреси IPv4";
     IFACE_NO_IPV4_FIX: "enable DHCP on {iface}" => "увімкніть DHCP на {iface}";
     IFACE_NO_ROUTE: "{ip}, no default route on this interface" => "{ip}, на цьому інтерфейсі немає маршруту за замовчуванням";

@@ -53,7 +53,7 @@ fn check_in_ukrainian_prints_the_tethering_line_and_no_english_item_text() {
     let lines = host_lines();
     let uk: Vec<Item> = lines.iter().map(|l| l.localized(Lang::Uk)).collect();
     let out = render(&uk, Lang::Uk);
-    let tether = "info  USB-модем usb0         роздача інтернету через USB (rndis_host), не вимірюється\n";
+    let tether = "info  USB-модем usb0         роздавання інтернету через USB (rndis_host), не вимірюється\n";
     let fix = "виправлення: щоб вимірювати його, додайте до конфігурації [[interfaces]] name = \"usb0\"\n";
     assert!(out.contains(tether) && out.contains(fix), "{out}");
     assert!(out.contains("FAIL  rp_filter wlo1         діє 1 (all=1, wlo1=0)\n"), "{out}");

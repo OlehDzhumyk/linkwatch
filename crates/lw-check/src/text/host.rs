@@ -8,6 +8,8 @@ texts! {
 
     CABLE_NAME: "cable {iface}" => "кабель {iface}";
     CABLE_DETAIL: "{speed} Mbit/s, {duplex} duplex" => "{speed} Мбіт/с, дуплекс {duplex}";
+    CABLE_DETAIL_FULL: "{speed} Mbit/s, full duplex" => "{speed} Мбіт/с, повний дуплекс";
+    CABLE_DETAIL_HALF: "{speed} Mbit/s, half duplex" => "{speed} Мбіт/с, напівдуплекс";
     CABLE_HALF_FIX: "half duplex means a bad cable or port; replace the patch cable or try another router port"
         => "напівдуплекс означає поганий кабель або порт; замініть патч-корд або спробуйте інший порт роутера";
     CABLE_SLOW_FIX: "100 Mbit/s on a gigabit NIC usually means a damaged cable pair; ignore if the router port is 100 Mbit/s"
@@ -40,7 +42,7 @@ texts! {
         => "малі запити проходять, але великі пакети TCP/DNS можуть губитися; перевірте налаштування PPPoE/VPN або задайте MTU 1500";
 
     TETHER_NAME: "tethering {iface}" => "USB-модем {iface}";
-    TETHER_DETAIL: "USB tethering ({driver}), not measured" => "роздача інтернету через USB ({driver}), не вимірюється";
+    TETHER_DETAIL: "USB tethering ({driver}), not measured" => "роздавання інтернету через USB ({driver}), не вимірюється";
     TETHER_FIX: "to measure it, add [[interfaces]] name = \"{iface}\" to the config"
         => "щоб вимірювати його, додайте до конфігурації [[interfaces]] name = \"{iface}\"";
 

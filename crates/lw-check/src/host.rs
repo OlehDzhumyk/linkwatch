@@ -91,7 +91,12 @@ fn wired_phy(base: &Path, iface: &str) -> Vec<Line> {
         } else {
             (Level::Ok, None)
         };
-        let detail = t::CABLE_DETAIL.arg("speed", speed).arg("duplex", duplex);
+        // Review 0479 r1 f1: the known values get words in both languages; another value prints as read.
+        let detail = match duplex {
+            "full" => t::CABLE_DETAIL_FULL.arg("speed", speed),
+            "half" => t::CABLE_DETAIL_HALF.arg("speed", speed),
+            _ => t::CABLE_DETAIL.arg("speed", speed).arg("duplex", duplex),
+        };
         out.push(item(level, t::CABLE_NAME.arg("iface", iface), detail, fix.map(|f| f.p())));
     }
     let crc = link.rx_crc_errors.unwrap_or(0);
