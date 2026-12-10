@@ -16,7 +16,7 @@ impl Runner {
         let Some(first) = self.launch() else { return };
         let runner = self.clone();
         tokio::spawn(async move {
-            if first.await.unwrap_or(false) {
+            if first.await.is_ok_and(|r| r.may_come_up) {
                 wait(Duration::from_secs(START_RECHECK_DELAY_S)).await;
                 runner.start();
             }

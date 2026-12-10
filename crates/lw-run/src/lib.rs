@@ -45,7 +45,7 @@ use session_run::run_session;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::Ipv4Addr;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use summary::Summary;
@@ -297,13 +297,17 @@ struct Process {
     watch_tap: target_watch::WatchTap,
     readiness: Option<ReadinessFeed>, // [`RunOpts::readiness`]
     new_check: Option<NewCheck>,
+    /// The newest readiness level is of a network before a network change: no session writes it
+    /// at open until a check of the network of now ends with a level (task 0481 r1 f1).
+    level_stale: Arc<AtomicBool>,
 }
 
 impl Process {
     fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
         let config_json = config_json(&cfg);
         let ifaces = hot_add::IfaceList::new(ifaces);
-        Self { cfg, ifaces, hot_add: None, live, config_json, watch_tap: Default::default(), readiness: None, new_check: None }
+        let (readiness, new_check, level_stale) = (None, None, Default::default());
+        Self { cfg, ifaces, hot_add: None, live, config_json, watch_tap: Default::default(), readiness, new_check, level_stale }
     }
 }
 
@@ -313,8 +317,6 @@ impl Process {
 struct SessionStart {
     new_session: bool,
     note: Option<String>,
-    /// A path joined another network: the start check of the process ran on the one before.
-    network_change: bool,
 }
 
 /// What ended a session.
@@ -430,7 +432,8 @@ async fn session_loop(
             Ok(SessionEnd::NetworkChanged { previous: old, change }) => {
                 info!(iface = %change.iface, "a path joined another network: opening a new session");
                 let note = session_choice::network_note(&old, &change.iface, change.step);
-                start = SessionStart { new_session: true, note: Some(note), network_change: true };
+                p.level_stale.store(true, Ordering::SeqCst); // the check of the process ran on the network before
+                start = SessionStart { new_session: true, note: Some(note) };
                 previous = None;
             }
             Err(e) => match (reply.take(), previous.take()) {

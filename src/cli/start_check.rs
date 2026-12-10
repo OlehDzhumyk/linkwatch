@@ -44,8 +44,8 @@ impl Runner {
         self.launch().is_some()
     }
 
-    /// The task of a new run says whether a path failed. None while a run goes on.
-    fn launch(&self) -> Option<JoinHandle<bool>> {
+    /// The task of a new run says what [`Runner::publish`] gives. None while a run goes on.
+    fn launch(&self) -> Option<JoinHandle<Published>> {
         let claimed = self.state.send_if_modified(|r| {
             let free = !r.busy;
             if free {
@@ -71,21 +71,21 @@ impl Runner {
         Some(tokio::spawn(self.clone().publish(rx)))
     }
 
-    /// Waits for the thread, at most the time limit, then logs and publishes what it found. True
-    /// when a path failed that can still come up.
-    async fn publish(self, found: oneshot::Receiver<Option<Vec<Item>>>) -> bool {
+    /// Waits for the thread, at most the time limit, then logs and publishes what it found.
+    async fn publish(self, found: oneshot::Receiver<Option<Vec<Item>>>) -> Published {
         let items = tokio::time::timeout(self.limit, found).await.ok().and_then(Result::ok).flatten();
         let Some(items) = items else {
             warn!("start check: did not finish in {} s; run `linkwatch check` on the device", self.limit.as_secs());
             self.state.send_modify(|r| r.phase = web::StartCheckPhase::TimedOut);
-            return false;
+            return Published::default();
         };
         let ready = readiness::assess(&items, &self.cfg);
         journal(&items, &ready);
-        self.level.send_replace(Some(start_level(ready.level)));
+        let level = start_level(ready.level);
+        self.level.send_replace(Some(level));
         let check = Some(web_check(&items, &ready));
         self.state.send_modify(|r| (r.phase, r.check) = (web::StartCheckPhase::Done, check));
-        check::path_may_come_up(&items)
+        Published { may_come_up: check::path_may_come_up(&items), level: Some(level) }
     }
 
     /// What the run gets (`RunOpts::readiness`, task 0461): the level of each finished run.
@@ -101,16 +101,13 @@ impl Runner {
         lw_run::NewCheck::new(move || Box::pin(runner.clone().own_run()))
     }
 
-    /// One run that this call starts, and its level.
+    /// One run that this call starts, and its level: the one its own task gives, never the shared
+    /// feed (a run before can write there late, r1 f3).
     async fn own_run(self) -> Option<StartReadiness> {
         let mut state = self.state.subscribe();
-        let mut level = self.level.subscribe();
         loop {
-            level.mark_unchanged();
             if let Some(run) = self.launch() {
-                run.await.ok()?;
-                // `publish` writes the level only for a run that ended in time.
-                return level.has_changed().ok()?.then(|| *level.borrow_and_update()).flatten();
+                return run.await.ok()?.level;
             }
             state.wait_for(|r| !r.busy).await.ok()?;
         }
@@ -121,6 +118,15 @@ impl Runner {
         let runner = self.clone();
         web::StartCheckFeed::new(self.state.subscribe(), Arc::new(move || runner.start()))
     }
+}
+
+/// What one run gave. Default: it did not end within the limit.
+#[derive(Debug, Default, Clone, Copy)]
+struct Published {
+    /// A path failed that can still come up (task 0449).
+    may_come_up: bool,
+    /// The readiness level; None for a run that timed out.
+    level: Option<StartReadiness>,
 }
 
 /// Marks the thread of a run as ended, also when the check panics.

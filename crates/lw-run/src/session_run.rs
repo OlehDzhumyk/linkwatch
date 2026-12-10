@@ -134,10 +134,12 @@ struct Opened {
 }
 
 /// What the session reads its readiness from: the results of the process, and a check of its own
-/// that it waits for first (a network change opened it, task 0481 f2).
+/// that it waits for first (the newest level is of the network before a change, task 0481 f2).
 struct SessionReadiness {
     feed: ReadinessFeed,
     own: Option<NewCheck>,
+    /// [`Process::level_stale`]: the own check clears it when it ends with a level.
+    stale: Arc<AtomicBool>,
 }
 
 /// Records a readiness level (task 0461): the event in the session, the value in the live state
@@ -148,31 +150,34 @@ fn record_readiness(store: &StoreHandle, live: &Live, level: StartReadiness) {
 }
 
 /// Next to `Start`: the readiness of a start check that already ended (a session switch, a restart
-/// of the run). Else the check is still running, and [`readiness_loop`] writes it when it ends. A
-/// session that a network change opened writes none: the check ran on the network before, and its
-/// path items (`wifi_not_connected`) can be wrong here. It waits for a check of its own; until
-/// then its level is unknown (task 0481 f2).
-fn readiness_at_open(p: &Process, store: &StoreHandle, network_change: bool) -> Option<SessionReadiness> {
+/// of the run). Else the check is still running, and [`readiness_loop`] writes it when it ends.
+/// After a network change, no session writes it (also one that a switch or the fallback after a
+/// failed switch opens) until a check of the network of now ends with a level: the check ran on
+/// the network before, and its path items (`wifi_not_connected`) can be wrong here. The session
+/// waits for a check of its own; until then its level is unknown (task 0481 f2, r1 f1).
+fn readiness_at_open(p: &Process, store: &StoreHandle) -> Option<SessionReadiness> {
     let mut feed = p.readiness.clone()?;
     let level = *feed.borrow_and_update();
-    if network_change {
-        return Some(SessionReadiness { feed, own: p.new_check.clone() });
+    let stale = p.level_stale.clone();
+    if stale.load(Ordering::SeqCst) {
+        return Some(SessionReadiness { feed, own: p.new_check.clone(), stale });
     }
     if let Some(level) = level {
         record_readiness(store, &p.live, level);
     }
-    Some(SessionReadiness { feed, own: None })
+    Some(SessionReadiness { feed, own: None, stale })
 }
 
 /// Records each start check that ends during the session (the first one ends a few seconds after
 /// the start; a repeat after a dead path, task 0449; one that a person asks for). With a check of
 /// its own, that one first: a check that ends before it began on the network before.
 async fn readiness_loop(store: Arc<StoreHandle>, live: Live, r: SessionReadiness, mut stop: watch::Receiver<bool>) {
-    let SessionReadiness { mut feed, own } = r;
+    let SessionReadiness { mut feed, own, stale } = r;
     if let Some(check) = own {
         tokio::select! {
             level = check.start() => {
                 if let Some(level) = level {
+                    stale.store(false, Ordering::SeqCst);
                     record_readiness(&store, &live, level);
                 }
                 feed.mark_unchanged(); // its level is in the feed too: written once
@@ -260,7 +265,7 @@ async fn open_store(
         boot_id: boot_id(),
         prev_boot_id: info.prev_boot_id.clone(),
     }));
-    let readiness = readiness_at_open(p, &store, start.network_change);
+    let readiness = readiness_at_open(p, &store);
     if let Some(g) = info.gap_s {
         warn!(gap_s = g, "previous run of this session stopped; gap recorded");
     }
