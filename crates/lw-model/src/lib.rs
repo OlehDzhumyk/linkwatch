@@ -16,6 +16,10 @@ pub use classify_cfg::Classify;
 pub use dns_class::{ClassTally, DnsAnswer, DnsClass, DnsClassCounts};
 pub use live_verdict::LiveVerdict;
 pub use model::*;
+// Review 0226 f7: re-exports of `model` modules that are not about evidence; here, as model.rs is at
+// its line limit.
+pub use model::{ipv6_mode::Ipv6Mode, log_fact::LogFact, log_fact::LogNotSeen, log_fact::LogTemplate};
+pub use model::{probe::ProbeResult, readiness::StartReadiness};
 pub use msg::{Msg, texts};
 pub use net::{as_v4, subnet_cidr};
 pub use radio::freq_to_channel;
