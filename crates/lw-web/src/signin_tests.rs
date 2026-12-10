@@ -51,7 +51,7 @@ async fn post_form(addr: SocketAddr, body: &str, extra: &[&str]) -> (u16, String
     r.push_str("\r\n");
     r.push_str(body);
     let text = raw(addr, &r).await;
-    let head = text.split_once("\r\n\r\n").map_or(text.as_str(), |(h, _)| h).to_string();
+    let head = text.split_once("\r\n\r\n").map_or(text.as_str(), |(h, _)| h).to_ascii_lowercase();
     let (code, body) = status_and_body(&text);
     (code, head, body)
 }
