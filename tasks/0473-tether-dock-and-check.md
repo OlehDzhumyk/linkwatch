@@ -1,7 +1,7 @@
 ---
 id: 0473
 title: cdc_* docks stay paths (MAC check); check lists skipped tethering links (0471 review f1 f2)
-status: done
+status: blocked
 priority: p2
 size: s
 depends: 0471
@@ -33,7 +33,7 @@ Full CI on the CI host; fake sysfs rows: cdc_ncm + vendor MAC kept, cdc_ncm + lo
   `tethering <name>`, detail `USB tethering (<driver>), not measured`, fix
   `to measure it, add [[interfaces]] name = "<name>" to the config`. A link that the config
   names gets no line. INFO: the readiness advisor ignores it (no conclusion changes).
-- NOT done: the UK text. `check` items have no language: every check line is English, the CLI
+- BLOCKED (only this part; the rest is done): the UK text. `check` items have no language: every check line is English, the CLI
   `check` has no `--lang`, and the web shows check details as they come. A UK line needs a
   language for `check` (main.rs, lw-check lib, or locale files): outside this task's files.
   Decision for the coordinator.
