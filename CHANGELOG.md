@@ -5,6 +5,7 @@ All notable changes to `linkwatch` are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Evidence bundle, writer and loader (task 0427a, ADR 0018):** after a live outage of at least 5 s ends (+ 60 s), the store writes `<session>/evidence/<key>.json.gz` (samples, events, Wi-Fi, scan, log facts, counters and host lines around it, redacted at write time: no SSID, BSSID, address, note or point name) and `evidence/index.json`, with the 5 MiB day limit (network-caused bundles kept first), the head part of a long outage and crash recovery. `session::evidence` loads it; the web, CLI and pack readers come in part b.
 - **Canary health mark, part A (task 0435):** one pure rule `verdict::canary_health` says whether
   the measuring host could be trusted: readiness at the start was not `NO-GO`, no host stall, no
   host alert from 30 s before to 15 s after (the analyzer's near window), and for a report Observer
