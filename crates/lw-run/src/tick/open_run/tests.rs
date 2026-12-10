@@ -276,7 +276,7 @@ fn the_live_run_starts_where_the_report_episode_starts() {
     use Net::{Gone as Absent, Lan, Ok as Up, Wan};
     // (case, probe ms, phases, resets at ticks, start tick of the run and the episode)
     type Row = (&'static str, u64, &'static [(Net, i64)], &'static [(i64, HostAlertCause)], i64);
-    let rows: [Row; 7] = [
+    let rows: [Row; 8] = [
         ("wan_down from t0, debounce 3", 1000, &[(Up, 10), (Wan, 20)], &[], 10),
         ("bad from the first tick", 1000, &[(Wan, 20)], &[], 0),
         ("a run shorter than the debounce, then a real run", 1000, &[(Up, 10), (Wan, 2), (Up, 10), (Wan, 20)], &[], 22),
@@ -284,6 +284,7 @@ fn the_live_run_starts_where_the_report_episode_starts() {
         ("link lost and back inside one run", 1000, &[(Up, 10), (Wan, 5), (Absent, 3), (Lan, 10)], &[], 10),
         ("a short return inside one outage", 1000, &[(Up, 10), (Wan, 50), (Up, 4), (Wan, 10)], &[], 10),
         ("a driver reset near the run start", 1000, &[(Up, 10), (Absent, 20)], &[(10, HostAlertCause::Gone)], 10),
+        ("an outage of 1800 s after a reset", 1000, &[(Up, 10), (Wan, 1800)], &[(10, HostAlertCause::IndexChange)], 10),
     ];
     let wrong: Vec<_> = rows
         .into_iter()

@@ -148,14 +148,15 @@ mod tests {
         }
     }
 
-    /// The ticks of a word: a letter per state (`o` ok, `w` wan_down, `u` unknown), upper case for
-    /// our own activity, an optional count after it. `"o w3 U2"`: ok, 3 x wan_down, 2 x own unknown.
+    /// The ticks of a word: a letter per state (`o` ok, `d` degraded, `w` wan_down, `u` unknown),
+    /// upper case for our own activity, an optional count after it. `"o w3 U2"`: ok, 3 x wan_down, 2 x own unknown.
     fn word(w: &str) -> Vec<(PathState, bool)> {
         let mut ticks = vec![];
         for t in w.split_whitespace() {
             let (c, n) = t.split_at(1);
             let state = match c.to_ascii_lowercase().as_str() {
                 "o" => PathState::Ok,
+                "d" => PathState::Degraded,
                 "w" => PathState::WanDown,
                 _ => PathState::Unknown,
             };
@@ -185,6 +186,7 @@ mod tests {
             ("o u10 o3", &[(0, O), (10, U), (13, O)]),
             ("o w3 U10", &[(0, O), (3, W), (13, U)]),
             ("o u10 o u4 o u4 o", &[(0, O), (10, U), (21, O)]),
+            ("o u10 o d o", &[(0, O), (10, U), (13, O)]),
         ];
         for (w, want) in rows {
             let mut d = Debounce::new(3);
