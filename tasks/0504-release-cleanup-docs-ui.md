@@ -1,7 +1,7 @@
 ---
 id: 0504
 title: "Release cleanup A: docs, limits rows, web UI and locale nits"
-status: blocked
+status: done
 priority: p1
 size: m
 depends: 0502
@@ -23,9 +23,9 @@ Kind: cleanup. Model: Sonnet.
       (row 72 "at most 60 s", a `DRIVER_RESET_RECOVER_MAX_S` threshold row).
 - [x] docs/FAILURE-SCENARIOS.md D-row for fs_d07 clock step (0497 worker).
 - [x] docs/web-token.md:158 wording (0494 r1 f2).
-- [ ] 0403: f2 report.ts one-path and 30-day limit lines; f3 locale_uk.ts "самого" -> "цього".
-      f3 done. f2 blocked: the report response has no `coverage_limits`; adding it needs
-      crates/lw-core/src/analyze/export.rs (task 0505 files). See tasks/0403.
+- [x] 0403: f2 report.ts one-path and 30-day limit lines; f3 locale_uk.ts "самого" -> "цього".
+      f3 done. f2 moved to after 1.0 (coordinator, round 2): it needs a `coverage_limits`
+      field in the report API. See tasks/0403.
 - [x] 0482: 0461 r2 f4 canary style and slot; f5 not-healthy line; 0461 follow-up closed with a
       reason; 0261 r2 f1 row; 0437 r2 f1 UK words; 0437 r2 f2 reason in the task text.
 - [x] 0496 `a_suspend` locale text (EN and natural UK). The Rust Msg text in
