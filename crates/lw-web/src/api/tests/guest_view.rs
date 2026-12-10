@@ -48,9 +48,8 @@ fn lease(server: LeaseHost, dns: Vec<LeaseHost>, prev_server: Option<LeaseHost>)
 }
 
 fn with_v6() -> LinkState {
-    let mut l = LinkState::default();
-    l.v6 = Link6 { ipv6: Some(V6.parse().unwrap()), ipv6_dad_failed: true, gateway6: Some(GW6.parse().unwrap()) };
-    l
+    let v6 = Link6 { ipv6: Some(V6.parse().unwrap()), ipv6_dad_failed: true, gateway6: Some(GW6.parse().unwrap()) };
+    LinkState { v6, ..Default::default() }
 }
 
 fn json(e: &Envelope) -> String {
