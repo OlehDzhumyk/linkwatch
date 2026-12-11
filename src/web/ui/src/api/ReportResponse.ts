@@ -22,7 +22,16 @@ verdict_summary: string, verdict_code: string, verdict_args: { [key in string]: 
 /**
  * Incidents that the analyzer could not attribute (never counted as network faults).
  */
-inconclusive_incidents: number, ifaces: Array<ReportIface>, episodes: Array<ReportEpisode>, 
+inconclusive_incidents: number, ifaces: Array<ReportIface>, 
+/**
+ * The newest episodes, newest first: at most `MAX_REPORT_EPISODES` (`api/report.rs`).
+ */
+episodes: Array<ReportEpisode>, 
+/**
+ * All episodes of the report (task 0507). More than `episodes.len()` when the list is cut:
+ * the UI then says "100 of 124".
+ */
+episodes_total: number, 
 /**
  * Analyzer findings, patterns and observer notes as translatable messages.
  */

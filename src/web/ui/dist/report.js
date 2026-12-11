@@ -281,6 +281,17 @@ export function episodeRow(ep, withContext = true, live = false) {
 function keptFromLine(rep) {
     return rep.kept_from ? el("li", { class: "empty small inc-kept", text: t("report.kept_from", { from: fmtTime(rep.kept_from) }) }) : null;
 }
+/**
+ * The badge of the incident list (task 0507). The API sends the newest episodes only and the total:
+ * a cut list says "100 of 124". `shown` is the count in the brush range; its "/ n" counts the list.
+ */
+function incidentCount(rep, shown) {
+    const listed = rep.episodes.length;
+    const total = Math.max(rep.episodes_total, listed);
+    if (shown === null)
+        return total > listed ? t("report.inc_count_cut", { listed, total }) : String(listed);
+    return total > listed ? t("report.inc_count_brush_cut", { shown, listed, total }) : `${shown} / ${listed}`;
+}
 function renderIncidents(rep) {
     const list = byId("incidents");
     const br = state.brushRange;
@@ -291,7 +302,7 @@ function renderIncidents(rep) {
             return isFinite(s) && s <= br[1] && end >= br[0];
         })
         : rep.episodes;
-    byId("inc-count").textContent = br ? `${shown.length} / ${rep.episodes.length}` : String(rep.episodes.length);
+    byId("inc-count").textContent = incidentCount(rep, br ? shown.length : null);
     const kept = keptFromLine(rep);
     const first = kept ? [kept] : [];
     if (!shown.length) {

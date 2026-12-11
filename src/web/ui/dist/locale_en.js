@@ -28,6 +28,8 @@ export const EN = {
     "report.incidents": "Incidents",
     "report.inc_hint": "Select an incident to mark it on the timeline",
     "report.inc_empty": "No outage or stall episodes detected in this session.",
+    "report.inc_count_cut": "{listed} of {total}",
+    "report.inc_count_brush_cut": "{shown} / {listed} in the list, {total} in all",
     "report.kept_from": "Incidents from {from}; older data is not in this report.",
     "report.before": "before {t}",
     "report.analyzing": "Analysing the session…",

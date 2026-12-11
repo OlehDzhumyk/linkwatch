@@ -11,6 +11,7 @@ import { runSignInTests } from "./signin.mjs";
 import { runFirstRunTests } from "./first_run.mjs";
 import { checkClock } from "./clock.mjs";
 import { checkKeptFrom } from "./kept_from.mjs";
+import { checkReportTotal } from "./report_total.mjs"; // task 0507
 import { checkCanaryMark } from "./canary.mjs";
 import { checkCanaryLive } from "./canary_live.mjs";
 import { checkReportPaths } from "./report_paths.mjs";
@@ -48,7 +49,7 @@ export function emptyReport(over = {}) {
   return {
     session: "s1", from: null, to: null, hours: 0, verdict: null, verdict_summary: "", verdict_code: "unknown",
     verdict_args: {}, network_incidents: 0, load_incidents: 0, observer_incidents: 0, inconclusive_incidents: 0,
-    ifaces: [], episodes: [], findings: [], patterns: [], observer_findings: [],
+    ifaces: [], episodes: [], episodes_total: 0, findings: [], patterns: [], observer_findings: [],
     observer_trust: { level: "clean", reasons: [] }, canary: { state: "unknown" }, session_blinds: [], router: null, lan: null, ...over,
   };
 }
@@ -542,6 +543,7 @@ export async function runViewTests(root, fail) {
   checkStaleOpenRun(ui, fail);
   checkLittleMeasured(ui, fail);
   checkKeptFrom(ui, emptyReport, fail);
+  checkReportTotal(ui, emptyReport, fail);
   checkCanaryMark(ui, emptyReport, fail);
   await checkCanaryLive(ui, liveStatus, emptyReport, fail);
   checkReportPaths(ui, emptyReport, fail);
