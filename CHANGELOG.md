@@ -159,6 +159,7 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- Fixed: the service no longer keeps one analysis of memory per thread after repeated web reports and support packs: all whole-session web builds run on one build thread (task 0508, ADR 0020).
 - Web report: the incident count says "100 of 124" when the list shows only the newest 100 episodes; `GET /api/report` has the new field `episodes_total` (task 0507).
 - `analyze --json`: a path without episodes now has `"down_s": 0.0`, not `-0.0` (task 0509).
 - Fixed: after a host fault, a line that switches between ok and degraded leaves the mid-run `unknown` after 3 good ticks; past the 60 s driver-reset bound the live network run starts where the report episode starts (task 0505).
