@@ -7,6 +7,7 @@
 //! helpers that more than one tab uses.
 
 mod auth;
+mod build_thread; // task 0508
 #[cfg(test)]
 #[path = "tests/build_thread.rs"]
 mod build_thread_tests; // task 0508
@@ -165,16 +166,21 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
 /// moves into the blocking task: a client that disconnects drops the handler, but the read goes
 /// on, so the permit must stay until it ends.
 async fn blocking<T: Send + 'static>(st: &AppState, f: impl FnOnce() -> T + Send + 'static) -> Result<T, ApiError> {
-    let permit = tokio::time::timeout(std::time::Duration::from_secs(10), st.disk.clone().acquire_owned())
-        .await
-        .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy: too many history requests".into()))?
-        .map_err(internal)?;
+    let permit = disk_permit(st).await?;
     tokio::task::spawn_blocking(move || {
         let _disk = permit;
         f()
     })
     .await
     .map_err(internal)
+}
+
+/// One of the `MAX_DISK_READS` permits for a blocking read; 503 after 10 s of waiting.
+async fn disk_permit(st: &AppState) -> Result<tokio::sync::OwnedSemaphorePermit, ApiError> {
+    tokio::time::timeout(std::time::Duration::from_secs(10), st.disk.clone().acquire_owned())
+        .await
+        .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy: too many history requests".into()))?
+        .map_err(internal)
 }
 
 /// How long a request waits for its turn to read whole sessions ([`build_permit`]).
@@ -197,20 +203,23 @@ async fn build_permit(st: &AppState) -> Result<BuildPermit, ApiError> {
 /// The permit of [`build_permit`]. It is an owned guard, so it can move into the blocking task.
 type BuildPermit = tokio::sync::OwnedMutexGuard<()>;
 
-/// [`blocking`] for work that holds the build permit: the permit moves into the task and is freed
-/// when the task ends. A client that disconnects drops the handler, but not a running blocking
-/// task (it cannot be cancelled); if the permit stayed in the handler, the next request would
-/// start a second whole-session analysis while the first still runs.
+/// [`blocking`] for work that holds the build permit, on the one build thread ([`build_thread`],
+/// task 0508: one malloc arena for all builds). The permits move into the job and are freed when
+/// it ends. A client that disconnects drops the handler, but not a running build (it cannot be
+/// cancelled); if the permit stayed in the handler, the next request would start a second
+/// whole-session analysis while the first still runs. A build that panics gives 500.
 async fn blocking_build<T: Send + 'static>(
     st: &AppState,
     permit: BuildPermit,
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {
-    blocking(st, move || {
-        let _build = permit;
+    let disk = disk_permit(st).await?;
+    build_thread::run(move || {
+        let _permits = (disk, permit);
         f()
     })
     .await
+    .map_err(|_| internal("the build stopped before its end (a panic)"))
 }
 
 #[derive(Deserialize)]
