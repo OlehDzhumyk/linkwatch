@@ -10,14 +10,15 @@
 
 You need a Linux computer with systemd that stays at home: a Raspberry Pi (64-bit OS), a mini PC, or a laptop on mains power. It measures its own connection, not your phone.
 
-1. **Download.** Find your CPU type with `dpkg --print-architecture`. Set `V` to the newest version on [Releases](https://github.com/OlehDzhumyk/linkwatch/releases) (a release without a suffix such as `-rc.1`) and run:
+1. **Download.** Find your CPU type with `dpkg --print-architecture`. Set `V` to the newest version on [Releases](https://github.com/OlehDzhumyk/linkwatch/releases) (a version with a suffix such as `-rc.1` is a release candidate) and run:
    ```sh
    dpkg --print-architecture     # amd64 or arm64; another value: see docs/INSTALL.md §2
-   V=0.13.0
-   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_$(dpkg --print-architecture).deb
+   V=1.0.0-rc.1
+   D=$(echo "$V" | tr - '~')     # the .deb name has ~ for -: linkwatch_1.0.0~rc.1_amd64.deb
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${D}_$(dpkg --print-architecture).deb
    wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt && sha256sum -c --ignore-missing SHA256SUMS.txt
    ```
-2. **Install:** `sudo dpkg -i linkwatch_${V}_$(dpkg --print-architecture).deb`
+2. **Install:** `sudo dpkg -i linkwatch_${D}_$(dpkg --print-architecture).deb`
 3. **Check, then start.** Correct each `FAIL` line of the check before you start.
    ```sh
    sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check
