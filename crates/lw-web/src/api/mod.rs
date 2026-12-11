@@ -7,6 +7,9 @@
 //! helpers that more than one tab uses.
 
 mod auth;
+#[cfg(test)]
+#[path = "tests/build_thread.rs"]
+mod build_thread_tests; // task 0508
 mod canary_mark;
 #[cfg(test)]
 mod compat_tests;
