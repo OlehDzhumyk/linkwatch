@@ -1,11 +1,11 @@
 ---
 id: 0512
 title: Six web-token CLI tests fail in the release-profile test run of release.yml
-status: todo
+status: done
 priority: p1
 size: xs
 depends:
-branch:
+branch: t3/task-0512-release-tests
 ---
 
 ## Why
@@ -19,9 +19,9 @@ owner). `ci.yml` runs the tests in the dev profile, so it never saw this. Nothin
 
 ## Done when
 
-- [ ] The tests that need the test switch run only where it exists (debug assertions); the release-profile run passes as a normal user.
-- [ ] A release-profile test (`cfg(not(debug_assertions))`) shows the switch is off: a file in a `trust_test_dir` directory owned by a non-root user is refused with the "not root" error.
-- [ ] No change to the production owner rule.
+- [x] The tests that need the test switch run only where it exists (debug assertions); the release-profile run passes as a normal user.
+- [x] A release-profile test (`cfg(not(debug_assertions))`) shows the switch is off: a file in a `trust_test_dir` directory owned by a non-root user is refused with the "not root" error.
+- [x] No change to the production owner rule.
 
 ## How to check
 
