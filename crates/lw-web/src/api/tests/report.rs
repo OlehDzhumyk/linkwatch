@@ -547,3 +547,41 @@ fn a_cut_episode_list_sends_the_total_of_the_session() {
         assert_eq!(sent["verdict_summary"], serde_json::json!(headline), "{n} episodes: the headline");
     }
 }
+
+/// Task 0510: the Now badge counts the network-caused episodes of the whole session, not of the
+/// cut list of 100. 120 episodes: the 20 oldest (not in the list) and 40 of the newest 100 are
+/// network-caused, so the total is 60 and the list holds 40. A list that is not cut gives the same
+/// number as the list. `network_incidents` counts incidents, not episodes: it is not this count.
+#[test]
+fn the_report_sends_the_network_caused_episodes_of_the_whole_session() {
+    use crate::analyze::attribution::Attribution;
+    use crate::model::IncidentOrigin;
+
+    let d = tempfile::tempdir().unwrap();
+    let mut s = SynthSession::create(d.path(), &synth::meta("S", base()), base()).unwrap();
+    write(&mut s, 0, 200);
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let mut rep = analyze_session_raw(&dir).unwrap();
+    let mut real = rep.episodes[0].clone();
+    real.speedtest_active = false;
+    real.finding.attribution = Attribution::Network;
+    // (episodes in the session, network-caused index rule, network-caused total, in the list)
+    let net_old_and_two_of_five = |i: i64| i < 20 || (i - 20) % 5 < 2;
+    let rows: [(i64, &dyn Fn(i64) -> bool, usize, usize); 3] =
+        [(120, &net_old_and_two_of_five, 60, 40), (100, &|i| i % 2 == 0, 50, 50), (30, &|i| i < 7, 7, 7)];
+    for (n, is_net, want, listed) in rows {
+        rep.episodes = (0..n)
+            .map(|i| crate::analyze::Episode {
+                start: real.start + TimeDelta::seconds(60 * i),
+                end: real.end + TimeDelta::seconds(60 * i),
+                origin: if is_net(i) { IncidentOrigin::Network } else { IncidentOrigin::Observer },
+                ..real.clone()
+            })
+            .collect();
+        let sent = serde_json::to_value(build_report(rep.clone(), "s".into(), Monitor::default()).response).unwrap();
+        let in_list = sent["episodes"].as_array().unwrap().iter().filter(|e| e["network_caused"] == true).count();
+        assert_eq!(in_list, listed, "{n} episodes: network-caused in the list");
+        assert_eq!(sent["network_episodes_total"], serde_json::json!(want), "{n} episodes: network-caused in the session");
+    }
+}
