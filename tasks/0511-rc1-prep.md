@@ -18,7 +18,7 @@ lab night, then 1.0.0. All code tasks before rc.1 are merged (0244, 0507-0510 on
 
 - [x] Every workspace crate and the workspace have version `1.0.0-rc.1`; `Cargo.lock` agrees.
 - [x] CHANGELOG: `Unreleased` becomes `[1.0.0-rc.1] - <date>`, a new empty `Unreleased` above it, link lines if the file has them.
-- [x] README and docs/INSTALL.md install lines: `V=1.0.0-rc.1` (and the `.deb` name `1.0.0~rc.1` where a file name is shown).
+- [x] README and docs/INSTALL.md install lines: `V=1.0.0-rc.1` (the `.deb` file name has the tag version `1.0.0-rc.1`; round 2: GitHub renames `~`).
 - [x] Done tasks move to `tasks/done/` (tasks/README.md rule 3); `ak tasks check` passes.
 - [x] docs/ROADMAP.md "Before 1.0": each line is true today, or moves to an "After 1.0" list.
 - [x] docs/ROADMAP.md section 9: the real-session service RSS after task 0508.
