@@ -415,8 +415,8 @@ pub(crate) fn report_body(r: &ReportResponse, role: Role) -> axum::response::Res
     #[rustfmt::skip] // One line per few fields: the size rule counts lines.
     let ReportResponse {
         session: _, from: _, to: _, hours: _, verdict: _, verdict_summary: _, verdict_code: _, verdict_args: _, network_incidents: _,
-        load_incidents: _, observer_incidents: _, inconclusive_incidents: _, ifaces: _, episodes: _, findings: _, patterns: _,
-        observer_findings: _, observer_trust: _, canary: _, session_blinds: _, router, lan: _, kept_from: _, marks: _
+        load_incidents: _, observer_incidents: _, inconclusive_incidents: _, ifaces: _, episodes: _, episodes_total: _, findings: _,
+        patterns: _, observer_findings: _, observer_trust: _, canary: _, session_blinds: _, router, lan: _, kept_from: _, marks: _
     } = &mut r;
     router.iter_mut().for_each(|r| r.model = None);
     json_for(&r, role)

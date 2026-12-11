@@ -22,6 +22,8 @@ pub(super) struct ReportQuery {
     session: Option<String>,
 }
 
+/// The report sends the newest episodes only: a long session has hundreds, and the list is for
+/// reading. `ReportResponse::episodes_total` gives the number of all.
 const MAX_REPORT_EPISODES: usize = 100;
 
 /// The report of a session that is not running: a full read of its files.
@@ -133,6 +135,7 @@ pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> Ca
         inconclusive_incidents: rep.inconclusive_incidents,
         ifaces: report_ifaces(&rep),
         episodes: report_episodes(&rep),
+        episodes_total: rep.episodes.len(),
         findings: rep.findings_msg,
         patterns: rep.patterns_msg,
         observer_findings: rep.observer_findings_msg,

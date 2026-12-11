@@ -1465,3 +1465,4 @@ EscalationView.days
 EscalationView.incidents
 EscalationView.step
 LevelResponse.escalation
+ReportResponse.episodes_total

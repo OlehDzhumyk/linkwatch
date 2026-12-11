@@ -119,7 +119,11 @@ pub(crate) struct ReportResponse {
     /// Incidents that the analyzer could not attribute (never counted as network faults).
     pub inconclusive_incidents: u32,
     pub ifaces: Vec<ReportIface>,
+    /// The newest episodes, newest first: at most `MAX_REPORT_EPISODES` (`api/report.rs`).
     pub episodes: Vec<ReportEpisode>,
+    /// All episodes of the report (task 0507). More than `episodes.len()` when the list is cut:
+    /// the UI then says "100 of 124".
+    pub episodes_total: usize,
     /// Analyzer findings, patterns and observer notes as translatable messages.
     pub findings: Vec<Msg>,
     pub patterns: Vec<Msg>,

@@ -1,11 +1,11 @@
 ---
 id: 0507
 title: The web report drops the oldest episodes after 100 and the incident count does not say so
-status: todo
+status: done
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0507-report-total
 ---
 
 ## Why
@@ -24,10 +24,10 @@ separate one-tick `wan_down` drops at least 60 s apart. `GET /api/report?session
 
 ## Done when
 
-- [ ] The report response has the total number of episodes (new field, ts-rs binding committed).
-- [ ] The Report view shows "100 of 120" (EN) and the Ukrainian text when the list is cut, and the plain count when it is not.
-- [ ] A test at the lowest layer fails on base: 120 episodes give 100 rows and a total of 120.
-- [ ] The brush filter text (`shown / all`) uses the total, or says which number it counts.
+- [x] The report response has the total number of episodes (new field, ts-rs binding committed).
+- [x] The Report view shows "100 of 120" (EN) and the Ukrainian text when the list is cut, and the plain count when it is not.
+- [x] A test at the lowest layer fails on base: 120 episodes give 100 rows and a total of 120.
+- [x] The brush filter text (`shown / all`) uses the total, or says which number it counts.
 
 ## How to check
 
