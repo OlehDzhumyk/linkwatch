@@ -54,14 +54,14 @@ Each release on [GitHub](https://github.com/OlehDzhumyk/linkwatch/releases) has 
 2. Open the releases page and read the number of the newest version. Set it:
    ```sh
    V=1.0.0-rc.1                 # the newest version on the releases page
-   D=$(echo "$V" | tr - '~')     # the version in the .deb name: 1.0.0~rc.1
    ```
-   A version with a suffix such as `-rc.1` is a release candidate. Its `.deb` name has `~` for
-   `-` (`linkwatch_1.0.0~rc.1_amd64.deb`), so that `dpkg` puts it before `1.0.0`.
+   A version with a suffix such as `-rc.1` is a release candidate. Its file is
+   `linkwatch_1.0.0-rc.1_amd64.deb`. Inside, its package version is `1.0.0~rc.1`, so that `dpkg`
+   puts it before `1.0.0`.
 3. Download the package for your CPU type. Run one line:
    ```sh
-   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${D}_amd64.deb   # amd64
-   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${D}_arm64.deb   # arm64
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_amd64.deb   # amd64
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_arm64.deb   # arm64
    ```
 4. Check the file. The result must show `OK`:
    ```sh

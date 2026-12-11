@@ -14,11 +14,10 @@ You need a Linux computer with systemd that stays at home: a Raspberry Pi (64-bi
    ```sh
    dpkg --print-architecture     # amd64 or arm64; another value: see docs/INSTALL.md §2
    V=1.0.0-rc.1
-   D=$(echo "$V" | tr - '~')     # the .deb name has ~ for -: linkwatch_1.0.0~rc.1_amd64.deb
-   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${D}_$(dpkg --print-architecture).deb
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_$(dpkg --print-architecture).deb
    wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt && sha256sum -c --ignore-missing SHA256SUMS.txt
    ```
-2. **Install:** `sudo dpkg -i linkwatch_${D}_$(dpkg --print-architecture).deb`
+2. **Install:** `sudo dpkg -i linkwatch_${V}_$(dpkg --print-architecture).deb`
 3. **Check, then start.** Correct each `FAIL` line of the check before you start.
    ```sh
    sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check

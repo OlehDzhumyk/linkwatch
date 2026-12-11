@@ -161,6 +161,7 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- Packaging: the `.deb` file name uses the release tag version (`linkwatch_1.0.0-rc.1_amd64.deb`), because GitHub renames `~` in a release file name; the package version inside stays `1.0.0~rc.1`, so dpkg puts it before `1.0.0`. A release stops when a file name would change on upload or `SHA256SUMS.txt` does not list exactly the uploaded files (task 0511).
 - Web UI: the Now badge counts the network-caused episodes of the whole session, also those not in the report list of the newest 100, and counts an open run once also when its episode is not in the list; an empty Now list and a brush range on older episodes say that older episodes are not in the list (task 0510).
 - Fixed: the service no longer keeps one analysis of memory per thread after repeated web reports and support packs: all whole-session web builds run on one build thread (task 0508, ADR 0020).
 - Web report: the incident count says "100 of 124" when the list shows only the newest 100 episodes; `GET /api/report` has the new field `episodes_total` (task 0507).
