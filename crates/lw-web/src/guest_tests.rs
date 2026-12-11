@@ -108,6 +108,8 @@ pub(super) async fn start_with_state(dir: &Path, live: Live) -> (SocketAddr, App
     (addr, state)
 }
 
+// Only the owner-switch test uses it (task 0512).
+#[cfg(debug_assertions)]
 fn bearer(tok: &str) -> String {
     format!("Authorization: Bearer {tok}")
 }
