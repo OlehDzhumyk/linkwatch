@@ -159,6 +159,7 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- Web report: the incident count says "100 of 124" when the list shows only the newest 100 episodes; `GET /api/report` has the new field `episodes_total` (task 0507).
 - `analyze --json`: a path without episodes now has `"down_s": 0.0`, not `-0.0` (task 0509).
 - Fixed: after a host fault, a line that switches between ok and degraded leaves the mid-run `unknown` after 3 good ticks; past the 60 s driver-reset bound the live network run starts where the report episode starts (task 0505).
 - Fixed: a restart with a clock behind the last line records a gap of 0 s, not a negative gap; a path with no gateway that moves to another subnet no longer gets a false high "DHCP server changed" alert, and a Wi-Fi path whose SSID is never read gets the rogue gateway check on its subnet; an IPv6 web client counts by its /64 for the per-client connection share (task 0506).
