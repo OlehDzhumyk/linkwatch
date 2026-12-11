@@ -37,6 +37,7 @@ export const UK: Record<MsgKey, string> = {
   "report.inc_hint": "Виберіть інцидент, щоб позначити його на шкалі часу",
   "report.inc_empty": "У цій сесії не виявлено обривів або завмирань.",
   "report.inc_count_cut": "{listed} з {total}",
+  "report.inc_empty_cut": "У цьому проміжку немає епізодів зі списку. У списку {listed} найновіших із {total}. Старіших епізодів у ньому немає.",
   "report.inc_count_brush_cut": "{shown} / {listed} у списку, усього {total}",
   "report.kept_from": "Збої з {from}; старіших даних у цьому звіті немає.",
   "report.before": "до {t}",

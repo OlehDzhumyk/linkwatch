@@ -209,10 +209,11 @@ export function renderNowIncidents() {
         obs.hidden = true;
         return;
     }
-    // The server applies the one rule "counts as network-caused" (task 0401).
+    // The server applies the one rule "counts as network-caused" (task 0401) and counts the whole
+    // session, also the episodes that are not in the cut list of 100 (task 0510).
     const net = rep.episodes.filter((e) => e.network_caused);
     const open = openRuns(net);
-    byId("now-inc-count").textContent = String(net.length + open.network);
+    byId("now-inc-count").textContent = String((rep.network_episodes_total ?? net.length) + open.network);
     const rows = [...open.rows, ...net.slice(0, 5).map((e) => episodeRow(e, false, true))];
     list.replaceChildren(...(rows.length ? rows : [el("li", { class: "empty small", text: t("now.no_incidents") })]));
     obs.hidden = rep.observer_incidents === 0;

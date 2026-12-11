@@ -326,15 +326,15 @@ function keptFromLine(rep: ReportResponse): HTMLElement | null {
   return rep.kept_from ? el("li", { class: "empty small inc-kept", text: t("report.kept_from", { from: fmtTime(rep.kept_from) }) }) : null;
 }
 
-/**
- * The badge of the incident list (task 0507). The API sends the newest episodes only and the total:
- * a cut list says "100 of 124". `shown` is the count in the brush range; its "/ n" counts the list.
- */
-function incidentCount(rep: ReportResponse, shown: number | null): string {
+/** The badge and the empty text of the incident list (tasks 0507, 0510). A cut list says "100 of
+ * 124"; `shown` is the count in the brush range. Only a brush range empties a cut list, and older
+ * episodes are not in it: it never says "none in this session" (review 0507 f1). */
+function incidentTexts(rep: ReportResponse, shown: number | null): { badge: string; empty: string } {
   const listed = rep.episodes.length;
-  const total = Math.max(rep.episodes_total, listed);
-  if (shown === null) return total > listed ? t("report.inc_count_cut", { listed, total }) : String(listed);
-  return total > listed ? t("report.inc_count_brush_cut", { shown, listed, total }) : `${shown} / ${listed}`;
+  const total = rep.episodes_total ?? listed;
+  if (total <= listed) return { badge: shown === null ? String(listed) : `${shown} / ${listed}`, empty: t("report.inc_empty") };
+  const badge = shown === null ? t("report.inc_count_cut", { listed, total }) : t("report.inc_count_brush_cut", { shown, listed, total });
+  return { badge, empty: t("report.inc_empty_cut", { listed, total }) };
 }
 
 function renderIncidents(rep: ReportResponse): void {
@@ -347,11 +347,12 @@ function renderIncidents(rep: ReportResponse): void {
         return isFinite(s) && s <= br[1] && end >= br[0];
       })
     : rep.episodes;
-  byId("inc-count").textContent = incidentCount(rep, br ? shown.length : null);
+  const texts = incidentTexts(rep, br ? shown.length : null);
+  byId("inc-count").textContent = texts.badge;
   const kept = keptFromLine(rep);
   const first = kept ? [kept] : [];
   if (!shown.length) {
-    list.replaceChildren(...first, el("li", { class: "empty small", text: t("report.inc_empty") }));
+    list.replaceChildren(...first, el("li", { class: "empty small", text: texts.empty }));
     return;
   }
   list.replaceChildren(...first, ...shown.slice(0, 60).map((e) => episodeRow(e)));

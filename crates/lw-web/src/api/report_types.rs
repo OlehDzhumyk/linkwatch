@@ -124,6 +124,10 @@ pub(crate) struct ReportResponse {
     /// All episodes of the report (task 0507). More than `episodes.len()` when the list is cut:
     /// the UI then says "100 of 124".
     pub episodes_total: usize,
+    /// The network-caused episodes of the whole report (`Episode::is_network_caused`, task 0510),
+    /// also those not in the cut list: the Now badge counts them. Not `network_incidents`: that
+    /// counts incidents (overlapping episodes of different paths).
+    pub network_episodes_total: usize,
     /// Analyzer findings, patterns and observer notes as translatable messages.
     pub findings: Vec<Msg>,
     pub patterns: Vec<Msg>,

@@ -29,6 +29,7 @@ export const EN = {
     "report.inc_hint": "Select an incident to mark it on the timeline",
     "report.inc_empty": "No outage or stall episodes detected in this session.",
     "report.inc_count_cut": "{listed} of {total}",
+    "report.inc_empty_cut": "No listed episode in this range. The list holds the newest {listed} of {total}. Older episodes are not in the list.",
     "report.inc_count_brush_cut": "{shown} / {listed} in the list, {total} in all",
     "report.kept_from": "Incidents from {from}; older data is not in this report.",
     "report.before": "before {t}",

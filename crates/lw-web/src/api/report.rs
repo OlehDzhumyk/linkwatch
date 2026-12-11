@@ -136,6 +136,7 @@ pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> Ca
         ifaces: report_ifaces(&rep),
         episodes: report_episodes(&rep),
         episodes_total: rep.episodes.len(),
+        network_episodes_total: rep.episodes.iter().filter(|e| e.is_network_caused()).count(),
         findings: rep.findings_msg,
         patterns: rep.patterns_msg,
         observer_findings: rep.observer_findings_msg,

@@ -1,11 +1,11 @@
 ---
 id: 0510
 title: The Now view counts network incidents from the cut list of 100 episodes
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0507
-branch:
+branch: t3/task-0510-now-count
 ---
 
 ## Why
@@ -23,9 +23,9 @@ the field is missing; use `rep.episodes_total ?? listed`.
 
 ## Done when
 
-- [ ] The Now badge shows the network-caused count of the whole session, not of the cut list; a test fails on base with more than 100 episodes.
-- [ ] A brush range with no listed episode in a cut list says that older episodes are not in the list (EN and natural UK text), not "no episodes in this session".
-- [ ] `episodes_total ?? listed` in `report.ts`.
+- [x] The Now badge shows the network-caused count of the whole session, not of the cut list; a test fails on base with more than 100 episodes.
+- [x] A brush range with no listed episode in a cut list says that older episodes are not in the list (EN and natural UK text), not "no episodes in this session".
+- [x] `episodes_total ?? listed` in `report.ts`.
 
 ## How to check
 
