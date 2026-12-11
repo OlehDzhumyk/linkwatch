@@ -62,7 +62,9 @@ if ! install --version >/dev/null 2>&1; then
 fi
 # build-deb.sh in a copy of the tree with the Cargo.toml version of the row. Without dpkg-deb
 # (not a Debian host) a stub writes the control file as the package, and the test reads its text.
+mode="dpkg-deb -f"
 if ! command -v dpkg-deb >/dev/null 2>&1; then
+  mode="control text, no dpkg-deb"
   printf '#!/bin/sh\n[ "$2" = --build ] && cp "$3/DEBIAN/control" "$4"\n' > "$work/bin/dpkg-deb"
   chmod +x "$work/bin/dpkg-deb"
 fi
@@ -92,5 +94,5 @@ release=$(sed -n 1p "$work/versions"); candidate=$(sed -n 2p "$work/versions")
 if command -v dpkg >/dev/null 2>&1 && ! dpkg --compare-versions "$candidate" lt "$release"; then
   echo "FAIL dpkg does not order '$candidate' before '$release'"; fails=$((fails + 1))
 fi
-[ "$fails" = 0 ] && echo "publish-release.test: build-deb 2 rows OK"
+[ "$fails" = 0 ] && echo "publish-release.test: build-deb 2 rows OK ($mode)"
 exit "$fails"
