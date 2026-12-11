@@ -62,23 +62,54 @@ export function checkNowTotal(ui, liveStatus, emptyReport, fail) {
   // A closed network episode on wlo1 that ends after the open run started: the run is the same outage.
   const now = Date.now();
   const covering = { ...cut[0], start: new Date(now - 60_000).toISOString(), end: new Date(now - 5_000).toISOString() };
-  // [case, status, episodes, total, network total, badge]
+  // Review 0510 f1: the covering network episode of wlo1 is older than the newest 100 (all of the
+  // observer); the path row sends its end.
+  const observer = episodes(100).map((e) => ({ ...e, origin: "observer", network_caused: false }));
+  const lastEnd = [{ iface: "wlo1", network_last_end: new Date(now - 5_000).toISOString() }];
+  // [case, status, episodes, total, network total, badge, path rows]
   const cases = [
     ["cut list, no open run", liveStatus(), cut, 120, 60, "60"],
     ["cut list, one open network run", statusWithRun(liveStatus), cut, 120, 60, "61"],
     ["cut list, the open run is a listed closed episode", statusWithRun(liveStatus), [covering, ...cut.slice(1)], 120, 60, "60"],
+    ["cut list, the open run is a closed episode not in the list", statusWithRun(liveStatus), observer, 101, 1, "1", lastEnd],
     ["whole list of 55", liveStatus(), episodes(55), 55, 55, "55"],
     ["whole list of 55, one open network run", statusWithRun(liveStatus), episodes(55), 55, 55, "56"],
   ];
-  for (const [what, status, eps, total, net, want] of cases) {
+  for (const [what, status, eps, total, net, want, ifaces = []] of cases) {
     state.status = status;
     state.lastUpdateMs = Date.now();
-    state.liveReport = emptyReport({ episodes: eps, episodes_total: total, network_episodes_total: net });
+    state.liveReport = emptyReport({ ifaces, episodes: eps, episodes_total: total, network_episodes_total: net });
     ui.now.renderNowIncidents();
     const got = dom.byId("now-inc-count").textContent;
     if (got !== want) fail(`Now badge: ${what}: "${got}", not "${want}"`);
   }
+  checkNowListOnCut(ui, liveStatus, emptyReport, fail);
   state.liveReport = null;
+}
+
+/** Review 0510 f2: the newest 100 hold no network incident, 20 older ones do. The badge says
+ * "20"; the list does not say "no network incidents in this session" but names the 20. */
+function checkNowListOnCut(ui, liveStatus, emptyReport, fail) {
+  const { dom, state, i18n } = ui;
+  const observer = episodes(100).map((e) => ({ ...e, origin: "observer", network_caused: false }));
+  // [language, text that must be in the list]
+  const cases = [
+    ["en", "No network incident in the newest 100 episodes. Older network incidents not in the list: 20."],
+    ["uk", "Серед 100 найновіших епізодів мережевих інцидентів немає. Старіших мережевих інцидентів поза списком: 20."],
+  ];
+  for (const [lang, want] of cases) {
+    i18n.setLang(lang);
+    state.status = liveStatus();
+    state.lastUpdateMs = Date.now();
+    state.liveReport = emptyReport({ episodes: observer, episodes_total: 120, network_episodes_total: 20 });
+    ui.now.renderNowIncidents();
+    const badge = dom.byId("now-inc-count").textContent;
+    const text = dom.byId("now-incidents").textContent;
+    if (badge !== "20") fail(`Now list on a cut list (${lang}): badge "${badge}", not "20"`);
+    if (text.includes(i18n.t("now.no_incidents"))) fail(`Now list on a cut list (${lang}): says "${text}"`);
+    if (!text.includes(want)) fail(`Now list on a cut list (${lang}): lacks "${want}" ("${text}")`);
+  }
+  i18n.setLang("en");
 }
 
 /** Task 0510 (review 0507 f1): a brush range on old episodes that are not in the cut list does

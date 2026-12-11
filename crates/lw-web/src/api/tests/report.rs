@@ -552,6 +552,7 @@ fn a_cut_episode_list_sends_the_total_of_the_session() {
 /// cut list of 100. 120 episodes: the 20 oldest (not in the list) and 40 of the newest 100 are
 /// network-caused, so the total is 60 and the list holds 40. A list that is not cut gives the same
 /// number as the list. `network_incidents` counts incidents, not episodes: it is not this count.
+/// Each path row sends the end of the newest network-caused episode of that path (review 0510 f1).
 #[test]
 fn the_report_sends_the_network_caused_episodes_of_the_whole_session() {
     use crate::analyze::attribution::Attribution;
@@ -566,10 +567,11 @@ fn the_report_sends_the_network_caused_episodes_of_the_whole_session() {
     let mut real = rep.episodes[0].clone();
     real.speedtest_active = false;
     real.finding.attribution = Attribution::Network;
-    // (episodes in the session, network-caused index rule, network-caused total, in the list)
+    // (episodes in the session, network-caused index rule, network-caused total, in the list).
+    // 101: the first cut; the one network-caused episode is the oldest, not in the list.
     type IsNet = fn(i64) -> bool;
-    let rows: [(i64, IsNet, usize, usize); 3] =
-        [(120, |i| i < 20 || (i - 20) % 5 < 2, 60, 40), (100, |i| i % 2 == 0, 50, 50), (30, |i| i < 7, 7, 7)];
+    let rows: [(i64, IsNet, usize, usize); 4] =
+        [(120, |i| i < 20 || (i - 20) % 5 < 2, 60, 40), (101, |i| i == 0, 1, 0), (100, |i| i % 2 == 0, 50, 50), (30, |i| i < 7, 7, 7)];
     for (n, is_net, want, listed) in rows {
         rep.episodes = (0..n)
             .map(|i| crate::analyze::Episode {
@@ -583,5 +585,13 @@ fn the_report_sends_the_network_caused_episodes_of_the_whole_session() {
         let in_list = sent["episodes"].as_array().unwrap().iter().filter(|e| e["network_caused"] == true).count();
         assert_eq!(in_list, listed, "{n} episodes: network-caused in the list");
         assert_eq!(sent["network_episodes_total"], serde_json::json!(want), "{n} episodes: network-caused in the session");
+        // Review 0510 f1: each path row sends the end of its newest network-caused episode, also
+        // one not in the list, so the Now view does not count an open run that it covers again.
+        let last = (0..n).filter(|&i| is_net(i)).max().map(|i| real.end + TimeDelta::seconds(60 * i));
+        for row in sent["ifaces"].as_array().unwrap() {
+            let mine = row["iface"] == serde_json::json!(real.iface);
+            let end = last.filter(|_| mine).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true));
+            assert_eq!(row["network_last_end"], serde_json::json!(end), "{n} episodes: newest network end of {}", row["iface"]);
+        }
     }
 }
