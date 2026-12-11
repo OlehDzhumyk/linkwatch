@@ -1,5 +1,8 @@
 //! The token from the token file (task 0440, docs/design/web-token.md §2.8, §2.9; state table in
 //! `tasks/0440-*.md`): a new token works without a restart, a bad or missing file never opens the UI.
+//! Each test reads a token file that the test user owns: only the test switch of the owner rule
+//! (`credentials::trust_test_dir`) lets it pass, and it exists only with debug assertions (task 0512).
+#![cfg(debug_assertions)]
 
 use super::test_util::{raw, status_and_body};
 use super::*;

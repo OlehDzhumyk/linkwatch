@@ -44,8 +44,9 @@ pub(super) fn render(text: &str, utf8: bool) -> Option<String> {
 }
 
 /// The dark modules of the code in `text` (the output of the command), without the border. Tests
-/// only: the QR lines are the ones made of code characters alone.
-#[cfg(test)]
+/// only: the QR lines are the ones made of code characters alone. Its test needs the test switch
+/// of the owner rule, so it exists only with debug assertions (task 0512).
+#[cfg(all(test, debug_assertions))]
 pub(super) fn parse(text: &str, utf8: bool) -> Option<Vec<Vec<bool>>> {
     let is_code = |l: &&str| {
         l.chars().count() > 20 && if utf8 { l.chars().all(|c| "█▀▄ ".contains(c)) } else { l.chars().all(|c| c == '#' || c == ' ') }

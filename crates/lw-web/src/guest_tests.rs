@@ -5,7 +5,7 @@
 use super::pairing_route_tests::{cookie_value, new_code, pair, req, state};
 use super::test_util::{AUTH, Counter, JSON, TOK, meta_at, switches};
 use super::*;
-use lw_config::credentials::{self, FileToken, Secret};
+use lw_config::credentials::{self, FileToken};
 use lw_config::guests;
 use std::path::Path;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -52,8 +52,10 @@ fn read_token(path: &Path) -> TokenRead {
     }
 }
 
+// The test switch of the owner rule exists only with debug assertions (task 0512).
+#[cfg(debug_assertions)]
 fn write_token(path: &Path, secret: &str) {
-    credentials::write_atomic(path, &credentials::render(&Secret::new(secret.into()), "2026-12-20T18:00:00Z"), None).unwrap();
+    credentials::write_atomic(path, &credentials::render(&credentials::Secret::new(secret.into()), "2026-12-20T18:00:00Z"), None).unwrap();
 }
 
 // ---------- the server ----------
@@ -106,6 +108,8 @@ pub(super) async fn start_with_state(dir: &Path, live: Live) -> (SocketAddr, App
     (addr, state)
 }
 
+// Only the owner-switch test uses it (task 0512).
+#[cfg(debug_assertions)]
 fn bearer(tok: &str) -> String {
     format!("Authorization: Bearer {tok}")
 }
@@ -237,6 +241,7 @@ async fn a_revoked_guest_is_signed_out_and_its_live_stream_ends() {
 
 /// G6: a new owner token ends every guest, in the running service and after a stop; the next
 /// write keeps none of the old entries.
+#[cfg(debug_assertions)]
 #[tokio::test]
 async fn a_new_owner_token_ends_every_guest_also_across_a_stop() {
     let dir = tempfile::tempdir().unwrap();

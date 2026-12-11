@@ -116,7 +116,8 @@ fn generated_secrets_are_26_characters_of_base32_and_pass_the_token_rule() {
     assert!(!format!("{a:?}").contains(a.expose()), "Debug never shows the secret");
 }
 
-#[cfg(unix)]
+// The test switch of the owner rule exists only with debug assertions (task 0512).
+#[cfg(all(unix, debug_assertions))]
 #[test]
 fn the_reader_checks_presence_mode_and_format() {
     use std::os::unix::fs::PermissionsExt;
@@ -152,7 +153,7 @@ fn the_reader_checks_presence_mode_and_format() {
     }
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, debug_assertions))]
 #[test]
 fn a_new_file_replaces_the_old_one_in_one_rename_and_leaves_no_temporary_file() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -217,4 +218,26 @@ fn a_token_file_not_owned_by_root_is_refused_and_the_reason_names_the_owner() {
         other => panic!("{other:?}"),
     }
     assert_eq!(Config::default().web.resolve(&file).source, TokenSource::BadFile, "locked: only the sign-in page");
+}
+
+/// Task 0512: the test switch of the owner rule does not exist in a release build. A file that the
+/// owner of a `trust_test_dir` directory owns is still refused: a release build never trusts a
+/// non-root owner. As root the file owner is root, which the rule trusts anyway: nothing to show.
+#[cfg(all(unix, not(debug_assertions)))]
+#[test]
+fn a_release_build_refuses_a_non_root_owner_also_in_a_trusted_test_dir() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = tempfile::tempdir().unwrap();
+    credentials::trust_test_dir(dir.path());
+    let path = dir.path().join("web-credentials.toml");
+    credentials::write_atomic(&path, &credentials::render(&Secret::new(SECRET.into()), CREATED), None).unwrap();
+    let uid = std::fs::metadata(&path).unwrap().uid();
+    if uid == 0 {
+        println!("skipped: the test runs as root, so the file is owned by root");
+        return;
+    }
+    match credentials::read(&path) {
+        FileToken::Bad(m) => assert!(m.contains(&format!("owned by user id {uid}, not root")), "{m}"),
+        other => panic!("the test switch worked in a release build: {other:?}"),
+    }
 }

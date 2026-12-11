@@ -81,6 +81,8 @@ mod tests {
     }
 
     /// The token line of a bad file is in the list, at the place `check` has it, without the secret.
+    // It uses the test switch of the owner rule: only with debug assertions (task 0512).
+    #[cfg(debug_assertions)]
     #[test]
     fn a_bad_token_file_keeps_its_line_and_fix_and_shows_no_secret() {
         const SECRET: &str = "abcdefghijklmnopqrstuvwxyz";
