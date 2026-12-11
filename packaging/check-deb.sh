@@ -3,6 +3,7 @@
 # names, with the right modes, the config files are conffiles, neither the unit nor a
 # maintainer script points to /usr/local, and the web token file is made on the device only.
 #   packaging/check-deb.sh target/deb/linkwatch_<version>_<arch>.deb
+# <version> is the Cargo.toml version (1.0.0-rc.1); the control Version has `~` (1.0.0~rc.1).
 # Needs dpkg-deb. Exit 1 names each failed check.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
