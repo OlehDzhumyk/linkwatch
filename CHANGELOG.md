@@ -4,6 +4,8 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-11
+
 ### Added
 - **IPv6 is recorded, part b (task 0462, ADR 0012, collect only):** each tick probes IPv6 per path beside IPv4, with the hard limit probe timeout + 50 ms, also on a hot-added or IPv6-only path; samples get `gw6`, `net6`, `tcp6`, `dns6`, `state6` and links get `ipv6`, `ipv6_dad_failed`, `gateway6`; new `[targets] internet6` and `tcp6` refuse a NAT64, mapped or non-global address; `dns6` asks the IPv6 servers of the path's own link, then the global ones, else public ones, and `dns6_class` (`host` or `public`) says which kind answered; with `ipv6 = "off"` no IPv6 address of the link is read or stored; an error after the request left the host is `prohibited` (EACCES, EPERM) or `tcp_failed`, while every immediate TCP `connect(2)` error is local and not loss (review 0228 r2 f1, 0462 r1 f4); a session stored before 0462 does not continue under IPv6 probing. No verdict reads IPv6.
 - **Escalation advisor (task 0432):** one pure rule (`crates/lw-core/src/advisor/escalate.rs`): at least 3 incidents in 7 days that end `inconclusive` with the same blind that a step removes give one step, a free physical step first (`no_wired_path`, `wifi_power_save`), then `escalate_diagnose`, then `escalate_deep`, then a second point or the pack. An accepted code is skipped. No new verdict or cause. `check` (a readiness caveat), the web (System tab, `GET /api/level` `escalation`) and the run (one log line a day, each code once) call it through one input, `lw_run::escalate_input`, on the daily summaries of 7 days; an outage of a daily summary keeps the blinds of its incident (`blinds`, optional). `[advisor] accept` takes `escalate_diagnose` and `escalate_deep`.
@@ -159,6 +161,7 @@ All notable changes to `linkwatch` are documented in this file.
   `view_only`, `GET /api/credentials`, `POST /api/credentials/revoke` (owner only). ADR 0017.
 
 ### Changed
+- Packaging: the `.deb` file name uses the release tag version (`linkwatch_1.0.0-rc.1_amd64.deb`), because GitHub renames `~` in a release file name; the package version inside stays `1.0.0~rc.1`, so dpkg puts it before `1.0.0`. A release stops when a file name would change on upload or `SHA256SUMS.txt` does not list exactly the uploaded files (task 0511).
 - Web UI: the Now badge counts the network-caused episodes of the whole session, also those not in the report list of the newest 100, and counts an open run once also when its episode is not in the list; an empty Now list and a brush range on older episodes say that older episodes are not in the list (task 0510).
 - Fixed: the service no longer keeps one analysis of memory per thread after repeated web reports and support packs: all whole-session web builds run on one build thread (task 0508, ADR 0020).
 - Web report: the incident count says "100 of 124" when the list shows only the newest 100 episodes; `GET /api/report` has the new field `episodes_total` (task 0507).

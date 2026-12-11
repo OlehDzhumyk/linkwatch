@@ -1,6 +1,6 @@
 # 0442: the target network (design)
 
-Status: draft for the owner's yes (section 9). Task: `tasks/0442-target-network.md`.
+Status: draft for the owner's yes (section 9). Task: `tasks/done/0442-target-network.md`.
 Base: a2d18bd. Analyzer frozen: no new `Verdict`, cause or `Attribution` value. All addresses,
 MACs and names below are placeholders.
 

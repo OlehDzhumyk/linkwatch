@@ -1,6 +1,6 @@
 [package]
 name = "lw-tls"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 description = "linkwatch TLS client setup, shared by the extensions that talk HTTPS (CVE lookup, alerts)."
 edition.workspace = true
 license-file.workspace = true

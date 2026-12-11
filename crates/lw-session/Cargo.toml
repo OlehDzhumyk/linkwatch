@@ -1,6 +1,6 @@
 [package]
 name = "lw-session"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 description = "linkwatch session service: the one loader that turns a session folder into results."
 edition.workspace = true
 license-file.workspace = true

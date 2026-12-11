@@ -1,7 +1,7 @@
 # 0371: the host-stall hold of urgent outage alerts (design)
 
 Status: approved by the owner 2026-12-08 (the recommended answer of each question of section 9);
-implemented on `t3/w15-0371` (section 7). Task: `tasks/0371-debounced-only-bad-path-under-stall.md`.
+implemented on `t3/w15-0371` (section 7). Task: `tasks/done/0371-debounced-only-bad-path-under-stall.md`.
 Base: 10e6dbd. Check: `crates/lw-run/src/tick/stall_oracle/` (section 7).
 Values: d = `debounce_ticks`, min = `alerts.min_outage_s`, settle = 2(d-1),
 cap = `MAX_HELD_OVERRUN_TICKS` + settle. Letters of a tick (two paths, `wlo1` and `eth0`):

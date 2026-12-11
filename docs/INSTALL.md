@@ -53,8 +53,11 @@ Each release on [GitHub](https://github.com/OlehDzhumyk/linkwatch/releases) has 
    (Raspberry Pi 4/5 with a 64-bit OS). For another value, build the package yourself (below).
 2. Open the releases page and read the number of the newest version. Set it:
    ```sh
-   V=0.13.0     # the newest version on the releases page
+   V=1.0.0-rc.1                 # the newest version on the releases page
    ```
+   A version with a suffix such as `-rc.1` is a release candidate. Its file is
+   `linkwatch_1.0.0-rc.1_amd64.deb`. Inside, its package version is `1.0.0~rc.1`, so that `dpkg`
+   puts it before `1.0.0`.
 3. Download the package for your CPU type. Run one line:
    ```sh
    wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_amd64.deb   # amd64

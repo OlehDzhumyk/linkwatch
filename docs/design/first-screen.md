@@ -1,7 +1,7 @@
 # First screen: the canary answer (design 0270, step 1)
 
 Status: draft for the owner's yes, 2026-12-08. Docs only; no code before the yes.
-Task: [tasks/0270-ux3-a-person-without-network-knowledge-sees-one-problem-and.md](../../tasks/0270-ux3-a-person-without-network-knowledge-sees-one-problem-and.md).
+Task: [tasks/done/0270-ux3-a-person-without-network-knowledge-sees-one-problem-and.md](../../tasks/done/0270-ux3-a-person-without-network-knowledge-sees-one-problem-and.md).
 Mockup: [first-screen.html](first-screen.html), screenshots `first-screen-1-ok.png` to
 `first-screen-4-host.png`. All values are synthetic (demo host `canary-demo`, 192.0.2.0/24).
 

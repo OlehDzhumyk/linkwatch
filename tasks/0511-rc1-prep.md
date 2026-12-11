@@ -1,11 +1,11 @@
 ---
 id: 0511
 title: Prepare release 1.0.0-rc.1 (version, CHANGELOG, install lines, done tasks, ROADMAP)
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0133
-branch:
+branch: t3/task-0511-rc1-prep
 ---
 
 ## Why
@@ -16,13 +16,13 @@ lab night, then 1.0.0. All code tasks before rc.1 are merged (0244, 0507-0510 on
 
 ## Done when
 
-- [ ] Every workspace crate and the workspace have version `1.0.0-rc.1`; `Cargo.lock` agrees.
-- [ ] CHANGELOG: `Unreleased` becomes `[1.0.0-rc.1] - <date>`, a new empty `Unreleased` above it, link lines if the file has them.
-- [ ] README and docs/INSTALL.md install lines: `V=1.0.0-rc.1` (and the `.deb` name `1.0.0~rc.1` where a file name is shown).
-- [ ] Done tasks move to `tasks/done/` (tasks/README.md rule 3); `ak tasks check` passes.
-- [ ] docs/ROADMAP.md "Before 1.0": each line is true today, or moves to an "After 1.0" list.
-- [ ] docs/ROADMAP.md section 9: the real-session service RSS after task 0508.
-- [ ] Frozen and compat fixtures (`testdata/golden/frozen-*`, `upgrade-*`, `testdata/compat/**`) unchanged.
+- [x] Every workspace crate and the workspace have version `1.0.0-rc.1`; `Cargo.lock` agrees.
+- [x] CHANGELOG: `Unreleased` becomes `[1.0.0-rc.1] - <date>`, a new empty `Unreleased` above it, link lines if the file has them.
+- [x] README and docs/INSTALL.md install lines: `V=1.0.0-rc.1` (the `.deb` file name has the tag version `1.0.0-rc.1`; round 2: GitHub renames `~`).
+- [x] Done tasks move to `tasks/done/` (tasks/README.md rule 3); `ak tasks check` passes.
+- [x] docs/ROADMAP.md "Before 1.0": each line is true today, or moves to an "After 1.0" list.
+- [x] docs/ROADMAP.md section 9: the real-session service RSS after task 0508.
+- [x] Frozen and compat fixtures (`testdata/golden/frozen-*`, `upgrade-*`, `testdata/compat/**`) unchanged.
 
 ## How to check
 

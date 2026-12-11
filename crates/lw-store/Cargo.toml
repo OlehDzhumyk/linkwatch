@@ -1,6 +1,6 @@
 [package]
 name = "lw-store"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 description = "linkwatch store adapter: crash-safe JSON Lines files of a session, and their reader."
 edition.workspace = true
 license-file.workspace = true

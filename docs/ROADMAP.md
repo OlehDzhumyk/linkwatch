@@ -10,13 +10,22 @@ Design specifications for upcoming capabilities and how each should work safely 
 
 Target structure and refactor order: [ARCHITECTURE.md](ARCHITECTURE.md).
 Evidence collection and the canary journey (design 0417, owner answers 2026-12-08): [design/EVIDENCE-AND-CANARY.md](design/EVIDENCE-AND-CANARY.md).
-After 1.0: a ready Raspberry Pi image for the technical home user (task 0430).
 
-- Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause. The committed fixtures are synthetic. Open: label the nights and publish redacted real fixtures.
-- IPv6 probing. There is none today.
-- Published release binaries. The release workflow exists. See the GitHub Releases page for what it published.
-- Memory: **done in R9:** the live report is incremental (section 9). **Still open:** measure the same 7-day session on a Raspberry Pi (the numbers in section 9 are from amd64 and from a Docker VM on a Mac), and bound the memory of sessions longer than about 30 days (the RTT lists grow with the number of ticks).
-- Freeze peripheral features until the core verdict is validated: RF wall model, CVE/KEV, SNMP/MikroTik adapters, rogue DHCP.
+State at 1.0.0-rc.1 (2026-12-11):
+
+- IPv6 probing: done (task 0462, ADR 0012). Each tick probes IPv6 per path beside IPv4 and stores it. No verdict reads IPv6 yet.
+- Published release binaries: done. GitHub Releases up to v0.13.0 have `.deb` and `.tar.gz` files for amd64 and arm64.
+- Memory: done. The live report is incremental (R9, section 9). With retention on (the package config sets it), the live analysis reads only the last 7 days, 3 on a host with little RAM (ADR 0013). A 60-day session stays under the 96 MB bound of its test, and the real 5-day session stays near 54 MB after 24 support packs (section 9).
+- Peripheral features stay frozen until the core verdict is validated: RF wall model, CVE/KEV, SNMP/MikroTik adapters, rogue DHCP.
+
+## After 1.0
+
+The full list is in [HANDOFF.md](../HANDOFF.md) (the "After 1.0" lines of section 2). The main items:
+
+- Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights, publish redacted real fixtures, and build the fault lab ([FAULT-LAB.md](FAULT-LAB.md)).
+- Measure memory and time on a Raspberry Pi (the numbers in section 9 are from amd64 and from a Docker VM on a Mac).
+- Verdicts that read the IPv6 probes.
+- A ready Raspberry Pi image for the technical home user (task 0430).
 
 ---
 
@@ -197,3 +206,5 @@ Web builds and malloc arenas (task 0508, 2026-12-11): `cargo test --release -p l
 | One build thread, run 3 | 14 436 kB | 20 556 kB | 20 912 kB | 21 820 kB | 21 900 kB |
 
 Without other blocking work the pool has one thread, all builds land on it, and the base also stays at 22 MB: the growth follows the number of pool threads that took a build, as task 0508 says. On the base the end value varies (48 to 89 MB) with which threads take the builds; with one build thread it stays within 17 to 22 MB and grows at most 7 % from round 1 to round 4. The real 5-day lab session costs more per build (about 40 MB, task 0244: 235 MB after 24 builds); it was not measured again here.
+
+Real session (task 0508, 2026-12-11): the copied 5-day lab session of task 0244, a release build of master `1a4c80ea` in local Docker (10 vCPU, 4 GB), the service with one web report, then 4 rounds of 6 support packs, 3 runs. VmRSS after 24 packs: 50.3 to 53.6 MB (task 0244 before 0508: 235.5 MB peak; bound 128 MB). From round 3 to round 4 it grows 16 to 28 kB. One build still peaks near 42 MB; the builds no longer add up per thread. One host only; no Pi number.

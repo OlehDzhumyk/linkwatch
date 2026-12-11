@@ -1,6 +1,6 @@
 [package]
 name = "lw-sense"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 description = "linkwatch sensing adapters: active probes, interface link state, Wi-Fi over nl80211, measuring-host health and LAN device counts."
 edition.workspace = true
 license-file.workspace = true

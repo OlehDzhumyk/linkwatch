@@ -1,6 +1,6 @@
 [package]
 name = "lw-support-report"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 description = "linkwatch support pack: structured, redacted, localized packs for a provider, a landlord or an admin."
 edition.workspace = true
 license-file.workspace = true

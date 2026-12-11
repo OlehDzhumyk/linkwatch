@@ -12,7 +12,7 @@ branch:
 
 Opus review 2026-12-02. (1) Subtraction: `docs/process/context-audit-2026-12.md` (128 lines) is a
 one-off ledger already summarized in task 0160 and the CHANGELOG: move its table into the task
-file `tasks/0160-*.md` and delete it from `docs/`; fix every path that names it. (2) CONFIRMED:
+file `tasks/done/0160-*.md` and delete it from `docs/`; fix every path that names it. (2) CONFIRMED:
 `docs/adr/0007-cargo-workspace-enforces-layers.md:25` has the W4 line inside the W3 bullet, so
 "`compare` takes `SessionResult`..." reads as W4: put W4 on its own bullet. Model: Sonnet.
 Kind: docs.
@@ -24,4 +24,4 @@ Kind: docs.
 ## How to check
 
 `TARGET_VOLUME=lw-target-0185 scripts/ci.sh --docker` passes.
-Files you own: `docs/process/context-audit-2026-12.md`, `tasks/0160-*.md`, `docs/adr/0007-*.md`, `docs/process/*.md` (path fixes only), `CHANGELOG.md`, `tasks/0185-*.md`.
+Files you own: `docs/process/context-audit-2026-12.md`, `tasks/done/0160-*.md`, `docs/adr/0007-*.md`, `docs/process/*.md` (path fixes only), `CHANGELOG.md`, `tasks/0185-*.md`.

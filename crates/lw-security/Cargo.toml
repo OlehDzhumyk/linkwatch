@@ -1,6 +1,6 @@
 [package]
 name = "lw-security"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 description = "linkwatch security extension: checks of scan results and DNS answers for signs of an attack."
 edition.workspace = true
 license-file.workspace = true

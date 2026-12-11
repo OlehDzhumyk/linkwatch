@@ -1,7 +1,7 @@
 # Not-measured time and the coverage line (spec for task 0470)
 
 Status: approved by the coordinator under the owner's 2026-12-10 overnight mandate; owner may revert.
-Docs only. Task: [tasks/0470-no-link-not-measured.md](../../tasks/0470-no-link-not-measured.md).
+Docs only. Task: [tasks/done/0470-no-link-not-measured.md](../../tasks/done/0470-no-link-not-measured.md).
 Owner answer 2026-12-09: time with no link is "not measured", not up and not down. Availability
 is computed over measured time only. A coverage line says how much time was measured and why
 the rest was not.
@@ -191,7 +191,7 @@ Any other golden diff is a defect of the branch.
   (only the entries of section 7), `testdata/compat/api-fields.txt` (new lines),
   `testdata/compat/daily-v2-coverage.json` (new)
 - `crates/lw-session/src/stats.rs` and its UI only if 0429 is on master first
-- `CHANGELOG.md`, `tasks/0470-no-link-not-measured.md`
+- `CHANGELOG.md`, `tasks/done/0470-no-link-not-measured.md`
 
 ## 10. Rejects for the 0470 worker
 

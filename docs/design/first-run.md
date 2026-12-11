@@ -1,7 +1,7 @@
 # First run: start check card and baseline card (task 0419, step 1)
 
 Status: spec, owner yes 2026-12-08 (questions 1-3 of §8: yes). Code round 1 after 0443 step 2 merges.
-Task: [tasks/0419-canary-first-run.md](../../tasks/0419-canary-first-run.md).
+Task: [tasks/done/0419-canary-first-run.md](../../tasks/done/0419-canary-first-run.md).
 Fits: [EVIDENCE-AND-CANARY.md](EVIDENCE-AND-CANARY.md) §3 steps 3-5,
 [first-screen.md](first-screen.md) (0270), [web-token.md](web-token.md) (0440, ADR 0014),
 [web-pairing.md](web-pairing.md) (0443).
@@ -218,7 +218,7 @@ Round 2 (one worker, Sonnet; UI chain, after round 1): the card.
   `now.ts` (one call), `client.ts` (POST), `locale_en.ts`, `locale_uk.ts`, `style.css`,
   `src/web/ui/test/views.mjs`, `src/web/ui/dist/`.
 - `docs/INSTALL.md` §5-6 (the card, and that the service runs the check itself),
-  `docs/design/first-screen.md` (§5: pointer to §3 here), `CHANGELOG.md`, `tasks/0419-*.md`.
+  `docs/design/first-screen.md` (§5: pointer to §3 here), `CHANGELOG.md`, `tasks/done/0419-*.md`.
 
 Collisions:
 

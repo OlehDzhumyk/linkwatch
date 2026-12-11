@@ -2,7 +2,7 @@
 
 Status: approved by the coordinator under the owner's 2026-12-10 overnight mandate; owner may revert.
 Docs only. Spec for the collection part of task
-[0226](../../tasks/0226-n8-icmp-path-trace-on-incident-and-pmtu-black-hole.md).
+[0226](../../tasks/done/0226-n8-icmp-path-trace-on-incident-and-pmtu-black-hole.md).
 Owner answer 2026-12-09: "collect only". Sources: ADR 0018 (evidence bundle, D5 redaction),
 docs/design/evidence-levels.md (level `deep`), docs/CONTRACTS.md "Session format".
 
@@ -206,7 +206,7 @@ One pure function `crates/lw-sense/src/probe/trace_class.rs::hop_class(addr, ctx
 - `crates/lw-model/src/model.rs` (two variants, one `mod`, one `pub use`),
   `crates/lw-model/src/model/trace.rs` (new)
 - `crates/lw-store/src/evidence/redact.rs` (one copy rule; only when 0427 is on master)
-- `testdata/compat/session-fields.txt` (new lines only), `CHANGELOG.md`, `tasks/0226-*.md`
+- `testdata/compat/session-fields.txt` (new lines only), `CHANGELOG.md`, `tasks/done/0226-*.md`
 
 ## 9. Rejects for the 0226 worker
 
