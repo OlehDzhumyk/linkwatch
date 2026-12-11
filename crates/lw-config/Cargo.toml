@@ -1,6 +1,6 @@
 [package]
 name = "lw-config"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 description = "linkwatch configuration: the TOML file, its defaults and its validation."
 edition.workspace = true
 license-file.workspace = true

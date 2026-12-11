@@ -1,6 +1,6 @@
 [package]
 name = "lw-web"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 description = "linkwatch web surface: the JSON API and the embedded UI."
 edition.workspace = true
 license-file.workspace = true

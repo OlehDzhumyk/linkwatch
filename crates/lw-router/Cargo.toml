@@ -1,6 +1,6 @@
 [package]
 name = "lw-router"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 description = "linkwatch router extension: UPnP telemetry, the advisor, and (by feature) the router audit and the CVE lookup."
 edition.workspace = true
 license-file.workspace = true

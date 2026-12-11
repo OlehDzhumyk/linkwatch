@@ -1,6 +1,6 @@
 [package]
 name = "lw-core"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 description = "linkwatch pure core: per-tick path states, the session analysis, the headline and the multi-session comparison."
 edition.workspace = true
 license-file.workspace = true
