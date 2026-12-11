@@ -4,7 +4,7 @@
 
 use super::test_util::{AUTH, JSON, TOK, raw, status_and_body};
 use super::*;
-use lw_config::credentials::{self, FileToken, Secret};
+use lw_config::credentials::{self, FileToken};
 use std::path::Path;
 
 const UA: &str = "User-Agent: Firefox on Android";
@@ -294,8 +294,10 @@ fn read_file(path: &Path) -> TokenRead {
     }
 }
 
+// The test switch of the owner rule exists only with debug assertions (task 0512).
+#[cfg(debug_assertions)]
 fn write_file(path: &Path, secret: &str) {
-    credentials::write_atomic(path, &credentials::render(&Secret::new(secret.into()), "2026-12-08T10:00:00Z"), None).unwrap();
+    credentials::write_atomic(path, &credentials::render(&credentials::Secret::new(secret.into()), "2026-12-08T10:00:00Z"), None).unwrap();
 }
 
 fn token_file(path: &Path, open_if_missing: bool) -> TokenFile {
@@ -303,6 +305,7 @@ fn token_file(path: &Path, open_if_missing: bool) -> TokenFile {
 }
 
 /// Row 11: an approval made before a token change cannot claim.
+#[cfg(debug_assertions)]
 #[tokio::test]
 async fn an_approval_before_a_token_change_cannot_claim() {
     const OLD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaa";
