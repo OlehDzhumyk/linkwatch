@@ -35,8 +35,9 @@ A publish that failed half way (an upload error) leaves a draft release; a re-ru
 the job.
 
 A tag with a suffix (`v1.0.0-rc.1`) is published as a pre-release: it never becomes "Latest".
-Its `.deb` version is `1.0.0~rc.1`, so dpkg upgrades it to `1.0.0`.
+Its package version is `1.0.0~rc.1`, so dpkg upgrades it to `1.0.0`. The `.deb` file name keeps
+the tag form (`linkwatch_1.0.0-rc.1_amd64.deb`): GitHub changes `~` in asset names, and
+`publish-release.sh` stops on such a name (task 0511).
 
-Not tried yet: step 1 on GitHub, and whether GitHub keeps the `~` of a candidate's `.deb` name
-(check the asset names against `SHA256SUMS.txt` on the first candidate). Step 1 needs a release to hide; try it on the first release
+Not tried yet: step 1 on GitHub. Step 1 needs a release to hide; try it on the first release
 candidate that the owner publishes, before the users get the link.
