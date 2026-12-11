@@ -70,6 +70,7 @@ fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
             speed_med_mbps: i.speed_med_mbps,
             coverage: i.coverage,
             coverage_note_pct: i.coverage.note_pct(),
+            network_last_end: network_last_end(rep, &i.iface),
             hours: i
                 .hours
                 .iter()
@@ -86,6 +87,11 @@ fn report_ifaces(rep: &Report) -> Vec<ReportIface> {
                 .collect(),
         })
         .collect()
+}
+
+/// The end of the newest network-caused episode of `iface` in the whole report (review 0510 f1).
+fn network_last_end(rep: &Report, iface: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    rep.episodes.iter().filter(|e| e.iface == iface && e.is_network_caused()).map(|e| e.end).max()
 }
 
 /// The newest episodes, newest first. `rep.episodes` is already in `Episode::time_order`
@@ -136,6 +142,7 @@ pub(super) fn build_report(rep: Report, id: String, live_verdict: Monitor) -> Ca
         ifaces: report_ifaces(&rep),
         episodes: report_episodes(&rep),
         episodes_total: rep.episodes.len(),
+        network_episodes_total: rep.episodes.iter().filter(|e| e.is_network_caused()).count(),
         findings: rep.findings_msg,
         patterns: rep.patterns_msg,
         observer_findings: rep.observer_findings_msg,

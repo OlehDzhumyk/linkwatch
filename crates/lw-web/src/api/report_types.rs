@@ -49,6 +49,10 @@ pub(crate) struct ReportIface {
     /// The measured share (whole percent, rounded down) when the path did not measure at least
     /// `COVERAGE_NOTE_MIN_S` (`Coverage::needs_note`): the UI shows it next to the availability.
     pub coverage_note_pct: Option<u64>,
+    /// The end of the newest network-caused episode of this path in the whole report, also one
+    /// not in the cut list of 100 (review 0510 f1): the Now view does not count an open run that
+    /// starts at or before it again. None when the path has no network-caused episode.
+    pub network_last_end: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -124,6 +128,10 @@ pub(crate) struct ReportResponse {
     /// All episodes of the report (task 0507). More than `episodes.len()` when the list is cut:
     /// the UI then says "100 of 124".
     pub episodes_total: usize,
+    /// The network-caused episodes of the whole report (`Episode::is_network_caused`, task 0510),
+    /// also those not in the cut list: the Now badge counts them. Not `network_incidents`: that
+    /// counts incidents (overlapping episodes of different paths).
+    pub network_episodes_total: usize,
     /// Analyzer findings, patterns and observer notes as translatable messages.
     pub findings: Vec<Msg>,
     pub patterns: Vec<Msg>,

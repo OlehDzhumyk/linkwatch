@@ -188,10 +188,12 @@ export function isListed(origin: RunOrigin): origin is keyof typeof OPEN_RUN_KEY
  * report closes an episode only when it ends, so an open one is listed from the live state while
  * it lasts (task 0269). The monitor decides the origin of each run; only a network run is a
  * network incident (bad tone, counted). A run of our own load or of the measuring host is a
- * neutral row and is not counted. `episodes` are the network-caused episodes of the report. Without
- * fresh data the path state is not the state now, so no run is listed as open.
+ * neutral row and is not counted. `rep` gives the network-caused episodes of the list and, per path,
+ * the end of the newest one of the whole session (review 0510 f1): a run that starts at or before
+ * it is that episode, also when the list of 100 does not hold it. Without fresh data the path state
+ * is not the state now, so no run is listed as open.
  */
-function openRuns(episodes: readonly ReportEpisode[]): { rows: HTMLElement[]; network: number } {
+function openRuns(rep: ReportResponse, episodes: readonly ReportEpisode[]): { rows: HTMLElement[]; network: number } {
   const s = state.status;
   if (!s || isStale()) return { rows: [], network: 0 };
   let network = 0;
@@ -201,6 +203,8 @@ function openRuns(episodes: readonly ReportEpisode[]): { rows: HTMLElement[]; ne
     const key = OPEN_RUN_KEY[run.origin];
     const since = new Date(run.since).getTime();
     if (episodes.some((e) => e.iface === i.name && new Date(e.end).getTime() >= since)) return [];
+    const lastEnd = rep.ifaces.find((r) => r.iface === i.name)?.network_last_end; // an older server sends none
+    if (lastEnd && new Date(lastEnd).getTime() >= since) return [];
     const isNet = run.origin === "network";
     network += Number(isNet);
     const text = t(key, { state: stateLabel(i.state)[0], t: fmtTimeShort(run.since), d: fmtDur(secsSince(run.since)) });
@@ -220,12 +224,16 @@ export function renderNowIncidents(): void {
     obs.hidden = true;
     return;
   }
-  // The server applies the one rule "counts as network-caused" (task 0401).
+  // The server applies the one rule "counts as network-caused" (task 0401) and counts the whole
+  // session, also the episodes that are not in the cut list of 100 (task 0510).
   const net = rep.episodes.filter((e) => e.network_caused);
-  const open = openRuns(net);
-  byId("now-inc-count").textContent = String(net.length + open.network);
+  const open = openRuns(rep, net);
+  const total = rep.network_episodes_total ?? net.length;
+  byId("now-inc-count").textContent = String(total + open.network);
   const rows = [...open.rows, ...net.slice(0, 5).map((e) => episodeRow(e, false, true))];
-  list.replaceChildren(...(rows.length ? rows : [el("li", { class: "empty small", text: t("now.no_incidents") })]));
+  // Review 0510 f2: network incidents only before the cut list are not "none in this session".
+  const empty = total > 0 ? t("now.no_incidents_cut", { listed: rep.episodes.length, n: total }) : t("now.no_incidents");
+  list.replaceChildren(...(rows.length ? rows : [el("li", { class: "empty small", text: empty })]));
   obs.hidden = rep.observer_incidents === 0;
   obs.textContent = tPlural("now.obs_one", "now.obs_other", rep.observer_incidents);
 }

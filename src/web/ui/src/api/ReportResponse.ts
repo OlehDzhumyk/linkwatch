@@ -33,6 +33,12 @@ episodes: Array<ReportEpisode>,
  */
 episodes_total: number, 
 /**
+ * The network-caused episodes of the whole report (`Episode::is_network_caused`, task 0510),
+ * also those not in the cut list: the Now badge counts them. Not `network_incidents`: that
+ * counts incidents (overlapping episodes of different paths).
+ */
+network_episodes_total: number, 
+/**
  * Analyzer findings, patterns and observer notes as translatable messages.
  */
 findings: Array<Msg>, patterns: Array<Msg>, observer_findings: Array<Msg>, 

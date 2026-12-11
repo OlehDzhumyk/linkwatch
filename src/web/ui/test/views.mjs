@@ -11,7 +11,7 @@ import { runSignInTests } from "./signin.mjs";
 import { runFirstRunTests } from "./first_run.mjs";
 import { checkClock } from "./clock.mjs";
 import { checkKeptFrom } from "./kept_from.mjs";
-import { checkReportTotal } from "./report_total.mjs"; // task 0507
+import { checkBrushOnCutList, checkNowTotal, checkReportTotal } from "./report_total.mjs"; // tasks 0507, 0510
 import { checkCanaryMark } from "./canary.mjs";
 import { checkCanaryLive } from "./canary_live.mjs";
 import { checkReportPaths } from "./report_paths.mjs";
@@ -544,6 +544,8 @@ export async function runViewTests(root, fail) {
   checkLittleMeasured(ui, fail);
   checkKeptFrom(ui, emptyReport, fail);
   checkReportTotal(ui, emptyReport, fail);
+  checkNowTotal(ui, liveStatus, emptyReport, fail);
+  checkBrushOnCutList(ui, emptyReport, fail);
   checkCanaryMark(ui, emptyReport, fail);
   await checkCanaryLive(ui, liveStatus, emptyReport, fail);
   checkReportPaths(ui, emptyReport, fail);
