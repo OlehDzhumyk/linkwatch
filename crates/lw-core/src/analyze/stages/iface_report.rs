@@ -303,11 +303,15 @@ mod tests {
     #[test]
     fn an_interface_without_ticks_has_zero_availability_and_all_ticks_observer_means_full() {
         let mut ifs = one_iface(0, 0);
-        assert_eq!(build(&mut ifs, &[], &params()).ifaces[0].availability_pct, 0.0);
+        let r = &build(&mut ifs, &[], &params()).ifaces[0];
+        assert_eq!(r.availability_pct, 0.0);
+        // 0509: the JSON must say 0.0, not -0.0 (the f64 sum of no items is -0.0).
+        assert_eq!(r.down_s.to_bits(), 0.0f64.to_bits(), "no episode: down_s is +0.0");
         let mut ifs = one_iface(10, 10);
         let eps = [obs(episode("eth0", IfaceRole::Ethernet, 0, 10, PathState::LanDown))];
         let r = &build(&mut ifs, &eps, &params()).ifaces[0];
         assert_eq!((r.ticks, r.availability_pct), (0, 100.0));
+        assert_eq!(r.down_s.to_bits(), 0.0f64.to_bits(), "observer episodes only: down_s is +0.0");
     }
 
     #[test]
