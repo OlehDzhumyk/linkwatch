@@ -1,6 +1,6 @@
 [package]
 name = "lw-check"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 description = "linkwatch check service: preflight of permissions, interfaces and settings before a run."
 edition.workspace = true
 license-file.workspace = true

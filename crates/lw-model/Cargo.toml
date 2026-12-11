@@ -1,6 +1,6 @@
 [package]
 name = "lw-model"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 description = "linkwatch shared types: the on-disk records, message codes and small pure helpers."
 edition.workspace = true
 license-file.workspace = true

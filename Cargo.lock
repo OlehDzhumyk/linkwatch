@@ -1146,7 +1146,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "linkwatch"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1193,7 +1193,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lw-check"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "futures",
@@ -1211,7 +1211,7 @@ dependencies = [
 
 [[package]]
 name = "lw-config"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1226,7 +1226,7 @@ dependencies = [
 
 [[package]]
 name = "lw-core"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "clap",
@@ -1239,7 +1239,7 @@ dependencies = [
 
 [[package]]
 name = "lw-live"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "lw-config",
@@ -1252,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "lw-model"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "serde",
@@ -1262,7 +1262,7 @@ dependencies = [
 
 [[package]]
 name = "lw-notify"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1276,7 +1276,7 @@ dependencies = [
 
 [[package]]
 name = "lw-router"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1298,7 +1298,7 @@ dependencies = [
 
 [[package]]
 name = "lw-run"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1326,14 +1326,14 @@ dependencies = [
 
 [[package]]
 name = "lw-security"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "lw-model",
 ]
 
 [[package]]
 name = "lw-sense"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1354,7 +1354,7 @@ dependencies = [
 
 [[package]]
 name = "lw-session"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1372,7 +1372,7 @@ dependencies = [
 
 [[package]]
 name = "lw-site"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "lw-core",
@@ -1384,7 +1384,7 @@ dependencies = [
 
 [[package]]
 name = "lw-speed"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "lw-config",
  "lw-model",
@@ -1395,7 +1395,7 @@ dependencies = [
 
 [[package]]
 name = "lw-store"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1414,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "lw-support-report"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "clap",
@@ -1430,7 +1430,7 @@ dependencies = [
 
 [[package]]
 name = "lw-tls"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "rustls",
@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "lw-web"
-version = "0.13.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "axum",
