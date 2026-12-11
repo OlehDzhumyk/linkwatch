@@ -1467,3 +1467,4 @@ EscalationView.step
 LevelResponse.escalation
 ReportResponse.episodes_total
 ReportResponse.network_episodes_total
+ReportIface.network_last_end

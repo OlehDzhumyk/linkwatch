@@ -497,6 +497,7 @@ export const EN = {
     "now.running_for": "running {d}",
     "now.read_only": "Read-only: switching needs the token.",
     "now.no_incidents": "No network incidents in this session.",
+    "now.no_incidents_cut": "No network incident in the newest {listed} episodes. Older network incidents not in the list: {n}.",
     "now.open_run": "{state} since {t} ({d}), still open",
     "now.open_run_own_load": "{state} since {t} ({d}) during our own speed test or scan: not counted as a network incident",
     "now.open_run_observer": "{state} since {t} ({d}): the observer device may cause it, not counted as a network incident",

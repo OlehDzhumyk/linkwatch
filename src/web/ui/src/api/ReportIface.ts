@@ -13,4 +13,10 @@ coverage: Coverage,
  * The measured share (whole percent, rounded down) when the path did not measure at least
  * `COVERAGE_NOTE_MIN_S` (`Coverage::needs_note`): the UI shows it next to the availability.
  */
-coverage_note_pct: number | null, };
+coverage_note_pct: number | null, 
+/**
+ * The end of the newest network-caused episode of this path in the whole report, also one
+ * not in the cut list of 100 (review 0510 f1): the Now view does not count an open run that
+ * starts at or before it again. None when the path has no network-caused episode.
+ */
+network_last_end: string | null, };
