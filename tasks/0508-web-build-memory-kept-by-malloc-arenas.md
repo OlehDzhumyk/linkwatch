@@ -1,11 +1,11 @@
 ---
 id: 0508
 title: The service keeps about 235 MB after repeated web reports (malloc arenas), near MemoryMax 256M
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/task-0508-build-thread
 ---
 
 ## Why
@@ -40,8 +40,8 @@ start. No fix in task 0244.
 
 ## Done when
 
-- [ ] The reproduction above is a test (ignored by default if slow, as `sixty_day`) and fails on base.
-- [ ] After the fix the service RSS after 24 builds stays below the named bound; the numbers go into `docs/ROADMAP.md` section 9.
+- [x] The reproduction above is a test (ignored by default if slow, as `sixty_day`) and fails on base.
+- [x] After the fix the service RSS after 24 builds stays below the named bound; the numbers go into `docs/ROADMAP.md` section 9.
 
 ## How to check
 

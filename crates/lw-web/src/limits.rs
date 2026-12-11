@@ -99,3 +99,13 @@ pub(crate) const PEER_V6_PREFIX: u32 = 64;
 /// takes is 4 KiB ([`crate::api::CONTROL_BODY_LIMIT`]): at 10 kbit/s it arrives in 3.3 s. A slow
 /// body gets 400 and its connection closes. The response (a live stream) has no such limit.
 pub(crate) const BODY_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Most resident memory (VmRSS, kB) of the test service after 24 whole-session web builds of the
+/// synthetic 5-day session (task 0508, `build_rss_after_24_whole_session_builds_stays_under_the_bound`).
+/// One build of that session adds about 7 MB to a 15 MB process. With one build thread the test
+/// ends at 17 to 18 MB; with one malloc arena per pool thread (before the fix) at 48 to 89 MB.
+/// 32 MB is room for two more builds and the runtime, and stays below every run of the defect. A
+/// real 5-day lab session costs more per build (about 40 MB, task 0244); there `MemoryMax=256M` of
+/// the unit file is the limit.
+#[cfg(test)]
+pub(crate) const BUILD_RSS_BOUND_KB: u64 = 32 * 1024;
