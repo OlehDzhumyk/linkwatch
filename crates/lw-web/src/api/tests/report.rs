@@ -511,3 +511,39 @@ fn report_episodes_carry_the_one_path_layer_of_the_core_rule() {
         assert_eq!(sent["one_path_layer"], serde_json::json!(want), "{name}");
     }
 }
+
+/// Task 0507: the report cuts the episode list at 100 and sends the total, so the UI can say
+/// "100 of 120". A list of 100 or fewer is whole, and the total is its length. The cut changes no
+/// incident count and no headline.
+#[test]
+fn a_cut_episode_list_sends_the_total_of_the_session() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = SynthSession::create(d.path(), &synth::meta("S", base()), base()).unwrap();
+    write(&mut s, 0, 200);
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+    let mut rep = analyze_session_raw(&dir).unwrap();
+    let real = rep.episodes[0].clone();
+    // (episodes in the session, rows sent, total sent)
+    for (n, rows, total) in [(55usize, 55usize, 55usize), (100, 100, 100), (101, 100, 101), (120, 100, 120)] {
+        rep.episodes = (0..n as i64)
+            .map(|i| crate::analyze::Episode {
+                start: real.start + TimeDelta::seconds(60 * i),
+                end: real.end + TimeDelta::seconds(60 * i),
+                ..real.clone()
+            })
+            .collect();
+        let incidents = (rep.network_incidents, rep.observer_incidents, rep.inconclusive_incidents, rep.load_incidents);
+        let headline = crate::verdict::headline(&rep, None).text;
+        let sent = serde_json::to_value(build_report(rep.clone(), "s".into(), Monitor::default()).response).unwrap();
+        assert_eq!(sent["episodes"].as_array().map(Vec::len), Some(rows), "{n} episodes: rows");
+        assert_eq!(sent["episodes_total"], serde_json::json!(total), "{n} episodes: total");
+        let newest = (real.start + TimeDelta::seconds(60 * (n as i64 - 1))).to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
+        assert_eq!(sent["episodes"][0]["start"], serde_json::json!(newest), "{n} episodes: the newest is first");
+        let sent_incidents =
+            ["network_incidents", "observer_incidents", "inconclusive_incidents", "load_incidents"].map(|k| sent[k].as_u64());
+        let want = [incidents.0, incidents.1, incidents.2, incidents.3].map(|v| Some(u64::from(v)));
+        assert_eq!(sent_incidents, want, "{n} episodes: the incident counts are the analysis counts");
+        assert_eq!(sent["verdict_summary"], serde_json::json!(headline), "{n} episodes: the headline");
+    }
+}
