@@ -1,6 +1,6 @@
 [package]
 name = "lw-site"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 description = "linkwatch site extension: the optional site model (buildings, units, rooms, measurement plan)."
 edition.workspace = true
 license-file.workspace = true

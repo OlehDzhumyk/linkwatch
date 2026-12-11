@@ -13,7 +13,7 @@ You need a Linux computer with systemd that stays at home: a Raspberry Pi (64-bi
 1. **Download.** Find your CPU type with `dpkg --print-architecture`. Set `V` to the newest version on [Releases](https://github.com/OlehDzhumyk/linkwatch/releases) (a version with a suffix such as `-rc.1` is a release candidate) and run:
    ```sh
    dpkg --print-architecture     # amd64 or arm64; another value: see docs/INSTALL.md §2
-   V=1.0.0-rc.1
+   V=1.0.0
    wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_$(dpkg --print-architecture).deb
    wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt && sha256sum -c --ignore-missing SHA256SUMS.txt
    ```

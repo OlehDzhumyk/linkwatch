@@ -1,6 +1,6 @@
 [package]
 name = "lw-notify"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 description = "linkwatch alerts extension: ntfy alerts with a cooldown (feature `alerts`)."
 edition.workspace = true
 license-file.workspace = true

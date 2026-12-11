@@ -4,6 +4,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
+First stable release. The code is the same as 1.0.0-rc.1, except the version.
+
 ## [1.0.0-rc.1] - 2026-12-11
 
 ### Added
