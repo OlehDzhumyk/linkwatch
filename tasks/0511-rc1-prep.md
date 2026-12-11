@@ -1,11 +1,11 @@
 ---
 id: 0511
 title: Prepare release 1.0.0-rc.1 (version, CHANGELOG, install lines, done tasks, ROADMAP)
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0133
-branch:
+branch: t3/task-0511-rc1-prep
 ---
 
 ## Why
