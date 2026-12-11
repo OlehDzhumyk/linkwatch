@@ -111,7 +111,8 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     r.availability_pct = availability::path_pct(eff_ticks, eff_bad).unwrap_or(if a.link.ticks > 0 { 100.0 } else { 0.0 });
     r.micro_drops = eps.iter().filter(|e| e.duration_s <= micro).count() as u32;
     r.episodes = eps.len() as u32 - r.micro_drops;
-    r.down_s = eps.iter().map(|e| e.duration_s).sum();
+    // A fold from +0.0, not `sum()`: the f64 sum of no items is -0.0, and the JSON shows the sign.
+    r.down_s = eps.iter().map(|e| e.duration_s).fold(0.0, |s, d| s + d);
     r.longest_s = eps.iter().map(|e| e.duration_s).fold(0.0, f64::max);
     r.gw_rtt_med = pct(&mut pooled(&a.rtt.hour_gw, 0..24), 0.5);
     r.net_rtt_med = pct(&mut pooled(&a.rtt.hour_net, 0..24), 0.5);

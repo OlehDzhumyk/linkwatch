@@ -1,11 +1,11 @@
 ---
 id: 0509
 title: A path without episodes has "down_s":-0.0 in the analyze JSON
-status: todo
+status: done
 priority: p3
 size: xs
 depends:
-branch:
+branch: t3/task-0509-down-s-zero
 ---
 
 ## Why
@@ -20,8 +20,8 @@ Synthetic reproduction: a session with one path that has no episode; `analyze --
 
 ## Done when
 
-- [ ] A path with no episode has `"down_s": 0.0`; a row in an existing report table fails on base.
-- [ ] No golden file changes, or each changed entry is named in the commit.
+- [x] A path with no episode has `"down_s": 0.0`; a row in an existing report table fails on base.
+- [x] No golden file changes, or each changed entry is named in the commit.
 
 ## How to check
 
