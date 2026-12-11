@@ -567,9 +567,9 @@ fn the_report_sends_the_network_caused_episodes_of_the_whole_session() {
     real.speedtest_active = false;
     real.finding.attribution = Attribution::Network;
     // (episodes in the session, network-caused index rule, network-caused total, in the list)
-    let net_old_and_two_of_five = |i: i64| i < 20 || (i - 20) % 5 < 2;
-    let rows: [(i64, &dyn Fn(i64) -> bool, usize, usize); 3] =
-        [(120, &net_old_and_two_of_five, 60, 40), (100, &|i| i % 2 == 0, 50, 50), (30, &|i| i < 7, 7, 7)];
+    type IsNet = fn(i64) -> bool;
+    let rows: [(i64, IsNet, usize, usize); 3] =
+        [(120, |i| i < 20 || (i - 20) % 5 < 2, 60, 40), (100, |i| i % 2 == 0, 50, 50), (30, |i| i < 7, 7, 7)];
     for (n, is_net, want, listed) in rows {
         rep.episodes = (0..n)
             .map(|i| crate::analyze::Episode {
