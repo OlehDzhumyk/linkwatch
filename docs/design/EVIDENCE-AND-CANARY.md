@@ -1,7 +1,7 @@
 # Evidence collection and the canary journey (design 0417)
 
 Status: round 3, 2026-12-08. The owner answered the questions of round 1 (section 6). Docs only.
-Task: [tasks/0417-design-evidence-and-canary.md](../../tasks/0417-design-evidence-and-canary.md).
+Task: [tasks/done/0417-design-evidence-and-canary.md](../../tasks/done/0417-design-evidence-and-canary.md).
 
 Owner frame (2026-12-08): first finish 0224 and 0414. Then focus on two things:
 (1) collect all data that can help to find where a connection fails;

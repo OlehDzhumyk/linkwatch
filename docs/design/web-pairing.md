@@ -303,7 +303,7 @@ Step 2 starts after 0440 round 2b is merged (same files). One worker (Sonnet), f
 - `src/main.rs` (`web approve`), `src/cli/mod.rs`, `src/cli/web_approve.rs` (new).
 - `docs/INSTALL.md` (section "Sign in another browser"), `CHANGELOG.md` (Unreleased),
   `docs/adr/0016-pairing-by-code-the-new-browser-shows-the-owner-approves.md`,
-  `docs/design/web-pairing.md` (status line), `tasks/0443-web-pairing.md`.
+  `docs/design/web-pairing.md` (status line), `tasks/done/0443-web-pairing.md`.
 
 Step 3 (own branch, after step 2 merges). One worker (Sonnet), full CI and UI build.
 
@@ -316,7 +316,7 @@ Step 3 (own branch, after step 2 merges). One worker (Sonnet), full CI and UI bu
 - `crates/lw-check` (guests file line), `crates/lw-support-report` (test G10 only).
 - `src/web/ui/src/measure.ts`, `locale_en.ts`, `locale_uk.ts`, `api/ControlResponse.ts`, `dist/`.
 - `docs/design/access-model.md` (§3 points to §9 here), `docs/INSTALL.md`, `CHANGELOG.md`,
-  `docs/adr/0017-guest-credentials-in-a-service-written-file.md`, `tasks/0443-web-pairing.md`.
+  `docs/adr/0017-guest-credentials-in-a-service-written-file.md`, `tasks/done/0443-web-pairing.md`.
 
 Hit every surface: CLI yes (`web approve`, step 3 `web revoke`, `web guests`); web API yes;
 live monitor no; verdicts no (no new value); strings yes (sign-in and Allow pages EN/UK in Rust,

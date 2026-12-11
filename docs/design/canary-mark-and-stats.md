@@ -1,8 +1,8 @@
 # Canary mark, statistics view and digest; removal of `CompareReport.blinds`
 
 Status: approved by the owner 2026-12-09 (every owner question: answer a, the recommended one), 2026-12-09 (spec pack 0451). Docs only.
-Specs for tasks [0428](../../tasks/0428-canary-bad-now-mark.md) (mark),
-[0429](../../tasks/0429-canary-statistics-view.md) (statistics view and digest) and one item of
+Specs for tasks [0428](../../tasks/done/0428-canary-bad-now-mark.md) (mark),
+[0429](../../tasks/done/0429-canary-statistics-view.md) (statistics view and digest) and one item of
 [0403](../../tasks/0403-arch-review-14-small-follow-ups.md) (`CompareReport.blinds`).
 Source: docs/design/EVIDENCE-AND-CANARY.md sections 3.0 and 3 (step 6), owner answers 3 and 4.
 
