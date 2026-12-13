@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Review 0223a r1 f1 (reviews/2026-12-13-0223a-claude-opus-5-5.md). In
+Review 0223a r1 f1 (reviews/2026-12-13-0223-claude-opus-5-5.md). In
 `crates/lw-sense/src/wifi/mod.rs` (`parse_station`, the TX_BITRATE and RX_BITRATE arms) a nest with a
 bad inner length returns an error with `?`. The poll then loses the whole station: signal,
 counters and the 0223a fields. Old code, not a 0223a regression. Only a corrupt message triggers it.
