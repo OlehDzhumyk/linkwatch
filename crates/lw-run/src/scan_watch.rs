@@ -23,6 +23,29 @@ impl ScanSource for wifi::ScanListener {
     }
 }
 
+/// Where our scan thread triggers a scan: nl80211 in use, a fake in tests.
+pub(crate) trait ScanTrigger {
+    fn trigger_scan(&mut self, iface: &str) -> anyhow::Result<()>;
+}
+
+impl ScanTrigger for wifi::Nl80211 {
+    fn trigger_scan(&mut self, iface: &str) -> anyhow::Result<()> {
+        wifi::Nl80211::trigger_scan(self, iface)
+    }
+}
+
+/// Our scan thread triggers a scan on `iface`: it notes the trigger at `now()` first, so the
+/// kernel's start event of the scan, which can come before the call returns, is ours (task 0220).
+pub(crate) fn trigger_own_scan(
+    watch: &ScanWatch,
+    nl: &mut impl ScanTrigger,
+    iface: &str,
+    now: impl FnOnce() -> Duration,
+) -> anyhow::Result<()> {
+    watch.own_trigger(iface, now());
+    nl.trigger_scan(iface)
+}
+
 /// The scan state that the listener, the scan thread and the tick share.
 #[derive(Clone, Default)]
 pub(crate) struct ScanWatch(Arc<Mutex<Inner>>);

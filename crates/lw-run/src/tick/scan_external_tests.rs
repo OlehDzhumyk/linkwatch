@@ -5,7 +5,7 @@
 use super::speedtest_tests::sample;
 use super::*;
 use crate::config::Classify;
-use crate::scan_watch::{ScanSource, ScanWatch, listen_once};
+use crate::scan_watch::{ScanSource, ScanTrigger, ScanWatch, listen_once, trigger_own_scan};
 use lw_sense::wifi::{ScanEdge, ScanEvent};
 use std::collections::VecDeque;
 
@@ -246,4 +246,28 @@ fn external_scans_while_the_wifi_link_is_lost_do_not_hide_the_outage() {
     w.set_up(false);
     let t = feed_wifi(&mut set, &w, 0, false, true, false);
     assert!(!t.own, "no listener: an external scan is not seen");
+}
+
+/// nl80211 as the kernel answers a trigger: the start event of the scan reaches the listener
+/// before the trigger call returns.
+struct FakeNl<'a> {
+    watch: &'a ScanWatch,
+    event_at: Duration,
+}
+
+impl ScanTrigger for FakeNl<'_> {
+    fn trigger_scan(&mut self, _iface: &str) -> anyhow::Result<()> {
+        let mut src = FakeScans(VecDeque::from([Ok(vec![start(WLO_IDX)])]));
+        listen_once(self.watch, &mut src, || self.event_at)
+    }
+}
+
+/// Review 0220-i2 r1 f4: the scan thread's trigger step notes our trigger before the kernel event.
+#[test]
+fn the_scan_thread_trigger_step_marks_its_scan_as_ours() {
+    let w = watch();
+    let mut nl = FakeNl { watch: &w, event_at: ms(40_020) };
+    trigger_own_scan(&w, &mut nl, WLO, || ms(40_000)).unwrap();
+    let (wifi, _) = tick(&w, false, ms(40_000), ms(40_900));
+    assert_eq!((wifi.scan_active, wifi.scan_external), (true, Some(false)), "our trigger step: never external");
 }
