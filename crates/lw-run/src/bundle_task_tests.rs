@@ -69,6 +69,8 @@ fn the_host_state_alerts_of_part_a_do_not_change_network_caused() {
         (HostAlertKind::AcPowerLost, Some(true)),
         (HostAlertKind::AcPowerBack, Some(true)),
         (HostAlertKind::DriverReset, Some(false)),
+        // Task 0220 r1 f1: a weak sign at the end of an AP-reboot outage must not blame the host.
+        (HostAlertKind::DriverResetSoft, Some(true)),
     ] {
         live.update(|s| {
             s.events.clear();
