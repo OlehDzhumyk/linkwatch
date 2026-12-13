@@ -1,7 +1,7 @@
 ---
 id: 0531
 title: "Statistics panel loads when the page opens, not only after a session is picked"
-status: todo
+status: done
 priority: p1
 size: s
 depends: 0522
@@ -21,10 +21,10 @@ first load comes with the session list") is not true. The panel also has no load
 
 ## Done when
 
-- [ ] The panel loads once at start (with the session list) and again every 5 minutes, like the session list; a change of session does not need to reload it (stats are of all sessions), or reloads it without waiting for other loads.
-- [ ] The panel shows a short loading line until the first answer, and the existing error state on failure.
-- [ ] A UI test (src/web/ui/test) fails when the boot sequence does not call the stats load.
-- [ ] CHANGELOG `Unreleased`; dist rebuilt.
+- [x] The panel loads once at start (with the session list) and again every 5 minutes, like the session list; a change of session does not need to reload it (stats are of all sessions), or reloads it without waiting for other loads.
+- [x] The panel shows a short loading line until the first answer, and the existing error state on failure.
+- [x] A UI test (src/web/ui/test) fails when the boot sequence does not call the stats load.
+- [x] CHANGELOG `Unreleased`; dist rebuilt.
 
 ## How to check
 
