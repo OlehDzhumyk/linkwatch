@@ -394,7 +394,7 @@ linkwatch --config /etc/linkwatch/linkwatch.toml support-report <session> --audi
 
 After step 7, leave the service running. It watches the connection each day. This section sets
 up the pushes, the "Bad now" mark, the Statistics view and the digest.
-The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with its default.
+The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with an example value.
 
 1. Set up the pushes (ntfy). Make a topic on an ntfy server, then add to
    `/etc/linkwatch/linkwatch.toml`:
@@ -408,7 +408,9 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
    ```
    Then run `sudo systemctl restart linkwatch`. A push shows no MAC address and no private
    address. Two pushes with the same key come at least `cooldown_s` (300) seconds apart.
-2. See that a push arrives. This version has no test command. The first push comes at the
+2. See that a push arrives. Run `sudo linkwatch check`. The `alerts` line says `ok` and the
+   host of your ntfy server when the settings are valid. It shows no path and no token. This
+   version has no test command. The first push comes at the
    first outage of `min_outage_s` seconds or more, or with a host alert (for example a lost
    clock sync). A wrong topic, token or port gives no push: the service logs a line instead.
    To find it, run `journalctl -u linkwatch | grep "alert delivery failed"`.
@@ -416,7 +418,7 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
    - In the web UI, open the **Now** view and press **Bad now**. You can add a note and say
      "it started N minutes ago" (0 to 60).
    - On the computer, run `sudo linkwatch mark --note "call froze" --ago 30`. Both options are
-     optional. The service accepts the mark within 5 seconds.
+     optional. `--ago` is in seconds (0 to 3600). The service accepts the mark within 5 seconds.
 
    The service keeps the data around the mark (2 minutes before, 1 minute after). The report
    says what linkwatch saw at that time. One mark per 10 seconds is possible.

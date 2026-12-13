@@ -1,11 +1,11 @@
 ---
 id: 0520
 title: "Alerts: a test push and a check line, so a person knows that ntfy works before an outage"
-status: todo
+status: blocked
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0520
 ---
 
 ## Why
