@@ -120,6 +120,10 @@ fn host_and_new_events_roundtrip() {
         throttled: false,
         clock_synced: Some(true),
         wifi_power_save: ps,
+        on_battery: Some(true),
+        power_profile: Some("low-power".into()),
+        vpn_active: Some(true),
+        vpn_default_route: Some(false),
     };
     let rec = Record::Host(h.clone());
     assert_eq!(rec.stream(), Stream::Host);
@@ -200,4 +204,21 @@ fn lan_sample_roundtrip_on_host_stream() {
     let s = serde_json::to_string(&env).unwrap();
     assert!(s.contains("\"type\":\"lan\""));
     assert_eq!(serde_json::from_str::<Envelope>(&s).unwrap(), env);
+}
+
+/// Task 0219: an old line has none of the new fields; the new alert names keep their JSON strings.
+#[test]
+fn an_old_host_line_loads_and_the_new_alert_names_are_pinned() {
+    let h: HostSample = serde_json::from_str(r#"{"cpu_pct":1.0,"throttled":false}"#).unwrap();
+    assert_eq!((h.on_battery, h.power_profile, h.vpn_active, h.vpn_default_route), (None, None, None, None));
+    assert_eq!(serde_json::to_string(&HostSample::default()).unwrap(), "{}", "an unknown value is not written");
+    for (kind, name) in [
+        (HostAlertKind::AcPowerLost, "ac_power_lost"),
+        (HostAlertKind::AcPowerBack, "ac_power_back"),
+        (HostAlertKind::VpnUp, "vpn_up"),
+        (HostAlertKind::VpnDown, "vpn_down"),
+    ] {
+        assert_eq!(serde_json::to_string(&kind).unwrap(), format!("\"{name}\""));
+        assert_eq!(kind.as_str(), name);
+    }
 }

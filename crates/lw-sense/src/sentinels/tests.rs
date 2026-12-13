@@ -285,3 +285,95 @@ fn pcie_errors_are_read_each_60_s_and_a_usb_adapter_has_none() {
     assert!(without.not_seen.iter().any(|n| n == "wlo1:pcie_errors"), "{:?}", without.not_seen);
     assert!(!without.not_seen.iter().any(|n| n.starts_with("usb0")), "does not apply: {:?}", without.not_seen);
 }
+
+/// A supply as sysfs shows it.
+fn supply(t: &Tree, name: &str, kind: &str, state: (&str, &str)) {
+    t.put(&format!("sys/class/power_supply/{name}/type"), &format!("{kind}\n"));
+    t.put(&format!("sys/class/power_supply/{name}/{}", state.0), &format!("{}\n", state.1));
+}
+
+fn on_battery(t: &Tree) -> Option<bool> {
+    crate::power::read(&t.0).on_battery
+}
+
+#[test]
+fn power_source_table() {
+    // (supplies, on_battery). A missing source is unknown, never "on mains".
+    type Row = (&'static [(&'static str, &'static str, (&'static str, &'static str))], Option<bool>);
+    let rows: [(&str, Row); 9] = [
+        (
+            "mains off, battery discharging",
+            (&[("AC", "Mains", ("online", "0")), ("BAT0", "Battery", ("status", "Discharging"))], Some(true)),
+        ),
+        ("mains on, battery charging", (&[("AC", "Mains", ("online", "1")), ("BAT0", "Battery", ("status", "Charging"))], Some(false))),
+        ("only mains, on", (&[("AC", "Mains", ("online", "1"))], Some(false))),
+        ("only mains, off", (&[("AC", "Mains", ("online", "0"))], Some(true))),
+        ("only a full battery", (&[("BAT0", "Battery", ("status", "Full"))], Some(false))),
+        (
+            "two batteries, one discharges",
+            (&[("BAT0", "Battery", ("status", "Full")), ("BAT1", "Battery", ("status", "Discharging"))], Some(true)),
+        ),
+        (
+            "two batteries, none discharges",
+            (&[("BAT0", "Battery", ("status", "Charging")), ("BAT1", "Battery", ("status", "Full"))], Some(false)),
+        ),
+        ("a battery with no status", (&[("BAT0", "Battery", ("capacity", "80"))], None)),
+        ("a USB supply only", (&[("ucsi", "USB", ("online", "0"))], None)),
+    ];
+    for (what, (supplies, want)) in rows {
+        let t = Tree::new();
+        for (name, kind, state) in supplies {
+            supply(&t, name, kind, *state);
+        }
+        assert_eq!(on_battery(&t), want, "{what}");
+    }
+}
+
+#[test]
+fn no_power_supply_directory_is_unknown_and_a_mouse_battery_is_not_the_host() {
+    let t = Tree::new();
+    assert_eq!(on_battery(&t), None, "no directory: unknown, not false");
+    supply(&t, "mouse", "Battery", ("status", "Discharging"));
+    t.put("sys/class/power_supply/mouse/scope", "Device\n");
+    assert_eq!(on_battery(&t), None, "the battery of a peripheral says nothing");
+    std::fs::create_dir_all(t.0.join("sys/class/power_supply/empty")).unwrap();
+    assert_eq!(on_battery(&t), None, "a supply that gives no type is not read as mains");
+}
+
+#[test]
+fn the_platform_profile_is_read_when_the_file_is_there() {
+    let t = Tree::new();
+    assert_eq!(crate::power::read(&t.0).profile, None);
+    t.put("sys/firmware/acpi/platform_profile", "low-power\n");
+    assert_eq!(crate::power::read(&t.0).profile.as_deref(), Some("low-power"));
+}
+
+fn vpn(t: &Tree, monitored: &[&str], egress: &'static [&'static str]) -> (Option<bool>, Option<bool>) {
+    let monitored: Vec<String> = monitored.iter().map(|m| m.to_string()).collect();
+    let r = crate::tunnel::read_with(&t.0, &monitored, &mut || Some(egress.iter().map(|e| e.to_string()).collect()));
+    (r.tunnel_up, r.default_route)
+}
+
+#[test]
+fn vpn_table() {
+    let t = Tree::new();
+    t.put("sys/class/net/wlo1/operstate", "up\n");
+    assert_eq!(vpn(&t, &["wlo1"], &["wlo1"]), (Some(false), Some(false)), "no tunnel");
+    tunnel(&t, "tailscale0");
+    assert_eq!(vpn(&t, &["wlo1"], &["tailscale0"]), (Some(true), Some(true)), "the default route uses the tunnel");
+    assert_eq!(vpn(&t, &["wlo1"], &["wlo1"]), (Some(true), Some(false)), "a split tunnel: up, not the default route");
+    let t = Tree::new();
+    tunnel(&t, "wg0");
+    assert_eq!(vpn(&t, &["wg0"], &["wg0"]), (Some(false), Some(false)), "a monitored wg0 path is a path, not a VPN");
+    assert_eq!(vpn(&t, &["wlo1"], &["wg0"]), (Some(true), Some(true)));
+}
+
+#[test]
+fn an_unreadable_vpn_state_is_unknown() {
+    let t = Tree::new();
+    let r = crate::tunnel::read_with(&t.0, &[], &mut || Some(vec![]));
+    assert_eq!((r.tunnel_up, r.default_route), (None, None), "no sys/class/net");
+    tunnel(&t, "tun0");
+    let r = crate::tunnel::read_with(&t.0, &[], &mut || None);
+    assert_eq!((r.tunnel_up, r.default_route), (Some(true), None), "up, and the kernel cannot tell the route");
+}

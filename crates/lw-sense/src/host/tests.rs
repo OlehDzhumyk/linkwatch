@@ -139,3 +139,51 @@ fn accepted_advisor_conditions_are_silent() {
     assert!(m.evaluate(sample(Some(true), Some(false))).1.is_empty());
     assert!(m.evaluate(sample(Some(false), Some(true))).1.is_empty());
 }
+
+fn power_vpn(on_battery: Option<bool>, vpn_active: Option<bool>) -> HostSample {
+    HostSample { on_battery, vpn_active, ..Default::default() }
+}
+
+/// The names of the alerts that one sample gives.
+fn names(m: &mut HostMonitor, s: HostSample) -> Vec<&'static str> {
+    m.evaluate(s).1.iter().filter_map(|e| if let EventKind::HostAlert { alert, .. } = e { Some(alert.as_str()) } else { None }).collect()
+}
+
+#[test]
+fn power_alerts_come_on_a_change_only() {
+    let mut m = HostMonitor::new();
+    assert!(names(&mut m, power_vpn(Some(false), None)).is_empty(), "the first sample: the value only");
+    assert!(names(&mut m, power_vpn(Some(false), None)).is_empty());
+    assert_eq!(names(&mut m, power_vpn(Some(true), None)), ["ac_power_lost"]);
+    assert!(names(&mut m, power_vpn(Some(true), None)).is_empty(), "no alert on each sample");
+    assert_eq!(names(&mut m, power_vpn(Some(false), None)), ["ac_power_back"]);
+    let mut first = HostMonitor::new();
+    assert!(names(&mut first, power_vpn(Some(true), None)).is_empty(), "the first sample is on battery: no alert");
+}
+
+#[test]
+fn a_read_error_gives_no_alert_and_keeps_the_last_known_value() {
+    let mut m = HostMonitor::new();
+    names(&mut m, power_vpn(Some(true), Some(true)));
+    assert!(names(&mut m, power_vpn(None, None)).is_empty(), "unknown is not a change, and not a return");
+    assert!(names(&mut m, power_vpn(Some(true), Some(true))).is_empty(), "the same as before the gap");
+    assert!(names(&mut m, power_vpn(None, None)).is_empty());
+    assert_eq!(names(&mut m, power_vpn(Some(false), Some(false))), ["ac_power_back", "vpn_down"], "a real change after the gap");
+}
+
+#[test]
+fn vpn_alerts_come_on_a_change_only() {
+    let mut m = HostMonitor::new();
+    assert!(names(&mut m, power_vpn(None, Some(false))).is_empty());
+    assert_eq!(names(&mut m, power_vpn(None, Some(true))), ["vpn_up"]);
+    assert!(names(&mut m, power_vpn(None, Some(true))).is_empty());
+    assert_eq!(names(&mut m, power_vpn(None, Some(false))), ["vpn_down"]);
+}
+
+#[test]
+fn a_sample_without_the_new_fields_gives_no_alert() {
+    let mut m = HostMonitor::new();
+    for _ in 0..3 {
+        assert!(names(&mut m, HostSample::default()).is_empty());
+    }
+}

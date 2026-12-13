@@ -302,6 +302,8 @@ pub struct HostMonitor {
     /// Wi-Fi power-save, per interface.
     ps_latch: HashMap<String, Latch>,
     clock_latch: Latch,
+    /// The power source and the VPN state of the sample before.
+    edges: edges::Edges,
     /// Advisor risk codes the user accepted: their events are never emitted.
     accept: Vec<String>,
 }
@@ -424,6 +426,7 @@ impl HostMonitor {
             }
         }
 
+        events.extend(self.edges.update(&sample));
         (sample, events)
     }
 }
@@ -431,5 +434,6 @@ impl HostMonitor {
 #[cfg(test)]
 mod tests;
 
+mod edges;
 mod mem_total;
 pub use mem_total::{mem_total_bytes, parse_mem_total};

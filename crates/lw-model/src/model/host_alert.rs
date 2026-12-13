@@ -16,6 +16,14 @@ pub enum HostAlertKind {
     ThermalThrottle,
     /// The clock lost NTP synchronization during the run.
     ClockUnsynced,
+    /// The host went from mains power to its battery (task 0219).
+    AcPowerLost,
+    /// The host is on mains power again.
+    AcPowerBack,
+    /// A VPN or tunnel interface came up.
+    VpnUp,
+    /// The VPN or tunnel interface is gone.
+    VpnDown,
     /// Any alert name this version does not know (for example from a newer version).
     #[serde(other)]
     Other,
@@ -54,6 +62,10 @@ impl HostAlertKind {
             Self::Undervoltage => "undervoltage",
             Self::ThermalThrottle => "thermal_throttle",
             Self::ClockUnsynced => "clock_unsynced",
+            Self::AcPowerLost => "ac_power_lost",
+            Self::AcPowerBack => "ac_power_back",
+            Self::VpnUp => "vpn_up",
+            Self::VpnDown => "vpn_down",
             Self::Other => "other",
         }
     }
