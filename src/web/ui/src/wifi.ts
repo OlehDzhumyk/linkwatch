@@ -4,7 +4,7 @@
 import type { ScanBss } from "./api/ScanBss.js";
 import { fetchScan } from "./client.js";
 import { byId, el, patch } from "./dom.js";
-import { type BssMeta, type ClassifiedBss, band, classifyBss, fmtDur, freqToChannel, sigPct, stateLabel } from "./format.js";
+import { type BssMeta, type ClassifiedBss, band, classifyBss, fmtDur, freqToChannel, missingNow, sigPct, stateLabel } from "./format.js";
 import { maskedMac } from "./mac.js";
 import { renderSite } from "./site.js";
 import { bssidCell, renderSpectrum } from "./spectrum.js";
@@ -13,6 +13,10 @@ import { t } from "./i18n.js";
 import { tip } from "./tips.js";
 import { busyTone, sigTone } from "./status.js";
 import { kv } from "./ui.js";
+
+/** "in the last scan", or the age of the last sighting of a network that the last scan lacks. */
+const seenText = (c: ClassifiedBss): string =>
+  missingNow(c) ? t("wifi.seen_ago", { age: fmtDur(c.sight?.age_s) }) : t("wifi.seen_now");
 
 const groupOrder = (m: BssMeta): number => (m.group === "ours" ? 0 : m.group === "interfering" ? 1 : 2);
 
@@ -27,7 +31,7 @@ export function renderScan(): void {
     return;
   }
 
-  let totalBss = 0, routerBss = 0, coCh = 0, adjCh = 0, sameSsidOther = 0;
+  let totalBss = 0, missing = 0, routerBss = 0, coCh = 0, adjCh = 0, sameSsidOther = 0;
   const allForSpec: ClassifiedBss[] = [];
   const chunks: HTMLElement[] = [];
   for (const iface of ifaces) {
@@ -35,9 +39,14 @@ export function renderScan(): void {
     if (!s) continue;
     const rep = s.report;
     const oursCh = s.our_channel ?? freqToChannel(s.our_freq_mhz);
-    const classified: ClassifiedBss[] = rep.bss.map((b) => ({ b, meta: classifyBss(b, s) }));
+    const classified: ClassifiedBss[] = rep.bss.map((b, i) => ({ b, meta: classifyBss(b, s), sight: s.sightings[i] }));
     totalBss += classified.length;
     for (const c of classified) {
+      // A network that the last scan lacks is not counted as here now.
+      if (missingNow(c)) {
+        missing += 1;
+        continue;
+      }
       const id = c.meta.id;
       if (id === "connected" || id === "same_router_band" || id === "same_router_vap") routerBss += 1;
       else if (id === "same_ssid_other") sameSsidOther += 1;
@@ -62,7 +71,7 @@ export function renderScan(): void {
       return (b.b.signal_dbm ?? -200) - (a.b.signal_dbm ?? -200);
     });
 
-    const otherSameCh = classified.filter(({ meta }) => oursCh && meta.ch === oursCh && meta.id !== "connected").length;
+    const otherSameCh = classified.filter((c) => oursCh && c.meta.ch === oursCh && c.meta.id !== "connected" && !missingNow(c)).length;
     chunks.push(el("div", { class: "scan-head" },
       iface + (s.our_ssid ? " (" + s.our_ssid + ")" : "") +
       " · " + t("wifi.showing", { a: filtered.length, b: classified.length }) +
@@ -82,9 +91,10 @@ export function renderScan(): void {
       return el("td", { title: b.pmf ? "PMF: " + b.pmf : null }, ...children);
     };
 
-    const rows = filtered.map(({ b, meta }) => {
+    const rows = filtered.map((c) => {
+      const { b, meta } = c;
       const sig = b.signal_dbm;
-      return el("tr", { class: meta.rowCls || null },
+      return el("tr", { class: [meta.rowCls, missingNow(c) ? "muted" : ""].filter(Boolean).join(" ") || null },
         el("td", { text: b.ssid || t("wifi.hidden") }),
         el("td", null, el("span", { class: "pill small " + meta.cls, text: meta.label })),
         el("td", { class: "num", text: meta.ch ?? "?" }),
@@ -97,9 +107,10 @@ export function renderScan(): void {
                 el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }),
                 el("span", { text: Math.round(sig) + " dBm" }))
             : "–"),
-        el("td", { class: "mono small" }, bssidCell(b.bssid)));
+        el("td", { class: "mono small" }, bssidCell(b.bssid)),
+        el("td", { class: "small", text: seenText(c) }));
     });
-    if (!rows.length) rows.push(el("tr", null, el("td", { colspan: 8, class: "empty", text: t("wifi.empty") })));
+    if (!rows.length) rows.push(el("tr", null, el("td", { colspan: 9, class: "empty", text: t("wifi.empty") })));
     chunks.push(el("div", { class: "scroll" },
       el("table", null,
         el("thead", null, el("tr", null,
@@ -110,7 +121,8 @@ export function renderScan(): void {
           el("th", { text: t("wifi.th_band") }),
           el("th", null, t("wifi.th_sec") + " ", tip("wifi_sec")),
           el("th", { class: "num", text: t("wifi.th_sig") }),
-          el("th", { text: t("wifi.th_bssid") }))),
+          el("th", { text: t("wifi.th_bssid") }),
+          el("th", { text: t("wifi.th_seen") }))),
         el("tbody", null, ...rows))));
   }
 
@@ -121,6 +133,7 @@ export function renderScan(): void {
   if (sameSsidOther) chips.push(el("span", { class: "host-chip warn", text: t("wifi.chip_same_ssid", { n: sameSsidOther }) }));
   chips.push(el("span", { class: "host-chip " + (coCh ? "bad" : "ok"), text: t("wifi.chip_cochannel", { n: coCh }) }));
   if (adjCh) chips.push(el("span", { class: "host-chip warn", text: t("wifi.chip_adjacent", { n: adjCh }) }));
+  if (missing) chips.push(el("span", { class: "host-chip", text: t("wifi.chip_gone", { n: missing }) }));
   sumBox.replaceChildren(...chips);
   renderSpectrum(allForSpec);
   patch(box, ...chunks);
