@@ -99,7 +99,7 @@ export const UK: Record<MsgKey, string> = {
   "wifi.th_sec": "Безпека",
   "wifi.th_sig": "Сигнал",
   "wifi.th_bssid": "BSSID",
-  "wifi.th_seen": "Востаннє видно",
+  "wifi.th_seen": "Востаннє бачили",
   "wifi.empty": "Немає мереж за цим фільтром.",
 
   "sys.advice": "Рекомендації",
