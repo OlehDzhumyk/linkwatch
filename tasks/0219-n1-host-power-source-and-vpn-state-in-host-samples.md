@@ -27,7 +27,7 @@ H12 (power cable out) and M7 (VPN) are not built. M7 is "not implemented: no VPN
      move it to `lw-sense` so one rule serves both.
    - Code: new files `crates/lw-sense/src/power.rs` and `crates/lw-sense/src/tunnel.rs` (parser plus
      one read function each). `HostMonitor::sample` fills new optional fields
-     `HostSample.on_battery`, `power_profile`, `vpn_active`, `vpn_default_route`, and emits
+     `HostSample.on_battery`, `power_profile`, `tunnel_up` (renamed from `vpn_active`, round 3), `vpn_default_route`, and emits
      `HostAlert` `ac_power_lost` / `ac_power_back` / `vpn_up` / `vpn_down` on a change only.
      `crates/lw-sense/src/host.rs` is in the size baseline (605 lines): put no new logic there.
    - Core rule (`crates/lw-core/src/analyze/attribution/`): new weak suspect `PowerChange`, scope all
@@ -88,4 +88,4 @@ Part a (collect) is built in `t3/task-0219-r2`. Open: part b, the analyzer wave.
 - Boxes 3 to 6 above: suspect `PowerChange`, blind M7, Observer Trust reasons, every surface (evidence and trust `Msg` codes, advice, Markdown, support pack, locale files, `dist`).
 - Surfaces of the four new alert names: `host_alert_uk` in `crates/lw-support-report/src/i18n/catalog.rs` has no Ukrainian text for them (it returns None). The generic readers of `HostAlert` (canary health reason `host_alert`, the context note `c_host`, marks, bundle) now also see them.
 - `docs/INCIDENT-ATTRIBUTION.md` section 10 M7: still "not implemented".
-- Decision of part a: the alerts `vpn_up` / `vpn_down` follow `vpn_active` (a tunnel is up); the default route is in the detail text and in `vpn_default_route`.
+- Decision of part a: the alerts `vpn_up` / `vpn_down` follow `tunnel_up` (a tunnel is up); the default route is in the detail text and in `vpn_default_route`.

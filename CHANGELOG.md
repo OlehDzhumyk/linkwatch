@@ -10,7 +10,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Added
 
-- **Host power source, power profile and VPN state in the host samples (task 0219, part a: collect only):** a `HostSample` has the optional fields `on_battery` (a Mains supply is off, or a battery discharges; missing source: unknown, never "on mains"), `power_profile` (`/sys/firmware/acpi/platform_profile`), `vpn_active` (a tunnel interface is up) and `vpn_default_route` (the kernel sends the internet through it). The rules are the ones of the run counters (`sentinels::supplies`, `sentinels::vpn_state`), with no second rule; a monitored `wg0` path is not a VPN. The host alerts `ac_power_lost`, `ac_power_back`, `vpn_up` and `vpn_down` come on a change between two known values only. Old sessions load unchanged. The analysis (suspect `PowerChange`, blind M7, Observer Trust reasons) is part b.
+- **Host power source, power profile and VPN state in the host samples (task 0219, part a: collect only):** a `HostSample` has the optional fields `on_battery` (a Mains supply is off, or a battery discharges; missing source: unknown, never "on mains"), `power_profile` (`/sys/firmware/acpi/platform_profile`), `tunnel_up` (a tunnel interface is up) and `vpn_default_route` (the kernel sends the internet through it). The rules are the ones of the run counters (`sentinels::supplies`, `sentinels::vpn_state`), with no second rule; a monitored `wg0` path is not a VPN. The host alerts `ac_power_lost`, `ac_power_back`, `vpn_up` and `vpn_down` come on a change between two known values only. Old sessions load unchanged. The analysis (suspect `PowerChange`, blind M7, Observer Trust reasons) is part b.
 
 ## [1.0.0] - 2026-12-11
 

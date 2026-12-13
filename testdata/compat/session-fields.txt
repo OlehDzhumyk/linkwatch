@@ -203,7 +203,7 @@ host.power_profile
 host.rpi_throttled
 host.temp_c
 host.throttled
-host.vpn_active
+host.tunnel_up
 host.vpn_default_route
 host.wifi_power_save{}
 lan

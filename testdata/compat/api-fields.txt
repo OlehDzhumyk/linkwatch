@@ -422,7 +422,7 @@ HostSample.power_profile
 HostSample.rpi_throttled
 HostSample.temp_c
 HostSample.throttled
-HostSample.vpn_active
+HostSample.tunnel_up
 HostSample.vpn_default_route
 HostSample.wifi_power_save
 HostSample.wifi_power_save{}

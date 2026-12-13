@@ -146,7 +146,7 @@ fn host_and_new_events_roundtrip() {
         wifi_power_save: ps,
         on_battery: Some(true),
         power_profile: Some("low-power".into()),
-        vpn_active: Some(true),
+        tunnel_up: Some(true),
         vpn_default_route: Some(false),
     };
     let rec = Record::Host(h.clone());
@@ -234,7 +234,7 @@ fn lan_sample_roundtrip_on_host_stream() {
 #[test]
 fn an_old_host_line_loads_and_the_new_alert_names_are_pinned() {
     let h: HostSample = serde_json::from_str(r#"{"cpu_pct":1.0,"throttled":false}"#).unwrap();
-    assert_eq!((h.on_battery, h.power_profile, h.vpn_active, h.vpn_default_route), (None, None, None, None));
+    assert_eq!((h.on_battery, h.power_profile, h.tunnel_up, h.vpn_default_route), (None, None, None, None));
     assert_eq!(serde_json::to_string(&HostSample::default()).unwrap(), "{}", "an unknown value is not written");
     for (kind, name) in [
         (HostAlertKind::AcPowerLost, "ac_power_lost"),

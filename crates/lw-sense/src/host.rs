@@ -364,7 +364,7 @@ impl HostMonitor {
             wifi_power_save,
             on_battery: power.on_battery,
             power_profile: power.profile,
-            vpn_active: vpn.tunnel_up,
+            tunnel_up: vpn.tunnel_up,
             vpn_default_route: vpn.default_route,
         })
     }

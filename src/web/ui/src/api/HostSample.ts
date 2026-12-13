@@ -15,9 +15,10 @@ on_battery?: boolean,
  */
 power_profile?: string, 
 /**
- * A VPN or tunnel interface is up (not a monitored one). None: unknown.
+ * A VPN or tunnel interface is up (not a monitored one). None: unknown. The same meaning as
+ * `HostCounters::tunnel_up`; `vpn_default_route` is what `HostCounters::vpn_active` means.
  */
-vpn_active?: boolean, 
+tunnel_up?: boolean, 
 /**
  * The kernel sends internet traffic through such a tunnel. None: unknown.
  */

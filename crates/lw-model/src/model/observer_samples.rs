@@ -36,9 +36,10 @@ pub struct HostSample {
     /// The ACPI platform profile (`low-power`, `balanced`, `performance`). None: the file is not there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power_profile: Option<String>,
-    /// A VPN or tunnel interface is up (not a monitored one). None: unknown.
+    /// A VPN or tunnel interface is up (not a monitored one). None: unknown. The same meaning as
+    /// `HostCounters::tunnel_up`; `vpn_default_route` is what `HostCounters::vpn_active` means.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub vpn_active: Option<bool>,
+    pub tunnel_up: Option<bool>,
     /// The kernel sends internet traffic through such a tunnel. None: unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vpn_default_route: Option<bool>,

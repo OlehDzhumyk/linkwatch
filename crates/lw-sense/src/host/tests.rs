@@ -140,8 +140,8 @@ fn accepted_advisor_conditions_are_silent() {
     assert!(m.evaluate(sample(Some(false), Some(true))).1.is_empty());
 }
 
-fn power_vpn(on_battery: Option<bool>, vpn_active: Option<bool>) -> HostSample {
-    HostSample { on_battery, vpn_active, ..Default::default() }
+fn power_vpn(on_battery: Option<bool>, tunnel_up: Option<bool>) -> HostSample {
+    HostSample { on_battery, tunnel_up, ..Default::default() }
 }
 
 /// The names of the alerts that one sample gives.

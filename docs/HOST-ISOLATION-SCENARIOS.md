@@ -75,7 +75,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **Signals:**
   - Inspect routing tables / active virtual interfaces (`tun*`, `wg*`, `tailscale*`, `ppp*`, `utun*`) + check `SO_BINDTODEVICE` / source-IP egress vs `ip route get 1.1.1.1`.
 - **Mapping:** `check --deep` flags active tunnel interfaces with clear warning; downgrade `ReadinessLevel` for `Isp` tickets if probes traverse a VPN.
-- **Run state:** `HostSample.vpn_active` and `vpn_default_route`, and the alerts `vpn_up` / `vpn_down`, are recorded (task 0219 part a, the same rule as `check`). The blind M7 is **future** (part b).
+- **Run state:** `HostSample.tunnel_up` and `vpn_default_route`, and the alerts `vpn_up` / `vpn_down`, are recorded (task 0219 part a, the same rule as `check`). The blind M7 is **future** (part b).
 
 ### H8. Per-Interface `rp_filter` / ARP Flux Asymmetry on Dual-Path Probes
 - **What happens:** `/proc/sys/net/ipv4/conf/all/rp_filter` is `2`, but `/proc/sys/net/ipv4/conf/wlo1/rp_filter` is `1` (Linux uses `max(all, dev)`!). Reverse-path filtering silently drops replies on the secondary Wi-Fi interface when both share a subnet.

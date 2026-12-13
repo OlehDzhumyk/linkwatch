@@ -160,7 +160,7 @@ fn host() -> HostSample {
         wifi_power_save: [(text(), true)].into(),
         on_battery: Some(true),
         power_profile: Some(text()),
-        vpn_active: Some(true),
+        tunnel_up: Some(true),
         vpn_default_route: Some(true),
     }
 }

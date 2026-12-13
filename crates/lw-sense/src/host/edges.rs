@@ -8,7 +8,7 @@ use crate::model::{EventKind, HostAlertKind, HostSample};
 #[derive(Debug, Default)]
 pub(super) struct Edges {
     on_battery: Option<bool>,
-    vpn_active: Option<bool>,
+    tunnel_up: Option<bool>,
 }
 
 /// Remembers `now`; true when it differs from the last known value.
@@ -31,7 +31,7 @@ impl Edges {
             };
             out.push(EventKind::host_alert(alert, detail, None));
         }
-        if let Some(now) = changed(&mut self.vpn_active, sample.vpn_active) {
+        if let Some(now) = changed(&mut self.tunnel_up, sample.tunnel_up) {
             let route = if sample.vpn_default_route == Some(true) { "the default route uses it" } else { "not the default route" };
             let (alert, detail) = if now {
                 (HostAlertKind::VpnUp, format!("a VPN or tunnel interface is up ({route})"))
