@@ -56,7 +56,12 @@ Choice: `zbus = { version = "6.6.0", default-features = false, features = ["toki
   a `zbus::Message`.
 - Other crate: `rustbus` 0.19 (pure Rust, synchronous, fewer releases). Not chosen: a blocking
   thread per connection and less maintenance.
-- Permission: the system bus lets any local user receive the signals and read the properties of
-  NetworkManager, wpa_supplicant, iwd and systemd-networkd (their bus policies allow `Get` and
-  signal receive for all). No reason to gate the source by evidence level: it is event driven, one
-  connection, and a few `Get` calls per device.
+- Permission (bus policy files of the distributions, not checked on a host here): NetworkManager
+  and systemd-networkd let any local user receive their signals and call `Properties.Get`.
+  wpa_supplicant and iwd allow this only to root and a group (`netdev` on Debian, `wheel` on
+  some others); the unit (`User=linkwatch`) is in neither. Then their calls fail with
+  `AccessDenied` and the reader stores `not_seen` with `why: permission` for that source; it does
+  not stop the other sources. A unit or group change is the owner's (not in this task). The unit
+  allows `AF_UNIX`, so the bus socket is not blocked.
+- Gate: none. No evidence level gives the `netdev` group, so a gate would not add a source. The
+  reader is event driven: one connection, and a few `Get` calls for each new device.
