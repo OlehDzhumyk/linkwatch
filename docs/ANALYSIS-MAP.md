@@ -313,5 +313,12 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   too (`HostAndNetwork`). Example: `wlo1` reset at the start, `wlo1` and `eth0` both `lan_down`
   for 40 s. Report: `HostAndNetwork` 39/1. Live: the `wlo1` run is `observer`; the `eth0` run is
   still `network`, so the Now view counts the failure.
+- **D19. The reason of an IPv4 tick that was not measured is not kept (known limit, review 0500 r1 f3).**
+  A tick whose IPv4 probes all failed on the host (`fd_limit`, `permission`, ...;
+  `lw-run/src/tick/local_error.rs:drop_local`) is recorded as `unknown` with no probe result, so
+  the analyzer cannot say later that the measuring host failed. IPv6 has an observer note for this
+  (ADR 0012 rule 7); IPv4 has none. A count field in `Sample` (`lw-model/src/model.rs`) or a new
+  host alert kind would keep it; both reach the frozen analyzer, so they need an owner decision.
+  The time is never counted as OK and never blamed on a layer.
 
-Count: 18 items.
+Count: 19 items.
