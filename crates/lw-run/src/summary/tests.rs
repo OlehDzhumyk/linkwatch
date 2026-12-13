@@ -58,6 +58,7 @@ fn sample(iface: &str, role: IfaceRole, p: Probe, at: DateTime<Utc>) -> Sample {
         speedtest_active: false,
         overrun: false,
         scan_active: false,
+        scan_external: None,
         t: Some(at),
         freq_mhz: None,
         dns_class: None,

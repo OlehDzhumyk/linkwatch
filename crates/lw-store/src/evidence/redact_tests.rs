@@ -87,6 +87,7 @@ pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample
         speedtest_active: false,
         overrun: false,
         scan_active: false,
+        scan_external: None,
         t: Some(ts),
         freq_mhz: Some(5180),
         pkt_delta: None,

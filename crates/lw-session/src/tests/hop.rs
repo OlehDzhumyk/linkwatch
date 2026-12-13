@@ -36,6 +36,7 @@ pub(super) fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, sta
         state,
         speedtest_active: false,
         scan_active: false,
+        scan_external: None,
         overrun: false,
         t: Some(at(sec)),
         freq_mhz: None,

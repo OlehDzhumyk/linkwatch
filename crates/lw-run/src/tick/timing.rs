@@ -189,6 +189,7 @@ mod tests {
             speedtest_active: false,
             overrun,
             scan_active: false,
+            scan_external: None,
             t: None,
             freq_mhz: None,
             dns_class: None,

@@ -180,10 +180,14 @@ pub struct Sample {
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub overrun: bool,
-    /// The monitor's own Wi-Fi scan (off-channel) was running during this tick.
+    /// A Wi-Fi scan (off-channel) ran on this interface in this tick: ours, or (task 0220) another program's.
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub scan_active: bool,
+    /// Task 0220 (H6): `Some(true)` another program scanned this Wi-Fi interface in this tick;
+    /// `Some(false)` none or only ours; `None` unknown (no listener, cable, older session).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_external: Option<bool>,
     /// Wall-clock time of the tick start (when the probes were sent). The envelope `ts` is the
     /// time the record was written, which is later by up to the probe timeout.
     #[serde(default, skip_serializing_if = "Option::is_none")]

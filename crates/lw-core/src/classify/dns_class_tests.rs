@@ -37,6 +37,7 @@ fn sample(class: Option<DnsClass>, ok: bool) -> Sample {
         speedtest_active: false,
         overrun: false,
         scan_active: false,
+        scan_external: None,
         t: None,
         freq_mhz: None,
         dns_class: class,

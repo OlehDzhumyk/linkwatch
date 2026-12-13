@@ -142,6 +142,7 @@ mod tests {
                 state: PathState::Ok,
                 speedtest_active: false,
                 scan_active: false,
+                scan_external: None,
                 overrun: self.late,
                 t: None,
                 freq_mhz: None,

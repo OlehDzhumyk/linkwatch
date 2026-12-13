@@ -13,6 +13,7 @@ mod ifaces;
 mod lease_task;
 mod next_start;
 mod observer;
+mod scan_watch;
 mod session_choice;
 mod session_run;
 mod speedtest_flag;
@@ -93,6 +94,8 @@ struct Ctx {
     speedtest: speedtest_flag::SpeedTestFlag,
     /// Interfaces currently running an active (off-channel) Wi-Fi scan.
     scanning_ifaces: Arc<Mutex<HashSet<String>>>,
+    /// Every Wi-Fi scan on the host, also by another program (task 0220, H6).
+    scans: scan_watch::ScanWatch,
     last_tick_mono: Arc<AtomicU64>,
     shutdown: watch::Receiver<bool>,
     started_mono: u64,

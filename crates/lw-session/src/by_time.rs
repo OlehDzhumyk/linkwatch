@@ -58,6 +58,7 @@ mod tests {
             state: crate::model::PathState::Ok,
             speedtest_active: false,
             scan_active: false,
+            scan_external: None,
             overrun: false,
             t: Some(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap()),
             freq_mhz: None,

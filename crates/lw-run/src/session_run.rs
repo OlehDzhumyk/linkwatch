@@ -75,6 +75,7 @@ pub(crate) async fn run_session(
         isp_hop: Arc::new(RwLock::new(tick::IspHop::new(cfg.targets.isp_hop.and_then(as_v4)))),
         speedtest: Default::default(),
         scanning_ifaces: Arc::new(Mutex::new(HashSet::new())),
+        scans: Default::default(),
         last_tick_mono: Arc::new(AtomicU64::new(clock::mono_ns())),
         shutdown: stop_rx_tasks,
         started_mono: clock::mono_ns(),
@@ -295,6 +296,8 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
             tasks.spawn(supervise("wifi_scan", ctx.clone(), wifi_scan_loop));
         }
         tasks.spawn(supervise("wifi_events", ctx.clone(), wifi_events_loop));
+        // Also with `scan_s = 0`: the scans of other programs (task 0220, H6).
+        tasks.spawn(supervise("scan_events", ctx.clone(), scan_watch::scan_events_loop));
     }
     if cfg.intervals.host_s > 0 {
         tasks.spawn(supervise("host", ctx.clone(), host_loop));

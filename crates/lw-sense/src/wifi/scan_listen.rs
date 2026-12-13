@@ -84,11 +84,21 @@ struct OpenScan {
     external: bool,
 }
 
-/// Open scans per interface index, and the time of our own last trigger per index.
+/// A scan that ended: a tick that ran while it was open is marked, also after the end.
+#[derive(Debug, Clone, Copy)]
+struct ClosedScan {
+    since: Duration,
+    end: Duration,
+    external: bool,
+}
+
+/// Open scans per interface index, the last ended scan per index, and the time of our own last
+/// trigger per index.
 #[derive(Debug, Default)]
 pub struct ScanTracker {
     own: HashMap<u32, Duration>,
     open: HashMap<u32, OpenScan>,
+    closed: HashMap<u32, ClosedScan>,
 }
 
 impl ScanTracker {
@@ -106,7 +116,9 @@ impl ScanTracker {
                 self.open.insert(ev.ifindex, OpenScan { since: at, external });
             }
             ScanEdge::End => {
-                self.open.remove(&ev.ifindex);
+                if let Some(o) = self.open.remove(&ev.ifindex).filter(|o| at.saturating_sub(o.since) <= limits::EXTERNAL_SCAN_MAX_S) {
+                    self.closed.insert(ev.ifindex, ClosedScan { since: o.since, end: at, external: o.external });
+                }
             }
         }
     }
@@ -119,6 +131,22 @@ impl ScanTracker {
             self.open.remove(&ifindex);
         }
         open.map(|o| o.external)
+    }
+
+    /// The scans on `ifindex` in the time `from..=to` (one tick): `None` when none was open in
+    /// it, else `Some(external)`, true when any of them was external. A scan that ended in the
+    /// tick counts; an open scan counts up to [`limits::EXTERNAL_SCAN_MAX_S`] after its start.
+    pub fn during(&mut self, ifindex: u32, from: Duration, to: Duration) -> Option<bool> {
+        let cap = limits::EXTERNAL_SCAN_MAX_S;
+        let open = self.open.get(&ifindex).copied().filter(|o| o.since <= to && o.since + cap >= from);
+        if self.open.get(&ifindex).is_some_and(|o| o.since + cap < from) {
+            self.open.remove(&ifindex);
+        }
+        let closed = self.closed.get(&ifindex).copied().filter(|c| c.since <= to && c.end >= from);
+        match (open, closed) {
+            (None, None) => None,
+            (o, c) => Some(o.is_some_and(|o| o.external) || c.is_some_and(|c| c.external)),
+        }
     }
 
     fn open_at(&self, ifindex: u32, now: Duration) -> Option<OpenScan> {

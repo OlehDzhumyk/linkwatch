@@ -41,6 +41,7 @@ fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
         speedtest_active: false,
         overrun: false,
         scan_active: false,
+        scan_external: None,
         t: None,
         freq_mhz: None,
         dns_class: None,

@@ -35,6 +35,7 @@ pub(super) fn sample(iface: &str, role: IfaceRole, net: bool) -> Sample {
         speedtest_active: false,
         overrun: false,
         scan_active: false,
+        scan_external: None,
         t: None,
         freq_mhz: None,
         dns_class: None,
@@ -61,8 +62,15 @@ fn record(dir: &std::path::Path, speedtest: Option<&str>) -> Vec<bool> {
     for i in 0..120i64 {
         let at = t0 + chrono::Duration::seconds(i);
         let speedtest_iface = speedtest.filter(|_| (30..60).contains(&i)).map(str::to_string);
-        let facts =
-            TickFacts { at, period: Duration::from_secs(1), overrun: false, host_late: false, speedtest_iface, scanning: HashSet::new() };
+        let facts = TickFacts {
+            at,
+            period: Duration::from_secs(1),
+            overrun: false,
+            host_late: false,
+            speedtest_iface,
+            scanning: HashSet::new(),
+            scans: Default::default(),
+        };
         set.begin_tick();
         for (name, role) in paths {
             let mut s = sample(name, role, !(name == "eth0" && ETH_DOWN.contains(&i)));

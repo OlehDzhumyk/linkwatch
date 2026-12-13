@@ -78,6 +78,7 @@ fn sample() -> Sample {
         speedtest_active: true,
         overrun: true,
         scan_active: true,
+        scan_external: Some(true),
         t: Some(at()),
         freq_mhz: Some(5180),
         dns_class: Some(DnsClass::Router),
