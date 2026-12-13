@@ -64,7 +64,7 @@ fn a_title_is_words_with_the_code_in_brackets_in_the_alert_language() {
     }
 }
 
-/// The body is words too, and the Ukrainian text has no Russian letter. The text names the interface.
+/// The body is words too, and the Ukrainian text has no Russian-only letter. The text names the interface.
 #[test]
 fn a_body_is_words_in_the_alert_language_and_the_ukrainian_is_not_russian() {
     let evs = [clock_start(), clock_cleared(), power_save_start("wlan9"), power_save_cleared("wlan9")];
@@ -72,7 +72,7 @@ fn a_body_is_words_in_the_alert_language_and_the_ukrainian_is_not_russian() {
         let uk = host_push::pushes(std::slice::from_ref(ev), Lang::Uk, &mut host_push::Told::default()).remove(0);
         let en = host_push::pushes(std::slice::from_ref(ev), Lang::En, &mut host_push::Told::default()).remove(0);
         assert!(uk.body.chars().any(|c| ('а'..='я').contains(&c)), "{}", uk.body);
-        assert!(!format!("{}{}", uk.title, uk.body).contains(['ы', 'э', 'ъ', 'ё']), "Russian letter in {uk:?}");
+        assert!(!format!("{}{}", uk.title, uk.body).contains(['\u{44b}', '\u{44d}', '\u{44a}', '\u{451}']), "Russian letter in {uk:?}");
         assert!(en.body.is_ascii() && !en.body.contains("power_save"), "an English body without the raw code: {}", en.body);
         assert_ne!(uk.body, en.body);
     }
