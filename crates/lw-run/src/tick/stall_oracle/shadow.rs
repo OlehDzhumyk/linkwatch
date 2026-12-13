@@ -50,6 +50,9 @@ impl Debounce {
             return;
         }
         let good = |s| matches!(s, PathState::Ok | PathState::Degraded);
+        // `Debounce::is_recovery` asks `!good(current)`: it also counts a recovery out of `Unknown`
+        // in mid-run. This copy leaves `Unknown` at once (below), so `is_bad(current)` is the same
+        // test on its words (task 0505 r1 f4).
         let count = match self.candidate {
             Some((s, c)) if s == inst || (classify::is_bad(self.current) && good(s) && good(inst)) => c + 1,
             _ => 1,

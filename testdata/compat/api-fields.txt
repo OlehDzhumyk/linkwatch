@@ -1201,19 +1201,28 @@ WallView.thickness_cm
 WallView.to
 WifiStation
 WifiStation.beacon_loss
+WifiStation.beacon_rx
 WifiStation.bssid
+WifiStation.chain_signal_dbm
 WifiStation.channel
 WifiStation.connected
 WifiStation.connected_s
+WifiStation.expected_tput_mbps
+WifiStation.fcs_errors
 WifiStation.freq_mhz
 WifiStation.iface
+WifiStation.inactive_ms
 WifiStation.power_save
 WifiStation.rx_bitrate_mbps
+WifiStation.rx_drop_misc
 WifiStation.signal_avg_dbm
 WifiStation.signal_dbm
 WifiStation.ssid
 WifiStation.tx_bitrate_mbps
 WifiStation.tx_failed
+WifiStation.tx_mcs
+WifiStation.tx_nss
+WifiStation.tx_rate_width_mhz
 WifiStation.tx_retries
 WifiStation.width_mhz
 EventKind(kind="rtnl") & RtnlEvent
@@ -1483,6 +1492,58 @@ LevelResponse.escalation
 ReportResponse.episodes_total
 ReportResponse.network_episodes_total
 ReportIface.network_last_end
+EventKind(kind="manager") & ManagerEvent
+EventKind(kind="manager").kind
+ManagerChange
+ManagerChange = "device_state"
+ManagerChange = "disconnect"
+ManagerChange = "gap"
+ManagerChange = "link_state"
+ManagerChange = "not_seen"
+ManagerChange = "other"
+ManagerChange = "service_down"
+ManagerChange = "service_up"
+ManagerChange = "station_state"
+ManagerEvent
+ManagerEvent.change
+ManagerEvent.disconnect_reason
+ManagerEvent.iface
+ManagerEvent.lost
+ManagerEvent.new_state
+ManagerEvent.old_state
+ManagerEvent.reason
+ManagerEvent.role
+ManagerEvent.source
+ManagerEvent.state
+ManagerEvent.why
+ManagerNotSeen
+ManagerNotSeen = "no_bus"
+ManagerNotSeen = "not_linux"
+ManagerNotSeen = "not_running"
+ManagerNotSeen = "other"
+ManagerNotSeen = "permission"
+ManagerSource
+ManagerSource = "iwd"
+ManagerSource = "network_manager"
+ManagerSource = "networkd"
+ManagerSource = "other"
+ManagerSource = "wpa_supplicant"
+ManagerState
+ManagerState = "carrier"
+ManagerState = "connected"
+ManagerState = "connecting"
+ManagerState = "degraded"
+ManagerState = "degraded_carrier"
+ManagerState = "disconnected"
+ManagerState = "disconnecting"
+ManagerState = "dormant"
+ManagerState = "enslaved"
+ManagerState = "missing"
+ManagerState = "no_carrier"
+ManagerState = "off"
+ManagerState = "other"
+ManagerState = "roaming"
+ManagerState = "routable"
 EventKind(kind="public_addr") & PublicAddrEvent
 EventKind(kind="public_addr").kind
 PublicAddrClass

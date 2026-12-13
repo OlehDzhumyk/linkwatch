@@ -106,6 +106,15 @@ fn station() -> WifiStation {
         beacon_loss: Some(1),
         connected_s: Some(1),
         power_save: Some(true),
+        tx_mcs: Some(1),
+        tx_nss: Some(1),
+        tx_rate_width_mhz: Some(20),
+        expected_tput_mbps: Some(1.0),
+        beacon_rx: Some(1),
+        rx_drop_misc: Some(1),
+        chain_signal_dbm: Some(vec![-50]),
+        inactive_ms: Some(1),
+        fcs_errors: Some(1),
     }
 }
 
@@ -323,7 +332,26 @@ fn run_events() -> Vec<EventKind> {
     ]
     .into_iter()
     .chain(trace_events())
+    .chain(manager_events())
     .collect()
+}
+
+/// The network manager event (task 0426).
+fn manager_events() -> Vec<EventKind> {
+    use EventKind::*;
+    vec![Manager(crate::model::ManagerEvent {
+        source: crate::model::ManagerSource::NetworkManager,
+        change: crate::model::ManagerChange::DeviceState,
+        iface: Some(text()),
+        role: Some(IfaceRole::Wifi),
+        new_state: Some(1),
+        old_state: Some(1),
+        reason: Some(1),
+        disconnect_reason: Some(1),
+        state: Some(crate::model::ManagerState::Routable),
+        why: Some(crate::model::ManagerNotSeen::Permission),
+        lost: Some(1),
+    })]
 }
 
 /// The trace and Path MTU events of level `deep` (task 0226).
@@ -348,6 +376,7 @@ fn trace_events() -> Vec<EventKind> {
                 rtt_ms: Some(1.0),
                 other: true,
             }],
+            error: Some(text()),
         }),
         Pmtu(PmtuEvent {
             iface: text(),
@@ -490,6 +519,7 @@ fn a_pinned_path_trace_and_pmtu_line_load() {
     };
     assert_eq!((t.stop, t.hops.len(), t.hops[1].addr, t.hops[1].other), (TraceStop::Silent, 3, Some(Ipv4Addr::new(192, 0, 2, 9)), true));
     assert_eq!((t.hops[0].class, t.hops[0].addr, t.hops[2].class), (HopClass::Gateway, None, HopClass::None));
+    assert_eq!(t.error, None, "a line of an older session has no error");
     let Ok(Envelope { rec: Record::Event(EventKind::Pmtu(p)), .. }) = serde_json::from_str::<Envelope>(pmtu) else { panic!("{pmtu}") };
     assert_eq!((p.sizes[0].frag_needed_mtu, p.sizes[0].local_emsgsize, p.sizes[1].answered), (Some(1492), false, 3));
     // A newer value of an enum reads as `other`, not as an error.
@@ -498,6 +528,12 @@ fn a_pinned_path_trace_and_pmtu_line_load() {
         panic!("{newer}")
     };
     assert_eq!(t.stop, TraceStop::Other);
+    // Review 0483 r1 f5b: the code of a failed trace.
+    let failed = trace.replace("\"stop\":\"silent\"", "\"stop\":\"error\",\"error\":\"permission\"");
+    let Ok(Envelope { rec: Record::Event(EventKind::PathTrace(t)), .. }) = serde_json::from_str::<Envelope>(&failed) else {
+        panic!("{failed}")
+    };
+    assert_eq!((t.stop, t.error.as_deref()), (TraceStop::Error, Some("permission")));
 }
 
 /// An unset value would hide its field from the list (`skip_serializing_if`).
@@ -552,6 +588,7 @@ fn the_samples_have_every_record_and_event_kind() {
         E::PathTrace(_) => "path_trace",
         E::Pmtu(_) => "pmtu",
         E::Mark(_) => "mark",
+        E::Manager(_) => "manager",
         E::PublicAddr(_) => "public_addr",
     );
 }

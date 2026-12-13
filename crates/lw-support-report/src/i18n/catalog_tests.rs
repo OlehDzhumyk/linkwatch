@@ -58,6 +58,36 @@ fn an_unknown_code_or_a_missing_argument_keeps_the_english_text() {
     assert_eq!(message(SupportLang::Uk, &short), "2 stalls");
 }
 
+/// Task 0263 item 7: the Ukrainian sentence of a headline code in the pack is the `vc.<code>` text
+/// of the page, for every code whose page text is a plain template (the clause codes have their own
+/// rows below). A code that drifts on either side fails here, not in a table that calls the pack
+/// function on both sides.
+#[test]
+fn a_plain_headline_code_has_the_same_ukrainian_text_in_the_pack_and_on_the_page() {
+    let (mut checked, mut drift) = (Vec::new(), Vec::new());
+    for code in crate::verdict::CODES {
+        let Some(page) = uk(&format!("vc.{code}")) else { continue };
+        // `live_host_stalled` is a live sentence: a pack has no live verdict, and its Rust text (the
+        // outage alert) words the same fact differently from the page (follow-up of task 0263).
+        if page.contains("_clause}") || *code == "live_host_stalled" {
+            continue;
+        }
+        let args: std::collections::BTreeMap<String, String> =
+            placeholders(page).into_iter().map(|k| (k.to_string(), "7".to_string())).collect();
+        let want = fill(page, |k| args.get(k).cloned()).unwrap();
+        let h = crate::verdict::Headline { verdict: None, code, args, text: "english".into() };
+        let got = crate::i18n::headline_text(SupportLang::Uk, &h);
+        if got != want {
+            drift.push(format!("{code}:\n  pack {got}\n  page {want}"));
+        }
+        checked.push(*code);
+    }
+    assert!(drift.is_empty(), "{}", drift.join("\n"));
+    for must in ["other_network", "dhcp_server_changed", "router_resets", "all_ok_observer", "all_ok_load", "wifi_weak"] {
+        assert!(checked.contains(&must), "{must} was not compared: {checked:?}");
+    }
+}
+
 #[test]
 fn the_one_path_health_says_the_same_in_the_pack_and_on_the_page() {
     // Task 0249: the inconclusive clause is there only when the count is not 0, as the page fills

@@ -109,7 +109,7 @@ fn plan_status_todo_and_done_at_target() {
         })
     };
     // Exactly the target counts as done; nothing measured is todo; no current session.
-    let items = build_plan(Some(&site), &[s("a", "B1/F2/R1", 6.0)], None, now);
+    let items = build_plan(Some(&site), &[s("a", "B1/F2/R1", 6.0)], &Default::default(), None, now);
     let by = |p: &str| items.iter().find(|i| i.point == p).unwrap().status;
     assert_eq!(by("B1/F2/R1"), PlanStatus::Done);
     assert_eq!(by("B1/F2/K"), PlanStatus::Todo);
@@ -140,4 +140,46 @@ async fn plan_without_site_lists_measured_points() {
     assert!(lr["building"].is_null());
     assert_eq!(items[0]["status"], "active");
     let _ = stop.send(());
+}
+
+/// Task 0261 follow-up: the plan gives the availability of the report of a session, as the session
+/// list does, and falls back to `summary.json` without one. A report with no measured path gives
+/// no number (never the 100 of the summary).
+#[test]
+fn the_plan_reads_the_availability_of_the_report_before_the_summary() {
+    use crate::api::index::ListedNumbers;
+    let site = example_site();
+    let now = chrono::Utc::now();
+    let s = |id: &str, point: &str, summary_pct: f64| {
+        Arc::new(IndexedSession {
+            id: id.into(),
+            started: now - chrono::TimeDelta::hours(30),
+            host: "h".into(),
+            version: "0".into(),
+            point: Some(point.into()),
+            label: None,
+            note: None,
+            last_seen: Some(now - chrono::TimeDelta::hours(30) + chrono::TimeDelta::hours(2)),
+            summary: Some(serde_json::json!({"availability_pct": summary_pct})),
+        })
+    };
+    let numbers = |pct| ListedNumbers { pct, measured_pct: None };
+    // (reports by session id, sessions, the plan availability of B1/F2/R1)
+    let rows = [
+        ("no report: the summary", vec![], vec![s("a", "B1/F2/R1", 99.0)], Some(99.0)),
+        ("a report: its number", vec![("a", numbers(Some(90.0)))], vec![s("a", "B1/F2/R1", 99.0)], Some(90.0)),
+        ("a report with no measured path: no number", vec![("a", numbers(None))], vec![s("a", "B1/F2/R1", 100.0)], None),
+        (
+            "two sessions of 2 h: one report, one summary",
+            vec![("a", numbers(Some(90.0)))],
+            vec![s("a", "B1/F2/R1", 99.0), s("b", "B1/F2/R1", 100.0)],
+            Some(95.0),
+        ),
+    ];
+    for (name, reports, sessions, want) in rows {
+        let reports = reports.into_iter().map(|(id, n)| (id.to_string(), n)).collect();
+        let items = build_plan(Some(&site), &sessions, &reports, None, now);
+        let got = items.iter().find(|i| i.point == "B1/F2/R1").unwrap().availability_pct;
+        assert_eq!(got, want, "{name}");
+    }
 }

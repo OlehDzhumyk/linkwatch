@@ -114,6 +114,10 @@ pub struct PathTrace {
     /// One row per TTL that was sent, in TTL order (at most 12).
     #[serde(default)]
     pub hops: Vec<TraceHop>,
+    /// The socket error that ended the trace (`permission`, `send_failed`, ...; review 0483 r1
+    /// f5b), as `PmtuEvent::error`. None: no socket error, and a line of an older session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// Why a Path MTU probe ran.

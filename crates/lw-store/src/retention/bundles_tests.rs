@@ -202,11 +202,14 @@ fn size_rows() -> Vec<Row> {
 fn written_rows() -> Vec<Row> {
     vec![
         Row {
-            // The bundles (60) stay under the share cap (100 %); the total (110) is over the budget.
+            // The bundles (60) stay under the share cap (100 %); the total (110) is over the budget
+            // by 50: without the write-day rule `r9`, `r2` and `u2` all go (60 freed), with it only
+            // `r2` goes and 90 bytes of protected data stay over (review 0483 r1 f2).
             days: vec![day("live", TODAY, 50)],
+            over: Some(90),
             ..base(
                 "budget: a bundle with onset 2 days ago, written today or yesterday, stays (review 0326 r3 f3)",
-                Retention { bundle_share_pct: 100, ..budget(100) },
+                Retention { bundle_share_pct: 100, ..budget(60) },
                 vec![
                     written(bundle("u2", 2, 20, false, false), 0),
                     written(bundle("r9", 9, 20, true, false), 1),
@@ -293,4 +296,19 @@ fn the_other_files_of_evidence_count_in_the_total() {
     assert_eq!(found.bundles.iter().map(|b| b.bytes).collect::<Vec<_>>(), [100]);
     assert!(len(ev.join("index.json")) > 0);
     assert_eq!(found.other_bytes, len(ev.join("index.json")) + marks + 30);
+}
+
+/// Review 0483 r1 f3 (docs/CONTRACTS.md, Evidence bundles): when the index of a session does not
+/// read, no bundle of it is listed, so none is deleted, and the bytes of its bundle files count in
+/// the retention total as other bytes. A readable index lists the same file as a bundle.
+#[test]
+fn the_bundle_files_of_a_session_with_a_broken_index_count_as_other_bytes() {
+    let d = tempfile::tempdir().unwrap();
+    let ev = d.path().join("live").join(EVIDENCE_DIR);
+    fs::create_dir_all(&ev).unwrap();
+    fs::write(ev.join("index.json"), b"{ not json").unwrap();
+    fs::write(ev.join("outage-20260601T120000Z.json.gz"), vec![b'x'; 100]).unwrap();
+    let found = list(d.path());
+    assert!(found.bundles.is_empty(), "a bundle of a session with a broken index is listed: it could be deleted");
+    assert_eq!(found.other_bytes, 100 + b"{ not json".len() as u64, "the bundle file is not in the total");
 }

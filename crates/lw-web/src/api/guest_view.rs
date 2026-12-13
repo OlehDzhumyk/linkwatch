@@ -149,6 +149,7 @@ fn strip_event(ev: &mut EventKind) {
         // Free text: the gateway, its MACs, the DHCP and DNS servers, our SSID, a BSSID. The
         // detector, the severity and the interface stay.
         EventKind::Security { detail, .. } => detail.clear(),
+        EventKind::Manager(_) => {} // task 0426: codes and a path of the run only (no D-Bus path, SSID or MAC)
         // Free text of the kernel and of an error: it can hold an address or a MAC (task 0491). The
         // form rule takes those; the rest stays, so a guest still reads what failed.
         EventKind::HostAlert { detail: text, .. } | EventKind::TaskRestart { error: text, .. } => scrub_in_place(text),

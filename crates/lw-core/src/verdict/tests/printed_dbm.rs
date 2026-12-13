@@ -29,3 +29,20 @@ fn the_headline_and_the_markdown_band_table_print_the_same_signal() {
         assert!(md.contains(&format!("| {text} dBm |")), "{sig}: {md}");
     }
 }
+
+/// The degraded limit (task 0373 f4): a degraded signal never prints as the limit itself, a good
+/// one may. (median signal, printed text); the limit is below -67, so -67 itself is good.
+#[test]
+fn a_printed_signal_reads_as_degraded_only_when_the_signal_is_degraded() {
+    use crate::verdict::{SignalLimit, printed_dbm_for, printed_point_dbm};
+    let rows = [(-67.4, "-67.4"), (-67.04, "-67.1"), (-67.5, "-68"), (-67.0, "-67"), (-66.6, "-67"), (-60.2, "-60")];
+    for (sig, text) in rows {
+        assert_eq!(printed_dbm_for(sig, SignalLimit::Degraded), text, "{sig}");
+        let reads_degraded = text.parse::<f64>().unwrap() < -67.0;
+        assert_eq!(reads_degraded, sig < -67.0, "{sig}");
+        assert_eq!(printed_point_dbm(sig), text, "{sig}");
+    }
+    // The weak limit keeps its print for the same values (the UI parity table).
+    assert_eq!(printed_point_dbm(-74.6), "-74.6");
+    assert_eq!(printed_point_dbm(-75.4), "-75");
+}

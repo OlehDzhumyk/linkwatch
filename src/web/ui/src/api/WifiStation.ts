@@ -11,4 +11,42 @@ tx_retries?: number, tx_failed?: number, beacon_loss?: number, connected_s?: num
 /**
  * Whether Wi-Fi client power-save is currently enabled on the interface.
  */
-power_save?: boolean, };
+power_save?: boolean, 
+/**
+ * MCS of the TX rate (HT index 8-31 is stored as `idx % 8`, so MCS compares at the same NSS).
+ * Absent when the driver reports a legacy rate or no MCS (brcmfmac).
+ */
+tx_mcs?: number, 
+/**
+ * Spatial streams of the TX rate (HT: `idx / 8 + 1`).
+ */
+tx_nss?: number, 
+/**
+ * Channel width of the TX rate in MHz, from the rate's own width flags (not the interface
+ * width). Only with an MCS; 20 when the MCS has no width flag.
+ */
+tx_rate_width_mhz?: number, 
+/**
+ * Throughput the driver expects, Mbit/s (kernel kbit/s divided by 1000).
+ */
+expected_tput_mbps?: number, 
+/**
+ * Beacons received since the association (cumulative).
+ */
+beacon_rx?: number, 
+/**
+ * Frames the station dropped for no named reason (cumulative).
+ */
+rx_drop_misc?: number, 
+/**
+ * Signal per antenna chain in dBm, in chain order, at most 4 values.
+ */
+chain_signal_dbm?: Array<number>, 
+/**
+ * Milliseconds since the AP last sent a frame to us or we to it.
+ */
+inactive_ms?: number, 
+/**
+ * Frames received with a bad checksum (cumulative).
+ */
+fcs_errors?: number, };

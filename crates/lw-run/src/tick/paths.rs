@@ -49,6 +49,12 @@ impl Paths {
         Self { set, accs: HashMap::new() }
     }
 
+    /// The set of the paths, for the tests of its wiring.
+    #[cfg(test)]
+    pub(super) fn set_mut(&mut self) -> &mut PathSet {
+        &mut self.set
+    }
+
     /// Adopts the paths of `ifaces` that are new in the run (task 0434: the list only grows): a
     /// classifier from `at`, and a live row when the session has none.
     pub(super) fn adopt(&mut self, ctx: &Ctx, ifaces: &[(String, IfaceRole)], at: chrono::DateTime<chrono::Utc>) {

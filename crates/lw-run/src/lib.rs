@@ -428,4 +428,6 @@ pub mod escalate_input; // task 0432: the one input of the escalation rule (chec
 mod escalate_task;
 // Task 0428: the one intake of marks.
 pub mod mark_intake;
+// Task 0426: network manager signals (D-Bus).
+mod managers_task;
 mod public_addr_task; // task 0225: the public address of each path (STUN)

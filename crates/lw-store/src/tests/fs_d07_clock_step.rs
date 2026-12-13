@@ -375,3 +375,69 @@ async fn fs_d07_a_gzip_longer_than_the_wait_counts_each_lost_record_once() {
     assert!(compress::gz_path(&plain).exists(), "the gzip of today's file did not end");
     assert!(fs::read_to_string(&plain).unwrap_or_default().contains("later"), "no new plain file next to the .gz");
 }
+
+/// Review 0497 r1 f2: a step forward of 2 days or more that stays closes the day file of the old
+/// day plain, and nothing compressed it for the rest of the run (weeks), at 1/11 in the budget.
+/// Once the clock has stood on the new day for `STEP_SETTLE`, the old day file is compressed: a
+/// return to that day is a step again, and a write into a file under gzip waits for it (r2 f1).
+#[tokio::test]
+async fn fs_d07_a_day_file_left_by_a_step_that_stays_is_compressed_later() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    let clock = TestClock::at(t(2026, 1, 2, 10, 0, 0));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (done, mut finished) = mpsc::unbounded_channel();
+    let hk = Hooks { compress: reporting_compressor(done), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
+    h.send(note("before"));
+    h.send(sample());
+    wait_feed(&mut feed, 2).await;
+
+    clock.set(t(2026, 2, 1, 10, 0, 0)); // 30 days ahead, and it stays
+    h.send(note("ahead"));
+    h.send(sample());
+    wait_feed(&mut feed, 2).await;
+    assert!(finished.try_recv().is_err(), "compressed at once: the clock may still return");
+
+    clock.set(t(2026, 2, 1, 11, 30, 0)); // the clock stood on the new day for 90 minutes
+    assert_eq!(compressed(&mut finished, 2).await, day_files(&dir, "20260102"), "the old day files are not compressed");
+    h.close(serde_json::json!({})).await.unwrap();
+    for old in day_files(&dir, "20260102") {
+        assert!(!old.exists() && compress::gz_path(&old).exists(), "{old:?} is not compressed");
+    }
+    let seqs = all_seqs(&dir);
+    assert_eq!(seqs, (0..seqs.len() as u64).collect::<Vec<_>>(), "a line was lost or doubled");
+}
+
+/// Review 0497 r1 f4 (hard case): a step of exactly 1 day forward is no step (it looks like a
+/// midnight): the day file of D is compressed, and the writer goes on in the file of D+1, also for
+/// a line of D that comes after a return. No line is lost, no step note is written.
+#[tokio::test]
+async fn fs_d07_a_step_of_one_day_forward_goes_to_the_next_day_file_and_loses_no_line() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    let clock = TestClock::at(t(2026, 1, 2, 10, 0, 0));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (done, mut finished) = mpsc::unbounded_channel();
+    let hk = Hooks { compress: reporting_compressor(done), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
+    h.send(note("before"));
+    wait_note(&mut feed, "before").await;
+    clock.set(t(2026, 1, 3, 10, 0, 0)); // exactly one day ahead
+    h.send(note("next"));
+    wait_note(&mut feed, "next").await;
+    clock.set(t(2026, 1, 2, 10, 1, 0)); // and back
+    h.send(note("back"));
+    let last = wait_note(&mut feed, "back").await;
+    h.close(serde_json::json!({})).await.unwrap();
+
+    assert_eq!(all_seqs(&dir), (0..=last).collect::<Vec<_>>(), "a line was lost or doubled");
+    assert!(notes(&dir).iter().all(|n| !n.starts_with("clock stepped")), "{:?}", notes(&dir));
+    let first = dir.join("events-20260102.jsonl");
+    assert!(compress::gz_path(&first).exists() && !first.exists(), "the file of D is not compressed");
+    assert_eq!(compressed(&mut finished, 1).await.len(), 1);
+    let next = fs::read_to_string(dir.join("events-20260103.jsonl")).unwrap();
+    assert!(next.contains("next") && next.contains("back"), "the lines after the step are not in the file of D+1");
+}

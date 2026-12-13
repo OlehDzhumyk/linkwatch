@@ -276,5 +276,5 @@ impl<'a> PackFacts<'a> {
 
 /// The paths of a session that measured something: a tick or a link.
 fn measured_paths(ifaces: &[IfaceReport]) -> impl Iterator<Item = &IfaceReport> {
-    ifaces.iter().filter(|i| i.ticks > 0 || i.had_link)
+    ifaces.iter().filter(|i| i.measured() || i.had_link)
 }

@@ -34,3 +34,6 @@ pub mod reset_watch;
 // Task 0219.
 mod power;
 mod tunnel;
+
+// Task 0426.
+pub mod managers;

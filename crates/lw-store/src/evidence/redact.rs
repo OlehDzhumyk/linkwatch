@@ -231,9 +231,13 @@ impl Redactor {
             EventKind::PathTrace(p) => self.path_trace(o("path_trace"), p),
             // Task 0428 (ADR 0018 D5 table): `mark_id` and time only; the note is person text.
             EventKind::Mark(m) => o("mark").put("mark_id", &m.id).put("at", m.at),
-            EventKind::Pmtu(p) => {
-                o("pmtu").put("iface", &p.iface).put("trigger", p.trigger).put("target_role", p.target_role).put("sizes", &p.sizes)
-            }
+            // `error` is a fixed code word (`permission`, `send_failed`), not private data (review 0483 r1 f1).
+            EventKind::Pmtu(p) => o("pmtu")
+                .put("iface", &p.iface)
+                .put("trigger", p.trigger)
+                .put("target_role", p.target_role)
+                .put("sizes", &p.sizes)
+                .put("error", &p.error),
             other => return (Section::Events, bare(ts, other, "kind")),
         };
         (Section::Events, v.done())
@@ -270,6 +274,7 @@ impl Redactor {
             .put("stop", p.stop)
             .put("duration_ms", p.duration_ms)
             .put("hops", hops)
+            .put("error", &p.error)
     }
 }
 

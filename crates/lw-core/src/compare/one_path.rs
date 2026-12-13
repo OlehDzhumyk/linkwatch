@@ -29,7 +29,7 @@ fn fine_paths(sessions: &[SessionResult], c: &CompareReport, ci: &CorrelatedInci
     sessions
         .iter()
         .filter(|s| ci.unaffected.contains(&s.label) && same_network(c, &s.label, label))
-        .flat_map(|s| s.report.ifaces.iter().filter(|i| i.ticks > 0).filter_map(|i| i.role))
+        .flat_map(|s| s.report.ifaces.iter().filter(|i| i.measured()).filter_map(|i| i.role))
         .map(|r| (r, PathState::Ok))
         .collect()
 }

@@ -45,6 +45,13 @@ impl Net6 for Fake6 {
     }
 }
 
+/// The IPv4 probes of these tests are real, as before the seam (they fail or answer by the host).
+impl Echo4 for Fake6 {
+    fn echo4(&self, iface: &str, dst: std::net::IpAddr, timeout: Duration) -> impl Future<Output = ProbeResult> + Send {
+        lw_sense::probe::icmp::ping(iface, dst, timeout)
+    }
+}
+
 fn a(s: &str) -> Ipv6Addr {
     s.parse().unwrap()
 }

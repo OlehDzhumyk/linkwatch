@@ -25,6 +25,11 @@ socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.54.1", features = ["net", "time", "rt", "sync", "fs", "macros"] }
 tracing = { workspace = true }
 uuid = { version = "1.29.3", features = ["v4"] }
+# Task 0426: network manager signals on the D-Bus system bus. Pure Rust (no libdbus), MIT, on the
+# tokio runtime of the process; no object server and no proxy macros. The note: tasks/0426-*.md.
+zbus = { version = "6.6.0", default-features = false, features = ["tokio"] }
+futures = { workspace = true }
+serde = { workspace = true }
 
 [dev-dependencies]
 # Task 0423: the tests write small journal files (keyed hash, ZSTD data objects). Both crates are
