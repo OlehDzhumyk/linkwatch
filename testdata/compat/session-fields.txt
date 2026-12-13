@@ -198,9 +198,13 @@ host.disk_free_bytes
 host.load1
 host.mem_avail_mb
 host.mem_used_pct
+host.on_battery
+host.power_profile
 host.rpi_throttled
 host.temp_c
 host.throttled
+host.tunnel_up
+host.vpn_default_route
 host.wifi_power_save{}
 lan
 lan.arp_alive

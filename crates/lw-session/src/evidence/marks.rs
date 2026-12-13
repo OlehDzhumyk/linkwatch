@@ -85,7 +85,7 @@ impl EventFacts {
             let Record::Event(kind) = &e.rec else { continue };
             match kind {
                 EventKind::Mark(m) if ids.insert(m.id.clone()) => f.marks.push(m.clone()),
-                EventKind::HostAlert { .. } => f.host_alerts.push(e.ts),
+                EventKind::HostAlert { alert, .. } if alert.affects_canary() => f.host_alerts.push(e.ts),
                 EventKind::Start { .. } | EventKind::Readiness { .. } => f.runs.push(e),
                 EventKind::VerdictChange { host_stalled, .. } => f.stalls.push((e.ts, *host_stalled)),
                 _ => {}

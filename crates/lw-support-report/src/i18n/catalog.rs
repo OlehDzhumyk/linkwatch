@@ -69,6 +69,10 @@ fn host_alert_uk(kind: &str) -> Option<&'static str> {
         "undervoltage" => "низька напруга",
         "thermal_throttle" => "тепловий троттлінг",
         "clock_unsynced" => "годинник не синхронізовано",
+        "ac_power_lost" => "перехід на живлення від батареї",
+        "ac_power_back" => "повернення живлення від мережі",
+        "vpn_up" => "VPN-тунель увімкнено",
+        "vpn_down" => "VPN-тунель вимкнено",
         "other" => "інше",
         _ => return None,
     })

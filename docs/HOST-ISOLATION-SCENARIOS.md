@@ -75,6 +75,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **Signals:**
   - Inspect routing tables / active virtual interfaces (`tun*`, `wg*`, `tailscale*`, `ppp*`, `utun*`) + check `SO_BINDTODEVICE` / source-IP egress vs `ip route get 1.1.1.1`.
 - **Mapping:** `check --deep` flags active tunnel interfaces with clear warning; downgrade `ReadinessLevel` for `Isp` tickets if probes traverse a VPN.
+- **Run state:** `HostSample.tunnel_up` and `vpn_default_route`, and the alerts `vpn_up` / `vpn_down`, are recorded (task 0219 part a, the same rule as `check`). The blind M7 is **future** (part b).
 
 ### H8. Per-Interface `rp_filter` / ARP Flux Asymmetry on Dual-Path Probes
 - **What happens:** `/proc/sys/net/ipv4/conf/all/rp_filter` is `2`, but `/proc/sys/net/ipv4/conf/wlo1/rp_filter` is `1` (Linux uses `max(all, dev)`!). Reverse-path filtering silently drops replies on the secondary Wi-Fi interface when both share a subnet.
@@ -109,7 +110,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **Signals:**
   - Poll `/sys/class/power_supply/{AC,ACAD,ADP*}/online` alongside `power_save` changes.
 - **Mapping:** Emit `EventKind::HostAlert { alert: "ac_power_lost", ... }` correlated with `power_save` activation so sudden overnight latency jumps are explained cleanly.
-- **State:** **future** (not built; linkwatch does not read the AC power state).
+- **State:** collect **built** (task 0219 part a): `HostSample.on_battery` and `power_profile`, and the alerts `ac_power_lost` / `ac_power_back` on a change only. The suspect `PowerChange` and the Observer Trust reason are **future** (part b).
 
 ### H13. Two Network Managers on One Interface
 - **What happens:** `NetworkManager`, `systemd-networkd`, `dhcpcd` or `connman` run together. Each re-applies routes or renews DHCP on its own schedule and causes 2–5 s gaps.
@@ -198,7 +199,7 @@ Runs existing `check` **plus** active sanity proofs:
 | External `nl80211` scan multicast listener (`CMD_TRIGGER_SCAN`) | event-driven | `Sample.scan_active` -> `Observer` attribution | **future** |
 | Self background traffic (`rx_delta + tx_delta > 10 Mbps` w/o speedtest) | math on existing counters | `Sample.self_traffic_active` -> excludes from idle faults | built |
 | NIC physical counters (`rx_crc_errors`, `carrier_changes`, `speed`/`duplex`) | 10 s sysfs read | `HostAlert` -> blames cable/NIC instead of router | `check` only; during a run **future** |
-| `AC online` state + kernel `STA_UNSYNC` | 10 s proc/sys read | `HostSample` + session trustworthiness | AC power **future**; clock truth comes from `chronyd`, not `STA_UNSYNC` |
+| `AC online` state + kernel `STA_UNSYNC` | 10 s proc/sys read | `HostSample` + session trustworthiness | AC power read **built** (task 0219 part a), its use in the analysis **future**; clock truth comes from `chronyd`, not `STA_UNSYNC` |
 
 ### 3.4 Structured Observer Trust Score
 Each analyzed session produces an explicit **Observer Trust Score**:

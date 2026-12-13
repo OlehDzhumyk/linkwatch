@@ -28,3 +28,7 @@ pub mod sentinels;
 
 // Task 0423.
 pub mod journal;
+
+// Task 0219.
+mod power;
+mod tunnel;

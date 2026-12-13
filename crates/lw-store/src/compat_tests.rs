@@ -158,6 +158,10 @@ fn host() -> HostSample {
         throttled: true,
         clock_synced: Some(true),
         wifi_power_save: [(text(), true)].into(),
+        on_battery: Some(true),
+        power_profile: Some(text()),
+        tunnel_up: Some(true),
+        vpn_default_route: Some(true),
     }
 }
 

@@ -28,6 +28,21 @@ pub struct HostSample {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub wifi_power_save: BTreeMap<String, bool>,
+    /// The host runs on its battery: a Mains supply is off, or a battery discharges. None: unknown
+    /// (no `power_supply` directory, a Raspberry Pi, a desktop with no supply entry). Never false for
+    /// a missing source (task 0219).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_battery: Option<bool>,
+    /// The ACPI platform profile (`low-power`, `balanced`, `performance`). None: the file is not there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_profile: Option<String>,
+    /// A VPN or tunnel interface is up (not a monitored one). None: unknown. The same meaning as
+    /// `HostCounters::tunnel_up`; `vpn_default_route` is what `HostCounters::vpn_active` means.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tunnel_up: Option<bool>,
+    /// The kernel sends internet traffic through such a tunnel. None: unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vpn_default_route: Option<bool>,
 }
 
 /// Read-only router telemetry collected via UPnP IGD (optional, disabled by default).
