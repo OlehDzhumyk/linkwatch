@@ -395,7 +395,7 @@ async fn the_scan_list_is_the_union_of_the_last_scans_and_marks_the_networks_mis
     let (_tx, rx) = tokio::sync::watch::channel(false);
     let st = crate::AppState::new(live, d.path().to_path_buf(), None, Some("t".into()), None, Default::default(), rx);
     let body = axum::body::to_bytes(scan(State(st), Extension(Role::Owner)).await.into_body(), usize::MAX).await.unwrap();
-    let v = json(&String::from_utf8(body.to_vec()).unwrap());
+    let v = json(core::str::from_utf8(&body).unwrap());
     let entry = &v["scan"]["wlo1"];
     let rows: Vec<(String, u64, bool, i64)> = entry["report"]["bss"]
         .as_array()
