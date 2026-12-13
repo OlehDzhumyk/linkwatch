@@ -4,8 +4,16 @@
 /// The line to print and whether the push went through.
 pub(crate) fn render(result: Result<u16, String>) -> (String, bool) {
     match result {
-        _ => ("sent: 0".into(), true),
+        Ok(status) => (format!("sent: {status}"), true),
+        Err(text) => (format!("failed: {text}"), false),
     }
+}
+
+/// Sends the push, prints one line. `false`: the push failed (the exit code of `check` is 1).
+pub(crate) async fn run(cfg: &lw_config::Config) -> bool {
+    let (line, ok) = render(lw_run::alert_test(cfg).await);
+    println!("{line}");
+    ok
 }
 
 #[cfg(all(test, feature = "alerts"))]

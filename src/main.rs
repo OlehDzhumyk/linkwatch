@@ -55,6 +55,10 @@ enum Cmd {
         /// Output language: en or uk.
         #[arg(long, value_enum, default_value_t = support_report::SupportLang::En)]
         lang: support_report::SupportLang,
+        /// Send one test push with the `[alerts]` settings and print `sent: <HTTP status>` or
+        /// `failed: <reason>`. It runs no check. The exit code is 1 when the push fails.
+        #[arg(long)]
+        alert_test: bool,
     },
     /// Print the effective configuration as TOML. Secret values (web token, alert token and URL,
     /// NVD key) are shown as "<hidden>".
@@ -280,7 +284,8 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
             let (readiness, new_check) = (Some(start_check.readiness), Some(start_check.new_check));
             run::run(cfg, run::RunOpts { point, label, new_session, readiness, new_check }, frontend).await.map(|_| true)
         }
-        Cmd::Check { deep, lang } => {
+        Cmd::Check { alert_test: true, .. } => Ok(cli::alert_test::run(&cfg).await),
+        Cmd::Check { deep, lang, alert_test: false } => {
             let mut lines = check::check_lines(&cfg).await;
             if deep {
                 lines.extend(check::deep(&run::resolve_ifaces(&cfg), cfg.targets.gateway).await);
