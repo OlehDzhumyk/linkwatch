@@ -1,7 +1,7 @@
 //! Live tab: status, minute buckets, events, speed and scans, plus the minute history that is read
 //! from session files. The SSE feed: `live_stream`.
 
-use super::guest_view::LiveCopies;
+use super::guest_view::{LiveCopies, aliased_json_for};
 use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
 use crate::agg::severity;
 use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, LiveSnapshot, MINUTES_KEPT, MinuteBucket, Sighting};
@@ -139,7 +139,7 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
     st.live.read(|snap| {
         // Tasks 0462, 0486, 0491: a guest gets the live state without the values that `guest_view` strips.
         let g = LiveCopies::of(snap, role);
-        json_body(&StatusResponse {
+        let body = StatusResponse {
             now: Utc::now(),
             session: g.meta.as_ref().or(snap.session.as_ref()).map(|m| StatusSession {
                 v: m.v,
@@ -180,7 +180,8 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
             outage_alert: snap.outage_alert.as_ref(),
             first_run: st.first_run(role.owner()),
             canary: snap.canary.as_ref(),
-        })
+        };
+        aliased_json_for(&body, role)
     })
 }
 
@@ -194,7 +195,7 @@ pub(super) struct MinutesQuery {
 }
 
 /// Minute buckets per interface + LAN device counts: `{"hours": h, "ifaces": {...}, "lan": [...]}`.
-pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQuery>) -> ApiResult {
+pub(super) async fn minutes(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<MinutesQuery>) -> ApiResult {
     let hours = q.hours.unwrap_or(24).clamp(1, MAX_HOURS);
     let keep = q.minutes.map(|m| m.clamp(5, MAX_HOURS * 60) as usize).unwrap_or(hours as usize * 60);
     let resp_hours = q.hours.unwrap_or_else(|| (keep as u32).div_ceil(60).max(1)).clamp(1, MAX_HOURS);
@@ -235,13 +236,14 @@ pub(super) async fn minutes(State(st): State<AppState>, Query(q): Query<MinutesQ
             }))
         }
     };
-    Ok(json_body(&MinutesResponse {
+    let body = MinutesResponse {
         hours: resp_hours,
         ifaces: &hist.ifaces,
         lan: &hist.lan,
         cut_lines: hist.cut_lines as u64,
         newer_lines: hist.newer_lines,
-    }))
+    };
+    Ok(aliased_json_for(&body, role))
 }
 
 /// Newest events first, from memory.
@@ -250,7 +252,8 @@ pub(super) async fn events(State(st): State<AppState>, Extension(role): Extensio
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
     st.live.read(|snap| {
         let seen: Vec<_> = snap.events.iter().rev().take(limit).map(|e| super::guest_view::for_role(e, role)).collect();
-        json_body(&EventsResponse { events: seen.iter().map(AsRef::as_ref).collect(), alerts: snap.alerts.iter().rev().collect() })
+        let body = EventsResponse { events: seen.iter().map(AsRef::as_ref).collect(), alerts: snap.alerts.iter().rev().collect() };
+        aliased_json_for(&body, role)
     })
 }
 
@@ -284,7 +287,7 @@ pub(super) async fn scan(State(st): State<AppState>, Extension(role): Extension<
                 (iface.as_str(), entry)
             })
             .collect();
-        json_body(&ScanResponse { scan })
+        aliased_json_for(&ScanResponse { scan }, role)
     })
 }
 
@@ -300,12 +303,7 @@ fn minute_of(ts: DateTime<Utc>) -> DateTime<Utc> {
 }
 
 /// Pushes into a per-iface minute map, keeping at most `keep` newest minutes.
-fn bucket<'a>(
-    map: &'a mut BTreeMap<String, BTreeMap<DateTime<Utc>, Acc>>,
-    iface: &str,
-    t: DateTime<Utc>,
-    keep: usize,
-) -> Option<&'a mut Acc> {
+fn bucket<'a>(map: &'a mut MinuteMap, iface: &str, t: DateTime<Utc>, keep: usize) -> Option<&'a mut Acc> {
     let m = map.entry(iface.to_string()).or_default();
     if m.len() >= keep && !m.contains_key(&t) {
         let first = *m.keys().next()?;

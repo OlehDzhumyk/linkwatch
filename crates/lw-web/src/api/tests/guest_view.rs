@@ -275,3 +275,21 @@ fn the_form_rule_renames_a_mac_form_key_and_drops_a_private_one() {
     crate::api::guest_view::scrub_value(&mut v);
     assert_eq!(v, serde_json::json!({ "wifi-usb": { "iface": "wifi-usb lost link" }, "wlo1": 1, "eth0": 2 }));
 }
+
+/// Task 0527: the alias rule of the live routes changes a MAC-form name and nothing else: the
+/// subnet and the other private-looking values of the status stay (the form rule is not used there).
+#[test]
+fn the_alias_rule_changes_only_mac_form_names_in_keys_and_strings() {
+    let mut v = serde_json::json!({
+        "ifaces": { "wlx00c0ca123456": { "name": "wlx00c0ca123456", "n": 3 }, "wlo1": { "name": "wlo1" } },
+        "network": { "subnet": "10.77.0.0/24" },
+        "list": ["enx00e04c680001", "wwx0a1b2c3d4e5f: down", "wlx00c0ca1234567"],
+    });
+    crate::api::guest_view::alias_names(&mut v);
+    let want = serde_json::json!({
+        "ifaces": { "wifi-usb": { "name": "wifi-usb", "n": 3 }, "wlo1": { "name": "wlo1" } },
+        "network": { "subnet": "10.77.0.0/24" },
+        "list": ["eth-usb", "wwan-usb: down", "wlx00c0ca1234567"],
+    });
+    assert_eq!(v, want);
+}
