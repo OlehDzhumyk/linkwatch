@@ -357,6 +357,7 @@ fn trace_events() -> Vec<EventKind> {
             error: Some(text()),
         }),
         Mark(crate::model::Mark { id: text(), at: at(), source: MarkSource::Web, note: Some(text()), late: true }),
+        PublicAddr(PublicAddrEvent { iface: text(), source: PublicAddrSource::Stun, hash: text(), class: PublicAddrClass::Cgnat }),
     ]
 }
 
@@ -551,5 +552,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::PathTrace(_) => "path_trace",
         E::Pmtu(_) => "pmtu",
         E::Mark(_) => "mark",
+        E::PublicAddr(_) => "public_addr",
     );
 }
