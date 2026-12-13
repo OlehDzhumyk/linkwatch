@@ -193,6 +193,8 @@ mod tests {
             ("o u10 d o d", &[(0, O), (10, U), (13, PathState::Degraded)]),
             ("o u10 w3", &[(0, O), (10, U), (13, W)]),
             ("o u10 o w o", &[(0, O), (10, U)]),
+            ("d u10 o3", &[(0, PathState::Degraded), (10, U), (13, O)]),
+            ("d u10 d o d", &[(0, PathState::Degraded), (10, U), (13, PathState::Degraded)]),
         ];
         for (w, want) in rows {
             let mut d = Debounce::new(3);
