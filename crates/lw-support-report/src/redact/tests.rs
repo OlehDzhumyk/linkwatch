@@ -16,85 +16,14 @@ fn strict(raw: &str) -> String {
     red(RedactionLevel::Strict, raw)
 }
 
+/// Each level reads the one masker of its audience (task 0492; the rows of each form are the table
+/// of `lw_model::mask_text`). A name made from a MAC becomes its alias at every level.
 #[test]
-fn mac_keeps_vendor_half_and_masks_device_half_in_every_form() {
-    assert_eq!(standard("gw 02:00:5e:11:22:33 up"), "gw 02:00:5e:xx:xx:xx up");
-    assert_eq!(standard("02-00-5E-AA-BB-CC"), "02-00-5e-xx-xx-xx");
-    assert_eq!(standard("mac 02005eaabbcc."), "mac 02005exxxxxx.");
-    assert_eq!(standard("0200.5eaa.bbcc"), "0200.5exx.xxxx");
-    // Not a MAC: a 12-digit date, a dotted version, a longer hex string.
-    assert_eq!(standard("at 202611291234 v1.2.3"), "at 202611291234 v1.2.3");
-    assert_eq!(standard("hash 02005eaabbcc00ff"), "hash 02005eaabbcc00ff");
-}
-
-#[test]
-fn ipv6_addresses_and_prefixes_are_masked_in_strict_only() {
-    let text = "wan 2001:db8:abcd:12::5, lan [2001:db8:ffff::7]:443, pd 2001:db8:1234::/56. ll fe80::1ff:fe23:4567:890a%wlo1 end";
-    let out = strict(text);
-    for leak in ["abcd", "ffff", "1234", "1ff", "890a", "wlo1"] {
-        assert!(!out.contains(leak), "{leak} leaked: {out}");
-    }
-    assert!(out.contains("2001:db8:1::10"), "{out}");
-    assert!(out.contains("2001:db8:1::/56"), "{out}");
-    assert!(out.contains("2001:db8::10"), "link-local keeps its own class: {out}");
-    assert!(out.contains("]:443") && out.ends_with(" end"), "{out}");
-    assert_eq!(standard(text), text, "standard keeps addresses");
-}
-
-#[test]
-fn ipv4_addresses_and_prefixes_are_masked_in_strict_only() {
-    for (raw, want) in [
-        ("gw 10.1.2.1 up", "gw 192.0.2.1 up"),
-        ("host 10.1.2.77, next", "host 192.0.2.10, next"),
-        ("net 10.1.2.0/24 ok", "net 192.0.2.0/24 ok"),
-        ("wan 203.0.113.9 ok", "wan 198.51.100.1 ok"),
-        // A full stop at the end of a sentence does not hide the address.
-        ("lost 10.1.2.77.", "lost 192.0.2.10."),
-        ("lost 10.1.2.77. Next 203.0.113.9.", "lost 192.0.2.10. Next 198.51.100.1."),
-        ("net 10.1.2.0/24.", "net 192.0.2.0/24."),
-        ("(10.1.2.77.)", "(192.0.2.10.)"),
-        ("dns 10.1.2.77..\n", "dns 192.0.2.10..\n"),
-        // Not an address: a version, a longer dotted number, a host name.
-        ("v1.2.3.4.5 and 10.1.2.77.example", "v1.2.3.4.5 and 10.1.2.77.example"),
-    ] {
-        assert_eq!(strict(raw), want, "{raw}");
-        assert_eq!(standard(raw), raw, "standard keeps addresses: {raw}");
-    }
-}
-
-#[test]
-fn ipv6_masking_leaves_other_text_alone() {
-    let text = "at 12:30:45.123 ::1 and :: in std::vector xcafe::1 done";
-    assert_eq!(strict(text), text);
-}
-
-#[test]
-fn ssid_forms_are_masked() {
-    for raw in [
-        r#"{"ssid":"HomeNet","signal":-50}"#,
-        "ssid=HomeNet signal=-50",
-        "SSID Home Network, signal -50",
-        "SSID: Home Network (5 GHz)",
-        r#"Ssid "Home Network" ok"#,
-        "the SSID is HomeNet",
-        "SSID\tHomeNet",
-        "ssid=My Home WiFi signal=-50",
-        "ssid=My Home WiFi",
-        "ssid=Home Net\tfreq=5180",
-        "ssid=Home Net, ok",
-    ] {
-        let out = strict(raw);
-        assert!(!out.contains("Home"), "{raw} -> {out}");
-        assert!(out.contains("[hidden-ssid]"), "{raw} -> {out}");
-    }
-    assert!(strict("ssid=HomeNet signal=-50").contains("signal=-50"));
-    assert_eq!(strict("ssid=My Home WiFi signal=-50 bssid=02:00:5e:11:22:33"), "ssid=[hidden-ssid] signal=-50 bssid=02:00:5e:xx:xx:xx");
-    assert_eq!(strict("ssid=My Home WiFi"), "ssid=[hidden-ssid]");
-    assert!(strict("SSID Home Network, signal -50").contains(", signal -50"));
-    assert!(strict("SSID Home Net\nline two").contains("\nline two"));
-    // Standard keeps names; other words with `ssid` inside are not SSID mentions.
-    assert_eq!(standard("SSID HomeNet"), "SSID HomeNet");
-    assert_eq!(strict("bssid is 02:00:5e:11:22:33; SSIDs"), "bssid is 02:00:5e:xx:xx:xx; SSIDs");
+fn each_level_masks_what_its_audience_may_not_read() {
+    let raw = "on wlx00c0ca123456 gw 10.1.2.1 [fe80::1] 02:00:5e:11:22:33 ssid=Home";
+    assert_eq!(red(RedactionLevel::None, raw), "on wifi-usb gw 10.1.2.1 [fe80::1] 02:00:5e:11:22:33 ssid=Home");
+    assert_eq!(standard(raw), "on wifi-usb gw 10.1.2.1 [fe80::1] 02:00:5e:xx:xx:xx ssid=Home");
+    assert_eq!(strict(raw), "on wifi-usb gw 192.0.2.1 [2001:db8::10] 02:00:5e:xx:xx:xx ssid=[hidden-ssid]");
 }
 
 /// Task 0442: `meta.json` stores the target of each path. Where its text reaches a pack, Strict
