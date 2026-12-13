@@ -1,6 +1,6 @@
 ---
 id: 0529
-title: "One locale reader for Rust crates that read locale_*.ts"
+title: "One locale reader for Rust crates; push and check texts from locale keys"
 status: todo
 priority: p3
 size: s
@@ -24,6 +24,9 @@ Also from 0521: a host condition that clears while the service is down gets no "
 - [ ] `UI_USERS` lists every crate that reads the locale files; ARCHITECTURE names them.
 - [ ] "джитер" spelling and dash fixed; dist rebuilt.
 - [ ] A decision line for the "cleared during downtime" case (fix, or documented limit).
+
+- [ ] Review 0520 r1 f1: in a build without the `alerts` feature, `check` does not say pushes go out (lw-check learns the feature, e.g. from lw-run).
+- [ ] Review 0520 r1 f2, f4: UK check texts say "сповіщення", not "push"; the test push text (`crates/lw-run/src/alert_test.rs`) comes from locale keys like the host pushes; no literal backticks in the push body.
 
 ## How to check
 
