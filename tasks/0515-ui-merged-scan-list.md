@@ -1,7 +1,7 @@
 ---
 id: 0515
 title: Web UI shows a merged list of neighbour networks from the last scans, not one scan
-status: todo
+status: done
 priority: p3
 size: s
 depends:
@@ -18,9 +18,9 @@ Target: after 1.0.
 
 ## Done when
 
-- [ ] The neighbour list and the spectrum show each BSS seen in the last N scans (N and the age limit are named constants with a reason), with the age of its last sighting.
-- [ ] A BSS not seen in the last scan is marked (for example dimmed), so the list does not claim it is there now.
-- [ ] No change to scan frequency (scans add off-channel time and RTT spikes).
+- [x] The neighbour list and the spectrum show each BSS seen in the last N scans (N and the age limit are named constants with a reason), with the age of its last sighting.
+- [x] A BSS not seen in the last scan is marked (for example dimmed), so the list does not claim it is there now.
+- [x] No change to scan frequency (scans add off-channel time and RTT spikes).
 
 ## How to check
 
