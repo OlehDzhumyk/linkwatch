@@ -1,11 +1,11 @@
 ---
-id: 0519
+id: 0527
 title: "Guest view: alias MAC-form interface keys in live JSON; keep aliased keys in summary maps"
 status: todo
 priority: p2
 size: s
 depends: 0518
-branch: t3/task-0519
+branch: t3/task-0527
 ---
 
 ## Why
