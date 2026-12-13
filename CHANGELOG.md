@@ -8,6 +8,8 @@ All notable changes to `linkwatch` are documented in this file.
 
 - The .deb postinst makes `/var/lib/linkwatch` (`linkwatch:linkwatch`, 0750) when it is missing, so the `check` that it advises before the first start no longer fails on `data_dir`. An existing directory stays unchanged.
 
+- **One text masker (task 0492):** the support pack, the push and the web view of a reader that is not the owner mask addresses, MACs and SSIDs with one masker (`lw_model::mask_text`); before, each had its own and they differed. A guest now also loses a MAC after `:` or a hex letter, an SSID in the forms `ssid=Home`, `"ssid":"Home"` and `SSID: Home`, and an SSID whose quote never ends; a pack (strict) and a push count escaped quotes in an SSID and mask an address glued to a word (`10.0.0.1.example`, `xcafe::1`). One IPv6 scope rule (`Ipv6Scope`): a push hides a 6to4 address of a private IPv4 address, and a speed-test redirect to 2001:db8::/32 is refused.
+
 ## [1.0.0] - 2026-12-11
 
 First stable release. The code is the same as 1.0.0-rc.1, except the version.
