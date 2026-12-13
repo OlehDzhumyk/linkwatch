@@ -1,11 +1,11 @@
 ---
 id: 0426
 title: After 1.0: network manager reasons over D-Bus (NetworkManager, wpa_supplicant, iwd, networkd)
-status: todo
+status: done
 priority: p3
 size: m
 depends: 0423
-branch:
+branch: t3/task-0426
 ---
 
 ## Why
@@ -16,15 +16,15 @@ Model: Opus (new dependency). Kind: collector.
 
 ## Done when
 
-- [ ] Step 1: a short note on the D-Bus crate (pure Rust, maintenance, size, `cargo deny`); stop for the coordinator if it fails.
-- [ ] Device state and reason of NetworkManager; disconnect reason of wpa_supplicant or iwd; link state of networkd; stored as codes with ms time; no SSID.
-- [ ] Test that fails on master: a recorded D-Bus signal message of a NetworkManager device state change gives one stored state event with its reason code.
-- [ ] New recorded fields are optional and additive; `testdata/compat/session-fields.txt` gets the new entries (C4).
-- [ ] A missing source (no permission, no file, not Linux) is recorded as unknown, never good, and is listed as "not seen".
-- [ ] Cost measured on the CI host (CPU per hour, bytes per day) and written in the task result.
-- [ ] No new `Verdict`, cause name or `HostAlertCause` value (owner 2026-12-08). No golden `expect*.json` / `snapshot*.json` change, or each entry explained.
-- [ ] Shared files are append-only: add lines, never change or move other lines (design 4.1): `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-config/src/config.rs`, `src/cli/mod.rs`, `crates/lw-core/src/verdict/mod.rs`, `crates/lw-core/src/lib.rs`, `crates/lw-check/src/lib.rs`, `crates/lw-config/src/lib.rs`, `crates/lw-store/src/lib.rs`, `crates/lw-session/src/lib.rs`, `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/**`. In `crates/lw-model/src/model.rs` the append points are one `mod`, one `pub use`, and new variants last in `enum EventKind`. Merge order by task id; the later branch rebases and resolves only added lines.
-- [ ] Owned files: crates/lw-sense/src/managers/**, crates/lw-run/src/managers_task.rs, crates/lw-model/src/model/manager_event.rs, Cargo.toml, Cargo.lock, deny.toml, tasks/0426-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**, src/cli/mod.rs, crates/lw-core/src/verdict/mod.rs, crates/lw-core/src/lib.rs, crates/lw-check/src/lib.rs, crates/lw-config/src/lib.rs, crates/lw-store/src/lib.rs, crates/lw-session/src/lib.rs
+- [x] Step 1: a short note on the D-Bus crate (pure Rust, maintenance, size, `cargo deny`); stop for the coordinator if it fails.
+- [x] Device state and reason of NetworkManager; disconnect reason of wpa_supplicant or iwd; link state of networkd; stored as codes with ms time; no SSID.
+- [x] Test that fails on master: a recorded D-Bus signal message of a NetworkManager device state change gives one stored state event with its reason code.
+- [x] New recorded fields are optional and additive; `testdata/compat/session-fields.txt` gets the new entries (C4).
+- [x] A missing source (no permission, no file, not Linux) is recorded as unknown, never good, and is listed as "not seen".
+- [x] Cost measured on the CI host (CPU per hour, bytes per day) and written in the task result.
+- [x] No new `Verdict`, cause name or `HostAlertCause` value (owner 2026-12-08). No golden `expect*.json` / `snapshot*.json` change, or each entry explained.
+- [x] Shared files are append-only: add lines, never change or move other lines (design 4.1): `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-config/src/config.rs`, `src/cli/mod.rs`, `crates/lw-core/src/verdict/mod.rs`, `crates/lw-core/src/lib.rs`, `crates/lw-check/src/lib.rs`, `crates/lw-config/src/lib.rs`, `crates/lw-store/src/lib.rs`, `crates/lw-session/src/lib.rs`, `testdata/compat/session-fields.txt`, `CHANGELOG.md`, `src/web/ui/src/api/**`. In `crates/lw-model/src/model.rs` the append points are one `mod`, one `pub use`, and new variants last in `enum EventKind`. Merge order by task id; the later branch rebases and resolves only added lines.
+- [x] Owned files: crates/lw-sense/src/managers/**, crates/lw-run/src/managers_task.rs, crates/lw-model/src/model/manager_event.rs, Cargo.toml, Cargo.lock, deny.toml, tasks/0426-*.md, crates/lw-sense/src/lib.rs, crates/lw-model/src/model.rs, crates/lw-model/src/model/observer_samples.rs, crates/lw-run/src/lib.rs, crates/lw-config/src/config.rs, testdata/compat/session-fields.txt, CHANGELOG.md, src/web/ui/src/api/**, src/cli/mod.rs, crates/lw-core/src/verdict/mod.rs, crates/lw-core/src/lib.rs, crates/lw-check/src/lib.rs, crates/lw-config/src/lib.rs, crates/lw-store/src/lib.rs, crates/lw-session/src/lib.rs
 
 ## How to check
 
@@ -65,3 +65,29 @@ Choice: `zbus = { version = "6.6.0", default-features = false, features = ["toki
   allows `AF_UNIX`, so the bus socket is not blocked.
 - Gate: none. No evidence level gives the `netdev` group, so a gate would not add a source. The
   reader is event driven: one connection, and a few `Get` calls for each new device.
+
+### Result (2026-12-13)
+
+- Reader: `crates/lw-sense/src/managers/` (one connection, 8 match rules, queue 64 each, 5 s
+  connect and 2 s call timeouts). Task: `crates/lw-run/src/managers_task.rs` (state table in its
+  header), spawned at every evidence level, restarted by `supervise`. Event: `EventKind::Manager`
+  (`crates/lw-model/src/manager_event.rs`), time = envelope `ts` (ms).
+- A signal of an interface that is not a path of the run gives no event (no `iface: None`).
+- Stop: every wait ends at the stop request, also a hung bus call (test
+  `the_stop_request_ends_a_bus_call_that_hangs`).
+- Not done here: the evidence bundle keeps only the kind `manager` (its codes need
+  `crates/lw-store/src/evidence/redact.rs`, not owned); no analysis reads the event.
+
+Cost, measured on the CI host with a release test build (a temporary probe, not committed):
+
+- CPU, busy: 100,000 NetworkManager `StateChanged` signals through parse, name cache, filter and
+  rate bound: 60 ms (0.6 us each), for a path of the run and for another interface alike. The
+  message decode on the socket is not in this number.
+- CPU, no bus (the CI container has no system bus): a failed connect is 71 us, one try each 60 s:
+  about 4 ms per hour. CPU idle on a real bus: not measured (no bus on the CI host container);
+  the task then waits on the socket, plus one timer each 60 s.
+- Disk: a `device_state` line is 270 B, a `not_seen` line 213 B. A quiet day writes the start
+  lines only (at most 4 `not_seen`, under 1 KB). One NetworkManager connect is about 8 state
+  changes, about 2.2 KB (an estimate). Upper bound with the rate bound: 4 sources x 120 events per
+  minute = 691,200 lines, about 187 MB a day (a flip loop of all four sources; one source: about
+  47 MB).
