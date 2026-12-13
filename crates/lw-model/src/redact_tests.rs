@@ -273,24 +273,47 @@ const SSIDS: &[Row] = &[
     ),
 ];
 
-/// Interface names made from a MAC become their kind; every other name stays. A guest keeps the
-/// name (the evidence routes alias it field by field).
+/// Interface names made from a MAC become their kind for every reader, a guest too (task 0518);
+/// every other name stays.
 const IFACES: &[Row] = &[
     (
         "ISP hop unreachable on wlx00c0ca123456",
-        ["ISP hop unreachable on wifi-usb", "ISP hop unreachable on wifi-usb", "ISP hop unreachable on wifi-usb", SAME],
+        [
+            "ISP hop unreachable on wifi-usb",
+            "ISP hop unreachable on wifi-usb",
+            "ISP hop unreachable on wifi-usb",
+            "ISP hop unreachable on wifi-usb",
+        ],
     ),
-    ("[enx00e04c680001] gateway lost", ["[eth-usb] gateway lost", "[eth-usb] gateway lost", "[eth-usb] gateway lost", SAME]),
-    ("wwx0a1b2c3d4e5f: down", ["wwan-usb: down", "wwan-usb: down", "wwan-usb: down", SAME]),
+    (
+        "[enx00e04c680001] gateway lost",
+        ["[eth-usb] gateway lost", "[eth-usb] gateway lost", "[eth-usb] gateway lost", "[eth-usb] gateway lost"],
+    ),
+    ("wwx0a1b2c3d4e5f: down", ["wwan-usb: down", "wwan-usb: down", "wwan-usb: down", "wwan-usb: down"]),
     (
         "power save on wlxA0B1C2D3E4F5; wlan0 fine",
-        ["power save on wifi-usb; wlan0 fine", "power save on wifi-usb; wlan0 fine", "power save on wifi-usb; wlan0 fine", SAME],
+        [
+            "power save on wifi-usb; wlan0 fine",
+            "power save on wifi-usb; wlan0 fine",
+            "power save on wifi-usb; wlan0 fine",
+            "power save on wifi-usb; wlan0 fine",
+        ],
     ),
     ("wlan0 wlan0abc eth0 wlo1 enp0s31f6", [SAME, SAME, SAME, SAME]),
     ("wlx00c0ca12345 wlx00c0ca1234567 xwlx00c0ca123456", [SAME, SAME, SAME, SAME]),
     (
         "wlx00c0ca123456 cafe beef dead:beef ::",
-        ["wifi-usb cafe beef dead:beef ::", "wifi-usb cafe beef dead:beef ::", "wifi-usb cafe beef dead:beef ::", SAME],
+        [
+            "wifi-usb cafe beef dead:beef ::",
+            "wifi-usb cafe beef dead:beef ::",
+            "wifi-usb cafe beef dead:beef ::",
+            "wifi-usb cafe beef dead:beef ::",
+        ],
+    ),
+    // After the zone of an address: the zone name is the interface (review 0492 r1 f3).
+    (
+        "gateway fe80::1%wlx00c0ca123456 lost",
+        ["gateway fe80::1%wifi-usb lost", "gateway 2001:db8::10 lost", "gateway <private address> lost", "gateway [hidden]%wifi-usb lost"],
     ),
 ];
 
