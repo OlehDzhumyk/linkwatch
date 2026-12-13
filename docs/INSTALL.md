@@ -426,8 +426,9 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
    period: day, week, month or all kept data. It shows the availability of each path, the
    outages, who is to blame and the worst hours. An outage that happened while the measuring
    computer was not healthy is not counted as network downtime. The view reads the daily
-   summaries, and the summary of a day exists only after that UTC day ends. So today shows in
-   Statistics only after the UTC day ends. On day 1 the view says "0 of 1 days measured".
+   summaries, and the summary of a day exists only after that UTC day ends. So the numbers of
+   today show only after the UTC day ends. Until then the view counts today as "in progress",
+   not as "not measured". On day 1 it says "0 of 1 days measured" and that today is in progress.
 5. Turn on the digest (optional): one short push per week or month with the same numbers.
    ```toml
    [alerts]
