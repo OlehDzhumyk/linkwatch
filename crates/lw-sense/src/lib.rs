@@ -28,3 +28,6 @@ pub mod sentinels;
 
 // Task 0423.
 pub mod journal;
+
+// Task 0220.
+pub mod reset_watch;

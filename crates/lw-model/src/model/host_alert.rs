@@ -16,6 +16,10 @@ pub enum HostAlertKind {
     ThermalThrottle,
     /// The clock lost NTP synchronization during the run.
     ClockUnsynced,
+    /// A Wi-Fi driver or firmware restart with the same network interface, from weak signals
+    /// (task 0220): the carrier changed and the station connected time went back to near 0 with
+    /// the same BSSID, or the received packet counter went back. A weak sign, never proof.
+    DriverResetSoft,
     /// Any alert name this version does not know (for example from a newer version).
     #[serde(other)]
     Other,
@@ -54,6 +58,7 @@ impl HostAlertKind {
             Self::Undervoltage => "undervoltage",
             Self::ThermalThrottle => "thermal_throttle",
             Self::ClockUnsynced => "clock_unsynced",
+            Self::DriverResetSoft => "driver_reset_soft",
             Self::Other => "other",
         }
     }
