@@ -138,6 +138,7 @@ fn strip_event(ev: &mut EventKind) {
     match ev {
         EventKind::PathTrace(t) => t.hops.iter_mut().for_each(|h| h.addr = None),
         EventKind::Mark(m) => m.note = None,
+        EventKind::PublicAddr(p) => p.hash.clear(), // task 0225: a guest never compares public addresses
         EventKind::LinkChange { from, to, .. } => [from, to].into_iter().for_each(drop_v6_address),
         EventKind::DhcpLease(d) => drop_lease_addresses(d),
         EventKind::NetworkInfo { fingerprint } => drop_network_addresses(fingerprint),

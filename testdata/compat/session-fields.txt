@@ -425,6 +425,11 @@ event.mark.id
 event.mark.late
 event.mark.note
 event.mark.source
+event.public_addr
+event.public_addr.class
+event.public_addr.hash
+event.public_addr.iface
+event.public_addr.source
 event.link_change.from.gateway6
 event.link_change.from.ipv6
 event.link_change.from.ipv6_dad_failed

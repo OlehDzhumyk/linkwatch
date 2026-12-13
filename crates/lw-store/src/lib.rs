@@ -25,6 +25,7 @@
 //! tells a [`Sink`] what it wrote, so it imports no configuration crate and no live state.
 #![deny(unreachable_pub)]
 
+pub mod addr_salt; // task 0225
 mod claim;
 #[cfg(test)]
 mod compat_tests;

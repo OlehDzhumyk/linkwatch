@@ -362,6 +362,7 @@ pub enum EventKind {
     /// A person's mark "bad now" (task 0428, ADR 0018 option a: one event stream).
     Mark(Mark),
     Manager(crate::ManagerEvent), // task 0426
+    PublicAddr(crate::PublicAddrEvent), // task 0225
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,

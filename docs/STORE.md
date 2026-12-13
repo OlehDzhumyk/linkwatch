@@ -41,3 +41,18 @@ Reason to accept: the writer flushes and fsyncs every file before it waits for t
 written line is lost. The next open removes the temporary file of the killed gzip. The records
 that the writer could not write are counted lost (a `DroppedRecords` event, or the close log line
 when the events file is the one that waits).
+
+## 4. The salt file `addr_salt` can test addresses
+
+Source: task 0225. File: `crates/lw-store/src/addr_salt.rs`.
+
+With `targets.stun`, each session has a file `addr_salt` (128 random bits, mode 0600). A
+`public_addr` event holds the first 16 hex digits of SHA-256(salt || address). Who holds the salt
+and the events can test every IPv4 address (2^32 hashes, seconds of work) and find the public
+address.
+
+Reason to accept: the salt never leaves the host. It is not in `meta.json`, and no API answer,
+support pack, guest view or evidence bundle reads the file (a guest view also clears the hash).
+The hash only lets the analysis tell "the same address" from "another address" across a restart
+of the same session. A person who can read the session folder can read the host anyway. A damaged
+salt file is an error and is not replaced: a new salt would make every hash look like a change.

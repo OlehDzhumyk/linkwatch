@@ -92,3 +92,4 @@ alerts.digest = "off"
 alerts.digest = "weekly"
 targets.internet6
 targets.tcp6
+targets.stun

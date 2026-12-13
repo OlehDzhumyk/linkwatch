@@ -430,3 +430,4 @@ mod escalate_task;
 pub mod mark_intake;
 // Task 0426: network manager signals (D-Bus).
 mod managers_task;
+mod public_addr_task; // task 0225: the public address of each path (STUN)

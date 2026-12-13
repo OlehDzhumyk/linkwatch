@@ -27,6 +27,7 @@ For every configured or auto-detected physical interface (bound with `SO_BINDTOD
 | **ISP hop** | TTL-limited probe (`IP_TTL 2..=4` via `IP_RECVERR`) to first public IPv4 hop that answers echo (silent BNG/BRAS hops and private/CGNAT second-NAT hops are not used) | Access modem / DOCSIS / DSL / FTTH line fault |
 | **Internet** | Multiple public IPs (ICMP + TCP connect to `:443`) | Upstream transit outage (only `WanDown` when **all** internet targets fail) |
 | **DNS** | Hand-built UDP DNS A-record query to system or configured resolvers | DNS resolution fault independent of IP connectivity |
+| **Public address** (optional, task 0225) | A STUN Binding request (RFC 8489, UDP, bound to the interface, 1 s timeout) to the servers of `targets.stun`, every 5 min per good path and once after a path recovers. **Off by default** (empty list): a STUN server is a third party, and it sees the public address. Only a salted hash and a class (`public`, `cgnat`, `private`, `unknown`) are stored, in a `public_addr` event on the first answer of a run and on a change; never the address. No answer is no data, never an outage. Cost: about 24 packets per hour and 30–45 KB per day per path | Provider reconnect with a new address; CGNAT (collected only: no verdict reads it yet) |
 | **Speed** | Periodic plain HTTP/1.1 download (`crates/lw-speed/src/lib.rs`, one interface at a time, skipping TCP warmup window). Default: every 6 h, at most 8 s and 50 MiB per test (about 200 MiB per day per interface) | Evening / peak bandwidth throttling or bufferbloat under load |
 
 ### Debouncing & Cross-Path Verdicts
@@ -233,6 +234,7 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 - `speed-YYYYMMDD.jsonl` — download throughput test results.
 - `host-YYYYMMDD.jsonl` — `HostSample`, `RouterSample` (UPnP), and `LanSample` records.
 - `heartbeat` — atomically updated Unix-day sentinel for crash-gap measurement.
+- `addr_salt` — the random salt of the public address hash (only with `targets.stun`; mode 0600; never in the API, a support pack or an evidence bundle).
 - `summary.json` — generated on graceful stop.
 - Old day `.jsonl` files are background-compressed to `.jsonl.gz` (`[storage] compress_old = true`), with disk-pressure degradation below `min_free_bytes` and `critical_free_bytes`.
 

@@ -37,6 +37,23 @@ fn target_addresses_are_ipv4_only() {
     }
 }
 
+/// Task 0225: STUN is off by default; a server is IPv4 with a port.
+#[test]
+fn stun_servers_are_off_by_default_and_ipv4_only() {
+    assert!(Config::from_toml("").unwrap().targets.stun.is_empty());
+    let c = Config::from_toml("[targets]\nstun = ['192.0.2.7:3478']").unwrap();
+    c.validate().unwrap();
+    assert_eq!(c.targets.stun, vec![std::net::SocketAddr::from(([192, 0, 2, 7], 3478))]);
+    for (line, want) in [
+        ("stun = ['[2001:db8::1]:3478']", "targets.stun: [2001:db8::1]:3478 is an IPv6 address"),
+        ("stun = ['192.0.2.7:0']", "targets.stun: 192.0.2.7:0 has port 0"),
+    ] {
+        let err = Config::from_toml(&format!("[targets]\n{line}")).unwrap().validate().unwrap_err().to_string();
+        assert!(err.contains(want), "{line}: {err}");
+    }
+    assert!(Config::from_toml("[targets]\nstun = ['stun.example.net:3478']").is_err(), "a name is not an address");
+}
+
 fn ticks(t: &str) -> (u32, u32) {
     let c = Config::from_toml(t).unwrap();
     c.validate().unwrap();

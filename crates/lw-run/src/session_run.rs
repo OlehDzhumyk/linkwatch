@@ -334,6 +334,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
         tasks.spawn(supervise("digest", ctx.clone(), crate::digest_task::digest_loop)); // task 0429: opt-in
     }
     tasks.spawn(supervise("managers", ctx.clone(), crate::managers_task::managers_loop)); // task 0426: every level
+    crate::public_addr_task::spawn(ctx, tasks); // task 0225: opt-in (`targets.stun`)
 }
 
 /// The journal task runs only at a level that reads the journal (task 0431: `diagnose`).
