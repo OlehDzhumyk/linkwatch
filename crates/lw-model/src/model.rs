@@ -361,6 +361,7 @@ pub enum EventKind {
     Pmtu(PmtuEvent),
     /// A person's mark "bad now" (task 0428, ADR 0018 option a: one event stream).
     Mark(Mark),
+    PublicAddr(crate::PublicAddrEvent), // task 0225
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,

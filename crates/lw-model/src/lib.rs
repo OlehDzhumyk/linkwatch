@@ -47,3 +47,7 @@ pub use retention_cfg::{Retention, RetentionClock, RetentionDeletion, RetentionE
 // Task 0326 round 2c (ADR 0013 D6).
 pub mod daily_summary;
 pub use daily_summary::{DailyRead, DailySummary};
+
+// Task 0225: the public address of a path as a salted hash.
+mod public_addr;
+pub use public_addr::{PublicAddrClass, PublicAddrEvent, PublicAddrSource};
