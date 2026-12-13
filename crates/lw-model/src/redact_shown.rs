@@ -5,7 +5,8 @@
 //! - Push: `<private address>` for an address that is not global, `<mac>`, `our network` for the
 //!   SSID of the evil-twin detector (`our SSID "x"`) and `<ssid>` for another name. A global
 //!   address stays: it names no one's network; its dotted IPv4 tail that is not global goes.
-//! - Guest: `[hidden]` for each value; the zone of an IPv6 address and an interface name stay.
+//! - Guest: `[hidden]` for each value; the zone of an IPv6 address stays. A MAC-form interface name
+//!   becomes its alias for every reader, a guest too (task 0518); other names stay.
 
 use crate::redact::{Audience, Found, Hit};
 use crate::redact_ip::{V4, V6};
@@ -28,7 +29,6 @@ const OUR_SSID: &str = "our SSID";
 pub(crate) fn shown(text: &str, i: usize, hit: &Hit, to: Audience<'_>) -> Option<(String, usize)> {
     let whole = |s: &str| Some((s.to_string(), hit.end));
     match (&hit.found, to) {
-        (Found::Iface(_), Audience::Guest) => None,
         (Found::Iface(alias), _) => whole(alias),
         (Found::Mac(form), Audience::PackStandard | Audience::PackStrict) => whole(&vendor_half(&text[i..hit.end], *form)),
         (Found::Mac(_), Audience::Push { .. }) => whole(PUSH_MAC),
