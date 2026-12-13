@@ -1,7 +1,7 @@
 ---
 id: 0521
 title: "Host alert push: words instead of the code, the alert language, no repeat at each restart"
-status: done
+status: blocked
 priority: p2
 size: s
 depends:
@@ -20,15 +20,15 @@ service, so each upgrade can push again. Kind: behaviour (alert text). Model: So
 
 ## Done when
 
-- [x] The title and body of a host alert push and of its "cleared" push are words in the
+- [ ] The title and body of a host alert push and of its "cleared" push are words in the
       alert language (`[alerts] lang`, EN and natural UK), from message codes, not from
       `as_str()`. The code can follow in brackets.
-- [x] A host alert that was active before a restart of the same session does not push again
+- [ ] A host alert that was active before a restart of the same session does not push again
       after the restart (state from the session events or a small state file; the worker
       decides and says why). A new condition still pushes.
-- [x] Tests: a title test fails when the title contains the bare code without words; a
+- [ ] Tests: a title test fails when the title contains the bare code without words; a
       restart test (two runs of one session with `ClockUnsynced` active) fails on a second push.
-- [x] CHANGELOG `Unreleased`.
+- [ ] CHANGELOG `Unreleased`.
 
 ## How to check
 
