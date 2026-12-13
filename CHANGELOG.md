@@ -4,6 +4,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- The Wi-Fi poll sees a Wi-Fi driver or firmware restart that keeps the interface: a new crash dump in `/sys/class/devcoredump` for the Wi-Fi device gives the `driver_reset` alert (detail `devcoredump`); weak signs (the carrier changed and the connection time went back with the same access point, or the received packet counter went back) give the new `driver_reset_soft` alert. The analyzer does not read `driver_reset_soft` yet. No new capability.
+
 ### Fixed
 
 - The .deb postinst makes `/var/lib/linkwatch` (`linkwatch:linkwatch`, 0750) when it is missing, so the `check` that it advises before the first start no longer fails on `data_dir`. An existing directory stays unchanged.
