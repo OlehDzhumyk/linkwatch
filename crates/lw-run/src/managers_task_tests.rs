@@ -41,6 +41,8 @@ struct Script {
     /// The interface name of each device path; the test can change it (a restart).
     names: Rc<RefCell<HashMap<String, String>>>,
     lookups: Rc<Cell<usize>>,
+    /// The next lookups that fail (a timeout, `AccessDenied`).
+    fail: Rc<Cell<usize>>,
     stop: Rc<watch::Sender<bool>>,
 }
 
@@ -66,6 +68,10 @@ impl Bus for Script {
     }
     async fn device_name(&self, _: ManagerSource, path: &str) -> anyhow::Result<Option<String>> {
         self.lookups.set(self.lookups.get() + 1);
+        if self.fail.get() > 0 {
+            self.fail.set(self.fail.get() - 1);
+            anyhow::bail!("lookup timed out");
+        }
         Ok(self.names.borrow().get(path).cloned())
     }
 }
@@ -76,6 +82,7 @@ struct Rig {
     health: HashMap<ManagerSource, Result<(), ManagerNotSeen>>,
     names: Rc<RefCell<HashMap<String, String>>>,
     lookups: Rc<Cell<usize>>,
+    fail: Rc<Cell<usize>>,
 }
 
 impl Rig {
@@ -86,6 +93,7 @@ impl Rig {
             health: HashMap::new(),
             names: Rc::new(RefCell::new(names)),
             lookups: Rc::new(Cell::new(0)),
+            fail: Rc::new(Cell::new(0)),
         }
     }
 
@@ -97,6 +105,7 @@ impl Rig {
             health: self.health.clone(),
             names: self.names.clone(),
             lookups: self.lookups.clone(),
+            fail: self.fail.clone(),
             stop: stop.clone(),
         });
         let open = || {
@@ -262,6 +271,54 @@ async fn a_signal_flood_is_bounded_and_the_rest_is_one_gap_with_its_count() {
     assert_eq!((gaps[0].source, gaps[0].lost), (ManagerSource::NetworkManager, Some(300 - u64::from(limits::PER_WINDOW))));
 }
 
+fn gap(lost: u64) -> ManagerEvent {
+    ManagerEvent { lost: Some(lost), ..ManagerEvent::new(ManagerSource::NetworkManager, ManagerChange::Gap) }
+}
+
+/// Task 0426 round 2 (f1): the disconnect of wlo1 is lost when the name lookup fails; the session says so.
+#[tokio::test]
+async fn a_failed_device_name_lookup_is_one_gap_with_its_count_not_nothing() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.fail.set(1);
+    let stored = rig.run(vec![Step::Msg(nm_state(NM_PATH, 30, 100, 38))]).await;
+    assert_eq!(stored, [gap(1)]);
+}
+
+/// Task 0426 round 2 (f3): the lost count of the open window is written at the stop request.
+#[tokio::test]
+async fn the_stop_request_writes_the_lost_count_of_the_open_window_as_one_gap() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    let total = limits::PER_WINDOW as usize + 40;
+    let stored = rig.run((0..total).map(|i| Step::Msg(nm_state(NM_PATH, 30 + i as u32 % 2 * 70, 100, 38))).collect()).await;
+    assert_eq!(stored.iter().filter(|e| e.change == ManagerChange::DeviceState).count(), limits::PER_WINDOW as usize);
+    assert_eq!(stored.last(), Some(&gap(40)));
+    assert_eq!(stored.iter().filter(|e| e.change == ManagerChange::Gap).count(), 1);
+}
+
+/// A stop with nothing lost gives no `gap`; a lookup that failed once and then works gives no second gap.
+#[tokio::test]
+async fn a_lookup_that_works_again_is_stored_and_a_stop_without_loss_has_no_gap() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    let ok = rig.run(vec![Step::Msg(nm_state(NM_PATH, 30, 100, 38))]).await;
+    assert_eq!(ok, [device_state("wlo1", 30, 100, 38)], "no gap line at count 0");
+    rig.fail.set(1);
+    let two = vec![Step::Msg(nm_state(NM_PATH, 30, 100, 38)), Step::Msg(nm_state(NM_PATH, 100, 30, 0))];
+    let stored = rig.run(two).await;
+    // The error is not kept, so the next signal asks again and is stored; the loss stays one.
+    assert_eq!(stored, [device_state("wlo1", 100, 30, 0), gap(1)]);
+}
+
+/// Rate-limit loss and lookup loss of one window are one count.
+#[tokio::test]
+async fn rate_loss_and_lookup_loss_in_one_window_are_one_gap_with_one_count() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.fail.set(1);
+    let total = limits::PER_WINDOW as usize + 10;
+    let stored = rig.run((0..total).map(|i| Step::Msg(nm_state(NM_PATH, 30 + i as u32 % 2 * 70, 100, 38))).collect()).await;
+    let gaps: Vec<_> = stored.iter().filter(|e| e.change == ManagerChange::Gap).collect();
+    assert_eq!(gaps, [&gap(10)], "1 lookup + 9 over the bound");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_connection_that_ends_is_a_gap_for_each_source_and_a_new_connection() {
     let (tx, rx) = watch::channel(false);
@@ -270,7 +327,14 @@ async fn a_connection_that_ends_is_a_gap_for_each_source_and_a_new_connection() 
     let open = || {
         opens.set(opens.get() + 1);
         let steps = if opens.get() == 1 { vec![Step::End] } else { Vec::new() };
-        let s = Script { steps: steps.into(), health: HashMap::new(), names: Rc::default(), lookups: Rc::default(), stop: stop.clone() };
+        let s = Script {
+            steps: steps.into(),
+            health: HashMap::new(),
+            names: Rc::default(),
+            lookups: Rc::default(),
+            fail: Rc::default(),
+            stop: stop.clone(),
+        };
         async { Ok(s) }
     };
     let mut stored = Vec::new();
