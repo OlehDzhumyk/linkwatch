@@ -104,8 +104,10 @@ fn carried(dir: &Path, first_day: NaiveDate) -> Option<StartReadiness> {
 pub(crate) struct DayFacts {
     /// The run marks (`Start`, `Readiness`) of the session up to this day.
     runs: Runs,
-    /// Times of `HostAlert` events.
+    /// Times of the `HostAlert` events that count for the canary (`HostAlertKind::affects_canary`).
     host_alerts: Vec<DateTime<Utc>>,
+    /// All `HostAlert` events of the day, of every kind (the trust line of the summary).
+    host_alert_total: u32,
     /// The stall mark of each live verdict change, time order (`VerdictChange::host_stalled`).
     stalls: Vec<(DateTime<Utc>, bool)>,
 }
@@ -115,7 +117,12 @@ impl DayFacts {
     pub(crate) fn push(&mut self, e: &Envelope) {
         let Record::Event(kind) = &e.rec else { return };
         match kind {
-            EventKind::HostAlert { .. } => self.host_alerts.push(e.ts),
+            EventKind::HostAlert { alert, .. } => {
+                self.host_alert_total += 1;
+                if alert.affects_canary() {
+                    self.host_alerts.push(e.ts);
+                }
+            }
             EventKind::Start { .. } | EventKind::Readiness { .. } => self.runs.push(e),
             EventKind::VerdictChange { host_stalled, .. } => self.stalls.push((e.ts, *host_stalled)),
             _ => {}
@@ -124,7 +131,7 @@ impl DayFacts {
 
     /// The number of host alerts of the day.
     pub(crate) fn host_alert_count(&self) -> u32 {
-        self.host_alerts.len() as u32
+        self.host_alert_total
     }
 
     /// Adds the run marks of the days before `day` (of `days`, the days with data of this

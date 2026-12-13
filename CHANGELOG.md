@@ -7,10 +7,17 @@ All notable changes to `linkwatch` are documented in this file.
 ### Added
 
 - The Wi-Fi poll sees a Wi-Fi driver or firmware restart that keeps the interface: a new crash dump in `/sys/class/devcoredump` for the Wi-Fi device gives the `driver_reset` alert (detail `devcoredump`); weak signs (the carrier changed and the connection time went back with the same access point, or the received packet counter went back) give the new `driver_reset_soft` alert. The analyzer does not read `driver_reset_soft` yet. No new capability.
+### Changed
+
+- **Web UI shows the networks of the last 4 scans, not one scan (task 0515):** `GET /api/scan` lists each network of the last 4 scans (1 hour with the standard profile, 900 s per scan; a network not seen for 1 hour is dropped) with its newest values. `ScanEntry.sightings` gives, for each network of `report.bss`, the age of its last sighting and `in_last`. The networks table, the spectrum and the site map mark a network that the last scan lacks (dimmed, with its age), and the summary counts only the networks that are there now. The scan frequency does not change; the list is empty again after a restart. The guest view hides the names and BSSIDs as before. EN and UK.
 
 ### Fixed
 
 - The .deb postinst makes `/var/lib/linkwatch` (`linkwatch:linkwatch`, 0750) when it is missing, so the `check` that it advises before the first start no longer fails on `data_dir`. An existing directory stays unchanged.
+
+### Added
+
+- **Host power source, power profile and VPN state in the host samples (task 0219, part a: collect only):** a `HostSample` has the optional fields `on_battery` (a Mains supply is off, or a battery discharges; missing source: unknown, never "on mains"), `power_profile` (`/sys/firmware/acpi/platform_profile`), `tunnel_up` (a tunnel interface is up) and `vpn_default_route` (the kernel sends the internet through it). The rules are the ones of the run counters (`sentinels::supplies`, `sentinels::vpn_state`), with no second rule; a monitored `wg0` path is not a VPN. The host alerts `ac_power_lost`, `ac_power_back`, `vpn_up` and `vpn_down` come on a change between two known values only, and they do not change the canary health or `network_caused` (`HostAlertKind::affects_canary`). Old sessions load unchanged. The analysis (suspect `PowerChange`, blind M7, Observer Trust reasons) is part b.
 
 ## [1.0.0] - 2026-12-11
 

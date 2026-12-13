@@ -169,7 +169,7 @@ fn fill_lan_and_paths(s: &mut crate::live::LiveSnapshot, now: chrono::DateTime<U
 
 /// A scan of 8 BSSs, two speed tests and the demo events.
 fn fill_scan_speed_events(s: &mut crate::live::LiveSnapshot, now: chrono::DateTime<Utc>) {
-    let bss = (0..8u32)
+    let bss: Vec<ScanBss> = (0..8u32)
         .map(|n| ScanBss {
             bssid: format!("02:00:00:00:00:{:02x}", n + 1),
             ssid: (n != 3).then(|| format!("network-{n}")),
@@ -181,6 +181,19 @@ fn fill_scan_speed_events(s: &mut crate::live::LiveSnapshot, now: chrono::DateTi
             ..Default::default()
         })
         .collect();
+    // An earlier scan saw a weak ninth network that the last scan missed: the list marks it (0515).
+    let weak = ScanBss {
+        bssid: "02:00:00:00:00:09".into(),
+        ssid: Some("network-8".into()),
+        freq_mhz: 2462,
+        channel: Some(11),
+        signal_dbm: Some(-88.0),
+        ..Default::default()
+    };
+    let earlier: Vec<ScanBss> = bss.iter().cloned().chain([weak]).collect();
+    let scan_log = s.scan_log.entry("wlan0".into()).or_default();
+    scan_log.push(now - TimeDelta::minutes(30), ScanReport { iface: "wlan0".into(), bss: earlier, fresh: true });
+    scan_log.push(now, ScanReport { iface: "wlan0".into(), bss: bss.clone(), fresh: true });
     s.last_scan.insert("wlan0".into(), ScanReport { iface: "wlan0".into(), bss, fresh: true });
     s.speed.push_back((
         now - TimeDelta::minutes(50),

@@ -1,5 +1,6 @@
 // Channel spectrum of the neighbour networks: one canvas per band, with hover details.
 import { byId, cssVar, el, prepareCanvas } from "./dom.js";
+import { fmtDur, missingNow } from "./format.js";
 import { t } from "./i18n.js";
 import { maskedMac } from "./mac.js";
 import { state } from "./state.js";
@@ -114,10 +115,14 @@ function drawSpectrum(canvas, cfg) {
         c.lineTo(x2 - inset, yPeak);
         c.lineTo(x2, yBase);
         c.closePath();
-        c.globalAlpha = item.meta.id === "connected" ? 0.24 : item.meta.group === "neighbour" ? 0.08 : 0.16;
+        // A network that the last scan lacks: faint and dashed, so the chart does not claim it is there.
+        const gone = missingNow(item);
+        c.globalAlpha = (item.meta.id === "connected" ? 0.24 : item.meta.group === "neighbour" ? 0.08 : 0.16) * (gone ? 0.4 : 1);
         c.fillStyle = col;
         c.fill();
-        c.globalAlpha = item.meta.id === "connected" ? 1 : item.meta.group === "neighbour" ? 0.65 : 0.92;
+        c.globalAlpha = (item.meta.id === "connected" ? 1 : item.meta.group === "neighbour" ? 0.65 : 0.92) * (gone ? 0.5 : 1);
+        if (gone)
+            c.setLineDash([4, 3]);
         c.strokeStyle = col;
         c.lineWidth = item.meta.id === "connected" ? 2.4 : 1.5;
         c.stroke();
@@ -172,7 +177,8 @@ function onSpecPointer(cv, ev) {
         .sort((a, b) => b.item.b.signal_dbm - a.item.b.signal_dbm);
     const txt = hits.length
         ? g.cfg.bandName + " ch " + ch + ": " + hits.slice(0, 4).map((d) => (d.item.b.ssid || t("wifi.hidden")) + " ch " + d.ch + "/" + d.sp.w + " MHz " +
-            Math.round(d.item.b.signal_dbm) + " dBm [" + d.item.meta.label + "]").join(" · ") + (hits.length > 4 ? " " + t("wifi.more", { n: hits.length - 4 }) : "")
+            Math.round(d.item.b.signal_dbm) + " dBm [" + d.item.meta.label + "]" +
+            (missingNow(d.item) ? " (" + t("wifi.seen_ago", { age: fmtDur(d.item.sight?.age_s) }) + ")" : "")).join(" · ") + (hits.length > 4 ? " " + t("wifi.more", { n: hits.length - 4 }) : "")
         : g.cfg.bandName + " ch " + ch + ": " + t("wifi.clear");
     byId("scan-spec-info").textContent = txt;
 }

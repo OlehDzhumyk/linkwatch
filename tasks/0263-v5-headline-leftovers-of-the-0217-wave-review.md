@@ -1,7 +1,7 @@
 ---
 id: 0263
 title: V5: headline leftovers of the 0217 wave review
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -28,3 +28,7 @@ Left by task 0217 and its two review rounds (2026-12-05).
 ## How to check
 
 Full CI passes.
+
+## Dropped
+
+Items 3, 4 and 8 are gone (WEAK_SIGNAL_DBM only in crates/lw-model/src/limits.rs:42; no router_resets function; no build_pack row in tools/size-baseline.json). Items 1, 2, 5, 6 and 7 moved to task 0516 (C1).

@@ -22,6 +22,30 @@ fn old_host_alert_json_still_parses() {
     assert!(!no_iface.contains("iface") && !no_iface.contains("cause"), "{no_iface}");
 }
 
+/// Task 0219 r3 f1: the four host-state kinds of part a are a record only; they must not change
+/// the canary health until part b. An unknown future kind stays a canary fact (as before).
+#[test]
+fn only_the_kinds_of_part_a_stay_out_of_the_canary_health() {
+    use HostAlertKind::*;
+    let rows = [
+        (HighCpu, true),
+        (LowMemory, true),
+        (DriverReset, true),
+        (WifiPowerSave, true),
+        (Undervoltage, true),
+        (ThermalThrottle, true),
+        (ClockUnsynced, true),
+        (Other, true),
+        (AcPowerLost, false),
+        (AcPowerBack, false),
+        (VpnUp, false),
+        (VpnDown, false),
+    ];
+    for (kind, want) in rows {
+        assert_eq!(kind.affects_canary(), want, "{}", kind.as_str());
+    }
+}
+
 /// Task 0334: the cause of a driver reset is an optional stored field, added only.
 #[test]
 fn host_alert_cause_round_trips_and_old_lines_read_as_before() {
@@ -120,6 +144,10 @@ fn host_and_new_events_roundtrip() {
         throttled: false,
         clock_synced: Some(true),
         wifi_power_save: ps,
+        on_battery: Some(true),
+        power_profile: Some("low-power".into()),
+        tunnel_up: Some(true),
+        vpn_default_route: Some(false),
     };
     let rec = Record::Host(h.clone());
     assert_eq!(rec.stream(), Stream::Host);
@@ -200,4 +228,21 @@ fn lan_sample_roundtrip_on_host_stream() {
     let s = serde_json::to_string(&env).unwrap();
     assert!(s.contains("\"type\":\"lan\""));
     assert_eq!(serde_json::from_str::<Envelope>(&s).unwrap(), env);
+}
+
+/// Task 0219: an old line has none of the new fields; the new alert names keep their JSON strings.
+#[test]
+fn an_old_host_line_loads_and_the_new_alert_names_are_pinned() {
+    let h: HostSample = serde_json::from_str(r#"{"cpu_pct":1.0,"throttled":false}"#).unwrap();
+    assert_eq!((h.on_battery, h.power_profile, h.tunnel_up, h.vpn_default_route), (None, None, None, None));
+    assert_eq!(serde_json::to_string(&HostSample::default()).unwrap(), "{}", "an unknown value is not written");
+    for (kind, name) in [
+        (HostAlertKind::AcPowerLost, "ac_power_lost"),
+        (HostAlertKind::AcPowerBack, "ac_power_back"),
+        (HostAlertKind::VpnUp, "vpn_up"),
+        (HostAlertKind::VpnDown, "vpn_down"),
+    ] {
+        assert_eq!(serde_json::to_string(&kind).unwrap(), format!("\"{name}\""));
+        assert_eq!(kind.as_str(), name);
+    }
 }

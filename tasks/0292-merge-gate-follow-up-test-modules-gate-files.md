@@ -1,7 +1,7 @@
 ---
 id: 0292
 title: "Merge gates miss a disabled test module and edits of CI and gate files"
-status: blocked
+status: dropped
 priority: p2
 size: s
 depends: 0289
@@ -26,3 +26,7 @@ Opus review 7 (2026-12-06, range 640fa34..551be19), quality 2, 3, 5, 6. `gates.p
 ## How to check
 
 `sh .claude/skills/merge-agent/merge.test.sh`
+
+## Dropped
+
+Its gates were in merge.test.sh, which is gone (ea09c1c3). .agent-kit.toml [merge] gate_paths now lists the gate files. A gap in ak merge goes to .git/ak-feedback.md (task 0516, C1).

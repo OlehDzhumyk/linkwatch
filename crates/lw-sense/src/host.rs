@@ -6,7 +6,7 @@
 //! command port; never spawns subprocesses and never panics.
 
 use crate::model::{EventKind, HostAlertKind, HostSample};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 /// Stable pseudonymous host identifier (64-bit FNV-1a of `/etc/machine-id`).
@@ -302,6 +302,10 @@ pub struct HostMonitor {
     /// Wi-Fi power-save, per interface.
     ps_latch: HashMap<String, Latch>,
     clock_latch: Latch,
+    /// The power source and the VPN state of the sample before.
+    edges: edges::Edges,
+    /// The interface names of the run at the sample before (task 0219 r3 f4).
+    monitored: BTreeSet<String>,
     /// Advisor risk codes the user accepted: their events are never emitted.
     accept: Vec<String>,
 }
@@ -317,12 +321,29 @@ impl HostMonitor {
         Self { accept, ..Self::default() }
     }
 
+    /// Notes the monitored names of this round. A name that joins or leaves the set (hot-add,
+    /// hot-remove) changes the tunnel state with no change of the network: the tunnel edge starts
+    /// again, so that round gives no `vpn_up` / `vpn_down`.
+    pub(crate) fn note_monitored(&mut self, monitored: &[String]) {
+        let now: BTreeSet<String> = monitored.iter().cloned().collect();
+        if now != self.monitored {
+            self.edges.forget_tunnel();
+            self.monitored = now;
+        }
+    }
+
     fn accepted(&self, code: &str) -> bool {
         self.accept.iter().any(|a| a == code)
     }
 
     /// One host sample; `disk_free_bytes` comes from the store adapter (no store import here).
-    pub fn sample(&mut self, disk_free_bytes: Option<u64>, wifi_power_save: BTreeMap<String, bool>) -> (HostSample, Vec<EventKind>) {
+    /// `monitored` are the interfaces of the run: a tunnel among them is a path, not a VPN.
+    pub fn sample(
+        &mut self,
+        disk_free_bytes: Option<u64>,
+        wifi_power_save: BTreeMap<String, bool>,
+        monitored: &[String],
+    ) -> (HostSample, Vec<EventKind>) {
         let cpu_raw = std::fs::read_to_string("/proc/stat").ok().and_then(|s| parse_proc_stat(&s));
         let cpu_pct = match (self.prev_cpu, cpu_raw) {
             (Some((b0, t0)), Some((b1, t1))) if t1 > t0 => {
@@ -342,6 +363,8 @@ impl HostMonitor {
         let temp_c = read_max_temp_c();
         let rpi_throttled = read_rpi_throttled();
         let clock_synced = Some(clock_synced());
+        self.note_monitored(monitored);
+        let (power, vpn) = (crate::power::read(Path::new("/")), crate::tunnel::read(monitored));
         self.evaluate(HostSample {
             cpu_pct,
             load1,
@@ -353,6 +376,10 @@ impl HostMonitor {
             throttled: false,
             clock_synced,
             wifi_power_save,
+            on_battery: power.on_battery,
+            power_profile: power.profile,
+            tunnel_up: vpn.tunnel_up,
+            vpn_default_route: vpn.default_route,
         })
     }
 
@@ -424,6 +451,7 @@ impl HostMonitor {
             }
         }
 
+        events.extend(self.edges.update(&sample));
         (sample, events)
     }
 }
@@ -431,5 +459,6 @@ impl HostMonitor {
 #[cfg(test)]
 mod tests;
 
+mod edges;
 mod mem_total;
 pub use mem_total::{mem_total_bytes, parse_mem_total};

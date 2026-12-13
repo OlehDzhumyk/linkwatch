@@ -118,6 +118,25 @@ fn a_rebuild_reads_no_more_lines_for_a_longer_session_and_no_samples_of_old_mark
     assert!(long_2.events <= short_2.events, "the second build reads only the newest events day: {long_2:?} {short_2:?}");
 }
 
+/// Task 0219 r3 f1: a `vpn_down` or `ac_power_back` event near a mark is no canary fact (part a
+/// records them only): the mark in the outage reads as with no alert. A driver reset there still
+/// changes it, so the test sees the difference.
+#[test]
+fn a_vpn_or_power_alert_near_a_mark_does_not_change_its_outcome() {
+    let outcome = |alert: Option<HostAlertKind>| {
+        let d = tempfile::tempdir().unwrap();
+        let mut extra = vec![(231, mark("m-b", 230, None))];
+        extra.extend(alert.map(|a| (225, EventKind::host_alert(a, "d", None))));
+        let dir = session(d.path(), &extra);
+        rows(&dir).remove(0).outcome
+    };
+    let quiet = outcome(None);
+    for kind in [HostAlertKind::VpnDown, HostAlertKind::AcPowerBack] {
+        assert_eq!(outcome(Some(kind)), quiet, "{}", kind.as_str());
+    }
+    assert_ne!(outcome(Some(HostAlertKind::DriverReset)), quiet, "a host alert still counts");
+}
+
 /// Review 0428 r1 f6: `MarkRow.late` is left out of the JSON when false; the binding says so.
 #[cfg(feature = "ts")]
 #[test]

@@ -204,6 +204,21 @@ fn an_outage_near_a_host_alert_is_not_healthy_and_a_quiet_one_is() {
     assert_eq!(marks(&build(&dir, day(2)).unwrap().unwrap()), vec![Some((true, None)), Some((true, None))]);
 }
 
+/// Task 0219 r3 f1: a `vpn_down` or `ac_power_back` event 10 s before an outage is no canary fact
+/// (part a records them only); the outage stays healthy. The alert still counts in the trust line.
+#[test]
+fn a_vpn_or_power_alert_does_not_mark_an_outage() {
+    let data = tempfile::tempdir().unwrap();
+    for kind in [HostAlertKind::VpnDown, HostAlertKind::AcPowerBack] {
+        let host = EventKind::host_alert(kind, "x", None);
+        let events = [(0, EventKind::Readiness { level: StartReadiness::Go }), (OUTAGE_2 - 10, host)];
+        let dir = session_with_events(data.path(), kind.as_str(), &events);
+        let s = build(&dir, day(2)).unwrap().unwrap();
+        assert_eq!(marks(&s), vec![Some((true, None)), Some((true, None))], "{}", kind.as_str());
+        assert_eq!(s.trust.host_alerts, 1, "{}: the alert is still counted", kind.as_str());
+    }
+}
+
 /// Task 0435: readiness `NO-GO` at the start marks every outage; no readiness event gives no mark
 /// (unknown), and a host alert still marks the outage when the readiness is unknown.
 #[test]

@@ -1,7 +1,7 @@
 ---
 id: 0183
 title: D4: delete dead text and code in format-rs.sh and the guard.sh header (review 2)
-status: blocked
+status: dropped
 priority: p3
 size: xs
 depends: 0181, 0182
@@ -28,3 +28,7 @@ row that asserted the Cargo walk).
 
 `TARGET_VOLUME=lw-target-0183 scripts/ci.sh --docker` passes.
 Files you own: `.claude/hooks/format-rs.sh`, `.claude/hooks/guard.sh` (header), `.claude/hooks/guard.test.sh` (format rows), `rustfmt.toml`, `CHANGELOG.md`, `tasks/0183-*.md`.
+
+## Dropped
+
+guard.sh is gone (41181341). The format-rs.sh edition walk from Cargo.toml moved to task 0516 (C1).

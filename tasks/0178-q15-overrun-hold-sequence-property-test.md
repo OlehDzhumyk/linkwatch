@@ -1,10 +1,10 @@
 ---
 id: 0178
 title: Q15: property test for the host-stall hold over late and on-time tick sequences
-status: doing
+status: todo
 priority: p2
 size: s
-depends: 0169, 0365
+depends: 0365
 branch:
 ---
 

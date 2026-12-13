@@ -1,7 +1,7 @@
 ---
 id: 0129
 title: L4: RTT histograms instead of per-tick vectors
-status: todo
+status: dropped
 priority: p2
 size: l
 depends: 0125
@@ -21,3 +21,7 @@ Per-tick RTT vectors grow with session length. The Raspberry Pi has `MemoryMax=2
 ## How to check
 
 `TARGET_VOLUME=lw-target-<task> scripts/ci.sh --docker` passes. Explain any golden diff entry by entry (ADR 0003).
+
+## Dropped
+
+Merged into 0238: same goal (bounded RTT data). Its three boxes are in 0238. 0227 now depends on 0238.
