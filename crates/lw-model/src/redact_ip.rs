@@ -26,8 +26,8 @@ pub(crate) struct V6 {
 }
 
 /// The IPv4 address at `i`. It does not start inside a number or a hex word, nor after the dot of
-/// one (`v1.2.3.4.5`); a full stop after it ends the sentence (`at 10.0.0.1.`). A word after it
-/// does not hide it (`10.0.0.1.example`, `upstream:10.0.0.1`).
+/// a number (`v1.2.3.4.5`, `x1.10.0.0.1`); a full stop after it ends the sentence (`at 10.0.0.1.`).
+/// A word before or after it does not hide it (`app.10.0.0.1.nip.io`, `upstream:10.0.0.1`).
 pub(crate) fn v4_at(text: &str, i: usize) -> Option<V4> {
     let b = text.as_bytes();
     if !b[i].is_ascii_digit() {
@@ -35,7 +35,7 @@ pub(crate) fn v4_at(text: &str, i: usize) -> Option<V4> {
     }
     let starts = match i.checked_sub(1).map(|p| b[p]) {
         None => true,
-        Some(b'.') => i < 2 || !b[i - 2].is_ascii_alphanumeric(),
+        Some(b'.') => i < 2 || !b[i - 2].is_ascii_digit(),
         Some(c) => !c.is_ascii_hexdigit(),
     };
     if !starts {
