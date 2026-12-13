@@ -11,7 +11,7 @@ pub(super) fn session_row(s: &SessionResult) -> (SessionRow, BTreeSet<String>) {
         .report
         .ifaces
         .iter()
-        .filter(|i| i.ticks > 0)
+        .filter(|i| i.measured())
         .max_by_key(|i| (i.role == Some(IfaceRole::Wifi), i.ticks))
         .or_else(|| s.report.ifaces.first());
     let mut bands = BTreeSet::new();

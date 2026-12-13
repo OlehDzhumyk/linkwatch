@@ -13,7 +13,7 @@ type Span = (DateTime<Utc>, DateTime<Utc>);
 /// ([`counted_sessions`]) with a wired path that has ticks, without its gaps (no data then, review
 /// 0298 r1 f1). The cable of a polluted point disproves nothing (rule M15).
 fn cable_spans(sessions: &[SessionResult]) -> Vec<(&SessionResult, Span)> {
-    let wired = |s: &&SessionResult| s.report.ifaces.iter().any(|i| i.role == Some(IfaceRole::Ethernet) && i.ticks > 0);
+    let wired = |s: &&SessionResult| s.report.ifaces.iter().any(|i| i.role == Some(IfaceRole::Ethernet) && i.measured());
     let spans = |s: &SessionResult| s.report.from.zip(s.report.to).map(|span| without_gaps(span, &s.gaps)).unwrap_or_default();
     counted_sessions(sessions).filter(wired).flat_map(|s| spans(s).into_iter().map(move |span| (s, span))).collect()
 }
