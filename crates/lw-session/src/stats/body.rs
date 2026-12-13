@@ -41,8 +41,12 @@ pub struct StatsDays {
     pub measured: u32,
     /// Measured days with a gap, or the first or the last day of a session.
     pub incomplete: u32,
-    /// Days with no summary: not measured, never good.
+    /// Days with no summary that are over, or have no lines: not measured, never good. A day in
+    /// progress is not here.
     pub not_measured: u32,
+    /// 1 when the period holds today (UTC) and a session has lines of it but no summary exists
+    /// yet: "today, in progress" (task 0522). It shows as a summary after the UTC day ends.
+    pub today: u32,
 }
 
 /// One path in the period.

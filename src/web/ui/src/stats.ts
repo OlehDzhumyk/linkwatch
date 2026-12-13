@@ -53,6 +53,7 @@ function parts(s: Stats): (HTMLElement | null)[] {
   const hours = s.worst_hours.map((h) => String(h.hour).padStart(2, "0") + ":00 UTC (" + fmtDur(h.bad_s) + ")").join(", ");
   return [
     el("p", { class: "small", text: t("stats.range", { from: s.from, to: s.to }) + " · " + t("stats.days", { m: s.days.measured, n: s.days.total, i: s.days.incomplete }) }),
+    s.days.today ? el("p", { class: "small muted", text: t("stats.today") }) : null,
     s.newer_skipped ? el("p", { class: "small muted", text: t("stats.newer", { n: s.newer_skipped }) }) : null,
     el("ul", null, ...s.paths.map((p) => el("li", { text: p.iface + ": " + t("stats.available", { pct: pct(p.availability_pct) }) }))),
     el("p", { class: "small", text: t("stats.change") + ": " + change }),

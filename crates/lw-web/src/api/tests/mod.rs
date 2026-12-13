@@ -11,6 +11,7 @@ mod report;
 mod router;
 mod sessions;
 mod site;
+mod stats; // task 0522
 #[cfg(feature = "ts")]
 mod ts_bindings;
 

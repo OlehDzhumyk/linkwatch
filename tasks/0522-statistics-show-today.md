@@ -1,11 +1,11 @@
 ---
 id: 0522
 title: "Statistics: day 1 is not empty; today shows as measuring, not as not measured"
-status: todo
+status: done
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0522
 ---
 
 ## Why
@@ -20,14 +20,16 @@ Kind: behaviour (stats and UI text). Model: Sonnet; Opus if the fix adds a live 
 
 ## Done when
 
-- [ ] Decision in the task (worker, with a reason): a) today counts as a third class "today,
+Decision (owner 2026-12-13): a). Today is a third class `StatsDays.today`; no live summary of today.
+
+- [x] Decision in the task (worker, with a reason): a) today counts as a third class "today,
       in progress" (not in `not_measured`), and the panel says when it shows; or b) a partial
       summary of today from the open session is added to the stats.
-- [ ] `StatsDays` (ts-rs binding regenerated and committed) and the UI show the decision; EN and
+- [x] `StatsDays` (ts-rs binding regenerated and committed) and the UI show the decision; EN and
       natural UK text.
-- [ ] A test of `stats()` with an open session that started today: it fails when today counts
+- [x] A test of `stats()` with an open session that started today: it fails when today counts
       as `not_measured`.
-- [ ] CHANGELOG `Unreleased`.
+- [x] CHANGELOG `Unreleased`.
 
 ## How to check
 

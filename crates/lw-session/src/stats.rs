@@ -5,6 +5,10 @@
 //! Network downtime is only the time of `network` outages with a healthy canary (task 0435): an
 //! outage with a canary that is not healthy, or of unknown health, is shown with its mark and
 //! never counted as network downtime (unknown, never good).
+//!
+//! Today (task 0522): the summary of a UTC day exists only after the day ends. A day of the period
+//! that has lines on disk and no summary, and is the clock day, is "today, in progress": a third
+//! class beside measured and not measured. A live summary of today is not made (owner decision).
 
 use crate::model::DailySummary;
 use crate::model::daily_summary::DailyOutage;
@@ -50,25 +54,58 @@ impl Period {
 pub struct Summaries {
     pub days: Vec<DailySummary>,
     pub newer: u32,
+    /// The clock day (UTC) when a session has lines of it on disk: its summary is not built yet.
+    pub in_progress: Option<NaiveDate>,
 }
 
 impl Summaries {
-    /// The last day with a summary: the default end of a period.
+    /// The last day with a summary.
     pub fn last_day(&self) -> Option<NaiveDate> {
         self.days.iter().map(|s| s.day).max()
     }
+
+    /// The first day with a summary.
+    fn first_day(&self) -> Option<NaiveDate> {
+        self.days.iter().map(|s| s.day).min()
+    }
+
+    /// The default end of `period` (task 0522 r3): today while today is in progress and the period
+    /// that ends today still holds the last summary day; else the last summary day. So Day shows
+    /// the last full day, Month on the 1st shows the last month, and Week shows 6 days and today.
+    /// `None` when there is no summary and no day in progress.
+    pub fn default_end(&self, period: Period) -> Option<NaiveDate> {
+        let (last, today) = (self.last_day(), self.in_progress);
+        let (Some(last), Some(today)) = (last, today) else { return last.or(today) };
+        let (from, to) = span(period, today, self.first_day());
+        Some(if (from..=to).contains(&last) { today } else { last })
+    }
 }
 
-/// The summaries of every session in `data_dir`. Broken files are left out (the reader counts
-/// them); files of a newer format are counted in `newer`.
+/// The summaries of every session in `data_dir`, with the UTC day of the clock as today. Broken
+/// files are left out (the reader counts them); files of a newer format are counted in `newer`.
 pub fn load(data_dir: &Path) -> Summaries {
+    load_on(data_dir, chrono::Utc::now().date_naive())
+}
+
+/// [`load`] with `today` given: the one day that can be in progress.
+pub fn load_on(data_dir: &Path, today: NaiveDate) -> Summaries {
     let mut out = Summaries::default();
     for (dir, _) in crate::store::read::sessions(data_dir) {
         let list = crate::daily::read_all(&dir);
         out.days.extend(list.days);
         out.newer += list.newer;
+        if has_lines_on(&dir, today) {
+            out.in_progress = Some(today);
+        }
     }
     out
+}
+
+/// Whether the session in `dir` has sample or event lines of `day` (the same files that a daily
+/// summary is built from).
+fn has_lines_on(dir: &Path, day: NaiveDate) -> bool {
+    let files = crate::store::list_stream_files(dir).unwrap_or_default();
+    files.iter().any(|f| f.day == day && matches!(f.stream, crate::model::Stream::Samples | crate::model::Stream::Events))
 }
 
 /// Whether some session in `data_dir` has the summary of `day` (the digest waits for it).
@@ -108,14 +145,9 @@ fn previous(period: Period, from: NaiveDate, to: NaiveDate) -> Option<(NaiveDate
 
 /// The numbers of `period` ending on `end`.
 pub fn stats(all: &Summaries, period: Period, end: NaiveDate) -> Stats {
-    let first = all.days.iter().map(|s| s.day).min();
-    let (from, to) = span(period, end, first);
+    let (from, to) = span(period, end, all.first_day());
     let now = Part::of(all, from, to);
-    let change = previous(period, from, to).and_then(|(pf, pt)| {
-        let before = Part::of(all, pf, pt);
-        let enough = before.coverage() >= STATS_MIN_COVERAGE && now.coverage() >= STATS_MIN_COVERAGE;
-        enough.then(|| change(&before, &now, pf, pt))
-    });
+    let change = period_change(all, period, from, to);
     let (outages, outages_more) = now.outage_rows();
     Stats {
         period: period.as_str().into(),
@@ -132,16 +164,31 @@ pub fn stats(all: &Summaries, period: Period, end: NaiveDate) -> Stats {
     }
 }
 
+/// The change of `period` against the one before. The day in progress has no numbers: it is left
+/// out of the period, and the previous period gets the same length, so the change does not look
+/// better by the missing day (task 0522 r3). `None` when either side is too little measured.
+fn period_change(all: &Summaries, period: Period, from: NaiveDate, to: NaiveDate) -> Option<StatsChange> {
+    let in_progress = all.in_progress == Some(to) && !all.days.iter().any(|s| s.day == to);
+    let to = if in_progress { to.pred_opt().filter(|d| *d >= from)? } else { to };
+    let (pf, pt) = previous(period, from, to)?;
+    let (now, before) = (Part::of(all, from, to), Part::of(all, pf, pt));
+    let enough = before.coverage() >= STATS_MIN_COVERAGE && now.coverage() >= STATS_MIN_COVERAGE;
+    enough.then(|| change(&before, &now, pf, pt))
+}
+
 /// The summaries of one span of days.
 struct Part<'a> {
     from: NaiveDate,
     to: NaiveDate,
     days: Vec<&'a DailySummary>,
+    /// The day in progress, when it lies in the span.
+    today: Option<NaiveDate>,
 }
 
 impl<'a> Part<'a> {
     fn of(all: &'a Summaries, from: NaiveDate, to: NaiveDate) -> Self {
-        Self { from, to, days: all.days.iter().filter(|s| s.day >= from && s.day <= to).collect() }
+        let today = all.in_progress.filter(|d| *d >= from && *d <= to);
+        Self { from, to, days: all.days.iter().filter(|s| s.day >= from && s.day <= to).collect(), today }
     }
 
     fn total_days(&self) -> u32 {
@@ -153,7 +200,14 @@ impl<'a> Part<'a> {
         let incomplete: BTreeSet<NaiveDate> = self.days.iter().filter(|s| !s.complete).map(|s| s.day).collect();
         let total = self.total_days();
         let measured_n = measured.len() as u32;
-        StatsDays { total, measured: measured_n, incomplete: incomplete.len() as u32, not_measured: total.saturating_sub(measured_n) }
+        let today = u32::from(self.today.is_some_and(|d| !measured.contains(&d)));
+        StatsDays {
+            total,
+            measured: measured_n,
+            incomplete: incomplete.len() as u32,
+            not_measured: total.saturating_sub(measured_n + today),
+            today,
+        }
     }
 
     /// Measured share of the span: per day the most measured path, over the whole span.

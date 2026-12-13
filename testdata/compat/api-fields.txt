@@ -1410,6 +1410,7 @@ StatsDays
 StatsDays.incomplete
 StatsDays.measured
 StatsDays.not_measured
+StatsDays.today
 StatsDays.total
 StatsHour
 StatsHour.bad_s

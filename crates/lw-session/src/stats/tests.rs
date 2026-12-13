@@ -110,7 +110,7 @@ fn seventy_summaries_without_day_files_give_a_month_and_its_change() {
 fn an_outage_with_a_canary_that_is_not_healthy_is_no_network_downtime() {
     let bad = Some(DailyCanary { healthy: false, reason: Some("host_alert".into()) });
     let days = vec![summary(d(2026, 3, 1), 300.0, healthy()), summary(d(2026, 3, 2), 600.0, bad), summary(d(2026, 3, 3), 60.0, None)];
-    let s = stats(&Summaries { days, newer: 0 }, Period::Week, d(2026, 3, 3));
+    let s = stats(&Summaries { days, newer: 0, ..Default::default() }, Period::Week, d(2026, 3, 3));
     assert_eq!((s.blame.network_s, s.blame.canary_not_healthy_s, s.blame.canary_unknown_s), (300.0, 600.0, 60.0));
     let canaries: Vec<_> = s.outages.iter().map(|o| (o.canary.as_str(), o.canary_reason.as_deref())).collect();
     assert_eq!(canaries, vec![("unknown", None), ("not_healthy", Some("host_alert")), ("healthy", None)], "newest first");
@@ -120,16 +120,16 @@ fn an_outage_with_a_canary_that_is_not_healthy_is_no_network_downtime() {
 fn a_period_with_little_measured_time_has_no_change() {
     // A week with 2 measured days (docs/design/canary-mark-and-stats.md §4): no change line.
     let days: Vec<_> = (0..9).filter(|i| *i < 7 || *i == 8).map(|i| summary(d(2026, 3, 1) + Duration::days(i), 0.0, healthy())).collect();
-    let s = stats(&Summaries { days: days.clone(), newer: 0 }, Period::Week, d(2026, 3, 14));
+    let s = stats(&Summaries { days: days.clone(), newer: 0, ..Default::default() }, Period::Week, d(2026, 3, 14));
     assert_eq!((s.days.measured, s.days.not_measured), (1, 6));
     assert_eq!(s.change, None, "not enough data");
-    let s = stats(&Summaries { days, newer: 2 }, Period::All, d(2026, 3, 9));
+    let s = stats(&Summaries { days, newer: 2, ..Default::default() }, Period::All, d(2026, 3, 9));
     assert_eq!((s.from, s.days.total, s.days.measured, s.newer_skipped), (d(2026, 3, 1), 9, 8, 2));
 }
 
 #[test]
 fn the_digest_is_short_and_holds_numbers_of_the_stats_only() {
-    let all = Summaries { days: seventy_days(), newer: 0 };
+    let all = Summaries { days: seventy_days(), newer: 0, ..Default::default() };
     let s = stats(&all, Period::Month, d(2026, 2, 28));
     let en = digest::digest(&s, lw_core::verdict::text::Lang::En);
     assert!(en.body.len() <= digest::DIGEST_MAX_BYTES, "{}", en.body.len());
@@ -147,7 +147,7 @@ fn a_day_with_more_outages_than_listed_marks_network_downtime_as_a_lower_bound()
     let mut busy = summary(d(2026, 3, 2), 600.0, healthy());
     busy.outages_more = 3;
     let days = vec![summary(d(2026, 3, 1), 300.0, healthy()), busy];
-    let all = Summaries { days, newer: 0 };
+    let all = Summaries { days, newer: 0, ..Default::default() };
     let api = |s: &Stats| serde_json::to_value(s).unwrap()["blame"]["network_s_lower_bound"].clone();
     let s = stats(&all, Period::Week, d(2026, 3, 2));
     assert_eq!(s.blame.network_s, 900.0);
@@ -163,20 +163,23 @@ fn a_day_with_more_outages_than_listed_marks_network_downtime_as_a_lower_bound()
     assert!(en.contains("Network downtime: 300 s.") && !en.contains("at least"), "{en}");
 }
 
+/// One sample line of `iface`: good, or with its LAN down when `bad`.
+fn sample(iface: &str, role: crate::model::IfaceRole, bad: bool) -> crate::model::Record {
+    use crate::model::{LinkState, PathState, Record};
+    let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
+    let s = serde_json::json!({
+        "iface": iface, "role": role, "link": link, "net": {"ok": if bad { 0 } else { 3 }, "of": 3},
+        "gw": {"ok": !bad}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": false,
+        "state": if bad { PathState::LanDown } else { PathState::Ok },
+    });
+    Record::Sample(serde_json::from_value(s).unwrap())
+}
+
 /// One day of 10 s lines of `wlo1` (Wi-Fi) and `eth0` (good) on 2026-03-02, with `n` Wi-Fi outages
 /// of 120 s, one every 20 minutes from 00:10.
 fn day_with_outages(data: &Path, n: i64) -> PathBuf {
-    use crate::model::{IfaceRole, LinkState, PathState, Record};
+    use crate::model::IfaceRole;
     const TICK: i64 = 10;
-    let sample = |iface: &str, role: IfaceRole, bad: bool| {
-        let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
-        let s = serde_json::json!({
-            "iface": iface, "role": role, "link": link, "net": {"ok": if bad { 0 } else { 3 }, "of": 3},
-            "gw": {"ok": !bad}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": false,
-            "state": if bad { PathState::LanDown } else { PathState::Ok },
-        });
-        Record::Sample(serde_json::from_value(s).unwrap())
-    };
     let start = Utc.with_ymd_and_hms(2026, 3, 2, 0, 0, 0).unwrap();
     let mut meta = crate::store::synth::meta(&format!("n{n}"), start);
     meta.config = serde_json::json!({"intervals": {"probe_ms": TICK * 1000}});
@@ -199,7 +202,161 @@ fn a_built_day_of_51_outages_marks_the_sum_as_a_lower_bound_and_50_does_not() {
         let dir = day_with_outages(data.path(), n);
         let day = crate::daily::build(&dir, d(2026, 3, 2)).unwrap().expect("a day with lines");
         assert_eq!((day.outages.len(), day.outages_more), (listed, more), "{n} outages");
-        let s = stats(&Summaries { days: vec![day], newer: 0 }, Period::Day, d(2026, 3, 2));
+        let s = stats(&Summaries { days: vec![day], newer: 0, ..Default::default() }, Period::Day, d(2026, 3, 2));
         assert_eq!(s.blame.network_s_lower_bound, bound, "{n} outages");
     }
+}
+
+/// Task 0522: a session dir `name` with one good Wi-Fi line at each of `at`. `stats` reads only
+/// the stream file names, so `finish` (which closes the writer) does not matter: the files of the
+/// last day are the ones of a running service.
+fn open_session(data: &Path, name: &str, at: &[chrono::DateTime<Utc>]) {
+    let meta = crate::store::synth::meta(name, at[0]);
+    let mut s = crate::store::synth::SynthSession::create(data, &meta, at[0]).unwrap();
+    for t in at {
+        s.write(*t, vec![sample("wlo1", crate::model::IfaceRole::Wifi, false)]);
+    }
+    s.finish().unwrap();
+}
+
+/// The `days` object of the API for `period` ending on `end`, with `today` as the clock day.
+fn days_json(data: &Path, today: NaiveDate, period: Period, end: NaiveDate) -> serde_json::Value {
+    serde_json::to_value(stats(&load_on(data, today), period, end).days).unwrap()
+}
+
+/// Task 0522 (decision a): today has no summary until its UTC day ends. When a session writes
+/// lines today, today is the third class "today, in progress": in `total`, not `measured`, and
+/// never `not_measured`. A day that ended with no data stays `not_measured`.
+#[test]
+fn today_with_lines_and_no_summary_is_in_progress_not_not_measured() {
+    use serde_json::json;
+    let at = |day: u32, h: u32| Utc.with_ymd_and_hms(2026, 3, day, h, 0, 0).unwrap();
+    let today = d(2026, 3, 3);
+    // (name, line times, period, end, summaries of earlier days, expected days)
+    let cases = [
+        (
+            "service started today",
+            vec![at(3, 9)],
+            Period::Day,
+            today,
+            0,
+            json!({"total": 1, "measured": 0, "incomplete": 0, "not_measured": 0, "today": 1}),
+        ),
+        (
+            "session of yesterday, still open",
+            vec![at(2, 20), at(3, 1)],
+            Period::Week,
+            today,
+            1,
+            json!({"total": 7, "measured": 1, "incomplete": 0, "not_measured": 5, "today": 1}),
+        ),
+        (
+            "no line today",
+            vec![at(2, 20)],
+            Period::Day,
+            today,
+            0,
+            json!({"total": 1, "measured": 0, "incomplete": 0, "not_measured": 1, "today": 0}),
+        ),
+        (
+            "week ending today",
+            vec![at(3, 9)],
+            Period::Week,
+            today,
+            0,
+            json!({"total": 7, "measured": 0, "incomplete": 0, "not_measured": 6, "today": 1}),
+        ),
+        (
+            "month ending today",
+            vec![at(3, 9)],
+            Period::Month,
+            today,
+            0,
+            json!({"total": 3, "measured": 0, "incomplete": 0, "not_measured": 2, "today": 1}),
+        ),
+        (
+            "period that ends yesterday",
+            vec![at(3, 9)],
+            Period::Day,
+            d(2026, 3, 2),
+            0,
+            json!({"total": 1, "measured": 0, "incomplete": 0, "not_measured": 1, "today": 0}),
+        ),
+    ];
+    for (name, lines, period, end, summaries, want) in cases {
+        let data = tempfile::tempdir().unwrap();
+        open_session(data.path(), "s1", &lines);
+        if summaries > 0 {
+            crate::daily::write(&data.path().join("s1"), &summary(d(2026, 3, 2), 0.0, healthy())).unwrap();
+        }
+        let got = days_json(data.path(), today, period, end);
+        assert_eq!(got["today"], want["today"], "{name}: {got}");
+        assert_eq!(got, want, "{name}");
+    }
+}
+
+/// A summary of today (a late build) wins: the day is measured, not in progress.
+#[test]
+fn a_day_with_a_summary_is_measured_even_when_it_is_the_clock_day() {
+    let all = Summaries { days: vec![summary(d(2026, 3, 3), 0.0, healthy())], newer: 0, in_progress: Some(d(2026, 3, 3)) };
+    let s = stats(&all, Period::Day, d(2026, 3, 3));
+    assert_eq!((s.days.total, s.days.measured, s.days.not_measured, s.days.today), (1, 1, 0, 0));
+}
+
+/// The end of the default view, as the web route takes it.
+fn default_end_of(all: &Summaries, period: Period) -> Option<NaiveDate> {
+    all.default_end(period)
+}
+
+fn running(days: &[NaiveDate], today: Option<NaiveDate>) -> Summaries {
+    Summaries { days: days.iter().map(|day| summary(*day, 60.0, healthy())).collect(), newer: 0, in_progress: today }
+}
+
+/// Task 0522 r3 (review f1): the default end is today only when the period that ends today still
+/// holds the last summary day; else the last summary day. So every period of the UI shows real
+/// numbers by default while today is in progress.
+#[test]
+fn the_default_end_is_today_only_when_that_period_still_holds_the_last_summary_day() {
+    let (feb28, mar1, mar2, mar3) = (d(2026, 2, 28), d(2026, 3, 1), d(2026, 3, 2), d(2026, 3, 3));
+    // (name, summary days, day in progress, period, expected end)
+    let cases = [
+        ("day 2, Day: the last full day", vec![mar2], Some(mar3), Period::Day, Some(mar2)),
+        ("day 2, Week: today", vec![mar2], Some(mar3), Period::Week, Some(mar3)),
+        ("day 2 of the month, Month: today", vec![mar1], Some(mar2), Period::Month, Some(mar2)),
+        ("1st of the month, Month: the last month", vec![feb28], Some(mar1), Period::Month, Some(feb28)),
+        ("last summary 7 days ago, Week: last day", vec![d(2026, 2, 24)], Some(mar3), Period::Week, Some(d(2026, 2, 24))),
+        ("last summary 6 days ago, Week: today", vec![d(2026, 2, 25)], Some(mar3), Period::Week, Some(mar3)),
+        ("All: today", vec![mar2], Some(mar3), Period::All, Some(mar3)),
+        ("no line today: last day", vec![mar2], None, Period::Day, Some(mar2)),
+        ("no summary yet: today", vec![], Some(mar3), Period::Day, Some(mar3)),
+        ("nothing", vec![], None, Period::Week, None),
+    ];
+    for (name, days, today, period, want) in cases {
+        assert_eq!(default_end_of(&running(&days, today), period), want, "{name}");
+    }
+}
+
+/// The first of the month with today in progress: the Month view shows the last month with its numbers.
+#[test]
+fn month_on_the_first_shows_the_last_month_by_default() {
+    let days: Vec<_> = (1..=28).map(|n| d(2026, 2, n)).collect();
+    let all = running(&days, Some(d(2026, 3, 1)));
+    let s = stats(&all, Period::Month, default_end_of(&all, Period::Month).unwrap());
+    assert_eq!((s.from, s.to, s.days.total, s.days.measured, s.days.today), (d(2026, 2, 1), d(2026, 2, 28), 28, 28, 0));
+    assert!(!s.paths.is_empty(), "real numbers, not an empty today");
+}
+
+/// Task 0522 r3 (review f2): the day in progress has no numbers, so it is left out of the change:
+/// a steady 1 outage a day shows the same count on both sides, with or without today in progress.
+#[test]
+fn the_day_in_progress_does_not_bias_the_change_against_the_previous_period() {
+    let days: Vec<_> = (1..=20).map(|n| d(2026, 3, n)).collect();
+    let steady = |all: &Summaries, end| stats(all, Period::Week, end).change.expect("both periods are measured");
+    let without = steady(&running(&days, None), d(2026, 3, 20));
+    assert_eq!((without.outages_before, without.outages_now), (7, 7));
+    let with = steady(&running(&days, Some(d(2026, 3, 21))), d(2026, 3, 21));
+    assert_eq!(with.outages_before, with.outages_now, "today in progress must not look better: {with:?}");
+    assert_eq!(with.prev_to + Duration::days(1), d(2026, 3, 15), "the previous period ends the day before the days compared");
+    let p = &with.paths[0];
+    assert!((p.before_pct - p.now_pct).abs() < 1e-9, "{p:?}");
 }
