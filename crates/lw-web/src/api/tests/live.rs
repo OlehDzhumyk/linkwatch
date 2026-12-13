@@ -350,3 +350,75 @@ async fn guests_leave_live_slots_for_the_owner() {
     };
     let _again = tokio::time::timeout(Duration::from_secs(10), free).await.expect("the slot of the guest that left is not free");
 }
+
+/// One scan record of `bss` (name, channel, signal) at `mins` minutes ago, as the store writes it.
+fn scan_env(seq: u64, mins: i64, bss: &[(&str, u32, f64)]) -> Envelope {
+    use crate::model::{ScanBss, ScanReport};
+    let bss = bss
+        .iter()
+        .map(|&(id, ch, dbm)| ScanBss {
+            bssid: format!("02:00:00:00:00:{id}"),
+            channel: Some(ch),
+            signal_dbm: Some(dbm),
+            ..Default::default()
+        })
+        .collect();
+    let rec = Record::Scan(ScanReport { iface: "wlo1".into(), bss, fresh: true });
+    Envelope { v: 1, run: "r".into(), seq, ts: chrono::Utc::now() - chrono::TimeDelta::minutes(mins), mono_ns: 0, rec }
+}
+
+/// Task 0515: `/api/scan` lists every network of the last scans, not only the last one. Three scans
+/// each miss a different network: the list is the union, a network that is not in the last scan is
+/// marked with the age of its last sighting, and the same BSSID takes its newest channel.
+#[tokio::test]
+async fn the_scan_list_is_the_union_of_the_last_scans_and_marks_the_networks_missing_now() {
+    use crate::Role;
+    use crate::api::live::scan;
+    use crate::store::Sink;
+    use axum::extract::{Extension, State};
+    let live = Live::new();
+    // aa is our own AP; bb, cc and dd each miss one scan; cc moves from channel 6 to channel 11.
+    let scans = [
+        scan_env(1, 30, &[("aa", 36, -40.0), ("bb", 1, -60.0), ("cc", 6, -70.0)]),
+        scan_env(2, 20, &[("aa", 36, -41.0), ("cc", 6, -71.0), ("dd", 44, -80.0)]),
+        scan_env(3, 10, &[("bb", 1, -62.0), ("cc", 11, -72.0), ("dd", 44, -82.0)]),
+    ];
+    for env in scans {
+        let Record::Scan(rep) = &env.rec else { unreachable!() };
+        let rep = rep.clone();
+        live.update(|s| {
+            s.last_scan.insert("wlo1".into(), rep);
+        });
+        live.written(Arc::new(env));
+    }
+    let d = tempfile::tempdir().unwrap();
+    let (_tx, rx) = tokio::sync::watch::channel(false);
+    let st = crate::AppState::new(live, d.path().to_path_buf(), None, Some("t".into()), None, Default::default(), rx);
+    let body = axum::body::to_bytes(scan(State(st), Extension(Role::Owner)).await.into_body(), usize::MAX).await.unwrap();
+    let v = json(&String::from_utf8(body.to_vec()).unwrap());
+    let entry = &v["scan"]["wlo1"];
+    let rows: Vec<(String, u64, bool, i64)> = entry["report"]["bss"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(entry["sightings"].as_array().unwrap_or(&Vec::new()).iter().chain(std::iter::repeat(&serde_json::Value::Null)))
+        .map(|(b, s)| {
+            (
+                b["bssid"].as_str().unwrap()[15..].to_string(),
+                b["channel"].as_u64().unwrap(),
+                s["in_last"].as_bool().unwrap_or(true),
+                s["age_s"].as_i64().unwrap_or(-1),
+            )
+        })
+        .collect();
+    let near = |age: i64, want: i64| (age - want).abs() <= 5;
+    let mut by: Vec<_> = rows.iter().map(|r| (r.0.as_str(), r.1, r.2)).collect();
+    by.sort();
+    assert_eq!(
+        by,
+        [("aa", 36, false), ("bb", 1, true), ("cc", 11, true), ("dd", 44, true)],
+        "the union of the last scans, the newest values, and aa marked as missing now: {v}"
+    );
+    let age = |id: &str| rows.iter().find(|r| r.0 == id).map(|r| r.3).unwrap();
+    assert!(near(age("aa"), 20 * 60) && near(age("bb"), 10 * 60), "ages are the time since the last sighting: {rows:?}");
+}
