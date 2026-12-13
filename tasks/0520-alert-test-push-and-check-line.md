@@ -20,6 +20,7 @@ CLI flag and check line). Model: Sonnet.
 
 ## Done when
 
+- [ ] `docs/INSTALL.md` "Daily use": step 2 names the new test push (it now says there is none); `--ago` says "seconds, 0 to 3600" (review 0519 r1 f1); "every key with its default" says "example values" (f2); the `bundle_share_pct` note says only read bundles are deleted and 0 is valid (f3, `examples/linkwatch.toml`).
 - [ ] `linkwatch check` prints one `alerts` line: `info` when off; `ok` with the host of
       `webhook_url` (never the path or the token) when on; `WARN` with a `fix:` line for
       `digest` not `off` while `enabled = false`.
