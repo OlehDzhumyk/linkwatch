@@ -3,10 +3,12 @@
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-/** The answer of `GET /api/stats` with the blame `blame`. */
-function stats(blame) {
+const FULL_WEEK = { total: 7, measured: 7, incomplete: 0, not_measured: 0, today: 0 };
+
+/** The answer of `GET /api/stats` with the blame `blame` and the days `days`. */
+function stats(blame, days = FULL_WEEK) {
   return {
-    period: "week", from: "2026-03-01", to: "2026-03-07", days: { total: 7, measured: 7, incomplete: 0, not_measured: 0 },
+    period: "week", from: "2026-03-01", to: "2026-03-07", days,
     paths: [], outages: [], outages_more: 60, worst_hours: [], change: null, newer_skipped: 0,
     blame: { network_s: 900, observer_s: 0, inconclusive_s: 0, canary_not_healthy_s: 0, canary_unknown_s: 0, ...blame },
   };
@@ -18,6 +20,12 @@ const CASES = [
   ["every outage listed", { network_s_lower_bound: false }, ["Network 15 min"], ["Мережа 15 хв"], ["at least", "щонайменше"]],
 ];
 
+/** Task 0522: today in progress is said in the panel, in EN and UK; with no `today` it is not. */
+const TODAY = [
+  ["today in progress", { total: 1, measured: 0, incomplete: 0, not_measured: 0, today: 1 }, ["0 of 1 days measured", "Today (UTC) is still in progress"], ["Сьогодні (UTC) ще триває"], []],
+  ["no today", { total: 1, measured: 0, incomplete: 0, not_measured: 1, today: 0 }, ["0 of 1 days measured"], ["Виміряно днів: 0 з 1"], ["still in progress", "ще триває"]],
+];
+
 /** Runs the checks of the network downtime line of the statistics panel. */
 export async function checkStatsBound(ui, fail) {
   const { dom, i18n } = ui;
@@ -25,8 +33,9 @@ export async function checkStatsBound(ui, fail) {
   const realFetch = globalThis.fetch;
   try {
     panel.initStats();
-    for (const [what, blame, en, uk, absent] of CASES) {
-      globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => stats(blame) });
+    const cases = [...CASES.map(([w, b, ...r]) => [w, b, FULL_WEEK, ...r]), ...TODAY.map(([w, d, ...r]) => [w, {}, d, ...r])];
+    for (const [what, blame, days, en, uk, absent] of cases) {
+      globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => stats(blame, days) });
       for (const [lang, words] of [["en", en], ["uk", uk]]) {
         i18n.setLang(lang);
         await panel.loadStats();
