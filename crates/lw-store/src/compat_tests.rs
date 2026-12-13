@@ -106,6 +106,15 @@ fn station() -> WifiStation {
         beacon_loss: Some(1),
         connected_s: Some(1),
         power_save: Some(true),
+        tx_mcs: Some(1),
+        tx_nss: Some(1),
+        tx_rate_width_mhz: Some(20),
+        expected_tput_mbps: Some(1.0),
+        beacon_rx: Some(1),
+        rx_drop_misc: Some(1),
+        chain_signal_dbm: Some(vec![-50]),
+        inactive_ms: Some(1),
+        fcs_errors: Some(1),
     }
 }
 
