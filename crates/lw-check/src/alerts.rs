@@ -11,10 +11,26 @@ pub(crate) fn item_of(cfg: &Config) -> Line {
     line(&cfg.alerts)
 }
 
-fn line(_a: &Alerts) -> Line {
-    // Red step of task 0520: the rules come in the next commit.
-    item(Level::Info, t::ALERTS_NAME.p(), t::ALERTS_OFF.p(), None)
+fn line(a: &Alerts) -> Line {
+    let name = || t::ALERTS_NAME.p();
+    if !a.enabled {
+        let digest = match a.digest {
+            AlertDigest::Off => return item(Level::Info, name(), t::ALERTS_OFF.p(), None),
+            AlertDigest::Weekly => "weekly",
+            AlertDigest::Monthly => "monthly",
+        };
+        return item(Level::Warn, name(), t::ALERTS_DIGEST_OFF.arg("digest", digest), Some(t::ALERTS_DIGEST_OFF_FIX.p()));
+    }
+    let url = a.webhook_url.as_deref().map(str::trim).filter(|u| !u.is_empty());
+    let Some(url) = url else {
+        return item(Level::Warn, name(), t::ALERTS_NO_URL.p(), Some(t::ALERTS_NO_URL_FIX.p()));
+    };
+    match parse_webhook_url(url) {
+        Ok(target) => item(Level::Ok, name(), t::ALERTS_ON.arg("host", target.host), None),
+        Err(_) => item(Level::Warn, name(), t::ALERTS_BAD_URL.p(), Some(t::ALERTS_BAD_URL_FIX.p())),
+    }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
