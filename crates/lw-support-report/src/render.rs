@@ -3,7 +3,7 @@
 
 use super::{SupportLang, SupportPack, i18n};
 use lw_core::pack_rules::RowOrder;
-use lw_core::verdict::printed_dbm;
+use lw_core::verdict::printed_point_dbm;
 use std::fmt::Write;
 
 mod evidence; // task 0427 part b
@@ -72,7 +72,7 @@ pub fn render_short_text(pack: &SupportPack) -> String {
     } else if !pack.points.is_empty() {
         let _ = writeln!(s, "\n{}:", h.points);
         for p in pack.points.iter().take(6) {
-            let sig = p.signal_med.map_or_else(String::new, |v| format!(", {} dBm", printed_dbm(v)));
+            let sig = p.signal_med.map_or_else(String::new, |v| format!(", {} dBm", printed_point_dbm(v)));
             let cov = p.coverage.map_or_else(String::new, |c| format!(", {}", i18n::measured_of_time(pack.lang, c.measured_pct())));
             let _ = match p.availability_pct {
                 Some(pct) => writeln!(s, "- {}: {pct:.2}% ({}{sig}{cov})", p.label, p.status),

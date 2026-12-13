@@ -89,7 +89,7 @@ mod single;
 mod tests;
 pub mod text;
 
-pub use dbm::printed_dbm;
+pub use dbm::{SignalLimit, printed_dbm, printed_dbm_for, printed_point_dbm};
 pub use dns_cause::DnsCause;
 pub use evidence::Evidence;
 pub use nothing_measured::{Unmeasured, unmeasured};

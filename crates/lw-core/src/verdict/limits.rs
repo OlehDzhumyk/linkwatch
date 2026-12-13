@@ -19,9 +19,10 @@ pub(crate) const LOCATED_SHARE_MIN: f64 = 1.0 / 3.0;
 /// covers these with margin; a change older than that does not explain an outage that begins now.
 pub(crate) const DHCP_CHANGE_OLD_S: i64 = 600;
 
-/// The step above the weak-signal limit that `dbm::printed_dbm` prints for a signal that is not
-/// weak but would round onto the limit: one printed decimal.
-pub(crate) const ABOVE_WEAK_PRINT_STEP_DB: f64 = 0.1;
+/// The step beside a signal limit that `dbm::printed_dbm_for` prints for a signal that would round
+/// onto the limit from the wrong side (a not weak signal above -75, a degraded one below -67): one
+/// printed decimal.
+pub(crate) const BESIDE_LIMIT_PRINT_STEP_DB: f64 = 0.1;
 
 /// With no episode, a report whose most measured path has under this share of the longest seen
 /// time of a path (with and without link and an address) gets `little_measured`, not a healthy
