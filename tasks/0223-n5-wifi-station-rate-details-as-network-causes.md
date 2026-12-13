@@ -1,7 +1,7 @@
 ---
 id: 0223
 title: N5: Wi-Fi station details (MCS, NSS, width, expected throughput, beacon loss, failed tx, reason classes, antenna chains) as network causes
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 
@@ -64,7 +64,7 @@ cause. Disconnect reason codes are shown as names, not used.
 
 ## Done when
 
-- [ ] The new station fields parse from synthetic HT, VHT and HE replies; missing fields stay `None`.
+- [x] The new station fields parse from synthetic HT, VHT and HE replies; missing fields stay `None`.
 - [ ] Causes `rate_collapse`, `beacon_loss`, `tx_failures` with named limits and reasons; rows for scenarios 1-3 pass; scenario 1 fails on master.
 - [ ] Reason classes and the antenna-imbalance trust reason are tested; golden files do not change.
 - [ ] Every surface: cause and class `Msg` codes, advice, Markdown, support pack EN and natural UK, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a updated; CHANGELOG.
@@ -73,3 +73,7 @@ cause. Disconnect reason codes are shown as names, not used.
 
 `TARGET_VOLUME=lw-target-0223 scripts/ci.sh --docker`.
 Files you own: `crates/lw-sense/src/wifi/{rate_info,mod}.rs`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/analyze/{accs,ingest}.rs`, `crates/lw-core/src/analyze/attribution/**`, `crates/lw-core/src/analyze/attribution_tests.rs`, `crates/lw-core/src/analyze/stages/{facts,observer}.rs`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/{locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/INCIDENT-ATTRIBUTION.md`, `CHANGELOG.md`, `tasks/0223-*.md`.
+
+## Follow-ups
+
+- Part a done (collector: station fields, compat lists, binding); bundle fields (`crates/lw-store/src/evidence/redact.rs`, 0516a2) and causes = part b.

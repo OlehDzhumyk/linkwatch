@@ -4,6 +4,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Wi-Fi station details are collected (task 0223, part a):** the station poll also reads the TX rate (`tx_mcs`, `tx_nss`, `tx_rate_width_mhz` from the rate's own flags; HT index 8-31 is stored as MCS `idx % 8` on `idx / 8 + 1` streams), `expected_tput_mbps`, `beacon_rx`, `rx_drop_misc`, `chain_signal_dbm` (at most 4 chains), `inactive_ms` and `fcs_errors`. All are optional and missing when the driver does not report them (`brcmfmac` reports few); a bad attribute loses its own field only. Collect only: no analyzer rule, cause or text uses them yet (part b). Old sessions load and give the same output.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added
