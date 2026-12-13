@@ -1,11 +1,11 @@
 ---
 id: 0220
 title: N2: nl80211 listener for every scan (H6) and driver reset with the same ifindex (H2)
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 
-branch:
+branch: t3/task-0220-on-base
 ---
 
 ## Why

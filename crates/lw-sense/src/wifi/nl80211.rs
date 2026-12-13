@@ -12,6 +12,10 @@ pub const CMD_GET_SCAN: u8 = 32;
 pub const CMD_GET_REG: u8 = 31;
 /// NL80211_CMD_TRIGGER_SCAN
 pub const CMD_TRIGGER_SCAN: u8 = 33;
+/// NL80211_CMD_NEW_SCAN_RESULTS (multicast group `scan`: a scan ended with results)
+pub const CMD_NEW_SCAN_RESULTS: u8 = 34;
+/// NL80211_CMD_SCAN_ABORTED (multicast group `scan`: a scan ended without results)
+pub const CMD_SCAN_ABORTED: u8 = 35;
 /// NL80211_CMD_GET_SURVEY
 pub const CMD_GET_SURVEY: u8 = 50;
 /// NL80211_CMD_DEAUTHENTICATE
@@ -44,6 +48,8 @@ pub const ATTR_MAC: u16 = 6;
 pub const ATTR_STA_INFO: u16 = 21;
 /// NL80211_ATTR_WIPHY_FREQ (u32, MHz)
 pub const ATTR_WIPHY_FREQ: u16 = 38;
+/// NL80211_ATTR_SCAN_FREQUENCIES (nested u32 list)
+pub const ATTR_SCAN_FREQUENCIES: u16 = 44;
 /// NL80211_ATTR_BSS (nested, enum nl80211_bss)
 pub const ATTR_BSS: u16 = 47;
 /// NL80211_ATTR_FRAME (binary 802.11 frame)

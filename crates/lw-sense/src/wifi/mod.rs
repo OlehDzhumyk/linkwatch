@@ -10,9 +10,11 @@ mod ies;
 mod mlme;
 pub mod netlink;
 pub mod nl80211;
+mod scan_listen;
 mod station;
 
 pub use mlme::{MlmeEvent, Nl80211Events};
+pub use scan_listen::{ScanEdge, ScanEvent, ScanListener, ScanTracker};
 pub use station::{mlme_change, poll_changes};
 
 use crate::model::{ChannelLoad, ScanBss, SurveyEntry, WifiStation, freq_to_channel};
