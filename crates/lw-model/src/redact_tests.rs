@@ -64,6 +64,18 @@ const IPV4: &[Row] = &[
         "v1.2.3.4.5 and 10.1.2.77.example",
         [SAME, "v1.2.3.4.5 and 192.0.2.10.example", "v1.2.3.4.5 and <private address>.example", "v1.2.3.4.5 and [hidden].example"],
     ),
+    // An address after the dot of a word is a host name part (`app.<ip>.nip.io`): the guest view hid
+    // it (review 0492 r1 f1). After the dot of a number it is no address (`x1.10.0.0.1`).
+    (
+        "app.192.168.1.5.nip.io at.10.0.0.1",
+        [
+            SAME,
+            "app.192.0.2.10.nip.io at.192.0.2.1",
+            "app.<private address>.nip.io at.<private address>",
+            "app.[hidden].nip.io at.[hidden]",
+        ],
+    ),
+    ("x1.10.0.0.1 v1.2.3.4.5", [SAME, SAME, SAME, SAME]),
     ("at 12:30:45 version 1.2.3.4 ch 36", [SAME, "at 12:30:45 version 198.51.100.1 ch 36", SAME, "at 12:30:45 version [hidden] ch 36"]),
     ("upstream:192.168.1.1 lost", [SAME, "upstream:192.0.2.1 lost", "upstream:<private address> lost", "upstream:[hidden] lost"]),
     ("a:192.168.1.1", [SAME, "a:192.0.2.1", "a:<private address>", "a:[hidden]"]),
