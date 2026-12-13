@@ -5,7 +5,6 @@
 
 use super::*;
 use std::collections::HashMap;
-use std::time::Instant;
 
 pub mod limits {
     use std::time::Duration;
@@ -75,11 +74,12 @@ impl ScanListener {
     }
 }
 
+/// Times are monotonic (`clock::mono_ns` as a `Duration`), so a wall-clock step changes nothing.
 /// A scan without an end event yet.
 #[derive(Debug, Clone, Copy)]
 struct OpenScan {
     /// The last start: the cap counts from it.
-    since: Instant,
+    since: Duration,
     /// A start in this scan was not ours.
     external: bool,
 }
@@ -87,19 +87,19 @@ struct OpenScan {
 /// Open scans per interface index, and the time of our own last trigger per index.
 #[derive(Debug, Default)]
 pub struct ScanTracker {
-    own: HashMap<u32, Instant>,
+    own: HashMap<u32, Duration>,
     open: HashMap<u32, OpenScan>,
 }
 
 impl ScanTracker {
     /// Our scan thread triggers a scan on `ifindex` now (`at`), before the kernel event.
-    pub fn own_trigger(&mut self, ifindex: u32, at: Instant) {
+    pub fn own_trigger(&mut self, ifindex: u32, at: Duration) {
         self.own.insert(ifindex, at);
     }
 
     /// One event at `at`. A second start before the end keeps the scan open; it is external when
     /// any start in it was. An end without a start changes nothing.
-    pub fn on_event(&mut self, ev: ScanEvent, at: Instant) {
+    pub fn on_event(&mut self, ev: ScanEvent, at: Duration) {
         match ev.edge {
             ScanEdge::Start => {
                 let external = !self.is_ours(ev.ifindex, at) || self.open_at(ev.ifindex, at).is_some_and(|o| o.external);
@@ -113,7 +113,7 @@ impl ScanTracker {
 
     /// The scan on `ifindex` at `now`: `None` when none is open, else `Some(external)`. A scan
     /// open longer than [`limits::EXTERNAL_SCAN_MAX_S`] is closed here.
-    pub fn state(&mut self, ifindex: u32, now: Instant) -> Option<bool> {
+    pub fn state(&mut self, ifindex: u32, now: Duration) -> Option<bool> {
         let open = self.open_at(ifindex, now);
         if open.is_none() {
             self.open.remove(&ifindex);
@@ -121,15 +121,15 @@ impl ScanTracker {
         open.map(|o| o.external)
     }
 
-    fn open_at(&self, ifindex: u32, now: Instant) -> Option<OpenScan> {
-        self.open.get(&ifindex).copied().filter(|o| now.saturating_duration_since(o.since) <= limits::EXTERNAL_SCAN_MAX_S)
+    fn open_at(&self, ifindex: u32, now: Duration) -> Option<OpenScan> {
+        self.open.get(&ifindex).copied().filter(|o| now.saturating_sub(o.since) <= limits::EXTERNAL_SCAN_MAX_S)
     }
 
     /// A start at `at` is ours when our trigger on the same index is within the window, before or
     /// after it (the two threads do not order their clocks).
-    fn is_ours(&self, ifindex: u32, at: Instant) -> bool {
+    fn is_ours(&self, ifindex: u32, at: Duration) -> bool {
         self.own.get(&ifindex).is_some_and(|&t| {
-            let gap = at.saturating_duration_since(t).max(t.saturating_duration_since(at));
+            let gap = at.abs_diff(t);
             gap <= limits::OWN_TRIGGER_WINDOW
         })
     }

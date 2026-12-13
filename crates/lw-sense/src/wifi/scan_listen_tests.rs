@@ -83,18 +83,17 @@ fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
         ),
         ("other commands are not scan events", &[Do(0, Kernel(CMD_CONNECT, 3)), Expect(10, 3, None)]),
     ];
-    let t0 = Instant::now();
     for (name, steps) in rows {
         let mut tr = ScanTracker::default();
         for at in *steps {
             match *at {
-                Do(ms, Own(ifx)) => tr.own_trigger(ifx, t0 + Duration::from_millis(ms)),
+                Do(ms, Own(ifx)) => tr.own_trigger(ifx, Duration::from_millis(ms)),
                 Do(ms, Kernel(cmd, ifx)) => {
                     for ev in parse(&datagram(cmd, ifx)) {
-                        tr.on_event(ev, t0 + Duration::from_millis(ms));
+                        tr.on_event(ev, Duration::from_millis(ms));
                     }
                 }
-                Expect(ms, ifx, want) => assert_eq!(tr.state(ifx, t0 + Duration::from_millis(ms)), want, "{name}: at {ms} ms on {ifx}"),
+                Expect(ms, ifx, want) => assert_eq!(tr.state(ifx, Duration::from_millis(ms)), want, "{name}: at {ms} ms on {ifx}"),
             }
         }
     }
