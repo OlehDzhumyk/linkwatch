@@ -9,7 +9,7 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 /// The IPv4 echo of one probe.
-pub(super) trait Echo4: Sync {
+pub(crate) trait Echo4: Sync {
     /// One ICMP echo to `dst` through `iface`.
     fn echo4(&self, iface: &str, dst: IpAddr, timeout: Duration) -> impl Future<Output = ProbeResult> + Send;
 }
