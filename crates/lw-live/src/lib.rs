@@ -10,7 +10,9 @@
 
 pub mod agg;
 mod open_run;
+pub mod scan_merge;
 pub use open_run::{OpenRun, RunOrigin};
+pub use scan_merge::{MergedScan, ScanLog, Sighting};
 
 // `crate::model::..`, `crate::config::..` and `crate::store::..` keep the paths they had in the
 // root crate.
@@ -136,6 +138,10 @@ pub struct LiveSnapshot {
     pub canary: Option<daily_summary::DailyCanary>,
     pub ifaces: BTreeMap<String, IfaceLive>,
     pub last_scan: BTreeMap<String, ScanReport>,
+    /// The newest scans of each interface with their times (task 0515), kept by the store sink.
+    /// Empty after a restart. Read it through [`LiveSnapshot::merged_scans`], not directly.
+    #[serde(skip)]
+    pub scan_log: BTreeMap<String, ScanLog>,
     pub speed: VecDeque<(chrono::DateTime<chrono::Utc>, SpeedResult)>,
     pub events: VecDeque<Envelope>,
     pub dropped_records: u64,
@@ -153,6 +159,17 @@ pub struct LiveSnapshot {
 }
 
 impl LiveSnapshot {
+    /// The neighbour list of each interface that has a last scan: the networks of the last scans
+    /// with the age of the last sighting (task 0515). `last_scan` stays the one last scan, for the
+    /// readers that need what is there now (the router advice).
+    pub fn merged_scans(&self, now: chrono::DateTime<chrono::Utc>) -> BTreeMap<String, MergedScan> {
+        let one = |(iface, last): (&String, &ScanReport)| {
+            let merged = self.scan_log.get(iface).map_or_else(|| scan_merge::merged_last_only(last), |log| log.merged(last, now));
+            (iface.clone(), merged)
+        };
+        self.last_scan.iter().map(one).collect()
+    }
+
     /// The live verdict is a layer that one path alone proves: a surface that shows it says that
     /// the router itself is not excluded (ADR 0010).
     pub fn router_not_excluded(&self) -> bool {
@@ -182,6 +199,9 @@ impl Default for Live {
 /// `EVENTS_KEPT` events stay in the snapshot.
 impl crate::store::Sink for Live {
     fn written(&self, env: Arc<Envelope>) {
+        if let Record::Scan(rep) = &env.rec {
+            self.update(|s| s.scan_log.entry(rep.iface.clone()).or_default().push(env.ts, rep.clone()));
+        }
         if matches!(env.rec, Record::Event(_)) {
             self.update(|s| {
                 s.events.push_back((*env).clone());

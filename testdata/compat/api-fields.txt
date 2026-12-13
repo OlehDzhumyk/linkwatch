@@ -905,6 +905,7 @@ ScanEntry.our_channel
 ScanEntry.our_freq_mhz
 ScanEntry.our_ssid
 ScanEntry.report
+ScanEntry.sightings
 ScanReport
 ScanReport.bss
 ScanReport.fresh
@@ -966,6 +967,9 @@ SessionRow.stalls
 SessionRow.to
 SessionsResponse
 SessionsResponse.sessions
+Sighting
+Sighting.age_s
+Sighting.in_last
 SiteResponse
 SiteResponse.buildings
 SiteResponse.current_point

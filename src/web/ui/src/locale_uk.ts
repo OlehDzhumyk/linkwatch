@@ -99,6 +99,7 @@ export const UK: Record<MsgKey, string> = {
   "wifi.th_sec": "Безпека",
   "wifi.th_sig": "Сигнал",
   "wifi.th_bssid": "BSSID",
+  "wifi.th_seen": "Востаннє бачили",
   "wifi.empty": "Немає мереж за цим фільтром.",
 
   "sys.advice": "Рекомендації",
@@ -878,6 +879,9 @@ export const UK: Record<MsgKey, string> = {
   "wifi.chip_same_ssid": "Інші точки / підсилювачі з нашою назвою: {n}",
   "wifi.chip_cochannel": "Сусіди на нашому каналі: {n}",
   "wifi.chip_adjacent": "Сусіди з перекриттям 2.4 ГГц: {n}",
+  "wifi.chip_gone": "Немає в останньому скануванні: {n}",
+  "wifi.seen_now": "в останньому скануванні",
+  "wifi.seen_ago": "немає в останньому скануванні, бачили {age} тому",
   "wifi.no_ifaces": "На цьому пристрої немає Wi-Fi інтерфейсів.",
   "wifi.k_status": "Стан",
   "wifi.waiting_station": "Чекаю на статистику підключення",

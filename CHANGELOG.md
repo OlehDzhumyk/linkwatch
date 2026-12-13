@@ -4,6 +4,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **Web UI shows the networks of the last 4 scans, not one scan (task 0515):** `GET /api/scan` lists each network of the last 4 scans (1 hour with the standard profile, 900 s per scan; a network not seen for 1 hour is dropped) with its newest values. `ScanEntry.sightings` gives, for each network of `report.bss`, the age of its last sighting and `in_last`. The networks table, the spectrum and the site map mark a network that the last scan lacks (dimmed, with its age), and the summary counts only the networks that are there now. The scan frequency does not change; the list is empty again after a restart. The guest view hides the names and BSSIDs as before. EN and UK.
+
 ### Fixed
 
 - The .deb postinst makes `/var/lib/linkwatch` (`linkwatch:linkwatch`, 0750) when it is missing, so the `check` that it advises before the first start no longer fails on `data_dir`. An existing directory stays unchanged.

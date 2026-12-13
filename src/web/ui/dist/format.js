@@ -103,6 +103,8 @@ const hex = (bytes) => bytes.map((x) => x.toString(16).padStart(2, "0")).join(":
 /** OUI with the locally-administered bit cleared (virtual APs of one radio). */
 const ouiNormKey = (b) => hex([b[0] & ~0x02, b[1], b[2]]);
 const macPref5Key = (b) => hex([b[0] & ~0x02, b[1], b[2], b[3], b[4]]);
+/** The network is in the list from an earlier scan: the last scan does not have it. */
+export const missingNow = (c) => c.sight?.in_last === false;
 export function classifyBss(b, s) {
     const bBssid = b.bssid.toLowerCase();
     const ourBssid = (s.our_bssid ?? "").toLowerCase();

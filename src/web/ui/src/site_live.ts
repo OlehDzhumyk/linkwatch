@@ -19,9 +19,10 @@ export function liveBssidMap(): Map<string, LiveHit> {
   const map = new Map<string, LiveHit>();
   for (const s of Object.values(state.scan)) {
     const our = (s.our_bssid ?? "").toLowerCase();
-    for (const b of s.report.bss) {
+    for (const [i, b] of s.report.bss.entries()) {
       const k = b.bssid.toLowerCase();
-      if (!k) continue;
+      // A network that the last scan lacks is not live on the plan (task 0515).
+      if (!k || s.sightings[i]?.in_last === false) continue;
       const connected = Boolean(b.associated || (our && our === k));
       const ch = b.channel ?? freqToChannel(b.freq_mhz);
       map.set(k, { b, connected, ch, band: band(b.freq_mhz), sig: undefined });

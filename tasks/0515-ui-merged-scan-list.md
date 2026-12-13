@@ -1,7 +1,7 @@
 ---
 id: 0515
 title: Web UI shows a merged list of neighbour networks from the last scans, not one scan
-status: todo
+status: done
 priority: p3
 size: s
 depends:
@@ -18,11 +18,17 @@ Target: after 1.0.
 
 ## Done when
 
-- [ ] The neighbour list and the spectrum show each BSS seen in the last N scans (N and the age limit are named constants with a reason), with the age of its last sighting.
-- [ ] A BSS not seen in the last scan is marked (for example dimmed), so the list does not claim it is there now.
-- [ ] No change to scan frequency (scans add off-channel time and RTT spikes).
+- [x] The neighbour list and the spectrum show each BSS seen in the last N scans (N and the age limit are named constants with a reason), with the age of its last sighting.
+- [x] A BSS not seen in the last scan is marked (for example dimmed), so the list does not claim it is there now.
+- [x] No change to scan frequency (scans add off-channel time and RTT spikes).
 
 ## How to check
 
 A UI test with three scans that each miss a different BSS: the list shows the union and marks the
 missing ones; with the old code it shows only the last scan.
+
+## Follow-ups
+
+- Done by the coordinator (7bb7bb33): the 4 `testdata/compat/api-fields.txt` lines; full CI green on 7bb7bb33 (bindings and compiled UI gates passed).
+- Review r1 f2, f3 (should) -> cleanup batch C1: a guest-view test with BSS from older scans (SSID/BSSID cleared in every row); a UI test that a missing-now BSS is muted and not counted.
+- Review r1 f5 (nit): the age uses the record time, not `ScanBss.seen_ms_ago` (same as base).

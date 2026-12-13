@@ -5,6 +5,7 @@ import type { LinkState } from "./api/LinkState.js";
 import type { PathState } from "./api/PathState.js";
 import type { ScanBss } from "./api/ScanBss.js";
 import type { ScanEntry } from "./api/ScanEntry.js";
+import type { Sighting } from "./api/Sighting.js";
 import type { StatusResponse } from "./api/StatusResponse.js";
 import type { Verdict } from "./api/Verdict.js";
 import { type MsgKey, getLang, t, tDyn } from "./i18n.js";
@@ -133,7 +134,12 @@ export interface BssMeta {
 export interface ClassifiedBss {
   b: ScanBss;
   meta: BssMeta;
+  /** Age of the last sighting and whether the last scan has the network (task 0515). */
+  sight?: Sighting | undefined;
 }
+
+/** The network is in the list from an earlier scan: the last scan does not have it. */
+export const missingNow = (c: { readonly sight?: Sighting | undefined }): boolean => c.sight?.in_last === false;
 
 export function classifyBss(b: ScanBss, s: ScanEntry): BssMeta {
   const bBssid = b.bssid.toLowerCase();
