@@ -51,7 +51,8 @@ async fn fake(status: Option<u16>) -> Fake {
                         let _ =
                             sock.write_all(format!("HTTP/1.1 {s} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
                     }
-                    None => tokio::time::sleep(std::time::Duration::from_secs(30)).await,
+                    // Hold the connection open with no answer: the client must time out.
+                    None => std::future::pending::<()>().await,
                 }
             });
         }
@@ -106,8 +107,8 @@ async fn alerts_off_sends_no_push_and_says_so() {
     let mut c = cfg(f.port);
     c.alerts.enabled = false;
     let err = alert_test(&c).await.expect_err("alerts are off");
+    // A connect attempt would end in a send error or a timeout, not in this text.
     assert!(err.contains("enabled"), "the text names the setting: {err}");
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert!(f.seen.lock().unwrap().is_empty(), "no connection, no push");
 }
 
