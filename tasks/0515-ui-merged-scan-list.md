@@ -1,7 +1,7 @@
 ---
 id: 0515
 title: Web UI shows a merged list of neighbour networks from the last scans, not one scan
-status: done
+status: doing
 priority: p3
 size: s
 depends:
@@ -26,3 +26,7 @@ Target: after 1.0.
 
 A UI test with three scans that each miss a different BSS: the list shows the union and marks the
 missing ones; with the old code it shows only the last scan.
+
+## Follow-ups
+
+- [ ] Add 4 lines to `testdata/compat/api-fields.txt` (file not owned by 0515): `ScanEntry.sightings`, `Sighting`, `Sighting.age_s`, `Sighting.in_last` (sorted in place). Test `api::compat_tests::api_fields_change_only_by_adding` fails without them; all other tests passed on the CI host (1905 of 1906).
