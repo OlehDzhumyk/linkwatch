@@ -69,6 +69,7 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Sample {
         speedtest_active: false,
         overrun: false,
         scan_active: false,
+        scan_external: None,
         t: None,
         freq_mhz: None,
         pkt_delta: None,

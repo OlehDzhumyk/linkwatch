@@ -39,6 +39,7 @@ fn sample(gw: bool, isp: bool, net: u8) -> Sample {
         state: PathState::Unknown,
         speedtest_active: false,
         scan_active: false,
+        scan_external: None,
         overrun: false,
         t: None,
         freq_mhz: None,

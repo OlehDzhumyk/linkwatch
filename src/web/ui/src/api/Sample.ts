@@ -46,6 +46,13 @@ overrun?: boolean,
  */
 scan_active?: boolean, 
 /**
+ * The nl80211 `scan` listener (task 0220, H6): `Some(true)` a scan by another program
+ * (NetworkManager, wpa_supplicant) ran on this Wi-Fi interface in this tick; `Some(false)`
+ * the listener ran and saw none, or only ours. `None`: unknown (no listener, a cable path, a
+ * session before task 0220); never read as false.
+ */
+scan_external?: boolean, 
+/**
  * Wall-clock time of the tick start (when the probes were sent). The envelope `ts` is the
  * time the record was written, which is later by up to the probe timeout.
  */

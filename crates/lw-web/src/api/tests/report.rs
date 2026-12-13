@@ -119,6 +119,7 @@ fn sample_on(iface: &str, role: IfaceRole, state: PathState) -> Record {
         speedtest_active: false,
         overrun: false,
         scan_active: false,
+        scan_external: None,
         t: None,
         freq_mhz: Some(5180),
         dns_class: None,

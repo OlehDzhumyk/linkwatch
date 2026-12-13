@@ -298,6 +298,7 @@ sample.pkt_delta
 sample.role
 sample.rx_delta
 sample.scan_active
+sample.scan_external
 sample.speedtest_active
 sample.state
 sample.t

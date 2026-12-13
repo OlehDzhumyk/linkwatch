@@ -40,6 +40,7 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
         speedtest_active: t.speedtest,
         overrun,
         scan_active: t.scan && role == IfaceRole::Wifi,
+        scan_external: None,
         t: None,
         freq_mhz: None,
         dns_class: None,

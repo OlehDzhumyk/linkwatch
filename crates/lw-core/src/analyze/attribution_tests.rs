@@ -515,6 +515,7 @@ fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
         speedtest_active: false,
         overrun: false,
         scan_active: false,
+        scan_external: None,
         t: None,
         freq_mhz: None,
         dns_class: None,
