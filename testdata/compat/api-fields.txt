@@ -373,6 +373,7 @@ HostAlertCause = "other"
 HostAlertKind
 HostAlertKind = "clock_unsynced"
 HostAlertKind = "driver_reset"
+HostAlertKind = "driver_reset_soft"
 HostAlertKind = "high_cpu"
 HostAlertKind = "low_memory"
 HostAlertKind = "other"
