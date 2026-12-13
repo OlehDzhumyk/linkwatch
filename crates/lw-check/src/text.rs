@@ -41,6 +41,7 @@ macro_rules! texts {
     };
 }
 
+pub(crate) mod alerts;
 pub(crate) mod host;
 pub(crate) mod local;
 pub(crate) mod net;
@@ -51,7 +52,7 @@ pub(crate) mod wifi;
 /// Every table, for the tests.
 #[cfg(test)]
 pub(crate) fn all() -> impl Iterator<Item = &'static Text> {
-    [host::ALL, local::ALL, net::ALL, report::ALL, wifi::ALL].into_iter().flatten().copied()
+    [alerts::ALL, host::ALL, local::ALL, net::ALL, report::ALL, wifi::ALL].into_iter().flatten().copied()
 }
 
 /// A text with its values. A value is a fact (a number, a name, an error of the OS) or another

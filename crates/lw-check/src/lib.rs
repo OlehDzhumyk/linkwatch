@@ -4,6 +4,7 @@
 //!
 //! The root of the crate `lw-check` (ADR 0007): a service above `lw-run`.
 
+mod alerts;
 mod calibrate;
 #[cfg(test)]
 mod dead_path_tests;
@@ -96,6 +97,7 @@ pub async fn check_lines(cfg: &Config) -> Vec<Line> {
     out.push(preflight_local::data_dir(cfg));
     out.push(preflight_local::clock());
     out.push(retention::item_of(cfg));
+    out.push(alerts::item_of(cfg)); // task 0520
     preflight_local::wired_path(&ifaces, &mut out);
     let path = std::path::Path::new(lw_config::credentials::CREDENTIALS_PATH);
     let file = lw_config::credentials::read(path);
