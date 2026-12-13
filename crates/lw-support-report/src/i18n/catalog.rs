@@ -65,6 +65,7 @@ fn host_alert_uk(kind: &str) -> Option<&'static str> {
         "high_cpu" => "високе навантаження процесора",
         "low_memory" => "мало пам'яті",
         "driver_reset" => "скидання драйвера",
+        "driver_reset_soft" => "м'яке скидання драйвера (слабка ознака)",
         "wifi_power_save" => "енергозбереження Wi-Fi",
         "undervoltage" => "низька напруга",
         "thermal_throttle" => "тепловий троттлінг",

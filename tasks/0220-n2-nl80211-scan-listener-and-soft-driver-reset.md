@@ -89,3 +89,4 @@ Files you own: `crates/lw-sense/src/wifi/{scan_listen,mod}.rs`, `crates/lw-sense
   and 43 `Sample { .. }` literals in 38 files of lw-core, lw-live, lw-session, lw-store, lw-web, lw-run.
 - Part b: weak suspect `DriverResetSoft` (also: an AP disconnect in the 15 s after a soft sign
   contradicts it; a soft sign next to a `driver_reset` is the same reset), advice, surfaces.
+- [ ] Part b (r1 f2): the `rx_packets` going backwards rule fires on a 32-bit counter wrap (near 2^32, about 50 days at 1000 pps) and on a netdev re-creation (a second alert next to the `driver_reset` of `IfindexWatch`). Part b must ignore a back step near 2^32 (require a small new value, for example `b < a/2`) and skip it after an ifindex `driver_reset`. Also guard the carrier rule: no `WifiDisconnect` of any kind and no `LinkChange` down between the two polls.
