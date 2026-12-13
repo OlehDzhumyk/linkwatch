@@ -1,7 +1,7 @@
 ---
 id: 0461
 title: 0435b: canary health live wiring (readiness event from main.rs, tick health input, LiveSnapshot and AlertEntry field)
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0435, 0228, 0457
@@ -14,10 +14,13 @@ Split from 0435 on 2026-12-09 (worker w59 blocked report): the live part touches
 
 ## Done when
 
-- [ ] The run records the readiness level at start as an `EventKind::Readiness` event (written next to `Start` in session_run.rs), passed in from `main.rs`.
-- [ ] `verdict_track.rs` gives `OutageAlert::fire` the live health input (readiness, host alerts in the near window, `host_stalled`) and uses the 0435 rule.
+- [x] The run records the readiness level at start as an `EventKind::Readiness` event (written next to `Start` in session_run.rs), passed in from `main.rs`.
+      Evidence (2026-12-13): crates/lw-model/src/model.rs:349; crates/lw-run/src/session_run.rs:92 (readiness_loop); b71c779e.
+- [x] `verdict_track.rs` gives `OutageAlert::fire` the live health input (readiness, host alerts in the near window, `host_stalled`) and uses the 0435 rule.
+      Evidence (2026-12-13): crates/lw-run/src/tick/verdict_track.rs:7-12 (`canary_health::Facts`, `read_canary`).
 - [x] `LiveSnapshot` and `AlertEntry` carry the canary mark; the Now view and the alert show it, EN and UK; ts bindings and `dist` committed.
-- [ ] Test that fails on master (live): a Wi-Fi outage alert with a `driver_reset` host alert in the near window, or readiness NO-GO, says "canary not healthy" and blames no network; GO and no host alert gives "canary healthy".
+- [x] Test that fails on master (live): a Wi-Fi outage alert with a `driver_reset` host alert in the near window, or readiness NO-GO, says "canary not healthy" and blames no network; GO and no host alert gives "canary healthy".
+      Evidence (2026-12-13): crates/lw-run/src/tick/canary_live_tests.rs.
 
 ## How to check
 

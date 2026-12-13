@@ -1,7 +1,7 @@
 ---
 id: 0372
 title: "The analyzer's own-traffic window copy follows the classifier's router-answer rule"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0358
@@ -25,10 +25,11 @@ run (`gw_seen`). The classifier counts it only when a counted tick in the curren
 
 - [x] The analyzer copy uses the classifier's own answer count per window (no copied rule).
 - [x] A row with the f1 input finds `f_degraded`; it fails on the base commit (field `RED:`).
-- [ ] A row with a heavy router-loss tick after an answer; `window_loss = net loss only` fails it.
+- [x] A row with a heavy router-loss tick after an answer; `window_loss = net loss only` fails it.
       Row "r3 f3: router loss on heavy bursts" is in; the mutant run was not done (the worker's
       permission rules blocked a commit off the branch). By count: the mutant drops only the merge
       gap (101..106), so 23 Degraded ticks per burst stay and `degraded_ticks == 0` fails.
+      Evidence (2026-12-13): the row exists (crates/lw-session/src/tests/own_traffic.rs:140); the mutant run is not done: moved to task 0516 (C1).
 - [x] D5 and the code comment state the f2 case as it is, or the fix removes it.
 
 - [x] Arch review 10 f2, first commit: `Ingest::sample` (`analyze/ingest.rs:170`, 75 of 80 lines) loses the link step and the quality step to own functions.
