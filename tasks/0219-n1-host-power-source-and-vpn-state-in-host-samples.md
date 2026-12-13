@@ -1,7 +1,7 @@
 ---
 id: 0219
 title: N1: host power source, power profile and VPN state in host samples (H12, M7)
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 
@@ -69,14 +69,23 @@ H12 (power cable out) and M7 (VPN) are not built. M7 is "not implemented: no VPN
 
 ## Done when
 
-- [ ] `HostSample` has the four new optional fields; old sessions load unchanged; golden files do not change.
-- [ ] Host alerts fire on a change only; a parser table covers the sysfs cases above.
+- [x] `HostSample` has the four new optional fields; old sessions load unchanged; golden files do not change.
+- [x] Host alerts fire on a change only; a parser table covers the sysfs cases above.
 - [ ] Suspect `PowerChange` with a named limit and reason in `attribution/limits.rs`; table rows for scenarios 1-2 pass; scenario 1 fails on master.
 - [ ] Session blind M7 from `vpn_default_route`; rows for scenarios 4-5; INCIDENT-ATTRIBUTION §10 M7 marked implemented.
-- [ ] One tunnel rule shared by `check` and the host sampler (no copy).
+- [x] One tunnel rule shared by `check` and the host sampler (no copy).
 - [ ] Every surface: evidence and trust `Msg` codes, advice item, Markdown, support pack EN and natural UK, `locale_en.ts` and `locale_uk.ts`, ts-rs bindings, `dist`; HOST-ISOLATION H12 marked done; CHANGELOG `Unreleased`.
 
 ## How to check
 
 `TARGET_VOLUME=lw-target-0219 scripts/ci.sh --docker` (includes `--no-default-features`).
 Files you own: `crates/lw-sense/src/{power,tunnel,host,lib}.rs`, `crates/lw-check/src/host.rs`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/analyze/attribution/**`, `crates/lw-core/src/analyze/attribution_tests.rs`, `crates/lw-core/src/analyze/stages/{masking,observer}.rs`, `crates/lw-core/src/analyze/markdown.rs`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/{locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/{HOST-ISOLATION-SCENARIOS,INCIDENT-ATTRIBUTION}.md`, `CHANGELOG.md`, `tasks/0219-*.md`.
+
+## Follow-ups
+
+Part a (collect) is built in `t3/task-0219-r2`. Open: part b, the analyzer wave.
+
+- Boxes 3 to 6 above: suspect `PowerChange`, blind M7, Observer Trust reasons, every surface (evidence and trust `Msg` codes, advice, Markdown, support pack, locale files, `dist`).
+- Surfaces of the four new alert names: `host_alert_uk` in `crates/lw-support-report/src/i18n/catalog.rs` has no Ukrainian text for them (it returns None). The generic readers of `HostAlert` (canary health reason `host_alert`, the context note `c_host`, marks, bundle) now also see them.
+- `docs/INCIDENT-ATTRIBUTION.md` section 10 M7: still "not implemented".
+- Decision of part a: the alerts `vpn_up` / `vpn_down` follow `vpn_active` (a tunnel is up); the default route is in the detail text and in `vpn_default_route`.
