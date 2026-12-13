@@ -1,11 +1,11 @@
 ---
 id: 0492
 title: "One text masker for addresses, MACs and SSIDs (pack, push, guest view)"
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0491
-branch:
+branch: t3/task-0492-on-base
 ---
 
 ## Why
