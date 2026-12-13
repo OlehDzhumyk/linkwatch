@@ -409,10 +409,14 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
    Then run `sudo systemctl restart linkwatch`. A push shows no MAC address and no private
    address. Two pushes with the same key come at least `cooldown_s` (300) seconds apart.
 2. See that a push arrives. Run `sudo linkwatch check`. The `alerts` line says `ok` and the
-   host of your ntfy server when the settings are valid. It shows no path and no token. This
-   version has no test command. The first push comes at the
-   first outage of `min_outage_s` seconds or more, or with a host alert (for example a lost
-   clock sync). A wrong topic, token or port gives no push: the service logs a line instead.
+   host of your ntfy server when the settings are valid. It shows no path and no token. Then
+   run `sudo linkwatch check --alert-test`. It sends one test push with your URL, token and
+   `lang`, and prints `sent: 200` (the HTTP status) or `failed: <reason>`, for example
+   `failed: webhook returned HTTP 401` for a wrong token. It exits with code 1 when the push
+   fails, and it prints no URL path and no token. It sends nothing while `enabled = false`.
+   Without this test, the first push comes at the first outage of `min_outage_s` seconds or
+   more, or with a host alert (for example a lost clock sync). A wrong topic, token or port
+   gives no push then: the service logs a line instead.
    To find it, run `journalctl -u linkwatch | grep "alert delivery failed"`.
 3. Mark a bad moment when you feel it. Use one of these:
    - In the web UI, open the **Now** view and press **Bad now**. You can add a note and say
