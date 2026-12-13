@@ -88,6 +88,6 @@ Cost, measured on the CI host with a release test build (a temporary probe, not 
   the task then waits on the socket, plus one timer each 60 s.
 - Disk: a `device_state` line is 270 B, a `not_seen` line 213 B. A quiet day writes the start
   lines only (at most 4 `not_seen`, under 1 KB). One NetworkManager connect is about 8 state
-  changes, about 2.2 KB (an estimate). Upper bound with the rate bound: 4 sources x 120 events per
-  minute = 691,200 lines, about 187 MB a day (a flip loop of all four sources; one source: about
-  47 MB).
+  changes, about 2.2 KB (an estimate). Upper bound with the rate bound (60 events of one source in
+  10 minutes): 4 sources x 60 x 144 = 34,560 lines, about 9.3 MB a day (a flip loop of all four
+  sources; one source: about 2.3 MB).

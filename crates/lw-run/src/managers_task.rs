@@ -29,9 +29,10 @@ mod limits {
     /// ended.
     pub(super) const RETRY: Duration = Duration::from_secs(60);
     /// The rate bound of one source: events over it in one window are counted, not stored (a
-    /// state flip loop). A NetworkManager connect is about 8 state changes.
-    pub(super) const WINDOW: Duration = Duration::from_secs(60);
-    pub(super) const PER_WINDOW: u32 = 120;
+    /// state flip loop). A NetworkManager connect is about 8 state changes, so 60 in 10 minutes
+    /// keeps about 7 connects; a flip loop of all 4 sources writes about 9 MB a day.
+    pub(super) const WINDOW: Duration = Duration::from_secs(600);
+    pub(super) const PER_WINDOW: u32 = 60;
     /// Device names kept; more are forgotten at once (NetworkManager gives each new device a new
     /// path, also a re-plugged one).
     pub(super) const NAMES: usize = 256;
