@@ -4,6 +4,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Public address change and CGNAT, collected (task 0225, part a):** a new optional key `targets.stun` (a list of IPv4 `"address:port"`; empty by default = off, no task and no packet) sends a STUN Binding request (RFC 8489) through each good path every 5 min and once after the path recovers. A `public_addr` event (`iface`, `source: stun`, `hash`, `class`: `public`, `cgnat`, `private` or `unknown`) is written on the first answer of a run and then only when the address or its class changes. The address is never stored, logged or shown: `hash` is the first 16 hex digits of SHA-256 over a per-session random salt (the new file `<session>/addr_salt`, mode 0600, never in `meta.json`, the API, a support pack or an evidence bundle) and the address; the port is not hashed. A change counts only after the same server gives it twice, and a NAT pool that gives each server another address makes no event. CGNAT is read from the ISP hop of the path (`Ipv4Scope`); an unknown hop is `unknown`, never `public`. No answer is no data, never an outage. A guest view clears the hash. No verdict, finding or text uses the event yet (part b). Cost: about 24 packets per hour and 30–45 KB per day per path. New API types `PublicAddrEvent`, `PublicAddrClass`, `PublicAddrSource` (added only).
+
 ## [1.1.0] - 2026-12-13
 
 ### Added

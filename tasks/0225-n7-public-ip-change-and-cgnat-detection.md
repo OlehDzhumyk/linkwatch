@@ -1,11 +1,11 @@
 ---
 id: 0225
 title: N7: public address change (WAN reconnect) and CGNAT detection as line evidence, without router access
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 
-branch:
+branch: t3/task-0225a
 ---
 
 ## Why
@@ -65,3 +65,12 @@ ISP hop in 100.64.0.0/10 (`crates/lw-sense/src/probe/mod.rs`); it is not reporte
 
 `TARGET_VOLUME=lw-target-0225 scripts/ci.sh --docker`.
 Files you own: `crates/lw-sense/src/probe/{stun,mod}.rs`, `crates/lw-router/src/lib.rs`, `crates/lw-run/src/background.rs`, `crates/lw-config/src/**`, `crates/lw-model/src/model.rs`, `crates/lw-store/src/**` (meta salt only), `crates/lw-core/src/analyze/attribution/**`, `crates/lw-core/src/analyze/attribution_tests.rs`, `crates/lw-core/src/analyze/detect.rs`, `crates/lw-core/src/verdict/**`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/{locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/{INCIDENT-ATTRIBUTION,FEATURES}.md`, `CHANGELOG.md`, `tasks/0225-*.md`.
+
+## Follow-ups
+
+- Part a (branch `t3/task-0225a`) is collect only: STUN source, `public_addr` event, salt file
+  `<session>/addr_salt` (not in `meta.json`: decision of the coordinator, brief 0225a).
+- Part b: core rule `public_addr_change`, findings `f_cgnat` and `f_double_nat`, `Msg`, locales,
+  support pack, UI words, INCIDENT-ATTRIBUTION §5a and §9 row 17.
+- UPnP source (`GetExternalIPAddress` in `lw-router`, a frozen extension): a new
+  `PublicAddrSource` value; the class `private` for a private UPnP WAN address (double NAT).
