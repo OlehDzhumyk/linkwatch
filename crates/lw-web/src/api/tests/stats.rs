@@ -33,9 +33,10 @@ fn write_session(data: &Path, lines: &[DateTime<Utc>], summarized: NaiveDate) {
     assert!(crate::session::daily::build_and_write(&dir, summarized).unwrap(), "a summary of {summarized}");
 }
 
-/// Task 0522 r2 (review f1): a client that sends no `end` (the UI never does) gets a period that
-/// ends today while today is in progress, on every day of a session and not only on day 1. With
-/// no line today it ends on the last summary day, as before. An explicit `end` is not changed.
+/// Task 0522 r2/r3 (review f1): a client that sends no `end` (the UI never does) gets a period
+/// that ends today while today is in progress and the period still holds the last summary day
+/// (Week, Month). Day ends on the last full day, so it shows numbers. With no line today it ends
+/// on the last summary day. An explicit `end` is not changed. Month on the 1st: lw-session tests.
 #[tokio::test]
 async fn the_default_end_is_today_while_today_is_in_progress() {
     let today = Utc::now().date_naive();
@@ -53,6 +54,9 @@ async fn the_default_end_is_today_while_today_is_in_progress() {
             today.format("%d").to_string().parse().unwrap(),
         ),
         ("no line today: the last summary day", vec![at(yesterday, 12)], "period=week", yesterday, 0, 7),
+        // Review f1: Day has no numbers for today, so the default is the last full day.
+        ("Day, lines today: the last full day", vec![at(yesterday, 12), at(today, 0)], "period=day", yesterday, 0, 1),
+        ("Day, no line today", vec![at(yesterday, 12)], "period=day", yesterday, 0, 1),
         ("explicit end stays", vec![at(yesterday, 12), at(today, 0)], explicit.as_str(), yesterday, 0, 7),
     ];
     for (name, lines, query, to, want_today, want_total) in cases {
@@ -68,6 +72,7 @@ async fn the_default_end_is_today_while_today_is_in_progress() {
         assert_eq!(v["to"], to.to_string(), "{name}: {body}");
         assert_eq!(v["days"]["today"], want_today, "{name}: {body}");
         assert_eq!(v["days"]["total"], want_total, "{name}: {body}");
+        assert!(!v["paths"].as_array().unwrap().is_empty(), "{name}: the default view shows real numbers: {body}");
         let from: NaiveDate = v["from"].as_str().unwrap().parse().unwrap();
         assert!(from <= to, "{name}: from {from} after to {to}");
     }

@@ -302,3 +302,61 @@ fn a_day_with_a_summary_is_measured_even_when_it_is_the_clock_day() {
     let s = stats(&all, Period::Day, d(2026, 3, 3));
     assert_eq!((s.days.total, s.days.measured, s.days.not_measured, s.days.today), (1, 1, 0, 0));
 }
+
+/// The end of the default view, as the web route takes it.
+fn default_end_of(all: &Summaries, _period: Period) -> Option<NaiveDate> {
+    all.default_end()
+}
+
+fn running(days: &[NaiveDate], today: Option<NaiveDate>) -> Summaries {
+    Summaries { days: days.iter().map(|day| summary(*day, 60.0, healthy())).collect(), newer: 0, in_progress: today }
+}
+
+/// Task 0522 r3 (review f1): the default end is today only when the period that ends today still
+/// holds the last summary day; else the last summary day. So every period of the UI shows real
+/// numbers by default while today is in progress.
+#[test]
+fn the_default_end_is_today_only_when_that_period_still_holds_the_last_summary_day() {
+    let (feb28, mar1, mar2, mar3) = (d(2026, 2, 28), d(2026, 3, 1), d(2026, 3, 2), d(2026, 3, 3));
+    // (name, summary days, day in progress, period, expected end)
+    let cases = [
+        ("day 2, Day: the last full day", vec![mar2], Some(mar3), Period::Day, Some(mar2)),
+        ("day 2, Week: today", vec![mar2], Some(mar3), Period::Week, Some(mar3)),
+        ("day 2 of the month, Month: today", vec![mar1], Some(mar2), Period::Month, Some(mar2)),
+        ("1st of the month, Month: the last month", vec![feb28], Some(mar1), Period::Month, Some(feb28)),
+        ("last summary 7 days ago, Week: last day", vec![d(2026, 2, 24)], Some(mar3), Period::Week, Some(d(2026, 2, 24))),
+        ("last summary 6 days ago, Week: today", vec![d(2026, 2, 25)], Some(mar3), Period::Week, Some(mar3)),
+        ("All: today", vec![mar2], Some(mar3), Period::All, Some(mar3)),
+        ("no line today: last day", vec![mar2], None, Period::Day, Some(mar2)),
+        ("no summary yet: today", vec![], Some(mar3), Period::Day, Some(mar3)),
+        ("nothing", vec![], None, Period::Week, None),
+    ];
+    for (name, days, today, period, want) in cases {
+        assert_eq!(default_end_of(&running(&days, today), period), want, "{name}");
+    }
+}
+
+/// The first of the month with today in progress: the Month view shows the last month with its numbers.
+#[test]
+fn month_on_the_first_shows_the_last_month_by_default() {
+    let days: Vec<_> = (1..=28).map(|n| d(2026, 2, n)).collect();
+    let all = running(&days, Some(d(2026, 3, 1)));
+    let s = stats(&all, Period::Month, default_end_of(&all, Period::Month).unwrap());
+    assert_eq!((s.from, s.to, s.days.total, s.days.measured, s.days.today), (d(2026, 2, 1), d(2026, 2, 28), 28, 28, 0));
+    assert!(!s.paths.is_empty(), "real numbers, not an empty today");
+}
+
+/// Task 0522 r3 (review f2): the day in progress has no numbers, so it is left out of the change:
+/// a steady 1 outage a day shows the same count on both sides, with or without today in progress.
+#[test]
+fn the_day_in_progress_does_not_bias_the_change_against_the_previous_period() {
+    let days: Vec<_> = (1..=20).map(|n| d(2026, 3, n)).collect();
+    let steady = |all: &Summaries, end| stats(all, Period::Week, end).change.expect("both periods are measured");
+    let without = steady(&running(&days, None), d(2026, 3, 20));
+    assert_eq!((without.outages_before, without.outages_now), (7, 7));
+    let with = steady(&running(&days, Some(d(2026, 3, 21))), d(2026, 3, 21));
+    assert_eq!(with.outages_before, with.outages_now, "today in progress must not look better: {with:?}");
+    assert_eq!(with.prev_to + Duration::days(1), d(2026, 3, 15), "the previous period ends the day before the days compared");
+    let p = &with.paths[0];
+    assert!((p.before_pct - p.now_pct).abs() < 1e-9, "{p:?}");
+}
