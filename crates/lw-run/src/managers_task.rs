@@ -91,7 +91,7 @@ async fn read_until_stop<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
     retry: Duration,
     st: &mut State,
 ) {
-    while !stop_wanted(&stop) {
+    while !stop_wanted(stop) {
         match until_stop(stop, open()).await {
             None => return,
             Some(Ok(bus)) => {
