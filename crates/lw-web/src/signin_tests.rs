@@ -184,7 +184,8 @@ async fn the_sign_in_form_sets_the_cookie_and_goes_back() {
     // The page shows the device command in both languages, never a grep of a file.
     for lang in ["en", "uk"] {
         let (_, _, b) = req(addr, "GET", &format!("/?lang={lang}"), &[]).await;
-        assert!(b.contains("sudo linkwatch web token") && !b.contains("grep"), "{lang}: {b}");
+        // "sudo grep", not "grep": a random pairing code word can be "grep" (CI 2026-12-13).
+        assert!(b.contains("sudo linkwatch web token") && !b.contains("sudo grep"), "{lang}: {b}");
     }
     // A body larger than the control limit is refused before it is read.
     let big = format!("token={}&next=%2F", "a".repeat(crate::api::CONTROL_BODY_LIMIT + 1));
