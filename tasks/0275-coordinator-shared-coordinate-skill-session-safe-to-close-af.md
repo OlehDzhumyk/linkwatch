@@ -1,7 +1,7 @@
 ---
 id: 0275
 title: Coordinator: shared coordinate skill, session safe to close after a wave
-status: todo
+status: dropped
 priority: p2
 size: s
 depends:
@@ -20,3 +20,7 @@ Owner yes, 2026-12-06 (exception to the freeze). After each wave the session mus
 ## How to check
 
 Run the check on a stale HANDOFF.md (fails) and on a current one (passes).
+
+## Dropped
+
+global coordinate skill is the canon text (HANDOFF §5); no project SKILL.md (coordinator decision 2026-12-13, owner may revert)
