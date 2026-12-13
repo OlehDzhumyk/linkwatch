@@ -18,8 +18,6 @@ mod on;
 #[cfg(feature = "alerts")]
 mod redact;
 #[cfg(feature = "alerts")]
-mod redact_v6;
-#[cfg(feature = "alerts")]
 mod title;
 
 #[cfg(not(feature = "alerts"))]

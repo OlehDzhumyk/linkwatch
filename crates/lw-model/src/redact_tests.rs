@@ -147,6 +147,15 @@ const IPV6: &[Row] = &[
     ("relay 2002:c0a8:101::1 up", [SAME, "relay 2001:db8:1::10 up", "relay <private address> up", "relay [hidden] up"]),
     ("relay 2002:808:808::1 up", [SAME, "relay 2001:db8:1::10 up", SAME, "relay [hidden] up"]),
     ("a :: b and :: alone", [SAME, SAME, SAME, SAME]),
+    // Where an address ends: its zone, a dot inside the zone, a colon or a full stop after it
+    // (lw-notify redact_v6 rows).
+    ("fe80::1%eth0.10 next", [SAME, "2001:db8::10 next", "<private address> next", "[hidden]%eth0.10 next"]),
+    ("fe80::1: down", [SAME, "2001:db8::10: down", "<private address>: down", "[hidden]: down"]),
+    ("fe80::1. Next", [SAME, "2001:db8::10. Next", "<private address>. Next", "[hidden]. Next"]),
+    ("fe80::1% x", [SAME, "2001:db8::10% x", "<private address>% x", "[hidden]% x"]),
+    ("fd12:3456::1]:53", [SAME, "2001:db8::10]:53", "<private address>]:53", "[hidden]]:53"]),
+    ("fd12:3456::", [SAME, "2001:db8::10", "<private address>", "[hidden]"]),
+    ("ab:cd fe80 2001", [SAME, SAME, SAME, SAME]),
     ("gateway:fe80::1 lost", [SAME, "gateway:2001:db8::10 lost", "gateway:<private address> lost", "gateway:[hidden] lost"]),
     ("dns:fd12:3456::7", [SAME, "dns:2001:db8::10", "dns:<private address>", "dns:[hidden]"]),
     ("x:::1 up", [SAME, SAME, "x:<private address> up", "x:[hidden] up"]),
