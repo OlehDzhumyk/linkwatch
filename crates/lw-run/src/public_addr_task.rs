@@ -12,7 +12,7 @@ use lw_sense::probe::public_addr::{Next, SALT_LEN, Tracker};
 use lw_sense::probe::stun;
 use std::future::Future;
 use std::net::{SocketAddr, SocketAddrV4};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 mod limits {
     use std::time::Duration;
@@ -51,12 +51,13 @@ async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
     let servers: Vec<SocketAddrV4> =
         ctx.cfg.targets.stun.iter().filter_map(|s| if let SocketAddr::V4(v) = s { Some(*v) } else { None }).collect();
     let mut paths: HashMap<String, PathPlan> = HashMap::new();
+    let start = Instant::now();
     loop {
         let (good, hop) = ctx.live.read(|s| (good_paths(s), s.isp_hop));
         // The paths of the run: a hot-added path gets its plan at its first look.
         for (name, _) in ctx.ifaces.get().iter() {
             let plan = paths.entry(name.clone()).or_insert_with(|| PathPlan::new(name, salt));
-            if !plan.due(Instant::now(), good.contains(name)) {
+            if !plan.due(start.elapsed(), good.contains(name)) {
                 continue;
             }
             if let Some(ev) = plan.round(&servers, hop, |s| stun::binding(name, s, stun::STUN_TIMEOUT)).await {
@@ -77,7 +78,8 @@ fn good_paths(s: &LiveSnapshot) -> HashSet<String> {
 /// When one path is asked, and what its answers gave.
 pub(crate) struct PathPlan {
     tracker: Tracker,
-    last: Option<Instant>,
+    /// The time of the last request, since the start of the task.
+    last: Option<Duration>,
     was_good: bool,
 }
 
@@ -86,12 +88,13 @@ impl PathPlan {
         Self { tracker: Tracker::new(iface, salt), last: None, was_good: false }
     }
 
-    /// Whether to ask now: never while the path is not good; at once when it turns good (also the
-    /// first time); else [`limits::EVERY`] after the last request.
-    pub(crate) fn due(&mut self, now: Instant, good: bool) -> bool {
+    /// Whether to ask now (`now`: the time since the start of the task): never while the path is
+    /// not good; at once when it turns good (also the first time); else [`limits::EVERY`] after the
+    /// last request.
+    pub(crate) fn due(&mut self, now: Duration, good: bool) -> bool {
         let back = good && !self.was_good;
         self.was_good = good;
-        let due = good && (back || self.last.is_none_or(|t| now.saturating_duration_since(t) >= limits::EVERY));
+        let due = good && (back || self.last.is_none_or(|t| now.saturating_sub(t) >= limits::EVERY));
         if due {
             self.last = Some(now);
         }

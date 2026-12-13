@@ -3,7 +3,6 @@
 
 use super::*;
 use std::cell::Cell;
-use std::time::Duration;
 
 const SALT: [u8; SALT_LEN] = [3; SALT_LEN];
 
@@ -33,8 +32,7 @@ fn stun_is_off_without_a_server() {
 /// every 5 min.
 #[test]
 fn a_path_is_asked_when_good_at_once_after_a_recovery_and_every_5_min() {
-    let t0 = Instant::now();
-    let at = |s: u64| t0 + Duration::from_secs(s);
+    let at = Duration::from_secs;
     let mut p = PathPlan::new("eth0", SALT);
     let rows: [(u64, bool, bool, &str); 8] = [
         (0, false, false, "down at start: not asked"),
