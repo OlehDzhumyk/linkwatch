@@ -323,6 +323,8 @@ async fn a_guest_gets_no_home_value_from_the_evidence_routes() {
     assert!(!seen.contains(WLX_MAC) && seen.contains("wifi-usb"), "a guest got the adapter MAC: {seen}");
     let seen = owner_and_guest(addr, &gc, "/api/sessions/nest/evidence", &[]).await;
     assert!(seen.contains(BUNDLE_KEY), "{seen}");
+    // Review 0491 r2 f2: the list route aliases the interface names too.
+    assert!(!seen.contains(WLX_MAC), "a guest got the adapter MAC from the list: {seen}");
 }
 
 #[tokio::test]

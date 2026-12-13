@@ -1,15 +1,13 @@
 //! Redaction of free text in the support pack: paths, tokens and the device half of MACs;
-//! IPv4 and IPv6 addresses, SSIDs and the host name in strict mode.
+//! IPv4 and IPv6 addresses, SSIDs and the host name in strict mode. Addresses, MACs and SSIDs go
+//! through the one masker of free text, `lw_model::mask_text` (task 0492).
 
-mod ip;
-mod mac;
 mod paths;
-mod ssid;
 #[cfg(test)]
 mod tests;
 
 use super::RedactionLevel;
-use crate::model::alias_mac_names;
+use crate::model::{Audience, alias_mac_names, mask_text};
 use crate::session::SessionResult;
 
 #[derive(Clone)]
@@ -37,13 +35,15 @@ impl Redactor {
     /// every level, `none` too (ADR 0018 D5 rule 2, task 0490).
     pub(super) fn text(&self, raw: &str) -> String {
         let mut out = paths::strip_paths_and_secrets(&alias_mac_names(raw));
-        if matches!(self.level, RedactionLevel::Standard | RedactionLevel::Strict) {
-            out = mac::mask_macs(&out);
+        let audience = match self.level {
+            RedactionLevel::None => None,
+            RedactionLevel::Standard => Some(Audience::PackStandard),
+            RedactionLevel::Strict => Some(Audience::PackStrict),
+        };
+        if let Some(to) = audience {
+            out = mask_text(&out, to).into_owned();
         }
         if self.level == RedactionLevel::Strict {
-            out = ip::mask_ipv6s(&out);
-            out = ip::mask_ipv4s(&out);
-            out = ssid::mask_ssid_mentions(&out);
             for (needle, repl) in &self.secrets_and_ids {
                 if !needle.is_empty() {
                     out = replace_case_insensitive(&out, needle, repl);

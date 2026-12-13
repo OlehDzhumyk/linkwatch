@@ -11,6 +11,14 @@ mod model;
 mod msg;
 mod net;
 mod radio;
+mod redact;
+mod redact_ip;
+mod redact_mac;
+mod redact_scope;
+mod redact_shown;
+mod redact_ssid;
+#[cfg(test)]
+mod redact_tests;
 pub mod storage_cfg;
 pub mod stored_line;
 
@@ -27,6 +35,8 @@ pub use model::{probe::ProbeResult, readiness::StartReadiness};
 pub use msg::{Msg, texts};
 pub use net::{as_v4, subnet_cidr};
 pub use radio::freq_to_channel;
+pub use redact::{Audience, mask_text};
+pub use redact_scope::Ipv6Scope;
 pub use storage_cfg::Storage;
 pub use stored_line::{LineHead, Unread};
 

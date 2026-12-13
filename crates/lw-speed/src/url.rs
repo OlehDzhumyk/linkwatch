@@ -1,7 +1,7 @@
 //! The `http://` URL of a speed test and the target of a redirect.
 
-use lw_model::{HostRole, Ipv4Scope};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use lw_model::{HostRole, Ipv4Scope, Ipv6Scope};
+use std::net::{IpAddr, Ipv4Addr};
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Url {
@@ -76,25 +76,17 @@ pub(crate) fn resolve_location(base: &Url, loc: &str) -> Result<String, String> 
 
 /// True when a redirect may send the next GET to `ip`: a global address only (release security
 /// review should 3). A redirect to the home network, the router or the host itself is refused.
-/// IPv4 (also IPv4-mapped IPv6) uses the one scope rule, `HostRole::of_scope`.
+/// IPv4 (also IPv4-mapped IPv6) uses the one scope rule, `HostRole::of_scope`; IPv6 the one IPv6
+/// rule, `Ipv6Scope` (review 0493 r1 f5: 2000::/3, 6to4 by its IPv4 address, 2001:db8::/32 not).
 pub(crate) fn public_target(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(a) => v4_public(a),
-        IpAddr::V6(a) => v6_public(a),
+        IpAddr::V6(a) => Ipv6Scope::of(a).is_global(),
     }
 }
 
 fn v4_public(a: Ipv4Addr) -> bool {
     HostRole::of_scope(Ipv4Scope::of(a)) == HostRole::Public
-}
-
-/// lw-model has no IPv6 scope rule yet: only the global unicast block 2000::/3 (RFC 4291) is
-/// public, and in it a 6to4 address (2002::/16) only when its embedded IPv4 address is.
-/// Loopback, link-local, unique local, multicast and NAT64 (64:ff9b::/96) are outside 2000::/3.
-fn v6_public(a: Ipv6Addr) -> bool {
-    let s = a.segments();
-    let embedded_v4 = || Ipv4Addr::from((u32::from(s[1]) << 16) | u32::from(s[2]));
-    (s[0] & 0xe000) == 0x2000 && (s[0] != 0x2002 || v4_public(embedded_v4()))
 }
 
 #[cfg(test)]
@@ -151,6 +143,7 @@ mod tests {
             ("64:ff9b::a00:1", false),
             ("2002:c0a8:101::1", false),
             ("2002:808:808::1", true),
+            ("2001:db8::1", false),
             ("8.8.8.8", true),
             ("1.1.1.1", true),
             ("2606:4700::1111", true),

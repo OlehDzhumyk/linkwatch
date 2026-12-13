@@ -16,7 +16,7 @@
 //! pack, compare, evidence, router audit and advice) give a reader that is not the owner a copy
 //! too. Two kinds of rule: a field rule per record type for a value with no fixed form (an owner
 //! note, a router model, an SSID), and one form rule for free text ([`scrub_text`]): every IPv4
-//! or IPv6 address, every MAC or BSSID and every quoted SSID becomes [`HIDDEN`], also in a field
+//! or IPv6 address, every MAC or BSSID and every SSID becomes `[hidden]`, also in a field
 //! that is added later and in text of an older writer. The table of every route and field: the
 //! report of task 0491.
 //!
@@ -218,16 +218,10 @@ fn drop_lease_addresses(d: &mut DhcpLeaseEvent) {
 
 // ---------- the form rule for free text (task 0491) ----------
 
-/// What a reader that is not the owner gets in place of an address, a MAC or an SSID.
-pub(crate) const HIDDEN: &str = "[hidden]";
-
-/// `s` with every IPv4 or IPv6 address, every MAC or BSSID (`aa:bb:cc:dd:ee:ff`, `aa-bb-…`) and
-/// every quoted SSID (`SSID "name"`, the form of the security detectors) replaced by [`HIDDEN`].
+/// `s` with every IPv4 or IPv6 address, every MAC or BSSID and every SSID replaced by `[hidden]`:
+/// the one masker of free text, `lw_model::mask_text` (task 0492).
 pub(crate) fn scrub_text(s: &str) -> Cow<'_, str> {
-    match mask_addresses(s) {
-        Cow::Borrowed(_) => mask_ssids(s).map_or(Cow::Borrowed(s), Cow::Owned),
-        Cow::Owned(t) => Cow::Owned(mask_ssids(&t).unwrap_or(t)),
-    }
+    lw_model::mask_text(s, lw_model::Audience::Guest)
 }
 
 /// [`scrub_text`] on every string of `v`. An object key that is an address goes with its value
@@ -243,114 +237,6 @@ pub(crate) fn scrub_value(v: &mut serde_json::Value) {
         }
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
-}
-
-/// A character that an address or a MAC can hold. All are ASCII, so a run of them starts and ends
-/// on a character boundary.
-fn addr_byte(b: u8) -> bool {
-    b.is_ascii_hexdigit() || matches!(b, b':' | b'.' | b'-')
-}
-
-fn mask_addresses(s: &str) -> Cow<'_, str> {
-    let (b, mut out, mut last, mut i) = (s.as_bytes(), String::new(), 0, 0);
-    while i < b.len() {
-        let start = i;
-        while i < b.len() && addr_byte(b[i]) {
-            i += 1;
-        }
-        if i == start {
-            i += 1; // Not an address character: a run never starts inside a UTF-8 character.
-            continue;
-        }
-        for (from, to) in address_spans(&s[start..i]) {
-            out.push_str(&s[last..start + from]);
-            out.push_str(HIDDEN);
-            last = start + to;
-        }
-    }
-    if last == 0 && out.is_empty() {
-        return Cow::Borrowed(s);
-    }
-    out.push_str(&s[last..]);
-    Cow::Owned(out)
-}
-
-/// The spans (start, end) of the addresses in a run of address characters: the whole run, else its
-/// parts between `-` (a range, a date) and then between `:` (an IPv4 address with a port).
-fn address_spans(run: &str) -> Vec<(usize, usize)> {
-    if let Some(span) = address_in(run, 0) {
-        return vec![span];
-    }
-    let mut spans = Vec::new();
-    for (at, part) in parts(run, 0, '-') {
-        match address_in(part, at) {
-            Some(span) => spans.push(span),
-            None => spans.extend(parts(part, at, ':').filter_map(|(a, p)| address_in(p, a).filter(|_| p.contains('.')))),
-        }
-    }
-    spans
-}
-
-/// The parts of `s` between `sep`, each with its offset (`base` + the offset in `s`).
-fn parts(s: &str, base: usize, sep: char) -> impl Iterator<Item = (usize, &str)> {
-    s.split(sep).scan(base, |at, p| {
-        let here = *at;
-        *at += p.len() + 1;
-        Some((here, p))
-    })
-}
-
-/// The span of `t` when it is an address, as it is or without the dots and colons at its ends (the
-/// end of a sentence, `addr:`).
-fn address_in(t: &str, at: usize) -> Option<(usize, usize)> {
-    let trimmed = t.trim_start_matches(['.', '-']).trim_end_matches(['.', ':', '-']);
-    let off = t.len() - t.trim_start_matches(['.', '-']).len();
-    if is_address(t) { Some((at, at + t.len())) } else { is_address(trimmed).then_some((at + off, at + off + trimmed.len())) }
-}
-
-fn is_address(t: &str) -> bool {
-    let v6 = || t.contains(':') && t.bytes().any(|b| b.is_ascii_hexdigit()) && t.parse::<std::net::Ipv6Addr>().is_ok();
-    t.parse::<std::net::Ipv4Addr>().is_ok() || v6() || is_mac(t)
-}
-
-/// Six pairs of hex digits with one separator, `:` or `-`.
-fn is_mac(t: &str) -> bool {
-    let b = t.as_bytes();
-    let sep = b.get(2).copied().filter(|s| matches!(s, b':' | b'-'));
-    b.len() == 17 && sep.is_some_and(|sep| b.iter().enumerate().all(|(i, &c)| if i % 3 == 2 { c == sep } else { c.is_ascii_hexdigit() }))
-}
-
-/// `s` with the name of every `SSID "name"` (also `SSID &quot;name&quot;` of HTML) replaced;
-/// `None` when it has none.
-fn mask_ssids(s: &str) -> Option<String> {
-    let lower = s.to_ascii_lowercase();
-    let (mut out, mut last, mut from) = (String::new(), 0, 0);
-    while let Some(k) = lower[from..].find("ssid ") {
-        let open = from + k + "ssid ".len();
-        from = open;
-        let Some(q) = ["\"", "&quot;"].into_iter().find(|q| s[open..].starts_with(q)) else { continue };
-        let body = open + q.len();
-        let Some(end) = closing_quote(&s[body..], q) else { continue };
-        out.push_str(&s[last..body]);
-        out.push_str(HIDDEN);
-        (last, from) = (body + end, body + end);
-    }
-    (last > 0).then(|| out + &s[last..])
-}
-
-/// The offset of the quote `q` that ends a quoted name. A quote after an odd number of backslashes
-/// is part of the name; after an even number the backslashes are escaped and the quote ends it
-/// (`"Cafe\\"` is the Debug form of `Cafe\`, review 0491 r1 f1).
-fn closing_quote(s: &str, q: &str) -> Option<usize> {
-    let mut from = 0;
-    while let Some(k) = s[from..].find(q) {
-        let at = from + k;
-        if s.as_bytes()[..at].iter().rev().take_while(|&&b| b == b'\\').count() % 2 == 0 {
-            return Some(at);
-        }
-        from = at + q.len();
-    }
-    None
 }
 
 // ---------- the copies of the session routes (task 0491) ----------
