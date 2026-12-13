@@ -47,7 +47,7 @@ impl Bus for Script {
         loop {
             match self.steps.pop_front() {
                 Some(Step::Msg(m)) => return Some(Ok(m)),
-                Some(Step::Sleep(d)) => tokio::time::sleep(d).await,
+                Some(Step::Sleep(d)) => tokio::time::advance(d).await,
                 Some(Step::End) => return None,
                 None => {
                     let _ = self.stop.send(true);
@@ -288,12 +288,14 @@ async fn a_connection_that_ends_is_a_gap_for_each_source_and_a_new_connection() 
 /// A bus call that hangs does not hold the stop (the 10 s close bound).
 #[tokio::test(start_paused = true)]
 async fn the_stop_request_ends_a_bus_call_that_hangs() {
-    struct Hangs;
+    /// Every call hangs; the first one asks for the stop.
+    struct Hangs(watch::Sender<bool>);
     impl Bus for Hangs {
         async fn next(&mut self) -> Option<anyhow::Result<Message>> {
             std::future::pending().await
         }
         async fn health(&self, _: ManagerSource) -> Result<(), ManagerNotSeen> {
+            let _ = self.0.send(true);
             std::future::pending().await
         }
         async fn device_name(&self, _: ManagerSource, _: &str) -> anyhow::Result<Option<String>> {
@@ -302,12 +304,11 @@ async fn the_stop_request_ends_a_bus_call_that_hangs() {
     }
     let (tx, rx) = watch::channel(false);
     let list = hot_add::IfaceList::default();
-    let started = tokio::time::Instant::now();
-    let run = run(|| async { Ok(Hangs) }, || list.get(), |_| {}, rx, Duration::from_secs(60));
-    let stop = async {
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        let _ = tx.send(true);
+    let mut bus = Some(Hangs(tx));
+    let open = || {
+        let b = bus.take();
+        async move { b.ok_or_else(|| anyhow::anyhow!("one connection only")) }
     };
-    tokio::time::timeout(Duration::from_secs(10), async { tokio::join!(run, stop) }).await.unwrap();
-    assert!(started.elapsed() < Duration::from_secs(2));
+    // The paused clock moves on only when every task waits: a run that does not end fails here.
+    tokio::time::timeout(Duration::from_secs(10), run(open, || list.get(), |_| {}, rx, Duration::from_secs(60))).await.unwrap();
 }

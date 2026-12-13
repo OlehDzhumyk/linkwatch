@@ -319,25 +319,30 @@ fn run_events() -> Vec<EventKind> {
             why: LevelWhy::RuntimeSet,
             not_met: vec![LevelSource::Journal],
         }),
-        // Task 0426.
-        Manager(crate::model::ManagerEvent {
-            source: crate::model::ManagerSource::NetworkManager,
-            change: crate::model::ManagerChange::DeviceState,
-            iface: Some(text()),
-            role: Some(IfaceRole::Wifi),
-            new_state: Some(1),
-            old_state: Some(1),
-            reason: Some(1),
-            disconnect_reason: Some(1),
-            state: Some(crate::model::ManagerState::Routable),
-            why: Some(crate::model::ManagerNotSeen::Permission),
-            lost: Some(1),
-        }),
         Unknown,
     ]
     .into_iter()
     .chain(trace_events())
+    .chain(manager_events())
     .collect()
+}
+
+/// The network manager event (task 0426).
+fn manager_events() -> Vec<EventKind> {
+    use EventKind::*;
+    vec![Manager(crate::model::ManagerEvent {
+        source: crate::model::ManagerSource::NetworkManager,
+        change: crate::model::ManagerChange::DeviceState,
+        iface: Some(text()),
+        role: Some(IfaceRole::Wifi),
+        new_state: Some(1),
+        old_state: Some(1),
+        reason: Some(1),
+        disconnect_reason: Some(1),
+        state: Some(crate::model::ManagerState::Routable),
+        why: Some(crate::model::ManagerNotSeen::Permission),
+        lost: Some(1),
+    })]
 }
 
 /// The trace and Path MTU events of level `deep` (task 0226).
