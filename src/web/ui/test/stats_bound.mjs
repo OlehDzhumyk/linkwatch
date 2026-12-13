@@ -22,7 +22,7 @@ const CASES = [
 
 /** Task 0522: today in progress is said in the panel, in EN and UK; with no `today` it is not. */
 const TODAY = [
-  ["today in progress", { total: 1, measured: 0, incomplete: 0, not_measured: 0, today: 1 }, ["0 of 1 days measured", "Today (UTC) is still in progress"], ["Сьогодні (UTC) ще триває"], []],
+  ["today in progress", { total: 1, measured: 0, incomplete: 0, not_measured: 0, today: 1 }, ["0 of 1 days measured", "Today (UTC) is still in progress"], ["Поточний день (UTC) ще триває"], []],
   ["no today", { total: 1, measured: 0, incomplete: 0, not_measured: 1, today: 0 }, ["0 of 1 days measured"], ["Виміряно днів: 0 з 1"], ["still in progress", "ще триває"]],
 ];
 
