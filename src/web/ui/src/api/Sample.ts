@@ -42,7 +42,9 @@ speedtest_active: boolean,
  */
 overrun?: boolean, 
 /**
- * The monitor's own Wi-Fi scan (off-channel) was running during this tick.
+ * A Wi-Fi scan (off-channel) ran on this interface during this tick: the monitor's own, or
+ * since task 0220 one by another program (`scan_external`). Sessions before task 0220 mark
+ * only the monitor's own scans.
  */
 scan_active?: boolean, 
 /**

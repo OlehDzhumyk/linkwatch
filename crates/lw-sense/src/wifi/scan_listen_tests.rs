@@ -118,3 +118,28 @@ fn parser_takes_only_scan_commands_of_nl80211() {
     let truncated = nlmsg(FAMILY, 0, 0, &[START]);
     assert_eq!(parse(&truncated), vec![], "truncated: no panic");
 }
+
+#[test]
+fn a_tick_counts_every_scan_open_in_it_also_one_that_ended() {
+    let ms = Duration::from_millis;
+    let mut tr = ScanTracker::default();
+    // An external scan of 300 ms inside one tick, then our scan that ends in the next tick.
+    tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::Start }, ms(1_200));
+    tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::End }, ms(1_500));
+    assert_eq!(tr.during(3, ms(1_000), ms(1_900)), Some(true), "a short scan inside the tick");
+    assert_eq!(tr.during(3, ms(2_000), ms(2_900)), None, "the next tick: none");
+    tr.own_trigger(3, ms(3_000));
+    tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::Start }, ms(3_050));
+    assert_eq!(tr.during(3, ms(3_000), ms(3_900)), Some(false), "ours");
+    tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::End }, ms(4_400));
+    assert_eq!(tr.during(3, ms(4_000), ms(4_900)), Some(false), "ours, ended in this tick");
+    assert_eq!(tr.during(3, ms(5_000), ms(5_900)), None);
+    assert_eq!(tr.during(4, ms(4_000), ms(4_900)), None, "another interface");
+    // A lost end: open up to the cap after the start, closed after it.
+    tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::Start }, ms(10_000));
+    let cap = limits::EXTERNAL_SCAN_MAX_S;
+    assert_eq!(tr.during(3, ms(10_000) + cap - ms(100), ms(10_000) + cap + ms(800)), Some(true));
+    assert_eq!(tr.during(3, ms(10_000) + cap + ms(900), ms(10_000) + cap + ms(1_800)), None);
+    tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::End }, ms(10_000) + cap + ms(2_000));
+    assert_eq!(tr.during(3, ms(10_000) + cap + ms(1_900), ms(10_000) + cap + ms(2_800)), None, "a late end of a capped scan marks nothing");
+}

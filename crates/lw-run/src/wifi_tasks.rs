@@ -275,6 +275,8 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
             if ctx.speedtest.any() {
                 continue;
             }
+            // Before the trigger: the kernel's start event of this scan must find it (task 0220).
+            ctx.scans.own_trigger(w, Duration::from_nanos(clock::mono_ns()));
             let fresh = match nl.trigger_scan(w) {
                 Ok(()) => {
                     let guard = ScanGuard::enter(ctx.scanning_ifaces.clone(), w.clone());

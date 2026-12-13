@@ -113,7 +113,8 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let mut sum = summary.lock().unwrap_or_else(|e| e.into_inner());
         sum.ticks += 1;
         let late = clock.late(overrun);
-        let facts = TickFacts { at, period, overrun, host_late: late.host_late(), speedtest_iface, scanning };
+        let scans = ctx.scans.of_tick(Duration::from_nanos(tick_start_mono), Duration::from_nanos(end_mono));
+        let facts = TickFacts { at, period, overrun, host_late: late.host_late(), speedtest_iface, scanning, scans };
         let tp = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);

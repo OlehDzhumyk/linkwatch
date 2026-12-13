@@ -13,14 +13,20 @@ pub(super) struct TickFacts {
     /// The interface that our speed test loads in this tick (task 0354).
     pub(super) speedtest_iface: Option<String>,
     pub(super) scanning: HashSet<String>,
+    /// Every scan of the tick that the nl80211 listener saw (task 0220, H6).
+    pub(super) scans: crate::scan_watch::TickScans,
 }
 
 impl TickFacts {
-    /// Writes the facts of the tick into a sample of interface `s.iface`. Our speed test and our
-    /// scan are own activity only on the interface they load (task 0354 for the speed test).
+    /// Writes the facts of the tick into a sample of interface `s.iface`. Our speed test and a
+    /// scan are own activity only on the interface they load (task 0354 for the speed test). A
+    /// scan by another program is a scan too (task 0220); `scan_external` is unknown when the
+    /// listener does not know the interface.
     pub(super) fn stamp(&self, s: &mut Sample) {
         s.speedtest_active = self.speedtest_iface.as_deref() == Some(s.iface.as_str());
-        s.scan_active = self.scanning.contains(&s.iface);
+        let heard = self.scans.of(&s.iface);
+        s.scan_active = self.scanning.contains(&s.iface) || heard.flatten().is_some();
+        s.scan_external = heard.map(|scan| scan == Some(true));
         s.overrun = self.overrun;
         s.t = Some(self.at);
     }

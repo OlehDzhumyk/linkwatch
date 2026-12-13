@@ -41,6 +41,7 @@ pub(crate) async fn ctx_on(dir: &Path, ifaces: &[&str], mut cfg: Config) -> (Ctx
         isp_hop: Default::default(),
         speedtest: Default::default(),
         scanning_ifaces: Default::default(),
+        scans: Default::default(),
         last_tick_mono: Default::default(),
         shutdown,
         started_mono: 0,

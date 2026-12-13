@@ -210,6 +210,7 @@ mod tests {
             isp_hop: Arc::new(RwLock::new(hop)),
             speedtest: Default::default(),
             scanning_ifaces: Default::default(),
+            scans: Default::default(),
             last_tick_mono: Default::default(),
             shutdown,
             started_mono: 0,
