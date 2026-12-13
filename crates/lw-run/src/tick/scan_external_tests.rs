@@ -4,6 +4,7 @@
 
 use super::speedtest_tests::sample;
 use super::*;
+use crate::config::Classify;
 use crate::scan_watch::{ScanSource, ScanWatch, listen_once};
 use lw_sense::wifi::{ScanEdge, ScanEvent};
 use std::collections::VecDeque;
@@ -160,4 +161,89 @@ fn an_old_session_line_without_the_field_loads_as_unknown() {
     let mut s = sample(WLO, IfaceRole::Wifi, true);
     s.scan_external = None;
     assert!(!serde_json::to_string(&s).unwrap().contains("scan_external"), "an unknown value writes no key");
+}
+
+/// What the live classifier made of one Wi-Fi tick ([`feed_wifi`]).
+struct WifiTick {
+    deb: PathState,
+    own: bool,
+    alert_candidate: bool,
+}
+
+/// One Wi-Fi tick `i` (monotonic `i` s, 1 s long) through the live classifier: stamped as the
+/// tick loop does and fed to `set` with a good `eth0`. `linked`: the Wi-Fi has carrier.
+/// `external`: another program scans `wlo1` in the tick. `ours`: our scan thread does.
+/// `alert_candidate`: a failing live verdict and a tick class of evidence (the outage alert gate).
+fn feed_wifi(set: &mut PathSet, w: &ScanWatch, i: u64, linked: bool, external: bool, ours: bool) -> WifiTick {
+    let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = t0 + chrono::Duration::seconds(i as i64);
+    if external {
+        let mut src = FakeScans(VecDeque::from([Ok(vec![start(WLO_IDX)]), Ok(vec![end(WLO_IDX)])]));
+        listen_once(w, &mut src, || ms(i * 1000 + 100)).unwrap();
+        listen_once(w, &mut src, || ms(i * 1000 + 800)).unwrap();
+    }
+    let scanning = if ours { HashSet::from([WLO.to_string()]) } else { HashSet::new() };
+    let facts = TickFacts {
+        at,
+        period: Duration::from_secs(1),
+        overrun: false,
+        host_late: false,
+        speedtest_iface: None,
+        scanning,
+        scans: w.of_tick(ms(i * 1000), ms(i * 1000 + 900)),
+    };
+    let mut hop = IspHop::new(None);
+    set.begin_tick();
+    let mut wifi = sample(WLO, IfaceRole::Wifi, linked);
+    if !linked {
+        wifi.link.carrier = false;
+        (wifi.link.ipv4, wifi.link.gateway, wifi.gw) = (None, None, None);
+    }
+    facts.stamp(&mut wifi);
+    let fed = set.feed(&mut hop, &mut wifi, false, at).expect("a path of the run");
+    let mut eth = sample("eth0", IfaceRole::Ethernet, true);
+    facts.stamp(&mut eth);
+    set.feed(&mut hop, &mut eth, false, at).expect("a path of the run");
+    let tp = set.tick();
+    let alert_candidate = tp.of_tick(false).failing() && tp.class() == TickClass::Evidence;
+    WifiTick { deb: fed.debounced, own: fed.own, alert_candidate }
+}
+
+fn wifi_set() -> PathSet {
+    let mut cfg = Classify::default();
+    cfg.resolve(1000);
+    let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    PathSet::new(&cfg, [WLO, "eth0"].into_iter(), t0)
+}
+
+/// Review 0220-i2 r1 f1: after the AP goes away, the supplicant scans again and again to
+/// reconnect. Those scans are a result of the outage, not its cause: the live view must show
+/// the lost link. Our own scan still marks our own activity.
+#[test]
+fn external_scans_while_the_wifi_link_is_lost_do_not_hide_the_outage() {
+    // Hard case: link down + external rescans (each tick, and so a scan tail on each next tick).
+    let (mut set, w) = (wifi_set(), watch());
+    for i in 0..10 {
+        assert_eq!(feed_wifi(&mut set, &w, i, true, false, false).deb, PathState::Ok, "tick {i}: warm up");
+    }
+    let down: Vec<WifiTick> = (10..16).map(|i| feed_wifi(&mut set, &w, i, false, true, false)).collect();
+    assert_eq!(down[2].deb, PathState::LinkDown, "the third bad tick shows the lost link live");
+    assert!(down.iter().all(|t| !t.own), "a rescan of a lost link is not our own activity");
+    assert!(down[2..].iter().all(|t| t.alert_candidate), "the outage may alert");
+
+    // Hard case: link up + external scan: masks as before (a scan can make the probes fail).
+    let (mut set, w) = (wifi_set(), watch());
+    assert!(feed_wifi(&mut set, &w, 0, true, true, false).own, "an external scan on a live link is a scan");
+    assert!(feed_wifi(&mut set, &w, 1, true, false, false).own, "and its tail");
+
+    // Hard case: link down + our own scan: still our own activity.
+    let (mut set, w) = (wifi_set(), watch());
+    assert!(feed_wifi(&mut set, &w, 0, false, false, true).own, "our scan on a lost link");
+    assert!(feed_wifi(&mut set, &w, 1, false, true, true).own, "our scan and an external one in the same tick");
+
+    // Hard case: listener down (scan_external None): only our own scan counts, as before 0220.
+    let (mut set, w) = (wifi_set(), watch());
+    w.set_up(false);
+    let t = feed_wifi(&mut set, &w, 0, false, true, false);
+    assert!(!t.own, "no listener: an external scan is not seen");
 }
