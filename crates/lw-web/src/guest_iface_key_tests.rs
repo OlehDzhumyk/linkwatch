@@ -139,11 +139,13 @@ async fn a_guest_gets_the_alias_in_the_live_feed() {
     assert_alias_for_guest("/api/live", &owner, &seen);
 }
 
-/// A stopped session `id` with the `summary.json` `summary`.
+/// A stopped session `id` of ten minutes (the list leaves out a tiny one) with the `summary.json` `summary`.
 fn summary_session(data_dir: &std::path::Path, id: &str, summary: &Value) {
     let dir = data_dir.join(id);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("meta.json"), serde_json::to_vec(&meta_at(id, None, chrono::Utc::now())).unwrap()).unwrap();
+    let meta = meta_at(id, None, "2026-01-15T10:00:00Z".parse().unwrap());
+    std::fs::write(dir.join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
+    std::fs::write(dir.join("heartbeat"), r#"{"ts":"2026-01-15T10:09:59Z","boot_id":"b","mono_ns":0}"#).unwrap();
     std::fs::write(dir.join("summary.json"), summary.to_string()).unwrap();
 }
 
