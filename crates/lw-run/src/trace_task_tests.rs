@@ -106,3 +106,22 @@ fn a_pmtu_event_after_a_socket_error_names_the_reason() {
     let ok = line(None);
     assert!(ok.get("error").is_none(), "{ok}");
 }
+
+/// Review 0483 r1 f5b: a trace that ended on a socket error names the code, as the PMTU event does,
+/// so a `path_trace` with no hops says why; without an error the line has no `error` key.
+#[test]
+fn a_failed_trace_event_names_the_reason() {
+    let line = |error| {
+        let out = trace::TraceOutcome { stop: TraceStop::Error, duration_ms: 3, hops: vec![], packets: 0, error };
+        let ev = trace_event("eth0".into(), TraceTrigger::Incident, None, None, Ipv4Addr::new(9, 9, 9, 9), out);
+        serde_json::to_value(EventKind::PathTrace(ev)).unwrap()
+    };
+    let failed = line(Some("permission"));
+    assert_eq!(
+        (failed["kind"].as_str(), failed["stop"].as_str(), failed["error"].as_str()),
+        (Some("path_trace"), Some("error"), Some("permission")),
+        "{failed}"
+    );
+    let ok = line(None);
+    assert!(ok.get("error").is_none(), "{ok}");
+}

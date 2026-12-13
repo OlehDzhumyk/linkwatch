@@ -348,6 +348,7 @@ fn trace_events() -> Vec<EventKind> {
                 rtt_ms: Some(1.0),
                 other: true,
             }],
+            error: Some(text()),
         }),
         Pmtu(PmtuEvent {
             iface: text(),
@@ -489,6 +490,7 @@ fn a_pinned_path_trace_and_pmtu_line_load() {
     };
     assert_eq!((t.stop, t.hops.len(), t.hops[1].addr, t.hops[1].other), (TraceStop::Silent, 3, Some(Ipv4Addr::new(192, 0, 2, 9)), true));
     assert_eq!((t.hops[0].class, t.hops[0].addr, t.hops[2].class), (HopClass::Gateway, None, HopClass::None));
+    assert_eq!(t.error, None, "a line of an older session has no error");
     let Ok(Envelope { rec: Record::Event(EventKind::Pmtu(p)), .. }) = serde_json::from_str::<Envelope>(pmtu) else { panic!("{pmtu}") };
     assert_eq!((p.sizes[0].frag_needed_mtu, p.sizes[0].local_emsgsize, p.sizes[1].answered), (Some(1492), false, 3));
     // A newer value of an enum reads as `other`, not as an error.
@@ -497,6 +499,12 @@ fn a_pinned_path_trace_and_pmtu_line_load() {
         panic!("{newer}")
     };
     assert_eq!(t.stop, TraceStop::Other);
+    // Review 0483 r1 f5b: the code of a failed trace.
+    let failed = trace.replace("\"stop\":\"silent\"", "\"stop\":\"error\",\"error\":\"permission\"");
+    let Ok(Envelope { rec: Record::Event(EventKind::PathTrace(t)), .. }) = serde_json::from_str::<Envelope>(&failed) else {
+        panic!("{failed}")
+    };
+    assert_eq!((t.stop, t.error.as_deref()), (TraceStop::Error, Some("permission")));
 }
 
 /// An unset value would hide its field from the list (`skip_serializing_if`).

@@ -146,7 +146,17 @@ pub(crate) fn trace_event(
     target: Ipv4Addr,
     out: trace::TraceOutcome,
 ) -> PathTrace {
-    PathTrace { iface, trigger, onset, state, target, stop: out.stop, duration_ms: out.duration_ms, hops: out.hops }
+    PathTrace {
+        iface,
+        trigger,
+        onset,
+        state,
+        target,
+        stop: out.stop,
+        duration_ms: out.duration_ms,
+        hops: out.hops,
+        error: out.error.map(String::from),
+    }
 }
 
 /// The `pmtu` event of one probe of one target; a socket error keeps its code (review 0226 f5).

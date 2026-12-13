@@ -32,6 +32,7 @@ fn trace_env(seq: u64) -> Envelope {
         stop: TraceStop::Silent,
         duration_ms: 900,
         hops: vec![hop],
+        error: None,
     };
     Envelope { v: 1, run: "r".into(), seq, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(EventKind::PathTrace(trace)) }
 }

@@ -4,7 +4,8 @@
 use super::*;
 use crate::model::{
     DhcpLeaseEvent, EventKind, HopAnswer, HopClass, HostAlertKind, HostRole, IfaceRole, LeaseHost, LeaseInfo, LeaseSource, LinkState,
-    MultiResult, PathState, PathTrace, ProbeResult, Record, Sample, ScanBss, ScanReport, TraceHop, TraceStop, TraceTrigger, WifiStation,
+    MultiResult, PathState, PathTrace, PmtuEvent, PmtuRole, PmtuTrigger, ProbeResult, Record, Sample, ScanBss, ScanReport, TraceHop,
+    TraceStop, TraceTrigger, WifiStation,
 };
 use crate::synth::{SynthSession, meta};
 use chrono::{TimeDelta, TimeZone};
@@ -188,6 +189,7 @@ fn path_trace(addrs: &[[u8; 4]]) -> PathTrace {
         stop: TraceStop::Silent,
         duration_ms: 4200,
         hops,
+        error: None,
     }
 }
 
@@ -362,5 +364,42 @@ fn the_dns_server_of_a_sample_has_the_role_of_its_scope() {
         let e = env(Record::Sample(s));
         let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
         assert_eq!(v["dns"]["server"], role, "{server:?}: {v}");
+    }
+}
+
+/// Review 0483 r1 f1 and f5b: the code of a socket error (`permission`, `send_failed`) is a fixed
+/// word, not private data. The bundle copy of a `pmtu` and of a `path_trace` event keeps it, so a
+/// list with no rows says why; a line with no error gets no `error` key.
+#[test]
+fn the_error_code_of_a_probe_stays_in_the_bundle_copy() {
+    let env = |rec| crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
+    let pmtu = |error: Option<&str>| {
+        let ev = PmtuEvent {
+            iface: "wlo1".into(),
+            trigger: PmtuTrigger::DeepStart,
+            target_role: PmtuRole::Gateway,
+            sizes: vec![],
+            error: error.map(String::from),
+        };
+        Record::Event(EventKind::Pmtu(ev))
+    };
+    // Built from its line, as a reader loads it.
+    let trace = |error: Option<&str>| {
+        let mut line = serde_json::to_value(path_trace(&[])).unwrap();
+        if let Some(e) = error {
+            line["error"] = e.into();
+        }
+        Record::Event(EventKind::PathTrace(serde_json::from_value(line).unwrap()))
+    };
+    for (kind, with, without) in [("pmtu", pmtu(Some("permission")), pmtu(None)), ("path_trace", trace(Some("send_failed")), trace(None))] {
+        let (with, without) = (env(with), env(without));
+        let (_, got) = redact::Redactor::new([&with]).line(&with).unwrap();
+        assert_eq!(got["type"], kind, "{got}");
+        assert!(
+            got["error"].as_str().is_some_and(|e| e == "permission" || e == "send_failed"),
+            "{kind}: the code is not in the copy: {got}"
+        );
+        let (_, none) = redact::Redactor::new([&without]).line(&without).unwrap();
+        assert!(none.get("error").is_none(), "{kind}: a key with no error: {none}");
     }
 }
