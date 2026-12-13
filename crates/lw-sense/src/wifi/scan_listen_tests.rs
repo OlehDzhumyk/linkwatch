@@ -111,7 +111,8 @@ fn parser_takes_only_scan_commands_of_nl80211() {
             ScanEvent { ifindex: 7, edge: ScanEdge::End },
         ]
     );
-    let msgs = netlink::parse_messages(&datagram(START, 3)).unwrap();
+    let start = datagram(START, 3);
+    let msgs = netlink::parse_messages(&start).unwrap();
     assert_eq!(parse_scan_msg(FAMILY + 1, msgs[0]), None, "another family");
     let no_index = nlmsg(FAMILY, 0, 0, &[START, 1, 0, 0]);
     assert_eq!(parse(&no_index), vec![], "no interface index");
