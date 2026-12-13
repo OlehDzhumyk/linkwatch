@@ -65,19 +65,27 @@ function render() {
 function loadingLine() {
     return el("p", { class: "small muted", text: t("stats.loading") });
 }
-/** Loads the period of the select. The panel says "loading" until the answer of a new period. */
+/**
+ * Loads the period of the select. `shown` holds the numbers on screen and only those: the numbers
+ * of another period leave the screen when a load starts, and the panel says "loading" until the
+ * answer. A failed load keeps the numbers of the same period (a background refresh, like the
+ * session list); the error state with retry shows only when no numbers are on screen.
+ */
 export async function loadStats() {
     const period = byId("stats-period").value;
     const mine = ++latest;
     loading = true;
-    if (shown?.period !== period)
+    if (shown && shown.period !== period)
+        shown = null;
+    if (!shown)
         byId("stats-body").replaceChildren(loadingLine());
     const s = await fetchStats(period);
     if (mine !== latest)
         return;
     loading = false;
     if (!s) {
-        byId("stats-body").replaceChildren(errorState(t("stats.failed"), () => void loadStats()));
+        if (!shown)
+            byId("stats-body").replaceChildren(errorState(t("stats.failed"), () => void loadStats()));
         return;
     }
     shown = s;
