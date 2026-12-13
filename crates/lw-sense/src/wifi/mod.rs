@@ -356,4 +356,6 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
 }
 
 #[cfg(test)]
+mod rate_info_tests;
+#[cfg(test)]
 mod tests;
