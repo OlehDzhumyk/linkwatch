@@ -371,6 +371,8 @@ HostAlertCause = "gone"
 HostAlertCause = "index_change"
 HostAlertCause = "other"
 HostAlertKind
+HostAlertKind = "ac_power_back"
+HostAlertKind = "ac_power_lost"
 HostAlertKind = "clock_unsynced"
 HostAlertKind = "driver_reset"
 HostAlertKind = "high_cpu"
@@ -378,6 +380,8 @@ HostAlertKind = "low_memory"
 HostAlertKind = "other"
 HostAlertKind = "thermal_throttle"
 HostAlertKind = "undervoltage"
+HostAlertKind = "vpn_down"
+HostAlertKind = "vpn_up"
 HostAlertKind = "wifi_power_save"
 HostCounters
 HostCounters.core_throttles
@@ -413,9 +417,13 @@ HostSample.disk_free_bytes
 HostSample.load1
 HostSample.mem_avail_mb
 HostSample.mem_used_pct
+HostSample.on_battery
+HostSample.power_profile
 HostSample.rpi_throttled
 HostSample.temp_c
 HostSample.throttled
+HostSample.vpn_active
+HostSample.vpn_default_route
 HostSample.wifi_power_save
 HostSample.wifi_power_save{}
 IfaceRole
