@@ -38,7 +38,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
   - Sudden drop of `/sys/class/net/<if>/statistics/rx_packets` or nl80211 `inactive_ms` jump without an AP deauth frame (`by_ap = None`, `timed_out = false`).
   - `/sys/class/net/<if>/carrier_changes` increment without AP-initiated disconnect.
 - **Mapping:** Emit `HostAlert { alert: "driver_reset_soft", detail }`; classify simultaneous wireless drop as `IncidentOrigin::Observer`.
-- **State:** **future** (not built; there is no `driver_reset_soft` alert).
+- **State:** collect **built** (task 0220 part a): `reset_watch` emits `driver_reset` for a devcoredump of the Wi-Fi device and `driver_reset_soft` for the weak signs (carrier change with connected time near 0 and the same BSSID; `rx_packets` backwards). `driver_reset_soft` is a record only: it does not change the canary health or `network_caused`. The suspect `DriverResetSoft` and the guards against a normal reconnect or a counter wrap are **future** (part b).
 
 ### H3. USB Wi-Fi / Ethernet Adapter Autosuspend or Bus Reset
 - **What happens:** USB-C dock or USB Wi-Fi dongle enters USB `auto` suspend or suffers transient brownout on a shared port, dropping carrier for 3–8 s.
@@ -68,7 +68,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **Signals:**
   - Listen continuously to `nl80211` `NL80211_MCGRP_SCAN` multicast events (`CMD_TRIGGER_SCAN` / `CMD_NEW_SCAN_RESULTS`) regardless of who triggered the scan.
 - **Mapping:** Flag sample `scan_active = true` whenever *any* process triggers an off-channel scan on that radio.
-- **State:** **future** (not built; there is no listener for external scans, and `scan_active` marks only linkwatch's own scans).
+- **State:** the parser and the state machine (`wifi/scan_listen.rs`: a start within 2 s of our own trigger is ours, any other is external, a lost end clears after 15 s) are **built** and tested (task 0220 part a), but not wired. The listener thread, `Sample.scan_external` and `scan_active` for any scan are **future** (the next step of part a); today `scan_active` marks only linkwatch's own scans.
 
 ### H7. Active VPN, Split Tunnel, or Policy Routing Distorting RTT / DNS / `isp_hop`
 - **What happens:** Tailscale exit node, WireGuard, or corporate VPN is enabled on a roaming laptop probe; ICMP to `isp_hop` routes differently from TCP/DNS, inflating `net_rtt` and hiding real gateway drops.

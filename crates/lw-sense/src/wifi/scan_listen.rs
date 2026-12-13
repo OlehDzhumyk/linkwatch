@@ -1,0 +1,140 @@
+//! The nl80211 `scan` multicast listener (task 0220, H6): every scan start and end on the host,
+//! also a scan by NetworkManager or wpa_supplicant. A scan event does not name the process that
+//! asked; a start near the time of our own trigger is ours ([`limits::OWN_TRIGGER_WINDOW`]), any
+//! other start is external. Firmware-offloaded background scans send no event: not seen.
+
+use super::*;
+use std::collections::HashMap;
+
+pub mod limits {
+    use std::time::Duration;
+    /// A start within this time of our own `TRIGGER_SCAN` is ours. Our trigger call and the
+    /// kernel event are some milliseconds apart; a busy host can delay the listener by a tick.
+    pub const OWN_TRIGGER_WINDOW: Duration = Duration::from_secs(2);
+    /// A scan with no end event is closed after this time. A full active scan of 2.4 and 5 GHz
+    /// takes 2 to 10 s; a lost `NEW_SCAN_RESULTS`/`SCAN_ABORTED` must not mark a scan forever.
+    pub const EXTERNAL_SCAN_MAX_S: Duration = Duration::from_secs(15);
+}
+
+/// A scan starts (`TRIGGER_SCAN`) or ends (`NEW_SCAN_RESULTS`, `SCAN_ABORTED`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanEdge {
+    Start,
+    End,
+}
+
+/// One scan event of the `scan` group, for one interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScanEvent {
+    pub ifindex: u32,
+    pub edge: ScanEdge,
+}
+
+/// Parses one nl80211 message of the `scan` group. Other commands, other families and
+/// messages without an interface index give `None`, never a panic.
+pub(crate) fn parse_scan_msg(family: u16, msg: netlink::Msg<'_>) -> Option<ScanEvent> {
+    if msg.ty != family {
+        return None;
+    }
+    let edge = match *msg.payload.first()? {
+        CMD_TRIGGER_SCAN => ScanEdge::Start,
+        CMD_NEW_SCAN_RESULTS | CMD_SCAN_ABORTED => ScanEdge::End,
+        _ => return None,
+    };
+    let attrs = parse_attrs(genl_payload(msg.payload)).ok()?;
+    let ifindex = find(&attrs, ATTR_IFINDEX)?.u32()?;
+    Some(ScanEvent { ifindex, edge })
+}
+
+/// The `scan` multicast socket (timeout-bounded, as [`super::Nl80211Events`]). Joining the group
+/// needs no capability.
+#[derive(Debug)]
+pub struct ScanListener {
+    sock: GenlSocket,
+    family: u16,
+}
+
+impl ScanListener {
+    pub fn open(timeout: Duration) -> Result<Self> {
+        let mut ctrl = GenlSocket::open(NL_TIMEOUT)?;
+        let (family, groups) = ctrl.family_info("nl80211").context("nl80211 is not available")?;
+        let group_id =
+            groups.into_iter().find(|(n, _)| n == "scan").map(|(_, id)| id).context("nl80211 multicast group 'scan' not found")?;
+        let sock = GenlSocket::open_multicast(group_id, timeout)?;
+        Ok(Self { sock, family })
+    }
+
+    /// Waits up to the socket timeout and returns the scan events received.
+    pub fn next_events(&mut self) -> Result<Vec<ScanEvent>> {
+        let Some(buf) = self.sock.recv_datagram()? else {
+            return Ok(Vec::new());
+        };
+        let msgs = netlink::parse_messages(&buf)?;
+        Ok(msgs.into_iter().filter_map(|m| parse_scan_msg(self.family, m)).collect())
+    }
+}
+
+/// Times are monotonic (`clock::mono_ns` as a `Duration`), so a wall-clock step changes nothing.
+/// A scan without an end event yet.
+#[derive(Debug, Clone, Copy)]
+struct OpenScan {
+    /// The last start: the cap counts from it.
+    since: Duration,
+    /// A start in this scan was not ours.
+    external: bool,
+}
+
+/// Open scans per interface index, and the time of our own last trigger per index.
+#[derive(Debug, Default)]
+pub struct ScanTracker {
+    own: HashMap<u32, Duration>,
+    open: HashMap<u32, OpenScan>,
+}
+
+impl ScanTracker {
+    /// Our scan thread triggers a scan on `ifindex` now (`at`), before the kernel event.
+    pub fn own_trigger(&mut self, ifindex: u32, at: Duration) {
+        self.own.insert(ifindex, at);
+    }
+
+    /// One event at `at`. A second start before the end keeps the scan open; it is external when
+    /// any start in it was. An end without a start changes nothing.
+    pub fn on_event(&mut self, ev: ScanEvent, at: Duration) {
+        match ev.edge {
+            ScanEdge::Start => {
+                let external = !self.is_ours(ev.ifindex, at) || self.open_at(ev.ifindex, at).is_some_and(|o| o.external);
+                self.open.insert(ev.ifindex, OpenScan { since: at, external });
+            }
+            ScanEdge::End => {
+                self.open.remove(&ev.ifindex);
+            }
+        }
+    }
+
+    /// The scan on `ifindex` at `now`: `None` when none is open, else `Some(external)`. A scan
+    /// open longer than [`limits::EXTERNAL_SCAN_MAX_S`] is closed here.
+    pub fn state(&mut self, ifindex: u32, now: Duration) -> Option<bool> {
+        let open = self.open_at(ifindex, now);
+        if open.is_none() {
+            self.open.remove(&ifindex);
+        }
+        open.map(|o| o.external)
+    }
+
+    fn open_at(&self, ifindex: u32, now: Duration) -> Option<OpenScan> {
+        self.open.get(&ifindex).copied().filter(|o| now.saturating_sub(o.since) <= limits::EXTERNAL_SCAN_MAX_S)
+    }
+
+    /// A start at `at` is ours when our trigger on the same index is within the window, before or
+    /// after it (the two threads do not order their clocks).
+    fn is_ours(&self, ifindex: u32, at: Duration) -> bool {
+        self.own.get(&ifindex).is_some_and(|&t| {
+            let gap = at.abs_diff(t);
+            gap <= limits::OWN_TRIGGER_WINDOW
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "scan_listen_tests.rs"]
+mod tests;

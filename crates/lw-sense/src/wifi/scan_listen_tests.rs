@@ -1,0 +1,120 @@
+//! Task 0220: recorded nl80211 `scan` messages through the parser and the state machine.
+
+use super::super::netlink::tests::{nla, nlmsg};
+use super::*;
+use std::time::Duration;
+
+const FAMILY: u16 = 0x1c;
+
+/// One nl80211 multicast datagram as the kernel sends it: netlink header, genl header, attributes.
+fn datagram(cmd: u8, ifindex: u32) -> Vec<u8> {
+    let attrs = [nla(ATTR_IFINDEX, &ifindex.to_ne_bytes()), nla(ATTR_SCAN_FREQUENCIES, &nla(0, &2412u32.to_ne_bytes()))].concat();
+    nlmsg(FAMILY, 0, 0, &[&[cmd, 1, 0, 0][..], &attrs].concat())
+}
+
+fn parse(buf: &[u8]) -> Vec<ScanEvent> {
+    netlink::parse_messages(buf).unwrap().into_iter().filter_map(|m| parse_scan_msg(FAMILY, m)).collect()
+}
+
+#[derive(Clone, Copy)]
+enum Step {
+    /// Our scan thread triggers a scan on this index.
+    Own(u32),
+    /// A kernel message: command and index.
+    Kernel(u8, u32),
+}
+
+/// A step or a check at a time in ms from the start of the row.
+#[derive(Clone, Copy)]
+enum At {
+    Do(u64, Step),
+    /// The scan state of the index at this time: `None` no scan, `Some(external)`.
+    Expect(u64, u32, Option<bool>),
+}
+
+use At::{Do, Expect};
+use Step::{Kernel, Own};
+const START: u8 = CMD_TRIGGER_SCAN;
+const RESULTS: u8 = CMD_NEW_SCAN_RESULTS;
+const ABORTED: u8 = CMD_SCAN_ABORTED;
+const MAX_MS: u64 = limits::EXTERNAL_SCAN_MAX_S.as_millis() as u64;
+
+#[test]
+fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
+    let rows: &[(&str, &[At])] = &[
+        ("our trigger, start 50 ms later: ours", &[Do(0, Own(3)), Do(50, Kernel(START, 3)), Expect(1000, 3, Some(false))]),
+        ("start 2 s after our trigger: ours", &[Do(0, Own(3)), Do(2000, Kernel(START, 3)), Expect(2500, 3, Some(false))]),
+        ("start 3 s after our trigger: external", &[Do(0, Own(3)), Do(3000, Kernel(START, 3)), Expect(3500, 3, Some(true))]),
+        ("no trigger of ours: external", &[Do(0, Kernel(START, 3)), Expect(100, 3, Some(true))]),
+        ("results end the scan", &[Do(0, Kernel(START, 3)), Do(2600, Kernel(RESULTS, 3)), Expect(2700, 3, None)]),
+        ("abort ends the scan", &[Do(0, Kernel(START, 3)), Do(900, Kernel(ABORTED, 3)), Expect(1000, 3, None)]),
+        (
+            "lost end: open up to the cap, closed after it",
+            &[Do(0, Kernel(START, 3)), Expect(MAX_MS, 3, Some(true)), Expect(MAX_MS + 1, 3, None), Expect(MAX_MS + 5000, 3, None)],
+        ),
+        (
+            "ours, then an external start before the end: external, closed by the end",
+            &[
+                Do(0, Own(3)),
+                Do(100, Kernel(START, 3)),
+                Expect(200, 3, Some(false)),
+                Do(5000, Kernel(START, 3)),
+                Expect(5100, 3, Some(true)),
+                Do(7000, Kernel(RESULTS, 3)),
+                Expect(7100, 3, None),
+            ],
+        ),
+        (
+            "two interfaces: separate state",
+            &[
+                Do(0, Kernel(START, 3)),
+                Do(10, Own(4)),
+                Do(60, Kernel(START, 4)),
+                Expect(100, 3, Some(true)),
+                Expect(100, 4, Some(false)),
+                Do(2000, Kernel(RESULTS, 4)),
+                Expect(2100, 3, Some(true)),
+                Expect(2100, 4, None),
+            ],
+        ),
+        (
+            "end without a start: nothing; a later scan works",
+            &[Do(0, Kernel(RESULTS, 3)), Expect(10, 3, None), Do(20, Own(3)), Do(30, Kernel(START, 3)), Expect(40, 3, Some(false))],
+        ),
+        ("other commands are not scan events", &[Do(0, Kernel(CMD_CONNECT, 3)), Expect(10, 3, None)]),
+    ];
+    for (name, steps) in rows {
+        let mut tr = ScanTracker::default();
+        for at in *steps {
+            match *at {
+                Do(ms, Own(ifx)) => tr.own_trigger(ifx, Duration::from_millis(ms)),
+                Do(ms, Kernel(cmd, ifx)) => {
+                    for ev in parse(&datagram(cmd, ifx)) {
+                        tr.on_event(ev, Duration::from_millis(ms));
+                    }
+                }
+                Expect(ms, ifx, want) => assert_eq!(tr.state(ifx, Duration::from_millis(ms)), want, "{name}: at {ms} ms on {ifx}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn parser_takes_only_scan_commands_of_nl80211() {
+    let buf = [datagram(START, 3), datagram(RESULTS, 3), datagram(ABORTED, 7)].concat();
+    assert_eq!(
+        parse(&buf),
+        vec![
+            ScanEvent { ifindex: 3, edge: ScanEdge::Start },
+            ScanEvent { ifindex: 3, edge: ScanEdge::End },
+            ScanEvent { ifindex: 7, edge: ScanEdge::End },
+        ]
+    );
+    let start = datagram(START, 3);
+    let msgs = netlink::parse_messages(&start).unwrap();
+    assert_eq!(parse_scan_msg(FAMILY + 1, msgs[0]), None, "another family");
+    let no_index = nlmsg(FAMILY, 0, 0, &[START, 1, 0, 0]);
+    assert_eq!(parse(&no_index), vec![], "no interface index");
+    let truncated = nlmsg(FAMILY, 0, 0, &[START]);
+    assert_eq!(parse(&truncated), vec![], "truncated: no panic");
+}

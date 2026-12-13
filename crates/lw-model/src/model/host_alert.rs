@@ -16,6 +16,10 @@ pub enum HostAlertKind {
     ThermalThrottle,
     /// The clock lost NTP synchronization during the run.
     ClockUnsynced,
+    /// A Wi-Fi driver or firmware restart with the same network interface, from weak signals
+    /// (task 0220): the carrier changed and the station connected time went back to near 0 with
+    /// the same BSSID, or the received packet counter went back. A weak sign, never proof.
+    DriverResetSoft,
     /// The host went from mains power to its battery (task 0219).
     AcPowerLost,
     /// The host is on mains power again.
@@ -56,9 +60,11 @@ impl HostAlertKind {
     /// Does an alert of this kind count in the canary health mark and in `network_caused`? The one
     /// place of this rule. The four host-state kinds of task 0219 part a (power source, VPN) are a
     /// record only: a tunnel that drops with the line, or a plug-in, must not hide an outage. Part b
-    /// decides what they mean. An unknown future kind counts, as every alert did before.
+    /// decides what they mean. The weak `DriverResetSoft` (task 0220) is the same: an AP reboot
+    /// gives it at the end of a real outage, so it must not mark the canary not healthy. The strong
+    /// `DriverReset` counts. An unknown future kind counts, as every alert did before.
     pub const fn affects_canary(self) -> bool {
-        !matches!(self, Self::AcPowerLost | Self::AcPowerBack | Self::VpnUp | Self::VpnDown)
+        !matches!(self, Self::DriverResetSoft | Self::AcPowerLost | Self::AcPowerBack | Self::VpnUp | Self::VpnDown)
     }
 
     pub fn as_str(self) -> &'static str {
@@ -70,6 +76,7 @@ impl HostAlertKind {
             Self::Undervoltage => "undervoltage",
             Self::ThermalThrottle => "thermal_throttle",
             Self::ClockUnsynced => "clock_unsynced",
+            Self::DriverResetSoft => "driver_reset_soft",
             Self::AcPowerLost => "ac_power_lost",
             Self::AcPowerBack => "ac_power_back",
             Self::VpnUp => "vpn_up",

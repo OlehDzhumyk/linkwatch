@@ -31,6 +31,7 @@ fn every_host_alert_kind_has_a_ukrainian_name_in_the_context_note() {
         (HighCpu, "високе навантаження процесора"),
         (LowMemory, "мало пам'яті"),
         (DriverReset, "скидання драйвера"),
+        (DriverResetSoft, "м'яке скидання драйвера (слабка ознака)"),
         (WifiPowerSave, "енергозбереження Wi-Fi"),
         (Undervoltage, "низька напруга"),
         (ThermalThrottle, "тепловий троттлінг"),

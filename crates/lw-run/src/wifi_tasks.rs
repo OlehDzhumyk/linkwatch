@@ -7,6 +7,10 @@ mod limits {
     /// How often a Wi-Fi task with no Wi-Fi path yet looks at the path list (auto mode, task 0457).
     /// The rescan adds a path at most every 10 s, so 1 s adds little to the wait.
     pub(super) const WAIT_FOR_WIFI: Duration = Duration::from_secs(1);
+    /// How often the Wi-Fi poll lists `/sys/class/devcoredump` (task 0220): one small directory
+    /// listing. A dump appears up to this time before its `driver_reset` alert; the analyzer
+    /// allows +5 s from the outage start.
+    pub(super) const RESET_DUMPS_EVERY: Duration = Duration::from_secs(2);
 }
 
 /// The Wi-Fi paths now. In auto mode a path can join during the run (task 0457): the Wi-Fi tasks
@@ -97,6 +101,9 @@ pub(super) struct WifiPoll {
     last_poll: HashMap<String, chrono::DateTime<chrono::Utc>>,
     last_full_survey: Option<std::time::Instant>,
     n: u64,
+    /// Driver restarts that keep the interface (task 0220).
+    resets: lw_sense::reset_watch::ResetWatch,
+    last_dumps: Option<std::time::Instant>,
 }
 
 impl WifiPoll {
@@ -110,6 +117,8 @@ impl WifiPoll {
             last_poll: HashMap::new(),
             last_full_survey: None,
             n: 0,
+            resets: lw_sense::reset_watch::ResetWatch::system(),
+            last_dumps: None,
         };
         poll.retime(iv);
         poll
@@ -142,10 +151,16 @@ impl WifiPoll {
             }
         }
         self.n += 1;
+        if self.last_dumps.is_none_or(|t| t.elapsed() >= limits::RESET_DUMPS_EVERY) {
+            ctx.emit_all(self.resets.dumps(&wifi_paths(ctx)));
+            self.last_dumps = Some(std::time::Instant::now());
+        }
     }
 
     fn station(&mut self, ctx: &Ctx, w: &str, st: WifiStation) {
         note_network(ctx, &st);
+        let read = self.resets.read(w, Some(&st));
+        ctx.emit_all(self.resets.soft(w, read, mlme_explains(ctx, w)).into_iter().collect());
         // The live station is the last known one; the MLME listener updates it too
         // (`mlme_change`), so a change it reported gives no second event here. A path added during
         // the run can be polled before the tick adopts it: its live row is made here then.
@@ -181,6 +196,21 @@ impl WifiPoll {
             self.last_full_survey = Some(std::time::Instant::now());
         }
     }
+}
+
+/// An AP disconnect, a timeout or a roam of `iface` in the last `MLME_EXPLAINS_S`: a new
+/// association after it is a reconnect, not a driver restart (task 0220).
+fn mlme_explains(ctx: &Ctx, iface: &str) -> bool {
+    let since = chrono::Utc::now() - chrono::Duration::seconds(lw_sense::reset_watch::limits::MLME_EXPLAINS_S);
+    ctx.live.read(|s| {
+        s.events.iter().rev().take_while(|e| e.ts >= since).any(|e| match &e.rec {
+            Record::Event(EventKind::WifiDisconnect { iface: i, by_ap, timed_out, .. }) => {
+                i == iface && (*by_ap == Some(true) || *timed_out)
+            }
+            Record::Event(EventKind::Roam { iface: i, .. }) => i == iface,
+            _ => false,
+        })
+    })
 }
 
 /// A new BSSID that a station poll shows enters the fingerprint. The target watch reads the SSID in

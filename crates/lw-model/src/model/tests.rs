@@ -23,7 +23,8 @@ fn old_host_alert_json_still_parses() {
 }
 
 /// Task 0219 r3 f1: the four host-state kinds of part a are a record only; they must not change
-/// the canary health until part b. An unknown future kind stays a canary fact (as before).
+/// the canary health until part b. The same for the weak `driver_reset_soft` of task 0220 r1 f1 (an
+/// AP reboot gives it at the end of a real outage). An unknown future kind stays a canary fact.
 #[test]
 fn only_the_kinds_of_part_a_stay_out_of_the_canary_health() {
     use HostAlertKind::*;
@@ -35,6 +36,7 @@ fn only_the_kinds_of_part_a_stay_out_of_the_canary_health() {
         (Undervoltage, true),
         (ThermalThrottle, true),
         (ClockUnsynced, true),
+        (DriverResetSoft, false),
         (Other, true),
         (AcPowerLost, false),
         (AcPowerBack, false),

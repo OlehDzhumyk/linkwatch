@@ -1,11 +1,11 @@
 ---
 id: 0220
 title: N2: nl80211 listener for every scan (H6) and driver reset with the same ifindex (H2)
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 
-branch:
+branch: t3/task-0220-on-base
 ---
 
 ## Why
@@ -80,3 +80,13 @@ a firmware restart that keeps the netdev is not seen (H2).
 
 `TARGET_VOLUME=lw-target-0220 scripts/ci.sh --docker`.
 Files you own: `crates/lw-sense/src/wifi/{scan_listen,mod}.rs`, `crates/lw-sense/src/{reset_watch,host,lib}.rs`, `crates/lw-run/src/{wifi_tasks,tick}.rs`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/analyze/attribution/**`, `crates/lw-core/src/analyze/attribution_tests.rs`, `crates/lw-core/src/analyze/stages/observer.rs`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/{locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/HOST-ISOLATION-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0220-*.md`.
+
+## Follow-ups
+
+- Part a, item 2 (blocked, needs a coordinator decision): the `scan` listener thread, the tick wiring
+  and `Sample.scan_external`. Needs files outside the brief: `crates/lw-run/src/lib.rs` (a `Ctx`
+  field for the `ScanTracker`), `crates/lw-run/src/session_run.rs` (spawn), `crates/lw-run/src/tick.rs`,
+  and 43 `Sample { .. }` literals in 38 files of lw-core, lw-live, lw-session, lw-store, lw-web, lw-run.
+- Part b: weak suspect `DriverResetSoft` (also: an AP disconnect in the 15 s after a soft sign
+  contradicts it; a soft sign next to a `driver_reset` is the same reset), advice, surfaces.
+- [ ] Part b (r1 f2): the `rx_packets` going backwards rule fires on a 32-bit counter wrap (near 2^32, about 50 days at 1000 pps) and on a netdev re-creation (a second alert next to the `driver_reset` of `IfindexWatch`). Part b must ignore a back step near 2^32 (require a small new value, for example `b < a/2`) and skip it after an ifindex `driver_reset`. Also guard the carrier rule: no `WifiDisconnect` of any kind and no `LinkChange` down between the two polls.

@@ -4,6 +4,9 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- The Wi-Fi poll sees a Wi-Fi driver or firmware restart that keeps the interface: a new crash dump in `/sys/class/devcoredump` for the Wi-Fi device gives the `driver_reset` alert (detail `devcoredump`); weak signs (the carrier changed and the connection time went back with the same access point, or the received packet counter went back) give the new `driver_reset_soft` alert. The analyzer does not read `driver_reset_soft` yet. No new capability.
 ### Changed
 
 - **Web UI shows the networks of the last 4 scans, not one scan (task 0515):** `GET /api/scan` lists each network of the last 4 scans (1 hour with the standard profile, 900 s per scan; a network not seen for 1 hour is dropped) with its newest values. `ScanEntry.sightings` gives, for each network of `report.bss`, the age of its last sighting and `in_last`. The networks table, the spectrum and the site map mark a network that the last scan lacks (dimmed, with its age), and the summary counts only the networks that are there now. The scan frequency does not change; the list is empty again after a restart. The guest view hides the names and BSSIDs as before. EN and UK.
