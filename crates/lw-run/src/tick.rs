@@ -7,6 +7,7 @@ use lw_sense::probe::v6::Net6;
 use lw_sense::resolvers;
 
 mod dns_slot;
+mod echo4;
 mod hop;
 mod ipv6;
 mod limits;
@@ -24,6 +25,7 @@ mod timing;
 pub(crate) mod trace_trigger;
 mod verdict_track;
 use dns_slot::{DnsAsk, DnsRound, RouterTry};
+use echo4::Echo4;
 pub(super) use hop::IspHop;
 use hop::*;
 pub(crate) use limits::TRACE_QUEUE;
@@ -61,6 +63,11 @@ pub(super) fn note_link(
 }
 
 pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow::Result<()> {
+    tick_loop_on(&probe::v6::Kernel, ctx, summary).await
+}
+
+/// [`tick_loop`] with the probe sockets `net`: a test gives a fake.
+async fn tick_loop_on<N: Net6 + Echo4>(net: &N, ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow::Result<()> {
     let cfg = ctx.cfg.clone();
     let period = Duration::from_millis(cfg.intervals.probe_ms);
     let timeout = Duration::from_millis(cfg.intervals.probe_timeout_ms);
@@ -104,8 +111,7 @@ pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow:
         let plan = TickPlan { isp: hop.addr(), do_tcp, timeout, dns6_round: ipv6::dns6_round(&ctx, tick, dns_every) };
         let ifaces = ctx.ifaces.get(); // in auto mode a new interface is a path from this tick on (task 0434)
         paths.adopt(&ctx, &ifaces, at);
-        let samples =
-            probe_all(&ctx, &probe::v6::Kernel, &ifaces, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
+        let samples = probe_all(&ctx, net, &ifaces, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
         dns_slot::note_tries(&mut router_dns, samples.iter().filter_map(|p| p.router_try));
         let end_mono = mono_ns();
         let slowest = samples.iter().filter_map(|p| p.slowest_rtt_ms).reduce(f64::max);
@@ -158,7 +164,7 @@ struct DnsPlan<'a> {
 
 /// Probes all interfaces `ifaces` concurrently, IPv6 through `net`. A path added in this tick
 /// (hot add) gets the IPv6 round too.
-async fn probe_all<N: Net6>(
+async fn probe_all<N: Net6 + Echo4>(
     ctx: &Ctx,
     net: &N,
     ifaces: &[(String, IfaceRole)],
@@ -269,17 +275,17 @@ pub(super) struct Probed {
 
 /// The probes of one path: IPv4 and, beside them with a hard limit, IPv6 (task 0462). The IPv6
 /// round does not depend on IPv4: an IPv6-only link gets it too.
-pub(super) async fn probe_iface<N: Net6>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
+pub(super) async fn probe_iface<N: Net6 + Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
     let want = ipv6::want(&cfg.targets, &it.link, plan, it.dns6);
     let iface = it.iface.clone();
-    let v4 = probe_v4(cfg.clone(), plan, it);
+    let v4 = probe_v4(net, cfg.clone(), plan, it);
     let (mut p, round) = ipv6::beside_v4(v4, ipv6::round(net, &iface, &want), probe::v6::round_limit(plan.timeout)).await;
     p.s.v6 = ipv6::sample6(&want, round);
     p
 }
 
 /// The IPv4 probes of one path.
-async fn probe_v4(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
+async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
     let TickPlan { isp, do_tcp, timeout, .. } = plan;
     let IfaceTick { iface, role, link, traffic, dns, .. } = it;
     let t = &cfg.targets;
@@ -314,17 +320,17 @@ async fn probe_v4(cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
     let gw_target = t.gateway.or(link.gateway.map(Into::into));
     let gw_f = async {
         match gw_target {
-            Some(g) => Some(probe::icmp::ping(&iface, g, timeout).await),
+            Some(g) => Some(net.echo4(&iface, g, timeout).await),
             None => None,
         }
     };
     let isp_f = async {
         match isp {
-            Some(h) => Some(probe::icmp::ping(&iface, h.into(), timeout).await),
+            Some(h) => Some(net.echo4(&iface, h.into(), timeout).await),
             None => None,
         }
     };
-    let net_f = futures::future::join_all(t.internet.iter().map(|ip| probe::icmp::ping(&iface, *ip, timeout)));
+    let net_f = futures::future::join_all(t.internet.iter().map(|ip| net.echo4(&iface, *ip, timeout)));
     let tcp_f = async {
         if do_tcp && !t.tcp.is_empty() {
             Some(futures::future::join_all(t.tcp.iter().map(|a| probe::tcp::connect(&iface, *a, timeout))).await)
@@ -382,6 +388,8 @@ pub(super) fn multi(rs: &[ProbeResult]) -> MultiResult {
 
 #[cfg(test)]
 mod scan_external_tests;
+#[cfg(test)]
+mod silent_net;
 #[cfg(test)]
 mod speedtest_tests;
 #[cfg(test)]

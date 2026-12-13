@@ -392,6 +392,7 @@ event.evidence_level.until
 event.evidence_level.why
 event.path_trace
 event.path_trace.duration_ms
+event.path_trace.error
 event.path_trace.hops
 event.path_trace.hops[].addr
 event.path_trace.hops[].answered

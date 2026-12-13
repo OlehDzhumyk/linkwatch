@@ -14,6 +14,9 @@ pub(crate) use crate::tick::TRACE_QUEUE;
 /// Dropped requests that no counters line holds yet (spec §2.5 `trace_dropped`, review 0226 f4):
 /// the counters task takes them into its next line (`counters.host.trace_dropped`). A static, so
 /// the tick loop and the counters task need no shared handle; one run at a time per process.
+/// A drop in the last 10 s (`EVERY`) of a session waits for the next counters line, which can
+/// belong to the next session of the same process (a network change switches the session): the
+/// sum over the sessions is right, the count of one session can be short by those drops (review 0483 r1 f4).
 pub(crate) static TRACE_DROPPED: AtomicU64 = AtomicU64::new(0);
 
 /// The sending side of the queue, kept by the tick loop.
@@ -146,7 +149,17 @@ pub(crate) fn trace_event(
     target: Ipv4Addr,
     out: trace::TraceOutcome,
 ) -> PathTrace {
-    PathTrace { iface, trigger, onset, state, target, stop: out.stop, duration_ms: out.duration_ms, hops: out.hops }
+    PathTrace {
+        iface,
+        trigger,
+        onset,
+        state,
+        target,
+        stop: out.stop,
+        duration_ms: out.duration_ms,
+        hops: out.hops,
+        error: out.error.map(String::from),
+    }
 }
 
 /// The `pmtu` event of one probe of one target; a socket error keeps its code (review 0226 f5).

@@ -82,6 +82,8 @@ pub(crate) struct Writer {
     published_drops: u64,
     heartbeat_failing: bool,
     compressions: Vec<JoinHandle<()>>,
+    /// Day files closed plain by a clock step, not compressed yet ([`Writer::compress_settled`]).
+    left_by_step: Vec<clock_step::Left>,
     boot_id: String,
     /// Retention passes (ADR 0013); dropped before `_lock`, after a running pass.
     retention: Runner,
@@ -114,6 +116,7 @@ impl Writer {
             published_drops: 0,
             heartbeat_failing: false,
             compressions: Vec::new(),
+            left_by_step: Vec::new(),
             boot_id: i.boot_id,
             retention,
             _lock: i.lock,
@@ -144,6 +147,7 @@ impl Writer {
         }
         self.end_clock_step(self.hooks.clock.now().date_naive(), at);
         self.rotate_idle();
+        self.compress_settled();
         self.emit_pending_drops(at);
         self.flush_all();
         self.maybe_fsync(false);
@@ -295,6 +299,7 @@ impl Writer {
             .and_then(|claim| Ok((open_append(&path)?, claim)));
         match opened {
             Ok((file, claim)) => {
+                self.left_by_step.retain(|l| l.path != path); // in use again: the clock came back
                 let w = BufWriter::with_capacity(64 * 1024, file);
                 self.files.insert(stream, OpenFile { day, path, w, unflushed: 0, unsynced: false, claim });
                 Ok(())
@@ -346,6 +351,9 @@ impl Writer {
         drop(f.claim);
         if compress && self.cfg.compress_old {
             self.spawn_compress(f.path);
+        } else if !compress {
+            // Closed by a clock step (`leave_day`, `end_clock_step`): compressed later, if it stays.
+            self.left_by_step.push(clock_step::Left { day: f.day, path: f.path, at: self.hooks.clock.now() });
         }
     }
 

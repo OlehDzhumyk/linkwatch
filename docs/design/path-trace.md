@@ -103,6 +103,7 @@ an older reader reads `EventKind::Unknown`; every field after 1.0 is `Option` or
 | `stop` | `reached`, `max_hops`, `silent`, `error`, `cancelled`, `timeout` | how it ended |
 | `duration_ms` | integer | from the first send to the end |
 | `hops` | list, at most 12 | one row per TTL that was sent, in TTL order |
+| `error` | string, optional | the code of the socket error that ended the trace (`permission`, `send_failed`, ...), set with `stop` `error`; absent when there was none and in lines of older sessions |
 
 Hop row:
 
@@ -125,6 +126,7 @@ Hop row:
 | `trigger` | `deep_start` \| `link_change` | why it ran |
 | `target_role` | `gateway` \| `internet` | which target; no address (the gateway is private; the internet target is in the config) |
 | `sizes` | list, at most 6 | rows `{size, sent, answered, local_emsgsize, frag_needed_mtu?}` in the order of 4.2 |
+| `error` | string, optional | the code of the socket error that ended the probe (`permission`, `send_failed`, ...); an empty `sizes` with no `error` means a cancel before the first send; absent in lines of older sessions |
 
 ### 5.3 Hop class (decided at record time)
 
@@ -159,7 +161,8 @@ One pure function `crates/lw-sense/src/probe/trace_class.rs::hop_class(addr, ctx
 | hop `addr`, class `isp_hop` | address | not copied; class `isp_hop` stays |
 | hop `addr`, class `public` | address | `pub1`, `pub2` ... per bundle, in order of first appearance; the same address has the same alias in every trace of the bundle |
 | hop `class`, `ttl`, `sent`, `answered`, `kind`, `rtt_ms`, `other` | values | copied |
-| `pmtu` | no address | copied |
+| `pmtu` | no address | copied, with `error` |
+| `path_trace.error`, `pmtu.error` | a fixed code word | copied: a code is no address, name or free text |
 
 1. The copy rule lives in `crates/lw-store/src/evidence/redact.rs`, as every kind (ADR 0018
    D5). Until 0226 adds it, the D5 default applies: `{ts, type}` only (fail closed).
