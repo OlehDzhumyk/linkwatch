@@ -4,6 +4,13 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The support pack prints a degraded signal as degraded (task 0373 f4, task 0516):** a point at a median of -67.4 dBm has the status "Degraded", but its row printed "-67 dBm", which reads as not degraded against the limit "below -67". It now prints "-67.4". One rounding rule (`printed_dbm_for`) serves both limits; the print against the weak limit (-75 dBm) does not change.
+- **Router resets replace "the network stayed healthy" in the headline (task 0263 item 1, task 0516):** with router resets that no incident names, the headline said "healthy (N observer-host incidents excluded)" or "(N drops during our own speed test excluded)" and hid the resets. It now gives the `router_resets` sentence, as it did for a clean session. A network incident still names its layer; an observer-host incident is still never blamed on the network.
+- **The access-line ask says when its list of times is cut (task 0169 item 1, task 0516):** the ask quotes at most 5 times, but its rationale said "only the 8 outage(s)". It now adds "The list shows the newest 5 of 8 times." (EN and UK).
+- **The site plan (`/api/plan`) gives the availability of the report (task 0261, task 0516):** it read `summary.json` only, which covers the last run and counts observer time, so it could differ from the session list. It now reads the same report number as the session list, and `summary.json` only when no current report exists.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added
