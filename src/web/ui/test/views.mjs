@@ -22,6 +22,7 @@ import { checkGuestRows } from "./guest_rows.mjs"; // task 0491
 import { checkSpectrumLabels } from "./spectrum.mjs";
 import { checkEvidenceLoad } from "./evidence_load.mjs";
 import { checkStatsBound } from "./stats_bound.mjs";
+import { checkStatsBoot } from "./stats_boot.mjs";
 import { runPlaybookTests } from "./playbooks.mjs";
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
@@ -41,7 +42,8 @@ export async function loadUi(root) {
   const dist = (m, copy = 0) => import(pathToFileURL(path.join(root, "src/web/ui/dist", m + ".js")).href + (copy ? "?" + copy : ""));
   const [state, cards, sessions, now, live, i18n, report, format] = await Promise.all(
     ["state", "cards", "sessions", "now", "live", "i18n", "report", "format"].map((m) => dist(m)));
-  return { dom, dist, state: state.state, cards, sessions, now, live, i18n, report, format };
+  const readDist = async (m) => readFileSync(path.join(root, "src/web/ui/dist", m + ".js"), "utf8");
+  return { dom, dist, readDist, state: state.state, cards, sessions, now, live, i18n, report, format };
 }
 
 /** A report without samples; `over` replaces fields. */
@@ -558,6 +560,7 @@ export async function runViewTests(root, fail) {
   await checkSpectrumLabels(ui, fail); // task 0486 r3
   await checkEvidenceLoad(ui, fail);
   await checkStatsBound(ui, fail); // task 0487
+  await checkStatsBoot(ui, fail); // task 0531
   await runPlaybookTests(ui, root, liveStatus, fail); // task 0433
   // Each case alone: a missing key or element fails its case and does not hide the others.
   for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {
