@@ -324,7 +324,8 @@ A guest (a second phone, a technician) can see the measurement but cannot change
    the sign-in page, and an open live view stops within 1 second.
 5. To end the access of all guests, run `sudo linkwatch web revoke --all`.
 
-A guest cannot approve a browser, see or revoke the guests, switch the session or start a check.
+A guest cannot approve a browser, see or revoke the guests, switch the session, start a check or
+mark "Bad now" (see "Daily use").
 At most 20 guests. A new token (`sudo linkwatch web token --new`) ends the access of all guests.
 The service keeps only a SHA-256 hash of each guest secret, in `web-guests.toml` in the data
 directory (mode 0600). When `linkwatch check` says that this file is not valid, no guest has
@@ -388,6 +389,54 @@ A short report for the ISP or the landlord (with private data removed):
 ```sh
 linkwatch --config /etc/linkwatch/linkwatch.toml support-report <session> --audience isp --lang uk --format md > ticket.md
 ```
+
+## Daily use
+
+After step 7, leave the service running. It watches the connection each day. This section sets
+up the pushes, the "Bad now" mark, the Statistics view and the digest.
+The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with its default.
+
+1. Set up the pushes (ntfy). Make a topic on an ntfy server, then add to
+   `/etc/linkwatch/linkwatch.toml`:
+   ```toml
+   [alerts]
+   enabled = true
+   webhook_url = "https://ntfy.example.com/linkwatch"   # the URL of your ntfy topic
+   lang = "en"            # "en" or "uk": the language of the outage text
+   min_outage_s = 60      # an outage must last this many seconds before it sends a push
+   # bearer_token = "..." # only when your topic needs a login token
+   ```
+   Then run `sudo systemctl restart linkwatch`. A push shows no MAC address and no private
+   address. Two pushes with the same key come at least `cooldown_s` (300) seconds apart.
+2. See that a push arrives. This version has no test command. The first push comes at the
+   first outage of `min_outage_s` seconds or more, or with a host alert (for example a lost
+   clock sync). A wrong topic, token or port gives no push: the service logs a line instead.
+   To find it, run `journalctl -u linkwatch | grep "alert delivery failed"`.
+3. Mark a bad moment when you feel it. Use one of these:
+   - In the web UI, open the **Now** view and press **Bad now**. You can add a note and say
+     "it started N minutes ago" (0 to 60).
+   - On the computer, run `sudo linkwatch mark --note "call froze" --ago 30`. Both options are
+     optional. The service accepts the mark within 5 seconds.
+
+   The service keeps the data around the mark (2 minutes before, 1 minute after). The report
+   says what linkwatch saw at that time. One mark per 10 seconds is possible.
+   A view-only guest cannot mark: the guest does not see the button, and the API answers
+   `403`. Sign in with the token, or approve the browser as owner (step 6), to mark.
+4. Read the Statistics view. Open the **Sessions** tab and find **Statistics**. Choose a
+   period: day, week, month or all kept data. It shows the availability of each path, the
+   outages, who is to blame and the worst hours. An outage that happened while the measuring
+   computer was not healthy is not counted as network downtime. The view reads the daily
+   summaries, and the summary of a day exists only after that UTC day ends. So today shows in
+   Statistics only after the UTC day ends. On day 1 the view says "0 of 1 days measured".
+5. Turn on the digest (optional): one short push per week or month with the same numbers.
+   ```toml
+   [alerts]
+   digest = "weekly"      # "weekly", "monthly" or "off" (default)
+   ```
+   Run `sudo systemctl restart linkwatch`. The digest needs `enabled = true` and a
+   `webhook_url`. A weekly digest goes on Monday at 08:00 local time, for the 7 days before. A
+   monthly digest goes on the 1st, for the month before. It sends one digest per period. It does
+   not send the notes of your marks.
 
 ## 8. Measure in another room
 
