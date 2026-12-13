@@ -9,17 +9,17 @@ use super::netlink::{Attr, find};
 use super::nl80211::*;
 use crate::model::WifiStation;
 
-pub mod limits {
+mod limits {
     /// Antenna chains kept. Client radios have 1-4 chains; a longer list is a driver quirk, and
     /// the per-antenna imbalance check needs the first few only.
-    pub const MAX_CHAINS: usize = 4;
+    pub(super) const MAX_CHAINS: usize = 4;
     /// An HT MCS index above this is not a plain MCS (32 is the 40 MHz duplicate rate, 33-76 mix
     /// the modulation per stream): it has no single MCS and NSS to compare.
-    pub const HT_MAX_EQUAL_MODULATION_IDX: u8 = 31;
+    pub(super) const HT_MAX_EQUAL_MODULATION_IDX: u8 = 31;
     /// An HT index counts 8 MCS values per spatial stream.
-    pub const HT_MCS_PER_STREAM: u8 = 8;
+    pub(super) const HT_MCS_PER_STREAM: u8 = 8;
     /// The width of a rate with an MCS and no width flag (the base channel width).
-    pub const DEFAULT_RATE_WIDTH_MHZ: u16 = 20;
+    pub(super) const DEFAULT_RATE_WIDTH_MHZ: u16 = 20;
 }
 
 /// MCS, streams and width of one TX rate.
