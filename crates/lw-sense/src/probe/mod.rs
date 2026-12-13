@@ -8,6 +8,7 @@
 //! * [`v6`]: the IPv6 probes of a path ([`icmp6`], [`dns6`], [`tcp6`]), collect only (task 0228).
 //! * [`trace`] and [`pmtu`]: the per-hop trace and the Path MTU probe of level `deep`, collect
 //!   only (task 0226); [`trace_class`] gives each responder its class.
+//! * [`stun`] and [`public_addr`]: the public address of a path as a salted hash (task 0225).
 //!
 //! Every probe has an explicit timeout and never panics. Failures are
 //! reported as [`ProbeResult::fail`] with a short machine-readable code.
@@ -20,6 +21,8 @@ pub mod dns_set;
 pub mod icmp;
 pub mod icmp6;
 pub mod pmtu;
+pub mod public_addr; // task 0225
+pub mod stun; // task 0225
 pub mod tcp;
 pub mod tcp6;
 pub mod trace;

@@ -1,0 +1,69 @@
+//! The salt of the public address hash of a session (task 0225): the file `<session>/addr_salt`,
+//! 128 random bits as 32 hex digits, mode 0600.
+//!
+//! It is not in `meta.json`: whoever holds the salt can test every IPv4 address against a hash, so
+//! it never leaves the host (no API answer, support pack or evidence bundle reads this file). A
+//! restarted run of the same session reads the same salt, so its hashes compare with the ones
+//! before.
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+
+pub const ADDR_SALT_FILE: &str = "addr_salt";
+const SALT_LEN: usize = 16;
+const TMP_FILE: &str = ".addr_salt.tmp";
+
+/// The salt of the session in `dir`; makes it on the first call. A file that does not hold a salt
+/// is an error and is kept as it is: a new salt would break the comparison with the hashes before.
+pub fn load_or_create(dir: &Path) -> io::Result<[u8; SALT_LEN]> {
+    let path = dir.join(ADDR_SALT_FILE);
+    match fs::read_to_string(&path) {
+        Ok(text) => return parse(&text),
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        Err(_) => {}
+    }
+    let salt = random()?;
+    let tmp = dir.join(TMP_FILE);
+    let mut f = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    f.write_all(hex(&salt).as_bytes())?;
+    f.sync_all()?;
+    drop(f);
+    // A link never replaces a file: when another run made the salt first, its salt wins.
+    let linked = fs::hard_link(&tmp, &path);
+    let _ = fs::remove_file(&tmp);
+    match linked {
+        Ok(()) => Ok(salt),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => parse(&fs::read_to_string(&path)?),
+        Err(e) => Err(e),
+    }
+}
+
+fn random() -> io::Result<[u8; SALT_LEN]> {
+    let mut salt = [0u8; SALT_LEN];
+    fs::File::open("/dev/urandom")?.read_exact(&mut salt)?;
+    Ok(salt)
+}
+
+fn hex(salt: &[u8; SALT_LEN]) -> String {
+    salt.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The error text never holds the file content.
+fn parse(text: &str) -> io::Result<[u8; SALT_LEN]> {
+    let bad = || io::Error::new(io::ErrorKind::InvalidData, "the addr_salt file holds no salt");
+    let text = text.trim();
+    if text.len() != SALT_LEN * 2 {
+        return Err(bad());
+    }
+    let mut salt = [0u8; SALT_LEN];
+    for (i, b) in salt.iter_mut().enumerate() {
+        *b = text.get(i * 2..i * 2 + 2).and_then(|h| u8::from_str_radix(h, 16).ok()).ok_or_else(bad)?;
+    }
+    Ok(salt)
+}
+
+#[cfg(test)]
+#[path = "addr_salt_tests.rs"]
+mod tests;

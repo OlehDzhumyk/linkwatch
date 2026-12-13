@@ -19,6 +19,7 @@ netlink-sys = "0.8.8"
 # The systemd journal reader (task 0423): pure Rust, MIT. No mmap (a file cut while it is read
 # cannot stop the process); LZ4, ZSTD and XZ data objects.
 sdjournal = { version = "0.1.24", default-features = false, features = ["lz4", "zstd", "xz"] }
+sha2 = { workspace = true } # task 0225: the salted hash of the public address
 nix = { version = "0.32.0", features = ["socket", "net", "time", "uio"] }
 socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.54.1", features = ["net", "time", "rt", "sync", "fs", "macros"] }
