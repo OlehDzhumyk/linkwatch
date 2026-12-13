@@ -207,8 +207,9 @@ fn a_built_day_of_51_outages_marks_the_sum_as_a_lower_bound_and_50_does_not() {
     }
 }
 
-/// Task 0522: a session dir `name` with one good Wi-Fi line at each of `at`, still open (no
-/// `finish`: the files of the last day are the ones of a running service).
+/// Task 0522: a session dir `name` with one good Wi-Fi line at each of `at`. `stats` reads only
+/// the stream file names, so `finish` (which closes the writer) does not matter: the files of the
+/// last day are the ones of a running service.
 fn open_session(data: &Path, name: &str, at: &[chrono::DateTime<Utc>]) {
     let meta = crate::store::synth::meta(name, at[0]);
     let mut s = crate::store::synth::SynthSession::create(data, &meta, at[0]).unwrap();

@@ -59,9 +59,16 @@ pub struct Summaries {
 }
 
 impl Summaries {
-    /// The last day with a summary: the default end of a period.
+    /// The last day with a summary.
     pub fn last_day(&self) -> Option<NaiveDate> {
         self.days.iter().map(|s| s.day).max()
+    }
+
+    /// The default end of a period: the later of the last summary day and the day in progress, so
+    /// the default view shows "today, in progress" on every day (task 0522 r2). `None` when there
+    /// is neither.
+    pub fn default_end(&self) -> Option<NaiveDate> {
+        self.last_day().max(self.in_progress)
     }
 }
 
