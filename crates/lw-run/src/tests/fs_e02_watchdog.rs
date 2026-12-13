@@ -6,6 +6,7 @@ use super::*;
 use crate::clock::mono_ns;
 use crate::fs_network_facts::ctx_on;
 use std::cell::Cell;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 
 thread_local! {
@@ -80,13 +81,17 @@ async fn run_for(heartbeat_s: u64, secs: u64, stalled: bool) -> (Vec<u64>, usize
             unfed.push(w * FEED_WINDOW_S);
         }
     }
+    (unfed, stop_and_count(ctx, &stop, run, d.path()).await)
+}
+
+/// Stops a paused-time `heartbeat_loop`, closes the store and counts the heartbeat records.
+async fn stop_and_count(ctx: Ctx, stop: &watch::Sender<bool>, run: tokio::task::JoinHandle<anyhow::Result<()>>, root: &Path) -> usize {
     stop.send(true).unwrap();
     run.await.unwrap().unwrap();
     tokio::time::resume();
     (*ctx.store).clone().close(serde_json::json!({})).await.unwrap();
-    let dir = d.path().join("facts");
-    let beats = Stream::ALL.iter().flat_map(|s| store::read::iter(&dir, *s)).filter(|e| matches!(e.rec, Record::Heartbeat { .. })).count();
-    (unfed, beats)
+    let dir = root.join("facts");
+    Stream::ALL.iter().flat_map(|s| store::read::iter(&dir, *s)).filter(|e| matches!(e.rec, Record::Heartbeat { .. })).count()
 }
 
 /// A window in which the watchdog must be fed at least once: a third of `WatchdogSec=30`
@@ -108,4 +113,34 @@ async fn fs_e02_the_watchdog_is_fed_every_10_s_whatever_heartbeat_s_is() {
     // Hard case: the tick loop hangs with heartbeat_s 60: no feed at all, systemd restarts it.
     let (unfed, _) = run_for(60, SECS, true).await;
     assert_eq!(unfed.len() as u64, SECS / FEED_WINDOW_S, "a hung tick loop fed the watchdog");
+}
+
+/// Review 0497 r1 f3: after a stall longer than `heartbeat_s` (the host was suspended or the
+/// runtime did not run), the loop wrote one heartbeat at once and then a second one in the same
+/// instant. One is enough: the beat and the feed go on from the wake-up time, with no burst.
+#[tokio::test]
+async fn fs_e02_a_stall_of_the_loop_gives_one_heartbeat_and_one_feed_not_two() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cfg = Config::default();
+    cfg.intervals.heartbeat_s = 10;
+    let (ctx, stop) = ctx_on(d.path(), &["lo"], cfg).await;
+    ctx.last_tick_mono.store(mono_ns(), Ordering::Relaxed);
+    FEEDS.with(|n| n.set(0));
+    tokio::time::pause();
+    let run = tokio::spawn(heartbeat_loop(ctx.clone()));
+    for _ in 0..20 {
+        tokio::task::yield_now().await; // the first heartbeat and feed, at the start
+    }
+    assert_eq!(FEEDS.with(Cell::get), 1, "the first feed");
+    // One jump of 35 s: the loop was not running (no step of the clock in between).
+    tokio::time::advance(Duration::from_secs(35)).await;
+    for _ in 0..20 {
+        // Small steps: each lets the timer driver run, as in the real loop.
+        tokio::time::advance(Duration::from_millis(1)).await;
+        tokio::task::yield_now().await;
+    }
+    let feeds = FEEDS.with(Cell::get);
+    let beats = stop_and_count(ctx, &stop, run, d.path()).await;
+    assert_eq!(beats, 2, "the start and one after the stall (a second one in the same instant is a burst)");
+    assert_eq!(feeds, 2, "the start and one after the stall");
 }

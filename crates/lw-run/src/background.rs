@@ -119,16 +119,24 @@ pub(super) async fn heartbeat_loop(ctx: Ctx) -> anyhow::Result<()> {
         if now >= next_beat {
             let up = mono_ns().saturating_sub(ctx.started_mono) as f64 / 1e9;
             ctx.store.send(Record::Heartbeat { uptime_s: up });
-            next_beat = (next_beat + every).max(now); // no drift, no burst after a stall
+            next_beat = next_due(next_beat, every, now);
         }
         if now >= next_feed {
             feed_watchdog(&ctx);
-            next_feed = (next_feed + limits::WATCHDOG_FEED_EVERY).max(now);
+            next_feed = next_due(next_feed, limits::WATCHDOG_FEED_EVERY, now);
         }
         if sleep_or_stop(&mut rx, next_beat.min(next_feed).saturating_duration_since(Instant::now())).await {
             return Ok(());
         }
     }
+}
+
+/// The next due time of a periodic job that was due at `due` and ran at `now`: one period after
+/// `due`, so a late run causes no drift; after a stall of more than one period, one period after
+/// `now`, so the missed beats are not made up (review 0497 r1 f3: one extra heartbeat at once).
+fn next_due(due: tokio::time::Instant, every: Duration, now: tokio::time::Instant) -> tokio::time::Instant {
+    let next = due + every;
+    if next > now { next } else { now + every }
 }
 
 /// Feeds the systemd watchdog only while the probe loop and the store writer are alive.

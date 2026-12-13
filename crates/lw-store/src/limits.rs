@@ -70,3 +70,8 @@ pub(crate) const OPEN_LIST_FOR: Duration = Duration::from_secs(3600);
 /// is lost, and a reader orders the lines by their time; only the daily summary of D misses them.
 /// A rule that told this step from a real midnight would need a second clock (CLOCK_BOOTTIME) here.
 pub(crate) const STEP_DAYS: u64 = 1;
+/// A day file that a clock step left (closed plain) is compressed once the clock has stood this
+/// long (by the clock itself) on a day more than [`STEP_DAYS`] away from it (review 0497 r1 f2).
+/// A wrong step (a typo in `date -s`, the first NTP sync) is usually put right within minutes, and
+/// a return to the day then needs the file plain; a step that stays this long is the real date.
+pub(crate) const STEP_SETTLE: Duration = Duration::from_secs(3600);

@@ -1,13 +1,23 @@
 //! A clock step (task 0497 f2, review 0497 f1). A day file more than
 //! [`STEP_DAYS`](crate::limits::STEP_DAYS) away from the day the writer goes to is from a clock
 //! step: the writer closes it plain and goes on in the file of the new day. In this run no file
-//! a step closed is compressed: the clock may return to its day, and a write into a file under
-//! compression is lost. The next open compresses it (`recover`).
+//! a step closed is compressed at once: the clock may return to its day, and a write into a file under
+//! compression is lost. The next open compresses it (`recover`), or this run does after
+//! [`STEP_SETTLE`] when the clock stays on a day away from it ([`Writer::compress_settled`]).
 
 use super::{Stamp, Writer};
+use crate::limits::STEP_SETTLE;
 use crate::model::{EventKind, Record, Stream};
 use crate::recover::is_step;
 use chrono::{DateTime, NaiveDate, Utc};
+use std::path::PathBuf;
+
+/// A day file that a clock step left plain, and the time of the clock when it was closed.
+pub(super) struct Left {
+    pub(super) day: NaiveDate,
+    pub(super) path: PathBuf,
+    pub(super) at: DateTime<Utc>,
+}
 
 impl Writer {
     /// The day of the file for a record stamped `ts`: the clock's today when `ts` is a step
@@ -30,6 +40,24 @@ impl Writer {
         let text = format!("clock stepped back from {ahead} to {today}: the day file of {ahead} is closed");
         tracing::warn!(from = %ahead, to = %today, "store: clock stepped back, future day file closed");
         self.write_own(Record::Event(EventKind::Note { text }), at);
+    }
+
+    /// Compresses the day files that a step left plain (task 0497 r1 f2) once the clock has stood
+    /// [`STEP_SETTLE`] on a day more than one day from them: the step stayed, so their day is
+    /// past. A return to such a day is a step again; a write into a file under gzip waits for the
+    /// claim (`claim_for_append`).
+    pub(super) fn compress_settled(&mut self) {
+        let now = self.hooks.clock.now();
+        let today = now.date_naive();
+        let settle = chrono::Duration::from_std(STEP_SETTLE).unwrap_or_default();
+        let (due, wait): (Vec<Left>, Vec<Left>) =
+            std::mem::take(&mut self.left_by_step).into_iter().partition(|l| is_step(l.day, today) && now - l.at >= settle);
+        self.left_by_step = wait;
+        if self.cfg.compress_old {
+            for l in due {
+                self.spawn_compress(l.path);
+            }
+        }
     }
 
     /// Closes the file of `stream` because the day changed to `day`: compressed after a date
