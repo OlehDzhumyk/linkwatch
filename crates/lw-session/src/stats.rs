@@ -64,11 +64,20 @@ impl Summaries {
         self.days.iter().map(|s| s.day).max()
     }
 
-    /// The default end of a period: the later of the last summary day and the day in progress, so
-    /// the default view shows "today, in progress" on every day (task 0522 r2). `None` when there
-    /// is neither.
-    pub fn default_end(&self) -> Option<NaiveDate> {
-        self.last_day().max(self.in_progress)
+    /// The first day with a summary.
+    fn first_day(&self) -> Option<NaiveDate> {
+        self.days.iter().map(|s| s.day).min()
+    }
+
+    /// The default end of `period` (task 0522 r3): today while today is in progress and the period
+    /// that ends today still holds the last summary day; else the last summary day. So Day shows
+    /// the last full day, Month on the 1st shows the last month, and Week shows 6 days and today.
+    /// `None` when there is no summary and no day in progress.
+    pub fn default_end(&self, period: Period) -> Option<NaiveDate> {
+        let (last, today) = (self.last_day(), self.in_progress);
+        let (Some(last), Some(today)) = (last, today) else { return last.or(today) };
+        let (from, to) = span(period, today, self.first_day());
+        Some(if (from..=to).contains(&last) { today } else { last })
     }
 }
 
@@ -136,14 +145,9 @@ fn previous(period: Period, from: NaiveDate, to: NaiveDate) -> Option<(NaiveDate
 
 /// The numbers of `period` ending on `end`.
 pub fn stats(all: &Summaries, period: Period, end: NaiveDate) -> Stats {
-    let first = all.days.iter().map(|s| s.day).min();
-    let (from, to) = span(period, end, first);
+    let (from, to) = span(period, end, all.first_day());
     let now = Part::of(all, from, to);
-    let change = previous(period, from, to).and_then(|(pf, pt)| {
-        let before = Part::of(all, pf, pt);
-        let enough = before.coverage() >= STATS_MIN_COVERAGE && now.coverage() >= STATS_MIN_COVERAGE;
-        enough.then(|| change(&before, &now, pf, pt))
-    });
+    let change = period_change(all, period, from, to);
     let (outages, outages_more) = now.outage_rows();
     Stats {
         period: period.as_str().into(),
@@ -158,6 +162,18 @@ pub fn stats(all: &Summaries, period: Period, end: NaiveDate) -> Stats {
         change,
         newer_skipped: all.newer,
     }
+}
+
+/// The change of `period` against the one before. The day in progress has no numbers: it is left
+/// out of the period, and the previous period gets the same length, so the change does not look
+/// better by the missing day (task 0522 r3). `None` when either side is too little measured.
+fn period_change(all: &Summaries, period: Period, from: NaiveDate, to: NaiveDate) -> Option<StatsChange> {
+    let in_progress = all.in_progress == Some(to) && !all.days.iter().any(|s| s.day == to);
+    let to = if in_progress { to.pred_opt().filter(|d| *d >= from)? } else { to };
+    let (pf, pt) = previous(period, from, to)?;
+    let (now, before) = (Part::of(all, from, to), Part::of(all, pf, pt));
+    let enough = before.coverage() >= STATS_MIN_COVERAGE && now.coverage() >= STATS_MIN_COVERAGE;
+    enough.then(|| change(&before, &now, pf, pt))
 }
 
 /// The summaries of one span of days.

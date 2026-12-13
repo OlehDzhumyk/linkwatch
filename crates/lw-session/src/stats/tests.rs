@@ -304,8 +304,8 @@ fn a_day_with_a_summary_is_measured_even_when_it_is_the_clock_day() {
 }
 
 /// The end of the default view, as the web route takes it.
-fn default_end_of(all: &Summaries, _period: Period) -> Option<NaiveDate> {
-    all.default_end()
+fn default_end_of(all: &Summaries, period: Period) -> Option<NaiveDate> {
+    all.default_end(period)
 }
 
 fn running(days: &[NaiveDate], today: Option<NaiveDate>) -> Summaries {

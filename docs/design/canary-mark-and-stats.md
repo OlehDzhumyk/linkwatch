@@ -143,7 +143,7 @@ the report. Fact (d) is for the whole report, so in a polluted session every mar
    step is needed. Other daily fields of this pack: none (the bundle report part is in the
    evidence index, ADR 0018 D2).
 3. API: `GET /api/stats?period=day|week|month|all&end=YYYY-MM-DD` returns `Stats` (new ts-rs
-   type, new `api-fields.txt` lines). `end` defaults to the last summary day. The route uses
+   type, new `api-fields.txt` lines). `end` defaults to today while today is in progress and the period that ends today still holds the last summary day, else to that day (so Day shows the last full day, Month on the 1st the last month; `Summaries::default_end`). The change against the previous period leaves the day in progress out. The route uses
    the read rule of the other report routes (`web.view`).
 4. A summary with a higher `v` is skipped and counted; the view says "N days in a newer format
    skipped".

@@ -18,7 +18,8 @@ pub(super) struct StatsQuery {
     end: Option<String>,
 }
 
-/// `GET /api/stats`: `period` defaults to `week`, `end` to today while today is in progress, else the last summary day.
+/// `GET /api/stats`: `period` defaults to `week`, `end` to `Summaries::default_end`
+/// (today while the period that ends today still holds the last summary day, else that day).
 pub(super) async fn stats_get(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<StatsQuery>) -> ApiResult {
     let bad = |m: &str| ApiError(StatusCode::BAD_REQUEST, m.into());
     let period = match q.period.as_deref() {
@@ -32,7 +33,7 @@ pub(super) async fn stats_get(State(st): State<AppState>, Extension(role): Exten
     let dir = st.data_dir.clone();
     let body = blocking(&st, move || {
         let all = stats::load(&dir);
-        let end = end.or_else(|| all.default_end()).unwrap_or_else(|| chrono::Utc::now().date_naive());
+        let end = end.or_else(|| all.default_end(period)).unwrap_or_else(|| chrono::Utc::now().date_naive());
         stats::stats(&all, period, end)
     })
     .await?;
