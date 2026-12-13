@@ -68,7 +68,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **Signals:**
   - Listen continuously to `nl80211` `NL80211_MCGRP_SCAN` multicast events (`CMD_TRIGGER_SCAN` / `CMD_NEW_SCAN_RESULTS`) regardless of who triggered the scan.
 - **Mapping:** Flag sample `scan_active = true` whenever *any* process triggers an off-channel scan on that radio.
-- **State:** the parser and the state machine (`wifi/scan_listen.rs`: a start within 2 s of our own trigger is ours, any other is external, a lost end clears after 15 s) are **built** and tested (task 0220 part a), but not wired. The listener thread, `Sample.scan_external` and `scan_active` for any scan are **future** (the next step of part a); today `scan_active` marks only linkwatch's own scans.
+- **State:** **done** (task 0220 part a). The parser and the state machine (`wifi/scan_listen.rs`: a start within 2 s of our own trigger is ours, any other is external, a lost end clears after 15 s) feed the tick through the listener task `scan_events` (`lw-run/src/scan_watch.rs`, also with `scan_s = 0`). `scan_active` marks any scan on the interface in the tick; `Sample.scan_external` is `true` for a scan by another program, `false` for none or ours, and missing when unknown (no listener, a cable path, older sessions). Limit: firmware-offloaded background scans send no event. **Future:** the evidence text "a scan by another program" and its advice (turn off `bgscan`, lock the BSSID).
 
 ### H7. Active VPN, Split Tunnel, or Policy Routing Distorting RTT / DNS / `isp_hop`
 - **What happens:** Tailscale exit node, WireGuard, or corporate VPN is enabled on a roaming laptop probe; ICMP to `isp_hop` routes differently from TCP/DNS, inflating `net_rtt` and hiding real gateway drops.
