@@ -30,6 +30,8 @@ enum Step {
     Sleep(Duration),
     /// The connection ends.
     End,
+    /// The source gives another interface name for this device path from now on.
+    Rename(&'static str, &'static str),
 }
 
 /// A connection that gives `steps`, then asks for the stop and waits forever.
@@ -49,6 +51,9 @@ impl Bus for Script {
                 Some(Step::Msg(m)) => return Some(Ok(m)),
                 Some(Step::Sleep(d)) => tokio::time::advance(d).await,
                 Some(Step::End) => return None,
+                Some(Step::Rename(path, name)) => {
+                    self.names.borrow_mut().insert(path.into(), name.into());
+                }
                 None => {
                     let _ = self.stop.send(true);
                     std::future::pending::<()>().await;
@@ -202,26 +207,17 @@ async fn sources_that_do_not_run_or_refuse_are_not_seen_once_and_iwd_is_still_re
 #[tokio::test]
 async fn a_restart_of_network_manager_is_down_and_up_and_its_device_names_are_read_again() {
     let rig = Rig::new(&[("wlo1", IfaceRole::Wifi), ("wlo2", IfaceRole::Wifi)]);
-    let names = rig.names.clone();
     let nm = "org.freedesktop.NetworkManager";
+    // After the restart the same path is another device.
     let steps = vec![
         Step::Msg(nm_state(NM_PATH, 100, 30, 0)),
         Step::Msg(nm_state(NM_PATH, 30, 100, 38)),
         Step::Msg(owner(nm, false)),
+        Step::Rename(NM_PATH, "wlo2"),
         Step::Msg(owner(nm, true)),
         Step::Msg(nm_state(NM_PATH, 100, 30, 0)),
     ];
-    // After the restart the same path is another device; the script changes the name at its
-    // second lookup.
-    let lookups = rig.lookups.clone();
-    let run = rig.run(steps);
-    let renumber = async {
-        while lookups.get() == 0 {
-            tokio::task::yield_now().await;
-        }
-        names.borrow_mut().insert(NM_PATH.into(), "wlo2".into());
-    };
-    let (stored, ()) = tokio::join!(run, renumber);
+    let stored = rig.run(steps).await;
     let wlo2 = device_state("wlo2", 100, 30, 0);
     assert_eq!(stored.first(), Some(&device_state("wlo1", 100, 30, 0)));
     assert_eq!(stored.get(1), Some(&device_state("wlo1", 30, 100, 38)), "the name is kept between signals");
