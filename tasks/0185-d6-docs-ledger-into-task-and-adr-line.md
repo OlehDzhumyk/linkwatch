@@ -1,7 +1,7 @@
 ---
 id: 0185
 title: D6: move the context-audit ledger into task 0160; fix the W4 line in ADR 0007 (review 2)
-status: todo
+status: dropped
 priority: p3
 size: xs
 depends: 
@@ -25,3 +25,7 @@ Kind: docs.
 
 `TARGET_VOLUME=lw-target-0185 scripts/ci.sh --docker` passes.
 Files you own: `docs/process/context-audit-2026-12.md`, `tasks/done/0160-*.md`, `docs/adr/0007-*.md`, `docs/process/*.md` (path fixes only), `CHANGELOG.md`, `tasks/0185-*.md`.
+
+## Dropped
+
+Item 1 is done: docs/process/context-audit-2026-12.md is gone. Item 2 (ADR 0007 W4 bullet) moved to task 0516 (C1).

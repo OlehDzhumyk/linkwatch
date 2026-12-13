@@ -1,7 +1,7 @@
 ---
 id: 0156
 title: L16: leftovers of the fix wave 0153-0155
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -28,3 +28,7 @@ Items the agents of 0153-0155 named and left (none changes a verdict on normal i
 ## How to check
 
 `TARGET_VOLUME=lw-target-0156 scripts/ci.sh --docker` passes. No golden change.
+
+## Dropped
+
+Open box already true: docs/adr/0008-deterministic-gates.md:24-25 states the gates, and tools/size-baseline.json has no tick_loop entry.
