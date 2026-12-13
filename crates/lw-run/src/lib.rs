@@ -3,6 +3,7 @@
 //! Every long-running part is a supervised task: an error or panic is recorded as an event and the
 //! task restarts with backoff; the monitor as a whole keeps running.
 
+mod alert_test;
 mod background;
 mod config_json;
 pub mod control;
@@ -23,6 +24,7 @@ mod tick;
 mod trace_task;
 mod wifi_tasks;
 
+pub use alert_test::alert_test;
 pub use config_json::config_json;
 pub use frontend::{Frontend, StartFrontend};
 use ifaces::resolve_ifaces_in;
