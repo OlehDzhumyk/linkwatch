@@ -10,6 +10,7 @@ pub(super) async fn host_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let mut mon = host::HostMonitor::with_accept(ctx.cfg.advisor.accept.clone());
+    let mut told = host_push::Told::from_session(live_session_dir(&ctx).as_deref());
     loop {
         if ctx.stopping() {
             return Ok(());
@@ -23,7 +24,7 @@ pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
         ctx.live.update(|s| s.host = Some(sample.clone()));
         ctx.store.send(Record::Host(sample));
         if let Some(tx) = &ctx.notifier {
-            for msg in alerts.iter().filter_map(advisor_alert) {
+            for msg in host_push::pushes(&alerts, lang_of(ctx.cfg.alerts.lang), &mut told) {
                 tx.send(msg);
             }
         }
@@ -34,35 +35,14 @@ pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
     }
 }
 
+/// The directory of the live session, if one is open.
+fn live_session_dir(ctx: &Ctx) -> Option<std::path::PathBuf> {
+    ctx.live.read(|s| s.session.as_ref().map(|m| ctx.cfg.data_dir.join(&m.session)))
+}
+
 /// The host period in force, read at each round: the evidence level `deep` makes it faster (task 0431).
 pub(super) fn host_every(ctx: &Ctx) -> Duration {
     Duration::from_secs(ctx.intervals().host_s.max(1))
-}
-
-/// Notifier message for an advisor event (start or clear). One key per condition and edge, so the
-/// notifier cooldown never lets a repeat through.
-fn advisor_alert(ev: &EventKind) -> Option<notify::AlertMsg> {
-    match ev {
-        EventKind::HostAlert { alert: alert @ (HostAlertKind::WifiPowerSave | HostAlertKind::ClockUnsynced), detail, iface, .. } => {
-            Some(notify::AlertMsg {
-                key: format!("advisor:{}:{}", alert.as_str(), iface.as_deref().unwrap_or("-")),
-                title: format!("linkwatch: {}", alert.as_str()),
-                body: detail.clone(),
-                urgent: false,
-            })
-        }
-        EventKind::Note { text } => {
-            let rest = text.strip_prefix(host::ADVISOR_CLEARED_PREFIX)?;
-            let code = rest.split_whitespace().next()?;
-            Some(notify::AlertMsg {
-                key: format!("advisor:{code}:cleared:{}", rest.len()),
-                title: format!("linkwatch: {code} cleared"),
-                body: rest.to_string(),
-                urgent: false,
-            })
-        }
-        _ => None,
-    }
 }
 
 pub(super) fn router_gateway(ctx: &Ctx) -> Option<Ipv4Addr> {

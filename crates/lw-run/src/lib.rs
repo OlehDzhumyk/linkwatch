@@ -8,6 +8,7 @@ mod config_json;
 pub mod control;
 mod counters_task;
 mod frontend;
+mod host_push;
 mod hot_add;
 mod ifaces;
 mod lease_task;

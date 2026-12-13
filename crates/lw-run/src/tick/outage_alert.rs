@@ -64,7 +64,7 @@ fn outage_msg(
 type Time = chrono::DateTime<chrono::Utc>;
 
 /// The language of the alert text for `[alerts] lang`.
-pub(super) fn lang_of(lang: crate::config::AlertLang) -> Lang {
+pub(crate) fn lang_of(lang: crate::config::AlertLang) -> Lang {
     match lang {
         crate::config::AlertLang::En => Lang::En,
         crate::config::AlertLang::Uk => Lang::Uk,

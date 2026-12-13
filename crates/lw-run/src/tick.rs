@@ -29,6 +29,7 @@ use hop::*;
 pub(crate) use limits::TRACE_QUEUE;
 use links::LinkTrack;
 use on_time::OnTimePath;
+pub(crate) use outage_alert::lang_of;
 use outage_alert::*;
 use overrun::*;
 #[cfg(test)]
