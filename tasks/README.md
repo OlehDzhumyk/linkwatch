@@ -25,7 +25,7 @@ branch:
 
 | Field | Values |
 |---|---|
-| `status` | `todo`, `doing`, `blocked`, `done` |
+| `status` | `todo`, `doing`, `blocked`, `done`, `dropped` (`ak tasks move <id> dropped --reason <text>`; the reason goes into `## Dropped`) |
 | `priority` | `p0` (first) to `p3` (last) |
 | `size` | `xs`, `s`, `m`, `l` |
 | `depends` | ids that must be `done` first, separated by commas; empty if none |
