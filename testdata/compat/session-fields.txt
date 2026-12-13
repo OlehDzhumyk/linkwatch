@@ -453,3 +453,15 @@ sample.tcp6.of
 sample.tcp6.ok
 sample.tcp6.rtt_ms
 sample.state6
+event.manager
+event.manager.change
+event.manager.disconnect_reason
+event.manager.iface
+event.manager.lost
+event.manager.new_state
+event.manager.old_state
+event.manager.reason
+event.manager.role
+event.manager.source
+event.manager.state
+event.manager.why

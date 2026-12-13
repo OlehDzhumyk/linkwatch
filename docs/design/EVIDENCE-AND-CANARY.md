@@ -58,7 +58,7 @@ Columns: **Proves** = which layer or observer fault the source can show.
 | N12 | nl80211 `REG_CHANGE` and survey | country change, channel load | survey collected | none | none | no | partial |
 | N13 | DHCP lease files: systemd-networkd `/run/systemd/netif/leases/<ifindex>`; NetworkManager internal client; dhclient; dhcpcd | lease start and expiry, server change (router reboot), DNS from the lease (provider class for N2) | stat 10 s, read on change; < 50 KB/day | LAN addresses, host name, domain; store roles and times, drop host name and domain | file read; some managers keep 0600 files | no | partial (networkd server only, `link.rs:293`); 0425 |
 | N14 | `resolv.conf`, systemd-resolved per-link files | DNS config change (VPN, manager) at a known time | mtime 10 s | resolver addresses | none | partly | partial (read at start, `resolvers.rs`) |
-| N15 | Network manager signals on D-Bus (state and reason codes) | who changed the link | event driven | SSID; store codes only | D-Bus system bus | no | after 1.0 (0426); the journal (H14) gives the 1.0 part |
+| N15 | Network manager signals on D-Bus (state and reason codes) | who changed the link | event driven | SSID; store codes only | D-Bus system bus; wpa_supplicant and iwd: group `netdev` (bus policy) | no | collected (0426): NetworkManager, wpa_supplicant, iwd, networkd; `not_seen` per source |
 | N16 | `/proc/net/snmp`, `/proc/net/netstat`: ICMP in errors, TCP retransmits, UDP receive buffer errors | host socket drops (observer) vs network loss | 10 s; < 1 MB/day | none | none | no | no; 0422 |
 | N17 | ICMP errors on probe sockets (`IP_RECVERR`): unreachable codes | router has no WAN route vs packet lost | in the probe | router address | none | partly | partial (ISP hop discovery only) |
 | N18 | Per-hop trace on an incident, Path MTU probe | where beyond the router loss starts | at most 36 packets per trace, once per 300 s per path | public hop addresses; private hops stored as `private` | ping group | partly | no (0226) |
@@ -243,7 +243,7 @@ when the report tab opens. The tick never starts an analysis.
 | G9 | Observer sentinels: uevents, rfkill, power supply, CPU throttle, PCIe bus errors, VPN state | m | low | 0424 | yes |
 | G10 | DHCP lease reader and lease change event | s | low | 0425 | yes |
 | G11 | Statistics view of the canary question (day, week, month, longer); opt-in push digest | m | low: needs daily summaries of 0326 | 0429 | yes |
-| G12 | Network manager reasons over D-Bus | m | medium: new dependency | 0426 | after 1.0 |
+| G12 | Network manager reasons over D-Bus | m | medium: new dependency | 0426 | done (after 1.0) |
 | G13 | Ready Raspberry Pi image | m | medium: image build and signing | 0430 | after 1.0 |
 | G14 | Evidence levels basic, diagnose, deep (section 7.2) | m | medium: unit drop-in, time limit | 0431 | yes |
 | G15 | Escalation advisor rules (section 7.3) | m | low: reads existing blinds | 0432 | yes |
