@@ -47,3 +47,7 @@ pub use retention_cfg::{Retention, RetentionClock, RetentionDeletion, RetentionE
 // Task 0326 round 2c (ADR 0013 D6).
 pub mod daily_summary;
 pub use daily_summary::{DailyRead, DailySummary};
+
+// Task 0426: network manager signals (D-Bus).
+mod manager_event;
+pub use manager_event::{ManagerChange, ManagerEvent, ManagerNotSeen, ManagerSource, ManagerState};
