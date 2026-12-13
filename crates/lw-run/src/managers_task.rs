@@ -14,6 +14,10 @@
 //! | connected | owner | allowed | the codes of each monitored interface |
 //! | connection ended | - | - | `gap`, then as "no connection" |
 //!
+//! A device signal whose name lookup fails (timeout, `AccessDenied`) is lost: it is counted with
+//! the events over the rate bound, and each window and the stop request write that count as one
+//! `gap` (lost > 0 only). Nothing is lost without a mark.
+//!
 //! An owner change of a source name gives `service_up` or `service_down` and forgets the device
 //! names of that source (NetworkManager numbers its devices again after a restart). A signal about
 //! an interface that is not a path of the run gives no event. A path added during the run (hot add)
@@ -65,21 +69,33 @@ pub(super) async fn managers_loop(ctx: Ctx) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Reads until the stop request. `open` connects; a failed open or an ended connection gets a new
-/// try after `retry`.
+/// Reads until the stop request, then writes the lost count of the open window. `open` connects; a
+/// failed open or an ended connection gets a new try after `retry`.
 async fn run<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
-    mut open: impl FnMut() -> Fut,
+    open: impl FnMut() -> Fut,
     ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
     mut emit: impl FnMut(ManagerEvent),
     mut stop: watch::Receiver<bool>,
     retry: Duration,
 ) {
     let mut st = State::default();
+    read_until_stop(open, ifaces, &mut emit, &mut stop, retry, &mut st).await;
+    st.drain(&mut emit);
+}
+
+async fn read_until_stop<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
+    mut open: impl FnMut() -> Fut,
+    ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
+    emit: &mut impl FnMut(ManagerEvent),
+    stop: &mut watch::Receiver<bool>,
+    retry: Duration,
+    st: &mut State,
+) {
     while !stop_wanted(&stop) {
-        match until_stop(&mut stop, open()).await {
+        match until_stop(stop, open()).await {
             None => return,
             Some(Ok(bus)) => {
-                if follow(bus, &ifaces, &mut emit, &mut st, &mut stop).await.is_none() {
+                if follow(bus, &ifaces, emit, st, stop).await.is_none() {
                     return;
                 }
                 info!("D-Bus connection ended, a new try in {} s", retry.as_secs());
@@ -88,12 +104,12 @@ async fn run<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
             Some(Err(e)) if !st.no_bus => {
                 info!("D-Bus system bus not read, retry every {} s: {e:#}", retry.as_secs());
                 let why = if cfg!(target_os = "linux") { ManagerNotSeen::NoBus } else { ManagerNotSeen::NotLinux };
-                SOURCES.iter().for_each(|(s, _)| st.not_seen(*s, why, &mut emit));
+                SOURCES.iter().for_each(|(s, _)| st.not_seen(*s, why, emit));
                 st.no_bus = true;
             }
             Some(Err(e)) => tracing::debug!("D-Bus system bus still not read: {e:#}"),
         }
-        if sleep_or_stop(&mut stop, retry).await {
+        if sleep_or_stop(stop, retry).await {
             return;
         }
     }
@@ -132,6 +148,26 @@ impl State {
         }
         if rate.take() {
             emit(ev);
+        }
+    }
+
+    /// Counts one event of `source` that the task could not store (a failed device name lookup). It
+    /// is in the same count as the events over the rate bound: one `gap` line.
+    fn lose(&mut self, source: ManagerSource, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
+        let rate = self.rate.entry(source).or_insert_with(|| Rate::new(now));
+        if let Some(lost) = rate.roll(now) {
+            emit(ManagerEvent { lost: Some(lost), ..ManagerEvent::new(source, ManagerChange::Gap) });
+        }
+        rate.lost += 1;
+    }
+
+    /// At the stop request: one `gap` for each source with a lost count over 0 (also in an open window).
+    fn drain(&mut self, emit: &mut impl FnMut(ManagerEvent)) {
+        for (source, rate) in &mut self.rate {
+            let lost = std::mem::take(&mut rate.lost);
+            if lost > 0 {
+                emit(ManagerEvent { lost: Some(lost), ..ManagerEvent::new(*source, ManagerChange::Gap) });
+            }
         }
     }
 
@@ -244,7 +280,11 @@ async fn handle<B: Bus>(
             }
         }
         Signal::Device { source, path, code } => {
-            let Some(name) = device_name(bus, source, path, st).await else { return };
+            let name = match device_name(bus, source, path, st).await {
+                Ok(Some(name)) => name,
+                Ok(None) => return,
+                Err(()) => return st.lose(source, now, emit),
+            };
             // Only a path of the run is stored (privacy: no other interface name).
             let Some(role) = ifaces().iter().find(|(n, _)| *n == name).map(|(_, r)| *r) else { return };
             let ev = ManagerEvent { iface: Some(name), role: Some(role), ..event(source, code) };
@@ -253,10 +293,11 @@ async fn handle<B: Bus>(
     }
 }
 
-/// The interface name of the device at `path`, from the names kept or from the source.
-async fn device_name<B: Bus>(bus: &B, source: ManagerSource, path: String, st: &mut State) -> Option<String> {
+/// The interface name of the device at `path`, from the names kept or from the source. Err: the
+/// lookup failed (not kept, the next signal asks again); the caller counts the event as lost.
+async fn device_name<B: Bus>(bus: &B, source: ManagerSource, path: String, st: &mut State) -> Result<Option<String>, ()> {
     if let Some(name) = st.names.get(&(source, path.clone())) {
-        return name.clone();
+        return Ok(name.clone());
     }
     match bus.device_name(source, &path).await {
         Ok(name) => {
@@ -264,11 +305,11 @@ async fn device_name<B: Bus>(bus: &B, source: ManagerSource, path: String, st: &
                 st.names.clear();
             }
             st.names.insert((source, path), name.clone());
-            name
+            Ok(name)
         }
         Err(e) => {
             tracing::debug!("D-Bus device name not read: {e:#}");
-            None
+            Err(())
         }
     }
 }
