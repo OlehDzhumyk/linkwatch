@@ -8,7 +8,7 @@ import { connect, loadStatus, syncRangeButtons, updateStaleState } from "./live.
 import { initMeasure, loadControl, loadPlan, openMeasureDialog, renderMeasure, renderMeasureCurrent, renderPlan } from "./measure.js";
 import { renderNow, renderNowIncidents, renderNowMeasure } from "./now.js";
 import { initEvidence, loadEvidence, refreshEvidence } from "./evidence.js";
-import { initStats, loadStats, refreshStats } from "./stats.js";
+import { initStats, refreshStats, startStats } from "./stats.js";
 import { loadLiveReport, loadReport, renderIncidentsForCurrentReport, renderPointsCompare, renderReport } from "./report.js";
 import { initSessions, refreshCompare, renderSessionList, setSessionDetailOpen } from "./sessions.js";
 import { focusPoint, initSiteControls, loadSessions, loadSite, refreshSelection, renderSite } from "./site.js";
@@ -315,7 +315,7 @@ function initControls() {
         renderSessionList();
         state.report = null;
         renderReport();
-        void Promise.all([loadMinutes(), loadEvents(), loadReport(), loadEvidence(), loadStats()]);
+        void Promise.all([loadMinutes(), loadEvents(), loadReport(), loadEvidence()]);
     });
     bus.addEventListener("focus-time", (ev) => {
         if (!(ev instanceof CustomEvent) || typeof ev.detail !== "string")
@@ -402,6 +402,7 @@ async function main() {
     void loadScan();
     void loadAudit().then(loadAdvice);
     void loadSessions().then(renderPointsCompare);
+    startStats();
     // The map colours come from the plan: load the site first, then the plan.
     void loadSite().then(loadPlan).then(() => { renderHeader(); renderPointsCompare(); renderNowMeasure(); });
     connect();

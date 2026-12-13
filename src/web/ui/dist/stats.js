@@ -7,7 +7,12 @@ import { byId, el } from "./dom.js";
 import { fmtDur, fmtTime, verdictLabel } from "./format.js";
 import { t, tDyn } from "./i18n.js";
 import { errorState } from "./ui.js";
+/** How often the panel asks again: the daily summaries change once a day, as slowly as the session list. */
+const STATS_REFRESH_MS = 300_000;
 let shown = null;
+/** The newest request. An older answer is dropped, so the last period choice wins. */
+let latest = 0;
+let loading = false;
 const pct = (v) => (v === null ? "–" : v.toFixed(2) + " %");
 /** Where an outage was: the measuring host for an observer incident, else the layer words. */
 function where(o) {
@@ -57,10 +62,20 @@ function render() {
         return;
     byId("stats-body").replaceChildren(...parts(shown).filter((x) => x !== null));
 }
-/** Loads the period of the select. */
+function loadingLine() {
+    return el("p", { class: "small muted", text: t("stats.loading") });
+}
+/** Loads the period of the select. The panel says "loading" until the answer of a new period. */
 export async function loadStats() {
     const period = byId("stats-period").value;
+    const mine = ++latest;
+    loading = true;
+    if (shown?.period !== period)
+        byId("stats-body").replaceChildren(loadingLine());
     const s = await fetchStats(period);
+    if (mine !== latest)
+        return;
+    loading = false;
     if (!s) {
         byId("stats-body").replaceChildren(errorState(t("stats.failed"), () => void loadStats()));
         return;
@@ -68,17 +83,25 @@ export async function loadStats() {
     shown = s;
     render();
 }
-/** The period select; the first load comes with the session list. */
+/** The period select. */
 export function initStats() {
     const sel = byId("stats-period");
     sel.replaceChildren(...["day", "week", "month", "all"].map((p) => el("option", { value: p, text: tDyn("stats.period." + p, p) })));
     sel.value = "week";
     sel.addEventListener("change", () => void loadStats());
 }
+/** The first load at page start (no session needed: the numbers are of all sessions), then every 5 minutes. */
+export function startStats() {
+    void loadStats();
+    setInterval(() => void loadStats(), STATS_REFRESH_MS);
+}
 /** Re-draws the panel (after a language change). */
 export function refreshStats() {
     const sel = byId("stats-period");
     for (const o of Array.from(sel.options))
         o.text = tDyn("stats.period." + o.value, o.value);
-    render();
+    if (shown)
+        render();
+    else if (loading)
+        byId("stats-body").replaceChildren(loadingLine());
 }

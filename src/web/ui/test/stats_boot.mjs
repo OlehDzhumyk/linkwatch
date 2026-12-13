@@ -143,16 +143,19 @@ export async function checkStatsBoot(ui, fail) {
   const realFetch = globalThis.fetch;
   try {
     await withIntervals(async () => {
-    if (typeof panel.startStats !== "function") {
-      fail("stats boot: stats.js has no startStats(): nothing loads the panel when the page opens");
-      return;
-    }
-    panel.initStats();
-    for (const check of [checkFirstLoad, checkLoadingLine, checkFailureAndRetry, checkLastChoiceWins, checkOneTimer]) {
-      await check(ui, panel, fail);
-    }
-    const main = await ui.readDist("main");
-    if (!/\bstartStats\(\)/.test(main)) fail("stats boot: main.js does not call startStats() in the boot sequence");
+      if (typeof panel.startStats !== "function") {
+        fail("stats boot: stats.js has no startStats(): nothing loads the panel when the page opens");
+        return;
+      }
+      const checks = [checkFirstLoad, checkLoadingLine, checkFailureAndRetry, checkLastChoiceWins, checkOneTimer];
+      for (const [i, check] of checks.entries()) {
+        // A fresh module for each check: what an earlier check showed is not in its first-load state.
+        const fresh = await ui.dist("stats", 100 + i);
+        fresh.initStats();
+        await check(ui, fresh, fail);
+      }
+      const main = await ui.readDist("main");
+      if (!/^\s*startStats\(\);/m.test(main)) fail("stats boot: main.js does not call startStats() in the boot sequence");
     });
   } finally {
     globalThis.fetch = realFetch;
