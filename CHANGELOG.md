@@ -4,6 +4,8 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
 ### Added
 
 - **`linkwatch check` has an `alerts` line (task 0520, part a):** `info` when `[alerts]` is off; `ok` with the host of `webhook_url` (never the path or the token) when on; `WARN` with a fix when `digest` is `weekly` or `monthly` while `enabled = false`, and when `enabled = true` has no valid `webhook_url`. EN and UK.

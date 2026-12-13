@@ -1,6 +1,6 @@
 [package]
 name = "lw-run"
-version = "1.0.0"
+version = "1.1.0"
 description = "linkwatch run service: live measurement (ticks, background tasks, session control)."
 edition.workspace = true
 license-file.workspace = true
