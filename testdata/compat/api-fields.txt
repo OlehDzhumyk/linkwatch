@@ -1483,3 +1483,18 @@ LevelResponse.escalation
 ReportResponse.episodes_total
 ReportResponse.network_episodes_total
 ReportIface.network_last_end
+EventKind(kind="public_addr") & PublicAddrEvent
+EventKind(kind="public_addr").kind
+PublicAddrClass
+PublicAddrClass = "cgnat"
+PublicAddrClass = "private"
+PublicAddrClass = "public"
+PublicAddrClass = "unknown"
+PublicAddrEvent
+PublicAddrEvent.class
+PublicAddrEvent.hash
+PublicAddrEvent.iface
+PublicAddrEvent.source
+PublicAddrSource
+PublicAddrSource = "other"
+PublicAddrSource = "stun"
