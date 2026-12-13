@@ -1,11 +1,13 @@
 //! Statistics view (task 0429, docs/design/canary-mark-and-stats.md §2.2 rule 3):
 //! `GET /api/stats?period=day|week|month|all&end=YYYY-MM-DD`, from the daily summaries of every
 //! session (`lw_session::stats`, the one aggregation). The read rule of the other report routes.
+//! A reader that is not the owner gets a MAC-form path name as its alias (task 0528).
 
-use super::{ApiError, ApiResult, blocking, json_body};
-use crate::AppState;
+use super::guest_view::aliased_json_for;
+use super::{ApiError, ApiResult, blocking};
 use crate::session::stats::{self, Period};
-use axum::extract::{Query, State};
+use crate::{AppState, Role};
+use axum::extract::{Extension, Query, State};
 use axum::http::StatusCode;
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -17,7 +19,7 @@ pub(super) struct StatsQuery {
 }
 
 /// `GET /api/stats`: `period` defaults to `week`, `end` to the last summary day.
-pub(super) async fn stats_get(State(st): State<AppState>, Query(q): Query<StatsQuery>) -> ApiResult {
+pub(super) async fn stats_get(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<StatsQuery>) -> ApiResult {
     let bad = |m: &str| ApiError(StatusCode::BAD_REQUEST, m.into());
     let period = match q.period.as_deref() {
         None => Period::Week,
@@ -34,5 +36,5 @@ pub(super) async fn stats_get(State(st): State<AppState>, Query(q): Query<StatsQ
         stats::stats(&all, period, end)
     })
     .await?;
-    Ok(json_body(&body))
+    Ok(aliased_json_for(&body, role))
 }
