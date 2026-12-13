@@ -88,6 +88,11 @@ Files you own: `crates/lw-sense/src/wifi/{scan_listen,mod}.rs`, `crates/lw-sense
   `scan_external`), its advice (turn off `bgscan`, lock the BSSID) and the Observer Trust reason.
   Today the existing `scan` suspect explains such an outage with the text of our own scan.
 - [ ] Attribution rows for scenarios 1-3 (external scan) at the analysis layer, with the surfaces above.
+- [ ] Item 2 (review i2 r1 f2): `own_trigger` stays set when `trigger_scan` fails (ENETDOWN), so an
+  external start within 2 s is marked ours. Only the label is wrong (`scan_active` is true anyway).
+  Clear the mark on a trigger error.
+- [ ] Item 2 (review i2 r1 f3): `docs/HOST-ISOLATION-SCENARIOS.md` signal table row of H6 still says
+  future; H6 text says done.
 - Part b: weak suspect `DriverResetSoft` (also: an AP disconnect in the 15 s after a soft sign
   contradicts it; a soft sign next to a `driver_reset` is the same reset), advice, surfaces.
 - [ ] Part b (r1 f2): the `rx_packets` going backwards rule fires on a 32-bit counter wrap (near 2^32, about 50 days at 1000 pps) and on a netdev re-creation (a second alert next to the `driver_reset` of `IfindexWatch`). Part b must ignore a back step near 2^32 (require a small new value, for example `b < a/2`) and skip it after an ifindex `driver_reset`. Also guard the carrier rule: no `WifiDisconnect` of any kind and no `LinkChange` down between the two polls.
