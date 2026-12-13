@@ -1,6 +1,6 @@
 //! Map & Plan tab: resolved site geometry and the measurement plan.
 
-use super::index::{IndexedSession, MIN_SESSION_S, index_sessions};
+use super::index::{IndexedSession, ListedNumbers, MIN_SESSION_S, index_sessions, report_numbers};
 use super::{ApiError, ApiResult, blocking, json_body};
 use crate::AppState;
 use crate::site::{BuildingView, Site};
@@ -8,7 +8,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 /// `GET /api/site`: resolved site geometry and the point of the running session.
@@ -90,10 +90,13 @@ struct PointAcc {
     last: Option<String>,
 }
 
-/// Plan progress from the session index. `current` is the running session (id, point).
+/// Plan progress from the session index. `current` is the running session (id, point). The
+/// availability of a session is the one of its report when the web has built one that is still
+/// current (`reports`, as the session list), else the one of `summary.json`.
 pub(crate) fn build_plan(
     site: Option<&Site>,
     sessions: &[Arc<IndexedSession>],
+    reports: &HashMap<String, ListedNumbers>,
     current: Option<(&str, Option<&str>)>,
     now: DateTime<Utc>,
 ) -> Vec<PlanItem> {
@@ -109,7 +112,8 @@ pub(crate) fn build_plan(
         let a = acc.entry(p).or_default();
         a.measured_s += d;
         a.sessions += 1;
-        if let Some(v) = s.availability_pct() {
+        let numbers = reports.get(&s.id).copied().unwrap_or_else(|| s.listed_numbers());
+        if let Some(v) = numbers.pct {
             a.avail.0 += v * d;
             a.avail.1 += d;
         }
@@ -179,7 +183,8 @@ pub(super) async fn plan(State(st): State<AppState>) -> ApiResult {
     let current_point = cur.as_ref().and_then(|c| c.1.clone());
     let items = blocking(&st, move || {
         let all = index_sessions(&data_dir, &cache);
-        build_plan(site.as_deref(), &all, cur.as_ref().map(|c| (c.0.as_str(), c.1.as_deref())), Utc::now())
+        let reports = report_numbers(&data_dir, &cache);
+        build_plan(site.as_deref(), &all, &reports, cur.as_ref().map(|c| (c.0.as_str(), c.1.as_deref())), Utc::now())
     })
     .await?;
     Ok(json_body(&PlanResponse { site: st.site.is_some(), current_point, min_session_s: MIN_SESSION_S, items }))

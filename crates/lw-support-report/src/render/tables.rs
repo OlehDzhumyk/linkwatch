@@ -4,7 +4,7 @@ use super::{cause_label, html_esc, md_cell};
 use crate::{SupportIncidentRow, SupportLang, SupportPack, SupportPointRow, i18n};
 use lw_core::analyze::coverage_msg;
 use lw_core::pack_rules::RowOrder;
-use lw_core::verdict::printed_dbm;
+use lw_core::verdict::printed_point_dbm;
 use std::fmt::Write;
 
 fn dash() -> String {
@@ -31,8 +31,8 @@ fn point_cells(p: &SupportPointRow, lang: SupportLang) -> PointCells {
         _ => dash(),
     };
     let wifi = match (p.signal_med, p.retry_rate_per_min) {
-        (Some(sig), Some(ret)) => format!("{} dBm ({ret:.0}{})", printed_dbm(sig), u.per_min),
-        (Some(sig), None) => format!("{} dBm", printed_dbm(sig)),
+        (Some(sig), Some(ret)) => format!("{} dBm ({ret:.0}{})", printed_point_dbm(sig), u.per_min),
+        (Some(sig), None) => format!("{} dBm", printed_point_dbm(sig)),
         _ => dash(),
     };
     let rf = match (p.distance_m, p.walls_crossed, p.obstacle_loss_db) {

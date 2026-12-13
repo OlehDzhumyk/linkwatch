@@ -130,6 +130,12 @@ pub struct SessionRow {
 }
 
 impl SessionRow {
+    /// The mark of a point that the comparison does not rank (`not_ranked`): the one text for the
+    /// Markdown of the comparison, the support pack and the web (message `m.cp_not_ranked`).
+    pub fn not_ranked_mark() -> Msg {
+        crate::msg!("cp_not_ranked", "not ranked")
+    }
+
     /// The one rule for [`SessionRow::measured`]: some interface has a tick with probes.
     pub fn measures(report: &Report) -> bool {
         report.ifaces.iter().any(IfaceReport::measured)
@@ -303,7 +309,7 @@ pub fn to_markdown(r: &CompareReport) -> String {
     );
     for x in &r.sessions {
         let known = |v: String| if x.measured { v } else { best_worst::NO_DATA.to_string() };
-        let mark = if x.not_ranked { " (not ranked)" } else { "" };
+        let mark = if x.not_ranked { format!(" ({})", SessionRow::not_ranked_mark().text) } else { String::new() };
         let _ = writeln!(
             s,
             "| {}{mark} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",

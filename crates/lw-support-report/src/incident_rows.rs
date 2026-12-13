@@ -112,11 +112,13 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
 /// beyond the router (line and upstream) and says how many of them the line times are.
 pub(super) fn isp_line_words(lang: SupportLang, stamps: &AskStamps, has_docsis: bool) -> (String, String, Vec<String>) {
     let line_n = stamps.line().map_or(0, AskEvidence::incidents);
-    (
-        i18n::ask_isp_line_sum(lang, stamps.line().is_some()).into(),
-        i18n::ask_isp_line_rat(lang, stamps.isp_incidents(), line_n, has_docsis, stamps.paths),
-        quoted(stamps.isp()),
-    )
+    let times = quoted(stamps.isp());
+    let mut rationale = i18n::ask_isp_line_rat(lang, stamps.isp_incidents(), line_n, has_docsis, stamps.paths);
+    // The line times are the quoted ones only when the rationale says "only the line outages".
+    if let Some(line) = stamps.line().filter(|_| line_n > 0 && line_n < stamps.isp_incidents()) {
+        rationale.extend(i18n::ask_times_cut(lang, times.len(), line.shown(usize::MAX).count()));
+    }
+    (i18n::ask_isp_line_sum(lang, stamps.line().is_some()).into(), rationale, times)
 }
 
 pub(super) fn fmt_utc(t: DateTime<Utc>) -> String {

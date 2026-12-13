@@ -204,6 +204,33 @@ fn evidence_outside_the_incidents_sets_or_guards_the_headline() {
     assert_eq!(headline(&r, None).code, "all_ok_clean");
 }
 
+/// Task 0263 item 1: router resets also replace the "healthy" sentences that name excluded
+/// incidents; a network incident still names its layer, and a host fault is still no network
+/// incident.
+#[test]
+fn router_resets_replace_every_healthy_sentence_but_no_layer() {
+    use crate::analyze::RouterReport;
+    let resets = Some(RouterReport { samples: 100, uptime_resets: 3, ..Default::default() });
+    let two = || vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)];
+    // (name, report, headline code without resets, headline code with resets)
+    let mut load = report(two(), vec![], 0, 0);
+    load.load_incidents = 2;
+    let mut single_load =
+        report(vec![iface(IfaceRole::Ethernet, None)], vec![ep(Verdict::SinglePath, 6, IncidentOrigin::Network, true)], 0, 0);
+    single_load.load_incidents = 1;
+    let rows = [
+        ("observer incidents only", report(two(), vec![], 0, 2), "all_ok_observer", "router_resets"),
+        ("speed-test drops only", load, "all_ok_load", "router_resets"),
+        ("one path, speed-test drops only", single_load, "single_load", "router_resets"),
+        ("a network incident names its layer", report(two(), vec![net_ep(Verdict::LineProblem, 30)], 1, 2), "line", "line"),
+    ];
+    for (name, mut r, plain, with_resets) in rows {
+        assert_eq!(headline(&r, None).code, plain, "{name}: without resets");
+        r.router = resets.clone();
+        assert_eq!(headline(&r, None).code, with_resets, "{name}: with resets");
+    }
+}
+
 #[test]
 fn a_single_path_names_speed_test_drops_and_a_held_cable_makes_its_failures_wifi() {
     // Only load-provoked drops on one path: never "clean".

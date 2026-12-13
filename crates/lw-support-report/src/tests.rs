@@ -24,6 +24,7 @@ mod no_data;
 mod observer;
 mod one_path_rows;
 mod pack_text;
+mod point_signal; // task 0373 f4
 mod uk_plural;
 mod wifi_only;
 
