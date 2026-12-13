@@ -6,15 +6,30 @@ use lw_core::verdict::text::Lang;
 use std::collections::HashSet;
 use std::path::Path;
 
-/// The pushes that the session already has (one key each, no language in it).
+/// The pushes that the session already has: one key each (no language in it). A condition tells the
+/// user once per session and edge, as the latch of the host monitor does inside one run. A restart
+/// of the service (upgrade, crash, reboot) starts a new monitor, so it reads the answer from the
+/// events of the session: they are on disk already and say what the user was told (task 0521).
+/// Only the keys of host alerts are here, so no network outage alert can be held back by it.
 #[derive(Debug, Default)]
 pub(super) struct Told(HashSet<String>);
 
 impl Told {
-    /// What the session in `dir` has told before this run.
+    /// What the session in `dir` told before this run; nothing for no session.
     pub(super) fn from_session(dir: Option<&Path>) -> Self {
-        let _ = (dir, Record::Heartbeat { uptime_s: 0.0 }, Stream::Events, store::read::iter);
-        Self::default()
+        let Some(dir) = dir else { return Self::default() };
+        let keys = store::read::iter(dir, Stream::Events)
+            .filter_map(|env| match env.rec {
+                Record::Event(ev) => push_of(&ev).map(|p| p.key()),
+                _ => None,
+            })
+            .collect();
+        Self(keys)
+    }
+
+    /// True the first time `key` is seen in the session.
+    fn first(&mut self, key: &str) -> bool {
+        self.0.insert(key.to_string())
     }
 }
 
@@ -145,8 +160,9 @@ fn push_of(ev: &EventKind) -> Option<Push<'_>> {
 }
 
 /// The pushes for the new `events` of the host loop, in the alert language `lang`.
-pub(super) fn pushes(events: &[EventKind], lang: Lang, _told: &mut Told) -> Vec<notify::AlertMsg> {
-    events.iter().filter_map(push_of).map(|p| p.message(lang)).collect()
+/// A push that the session told before is left out.
+pub(super) fn pushes(events: &[EventKind], lang: Lang, told: &mut Told) -> Vec<notify::AlertMsg> {
+    events.iter().filter_map(push_of).filter(|p| told.first(&p.key())).map(|p| p.message(lang)).collect()
 }
 
 #[cfg(test)]
