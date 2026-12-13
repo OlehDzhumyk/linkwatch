@@ -151,6 +151,16 @@ fn isp_line_only_line_times(lang: SupportLang, line_n: u32) -> String {
     }
 }
 
+/// The ask quotes `shown` of `total` times (the list stops at `MAX_QUOTED`): the count of
+/// outages in the rationale and the list say the same thing only with this note. `None` when the
+/// list is whole (task 0169 item 1).
+pub fn ask_times_cut(lang: SupportLang, shown: usize, total: usize) -> Option<String> {
+    (shown < total).then(|| match lang {
+        SupportLang::En => format!(" The list shows the newest {shown} of {total} times."),
+        SupportLang::Uk => format!(" Показано часів: {shown} з {total}, найновіші спочатку."),
+    })
+}
+
 pub fn ask_router_sum(lang: SupportLang) -> &'static str {
     match lang {
         SupportLang::En => "Inspect or replace router/gateway hardware or firmware (LAN stalls / reboots observed)",
