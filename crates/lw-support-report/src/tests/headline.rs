@@ -135,11 +135,28 @@ fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
     let mut resets = dual("t1", -55.0, vec![]);
     resets.report.router = Some(RouterReport { samples: 200, uptime_resets: 2, ..Default::default() });
 
-    for (sv, code) in [(rogue, "dhcp_server_changed"), (wifi_only, "wifi_weak"), (load_only, "all_ok_load"), (resets, "router_resets")] {
+    // Each row: the session, the code and the Ukrainian text (a literal: the pack function is not
+    // its own expectation, task 0263 item 7).
+    let uk_rows = [
+        (
+            rogue,
+            "dhcp_server_changed",
+            "Під час сеансу змінився DHCP-сервер локальної мережі — перевірте, чи немає іншого роутера або DHCP-сервера, перш ніж звинувачувати провайдера.",
+        ),
+        (wifi_only, "wifi_weak", "Кабель працював стабільно, а Wi-Fi обривався: слабкий сигнал (медіана -80 dBm)."),
+        (load_only, "all_ok_load", "Мережа працювала нормально (обривів під час нашого тесту швидкості виключено: 1)."),
+        (
+            resets,
+            "router_resets",
+            "Телеметрія роутера показує скидання WAN або лічильника часу роботи під час сеансу; жоден окремий обрив не вказує на роутер.",
+        ),
+    ];
+    for (sv, code, uk) in uk_rows {
         for lang in [SupportLang::En, SupportLang::Uk] {
             let (web, pack) = pack_and_web(std::slice::from_ref(&sv), lang);
             assert_eq!(web.code, code);
-            assert_eq!(pack.verdict_headline, i18n::headline_text(lang, &web), "{code} {lang:?}");
+            let want = if lang == SupportLang::En { web.text.as_str() } else { uk };
+            assert_eq!(pack.verdict_headline, want, "{code} {lang:?}");
         }
     }
 
