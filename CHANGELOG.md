@@ -4,6 +4,16 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **A `path_trace` event names why a trace ended (task 0516, review 0483 r1 f1):** the new optional field `error` holds the socket error code (for example `permission`), as `pmtu` does. A trace that ended on a socket error is no longer the same line as one that found no hops. Old sessions have no `error`.
+
+### Fixed
+
+- **The bundle copy of a `pmtu` or `path_trace` event keeps the socket error code (task 0516, review 0483 r1 f5b):** a redacted bundle said "no sizes" and not why. The code is a short fixed word, never an address or free text.
+- **A day file left by a clock step that stays is compressed later (task 0516, review 0497 r1 f2):** after a step of 2 days or more the left file stayed plain for the whole run. It is compressed when the step has lasted an hour. A short step still leaves it alone.
+- **A stall of the run loop gives one heartbeat, not two (task 0516, review 0497 r1 f3).**
+
 ## [1.1.0] - 2026-12-13
 
 ### Added
