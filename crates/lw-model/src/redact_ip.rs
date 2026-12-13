@@ -1,0 +1,133 @@
+//! IPv4 and IPv6 addresses in free text (task 0492).
+
+use std::net::{Ipv4Addr, Ipv6Addr};
+
+/// An IPv6 group has at most 4 hex digits; a longer word before a colon is a label.
+const MAX_GROUP_DIGITS: usize = 4;
+/// An address glued to a word (`xcafe::1`) has at least this many groups.
+const MIN_GLUED_GROUPS: usize = 2;
+/// A prefix length of IPv6 has 1 to 3 digits (`/56`, `/128`).
+const MAX_V6_PREFIX_DIGITS: usize = 3;
+
+/// An IPv4 address that was found: where it ends, the address, and whether `/n` follows.
+pub(crate) struct V4 {
+    pub(crate) end: usize,
+    pub(crate) ip: Ipv4Addr,
+    pub(crate) prefix: bool,
+}
+
+/// An IPv6 address that was found: where the address ends, where its zone (`%wlan0`) ends, the
+/// address, and whether `/n` follows.
+pub(crate) struct V6 {
+    pub(crate) addr_end: usize,
+    pub(crate) end: usize,
+    pub(crate) ip: Ipv6Addr,
+    pub(crate) prefix: bool,
+}
+
+/// The IPv4 address at `i`. It does not start inside a number or a hex word, nor after the dot of
+/// one (`v1.2.3.4.5`); a full stop after it ends the sentence (`at 10.0.0.1.`). A word after it
+/// does not hide it (`10.0.0.1.example`, `upstream:10.0.0.1`).
+pub(crate) fn v4_at(text: &str, i: usize) -> Option<V4> {
+    let b = text.as_bytes();
+    if !b[i].is_ascii_digit() {
+        return None;
+    }
+    let starts = match i.checked_sub(1).map(|p| b[p]) {
+        None => true,
+        Some(b'.') => i < 2 || !b[i - 2].is_ascii_alphanumeric(),
+        Some(c) => !c.is_ascii_hexdigit(),
+    };
+    if !starts {
+        return None;
+    }
+    let run = b[i..].iter().take_while(|c| c.is_ascii_digit() || **c == b'.').count();
+    let candidate = text[i..i + run].trim_end_matches('.');
+    let ip = parse_v4(candidate)?;
+    let end = i + candidate.len();
+    let prefix = b.get(end) == Some(&b'/') && b.get(end + 1).is_some_and(u8::is_ascii_digit);
+    Some(V4 { end, ip, prefix })
+}
+
+/// Four parts of 1 to 3 digits, each at most 255. A leading zero is allowed (`010`).
+fn parse_v4(s: &str) -> Option<Ipv4Addr> {
+    let mut octets = [0u8; 4];
+    let mut parts = s.split('.');
+    for o in &mut octets {
+        let p = parts.next().filter(|p| (1..=3).contains(&p.len()))?;
+        *o = p.parse().ok()?;
+    }
+    parts.next().is_none().then_some(Ipv4Addr::from(octets))
+}
+
+/// The IPv6 address at `i`. It does not start inside a hex word or an address. After a `:` it
+/// starts unless that colon is inside an address (`gateway:fe80::1` starts one; in
+/// `2001:4860:4860::8888` the tail `4860:4860::8888` is no address, task 0464).
+pub(crate) fn v6_at(text: &str, i: usize) -> Option<V6> {
+    let b = text.as_bytes();
+    if !(b[i].is_ascii_hexdigit() || b[i] == b':') {
+        return None;
+    }
+    let starts = match i.checked_sub(1).map(|p| b[p]) {
+        None | Some(b'.') => true,
+        Some(b':') => !colon_in_address(text, i - 1),
+        Some(c) => !c.is_ascii_hexdigit(),
+    };
+    if !starts {
+        return None;
+    }
+    let (ip, len) = parsed_at(text, i)?;
+    // Glued to a word, one group is code, not an address (`std::vector`, `io::Error`).
+    let glued = i.checked_sub(1).is_some_and(|p| b[p].is_ascii_alphanumeric());
+    if glued && text[i..i + len].split(':').filter(|g| !g.is_empty()).count() < MIN_GLUED_GROUPS {
+        return None;
+    }
+    let addr_end = i + len;
+    let end = addr_end + zone_len(&text[addr_end..]);
+    let digits = if b.get(end) == Some(&b'/') { b[end + 1..].iter().take_while(|c| c.is_ascii_digit()).count() } else { 0 };
+    Some(V6 { addr_end, end, ip, prefix: (1..=MAX_V6_PREFIX_DIGITS).contains(&digits) })
+}
+
+/// The `:` at `colon` is inside an address: the word before it is a group (1 to 4 hex digits) and
+/// the address read from that word reaches past the colon. An empty word, a non-ASCII word, a
+/// longer word or an invalid run is a label (`added:fe80::1`).
+fn colon_in_address(text: &str, colon: usize) -> bool {
+    let b = text.as_bytes();
+    let start = b[..colon].iter().rposition(|c| !c.is_ascii_alphanumeric()).map_or(0, |p| p + 1);
+    let group = &b[start..colon];
+    (1..=MAX_GROUP_DIGITS).contains(&group.len())
+        && group.iter().all(u8::is_ascii_hexdigit)
+        && parsed_at(text, start).is_some_and(|(_, len)| start + len > colon)
+}
+
+/// The longest address at `start`: the run of hex digits, colons and dots, without the full stops
+/// and colons at its end that belong to the sentence (`fe80::1: down`, `fe80::1.`).
+fn parsed_at(text: &str, start: usize) -> Option<(Ipv6Addr, usize)> {
+    let run = text.as_bytes()[start..].iter().take_while(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.')).count();
+    let mut candidate = &text[start..start + run];
+    loop {
+        // An address has a colon and a hex digit: `::` alone is punctuation, `1.2.3.4` is IPv4.
+        if candidate.contains(':')
+            && candidate.bytes().any(|c| c.is_ascii_hexdigit())
+            && let Ok(ip) = candidate.parse()
+        {
+            return Some((ip, candidate.len()));
+        }
+        candidate = candidate.strip_suffix([':', '.'])?;
+    }
+}
+
+/// `%wlan0` after an address (RFC 4007). A dot ends the zone, unless a letter or digit follows
+/// (`eth0.10`).
+fn zone_len(rest: &str) -> usize {
+    let Some(zone) = rest.strip_prefix('%') else { return 0 };
+    let b = zone.as_bytes();
+    let n = (0..b.len())
+        .take_while(|&i| {
+            b[i].is_ascii_alphanumeric()
+                || matches!(b[i], b'_' | b'-')
+                || (b[i] == b'.' && b.get(i + 1).is_some_and(u8::is_ascii_alphanumeric))
+        })
+        .count();
+    if n == 0 { 0 } else { 1 + n }
+}

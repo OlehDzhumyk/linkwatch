@@ -22,10 +22,12 @@ pub fn mac_form_prefix(name: &str) -> Option<&'static str> {
 /// `name` as it may leave the host: the alias of its kind for the MAC form, else as it is. Two
 /// MAC-form names of one kind get the same alias (no MAC part stays to keep them apart).
 pub fn iface_alias(name: &str) -> Cow<'_, str> {
-    match mac_form_prefix(name).and_then(|p| MAC_FORMS.iter().find(|(q, _)| *q == p)) {
-        Some((_, alias)) => Cow::Borrowed(alias),
-        None => Cow::Borrowed(name),
-    }
+    Cow::Borrowed(alias_of(name).unwrap_or(name))
+}
+
+/// The alias of `name` when it is made from a MAC.
+pub(crate) fn alias_of(name: &str) -> Option<&'static str> {
+    mac_form_prefix(name).and_then(|p| MAC_FORMS.iter().find(|(q, _)| *q == p)).map(|(_, alias)| *alias)
 }
 
 /// `text` with each MAC-form name in it replaced by its alias ([`iface_alias`]). A name is a

@@ -67,7 +67,7 @@ const IPV4: &[Row] = &[
     ("at 12:30:45 version 1.2.3.4 ch 36", [SAME, "at 12:30:45 version 198.51.100.1 ch 36", SAME, "at 12:30:45 version [hidden] ch 36"]),
     ("upstream:192.168.1.1 lost", [SAME, "upstream:192.0.2.1 lost", "upstream:<private address> lost", "upstream:[hidden] lost"]),
     ("a:192.168.1.1", [SAME, "a:192.0.2.1", "a:<private address>", "a:[hidden]"]),
-    ("dns:10.0.0.1:53 slow", [SAME, "dns:192.0.2.10:53 slow", "dns:<private address>:53 slow", "dns:[hidden]:53 slow"]),
+    ("dns:10.0.0.1:53 slow", [SAME, "dns:192.0.2.1:53 slow", "dns:<private address>:53 slow", "dns:[hidden]:53 slow"]),
     ("upstream:8.8.8.8 up", [SAME, "upstream:198.51.100.1 up", SAME, "upstream:[hidden] up"]),
     ("peer 224.0.0.1 lost", [SAME, "peer 198.51.100.1 lost", "peer <private address> lost", "peer [hidden] lost"]),
     ("peer 198.18.0.1 lost", [SAME, "peer 198.51.100.1 lost", "peer <private address> lost", "peer [hidden] lost"]),
@@ -82,7 +82,7 @@ const IPV4: &[Row] = &[
         "hop 203.0.113.1:53, range 10.0.0.1-10.0.0.9",
         [
             SAME,
-            "hop 198.51.100.1:53, range 192.0.2.10-192.0.2.10",
+            "hop 198.51.100.1:53, range 192.0.2.1-192.0.2.10",
             "hop <private address>:53, range <private address>-<private address>",
             "hop [hidden]:53, range [hidden]-[hidden]",
         ],
@@ -161,6 +161,8 @@ const IPV6: &[Row] = &[
     ("шлюз:fe80::1", [SAME, "шлюз:2001:db8::10", "шлюз:<private address>", "шлюз:[hidden]"]),
     ("gateway:2001:4860:4860::8888 up", [SAME, "gateway:2001:db8:1::10 up", SAME, "gateway:[hidden] up"]),
     ("time:12:30:45 hex dead:beef", [SAME, SAME, SAME, SAME]),
+    // Code glued to a word is no address: one group only (task 0492; the guest view hid `d::`).
+    ("err std::io::Error in Foo::bad", [SAME, SAME, SAME, SAME]),
     (
         "via fe80::1%wlo1 and 2001:db8::",
         [SAME, "via 2001:db8::10 and 2001:db8:1::10", "via <private address> and <private address>", "via [hidden]%wlo1 and [hidden]"],
