@@ -6,6 +6,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Added
 
+- **Daily-use guide and a full example config (task 0519):** `docs/INSTALL.md` has a section "Daily use" with numbered steps: ntfy `[alerts]`, how to see that a push arrives, the "Bad now" mark (web button and `linkwatch mark`), the Statistics panel (Sessions tab) and `[alerts] digest`. It says that a view-only guest cannot mark (the button is hidden and the API answers `403`, by design) and that today shows in Statistics only after its UTC day ends. README and `docs/FEATURES.md` name the mark, the Statistics view and the digest. `examples/linkwatch.toml` now has a commented line with a reason for `alerts.digest`, `evidence.level`, `storage.retention.bundle_share_pct`, `bundle_max_age_days` and `daily_max_age_days`. A new test in `lw-config` reads `testdata/compat/config-keys.txt` and fails when a listed key has no `key =` or `# key =` line in the example.
 - The Wi-Fi poll sees a Wi-Fi driver or firmware restart that keeps the interface: a new crash dump in `/sys/class/devcoredump` for the Wi-Fi device gives the `driver_reset` alert (detail `devcoredump`); weak signs (the carrier changed and the connection time went back with the same access point, or the received packet counter went back) give the new `driver_reset_soft` alert. The analyzer does not read `driver_reset_soft` yet. No new capability.
 ### Changed
 
