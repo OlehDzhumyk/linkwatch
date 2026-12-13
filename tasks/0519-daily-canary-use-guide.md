@@ -1,11 +1,11 @@
 ---
 id: 0519
 title: "Daily canary use: one guide section for alerts, Bad now, statistics and digest"
-status: todo
+status: done
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0519
 ---
 
 ## Why
@@ -20,20 +20,20 @@ CHANGELOG. Kind: docs, plus one test. Model: Sonnet.
 
 ## Done when
 
-- [ ] `docs/INSTALL.md` gets a section "Daily use" after step 7, with numbered steps: set up
+- [x] `docs/INSTALL.md` gets a section "Daily use" after step 7, with numbered steps: set up
       ntfy (`[alerts] enabled`, `webhook_url`, `lang`, `min_outage_s`), see a push arrive (the
       way of task 0520, or the restart push if 0520 is not merged), press "Bad now" or run
       `sudo linkwatch mark`, open the Statistics panel (Sessions tab), turn on `digest`.
-- [ ] The section says that a view-only guest cannot mark (design `canary-mark-and-stats.md` §1)
+- [x] The section says that a view-only guest cannot mark (design `canary-mark-and-stats.md` §1)
       and that today shows in the statistics only after the UTC day ends (until task 0522).
-- [ ] README "Feature Matrix" and `docs/FEATURES.md` name the mark, the Statistics view and the
+- [x] README "Feature Matrix" and `docs/FEATURES.md` name the mark, the Statistics view and the
       digest, each with one line.
-- [ ] `examples/linkwatch.toml` has a commented line with a reason for each key of
+- [x] `examples/linkwatch.toml` has a commented line with a reason for each key of
       `testdata/compat/config-keys.txt`.
-- [ ] A test in `crates/lw-config` reads `testdata/compat/config-keys.txt` and fails when a
+- [x] A test in `crates/lw-config` reads `testdata/compat/config-keys.txt` and fails when a
       key is not in `examples/linkwatch.toml` (as `key =` or `# key =`). It is red on master
       (`digest` and the other keys above are missing).
-- [ ] CHANGELOG `Unreleased`.
+- [x] CHANGELOG `Unreleased`.
 
 ## How to check
 
