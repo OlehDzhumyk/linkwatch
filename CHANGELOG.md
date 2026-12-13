@@ -4,6 +4,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Network manager codes from D-Bus (task 0426, collect only):** a new reader on the D-Bus system bus stores the NetworkManager device state changes (new state, old state, reason as numbers), the wpa_supplicant disconnect reason (IEEE 802.11 code), the iwd station state and the systemd-networkd operational state (fixed codes) of each path of the run, as the new event `manager` with the time in ms. It stores no D-Bus object path, connection name, SSID, MAC or address, and nothing about an interface that is not a path. A source that cannot be read gives one `not_seen` (`no_bus`, `not_running`, `permission`, `not_linux`) until it is read again; a start or stop of a manager gives `service_up` or `service_down`; more than 60 events of one source in 10 minutes give one `gap` with the lost count. It runs at every evidence level. The bus policy of wpa_supplicant and iwd allows only root and a group (`netdev` on Debian): with the standard unit they are `not_seen` `permission`. New dependency: `zbus` 6.6.0 (pure Rust). No analysis reads the event yet; the evidence bundle keeps only its kind.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added
