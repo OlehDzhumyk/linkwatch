@@ -22,6 +22,32 @@ fn no_pack_message_code_falls_back_to_english() {
     }
 }
 
+/// Task 0219 r3 f2: every host alert kind has a Ukrainian name in the incident context note
+/// (`c_host`); the pack never shows a raw code such as `ac_power_lost`.
+#[test]
+fn every_host_alert_kind_has_a_ukrainian_name_in_the_context_note() {
+    use lw_model::HostAlertKind::*;
+    let rows = [
+        (HighCpu, "високе навантаження процесора"),
+        (LowMemory, "мало пам'яті"),
+        (DriverReset, "скидання драйвера"),
+        (WifiPowerSave, "енергозбереження Wi-Fi"),
+        (Undervoltage, "низька напруга"),
+        (ThermalThrottle, "тепловий троттлінг"),
+        (ClockUnsynced, "годинник не синхронізовано"),
+        (AcPowerLost, "перехід на живлення від батареї"),
+        (AcPowerBack, "повернення живлення від мережі"),
+        (VpnUp, "VPN-тунель увімкнено"),
+        (VpnDown, "VPN-тунель вимкнено"),
+        (Other, "інше"),
+    ];
+    for (kind, name) in rows {
+        let m = lw_model::msg!("c_host", "{at} host alert ({alert}): {detail}", at = "10:00:00", alert = kind.as_str(), detail = "d");
+        let text = message(SupportLang::Uk, &m);
+        assert!(text.contains(&format!("({name})")), "{}: {text}", kind.as_str());
+    }
+}
+
 #[test]
 fn an_unknown_code_or_a_missing_argument_keeps_the_english_text() {
     let unknown = lw_model::msg!("f_not_there", "English {n}", n = 1);
