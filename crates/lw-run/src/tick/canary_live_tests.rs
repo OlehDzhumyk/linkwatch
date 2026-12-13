@@ -173,6 +173,24 @@ fn a_stall_counts_only_for_the_outage_it_touches() {
     assert_eq!(urgent(&after), vec![HEALTHY, HEALTHY], "a stall between two outages marks neither");
 }
 
+/// Task 0219 r3 f1: the host-state kinds of part a (`vpn_down`, `ac_power_back`, ...) are no canary
+/// fact: the outage alert of a healthy host stays "Canary healthy" (a tunnel that drops with the
+/// line must not hide the outage).
+#[test]
+fn a_vpn_or_power_alert_near_the_outage_leaves_the_canary_healthy() {
+    use StartReadiness::Go;
+    for kind in [HostAlertKind::VpnDown, HostAlertKind::VpnUp, HostAlertKind::AcPowerLost, HostAlertKind::AcPowerBack] {
+        let live = live(Some(Go), &[]);
+        live.update(|s| {
+            let alert = EventKind::host_alert(kind, "d", None);
+            s.events.push_back(Envelope { v: 1, run: "r".into(), seq: 1, ts: at(0), mono_ns: 0, rec: Record::Event(alert) });
+        });
+        let got = outage(&live);
+        assert_eq!(got.entries.iter().map(|e| e.canary.clone()).collect::<Vec<_>>(), vec![HEALTHY], "{}", kind.as_str());
+        assert_eq!(got.tick, HEALTHY, "{}: the Now view", kind.as_str());
+    }
+}
+
 /// Task 0481 f3 (0461 r1 f3): an NTP step back of 40 s during the outage. The newest events of the
 /// live state then have a time older than a driver reset of 10 s before the outage; the look
 /// still finds the reset, so the alert is not "Canary healthy".

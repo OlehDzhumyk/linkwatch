@@ -48,6 +48,40 @@ fn a_host_stall_or_a_near_host_alert_makes_it_not_network_caused() {
     assert_eq!(b.finish(t(0), t(30), &alert).unwrap().network_caused, Some(false), "an alert 10 s after the end is near");
 }
 
+/// Task 0219 r3 f1: `vpn_down` at the onset of an outage (a tunnel that dropped with the line) and
+/// `ac_power_back` near it are records only: the outage stays network-caused, the canary healthy.
+/// A driver reset at the same time still blames the host.
+#[test]
+fn the_host_state_alerts_of_part_a_do_not_change_network_caused() {
+    let live = Live::new();
+    live.update(|s| s.readiness = Some(StartReadiness::Go));
+    let env = |s: i64, alert: HostAlertKind| Envelope {
+        v: 1,
+        run: "r".into(),
+        seq: s as u64,
+        ts: t(s),
+        mono_ns: 0,
+        rec: Record::Event(EventKind::host_alert(alert, "d", None)),
+    };
+    for (alert, want) in [
+        (HostAlertKind::VpnDown, Some(true)),
+        (HostAlertKind::VpnUp, Some(true)),
+        (HostAlertKind::AcPowerLost, Some(true)),
+        (HostAlertKind::AcPowerBack, Some(true)),
+        (HostAlertKind::DriverReset, Some(false)),
+    ] {
+        live.update(|s| {
+            s.events.clear();
+            s.events.push_back(env(0, alert));
+        });
+        let mut b = BundleTask::default();
+        b.see(failing(Verdict::InternetProblem), ["wlo1".to_owned()]);
+        let tr = b.finish(t(0), t(30), &run_facts(&live)).unwrap();
+        assert_eq!(tr.network_caused, want, "{}", alert.as_str());
+        assert_eq!(tr.live.unwrap().canary.map(|c| c.healthy), Some(want == Some(true)), "{}", alert.as_str());
+    }
+}
+
 /// Task 0481 f6 (0461 r1 f6): the readiness comes from `LiveSnapshot::readiness`, the value that
 /// the tick reads too, not from the event ring (2000 events: a long session loses the event, and
 /// the bundle would say unknown while the alert of the same outage has a mark). Host alerts come

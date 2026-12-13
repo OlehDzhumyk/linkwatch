@@ -22,6 +22,30 @@ fn old_host_alert_json_still_parses() {
     assert!(!no_iface.contains("iface") && !no_iface.contains("cause"), "{no_iface}");
 }
 
+/// Task 0219 r3 f1: the four host-state kinds of part a are a record only; they must not change
+/// the canary health until part b. An unknown future kind stays a canary fact (as before).
+#[test]
+fn only_the_kinds_of_part_a_stay_out_of_the_canary_health() {
+    use HostAlertKind::*;
+    let rows = [
+        (HighCpu, true),
+        (LowMemory, true),
+        (DriverReset, true),
+        (WifiPowerSave, true),
+        (Undervoltage, true),
+        (ThermalThrottle, true),
+        (ClockUnsynced, true),
+        (Other, true),
+        (AcPowerLost, false),
+        (AcPowerBack, false),
+        (VpnUp, false),
+        (VpnDown, false),
+    ];
+    for (kind, want) in rows {
+        assert_eq!(kind.affects_canary(), want, "{}", kind.as_str());
+    }
+}
+
 /// Task 0334: the cause of a driver reset is an optional stored field, added only.
 #[test]
 fn host_alert_cause_round_trips_and_old_lines_read_as_before() {
