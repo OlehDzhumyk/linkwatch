@@ -1,7 +1,7 @@
 ---
 id: 0254
 title: R6f: review 6 subtraction (UK headline copy, duplicate ak check, stale text)
-status: todo
+status: dropped
 priority: p2
 size: s
 depends: 0249
@@ -33,3 +33,6 @@ Model: Sonnet. Kind: refactor (no golden change).
 `TARGET_VOLUME=lw-target-0254 scripts/ci.sh --docker`.
 Files you own: `crates/lw-support-report/src/i18n/**`, `crates/lw-support-report/src/lib.rs`, `crates/lw-support-report/src/redact/paths.rs`, `src/web/ui/src/api/**`, `scripts/verify-fast.sh`, `scripts/ci.sh`, `CHANGELOG.md`, `tasks/0254-*.md`.
 
+## Dropped
+
+Merged into 0295: both delete the UK headline copy. Item 1 and 2 are done (headline.rs is 20 lines; scripts/verify-fast.sh is gone); item 4 is in a released CHANGELOG section. Items 3 and 5 are boxes of 0295.

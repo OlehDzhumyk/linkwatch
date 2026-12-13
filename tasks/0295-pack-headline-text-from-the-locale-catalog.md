@@ -17,6 +17,8 @@ Opus review 7 (2026-12-06, range 640fa34..551be19), deletion item S1. `lw-suppor
 - [ ] The match arms and their mirror test are deleted; pack text is unchanged.
 - [ ] The inconclusive-count rule is in the core only.
 - [ ] Owned files: crates/lw-core/src/verdict/**, crates/lw-support-report/src/**, src/web/ui/src/**, src/web/ui/dist/**, CHANGELOG.md, tasks/0295-*.md
+- [ ] (from 0254, merged here) `crates/lw-support-report/src/pack_types.rs:115` and the generated `src/web/ui/src/api/SupportPack.ts:15` still say "an ISP hop that was never found": use words that match ADR 0009 (an unseen ISP hop is not the line).
+- [ ] (from 0254) `crates/lw-support-report/src/redact/paths.rs`: the `"bearer"` literal is written at lines 19, 134 and 310: one list.
 
 ## How to check
 

@@ -4,7 +4,7 @@ title: Q15: property test for the host-stall hold over late and on-time tick seq
 status: todo
 priority: p2
 size: s
-depends: 0169, 0365
+depends: 0365
 branch:
 ---
 
