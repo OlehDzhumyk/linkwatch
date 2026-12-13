@@ -4,7 +4,7 @@
 use super::guest_view::LiveCopies;
 use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
 use crate::agg::severity;
-use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, MINUTES_KEPT, MinuteBucket};
+use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, LiveSnapshot, MINUTES_KEPT, MinuteBucket, Sighting};
 use crate::model::daily_summary::DailyCanary;
 use crate::model::{Envelope, HostSample, LanSample, NetworkFingerprint, Record, RouterSample, ScanReport, SpeedResult, Stream, Verdict};
 use crate::session::Capped;
@@ -116,11 +116,16 @@ pub(crate) struct ScanResponse<'a> {
     pub scan: BTreeMap<&'a str, ScanEntry<'a>>,
 }
 
-/// One interface's last scan with the channel and network the interface uses now.
+/// One interface's networks of the last scans with the channel and network the interface uses
+/// now (task 0515).
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct ScanEntry<'a> {
+    /// The networks of the last scans, the newest values of each; `fresh` is the last scan's.
     pub report: &'a ScanReport,
+    /// One entry for each network of `report.bss`, in the same order: its age and whether the
+    /// last scan has it.
+    pub sightings: &'a [Sighting],
     pub our_channel: Option<u32>,
     pub our_freq_mhz: Option<u32>,
     pub our_bssid: Option<&'a str>,
@@ -255,19 +260,22 @@ pub(super) async fn speed(State(st): State<AppState>) -> Response {
         .read(|snap| json_body(&SpeedResponse { speed: snap.speed.iter().rev().map(|(t, result)| SpeedRow { t: *t, result }).collect() }))
 }
 
-/// Last scan per interface, with the channel the interface uses now.
-/// A guest gets no SSID or BSSID (task 0486 r2, `guest_view`).
+/// The networks of the last scans per interface, with the channel the interface uses now.
+/// A guest gets no SSID or BSSID (task 0486 r2, `guest_view`): the lists merge before they lose them.
 pub(super) async fn scan(State(st): State<AppState>, Extension(role): Extension<Role>) -> Response {
     st.live.read(|snap| {
-        let g = LiveCopies::of(snap, role);
-        let scan = snap
-            .last_scan
+        let merged = snap.merged_scans(Utc::now());
+        // The guest copy strips the merged lists, with the one rule of `guest_view`.
+        let lists = LiveSnapshot { last_scan: merged.iter().map(|(i, m)| (i.clone(), m.report.clone())).collect(), ..Default::default() };
+        let g = LiveCopies::of(&lists, role);
+        let scan = merged
             .iter()
-            .map(|(iface, report)| {
+            .map(|(iface, m)| {
                 let wifi = snap.ifaces.get(iface).and_then(|i| i.wifi.as_ref());
                 let ids = wifi.filter(|_| role.owner());
                 let entry = ScanEntry {
-                    report: g.scan.get(iface).unwrap_or(report),
+                    report: g.scan.get(iface).unwrap_or(&m.report),
+                    sightings: &m.sightings,
                     our_channel: wifi.and_then(|w| w.channel),
                     our_freq_mhz: wifi.and_then(|w| w.freq_mhz),
                     our_bssid: ids.and_then(|w| w.bssid.as_deref()),
