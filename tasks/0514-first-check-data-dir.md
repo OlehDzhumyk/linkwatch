@@ -1,7 +1,7 @@
 ---
 id: 0514
 title: On a clean install, the documented first check fails on data_dir before the first start
-status: todo
+status: done
 priority: p2
 size: xs
 depends:
@@ -20,8 +20,8 @@ for a step that is not wrong. Target: 1.0.1.
 
 ## Done when
 
-- [ ] On a clean install, the check that postinst prints gives no FAIL for data_dir (for example postinst makes `/var/lib/linkwatch` owned by linkwatch with mode 0750, or the check says the service makes it at the first start).
-- [ ] packaging/deb/maintainer.test.sh has a row for a clean install with no data dir.
+- [x] On a clean install, the check that postinst prints gives no FAIL for data_dir (for example postinst makes `/var/lib/linkwatch` owned by linkwatch with mode 0750, or the check says the service makes it at the first start).
+- [x] packaging/deb/maintainer.test.sh has a row for a clean install with no data dir.
 
 ## How to check
 
