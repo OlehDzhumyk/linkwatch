@@ -1,7 +1,8 @@
 //! Task 0527 (review 0518 r1 f1, f2): a guest reads a path named by its MAC (`wlx<MAC>`) under its
 //! alias, also as a key: in `/api/status`, `/api/minutes`, `/api/scan`, `/api/events`, the live
 //! feed and the maps of `summary.json`. The owner reads the name as it is. The table of the alias
-//! itself is `lw_model::mask_text`; these rows pin that every route uses it.
+//! itself is `lw_model::mask_text`; these rows pin that every route uses it. Task 0528 (review 0527
+//! r1 f1, f2, f3): also `/api/stats`, `/api/speed`, `?iface=` and the events of a session.
 
 use super::guest_tests::{cookie, get, guest, start_with};
 use super::test_util::{AUTH, json, meta_at};
@@ -202,4 +203,150 @@ async fn two_adapters_of_one_kind_keep_one_entry_under_the_shared_alias() {
     let (owner, seen) = both(addr, &gc, "/api/sessions/two/summary").await;
     assert_eq!(keys(&json(&owner)["transitions"]), ["wlo1", WLX, WLX2], "the owner view changed: {owner}");
     assert_eq!(json(&seen)["transitions"], j!({ ALIAS: 4, "wlo1": 2 }), "{seen}");
+}
+
+// ---------- task 0528 (review 0527 r1 f1, f2, f3): stats, speed, `?iface=`, session events ----------
+
+/// The paths in `v["paths"]`-like arrays: the `iface` field of each row, in order.
+fn ifaces_of(rows: &Value) -> Vec<&str> {
+    rows.as_array().map(|r| r.iter().filter_map(|x| x["iface"].as_str()).collect()).unwrap_or_default()
+}
+
+/// A stopped session `id` with the summaries of 2026-01-14 and 2026-01-15: the paths `WLX` and
+/// `wlo1` (more bad seconds on the second day, so the change against the day before has both) and
+/// one outage on `WLX`.
+fn stats_session(data_dir: &std::path::Path, id: &str) {
+    use crate::model::daily_summary::{DAILY_SCHEMA_VERSION, DailyBlame, DailyHour, DailyOutage, DailyPath, DailySummary, DailyTrust};
+    summary_session(data_dir, id, &j!({ "v": 1 }));
+    let path = |iface: &str, bad_s: f64| DailyPath {
+        iface: iface.into(),
+        measured_s: 86_400.0,
+        bad_s,
+        outages: 1,
+        longest_s: bad_s,
+        no_link_s: None,
+        no_result_s: None,
+        observer_s: None,
+    };
+    for (day, bad_s) in [("2026-01-14", 864.0), ("2026-01-15", 1728.0)] {
+        let day: chrono::NaiveDate = day.parse().unwrap();
+        let start = chrono::DateTime::from_naive_utc_and_offset(day.and_hms_opt(10, 0, 0).unwrap(), chrono::Utc);
+        let outage = DailyOutage {
+            start,
+            end: start + chrono::TimeDelta::seconds(bad_s as i64),
+            kind: "network".into(),
+            verdict: crate::model::Verdict::WifiProblem,
+            attribution: "network".into(),
+            confidence: "high".into(),
+            paths: vec![WLX.into()],
+            cut_at_start: false,
+            cut_at_end: false,
+            canary: None,
+            blinds: Vec::new(),
+        };
+        let s = DailySummary {
+            v: DAILY_SCHEMA_VERSION,
+            day,
+            session: id.into(),
+            generator: "test".into(),
+            complete: true,
+            paths: vec![path(WLX, bad_s), path("wlo1", 0.0)],
+            outages: vec![outage],
+            outages_more: 0,
+            blame: DailyBlame { network_s: bad_s, ..Default::default() },
+            worst_hours: vec![DailyHour { hour: 10, bad_s }],
+            trust: DailyTrust::default(),
+            monitor_gaps_s: 0,
+            readiness: None,
+        };
+        crate::session::daily::write(&data_dir.join(id), &s).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_guest_gets_the_alias_in_the_stats() {
+    let dir = tempfile::tempdir().unwrap();
+    stats_session(dir.path(), "dongle");
+    let (addr, _) = start_with(dir.path(), false, Live::new()).await;
+    let gc = cookie(&guest(addr, "guest-st01").await);
+    let (owner, seen) = both(addr, &gc, "/api/stats?period=day&end=2026-01-15").await;
+    assert_alias_for_guest("/api/stats", &owner, &seen);
+    let (o, v) = (json(&owner), json(&seen));
+    assert_eq!(ifaces_of(&o["paths"]), ["wlo1", WLX], "the owner view changed: {owner}");
+    assert_eq!(ifaces_of(&v["paths"]), ["wlo1", ALIAS], "StatsPath.iface: {seen}");
+    assert_eq!(ifaces_of(&v["change"]["paths"]), ["wlo1", ALIAS], "StatsPathChange.iface: {seen}");
+    assert_eq!(v["outages"][0]["paths"], j!([ALIAS]), "StatsOutage.paths: {seen}");
+}
+
+#[tokio::test]
+async fn a_guest_gets_the_alias_in_the_speed_results() {
+    let (_d, addr, live, gc) = server_with_wlx().await;
+    live.update(|s| {
+        for name in [WLX, "wlo1"] {
+            let r =
+                crate::model::SpeedResult { iface: name.into(), url: "http://speed.invalid/f".into(), bytes: 1000, ..Default::default() };
+            s.speed.push_back((chrono::Utc::now(), r));
+        }
+    });
+    let (owner, seen) = both(addr, &gc, "/api/speed").await;
+    assert_alias_for_guest("/api/speed", &owner, &seen);
+    let v = json(&seen);
+    let names: Vec<_> = v["speed"].as_array().unwrap().iter().filter_map(|r| r["result"]["iface"].as_str()).collect();
+    assert_eq!(names, ["wlo1", ALIAS], "{seen}");
+}
+
+/// The keys of `ifaces` in the answer of `target` for the reader with `auth`.
+async fn iface_keys(addr: SocketAddr, auth: &str, target: &str) -> Vec<String> {
+    let (c, body) = get(addr, target, auth).await;
+    assert_eq!(c, 200, "{target}: {body}");
+    keys(&json(&body)["ifaces"]).into_iter().map(String::from).collect()
+}
+
+#[tokio::test]
+async fn a_guest_filters_the_minutes_by_the_alias_and_a_raw_name_matches_nothing() {
+    let (_d, addr, _, gc) = server_with_wlx().await;
+    assert_eq!(iface_keys(addr, &gc, &format!("/api/minutes?iface={ALIAS}")).await, [ALIAS]);
+    assert_eq!(iface_keys(addr, &gc, "/api/minutes?iface=wlo1").await, ["wlo1"], "a plain name stays");
+    let raw = iface_keys(addr, &gc, &format!("/api/minutes?iface={WLX}")).await;
+    assert!(raw.is_empty(), "a guest must not match a raw MAC-form name (a yes/no oracle): {raw:?}");
+    // The owner reads the names as they are: the raw name works, the alias is no name.
+    assert_eq!(iface_keys(addr, AUTH, &format!("/api/minutes?iface={WLX}")).await, [WLX]);
+    assert!(iface_keys(addr, AUTH, &format!("/api/minutes?iface={ALIAS}")).await.is_empty());
+}
+
+/// A stopped session `id` whose newest day holds `lines` in the stream `stream`.
+fn stream_session(data_dir: &std::path::Path, id: &str, stream: crate::model::Stream, lines: &[Envelope]) {
+    summary_session(data_dir, id, &j!({ "v": 1 }));
+    let day = chrono::Utc::now().date_naive();
+    let text: String = lines.iter().map(|e| serde_json::to_string(e).unwrap() + "\n").collect();
+    std::fs::write(data_dir.join(id).join(crate::store::stream_file_name(stream, day)), text).unwrap();
+}
+
+fn record(seq: u64, rec: Record) -> Envelope {
+    Envelope { v: 1, run: "r".into(), seq, ts: chrono::Utc::now(), mono_ns: 0, rec }
+}
+
+#[tokio::test]
+async fn a_guest_filters_the_minutes_of_a_session_by_the_alias() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines: Vec<_> = [WLX, "wlo1"].iter().enumerate().map(|(i, n)| record(i as u64 + 1, Record::Sample(wlx_sample(n)))).collect();
+    stream_session(dir.path(), "dongle", crate::model::Stream::Samples, &lines);
+    let (addr, _) = start_with(dir.path(), false, Live::new()).await;
+    let gc = cookie(&guest(addr, "guest-mn01").await);
+    let by = |q: &str| format!("/api/minutes?session=dongle&{q}");
+    assert_eq!(iface_keys(addr, &gc, &by(&format!("iface={ALIAS}"))).await, [ALIAS]);
+    assert!(iface_keys(addr, &gc, &by(&format!("iface={WLX}"))).await.is_empty(), "a raw name matches nothing for a guest");
+    assert_eq!(iface_keys(addr, AUTH, &by(&format!("iface={WLX}"))).await, [WLX], "the owner view changed");
+}
+
+#[tokio::test]
+async fn a_guest_gets_the_alias_in_the_events_of_a_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let roam = EventKind::Roam { iface: WLX.into(), from_bssid: None, to_bssid: None, not_before: None };
+    stream_session(dir.path(), "dongle", crate::model::Stream::Events, &[record(1, Record::Event(roam))]);
+    let (addr, _) = start_with(dir.path(), false, Live::new()).await;
+    let gc = cookie(&guest(addr, "guest-ev01").await);
+    let (owner, seen) = both(addr, &gc, "/api/sessions/dongle/events").await;
+    assert_alias_for_guest("/api/sessions/dongle/events", &owner, &seen);
+    assert!(seen.contains("roam"), "the event stays: {seen}");
 }

@@ -2,7 +2,8 @@
 //! from session files. The SSE feed: `live_stream`.
 
 use super::guest_view::{LiveCopies, aliased_json_for};
-use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, json_body, session_dir};
+use super::iface_filter::IfaceFilter;
+use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, session_dir};
 use crate::agg::severity;
 use crate::live::{AlertEntry, EVENTS_KEPT, IfaceStatus, LAN_HISTORY_KEPT, LanPoint, LiveSnapshot, MINUTES_KEPT, MinuteBucket, Sighting};
 use crate::model::daily_summary::DailyCanary;
@@ -199,18 +200,18 @@ pub(super) async fn minutes(State(st): State<AppState>, Extension(role): Extensi
     let hours = q.hours.unwrap_or(24).clamp(1, MAX_HOURS);
     let keep = q.minutes.map(|m| m.clamp(5, MAX_HOURS * 60) as usize).unwrap_or(hours as usize * 60);
     let resp_hours = q.hours.unwrap_or_else(|| (keep as u32).div_ceil(60).max(1)).clamp(1, MAX_HOURS);
+    let filter = IfaceFilter::new(q.iface.clone(), role);
     let hist: CachedMinutes = match q.session {
         Some(id) => {
             let dir = session_dir(&st, &id)?;
-            let iface = q.iface.clone();
             let cache = st.history.clone();
             blocking(&st, move || {
                 // Re-reading JSONL is the expensive part; reuse the result while the files are unchanged.
-                let key = format!("{}|{:?}|{keep}|{}", dir.display(), iface, files_stamp(&dir));
+                let key = format!("{}|{filter}|{keep}|{}", dir.display(), files_stamp(&dir));
                 if let Some(hit) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
                     return hit;
                 }
-                let v = Arc::new(minutes_from_disk(&dir, iface.as_deref(), keep, MAX_SCAN_LINES));
+                let v = Arc::new(minutes_from_disk(&dir, &filter, keep, MAX_SCAN_LINES));
                 cache.lock().unwrap_or_else(|e| e.into_inner()).put(key, v.clone());
                 v
             })
@@ -223,7 +224,7 @@ pub(super) async fn minutes(State(st): State<AppState>, Extension(role): Extensi
                     ifaces: snap
                         .ifaces
                         .iter()
-                        .filter(|(name, _)| q.iface.as_ref().is_none_or(|i| i == *name))
+                        .filter(|(name, _)| filter.matches(name))
                         .map(|(name, i)| {
                             let skip = i.minutes.len().saturating_sub(keep);
                             (name.clone(), i.minutes.iter().skip(skip).cloned().collect())
@@ -258,9 +259,11 @@ pub(super) async fn events(State(st): State<AppState>, Extension(role): Extensio
 }
 
 /// Speed test results, newest first.
-pub(super) async fn speed(State(st): State<AppState>) -> Response {
-    st.live
-        .read(|snap| json_body(&SpeedResponse { speed: snap.speed.iter().rev().map(|(t, result)| SpeedRow { t: *t, result }).collect() }))
+/// A reader that is not the owner gets a MAC-form path name as its alias (task 0528).
+pub(super) async fn speed(State(st): State<AppState>, Extension(role): Extension<Role>) -> Response {
+    st.live.read(|snap| {
+        aliased_json_for(&SpeedResponse { speed: snap.speed.iter().rev().map(|(t, result)| SpeedRow { t: *t, result }).collect() }, role)
+    })
 }
 
 /// The networks of the last scans per interface, with the channel the interface uses now.
@@ -322,7 +325,7 @@ type MinuteMap = BTreeMap<String, BTreeMap<DateTime<Utc>, Acc>>;
 /// Downsamples a session's samples (and Wi-Fi / LAN records) into minute buckets + LAN points.
 /// Each stream is read from its newest `max_lines` lines; `cut_lines` of the result counts the
 /// older lines that were left out, `newer_lines` the lines of a newer format that were not read.
-pub(super) fn minutes_from_disk(dir: &Path, iface: Option<&str>, keep: usize, max_lines: usize) -> MinutesHistory {
+pub(super) fn minutes_from_disk(dir: &Path, filter: &IfaceFilter, keep: usize, max_lines: usize) -> MinutesHistory {
     // Anchor `since` to the session's newest day (not wall-clock now) so querying older
     // recorded sessions still returns their minute buckets.
     let newest_day = crate::store::list_stream_files(dir)
@@ -335,9 +338,9 @@ pub(super) fn minutes_from_disk(dir: &Path, iface: Option<&str>, keep: usize, ma
     let open = |stream| Capped::open(dir, stream, Some(max_lines), since);
     let mut map = MinuteMap::new();
     let mut samples = open(Stream::Samples);
-    fold_samples(&mut map, &mut samples, iface, keep);
+    fold_samples(&mut map, &mut samples, filter, keep);
     let mut wifi = open(Stream::Wifi);
-    fold_wifi(&mut map, &mut wifi, iface);
+    fold_wifi(&mut map, &mut wifi, filter);
     let mut host = open(Stream::Host);
     let mut lan = lan_points(&mut host);
     let cut_lines = samples.dropped() + wifi.dropped() + host.dropped();
@@ -356,10 +359,10 @@ pub(super) fn minutes_from_disk(dir: &Path, iface: Option<&str>, keep: usize, ma
     MinutesHistory { ifaces, lan, cut_lines, newer_lines }
 }
 
-fn fold_samples(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, iface: Option<&str>, keep: usize) {
+fn fold_samples(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, filter: &IfaceFilter, keep: usize) {
     for env in lines {
         let Record::Sample(s) = env.rec else { continue };
-        if iface.is_some_and(|i| i != s.iface) {
+        if !filter.matches(&s.iface) {
             continue;
         }
         let Some(a) = bucket(map, &s.iface, minute_of(env.ts), keep) else {
@@ -394,18 +397,18 @@ fn fold_samples(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, ifac
 }
 
 /// Adds the signal and the channel load of Wi-Fi records to the minutes that exist already.
-fn fold_wifi(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, iface: Option<&str>) {
+fn fold_wifi(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, filter: &IfaceFilter) {
     for env in lines {
         let t = minute_of(env.ts);
         match env.rec {
-            Record::Wifi(w) if iface.is_none_or(|i| i == w.iface) => {
+            Record::Wifi(w) if filter.matches(&w.iface) => {
                 if let Some(sig) = w.signal_avg_dbm.or(w.signal_dbm)
                     && let Some(a) = map.get_mut(&w.iface).and_then(|m| m.get_mut(&t))
                 {
                     a.b.signal_dbm = Some(a.b.signal_dbm.map_or(sig, |s| s.min(sig)));
                 }
             }
-            Record::ChannelLoad(c) if iface.is_none_or(|i| i == c.iface) => {
+            Record::ChannelLoad(c) if filter.matches(&c.iface) => {
                 if let Some(a) = map.get_mut(&c.iface).and_then(|m| m.get_mut(&t)) {
                     a.b.busy_pct = Some(a.b.busy_pct.map_or(c.busy_pct, |b| b.max(c.busy_pct)));
                 }

@@ -1,7 +1,7 @@
 ---
 id: 0528
 title: "Guest view: alias MAC-form interface names in /api/stats and /api/speed"
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0527
@@ -19,9 +19,9 @@ Review 0527 r1:
 
 ## Done when
 
-- [ ] A guest reads the alias (through `lw_model::alias_mac_names`, no new pattern) in `/api/stats` and `/api/speed`; the owner view does not change.
-- [ ] `/api/minutes?iface=<alias>` works for a guest; a raw MAC-form name from a guest matches nothing.
-- [ ] Guest route tests for `/api/stats`, `/api/speed`, `?iface=` and session events fail on the code of 0527 and pass with the fix.
+- [x] A guest reads the alias (through `lw_model::alias_mac_names`, no new pattern) in `/api/stats` and `/api/speed`; the owner view does not change.
+- [x] `/api/minutes?iface=<alias>` works for a guest; a raw MAC-form name from a guest matches nothing.
+- [x] Guest route tests for `/api/stats`, `/api/speed`, `?iface=` and session events fail on the code of 0527 and pass with the fix.
 
 ## How to check
 
