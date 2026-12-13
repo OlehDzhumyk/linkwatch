@@ -2,7 +2,9 @@
 # Table test of the web token file in the maintainer scripts (task 0440, docs/design/web-token.md §4,
 # §8): postinst `configure` with $2 empty makes the file once and keeps it; $2 set (upgrade,
 # reconfigure, install after remove) makes nothing; no run prints the secret; the postinst never
-# fails for the token; postrm purge deletes the file, remove keeps it.
+# fails for the token; postrm purge deletes the file, remove keeps it. Task 0514: postinst `configure`
+# makes the data dir /var/lib/linkwatch (linkwatch:linkwatch, 0750) when it is missing, and never
+# touches one that exists; postrm purge keeps it.
 #   sh packaging/deb/maintainer.test.sh [directory with postinst and postrm]   (default: this one)
 # Runs as any user, on Linux or macOS: system commands are stubs, files live under a temporary
 # root (LINKWATCH_TEST_ROOT). The mode 0640 and the group are the binary's work (its own tests).
@@ -19,6 +21,9 @@ for c in getent adduser useradd deluser userdel chgrp sysctl systemctl; do
   printf '#!/bin/sh\nexit 0\n' > "$work/bin/$c"
   chmod +x "$work/bin/$c"
 done
+# chown is a stub that logs its arguments (the test runs as any user); the mode is real.
+printf '#!/bin/sh\necho "$*" >> "%s/chown.log"\nexit 0\n' "$work" > "$work/bin/chown"
+chmod +x "$work/bin/chown"
 file=$work/root/etc/linkwatch/web-credentials.toml
 : > "$work/root/etc/linkwatch/linkwatch.toml"
 # The binary: `web token --new --yes --quiet` writes a new random secret. It also prints the
@@ -66,6 +71,38 @@ run postinst configure ""
 [ ! -e "$file" ] || bad "config token: a token file was made"
 if grep -q -- "--new" "$work/out"; then bad "config token: the output advises --new, which fails with a config token"; fi
 : > "$work/root/etc/linkwatch/linkwatch.toml"
+
+# Data dir (task 0514): the check that postinst prints runs as linkwatch before the first start, and
+# the unit makes the dir only at the first start. State table (dir x $2):
+#   missing, $2 empty  -> made, 0750, chown linkwatch:linkwatch (first install)
+#   missing, $2 set    -> made the same way (heals an install after remove)
+#   exists,  any $2    -> nothing: no chown, no chmod, the content stays
+data=$work/root/var/lib/linkwatch
+mode() { ls -ld "$1" 2>/dev/null | cut -c1-10; }
+good_bin
+for v in "" 1.0.0; do
+  rm -rf "$work/root/var"; : > "$work/chown.log"
+  run postinst configure "$v"
+  [ -d "$data" ] || bad "data dir missing, \$2='$v': postinst made no data dir"
+  [ "$(mode "$data")" = "drwxr-x---" ] || bad "data dir missing, \$2='$v': mode is $(mode "$data"), want drwxr-x---"
+  grep -qx "linkwatch:linkwatch $data" "$work/chown.log" || bad "data dir missing, \$2='$v': no chown linkwatch:linkwatch on the data dir"
+done
+for v in "" 1.0.0; do
+  mkdir -p "$data"; chmod 0755 "$data"; echo keep > "$data/session.jsonl"; : > "$work/chown.log"
+  run postinst configure "$v"
+  [ "$(cat "$data/session.jsonl" 2>/dev/null)" = keep ] || bad "data dir exists, \$2='$v': the content changed"
+  [ "$(mode "$data")" = "drwxr-xr-x" ] || bad "data dir exists, \$2='$v': the mode changed to $(mode "$data")"
+  ! grep -q "$data" "$work/chown.log" || bad "data dir exists, \$2='$v': chown touched it: $(cat "$work/chown.log")"
+done
+# Making the dir fails (the parent is a file): one line, the exit stays 0 (run checks the exit).
+rm -rf "$work/root/var"; mkdir "$work/root/var"; : > "$work/root/var/lib"
+run postinst configure ""
+grep -q "linkwatch: could not make /var/lib/linkwatch" "$work/out" || bad "data dir failure: no one-line message"
+rm -rf "$work/root/var"
+# postrm purge keeps the recorded data.
+mkdir -p "$data"; echo keep > "$data/session.jsonl"
+run postrm purge ""
+[ "$(cat "$data/session.jsonl" 2>/dev/null)" = keep ] || bad "postrm purge deleted the recorded data"
 
 good_bin
 run postinst configure ""
