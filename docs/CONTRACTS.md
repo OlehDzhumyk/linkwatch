@@ -68,6 +68,11 @@ is never counted as a kept line.
   `type`. Only `lw-store` `evidence/index.rs` writes the index; only `session::evidence` reads
   bundles for a surface, and a file of a higher `v` is skipped as "newer bundle format".
   `testdata/compat/evidence/` pins one v1 bundle and one v1 index: never write them again.
+  Retention (`crates/lw-store/src/retention/bundles.rs`) lists the bundles of a session from its
+  index. When the index does not read (broken, or a newer `v`), none of its bundles is listed, so
+  none is deleted, and their file bytes count in the retention total as `other_bytes` (review 0483
+  r1 f3): the budget may delete more day files to make room for files it cannot delete, and
+  `over_budget_bytes` stays high until the index reads again.
   Readers (task 0427 part b): the CLI, the web API and the support pack read through
   `session::evidence` (`EvidenceView`) only; the pack opens no bundle file. A pack carries only the
   bundles of the incidents it lists, and only those files are opened. Only the Owner role, the CLI
