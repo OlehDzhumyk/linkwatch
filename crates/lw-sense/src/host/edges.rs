@@ -20,6 +20,11 @@ fn changed(last: &mut Option<bool>, now: Option<bool>) -> Option<bool> {
 }
 
 impl Edges {
+    /// Forgets the last tunnel state: the next value is a first value and gives no alert.
+    pub(super) fn forget_tunnel(&mut self) {
+        self.tunnel_up = None;
+    }
+
     /// The alerts for the changes that `sample` shows.
     pub(super) fn update(&mut self, sample: &HostSample) -> Vec<EventKind> {
         let mut out = Vec::new();

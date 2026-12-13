@@ -6,7 +6,7 @@
 //! command port; never spawns subprocesses and never panics.
 
 use crate::model::{EventKind, HostAlertKind, HostSample};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 /// Stable pseudonymous host identifier (64-bit FNV-1a of `/etc/machine-id`).
@@ -304,6 +304,8 @@ pub struct HostMonitor {
     clock_latch: Latch,
     /// The power source and the VPN state of the sample before.
     edges: edges::Edges,
+    /// The interface names of the run at the sample before (task 0219 r3 f4).
+    monitored: BTreeSet<String>,
     /// Advisor risk codes the user accepted: their events are never emitted.
     accept: Vec<String>,
 }
@@ -317,6 +319,17 @@ impl HostMonitor {
     /// A monitor that stays silent about the advisor conditions in `accept` (`[advisor] accept`).
     pub fn with_accept(accept: Vec<String>) -> Self {
         Self { accept, ..Self::default() }
+    }
+
+    /// Notes the monitored names of this round. A name that joins or leaves the set (hot-add,
+    /// hot-remove) changes the tunnel state with no change of the network: the tunnel edge starts
+    /// again, so that round gives no `vpn_up` / `vpn_down`.
+    pub(crate) fn note_monitored(&mut self, monitored: &[String]) {
+        let now: BTreeSet<String> = monitored.iter().cloned().collect();
+        if now != self.monitored {
+            self.edges.forget_tunnel();
+            self.monitored = now;
+        }
     }
 
     fn accepted(&self, code: &str) -> bool {
@@ -350,6 +363,7 @@ impl HostMonitor {
         let temp_c = read_max_temp_c();
         let rpi_throttled = read_rpi_throttled();
         let clock_synced = Some(clock_synced());
+        self.note_monitored(monitored);
         let (power, vpn) = (crate::power::read(Path::new("/")), crate::tunnel::read(monitored));
         self.evaluate(HostSample {
             cpu_pct,

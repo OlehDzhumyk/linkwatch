@@ -180,6 +180,24 @@ fn vpn_alerts_come_on_a_change_only() {
     assert_eq!(names(&mut m, power_vpn(None, Some(false))), ["vpn_down"]);
 }
 
+/// Task 0219 r3 f4: a path joins or leaves the monitored set (hot-add, hot-remove) while its
+/// tunnel interface stays up. The tunnel state changes only because the rule now skips that name:
+/// no `vpn_down` / `vpn_up` for it. A real change of the tunnel with the same set still alerts.
+#[test]
+fn a_change_of_the_monitored_set_gives_no_vpn_alert_in_that_round() {
+    let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let mut m = HostMonitor::new();
+    m.note_monitored(&set(&["eth0"]));
+    assert!(names(&mut m, power_vpn(None, Some(true))).is_empty(), "the first sample");
+    m.note_monitored(&set(&["eth0", "wg0"]));
+    assert!(names(&mut m, power_vpn(None, Some(false))).is_empty(), "wg0 joined: it is a path now, not a VPN");
+    m.note_monitored(&set(&["wg0", "eth0"]));
+    assert!(names(&mut m, power_vpn(None, Some(false))).is_empty(), "the same set in another order");
+    m.note_monitored(&set(&["eth0"]));
+    assert!(names(&mut m, power_vpn(None, Some(true))).is_empty(), "wg0 left: it is a VPN again");
+    assert_eq!(names(&mut m, power_vpn(None, Some(false))), ["vpn_down"], "a real change with the same set");
+}
+
 #[test]
 fn a_sample_without_the_new_fields_gives_no_alert() {
     let mut m = HostMonitor::new();
