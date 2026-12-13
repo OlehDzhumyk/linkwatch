@@ -1,0 +1,93 @@
+---
+id: 0516
+title: "C1: cleanup batch after 1.0 (small follow-ups of reviews and closed tasks)"
+status: todo
+priority: p2
+size: m
+depends:
+branch:
+---
+
+## Why
+
+Small items that reviews and closed tasks left open. Source: `HANDOFF.md` section 2 (lines
+"Follow-ups for the cleanup batch" and "From the cleanup wave") and the boxes that W0 moved out of
+closed tasks (plan-after-1.0 section 3, 2026-12-13).
+
+This file has 39 work boxes, over 15. Before a brief, split it in C1a and C1b: C1a = the Rust boxes (lw-core,
+lw-store, lw-session, lw-run, lw-support-report, lw-web), C1b = docs, UI words, process files.
+Each box names its source. Each brief names the files of its boxes; the owned-files line is the upper bound. Boxes are grouped by crate, then docs, UI, process.
+
+The arch review items B f4, B f5 and C f9 ("cheap ones may join") are not here. The coordinator
+decides.
+
+A rule for every box: a behaviour change starts with a test that fails on master. A change of a
+golden file needs an explanation per entry and the `Golden-change` trailer.
+
+## Done when
+
+lw-core
+- [ ] 0373 f4: the pack status at -67 dBm (`DEGRADED_SIGNAL_DBM`, `crates/lw-support-report/src/points.rs`) prints a value that reads as degraded (for example -67.4). Use `verdict::printed_dbm` with the limit as an argument (`crates/lw-core/src/verdict/dbm.rs`), not a second rounding rule. It needs one export line in `crates/lw-core/src/verdict/mod.rs`. A row for it fails on master. Source: task 0373.
+- [ ] 0505 r1 (reviews/2026-12-10-0505-claude-opus-5-5.md): `measured()` is also written in `compare/rows.rs`, `compare/one_path.rs` and `pack_rules/wifi_only.rs`: one function.
+- [ ] 0403 r1 (reviews/2026-12-10-0403-claude-opus-5-5-r1.md): f2 the report `coverage_limits` field; and the `cp_not_ranked` string (`crates/lw-support-report/src/points.rs`, `locale_en.ts`, `locale_uk.ts`).
+- [ ] 0503 r1 (reviews/2026-12-10-0503-claude-opus-5-5.md): f1 `is_recovery` (`crates/lw-core/src/classify/debounce.rs`) also counts good with good from a mid-run Unknown (the ok/degraded line stays unknown). f2 the hold is up to 2 x `tcp_s`: cap it or document it. f3 a live wiring test with non-default `Intervals`.
+
+lw-model
+- [ ] 0498 r1 f2 (reviews/2026-12-10-0498-claude-opus-5-5.md): the repeater words are English only in `ev.detail`. They need the typed security note (arch review C f8). Done after 1.0: now.
+- [ ] 0483 r1 f1 and f5b (task 0483): the `path_trace` event gets the `error` code (`PathTrace`, `crates/lw-model/src/model/trace.rs:100`), as `Pmtu` has. The bundle copy of the `pmtu` event keeps `error` (`crates/lw-store/src/evidence/redact.rs`, the `Pmtu` arm). Spec `docs/design/path-trace.md` section 5.2 gets the `error` row. A new field does not compile until `crates/lw-store/src/compat_tests.rs`, `crates/lw-store/src/evidence/redact_tests.rs` and `crates/lw-web/src/guest_trace_tests.rs` set it.
+
+lw-store
+- [ ] 0497 r3 f1 (reviews/2026-12-10-0497-claude-opus-5-5-r3.md): state the `CLOSE_COMPRESS_WAIT` stop budget in the doc comment of `crates/lw-store/src/limits.rs` (line 8 at review time).
+- [ ] 0497 r3 f2 (same file): a test for the `claim_for_append` timeout path (`DroppedRecords`).
+- [ ] 0497 r1 (reviews/2026-12-10-0497-claude-opus-5-5.md): f2 a left day file stays plain after a forward step of 2 days or more; f3 one extra heartbeat after a stall; f4 a step of 1 day goes to the file of D+1. Worker notes: a `FAILURE-SCENARIOS.md` D-row for `fs_d07` (clock step); `crates/lw-store/src/retention/protect.rs`: a future `.gz` is never deleted by age (bounded, does not fill the disk): say so in a doc line; a negative `gap_s`.
+- [ ] 0483 r1 f2 (nit): the budget row of `crates/lw-store/src/retention/bundles_tests.rs` (line 211 at review time) can fail on `u2` (`budget(60)` and an `over` value). Make it fail when the rule is wrong.
+- [ ] 0483 r1 f3 (nit): an index that does not read: `docs/CONTRACTS.md` says that its bundle files count as `other_bytes`, or the code counts them as bundles.
+
+lw-session
+- [ ] b11 r3 (reviews/2026-12-10-b11-0484-0487-claude-opus-5-5-r3.md): "while the clock is new" is still in `crates/lw-session/src/kept.rs` (`Msg` `f_retention_age_waits_slow`). Its locale key (`locale_en.ts`, `locale_uk.ts`) and `lw-check` say "newly synced" everywhere.
+- [ ] b11 r3: `crates/lw-session/src/kept.rs` (lines 66-70 at review time) counts bundles by `RetentionDeletion.bundle`, not by the `bundle_*` rule names.
+- [ ] 0372 (mutant check): the row "r3 f3: router loss on heavy bursts" (`crates/lw-session/src/tests/own_traffic.rs:140`) fails when `window_loss = net loss only`. By count, the mutant drops only the merge gap (ticks 101..106), so 23 Degraded ticks per burst stay and `degraded_ticks == 0` fails. Run the mutant and show the red output. Do not commit the mutant.
+
+lw-run
+- [ ] 0502 r1 (reviews/2026-12-10-0502-claude-opus-5-5.md): f1 a live run past the 60 s bound starts 60 s late (keep `since` at the run start, or write a known limit). f2 the live `host_fault` ignores other failing paths (known limit D18, or pass "another path bad" into `RunFacts`).
+- [ ] 0500 r1 (reviews/2026-12-10-0500-claude-opus-5-5.md): f2 the hop-memory test needs an ICMP fake (the CI host has no ping permission). f3 keep the reason of an unmeasured IPv4 tick (a count field or one host event).
+- [ ] 0498 r2 (reviews/2026-12-10-0498-claude-opus-5-5-r2.md): f1 the Unknown arm of `crates/lw-run/src/target_watch.rs` (line 106 at review time) also needs the subnet compare (a gateway-less LAN to another gateway-less LAN gives a false high alert). f2 a Wi-Fi target with no SSID never checks a rogue DHCP gateway.
+- [ ] 0505 r1 (reviews/2026-12-10-0505-claude-opus-5-5.md): f1 a stall after a reset keeps the live run start (check this against the report). f2 a 5 s start row. f3 a `Paths::new` wiring test. f4 a comment in `crates/lw-run/src/tick/stall_oracle`.
+- [ ] 0483 r1 f4 (nit): a doc line on `TRACE_DROPPED` (`crates/lw-run/src/trace_task.rs:17`): drops of the last 10 s go into the next session.
+
+lw-support-report
+- [ ] 0169 item 1 (second half): the count `line_n` and the time list of the ask text say the same thing (the list stops at 5 rows: "only the 8 outage(s)" must not show 5 times). `crates/lw-support-report/src/i18n/ask.rs`, `incident_rows.rs`. The Ukrainian plural is done (`uk_plural`).
+- [ ] 0263 items 1, 5, 7 (Rust; task 0263 and the 0217 review): 1 router resets do not replace `all_ok_observer` and `all_ok_load`; 5 readiness and asks say "DHCP server" for a gateway-only change; 7 one test assertion compares `headline_text` with itself, and the three new UK texts have no drift test. Re-check each against the code first: 0504 changed the pack headlines. Fix with a test, or write why it stays. Items 3, 4 and 8 are gone.
+
+lw-web and UI
+- [ ] 0494 r1 f1 (reviews/2026-12-10-0494-claude-opus-5-5.md): a test that the sign-in paths answer the same for the owner, a guest and a stale cookie.
+- [ ] 0501 r1 f1 (reviews/2026-12-10-0501-claude-opus-5-5.md): the per-IP share counts an IPv6 address by its /64.
+- [ ] b11 r3 f2: `src/web/ui/src/events.ts` (line 70 at review time) also counts `bundle_age` and `bundle_share` rows without the `bundle` field as bundles (events of lab dev builds).
+- [ ] 0506 r1 f3 (reviews/2026-12-10-0506-claude-opus-5-5.md): the UI hides `gap_s` 0.
+- [ ] 0263 items 2 and 6 (UI): 2 a live security event does not reload the report headline; 6 the header pill says "All OK" above an amber evidence hero. Re-check first: `src/web/ui/src/now.ts` changed since. Fix with a UI test, or write why it stays.
+- [ ] 0261 Follow-ups: the site plan (`crates/lw-web/src/api/site.rs`, `/api/plan`) reads session summaries for the availability. Give it the report number through `index::report_numbers` too. Check first that it is still true.
+
+Docs
+- [ ] 0494 r1 f2 and f3: `docs/design/web-token.md` (line 158 at review time) wording; `docs/INSTALL.md` (line 350) and `docs/LIMITS.md`: the cookie rule and the unbounded many-address peer.
+- [ ] 0499 LIMITS rows (report-0499.md, section "## LIMITS", in the coordinator handover folder): `MAX_CONNECTIONS` 64, `HEADER_READ_TIMEOUT` 10 s, `LimitNOFILE` 4096.
+- [ ] 0501 LIMITS row (report-0501.md, section "## LIMITS line"): per-address share 32 of 64, body timeout 10 s, no response write timeout. And the `docs/INSTALL.md` /64 share sentence.
+- [ ] 0496 (reviews/2026-12-10-0496-claude-opus-5-5.md): `docs/INCIDENT-ATTRIBUTION.md` rows for suspend and overlap, the threshold table, and the `a_suspend` locale text.
+- [ ] 0502 r1 f3, f4, f5: `docs/INCIDENT-ATTRIBUTION.md` row "at most 60 s" (line 72 at review time) and a `DRIVER_RESET_RECOVER_MAX_S` row in the threshold table; the 5 s tick rows 60 s and 65 s; a blank line before "Count" in `docs/ANALYSIS-MAP.md`. Also the synthetic-three-paths line incident row.
+- [ ] 0506 r1 f1 and f2: a doc line for the link-local (fe80) share; a doc line for a Wi-Fi target with no SSID.
+- [ ] 0185 item 2: `docs/adr/0007-cargo-workspace-enforces-layers.md` (the W4 bullet): the sentence "`compare` takes `SessionResult` values" belongs to the W3 bullet, not to W4.
+
+Golden files
+- [ ] The golden snapshots `local-k-a` and `local-k-b` are stale on master (coverage keys). Refresh them. Each entry of the diff needs an explanation and the `Golden-change` trailer. Local fixtures never reach the CI host: run `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`. Source: HANDOFF.md "refresh after rc.1". The owner may want to see the diff.
+
+Process and scripts
+- [ ] 0366: the header of `scripts/verify-changed.sh` states one checkout per target volume: its cleanup removes `wt/*` folders that the worktree list of this checkout does not show (arch review 9 f5, 2026-12-07).
+- [ ] 0290: `effort: high` in `.claude/agents/architecture-reviewer.md` and `.claude/agents/quality-reviewer.md` (the two Opus reviewers); `effort: medium` in `.claude/agents/golden-diff-explainer.md`.
+- [ ] 0183: `.claude/hooks/format-rs.sh` reads the edition with a python walk over `Cargo.toml`. Try one line `edition = "2024"` in `rustfmt.toml` instead (rustfmt reads it). `cargo fmt --check` stays green; the format-hook rows of `.claude/hooks/guard.test.sh` stay green (change only the row for the Cargo walk). Note: `guard.test.sh` now tests only `format-rs.sh`; consider a name that says so.
+- [ ] 0302 and 0292: ask the ak orchestrator to confirm three `ak merge` gates (an empty branch, a deleted root test file, a raised baseline), and these cases. `ak merge --finish` runs `scripts/ci.sh --host-checks` before the container (`merge.ci_remote_command` in the owner's agent-kit project file); a 501-line file fails it (review 0327 r1 f1). `ak merge --finish` keeps the worktree of a branch whose tip equals a merged tip under another name (a reviewer branch) and of a merged-then-reverted branch (0289 Follow-ups). A disabled test module is caught (0292). A gap goes into `.git/ak-feedback.md`, one line each.
+- [ ] Owned files: crates/lw-core/**, crates/lw-model/**, crates/lw-store/**, crates/lw-session/**, crates/lw-run/**, crates/lw-support-report/**, crates/lw-web/**, src/web/ui/**, docs/**, scripts/verify-changed.sh, .claude/agents/**, .claude/hooks/**, testdata/golden/**, CHANGELOG.md, tasks/0516-*.md
+
+## How to check
+
+Per box: the test that failed on master now passes. Docs boxes: the quoted file shows the line.
+Full CI on the CI host. A golden diff: `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`, and
+the `golden-diff-explainer` agent before the merge. CHANGELOG `Unreleased` has one line per user-visible change.

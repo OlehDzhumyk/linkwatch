@@ -1,7 +1,7 @@
 ---
 id: 0261
 title: R6: the session list and the report still differ for host incidents, restarted sessions and paths with no link (after 0192)
-status: doing
+status: done
 priority: p2
 size: m
 depends: 0192
@@ -35,12 +35,14 @@ Model: Sonnet. Kind: behaviour change.
 - [x] Item 3: the web report skips paths with 0 ticks, as the support pack does; a UI test fails on master.
 - [x] Items 1 and 2: the owner's rule is written in a doc line, and a test per case compares the two surfaces.
 - [x] One function holds the availability rule; `lw-run` calls it.
-- [ ] From 0319 (architecture review of 0300, RELEASE-1.0 A5): the JSON API, the Markdown and the
+- [x] From 0319 (architecture review of 0300, RELEASE-1.0 A5): the JSON API, the Markdown and the
       web report rows of a one-path layer episode (`Episode::is_one_path_layer`) show the router
       caveat (`Episode::one_path` is `#[serde(skip)]` today); `compare::one_path::reconcile` gives
       the same cause in the web and CLI report as in the support pack, or the difference is listed
       in R4 (0313). A behaviour change: Golden-change trailer if a snapshot changes.
-- [ ] Owned files: src/web/ui/src/**, src/web/ui/dist/**, crates/lw-run/src/summary.rs, crates/lw-run/src/summary/**, crates/lw-core/src/analyze/**, crates/lw-core/src/compare/**, crates/lw-web/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0261-*.md
+      Evidence (2026-12-13): Markdown and pack rows: Decisions above; web report: `ReportEpisode.one_path_layer` and tests/report_paths.mjs (w87); reconcile: test module `one_path_rows` (crates/lw-core/src/analyze/tests/one_path_rows.rs and crates/lw-support-report/src/tests/one_path_rows.rs); the difference is listed in R4: docs/LIMITS.md:13.
+- [x] Owned files: src/web/ui/src/**, src/web/ui/dist/**, crates/lw-run/src/summary.rs, crates/lw-run/src/summary/**, crates/lw-core/src/analyze/**, crates/lw-core/src/compare/**, crates/lw-web/src/**, crates/lw-support-report/src/**, testdata/golden/**, CHANGELOG.md, tasks/0261-*.md
+      Evidence (2026-12-13): a file list, not a check.
 
 ## Decisions
 

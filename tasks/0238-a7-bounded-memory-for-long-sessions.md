@@ -25,6 +25,10 @@ Model: Opus. Kind: preparation (decided by the coordinator for the owner, 2026-1
 ## Done when
 
 - [ ] A perf test with a 60-day synthetic session shows bounded memory; ROADMAP §9 has the number. Golden diff, if any, explained per entry.
+- [ ] (from 0129, merged here) RTT data uses histograms (bounded aggregates), not per-tick vectors.
+- [ ] (from 0129) Memory for a 7-day session does not grow with ticks.
+- [ ] (from 0129) Medians stay within a stated error; a golden diff is explained entry by entry (ADR 0003).
+- [ ] (from 0326 round 3) Phase B of `sixty_day_continuous_session_window_memory` (crates/lw-session/src/analysis_tests/perf_tests.rs:441) compares VmHWM, a high-water mark: after the first open sets the peak, a later open shows only the rise above it (docs/ROADMAP.md §9, 45851827: 2 048 kB for 1.63 M and 1.48 M window lines). Sample RSS per open, or open each window in a fresh process, so the ratio shows the window cost.
 
 ## How to check
 

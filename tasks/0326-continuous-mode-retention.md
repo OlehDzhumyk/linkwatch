@@ -1,7 +1,7 @@
 ---
 id: 0326
 title: Continuous mode: old session data is deleted by age or by a storage budget
-status: doing
+status: done
 priority: p1
 size: m
 depends:
@@ -32,14 +32,21 @@ Model: Opus (design choice, data loss risk). Kind: feature, 1.0 scope (owner O3)
 
 ## Done when
 
-- [ ] An ADR fixes the retention rule and the config keys.
-- [ ] Tests: age, budget, never the current day, no retention = no deletion; a long synthetic
+- [x] An ADR fixes the retention rule and the config keys.
+      Evidence (2026-12-13): docs/adr/0013-continuous-mode-retention-and-daily-summaries.md (29730534).
+- [x] Tests: age, budget, never the current day, no retention = no deletion; a long synthetic
       session keeps memory under the stated bound.
-- [ ] The report names the start of the kept data; CHANGELOG; R4 list updated.
-- [ ] (design 0417, 2026-12-08) Daily summaries (availability, outages, blame, worst hours per day) are written and outlive the day files, so the statistics view (0429) covers months; the ADR fixes their format (additive).
-- [ ] (design 0417 section 4.1) `crates/lw-config/src/config.rs` is append-only while wave A runs (0420 adds a key): add keys at the end, move no line.
-- [ ] (design 0417) The ADR also fixes the evidence bundle budget and retention (0427): bundles count in the budget and outlive day files.
-- [ ] Owned files: crates/lw-store/src/**, crates/lw-config/src/**, crates/lw-session/src/**, docs/adr/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0326-*.md
+      Evidence (2026-12-13): crates/lw-store/src/retention/plan_tests.rs (`the_plan_table`) and pass_tests.rs; memory bound: `sixty_day_continuous_session_window_memory`, crates/lw-session/src/analysis_tests/perf_tests.rs:441 (ignored perf test, 96 MB bound).
+- [x] The report names the start of the kept data; CHANGELOG; R4 list updated.
+      Evidence (2026-12-13): CHANGELOG.md `Unreleased` (kept-data start, line 121 onward); docs/LIMITS.md:18 (R4 row); `f_data_kept_from` in crates/lw-session/src/kept.rs; docs/ROADMAP.md:18 (memory).
+- [x] (design 0417, 2026-12-08) Daily summaries (availability, outages, blame, worst hours per day) are written and outlive the day files, so the statistics view (0429) covers months; the ADR fixes their format (additive).
+      Evidence (2026-12-13): crates/lw-model/src/daily_summary.rs, crates/lw-session/src/daily.rs, crates/lw-run/src/daily_task.rs (2217a928); ADR 0013 D6.
+- [x] (design 0417 section 4.1) `crates/lw-config/src/config.rs` is append-only while wave A runs (0420 adds a key): add keys at the end, move no line.
+      Evidence (2026-12-13): no 0326 commit touches crates/lw-config/src/config.rs (`git log --grep=0326` on that file is empty); the keys are in crates/lw-model/src/retention_cfg.rs.
+- [x] (design 0417) The ADR also fixes the evidence bundle budget and retention (0427): bundles count in the budget and outlive day files.
+      Evidence (2026-12-13): docs/adr/0013-continuous-mode-retention-and-daily-summaries.md:58 (`bundle_share_pct`); crates/lw-store/src/retention/bundles.rs and bundles_tests.rs.
+- [x] Owned files: crates/lw-store/src/**, crates/lw-config/src/**, crates/lw-session/src/**, docs/adr/**, docs/CONTRACTS.md, CHANGELOG.md, tasks/0326-*.md
+      Evidence (2026-12-13): a file list, not a check.
 
 ## How to check
 
@@ -194,7 +201,8 @@ Round 2d: bundle rules. Size s. After 0427 merges (needs its index and `read` ma
   (`retention/bundles_tests.rs`, `pass_tests.rs` `bundles_go_by_age_and_the_index_stays_as_it_is`; branch t3/w95-b8).
 
 Round 3 open items (coordinator 2026-12-09):
-- [ ] Phase B of `sixty_day_continuous_session_window_memory` compares VmHWM, a high-water mark:
+- [x] Phase B of `sixty_day_continuous_session_window_memory` compares VmHWM, a high-water mark:
+      Evidence (2026-12-13): not done; moved to task 0238 (W0, 2026-12-13), the task for bounded memory.
   after the first open sets the peak, a later open shows only the rise above it (ROADMAP §9,
   45851827: 2 048 kB for 1.63 M and 1.48 M window lines). Sample RSS per open, or open each
   window in a fresh process, so the ratio shows the window cost.

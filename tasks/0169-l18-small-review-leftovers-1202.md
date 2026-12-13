@@ -1,7 +1,7 @@
 ---
 id: 0169
 title: L18: small leftovers of the review of 6e80c0b..bc05c78
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 
@@ -31,3 +31,7 @@ Model: Sonnet. Kind: behaviour change for items 1-2 (golden diff explained per e
 ## How to check
 
 `TARGET_VOLUME=lw-target-0169 scripts/ci.sh --docker` passes.
+
+## Dropped
+
+Item 1: uk_plural in crates/lw-support-report/src/i18n/ask.rs (the line_n count check moved to task 0516, C1). Item 2: STALL_CLEAR_ON_TIME_TICKS (crates/lw-core/src/classify/limits.rs:82) and crates/lw-run/src/tick/verdict_track_props.rs (0365). Item 3: counted_episodes is in lw-core pack_rules.
