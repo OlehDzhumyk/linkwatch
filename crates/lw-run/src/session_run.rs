@@ -333,6 +333,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     if cfg.alerts.enabled && cfg.alerts.digest != config::AlertDigest::Off {
         tasks.spawn(supervise("digest", ctx.clone(), crate::digest_task::digest_loop)); // task 0429: opt-in
     }
+    crate::public_addr_task::spawn(ctx, tasks); // task 0225: opt-in (`targets.stun`)
 }
 
 /// The journal task runs only at a level that reads the journal (task 0431: `diagnose`).
