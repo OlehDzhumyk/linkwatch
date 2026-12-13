@@ -225,18 +225,84 @@ pub(crate) fn scrub_text(s: &str) -> Cow<'_, str> {
 }
 
 /// [`scrub_text`] on every string of `v`. An object key that is an address goes with its value
-/// (`dns_servers` of a report is keyed by the server address).
+/// (`dns_servers` of a report is keyed by the server address). A key made from a MAC-form interface
+/// name stays under its alias ([`alias_names`]): a `summary.json` map is keyed by the path
+/// (review 0518 r1 f1). A key that holds more private data than that goes with its value.
 pub(crate) fn scrub_value(v: &mut serde_json::Value) {
     use serde_json::Value;
     match v {
         Value::String(s) => scrub_in_place(s),
         Value::Array(a) => a.iter_mut().for_each(scrub_value),
         Value::Object(m) => {
-            m.retain(|k, _| matches!(scrub_text(k), Cow::Borrowed(_)));
+            rekey(m, |k| {
+                let aliased = lw_model::alias_mac_names(k);
+                let clean = matches!(scrub_text(&aliased), Cow::Borrowed(_));
+                clean.then(|| aliased.into_owned())
+            });
             m.values_mut().for_each(scrub_value);
         }
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
+}
+
+/// The keys of `m` as `shown` gives them; `None` drops the entry. Two keys that become one: the
+/// first in key order stays (an alias is one word for each kind, so two adapters of one kind
+/// share it, as in the support pack: the one word cannot tell them apart).
+fn rekey(m: &mut serde_json::Map<String, serde_json::Value>, shown: impl Fn(&str) -> Option<String>) {
+    for (k, v) in std::mem::take(m) {
+        if let Some(key) = shown(&k) {
+            m.entry(key).or_insert(v);
+        }
+    }
+}
+
+/// [`lw_model::alias_mac_names`] on every string and every object key of `v`: a guest reads a
+/// MAC-form interface name (`wlx<MAC>`) as its alias wherever it stands, also as the key of a map
+/// of paths and in a field that is added later (task 0527, review 0518 r1 f2). Nothing else changes.
+pub(crate) fn alias_names(v: &mut serde_json::Value) {
+    use serde_json::Value;
+    match v {
+        Value::String(s) => {
+            if let Cow::Owned(t) = lw_model::alias_mac_names(s) {
+                *s = t;
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(alias_names),
+        Value::Object(m) => {
+            rekey(m, |k| Some(lw_model::alias_mac_names(k).into_owned()));
+            m.values_mut().for_each(alias_names);
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
+/// `v` as JSON for `role` in a live route (status, minutes, scan, events): as it is for the owner;
+/// another reader gets the aliases of [`alias_names`] and no other change (the form rule of
+/// [`json_for`] would hide the subnet that these routes show).
+pub(crate) fn aliased_json_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response::Response {
+    if role == Role::Owner {
+        return super::json_body(v);
+    }
+    match serde_json::to_value(v) {
+        Ok(mut value) => {
+            alias_names(&mut value);
+            super::json_body(&value)
+        }
+        Err(e) => super::internal(e).into_response(),
+    }
+}
+
+/// An envelope of the live feed as JSON `data` of `role`: [`for_role`] and, for a reader that is
+/// not the owner, [`alias_names`]. The owner gets the line as it was.
+pub(crate) fn feed_event(env: &Envelope, role: Role) -> Option<axum::response::sse::Event> {
+    let seen = for_role(env, role);
+    let event = axum::response::sse::Event::default();
+    if role == Role::Owner {
+        return event.json_data(&*seen).ok();
+    }
+    let mut value = serde_json::to_value(&*seen).ok()?;
+    alias_names(&mut value);
+    event.json_data(&value).ok()
 }
 
 // ---------- the copies of the session routes (task 0491) ----------

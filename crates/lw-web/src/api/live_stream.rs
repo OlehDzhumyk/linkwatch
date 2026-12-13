@@ -29,7 +29,8 @@ pub(super) async fn live_sse(
         .filter_map(move |r| async move {
             match r {
                 // Task 0483 f1: no hop address of a `path_trace` event for a reader that is not the owner.
-                Ok(env) => Event::default().json_data(&*super::guest_view::for_role(&env, role)).ok().map(Ok),
+                // Task 0527: a MAC-form interface name goes out as its alias.
+                Ok(env) => super::guest_view::feed_event(&env, role).map(Ok),
                 Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
             }
         })

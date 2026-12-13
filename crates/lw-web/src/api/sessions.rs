@@ -182,7 +182,7 @@ pub(super) async fn session_events(
             *e = seen;
         }
     }
-    Ok(json_body(&events))
+    Ok(super::guest_view::aliased_json_for(&events, role))
 }
 
 #[derive(Deserialize)]

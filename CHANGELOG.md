@@ -15,6 +15,7 @@ All notable changes to `linkwatch` are documented in this file.
 ### Fixed
 
 - **The guest web view names a USB adapter by its alias (task 0518, review 0492 r1 f3):** an interface name made from a MAC (`wlx00c0ca123456`) in free text, also after the zone of an address (`[hidden]%wlx...`), now reads `wifi-usb` (`eth-usb`, `wwan-usb`) as in the support pack and the push. Before, a guest saw the MAC. The owner view does not change.
+- **The guest web view names a USB adapter by its alias also as a key (task 0527, review 0518 r1 f1, f2):** a path named by its MAC (`wlx00c0ca123456`) was still a raw key, with its MAC, in `/api/status`, `/api/minutes`, `/api/scan`, `/api/events`, the session events and the live feed (`name` and `iface` fields too). A guest now reads `wifi-usb` (`eth-usb`, `wwan-usb`) there. In `summary.json` a guest lost the entry of such a path in the maps `state_seconds`, `transitions` and `no_link_s`; the entry now stays under the alias. A key with an address, a MAC or an SSID still goes. Two adapters of one kind share one alias (as in the support pack): their entries in one map become one, the first by name. The owner view does not change.
 - The .deb postinst makes `/var/lib/linkwatch` (`linkwatch:linkwatch`, 0750) when it is missing, so the `check` that it advises before the first start no longer fails on `data_dir`. An existing directory stays unchanged.
 
 ### Added
