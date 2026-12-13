@@ -29,3 +29,34 @@ Model: Opus (new dependency). Kind: collector.
 ## How to check
 
 Full CI on the CI host; `cargo deny check`.
+
+## Result
+
+### Step 1: the D-Bus crate (2026-12-13)
+
+Choice: `zbus = { version = "6.6.0", default-features = false, features = ["tokio"] }` in lw-sense.
+
+- Pure Rust: yes. No `-sys` crate and no C library (no libdbus). The socket is a Unix socket of
+  tokio; authentication is EXTERNAL (uid), in Rust.
+- Licence: MIT (zbus, zbus_macros, zbus_utils, zruntime, zcheapstr, endi). The other new crates
+  are MIT or Apache-2.0.
+- Maintenance: the z-galaxy group (the zbus authors). 6.6.0 on 2026-11-30, 6 releases since
+  2026-10-29; zruntime 0.2.5 on 2026-12-11. About 137 M downloads.
+- Size: `Cargo.lock` gets 11 packages (302 -> 313; +132 lines): async-trait, endi, hex,
+  ordered-stream, serde_repr, uds_windows (Windows only, not built on Linux), zbus, zbus_macros,
+  zbus_utils, zcheapstr, zruntime. Their `.crate` files are 1.33 MB in all. No new duplicate
+  version (`cargo deny check bans`: the same duplicate list before and after).
+- `cargo deny check` (cargo-deny 0.20.2, deny.toml unchanged): `advisories ok, bans ok, licenses ok,
+  sources ok`.
+- tokio fit: feature `tokio` uses the tokio runtime of the process (no second executor, no own
+  thread pool). Without default features: no object server, no proxy macros, no tracing feature.
+- Unsafe: `Message::from_bytes` is `unsafe` (file descriptors), and the workspace forbids
+  `unsafe`. So the test does not parse raw bytes: it builds the same signal message (path,
+  interface, member, body `uuu`) with the safe `Message::signal(..).build(..)`, and the reader takes
+  a `zbus::Message`.
+- Other crate: `rustbus` 0.19 (pure Rust, synchronous, fewer releases). Not chosen: a blocking
+  thread per connection and less maintenance.
+- Permission: the system bus lets any local user receive the signals and read the properties of
+  NetworkManager, wpa_supplicant, iwd and systemd-networkd (their bus policies allow `Get` and
+  signal receive for all). No reason to gate the source by evidence level: it is event driven, one
+  connection, and a few `Get` calls per device.
