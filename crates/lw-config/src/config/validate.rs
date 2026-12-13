@@ -51,6 +51,11 @@ impl Config {
                 anyhow::bail!("targets.{key}: {ip} is an IPv6 address; only IPv4 addresses work here");
             }
         }
+        // Task 0225: the STUN probe asks IPv4 servers only.
+        for s in &t.stun {
+            anyhow::ensure!(s.is_ipv4(), "targets.stun: {s} is an IPv6 address; only IPv4 addresses work here");
+            anyhow::ensure!(s.port() != 0, "targets.stun: {s} has port 0");
+        }
         Ok(())
     }
 

@@ -52,6 +52,10 @@ dns_name = "example.com"
 # internet6 = ["2606:4700:4700::1111", "2001:4860:4860::8888", "2620:fe::fe"]
 # TCP connect targets over IPv6, "[address]:port", with the same rules (defaults).
 # tcp6 = ["[2606:4700:4700::1111]:443", "[2001:4860:4860::8888]:443"]
+# STUN servers, "address:port", IPv4 only: the public address of each interface as a
+# salted hash (no address is stored), every 5 min. A third party gets one small UDP
+# packet each time. Empty (the default) = off.
+# stun = ["192.0.2.10:3478"]
 
 [intervals]
 # Probe tick in milliseconds (minimum 200).

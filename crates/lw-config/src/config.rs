@@ -100,6 +100,9 @@ pub struct Targets {
     pub internet6: Vec<Ipv6Addr>,
     /// TCP connect targets over IPv6 (`"[address]:port"`), with the rules of `internet6`.
     pub tcp6: Vec<SocketAddrV6>,
+    /// STUN servers (`"address:port"`, IPv4 only; task 0225): the public address of each path as a
+    /// salted hash, every 5 min. A third party gets one small UDP packet. Empty (default) = off.
+    pub stun: Vec<SocketAddr>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -303,6 +306,7 @@ impl Default for Targets {
             ipv6: Ipv6Mode::Auto,
             internet6: DEFAULT_INTERNET6.to_vec(),
             tcp6: DEFAULT_INTERNET6[..2].iter().map(|ip| SocketAddrV6::new(*ip, 443, 0, 0)).collect(),
+            stun: vec![],
         }
     }
 }
