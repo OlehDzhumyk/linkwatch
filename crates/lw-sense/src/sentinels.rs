@@ -41,6 +41,9 @@ pub use listener::{Listener, Source};
 pub use rfkill::{Radio, radios};
 pub use socket::Socket;
 pub use tunnel::tunnels_up;
+// The one read of power and of the VPN state, for the host sample (task 0219).
+pub(crate) use power::supplies;
+pub(crate) use tunnel::{VpnState, egress, state as vpn_state};
 
 /// A listener on the kernel's uevent group for the monitored `ifaces`.
 pub fn open(ifaces: &[String]) -> anyhow::Result<Listener<Socket>> {
@@ -112,14 +115,12 @@ impl Sentinels {
     }
 
     fn add_vpn(&mut self, host: &mut HostCounters, not_seen: &mut Vec<String>) {
-        let Some(tunnels) = tunnels_up(&self.root.join("sys/class/net"), &self.ifaces) else {
+        let Some(vpn) = vpn_state(&self.root.join("sys/class/net"), &self.ifaces, &mut *self.egress) else {
             not_seen.extend(["tunnel_up".to_string(), "vpn_active".to_string()]);
             return;
         };
-        host.tunnel_up = Some(!tunnels.is_empty());
-        // Without a tunnel there is no VPN, whatever the routes say.
-        host.vpn_active =
-            if tunnels.is_empty() { Some(false) } else { (self.egress)().map(|used| used.iter().any(|i| tunnels.contains(i))) };
+        host.tunnel_up = Some(vpn.tunnel_up);
+        host.vpn_active = vpn.default_route;
         if host.vpn_active.is_none() {
             not_seen.push("vpn_active".to_string());
         }

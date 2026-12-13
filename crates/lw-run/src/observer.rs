@@ -18,7 +18,8 @@ pub(super) fn host_blocking(ctx: Ctx) -> anyhow::Result<()> {
         let wifi_ps: BTreeMap<String, bool> = ctx.live.read(|s| {
             s.ifaces.iter().filter_map(|(n, il)| il.wifi.as_ref().and_then(|w| w.power_save).map(|ps| (n.clone(), ps))).collect()
         });
-        let (sample, alerts) = mon.sample(store::free_bytes(&ctx.cfg.data_dir), wifi_ps);
+        let monitored: Vec<String> = ctx.ifaces.get().iter().map(|(name, _)| name.clone()).collect();
+        let (sample, alerts) = mon.sample(store::free_bytes(&ctx.cfg.data_dir), wifi_ps, &monitored);
         ctx.live.update(|s| s.host = Some(sample.clone()));
         ctx.store.send(Record::Host(sample));
         if let Some(tx) = &ctx.notifier {

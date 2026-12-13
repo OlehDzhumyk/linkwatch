@@ -37,9 +37,27 @@ pub fn tunnels_up(net: &Path, monitored: &[String]) -> Option<Vec<String>> {
     Some(found)
 }
 
+/// The VPN state of the host: the one rule of the run (counters of 10 s), the host sample and `check`.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct VpnState {
+    /// A tunnel (not a monitored one) is up.
+    pub(crate) tunnel_up: bool,
+    /// The kernel sends internet traffic through such a tunnel. None: it cannot tell. Without a
+    /// tunnel there is no VPN, whatever the routes say.
+    pub(crate) default_route: Option<bool>,
+}
+
+/// The VPN state below `net` (`/sys/class/net`). None: the directory is not there. `egress` is
+/// not asked when no tunnel is up.
+pub(crate) fn state(net: &Path, monitored: &[String], egress: &mut dyn FnMut() -> Option<Vec<String>>) -> Option<VpnState> {
+    let tunnels = tunnels_up(net, monitored)?;
+    let default_route = if tunnels.is_empty() { Some(false) } else { egress().map(|used| used.iter().any(|i| tunnels.contains(i))) };
+    Some(VpnState { tunnel_up: !tunnels.is_empty(), default_route })
+}
+
 /// The interfaces that the kernel would use for the internet, over IPv4 and IPv6. It follows the
 /// policy rules (a VPN with an own routing table). No packet is sent. None: it cannot tell.
-pub(super) fn egress() -> Option<Vec<String>> {
+pub(crate) fn egress() -> Option<Vec<String>> {
     let mut out = Vec::new();
     for to in INTERNET {
         let Some(source) = source_toward(to).ok()? else { continue };

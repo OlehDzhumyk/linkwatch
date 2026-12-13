@@ -324,7 +324,13 @@ impl HostMonitor {
     }
 
     /// One host sample; `disk_free_bytes` comes from the store adapter (no store import here).
-    pub fn sample(&mut self, disk_free_bytes: Option<u64>, wifi_power_save: BTreeMap<String, bool>) -> (HostSample, Vec<EventKind>) {
+    /// `monitored` are the interfaces of the run: a tunnel among them is a path, not a VPN.
+    pub fn sample(
+        &mut self,
+        disk_free_bytes: Option<u64>,
+        wifi_power_save: BTreeMap<String, bool>,
+        monitored: &[String],
+    ) -> (HostSample, Vec<EventKind>) {
         let cpu_raw = std::fs::read_to_string("/proc/stat").ok().and_then(|s| parse_proc_stat(&s));
         let cpu_pct = match (self.prev_cpu, cpu_raw) {
             (Some((b0, t0)), Some((b1, t1))) if t1 > t0 => {
@@ -344,6 +350,7 @@ impl HostMonitor {
         let temp_c = read_max_temp_c();
         let rpi_throttled = read_rpi_throttled();
         let clock_synced = Some(clock_synced());
+        let (power, vpn) = (crate::power::read(Path::new("/")), crate::tunnel::read(monitored));
         self.evaluate(HostSample {
             cpu_pct,
             load1,
@@ -355,6 +362,10 @@ impl HostMonitor {
             throttled: false,
             clock_synced,
             wifi_power_save,
+            on_battery: power.on_battery,
+            power_profile: power.profile,
+            vpn_active: vpn.tunnel_up,
+            vpn_default_route: vpn.default_route,
         })
     }
 
