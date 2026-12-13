@@ -1297,6 +1297,7 @@ export const EN = {
     "stats.period.week": "Week",
     "stats.period.month": "Month",
     "stats.period.all": "All kept data",
+    "stats.loading": "Loading the statistics…",
     "stats.failed": "Could not load the statistics.",
     "stats.range": "{from} – {to} (UTC days)",
     "stats.days": "{m} of {n} days measured, {i} incomplete",

@@ -203,6 +203,9 @@ classes.HTMLSelectElement = class HTMLSelectElement extends classes.HTMLElement 
   get optionValues() {
     return this.childNodes.filter((c) => c.tagName === "OPTION").map((o) => [o.getAttribute("value") ?? "", o.hasAttribute("disabled")]);
   }
+  get options() {
+    return this.childNodes.filter((c) => c.tagName === "OPTION");
+  }
   get value() {
     if (this.chosen !== undefined) return this.chosen;
     return this.optionValues.find(([, off]) => !off)?.[0] ?? "";

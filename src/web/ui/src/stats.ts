@@ -12,7 +12,13 @@ import { fmtDur, fmtTime, verdictLabel } from "./format.js";
 import { t, tDyn } from "./i18n.js";
 import { errorState } from "./ui.js";
 
+/** How often the panel asks again: the daily summaries change once a day, as slowly as the session list. */
+const STATS_REFRESH_MS = 300_000;
+
 let shown: Stats | null = null;
+/** The newest request. An older answer is dropped, so the last period choice wins. */
+let latest = 0;
+let loading = false;
 
 const pct = (v: number | null): string => (v === null ? "–" : v.toFixed(2) + " %");
 
@@ -74,19 +80,34 @@ function render(): void {
   byId("stats-body").replaceChildren(...parts(shown).filter((x): x is HTMLElement => x !== null));
 }
 
-/** Loads the period of the select. */
+function loadingLine(): HTMLElement {
+  return el("p", { class: "small muted", text: t("stats.loading") });
+}
+
+/**
+ * Loads the period of the select. `shown` holds the numbers on screen and only those: the numbers
+ * of another period leave the screen when a load starts, and the panel says "loading" until the
+ * answer. A failed load keeps the numbers of the same period (a background refresh, like the
+ * session list); the error state with retry shows only when no numbers are on screen.
+ */
 export async function loadStats(): Promise<void> {
   const period = (byId("stats-period") as HTMLSelectElement).value;
+  const mine = ++latest;
+  loading = true;
+  if (shown && shown.period !== period) shown = null;
+  if (!shown) byId("stats-body").replaceChildren(loadingLine());
   const s = await fetchStats(period);
+  if (mine !== latest) return;
+  loading = false;
   if (!s) {
-    byId("stats-body").replaceChildren(errorState(t("stats.failed"), () => void loadStats()));
+    if (!shown) byId("stats-body").replaceChildren(errorState(t("stats.failed"), () => void loadStats()));
     return;
   }
   shown = s;
   render();
 }
 
-/** The period select; the first load comes with the session list. */
+/** The period select. */
 export function initStats(): void {
   const sel = byId("stats-period") as HTMLSelectElement;
   sel.replaceChildren(...["day", "week", "month", "all"].map((p) => el("option", { value: p, text: tDyn("stats.period." + p, p) })));
@@ -94,9 +115,16 @@ export function initStats(): void {
   sel.addEventListener("change", () => void loadStats());
 }
 
+/** The first load at page start (no session needed: the numbers are of all sessions), then every 5 minutes. */
+export function startStats(): void {
+  void loadStats();
+  setInterval(() => void loadStats(), STATS_REFRESH_MS);
+}
+
 /** Re-draws the panel (after a language change). */
 export function refreshStats(): void {
   const sel = byId("stats-period") as HTMLSelectElement;
   for (const o of Array.from(sel.options)) o.text = tDyn("stats.period." + o.value, o.value);
-  render();
+  if (shown) render();
+  else if (loading) byId("stats-body").replaceChildren(loadingLine());
 }

@@ -1294,6 +1294,7 @@ export const UK = {
     "stats.period.week": "Тиждень",
     "stats.period.month": "Місяць",
     "stats.period.all": "Усі збережені дані",
+    "stats.loading": "Завантаження статистики…",
     "stats.failed": "Не вдалося завантажити статистику.",
     "stats.range": "{from} – {to} (дні UTC)",
     "stats.days": "Виміряно днів: {m} з {n}, неповних: {i}",
