@@ -5,6 +5,10 @@
 //! Network downtime is only the time of `network` outages with a healthy canary (task 0435): an
 //! outage with a canary that is not healthy, or of unknown health, is shown with its mark and
 //! never counted as network downtime (unknown, never good).
+//!
+//! Today (task 0522): the summary of a UTC day exists only after the day ends. A day of the period
+//! that has lines on disk and no summary, and is the clock day, is "today, in progress": a third
+//! class beside measured and not measured. A live summary of today is not made (owner decision).
 
 use crate::model::DailySummary;
 use crate::model::daily_summary::DailyOutage;
@@ -50,6 +54,8 @@ impl Period {
 pub struct Summaries {
     pub days: Vec<DailySummary>,
     pub newer: u32,
+    /// The clock day (UTC) when a session has lines of it on disk: its summary is not built yet.
+    pub in_progress: Option<NaiveDate>,
 }
 
 impl Summaries {
@@ -59,16 +65,31 @@ impl Summaries {
     }
 }
 
-/// The summaries of every session in `data_dir`. Broken files are left out (the reader counts
-/// them); files of a newer format are counted in `newer`.
+/// The summaries of every session in `data_dir`, with the UTC day of the clock as today. Broken
+/// files are left out (the reader counts them); files of a newer format are counted in `newer`.
 pub fn load(data_dir: &Path) -> Summaries {
+    load_on(data_dir, chrono::Utc::now().date_naive())
+}
+
+/// [`load`] with `today` given: the one day that can be in progress.
+pub fn load_on(data_dir: &Path, today: NaiveDate) -> Summaries {
     let mut out = Summaries::default();
     for (dir, _) in crate::store::read::sessions(data_dir) {
         let list = crate::daily::read_all(&dir);
         out.days.extend(list.days);
         out.newer += list.newer;
+        if has_lines_on(&dir, today) {
+            out.in_progress = Some(today);
+        }
     }
     out
+}
+
+/// Whether the session in `dir` has sample or event lines of `day` (the same files that a daily
+/// summary is built from).
+fn has_lines_on(dir: &Path, day: NaiveDate) -> bool {
+    let files = crate::store::list_stream_files(dir).unwrap_or_default();
+    files.iter().any(|f| f.day == day && matches!(f.stream, crate::model::Stream::Samples | crate::model::Stream::Events))
 }
 
 /// Whether some session in `data_dir` has the summary of `day` (the digest waits for it).
@@ -137,11 +158,14 @@ struct Part<'a> {
     from: NaiveDate,
     to: NaiveDate,
     days: Vec<&'a DailySummary>,
+    /// The day in progress, when it lies in the span.
+    today: Option<NaiveDate>,
 }
 
 impl<'a> Part<'a> {
     fn of(all: &'a Summaries, from: NaiveDate, to: NaiveDate) -> Self {
-        Self { from, to, days: all.days.iter().filter(|s| s.day >= from && s.day <= to).collect() }
+        let today = all.in_progress.filter(|d| *d >= from && *d <= to);
+        Self { from, to, days: all.days.iter().filter(|s| s.day >= from && s.day <= to).collect(), today }
     }
 
     fn total_days(&self) -> u32 {
@@ -153,7 +177,14 @@ impl<'a> Part<'a> {
         let incomplete: BTreeSet<NaiveDate> = self.days.iter().filter(|s| !s.complete).map(|s| s.day).collect();
         let total = self.total_days();
         let measured_n = measured.len() as u32;
-        StatsDays { total, measured: measured_n, incomplete: incomplete.len() as u32, not_measured: total.saturating_sub(measured_n) }
+        let today = u32::from(self.today.is_some_and(|d| !measured.contains(&d)));
+        StatsDays {
+            total,
+            measured: measured_n,
+            incomplete: incomplete.len() as u32,
+            not_measured: total.saturating_sub(measured_n + today),
+            today,
+        }
     }
 
     /// Measured share of the span: per day the most measured path, over the whole span.

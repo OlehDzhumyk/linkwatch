@@ -13,6 +13,12 @@ measured: number,
  */
 incomplete: number, 
 /**
- * Days with no summary: not measured, never good.
+ * Days with no summary that are over, or have no lines: not measured, never good. A day in
+ * progress is not here.
  */
-not_measured: number, };
+not_measured: number, 
+/**
+ * 1 when the period holds today (UTC) and a session has lines of it but no summary exists
+ * yet: "today, in progress" (task 0522). It shows as a summary after the UTC day ends.
+ */
+today: number, };

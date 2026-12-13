@@ -110,7 +110,7 @@ fn seventy_summaries_without_day_files_give_a_month_and_its_change() {
 fn an_outage_with_a_canary_that_is_not_healthy_is_no_network_downtime() {
     let bad = Some(DailyCanary { healthy: false, reason: Some("host_alert".into()) });
     let days = vec![summary(d(2026, 3, 1), 300.0, healthy()), summary(d(2026, 3, 2), 600.0, bad), summary(d(2026, 3, 3), 60.0, None)];
-    let s = stats(&Summaries { days, newer: 0 }, Period::Week, d(2026, 3, 3));
+    let s = stats(&Summaries { days, newer: 0, ..Default::default() }, Period::Week, d(2026, 3, 3));
     assert_eq!((s.blame.network_s, s.blame.canary_not_healthy_s, s.blame.canary_unknown_s), (300.0, 600.0, 60.0));
     let canaries: Vec<_> = s.outages.iter().map(|o| (o.canary.as_str(), o.canary_reason.as_deref())).collect();
     assert_eq!(canaries, vec![("unknown", None), ("not_healthy", Some("host_alert")), ("healthy", None)], "newest first");
@@ -120,16 +120,16 @@ fn an_outage_with_a_canary_that_is_not_healthy_is_no_network_downtime() {
 fn a_period_with_little_measured_time_has_no_change() {
     // A week with 2 measured days (docs/design/canary-mark-and-stats.md §4): no change line.
     let days: Vec<_> = (0..9).filter(|i| *i < 7 || *i == 8).map(|i| summary(d(2026, 3, 1) + Duration::days(i), 0.0, healthy())).collect();
-    let s = stats(&Summaries { days: days.clone(), newer: 0 }, Period::Week, d(2026, 3, 14));
+    let s = stats(&Summaries { days: days.clone(), newer: 0, ..Default::default() }, Period::Week, d(2026, 3, 14));
     assert_eq!((s.days.measured, s.days.not_measured), (1, 6));
     assert_eq!(s.change, None, "not enough data");
-    let s = stats(&Summaries { days, newer: 2 }, Period::All, d(2026, 3, 9));
+    let s = stats(&Summaries { days, newer: 2, ..Default::default() }, Period::All, d(2026, 3, 9));
     assert_eq!((s.from, s.days.total, s.days.measured, s.newer_skipped), (d(2026, 3, 1), 9, 8, 2));
 }
 
 #[test]
 fn the_digest_is_short_and_holds_numbers_of_the_stats_only() {
-    let all = Summaries { days: seventy_days(), newer: 0 };
+    let all = Summaries { days: seventy_days(), newer: 0, ..Default::default() };
     let s = stats(&all, Period::Month, d(2026, 2, 28));
     let en = digest::digest(&s, lw_core::verdict::text::Lang::En);
     assert!(en.body.len() <= digest::DIGEST_MAX_BYTES, "{}", en.body.len());
@@ -147,7 +147,7 @@ fn a_day_with_more_outages_than_listed_marks_network_downtime_as_a_lower_bound()
     let mut busy = summary(d(2026, 3, 2), 600.0, healthy());
     busy.outages_more = 3;
     let days = vec![summary(d(2026, 3, 1), 300.0, healthy()), busy];
-    let all = Summaries { days, newer: 0 };
+    let all = Summaries { days, newer: 0, ..Default::default() };
     let api = |s: &Stats| serde_json::to_value(s).unwrap()["blame"]["network_s_lower_bound"].clone();
     let s = stats(&all, Period::Week, d(2026, 3, 2));
     assert_eq!(s.blame.network_s, 900.0);
@@ -202,7 +202,7 @@ fn a_built_day_of_51_outages_marks_the_sum_as_a_lower_bound_and_50_does_not() {
         let dir = day_with_outages(data.path(), n);
         let day = crate::daily::build(&dir, d(2026, 3, 2)).unwrap().expect("a day with lines");
         assert_eq!((day.outages.len(), day.outages_more), (listed, more), "{n} outages");
-        let s = stats(&Summaries { days: vec![day], newer: 0 }, Period::Day, d(2026, 3, 2));
+        let s = stats(&Summaries { days: vec![day], newer: 0, ..Default::default() }, Period::Day, d(2026, 3, 2));
         assert_eq!(s.blame.network_s_lower_bound, bound, "{n} outages");
     }
 }
