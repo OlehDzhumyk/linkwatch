@@ -1,7 +1,7 @@
 ---
 id: 0515
 title: Web UI shows a merged list of neighbour networks from the last scans, not one scan
-status: doing
+status: done
 priority: p3
 size: s
 depends:
@@ -29,4 +29,6 @@ missing ones; with the old code it shows only the last scan.
 
 ## Follow-ups
 
-- [ ] Add 4 lines to `testdata/compat/api-fields.txt` (file not owned by 0515): `ScanEntry.sightings`, `Sighting`, `Sighting.age_s`, `Sighting.in_last` (sorted in place). Test `api::compat_tests::api_fields_change_only_by_adding` fails without them; all other tests passed on the CI host (1905 of 1906).
+- Done by the coordinator (7bb7bb33): the 4 `testdata/compat/api-fields.txt` lines; full CI green on 7bb7bb33 (bindings and compiled UI gates passed).
+- Review r1 f2, f3 (should) -> cleanup batch C1: a guest-view test with BSS from older scans (SSID/BSSID cleared in every row); a UI test that a missing-now BSS is muted and not counted.
+- Review r1 f5 (nit): the age uses the record time, not `ScanBss.seen_ms_ago` (same as base).
