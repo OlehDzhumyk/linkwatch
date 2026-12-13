@@ -156,6 +156,14 @@ const IPV6: &[Row] = &[
     ),
     ("DNS 2001:4860:4860::8888 answered", [SAME, "DNS 2001:db8:1::10 answered", SAME, "DNS [hidden] answered"]),
     ("peer ::ffff:8.8.8.8 up", [SAME, "peer 2001:db8:1::10 up", SAME, "peer [hidden] up"]),
+    // A global address with a dotted tail that is not global: the push hid the tail (review 0492 r1
+    // f2); a zone after it stays.
+    ("via 2001:4860::10.0.0.1 ok", [SAME, "via 2001:db8:1::10 ok", "via 2001:4860::<private address> ok", "via [hidden] ok"]),
+    (
+        "via 2001:4860::192.168.1.5%eth0 up",
+        [SAME, "via 2001:db8:1::10 up", "via 2001:4860::<private address>%eth0 up", "via [hidden]%eth0 up"],
+    ),
+    ("via 2001:4860::8.8.8.8 ok", [SAME, "via 2001:db8:1::10 ok", SAME, "via [hidden] ok"]),
     ("relay 2002:c0a8:101::1 up", [SAME, "relay 2001:db8:1::10 up", "relay <private address> up", "relay [hidden] up"]),
     ("relay 2002:808:808::1 up", [SAME, "relay 2001:db8:1::10 up", SAME, "relay [hidden] up"]),
     ("a :: b and :: alone", [SAME, SAME, SAME, SAME]),
