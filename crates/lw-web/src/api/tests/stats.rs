@@ -4,7 +4,7 @@ use crate::live::Live;
 use crate::model::{IfaceRole, LinkState, PathState, Record};
 use crate::store::synth::{self, SynthSession};
 use crate::test_util::*;
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use std::path::Path;
 
 fn good_wifi_line() -> Vec<Record> {
@@ -42,17 +42,12 @@ async fn the_default_end_is_today_while_today_is_in_progress() {
     let today = Utc::now().date_naive();
     let yesterday = today.checked_sub_days(Days::new(1)).unwrap();
     let explicit = format!("period=week&end={yesterday}");
+    // Month on the 1st shows the last month (it holds the last summary day); else to today.
+    let (month_to, month_today, month_total) = if today.day() == 1 { (yesterday, 0, yesterday.day()) } else { (today, 1, today.day()) };
     // (name, line times, query, expected `to`, expected days.today, expected days.total)
     let cases = [
         ("day 2: day 1 summarized, lines today", vec![at(yesterday, 12), at(today, 0)], "period=week", today, 1, 7),
-        (
-            "month period, same data",
-            vec![at(yesterday, 12), at(today, 0)],
-            "period=month",
-            today,
-            1,
-            today.format("%d").to_string().parse().unwrap(),
-        ),
+        ("month period, same data", vec![at(yesterday, 12), at(today, 0)], "period=month", month_to, month_today, month_total),
         ("no line today: the last summary day", vec![at(yesterday, 12)], "period=week", yesterday, 0, 7),
         // Review f1: Day has no numbers for today, so the default is the last full day.
         ("Day, lines today: the last full day", vec![at(yesterday, 12), at(today, 0)], "period=day", yesterday, 0, 1),
