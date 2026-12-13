@@ -114,7 +114,7 @@ fn a_signal_only_reply_gives_none_for_every_new_field_and_no_new_json_key() {
     assert_eq!(st.signal_dbm, Some(-61));
     let new = (st.tx_mcs, st.tx_nss, st.tx_rate_width_mhz, st.expected_tput_mbps, st.beacon_rx);
     assert_eq!(new, (None, None, None, None, None));
-    assert_eq!((st.rx_drop_misc, st.chain_signal_dbm, st.inactive_ms, st.fcs_errors), (None, None, None, None));
+    assert_eq!((st.rx_drop_misc, st.chain_signal_dbm.as_ref(), st.inactive_ms, st.fcs_errors), (None, None, None, None));
     let json = serde_json::to_string(&st).unwrap();
     for key in [
         "tx_mcs",
