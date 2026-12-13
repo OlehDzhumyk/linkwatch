@@ -137,6 +137,90 @@ async function checkOneTimer(ui, panel, fail) {
   });
 }
 
+/** f1: a failed 5-minute refresh keeps the numbers on screen; no error state while numbers show. */
+async function checkRefreshFailureKeepsNumbers(ui, panel, fail) {
+  const { dom } = ui;
+  await withIntervals(async (timers) => {
+    let healthy = true;
+    globalThis.fetch = fakeFetch((u) => (healthy ? ok(periodOf(u)) : failed)).fn;
+    dom.byId("stats-body").replaceChildren();
+    panel.startStats();
+    await settle();
+    if (!dom.byId("stats-body").textContent.includes("from-week")) { fail("stats boot: the first load did not fill the panel"); return; }
+    healthy = false;
+    timers[0]?.fn();
+    await settle();
+    const body = dom.byId("stats-body");
+    if (!body.textContent.includes("from-week")) fail(`stats boot: a failed refresh removes the numbers: "${body.textContent}"`);
+    if (body.textContent.includes("Could not load") || body.all().some((e) => e.tagName === "BUTTON")) fail("stats boot: a failed refresh shows the error state over the numbers");
+    healthy = true;
+    timers[0]?.fn();
+    await settle();
+    if (!dom.byId("stats-body").textContent.includes("from-week")) fail("stats boot: the next good refresh does not fill the panel");
+  });
+}
+
+/** f3: after a failed period change, a language change does not draw the old numbers over the error state. */
+async function checkLanguageAfterFailure(ui, panel, fail) {
+  const { dom, i18n } = ui;
+  let healthy = true;
+  globalThis.fetch = fakeFetch((u) => (healthy ? ok(periodOf(u)) : failed)).fn;
+  dom.byId("stats-body").replaceChildren();
+  panel.startStats();
+  await settle();
+  const sel = dom.byId("stats-period");
+  healthy = false;
+  sel.value = "month";
+  for (const fn of sel.listeners.change ?? []) fn({ currentTarget: sel });
+  await settle();
+  i18n.setLang("uk");
+  panel.refreshStats();
+  const text = dom.byId("stats-body").textContent;
+  if (text.includes("from-week")) fail(`stats boot: a language change draws the old numbers over the error state: "${text}"`);
+  if (!dom.byId("stats-body").all().some((e) => e.tagName === "BUTTON")) fail("stats boot: the error state with retry is gone after a language change");
+  i18n.setLang("en");
+  sel.value = "week";
+}
+
+/** f3: while a new period loads, a language change does not draw the numbers of the old period. */
+async function checkLanguageWhileLoadingNewPeriod(ui, panel, fail) {
+  const { dom, i18n } = ui;
+  let hold = false;
+  let release;
+  const held = new Promise((r) => { release = r; });
+  globalThis.fetch = fakeFetch((u) => (hold ? held.then(() => ok(periodOf(u))) : ok(periodOf(u)))).fn;
+  dom.byId("stats-body").replaceChildren();
+  panel.startStats();
+  await settle();
+  const sel = dom.byId("stats-period");
+  hold = true;
+  sel.value = "month";
+  for (const fn of sel.listeners.change ?? []) fn({ currentTarget: sel });
+  await settle();
+  i18n.setLang("uk");
+  panel.refreshStats();
+  const text = dom.byId("stats-body").textContent;
+  if (text.includes("from-week")) fail(`stats boot: a language change draws the old period over the loading line: "${text}"`);
+  release();
+  await settle();
+  if (!dom.byId("stats-body").textContent.includes("from-month")) fail("stats boot: the new period does not fill the panel");
+  i18n.setLang("en");
+  sel.value = "week";
+}
+
+/** f2: `startStats()` is called once, as a statement of the body of `main()`, nowhere else. */
+function checkMainCallsStartOnce(main, fail) {
+  const calls = main.split("\n").filter((l) => /\bstartStats\(/.test(l) && !/^\s*import\b/.test(l));
+  if (calls.length !== 1) fail(`stats boot: main.js calls startStats() ${calls.length} times (expected exactly one): ${JSON.stringify(calls)}`);
+  const start = main.indexOf("async function main()");
+  const end = start < 0 ? -1 : main.indexOf("\n}\n", start);
+  const body = start < 0 || end < 0 ? "" : main.slice(start, end);
+  if (!/^ {4}startStats\(\);$/m.test(body)) fail("stats boot: startStats() is not a plain statement at the top level of main()");
+  const handler = main.slice(main.indexOf("function onSessionChange"), main.indexOf("async function main()"));
+  if (/startStats|loadStats/.test(handler)) fail("stats boot: onSessionChange loads the statistics (they are of all sessions)");
+  if (/session-selected[\s\S]{0,400}(startStats|loadStats)/.test(main)) fail("stats boot: the session-selected handler loads the statistics");
+}
+
 /** Runs the checks of the start of the Statistics panel. `dist` is the loader of built modules. */
 export async function checkStatsBoot(ui, fail) {
   const panel = await ui.dist("stats");
@@ -147,7 +231,8 @@ export async function checkStatsBoot(ui, fail) {
         fail("stats boot: stats.js has no startStats(): nothing loads the panel when the page opens");
         return;
       }
-      const checks = [checkFirstLoad, checkLoadingLine, checkFailureAndRetry, checkLastChoiceWins, checkOneTimer];
+      const checks = [checkFirstLoad, checkLoadingLine, checkFailureAndRetry, checkLastChoiceWins, checkOneTimer,
+        checkRefreshFailureKeepsNumbers, checkLanguageAfterFailure, checkLanguageWhileLoadingNewPeriod];
       for (const [i, check] of checks.entries()) {
         // A fresh module for each check: what an earlier check showed is not in its first-load state.
         const fresh = await ui.dist("stats", 100 + i);
@@ -155,7 +240,7 @@ export async function checkStatsBoot(ui, fail) {
         await check(ui, fresh, fail);
       }
       const main = await ui.readDist("main");
-      if (!/^\s*startStats\(\);/m.test(main)) fail("stats boot: main.js does not call startStats() in the boot sequence");
+      checkMainCallsStartOnce(main, fail);
     });
   } finally {
     globalThis.fetch = realFetch;
