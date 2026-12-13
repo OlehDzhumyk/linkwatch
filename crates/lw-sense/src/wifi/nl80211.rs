@@ -114,12 +114,50 @@ pub const STA_INFO_RX_BITRATE: u16 = 14;
 pub const STA_INFO_CONNECTED_TIME: u16 = 16;
 /// NL80211_STA_INFO_BEACON_LOSS (u32)
 pub const STA_INFO_BEACON_LOSS: u16 = 18;
+// Ids below: `include/uapi/linux/nl80211.h` of Linux 6.8 (the ids never change; new ones are added at the end).
+/// NL80211_STA_INFO_INACTIVE_TIME (u32, ms)
+pub const STA_INFO_INACTIVE_TIME: u16 = 1;
+/// NL80211_STA_INFO_CHAIN_SIGNAL (nested; one u8 dBm per antenna chain, entry type = chain index from 0)
+pub const STA_INFO_CHAIN_SIGNAL: u16 = 25;
+/// NL80211_STA_INFO_EXPECTED_THROUGHPUT (u32, kbit/s)
+pub const STA_INFO_EXPECTED_THROUGHPUT: u16 = 27;
+/// NL80211_STA_INFO_RX_DROP_MISC (u64)
+pub const STA_INFO_RX_DROP_MISC: u16 = 28;
+/// NL80211_STA_INFO_BEACON_RX (u64)
+pub const STA_INFO_BEACON_RX: u16 = 29;
+/// NL80211_STA_INFO_FCS_ERROR_COUNT (u32)
+pub const STA_INFO_FCS_ERROR_COUNT: u16 = 37;
 
 // enum nl80211_rate_info
 /// NL80211_RATE_INFO_BITRATE (u16, 100 kbit/s)
 pub const RATE_INFO_BITRATE: u16 = 1;
 /// NL80211_RATE_INFO_BITRATE32 (u32, 100 kbit/s)
 pub const RATE_INFO_BITRATE32: u16 = 5;
+// Ids below: `include/uapi/linux/nl80211.h` of Linux 6.8.
+/// NL80211_RATE_INFO_MCS (u8, HT index 0-76)
+pub const RATE_INFO_MCS: u16 = 2;
+/// NL80211_RATE_INFO_40_MHZ_WIDTH (flag)
+pub const RATE_INFO_40_MHZ_WIDTH: u16 = 3;
+/// NL80211_RATE_INFO_VHT_MCS (u8)
+pub const RATE_INFO_VHT_MCS: u16 = 6;
+/// NL80211_RATE_INFO_VHT_NSS (u8)
+pub const RATE_INFO_VHT_NSS: u16 = 7;
+/// NL80211_RATE_INFO_80_MHZ_WIDTH (flag)
+pub const RATE_INFO_80_MHZ_WIDTH: u16 = 8;
+/// NL80211_RATE_INFO_80P80_MHZ_WIDTH (flag; 160 MHz in total)
+pub const RATE_INFO_80P80_MHZ_WIDTH: u16 = 9;
+/// NL80211_RATE_INFO_160_MHZ_WIDTH (flag)
+pub const RATE_INFO_160_MHZ_WIDTH: u16 = 10;
+/// NL80211_RATE_INFO_HE_MCS (u8)
+pub const RATE_INFO_HE_MCS: u16 = 13;
+/// NL80211_RATE_INFO_HE_NSS (u8)
+pub const RATE_INFO_HE_NSS: u16 = 14;
+/// NL80211_RATE_INFO_320_MHZ_WIDTH (flag)
+pub const RATE_INFO_320_MHZ_WIDTH: u16 = 18;
+/// NL80211_RATE_INFO_EHT_MCS (u8)
+pub const RATE_INFO_EHT_MCS: u16 = 19;
+/// NL80211_RATE_INFO_EHT_NSS (u8)
+pub const RATE_INFO_EHT_NSS: u16 = 20;
 
 // enum nl80211_survey_info
 /// NL80211_SURVEY_INFO_FREQUENCY (u32, MHz)

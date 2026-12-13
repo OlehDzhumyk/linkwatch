@@ -38,6 +38,35 @@ pub struct WifiStation {
     /// Whether Wi-Fi client power-save is currently enabled on the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub power_save: Option<bool>,
+    /// MCS of the TX rate (HT index 8-31 is stored as `idx % 8`, so MCS compares at the same NSS).
+    /// Absent when the driver reports a legacy rate or no MCS (brcmfmac).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_mcs: Option<u8>,
+    /// Spatial streams of the TX rate (HT: `idx / 8 + 1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_nss: Option<u8>,
+    /// Channel width of the TX rate in MHz, from the rate's own width flags (not the interface
+    /// width). Only with an MCS; 20 when the MCS has no width flag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_rate_width_mhz: Option<u16>,
+    /// Throughput the driver expects, Mbit/s (kernel kbit/s divided by 1000).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_tput_mbps: Option<f64>,
+    /// Beacons received since the association (cumulative).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beacon_rx: Option<u64>,
+    /// Frames the station dropped for no named reason (cumulative).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_drop_misc: Option<u64>,
+    /// Signal per antenna chain in dBm, in chain order, at most 4 values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_signal_dbm: Option<Vec<i32>>,
+    /// Milliseconds since the AP last sent a frame to us or we to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inactive_ms: Option<u32>,
+    /// Frames received with a bad checksum (cumulative).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fcs_errors: Option<u32>,
 }
 
 /// Channel survey for one frequency (nl80211 GET_SURVEY). Times are cumulative ms.
