@@ -55,7 +55,7 @@ fn point_row(label: String, row: &SessionRow, coverage: Option<Coverage>, lang: 
     let known = |v: f64| measured.then_some(v);
     let mut status = status_word(point_status(row), lang);
     if row.not_ranked {
-        let mark = i18n::message(lang, &lw_model::msg!("cp_not_ranked", "not ranked"));
+        let mark = i18n::message(lang, &SessionRow::not_ranked_mark());
         status = format!("{status} ({mark})");
     }
     SupportPointRow {
