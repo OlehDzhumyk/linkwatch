@@ -81,14 +81,15 @@ Every configured interface (`SO_BINDTODEVICE`) is probed across 7 layers simulta
   - Manual on-demand CVE + CISA KEV lookup (CIRCL + NIST NVD 2.0 + offline `cve-bundle.json[.gz]`, CPE query normalization, firmware version matching, 24 h cache).
   - Rule-based Wi-Fi, security, router, and host recommendations (`/api/advice`) + passive Wi-Fi security IEs (`WPA2`, `WPA3`, `TKIP`, `Open`, `WPS`, `PMF`).
 - **4-Tab Web UI with multi-language support (`EN` / `UA`):**
-  - **Now:** the current verdict, the path strip, one card per path, the current measurement, speed tests, the last hour and recent incidents.
-  - **Sessions:** session list, session report and incidents, `15 m`–`72 h` timeline, hourly loss profile, events, comparison of 2–8 sessions, Markdown/JSON export and the support report.
+  - **Now:** the current verdict, the path strip, one card per path, the current measurement, speed tests, the last hour and recent incidents, and the **Bad now** button: one press marks a bad moment (`linkwatch mark` does the same on the command line). linkwatch keeps the data around it and says what it saw. A view-only guest cannot mark.
+  - **Sessions:** the **Statistics** panel (availability, outages and blame per day, week, month or all kept data, from the daily summaries; today shows after its UTC day ends), session list, session report and incidents, `15 m`–`72 h` timeline, hourly loss profile, events, comparison of 2–8 sessions, Markdown/JSON export and the support report.
   - **Map:** TOML floor plans (`[site] file`, example `examples/site.toml`) with wall materials, doors, floors above and below, a 5 GHz obstacle estimate, the measurement point switch, the plan and the points table.
   - **Diagnostics:** recommendations, Wi-Fi links, channel spectrum and scan table with RSN/WPS badges, host/UPnP/LAN status, observer and security events, router audit and CVE lookup.
   - Static i18n registry (`src/web/ui/src/i18n.ts`; see [docs/I18N.md](docs/I18N.md)). Strict offline CSP, zero CDNs.
 - **Offline CLI Analysis & Alerts:**
   - `linkwatch analyze` (with `--router-log` DOCSIS matching) and `linkwatch compare` (cross-room fingerprint matching & `±2 s` alignment, plus `/api/compare`).
   - Optional `[alerts]` `ntfy` notifications on sustained outages and passive security alerts (`gateway_mac_change`, `rogue_gateway`, `rogue_dhcp`, evil-twin OUI, DNS anomalies).
+  - Optional `[alerts] digest = "weekly"` or `"monthly"`: one short ntfy summary of the Statistics numbers. Daily set-up: [INSTALL, Daily use](docs/INSTALL.md#daily-use).
   - Crash-safe append-only JSON Lines storage with gap-free `seq`, torn-tail recovery, background `.jsonl.gz` compression, disk-pressure guards, and `systemd` watchdog integration.
 
 ---

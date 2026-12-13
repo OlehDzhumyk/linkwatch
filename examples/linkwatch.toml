@@ -170,6 +170,14 @@ compress_old = true
 # Keep the data dir at or below this many bytes, oldest day first (0 = no budget).
 # At least 335544320 (320 MiB): the data that is never deleted.
 # max_bytes = 1073741824
+# Evidence bundles (one file per incident) take at most this percent of max_bytes (1-50). It works
+# only with max_bytes. Bundles you have read go first when the share is full.
+# bundle_share_pct = 10
+# Delete bundles you have read after this many days (0 = no age limit). Unread bundles stay longer.
+# bundle_max_age_days = 180
+# Delete daily summaries (about 2 KB per day) older than this many days. 0 = keep them. A deleted
+# day shows as "not measured" in the Statistics view.
+# daily_max_age_days = 0
 
 [router]
 # Optional read-only UPnP IGD router telemetry (disabled by default).
@@ -193,6 +201,16 @@ interval_s = 15
 # cooldown_s = 300
 # Language of the outage alert text: "en" (default) or "uk".
 # lang = "en"
+# Statistics digest: one short ntfy message per "weekly" or "monthly" period. "off" sends none.
+# It needs enabled = true and a webhook_url.
+# digest = "off"
+
+[evidence]
+# What a session records. "basic" (default) needs no extra permission. "diagnose" also reads the
+# systemd journal for known fault lines; run `sudo linkwatch level diagnose` to set it up (it
+# adds a systemd drop-in, then restart the service). "deep" is not allowed here: it is
+# time-limited, set with `sudo linkwatch level deep --hours N`.
+# level = "basic"
 
 [advisor]
 # Readiness advisor (`linkwatch check`, run events). Accept a risk and it stays silent.
