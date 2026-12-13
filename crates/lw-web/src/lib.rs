@@ -392,6 +392,8 @@ mod evidence_tests; // task 0427 part b
 #[cfg(test)]
 mod fs_web_tests;
 #[cfg(test)]
+mod guest_iface_key_tests; // task 0527
+#[cfg(test)]
 mod guest_tests;
 #[cfg(test)]
 mod guest_trace_tests; // task 0483 f1

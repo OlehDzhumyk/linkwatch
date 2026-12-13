@@ -259,3 +259,19 @@ fn the_form_rule_reaches_every_string_and_drops_address_keys() {
     crate::api::guest_view::scrub_value(&mut v);
     assert_eq!(v, serde_json::json!({ "isp_hop": "[hidden]", "n": 3, "list": [{ "t": "dns [hidden]" }] }));
 }
+
+/// Task 0527 (review 0518 r1 f1): a key made from a MAC-form interface name stays under its alias;
+/// a key that holds private data goes, also when an interface name stands in it; a plain name
+/// stays; a name in a string value and in a key gets the same alias.
+#[test]
+fn the_form_rule_renames_a_mac_form_key_and_drops_a_private_one() {
+    let mut v = serde_json::json!({
+        "wlx00c0ca123456": { "iface": "wlx00c0ca123456 lost link" },
+        "wlo1": 1,
+        "eth0": 2,
+        "enx00e04c680001 02:aa:bb:cc:dd:ee": 3,
+        "203.0.113.9": 4,
+    });
+    crate::api::guest_view::scrub_value(&mut v);
+    assert_eq!(v, serde_json::json!({ "wifi-usb": { "iface": "wifi-usb lost link" }, "wlo1": 1, "eth0": 2 }));
+}
