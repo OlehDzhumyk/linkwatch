@@ -1,0 +1,313 @@
+use super::*;
+use lw_sense::managers::Variant;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+const NM_DEVICE: &str = "org.freedesktop.NetworkManager.Device";
+const NM_PATH: &str = "/org/freedesktop/NetworkManager/Devices/3";
+
+/// The `Device.StateChanged` signal of NetworkManager, as on the bus (body `uuu`).
+fn nm_state(path: &str, new: u32, old: u32, reason: u32) -> Message {
+    Message::signal(path, NM_DEVICE, "StateChanged").build(&(new, old, reason)).unwrap()
+}
+
+fn owner(name: &str, up: bool) -> Message {
+    let new = if up { ":1.77" } else { "" };
+    Message::signal("/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged").build(&(name, ":1.5", new)).unwrap()
+}
+
+fn iwd_state(path: &str, state: &str) -> Message {
+    let props = HashMap::from([("State", Variant::from(state)), ("ConnectedNetwork", Variant::from("/net/connman/iwd/0/4/x"))]);
+    let body = ("net.connman.iwd.Station", props, Vec::<String>::new());
+    Message::signal(path, "org.freedesktop.DBus.Properties", "PropertiesChanged").build(&body).unwrap()
+}
+
+/// One step of a scripted connection.
+enum Step {
+    Msg(Message),
+    /// A pause of the bus (the paused test clock moves on).
+    Sleep(Duration),
+    /// The connection ends.
+    End,
+}
+
+/// A connection that gives `steps`, then asks for the stop and waits forever.
+struct Script {
+    steps: VecDeque<Step>,
+    health: HashMap<ManagerSource, Result<(), ManagerNotSeen>>,
+    /// The interface name of each device path; the test can change it (a restart).
+    names: Rc<RefCell<HashMap<String, String>>>,
+    lookups: Rc<Cell<usize>>,
+    stop: Rc<watch::Sender<bool>>,
+}
+
+impl Bus for Script {
+    async fn next(&mut self) -> Option<anyhow::Result<Message>> {
+        loop {
+            match self.steps.pop_front() {
+                Some(Step::Msg(m)) => return Some(Ok(m)),
+                Some(Step::Sleep(d)) => tokio::time::sleep(d).await,
+                Some(Step::End) => return None,
+                None => {
+                    let _ = self.stop.send(true);
+                    std::future::pending::<()>().await;
+                }
+            }
+        }
+    }
+    async fn health(&self, source: ManagerSource) -> Result<(), ManagerNotSeen> {
+        self.health.get(&source).copied().unwrap_or(Ok(()))
+    }
+    async fn device_name(&self, _: ManagerSource, path: &str) -> anyhow::Result<Option<String>> {
+        self.lookups.set(self.lookups.get() + 1);
+        Ok(self.names.borrow().get(path).cloned())
+    }
+}
+
+/// A run with one connection of `steps` on the run list `list`; returns what it stored.
+struct Rig {
+    list: hot_add::IfaceList,
+    health: HashMap<ManagerSource, Result<(), ManagerNotSeen>>,
+    names: Rc<RefCell<HashMap<String, String>>>,
+    lookups: Rc<Cell<usize>>,
+}
+
+impl Rig {
+    fn new(list: &[(&str, IfaceRole)]) -> Self {
+        let names = HashMap::from([(NM_PATH.to_string(), "wlo1".to_string())]);
+        Self {
+            list: hot_add::IfaceList::new(list.iter().map(|(n, r)| (n.to_string(), *r)).collect()),
+            health: HashMap::new(),
+            names: Rc::new(RefCell::new(names)),
+            lookups: Rc::new(Cell::new(0)),
+        }
+    }
+
+    async fn run(&self, steps: Vec<Step>) -> Vec<ManagerEvent> {
+        let (tx, rx) = watch::channel(false);
+        let stop = Rc::new(tx);
+        let mut script = Some(Script {
+            steps: steps.into(),
+            health: self.health.clone(),
+            names: self.names.clone(),
+            lookups: self.lookups.clone(),
+            stop: stop.clone(),
+        });
+        let open = || {
+            let s = script.take();
+            async move { s.ok_or_else(|| anyhow::anyhow!("one connection only")) }
+        };
+        let mut stored = Vec::new();
+        run(open, || self.list.get(), |e| stored.push(e), rx, Duration::ZERO).await;
+        stored
+    }
+}
+
+fn device_state(iface: &str, new: u32, old: u32, reason: u32) -> ManagerEvent {
+    ManagerEvent {
+        iface: Some(iface.into()),
+        role: Some(IfaceRole::Wifi),
+        new_state: Some(new),
+        old_state: Some(old),
+        reason: Some(reason),
+        ..ManagerEvent::new(ManagerSource::NetworkManager, ManagerChange::DeviceState)
+    }
+}
+
+/// Passes on each envelope that the store wrote.
+struct Written(mpsc::UnboundedSender<Arc<Envelope>>);
+
+impl store::Sink for Written {
+    fn written(&self, env: Arc<Envelope>) {
+        let _ = self.0.send(env);
+    }
+}
+
+/// Task 0426 Rejects: the recorded signal (new 30, old 100, reason 38) of the device of `wlo1`.
+#[tokio::test]
+async fn a_network_manager_state_change_of_wlo1_is_one_stored_event_with_its_three_codes() {
+    let data = tempfile::tempdir().unwrap();
+    let meta = serde_json::json!({"v": 1, "session": "s", "started": "2026-01-01T00:00:00Z", "host": "h", "version": "0", "config": {}});
+    let (tx, mut written) = mpsc::unbounded_channel();
+    let (handle, _) =
+        store::open(data.path(), serde_json::from_value(meta).unwrap(), &Config::default().storage, Written(tx)).await.unwrap();
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)]);
+    for ev in rig.run(vec![Step::Msg(nm_state(NM_PATH, 30, 100, 38))]).await {
+        handle.send(Record::Event(EventKind::Manager(ev)));
+    }
+    let env = tokio::time::timeout(Duration::from_secs(10), written.recv()).await.unwrap().unwrap();
+    assert_eq!(env.rec, Record::Event(EventKind::Manager(device_state("wlo1", 30, 100, 38))));
+    let line = serde_json::to_string(&*env).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(
+        (v["kind"].as_str(), v["source"].as_str(), v["change"].as_str()),
+        (Some("manager"), Some("network_manager"), Some("device_state"))
+    );
+    assert_eq!((v["new_state"].as_u64(), v["old_state"].as_u64(), v["reason"].as_u64()), (Some(30), Some(100), Some(38)), "{line}");
+    assert_eq!(v["iface"], "wlo1");
+    let ts = v["ts"].as_str().unwrap();
+    assert!(ts.len() == "2026-01-01T00:00:00.000Z".len() && ts.ends_with('Z') && ts.as_bytes()[19] == b'.', "ms time: {ts}");
+    for private in ["/org/freedesktop", "Devices", "ssid", "connection", "uuid", ":"] {
+        assert!(!line.replace(ts, "").replace("\":", "").contains(private), "{private} in {line}");
+    }
+    assert!(tokio::time::timeout(Duration::from_millis(200), written.recv()).await.is_err(), "exactly one event");
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_bus_is_one_not_seen_for_each_source_and_a_new_try_each_pause() {
+    let (tx, rx) = watch::channel(false);
+    let tries = Cell::new(0);
+    let open = || {
+        tries.set(tries.get() + 1);
+        if tries.get() == 4 {
+            let _ = tx.send(true);
+        }
+        async { Err::<Script, _>(anyhow::anyhow!("no such file: /run/dbus/system_bus_socket")) }
+    };
+    let mut stored = Vec::new();
+    let list = hot_add::IfaceList::default();
+    run(open, || list.get(), |e| stored.push(e), rx, Duration::from_secs(60)).await;
+    assert_eq!(tries.get(), 4, "a new try each pause; the run goes on");
+    let want: Vec<_> = SOURCES.iter().map(|(s, _)| ManagerEvent::not_seen(*s, ManagerNotSeen::NoBus)).collect();
+    assert_eq!(stored, want, "one entry for each source, not one each try; never a state");
+}
+
+/// NetworkManager and networkd absent, wpa_supplicant refused by the bus policy, iwd read.
+#[tokio::test]
+async fn sources_that_do_not_run_or_refuse_are_not_seen_once_and_iwd_is_still_read() {
+    let mut rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.health = HashMap::from([
+        (ManagerSource::NetworkManager, Err(ManagerNotSeen::NotRunning)),
+        (ManagerSource::Networkd, Err(ManagerNotSeen::NotRunning)),
+        (ManagerSource::WpaSupplicant, Err(ManagerNotSeen::Permission)),
+    ]);
+    rig.names.borrow_mut().insert("/net/connman/iwd/0/4".into(), "wlo1".into());
+    let stored = rig.run(vec![Step::Msg(iwd_state("/net/connman/iwd/0/4", "disconnected"))]).await;
+    let station = ManagerEvent {
+        iface: Some("wlo1".into()),
+        role: Some(IfaceRole::Wifi),
+        state: Some(ManagerState::Disconnected),
+        ..ManagerEvent::new(ManagerSource::Iwd, ManagerChange::StationState)
+    };
+    let want = vec![
+        ManagerEvent::not_seen(ManagerSource::NetworkManager, ManagerNotSeen::NotRunning),
+        ManagerEvent::not_seen(ManagerSource::WpaSupplicant, ManagerNotSeen::Permission),
+        ManagerEvent::not_seen(ManagerSource::Networkd, ManagerNotSeen::NotRunning),
+        station,
+    ];
+    assert_eq!(stored, want);
+}
+
+#[tokio::test]
+async fn a_restart_of_network_manager_is_down_and_up_and_its_device_names_are_read_again() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi), ("wlo2", IfaceRole::Wifi)]);
+    let names = rig.names.clone();
+    let nm = "org.freedesktop.NetworkManager";
+    let steps = vec![
+        Step::Msg(nm_state(NM_PATH, 100, 30, 0)),
+        Step::Msg(nm_state(NM_PATH, 30, 100, 38)),
+        Step::Msg(owner(nm, false)),
+        Step::Msg(owner(nm, true)),
+        Step::Msg(nm_state(NM_PATH, 100, 30, 0)),
+    ];
+    // After the restart the same path is another device; the script changes the name at its
+    // second lookup.
+    let lookups = rig.lookups.clone();
+    let run = rig.run(steps);
+    let renumber = async {
+        while lookups.get() == 0 {
+            tokio::task::yield_now().await;
+        }
+        names.borrow_mut().insert(NM_PATH.into(), "wlo2".into());
+    };
+    let (stored, ()) = tokio::join!(run, renumber);
+    let wlo2 = device_state("wlo2", 100, 30, 0);
+    assert_eq!(stored.first(), Some(&device_state("wlo1", 100, 30, 0)));
+    assert_eq!(stored.get(1), Some(&device_state("wlo1", 30, 100, 38)), "the name is kept between signals");
+    let restart = &stored[2..];
+    assert_eq!(
+        restart,
+        [
+            ManagerEvent::new(ManagerSource::NetworkManager, ManagerChange::ServiceDown),
+            ManagerEvent::not_seen(ManagerSource::NetworkManager, ManagerNotSeen::NotRunning),
+            ManagerEvent::new(ManagerSource::NetworkManager, ManagerChange::ServiceUp),
+            wlo2,
+        ]
+    );
+    assert_eq!(rig.lookups.get(), 2, "one lookup before and one after the restart");
+}
+
+#[tokio::test]
+async fn a_device_is_stored_once_it_is_a_path_of_the_run_and_another_interface_never() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    let other = "/org/freedesktop/NetworkManager/Devices/7";
+    let docker = "/org/freedesktop/NetworkManager/Devices/9";
+    rig.names.borrow_mut().extend([(other.to_string(), "wlx1".to_string()), (docker.to_string(), "docker0".to_string())]);
+    let list = rig.list.clone();
+    let steps = vec![Step::Msg(nm_state(other, 30, 20, 0)), Step::Msg(nm_state(docker, 100, 70, 0))];
+    let first = rig.run(steps).await;
+    assert_eq!(first, [], "not a path of the run: no event, and no interface name stored");
+    list.add_new(vec![("wlx1".into(), IfaceRole::Wifi)]);
+    let after = rig.run(vec![Step::Msg(nm_state(other, 100, 30, 0))]).await;
+    assert_eq!(after, [device_state("wlx1", 100, 30, 0)], "hot add: the next signal of the added path");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_signal_flood_is_bounded_and_the_rest_is_one_gap_with_its_count() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    let mut steps: Vec<Step> = (0..300).map(|i| Step::Msg(nm_state(NM_PATH, 30 + i % 2 * 70, 100 - i % 2 * 70, 38))).collect();
+    steps.push(Step::Sleep(limits::WINDOW * 2));
+    let stored = rig.run(steps).await;
+    let states = stored.iter().filter(|e| e.change == ManagerChange::DeviceState).count();
+    assert_eq!(states, limits::PER_WINDOW as usize);
+    let gaps: Vec<_> = stored.iter().filter(|e| e.change == ManagerChange::Gap).collect();
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert_eq!((gaps[0].source, gaps[0].lost), (ManagerSource::NetworkManager, Some(300 - u64::from(limits::PER_WINDOW))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_that_ends_is_a_gap_for_each_source_and_a_new_connection() {
+    let (tx, rx) = watch::channel(false);
+    let stop = Rc::new(tx);
+    let opens = Cell::new(0);
+    let open = || {
+        opens.set(opens.get() + 1);
+        let steps = if opens.get() == 1 { vec![Step::End] } else { Vec::new() };
+        let s = Script { steps: steps.into(), health: HashMap::new(), names: Rc::default(), lookups: Rc::default(), stop: stop.clone() };
+        async { Ok(s) }
+    };
+    let mut stored = Vec::new();
+    let list = hot_add::IfaceList::default();
+    run(open, || list.get(), |e| stored.push(e), rx, Duration::from_secs(60)).await;
+    assert_eq!(opens.get(), 2);
+    let want: Vec<_> = SOURCES.iter().map(|(s, _)| ManagerEvent::new(*s, ManagerChange::Gap)).collect();
+    assert_eq!(stored, want);
+}
+
+/// A bus call that hangs does not hold the stop (the 10 s close bound).
+#[tokio::test(start_paused = true)]
+async fn the_stop_request_ends_a_bus_call_that_hangs() {
+    struct Hangs;
+    impl Bus for Hangs {
+        async fn next(&mut self) -> Option<anyhow::Result<Message>> {
+            std::future::pending().await
+        }
+        async fn health(&self, _: ManagerSource) -> Result<(), ManagerNotSeen> {
+            std::future::pending().await
+        }
+        async fn device_name(&self, _: ManagerSource, _: &str) -> anyhow::Result<Option<String>> {
+            std::future::pending().await
+        }
+    }
+    let (tx, rx) = watch::channel(false);
+    let list = hot_add::IfaceList::default();
+    let started = tokio::time::Instant::now();
+    let run = run(|| async { Ok(Hangs) }, || list.get(), |_| {}, rx, Duration::from_secs(60));
+    let stop = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let _ = tx.send(true);
+    };
+    tokio::time::timeout(Duration::from_secs(10), async { tokio::join!(run, stop) }).await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
