@@ -6,6 +6,8 @@ use lw_core::verdict::text::Lang;
 use std::collections::HashSet;
 use std::path::Path;
 
+mod locale;
+
 /// The pushes that the session already has: one key each (no language in it). A condition tells the
 /// user once per session and edge, as the latch of the host monitor does inside one run. A restart
 /// of the service (upgrade, crash, reboot) starts a new monitor, so it reads the answer from the
@@ -75,7 +77,7 @@ impl Push<'_> {
         }
     }
 
-    /// The title and the body as message codes: English text in the `Msg`, Ukrainian in [`uk`].
+    /// The title and the body as message codes: English text in the `Msg`, Ukrainian from [`locale`].
     fn words(&self) -> (Msg, Msg) {
         let iface = self.iface.unwrap_or("-");
         match (self.cond, self.edge) {
@@ -108,28 +110,8 @@ impl Push<'_> {
     /// The push message: words in `lang`, the code of the condition in brackets after the title.
     fn message(&self, lang: Lang) -> notify::AlertMsg {
         let (title, body) = self.words();
-        let say = |m: &Msg| if lang == Lang::Uk { uk(m) } else { m.text.clone() };
+        let say = |m: &Msg| if lang == Lang::Uk { locale::uk(m) } else { m.text.clone() };
         notify::AlertMsg { key: self.key(), title: format!("{} [{}]", say(&title), self.cond.code()), body: say(&body), urgent: false }
-    }
-}
-
-/// The Ukrainian text of a message of [`Push::words`]; a code without one says its English text.
-fn uk(m: &Msg) -> String {
-    let iface = m.args.get("iface").map_or("-", String::as_str);
-    match m.code.as_str() {
-        "host_push.clock_unsynced.start.title" => "Годинник втратив синхронізацію".into(),
-        "host_push.clock_unsynced.start.body" => {
-            "Годинник втратив синхронізацію з NTP. Це псує порівняння з іншими пристроями та зіставлення з журналами роутера.".into()
-        }
-        "host_push.clock_unsynced.cleared.title" => "Годинник знову синхронізовано".into(),
-        "host_push.clock_unsynced.cleared.body" => "Годинник знову синхронізовано з NTP.".into(),
-        "host_push.wifi_power_save.start.title" => "Енергозбереження Wi-Fi увімкнено".into(),
-        "host_push.wifi_power_save.start.body" => {
-            format!("{iface}: енергозбереження Wi-Fi увімкнено. Це псує виміри затримки: RTT може подвоїтися, а джиттер зрости.")
-        }
-        "host_push.wifi_power_save.cleared.title" => "Енергозбереження Wi-Fi вимкнено".into(),
-        "host_push.wifi_power_save.cleared.body" => format!("{iface}: енергозбереження Wi-Fi знову вимкнено."),
-        _ => m.text.clone(),
     }
 }
 
