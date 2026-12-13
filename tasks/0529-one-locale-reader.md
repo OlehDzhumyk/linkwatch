@@ -1,0 +1,30 @@
+---
+id: 0529
+title: "One locale reader for Rust crates that read locale_*.ts"
+status: todo
+priority: p3
+size: s
+depends: 0521
+branch: t3/task-0529
+---
+
+## Why
+
+Review 0521 r1:
+- f1: `crates/lw-run/src/host_push/locale.rs` `parse()` is a byte-equal copy of
+  `crates/lw-support-report/src/i18n/catalog.rs`; `fill()` is almost the same. One rule in two places.
+- f2: `scripts/verify-changed.sh` `UI_USERS` has no `lw-run`; a locale-only change does not select its tests locally.
+- f3: `docs/ARCHITECTURE.md` names only `lw-web` as a reader of `src/web/ui`.
+- f4: `locale_uk.ts` uses "джиттер" once; other keys use "джитер" (and the phrase needs a dash for the omitted verb).
+Also from 0521: a host condition that clears while the service is down gets no "cleared" push (needs `lw-sense`); decide whether it is worth a fix.
+
+## Done when
+
+- [ ] One locale reader (parse, fill) in a lower crate; `lw-run` and `lw-support-report` use it; no copy remains.
+- [ ] `UI_USERS` lists every crate that reads the locale files; ARCHITECTURE names them.
+- [ ] "джитер" spelling and dash fixed; dist rebuilt.
+- [ ] A decision line for the "cleared during downtime" case (fix, or documented limit).
+
+## How to check
+
+`git grep -n "fn parse" -- crates/*/src/**/locale* crates/*/src/i18n` finds one reader; full CI.
