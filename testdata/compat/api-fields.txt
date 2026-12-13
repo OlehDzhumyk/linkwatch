@@ -1483,3 +1483,55 @@ LevelResponse.escalation
 ReportResponse.episodes_total
 ReportResponse.network_episodes_total
 ReportIface.network_last_end
+EventKind(kind="manager") & ManagerEvent
+EventKind(kind="manager").kind
+ManagerChange
+ManagerChange = "device_state"
+ManagerChange = "disconnect"
+ManagerChange = "gap"
+ManagerChange = "link_state"
+ManagerChange = "not_seen"
+ManagerChange = "other"
+ManagerChange = "service_down"
+ManagerChange = "service_up"
+ManagerChange = "station_state"
+ManagerEvent
+ManagerEvent.change
+ManagerEvent.disconnect_reason
+ManagerEvent.iface
+ManagerEvent.lost
+ManagerEvent.new_state
+ManagerEvent.old_state
+ManagerEvent.reason
+ManagerEvent.role
+ManagerEvent.source
+ManagerEvent.state
+ManagerEvent.why
+ManagerNotSeen
+ManagerNotSeen = "no_bus"
+ManagerNotSeen = "not_linux"
+ManagerNotSeen = "not_running"
+ManagerNotSeen = "other"
+ManagerNotSeen = "permission"
+ManagerSource
+ManagerSource = "iwd"
+ManagerSource = "network_manager"
+ManagerSource = "networkd"
+ManagerSource = "other"
+ManagerSource = "wpa_supplicant"
+ManagerState
+ManagerState = "carrier"
+ManagerState = "connected"
+ManagerState = "connecting"
+ManagerState = "degraded"
+ManagerState = "degraded_carrier"
+ManagerState = "disconnected"
+ManagerState = "disconnecting"
+ManagerState = "dormant"
+ManagerState = "enslaved"
+ManagerState = "missing"
+ManagerState = "no_carrier"
+ManagerState = "off"
+ManagerState = "other"
+ManagerState = "roaming"
+ManagerState = "routable"

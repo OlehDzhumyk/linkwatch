@@ -319,6 +319,20 @@ fn run_events() -> Vec<EventKind> {
             why: LevelWhy::RuntimeSet,
             not_met: vec![LevelSource::Journal],
         }),
+        // Task 0426.
+        Manager(crate::model::ManagerEvent {
+            source: crate::model::ManagerSource::NetworkManager,
+            change: crate::model::ManagerChange::DeviceState,
+            iface: Some(text()),
+            role: Some(IfaceRole::Wifi),
+            new_state: Some(1),
+            old_state: Some(1),
+            reason: Some(1),
+            disconnect_reason: Some(1),
+            state: Some(crate::model::ManagerState::Routable),
+            why: Some(crate::model::ManagerNotSeen::Permission),
+            lost: Some(1),
+        }),
         Unknown,
     ]
     .into_iter()
@@ -551,5 +565,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::PathTrace(_) => "path_trace",
         E::Pmtu(_) => "pmtu",
         E::Mark(_) => "mark",
+        E::Manager(_) => "manager",
     );
 }
