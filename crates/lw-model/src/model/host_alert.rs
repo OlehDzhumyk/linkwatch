@@ -53,6 +53,14 @@ impl EventKind {
 }
 
 impl HostAlertKind {
+    /// Does an alert of this kind count in the canary health mark and in `network_caused`? The one
+    /// place of this rule. The four host-state kinds of task 0219 part a (power source, VPN) are a
+    /// record only: a tunnel that drops with the line, or a plug-in, must not hide an outage. Part b
+    /// decides what they mean. An unknown future kind counts, as every alert did before.
+    pub const fn affects_canary(self) -> bool {
+        !matches!(self, Self::AcPowerLost | Self::AcPowerBack | Self::VpnUp | Self::VpnDown)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::HighCpu => "high_cpu",

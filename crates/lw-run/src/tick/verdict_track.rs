@@ -135,7 +135,7 @@ impl VerdictTrack {
             host_alerts: s
                 .events
                 .iter()
-                .filter(|e| e.ts >= from && matches!(e.rec, Record::Event(EventKind::HostAlert { .. })))
+                .filter(|e| e.ts >= from && matches!(e.rec, Record::Event(EventKind::HostAlert { alert, .. }) if alert.affects_canary()))
                 .map(|e| e.ts)
                 .collect(),
         });

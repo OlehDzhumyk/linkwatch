@@ -66,7 +66,12 @@ pub(crate) fn bad_paths(live: &Live) -> Vec<String> {
 pub(crate) fn run_facts(live: &Live) -> RunFacts {
     live.read(|s| RunFacts {
         readiness: s.readiness,
-        host_alerts: s.events.iter().filter(|e| matches!(e.rec, Record::Event(EventKind::HostAlert { .. }))).map(|e| e.ts).collect(),
+        host_alerts: s
+            .events
+            .iter()
+            .filter(|e| matches!(e.rec, Record::Event(EventKind::HostAlert { alert, .. }) if alert.affects_canary()))
+            .map(|e| e.ts)
+            .collect(),
     })
 }
 
