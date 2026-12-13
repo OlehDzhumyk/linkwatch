@@ -11,6 +11,9 @@ mod model;
 mod msg;
 mod net;
 mod radio;
+mod redact;
+#[cfg(test)]
+mod redact_tests;
 pub mod storage_cfg;
 pub mod stored_line;
 
@@ -27,6 +30,7 @@ pub use model::{probe::ProbeResult, readiness::StartReadiness};
 pub use msg::{Msg, texts};
 pub use net::{as_v4, subnet_cidr};
 pub use radio::freq_to_channel;
+pub use redact::{Audience, mask_text};
 pub use storage_cfg::Storage;
 pub use stored_line::{LineHead, Unread};
 

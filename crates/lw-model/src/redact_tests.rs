@@ -1,0 +1,300 @@
+//! The union of the three old tables (task 0492): lw-support-report `redact` (pack), lw-notify
+//! `redact` (push) and lw-web `guest_view::scrub_text` (guest), plus review 0491 r1 f1/f5 and r2 f2.
+//! Each row: the text and what each audience reads, in the order pack standard, pack strict, push,
+//! guest. `=` is the text as it is. Only documentation values and made-up names are used.
+
+use crate::redact::{Audience, mask_text};
+use std::borrow::Cow;
+
+const SAME: &str = "=";
+const AUDIENCES: [Audience<'static>; 4] = [Audience::PackStandard, Audience::PackStrict, Audience::Push { owned: &[] }, Audience::Guest];
+
+type Row = (&'static str, [&'static str; 4]);
+
+/// MAC addresses in each form (pack table), after `:` or a hex letter (0491 r1 f5), EUI-64.
+const MACS: &[Row] = &[
+    ("gw 02:00:5e:11:22:33 up", ["gw 02:00:5e:xx:xx:xx up", "gw 02:00:5e:xx:xx:xx up", "gw <mac> up", "gw [hidden] up"]),
+    ("02-00-5E-AA-BB-CC", ["02-00-5e-xx-xx-xx", "02-00-5e-xx-xx-xx", "<mac>", "[hidden]"]),
+    ("mac 02005eaabbcc.", ["mac 02005exxxxxx.", "mac 02005exxxxxx.", "mac <mac>.", "mac [hidden]."]),
+    ("0200.5eaa.bbcc", ["0200.5exx.xxxx", "0200.5exx.xxxx", "<mac>", "[hidden]"]),
+    ("at 202611291234 v1.2.3", [SAME, SAME, SAME, SAME]),
+    ("hash 02005eaabbcc00ff", [SAME, SAME, SAME, SAME]),
+    (
+        "from 02:aa:bb:cc:dd:ee to 02-AA-BB-CC-DD-EF.",
+        [
+            "from 02:aa:bb:xx:xx:xx to 02-aa-bb-xx-xx-xx.",
+            "from 02:aa:bb:xx:xx:xx to 02-aa-bb-xx-xx-xx.",
+            "from <mac> to <mac>.",
+            "from [hidden] to [hidden].",
+        ],
+    ),
+    (
+        "bssid:02:00:00:00:00:09 seen",
+        ["bssid:02:00:00:xx:xx:xx seen", "bssid:02:00:00:xx:xx:xx seen", "bssid:<mac> seen", "bssid:[hidden] seen"],
+    ),
+    (
+        "bssid:02-00-00-00-00-09 seen",
+        ["bssid:02-00-00-xx-xx-xx seen", "bssid:02-00-00-xx-xx-xx seen", "bssid:<mac> seen", "bssid:[hidden] seen"],
+    ),
+    ("mac:02:aa:bb:cc:dd:ee", ["mac:02:aa:bb:xx:xx:xx", "mac:02:aa:bb:xx:xx:xx", "mac:<mac>", "mac:[hidden]"]),
+    ("bad02:aa:bb:cc:dd:ee", ["bad02:aa:bb:xx:xx:xx", "bad02:aa:bb:xx:xx:xx", "bad<mac>", "bad[hidden]"]),
+    (
+        "eui 02:aa:bb:cc:dd:ee:ff:00 seen",
+        ["eui 02:aa:bb:xx:xx:xx:xx:xx seen", "eui 02:aa:bb:xx:xx:xx:xx:xx seen", "eui <mac> seen", "eui [hidden] seen"],
+    ),
+];
+
+/// IPv4 by scope: a LAN address, a documentation or other non-global one, a global one.
+const IPV4: &[Row] = &[
+    ("gw 10.1.2.1 up", [SAME, "gw 192.0.2.1 up", "gw <private address> up", "gw [hidden] up"]),
+    ("host 10.1.2.77, next", [SAME, "host 192.0.2.10, next", "host <private address>, next", "host [hidden], next"]),
+    ("net 10.1.2.0/24 ok", [SAME, "net 192.0.2.0/24 ok", "net <private address>/24 ok", "net [hidden]/24 ok"]),
+    ("wan 203.0.113.9 ok", [SAME, "wan 198.51.100.1 ok", "wan <private address> ok", "wan [hidden] ok"]),
+    ("lost 10.1.2.77.", [SAME, "lost 192.0.2.10.", "lost <private address>.", "lost [hidden]."]),
+    (
+        "lost 10.1.2.77. Next 203.0.113.9.",
+        [SAME, "lost 192.0.2.10. Next 198.51.100.1.", "lost <private address>. Next <private address>.", "lost [hidden]. Next [hidden]."],
+    ),
+    ("net 10.1.2.0/24.", [SAME, "net 192.0.2.0/24.", "net <private address>/24.", "net [hidden]/24."]),
+    ("(10.1.2.77.)", [SAME, "(192.0.2.10.)", "(<private address>.)", "([hidden].)"]),
+    ("dns 10.1.2.77..\n", [SAME, "dns 192.0.2.10..\n", "dns <private address>..\n", "dns [hidden]..\n"]),
+    // A longer dotted number is no address. A host name that starts with an address shows it
+    // (the push masked it, task 0492): it is masked.
+    (
+        "v1.2.3.4.5 and 10.1.2.77.example",
+        [SAME, "v1.2.3.4.5 and 192.0.2.10.example", "v1.2.3.4.5 and <private address>.example", "v1.2.3.4.5 and [hidden].example"],
+    ),
+    ("at 12:30:45 version 1.2.3.4 ch 36", [SAME, "at 12:30:45 version 198.51.100.1 ch 36", SAME, "at 12:30:45 version [hidden] ch 36"]),
+    ("upstream:192.168.1.1 lost", [SAME, "upstream:192.0.2.1 lost", "upstream:<private address> lost", "upstream:[hidden] lost"]),
+    ("a:192.168.1.1", [SAME, "a:192.0.2.1", "a:<private address>", "a:[hidden]"]),
+    ("dns:10.0.0.1:53 slow", [SAME, "dns:192.0.2.10:53 slow", "dns:<private address>:53 slow", "dns:[hidden]:53 slow"]),
+    ("upstream:8.8.8.8 up", [SAME, "upstream:198.51.100.1 up", SAME, "upstream:[hidden] up"]),
+    ("peer 224.0.0.1 lost", [SAME, "peer 198.51.100.1 lost", "peer <private address> lost", "peer [hidden] lost"]),
+    ("peer 198.18.0.1 lost", [SAME, "peer 198.51.100.1 lost", "peer <private address> lost", "peer [hidden] lost"]),
+    ("peer 0.1.2.3 lost", [SAME, "peer 198.51.100.1 lost", "peer <private address> lost", "peer [hidden] lost"]),
+    ("peer 255.255.255.255 lost", [SAME, "peer 198.51.100.1 lost", "peer <private address> lost", "peer [hidden] lost"]),
+    ("peer 239.255.255.250 lost", [SAME, "peer 198.51.100.1 lost", "peer <private address> lost", "peer [hidden] lost"]),
+    (
+        "gateway 192.0.2.1 MAC changed",
+        [SAME, "gateway 198.51.100.1 MAC changed", "gateway <private address> MAC changed", "gateway [hidden] MAC changed"],
+    ),
+    (
+        "hop 203.0.113.1:53, range 10.0.0.1-10.0.0.9",
+        [
+            SAME,
+            "hop 198.51.100.1:53, range 192.0.2.10-192.0.2.10",
+            "hop <private address>:53, range <private address>-<private address>",
+            "hop [hidden]:53, range [hidden]-[hidden]",
+        ],
+    ),
+    ("subnet 192.0.2.0/24 ends.", [SAME, "subnet 198.51.100.0/24 ends.", "subnet <private address>/24 ends.", "subnet [hidden]/24 ends."]),
+    ("Привіт 192.0.2.7 світ", [SAME, "Привіт 198.51.100.1 світ", "Привіт <private address> світ", "Привіт [hidden] світ"]),
+    ("peer 8.8.8.8 up", [SAME, "peer 198.51.100.1 up", SAME, "peer [hidden] up"]),
+];
+
+/// IPv6 by scope (link-local, ULA, documentation, mapped IPv4, 6to4, global), with a zone, a
+/// port, a prefix and after a label.
+const IPV6: &[Row] = &[
+    (
+        "wan 2001:db8:abcd:12::5, lan [2001:db8:ffff::7]:443, pd 2001:db8:1234::/56. ll fe80::1ff:fe23:4567:890a%wlo1 end",
+        [
+            SAME,
+            "wan 2001:db8:1::10, lan [2001:db8:1::10]:443, pd 2001:db8:1::/56. ll 2001:db8::10 end",
+            "wan <private address>, lan [<private address>]:443, pd <private address>/56. ll <private address> end",
+            "wan [hidden], lan [[hidden]]:443, pd [hidden]/56. ll [hidden]%wlo1 end",
+        ],
+    ),
+    // `::1` and `::` name no network in a pack; a word glued to an address does not hide it.
+    (
+        "at 12:30:45.123 ::1 and :: in std::vector xcafe::1 done",
+        [
+            SAME,
+            "at 12:30:45.123 ::1 and :: in std::vector x2001:db8:1::10 done",
+            "at 12:30:45.123 <private address> and :: in std::vector x<private address> done",
+            "at 12:30:45.123 [hidden] and :: in std::vector x[hidden] done",
+        ],
+    ),
+    (
+        "gateway fe80::0211:22ff:fe33:4455 lost",
+        [SAME, "gateway 2001:db8::10 lost", "gateway <private address> lost", "gateway [hidden] lost"],
+    ),
+    (
+        "DHCP server changed from fd12:3456::1 to fd12:3456::2",
+        [
+            SAME,
+            "DHCP server changed from 2001:db8::10 to 2001:db8::10",
+            "DHCP server changed from <private address> to <private address>",
+            "DHCP server changed from [hidden] to [hidden]",
+        ],
+    ),
+    (
+        "DNS [fe80::1]:53 timed out",
+        [SAME, "DNS [2001:db8::10]:53 timed out", "DNS [<private address>]:53 timed out", "DNS [[hidden]]:53 timed out"],
+    ),
+    (
+        "gateway fe80::1%wlan0 changed",
+        [SAME, "gateway 2001:db8::10 changed", "gateway <private address> changed", "gateway [hidden]%wlan0 changed"],
+    ),
+    ("gateway fe80::1%wlan0.", [SAME, "gateway 2001:db8::10.", "gateway <private address>.", "gateway [hidden]%wlan0."]),
+    ("peer ::ffff:192.168.1.1 gone", [SAME, "peer 2001:db8::10 gone", "peer <private address> gone", "peer [hidden] gone"]),
+    ("loopback ::1 answered", [SAME, SAME, "loopback <private address> answered", "loopback [hidden] answered"]),
+    (
+        "ULA fc00::5, then fdff:ffff::9.",
+        [SAME, "ULA 2001:db8::10, then 2001:db8::10.", "ULA <private address>, then <private address>.", "ULA [hidden], then [hidden]."],
+    ),
+    ("DNS 2001:4860:4860::8888 answered", [SAME, "DNS 2001:db8:1::10 answered", SAME, "DNS [hidden] answered"]),
+    ("peer ::ffff:8.8.8.8 up", [SAME, "peer 2001:db8:1::10 up", SAME, "peer [hidden] up"]),
+    ("relay 2002:c0a8:101::1 up", [SAME, "relay 2001:db8:1::10 up", "relay <private address> up", "relay [hidden] up"]),
+    ("relay 2002:808:808::1 up", [SAME, "relay 2001:db8:1::10 up", SAME, "relay [hidden] up"]),
+    ("a :: b and :: alone", [SAME, SAME, SAME, SAME]),
+    ("gateway:fe80::1 lost", [SAME, "gateway:2001:db8::10 lost", "gateway:<private address> lost", "gateway:[hidden] lost"]),
+    ("dns:fd12:3456::7", [SAME, "dns:2001:db8::10", "dns:<private address>", "dns:[hidden]"]),
+    ("x:::1 up", [SAME, SAME, "x:<private address> up", "x:[hidden] up"]),
+    ("cafe:fe80::1 lost", [SAME, "2001:db8:1::10 lost", "<private address> lost", "[hidden] lost"]),
+    ("added:fe80::1", [SAME, "added:2001:db8::10", "added:<private address>", "added:[hidden]"]),
+    ("faded:fd00::1", [SAME, "faded:2001:db8::10", "faded:<private address>", "faded:[hidden]"]),
+    ("FACADE:FE80::1", [SAME, "FACADE:2001:db8::10", "FACADE:<private address>", "FACADE:[hidden]"]),
+    ("deadbeef:fe80::1", [SAME, "deadbeef:2001:db8::10", "deadbeef:<private address>", "deadbeef:[hidden]"]),
+    ("eth0.12345:fe80::1", [SAME, "eth0.12345:2001:db8::10", "eth0.12345:<private address>", "eth0.12345:[hidden]"]),
+    ("x :fe80::1", [SAME, "x :2001:db8::10", "x :<private address>", "x :[hidden]"]),
+    ("é:fd00::1", [SAME, "é:2001:db8::10", "é:<private address>", "é:[hidden]"]),
+    ("шлюз:fe80::1", [SAME, "шлюз:2001:db8::10", "шлюз:<private address>", "шлюз:[hidden]"]),
+    ("gateway:2001:4860:4860::8888 up", [SAME, "gateway:2001:db8:1::10 up", SAME, "gateway:[hidden] up"]),
+    ("time:12:30:45 hex dead:beef", [SAME, SAME, SAME, SAME]),
+    (
+        "via fe80::1%wlo1 and 2001:db8::",
+        [SAME, "via 2001:db8::10 and 2001:db8:1::10", "via <private address> and <private address>", "via [hidden]%wlo1 and [hidden]"],
+    ),
+    ("at 10:00:05 on 2026-01-15T10:00:05Z v0.13.0 12.5 ms", [SAME, SAME, SAME, SAME]),
+];
+
+/// SSIDs in every form: a JSON key, `key=value`, a word and a value, quoted (escaped quotes
+/// counted, 0491 r1 f1 and r2 f2), HTML quotes, a quote that never ends.
+const SSIDS: &[Row] = &[
+    (
+        r#"{"ssid":"HomeNet","signal":-50}"#,
+        [SAME, r#"{"ssid":"[hidden-ssid]","signal":-50}"#, r#"{"ssid":"<ssid>","signal":-50}"#, r#"{"ssid":"[hidden]","signal":-50}"#],
+    ),
+    ("ssid=HomeNet signal=-50", [SAME, "ssid=[hidden-ssid] signal=-50", "ssid=<ssid> signal=-50", "ssid=[hidden] signal=-50"]),
+    ("SSID Home Network, signal -50", [SAME, "SSID [hidden-ssid], signal -50", "SSID <ssid>, signal -50", "SSID [hidden], signal -50"]),
+    ("SSID: Home Network (5 GHz)", [SAME, "SSID: [hidden-ssid] (5 GHz)", "SSID: <ssid> (5 GHz)", "SSID: [hidden] (5 GHz)"]),
+    (r#"Ssid "Home Network" ok"#, [SAME, r#"Ssid "[hidden-ssid]" ok"#, r#"Ssid "<ssid>" ok"#, r#"Ssid "[hidden]" ok"#]),
+    ("the SSID is HomeNet", [SAME, "the SSID is [hidden-ssid]", "the SSID is <ssid>", "the SSID is [hidden]"]),
+    ("SSID\tHomeNet", [SAME, "SSID\t[hidden-ssid]", "SSID\t<ssid>", "SSID\t[hidden]"]),
+    ("ssid=My Home WiFi signal=-50", [SAME, "ssid=[hidden-ssid] signal=-50", "ssid=<ssid> signal=-50", "ssid=[hidden] signal=-50"]),
+    ("ssid=My Home WiFi", [SAME, "ssid=[hidden-ssid]", "ssid=<ssid>", "ssid=[hidden]"]),
+    ("ssid=Home Net\tfreq=5180", [SAME, "ssid=[hidden-ssid]\tfreq=5180", "ssid=<ssid>\tfreq=5180", "ssid=[hidden]\tfreq=5180"]),
+    ("ssid=Home Net, ok", [SAME, "ssid=[hidden-ssid], ok", "ssid=<ssid>, ok", "ssid=[hidden], ok"]),
+    (
+        "ssid=My Home WiFi signal=-50 bssid=02:00:5e:11:22:33",
+        [
+            "ssid=My Home WiFi signal=-50 bssid=02:00:5e:xx:xx:xx",
+            "ssid=[hidden-ssid] signal=-50 bssid=02:00:5e:xx:xx:xx",
+            "ssid=<ssid> signal=-50 bssid=<mac>",
+            "ssid=[hidden] signal=-50 bssid=[hidden]",
+        ],
+    ),
+    ("SSID Home Net\nline two", [SAME, "SSID [hidden-ssid]\nline two", "SSID <ssid>\nline two", "SSID [hidden]\nline two"]),
+    (
+        "bssid is 02:00:5e:11:22:33; SSIDs",
+        ["bssid is 02:00:5e:xx:xx:xx; SSIDs", "bssid is 02:00:5e:xx:xx:xx; SSIDs", "bssid is <mac>; SSIDs", "bssid is [hidden]; SSIDs"],
+    ),
+    (
+        r#"[wlo1] unknown BSSID 02:00:00:00:00:09 (ch Some(6), Some(-40.0) dBm) advertising our SSID "PlaceholderNet-7""#,
+        [
+            r#"[wlo1] unknown BSSID 02:00:00:xx:xx:xx (ch Some(6), Some(-40.0) dBm) advertising our SSID "PlaceholderNet-7""#,
+            r#"[wlo1] unknown BSSID 02:00:00:xx:xx:xx (ch Some(6), Some(-40.0) dBm) advertising our SSID "[hidden-ssid]""#,
+            "[wlo1] unknown BSSID <mac> (ch Some(6), Some(-40.0) dBm) advertising our network",
+            r#"[wlo1] unknown BSSID [hidden] (ch Some(6), Some(-40.0) dBm) advertising our SSID "[hidden]""#,
+        ],
+    ),
+    (
+        r#"advertising our SSID "Say \"hi\" \\ home", ch 6"#,
+        [
+            SAME,
+            r#"advertising our SSID "[hidden-ssid]", ch 6"#,
+            "advertising our network, ch 6",
+            r#"advertising our SSID "[hidden]", ch 6"#,
+        ],
+    ),
+    (
+        r#"advertising our SSID "fe80::1", ch 6"#,
+        [
+            SAME,
+            r#"advertising our SSID "[hidden-ssid]", ch 6"#,
+            "advertising our network, ch 6",
+            r#"advertising our SSID "[hidden]", ch 6"#,
+        ],
+    ),
+    (
+        r#"advertising our SSID "Place"#,
+        [SAME, r#"advertising our SSID "[hidden-ssid]"#, "advertising our network", r#"advertising our SSID "[hidden]"#],
+    ),
+    (
+        r#"advertising our SSID "Home \"7\" Net" now"#,
+        [SAME, r#"advertising our SSID "[hidden-ssid]" now"#, "advertising our network now", r#"advertising our SSID "[hidden]" now"#],
+    ),
+    (r#"our SSID "Cafe\\" now"#, [SAME, r#"our SSID "[hidden-ssid]" now"#, "our network now", r#"our SSID "[hidden]" now"#]),
+    (r#"SSID "a\\\"b" x"#, [SAME, r#"SSID "[hidden-ssid]" x"#, r#"SSID "<ssid>" x"#, r#"SSID "[hidden]" x"#]),
+    (
+        "SSID &quot;Flat&quot; in HTML",
+        [SAME, "SSID &quot;[hidden-ssid]&quot; in HTML", "SSID &quot;<ssid>&quot; in HTML", "SSID &quot;[hidden]&quot; in HTML"],
+    ),
+];
+
+/// Interface names made from a MAC become their kind; every other name stays. A guest keeps the
+/// name (the evidence routes alias it field by field).
+const IFACES: &[Row] = &[
+    (
+        "ISP hop unreachable on wlx00c0ca123456",
+        ["ISP hop unreachable on wifi-usb", "ISP hop unreachable on wifi-usb", "ISP hop unreachable on wifi-usb", SAME],
+    ),
+    ("[enx00e04c680001] gateway lost", ["[eth-usb] gateway lost", "[eth-usb] gateway lost", "[eth-usb] gateway lost", SAME]),
+    ("wwx0a1b2c3d4e5f: down", ["wwan-usb: down", "wwan-usb: down", "wwan-usb: down", SAME]),
+    (
+        "power save on wlxA0B1C2D3E4F5; wlan0 fine",
+        ["power save on wifi-usb; wlan0 fine", "power save on wifi-usb; wlan0 fine", "power save on wifi-usb; wlan0 fine", SAME],
+    ),
+    ("wlan0 wlan0abc eth0 wlo1 enp0s31f6", [SAME, SAME, SAME, SAME]),
+    ("wlx00c0ca12345 wlx00c0ca1234567 xwlx00c0ca123456", [SAME, SAME, SAME, SAME]),
+    (
+        "wlx00c0ca123456 cafe beef dead:beef ::",
+        ["wifi-usb cafe beef dead:beef ::", "wifi-usb cafe beef dead:beef ::", "wifi-usb cafe beef dead:beef ::", SAME],
+    ),
+];
+
+#[test]
+fn each_audience_reads_each_form_as_its_table_row_says() {
+    let mut failed = Vec::new();
+    let mut cases = 0;
+    for (text, shown) in [MACS, IPV4, IPV6, SSIDS, IFACES].concat() {
+        for (to, want) in AUDIENCES.iter().zip(shown) {
+            let want = if want == SAME { text } else { want };
+            let got = mask_text(text, *to);
+            cases += 1;
+            if got != want {
+                failed.push(format!("{to:?} {text:?}\n   got {got:?}\n  want {want:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} of {cases} cases fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// A text with nothing to mask comes back borrowed: the guest view drops an object key only when
+/// its text changes.
+#[test]
+fn a_text_with_nothing_to_mask_is_not_copied() {
+    for to in AUDIENCES {
+        assert!(matches!(mask_text("at 10:00:05 v0.13.0 wlan0 ::", to), Cow::Borrowed(_)), "{to:?}");
+    }
+}
+
+/// A global address in a /64 prefix of this host names the home (lw-notify `local_prefixes`).
+#[test]
+fn a_host_prefix_makes_a_global_address_private_in_a_push() {
+    let owned = [[0x20, 0x01, 0x48, 0x60, 0x12, 0x34, 0x56, 0x78]];
+    let push = Audience::Push { owned: &owned };
+    assert_eq!(mask_text("host 2001:4860:1234:5678::42 up", push), "host <private address> up");
+    assert_eq!(mask_text("host 2001:4860:1234:5679::42 up", push), "host 2001:4860:1234:5679::42 up", "a neighbour /64");
+    assert_eq!(mask_text("host 2001:4860:1234:5678::42 up", Audience::Push { owned: &[] }), "host 2001:4860:1234:5678::42 up");
+}
