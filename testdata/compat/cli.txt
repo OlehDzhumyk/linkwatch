@@ -25,6 +25,8 @@ calibrate --seconds
 calibrate --seconds args=1
 calibrate --seconds default=60
 check
+check --alert-test
+check --alert-test args=0
 check --deep
 check --deep args=0
 check --lang

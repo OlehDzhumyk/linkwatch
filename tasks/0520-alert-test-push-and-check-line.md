@@ -1,11 +1,11 @@
 ---
 id: 0520
 title: "Alerts: a test push and a check line, so a person knows that ntfy works before an outage"
-status: todo
+status: done
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0520
 ---
 
 ## Why
@@ -20,18 +20,18 @@ CLI flag and check line). Model: Sonnet.
 
 ## Done when
 
-- [ ] `docs/INSTALL.md` "Daily use": step 2 names the new test push (it now says there is none); `--ago` says "seconds, 0 to 3600" (review 0519 r1 f1); "every key with its default" says "example values" (f2); the `bundle_share_pct` note says only read bundles are deleted and 0 is valid (f3, `examples/linkwatch.toml`).
-- [ ] `linkwatch check` prints one `alerts` line: `info` when off; `ok` with the host of
+- [x] `docs/INSTALL.md` "Daily use": step 2 names the new test push (it now says there is none); `--ago` says "seconds, 0 to 3600" (review 0519 r1 f1); "every key with its default" says "example values" (f2); the `bundle_share_pct` note says only read bundles are deleted and 0 is valid (f3, `examples/linkwatch.toml`).
+- [x] `linkwatch check` prints one `alerts` line: `info` when off; `ok` with the host of
       `webhook_url` (never the path or the token) when on; `WARN` with a `fix:` line for
       `digest` not `off` while `enabled = false`.
-- [ ] One command sends one test push with the configured URL, token and `lang` and prints
+- [x] One command sends one test push with the configured URL, token and `lang` and prints
       the HTTP result (for example `sent: 200` or `failed: 401 Unauthorized`). The worker picks
       the name inside the CLI rules (`testdata/compat/cli.txt` only grows), for example
       `sudo linkwatch check --alert-test`. It never prints the URL path or the token.
-- [ ] A failed test push exits non-zero.
-- [ ] Tests: a fake HTTP server that answers 200 and one that answers 401; the 401 case fails
+- [x] A failed test push exits non-zero.
+- [x] Tests: a fake HTTP server that answers 200 and one that answers 401; the 401 case fails
       when the command prints `sent`. A check line table row for each of the three states.
-- [ ] `docs/INSTALL.md` (the section of task 0519, or step 4 when 0519 is not merged) names
+- [x] `docs/INSTALL.md` (the section of task 0519, or step 4 when 0519 is not merged) names
       the command. EN and natural UK texts of the check line. CHANGELOG `Unreleased`.
 
 ## How to check

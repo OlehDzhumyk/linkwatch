@@ -170,8 +170,9 @@ compress_old = true
 # Keep the data dir at or below this many bytes, oldest day first (0 = no budget).
 # At least 335544320 (320 MiB): the data that is never deleted.
 # max_bytes = 1073741824
-# Evidence bundles (one file per incident) take at most this percent of max_bytes (1-50). It works
-# only with max_bytes. Bundles you have read go first when the share is full.
+# Evidence bundles (one file per incident) take at most this percent of max_bytes (0-50). It works
+# only with max_bytes. When the share is full, only bundles you have read are deleted; unread
+# bundles stay. 0 is valid: then every bundle you have read goes.
 # bundle_share_pct = 10
 # Delete bundles you have read after this many days (0 = no age limit). Unread bundles stay longer.
 # bundle_max_age_days = 180
