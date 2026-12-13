@@ -18,10 +18,11 @@ fn the_line_is_sent_or_failed_and_the_exit_follows() {
 }
 
 async fn answer_with(status: u16) -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
+    let Ok(listener) = TcpListener::bind("127.0.0.1:0").await else { panic!("no local port") };
+    let Ok(addr) = listener.local_addr() else { panic!("no local address") };
+    let port = addr.port();
     tokio::spawn(async move {
-        let (mut sock, _) = listener.accept().await.unwrap();
+        let Ok((mut sock, _)) = listener.accept().await else { return };
         let mut buf = vec![0u8; 8192];
         let _ = sock.read(&mut buf).await;
         let _ = sock.write_all(format!("HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;

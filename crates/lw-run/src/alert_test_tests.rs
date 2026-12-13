@@ -15,9 +15,15 @@ struct Fake {
     seen: Arc<Mutex<Vec<String>>>,
 }
 
+/// A listener on a free local port.
+async fn bind() -> (TcpListener, u16) {
+    let Ok(listener) = TcpListener::bind("127.0.0.1:0").await else { panic!("no local port") };
+    let Ok(addr) = listener.local_addr() else { panic!("no local address") };
+    (listener, addr.port())
+}
+
 async fn fake(status: Option<u16>) -> Fake {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
+    let (listener, port) = bind().await;
     let seen = Arc::new(Mutex::new(Vec::new()));
     let keep = seen.clone();
     tokio::spawn(async move {
@@ -37,7 +43,9 @@ async fn fake(status: Option<u16>) -> Fake {
                         break;
                     }
                 }
-                keep.lock().unwrap().push(String::from_utf8_lossy(&buf[..got]).to_string());
+                if let Ok(mut all) = keep.lock() {
+                    all.push(String::from_utf8_lossy(&buf[..got]).to_string());
+                }
                 match status {
                     Some(s) => {
                         let _ =
@@ -121,10 +129,8 @@ async fn a_server_that_never_answers_ends_in_a_timeout_failure() {
 
 #[tokio::test]
 async fn a_refused_connection_is_a_failure_without_the_secrets() {
-    let port = {
-        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        l.local_addr().unwrap().port()
-    };
+    let (closed, port) = bind().await;
+    drop(closed);
     let err = alert_test(&cfg(port)).await.expect_err("nobody listens");
     for secret in [TOKEN, TOPIC] {
         assert!(!err.contains(secret), "{err}");
