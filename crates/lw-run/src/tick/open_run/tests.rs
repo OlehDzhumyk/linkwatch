@@ -279,7 +279,7 @@ fn the_live_run_starts_where_the_report_episode_starts() {
     use Net::{Gone as Absent, Lan, Ok as Up, Wan};
     // (case, probe ms, phases, resets at ticks, start tick of the run and the episode)
     type Row = (&'static str, u64, &'static [(Net, i64)], &'static [(i64, HostAlertCause)], i64);
-    let rows: [Row; 8] = [
+    let rows: [Row; 9] = [
         ("wan_down from t0, debounce 3", 1000, &[(Up, 10), (Wan, 20)], &[], 10),
         ("bad from the first tick", 1000, &[(Wan, 20)], &[], 0),
         ("a run shorter than the debounce, then a real run", 1000, &[(Up, 10), (Wan, 2), (Up, 10), (Wan, 20)], &[], 22),
@@ -288,6 +288,8 @@ fn the_live_run_starts_where_the_report_episode_starts() {
         ("a short return inside one outage", 1000, &[(Up, 10), (Wan, 50), (Up, 4), (Wan, 10)], &[], 10),
         ("a driver reset near the run start", 1000, &[(Up, 10), (Absent, 20)], &[(10, HostAlertCause::Gone)], 10),
         ("an outage of 1800 s after a reset", 1000, &[(Up, 10), (Wan, 1800)], &[(10, HostAlertCause::IndexChange)], 10),
+        // Past the 60 s bound at 5 s ticks (task 0505 r1 f2): tick 4 is t20.
+        ("5 s ticks, 65 s after a reset", 5000, &[(Up, 4), (Wan, 13)], &[(5, HostAlertCause::IndexChange)], 20),
     ];
     let wrong: Vec<_> = rows
         .into_iter()
@@ -298,6 +300,32 @@ fn the_live_run_starts_where_the_report_episode_starts() {
         })
         .collect();
     assert!(wrong.is_empty(), "(case, (live since, report start)): {wrong:#?}");
+}
+
+/// A host stall inside a run that began with a driver reset (task 0505, review r1 f1). The run is
+/// the observer's while the reset explains it and while the stall lasts. When both are over it
+/// is the network's, and it starts at the run start, as the report episode: with the reset the
+/// run outlived (`reset_outlived`) its start is kept, so the stall ticks lie inside the run.
+/// Control: the same ticks with no reset start the network run when the stall ends.
+#[test]
+fn a_host_stall_after_a_reset_does_not_move_the_start_of_the_network_run() {
+    let wifi = LiveVerdict::new(Verdict::WifiProblem, false);
+    let stalled = LiveVerdict { host_stalled: true, ..wifi };
+    // (case, a driver reset at t10, the run after the stall: origin and since)
+    for (case, reset, want_since) in [("reset at the run start", true, t(10)), ("control: no reset", false, t(91))] {
+        let mut path = live("p0", &WIFI_BAD, t(10));
+        let events: VecDeque<_> = reset.then(|| reset_at("p0", t(10))).into_iter().collect();
+        let mut origins = Vec::new();
+        for s in 10..=100 {
+            let v = if (65..=90).contains(&s) { stalled } else { wifi };
+            tick(&mut path, Some(v), &events, t(s));
+            origins.push((s, path.il.open_run.map(|r| r.origin)));
+        }
+        let at_90 = origins.iter().find(|(s, _)| *s == 90).map(|x| x.1);
+        assert_eq!(at_90, Some(Some(RunOrigin::Observer)), "{case}: the stall is the observer's");
+        let run = path.il.open_run.expect("the path is still bad");
+        assert_eq!((run.origin, run.since), (RunOrigin::Network, want_since), "{case}");
+    }
 }
 
 /// The observer is never blamed on the network (task 0379): a run that starts in our own
