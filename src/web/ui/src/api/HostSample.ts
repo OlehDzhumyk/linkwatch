@@ -3,4 +3,22 @@
 /**
  * Health metrics of the measuring host itself (recorded on the `host` stream).
  */
-export type HostSample = { cpu_pct?: number, load1?: number, mem_used_pct?: number, mem_avail_mb?: number, disk_free_bytes?: number, temp_c?: number, rpi_throttled?: number, throttled?: boolean, clock_synced?: boolean, wifi_power_save?: { [key in string]: boolean }, };
+export type HostSample = { cpu_pct?: number, load1?: number, mem_used_pct?: number, mem_avail_mb?: number, disk_free_bytes?: number, temp_c?: number, rpi_throttled?: number, throttled?: boolean, clock_synced?: boolean, wifi_power_save?: { [key in string]: boolean }, 
+/**
+ * The host runs on its battery: a Mains supply is off, or a battery discharges. None: unknown
+ * (no `power_supply` directory, a Raspberry Pi, a desktop with no supply entry). Never false for
+ * a missing source (task 0219).
+ */
+on_battery?: boolean, 
+/**
+ * The ACPI platform profile (`low-power`, `balanced`, `performance`). None: the file is not there.
+ */
+power_profile?: string, 
+/**
+ * A VPN or tunnel interface is up (not a monitored one). None: unknown.
+ */
+vpn_active?: boolean, 
+/**
+ * The kernel sends internet traffic through such a tunnel. None: unknown.
+ */
+vpn_default_route?: boolean, };
