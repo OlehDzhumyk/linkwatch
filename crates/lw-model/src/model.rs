@@ -180,16 +180,12 @@ pub struct Sample {
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub overrun: bool,
-    /// A Wi-Fi scan (off-channel) ran on this interface during this tick: the monitor's own, or
-    /// since task 0220 one by another program (`scan_external`). Sessions before task 0220 mark
-    /// only the monitor's own scans.
+    /// A Wi-Fi scan (off-channel) ran on this interface in this tick: ours, or (task 0220) another program's.
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub scan_active: bool,
-    /// The nl80211 `scan` listener (task 0220, H6): `Some(true)` a scan by another program
-    /// (NetworkManager, wpa_supplicant) ran on this Wi-Fi interface in this tick; `Some(false)`
-    /// the listener ran and saw none, or only ours. `None`: unknown (no listener, a cable path, a
-    /// session before task 0220); never read as false.
+    /// Task 0220 (H6): `Some(true)` another program scanned this Wi-Fi interface in this tick;
+    /// `Some(false)` none or only ours; `None` unknown (no listener, cable, older session).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan_external: Option<bool>,
     /// Wall-clock time of the tick start (when the probes were sent). The envelope `ts` is the
