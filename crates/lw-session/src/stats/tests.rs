@@ -163,20 +163,23 @@ fn a_day_with_more_outages_than_listed_marks_network_downtime_as_a_lower_bound()
     assert!(en.contains("Network downtime: 300 s.") && !en.contains("at least"), "{en}");
 }
 
+/// One sample line of `iface`: good, or with its LAN down when `bad`.
+fn sample(iface: &str, role: crate::model::IfaceRole, bad: bool) -> crate::model::Record {
+    use crate::model::{LinkState, PathState, Record};
+    let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
+    let s = serde_json::json!({
+        "iface": iface, "role": role, "link": link, "net": {"ok": if bad { 0 } else { 3 }, "of": 3},
+        "gw": {"ok": !bad}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": false,
+        "state": if bad { PathState::LanDown } else { PathState::Ok },
+    });
+    Record::Sample(serde_json::from_value(s).unwrap())
+}
+
 /// One day of 10 s lines of `wlo1` (Wi-Fi) and `eth0` (good) on 2026-03-02, with `n` Wi-Fi outages
 /// of 120 s, one every 20 minutes from 00:10.
 fn day_with_outages(data: &Path, n: i64) -> PathBuf {
-    use crate::model::{IfaceRole, LinkState, PathState, Record};
+    use crate::model::IfaceRole;
     const TICK: i64 = 10;
-    let sample = |iface: &str, role: IfaceRole, bad: bool| {
-        let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
-        let s = serde_json::json!({
-            "iface": iface, "role": role, "link": link, "net": {"ok": if bad { 0 } else { 3 }, "of": 3},
-            "gw": {"ok": !bad}, "rx_delta": 0, "tx_delta": 0, "speedtest_active": false,
-            "state": if bad { PathState::LanDown } else { PathState::Ok },
-        });
-        Record::Sample(serde_json::from_value(s).unwrap())
-    };
     let start = Utc.with_ymd_and_hms(2026, 3, 2, 0, 0, 0).unwrap();
     let mut meta = crate::store::synth::meta(&format!("n{n}"), start);
     meta.config = serde_json::json!({"intervals": {"probe_ms": TICK * 1000}});
@@ -202,4 +205,99 @@ fn a_built_day_of_51_outages_marks_the_sum_as_a_lower_bound_and_50_does_not() {
         let s = stats(&Summaries { days: vec![day], newer: 0 }, Period::Day, d(2026, 3, 2));
         assert_eq!(s.blame.network_s_lower_bound, bound, "{n} outages");
     }
+}
+
+/// Task 0522: a session dir `name` with one good Wi-Fi line at each of `at`, still open (no
+/// `finish`: the files of the last day are the ones of a running service).
+fn open_session(data: &Path, name: &str, at: &[chrono::DateTime<Utc>]) {
+    let meta = crate::store::synth::meta(name, at[0]);
+    let mut s = crate::store::synth::SynthSession::create(data, &meta, at[0]).unwrap();
+    for t in at {
+        s.write(*t, vec![sample("wlo1", crate::model::IfaceRole::Wifi, false)]);
+    }
+    s.finish().unwrap();
+}
+
+/// The `days` object of the API for `period` ending on `end`, with `today` as the clock day.
+fn days_json(data: &Path, today: NaiveDate, period: Period, end: NaiveDate) -> serde_json::Value {
+    serde_json::to_value(stats(&load_on(data, today), period, end).days).unwrap()
+}
+
+/// Task 0522 (decision a): today has no summary until its UTC day ends. When a session writes
+/// lines today, today is the third class "today, in progress": in `total`, not `measured`, and
+/// never `not_measured`. A day that ended with no data stays `not_measured`.
+#[test]
+fn today_with_lines_and_no_summary_is_in_progress_not_not_measured() {
+    use serde_json::json;
+    let at = |day: u32, h: u32| Utc.with_ymd_and_hms(2026, 3, day, h, 0, 0).unwrap();
+    let today = d(2026, 3, 3);
+    // (name, line times, period, end, summaries of earlier days, expected days)
+    let cases = [
+        (
+            "service started today",
+            vec![at(3, 9)],
+            Period::Day,
+            today,
+            0,
+            json!({"total": 1, "measured": 0, "incomplete": 0, "not_measured": 0, "today": 1}),
+        ),
+        (
+            "session of yesterday, still open",
+            vec![at(2, 20), at(3, 1)],
+            Period::Week,
+            today,
+            1,
+            json!({"total": 7, "measured": 1, "incomplete": 0, "not_measured": 5, "today": 1}),
+        ),
+        (
+            "no line today",
+            vec![at(2, 20)],
+            Period::Day,
+            today,
+            0,
+            json!({"total": 1, "measured": 0, "incomplete": 0, "not_measured": 1, "today": 0}),
+        ),
+        (
+            "week ending today",
+            vec![at(3, 9)],
+            Period::Week,
+            today,
+            0,
+            json!({"total": 7, "measured": 0, "incomplete": 0, "not_measured": 6, "today": 1}),
+        ),
+        (
+            "month ending today",
+            vec![at(3, 9)],
+            Period::Month,
+            today,
+            0,
+            json!({"total": 3, "measured": 0, "incomplete": 0, "not_measured": 2, "today": 1}),
+        ),
+        (
+            "period that ends yesterday",
+            vec![at(3, 9)],
+            Period::Day,
+            d(2026, 3, 2),
+            0,
+            json!({"total": 1, "measured": 0, "incomplete": 0, "not_measured": 1, "today": 0}),
+        ),
+    ];
+    for (name, lines, period, end, summaries, want) in cases {
+        let data = tempfile::tempdir().unwrap();
+        open_session(data.path(), "s1", &lines);
+        if summaries > 0 {
+            crate::daily::write(&data.path().join("s1"), &summary(d(2026, 3, 2), 0.0, healthy())).unwrap();
+        }
+        let got = days_json(data.path(), today, period, end);
+        assert_eq!(got["today"], want["today"], "{name}: {got}");
+        assert_eq!(got, want, "{name}");
+    }
+}
+
+/// A summary of today (a late build) wins: the day is measured, not in progress.
+#[test]
+fn a_day_with_a_summary_is_measured_even_when_it_is_the_clock_day() {
+    let all = Summaries { days: vec![summary(d(2026, 3, 3), 0.0, healthy())], newer: 0, in_progress: Some(d(2026, 3, 3)) };
+    let s = stats(&all, Period::Day, d(2026, 3, 3));
+    assert_eq!((s.days.total, s.days.measured, s.days.not_measured, s.days.today), (1, 1, 0, 0));
 }
