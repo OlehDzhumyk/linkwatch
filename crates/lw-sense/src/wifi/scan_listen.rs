@@ -122,14 +122,16 @@ impl ScanTracker {
     }
 
     fn open_at(&self, ifindex: u32, now: Instant) -> Option<OpenScan> {
-        self.open.get(&ifindex).copied().filter(|o| now >= o.since)
+        self.open.get(&ifindex).copied().filter(|o| now.saturating_duration_since(o.since) <= limits::EXTERNAL_SCAN_MAX_S)
     }
 
     /// A start at `at` is ours when our trigger on the same index is within the window, before or
     /// after it (the two threads do not order their clocks).
     fn is_ours(&self, ifindex: u32, at: Instant) -> bool {
-        let _ = (ifindex, at, &self.own);
-        true
+        self.own.get(&ifindex).is_some_and(|&t| {
+            let gap = at.saturating_duration_since(t).max(t.saturating_duration_since(at));
+            gap <= limits::OWN_TRIGGER_WINDOW
+        })
     }
 }
 
