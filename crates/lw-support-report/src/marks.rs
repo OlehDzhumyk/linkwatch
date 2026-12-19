@@ -2,6 +2,7 @@
 //! Each mark gives its time and what linkwatch saw (the lookup line). The note is person text:
 //! only the `admin` pack holds it; `isp` and `landlord` never do, in any format.
 
+use crate::redact::Redactor;
 use crate::session::SessionResult;
 use crate::session::evidence::marks::{MarkRow, mark_rows};
 use crate::{Audience, SupportLang, SupportPack};
@@ -48,13 +49,7 @@ impl SupportPack {
     /// Puts the marks of the sessions in the pack and renders the ticket text again. The note
     /// stays only in an `admin` pack.
     pub fn add_marks(&mut self, rows: &[MarkRow]) {
-        let admin = self.audience == Audience::Admin;
-        let marks: Vec<SupportMark> = rows
-            .iter()
-            .map(|r| SupportMark { at: r.at, line: code_line(&r.msg, lang(self.lang)), note: r.note.clone().filter(|_| admin) })
-            .collect();
-        self.marks = (!marks.is_empty()).then_some(marks);
-        self.short_text = crate::render::render_short_text(self);
+        self.put_marks(rows, &Redactor::new(self.redaction, &[]));
     }
 
     /// Puts the marks of the sessions in `dirs` (loaded as `views`, same order) in the pack.
@@ -63,7 +58,23 @@ impl SupportPack {
     pub fn add_session_marks(&mut self, dirs: &[PathBuf], views: &[SessionResult], owner: bool) {
         let rows: Vec<MarkRow> =
             dirs.iter().zip(views).flat_map(|(d, v)| mark_rows(d, &v.report)).map(|r| if owner { r } else { r.without_note() }).collect();
-        self.add_marks(&rows);
+        self.put_marks(&rows, &Redactor::new(self.redaction, views));
+    }
+
+    /// The line and the note go through the text rule of the pack, as every other free text of
+    /// it (task 0540 f6: a path name made from a MAC, an address in a note).
+    fn put_marks(&mut self, rows: &[MarkRow], redactor: &Redactor) {
+        let admin = self.audience == Audience::Admin;
+        let marks: Vec<SupportMark> = rows
+            .iter()
+            .map(|r| SupportMark {
+                at: r.at,
+                line: redactor.text(&code_line(&r.msg, lang(self.lang))),
+                note: r.note.as_deref().filter(|_| admin).map(|n| redactor.text(n)),
+            })
+            .collect();
+        self.marks = (!marks.is_empty()).then_some(marks);
+        self.short_text = crate::render::render_short_text(self);
     }
 }
 

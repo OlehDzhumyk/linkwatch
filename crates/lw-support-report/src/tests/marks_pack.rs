@@ -88,3 +88,30 @@ fn a_full_incident_table_keeps_the_marks_part_of_the_ticket_text() {
     }
     assert!(both > 0, "no text held an incident row");
 }
+
+/// Task 0540 f6: the line and the note of a mark go through the text rule of the pack. A path
+/// name made from a MAC leaves as its alias at every level; a strict pack hides the address and
+/// the MAC of a note too.
+#[test]
+fn the_line_and_the_note_of_a_mark_hold_no_mac_form_name_or_address() {
+    const WLX: &str = "wlx00c0ca123456";
+    let args = [("start".to_string(), "12:00".to_string()), ("place".to_string(), WLX.to_string())].into();
+    let msg = Msg { code: "mk_in_incident".into(), args, text: format!("This time is inside the incident 12:00, {WLX}.") };
+    let note = format!("{PLANT} on {WLX} at 192.0.2.41, router 02:00:5e:a1:b2:c3");
+    for redaction in [RedactionLevel::None, RedactionLevel::Standard, RedactionLevel::Strict] {
+        for lang in [SupportLang::En, SupportLang::Uk] {
+            let sessions = [mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 0, None, None)], vec![])];
+            let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+            let mut p = build_pack(&input, &SupportOpts { audience: Audience::Admin, lang, redaction, ..Default::default() });
+            p.add_marks(&[MarkRow { msg: msg.clone(), note: Some(note.clone()), ..row() }]);
+            for (fmt, out) in formats(&p) {
+                let at = format!("{redaction:?} {lang:?} {fmt}");
+                assert!(!out.contains("00c0ca123456"), "{at}: {out}");
+                assert!(out.contains(PLANT) && out.contains("wifi-usb"), "{at}: the note or the line is gone: {out}");
+                if redaction == RedactionLevel::Strict {
+                    assert!(!out.contains("192.0.2.41") && !out.contains("a1:b2:c3"), "{at}: {out}");
+                }
+            }
+        }
+    }
+}
