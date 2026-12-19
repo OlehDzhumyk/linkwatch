@@ -1,7 +1,7 @@
 //! Live tab: status, minute buckets, events, speed and scans. The minute history that is read
 //! from session files: `live_history`. The SSE feed: `live_stream`.
 
-use super::guest_view::{LiveCopies, aliased_json_for};
+use super::guest_view::{LiveCopies, aliased_json_for, first_run_for, speed_for};
 use super::iface_filter::IfaceFilter;
 use super::live_history::{CachedMinutes, MinutesHistory, files_stamp, minutes_from_disk};
 use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, session_dir};
@@ -13,6 +13,7 @@ use axum::extract::{Extension, Query, State};
 use axum::response::Response;
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -176,7 +177,7 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
             router: g.router.as_ref().or(snap.router.as_ref()),
             lan: snap.lan.as_ref(),
             outage_alert: snap.outage_alert.as_ref(),
-            first_run: st.first_run(role.owner()),
+            first_run: first_run_for(st.first_run(role.owner()), role),
             canary: snap.canary.as_ref(),
         };
         aliased_json_for(&body, role)
@@ -256,10 +257,12 @@ pub(super) async fn events(State(st): State<AppState>, Extension(role): Extensio
 }
 
 /// Speed test results, newest first.
-/// A reader that is not the owner gets a MAC-form path name as its alias (task 0528).
+/// A reader that is not the owner gets a MAC-form path name as its alias (task 0528) and no
+/// address in the URL or the error (task 0540 f10).
 pub(super) async fn speed(State(st): State<AppState>, Extension(role): Extension<Role>) -> Response {
     st.live.read(|snap| {
-        aliased_json_for(&SpeedResponse { speed: snap.speed.iter().rev().map(|(t, result)| SpeedRow { t: *t, result }).collect() }, role)
+        let seen: Vec<_> = snap.speed.iter().rev().map(|(t, r)| (*t, speed_for(r, role).map_or(Cow::Borrowed(r), Cow::Owned))).collect();
+        aliased_json_for(&SpeedResponse { speed: seen.iter().map(|(t, result)| SpeedRow { t: *t, result }).collect() }, role)
     })
 }
 

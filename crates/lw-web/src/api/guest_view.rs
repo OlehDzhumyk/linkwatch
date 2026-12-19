@@ -2,6 +2,9 @@
 //! `path_trace` event loses its hop addresses, and a `mark` event its note (task 0428, design
 //! canary-mark-and-stats §1.2 rule 2). A sample or a `link_change` event loses the host's global
 //! IPv6 address and the IPv6 gateway (task 0462: the address holds the home's delegated prefix).
+//! Task 0540 f1: they lose the IPv4 address and the gateway too; a value that is there becomes
+//! `0.0.0.0`, so "has an address" stays. A trace loses its target, a speed result the address in
+//! its URL and error, the start check card the addresses in its lines (f4, f10).
 //! A `dhcp_lease` event loses the addresses of its servers (task 0486: they name the ISP as the
 //! trace hops do); the roles stay. A sample loses the DNS server address, a Wi-Fi station and a
 //! scan their SSIDs and BSSIDs, a router sample its model, a roam, reconnect or Wi-Fi disconnect
@@ -23,20 +26,21 @@
 //! Every record type, event kind and response field is named below, with no `_` arm (tasks 0486,
 //! 0491): a new kind or field does not compile until it is decided here.
 
-use super::report_types::ReportResponse;
-use super::sessions::SessionEntry;
 use crate::Role;
-use crate::analyze::Report;
 use crate::live::LiveSnapshot;
 use crate::model::{
     DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, NetworkFingerprint, PathTarget, Record, RouterSample, Sample,
-    ScanReport, SessionMeta, WifiStation,
+    ScanReport, SessionMeta, SpeedResult, WifiStation,
 };
-use crate::session::SessionResult;
-use crate::support_report::{Audience, RedactionLevel, SupportOpts};
+use crate::start_check::{FirstRun, StartCheck, StartCheckItem, StartCheckLine};
 use axum::response::IntoResponse;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::net::Ipv4Addr;
+
+#[cfg(feature = "router-audit")]
+pub(crate) use super::guest_sessions::strip_audit;
+pub(crate) use super::guest_sessions::{pack_opts, report_body, strip_report, strip_session, strip_session_entry};
 
 /// `env` as `role` may see it. No copy when nothing is taken away.
 pub(crate) fn for_role(env: &Envelope, role: Role) -> Cow<'_, Envelope> {
@@ -61,6 +65,31 @@ fn copy_for<T: Clone + PartialEq>(v: &T, role: Role, strip: fn(&mut T)) -> Optio
 /// The last sample of a path as a reader that is not the owner may see it; `None`: as stored.
 pub(crate) fn sample_for(s: &Sample, role: Role) -> Option<Sample> {
     copy_for(s, role, strip_sample)
+}
+
+/// A speed result as a reader that is not the owner may see it (task 0540 f10); `None`: as stored.
+pub(crate) fn speed_for(r: &SpeedResult, role: Role) -> Option<SpeedResult> {
+    copy_for(r, role, strip_speed)
+}
+
+/// The start check card of `/api/status` for `role` (task 0540 f4): its lines name the host and
+/// the gateway address. Another reader gets the form rule on every text; the codes stay.
+pub(crate) fn first_run_for(mut run: Option<FirstRun>, role: Role) -> Option<FirstRun> {
+    if role != Role::Owner {
+        run.iter_mut().filter_map(|r| r.check.as_mut()).for_each(strip_check);
+    }
+    run
+}
+
+fn strip_check(c: &mut StartCheck) {
+    let StartCheck { level: _, at: _, items, lines } = c;
+    for StartCheckItem { code: _, spoils, evidence, fix, blocking: _ } in items {
+        [spoils, evidence, fix].into_iter().for_each(scrub_in_place);
+    }
+    for StartCheckLine { level: _, name: _, detail, fix } in lines {
+        scrub_in_place(detail);
+        fix.iter_mut().for_each(scrub_in_place);
+    }
 }
 
 /// The copies of the live state that `/api/status` and `/api/scan` give to `role` in place of the
@@ -103,10 +132,10 @@ fn strip(rec: &mut Record) {
         Record::Wifi(w) => drop_network_ids(w),
         Record::Scan(r) => strip_scan(r),
         Record::Router(r) => r.model = None,
-        // As stored: radio, speed, host and LAN counts hold no address, network name or model.
+        Record::Speed(r) => strip_speed(r),
+        // As stored: radio, host and LAN counts hold no address, network name or model.
         Record::Survey { .. }
         | Record::ChannelLoad(_)
-        | Record::Speed(_)
         | Record::Heartbeat { .. }
         | Record::Host(_)
         | Record::Lan(_)
@@ -115,12 +144,18 @@ fn strip(rec: &mut Record) {
     }
 }
 
-/// The IPv6 addresses of the link and the address of the DNS server asked.
+/// The addresses of the link and the address of the DNS server asked.
 fn strip_sample(s: &mut Sample) {
-    drop_v6_address(&mut s.link);
+    hide_addresses(&mut s.link);
     if let Some(d) = s.dns.as_mut() {
         d.server = None;
     }
+}
+
+/// The URL and the error can hold the address of the test server (a LAN host, task 0540 f10).
+fn strip_speed(r: &mut SpeedResult) {
+    scrub_in_place(&mut r.url);
+    r.err.iter_mut().for_each(scrub_in_place);
 }
 
 fn drop_network_ids(w: &mut WifiStation) {
@@ -136,10 +171,13 @@ fn strip_scan(r: &mut ScanReport) {
 
 fn strip_event(ev: &mut EventKind) {
     match ev {
-        EventKind::PathTrace(t) => t.hops.iter_mut().for_each(|h| h.addr = None),
+        EventKind::PathTrace(t) => {
+            t.hops.iter_mut().for_each(|h| h.addr = None);
+            t.target = Ipv4Addr::UNSPECIFIED; // task 0540 f10: a LAN host or the ISP hop
+        }
         EventKind::Mark(m) => m.note = None,
         EventKind::PublicAddr(p) => p.hash.clear(), // task 0225: a guest never compares public addresses
-        EventKind::LinkChange { from, to, .. } => [from, to].into_iter().for_each(drop_v6_address),
+        EventKind::LinkChange { from, to, .. } => [from, to].into_iter().for_each(hide_addresses),
         EventKind::DhcpLease(d) => drop_lease_addresses(d),
         EventKind::NetworkInfo { fingerprint } => drop_network_addresses(fingerprint),
         EventKind::Roam { from_bssid, to_bssid, .. } => (*from_bssid, *to_bssid) = (None, None),
@@ -176,7 +214,7 @@ fn strip_event(ev: &mut EventKind) {
     }
 }
 
-fn scrub_in_place(text: &mut String) {
+pub(super) fn scrub_in_place(text: &mut String) {
     if let Cow::Owned(t) = scrub_text(text) {
         *text = t;
     }
@@ -185,7 +223,7 @@ fn scrub_in_place(text: &mut String) {
 /// The meta of a session (task 0491): the owner note (free text: it may name a place or a person),
 /// the addresses of the network and of each path, the SSID of a path. The config gets the form
 /// rule. The point and label stay: the guest page and the site plan show them.
-fn strip_meta(m: &mut SessionMeta) {
+pub(super) fn strip_meta(m: &mut SessionMeta) {
     #[rustfmt::skip] // One line per few fields: the size rule counts lines.
     let SessionMeta {
         v: _, session: _, started: _, host: _, version: _, point: _, label: _, note, config, host_id: _, tz_offset_s: _,
@@ -207,9 +245,14 @@ fn drop_network_addresses(f: &mut NetworkFingerprint) {
 }
 
 /// Every IPv6 address of the link goes: the IPv6 part is cleared as a whole, so a later address
-/// field goes too (fails closed). The flag of a failed DAD stays: it is an observer fact.
-fn drop_v6_address(l: &mut LinkState) {
+/// field goes too (fails closed). The flag of a failed DAD stays: it is an observer fact. The IPv4
+/// address and the gateway become `0.0.0.0` when they are there (task 0540 f1): a guest still
+/// sees whether the path has an address.
+fn hide_addresses(l: &mut LinkState) {
     l.v6 = Link6 { ipv6_dad_failed: l.v6.ipv6_dad_failed, ..Link6::default() };
+    for a in [&mut l.ipv4, &mut l.gateway].into_iter().flatten() {
+        *a = Ipv4Addr::UNSPECIFIED;
+    }
 }
 
 /// The addresses of the DHCP server, the DNS servers and the server before; their roles stay.
@@ -357,93 +400,4 @@ fn alias_ifaces(v: &mut serde_json::Value) {
         Value::Array(a) => a.iter_mut().for_each(alias_ifaces),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
     }
-}
-
-/// The body of `GET /api/report` for `role`. A reader that is not the owner gets no router model;
-/// the messages (findings, episode context, headline) get the form rule in [`json_for`].
-pub(crate) fn report_body(r: &ReportResponse, role: Role) -> axum::response::Response {
-    if role == Role::Owner {
-        return super::json_body(r);
-    }
-    let mut r = r.clone();
-    #[rustfmt::skip] // One line per few fields: the size rule counts lines.
-    let ReportResponse {
-        session: _, from: _, to: _, hours: _, verdict: _, verdict_summary: _, verdict_code: _, verdict_args: _, network_incidents: _,
-        load_incidents: _, observer_incidents: _, inconclusive_incidents: _, ifaces: _, episodes: _, episodes_total: _,
-        network_episodes_total: _, findings: _, patterns: _, observer_findings: _, observer_trust: _, canary: _, session_blinds: _,
-        router, lan: _, kept_from: _, marks: _
-    } = &mut r;
-    router.iter_mut().for_each(|r| r.model = None);
-    json_for(&r, role)
-}
-
-/// The report of a session as a reader that is not the owner may see it (the export, the support
-/// pack): no router model, no DNS server address, the form rule on every text. Nested parts
-/// (episodes, paths) hold numbers, times and messages: their text gets the form rule at output.
-pub(crate) fn strip_report(r: &mut Report) {
-    #[rustfmt::skip] // One line per few fields: the size rule counts lines.
-    let Report {
-        from: _, to: _, hours: _, ifaces: _, episodes: _, causes: _, anomalies: _, patterns, monitor_gaps, router_log_matches,
-        findings, findings_msg, patterns_msg, observer_findings_msg, incidents: _, tick_s: _, micro_max_s: _, observer_incidents: _,
-        network_incidents: _, load_incidents: _, inconclusive_incidents: _, security_events, last_dhcp_server_change: _,
-        outage_start: _, observer_findings, observer_trust: _, session_blinds: _, router, lan: _, dns_servers, tz_offset_s: _,
-        kept_from: _, readiness: _
-    } = r;
-    router.iter_mut().for_each(|r| r.model = None);
-    dns_servers.clear();
-    for t in [patterns, monitor_gaps, router_log_matches, findings, security_events, observer_findings] {
-        t.iter_mut().for_each(scrub_in_place);
-    }
-    for m in [findings_msg, patterns_msg, observer_findings_msg].into_iter().flatten() {
-        scrub_in_place(&mut m.text);
-        m.args.values_mut().for_each(scrub_in_place);
-    }
-}
-
-/// A session of the pack or the comparison as a reader that is not the owner may see it: its meta
-/// ([`strip_meta`]) and its report ([`strip_report`]). The network fingerprint stays: the
-/// comparison tells from it whether two sessions measured one network; its words get the form rule.
-pub(crate) fn strip_session(s: &mut SessionResult) {
-    let SessionResult { id: _, label: _, meta, network: _, clock_synced: _, clock_jumps: _, gaps: _, report } = s;
-    meta.iter_mut().for_each(strip_meta);
-    strip_report(report);
-}
-
-/// A row of `GET /api/sessions` for a reader that is not the owner: no note; the summary (free
-/// JSON: it holds the ISP hop) gets the form rule.
-pub(crate) fn strip_session_entry(e: &mut SessionEntry) {
-    #[rustfmt::skip] // One line per few fields: the size rule counts lines.
-    let SessionEntry {
-        id: _, current: _, started: _, last_seen: _, host: _, version: _, point: _, label: _, note, duration_s: _, availability_pct: _,
-        measured_pct: _, verdict: _, drops_per_h: _, summary
-    } = e;
-    *note = None;
-    summary.iter_mut().for_each(scrub_value);
-}
-
-/// The options of a support pack for `role`. A reader that is not the owner gets the strict
-/// redaction and never the `admin` pack (it holds the mark notes and the whole bundles): an
-/// `admin` request gets the `isp` pack, which says so in its `audience`.
-pub(crate) fn pack_opts(opts: &mut SupportOpts, role: Role) {
-    if role != Role::Owner {
-        opts.redaction = RedactionLevel::Strict;
-        if opts.audience == Audience::Admin {
-            opts.audience = Audience::Isp;
-        }
-    }
-}
-
-/// The last router audit for a reader that is not the owner (task 0491): no gateway address or MAC,
-/// no admin URL (it holds the gateway address), no make, model or firmware, no port or adapter
-/// detail; the warnings get the form rule. The time, the adapter name and the uptime stay.
-#[cfg(feature = "router-audit")]
-pub(crate) fn strip_audit(a: &mut crate::router::RouterAudit) {
-    #[rustfmt::skip] // One line per few fields: the size rule counts lines.
-    let crate::router::RouterAudit {
-        probed_at: _, gateway_ip, gateway_mac, adapter_used: _, vendor, model, firmware, admin_url, uptime_s: _, ports, details, warnings
-    } = a;
-    (*gateway_ip, *gateway_mac, *vendor, *model, *firmware, *admin_url) = (None, None, None, None, None, None);
-    ports.clear();
-    details.clear();
-    warnings.iter_mut().for_each(scrub_in_place);
 }

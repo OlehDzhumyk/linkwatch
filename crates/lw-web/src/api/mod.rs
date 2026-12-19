@@ -18,6 +18,7 @@ mod control;
 mod credentials;
 mod escalate; // task 0432
 mod evidence; // task 0427 part b
+mod guest_sessions; // task 0540
 mod guest_view; // task 0483 f1
 mod iface_filter; // task 0528
 mod index;
