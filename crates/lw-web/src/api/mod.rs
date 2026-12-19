@@ -24,6 +24,7 @@ mod index;
 mod level; // task 0431
 mod limits;
 mod live;
+mod live_history; // task 0540
 mod live_stream;
 mod marks; // task 0428
 mod pair;
@@ -61,7 +62,7 @@ use std::path::PathBuf;
 
 pub(crate) use auth::same_origin;
 pub(crate) use index::SessionIndex;
-pub(crate) use live::HistoryCache;
+pub(crate) use live_history::HistoryCache;
 pub(crate) use pair::pairing_off;
 pub(crate) use report_cache::{ReportCache, RunningSession, sweep_idle};
 
