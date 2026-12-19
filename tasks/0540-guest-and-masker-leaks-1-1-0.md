@@ -1,11 +1,11 @@
 ---
 id: 0540
 title: Guest view and masker leaks found by the neon B review of 1.1.0
-status: todo
+status: doing
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/task-0540
 ---
 
 ## Why
