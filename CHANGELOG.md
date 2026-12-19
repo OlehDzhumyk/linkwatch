@@ -4,6 +4,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A guest, a push and a support pack no longer get some addresses, MACs, SSIDs and MAC-form path names (task 0540, review of 1.1.0):** a guest (view-only or anonymous) got the IPv4 address and the gateway of a path (`/api/status`, the events, the live feed), the target of a trace, the server address of a speed test, the start check lines with the host and gateway addresses, the marks without the guest view (`/api/marks`), and the street address, the MACs, the BSSIDs and the notes of the site file (`/api/site`). A guest now gets `0.0.0.0` for an IPv4 address or gateway that is there (so "has an address" stays), no trace target, the form rule on the speed URL and error, the start check lines and the marks, and the site plan without those four fields. The text masker now also masks an IPv6 address followed by `.` or `:` and a word or a port, finds the MAC-form zone of a kept IPv6 address, and finds an SSID in escaped quotes (JSON in JSON) or after `(`. An evidence bundle gives the power save map of a host line with the path alias as key, and the line and the note of a mark in a support pack go through the text rule of the pack. The owner view does not change. A test calls every JSON route as a guest over one fixture with each kind of private value; a new route fails it until it is listed. Limit: an evidence bundle written before this fix keeps a raw MAC-form key in its power save map, and an `admin` pack copies it.
+
 ## [1.1.0] - 2026-12-16
 
 Downgrade to 1.0.0: first remove `targets.stun` from `/etc/linkwatch/linkwatch.toml`, if you set it. 1.0.0 does not know the key and does not start with it.
