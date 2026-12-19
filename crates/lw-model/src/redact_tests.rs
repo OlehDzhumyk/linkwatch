@@ -197,6 +197,13 @@ const IPV6: &[Row] = &[
         [SAME, "via 2001:db8::10 and 2001:db8:1::10", "via <private address> and <private address>", "via [hidden]%wlo1 and [hidden]"],
     ),
     ("at 10:00:05 on 2026-01-15T10:00:05Z v0.13.0 12.5 ms", [SAME, SAME, SAME, SAME]),
+    // Task 0540 f7: a dot or a colon and a hex-like word after the address, and an 8-group
+    // address with a port. The longest address before the last `.` or `:` is read.
+    ("fd00::1.dev", [SAME, "2001:db8::10.dev", "<private address>.dev", "[hidden].dev"]),
+    ("fe80::1.After", [SAME, "2001:db8::10.After", "<private address>.After", "[hidden].After"]),
+    ("fe80::1:deadbeef", [SAME, "2001:db8::10:deadbeef", "<private address>:deadbeef", "[hidden]:deadbeef"]),
+    ("dns 2606:4700:1:2:3:4:5:6:53 slow", [SAME, "dns 2001:db8:1::10:53 slow", SAME, "dns [hidden]:53 slow"]),
+    ("dns 2001:db8:1:2:3:4:5:6:53 slow", [SAME, "dns 2001:db8:1::10:53 slow", "dns <private address>:53 slow", "dns [hidden]:53 slow"]),
 ];
 
 /// SSIDs in every form: a JSON key, `key=value`, a word and a value, quoted (escaped quotes
@@ -267,6 +274,26 @@ const SSIDS: &[Row] = &[
     ),
     (r#"our SSID "Cafe\\" now"#, [SAME, r#"our SSID "[hidden-ssid]" now"#, "our network now", r#"our SSID "[hidden]" now"#]),
     (r#"SSID "a\\\"b" x"#, [SAME, r#"SSID "[hidden-ssid]" x"#, r#"SSID "<ssid>" x"#, r#"SSID "[hidden]" x"#]),
+    // Task 0540 f9: quotes escaped with `\` (JSON in JSON), a name in brackets.
+    (
+        r#"advertising our SSID \"HomeNet\" now"#,
+        [
+            SAME,
+            r#"advertising our SSID \"[hidden-ssid]\" now"#,
+            r#"advertising our SSID \"<ssid>\" now"#,
+            r#"advertising our SSID \"[hidden]\" now"#,
+        ],
+    ),
+    (
+        r#"{\"ssid\":\"HomeNet\",\"signal\":-50}"#,
+        [
+            SAME,
+            r#"{\"ssid\":\"[hidden-ssid]\",\"signal\":-50}"#,
+            r#"{\"ssid\":\"<ssid>\",\"signal\":-50}"#,
+            r#"{\"ssid\":\"[hidden]\",\"signal\":-50}"#,
+        ],
+    ),
+    ("SSID: (HomeNet) on", [SAME, "SSID: ([hidden-ssid]) on", "SSID: (<ssid>) on", "SSID: ([hidden]) on"]),
     (
         "SSID &quot;Flat&quot; in HTML",
         [SAME, "SSID &quot;[hidden-ssid]&quot; in HTML", "SSID &quot;<ssid>&quot; in HTML", "SSID &quot;[hidden]&quot; in HTML"],
@@ -315,6 +342,20 @@ const IFACES: &[Row] = &[
         "gateway fe80::1%wlx00c0ca123456 lost",
         ["gateway fe80::1%wifi-usb lost", "gateway 2001:db8::10 lost", "gateway <private address> lost", "gateway [hidden]%wifi-usb lost"],
     ),
+    // Task 0540 f8: an address that the reader keeps still has its zone read.
+    (
+        "DNS 2001:4860:4860::8888%wlx00c0ca123456 failed",
+        [
+            "DNS 2001:4860:4860::8888%wifi-usb failed",
+            "DNS 2001:db8:1::10 failed",
+            "DNS 2001:4860:4860::8888%wifi-usb failed",
+            "DNS [hidden]%wifi-usb failed",
+        ],
+    ),
+    (
+        "loopback ::1%wlx00c0ca123456",
+        ["loopback ::1%wifi-usb", "loopback ::1%wifi-usb", "loopback <private address>", "loopback [hidden]%wifi-usb"],
+    ),
 ];
 
 #[test]
@@ -351,4 +392,8 @@ fn a_host_prefix_makes_a_global_address_private_in_a_push() {
     assert_eq!(mask_text("host 2001:4860:1234:5678::42 up", push), "host <private address> up");
     assert_eq!(mask_text("host 2001:4860:1234:5679::42 up", push), "host 2001:4860:1234:5679::42 up", "a neighbour /64");
     assert_eq!(mask_text("host 2001:4860:1234:5678::42 up", Audience::Push { owned: &[] }), "host 2001:4860:1234:5678::42 up");
+    // Task 0540 f7: 8 groups and a port; the tail after the first group is a global address too.
+    let owned = [[0x2a, 0x00, 0x20, 0x01, 0x56, 0x78, 0x9a, 0xbc]];
+    let push = Audience::Push { owned: &owned };
+    assert_eq!(mask_text("dns 2a00:2001:5678:9abc:1:2:3:4:53 slow", push), "dns <private address>:53 slow");
 }
