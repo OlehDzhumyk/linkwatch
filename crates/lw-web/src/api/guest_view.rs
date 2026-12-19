@@ -32,6 +32,7 @@ use crate::model::{
     DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, NetworkFingerprint, PathTarget, Record, RouterSample, Sample,
     ScanReport, SessionMeta, SpeedResult, WifiStation,
 };
+use crate::site::{BuildingView, PointView};
 use crate::start_check::{FirstRun, StartCheck, StartCheckItem, StartCheckLine};
 use axum::response::IntoResponse;
 use std::borrow::Cow;
@@ -259,6 +260,20 @@ fn hide_addresses(l: &mut LinkState) {
 fn drop_lease_addresses(d: &mut DhcpLeaseEvent) {
     let lease = d.lease.iter_mut().flat_map(|l| l.server.iter_mut().chain(l.dns.iter_mut()));
     lease.chain(d.prev_server.iter_mut()).for_each(|h: &mut LeaseHost| h.addr = None);
+}
+
+/// The site plan for a reader that is not the owner (task 0540 f2): a building loses its street
+/// address; a point its MAC, its BSSIDs and its notes. The geometry, the names and the kinds stay:
+/// the map needs them.
+pub(crate) fn strip_site(buildings: &mut [BuildingView<'_>]) {
+    for b in buildings {
+        let BuildingView { id: _, name: _, address, floors } = b;
+        *address = None;
+        for p in floors.iter_mut().flat_map(|f| f.units.iter_mut()).flat_map(|u| u.points.iter_mut()) {
+            let PointView { id: _, full_id: _, name: _, kind: _, at: _, mac, bssids, notes } = p;
+            (*mac, *bssids, *notes) = (None, &[], None);
+        }
+    }
 }
 
 // ---------- the form rule for free text (task 0491) ----------

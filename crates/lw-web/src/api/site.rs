@@ -2,9 +2,9 @@
 
 use super::index::{IndexedSession, ListedNumbers, MIN_SESSION_S, index_sessions, report_numbers};
 use super::{ApiError, ApiResult, blocking, json_body};
-use crate::AppState;
 use crate::site::{BuildingView, Site};
-use axum::extract::State;
+use crate::{AppState, Role};
+use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -19,10 +19,15 @@ pub(crate) struct SiteResponse<'a> {
     pub current_point: Option<String>,
 }
 
-pub(super) async fn site(State(st): State<AppState>) -> ApiResult {
+/// A reader that is not the owner gets no street address, MAC, BSSID or note (task 0540 f2).
+pub(super) async fn site(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
     let site = st.site.as_ref().ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no site file configured".into()))?;
     let current_point = st.live.read(|s| s.session.as_ref().and_then(|m| m.point.clone()));
-    Ok(json_body(&SiteResponse { buildings: site.view(), current_point }))
+    let mut buildings = site.view();
+    if role != Role::Owner {
+        super::guest_view::strip_site(&mut buildings);
+    }
+    Ok(json_body(&SiteResponse { buildings, current_point }))
 }
 
 /// Progress of one plan item.
