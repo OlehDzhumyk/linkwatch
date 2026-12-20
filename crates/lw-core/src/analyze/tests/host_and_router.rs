@@ -323,8 +323,9 @@ fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() 
     use std::net::Ipv4Addr;
     let shared = Ipv4Addr::new(192, 0, 2, 1);
     let own_wan = Ipv4Addr::new(198, 51, 100, 1);
-    // (case, tested path, paths that drop, gateway of eth0, (load, network, observer) incidents)
-    let cases: [(&str, &str, &[&str], Ipv4Addr, (u32, u32, u32)); 4] = [
+    /// (case, tested path, paths that drop, gateway of eth0, (load, network, observer) incidents)
+    type Case<'a> = (&'a str, &'a str, &'a [&'a str], Ipv4Addr, (u32, u32, u32));
+    let cases: [Case; 4] = [
         ("Wi-Fi speed test, both drop", "wlo1", &["wlo1", "eth0"], shared, (1, 0, 0)),
         ("eth0 speed test, both drop", "eth0", &["wlo1", "eth0"], shared, (1, 0, 0)),
         ("Wi-Fi speed test, only eth0 drops 6 s", "wlo1", &["eth0"], shared, (0, 0, 1)),

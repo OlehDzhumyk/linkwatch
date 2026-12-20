@@ -94,7 +94,9 @@ impl Ingested {
             Record::Speed(r) => {
                 self.speedtests.push((e.ts, r.iface.clone()));
                 self.speed_load.extend(super::stages::shared_wan::SpeedLoad::of(e.ts, r, opts.tick_s));
-                if let Some(m) = r.mbps {
+                // A test that ended with an error measured a part of a transfer: no line speed
+                // (task 0541). Its load still counts (`speedtests`, `speed_load`).
+                if let Some(m) = r.mbps.filter(|_| r.err.is_none()) {
                     self.ifs.entry(r.iface.clone()).or_default().speed.push((e.ts, m));
                 }
             }

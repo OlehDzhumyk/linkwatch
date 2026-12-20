@@ -190,7 +190,9 @@ fn iface_summary_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
             iface = iface, role = role, avail = format!("{:.3}", i.availability_pct), ep = i.episodes, micro = i.micro_drops,
             longest = format!("{:.0}", i.longest_s), gw = opt1(i.gw_rtt_med), net = opt1(i.net_rtt_med)));
     }
+    // A Wi-Fi test measures the radio too: only a cable shows the line (task 0541).
     if let (Some(all), Some(peak)) = (i.speed_med_mbps, i.speed_peak_med_mbps)
+        && i.role != Some(IfaceRole::Wifi)
         && peak < all * limits::EVENING_SPEED_RATIO
     {
         f.push(msg!(

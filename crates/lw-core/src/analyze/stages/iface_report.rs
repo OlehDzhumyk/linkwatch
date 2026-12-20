@@ -6,7 +6,7 @@
 use super::super::coverage::CoverageTicks;
 use super::super::detect::robust_anomalies;
 use super::super::engine::{IfAcc, is_evening, local_hour, pct};
-use super::super::limits::{BUSY_ANOMALY_FLOOR_PCT, tick_floor};
+use super::super::limits::{self, BUSY_ANOMALY_FLOOR_PCT, tick_floor};
 use super::super::*;
 use super::episodes::Tracked;
 // The evening peak (18-24 local) for the peak and off-peak RTT percentiles.
@@ -134,7 +134,7 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     }
     r.speed_tests = a.speed.len() as u32;
     r.speed_med_mbps = median(a.speed.iter().map(|(_, m)| *m));
-    r.speed_peak_med_mbps = median(a.speed.iter().filter(|(t, _)| is_evening(*t, p.tz)).map(|(_, m)| *m));
+    r.speed_peak_med_mbps = evening_speed_med(&a.speed, p.tz);
     r.roams = a.radio.roams;
     r.self_traffic_s = a.own.self_traffic_ticks as f64 * p.tick_s;
     r.self_traffic_stalls = a.stall.self_traffic_stalls;
@@ -240,6 +240,17 @@ fn anomalies(name: &str, a: &mut IfAcc, z: f64) -> Vec<Anomaly> {
         out.extend(robust_anomalies(name, metric, &series, z, sign, floor));
     }
     out
+}
+
+/// The median of the evening speed tests, only with at least `EVENING_SPEED_MIN_TESTS` of them on
+/// at least `EVENING_SPEED_MIN_DAYS` local days (task 0541); fewer are not measured.
+fn evening_speed_med(speed: &[(DateTime<Utc>, f64)], tz: FixedOffset) -> Option<f64> {
+    let evening: Vec<&(DateTime<Utc>, f64)> = speed.iter().filter(|(t, _)| is_evening(*t, tz)).collect();
+    let days: std::collections::BTreeSet<_> = evening.iter().map(|(t, _)| t.with_timezone(&tz).date_naive()).collect();
+    if evening.len() < limits::EVENING_SPEED_MIN_TESTS || days.len() < limits::EVENING_SPEED_MIN_DAYS {
+        return None;
+    }
+    median(evening.iter().map(|(_, m)| *m))
 }
 
 #[cfg(test)]
