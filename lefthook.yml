@@ -10,7 +10,7 @@ pre-commit:
     secrets:
       run: |
         command -v gitleaks >/dev/null || { echo "gitleaks missing: brew install gitleaks"; exit 1; }
-        gitleaks git --staged --redact -v
+        gitleaks git --staged --redact -v --config .gitleaks.toml
     spelling:
       glob: '*.{rs,md,toml,ts,json,yml,yaml,sh}'
       run: |
