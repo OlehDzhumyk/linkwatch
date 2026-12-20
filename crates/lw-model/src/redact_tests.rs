@@ -406,3 +406,23 @@ fn a_host_prefix_makes_a_global_address_private_in_a_push() {
     let push = Audience::Push { owned: &owned };
     assert_eq!(mask_text("dns 2a00:2001:5678:9abc:1:2:3:4:53 slow", push), "dns <private address>:53 slow");
 }
+
+/// Review 0540 f2: a hostile run of hex digits and colons costs a bounded time for each reader. An
+/// address text is at most 45 bytes, so the parse of one run is capped; the whole text stays O(L).
+/// The base took 0.4 s for 4 KiB of `1:` in a debug build and grows as L^3.
+#[test]
+#[expect(clippy::disallowed_methods, reason = "the test bounds the time of the masker; product code reads no clock")]
+fn a_long_hex_and_colon_run_is_masked_in_a_bounded_time() {
+    let texts = ["1:".repeat(2048), "ab:".repeat(1667), "f".repeat(5000) + &":".repeat(5000), "f:".repeat(32768)];
+    for text in &texts {
+        for to in AUDIENCES {
+            let started = std::time::Instant::now();
+            let _ = mask_text(text, to);
+            let took = started.elapsed();
+            // 60 µs a byte (0.25 s for 4 KiB): 10 times the cost after the fix in a debug build, and
+            // less than the 0.4 s of the base. The 64 KiB text took 0.18 s after the fix.
+            let bound = std::time::Duration::from_micros(60 * text.len() as u64);
+            assert!(took < bound, "{to:?} {} bytes took {took:?}", text.len());
+        }
+    }
+}

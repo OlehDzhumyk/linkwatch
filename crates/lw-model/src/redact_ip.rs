@@ -8,6 +8,9 @@ const MAX_GROUP_DIGITS: usize = 4;
 const MIN_GLUED_GROUPS: usize = 2;
 /// A prefix length of IPv6 has 1 to 3 digits (`/56`, `/128`).
 const MAX_V6_PREFIX_DIGITS: usize = 3;
+/// The longest run that `parsed_at` reads. An IPv6 text has at most 45 bytes; a longer candidate
+/// never parses. The cap keeps a hostile run of hex digits and colons O(L) in all (review 0540 f2).
+const MAX_ADDRESS_RUN: usize = 64;
 
 /// An IPv4 address that was found: where it ends, the address, and whether `/n` follows.
 pub(crate) struct V4 {
@@ -90,10 +93,16 @@ pub(crate) fn v6_at(text: &str, i: usize) -> Option<V6> {
 
 /// The `:` at `colon` is inside an address: the word before it is a group (1 to 4 hex digits) and
 /// the address read from that word reaches past the colon. An empty word, a non-ASCII word, a
-/// longer word or an invalid run is a label (`added:fe80::1`).
+/// longer word or an invalid run is a label (`added:fe80::1`). Only the 5 bytes before the colon
+/// are read: a longer word is a label anyway, and a long word costs no more (review 0540 f2).
 fn colon_in_address(text: &str, colon: usize) -> bool {
     let b = text.as_bytes();
-    let start = b[..colon].iter().rposition(|c| !c.is_ascii_alphanumeric()).map_or(0, |p| p + 1);
+    let low = colon.saturating_sub(MAX_GROUP_DIGITS + 1);
+    let start = match b[low..colon].iter().rposition(|c| !c.is_ascii_alphanumeric()) {
+        Some(p) => low + p + 1,
+        None if low == 0 => 0,
+        None => return false,
+    };
     let group = &b[start..colon];
     (1..=MAX_GROUP_DIGITS).contains(&group.len())
         && group.iter().all(u8::is_ascii_hexdigit)
@@ -102,9 +111,11 @@ fn colon_in_address(text: &str, colon: usize) -> bool {
 
 /// The longest address at `start`: the run of hex digits, colons and dots, cut at its last `.` or
 /// `:` until it parses. What is cut belongs to the sentence (`fe80::1: down`, `fe80::1.`), to a
-/// word (`fd00::1.dev`, `fe80::1:deadbeef`) or is a port (`<8 groups>:53`, task 0540 f7).
+/// word (`fd00::1.dev`, `fe80::1:deadbeef`) or is a port (`<8 groups>:53`, task 0540 f7). Only
+/// the first [`MAX_ADDRESS_RUN`] bytes are read.
 fn parsed_at(text: &str, start: usize) -> Option<(Ipv6Addr, usize)> {
-    let run = text.as_bytes()[start..].iter().take_while(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.')).count();
+    let b = &text.as_bytes()[start..];
+    let run = b.iter().take(MAX_ADDRESS_RUN).take_while(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.')).count();
     let mut candidate = &text[start..start + run];
     loop {
         // An address has a colon and a hex digit: `::` alone is punctuation, `1.2.3.4` is IPv4.
