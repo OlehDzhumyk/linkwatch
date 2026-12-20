@@ -297,7 +297,9 @@ async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: Iface
         link: link.clone(),
         gw: None,
         isp: None,
-        net: MultiResult { ok: 0, of: t.internet.len() as u8, rtt_ms: None },
+        // No probe sent yet: `of` counts what was sent ([`probed`]), so a path without link
+        // stores "not measured" (0 of 0), not loss (task 0541).
+        net: MultiResult { ok: 0, of: 0, rtt_ms: None },
         tcp: None,
         dns: None,
         rx_delta: traffic.rx_bytes,
@@ -396,6 +398,8 @@ mod speedtest_tests;
 mod stall_oracle;
 #[cfg(test)]
 mod stall_tests;
+#[cfg(test)]
+mod tests;
 #[cfg(test)]
 mod verdict_input_tests;
 
