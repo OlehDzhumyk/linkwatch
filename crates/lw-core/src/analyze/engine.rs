@@ -78,7 +78,9 @@ impl Analyzer {
         let overrun_pct = observer::overrun_pct(&parts(&d.ifs, |a| &a.link), &parts(&d.ifs, |a| &a.own));
 
         // 1. episodes
-        let closed = episodes::finalize(d.closed.clone(), &d.ifs, tick, tick_s);
+        let mut closed = episodes::finalize(d.closed.clone(), &d.ifs, tick, tick_s);
+        // 1b. our speed test on a path behind the same gateway is own load (rule A15)
+        shared_wan::add_shared_load(&mut closed, &d.speed_load, &parts(&d.ifs, |a| &a.link), tick_s);
 
         // 2. cross_path: the layer verdict of each episode
         let paths = cross_path::analyze(&closed, &parts(&d.ifs, |a| &a.link), tick_s);

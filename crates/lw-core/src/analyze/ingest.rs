@@ -30,6 +30,8 @@ pub(super) struct Ingested {
     /// The events that a stage reads ([`keeps_event`]). Time-sorted after [`Ingested::seal`].
     pub(super) events: Vec<(DateTime<Utc>, EventKind)>,
     pub(super) speedtests: Vec<(DateTime<Utc>, String)>,
+    /// The load window of each speed test (stage `shared_wan`, task 0541).
+    pub(super) speed_load: Vec<super::stages::shared_wan::SpeedLoad>,
     pub(super) from: Option<DateTime<Utc>>,
     pub(super) to: Option<DateTime<Utc>>,
     /// When the ISP hop was known, run by run (any interface).
@@ -91,6 +93,7 @@ impl Ingested {
             Record::Lan(l) => self.lan_samples.push((e.ts, l.clone())),
             Record::Speed(r) => {
                 self.speedtests.push((e.ts, r.iface.clone()));
+                self.speed_load.extend(super::stages::shared_wan::SpeedLoad::of(e.ts, r, opts.tick_s));
                 if let Some(m) = r.mbps {
                     self.ifs.entry(r.iface.clone()).or_default().speed.push((e.ts, m));
                 }
@@ -260,6 +263,9 @@ struct TickLoad {
 /// Returns whether the path had link in this run (`classify::tick_class`).
 fn record_link(l: &mut super::accs::LinkAcc, run: &str, ts: DateTime<Utc>, s: &Sample) -> bool {
     l.role = Some(s.role);
+    if let Some(g) = s.link.gateway {
+        l.gateways.insert(g);
+    }
     if s.link.carrier {
         l.had_link = true;
         l.last_carrier = Some(ts);

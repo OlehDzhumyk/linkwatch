@@ -315,6 +315,45 @@ fn dual_path_drop_during_own_speed_test_is_load_incident() {
     assert!(r.findings_msg.iter().any(|m| m.code == "f_load_incidents"));
 }
 
+/// Task 0541 (rule A15, audit f1): our speed test on one path loads the WAN that every path
+/// behind the same gateway shares. A drop of the other path in the test is own load, not a
+/// network fault. A path behind its own gateway (its own WAN) keeps a network incident.
+#[test]
+fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() {
+    use std::net::Ipv4Addr;
+    let shared = Ipv4Addr::new(192, 0, 2, 1);
+    let own_wan = Ipv4Addr::new(198, 51, 100, 1);
+    // (case, tested path, paths that drop, gateway of eth0, (load, network, observer) incidents)
+    let cases: [(&str, &str, &[&str], Ipv4Addr, (u32, u32, u32)); 4] = [
+        ("Wi-Fi speed test, both drop", "wlo1", &["wlo1", "eth0"], shared, (1, 0, 0)),
+        ("eth0 speed test, both drop", "eth0", &["wlo1", "eth0"], shared, (1, 0, 0)),
+        ("Wi-Fi speed test, only eth0 drops 6 s", "wlo1", &["eth0"], shared, (0, 0, 1)),
+        ("Wi-Fi speed test, eth0 has its own WAN", "wlo1", &["eth0"], own_wan, (0, 1, 0)),
+    ];
+    for (case, tested, drop, eth_gw, want) in cases {
+        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let mut a = Analyzer::new(Opts::default());
+        for i in 0..60 {
+            let t = t0 + Duration::seconds(i);
+            for (iface, role, gw) in [("wlo1", IfaceRole::Wifi, shared), ("eth0", IfaceRole::Ethernet, eth_gw)] {
+                let bad = drop.contains(&iface) && (20..26).contains(&i);
+                let mut r = samp(iface, role, if bad { PathState::WanDown } else { PathState::Ok }, 3.0);
+                if let Record::Sample(s) = &mut r {
+                    s.link.gateway = Some(gw);
+                    s.speedtest_active = iface == tested && (18..27).contains(&i);
+                }
+                a.push(&env(t, r));
+            }
+            if i == 27 {
+                let res = SpeedResult { iface: tested.into(), bytes: 50_000_000, secs: 9.0, mbps: Some(90.0), ..Default::default() };
+                a.push(&env(t, Record::Speed(res)));
+            }
+        }
+        let r = a.finish(&[]);
+        assert_eq!((r.load_incidents, r.network_incidents, r.observer_incidents), want, "{case}: {:#?}", r.episodes);
+    }
+}
+
 #[test]
 fn lan_samples_summarize_and_annotate_outage_context() {
     use chrono::TimeZone;
