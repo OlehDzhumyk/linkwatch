@@ -15,13 +15,20 @@ missing or the cause is own load. Reports go to the landlord and the ISP. Eviden
 
 ## Done when
 
-- [ ] A speed test on one path counts as own load on every path that shares the WAN (`crates/lw-run/src/tick/paths.rs:27`, `crates/lw-core/src/analyze/attribution/candidates.rs:49`; rule A15 in `docs/INCIDENT-ATTRIBUTION.md`). Resolve it in the analyzer from the `speed` stream and a shared-gateway check. Task 0354 yields to A15. Test: a Wi-Fi speed test and an eth0 drop give a load incident, not a network incident.
-- [ ] A tick that sent no probe stores `net.of = 0`, not the target count (`crates/lw-run/src/tick.rs:301-323`). Live status, live minutes and disk minutes show "not measured". Test: a no-link tick adds nothing to `net_fail`.
-- [ ] `LossWindow` does not count `gw: None` as a gateway loss (`crates/lw-core/src/classify/loss_window.rs:52`).
+- [x] A speed test on one path counts as own load on every path that shares the WAN (`crates/lw-run/src/tick/paths.rs:27`, `crates/lw-core/src/analyze/attribution/candidates.rs:49`; rule A15 in `docs/INCIDENT-ATTRIBUTION.md`). Resolve it in the analyzer from the `speed` stream and a shared-gateway check. Task 0354 yields to A15. Test: a Wi-Fi speed test and an eth0 drop give a load incident, not a network incident.
+      Done: stage `analyze/stages/shared_wan.rs`; test `a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway` (red on base: (0,1,0) for (1,0,0)). Open: the idle RTT lists of the other path still take the test seconds; the live classifier is not changed.
+- [x] A tick that sent no probe stores `net.of = 0`, not the target count (`crates/lw-run/src/tick.rs:301-323`). Live status, live minutes and disk minutes show "not measured". Test: a no-link tick adds nothing to `net_fail`.
+      Done: `tick.rs` stores `of: 0`; test `tick::tests::no_link::a_no_link_tick_adds_nothing_to_net_fail` (red on base: of 3). Disk minutes use the same `of > 0` rule (`lw-web/src/api/live.rs`, not changed).
+- [x] `LossWindow` does not count `gw: None` as a gateway loss (`crates/lw-core/src/classify/loss_window.rs:52`).
+      Done: test `classify::loss_window::tests::an_unmeasured_gateway_probe_is_not_gateway_loss` (red on base).
 - [ ] An unverifiable NTP state is not `clock_synced: Some(true)` (`crates/lw-sense/src/host.rs:116-123`). An unread power-save state gives no `PowerSaveOff` ruled-out item (`crates/lw-support-report/src/facts.rs:186-188`). Missing survey RX/TX is `None`, not 0.0 % (`crates/lw-sense/src/wifi/mod.rs:351-352`). `ipv6::state6` with no `gw6` is not `LanDown` (`crates/lw-run/src/tick/ipv6.rs:88-99`).
+      Partly. Done: NTP (`host/clock.rs`, test `an_unreadable_ntp_state_is_unknown_not_synced`, red with the old rule) and `state6` (test `an_unmeasured_ipv6_gateway_is_not_lan_down`, red on base). NOT done: power save needs `lw-core/src/pack_rules.rs` and `pack_rules/ruled_out.rs` (a "power save read" fact); survey RX/TX needs `lw-model` `ChannelLoad.rx_pct/tx_pct: Option<f64>`; `meta.json` clock needs `lw-run/src/session_run.rs`. These files are not owned by this task.
 - [ ] `NewUptime` is the WAN connection uptime. A reset gives "WAN reconnected", with lower confidence, not "router rebooted" (`crates/lw-router/src/lib.rs:212-219`, `crates/lw-core/src/analyze/attribution/network.rs:73,86-90`). Test: `a_wan_uptime_reset_is_not_a_router_reboot`.
-- [ ] A speed test with `err` is not in the median (`crates/lw-core/src/analyze/ingest.rs:94`). The evening congestion finding needs at least 4 evening tests on at least 3 days; the finding ignores Wi-Fi tests (`crates/lw-core/src/pack_rules/evening.rs:14-50`, `detect.rs:193-202`). Test: one evening sample gives no finding.
-- [ ] Every changed golden file has one explained entry in the commit. Each change is an intended behaviour change.
+      Partly. Done: text and confidence (`attribution/network.rs`), test `a_wan_uptime_reset_is_not_a_router_reboot` (red on base). NOT done: the web UI keys `m.a_router_reboot` and `report.ncause.router_reboot` in `locale_en.ts`/`locale_uk.ts` (not owned) still say "router rebooted".
+- [x] A speed test with `err` is not in the median (`crates/lw-core/src/analyze/ingest.rs:94`). The evening congestion finding needs at least 4 evening tests on at least 3 days; the finding ignores Wi-Fi tests (`crates/lw-core/src/pack_rules/evening.rs:14-50`, `detect.rs:193-202`). Test: one evening sample gives no finding.
+      Done: tests `a_failed_speed_test_is_not_in_the_median`, `one_evening_sample_gives_no_evening_finding` (red on base). Open: `f_evening_rtt` from a Wi-Fi path (neon f2a, f2b) is not changed.
+- [x] Every changed golden file has one explained entry in the commit. Each change is an intended behaviour change.
+      Done: no committed golden file changed. The local fixtures `local-k-a`, `local-k-b` differ only by the `coverage` fields of task 0470 (stale local snapshots, before the base).
 
 ## How to check
 

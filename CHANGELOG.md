@@ -4,6 +4,16 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Our speed test on one path is own load on the other paths behind the same router (task 0541, rule A15):** a sample marks only the tested interface (task 0354), so a drop of the other path during the test was a network incident that blamed the line. The analyzer now adds the time of each speed test (from the `speed` stream) to the episodes of every other path that had the same default gateway. Both paths down in the test: one load incident, no network incident. Only the other path down: own load, as for the tested path (A14). A path behind its own gateway (its own WAN) keeps a network incident. Limit: the idle RTT lists of the other path still take the test seconds.
+- **A tick without link is "not measured", not 100 % internet loss (task 0541):** an unplugged cable or a Wi-Fi path without an address stored `net` as 0 of 3, the same as 3 lost probes, and the live view, the live minutes and the minute chart from disk counted an internet failure each second. New samples store 0 of 0. Old files keep their counts.
+- **A gateway probe that was not measured is not gateway loss (task 0541):** a local socket error (removed from the sample) counted as a lost router ping in the loss window and could make the path `degraded`.
+- **An NTP state that cannot be read is unknown, not "synchronized" (task 0541):** chrony that does not answer (`cmdport 0`) or only an ntpd pid file gave `clock_synced: true` in the host samples. It is now absent (unknown). Not changed: `meta.json` still says synchronized when an NTP daemon runs.
+- **IPv6: a gateway that was not measured does not make `lan_down` (task 0541):** with the IPv6 internet lost and the IPv6 gateway probe left out by a local error, `state6` was `lan_down`; it is now `wan_down`.
+- **A WAN uptime reset is a WAN reconnect, not a router reboot (task 0541):** the router uptime from UPnP is the uptime of the WAN connection. The evidence text now says that the router's internet connection reconnected, and this hint alone gives medium, not high, confidence. The cause key `router_reboot` stays. Not changed yet: the web UI label and its translation still say "Router rebooted".
+- **Speed findings need real samples (task 0541):** a speed test that ended with an error no longer counts in the speed medians. The evening speed finding needs at least 4 evening tests on at least 3 days, and a Wi-Fi path never gives it (the radio is part of that measurement).
+
 ## [1.1.0] - 2026-12-16
 
 Downgrade to 1.0.0: first remove `targets.stun` from `/etc/linkwatch/linkwatch.toml`, if you set it. 1.0.0 does not know the key and does not start with it.
