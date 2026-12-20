@@ -106,11 +106,12 @@ impl Analyzer {
 
         // 5. per-interface totals (observer incidents excluded) and coverage
         let span_s = super::coverage::span_s(d.from, d.to, tick_s);
-        let ifaces = iface_report::build(
+        let mut ifaces = iface_report::build(
             &mut d.ifs,
             &episodes,
             &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz, span_s },
         );
+        ifaces.ifaces.iter_mut().for_each(|i| i.power_save_unread = d.host.power_save_unread(i));
         // The M16 count of step 9 reads the hop flags, which end here.
         let beyond_hop_unknown = masking::beyond_router_hop_unknown(&episodes);
         let mut episodes: Vec<Episode> = episodes.into_iter().map(|(e, _)| e).collect();

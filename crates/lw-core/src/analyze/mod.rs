@@ -204,6 +204,10 @@ pub struct Anomaly {
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct IfaceReport {
     pub iface: String,
+    /// A Wi-Fi path with link that had no power-save reading (task 0544): "power save off" is not
+    /// known. The analyzer sets it; a hand-made report claims nothing. Not in the JSON.
+    #[serde(skip)]
+    pub power_save_unread: bool,
     pub role: Option<IfaceRole>,
     pub ticks: u64,
     /// Ticks without link or address (not counted as outages or in availability).

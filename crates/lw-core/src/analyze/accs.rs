@@ -271,4 +271,9 @@ impl HostAcc {
         }
         (self.power_save_known, self.power_save_on) = (best.known, best.on);
     }
+
+    /// The path `i` is Wi-Fi, had link and has no power-save reading (task 0544).
+    pub(super) fn power_save_unread(&self, i: &IfaceReport) -> bool {
+        i.role == Some(IfaceRole::Wifi) && i.had_link && self.power_save.get(&i.iface).is_none_or(|p| p.counts().known == 0)
+    }
 }

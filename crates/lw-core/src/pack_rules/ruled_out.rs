@@ -29,7 +29,7 @@ pub fn ruled_out(f: &RuleFacts) -> RuledOut {
     let items = [
         (f.has_wired, RuledOutItem::WiredTested),
         (f.has_sessions && f.all_ntp_synced, RuledOutItem::NtpSynced),
-        (f.has_wifi && !f.any_power_save, RuledOutItem::PowerSaveOff),
+        (f.has_wifi && !f.power_save_unread && !f.any_power_save, RuledOutItem::PowerSaveOff),
         (f.router_resets == 0 && (f.has_router_telemetry || audit_has_uptime), RuledOutItem::RouterNoReboot),
         (f.has_sessions && !f.any_gaps, RuledOutItem::HostContinuous),
         (f.has_sessions, RuledOutItem::ObserverExcluded(f.observer_incidents)),

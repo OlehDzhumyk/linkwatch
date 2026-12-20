@@ -52,6 +52,8 @@ pub struct RuleFacts {
     pub dual_path: bool,
     pub all_ntp_synced: bool,
     pub any_power_save: bool,
+    /// A session did not read the power-save state of a Wi-Fi path (task 0544).
+    pub power_save_unread: bool,
     /// The host disturbed a session in another way than power save.
     pub any_polluted: bool,
     pub any_gaps: bool,

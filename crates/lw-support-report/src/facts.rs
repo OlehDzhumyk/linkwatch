@@ -24,6 +24,8 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) dual_path: bool,
     pub(crate) all_ntp_synced: bool,
     pub(crate) any_power_save: bool,
+    /// A session did not read the power-save state of a Wi-Fi path (`IfaceReport::power_save_unread`).
+    pub(crate) power_save_unread: bool,
     pub(crate) any_polluted: bool,
     pub(crate) any_gaps: bool,
     pub(crate) max_hours: f64,
@@ -83,6 +85,7 @@ impl<'a> PackFacts<'a> {
             dual_path: false,
             all_ntp_synced,
             any_power_save: false,
+            power_save_unread: false,
             any_polluted: false,
             any_gaps: false,
             max_hours: 0.0,
@@ -126,6 +129,7 @@ impl<'a> PackFacts<'a> {
             dual_path: self.dual_path,
             all_ntp_synced: self.all_ntp_synced,
             any_power_save: self.any_power_save,
+            power_save_unread: self.power_save_unread,
             any_polluted: self.any_polluted,
             any_gaps: self.any_gaps,
             max_hours: self.max_hours,
@@ -186,6 +190,7 @@ impl<'a> PackFacts<'a> {
         if s.report.observer_findings_msg.iter().any(|m| m.code == "o_power_save") {
             self.any_power_save = true;
         }
+        self.power_save_unread |= s.report.ifaces.iter().any(|i| i.power_save_unread);
         // Power-save has its own warning; other host pollution (late ticks, throttling) too.
         if s.report.observer_trust.level == TrustLevel::Polluted && s.report.observer_trust.reasons.iter().any(|m| m.code != "t_power_save")
         {
@@ -277,4 +282,75 @@ impl<'a> PackFacts<'a> {
 /// The paths of a session that measured something: a tick or a link.
 fn measured_paths(ifaces: &[IfaceReport]) -> impl Iterator<Item = &IfaceReport> {
     ifaces.iter().filter(|i| i.measured() || i.had_link)
+}
+
+#[cfg(test)]
+mod power_save_tests {
+    use super::*;
+    use crate::model::{Envelope, HostSample, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
+    use crate::{RedactionLevel, analyze};
+    use pack_rules::RuledOutItem;
+
+    fn wifi_session(power_save: Option<bool>) -> SessionResult {
+        let mut a = analyze::Analyzer::new(analyze::Opts::default());
+        let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        for i in 0..120 {
+            let ts = t0 + chrono::Duration::seconds(i);
+            let link = LinkState { present: true, up: true, carrier: true, ..Default::default() };
+            let s = Sample {
+                iface: "wlo1".into(),
+                role: IfaceRole::Wifi,
+                link,
+                gw: Some(ProbeResult::ok(3.0)),
+                isp: None,
+                net: MultiResult { ok: 3, of: 3, rtt_ms: Some(20.0) },
+                tcp: None,
+                dns: Some(ProbeResult::ok(10.0)),
+                dns_class: None,
+                dns_answer: None,
+                dns_used: None,
+                rx_delta: 0,
+                tx_delta: 0,
+                state: PathState::Ok,
+                speedtest_active: false,
+                overrun: false,
+                scan_active: false,
+                scan_external: None,
+                t: None,
+                freq_mhz: Some(5180),
+                pkt_delta: None,
+                v6: Default::default(),
+            };
+            let env = |rec| Envelope { v: 1, run: "r".into(), seq: i as u64, ts, mono_ns: i as u64 * 1_000_000_000, rec };
+            a.push(&env(Record::Sample(s)));
+            if i % 30 == 0 {
+                let wifi_power_save = power_save.map(|on| [("wlo1".to_string(), on)].into()).unwrap_or_default();
+                a.push(&env(Record::Host(HostSample { clock_synced: Some(true), wifi_power_save, ..Default::default() })));
+            }
+        }
+        SessionResult {
+            id: "S1".into(),
+            label: "S1".into(),
+            meta: None,
+            network: Default::default(),
+            clock_synced: Some(true),
+            clock_jumps: 0,
+            gaps: vec![],
+            report: a.finish(&[]),
+        }
+    }
+
+    /// Task 0544 (review 0541 f4, audit f7): power save that was never read is not "off". Only
+    /// readings that say "off" rule it out.
+    #[test]
+    fn an_unread_power_save_state_is_not_ruled_out() {
+        // (case, power-save reading, PowerSaveOff listed)
+        for (case, reading, want) in [("never read", None, false), ("read off", Some(false), true), ("read on", Some(true), false)] {
+            let sessions = [wifi_session(reading)];
+            let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+            let f = PackFacts::collect(&sessions, &Redactor::new(RedactionLevel::Standard, &sessions));
+            let items = pack_rules::ruled_out(&f.rule_facts(&input)).items;
+            assert_eq!(items.contains(&RuledOutItem::PowerSaveOff), want, "{case}: {items:?}");
+        }
+    }
 }
