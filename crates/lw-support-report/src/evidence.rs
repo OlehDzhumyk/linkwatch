@@ -6,9 +6,10 @@
 //! log fact only its template id and time. `--evidence` adds samples (time, path, state) and events
 //! (time, type). Each copied value is checked against an allow-list shape, so a text that a writer
 //! put where it must not (a note, an SSID) never reaches these packs. A path name made from a MAC
-//! (the index `paths`, the samples of an older bundle) becomes its alias (`iface_alias`, task 0490).
+//! (the index `paths`, the samples of an older bundle) becomes its alias (`iface_alias`, task 0490);
+//! in the `admin` copy of an older bundle too (review 0540 f5).
 
-use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState, iface_alias};
+use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState, alias_mac_names, iface_alias};
 use crate::session::evidence::{BundleFile, EvidenceView, path_layers};
 use crate::{Audience, SupportPack};
 use chrono::{DateTime, Utc};
@@ -153,7 +154,31 @@ fn read_bundle(e: &mut SupportEvidence, b: &EvidenceBundle, paths: &[String], li
         e.events = Some(b.events.iter().filter_map(event).collect());
     }
     if admin {
-        e.bundle = serde_json::to_value(b).ok();
+        e.bundle = serde_json::to_value(b).ok().map(|mut v| {
+            alias_names(&mut v);
+            v
+        });
+    }
+}
+
+/// A MAC-form path name in every string and object key of `v` becomes its alias: a bundle of a
+/// writer before task 0486 holds the raw name (review 0540 f5). Two keys that become one: the
+/// first in key order stays, as in the guest view.
+fn alias_names(v: &mut Value) {
+    match v {
+        Value::String(s) => {
+            if let std::borrow::Cow::Owned(t) = alias_mac_names(s) {
+                *s = t;
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(alias_names),
+        Value::Object(m) => {
+            for (k, mut x) in std::mem::take(m) {
+                alias_names(&mut x);
+                m.entry(alias_mac_names(&k).into_owned()).or_insert(x);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
 
@@ -247,5 +272,28 @@ mod tests {
         let v = EvidenceView { item: EvidenceItem { entry, read: false, report: ReportNote::NotMadeYet }, bundle: BundleFile::Missing };
         let paths: Vec<String> = super::one(&v, false, false).paths.into_iter().map(|p| p.iface).collect();
         assert_eq!(paths, ["wifi-usb", "wlo1"]);
+    }
+
+    /// Review 0540 f5: an admin pack copies a bundle as written; a bundle of a writer before task
+    /// 0486 holds the raw MAC-form name, also as the key of the power save map. Both become the
+    /// alias; the rest of the bundle does not change.
+    #[test]
+    fn an_admin_pack_copies_an_old_bundle_with_aliases() {
+        use crate::session::evidence::{BundleFile, EvidenceItem, EvidenceView, ReportNote};
+        let i: EvidenceIndex = serde_json::from_str(INDEX).unwrap();
+        let entry: EvidenceEntry = i.entries[0].clone();
+        let raw = include_str!("../../../testdata/compat/evidence/bundle-v1.json")
+            .replace("wlo1", MAC_NAME)
+            .replace(r#""cpu_pct": 3.5,"#, &format!(r#""cpu_pct": 3.5, "wifi_power_save": {{"{MAC_NAME}": true}},"#));
+        let bundle = Box::new(serde_json::from_str(&raw).unwrap());
+        let v = EvidenceView { item: EvidenceItem { entry, read: true, report: ReportNote::NotMadeYet }, bundle: BundleFile::Read(bundle) };
+        let copied = super::one(&v, false, true).bundle.expect("an admin pack copies the bundle");
+        let text = copied.to_string();
+        assert!(!text.contains("wlx") && !text.contains("00c0ca"), "{text}");
+        assert_eq!(copied["host"][0]["wifi_power_save"], serde_json::json!({ "wifi-usb": true }));
+        assert_eq!(copied["wifi"][0]["iface"], "wifi-usb");
+        let mut want: serde_json::Value = serde_json::from_str(&raw.replace(MAC_NAME, "wifi-usb")).unwrap();
+        want.as_object_mut().unwrap().retain(|k, _| copied.get(k).is_some());
+        assert_eq!(copied, want, "only the names change");
     }
 }

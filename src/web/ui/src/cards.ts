@@ -4,7 +4,7 @@ import type { ControlResponse } from "./api/ControlResponse.js";
 import type { IfaceStatus } from "./api/IfaceStatus.js";
 import type { Sample } from "./api/Sample.js";
 import { byId, cssVar, el, patch, prepareCanvas } from "./dom.js";
-import { band, fmtDur, fmtTimeShort, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
+import { band, fmtDur, fmtTimeShort, linkAddress, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
 import { pointLabel } from "./points.js";
 import { type LivePoint, isStale, state } from "./state.js";
@@ -195,7 +195,7 @@ function wifiDetails(dl: HTMLDListElement, w: NonNullable<IfaceStatus["wifi"]>):
 function pathDetails(name: string, i: IfaceStatus, last: Partial<Sample>): HTMLElement {
   const moreDl = el("dl", { class: "kv" });
   const net = last.net;
-  if (last.link) kv(moreDl, t("now.address"), last.link.ipv4 ? last.link.ipv4 + "/" + (last.link.prefix_len ?? "") : t("now.none"));
+  if (last.link) kv(moreDl, t("now.address"), linkAddress(last.link));
   if (last.isp) kv(moreDl, t("now.isp_hop"), last.isp.ok ? ms(last.isp.rtt_ms) : (last.isp.err || t("now.no_reply")));
   if (last.dns?.ok) kv(moreDl, "DNS", ms(last.dns.rtt_ms));
   if (net && net.of) kv(moreDl, t("now.internet_ok"), net.ok + " / " + net.of);

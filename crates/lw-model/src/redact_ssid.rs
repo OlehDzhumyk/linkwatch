@@ -84,14 +84,23 @@ fn value_at(raw: &str, p: usize) -> Option<Ssid> {
 
 /// The offset of the quote `q` that ends a quoted name. A quote after an odd number of backslashes
 /// is part of the name; after an even number the backslashes are escaped and the quote ends it.
+/// The escaped quote `\"` (JSON in JSON) is a `"` after a run of `\`: a run of 1 or 5 (length
+/// mod 4 is 1) ends the name, a run of 3 is a literal quote (review 0540 f1). Any other run is
+/// not the escaped form, so the name runs on: the mask errs on the side of privacy.
 fn closing_quote(s: &str, q: &str) -> Option<usize> {
+    let escaped = q == QUOTES[0];
+    let target = if escaped { "\"" } else { q };
     let mut from = 0;
-    while let Some(k) = s[from..].find(q) {
+    while let Some(k) = s[from..].find(target) {
         let at = from + k;
-        if s.as_bytes()[..at].iter().rev().take_while(|&&b| b == b'\\').count() % 2 == 0 {
+        let run = s.as_bytes()[..at].iter().rev().take_while(|&&b| b == b'\\').count();
+        if escaped && run % 4 == 1 {
+            return Some(at - 1);
+        }
+        if !escaped && run % 2 == 0 {
             return Some(at);
         }
-        from = at + q.len();
+        from = at + target.len();
     }
     None
 }

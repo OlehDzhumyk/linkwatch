@@ -1,6 +1,6 @@
 // App bar (context chip, verdict, menu facts) and the per-interface path rows of the Now view.
 import { byId, cssVar, el, patch, prepareCanvas } from "./dom.js";
-import { band, fmtDur, fmtTimeShort, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
+import { band, fmtDur, fmtTimeShort, linkAddress, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
 import { pointLabel } from "./points.js";
 import { isStale, state } from "./state.js";
@@ -204,7 +204,7 @@ function pathDetails(name, i, last) {
     const moreDl = el("dl", { class: "kv" });
     const net = last.net;
     if (last.link)
-        kv(moreDl, t("now.address"), last.link.ipv4 ? last.link.ipv4 + "/" + (last.link.prefix_len ?? "") : t("now.none"));
+        kv(moreDl, t("now.address"), linkAddress(last.link));
     if (last.isp)
         kv(moreDl, t("now.isp_hop"), last.isp.ok ? ms(last.isp.rtt_ms) : (last.isp.err || t("now.no_reply")));
     if (last.dns?.ok)

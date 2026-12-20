@@ -293,6 +293,15 @@ const SSIDS: &[Row] = &[
             r#"{\"ssid\":\"[hidden]\",\"signal\":-50}"#,
         ],
     ),
+    // Review 0540 f1: in JSON in JSON a run of 1 or 5 `\` before `"` closes the name; 3 is a
+    // literal quote. An even run is no escaped form: the name runs on (privacy first).
+    (r#"SSID \"a\\\"b\" x"#, [SAME, r#"SSID \"[hidden-ssid]\" x"#, r#"SSID \"<ssid>\" x"#, r#"SSID \"[hidden]\" x"#]),
+    (r#"SSID \"\\\"q\\\"\" x"#, [SAME, r#"SSID \"[hidden-ssid]\" x"#, r#"SSID \"<ssid>\" x"#, r#"SSID \"[hidden]\" x"#]),
+    (r#"SSID \"a\\\\\" x"#, [SAME, r#"SSID \"[hidden-ssid]\" x"#, r#"SSID \"<ssid>\" x"#, r#"SSID \"[hidden]\" x"#]),
+    (r#"SSID \"a\\\\\\\"b\\\\\" x"#, [SAME, r#"SSID \"[hidden-ssid]\" x"#, r#"SSID \"<ssid>\" x"#, r#"SSID \"[hidden]\" x"#]),
+    (r#"SSID \"a\\" b"#, [SAME, r#"SSID \"[hidden-ssid]"#, r#"SSID \"<ssid>"#, r#"SSID \"[hidden]"#]),
+    (r#"SSID \"a\\\\" b"#, [SAME, r#"SSID \"[hidden-ssid]"#, r#"SSID \"<ssid>"#, r#"SSID \"[hidden]"#]),
+    (r#"SSID \"a\\\\\\" b"#, [SAME, r#"SSID \"[hidden-ssid]"#, r#"SSID \"<ssid>"#, r#"SSID \"[hidden]"#]),
     ("SSID: (HomeNet) on", [SAME, "SSID: ([hidden-ssid]) on", "SSID: (<ssid>) on", "SSID: ([hidden]) on"]),
     (
         "SSID &quot;Flat&quot; in HTML",
@@ -387,13 +396,37 @@ fn a_text_with_nothing_to_mask_is_not_copied() {
 /// A global address in a /64 prefix of this host names the home (lw-notify `local_prefixes`).
 #[test]
 fn a_host_prefix_makes_a_global_address_private_in_a_push() {
-    let owned = [[0x20, 0x01, 0x48, 0x60, 0x12, 0x34, 0x56, 0x78]];
+    // 3fff::/20 (RFC 9637) is a documentation range that is global here; 2001:db8::/32 is never
+    // global, so a push hides it with no owned prefix and the test could not fail (task 0545).
+    let owned = [[0x3f, 0xff, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab]];
     let push = Audience::Push { owned: &owned };
-    assert_eq!(mask_text("host 2001:4860:1234:5678::42 up", push), "host <private address> up");
-    assert_eq!(mask_text("host 2001:4860:1234:5679::42 up", push), "host 2001:4860:1234:5679::42 up", "a neighbour /64");
-    assert_eq!(mask_text("host 2001:4860:1234:5678::42 up", Audience::Push { owned: &[] }), "host 2001:4860:1234:5678::42 up");
+    assert_eq!(mask_text("host 3fff:123:4567:89ab::42 up", push), "host <private address> up");
+    assert_eq!(mask_text("host 3fff:123:4567:89ac::42 up", push), "host 3fff:123:4567:89ac::42 up", "a neighbour /64");
+    assert_eq!(mask_text("host 3fff:123:4567:89ab::42 up", Audience::Push { owned: &[] }), "host 3fff:123:4567:89ab::42 up");
     // Task 0540 f7: 8 groups and a port; the tail after the first group is a global address too.
+    // No documentation range has a global tail: this address is made up, in 2000::/3.
     let owned = [[0x2a, 0x00, 0x20, 0x01, 0x56, 0x78, 0x9a, 0xbc]];
     let push = Audience::Push { owned: &owned };
     assert_eq!(mask_text("dns 2a00:2001:5678:9abc:1:2:3:4:53 slow", push), "dns <private address>:53 slow");
+}
+
+/// Review 0540 f2: a hostile run of hex digits and colons costs linear time for each reader. An
+/// address text is at most 45 bytes, so the parse of one run is capped. The base grew as L^3: 0.4 s
+/// for 4 KiB of `1:` in a debug build, so about 30 minutes for the 64 KiB text. After the fix all
+/// texts and readers take about 0.3 s. The test runs them in a thread and waits a fixed 30 s
+/// (100 times the linear time), so the cubic version fails after that time and does not hang.
+#[test]
+#[expect(clippy::disallowed_methods, reason = "the test thread bounds the time of a cubic search; product code starts none")]
+fn a_long_hex_and_colon_run_is_masked_in_linear_time() {
+    let texts = ["1:".repeat(2048), "ab:".repeat(1667), "f".repeat(5000) + &":".repeat(5000), "1:".repeat(32768), "f:".repeat(32768)];
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for text in &texts {
+            for to in AUDIENCES {
+                let _ = mask_text(text, to);
+            }
+        }
+        let _ = tx.send(());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(30)).expect("the masker is not linear in a long hex and colon run");
 }
