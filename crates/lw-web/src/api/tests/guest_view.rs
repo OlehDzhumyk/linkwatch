@@ -97,7 +97,7 @@ fn addr(a: [u8; 4]) -> String {
 
 /// Each row: the line, and the texts a guest must not see.
 fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
-    vec![
+    let mut rows = vec![
         ("a lease with no DNS", lease(public(SERVER), vec![], None), vec![addr(SERVER)]),
         ("a lease whose DNS is the gateway", lease(role(HostRole::Gateway), vec![role(HostRole::Gateway)], None), vec![]),
         (
@@ -127,28 +127,6 @@ fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
             "the gateway and the BSSIDs of the network",
             EventKind::NetworkInfo { fingerprint: network_ids() },
             vec![addr(GW), GW_MAC.into(), BSSID_A.into()],
-        ),
-        (
-            "the BSSIDs of a roam",
-            EventKind::Roam { iface: "wlo1".into(), from_bssid: Some(BSSID_A.into()), to_bssid: Some(BSSID_B.into()), not_before: None },
-            vec![BSSID_A.into(), BSSID_B.into()],
-        ),
-        (
-            "the BSSID of a reconnect",
-            EventKind::Reconnect { iface: "wlo1".into(), bssid: Some(BSSID_A.into()), not_before: None },
-            vec![BSSID_A.into()],
-        ),
-        (
-            "the BSSID of a Wi-Fi disconnect",
-            EventKind::WifiDisconnect {
-                iface: "wlo1".into(),
-                bssid: Some(BSSID_B.into()),
-                reason_code: Some(3),
-                reason: None,
-                by_ap: Some(true),
-                timed_out: false,
-            },
-            vec![BSSID_B.into()],
         ),
         // Task 0486 r3 f1: free text that names the ISP hop, the gateway or its MACs.
         (
@@ -181,6 +159,36 @@ fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
             "the address of a task error",
             EventKind::TaskRestart { task: "wlo1 probe".into(), error: format!("connect {}:53 refused", addr(GW)) },
             vec![addr(GW)],
+        ),
+    ];
+    rows.extend(wifi_rows());
+    rows
+}
+
+/// The BSSIDs of Wi-Fi events (task 0486 r3 f2), rows of [`hidden_rows`].
+fn wifi_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
+    vec![
+        (
+            "the BSSIDs of a roam",
+            EventKind::Roam { iface: "wlo1".into(), from_bssid: Some(BSSID_A.into()), to_bssid: Some(BSSID_B.into()), not_before: None },
+            vec![BSSID_A.into(), BSSID_B.into()],
+        ),
+        (
+            "the BSSID of a reconnect",
+            EventKind::Reconnect { iface: "wlo1".into(), bssid: Some(BSSID_A.into()), not_before: None },
+            vec![BSSID_A.into()],
+        ),
+        (
+            "the BSSID of a Wi-Fi disconnect",
+            EventKind::WifiDisconnect {
+                iface: "wlo1".into(),
+                bssid: Some(BSSID_B.into()),
+                reason_code: Some(3),
+                reason: None,
+                by_ap: Some(true),
+                timed_out: false,
+            },
+            vec![BSSID_B.into()],
         ),
     ]
 }
