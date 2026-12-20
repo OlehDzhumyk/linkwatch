@@ -1,6 +1,6 @@
 [package]
 name = "lw-live"
-version = "1.1.0"
+version = "1.1.1"
 description = "linkwatch live state: what the running monitor shows to its readers, and the minute buckets."
 edition.workspace = true
 license-file.workspace = true

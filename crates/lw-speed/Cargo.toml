@@ -1,6 +1,6 @@
 [package]
 name = "lw-speed"
-version = "1.1.0"
+version = "1.1.1"
 description = "linkwatch speed extension: a plain HTTP download bound to one interface."
 edition.workspace = true
 license-file.workspace = true

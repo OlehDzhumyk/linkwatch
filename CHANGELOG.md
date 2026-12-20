@@ -4,6 +4,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-20
+
+Patch release. It closes the leaks of the guest view and the text masker that the second-family review of 1.1.0 found, and it makes the measurement and the journal more honest. No config key changes: a downgrade to 1.1.0 needs no edit. Known limits are in the entries: the old evidence bundles keep a raw interface key (an admin pack aliases it), and the journal still shows some addresses and place names at INFO (task 0546).
+
 ### Fixed
 
 - **Journal (task 0542):** one line for a path going down or up, a verdict change, a clock jump, a suspend and a host alert. Repeated "station read failed" / "survey failed" log once, then a count when the read works again (and every 3600 failures). Under journald each line has its priority (`journalctl -p warning` works) and no colour codes. The ISP hop address, the router gateway address (also inside the UPnP error text) and the point/label names moved to DEBUG. A panic logs its cause, place, thread and session. Limit: the hop address in `probe/mod.rs`, the pairing prefix and the place name in two session lines are still at INFO (task 0546).
