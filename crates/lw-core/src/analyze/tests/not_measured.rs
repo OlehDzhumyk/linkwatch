@@ -100,7 +100,35 @@ fn up(_: i64) -> (PathState, bool) {
     (PathState::Ok, true)
 }
 
-const CASES: [Case; 7] = [
+/// eth0 without link for 300 s, its no-link ticks with `net.of = of`: 3 in a session before task
+/// 0541 (the probes counted as sent), 0 after it.
+fn no_link_net_of(of: u8) -> Vec<Envelope> {
+    let mut v = two_paths(300, |_| (PathState::LinkDown, false), up);
+    for e in &mut v {
+        if let Record::Sample(s) = &mut e.rec
+            && s.iface == "eth0"
+        {
+            s.net = MultiResult { ok: 0, of, rtt_ms: None };
+        }
+    }
+    v
+}
+
+const CASES: [Case; 9] = [
+    Case {
+        name: "an old session (before task 0541): a no-link tick with net of 3 is no link, not loss",
+        ticks: || no_link_net_of(3),
+        iface: "eth0",
+        line: Some(["0:00:00", "0:05:00", "0", "0:05:00", "0:00:00", "0:00:00", "0:00:00"]),
+        md: "| eth0 | 0:00:00 | 0:05:00 | 0:00:00 | 0:00:00 | 0:00:00 | 0:05:00 | 0% |",
+    },
+    Case {
+        name: "a session after task 0541: a no-link tick with net of 0, the same coverage",
+        ticks: || no_link_net_of(0),
+        iface: "eth0",
+        line: Some(["0:00:00", "0:05:00", "0", "0:05:00", "0:00:00", "0:00:00", "0:00:00"]),
+        md: "| eth0 | 0:00:00 | 0:05:00 | 0:00:00 | 0:00:00 | 0:00:00 | 0:05:00 | 0% |",
+    },
     Case {
         name: "a path with only no-link time",
         ticks: || two_paths(300, |_| (PathState::LinkDown, false), up),
@@ -195,7 +223,7 @@ fn every_hard_case_of_the_spec_has_its_coverage() {
 /// Spec section 3.2: a path without a measured tick keeps its finding, next to the coverage line.
 #[test]
 fn a_path_that_never_had_link_keeps_its_finding() {
-    let r = report((CASES[0].ticks)());
+    let r = report((CASES[2].ticks)());
     let codes: Vec<&str> =
         r.findings_msg.iter().filter(|m| m.args.get("iface").map(String::as_str) == Some("eth0")).map(|m| m.code.as_str()).collect();
     assert!(codes.contains(&"f_never_link") && codes.contains(&"f_coverage"), "{codes:?}");
@@ -205,6 +233,6 @@ fn a_path_that_never_had_link_keeps_its_finding() {
 /// counts it (here 100 of 400 s up).
 #[test]
 fn a_wifi_that_lost_association_is_down_in_availability() {
-    let r = report((CASES[1].ticks)());
+    let r = report((CASES[3].ticks)());
     assert_eq!(avail(&r, "wlo1"), "25.000");
 }

@@ -20,6 +20,26 @@ fn a_wan_uptime_reset_is_not_a_router_reboot() {
     }
 }
 
+/// Task 0544 (review 0541 f5): on a single path nothing else compares, so the WAN reset alone
+/// lifts the attribution from Low to Medium (`network.rs`, `|| f.router_reboot_near`).
+#[test]
+fn a_wan_uptime_reset_on_a_single_path_gives_medium() {
+    // (case, reset in the episode, expected confidence)
+    for (case, reset, want) in [("WAN reset", true, Confidence::Medium), ("no reset", false, Confidence::Low)] {
+        let mut a = Analyzer::new(Opts::default());
+        for i in 0..300 {
+            let state = if (100..130).contains(&i) { PathState::WanDown } else { PathState::Ok };
+            a.push(&env(t0() + Duration::seconds(i), samp("wlo1", IfaceRole::Wifi, state, 3.0)));
+        }
+        let router = |up| Record::Router(RouterSample { uptime_s: Some(up), ..Default::default() });
+        a.push(&env(t0() + Duration::seconds(50), router(86_400)));
+        a.push(&env(t0() + Duration::seconds(120), router(if reset { 5 } else { 86_470 })));
+        let r = a.finish(&[]);
+        let f = &ep(&r, "wlo1").finding;
+        assert_eq!(f.confidence, want, "{case}: {f:#?}");
+    }
+}
+
 /// Task 0544 (review 0541 f2): the web UI renders the cause label and the evidence line from its
 /// locale files, so they name the WAN reconnect too, in English and Ukrainian.
 #[test]
