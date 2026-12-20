@@ -7,6 +7,7 @@ mod cli;
 #[cfg(test)]
 mod compat_tests;
 mod config_cmd;
+mod journal_log;
 
 use lw_check as check;
 use lw_run as run;
@@ -220,11 +221,19 @@ enum WebCmd {
     Guests,
 }
 
+/// Under journald: a `<N>` level prefix, no colour codes, no time (the journal stamps lines).
+fn init_logging() {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    let b = tracing_subscriber::fmt().with_env_filter(filter).with_target(false);
+    if journal_log::under_journald() {
+        b.with_writer(journal_log::Journal(std::io::stdout)).with_ansi(false).without_time().init();
+    } else {
+        b.init();
+    }
+}
+
 fn main() -> ExitCode {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .with_target(false)
-        .init();
+    init_logging();
     let cli = Cli::parse();
     let mut cfg = match lw_config::Config::load(cli.config.as_deref()) {
         Ok(c) => c,
