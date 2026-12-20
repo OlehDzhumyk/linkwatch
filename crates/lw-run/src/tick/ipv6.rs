@@ -98,11 +98,13 @@ fn state6(s: &Sample6) -> Option<PathState> {
         (None, None) => return None,
         (a, b) => a == Some(true) || b == Some(true),
     };
-    Some(match (internet, s.gw6.as_ref().is_some_and(|g| g.ok), s.dns6.as_ref().map(|d| d.ok)) {
+    // A gateway that was not measured (`None`: a local error left it out) names no layer: only a
+    // gateway that was asked and lost is `lan_down` (task 0541).
+    Some(match (internet, s.gw6.as_ref().map(|g| g.ok), s.dns6.as_ref().map(|d| d.ok)) {
         (true, _, Some(false)) => PathState::DnsDown,
         (true, _, _) => PathState::Ok,
-        (false, true, _) => PathState::WanDown,
-        (false, false, _) => PathState::LanDown,
+        (false, Some(false), _) => PathState::LanDown,
+        (false, _, _) => PathState::WanDown,
     })
 }
 
@@ -129,3 +131,26 @@ fn pick_dns6(host: Vec<Ipv6Addr>, round: u64) -> Option<(Ipv6Addr, Dns6Class)> {
 #[cfg(test)]
 #[path = "ipv6_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod state6_tests {
+    use super::*;
+
+    /// Task 0541 (audit f12): with the IPv6 internet lost, a gateway that was not measured (a local
+    /// error left it out) names no layer: `wan_down`, not `lan_down`. A gateway that answered is
+    /// `wan_down`; a gateway that was asked and lost stays `lan_down`.
+    #[test]
+    fn an_unmeasured_ipv6_gateway_is_not_lan_down() {
+        let lost = Some(MultiResult { ok: 0, of: 3, rtt_ms: None });
+        // (case, gw6, expected state6)
+        let rows = [
+            ("gw6 not measured", None, PathState::WanDown),
+            ("gw6 answered", Some(ProbeResult::ok(2.0)), PathState::WanDown),
+            ("gw6 asked and lost", Some(ProbeResult::fail("timeout")), PathState::LanDown),
+        ];
+        for (case, gw6, want) in rows {
+            let s = Sample6 { gw6, net6: lost.clone(), ..Sample6::default() };
+            assert_eq!(state6(&s), Some(want), "{case}");
+        }
+    }
+}
