@@ -44,9 +44,10 @@ const PRIVATE: [&str; 12] = [IPV4, GATEWAY, TARGET, V6, "fe80::a1b2", MAC, BSSID
 
 /// How the test calls a route.
 enum Call {
-    /// A GET as the owner and as a guest: the guest body holds nothing of [`PRIVATE`]; the owner
-    /// body holds each value of the list.
-    Get(&'static str, &'static [&'static str]),
+    /// A GET as the owner and as a guest: both get the status code; the guest body holds nothing
+    /// of [`PRIVATE`]; the owner body holds each value of the list (review 0540 f4: an error body
+    /// of both would pass the leak check).
+    Get(&'static str, u16, &'static [&'static str]),
     /// The live feed (server-sent events): the same check on the events that the feed sends.
     Feed(&'static [&'static str]),
     /// Not a GET (the guard refuses every other method of a guest), or a GET only the owner may
@@ -54,51 +55,97 @@ enum Call {
     Refused,
 }
 
-/// Every route of the table (`api/mod.rs`, `api/router.rs`) and how this test calls it.
+/// `/api/router/audit` without the feature answers 404 (`router_audit_off`).
+const ROUTER_AUDIT: u16 = if cfg!(feature = "router-audit") { 200 } else { 404 };
+
+/// Every route of the table (`api/mod.rs` and the routers it merges) and how this test calls it.
 const ROUTES: &[(&str, Call)] = &[
-    ("/api/status", Call::Get("/api/status", &[IPV4, GATEWAY, V6, WLX, SSID, BSSID, MAC])),
-    ("/api/limits", Call::Get("/api/limits", &[])),
-    ("/api/minutes", Call::Get("/api/minutes", &[WLX])),
-    ("/api/events", Call::Get("/api/events", &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC])),
-    ("/api/speed", Call::Get("/api/speed", &[IPV4, WLX])),
-    ("/api/scan", Call::Get("/api/scan", &[SSID, BSSID, WLX])),
-    ("/api/site", Call::Get("/api/site", &[ADDRESS, MAC, BSSID, SITE_NOTE])),
-    ("/api/sessions", Call::Get("/api/sessions", &[])),
-    ("/api/report", Call::Get("/api/report?session=past", &[WLX])),
-    ("/api/report/export", Call::Get("/api/report/export?session=past&format=md", &[])),
-    ("/api/compare", Call::Get("/api/compare?sessions=past,past2", &[])),
-    ("/api/support-report", Call::Get("/api/support-report?sessions=past&audience=admin&format=json&evidence=1", &[])),
-    ("/api/sessions/{id}/summary", Call::Get("/api/sessions/past/summary", &[])),
-    ("/api/sessions/{id}/events", Call::Get("/api/sessions/past/events", &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC])),
-    ("/api/sessions/{id}/evidence", Call::Get("/api/sessions/past/evidence", &[WLX])),
-    ("/api/sessions/{id}/evidence/{key}", Call::Get("/api/sessions/past/evidence/outage-20260301T120000Z", &[WLX])),
+    ("/api/status", Call::Get("/api/status", 200, &[IPV4, GATEWAY, V6, WLX, SSID, BSSID, MAC])),
+    ("/api/limits", Call::Get("/api/limits", 200, &[])),
+    ("/api/minutes", Call::Get("/api/minutes", 200, &[WLX])),
+    ("/api/events", Call::Get("/api/events", 200, &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC])),
+    ("/api/speed", Call::Get("/api/speed", 200, &[IPV4, WLX])),
+    ("/api/scan", Call::Get("/api/scan", 200, &[SSID, BSSID, WLX])),
+    ("/api/site", Call::Get("/api/site", 200, &[ADDRESS, MAC, BSSID, SITE_NOTE])),
+    ("/api/sessions", Call::Get("/api/sessions", 200, &[])),
+    ("/api/report", Call::Get("/api/report?session=past", 200, &[WLX])),
+    ("/api/report/export", Call::Get("/api/report/export?session=past&format=md", 200, &[])),
+    ("/api/compare", Call::Get("/api/compare?sessions=past,past2", 200, &[])),
+    ("/api/support-report", Call::Get("/api/support-report?sessions=past&audience=admin&format=json&evidence=1", 200, &[])),
+    ("/api/sessions/{id}/summary", Call::Get("/api/sessions/past/summary", 200, &[TARGET, IPV4, WLX])),
+    ("/api/sessions/{id}/events", Call::Get("/api/sessions/past/events", 200, &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC])),
+    ("/api/sessions/{id}/evidence", Call::Get("/api/sessions/past/evidence", 200, &[WLX])),
+    ("/api/sessions/{id}/evidence/{key}", Call::Get("/api/sessions/past/evidence/outage-20260301T120000Z", 200, &[WLX])),
     ("/api/live", Call::Feed(&[IPV4, TARGET, V6_ZONE, WLX])),
-    ("/api/stats", Call::Get("/api/stats", &[])),
-    ("/api/plan", Call::Get("/api/plan", &[])),
-    ("/api/control", Call::Get("/api/control", &[])),
+    ("/api/stats", Call::Get("/api/stats", 200, &[])),
+    ("/api/plan", Call::Get("/api/plan", 200, &[])),
+    ("/api/control", Call::Get("/api/control", 200, &[])),
     ("/api/control/session", Call::Refused),
-    ("/api/advice", Call::Get("/api/advice", &[])),
+    ("/api/advice", Call::Get("/api/advice", 200, &[])),
     ("/api/pair", Call::Refused),
     ("/api/pair/approve", Call::Refused),
     ("/api/credentials", Call::Refused),
     ("/api/credentials/revoke", Call::Refused),
     ("/api/start-check", Call::Refused),
-    ("/api/level", Call::Get("/api/level", &[])),
+    ("/api/level", Call::Get("/api/level", 200, &[])),
     ("/api/mark", Call::Refused),
-    ("/api/marks", Call::Get("/api/marks?session=past", &[WLX])),
-    ("/api/router/audit", Call::Get("/api/router/audit", &[])),
+    ("/api/marks", Call::Get("/api/marks?session=past", 200, &[WLX])),
+    ("/api/router/audit", Call::Get("/api/router/audit", ROUTER_AUDIT, &[])),
     ("/api/router/probe", Call::Refused),
     ("/api/router/cve", Call::Refused),
 ];
 
-/// The paths of the route table: every `.route("…"` of the two files that build it.
+/// The paths of the route table: [`route_paths`] from `api/mod.rs` over every source of the crate.
 fn table_paths() -> std::collections::BTreeSet<String> {
-    route_paths(&[("mod.rs", include_str!("../mod.rs")), ("router.rs", include_str!("../router.rs"))], "mod.rs").unwrap()
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    let mut dirs = vec![src.clone()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let name = path.strip_prefix(&src).unwrap().to_string_lossy().into_owned();
+                files.push((name, std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
+    route_paths(&files, "api/mod.rs").unwrap_or_else(|e| panic!("the route table cannot be read: {e}"))
 }
 
-/// The base reader of `table_paths` over given files (red proof of review 0540 f3).
-fn route_paths(files: &[(&str, &str)], _start: &str) -> Result<std::collections::BTreeSet<String>, String> {
-    Ok(files.iter().flat_map(|(_, src)| src.split(".route(\"").skip(1)).filter_map(|rest| rest.split('"').next()).map(String::from).collect())
+/// The paths of every `.route(` call in the file `start` and in each file that defines a router
+/// that it merges (`.merge(x::name())`: the files with `fn name(`), to any depth. The path may
+/// stand on the next line (rustfmt). An error: a merged router that no file defines, a route path
+/// that is not a string, or `.nest(` / `.route_service(`, which this reader does not follow.
+fn route_paths(files: &[(&str, &str)], start: &str) -> Result<std::collections::BTreeSet<String>, String> {
+    let mut paths = std::collections::BTreeSet::new();
+    let mut queue = vec![start];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(name) = queue.pop() {
+        if !seen.insert(name) {
+            continue;
+        }
+        let text = files.iter().find(|(n, _)| *n == name).ok_or(format!("no file {name}"))?.1;
+        if let Some(call) = [".nest(", ".nest_service(", ".route_service("].iter().find(|c| text.contains(**c)) {
+            return Err(format!("{name}: `{call}` is not read"));
+        }
+        for rest in text.split(".route(").skip(1) {
+            let path = rest.trim_start().strip_prefix('"').and_then(|r| r.split('"').next());
+            paths.insert(path.ok_or(format!("{name}: a route path that is not a string"))?.to_owned());
+        }
+        for rest in text.split(".merge(").skip(1) {
+            let call = rest.split('(').next().unwrap_or_default().trim();
+            let func = format!("fn {}(", call.rsplit("::").next().unwrap_or_default());
+            let defined: Vec<&str> = files.iter().filter(|(_, t)| t.contains(&func)).map(|(n, _)| *n).collect();
+            if defined.is_empty() {
+                return Err(format!("{name}: no file defines the merged router `{call}`"));
+            }
+            queue.extend(defined);
+        }
+    }
+    Ok(paths)
 }
 
 #[test]
@@ -276,6 +323,10 @@ fn write_session(data: &Path, id: &str) {
         s.write(t(second), recs);
     }
     s.finish().unwrap();
+    // The summary of the live loop: the ISP hop, a map keyed by a server address and by the path.
+    let summary =
+        serde_json::json!({ "verdict": "all_ok", "isp_hop": TARGET, "dns_servers": { IPV4: 3 }, "paths": { WLX: { "pct": 99.0 } } });
+    std::fs::write(data.join(id).join("summary.json"), summary.to_string()).unwrap();
 }
 
 /// The evidence bundle of `past`: the pinned bundle of a writer before task 0486 (raw path names),
@@ -407,13 +458,10 @@ async fn no_guest_route_gives_an_address_a_mac_an_ssid_or_a_mac_form_name() {
     for (path, how) in ROUTES {
         let (owner, seen, owner_sees) = match how {
             Call::Refused => continue,
-            Call::Get(target, owner_sees) => {
+            Call::Get(target, code, owner_sees) => {
                 let ((oc, owner), (gc, seen)) = (call(&f.state, Role::Owner, target).await, call(&f.state, Role::View, target).await);
-                if oc != gc {
-                    failed.push(format!("{target}: owner {oc}, guest {gc}: {seen}"));
-                }
-                if !owner_sees.is_empty() && oc != 200 {
-                    failed.push(format!("{target}: owner {oc}: {owner}"));
+                if (oc, gc) != (*code, *code) {
+                    failed.push(format!("{target}: owner {oc}, guest {gc}, want {code}: {owner}\n  guest: {seen}"));
                 }
                 (owner, seen, *owner_sees)
             }
