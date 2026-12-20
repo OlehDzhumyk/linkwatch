@@ -234,6 +234,7 @@ fn init_logging() {
 
 fn main() -> ExitCode {
     init_logging();
+    run::install_panic_hook();
     let cli = Cli::parse();
     let mut cfg = match lw_config::Config::load(cli.config.as_deref()) {
         Ok(c) => c,
