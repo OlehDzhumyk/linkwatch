@@ -88,7 +88,9 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
                 }
                 Err(e) => {
                     if !err_logged {
-                        warn!(gateway = %gw, "router UPnP poll failed: {e:#}");
+                        // The error text names the gateway address: it goes to DEBUG only (task 0542).
+                        warn!("router UPnP poll failed (the cause is in the DEBUG log)");
+                        debug!(gateway = %gw, "router UPnP poll failed: {e:#}");
                         err_logged = true;
                     }
                 }

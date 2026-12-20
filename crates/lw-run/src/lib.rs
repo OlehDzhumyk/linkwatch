@@ -13,6 +13,7 @@ mod host_push;
 mod hot_add;
 mod ifaces;
 mod lease_task;
+mod log;
 mod next_start;
 mod observer;
 mod scan_watch;
@@ -30,6 +31,7 @@ pub use config_json::config_json;
 pub use frontend::{Frontend, StartFrontend};
 use ifaces::resolve_ifaces_in;
 pub use ifaces::{auto_mode, resolve_ifaces};
+pub use log::panic::install_hook as install_panic_hook;
 use lw_core::target_network::first_difference;
 pub use lw_core::target_network::same_target;
 use lw_core::{analyze, classify};
@@ -64,7 +66,7 @@ use std::time::Duration;
 use summary::Summary;
 use tick::*;
 use tokio::sync::{mpsc, watch};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use wifi_tasks::*;
 
 #[derive(Debug, Clone, Default)]
@@ -116,6 +118,7 @@ impl Ctx {
         self.evidence.intervals(&self.cfg.intervals)
     }
     fn emit(&self, ev: EventKind) {
+        log::event_line(&ev);
         if let (Some(tx), EventKind::Security { detector, severity, iface, detail }) = (&self.notifier, &ev)
             && self.cfg.alerts.security_events
         {
@@ -171,6 +174,14 @@ async fn sleep_or_stop(rx: &mut watch::Receiver<bool>, d: Duration) -> bool {
     }
 }
 
+fn session_name_opt(ctx: &Ctx) -> Option<String> {
+    ctx.live.read(|s| s.session.as_ref().map(|m| m.session.clone()))
+}
+
+fn session_name(ctx: &Ctx) -> String {
+    session_name_opt(ctx).unwrap_or_else(|| "none".into())
+}
+
 /// Run `make()` forever until shutdown, restarting after errors or panics with backoff.
 async fn supervise<F, Fut>(name: &'static str, ctx: Ctx, make: F)
 where
@@ -179,6 +190,7 @@ where
 {
     let mut backoff = Duration::from_secs(1);
     loop {
+        log::panic::set_session(session_name_opt(&ctx));
         let started = std::time::Instant::now();
         let res = AssertUnwindSafe(make(ctx.clone())).catch_unwind().await;
         if ctx.stopping() {
@@ -192,7 +204,7 @@ where
                 format!("panic: {}", msg.unwrap_or_else(|| "unknown".into()))
             }
         };
-        error!(task = name, %err, "task stopped, restarting");
+        error!(task = name, session = %session_name(&ctx), %err, "task stopped, restarting");
         ctx.emit(EventKind::TaskRestart { task: name.into(), error: err });
         if started.elapsed() > Duration::from_secs(60) {
             backoff = Duration::from_secs(1);
@@ -314,7 +326,9 @@ pub(crate) async fn run_on(
     if let (Some(s), Some(p)) = (&site, &params.point) {
         anyhow::ensure!(s.point(p).is_some(), "point {p:?} is not defined in the site file");
     }
-    info!(?source, point = ?params.point, label = ?params.label, "measurement");
+    // The point and the label are the owner's own place names: DEBUG only (task 0542).
+    info!(?source, "measurement");
+    debug!(point = ?params.point, label = ?params.label, "measurement");
 
     let mut p = Process::new(cfg.clone(), ifaces, live.clone());
     p.hot_add = auto_mode(&cfg).then_some(sys);

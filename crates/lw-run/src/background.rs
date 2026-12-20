@@ -192,7 +192,7 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 /// Takes the result `found` of one ISP hop discovery. A new address gives the note, the hop and the
 /// fingerprint; the same address again, or no address (discovery failed), changes nothing.
-fn take_isp_hop(ctx: &Ctx, found: Option<Ipv4Addr>) {
+pub(super) fn take_isp_hop(ctx: &Ctx, found: Option<Ipv4Addr>) {
     // `discover_isp_hop` returns only hops that answered echo; a silent or
     // private (second NAT) hop is logged there. The hop counts as known only after it
     // answers in the tick loop (`tick/hop.rs`), also when it is set in the config.
@@ -200,7 +200,9 @@ fn take_isp_hop(ctx: &Ctx, found: Option<Ipv4Addr>) {
     if let Some(h) = found
         && prev != Some(h)
     {
-        info!(hop = %h, "ISP first hop");
+        // The address of the ISP hop shows the home's place: DEBUG only (task 0542).
+        info!("ISP first hop found");
+        debug!(hop = %h, "ISP first hop");
         // The analyzer reads this note as the change of the hop (`analyze::hop`).
         ctx.emit(EventKind::Note { text: crate::analyze::hop::change_note(h, prev) });
         // A new address resets "known": it must answer in the tick loop first.

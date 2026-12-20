@@ -104,6 +104,8 @@ pub(super) struct WifiPoll {
     /// Driver restarts that keep the interface (task 0220).
     resets: lw_sense::reset_watch::ResetWatch,
     last_dumps: Option<std::time::Instant>,
+    /// The failing reads: one line per change, then a count (task 0542).
+    failing: crate::log::Repeats,
 }
 
 impl WifiPoll {
@@ -119,6 +121,7 @@ impl WifiPoll {
             n: 0,
             resets: lw_sense::reset_watch::ResetWatch::system(),
             last_dumps: None,
+            failing: crate::log::Repeats::default(),
         };
         poll.retime(iv);
         poll
@@ -139,14 +142,20 @@ impl WifiPoll {
         for w in &wifi_paths(ctx) {
             if self.n.is_multiple_of(self.station_every) {
                 match nl.station(w) {
-                    Ok(st) => self.station(ctx, w, st),
-                    Err(e) => warn!(iface = %w, "station read failed: {e:#}"),
+                    Ok(st) => {
+                        self.failing.ok("station read", w);
+                        self.station(ctx, w, st);
+                    }
+                    Err(e) => self.failing.failed("station read", w, &e),
                 }
             }
             if self.n.is_multiple_of(self.survey_every) {
                 match nl.survey(w) {
-                    Ok(entries) => self.survey(ctx, w, entries),
-                    Err(e) => warn!(iface = %w, "survey failed: {e:#}"),
+                    Ok(entries) => {
+                        self.failing.ok("survey", w);
+                        self.survey(ctx, w, entries);
+                    }
+                    Err(e) => self.failing.failed("survey", w, &e),
                 }
             }
         }

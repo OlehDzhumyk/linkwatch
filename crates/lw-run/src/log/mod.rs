@@ -1,0 +1,19 @@
+//! The journal lines of the run (task 0542): what a person reads in `journalctl -u linkwatch`.
+//!
+//! Rules: one line for a state change, never one line per poll; no address, MAC or SSID in a line
+//! at INFO or above (the repository and bug reports are public; addresses go to DEBUG).
+
+mod events;
+pub mod panic;
+mod repeats;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use events::event_line;
+pub(crate) use repeats::Repeats;
+
+pub(crate) mod limits {
+    /// A failure that goes on logs a count again after this many failed polls (one poll per
+    /// second in `deep` mode: once per hour). Between the first line and this count: silence.
+    pub(crate) const REPEAT_COUNT_EVERY: u64 = 3600;
+}

@@ -22,7 +22,9 @@ use std::path::Path;
 /// 2); the config check refuses an IPv6 entry of `[targets] dns_servers`.
 pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, public: &[IpAddr]) -> ResolverSet {
     let (public, dropped) = v4_only(public);
-    if dropped > 0 {
+    // Once per change of the count, not once per DNS round (task 0542).
+    static LAST_DROPPED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    if LAST_DROPPED.swap(dropped, std::sync::atomic::Ordering::Relaxed) != dropped && dropped > 0 {
         // The count only: an address in a log line can be the home's own (ADR 0012, task 0228).
         tracing::warn!(dropped, "IPv6 DNS servers are left out of the DNS probe set: it asks IPv4 servers only (ADR 0012 rule 2)");
     }
