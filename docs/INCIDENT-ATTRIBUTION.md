@@ -106,7 +106,7 @@ are counter-evidence like the router log (section 5).
 | Cause | Signal | Independent | Counts against |
 |---|---|---|---|
 | `router_log` | imported DOCSIS log line ±120 s<!--lim: ROUTER_LOG_WINDOW_S--> | yes | every suspect |
-| `router_reboot` | router uptime went back (UPnP/SNMP), boot time ±60 s<!--lim: ROUTER_REBOOT_WINDOW_S--> | yes | every suspect |
+| `router_reboot` | the WAN uptime went back (UPnP `NewUptime` is the uptime of the WAN connection: a **WAN reconnect**, not a router reboot; task 0541), reset time ±60 s<!--lim: ROUTER_REBOOT_WINDOW_S--> | yes; alone it gives `medium`, not `high` | every suspect |
 | `router_wan_down` | router reports WAN/PHY down ±30 s<!--lim: ROUTER_WAN_DOWN_WINDOW_S--> | yes | every suspect |
 | `ap_disconnect` | AP deauth or association timeout ±15 s<!--lim: AP_DISCONNECT_WINDOW_S--> | yes | `scan`, `power_save`, `self_traffic` |
 | `channel_switch` | `ChannelChange` on this iface (−15 s … +5 s)<!--lim: CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S--> | yes, with an exact time; a change that only a poll saw is only a hint (last in the list) | `scan`, `power_save`, `self_traffic` |
@@ -277,7 +277,8 @@ there.
 | A18 | Wi-Fi out 20 s, low memory near, Ethernet ok | `host_and_network`, host 15 s, network 5 s | weak suspects explain at most 15 s<!--lim: LOW_MEMORY_MAX_S--> and never confirm |
 | A19 | Wi-Fi out 4 s, throttling near, Ethernet ok | `observer_likely` | a weak suspect covers it all, nothing contradicts |
 | A20 | Both paths out 6 s (gateway answers, internet does not), throttling near | `network_despite_host`, high (**E2E**) | a weak hint does not outweigh two failing paths |
-| A21 | Both paths `lan_down` 90 s, router uptime reset inside | `network`, high, cause `router_reboot` (**E2E**) | the router itself restarted |
+| A21 | Both paths `lan_down` 90 s, WAN uptime reset inside | `network`, high, cause `router_reboot` (**E2E**) | both paths failed; the text names a WAN reconnect (task 0541) |
+| A21b | Wi-Fi out 30 s (`lan_down` or `wan_down`), WAN uptime reset inside, Ethernet ok | `network`, medium, text "WAN reconnected" (`a_wan_uptime_reset_is_not_a_router_reboot`) | a WAN reset alone is not a router reboot |
 | A22 | Wi-Fi out 6 s, `ChannelChange` 5180 → 5500 at +1 s, Ethernet ok | `network`, high, cause `channel_switch` (**E2E**) | DFS / AP channel move |
 | A23 | Wi-Fi out 3 s, `Roam` at the start, Ethernet ok | `network`, medium, cause `roam` | roaming gap; the client chose it, so it is only a hint |
 | A24 | Wi-Fi out 3 s, `Roam` and own scan on 2 ticks, Ethernet ok | `observer_confirmed` | the scan explains 4 s; a roam does not contradict it |

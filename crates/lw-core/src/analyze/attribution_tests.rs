@@ -10,6 +10,7 @@ mod dns_class;
 mod driver_reset_bound;
 mod headline_trust;
 mod late_ticks;
+mod wan_uptime;
 
 const TOL: f64 = 0.01;
 
