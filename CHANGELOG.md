@@ -4,6 +4,13 @@ All notable changes to `linkwatch` are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The shared-WAN rule of a speed test uses a stronger key than the gateway address (task 0544, review 0541 f1):** two routers with the same private default address (for example two at the vendor default) counted as one WAN, so a real outage of the other WAN in a speed test was own load. The strongest key that both paths have decides: the gateway MAC hash (link events of one run), then the public address (STUN, class `public` only; a CGNAT or private address is no key), then the default gateway address. Limit: the gateway MAC hash is in a link event only after a change of the gateway neighbour, and STUN is off by default, so many sessions still use the gateway address.
+- **The web UI says "WAN reconnected" for a WAN uptime reset (task 0544, review 0541 f2):** the cause label and the evidence line in English and Ukrainian, as the CLI and Markdown since task 0541.
+- **`meta.json` `clock_synced` is the NTP reading, not a running daemon (task 0544, review 0541 f3):** a new session writes the same reading as the host samples (unknown when chrony cannot be asked). The session loader takes "synchronized" from `meta.json` only when the session has no host samples: an older writer wrote it for any running NTP daemon. The support pack then does not list "System clock verified NTP-synchronised" without a reading.
+- **Power save that was never read is not "off" (task 0544, review 0541 f4):** a support pack listed "Wi-Fi power-save disabled on monitor adapter" for a Wi-Fi path without any power-save reading. It is now listed only when every Wi-Fi path with link has readings and none said "on".
+
 ## [1.1.1] - 2026-12-20
 
 Patch release. It closes the leaks of the guest view and the text masker that the second-family review of 1.1.0 found, and it makes the measurement and the journal more honest. No config key changes: a downgrade to 1.1.0 needs no edit. Known limits are in the entries: the old evidence bundles keep a raw interface key (an admin pack aliases it), and the journal still shows some addresses and place names at INFO (task 0546).
