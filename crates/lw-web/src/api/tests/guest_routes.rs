@@ -92,22 +92,39 @@ const ROUTES: &[(&str, Call)] = &[
 ];
 
 /// The paths of the route table: every `.route("…"` of the two files that build it.
-fn table_paths() -> std::collections::BTreeSet<&'static str> {
-    [include_str!("../mod.rs"), include_str!("../router.rs")]
-        .into_iter()
-        .flat_map(|src| src.split(".route(\"").skip(1))
-        .filter_map(|rest| rest.split('"').next())
-        .collect()
+fn table_paths() -> std::collections::BTreeSet<String> {
+    route_paths(&[("mod.rs", include_str!("../mod.rs")), ("router.rs", include_str!("../router.rs"))], "mod.rs").unwrap()
+}
+
+/// The base reader of `table_paths` over given files (red proof of review 0540 f3).
+fn route_paths(files: &[(&str, &str)], _start: &str) -> Result<std::collections::BTreeSet<String>, String> {
+    Ok(files.iter().flat_map(|(_, src)| src.split(".route(\"").skip(1)).filter_map(|rest| rest.split('"').next()).map(String::from).collect())
 }
 
 #[test]
 fn every_route_of_the_table_is_listed() {
-    let listed: std::collections::BTreeSet<&str> = ROUTES.iter().map(|(p, _)| *p).collect();
+    let listed: std::collections::BTreeSet<String> = ROUTES.iter().map(|(p, _)| p.to_string()).collect();
     let table = table_paths();
     let missing: Vec<_> = table.difference(&listed).collect();
     assert!(missing.is_empty(), "a route with no row in ROUTES (decide what a guest may read): {missing:?}");
     let gone: Vec<_> = listed.difference(&table).collect();
     assert!(gone.is_empty(), "a row of ROUTES with no route: {gone:?}");
+}
+
+/// Review 0540 f3: a route in a file that the table merges, and a route that rustfmt splits over
+/// two lines, are read too; a router the reader cannot follow fails the test.
+#[test]
+fn the_route_reader_follows_merges_and_split_lines() {
+    let table = "Router::new()\n        .route(\"/api/a\", get(a))\n        .route(\n            \"/api/split\",\n            get(b),\n        )\n        .merge(extra::guest_extra_routes())";
+    let extra = "pub fn guest_extra_routes() -> Router<AppState> {\n    Router::new().route(\"/api/extra\", get(c))\n}";
+    let other = "fn unrelated() { Router::new().route(\"/api/not-merged\", get(d)) }";
+    let got = route_paths(&[("mod.rs", table), ("extra.rs", extra), ("other.rs", other)], "mod.rs");
+    let want: std::collections::BTreeSet<String> = ["/api/a", "/api/split", "/api/extra"].map(String::from).into();
+    assert_eq!(got, Ok(want));
+    let lost = "Router::new().merge(gone::lost_routes())";
+    assert!(route_paths(&[("mod.rs", lost)], "mod.rs").is_err(), "a merged router that no file defines");
+    let nested = "Router::new().nest(\"/api/n\", inner())";
+    assert!(route_paths(&[("mod.rs", nested)], "mod.rs").is_err(), "a nested router");
 }
 
 // ---------- the fixture ----------
