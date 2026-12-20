@@ -293,6 +293,15 @@ const SSIDS: &[Row] = &[
             r#"{\"ssid\":\"[hidden]\",\"signal\":-50}"#,
         ],
     ),
+    // Review 0540 f1: in JSON in JSON a run of 1 or 5 `\` before `"` closes the name; 3 is a
+    // literal quote. An even run is no escaped form: the name runs on (privacy first).
+    (r#"SSID \"a\\\"b\" x"#, [SAME, r#"SSID \"[hidden-ssid]\" x"#, r#"SSID \"<ssid>\" x"#, r#"SSID \"[hidden]\" x"#]),
+    (r#"SSID \"\\\"q\\\"\" x"#, [SAME, r#"SSID \"[hidden-ssid]\" x"#, r#"SSID \"<ssid>\" x"#, r#"SSID \"[hidden]\" x"#]),
+    (r#"SSID \"a\\\\\" x"#, [SAME, r#"SSID \"[hidden-ssid]\" x"#, r#"SSID \"<ssid>\" x"#, r#"SSID \"[hidden]\" x"#]),
+    (r#"SSID \"a\\\\\\\"b\\\\\" x"#, [SAME, r#"SSID \"[hidden-ssid]\" x"#, r#"SSID \"<ssid>\" x"#, r#"SSID \"[hidden]\" x"#]),
+    (r#"SSID \"a\\" b"#, [SAME, r#"SSID \"[hidden-ssid]"#, r#"SSID \"<ssid>"#, r#"SSID \"[hidden]"#]),
+    (r#"SSID \"a\\\\" b"#, [SAME, r#"SSID \"[hidden-ssid]"#, r#"SSID \"<ssid>"#, r#"SSID \"[hidden]"#]),
+    (r#"SSID \"a\\\\\\" b"#, [SAME, r#"SSID \"[hidden-ssid]"#, r#"SSID \"<ssid>"#, r#"SSID \"[hidden]"#]),
     ("SSID: (HomeNet) on", [SAME, "SSID: ([hidden-ssid]) on", "SSID: (<ssid>) on", "SSID: ([hidden]) on"]),
     (
         "SSID &quot;Flat&quot; in HTML",
