@@ -126,7 +126,8 @@ mod tests {
     fn an_unreadable_ntp_state_is_unknown_not_synced() {
         let t = |synced| move || Some(ChronyTracking { synced, stratum: 3, offset_s: 0.0, max_error_s: 0.01 });
         // (case, source, chrony answer, expected)
-        let rows: [(&str, Option<&str>, Option<bool>, Option<bool>); 6] = [
+        type Row<'a> = (&'a str, Option<&'a str>, Option<bool>, Option<bool>);
+        let rows: [Row; 6] = [
             ("chrony silent (cmdport 0)", Some("chrony"), None, None),
             ("chrony answers unsynced", Some("chrony"), Some(false), Some(false)),
             ("chrony answers synced", Some("chrony"), Some(true), Some(true)),
