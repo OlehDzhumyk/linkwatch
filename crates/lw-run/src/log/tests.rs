@@ -157,16 +157,12 @@ fn the_repeat_rule_counts_every_n_failures_and_says_so_when_it_ends() {
     assert_eq!(r.step_ok("x", "a"), Step::Quiet);
 }
 
-/// A panic line names its cause, its place and the session.
+/// A panic line names its cause, its place, its thread and the session.
 #[test]
 fn a_panic_line_names_the_cause_the_place_and_the_session() {
-    super::panic::set_session(Some("s-test".into()));
-    let seen = Arc::new(Mutex::new(String::new()));
-    let s = seen.clone();
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| *s.lock().unwrap() = super::panic::line(info)));
-    let _ = std::panic::catch_unwind(|| panic!("disk on fire"));
-    std::panic::set_hook(previous);
-    let line = seen.lock().unwrap().clone();
-    assert!(line.contains("disk on fire") && line.contains("session s-test") && line.contains("tests.rs"), "{line}");
+    let line = super::panic::line_of("lw-heavy", "a.rs:7", "s-test", "disk on fire");
+    assert!(
+        line.contains("disk on fire") && line.contains("session s-test") && line.contains("a.rs:7") && line.contains("lw-heavy"),
+        "{line}"
+    );
 }

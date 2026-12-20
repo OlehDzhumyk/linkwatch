@@ -192,7 +192,7 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 /// Takes the result `found` of one ISP hop discovery. A new address gives the note, the hop and the
 /// fingerprint; the same address again, or no address (discovery failed), changes nothing.
-fn take_isp_hop(ctx: &Ctx, found: Option<Ipv4Addr>) {
+pub(super) fn take_isp_hop(ctx: &Ctx, found: Option<Ipv4Addr>) {
     // `discover_isp_hop` returns only hops that answered echo; a silent or
     // private (second NAT) hop is logged there. The hop counts as known only after it
     // answers in the tick loop (`tick/hop.rs`), also when it is set in the config.

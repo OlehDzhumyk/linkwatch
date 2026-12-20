@@ -21,11 +21,15 @@ pub(crate) fn cause(info: &PanicHookInfo<'_>) -> String {
 }
 
 /// The one line of a panic, for the journal.
-pub(crate) fn line(info: &PanicHookInfo<'_>) -> String {
+pub(crate) fn line_of(thread: &str, at: &str, session: &str, cause: &str) -> String {
+    format!("panic in thread {thread} at {at} (session {session}): {cause}")
+}
+
+fn line(info: &PanicHookInfo<'_>) -> String {
     let session = SESSION.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| "none".into());
     let at = info.location().map_or_else(|| "unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
     let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
-    format!("panic in thread {thread} at {at} (session {session}): {}", cause(info))
+    line_of(&thread, &at, &session, &cause(info))
 }
 
 /// Logs each panic as an ERROR line, then runs the previous hook.
