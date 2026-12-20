@@ -315,6 +315,51 @@ fn dual_path_drop_during_own_speed_test_is_load_incident() {
     assert!(r.findings_msg.iter().any(|m| m.code == "f_load_incidents"));
 }
 
+/// The stronger WAN keys of (wlo1, eth0): gateway MAC hashes, public address hashes and class.
+type WanKeys<'a> = ([Option<&'a str>; 2], [Option<&'a str>; 2], PublicAddrClass);
+
+/// One minute of wlo1 and eth0 with a speed test on `tested` (18..27 s), the paths `drop` down
+/// for 6 s inside it, eth0 behind `eth_gw`, and the WAN keys `keys` as events. Returns the
+/// (load, network, observer) incident counts.
+fn shared_wan_run(tested: &str, drop: &[&str], eth_gw: std::net::Ipv4Addr, keys: WanKeys) -> (u32, u32, u32) {
+    let (macs, publics, class) = keys;
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut a = Analyzer::new(Opts::default());
+    for (k, iface) in ["wlo1", "eth0"].into_iter().enumerate() {
+        if let Some(h) = macs[k] {
+            let ev = RtnlEvent {
+                family: Some(IpFamily::V4),
+                gateway_mac_hash: Some(h.into()),
+                ..RtnlEvent::new(RtnlChange::GatewayReachable, Some(iface))
+            };
+            a.push(&env(t0, Record::Event(EventKind::Rtnl(ev))));
+        }
+        if let Some(h) = publics[k] {
+            let ev = PublicAddrEvent { iface: iface.into(), source: PublicAddrSource::Stun, hash: h.into(), class };
+            a.push(&env(t0, Record::Event(EventKind::PublicAddr(ev))));
+        }
+    }
+    let shared = std::net::Ipv4Addr::new(192, 0, 2, 1);
+    for i in 0..60 {
+        let t = t0 + Duration::seconds(i);
+        for (iface, role, gw) in [("wlo1", IfaceRole::Wifi, shared), ("eth0", IfaceRole::Ethernet, eth_gw)] {
+            let bad = drop.contains(&iface) && (20..26).contains(&i);
+            let mut r = samp(iface, role, if bad { PathState::WanDown } else { PathState::Ok }, 3.0);
+            if let Record::Sample(s) = &mut r {
+                s.link.gateway = Some(gw);
+                s.speedtest_active = iface == tested && (18..27).contains(&i);
+            }
+            a.push(&env(t, r));
+        }
+        if i == 27 {
+            let res = SpeedResult { iface: tested.into(), bytes: 50_000_000, secs: 9.0, mbps: Some(90.0), ..Default::default() };
+            a.push(&env(t, Record::Speed(res)));
+        }
+    }
+    let r = a.finish(&[]);
+    (r.load_incidents, r.network_incidents, r.observer_incidents)
+}
+
 /// Task 0541 (rule A15, audit f1): our speed test on one path loads the WAN that every path
 /// behind the same gateway shares. A drop of the other path in the test is own load, not a
 /// network fault. A path behind its own gateway (its own WAN) keeps a network incident.
@@ -326,32 +371,17 @@ fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() 
     use std::net::Ipv4Addr;
     let shared = Ipv4Addr::new(192, 0, 2, 1);
     let own_wan = Ipv4Addr::new(198, 51, 100, 1);
-    /// The stronger keys of (wlo1, eth0): gateway MAC hashes, public address hashes and class.
-    type Keys<'a> = ([Option<&'a str>; 2], [Option<&'a str>; 2], PublicAddrClass);
-    const NONE: Keys = ([None, None], [None, None], PublicAddrClass::Public);
+    const NONE: WanKeys = ([None, None], [None, None], PublicAddrClass::Public);
+    let mac = |a, b| ([Some(a), Some(b)], [None, None], PublicAddrClass::Public);
     /// (case, tested path, paths that drop, gateway of eth0, keys, (load, network, observer) incidents)
-    type Case<'a> = (&'a str, &'a str, &'a [&'a str], Ipv4Addr, Keys<'a>, (u32, u32, u32));
+    type Case<'a> = (&'a str, &'a str, &'a [&'a str], Ipv4Addr, WanKeys<'a>, (u32, u32, u32));
     let cases: [Case; 10] = [
         ("Wi-Fi speed test, both drop", "wlo1", &["wlo1", "eth0"], shared, NONE, (1, 0, 0)),
         ("eth0 speed test, both drop", "eth0", &["wlo1", "eth0"], shared, NONE, (1, 0, 0)),
         ("Wi-Fi speed test, only eth0 drops 6 s", "wlo1", &["eth0"], shared, NONE, (0, 0, 1)),
         ("Wi-Fi speed test, eth0 has its own WAN", "wlo1", &["eth0"], own_wan, NONE, (0, 1, 0)),
-        (
-            "same gateway address, two routers (MAC differs)",
-            "wlo1",
-            &["eth0"],
-            shared,
-            ([Some("aa"), Some("bb")], [None, None], PublicAddrClass::Public),
-            (0, 1, 0),
-        ),
-        (
-            "same gateway address, one router (MAC equal)",
-            "wlo1",
-            &["eth0"],
-            shared,
-            ([Some("aa"), Some("aa")], [None, None], PublicAddrClass::Public),
-            (0, 0, 1),
-        ),
+        ("same gateway address, two routers (MAC differs)", "wlo1", &["eth0"], shared, mac("aa", "bb"), (0, 1, 0)),
+        ("same gateway address, one router (MAC equal)", "wlo1", &["eth0"], shared, mac("aa", "aa"), (0, 0, 1)),
         (
             "same gateway address, public address differs",
             "wlo1",
@@ -385,41 +415,8 @@ fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() 
             (0, 0, 1),
         ),
     ];
-    for (case, tested, drop, eth_gw, (macs, publics, class), want) in cases {
-        let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-        let mut a = Analyzer::new(Opts::default());
-        for (k, iface) in ["wlo1", "eth0"].into_iter().enumerate() {
-            if let Some(h) = macs[k] {
-                let ev = RtnlEvent {
-                    family: Some(IpFamily::V4),
-                    gateway_mac_hash: Some(h.into()),
-                    ..RtnlEvent::new(RtnlChange::GatewayReachable, Some(iface))
-                };
-                a.push(&env(t0, Record::Event(EventKind::Rtnl(ev))));
-            }
-            if let Some(h) = publics[k] {
-                let ev = PublicAddrEvent { iface: iface.into(), source: PublicAddrSource::Stun, hash: h.into(), class };
-                a.push(&env(t0, Record::Event(EventKind::PublicAddr(ev))));
-            }
-        }
-        for i in 0..60 {
-            let t = t0 + Duration::seconds(i);
-            for (iface, role, gw) in [("wlo1", IfaceRole::Wifi, shared), ("eth0", IfaceRole::Ethernet, eth_gw)] {
-                let bad = drop.contains(&iface) && (20..26).contains(&i);
-                let mut r = samp(iface, role, if bad { PathState::WanDown } else { PathState::Ok }, 3.0);
-                if let Record::Sample(s) = &mut r {
-                    s.link.gateway = Some(gw);
-                    s.speedtest_active = iface == tested && (18..27).contains(&i);
-                }
-                a.push(&env(t, r));
-            }
-            if i == 27 {
-                let res = SpeedResult { iface: tested.into(), bytes: 50_000_000, secs: 9.0, mbps: Some(90.0), ..Default::default() };
-                a.push(&env(t, Record::Speed(res)));
-            }
-        }
-        let r = a.finish(&[]);
-        assert_eq!((r.load_incidents, r.network_incidents, r.observer_incidents), want, "{case}: {:#?}", r.episodes);
+    for (case, tested, drop, eth_gw, keys, want) in cases {
+        assert_eq!(shared_wan_run(tested, drop, eth_gw, keys), want, "{case}");
     }
 }
 
