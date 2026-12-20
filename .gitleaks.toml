@@ -1,0 +1,10 @@
+# Narrow allowlist: the golden pack-hashes files hold 16-hex content hashes of rendered packs,
+# not keys. The default rules read them as API keys. Every other file stays scanned.
+title = "linkwatch gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "golden pack hashes (content hashes, not secrets)"
+paths = ['''testdata/golden/[^/]+/pack-hashes\.txt$''']
