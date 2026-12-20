@@ -396,12 +396,15 @@ fn a_text_with_nothing_to_mask_is_not_copied() {
 /// A global address in a /64 prefix of this host names the home (lw-notify `local_prefixes`).
 #[test]
 fn a_host_prefix_makes_a_global_address_private_in_a_push() {
-    let owned = [[0x20, 0x01, 0x48, 0x60, 0x12, 0x34, 0x56, 0x78]];
+    // 3fff::/20 (RFC 9637) is a documentation range that is global here; 2001:db8::/32 is never
+    // global, so a push hides it with no owned prefix and the test could not fail (task 0545).
+    let owned = [[0x3f, 0xff, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab]];
     let push = Audience::Push { owned: &owned };
-    assert_eq!(mask_text("host 2001:4860:1234:5678::42 up", push), "host <private address> up");
-    assert_eq!(mask_text("host 2001:4860:1234:5679::42 up", push), "host 2001:4860:1234:5679::42 up", "a neighbour /64");
-    assert_eq!(mask_text("host 2001:4860:1234:5678::42 up", Audience::Push { owned: &[] }), "host 2001:4860:1234:5678::42 up");
+    assert_eq!(mask_text("host 3fff:123:4567:89ab::42 up", push), "host <private address> up");
+    assert_eq!(mask_text("host 3fff:123:4567:89ac::42 up", push), "host 3fff:123:4567:89ac::42 up", "a neighbour /64");
+    assert_eq!(mask_text("host 3fff:123:4567:89ab::42 up", Audience::Push { owned: &[] }), "host 3fff:123:4567:89ab::42 up");
     // Task 0540 f7: 8 groups and a port; the tail after the first group is a global address too.
+    // No documentation range has a global tail: this address is made up, in 2000::/3.
     let owned = [[0x2a, 0x00, 0x20, 0x01, 0x56, 0x78, 0x9a, 0xbc]];
     let push = Audience::Push { owned: &owned };
     assert_eq!(mask_text("dns 2a00:2001:5678:9abc:1:2:3:4:53 slow", push), "dns <private address>:53 slow");
