@@ -318,22 +318,90 @@ fn dual_path_drop_during_own_speed_test_is_load_incident() {
 /// Task 0541 (rule A15, audit f1): our speed test on one path loads the WAN that every path
 /// behind the same gateway shares. A drop of the other path in the test is own load, not a
 /// network fault. A path behind its own gateway (its own WAN) keeps a network incident.
+/// Task 0544 (review 0541 f1): a stronger key than the gateway address decides first. The gateway
+/// MAC hash (one run), then the public address; the gateway address only when neither key exists on
+/// both paths. Two routers at the same private default address are two WANs.
 #[test]
 fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() {
     use std::net::Ipv4Addr;
     let shared = Ipv4Addr::new(192, 0, 2, 1);
     let own_wan = Ipv4Addr::new(198, 51, 100, 1);
-    /// (case, tested path, paths that drop, gateway of eth0, (load, network, observer) incidents)
-    type Case<'a> = (&'a str, &'a str, &'a [&'a str], Ipv4Addr, (u32, u32, u32));
-    let cases: [Case; 4] = [
-        ("Wi-Fi speed test, both drop", "wlo1", &["wlo1", "eth0"], shared, (1, 0, 0)),
-        ("eth0 speed test, both drop", "eth0", &["wlo1", "eth0"], shared, (1, 0, 0)),
-        ("Wi-Fi speed test, only eth0 drops 6 s", "wlo1", &["eth0"], shared, (0, 0, 1)),
-        ("Wi-Fi speed test, eth0 has its own WAN", "wlo1", &["eth0"], own_wan, (0, 1, 0)),
+    /// The stronger keys of (wlo1, eth0): gateway MAC hashes, public address hashes and class.
+    type Keys<'a> = ([Option<&'a str>; 2], [Option<&'a str>; 2], PublicAddrClass);
+    const NONE: Keys = ([None, None], [None, None], PublicAddrClass::Public);
+    /// (case, tested path, paths that drop, gateway of eth0, keys, (load, network, observer) incidents)
+    type Case<'a> = (&'a str, &'a str, &'a [&'a str], Ipv4Addr, Keys<'a>, (u32, u32, u32));
+    let cases: [Case; 10] = [
+        ("Wi-Fi speed test, both drop", "wlo1", &["wlo1", "eth0"], shared, NONE, (1, 0, 0)),
+        ("eth0 speed test, both drop", "eth0", &["wlo1", "eth0"], shared, NONE, (1, 0, 0)),
+        ("Wi-Fi speed test, only eth0 drops 6 s", "wlo1", &["eth0"], shared, NONE, (0, 0, 1)),
+        ("Wi-Fi speed test, eth0 has its own WAN", "wlo1", &["eth0"], own_wan, NONE, (0, 1, 0)),
+        (
+            "same gateway address, two routers (MAC differs)",
+            "wlo1",
+            &["eth0"],
+            shared,
+            ([Some("aa"), Some("bb")], [None, None], PublicAddrClass::Public),
+            (0, 1, 0),
+        ),
+        (
+            "same gateway address, one router (MAC equal)",
+            "wlo1",
+            &["eth0"],
+            shared,
+            ([Some("aa"), Some("aa")], [None, None], PublicAddrClass::Public),
+            (0, 0, 1),
+        ),
+        (
+            "same gateway address, public address differs",
+            "wlo1",
+            &["eth0"],
+            shared,
+            ([None, None], [Some("p1"), Some("p2")], PublicAddrClass::Public),
+            (0, 1, 0),
+        ),
+        (
+            "MAC on one path only: public address decides",
+            "wlo1",
+            &["eth0"],
+            shared,
+            ([Some("aa"), None], [Some("p1"), Some("p2")], PublicAddrClass::Public),
+            (0, 1, 0),
+        ),
+        (
+            "stronger key on one path only: gateway address",
+            "wlo1",
+            &["eth0"],
+            shared,
+            ([Some("aa"), None], [None, Some("p2")], PublicAddrClass::Public),
+            (0, 0, 1),
+        ),
+        (
+            "CGNAT address is no key: gateway address",
+            "wlo1",
+            &["eth0"],
+            shared,
+            ([None, None], [Some("p1"), Some("p2")], PublicAddrClass::Cgnat),
+            (0, 0, 1),
+        ),
     ];
-    for (case, tested, drop, eth_gw, want) in cases {
+    for (case, tested, drop, eth_gw, (macs, publics, class), want) in cases {
         let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
         let mut a = Analyzer::new(Opts::default());
+        for (k, iface) in ["wlo1", "eth0"].into_iter().enumerate() {
+            if let Some(h) = macs[k] {
+                let ev = RtnlEvent {
+                    family: Some(IpFamily::V4),
+                    gateway_mac_hash: Some(h.into()),
+                    ..RtnlEvent::new(RtnlChange::GatewayReachable, Some(iface))
+                };
+                a.push(&env(t0, Record::Event(EventKind::Rtnl(ev))));
+            }
+            if let Some(h) = publics[k] {
+                let ev = PublicAddrEvent { iface: iface.into(), source: PublicAddrSource::Stun, hash: h.into(), class };
+                a.push(&env(t0, Record::Event(EventKind::PublicAddr(ev))));
+            }
+        }
         for i in 0..60 {
             let t = t0 + Duration::seconds(i);
             for (iface, role, gw) in [("wlo1", IfaceRole::Wifi, shared), ("eth0", IfaceRole::Ethernet, eth_gw)] {

@@ -5,15 +5,57 @@
 //! with another path failing too it is a load incident, alone it is own load (A14).
 //!
 //! The rule lives here once: the samples keep the per-interface flag; the analyzer decides from
-//! the `speed` stream and the gateways which paths share the WAN.
+//! the `speed` stream and the WAN keys of each path ([`WanKeys`]) which paths share the WAN.
 
 use super::episodes::ClosedEp;
-use crate::analyze::accs::{LinkAcc, Parts};
 use crate::analyze::limits::tick_floor;
-use crate::model::SpeedResult;
+use crate::model::{EventKind, PublicAddrClass, SpeedResult};
 use chrono::{DateTime, Duration, Utc};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
+
+/// What tells the WAN of one path (task 0544, review 0541 f1), strongest key first: the gateway
+/// MAC hashes (with the run: the hash key is new in each run), the public address hashes of class
+/// `public` (a CGNAT or private address is shared by other customers or hides a NAT), and the
+/// default gateway addresses. Two homes' routers often have the same private address.
+#[derive(Debug, Default)]
+pub(in crate::analyze) struct WanKeys {
+    gw_macs: BTreeSet<(String, String)>,
+    public: BTreeSet<String>,
+    gateways: BTreeSet<Ipv4Addr>,
+}
+
+/// The WAN keys of every path, by interface name.
+pub(in crate::analyze) type WanKeysByPath = BTreeMap<String, WanKeys>;
+
+/// Adds the default gateway `g` of a sample of `iface`.
+pub(in crate::analyze) fn add_gateway(keys: &mut WanKeysByPath, iface: &str, g: Ipv4Addr) {
+    // `entry` would allocate the key on every sample; a new path is rare.
+    match keys.get_mut(iface) {
+        Some(k) => {
+            k.gateways.insert(g);
+        }
+        None => {
+            keys.entry(iface.to_string()).or_default().gateways.insert(g);
+        }
+    }
+}
+
+/// Adds the key that the event `ev` of the run `run` carries: a gateway MAC hash of a link
+/// event, or the public address of class `public`. Other events carry none.
+pub(in crate::analyze) fn add_event_key(keys: &mut WanKeysByPath, run: &str, ev: &EventKind) {
+    match ev {
+        EventKind::Rtnl(r) => {
+            if let (Some(iface), Some(h)) = (&r.iface, &r.gateway_mac_hash) {
+                keys.entry(iface.clone()).or_default().gw_macs.insert((run.to_string(), h.clone()));
+            }
+        }
+        EventKind::PublicAddr(p) if p.class == PublicAddrClass::Public && !p.hash.is_empty() => {
+            keys.entry(p.iface.clone()).or_default().public.insert(p.hash.clone());
+        }
+        _ => {}
+    }
+}
 
 /// The time one speed test loaded the WAN: from the `speed` record, which the store writes when
 /// the test ends. `secs` is the time of the body, so the window starts one tick earlier for the
@@ -37,22 +79,32 @@ impl SpeedLoad {
     }
 }
 
-/// Two paths share the WAN when they reached the same default gateway at some time of the
-/// session. A path without a known gateway shares nothing: its drop stays network evidence.
-fn share_wan(a: Option<&BTreeSet<Ipv4Addr>>, b: Option<&BTreeSet<Ipv4Addr>>) -> bool {
-    matches!((a, b), (Some(a), Some(b)) if !a.is_disjoint(b))
+/// Whether two paths share the WAN. The strongest key that both paths have decides: the same
+/// gateway device in one run, else the same public address, else the same default gateway address
+/// at some time of the session. A path without any key shares nothing: its drop stays network
+/// evidence.
+fn share_wan(a: Option<&WanKeys>, b: Option<&WanKeys>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else { return false };
+    let runs = |k: &WanKeys| k.gw_macs.iter().map(|(r, _)| r.clone()).collect::<BTreeSet<_>>();
+    if !runs(a).is_disjoint(&runs(b)) {
+        return !a.gw_macs.is_disjoint(&b.gw_macs);
+    }
+    if !a.public.is_empty() && !b.public.is_empty() {
+        return !a.public.is_disjoint(&b.public);
+    }
+    !a.gateways.is_disjoint(&b.gateways)
 }
 
 /// Adds the ticks of a speed test on another path behind the same gateway to the own speed-test
 /// ticks of each episode (`flags.own.speedtest`). A count from the samples (the tested path, or an
 /// old session that flagged every path) stays when it is larger. Also adds the note of the test.
-pub(in crate::analyze) fn add_shared_load(episodes: &mut [ClosedEp], loads: &[SpeedLoad], links: &Parts<LinkAcc>, tick_s: f64) {
+pub(in crate::analyze) fn add_shared_load(episodes: &mut [ClosedEp], loads: &[SpeedLoad], keys: &WanKeysByPath, tick_s: f64) {
     let tick_ms = (tick_floor(tick_s) * 1000.0) as i64;
     for ep in episodes.iter_mut() {
-        let mine = links.get(ep.iface.as_str()).map(|l| &l.gateways);
+        let mine = keys.get(&ep.iface);
         let overlap_ms: i64 = loads
             .iter()
-            .filter(|l| l.iface != ep.iface && share_wan(mine, links.get(l.iface.as_str()).map(|o| &o.gateways)))
+            .filter(|l| l.iface != ep.iface && share_wan(mine, keys.get(&l.iface)))
             .map(|l| (ep.end.min(l.end) - ep.start.max(l.start)).num_milliseconds().max(0))
             .sum();
         if overlap_ms == 0 {

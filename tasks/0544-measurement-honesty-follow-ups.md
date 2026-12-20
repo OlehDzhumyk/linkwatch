@@ -1,11 +1,11 @@
 ---
 id: 0544
 title: Measurement honesty follow-ups: gateway identity key, UI text, meta clock, power save, survey counters
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0541
-branch:
+branch: t3/task-0544
 ---
 
 ## Why
