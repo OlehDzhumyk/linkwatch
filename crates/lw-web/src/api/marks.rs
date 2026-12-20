@@ -91,5 +91,6 @@ pub(super) async fn marks_get(State(st): State<AppState>, Extension(role): Exten
             r.note = notes.iter().find(|m| m.id == r.id).and_then(|m| m.note.clone());
         }
     }
-    Ok(json_body(&MarksResponse { session: id, marks: rows }))
+    // Task 0540 f3: the incident, the line and its words name the path (`wlx...`) and can hold an address.
+    Ok(super::guest_view::json_for(&MarksResponse { session: id, marks: rows }, role))
 }

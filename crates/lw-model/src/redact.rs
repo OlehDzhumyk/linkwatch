@@ -37,6 +37,17 @@ pub(crate) struct Hit {
     pub(crate) found: Found,
 }
 
+impl Hit {
+    /// Where the reading goes on after a value that the reader keeps: the end of the value, but
+    /// the end of the address for an IPv6 address with a zone (`%wlx…`).
+    fn kept_end(&self) -> usize {
+        match &self.found {
+            Found::V6(v6) => v6.addr_end,
+            Found::Iface(_) | Found::Mac(_) | Found::V4(_) | Found::Ssid(_) => self.end,
+        }
+    }
+}
+
 pub(crate) enum Found {
     /// An interface name made from a MAC, and its alias (`crate::iface_alias`).
     Iface(&'static str),
@@ -63,7 +74,8 @@ pub fn mask_text<'t>(text: &'t str, to: Audience<'_>) -> Cow<'t, str> {
                 (kept, i, changed) = (end, end, true);
             }
             // A value that this reader may see is read as a whole: no address starts inside it.
-            None => i = hit.end,
+            // The zone of a kept address is read on: it can be a MAC-form name (task 0540 f8).
+            None => i = hit.kept_end(),
         }
     }
     if !changed {

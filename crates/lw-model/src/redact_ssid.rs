@@ -4,10 +4,15 @@
 //! A quoted name ends at the first quote that no `\` escapes (`{ssid:?}` writes `\"` and `\\`,
 //! review 0491 r1 f1); a quote that never ends hides the rest of the text. An unquoted name has no
 //! fixed end, so the mask errs on the side of privacy: it runs to the end of the line, or to a
-//! comma, a semicolon or a bracket. After `=` it also stops before the next ` key=`.
+//! comma, a semicolon or a bracket. After `=` it also stops before the next ` key=`. A name in
+//! `\"` (JSON in JSON) or after `(` is found too (task 0540 f9).
 
-/// The quotes around a name: JSON and Rust `Debug`, a single quote, HTML.
-const QUOTES: [&str; 3] = ["\"", "'", "&quot;"];
+/// The quotes around a name: JSON in JSON (`\"`, task 0540 f9), JSON and Rust `Debug`, a single
+/// quote, HTML. The escaped quote comes first: it starts with a byte that no other one has.
+const QUOTES: [&str; 4] = ["\\\"", "\"", "'", "&quot;"];
+/// The bracket that may open an unquoted name (`SSID: (Home)`); the name ends at the closing one.
+/// Not `[`: a name that a mask already replaced (`[hidden]`) must stay as it is.
+const OPENER: char = '(';
 
 /// An SSID that was found after the word at `i`.
 pub(crate) struct Ssid {
@@ -27,7 +32,7 @@ pub(crate) fn ssid_at(text: &str, i: usize) -> Option<Ssid> {
     }
     let after = &text[i + 4..];
     let alnum = |c: char| c.is_alphanumeric();
-    let quoted_next = [" \"", " &quot;"].iter().any(|q| after.starts_with(q));
+    let quoted_next = [" \"", " \\\"", " &quot;"].iter().any(|q| after.starts_with(q));
     if after.starts_with(alnum) || (text[..i].ends_with(alnum) && !quoted_next) {
         return None;
     }
@@ -37,7 +42,9 @@ pub(crate) fn ssid_at(text: &str, i: usize) -> Option<Ssid> {
 /// The name after the word that ends at `p`.
 fn value_at(raw: &str, p: usize) -> Option<Ssid> {
     let mut j = p;
-    if raw[j..].starts_with(['"', '\'']) {
+    if raw[j..].starts_with("\\\"") {
+        j += 2; // the closing quote of a key of JSON in JSON
+    } else if raw[j..].starts_with(['"', '\'']) {
         j += 1; // the closing quote of a JSON key
     }
     let key_quoted = j > p;
@@ -60,6 +67,9 @@ fn value_at(raw: &str, p: usize) -> Option<Ssid> {
             None => (raw.len(), raw.len()),
         };
         return Some(Ssid { value: (body, value_end), end, quote: Some(q) });
+    }
+    if raw[j..].starts_with(OPENER) {
+        j += 1; // the name is inside the brackets
     }
     let line_end = raw[j..].find(['\n', '\r']).map_or(raw.len(), |k| j + k);
     let line = &raw[j..line_end];

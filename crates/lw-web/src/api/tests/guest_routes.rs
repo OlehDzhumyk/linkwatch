@@ -1,0 +1,415 @@
+//! Task 0540: every JSON route that a guest may call, over one fixture that holds each kind of
+//! private value (an IPv4 address, a gateway, a MAC, a BSSID, an SSID, an IPv6 address with a zone,
+//! a MAC-form interface name, a street address and a note of the site file). No guest body holds
+//! one of them; the owner body of each route still holds the values of its row. A route that is
+//! added to the route table fails [`every_route_of_the_table_is_listed`] until it gets a row here.
+//!
+//! The requests go to the API routes with the role set as the guard sets it (`Extension<Role>`):
+//! the guard itself and its refusals are tested in `guest_tests`.
+
+use crate::live::{IfaceLive, Live, MinuteBucket};
+use crate::model::{
+    EventKind, HostAlertKind, HostSample, IfaceRole, Link6, LinkState, Mark, MarkSource, MultiResult, NetworkFingerprint, PathState,
+    PathTarget, PathTrace, ProbeResult, Record, Sample, ScanBss, ScanReport, SessionMeta, SpeedResult, TraceStop, TraceTrigger,
+    WifiStation,
+};
+use crate::start_check::{CheckLevel, CheckRun, LineLevel, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase};
+use crate::store::synth::{self, SynthSession};
+use crate::{AppState, GuestKey, Role, WebRouterOpts};
+use axum::Extension;
+use chrono::{DateTime, TimeZone, Utc};
+use futures::StreamExt;
+use std::io::Write;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use tower_service::Service;
+
+const WLX: &str = "wlx00c0ca123456";
+const MAC_PART: &str = "00c0ca123456";
+const IPV4: &str = "203.0.113.77";
+const GATEWAY: &str = "203.0.113.254";
+const TARGET: &str = "198.51.100.33";
+const V6: &str = "2001:db8:5::77";
+const V6_ZONE: &str = "fe80::a1b2%wlx00c0ca123456";
+const MAC: &str = "02:00:5e:a1:b2:c3";
+const BSSID: &str = "02:00:5e:d4:e5:f6";
+const SSID: &str = "PlantedNet-7";
+const ADDRESS: &str = "12 Planted Lane";
+const SITE_NOTE: &str = "PLANTED-SITE-NOTE";
+const KEY: &str = "outage-20260301T120000Z";
+
+/// What no guest body may hold, in any form that a guest copy leaves.
+const PRIVATE: [&str; 12] = [IPV4, GATEWAY, TARGET, V6, "fe80::a1b2", MAC, BSSID, SSID, MAC_PART, "wlx", ADDRESS, SITE_NOTE];
+
+/// How the test calls a route.
+enum Call {
+    /// A GET as the owner and as a guest: the guest body holds nothing of [`PRIVATE`]; the owner
+    /// body holds each value of the list.
+    Get(&'static str, &'static [&'static str]),
+    /// The live feed (server-sent events): the same check on the events that the feed sends.
+    Feed(&'static [&'static str]),
+    /// Not a GET (the guard refuses every other method of a guest), or a GET only the owner may
+    /// call (`/api/pair`, `/api/credentials`: the guard refuses a guest, `guest_tests`).
+    Refused,
+}
+
+/// Every route of the table (`api/mod.rs`, `api/router.rs`) and how this test calls it.
+const ROUTES: &[(&str, Call)] = &[
+    ("/api/status", Call::Get("/api/status", &[IPV4, GATEWAY, V6, WLX, SSID, BSSID, MAC])),
+    ("/api/limits", Call::Get("/api/limits", &[])),
+    ("/api/minutes", Call::Get("/api/minutes", &[WLX])),
+    ("/api/events", Call::Get("/api/events", &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC])),
+    ("/api/speed", Call::Get("/api/speed", &[IPV4, WLX])),
+    ("/api/scan", Call::Get("/api/scan", &[SSID, BSSID, WLX])),
+    ("/api/site", Call::Get("/api/site", &[ADDRESS, MAC, BSSID, SITE_NOTE])),
+    ("/api/sessions", Call::Get("/api/sessions", &[])),
+    ("/api/report", Call::Get("/api/report?session=past", &[WLX])),
+    ("/api/report/export", Call::Get("/api/report/export?session=past&format=md", &[])),
+    ("/api/compare", Call::Get("/api/compare?sessions=past,past2", &[])),
+    ("/api/support-report", Call::Get("/api/support-report?sessions=past&audience=admin&format=json&evidence=1", &[])),
+    ("/api/sessions/{id}/summary", Call::Get("/api/sessions/past/summary", &[])),
+    ("/api/sessions/{id}/events", Call::Get("/api/sessions/past/events", &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC])),
+    ("/api/sessions/{id}/evidence", Call::Get("/api/sessions/past/evidence", &[WLX])),
+    ("/api/sessions/{id}/evidence/{key}", Call::Get("/api/sessions/past/evidence/outage-20260301T120000Z", &[WLX])),
+    ("/api/live", Call::Feed(&[IPV4, TARGET, V6_ZONE, WLX])),
+    ("/api/stats", Call::Get("/api/stats", &[])),
+    ("/api/plan", Call::Get("/api/plan", &[])),
+    ("/api/control", Call::Get("/api/control", &[])),
+    ("/api/control/session", Call::Refused),
+    ("/api/advice", Call::Get("/api/advice", &[])),
+    ("/api/pair", Call::Refused),
+    ("/api/pair/approve", Call::Refused),
+    ("/api/credentials", Call::Refused),
+    ("/api/credentials/revoke", Call::Refused),
+    ("/api/start-check", Call::Refused),
+    ("/api/level", Call::Get("/api/level", &[])),
+    ("/api/mark", Call::Refused),
+    ("/api/marks", Call::Get("/api/marks?session=past", &[WLX])),
+    ("/api/router/audit", Call::Get("/api/router/audit", &[])),
+    ("/api/router/probe", Call::Refused),
+    ("/api/router/cve", Call::Refused),
+];
+
+/// The paths of the route table: every `.route("…"` of the two files that build it.
+fn table_paths() -> std::collections::BTreeSet<&'static str> {
+    [include_str!("../mod.rs"), include_str!("../router.rs")]
+        .into_iter()
+        .flat_map(|src| src.split(".route(\"").skip(1))
+        .filter_map(|rest| rest.split('"').next())
+        .collect()
+}
+
+#[test]
+fn every_route_of_the_table_is_listed() {
+    let listed: std::collections::BTreeSet<&str> = ROUTES.iter().map(|(p, _)| *p).collect();
+    let table = table_paths();
+    let missing: Vec<_> = table.difference(&listed).collect();
+    assert!(missing.is_empty(), "a route with no row in ROUTES (decide what a guest may read): {missing:?}");
+    let gone: Vec<_> = listed.difference(&table).collect();
+    assert!(gone.is_empty(), "a row of ROUTES with no route: {gone:?}");
+}
+
+// ---------- the fixture ----------
+
+fn t(s: i64) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::TimeDelta::seconds(s)
+}
+
+fn link() -> LinkState {
+    LinkState {
+        present: true,
+        up: true,
+        carrier: true,
+        ipv4: Some(IPV4.parse().unwrap()),
+        prefix_len: Some(24),
+        gateway: Some(GATEWAY.parse().unwrap()),
+        v6: Link6 { ipv6: Some(V6.parse().unwrap()), ipv6_dad_failed: false, gateway6: None },
+        ..Default::default()
+    }
+}
+
+fn sample(bad: bool) -> Sample {
+    let mut s = crate::demo::sample(WLX, IfaceRole::Wifi);
+    s.link = link();
+    s.dns = Some(ProbeResult::ok(5.0).from_server(TARGET.parse().unwrap()));
+    if bad {
+        (s.state, s.gw, s.net) = (PathState::LanDown, Some(ProbeResult::fail("timeout")), MultiResult { ok: 0, of: 3, rtt_ms: None });
+    }
+    s
+}
+
+fn network() -> NetworkFingerprint {
+    NetworkFingerprint {
+        gateway_ip: Some(GATEWAY.parse().unwrap()),
+        gateway_mac: Some(MAC.into()),
+        subnet: Some("203.0.113.0/24".into()),
+        bssids: vec![BSSID.into()],
+        isp_hop: Some(TARGET.parse().unwrap()),
+    }
+}
+
+fn meta(id: &str) -> SessionMeta {
+    let mut m = synth::meta(id, t(0));
+    m.point = Some("B1/F1/H".into());
+    m.note = Some(format!("measured at {ADDRESS}"));
+    m.config = serde_json::json!({ "targets": { "internet": [TARGET] }, "gateway": GATEWAY });
+    m.network = Some(network());
+    let gateway_ip = Some(GATEWAY.parse().unwrap());
+    m.targets = vec![PathTarget {
+        iface: WLX.into(),
+        role: IfaceRole::Wifi,
+        gateway_ip,
+        gateway_mac: Some(MAC.into()),
+        subnet: None,
+        ssid: Some(SSID.into()),
+    }];
+    m
+}
+
+/// The lines of one second of a session: each record type that holds a private value.
+fn records() -> Vec<Record> {
+    let trace = PathTrace {
+        iface: WLX.into(),
+        trigger: TraceTrigger::Incident,
+        onset: None,
+        state: None,
+        target: TARGET.parse().unwrap(),
+        stop: TraceStop::Silent,
+        duration_ms: 5,
+        hops: Vec::new(),
+        error: None,
+    };
+    let speed = SpeedResult {
+        iface: WLX.into(),
+        url: format!("http://{IPV4}:8080/10MB.bin"),
+        bytes: 1000,
+        secs: 1.0,
+        err: Some(format!("connect {IPV4}:8080 refused")),
+        ..Default::default()
+    };
+    vec![
+        Record::Event(EventKind::LinkChange { iface: WLX.into(), from: LinkState::default(), to: link() }),
+        Record::Event(EventKind::PathTrace(trace)),
+        Record::Event(EventKind::TaskRestart { task: "probe".into(), error: format!("connect [{V6_ZONE}]:53 refused") }),
+        Record::Event(EventKind::NetworkInfo { fingerprint: network() }),
+        Record::Event(EventKind::Security {
+            detector: "gateway_mac_change".into(),
+            severity: "high".into(),
+            iface: Some(WLX.into()),
+            detail: format!("gateway {GATEWAY} MAC changed to {MAC}"),
+        }),
+        Record::Event(EventKind::HostAlert {
+            alert: HostAlertKind::DriverReset,
+            detail: format!("{WLX}: reset by {MAC}, SSID \"{SSID}\""),
+            iface: Some(WLX.into()),
+            cause: None,
+        }),
+        Record::Wifi(WifiStation { iface: WLX.into(), ssid: Some(SSID.into()), bssid: Some(BSSID.into()), ..Default::default() }),
+        Record::Scan(scan()),
+        Record::Host(HostSample { wifi_power_save: [(WLX.to_string(), true)].into(), ..Default::default() }),
+        Record::Speed(speed),
+    ]
+}
+
+fn scan() -> ScanReport {
+    let near = ScanBss { bssid: BSSID.into(), ssid: Some(SSID.into()), freq_mhz: 2412, ..Default::default() };
+    ScanReport { iface: WLX.into(), bss: vec![near], fresh: true }
+}
+
+fn envelope(seq: u64, rec: Record) -> crate::model::Envelope {
+    crate::model::Envelope { v: 1, run: "r".into(), seq, ts: t(seq as i64), mono_ns: 0, rec }
+}
+
+/// A live state of the running session `cur` with every record of [`records`].
+fn live() -> Live {
+    let live = Live::new();
+    live.update(|s| {
+        s.session = Some(meta("cur"));
+        let wifi = WifiStation { iface: WLX.into(), ssid: Some(SSID.into()), bssid: Some(BSSID.into()), ..Default::default() };
+        let minutes = std::iter::once(MinuteBucket { t: t(0), ticks: 60, ..Default::default() }).collect();
+        let path = IfaceLive { name: WLX.into(), last: Some(sample(false)), wifi: Some(wifi), minutes, ..Default::default() };
+        s.ifaces.insert(WLX.into(), path);
+        s.last_scan.insert(WLX.into(), scan());
+        s.isp_hop = Some(TARGET.parse().unwrap());
+        for (i, rec) in records().into_iter().enumerate() {
+            match rec {
+                Record::Host(h) => s.host = Some(h),
+                Record::Speed(r) => s.speed.push_back((t(0), r)),
+                rec => s.events.push_back(envelope(i as u64 + 1, rec)),
+            }
+        }
+    });
+    live
+}
+
+/// A stopped session `id` of 5 minutes on the path `WLX`: bad from 100 s to 160 s, a mark at
+/// 130 s, every record of [`records`] at 10 s.
+fn write_session(data: &Path, id: &str) {
+    let mut s = SynthSession::create(data, &meta(id), t(0)).unwrap();
+    let mark = Mark { id: "m-20260301T120210Z-0001".into(), at: t(130), source: MarkSource::Web, note: None, late: false };
+    for second in 0..300 {
+        let mut recs = vec![Record::Sample(sample((100..160).contains(&second)))];
+        if second == 10 {
+            recs.extend(records());
+        }
+        if second == 131 {
+            recs.push(Record::Event(EventKind::Mark(mark.clone())));
+        }
+        s.write(t(second), recs);
+    }
+    s.finish().unwrap();
+}
+
+/// The evidence bundle of `past`: the pinned bundle of a writer before task 0486 (raw path names),
+/// with the path `WLX` and its power save map.
+fn write_bundle(data: &Path) {
+    let ev = data.join("past").join("evidence");
+    std::fs::create_dir_all(ev.join("read")).unwrap();
+    let index = include_str!("../../../../../testdata/compat/evidence/index-v1.json").replace("wlo1", WLX);
+    let bundle = include_str!("../../../../../testdata/compat/evidence/bundle-v1.json")
+        .replace("wlo1", WLX)
+        .replace(r#""cpu_pct": 3.5,"#, &format!(r#""cpu_pct": 3.5, "wifi_power_save": {{"{WLX}": true}},"#));
+    std::fs::write(ev.join("index.json"), index).unwrap();
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(bundle.as_bytes()).unwrap();
+    std::fs::write(ev.join(format!("{KEY}.json.gz")), gz.finish().unwrap()).unwrap();
+}
+
+fn site() -> Arc<crate::site::Site> {
+    let spec = format!(
+        r#"
+[[unit_type]]
+id = "flat"
+width_m = 10.0
+depth_m = 8.0
+rooms = [{{ id = "H", rect = [0, 0, 10, 8] }}]
+points = [{{ id = "router", at = [9.0, 7.0], kind = "router", mac = "{MAC}" }}]
+
+[[building]]
+id = "B1"
+address = "{ADDRESS}"
+units = [{{ id = "F1", type = "flat", floor = 0 }}]
+
+[[point]]
+id = "B1/F1/boost1"
+at = [2.0, 2.0]
+kind = "booster"
+bssids = ["{BSSID}"]
+notes = "{SITE_NOTE}"
+"#
+    );
+    Arc::new(crate::site::Site::parse(&spec).unwrap())
+}
+
+/// A start check that failed at the gateway: its lines name the host and the gateway address.
+fn start_check() -> (tokio::sync::watch::Sender<CheckRun>, StartCheckFeed) {
+    let detail = format!("{IPV4}, gateway {GATEWAY}: timeout");
+    let item = StartCheckItem {
+        code: "gateway_silent".into(),
+        spoils: "every answer".into(),
+        evidence: detail.clone(),
+        fix: format!("check the router at {GATEWAY}"),
+        blocking: true,
+    };
+    let line = StartCheckLine { level: LineLevel::Fail, name: "gateway_silent".into(), detail, fix: None };
+    let check = StartCheck { level: CheckLevel::NoGo, at: t(0), items: vec![item], lines: vec![line] };
+    let tx = tokio::sync::watch::Sender::new(CheckRun { phase: StartCheckPhase::Done, check: Some(check), busy: false });
+    let feed = StartCheckFeed::new(tx.subscribe(), Arc::new(|| false));
+    (tx, feed)
+}
+
+/// The server state over the fixture, and what must live as long as it.
+struct Fixture {
+    _dir: tempfile::TempDir,
+    _keep: (tokio::sync::watch::Sender<CheckRun>, tokio::sync::watch::Sender<bool>),
+    state: AppState,
+}
+
+async fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        write_session(&data, "past");
+        write_session(&data, "past2");
+        write_bundle(&data);
+    })
+    .await
+    .unwrap();
+    let (check_tx, feed) = start_check();
+    let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+    let opts = WebRouterOpts { start_check: Some(feed), ..Default::default() };
+    let token = Some(crate::test_util::TOK.to_string());
+    let state = AppState::new(live(), dir.path().to_path_buf(), Some(site()), token, None, opts, stop_rx);
+    Fixture { _dir: dir, _keep: (check_tx, stop_tx), state }
+}
+
+// ---------- the calls ----------
+
+fn app(state: &AppState, role: Role) -> axum::Router {
+    crate::api::routes().layer(Extension(role)).layer(Extension(GuestKey(None))).with_state(state.clone())
+}
+
+async fn call(state: &AppState, role: Role, target: &str) -> (u16, String) {
+    let req = axum::http::Request::builder().uri(target).body(axum::body::Body::empty()).unwrap();
+    let resp = app(state, role).call(req).await.unwrap();
+    let code = resp.status().as_u16();
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    (code, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// The events of the live feed for `role` after every record of [`records`] goes on it.
+async fn feed(state: &AppState, role: Role) -> String {
+    let req = axum::http::Request::builder().uri("/api/live").body(axum::body::Body::empty()).unwrap();
+    let resp = app(state, role).call(req).await.unwrap();
+    assert_eq!(resp.status().as_u16(), 200, "/api/live");
+    let mut body = resp.into_body().into_data_stream();
+    let all: Vec<_> = records().into_iter().chain([Record::Sample(sample(true))]).collect();
+    let last = all.len() as u64;
+    for (i, rec) in all.into_iter().enumerate() {
+        let _ = state.live.feed.send(Arc::new(envelope(i as u64 + 1, rec)));
+    }
+    let mut text = String::new();
+    while !text.contains(&format!("\"seq\":{last},")) {
+        let chunk =
+            tokio::time::timeout(Duration::from_secs(5), body.next()).await.expect("the feed sent nothing").expect("the feed ended");
+        text.push_str(&String::from_utf8_lossy(&chunk.unwrap()));
+    }
+    text
+}
+
+/// The values of `PRIVATE` that `body` holds.
+fn leaks(body: &str) -> Vec<&'static str> {
+    PRIVATE.into_iter().filter(|p| body.contains(p)).collect()
+}
+
+#[tokio::test]
+async fn no_guest_route_gives_an_address_a_mac_an_ssid_or_a_mac_form_name() {
+    let f = fixture().await;
+    let mut failed = Vec::new();
+    for (path, how) in ROUTES {
+        let (owner, seen, owner_sees) = match how {
+            Call::Refused => continue,
+            Call::Get(target, owner_sees) => {
+                let ((oc, owner), (gc, seen)) = (call(&f.state, Role::Owner, target).await, call(&f.state, Role::View, target).await);
+                if oc != gc {
+                    failed.push(format!("{target}: owner {oc}, guest {gc}: {seen}"));
+                }
+                if !owner_sees.is_empty() && oc != 200 {
+                    failed.push(format!("{target}: owner {oc}: {owner}"));
+                }
+                (owner, seen, *owner_sees)
+            }
+            Call::Feed(owner_sees) => (feed(&f.state, Role::Owner).await, feed(&f.state, Role::View).await, *owner_sees),
+        };
+        let leaked = leaks(&seen);
+        if !leaked.is_empty() {
+            failed.push(format!("{path}: a guest got {leaked:?}: {seen}"));
+        }
+        let lost: Vec<_> = owner_sees.iter().filter(|v| !owner.contains(**v)).collect();
+        if !lost.is_empty() {
+            failed.push(format!("{path}: the owner lost {lost:?}: {owner}"));
+        }
+    }
+    assert!(failed.is_empty(), "{} failures:\n{}", failed.len(), failed.join("\n\n"));
+}

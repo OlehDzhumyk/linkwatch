@@ -100,8 +100,9 @@ fn colon_in_address(text: &str, colon: usize) -> bool {
         && parsed_at(text, start).is_some_and(|(_, len)| start + len > colon)
 }
 
-/// The longest address at `start`: the run of hex digits, colons and dots, without the full stops
-/// and colons at its end that belong to the sentence (`fe80::1: down`, `fe80::1.`).
+/// The longest address at `start`: the run of hex digits, colons and dots, cut at its last `.` or
+/// `:` until it parses. What is cut belongs to the sentence (`fe80::1: down`, `fe80::1.`), to a
+/// word (`fd00::1.dev`, `fe80::1:deadbeef`) or is a port (`<8 groups>:53`, task 0540 f7).
 fn parsed_at(text: &str, start: usize) -> Option<(Ipv6Addr, usize)> {
     let run = text.as_bytes()[start..].iter().take_while(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.')).count();
     let mut candidate = &text[start..start + run];
@@ -113,7 +114,7 @@ fn parsed_at(text: &str, start: usize) -> Option<(Ipv6Addr, usize)> {
         {
             return Some((ip, candidate.len()));
         }
-        candidate = candidate.strip_suffix([':', '.'])?;
+        candidate = &candidate[..candidate.rfind([':', '.'])?];
     }
 }
 

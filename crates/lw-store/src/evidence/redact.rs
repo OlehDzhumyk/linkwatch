@@ -332,13 +332,19 @@ fn dns_role(server: Ipv4Addr, gateway: Option<Ipv4Addr>) -> &'static str {
 }
 
 /// Task 0486 (ADR 0018 D5, MAC row): an `iface` field at any depth of a line shows the alias of
-/// an interface name made from a MAC; every other name stays.
+/// an interface name made from a MAC; every other name stays. A key that is such a name (the
+/// power save map of a host line) gets its alias too (task 0540 f5).
 fn alias_ifaces(v: &mut Value) {
     match v {
-        Value::Object(m) => m.iter_mut().for_each(|(k, x)| match x {
-            Value::String(name) if k == "iface" && mac_form_prefix(name).is_some() => *name = iface_alias(name).into_owned(),
-            _ => alias_ifaces(x),
-        }),
+        Value::Object(m) => {
+            if m.keys().any(|k| mac_form_prefix(k).is_some()) {
+                *m = std::mem::take(m).into_iter().map(|(k, x)| (iface_alias(&k).into_owned(), x)).collect();
+            }
+            m.iter_mut().for_each(|(k, x)| match x {
+                Value::String(name) if k == "iface" && mac_form_prefix(name).is_some() => *name = iface_alias(name).into_owned(),
+                _ => alias_ifaces(x),
+            })
+        }
         Value::Array(a) => a.iter_mut().for_each(alias_ifaces),
         _ => {}
     }

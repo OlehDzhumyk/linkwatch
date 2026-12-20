@@ -17,6 +17,8 @@ const GW: [u8; 4] = [10, 77, 0, 1];
 const GW_MAC: &str = "02:00:00:00:00:cc";
 const BSSID_A: &str = "02:00:00:00:00:aa";
 const BSSID_B: &str = "02:00:00:00:00:bb";
+const HOST4: [u8; 4] = [192, 0, 2, 10];
+const TRACED: [u8; 4] = [198, 51, 100, 7];
 
 fn network_ids() -> NetworkFingerprint {
     NetworkFingerprint {
@@ -66,6 +68,25 @@ fn with_v6() -> LinkState {
     LinkState { v6, ..Default::default() }
 }
 
+/// A link with an IPv4 address and a gateway (task 0540 f1).
+fn with_v4() -> LinkState {
+    LinkState { ipv4: Some(HOST4.into()), prefix_len: Some(24), gateway: Some(GW.into()), ..Default::default() }
+}
+
+fn trace_to(target: [u8; 4]) -> EventKind {
+    EventKind::PathTrace(crate::model::PathTrace {
+        iface: "wlo1".into(),
+        trigger: crate::model::TraceTrigger::Incident,
+        onset: None,
+        state: None,
+        target: target.into(),
+        stop: crate::model::TraceStop::Silent,
+        duration_ms: 5,
+        hops: Vec::new(),
+        error: None,
+    })
+}
+
 fn json(e: &Envelope) -> String {
     serde_json::to_string(e).unwrap()
 }
@@ -76,7 +97,7 @@ fn addr(a: [u8; 4]) -> String {
 
 /// Each row: the line, and the texts a guest must not see.
 fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
-    vec![
+    let mut rows = vec![
         ("a lease with no DNS", lease(public(SERVER), vec![], None), vec![addr(SERVER)]),
         ("a lease whose DNS is the gateway", lease(role(HostRole::Gateway), vec![role(HostRole::Gateway)], None), vec![]),
         (
@@ -91,6 +112,12 @@ fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
             vec![V6.into(), GW6.into()],
         ),
         (
+            "IPv4 and the gateway of a link change (task 0540 f1)",
+            EventKind::LinkChange { iface: "wlo1".into(), from: LinkState::default(), to: with_v4() },
+            vec![addr(HOST4), addr(GW)],
+        ),
+        ("the target of a trace (task 0540 f10)", trace_to(TRACED), vec![addr(TRACED)]),
+        (
             "the ISP hop of the network",
             EventKind::NetworkInfo { fingerprint: NetworkFingerprint { isp_hop: Some(ISP_HOP.into()), ..Default::default() } },
             vec![addr(ISP_HOP)],
@@ -100,28 +127,6 @@ fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
             "the gateway and the BSSIDs of the network",
             EventKind::NetworkInfo { fingerprint: network_ids() },
             vec![addr(GW), GW_MAC.into(), BSSID_A.into()],
-        ),
-        (
-            "the BSSIDs of a roam",
-            EventKind::Roam { iface: "wlo1".into(), from_bssid: Some(BSSID_A.into()), to_bssid: Some(BSSID_B.into()), not_before: None },
-            vec![BSSID_A.into(), BSSID_B.into()],
-        ),
-        (
-            "the BSSID of a reconnect",
-            EventKind::Reconnect { iface: "wlo1".into(), bssid: Some(BSSID_A.into()), not_before: None },
-            vec![BSSID_A.into()],
-        ),
-        (
-            "the BSSID of a Wi-Fi disconnect",
-            EventKind::WifiDisconnect {
-                iface: "wlo1".into(),
-                bssid: Some(BSSID_B.into()),
-                reason_code: Some(3),
-                reason: None,
-                by_ap: Some(true),
-                timed_out: false,
-            },
-            vec![BSSID_B.into()],
         ),
         // Task 0486 r3 f1: free text that names the ISP hop, the gateway or its MACs.
         (
@@ -154,6 +159,36 @@ fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
             "the address of a task error",
             EventKind::TaskRestart { task: "wlo1 probe".into(), error: format!("connect {}:53 refused", addr(GW)) },
             vec![addr(GW)],
+        ),
+    ];
+    rows.extend(wifi_rows());
+    rows
+}
+
+/// The BSSIDs of Wi-Fi events (task 0486 r3 f2), rows of [`hidden_rows`].
+fn wifi_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
+    vec![
+        (
+            "the BSSIDs of a roam",
+            EventKind::Roam { iface: "wlo1".into(), from_bssid: Some(BSSID_A.into()), to_bssid: Some(BSSID_B.into()), not_before: None },
+            vec![BSSID_A.into(), BSSID_B.into()],
+        ),
+        (
+            "the BSSID of a reconnect",
+            EventKind::Reconnect { iface: "wlo1".into(), bssid: Some(BSSID_A.into()), not_before: None },
+            vec![BSSID_A.into()],
+        ),
+        (
+            "the BSSID of a Wi-Fi disconnect",
+            EventKind::WifiDisconnect {
+                iface: "wlo1".into(),
+                bssid: Some(BSSID_B.into()),
+                reason_code: Some(3),
+                reason: None,
+                by_ap: Some(true),
+                timed_out: false,
+            },
+            vec![BSSID_B.into()],
         ),
     ]
 }
@@ -190,14 +225,20 @@ fn a_guest_keeps_the_roles_of_a_lease() {
     assert_eq!(*seen, want);
 }
 
-/// The last sample of a path: a guest gets no IPv6 address; the flag of a failed DAD stays.
+/// The last sample of a path: a guest gets no IPv6 address; the flag of a failed DAD stays. The
+/// IPv4 address and the gateway become `0.0.0.0` (task 0540 f1): "has an address" stays.
 #[test]
 fn a_guest_gets_the_last_sample_without_ipv6_addresses() {
     let mut s = crate::demo::sample("wlo1", IfaceRole::Wifi);
-    s.link = with_v6();
+    s.link = LinkState { v6: with_v6().v6, ..with_v4() };
     assert_eq!(sample_for(&s, Role::Owner), None, "the owner: as stored");
     let seen = sample_for(&s, Role::View).expect("a copy for a guest");
     assert_eq!(seen.link.v6, Link6 { ipv6: None, ipv6_dad_failed: true, gateway6: None });
+    let none = std::net::Ipv4Addr::UNSPECIFIED;
+    assert_eq!((seen.link.ipv4, seen.link.prefix_len, seen.link.gateway), (Some(none), Some(24), Some(none)));
+    s.link = LinkState::default();
+    let seen = sample_for(&s, Role::View).map_or((None, None), |c| (c.link.ipv4, c.link.gateway));
+    assert_eq!(seen, (None, None), "no address stays no address");
 }
 
 /// Task 0486 r2 (f4, owner decision "strip now"): the `/api/live` feed sends every stored record.
@@ -215,8 +256,16 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
         bssid: Some("02:00:00:00:00:aa".into()),
         ..Default::default()
     };
+    // Task 0540 f10: a speed server on the LAN, by its address.
+    let speed = crate::model::SpeedResult {
+        iface: "wlo1".into(),
+        url: "http://192.0.2.20:8080/10MB.bin".into(),
+        err: Some("connect 192.0.2.20:8080 refused".into()),
+        ..Default::default()
+    };
     let rows: Vec<(&str, Record, Vec<&str>)> = vec![
         ("the DNS server of a sample", Record::Sample(s.clone()), vec!["9.9.9.9"]),
+        ("the server of a speed test", Record::Speed(speed), vec!["192.0.2.20"]),
         ("the network of a station", Record::Wifi(wifi), vec!["planted-ssid", "02:00:00:00:00:aa"]),
         (
             "the networks of a scan",

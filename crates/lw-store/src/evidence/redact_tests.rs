@@ -291,8 +291,8 @@ fn a_kind_with_no_rule_is_copied_as_ts_and_type_only() {
 }
 
 /// Task 0486 (ADR 0018 D5, MAC row): an interface name made from a MAC (`wlx` or `enx` and 12 hex
-/// digits) gets its alias in every `iface` field of a bundle line; `wlan0` and a name that only
-/// looks like hex stay.
+/// digits) gets its alias in every `iface` field and every key of a bundle line (task 0540 f5:
+/// the power save map); `wlan0` and a name that only looks like hex stay.
 #[test]
 fn an_interface_name_made_from_a_mac_gets_an_alias() {
     let env = |rec| crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
@@ -319,6 +319,8 @@ fn an_interface_name_made_from_a_mac_gets_an_alias() {
             })),
             Record::Event(EventKind::PathTrace(PathTrace { iface: iface.into(), ..path_trace(&[]) })),
             Record::Counters(counters),
+            // Task 0540 f5: the path name is a key of the power save map.
+            Record::Host(crate::model::HostSample { wifi_power_save: [(iface.to_string(), true)].into(), ..Default::default() }),
         ]
     };
     for (iface, shown) in [
@@ -334,7 +336,8 @@ fn an_interface_name_made_from_a_mac_gets_an_alias() {
         for e in &envs {
             let (_, v) = r.line(e).unwrap();
             let text = v.to_string();
-            assert!(text.contains(&format!("\"iface\":\"{shown}\"")), "{iface}: {text}");
+            let named = [format!("\"iface\":\"{shown}\""), format!("\"{shown}\":true")];
+            assert!(named.iter().any(|n| text.contains(n)), "{iface}: {text}");
             if shown != iface {
                 assert!(!text.contains(&iface[3..]), "{iface}: the MAC is in the bundle line: {text}");
             }
