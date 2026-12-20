@@ -140,6 +140,11 @@ pub(crate) const RESOLUTION_NOTE_TICK_S: f64 = 1.0;
 /// An evening speed below this part of the overall median is evening congestion.
 /// Engineering estimate.
 pub(crate) const EVENING_SPEED_RATIO: f64 = 0.6;
+/// The evening speed median needs this many evening tests (task 0541): one or two slow tests are
+/// the household's own use or chance, not congestion. Engineering estimate.
+pub(crate) const EVENING_SPEED_MIN_TESTS: usize = 4;
+/// ... on this many local days: one bad evening is no pattern. Engineering estimate.
+pub(crate) const EVENING_SPEED_MIN_DAYS: usize = 3;
 /// Internet RTT during speed tests this far (ms) above idle is bufferbloat. Engineering estimate.
 pub(crate) const BUFFERBLOAT_RTT_RISE_MS: f64 = 100.0;
 /// More access point switches than this in a session point to a booster that pulls the client.

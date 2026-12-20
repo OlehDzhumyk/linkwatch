@@ -37,7 +37,7 @@ new measurements. `start` and `end` are those of the episode. The windows are na
 | Field | Source |
 |---|---|
 | `role`, `duration_s`, `ticks` (bad ticks), `tick_s` | episode |
-| `own` (`OwnTicks`): `scan`, `scan_tail`, `speedtest`, `self_traffic`, `overrun` | bad ticks of the episode with that effect (own traffic includes the merge gap before; `scan_tail` is the tail after our scan; a late tick includes the tick after a long tick) |
+| `own` (`OwnTicks`): `scan`, `scan_tail`, `speedtest`, `self_traffic`, `overrun` | bad ticks of the episode with that effect (own traffic includes the merge gap before; `scan_tail` is the tail after our scan; a late tick includes the tick after a long tick); `speedtest` also counts the ticks of a speed test on another path behind the same default gateway (shared WAN, stage `shared_wan`, task 0541; a path with its own gateway shares nothing) |
 | `own.overrun_ms` | wall time of the late bad ticks: each the monotonic gap (`Envelope.mono_ns`) from the line before it in the same run, at least one tick (not for the tick right after a long bad tick of the same episode: the two gaps already cover the wall span), at most `OVERRUN_TICK_MAX_TICKS` ticks; a step of the wall clock does not move it (task 0350) |
 | `suspend_near` | `SuspendGap` event in `[start − 10 s, end + 10 s]`<!--lim: SUSPEND_WINDOW_S, SUSPEND_WINDOW_S--> |
 | `driver_reset` (`DriverReset { offset_s, cause }`) | first `HostAlert driver_reset` for this iface in `[start − 30 s, end + 15 s]`<!--lim: HOST_NEAR_BEFORE_S, HOST_NEAR_AFTER_S-->: `offset_s` = seconds from `start` (negative = before); `cause` = its cause (`gone` has the exact time: the interface went away; `index_change`, `other`, none for old files; task 0334) |
@@ -106,7 +106,7 @@ are counter-evidence like the router log (section 5).
 | Cause | Signal | Independent | Counts against |
 |---|---|---|---|
 | `router_log` | imported DOCSIS log line ±120 s<!--lim: ROUTER_LOG_WINDOW_S--> | yes | every suspect |
-| `router_reboot` | router uptime went back (UPnP/SNMP), boot time ±60 s<!--lim: ROUTER_REBOOT_WINDOW_S--> | yes | every suspect |
+| `router_reboot` | the WAN uptime went back (UPnP `NewUptime` is the uptime of the WAN connection: a **WAN reconnect**, not a router reboot; task 0541), reset time ±60 s<!--lim: ROUTER_REBOOT_WINDOW_S--> | yes; alone it gives `medium`, not `high` | every suspect |
 | `router_wan_down` | router reports WAN/PHY down ±30 s<!--lim: ROUTER_WAN_DOWN_WINDOW_S--> | yes | every suspect |
 | `ap_disconnect` | AP deauth or association timeout ±15 s<!--lim: AP_DISCONNECT_WINDOW_S--> | yes | `scan`, `power_save`, `self_traffic` |
 | `channel_switch` | `ChannelChange` on this iface (−15 s … +5 s)<!--lim: CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S--> | yes, with an exact time; a change that only a poll saw is only a hint (last in the list) | `scan`, `power_save`, `self_traffic` |
@@ -251,7 +251,8 @@ Rows marked **E2E** are also tested through `Analyzer` with samples and events: 
 `tests/host_and_router.rs` (`own_activity_and_the_scan_tail_make_observer_incidents`,
 `dual_path_drop_during_own_speed_test_is_load_incident`,
 `throttling_driver_reset_and_corroborated_outage_attribution`; these three check the incident
-counts and origin, not the grade).
+counts and origin, not the grade). A15b: `a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway`
+there.
 
 | # | Situation | Expected | Why |
 |---|---|---|---|
@@ -270,12 +271,14 @@ counts and origin, not the grade).
 | A13 | Wi-Fi out 2 s, power-save on, Ethernet ok | `observer_likely` | 1–2 missed beacons; weak |
 | A14 | Wi-Fi out 8 s, own speed test on 7 ticks, Ethernet ok | `observer_confirmed` (**E2E**) | short, uncorroborated |
 | A15 | Both out 6 s during own speed test | `host_and_network` → load incident, origin `network` (**E2E**) | the WAN gives up under load |
+| A15b | Speed test on one path, both paths behind one gateway out 6 s | load incident on both; only the other path out: own load (as A14); the other path behind its own gateway: `network` | the test loads the shared WAN (task 0541; task 0354 yields to A15) |
 | A16 | Wi-Fi out 30 s, nothing on the host, single path | `network`, confidence low | nothing contradicts, nothing confirms |
 | A17 | Wi-Fi out 12 s, scan on 3 ticks, AP sent deauth | `host_and_network`, high, host 5 s | the AP acted; a long off-channel scan can still have provoked it |
 | A18 | Wi-Fi out 20 s, low memory near, Ethernet ok | `host_and_network`, host 15 s, network 5 s | weak suspects explain at most 15 s<!--lim: LOW_MEMORY_MAX_S--> and never confirm |
 | A19 | Wi-Fi out 4 s, throttling near, Ethernet ok | `observer_likely` | a weak suspect covers it all, nothing contradicts |
 | A20 | Both paths out 6 s (gateway answers, internet does not), throttling near | `network_despite_host`, high (**E2E**) | a weak hint does not outweigh two failing paths |
-| A21 | Both paths `lan_down` 90 s, router uptime reset inside | `network`, high, cause `router_reboot` (**E2E**) | the router itself restarted |
+| A21 | Both paths `lan_down` 90 s, WAN uptime reset inside | `network`, high, cause `router_reboot` (**E2E**) | both paths failed; the text names a WAN reconnect (task 0541) |
+| A21b | Wi-Fi out 30 s (`lan_down` or `wan_down`), WAN uptime reset inside, Ethernet ok | `network`, medium, text "WAN reconnected" (`a_wan_uptime_reset_is_not_a_router_reboot`) | a WAN reset alone is not a router reboot |
 | A22 | Wi-Fi out 6 s, `ChannelChange` 5180 → 5500 at +1 s, Ethernet ok | `network`, high, cause `channel_switch` (**E2E**) | DFS / AP channel move |
 | A23 | Wi-Fi out 3 s, `Roam` at the start, Ethernet ok | `network`, medium, cause `roam` | roaming gap; the client chose it, so it is only a hint |
 | A24 | Wi-Fi out 3 s, `Roam` and own scan on 2 ticks, Ethernet ok | `observer_confirmed` | the scan explains 4 s; a roam does not contradict it |

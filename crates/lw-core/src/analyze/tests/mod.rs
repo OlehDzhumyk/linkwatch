@@ -286,5 +286,6 @@ mod not_measured;
 mod one_path_evidence;
 mod one_path_rows;
 mod open_outage;
+mod speed_tests;
 mod time_zone;
 mod trust_masking_episodes;

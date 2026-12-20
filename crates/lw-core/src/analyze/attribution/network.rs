@@ -73,9 +73,12 @@ pub(super) fn collect(f: &IncidentFacts, evidence: &mut Vec<Evidence>) -> Networ
     let router_side = router_hit || f.router_reboot_near || f.router_wan_down_near;
     let ap_side = wifi && (f.ap_disconnect || f.channel_switch_near);
     let cable_side = !wifi && f.carrier_loss_near;
-    let confidence = if !f.other_failed.is_empty() || router_side || ap_side || cable_side {
+    // A WAN uptime reset is a reconnect of the WAN, not a reboot of the router (task 0541): it
+    // still contradicts host suspects, but alone it gives Medium, not High.
+    let router_acted = router_hit || f.router_wan_down_near;
+    let confidence = if !f.other_failed.is_empty() || router_acted || ap_side || cable_side {
         Confidence::High
-    } else if f.comparable_paths > 0 {
+    } else if f.comparable_paths > 0 || f.router_reboot_near {
         Confidence::Medium
     } else {
         Confidence::Low
@@ -85,7 +88,10 @@ pub(super) fn collect(f: &IncidentFacts, evidence: &mut Vec<Evidence>) -> Networ
 
 fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<NetworkCause>, evidence: &mut Vec<Evidence>) {
     if f.router_reboot_near {
-        let m = crate::msg!("a_router_reboot", "The router rebooted at this time (its uptime went back).");
+        // `NewUptime` of UPnP is the uptime of the WAN connection (task 0541). The code and the
+        // cause key stay for old reports and the UI.
+        let m =
+            crate::msg!("a_router_reboot", "The router's internet connection (WAN) reconnected at this time (its WAN uptime went back).");
         hint(causes, evidence, NetworkCause::RouterReboot, m);
     }
     if f.router_wan_down_near {

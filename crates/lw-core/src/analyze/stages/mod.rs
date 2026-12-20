@@ -26,6 +26,7 @@ pub(super) mod iface_report;
 pub(super) mod incidents;
 pub(super) mod masking;
 pub(super) mod observer;
+pub(super) mod shared_wan;
 pub(super) mod summary;
 pub(super) mod telemetry;
 pub(super) mod windows;
