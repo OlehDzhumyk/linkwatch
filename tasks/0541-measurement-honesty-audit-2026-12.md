@@ -1,11 +1,11 @@
 ---
 id: 0541
 title: Measurement honesty: "not measured" is not "failed"; own speed-test load; one-sample findings
-status: todo
+status: doing
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/task-0541
 ---
 
 ## Why
@@ -26,3 +26,25 @@ missing or the cause is own load. Reports go to the landlord and the ISP. Eviden
 ## How to check
 
 Full CI on the CI host. Local Docker `scripts/verify-changed.sh` (verdict rule change).
+
+## Hard cases (state table, written before the code)
+
+| Case | Expected after this task |
+|---|---|
+| Speed test on wlo1, eth0 and wlo1 drop, same gateway | one load incident, 0 network |
+| Speed test on eth0, wlo1 drops with eth0, same gateway | one load incident, 0 network |
+| Speed test on wlo1, only eth0 drops 6 s, same gateway | own load (observer, A14), not network |
+| Speed test on a path with its own WAN (other gateway) | the other path keeps a network incident |
+| Link down on one path, other path fine | `net.of = 0`; no `net_fail` on live and disk minutes |
+| NTP source seen, tracking unreadable | `clock_synced: None` (unknown) |
+| NTP readable and unsynced | `clock_synced: Some(false)` |
+| Power save never read | no `PowerSaveOff` ruled-out item |
+| Power save read and on | no `PowerSaveOff` (as before) |
+| Survey RX/TX counters absent | `rx_pct`/`tx_pct` `None`; no RX median |
+| Survey RX/TX counters 0 | 0 % (a measured value) |
+| `gw6` absent, IPv6 internet timeout | `state6 = WanDown`, not `LanDown` |
+| WAN uptime 86400 to 0, gateway lost too | "WAN reconnected", medium, not "router rebooted" |
+| WAN uptime 86400 to 0, no gateway loss | "WAN reconnected" hint, never "router rebooted" |
+| 7 daily tests plus 1 low evening test | no evening speed finding |
+| 3 evening tests (below 4) | no evening speed finding |
+| Failed speed test (`err`) with `mbps` | not in the median |
