@@ -5,7 +5,7 @@
 use super::*;
 
 #[path = "../../../lw-run/src/log/capture.rs"]
-mod capture;
+pub(super) mod capture;
 
 /// Hard cases: a point with `_` and `-`; the path of a session directory.
 #[test]
@@ -27,11 +27,11 @@ fn an_unreadable_index_line_has_the_session_time_stamp_and_no_point() {
     }
 }
 
-const SESSION: &str = "20261201T101010Z_kitchen-wifi-2";
+pub(super) const SESSION: &str = "20261201T101010Z_kitchen-wifi-2";
 const STAMP: &str = "20261201T101010Z-2";
 
 /// One visible line holds `message` and the stamp; no visible line holds the point or the data dir.
-fn assert_stamp_only(lines: &capture::Lines, data_dir: &Path, message: &str) {
+pub(super) fn assert_stamp_only(lines: &capture::Lines, data_dir: &Path, message: &str) {
     let shown = lines.visible();
     let named: Vec<_> = shown.iter().filter(|l| l.contains(message)).collect();
     assert_eq!(named.len(), 1, "{message}: {shown:?}");
