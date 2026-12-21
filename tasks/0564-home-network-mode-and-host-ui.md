@@ -14,11 +14,24 @@ Owner 2026-12-20: in a home network (not a public one) the UI must not ask for c
 
 ## Done when
 
-- [ ] A mockup (Opus) shows the home mode: how a network becomes "home", what then needs no confirmation, what still needs one, how to leave the mode.
-- [ ] The mockup shows the UI on the host and the approval of a new device there.
-- [ ] The mockup names what changes against ADR 0014 (token, listen on the home network) and ADR 0016 (pairing).
-- [ ] The owner approves the mockup. Only then: a spec and code tasks.
+- [x] A mockup (Opus) shows the home mode: how a network becomes "home", what then needs no confirmation, what still needs one, how to leave the mode.
+- [x] The mockup shows the UI on the host and the approval of a new device there.
+- [x] The mockup names what changes against ADR 0014 (token, listen on the home network) and ADR 0016 (pairing).
+- [x] The owner approves the mockup. Only then: a spec and code tasks.
 
 ## How to check
 
 The owner reviews the mockup. No code in this task.
+
+## Owner decisions (2026-12-21)
+
+The owner approved the mockup. Mockup and notes: `.git/handover/mockup-0564/` in the main checkout.
+
+1. A new device at home gets in once, with a code. "Home" never gives access.
+2. The host UI is opened with a one-time link from `sudo linkwatch web open` (new command).
+3. A full-access device gets its own key, which can be revoked alone. This needs a new ADR.
+4. When the host is not at home, the ordinary rules apply.
+
+Also accepted: full access is given only on the host; a phone can approve view access only (both modes; changes ADR 0016).
+
+Next: a spec with the ADR and the split into code tasks. The owner approves the spec before code.
