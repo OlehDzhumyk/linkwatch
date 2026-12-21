@@ -4,9 +4,10 @@
 //! `systemctl` or another program: it prints the command to run.
 
 use lw_config::Config;
-use lw_config::evidence::{DROPIN, DROPIN_PATH, RESTART_LINE, RuntimeFile, SetBy, Sources, effective_level};
+use lw_config::evidence::{DROPIN, DROPIN_PATH, RESTART_LINE, RUNTIME_FILE, RuntimeFile, SetBy, Sources, effective_level};
 use lw_model::EvidenceLevel;
 use lw_run::level_task;
+use lw_store::session_id::WHICH_DATA_DIR;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -114,22 +115,25 @@ fn local(t: chrono::DateTime<chrono::Utc>) -> String {
     t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()
 }
 
+/// The error text of a runtime file that was not written or removed. It never holds the data dir
+/// path.
+fn runtime_failure(e: std::io::Error) -> String {
+    let text = match e.kind() {
+        std::io::ErrorKind::PermissionDenied => "cannot write in the data dir: run with sudo, or as the user linkwatch".to_owned(),
+        _ => format!("cannot write {RUNTIME_FILE} in the data dir: {e}"),
+    };
+    format!("{text} ({WHICH_DATA_DIR})")
+}
+
 /// `linkwatch level deep --hours N` and `--off`: the runtime file; the run reads it within 10 s.
 fn deep(data_dir: &Path, o: &Opts, now: chrono::DateTime<chrono::Utc>, out: &mut dyn Write) -> Result<(), String> {
-    let denied = |e: std::io::Error| {
-        if e.kind() == std::io::ErrorKind::PermissionDenied {
-            format!("cannot write in {}: run with sudo, or as the user linkwatch", data_dir.display())
-        } else {
-            format!("cannot write {}: {e}", level_task::runtime_path(data_dir).display())
-        }
-    };
     if o.off {
-        let removed = level_task::remove_runtime(data_dir).map_err(denied)?;
+        let removed = level_task::remove_runtime(data_dir).map_err(runtime_failure)?;
         say(out, if removed { "deep ends; the configured level returns within 10 s" } else { "deep is not set" });
         return Ok(());
     }
     let f = RuntimeFile::deep(o.hours, SetBy::Cli, now)?;
-    level_task::write_runtime(data_dir, &f).map_err(denied)?;
+    level_task::write_runtime(data_dir, &f).map_err(runtime_failure)?;
     say(out, &format!("deep until {}; the service uses it within 10 s, no restart", local(f.until)));
     Ok(())
 }
@@ -333,6 +337,28 @@ mod tests {
         assert!(!ok && err.contains(KEY), "{err}");
         assert_eq!(std::fs::read_to_string(&h.config).unwrap(), "evidence.level = \"basic\"\n");
         assert!(!h.dropin.exists());
+    }
+
+    /// Task 0578: an error of `deep` and `--off` names the setting of the data dir, never its
+    /// path. A data dir that is a file fails also for root.
+    #[test]
+    fn no_error_of_deep_shows_the_data_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("private-data");
+        std::fs::write(&file, "").unwrap();
+        let h = host(dir.path(), false);
+        for data_dir in [file, PathBuf::from("private-relative")] {
+            let cfg = Config { data_dir, ..Config::default() };
+            // A missing dir makes `--off` a success ("deep is not set"): only the write fails.
+            let offs: &[bool] = if cfg.data_dir.is_absolute() { &[false, true] } else { &[false] };
+            for &off in offs {
+                let (ok, _, err) = go(&cfg, &h, Some(LevelArg::Deep), 2, off);
+                assert!(!ok && err.contains(WHICH_DATA_DIR), "{err}");
+                assert!(!err.contains(&cfg.data_dir.display().to_string()), "{err}");
+            }
+        }
+        let denied = runtime_failure(std::io::ErrorKind::PermissionDenied.into());
+        assert!(denied.contains("run with sudo") && denied.contains(WHICH_DATA_DIR), "{denied}");
     }
 
     /// `deep --hours N` writes the runtime file; 0 and 73 are refused, not cut; `--off` removes it.

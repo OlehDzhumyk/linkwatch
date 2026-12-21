@@ -5,6 +5,7 @@
 
 use lw_model::{MarkRefusal, check_mark_input, mark_limits};
 use lw_run::mark_intake::{web_request, write_request};
+use lw_store::session_id::WHICH_DATA_DIR;
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -43,19 +44,20 @@ pub(crate) fn run(data_dir: &Path, o: Opts, now: chrono::DateTime<chrono::Utc>, 
             true
         }
         Err(e) => {
-            let _ = writeln!(err, "error: {}", failure_text(&e, data_dir));
+            let _ = writeln!(err, "error: {}", failure_text(&e));
             false
         }
     }
 }
 
-/// The error text of a request file that was not written.
-fn failure_text(e: &io::Error, data_dir: &Path) -> String {
-    match e.kind() {
-        io::ErrorKind::NotFound => format!("linkwatch has not run yet with this data dir ({})", data_dir.display()),
+/// The error text of a request file that was not written. It never holds the data dir path.
+fn failure_text(e: &io::Error) -> String {
+    let text = match e.kind() {
+        io::ErrorKind::NotFound => "linkwatch has not run yet with this data dir".to_owned(),
         io::ErrorKind::PermissionDenied => "no write access to the mark folder: run with sudo, or as user linkwatch".to_owned(),
         _ => format!("cannot write the mark: {e}"),
-    }
+    };
+    format!("{text} ({WHICH_DATA_DIR})")
 }
 
 #[cfg(test)]
@@ -83,9 +85,29 @@ mod tests {
     fn the_advice_for_no_write_access_names_only_ways_that_can_write() {
         use lw_run::mark_intake::limits::DIR_MODE;
         assert_eq!(DIR_MODE & 0o020, 0, "the group of the mark folder has no write access");
-        let text = failure_text(&io::Error::from(io::ErrorKind::PermissionDenied), Path::new("/data"));
+        let text = failure_text(&io::Error::from(io::ErrorKind::PermissionDenied));
         assert!(text.contains("run with sudo, or as user linkwatch"), "{text}");
         assert!(!text.contains("group"), "{text}");
+    }
+
+    /// Task 0578: each error names the setting of the data dir, never its path. The data dirs:
+    /// missing, missing and relative, and one where the mark folder is a file.
+    #[test]
+    fn no_error_shows_the_data_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let missing = tmp.path().join("private-data");
+        let broken = tmp.path().join("broken");
+        std::fs::create_dir_all(broken.join("marks")).unwrap();
+        std::fs::write(lw_run::mark_intake::in_dir(&broken), "").unwrap();
+        for data in [missing.as_path(), Path::new("private-relative"), broken.as_path()] {
+            let (ok, _, err) = go(data, None, 0);
+            assert!(!ok && err.contains(WHICH_DATA_DIR), "{err}");
+            assert!(!err.contains(data.to_str().unwrap()), "{err}");
+        }
+        for kind in [io::ErrorKind::NotFound, io::ErrorKind::PermissionDenied, io::ErrorKind::StorageFull] {
+            let text = failure_text(&io::Error::from(kind));
+            assert!(text.contains(WHICH_DATA_DIR), "{text}");
+        }
     }
 
     #[test]
