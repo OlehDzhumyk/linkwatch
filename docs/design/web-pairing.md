@@ -4,7 +4,7 @@ Status: step 2 done (full access by code and QR; ADR 0016, with its changes to �
 done (guest view access, §8, §9; ADR 0017 has the role table by route group). Depends on 0440 (token file, `web token --qr`).
 Builds on [web-token.md](web-token.md) and [access-model.md](access-model.md); this spec
 replaces access-model.md §5 (one-time link) for 1.0 and changes §3 for view credentials (§9).
-Next: [home-mode.md](home-mode.md) (task 0564, ADR 0021 proposed) changes §3, §8 and §9 here.
+Next: [home-mode.md](home-mode.md) (task 0564, ADR 0021) changes §3, §8 and §9 here.
 
 ## 1. Goal and owner rules
 

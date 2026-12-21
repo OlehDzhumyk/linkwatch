@@ -1,14 +1,15 @@
 # Home mode and the UI on the host (task 0564)
 
-Status: spec, waits for the owner's yes. The mockup and decisions 1A 2A 3A 4A are approved
-(2026-12-21, [task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
+decision 1; the detailed rules E1-E7 and the rights over keys were written after the approval. No code yet. Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
 
 ## 1. Result in short
 
-**"Home" removes repeated questions. It never gives access.** Access always needs a key.
+**"Home" removes repeated questions. By default it never gives access: access needs a key.** The one exception
+is a separate choice of the owner: full access for everyone on the home network (§6). It is off by default.
 
 1. Each browser gets its own key: `host`, `full` or `view`. Each key can be revoked alone.
 2. The browser on the measuring computer signs in with a one-time link from `sudo linkwatch web open`.
@@ -31,22 +32,26 @@ All addresses, MACs and names below are placeholders.
 ## 3. Rights
 
 `Role` stays `Owner`, `View`, `Anonymous` (ADR 0017), so guest masking does not change. `host`,
-`full` and Bearer give `Owner`. A second request extension, `Caller { host: bool, key: Option<hash> }`,
-holds the host request and the key.
+`full` and Bearer give `Owner`. A second request extension, `Caller { host: bool, key: Option<hash>, by }`,
+holds the host request, the key and the way in (`key`, `old_cookie`, `bearer`, `everyone`).
 
-| Action | Host request | `full` key, old cookie (§4), or Bearer from another address | `view` key |
-|---|---|---|---|
-| Read the UI; control the measurement | yes; yes | yes; yes | yes, masked; no |
-| Approve `full` | yes | 403 | 403 |
-| Approve `view` | yes | yes; not while "away" (§6, question 1) | 403 |
-| Reject a waiting device | yes | yes | 403 |
-| Revoke a key | any | `view` keys and its own | 403 |
-| Revoke all keys but `host`; end old sign-ins (§4) | yes | 403 | 403 |
-| Home mode on; confirm a new router; decline the offer | yes | 403 | 403 |
-| Home mode off | yes | yes | 403 |
+| Action | Host request | `full` key, old cookie (§4), or Bearer from another address | `view` key | No key, "everyone" on (§6, E1-E7) |
+|---|---|---|---|---|
+| Read the UI; control the measurement | yes; yes | yes; yes | yes, masked; no | yes; yes |
+| Approve `full` | yes | 403 | 403 | 403 |
+| Approve `view` | yes | yes; not while "away" (§6, decision 1) | 403 | 403 |
+| See waiting devices and keys; reject a waiting device | yes | yes | 403 | 403 |
+| Revoke a key | any | `view` keys and its own | 403 | none, 403 |
+| Revoke all keys but `host`; end old sign-ins (§4) | yes | 403 | 403 | 403 |
+| Home mode on; confirm a new router; decline the offer; "everyone" on | yes | 403 | 403 | 403 |
+| Home mode off; "everyone" off | yes | yes | 403 | yes |
 
-- No key (`Anonymous`): every row is refused, also with `[web] view = "open"`. That setting lets a GET
-  without a key through the guard, so each new GET handler (`/api/home`, `/api/pair`, `/api/credentials`)
+- **"Everyone" gives no right over keys.** A device without a key has no name, so an approval would have no
+  `approved_by`: the new key would stay after the choice ends, and no revoke would find it. It also needs no
+  approval: each device on that network is in already. It gives `Owner` with `by = everyone`,
+  so the handlers of keys and pairing look at `by`, not only at the role.
+- No key, and "everyone" does not apply (`Anonymous`): every row is refused. `[web] view = "open"` allows
+  only the masked read. It lets a GET without a key through the guard, so each new GET handler (`/api/home`, `/api/pair`, `/api/credentials`)
   refuses `Anonymous` itself with 401, as `credentials_list` does today.
 - The revoke rows hold in the service: `POST /api/credentials/revoke` answers 403 with the reason, and
   removes nothing. Its body is one of `{"name": "..."}`, `{"all": true}` and `{"old_sign_ins": true}`.
@@ -133,7 +138,7 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
    link twice). From another peer: 403, and the link stays.
 
 - The command starts no browser: the address would be in the process list, which other users can read.
-- **`127.0.0.1`, not `localhost`** (question 3). A browser can try `[::1]` first for `localhost`. The
+- **`127.0.0.1`, not `localhost`** (§10, decision 3). A browser can try `[::1]` first for `localhost`. The
   service listens on IPv4 only (ADR 0014), so another local user can hold `[::1]:8080` and
   receive the code or the key. The cookie belongs to the name in the link. The sign-in page at
   `localhost` therefore links to the `127.0.0.1` address. No redirect: a proxy can send `Host: localhost`.
@@ -158,7 +163,7 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
 ## 6. Home mode
 
 **Record** `<data_dir>/web-home.toml` (0600, atomic, service only): `version = 1`, `enabled`,
-`gateway_mac`, `ssids` (at most 4), `confirmed` (date), `declined` (SHA-256 of SSID and MAC, at most 16).
+`gateway_mac`, `ssids` (at most 4), `confirmed` (date), `everyone_for` (below), `declined` (SHA-256 of SSID and MAC, at most 16).
 One home for one host. A bad file means "off", one warning, a `check` WARN.
 
 **Rule for one path.** Pure function in `lw-core`, `home_network.rs`. `same_target` stays as it is: it
@@ -180,7 +185,7 @@ BSSID = not known. The first scan is 30 s after the start, the next ones each `s
 default), and there is none with `scan_s = 0`. "Not known" stays `home` in H4: else each start and each
 move to another access point would end home mode for up to 30 min. So a copy without a password can count
 as home until the next scan, or always with `scan_s = 0`. It gains nothing but the rows of "What `home`
-changes", for a key that already exists. To set up is stricter: "not known" is refused.
+changes", for a key that already exists. "Everyone" does not use this rule (E3). To set up is stricter: "not known" is refused.
 
 `unknown` gives no home rights and no badge. A router restart gives it for a short time.
 
@@ -194,13 +199,13 @@ changes", for a key that already exists. To set up is stricter: "not known" is r
 4. Else (VPN, container bridge, IPv6): `away`; with home mode off: `off`.
 
 Limit: Linux can accept a packet for the cable address on the Wi-Fi interface. If a guest Wi-Fi has the
-same subnet, its client can then count as home. It gains a renewal of its own key, no access.
+same subnet, its client can then count as home. It gains a renewal of its own key, no access (E5 closes this case for "everyone").
 The same holds for clients of a proxy on another LAN device: the service sees only the address of the proxy.
 
 **Observation.** `security_loop` reads the gateway MAC, subnet and SSID of each path every 5 s. It also
 writes them, with the own address and the read time, to a new `Live` field with `#[serde(skip)]`.
 
-**What `home` changes.** Nothing else.
+**What `home` changes** without the choice "everyone". Nothing else.
 
 | | Mode `off` | `home` | `away`, `router_changed`, `unknown` |
 |---|---|---|---|
@@ -208,6 +213,41 @@ writes them, with the own address and the read time, to a new `Live` field with 
 | New measurement | dialog | 5 s with "Cancel" | dialog |
 | View approval on a phone | yes | yes | no, host only |
 | Host page | offer to set up | card "on" | card "not home", or "is this your new router?" |
+
+**Full access for everyone** (owner 2026-12-21, changes decision 1). A second choice on the host, off by
+default. With it, every device on the home network has full access without a code. Without it, home mode
+works as in the mockup.
+
+It is the field `everyone_for = "<owner fingerprint>"` in the record (the form of `owner` in §4). Absent, or
+another owner token = off. Home mode off, "Yes, my new router", "Revoke all" and `web token --new` end it,
+and it never comes back alone.
+
+Here the home rule gives access. So the rule is stricter than H1-H8, and each unknown fact means "no":
+
+| # | A request without a valid `host` or `full` key gets the "everyone" column of §3 only if |
+|---|---|
+| E1 | the choice is on, and the service has a token (not `Access::Open` or `Locked`) |
+| E2 | request rule 3 applies and gives `home`. So: no host peer, no proxy on the host, no VPN, no bridge, no IPv6 |
+| E3 | Wi-Fi only: the kernel scan cache, read in the same 5 s pass as SSID and MAC, has the joined BSSID with a known password security (`WPA`, `WPA2`, `WPA3` labels; not an RSN element without an AKM that the reader knows). **Not known = no** |
+| E4 | the peer is not the router address: a router that hides its VPN or guest clients behind its own address shows this one |
+| E5 | no other interface of the host, measured or not, has an overlapping IPv4 subnet, except paths that are `home` too. This closes the limit of the request rule above |
+| E6 | `Host` is present and `host_allowed` accepts it; no `Forwarded`, `X-Forwarded-For`, `X-Real-IP` or `Via` header (a proxy on another device) |
+| E7 | a request that is not GET or HEAD has an `Origin` equal to `Host`, and JSON where it is an API |
+
+- **Old scan.** `last_scan` (up to 30 min old, none with `scan_s = 0`) does not count for E3. The pass reads
+  the cache of the kernel and starts no scan, so it puts no load on the air. It runs only while the choice is on.
+  Task 0576 checks first that the cache has the joined access point right after a join.
+- **Cable.** There is no security type. The router MAC alone decides (H3).
+- A device with a `view` key, or with an ended or revoked one, gets full access too: it could delete its
+  cookie. It gets no key and no cookie, so nothing stays when the choice ends.
+- A valid `full` key stays a `full` key, with its own rights and renewal.
+- The next request after the end of the choice gets the sign-in page. An open live stream ends within 1 s.
+  A change of the network counts after 15 s at most (H2).
+- The browser on the host still needs its link: other local users have the same address.
+
+**The UI shows it.** While the choice is on, the badge of every page says "Home · open to all", also on a
+device without a key. The card says since when and has "Turn off". The access page says that a revoked device
+still gets in on this network. `web home` and `linkwatch check` say it too.
 
 **Set up.** The host page shows the networks that the service sees now. The confirmation sends back a
 hash of what the page showed; if the network changed meanwhile, the answer is 409 and the page
@@ -217,22 +257,25 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
 
 **API.** `GET /api/home` gives `{state}` to `View`; SSID, router address and MAC only to `Owner`; 401 to
 `Anonymous`. No other answer tells `Anonymous` the state: `GET /api/control` names "dialog or undo" to `Owner` only. `POST /api/home`
-`{"on": true, "seen": "<hash>"}`, `{"on": false}` or `{"decline": true}`.
+`{"on": true, "seen": "<hash>"}`, `{"on": false}`, `{"decline": true}`, `{"everyone": true, "seen": "<hash>"}` or `{"everyone": false}`.
+The answer also says how this browser got in (`host`, `full`, `view`, `everyone`).
 
 ## 7. Threats of the access rules
 
 | Attacker | What stops them | What stays |
 |---|---|---|
-| **LAN peer** (guest, neighbour, hacked device) without a key | Sees the sign-in page only. Home gives no access. A request needs 4 characters from its own screen, typed by the approver | Fills the 8 waiting places for minutes (known, web-pairing.md §4). Reads a key from plain HTTP traffic if it sees the traffic. A copied `full` key works until it is revoked, at home without an end date. It cannot make a `full` key; view keys that it approved go with it |
-| **Copied SSID and router MAC** | No key, no access. A copy without a password is not home after a scan shows it (H7). A copy of the SSID alone gives `router_changed` | The badge shows "Home". A phone that opens linkwatch there gives its key to the copy. The host key never leaves the host |
+| **LAN peer** (guest, neighbour, hacked device) without a key | Sees the sign-in page only. Home gives no access without the choice "everyone". A request needs 4 characters from its own screen, typed by the approver | Fills the 8 waiting places for minutes (known, web-pairing.md §4). Reads a key from plain HTTP traffic if it sees the traffic. A copied `full` key works until it is revoked, at home without an end date. It cannot make a `full` key; view keys that it approved go with it. **With "everyone" on, each device on the network has full access**, a hacked camera or a visitor too. It reads all data and controls the measurement; it gets no key and no right over keys |
+| **Copied SSID and router MAC** | No key, no access. A copy without a password is not home after a scan shows it (H7). A copy of the SSID alone gives `router_changed` | The badge shows "Home". A phone that opens linkwatch there gives its key to the copy. The host key never leaves the host. **With "everyone" on**, a copy gives full access to each device on it, but only if the host joins it: on Wi-Fi the copy must also know the password (E3 refuses a copy without one); on a cable the copied MAC is enough |
 | **Local non-root user on the host** | Loopback is not a credential. The owner token is 0640 `root:linkwatch`, the key file 0600. The link needs sudo and is not in a process list. Task 0575: the commands send the owner token only if the service user owns the listening socket, and else send nothing | **Until 0575**: can hold port 8080 while the service is stopped, answer the public marker (`/signin.css`) and get the owner token from a command; `web approve` has this gap today. The method of 0575 is not tested. **After 0575**: can still hold the port and get the key that a browser sends, and a person who types the owner token into its page gives it away. After a suspicion: `web token --new`. Can run a web page on another port of `127.0.0.1`: cookies ignore ports, so a visit there gives it the host key. A user in group `linkwatch` can read the owner token, as today |
-| **Proxy on localhost** (reverse proxy, `tailscale serve`, port forward) | Its clients look like a host peer but have no `host` key and no owner token: no full approval, no link. Not home, also when the proxy forwards to the LAN address (§6, rule 2). Never blocked | The clients share limits (known). A person who sends the owner token, or a copied `host` key, through the proxy has host rights |
-| **Lost phone** | Revoke its key; view keys that it approved go too. Not used at home for 90 days: ends alone. It never holds the owner token after §4 | Until the revoke it controls the measurement and approves view access. It can turn home mode off. It cannot revoke other `full` keys |
-| **CSRF** | A POST with a cookie needs `Origin` = `Host` with the port, and JSON where it is an API. `SameSite=Lax`. Pages cannot be framed. `/open` needs a code that only root gets | Another port of the same host name is "same site" for a browser: only the `Origin` rule stops it, so it needs its own test |
+| **Proxy on localhost** (reverse proxy, `tailscale serve`, port forward) | Its clients look like a host peer but have no `host` key and no owner token: no full approval, no link. Not home, also when the proxy forwards to the LAN address (§6, rule 2), and never "everyone" (E2). Never blocked | The clients share limits (known). A person who sends the owner token, or a copied `host` key, through the proxy has host rights |
+| **Proxy or VPN on another LAN device** | E4 and E6 refuse the router address and the usual proxy headers | A proxy that sends no such header and an address as `Host`, or a VPN box that hides its clients behind its own address, looks like a LAN device. **With "everyone" on, its clients have full access from anywhere** |
+| **Lost phone** | Revoke its key; view keys that it approved go too. Not used at home for 90 days: ends alone. It never holds the owner token after §4 | Until the revoke it controls the measurement and approves view access. It can turn home mode off. It cannot revoke other `full` keys. **With "everyone" on, a revoke does not keep it out of the home network**: change the Wi-Fi password or turn the choice off |
+| **CSRF** | A POST with a cookie needs `Origin` = `Host` with the port, and JSON where it is an API. `SameSite=Lax`. Pages cannot be framed. `/open` needs a code that only root gets | Another port of the same host name is "same site" for a browser: only the `Origin` rule stops it, so it needs its own test. **With "everyone" on there is no cookie, so `SameSite` protects nothing**: E7 alone stops a POST. A page on the internet can still cause GET requests; it cannot read the answers, but they cost work on the host |
+| **DNS rebinding** (a web page whose domain changes to the address of the host) | Today: a page under a foreign domain has no cookie. The guard checks `Host` only without a token and for a read with `view = "open"`; a request with a key has no `Host` check. `same_origin` does not help: the foreign domain is in `Origin` and in `Host`. A missing `Host` passes. **With "everyone" on, E6 is the only defence**: `Host` must be present and pass `host_allowed` for every method | `host_allowed` takes each IPv4 address, `localhost`, each name without a dot and `.local`, `.lan`, `.home.arpa`, `.internal`. Who controls such a name in the home network (router, local name service) can do it; a device there has full access anyway |
 
 ## 8. Answers to "Not decided" of the mockup
 
-1. **Move of old browsers**: §4 "Old cookies". Silent, in one page load, 90 days at most (question 2).
+1. **Move of old browsers**: §4 "Old cookies". Silent, in one page load, 90 days at most (§10, decision 2).
 2. **Start from the app menu**: not a system password dialog now. A dialog needs a polkit action, a
    privileged helper and a way to give the link to the browser outside the process list. Proposal:
    a menu entry that opens `http://127.0.0.1:8080/` without rights. A signed-in browser just opens; a new
@@ -244,9 +287,9 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
    because it only looks for the RSN element. Task 0570 adds the label `OWE`. `Open`, `OWE`, `WEP` and
    "not known" cannot become home, each with its own text.
 3. **Commands without a screen**: `sudo linkwatch web home` (state), `web home on` (shows the network,
-   asks for `yes`; `--yes`), `web home off`. A new router uses `web home on` too: it names the change first.
+   asks for `yes`; `--yes`), `web home off`, `web home everyone on|off`. A new router uses `web home on` too: it names the change first.
    `web devices` lists all keys; `web guests` stays as another name. `web revoke <name>` takes every
-   kind. **`web revoke --all` changes**: today it ends guests, then every key but `host`.
+   kind. **`web revoke --all` changes**: today it ends guests, then every key but `host`, and the choice "everyone".
 4. **Place of the home record**: §6. It is outside the session folders, and the support pack reads only
    those (test G10 covers `web-guests.toml` today; the same test gets `web-home.toml`). SSID and MAC go
    to no log line.
@@ -267,7 +310,7 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
 7. **The undo runs in the service.** `POST /api/control/session` with `"undo": true` makes one pending
    switch. A closed tab or a sleeping phone does not stop it: the text said "starts in 5 s", so it starts.
    Every owner browser sees it in `GET /api/control` and can cancel it. When the 5 s end, the service checks
-   that the key is still valid. A service restart drops it. If the server does not see `home`, it
+   that the key is still valid (without a key: that the choice and the path still hold). A service restart drops it. If the server does not see `home`, it
    answers 409 and the page shows the dialog.
 8. **Texts**: the term is "measuring computer" / "вимірювальний комп'ютер" in all texts of access and
    home mode. Other UI texts keep "вимірювальний пристрій" (a change there is not part of 0564).
@@ -283,6 +326,11 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
    | offer | Is this your home network? | Це ваша домашня мережа? |
    | offer text | At home linkwatch does not ask again for devices that you already let in. | Удома linkwatch не перепитуватиме пристрої, які ви вже впустили. |
    | confirm | Make this network your home? New devices still ask once. | Зробити цю мережу домашньою? Нові пристрої все одно просять доступ один раз. |
+   | everyone | Full access for everyone on this network | Повний доступ усім у цій мережі |
+   | everyone hint | No codes. For a network where only you are, or when you do not mind who controls linkwatch there. | Коди не потрібні. Для мережі, де тільки ви, або коли вам байдуже, хто в ній керує linkwatch. |
+   | everyone off | Only devices that you let in | Лише пристрої, які ви впустили |
+   | everyone badge | Home · open to all | Удома · доступ усім |
+   | everyone, access page | Everyone on this network has full access. A device whose access you revoke still gets in here. | У цій мережі повний доступ мають усі. Пристрій, у якого ви забрали доступ, тут усе одно ввійде. |
    | open Wi-Fi | This Wi-Fi has no password, so it cannot be your home network. | Цей Wi-Fi без пароля, тому не може бути домашньою мережею. |
    | router | The Wi-Fi name is the same, but the router is different. Confirm only if you replaced it. | Назва Wi-Fi та сама, а роутер інший. Підтвердьте, лише якщо ви його замінили. |
    | undo | {point}: the new measurement starts in {n} s. | {point}: новий замір почнеться через {n} с. |
@@ -290,7 +338,8 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
 
 9. **QR for view access**: stays (§5).
 
-Chosen here, not in the mockup: who may revoke what (§3), `127.0.0.1` in the link, no block of loopback.
+Chosen here, not in the mockup: who may revoke what (§3), `127.0.0.1` in the link, no block of loopback, no right over keys
+for a device without a key (§3), the end of "everyone" with a new token or "Revoke all" (§6).
 
 ## 9. Order of the work
 
@@ -308,21 +357,22 @@ fails; each task has its `Rejects:` line.
 | 6 | 0569 access page | Sonnet | **first visible half: approvals in the UI on the host** |
 | 7 | 0570 home rule, record, observation | Opus | – |
 | 8 | 0571 home API, commands, renewal | Opus | sign-in at home does not end; works without a screen |
-| 9 | 0572 home UI | Sonnet | set up at the host, badge, new router |
-| 10 | 0573 5 s undo | Opus | **second visible half: no dialog for each measurement at home** |
-| 11 | 0574 app menu entry | Sonnet | optional |
+| 9 | 0576 full access for everyone (service) | Opus | no codes at home, with the command |
+| 10 | 0572 home UI | Sonnet | set up at the host, badge, new router, the choice "everyone" |
+| 11 | 0573 5 s undo | Opus | **second visible half: no dialog for each measurement at home** |
+| 12 | 0574 app menu entry | Sonnet | optional |
 
 After step 6 the work can stop and is still useful. Steps 1 to 4 go into the same release: after 2 alone, a
 phone can still give full access.
 
-## 10. Owner questions
+## 10. Owner decisions on this spec (2026-12-21)
 
-1. **"Away" and a phone.** The mockup text of 4A says that new devices then get in only on the host; the
-   task also says that a phone can approve view access in both modes. Recommended: host only while away
-   (as in the mockup), phone view approval in modes `off` and `home`. Reason: in a strange network the traffic
-   of the phone is easy to capture.
-2. **Old sign-ins.** Recommended: they move to own keys without a question, for 90 days, and the host page has
-   "End old sign-ins". Alternative: every browser signs in once after the update. Reason: no new question,
-   and the old cookies end by that date anyway.
-3. **Address on the host.** The mockup shows `localhost:8080`. Recommended: the link uses `127.0.0.1:8080`.
-   Reason: another local user can hold `localhost` on IPv6 and receive the key.
+1. **"Away" and a phone**: host only while away. In modes `off` and `home` a phone can approve view access.
+   Reason: in a strange network the traffic of the phone is easy to capture.
+2. **Old sign-ins**: they move to own keys without a question, for 90 days at most. The host page has "End
+   old sign-ins". Reason: no new question, and the old cookies end by that date anyway.
+3. **Address on the host**: the link uses `127.0.0.1:8080`, not `localhost:8080` as in the mockup. Reason: another
+   local user can hold `localhost` on IPv6 and receive the key.
+4. **Full access for everyone at home** (changes decision 1 of the mockup): a separate choice, off by default,
+   turned on only on the host. In the words of the owner: "full, with a separate choice (only me, or I do not
+   care)". The rules are in §6; the narrow rights over keys (§3) are a choice of this spec.

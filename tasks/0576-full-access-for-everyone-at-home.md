@@ -1,0 +1,40 @@
+---
+id: 0576
+title: Full access for everyone on the home network, as a separate choice (service)
+status: todo
+priority: p1
+size: m
+depends: 0571
+branch:
+---
+
+## Why
+
+Owner 2026-12-21: at home, the owner can give full access to every device on the network without a code. It
+is a separate choice, off by default. Here the home rule gives access, so each unknown fact means "no".
+Spec: `docs/design/home-mode.md` §6 "Full access for everyone", §7. ADR 0021. The UI is 0572.
+
+## Verify first
+
+Write the answer in this file before the code. **Not tested**: a read of the kernel scan cache (`scan_results`,
+no new scan) in the 5 s pass has an entry of the joined access point with its security, right after a join and with
+`scan_s = 0`. If it has none, those hosts get no keyless access on Wi-Fi; do not weaken E3.
+
+## Done when
+
+- [ ] The guard gives a request without a valid key the rights of the "everyone" column of §3 only if E1-E7 all hold. It sets no cookie and makes no key.
+- [ ] Each request is judged again. An open live stream without a key ends within 1 s after the choice or the path no longer holds.
+- [ ] A stale cookie does not count as a wrong token while E1-E7 hold. A wrong Bearer or `?token=` counts as today and gets no keyless access.
+- [ ] `/pair`, `/api/pair*` and `/api/credentials*` give 403 to a request without a key.
+- [ ] Only a host request turns the choice on; each owner role, also without a key, turns it off. Home mode off, a new router, "Revoke all" and `web token --new` end it.
+- [ ] `sudo linkwatch web home everyone on` (asks for `yes`; `--yes`) and `everyone off` work. `web home` and `linkwatch check` say when it is on.
+- [ ] INSTALL, LIMITS and CHANGELOG name the limits: each device, a revoked one too; a proxy on another LAN device.
+
+## How to check
+
+Rejects: with the choice on, a request without a key gets more than the sign-in page when one of E1-E7 is false.
+
+Route tests: one row for each of E1-E7 that is false alone; with GET, POST and `/api/live`. `Host: evil.example`
+with an equal `Origin` is one row. A proxy to loopback and to the LAN address are two rows.
+
+Model: Opus (web auth).

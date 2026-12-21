@@ -1,6 +1,6 @@
 # 0021. Each browser has its own key; only the host gives full access
 
-* Status: proposed (owner decisions 2A and 3A of task 0564, 2026-12-21; accepted when the owner approves the spec)
+* Status: accepted (owner, 2026-12-21: decisions 2A and 3A of task 0564, the spec, and full access for everyone at home)
 * Date: 2026-12-21
 
 ## Context
@@ -26,7 +26,10 @@ Each browser gets its own key, and only a request from the host with a host cred
   which counts only from the host itself.
 * Full access is given only by a `host` key or by the owner token as Bearer, both from the host itself.
   A `full` key approves view access only, and view keys that it approved end with it.
-* Home mode gives no right to anybody without a key.
+* Home mode alone gives no right to anybody without a key.
+* A separate choice, off by default, gives everyone on the confirmed home network full access without a key.
+  Only the host turns it on; each device with full access turns it off. It gives no host action and no right over
+  keys. Each unknown fact (router, Wi-Fi security, network path, `Host`) means no access.
 
 ## What this changes
 
@@ -45,18 +48,23 @@ secret, role table, masking for guests, hashes only.
 
 ## Consequences
 
+* Good: the owner of a private network can end all codes there with one choice.
+* Bad / cost: with that choice, SSID, router MAC and the Wi-Fi password decide on access. Each device there controls
+  the measurement, a revoked one too, and so do the clients of a proxy on another LAN device that hides them.
 * Good: a lost phone is revoked alone, and it cannot leave a second full key behind.
 * Good: a copied host key is useless on another device, except through a proxy on the host; the owner token is not in daily traffic.
 * Bad / cost: a write access to the key file as the service user now gives full access by itself.
 * Bad / cost: the commands send the owner token to the port. Until task 0575 a local user who holds the
   port while the service is stopped can get it (as with `web approve` today).
 * Bad / cost: plain HTTP stays. A copied `full` key of a device that is used at home has no end date.
-* Bad / cost: a phone can no longer give full access, in any mode.
+* Bad / cost: a phone can no longer give another device full access, in any mode.
 * Bad / cost: after a downgrade the file is bad: devices sign in again with the token.
 
 ## Alternatives considered
 
 * Trust every request from loopback: every local user, program and proxy client becomes owner (owner, no).
+* Home alone gives everyone full access: the owner wants it only as a choice that names its effect.
+* A device in the mode "everyone" can approve or revoke: its keys would stay after the mode ends.
 * Keep the shared token and drop the 90 days: one lost phone needs a new token for all (owner, no).
 * Keys in the root-owned token file: the service would write the file with the owner secret, or root would
   act for each device (as in ADR 0017).
