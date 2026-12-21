@@ -100,8 +100,8 @@ pub(crate) fn v6_at(text: &str, i: usize) -> Option<V6> {
 /// - A letter or digit touches it: it is cut out of a word.
 /// - Its one separator is `::`, and each side of that is empty or a name (no digit starts a name; a
 ///   word before it, `sha2::core`, holds the start of the first name).
-/// - No home network has its first group, so no address of a home is shown. Its last group is no
-///   such group too: an address can start there (`core::fe80::1`).
+/// - No home network has its first group, so no address of a home is shown. An address that
+///   starts at the last group is read after this (`core::fe80::1`).
 /// - It is not the tail of a longer address ([`after_separator`]), and no `.` or `-` with a digit
 ///   follows (`b10.0.0.1`, `a02-00-…`).
 fn is_code(text: &str, i: usize, end: usize, ip: Ipv6Addr) -> bool {
@@ -114,7 +114,7 @@ fn is_code(text: &str, i: usize, end: usize, ip: Ipv6Addr) -> bool {
     (in_word || b.get(end).is_some_and(u8::is_ascii_alphanumeric))
         && path
         && (in_word || !digit(i))
-        && ![ip.segments()[0], ip.segments()[7]].into_iter().any(in_home_range)
+        && !in_home_range(ip.segments()[0])
         && !after_separator(b, i)
         && !(matches!(b.get(end), Some(b'.' | b'-')) && digit(end + 1))
 }
