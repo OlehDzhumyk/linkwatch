@@ -2,7 +2,6 @@
 //! depends on the interfaces, the routes or the ICMP permission of the test host.
 
 use crate::limits::PING_TIMEOUT_MS;
-use crate::read_trim;
 use lw_config::Config;
 use lw_model::{IfaceRole, LinkState, ProbeResult};
 use lw_sense::{link as sys, probe};
@@ -11,6 +10,14 @@ use std::time::Duration;
 
 #[cfg(test)]
 pub(crate) mod fake;
+
+/// The ping group of this host: a Linux module; another OS has no such setting.
+#[cfg(target_os = "linux")]
+#[path = "net/ping_group_linux.rs"]
+mod ping_group_os;
+#[cfg(not(target_os = "linux"))]
+#[path = "net/ping_group_other.rs"]
+mod ping_group_os;
 
 /// The network of the test that runs this check.
 #[cfg(test)]
@@ -45,13 +52,13 @@ pub(crate) fn rx_packets(iface: &str) -> Option<u64> {
 }
 
 /// `net.ipv4.ping_group_range`, the group of this process, and whether it is root.
+/// `None` when the host has no such setting (another OS than Linux).
 pub(crate) fn ping_group() -> Option<(String, u32, bool)> {
     #[cfg(test)]
     if let Some(net) = faked() {
         return net.ping_group();
     }
-    let range = read_trim("/proc/sys/net/ipv4/ping_group_range")?;
-    Some((range, nix::unistd::getgid().as_raw(), nix::unistd::geteuid().is_root()))
+    ping_group_os::read()
 }
 
 /// One echo to `to` through `iface`.

@@ -1,7 +1,7 @@
 ---
 id: 0590
 title: Platform seam: lw-check and the binary compile for macOS and Windows
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0589

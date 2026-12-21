@@ -25,12 +25,19 @@ pub(crate) fn under_journald() -> bool {
 }
 
 /// The device and the inode of stdout, from `fstat` of its descriptor.
+#[cfg(unix)]
 fn stdout_id() -> Option<(u64, u64)> {
     use std::os::fd::AsFd;
     use std::os::unix::fs::MetadataExt;
     let fd = io::stdout().as_fd().try_clone_to_owned().ok()?;
     let meta = std::fs::File::from(fd).metadata().ok()?;
     Some((meta.dev(), meta.ino()))
+}
+
+/// No device and inode of stdout on another OS: there is no journald, so `under_journald` is false.
+#[cfg(not(unix))]
+fn stdout_id() -> Option<(u64, u64)> {
+    None
 }
 
 /// True when `var` (`JOURNAL_STREAM`, `<device>:<inode>` in decimal, `sd-daemon(3)`) names `stdout`.
