@@ -12,6 +12,7 @@ All notable changes to `linkwatch` are documented in this file.
 - **Power save that was never read is not "off" (task 0544, review 0541 f4):** a support pack listed "Wi-Fi power-save disabled on monitor adapter" for a Wi-Fi path without any power-save reading. It is now listed only when every Wi-Fi path with link has readings and none said "on".
 - **A long run of hex digits and colons no longer shows an address after its first one (task 0547, review 0545 f8):** in a run of more than 8 groups (`<8 groups>:fd12:3456::1`), the address after the first one stayed visible to a guest, a push and a strict support pack. Each address of the run is now masked.
 - **One rule for MAC-form path names in JSON (task 0547, review 0545 f1):** the guest view, the evidence bundle and the admin support pack use one walk; a bundle line also shows the alias in a string that is not an `iface` field. Two keys that become one alias: the first in key order stays, also in a bundle line (it was the last there).
+- **A guest flag in the status API; the UI hides the gateway from a guest (task 0550, review 0545 f3):** `/api/status` has a new field `guest` (true for every reader but the owner; the owner view only gains it, as false). The UI reads it and no longer tests the value `0.0.0.0`. The gateway in the Wi-Fi link card and in the router hop of the path strip showed `0.0.0.0` to a guest; it shows "hidden" now. The owner keeps the address. A status without the field (an old cached one) counts as not a guest; the server hides the values in any case.
 
 ## [1.1.1] - 2026-12-20
 
