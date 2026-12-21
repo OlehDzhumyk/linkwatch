@@ -5,7 +5,7 @@ status: doing
 priority: p2
 size: s
 depends: 0589
-branch:
+branch: t3/task-0590
 ---
 
 ## Why
