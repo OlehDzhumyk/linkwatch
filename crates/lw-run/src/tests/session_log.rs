@@ -7,7 +7,7 @@ use crate::log::capture::capture;
 use tracing::instrument::WithSubscriber;
 
 /// A session starts, the network splits it, the run stops. Hard cases: a point with `_` and `-`;
-/// the WARN note of the split names the session before.
+/// the WARN note of the split names the session before by its stamp; the stored note by its full name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_session_lines_have_the_time_stamp_and_no_point() {
     let d = tempfile::tempdir().unwrap();
@@ -32,11 +32,20 @@ async fn the_session_lines_have_the_time_stamp_and_no_point() {
     for (word, n) in [("monitor running", 2), ("stopping session", 2), ("network differs from session", 1)] {
         let found: Vec<_> = shown.iter().filter(|l| l.contains(word)).collect();
         assert_eq!(found.len(), n, "{word}: {shown:?}");
-        for (l, stamp) in found.iter().zip(stamps) {
-            assert!(l.contains(stamp), "{word}: {l}");
+        for (l, stamp) in found.iter().zip(&stamps) {
+            assert!(l.contains(stamp.as_str()), "{word}: {l}");
         }
     }
     for l in &shown {
         assert!(!l.contains("kitchen"), "a point in a journal line: {l}");
     }
+    // The stored note keeps the full name of the session before (review 0552 r1 f2): only the
+    // journal line is cut to the stamp.
+    let notes: Vec<String> = store::read::iter(&d.path().join(&second.session), Stream::Events)
+        .filter_map(|e| match e.rec {
+            Record::Event(EventKind::Note { text }) => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert!(notes.iter().any(|n| n.contains(&format!("network differs from session {}:", first.session))), "{notes:?}");
 }

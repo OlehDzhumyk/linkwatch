@@ -8,6 +8,7 @@ use tracing::Level;
 mod capture;
 use capture::capture;
 
+/// An IPv6 gateway has no hop walk: the warning is at WARN and no line at INFO or above holds the address.
 #[tokio::test]
 async fn the_ipv6_gateway_is_logged_at_debug_only() {
     let (lines, _g) = capture();

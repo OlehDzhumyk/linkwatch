@@ -459,7 +459,7 @@ struct Claimed {
 
 fn unlink(d: &plan::Day, files: &[PathBuf], rule: RetentionRule) -> RetentionDeletion {
     let bytes = scan::unlink_day(files);
-    tracing::info!(session = crate::session_id::stamp_of(&d.session), day = %d.day, bytes, rule = ?rule, "retention: deleted day");
+    tracing::info!(session = %crate::session_id::stamp_of(&d.session), day = %d.day, bytes, rule = ?rule, "retention: deleted day");
     RetentionDeletion { session: d.session.clone(), day: d.day, rule, bytes, bundle: false }
 }
 

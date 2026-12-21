@@ -368,8 +368,7 @@ async fn a_network_change_splits_the_session() {
             _ => None,
         })
         .collect();
-    let stamp = store::session_id::stamp_of(&first.session); // not the point (task 0552)
-    assert!(notes.iter().any(|n| n.contains(stamp) && n.contains("lo") && !n.contains("Hall")), "{notes:?}");
+    assert!(notes.iter().any(|n| n.contains(&first.session) && n.contains("lo")), "{notes:?}");
 }
 
 /// Hard case: a control switch and a network split in the same moment. Whichever wins, nothing is

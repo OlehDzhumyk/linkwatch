@@ -176,7 +176,7 @@ async fn sleep_or_stop(rx: &mut watch::Receiver<bool>, d: Duration) -> bool {
 
 /// The time stamp of the session, for a journal line (never the point or the label).
 fn session_name_opt(ctx: &Ctx) -> Option<String> {
-    ctx.live.read(|s| s.session.as_ref().map(|m| store::session_id::stamp_of(&m.session).to_string()))
+    ctx.live.read(|s| s.session.as_ref().map(|m| store::session_id::stamp_of(&m.session)))
 }
 
 fn session_name(ctx: &Ctx) -> String {
