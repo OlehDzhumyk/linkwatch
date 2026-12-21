@@ -33,20 +33,23 @@ impl Drop for ScanGuard {
     }
 }
 
-/// Our scan of `w` may start at `mono`: it gets the mark and its start is noted. `None`: another
-/// scan of ours runs, or one started less than `apart` ago.
+/// Our scan of `w` may start at `mono`: it gets the mark. `None`: another scan of ours runs, or one
+/// started less than `apart` ago. The start is not noted here: a trigger can fail, and a refused
+/// scan is no scan of ours. The caller calls [`note_own_start`] when the kernel took the trigger.
 pub(crate) fn begin_own_scan(ctx: &Ctx, w: &str, mono: Duration, apart: Duration) -> Option<ScanGuard> {
-    // The mark first: the thread that has it is the only one that reads and notes the start.
+    let due = || ctx.live.read(|s| s.scan_log.get(w).and_then(|l| l.own_start()).is_none_or(|t| mono.saturating_sub(t) >= apart));
+    // The distance first: a scan that is too close gets no mark, even for a moment.
+    if !due() {
+        return None;
+    }
     let guard = ScanGuard::try_enter(ctx.scanning_ifaces.clone(), w.to_string())?;
-    let may = ctx.live.update(|s| {
-        let log = s.scan_log.entry(w.to_string()).or_default();
-        let may = log.own_start().is_none_or(|t| mono.saturating_sub(t) >= apart);
-        if may {
-            log.note_own_start(mono);
-        }
-        may
-    });
-    may.then_some(guard)
+    // The thread that had the mark before may have noted its start just now.
+    due().then_some(guard)
+}
+
+/// The kernel took the trigger of our scan on `w` at `mono`: its ticks and the next distance count.
+pub(crate) fn note_own_start(ctx: &Ctx, w: &str, mono: Duration) {
+    ctx.live.update(|s| s.scan_log.entry(w.to_string()).or_default().note_own_start(mono));
 }
 
 /// Whether a scan of any program was on `w` in the time `from..=to` (monotonic). Without the

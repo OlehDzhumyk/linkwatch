@@ -1,7 +1,7 @@
 //! Wi-Fi tasks on blocking threads: station/survey polling, active scans, nl80211 events.
 
 use super::*;
-use crate::busy_channel::own_scan::{begin_own_scan, limits as scan_limits, store_scan};
+use crate::busy_channel::own_scan::{begin_own_scan, limits as scan_limits, note_own_start, store_scan};
 use crate::busy_channel::{BusyChannels, Now};
 
 mod limits {
@@ -350,6 +350,7 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
             let Some(guard) = begin_own_scan(&ctx, w, mono, apart) else { continue };
             let fresh = match crate::scan_watch::trigger_own_scan(&ctx.scans, &mut nl, w, || mono) {
                 Ok(()) => {
+                    note_own_start(&ctx, w, mono);
                     if sleep_blocking_until_stop(&ctx, scan_limits::OWN_SCAN_WAIT) {
                         return Ok(());
                     }
