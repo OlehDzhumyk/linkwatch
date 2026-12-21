@@ -170,7 +170,11 @@ mod tests {
             }
         }
         assert_eq!(journal_path(Path::new("/")), "?");
-        assert_eq!(journal_error(Path::new("/x.json"), &"open /x.json: denied"), "open /x.json: denied", "the root is no data dir");
+        assert_eq!(
+            journal_error(Path::new("/x.json"), &"open /x.json: denied"),
+            "open x.json: denied",
+            "the root stays out of the text rule"
+        );
     }
 
     /// A directory that [`build`] did not name shows a fixed token (review 0555 r1 f5).
