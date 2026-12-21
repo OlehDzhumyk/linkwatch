@@ -71,14 +71,21 @@ fn merge(list: &mut Vec<Value>, new: Value) {
     }
 }
 
-/// The name of a session directory: letters, digits, `-`, `_` and `.`, not hidden, at most 128.
+/// Longest name of a session directory (bytes): room for `-<n>`, a file system takes 255.
+const MAX_SESSION_NAME: usize = 128;
+
+/// The name of a session directory: letters, digits, `-`, `_` and `.`, not hidden, at most
+/// [`MAX_SESSION_NAME`]. The error goes to the journal, so it does not show the name: it holds the
+/// point, a place in the home (task 0563).
 pub(crate) fn validate_session_name(s: &str) -> anyhow::Result<()> {
     anyhow::ensure!(
         !s.is_empty()
-            && s.len() <= 128
+            && s.len() <= MAX_SESSION_NAME
             && !s.starts_with('.')
             && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')),
-        "invalid session name {s:?}: use letters, digits, '-', '_' or '.'"
+        "invalid session name of {} characters: use letters, digits, '-', '_' or '.', not '.' first, at most {MAX_SESSION_NAME} \
+         characters (the name holds the point)",
+        s.chars().count()
     );
     Ok(())
 }

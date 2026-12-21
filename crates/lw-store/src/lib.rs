@@ -45,7 +45,7 @@ pub mod synth;
 mod writer;
 
 // The shared types live in lw-model; `crate::model::..` keeps the path it had in the root crate.
-use crate::session_id::{journal_dir, journal_path};
+use crate::session_id::{WHICH_DATA_DIR, journal_dir, journal_path};
 use lw_model as model;
 use lw_sense::clock;
 
@@ -262,9 +262,6 @@ struct Prepared {
     last_day: Option<NaiveDate>,
     old_files: Vec<PathBuf>,
 }
-
-/// How a person finds the data dir of an error: the path is a home path, so no error holds it.
-const WHICH_DATA_DIR: &str = "`data_dir` in the config or --data-dir; `linkwatch check` shows the path";
 
 pub fn make_data_dir(dir: &Path) -> anyhow::Result<()> {
     fs::create_dir_all(dir).map_err(|e| anyhow::anyhow!("cannot create data dir {}: {e} ({WHICH_DATA_DIR})", journal_dir(dir)))

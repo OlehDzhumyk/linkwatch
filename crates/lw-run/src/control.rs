@@ -61,17 +61,53 @@ fn check_free_point(p: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Why a request is refused.
+enum Refused {
+    /// The site file does not have this point.
+    NotInSite(String),
+    /// Another reason. The text holds no value of the request.
+    Other(String),
+}
+
+impl From<String> for Refused {
+    fn from(text: String) -> Self {
+        Self::Other(text)
+    }
+}
+
+impl Refused {
+    /// The answer for the person who sent the request: it names their point.
+    fn answer(self) -> String {
+        match self {
+            Self::NotInSite(p) => format!("point {p:?} is not defined in the site file"),
+            Self::Other(text) => text,
+        }
+    }
+
+    /// The text for a journal line: a point names a place in the home (task 0563).
+    fn journal(&self) -> &str {
+        match self {
+            Self::NotInSite(_) => "its point is not defined in the site file",
+            Self::Other(text) => text,
+        }
+    }
+}
+
 impl SessionRequest {
     /// Trims the fields and checks them. When a site is configured, the point must be one of
-    /// its points. The error text is shown to the user.
+    /// its points. The error text is shown to the user: it can hold the point, so do not log it.
     pub fn validated(self, site: Option<&Site>) -> Result<SessionRequest, String> {
+        self.checked(site).map_err(Refused::answer)
+    }
+
+    fn checked(self, site: Option<&Site>) -> Result<SessionRequest, Refused> {
         let point = clean("point", self.point)?;
         let label = clean("label", self.label)?;
         let note = clean("note", self.note)?;
         if let Some(p) = &point {
             match site {
                 Some(s) if s.point(p).is_none() => {
-                    return Err(format!("point {p:?} is not defined in the site file"));
+                    return Err(Refused::NotInSite(p.clone()));
                 }
                 Some(_) => {}
                 None => check_free_point(p)?,
@@ -192,9 +228,12 @@ pub fn initial(
         return (req, Source::Cli);
     }
     if let Some(s) = saved {
-        match s.validated(site) {
+        match s.checked(site) {
             Ok(v) => return (v, Source::ControlFile),
-            Err(e) => tracing::warn!("control: saved measurement choice ignored: {e}"),
+            Err(e) => {
+                tracing::warn!("control: saved measurement choice ignored: {}", e.journal());
+                tracing::debug!("control: the ignored choice: {}", e.answer());
+            }
         }
     }
     (config.clone(), Source::Config)
@@ -247,6 +286,31 @@ mod tests {
         let shown = lines.visible();
         assert!(shown.iter().any(|l| l.contains("path=control.json ")), "{shown:?}");
         assert!(shown.iter().all(|l| !l.contains(d.path().to_string_lossy().as_ref())), "{shown:?}");
+    }
+
+    /// Task 0563: a point names a place in the home. The line of a saved choice that is ignored says
+    /// why, without the point. Rows: a point that the site file does not have (also a long one), a
+    /// point that is too long or has other characters, with no site file.
+    #[test]
+    fn an_ignored_saved_choice_is_logged_without_its_point() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/site.toml");
+        let site = Site::load(&path).unwrap();
+        let long = "kitchen/anna".repeat(10);
+        for (point, site, why) in [
+            ("kitchen/anna", Some(&site), "is not defined in the site file"),
+            (long.as_str(), Some(&site), "is not defined in the site file"),
+            (long.as_str(), None, "point is longer than 64 characters"),
+            ("kitchen<anna>", None, "point may only contain"),
+        ] {
+            let d = tempfile::tempdir().unwrap();
+            save(d.path(), &req(Some(point), None, None)).unwrap();
+            let (lines, _g) = crate::log::capture::capture();
+            let (_, source) = initial(&SessionRequest::default(), load(d.path()), &SessionRequest::default(), site);
+            assert_eq!(source, Source::Config, "{point}");
+            let shown = lines.visible();
+            assert!(shown.iter().any(|l| l.contains("saved measurement choice ignored") && l.contains(why)), "{point}: {shown:?}");
+            assert!(shown.iter().all(|l| !l.contains("kitchen") && !l.contains("anna")), "{point}: {shown:?}");
+        }
     }
 
     #[test]

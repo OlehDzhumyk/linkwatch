@@ -5,6 +5,7 @@
 
 use lw_config::Config;
 use lw_session::evidence::{self, EvidenceListBody, EvidenceView, EvidenceViewBody, Marked, PackViews};
+use lw_store::session_id::journal_dir;
 use lw_support_report::{Audience, PackEvidence, SupportPack};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -29,7 +30,7 @@ enum Target {
 
 /// One argument is a session when it names one, else a key of the newest session.
 fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>) -> Target {
-    let newest = || lw_session::newest_session(data_dir).ok_or_else(|| format!("no sessions in {}", data_dir.display()));
+    let newest = || super::reports::newest_session(data_dir).map_err(|e| e.to_string());
     let named = |s: &str| evidence::session_dir(data_dir, s).ok_or_else(|| format!("no session {s}"));
     let found = match (first, key) {
         (None, _) => newest().map(Target::List),
@@ -70,7 +71,7 @@ fn run(data_dir: &Path, first: Option<&str>, key: Option<&str>, format: Format) 
             Ok((out, true))
         }
         Target::One(dir, key) => {
-            let Some(mut v) = evidence::one(&dir, &key)? else { return Ok((format!("no bundle {key} in {}\n", dir.display()), false)) };
+            let Some(mut v) = evidence::one(&dir, &key)? else { return Ok((format!("no bundle {key} in {}\n", journal_dir(&dir)), false)) };
             let marked = mark(&dir, &mut v);
             let body = EvidenceViewBody::of(&v);
             let mut out = if format == Format::Json { format!("{}\n", serde_json::to_string_pretty(&body)?) } else { text::one(&body) };

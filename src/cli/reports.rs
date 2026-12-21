@@ -5,13 +5,9 @@ use lw_config::Config;
 use lw_core::{analyze, compare as cmp};
 use lw_model::SessionMeta;
 use lw_session::{LoadOpts, SessionResult, load};
-use lw_store as store;
+use lw_store::{self as store, session_id::WHICH_DATA_DIR};
 use lw_support_report::{self as support_report, SupportFormat, SupportInput, SupportOpts};
 use std::path::{Path, PathBuf};
-
-/// How a person finds the data folder of an error. The path is a home path, and an error text goes
-/// into bug reports, so no error holds it (task 0560).
-const WHICH_DATA_DIR: &str = "`data_dir` in the config or --data-dir; `linkwatch check` shows the path";
 
 /// A session argument is a folder, or a session id under the data folder (`lw_session`: one rule).
 /// The error ends with the argument, so a person sees which of several is wrong.
@@ -25,9 +21,9 @@ fn session_dirs(cfg: &Config, sessions: &[String]) -> anyhow::Result<Vec<PathBuf
     sessions.iter().map(|s| session_dir(cfg, s)).collect()
 }
 
-/// The session that started last.
-fn newest_session(cfg: &Config) -> anyhow::Result<PathBuf> {
-    lw_session::newest_session(&cfg.data_dir).ok_or_else(|| anyhow::anyhow!("no sessions in the data folder ({WHICH_DATA_DIR})"))
+/// The session that started last (`evidence` takes it too).
+pub(super) fn newest_session(data_dir: &Path) -> anyhow::Result<PathBuf> {
+    lw_session::newest_session(data_dir).ok_or_else(|| anyhow::anyhow!("no sessions in the data folder ({WHICH_DATA_DIR})"))
 }
 
 /// The lines of a cable-modem event log file, with times in the zone of the session `meta`.
@@ -60,7 +56,7 @@ fn analyze_text(
 ) -> anyhow::Result<String> {
     let dir = match session {
         Some(s) => session_dir(cfg, &s)?,
-        None => newest_session(cfg)?,
+        None => newest_session(&cfg.data_dir)?,
     };
     let router_log = match router_log {
         Some(p) => {
@@ -111,7 +107,7 @@ pub(crate) fn support_report_text(
     reclassify: bool,
 ) -> anyhow::Result<String> {
     anyhow::ensure!(sessions.len() <= 8, "at most 8 sessions supported");
-    let dirs = if sessions.is_empty() { vec![newest_session(cfg)?] } else { session_dirs(cfg, &sessions)? };
+    let dirs = if sessions.is_empty() { vec![newest_session(&cfg.data_dir)?] } else { session_dirs(cfg, &sessions)? };
     let views = load_all(dirs.iter().cloned(), reclassify)?;
     let site = cfg.site.file.as_ref().and_then(|p| lw_site::Site::load(p).ok());
     let router_lines = match router_log {

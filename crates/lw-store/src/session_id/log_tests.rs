@@ -150,6 +150,22 @@ fn an_open_error_has_no_point_and_no_data_dir() {
     }
 }
 
+/// Task 0563: a session name that is not valid. The error names the limit, not the name, which holds
+/// the point. Rows: a point of 120 characters; a name that was not built here.
+#[tokio::test]
+async fn an_invalid_session_name_is_not_in_the_error() {
+    let now = chrono::DateTime::from_timestamp(1_796_119_810, 0).unwrap();
+    let long = super::build(now, Some(&"kitchen-".repeat(15)));
+    for name in [long.as_str(), "kitchen/desk", ".kitchen"] {
+        let d = tempfile::tempdir().unwrap();
+        let meta = crate::synth::meta(name, now);
+        let Err(e) = crate::open(d.path(), meta, &crate::Storage::default(), ()).await else { panic!("{name}: the open worked") };
+        let e = format!("{e:#}");
+        assert!(e.contains("invalid session name") && e.contains("at most 128 characters"), "{e}");
+        assert_hidden(&e, d.path());
+    }
+}
+
 /// The line of targets that do not reach `meta.json`: the error holds the path of the file.
 #[test]
 fn a_meta_file_that_cannot_be_read_is_named_by_its_stamp() {
