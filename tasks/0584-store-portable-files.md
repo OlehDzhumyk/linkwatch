@@ -1,11 +1,11 @@
 ---
 id: 0584
 title: Platform seam: file mode, free space and random salt of lw-store on every OS
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0583
-branch:
+branch: t3/task-0584
 ---
 
 ## Why
@@ -14,12 +14,12 @@ After 0583 `lw-store` compiles for macOS, but Windows gives 6 errors in 3 files.
 
 ## Done when
 
-- [ ] File and directory modes (`addr_salt.rs`, `evidence/mod.rs`) are behind `cfg(unix)`; on Unix the modes are the same as before.
-- [ ] The salt comes from `getrandom`, not from `/dev/urandom`.
-- [ ] `free_bytes` gives `None` on an OS without `statvfs`; `nix` is a `cfg(unix)` dependency.
-- [ ] The 13 crates of stage A (with `lw-clock`) pass `cargo check` for both targets with no warning.
-- [ ] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
-- [ ] Owned files: `crates/lw-store/Cargo.toml`, `crates/lw-store/src/addr_salt.rs`, `crates/lw-store/src/disk.rs`, `crates/lw-store/src/evidence/mod.rs`, `Cargo.lock`
+- [x] File and directory modes (`addr_salt.rs`, `evidence/mod.rs`) are behind `cfg(unix)`; on Unix the modes are the same as before.
+- [x] The salt comes from `getrandom`, not from `/dev/urandom`.
+- [x] `free_bytes` gives `None` on an OS without `statvfs`; `nix` is a `cfg(unix)` dependency.
+- [x] The 13 crates of stage A (with `lw-clock`) pass `cargo check` for both targets with no warning.
+- [x] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
+- [x] Owned files: `crates/lw-store/Cargo.toml`, `crates/lw-store/src/addr_salt.rs`, `crates/lw-store/src/disk.rs`, `crates/lw-store/src/evidence/mod.rs`, `Cargo.lock`
 
 ## How to check
 
