@@ -20,13 +20,17 @@ pub(crate) fn assert_named(lines: &Lines, data_dir: &Path, message: &str, want: 
     let named: Vec<_> = shown.iter().filter(|l| l.contains(message)).collect();
     assert_eq!(named.len(), 1, "{message}: {shown:?}");
     assert!(named[0].contains(&format!("={want} ")), "{want}: {named:?}");
-    let data_dir = data_dir.to_string_lossy();
     for l in &shown {
-        assert!(!l.contains("kitchen") && !l.contains(data_dir.as_ref()), "a point or a path in a journal line: {l}");
+        assert_hidden(l, data_dir);
     }
     let full = format!("={} ", full.display());
     let debug = lines.lines().into_iter().any(|(level, l)| level == Level::DEBUG && l.contains(&full));
     assert!(debug, "the full path is not at DEBUG: {full}");
+}
+
+/// `text` holds neither the point nor the data directory.
+pub(crate) fn assert_hidden(text: &str, data_dir: &Path) {
+    assert!(!text.contains("kitchen") && !text.contains(data_dir.to_string_lossy().as_ref()), "a point or a path: {text}");
 }
 
 /// A data directory with [`SESSION`] and one day file in it: the directory, the session, the file.
@@ -77,7 +81,7 @@ fn a_day_file_that_cannot_be_locked_is_named_by_its_stamp() {
     let below = src.join("events-20261202.jsonl"); // below a file: the open fails with "not a directory"
     let (lines, _g) = capture();
     compress_claimed(&below, &|_| unreachable!("not locked"));
-    assert_named(&lines, d.path(), "cannot lock day file", &format!("{STAMP}/events-20261201.jsonl/events-20261202.jsonl"), &below);
+    assert_named(&lines, d.path(), "cannot lock day file", &format!("{STAMP}/<dir>/events-20261202.jsonl"), &below);
 }
 
 /// The lines of the crash recovery: a torn tail, a day file that is in its `.gz` already, and a
@@ -96,4 +100,67 @@ fn the_recovery_lines_name_the_files_by_the_stamp() {
     assert_named(&lines, d.path(), "truncated partial or invalid tail", &day, &src);
     assert_named(&lines, d.path(), "removing day file already in .gz", &day, &src);
     assert_named(&lines, d.path(), "removed leftover temp file", &format!("{STAMP}/meta.json.tmp"), &tmp);
+}
+
+fn prepare(data_dir: &Path) -> anyhow::Result<crate::Prepared> {
+    crate::prepare(data_dir, &crate::synth::meta(SESSION, chrono::Utc::now()), &crate::SystemClock)
+}
+
+#[test]
+fn an_opened_session_is_named_by_its_stamp() {
+    let d = tempfile::tempdir().unwrap();
+    let (lines, _g) = capture();
+    prepare(d.path()).unwrap();
+    assert_named(&lines, d.path(), "store: session opened", STAMP, &d.path().join(SESSION));
+}
+
+/// The caller of the open logs its error (review 0555 r1 f2).
+#[test]
+fn an_open_error_has_no_point_and_no_data_dir() {
+    type Break = fn(&Path);
+    let rows: [(&str, Break, &str); 5] = [
+        ("data dir", |d| fs::write(d, "a file").unwrap(), "cannot create data dir <dir>: "),
+        ("lock", |d| fs::create_dir_all(d.join(crate::LOCK_FILE)).unwrap(), "cannot open lock file .lock: "),
+        (
+            "in use",
+            |d| {
+                fs::create_dir(d).unwrap();
+                std::mem::forget(crate::take_lock(d).unwrap());
+            },
+            "data dir <dir> is in use by another linkwatch instance (lock .lock is held)",
+        ),
+        (
+            "session dir",
+            |d| {
+                fs::create_dir(d).unwrap();
+                fs::write(d.join(SESSION), "a file").unwrap();
+            },
+            &format!("cannot create session dir {STAMP}: "),
+        ),
+        ("meta", |d| fs::create_dir_all(d.join(SESSION).join(crate::META_FILE)).unwrap(), &format!("cannot write {STAMP}/meta.json: ")),
+    ];
+    for (what, break_it, want) in rows {
+        let d = tempfile::tempdir().unwrap();
+        let data = d.path().join("lw-kitchen");
+        break_it(&data);
+        let Err(e) = prepare(&data) else { panic!("{what}: the open worked") };
+        let e = format!("{e:#}");
+        assert!(e.starts_with(want), "{what}: {e}");
+        assert_hidden(&e, d.path());
+    }
+}
+
+/// The line of targets that do not reach `meta.json`: the error holds the path of the file.
+#[test]
+fn a_meta_file_that_cannot_be_read_is_named_by_its_stamp() {
+    let d = tempfile::tempdir().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let (tx, mut updates) = crate::meta::TargetUpdates::channel(d.path().join(SESSION));
+    let target = serde_json::from_value(serde_json::json!({ "iface": "eth0", "role": "ethernet" })).unwrap();
+    tx.send(vec![target]).unwrap();
+    let (lines, _g) = capture();
+    rt.block_on(updates.save());
+    let shown = lines.visible();
+    assert!(shown.iter().any(|l| l.contains(&format!("cannot read {STAMP}/meta.json"))), "{shown:?}");
+    shown.iter().for_each(|l| assert_hidden(l, d.path()));
 }

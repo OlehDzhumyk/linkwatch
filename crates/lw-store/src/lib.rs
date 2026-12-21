@@ -46,6 +46,7 @@ pub mod synth;
 mod writer;
 
 // The shared types live in lw-model; `crate::model::..` keeps the path it had in the root crate.
+use crate::session_id::{journal_dir, journal_path};
 use lw_model as model;
 use lw_sense::clock;
 
@@ -265,20 +266,20 @@ struct Prepared {
 
 /// Blocking part of `open`.
 fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Result<Prepared> {
-    fs::create_dir_all(data_dir).map_err(|e| anyhow::anyhow!("cannot create data dir {}: {e}", data_dir.display()))?;
+    fs::create_dir_all(data_dir).map_err(|e| anyhow::anyhow!("cannot create data dir {}: {e}", journal_dir(data_dir)))?;
     let lock = take_lock(data_dir)?;
     let session_dir = data_dir.join(&meta.session);
-    fs::create_dir_all(&session_dir).map_err(|e| anyhow::anyhow!("cannot create session dir {}: {e}", session_dir.display()))?;
+    fs::create_dir_all(&session_dir).map_err(|e| anyhow::anyhow!("cannot create session dir {}: {e}", journal_dir(&session_dir)))?;
 
     let meta_path = session_dir.join(META_FILE);
     if read::read_json_file::<SessionMeta>(&meta_path).is_none() {
         let bytes = serde_json::to_vec_pretty(meta)?;
-        write_atomic(&meta_path, &bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", meta_path.display()))?;
+        write_atomic(&meta_path, &bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", journal_path(&meta_path)))?;
     }
 
     let now = clock.now();
     let rec = recover::recover_session(&session_dir, now.date_naive())
-        .map_err(|e| anyhow::anyhow!("cannot recover session dir {}: {e}", session_dir.display()))?;
+        .map_err(|e| anyhow::anyhow!("cannot recover session dir {}: {e}", journal_dir(&session_dir)))?;
     let hb = recover::latest_heartbeat(&session_dir);
     let stopped = hb.as_ref().map(|h| h.ts).max(rec.last_ts);
     let info = OpenInfo {
@@ -287,7 +288,7 @@ fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Re
         next_seq: rec.next_seq,
     };
     tracing::info!(
-        dir = %session_dir.display(),
+        dir = %journal_dir(&session_dir),
         next_seq = info.next_seq,
         gap_s = ?info.gap_s,
         truncated_bytes = rec.truncated_bytes,
@@ -305,16 +306,20 @@ fn take_lock(data_dir: &Path) -> anyhow::Result<fd_lock::RwLock<File>> {
         .read(true)
         .write(true)
         .open(&path)
-        .map_err(|e| anyhow::anyhow!("cannot open lock file {}: {e}", path.display()))?;
+        .map_err(|e| anyhow::anyhow!("cannot open lock file {}: {e}", journal_path(&path)))?;
     let mut lock = fd_lock::RwLock::new(file);
     match lock.try_write() {
         // The flock belongs to the open file; it stays until the file is closed
         // (when the writer drops `lock`). Forgetting the guard keeps it held.
         Ok(guard) => std::mem::forget(guard),
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-            anyhow::bail!("data dir {} is in use by another linkwatch instance (lock {} is held)", data_dir.display(), path.display())
+            anyhow::bail!(
+                "data dir {} is in use by another linkwatch instance (lock {} is held)",
+                journal_dir(data_dir),
+                journal_path(&path)
+            )
         }
-        Err(e) => anyhow::bail!("cannot lock {}: {e}", path.display()),
+        Err(e) => anyhow::bail!("cannot lock {}: {e}", journal_path(&path)),
     }
     Ok(lock)
 }

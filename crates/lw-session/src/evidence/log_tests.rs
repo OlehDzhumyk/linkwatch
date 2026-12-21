@@ -82,3 +82,13 @@ fn a_shrunk_file_line_has_the_session_time_stamp_and_no_point() {
     live.refresh();
     assert_stamp_only(&lines, d.path(), "a file got shorter");
 }
+
+/// Review 0555 r1 f3: the web logs the error of a session directory that went away.
+#[test]
+fn the_error_of_a_missing_session_directory_has_the_stamp_and_no_path() {
+    let d = tempfile::tempdir().unwrap();
+    for (name, want) in [(SESSION, STAMP), ("kitchen", "<dir>")] {
+        let e = crate::load(&d.path().join(name), &crate::LoadOpts::default()).unwrap_err();
+        assert_eq!(format!("{e:#}"), format!("session directory not found: {want}"));
+    }
+}

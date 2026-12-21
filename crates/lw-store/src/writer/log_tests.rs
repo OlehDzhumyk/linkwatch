@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::session_id::capture::capture;
-use crate::session_id::log_tests::{SESSION, STAMP, assert_named};
+use crate::session_id::log_tests::{SESSION, STAMP, assert_hidden, assert_named};
 
 fn writer(data_dir: &Path, rt: &tokio::runtime::Runtime) -> Writer {
     let dir = data_dir.join(SESSION);
@@ -36,6 +36,18 @@ fn a_failed_write_is_named_by_its_stamp_also_in_the_error() {
     assert_named(&lines, d.path(), "write failed, will reopen", &want, &file);
     let cause = format!("cannot open {want}");
     assert!(lines.visible().iter().any(|l| l.contains(&cause)), "the cause stays in the line: {:?}", lines.visible());
+}
+
+/// Review 0555 r1 f1: the error of the final flush goes to an ERROR line of the caller.
+#[test]
+fn a_summary_that_cannot_be_written_is_named_by_its_stamp_in_the_error() {
+    let d = tempfile::tempdir().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let mut w = writer(d.path(), &rt);
+    std::fs::create_dir(d.path().join(SESSION).join(SUMMARY_FILE)).unwrap(); // the rename over it fails
+    let e = format!("{:#}", w.finish(Some(serde_json::json!({}))).unwrap_err());
+    assert!(e.starts_with(&format!("cannot write {STAMP}/summary.json: ")), "{e}");
+    assert_hidden(&e, d.path());
 }
 
 #[test]

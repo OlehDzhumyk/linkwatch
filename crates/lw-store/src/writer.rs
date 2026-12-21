@@ -173,8 +173,9 @@ impl Writer {
         }
         if let Some(s) = summary {
             let bytes = serde_json::to_vec_pretty(&s)?;
-            write_atomic(&self.dir.join(SUMMARY_FILE), &bytes)
-                .map_err(|e| anyhow::anyhow!("cannot write {}: {e}", self.dir.join(SUMMARY_FILE).display()))?;
+            let path = self.dir.join(SUMMARY_FILE);
+            write_atomic(&path, &bytes)
+                .map_err(|e| anyhow::anyhow!("cannot write {}: {}", journal_path(&path), journal_error(&path, &e)))?;
         }
         Ok(())
     }

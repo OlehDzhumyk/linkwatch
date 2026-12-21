@@ -208,7 +208,7 @@ impl PackViews {
             match views_where(d, &listed) {
                 Ok(vs) => out.extend(vs.into_iter().map(|v| (d.clone(), v))),
                 Err(e) => {
-                    tracing::warn!(session = %store::session_id::journal_path(d), error = %store::session_id::journal_error(d, &e), "evidence index not readable: no bundles of this session")
+                    tracing::warn!(session = %store::session_id::journal_dir(d), error = %store::session_id::journal_error(&d.join(store::META_FILE), &e), "evidence index not readable: no bundles of this session")
                 }
             }
         }

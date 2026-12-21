@@ -32,35 +32,60 @@ pub fn stamp_of(id: &str) -> String {
     }
 }
 
-/// `path` as a journal line at INFO or above may show it: the stamp of its session directory and
-/// the part below it (`20261201T101010Z/events-20261201.jsonl`); outside a session directory, the
-/// file name only. The data directory (a home path) and the point stay out. The full path goes to
-/// DEBUG here, just before the line that asks, so no caller can forget it.
+/// What a journal line shows for a directory name that [`build`] did not make: a person chose it.
+const HIDDEN_DIR: &str = "<dir>";
+
+/// The directories that the store makes in a session directory: their names say nothing private.
+const STORE_DIRS: [&str; 2] = [crate::evidence::EVIDENCE_DIR, crate::evidence::READ_DIR];
+
+/// The file `path` as a journal line at INFO or above may show it: the stamp of its session
+/// directory and the part below it (`20261201T101010Z/events-20261201.jsonl`); outside a session
+/// directory, the file name only. The data directory (a home path) and the point stay out. The
+/// full path goes to DEBUG here, just before the line that asks, so no caller can forget it.
+/// For a directory: [`journal_dir`].
 pub fn journal_path(path: &Path) -> String {
     tracing::debug!(path = %path.display(), "the full path of the next line");
-    let Some(dir) = session_dir_of(path) else {
-        return name_of(path).unwrap_or("?").to_string();
-    };
-    let stamp = stamp_of(name_of(dir).unwrap_or("?"));
-    match path.strip_prefix(dir) {
-        Ok(below) if !below.as_os_str().is_empty() => format!("{stamp}/{}", below.display()),
-        _ => stamp,
+    shown_file(path)
+}
+
+/// [`journal_path`] for a directory: the stamp of a session directory, else `<dir>`, never the
+/// name of a directory that a person chose.
+pub fn journal_dir(dir: &Path) -> String {
+    tracing::debug!(path = %dir.display(), "the full path of the next line");
+    shown_dir(dir)
+}
+
+/// The text of `error` (with its causes) for a journal line about the file `path`: the path, and
+/// each directory above it, as [`journal_path`] and [`journal_dir`] show them. A path of another
+/// place in the text stays: its shape alone does not show where it ends.
+pub fn journal_error(path: &Path, error: &dyn std::fmt::Display) -> String {
+    let mut text = format!("{error:#}").replace(&path.display().to_string(), &shown_file(path));
+    // The longest first. Without its `/`, a relative name could be a word of the text.
+    for dir in path.ancestors().skip(1).filter(|d| name_of(d).is_some()) {
+        let (name, shown) = (dir.display().to_string(), shown_dir(dir));
+        text = if dir.is_absolute() { text.replace(&name, &shown) } else { text.replace(&format!("{name}/"), &format!("{shown}/")) };
+    }
+    text
+}
+
+fn shown_file(path: &Path) -> String {
+    let name = name_of(path).unwrap_or("?");
+    // A session directory in the place of a file still shows no point.
+    let name = if is_session_name(name) { stamp_of(name) } else { name.to_string() };
+    match path.parent().filter(|p| session_dir_of(p).is_some()) {
+        Some(dir) => format!("{}/{name}", shown_dir(dir)),
+        None => name,
     }
 }
 
-/// The text of `error` (with its causes) for a journal line about `path`: the session directory of
-/// `path` becomes its stamp and the data directory goes, as in [`journal_path`]. A path of another
-/// directory in the text stays: its shape alone does not show where it ends.
-pub fn journal_error(path: &Path, error: &dyn std::fmt::Display) -> String {
-    let mut text = format!("{error:#}");
-    let dir = session_dir_of(path);
-    if let Some(d) = dir {
-        text = text.replace(&d.display().to_string(), &stamp_of(name_of(d).unwrap_or("?")));
+fn shown_dir(dir: &Path) -> String {
+    let Some(session) = session_dir_of(dir) else { return HIDDEN_DIR.to_string() };
+    let mut out = stamp_of(name_of(session).unwrap_or("?"));
+    for part in dir.strip_prefix(session).into_iter().flat_map(Path::components) {
+        let part = part.as_os_str().to_str().filter(|p| STORE_DIRS.contains(p));
+        out = format!("{out}/{}", part.unwrap_or(HIDDEN_DIR));
     }
-    match dir.unwrap_or(path).parent().map(|p| p.display().to_string()) {
-        Some(data) if data.len() > 1 => text.replace(&format!("{data}/"), "").replace(&data, "<data dir>"),
-        _ => text, // no parent, or the root
-    }
+    out
 }
 
 /// The session directory that holds `path` (or is `path`): the deepest part with a session name.
@@ -126,24 +151,58 @@ mod tests {
             // The second session of one second, with and without a point.
             ("20261201T101010Z_kitchen-wifi-2/events-20261201.jsonl.gz", "20261201T101010Z-2/events-20261201.jsonl.gz"),
             ("20261201T101010Z-2/meta.json", "20261201T101010Z-2/meta.json"),
-            // A file below a directory of the session, and the session directory.
+            // A file below a directory of the store in the session.
             ("20261201T101010Z_a_b/evidence/k.head.json.gz", "20261201T101010Z/evidence/k.head.json.gz"),
-            ("20261201T101010Z_kitchen", "20261201T101010Z"),
             // Outside a session directory: the file name. A name that only starts like a stamp is none.
             ("evidence-level.json", "evidence-level.json"),
             ("20261201T101010Zkitchen/x.json", "x.json"),
+            ("kitchen/x.json", "x.json"),
         ];
-        for (below, want) in rows {
-            let path = Path::new(DATA).join(below);
-            assert_eq!(journal_path(&path), want, "{below}");
-            let error = journal_error(&path, &format!("rename {}: no space", path.display()));
-            let shown = format!("rename {want}: no space");
-            assert_eq!(error, shown, "{below}");
+        // A data directory with a space, one with a name like a session, and a relative one.
+        for (data, look) in [("/srv/lw data", ""), ("/srv/20260101T000000Z_flat", "20260101T000000Z"), ("home/lw", "")] {
+            for (below, want) in rows {
+                let path = Path::new(data).join(below);
+                let in_session = want.starts_with("2026");
+                let hidden = if below == want { "" } else { "/<dir>" };
+                let want = if look.is_empty() || in_session { want.to_string() } else { format!("{look}{hidden}/{want}") };
+                assert_eq!(journal_path(&path), want, "{}", path.display());
+                let error = journal_error(&path, &format!("rename {}: no space", path.display()));
+                assert_eq!(error, format!("rename {want}: no space"), "{}", path.display());
+            }
         }
-        let day = Path::new(DATA).join("20261201T101010Z_kitchen/events-20261201.jsonl");
-        assert_eq!(journal_error(&day, &format!("no space in {DATA}")), "no space in <data dir>");
         assert_eq!(journal_path(Path::new("/")), "?");
         assert_eq!(journal_error(Path::new("/x.json"), &"open /x.json: denied"), "open /x.json: denied", "the root is no data dir");
+    }
+
+    /// A directory that [`build`] did not name shows a fixed token (review 0555 r1 f5).
+    #[test]
+    fn a_journal_dir_shows_the_stamp_or_a_fixed_token() {
+        let rows = [
+            ("/srv/lw/20261201T101010Z_kitchen-2", "20261201T101010Z-2"),
+            ("/srv/lw/20261201T101010Z_kitchen/evidence/read", "20261201T101010Z/evidence/read"),
+            ("/srv/lw/kitchen", "<dir>"),
+            ("kitchen", "<dir>"),
+            ("/", "<dir>"),
+            // The data directory has the name of a session; the session directory has another name.
+            ("/srv/20260101T000000Z_flat/kitchen", "20260101T000000Z/<dir>"),
+        ];
+        for (dir, want) in rows {
+            assert_eq!(journal_dir(Path::new(dir)), want, "{dir}");
+        }
+    }
+
+    /// The directories of the file in an error text, also without the file.
+    #[test]
+    fn a_journal_error_cuts_the_directories_of_the_file() {
+        let rows = [
+            ("/srv/lw/20261201T101010Z_kitchen/meta.json", "no space in /srv/lw", "no space in <dir>"),
+            ("/srv/lw/20261201T101010Z_kitchen/meta.json", "open /srv/lw/20261201T101010Z_kitchen", "open 20261201T101010Z"),
+            ("/srv/lw/kitchen/meta.json", "open /srv/lw/kitchen", "open <dir>"),
+            ("data/20261201T101010Z_kitchen/meta.json", "no data in data/20261201T101010Z_kitchen/x", "no data in 20261201T101010Z/x"),
+        ];
+        for (path, text, want) in rows {
+            assert_eq!(journal_error(Path::new(path), &text), want, "{path}: {text}");
+        }
     }
 
     /// The causes of an error chain are in the text, and the path in a cause is cut too.

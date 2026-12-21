@@ -46,11 +46,13 @@ impl TargetUpdates {
 /// not know. No write when the file has these values already.
 fn write_targets(dir: &Path, targets: &[PathTarget]) -> anyhow::Result<()> {
     let path = dir.join(META_FILE);
-    let stored: Value = read::read_json_file(&path).ok_or_else(|| anyhow::anyhow!("cannot read {}", path.display()))?;
+    let stored: Value =
+        read::read_json_file(&path).ok_or_else(|| anyhow::anyhow!("cannot read {}", crate::session_id::journal_path(&path)))?;
     let mut meta = stored.clone();
-    let object = meta.as_object_mut().ok_or_else(|| anyhow::anyhow!("{} is not a JSON object", path.display()))?;
+    let object = meta.as_object_mut().ok_or_else(|| anyhow::anyhow!("{} is not a JSON object", crate::session_id::journal_path(&path)))?;
     let list = object.entry("targets").or_insert_with(|| Value::Array(Vec::new()));
-    let list = list.as_array_mut().ok_or_else(|| anyhow::anyhow!("`targets` in {} is not a list", path.display()))?;
+    let list =
+        list.as_array_mut().ok_or_else(|| anyhow::anyhow!("`targets` in {} is not a list", crate::session_id::journal_path(&path)))?;
     for target in targets {
         merge(list, serde_json::to_value(target)?);
     }

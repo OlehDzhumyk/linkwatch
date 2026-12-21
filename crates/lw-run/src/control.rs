@@ -154,7 +154,7 @@ pub fn load(data_dir: &Path) -> Option<SessionRequest> {
     match crate::store::read::read_json_file::<Raw>(&path) {
         Some(r) => Some(SessionRequest { point: r.point, label: r.label, note: r.note }),
         None => {
-            tracing::warn!(path = %path.display(), "control: cannot read the saved measurement choice; ignored");
+            tracing::warn!(path = %crate::store::session_id::journal_path(&path), "control: cannot read the saved measurement choice; ignored");
             None
         }
     }
@@ -235,6 +235,18 @@ mod tests {
         assert!(serde_json::from_str::<SessionRequest>(r#"{"point":"a","x":1}"#).is_err());
         let r: SessionRequest = serde_json::from_str(r#"{"label":"night"}"#).unwrap();
         assert_eq!(r, req(None, Some("night"), None));
+    }
+
+    /// Task 0555: the line of a broken control.json has no data directory (a home path).
+    #[test]
+    fn a_broken_control_file_is_named_without_its_directory() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join(CONTROL_FILE), "not json").unwrap();
+        let (lines, _g) = crate::log::capture::capture();
+        assert!(load(d.path()).is_none());
+        let shown = lines.visible();
+        assert!(shown.iter().any(|l| l.contains("path=control.json ")), "{shown:?}");
+        assert!(shown.iter().all(|l| !l.contains(d.path().to_string_lossy().as_ref())), "{shown:?}");
     }
 
     #[test]

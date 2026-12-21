@@ -153,7 +153,7 @@ pub fn late_jobs(data_dir: &Path, today: NaiveDate) -> Vec<(PathBuf, NaiveDate)>
     let mut out = Vec::new();
     for (dir, _) in crate::store::read::sessions(data_dir) {
         if let Err(e) = fill_report_entries(&dir) {
-            tracing::warn!(dir = %crate::store::session_id::journal_path(&dir), error = %crate::store::session_id::journal_error(&dir, &e), "evidence: cannot store the report parts of the report entries");
+            tracing::warn!(dir = %crate::store::session_id::journal_dir(&dir), error = %crate::store::session_id::journal_error(&dir.join(crate::store::META_FILE), &e), "evidence: cannot store the report parts of the report entries");
         }
         let files = crate::store::list_stream_files(&dir).unwrap_or_default();
         let ours = |d: &NaiveDate| match std::fs::read(crate::daily::path(&dir, *d)) {
