@@ -19,7 +19,7 @@ fn a_deletion_line_has_the_session_time_stamp_and_no_point() {
         let f = d.path().join(format!("{}.jsonl", session.len()));
         std::fs::write(&f, b"{}\n").unwrap();
         let p = plan::Day { session: session.into(), day, disk: 3, budget: 3, claimed: false, session_last: day };
-        unlink(&p, &[f.clone()], RetentionRule::Age);
+        unlink(&p, std::slice::from_ref(&f), RetentionRule::Age);
         std::fs::write(&f, b"{}\n").unwrap();
         let b = bundles::Bundle { session: session.into(), key: "k".into(), day, written: None, bytes: 3, read: false, kept_first: false };
         bundles::unlink(&b, &f, RetentionRule::BundleAge);
