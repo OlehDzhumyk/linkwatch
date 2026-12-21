@@ -7,7 +7,7 @@ data=$root/var/lib/linkwatch
 if [ "$1" = "configure" ]; then
   if ! getent passwd linkwatch >/dev/null; then
     adduser --system --group --no-create-home --home /var/lib/linkwatch --quiet linkwatch 2>/dev/null \
-      || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin linkwatch
+      || useradd --system --user-group --no-create-home --home-dir /var/lib/linkwatch --shell /usr/sbin/nologin linkwatch
   fi
   # The config may hold the web token: readable by root and the service group only.
   if [ -f "$etc/linkwatch.toml" ]; then

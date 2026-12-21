@@ -7,7 +7,8 @@ where the connection breaks: Wi-Fi, router, line, or internet.
 ## 1. What you need
 
 - A Linux computer that stays in the room under test: a mini-PC, a Raspberry Pi (64-bit OS),
-  or a laptop on mains power. Debian, Ubuntu, and Raspberry Pi OS are tested.
+  or a laptop on mains power. Debian, Ubuntu, and Raspberry Pi OS are tested. The `.rpm` package
+  (Fedora, Rocky Linux and others) is tested only in containers, not on a running system.
 - A connection to the network under test: Wi-Fi, an Ethernet cable to a router LAN port, or
   both. Use both if you can. With two paths, `linkwatch` can tell a Wi-Fi fault from a router or
   ISP fault. Without the cable, a support pack for the ISP gets low readiness.
@@ -77,11 +78,31 @@ To build the package yourself (other CPU types, or local changes):
 4. Make the package: `packaging/build-deb.sh target/release/linkwatch`
 5. The package is in `target/deb/linkwatch_<version>_<arch>.deb`.
 
+### Fedora, Rocky Linux and other rpm systems
+
+The releases have no `.rpm` file yet. Build the package from the source code:
+
+1. Install Rust and get the source code, as above.
+2. Install the packaging tool: `sudo dnf install rpm-build`.
+3. Build: `cargo build --release --locked`
+4. Make the package: `packaging/build-rpm.sh target/release/linkwatch`
+5. The package is in `target/rpm/linkwatch_<version>.<arch>.rpm`. `<arch>` is `x86_64` or
+   `aarch64`.
+
+Such a binary needs a C library as new as that of the build host. Build on the computer that will
+run it, or on an older system.
+
 ## 3. Install
 
 ```sh
-sudo dpkg -i linkwatch_<version>_<arch>.deb
+sudo dpkg -i linkwatch_<version>_<arch>.deb             # Debian, Ubuntu, Raspberry Pi OS
+sudo dnf install ./linkwatch_<version>.<arch>.rpm       # Fedora, Rocky Linux
 ```
+
+Both packages do the same. They have the same files at the same paths. The `.rpm` has no
+signature, so `dnf` says that it skipped the signature check. If `firewalld`
+blocks port 8080, the web UI does not open from another device. To open the port, run
+`sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload`.
 
 The package:
 - creates the system user `linkwatch`,
@@ -460,6 +481,19 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
 - Remove the program, keep the data: `sudo dpkg -r linkwatch`
 - Remove everything, including `/etc/linkwatch` and the web token: `sudo dpkg -P linkwatch`.
   The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it.
+
+With an `.rpm` package:
+
+- Update: `sudo dnf upgrade ./linkwatch_<version>.<arch>.rpm`. Your edited configuration stays.
+  When the new package has a different default file, `rpm` puts it beside yours as `.rpmnew`.
+- Remove the program: `sudo dnf remove linkwatch`. The data in `/var/lib/linkwatch`, the web token
+  and the user `linkwatch` stay. An edited configuration file is renamed to
+  `/etc/linkwatch/linkwatch.toml.rpmsave`.
+- Remove everything except the data: after the removal, run `sudo rm -r /etc/linkwatch` and
+  `sudo userdel linkwatch`. `rpm` has no purge.
+- Install again after a removal: the package puts your `.rpmsave` file back as `linkwatch.toml`
+  and writes the default file beside it as `.rpmnew`. It makes no new web token. So the UI listens
+  where your configuration says.
 
 ### Web token and listen address after an update
 
