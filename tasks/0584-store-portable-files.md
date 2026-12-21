@@ -17,7 +17,7 @@ After 0583 `lw-store` compiles for macOS, but Windows gives 6 errors in 3 files.
 - [ ] File and directory modes (`addr_salt.rs`, `evidence/mod.rs`) are behind `cfg(unix)`; on Unix the modes are the same as before.
 - [ ] The salt comes from `getrandom`, not from `/dev/urandom`.
 - [ ] `free_bytes` gives `None` on an OS without `statvfs`; `nix` is a `cfg(unix)` dependency.
-- [ ] The 12 crates of stage A pass `cargo check` for both targets with no warning.
+- [ ] The 13 crates of stage A (with `lw-clock`) pass `cargo check` for both targets with no warning.
 - [ ] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
 - [ ] Owned files: `crates/lw-store/Cargo.toml`, `crates/lw-store/src/addr_salt.rs`, `crates/lw-store/src/disk.rs`, `crates/lw-store/src/evidence/mod.rs`, `Cargo.lock`
 

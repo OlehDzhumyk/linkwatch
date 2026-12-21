@@ -14,13 +14,13 @@ branch:
 
 ## Done when
 
-- [ ] `sd-notify` is a Linux target dependency behind one small module; the 4 calls (ready, 2 watchdog, stopping) stay.
+- [ ] `sd-notify` is a Linux target dependency behind one small module, `crates/lw-run/src/service_notice.rs`; the 4 calls (ready, 2 watchdog, stopping) stay.
 - [ ] Signals: Unix as now; another OS stops on ctrl-c.
 - [ ] Mode, owner and inode calls (`mark_intake.rs`, `level_task.rs`, `level_task/cache.rs`) are behind `cfg(unix)`; `fchown` stays on the open file.
 - [ ] The host name comes from one function of `lw-sense`.
 - [ ] `lw-run` and `lw-web` pass `cargo check` for both targets with no warning.
 - [ ] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
-- [ ] Owned files: `crates/lw-run/Cargo.toml`, `crates/lw-run/src/session_run.rs`, `crates/lw-run/src/background.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-run/src/mark_intake.rs`, `crates/lw-run/src/level_task.rs`, `crates/lw-run/src/level_task/cache.rs`, `crates/lw-sense/src/host.rs`, `Cargo.lock`
+- [ ] Owned files: `crates/lw-run/Cargo.toml`, `crates/lw-run/src/session_run.rs`, `crates/lw-run/src/background.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-run/src/service_notice.rs`, `crates/lw-run/src/mark_intake.rs`, `crates/lw-run/src/level_task.rs`, `crates/lw-run/src/level_task/cache.rs`, `crates/lw-sense/src/host.rs`, `crates/lw-sense/src/host/**`, `Cargo.lock`
 
 ## How to check
 

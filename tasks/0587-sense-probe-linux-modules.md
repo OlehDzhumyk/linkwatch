@@ -14,7 +14,7 @@ The probes use `SO_BINDTODEVICE`, the Linux error queue and POSIX error numbers.
 
 ## Done when
 
-- [ ] One function binds a socket to an interface; the 7 probe files call it. On an OS without a bind it gives `bind_failed`.
+- [ ] One file binds a socket to an interface, with two entry points: `socket2::Socket` and the tokio `TcpSocket` of `probe/tcp.rs`. The 7 probe files call it. On an OS without a bind it gives `bind_failed`.
 - [ ] The error queue code of `probe/icmp.rs` is a Linux module; the pair gives `EchoEnd::Failed` with a code of `is_local_error`.
 - [ ] The table error number -> code exists per OS. The Linux table and its test do not change. A test covers each row of the Windows table.
 - [ ] `lw-sense` has no compile error in `probe/` for both targets.

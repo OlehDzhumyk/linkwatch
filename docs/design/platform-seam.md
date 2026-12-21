@@ -7,9 +7,9 @@ Tasks: 0583-0591 (section 7). Folds in 0543. Kind of all tasks: refactor, no gol
 
 1. One edge blocks most of the workspace: `lw-store` -> `lw-sense` (`crates/lw-store/Cargo.toml:16`). It
    pulls `netlink-sys` in, and `netlink-sys` 0.8.8 does not compile on macOS.
-2. Cut that edge and make 3 files of `lw-store` portable. Then 12 of 17 crates compile for both targets
-   (**stage A**): model, core, config, site, security, tls, notify, store, live, router, session,
-   support-report.
+2. Cut that edge and make 3 files of `lw-store` portable. Then 12 of the 17 crates of
+   today compile for both targets: model, core, config, site, security, tls, notify, store, live, router,
+   session, support-report. With the new crate `lw-clock` (section 5), **stage A** is 13 of 18 crates.
 3. The other crates (sense, speed, run, check, web) and the binary need the seam inside `lw-sense` and
    small changes in `lw-run`, `lw-check` and `src/` (**stage B**).
 4. A signal that the platform does not give is unknown. It is never 0, "off" or good (task 0405).
@@ -49,7 +49,7 @@ compile check cannot find these rows, so the review must.
 | `lw-store` | `lw-sense` (`crates/lw-store/Cargo.toml:16`) | removed (section 5) |
 | `lw-store` | `nix` (`crates/lw-store/Cargo.toml:17`) | `cfg(unix)` target dependency |
 | `lw-run` | `sd-notify` (`crates/lw-run/Cargo.toml:25`) | Linux target dependency |
-| `lw-check` | `nix` (`crates/lw-check/Cargo.toml:19`) | `cfg(unix)` target dependency |
+| `lw-check` | `nix` (`crates/lw-check/Cargo.toml:19`) | Linux target dependency: its one use is the ping group check |
 
 ### 3.2 Crates of stage A
 
@@ -79,12 +79,12 @@ compile check cannot find these rows, so the review must.
 | Trace and path MTU | `crates/lw-sense/src/probe/icmp.rs:116-192`, `:274-285` | `IP_MTU_DISCOVER`, `IP_RECVERR`, `MSG_ERRQUEUE` |
 | Error codes | `crates/lw-sense/src/probe/mod.rs:253-259`, `crates/lw-sense/src/probe/tcp6.rs:36`, `:99`, `crates/lw-sense/src/probe/v6.rs:130`, `crates/lw-sense/src/sentinels/tunnel.rs:79` | POSIX errno (Windows gives WSA codes) |
 | Addresses | `crates/lw-sense/src/link.rs:199`, `crates/lw-sense/src/sentinels/tunnel.rs:88-92` | `getifaddrs` |
-| Link state | `crates/lw-sense/src/link.rs:18`, `:39`, `:304`, `:311`; `crates/lw-sense/src/link/ipv6.rs:22-23` | `/sys`, `/proc`, `/run` |
-| Host | `crates/lw-sense/src/host.rs:15`, `:105`, `:115`, `:143-144`, `:241`, `:251-252`; `crates/lw-sense/src/host/mem_total.rs:5`; `crates/lw-sense/src/reset_watch.rs:50` | `/proc`, `/sys`, `/etc` |
+| Link state | `crates/lw-sense/src/link.rs:18`, `:33`, `:39`, `:78`, `:85`, `:105`, `:226`, `:304`, `:311`; `crates/lw-sense/src/link/ipv6.rs:22-23` | `/sys`, `/proc`, `/run` |
+| Host | `crates/lw-sense/src/host.rs:15`, `:105`, `:115`, `:143-144`, `:241`, `:251-252`, `:261`; `crates/lw-sense/src/host/mem_total.rs:5`; `crates/lw-sense/src/reset_watch.rs:50` | `/proc`, `/sys`, `/etc` |
 | Clock | `crates/lw-sense/src/clock.rs:5-21`; `crates/lw-sense/src/host/clock.rs:8-14` | `clock_gettime`; time daemon markers in `/run` |
 | LAN, DNS servers | `crates/lw-sense/src/lan.rs:127`; `crates/lw-sense/src/resolvers.rs:32`, `:109`; `crates/lw-sense/src/resolvers6.rs:18-19` | `/proc/net/arp`, systemd files |
 | Journal | `crates/lw-sense/src/journal.rs:48`, `crates/lw-sense/src/journal/reader.rs:9` | journal files |
-| Counters | `crates/lw-sense/src/run_counters.rs:55`, `crates/lw-sense/src/run_counters/link.rs:44`, `crates/lw-sense/src/run_counters/host.rs:29-36` | `/sys`, `/proc` below a root path |
+| Counters | `crates/lw-sense/src/counters.rs:25-39`, `crates/lw-sense/src/run_counters.rs:55`, `crates/lw-sense/src/run_counters/link.rs:44`, `crates/lw-sense/src/run_counters/host.rs:29-36` | `/sys`, `/proc` below a root path |
 | Sentinels | `crates/lw-sense/src/sentinels.rs:50`, `:118`; `crates/lw-sense/src/sentinels/cpu.rs:33`, `crates/lw-sense/src/sentinels/pcie.rs:17-18`, `crates/lw-sense/src/sentinels/power.rs:10`, `crates/lw-sense/src/sentinels/rfkill.rs:20`, `crates/lw-sense/src/sentinels/listener.rs:58` | `/sys` below a root path |
 | Power, tunnels, tethering | `crates/lw-sense/src/power.rs:10`, `crates/lw-sense/src/tunnel.rs:18`, `:26`, `crates/lw-sense/src/link/tether.rs:42` | `/sys` |
 | DHCP lease | `crates/lw-sense/src/lease/find.rs:33-36` | `/run`, `/var/lib` |
@@ -93,9 +93,10 @@ compile check cannot find these rows, so the review must.
 
 Silent rows here: `crates/lw-sense/src/link/ipv6.rs:22` gives "no IPv6" for a missing file, and
 `clock_synced_of` in `crates/lw-sense/src/host/clock.rs:104-118` gives "not in sync" when it finds no
-daemon. On another OS both must be unknown.
+daemon. The clock must be unknown there
+(0588). "No IPv6" cannot be said as unknown in the type of today: section 4, "Shapes with no unknown".
 `crates/lw-sense/src/run_counters/host.rs:29-30` and `crates/lw-sense/src/sentinels/cpu.rs:33` turn a missing
-file into empty text or an empty list; task 0588 checks that nothing above reads this as "no fault".
+file into empty text or an empty list; task 0405 decides how this is unknown.
 
 `crates/lw-speed/src/lib.rs:140` uses `bound_socket` of `lw-sense`. It has no Linux call of its own.
 
@@ -109,7 +110,8 @@ file into empty text or an empty list; task 0588 checks that nothing above reads
 | `crates/lw-run/src/level_task.rs:238-246` | mode, `fchown` | Windows fails |
 | `crates/lw-run/src/level_task/cache.rs:89-91` | inode in a cache key | Windows fails |
 | `crates/lw-run/src/lib.rs:220`, `:224-225` | `/proc` boot id, host name | silent: `"unknown"`, no name |
-| `crates/lw-run/src/journal_task.rs:42`, `crates/lw-run/src/lease_task.rs:28`, `crates/lw-run/src/level_task.rs:216` | give the root `/` to readers of `lw-sense` | silent: nothing found |
+| `crates/lw-run/src/journal_task.rs:42`, `crates/lw-run/src/lease_task.rs:28`, `crates/lw-run/src/level_task.rs:216`, `crates/lw-run/src/counters_task.rs:22`, `crates/lw-run/src/wifi_tasks.rs:144` | give the root `/` (or the system default) to readers of `lw-sense` | silent: nothing found |
+| `crates/lw-run/src/hot_add.rs:66`, `crates/lw-run/src/ifaces.rs:7` | use `link::SYS_NET` as the root of the interface list | silent: no interface |
 
 ### 3.5 `lw-check`, `lw-web`, binary
 
@@ -118,6 +120,7 @@ file into empty text or an empty list; task 0588 checks that nothing above reads
 | `crates/lw-check/src/net.rs:53-54` | ping group range, uid, gid | Windows fails |
 | `crates/lw-check/src/lib.rs:93`, `crates/lw-check/src/preflight_target.rs:16`; `crates/lw-check/src/host.rs:37`, `:65`, `:117-134`, `:195`, `:216`, `:229`, `:254-258`, `:289` | `/proc`, `/sys`, `/etc`, `/run` below a root path | silent: empty; task 0409 |
 | `crates/lw-check/src/preflight_net.rs:180-181`, `crates/lw-check/src/web_access.rs:133-151`, `crates/lw-check/src/deep.rs:31`, `crates/lw-check/src/calibrate.rs:45` | `/proc`, `/sys`, `/etc/group` | silent: empty; task 0409 |
+| `crates/lw-check/src/preflight_local.rs:35-36` | time daemon and chrony | silent: "not in sync" text; task 0409 |
 | `crates/lw-check/src/web_token.rs:44` | default Linux path | silent; task 0409 |
 | `crates/lw-web/src/token.rs:169-174` | `cfg(unix)` file stamp, has another branch | works, weaker stamp |
 | `src/journal_log.rs:29-33` | device and inode of stdout | Windows fails |
@@ -135,7 +138,7 @@ signatures are the same. Parsers stay portable, so their tests run on each OS.
 | Event streams and probes | the trait that exists today; no new trait | `rtnl_events::Source` (`crates/lw-sense/src/rtnl_events.rs:46`), `sentinels::Source` (`crates/lw-sense/src/sentinels/listener.rs:24`), `Net6` (`crates/lw-sense/src/probe/v6.rs:35`), `TraceIo` (`crates/lw-sense/src/probe/trace.rs:46`), `PmtuIo` (`crates/lw-sense/src/probe/pmtu.rs:50`) |
 | The same, at the caller | the trait that exists today | `ScanSource`, `ScanTrigger` (`crates/lw-run/src/scan_watch.rs:16`, `:27`), journal `Source` (`crates/lw-run/src/journal_task.rs:22`), `Echo4` (`crates/lw-run/src/tick/echo4.rs:12`), `Bus` (`crates/lw-run/src/managers_task.rs:46`), `Radio` (`crates/lw-check/src/preflight_wifi.rs:10`) |
 | Wi-Fi socket | a pair of files for `GenlSocket` | `crates/lw-sense/src/wifi/` |
-| Bind, error queue, errno table | pairs of files | `crates/lw-sense/src/probe/` |
+| Bind, error queue, errno table | pairs of files; the bind has two entry points, because `bound_socket` binds a tokio `TcpSocket` (`crates/lw-sense/src/probe/tcp.rs:37-42`) and the other probes a `socket2::Socket` | `crates/lw-sense/src/probe/` |
 | One-shot reads (link, host, clock, LAN, resolvers) | pairs of files, free functions as today | next to each module of `lw-sense` |
 | File mode and owner | `cfg(unix)` helper in the crate that writes the file | store, run, binary |
 
@@ -146,25 +149,37 @@ a trait"): decision 1.
 
 What a file for the other systems returns:
 
-- A read: `None`. A socket: an error. Never 0, an empty list that means "none", or `false`.
+- A read that returns `Option` or `Result`: `None` or an error. A socket: an error.
 - A bind: the existing code `bind_failed`. It is in `is_local_error`
   (`crates/lw-sense/src/probe/mod.rs:54-69`), so the probe is "not measured", never loss. Do not add a new
   code: a code that is not in that list counts as network loss.
 - A probe never goes out without the bind. An unbound probe measures another path.
 
+**Shapes with no unknown.** Some results cannot say "not read": `LinkState` with `present`, `up`, `carrier` and
+the byte counts (`crates/lw-model/src/model.rs:51-70`), `Link6` (`crates/lw-model/src/model/ipv6_fields.rs:67-79`),
+`IfaceRole` (`crates/lw-model/src/model.rs:31-35`), `Traffic` (`crates/lw-sense/src/counters.rs:16-21`) and the
+readers that return a list (`crates/lw-sense/src/link.rs:104-109`). The first three are in `lw-model`, and
+`LinkState` and `Link6` are in the session format, so a change is not a refactor. Task 0588 leaves these types and their
+values as they are. Task 0405 decides unknown against absent for them, with the owner's yes. Until then such a
+value on another OS is false ("the interface is absent"), so `run` must refuse to start there (0590). Tasks 0407
+and 0408 remove the refusal; both depend on 0405.
+
 ## 5. The cut of `lw-store` -> `lw-sense`
 
 1. New crate `lw-clock` in the layer `adapters`: `mono_ns`, `boot_ns` (moved from
-   `crates/lw-sense/src/clock.rs:4-26`) and `boot_id`. The boot id has two copies today
+   `crates/lw-sense/src/clock.rs:3-25`) and `boot_id`. The boot id has two copies today
    (`crates/lw-store/src/lib.rs:198`, `crates/lw-run/src/lib.rs:220`). `lw-model` cannot hold them: it is
    pure (`tests/layers.rs:30`). `lw_sense::clock` re-exports `lw-clock`, so no caller changes.
 2. The sync check becomes an argument of `store::open` (`crates/lw-store/src/lib.rs:207`). The place for it
    exists: `Hooks.synced` (`crates/lw-store/src/retention/mod.rs:74`). The one production caller,
-   `crates/lw-run/src/session_run.rs:252`, passes `lw_sense::host::clock_synced() == Some(true)`.
+   `crates/lw-run/src/session_run.rs:252`, passes a callback:
+   `Arc::new(|| lw_sense::host::clock_synced() == Some(true))`. The type stays `Arc<dyn Fn() -> bool + Send + Sync>`:
+   the engine calls it on each pass (`crates/lw-store/src/retention/mod.rs:250`). A `bool` read once at open would
+   stay false after a boot, because NTP syncs later, and the age deletion would stop for the whole run.
 3. `crates/lw-store/src/retention/sync.rs` goes away. Its rule is a copy of `clock_synced_of`
    (`crates/lw-sense/src/host/clock.rs:109-118`); all 6 rows of its test give the same result there. Move
    each row that `lw-sense` does not have to the test there first.
-4. The argument is required and has no default. A default "not in sync" would stop the age deletion on
+4. The callback is a required argument and has no default. A default "not in sync" would stop the age deletion on
    Linux, and nothing would show it.
 
 On Windows `lw-clock` uses `std::time::Instant` from the first call. This is not a boot clock. It is safe only
@@ -186,8 +201,13 @@ owner applies it.
         target: [aarch64-apple-darwin, x86_64-pc-windows-msvc]
     steps:
       # checkout and "Restore the cargo registry": same steps and pins as the job "test"
-      - run: rustup target add ${{ matrix.target }}
-      - run: sh scripts/check-portable.sh ${{ matrix.target }}
+      - name: Check the portable crates
+        env:
+          TARGET: ${{ matrix.target }}
+          CI_PORTABLE_REQUIRED: "1"
+        run: |
+          rustup target add "$TARGET"
+          sh scripts/check-portable.sh "$TARGET"
 ```
 
 `scripts/ci.sh`, after the step "clippy":
@@ -197,14 +217,16 @@ step "portable crates compile for macOS and Windows"
 for t in aarch64-apple-darwin x86_64-pc-windows-msvc; do sh scripts/check-portable.sh "$t"; done
 ```
 
-`ci/Containerfile`, after `rustup component add`: `RUN rustup target add aarch64-apple-darwin x86_64-pc-windows-msvc`.
+`ci/Containerfile`, after `rustup component add`: `RUN rustup target add aarch64-apple-darwin x86_64-pc-windows-msvc`,
+and `ENV CI_PORTABLE_REQUIRED=1`.
 
 `scripts/check-portable.sh` (new, not an owner-only path) holds the crate list, in one place. It runs
 `cargo check --locked --target "$1" -p <crate>...`, then the same with `--all-features`. If the target is not
-installed, it fails when `CI` or `CI_TRAILERS_ON_HOST` is set, else it prints "skipped". The shared local
-Docker image has no such target.
+installed, it fails when `CI_PORTABLE_REQUIRED` is set, else it prints "skipped". Only the GitHub job and the image of
+`ci/Containerfile` set this variable, and both install the targets. Do not use `CI_TRAILERS_ON_HOST` for this:
+`scripts/ci.sh:91` also gives it to the local Docker run, and that shared image has no such target.
 
-- Stage A (0585): the 12 crates. Stage B (0591): no `-p`, thus the whole workspace.
+- Stage A (0585): the 13 crates, `lw-clock` included. Stage B (0591): no `-p`, thus the whole workspace.
 - No cache for `target`: both jobs only check. Measure the time in 0585; the limit is 5 minutes per target.
 - Test code is not checked. On Windows, tests of `lw-store` and `lw-session` use Unix modes and symlinks
   (`crates/lw-store/src/addr_salt_tests.rs:4`, `crates/lw-store/src/evidence/write_tests.rs:224`,
@@ -219,7 +241,7 @@ Order by id. Each task passes the full CI alone.
 |---|---|---|---|---|
 | 0583 | `lw-clock`; cut the store edge | Opus | - | no |
 | 0584 | `lw-store` file calls | Sonnet | 0583 | no |
-| 0585 | CI stage A, 12 crates | Sonnet | 0584 | **yes** |
+| 0585 | CI stage A, 13 crates | Sonnet | 0584 | **yes** |
 | 0586 | `lw-sense`: the three netlink sockets | Opus | 0583 | no |
 | 0587 | `lw-sense`: bind, error queue, error codes | Opus | 0586 | no |
 | 0588 | `lw-sense`: one-shot reads | Opus | 0587 | no |
@@ -233,7 +255,7 @@ Order by id. Each task passes the full CI alone.
 
 | Risk | Guard |
 |---|---|
-| Age deletion stops: the sync check is lost | required argument (section 5); 0583 rejects a constant outside tests |
+| Age deletion stops: the sync check is lost, or read once before NTP syncs | required callback (section 5); 0583 rejects a constant or a value read once, and has a test for a late sync |
 | A probe leaves unbound and measures another path | 0587: bind stays before connect or send; a failed bind ends the probe |
 | A local error becomes network loss | the Linux errno table does not change; its table test (`crates/lw-sense/src/probe/mod.rs:350-362`) stays as it is |
 | `libc::E*` compiles on Windows but does not match WSA codes; "refused" would be a generic code | a separate Windows table; 0587 rejects one shared table |
@@ -256,6 +278,6 @@ Order by id. Each task passes the full CI alone.
    network, kernel and host reads there; file mode, owner, signals and `sd-notify` behind `cfg` in the crate
    that uses them. Recommended: yes. Moving file modes into `lw-sense` would bring the store edge back.
 3. **CI edits.** Two patches to owner-only files, both on GitHub and in `scripts/ci.sh`. Recommended: yes,
-   stage A soon after 0584, so the 12 crates cannot get a new Linux call.
+   stage A soon after 0584, so the 13 crates cannot get a new Linux call.
 
 Decided here, the owner may revert: the new crate `lw-clock` (the open choice of 0543).
