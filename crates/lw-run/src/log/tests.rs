@@ -135,8 +135,8 @@ fn a_panic_line_holds_no_address() {
 }
 
 /// Task 0546: the line of a stopped task names the session by its time stamp. The id ends with
-/// the point (`_kitchen-wifi`), a place in the home. Hard cases: an id with a point and an id
-/// without one (`stamp`).
+/// the point (`_kitchen-wifi`), a place in the home. Hard cases of the stamp:
+/// `lw_store::session_id` tests.
 #[tokio::test]
 async fn the_task_stopped_line_has_the_session_time_stamp_and_no_point() {
     let d = tempfile::tempdir().unwrap();
@@ -152,9 +152,6 @@ async fn the_task_stopped_line_has_the_session_time_stamp_and_no_point() {
     assert!(stopped[0].contains("20261201T101010Z"), "{stopped:?}");
     assert!(!stopped[0].contains("kitchen"), "{stopped:?}");
     assert!(stopped[0].contains("cannot reach") && !stopped[0].contains("192.0.2"), "an error text has no address: {stopped:?}");
-    assert_eq!(super::stamp("20261201T101010Z"), "20261201T101010Z");
-    assert_eq!(super::stamp("20261201T101010Z-2"), "20261201T101010Z-2");
-    assert_eq!(super::stamp("20261201T101010Z_kitchen_wifi"), "20261201T101010Z");
 }
 
 /// Task 0546: an interface that goes away and returns starts a new run of failures: the first

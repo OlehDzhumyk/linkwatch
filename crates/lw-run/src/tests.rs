@@ -14,6 +14,7 @@ mod hot_add_run;
 mod hot_add_targets;
 mod hot_add_wifi;
 mod meta_fill;
+mod session_log;
 mod site_log;
 
 fn test_config(data_dir: &Path) -> Config {
@@ -367,7 +368,8 @@ async fn a_network_change_splits_the_session() {
             _ => None,
         })
         .collect();
-    assert!(notes.iter().any(|n| n.contains(&first.session) && n.contains("lo")), "{notes:?}");
+    let stamp = store::session_id::stamp_of(&first.session); // not the point (task 0552)
+    assert!(notes.iter().any(|n| n.contains(stamp) && n.contains("lo") && !n.contains("Hall")), "{notes:?}");
 }
 
 /// Hard case: a control switch and a network split in the same moment. Whichever wins, nothing is
