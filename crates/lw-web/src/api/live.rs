@@ -1,7 +1,7 @@
 //! Live tab: status, minute buckets, events, speed and scans. The minute history that is read
 //! from session files: `live_history`. The SSE feed: `live_stream`.
 
-use super::guest_view::{LiveCopies, aliased_json_for, first_run_for, speed_for};
+use super::guest_view::{LiveCopies, aliased_json_for, first_run_for, is_guest, speed_for};
 use super::iface_filter::IfaceFilter;
 use super::live_history::{CachedMinutes, MinutesHistory, files_stamp, minutes_from_disk};
 use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, session_dir};
@@ -24,6 +24,8 @@ const MAX_HOURS: u32 = (MINUTES_KEPT / 60) as u32;
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct StatusResponse<'a> {
     pub now: DateTime<Utc>,
+    /// The reader is not the owner: the server took the network values away (task 0550).
+    pub guest: bool,
     pub session: Option<StatusSession<'a>>,
     pub started: Option<DateTime<Utc>>,
     pub verdict: Option<Verdict>,
@@ -140,6 +142,7 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
         let g = LiveCopies::of(snap, role);
         let body = StatusResponse {
             now: Utc::now(),
+            guest: is_guest(role),
             session: g.meta.as_ref().or(snap.session.as_ref()).map(|m| StatusSession {
                 v: m.v,
                 session: &m.session,
@@ -292,4 +295,27 @@ pub(super) async fn scan(State(st): State<AppState>, Extension(role): Extension<
             .collect();
         aliased_json_for(&ScanResponse { scan }, role)
     })
+}
+
+/// Task 0550: the test sits here, not in `tests/`: that folder is not part of this task's files.
+#[cfg(test)]
+mod guest_flag_tests {
+    use super::status;
+    use crate::{AppState, Role, live::Live};
+    use axum::extract::{Extension, State};
+
+    /// `/api/status` says in a field whether the reader is a guest, so the UI does not guess it
+    /// from a value. The owner and a guest get the same data; only the flag differs.
+    #[tokio::test]
+    async fn the_status_flags_a_guest_and_not_the_owner() {
+        let d = tempfile::tempdir().unwrap();
+        let (_tx, rx) = tokio::sync::watch::channel(false);
+        let st = AppState::new(Live::new(), d.path().to_path_buf(), None, Some("t".into()), None, Default::default(), rx);
+        for (role, guest) in [(Role::Owner, false), (Role::View, true), (Role::Anonymous, true)] {
+            let r = status(State(st.clone()), Extension(role)).await;
+            let body = axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap();
+            let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(v["guest"], serde_json::Value::Bool(guest), "{role:?}: {v}");
+        }
+    }
 }

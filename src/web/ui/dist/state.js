@@ -25,6 +25,11 @@ export const ADJ_FLOORS = ["off", "below", "above"];
  * "status-wanted": the start check card asks main.ts for a new status.
  */
 export const bus = new EventTarget();
+/** The reader is a guest: the status says so (`StatusResponse.guest`, task 0550). A status read before
+ * the field existed, or none yet, is not a guest; the server hides the values either way. */
+export function isGuest() {
+    return state.status?.guest === true;
+}
 /** The newest data is older than `STALE_AFTER_MS` (the server or the link to it stopped). */
 export function isStale(nowMs = Date.now()) {
     return state.lastUpdateMs > 0 && nowMs - state.lastUpdateMs > STALE_AFTER_MS;

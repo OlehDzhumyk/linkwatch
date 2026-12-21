@@ -117,6 +117,12 @@ export type AdjFloor = (typeof ADJ_FLOORS)[number];
  */
 export const bus = new EventTarget();
 
+/** The reader is a guest: the status says so (`StatusResponse.guest`, task 0550). A status read before
+ * the field existed, or none yet, is not a guest; the server hides the values either way. */
+export function isGuest(): boolean {
+  return state.status?.guest === true;
+}
+
 /** The newest data is older than `STALE_AFTER_MS` (the server or the link to it stopped). */
 export function isStale(nowMs: number = Date.now()): boolean {
   return state.lastUpdateMs > 0 && nowMs - state.lastUpdateMs > STALE_AFTER_MS;
