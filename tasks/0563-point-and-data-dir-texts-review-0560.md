@@ -1,11 +1,11 @@
 ---
 id: 0563
 title: The last point value and data directory texts
-status: todo
+status: doing
 priority: p1
 size: xs
 depends: 0560
-branch:
+branch: t3/task-0563
 ---
 
 ## Why

@@ -35,6 +35,10 @@ pub fn stamp_of(id: &str) -> String {
 /// What a journal line shows for a directory name that [`build`] did not make: a person chose it.
 const HIDDEN_DIR: &str = "<dir>";
 
+/// How a person finds the data directory of an error (every crate and CLI command). The path is a
+/// home path, and an error text goes into bug reports, so no error holds it (tasks 0560, 0563).
+pub const WHICH_DATA_DIR: &str = "`data_dir` in the config or --data-dir; `linkwatch check` shows the path";
+
 /// The directories that the store makes in a session directory: their names say nothing private.
 const STORE_DIRS: [&str; 2] = [crate::evidence::EVIDENCE_DIR, crate::evidence::READ_DIR];
 

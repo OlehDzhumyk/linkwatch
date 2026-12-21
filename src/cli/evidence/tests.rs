@@ -79,6 +79,30 @@ fn a_bad_or_unknown_name_is_not_found() {
     assert!(!run(empty.path(), None, None, Format::Json).unwrap().1, "no session at all");
 }
 
+/// Task 0563: a "not found" text has no data folder path and no point (a person pastes it into a
+/// bug report). Rows: no session at all, with an absolute and a relative data folder and with a key
+/// alone; a key that the newest or the named session does not have.
+#[test]
+fn a_not_found_text_has_no_data_folder_path_and_no_point() {
+    const KEY: &str = "outage-19990101T000000Z";
+    const ID: &str = "20260301T000000Z_kitchen";
+    let d = tempfile::tempdir().unwrap();
+    let (empty, full) = (d.path().join("lw-anna"), d.path().join("lw-anna-2"));
+    session(&full, ID, "2026-03-01T00:00:00Z", Some(INDEX), true);
+    let no_session = format!("no sessions in the data folder ({})\n", lw_store::session_id::WHICH_DATA_DIR);
+    let no_bundle = format!("no bundle {KEY} in 20260301T000000Z\n");
+    for (data_dir, first, key, want) in [
+        (empty.as_path(), None, None, &no_session),
+        (Path::new("lw-anna/data"), None, None, &no_session),
+        (empty.as_path(), Some(KEY), None, &no_session),
+        (full.as_path(), Some(KEY), None, &no_bundle),
+        (full.as_path(), Some(ID), Some(KEY), &no_bundle),
+    ] {
+        let (out, found) = run(data_dir, first, key, Format::Text).unwrap();
+        assert_eq!((&out, found), (want, false), "{first:?} {key:?}");
+    }
+}
+
 #[test]
 fn a_newer_index_is_named_and_skipped() {
     let d = tempfile::tempdir().unwrap();
