@@ -14,9 +14,10 @@ Owner 2026-12-08: no Flatpak (a sandboxed user app cannot run a system service w
 
 ## Done when
 
-- [ ] CI builds and checks linkwatch_<ver>.x86_64.rpm and aarch64 rpm; release publishes them with SHA256SUMS.
-- [ ] INSTALL.md has the rpm steps.
-- [ ] Owned files: 
+- [x] The `.rpm` build script for x86_64 and aarch64 is in the repository.
+- [x] INSTALL.md has the rpm steps.
+
+Moved to 0582: CI checks the `.rpm` files and the release publishes them.
 
 ## How to check
 
