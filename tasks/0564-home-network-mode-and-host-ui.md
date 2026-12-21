@@ -18,7 +18,7 @@ Owner 2026-12-20: in a home network (not a public one) the UI must not ask for c
 - [x] The mockup shows the UI on the host and the approval of a new device there.
 - [x] The mockup names what changes against ADR 0014 (token, listen on the home network) and ADR 0016 (pairing).
 - [x] The owner approves the mockup. Only then: a spec and code tasks.
-- [ ] The owner approves the spec `docs/design/home-mode.md` and its 3 questions (§10). Then ADR 0021 is `accepted` and tasks 0565-0574 can start.
+- [ ] The owner approves the spec `docs/design/home-mode.md` and its 3 questions (§10). Then ADR 0021 is `accepted` and tasks 0565-0575 can start.
 
 ## How to check
 

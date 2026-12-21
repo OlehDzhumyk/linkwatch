@@ -225,7 +225,7 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
 |---|---|---|
 | **LAN peer** (guest, neighbour, hacked device) without a key | Sees the sign-in page only. Home gives no access. A request needs 4 characters from its own screen, typed by the approver | Fills the 8 waiting places for minutes (known, web-pairing.md §4). Reads a key from plain HTTP traffic if it sees the traffic. A copied `full` key works until it is revoked, at home without an end date. It cannot make a `full` key; view keys that it approved go with it |
 | **Copied SSID and router MAC** | No key, no access. A copy without a password is not home after a scan shows it (H7). A copy of the SSID alone gives `router_changed` | The badge shows "Home". A phone that opens linkwatch there gives its key to the copy. The host key never leaves the host |
-| **Local non-root user on the host** | Loopback is not a credential. The owner token is 0640 `root:linkwatch`, the key file 0600. The link needs sudo and is not in a process list | **Can hold port 8080 while the service is stopped, and answer the probe of the commands**: the marker (`/signin.css`) is public. Then `web open`, `web home`, `web approve`, `web devices` and `web revoke` send it the owner token as Bearer, and that is full access. `web approve` has this gap today. It also gets the key that a browser sends. After a suspicion: `web token --new`. Can run a web page on another port of `127.0.0.1`: cookies ignore ports, so a visit there gives it the host key. A user in group `linkwatch` can read the owner token, as today |
+| **Local non-root user on the host** | Loopback is not a credential. The owner token is 0640 `root:linkwatch`, the key file 0600. The link needs sudo and is not in a process list. Task 0575: the commands send the owner token only if the service user owns the listening socket, and else send nothing | **Until 0575**: can hold port 8080 while the service is stopped, answer the public marker (`/signin.css`) and get the owner token from a command; `web approve` has this gap today. The method of 0575 is not tested. **After 0575**: can still hold the port and get the key that a browser sends, and a person who types the owner token into its page gives it away. After a suspicion: `web token --new`. Can run a web page on another port of `127.0.0.1`: cookies ignore ports, so a visit there gives it the host key. A user in group `linkwatch` can read the owner token, as today |
 | **Proxy on localhost** (reverse proxy, `tailscale serve`, port forward) | Its clients look like a host peer but have no `host` key and no owner token: no full approval, no link. Not home, also when the proxy forwards to the LAN address (§6, rule 2). Never blocked | The clients share limits (known). A person who sends the owner token, or a copied `host` key, through the proxy has host rights |
 | **Lost phone** | Revoke its key; view keys that it approved go too. Not used at home for 90 days: ends alone. It never holds the owner token after §4 | Until the revoke it controls the measurement and approves view access. It can turn home mode off. It cannot revoke other `full` keys |
 | **CSRF** | A POST with a cookie needs `Origin` = `Host` with the port, and JSON where it is an API. `SameSite=Lax`. Pages cannot be framed. `/open` needs a code that only root gets | Another port of the same host name is "same site" for a browser: only the `Origin` rule stops it, so it needs its own test |
@@ -302,16 +302,17 @@ fails; each task has its `Rejects:` line.
 |---|---|---|---|
 | 1 | 0565 key file version 2 | Opus | – |
 | 2 | 0566 own key for each browser | Opus | a lost phone can be revoked alone |
-| 3 | 0567 `web open`, full access only on the host | Opus | the browser on the host signs in without the token |
-| 4 | 0568 approve by 4 characters, reject (service) | Opus | – |
-| 5 | 0569 access page | Sonnet | **first visible half: approvals in the UI on the host** |
-| 6 | 0570 home rule, record, observation | Opus | – |
-| 7 | 0571 home API, commands, renewal | Opus | sign-in at home does not end; works without a screen |
-| 8 | 0572 home UI | Sonnet | set up at the host, badge, new router |
-| 9 | 0573 5 s undo | Opus | **second visible half: no dialog for each measurement at home** |
-| 10 | 0574 app menu entry | Sonnet | optional |
+| 3 | 0575 token only to the socket of the service | Opus | the commands cannot give the token to another local user |
+| 4 | 0567 `web open`, full access only on the host | Opus | the browser on the host signs in without the token |
+| 5 | 0568 approve by 4 characters, reject (service) | Opus | – |
+| 6 | 0569 access page | Sonnet | **first visible half: approvals in the UI on the host** |
+| 7 | 0570 home rule, record, observation | Opus | – |
+| 8 | 0571 home API, commands, renewal | Opus | sign-in at home does not end; works without a screen |
+| 9 | 0572 home UI | Sonnet | set up at the host, badge, new router |
+| 10 | 0573 5 s undo | Opus | **second visible half: no dialog for each measurement at home** |
+| 11 | 0574 app menu entry | Sonnet | optional |
 
-After step 5 the work can stop and is still useful. Steps 1, 2 and 3 go into the same release: after 2 alone, a
+After step 6 the work can stop and is still useful. Steps 1 to 4 go into the same release: after 2 alone, a
 phone can still give full access.
 
 ## 10. Owner questions
