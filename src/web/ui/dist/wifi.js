@@ -2,7 +2,7 @@
 // Path topology: topology.ts; channel spectrum: spectrum.ts; masked MAC buttons: mac.ts.
 import { fetchScan } from "./client.js";
 import { byId, el, patch } from "./dom.js";
-import { band, classifyBss, fmtDur, freqToChannel, gatewayText, missingNow, sigPct, stateLabel } from "./format.js";
+import { band, classifyBss, fmtDur, freqToChannel, gatewayText, linkLoad, missingNow, onLinkFreq, sigPct, stateLabel } from "./format.js";
 import { maskedMac } from "./mac.js";
 import { renderSite } from "./site.js";
 import { bssidCell, renderSpectrum } from "./spectrum.js";
@@ -116,15 +116,11 @@ export function renderScan() {
     renderSpectrum(allForSpec);
     patch(box, ...chunks);
 }
-/** The access point of the link in the last scan. A guest has no BSSID: the scan flag names it. */
-function ownBss(scan, bssid) {
-    const own = bssid?.toLowerCase();
-    return scan?.report.bss.find((b, i) => scan.sightings[i]?.in_last !== false && (own ? b.bssid.toLowerCase() === own : b.associated === true));
-}
-/** The last survey load when it is of the channel of the link. After a roam the last one can be of
- * the old channel until the next survey: it says nothing about the link now (task 0561). */
-function linkLoad(cl, w) {
-    return cl && cl.freq_mhz === w.freq_mhz ? cl : undefined;
+/** The access point of the link in the last scan. A guest has no BSSID: the scan flag names it, and
+ * after a roam the flag is on the old one until the next scan, so it must be on the link frequency. */
+function ownBss(scan, w) {
+    const own = w.bssid?.toLowerCase();
+    return scan?.report.bss.find((b, i) => scan.sightings[i]?.in_last !== false && (own ? b.bssid.toLowerCase() === own : b.associated === true && onLinkFreq(b.freq_mhz, w)));
 }
 /** The announced utilisation (255 is 100 %) in percent; a value above 0 never reads as 0. */
 function utilPct(util255) {
@@ -184,7 +180,7 @@ export function renderWifiLink() {
                 const sigText = sig + " dBm" + (w.signal_dbm !== undefined && w.signal_avg_dbm !== undefined && w.signal_dbm !== w.signal_avg_dbm ? " (" + t("wifi.inst", { v: w.signal_dbm }) + ")" : "");
                 dl.append(el("dt", { class: "tip-dt" }, t("now.signal"), tip("signal")), el("dd", { class: sigTone(sig) === "bad" ? "err" : "" }, el("span", { class: "sig-cell" }, el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }), el("span", { text: sigText }))));
             }
-            airRows(dl, linkLoad(st.channel_load, w), ownBss(state.scan[name], w.bssid));
+            airRows(dl, linkLoad(st.channel_load, w), ownBss(state.scan[name], w));
             if (w.tx_bitrate_mbps !== undefined || w.rx_bitrate_mbps !== undefined) {
                 kv(dl, t("now.bitrate"), (w.tx_bitrate_mbps !== undefined ? Math.round(w.tx_bitrate_mbps) : "–") + " / " + (w.rx_bitrate_mbps !== undefined ? Math.round(w.rx_bitrate_mbps) : "–") + " Mbit/s");
             }

@@ -79,6 +79,16 @@ export function band(f) {
         return "5 GHz";
     return "6 GHz";
 }
+/** The one rule for a value of one channel: it belongs to the link only when the station is
+ * associated and on that frequency. An unknown link frequency matches nothing. */
+export function onLinkFreq(freqMhz, w) {
+    return w?.connected === true && w.freq_mhz === freqMhz;
+}
+/** The last survey load when it is of the channel of the link. After a roam the last one can be of
+ * the old channel until the next survey: it says nothing about the link now (tasks 0561, 0562). */
+export function linkLoad(cl, w) {
+    return cl && onLinkFreq(cl.freq_mhz, w) ? cl : undefined;
+}
 export function sigPct(dbm) {
     if (dbm === null || dbm === undefined || !isFinite(dbm))
         return 0;
