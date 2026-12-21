@@ -8,6 +8,8 @@ depends: 0404, 0405
 branch:
 ---
 
+Note: remove the macOS `run` refusal of task 0590.
+
 ## Why
 
 Owner 2026-12-08: macOS and Windows hosts as second and third observation points for `compare`, after 1.0. Estimate and limits: HANDOFF owner-answers line of 2026-12-08. Sources: getifaddrs and the routing socket (PF_ROUTE) for link state; unprivileged ICMP (SOCK_DGRAM) with IP_BOUND_IF; DNS and TCP bound to the interface; CoreWLAN for RSSI, channel, SSID (SSID and BSSID need the location permission, so a signed app). Runs under launchd. No subprocesses.

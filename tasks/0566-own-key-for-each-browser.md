@@ -22,6 +22,8 @@ Today every full-access browser holds the shared owner token, so a lost phone ca
 - [ ] An expired key gets the sign-in page. While `clock_synced` is not true, no key expires and `old_cookie_until` is not written.
 - [ ] `web devices` lists all keys (`web guests` stays), `web revoke` takes every kind, `--all` keeps `host` keys and ends old cookies. INSTALL, LIMITS and CHANGELOG say so.
 
+Also (0565 follow-ups): `docs/INSTALL.md` still says at most 20 guests (now 36). In `guest_tests.rs` the "unknown key" row also lacks `expires`; make that row fail for the unknown key only. A version 1 file is not rewritten until the first write.
+
 ## How to check
 
 Rejects: any sign-in way answers a cookie that is equal to the owner token, a revoked full key still reads `/api/live` after 2 s, or a `full` key revokes another `full` or a `host` key.

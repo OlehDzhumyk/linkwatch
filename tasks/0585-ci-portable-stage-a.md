@@ -21,6 +21,8 @@ Without a check in CI, the next Linux-only call goes into a portable crate and n
 - [ ] The report gives the time per target; the limit is 5 minutes.
 - [ ] Owned files: `scripts/check-portable.sh`
 
+Review note (0404 r2): the `portable` job needs the same `Toolchain` step as `test` and `static`.
+
 ## How to check
 
 Full CI on the CI host.

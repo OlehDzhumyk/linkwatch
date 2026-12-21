@@ -22,6 +22,8 @@ Most reads of `/proc`, `/sys` and `/run` compile on every OS and give an empty r
 - [ ] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
 - [ ] Owned files: `crates/lw-sense/src/**`
 
+Review note (0404 r2): `HostSample.throttled` is also a shape with no unknown; list it for task 0405.
+
 ## How to check
 
 Full CI on the CI host. `--no-default-features` passes.

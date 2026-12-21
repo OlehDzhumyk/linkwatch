@@ -22,6 +22,8 @@ The last Windows errors are 1 line of `lw-check` and 13 errors in `src/journal_l
 - [ ] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
 - [ ] Owned files: `crates/lw-check/Cargo.toml`, `crates/lw-check/src/net.rs`, `crates/lw-check/src/net/**`, `src/main.rs`, `src/journal_log.rs`, `src/cli/level.rs`, `Cargo.lock`
 
+Review notes (0404 r2): put the non-Linux `run` refusal in a small `lw-run` helper that `run` and the binary call. `dispatch` in `src/main.rs` is at 77 of 80 lines. Use `if !cfg!(..)`, not `#[cfg]` on `Cmd::Run` (dead code). The `level` refusal on Windows runs before the root check in `set_configured`.
+
 ## How to check
 
 Full CI on the CI host. `--no-default-features` passes.
