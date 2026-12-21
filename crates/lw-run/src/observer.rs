@@ -152,7 +152,7 @@ fn lan_targets(ctx: &Ctx) -> (Vec<Ipv4Addr>, Vec<LanTarget>) {
 }
 
 /// Logs one sweep result, shows it live and stores it.
-fn record_lan(ctx: &Ctx, iface: &str, prefix: u8, c: lan::LanCount) {
+pub(super) fn record_lan(ctx: &Ctx, iface: &str, prefix: u8, c: lan::LanCount) {
     let sample = LanSample {
         iface: iface.to_string(),
         prefix_len: Some(prefix),
@@ -162,7 +162,7 @@ fn record_lan(ctx: &Ctx, iface: &str, prefix: u8, c: lan::LanCount) {
         unique_seen: c.unique_seen,
     };
     info!(
-        iface = %sample.iface,
+        iface = %iface_alias(iface),
         arp_alive = sample.arp_alive,
         ping_alive = sample.ping_alive,
         unique_seen = sample.unique_seen,

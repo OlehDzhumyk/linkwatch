@@ -234,6 +234,11 @@ fn next_isp_retry(prev: u64) -> u64 {
     (prev * 2).clamp(ISP_RETRY_MIN_S, ISP_RETRY_MAX_S)
 }
 
+/// The journal line of one speed test.
+pub(super) fn log_speed(r: &SpeedResult) {
+    info!(iface = %iface_alias(&r.iface), mbps = ?r.mbps, err = ?r.err, "speed test");
+}
+
 pub(super) async fn speed_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut rx = ctx.shutdown.clone();
     let started = chrono::Utc::now();
@@ -267,7 +272,7 @@ pub(super) async fn speed_loop(ctx: Ctx) -> anyhow::Result<()> {
             };
             drop(on_this);
             let Some(r) = r else { return Ok(()) };
-            info!(iface = %name, mbps = ?r.mbps, err = ?r.err, "speed test");
+            log_speed(&r);
             ctx.live.update(|s| {
                 s.speed.push_back((chrono::Utc::now(), r.clone()));
                 while s.speed.len() > 500 {

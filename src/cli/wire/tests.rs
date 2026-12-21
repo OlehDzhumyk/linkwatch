@@ -1,6 +1,6 @@
 //! The run-web seam as the binary wires it: the real monitor and the real web frontend.
 
-use super::web_frontend;
+use super::{read_guests, web_frontend};
 use crate::cli::test_log::Log;
 use lw_config::{Config, IfaceConfig};
 use lw_model::{IfaceRole, Record};
@@ -102,6 +102,17 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].contains(&format!("cannot listen on {}", taken.local_addr().unwrap())), "{errors:?}");
     monitor.abort();
+}
+
+/// Task 0556: the web layer logs why a guests file is not valid. The file is in the data dir.
+#[test]
+fn a_bad_guests_file_is_named_without_the_data_dir() {
+    let data = DataDir::new("bad-guests");
+    let path = lw_config::guests::path(&data.0);
+    std::fs::write(&path, "no toml").unwrap();
+    let lw_web::GuestsRead::Bad(why) = read_guests(&path) else { panic!("the file is not bad") };
+    let name = path.file_name().unwrap().to_str().unwrap();
+    assert!(why.starts_with(name) && !why.contains("linkwatch-bad-guests"), "{why}");
 }
 
 /// Task 0469: another test thread can call a log line first (a test without a capture). The

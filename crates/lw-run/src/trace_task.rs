@@ -1,7 +1,7 @@
 //! The trace task of a run (task 0226, docs/design/path-trace.md §2.5): it takes the requests of
 //! the tick loop from a queue of [`TRACE_QUEUE`] entries and runs one trace or PMTU probe at a time
 //! over all paths, at level `deep` only. The tick loop never waits: a full queue drops the request
-//! ([`TraceQueue::offer`]). Log lines hold the interface, the stop and counts, never an address.
+//! ([`TraceQueue::offer`]). Log lines hold the interface alias, the stop and counts, never an address.
 
 use super::*;
 use crate::tick::trace_trigger::{TraceJob, TraceRequest};
@@ -46,7 +46,7 @@ impl TraceQueue {
             Err(mpsc::error::TrySendError::Full(r)) => {
                 self.dropped += 1;
                 self.not_stored.fetch_add(1, Ordering::Relaxed); // one atomic add: no wait in the tick
-                warn!(iface = %r.iface, trace_dropped = self.dropped, "trace queue full; request dropped");
+                warn!(iface = %iface_alias(&r.iface), trace_dropped = self.dropped, "trace queue full; request dropped");
                 false
             }
             Err(mpsc::error::TrySendError::Closed(_)) => false,
@@ -107,7 +107,7 @@ fn first_target(cfg: &Config) -> Option<Ipv4Addr> {
 }
 
 /// Runs one request and writes its events.
-async fn run_one(ctx: Ctx, req: TraceRequest) {
+pub(super) async fn run_one(ctx: Ctx, req: TraceRequest) {
     let link = link::read_with(&req.iface, false);
     let gateway = ctx.cfg.targets.gateway.and_then(as_v4).or(link.gateway);
     let cancel = {
@@ -118,12 +118,13 @@ async fn run_one(ctx: Ctx, req: TraceRequest) {
     match req.job {
         TraceJob::Trace { trigger, onset, state } => {
             let Some(target) = target else {
-                info!(iface = %req.iface, "path trace skipped: no IPv4 internet target");
+                info!(iface = %iface_alias(&req.iface), "path trace skipped: no IPv4 internet target");
                 return;
             };
             let hops = HopCtx { gateway, subnet: link.ipv4.zip(link.prefix_len), isp_hop: ctx.isp().addr() };
             let out = trace::trace(&req.iface, target, &hops, &cancel).await;
-            info!(iface = %req.iface, ?trigger, stop = ?out.stop, error = out.error, hops = out.hops.len(), packets = out.packets, "path trace");
+            let (shown, hops) = (iface_alias(&req.iface), out.hops.len());
+            info!(iface = %shown, ?trigger, stop = ?out.stop, error = out.error, hops, packets = out.packets, "path trace");
             ctx.emit(EventKind::PathTrace(trace_event(req.iface, trigger, onset, state, target, out)));
         }
         TraceJob::Pmtu(trigger) => {
@@ -133,11 +134,16 @@ async fn run_one(ctx: Ctx, req: TraceRequest) {
                     return;
                 }
                 let out = pmtu::probe(&req.iface, dst, &cancel).await;
-                info!(iface = %req.iface, ?trigger, ?role, rows = out.sizes.len(), error = out.error, "path mtu probe");
+                log_pmtu(&req.iface, trigger, role, &out);
                 ctx.emit(EventKind::Pmtu(pmtu_event(req.iface.clone(), trigger, role, out)));
             }
         }
     }
+}
+
+/// The journal line of one PMTU probe.
+pub(super) fn log_pmtu(iface: &str, trigger: PmtuTrigger, role: PmtuRole, out: &pmtu::PmtuOutcome) {
+    info!(iface = %iface_alias(iface), ?trigger, ?role, rows = out.sizes.len(), error = out.error, "path mtu probe");
 }
 
 /// The `path_trace` event of one trace.

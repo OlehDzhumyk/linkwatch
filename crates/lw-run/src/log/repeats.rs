@@ -1,6 +1,8 @@
 //! The repeat rule of a warning that a poll can raise every round (task 0542).
 
+use super::error_text;
 use super::limits::REPEAT_COUNT_EVERY;
+use crate::model::iface_alias;
 use std::collections::HashMap;
 use tracing::{info, warn};
 
@@ -47,8 +49,8 @@ impl Repeats {
     /// A poll failed: one WARN at the first failure, then a count.
     pub(crate) fn failed(&mut self, what: &'static str, iface: &str, err: &anyhow::Error) {
         match self.step_failed(what, iface) {
-            Step::First => warn!(iface, "{what} failed: {err:#}"),
-            Step::Count(n) => warn!(iface, failed_polls = n, "{what} still fails: {err:#}"),
+            Step::First => warn!(iface = %iface_alias(iface), "{what} failed: {}", error_text(err)),
+            Step::Count(n) => warn!(iface = %iface_alias(iface), failed_polls = n, "{what} still fails: {}", error_text(err)),
             Step::Quiet | Step::Recovered(_) => {}
         }
     }
@@ -56,7 +58,7 @@ impl Repeats {
     /// A poll worked: one INFO when it follows failures, with their count.
     pub(crate) fn ok(&mut self, what: &'static str, iface: &str) {
         if let Step::Recovered(n) = self.step_ok(what, iface) {
-            info!(iface, failed_polls = n, "{what} works again");
+            info!(iface = %iface_alias(iface), failed_polls = n, "{what} works again");
         }
     }
 }

@@ -4,7 +4,7 @@
 
 use super::{Observation, TargetWatch, WatchTap};
 use crate::Ctx;
-use crate::model::{EventKind, NetworkChange, NetworkFingerprint, PathTarget};
+use crate::model::{EventKind, NetworkChange, NetworkFingerprint, PathTarget, iface_alias};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
@@ -101,7 +101,7 @@ impl WatchTask {
             ctx.store.set_targets(targets);
         }
         let Some(change) = change else { return };
-        warn!(iface = %change.iface, step = ?change.step, "the path joined another network: the session ends");
+        warn!(iface = %iface_alias(&change.iface), step = ?change.step, "the path joined another network: the session ends");
         ctx.emit(EventKind::NetworkChange(change.clone()));
         // The receiver is gone when the session already ends for another reason: nothing to do.
         if let Some(tx) = self.split.take() {

@@ -42,6 +42,24 @@ fn compare_starts_with_the_network_match() {
     assert_eq!(first_lines(&out, 5), ["# linkwatch comparison report", "", "## Findings", "", network]);
 }
 
+/// Review 0555 r2 f1: with several sessions, the error names the argument that does not exist.
+#[test]
+fn a_missing_session_is_named_by_its_argument() {
+    let good = || "synthetic-dual-path".to_string();
+    for missing in ["no-such-session", "/no/such/session"] {
+        let both = || vec![good(), missing.to_string()];
+        let opts = SupportOpts::default();
+        let errors = [
+            analyze_text(&config(), Some(missing.into()), None, false, false),
+            compare_text(&config(), both(), 2.0, false, false),
+            support_report_text(&config(), both(), &opts, SupportFormat::Text, None, false),
+        ];
+        for e in errors.map(|r| r.unwrap_err().to_string()) {
+            assert!(e.starts_with("session not found: ") && e.ends_with(missing), "{e}");
+        }
+    }
+}
+
 #[test]
 fn support_report_starts_with_the_recipient_the_readiness_and_the_headline() {
     let sessions = vec!["synthetic-dual-path".into()];
