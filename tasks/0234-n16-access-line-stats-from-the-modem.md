@@ -1,7 +1,7 @@
 ---
 id: 0234
 title: N16: access-line statistics from the modem (DOCSIS, DSL, GPON, LTE) as line causes
-status: blocked
+status: todo
 priority: p3
 size: l
 depends: 0233, 0133, 0239

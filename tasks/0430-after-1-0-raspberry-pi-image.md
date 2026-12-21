@@ -1,7 +1,7 @@
 ---
 id: 0430
 title: After 1.0: ready Raspberry Pi image
-status: blocked
+status: todo
 priority: p3
 size: m
 depends: 0419

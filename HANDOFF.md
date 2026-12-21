@@ -55,6 +55,8 @@ Unmerged, read only (owner decides): `t3/718c924f`, `t3/implement-task-0247`, `t
 Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
+
+- Owner 2026-12-21: all frozen tasks are allowed (0233, 0234, 0239, 0282, 0404-0411, 0430, 0485, 0495 are `todo`). Releases still need the owner's word.
 2026-12-21 (owner yes): backlog cleanup. Order: 0562, 0558, 0219/0220/0223/0225 (collector), 0539, 0276/0271 (UI), 0559 (spec). 0564 home mode + host UI: mockup first. Frozen (status blocked): router/modem 0233, 0234, 0239; CVE 0282; other OS and packages 0404-0411, 0430, 0485, 0495.
 Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next after the night wave: W1 = 0443 s3 (chain) + 0326 2c + 0436 after 0326 2b merges.
 

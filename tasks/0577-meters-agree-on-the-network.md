@@ -35,13 +35,19 @@ The owner reviews the spec. Write it when a second measuring computer exists.
 Accepted: one program with two roles (meter and console); the console is a browser for now.
 The owner asked whether the console can set roles by hand: yes, as an override of the automatic choice.
 
-## Cases the spec must answer
+## Cases the spec must answer, with the draft answer
 
-- A pinned role: the pinned meter is gone (fall back, say so); two consoles set different roles.
-- Meters with different versions.
-- A meter moves to another network: it stays paired, but coordinates only on the same network.
-- Discovery is blocked (client isolation, firewall, other subnet): add a meter by address.
-- A lost or sold meter: remove it from all others.
-- Start and stop one measurement on all meters together; each meter has its own place name.
-- A laptop meter on battery or in sleep must not get the shared heavy work.
-- What data a console reads from a meter, and what stays on the meter.
+Owner 2026-12-21 asked to record them. The spec confirms or changes each one.
+
+| Case | Draft |
+|---|---|
+| Role set by hand | Automatic by default; the console can pin a role and shows why a meter was chosen |
+| The pinned meter is gone | Automatic choice for that time; the console shows it |
+| Two consoles set different things | The last decision wins; show who and when |
+| Different versions | Each keeps measuring; shared work only when compatible; the console offers an update |
+| A meter moves to another network | Stays paired; coordinates only with meters on the same network |
+| Discovery is blocked (isolation, firewall, other subnet) | Add the meter by address |
+| A lost or sold meter | "Forget" on the console applies to all; an offline meter gets it when it returns |
+| A laptop on battery or in sleep | No shared heavy work |
+| Start and stop | One button for all meters; each has its own place name. Most important case: compare needs the same time |
+| Data | Open in the spec: what a console reads and what stays on the meter |

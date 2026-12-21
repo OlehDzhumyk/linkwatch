@@ -1,7 +1,7 @@
 ---
 id: 0408
 title: After 1.0: Windows minimal observer (IP Helper, IcmpSendEcho2Ex, WlanAPI, service)
-status: blocked
+status: todo
 priority: p3
 size: l
 depends: 0404, 0405

@@ -1,7 +1,7 @@
 ---
 id: 0405
 title: After 1.0: session records which signals the platform gives; missing signal is unknown, never good
-status: blocked
+status: todo
 priority: p3
 size: m
 depends:

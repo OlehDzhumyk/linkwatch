@@ -1,7 +1,7 @@
 ---
 id: 0233
 title: N15: router telemetry adapters (SNMP, vendor REST, read-only SSH): reboot reason, CPU, memory, conntrack, logs, AP-side client view
-status: blocked
+status: todo
 priority: p3
 size: l
 depends: 0133, 0239
