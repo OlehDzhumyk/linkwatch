@@ -16,6 +16,7 @@ Owner 2026-12-08: macOS and Windows hosts as second and third observation points
 
 - [ ] A session recorded on Windows loads in `analyze` and `compare` on Linux.
 - [ ] The capability set (0405) marks the missing signals.
+- [ ] The own IPv6 prefixes reach the alert redaction before the first push; the token file has access protection, or there is no web token; the boot clock is real before the sync check can be true (`docs/design/platform-seam.md`, section 9).
 - [ ] Owned files: 
 
 ## How to check

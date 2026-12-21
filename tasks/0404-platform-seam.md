@@ -4,7 +4,7 @@ title: After 1.0: platform seam: lw-sense behind traits, macOS and Windows compi
 status: todo
 priority: p3
 size: m
-depends:
+depends: 0583, 0584, 0585, 0586, 0587, 0588, 0589, 0590, 0591
 branch:
 ---
 
@@ -13,6 +13,8 @@ branch:
 Owner 2026-12-08: macOS and Windows hosts as second and third observation points for `compare`, after 1.0. Estimate and limits: HANDOFF owner-answers line of 2026-12-08. Today `lw-sense` (~4200 lines) and `lw-check` (~1300 lines) read netlink, nl80211, /proc, /sys and use SO_BINDTODEVICE. Put each source (link, wifi, host, counters, clock, lan, probes) behind a trait; Linux stays the only implementation. CI builds the portable crates for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`. Kind: refactor (no golden change).
 
 Prerequisite found by audit 2026-12 (task 0543, blocked): cut the `lw-store` to `lw-sense` edge (clock functions and the chrony check) as part of the seam; see the Blocked section of `tasks/0543-store-without-sense-audit-2026-12.md`.
+
+Design and split (2026-12-21): `docs/design/platform-seam.md`, tasks 0583-0591. No code in this task: it closes when they are done. The owner decides the three questions of section 10 of the design.
 
 ## Done when
 
