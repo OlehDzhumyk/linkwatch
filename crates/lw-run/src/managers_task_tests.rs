@@ -163,7 +163,7 @@ async fn a_network_manager_state_change_of_wlo1_is_one_stored_event_with_its_thr
     // The text has no fraction when the time is at .000 ms, so test the instant, not the text.
     let ts = v["ts"].as_str().unwrap();
     let parsed: chrono::DateTime<chrono::Utc> = ts.parse().unwrap();
-    assert!(ts.ends_with('Z') && parsed == env.ts && parsed.timestamp_subsec_nanos() % 1_000_000 == 0, "ms time: {ts}");
+    assert!(ts.ends_with('Z') && parsed == env.ts && parsed.timestamp_subsec_nanos().is_multiple_of(1_000_000), "ms time: {ts}");
     for private in ["/org/freedesktop", "Devices", "ssid", "connection", "uuid", ":"] {
         assert!(!line.replace(ts, "").replace("\":", "").contains(private), "{private} in {line}");
     }
