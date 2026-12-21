@@ -1,64 +1,17 @@
 //! Task 0542: the journal lines of a run, read through the real emit path and the real polls.
 //! Addresses are documentation ranges and invented names.
 
+use super::capture::{Lines, capture};
 use crate::config::Config;
 use crate::fs_network_facts::ctx_on;
 use crate::model::{EventKind, HostAlertKind, IfaceRole, PathState, Verdict};
 use crate::wifi_tasks::{WifiPoll, WifiRead};
 use crate::{SurveyEntry, WifiStation};
-use std::fmt::{Debug, Write as _};
-use std::sync::{Arc, Mutex, OnceLock};
-use tracing::field::{Field, Visit};
-use tracing::{Level, span};
+use tracing::Level;
 
-/// One captured line: its level and its text with all fields.
-type Line = (Level, String);
-
-#[derive(Clone, Default)]
-struct Lines(Arc<Mutex<Vec<Line>>>);
-
-struct Text(String);
-impl Visit for Text {
-    fn record_debug(&mut self, f: &Field, v: &dyn Debug) {
-        let _ = write!(self.0, "{}={v:?} ", f.name());
-    }
-}
-
-impl tracing::Subscriber for Lines {
-    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
-        true
-    }
-    fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
-        span::Id::from_u64(1)
-    }
-    fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
-    fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
-    fn event(&self, e: &tracing::Event<'_>) {
-        let mut t = Text(String::new());
-        e.record(&mut t);
-        self.0.lock().unwrap().push((*e.metadata().level(), t.0));
-    }
-    fn enter(&self, _: &span::Id) {}
-    fn exit(&self, _: &span::Id) {}
-}
-
-/// Captures the lines of this thread while the guard lives (witnesses: see `tests/log_capture.rs`).
-fn capture() -> (Lines, tracing::subscriber::DefaultGuard) {
-    static WITNESSES: OnceLock<[tracing::Dispatch; 2]> = OnceLock::new();
-    WITNESSES.get_or_init(|| std::array::from_fn(|_| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default())));
-    let lines = Lines::default();
-    let guard = tracing::subscriber::set_default(lines.clone());
-    (lines, guard)
-}
-
-impl Lines {
-    fn at(&self, level: Level, word: &str) -> Vec<String> {
-        self.0.lock().unwrap().iter().filter(|(l, t)| *l == level && t.contains(word)).map(|(_, t)| t.clone()).collect()
-    }
-    /// The lines at INFO, WARN and ERROR: what `journalctl` shows by default.
-    fn visible(&self) -> Vec<String> {
-        self.0.lock().unwrap().iter().filter(|(l, _)| *l <= Level::INFO).map(|(_, t)| t.clone()).collect()
-    }
+/// The text of the lines at `level` that hold `word`.
+fn at(lines: &Lines, level: Level, word: &str) -> Vec<String> {
+    lines.lines().into_iter().filter(|(l, t)| *l == level && t.contains(word)).map(|(_, t)| t).collect()
 }
 
 const HOP: std::net::Ipv4Addr = std::net::Ipv4Addr::new(198, 51, 100, 7);
@@ -89,16 +42,16 @@ async fn an_outage_gives_one_line_at_its_start_and_one_at_its_end_and_no_line_ha
     ctx.emit(state("wlo1", PathState::WanDown, PathState::Ok));
     crate::take_isp_hop(&ctx, Some(HOP));
 
-    assert_eq!(lines.at(Level::WARN, "path down").len(), 2, "one WARN per path at the start");
-    assert_eq!(lines.at(Level::INFO, "path state changed").len(), 2, "one INFO per path at the end");
-    assert_eq!(lines.at(Level::INFO, "verdict changed").len(), 1);
-    assert_eq!(lines.at(Level::WARN, "the clock jumped").len(), 1);
-    assert_eq!(lines.at(Level::INFO, "suspended").len(), 1);
-    assert_eq!(lines.at(Level::WARN, "host alert").len(), 1);
+    assert_eq!(at(&lines, Level::WARN, "path down").len(), 2, "one WARN per path at the start");
+    assert_eq!(at(&lines, Level::INFO, "path state changed").len(), 2, "one INFO per path at the end");
+    assert_eq!(at(&lines, Level::INFO, "verdict changed").len(), 1);
+    assert_eq!(at(&lines, Level::WARN, "the clock jumped").len(), 1);
+    assert_eq!(at(&lines, Level::INFO, "suspended").len(), 1);
+    assert_eq!(at(&lines, Level::WARN, "host alert").len(), 1);
     for l in lines.visible() {
         assert!(!l.contains("198.51.100") && !l.contains("192.0.2") && !l.contains("HomeNet"), "address or name in {l:?}");
     }
-    assert_eq!(lines.at(Level::DEBUG, "198.51.100.7").len(), 1, "the hop is at DEBUG");
+    assert_eq!(at(&lines, Level::DEBUG, "198.51.100.7").len(), 1, "the hop is at DEBUG");
 }
 
 /// A Wi-Fi radio whose reads fail while `failing` is set.
@@ -131,12 +84,12 @@ async fn a_station_read_that_fails_many_times_gives_one_line_and_one_line_when_i
     for _ in 0..50 {
         poll.round(&ctx, &mut radio);
     }
-    assert_eq!(lines.at(Level::WARN, "station read failed").len(), 1, "{:?}", lines.visible());
-    assert_eq!(lines.at(Level::WARN, "survey failed").len(), 1);
+    assert_eq!(at(&lines, Level::WARN, "station read failed").len(), 1, "{:?}", lines.visible());
+    assert_eq!(at(&lines, Level::WARN, "survey failed").len(), 1);
     radio.failing = false;
     poll.round(&ctx, &mut radio);
     poll.round(&ctx, &mut radio);
-    let back = lines.at(Level::INFO, "station read works again");
+    let back = at(&lines, Level::INFO, "station read works again");
     assert_eq!(back.len(), 1, "{:?}", lines.visible());
     assert!(back[0].contains("failed_polls=50"), "{back:?}");
 }
@@ -194,7 +147,7 @@ async fn the_task_stopped_line_has_the_session_time_stamp_and_no_point() {
     let (lines, _g) = capture();
     let run = crate::supervise("probe", ctx, |_| async { Err::<(), _>(anyhow::anyhow!("cannot reach 192.0.2.9:53")) });
     let _ = tokio::time::timeout(std::time::Duration::from_millis(300), run).await;
-    let stopped = lines.at(Level::ERROR, "task stopped");
+    let stopped = at(&lines, Level::ERROR, "task stopped");
     assert_eq!(stopped.len(), 1, "{:?}", lines.visible());
     assert!(stopped[0].contains("20261201T101010Z"), "{stopped:?}");
     assert!(!stopped[0].contains("kitchen"), "{stopped:?}");

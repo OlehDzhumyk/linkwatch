@@ -13,7 +13,6 @@ mod fs_e05_upgrade_restart;
 mod hot_add_run;
 mod hot_add_targets;
 mod hot_add_wifi;
-mod log_capture;
 mod meta_fill;
 mod site_log;
 

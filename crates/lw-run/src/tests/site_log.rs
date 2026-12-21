@@ -2,40 +2,11 @@
 //! goes to the output of `check`.
 
 use super::*;
-use std::fmt::{Debug, Write as _};
-use tracing::field::{Field, Visit};
-use tracing::span;
+use crate::log::capture::{Lines, capture};
 
-use super::log_capture::capture;
-
-/// Keeps the text of every ERROR event.
-#[derive(Clone, Default)]
-struct Errors(Arc<Mutex<Vec<String>>>);
-
-struct Text(String);
-
-impl Visit for Text {
-    fn record_debug(&mut self, _: &Field, value: &dyn Debug) {
-        let _ = write!(self.0, "{value:?}");
-    }
-}
-
-impl tracing::Subscriber for Errors {
-    fn enabled(&self, m: &tracing::Metadata<'_>) -> bool {
-        *m.level() == tracing::Level::ERROR
-    }
-    fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
-        span::Id::from_u64(1)
-    }
-    fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
-    fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
-    fn event(&self, event: &tracing::Event<'_>) {
-        let mut text = Text(String::new());
-        event.record(&mut text);
-        self.0.lock().unwrap().push(text.0);
-    }
-    fn enter(&self, _: &span::Id) {}
-    fn exit(&self, _: &span::Id) {}
+/// The text of every ERROR line.
+fn errors(lines: &Lines) -> Vec<String> {
+    lines.lines().into_iter().filter(|(l, _)| *l == tracing::Level::ERROR).map(|(_, t)| t).collect()
 }
 
 #[test]
@@ -52,10 +23,9 @@ fn a_broken_site_file_gives_one_error_line_that_names_it_once() {
         "host": "h", "version": "0.13.0", "config": {}});
     std::fs::write(stored.join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();
 
-    let errors = Errors::default();
-    let _capture = capture(errors.clone());
+    let (captured, _g) = capture();
     next_start(&cfg, &[]);
-    let lines = errors.0.lock().unwrap();
+    let lines = errors(&captured);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0].matches(site.to_str().unwrap()).count(), 1, "{}", lines[0]);
 }
@@ -67,10 +37,9 @@ fn a_line_called_first_by_another_thread_is_captured() {
     fn line() {
         tracing::error!("first called by another thread");
     }
-    let errors = Errors::default();
-    let _capture = capture(errors.clone());
+    let (captured, _g) = capture();
     std::thread::spawn(line).join().unwrap();
     line();
-    let lines = errors.0.lock().unwrap();
+    let lines = errors(&captured);
     assert_eq!(lines.len(), 1, "the line is missing: {lines:?}");
 }

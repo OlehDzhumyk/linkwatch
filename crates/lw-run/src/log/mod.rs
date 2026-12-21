@@ -3,6 +3,8 @@
 //! Rules: one line for a state change, never one line per poll; no address, MAC or SSID in a line
 //! at INFO or above (the repository and bug reports are public; addresses go to DEBUG).
 
+#[cfg(test)]
+pub(crate) mod capture;
 mod events;
 pub mod panic;
 mod repeats;
