@@ -16,6 +16,7 @@ Owner 2026-12-08: macOS and Windows hosts as second and third observation points
 
 - [ ] Spec with the owner yes (session meta field, analyzer masking rule).
 - [ ] A row: a session without Wi-Fi retry data cannot clear the observer; the finding is inconclusive, not network.
+- [ ] Unknown against absent is decided for the types that cannot say "not read": `LinkState`, `Link6`, `IfaceRole`, `Traffic`, and readers that return a list (`docs/design/platform-seam.md`, section 4).
 - [ ] Old sessions load and give the same result (Linux capability set by default).
 - [ ] Owned files: 
 

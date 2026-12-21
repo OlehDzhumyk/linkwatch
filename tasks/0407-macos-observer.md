@@ -16,6 +16,7 @@ Owner 2026-12-08: macOS and Windows hosts as second and third observation points
 
 - [ ] A session recorded on a Mac loads in `analyze` and `compare` on Linux.
 - [ ] The capability set (0405) marks the missing signals.
+- [ ] The own IPv6 prefixes reach the alert redaction before the first push (`docs/design/platform-seam.md`, section 9).
 - [ ] Owned files: 
 
 ## How to check
