@@ -1,6 +1,7 @@
 # 0014. A new install makes its own web token and listens on the home network by default
 
 * Status: accepted
+* Changed in part by [0021](0021-own-key-for-each-browser-full-access-only-on-the-host.md): the token is exchanged for a key and is not kept in the cookie
 * Date: 2026-12-08 (owner approved [web-token.md](../design/web-token.md) the same day)
 
 ## Context

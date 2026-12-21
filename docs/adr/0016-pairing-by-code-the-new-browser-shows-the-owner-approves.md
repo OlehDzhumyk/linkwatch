@@ -1,6 +1,8 @@
 # 0016. Pairing by code: the new browser shows, the owner approves
 
 * Status: accepted
+* Changed in part by [0021](0021-own-key-for-each-browser-full-access-only-on-the-host.md): a full approval gives an own key and is given only on the host;
+  the owner's browser gets no codes. The state table stays, plus the end state `rejected`
 * Date: 2026-12-08
 
 ## Context

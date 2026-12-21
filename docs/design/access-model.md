@@ -1,6 +1,6 @@
 # Access model: credential kinds, rotation, more devices, sign-in without sudo, audit log (task 0441)
 
-Status: design only, no code. Code is after 1.0. Owner decisions of 2026-12-08 (task 0441) are
+Status: design only, no code. Named full-access keys: [home-mode.md](home-mode.md) (task 0564) replaces §3 v2 and §5. Code is after 1.0. Owner decisions of 2026-12-08 (task 0441) are
 final; this document builds on them. The 1.0 step: [web-token.md](web-token.md) (task 0440).
 
 ## 1. Scope

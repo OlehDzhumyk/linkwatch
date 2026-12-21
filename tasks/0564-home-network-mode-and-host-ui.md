@@ -1,11 +1,11 @@
 ---
 id: 0564
 title: Home network mode and a UI on the host (mockup first)
-status: todo
+status: done
 priority: p2
 size: l
 depends:
-branch:
+branch: t3/0564-design-spec
 ---
 
 ## Why
@@ -18,6 +18,7 @@ Owner 2026-12-20: in a home network (not a public one) the UI must not ask for c
 - [x] The mockup shows the UI on the host and the approval of a new device there.
 - [x] The mockup names what changes against ADR 0014 (token, listen on the home network) and ADR 0016 (pairing).
 - [x] The owner approves the mockup. Only then: a spec and code tasks.
+- [x] The owner approves the spec `docs/design/home-mode.md` and its 3 questions as recommended (2026-12-21, §10). ADR 0021 is `accepted`; tasks 0565-0576 can start.
 
 ## How to check
 
@@ -27,11 +28,12 @@ The owner reviews the mockup. No code in this task.
 
 The owner approved the mockup. Mockup and notes: `.git/handover/mockup-0564/` in the main checkout.
 
-1. A new device at home gets in once, with a code. "Home" never gives access.
+1. A new device at home gets in once, with a code. "Home" never gives access. Changed the same day by 5.
 2. The host UI is opened with a one-time link from `sudo linkwatch web open` (new command).
 3. A full-access device gets its own key, which can be revoked alone. This needs a new ADR.
 4. When the host is not at home, the ordinary rules apply.
+5. At home the owner can choose full access for every device on the network, without a code. It is a separate choice, off by default, only on the host. The owner's words: "full, with a separate choice (only me, or I do not care; some wording that makes clear that this is just the full-access mode)".
 
 Also accepted: full access is given only on the host; a phone can approve view access only (both modes; changes ADR 0016).
 
-Next: a spec with the ADR and the split into code tasks. The owner approves the spec before code.
+The spec, ADR 0021 and code tasks 0565-0576 follow from this.
