@@ -38,7 +38,7 @@ async fn with_watchdog<T>(f: impl std::future::Future<Output = T>) -> T {
         tokio::select! {
             r = &mut f => return r,
             _ = every.tick() => {
-                let _ = sd_notify::notify(&[sd_notify::NotifyState::Watchdog]);
+                crate::service_notice::watchdog();
             }
         }
     }
@@ -97,7 +97,7 @@ pub(crate) async fn run_session(
     tasks.spawn(supervise("target_watch", ctx.clone(), move |c| watch_loop(c, task.clone())));
     let mut split = watch.split;
 
-    let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
+    crate::service_notice::ready();
     let stamp = store::session_id::stamp_of(&session); // the point names a place (task 0552)
     info!(session = %stamp, "monitor running");
 
@@ -112,7 +112,7 @@ pub(crate) async fn run_session(
     let reason = end.reason();
     info!(reason, session = %stamp, "stopping session");
     if matches!(end, SessionEnd::Stop(_)) {
-        let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
+        crate::service_notice::stopping();
     }
     let _ = stop_tx.send(true);
     let closed = with_watchdog(close(tasks, store, summary, ctx, reason)).await;
@@ -227,7 +227,7 @@ async fn open_store(
         v: SCHEMA_VERSION,
         session: session.clone(),
         started: choice.started.unwrap_or_else(chrono::Utc::now),
-        host: hostname(),
+        host: lw_sense::host::host_name().unwrap_or_else(|| "unknown".into()),
         version: env!("CARGO_PKG_VERSION").into(),
         point: params.point.clone(),
         label: params.label.clone(),

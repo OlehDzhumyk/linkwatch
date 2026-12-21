@@ -44,6 +44,8 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 
+- **The run service has a seam for other systems (task 0589):** the 4 notices to systemd (ready, 2 watchdog feeds, stopping) go through `service_notice.rs`; `sd-notify` is a Linux dependency. Signals are Unix as before; another system stops on ctrl-c. File mode, `chown`, `fchown` (on the open file) and the inode of the level cache are behind `cfg(unix)`. The host name comes from `lw_sense::host::host_name`. Linux behaviour is the same; no golden file changes.
+
 - **The one-shot reads of the sensing crate are Linux modules (task 0588):** the reads of sysfs, procfs, `/run`, the leases, the resolver files and the interface index have a second file for other systems, where nothing is read. A value that can be unknown is unknown there; the clock is unknown, not "not in sync". `lw-sense` and `lw-speed` now compile for macOS and Windows. No change of behaviour on Linux.
 - **The probes have their system calls in one place per system (task 0587):** the bind to an interface, the socket error queue and the table of error numbers each have a second file for other systems. There the bind fails with `bind_failed`, so no probe leaves without the bind and none counts as loss. Windows has its own table with Winsock numbers. No change of behaviour on Linux.
 - **The netlink sockets of the sensing crate are Linux modules (task 0586):** Wi-Fi, link events and kernel events have a second file for other systems, where the open gives an error and no value can exist. `netlink-sys` is a dependency on Linux only. No change of behaviour on Linux.

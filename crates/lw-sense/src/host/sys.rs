@@ -10,6 +10,14 @@ pub(super) fn machine_id() -> Option<String> {
     std::fs::read_to_string("/etc/machine-id").or_else(|_| std::fs::read_to_string("/var/lib/dbus/machine-id")).ok()
 }
 
+/// The name of this host: `/proc/sys/kernel/hostname`, else `/etc/hostname`.
+pub fn host_name() -> Option<String> {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .or_else(|_| std::fs::read_to_string("/etc/hostname"))
+        .map(|s| s.trim().to_string())
+        .ok()
+}
+
 /// The text of `/proc/<name>`.
 pub(super) fn proc_text(name: &str) -> Option<String> {
     std::fs::read_to_string(Path::new("/proc").join(name)).ok()

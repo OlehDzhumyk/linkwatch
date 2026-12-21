@@ -166,25 +166,62 @@ pub fn in_dir(data_dir: &Path) -> PathBuf {
 /// Writes one request file of the CLI (atomic: a hidden temporary file, then a rename). The dir
 /// must exist: the service makes it ([`io::ErrorKind::NotFound`]: linkwatch has not run yet).
 pub fn write_request(data_dir: &Path, req: &MarkRequest) -> io::Result<PathBuf> {
-    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let dir = in_dir(data_dir);
-    let gid = std::fs::metadata(&dir)?.gid();
+    let group = dir_group(&dir)?;
     let name = format!("{}-{}", Utc::now().format("%Y%m%dT%H%M%S%9fZ"), std::process::id());
     let (tmp, done) = (dir.join(format!(".{name}.tmp")), dir.join(format!("{name}.json")));
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(FILE_MODE).open(&tmp)?;
+    let mut f = open_new(&tmp)?;
     f.write_all(&serde_json::to_vec(req).map_err(io::Error::other)?)?;
     f.sync_all()?;
     // The group of the dir (`linkwatch`), so the service can read a file that root wrote.
-    let _ = std::os::unix::fs::chown(&tmp, None, Some(gid));
+    give_group(&tmp, group);
     std::fs::rename(&tmp, &done)?;
     Ok(done)
 }
 
+/// The group of the request dir (`None`: this system has no groups).
+#[cfg(unix)]
+fn dir_group(dir: &Path) -> io::Result<Option<u32>> {
+    use std::os::unix::fs::MetadataExt;
+    Ok(Some(std::fs::metadata(dir)?.gid()))
+}
+
+#[cfg(not(unix))]
+fn dir_group(dir: &Path) -> io::Result<Option<u32>> {
+    std::fs::metadata(dir).map(|_| None)
+}
+
+/// A new file with [`FILE_MODE`] where the system has modes.
+#[cfg(unix)]
+fn open_new(path: &Path) -> io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(FILE_MODE).open(path)
+}
+
+#[cfg(not(unix))]
+fn open_new(path: &Path) -> io::Result<std::fs::File> {
+    std::fs::OpenOptions::new().write(true).create_new(true).open(path)
+}
+
+#[cfg(unix)]
+fn give_group(path: &Path, group: Option<u32>) {
+    let _ = std::os::unix::fs::chown(path, None, group);
+}
+
+#[cfg(not(unix))]
+fn give_group(_path: &Path, _group: Option<u32>) {}
+
 /// Makes the request dir with [`DIR_MODE`] (the run, at open).
+#[cfg(unix)]
 fn make_in_dir(dir: &Path) -> io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     std::fs::DirBuilder::new().recursive(true).mode(DIR_MODE).create(dir)?;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(DIR_MODE))
+}
+
+#[cfg(not(unix))]
+fn make_in_dir(dir: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(dir)
 }
 
 /// Reads and deletes every request file, oldest request first. A file that is too large or does

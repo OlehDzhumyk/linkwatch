@@ -235,21 +235,46 @@ pub fn read_runtime(data_dir: &Path) -> Option<String> {
 /// service user, who could put a symlink at the path between the open and the change (r1 f2).
 pub fn write_runtime(data_dir: &Path, f: &RuntimeFile) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let body = serde_json::to_vec(f).map_err(std::io::Error::other)?;
     let tmp = data_dir.join(format!(".{RUNTIME_FILE}.tmp"));
     let _ = std::fs::remove_file(&tmp);
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o640).open(&tmp)?;
+    let mut file = open_runtime_tmp(&tmp)?;
     file.write_all(&body)?;
     file.sync_all()?;
-    let dir = std::fs::metadata(data_dir)?;
-    if let Err(e) = std::os::unix::fs::fchown(&file, Some(dir.uid()), Some(dir.gid()))
-        && e.kind() != std::io::ErrorKind::PermissionDenied
-    {
+    if let Err(e) = give_owner_of_dir(&file, data_dir) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
     std::fs::rename(&tmp, runtime_path(data_dir))
+}
+
+/// A new file with mode 0640 where the system has modes.
+#[cfg(unix)]
+fn open_runtime_tmp(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o640).open(path)
+}
+
+#[cfg(not(unix))]
+fn open_runtime_tmp(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new().write(true).create_new(true).open(path)
+}
+
+/// `fchown` on the open file (never by path); a refusal for lack of rights is not an error.
+#[cfg(unix)]
+fn give_owner_of_dir(file: &std::fs::File, data_dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let dir = std::fs::metadata(data_dir)?;
+    match std::os::unix::fs::fchown(file, Some(dir.uid()), Some(dir.gid())) {
+        Err(e) if e.kind() != std::io::ErrorKind::PermissionDenied => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Another system: the file keeps the owner of the writer.
+#[cfg(not(unix))]
+fn give_owner_of_dir(_file: &std::fs::File, data_dir: &Path) -> std::io::Result<()> {
+    std::fs::metadata(data_dir).map(|_| ())
 }
 
 /// Removes the runtime file. `Ok(false)`: there was none.

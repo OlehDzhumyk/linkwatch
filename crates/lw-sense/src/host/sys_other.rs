@@ -8,6 +8,10 @@ pub(super) fn proc_text(_name: &str) -> Option<String> {
     None
 }
 
+pub fn host_name() -> Option<String> {
+    None
+}
+
 pub fn read_max_temp_c() -> Option<f64> {
     None
 }
@@ -34,6 +38,6 @@ mod tests {
     fn no_read_gives_a_value() {
         assert_eq!(clock_synced(), None, "not Some(false): nothing was read");
         assert_eq!((clock_sync_source(), machine_id(), proc_text("stat")), (None, None, None));
-        assert_eq!((read_max_temp_c(), read_rpi_throttled()), (None, None));
+        assert_eq!((read_max_temp_c(), read_rpi_throttled(), host_name()), (None, None, None));
     }
 }

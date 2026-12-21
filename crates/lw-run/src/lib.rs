@@ -18,6 +18,7 @@ mod log;
 mod next_start;
 mod observer;
 mod scan_watch;
+mod service_notice;
 mod session_choice;
 mod session_run;
 mod speedtest_flag;
@@ -216,13 +217,6 @@ where
     }
 }
 
-fn hostname() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/hostname")
-        .or_else(|_| std::fs::read_to_string("/etc/hostname"))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|_| "unknown".into())
-}
-
 /// Parts that live as long as the process; sessions come and go inside.
 struct Process {
     cfg: Arc<Config>,
@@ -395,6 +389,7 @@ async fn session_loop(
 
 /// Sends a stop reason for every SIGTERM/SIGINT/SIGHUP. The handlers are installed once, so
 /// no signal is lost between sessions.
+#[cfg(unix)]
 async fn signal_task(tx: mpsc::Sender<&'static str>) {
     use tokio::signal::unix::{SignalKind, signal};
     let (Ok(mut term), Ok(mut int), Ok(mut hup)) =
@@ -415,6 +410,13 @@ async fn signal_task(tx: mpsc::Sender<&'static str>) {
             return;
         }
     }
+}
+
+/// Another system: stop on ctrl-c only.
+#[cfg(not(unix))]
+async fn signal_task(tx: mpsc::Sender<&'static str>) {
+    let _ = tokio::signal::ctrl_c().await;
+    let _ = tx.send("interrupt").await;
 }
 
 #[cfg(test)]
