@@ -174,8 +174,9 @@ async fn sleep_or_stop(rx: &mut watch::Receiver<bool>, d: Duration) -> bool {
     }
 }
 
+/// The time stamp of the session, for a journal line (never the point or the label).
 fn session_name_opt(ctx: &Ctx) -> Option<String> {
-    ctx.live.read(|s| s.session.as_ref().map(|m| m.session.clone()))
+    ctx.live.read(|s| s.session.as_ref().map(|m| log::stamp(&m.session).to_string()))
 }
 
 fn session_name(ctx: &Ctx) -> String {
@@ -369,7 +370,7 @@ async fn session_loop(
         match run_session(p, &params, &start, &mut reply, stop_rx, ctl_rx).await {
             Ok(SessionEnd::Stop(_)) => return Ok(()),
             Ok(SessionEnd::Switch(req, r)) => {
-                info!(point = ?req.point, label = ?req.label, "switching to a new session");
+                info!("switching to a new session");
                 previous = Some(std::mem::replace(&mut params, req));
                 start = SessionStart { new_session: true, ..Default::default() };
                 reply = Some(r);

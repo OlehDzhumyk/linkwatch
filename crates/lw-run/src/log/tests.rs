@@ -179,3 +179,25 @@ fn a_panic_line_holds_no_address() {
     }
     assert!(line.contains("connect") && line.contains("failed") && line.contains("cafe 42") && line.contains("%wlo1"), "{line}");
 }
+
+/// Task 0546: the line of a stopped task names the session by its time stamp. The id ends with
+/// the point (`_kitchen-wifi`), a place in the home. Hard cases: an id with a point and an id
+/// without one (`stamp`).
+#[tokio::test]
+async fn the_task_stopped_line_has_the_session_time_stamp_and_no_point() {
+    let d = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = ctx_on(d.path(), &["lo"], Config::default()).await;
+    let meta = serde_json::json!({"v": 1, "session": "20261201T101010Z_kitchen-wifi", "started": "2026-12-01T10:10:10Z",
+        "host": "h", "version": "0", "config": {}, "point": "kitchen-wifi", "label": "Sofa corner"});
+    ctx.live.update(|s| s.session = serde_json::from_value(meta).ok());
+    let (lines, _g) = capture();
+    let run = crate::supervise("probe", ctx, |_| async { Err::<(), _>(anyhow::anyhow!("boom")) });
+    let _ = tokio::time::timeout(std::time::Duration::from_millis(300), run).await;
+    let stopped = lines.at(Level::ERROR, "task stopped");
+    assert_eq!(stopped.len(), 1, "{:?}", lines.visible());
+    assert!(stopped[0].contains("20261201T101010Z"), "{stopped:?}");
+    assert!(!stopped[0].contains("kitchen") && !stopped[0].contains("Sofa"), "{stopped:?}");
+    assert_eq!(super::stamp("20261201T101010Z"), "20261201T101010Z");
+    assert_eq!(super::stamp("20261201T101010Z-2"), "20261201T101010Z-2");
+    assert_eq!(super::stamp("20261201T101010Z_kitchen_wifi"), "20261201T101010Z");
+}

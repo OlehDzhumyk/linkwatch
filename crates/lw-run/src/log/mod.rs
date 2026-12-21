@@ -12,6 +12,12 @@ mod tests;
 pub(crate) use events::event_line;
 pub(crate) use repeats::Repeats;
 
+/// The part of a session id that is safe in a journal line: its time stamp. The id goes on with
+/// `_<point>` (task 0546), and a point or label names a place in the home.
+pub(crate) fn stamp(session_id: &str) -> &str {
+    session_id.split('_').next().unwrap_or(session_id)
+}
+
 pub(crate) mod limits {
     /// A failure that goes on logs a count again after this many failed polls (one poll per
     /// second in `deep` mode: once per hour). Between the first line and this count: silence.
