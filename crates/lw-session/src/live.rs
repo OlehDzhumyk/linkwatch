@@ -159,7 +159,7 @@ impl LiveSession {
         if let Some(n) = self.read_new() {
             return n;
         }
-        tracing::warn!("session {}: a file got shorter; reading the session again", self.acc.id);
+        tracing::warn!("session {}: a file got shorter; reading the session again", store::session_id::stamp_of(&self.acc.id));
         match Acc::from_day(&self.dir, &self.opts, self.from_day) {
             Ok(acc) => {
                 self.acc = acc;

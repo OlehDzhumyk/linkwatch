@@ -40,6 +40,7 @@ mod queued;
 pub mod read;
 mod recover;
 pub mod retention;
+pub mod session_id; // task 0552
 #[cfg(any(test, feature = "test-util"))]
 pub mod synth;
 mod writer;

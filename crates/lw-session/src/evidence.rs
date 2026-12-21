@@ -17,6 +17,8 @@ mod layers;
 // Task 0427 part a2: the report part and the `report` trigger of the summary job.
 pub mod report_part;
 // Task 0428: the marks of a session and the lookup at each.
+#[cfg(test)]
+mod log_tests;
 pub mod marks;
 #[cfg(test)]
 mod marks_tests;
@@ -205,7 +207,9 @@ impl PackViews {
         for d in dirs {
             match views_where(d, &listed) {
                 Ok(vs) => out.extend(vs.into_iter().map(|v| (d.clone(), v))),
-                Err(e) => tracing::warn!(session = %d.display(), error = %e, "evidence index not readable: no bundles of this session"),
+                Err(e) => {
+                    tracing::warn!(session = %store::session_id::stamp_of_dir(d), error = %e, "evidence index not readable: no bundles of this session")
+                }
             }
         }
         Self(out)

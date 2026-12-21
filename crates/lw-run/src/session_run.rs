@@ -98,7 +98,8 @@ pub(crate) async fn run_session(
     let mut split = watch.split;
 
     let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
-    info!(session, "monitor running");
+    let stamp = store::session_id::stamp_of(&session); // the point names a place (task 0552)
+    info!(session = %stamp, "monitor running");
 
     // Biased: a stop, then a switch, win over a split ready in the same poll (review r2 f2), so no
     // network session opens only to close at once. The split dies with this session.
@@ -109,7 +110,7 @@ pub(crate) async fn run_session(
         Ok(change) = &mut split => SessionEnd::NetworkChanged { previous: session.clone(), change },
     };
     let reason = end.reason();
-    info!(reason, session, "stopping session");
+    info!(reason, session = %stamp, "stopping session");
     if matches!(end, SessionEnd::Stop(_)) {
         let _ = sd_notify::notify(&[sd_notify::NotifyState::Stopping]);
     }
@@ -277,7 +278,7 @@ async fn open_store(
     }
     let waiting = ifaces.is_empty().then(|| crate::hot_add::WAITING.to_string());
     for text in [choice.network_note, start.note.clone(), waiting].into_iter().flatten() {
-        warn!("{text}");
+        warn!("{}", session_choice::journal_note(&text));
         store.send(Record::Event(EventKind::Note { text }));
     }
     Ok(Opened { session, store, init_fp, targets: choice.targets, readiness })

@@ -122,7 +122,7 @@ fn tree_bytes(dir: &Path, depth: u8) -> u64 {
 /// is marked `bundle` under every rule: `budget` and `free_space` also delete days.
 pub(crate) fn unlink(b: &Bundle, file: &Path, rule: RetentionRule) -> RetentionDeletion {
     let bytes = super::scan::unlink_day(&[file.to_path_buf()]);
-    tracing::info!(session = %b.session, key = %b.key, bytes, rule = ?rule, "retention: deleted bundle");
+    tracing::info!(session = %crate::session_id::stamp_of(&b.session), key = %b.key, bytes, rule = ?rule, "retention: deleted bundle");
     RetentionDeletion { session: b.session.clone(), day: b.day, rule, bytes, bundle: true }
 }
 

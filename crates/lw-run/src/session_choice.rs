@@ -130,12 +130,7 @@ pub(crate) fn choose_session(
             opened_for_network = Some(network_note(&meta.session, iface, step));
         }
     }
-    let mut id = now.format("%Y%m%dT%H%M%SZ").to_string();
-    if let Some(p) = &params.point {
-        let slug: String = p.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
-        id.push('_');
-        id.push_str(&slug);
-    }
+    let mut id = store::session_id::build(now, params.point.as_deref());
     // Never reuse the directory of an existing session by accident (two starts in one second).
     let base = id.clone();
     let mut n = 1;
@@ -146,15 +141,28 @@ pub(crate) fn choose_session(
     Choice { id, started: None, config_changes: Vec::new(), network_note: opened_for_network, targets: targets.to_vec() }
 }
 
+/// The start of [`network_note`]; [`journal_note`] reads it.
+const NETWORK_NOTE: &str = "network differs from session ";
+
 /// The note of a new session that the network alone opened: the session before, the path and the
-/// rule step. The start rule and the split during a run write the same text.
+/// rule step. The start rule and the split during a run write the same text. The stored note
+/// keeps the full name; the journal line has [`journal_note`].
 pub(crate) fn network_note(previous: &str, iface: &str, step: TargetStep) -> String {
     let step = match step {
         TargetStep::Ssid => "SSID",
         TargetStep::GatewayMac => "gateway MAC",
         TargetStep::GatewayIpSubnet => "gateway IP and subnet",
     };
-    format!("network differs from session {previous}: path {iface}, {step}")
+    format!("{NETWORK_NOTE}{previous}: path {iface}, {step}")
+}
+
+/// `note` for the journal: a network note names the session before by its stamp only (the point
+/// names a place; task 0552). Any other note comes back as it is.
+pub(crate) fn journal_note(note: &str) -> std::borrow::Cow<'_, str> {
+    match note.strip_prefix(NETWORK_NOTE).and_then(|rest| rest.split_once(": ")) {
+        Some((previous, tail)) => format!("{NETWORK_NOTE}{}: {tail}", store::session_id::stamp_of(previous)).into(),
+        None => note.into(),
+    }
 }
 
 /// The targets of a continued session: the stored target of each path, its empty fields filled from

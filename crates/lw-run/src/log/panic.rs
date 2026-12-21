@@ -14,9 +14,9 @@ pub(crate) fn set_session(name: Option<String>) {
     *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = name;
 }
 
-/// The text of a panic: the payload when it is a string, else "unknown".
-pub(crate) fn cause(info: &PanicHookInfo<'_>) -> String {
-    let p = info.payload();
+/// The text of a panic payload: the payload when it is a string, else "unknown". The hook and
+/// the supervisor (a caught panic) read it here.
+pub(crate) fn payload_text(p: &(dyn std::any::Any + Send)) -> String {
     p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown".into())
 }
 
@@ -77,7 +77,7 @@ fn line(info: &PanicHookInfo<'_>) -> String {
     let session = SESSION.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| "none".into());
     let at = info.location().map_or_else(|| "unknown place".to_string(), |l| format!("{}:{}", l.file(), l.line()));
     let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
-    line_of(&thread, &at, &session, &cause(info))
+    line_of(&thread, &at, &session, &payload_text(info.payload()))
 }
 
 /// Logs each panic as an ERROR line, then runs the previous hook.

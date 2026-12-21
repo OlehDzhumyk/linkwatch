@@ -91,14 +91,17 @@ impl TokenGuard {
         Ok(e.wrong == WRONG_TOKEN_MAX)
     }
 
-    /// [`Self::wrong_at`] now, with the one `warn` line of the window: the peer and the counts,
-    /// never a value. Some(wait) when this request must get 429 now (a full table).
+    /// [`Self::wrong_at`] now, with the one `warn` line of the window: the counts, never a value;
+    /// the peer at DEBUG. Some(wait) when this request must get 429 now (a full table).
     pub(crate) fn wrong(&self, ip: IpAddr, value: &[u8]) -> Option<u64> {
         match self.wrong_at(ip, value, self.now()) {
-            Ok(true) => tracing::warn!(
-                "web: {WRONG_TOKEN_MAX} wrong tokens from {} in {WRONG_TOKEN_WINDOW_S} s; it gets 429 until its window ends",
-                peer_key(ip)
-            ),
+            Ok(true) => {
+                // The address goes to DEBUG only: the journal goes into public bug reports (task 0552).
+                tracing::warn!(
+                    "web: {WRONG_TOKEN_MAX} wrong tokens from one peer in {WRONG_TOKEN_WINDOW_S} s; it gets 429 until its window ends"
+                );
+                tracing::debug!(peer = %peer_key(ip), "web: the peer of the wrong tokens");
+            }
             Ok(false) => {}
             Err(wait) => return Some(wait),
         }

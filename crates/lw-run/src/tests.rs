@@ -13,8 +13,8 @@ mod fs_e05_upgrade_restart;
 mod hot_add_run;
 mod hot_add_targets;
 mod hot_add_wifi;
-mod log_capture;
 mod meta_fill;
+mod session_log;
 mod site_log;
 
 fn test_config(data_dir: &Path) -> Config {

@@ -1,50 +1,13 @@
-//! Task 0546: an approval of a pairing code leaves no part of the code in a journal line at INFO
-//! or above (the repository is public and a bug report holds the journal).
+//! The journal lines of the web server at INFO or above hold no pairing code (task 0546), no peer
+//! address and no listen address (task 0552): the repository is public and a bug report holds the
+//! journal. Addresses are documentation ranges.
 
 use crate::pairing_route_tests::{new_code, req};
 use crate::test_util::{AUTH, JSON, TOK};
 use crate::*;
-use std::fmt::{Debug, Write as _};
-use std::sync::{Arc, Mutex, OnceLock};
-use tracing::field::{Field, Visit};
-use tracing::{Level, span};
-
-#[derive(Clone, Default)]
-struct Lines(Arc<Mutex<Vec<(Level, String)>>>);
-
-struct Text(String);
-impl Visit for Text {
-    fn record_debug(&mut self, f: &Field, v: &dyn Debug) {
-        let _ = write!(self.0, "{}={v:?} ", f.name());
-    }
-}
-
-impl tracing::Subscriber for Lines {
-    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
-        true
-    }
-    fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
-        span::Id::from_u64(1)
-    }
-    fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
-    fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
-    fn event(&self, e: &tracing::Event<'_>) {
-        let mut t = Text(String::new());
-        e.record(&mut t);
-        self.0.lock().unwrap_or_else(|x| x.into_inner()).push((*e.metadata().level(), t.0));
-    }
-    fn enter(&self, _: &span::Id) {}
-    fn exit(&self, _: &span::Id) {}
-}
-
-/// The lines of this thread while the guard lives (witnesses: see `lw-run` `tests/log_capture.rs`).
-fn capture() -> (Lines, tracing::subscriber::DefaultGuard) {
-    static WITNESSES: OnceLock<[tracing::Dispatch; 2]> = OnceLock::new();
-    WITNESSES.get_or_init(|| std::array::from_fn(|_| tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default())));
-    let lines = Lines::default();
-    let guard = tracing::subscriber::set_default(lines.clone());
-    (lines, guard)
-}
+#[path = "../../../lw-run/src/log/capture.rs"]
+mod capture;
+use capture::capture;
 
 #[tokio::test]
 async fn an_approval_logs_no_part_of_the_code_at_info_or_above() {
@@ -58,8 +21,53 @@ async fn an_approval_logs_no_part_of_the_code_at_info_or_above() {
     let (c, _, b) = req(addr, "POST", "/api/pair/approve", &[AUTH, JSON], &format!(r#"{{"code":"{code}","kind":"full"}}"#)).await;
     assert_eq!(c, 200, "{b}");
     let head = &code[..4];
-    let all = lines.0.lock().unwrap().clone();
-    for (l, t) in all.iter().filter(|(l, _)| *l <= Level::INFO) {
-        assert!(!t.contains(head), "the start of the code in a {l} line: {t:?}");
+    for t in lines.visible() {
+        assert!(!t.contains(head), "the start of the code in a line at INFO or above: {t:?}");
+    }
+}
+
+/// Hard cases: an IPv4 peer and an IPv4-mapped IPv6 peer reach the limit; the WARN line stays.
+#[test]
+fn a_peer_with_too_many_wrong_tokens_is_not_named_at_info_or_above() {
+    let g = crate::token_guard::TokenGuard::new();
+    let (lines, _g) = capture();
+    for peer in ["192.0.2.77", "::ffff:198.51.100.77"] {
+        let ip: std::net::IpAddr = peer.parse().unwrap();
+        for n in 0..crate::limits::WRONG_TOKEN_MAX {
+            let _ = g.wrong(ip, format!("wrong-{n}").as_bytes());
+        }
+    }
+    let shown = lines.visible();
+    assert_eq!(shown.iter().filter(|t| t.contains("wrong tokens")).count(), 2, "{shown:?}");
+    for t in &shown {
+        assert!(!t.contains("192.0.2") && !t.contains("198.51.100"), "a peer address in a line at INFO or above: {t:?}");
+    }
+}
+
+/// Hard cases: a loopback listener (the INFO line) and a listener on every address with no token
+/// (the INFO line and the WARN line). The port stays in the INFO line.
+#[tokio::test]
+async fn the_listen_address_is_not_in_a_line_at_info_or_above() {
+    for (bind, warns) in [("127.0.0.1:0", 0), ("0.0.0.0:0", 1)] {
+        let listener = TcpListener::bind(bind).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (lines, _g) = capture();
+        let serve = serve_on_with_opts(
+            listener,
+            Live::new(),
+            PathBuf::from("/nonexistent"),
+            None,
+            None,
+            None,
+            WebRouterOpts::default(),
+            std::future::ready(()),
+        );
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), serve).await;
+        let shown = lines.visible();
+        assert!(shown.iter().any(|t| t.contains("UI on port") && t.contains(&addr.port().to_string())), "{bind}: {shown:?}");
+        assert_eq!(shown.iter().filter(|t| t.contains("without a token")).count(), warns, "{bind}: {shown:?}");
+        for t in &shown {
+            assert!(!t.contains(&addr.ip().to_string()), "{bind}: the listen address in a line at INFO or above: {t:?}");
+        }
     }
 }

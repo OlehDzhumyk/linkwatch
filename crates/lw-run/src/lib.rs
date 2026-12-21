@@ -176,7 +176,7 @@ async fn sleep_or_stop(rx: &mut watch::Receiver<bool>, d: Duration) -> bool {
 
 /// The time stamp of the session, for a journal line (never the point or the label).
 fn session_name_opt(ctx: &Ctx) -> Option<String> {
-    ctx.live.read(|s| s.session.as_ref().map(|m| log::stamp(&m.session).to_string()))
+    ctx.live.read(|s| s.session.as_ref().map(|m| store::session_id::stamp_of(&m.session)))
 }
 
 fn session_name(ctx: &Ctx) -> String {
@@ -200,10 +200,7 @@ where
         let err = match res {
             Ok(Ok(())) => "task ended".to_string(),
             Ok(Err(e)) => format!("{e:#}"),
-            Err(p) => {
-                let msg = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
-                format!("panic: {}", log::panic::scrub(&msg.unwrap_or_else(|| "unknown".into())))
-            }
+            Err(p) => format!("panic: {}", log::panic::scrub(&log::panic::payload_text(&*p))),
         };
         error!(task = name, session = %session_name(&ctx), err = %crate::log::panic::scrub(&err), "task stopped, restarting");
         ctx.emit(EventKind::TaskRestart { task: name.into(), error: err });
