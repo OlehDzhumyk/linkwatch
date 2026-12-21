@@ -22,4 +22,9 @@ pub(crate) mod limits {
     /// A failure that goes on logs a count again after this many failed polls (one poll per
     /// second in `deep` mode: once per hour). Between the first line and this count: silence.
     pub(crate) const REPEAT_COUNT_EVERY: u64 = 3600;
+
+    /// A (read, path) that no poll touched for this long is gone: the interface was removed. It is
+    /// longer than the slowest poll interval (the survey), so an interface that fails and is still
+    /// there is never dropped.
+    pub(crate) const REPEAT_IDLE: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 }

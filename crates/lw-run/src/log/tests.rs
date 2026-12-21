@@ -201,3 +201,24 @@ async fn the_task_stopped_line_has_the_session_time_stamp_and_no_point() {
     assert_eq!(super::stamp("20261201T101010Z-2"), "20261201T101010Z-2");
     assert_eq!(super::stamp("20261201T101010Z_kitchen_wifi"), "20261201T101010Z");
 }
+
+/// Task 0546: an interface that goes away and returns starts a new run of failures: the first
+/// failure logs again, and the old count is not reported. Hard cases: it fails, goes away, returns
+/// and fails; it fails, goes away, returns and works; an interface that is still polled keeps its count.
+#[test]
+fn an_interface_that_goes_away_and_returns_logs_its_state_again() {
+    use super::limits::REPEAT_IDLE;
+    use super::repeats::{Repeats, Step};
+    let t0 = std::time::Instant::now();
+    let later = t0 + REPEAT_IDLE + std::time::Duration::from_secs(1);
+    let mut r = Repeats::default();
+    assert_eq!(r.step_failed_at("x", "usb0", t0), Step::First);
+    assert_eq!(r.step_failed_at("x", "usb0", t0), Step::Quiet);
+    assert_eq!(r.step_failed_at("x", "usb0", later), Step::First, "it was gone: a new first failure");
+    assert_eq!(r.step_failed_at("x", "usb1", t0), Step::First);
+    assert_eq!(r.step_ok_at("x", "usb1", later), Step::Quiet, "gone, then works: no old count");
+    assert_eq!(r.step_failed_at("x", "wlo1", t0), Step::First);
+    let polled = t0 + REPEAT_IDLE / 2;
+    assert_eq!(r.step_failed_at("x", "wlo1", polled), Step::Quiet);
+    assert_eq!(r.step_ok_at("x", "wlo1", polled + REPEAT_IDLE / 2), Step::Recovered(2), "still there: the count stays");
+}
