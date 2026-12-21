@@ -13,17 +13,52 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 // ---------- the guests file of the binary (`src/cli/wire.rs`) in short ----------
 
 fn to_web(f: guests::GuestsFile) -> GuestList {
-    let entries = f
-        .guests
-        .into_iter()
-        .map(|g| GuestEntry { name: g.name, secret_sha256: g.secret_sha256, created: g.created, made_by: g.made_by })
-        .collect();
-    GuestList { owner: f.owner, entries }
+    let entry = |g: guests::Guest| GuestEntry {
+        name: g.name,
+        kind: match g.kind {
+            guests::Kind::Host => KeyKind::Host,
+            guests::Kind::Full => KeyKind::Full,
+            guests::Kind::View => KeyKind::View,
+        },
+        secret_sha256: g.secret_sha256,
+        created: g.created,
+        expires: g.expires,
+        last_used: g.last_used,
+        made_by: g.made_by,
+        label: g.label,
+        approved_by: g.approved_by,
+    };
+    GuestList {
+        owner: f.owner,
+        old_cookie_until: f.old_cookie_until,
+        old_cookies_ended: f.old_cookies_ended,
+        entries: f.guests.into_iter().map(entry).collect(),
+    }
 }
 
 fn from_web(l: &GuestList) -> guests::GuestsFile {
-    let g = l.entries.iter().map(|e| guests::Guest::view(&e.name, &e.secret_sha256, &e.created, &e.made_by)).collect();
-    guests::GuestsFile { owner: l.owner.clone(), guests: g }
+    let entry = |e: GuestEntry| guests::Guest {
+        name: e.name,
+        kind: match e.kind {
+            KeyKind::Host => guests::Kind::Host,
+            KeyKind::Full => guests::Kind::Full,
+            KeyKind::View => guests::Kind::View,
+        },
+        secret_sha256: e.secret_sha256,
+        created: e.created,
+        expires: e.expires,
+        last_used: e.last_used,
+        made_by: e.made_by,
+        label: e.label,
+        approved_by: e.approved_by,
+    };
+    let l = l.clone();
+    guests::GuestsFile {
+        owner: l.owner,
+        old_cookie_until: l.old_cookie_until,
+        old_cookies_ended: l.old_cookies_ended,
+        guests: l.entries.into_iter().map(entry).collect(),
+    }
 }
 
 fn read_guests(path: &Path) -> GuestsRead {
@@ -287,7 +322,9 @@ async fn a_guests_file_that_could_widen_access_lets_no_guest_in() {
     for (case, text) in [
         ("kind owner", file("1", "owner", "")),
         ("unknown key", file("1", "view", "role = \"owner\"\n")),
-        ("version 2", file("2", "view", "")),
+        ("kind full in version 1", file("1", "full", "")),
+        ("version 2 with an unknown key", file("2", "view", "old_cookies_ended = false\nrole = \"owner\"\n")),
+        ("version 3", file("3", "view", "")),
     ] {
         std::fs::write(&path, &text).unwrap();
         assert_eq!(get(addr, "/api/status", &cookie(secret)).await.0, 401, "{case}");
@@ -317,9 +354,9 @@ async fn the_guest_secret_is_stored_only_as_a_hash() {
     assert!(!list.contains(&g) && !list.contains(&crate::guests::hash_hex(&g)), "{list}");
 }
 
-/// G9: a 21st guest and a used name are refused at the approval with 409; the code stays open.
+/// G9: a guest above the limit and a used name are refused at the approval with 409; the code stays open.
 #[tokio::test]
-async fn a_21st_guest_and_a_used_name_get_409() {
+async fn a_37th_guest_and_a_used_name_get_409() {
     let dir = tempfile::tempdir().unwrap();
     let (addr, _) = start(dir.path(), false).await;
     let first = guest(addr, "phone").await;
@@ -329,15 +366,70 @@ async fn a_21st_guest_and_a_used_name_get_409() {
     assert_eq!(c, 409, "a used name: {b}");
     assert_eq!(state(addr, &wait).await, "waiting");
 
-    let list = (0..guests::MAX_GUESTS)
-        .map(|i| guests::Guest::view(&format!("g{i}"), &crate::guests::hash_hex(&format!("s{i}")), "2026-12-20T18:00:00Z", "scan"))
-        .collect();
-    guests::write(&guests::path(dir.path()), &guests::GuestsFile { owner: crate::guests::owner_fingerprint(TOK), guests: list }).unwrap();
+    let list = (0..guests::MAX_OTHER_KEYS).map(|i| key(&format!("g{i}"), KeyKind::View, &format!("s{i}"))).collect();
+    write_keys(dir.path(), list);
     let body = format!(r#"{{"code":"{code}","kind":"view","name":"one-more"}}"#);
     let (c, _, b) = req(addr, "POST", "/api/pair/approve", &[AUTH, JSON], &body).await;
-    assert_eq!(c, 409, "a 21st guest: {b}");
+    assert_eq!(c, 409, "a 37th guest: {b}");
     assert_eq!(state(addr, &wait).await, "waiting");
     assert_eq!(get(addr, "/api/status", &cookie(&first)).await.0, 401, "the rewritten list keeps only its entries");
+}
+
+/// A key of the file for the browser secret `secret`.
+fn key(name: &str, kind: KeyKind, secret: &str) -> GuestEntry {
+    GuestEntry { kind, ..GuestEntry::view(name, crate::guests::hash_hex(secret), chrono::Utc::now(), "command") }
+}
+
+/// Writes the key file for the owner [`TOK`]; the two fields about old cookies are set.
+fn write_keys(dir: &Path, entries: Vec<GuestEntry>) {
+    let owner = crate::guests::owner_fingerprint(TOK);
+    let list = GuestList { owner, old_cookie_until: Some("2027-03-21T10:00:00Z".into()), old_cookies_ended: true, entries };
+    guests::write(&guests::path(dir), &from_web(&list)).unwrap();
+}
+
+/// Task 0565: until task 0566 a `host` or `full` key of the file lets nobody in, no list shows it
+/// and no revoke finds it. Each write (an approval, a revoke of one guest, a revoke of all) keeps
+/// it, and the fields about old cookies, as they are.
+#[tokio::test]
+async fn host_and_full_keys_let_nobody_in_and_every_write_keeps_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (addr, _) = start(dir.path(), false).await;
+    let full = GuestEntry {
+        last_used: Some("2026-12-22".into()),
+        label: Some("Chrome, Android".into()),
+        ..key("laptop", KeyKind::Full, "fullsecretfullsecretfull23")
+    };
+    let kept = vec![key("desk", KeyKind::Host, "hostsecrethostsecrethost23"), full];
+    let view = GuestEntry { approved_by: Some("laptop".into()), ..key("tablet", KeyKind::View, "viewsecretviewsecretview23") };
+    write_keys(dir.path(), [kept.clone(), vec![view]].concat());
+
+    for secret in ["hostsecrethostsecrethost23", "fullsecretfullsecretfull23"] {
+        assert_eq!(get(addr, "/api/status", &cookie(secret)).await.0, 401, "{secret}");
+    }
+    assert_eq!(get(addr, "/api/status", &cookie("viewsecretviewsecretview23")).await.0, 200);
+    let (c, _, _) =
+        req(addr, "POST", "/api/control/session", &[&cookie("viewsecretviewsecretview23"), JSON], r#"{"point":"B1/F2/R4"}"#).await;
+    assert_eq!(c, 403, "a view key is view only");
+    let (_, listed) = get(addr, "/api/credentials", AUTH).await;
+    assert!(listed.contains("tablet") && !listed.contains("laptop") && !listed.contains("desk"), "{listed}");
+
+    let in_file = || {
+        let guests::GuestsRead::Good(f) = guests::read(&guests::path(dir.path())) else { panic!("not a good file") };
+        assert_eq!((f.old_cookie_until.as_deref(), f.old_cookies_ended), (Some("2027-03-21T10:00:00Z"), true));
+        let (views, others): (Vec<_>, Vec<_>) = to_web(f).entries.into_iter().partition(|e| e.kind == KeyKind::View);
+        (others, views.into_iter().map(|e| e.name).collect::<Vec<_>>())
+    };
+    guest(addr, "phone").await;
+    assert_eq!(in_file(), (kept.clone(), vec!["tablet".into(), "phone".into()]), "after an approval");
+    for (body, want, views) in [
+        (r#"{"name":"tablet"}"#, 200, vec!["phone".to_string()]),
+        (r#"{"name":"laptop"}"#, 404, vec!["phone".to_string()]),
+        (r#"{"all":true}"#, 200, vec![]),
+    ] {
+        let (c, _, b) = req(addr, "POST", "/api/credentials/revoke", &[AUTH, JSON], body).await;
+        assert_eq!(c, want, "{body}: {b}");
+        assert_eq!(in_file(), (kept.clone(), views), "after {body}");
+    }
 }
 
 /// The Allow page offers view only (checked) and full access; a form approval as view gives a

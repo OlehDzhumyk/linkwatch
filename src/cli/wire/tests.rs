@@ -1,6 +1,6 @@
 //! The run-web seam as the binary wires it: the real monitor and the real web frontend.
 
-use super::{read_guests, web_frontend};
+use super::{guests_store, read_guests, web_frontend};
 use crate::cli::test_log::Log;
 use lw_config::{Config, IfaceConfig};
 use lw_model::{IfaceRole, Record};
@@ -113,6 +113,25 @@ fn a_bad_guests_file_is_named_without_the_data_dir() {
     let lw_web::GuestsRead::Bad(why) = read_guests(&path) else { panic!("the file is not bad") };
     let name = path.file_name().unwrap().to_str().unwrap();
     assert!(why.starts_with(name) && !why.contains("linkwatch-bad-guests"), "{why}");
+}
+
+/// Task 0565: the seam between the file and the web layer drops no field and changes no kind. The
+/// file has one key of each kind and every optional field.
+#[test]
+fn a_key_file_goes_through_the_web_layer_unchanged() {
+    let data = DataDir::new("key-kinds");
+    let store = guests_store(&data.0);
+    let text = include_str!("../../../testdata/compat/web-guests-v2.toml");
+    std::fs::write(&store.path, text).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&store.path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    let lw_web::GuestsRead::Good(list) = (store.read)(&store.path) else { panic!("the file is bad") };
+    let kinds: Vec<_> = list.entries.iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [lw_web::KeyKind::Host, lw_web::KeyKind::Full, lw_web::KeyKind::View]);
+    (store.check)(&list).unwrap();
+    std::fs::remove_file(&store.path).unwrap();
+    (store.write)(&store.path, &list).unwrap();
+    assert_eq!(std::fs::read_to_string(&store.path).unwrap(), text);
 }
 
 /// Task 0469: another test thread can call a log line first (a test without a capture). The

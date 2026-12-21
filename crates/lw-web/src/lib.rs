@@ -27,7 +27,7 @@ mod start_check;
 mod token;
 mod token_guard;
 
-pub use guests::{GuestEntry, GuestList, GuestsRead, GuestsStore};
+pub use guests::{GuestEntry, GuestList, GuestsRead, GuestsStore, KeyKind};
 pub use start_check::{
     CheckLevel, CheckRun, FirstRun, LineLevel, Recheck, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase,
 };
