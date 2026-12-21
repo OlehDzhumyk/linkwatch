@@ -44,6 +44,8 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 
+- **`lw-check` and the binary have a seam for other systems (task 0590):** the ping group check is a Linux module (another OS reads nothing); `nix` is a Linux dependency of `lw-check`; the device and inode of stdout (`under_journald`) and the mode and owner calls of `level` are Unix code. On an OS that is not Linux `run` stops at the start with a clear message and records no session (tasks 0407 and 0408 lift this per OS). Where there is no Unix owner and rights, `level basic` and `level diagnose` refuse to change the config file, before the check for root. Linux behaviour is the same.
+
 - **The run service has a seam for other systems (task 0589):** the 4 notices to systemd (ready, 2 watchdog feeds, stopping) go through `service_notice.rs`; `sd-notify` is a Linux dependency. Signals are Unix as before; another system stops on ctrl-c. File mode, `chown`, `fchown` (on the open file) and the inode of the level cache are behind `cfg(unix)`. The host name comes from `lw_sense::host::host_name`. Linux behaviour is the same; no golden file changes.
 
 - **The one-shot reads of the sensing crate are Linux modules (task 0588):** the reads of sysfs, procfs, `/run`, the leases, the resolver files and the interface index have a second file for other systems, where nothing is read. A value that can be unknown is unknown there; the clock is unknown, not "not in sync". `lw-sense` and `lw-speed` now compile for macOS and Windows. No change of behaviour on Linux.

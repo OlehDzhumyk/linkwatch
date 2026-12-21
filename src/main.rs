@@ -264,6 +264,7 @@ fn main() -> ExitCode {
 async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::Path>) -> anyhow::Result<bool> {
     match cmd {
         Cmd::Run { point, label, new_session, no_web } => {
+            run::require_observer()?; // before the start check: no OS without an observer records
             // Beside the measurement, never before it: the run does not wait for the start check.
             let start_check = cli::start_check::spawn(&cfg);
             // ADR 0013 D6: the run builds the daily summaries with the session service (every mode).

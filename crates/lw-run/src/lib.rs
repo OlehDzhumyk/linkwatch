@@ -273,8 +273,22 @@ impl SessionEnd {
     }
 }
 
+/// The refusal on an OS with no observer: the run would record a session that it cannot judge.
+/// Tasks 0407 and 0408 remove it per OS. The binary calls it first, so no start check, web server
+/// or session file starts.
+pub fn require_observer() -> anyhow::Result<()> {
+    if !cfg!(target_os = "linux") {
+        anyhow::bail!(
+            "run is not available on {}: this build has no observer for the measuring host, so it would record a session that it cannot judge. Nothing was recorded",
+            std::env::consts::OS
+        );
+    }
+    Ok(())
+}
+
 /// Runs the monitor until SIGTERM/SIGINT/SIGHUP. The web UI may switch sessions meanwhile.
 pub async fn run(cfg: Config, opts: RunOpts, frontend: Option<StartFrontend>) -> anyhow::Result<()> {
+    require_observer()?;
     let (stop_tx, stop_rx) = mpsc::channel(4);
     tokio::spawn(signal_task(stop_tx));
     run_with(cfg, opts, Live::new(), control::channel(), stop_rx, frontend).await

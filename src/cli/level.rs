@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 
 /// The config file of the packaged unit (`deploy/linkwatch.service`), when `--config` is not given.
 pub(crate) const DEFAULT_CONFIG: &str = "/etc/linkwatch/linkwatch.toml";
+/// The refusal where the command cannot keep the owner and the rights of the config file (not Unix).
+const NO_OWNER_LINE: &str = "this OS cannot keep the owner and the rights of the config file, so level basic and level diagnose change nothing here; edit [evidence] level by hand";
 const SUDO_LINE: &str = "run with sudo: the config file and the unit drop-in belong to root";
 
 /// The level argument.
@@ -141,6 +143,9 @@ fn deep(data_dir: &Path, o: &Opts, now: chrono::DateTime<chrono::Utc>, out: &mut
 /// `sudo linkwatch level basic|diagnose`: the key, then the drop-in. Nothing is written when one
 /// step is refused before it.
 fn set_configured(host: &Host, level: EvidenceLevel, out: &mut dyn Write) -> Result<(), String> {
+    if !cfg!(unix) {
+        return Err(NO_OWNER_LINE.into());
+    }
     if !host.root {
         return Err(SUDO_LINE.into());
     }
@@ -216,10 +221,8 @@ fn write_key(path: &Path, level: EvidenceLevel) -> Result<(), String> {
 /// Writes `new` to `tmp` with the mode and owner of `meta`, loads it, and renames it over `path`
 /// only when the loader reads `level`.
 fn replace_checked(path: &Path, tmp: &Path, new: &str, meta: &std::fs::Metadata, level: EvidenceLevel) -> Result<(), String> {
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     std::fs::write(tmp, new).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-    std::fs::set_permissions(tmp, std::fs::Permissions::from_mode(meta.mode() & 0o7777)).map_err(|e| e.to_string())?;
-    std::os::unix::fs::chown(tmp, Some(meta.uid()), Some(meta.gid())).map_err(|e| e.to_string())?;
+    keep_owner(tmp, meta)?;
     let cfg = Config::load(Some(tmp)).map_err(|e| format!("the changed file does not load; nothing changed: {e:#}"))?;
     if cfg.evidence.level != level {
         return Err("the changed file does not give the new level; nothing changed".into());
@@ -227,15 +230,31 @@ fn replace_checked(path: &Path, tmp: &Path, new: &str, meta: &std::fs::Metadata,
     std::fs::rename(tmp, path).map_err(|e| format!("cannot replace {}: {e}", path.display()))
 }
 
+/// Gives `tmp` the mode and owner of `meta`. Not Unix: `set_configured` refuses before it gets here.
+#[cfg(unix)]
+fn keep_owner(tmp: &Path, meta: &std::fs::Metadata) -> Result<(), String> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    std::fs::set_permissions(tmp, std::fs::Permissions::from_mode(meta.mode() & 0o7777)).map_err(|e| e.to_string())?;
+    std::os::unix::fs::chown(tmp, Some(meta.uid()), Some(meta.gid())).map_err(|e| e.to_string())
+}
+
+#[cfg(not(unix))]
+fn keep_owner(_tmp: &Path, _meta: &std::fs::Metadata) -> Result<(), String> {
+    Err(NO_OWNER_LINE.into())
+}
+
 /// The drop-in, mode 0644, the bytes of the packaged template.
 fn write_dropin(path: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("conf.tmp");
     std::fs::write(&tmp, DROPIN)?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))?;
+    }
     std::fs::rename(&tmp, path)
 }
 

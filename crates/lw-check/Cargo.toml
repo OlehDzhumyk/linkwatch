@@ -16,10 +16,13 @@ lw-router = { workspace = true }
 lw-run = { workspace = true }
 lw-sense = { workspace = true }
 lw-store = { workspace = true }
-nix = { workspace = true }
 serde = { workspace = true }
 tokio = { workspace = true }
 uuid = { workspace = true }
+
+# The ping group check reads the uid and gid of a Linux host (src/net/ping_group_linux.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { workspace = true }
 
 [features]
 # The check of the gateway admin ports needs the router audit.
