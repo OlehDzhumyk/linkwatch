@@ -35,7 +35,7 @@ pub(crate) fn remove(session_dir: &Path, key: &str) {
     if p.exists()
         && let Err(e) = std::fs::remove_file(&p)
     {
-        tracing::warn!(file = %p.display(), error = %e, "evidence: cannot remove the head file");
+        tracing::warn!(file = %crate::session_id::journal_path(&p), error = %crate::session_id::journal_error(&p, &e), "evidence: cannot remove the head file");
     }
 }
 

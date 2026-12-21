@@ -211,3 +211,17 @@ fn the_report_part_takes_the_blinds_of_the_incident() {
     let parts: Vec<Vec<String>> = fills(&s, &entries).into_iter().map(|f| f.part.map(|p| p.blinds).unwrap_or_default()).collect();
     assert_eq!(parts, vec![vec!["busy_channel".to_string()], vec![]]);
 }
+
+/// Task 0555: the line of report parts that cannot be stored names the session by its time stamp.
+#[test]
+fn report_parts_that_cannot_be_stored_are_named_by_the_stamp() {
+    use crate::evidence::log_tests::{SESSION, assert_stamp_only, capture};
+    let s = summary(vec![incident(t(12, 0, 0), 3, "wlo1", false)]);
+    let (data, dir) = session(&s, vec![entry(EvidenceKind::Report, t(12, 0, 0), t(12, 0, 3), &["wlo1"])]);
+    let named = data.path().join(SESSION);
+    std::fs::rename(&dir, &named).unwrap();
+    std::fs::create_dir(named.join("evidence/index.json.tmp")).unwrap(); // the write of the index fails
+    let (lines, _g) = capture::capture();
+    late_jobs(data.path(), day() + TimeDelta::days(2));
+    assert_stamp_only(&lines, data.path(), "cannot store the report parts");
+}

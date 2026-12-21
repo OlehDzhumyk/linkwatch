@@ -148,7 +148,7 @@ impl Acc {
 
     /// [`Acc::new`] for a reader that reads the day files from `from_day` on (the analysis window).
     pub(super) fn from_day(dir: &Path, opts: &LoadOpts, from_day: Option<NaiveDate>) -> anyhow::Result<Self> {
-        anyhow::ensure!(dir.is_dir(), "session directory not found: {}", dir.display());
+        anyhow::ensure!(dir.is_dir(), "session directory not found: {}", store::session_id::journal_dir(dir));
         let meta: Option<SessionMeta> = store::read::read_json_file(&dir.join(store::META_FILE));
         let id = meta
             .as_ref()

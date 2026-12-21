@@ -30,7 +30,7 @@ pub(crate) fn read(session_dir: &Path) -> io::Result<EvidenceIndex> {
             EvidenceRead::Read(i) => Ok(i),
             EvidenceRead::Newer(v) => Err(io::Error::other(format!("index of a newer bundle format (v {v})"))),
             EvidenceRead::Malformed => {
-                tracing::warn!(dir = %session_dir.display(), "evidence: broken index.json; a new one is written");
+                tracing::warn!(dir = %crate::session_id::journal_dir(session_dir), "evidence: broken index.json; a new one is written");
                 Ok(EvidenceIndex::default())
             }
         },

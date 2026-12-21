@@ -3,9 +3,7 @@
 //! reports. Names are invented.
 
 use super::*;
-
-#[path = "../../../lw-run/src/log/capture.rs"]
-mod capture;
+use crate::session_id::capture;
 
 const SESSION: &str = "20261201T101010Z_kitchen-wifi";
 
@@ -33,4 +31,15 @@ fn a_deletion_line_has_the_session_time_stamp_and_no_point() {
     for l in &shown {
         assert!(!l.contains("kitchen") && !l.contains("hall"), "a point in a journal line: {l}");
     }
+}
+
+/// Task 0555: a day file that cannot be deleted is named by the stamp and the file name.
+#[test]
+fn a_day_file_that_cannot_be_deleted_is_named_by_its_stamp() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join(SESSION).join("events-20261201.jsonl");
+    std::fs::create_dir_all(&f).unwrap(); // a directory: remove_file fails, also for root
+    let (lines, _g) = capture::capture();
+    scan::unlink_day(std::slice::from_ref(&f));
+    crate::session_id::log_tests::assert_named(&lines, d.path(), "cannot delete day file", "20261201T101010Z/events-20261201.jsonl", &f);
 }

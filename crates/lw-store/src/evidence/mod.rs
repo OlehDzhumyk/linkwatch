@@ -175,7 +175,7 @@ impl Driver {
     pub(crate) fn new(dir: PathBuf, clock: Arc<dyn crate::Clock>, rt: tokio::runtime::Handle, shared: &crate::retention::Incident) -> Self {
         let (queue, onset) = (shared.evidence.clone(), shared.watch());
         if let Err(e) = make_dirs(&dir) {
-            tracing::warn!(dir = %dir.display(), error = %e, "evidence: cannot make the evidence dirs");
+            tracing::warn!(dir = %crate::session_id::journal_dir(&dir), error = %crate::session_id::journal_error(&index::dir_of(&dir), &e), "evidence: cannot make the evidence dirs");
         }
         Self { dir, clock, rt, queue, onset, started: None, running: None, head_done: None, last_expire: None }
     }
@@ -238,6 +238,8 @@ fn take(dir: &Path, queue: &Queue, t: &Trigger, now: DateTime<Utc>, disk_mode: b
 
 #[cfg(test)]
 mod compat_tests;
+#[cfg(test)]
+mod log_tests;
 #[cfg(test)]
 mod redact_tests;
 #[cfg(test)]

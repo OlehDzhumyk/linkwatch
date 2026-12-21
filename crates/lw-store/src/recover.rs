@@ -5,6 +5,7 @@ use super::claim::claim;
 use super::compress::source_of_tmp;
 use super::limits::STEP_DAYS;
 use super::read::{Line, open_lines};
+use super::session_id::{journal_error, journal_path};
 use super::{HEARTBEAT_FILE, StreamFile, list_stream_files};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -187,13 +188,13 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
         let rep = match repair_tail(&f.path) {
             Ok(r) => r,
             Err(e) => {
-                tracing::warn!(path = %f.path.display(), error = %e, "store: cannot repair file");
+                tracing::warn!(path = %journal_path(&f.path), error = %journal_error(&f.path, &e), "store: cannot repair file");
                 continue;
             }
         };
         if rep.truncated_bytes > 0 {
             tracing::warn!(
-                path = %f.path.display(),
+                path = %journal_path(&f.path),
                 bytes = rep.truncated_bytes,
                 "store: truncated partial or invalid tail after crash"
             );
@@ -202,9 +203,9 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
         if let Some(g) = gz_last.get(&f.path) {
             // Both exist: a crash hit between rename of the .gz and removal of the .jsonl.
             if rep.last_seq.is_none() || rep.last_seq <= *g {
-                tracing::info!(path = %f.path.display(), "store: removing day file already in .gz");
+                tracing::info!(path = %journal_path(&f.path), "store: removing day file already in .gz");
                 if let Err(e) = fs::remove_file(&f.path) {
-                    tracing::warn!(path = %f.path.display(), error = %e, "store: cannot remove duplicate");
+                    tracing::warn!(path = %journal_path(&f.path), error = %journal_error(&f.path, &e), "store: cannot remove duplicate");
                 }
                 continue;
             }
@@ -245,9 +246,9 @@ fn remove_temp_files(dir: &Path) {
                 continue;
             }
             match fs::remove_file(&p) {
-                Ok(()) => tracing::info!(path = %p.display(), "store: removed leftover temp file"),
+                Ok(()) => tracing::info!(path = %journal_path(&p), "store: removed leftover temp file"),
                 Err(e) => {
-                    tracing::warn!(path = %p.display(), error = %e, "store: cannot remove temp file")
+                    tracing::warn!(path = %journal_path(&p), error = %journal_error(&p, &e), "store: cannot remove temp file")
                 }
             }
         }

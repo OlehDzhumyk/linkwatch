@@ -200,6 +200,27 @@ fn the_run_keeps_a_request_written_after_its_read() {
     assert_eq!((e.level, e.why), (EvidenceLevel::Deep, LevelWhy::RuntimeSet));
 }
 
+/// Task 0555: the runtime file that cannot be deleted is named without the data directory (a home
+/// path); the full path is at DEBUG.
+#[test]
+fn a_runtime_file_that_cannot_be_deleted_is_named_without_its_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = runtime_path(dir.path());
+    std::fs::create_dir(&path).unwrap(); // a directory: remove_file fails, also for root
+    let meta = std::fs::metadata(&path).unwrap();
+    let mut task = LevelTask::new(EvidenceLevel::Basic);
+    // As after a read of a request that ended; the stamp is the one on the disk.
+    (task.text, task.stamp) = (Some(deep_text(1, -60)), Some(Some((meta.modified().unwrap(), meta.len()))));
+    let (lines, _g) = crate::log::capture::capture();
+    let _ = task.poll(&io(dir.path(), true, plenty), at(0), 0);
+    let shown = lines.visible();
+    assert!(shown.iter().any(|l| l.contains(&format!("cannot delete {RUNTIME_FILE}: "))), "{shown:?}");
+    let data_dir = dir.path().to_string_lossy();
+    assert!(shown.iter().all(|l| !l.contains(data_dir.as_ref())), "{shown:?}");
+    let full = path.display().to_string();
+    assert!(lines.lines().iter().any(|(l, t)| *l == tracing::Level::DEBUG && t.contains(&full)), "the full path is not at DEBUG");
+}
+
 /// Review 0431 r1 f9: `deep` set during a sleep of the host loop. The host loop reads the faster
 /// period at once, not after the old period (default `host_s` 10 s) ends.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
