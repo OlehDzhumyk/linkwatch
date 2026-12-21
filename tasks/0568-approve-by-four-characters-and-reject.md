@@ -1,0 +1,28 @@
+---
+id: 0568
+title: Approve by the first 4 characters; reject a device (service)
+status: todo
+priority: p1
+size: m
+depends: 0567
+branch:
+---
+
+## Why
+
+The access page must not get the codes: else the typed code proves nothing. Spec: §5 "Access page" and "QR".
+
+## Done when
+
+- [ ] Live codes differ in their first 4 characters. `match` and `approve` take 4 or 8 characters; the reading rules of `Code::parse` hold (`o` is `0`).
+- [ ] `GET /api/pair` gives codes only to a Bearer host request. All others get an id, label, address, path and age.
+- [ ] `reject` ends the request, the waiting page says so (EN, UK), and the address gets no new code for 10 min. The token form still works. A loopback address is not blocked.
+- [ ] The state table of ADR 0016 has the rows of `rejected`, written before the code.
+
+## How to check
+
+Rejects: any answer to a cookie request holds a code, or 4 characters approve a device that is already approved or expired.
+
+Pure table tests in `pairing_tests.rs`, route tests for the answers.
+
+Model: Opus (web auth).

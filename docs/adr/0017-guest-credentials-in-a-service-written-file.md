@@ -1,6 +1,8 @@
 # 0017. Guest credentials in a service-written file
 
 * Status: accepted
+* Changed in part by [0021](0021-own-key-for-each-browser-full-access-only-on-the-host.md) (proposed): file version 2 also holds `host` and `full` keys, so the
+  rule "no file content can make an owner credential" ends. The role table stays
 * Date: 2026-12-09
 
 ## Context

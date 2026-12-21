@@ -1,0 +1,29 @@
+---
+id: 0567
+title: Command linkwatch web open; only the host gives full access
+status: todo
+priority: p1
+size: m
+depends: 0566
+branch:
+---
+
+## Why
+
+Owner decision 2A of task 0564. A browser on the measuring computer signs in with a one-time link. Spec: §2, §3, §5. ADR 0021. Same release as 0566.
+
+## Done when
+
+- [ ] `sudo linkwatch web open` prints a link to `127.0.0.1` (60 s, one use). It starts no browser. It writes the code to no log.
+- [ ] `/open` works only for a host peer and gives a `host` key. A `host` key from another peer is not signed in.
+- [ ] A `full` approval without a host request gets 403, in `/pair`, in the API and in both modes. `web approve` still gives full access.
+- [ ] A POST with a cookie and no `Origin` gets 403. A POST from another port of the same host name gets 403.
+- [ ] The sign-in page shows the command first for a host peer with a loopback `Host` (EN, UK).
+
+## How to check
+
+Rejects: a loopback request with a `full` key, or with no key, can approve full access or make a link (the proxy case).
+
+Route tests with a set peer and local address: host key, full key, Bearer, no key × loopback, own address, LAN.
+
+Model: Opus (web auth).
