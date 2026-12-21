@@ -288,8 +288,8 @@ downloads during the run. If you do, the report marks that time as the observer'
    `http://<computer-address>:8080/`. On the measuring computer, `http://localhost:8080/` also works.
 3. Paste the token on the sign-in page (English or Ukrainian). The page shows no data.
 
-The browser keeps the sign-in for 90 days. `http://<computer-address>:8080/?token=<token>` also
-works: the server sets the cookie and opens the same address without the token. The browser
+The browser gets a sign-in of its own (a key) and keeps it for 90 days. The token is not in the
+cookie. `http://<computer-address>:8080/?token=<token>` also works: the server sets the cookie and opens the same address without the token. The browser
 history can still keep that first address with the token, so prefer the sign-in page on a shared
 device. Do not send the token in a chat: whoever has it controls the measurement.
 
@@ -297,8 +297,21 @@ If the address of the computer changes, open the new address and sign in again. 
 reservation in the router keeps the address. `http://<hostname>.local:8080/` works when the
 computer runs an mDNS responder (for example avahi). The package does not install one.
 
-To sign out every device, run `sudo linkwatch web token --new`. No restart is necessary. An open
-tab goes to the sign-in page at its next refused request. If you set your own `token`, change it
+To sign out devices:
+
+- One device: run `sudo linkwatch web devices`, then `sudo linkwatch web revoke <name>`. Its next
+  request gets the sign-in page, and an open live view stops within 1 second. The view-only devices
+  that it approved are signed out too.
+- All devices: run `sudo linkwatch web revoke --all`. The token stays the same.
+- All devices, when another person can know the token: run `sudo linkwatch web token --new`. No
+  restart is necessary.
+
+A signed-in device can end view-only devices and its own sign-in only. An open tab goes to the
+sign-in page at its next refused request.
+
+A browser that signed in before each browser had its own key holds the token in its cookie. When it
+opens the UI, it gets its own key without a question. Such an old cookie works for 90 days after the
+update. `sudo linkwatch web revoke --all` ends all old cookies at once. If you set your own `token`, change it
 in the configuration and run `sudo systemctl restart linkwatch`.
 
 ### The Start check card
@@ -328,9 +341,9 @@ terminal QR code: `sudo linkwatch web token --qr`.
 3. The new browser opens the UI within 2 seconds. It keeps the sign-in for 90 days.
 
 A code works for 5 minutes and only once. Only the browser that shows the code can use the
-approval. A restart of the service ends all codes: reload the sign-in page for a new one. The
-"Full access" gives the same access as the token. To sign out all browsers, run
-`sudo linkwatch web token --new`. The token field stays on the page, under "Sign in with the token".
+approval. A restart of the service ends all codes: reload the sign-in page for a new one.
+"Full access" can control the measurement and approve other browsers. To sign out this browser, run
+`sudo linkwatch web revoke <name>`; the command `web approve` shows the name. The token field stays on the page, under "Sign in with the token".
 
 ### Give a guest view-only access
 
@@ -343,14 +356,15 @@ A guest (a second phone, a technician) can see the measurement but cannot change
 3. To see the guests, run `sudo linkwatch web guests`.
 4. To end the access of one guest, run `sudo linkwatch web revoke tablet`. Its next request gets
    the sign-in page, and an open live view stops within 1 second.
-5. To end the access of all guests, run `sudo linkwatch web revoke --all`.
+5. `sudo linkwatch web revoke --all` ends all guests and all devices with full access.
 
 A guest cannot approve a browser, see or revoke the guests, switch the session, start a check or
 mark "Bad now" (see "Daily use").
-At most 20 guests. A new token (`sudo linkwatch web token --new`) ends the access of all guests.
-The service keeps only a SHA-256 hash of each guest secret, in `web-guests.toml` in the data
-directory (mode 0600). When `linkwatch check` says that this file is not valid, no guest has
-access, and the owner keeps access: run `sudo linkwatch web revoke --all`.
+At most 36 devices, with full or view-only access together. A new token (`sudo linkwatch web token
+--new`) signs all of them out. The service keeps only a SHA-256 hash of each key, in
+`web-guests.toml` in the data directory (mode 0600). When `linkwatch check` says that this file is
+not valid, no browser is signed in. The token still works for the commands on the computer: run
+`sudo linkwatch web revoke --all`, then sign in again.
 
 ### Security on a shared host
 
@@ -367,11 +381,13 @@ The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
 
 - A device that can see the traffic of your network can capture the token: on a shared Wi-Fi
   without client isolation, with ARP spoofing, or from a hacked smart device.
+- It can also capture the cookie of a browser. The cookie works as that browser until you revoke it
+  (`sudo linkwatch web revoke <name>`). It does not show the token.
 - With the token it can start a new session (this closes the running one), run the router check
   and the CVE lookup, and read all that the UI shows (addresses, Wi-Fi names, neighbour
   networks). The UI cannot run commands on the computer.
 - A new token (`--new`) stops new requests with the old one within 2 seconds. A live data feed
-  that is already open can continue until it closes. `sudo systemctl restart linkwatch` closes it.
+  that is already open closes within about 3 seconds.
 - After 10 wrong tokens in one minute from one address, that address gets `429 Too Many
   Requests` until the minute ends, also for the right token. The sign-in page still loads. An
   old cookie that the browser sends with the sign-in page does not count as a wrong token, so the

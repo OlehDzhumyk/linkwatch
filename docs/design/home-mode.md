@@ -58,6 +58,7 @@ holds the host request, the key and the way in (`key`, `old_cookie`, `bearer`, `
   refuses `Anonymous` itself with 401, as `credentials_list` does today.
 - The revoke rows hold in the service: `POST /api/credentials/revoke` answers 403 with the reason, and
   removes nothing. Its body is one of `{"name": "..."}`, `{"all": true}` and `{"old_sign_ins": true}`.
+- The owner token in `?token=` of an API path is Bearer from another address, also on the host.
 - A `host` key counts only from a host peer. A copy is useless on another device, except through a proxy
   on the host (§7).
 - A POST with a cookie must have an `Origin` equal to `Host`. Only Bearer may omit it. Today
@@ -87,7 +88,11 @@ approved_by = "laptop"           # only when a `full` key approved it
 ```
 
 - The reader takes versions 1 and 2. Any unknown key, kind or version makes the file bad: no key
-  works, the owner token still works. Version 1 entries become `view`, with `expires` = import + 90 days.
+  works, no old cookie counts (the file could have said that they ended), the owner token as Bearer still works.
+  Version 1 entries become `view` without an end date.
+- `expires` equal to `created` means "no end date yet": the key was made, or imported from version 1, while
+  the clock was not synced. The service writes now + 90 days at its first synced look, in the same write as
+  `old_cookie_until`.
 - A downgrade finds version 2 and calls the file bad. No old version can read `full` as `view` or the reverse.
 - A new owner token still ends every key (ADR 0017 `owner` rule), `host` too.
 - Revoke of a `full` key also removes the entries with its name in `approved_by`. Entries that the
