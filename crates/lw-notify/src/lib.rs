@@ -26,4 +26,7 @@ pub use off::*;
 pub use on::*;
 #[cfg(feature = "alerts")]
 #[cfg(test)]
+mod log_tests;
+#[cfg(feature = "alerts")]
+#[cfg(test)]
 mod push_tests;

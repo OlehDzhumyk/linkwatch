@@ -60,6 +60,27 @@ fn a_missing_session_is_named_by_its_argument() {
     }
 }
 
+/// Task 0560 (review 0556 f2): the errors for a session that is not there name the setting of the
+/// data folder, not its path. Rows: no session of that id; no session at all.
+#[test]
+fn a_session_error_has_no_data_folder_path() {
+    let d = tempfile::tempdir().unwrap();
+    let cfg = Config { data_dir: d.path().join("lw-anna"), ..Default::default() };
+    let opts = SupportOpts::default();
+    let missing = || Some("no-such-session".to_string());
+    let errors = [
+        analyze_text(&cfg, missing(), None, false, false),
+        compare_text(&cfg, missing().into_iter().collect(), 2.0, false, false),
+        support_report_text(&cfg, missing().into_iter().collect(), &opts, SupportFormat::Text, None, false),
+        analyze_text(&cfg, None, None, false, false),
+        support_report_text(&cfg, vec![], &opts, SupportFormat::Text, None, false),
+    ];
+    for e in errors.map(|r| r.unwrap_err().to_string()) {
+        assert!(!e.contains("lw-anna") && !e.contains(&d.path().display().to_string()), "{e}");
+        assert!(e.contains("`data_dir` in the config or --data-dir"), "{e}");
+    }
+}
+
 #[test]
 fn support_report_starts_with_the_recipient_the_readiness_and_the_headline() {
     let sessions = vec!["synthetic-dual-path".into()];

@@ -9,11 +9,15 @@ use lw_store as store;
 use lw_support_report::{self as support_report, SupportFormat, SupportInput, SupportOpts};
 use std::path::{Path, PathBuf};
 
+/// How a person finds the data folder of an error. The path is a home path, and an error text goes
+/// into bug reports, so no error holds it (task 0560).
+const WHICH_DATA_DIR: &str = "`data_dir` in the config or --data-dir; `linkwatch check` shows the path";
+
 /// A session argument is a folder, or a session id under the data folder (`lw_session`: one rule).
 /// The error ends with the argument, so a person sees which of several is wrong.
 fn session_dir(cfg: &Config, s: &str) -> anyhow::Result<PathBuf> {
     let dir = lw_session::session_path(&cfg.data_dir, s);
-    anyhow::ensure!(dir.is_dir(), "session not found: {}", dir.display());
+    anyhow::ensure!(dir.is_dir(), "session not found: no such folder, and no such id in the data folder ({WHICH_DATA_DIR}): {s}");
     Ok(dir)
 }
 
@@ -23,7 +27,7 @@ fn session_dirs(cfg: &Config, sessions: &[String]) -> anyhow::Result<Vec<PathBuf
 
 /// The session that started last.
 fn newest_session(cfg: &Config) -> anyhow::Result<PathBuf> {
-    lw_session::newest_session(&cfg.data_dir).ok_or_else(|| anyhow::anyhow!("no sessions in {}", cfg.data_dir.display()))
+    lw_session::newest_session(&cfg.data_dir).ok_or_else(|| anyhow::anyhow!("no sessions in the data folder ({WHICH_DATA_DIR})"))
 }
 
 /// The lines of a cable-modem event log file, with times in the zone of the session `meta`.

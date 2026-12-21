@@ -170,7 +170,8 @@ pub async fn run_loop(cfg: Alerts, mut rx: mpsc::Receiver<AlertMsg>, mut shutdow
                     continue;
                 }
                 if let Err(e) = post_alert(&cfg, &msg).await {
-                    warn!(key = %msg.key, "alert delivery failed: {e:#}");
+                    // The key is also the cooldown key: only the line has the alias (task 0560).
+                    warn!(key = %lw_model::alias_mac_names(&msg.key), "alert delivery failed: {e:#}");
                 }
             }
         }

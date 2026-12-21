@@ -323,7 +323,9 @@ pub(crate) async fn run_on(
 
     let (params, source) = start_params(&cfg, &opts, site.as_deref());
     if let (Some(s), Some(p)) = (&site, &params.point) {
-        anyhow::ensure!(s.point(p).is_some(), "point {p:?} is not defined in the site file");
+        // The error goes to the journal: it names the setting, not the place name (task 0560).
+        let setting = if opts.point.is_some() { "--point" } else { "`point` of `[site]` in the config" };
+        anyhow::ensure!(s.point(p).is_some(), "the point that {setting} gives is not defined in the site file");
     }
     // The point and the label are the owner's own place names: DEBUG only (task 0542).
     info!(?source, "measurement");
