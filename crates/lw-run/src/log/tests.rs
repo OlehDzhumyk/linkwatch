@@ -166,3 +166,61 @@ fn a_panic_line_names_the_cause_the_place_and_the_session() {
         "{line}"
     );
 }
+
+/// Task 0546: a panic text from an `unwrap` can hold addresses of the home network. The line has
+/// none, and the words around them stay. Hard cases: IPv4 with a port, IPv6 in brackets, a MAC,
+/// a word that is only hex digits, a number.
+#[test]
+fn a_panic_line_holds_no_address() {
+    let cause = "ip:192.0.2.1 and [192.0.2.1] and core::cell::BorrowError; connect 192.0.2.9:443 and [2001:db8::5]:80 and 2001:db8::7, gw 02:00:5e:10:00:01 failed; cafe 42 fe80::1%wlo1";
+    let line = super::panic::line_of("lw-heavy", "a.rs:7", "s-test", cause);
+    assert!(line.contains("core::cell::BorrowError"), "{line}");
+    for part in ["192.0.2", "2001:db8", "02:00:5e", "fe80::1"] {
+        assert!(!line.contains(part), "{part} in {line}");
+    }
+    assert!(line.contains("connect") && line.contains("failed") && line.contains("cafe 42") && line.contains("%wlo1"), "{line}");
+}
+
+/// Task 0546: the line of a stopped task names the session by its time stamp. The id ends with
+/// the point (`_kitchen-wifi`), a place in the home. Hard cases: an id with a point and an id
+/// without one (`stamp`).
+#[tokio::test]
+async fn the_task_stopped_line_has_the_session_time_stamp_and_no_point() {
+    let d = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = ctx_on(d.path(), &["lo"], Config::default()).await;
+    let meta = serde_json::json!({"v": 1, "session": "20261201T101010Z_kitchen-wifi", "started": "2026-12-01T10:10:10Z",
+        "host": "h", "version": "0", "config": {}, "point": "kitchen-wifi", "label": "Sofa corner"});
+    ctx.live.update(|s| s.session = serde_json::from_value(meta).ok());
+    let (lines, _g) = capture();
+    let run = crate::supervise("probe", ctx, |_| async { Err::<(), _>(anyhow::anyhow!("cannot reach 192.0.2.9:53")) });
+    let _ = tokio::time::timeout(std::time::Duration::from_millis(300), run).await;
+    let stopped = lines.at(Level::ERROR, "task stopped");
+    assert_eq!(stopped.len(), 1, "{:?}", lines.visible());
+    assert!(stopped[0].contains("20261201T101010Z"), "{stopped:?}");
+    assert!(!stopped[0].contains("kitchen"), "{stopped:?}");
+    assert!(stopped[0].contains("cannot reach") && !stopped[0].contains("192.0.2"), "an error text has no address: {stopped:?}");
+    assert_eq!(super::stamp("20261201T101010Z"), "20261201T101010Z");
+    assert_eq!(super::stamp("20261201T101010Z-2"), "20261201T101010Z-2");
+    assert_eq!(super::stamp("20261201T101010Z_kitchen_wifi"), "20261201T101010Z");
+}
+
+/// Task 0546: an interface that goes away and returns starts a new run of failures: the first
+/// failure logs again, and the old count is not reported. Hard cases: it fails, goes away, returns
+/// and fails; it fails, goes away, returns and works; an interface that is still polled keeps its count.
+#[test]
+fn an_interface_that_goes_away_and_returns_logs_its_state_again() {
+    use super::limits::REPEAT_IDLE;
+    use super::repeats::{Repeats, Step};
+    let t0 = std::time::Duration::ZERO;
+    let later = t0 + REPEAT_IDLE + std::time::Duration::from_secs(1);
+    let mut r = Repeats::default();
+    assert_eq!(r.step_failed_at("x", "usb0", t0), Step::First);
+    assert_eq!(r.step_failed_at("x", "usb0", t0), Step::Quiet);
+    assert_eq!(r.step_failed_at("x", "usb0", later), Step::First, "it was gone: a new first failure");
+    assert_eq!(r.step_failed_at("x", "usb1", t0), Step::First);
+    assert_eq!(r.step_ok_at("x", "usb1", later), Step::Quiet, "gone, then works: no old count");
+    assert_eq!(r.step_failed_at("x", "wlo1", t0), Step::First);
+    let polled = t0 + REPEAT_IDLE / 2;
+    assert_eq!(r.step_failed_at("x", "wlo1", polled), Step::Quiet);
+    assert_eq!(r.step_ok_at("x", "wlo1", polled + REPEAT_IDLE / 2), Step::Recovered(2), "still there: the count stays");
+}

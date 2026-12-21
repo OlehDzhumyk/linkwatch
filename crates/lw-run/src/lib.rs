@@ -174,8 +174,9 @@ async fn sleep_or_stop(rx: &mut watch::Receiver<bool>, d: Duration) -> bool {
     }
 }
 
+/// The time stamp of the session, for a journal line (never the point or the label).
 fn session_name_opt(ctx: &Ctx) -> Option<String> {
-    ctx.live.read(|s| s.session.as_ref().map(|m| m.session.clone()))
+    ctx.live.read(|s| s.session.as_ref().map(|m| log::stamp(&m.session).to_string()))
 }
 
 fn session_name(ctx: &Ctx) -> String {
@@ -201,10 +202,10 @@ where
             Ok(Err(e)) => format!("{e:#}"),
             Err(p) => {
                 let msg = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
-                format!("panic: {}", msg.unwrap_or_else(|| "unknown".into()))
+                format!("panic: {}", log::panic::scrub(&msg.unwrap_or_else(|| "unknown".into())))
             }
         };
-        error!(task = name, session = %session_name(&ctx), %err, "task stopped, restarting");
+        error!(task = name, session = %session_name(&ctx), err = %crate::log::panic::scrub(&err), "task stopped, restarting");
         ctx.emit(EventKind::TaskRestart { task: name.into(), error: err });
         if started.elapsed() > Duration::from_secs(60) {
             backoff = Duration::from_secs(1);
@@ -369,7 +370,7 @@ async fn session_loop(
         match run_session(p, &params, &start, &mut reply, stop_rx, ctl_rx).await {
             Ok(SessionEnd::Stop(_)) => return Ok(()),
             Ok(SessionEnd::Switch(req, r)) => {
-                info!(point = ?req.point, label = ?req.label, "switching to a new session");
+                info!("switching to a new session");
                 previous = Some(std::mem::replace(&mut params, req));
                 start = SessionStart { new_session: true, ..Default::default() };
                 reply = Some(r);

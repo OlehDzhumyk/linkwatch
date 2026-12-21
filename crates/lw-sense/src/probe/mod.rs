@@ -169,7 +169,8 @@ async fn answers_echo(iface: &str, hop: Ipv4Addr) -> bool {
 /// The walk is IPv4 only: an IPv6 `gateway` gives `None` and a warning.
 pub async fn discover_isp_hop(iface: &str, gateway: IpAddr, timeout: Duration) -> Option<IpAddr> {
     let IpAddr::V4(gateway) = gateway else {
-        tracing::warn!(%iface, %gateway, err = IPV6_UNSUPPORTED, "no ISP hop discovery for an IPv6 gateway");
+        tracing::warn!(%iface, err = IPV6_UNSUPPORTED, "no ISP hop discovery for an IPv6 gateway");
+        tracing::debug!(%iface, %gateway, "the IPv6 gateway that has no ISP hop discovery");
         return None;
     };
     walk_isp_hop(iface, gateway, timeout).await.map(IpAddr::V4)
@@ -186,22 +187,24 @@ async fn walk_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Opti
         match classify_hop(hop, gateway, lan) {
             HopClass::Skip => {}
             HopClass::Private => {
+                tracing::debug!(%iface, %hop, ttl, "private ISP hop candidate");
                 let Some(hop_rtt) = best_rtt(iface, hop).await else {
-                    tracing::info!(%iface, %hop, ttl, "private ISP hop candidate does not answer echo; not used, ISP checks stay off");
+                    tracing::info!(%iface, ttl, "private ISP hop candidate does not answer echo; not used, ISP checks stay off");
                     return None;
                 };
                 match best_rtt(iface, gateway).await {
                     Some(gw_rtt) if is_local_box(hop_rtt, gw_rtt) => {
-                        tracing::info!(%iface, %hop, ttl, hop_rtt, gw_rtt, "private hop answers as fast as the gateway: second NAT box at home; looking further");
+                        tracing::info!(%iface, ttl, hop_rtt, gw_rtt, "private hop answers as fast as the gateway: second NAT box at home; looking further");
                     }
                     _ => return Some(hop),
                 }
             }
             HopClass::Public => {
+                tracing::debug!(%iface, %hop, ttl, "public ISP hop candidate");
                 if answers_echo(iface, hop).await {
                     return Some(hop);
                 }
-                tracing::info!(%iface, %hop, ttl, "ISP hop candidate does not answer echo; not used, ISP checks stay off");
+                tracing::info!(%iface, ttl, "ISP hop candidate does not answer echo; not used, ISP checks stay off");
                 return None;
             }
         }
@@ -245,6 +248,9 @@ pub(crate) fn random_bytes() -> [u8; 16] {
 pub(crate) fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
+
+#[cfg(test)]
+mod log_tests;
 
 #[cfg(test)]
 mod tests {

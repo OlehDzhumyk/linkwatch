@@ -223,13 +223,9 @@ enum WebCmd {
 
 /// Under journald: a `<N>` level prefix, no colour codes, no time (the journal stamps lines).
 fn init_logging() {
+    use tracing_subscriber::util::SubscriberInitExt;
     let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
-    let b = tracing_subscriber::fmt().with_env_filter(filter).with_target(false);
-    if journal_log::under_journald() {
-        b.with_writer(journal_log::Journal(std::io::stdout)).with_ansi(false).without_time().init();
-    } else {
-        b.init();
-    }
+    journal_log::logger(journal_log::under_journald(), filter, std::io::stdout).init();
 }
 
 fn main() -> ExitCode {
