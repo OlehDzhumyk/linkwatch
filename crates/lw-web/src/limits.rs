@@ -10,6 +10,10 @@ pub const TOKEN_FILE_RECHECK_S: u64 = 2;
 /// most 16 streams, costs nothing.
 pub(crate) const LIVE_TOKEN_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// How often the service looks for a missing end date of a key (`keys::keep_dates`). The dates wait
+/// for a synced clock; a life of 90 days does not need a faster start, and one look costs a `stat`.
+pub(crate) const KEY_DATE_LOOK: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Live slots that only the owner may use (release security review should 6): a guest, or anyone
 /// with `view = "open"`, can hold at most `crate::MAX_SSE - 4` streams, so the owner's Live tab still opens.
 pub(crate) const LIVE_OWNER_SLOTS: usize = 4;

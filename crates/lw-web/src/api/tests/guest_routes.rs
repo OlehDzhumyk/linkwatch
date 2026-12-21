@@ -7,6 +7,7 @@
 //! The requests go to the API routes with the role set as the guard sets it (`Extension<Role>`):
 //! the guard itself and its refusals are tested in `guest_tests`.
 
+use crate::caller::Caller;
 use crate::live::{IfaceLive, Live, MinuteBucket};
 use crate::model::{
     EventKind, HostAlertKind, HostSample, IfaceRole, Link6, LinkState, Mark, MarkSource, MultiResult, NetworkFingerprint, PathState,
@@ -15,7 +16,7 @@ use crate::model::{
 };
 use crate::start_check::{CheckLevel, CheckRun, LineLevel, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase};
 use crate::store::synth::{self, SynthSession};
-use crate::{AppState, GuestKey, Role, WebRouterOpts};
+use crate::{AppState, Role, WebRouterOpts};
 use axum::Extension;
 use chrono::{DateTime, TimeZone, Utc};
 use futures::StreamExt;
@@ -431,7 +432,7 @@ async fn fixture() -> Fixture {
 // ---------- the calls ----------
 
 fn app(state: &AppState, role: Role) -> axum::Router {
-    crate::api::routes().layer(Extension(role)).layer(Extension(GuestKey(None))).with_state(state.clone())
+    crate::api::routes().layer(Extension(role)).layer(Extension(Caller::default())).with_state(state.clone())
 }
 
 async fn call(state: &AppState, role: Role, target: &str) -> (u16, String) {

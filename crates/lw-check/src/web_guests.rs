@@ -1,5 +1,5 @@
 //! The `check` line for the key file (task 0443 step 3, docs/design/home-mode.md §4): a bad
-//! file gives no guest access and the owner keeps access, so it is a `WARN` with the repair. The
+//! file signs every browser out and the owner token still works on the host, so it is a `WARN` with the repair. The
 //! line never shows a name or a hash from the file.
 
 use crate::text::local as t;
@@ -8,7 +8,7 @@ use crate::{Level, Line, item};
 use lw_config::Config;
 use lw_config::guests::{GuestsRead, Kind};
 
-/// None when the web UI is off or the file does not exist (no guest was ever approved).
+/// None when the web UI is off or the file does not exist (no browser has a key).
 pub(crate) fn guests_file(cfg: &Config, file: &GuestsRead) -> Option<Line> {
     if !cfg.web.enabled {
         return None;
@@ -16,9 +16,10 @@ pub(crate) fn guests_file(cfg: &Config, file: &GuestsRead) -> Option<Line> {
     match file {
         GuestsRead::Missing => None,
         GuestsRead::Good(f) => {
-            // Only the view keys: the `host` and `full` keys let nobody in until task 0566.
+            // An ended key counts too: the check does not know whether the clock is right.
             let views = f.guests.iter().filter(|g| g.kind == Kind::View).count();
-            Some(item(Level::Ok, t::GUESTS_NAME.p(), t::GUESTS_GOOD.arg("n", views), None))
+            let full = f.guests.len() - views;
+            Some(item(Level::Ok, t::GUESTS_NAME.p(), t::GUESTS_GOOD.arg("full", full).arg("views", views), None))
         }
         GuestsRead::Bad(why) => Some(item(Level::Warn, t::GUESTS_NAME.p(), t::GUESTS_BAD.arg("why", why), Some(t::GUESTS_BAD_FIX.p()))),
         GuestsRead::NoAccess(why) => Some(item(Level::Warn, t::GUESTS_NAME.p(), VALUE.arg("v", why), Some(t::GUESTS_NO_ACCESS_FIX.p()))),
@@ -47,7 +48,7 @@ mod tests {
             )
         };
         let v2 = include_str!("../../../testdata/compat/web-guests-v2.toml");
-        let read = |text: &str| match guests::parse(text, chrono::Utc::now()) {
+        let read = |text: &str| match guests::parse(text) {
             Ok(f) => GuestsRead::Good(f),
             Err(why) => GuestsRead::Bad(why),
         };
@@ -70,9 +71,16 @@ mod tests {
                 let text = format!("{} {}", i.detail, i.fix.as_deref().unwrap_or(""));
                 assert!(!text.contains(HASH) && !text.contains("tablet"), "{case}: {text}");
                 if i.level == Level::Ok {
-                    assert!(text.starts_with("1 with view-only access"), "{case}: {text}");
+                    assert!(
+                        text.starts_with(if case == "version 1" {
+                            "0 with full access, 1 view-only"
+                        } else {
+                            "2 with full access, 1 view-only"
+                        }),
+                        "{case}: {text}"
+                    );
                 } else {
-                    assert!(text.contains("owner keeps access") && text.contains("web revoke --all"), "{case}: {text}");
+                    assert!(text.contains("the owner token still works") && text.contains("web revoke --all"), "{case}: {text}");
                 }
             }
         }

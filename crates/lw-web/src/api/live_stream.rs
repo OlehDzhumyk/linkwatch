@@ -1,8 +1,9 @@
 //! `GET /api/live`: every envelope from the live feed as server-sent events. The stream ends at
-//! shutdown, at an owner token change, and when its guest is revoked (task 0443 step 3, ADR 0017).
+//! shutdown, at an owner token change, and when its key or old cookie no longer counts (ADR 0017, task 0566).
 
 use super::ApiError;
-use crate::{AppState, GuestKey};
+use crate::AppState;
+use crate::caller::{Caller, signed_out};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -14,7 +15,7 @@ use tokio_stream::wrappers::BroadcastStream;
 /// A client that falls behind gets an `event: lagged` and continues with newer records.
 pub(super) async fn live_sse(
     State(st): State<AppState>,
-    axum::Extension(GuestKey(guest)): axum::Extension<GuestKey>,
+    axum::Extension(caller): axum::Extension<Caller>,
     axum::Extension(role): axum::Extension<crate::Role>,
 ) -> Result<Sse<impl FStream<Item = Result<Event, Infallible>>>, ApiError> {
     let busy = || ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into());
@@ -24,7 +25,7 @@ pub(super) async fn live_sse(
     let permit = (st.sse.clone().try_acquire_owned().map_err(|_| busy())?, guest_permit);
     let rx = st.live.feed.subscribe();
     let (mut stop, tokens) = (st.stop.clone(), st.tokens.clone());
-    let revoked = crate::guests::revoked(st.clone(), guest);
+    let revoked = signed_out(st.clone(), caller);
     let stream = BroadcastStream::new(rx)
         .filter_map(move |r| async move {
             match r {
@@ -34,7 +35,7 @@ pub(super) async fn live_sse(
                 Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
             }
         })
-        // Ends at shutdown, at a token change (spec §6), and when the guest is revoked (ADR 0017).
+        // Ends at shutdown, at a token change (spec §6), and when the key is revoked (ADR 0017).
         .take_until(async move {
             tokio::select! { _ = stop.wait_for(|v| *v) => {}, () = tokens.changed() => {}, () = revoked => {} }
         })

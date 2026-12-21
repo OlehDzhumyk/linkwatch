@@ -99,14 +99,16 @@ fn go(web: &lw_config::Web, code: Option<&str>, host: &Host) -> (bool, String, S
     (ok, out, err)
 }
 
-const APPROVED: &str = r#"{"code":"k7mq-2xfp","ip":"192.0.2.30","user_agent":"Firefox on Android","kind":"full"}"#;
+const APPROVED: &str =
+    r#"{"code":"k7mq-2xfp","ip":"192.0.2.30","user_agent":"Firefox on Android","kind":"full","name":"firefox-android-k7mq"}"#;
 
 #[test]
 fn an_approval_sends_the_bearer_token_and_json_and_says_who_got_in() {
     let (addr, req) = service(answer("200 OK", APPROVED));
     let (ok, out, err) = go(&web(addr), Some("K7MQ 2XFP"), &host(good));
     assert!(ok, "{err}");
-    assert!(out.contains("Approved k7mq-2xfp (Firefox on Android, 192.0.2.30): full access."), "{out}");
+    assert!(out.contains("Approved k7mq-2xfp (Firefox on Android, 192.0.2.30): full access as firefox-android-k7mq"), "{out}");
+    assert!(out.contains("web revoke firefox-android-k7mq"), "{out}");
     let req = req.join().unwrap();
     assert!(req.starts_with("POST /api/pair/approve HTTP/1.0\r\n"), "{req}");
     assert!(req.contains(&format!("Authorization: Bearer {TOKEN}\r\n")), "{req}");

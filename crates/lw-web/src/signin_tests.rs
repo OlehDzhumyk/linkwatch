@@ -1,6 +1,7 @@
 //! The sign-in page, the cookie lifetime and the redirect that takes the token out of the URL
 //! (task 0439; the state table is in `tasks/0439-*.md`).
 
+use super::test_keys::serve_keys;
 use super::test_util::{TOK, meta_at, raw, status_and_body};
 use super::*;
 
@@ -12,12 +13,7 @@ async fn start_tok(open_view: bool) -> SocketAddr {
         let station = crate::model::WifiStation { iface: "wlan0".into(), ssid: Some("HomeNetSecret".into()), ..Default::default() };
         s.ifaces.insert("wlan0".into(), crate::live::IfaceLive { name: "wlan0".into(), wifi: Some(station), ..Default::default() });
     });
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let opts = WebRouterOpts { open_view, ..Default::default() };
-    let d = PathBuf::from("/nonexistent");
-    tokio::spawn(serve_on_with_opts(listener, live, d, None, Some(TOK.into()), None, opts, std::future::pending()));
-    addr
+    serve_keys(live, Some(TOK), WebRouterOpts { open_view, ..Default::default() }).await
 }
 
 /// One response: status, lower-case head, body.
@@ -68,7 +64,9 @@ fn location(head: &str) -> &str {
 
 fn assert_cookie_with_lifetime(head: &str) {
     let c = head.lines().find_map(|l| l.strip_prefix("set-cookie: ")).unwrap_or_else(|| panic!("no cookie: {head}"));
-    assert!(c.starts_with(&format!("linkwatch_token={}", TOK.to_ascii_lowercase())), "{c}");
+    let secret = c.strip_prefix("linkwatch_token=").and_then(|c| c.split(';').next()).unwrap_or_else(|| panic!("no key: {c}"));
+    assert_eq!(secret.len(), 26, "{c}");
+    assert!(!head.contains(TOK), "the answer holds the owner token: {head}");
     for part in ["max-age=7776000", "httponly", "samesite=lax", "path=/"] {
         assert!(c.contains(part), "{part} missing: {c}");
     }

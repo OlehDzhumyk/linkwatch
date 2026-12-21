@@ -77,9 +77,9 @@ texts! {
     TOKEN_BAD_FIX: "write a new file: sudo linkwatch web token --new (every device signs in again)"
         => "запишіть новий файл: sudo linkwatch web token --new (усі пристрої входять знову)";
 
-    GUESTS_NAME: "web guests" => "веб-гості";
-    GUESTS_GOOD: "{n} with view-only access" => "з доступом лише на перегляд: {n}";
-    GUESTS_BAD: "{why}; no guest has access, the owner keeps access" => "{why}; жоден гість не має доступу, власник доступ зберігає";
-    GUESTS_BAD_FIX: "write an empty guest list: sudo linkwatch web revoke --all" => "запишіть порожній список гостей: sudo linkwatch web revoke --all";
+    GUESTS_NAME: "web devices" => "веб-пристрої";
+    GUESTS_GOOD: "{full} with full access, {views} view-only" => "з повним доступом: {full}, лише для перегляду: {views}";
+    GUESTS_BAD: "{why}; no browser is signed in, the owner token still works on this host" => "{why}; жоден браузер не має доступу, токен власника діє на цьому пристрої";
+    GUESTS_BAD_FIX: "write an empty list, then sign in again: sudo linkwatch web revoke --all" => "запишіть порожній список, а потім увійдіть знову: sudo linkwatch web revoke --all";
     GUESTS_NO_ACCESS_FIX: "run the check with sudo: sudo linkwatch check" => "запустіть перевірку через sudo: sudo linkwatch check";
 }

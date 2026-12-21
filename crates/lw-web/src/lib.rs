@@ -16,7 +16,9 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 
 mod access;
 mod api;
+mod caller;
 mod guests;
+mod keys;
 pub mod limits;
 mod pairing;
 mod pairing_pages;
@@ -159,7 +161,7 @@ pub(crate) struct AppState {
     pub open_view: bool,
     /// The browsers that wait for the owner's approval (task 0443): memory only.
     pub pairing: Arc<std::sync::Mutex<pairing::Pairing>>,
-    /// The guest (view-only) credentials (task 0443 step 3).
+    /// The keys of the browsers (tasks 0443, 0566).
     pub guests: Arc<guests::Guests>,
     /// Wrong tokens per peer (release security review should 1).
     pub wrong_tokens: Arc<token_guard::TokenGuard>,
@@ -215,9 +217,9 @@ impl AppState {
 /// `Access::Open` (no token) gives `Owner` to every request, as before (control stays off).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
-    /// The owner token (bearer, cookie or `?token=`).
+    /// The owner token (Bearer or `?token=`), a `full` key, a `host` key on the host, or an old cookie.
     Owner,
-    /// A guest cookie: GET and HEAD only, never an owner-only route (the guard refuses the rest).
+    /// A `view` key: GET and HEAD only, never an owner-only route (the guard refuses the rest).
     View,
     /// No credential (`view = "open"` reads, the sign-in and pairing pages).
     Anonymous,
@@ -228,11 +230,6 @@ impl Role {
         self == Self::Owner
     }
 }
-
-/// The hash of the guest secret of a `View` request (None for every other role): an open live
-/// stream ends when it is revoked. The guard adds it to every request that reaches a handler.
-#[derive(Clone, Debug)]
-pub(crate) struct GuestKey(pub Option<Arc<str>>);
 
 /// The address of the client (unspecified when unknown). The guard adds it to every request.
 #[derive(Clone, Copy, Debug)]
@@ -249,7 +246,7 @@ pub struct WebRouterOpts {
     pub token_file: Option<TokenFile>,
     /// The start check of the service (task 0419). None: the status has no `first_run` card.
     pub start_check: Option<StartCheckFeed>,
-    /// The guests file (task 0443 step 3). None: no view-only access in this process.
+    /// The key file (tasks 0443, 0566). None: no browser gets a key in this process.
     pub guests: Option<GuestsStore>,
 }
 
@@ -322,6 +319,7 @@ pub(crate) async fn serve_on_with_opts(
         log_access(listen, &state);
     }
     tokio::spawn(api::sweep_idle(Arc::downgrade(&state.running), stop_rx.clone()));
+    tokio::spawn(keys::keep_dates(state.clone(), stop_rx.clone()));
     let stop_then_grace = async move {
         shutdown.await;
         let _ = stop_tx.send(true);
@@ -401,6 +399,8 @@ mod guest_tests;
 #[cfg(test)]
 mod guest_trace_tests; // task 0483 f1
 #[cfg(test)]
+mod key_tests; // task 0566
+#[cfg(test)]
 mod mark_tests; // task 0428
 #[cfg(test)]
 mod pairing_route_tests;
@@ -410,6 +410,8 @@ mod pairing_tests;
 mod signin_tests;
 #[cfg(test)]
 mod start_check_tests;
+#[cfg(test)]
+mod test_keys;
 #[cfg(test)]
 mod test_util;
 #[cfg(test)]

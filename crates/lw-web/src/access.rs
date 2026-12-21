@@ -2,8 +2,10 @@
 //! the sign-in page for a person without the token, and the security headers.
 //! The cases and their answers: the state table of task 0439.
 
+use crate::caller::{By, Caller, LocalAddr, clock, host_peer};
+use crate::guests::KeyKind;
 use crate::token::Access;
-use crate::{AppState, GuestKey, Peer, Role, signin};
+use crate::{AppState, Peer, Role, keys, signin};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
@@ -11,7 +13,7 @@ use axum::response::{IntoResponse, Response};
 
 pub(crate) const TOKEN_COOKIE: &str = "linkwatch_token";
 
-/// Lifetime of the token cookie: 90 days. A person signs in on a phone about once per season,
+/// Lifetime of a key and of its cookie: 90 days. A person signs in on a phone about once per season,
 /// not after each browser restart; a lost device stops working after this time at the latest,
 /// and a token change stops every device at once.
 pub(crate) const COOKIE_MAX_AGE_S: u64 = 90 * 24 * 3600;
@@ -94,19 +96,15 @@ struct Creds {
 }
 
 impl Creds {
-    fn owner(&self) -> bool {
-        [self.bearer, self.cookie, self.query].contains(&Given::Right)
-    }
-
     /// The request gives a token or a guest secret in a way that `cookie_counts` lets count.
     fn gives(&self, cookie_counts: bool) -> bool {
         self.bearer != Given::Absent || self.query != Given::Absent || (cookie_counts && self.cookie != Given::Absent)
     }
 
     /// A wrong token that counts for the limit of should 1: a bearer or `?token=` that is not the
-    /// owner's; a cookie only when it is no guest's either and `cookie_counts`.
+    /// owner's; a cookie only when it lets nobody in and `cookie_counts`.
     fn wrong(&self, role: Role, cookie_counts: bool) -> bool {
-        let cookie = cookie_counts && role == Role::Anonymous && self.cookie == Given::Wrong;
+        let cookie = cookie_counts && role == Role::Anonymous && self.cookie != Given::Absent;
         role != Role::Owner && (self.bearer == Given::Wrong || self.query == Given::Wrong || cookie)
     }
 }
@@ -179,16 +177,38 @@ fn view_refused(method: &Method, path: &str) -> Option<Response> {
         .then(|| (StatusCode::FORBIDDEN, "view-only access: ask the owner for full access").into_response())
 }
 
-/// The role of a request with the owner token `tok` (None: locked, so no guest can be trusted),
-/// and the hash of its guest secret.
-fn role_of(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>) -> (Role, Option<String>) {
-    if c.owner() {
-        return (Role::Owner, None);
+/// Who asks (home-mode.md §2, §3; the state table in `caller`). `tok`: the owner token; None:
+/// locked, so no key can be trusted. A `host` key counts only from a host peer. The owner token in
+/// a cookie counts only as an old cookie.
+fn who(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>, peer: std::net::IpAddr) -> (Role, Caller) {
+    let at_host = host_peer(peer, req.extensions().get::<LocalAddr>().map(|l| l.0));
+    let clock = clock(st);
+    let found = tok.and_then(|t| st.guests.find(t, token_cookies(req.headers()), &clock));
+    let found = found.filter(|(_, kind)| *kind != KeyKind::Host || at_host);
+    if let (Some(t), Some((hash, _))) = (tok, &found) {
+        st.guests.used(t, hash, &clock);
     }
-    match tok.and_then(|t| st.guests.matched(t, token_cookies(req.headers()))) {
-        Some(hash) => (Role::View, Some(hash)),
-        None => (Role::Anonymous, None),
+    if c.bearer == Given::Right || c.query == Given::Right {
+        let key = found.filter(|(_, kind)| *kind != KeyKind::View).map(|(hash, _)| hash.into());
+        return (Role::Owner, Caller { host: at_host && c.bearer == Given::Right, key, by: Some(By::Bearer) });
     }
+    match found {
+        Some((hash, kind)) => {
+            let role = if kind == KeyKind::View { Role::View } else { Role::Owner };
+            (role, Caller { host: kind == KeyKind::Host, key: Some(hash.into()), by: Some(By::Key) })
+        }
+        None if c.cookie == Given::Right && st.guests.old_cookie_counts(&clock) => {
+            (Role::Owner, Caller { by: Some(By::OldCookie), ..Caller::default() })
+        }
+        None => (Role::Anonymous, Caller::default()),
+    }
+}
+
+/// A page load that changes an old cookie to a key (home-mode.md §4). One page load sends many
+/// requests, so only the pages do it. `/pair` too: a phone can open it first, and the view keys
+/// that it approves need its key.
+fn changes_old_cookie(req: &Request, caller: &Caller) -> bool {
+    caller.old_cookie() && *req.method() == Method::GET && matches!(req.uri().path(), "/" | "/index.html" | "/pair")
 }
 
 /// Access control (optional token, guest role, Host check) and security headers for every
@@ -203,7 +223,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
                 return r;
             }
             req.extensions_mut().insert(Role::Owner);
-            req.extensions_mut().insert(GuestKey(None));
+            req.extensions_mut().insert(Caller::default());
             return secured(next.run(req).await, None);
         }
         Access::Token(t) => Some(t),
@@ -217,7 +237,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     {
         return secured(crate::token_guard::too_many(wait), None);
     }
-    let (role, guest) = role_of(&st, &req, &c, tok.as_deref());
+    let (role, caller) = who(&st, &req, &c, tok.as_deref(), peer);
     if tok.is_some()
         && c.wrong(role, cookie_counts(&req))
         && let Some(wait) = st.wrong_tokens.wrong(peer, &given_values(&req))
@@ -229,34 +249,28 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     {
         return secured(r, None);
     }
-    req.extensions_mut().insert(GuestKey(guest.map(Into::into)));
+    req.extensions_mut().insert(caller.clone());
     req.extensions_mut().insert(role);
     let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
     if read_only && c.query != Given::Absent && public_path(req.uri().path()) {
-        return secured(signin::token_left_url(req.uri().path(), req.uri().query(), c.query, tok.as_deref()), None);
+        return secured(signin::token_left_url(&st, &req, (role, &caller), tok.as_deref().filter(|_| c.query == Given::Right)), None);
     }
+    let own_key = tok.as_deref().filter(|_| changes_old_cookie(&req, &caller)).and_then(|t| keys::change_old_cookie(&st, t, req.headers()));
     if public_path(req.uri().path()) || role == Role::View {
         // The owner may approve a browser on a public path: the handler needs to know who asks.
-        return secured(next.run(req).await, None);
+        return secured(next.run(req).await, own_key.as_deref());
     }
     let locked = tok.is_none();
     match tok {
-        Some(tok) if role == Role::Owner => owner_request(req, next, &c, &tok).await,
+        // The token leaves the URL of a page: the browser gets a key and loads the same page. On an
+        // API path the token in the URL is for scripts and gives no cookie.
+        Some(tok) if c.query == Given::Right && read_only && !app_resource(req.uri().path()) => {
+            let target = signin::local_target(req.uri().path(), req.uri().query());
+            secured(keys::sign_in(&st, &tok, req.headers(), (role, &caller), &target), None)
+        }
+        Some(_) if role == Role::Owner => secured(next.run(req).await, own_key.as_deref()),
         _ => anonymous_request(&st, req, next, &c, peer, locked).await,
     }
-}
-
-/// A request with the owner token. A token in the URL of a page moves into the cookie.
-async fn owner_request(req: Request, next: Next, c: &Creds, tok: &str) -> Response {
-    let path = req.uri().path();
-    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
-    if c.query == Given::Right && read_only && !app_resource(path) {
-        // The token leaves the URL: the browser keeps the cookie and loads the same page.
-        let target = signin::local_target(path, req.uri().query());
-        return secured(signin::signed_in(&target, tok), None);
-    }
-    let cookie = (c.query == Given::Right && c.cookie != Given::Right).then_some(tok);
-    secured(next.run(req).await, cookie)
 }
 
 /// A request without a credential: the open read view, the sign-in page, or 401.
@@ -281,12 +295,12 @@ async fn anonymous_request(st: &AppState, req: Request, next: Next, c: &Creds, p
     secured((StatusCode::UNAUTHORIZED, "token required: open the UI in a browser to sign in").into_response(), None)
 }
 
-/// The `Set-Cookie` value that keeps the token in this browser for [`COOKIE_MAX_AGE_S`].
+/// The `Set-Cookie` value that keeps the key `secret` in this browser for [`COOKIE_MAX_AGE_S`].
 /// `SameSite=Lax`, not `Strict`: a link from another app (`/?token=`) answers a redirect, and
 /// with `Strict` the browser would not send the new cookie on it. Every control request is a
 /// POST with a JSON body and a same-origin check, so Lax keeps CSRF closed.
-pub(crate) fn token_cookie(tok: &str) -> Option<HeaderValue> {
-    HeaderValue::from_str(&format!("{TOKEN_COOKIE}={tok}; Max-Age={COOKIE_MAX_AGE_S}; Path=/; HttpOnly; SameSite=Lax")).ok()
+pub(crate) fn key_cookie(secret: &str) -> Option<HeaderValue> {
+    HeaderValue::from_str(&format!("{TOKEN_COOKIE}={secret}; Max-Age={COOKIE_MAX_AGE_S}; Path=/; HttpOnly; SameSite=Lax")).ok()
 }
 
 pub(crate) fn secured(mut r: Response, set_cookie: Option<&str>) -> Response {
@@ -295,7 +309,7 @@ pub(crate) fn secured(mut r: Response, set_cookie: Option<&str>) -> Response {
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static(REFERRER_POLICY));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    if let Some(v) = set_cookie.and_then(token_cookie) {
+    if let Some(v) = set_cookie.and_then(key_cookie) {
         h.insert(header::SET_COOKIE, v);
     }
     r

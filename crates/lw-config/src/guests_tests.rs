@@ -2,7 +2,7 @@
 //!
 //! | version | kind | keys of the entry | result |
 //! |---|---|---|---|
-//! | 1 | `view` | the keys of version 1 | `view`, ends 90 days after the import |
+//! | 1 | `view` | the keys of version 1 | `view`, no end date yet |
 //! | 1 | another kind | any | bad file |
 //! | 1 | `view` | a key of version 2, or an unknown key | bad file |
 //! | 2 | `host`, `full`, `view` | the keys of version 2 | the same kind |
@@ -11,7 +11,6 @@
 //! | another, or none | any | any | bad file |
 
 use super::guests::{self, Guest, GuestsFile, GuestsRead, Kind, MAX_HOST_KEYS, MAX_OTHER_KEYS};
-use chrono::{DateTime, Utc};
 
 const OWNER: &str = "0123456789abcdef";
 const HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -20,14 +19,6 @@ const V1: &str = include_str!("../../../testdata/compat/web-guests-v1.toml");
 const V2: &str = include_str!("../../../testdata/compat/web-guests-v2.toml");
 /// A value that no error text may show.
 const PASTED: &str = "pasted-secret-0123456789";
-
-fn now() -> DateTime<Utc> {
-    "2026-12-21T10:00:00Z".parse().unwrap()
-}
-
-fn parse(text: &str) -> Result<GuestsFile, String> {
-    guests::parse(text, now())
-}
 
 /// `V1` or `V2` with one replacement, which must change it.
 fn with(text: &str, from: &str, to: &str) -> String {
@@ -114,7 +105,7 @@ fn only_a_known_version_kind_and_key_gives_a_key() {
     ];
     for (version, kind, keys_of, extra, want) in rows {
         let case = format!("version {version}, kind {kind}, keys of version {keys_of}, {extra:?}");
-        let got = parse(&one(version, kind, keys_of, extra));
+        let got = guests::parse(&one(version, kind, keys_of, extra));
         assert_eq!(got.as_ref().ok().map(|f| f.guests[0].kind), want, "{case}: {got:?}");
         if let Err(why) = got {
             assert!(!why.contains(PASTED) && !why.contains("48151623") && !why.contains("owner\""), "{case}: a value in {why:?}");
@@ -126,7 +117,7 @@ fn only_a_known_version_kind_and_key_gives_a_key() {
 /// value of it.
 #[test]
 fn a_broken_version_2_file_is_bad_and_the_reason_holds_no_value() {
-    parse(V2).unwrap();
+    guests::parse(V2).unwrap();
     let c_hash = "c".repeat(64);
     let rows = [
         ("no version", with(V2, "version = 2\n", "")),
@@ -152,35 +143,34 @@ fn a_broken_version_2_file_is_bad_and_the_reason_holds_no_value() {
         ("no TOML", format!("version = 2\n{PASTED}")),
     ];
     for (case, text) in rows {
-        let why = parse(&text).expect_err(case);
+        let why = guests::parse(&text).expect_err(case);
         for value in [PASTED, "Pasted", "laptop", "desk", "tablet", "2027", OWNER, "bbbb", "cccc", "Mozilla"] {
             assert!(!why.contains(value), "{case}: the reason holds {value:?}: {why}");
         }
     }
 }
 
-/// The file of version 1.1.1: each entry becomes `view` and ends 90 days after the import; the
-/// next write makes version 2 with the same end date.
+/// The file of version 1.1.1: each entry becomes `view` without an end date (`expires` equals
+/// `created`; the service dates it). The next write makes version 2 and keeps that.
 #[test]
-fn a_version_1_file_is_imported_as_view_keys_with_an_end_date() {
-    let f = parse(V1).unwrap();
+fn a_version_1_file_is_imported_as_view_keys_without_an_end_date() {
+    let f = guests::parse(V1).unwrap();
     assert_eq!((f.old_cookie_until.as_deref(), f.old_cookies_ended), (None, false));
     let got: Vec<_> = f.guests.iter().map(|g| (g.name.as_str(), g.kind, g.created.as_str(), g.made_by.as_str())).collect();
     assert_eq!(
         got,
         [("tablet", Kind::View, "2026-12-20T18:00:00Z", "scan"), ("guest-k7mq", Kind::View, "2026-12-21T10:00:00Z", "command")]
     );
-    assert!(f.guests.iter().all(|g| g.expires == "2027-03-21T10:00:00Z"), "{f:?}");
+    assert!(f.guests.iter().all(|g| g.expires == g.created), "{f:?}");
     let text = guests::render(&f);
     assert!(text.contains("\nversion = 2\n"), "{text}");
-    let later = now() + chrono::TimeDelta::days(30);
-    assert_eq!(guests::parse(&text, later), Ok(f), "a second read moved the end date");
+    assert_eq!(guests::parse(&text), Ok(f));
 }
 
 /// The text of version 2 is frozen: a file that this version wrote reads and writes the same.
 #[test]
 fn a_version_2_file_reads_and_writes_the_same_text() {
-    assert_eq!(guests::render(&parse(V2).unwrap()), V2);
+    assert_eq!(guests::render(&guests::parse(V2).unwrap()), V2);
 }
 
 /// 4 host keys and 36 others are the most; one more of either is refused by the reader and the writer.
@@ -192,34 +182,7 @@ fn a_5th_host_key_and_a_37th_other_key_are_refused() {
     {
         let f = counts(host, full, view);
         assert_eq!(guests::validate(&f).is_ok(), ok, "{host} host, {full} full, {view} view");
-        assert_eq!(parse(&guests::render(&f)).is_ok(), ok, "{host} host, {full} full, {view} view: the reader");
-    }
-}
-
-/// The end of a `full` key ends the keys that it approved, and nothing else.
-#[test]
-fn without_full_removes_the_key_and_the_keys_it_approved() {
-    let f = list(vec![
-        key("desk", Kind::Host, 1),
-        key("laptop", Kind::Full, 2),
-        key("phone", Kind::Full, 3),
-        approved("by-laptop", "laptop", 4),
-        approved("by-phone", "phone", 5),
-        key("by-host", Kind::View, 6),
-    ]);
-    guests::validate(&f).unwrap();
-    // (name) -> the names that stay
-    let rows: [(&str, &[&str]); 5] = [
-        ("laptop", &["desk", "phone", "by-phone", "by-host"]),
-        ("phone", &["desk", "laptop", "by-laptop", "by-host"]),
-        ("desk", &["desk", "laptop", "phone", "by-laptop", "by-phone", "by-host"]),
-        ("by-host", &["desk", "laptop", "phone", "by-laptop", "by-phone", "by-host"]),
-        ("nobody", &["desk", "laptop", "phone", "by-laptop", "by-phone", "by-host"]),
-    ];
-    for (name, want) in rows {
-        let out = guests::without_full(&f, name);
-        assert_eq!(out.guests.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), want, "without {name}");
-        guests::validate(&out).unwrap();
+        assert_eq!(guests::parse(&guests::render(&f)).is_ok(), ok, "{host} host, {full} full, {view} view: the reader");
     }
 }
 
@@ -244,7 +207,7 @@ fn the_written_file_holds_only_hashes_and_reads_back() {
     let dir = tempfile::tempdir().unwrap();
     let path = guests::path(dir.path());
     assert_eq!(guests::read(&path), GuestsRead::Missing);
-    let f = parse(V2).unwrap();
+    let f = guests::parse(V2).unwrap();
     guests::write(&path, &f).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains(&format!("secret_sha256 = \"{HASH}\"")), "{text}");

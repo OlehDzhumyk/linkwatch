@@ -1,4 +1,4 @@
-//! `linkwatch web revoke` and `web guests` (task 0443 step 3, docs/design/web-pairing.md §8): a
+//! `linkwatch web revoke`, `web devices` and `web guests` (tasks 0443, 0566): a
 //! test `TcpListener` plays the service; the token file is a fake.
 
 use super::*;
@@ -62,7 +62,7 @@ fn a_revoke_sends_the_name_with_the_bearer_token() {
     let (addr, req) = service(answer("200 OK", r#"{"revoked":1}"#));
     let (ok, out, err) = printed(|o, e| revoke(&web(addr), &Revoke::Name("guest-k7mq"), &host(), o, e));
     assert!(ok, "{err}");
-    assert!(out.contains("Revoked guest-k7mq"), "{out}");
+    assert!(out.contains("Revoked guest-k7mq") && !out.contains("Also revoked"), "{out}");
     let req = req.join().unwrap();
     assert!(req.starts_with("POST /api/credentials/revoke HTTP/1.0\r\n"), "{req}");
     assert!(req.contains(&format!("Authorization: Bearer {TOKEN}\r\n")), "{req}");
@@ -70,12 +70,16 @@ fn a_revoke_sends_the_name_with_the_bearer_token() {
 
     let (addr, req) = service(answer("200 OK", r#"{"revoked":3}"#));
     let (ok, out, _) = printed(|o, e| revoke(&web(addr), &Revoke::All, &host(), o, e));
-    assert!(ok && out.contains("Revoked every guest"), "{out}");
+    assert!(ok && out.contains("Revoked every device and every older sign-in"), "{out}");
     assert!(req.join().unwrap().ends_with(r#"{"all":true}"#));
 
-    let (addr, _req) = service(answer("404 Not Found", r#"{"error":"no guest with this name"}"#));
+    let (addr, _req) = service(answer("200 OK", r#"{"revoked":3}"#));
+    let (ok, out, _) = printed(|o, e| revoke(&web(addr), &Revoke::Name("laptop"), &host(), o, e));
+    assert!(ok && out.contains("that it approved: 2."), "{out}");
+
+    let (addr, _req) = service(answer("404 Not Found", r#"{"error":"no device with this name"}"#));
     let (ok, _, err) = printed(|o, e| revoke(&web(addr), &Revoke::Name("phone"), &host(), o, e));
-    assert!(!ok && err.contains("No guest named phone"), "{err}");
+    assert!(!ok && err.contains("No device named phone"), "{err}");
 }
 
 #[test]
@@ -87,17 +91,33 @@ fn a_bad_name_sends_nothing() {
     assert!(l.accept().is_err(), "a request was sent");
 }
 
+/// `web devices` shows every key, `web guests` the view-only ones; no control character is printed.
 #[test]
-fn the_guests_are_listed_without_control_characters() {
-    let list = r#"[{"name":"guest-k7mq","kind":"view","created":"2026-12-20T18:00:00Z","made_by":"scan\u001b[2J"}]"#;
-    let (addr, req) = service(answer("200 OK", list));
-    let (ok, out, err) = printed(|o, e| super::list(&web(addr), &host(), o, e));
-    assert!(ok, "{err}");
-    assert!(out.contains("guest-k7mq") && out.contains("2026-12-20T18:00:00Z"), "{out}");
-    assert!(!out.contains('\u{1b}'), "{out:?}");
-    assert!(req.join().unwrap().starts_with("GET /api/credentials HTTP/1.0\r\n"));
-
-    let (addr, _req) = service(answer("200 OK", "[]"));
-    let (ok, out, _) = printed(|o, e| super::list(&web(addr), &host(), o, e));
-    assert!(ok && out.contains("No guests."), "{out}");
+fn the_devices_are_listed_without_control_characters() {
+    let list = r#"[
+        {"name":"desk","kind":"host","created":"2026-12-20T18:00:00Z","expires":"2027-03-20T18:00:00Z","made_by":"open"},
+        {"name":"laptop","kind":"full","created":"2026-12-20T18:00:00Z","expires":"2027-03-20T18:00:00Z","last_used":"2026-12-21","made_by":"token","label":"Firefox, Linux"},
+        {"name":"guest-k7mq","kind":"view","created":"2026-12-20T18:00:00Z","made_by":"scan\u001b[2J","approved_by":"laptop"}]"#;
+    let guest = "guest-k7mq  since 2026-12-20T18:00:00Z  no end date until the clock is synced  approved by laptop";
+    let all = [
+        "desk  full access, this computer  since 2026-12-20T18:00:00Z  until 2027-03-20T18:00:00Z  (open)",
+        "laptop  full access  Firefox, Linux  since 2026-12-20T18:00:00Z  until 2027-03-20T18:00:00Z  last used 2026-12-21  (token)",
+        "guest-k7mq  view only  since",
+    ];
+    for (show, shown, hidden) in [(Show::All, all.as_slice(), None), (Show::Guests, &[guest], Some("laptop  full"))] {
+        let (addr, req) = service(answer("200 OK", list));
+        let (ok, out, err) = printed(|o, e| super::list(&web(addr), show, &host(), o, e));
+        assert!(ok, "{err}");
+        for line in shown {
+            assert!(out.contains(line), "{line}: {out}");
+        }
+        assert!(hidden.is_none_or(|h| !out.contains(h)), "{out}");
+        assert!(!out.contains('\u{1b}'), "{out:?}");
+        assert!(req.join().unwrap().starts_with("GET /api/credentials HTTP/1.0\r\n"));
+    }
+    for (show, want) in [(Show::All, "No device has its own sign-in"), (Show::Guests, "No guests.")] {
+        let (addr, _req) = service(answer("200 OK", "[]"));
+        let (ok, out, _) = printed(|o, e| super::list(&web(addr), show, &host(), o, e));
+        assert!(ok && out.contains(want), "{out}");
+    }
 }

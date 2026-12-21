@@ -2,10 +2,12 @@
 //! docs/design/web-pairing.md §6, §7): the waiting list and the approval, owner only. The answers
 //! never hold the owner token or a wait secret.
 
-use super::auth::{ControlOff, require_post_auth};
+use super::auth::{ControlOff, require_post_auth, require_post_origin};
 use super::{ApiError, ApiResult, json_body};
-use crate::pairing::{Approve, Code, Grant};
-use crate::pairing_routes::{Refused, guest_name};
+use crate::caller::{By, Caller};
+use crate::guests::KeyKind;
+use crate::pairing::{Approve, Code};
+use crate::pairing_routes::{Choice, Refused};
 use crate::token::Access;
 use crate::{AppState, Role};
 use axum::Extension;
@@ -67,28 +69,32 @@ struct Approved {
     ip: String,
     user_agent: String,
     kind: &'static str,
-    /// The guest name of a view-only approval.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<String>,
+    /// The name of its key: `web revoke` takes it.
+    name: String,
 }
 
 /// `POST /api/pair/approve` `{"code": "...", "kind": "full" | "view", "name"?: "..."}`: same origin
-/// and JSON, as every POST. A view approval that cannot add its guest gets 409.
-pub(super) async fn pair_approve(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
+/// and JSON, as every POST. An approval that cannot add its key gets 409, one with an old cookie 403.
+pub(super) async fn pair_approve(
+    State(st): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult {
     require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
+    require_post_origin(&caller, &headers)?;
     let req: ApproveRequest =
         serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
     let code = Code::parse(&req.code).ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "a code has 8 letters and digits".into()))?;
-    let (grant, kind, name) = match req.kind.as_str() {
-        "full" => (Grant::Full, "full", None),
-        "view" => {
-            let name = guest_name(req.name.as_deref(), &code);
-            (Grant::View { name: name.clone(), made_by: "command" }, "view", Some(name))
-        }
+    let (key_kind, kind) = match req.kind.as_str() {
+        "full" => (KeyKind::Full, "full"),
+        "view" => (KeyKind::View, "view"),
         _ => return Err(ApiError(StatusCode::BAD_REQUEST, "kind must be \"full\" or \"view\"".into())),
     };
-    match crate::pairing_routes::approve(&st, &code, "command", grant) {
-        Ok(seen) => Ok(json_body(&Approved { code: code.shown(), ip: seen.ip.to_string(), user_agent: seen.ua, kind, name })),
+    let made_by = if caller.by == Some(By::Bearer) { "command" } else { "access" };
+    match crate::pairing_routes::approve(&st, &caller, &code, &Choice { kind: key_kind, name: req.name.as_deref(), made_by }) {
+        Ok(seen) => Ok(json_body(&Approved { code: code.shown(), ip: seen.ip.to_string(), user_agent: seen.ua, kind, name: seen.name })),
+        Err(Refused::OldCookie) => Err(ApiError(StatusCode::FORBIDDEN, "load the page again, then approve the browser".into())),
         Err(Refused::Table(Approve::Already)) => Err(ApiError(StatusCode::CONFLICT, format!("code {} is already approved", code.shown()))),
         Err(Refused::Guest(e)) => Err(ApiError(StatusCode::CONFLICT, e.text())),
         Err(Refused::Table(_)) => Err(ApiError(StatusCode::NOT_FOUND, format!("no waiting sign-in with code {}", code.shown()))),
