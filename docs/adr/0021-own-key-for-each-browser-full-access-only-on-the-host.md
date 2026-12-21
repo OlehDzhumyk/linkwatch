@@ -21,7 +21,7 @@ Each browser gets its own key, and only a request from the host with a host cred
 * The service-written file `web-guests.toml` gets `version = 2` with the kinds `host`, `full` and `view`.
   It stores SHA-256 hashes only. Any content that the reader does not know makes the whole file bad.
 * No cookie holds the owner token any more. The token in the form, in the URL or in the QR is exchanged
-  for a `full` key. Old cookies with the token are exchanged for at most 90 days.
+  for a `full` key. Old cookies with the token are exchanged for at most 90 days (from a synced clock).
 * `sudo linkwatch web open` prints a one-time link (60 s, one use, memory only). It gives a `host` key,
   which counts only from the host itself.
 * Full access is given only by a `host` key or by the owner token as Bearer, both from the host itself.
@@ -46,8 +46,10 @@ secret, role table, masking for guests, hashes only.
 ## Consequences
 
 * Good: a lost phone is revoked alone, and it cannot leave a second full key behind.
-* Good: a copied host key is useless on another device; the owner token is not in daily traffic.
+* Good: a copied host key is useless on another device, except through a proxy on the host; the owner token is not in daily traffic.
 * Bad / cost: a write access to the key file as the service user now gives full access by itself.
+* Bad / cost: the commands send the owner token to the port. A local user who holds the port while the
+  service is stopped can get it (as with `web approve` today).
 * Bad / cost: plain HTTP stays. A copied `full` key of a device that is used at home has no end date.
 * Bad / cost: a phone can no longer give full access, in any mode.
 * Bad / cost: after a downgrade the file is bad: devices sign in again with the token.

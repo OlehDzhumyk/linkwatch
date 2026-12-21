@@ -10,12 +10,14 @@ branch:
 
 ## Why
 
-Owner decision 2A of task 0564. A browser on the measuring computer signs in with a one-time link. Spec: §2, §3, §5. ADR 0021. Same release as 0566.
+Owner decision 2A of task 0564. A browser on the measuring computer signs in with a one-time link. Spec: §2, §3, §5. ADR 0021. Same release as 0565 and 0566.
 
 ## Done when
 
 - [ ] `sudo linkwatch web open` prints a link to `127.0.0.1` (60 s, one use). It starts no browser. It writes the code to no log.
 - [ ] `/open` works only for a host peer and gives a `host` key. A `host` key from another peer is not signed in.
+- [ ] A 5th `host` key replaces the `host` key with the oldest use (§8 item 6). It never replaces a `full` or `view` key.
+- [ ] A `host` key has the host column of §3 on `POST /api/credentials/revoke`: any key, `all` and `old_sign_ins`. From another peer it has none.
 - [ ] A `full` approval without a host request gets 403, in `/pair`, in the API and in both modes. `web approve` still gives full access.
 - [ ] A POST with a cookie and no `Origin` gets 403. A POST from another port of the same host name gets 403.
 - [ ] The sign-in page shows the command first for a host peer with a loopback `Host` (EN, UK).

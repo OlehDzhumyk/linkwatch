@@ -15,7 +15,7 @@ The dialog before each measurement is the question that the owner sees most. Spe
 ## Done when
 
 - [ ] A state table is in this file before the code: start, cancel, second request, revoked key, restart, failed start, closed tab.
-- [ ] With `"undo": true` at home the service starts the measurement after 5 s, also when the tab is closed. Each owner browser sees it and can cancel it.
+- [ ] With `"undo": true` at home the service starts the measurement after 5 s, also when the tab is closed. Each owner browser sees it and can cancel it. `Anonymous` and guests do not learn from `GET /api/control` if the network is home.
 - [ ] Not at home the answer is 409 and the page shows the dialog as today. A request without `undo` works as before.
 - [ ] A key that is revoked in the 5 s starts nothing. The 10 s limit between switches holds.
 - [ ] Texts in EN and UK. `dist` and the ts-rs types are committed.

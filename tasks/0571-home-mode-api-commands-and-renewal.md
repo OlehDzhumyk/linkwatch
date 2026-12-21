@@ -4,7 +4,7 @@ title: Home mode: API, commands and renewed sign-in
 status: todo
 priority: p1
 size: m
-depends: 0566, 0570
+depends: 0570
 branch:
 ---
 
@@ -14,16 +14,16 @@ At home a sign-in must not end while the device is used, and a host without a sc
 
 ## Done when
 
-- [ ] `GET` and `POST /api/home` follow the rights table. A guest gets the state only, no SSID, address or MAC.
-- [ ] On, a new router and decline need a host request. A `seen` hash of another network gets 409. An open, OWE, WEP or unknown Wi-Fi gets a reason and is not saved.
+- [ ] `GET` and `POST /api/home` follow the rights table. A guest gets the state only, no SSID, address or MAC. `Anonymous` gets 401, also with `view = "open"`.
+- [ ] On, a new router and decline need a host request. A `seen` hash of another network gets 409. An open, OWE, WEP or unknown Wi-Fi gets a reason and is not saved; "unknown" says when the next scan comes, or that `scan_s = 0` prevents it.
 - [ ] At home the first request of a day renews the key and the cookie with one file write. Not at home the end date stays.
 - [ ] In state `away`, `router_changed` or `unknown`, a phone cannot approve view access (owner question 1).
-- [ ] `web home`, `web home on` and `web home off` work, with `yes` or `--yes`. INSTALL and LIMITS say what home mode does and does not do.
+- [ ] `sudo linkwatch web home` over `127.0.0.1` shows the best state of all paths, not `away`. `web home on` and `web home off` work, with `yes` or `--yes`. INSTALL and LIMITS say what home mode does and does not do.
 
 ## How to check
 
 Rejects: a request without a key gets any answer at home that it does not get when the mode is off.
 
-Route tests: right × state. Renewal: two parallel requests, next day, clock not synced.
+Route tests: right × state, with `view = "open"` for `Anonymous`. Renewal: two parallel requests, next day, clock not synced.
 
 Model: Opus (web auth).

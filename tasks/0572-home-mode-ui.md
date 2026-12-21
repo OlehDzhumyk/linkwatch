@@ -4,7 +4,7 @@ title: Home mode in the UI: offer, badge, new router
 status: todo
 priority: p1
 size: m
-depends: 0569, 0571
+depends: 0571
 branch:
 ---
 
