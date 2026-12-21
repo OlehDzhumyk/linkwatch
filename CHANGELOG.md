@@ -6,7 +6,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Added
 
-- **The scan record holds the load that an access point announces (task 0557):** a network of a scan record and of `/api/scan` has two new optional fields from the BSS Load element of 802.11: `bss_load_stations` (clients) and `bss_load_util_255` (channel utilisation, 255 is 100 %). An access point that sends no such element, or one of a wrong length, has no field, not 0. The Wi-Fi link card shows the two values for our own access point, and says "not available from this adapter" when the driver gives no noise floor. Old sessions read as before. The evidence bundle does not have the new fields.
+- **The scan record holds the load that an access point announces (task 0557):** a network of a scan record and of `/api/scan` has two new optional fields from the BSS Load element of 802.11: `bss_load_stations` (clients) and `bss_load_util_255` (channel utilisation, 255 is 100 %). An access point that sends no such element, or one of a wrong length, has no field, not 0. The Wi-Fi link card shows the two values for our own access point, and says when the adapter reports no noise floor (task 0561). Old sessions read as before. The evidence bundle keeps the two fields (task 0561).
 
 ### Fixed
 
