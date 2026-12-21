@@ -11,22 +11,30 @@
 //! This works unprivileged because the kernel delivers ICMP errors that quote
 //! our echo request to the ping socket that sent it.
 
+use super::bind::bind_socket;
 use super::v6::{Stage, code_at};
-use super::{IPV6_UNSUPPORTED, err_code, ms, random_bytes};
+use super::{IPV6_UNSUPPORTED, err_code, errno, ms, random_bytes};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::os::fd::AsRawFd;
 use std::time::Duration;
-use tokio::io::Interest;
 use tokio::time::{Instant, timeout_at};
+
+#[cfg(target_os = "linux")]
+mod errqueue;
+#[cfg(not(target_os = "linux"))]
+#[path = "icmp/errqueue_other.rs"]
+mod errqueue;
+/// The pair for the other systems, compiled here only for its test.
+#[cfg(all(test, target_os = "linux"))]
+mod errqueue_other;
+
+use errqueue::ErrQueue;
 
 const ICMP_ECHO_REPLY: u8 = 0;
 const ICMP_ECHO_REQUEST: u8 = 8;
 pub(super) const ICMP_TIME_EXCEEDED: u8 = 11;
 pub(super) const ICMP_DEST_UNREACH: u8 = 3;
-/// `SO_EE_ORIGIN_ICMP` from `<linux/errqueue.h>`.
-const SO_EE_ORIGIN_ICMP: u8 = 2;
 const TOKEN_LEN: usize = 16;
 const HDR_LEN: usize = 8;
 
@@ -98,6 +106,7 @@ pub(super) struct EchoSpec {
 }
 
 /// What one echo of [`echo_detailed`] got.
+#[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "only the Linux error queue gives `Reply` and `Icmp`"))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum EchoEnd {
     /// Our echo reply.
@@ -112,16 +121,9 @@ pub(super) enum EchoEnd {
     Failed(&'static str),
 }
 
-/// `IP_MTU_DISCOVER` of `<linux/in.h>`; nix 0.32 has no option for it, its macro makes one.
-mod pmtu_opt {
-    use nix::{setsockopt_impl, sockopt_impl};
-    sockopt_impl!(IpMtuDiscover, SetOnly, libc::IPPROTO_IP, libc::IP_MTU_DISCOVER, usize);
-}
-
 /// Sends one echo to `dst` through `iface` as `spec` says and waits up to `timeout` for the reply
 /// or an ICMP error from the error queue (`IP_RECVERR` + `MSG_ERRQUEUE`).
 pub(super) async fn echo_detailed(iface: &str, dst: Ipv4Addr, spec: EchoSpec, timeout: Duration) -> EchoEnd {
-    use nix::sys::socket::{setsockopt, sockopt};
     let deadline = Instant::now() + timeout;
     let sock = match open(iface) {
         Ok(s) => s,
@@ -132,64 +134,25 @@ pub(super) async fn echo_detailed(iface: &str, dst: Ipv4Addr, spec: EchoSpec, ti
     {
         return EchoEnd::Failed(err_code(&e, "socket_failed"));
     }
-    if spec.probe_pmtu && setsockopt(&sock, pmtu_opt::IpMtuDiscover, &(libc::IP_PMTUDISC_PROBE as usize)).is_err() {
-        return EchoEnd::Failed("socket_failed");
-    }
-    if setsockopt(&sock, sockopt::Ipv4RecvErr, &true).is_err() {
-        return EchoEnd::Failed("socket_failed");
-    }
+    let queue = match ErrQueue::enable(&sock, spec.probe_pmtu) {
+        Ok(q) => q,
+        Err(code) => return EchoEnd::Failed(code),
+    };
     let token = random_bytes();
     let seq = u16::from_be_bytes([token[0], token[1]]);
     let pkt = echo_packet(seq, &token, spec.size);
     let to = SockAddr::from(SocketAddr::V4(SocketAddrV4::new(dst, 0)));
     let start = Instant::now();
     if let Err(e) = sock.send_to(&pkt, &to) {
-        return match e.raw_os_error() {
-            Some(libc::EMSGSIZE) => EchoEnd::LocalEmsgsize,
-            _ => EchoEnd::Failed(err_code(&e, "send_failed")),
-        };
+        let too_big = e.raw_os_error().is_some_and(errno::is_too_big);
+        return if too_big { EchoEnd::LocalEmsgsize } else { EchoEnd::Failed(err_code(&e, "send_failed")) };
     }
     // A tokio UdpSocket owns the ping socket safely and gives readiness (incl. EPOLLERR).
     let std_sock: std::net::UdpSocket = sock.into();
     let Ok(afd) = tokio::net::UdpSocket::from_std(std_sock) else { return EchoEnd::Failed("socket_failed") };
-    match timeout_at(deadline, wait_answer(&afd, seq, &token, start)).await {
+    match timeout_at(deadline, queue.wait_answer(&afd, seq, &token, start)).await {
         Ok(end) => end,
         Err(_) => EchoEnd::Timeout,
-    }
-}
-
-/// Reads the error queue and the socket until our reply or an ICMP error that quotes our echo.
-async fn wait_answer(afd: &tokio::net::UdpSocket, seq: u16, token: &[u8; TOKEN_LEN], start: Instant) -> EchoEnd {
-    use nix::sys::socket::{MsgFlags, recv};
-    let fd = afd.as_raw_fd();
-    let mut buf = [0u8; 256];
-    loop {
-        if afd.ready(Interest::READABLE | Interest::ERROR).await.is_err() {
-            return EchoEnd::Failed("recv_failed");
-        }
-        // Error queue first: a pending error would also fail a plain recv.
-        while let Some(msg) = recv_errqueue(fd) {
-            let quoted_seq = msg.data.get(6..8).map(|b| u16::from_be_bytes([b[0], b[1]]));
-            if quoted_seq.is_none_or(|s| s == seq) && msg.origin == SO_EE_ORIGIN_ICMP {
-                let (from, icmp_type, code, info) = (msg.offender, msg.icmp_type, msg.code, msg.info);
-                return EchoEnd::Icmp { from, icmp_type, code, info, rtt: start.elapsed() };
-            }
-        }
-        // Bounded: a socket that keeps returning errors must not spin this task.
-        for _ in 0..64 {
-            match recv(fd, &mut buf, MsgFlags::MSG_DONTWAIT) {
-                Ok(n) => {
-                    if is_our_reply(&buf[..n.min(buf.len())], seq, token) {
-                        return EchoEnd::Reply { rtt: start.elapsed() };
-                    }
-                }
-                Err(nix::errno::Errno::EAGAIN) => break,
-                // Pending socket error (already handled via the queue): retry.
-                Err(_) => continue,
-            }
-        }
-        // Both queues drained to EAGAIN: clear readiness and wait for the next event.
-        let _ = afd.try_io(Interest::READABLE | Interest::ERROR, || Err::<(), _>(std::io::ErrorKind::WouldBlock.into()));
     }
 }
 
@@ -197,7 +160,7 @@ async fn wait_answer(afd: &tokio::net::UdpSocket, seq: u16, token: &[u8; TOKEN_L
 fn open(iface: &str) -> Result<Socket, &'static str> {
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::ICMPV4)).map_err(|e| err_code(&e, "socket_failed"))?;
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
-    s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
+    bind_socket(&s, iface)?;
     Ok(s)
 }
 
@@ -255,39 +218,6 @@ fn is_our_reply(pkt: &[u8], seq: u16, token: &[u8; TOKEN_LEN]) -> bool {
         && pkt[1] == 0
         && pkt[6..8] == seq.to_be_bytes()
         && pkt[HDR_LEN..HDR_LEN + TOKEN_LEN] == token[..]
-}
-
-/// One message from the socket error queue.
-#[derive(Debug, PartialEq)]
-struct ErrQueueMsg {
-    origin: u8,
-    icmp_type: u8,
-    code: u8,
-    /// `ee_info`: the next-hop MTU of a "fragmentation needed".
-    info: u32,
-    offender: Option<Ipv4Addr>,
-    /// Quoted original datagram (our ICMP header + payload).
-    data: Vec<u8>,
-}
-
-/// Reads one message from the error queue; `None` when empty or on error.
-fn recv_errqueue(fd: std::os::fd::RawFd) -> Option<ErrQueueMsg> {
-    use nix::sys::socket::{ControlMessageOwned, MsgFlags, SockaddrIn, recvmsg};
-    let mut data = [0u8; 256];
-    let mut cmsg = nix::cmsg_space!(libc::sock_extended_err, libc::sockaddr_in);
-    let mut iov = [std::io::IoSliceMut::new(&mut data)];
-    let msg = recvmsg::<SockaddrIn>(fd, &mut iov, Some(&mut cmsg), MsgFlags::MSG_ERRQUEUE | MsgFlags::MSG_DONTWAIT).ok()?;
-    let n = msg.bytes;
-    let mut found = None;
-    for c in msg.cmsgs().ok()? {
-        if let ControlMessageOwned::Ipv4RecvErr(ee, addr) = c {
-            let offender =
-                addr.filter(|a| i32::from(a.sin_family) == libc::AF_INET).map(|a| Ipv4Addr::from(u32::from_be(a.sin_addr.s_addr)));
-            found = Some((ee.ee_origin, ee.ee_type, ee.ee_code, ee.ee_info, offender));
-        }
-    }
-    let (origin, icmp_type, code, info, offender) = found?;
-    Some(ErrQueueMsg { origin, icmp_type, code, info, offender, data: data[..n.min(256)].to_vec() })
 }
 
 #[cfg(test)]

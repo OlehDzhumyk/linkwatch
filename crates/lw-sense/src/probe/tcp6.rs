@@ -7,8 +7,9 @@
 //! handshake and a refusal (RST) both prove that the host answered: both are `ok`, as in
 //! [`super::tcp`].
 
+use super::bind::bind_socket;
 use super::v6::{Stage, code_at, is_local_error};
-use super::{err_code, ms};
+use super::{err_code, errno, ms};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::io;
@@ -33,7 +34,7 @@ pub(crate) enum Begun {
 pub(crate) fn begun(r: &io::Result<()>) -> Begun {
     match r {
         Ok(()) => Begun::Connected,
-        Err(e) if e.raw_os_error() == Some(libc::EINPROGRESS) => Begun::Pending,
+        Err(e) if e.raw_os_error().is_some_and(errno::is_connect_pending) => Begun::Pending,
         Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => Begun::Refused,
         Err(e) => Begun::Failed(local_code(code_at(Stage::Open, e))),
     }
@@ -81,7 +82,7 @@ pub async fn connect(iface: &str, dst: SocketAddrV6, timeout_d: Duration) -> Pro
 fn open(iface: &str) -> Result<Socket, &'static str> {
     let s = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP)).map_err(|e| code_at(Stage::Open, &e))?;
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
-    s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
+    bind_socket(&s, iface)?;
     Ok(s)
 }
 

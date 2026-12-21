@@ -9,6 +9,7 @@
 //! privacy address that changes during the session does not break the probe. A link-local
 //! destination (`fe80::/10`, the usual IPv6 gateway) gets the index of `iface` as its scope.
 
+use super::bind::bind_socket;
 use super::v6::{Stage, code_at};
 use super::{err_code, ms, random_bytes};
 use crate::model::ProbeResult;
@@ -71,7 +72,7 @@ pub(crate) fn is_link_local(a: Ipv6Addr) -> bool {
 fn open(iface: &str) -> Result<Socket, &'static str> {
     let s = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6)).map_err(|e| code_at(Stage::Open, &e))?;
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
-    s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
+    bind_socket(&s, iface)?;
     Ok(s)
 }
 

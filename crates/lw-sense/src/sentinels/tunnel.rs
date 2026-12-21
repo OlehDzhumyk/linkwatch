@@ -2,6 +2,7 @@
 //! and the run use the same list of tunnels.
 
 use super::text;
+use crate::probe::errno;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::path::Path;
@@ -76,9 +77,7 @@ pub(super) fn source_toward(to: IpAddr) -> io::Result<Option<IpAddr>> {
     });
     match found {
         Ok(source) => Ok(Some(source)),
-        Err(e) if matches!(e.raw_os_error(), Some(libc::ENETUNREACH | libc::EHOSTUNREACH | libc::EADDRNOTAVAIL | libc::EAFNOSUPPORT)) => {
-            Ok(None)
-        }
+        Err(e) if e.raw_os_error().is_some_and(errno::is_no_route) => Ok(None),
         Err(e) => Err(e),
     }
 }

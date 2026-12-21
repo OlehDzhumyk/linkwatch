@@ -3,6 +3,7 @@
 //! A completed handshake and a refused connection (RST) both prove that the
 //! host answered through this interface, so both count as `ok`.
 
+use super::bind::bind_tcp;
 use super::{err_code, ms};
 use crate::model::ProbeResult;
 use std::io;
@@ -37,7 +38,7 @@ fn connect_code(e: &io::Error) -> &'static str {
 pub fn bound_socket(iface: &str, dst: &SocketAddr) -> Result<TcpSocket, ProbeResult> {
     let sock = if dst.is_ipv4() { TcpSocket::new_v4() } else { TcpSocket::new_v6() }
         .map_err(|e| ProbeResult::fail(err_code(&e, "socket_failed")))?;
-    sock.bind_device(Some(iface.as_bytes())).map_err(|e| ProbeResult::fail(err_code(&e, "bind_failed")))?;
+    bind_tcp(&sock, iface).map_err(ProbeResult::fail)?;
     Ok(sock)
 }
 

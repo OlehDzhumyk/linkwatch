@@ -29,6 +29,25 @@ pub mod trace;
 pub mod trace_class;
 pub mod v6;
 
+// The parts that differ per system (docs/design/platform-seam.md): a file and its pair with the
+// same functions. A pair is also compiled for its test, so that the Linux CI runs it.
+#[cfg(target_os = "linux")]
+mod bind;
+#[cfg(not(target_os = "linux"))]
+#[path = "bind_other.rs"]
+mod bind;
+#[cfg(all(test, target_os = "linux"))]
+mod bind_other;
+#[cfg(not(windows))]
+pub(crate) mod errno_posix;
+#[cfg(any(windows, test))]
+pub(crate) mod errno_windows;
+
+#[cfg(not(windows))]
+pub(crate) use errno_posix as errno;
+#[cfg(windows)]
+pub(crate) use errno_windows as errno;
+
 use crate::model::{ProbeResult, iface_alias};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
@@ -249,16 +268,7 @@ pub fn err_code(e: &io::Error, fallback: &'static str) -> &'static str {
     if e.kind() == io::ErrorKind::TimedOut {
         return "timeout";
     }
-    match e.raw_os_error() {
-        Some(libc::ENETUNREACH | libc::EHOSTUNREACH | libc::EHOSTDOWN) => "unreachable",
-        Some(libc::ENETDOWN) => "net_down",
-        Some(libc::ENODEV) => "no_device",
-        Some(libc::EPERM | libc::EACCES) => "permission",
-        Some(libc::ECONNREFUSED) => "refused",
-        Some(libc::EADDRNOTAVAIL) => "no_addr",
-        Some(libc::EMFILE | libc::ENFILE) => FD_LIMIT,
-        _ => fallback,
-    }
+    e.raw_os_error().and_then(errno::code).unwrap_or(fallback)
 }
 
 /// 16 random bytes (from the OS RNG via uuid v4) for ids and payload tokens.
