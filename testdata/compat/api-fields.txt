@@ -1302,6 +1302,7 @@ StartCheckPhase = "done"
 StartCheckPhase = "running"
 StartCheckPhase = "timed_out"
 StatusResponse.first_run
+StatusResponse.guest
 ControlAccess
 ControlAccess = "open"
 ControlAccess = "owner"
