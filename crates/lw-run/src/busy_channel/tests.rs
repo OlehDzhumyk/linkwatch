@@ -249,6 +249,8 @@ struct Ran {
     /// The seconds in which the Wi-Fi path had the mark of our scan.
     marked: Vec<u64>,
     records: Vec<Record>,
+    /// The start of our last scan that the live state holds at the end.
+    own_start: Option<Duration>,
 }
 
 impl Ran {
@@ -305,6 +307,7 @@ async fn run_poll(set: impl FnOnce(&mut Config, &mut Radio), host: Host) -> Ran 
         test.take_if(|(_, until)| *until == t);
         if host.periodic_scan == Some(t) {
             assert!(begin_own_scan(&ctx, WLX, s(t), OWN_SCANS_APART).is_some());
+            note_own_start(&ctx, WLX, s(t));
         }
         if ctx.scanning_ifaces.lock().unwrap().contains(WLX) {
             marked.push(t);
@@ -330,7 +333,8 @@ async fn run_poll(set: impl FnOnce(&mut Config, &mut Radio), host: Host) -> Ran 
         }
     };
     let records = tokio::time::timeout(s(20), all).await.expect("no end of the records");
-    Ran { radio, marked, records }
+    let own_start = ctx.live.read(|s| s.scan_log.get(WLX).and_then(|l| l.own_start()));
+    Ran { radio, marked, records, own_start }
 }
 
 #[tokio::test]
@@ -430,6 +434,7 @@ async fn two_scans_of_a_path_never_overlap_and_are_apart() {
     let first = begin(WLX, 100).expect("the first scan");
     assert!(begin(WLX, 500).is_none() && marked(), "the second one gets no mark and does not remove the first one");
     assert!(begin("wlx8", 101).is_some(), "another path has its own time");
+    note_own_start(&ctx, WLX, s(100));
     drop(first);
     assert!(!marked());
     assert!(begin(WLX, 159).is_none() && !marked(), "too early, and no mark stays");
@@ -448,6 +453,7 @@ async fn a_scan_or_a_test_between_two_readings_makes_the_load_ours() {
 
     // Without the listener: our own scan from 112 to 118.
     drop(begin_own_scan(&ctx, WLX, s(112), OWN_SCANS_APART));
+    note_own_start(&ctx, WLX, s(112));
     assert_eq!((own(120), own(130)), (true, false), "our own scan");
 
     ctx.scans.set_up(true);
@@ -464,4 +470,22 @@ async fn a_scan_or_a_test_between_two_readings_makes_the_load_ours() {
     assert!(!own(160), "an old test, and a test on the cable");
     finished(WLX, 1);
     assert!(own(170), "a test that started and ended between the two readings");
+}
+
+/// Review 0558 r2: a trigger that fails is no scan of ours. Its start is not noted, so a channel
+/// loss or a survey reading after it is not called our own scan, and the next scan may start at once.
+#[tokio::test]
+async fn a_refused_trigger_leaves_no_start_and_the_next_scan_may_follow() {
+    let refused = run_poll(|_, r| r.refuses_scan = true, HOST).await;
+    assert_eq!(refused.radio.scans, vec![BUSY_AT + 20], "the driver saw one trigger");
+    assert_eq!(refused.own_start, None, "a refused trigger leaves no mark of a scan");
+    assert!(refused.marked.is_empty(), "no mark of the scan stays: {:?}", refused.marked);
+    let taken = run_poll(|_, _| {}, HOST).await;
+    assert_eq!(taken.own_start, Some(s(BUSY_AT + 20)), "a trigger that the kernel took is noted");
+
+    let d = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = ctx_on(d.path(), &["eth0"], Config::default()).await;
+    drop(begin_own_scan(&ctx, WLX, s(100), OWN_SCANS_APART)); // the trigger failed: no note
+    assert!(!scan_between(&ctx, WLX, s(100), s(110)), "no scan of ours was there");
+    assert!(begin_own_scan(&ctx, WLX, s(101), OWN_SCANS_APART).is_some(), "no distance to a scan that did not run");
 }

@@ -432,7 +432,11 @@ fn a_scan_keeps_the_announced_load_of_an_access_point() {
         });
         let e = crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
         let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
-        assert_eq!(v.get("reason").and_then(|r| r.as_str()), stations.map(|_| "busy_channel"), "task 0558: {v}");
+        // Task 0558: no key without a reason (not `null`); a wrong type is no string either.
+        match stations {
+            Some(_) => assert_eq!(v.get("reason"), Some(&serde_json::json!("busy_channel")), "{v}"),
+            None => assert!(v.as_object().unwrap().get("reason").is_none(), "no `reason` key, and not null: {v}"),
+        }
         let got = v["bss"][0].as_object().unwrap();
         assert_eq!(got.get("bss_load_stations").map(|n| n.as_u64()), stations.map(|n: u16| Some(u64::from(n))), "{v}");
         assert_eq!(got.get("bss_load_util_255").map(|n| n.as_u64()), util.map(|n: u8| Some(u64::from(n))), "{v}");

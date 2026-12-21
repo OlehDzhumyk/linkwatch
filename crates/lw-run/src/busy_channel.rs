@@ -18,7 +18,7 @@ use super::*;
 use crate::scan_watch::{ScanTrigger, trigger_own_scan};
 use crate::wifi_tasks::{WifiRead, log_scan_failed};
 use own_scan::limits::{OWN_SCAN_WAIT, OWN_SCANS_APART};
-use own_scan::{ScanGuard, begin_own_scan, scan_between, store_scan};
+use own_scan::{ScanGuard, begin_own_scan, note_own_start, scan_between, store_scan};
 
 pub(super) mod own_scan;
 
@@ -236,6 +236,7 @@ impl BusyChannels {
         watch.scan_tried(now.boot);
         match trigger_own_scan(&ctx.scans, &mut Trigger(nl), w, || now.mono) {
             Ok(()) => {
+                note_own_start(ctx, w, now.mono);
                 self.failing.ok("extra scan", w);
                 self.running.insert(w.to_string(), Running { until: now.boot + OWN_SCAN_WAIT, guard });
             }
