@@ -10,7 +10,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Changed
 
-- **Docs: the CVE analyzer spec is revised (task 0282); no product change:** `docs/CVE-ANALYZER.md` answers the seven must findings of the second-family review, with checks against real NVD data. An unknown CVE never gives a green card, a request holds only fixed product words (and the model of a TP-Link Archer), and the advised version is checked against every CVE. The mockup shows the unknown, offline, old data and two-products cards.
+- **Docs: the CVE analyzer spec is revised (task 0282); no product change:** `docs/CVE-ANALYZER.md` answers the seven must findings of the second-family review, with checks against real NVD data. An unknown CVE never gives a green card, a request holds only fixed product words (and the model of a TP-Link Archer), and the advised version is checked against every CVE. The mockup shows the unknown, offline, old data and two-products cards. The planned API change only adds fields.
 
 ### Fixed
 
