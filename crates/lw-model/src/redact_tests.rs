@@ -361,6 +361,26 @@ const IFACES: &[Row] = &[
             "DNS [hidden]%wifi-usb failed",
         ],
     ),
+    // Review 0545 f8: a hex and colon run of more than 8 groups. Each address in it is read as
+    // its own value: the tail after the first address is no part of that address.
+    ("ip 1:2:3:4:5:6:7:8:9 next", [SAME, "ip 2001:db8:1::10:9 next", "ip <private address>:9 next", "ip [hidden]:9 next"]),
+    (
+        "ip 1:2:3:4:5:6:7:8:2001:db8:a:b:c:d:e:f end",
+        [SAME, "ip 2001:db8:1::10:2001:db8:1::10 end", "ip <private address>:<private address> end", "ip [hidden]:[hidden] end"],
+    ),
+    (
+        "ip 1:2:3:4:5:6:7:8:fd12:3456::1 end",
+        [SAME, "ip 2001:db8:1::10:2001:db8::10 end", "ip <private address>:<private address> end", "ip [hidden]:[hidden] end"],
+    ),
+    (
+        "ip fe80::1:2:3:4:5:6:fd12:3456::9:1:2:3:4:5:6:7:8 end",
+        [
+            SAME,
+            "ip 2001:db8::10:2001:db8::10:5:6:7:8 end",
+            "ip <private address>:<private address>:5:6:7:8 end",
+            "ip [hidden]:[hidden]:5:6:7:8 end",
+        ],
+    ),
     (
         "loopback ::1%wlx00c0ca123456",
         ["loopback ::1%wifi-usb", "loopback ::1%wifi-usb", "loopback <private address>", "loopback [hidden]%wifi-usb"],

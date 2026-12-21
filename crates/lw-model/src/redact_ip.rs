@@ -92,9 +92,12 @@ pub(crate) fn v6_at(text: &str, i: usize) -> Option<V6> {
 }
 
 /// The `:` at `colon` is inside an address: the word before it is a group (1 to 4 hex digits) and
-/// the address read from that word reaches past the colon. An empty word, a non-ASCII word, a
-/// longer word or an invalid run is a label (`added:fe80::1`). Only the 5 bytes before the colon
-/// are read: a longer word is a label anyway, and a long word costs no more (review 0540 f2).
+/// the address read from the start of its run reaches past the colon. An empty word, a non-ASCII
+/// word, a longer word or an invalid run is a label (`added:fe80::1`). Only the 5 bytes before the
+/// colon are read for the word: a longer word is a label anyway (review 0540 f2).
+/// Review 0545 f8: the address is read from the start of the run, not from the word. In a run of
+/// more than 8 groups the first address ends at a colon; an address after that colon starts
+/// there (`<8 groups>:fd12::1`). Read from the word, the tail joined the word and stayed visible.
 fn colon_in_address(text: &str, colon: usize) -> bool {
     let b = text.as_bytes();
     let low = colon.saturating_sub(MAX_GROUP_DIGITS + 1);
@@ -106,7 +109,20 @@ fn colon_in_address(text: &str, colon: usize) -> bool {
     let group = &b[start..colon];
     (1..=MAX_GROUP_DIGITS).contains(&group.len())
         && group.iter().all(u8::is_ascii_hexdigit)
-        && parsed_at(text, start).is_some_and(|(_, len)| start + len > colon)
+        && run_start(b, start).is_some_and(|run| parsed_at(text, run).is_some_and(|(_, len)| run + len > colon))
+}
+
+/// The start of the run of hex digits, colons and dots that holds `at`, at most
+/// [`MAX_ADDRESS_RUN`] bytes back. `None` for a longer run: no address read from its start reaches
+/// `at`, so the colon is no part of one and an address may start after it (privacy first).
+fn run_start(b: &[u8], at: usize) -> Option<usize> {
+    let low = at.saturating_sub(MAX_ADDRESS_RUN);
+    let in_run = |c: &u8| c.is_ascii_hexdigit() || matches!(c, b':' | b'.');
+    match b[low..at].iter().rposition(|c| !in_run(c)) {
+        Some(p) => Some(low + p + 1),
+        None if low == 0 => Some(0),
+        None => None,
+    }
 }
 
 /// The longest address at `start`: the run of hex digits, colons and dots, cut at its last `.` or
