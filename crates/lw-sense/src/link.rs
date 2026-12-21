@@ -10,93 +10,33 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 
 mod ipv6;
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "link/sys_other.rs"]
+mod sys;
+#[cfg(all(test, target_os = "linux"))]
+#[expect(unreachable_pub, reason = "on Linux the pair is compiled only for its test")]
+mod sys_other;
 mod tether;
 
+pub use sys::{arp_mac, detect_role_in, dhcp_server, ifindex_sysfs, read_with, rx_packets};
+pub(crate) use sys::{index_of, name_of, read_u64};
 pub use tether::{SkippedTether, skipped_tethers_in};
 
 /// The sysfs directory of the network interfaces.
 pub const SYS_NET: &str = "/sys/class/net";
-/// `IFF_UP` from `<net/if.h>`.
-const IFF_UP: u32 = 0x1;
 
 /// Reads the current layer-1/3 state of `iface`, with its IPv6 part.
 pub fn read(iface: &str) -> LinkState {
     read_with(iface, true)
 }
 
-/// [`read`]; `v6` false: the IPv6 files are not read and the IPv6 part stays empty (`[targets]
-/// ipv6 = "off"`, review 0462 r1 f2).
-pub fn read_with(iface: &str, v6: bool) -> LinkState {
-    if !valid_name(iface) {
-        return LinkState::default();
-    }
-    let base = Path::new(SYS_NET).join(iface);
-    if !base.exists() {
-        return LinkState::default();
-    }
-    let carrier = carrier_of(&base);
-    let up = is_up(&base, carrier);
-    let gateway = std::fs::read_to_string("/proc/net/route").ok().and_then(|t| parse_route_gateway(&t, iface));
-    let (ipv4, prefix_len) = match ipv4_of(iface, gateway) {
-        Some((a, p)) => (Some(a), Some(p)),
-        None => (None, None),
-    };
-    LinkState {
-        v6: if v6 { ipv6::read(iface) } else { Default::default() },
-        present: true,
-        up,
-        carrier,
-        ipv4,
-        prefix_len,
-        gateway,
-        rx_bytes: read_u64(&base.join("statistics/rx_bytes")).unwrap_or(0),
-        tx_bytes: read_u64(&base.join("statistics/tx_bytes")).unwrap_or(0),
-    }
-}
-
-/// The carrier of the interface with the sysfs directory `base`. The file returns EINVAL while the
-/// interface is administratively down: no carrier.
-fn carrier_of(base: &Path) -> bool {
-    read_trim(&base.join("carrier")).is_some_and(|s| s == "1")
-}
-
-/// Layer 1 is usable: the sysfs directory `base` of an interface and its `carrier` say so.
-/// `operstate` "unknown" is from a driver that does not set it (kernel
-/// Documentation/networking/operstates.rst): then the carrier decides. `IFF_RUNNING` is not
-/// asked: sysfs `flags` never holds it.
-fn is_up(base: &Path, carrier: bool) -> bool {
-    let operstate = read_trim(&base.join("operstate")).unwrap_or_default();
-    let flags = read_trim(&base.join("flags")).and_then(|s| parse_hex_u32(&s)).unwrap_or(0);
-    flags & IFF_UP != 0 && (operstate == "up" || (operstate == "unknown" && carrier))
-}
-
-/// Packets received on `iface` since boot.
-pub fn rx_packets(iface: &str) -> Option<u64> {
-    if !valid_name(iface) {
-        return None;
-    }
-    let p = Path::new(SYS_NET).join(iface).join("statistics/rx_packets");
-    read_trim(&p)?.parse().ok()
-}
-
 /// Wi-Fi if sysfs has `wireless` or `phy80211`, Ethernet if it is a physical
 /// ARPHRD_ETHER device, otherwise Other.
 pub fn detect_role(iface: &str) -> IfaceRole {
     detect_role_in(Path::new(SYS_NET), iface)
-}
-
-/// [`detect_role`] under the sysfs directory `root` (a fake one in tests).
-pub fn detect_role_in(root: &Path, iface: &str) -> IfaceRole {
-    if !valid_name(iface) {
-        return IfaceRole::Other;
-    }
-    let base = root.join(iface);
-    if base.join("wireless").exists() || base.join("phy80211").exists() {
-        return IfaceRole::Wifi;
-    }
-    // type 1 = ARPHRD_ETHER; a `device` link means real hardware.
-    let is_ether = read_trim(&base.join("type")).is_some_and(|t| t == "1");
-    if is_ether && base.join("device").exists() { IfaceRole::Ethernet } else { IfaceRole::Other }
 }
 
 /// Physical interfaces that are worth monitoring, sorted by name. No virtual interface and no USB
@@ -107,7 +47,7 @@ pub fn list_candidates() -> Vec<(String, IfaceRole)> {
 
 /// [`list_candidates`] under the sysfs directory `root` (a fake one in tests; task 0434).
 pub fn list_candidates_in(root: &Path) -> Vec<(String, IfaceRole)> {
-    physical_names(root)
+    sys::physical_names(root)
         .into_iter()
         .filter(|n| !tether::is_usb_tether(root, n))
         .map(|n| {
@@ -117,21 +57,6 @@ pub fn list_candidates_in(root: &Path) -> Vec<(String, IfaceRole)> {
         .collect()
 }
 
-/// The names of the physical, non-virtual interfaces under the sysfs directory `root`, sorted.
-fn physical_names(root: &Path) -> Vec<String> {
-    let Ok(dir) = std::fs::read_dir(root) else {
-        return Vec::new();
-    };
-    let mut out: Vec<String> = dir
-        .filter_map(|e| e.ok())
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| valid_name(n) && !is_virtual_name(n))
-        .filter(|n| root.join(n).join("device").exists())
-        .collect();
-    out.sort();
-    out
-}
-
 fn is_virtual_name(n: &str) -> bool {
     n == "lo" || ["docker", "veth", "br", "tun", "tap", "virbr", "wg", "vnet", "lxc"].iter().any(|p| n.starts_with(p))
 }
@@ -139,14 +64,6 @@ fn is_virtual_name(n: &str) -> bool {
 /// Interface names are at most 15 bytes and must not contain path parts.
 pub(crate) fn valid_name(n: &str) -> bool {
     !n.is_empty() && n.len() < 16 && !n.contains('/') && n != "." && n != ".."
-}
-
-fn read_trim(p: &Path) -> Option<String> {
-    std::fs::read_to_string(p).ok().map(|s| s.trim().to_string())
-}
-
-pub(crate) fn read_u64(p: &Path) -> Option<u64> {
-    read_trim(p).and_then(|s| s.parse().ok())
 }
 
 fn parse_hex_u32(s: &str) -> Option<u32> {
@@ -193,21 +110,6 @@ fn pick_ipv4(addrs: &[(Ipv4Addr, u8)], gateway: Option<Ipv4Addr>) -> Option<(Ipv
     addrs.first().copied()
 }
 
-/// Primary IPv4 address and prefix length of `iface` via `getifaddrs(3)`,
-/// preferring the address whose subnet contains `gateway` when multiple addresses exist.
-fn ipv4_of(iface: &str, gateway: Option<Ipv4Addr>) -> Option<(Ipv4Addr, u8)> {
-    let addrs = nix::ifaddrs::getifaddrs().ok()?;
-    let list: Vec<(Ipv4Addr, u8)> = addrs
-        .filter(|a| a.interface_name == iface)
-        .filter_map(|ifa| {
-            let sin = ifa.address.as_ref().and_then(|a| a.as_sockaddr_in())?;
-            let prefix = ifa.netmask.as_ref().and_then(|m| m.as_sockaddr_in()).map_or(32, |m| prefix_from_mask(m.ip()));
-            Some((sin.ip(), prefix))
-        })
-        .collect();
-    pick_ipv4(&list, gateway)
-}
-
 /// True when `addr` is inside the subnet `net/prefix`.
 pub fn in_subnet(addr: Ipv4Addr, net: Ipv4Addr, prefix: u8) -> bool {
     if prefix == 0 {
@@ -216,14 +118,6 @@ pub fn in_subnet(addr: Ipv4Addr, net: Ipv4Addr, prefix: u8) -> bool {
     let p = u32::from(prefix.min(32));
     let mask = u32::MAX << (32 - p);
     u32::from(addr) & mask == u32::from(net) & mask
-}
-
-/// Interface kernel index from `/sys/class/net/<iface>/ifindex`.
-pub fn ifindex_sysfs(iface: &str) -> Option<u32> {
-    if !valid_name(iface) {
-        return None;
-    }
-    read_trim(&Path::new(SYS_NET).join(iface).join("ifindex"))?.parse().ok()
 }
 
 /// Driver resets: the interface went away, or the kernel gave it a new index (the driver or the
@@ -299,20 +193,6 @@ pub fn parse_arp_table(text: &str) -> Vec<(Ipv4Addr, String, String)> {
     out
 }
 
-/// MAC address of `ip` from `/proc/net/arp`, optionally filtered to `iface`.
-pub fn arp_mac(ip: Ipv4Addr, iface: Option<&str>) -> Option<String> {
-    let text = std::fs::read_to_string("/proc/net/arp").ok()?;
-    parse_arp_table(&text).into_iter().find(|(a, _, dev)| *a == ip && iface.is_none_or(|i| i == dev)).map(|(_, mac, _)| mac)
-}
-
-/// DHCP server address for `iface` from `/run/systemd/netif/leases/<ifindex>`, if readable.
-pub fn dhcp_server(iface: &str) -> Option<Ipv4Addr> {
-    let idx = ifindex_sysfs(iface)?;
-    let path = Path::new("/run/systemd/netif/leases").join(idx.to_string());
-    let text = std::fs::read_to_string(path).ok()?;
-    crate::lease::parse_systemd_lease_server(&text)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,33 +210,6 @@ bad line\n";
         assert_eq!(parse_route_gateway(ROUTE, "enp1s0"), Some(Ipv4Addr::new(192, 168, 1, 1)));
         assert_eq!(parse_route_gateway(ROUTE, "eth9"), None);
         assert_eq!(parse_route_gateway("", "wlo1"), None);
-    }
-
-    #[test]
-    fn up_from_sysfs() {
-        let base = std::env::temp_dir().join(format!("lw-sense-up-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&base).unwrap();
-        // (flags, operstate, carrier file, up). sysfs `flags` never holds IFF_RUNNING (0x40).
-        let cases = [
-            ("0x1003", "up", Some("1"), true),
-            ("0x1003", "unknown", Some("1"), true),
-            ("0x1043", "unknown", Some("1"), true),
-            ("0x1003", "unknown", Some("0"), false),
-            ("0x1003", "unknown", None, false),
-            ("0x1002", "unknown", Some("1"), false),
-            ("0x1003", "down", Some("0"), false),
-            ("0x1003", "dormant", Some("1"), false),
-        ];
-        for (flags, operstate, carrier, up) in cases {
-            std::fs::write(base.join("flags"), format!("{flags}\n")).unwrap();
-            std::fs::write(base.join("operstate"), format!("{operstate}\n")).unwrap();
-            match carrier {
-                Some(c) => std::fs::write(base.join("carrier"), c).unwrap(),
-                None => drop(std::fs::remove_file(base.join("carrier"))),
-            }
-            assert_eq!(is_up(&base, carrier_of(&base)), up, "{flags} {operstate} {carrier:?}");
-        }
-        std::fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

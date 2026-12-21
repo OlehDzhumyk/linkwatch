@@ -6,6 +6,7 @@
 //! a server of another link. Known limit: a link-local server is left out. No address of this
 //! list reaches a log line.
 
+use crate::resolvers::{link_file, resolv_confs};
 use std::net::Ipv6Addr;
 use std::path::Path;
 
@@ -15,8 +16,7 @@ use std::path::Path;
 /// (`resolvers::shared`): when the links have no server in common, that rule gives every server
 /// to every path.
 pub fn v6_for_path(iface: &str) -> Vec<Ipv6Addr> {
-    let global = ["/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"].map(|p| std::fs::read_to_string(p).unwrap_or_default());
-    servers_in(Path::new("/run/systemd"), crate::link::ifindex_sysfs(iface), &global)
+    servers_in(Path::new("/run/systemd"), crate::link::ifindex_sysfs(iface), &resolv_confs())
 }
 
 /// [`v6_for_path`] with the files below `run_systemd`, the link `ifindex` (`None`: not known) and
@@ -37,7 +37,7 @@ fn servers_in(run_systemd: &Path, ifindex: Option<u32>, resolv_confs: &[String])
 /// resolved (as [`crate::resolvers`] reads the IPv4 ones).
 fn per_link_in(run_systemd: &Path, ifindex: u32) -> Vec<Ipv6Addr> {
     for (dir, key) in [("netif/links", "DNS="), ("resolve/netif", "SERVERS=")] {
-        let Ok(text) = std::fs::read_to_string(run_systemd.join(dir).join(ifindex.to_string())) else { continue };
+        let Some(text) = link_file(run_systemd, dir, ifindex) else { continue };
         let servers: Vec<Ipv6Addr> =
             text.lines().filter_map(|l| l.strip_prefix(key)).flat_map(str::split_whitespace).filter_map(parse_entry).collect();
         if !servers.is_empty() {

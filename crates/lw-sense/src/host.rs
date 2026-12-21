@@ -2,7 +2,7 @@
 //! Raspberry Pi throttling/undervoltage, clock sync and Wi-Fi power-save. Driver resets are found
 //! each tick (`link::IfindexWatch`).
 //!
-//! Reads `/proc` and `/sys` directly and asks a local `chronyd` over its read-only UDP
+//! Reads `/proc` and `/sys` directly (`sys.rs`, Linux) and asks a local `chronyd` over its read-only UDP
 //! command port; never spawns subprocesses and never panics.
 
 use crate::model::{EventKind, HostAlertKind, HostSample};
@@ -12,7 +12,7 @@ use std::path::Path;
 /// Stable pseudonymous host identifier (64-bit FNV-1a of `/etc/machine-id`).
 /// Never writes or exposes the raw machine-id.
 pub fn stable_host_id() -> Option<String> {
-    let raw = std::fs::read_to_string("/etc/machine-id").or_else(|_| std::fs::read_to_string("/var/lib/dbus/machine-id")).ok()?;
+    let raw = sys::machine_id()?;
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
@@ -97,59 +97,6 @@ fn known_thermal_hwmon(name: &str) -> bool {
     ]
     .iter()
     .any(|p| n.starts_with(p))
-}
-
-/// Maximum plausible CPU/SoC/Wi-Fi temperature (°C) across `/sys/class/thermal` and known `/sys/class/hwmon` sensors.
-pub fn read_max_temp_c() -> Option<f64> {
-    let mut max_c: Option<f64> = None;
-    if let Ok(rd) = std::fs::read_dir("/sys/class/thermal") {
-        for e in rd.flatten() {
-            let name = e.file_name();
-            if name.to_str().is_some_and(|n| n.starts_with("thermal_zone"))
-                && let Some(c) = read_millideg(&e.path().join("temp"))
-            {
-                max_c = Some(max_c.map_or(c, |m| m.max(c)));
-            }
-        }
-    }
-    if let Ok(rd) = std::fs::read_dir("/sys/class/hwmon") {
-        for e in rd.flatten() {
-            let Ok(hw_name) = std::fs::read_to_string(e.path().join("name")) else { continue };
-            if !known_thermal_hwmon(&hw_name) {
-                continue;
-            }
-            let Ok(files) = std::fs::read_dir(e.path()) else { continue };
-            for f in files.flatten() {
-                if f.file_name().to_str().is_some_and(|n| n.starts_with("temp") && n.ends_with("_input"))
-                    && let Some(c) = read_millideg(&f.path())
-                {
-                    max_c = Some(max_c.map_or(c, |m| m.max(c)));
-                }
-            }
-        }
-    }
-    max_c
-}
-
-fn read_millideg(path: &Path) -> Option<f64> {
-    let raw: i64 = std::fs::read_to_string(path).ok()?.trim().parse().ok()?;
-    let c = raw as f64 / 1000.0;
-    (-20.0..=150.0).contains(&c).then_some(c)
-}
-
-/// Reads Raspberry Pi firmware throttle bitmask or hwmon undervoltage alarm, if present.
-pub fn read_rpi_throttled() -> Option<u32> {
-    let mut val =
-        std::fs::read_to_string("/sys/devices/platform/soc/soc:firmware/get_throttled").ok().and_then(|s| parse_rpi_throttled(&s));
-    if let Ok(rd) = std::fs::read_dir("/sys/class/hwmon") {
-        for e in rd.flatten() {
-            let alarm = e.path().join("in0_lcrit_alarm");
-            if std::fs::read_to_string(alarm).is_ok_and(|s| s.trim() == "1") {
-                val = Some(val.unwrap_or(0) | 0x1);
-            }
-        }
-    }
-    val
 }
 
 /// What a `Latch` reports.
@@ -238,7 +185,7 @@ impl HostMonitor {
         wifi_power_save: BTreeMap<String, bool>,
         monitored: &[String],
     ) -> (HostSample, Vec<EventKind>) {
-        let cpu_raw = std::fs::read_to_string("/proc/stat").ok().and_then(|s| parse_proc_stat(&s));
+        let cpu_raw = sys::proc_text("stat").and_then(|s| parse_proc_stat(&s));
         let cpu_pct = match (self.prev_cpu, cpu_raw) {
             (Some((b0, t0)), Some((b1, t1))) if t1 > t0 => {
                 Some(((b1.saturating_sub(b0)) as f64 / (t1 - t0) as f64 * 100.0).clamp(0.0, 100.0))
@@ -248,8 +195,8 @@ impl HostMonitor {
         if let Some(c) = cpu_raw {
             self.prev_cpu = Some(c);
         }
-        let load1 = std::fs::read_to_string("/proc/loadavg").ok().and_then(|s| parse_loadavg(&s));
-        let mem = std::fs::read_to_string("/proc/meminfo").ok().and_then(|s| parse_meminfo(&s));
+        let load1 = sys::proc_text("loadavg").and_then(|s| parse_loadavg(&s));
+        let mem = sys::proc_text("meminfo").and_then(|s| parse_meminfo(&s));
         let (mem_used_pct, mem_avail_mb) = match mem {
             Some((u, a)) => (Some(u), Some(a)),
             None => (None, None),
@@ -354,9 +301,19 @@ impl HostMonitor {
 mod tests;
 
 mod clock;
-pub use clock::{ChronyTracking, chrony_tracking, clock_sync_source, clock_synced};
+pub use clock::{ChronyTracking, chrony_tracking};
 #[cfg(test)]
 use clock::{chrony_float, chrony_tracking_request, parse_chrony_tracking};
 mod edges;
 mod mem_total;
 pub use mem_total::{mem_total_bytes, parse_mem_total};
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "host/sys_other.rs"]
+mod sys;
+#[cfg(all(test, target_os = "linux"))]
+#[expect(unreachable_pub, reason = "on Linux the pair is compiled only for its test")]
+mod sys_other;
+pub use sys::{clock_sync_source, clock_synced, read_max_temp_c, read_rpi_throttled};

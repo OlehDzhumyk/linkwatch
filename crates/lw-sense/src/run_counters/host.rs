@@ -1,6 +1,7 @@
 //! The host counters: `/proc/net/snmp`, `/proc/net/softnet_stat`, `/proc/vmstat`, `/proc/pressure`.
 
-use super::{Psi, read_text};
+use super::Psi;
+use super::sys::text;
 use std::path::Path;
 
 /// The field of a `softnet_stat` line with the packets that the backlog dropped.
@@ -26,14 +27,14 @@ pub(super) struct HostRead {
 
 impl HostRead {
     pub(super) fn read(root: &Path) -> Self {
-        let snmp = read_text(root, "proc/net/snmp").unwrap_or_default();
-        let vmstat = read_text(root, "proc/vmstat").unwrap_or_default();
+        let snmp = text(&root.join("proc/net/snmp")).unwrap_or_default();
+        let vmstat = text(&root.join("proc/vmstat")).unwrap_or_default();
         let stall = |name: &str| Psi::read(&root.join("proc/pressure").join(name)).and_then(|p| p.some_total_us);
         Self {
             icmp_in_errors: snmp_value(&snmp, "Icmp", "InErrors"),
             tcp_retrans: snmp_value(&snmp, "Tcp", "RetransSegs"),
             udp_rcvbuf_errors: snmp_value(&snmp, "Udp", "RcvbufErrors"),
-            softnet: read_text(root, "proc/net/softnet_stat").and_then(|t| softnet(&t)),
+            softnet: text(&root.join("proc/net/softnet_stat")).and_then(|t| softnet(&t)),
             oom_kills: vmstat_value(&vmstat, "oom_kill"),
             swap_in: vmstat_value(&vmstat, "pswpin"),
             swap_out: vmstat_value(&vmstat, "pswpout"),

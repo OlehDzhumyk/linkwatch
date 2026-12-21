@@ -1,5 +1,6 @@
 //! The CPU clock (`cpufreq`) and the thermal throttle counters (x86) of `/sys/devices/system/cpu`.
 
+use super::sys;
 use crate::link::read_u64;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,8 +31,8 @@ pub(super) fn read(root: &Path) -> CpuRead {
 
 /// The directories `cpu0`, `cpu1` and so on.
 fn cpus(root: &Path) -> Vec<(u32, PathBuf)> {
-    let Ok(dir) = std::fs::read_dir(root.join("sys/devices/system/cpu")) else { return Vec::new() };
-    dir.filter_map(|e| e.ok()).filter_map(|e| Some((e.file_name().to_str()?.strip_prefix("cpu")?.parse().ok()?, e.path()))).collect()
+    let dirs = sys::entries(&root.join("sys/devices/system/cpu")).unwrap_or_default();
+    dirs.into_iter().filter_map(|d| Some((d.file_name()?.to_str()?.strip_prefix("cpu")?.parse().ok()?, d))).collect()
 }
 
 /// The most new events of one CPU. None: no CPU has a read before, or every counter went down.

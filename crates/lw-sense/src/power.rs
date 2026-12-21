@@ -3,7 +3,7 @@
 //! answer, and reads the platform profile.
 
 use crate::model::PowerSupply;
-use crate::sentinels::supplies;
+use crate::sentinels::{supplies, text};
 use std::path::Path;
 
 /// The ACPI platform profile (`low-power`, `balanced`, `performance`).
@@ -40,9 +40,6 @@ pub(crate) fn read(root: &Path) -> PowerRead {
         Some(false) if unread => None,
         known => known,
     });
-    let profile = std::fs::read_to_string(root.join(PLATFORM_PROFILE))
-        .ok()
-        .map(|t| t.trim().to_string())
-        .filter(|p| !p.is_empty() && p.len() <= PROFILE_MAX_LEN);
+    let profile = text(&root.join(PLATFORM_PROFILE)).filter(|p| !p.is_empty() && p.len() <= PROFILE_MAX_LEN);
     PowerRead { on_battery: on, profile }
 }

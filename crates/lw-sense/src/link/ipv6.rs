@@ -1,6 +1,6 @@
 //! The IPv6 part of a link state (task 0462, ADR 0012): the global address, a DAD failure and the
 //! IPv6 gateway, from `/proc/net/if_inet6` and `/proc/net/ipv6_route`. A missing or unreadable
-//! file gives no IPv6 (a kernel without IPv6, or IPv6 turned off).
+//! file gives no IPv6 (a kernel without IPv6, or IPv6 turned off). The files are read in `sys.rs`.
 
 use crate::model::Link6;
 use std::net::Ipv6Addr;
@@ -17,19 +17,12 @@ const RTF_UP: u32 = 0x0001;
 const RTF_GATEWAY: u32 = 0x0002;
 const RTF_REJECT: u32 = 0x0200;
 
-/// The IPv6 part of the link state of `iface`.
-pub(super) fn read(iface: &str) -> Link6 {
-    let addrs = std::fs::read_to_string("/proc/net/if_inet6").map(|t| parse_if_inet6(&t, iface)).unwrap_or_default();
-    let gateway6 = std::fs::read_to_string("/proc/net/ipv6_route").ok().and_then(|t| parse_route_gateway6(&t, iface));
-    Link6 { gateway6, ..addrs }
-}
-
 /// The address part of [`Link6`] of `iface` from the text of `/proc/net/if_inet6`. The address is a
 /// usable global one (not tentative, not `dadfailed`, not deprecated, not a unique local address
 /// `fc00::/7`, which does not reach the internet), a stable one before a temporary one.
 /// `ipv6_dad_failed`: a global address failed DAD and no global address is usable (ADR 0012
 /// rule 7: an observer fault, never "no IPv6 here").
-fn parse_if_inet6(text: &str, iface: &str) -> Link6 {
+pub(super) fn parse_if_inet6(text: &str, iface: &str) -> Link6 {
     let (mut stable, mut temporary, mut dad_failed) = (None, None, false);
     for line in text.lines() {
         let f: Vec<&str> = line.split_whitespace().collect();
@@ -58,7 +51,7 @@ fn parse_if_inet6(text: &str, iface: &str) -> Link6 {
 /// The next hop of the IPv6 default route of `iface` (lowest metric) from the text of
 /// `/proc/net/ipv6_route`. A default route without a next hop (a point-to-point link) gives
 /// `None`; so does a reject route (`unreachable`, `prohibit`, `blackhole`).
-fn parse_route_gateway6(text: &str, iface: &str) -> Option<Ipv6Addr> {
+pub(super) fn parse_route_gateway6(text: &str, iface: &str) -> Option<Ipv6Addr> {
     let mut best: Option<(u32, Ipv6Addr)> = None;
     for line in text.lines() {
         let f: Vec<&str> = line.split_whitespace().collect();

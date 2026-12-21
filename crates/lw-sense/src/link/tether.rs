@@ -4,6 +4,7 @@
 //! Ethernet dongle can be called `usb0`, and a phone can be called `eth1`. An interface named in
 //! the config never comes here (`lw-run` `resolve_ifaces`), so the owner can still measure one.
 
+use super::sys::{driver_of, mac_first_octet, physical_names};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
@@ -23,9 +24,6 @@ const CDC_DRIVERS: [&str; 2] = ["cdc_ether", "cdc_ncm"];
 /// The bit of the first MAC octet that marks a locally administered address (IEEE 802).
 const LOCAL_BIT: u8 = 0x02;
 
-/// The longest `address` file read: 17 characters and a newline, with room to spare.
-const ADDRESS_MAX: u64 = 64;
-
 /// The interfaces already named in an info line: the rescan runs every 10 s, the line comes once.
 static TOLD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
@@ -35,12 +33,6 @@ pub struct SkippedTether {
     pub iface: String,
     /// The kernel driver that made it a tethering link.
     pub driver: String,
-}
-
-/// Name of the kernel driver behind `iface` (the last part of the `device/driver` link), if any.
-fn driver_of(iface_dir: &Path) -> Option<String> {
-    let link = std::fs::read_link(iface_dir.join("device/driver")).ok()?;
-    link.file_name().map(|s| s.to_string_lossy().into_owned())
 }
 
 /// The driver of `iface` (under the sysfs directory `root`) when it is a USB tethering link; None
@@ -56,11 +48,7 @@ fn tether_driver(root: &Path, iface: &str) -> Option<String> {
 /// True when the MAC of the interface in `iface_dir` is globally administered: the vendor OUI of a
 /// dock or adapter. A missing or unreadable `address` is no vendor MAC.
 fn vendor_mac(iface_dir: &Path) -> bool {
-    use std::io::Read;
-    let mut text = String::new();
-    let read = std::fs::File::open(iface_dir.join("address")).and_then(|f| f.take(ADDRESS_MAX).read_to_string(&mut text));
-    let first = read.ok().and_then(|_| u8::from_str_radix(text.trim().split(':').next()?, 16).ok());
-    first.is_some_and(|b| b & LOCAL_BIT == 0)
+    mac_first_octet(iface_dir).is_some_and(|b| b & LOCAL_BIT == 0)
 }
 
 /// True if `iface` (under the sysfs directory `root`) is a USB tethering link. Logs one info line
@@ -77,10 +65,7 @@ pub(super) fn is_usb_tether(root: &Path, iface: &str) -> bool {
 /// The tethering links that [`super::list_candidates_in`] leaves out under the sysfs directory
 /// `root`, sorted by name. No log line.
 pub fn skipped_tethers_in(root: &Path) -> Vec<SkippedTether> {
-    super::physical_names(root)
-        .into_iter()
-        .filter_map(|iface| tether_driver(root, &iface).map(|driver| SkippedTether { iface, driver }))
-        .collect()
+    physical_names(root).into_iter().filter_map(|iface| tether_driver(root, &iface).map(|driver| SkippedTether { iface, driver })).collect()
 }
 
 #[cfg(test)]

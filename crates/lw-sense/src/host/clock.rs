@@ -1,22 +1,5 @@
 //! Clock synchronization: which NTP daemon runs, and what chrony reports (H10).
 
-use std::path::Path;
-
-/// Active NTP time-sync daemon detected via its runtime marker, if any.
-/// Note: `/run/chrony` reflects a running `chronyd` instance rather than individual poll lock state.
-pub fn clock_sync_source() -> Option<&'static str> {
-    if Path::new("/run/systemd/timesync/synchronized").exists() {
-        return Some("systemd-timesyncd");
-    }
-    if std::fs::metadata("/run/chrony").is_ok() {
-        return Some("chrony");
-    }
-    if Path::new("/run/ntpd.pid").exists() || Path::new("/run/openntpd").exists() {
-        return Some("ntpd");
-    }
-    None
-}
-
 /// Clock state as `chronyd` reports it (`chronyc tracking`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChronyTracking {
@@ -97,16 +80,8 @@ pub(super) fn parse_chrony_tracking(d: &[u8], seq: u32) -> Option<ChronyTracking
     })
 }
 
-/// Whether the clock is NTP-synchronized: `Some(true)` only when a source says so. For chrony
-/// this asks the daemon (H10: a running daemon that lost its servers is not a synchronized
-/// clock). A daemon that cannot be asked (chrony with `cmdport 0`, ntpd) is `None`, unknown,
-/// not synchronized (task 0541, audit f6). No daemon at all: `Some(false)`.
-pub fn clock_synced() -> Option<bool> {
-    clock_synced_of(clock_sync_source(), chrony_tracking)
-}
-
-/// [`clock_synced`] for the source `source`; `tracking` asks chrony.
-fn clock_synced_of(source: Option<&str>, tracking: impl FnOnce() -> Option<ChronyTracking>) -> Option<bool> {
+/// [`super::clock_synced`] of a Linux host for the source `source`; `tracking` asks chrony.
+pub(super) fn clock_synced_of(source: Option<&str>, tracking: impl FnOnce() -> Option<ChronyTracking>) -> Option<bool> {
     match source {
         // systemd-timesyncd writes this file only after a sync.
         Some("systemd-timesyncd") => Some(true),

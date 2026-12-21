@@ -101,7 +101,7 @@ impl Reader {
             ManagerSource::Iwd => (IWD, IWD_DEVICE, "Name"),
             ManagerSource::Networkd => {
                 let Some(index) = networkd_index(path) else { return Ok(None) };
-                return Ok(nix::net::if_::if_indextoname(index).ok().and_then(|c| c.into_string().ok()));
+                return Ok(crate::link::name_of(index));
             }
             ManagerSource::Other => return Ok(None),
         };

@@ -245,11 +245,12 @@ fn a_modem_with_a_device_is_not_a_tunnel() {
     assert_eq!(read(&t, &["wwan0"]).host.vpn_active, Some(false));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_kernel_names_the_interface_of_a_route() {
     let to = std::net::IpAddr::from([127, 0, 0, 1]);
     let source = tunnel::source_toward(to).unwrap().expect("a route to the loopback address");
-    assert_eq!(tunnel::owner_of(source).as_deref(), Some("lo"));
+    assert_eq!(sys::owner_of(source).as_deref(), Some("lo"));
 }
 
 /// The network card of `iface` on `bus`, with `n` correctable errors.
