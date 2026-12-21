@@ -399,6 +399,8 @@ mod stall_oracle;
 #[cfg(test)]
 mod stall_tests;
 #[cfg(test)]
+mod state_line_tests; // task 0552: the journal line of a state change
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod verdict_input_tests;
