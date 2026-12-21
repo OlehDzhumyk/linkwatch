@@ -7,4 +7,9 @@ export type SurveyEntry = { freq_mhz: number,
 /**
  * True for the channel the interface currently uses.
  */
-in_use: boolean, noise_dbm?: number, active_ms?: number, busy_ms?: number, rx_ms?: number, tx_ms?: number, };
+in_use: boolean, noise_dbm?: number, active_ms?: number, busy_ms?: number, rx_ms?: number, tx_ms?: number, 
+/**
+ * Why an extra scan started with this reading: `busy_channel`. When another program scans at
+ * that time, its scan serves. Absent: no extra scan started.
+ */
+extra_scan?: string, };

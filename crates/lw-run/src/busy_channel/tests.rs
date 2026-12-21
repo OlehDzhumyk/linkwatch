@@ -283,7 +283,8 @@ async fn the_poll_reads_a_busy_channel_every_second_and_scans_once() {
 async fn the_poll_starts_no_extra_scan_where_none_may_run() {
     // (case, set up, a Wi-Fi path, a speed test on, scan attempts, fast readings)
     type Set = fn(&mut Config, &mut Radio);
-    let rows: [(&str, Set, bool, Option<&str>, usize, bool); 6] = [
+    type Row = (&'static str, Set, bool, Option<&'static str>, usize, bool);
+    let rows: [Row; 6] = [
         ("the driver refuses the scan: one attempt", |_, r| r.refuses_scan = true, true, None, 1, true),
         ("scan_s = 0", |c, _| c.intervals.scan_s = 0, true, None, 0, true),
         ("a speed test on the cable: the scan waits", |_, _| {}, true, Some("eth0"), 0, true),

@@ -107,10 +107,12 @@ impl BusyWatch {
             self.enter(Phase::Calm, now);
         }
         let (busy, calm) = (r.busy_pct >= limits::BUSY_PCT, r.busy_pct < limits::CALM_PCT);
-        match self.phase {
-            Phase::Calm if self.turned(now, busy, calm, limits::BUSY_FOR) => self.enter(Phase::Busy, now),
-            Phase::Busy | Phase::Spent if self.turned(now, calm, busy, limits::CALM_FOR) => self.enter(Phase::Calm, now),
-            _ => {}
+        let (next, turned) = match self.phase {
+            Phase::Calm => (Phase::Busy, self.turned(now, busy, calm, limits::BUSY_FOR)),
+            Phase::Busy | Phase::Spent => (Phase::Calm, self.turned(now, calm, busy, limits::CALM_FOR)),
+        };
+        if turned {
+            self.enter(next, now);
         }
         self.scan_due && busy && now.saturating_sub(self.last_scan) >= limits::EXTRA_SCAN_GAP
     }

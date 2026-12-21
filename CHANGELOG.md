@@ -6,6 +6,8 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Added
 
+- **More measurement while the Wi-Fi channel is busy (task 0558):** when the channel load stays at 20 % or more for 10 s, one extra scan starts and the survey is read every second until the load is below 10 % for 10 s, at most 30 minutes. Extra scans of a path are at least 15 minutes apart (also from the start of a session), and a channel that is always busy gets one. The ticks of the scan have `scan_active`, so they are no evidence (ADR 0010). The 1 s readings are `survey` records with the channel in use only; the `channel_load` records keep their period, so a busy time does not move the medians of the report. The reading that started the scan says why: `extra_scan: "busy_channel"` (optional; old sessions read as before). `scan_s = 0` turns the extra scans off too. A speed test goes first, and its own load is no busy channel.
+
 - **The scan record holds the load that an access point announces (task 0557):** a network of a scan record and of `/api/scan` has two new optional fields from the BSS Load element of 802.11: `bss_load_stations` (clients) and `bss_load_util_255` (channel utilisation, 255 is 100 %). An access point that sends no such element, or one of a wrong length, has no field, not 0. The Wi-Fi link card shows the two values for our own access point, and says when the adapter reports no noise floor (task 0561). Old sessions read as before. The evidence bundle keeps the two fields (task 0561).
 
 ### Fixed
