@@ -266,11 +266,11 @@ pub(super) async fn wifi_scan_loop(ctx: Ctx) -> anyhow::Result<()> {
 
 /// The kernel refused an own scan of `iface`. The error can name the interface too.
 pub(super) fn log_scan_denied(iface: &str, e: &anyhow::Error) {
-    warn!(iface = %iface_alias(iface), "cannot trigger scan, using cached results: {}", log::error_text(e));
+    warn!(iface = %iface_alias(iface), "cannot trigger scan, using cached results: {}", crate::log::error_text(e));
 }
 
 pub(super) fn log_scan_failed(iface: &str, e: &anyhow::Error) {
-    warn!(iface = %iface_alias(iface), "scan results failed: {}", log::error_text(e));
+    warn!(iface = %iface_alias(iface), "scan results failed: {}", crate::log::error_text(e));
 }
 
 pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
