@@ -150,7 +150,7 @@ Rules:
       (behind a `Hooks` function so tests set it) and from the state file of rule 3.
       **Signal used (round 2a, review 0448 f2):** the kernel flag (`ntp_adjtime`, `modes = 0`)
       needs `unsafe`, which the workspace forbids, and no crate in the lock file has a safe
-      wrapper. So `crates/lw-store/src/retention/sync.rs` counts only a time daemon that proves a
+      wrapper. So `crates/lw-sense/src/host/clock.rs` (`clock_synced`) counts only a time daemon that proves a
       sync: systemd-timesyncd (`/run/systemd/timesync/synchronized`, made only after a sync on
       this boot) or chrony with a tracking answer that says synced. An ntpd or openntpd pid
       file, a chrony that does not answer, or no daemon is `unsynced`. **Gap and its guard:** a
