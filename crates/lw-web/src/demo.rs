@@ -162,7 +162,8 @@ fn fill_lan_and_paths(s: &mut crate::live::LiveSnapshot, now: chrono::DateTime<U
                 bssid: Some("02:00:00:00:00:01".into()),
                 ..Default::default()
             });
-            i.channel_load = Some(ChannelLoad { iface: name.into(), freq_mhz: 5180, busy_pct: 43.0, ..Default::default() });
+            i.channel_load =
+                Some(ChannelLoad { iface: name.into(), freq_mhz: 5180, noise_dbm: Some(-95), busy_pct: 43.0, ..Default::default() });
         }
         s.ifaces.insert(name.into(), i);
     }
