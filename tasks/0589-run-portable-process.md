@@ -1,7 +1,7 @@
 ---
 id: 0589
 title: Platform seam: service notice, signals and file owner of lw-run per OS
-status: done
+status: review
 priority: p2
 size: s
 depends: 0588
