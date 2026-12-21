@@ -43,6 +43,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 
+- **The netlink sockets of the sensing crate are Linux modules (task 0586):** Wi-Fi, link events and kernel events have a second file for other systems, where the open gives an error and no value can exist. `netlink-sys` is a dependency on Linux only. No change of behaviour on Linux.
 - **The session store no longer depends on the sensing crate (task 0583):** the host clocks and the boot id are in the new crate `lw-clock`, and the run gives the store the check "is the clock in sync". Each retention pass asks it, as before, so age deletion still starts after a late NTP sync. No change of behaviour on Linux.
 - **The session store compiles for Windows (task 0584):** file and directory modes are set on Unix only (the same modes as before), the address salt comes from `getrandom`, and the free disk space is "not read" on a system without `statvfs`. No change of behaviour on Linux. Limit: on Windows the salt file and the evidence directories get the default rights.
 

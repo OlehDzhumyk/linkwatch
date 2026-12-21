@@ -1,11 +1,11 @@
 ---
 id: 0586
 title: Platform seam: the netlink sockets of lw-sense in Linux modules
-status: todo
+status: done
 priority: p2
 size: m
 depends: 0583
-branch:
+branch: t3/task-0586
 ---
 
 ## Why
@@ -14,12 +14,12 @@ branch:
 
 ## Done when
 
-- [ ] `netlink-sys` is a Linux target dependency.
-- [ ] `GenlSocket` (`wifi/netlink.rs`) is in its own Linux file with a pair for the other systems; the parsers stay portable.
-- [ ] `rtnl_events/socket.rs` and `sentinels/socket.rs` are Linux modules behind their existing `Source` traits; the pair returns an error on open.
-- [ ] `cargo check -p lw-sense --target aarch64-apple-darwin` gives no error from these three sources (errors of `probe/` stay until 0587).
-- [ ] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
-- [ ] Owned files: `crates/lw-sense/Cargo.toml`, `crates/lw-sense/src/wifi/**`, `crates/lw-sense/src/rtnl_events.rs`, `crates/lw-sense/src/rtnl_events/**`, `crates/lw-sense/src/sentinels.rs`, `crates/lw-sense/src/sentinels/**`, `Cargo.lock`
+- [x] `netlink-sys` is a Linux target dependency.
+- [x] `GenlSocket` (`wifi/netlink.rs`) is in its own Linux file with a pair for the other systems; the parsers stay portable.
+- [x] `rtnl_events/socket.rs` and `sentinels/socket.rs` are Linux modules behind their existing `Source` traits; the pair returns an error on open.
+- [x] `cargo check -p lw-sense --target aarch64-apple-darwin` gives no error from these three sources (errors of `probe/` stay until 0587).
+- [x] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
+- [x] Owned files: `crates/lw-sense/Cargo.toml`, `crates/lw-sense/src/wifi/**`, `crates/lw-sense/src/rtnl_events.rs`, `crates/lw-sense/src/rtnl_events/**`, `crates/lw-sense/src/sentinels.rs`, `crates/lw-sense/src/sentinels/**`, `Cargo.lock`
 
 ## How to check
 
