@@ -105,9 +105,15 @@ pub(crate) struct LiveCopies {
     pub meta: Option<SessionMeta>,
 }
 
+/// Whether `role` gets the guest copy of the data: every role but the owner. The one source of
+/// `StatusResponse.guest` (task 0550).
+pub(crate) fn is_guest(role: Role) -> bool {
+    !role.owner()
+}
+
 impl LiveCopies {
     pub(crate) fn of(snap: &LiveSnapshot, role: Role) -> Self {
-        if role == Role::Owner {
+        if !is_guest(role) {
             return Self::default();
         }
         Self {

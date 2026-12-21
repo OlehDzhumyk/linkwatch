@@ -12,7 +12,11 @@ import type { Verdict } from "./Verdict.js";
 /**
  * `GET /api/status`: live state without the large arrays (minute buckets, events, speed, scans).
  */
-export type StatusResponse = { now: string, session: StatusSession | null, started: string | null, verdict: Verdict | null, verdict_since: string | null, 
+export type StatusResponse = { now: string, 
+/**
+ * The reader is not the owner: the server took the network values away (task 0550).
+ */
+guest: boolean, session: StatusSession | null, started: string | null, verdict: Verdict | null, verdict_since: string | null, 
 /**
  * `verdict` is a layer that one path alone proves: the router itself is not excluded
  * (ADR 0010; `LiveSnapshot::router_not_excluded`).
