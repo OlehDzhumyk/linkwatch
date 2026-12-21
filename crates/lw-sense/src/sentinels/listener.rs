@@ -2,7 +2,7 @@
 
 use super::budget::Budget;
 use super::limits::{BURST, BURST_MONITORED};
-use super::uevent;
+use super::{sys, uevent};
 use crate::model::{EventKind, HostAlertCause, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem, iface_alias};
 use crate::rtnl_events::Received;
 use anyhow::Result;
@@ -55,8 +55,7 @@ impl<S: Source> Listener<S> {
     }
 
     fn read_driver(&mut self, iface: &str) {
-        let link = std::fs::read_link(self.root.join("sys/class/net").join(iface).join("device/driver"));
-        if let Some(name) = link.ok().and_then(|l| Some(l.file_name()?.to_str()?.to_string())) {
+        if let Some(name) = sys::link_name(&self.root.join("sys/class/net").join(iface).join("device/driver")) {
             self.drivers.insert(iface.to_string(), name);
         }
     }

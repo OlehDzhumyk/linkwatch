@@ -1,5 +1,6 @@
 //! The PCIe bus error counters of the cards of the monitored interfaces.
 
+use super::sys;
 use crate::model::PcieErrors;
 use std::collections::HashMap;
 use std::path::Path;
@@ -15,12 +16,11 @@ pub(super) struct Totals {
 /// The totals of the card of `iface`. None: not a PCIe device (USB, virtual), or no interface.
 fn totals(root: &Path, iface: &str) -> Option<Totals> {
     let dir = root.join("sys/class/net").join(iface);
-    let bus = std::fs::read_link(dir.join("device/subsystem")).ok()?;
-    if bus.file_name()? != "pci" {
+    if sys::link_name(&dir.join("device/subsystem"))? != "pci" {
         return None;
     }
     let total = |file: &str| {
-        let text = std::fs::read_to_string(dir.join(file)).ok()?;
+        let text = sys::text(&dir.join(file))?;
         text.lines().find(|l| l.starts_with("TOTAL_ERR"))?.split_whitespace().nth(1)?.parse().ok()
     };
     Some(Totals {

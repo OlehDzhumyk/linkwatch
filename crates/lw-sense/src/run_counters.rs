@@ -13,6 +13,12 @@ mod link;
 #[path = "run_counters_tests.rs"]
 mod not_seen_tests;
 mod psi;
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "run_counters/sys_other.rs"]
+mod sys;
 #[cfg(test)]
 mod tests;
 
@@ -93,8 +99,8 @@ fn link_counters(iface: &str, base: &Path, now: Option<&LinkRead>, before: Optio
     out.rx_crc_errors = counter("rx_crc_errors", |l| l.rx_crc_errors);
     // Wi-Fi, or a cable port without carrier: the file is there, but the kernel gives -1 or an
     // error. That value is unknown, the source is not missing.
-    seen("speed_mbps", now.speed_mbps.is_some() || base.join("speed").exists());
-    seen("duplex", now.duplex.is_some() || base.join("duplex").exists());
+    seen("speed_mbps", now.speed_mbps.is_some() || sys::exists(&base.join("speed")));
+    seen("duplex", now.duplex.is_some() || sys::exists(&base.join("duplex")));
     out.speed_mbps = now.speed_mbps;
     out.duplex = now.duplex.clone();
     out
@@ -126,8 +132,4 @@ fn host_counters(now: &HostRead, before: Option<&HostRead>, not_seen: &mut Vec<S
     }
     out.softnet_dropped = host::softnet_change(now.softnet.as_deref(), before.and_then(|b| b.softnet.as_deref()));
     out
-}
-
-fn read_text(root: &Path, file: &str) -> Option<String> {
-    std::fs::read_to_string(root.join(file)).ok()
 }

@@ -5,6 +5,14 @@ use crate::probe::dns_set::ResolverSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "resolvers/sys_other.rs"]
+mod sys;
+pub(crate) use sys::{link_file, resolv_confs};
+
 /// The resolver set of the paths `ifaces` (task 0224). Provider servers: the first list that
 /// is not empty of
 /// 1. the per-link servers of the links `ifaces` (state files of systemd-networkd and
@@ -76,9 +84,7 @@ fn shared(lists: impl IntoIterator<Item = Vec<Ipv4Addr>>) -> Vec<Ipv4Addr> {
 /// are private systemd files: a missing or unreadable one gives no servers.
 fn per_link_in(run_systemd: &Path, ifindex: u32) -> Vec<Ipv4Addr> {
     for (dir, key) in [("netif/links", "DNS="), ("resolve/netif", "SERVERS=")] {
-        let Ok(text) = std::fs::read_to_string(run_systemd.join(dir).join(ifindex.to_string())) else {
-            continue;
-        };
+        let Some(text) = link_file(run_systemd, dir, ifindex) else { continue };
         let servers = parse_server_list(&text, key);
         if !servers.is_empty() {
             return servers;
@@ -106,13 +112,9 @@ fn parse_server_list(text: &str, key: &str) -> Vec<Ipv4Addr> {
 /// addresses (the 127.0.0.53 stub) are skipped. Order kept, duplicates removed.
 pub fn resolv_conf_servers() -> Vec<Ipv4Addr> {
     let mut out = Vec::new();
-    for p in ["/etc/resolv.conf", "/run/systemd/resolve/resolv.conf"] {
-        if let Ok(t) = std::fs::read_to_string(p) {
-            for a in parse_resolv_conf(&t) {
-                if !out.contains(&a) {
-                    out.push(a);
-                }
-            }
+    for a in resolv_confs().iter().flat_map(|t| parse_resolv_conf(t)) {
+        if !out.contains(&a) {
+            out.push(a);
         }
     }
     out

@@ -1,6 +1,7 @@
 //! The monitored interfaces as the kernel names their devices in the journal: the kernel index,
 //! the bus id of the device and its driver, read from sysfs.
 
+use super::sys;
 use crate::model::IfaceRole;
 use std::path::{Path, PathBuf};
 
@@ -34,10 +35,9 @@ impl Devices {
     pub(super) fn refresh(&mut self) {
         for k in &mut self.known {
             let dir = self.root.join("sys/class/net").join(&k.name);
-            let text = std::fs::read_to_string(dir.join("ifindex")).ok();
-            k.ifindex = text.and_then(|t| t.trim().parse().ok()).or(k.ifindex);
-            k.bus = link_name(&dir.join("device")).or(k.bus.take());
-            k.driver = link_name(&dir.join("device/driver")).or(k.driver.take());
+            k.ifindex = sys::ifindex(&dir).or(k.ifindex);
+            k.bus = sys::link_name(&dir.join("device")).or(k.bus.take());
+            k.driver = sys::link_name(&dir.join("device/driver")).or(k.driver.take());
         }
     }
 
@@ -60,9 +60,4 @@ impl Known {
             .as_deref()
             .is_some_and(|bus| bus == id || bus.strip_prefix(id).is_some_and(|rest| rest.starts_with(':') || rest.starts_with('.')))
     }
-}
-
-fn link_name(path: &Path) -> Option<String> {
-    let target = std::fs::read_link(path).ok()?;
-    Some(target.file_name()?.to_str()?.to_string())
 }

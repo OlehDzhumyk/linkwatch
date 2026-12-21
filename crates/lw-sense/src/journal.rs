@@ -32,6 +32,12 @@ mod facts;
 mod limits;
 mod paths;
 mod reader;
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "journal/sys_other.rs"]
+mod sys;
 mod template;
 
 #[cfg(test)]
@@ -40,10 +46,4 @@ mod fixture;
 mod tests;
 
 pub use reader::{OpenError, Polled, Reader};
-
-use std::path::PathBuf;
-
-/// The journal directories of a Linux host: the volatile one first, then the persistent one.
-pub fn default_dirs() -> Vec<PathBuf> {
-    vec![PathBuf::from("/run/log/journal"), PathBuf::from("/var/log/journal")]
-}
+pub use sys::default_dirs;

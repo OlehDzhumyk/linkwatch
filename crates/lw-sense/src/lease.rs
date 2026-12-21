@@ -22,6 +22,12 @@ mod dhclient;
 mod dhcpcd;
 mod find;
 mod keyfile;
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "lease/sys_other.rs"]
+mod sys;
 #[cfg(test)]
 mod tests;
 mod watch;

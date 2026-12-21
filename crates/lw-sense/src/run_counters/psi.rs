@@ -14,7 +14,7 @@ pub struct Psi {
 impl Psi {
     /// None: no file (a kernel without PSI, not Linux) or no `some` line.
     pub fn read(file: &Path) -> Option<Self> {
-        Self::parse(&std::fs::read_to_string(file).ok()?)
+        Self::parse(&super::sys::text(file)?)
     }
 
     fn parse(text: &str) -> Option<Self> {

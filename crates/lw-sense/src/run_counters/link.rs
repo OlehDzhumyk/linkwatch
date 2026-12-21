@@ -1,5 +1,6 @@
 //! The sysfs counters and link settings of one interface.
 
+use super::sys;
 use crate::link::{read_u64, valid_name};
 use std::path::Path;
 
@@ -24,7 +25,7 @@ impl LinkRead {
     pub fn read(base: &Path) -> Self {
         let stats = base.join("statistics");
         let stat = |name: &str| read_u64(&stats.join(name));
-        let text = |name: &str| std::fs::read_to_string(base.join(name)).ok().map(|s| s.trim().to_string());
+        let text = |name: &str| sys::text(&base.join(name)).map(|s| s.trim().to_string());
         Self {
             ifindex: read_u64(&base.join("ifindex")),
             carrier_changes: read_u64(&base.join("carrier_changes")),
@@ -42,6 +43,6 @@ impl LinkRead {
     /// The values of `iface` below `root`. None: no such interface.
     pub(super) fn of(root: &Path, iface: &str) -> Option<Self> {
         let base = root.join("sys/class/net").join(iface);
-        (valid_name(iface) && base.is_dir()).then(|| Self::read(&base))
+        (valid_name(iface) && sys::is_dir(&base)).then(|| Self::read(&base))
     }
 }

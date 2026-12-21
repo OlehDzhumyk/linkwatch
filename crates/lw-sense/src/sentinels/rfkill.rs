@@ -1,6 +1,6 @@
 //! The radio switches of `/sys/class/rfkill`. `check` and the run use this one reader.
 
-use super::flag;
+use super::{flag, sys};
 use std::path::Path;
 
 /// One switch as sysfs shows it.
@@ -17,9 +17,9 @@ pub struct Radio {
 
 /// The switches below `root`, in the order of their numbers. None: no rfkill directory.
 pub fn radios(root: &Path) -> Option<Vec<Radio>> {
-    let mut dirs: Vec<_> = std::fs::read_dir(root.join("sys/class/rfkill")).ok()?.filter_map(|e| Some(e.ok()?.path())).collect();
+    let mut dirs = sys::entries(&root.join("sys/class/rfkill"))?;
     dirs.sort();
-    let text = |dir: &Path, file: &str| std::fs::read_to_string(dir.join(file)).map(|s| s.trim().to_string()).unwrap_or_default();
+    let text = |dir: &Path, file: &str| sys::text(&dir.join(file)).unwrap_or_default();
     let radio = |dir: &std::path::PathBuf| Radio {
         kind: text(dir, "type"),
         name: text(dir, "name"),

@@ -182,9 +182,9 @@ pub(crate) fn parse_power_save(attrs_buf: &[u8]) -> Result<Option<bool>> {
 }
 
 fn ifindex(iface: &str) -> Result<u32> {
-    match nix::net::if_::if_nametoindex(iface) {
-        Ok(i) if i > 0 => Ok(i),
-        _ => bail!("interface {iface} not found"),
+    match crate::link::index_of(iface) {
+        Some(i) => Ok(i),
+        None => bail!("interface {iface} not found"),
     }
 }
 

@@ -12,10 +12,18 @@
 //! more than 5 minutes apart is not seen. An AP disconnect in the 15 s after a soft sign is not
 //! checked here: the analyzer must check it. Needs no capability: sysfs reads only.
 
+use crate::link::read_u64;
 use crate::model::{EventKind, HostAlertKind, WifiStation};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "reset_watch/sys_other.rs"]
+mod sys;
 
 pub mod limits {
     /// A station connected time at or below this (s) after the carrier changed: the station
@@ -69,17 +77,14 @@ impl ResetWatch {
     /// New crash dumps of the devices of `ifaces`: one `driver_reset` alert each. The first call
     /// only learns the dumps that are there. An unreadable directory gives nothing.
     pub fn dumps(&mut self, ifaces: &[String]) -> Vec<EventKind> {
-        let Ok(dir) = std::fs::read_dir(self.sys.join("class/devcoredump")) else { return Vec::new() };
-        let now: HashSet<OsString> = dir.filter_map(|e| e.ok()).map(|e| e.file_name()).collect();
+        let Some(now) = sys::names(&self.sys.join("class/devcoredump")) else { return Vec::new() };
         let Some(seen) = self.dumps.replace(now.clone()) else { return Vec::new() };
-        let devices: Vec<(&String, PathBuf)> = ifaces
-            .iter()
-            .filter_map(|i| std::fs::canonicalize(self.sys.join("class/net").join(i).join("device")).ok().map(|d| (i, d)))
-            .collect();
+        let devices: Vec<(&String, PathBuf)> =
+            ifaces.iter().filter_map(|i| sys::real_path(&self.sys.join("class/net").join(i).join("device")).map(|d| (i, d))).collect();
         let mut out = Vec::new();
         for name in now.difference(&seen) {
-            let failing = std::fs::canonicalize(self.sys.join("class/devcoredump").join(name).join("failing_device"));
-            if let Some((iface, _)) = devices.iter().find(|(_, d)| failing.as_ref().is_ok_and(|f| f == d)) {
+            let failing = sys::real_path(&self.sys.join("class/devcoredump").join(name).join("failing_device"));
+            if let Some((iface, _)) = devices.iter().find(|(_, d)| failing.as_ref().is_some_and(|f| f == d)) {
                 let detail = format!("{iface}: firmware crash dump (devcoredump {})", name.to_string_lossy());
                 out.push(EventKind::host_alert(HostAlertKind::DriverReset, detail, Some(iface.as_str())));
             }
@@ -110,10 +115,6 @@ fn soft_sign(prev: &IfaceRead, now: &IfaceRead, mlme_explains: bool) -> Option<S
         let (a, b) = (prev.connected_s.unwrap_or(0), now.connected_s.unwrap_or(0));
         format!("carrier changed and the connected time went back ({a} s -> {b} s) with the same access point")
     })
-}
-
-fn read_u64(p: &Path) -> Option<u64> {
-    std::fs::read_to_string(p).ok()?.trim().parse().ok()
 }
 
 #[cfg(test)]

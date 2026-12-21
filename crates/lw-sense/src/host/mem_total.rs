@@ -2,7 +2,7 @@
 
 /// `MemTotal` of `/proc/meminfo` in bytes; `None` when it cannot be read (not Linux, no file).
 pub fn mem_total_bytes() -> Option<u64> {
-    parse_mem_total(&std::fs::read_to_string("/proc/meminfo").ok()?)
+    parse_mem_total(&super::sys::proc_text("meminfo")?)
 }
 
 /// The `MemTotal:` line of a `/proc/meminfo` text, in bytes (the file counts kB of 1024 bytes).

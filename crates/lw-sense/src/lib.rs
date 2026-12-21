@@ -4,6 +4,12 @@
 //! The crate depends only on lw-model, so an import of a service, a surface, the store or an
 //! extension does not compile.
 #![deny(unreachable_pub)]
+// The other systems have no reads yet (docs/design/platform-seam.md), so nothing calls the parsers.
+#![cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "the parsers of the Linux reads have no caller on this system"))]
+
+// Windows has no code that uses `nix` yet; the dependency stays for every system (design 3.1).
+#[cfg(windows)]
+use nix as _;
 
 pub mod clock;
 pub mod counters;

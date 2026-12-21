@@ -1,11 +1,10 @@
 //! The lease files of one interface, read again only when the time or the size of a file changes.
 //! Every read is bounded: regular files only, their last [`MAX_BYTES`], [`MAX_ENTRIES`] names.
 
-use super::{Facts, Parsed, dhclient, dhcpcd, keyfile};
+use super::{Facts, Parsed, dhclient, dhcpcd, keyfile, sys};
 use crate::model::LeaseSource;
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -102,21 +101,12 @@ impl Finder {
     }
 
     fn read(&mut self, path: &Path, kind: Kind, iface: &str) -> io::Result<(Parsed, SystemTime)> {
-        let meta = std::fs::metadata(path)?;
-        // A pipe or a device could block the read.
-        if !meta.is_file() {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
-        let (written, len) = (meta.modified()?, meta.len());
+        let (written, len) = sys::state(path)?;
         let key = (path.to_path_buf(), iface.to_string());
         if let Some((_, _, parsed)) = self.cache.get(&key).filter(|(t, l, _)| *t == written && *l == len) {
             return Ok((parsed.clone(), written));
         }
-        let mut file = File::open(path)?;
-        file.seek(SeekFrom::Start(len.saturating_sub(MAX_BYTES)))?;
-        let mut bytes = Vec::new();
-        file.take(MAX_BYTES).read_to_end(&mut bytes)?;
-        let parsed = parse(&bytes, kind, iface, written);
+        let parsed = parse(&sys::tail(path, len, MAX_BYTES)?, kind, iface, written);
         match parsed {
             Parsed::Incomplete => drop(self.cache.remove(&key)),
             _ => drop(self.cache.insert(key, (written, len, parsed.clone()))),
@@ -139,14 +129,8 @@ fn parse(bytes: &[u8], kind: Kind, iface: &str, written: SystemTime) -> Parsed {
 }
 
 fn list(dir: &Path, wanted: impl Fn(&str) -> bool, kind: Kind, files: &mut Vec<(PathBuf, Kind)>, out: &mut Vec<Found>) {
-    match std::fs::read_dir(dir) {
-        Ok(entries) => files.extend(
-            entries
-                .take(MAX_ENTRIES)
-                .filter_map(Result::ok)
-                .filter(|e| e.file_name().to_str().is_some_and(&wanted))
-                .map(|e| (e.path(), kind)),
-        ),
+    match sys::entries(dir, MAX_ENTRIES, wanted) {
+        Ok(paths) => files.extend(paths.into_iter().map(|p| (p, kind))),
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied => out.push(Found::Denied),
         Err(_) => {}
     }

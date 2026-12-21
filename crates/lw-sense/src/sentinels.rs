@@ -37,6 +37,14 @@ mod socket;
 #[cfg(not(target_os = "linux"))]
 #[path = "sentinels/socket_other.rs"]
 mod socket;
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "sentinels/sys_other.rs"]
+mod sys;
+#[cfg(all(test, target_os = "linux"))]
+mod sys_other;
 #[cfg(test)]
 mod tests;
 mod tunnel;
@@ -48,20 +56,17 @@ pub use socket::Socket;
 pub use tunnel::tunnels_up;
 // The one read of power and of the VPN state, for the host sample (task 0219).
 pub(crate) use power::supplies;
-pub(crate) use tunnel::{egress, state as vpn_state};
+pub(crate) use sys::{egress, text};
+pub(crate) use tunnel::state as vpn_state;
 
 /// A listener on the kernel's uevent group for the monitored `ifaces`.
 pub fn open(ifaces: &[String]) -> anyhow::Result<Listener<Socket>> {
     Ok(Listener::new(Socket::open()?, Path::new("/"), ifaces))
 }
 
-fn text(dir: &Path, file: &str) -> Option<String> {
-    std::fs::read_to_string(dir.join(file)).ok().map(|s| s.trim().to_string())
-}
-
 /// A sysfs switch: `0` is off, another number is on.
 fn flag(dir: &Path, file: &str) -> Option<bool> {
-    text(dir, file)?.parse::<u8>().ok().map(|v| v != 0)
+    sys::text(&dir.join(file))?.parse::<u8>().ok().map(|v| v != 0)
 }
 
 /// Which interfaces the kernel would use to reach the internet. None: it cannot tell.
@@ -82,7 +87,7 @@ pub struct Sentinels {
 impl Sentinels {
     /// `root` is `/` in use, a fake tree in tests.
     pub fn new(root: impl Into<PathBuf>, ifaces: Vec<String>) -> Self {
-        let egress = Box::new(tunnel::egress);
+        let egress = Box::new(egress);
         Self { root: root.into(), ifaces, egress, cpu_before: None, pcie_at: None, pcie_before: HashMap::new() }
     }
 

@@ -15,6 +15,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Semaphore;
 
+// The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
+#[cfg(target_os = "linux")]
+mod sys;
+#[cfg(not(target_os = "linux"))]
+#[path = "lan/sys_other.rs"]
+mod sys;
+
 /// Largest subnet we sweep: a /22 (1022 hosts). Bigger networks are not a flat or a house.
 pub const MIN_PREFIX: u8 = 22;
 /// Echoes in flight at once; keeps the sweep gentle on a weak Wi-Fi link.
@@ -124,7 +131,7 @@ pub async fn count(iface: &str, ip: Ipv4Addr, prefix: u8, exclude: &[Ipv4Addr], 
     }
     let ping_alive = sweep(iface, &targets, Duration::from_millis(800)).await;
     // ARP replies arrive within the echo timeout; read the table once the sweep is done.
-    let text = tokio::fs::read_to_string("/proc/net/arp").await.ok()?;
+    let text = sys::arp_table().await?;
     let mut all_exclude = Vec::with_capacity(exclude.len() + 1);
     all_exclude.push(ip);
     all_exclude.extend_from_slice(exclude);
