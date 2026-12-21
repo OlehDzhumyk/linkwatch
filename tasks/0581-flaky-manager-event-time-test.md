@@ -1,7 +1,7 @@
 ---
 id: 0581
 title: "Flaky test: a manager event at .000 milliseconds has no fraction in its time"
-status: review
+status: done
 priority: p2
 size: xs
 depends:
