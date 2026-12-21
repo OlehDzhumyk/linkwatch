@@ -8,6 +8,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 - **The scan record holds the load that an access point announces (task 0557):** a network of a scan record and of `/api/scan` has two new optional fields from the BSS Load element of 802.11: `bss_load_stations` (clients) and `bss_load_util_255` (channel utilisation, 255 is 100 %). An access point that sends no such element, or one of a wrong length, has no field, not 0. The Wi-Fi link card shows the two values for our own access point, and says when the adapter reports no noise floor (task 0561). Old sessions read as before. The evidence bundle keeps the two fields (task 0561).
 
+### Changed
+
+- **Docs: the CVE analyzer spec is revised (task 0282); no product change:** `docs/CVE-ANALYZER.md` answers the seven must findings of the second-family review, with checks against real NVD data. An unknown CVE never gives a green card, a request holds only fixed product words (and the model of a TP-Link Archer), and the advised version is checked against every CVE. The mockup shows the unknown, offline, old data and two-products cards.
+
 ### Fixed
 
 - **The shared-WAN rule of a speed test uses a stronger key than the gateway address (task 0544, review 0541 f1):** two routers with the same private default address (for example two at the vendor default) counted as one WAN, so a real outage of the other WAN in a speed test was own load. The strongest key that both paths have decides: the public address (STUN, class `public` only; a CGNAT or private address is no key), then the gateway MAC hash (link events of one run; a repeater can rewrite it), then the default gateway address. Limit: the gateway MAC hash is in a link event only after a change of the gateway neighbour, and STUN is off by default, so many sessions still use the gateway address.
