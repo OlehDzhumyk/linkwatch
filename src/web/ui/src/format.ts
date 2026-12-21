@@ -1,5 +1,6 @@
 // Formatting, labels and classification (pure functions, no DOM).
 
+import type { ChannelLoad } from "./api/ChannelLoad.js";
 import type { Envelope } from "./api/Envelope.js";
 import type { LinkState } from "./api/LinkState.js";
 import type { PathState } from "./api/PathState.js";
@@ -8,6 +9,7 @@ import type { ScanEntry } from "./api/ScanEntry.js";
 import type { Sighting } from "./api/Sighting.js";
 import type { StatusResponse } from "./api/StatusResponse.js";
 import type { Verdict } from "./api/Verdict.js";
+import type { WifiStation } from "./api/WifiStation.js";
 import { type MsgKey, getLang, t, tDyn } from "./i18n.js";
 import { isGuest } from "./state.js";
 
@@ -81,6 +83,18 @@ export function band(f: number | null | undefined): string {
   if (f < 3000) return "2.4 GHz";
   if (f < 5925) return "5 GHz";
   return "6 GHz";
+}
+
+/** The one rule for a value of one channel: it belongs to the link only when the station is
+ * associated and on that frequency. An unknown link frequency matches nothing. */
+export function onLinkFreq(freqMhz: number, w: WifiStation | null | undefined): boolean {
+  return w?.connected === true && w.freq_mhz === freqMhz;
+}
+
+/** The last survey load when it is of the channel of the link. After a roam the last one can be of
+ * the old channel until the next survey: it says nothing about the link now (tasks 0561, 0562). */
+export function linkLoad(cl: ChannelLoad | null | undefined, w: WifiStation | null | undefined): ChannelLoad | undefined {
+  return cl && onLinkFreq(cl.freq_mhz, w) ? cl : undefined;
 }
 
 export function sigPct(dbm: number | null | undefined): number {

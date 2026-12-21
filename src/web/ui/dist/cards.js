@@ -1,6 +1,6 @@
 // App bar (context chip, verdict, menu facts) and the per-interface path rows of the Now view.
 import { byId, cssVar, el, patch, prepareCanvas } from "./dom.js";
-import { band, fmtDur, fmtTimeShort, linkAddress, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
+import { band, fmtDur, fmtTimeShort, linkLoad, linkAddress, liveLabel, ms, secsSince, sigPct, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
 import { pointLabel } from "./points.js";
 import { isStale, state } from "./state.js";
@@ -213,8 +213,9 @@ function pathDetails(name, i, last) {
         kv(moreDl, t("now.internet_ok"), net.ok + " / " + net.of);
     if (i.wifi?.connected)
         wifiDetails(moreDl, i.wifi);
-    if (i.channel_load) {
-        const b = i.channel_load.busy_pct;
+    const load = linkLoad(i.channel_load, i.wifi);
+    if (load) {
+        const b = load.busy_pct;
         kv(moreDl, t("now.busy"), b.toFixed(1) + " %", busyTone(b) === "bad" ? "err" : "", "channel_busy");
     }
     if (i.ticks) {

@@ -7,7 +7,7 @@ import type { ScanEntry } from "./api/ScanEntry.js";
 import type { WifiStation } from "./api/WifiStation.js";
 import { fetchScan } from "./client.js";
 import { byId, el, patch } from "./dom.js";
-import { type BssMeta, type ClassifiedBss, band, classifyBss, fmtDur, freqToChannel, gatewayText, missingNow, sigPct, stateLabel } from "./format.js";
+import { type BssMeta, type ClassifiedBss, band, classifyBss, fmtDur, freqToChannel, gatewayText, linkLoad, missingNow, onLinkFreq, sigPct, stateLabel } from "./format.js";
 import { maskedMac } from "./mac.js";
 import { renderSite } from "./site.js";
 import { bssidCell, renderSpectrum } from "./spectrum.js";
@@ -142,17 +142,12 @@ export function renderScan(): void {
   patch(box, ...chunks);
 }
 
-/** The access point of the link in the last scan. A guest has no BSSID: the scan flag names it. */
-function ownBss(scan: ScanEntry | undefined, bssid: string | null | undefined): ScanBss | undefined {
-  const own = bssid?.toLowerCase();
+/** The access point of the link in the last scan. A guest has no BSSID: the scan flag names it, and
+ * after a roam the flag is on the old one until the next scan, so it must be on the link frequency. */
+function ownBss(scan: ScanEntry | undefined, w: WifiStation): ScanBss | undefined {
+  const own = w.bssid?.toLowerCase();
   return scan?.report.bss.find((b, i) =>
-    scan.sightings[i]?.in_last !== false && (own ? b.bssid.toLowerCase() === own : b.associated === true));
-}
-
-/** The last survey load when it is of the channel of the link. After a roam the last one can be of
- * the old channel until the next survey: it says nothing about the link now (task 0561). */
-function linkLoad(cl: ChannelLoad | null | undefined, w: WifiStation): ChannelLoad | undefined {
-  return cl && cl.freq_mhz === w.freq_mhz ? cl : undefined;
+    scan.sightings[i]?.in_last !== false && (own ? b.bssid.toLowerCase() === own : b.associated === true && onLinkFreq(b.freq_mhz, w)));
 }
 
 /** The announced utilisation (255 is 100 %) in percent; a value above 0 never reads as 0. */
@@ -211,7 +206,7 @@ export function renderWifiLink(): void {
               el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }),
               el("span", { text: sigText }))));
       }
-      airRows(dl, linkLoad(st.channel_load, w), ownBss(state.scan[name], w.bssid));
+      airRows(dl, linkLoad(st.channel_load, w), ownBss(state.scan[name], w));
       if (w.tx_bitrate_mbps !== undefined || w.rx_bitrate_mbps !== undefined) {
         kv(dl, t("now.bitrate"), (w.tx_bitrate_mbps !== undefined ? Math.round(w.tx_bitrate_mbps) : "–") + " / " + (w.rx_bitrate_mbps !== undefined ? Math.round(w.rx_bitrate_mbps) : "–") + " Mbit/s");
       }
