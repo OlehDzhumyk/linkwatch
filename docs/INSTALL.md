@@ -80,21 +80,17 @@ To build the package yourself (other CPU types, or local changes):
 
 ### Fedora, Rocky Linux and other rpm systems
 
-Releases after 1.1.1 have `.rpm` files for `x86_64` and `aarch64`. Older releases have none: build
-the package yourself (below) or use the `.tar.gz`.
+The releases have no `.rpm` file yet. Build the package from the source code:
 
-1. Find your CPU type: `uname -m`. It prints `x86_64` or `aarch64`.
-2. Set the version as above (`V=...`), then download the package and check it. The result must
-   show `OK`:
-   ```sh
-   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}.$(uname -m).rpm
-   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt
-   sha256sum -c --ignore-missing SHA256SUMS.txt
-   ```
+1. Install Rust and get the source code, as above.
+2. Install the packaging tool: `sudo dnf install rpm-build`.
+3. Build: `cargo build --release --locked`
+4. Make the package: `packaging/build-rpm.sh target/release/linkwatch`
+5. The package is in `target/rpm/linkwatch_<version>.<arch>.rpm`. `<arch>` is `x86_64` or
+   `aarch64`.
 
-To build it yourself, install `rpmbuild` (Fedora: `rpm-build`), build the binary as above, then run
-`packaging/build-rpm.sh target/release/linkwatch`. The package is in `target/rpm/`. A binary that
-`cargo build` makes without a `musl` target needs a C library as new as that of the build host.
+Such a binary needs a C library as new as that of the build host. Build on the computer that will
+run it, or on an older system.
 
 ## 3. Install
 
@@ -103,8 +99,8 @@ sudo dpkg -i linkwatch_<version>_<arch>.deb             # Debian, Ubuntu, Raspbe
 sudo dnf install ./linkwatch_<version>.<arch>.rpm       # Fedora, Rocky Linux
 ```
 
-Both packages do the same. They have the same files at the same paths. `dnf` says that the file
-has no signature: the packages are not signed, so check `SHA256SUMS.txt` (step 2). If `firewalld`
+Both packages do the same. They have the same files at the same paths. The `.rpm` has no
+signature, so `dnf` says that it skipped the signature check. If `firewalld`
 blocks port 8080, the web UI does not open from another device. To open the port, run
 `sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload`.
 
@@ -495,10 +491,9 @@ With an `.rpm` package:
   `/etc/linkwatch/linkwatch.toml.rpmsave`.
 - Remove everything except the data: after the removal, run `sudo rm -r /etc/linkwatch` and
   `sudo userdel linkwatch`. `rpm` has no purge.
-- Install again after a removal: the package installs the default configuration. The web token
-  stays, so the UI listens on the home network. Before you start the service, copy your
-  `.rpmsave` file back over `linkwatch.toml`, then run
-  `sudo chgrp linkwatch /etc/linkwatch/linkwatch.toml`.
+- Install again after a removal: the package puts your `.rpmsave` file back as `linkwatch.toml`
+  and writes the default file beside it as `.rpmnew`. It makes no new web token. So the UI listens
+  where your configuration says.
 
 ### Web token and listen address after an update
 

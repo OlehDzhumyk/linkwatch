@@ -20,7 +20,7 @@ Owner 2026-12-08: no Flatpak (a sandboxed user app cannot run a system service w
 
 ## Blocked
 
-Scripts, tests and INSTALL.md are done. The first box needs edits in owner-only files (`.github/workflows/ci.yml`, `release.yml`, `ci/Containerfile`).
+Scripts, tests and INSTALL.md are done. The first box needs edits in owner-only files (`.github/workflows/ci.yml`, `release.yml`, `ci/Containerfile`): owner-only diff, not applied (owner away). Until then no CI job builds the .rpm and no release publishes it.
 
 ## How to check
 

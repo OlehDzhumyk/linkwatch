@@ -3,7 +3,8 @@
 #   packaging/build-rpm.sh target/release/linkwatch [arch] [outdir]
 # arch is x86_64 or aarch64 (amd64 and arm64 mean the same); default: the host's.
 # The files are those of the .deb (stage.sh). The scriptlets are the maintainer scripts of the
-# .deb (packaging/deb/), after a few lines that turn the rpm argument into the dpkg arguments.
+# .deb (packaging/deb/), after a few lines that turn the rpm argument into the dpkg arguments
+# (packaging/rpm/post.sh also restores the config of an earlier removal; pre.sh prepares that).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${1:?path to linkwatch binary}
@@ -27,9 +28,10 @@ sh "$root/packaging/stage.sh" "$bin" "$work/stage"
 scriptlet() {
   { printf '%s\n' "$3"; sed '1{/^#!/d;}' "$root/packaging/deb/$2"; } > "$work/$1"
 }
-# rpm gives the count of installed versions after the step. %post: 1 is a first install, 2 is an
-# upgrade or a reinstall. %preun and %postun: 0 is a removal. rpm has no purge.
-scriptlet post postinst 'if [ "$1" -ge 2 ]; then set -- configure upgrade; else set -- configure ""; fi'
+# rpm gives the count of installed versions after the step. %preun and %postun: 0 is a removal.
+# rpm has no purge.
+cp "$root/packaging/rpm/pre.sh" "$work/pre"
+scriptlet post postinst "$(cat "$root/packaging/rpm/post.sh")"
 removal='if [ "$1" = 0 ]; then set -- remove; else set -- upgrade; fi'
 scriptlet preun prerm "$removal"
 scriptlet postun postrm "$removal"

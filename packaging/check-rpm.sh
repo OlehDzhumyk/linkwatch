@@ -38,11 +38,12 @@ fi
 mkdir "$work/root"
 rpm2cpio "$rpm_file" | (cd "$work/root" && cpio -idm --quiet)
 unit=$work/root/usr/lib/systemd/system/linkwatch.service
+query '%{PREIN}\n' > "$work/pre"
 query '%{POSTIN}\n' > "$work/post"
 query '%{PREUN}\n' > "$work/preun"
 query '%{POSTUN}\n' > "$work/postun"
 if [ -f "$unit" ]; then
-  if grep -n '/usr/local' "$unit" "$work/post" "$work/preun" "$work/postun"; then
+  if grep -n '/usr/local' "$unit" "$work/pre" "$work/post" "$work/preun" "$work/postun"; then
     bad "the unit or a scriptlet names /usr/local (the package installs under /usr)"
   fi
   grep -qx 'ExecStart=/usr/bin/linkwatch --config /etc/linkwatch/linkwatch.toml run' "$unit" \

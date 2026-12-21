@@ -24,6 +24,8 @@ serves a web UI and writes incident reports. PolyForm Shield 1.0.0 license.
 %install
 cp -a "%{lw_stage}/." "%{buildroot}/"
 
+%pre -f %{lw_scripts}/pre
+
 %post -f %{lw_scripts}/post
 
 %preun -f %{lw_scripts}/preun
