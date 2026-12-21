@@ -108,7 +108,9 @@ pub(crate) fn unlink_day(files: &[PathBuf]) -> u64 {
         match fs::remove_file(p) {
             Ok(()) => freed += n,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => tracing::warn!(path = %p.display(), error = %e, "retention: cannot delete day file"),
+            Err(e) => {
+                tracing::warn!(path = %crate::session_id::journal_path(p), error = %crate::session_id::journal_error(p, &e), "retention: cannot delete day file")
+            }
         }
     }
     if let Some(dir) = files.first().and_then(|p| p.parent()) {

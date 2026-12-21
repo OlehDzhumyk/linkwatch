@@ -10,6 +10,7 @@ use super::disk::DiskMode;
 use super::queued::{Queued, Stamp, stamp};
 use super::recover::{self, Heartbeat};
 use super::retention::Runner;
+use super::session_id::{journal_error, journal_path};
 use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, stream_file_name, write_atomic};
 use crate::model::Storage;
 use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream};
@@ -314,8 +315,8 @@ impl Writer {
     fn schedule_retry(&mut self, stream: Stream, e: &io::Error, path: &Path) {
         let delay = self.retry.get(&stream).map_or(BACKOFF_MIN, |r| (r.delay * 2).min(BACKOFF_MAX));
         tracing::warn!(
-            path = %path.display(),
-            error = %e,
+            path = %journal_path(path),
+            error = %journal_error(path, e),
             retry_in_s = delay.as_secs(),
             "store: write failed, will reopen"
         );
@@ -464,8 +465,11 @@ fn open_append(path: &Path) -> io::Result<File> {
     if path.exists() {
         let rep = recover::repair_tail(path)?;
         if rep.truncated_bytes > 0 {
-            tracing::warn!(path = %path.display(), bytes = rep.truncated_bytes, "store: truncated partial tail");
+            tracing::warn!(path = %journal_path(path), bytes = rep.truncated_bytes, "store: truncated partial tail");
         }
     }
     OpenOptions::new().create(true).append(true).open(path)
 }
+
+#[cfg(test)]
+mod log_tests;

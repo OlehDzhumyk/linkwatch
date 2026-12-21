@@ -7,6 +7,7 @@
 //! and between processes, and the kernel releases it when its process dies.
 
 use crate::limits::CLAIM_POLL;
+use crate::session_id::{journal_error, journal_path};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -59,12 +60,12 @@ pub(crate) fn compress_claimed(src: &Path, compress: &dyn Fn(&Path) -> io::Resul
     let _claim = match claim(src) {
         Ok(Some(c)) => c,
         Ok(None) => {
-            tracing::info!(path = %src.display(), "store: the file is in use (writer or an earlier compression), not compressed now");
+            tracing::info!(path = %journal_path(src), "store: the file is in use (writer or an earlier compression), not compressed now");
             return;
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => return, // an earlier one finished
         Err(e) => {
-            tracing::warn!(path = %src.display(), error = %e, "store: cannot lock day file, keeping original");
+            tracing::warn!(path = %journal_path(src), error = %journal_error(src, &e), "store: cannot lock day file, keeping original");
             return;
         }
     };
@@ -73,8 +74,8 @@ pub(crate) fn compress_claimed(src: &Path, compress: &dyn Fn(&Path) -> io::Resul
         return;
     }
     match compress(src) {
-        Ok(gz) => tracing::info!(path = %gz.display(), "store: compressed day file"),
-        Err(e) => tracing::warn!(path = %src.display(), error = %e, "store: compression failed, keeping original"),
+        Ok(gz) => tracing::info!(path = %journal_path(&gz), "store: compressed day file"),
+        Err(e) => tracing::warn!(path = %journal_path(src), error = %journal_error(src, &e), "store: compression failed, keeping original"),
     }
 }
 

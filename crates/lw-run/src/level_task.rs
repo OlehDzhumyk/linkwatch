@@ -165,7 +165,7 @@ impl LevelTask {
         // Delete only the file that was read: a new request written since then stays (r1 f6).
         if step.delete && self.stamp == Some(stamp_of(&path)) {
             if let Err(e) = remove_runtime(&io.data_dir) {
-                warn!("cannot delete {}: {e}", path.display());
+                warn!("cannot delete {}: {}", store::session_id::journal_path(&path), store::session_id::journal_error(&path, &e));
             }
             (self.text, self.stamp) = (None, None);
         }
