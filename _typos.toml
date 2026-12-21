@@ -12,6 +12,10 @@ extend-exclude = [
   "reviews/2026-12-10-0261-claude-opus-5-5-r1.md",
 ]
 
+[default]
+# A commit hash in a review file head: its hex part "afe" reads as a typo of "safe" (task 0552).
+extend-ignore-re = ["7099afe7"]
+
 [default.extend-identifiers]
 # "UPnP" splits into the words "U", "Pn", "P".
 UPnP = "UPnP"
