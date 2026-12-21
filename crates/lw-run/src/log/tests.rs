@@ -211,7 +211,7 @@ async fn the_task_stopped_line_has_the_session_time_stamp_and_no_point() {
 fn an_interface_that_goes_away_and_returns_logs_its_state_again() {
     use super::limits::REPEAT_IDLE;
     use super::repeats::{Repeats, Step};
-    let t0 = std::time::Instant::now();
+    let t0 = std::time::Duration::ZERO;
     let later = t0 + REPEAT_IDLE + std::time::Duration::from_secs(1);
     let mut r = Repeats::default();
     assert_eq!(r.step_failed_at("x", "usb0", t0), Step::First);

@@ -2,7 +2,7 @@
 
 use super::limits::{REPEAT_COUNT_EVERY, REPEAT_IDLE};
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tracing::{info, warn};
 
 /// What the rule says about one poll.
@@ -20,22 +20,31 @@ pub(crate) enum Step {
 /// The failed polls of one (what, path) and the time of its last poll.
 struct Entry {
     failed: u64,
-    last_poll: Instant,
+    /// Time of the last poll since the start of the [`Repeats`].
+    last_poll: Duration,
 }
 
 /// The failing polls, by what (`"station read"`) and path. An entry that nobody polled for
 /// [`REPEAT_IDLE`] is dropped: its interface went away, and a return starts a new run of failures.
-#[derive(Default)]
-pub(crate) struct Repeats(HashMap<(&'static str, String), Entry>);
+pub(crate) struct Repeats {
+    started: Instant,
+    entries: HashMap<(&'static str, String), Entry>,
+}
+
+impl Default for Repeats {
+    fn default() -> Self {
+        Self { started: Instant::now(), entries: HashMap::new() }
+    }
+}
 
 impl Repeats {
     pub(crate) fn step_failed(&mut self, what: &'static str, iface: &str) -> Step {
-        self.step_failed_at(what, iface, Instant::now())
+        self.step_failed_at(what, iface, self.started.elapsed())
     }
 
-    pub(crate) fn step_failed_at(&mut self, what: &'static str, iface: &str, now: Instant) -> Step {
-        let e = self.0.entry((what, iface.to_string())).or_insert(Entry { failed: 0, last_poll: now });
-        if now.duration_since(e.last_poll) > REPEAT_IDLE {
+    pub(crate) fn step_failed_at(&mut self, what: &'static str, iface: &str, now: Duration) -> Step {
+        let e = self.entries.entry((what, iface.to_string())).or_insert(Entry { failed: 0, last_poll: now });
+        if now.saturating_sub(e.last_poll) > REPEAT_IDLE {
             e.failed = 0;
         }
         e.last_poll = now;
@@ -48,12 +57,12 @@ impl Repeats {
     }
 
     pub(crate) fn step_ok(&mut self, what: &'static str, iface: &str) -> Step {
-        self.step_ok_at(what, iface, Instant::now())
+        self.step_ok_at(what, iface, self.started.elapsed())
     }
 
-    pub(crate) fn step_ok_at(&mut self, what: &'static str, iface: &str, now: Instant) -> Step {
-        match self.0.remove(&(what, iface.to_string())) {
-            Some(e) if now.duration_since(e.last_poll) <= REPEAT_IDLE => Step::Recovered(e.failed),
+    pub(crate) fn step_ok_at(&mut self, what: &'static str, iface: &str, now: Duration) -> Step {
+        match self.entries.remove(&(what, iface.to_string())) {
+            Some(e) if now.saturating_sub(e.last_poll) <= REPEAT_IDLE => Step::Recovered(e.failed),
             _ => Step::Quiet,
         }
     }
