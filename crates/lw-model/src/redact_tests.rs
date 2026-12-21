@@ -206,6 +206,40 @@ const IPV6: &[Row] = &[
     ("dns 2001:db8:1:2:3:4:5:6:53 slow", [SAME, "dns 2001:db8:1::10:53 slow", "dns <private address>:53 slow", "dns [hidden]:53 slow"]),
 ];
 
+/// Task 0553: an IPv6 form inside a word is code when it has the form of a path (`core::cell` holds
+/// `e::ce`) and no network gives out its first group. The other rows are full addresses that touch
+/// a word, a zone, a port, a range or a prefix: they were masked before and stay masked.
+const CODE_OR_V6: &[Row] = &[
+    ("core::cell::BorrowError", [SAME, SAME, SAME, SAME]),
+    ("std::fs::File sha2::core base64::decode cafe::open", [SAME, SAME, SAME, SAME]),
+    ("<T>::default() at lw_core::decide.", [SAME, SAME, SAME, SAME]),
+    ("serde::de::Error", [SAME, SAME, SAME, SAME]),
+    // The first group is glued to a hex word: its tail was masked and stays masked.
+    ("node2001:db8::abz", [SAME, "node2001:2001:db8:1::10z", "node2001:<private address>z", "node2001:[hidden]z"]),
+    ("nodefe80::ab::cell", [SAME, "nodefe80::2001:db8:1::10ll", "nodefe80::<private address>ll", "nodefe80::[hidden]ll"]),
+    ("core::fe80::1 up", [SAME, "core::2001:db8::10 up", "core::<private address> up", "core::[hidden] up"]),
+    ("xa::b10.0.0.1", [SAME, "x2001:db8:1::10.0.0.1", "x<private address>.0.0.1", "x[hidden].0.0.1"]),
+    ("ip 2001:db8::1 end", [SAME, "ip 2001:db8:1::10 end", "ip <private address> end", "ip [hidden] end"]),
+    ("[2001:db8::1]:80", [SAME, "[2001:db8:1::10]:80", "[<private address>]:80", "[[hidden]]:80"]),
+    ("id:2001:db8::1", [SAME, "i2001:db8:1::10", "i<private address>", "i[hidden]"]),
+    ("addr2001:db8::1", [SAME, "addr2001:db8:1::10", "addr<private address>", "addr[hidden]"]),
+    ("2001:db8::1x", [SAME, "2001:db8:1::10x", "<private address>x", "[hidden]x"]),
+    (
+        "gwfe80::ax gwfdab::cd",
+        [SAME, "gw2001:db8::10x gw2001:db8::10", "gw<private address>x gw<private address>", "gw[hidden]x gw[hidden]"],
+    ),
+    ("::1", [SAME, SAME, "<private address>", "[hidden]"]),
+    ("::1x", [SAME, "::1x", "<private address>x", "[hidden]x"]),
+    ("fe80::1%wlan0", [SAME, "2001:db8::10", "<private address>", "[hidden]%wlan0"]),
+    ("fe80::1-fe80::9", [SAME, "2001:db8::10-2001:db8::10", "<private address>-<private address>", "[hidden]-[hidden]"]),
+    // Two path names of hex digits only cannot be told from an address: masked (privacy first).
+    ("a::b", [SAME, "2001:db8:1::10", "<private address>", "[hidden]"]),
+    (
+        "xab::cd/64 xab::cd%eth0",
+        [SAME, "x2001:db8:1::/64 x2001:db8:1::10", "x<private address>/64 x<private address>", "x[hidden]/64 x[hidden]%eth0"],
+    ),
+];
+
 /// SSIDs in every form: a JSON key, `key=value`, a word and a value, quoted (escaped quotes
 /// counted, 0491 r1 f1 and r2 f2), HTML quotes, a quote that never ends.
 const SSIDS: &[Row] = &[
@@ -391,7 +425,7 @@ const IFACES: &[Row] = &[
 fn each_audience_reads_each_form_as_its_table_row_says() {
     let mut failed = Vec::new();
     let mut cases = 0;
-    for (text, shown) in [MACS, IPV4, IPV6, SSIDS, IFACES].concat() {
+    for (text, shown) in [MACS, IPV4, IPV6, CODE_OR_V6, SSIDS, IFACES].concat() {
         for (to, want) in AUDIENCES.iter().zip(shown) {
             let want = if want == SAME { text } else { want };
             let got = mask_text(text, *to);
