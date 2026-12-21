@@ -1,5 +1,6 @@
 // Task 0557: the Wi-Fi link card shows the load that our own access point announces, and says that
-// the adapter gives no noise floor. An absent value is not shown as 0.
+// the adapter gives no noise floor. An absent value is not shown as 0. Task 0561: a survey of another
+// channel than the one of the link (before or after a roam) is not shown.
 
 // A cycle with views.mjs: `liveStatus` is a function declaration, bound before any check runs.
 import { liveStatus } from "./views.mjs";
@@ -17,21 +18,36 @@ function bss(bssid, load, over = {}) {
 }
 
 const AP = { en: "Access point reports", uk: "Дані точки доступу" };
-const NO_NOISE = { en: "not available from this adapter", uk: "цей адаптер його не повідомляє" };
-const said = (n, p) => ({ en: `clients: ${n} · channel busy: ${p}%`, uk: `клієнтів: ${n} · канал зайнятий на ${p}%` });
+const NO_NOISE = { en: "not reported by the adapter", uk: "адаптер його не повідомив" };
+const NOISE = { en: "Noise floor", uk: "Рівень шуму" };
+const BUSY = { en: "Channel busy", uk: "Зайнятість каналу" };
+const same = (text) => ({ en: text, uk: text });
+const said = (n, p) => ({ en: `clients: ${n} · channel load it announces: ${p}%`, uk: `клієнтів: ${n} · завантаження каналу за її даними: ${p}%` });
+const LOAD_24 = { ...LOAD, freq_mhz: 2437, busy_pct: 60, noise_dbm: -88 };
 
-/** [case, BSSID of the link, networks, sightings, channel load, texts shown, texts not shown]. */
+/** [case, BSSID of the link, networks, sightings, channel load, texts shown, texts not shown,
+ * frequency of the link (5180 when left out, null: the link has none)]. */
 const CASES = [
   ["our access point announces its load", OWN, [bss(NEAR, [40, 255]), bss(OWN.toUpperCase(), [12, 51])], [HERE, HERE], LOAD, [AP, said(12, 20), NO_NOISE], []],
   ["zero is a value", OWN, [bss(OWN, [0, 0])], [HERE], LOAD, [said(0, 0)], []],
   ["the largest utilisation", OWN, [bss(OWN, [1, 255])], [HERE], LOAD, [said(1, 100)], []],
+  ["the smallest utilisation is not 0", OWN, [bss(OWN, [1, 1])], [HERE], LOAD, [said(1, "<1")], [said(1, 0)]],
   ["only a neighbour announces", OWN, [bss(NEAR, [40, 255]), bss(OWN, null)], [HERE, HERE], LOAD, [], [AP]],
   ["our access point is not in the last scan", OWN, [bss(OWN, [12, 51])], [GONE], LOAD, [], [AP]],
   ["after a roam the old access point is not ours", OWN, [bss(NEAR, [40, 255], { associated: true }), bss(OWN, [12, 51])], [HERE, HERE], LOAD, [said(12, 20)], [said(40, 100)]],
   ["a guest has no BSSID", undefined, [bss("", [40, 255]), bss("", [12, 51], { associated: true })], [HERE, HERE], LOAD, [said(12, 20)], []],
   ["no scan yet", OWN, null, [], LOAD, [NO_NOISE], [AP]],
   ["the driver gives a noise floor", OWN, null, [], { ...LOAD, noise_dbm: -92 }, [{ en: "-92 dBm", uk: "-92 dBm" }], [NO_NOISE]],
-  ["no survey yet: nothing is said about noise", OWN, null, [], null, [], [NO_NOISE]],
+  ["no survey yet: nothing is said about noise", OWN, null, [], null, [], [NOISE, BUSY]],
+  ["zero in a survey is a value", OWN, null, [], { ...LOAD, busy_pct: 0, noise_dbm: 0 }, [same("0 dBm"), same("0.0%")], [NO_NOISE]],
+  // One run, in time order: 5 GHz, a roam to 2.4 GHz and back; one survey between has no noise.
+  ["5 GHz with noise", OWN, null, [], { ...LOAD, noise_dbm: -92 }, [NOISE, same("-92 dBm"), BUSY, same("20.0%")], []],
+  ["roam to 2.4 GHz, the survey is of 5 GHz", OWN, null, [], { ...LOAD, noise_dbm: -92 }, [], [NOISE, BUSY, same("-92 dBm"), same("20.0%")], 2437],
+  ["the first survey of 2.4 GHz", OWN, null, [], LOAD_24, [same("-88 dBm"), same("60.0%")], [NO_NOISE], 2437],
+  ["back to 5 GHz, the survey is of 2.4 GHz", OWN, null, [], LOAD_24, [], [NOISE, BUSY, same("-88 dBm")]],
+  ["a survey of 5 GHz without noise", OWN, null, [], LOAD, [NOISE, NO_NOISE, same("20.0%")], [same("-92 dBm"), same("-88 dBm")]],
+  ["the next survey of 5 GHz has noise again", OWN, null, [], { ...LOAD, noise_dbm: -91 }, [same("-91 dBm")], [NO_NOISE]],
+  ["a link with no frequency: the survey cannot be matched", OWN, null, [], LOAD, [], [NOISE, BUSY], null],
 ];
 
 /** Runs the checks on the card in both languages; `fail(msg)` counts a failure. */
@@ -39,8 +55,8 @@ export async function checkWifiLink(ui, fail) {
   const wifi = await ui.dist("wifi");
   for (const lang of ["en", "uk"]) {
     ui.i18n.setLang(lang);
-    for (const [what, bssid, nets, sightings, load, shown, hidden] of CASES) {
-      const st = { name: "wlo1", role: "wifi", state: "ok", last: null, wifi: { iface: "wlo1", connected: true, bssid }, channel_load: load };
+    for (const [what, bssid, nets, sightings, load, shown, hidden, freq = 5180] of CASES) {
+      const st = { name: "wlo1", role: "wifi", state: "ok", last: null, wifi: { iface: "wlo1", connected: true, bssid, ...(freq ? { freq_mhz: freq } : {}) }, channel_load: load };
       ui.state.status = liveStatus({ ifaces: { wlo1: st } });
       ui.state.scan = nets ? { wlo1: { report: { iface: "wlo1", bss: nets, fresh: true }, sightings } } : {};
       wifi.renderWifiLink();

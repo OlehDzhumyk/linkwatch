@@ -1,11 +1,11 @@
 ---
 id: 0561
 title: Wi-Fi card: no stale channel values; BSS Load in the evidence bundle
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0557
-branch:
+branch: t3/task-0561
 ---
 
 ## Why
