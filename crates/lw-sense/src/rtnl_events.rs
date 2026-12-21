@@ -23,8 +23,14 @@ use budget::Budget;
 use tracker::Tracker;
 
 mod budget;
+#[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "some constants are only for the Linux socket"))]
 mod limits;
+#[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "some constants are only for the Linux socket"))]
 mod parse;
+#[cfg(target_os = "linux")]
+mod socket;
+#[cfg(not(target_os = "linux"))]
+#[path = "rtnl_events/socket_other.rs"]
 mod socket;
 #[cfg(test)]
 mod tests;

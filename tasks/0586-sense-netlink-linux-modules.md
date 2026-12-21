@@ -1,11 +1,11 @@
 ---
 id: 0586
 title: Platform seam: the netlink sockets of lw-sense in Linux modules
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0583
-branch:
+branch: t3/task-0586
 ---
 
 ## Why

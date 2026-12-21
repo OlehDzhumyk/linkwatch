@@ -16,7 +16,6 @@ chrono = { workspace = true }
 libc = "0.2.191"
 lw-clock = { workspace = true }
 lw-model = { workspace = true }
-netlink-sys = "0.8.8"
 # The systemd journal reader (task 0423): pure Rust, MIT. No mmap (a file cut while it is read
 # cannot stop the process); LZ4, ZSTD and XZ data objects.
 sdjournal = { version = "0.1.24", default-features = false, features = ["lz4", "zstd", "xz"] }
@@ -31,6 +30,10 @@ uuid = { version = "1.29.3", features = ["v4"] }
 zbus = { version = "6.6.0", default-features = false, features = ["tokio"] }
 futures = { workspace = true }
 serde = { workspace = true }
+
+# Does not compile on macOS (task 0586). Only the Linux `socket.rs` files use it.
+[target.'cfg(target_os = "linux")'.dependencies]
+netlink-sys = "0.8.8"
 
 [dev-dependencies]
 # Task 0423: the tests write small journal files (keyed hash, ZSTD data objects). Both crates are
