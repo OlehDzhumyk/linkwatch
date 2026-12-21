@@ -1,7 +1,7 @@
 ---
 id: 0190
 title: T1: tools/*.py under basedpyright strict and ruff (wide set), in the gates job and scripts/ci.sh (owner rule, strict modes)
-status: blocked
+status: dropped
 priority: p2
 size: m
 depends: 0188
@@ -34,3 +34,7 @@ Model: Sonnet. Kind: tools and CI. Owner exception to the freeze.
 
 `TARGET_VOLUME=lw-target-0190 scripts/ci.sh --docker`.
 Files you own: `tools/*.py`, `tools/*-baseline.json`, `pyproject.toml`, `scripts/ci.sh`, `scripts/install-ci-tools.sh`, `.github/workflows/*.yml` (the gates job only), `docs/process/rules-map.md`, `tasks/0190-*.md`.
+
+## Dropped
+
+Tooling that ak replaces (owner yes, 2026-12-21).

@@ -1,7 +1,7 @@
 ---
 id: 0485
 title: "After 1.0: one ARMv6 build check (Raspberry Pi Zero W)"
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0133

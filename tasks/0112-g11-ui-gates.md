@@ -1,7 +1,7 @@
 ---
 id: 0112
 title: G11: UI gates (Biome, knip, dist size budget)
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 
@@ -21,3 +21,7 @@ The web UI has no lint, no dead-code check and no size limit.
 ## How to check
 
 From the repo root: `npm ci --ignore-scripts && npm run check && npm run build`; the new gates pass.
+
+## Dropped
+
+Tooling that ak replaces (owner yes, 2026-12-21).

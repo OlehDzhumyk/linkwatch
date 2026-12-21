@@ -1,7 +1,7 @@
 ---
 id: 0296
 title: "One SessionRow builder and one primary-path rule for compare and the support pack"
-status: todo
+status: dropped
 priority: p2
 size: s
 depends: 0281
@@ -22,3 +22,7 @@ Opus review 7 (2026-12-06, range 640fa34..551be19), architecture should-fix 4, 6
 ## How to check
 
 `TARGET_VOLUME=lw-target-0296 sh scripts/verify-changed.sh`, then full CI.
+
+## Dropped
+
+Merged into 0295 (owner yes, 2026-12-21).

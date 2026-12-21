@@ -1,7 +1,7 @@
 ---
 id: 0407
 title: After 1.0: macOS minimal observer (link, ICMP, DNS, TCP, CoreWLAN Wi-Fi, launchd)
-status: todo
+status: blocked
 priority: p3
 size: l
 depends: 0404, 0405

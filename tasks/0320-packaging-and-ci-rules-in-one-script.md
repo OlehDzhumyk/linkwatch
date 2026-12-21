@@ -1,7 +1,7 @@
 ---
 id: 0320
 title: "Subtraction: one deb version rule, one core-tree gate script, no lacks_link wrapper"
-status: blocked
+status: dropped
 priority: p2
 size: xs
 depends:
@@ -34,3 +34,6 @@ Architecture review of the 0300 range (2026-12-06, subtraction).
   weaker; Sonnet gate review: approve) is on branch `t3/task-0320`. `ak merge` stops a changed
   ci.yml or ci.sh: only the owner may allow it (HANDOFF "Needs owner"). compare.rs baseline was already 527 (its real size).
 
+## Dropped
+
+Tooling that ak replaces (owner yes, 2026-12-21).

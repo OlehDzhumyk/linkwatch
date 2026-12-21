@@ -1,7 +1,7 @@
 ---
 id: 0404
 title: After 1.0: platform seam: lw-sense behind traits, macOS and Windows compile check in CI
-status: todo
+status: blocked
 priority: p3
 size: m
 depends:

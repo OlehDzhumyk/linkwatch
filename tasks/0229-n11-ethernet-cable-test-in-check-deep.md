@@ -1,7 +1,7 @@
 ---
 id: 0229
 title: N11: Ethernet cable test (pair status and fault distance) in `check --deep --cable`
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 0221, 0133
@@ -57,3 +57,7 @@ electrician for the wall cable (H9).
 
 `TARGET_VOLUME=lw-target-0229 scripts/ci.sh --docker`.
 Files you own: `crates/lw-sense/src/ethtool/cable.rs`, `crates/lw-sense/src/ethtool/mod.rs`, `crates/lw-check/src/{deep,lib}.rs`, `src/main.rs`, `src/cli/**`, `docs/{FEATURES,HOST-ISOLATION-SCENARIOS}.md`, `CHANGELOG.md`, `tasks/0229-*.md`.
+
+## Dropped
+
+Merged into 0221 (owner yes, 2026-12-21).

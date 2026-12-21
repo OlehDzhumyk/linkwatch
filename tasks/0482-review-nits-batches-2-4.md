@@ -1,7 +1,7 @@
 ---
 id: 0482
 title: "Review nits of batches 2 and 4 (UI words, styles, tests that check too little)"
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -47,3 +47,7 @@ Part A done on t3/w89-batch5: 0152 r4 f2 (self-test row), 0480 r1 f2 (fix and ro
 ## How to check
 
 `ak check fast`; UI check and build; full CI.
+
+## Dropped
+
+Merged into 0516 (owner yes, 2026-12-21).

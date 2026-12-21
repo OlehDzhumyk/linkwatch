@@ -1,7 +1,7 @@
 ---
 id: 0410
 title: After 1.0: macOS package, signing and notarization
-status: todo
+status: blocked
 priority: p3
 size: m
 depends: 0407

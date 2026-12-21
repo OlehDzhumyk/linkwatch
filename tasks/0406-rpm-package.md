@@ -1,7 +1,7 @@
 ---
 id: 0406
 title: .rpm package next to .deb and .tar.gz (instead of Flatpak)
-status: todo
+status: blocked
 priority: p3
 size: s
 depends:

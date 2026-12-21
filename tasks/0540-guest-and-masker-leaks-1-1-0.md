@@ -1,7 +1,7 @@
 ---
 id: 0540
 title: Guest view and masker leaks found by the neon B review of 1.1.0
-status: doing
+status: done
 priority: p1
 size: m
 depends:

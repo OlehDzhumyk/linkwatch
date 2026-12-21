@@ -1,7 +1,7 @@
 ---
 id: 0180
 title: L20: IspHopChanged as a typed event, not a free-text note prefix (review 2)
-status: blocked
+status: dropped
 priority: p3
 size: m
 depends: 0179
@@ -26,3 +26,7 @@ the owner's yes (HANDOFF "Needs owner"). Status `blocked` until then. Model: Opu
 ## How to check
 
 `TARGET_VOLUME=lw-target-0180 scripts/ci.sh --docker` passes.
+
+## Dropped
+
+Code change with no user effect (owner yes, 2026-12-21).

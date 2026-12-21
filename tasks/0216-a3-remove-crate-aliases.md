@@ -1,7 +1,7 @@
 ---
 id: 0216
 title: A3: remove the `use lw_x as x` crate aliases left by the move (mechanical rename)
-status: todo
+status: dropped
 priority: p3
 size: m
 depends: 0208, 0209, 0211
@@ -25,3 +25,7 @@ Model: Sonnet. Kind: mechanical refactor; no behaviour or golden change.
 
 `TARGET_VOLUME=lw-target-0216 scripts/ci.sh --docker`.
 Files you own: `crates/**`, `src/**`, `tasks/0216-*.md`.
+
+## Dropped
+
+Code change with no user effect (owner yes, 2026-12-21).

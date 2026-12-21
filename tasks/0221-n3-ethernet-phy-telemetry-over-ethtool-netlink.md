@@ -1,6 +1,6 @@
 ---
 id: 0221
-title: N3: Ethernet PHY telemetry (error counters, speed and duplex, flaps, downshift, EEE) over sysfs and ethtool netlink
+title: Ethernet diagnostics: PHY telemetry and cable test
 status: todo
 priority: p2
 size: m
@@ -79,6 +79,8 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
 - [ ] Cause `nic_errors`, trust reasons and `f_nic_downshift` with named limits; rows for scenarios 1, 3, 4 pass; scenario 1 fails on master.
 - [ ] `check` reads through the same code; its existing tests pass.
 - [ ] Every surface: headline cause, Markdown, support pack EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a and §9 rows 14 and 19 updated; HOST-ISOLATION H9, H20 updated; CHANGELOG.
+
+- [ ] The open items of task 0229 (cable test in `check --deep --cable`).
 
 ## How to check
 

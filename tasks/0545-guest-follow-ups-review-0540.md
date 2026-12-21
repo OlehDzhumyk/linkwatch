@@ -1,7 +1,7 @@
 ---
 id: 0545
 title: Guest view follow-ups from review 0540: SSID quote tail, masker cost, route table, hidden label
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0540
@@ -24,7 +24,8 @@ Review 0540 r1 (`reviews/2026-12-20-0540-claude-opus-5-5-r1.md`). f1 must be fix
   Evidence: a scratch UI check (card and link event, EN and UK, owner copy kept) red before af6b44e2, green after; not committed: `src/web/ui/test/` is not in the owned files (report-0545). Limit: `wifi.ts:197` and `topology.ts:225` still show the gateway `0.0.0.0` to a guest.
 - [x] A support pack that copies an old bundle aliases the raw `wlx` keys (`crates/lw-support-report/src/evidence.rs:156`).
   Evidence: red on base: `evidence::tests::an_admin_pack_copies_an_old_bundle_with_aliases`; green at 03c0b1f5.
-- [ ] The three IPv6 test inputs in `redact_tests.rs` use `2001:db8::/32`.
+- [x] The three IPv6 test inputs in `redact_tests.rs` use `2001:db8::/32`.
+      Not done; dropped 2026-12-21 as a test-only nit (home-range rows need home-range addresses).
   Not done as written: 2001:db8::/32 is never global, so the owned-prefix push test could not fail with it. Two inputs moved to 3fff::/20 (RFC 9637, global here); the third (`2a00:2001:...`) stays: no documentation range has a global tail (03c0b1f5).
 - [x] Owned files: `crates/lw-model/src/redact_ssid.rs`, `crates/lw-model/src/redact_ip.rs`, `crates/lw-model/src/redact_tests.rs`, `crates/lw-web/src/api/tests/guest_routes.rs`, `crates/lw-support-report/src/evidence.rs`, `src/web/ui/src/cards.ts`, `src/web/ui/src/format.ts`, `src/web/ui/src/locale_en.ts`, `src/web/ui/src/locale_uk.ts`, `src/web/ui/dist/**`, `CHANGELOG.md`
 

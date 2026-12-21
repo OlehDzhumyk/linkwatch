@@ -1,7 +1,7 @@
 ---
 id: 0403
 title: Arch review 14 small follow-ups (docs rows, one not-ranked string, drop blinds, OnTimePath test)
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 
@@ -47,3 +47,7 @@ start_check/tests.rs).
 ## How to check
 
 `ak check fast`; full CI; UI check and build.
+
+## Dropped
+
+Merged into 0516 (owner yes, 2026-12-21).

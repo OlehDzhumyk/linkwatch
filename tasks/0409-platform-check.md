@@ -1,7 +1,7 @@
 ---
 id: 0409
 title: After 1.0: linkwatch check on macOS and Windows
-status: todo
+status: blocked
 priority: p3
 size: m
 depends: 0407, 0408

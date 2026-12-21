@@ -1,6 +1,6 @@
 ---
 id: 0537
-title: Release 1.1.0 review follow-ups: D-Bus sender, push note parsing, UI words for new kinds
+title: UI and release follow-ups of 1.1.0
 status: todo
 priority: p2
 size: m
@@ -26,6 +26,8 @@ Release reviews of v1.0.0..40f17ba1 (2026-12-16, Opus: quality and architecture)
 - [ ] neon C f1 (CONFIRMED, for 1.1.1): `MAY_BE_ABSENT` in `crates/lw-run/src/session_choice.rs` lacks `/targets/stun` (equals `[]`): an upgrade from 1.0.0 with a default config splits the running session. A test: the 1.0.0 stored config and the 1.1.0 default config are `same_measurement`.
 - [ ] neon C f2 (CONFIRMED): `compress_settled` in `crates/lw-store/src/writer/clock_step.rs:54` checks `is_step(l.day, today)` one way only: a future-day file closed plain by `end_clock_step` is never compressed during the run.
 - [ ] neon C f3 (CONFIRMED): downgrade to 1.0.0 maps the 5 new `HostAlertKind` values to `Other`, which 1.0.0 counts as canary failure (`daily_canary.rs`, `evidence/marks.rs`). Add this to the downgrade note of the changelog.
+
+- [ ] The open items of task 0538 (web UI follow-ups).
 
 ## How to check
 

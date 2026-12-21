@@ -1,7 +1,7 @@
 ---
 id: 0549
 title: Support pack says unknown NTP state, not "not synchronised"
-status: todo
+status: dropped
 priority: p2
 size: s
 depends: 0544
@@ -23,3 +23,7 @@ Review 0544 r2 f1. The support pack treats an unknown clock (`clock_synced: None
 ## How to check
 
 Full CI on the CI host. Golden: explain each entry.
+
+## Dropped
+
+Merged into 0548 (owner yes, 2026-12-21).

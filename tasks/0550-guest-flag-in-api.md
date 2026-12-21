@@ -1,7 +1,7 @@
 ---
 id: 0550
 title: A guest flag in the status API; the UI hides the gateway for a guest
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0547

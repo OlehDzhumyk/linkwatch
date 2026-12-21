@@ -1,7 +1,7 @@
 ---
 id: 0538
 title: Web UI follow-ups from the 1.1.0 second-family review (neon U)
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -25,3 +25,7 @@ Passed: CSP sinks, API bindings of all new fields, guest hiding, contrast, EN/UK
 ## How to check
 
 `npm ci --ignore-scripts && npm run check && npm run build` from the repo root; commit `dist`. Full CI on the CI host.
+
+## Dropped
+
+Merged into 0537 (owner yes, 2026-12-21).

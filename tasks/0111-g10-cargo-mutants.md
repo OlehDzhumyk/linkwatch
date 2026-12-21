@@ -1,7 +1,7 @@
 ---
 id: 0111
 title: G10: cargo-mutants weekly report, then diff gate on core files
-status: todo
+status: dropped
 priority: p3
 size: m
 depends: 
@@ -21,3 +21,7 @@ Tests that cannot fail give false safety. Mutation testing finds them.
 ## How to check
 
 Run `cargo mutants --in-diff` on a branch with a core change.
+
+## Dropped
+
+Tooling that ak replaces (owner yes, 2026-12-21).

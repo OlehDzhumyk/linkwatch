@@ -1,7 +1,7 @@
 ---
 id: 0535
 title: C1a part 2 follow-ups (review 0516 r2 f2-f6, D19, negative gap_s readers)
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -26,3 +26,7 @@ left two items open.
 ## How to check
 
 Full CI on the CI host.
+
+## Dropped
+
+Merged into 0516 (owner yes, 2026-12-21).

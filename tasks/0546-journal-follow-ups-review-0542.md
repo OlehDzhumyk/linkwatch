@@ -1,7 +1,7 @@
 ---
 id: 0546
 title: Journal follow-ups from review 0542: addresses at INFO, place names, journald multi-line, real-path test
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0542

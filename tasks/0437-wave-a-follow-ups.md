@@ -1,7 +1,7 @@
 ---
 id: 0437
 title: Wave A follow-ups: ntfy plain body, observer stop on a closed channel, UI text for rtnl and dhcp_lease events, UK stall sentence
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -50,3 +50,7 @@ Batch 3 done on t3/w86-batch3: items 2, 4, 9. Item 3 goes to the UI batch; item 
 ## How to check
 
 Full CI on the CI host; local golden check; for item 1 one real ntfy message on a test topic (owner).
+
+## Dropped
+
+Merged into 0516 (owner yes, 2026-12-21).

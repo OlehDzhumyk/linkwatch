@@ -1,7 +1,7 @@
 ---
 id: 0542
 title: Journal quality: outage lines, no floods, levels, no private addresses
-status: doing
+status: done
 priority: p2
 size: s
 depends:
@@ -17,7 +17,8 @@ Audit 2026-12 (Opus and neon agree): the journal has no line for an outage, a ve
 - [x] One journal line each, at the right level, for: outage start and end, verdict change, suspend, clock jump, host alert. Test: a state change logs once.
 - [x] "station read failed" and "survey failed" (`crates/lw-run/src/wifi_tasks.rs:141-150`) log once per change of state, then a count. A rule limits repeats.
 - [x] The log has no ANSI escape codes under journald. `journalctl -p warning` shows warnings (journald level prefix or a journald layer).
-- [ ] The ISP hop address, the gateway address and the pairing-code prefix are not in INFO or WARN lines (`crates/lw-run/src/background.rs:203`, `lib.rs:317`, `observer.rs:91`, `hop.rs:40`). They move to DEBUG, as in `resolvers.rs:26`.
+- [x] The ISP hop address, the gateway address and the pairing-code prefix are not in INFO or WARN lines (`crates/lw-run/src/background.rs:203`, `lib.rs:317`, `observer.rs:91`, `hop.rs:40`). They move to DEBUG, as in `resolvers.rs:26`.
+      Done in 0546, 0552, 0555, 0556.
 - [x] A panic names its cause and the session in the journal.
 
 ## How to check

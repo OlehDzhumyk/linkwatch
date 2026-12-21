@@ -1,7 +1,7 @@
 ---
 id: 0206
 title: D9: review 4 subtraction (redundant speed test, ratchetlib copies, mode argument, stale text)
-status: blocked
+status: dropped
 priority: p3
 size: s
 depends: 0204
@@ -32,3 +32,7 @@ Model: Sonnet. Kind: refactor. Every gate gives the same result before and after
 
 `TARGET_VOLUME=lw-target-0206 scripts/ci.sh --docker`.
 Files you own: `crates/lw-core/src/analyze/reclassify.rs`, `tools/**`, `docs/process/rules-map.md`, `tasks/0206-*.md`.
+
+## Dropped
+
+Tooling that ak replaces (owner yes, 2026-12-21).

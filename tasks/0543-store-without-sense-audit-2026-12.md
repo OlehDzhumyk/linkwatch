@@ -1,7 +1,7 @@
 ---
 id: 0543
 title: Cut the lw-store to lw-sense edge (25 lines of clock code and two chrony checks)
-status: blocked
+status: dropped
 priority: p2
 size: s
 depends: 0540
@@ -26,3 +26,7 @@ The worker stopped with no code (`.git/handover/report-0543.md`). `lw-store` use
 ## How to check
 
 Full CI on the CI host. `--no-default-features` passes.
+
+## Dropped
+
+Folded into 0404.

@@ -1,7 +1,7 @@
 ---
 id: 0166
 title: D3: key Report::incidents by Verdict (delete ALL, incidents_of, cause_key)
-status: blocked
+status: dropped
 priority: p3
 size: m
 depends: 
@@ -29,3 +29,7 @@ unchanged), else behaviour change.
 ## How to check
 
 `TARGET_VOLUME=lw-target-0166 scripts/ci.sh --docker` passes.
+
+## Dropped
+
+Code change with no user effect (owner yes, 2026-12-21).

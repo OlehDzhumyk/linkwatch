@@ -1,7 +1,7 @@
 ---
 id: 0552
 title: Session stamp and addresses out of the remaining INFO and WARN journal lines
-status: doing
+status: done
 priority: p2
 size: m
 depends: 0546
@@ -25,7 +25,8 @@ Review 0546 r1 (`reviews/2026-12-21-0546-claude-opus-5-5-r1.md`): f1, f2, f4, f5
 - [x] One tracing capture helper for tests replaces the copies in `crates/lw-sense/src/probe/log_tests.rs`, `crates/lw-web/src/pairing_routes/log_tests.rs`, `crates/lw-run/src/log/tests.rs`, `crates/lw-run/src/tests/site_log.rs`. One `payload_text` function for the panic payload (`crates/lw-run/src/lib.rs:204`, `crates/lw-run/src/log/panic.rs:19`).
   Evidence: `crates/lw-run/src/log/capture.rs`, taken by `#[path]` in lw-sense, lw-web, lw-store and lw-session tests; `tests/log_capture.rs` deleted. `log::panic::payload_text`.
 - [x] Owned files: `crates/lw-run/src/session_run.rs`, `crates/lw-run/src/session_choice.rs`, `crates/lw-run/src/log/**`, `crates/lw-run/src/lib.rs`, `crates/lw-run/src/wifi_tasks.rs`, `crates/lw-run/src/tests/site_log.rs`, `crates/lw-store/src/retention/bundles.rs`, `crates/lw-store/src/retention/mod.rs`, `crates/lw-session/src/evidence.rs`, `crates/lw-session/src/lib.rs`, `crates/lw-session/src/live.rs`, `crates/lw-web/src/token_guard.rs`, `crates/lw-web/src/lib.rs`, `crates/lw-web/src/pairing_routes/log_tests.rs`, `crates/lw-sense/src/probe/log_tests.rs`, `CHANGELOG.md`
-- [ ] Panic and error text (NOT done: `mask_text` gives `cor[hidden]ll` for `core::cell`, a row of the test; the fix belongs in the IPv6 finder of lw-model (`redact_ip.rs`), not owned; report 0552): `crates/lw-run/src/log/panic.rs` `scrub` calls `lw_model::mask_text(.., Audience::Guest)`; `is_address` and `address_span` are deleted (review 0546 r2 f10). Rows in `a_panic_line_holds_no_address`: `192.0.2.1-192.0.2.9`, `cafe:192.0.2.1`, `192.0.2.1-eth0` (f11).
+- [x] Panic and error text (NOT done: `mask_text` gives `cor[hidden]ll` for `core::cell`, a row of the test; the fix belongs in the IPv6 finder of lw-model (`redact_ip.rs`), not owned; report 0552): `crates/lw-run/src/log/panic.rs` `scrub` calls `lw_model::mask_text(.., Audience::Guest)`; `is_address` and `address_span` are deleted (review 0546 r2 f10). Rows in `a_panic_line_holds_no_address`: `192.0.2.1-192.0.2.9`, `cafe:192.0.2.1`, `192.0.2.1-eth0` (f11).
+      Done in 0553.
 - [x] Also from 0546: the tick-path test (a fixture session fails when the `StateChange` emit is removed) needs a `#[cfg(test)] mod` line in `crates/lw-run/src/tick.rs`. Add `crates/lw-run/src/tick.rs` to the owned files when you do it.
   Evidence: `tick::state_line_tests::a_path_that_falls_and_returns_gives_one_line_each_way` passes, and fails with the emit line deleted (CI run-script).
 

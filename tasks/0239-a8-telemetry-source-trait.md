@@ -1,7 +1,7 @@
 ---
 id: 0239
 title: A8: one typed interface for router and modem telemetry before the first adapter
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0133

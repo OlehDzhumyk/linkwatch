@@ -1,7 +1,7 @@
 ---
 id: 0411
 title: After 1.0: Windows installer (MSI or winget) and code signing
-status: todo
+status: blocked
 priority: p3
 size: m
 depends: 0408

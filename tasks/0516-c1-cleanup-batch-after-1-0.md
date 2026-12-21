@@ -1,6 +1,6 @@
 ---
 id: 0516
-title: "C1: cleanup batch after 1.0 (small follow-ups of reviews and closed tasks)"
+title: One batch of review nits: keep only items with a user effect
 status: doing
 priority: p2
 size: m
@@ -97,6 +97,8 @@ Process and scripts
 - [ ] 0183: `.claude/hooks/format-rs.sh` reads the edition with a python walk over `Cargo.toml`. Try one line `edition = "2024"` in `rustfmt.toml` instead (rustfmt reads it). `cargo fmt --check` stays green; the format-hook rows of `.claude/hooks/guard.test.sh` stay green (change only the row for the Cargo walk). Note: `guard.test.sh` now tests only `format-rs.sh`; consider a name that says so.
 - [ ] 0302 and 0292: ask the ak orchestrator to confirm three `ak merge` gates (an empty branch, a deleted root test file, a raised baseline), and these cases. `ak merge --finish` runs `scripts/ci.sh --host-checks` before the container (`merge.ci_remote_command` in the owner's agent-kit project file); a 501-line file fails it (review 0327 r1 f1). `ak merge --finish` keeps the worktree of a branch whose tip equals a merged tip under another name (a reviewer branch) and of a merged-then-reverted branch (0289 Follow-ups). A disabled test module is caught (0292). A gap goes into `.git/ak-feedback.md`, one line each.
 - [ ] Owned files: crates/lw-core/**, crates/lw-model/**, crates/lw-store/**, crates/lw-session/**, crates/lw-run/**, crates/lw-support-report/**, crates/lw-web/**, src/web/ui/**, docs/**, scripts/verify-changed.sh, .claude/agents/**, .claude/hooks/**, testdata/golden/**, CHANGELOG.md, tasks/0516-*.md
+
+- [ ] First step: read the open items of this task and of 0403, 0437, 0482, 0533, 0535. Keep an item only when it names a user effect; list the dropped ones.
 
 ## How to check
 

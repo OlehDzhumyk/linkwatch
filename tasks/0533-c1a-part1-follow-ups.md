@@ -1,7 +1,7 @@
 ---
 id: 0533
 title: C1a part 1 follow-ups (review 0516 r1 f1-f5, 0403 r1 f2 rest)
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -26,3 +26,7 @@ nits. The 0403 r1 f2 rest needed files outside the 0516a1 owned list.
 ## How to check
 
 Full CI on the CI host; UI build step of AGENTS.md if a UI file changes.
+
+## Dropped
+
+Merged into 0516 (owner yes, 2026-12-21).

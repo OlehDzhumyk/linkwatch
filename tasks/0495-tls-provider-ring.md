@@ -1,7 +1,7 @@
 ---
 id: 0495
 title: "lw-tls: change the TLS provider from rustls-rustcrypto to ring (after 1.0)"
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0133

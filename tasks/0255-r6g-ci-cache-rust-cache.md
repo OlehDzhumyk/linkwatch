@@ -1,7 +1,7 @@
 ---
 id: 0255
 title: R6g: CI cache steps through rust-cache instead of prune.py and four copied step pairs (review 6 subtraction)
-status: todo
+status: dropped
 priority: p3
 size: xs
 depends:
@@ -27,3 +27,6 @@ Model: Sonnet. Kind: CI (subtraction).
 `TARGET_VOLUME=lw-target-0255 scripts/ci.sh --docker`.
 Files you own: `.github/workflows/ci.yml`, `ops/**`, `docs/ops/**`, `tasks/0255-*.md`.
 
+## Dropped
+
+Tooling that ak replaces (owner yes, 2026-12-21).
