@@ -179,6 +179,8 @@ fn fill_scan_speed_events(s: &mut crate::live::LiveSnapshot, now: chrono::DateTi
             width_mhz: Some(if n % 2 == 0 { 80 } else { 20 }),
             signal_dbm: Some(-40.0 - 6.0 * n as f64),
             associated: n == 0,
+            bss_load_stations: (n == 0).then_some(12),
+            bss_load_util_255: (n == 0).then_some(102),
             ..Default::default()
         })
         .collect();

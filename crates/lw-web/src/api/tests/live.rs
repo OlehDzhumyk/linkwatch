@@ -363,6 +363,9 @@ fn scan_env(seq: u64, mins: i64, bss: &[(&str, u32, f64)]) -> Envelope {
             bssid: format!("02:00:00:00:00:{id}"),
             channel: Some(ch),
             signal_dbm: Some(dbm),
+            // Task 0557: bb announces no clients and an idle channel; the others announce nothing.
+            bss_load_stations: (id == "bb").then_some(0),
+            bss_load_util_255: (id == "bb").then_some(0),
             ..Default::default()
         })
         .collect();
@@ -423,5 +426,9 @@ async fn the_scan_list_is_the_union_of_the_last_scans_and_marks_the_networks_mis
         "the union of the last scans, the newest values, and aa marked as missing now: {v}"
     );
     let age = |id: &str| rows.iter().find(|r| r.0 == id).map(|r| r.3).unwrap();
+    for b in entry["report"]["bss"].as_array().unwrap() {
+        let want = b["bssid"].as_str().unwrap().ends_with("bb").then(|| serde_json::json!(0));
+        assert_eq!((b.get("bss_load_stations"), b.get("bss_load_util_255")), (want.as_ref(), want.as_ref()), "0 is not absent: {b}");
+    }
     assert!(near(age("aa"), 20 * 60) && near(age("bb"), 10 * 60), "ages are the time since the last sighting: {rows:?}");
 }

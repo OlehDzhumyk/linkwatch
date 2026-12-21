@@ -116,6 +116,26 @@ export function renderScan() {
     renderSpectrum(allForSpec);
     patch(box, ...chunks);
 }
+/** The access point of the link in the last scan. A guest has no BSSID: the scan flag names it. */
+function ownBss(scan, bssid) {
+    const own = bssid?.toLowerCase();
+    return scan?.report.bss.find((b, i) => scan.sightings[i]?.in_last !== false && (own ? b.bssid.toLowerCase() === own : b.associated === true));
+}
+/** The noise floor and the airtime that our adapter measures, and the load that the access point
+ * announces. A value that nobody gave is never shown as 0. */
+function airRows(dl, cl, own) {
+    if (cl) {
+        kv(dl, t("wifi.noise"), cl.noise_dbm !== undefined ? cl.noise_dbm + " dBm" : t("wifi.noise_none"));
+        kv(dl, t("now.busy"), cl.busy_pct.toFixed(1) + "% (rx " + cl.rx_pct.toFixed(1) + "% · tx " + cl.tx_pct.toFixed(1) + "%)", busyTone(cl.busy_pct) === "bad" ? "err" : undefined, "channel_busy");
+    }
+    const said = [];
+    if (own?.bss_load_stations !== undefined)
+        said.push(t("wifi.ap_clients", { n: own.bss_load_stations }));
+    if (own?.bss_load_util_255 !== undefined)
+        said.push(t("wifi.ap_busy", { p: Math.round(own.bss_load_util_255 * 100 / 255) }));
+    if (said.length)
+        kv(dl, t("wifi.ap_load"), said.join(" · "));
+}
 export function renderWifiLink() {
     const box = byId("wifi-link");
     const s = state.status;
@@ -131,7 +151,6 @@ export function renderWifiLink() {
     const cards = wifiIfaces.map(([name, st]) => {
         const [lbl, tone] = stateLabel(st.state ?? st.last?.state);
         const w = st.wifi;
-        const cl = st.channel_load;
         const dl = el("dl", { class: "kv" });
         if (!w) {
             kv(dl, t("wifi.k_status"), t("wifi.waiting_station"));
@@ -155,11 +174,7 @@ export function renderWifiLink() {
                 const sigText = sig + " dBm" + (w.signal_dbm !== undefined && w.signal_avg_dbm !== undefined && w.signal_dbm !== w.signal_avg_dbm ? " (" + t("wifi.inst", { v: w.signal_dbm }) + ")" : "");
                 dl.append(el("dt", { class: "tip-dt" }, t("now.signal"), tip("signal")), el("dd", { class: sigTone(sig) === "bad" ? "err" : "" }, el("span", { class: "sig-cell" }, el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }), el("span", { text: sigText }))));
             }
-            if (cl?.noise_dbm !== undefined)
-                kv(dl, t("wifi.noise"), cl.noise_dbm + " dBm");
-            if (cl) {
-                kv(dl, t("now.busy"), cl.busy_pct.toFixed(1) + "% (rx " + cl.rx_pct.toFixed(1) + "% · tx " + cl.tx_pct.toFixed(1) + "%)", busyTone(cl.busy_pct) === "bad" ? "err" : undefined, "channel_busy");
-            }
+            airRows(dl, st.channel_load, ownBss(state.scan[name], w.bssid));
             if (w.tx_bitrate_mbps !== undefined || w.rx_bitrate_mbps !== undefined) {
                 kv(dl, t("now.bitrate"), (w.tx_bitrate_mbps !== undefined ? Math.round(w.tx_bitrate_mbps) : "–") + " / " + (w.rx_bitrate_mbps !== undefined ? Math.round(w.rx_bitrate_mbps) : "–") + " Mbit/s");
             }
@@ -188,6 +203,7 @@ export async function loadScan() {
     if (r) {
         state.scan = r.scan;
         renderScan();
+        renderWifiLink();
         if (state.site)
             renderSite();
     }

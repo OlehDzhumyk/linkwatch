@@ -899,6 +899,8 @@ Sample.tcp6
 Sample.tx_delta
 ScanBss
 ScanBss.associated
+ScanBss.bss_load_stations
+ScanBss.bss_load_util_255
 ScanBss.bssid
 ScanBss.channel
 ScanBss.freq_mhz

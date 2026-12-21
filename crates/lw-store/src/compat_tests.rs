@@ -139,6 +139,8 @@ fn scan() -> ScanReport {
         security: Some(text()),
         wps: true,
         pmf: Some(text()),
+        bss_load_stations: Some(1),
+        bss_load_util_255: Some(1),
     };
     ScanReport { iface: text(), bss: vec![bss], fresh: true }
 }
@@ -506,6 +508,17 @@ fn session_fields_change_only_by_adding() {
          Gone (old sessions have them: keep them; a rename or removal breaks the 1.0 promise and needs an owner decision): {gone:#?}\n\
          New (a new field is optional; add one line for each to testdata/compat/session-fields.txt): {new:#?}"
     );
+}
+
+/// Task 0557: a scan line of a version without the BSS Load values reads as "not known" and is
+/// written back byte for byte.
+#[test]
+fn a_scan_line_without_bss_load_reads_and_writes_back_unchanged() {
+    let old = r#"{"v":1,"run":"r","seq":9,"ts":"2026-03-01T12:00:00Z","mono_ns":3,"type":"scan","iface":"wlo1","bss":[{"bssid":"02:00:00:00:00:01","ssid":"net-a","freq_mhz":5180,"channel":36,"width_mhz":80,"signal_dbm":-50.5,"seen_ms_ago":7,"associated":true,"security":"WPA2","wps":true,"pmf":"none"},{"bssid":"02:00:00:00:00:02","freq_mhz":2412}],"fresh":true}"#;
+    let env: Envelope = serde_json::from_str(old).unwrap();
+    let Record::Scan(s) = &env.rec else { panic!("{old}") };
+    assert!(s.bss.iter().all(|b| b.bss_load_stations.is_none() && b.bss_load_util_255.is_none()), "{s:?}");
+    assert_eq!(serde_json::to_string(&env).unwrap(), old);
 }
 
 /// Task 0226 (spec path-trace §5.3 rule 3): one pinned line of each new kind loads, and an older

@@ -1,7 +1,9 @@
 // Neighbour networks table, Wi-Fi link cards and the scan loader.
 // Path topology: topology.ts; channel spectrum: spectrum.ts; masked MAC buttons: mac.ts.
 
+import type { ChannelLoad } from "./api/ChannelLoad.js";
 import type { ScanBss } from "./api/ScanBss.js";
+import type { ScanEntry } from "./api/ScanEntry.js";
 import { fetchScan } from "./client.js";
 import { byId, el, patch } from "./dom.js";
 import { type BssMeta, type ClassifiedBss, band, classifyBss, fmtDur, freqToChannel, gatewayText, missingNow, sigPct, stateLabel } from "./format.js";
@@ -139,6 +141,26 @@ export function renderScan(): void {
   patch(box, ...chunks);
 }
 
+/** The access point of the link in the last scan. A guest has no BSSID: the scan flag names it. */
+function ownBss(scan: ScanEntry | undefined, bssid: string | null | undefined): ScanBss | undefined {
+  const own = bssid?.toLowerCase();
+  return scan?.report.bss.find((b, i) =>
+    scan.sightings[i]?.in_last !== false && (own ? b.bssid.toLowerCase() === own : b.associated === true));
+}
+
+/** The noise floor and the airtime that our adapter measures, and the load that the access point
+ * announces. A value that nobody gave is never shown as 0. */
+function airRows(dl: HTMLDListElement, cl: ChannelLoad | null | undefined, own: ScanBss | undefined): void {
+  if (cl) {
+    kv(dl, t("wifi.noise"), cl.noise_dbm !== undefined ? cl.noise_dbm + " dBm" : t("wifi.noise_none"));
+    kv(dl, t("now.busy"), cl.busy_pct.toFixed(1) + "% (rx " + cl.rx_pct.toFixed(1) + "% · tx " + cl.tx_pct.toFixed(1) + "%)", busyTone(cl.busy_pct) === "bad" ? "err" : undefined, "channel_busy");
+  }
+  const said: string[] = [];
+  if (own?.bss_load_stations !== undefined) said.push(t("wifi.ap_clients", { n: own.bss_load_stations }));
+  if (own?.bss_load_util_255 !== undefined) said.push(t("wifi.ap_busy", { p: Math.round(own.bss_load_util_255 * 100 / 255) }));
+  if (said.length) kv(dl, t("wifi.ap_load"), said.join(" · "));
+}
+
 export function renderWifiLink(): void {
   const box = byId("wifi-link");
   const s = state.status;
@@ -154,7 +176,6 @@ export function renderWifiLink(): void {
   const cards = wifiIfaces.map(([name, st]) => {
     const [lbl, tone] = stateLabel(st.state ?? st.last?.state);
     const w = st.wifi;
-    const cl = st.channel_load;
     const dl = el("dl", { class: "kv" });
     if (!w) {
       kv(dl, t("wifi.k_status"), t("wifi.waiting_station"));
@@ -177,10 +198,7 @@ export function renderWifiLink(): void {
               el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }),
               el("span", { text: sigText }))));
       }
-      if (cl?.noise_dbm !== undefined) kv(dl, t("wifi.noise"), cl.noise_dbm + " dBm");
-      if (cl) {
-        kv(dl, t("now.busy"), cl.busy_pct.toFixed(1) + "% (rx " + cl.rx_pct.toFixed(1) + "% · tx " + cl.tx_pct.toFixed(1) + "%)", busyTone(cl.busy_pct) === "bad" ? "err" : undefined, "channel_busy");
-      }
+      airRows(dl, st.channel_load, ownBss(state.scan[name], w.bssid));
       if (w.tx_bitrate_mbps !== undefined || w.rx_bitrate_mbps !== undefined) {
         kv(dl, t("now.bitrate"), (w.tx_bitrate_mbps !== undefined ? Math.round(w.tx_bitrate_mbps) : "–") + " / " + (w.rx_bitrate_mbps !== undefined ? Math.round(w.rx_bitrate_mbps) : "–") + " Mbit/s");
       }
@@ -210,6 +228,7 @@ export async function loadScan(): Promise<void> {
   if (r) {
     state.scan = r.scan;
     renderScan();
+    renderWifiLink();
     if (state.site) renderSite();
   }
 }

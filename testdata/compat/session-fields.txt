@@ -310,6 +310,8 @@ sample.tx_delta
 scan
 scan.bss
 scan.bss[].associated
+scan.bss[].bss_load_stations
+scan.bss[].bss_load_util_255
 scan.bss[].bssid
 scan.bss[].channel
 scan.bss[].freq_mhz
