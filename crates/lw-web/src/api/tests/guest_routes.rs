@@ -53,13 +53,28 @@ enum Call {
     /// Not a GET (the guard refuses every other method of a guest), or a GET only the owner may
     /// call (`/api/pair`, `/api/credentials`: the guard refuses a guest, `guest_tests`).
     Refused,
+    /// A route of the root router outside `/api` (review 0545 f7): a file of the UI or the sign-in
+    /// and pairing pages. A GET with no credential through the whole router (the guard too): the
+    /// body holds nothing of [`PRIVATE`].
+    Page(&'static str),
 }
 
 /// `/api/router/audit` without the feature answers 404 (`router_audit_off`).
 const ROUTER_AUDIT: u16 = if cfg!(feature = "router-audit") { 200 } else { 404 };
 
-/// Every route of the table (`api/mod.rs` and the routers it merges) and how this test calls it.
+/// Every route of the table (the root router of `lib.rs` and the routers it merges, `api/mod.rs`
+/// too) and how this test calls it.
 const ROUTES: &[(&str, Call)] = &[
+    ("/", Call::Page("/")),
+    ("/index.html", Call::Page("/index.html")),
+    ("/js/{name}", Call::Page("/js/format.js")),
+    ("/style.css", Call::Page("/style.css")),
+    ("/signin", Call::Page("/signin")),
+    ("/signin.css", Call::Page("/signin.css")),
+    ("/signin.js", Call::Page("/signin.js")),
+    ("/signin/pair/status", Call::Page("/signin/pair/status")),
+    ("/signin/pair/done", Call::Page("/signin/pair/done")),
+    ("/pair", Call::Page("/pair")),
     ("/api/status", Call::Get("/api/status", 200, &[IPV4, GATEWAY, V6, WLX, SSID, BSSID, MAC])),
     ("/api/limits", Call::Get("/api/limits", 200, &[])),
     ("/api/minutes", Call::Get("/api/minutes", 200, &[WLX])),
@@ -95,7 +110,8 @@ const ROUTES: &[(&str, Call)] = &[
     ("/api/router/cve", Call::Refused),
 ];
 
-/// The paths of the route table: [`route_paths`] from `api/mod.rs` over every source of the crate.
+/// The paths of the route table: [`route_paths`] from the root router (`lib.rs`) over every source
+/// of the crate (review 0545 f7: a route of the root router is read too).
 fn table_paths() -> std::collections::BTreeSet<String> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
@@ -112,7 +128,7 @@ fn table_paths() -> std::collections::BTreeSet<String> {
         }
     }
     let files: Vec<(&str, &str)> = files.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
-    route_paths(&files, "api/mod.rs").unwrap_or_else(|e| panic!("the route table cannot be read: {e}"))
+    route_paths(&files, "lib.rs").unwrap_or_else(|e| panic!("the route table cannot be read: {e}"))
 }
 
 /// The paths of every `.route(` call in the file `start` and in each file that defines a router
@@ -446,6 +462,14 @@ async fn feed(state: &AppState, role: Role) -> String {
     text
 }
 
+/// The body of a GET of `target` with no credential, through the root router and its guard.
+async fn page(state: &AppState, target: &str) -> String {
+    let req = axum::http::Request::builder().uri(target).body(axum::body::Body::empty()).unwrap();
+    let resp = crate::router(state.clone()).call(req).await.unwrap();
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    String::from_utf8_lossy(&body).into_owned()
+}
+
 /// The values of `PRIVATE` that `body` holds.
 fn leaks(body: &str) -> Vec<&'static str> {
     PRIVATE.into_iter().filter(|p| body.contains(p)).collect()
@@ -458,6 +482,7 @@ async fn no_guest_route_gives_an_address_a_mac_an_ssid_or_a_mac_form_name() {
     for (path, how) in ROUTES {
         let (owner, seen, owner_sees) = match how {
             Call::Refused => continue,
+            Call::Page(target) => (String::new(), page(&f.state, target).await, &[][..]),
             Call::Get(target, code, owner_sees) => {
                 let ((oc, owner), (gc, seen)) = (call(&f.state, Role::Owner, target).await, call(&f.state, Role::View, target).await);
                 if (oc, gc) != (*code, *code) {
