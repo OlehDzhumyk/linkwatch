@@ -1,7 +1,7 @@
 ---
 id: 0544
 title: Measurement honesty follow-ups: gateway identity key, UI text, meta clock, power save, survey counters
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0541
