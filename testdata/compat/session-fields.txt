@@ -337,6 +337,7 @@ survey
 survey.entries
 survey.entries[].active_ms
 survey.entries[].busy_ms
+survey.entries[].extra_scan
 survey.entries[].freq_mhz
 survey.entries[].in_use
 survey.entries[].noise_dbm

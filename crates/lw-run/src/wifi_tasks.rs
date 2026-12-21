@@ -1,9 +1,13 @@
 //! Wi-Fi tasks on blocking threads: station/survey polling, active scans, nl80211 events.
 
 use super::*;
+use crate::busy_channel::BusyChannels;
 
-mod limits {
+pub(super) mod limits {
     use std::time::Duration;
+    /// From the trigger of our own scan to the read of its results. A full active scan of 2.4 and
+    /// 5 GHz takes 2 to 10 s; the `scan` listener marks the ticks of a longer one.
+    pub(crate) const OWN_SCAN_WAIT: Duration = Duration::from_secs(6);
     /// How often a Wi-Fi task with no Wi-Fi path yet looks at the path list (auto mode, task 0457).
     /// The rescan adds a path at most every 10 s, so 1 s adds little to the wait.
     pub(super) const WAIT_FOR_WIFI: Duration = Duration::from_secs(1);
@@ -58,8 +62,7 @@ pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
             return Ok(());
         }
         follow_level(&ctx, &mut iv, &mut poll);
-        poll.round(&ctx, &mut nl);
-        if sleep_blocking_until_stop(&ctx, poll.base) {
+        if poll.cycle(&ctx, &mut nl, |d| sleep_blocking_until_stop(&ctx, d)) {
             return Ok(());
         }
     }
@@ -78,6 +81,13 @@ pub(super) fn follow_level(ctx: &Ctx, iv: &mut config::Intervals, poll: &mut Wif
 pub(super) trait WifiRead {
     fn station(&mut self, iface: &str) -> anyhow::Result<WifiStation>;
     fn survey(&mut self, iface: &str) -> anyhow::Result<Vec<SurveyEntry>>;
+    /// Starts an active scan (the extra scan of a busy channel, task 0558).
+    fn trigger_scan(&mut self, _iface: &str) -> anyhow::Result<()> {
+        anyhow::bail!("this radio starts no scan")
+    }
+    fn scan_results(&mut self, _iface: &str) -> anyhow::Result<Vec<ScanBss>> {
+        anyhow::bail!("this radio has no scan results")
+    }
 }
 
 impl WifiRead for wifi::Nl80211 {
@@ -86,6 +96,12 @@ impl WifiRead for wifi::Nl80211 {
     }
     fn survey(&mut self, iface: &str) -> anyhow::Result<Vec<SurveyEntry>> {
         wifi::Nl80211::survey(self, iface)
+    }
+    fn trigger_scan(&mut self, iface: &str) -> anyhow::Result<()> {
+        wifi::Nl80211::trigger_scan(self, iface)
+    }
+    fn scan_results(&mut self, iface: &str) -> anyhow::Result<Vec<ScanBss>> {
+        wifi::Nl80211::scan_results(self, iface)
     }
 }
 
@@ -106,10 +122,18 @@ pub(super) struct WifiPoll {
     last_dumps: Option<std::time::Instant>,
     /// The failing reads: one line per change, then a count (task 0542).
     failing: crate::log::Repeats,
+    /// More reads and one scan while a channel is busy (task 0558).
+    busy: BusyChannels,
+    /// The monotonic time (a virtual one in tests).
+    clock: Box<dyn Fn() -> Duration>,
 }
 
 impl WifiPoll {
     pub(super) fn new(iv: &config::Intervals) -> Self {
+        Self::with_clock(iv, Box::new(|| Duration::from_nanos(clock::mono_ns())))
+    }
+
+    pub(super) fn with_clock(iv: &config::Intervals, clock: Box<dyn Fn() -> Duration>) -> Self {
         let mut poll = Self {
             base: Duration::from_secs(1),
             station_every: 1,
@@ -122,6 +146,8 @@ impl WifiPoll {
             resets: lw_sense::reset_watch::ResetWatch::system(),
             last_dumps: None,
             failing: crate::log::Repeats::default(),
+            busy: BusyChannels::new(clock()),
+            clock,
         };
         poll.retime(iv);
         poll
@@ -134,6 +160,28 @@ impl WifiPoll {
         self.survey_every = (iv.survey_s / self.base.as_secs()).max(1);
         // Full survey (all frequencies) only rarely, to keep logs small.
         self.full_survey_s = iv.scan_s.max(300);
+        self.busy.scans_on = iv.scan_s > 0;
+    }
+
+    /// One round and the pause to the next one. While a channel is busy the pause has a survey
+    /// read every second (task 0558). True: `sleep` saw the stop request.
+    pub(super) fn cycle(&mut self, ctx: &Ctx, nl: &mut impl WifiRead, mut sleep: impl FnMut(Duration) -> bool) -> bool {
+        self.round(ctx, nl);
+        let mut left = self.base;
+        loop {
+            let pause = self.busy.pause((self.clock)(), left);
+            if sleep(pause) {
+                return true;
+            }
+            left = left.saturating_sub(pause);
+            if left.is_zero() {
+                return false;
+            }
+            self.busy.finish(ctx, nl, (self.clock)());
+            for w in &wifi_paths(ctx) {
+                self.read_survey(ctx, nl, w, false);
+            }
+        }
     }
 
     /// One round over the Wi-Fi paths of now, so a path added during the run is polled in the
@@ -141,6 +189,7 @@ impl WifiPoll {
     pub(super) fn round(&mut self, ctx: &Ctx, nl: &mut impl WifiRead) {
         let paths = wifi_paths(ctx);
         self.failing.keep_only(&paths);
+        self.busy.finish(ctx, nl, (self.clock)());
         for w in &paths {
             if self.n.is_multiple_of(self.station_every) {
                 match nl.station(w) {
@@ -151,15 +200,7 @@ impl WifiPoll {
                     Err(e) => self.failing.failed("station read", w, &e),
                 }
             }
-            if self.n.is_multiple_of(self.survey_every) {
-                match nl.survey(w) {
-                    Ok(entries) => {
-                        self.failing.ok("survey", w);
-                        self.survey(ctx, w, entries);
-                    }
-                    Err(e) => self.failing.failed("survey", w, &e),
-                }
-            }
+            self.read_survey(ctx, nl, w, self.n.is_multiple_of(self.survey_every));
         }
         self.n += 1;
         if self.last_dumps.is_none_or(|t| t.elapsed() >= limits::RESET_DUMPS_EVERY) {
@@ -190,7 +231,25 @@ impl WifiPoll {
         ctx.store.send(Record::Wifi(st));
     }
 
-    fn survey(&mut self, ctx: &Ctx, w: &str, entries: Vec<SurveyEntry>) {
+    /// Reads the survey when it is `due`, or when the channel is busy: then for the raw record only.
+    fn read_survey(&mut self, ctx: &Ctx, nl: &mut impl WifiRead, w: &str, due: bool) {
+        if !due && !self.busy.fast(w, (self.clock)()) {
+            return;
+        }
+        match nl.survey(w) {
+            Ok(entries) => {
+                self.failing.ok("survey", w);
+                if due {
+                    self.survey(ctx, nl, w, entries);
+                } else if let Some(cur) = entries.into_iter().find(|e| e.in_use) {
+                    ctx.store.send(Record::Survey { iface: w.to_string(), entries: vec![cur] });
+                }
+            }
+            Err(e) => self.failing.failed("survey", w, &e),
+        }
+    }
+
+    fn survey(&mut self, ctx: &Ctx, nl: &mut impl WifiRead, w: &str, entries: Vec<SurveyEntry>) {
         if let Some(cur) = entries.iter().find(|e| e.in_use) {
             if let Some(load) = self.prev_survey.get(w).and_then(|p| wifi::channel_load(p, cur, w)) {
                 ctx.live.update(|s| {
@@ -198,7 +257,13 @@ impl WifiPoll {
                         i.channel_load = Some(load.clone());
                     }
                 });
+                let now = (self.clock)();
+                let extra_scan = self.busy.reading(ctx, nl, now, &load);
                 ctx.store.send(Record::ChannelLoad(load));
+                if self.busy.fast(w, now) {
+                    let cur = SurveyEntry { extra_scan, ..cur.clone() };
+                    ctx.store.send(Record::Survey { iface: w.to_string(), entries: vec![cur] });
+                }
             }
             self.prev_survey.insert(w.to_string(), cur.clone());
         }
@@ -246,9 +311,11 @@ pub(super) struct ScanGuard {
 }
 
 impl ScanGuard {
-    fn enter(set: Arc<Mutex<HashSet<String>>>, iface: String) -> Self {
-        set.lock().unwrap_or_else(|e| e.into_inner()).insert(iface.clone());
-        Self { set, iface }
+    /// Marks `iface` until the guard drops. `None`: a scan of ours runs on it already. The scan
+    /// thread and the poll (task 0558) both scan, and only one of them may own the mark.
+    pub(super) fn try_enter(set: Arc<Mutex<HashSet<String>>>, iface: String) -> Option<Self> {
+        let new = set.lock().unwrap_or_else(|e| e.into_inner()).insert(iface.clone());
+        new.then(|| Self { set, iface })
     }
 }
 
@@ -273,6 +340,21 @@ pub(super) fn log_scan_failed(iface: &str, e: &anyhow::Error) {
     warn!(iface = %iface_alias(iface), "scan results failed: {}", crate::log::error_text(e));
 }
 
+/// The results of a scan of ours: the security check, the live view and the record.
+pub(super) fn store_scan(ctx: &Ctx, rep: ScanReport) {
+    let w = &rep.iface;
+    let (our_ssid, our_bssid) = ctx.live.update(|s| {
+        let st = s.ifaces.get(w).and_then(|i| i.wifi.as_ref());
+        (st.and_then(|x| x.ssid.clone()), st.and_then(|x| x.bssid.clone()))
+    });
+    let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_scan(w, our_ssid.as_deref(), our_bssid.as_deref(), &rep);
+    ctx.emit_all(sec_evs);
+    ctx.live.update(|s| {
+        s.last_scan.insert(w.clone(), rep.clone());
+    });
+    ctx.store.send(Record::Scan(rep));
+}
+
 pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let Some(mut nl) = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211 for scan"))? else { return Ok(()) };
     let mut scan_denied_logged = false;
@@ -295,12 +377,11 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
             if ctx.speedtest.any() {
                 continue;
             }
+            // An extra scan runs (task 0558): its results come now, so this path needs no other.
+            let Some(guard) = ScanGuard::try_enter(ctx.scanning_ifaces.clone(), w.clone()) else { continue };
             let fresh = match crate::scan_watch::trigger_own_scan(&ctx.scans, &mut nl, w, || Duration::from_nanos(clock::mono_ns())) {
                 Ok(()) => {
-                    let guard = ScanGuard::enter(ctx.scanning_ifaces.clone(), w.clone());
-                    let stopped = sleep_blocking_until_stop(&ctx, Duration::from_secs(6));
-                    drop(guard);
-                    if stopped {
+                    if sleep_blocking_until_stop(&ctx, limits::OWN_SCAN_WAIT) {
                         return Ok(());
                     }
                     true
@@ -313,25 +394,9 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
                     false
                 }
             };
+            drop(guard);
             match nl.scan_results(w) {
-                Ok(bss) => {
-                    let rep = ScanReport { iface: w.clone(), bss, fresh };
-                    let (our_ssid, our_bssid) = ctx.live.update(|s| {
-                        let st = s.ifaces.get(w).and_then(|i| i.wifi.as_ref());
-                        (st.and_then(|x| x.ssid.clone()), st.and_then(|x| x.bssid.clone()))
-                    });
-                    let sec_evs = ctx.security.lock().unwrap_or_else(|e| e.into_inner()).check_scan(
-                        w,
-                        our_ssid.as_deref(),
-                        our_bssid.as_deref(),
-                        &rep,
-                    );
-                    ctx.emit_all(sec_evs);
-                    ctx.live.update(|s| {
-                        s.last_scan.insert(w.clone(), rep.clone());
-                    });
-                    ctx.store.send(Record::Scan(rep));
-                }
+                Ok(bss) => store_scan(&ctx, ScanReport { iface: w.clone(), bss, fresh }),
                 Err(e) => log_scan_failed(w, &e),
             }
         }

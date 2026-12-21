@@ -86,6 +86,15 @@ pub struct SurveyEntry {
     pub rx_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tx_ms: Option<u64>,
+    /// Why an extra scan started with this reading (task 0558): [`Self::SCAN_BUSY_CHANNEL`]. When
+    /// another program scans at that time, its scan serves. Absent: no extra scan started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_scan: Option<String>,
+}
+
+impl SurveyEntry {
+    /// The `extra_scan` reason: the channel stayed busy.
+    pub const SCAN_BUSY_CHANNEL: &'static str = "busy_channel";
 }
 
 /// Derived utilisation over the interval between two surveys of the in-use channel.

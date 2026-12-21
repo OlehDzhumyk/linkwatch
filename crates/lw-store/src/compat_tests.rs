@@ -119,7 +119,16 @@ fn station() -> WifiStation {
 }
 
 fn survey() -> SurveyEntry {
-    SurveyEntry { freq_mhz: 5180, in_use: true, noise_dbm: Some(-90), active_ms: Some(1), busy_ms: Some(1), rx_ms: Some(1), tx_ms: Some(1) }
+    SurveyEntry {
+        freq_mhz: 5180,
+        in_use: true,
+        noise_dbm: Some(-90),
+        active_ms: Some(1),
+        busy_ms: Some(1),
+        rx_ms: Some(1),
+        tx_ms: Some(1),
+        extra_scan: Some(text()),
+    }
 }
 
 fn channel_load() -> ChannelLoad {
@@ -518,6 +527,17 @@ fn a_scan_line_without_bss_load_reads_and_writes_back_unchanged() {
     let env: Envelope = serde_json::from_str(old).unwrap();
     let Record::Scan(s) = &env.rec else { panic!("{old}") };
     assert!(s.bss.iter().all(|b| b.bss_load_stations.is_none() && b.bss_load_util_255.is_none()), "{s:?}");
+    assert_eq!(serde_json::to_string(&env).unwrap(), old);
+}
+
+/// Task 0558: a survey line of a version without `extra_scan` reads as "no extra scan" and is
+/// written back byte for byte.
+#[test]
+fn a_survey_line_without_extra_scan_reads_and_writes_back_unchanged() {
+    let old = r#"{"v":1,"run":"r","seq":9,"ts":"2026-03-01T12:00:00Z","mono_ns":3,"type":"survey","iface":"wlo1","entries":[{"freq_mhz":5180,"in_use":true,"noise_dbm":-90,"active_ms":1000,"busy_ms":4,"rx_ms":2,"tx_ms":1},{"freq_mhz":2412,"in_use":false}]}"#;
+    let env: Envelope = serde_json::from_str(old).unwrap();
+    let Record::Survey { entries, .. } = &env.rec else { panic!("{old}") };
+    assert!(entries.iter().all(|e| e.extra_scan.is_none()), "{entries:?}");
     assert_eq!(serde_json::to_string(&env).unwrap(), old);
 }
 

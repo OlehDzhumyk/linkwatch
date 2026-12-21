@@ -268,6 +268,7 @@ fn parse_survey(attrs_buf: &[u8]) -> Result<Option<SurveyEntry>> {
         busy_ms: u64_of(SURVEY_INFO_TIME_BUSY),
         rx_ms: u64_of(SURVEY_INFO_TIME_RX),
         tx_ms: u64_of(SURVEY_INFO_TIME_TX),
+        extra_scan: None,
     }))
 }
 

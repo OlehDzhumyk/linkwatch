@@ -1119,6 +1119,7 @@ SupportPointRow.walls_crossed
 SurveyEntry
 SurveyEntry.active_ms
 SurveyEntry.busy_ms
+SurveyEntry.extra_scan
 SurveyEntry.freq_mhz
 SurveyEntry.in_use
 SurveyEntry.noise_dbm
