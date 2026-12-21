@@ -205,7 +205,7 @@ where
                 format!("panic: {}", log::panic::scrub(&msg.unwrap_or_else(|| "unknown".into())))
             }
         };
-        error!(task = name, session = %session_name(&ctx), %err, "task stopped, restarting");
+        error!(task = name, session = %session_name(&ctx), err = %log::panic::scrub(&err), "task stopped, restarting");
         ctx.emit(EventKind::TaskRestart { task: name.into(), error: err });
         if started.elapsed() > Duration::from_secs(60) {
             backoff = Duration::from_secs(1);
