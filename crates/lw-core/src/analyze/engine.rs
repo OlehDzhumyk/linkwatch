@@ -80,7 +80,7 @@ impl Analyzer {
         // 1. episodes
         let mut closed = episodes::finalize(d.closed.clone(), &d.ifs, tick, tick_s);
         // 1b. our speed test on a path behind the same gateway is own load (rule A15)
-        shared_wan::add_shared_load(&mut closed, &d.speed_load, &parts(&d.ifs, |a| &a.link), tick_s);
+        shared_wan::add_shared_load(&mut closed, &d.speed_load, &d.wan_keys, tick_s);
 
         // 2. cross_path: the layer verdict of each episode
         let paths = cross_path::analyze(&closed, &parts(&d.ifs, |a| &a.link), tick_s);
@@ -109,7 +109,14 @@ impl Analyzer {
         let ifaces = iface_report::build(
             &mut d.ifs,
             &episodes,
-            &iface_report::IfaceParams { tick_s, micro_max_s, z: self.opts.z, tz: self.opts.tz, span_s },
+            &iface_report::IfaceParams {
+                tick_s,
+                micro_max_s,
+                z: self.opts.z,
+                tz: self.opts.tz,
+                span_s,
+                power_save_read: d.host.power_save_read(),
+            },
         );
         // The M16 count of step 9 reads the hop flags, which end here.
         let beyond_hop_unknown = masking::beyond_router_hop_unknown(&episodes);

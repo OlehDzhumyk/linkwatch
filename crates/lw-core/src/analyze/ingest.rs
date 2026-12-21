@@ -32,6 +32,8 @@ pub(super) struct Ingested {
     pub(super) speedtests: Vec<(DateTime<Utc>, String)>,
     /// The load window of each speed test (stage `shared_wan`, task 0541).
     pub(super) speed_load: Vec<super::stages::shared_wan::SpeedLoad>,
+    /// What tells the WAN of each path (stage `shared_wan`, task 0544).
+    pub(super) wan_keys: super::stages::shared_wan::WanKeysByPath,
     pub(super) from: Option<DateTime<Utc>>,
     pub(super) to: Option<DateTime<Utc>>,
     /// When the ISP hop was known, run by run (any interface).
@@ -79,6 +81,7 @@ impl Ingested {
                     EventKind::Reconnect { iface, .. } => self.ifs.entry(iface.clone()).or_default().radio.reconnects += 1,
                     _ => {}
                 }
+                super::stages::shared_wan::add_event_key(&mut self.wan_keys, &e.run, ev);
                 if keeps_event(ev) {
                     self.events.push((e.ts, ev.clone()));
                 }
@@ -185,6 +188,9 @@ impl Ingested {
         let gap = opts.merge_gap_s;
         let tick = Duration::milliseconds((opts.tick_s * 1000.0) as i64);
         let tick_s = opts.tick_s;
+        if let Some(g) = s.link.gateway {
+            super::stages::shared_wan::add_gateway(&mut self.wan_keys, &s.iface, g);
+        }
         // `entry` would allocate the key on every sample; a new path is rare.
         if !self.ifs.contains_key(&s.iface) {
             self.ifs.insert(s.iface.clone(), IfAcc::default());
@@ -265,9 +271,6 @@ struct TickLoad {
 /// Returns whether the path had link in this run (`classify::tick_class`).
 fn record_link(l: &mut super::accs::LinkAcc, run: &str, ts: DateTime<Utc>, s: &Sample) -> bool {
     l.role = Some(s.role);
-    if let Some(g) = s.link.gateway {
-        l.gateways.insert(g);
-    }
     if s.link.carrier {
         l.had_link = true;
         l.last_carrier = Some(ts);

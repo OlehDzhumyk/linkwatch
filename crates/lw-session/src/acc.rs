@@ -103,8 +103,13 @@ pub(super) struct Acc {
     events: FromEvents,
     /// BSSIDs the Wi-Fi stream saw, lower case, in order of first sight.
     wifi_bssids: Vec<String>,
-    /// Only the host stream sets it.
+    /// From the host stream, and `false` from `meta.json` (task 0544).
     clock_synced: Option<bool>,
+    /// `meta.json` said synchronized, written by a version that reads the NTP state
+    /// ([`reads_ntp_state`]). It counts only without a host sample.
+    meta_clock_synced: bool,
+    /// A host sample was read: its clock reading (also "unknown") decides over `meta.json`.
+    host_seen: bool,
     /// Malformed lines and unreadable files, counted by the readers.
     pub(super) skipped: u64,
     /// Lines of a newer format version, counted by the readers (`Unread::Newer`).
@@ -119,6 +124,21 @@ pub(super) struct Acc {
     kept: Kept,
     /// The `Start` and `Readiness` events, for `Report.readiness` (task 0461).
     runs: Runs,
+}
+
+/// The last version whose writer put `clock_synced: true` in `meta.json` for any running NTP
+/// daemon, also one that could not be asked (task 0544, review 0544 f2). Its `true` is no evidence.
+const LAST_DAEMON_ONLY_CLOCK_WRITER: (u32, u32, u32) = (1, 1, 1);
+
+/// Whether the writer `version` of `meta.json` ("1.2.0", "1.2.0-dev") read the NTP state for
+/// `clock_synced`. An unreadable version did not.
+fn reads_ntp_state(version: &str) -> bool {
+    let core = version.split(['-', '+']).next().unwrap_or_default();
+    let mut parts = core.split('.').map(|p| p.parse::<u32>().ok());
+    match (parts.next().flatten(), parts.next().flatten(), parts.next().flatten()) {
+        (Some(a), Some(b), Some(c)) => (a, b, c) > LAST_DAEMON_ONLY_CLOCK_WRITER,
+        _ => false,
+    }
 }
 
 impl Acc {
@@ -141,7 +161,9 @@ impl Acc {
         let tick = Duration::milliseconds((analyzer_opts.tick_s * 1000.0) as i64);
         let kept = Kept::new(dir, from_day, meta.as_ref());
         Ok(Self {
-            clock_synced: meta.as_ref().and_then(|m| m.clock_synced),
+            clock_synced: meta.as_ref().and_then(|m| m.clock_synced).filter(|s| !s),
+            meta_clock_synced: meta.as_ref().is_some_and(|m| m.clock_synced == Some(true) && reads_ntp_state(&m.version)),
+            host_seen: false,
             reclassifier: opts.reclassify.then(|| analyze::reclassify::Reclassifier::for_session(meta.as_ref())),
             analyzer: Analyzer::new(analyzer_opts),
             id,
@@ -232,6 +254,7 @@ impl Acc {
                 }
             }
             Record::Host(h) => {
+                self.host_seen = true;
                 if h.clock_synced == Some(false) {
                     self.clock_synced = Some(false);
                 } else if h.clock_synced == Some(true) && self.clock_synced.is_none() {
@@ -309,10 +332,59 @@ impl Acc {
             label: self.label.clone(),
             meta: self.meta.clone(),
             network,
-            clock_synced: self.clock_synced,
+            clock_synced: self.clock_synced.or((self.meta_clock_synced && !self.host_seen).then_some(true)),
             clock_jumps: self.events.clock_jumps,
             gaps,
             report,
+        }
+    }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use crate::{LoadOpts, load};
+    use lw_model::{Envelope, HostSample, Record};
+
+    /// Task 0544 (review 0541 f3, review 0544 f2): `meta.json` `clock_synced: true` from a writer
+    /// that saw only a running NTP daemon (1.1.1 and older) does not make the session synchronized.
+    /// A host reading decides; `false` from either source stays (as before).
+    #[test]
+    fn a_meta_clock_without_a_host_reading_is_not_synchronized() {
+        // (case, meta version, meta clock_synced, host readings, expected)
+        type Row<'a> = (&'a str, &'a str, Option<bool>, &'a [Option<bool>], Option<bool>);
+        let rows: [Row; 10] = [
+            ("silent chrony, meta from a running daemon", "1.1.0", Some(true), &[None, None], None),
+            ("meta synced by a writer before 0544, no host stream", "1.1.0", Some(true), &[], None),
+            ("meta synced by 1.1.1 (last daemon-only writer), no host stream", "1.1.1", Some(true), &[], None),
+            ("meta synced by the 0544 writer, no host stream", "1.2.0", Some(true), &[], Some(true)),
+            ("meta synced by a pre-release of the 0544 writer, no host stream", "1.2.0-dev", Some(true), &[], Some(true)),
+            ("meta synced, host synced", "1.1.0", Some(true), &[Some(true)], Some(true)),
+            ("no meta key, host synced", "1.1.0", None, &[Some(true)], Some(true)),
+            ("meta synced, one host reading unsynced", "1.2.0", Some(true), &[Some(true), Some(false)], Some(false)),
+            ("meta unsynced, host synced", "1.1.0", Some(false), &[Some(true)], Some(false)),
+            ("no meta key, host unreadable", "1.1.0", None, &[None], None),
+        ];
+        for (case, version, meta_clock, readings, want) in rows {
+            let d = tempfile::tempdir().unwrap();
+            let clock = meta_clock.map_or(String::new(), |c| format!(r#","clock_synced":{c}"#));
+            let meta = format!(
+                r#"{{"v":1,"session":"S1","started":"2026-01-15T10:00:00.000Z","host":"h1","version":"{version}","config":{{}}{clock}}}"#
+            );
+            std::fs::write(d.path().join("meta.json"), meta).unwrap();
+            let lines: Vec<String> = readings
+                .iter()
+                .enumerate()
+                .map(|(i, &clock_synced)| {
+                    let ts = chrono::DateTime::from_timestamp(1_768_471_200 + i as i64 * 10, 0).unwrap();
+                    let rec = Record::Host(HostSample { clock_synced, ..Default::default() });
+                    serde_json::to_string(&Envelope { v: 1, run: "r".into(), seq: i as u64, ts, mono_ns: 0, rec }).unwrap()
+                })
+                .collect();
+            if !lines.is_empty() {
+                std::fs::write(d.path().join("host-20260115.jsonl"), lines.join("\n") + "\n").unwrap();
+            }
+            let r = load(d.path(), &LoadOpts::default()).unwrap();
+            assert_eq!(r.clock_synced, want, "{case}");
         }
     }
 }

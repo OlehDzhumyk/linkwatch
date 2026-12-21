@@ -83,9 +83,6 @@ pub(super) struct LinkAcc {
     pub(super) had_link: bool,
     /// The last run in which the path had link (`classify::is_no_link_tick`).
     pub(super) linked_run: Option<String>,
-    /// Every default gateway the path had (task 0541): paths with a common one share the WAN
-    /// (`stages::shared_wan`).
-    pub(super) gateways: std::collections::BTreeSet<std::net::Ipv4Addr>,
 }
 
 /// Probe RTTs and tick counts of one path by local hour and by minute.
@@ -273,5 +270,10 @@ impl HostAcc {
             }
         }
         (self.power_save_known, self.power_save_on) = (best.known, best.on);
+    }
+
+    /// The interfaces with at least one power-save reading (task 0544): `IfaceReport::power_save_read`.
+    pub(super) fn power_save_read(&self) -> BTreeSet<String> {
+        self.power_save.iter().filter(|(_, p)| p.counts().known > 0).map(|(i, _)| i.clone()).collect()
     }
 }

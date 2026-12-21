@@ -234,7 +234,8 @@ async fn open_store(
         config: p.config_json.clone(),
         host_id: host::stable_host_id(),
         tz_offset_s: Some(chrono::Local::now().offset().local_minus_utc()),
-        clock_synced: Some(host::clock_sync_source().is_some()),
+        // The same reading as the host samples (task 0544): a daemon that cannot be asked is unknown.
+        clock_synced: tokio::task::spawn_blocking(host::clock_synced).await.ok().flatten(),
         network: init_fp.clone(),
         targets: choice.targets.clone(),
     };
