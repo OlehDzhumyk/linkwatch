@@ -269,7 +269,7 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
         ("the network of a station", Record::Wifi(wifi), vec!["planted-ssid", "02:00:00:00:00:aa"]),
         (
             "the networks of a scan",
-            Record::Scan(ScanReport { iface: "wlo1".into(), bss: vec![near], fresh: true }),
+            Record::Scan(ScanReport { iface: "wlo1".into(), bss: vec![near], fresh: true, reason: None }),
             vec!["planted-near", "02:00:00:00:00:bb"],
         ),
         (

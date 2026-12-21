@@ -196,9 +196,9 @@ fn fill_scan_speed_events(s: &mut crate::live::LiveSnapshot, now: chrono::DateTi
     };
     let earlier: Vec<ScanBss> = bss.iter().cloned().chain([weak]).collect();
     let scan_log = s.scan_log.entry("wlan0".into()).or_default();
-    scan_log.push(now - TimeDelta::minutes(30), ScanReport { iface: "wlan0".into(), bss: earlier, fresh: true });
-    scan_log.push(now, ScanReport { iface: "wlan0".into(), bss: bss.clone(), fresh: true });
-    s.last_scan.insert("wlan0".into(), ScanReport { iface: "wlan0".into(), bss, fresh: true });
+    scan_log.push(now - TimeDelta::minutes(30), ScanReport { iface: "wlan0".into(), bss: earlier, fresh: true, reason: None });
+    scan_log.push(now, ScanReport { iface: "wlan0".into(), bss: bss.clone(), fresh: true, reason: None });
+    s.last_scan.insert("wlan0".into(), ScanReport { iface: "wlan0".into(), bss, fresh: true, reason: None });
     s.speed.push_back((
         now - TimeDelta::minutes(50),
         SpeedResult {

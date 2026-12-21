@@ -86,15 +86,6 @@ pub struct SurveyEntry {
     pub rx_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tx_ms: Option<u64>,
-    /// Why an extra scan started with this reading: `busy_channel`. When another program scans at
-    /// that time, its scan serves. Absent: no extra scan started.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub extra_scan: Option<String>,
-}
-
-impl SurveyEntry {
-    /// The `extra_scan` reason: the channel stayed busy (task 0558).
-    pub const SCAN_BUSY_CHANNEL: &'static str = "busy_channel";
 }
 
 /// Derived utilisation over the interval between two surveys of the in-use channel.
@@ -157,4 +148,13 @@ pub struct ScanReport {
     pub bss: Vec<ScanBss>,
     /// True when results come from a scan we triggered, false when only cached.
     pub fresh: bool,
+    /// Why an extra scan ran: `busy_channel`. Absent: a scan of the normal period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub reason: Option<String>,
+}
+
+impl ScanReport {
+    /// The `reason` of the extra scan of a busy channel (task 0558).
+    pub const BUSY_CHANNEL: &'static str = "busy_channel";
 }

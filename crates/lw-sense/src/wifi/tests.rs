@@ -16,7 +16,6 @@ fn survey(t: u64, busy: u64, rx: u64, tx: u64) -> SurveyEntry {
         busy_ms: Some(busy),
         rx_ms: Some(rx),
         tx_ms: Some(tx),
-        extra_scan: None,
     }
 }
 

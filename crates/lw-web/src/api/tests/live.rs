@@ -260,7 +260,7 @@ async fn a_guest_gets_no_isp_hop_network_name_router_model_or_dns_server() {
         let wifi = WifiStation { iface: "wlo1".into(), ssid: Some(SSID.into()), bssid: Some(BSSID.into()), ..Default::default() };
         s.ifaces.insert("wlo1".into(), IfaceLive { name: "wlo1".into(), last: Some(last), wifi: Some(wifi), ..Default::default() });
         let near = ScanBss { bssid: NEAR_BSSID.into(), ssid: Some(NEAR_SSID.into()), freq_mhz: 2412, ..Default::default() };
-        s.last_scan.insert("wlo1".into(), ScanReport { iface: "wlo1".into(), bss: vec![near], fresh: true });
+        s.last_scan.insert("wlo1".into(), ScanReport { iface: "wlo1".into(), bss: vec![near], fresh: true, reason: None });
     });
     let d = tempfile::tempdir().unwrap();
     let (_tx, rx) = tokio::sync::watch::channel(false);
@@ -369,7 +369,7 @@ fn scan_env(seq: u64, mins: i64, bss: &[(&str, u32, f64)]) -> Envelope {
             ..Default::default()
         })
         .collect();
-    let rec = Record::Scan(ScanReport { iface: "wlo1".into(), bss, fresh: true });
+    let rec = Record::Scan(ScanReport { iface: "wlo1".into(), bss, fresh: true, reason: None });
     Envelope { v: 1, run: "r".into(), seq, ts: chrono::Utc::now() - chrono::TimeDelta::minutes(mins), mono_ns: 0, rec }
 }
 
@@ -384,11 +384,15 @@ async fn the_scan_list_is_the_union_of_the_last_scans_and_marks_the_networks_mis
     use axum::extract::{Extension, State};
     let live = Live::new();
     // aa is our own AP; bb, cc and dd each miss one scan; cc moves from channel 6 to channel 11.
-    let scans = [
+    let mut scans = [
         scan_env(1, 30, &[("aa", 36, -40.0), ("bb", 1, -60.0), ("cc", 6, -70.0)]),
         scan_env(2, 20, &[("aa", 36, -41.0), ("cc", 6, -71.0), ("dd", 44, -80.0)]),
         scan_env(3, 10, &[("bb", 1, -62.0), ("cc", 11, -72.0), ("dd", 44, -82.0)]),
     ];
+    // Task 0558: the last scan is an extra one.
+    if let Record::Scan(rep) = &mut scans[2].rec {
+        rep.reason = Some(crate::model::ScanReport::BUSY_CHANNEL.into());
+    }
     for env in scans {
         let Record::Scan(rep) = &env.rec else { unreachable!() };
         let rep = rep.clone();
@@ -403,6 +407,7 @@ async fn the_scan_list_is_the_union_of_the_last_scans_and_marks_the_networks_mis
     let body = axum::body::to_bytes(scan(State(st), Extension(Role::Owner)).await.into_body(), usize::MAX).await.unwrap();
     let v = json(core::str::from_utf8(&body).unwrap());
     let entry = &v["scan"]["wlo1"];
+    assert_eq!(entry["report"]["reason"], "busy_channel", "why the last scan ran");
     let rows: Vec<(String, u64, bool, i64)> = entry["report"]["bss"]
         .as_array()
         .unwrap()

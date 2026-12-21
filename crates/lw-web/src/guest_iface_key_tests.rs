@@ -56,7 +56,7 @@ fn live_with_wlx() -> Live {
             s.ifaces.insert(name.into(), path);
         }
         let near = ScanBss { bssid: "02:00:00:00:00:bb".into(), freq_mhz: 2412, ..Default::default() };
-        s.last_scan.insert(WLX.into(), ScanReport { iface: WLX.into(), bss: vec![near], fresh: true });
+        s.last_scan.insert(WLX.into(), ScanReport { iface: WLX.into(), bss: vec![near], fresh: true, reason: None });
         let roam = EventKind::Roam { iface: WLX.into(), from_bssid: None, to_bssid: None, not_before: None };
         let env = Envelope { v: 1, run: "r".into(), seq: 1, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(roam) };
         s.events.push_back(env);

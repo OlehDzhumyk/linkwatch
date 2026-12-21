@@ -32,6 +32,7 @@ fn flags_classic_wifi_and_port_misconfigurations() {
         ScanReport {
             iface: "wlo1".into(),
             fresh: true,
+            reason: None,
             bss: vec![ScanBss {
                 bssid: "00:00:5e:00:53:01".into(),
                 freq_mhz: 2422,

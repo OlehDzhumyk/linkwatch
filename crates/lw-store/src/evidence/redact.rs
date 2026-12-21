@@ -178,7 +178,7 @@ impl Redactor {
                 Value::Object(o)
             })
             .collect();
-        Obj::new(ts, "scan").put("iface", &s.iface).put("fresh", s.fresh).put("bss", bss).done()
+        Obj::new(ts, "scan").put("iface", &s.iface).put("fresh", s.fresh).put("reason", &s.reason).put("bss", bss).done()
     }
 
     fn event(&self, ts: DateTime<Utc>, ev: &EventKind) -> (Section, Value) {

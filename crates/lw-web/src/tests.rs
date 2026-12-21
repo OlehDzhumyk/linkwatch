@@ -64,6 +64,7 @@ fn fill_wifi(s: &mut crate::live::LiveSnapshot) {
         crate::model::ScanReport {
             iface: "wlan0".into(),
             fresh: true,
+            reason: None,
             bss: vec![crate::model::ScanBss {
                 bssid: "02:00:00:00:00:10".into(),
                 ssid: Some("HomeNet".into()),
