@@ -1,11 +1,11 @@
 ---
 id: 0406
 title: .rpm package next to .deb and .tar.gz (instead of Flatpak)
-status: done
+status: todo
 priority: p3
 size: s
 depends:
-branch: t3/task-0406
+branch:
 ---
 
 ## Why
@@ -14,12 +14,9 @@ Owner 2026-12-08: no Flatpak (a sandboxed user app cannot run a system service w
 
 ## Done when
 
-- [x] INSTALL.md has the rpm steps.
-
-Not done here, moved to 0582: CI builds and checks linkwatch_<ver>.x86_64.rpm and the aarch64 rpm;
-the release publishes them with SHA256SUMS. Both need owner-only files.
-
-Owned files: `packaging/**`, `docs/INSTALL.md`, `CHANGELOG.md`, this file.
+- [ ] CI builds and checks linkwatch_<ver>.x86_64.rpm and aarch64 rpm; release publishes them with SHA256SUMS.
+- [ ] INSTALL.md has the rpm steps.
+- [ ] Owned files: 
 
 ## How to check
 
