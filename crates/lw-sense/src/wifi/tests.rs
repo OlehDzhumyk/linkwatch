@@ -229,7 +229,7 @@ fn bss_load_is_both_values_or_absent() {
     let two = |a: &[u8], b: &[u8]| [a, b].concat();
     let good: &[u8] = &[11, 5, 0x02, 0x01, 51, 0xff, 0xff];
     let other: &[u8] = &[11, 5, 9, 0, 9, 0, 0];
-    let rows: Vec<(&str, Vec<u8>, Option<(u16, u8)>)> = vec![
+    let rows = [
         ("no element", vec![0, 1, b'n'], None),
         ("present, count is little endian", good.to_vec(), Some((258, 51))),
         ("no clients, idle: zero is a value", vec![11, 5, 0, 0, 0, 0, 0], Some((0, 0))),
