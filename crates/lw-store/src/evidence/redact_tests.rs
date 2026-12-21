@@ -406,3 +406,33 @@ fn the_error_code_of_a_probe_stays_in_the_bundle_copy() {
         assert!(none.get("error").is_none(), "{kind}: a key with no error: {none}");
     }
 }
+
+/// Task 0561: the bundle copy of a scan keeps the client count and the channel utilisation that an
+/// access point announces, 0 also. An access point that sends none has no key. No other field of
+/// the network is new in the copy.
+#[test]
+fn a_scan_keeps_the_announced_load_of_an_access_point() {
+    const BASE: [&str; 5] = ["associated", "bssid", "freq_mhz", "seen_ms_ago", "wps"];
+    for (stations, util) in [(None, None), (Some(0), Some(0)), (Some(7), Some(1)), (Some(12), Some(255)), (Some(3), None)] {
+        let bss = ScanBss {
+            bssid: NEIGHBOUR_BSSID.into(),
+            ssid: Some(NEIGHBOUR_SSID.into()),
+            freq_mhz: 2412,
+            seen_ms_ago: Some(5),
+            bss_load_stations: stations,
+            bss_load_util_255: util,
+            ..ScanBss::default()
+        };
+        let rec = Record::Scan(ScanReport { iface: "wlo1".into(), bss: vec![bss], fresh: true });
+        let e = crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
+        let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
+        let got = v["bss"][0].as_object().unwrap();
+        assert_eq!(got.get("bss_load_stations").map(|n| n.as_u64()), stations.map(|n: u16| Some(u64::from(n))), "{v}");
+        assert_eq!(got.get("bss_load_util_255").map(|n| n.as_u64()), util.map(|n: u8| Some(u64::from(n))), "{v}");
+        let mut keys: Vec<&str> = got.keys().map(String::as_str).filter(|k| !k.starts_with("bss_load_")).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, BASE, "{v}");
+        assert_eq!(got["bssid"], "nb1", "{v}");
+        assert!(!v.to_string().contains(NEIGHBOUR_SSID), "{v}");
+    }
+}

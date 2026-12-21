@@ -171,7 +171,9 @@ impl Redactor {
                     .put("associated", b.associated)
                     .put("security", &b.security)
                     .put("wps", b.wps)
-                    .put("pmf", &b.pmf);
+                    .put("pmf", &b.pmf)
+                    .put("bss_load_stations", b.bss_load_stations)
+                    .put("bss_load_util_255", b.bss_load_util_255);
                 o.extend(rest.0);
                 Value::Object(o)
             })

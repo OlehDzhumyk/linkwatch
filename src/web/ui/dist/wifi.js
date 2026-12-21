@@ -121,6 +121,16 @@ function ownBss(scan, bssid) {
     const own = bssid?.toLowerCase();
     return scan?.report.bss.find((b, i) => scan.sightings[i]?.in_last !== false && (own ? b.bssid.toLowerCase() === own : b.associated === true));
 }
+/** The last survey load when it is of the channel of the link. After a roam the last one can be of
+ * the old channel until the next survey: it says nothing about the link now (task 0561). */
+function linkLoad(cl, w) {
+    return cl && cl.freq_mhz === w.freq_mhz ? cl : undefined;
+}
+/** The announced utilisation (255 is 100 %) in percent; a value above 0 never reads as 0. */
+function utilPct(util255) {
+    const p = Math.round(util255 * 100 / 255);
+    return p === 0 && util255 > 0 ? "<1" : String(p);
+}
 /** The noise floor and the airtime that our adapter measures, and the load that the access point
  * announces. A value that nobody gave is never shown as 0. */
 function airRows(dl, cl, own) {
@@ -132,7 +142,7 @@ function airRows(dl, cl, own) {
     if (own?.bss_load_stations !== undefined)
         said.push(t("wifi.ap_clients", { n: own.bss_load_stations }));
     if (own?.bss_load_util_255 !== undefined)
-        said.push(t("wifi.ap_busy", { p: Math.round(own.bss_load_util_255 * 100 / 255) }));
+        said.push(t("wifi.ap_busy", { p: utilPct(own.bss_load_util_255) }));
     if (said.length)
         kv(dl, t("wifi.ap_load"), said.join(" · "));
 }
@@ -174,7 +184,7 @@ export function renderWifiLink() {
                 const sigText = sig + " dBm" + (w.signal_dbm !== undefined && w.signal_avg_dbm !== undefined && w.signal_dbm !== w.signal_avg_dbm ? " (" + t("wifi.inst", { v: w.signal_dbm }) + ")" : "");
                 dl.append(el("dt", { class: "tip-dt" }, t("now.signal"), tip("signal")), el("dd", { class: sigTone(sig) === "bad" ? "err" : "" }, el("span", { class: "sig-cell" }, el("progress", { class: "sig-prog", max: 100, value: sigPct(sig) }), el("span", { text: sigText }))));
             }
-            airRows(dl, st.channel_load, ownBss(state.scan[name], w.bssid));
+            airRows(dl, linkLoad(st.channel_load, w), ownBss(state.scan[name], w.bssid));
             if (w.tx_bitrate_mbps !== undefined || w.rx_bitrate_mbps !== undefined) {
                 kv(dl, t("now.bitrate"), (w.tx_bitrate_mbps !== undefined ? Math.round(w.tx_bitrate_mbps) : "–") + " / " + (w.rx_bitrate_mbps !== undefined ? Math.round(w.rx_bitrate_mbps) : "–") + " Mbit/s");
             }
