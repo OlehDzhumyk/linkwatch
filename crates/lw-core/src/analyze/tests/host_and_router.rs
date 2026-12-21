@@ -363,9 +363,10 @@ fn shared_wan_run(tested: &str, drop: &[&str], eth_gw: std::net::Ipv4Addr, keys:
 /// Task 0541 (rule A15, audit f1): our speed test on one path loads the WAN that every path
 /// behind the same gateway shares. A drop of the other path in the test is own load, not a
 /// network fault. A path behind its own gateway (its own WAN) keeps a network incident.
-/// Task 0544 (review 0541 f1): a stronger key than the gateway address decides first. The gateway
-/// MAC hash (one run), then the public address; the gateway address only when neither key exists on
-/// both paths. Two routers at the same private default address are two WANs.
+/// Task 0544 (review 0541 f1, review 0544 f1): a stronger key than the gateway address decides
+/// first. The public address (it names the WAN), then the gateway MAC hash (one run); the gateway
+/// address only when neither key exists on both paths. Two routers at the same private default
+/// address are two WANs; a repeater that rewrites the gateway MAC is still one WAN.
 #[test]
 fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() {
     use std::net::Ipv4Addr;
@@ -375,7 +376,7 @@ fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() 
     let mac = |a, b| ([Some(a), Some(b)], [None, None], PublicAddrClass::Public);
     /// (case, tested path, paths that drop, gateway of eth0, keys, (load, network, observer) incidents)
     type Case<'a> = (&'a str, &'a str, &'a [&'a str], Ipv4Addr, WanKeys<'a>, (u32, u32, u32));
-    let cases: [Case; 10] = [
+    let cases: [Case; 11] = [
         ("Wi-Fi speed test, both drop", "wlo1", &["wlo1", "eth0"], shared, NONE, (1, 0, 0)),
         ("eth0 speed test, both drop", "eth0", &["wlo1", "eth0"], shared, NONE, (1, 0, 0)),
         ("Wi-Fi speed test, only eth0 drops 6 s", "wlo1", &["eth0"], shared, NONE, (0, 0, 1)),
@@ -397,6 +398,14 @@ fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() 
             shared,
             ([Some("aa"), None], [Some("p1"), Some("p2")], PublicAddrClass::Public),
             (0, 1, 0),
+        ),
+        (
+            "MAC differs, public address equal: one WAN (repeater with MAC translation)",
+            "wlo1",
+            &["eth0"],
+            shared,
+            ([Some("aa"), Some("bb")], [Some("p1"), Some("p1")], PublicAddrClass::Public),
+            (0, 0, 1),
         ),
         (
             "stronger key on one path only: gateway address",

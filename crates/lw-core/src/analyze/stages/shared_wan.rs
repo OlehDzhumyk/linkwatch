@@ -14,14 +14,15 @@ use chrono::{DateTime, Duration, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
-/// What tells the WAN of one path (task 0544, review 0541 f1), strongest key first: the gateway
-/// MAC hashes (with the run: the hash key is new in each run), the public address hashes of class
-/// `public` (a CGNAT or private address is shared by other customers or hides a NAT), and the
+/// What tells the WAN of one path (task 0544, review 0541 f1 and 0544 f1), strongest key first:
+/// the public address hashes of class `public` (they name the WAN; a CGNAT or private address is
+/// shared by other customers or hides a NAT), the gateway MAC hashes (with the run: the hash key
+/// is new in each run; a repeater can rewrite the MAC, so it names only a LAN device), and the
 /// default gateway addresses. Two homes' routers often have the same private address.
 #[derive(Debug, Default)]
 pub(in crate::analyze) struct WanKeys {
-    gw_macs: BTreeSet<(String, String)>,
     public: BTreeSet<String>,
+    gw_macs: BTreeSet<(String, String)>,
     gateways: BTreeSet<Ipv4Addr>,
 }
 
@@ -80,17 +81,18 @@ impl SpeedLoad {
 }
 
 /// Whether two paths share the WAN. The strongest key that both paths have decides: the same
-/// gateway device in one run, else the same public address, else the same default gateway address
+/// public address, else the same gateway device in one run, else the same default gateway address
 /// at some time of the session. A path without any key shares nothing: its drop stays network
-/// evidence.
+/// evidence. Limit: the MAC hash comes only with a neighbour change and the public address only
+/// with STUN (off by default), so most sessions fall back to the gateway address.
 fn share_wan(a: Option<&WanKeys>, b: Option<&WanKeys>) -> bool {
     let (Some(a), Some(b)) = (a, b) else { return false };
+    if !a.public.is_empty() && !b.public.is_empty() {
+        return !a.public.is_disjoint(&b.public);
+    }
     let runs = |k: &WanKeys| k.gw_macs.iter().map(|(r, _)| r.clone()).collect::<BTreeSet<_>>();
     if !runs(a).is_disjoint(&runs(b)) {
         return !a.gw_macs.is_disjoint(&b.gw_macs);
-    }
-    if !a.public.is_empty() && !b.public.is_empty() {
-        return !a.public.is_disjoint(&b.public);
     }
     !a.gateways.is_disjoint(&b.gateways)
 }
