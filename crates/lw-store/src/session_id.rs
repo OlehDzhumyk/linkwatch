@@ -144,7 +144,6 @@ mod tests {
     /// error text that holds the path.
     #[test]
     fn a_journal_path_has_the_stamp_and_the_file_and_no_point_or_data_dir() {
-        const DATA: &str = "/srv/lw data";
         let rows = [
             // A day file in a session with a point.
             ("20261201T101010Z_kitchen-wifi/events-20261201.jsonl", "20261201T101010Z/events-20261201.jsonl"),
