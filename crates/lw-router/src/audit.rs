@@ -102,6 +102,9 @@ struct AdapterOut {
 const PORT_LIST: [(u16, &str); 8] =
     [(21, "FTP"), (22, "SSH"), (23, "Telnet"), (53, "DNS"), (80, "HTTP"), (443, "HTTPS"), (49000, "TR-064"), (8080, "HTTP-Alt")];
 
+const HTTP_PORT: u16 = 80;
+const SNMP_PORT: u16 = 161;
+
 /// Fast concurrent TCP connect scan of common gateway management ports.
 pub async fn probe_gateway_ports(gw: Ipv4Addr) -> Vec<PortCheck> {
     let futs = PORT_LIST.iter().map(|&(port, service)| async move {
@@ -140,6 +143,7 @@ async fn run_upnp_adapter(gw: Ipv4Addr, upnp_url: Option<&str>) -> AdapterOut {
             out.vendor = m.vendor;
             out.model = m.model;
             out.firmware = m.firmware_hint;
+            push_opt(&mut out.details, "UPnP friendlyName", m.friendly_name);
             out.admin_url = m.admin_url;
             out.uptime_s = m.uptime_s;
             push_opt(&mut out.details, "WAN status", m.wan_status);
@@ -172,10 +176,12 @@ async fn snmp_get_val(sess: &mut AsyncSession, nums: &[u64]) -> anyhow::Result<O
     })
 }
 
-async fn run_snmp_adapter(gw: Ipv4Addr, community: Option<&str>) -> AdapterOut {
+/// `sysName` and `sysDescr` are details only: a person sets the name, and the description of a Linux
+/// agent holds the host name. The CVE form takes its values from `model` and `firmware` (task 0579).
+async fn run_snmp_adapter(gw: Ipv4Addr, port: u16, community: Option<&str>) -> AdapterOut {
     let mut out = AdapterOut::default();
     let comm = community.filter(|s| !s.is_empty()).unwrap_or("public");
-    let addr = SocketAddr::V4(SocketAddrV4::new(gw, 161));
+    let addr = SocketAddr::V4(SocketAddrV4::new(gw, port));
     let mut sess = match AsyncSession::new_v2c(addr, comm.as_bytes(), 1).await {
         Ok(s) => s,
         Err(e) => {
@@ -184,10 +190,7 @@ async fn run_snmp_adapter(gw: Ipv4Addr, community: Option<&str>) -> AdapterOut {
         }
     };
     match snmp_get_val(&mut sess, &[1, 3, 6, 1, 2, 1, 1, 1, 0]).await {
-        Ok(Some(descr)) => {
-            out.firmware = Some(descr.chars().take(120).collect());
-            push_opt(&mut out.details, "SNMP sysDescr", Some(descr));
-        }
+        Ok(Some(descr)) => push_opt(&mut out.details, "SNMP sysDescr", Some(descr)),
         Ok(None) => out.warnings.push("SNMP sysDescr empty".into()),
         Err(e) => {
             out.warnings.push(format!("SNMP unreachable: {e}"));
@@ -198,9 +201,6 @@ async fn run_snmp_adapter(gw: Ipv4Addr, community: Option<&str>) -> AdapterOut {
         out.uptime_s = up.parse().ok();
     }
     if let Ok(Some(name)) = snmp_get_val(&mut sess, &[1, 3, 6, 1, 2, 1, 1, 5, 0]).await {
-        if out.model.is_none() && !name.is_empty() {
-            out.model = Some(name.clone());
-        }
         push_opt(&mut out.details, "SNMP sysName", Some(name));
     }
     if let Ok(Some(ifs)) = snmp_get_val(&mut sess, &[1, 3, 6, 1, 2, 1, 2, 1, 0]).await {
@@ -525,9 +525,10 @@ pub fn parse_html_title(html: &str) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
-async fn run_http_adapter(gw: Ipv4Addr, user: Option<&str>, pass: Option<&str>) -> AdapterOut {
+/// The page title is a detail only: many routers show a name there that a person set (task 0579).
+async fn run_http_adapter(gw: Ipv4Addr, port: u16, user: Option<&str>, pass: Option<&str>) -> AdapterOut {
     let mut out = AdapterOut::default();
-    let target = HttpUrl { host: gw.to_string(), port: 80, path: "/".into() };
+    let target = HttpUrl { host: gw.to_string(), port, path: "/".into() };
     let auth_hdr = match (user.filter(|s| !s.is_empty()), pass) {
         (Some(u), Some(p)) if !p.is_empty() => Some(base64_std(format!("{u}:{p}").as_bytes())),
         (None, Some(p)) if !p.is_empty() => Some(base64_std(format!("admin:{p}").as_bytes())),
@@ -547,15 +548,10 @@ async fn run_http_adapter(gw: Ipv4Addr, user: Option<&str>, pass: Option<&str>) 
             });
             push_opt(&mut out.details, "HTTP Server", server.clone());
             out.firmware = server.filter(|s| s.chars().any(|c| c.is_ascii_digit()));
-            if let Some(title) = parse_html_title(&body) {
-                if !title.eq_ignore_ascii_case("login") && !title.eq_ignore_ascii_case("router") {
-                    out.model = Some(title.clone());
-                }
-                push_opt(&mut out.details, "Admin page title", Some(title));
-            }
+            push_opt(&mut out.details, "Admin page title", parse_html_title(&body));
             push_opt(&mut out.details, "HTTP status", Some(code.to_string()));
         }
-        Err(e) => out.warnings.push(format!("HTTP {gw}:80: {e}")),
+        Err(e) => out.warnings.push(format!("HTTP {gw}:{port}: {e}")),
     }
     out
 }
@@ -610,14 +606,14 @@ pub async fn run_probe(gw: Ipv4Addr, gw_mac: Option<String>, req: &RouterProbeRe
             }
             merge_out(&mut audit, upnp, false);
 
-            let http = run_http_adapter(gw, u, p).await;
+            let http = run_http_adapter(gw, HTTP_PORT, u, p).await;
             if http.admin_url.is_some() {
                 used.push("http");
             }
             merge_out(&mut audit, http, false);
 
             if c.is_some_and(|s| !s.is_empty()) {
-                let snmp = run_snmp_adapter(gw, c).await;
+                let snmp = run_snmp_adapter(gw, SNMP_PORT, c).await;
                 if !snmp.details.is_empty() {
                     used.push("snmp");
                 }
@@ -647,11 +643,11 @@ pub async fn run_probe(gw: Ipv4Addr, gw_mac: Option<String>, req: &RouterProbeRe
             audit.adapter_used = if used.is_empty() { "passive".into() } else { used.join("+") };
         }
         RouterAdapterKind::Upnp => merge_out(&mut audit, run_upnp_adapter(gw, upnp_url).await, true),
-        RouterAdapterKind::Snmp => merge_out(&mut audit, run_snmp_adapter(gw, c).await, true),
+        RouterAdapterKind::Snmp => merge_out(&mut audit, run_snmp_adapter(gw, SNMP_PORT, c).await, true),
         RouterAdapterKind::Tr064 => merge_out(&mut audit, run_tr064_adapter(gw, u, p).await, true),
         RouterAdapterKind::Openwrt => merge_out(&mut audit, run_openwrt_adapter(gw, u, p).await, true),
         RouterAdapterKind::Mikrotik => merge_out(&mut audit, run_mikrotik_adapter(gw, u, p).await, true),
-        RouterAdapterKind::Http => merge_out(&mut audit, run_http_adapter(gw, u, p).await, true),
+        RouterAdapterKind::Http => merge_out(&mut audit, run_http_adapter(gw, HTTP_PORT, u, p).await, true),
     }
 
     for pck in &audit.ports {
@@ -665,87 +661,4 @@ pub async fn run_probe(gw: Ipv4Addr, gw_mac: Option<String>, req: &RouterProbeRe
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn host_validation_allows_local_and_blocks_public() {
-        assert_eq!(validate_local_host("192.168.0.1").unwrap(), Ipv4Addr::new(192, 168, 0, 1));
-        assert_eq!(validate_local_host("10.0.0.1").unwrap(), Ipv4Addr::new(10, 0, 0, 1));
-        assert_eq!(validate_local_host("127.0.0.1").unwrap(), Ipv4Addr::LOCALHOST);
-        assert!(validate_local_host("8.8.8.8").is_err());
-        assert!(validate_local_host("1.1.1.1").is_err());
-        assert!(validate_local_host("example.com").is_err());
-    }
-
-    #[test]
-    fn debug_redacts_secrets() {
-        let req = RouterProbeRequest {
-            adapter: RouterAdapterKind::Auto,
-            host: Some("192.168.0.1".into()),
-            username: Some("admin".into()),
-            password: Some("supersecret".into()),
-            community: Some("privatecomm".into()),
-        };
-        let s = format!("{req:?}");
-        assert!(!s.contains("supersecret") && !s.contains("privatecomm"));
-        assert!(s.contains("[redacted]"));
-    }
-
-    #[test]
-    fn digest_auth_matches_rfc2617_example() {
-        let hdr = "Digest realm=\"testrealm@host.com\", qop=\"auth,auth-int\", nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"";
-        let ch = parse_digest_challenge(hdr).unwrap();
-        let auth = digest_auth_header("GET", "/dir/index.html", "Mufasa", "Circle Of Life", &ch, "0a4f113b").unwrap();
-        assert!(auth.contains("response=\"6629fae49393a05397450978507c4ef1\""), "{auth}");
-        assert!(auth.contains("opaque=\"5ccc069c403ebaf9f0171e9517f40e41\""), "{auth}");
-    }
-
-    #[test]
-    fn parses_openwrt_and_html_title() {
-        let board = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": 2,
-            "result": [0, { "model": "Example Router A1", "kernel": "6.6.10", "release": { "description": "OpenWrt 24.10.0 r28000" } }]
-        });
-        assert_eq!(
-            parse_openwrt_board(&board),
-            (Some("Example Router A1".into()), Some("OpenWrt 24.10.0 r28000".into()), Some("6.6.10".into()))
-        );
-        assert_eq!(
-            parse_html_title("<html><head><TITLE> Router Admin \n Panel </title></head></html>").as_deref(),
-            Some("Router Admin Panel")
-        );
-    }
-
-    #[test]
-    fn parses_mikrotik_uptime_and_json_and_adapter_kind() {
-        assert_eq!(parse_mikrotik_uptime("3w2d4h15m10s"), Some(3 * 604_800 + 2 * 86_400 + 4 * 3_600 + 15 * 60 + 10));
-        assert_eq!(parse_mikrotik_uptime("45s"), Some(45));
-        assert_eq!(parse_mikrotik_uptime(""), None);
-        assert_eq!(parse_mikrotik_uptime("bad"), None);
-
-        let kind: RouterAdapterKind = serde_json::from_str("\"mikrotik\"").unwrap();
-        assert_eq!(kind, RouterAdapterKind::Mikrotik);
-
-        let res = serde_json::json!({
-            "board-name": "hAP ax2",
-            "version": "7.15.3 (stable)",
-            "uptime": "1d2h3m",
-            "architecture-name": "arm64",
-            "cpu-load": "4",
-            "free-memory": "536870912"
-        });
-        let rb = serde_json::json!({
-            "model": "C52iG-5HaxD2HaxD",
-            "current-firmware": "7.15.3",
-            "upgrade-firmware": "7.16"
-        });
-        let out = parse_mikrotik_json(Some(&res), Some(&rb));
-        assert_eq!(out.vendor.as_deref(), Some("MikroTik"));
-        assert_eq!(out.model.as_deref(), Some("C52iG-5HaxD2HaxD"));
-        assert_eq!(out.firmware.as_deref(), Some("7.15.3 (stable)"));
-        assert_eq!(out.uptime_s, Some(86_400 + 7_200 + 180));
-        assert!(out.details.iter().any(|d| d.label == "Free memory" && d.value == "512 MiB"));
-    }
-}
+mod tests;

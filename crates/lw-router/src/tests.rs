@@ -1,0 +1,85 @@
+//! Tests of the UPnP client: SSDP, HTTP, IGD XML and counters.
+
+use super::*;
+
+#[tokio::test]
+async fn oversized_http_response_is_refused() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut c, _) = l.accept().await.unwrap();
+        let mut req = [0u8; 1024];
+        let _ = c.read(&mut req).await;
+        let body = vec![b'x'; MAX_HTTP_BYTES + 10];
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+        let _ = c.write_all(head.as_bytes()).await;
+        let _ = c.write_all(&body).await;
+    });
+    let url = parse_http_url(&format!("http://127.0.0.1:{port}/desc.xml")).unwrap();
+    let err = http_get(&url, Duration::from_secs(3)).await.unwrap_err();
+    assert!(format!("{err:#}").contains("larger than"), "{err:#}");
+}
+
+#[test]
+fn ssdp_location_filters_to_gateway_ip() {
+    let gw = Ipv4Addr::new(192, 168, 0, 1);
+    let good = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nlocation: http://192.168.0.1:49152/igd.xml\r\n\r\n";
+    assert_eq!(ssdp_location(good, gw).as_deref(), Some("http://192.168.0.1:49152/igd.xml"));
+    let stranger = "HTTP/1.1 200 OK\r\nLOCATION: http://192.168.0.99:8080/igd.xml\r\n\r\n";
+    assert_eq!(ssdp_location(stranger, gw), None);
+}
+
+#[test]
+fn igd_xml_and_soap_parsing() {
+    let xml = r#"<?xml version="1.0"?>
+<root><device>
+  <deviceType>urn:schemas-upnp-org:device:InternetGatewayDevice:1</deviceType>
+  <manufacturer>ExampleVendor</manufacturer>
+  <modelName>GW-1000</modelName>
+  <deviceList><device>
+<deviceType>urn:schemas-upnp-org:device:WANDevice:1</deviceType>
+<modelName>IgnoredSubDevice</modelName>
+<serviceList><service>
+  <serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType>
+  <controlURL>/upnp/control/WANCommon0</controlURL>
+</service></serviceList>
+<deviceList><device>
+  <serviceList><service>
+    <serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType>
+    <controlURL>/upnp/control/WANIPConn0</controlURL>
+  </service></serviceList>
+</device></deviceList>
+  </device></deviceList>
+</device></root>"#;
+    let base = parse_http_url("http://192.168.0.1:49152/igd.xml").unwrap();
+    let eps = parse_igd_xml(xml, &base);
+    assert_eq!(eps.model.as_deref(), Some("ExampleVendor GW-1000"));
+    assert_eq!(eps.wan_common, Some(("urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1".into(), "/upnp/control/WANCommon0".into())));
+    assert_eq!(eps.wan_conn, Some(("urn:schemas-upnp-org:service:WANIPConnection:1".into(), "/upnp/control/WANIPConn0".into())));
+
+    // A name that a person set is never a model: the live view and the CVE form show the model (task 0579).
+    let named = xml.replace("<modelName>GW-1000</modelName>", "<friendlyName>ExampleVendor Smith home</friendlyName>");
+    let eps = parse_igd_xml(&named, &base);
+    assert_eq!(eps.model.as_deref(), Some("ExampleVendor"));
+    assert_eq!(eps.friendly_name.as_deref(), Some("ExampleVendor Smith home"));
+
+    let soap = "<s:Body><u:GetStatusInfoResponse><NewConnectionStatus>Connected</NewConnectionStatus><NewLastConnectionError>ERROR_NONE</NewLastConnectionError><NewUptime>4200</NewUptime></u:GetStatusInfoResponse></s:Body>";
+    assert_eq!(xml_tag_text(soap, "NewConnectionStatus").as_deref(), Some("Connected"));
+    assert_eq!(xml_tag_text(soap, "NewUptime").as_deref(), Some("4200"));
+}
+
+#[test]
+fn http_chunked_and_counter_deltas() {
+    let raw = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+    let (code, _, body) = parse_http_raw(raw).unwrap();
+    assert_eq!(code, 200);
+    assert_eq!(body, "hello world");
+
+    assert_eq!(counter_delta(1_000, 16_000, 15.0, 1e9), CounterDelta::Rate(1000.0));
+    assert_eq!(counter_delta(i32::MAX as u64, i32::MAX as u64, 15.0, 1e9), CounterDelta::Saturated);
+    assert_eq!(counter_delta(u32::MAX as u64, u32::MAX as u64, 15.0, 1e9), CounterDelta::Saturated);
+    // 32-bit wraparound
+    assert_eq!(counter_delta(u32::MAX as u64 - 99, 900, 10.0, 1e9), CounterDelta::Rate(100.0));
+    // Bogus jump above max_rate
+    assert_eq!(counter_delta(0, 10_000_000_000_000, 1.0, 1e9), CounterDelta::Reset);
+}
