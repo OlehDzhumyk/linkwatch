@@ -4,6 +4,7 @@
 //! caller gives the clock (time since the table was made, [`Pairing::now`]) and the random bytes,
 //! so tests need no sleep and a restart forgets every entry.
 
+use crate::keys::NewKey;
 use crate::limits::{PAIR_CLAIM_WINDOW_S, PAIR_CODE_LIFE_S, PAIR_MAX_PER_IP, PAIR_MAX_WAITING};
 use std::hash::BuildHasher;
 use std::net::IpAddr;
@@ -60,15 +61,6 @@ impl Code {
     }
 }
 
-/// What an approval gives the waiting browser.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Grant {
-    /// The owner token (step 2).
-    Full,
-    /// A new view-only credential with this name (step 3). `made_by`: `scan` or `command`.
-    View { name: String, made_by: &'static str },
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum State {
     Waiting,
@@ -76,7 +68,7 @@ enum State {
     Approved {
         at: Duration,
         fingerprint: u64,
-        grant: Grant,
+        grant: NewKey,
     },
 }
 
@@ -253,8 +245,8 @@ impl Pairing {
         self.entries.iter().find(|e| e.code == *code && !e.expired(now))
     }
 
-    /// The owner approves `code` with `grant`. `fingerprint`: of the owner token now.
-    pub(crate) fn approve(&mut self, now: Duration, code: &Code, fingerprint: u64, grant: Grant) -> Approve {
+    /// The owner approves `code`; the browser gets the key `grant` at its claim. `fingerprint`: of the owner token now.
+    pub(crate) fn approve(&mut self, now: Duration, code: &Code, fingerprint: u64, grant: NewKey) -> Approve {
         self.sweep(now);
         match self.entries.iter_mut().find(|e| e.code == *code && !e.expired(now)) {
             None => Approve::NotFound,
@@ -273,7 +265,7 @@ impl Pairing {
 
     /// The waiting browser takes its approval: the entry leaves the table, and the caller sets
     /// the cookie of the grant and opens `next`. An approval from before a token change is removed too.
-    pub(crate) fn claim(&mut self, now: Duration, wait: &str, fingerprint: u64) -> Result<(String, Grant), Status> {
+    pub(crate) fn claim(&mut self, now: Duration, wait: &str, fingerprint: u64) -> Result<(String, NewKey), Status> {
         self.sweep(now);
         let Some(i) = self.index_of_wait(wait) else { return Err(Status::Gone) };
         match self.entries[i].status(now, fingerprint) {

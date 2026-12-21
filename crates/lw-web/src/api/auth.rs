@@ -2,6 +2,7 @@
 //! reason why measurement control is off.
 
 use super::ApiError;
+use crate::caller::{By, Caller};
 use crate::token::Access;
 use crate::{AppState, Role};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -137,6 +138,16 @@ pub(super) fn rate_limited(
     }
     *last = Some(std::time::Instant::now());
     None
+}
+
+/// A POST with a cookie needs an `Origin` (home-mode.md §3); [`require_post_auth`] compares it with
+/// the host. Only the owner token as Bearer may leave it out. The key and pairing routes ask this;
+/// task 0567 takes the other POSTs.
+pub(super) fn require_post_origin(caller: &Caller, headers: &HeaderMap) -> Result<(), ApiError> {
+    if caller.by != Some(By::Bearer) && !headers.contains_key(header::ORIGIN) {
+        return Err(ApiError(StatusCode::FORBIDDEN, "a request with a cookie needs an Origin header".into()));
+    }
+    Ok(())
 }
 
 pub(super) fn require_post_auth(st: &AppState, headers: &HeaderMap, no_token_msg: &str) -> Result<(), ApiError> {

@@ -49,8 +49,12 @@ struct Slot {
 
 /// One HTTP/1.1 connection; `_slot` frees its places in the limits when it ends.
 async fn serve_conn(tcp: TcpStream, peer: SocketAddr, app: Router, mut stop: watch::Receiver<bool>, _slot: Slot) {
+    let local = tcp.local_addr().ok().map(|a| crate::caller::LocalAddr(a.ip()));
     let svc = hyper::service::service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
         req.extensions_mut().insert(axum::extract::ConnectInfo(peer));
+        if let Some(local) = local {
+            req.extensions_mut().insert(local);
+        }
         let req = req.map(|b| Body::new(DeadlineBody::new(Body::new(b))));
         tower_service::Service::call(&mut app.clone(), req)
     });

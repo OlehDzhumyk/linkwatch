@@ -44,6 +44,7 @@ pub(crate) struct PairTexts {
     not_found: &'static str,
     already: &'static str,
     bad_code: &'static str,
+    load_again: &'static str,
     labels: [&'static str; 4],
     open_ui: &'static str,
     view_only: &'static str,
@@ -75,13 +76,15 @@ const EN: PairTexts = PairTexts {
     not_found: "No waiting sign-in with this code. Codes live 5 minutes: reload the sign-in page for a new code.",
     already: "This code is already approved.",
     bad_code: "This is not a pairing code: a code has 8 letters and digits.",
+    load_again: "Nothing was allowed: load the page again, then allow the browser. If you see this again, the list of devices \
+                 is full. End one that you do not use, on the device: sudo linkwatch web devices, then sudo linkwatch web revoke NAME",
     labels: ["Code", "Browser", "Address", "Waiting for"],
     open_ui: "Open linkwatch",
     view_only: "View only",
     full: "Full access",
     name: "Name of this device",
-    guest_failed: "The owner allowed this browser, but its view-only access could not be saved. Ask the owner to try again.",
-    guest_refused: "Cannot allow this browser with view-only access:",
+    guest_failed: "The owner allowed this browser, but its access could not be saved. Ask the owner to try again.",
+    guest_refused: "Cannot allow this browser:",
 };
 
 const UK: PairTexts = PairTexts {
@@ -106,13 +109,16 @@ const UK: PairTexts = PairTexts {
     not_found: "Немає входу, що чекає з цим кодом. Код діє 5 хвилин: оновіть сторінку входу, щоб отримати новий код.",
     already: "Цей код уже підтверджено.",
     bad_code: "Це не код входу: код має 8 літер і цифр.",
+    load_again: "Нічого не дозволено: оновіть сторінку, а потім дозвольте браузер. Якщо це повідомлення з'явиться знову, список \
+                 пристроїв заповнений. Завершіть вхід пристрою, яким не користуєтеся, командами sudo linkwatch web devices, \
+                 а потім sudo linkwatch web revoke НАЗВА",
     labels: ["Код", "Браузер", "Адреса", "Чекає"],
     open_ui: "Відкрити linkwatch",
     view_only: "Тільки перегляд",
     full: "Повний доступ",
     name: "Назва цього пристрою",
-    guest_failed: "Власник дозволив цей браузер, але доступ лише для перегляду не вдалося зберегти. Попросіть власника спробувати ще раз.",
-    guest_refused: "Не вдалося дозволити цей браузер з доступом лише для перегляду:",
+    guest_failed: "Власник дозволив цей браузер, але його доступ не вдалося зберегти. Попросіть власника спробувати ще раз.",
+    guest_refused: "Не вдалося дозволити цей браузер:",
 };
 
 pub(crate) fn texts(lang: Lang) -> &'static PairTexts {
@@ -267,6 +273,8 @@ pub(crate) enum AllowAnswer {
     NotFound,
     Already,
     BadCode,
+    /// The page was loaded with an old cookie (home-mode.md §4).
+    LoadAgain,
 }
 
 /// An answer page of `/pair`. `code` is shown only in the device command of `NotOwner`.
@@ -277,6 +285,7 @@ pub(crate) fn answer_page(t: &PairTexts, answer: AllowAnswer, code: Option<&Code
         AllowAnswer::NotFound => (t.not_found, StatusCode::NOT_FOUND),
         AllowAnswer::Already => (t.already, StatusCode::CONFLICT),
         AllowAnswer::BadCode => (t.bad_code, StatusCode::BAD_REQUEST),
+        AllowAnswer::LoadAgain => (t.load_again, StatusCode::FORBIDDEN),
     };
     let mut body = format!("<p>{text}</p>");
     match answer {
@@ -290,7 +299,7 @@ pub(crate) fn answer_page(t: &PairTexts, answer: AllowAnswer, code: Option<&Code
     small_page(t, t.allow_title, &body, status)
 }
 
-/// The answer of `POST /pair` when a view-only guest cannot be added (a full list, a used name, a bad
+/// The answer of `POST /pair` when the key cannot be added (a full list, a used name, a bad
 /// guests file): 409 with the reason.
 pub(crate) fn guest_refused_page(t: &PairTexts, why: &str) -> Response {
     let body = format!("<p>{} {}</p>", t.guest_refused, escape(why));

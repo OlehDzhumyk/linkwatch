@@ -1,10 +1,11 @@
-//! Guest credentials for the owner (task 0443 step 3, docs/design/web-pairing.md §8):
-//! `GET /api/credentials` lists the guests, `POST /api/credentials/revoke` removes one or all.
-//! A guest never reaches here (the guard refuses it). No answer holds a secret or a hash.
+//! The keys of the browsers for the owner (docs/design/home-mode.md §3, §4): `GET /api/credentials`
+//! lists them, `POST /api/credentials/revoke` ends one or all. A guest never reaches here (the guard
+//! refuses it). No answer holds a secret or a hash.
 
-use super::auth::require_post_auth;
+use super::auth::{require_post_auth, require_post_origin};
 use super::{ApiError, ApiResult, json_body, pairing_off};
-use crate::guests::{GuestError, Which};
+use crate::caller::{Caller, clock};
+use crate::guests::{GuestEntry, GuestError, KeyKind, Which};
 use crate::token::Access;
 use crate::{AppState, Role};
 use axum::Extension;
@@ -12,26 +13,60 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 
-/// One guest in `GET /api/credentials`.
+/// One key in `GET /api/credentials`.
 #[derive(Serialize)]
 struct Listed {
     name: String,
     kind: &'static str,
     created: String,
+    /// Absent until the clock of the host is synced: the life of the key has not started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expires: Option<String>,
+    /// The day of the last use.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_used: Option<String>,
     made_by: String,
+    /// The browser and the system in fixed words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    /// The `full` key that approved this `view` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approved_by: Option<String>,
+}
+
+impl From<GuestEntry> for Listed {
+    fn from(g: GuestEntry) -> Self {
+        let kind = match g.kind {
+            KeyKind::Host => "host",
+            KeyKind::Full => "full",
+            KeyKind::View => "view",
+        };
+        let expires = (!g.undated()).then_some(g.expires);
+        Self {
+            name: g.name,
+            kind,
+            created: g.created,
+            expires,
+            last_used: g.last_used,
+            made_by: g.made_by,
+            label: g.label,
+            approved_by: g.approved_by,
+        }
+    }
 }
 
 fn guest_error(e: &GuestError) -> ApiError {
     let status = match e {
         GuestError::NotFound => StatusCode::NOT_FOUND,
+        GuestError::Forbidden(_) => StatusCode::FORBIDDEN,
         GuestError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         GuestError::Write(_) => StatusCode::INTERNAL_SERVER_ERROR,
-        GuestError::BadFile | GuestError::Refused(_) => StatusCode::CONFLICT,
+        GuestError::BadFile | GuestError::Refused(_) | GuestError::NoApprover => StatusCode::CONFLICT,
     };
     ApiError(status, e.text())
 }
 
-/// The owner token of now, or the refusal: no token to compare guests with (open, locked).
+/// The owner token of now, or the refusal: no token to compare keys with (open, locked).
 fn owner_token(st: &AppState) -> Result<std::sync::Arc<str>, ApiError> {
     match st.tokens.access() {
         Access::Token(t) => Ok(t),
@@ -39,16 +74,15 @@ fn owner_token(st: &AppState) -> Result<std::sync::Arc<str>, ApiError> {
     }
 }
 
-/// `GET /api/credentials`: the guests (view-only credentials), oldest first.
+/// `GET /api/credentials`: the keys of every kind that have not ended, oldest first.
 pub(super) async fn credentials_list(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
     let owner = owner_token(&st)?;
     // `view = "open"` lets a GET through without the token: the list is for the owner only.
     if !role.owner() {
-        return Err(ApiError(StatusCode::UNAUTHORIZED, "sign in as the owner to see the guests".into()));
+        return Err(ApiError(StatusCode::UNAUTHORIZED, "sign in as the owner to see the devices".into()));
     }
-    let list = st.guests.list(&owner).map_err(|e| guest_error(&e))?;
-    let out: Vec<Listed> =
-        list.into_iter().map(|g| Listed { name: g.name, kind: "view", created: g.created, made_by: g.made_by }).collect();
+    let list = st.guests.list(&owner, &clock(&st)).map_err(|e| guest_error(&e))?;
+    let out: Vec<Listed> = list.into_iter().map(Listed::from).collect();
     Ok(json_body(&out))
 }
 
@@ -59,6 +93,8 @@ struct RevokeRequest {
     name: Option<String>,
     #[serde(default)]
     all: bool,
+    #[serde(default)]
+    old_sign_ins: bool,
 }
 
 #[derive(Serialize)]
@@ -66,20 +102,30 @@ struct Revoked {
     revoked: usize,
 }
 
-/// `POST /api/credentials/revoke` `{"name": "..."}` or `{"all": true}`: the guest's next request
-/// gets the sign-in page; an open live stream of it ends within 1 s.
-pub(super) async fn credentials_revoke(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
+/// `POST /api/credentials/revoke` `{"name": "..."}`, `{"all": true}` or `{"old_sign_ins": true}`: the
+/// next request of the browser gets the sign-in page; its open live stream ends within 1 s.
+/// `Guests::revoke` decides what the caller may end (home-mode.md §3).
+pub(super) async fn credentials_revoke(
+    State(st): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult {
     require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
+    require_post_origin(&caller, &headers)?;
     let owner = owner_token(&st)?;
     let req: RevokeRequest =
         serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
-    let which = match (&req.name, req.all) {
-        (Some(n), false) => Which::Name(n),
-        (None, true) => Which::All,
-        _ => return Err(ApiError(StatusCode::BAD_REQUEST, "give either \"name\" or \"all\": true".into())),
+    let (which, what) = match (&req.name, req.all, req.old_sign_ins) {
+        (Some(n), false, false) => (Which::Name(n), n.as_str()),
+        (None, true, false) => (Which::All, "all devices and old sign-ins"),
+        (None, false, true) => (Which::OldSignIns, "old sign-ins"),
+        _ => {
+            let why = "give one of \"name\", \"all\": true and \"old_sign_ins\": true";
+            return Err(ApiError(StatusCode::BAD_REQUEST, why.into()));
+        }
     };
-    let revoked = st.guests.revoke(&owner, &which).map_err(|e| guest_error(&e))?;
-    let what = if let Which::Name(n) = which { n } else { "all guests" };
-    tracing::info!("web: guest access revoked: {what} ({revoked})");
+    let revoked = st.guests.revoke(&owner, &which, &caller, &clock(&st)).map_err(|e| guest_error(&e))?;
+    tracing::info!("web: access revoked: {what} ({revoked})");
     Ok(json_body(&Revoked { revoked }))
 }

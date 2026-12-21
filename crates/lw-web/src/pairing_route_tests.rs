@@ -1,25 +1,16 @@
 //! Pairing through the router (task 0443 step 2, docs/design/web-pairing.md §12 rows 1, 4-15;
 //! state table: ADR 0016): the sign-in page makes a code, the owner approves, the waiting browser
-//! claims the token cookie.
+//! claims a key of its own.
 
+use super::test_keys::{serve_keys, signed_in};
 use super::test_util::{AUTH, JSON, TOK, raw, status_and_body};
 use super::*;
 use lw_config::credentials::{self, FileToken};
 use std::path::Path;
 
 const UA: &str = "User-Agent: Firefox on Android";
-/// The cookie of a browser that signed in as the owner ([`TOK`]).
-fn owner() -> String {
-    format!("Cookie: linkwatch_token={TOK}")
-}
-
 async fn start(token: Option<&str>, file: Option<TokenFile>) -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let opts = WebRouterOpts { token_file: file, ..Default::default() };
-    let d = PathBuf::from("/nonexistent");
-    tokio::spawn(serve_on_with_opts(listener, Live::new(), d, None, token.map(Into::into), None, opts, std::future::pending()));
-    addr
+    serve_keys(Live::new(), token, WebRouterOpts { token_file: file, ..Default::default() }).await
 }
 
 /// One response: status, lower-case head, body.
@@ -95,10 +86,10 @@ async fn done(addr: SocketAddr, extra: &[&str]) -> (u16, String) {
     (c, h)
 }
 
-/// Rows 1, 7, 15: a Bearer approve (the command) gives the waiting browser the owner token as an
-/// HttpOnly cookie, once.
+/// Rows 1, 7, 15: a Bearer approve (the command) gives the waiting browser a key of its own
+/// for full access as an HttpOnly cookie, once.
 #[tokio::test]
-async fn the_approved_browser_gets_the_token_cookie_once() {
+async fn the_approved_browser_gets_its_own_key_once() {
     let addr = start(Some(TOK), None).await;
     let (code, wait) = new_code(addr, "/signin?next=%2Fsessions", &[]).await;
     assert_eq!(state(addr, &wait).await, "waiting");
@@ -111,7 +102,10 @@ async fn the_approved_browser_gets_the_token_cookie_once() {
     assert_eq!(c, 303, "{head}");
     assert!(head.contains("location: /sessions"), "{head}");
     let tok = cookie(&head, "linkwatch_token").unwrap_or_else(|| panic!("no token cookie: {head}"));
-    assert!(tok.starts_with(&format!("{TOK};")), "{tok}");
+    assert!(!head.contains(TOK), "the answer holds the owner token: {head}");
+    let key = format!("Cookie: linkwatch_token={}", tok.split(';').next().unwrap());
+    let (c, _, b) = req(addr, "GET", "/api/control", &[&key], "").await;
+    assert_eq!((c, test_util::json(&b)["access"].as_str()), (200, Some("owner")), "{b}");
     assert!(tok.contains("httponly"), "{tok}");
     assert_eq!(cookie_value(&head, "linkwatch_pair"), Some(""), "the pair cookie is cleared: {head}");
 
@@ -153,7 +147,7 @@ async fn only_the_owner_approves() {
     // The pair cookie is not an owner credential.
     assert!(matches!(form_approve(addr, &code, &[origin.as_str(), &pair(&wait)]).await.0, 401 | 403));
     assert_eq!(state(addr, &wait).await, "waiting");
-    let (c, body) = form_approve(addr, &code, &[origin.as_str(), &owner()]).await;
+    let (c, body) = form_approve(addr, &code, &[origin.as_str(), &signed_in(addr).await]).await;
     assert_eq!(c, 200, "{body}");
     assert!(body.contains("Allowed"), "{body}");
     assert_eq!(state(addr, &wait).await, "approved");
@@ -165,7 +159,7 @@ async fn a_cross_site_approval_is_refused() {
     let addr = start(Some(TOK), None).await;
     let (code, wait) = new_code(addr, "/signin", &[]).await;
     let same = format!("Origin: http://{addr}");
-    let owner = owner();
+    let owner = signed_in(addr).await;
     let owner = owner.as_str();
     // The same host on another port is another origin (task 0477).
     let other_port = "Origin: http://127.0.0.1:1";
@@ -194,7 +188,7 @@ async fn a_cross_site_approval_is_refused() {
 async fn origin_null_approves_only_when_same_origin() {
     let addr = start(Some(TOK), None).await;
     let (code, wait) = new_code(addr, "/signin", &[]).await;
-    let owner = owner();
+    let owner = signed_in(addr).await;
     let owner = owner.as_str();
     let refused: Vec<Vec<&str>> = vec![
         vec!["Origin: null", "Sec-Fetch-Site: cross-site"],
@@ -231,7 +225,7 @@ async fn origin_null_approves_only_when_same_origin() {
 #[tokio::test]
 async fn a_plain_http_approval_with_the_real_origin_is_accepted() {
     let addr = start(Some(TOK), None).await;
-    let owner = owner();
+    let owner = signed_in(addr).await;
     let host_origin = format!("Origin: http://{addr}");
     let (code, wait) = new_code(addr, "/signin", &[]).await;
     let (c, head, body) = req(addr, "GET", &format!("/pair?code={code}"), &[&owner], "").await;
@@ -362,7 +356,7 @@ async fn no_code_without_a_token_to_give() {
 async fn the_allow_page_escapes_the_user_agent() {
     let addr = start(Some(TOK), None).await;
     let (code, _) = new_code(addr, "/signin", &["User-Agent: <script>x</script>"]).await;
-    let (c, head, body) = req(addr, "GET", &format!("/pair?code={}", code.replace('-', "")), &[&owner()], "").await;
+    let (c, head, body) = req(addr, "GET", &format!("/pair?code={}", code.replace('-', "")), &[&signed_in(addr).await], "").await;
     assert_eq!(c, 200, "{body}");
     assert!(body.contains("&lt;script&gt;x&lt;/script&gt;"), "{body}");
     assert!(!body.contains("<script>x"), "{body}");
@@ -385,7 +379,7 @@ async fn the_page_shows_a_qr_for_a_lan_address_only() {
     assert!(!body.contains("<svg") && shown_code(&body).is_some(), "{body}");
 }
 
-/// Row 15: the owner token reaches the browser only as an HttpOnly cookie, never in JSON.
+/// Row 15: no answer of the pairing holds the owner token.
 #[tokio::test]
 async fn the_token_is_never_in_a_json_answer() {
     let addr = start(Some(TOK), None).await;

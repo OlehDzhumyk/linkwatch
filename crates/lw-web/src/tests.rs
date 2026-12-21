@@ -184,10 +184,8 @@ async fn bind_failure_is_an_error() {
 
 #[tokio::test]
 async fn fs_f01_token_host_check_and_security_headers() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let tok = "abcdefghijklmnop1234".to_string();
-    tokio::spawn(serve_on(listener, Live::new(), PathBuf::from("/nonexistent"), None, Some(tok.clone()), None, std::future::pending()));
+    let addr = super::test_keys::serve_keys(Live::new(), Some(&tok), WebRouterOpts::default()).await;
     let r = raw(addr, "GET /api/status HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
     assert!(r.starts_with("HTTP/1.1 401"), "{r}");
     // Task 0439: the token in a page URL gives a cookie and a redirect without it.

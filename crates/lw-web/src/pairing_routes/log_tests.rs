@@ -11,11 +11,7 @@ use capture::capture;
 
 #[tokio::test]
 async fn an_approval_logs_no_part_of_the_code_at_info_or_above() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let d = PathBuf::from("/nonexistent");
-    let opts = WebRouterOpts::default();
-    tokio::spawn(serve_on_with_opts(listener, Live::new(), d, None, Some(TOK.into()), None, opts, std::future::pending()));
+    let addr = crate::test_keys::serve_keys(Live::new(), Some(TOK), WebRouterOpts::default()).await;
     let (code, _wait) = new_code(addr, "/signin", &[]).await;
     let (lines, _g) = capture();
     let (c, _, b) = req(addr, "POST", "/api/pair/approve", &[AUTH, JSON], &format!(r#"{{"code":"{code}","kind":"full"}}"#)).await;

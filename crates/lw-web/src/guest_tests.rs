@@ -3,81 +3,12 @@
 //! guest cookie that reads and never changes state.
 
 use super::pairing_route_tests::{cookie_value, new_code, pair, req, state};
+use super::test_keys::{ends, key, keys_in, list, open_live, signed_in, store, write_list};
 use super::test_util::{AUTH, Counter, JSON, TOK, meta_at, switches};
 use super::*;
 use lw_config::credentials::{self, FileToken};
 use lw_config::guests;
 use std::path::Path;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-// ---------- the guests file of the binary (`src/cli/wire.rs`) in short ----------
-
-fn to_web(f: guests::GuestsFile) -> GuestList {
-    let entry = |g: guests::Guest| GuestEntry {
-        name: g.name,
-        kind: match g.kind {
-            guests::Kind::Host => KeyKind::Host,
-            guests::Kind::Full => KeyKind::Full,
-            guests::Kind::View => KeyKind::View,
-        },
-        secret_sha256: g.secret_sha256,
-        created: g.created,
-        expires: g.expires,
-        last_used: g.last_used,
-        made_by: g.made_by,
-        label: g.label,
-        approved_by: g.approved_by,
-    };
-    GuestList {
-        owner: f.owner,
-        old_cookie_until: f.old_cookie_until,
-        old_cookies_ended: f.old_cookies_ended,
-        entries: f.guests.into_iter().map(entry).collect(),
-    }
-}
-
-fn from_web(l: &GuestList) -> guests::GuestsFile {
-    let entry = |e: GuestEntry| guests::Guest {
-        name: e.name,
-        kind: match e.kind {
-            KeyKind::Host => guests::Kind::Host,
-            KeyKind::Full => guests::Kind::Full,
-            KeyKind::View => guests::Kind::View,
-        },
-        secret_sha256: e.secret_sha256,
-        created: e.created,
-        expires: e.expires,
-        last_used: e.last_used,
-        made_by: e.made_by,
-        label: e.label,
-        approved_by: e.approved_by,
-    };
-    let l = l.clone();
-    guests::GuestsFile {
-        owner: l.owner,
-        old_cookie_until: l.old_cookie_until,
-        old_cookies_ended: l.old_cookies_ended,
-        guests: l.entries.into_iter().map(entry).collect(),
-    }
-}
-
-fn read_guests(path: &Path) -> GuestsRead {
-    match guests::read(path) {
-        guests::GuestsRead::Missing => GuestsRead::Missing,
-        guests::GuestsRead::Good(f) => GuestsRead::Good(to_web(f)),
-        guests::GuestsRead::Bad(m) | guests::GuestsRead::NoAccess(m) => GuestsRead::Bad(m),
-    }
-}
-
-fn store(dir: &Path) -> GuestsStore {
-    GuestsStore {
-        path: guests::path(dir),
-        recheck: Duration::ZERO,
-        read: read_guests,
-        write: |p, l| guests::write(p, &from_web(l)),
-        check: |l| guests::validate(&from_web(l)),
-    }
-}
 
 fn read_token(path: &Path) -> TokenRead {
     match credentials::read(path) {
@@ -247,23 +178,11 @@ async fn a_revoked_guest_is_signed_out_and_its_live_stream_ends() {
     let (addr, _) = start(dir.path(), false).await;
     let g = guest(addr, "guest-k7mq").await;
     let other = guest(addr, "phone").await;
-    let mut sse = tokio::net::TcpStream::connect(addr).await.unwrap();
-    let r = format!("GET /api/live HTTP/1.1\r\nHost: {addr}\r\n{}\r\nConnection: close\r\n\r\n", cookie(&g));
-    sse.write_all(r.as_bytes()).await.unwrap();
-    let mut head = Vec::new();
-    while !head.ends_with(b"\r\n\r\n") {
-        let mut b = [0u8; 1];
-        assert_eq!(tokio::time::timeout(Duration::from_secs(5), sse.read(&mut b)).await.unwrap().unwrap(), 1);
-        head.push(b[0]);
-    }
-    let head = String::from_utf8_lossy(&head).to_ascii_lowercase();
-    assert!(head.starts_with("http/1.1 200") && head.contains("text/event-stream"), "{head}");
+    let mut sse = open_live(addr, &cookie(&g)).await;
 
     let (c, _, b) = req(addr, "POST", "/api/credentials/revoke", &[AUTH, JSON], r#"{"name":"guest-k7mq"}"#).await;
     assert_eq!(c, 200, "{b}");
-    let mut rest = Vec::new();
-    let ended = tokio::time::timeout(Duration::from_secs(5), sse.read_to_end(&mut rest)).await;
-    assert!(ended.is_ok(), "the live stream of a revoked guest is still open");
+    assert!(ends(&mut sse).await, "the live stream of a revoked guest is still open");
 
     let (c, page) = get(addr, "/", &cookie(&g)).await;
     assert_eq!(c, 401);
@@ -319,11 +238,15 @@ async fn a_guests_file_that_could_widen_access_lets_no_guest_in() {
     let path = guests::path(dir.path());
     std::fs::write(&path, file("1", "view", "")).unwrap();
     assert_eq!(get(addr, "/api/status", &cookie(secret)).await.0, 200, "the good file");
+    let version_2 = file("2", "view", "old_cookies_ended = false\n").replace("made_by", "expires = \"2099-01-01T00:00:00Z\"\nmade_by");
+    std::fs::write(&path, &version_2).unwrap();
+    assert_eq!(get(addr, "/api/status", &cookie(secret)).await.0, 200, "the good version 2 file");
+    assert_eq!(get(addr, "/api/status", &cookie(TOK)).await.0, 200, "an old cookie with a good file");
     for (case, text) in [
         ("kind owner", file("1", "owner", "")),
         ("unknown key", file("1", "view", "role = \"owner\"\n")),
         ("kind full in version 1", file("1", "full", "")),
-        ("version 2 with an unknown key", file("2", "view", "old_cookies_ended = false\nrole = \"owner\"\n")),
+        ("version 2 with an unknown key", version_2.replace("made_by", "role = \"owner\"\nmade_by")),
         ("version 3", file("3", "view", "")),
     ] {
         std::fs::write(&path, &text).unwrap();
@@ -366,70 +289,13 @@ async fn a_37th_guest_and_a_used_name_get_409() {
     assert_eq!(c, 409, "a used name: {b}");
     assert_eq!(state(addr, &wait).await, "waiting");
 
-    let list = (0..guests::MAX_OTHER_KEYS).map(|i| key(&format!("g{i}"), KeyKind::View, &format!("s{i}"))).collect();
-    write_keys(dir.path(), list);
+    let full = (0..guests::MAX_OTHER_KEYS).map(|i| key(&format!("g{i}"), KeyKind::View, &format!("s{i}"))).collect();
+    write_list(dir.path(), &list(full));
     let body = format!(r#"{{"code":"{code}","kind":"view","name":"one-more"}}"#);
     let (c, _, b) = req(addr, "POST", "/api/pair/approve", &[AUTH, JSON], &body).await;
     assert_eq!(c, 409, "a 37th guest: {b}");
     assert_eq!(state(addr, &wait).await, "waiting");
     assert_eq!(get(addr, "/api/status", &cookie(&first)).await.0, 401, "the rewritten list keeps only its entries");
-}
-
-/// A key of the file for the browser secret `secret`.
-fn key(name: &str, kind: KeyKind, secret: &str) -> GuestEntry {
-    GuestEntry { kind, ..GuestEntry::view(name, crate::guests::hash_hex(secret), chrono::Utc::now(), "command") }
-}
-
-/// Writes the key file for the owner [`TOK`]; the two fields about old cookies are set.
-fn write_keys(dir: &Path, entries: Vec<GuestEntry>) {
-    let owner = crate::guests::owner_fingerprint(TOK);
-    let list = GuestList { owner, old_cookie_until: Some("2027-03-21T10:00:00Z".into()), old_cookies_ended: true, entries };
-    guests::write(&guests::path(dir), &from_web(&list)).unwrap();
-}
-
-/// Task 0565: until task 0566 a `host` or `full` key of the file lets nobody in, no list shows it
-/// and no revoke finds it. Each write (an approval, a revoke of one guest, a revoke of all) keeps
-/// it, and the fields about old cookies, as they are.
-#[tokio::test]
-async fn host_and_full_keys_let_nobody_in_and_every_write_keeps_them() {
-    let dir = tempfile::tempdir().unwrap();
-    let (addr, _) = start(dir.path(), false).await;
-    let full = GuestEntry {
-        last_used: Some("2026-12-22".into()),
-        label: Some("Chrome, Android".into()),
-        ..key("laptop", KeyKind::Full, "fullsecretfullsecretfull23")
-    };
-    let kept = vec![key("desk", KeyKind::Host, "hostsecrethostsecrethost23"), full];
-    let view = GuestEntry { approved_by: Some("laptop".into()), ..key("tablet", KeyKind::View, "viewsecretviewsecretview23") };
-    write_keys(dir.path(), [kept.clone(), vec![view]].concat());
-
-    for secret in ["hostsecrethostsecrethost23", "fullsecretfullsecretfull23"] {
-        assert_eq!(get(addr, "/api/status", &cookie(secret)).await.0, 401, "{secret}");
-    }
-    assert_eq!(get(addr, "/api/status", &cookie("viewsecretviewsecretview23")).await.0, 200);
-    let (c, _, _) =
-        req(addr, "POST", "/api/control/session", &[&cookie("viewsecretviewsecretview23"), JSON], r#"{"point":"B1/F2/R4"}"#).await;
-    assert_eq!(c, 403, "a view key is view only");
-    let (_, listed) = get(addr, "/api/credentials", AUTH).await;
-    assert!(listed.contains("tablet") && !listed.contains("laptop") && !listed.contains("desk"), "{listed}");
-
-    let in_file = || {
-        let guests::GuestsRead::Good(f) = guests::read(&guests::path(dir.path())) else { panic!("not a good file") };
-        assert_eq!((f.old_cookie_until.as_deref(), f.old_cookies_ended), (Some("2027-03-21T10:00:00Z"), true));
-        let (views, others): (Vec<_>, Vec<_>) = to_web(f).entries.into_iter().partition(|e| e.kind == KeyKind::View);
-        (others, views.into_iter().map(|e| e.name).collect::<Vec<_>>())
-    };
-    guest(addr, "phone").await;
-    assert_eq!(in_file(), (kept.clone(), vec!["tablet".into(), "phone".into()]), "after an approval");
-    for (body, want, views) in [
-        (r#"{"name":"tablet"}"#, 200, vec!["phone".to_string()]),
-        (r#"{"name":"laptop"}"#, 404, vec!["phone".to_string()]),
-        (r#"{"all":true}"#, 200, vec![]),
-    ] {
-        let (c, _, b) = req(addr, "POST", "/api/credentials/revoke", &[AUTH, JSON], body).await;
-        assert_eq!(c, want, "{body}: {b}");
-        assert_eq!(in_file(), (kept.clone(), views), "after {body}");
-    }
 }
 
 /// The Allow page offers view only (checked) and full access; a form approval as view gives a
@@ -439,7 +305,7 @@ async fn the_allow_page_approves_view_only_by_default() {
     let dir = tempfile::tempdir().unwrap();
     let (addr, _) = start(dir.path(), false).await;
     let (code, wait) = new_code(addr, "/signin", &[]).await;
-    let owner = format!("Cookie: linkwatch_token={TOK}");
+    let owner = signed_in(addr).await;
     let (c, page) = get(addr, &format!("/pair?code={code}"), &owner).await;
     assert_eq!(c, 200);
     assert!(page.contains(r#"value="view" checked"#) && page.contains(r#"value="full""#), "{page}");
@@ -453,7 +319,9 @@ async fn the_allow_page_approves_view_only_by_default() {
     assert_ne!(g, TOK);
     let v = test_util::json(&get(addr, "/api/control", &cookie(&g)).await.1);
     assert_eq!(v["access"].as_str(), Some("view"));
-    assert!(get(addr, "/api/credentials", AUTH).await.1.contains("\"tablet\""));
+    let keys = keys_in(dir.path()).entries;
+    let tablet = keys.iter().find(|k| k.name == "tablet").unwrap();
+    assert_eq!((tablet.kind, tablet.approved_by.as_ref()), (KeyKind::View, Some(&keys[0].name)), "the approver is in the key");
 }
 
 /// Review 0494 r1 f1: the public sign-in paths answer the same for the owner cookie, a guest cookie
@@ -464,6 +332,7 @@ async fn the_sign_in_paths_answer_the_same_for_owner_guest_and_stale_cookies() {
     let dir = tempfile::tempdir().unwrap();
     let (addr, _) = start(dir.path(), false).await;
     let g = guest(addr, "guest-k7mq").await;
+    let full = signed_in(addr).await.replace("Cookie: linkwatch_token=", "");
     // One waiting browser: each answer shows its code, not a new one. The seconds left can change
     // between two answers, so digits are not compared.
     let (_, wait) = new_code(addr, "/signin", &[]).await;
@@ -471,7 +340,7 @@ async fn the_sign_in_paths_answer_the_same_for_owner_guest_and_stale_cookies() {
     let kept = |h: &str| ["location:", "set-cookie:", "content-type:"].iter().any(|k| h.starts_with(k));
     for path in ["/signin", "/signin.css", "/signin.js", "/signin/pair/status", "/signin/pair/done"] {
         let mut answers = Vec::new();
-        for value in [TOK, g.as_str(), "an-old-token-0123456789"] {
+        for value in [full.as_str(), g.as_str(), "an-old-token-0123456789", TOK] {
             let c = format!("Cookie: linkwatch_pair={wait}; linkwatch_token={value}");
             let (code, head, body) = req(addr, "GET", path, &[&c], "").await;
             let head: Vec<&str> = head.lines().filter(|h| kept(h)).collect();
@@ -479,5 +348,6 @@ async fn the_sign_in_paths_answer_the_same_for_owner_guest_and_stale_cookies() {
         }
         assert_eq!(answers[1], answers[0], "{path}: a guest cookie and the owner cookie get other answers");
         assert_eq!(answers[2], answers[0], "{path}: a stale cookie and the owner cookie get other answers");
+        assert_eq!(answers[3], answers[0], "{path}: an old cookie and the owner cookie get other answers");
     }
 }

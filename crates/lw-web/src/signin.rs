@@ -2,12 +2,14 @@
 //! Ukrainian, how to read the token with sudo on the device, and a field to paste it.
 //! The page holds no measurement data and never shows a token.
 
-use crate::access::{COOKIE_MAX_AGE_S, Given, eq_const, token_cookie};
+use crate::access::{COOKIE_MAX_AGE_S, Given, eq_const, key_cookie};
+use crate::caller::Caller;
+use crate::guests::GuestError;
 use crate::pairing_routes::{View, signin_page};
 use crate::token::Access;
-use crate::{AppState, Peer};
+use crate::{AppState, Peer, Role, keys};
 use axum::Extension;
-use axum::extract::State;
+use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 
@@ -28,18 +30,60 @@ pub(crate) enum Problem {
     None,
     /// The token in the URL or the form is wrong.
     WrongToken,
-    /// The browser keeps a token that is no longer the configured one.
+    /// The cookie of the browser no longer counts: revoked, too old, or from another owner token.
     OldCookie,
     /// The token file on the device is not valid (locked server): no token can be right, so the
     /// page never blames the token of the person (review f2).
     BadFile,
+    /// The token was right, but this browser got no key.
+    NoKey(NoKey),
+}
+
+/// Why a right token gave no key. The owner is not locked out: the commands on the device work.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoKey {
+    ListFull,
+    BadKeyFile,
+    NotSaved,
+}
+
+impl NoKey {
+    const ALL: [Self; 3] = [Self::ListFull, Self::BadKeyFile, Self::NotSaved];
+
+    pub(crate) fn of(e: &GuestError) -> Self {
+        match e {
+            GuestError::Refused(_) => Self::ListFull,
+            GuestError::BadFile => Self::BadKeyFile,
+            _ => Self::NotSaved,
+        }
+    }
+
+    /// The value of `no_key` in the URL of the sign-in page.
+    fn word(self) -> &'static str {
+        match self {
+            Self::ListFull => "full",
+            Self::BadKeyFile => "file",
+            Self::NotSaved => "save",
+        }
+    }
+
+    fn from_query(query: Option<&str>) -> Option<Self> {
+        let word = query_value(query, "no_key")?;
+        Self::ALL.into_iter().find(|n| n.word() == word)
+    }
+
+    /// 303 to the sign-in page with this reason: the token must not stay in the URL (task 0477).
+    pub(crate) fn page(self, headers: &HeaderMap, next: &str) -> Response {
+        let lang = if lang(headers, None) == Lang::Uk { "uk" } else { "en" };
+        see_other(&format!("/signin?lang={lang}&no_key={}&next={}", self.word(), encode_query(next)))
+    }
 }
 
 impl Problem {
     pub(crate) fn from_given(query: Given, cookie: Given) -> Self {
         if query == Given::Wrong {
             Self::WrongToken
-        } else if cookie == Given::Wrong {
+        } else if cookie != Given::Absent {
             Self::OldCookie
         } else {
             Self::None
@@ -67,6 +111,8 @@ struct Texts {
     wrong: &'static str,
     old: &'static str,
     bad_file: &'static str,
+    /// In the order of [`NoKey`]: list full, key file not valid, not saved.
+    no_key: [&'static str; 3],
     other: (&'static str, &'static str),
 }
 
@@ -80,12 +126,21 @@ const EN: Texts = Texts {
     copy: "Copy the text after \"Token:\". If you cannot run sudo on the device, ask the person who can.",
     label: "Access token",
     button: "Sign in",
-    keep: "This browser keeps the sign-in for {days} days. To sign out all devices, replace the token: \
-           sudo linkwatch web token --new",
+    keep: "This browser keeps the sign-in for {days} days. To sign out one device: sudo linkwatch web revoke NAME \
+           (names: sudo linkwatch web devices). To sign out all devices: sudo linkwatch web revoke --all",
     wrong: "This token is wrong. Check it and try again.",
-    old: "The saved token no longer works: the token was changed. Paste the new token.",
+    old: "The saved sign-in no longer works: it was ended on another device, it is too old, or the token was changed. \
+          Sign in again.",
     bad_file: "The token file on the device is not valid, so no token works now. A person who can run sudo \
                on the device can see why with this command: sudo linkwatch check",
+    no_key: [
+        "This browser could not sign in: the list of devices is full. End one that you do not use, on the device: \
+         sudo linkwatch web devices, then sudo linkwatch web revoke NAME",
+        "This browser could not sign in: the list of devices on the device is not valid. Write a new one, then sign in \
+         again: sudo linkwatch web revoke --all",
+        "This browser could not sign in: the device could not save it. A person who can run sudo on the device can \
+         see why with this command: sudo linkwatch check",
+    ],
     other: ("uk", "Українською"),
 };
 
@@ -99,12 +154,21 @@ const UK: Texts = Texts {
     copy: "Скопіюйте текст після «Token:». Якщо ви не можете виконати sudo на пристрої, попросіть людину, яка може.",
     label: "Токен доступу",
     button: "Увійти",
-    keep: "Цей браузер пам'ятає вхід {days} днів. Щоб вийти на всіх пристроях, замініть токен: \
-           sudo linkwatch web token --new",
+    keep: "Цей браузер пам'ятає вхід {days} днів. Щоб завершити вхід одного пристрою: sudo linkwatch web revoke НАЗВА \
+           (назви: sudo linkwatch web devices). Щоб завершити всі входи: sudo linkwatch web revoke --all",
     wrong: "Цей токен неправильний. Перевірте його і спробуйте ще раз.",
-    old: "Збережений токен більше не діє: токен змінили. Вставте новий токен.",
+    old: "Збережений вхід більше не діє: його завершили на іншому пристрої, він застарий або токен змінили. \
+          Увійдіть ще раз.",
     bad_file: "Файл токена на пристрої недійсний, тому зараз жоден токен не діє. Людина, яка може виконати \
                sudo на пристрої, побачить причину цією командою: sudo linkwatch check",
+    no_key: [
+        "Цей браузер не зміг увійти: список пристроїв заповнений. Завершіть вхід пристрою, яким не користуєтеся, командами \
+         sudo linkwatch web devices, а потім sudo linkwatch web revoke НАЗВА",
+        "Цей браузер не зміг увійти: список пристроїв на пристрої з linkwatch недійсний. Створіть новий список \
+         і увійдіть ще раз: sudo linkwatch web revoke --all",
+        "Цей браузер не зміг увійти: пристрій з linkwatch не зміг зберегти вхід. Людина, яка може виконати sudo \
+         на цьому пристрої, побачить причину цією командою: sudo linkwatch check",
+    ],
     other: ("en", "In English"),
 };
 
@@ -217,11 +281,11 @@ fn no_store(r: &mut Response) {
     r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
 }
 
-/// 303 to `target` with the token cookie. `target` comes from [`local_target`] or [`target_without`]
+/// 303 to `target` with the cookie of the new key `secret`. `target` comes from [`local_target`] or [`target_without`]
 /// with `token` dropped, so it never holds the token.
-pub(crate) fn signed_in(target: &str, tok: &str) -> Response {
+pub(crate) fn signed_in(target: &str, secret: &str) -> Response {
     let mut r = see_other(target);
-    if let Some(v) = token_cookie(tok) {
+    if let Some(v) = key_cookie(secret) {
         r.headers_mut().insert(header::SET_COOKIE, v);
     }
     r
@@ -232,12 +296,13 @@ pub(crate) fn signed_in(target: &str, tok: &str) -> Response {
 /// A right token signs in: `/signin` goes to its `next`, another path (`/pair`) to itself without
 /// the token; its `lang` stays, because the pairing page reads it (0477 r1 f1).
 /// A wrong or empty one goes to the same URL without it (the language and `next` stay), no cookie.
-pub(crate) fn token_left_url(path: &str, query: Option<&str>, given: Given, tok: Option<&str>) -> Response {
-    match tok.filter(|_| given == Given::Right) {
-        Some(tok) if path == "/signin" => signed_in(&query_next(query), tok),
-        Some(tok) => signed_in(&target_without(path, query, &["token"]), tok),
-        None => see_other(&target_without(path, query, &["token"])),
-    }
+/// `tok`: the owner token when the URL holds the right one.
+pub(crate) fn token_left_url(st: &AppState, req: &Request, who: (Role, &Caller), tok: Option<&str>) -> Response {
+    let (path, query) = (req.uri().path(), req.uri().query());
+    let clean = target_without(path, query, &["token"]);
+    let Some(tok) = tok else { return see_other(&clean) };
+    let target = if path == "/signin" { query_next(query) } else { clean };
+    keys::sign_in(st, tok, req.headers(), who, &target)
 }
 
 pub(crate) fn see_other(target: &str) -> Response {
@@ -266,11 +331,13 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
     let lang = lang(headers, query);
     let t = if lang == Lang::Uk { &UK } else { &EN };
     let alert = match problem {
-        Problem::None => String::new(),
-        Problem::WrongToken => format!(r#"<p class="alert" role="alert">{}</p>"#, t.wrong),
-        Problem::OldCookie => format!(r#"<p class="alert" role="alert">{}</p>"#, t.old),
-        Problem::BadFile => format!(r#"<p class="alert" role="alert">{}</p>"#, t.bad_file),
+        Problem::None => "",
+        Problem::WrongToken => t.wrong,
+        Problem::OldCookie => t.old,
+        Problem::BadFile => t.bad_file,
+        Problem::NoKey(n) => t.no_key[n as usize],
     };
+    let alert = if alert.is_empty() { String::new() } else { format!(r#"<p class="alert" role="alert">{alert}</p>"#) };
     // The language link keeps the page to open after the sign-in.
     let next_q = if next == "/" { String::new() } else { format!("&amp;next={}", encode_query(next)) };
     let body = format!(
@@ -341,7 +408,7 @@ pub(crate) async fn show(State(st): State<AppState>, Extension(Peer(peer)): Exte
     let next = query_next(uri.query());
     let problem = match st.tokens.access() {
         Access::Open => return see_other("/"),
-        Access::Token(_) => Problem::None,
+        Access::Token(_) => NoKey::from_query(uri.query()).map_or(Problem::None, Problem::NoKey),
         Access::Locked => Problem::BadFile,
     };
     signin_page(&st, &headers, peer, &View { query: uri.query(), next: &next, problem, alert: None, status: StatusCode::OK })
@@ -359,11 +426,13 @@ pub(crate) struct Form {
     next: String,
 }
 
-/// `POST /signin`: a right token gives the cookie and a 303 to `next`; a wrong one gives the page
+/// `POST /signin`: a right token gives a new key and a 303 to `next`; a wrong one gives the page
 /// again with no cookie; a cross-site form is refused.
 pub(crate) async fn submit(
     State(st): State<AppState>,
     Extension(Peer(peer)): Extension<Peer>,
+    Extension(role): Extension<Role>,
+    Extension(caller): Extension<Caller>,
     headers: HeaderMap,
     uri: Uri,
     axum::Form(f): axum::Form<Form>,
@@ -382,7 +451,7 @@ pub(crate) async fn submit(
     let pasted = pasted_token(&f.token);
     if let Some(tok) = tok.as_deref() {
         if eq_const(pasted.as_bytes(), tok.as_bytes()) {
-            return signed_in(&next, tok);
+            return keys::sign_in(&st, tok, &headers, (role, &caller), &next);
         }
         // Should 1: the guard answers 429 to this peer after too many, or now when its table is
         // full of waiting peers.
