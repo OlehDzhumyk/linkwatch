@@ -1,7 +1,7 @@
 ---
 id: 0178
 title: Q15: property test for the host-stall hold over late and on-time tick sequences
-status: todo
+status: dropped
 priority: p2
 size: s
 depends: 0365
@@ -49,3 +49,7 @@ good ticks on time clear the mark after any sequence), and the 0365 invariants. 
 invariant 1 as written (`min_outage_s` seconds of on-time ticks before an urgent alert), and
 the check against the code before 0153 and 0147 (the hold API changed; old files do not fit
 the step). The coordinator decides whether to close this task.
+
+## Dropped
+
+Covered by the property test of task 0365 (verdict_track_props.rs): invariants 2 and 3. Invariant 1 as written and the check on the old code were not done.
