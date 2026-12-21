@@ -5,10 +5,10 @@ use super::*;
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct IfaceReport {
     pub iface: String,
-    /// A Wi-Fi path with link that had no power-save reading (task 0544): "power save off" is not
-    /// known. The analyzer sets it; a hand-made report claims nothing. Not in the JSON.
+    /// The analyzer read the power-save state of this path at least once (task 0544, review
+    /// 0544 f3). `false` (also the default of a hand-made report) means unknown. Not in the JSON.
     #[serde(skip)]
-    pub power_save_unread: bool,
+    pub power_save_read: bool,
     pub role: Option<IfaceRole>,
     pub ticks: u64,
     /// Ticks without link or address (not counted as outages or in availability).
@@ -76,4 +76,12 @@ fn is_zero_u64(v: &u64) -> bool {
 
 fn is_zero_f64(v: &f64) -> bool {
     *v == 0.0
+}
+
+impl IfaceReport {
+    /// A Wi-Fi path with link whose power-save state is not known: "power save off" cannot be
+    /// claimed for it (task 0544).
+    pub fn power_save_unknown(&self) -> bool {
+        self.role == Some(IfaceRole::Wifi) && self.had_link && !self.power_save_read
+    }
 }

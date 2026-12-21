@@ -24,7 +24,7 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) dual_path: bool,
     pub(crate) all_ntp_synced: bool,
     pub(crate) any_power_save: bool,
-    /// A session did not read the power-save state of a Wi-Fi path (`IfaceReport::power_save_unread`).
+    /// A session did not read the power-save state of a Wi-Fi path (`IfaceReport::power_save_unknown`).
     pub(crate) power_save_unread: bool,
     pub(crate) any_polluted: bool,
     pub(crate) any_gaps: bool,
@@ -190,7 +190,7 @@ impl<'a> PackFacts<'a> {
         if s.report.observer_findings_msg.iter().any(|m| m.code == "o_power_save") {
             self.any_power_save = true;
         }
-        self.power_save_unread |= s.report.ifaces.iter().any(|i| i.power_save_unread);
+        self.power_save_unread |= s.report.ifaces.iter().any(IfaceReport::power_save_unknown);
         // Power-save has its own warning; other host pollution (late ticks, throttling) too.
         if s.report.observer_trust.level == TrustLevel::Polluted && s.report.observer_trust.reasons.iter().any(|m| m.code != "t_power_save")
         {
@@ -340,13 +340,29 @@ mod power_save_tests {
         }
     }
 
-    /// Task 0544 (review 0541 f4, audit f7): power save that was never read is not "off". Only
-    /// readings that say "off" rule it out.
+    /// A report made without the analyzer: one Wi-Fi path with link and default fields.
+    fn hand_made_wifi_session() -> SessionResult {
+        let mut s = wifi_session(Some(false));
+        let wifi = IfaceReport { iface: "wlo1".into(), role: Some(IfaceRole::Wifi), had_link: true, ..Default::default() };
+        s.report.ifaces = vec![wifi];
+        s.report.observer_findings_msg.clear();
+        s
+    }
+
+    /// Task 0544 (review 0541 f4, audit f7, review 0544 f3): power save that was never read is not
+    /// "off". Only readings that say "off" rule it out; a report that does not say it read the
+    /// state (hand-made, no analyzer) claims nothing.
     #[test]
     fn an_unread_power_save_state_is_not_ruled_out() {
-        // (case, power-save reading, PowerSaveOff listed)
-        for (case, reading, want) in [("never read", None, false), ("read off", Some(false), true), ("read on", Some(true), false)] {
-            let sessions = [wifi_session(reading)];
+        // (case, session, PowerSaveOff listed)
+        let rows = [
+            ("never read", wifi_session(None), false),
+            ("read off", wifi_session(Some(false)), true),
+            ("read on", wifi_session(Some(true)), false),
+            ("hand-made Wi-Fi report, no reading field set", hand_made_wifi_session(), false),
+        ];
+        for (case, session, want) in rows {
+            let sessions = [session];
             let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
             let f = PackFacts::collect(&sessions, &Redactor::new(RedactionLevel::Standard, &sessions));
             let items = pack_rules::ruled_out(&f.rule_facts(&input)).items;

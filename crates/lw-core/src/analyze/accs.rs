@@ -272,8 +272,8 @@ impl HostAcc {
         (self.power_save_known, self.power_save_on) = (best.known, best.on);
     }
 
-    /// The path `i` is Wi-Fi, had link and has no power-save reading (task 0544).
-    pub(super) fn power_save_unread(&self, i: &IfaceReport) -> bool {
-        i.role == Some(IfaceRole::Wifi) && i.had_link && self.power_save.get(&i.iface).is_none_or(|p| p.counts().known == 0)
+    /// The interfaces with at least one power-save reading (task 0544): `IfaceReport::power_save_read`.
+    pub(super) fn power_save_read(&self) -> BTreeSet<String> {
+        self.power_save.iter().filter(|(_, p)| p.counts().known > 0).map(|(i, _)| i.clone()).collect()
     }
 }

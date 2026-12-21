@@ -43,6 +43,8 @@ pub(in crate::analyze) struct IfaceParams {
     pub tz: FixedOffset,
     /// The report span in seconds (`coverage::span_s`), for the coverage of each path.
     pub span_s: f64,
+    /// The interfaces whose power-save state was read (`IfaceReport::power_save_read`).
+    pub power_save_read: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -97,6 +99,7 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
         ticks: eff_ticks,
         no_link_ticks: a.link.no_link_ticks,
         had_link: a.link.had_link,
+        power_save_read: p.power_save_read.contains(name),
         coverage: coverage(a, eff_ticks, p),
         ..Default::default()
     };
@@ -261,7 +264,7 @@ mod tests {
     use super::*;
 
     fn params() -> IfaceParams {
-        IfaceParams { tick_s: 1.0, micro_max_s: 2.5, z: 4.0, tz: utc(), span_s: 1000.0 }
+        IfaceParams { tick_s: 1.0, micro_max_s: 2.5, z: 4.0, tz: utc(), span_s: 1000.0, power_save_read: BTreeSet::new() }
     }
 
     fn at(s: i64) -> DateTime<Utc> {
