@@ -200,10 +200,7 @@ where
         let err = match res {
             Ok(Ok(())) => "task ended".to_string(),
             Ok(Err(e)) => format!("{e:#}"),
-            Err(p) => {
-                let msg = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
-                format!("panic: {}", log::panic::scrub(&msg.unwrap_or_else(|| "unknown".into())))
-            }
+            Err(p) => format!("panic: {}", log::panic::scrub(&log::panic::payload_text(&*p))),
         };
         error!(task = name, session = %session_name(&ctx), err = %crate::log::panic::scrub(&err), "task stopped, restarting");
         ctx.emit(EventKind::TaskRestart { task: name.into(), error: err });
