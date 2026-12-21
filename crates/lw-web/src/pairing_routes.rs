@@ -185,7 +185,7 @@ pub(crate) async fn done(State(st): State<AppState>, Extension(Peer(peer)): Exte
                 return r;
             }
             Err(e) => {
-                tracing::warn!("web: a view-only approval was not claimed: {}", e.text());
+                tracing::warn!("web: a view-only approval was not claimed: {}", journal_text(&st.data_dir, &e));
                 Some(t.guest_failed)
             }
         },
@@ -194,6 +194,11 @@ pub(crate) async fn done(State(st): State<AppState>, Extension(Peer(peer)): Exte
         Err(Status::Gone) => Some(t.gone),
     };
     signin_page(&st, &headers, peer, &View { query: uri.query(), next: "/", problem: Problem::None, alert, status: StatusCode::OK })
+}
+
+/// The text of `e` for the journal: the path of the guests file has no data directory (task 0560).
+fn journal_text(data_dir: &std::path::Path, e: &GuestError) -> String {
+    lw_store::session_id::journal_error(&data_dir.join(lw_store::META_FILE), &e.text())
 }
 
 /// The cookie value of a claimed grant: the owner token, or the secret of a new guest whose hash

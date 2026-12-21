@@ -6,7 +6,9 @@ use super::Repeats;
 use super::capture::{Lines, capture};
 use crate::config::{Config, IfaceConfig};
 use crate::fs_network_facts::ctx_on;
-use crate::model::{EventKind, HostAlertKind, IfaceRole, PathState, PathTarget, PmtuRole, PmtuTrigger, SpeedResult, TraceTrigger};
+use crate::model::{
+    EventKind, HostAlertKind, IfaceRole, PathState, PathTarget, PmtuRole, PmtuTrigger, Record, SpeedResult, Stream, TraceTrigger,
+};
 use crate::tick::trace_trigger::{TraceJob, TraceRequest};
 use std::path::Path;
 use std::sync::Arc;
@@ -182,10 +184,19 @@ async fn until<T>(mut f: impl FnMut() -> Option<T>) -> T {
     tokio::time::timeout(Duration::from_secs(20), found).await.expect("it did not happen")
 }
 
-/// The run opens a new session after a network change.
+/// The notes in the events of every session below `data_dir`.
+fn stored_notes(data_dir: &Path) -> Vec<String> {
+    let sessions = crate::store::read::sessions(data_dir);
+    let events = sessions.iter().flat_map(|(dir, _)| crate::store::read::iter(dir, Stream::Events));
+    events.filter_map(|e| if let Record::Event(EventKind::Note { text }) = e.rec { Some(text) } else { None }).collect()
+}
+
+/// The run opens a new session after a network change. Task 0560: the note of that session has the
+/// alias in its journal line only; the stored note keeps the name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_line_of_a_network_change_has_the_alias() {
     const NEW: &str = "joined another network: opening a new session";
+    const NOTE: &str = "network differs from session";
     let d = tempfile::tempdir().unwrap();
     let cfg = Arc::new(config(d.path(), ENX));
     let p = Arc::new(crate::Process::new(cfg, vec![(ENX.into(), IfaceRole::Ethernet)], crate::Live::new()));
@@ -199,10 +210,12 @@ async fn the_line_of_a_network_change_has_the_alias() {
     for mac in SPLIT {
         let _ = tx.send(target(ENX, mac)).await;
     }
-    until(|| lines.visible().iter().any(|l| l.contains(NEW)).then_some(())).await;
+    until(|| [NEW, NOTE].iter().all(|w| lines.visible().iter().any(|l| l.contains(w))).then_some(())).await;
     stop.send("test").await.unwrap();
     run.await.unwrap().unwrap();
-    for l in with(&lines, NEW) {
+    for l in with(&lines, NEW).into_iter().chain(with(&lines, NOTE)) {
         assert!(l.contains("eth-usb") && !l.contains(MAC_PART), "{l}");
     }
+    let notes = stored_notes(d.path());
+    assert!(notes.iter().any(|n| n.starts_with(NOTE) && n.contains(&format!("path {ENX}, "))), "{notes:?}");
 }

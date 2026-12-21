@@ -278,7 +278,8 @@ async fn open_store(
     }
     let waiting = ifaces.is_empty().then(|| crate::hot_add::WAITING.to_string());
     for text in [choice.network_note, start.note.clone(), waiting].into_iter().flatten() {
-        warn!("{}", session_choice::journal_note(&text));
+        // The stored note keeps the interface name; the line has its alias (task 0560).
+        warn!("{}", alias_mac_names(&session_choice::journal_note(&text)));
         store.send(Record::Event(EventKind::Note { text }));
     }
     Ok(Opened { session, store, init_fp, targets: choice.targets, readiness })
