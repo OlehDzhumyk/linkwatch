@@ -88,7 +88,29 @@ pub(crate) fn v6_at(text: &str, i: usize) -> Option<V6> {
     let addr_end = i + len;
     let end = addr_end + zone_len(&text[addr_end..]);
     let digits = if b.get(end) == Some(&b'/') { b[end + 1..].iter().take_while(|c| c.is_ascii_digit()).count() } else { 0 };
-    Some(V6 { addr_end, end, ip, prefix: (1..=MAX_V6_PREFIX_DIGITS).contains(&digits) })
+    let prefix = (1..=MAX_V6_PREFIX_DIGITS).contains(&digits);
+    if end == addr_end && !prefix && is_code(text, i, addr_end, ip) {
+        return None;
+    }
+    Some(V6 { addr_end, end, ip, prefix })
+}
+
+/// The IPv6 form `text[i..end]` is a part of a code path, not an address (`e::ce` in `core::cell`,
+/// task 0553). All of these are true:
+/// - A letter or digit touches it: it is cut out of a word.
+/// - Its one separator is `::`, and no digit follows that: a name does not start with a digit.
+/// - No network gives out its first group, so no real address is shown: it is below 2000::/3, or
+///   between that block and fc00::/7 (link-local and multicast are above).
+///
+/// A number after a dot (`b10.0.0.1`) is no code: the text can hold an IPv4 address.
+fn is_code(text: &str, i: usize, end: usize, ip: Ipv6Addr) -> bool {
+    let b = text.as_bytes();
+    let touched = i.checked_sub(1).is_some_and(|p| b[p].is_ascii_alphanumeric()) || b.get(end).is_some_and(u8::is_ascii_alphanumeric);
+    let path = text[i..end].split_once("::").is_some_and(|(first, second)| {
+        !first.contains(':') && !second.contains([':', '.']) && !second.starts_with(|c: char| c.is_ascii_digit())
+    });
+    let dotted_number = b.get(end) == Some(&b'.') && b.get(end + 1).is_some_and(u8::is_ascii_digit);
+    touched && path && !dotted_number && matches!(ip.segments()[0], 0..=0x1fff | 0x4000..=0xfbff)
 }
 
 /// The `:` at `colon` is inside an address: the word before it is a group (1 to 4 hex digits) and
