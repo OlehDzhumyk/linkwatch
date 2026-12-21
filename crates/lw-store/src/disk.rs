@@ -1,14 +1,21 @@
-//! Free space of the data directory (statvfs) and what the writer stores for it.
+//! Free space of the data directory (statvfs, Unix only) and what the writer stores for it.
 
 use crate::model::{Storage, Stream};
 use std::path::Path;
 
 /// Bytes available to unprivileged users on the file system that holds `path`.
 /// `None` when the call fails (the caller keeps its previous disk mode).
+#[cfg(unix)]
 #[expect(clippy::useless_conversion, reason = "the statvfs field widths differ between Linux and macOS")]
 pub fn free_bytes(path: &Path) -> Option<u64> {
     let st = nix::sys::statvfs::statvfs(path).ok()?;
     Some(u64::from(st.blocks_available()).saturating_mul(u64::from(st.fragment_size())))
+}
+
+/// Not read on this OS, so `None`: never a made-up value.
+#[cfg(not(unix))]
+pub fn free_bytes(_path: &Path) -> Option<u64> {
+    None
 }
 
 /// What the writer stores, decided from free disk space.

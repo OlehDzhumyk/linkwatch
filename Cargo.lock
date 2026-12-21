@@ -1436,6 +1436,7 @@ dependencies = [
  "chrono",
  "fd-lock",
  "flate2",
+ "getrandom 0.3.4",
  "lw-clock",
  "lw-model",
  "nix",

@@ -1,11 +1,11 @@
 ---
 id: 0584
 title: Platform seam: file mode, free space and random salt of lw-store on every OS
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0583
-branch:
+branch: t3/task-0584
 ---
 
 ## Why

@@ -1,5 +1,5 @@
 //! The salt of the public address hash of a session (task 0225): the file `<session>/addr_salt`,
-//! 128 random bits as 32 hex digits, mode 0600.
+//! 128 random bits as 32 hex digits, mode 0600 on Unix.
 //!
 //! It is not in `meta.json`: whoever holds the salt can test every IPv4 address against a hash, so
 //! it never leaves the host (no API answer, support pack or evidence bundle reads this file). A
@@ -7,8 +7,7 @@
 //! before.
 
 use std::fs::{self, OpenOptions};
-use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::{self, Write};
 use std::path::Path;
 
 pub const ADDR_SALT_FILE: &str = "addr_salt";
@@ -26,7 +25,10 @@ pub fn load_or_create(dir: &Path) -> io::Result<[u8; SALT_LEN]> {
     }
     let salt = random()?;
     let tmp = dir.join(TMP_FILE);
-    let mut f = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    owner_only(&mut options);
+    let mut f = options.open(&tmp)?;
     f.write_all(hex(&salt).as_bytes())?;
     f.sync_all()?;
     drop(f);
@@ -40,9 +42,19 @@ pub fn load_or_create(dir: &Path) -> io::Result<[u8; SALT_LEN]> {
     }
 }
 
+#[cfg(unix)]
+fn owner_only(options: &mut OpenOptions) {
+    use std::os::unix::fs::OpenOptionsExt;
+    options.mode(0o600);
+}
+
+/// No file mode: the file gets the default rights of the directory.
+#[cfg(not(unix))]
+fn owner_only(_: &mut OpenOptions) {}
+
 fn random() -> io::Result<[u8; SALT_LEN]> {
     let mut salt = [0u8; SALT_LEN];
-    fs::File::open("/dev/urandom")?.read_exact(&mut salt)?;
+    getrandom::fill(&mut salt).map_err(|e| io::Error::other(format!("no random bytes from the OS: {e}")))?;
     Ok(salt)
 }
 

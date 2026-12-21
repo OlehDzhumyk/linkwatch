@@ -130,16 +130,28 @@ pub(crate) fn process_with(
     Ok(())
 }
 
-/// Makes `evidence/` and `evidence/read/` with mode 0750 (ADR 0018 D1 rule 3).
+/// Makes `evidence/` and `evidence/read/`, on Unix with mode 0750 (ADR 0018 D1 rule 3).
 pub(crate) fn make_dirs(session_dir: &Path) -> io::Result<()> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     let dir = index::dir_of(session_dir);
     let read = dir.join(READ_DIR);
-    std::fs::DirBuilder::new().recursive(true).mode(DIR_MODE).create(&read)?;
-    for d in [&dir, &read] {
-        std::fs::set_permissions(d, std::fs::Permissions::from_mode(DIR_MODE))?;
+    create_with_mode(&dir, &read, DIR_MODE)
+}
+
+/// Creates `read` and its parents, then sets `mode` on `dir` and `read`, also when they exist.
+#[cfg(unix)]
+fn create_with_mode(dir: &Path, read: &Path, mode: u32) -> io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    std::fs::DirBuilder::new().recursive(true).mode(mode).create(read)?;
+    for d in [dir, read] {
+        std::fs::set_permissions(d, std::fs::Permissions::from_mode(mode))?;
     }
     Ok(())
+}
+
+/// No directory mode: the dirs get the default rights of the parent.
+#[cfg(not(unix))]
+fn create_with_mode(_dir: &Path, read: &Path, _mode: u32) -> io::Result<()> {
+    std::fs::create_dir_all(read)
 }
 
 /// The days of the live session that the bundle work needs (ADR 0018 D4 rule 2): the queued
