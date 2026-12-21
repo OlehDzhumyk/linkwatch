@@ -139,7 +139,9 @@ impl WifiPoll {
     /// One round over the Wi-Fi paths of now, so a path added during the run is polled in the
     /// first round that is due after the add (task 0457).
     pub(super) fn round(&mut self, ctx: &Ctx, nl: &mut impl WifiRead) {
-        for w in &wifi_paths(ctx) {
+        let paths = wifi_paths(ctx);
+        self.failing.keep_only(&paths);
+        for w in &paths {
             if self.n.is_multiple_of(self.station_every) {
                 match nl.station(w) {
                     Ok(st) => {

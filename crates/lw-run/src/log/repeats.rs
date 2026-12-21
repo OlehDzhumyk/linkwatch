@@ -1,8 +1,7 @@
 //! The repeat rule of a warning that a poll can raise every round (task 0542).
 
-use super::limits::{REPEAT_COUNT_EVERY, REPEAT_IDLE};
+use super::limits::REPEAT_COUNT_EVERY;
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
 use tracing::{info, warn};
 
 /// What the rule says about one poll.
@@ -17,39 +16,19 @@ pub(crate) enum Step {
     Recovered(u64),
 }
 
-/// The failed polls of one (what, path) and the time of its last poll.
-struct Entry {
-    failed: u64,
-    /// Time of the last poll since the start of the [`Repeats`].
-    last_poll: Duration,
-}
-
-/// The failing polls, by what (`"station read"`) and path. An entry that nobody polled for
-/// [`REPEAT_IDLE`] is dropped: its interface went away, and a return starts a new run of failures.
+/// The failed polls in a row, by what (`"station read"`) and path. The poller drops the entries
+/// of the paths that it no longer polls ([`Self::keep_only`]): such a path went away, and a
+/// return starts a new run of failures. No clock: a poll period of a day loses no line (task 0552).
+#[derive(Default)]
 pub(crate) struct Repeats {
-    started: Instant,
-    entries: HashMap<(&'static str, String), Entry>,
-}
-
-impl Default for Repeats {
-    fn default() -> Self {
-        Self { started: Instant::now(), entries: HashMap::new() }
-    }
+    failed: HashMap<(&'static str, String), u64>,
 }
 
 impl Repeats {
     pub(crate) fn step_failed(&mut self, what: &'static str, iface: &str) -> Step {
-        self.step_failed_at(what, iface, self.started.elapsed())
-    }
-
-    pub(crate) fn step_failed_at(&mut self, what: &'static str, iface: &str, now: Duration) -> Step {
-        let e = self.entries.entry((what, iface.to_string())).or_insert(Entry { failed: 0, last_poll: now });
-        if now.saturating_sub(e.last_poll) > REPEAT_IDLE {
-            e.failed = 0;
-        }
-        e.last_poll = now;
-        e.failed += 1;
-        match e.failed {
+        let n = self.failed.entry((what, iface.to_string())).or_insert(0);
+        *n += 1;
+        match *n {
             1 => Step::First,
             n if n.is_multiple_of(REPEAT_COUNT_EVERY) => Step::Count(n),
             _ => Step::Quiet,
@@ -57,14 +36,12 @@ impl Repeats {
     }
 
     pub(crate) fn step_ok(&mut self, what: &'static str, iface: &str) -> Step {
-        self.step_ok_at(what, iface, self.started.elapsed())
+        self.failed.remove(&(what, iface.to_string())).map_or(Step::Quiet, Step::Recovered)
     }
 
-    pub(crate) fn step_ok_at(&mut self, what: &'static str, iface: &str, now: Duration) -> Step {
-        match self.entries.remove(&(what, iface.to_string())) {
-            Some(e) if now.saturating_sub(e.last_poll) <= REPEAT_IDLE => Step::Recovered(e.failed),
-            _ => Step::Quiet,
-        }
+    /// Drops the entries of every path that is not in `paths`: the paths of this round.
+    pub(crate) fn keep_only(&mut self, paths: &[String]) {
+        self.failed.retain(|(_, iface), _| paths.contains(iface));
     }
 
     /// A poll failed: one WARN at the first failure, then a count.

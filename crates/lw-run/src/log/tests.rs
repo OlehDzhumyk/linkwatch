@@ -154,23 +154,35 @@ async fn the_task_stopped_line_has_the_session_time_stamp_and_no_point() {
     assert!(stopped[0].contains("cannot reach") && !stopped[0].contains("192.0.2"), "an error text has no address: {stopped:?}");
 }
 
-/// Task 0546: an interface that goes away and returns starts a new run of failures: the first
-/// failure logs again, and the old count is not reported. Hard cases: it fails, goes away, returns
-/// and fails; it fails, goes away, returns and works; an interface that is still polled keeps its count.
-#[test]
-fn an_interface_that_goes_away_and_returns_logs_its_state_again() {
-    use super::limits::REPEAT_IDLE;
-    use super::repeats::{Repeats, Step};
-    let t0 = std::time::Duration::ZERO;
-    let later = t0 + REPEAT_IDLE + std::time::Duration::from_secs(1);
-    let mut r = Repeats::default();
-    assert_eq!(r.step_failed_at("x", "usb0", t0), Step::First);
-    assert_eq!(r.step_failed_at("x", "usb0", t0), Step::Quiet);
-    assert_eq!(r.step_failed_at("x", "usb0", later), Step::First, "it was gone: a new first failure");
-    assert_eq!(r.step_failed_at("x", "usb1", t0), Step::First);
-    assert_eq!(r.step_ok_at("x", "usb1", later), Step::Quiet, "gone, then works: no old count");
-    assert_eq!(r.step_failed_at("x", "wlo1", t0), Step::First);
-    let polled = t0 + REPEAT_IDLE / 2;
-    assert_eq!(r.step_failed_at("x", "wlo1", polled), Step::Quiet);
-    assert_eq!(r.step_ok_at("x", "wlo1", polled + REPEAT_IDLE / 2), Step::Recovered(2), "still there: the count stays");
+/// Task 0552 (review 0546 r1 f4): a path that the poll no longer has goes out of the repeat table
+/// in that round; a return starts a new run of failures. No clock: polls a day apart (86400 s, the
+/// longest period) lose no line. Hard cases: it fails, goes away, returns and fails; it fails, goes
+/// away, returns and works; a path that stays keeps its count (the 50-poll test above).
+#[tokio::test]
+async fn a_path_that_goes_away_and_returns_logs_its_state_again() {
+    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut cfg = Config::default();
+    (cfg.intervals.wifi_s, cfg.intervals.survey_s) = (86_400, 86_400);
+    // Two runs of paths: with the USB stick (`wlx9`) and without it (`wlx8` only).
+    let (with, _s1) = ctx_on(da.path(), &["lo"], cfg.clone()).await;
+    let (without, _s2) = ctx_on(db.path(), &["lo"], cfg).await;
+    with.ifaces.add_new(vec![("wlx9".into(), IfaceRole::Wifi)]);
+    without.ifaces.add_new(vec![("wlx8".into(), IfaceRole::Wifi)]);
+    let (lines, _g) = capture();
+    let (mut poll, mut radio) = (WifiPoll::new(&with.cfg.intervals), Radio { failing: true });
+    poll.round(&with, &mut radio);
+    poll.round(&without, &mut radio);
+    poll.round(&with, &mut radio);
+    let failed = |iface: &str| at(&lines, Level::WARN, "station read failed").iter().filter(|l| l.contains(iface)).count();
+    assert_eq!(failed("wlx9"), 2, "gone, back and failing: a new first line: {:?}", lines.visible());
+    poll.round(&without, &mut radio);
+    radio.failing = false;
+    poll.round(&with, &mut radio);
+    let back = |iface: &str| at(&lines, Level::INFO, "station read works again").iter().filter(|l| l.contains(iface)).count();
+    assert_eq!(back("wlx9"), 0, "gone, back and working: no old count: {:?}", lines.visible());
+    radio.failing = true;
+    poll.round(&with, &mut radio);
+    radio.failing = false;
+    poll.round(&with, &mut radio);
+    assert_eq!(back("wlx9"), 1, "a day between two polls: the line is there: {:?}", lines.visible());
 }
