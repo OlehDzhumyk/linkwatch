@@ -1,6 +1,7 @@
 #!/bin/sh
 # Table test of packaging/publish-release.sh with a stub `gh` (no network, no GitHub writes),
-# then of the .deb file name and control Version that packaging/build-deb.sh makes (task 0511).
+# then of the .deb file name and control Version that packaging/build-deb.sh makes (task 0511),
+# then of the .rpm of packaging/build-rpm.sh and of packaging/check-rpm.sh (task 0406).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -10,7 +11,7 @@ mkdir -p "$work/bin"
 # tilde: a .deb name with `~` (GitHub renames it); stale: SHA256SUMS.txt lists a name not uploaded.
 dist() {
   d="$work/dist-$1"; mkdir -p "$d"
-  touch "$d/linkwatch_1.0.0_arm64.deb" "$d/linkwatch_1.0.0_linux_arm64.tar.gz"
+  touch "$d/linkwatch_1.0.0_arm64.deb" "$d/linkwatch_1.0.0.x86_64.rpm" "$d/linkwatch_1.0.0_linux_arm64.tar.gz"
   case $2 in tilde) touch "$d/linkwatch_1.0.0~rc.1_amd64.deb" ;; esac
   (cd "$d" && sha256sum -- * > SHA256SUMS.txt)
   case $2 in stale) echo "0000  linkwatch_1.0.0~rc.1_amd64.deb" >> "$d/SHA256SUMS.txt" ;; esac
@@ -95,4 +96,53 @@ if command -v dpkg >/dev/null 2>&1 && ! dpkg --compare-versions "$candidate" lt 
   echo "FAIL dpkg does not order '$candidate' before '$release'"; fails=$((fails + 1))
 fi
 [ "$fails" = 0 ] && echo "publish-release.test: build-deb 2 rows OK ($mode)"
+
+# The .rpm rows need the real rpm tools: there is no useful stub for the package format.
+for tool in rpmbuild rpm rpm2cpio cpio; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "publish-release.test: rpm rows skipped: no $tool"; exit "$fails"
+  fi
+done
+# tree <folder>: a copy of the files that the packages take, with version 1.0.0.
+tree() {
+  mkdir -p "$1/docs"
+  cp -R "$root/packaging" "$root/deploy" "$root/examples" "$root/README.md" "$root/LICENSE.md" "$1/"
+  cp "$root/docs/FEATURES.md" "$1/docs/"
+  printf '[package]\nname = "linkwatch"\nversion = "%s"\n' "${2:-1.0.0}" > "$1/Cargo.toml"
+  printf 'bin\n' > "$1/linkwatch"
+}
+rpm_of() { sh "$1/packaging/build-rpm.sh" "$1/linkwatch" "$2" "$1/out" || echo build-failed; }
+# Cargo version | arch given | want .rpm file name | want Version
+while IFS='|' read -r cargo arch want_file want_version; do
+  t="$work/rpm-$cargo"; tree "$t" "$cargo"
+  pkg=$(rpm_of "$t" "$arch")
+  got_version=$(rpm -qp --nosignature --qf '%{VERSION}' "$pkg" 2>/dev/null || true)
+  if [ "${pkg##*/}" != "$want_file" ] || [ "$got_version" != "$want_version" ]; then
+    echo "FAIL build-rpm $cargo: file ${pkg##*/} (want $want_file), Version '$got_version' (want $want_version)"
+    fails=$((fails + 1))
+  elif ! sh "$t/packaging/check-rpm.sh" "$pkg" > "$work/out" 2>&1; then
+    echo "FAIL check-rpm rejects the package of $cargo:"; cat "$work/out"; fails=$((fails + 1))
+  fi
+done <<'TABLE'
+1.0.0|x86_64|linkwatch_1.0.0.x86_64.rpm|1.0.0
+1.0.0-rc.1|arm64|linkwatch_1.0.0-rc.1.aarch64.rpm|1.0.0~rc.1
+TABLE
+# rpm must order the candidate before the release, or the upgrade is a downgrade.
+order=$(rpm --eval '%{lua:print(rpm.vercmp("1.0.0~rc.1", "1.0.0"))}')
+[ "$order" = -1 ] || { echo "FAIL rpm does not order 1.0.0~rc.1 before 1.0.0: $order"; fails=$((fails + 1)); }
+# check-rpm must reject a package without one of these files, and name the file.
+for gone in linkwatch.service 90-linkwatch.conf; do
+  t="$work/without-$gone"; tree "$t"
+  case $gone in
+    linkwatch.service) path=/usr/lib/systemd/system/$gone; printf '\nrm "$stage%s"\n' "$path" >> "$t/packaging/stage.sh" ;;
+    *) path=/etc/sysctl.d/$gone; printf '\nrm "$stage%s"\n' "$path" >> "$t/packaging/stage.sh" ;;
+  esac
+  sed "\\#^%.*$path\$#d" "$root/packaging/rpm/linkwatch.spec" > "$t/packaging/rpm/linkwatch.spec"
+  pkg=$(rpm_of "$t" x86_64)
+  rc=0; sh "$t/packaging/check-rpm.sh" "$pkg" > "$work/out" 2>&1 || rc=$?
+  if [ ! -f "$pkg" ] || [ "$rc" != 1 ] || ! grep -q "^< .* $path\$" "$work/out"; then
+    echo "FAIL check-rpm on a package without $gone: exit $rc"; cat "$work/out"; fails=$((fails + 1))
+  fi
+done
+[ "$fails" = 0 ] && echo "publish-release.test: rpm 4 rows OK"
 exit "$fails"

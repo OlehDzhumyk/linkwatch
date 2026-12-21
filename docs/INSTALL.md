@@ -7,7 +7,8 @@ where the connection breaks: Wi-Fi, router, line, or internet.
 ## 1. What you need
 
 - A Linux computer that stays in the room under test: a mini-PC, a Raspberry Pi (64-bit OS),
-  or a laptop on mains power. Debian, Ubuntu, and Raspberry Pi OS are tested.
+  or a laptop on mains power. Debian, Ubuntu, and Raspberry Pi OS are tested. The `.rpm` package
+  (Fedora, Rocky Linux and others) is tested only in containers, not on a running system.
 - A connection to the network under test: Wi-Fi, an Ethernet cable to a router LAN port, or
   both. Use both if you can. With two paths, `linkwatch` can tell a Wi-Fi fault from a router or
   ISP fault. Without the cable, a support pack for the ISP gets low readiness.
@@ -77,11 +78,35 @@ To build the package yourself (other CPU types, or local changes):
 4. Make the package: `packaging/build-deb.sh target/release/linkwatch`
 5. The package is in `target/deb/linkwatch_<version>_<arch>.deb`.
 
+### Fedora, Rocky Linux and other rpm systems
+
+Releases after 1.1.1 have `.rpm` files for `x86_64` and `aarch64`. Older releases have none: build
+the package yourself (below) or use the `.tar.gz`.
+
+1. Find your CPU type: `uname -m`. It prints `x86_64` or `aarch64`.
+2. Set the version as above (`V=...`), then download the package and check it. The result must
+   show `OK`:
+   ```sh
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}.$(uname -m).rpm
+   wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt
+   sha256sum -c --ignore-missing SHA256SUMS.txt
+   ```
+
+To build it yourself, install `rpmbuild` (Fedora: `rpm-build`), build the binary as above, then run
+`packaging/build-rpm.sh target/release/linkwatch`. The package is in `target/rpm/`. A binary that
+`cargo build` makes without a `musl` target needs a C library as new as that of the build host.
+
 ## 3. Install
 
 ```sh
-sudo dpkg -i linkwatch_<version>_<arch>.deb
+sudo dpkg -i linkwatch_<version>_<arch>.deb             # Debian, Ubuntu, Raspberry Pi OS
+sudo dnf install ./linkwatch_<version>.<arch>.rpm       # Fedora, Rocky Linux
 ```
+
+Both packages do the same. They have the same files at the same paths. `dnf` says that the file
+has no signature: the packages are not signed, so check `SHA256SUMS.txt` (step 2). If `firewalld`
+blocks port 8080, the web UI does not open from another device. To open the port, run
+`sudo firewall-cmd --permanent --add-port=8080/tcp && sudo firewall-cmd --reload`.
 
 The package:
 - creates the system user `linkwatch`,
@@ -460,6 +485,20 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
 - Remove the program, keep the data: `sudo dpkg -r linkwatch`
 - Remove everything, including `/etc/linkwatch` and the web token: `sudo dpkg -P linkwatch`.
   The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it.
+
+With an `.rpm` package:
+
+- Update: `sudo dnf upgrade ./linkwatch_<version>.<arch>.rpm`. Your edited configuration stays.
+  When the new package has a different default file, `rpm` puts it beside yours as `.rpmnew`.
+- Remove the program: `sudo dnf remove linkwatch`. The data in `/var/lib/linkwatch`, the web token
+  and the user `linkwatch` stay. An edited configuration file is renamed to
+  `/etc/linkwatch/linkwatch.toml.rpmsave`.
+- Remove everything except the data: after the removal, run `sudo rm -r /etc/linkwatch` and
+  `sudo userdel linkwatch`. `rpm` has no purge.
+- Install again after a removal: the package installs the default configuration. The web token
+  stays, so the UI listens on the home network. Before you start the service, copy your
+  `.rpmsave` file back over `linkwatch.toml`, then run
+  `sudo chgrp linkwatch /etc/linkwatch/linkwatch.toml`.
 
 ### Web token and listen address after an update
 
