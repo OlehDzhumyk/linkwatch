@@ -1,7 +1,7 @@
 ---
 id: 0581
 title: "Flaky test: a manager event at .000 milliseconds has no fraction in its time"
-status: todo
+status: done
 priority: p2
 size: xs
 depends:
@@ -14,8 +14,8 @@ CI on 2026-12-21 failed once: `a_network_manager_state_change_of_wlo1_is_one_sto
 
 ## Done when
 
-- [ ] Decide which is right: the store format writes the fraction also when it is zero, or the test accepts no fraction. Check other tests and readers of event times.
-- [ ] A test with a zero-millisecond time passes every run.
+- [x] Decide which is right: the test checks the instant, not the text. The format stays (chrono writes no fraction at .000). A change of the format broke 3 tests: a compat test requires that an old line without fraction writes back unchanged, and a model test round-trips nanoseconds. All readers parse with chrono and take both forms.
+- [x] A test with a zero-millisecond time passes every run.
 
 ## How to check
 

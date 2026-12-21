@@ -142,6 +142,22 @@ fn all_seqs(dir: &Path) -> Vec<u64> {
     v
 }
 
+/// Task 0581: the writer cuts the time to milliseconds, so a time at .000 and at .120 read back
+/// as the same instant, whatever text the line has (chrono writes no fraction for .000).
+#[tokio::test]
+async fn a_time_at_zero_and_at_120_ms_reads_back_as_the_same_instant() {
+    let t0 = t(2026, 3, 1, 12, 0, 0);
+    for ms in [0, 120] {
+        let d = tempfile::tempdir().unwrap();
+        let at = t0 + chrono::TimeDelta::milliseconds(ms);
+        let (h, _) = open_with(d.path(), meta("ms"), &cfg(), Live::new(), hooks(TestClock::at(at))).await.unwrap();
+        h.send(note("n"));
+        h.close(serde_json::json!({})).await.unwrap();
+        let got: Vec<_> = Stream::ALL.iter().flat_map(|s| read::iter(&d.path().join("ms"), *s).map(|e| e.ts)).collect();
+        assert_eq!(got, vec![at], "{ms} ms");
+    }
+}
+
 #[tokio::test]
 async fn seq_continues_across_reopen() {
     let d = tempfile::tempdir().unwrap();
