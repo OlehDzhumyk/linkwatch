@@ -16,7 +16,7 @@ State at 1.0.0-rc.1 (2026-12-11):
 - IPv6 probing: done (task 0462, ADR 0012). Each tick probes IPv6 per path beside IPv4 and stores it. No verdict reads IPv6 yet.
 - Published release binaries: done. GitHub Releases up to v0.13.0 have `.deb` and `.tar.gz` files for amd64 and arm64.
 - Memory: done. The live report is incremental (R9, section 9). With retention on (the package config sets it), the live analysis reads only the last 7 days, 3 on a host with little RAM (ADR 0013). A 60-day session stays under the 96 MB bound of its test, and the real 5-day session stays near 54 MB after 24 support packs (section 9).
-- Peripheral features stay frozen until the core verdict is validated: RF wall model, CVE/KEV, SNMP/MikroTik adapters, rogue DHCP.
+- Peripheral features (RF wall model, CVE/KEV, SNMP/MikroTik adapters, rogue DHCP.) were frozen; the owner allowed them on 2026-12-21.
 
 ## After 1.0
 
