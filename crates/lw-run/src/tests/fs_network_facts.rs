@@ -30,7 +30,7 @@ pub(crate) async fn ctx_on(dir: &Path, ifaces: &[&str], mut cfg: Config) -> (Ctx
         targets: Vec::new(),
     };
     let live = crate::live::Live::new();
-    let (store, _) = crate::store::open(dir, meta, &cfg.storage, live.clone()).await.unwrap();
+    let (store, _) = crate::store::open(dir, meta, &cfg.storage, live.clone(), Arc::new(|| false)).await.unwrap();
     let (stop, shutdown) = watch::channel(false);
     let ctx = Ctx {
         cfg: Arc::new(cfg),

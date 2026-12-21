@@ -110,7 +110,10 @@ mod tests {
         let meta =
             serde_json::json!({"v": 1, "session": "s", "started": "2026-01-01T00:00:00Z", "host": "h", "version": "0", "config": {}});
         let (tx, rx) = mpsc::unbounded_channel();
-        let (handle, _) = store::open(data, serde_json::from_value(meta).unwrap(), &Config::default().storage, Written(tx)).await.unwrap();
+        let (handle, _) =
+            store::open(data, serde_json::from_value(meta).unwrap(), &Config::default().storage, Written(tx), Arc::new(|| false))
+                .await
+                .unwrap();
         (handle, rx)
     }
 

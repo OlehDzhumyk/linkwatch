@@ -1233,6 +1233,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lw-clock"
+version = "1.1.1"
+dependencies = [
+ "nix",
+]
+
+[[package]]
 name = "lw-config"
 version = "1.1.1"
 dependencies = [
@@ -1362,6 +1369,7 @@ dependencies = [
  "chrono",
  "futures",
  "libc",
+ "lw-clock",
  "lw-model",
  "netlink-sys",
  "nix",
@@ -1428,8 +1436,8 @@ dependencies = [
  "chrono",
  "fd-lock",
  "flate2",
+ "lw-clock",
  "lw-model",
- "lw-sense",
  "nix",
  "serde",
  "serde_json",

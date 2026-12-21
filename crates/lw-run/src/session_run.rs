@@ -249,7 +249,9 @@ async fn open_store(
             s.ifaces.insert(n.clone(), IfaceLive { name: n.clone(), role: Some(*r), ..Default::default() });
         }
     });
-    let (store, info) = store::open(&cfg.data_dir, meta, &cfg.storage, live.clone()).await?;
+    // Asked at each retention pass: NTP often syncs after the start, and age deletion waits for it.
+    let synced = Arc::new(|| lw_sense::host::clock_synced() == Some(true));
+    let (store, info) = store::open(&cfg.data_dir, meta, &cfg.storage, live.clone(), synced).await?;
     if let Ok(q) = crate::heavy_queue::shared() {
         store.set_heavy_queue(q.submitter()); // the age job of `stable` (ADR 0013 D3 guard 4)
     }
@@ -265,7 +267,7 @@ async fn open_store(
     store.send(Record::Event(EventKind::Start {
         version: env!("CARGO_PKG_VERSION").into(),
         gap_s: info.gap_s,
-        boot_id: boot_id(),
+        boot_id: clock::boot_id(),
         prev_boot_id: info.prev_boot_id.clone(),
     }));
     let readiness = readiness_at_open(p, &store);

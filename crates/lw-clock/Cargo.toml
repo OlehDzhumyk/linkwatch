@@ -1,0 +1,19 @@
+[package]
+name = "lw-clock"
+version = "1.1.1"
+description = "linkwatch clock adapter: the monotonic clock, the boot clock and the boot id of the host."
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# The lowest adapter (ADR 0007, task 0583): lw-sense and lw-store both use it, so the store needs no
+# sensing crate. It depends on no linkwatch crate.
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32.0", features = ["time"] }
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

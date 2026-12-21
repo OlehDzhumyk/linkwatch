@@ -1,11 +1,11 @@
 ---
 id: 0583
 title: Platform seam: crate lw-clock; lw-store no longer depends on lw-sense
-status: todo
+status: doing
 priority: p2
 size: m
 depends:
-branch:
+branch: t3/task-0583
 ---
 
 ## Why

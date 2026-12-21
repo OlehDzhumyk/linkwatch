@@ -47,7 +47,8 @@ The layers of §3.0, from top to bottom. A crate may use only its own layer and 
   extensions  |  lw-router  lw-speed  lw-site  lw-security  lw-notify    |  optional functions
               |  lw-tls                                                  |
   state       |  lw-live                                                 |  live state, minute buckets
-  adapters    |  lw-sense (probe, link, wifi, host, lan, clock) lw-store |  sockets, netlink, disk
+  adapters    |  lw-sense (probe, link, wifi, host, lan)   lw-store     |  sockets, netlink, disk
+              |  lw-clock                                                |  host clocks
   config      |  lw-config                                               |  config file, validation
   core        |  lw-model   lw-core (classify, analyze, verdict, compare)|  pure: no IO, no clock
               +----------------------------------------------------------+
@@ -81,8 +82,9 @@ What enforces this, and what does not:
 | core | `lw-model` | shared types (`model`), `Msg`, `freq_to_channel`, `subnet_cidr`, the settings types `Classify` and `Storage` | none |
 | core | `lw-core` | `classify`, `analyze`, `verdict`, `compare`, `pack_rules` | model |
 | config | `lw-config` | the config file, defaults, validation, `HttpUrl`, readiness risk codes | model |
-| adapter | `lw-sense` | `probe`, `link`, `wifi`, `host`, `lan`, `clock` | model |
-| adapter | `lw-store` | the session files: writer, reader, recovery | model, sense (the clock) |
+| adapter | `lw-clock` | the monotonic clock, the boot clock and the boot id | none |
+| adapter | `lw-sense` | `probe`, `link`, `wifi`, `host`, `lan`, `clock` (`lw-clock` again) | model, clock |
+| adapter | `lw-store` | the session files: writer, reader, recovery | model, clock |
 | state | `lw-live` | the live state (`Live`), minute buckets (`agg`) | model, config, store (its `Sink`) |
 | extension | `lw-tls` | the TLS client of `cve` and `alerts` | none |
 | extension | `lw-notify` | alerts (feature `alerts`; without it the same API drops them) | model, config, tls |
@@ -99,6 +101,8 @@ What enforces this, and what does not:
 
 What the dependency lists of today give (by the compiler, while a list stays as it is):
 
+- The store does not depend on `lw-sense` (task 0583), so it has no netlink. The caller of
+  `store::open` gives the check "is the clock in sync" (`SyncCheck`); each retention pass calls it.
 - The store depends on no configuration crate and no live state, so it cannot import them: its
   settings type `Storage` is in lw-model (as `Classify`), and it tells a `Sink` what it wrote;
   `Live` implements the `Sink`.
@@ -227,7 +231,8 @@ Surfaces format and transport. They hold no rules.
 
 ### 3.4 Adapters
 
-`lw-sense` (`probe/`, `link.rs`, `wifi/`, `host.rs`, `lan.rs`, `clock.rs`) and `lw-store`.
+`lw-sense` (`probe/`, `link.rs`, `wifi/`, `host.rs`, `lan.rs`), `lw-store` and `lw-clock` (`mono_ns`, `boot_ns`,
+`boot_id`; `lw_sense::clock` re-exports it).
 `lw_store::read::iter` gives one iterator per stream. The time merge of samples and events is not
 in the store: it lives in `crates/lw-session/src/by_time.rs`. The probe API takes `IpAddr` (task
 0235): `ping` and `query_with_answers` give `ipv6_unsupported` for an IPv6 address, and

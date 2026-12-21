@@ -18,7 +18,7 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("model", &["lw-model"]),
     ("core", &["lw-core"]),
     ("config", &["lw-config"]),
-    ("adapters", &["lw-sense", "lw-store"]),
+    ("adapters", &["lw-clock", "lw-sense", "lw-store"]),
     ("live", &["lw-live"]),
     ("extensions", &["lw-tls", "lw-notify", "lw-security", "lw-site", "lw-speed", "lw-router"]),
     ("services", &["lw-session", "lw-run", "lw-check"]),
