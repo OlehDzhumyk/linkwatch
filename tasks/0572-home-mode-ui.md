@@ -20,6 +20,7 @@ The mockup is approved. The choice "everyone" is not in the mockup (owner 2026-1
 - [ ] "Turn off" is one press on each full-access browser. "Turn on" and the new router are only on the host.
 - [ ] On the host the card has the choice "Only devices that you let in" (default) or "Full access for everyone on this network", with the hint of §8. It is not part of the set-up question, and "on" asks once.
 - [ ] While it is on, the badge of every page says "Home · open to all", the card has "Turn off" for each full-access browser, also without a key, and the access page has the text on revoked devices.
+- [ ] When access without a key stops, an open page tries again for 30 s before it shows the sign-in page: a short Wi-Fi fault on the host also stops it.
 - [ ] A browser without a key sees no list of keys or waiting devices.
 - [ ] The owner looks at the choice and the badge before the merge.
 - [ ] Texts in EN and UK. `dist` is committed.

@@ -1,7 +1,7 @@
 # Home mode and the UI on the host (task 0564)
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
-decision 1; the detailed rules E1-E7 and the rights over keys were written after the approval. No code yet. Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after the approval. No code yet. Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -22,7 +22,9 @@ is a separate choice of the owner: full access for everyone on the home network 
 ## 2. Terms
 
 - **host**: the measuring computer. **host peer**: a TCP client whose address is loopback, or is
-  equal to the local address of the connection. Both exist only on the host itself.
+  equal to the local address of the connection. Both exist only on the host itself. **own address**: any address of
+  any interface of the host. Both addresses of a connection go through `to_canonical()` first: with `listen = "[::]"`
+  an IPv4 client is `::ffff:192.0.2.50`, and `is_loopback()` is false for `::ffff:127.0.0.1`.
 - **key**: a secret of one browser (cookie `linkwatch_token`, 26 characters, 130 random bits).
   The service stores only its SHA-256.
 - **owner token**: the secret of `web-credentials.toml` or `[web] token`. Only root can show it.
@@ -192,18 +194,31 @@ changes", for a key that already exists. "Everyone" does not use this rule (E3).
 **Rule for one request.**
 
 1. Host request (`host` key, or Bearer as in `web home`): the best state of all paths (`home`, then `router_changed`, `away`, `unknown`).
-2. Else, if the peer is a host peer (loopback, or peer address = local address): as rule 4. This is a proxy
-   on the host, also one that forwards to the LAN address of the host; its clients can be anywhere.
+2. Else, if the peer is loopback or any own address: as rule 4. This is a local user or a proxy on the host. It can bind
+   one own address and connect to another, so a compare with the local address alone is not enough. Its
+   clients can be anywhere. If the list of own addresses is not known, also rule 4.
 3. Else the path that owns the local address of the connection, if the peer is in the IPv4 subnet of
    that path. `serve_conn` has the socket, so it adds `local_addr` beside `ConnectInfo`.
 4. Else (VPN, container bridge, IPv6): `away`; with home mode off: `off`.
 
 Limit: Linux can accept a packet for the cable address on the Wi-Fi interface. If a guest Wi-Fi has the
-same subnet, its client can then count as home. It gains a renewal of its own key, no access (E5 closes this case for "everyone").
+same subnet, its client can then count as home. It gains a renewal of its own key, no access (E3 and E5 close this case for "everyone").
 The same holds for clients of a proxy on another LAN device: the service sees only the address of the proxy.
 
 **Observation.** `security_loop` reads the gateway MAC, subnet and SSID of each path every 5 s. It also
-writes them, with the own address and the read time, to a new `Live` field with `#[serde(skip)]`.
+writes them to a new `Live` field with `#[serde(skip)]`. `lw-web` does not import `lw-sense`, so the field holds
+all facts that the rules need, from one pass:
+
+| Fact | For |
+|---|---|
+| read time of the pass | H2, D13 |
+| each path: interface, role, IPv4 address and prefix, gateway IP, gateway MAC, SSID, joined BSSID | H1-H8, E2, E4 |
+| each Wi-Fi path: password security `yes`, `no` or `not known`, from the kernel scan cache | E3 |
+| each IPv4 address and prefix of **every** interface, virtual and USB tether too, from `getifaddrs` | rule 2, E5 |
+| the flag "everyone is on", written by the web layer | tells `security_loop` to read the scan cache |
+
+`list_candidates` is not a source for the fourth row: it leaves out virtual and tether interfaces. `in_subnet` is in
+`lw-sense`; the overlap rule goes to `lw-core`.
 
 **What `home` changes** without the choice "everyone". Nothing else.
 
@@ -222,16 +237,45 @@ It is the field `everyone_for = "<owner fingerprint>"` in the record (the form o
 another owner token = off. Home mode off, "Yes, my new router", "Revoke all" and `web token --new` end it,
 and it never comes back alone.
 
+**State table: cable and Wi-Fi in one home subnet.** This is the usual host. The cable address is C =
+192.0.2.10, the Wi-Fi address W = 192.0.2.11, the subnet 192.0.2.0/24, the router 192.0.2.1. The kernel can take a
+packet for C on the Wi-Fi interface, and the service does not see which interface took it. So, **while two
+paths share a subnet, the answer for C and for W is the same**, and the weaker path decides. The table is for a
+request without a key while the choice is on:
+
+| # | Paths of the host | Peer | To C | To W |
+|---|---|---|---|---|
+| D1 | both `home`, Wi-Fi password known | LAN device 192.0.2.50, on cable or Wi-Fi | yes | yes |
+| D2 | as D1 | C, W or any other address of the host (local user, proxy on the host, container with the host network) | no | no |
+| D3 | as D1 | loopback | no | no |
+| D4 | as D1 | the router, 192.0.2.1 | no | no |
+| D5 | cable `home`; Wi-Fi in the same subnet with security not known, `Open`, `OWE`, `WEP` or an unknown AKM | 192.0.2.50 | no | no |
+| D6 | cable `home`; Wi-Fi in the same subnet but not `home` (guest SSID, other router) | 192.0.2.50 | no | no |
+| D7 | Wi-Fi `home`, password known; cable in the same subnet but not `home` | 192.0.2.50 | no | no |
+| D8 | cable `home`; Wi-Fi in another subnet, 198.51.100.0/24, any state but `home` | 192.0.2.50 | yes | no |
+| D9 | as D8 | 198.51.100.50 | no | no |
+| D10 | cable `home`; Wi-Fi without an IPv4 address | 192.0.2.50 | yes | – |
+| D11 | Wi-Fi `home`, password known; cable without an IPv4 address | 192.0.2.50 | – | yes |
+| D12 | as D1, and a third interface overlaps the subnet (virtual, USB tether, not measured) | 192.0.2.50 | no | no |
+| D13 | router MAC of one path in the subnet not known, or the facts are older than 15 s | 192.0.2.50 | no | no |
+| D14 | as D1 | other subnet, VPN, container, IPv6 | no | no |
+
+D8 and D10 are safe although the kernel can take a packet for C on the Wi-Fi interface: the answer goes out by the
+route of the subnet, the cable, so the TCP connection does not complete. This is from the routing rules, not from a test.
+
+Cost: a Wi-Fi fault on this host (router MAC or security not known for some seconds) also stops keyless access
+on the cable. An open page then tries again before it shows the sign-in page (0572).
+
 Here the home rule gives access. So the rule is stricter than H1-H8, and each unknown fact means "no":
 
 | # | A request without a valid `host` or `full` key gets the "everyone" column of §3 only if |
 |---|---|
 | E1 | the choice is on, and the service has a token (not `Access::Open` or `Locked`) |
-| E2 | request rule 3 applies and gives `home`. So: no host peer, no proxy on the host, no VPN, no bridge, no IPv6 |
-| E3 | Wi-Fi only: the kernel scan cache, read in the same 5 s pass as SSID and MAC, has the joined BSSID with a known password security (`WPA`, `WPA2`, `WPA3` labels; not an RSN element without an AKM that the reader knows). **Not known = no** |
+| E2 | request rule 3 applies and gives `home`. So: no loopback, no own address, no proxy on the host, no VPN, no bridge, no IPv6 |
+| E3 | the path of the request, **and each other Wi-Fi path that shares its subnet**, has a password if it is Wi-Fi: the kernel scan cache, read in the same 5 s pass as SSID and MAC, has the joined BSSID, and **every** AKM in its RSN and WPA elements is a known password AKM (PSK or SAE family). One open (OWE), 802.1X or unknown AKM, an empty or cut list, `Open`, `WEP` or no entry = no |
 | E4 | the peer is not the router address: a router that hides its VPN or guest clients behind its own address shows this one |
-| E5 | no other interface of the host, measured or not, has an overlapping IPv4 subnet, except paths that are `home` too. This closes the limit of the request rule above |
-| E6 | `Host` is present and `host_allowed` accepts it; no `Forwarded`, `X-Forwarded-For`, `X-Real-IP` or `Via` header (a proxy on another device) |
+| E5 | each other interface with an overlapping IPv4 subnet, measured or not, is a path that is `home` too (and passes E3). Else no |
+| E6 | `Host` is present, its name is not empty, and `host_allowed` accepts it (today it takes an empty name and `:8080`; a bracketed IPv6 address passes, and is no name that can be rebound); no `Forwarded`, `X-Forwarded-For`, `X-Real-IP` or `Via` header (a proxy on another device) |
 | E7 | a request that is not GET or HEAD has an `Origin` equal to `Host`, and JSON where it is an API |
 
 - **Old scan.** `last_scan` (up to 30 min old, none with `scan_s = 0`) does not count for E3. The pass reads
@@ -267,11 +311,11 @@ The answer also says how this browser got in (`host`, `full`, `view`, `everyone`
 | **LAN peer** (guest, neighbour, hacked device) without a key | Sees the sign-in page only. Home gives no access without the choice "everyone". A request needs 4 characters from its own screen, typed by the approver | Fills the 8 waiting places for minutes (known, web-pairing.md §4). Reads a key from plain HTTP traffic if it sees the traffic. A copied `full` key works until it is revoked, at home without an end date. It cannot make a `full` key; view keys that it approved go with it. **With "everyone" on, each device on the network has full access**, a hacked camera or a visitor too. It reads all data and controls the measurement; it gets no key and no right over keys |
 | **Copied SSID and router MAC** | No key, no access. A copy without a password is not home after a scan shows it (H7). A copy of the SSID alone gives `router_changed` | The badge shows "Home". A phone that opens linkwatch there gives its key to the copy. The host key never leaves the host. **With "everyone" on**, a copy gives full access to each device on it, but only if the host joins it: on Wi-Fi the copy must also know the password (E3 refuses a copy without one); on a cable the copied MAC is enough |
 | **Local non-root user on the host** | Loopback is not a credential. The owner token is 0640 `root:linkwatch`, the key file 0600. The link needs sudo and is not in a process list. Task 0575: the commands send the owner token only if the service user owns the listening socket, and else send nothing | **Until 0575**: can hold port 8080 while the service is stopped, answer the public marker (`/signin.css`) and get the owner token from a command; `web approve` has this gap today. The method of 0575 is not tested. **After 0575**: can still hold the port and get the key that a browser sends, and a person who types the owner token into its page gives it away. After a suspicion: `web token --new`. Can run a web page on another port of `127.0.0.1`: cookies ignore ports, so a visit there gives it the host key. A user in group `linkwatch` can read the owner token, as today |
-| **Proxy on localhost** (reverse proxy, `tailscale serve`, port forward) | Its clients look like a host peer but have no `host` key and no owner token: no full approval, no link. Not home, also when the proxy forwards to the LAN address (§6, rule 2), and never "everyone" (E2). Never blocked | The clients share limits (known). A person who sends the owner token, or a copied `host` key, through the proxy has host rights |
+| **Proxy on localhost** (reverse proxy, `tailscale serve`, port forward) | Its clients look like a host peer but have no `host` key and no owner token: no full approval, no link. Not home, also when the proxy forwards to the LAN address (§6, rule 2), also from another own address, and never "everyone" (E2, D2). Never blocked | The clients share limits (known). A person who sends the owner token, or a copied `host` key, through the proxy has host rights |
 | **Proxy or VPN on another LAN device** | E4 and E6 refuse the router address and the usual proxy headers | A proxy that sends no such header and an address as `Host`, or a VPN box that hides its clients behind its own address, looks like a LAN device. **With "everyone" on, its clients have full access from anywhere** |
 | **Lost phone** | Revoke its key; view keys that it approved go too. Not used at home for 90 days: ends alone. It never holds the owner token after §4 | Until the revoke it controls the measurement and approves view access. It can turn home mode off. It cannot revoke other `full` keys. **With "everyone" on, a revoke does not keep it out of the home network**: change the Wi-Fi password or turn the choice off |
 | **CSRF** | A POST with a cookie needs `Origin` = `Host` with the port, and JSON where it is an API. `SameSite=Lax`. Pages cannot be framed. `/open` needs a code that only root gets | Another port of the same host name is "same site" for a browser: only the `Origin` rule stops it, so it needs its own test. **With "everyone" on there is no cookie, so `SameSite` protects nothing**: E7 alone stops a POST. A page on the internet can still cause GET requests; it cannot read the answers, but they cost work on the host |
-| **DNS rebinding** (a web page whose domain changes to the address of the host) | Today: a page under a foreign domain has no cookie. The guard checks `Host` only without a token and for a read with `view = "open"`; a request with a key has no `Host` check. `same_origin` does not help: the foreign domain is in `Origin` and in `Host`. A missing `Host` passes. **With "everyone" on, E6 is the only defence**: `Host` must be present and pass `host_allowed` for every method | `host_allowed` takes each IPv4 address, `localhost`, each name without a dot and `.local`, `.lan`, `.home.arpa`, `.internal`. Who controls such a name in the home network (router, local name service) can do it; a device there has full access anyway |
+| **DNS rebinding** (a web page whose domain changes to the address of the host) | Today: a page under a foreign domain has no cookie. The guard checks `Host` only without a token and for a read with `view = "open"`; a request with a key has no `Host` check. `same_origin` does not help: the foreign domain is in `Origin` and in `Host`. A missing or empty `Host` passes. **With "everyone" on, E6 is the only defence**: `Host` must be present, not empty, and pass `host_allowed` for every method | `host_allowed` takes each IPv4 address, `localhost`, each name without a dot and `.local`, `.lan`, `.home.arpa`, `.internal`. Who controls such a name in the home network (router, local name service) can do it; a device there has full access anyway |
 
 ## 8. Answers to "Not decided" of the mockup
 
@@ -284,7 +328,8 @@ The answer also says how this browser got in (`host`, `full`, `view`, `everyone`
    Password check of the Wi-Fi: **`ScanBss.security` is not always known.** It is absent when the access
    point entry has no capability field, there is no scan with `scan_s = 0`, and the first scan is 30 s after the
    start. Also, `classify_security` calls an encrypted network without a password (OWE, AKM 18) "WPA2",
-   because it only looks for the RSN element. Task 0570 adds the label `OWE`. `Open`, `OWE`, `WEP` and
+   because it only looks for the RSN element, and it ignores OWE when PSK or SAE is in the same list. Task 0570 adds the label `OWE`
+   and a separate answer "password: yes, no, not known" for E3. `Open`, `OWE`, `WEP` and
    "not known" cannot become home, each with its own text.
 3. **Commands without a screen**: `sudo linkwatch web home` (state), `web home on` (shows the network,
    asks for `yes`; `--yes`), `web home off`, `web home everyone on|off`. A new router uses `web home on` too: it names the change first.
@@ -338,8 +383,7 @@ The answer also says how this browser got in (`host`, `full`, `view`, `everyone`
 
 9. **QR for view access**: stays (§5).
 
-Chosen here, not in the mockup: who may revoke what (§3), `127.0.0.1` in the link, no block of loopback, no right over keys
-for a device without a key (§3), the end of "everyone" with a new token or "Revoke all" (§6).
+Chosen here, not in the mockup: who may revoke what (§3), `127.0.0.1` in the link, no block of loopback, the end of "everyone" with a new token or "Revoke all" (§6).
 
 ## 9. Order of the work
 
@@ -375,4 +419,4 @@ phone can still give full access.
    local user can hold `localhost` on IPv6 and receive the key.
 4. **Full access for everyone at home** (changes decision 1 of the mockup): a separate choice, off by default,
    turned on only on the host. In the words of the owner: "full, with a separate choice (only me, or I do not
-   care)". The rules are in §6; the narrow rights over keys (§3) are a choice of this spec.
+   care)". The rules are in §6; the owner confirmed the narrow rights over keys (§3).
