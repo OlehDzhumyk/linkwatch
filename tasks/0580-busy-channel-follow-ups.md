@@ -1,7 +1,7 @@
 ---
 id: 0580
 title: "Busy channel follow-ups: failed trigger keeps a scan mark; missing tests"
-status: review
+status: doing
 priority: p2
 size: s
 depends: 0558
