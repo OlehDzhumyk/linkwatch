@@ -19,7 +19,7 @@ pub fn build(now: DateTime<Utc>, point: Option<&str>) -> String {
 /// The part of a session name that is safe in a journal line: its time stamp and its `-<n>`
 /// (two sessions of one second stay apart). A point names a place in the home, and the journal
 /// goes into public bug reports. A point that itself ends in `-<digits>` (`room-2`) gives such a
-/// suffix too: the name alone cannot tell them apart, and the digits name no place.
+/// suffix too: the name alone cannot tell them apart, and such digits name a place only rarely.
 pub fn stamp_of(id: &str) -> String {
     let stamp = id.split('_').next().unwrap_or(id);
     if stamp.len() == id.len() {
