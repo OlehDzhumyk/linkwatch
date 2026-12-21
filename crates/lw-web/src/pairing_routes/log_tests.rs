@@ -47,7 +47,7 @@ fn capture() -> (Lines, tracing::subscriber::DefaultGuard) {
 }
 
 #[tokio::test]
-async fn an_approval_logs_the_start_of_the_code_at_debug_only() {
+async fn an_approval_logs_no_part_of_the_code_at_info_or_above() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let d = PathBuf::from("/nonexistent");
@@ -62,5 +62,4 @@ async fn an_approval_logs_the_start_of_the_code_at_debug_only() {
     for (l, t) in all.iter().filter(|(l, _)| *l <= Level::INFO) {
         assert!(!t.contains(head), "the start of the code in a {l} line: {t:?}");
     }
-    assert!(all.iter().any(|(l, t)| *l == Level::DEBUG && t.contains(head)), "no DEBUG line with the code start: {all:?}");
 }

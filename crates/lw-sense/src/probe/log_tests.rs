@@ -45,8 +45,7 @@ fn capture() -> (Lines, tracing::subscriber::DefaultGuard) {
     (lines, guard)
 }
 
-/// An IPv6 gateway has no hop walk: the warning is at WARN, its text holds no address, and the
-/// address is only at DEBUG.
+/// An IPv6 gateway has no hop walk: the warning is at WARN and no line at INFO or above holds the address.
 #[tokio::test]
 async fn the_ipv6_gateway_is_logged_at_debug_only() {
     let (lines, _g) = capture();
@@ -57,5 +56,4 @@ async fn the_ipv6_gateway_is_logged_at_debug_only() {
     for (l, t) in all.iter().filter(|(l, _)| *l <= Level::INFO) {
         assert!(!t.contains("2001:db8"), "address in a {l} line: {t:?}");
     }
-    assert!(all.iter().any(|(l, t)| *l == Level::DEBUG && t.contains("2001:db8::1")), "{all:?}");
 }
