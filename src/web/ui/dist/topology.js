@@ -2,7 +2,7 @@
 // coloured by its state. Two pictures of the same tones: the simple strip of the first screen
 // (role words, no numbers) and, in Details, the strip with names, RTT and signal.
 import { byId, el, patch } from "./dom.js";
-import { band, fmtDur, ms, stateLabel } from "./format.js";
+import { band, fmtDur, gatewayText, ms, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
 import { isStale, state } from "./state.js";
 function routerRateText(r) {
@@ -181,7 +181,7 @@ function renderDetailStrip(s, x) {
         : null;
     const { isp, net, dns } = x;
     const worst = x.paths.reduce((w, p) => worse(w, p.tone), "neutral");
-    const gwIp = ifObjs.find((il) => il.last?.link.gateway)?.last?.link.gateway ?? null;
+    const gwIp = gatewayText(ifObjs.find((il) => il.last?.link.gateway)?.last?.link.gateway);
     const netTone = net.cls === "ok" && dns.cls === "bad" ? "warn" : net.cls;
     const netSub = [net.rtt !== null ? ms(net.rtt) : null, dns.cls === "bad" ? t("now.dns_fail_short") : null].filter(Boolean).join(" · ");
     patch(box, el("div", { class: "hop" }, hopBox(x.host, s.session?.host || t("now.this_device"), hostSub || null), edge(worst)), el("div", { class: "hop" }, el("div", { class: "hop-links", role: "listitem" }, ...x.paths.map(linkTag)), edge(worst)), el("div", { class: "hop" }, hopBox(x.router, t("now.router"), gwIp), edge(isp.cls)), el("div", { class: "hop" }, hopBox(isp.cls, t("now.provider"), s.isp_hop ? (isp.rtt !== null ? ms(isp.rtt) : s.isp_hop) : t("now.discovering")), edge(netTone)), el("div", { class: "hop" }, hopBox(netTone, t("now.internet"), netSub || null)));

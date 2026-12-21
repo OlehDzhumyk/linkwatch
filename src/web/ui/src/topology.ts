@@ -9,7 +9,7 @@ import type { Sample } from "./api/Sample.js";
 import { byId, el, patch } from "./dom.js";
 import type { StatusResponse } from "./api/StatusResponse.js";
 import type { Verdict } from "./api/Verdict.js";
-import { type Tone, band, fmtDur, ms, stateLabel } from "./format.js";
+import { type Tone, band, fmtDur, gatewayText, ms, stateLabel } from "./format.js";
 import { t } from "./i18n.js";
 import { isStale, state } from "./state.js";
 
@@ -222,7 +222,7 @@ function renderDetailStrip(s: StatusResponse, x: Tones): void {
     : null;
   const { isp, net, dns } = x;
   const worst = x.paths.reduce<Tone>((w, p) => worse(w, p.tone), "neutral");
-  const gwIp = ifObjs.find((il) => il.last?.link.gateway)?.last?.link.gateway ?? null;
+  const gwIp = gatewayText(ifObjs.find((il) => il.last?.link.gateway)?.last?.link.gateway);
   const netTone: Tone = net.cls === "ok" && dns.cls === "bad" ? "warn" : net.cls;
   const netSub = [net.rtt !== null ? ms(net.rtt) : null, dns.cls === "bad" ? t("now.dns_fail_short") : null].filter(Boolean).join(" · ");
 

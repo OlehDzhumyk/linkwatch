@@ -9,6 +9,7 @@ import type { Sighting } from "./api/Sighting.js";
 import type { StatusResponse } from "./api/StatusResponse.js";
 import type { Verdict } from "./api/Verdict.js";
 import { type MsgKey, getLang, t, tDyn } from "./i18n.js";
+import { isGuest } from "./state.js";
 
 /** CSS class of a status colour. */
 export type Tone = "ok" | "warn" | "bad" | "neutral" | "info";
@@ -269,14 +270,17 @@ export const liveLabel = (s: Pick<StatusResponse, "verdict" | "host_stalled"> | 
 export const verdictLabel = (v: Verdict | string | null | undefined): Label => lookup(VERDICT, v);
 export const stateLabel = (s: PathState | null | undefined): Label => lookup(PSTATE, s);
 
-/** The IPv4 address and the gateway of a guest copy (task 0540 f1): the server keeps "has an
- * address" and hides the value. Shown as "hidden", never as an address (review 0540 f6). */
-const HIDDEN_IPV4 = "0.0.0.0";
-
-/** The address of a path with its prefix, "hidden" in a guest copy, "none" without one. */
+/** The address of a path with its prefix, "hidden" for a guest (the status flag, task 0550; the
+ * server keeps "has an address" and hides the value), "none" without one. */
 export function linkAddress(l: Pick<LinkState, "ipv4" | "prefix_len">): string {
   if (!l.ipv4) return t("now.none");
-  return l.ipv4 === HIDDEN_IPV4 ? t("now.hidden") : l.ipv4 + "/" + (l.prefix_len ?? "");
+  return isGuest() ? t("now.hidden") : l.ipv4 + "/" + (l.prefix_len ?? "");
+}
+
+/** The gateway of a path as a row shows it: "hidden" for a guest, null without a gateway. */
+export function gatewayText(gateway: string | null | undefined): string | null {
+  if (!gateway) return null;
+  return isGuest() ? t("now.hidden") : gateway;
 }
 
 function linkDiff(a: LinkState, b: LinkState): string {
@@ -284,8 +288,8 @@ function linkDiff(a: LinkState, b: LinkState): string {
   if (a.present !== b.present) parts.push(t(b.present ? "ev.if_appeared" : "ev.if_missing"));
   if (a.up !== b.up) parts.push(t(b.up ? "ev.up" : "ev.down"));
   if (a.carrier !== b.carrier) parts.push(t(b.carrier ? "ev.carrier_back" : "ev.carrier_lost"));
-  if (a.ipv4 !== b.ipv4) parts.push(!b.ipv4 ? t("ev.addr_lost") : b.ipv4 === HIDDEN_IPV4 ? t("ev.addr_hidden") : t("ev.addr", { ip: b.ipv4 }));
-  if (a.gateway !== b.gateway) parts.push(!b.gateway ? t("ev.gw_lost") : b.gateway === HIDDEN_IPV4 ? t("ev.gw_hidden") : t("ev.gw", { ip: b.gateway }));
+  if (a.ipv4 !== b.ipv4) parts.push(!b.ipv4 ? t("ev.addr_lost") : isGuest() ? t("ev.addr_hidden") : t("ev.addr", { ip: b.ipv4 }));
+  if (a.gateway !== b.gateway) parts.push(!b.gateway ? t("ev.gw_lost") : isGuest() ? t("ev.gw_hidden") : t("ev.gw", { ip: b.gateway }));
   return parts.length ? parts.join(", ") : t("ev.link_details");
 }
 

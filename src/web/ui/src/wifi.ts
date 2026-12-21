@@ -4,7 +4,7 @@
 import type { ScanBss } from "./api/ScanBss.js";
 import { fetchScan } from "./client.js";
 import { byId, el, patch } from "./dom.js";
-import { type BssMeta, type ClassifiedBss, band, classifyBss, fmtDur, freqToChannel, missingNow, sigPct, stateLabel } from "./format.js";
+import { type BssMeta, type ClassifiedBss, band, classifyBss, fmtDur, freqToChannel, gatewayText, missingNow, sigPct, stateLabel } from "./format.js";
 import { maskedMac } from "./mac.js";
 import { renderSite } from "./site.js";
 import { bssidCell, renderSpectrum } from "./spectrum.js";
@@ -194,7 +194,8 @@ export function renderWifiLink(): void {
       if (w.power_save === true) kv(dl, t("now.power_save"), t("now.ps_on"), "err", "power_save");
       else if (w.power_save === false) kv(dl, t("now.power_save"), t("now.off"), "ok", "power_save");
     }
-    if (st.last?.link.gateway) kv(dl, t("wifi.gateway"), st.last.link.gateway);
+    const gw = gatewayText(st.last?.link.gateway);
+    if (gw) kv(dl, t("wifi.gateway"), gw);
     return el("article", { class: "wifi-card" },
       el("div", { class: "path-head" },
         el("span", { class: "path-name" }, el("span", { class: "name", text: name })),
