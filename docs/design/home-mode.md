@@ -1,7 +1,8 @@
 # Home mode and the UI on the host (task 0564)
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
-decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after the approval. No code yet. Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
+that and are approved by review r3 (neon, 2026-12-21). No code yet. Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -211,10 +212,10 @@ all facts that the rules need, from one pass:
 
 | Fact | For |
 |---|---|
-| read time of the pass | H2, D13 |
+| read time of the pass, from a monotonic clock that also counts suspend (`CLOCK_BOOTTIME`), never the wall clock | H2, D13 |
 | each path: interface, role, IPv4 address and prefix, gateway IP, gateway MAC, SSID, joined BSSID | H1-H8, E2, E4 |
 | each Wi-Fi path: password security `yes`, `no` or `not known`, from the kernel scan cache | E3 |
-| each IPv4 address and prefix of **every** interface, virtual and USB tether too, from `getifaddrs` | rule 2, E5 |
+| interface name, IPv4 address and prefix of **every** interface address, virtual and USB tether too, from `getifaddrs` | rule 2, E5 |
 | the flag "everyone is on", written by the web layer | tells `security_loop` to read the scan cache |
 
 `list_candidates` is not a source for the fourth row: it leaves out virtual and tether interfaces. `in_subnet` is in
@@ -259,9 +260,11 @@ request without a key while the choice is on:
 | D12 | as D1, and a third interface overlaps the subnet (virtual, USB tether, not measured) | 192.0.2.50 | no | no |
 | D13 | router MAC of one path in the subnet not known, or the facts are older than 15 s | 192.0.2.50 | no | no |
 | D14 | as D1 | other subnet, VPN, container, IPv6 | no | no |
+| D15 | as D1, D8 or D10, and the route to the peer leaves by another interface (a VPN with a more specific route inside the home subnet) | 192.0.2.50 | no | no |
 
 D8 and D10 are safe although the kernel can take a packet for C on the Wi-Fi interface: the answer goes out by the
-route of the subnet, the cable, so the TCP connection does not complete. This is from the routing rules, not from a test.
+route of the subnet, the cable, so the TCP connection does not complete. This is from the routing rules, not from a test. It is true only if no
+more specific route exists, so E5 checks the route to the peer (D15).
 
 Cost: a Wi-Fi fault on this host (router MAC or security not known for some seconds) also stops keyless access
 on the cable. An open page then tries again before it shows the sign-in page (0572).
@@ -272,9 +275,9 @@ Here the home rule gives access. So the rule is stricter than H1-H8, and each un
 |---|---|
 | E1 | the choice is on, and the service has a token (not `Access::Open` or `Locked`) |
 | E2 | request rule 3 applies and gives `home`. So: no loopback, no own address, no proxy on the host, no VPN, no bridge, no IPv6 |
-| E3 | the path of the request, **and each other Wi-Fi path that shares its subnet**, has a password if it is Wi-Fi: the kernel scan cache, read in the same 5 s pass as SSID and MAC, has the joined BSSID, and **every** AKM in its RSN and WPA elements is a known password AKM (PSK or SAE family). One open (OWE), 802.1X or unknown AKM, an empty or cut list, `Open`, `WEP` or no entry = no |
-| E4 | the peer is not the router address: a router that hides its VPN or guest clients behind its own address shows this one |
-| E5 | each other interface with an overlapping IPv4 subnet, measured or not, is a path that is `home` too (and passes E3). Else no |
+| E3 | the path of the request, **and each other Wi-Fi path with an overlapping IPv4 subnet**, has a password if it is Wi-Fi: the kernel scan cache, read in the same 5 s pass as SSID and MAC, has an entry that the kernel marks as associated (`ScanBss.associated`) with the joined BSSID; only this entry counts, and **every** AKM in its RSN and WPA elements is a known password AKM (PSK or SAE family). One open (OWE), 802.1X or unknown AKM, an empty or cut list, `Open`, `WEP` or no entry = no |
+| E4 | the peer is not the gateway address of any path with an overlapping IPv4 subnet: a router that hides its VPN or guest clients behind its own address shows this one |
+| E5 | each other interface with an overlapping IPv4 subnet, measured or not, is a path that is `home` too (and passes E3). **The route from the local address back to the peer** leaves by one of these `home` paths, without a gateway; with two paths the kernel may choose either. The kernel answers this for each request (`RTM_GETROUTE`, so policy routes count too). Other interface, error or no answer = no |
 | E6 | `Host` is present, its name is not empty, and `host_allowed` accepts it (today it takes an empty name and `:8080`; a bracketed IPv6 address passes, and is no name that can be rebound); no `Forwarded`, `X-Forwarded-For`, `X-Real-IP` or `Via` header (a proxy on another device) |
 | E7 | a request that is not GET or HEAD has an `Origin` equal to `Host`, and JSON where it is an API |
 

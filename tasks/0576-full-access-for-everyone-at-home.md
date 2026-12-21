@@ -20,11 +20,14 @@ Write the answer in this file before the code. **Not tested**: a read of the ker
 no new scan) in the 5 s pass has an entry of the joined access point with its security, right after a join and with
 `scan_s = 0`. If it has none, those hosts get no keyless access on Wi-Fi; do not weaken E3.
 
+Also **not tested**: `RTM_GETROUTE` with the peer and the local address gives the interface of the answer, with a VPN that
+uses policy routes too, as the service user. If not, stop and report; do not weaken E5.
+
 ## Done when
 
 - [ ] The guard gives a request without a valid key the rights of the "everyone" column of §3 only if E1-E7 all hold. It sets no cookie and makes no key.
-- [ ] The web layer sets "everyone is on" in `Live`; only then `security_loop` reads the scan cache and fills the password fact of each Wi-Fi path. All facts come from `Live`: `lw-web` imports no `lw-sense`.
-- [ ] D1-D14 of §6 hold at the route level. For two paths in one subnet, the cable address and the Wi-Fi address give the same answer.
+- [ ] The web layer sets "everyone is on" in `Live`: at the start from `web-home.toml`, and at each change. A reload of the owner token with another fingerprint clears it. Only then `security_loop` reads the scan cache and fills the password fact of each Wi-Fi path. All facts come from `Live`, but the route back to the peer (E5): a function that the binary gives to the web layer asks the kernel. `lw-web` imports no `lw-sense`. Only the scan entry marked as associated counts.
+- [ ] D1-D15 of §6 hold at the route level. For two paths in one subnet, the cable address and the Wi-Fi address give the same answer.
 - [ ] Each request is judged again. An open live stream without a key ends within 1 s after the choice or the path no longer holds.
 - [ ] A stale cookie does not count as a wrong token while E1-E7 hold. A wrong Bearer or `?token=` counts as today and gets no keyless access.
 - [ ] `/pair`, `/api/pair*` and `/api/credentials*` give 403 to a request without a key.
@@ -38,6 +41,6 @@ Rejects: with the choice on, a request without a key gets more than the sign-in 
 
 Route tests: one row for each of E1-E7 that is false alone; with GET, POST and `/api/live`. `Host: evil.example`
 with an equal `Origin` is one row; no `Host`, an empty `Host` and `Host: :8080` are three. A proxy to loopback, to the LAN
-address, and from one own address to the other are three rows.
+address, and from one own address to the other are three rows. A route to the peer by another interface, and a failed lookup, are two.
 
 Model: Opus (web auth).
