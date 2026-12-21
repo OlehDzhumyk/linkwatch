@@ -149,9 +149,13 @@ pub(super) async fn open_live(addr: SocketAddr, cookie: &str) -> TcpStream {
     s
 }
 
-/// Whether the server ends the stream (the look is each second; the limit is for a slow machine).
+/// Longest wait for the end of a stream whose key no longer counts. Reason: the reject limit of
+/// task 0566 ("a revoked key still reads `/api/live` after 2 s"); the server looks each 1 s.
+const STREAM_END_LIMIT: Duration = Duration::from_secs(2);
+
+/// Whether the server ends the stream within [`STREAM_END_LIMIT`].
 pub(super) async fn ends(s: &mut TcpStream) -> bool {
-    tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut Vec::new())).await.is_ok()
+    tokio::time::timeout(STREAM_END_LIMIT, s.read_to_end(&mut Vec::new())).await.is_ok()
 }
 
 /// The clock of the host in the live state.

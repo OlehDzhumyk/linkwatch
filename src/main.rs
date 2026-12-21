@@ -214,7 +214,7 @@ enum WebCmd {
         /// The name of the device (sudo linkwatch web devices lists them).
         #[arg(required_unless_present = "all", conflicts_with = "all")]
         name: Option<String>,
-        /// End every device and every older sign-in. Browsers of this computer stay signed in.
+        /// End every device and every older sign-in.
         #[arg(long)]
         all: bool,
     },

@@ -70,7 +70,7 @@ fn a_revoke_sends_the_name_with_the_bearer_token() {
 
     let (addr, req) = service(answer("200 OK", r#"{"revoked":3}"#));
     let (ok, out, _) = printed(|o, e| revoke(&web(addr), &Revoke::All, &host(), o, e));
-    assert!(ok && out.contains("Revoked every device") && out.contains("Browsers of this computer stay"), "{out}");
+    assert!(ok && out.contains("Revoked every device and every older sign-in"), "{out}");
     assert!(req.join().unwrap().ends_with(r#"{"all":true}"#));
 
     let (addr, _req) = service(answer("200 OK", r#"{"revoked":3}"#));

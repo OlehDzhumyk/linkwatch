@@ -21,6 +21,8 @@ Owner decision 2A of task 0564. A browser on the measuring computer signs in wit
 - [ ] A `host` key has the host column of §3 on `POST /api/credentials/revoke`: any key, `all` and `old_sign_ins`. From another peer it has none.
 - [ ] A `full` approval without a host request gets 403, in `/pair`, in the API and in both modes. `web approve` still gives full access.
 - [ ] A POST with a cookie and no `Origin` gets 403. A POST from another port of the same host name gets 403.
+- [ ] `web revoke --all` keeps `host` keys: its text (`src/cli/web_guests.rs`, `src/main.rs`, CHANGELOG) says so again (review 0566 f3).
+- [ ] An old cookie of a client that drops `Set-Cookie` cannot fill the key list: a cap or a rate limit for the change of old cookies to keys (review 0566 f2).
 - [ ] The sign-in page shows the command first for a host peer with a loopback `Host` (EN, UK).
 
 ## How to check

@@ -62,7 +62,6 @@ pub(crate) fn revoke(web: &Web, which: &Revoke<'_>, host: &Host, out: &mut dyn W
         }
         (200, Revoke::All) => {
             say(out, "Revoked every device and every older sign-in: their browsers get the sign-in page at the next request.");
-            say(out, "Browsers of this computer stay signed in; end one: sudo linkwatch web revoke <name>");
         }
         (404, Revoke::Name(n)) => {
             say(err, &format!("No device named {n}. List them: sudo linkwatch web devices"));
