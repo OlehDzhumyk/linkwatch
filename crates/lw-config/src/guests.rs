@@ -1,27 +1,33 @@
-//! The guest (view-only) credentials file (task 0443 step 3, docs/design/web-pairing.md §9,
-//! ADR 0017): `<data_dir>/web-guests.toml`, written by the service only. The reader can never make
-//! an owner: every entry must be `kind = "view"`, and anything it does not know makes the whole
-//! file bad. The file holds only SHA-256 hashes of the guest secrets, never a secret. No error
-//! message holds a value from the file.
+//! The key file of the web UI (docs/design/home-mode.md §4, ADR 0021; version 1: ADR 0017):
+//! `<data_dir>/web-guests.toml`, written by the service only. Each entry is the key of one browser
+//! with its kind (`host`, `full` or `view`). Anything that the reader does not know makes the whole
+//! file bad, and a bad file gives no access. The file holds only SHA-256 hashes of the keys, never a
+//! key. No error message holds a value from the file.
 
-use serde::{Deserialize, Serialize};
+mod format;
+
+pub use format::{parse, render};
+
+use chrono::{NaiveDate, NaiveDateTime};
+use serde::Serialize;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 /// The file name in the data directory.
 pub const GUESTS_FILE: &str = "web-guests.toml";
 
-/// The only format this version reads.
-pub const FORMAT_VERSION: i64 = 1;
+/// Most `host` keys. Reason: one host has few browsers; each `web open` in a private window makes one.
+pub const MAX_HOST_KEYS: usize = 4;
 
-/// Most guest credentials. Reason: a home has few devices; a 21st approval is refused (409), so a
-/// forgotten list cannot grow without end.
-pub const MAX_GUESTS: usize = 20;
+/// Most `full` and `view` keys together. Reason: a home has few devices, but each private window
+/// that signs in makes a key; an approval above the limit is refused (409), so a forgotten list
+/// cannot grow without end.
+pub const MAX_OTHER_KEYS: usize = 36;
 
 /// The mode the writer sets: only the service user may read the hashes.
 pub const FILE_MODE: u32 = 0o600;
 
-/// Largest file the reader reads: 20 entries are about 4 KiB.
+/// Largest file the reader reads: 40 entries are about 16 KiB.
 const MAX_FILE_BYTES: u64 = 64 * 1024;
 
 /// Length of `owner`: the first 16 hex characters of the SHA-256 of the owner token.
@@ -30,27 +36,45 @@ pub const OWNER_HEX_LEN: usize = 16;
 /// Length of `secret_sha256`.
 const HASH_HEX_LEN: usize = 64;
 
-/// The kind of every entry. Any other value makes the file bad.
-const VIEW: &str = "view";
+/// Longest `label`. Reason: the labels are short fixed texts ("Chrome, Android"); a longer one is
+/// a raw user agent, which the file must not hold.
+const MAX_LABEL_LEN: usize = 40;
 
-/// One guest credential.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Guest {
-    pub name: String,
-    /// Always `view`; kept in the file so that a reader of another version sees the kind.
-    pub kind: String,
-    pub secret_sha256: String,
-    pub created: String,
-    /// `scan` or `command`.
-    pub made_by: String,
+/// The ways to a key (`made_by`).
+const WAYS: [&str; 6] = ["access", "scan", "command", "token", "old_cookie", "open"];
+
+/// The form of `created`, `expires` and `old_cookie_until` (UTC).
+const TIME_FORM: &str = "%Y-%m-%dT%H:%M:%SZ";
+
+/// The form of `last_used`.
+const DATE_FORM: &str = "%Y-%m-%d";
+
+/// What a key may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// A browser on the measuring host itself.
+    Host,
+    Full,
+    View,
 }
 
-impl Guest {
-    /// A view credential.
-    pub fn view(name: &str, secret_sha256: &str, created: &str, made_by: &str) -> Self {
-        Self { name: name.into(), kind: VIEW.into(), secret_sha256: secret_sha256.into(), created: created.into(), made_by: made_by.into() }
-    }
+/// The key of one browser, as the file holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Guest {
+    pub name: String,
+    pub kind: Kind,
+    pub secret_sha256: String,
+    pub created: String,
+    pub expires: String,
+    /// The day of the last use; None before the first recorded use.
+    pub last_used: Option<String>,
+    /// `access`, `scan`, `command`, `token`, `old_cookie` or `open`.
+    pub made_by: String,
+    /// The browser and the system, from a fixed list; None for an entry of a version 1 file.
+    pub label: Option<String>,
+    /// The name of the `full` key that approved this `view` key; None when the host approved it.
+    pub approved_by: Option<String>,
 }
 
 /// What the file holds.
@@ -58,6 +82,10 @@ impl Guest {
 pub struct GuestsFile {
     /// The first 16 hex of the SHA-256 of the owner token when the list was written.
     pub owner: String,
+    /// Until when a cookie with the owner token counts; None until the clock is synced.
+    pub old_cookie_until: Option<String>,
+    /// A cookie with the owner token no longer counts, whatever the clock says.
+    pub old_cookies_ended: bool,
     pub guests: Vec<Guest>,
 }
 
@@ -72,98 +100,101 @@ pub enum GuestsRead {
     NoAccess(String),
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FileIn {
-    #[serde(rename = "version")]
-    _version: toml::Value,
-    owner: String,
-    #[serde(default)]
-    credential: Vec<Guest>,
-}
-
-#[derive(Serialize)]
-struct FileOut<'a> {
-    version: i64,
-    owner: &'a str,
-    credential: &'a [Guest],
-}
-
 /// The path of the file in `data_dir`.
 pub fn path(data_dir: &Path) -> PathBuf {
     data_dir.join(GUESTS_FILE)
 }
 
-/// The rule of a guest name: 1 to 32 characters of `[a-z0-9-]`.
+/// The rule of a key name: 1 to 32 characters of `[a-z0-9-]`.
 pub fn name_ok(name: &str) -> bool {
     (1..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// The list without the `full` key `name` and without the keys that it approved. Keys that the
+/// host approved stay. No change when `name` is not a `full` key.
+pub fn without_full(file: &GuestsFile, name: &str) -> GuestsFile {
+    let mut out = file.clone();
+    if file.guests.iter().any(|g| g.kind == Kind::Full && g.name == name) {
+        out.guests.retain(|g| g.name != name && g.approved_by.as_deref() != Some(name));
+    }
+    out
 }
 
 fn lower_hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// The rules of a whole list: the owner fingerprint, at most [`MAX_GUESTS`] entries, unique names,
-/// and each entry a view credential with a hash. The reader and the writer both use it.
+/// Whether `s` is a time in exactly the form that the service writes.
+fn time_ok(s: &str) -> bool {
+    NaiveDateTime::parse_from_str(s, TIME_FORM).is_ok_and(|t| t.format(TIME_FORM).to_string() == s)
+}
+
+fn date_ok(s: &str) -> bool {
+    NaiveDate::parse_from_str(s, DATE_FORM).is_ok_and(|d| d.format(DATE_FORM).to_string() == s)
+}
+
+/// The rules of a whole list: the owner fingerprint, the two limits, and the rules of each entry.
+/// The reader and the writer both use it.
 pub fn validate(file: &GuestsFile) -> Result<(), String> {
     if !lower_hex(&file.owner, OWNER_HEX_LEN) {
         return Err(format!("owner must be {OWNER_HEX_LEN} lower-case hex characters"));
     }
-    if file.guests.len() > MAX_GUESTS {
-        return Err(format!("at most {MAX_GUESTS} guests; the list has {}", file.guests.len()));
+    if file.old_cookie_until.as_deref().is_some_and(|t| !time_ok(t)) {
+        return Err("old_cookie_until must be a UTC time (YYYY-MM-DDThh:mm:ssZ)".into());
+    }
+    let host = file.guests.iter().filter(|g| g.kind == Kind::Host).count();
+    let other = file.guests.len() - host;
+    if host > MAX_HOST_KEYS {
+        return Err(format!("at most {MAX_HOST_KEYS} host keys; the list has {host}"));
+    }
+    if other > MAX_OTHER_KEYS {
+        return Err(format!("at most {MAX_OTHER_KEYS} full and view keys; the list has {other}"));
     }
     for (i, g) in file.guests.iter().enumerate() {
-        let n = i + 1;
-        if g.kind != VIEW {
-            return Err(format!("credential {n}: kind must be \"view\" (this file never holds another kind)"));
-        }
-        if !name_ok(&g.name) {
-            return Err(format!("credential {n}: name must be 1 to 32 characters of [a-z0-9-]"));
-        }
-        if file.guests[..i].iter().any(|o| o.name == g.name) {
-            return Err(format!("credential {n}: the name is already used by another guest"));
-        }
-        if !lower_hex(&g.secret_sha256, HASH_HEX_LEN) {
-            return Err(format!("credential {n}: secret_sha256 must be {HASH_HEX_LEN} lower-case hex characters"));
-        }
-        let printable = |s: &str| (1..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_graphic());
-        if !printable(&g.created) || !printable(&g.made_by) {
-            return Err(format!("credential {n}: created and made_by must be 1 to 40 printable characters"));
-        }
+        validate_entry(g, i, &file.guests).map_err(|why| format!("credential {}: {why}", i + 1))?;
     }
     Ok(())
 }
 
-/// Parses the text of the file.
-pub fn parse(text: &str) -> Result<GuestsFile, String> {
-    let table: toml::Table = toml::from_str(text).map_err(|e| toml_error(&e))?;
-    match table.get("version") {
-        None => return Err("version is missing (this linkwatch reads version = 1)".into()),
-        Some(toml::Value::Integer(FORMAT_VERSION)) => {}
-        Some(toml::Value::Integer(v)) => return Err(format!("version = {v} is not supported (this linkwatch reads version = 1)")),
-        Some(_) => return Err("version must be the number 1".into()),
+/// The rules of the entry `g` at `i` of `all`. Two entries with one hash are refused: one cookie
+/// would have two kinds.
+fn validate_entry(g: &Guest, i: usize, all: &[Guest]) -> Result<(), String> {
+    let before = &all[..i];
+    if !name_ok(&g.name) {
+        return Err("name must be 1 to 32 characters of [a-z0-9-]".into());
     }
-    let raw: FileIn = toml::from_str(text).map_err(|e| toml_error(&e))?;
-    let file = GuestsFile { owner: raw.owner, guests: raw.credential };
-    validate(&file)?;
-    Ok(file)
+    if before.iter().any(|o| o.name == g.name) {
+        return Err("the name is already used by another entry".into());
+    }
+    if !lower_hex(&g.secret_sha256, HASH_HEX_LEN) {
+        return Err(format!("secret_sha256 must be {HASH_HEX_LEN} lower-case hex characters"));
+    }
+    if before.iter().any(|o| o.secret_sha256 == g.secret_sha256) {
+        return Err("secret_sha256 is already used by another entry".into());
+    }
+    if !time_ok(&g.created) || !time_ok(&g.expires) {
+        return Err("created and expires must be UTC times (YYYY-MM-DDThh:mm:ssZ)".into());
+    }
+    if g.last_used.as_deref().is_some_and(|d| !date_ok(d)) {
+        return Err("last_used must be a date (YYYY-MM-DD)".into());
+    }
+    if !WAYS.contains(&g.made_by.as_str()) {
+        return Err(format!("made_by must be one of {}", WAYS.join(", ")));
+    }
+    let label_ok = |l: &str| (1..=MAX_LABEL_LEN).contains(&l.len()) && l.bytes().all(|b| b == b' ' || b.is_ascii_graphic());
+    if g.label.as_deref().is_some_and(|l| !label_ok(l)) {
+        return Err(format!("label must be 1 to {MAX_LABEL_LEN} printable characters"));
+    }
+    match &g.approved_by {
+        Some(_) if g.kind != Kind::View => Err("only a view key can have approved_by".into()),
+        Some(by) if !all.iter().any(|o| o.kind == Kind::Full && o.name == *by) => {
+            Err("approved_by must name a full key of the list".into())
+        }
+        _ => Ok(()),
+    }
 }
 
-/// A TOML error without the value or the key: an unknown key can be a pasted secret.
-fn toml_error(e: &toml::de::Error) -> String {
-    let msg = e.message();
-    if msg.starts_with("unknown field") {
-        "unknown key (this linkwatch reads only version, owner and [[credential]] with name, kind, secret_sha256, created, made_by)".into()
-    } else if msg.starts_with("missing field") {
-        "a key is missing".into()
-    } else if msg.starts_with("duplicate") {
-        "duplicate key".into()
-    } else {
-        "not valid TOML for this file".into()
-    }
-}
-
-/// Reads the file at `path`.
+/// Reads the file at `path`. The entries of a version 1 file are imported at the time of the read.
 pub fn read(path: &Path) -> GuestsRead {
     let file = match std::fs::File::open(path) {
         Ok(f) => f,
@@ -183,13 +214,13 @@ pub fn read(path: &Path) -> GuestsRead {
     if text.len() as u64 > MAX_FILE_BYTES {
         return GuestsRead::Bad(format!("{} is larger than {MAX_FILE_BYTES} bytes", path.display()));
     }
-    match parse(&text) {
+    match parse(&text, chrono::Utc::now()) {
         Ok(f) => GuestsRead::Good(f),
         Err(m) => GuestsRead::Bad(format!("{}: {m}", path.display())),
     }
 }
 
-/// A regular file that no other user can change: another writer could add guests.
+/// A regular file that no other user can change: another writer could add keys.
 fn check_mode(file: &std::fs::File, path: &Path) -> Result<(), String> {
     let meta = file.metadata().map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     if !meta.is_file() {
@@ -204,15 +235,6 @@ fn check_mode(file: &std::fs::File, path: &Path) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// The text of the file.
-pub fn render(file: &GuestsFile) -> String {
-    let body = toml::to_string(&FileOut { version: FORMAT_VERSION, owner: &file.owner, credential: &file.guests }).unwrap_or_default();
-    format!(
-        "# linkwatch guest (view-only) credentials, written by the service. Hashes only, no secret.\n\
-         # Revoke: sudo linkwatch web revoke <name>    All: sudo linkwatch web revoke --all\n{body}"
-    )
 }
 
 /// Writes the list to `path` in one step (temporary file with mode [`FILE_MODE`] in the same

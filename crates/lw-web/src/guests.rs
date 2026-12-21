@@ -3,6 +3,8 @@
 //! import it). The holder reads the file again when its stamp changes, as the token file. A guest
 //! counts only while the file names the current owner token, so a new owner token ends every guest,
 //! also when the service was stopped. Only SHA-256 hashes are kept; no secret is stored or logged.
+//! The file can also hold `host` and `full` keys (task 0565, docs/design/home-mode.md §4). Until task
+//! 0566 they let nobody in here, no list shows them, and a write keeps them as they are.
 
 use crate::token::{Stamp, stamp};
 use sha2::{Digest, Sha256};
@@ -10,19 +12,57 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// One guest credential, as the file holds it (always kind `view`).
+/// What a key of the file may do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyKind {
+    Host,
+    Full,
+    View,
+}
+
+/// One key, as the file holds it (`lw_config::guests::Guest` describes the fields).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuestEntry {
     pub name: String,
+    pub kind: KeyKind,
     pub secret_sha256: String,
     pub created: String,
+    pub expires: String,
+    pub last_used: Option<String>,
     pub made_by: String,
+    pub label: Option<String>,
+    pub approved_by: Option<String>,
 }
 
-/// The guest list and the owner it was written for (first 16 hex of the SHA-256 of the owner token).
+impl GuestEntry {
+    /// A new view key: it has the life of its cookie.
+    pub(crate) fn view(name: &str, secret_sha256: String, now: chrono::DateTime<chrono::Utc>, made_by: &str) -> Self {
+        let text = |t: chrono::DateTime<chrono::Utc>| t.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        Self {
+            name: name.into(),
+            kind: KeyKind::View,
+            secret_sha256,
+            created: text(now),
+            expires: text(now + Duration::from_secs(crate::access::COOKIE_MAX_AGE_S)),
+            last_used: None,
+            made_by: made_by.into(),
+            label: None,
+            approved_by: None,
+        }
+    }
+
+    fn is_view(&self) -> bool {
+        self.kind == KeyKind::View
+    }
+}
+
+/// The key list and the owner it was written for (first 16 hex of the SHA-256 of the owner token).
+/// The two fields about old cookies wait for task 0566; a write keeps them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GuestList {
     pub owner: String,
+    pub old_cookie_until: Option<String>,
+    pub old_cookies_ended: bool,
     pub entries: Vec<GuestEntry>,
 }
 
@@ -54,7 +94,7 @@ pub(crate) enum GuestError {
     Unavailable,
     /// The file is not valid: only `web revoke --all` repairs it.
     BadFile,
-    /// The new list breaks a rule (a 21st guest, a used name, a bad name).
+    /// The new list breaks a rule (too many guests, a used name, a bad name).
     Refused(String),
     NotFound,
     Write(String),
@@ -141,12 +181,17 @@ impl Guests {
         Some(f(store, &mut s))
     }
 
-    /// The entries that count for `owner`: none when the file names another owner or is bad.
+    /// The entries of every kind for `owner`: none when the file names another owner or is bad.
     fn valid<'a>(listed: &'a Listed, owner: &str) -> &'a [GuestEntry] {
         match listed {
             Listed::Good(l) if crate::access::eq_const(l.owner.as_bytes(), owner_fingerprint(owner).as_bytes()) => &l.entries,
             _ => &[],
         }
+    }
+
+    /// The entries that let a browser in: the view keys of `owner`.
+    fn views<'a>(listed: &'a Listed, owner: &str) -> impl Iterator<Item = &'a GuestEntry> {
+        Self::valid(listed, owner).iter().filter(|e| e.is_view())
     }
 
     /// The hash of the first cookie value that is a guest secret of `owner`, or None.
@@ -156,7 +201,7 @@ impl Guests {
             return None;
         }
         self.with(|_, s| {
-            let entries = Self::valid(&s.listed, owner);
+            let entries: Vec<&GuestEntry> = Self::views(&s.listed, owner).collect();
             // Every entry is compared, so the time does not tell which one matched.
             hashes
                 .into_iter()
@@ -167,29 +212,32 @@ impl Guests {
 
     /// Whether the guest with this hash still counts for `owner` (an open live stream asks).
     pub(crate) fn holds(&self, owner: &str, hash: &str) -> bool {
-        self.with(|_, s| Self::valid(&s.listed, owner).iter().any(|e| e.secret_sha256 == hash)).unwrap_or(false)
+        self.with(|_, s| Self::views(&s.listed, owner).any(|e| e.secret_sha256 == hash)).unwrap_or(false)
     }
 
     /// The guests of `owner`, oldest first.
     pub(crate) fn list(&self, owner: &str) -> Result<Vec<GuestEntry>, GuestError> {
         self.with(|_, s| match &s.listed {
             Listed::Bad => Err(GuestError::BadFile),
-            l => Ok(Self::valid(l, owner).to_vec()),
+            l => Ok(Self::views(l, owner).cloned().collect()),
         })
         .unwrap_or(Ok(Vec::new()))
     }
 
-    /// The list a write starts from: the valid entries (none after an owner change), or a refusal.
+    /// The list a write starts from: the valid entries of every kind (none after an owner change),
+    /// or a refusal. The fields about old cookies stay also after an owner change: old cookies that
+    /// were ended must not count again.
     fn base(listed: &Listed, owner: &str) -> Result<GuestList, GuestError> {
         match listed {
             Listed::Bad => Err(GuestError::BadFile),
-            l => Ok(GuestList { owner: owner_fingerprint(owner), entries: Self::valid(l, owner).to_vec() }),
+            Listed::Missing => Ok(GuestList { owner: owner_fingerprint(owner), ..GuestList::default() }),
+            Listed::Good(l) => Ok(GuestList { owner: owner_fingerprint(owner), entries: Self::valid(listed, owner).to_vec(), ..l.clone() }),
         }
     }
 
     /// Whether a guest named `name` can be added now (asked at the approval).
     pub(crate) fn can_add(&self, owner: &str, name: &str) -> Result<(), GuestError> {
-        let placeholder = GuestEntry { name: name.into(), secret_sha256: "0".repeat(64), created: "-".into(), made_by: "-".into() };
+        let placeholder = GuestEntry::view(name, "0".repeat(64), chrono::Utc::now(), "command");
         self.with(|store, s| {
             let mut list = Self::base(&s.listed, owner)?;
             list.entries.push(placeholder);
@@ -209,17 +257,18 @@ impl Guests {
         .unwrap_or(Err(GuestError::Unavailable))
     }
 
-    /// Removes guests and writes the file; gives how many were removed. `All` also repairs a bad file.
+    /// Removes guests and writes the file; gives how many were removed. A key of another
+    /// kind stays (task 0566 revokes it). `All` also repairs a bad file.
     pub(crate) fn revoke(&self, owner: &str, which: &Which<'_>) -> Result<usize, GuestError> {
         self.with(|store, s| {
             let mut list = match (which, Self::base(&s.listed, owner)) {
-                (Which::All, Err(GuestError::BadFile)) => GuestList { owner: owner_fingerprint(owner), entries: Vec::new() },
+                (Which::All, Err(GuestError::BadFile)) => GuestList { owner: owner_fingerprint(owner), ..GuestList::default() },
                 (_, base) => base?,
             };
             let before = list.entries.len();
             match which {
-                Which::Name(n) => list.entries.retain(|e| e.name != *n),
-                Which::All => list.entries.clear(),
+                Which::Name(n) => list.entries.retain(|e| !e.is_view() || e.name != *n),
+                Which::All => list.entries.retain(|e| !e.is_view()),
             }
             let removed = before - list.entries.len();
             if removed == 0 && matches!(which, Which::Name(_)) {

@@ -1,0 +1,18 @@
+# linkwatch guest (view-only) credentials, written by the service. Hashes only, no secret.
+# Revoke: sudo linkwatch web revoke <name>    All: sudo linkwatch web revoke --all
+version = 1
+owner = "0123456789abcdef"
+
+[[credential]]
+name = "tablet"
+kind = "view"
+secret_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+created = "2026-12-20T18:00:00Z"
+made_by = "scan"
+
+[[credential]]
+name = "guest-k7mq"
+kind = "view"
+secret_sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+created = "2026-12-21T10:00:00Z"
+made_by = "command"

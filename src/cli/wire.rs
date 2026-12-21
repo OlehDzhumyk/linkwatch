@@ -2,7 +2,7 @@
 //! binary gives it the web server as its frontend.
 
 use lw_config::credentials::{self, FileToken};
-use lw_config::guests::{self, GuestsFile, GuestsRead};
+use lw_config::guests::{self, Guest, GuestsFile, GuestsRead, Kind};
 use lw_config::{Config, TokenSource, ViewAccess};
 use lw_run::{Frontend, StartFrontend};
 use lw_store::session_id::journal_error;
@@ -71,18 +71,52 @@ pub(crate) fn guests_store(data_dir: &Path) -> web::GuestsStore {
 }
 
 fn to_web(f: GuestsFile) -> web::GuestList {
-    let entries = f
-        .guests
-        .into_iter()
-        .map(|g| web::GuestEntry { name: g.name, secret_sha256: g.secret_sha256, created: g.created, made_by: g.made_by })
-        .collect();
-    web::GuestList { owner: f.owner, entries }
+    let entry = |g: Guest| web::GuestEntry {
+        name: g.name,
+        kind: match g.kind {
+            Kind::Host => web::KeyKind::Host,
+            Kind::Full => web::KeyKind::Full,
+            Kind::View => web::KeyKind::View,
+        },
+        secret_sha256: g.secret_sha256,
+        created: g.created,
+        expires: g.expires,
+        last_used: g.last_used,
+        made_by: g.made_by,
+        label: g.label,
+        approved_by: g.approved_by,
+    };
+    web::GuestList {
+        owner: f.owner,
+        old_cookie_until: f.old_cookie_until,
+        old_cookies_ended: f.old_cookies_ended,
+        entries: f.guests.into_iter().map(entry).collect(),
+    }
 }
 
-/// Every entry of a web list is a view credential: the web layer has no other kind.
 fn from_web(l: &web::GuestList) -> GuestsFile {
-    let guests = l.entries.iter().map(|e| guests::Guest::view(&e.name, &e.secret_sha256, &e.created, &e.made_by)).collect();
-    GuestsFile { owner: l.owner.clone(), guests }
+    let entry = |e: web::GuestEntry| Guest {
+        name: e.name,
+        kind: match e.kind {
+            web::KeyKind::Host => Kind::Host,
+            web::KeyKind::Full => Kind::Full,
+            web::KeyKind::View => Kind::View,
+        },
+        secret_sha256: e.secret_sha256,
+        created: e.created,
+        expires: e.expires,
+        last_used: e.last_used,
+        made_by: e.made_by,
+        label: e.label,
+        approved_by: e.approved_by,
+    };
+    let l = l.clone();
+    GuestsFile {
+        owner: l.owner,
+        old_cookie_until: l.old_cookie_until,
+        old_cookies_ended: l.old_cookies_ended,
+        guests: l.entries.into_iter().map(entry).collect(),
+    }
 }
 
 /// The config reader of the guests file, in the form of the web layer. A file this user may not

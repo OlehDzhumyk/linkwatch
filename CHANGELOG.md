@@ -10,6 +10,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 - **The scan record holds the load that an access point announces (task 0557):** a network of a scan record and of `/api/scan` has two new optional fields from the BSS Load element of 802.11: `bss_load_stations` (clients) and `bss_load_util_255` (channel utilisation, 255 is 100 %). An access point that sends no such element, or one of a wrong length, has no field, not 0. The Wi-Fi link card shows the two values for our own access point, and says when the adapter reports no noise floor (task 0561). Old sessions read as before. The evidence bundle keeps the two fields (task 0561).
 
+### Changed
+
+- **The key file of the web UI has a new format (task 0565, ADR 0021):** `web-guests.toml` in the data directory is now `version = 2`. It has an end date for each key and can hold the kinds `host`, `full` and `view`. This version reads versions 1 and 2 and writes version 2. A guest of a version 1 file stays a view-only guest and gets an end date of import + 90 days. An unknown version, kind or key makes the whole file bad: no guest has access, the owner keeps access, and the reason shows no value of the file. At most 36 guests (before: 20). Nothing else changes in the web UI yet: `host` and `full` keys give no access, and no end date is applied. **Downgrade:** linkwatch 1.1.1 and older call a version 2 file bad. Then no guest has access until `sudo linkwatch web revoke --all` and new approvals; the owner keeps access.
+
 ### Fixed
 
 - **Errors of `mark`, `level` and `calibrate` do not show the data directory (task 0578, review 0563):** they say where to find the path (`data_dir` in the config or `--data-dir`; `linkwatch check` shows it). The exit codes do not change. The line `written: <path>` of a successful `calibrate` still shows the path.

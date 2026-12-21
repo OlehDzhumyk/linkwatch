@@ -290,7 +290,7 @@ pub(crate) fn answer_page(t: &PairTexts, answer: AllowAnswer, code: Option<&Code
     small_page(t, t.allow_title, &body, status)
 }
 
-/// The answer of `POST /pair` when a view-only guest cannot be added (a 21st, a used name, a bad
+/// The answer of `POST /pair` when a view-only guest cannot be added (a full list, a used name, a bad
 /// guests file): 409 with the reason.
 pub(crate) fn guest_refused_page(t: &PairTexts, why: &str) -> Response {
     let body = format!("<p>{} {}</p>", t.guest_refused, escape(why));

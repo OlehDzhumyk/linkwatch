@@ -206,8 +206,7 @@ fn journal_text(data_dir: &std::path::Path, e: &GuestError) -> String {
 fn cookie_of(st: &AppState, owner: &str, grant: Grant) -> Result<String, GuestError> {
     let Grant::View { name, made_by } = grant else { return Ok(owner.to_string()) };
     let secret = guest_secret().ok_or_else(|| GuestError::Write("no random bytes from the OS".into()))?;
-    let created = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    let entry = GuestEntry { name, secret_sha256: crate::guests::hash_hex(&secret), created, made_by: made_by.into() };
+    let entry = GuestEntry::view(&name, crate::guests::hash_hex(&secret), chrono::Utc::now(), made_by);
     st.guests.add(owner, entry)?;
     Ok(secret)
 }
@@ -241,7 +240,7 @@ pub(crate) fn guest_name(typed: Option<&str>, code: &Code) -> String {
 }
 
 /// Approves `code` with `grant` for the owner token of now. `how`: `scan` or `command`. A view
-/// grant is refused here when its guest could not be added (a 21st, a used name, a bad file). One
+/// grant is refused here when its guest could not be added (a full list, a used name, a bad file). One
 /// `info` line: the first 4 characters of the code only.
 pub(crate) fn approve(st: &AppState, code: &Code, how: &str, grant: Grant) -> Result<Seen, Refused> {
     let Access::Token(tok) = st.tokens.access() else { return Err(Refused::Table(Approve::NotFound)) };
