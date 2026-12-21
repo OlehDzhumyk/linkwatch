@@ -9,7 +9,7 @@
 //! (the index `paths`, the samples of an older bundle) becomes its alias (`iface_alias`, task 0490);
 //! in the `admin` copy of an older bundle too (review 0540 f5).
 
-use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState, alias_mac_names, iface_alias};
+use crate::model::{EvidenceBundle, EvidenceEntry, EvidenceKind, PathState, alias_names, iface_alias};
 use crate::session::evidence::{BundleFile, EvidenceView, path_layers};
 use crate::{Audience, SupportPack};
 use chrono::{DateTime, Utc};
@@ -154,31 +154,11 @@ fn read_bundle(e: &mut SupportEvidence, b: &EvidenceBundle, paths: &[String], li
         e.events = Some(b.events.iter().filter_map(event).collect());
     }
     if admin {
+        // A bundle of a writer before task 0486 holds the raw MAC-form name (review 0540 f5).
         e.bundle = serde_json::to_value(b).ok().map(|mut v| {
             alias_names(&mut v);
             v
         });
-    }
-}
-
-/// A MAC-form path name in every string and object key of `v` becomes its alias: a bundle of a
-/// writer before task 0486 holds the raw name (review 0540 f5). Two keys that become one: the
-/// first in key order stays, as in the guest view.
-fn alias_names(v: &mut Value) {
-    match v {
-        Value::String(s) => {
-            if let std::borrow::Cow::Owned(t) = alias_mac_names(s) {
-                *s = t;
-            }
-        }
-        Value::Array(a) => a.iter_mut().for_each(alias_names),
-        Value::Object(m) => {
-            for (k, mut x) in std::mem::take(m) {
-                alias_names(&mut x);
-                m.entry(alias_mac_names(&k).into_owned()).or_insert(x);
-            }
-        }
-        Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
 

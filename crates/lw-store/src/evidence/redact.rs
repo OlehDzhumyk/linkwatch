@@ -9,7 +9,7 @@
 
 use crate::model::{
     DhcpLeaseEvent, Envelope, EventKind, HopClass, HostRole, Ipv4Scope, LeaseHost, LinkState, PathTrace, ProbeResult, Record, Sample,
-    ScanReport, WifiStation, iface_alias, mac_form_prefix,
+    ScanReport, WifiStation, alias_names,
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -109,8 +109,10 @@ impl Redactor {
     /// The redacted copy of one stored line and its section; `None` for a line that no section
     /// holds (speed results, heartbeats).
     pub(crate) fn line(&mut self, e: &Envelope) -> Option<(Section, Value)> {
+        // Task 0486 (ADR 0018 D5, MAC row): a MAC-form interface name at any depth, also a key
+        // (the power save map of a host line, task 0540 f5), shows its alias: the one walk.
         self.copy(e).map(|(s, mut v)| {
-            alias_ifaces(&mut v);
+            alias_names(&mut v);
             (s, v)
         })
     }
@@ -328,25 +330,6 @@ fn dns_role(server: Ipv4Addr, gateway: Option<Ipv4Addr>) -> &'static str {
         HostRole::Public => "dns_public",
         HostRole::Lan => "lan",
         _ => "reserved",
-    }
-}
-
-/// Task 0486 (ADR 0018 D5, MAC row): an `iface` field at any depth of a line shows the alias of
-/// an interface name made from a MAC; every other name stays. A key that is such a name (the
-/// power save map of a host line) gets its alias too (task 0540 f5).
-fn alias_ifaces(v: &mut Value) {
-    match v {
-        Value::Object(m) => {
-            if m.keys().any(|k| mac_form_prefix(k).is_some()) {
-                *m = std::mem::take(m).into_iter().map(|(k, x)| (iface_alias(&k).into_owned(), x)).collect();
-            }
-            m.iter_mut().for_each(|(k, x)| match x {
-                Value::String(name) if k == "iface" && mac_form_prefix(name).is_some() => *name = iface_alias(name).into_owned(),
-                _ => alias_ifaces(x),
-            })
-        }
-        Value::Array(a) => a.iter_mut().for_each(alias_ifaces),
-        _ => {}
     }
 }
 

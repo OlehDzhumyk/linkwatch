@@ -316,25 +316,9 @@ fn rekey(m: &mut serde_json::Map<String, serde_json::Value>, shown: impl Fn(&str
     }
 }
 
-/// [`lw_model::alias_mac_names`] on every string and every object key of `v`: a guest reads a
-/// MAC-form interface name (`wlx<MAC>`) as its alias wherever it stands, also as the key of a map
-/// of paths and in a field that is added later (task 0527, review 0518 r1 f2). Nothing else changes.
-pub(crate) fn alias_names(v: &mut serde_json::Value) {
-    use serde_json::Value;
-    match v {
-        Value::String(s) => {
-            if let Cow::Owned(t) = lw_model::alias_mac_names(s) {
-                *s = t;
-            }
-        }
-        Value::Array(a) => a.iter_mut().for_each(alias_names),
-        Value::Object(m) => {
-            rekey(m, |k| Some(lw_model::alias_mac_names(k).into_owned()));
-            m.values_mut().for_each(alias_names);
-        }
-        Value::Null | Value::Bool(_) | Value::Number(_) => {}
-    }
-}
+/// A guest reads a MAC-form interface name (`wlx<MAC>`) as its alias wherever it stands (task
+/// 0527): the one walk of a JSON value lives in `lw-model` (review 0545 f1).
+pub(crate) use lw_model::alias_names;
 
 /// `v` as JSON for `role` in a live route (status, minutes, scan, events): as it is for the owner;
 /// another reader gets the aliases of [`alias_names`] and no other change (the form rule of
@@ -383,36 +367,18 @@ pub(crate) fn json_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response
 }
 
 /// An evidence body (`v`) for `role`: as it is for the owner. Another reader gets the alias of
-/// every interface name made from a MAC (an `iface` field at any depth, the names of `paths`: a
-/// bundle of a writer before task 0486 keeps them, review 0491 r1 f3), then [`json_for`].
+/// every interface name made from a MAC ([`alias_names`]: an `iface` field, the names of `paths`,
+/// any other string or key; a bundle of a writer before task 0486 keeps them, review 0491 r1 f3),
+/// then [`json_for`].
 pub(crate) fn evidence_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response::Response {
     if role == Role::Owner {
         return super::json_body(v);
     }
     match serde_json::to_value(v) {
         Ok(mut value) => {
-            alias_ifaces(&mut value);
+            alias_names(&mut value);
             json_for(&value, role)
         }
         Err(e) => super::internal(e).into_response(),
-    }
-}
-
-/// [`lw_model::iface_alias`] on every `iface` string and every name of a `paths` list of `v`.
-fn alias_ifaces(v: &mut serde_json::Value) {
-    use serde_json::Value;
-    let alias = |s: &mut String| *s = lw_model::iface_alias(s).into_owned();
-    match v {
-        Value::Object(m) => m.iter_mut().for_each(|(k, x)| match (k.as_str(), x) {
-            ("iface", Value::String(s)) => alias(s),
-            ("paths", Value::Array(a)) => a.iter_mut().for_each(|p| {
-                if let Value::String(s) = p {
-                    alias(s)
-                }
-            }),
-            (_, x) => alias_ifaces(x),
-        }),
-        Value::Array(a) => a.iter_mut().for_each(alias_ifaces),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
     }
 }

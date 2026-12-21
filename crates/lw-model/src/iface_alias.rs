@@ -62,9 +62,60 @@ pub fn alias_mac_names(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// [`alias_mac_names`] on every string and every object key of `v`, at any depth: a MAC-form
+/// interface name leaves the host as its alias wherever it stands, also as the key of a map of
+/// paths and in a field that is added later. The one walk of a JSON value (review 0545 f1): the
+/// guest view, the evidence bundle and the support pack call it. Two keys that become one: the
+/// first in key order stays (an alias is one word per kind, so two adapters of one kind share it).
+/// Nothing else changes.
+pub fn alias_names(v: &mut serde_json::Value) {
+    use serde_json::Value;
+    match v {
+        Value::String(s) => {
+            if let Cow::Owned(t) = alias_mac_names(s) {
+                *s = t;
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(alias_names),
+        Value::Object(m) => {
+            for (k, mut x) in std::mem::take(m) {
+                let key = alias_mac_names(&k).into_owned();
+                if !m.contains_key(&key) {
+                    alias_names(&mut x);
+                    m.insert(key, x);
+                }
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{alias_mac_names, iface_alias, mac_form_prefix};
+    use super::{alias_mac_names, alias_names, iface_alias, mac_form_prefix};
+    use serde_json::json;
+
+    /// Review 0545 f1: the one walk. Rows: a key clash (the first in key order stays, with its own
+    /// value), a name in an array and in a nested object, a key and a value at depth, a value of
+    /// another kind, and a name that is not a MAC form.
+    #[test]
+    fn a_json_value_names_each_mac_form_name_by_its_alias() {
+        let rows = [
+            (json!({"wlx00c0ca123456": 1, "wlx00c0ca654321": 2, "wifi-usb0": 3}), json!({"wifi-usb": 1, "wifi-usb0": 3})),
+            (json!({"enx00e04c680001": {"a": 1}, "eth-usb": {"b": 2}}), json!({"eth-usb": {"a": 1}})),
+            (json!(["wlx00c0ca123456", ["enx00e04c680001 up"], 7]), json!(["wifi-usb", ["eth-usb up"], 7])),
+            (
+                json!({"paths": [{"iface": "wlx00c0ca123456", "m": {"wwx0a1b2c3d4e5f": "wlx00c0ca123456: down"}}]}),
+                json!({"paths": [{"iface": "wifi-usb", "m": {"wwan-usb": "wifi-usb: down"}}]}),
+            ),
+            (json!({"wlan0": "wlo1", "n": null, "b": true, "x": 1.5}), json!({"wlan0": "wlo1", "n": null, "b": true, "x": 1.5})),
+        ];
+        for (mut v, shown) in rows {
+            let given = v.to_string();
+            alias_names(&mut v);
+            assert_eq!(v, shown, "{given}");
+        }
+    }
 
     #[test]
     fn a_text_names_each_mac_form_name_by_its_alias() {
