@@ -1,11 +1,11 @@
 ---
 id: 0557
 title: Record the BSS Load of access points and the noise floor
-status: todo
+status: done
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/task-0557
 ---
 
 ## Why
@@ -14,9 +14,9 @@ Owner 2026-12-21. During a bad half hour the channel was busy 20 % and the recor
 
 ## Done when
 
-- [ ] A scan record holds BSS Load (station count, channel utilisation) when the access point sends it. Absent is absent, not zero.
-- [ ] The noise floor is recorded when the driver gives it. The report says "not available from this adapter" when it does not.
-- [ ] Old sessions read as before (new fields are optional). No golden file changes.
+- [x] A scan record holds BSS Load (station count, channel utilisation) when the access point sends it. Absent is absent, not zero.
+- [x] The noise floor is recorded when the driver gives it. The report says "not available from this adapter" when it does not. (The Wi-Fi link card of the web UI says it.)
+- [x] Old sessions read as before (new fields are optional). No golden file changes.
 
 ## How to check
 

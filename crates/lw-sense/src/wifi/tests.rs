@@ -211,6 +211,53 @@ fn ie_security_parse() {
     let _ = parse_ies(&[IE_RSN, 3, 1, 0, 0]);
 }
 
+/// One scan result with the information elements `ies` and the beacon elements `beacon`.
+fn bss_with(ies: &[u8], beacon: &[u8]) -> ScanBss {
+    let inner = [
+        nla(BSS_BSSID, &[2, 0, 0, 0, 0, 1]),
+        nla(BSS_FREQUENCY, &5180u32.to_ne_bytes()),
+        nla(BSS_INFORMATION_ELEMENTS, ies),
+        nla(BSS_BEACON_IES, beacon),
+    ]
+    .concat();
+    parse_bss(&nla(0x8000 | ATTR_BSS, &inner)).unwrap().unwrap()
+}
+
+/// Task 0557: the BSS Load element gives both values or none; a hostile element gives none.
+#[test]
+fn bss_load_is_both_values_or_absent() {
+    let two = |a: &[u8], b: &[u8]| [a, b].concat();
+    let good: &[u8] = &[11, 5, 0x02, 0x01, 51, 0xff, 0xff];
+    let other: &[u8] = &[11, 5, 9, 0, 9, 0, 0];
+    let rows = [
+        ("no element", vec![0, 1, b'n'], None),
+        ("present, count is little endian", good.to_vec(), Some((258, 51))),
+        ("no clients, idle: zero is a value", vec![11, 5, 0, 0, 0, 0, 0], Some((0, 0))),
+        ("largest values", vec![11, 5, 255, 255, 255, 0, 0], Some((65535, 255))),
+        ("length 0", vec![11, 0], None),
+        ("length 4", vec![11, 4, 1, 0, 51, 0], None),
+        ("length 6", vec![11, 6, 1, 0, 51, 0, 0, 0], None),
+        ("length 255", two(&[11, 255], &[7; 255]), None),
+        ("two elements: the first counts", two(good, other), Some((258, 51))),
+        ("a malformed one, then a good one", two(&[11, 1, 7], good), Some((258, 51))),
+        ("cut at the end of the buffer", good[..6].to_vec(), None),
+        ("only the id", vec![11], None),
+    ];
+    for (what, ies, want) in rows {
+        let b = bss_with(&ies, &[]);
+        assert_eq!((b.bss_load_stations, b.bss_load_util_255), (want.map(|w| w.0), want.map(|w| w.1)), "{what}");
+        let from_beacon = bss_with(&[], &ies);
+        assert_eq!(from_beacon, b, "{what}, in the beacon elements");
+        let keys = serde_json::to_string(&b).unwrap().matches("bss_load").count();
+        assert_eq!(keys, if want.is_some() { 2 } else { 0 }, "{what}: an absent value is absent in the record");
+    }
+    // The values of two frames are not mixed: the newest frame wins as a pair.
+    let b = bss_with(good, other);
+    assert_eq!((b.bss_load_stations, b.bss_load_util_255), (Some(258), Some(51)));
+    // An element after a malformed one is still read.
+    assert_eq!(bss_with(&[11, 1, 7, 0, 1, b'n'], &[]).ssid.as_deref(), Some("n"));
+}
+
 #[test]
 fn bss_parse() {
     let ies = [&[0u8, 5][..], b"Neigh", &[3, 1, 36]].concat();

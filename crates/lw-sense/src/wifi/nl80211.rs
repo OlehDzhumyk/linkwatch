@@ -219,6 +219,8 @@ pub fn chan_width_mhz(w: u32) -> Option<u32> {
 
 /// 802.11 information element id of the SSID.
 pub const IE_SSID: u8 = 0;
+/// 802.11 BSS Load IE id (IEEE 802.11 9.4.2.26; `WLAN_EID_QBSS_LOAD` in the kernel).
+pub const IE_BSS_LOAD: u8 = 11;
 /// 802.11 HT Operation IE id.
 pub const IE_HT_OPERATION: u8 = 61;
 /// 802.11 VHT Operation IE id.

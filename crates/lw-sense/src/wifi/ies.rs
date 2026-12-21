@@ -13,6 +13,25 @@ pub(super) struct ParsedIes {
     pub(super) has_tkip: bool,
     pub(super) wps: bool,
     pub(super) pmf: Option<&'static str>,
+    pub(super) bss_load: Option<BssLoad>,
+}
+
+/// What an access point announces about its own load. The two values come from one element, so
+/// they are present or absent together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct BssLoad {
+    pub(super) stations: u16,
+    /// 255 is 100 % busy.
+    pub(super) util_255: u8,
+}
+
+/// Station count (u16 LE), channel utilisation (u8), admission capacity (u16, not used).
+/// Any other length is not this element (an old vendor form has 4 bytes): no value.
+fn parse_bss_load(data: &[u8]) -> Option<BssLoad> {
+    let &[lo, hi, util_255, _, _] = data else {
+        return None;
+    };
+    Some(BssLoad { stations: u16::from_le_bytes([lo, hi]), util_255 })
 }
 
 fn parse_rsn_ie(data: &[u8], out: &mut ParsedIes) {
@@ -90,6 +109,8 @@ pub(super) fn parse_ies(ies: &[u8]) -> ParsedIes {
                     out.ssid = ssid_string(data);
                 }
             }
+            // The first well-formed element counts.
+            IE_BSS_LOAD => out.bss_load = out.bss_load.or_else(|| parse_bss_load(data)),
             IE_HT_OPERATION => {
                 if data.len() >= 2 {
                     let sec_offset = data[1] & 0x03;

@@ -307,6 +307,7 @@ fn parse_bss(attrs_buf: &[u8]) -> Result<Option<ScanBss>> {
         has_tkip: ie.has_tkip || bcn.has_tkip,
         wps: ie.wps || bcn.wps,
         pmf: ie.pmf.or(bcn.pmf),
+        bss_load: ie.bss_load.or(bcn.bss_load),
     };
     let cap = find(&b, BSS_CAPABILITY).and_then(|a| a.u16());
     let security = classify_security(&merged, cap);
@@ -322,6 +323,8 @@ fn parse_bss(attrs_buf: &[u8]) -> Result<Option<ScanBss>> {
         security,
         wps: merged.wps,
         pmf: merged.pmf.map(str::to_string),
+        bss_load_stations: merged.bss_load.map(|l| l.stations),
+        bss_load_util_255: merged.bss_load.map(|l| l.util_255),
     }))
 }
 

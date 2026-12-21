@@ -133,6 +133,12 @@ pub struct ScanBss {
     pub wps: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pmf: Option<String>,
+    /// Clients that the access point announces in its BSS Load element. Absent when it sends none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bss_load_stations: Option<u16>,
+    /// Channel utilisation that the access point announces, as sent: 255 is 100 % busy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bss_load_util_255: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

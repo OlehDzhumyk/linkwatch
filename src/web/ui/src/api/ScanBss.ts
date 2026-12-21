@@ -11,4 +11,12 @@ width_mhz?: number, signal_dbm?: number,
 /**
  * Milliseconds since the BSS was last seen, as reported by the kernel.
  */
-seen_ms_ago?: number, associated?: boolean, security?: string, wps?: boolean, pmf?: string, };
+seen_ms_ago?: number, associated?: boolean, security?: string, wps?: boolean, pmf?: string, 
+/**
+ * Clients that the access point announces in its BSS Load element. Absent when it sends none.
+ */
+bss_load_stations?: number, 
+/**
+ * Channel utilisation that the access point announces, as sent: 255 is 100 % busy.
+ */
+bss_load_util_255?: number, };
