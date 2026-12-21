@@ -121,17 +121,31 @@ fn a_panic_line_names_the_cause_the_place_and_the_session() {
 }
 
 /// Task 0546: a panic text from an `unwrap` can hold addresses of the home network. The line has
-/// none, and the words around them stay. Hard cases: IPv4 with a port, IPv6 in brackets, a MAC,
-/// a word that is only hex digits, a number.
+/// none, and the words around them stay. Task 0553: the masker is `lw_model::mask_text`; its table
+/// holds the forms. Hard cases here: a range, an address after a hex word or a key with a colon,
+/// before `-eth0`, in brackets, with a port, IPv6 with a zone, a MAC, `core::cell`, a hex word, a
+/// number.
 #[test]
 fn a_panic_line_holds_no_address() {
-    let cause = "ip:192.0.2.1 and [192.0.2.1] and core::cell::BorrowError; connect 192.0.2.9:443 and [2001:db8::5]:80 and 2001:db8::7, gw 02:00:5e:10:00:01 failed; cafe 42 fe80::1%wlo1";
-    let line = super::panic::line_of("lw-heavy", "a.rs:7", "s-test", cause);
-    assert!(line.contains("core::cell::BorrowError"), "{line}");
-    for part in ["192.0.2", "2001:db8", "02:00:5e", "fe80::1"] {
-        assert!(!line.contains(part), "{part} in {line}");
-    }
-    assert!(line.contains("connect") && line.contains("failed") && line.contains("cafe 42") && line.contains("%wlo1"), "{line}");
+    let rows = [
+        ("192.0.2.1-192.0.2.9", "[hidden]-[hidden]"),
+        ("cafe:192.0.2.1", "cafe:[hidden]"),
+        ("192.0.2.1-eth0", "[hidden]-eth0"),
+        ("ip:192.0.2.1", "ip:[hidden]"),
+        ("[192.0.2.1]", "[[hidden]]"),
+        ("connect 192.0.2.9:443 failed", "connect [hidden]:443 failed"),
+        ("[2001:db8::5]:80 and 2001:db8::7, gw", "[[hidden]]:80 and [hidden], gw"),
+        ("gw 02:00:5e:10:00:01 failed; cafe 42", "gw [hidden] failed; cafe 42"),
+        ("fe80::1%wlo1", "[hidden]%wlo1"),
+        ("already borrowed: core::cell::BorrowError", "already borrowed: core::cell::BorrowError"),
+    ];
+    let failed: Vec<String> = rows
+        .iter()
+        .map(|(cause, want)| (super::panic::line_of("lw-heavy", "a.rs:7", "s-test", cause), want))
+        .filter(|(line, want)| !line.ends_with(&format!("(session s-test): {want}")))
+        .map(|(line, want)| format!("{line}\n  want {want}"))
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 /// Task 0546: the line of a stopped task names the session by its time stamp. The id ends with
