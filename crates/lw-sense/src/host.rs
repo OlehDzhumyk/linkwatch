@@ -316,4 +316,4 @@ mod sys;
 #[cfg(all(test, target_os = "linux"))]
 #[expect(unreachable_pub, reason = "on Linux the pair is compiled only for its test")]
 mod sys_other;
-pub use sys::{clock_sync_source, clock_synced, read_max_temp_c, read_rpi_throttled};
+pub use sys::{clock_sync_source, clock_synced, host_name, read_max_temp_c, read_rpi_throttled};

@@ -86,10 +86,20 @@ impl LevelCache {
 }
 
 fn stamp_of(f: &store::StreamFile) -> FileStamp {
-    use std::os::unix::fs::MetadataExt;
     let meta = std::fs::metadata(&f.path).ok();
-    let ino = meta.as_ref().map_or(0, MetadataExt::ino);
+    let ino = meta.as_ref().map_or(0, inode_of);
     (f.path.clone(), meta.as_ref().map_or(0, |m| m.len()), meta.and_then(|m| m.modified().ok()), ino)
+}
+
+#[cfg(unix)]
+fn inode_of(m: &std::fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::ino(m)
+}
+
+/// Another system: no inode; the key keeps the path, the size and the time.
+#[cfg(not(unix))]
+fn inode_of(_m: &std::fs::Metadata) -> u64 {
+    0
 }
 
 static KEPT: Mutex<Vec<LevelCache>> = Mutex::new(Vec::new());

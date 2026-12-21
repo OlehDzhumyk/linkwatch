@@ -148,7 +148,7 @@ fn feed_watchdog(ctx: &Ctx) {
         #[cfg(test)]
         fs_e02_watchdog::fed();
         #[cfg(not(test))]
-        let _ = sd_notify::notify(&[sd_notify::NotifyState::Watchdog]);
+        crate::service_notice::watchdog();
     } else {
         warn!(secs = since_tick / 1_000_000_000, "probe loop stalled; not feeding watchdog");
     }
