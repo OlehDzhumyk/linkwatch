@@ -56,6 +56,8 @@ Merged but dirty worktree (uncommitted test edits, kept): `t3/ed7720a7`.
 
 ## 3. Next (ordered)
 
+CVE spec (0282, branch `t3/task-0282`, head `988b8cf4`): approved in review round 6, not merged. The review limit is 3 rounds, so the merge needs the owner's word. 0565-0567 must release together.
+
 - Owner 2026-12-21: all frozen tasks are allowed (0233, 0234, 0239, 0282, 0404-0411, 0430, 0485, 0495 are `todo`). Releases still need the owner's word.
 2026-12-21 (owner yes): backlog cleanup. Order: 0562, 0558, 0219/0220/0223/0225 (collector), 0539, 0276/0271 (UI), 0559 (spec). 0564 home mode + host UI: mockup first. Frozen (status blocked): router/modem 0233, 0234, 0239; CVE 0282; other OS and packages 0404-0411, 0430, 0485, 0495.
 Waves W1-W8 and release steps: `.git/handover/plan-1.0.md` §2 and §4. Next after the night wave: W1 = 0443 s3 (chain) + 0326 2c + 0436 after 0326 2b merges.
