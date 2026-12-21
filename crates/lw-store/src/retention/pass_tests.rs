@@ -41,7 +41,8 @@ impl Host {
             synced: Arc::new(move || synced.load(Ordering::Relaxed)),
             boot_s: Arc::new(move || boot_s.load(Ordering::Relaxed)),
             boot_id: Arc::new(move || boot_id.lock().unwrap().clone()),
-            ..Hooks::default()
+            incident: Incident::default(),
+            every: RETENTION_EVERY,
         }
     }
 
@@ -391,6 +392,39 @@ async fn the_open_incident_from_the_handle_keeps_its_days_at_low_free_space() {
     let gone: Vec<_> = ev.deleted.iter().map(|x| x.day).collect();
     assert_eq!(gone, vec![ago(12), ago(8)], "the incident days ago(10) and ago(9) stay; ago(6) is the newest of the session");
     assert_eq!((has_day(d.path(), "live", ago(10)), has_day(d.path(), "live", ago(9))), (4, 4));
+}
+
+/// Task 0583: a boot before the first NTP sync. The callback of `open` says "not in sync" at the
+/// first pass and "in sync" later: a value read once at open would stop age deletion for the run.
+#[tokio::test]
+async fn age_deletion_starts_when_the_sync_comes_after_the_open() {
+    let d = tempfile::tempdir().unwrap();
+    for n in [50, 45, 40] {
+        put(d.path(), "old", ago(n), true, 10);
+    }
+    put(d.path(), "live", ago(0), false, 10);
+    let host = Host::new(now(), false);
+    let ntp = host.synced.clone();
+    let check: SyncCheck = Arc::new(move || ntp.load(Ordering::Relaxed));
+    let mut hooks = crate::Hooks { clock: host.clock.clone(), free_space: Arc::new(|_| Some(u64::MAX)), ..crate::Hooks::new(check) };
+    hooks.retention.every = Duration::ZERO;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let cfg = Storage { retention: age_cfg(30), ..Storage::default() };
+    let (store, _) = crate::open_with(d.path(), crate::synth::meta("live", now()), &cfg, Events(tx), hooks).await.unwrap();
+    // (the time daemon from now on, the state of the next event, age days deleted)
+    for (synced, clock, deleted) in [(false, RetentionClock::Unsynced, 0), (true, RetentionClock::Suspect, 2)] {
+        host.synced.store(synced, Ordering::Relaxed);
+        let next = async {
+            loop {
+                if let Some(EventKind::Retention(e)) = rx.recv().await {
+                    break e;
+                }
+            }
+        };
+        let ev = tokio::time::timeout(Duration::from_secs(30), next).await.unwrap();
+        assert_eq!((ev.clock, ev.deleted.len()), (clock, deleted), "synced {synced}: {ev:?}");
+    }
+    store.close(serde_json::json!({})).await.unwrap();
 }
 
 #[tokio::test]

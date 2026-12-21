@@ -145,7 +145,9 @@ async fn a_network_manager_state_change_of_wlo1_is_one_stored_event_with_its_thr
     let meta = serde_json::json!({"v": 1, "session": "s", "started": "2026-01-01T00:00:00Z", "host": "h", "version": "0", "config": {}});
     let (tx, mut written) = mpsc::unbounded_channel();
     let (handle, _) =
-        store::open(data.path(), serde_json::from_value(meta).unwrap(), &Config::default().storage, Written(tx)).await.unwrap();
+        store::open(data.path(), serde_json::from_value(meta).unwrap(), &Config::default().storage, Written(tx), Arc::new(|| false))
+            .await
+            .unwrap();
     let rig = Rig::new(&[("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)]);
     for ev in rig.run(vec![Step::Msg(nm_state(NM_PATH, 30, 100, 38))]).await {
         handle.send(Record::Event(EventKind::Manager(ev)));

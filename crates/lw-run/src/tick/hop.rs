@@ -199,7 +199,7 @@ mod tests {
             targets: Vec::new(),
         };
         let live = crate::live::Live::new();
-        let (store, _) = crate::store::open(dir, meta, &cfg.storage, live.clone()).await.unwrap();
+        let (store, _) = crate::store::open(dir, meta, &cfg.storage, live.clone(), Arc::new(|| false)).await.unwrap();
         let (stop, shutdown) = tokio::sync::watch::channel(false);
         let ctx = crate::Ctx {
             cfg: Arc::new(cfg),

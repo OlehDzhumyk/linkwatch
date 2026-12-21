@@ -2,6 +2,7 @@
 
 use super::synth::SynthSession;
 use super::*;
+use crate::hooks::CompressFn;
 use crate::model::{EventKind, IfaceRole, LinkState, MultiResult, PathState, Sample};
 use chrono::TimeZone;
 use std::sync::Mutex;
@@ -362,7 +363,7 @@ async fn fs_b07_heartbeat_gives_gap_on_next_open() {
     // The same session reopened sees its own heartbeat.
     let (h, info) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock)).await.unwrap();
     assert_eq!(info.gap_s, Some(100.0));
-    assert_eq!(info.prev_boot_id, Some(boot_id()));
+    assert_eq!(info.prev_boot_id, Some(clock::boot_id()));
     h.close(serde_json::json!({})).await.unwrap();
 }
 
@@ -418,7 +419,7 @@ fn a_second_synth_run_has_its_own_name_and_boot_id() {
 #[tokio::test]
 async fn bad_session_name_is_rejected() {
     let d = tempfile::tempdir().unwrap();
-    let r = open(d.path(), meta("../x"), &cfg(), Live::new()).await;
+    let r = open(d.path(), meta("../x"), &cfg(), Live::new(), Arc::new(|| false)).await;
     assert!(r.is_err());
 }
 
@@ -757,7 +758,7 @@ async fn the_newest_targets_reach_meta_json_and_nothing_stored_is_removed() {
     stored["targets"] = serde_json::json!([{"iface": "usb0", "role": "ethernet", "subnet": "198.51.100.0/24"}]);
     fs::write(dir.join(META_FILE), serde_json::to_vec(&stored).unwrap()).unwrap();
 
-    let (store, _) = open(d.path(), synth::meta("s1", Utc::now()), &Storage::default(), ()).await.unwrap();
+    let (store, _) = open(d.path(), synth::meta("s1", Utc::now()), &Storage::default(), (), Arc::new(|| false)).await.unwrap();
     let target = |iface: &str, mac: &str| -> PathTarget {
         serde_json::from_value(serde_json::json!({"iface": iface, "role": "ethernet", "gateway_mac": mac})).unwrap()
     };

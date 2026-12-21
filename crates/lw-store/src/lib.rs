@@ -20,7 +20,7 @@
 //! are fsync-ed every `fsync_s` seconds, and on open a partial or invalid last line is
 //! truncated. `seq` continues after the last valid line, so a gap in `seq` means lost records.
 //!
-//! The root of the crate `lw-store` (ADR 0007). It depends on lw-model and lw-sense (the host clock)
+//! The root of the crate `lw-store` (ADR 0007). It depends on lw-model and lw-clock (the host clock)
 //! only: its settings are `model::Storage`, and it tells a [`Sink`] what it wrote.
 #![deny(unreachable_pub)]
 
@@ -33,6 +33,8 @@ mod compress_queue;
 mod disk;
 pub use disk::free_bytes;
 pub mod evidence;
+mod hooks;
+pub use hooks::SyncCheck;
 mod limits;
 mod meta;
 mod queued;
@@ -46,11 +48,12 @@ mod writer;
 
 // The shared types live in lw-model; `crate::model::..` keeps the path it had in the root crate.
 use crate::session_id::{WHICH_DATA_DIR, journal_dir, journal_path};
+use lw_clock as clock;
 use lw_model as model;
-use lw_sense::clock;
 
 use crate::model::{Envelope, PathTarget, Record, SessionMeta, Storage, Stream};
 use chrono::{DateTime, NaiveDate, Utc};
+use hooks::{FreeSpaceFn, Hooks};
 use queued::Queued;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -89,38 +92,6 @@ pub struct SystemClock;
 impl Clock for SystemClock {
     fn now(&self) -> DateTime<Utc> {
         Utc::now()
-    }
-}
-
-type FreeSpaceFn = Arc<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
-type CompressFn = Arc<dyn Fn(&Path) -> io::Result<PathBuf> + Send + Sync>;
-
-/// Replaceable dependencies of the writer.
-#[derive(Clone)]
-pub(crate) struct Hooks {
-    pub clock: Arc<dyn Clock>,
-    pub free_space: FreeSpaceFn,
-    pub disk_check_every: Duration,
-    /// Gzips one day file (`compress::compress_file`).
-    pub compress: CompressFn,
-    /// How long `close` waits for the compression that runs (`limits::CLOSE_COMPRESS_WAIT`).
-    pub close_wait: Duration,
-    /// How long the writer waits for a compression of a file it opens (`OPEN_COMPRESS_WAIT`).
-    pub open_wait: Duration,
-    pub retention: retention::Hooks,
-}
-
-impl Default for Hooks {
-    fn default() -> Self {
-        Self {
-            clock: Arc::new(SystemClock),
-            free_space: Arc::new(disk::free_bytes),
-            disk_check_every: Duration::from_secs(10),
-            compress: Arc::new(compress::compress_file),
-            close_wait: limits::CLOSE_COMPRESS_WAIT,
-            open_wait: limits::OPEN_COMPRESS_WAIT,
-            retention: retention::Hooks::default(),
-        }
     }
 }
 
@@ -193,19 +164,17 @@ impl StoreHandle {
     }
 }
 
-/// Boot id of the running kernel, or "unknown".
-pub fn boot_id() -> String {
-    fs::read_to_string("/proc/sys/kernel/random/boot_id")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".to_string())
-}
-
 /// Creates/opens `<data_dir>/<session>/`, takes the exclusive lock, writes meta.json,
 /// repairs files after a crash, continues `seq`, and starts the writer task.
-pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &Storage, sink: impl Sink) -> anyhow::Result<(StoreHandle, OpenInfo)> {
-    open_with(data_dir, meta, cfg, sink, Hooks::default()).await
+/// `synced`: see [`SyncCheck`]; without a proof of a sync no day is deleted by age.
+pub async fn open(
+    data_dir: &Path,
+    meta: SessionMeta,
+    cfg: &Storage,
+    sink: impl Sink,
+    synced: SyncCheck,
+) -> anyhow::Result<(StoreHandle, OpenInfo)> {
+    open_with(data_dir, meta, cfg, sink, Hooks::new(synced)).await
 }
 
 pub(crate) async fn open_with(
@@ -242,7 +211,7 @@ pub(crate) async fn open_with(
         hooks,
         rt: tokio::runtime::Handle::current(),
         queue_dropped: queue_dropped.clone(),
-        boot_id: boot_id(),
+        boot_id: clock::boot_id(),
         lock: prep.lock,
     });
     w.compress_old(prep.old_files);

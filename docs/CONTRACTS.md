@@ -4,7 +4,7 @@ Linux-only network path monitor. Targets x86_64 and aarch64 (Raspberry Pi), stat
 Shared types: `crates/lw-model/` (records, `Msg`, `freq_to_channel`, `subnet_cidr`), `crates/lw-config/`, the pure core
 `crates/lw-core/` (classify, analyze, verdict, compare; depends only on lw-model; its two optional features pull in a derive
 crate and no more: `ts` (ts-rs bindings) and `clap` (`ValueEnum` on `pack_rules::Audience`, turned on only by lw-support-report); both do no IO), the sensing adapters
-`crates/lw-sense/` (probe, link, wifi, host, lan, clock; depends only on lw-model), `crates/lw-live/src/lib.rs` (owned by the coordinator, do not edit;
+`crates/lw-sense/` (probe, link, wifi, host, lan; depends only on lw-model and `crates/lw-clock/`, the host clocks and the boot id), `crates/lw-live/src/lib.rs` (owned by the coordinator, do not edit;
 ask in your report if you need a change). Every module below is a crate (`lw-*`); the crate list, what each may import and
 where its files are: [ARCHITECTURE.md](ARCHITECTURE.md) section 3.0.
 
@@ -164,8 +164,11 @@ pub struct StoreHandle { /* private queue; each record stamped at `send` */ }
 /// truncates a partial last line (crash recovery), returns the gap since the previous run of
 /// this session stopped: since the later of its heartbeat file and the line with the highest seq
 /// of its stream files (a heartbeat comes only every heartbeat_s; task 0331). `None` for a new session.
-pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &model::Storage, sink: impl Sink)
+/// `synced`: true while a time daemon proves a clock sync. Each retention pass calls it (NTP often
+/// syncs after the open); it has no default, and a value read once at open is wrong.
+pub async fn open(data_dir: &Path, meta: SessionMeta, cfg: &model::Storage, sink: impl Sink, synced: SyncCheck)
     -> anyhow::Result<(StoreHandle, OpenInfo)>;
+pub type SyncCheck = Arc<dyn Fn() -> bool + Send + Sync>;
 /// What the writer tells the live view. `Live` (crate lw-live) implements it; `()` ignores all.
 pub trait Sink { fn written(&self, env: Arc<Envelope>); fn dropped_total(&self, total: u64); }
 pub struct OpenInfo { pub gap_s: Option<f64>, pub prev_boot_id: Option<String>, pub next_seq: u64 }

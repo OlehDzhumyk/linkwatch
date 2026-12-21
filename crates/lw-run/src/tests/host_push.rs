@@ -7,6 +7,7 @@ use crate::live::Live;
 use crate::model::SessionMeta;
 use crate::tick::lang_of;
 use std::path::Path;
+use std::sync::Arc;
 
 const NTP: &str = "clock lost NTP synchronization (spoils: cross-device compare and router-log matching)";
 
@@ -35,7 +36,7 @@ fn meta(session: &str) -> SessionMeta {
 
 /// One run of session `session` in `data`: it writes `events` and stops, as a service stop does.
 async fn run_of(data: &Path, session: &str, events: &[EventKind]) {
-    let (handle, _) = store::open(data, meta(session), &Config::default().storage, Live::new()).await.unwrap();
+    let (handle, _) = store::open(data, meta(session), &Config::default().storage, Live::new(), Arc::new(|| false)).await.unwrap();
     for ev in events {
         handle.send(Record::Event(ev.clone()));
     }

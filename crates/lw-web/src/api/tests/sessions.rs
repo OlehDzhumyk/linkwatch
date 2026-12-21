@@ -5,6 +5,7 @@ use crate::live::Live;
 use crate::model::{EventKind, Record, SessionMeta};
 use crate::test_util::*;
 use crate::{WebRouterOpts, serve_on_with_opts};
+use std::sync::Arc;
 use tokio::net::TcpListener;
 
 #[tokio::test]
@@ -27,7 +28,7 @@ async fn session_history_from_disk() {
         network: None,
         targets: Vec::new(),
     };
-    let (h, _) = crate::store::open(d.path(), meta, &lw_config::Storage::default(), Live::new()).await.unwrap();
+    let (h, _) = crate::store::open(d.path(), meta, &lw_config::Storage::default(), Live::new(), Arc::new(|| false)).await.unwrap();
     for i in 0..5 {
         h.send(Record::Event(EventKind::Note { text: format!("n{i}") }));
     }

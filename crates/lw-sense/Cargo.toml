@@ -7,20 +7,21 @@ license-file.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-# Adapters (ADR 0007): sockets, netlink, sysfs and procfs. They depend only on lw-model, so a
+# Adapters (ADR 0007): sockets, netlink, sysfs and procfs. They depend only on lw-model and lw-clock, so a
 # service, a surface, the store or an extension cannot be imported here; lw-core does not depend
 # on this crate.
 [dependencies]
 anyhow = { workspace = true }
 chrono = { workspace = true }
 libc = "0.2.191"
+lw-clock = { workspace = true }
 lw-model = { workspace = true }
 netlink-sys = "0.8.8"
 # The systemd journal reader (task 0423): pure Rust, MIT. No mmap (a file cut while it is read
 # cannot stop the process); LZ4, ZSTD and XZ data objects.
 sdjournal = { version = "0.1.24", default-features = false, features = ["lz4", "zstd", "xz"] }
 sha2 = { workspace = true } # task 0225: the salted hash of the public address
-nix = { version = "0.32.0", features = ["socket", "net", "time", "uio"] }
+nix = { version = "0.32.0", features = ["socket", "net", "uio"] }
 socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.54.1", features = ["net", "time", "rt", "sync", "fs", "macros"] }
 tracing = { workspace = true }

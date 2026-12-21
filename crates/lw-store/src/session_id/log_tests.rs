@@ -159,7 +159,9 @@ async fn an_invalid_session_name_is_not_in_the_error() {
     for name in [long.as_str(), "kitchen/desk", ".kitchen"] {
         let d = tempfile::tempdir().unwrap();
         let meta = crate::synth::meta(name, now);
-        let Err(e) = crate::open(d.path(), meta, &crate::Storage::default(), ()).await else { panic!("{name}: the open worked") };
+        let Err(e) = crate::open(d.path(), meta, &crate::Storage::default(), (), std::sync::Arc::new(|| false)).await else {
+            panic!("{name}: the open worked")
+        };
         let e = format!("{e:#}");
         assert!(e.contains("invalid session name") && e.contains("at most 128 characters"), "{e}");
         assert_hidden(&e, d.path());

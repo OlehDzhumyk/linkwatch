@@ -21,6 +21,7 @@ members = ["crates/*"]
 default-members = [
   ".",
   "crates/lw-check",
+  "crates/lw-clock",
   "crates/lw-config",
   "crates/lw-core",
   "crates/lw-live",
@@ -73,6 +74,7 @@ tracing = "0.1.44"
 ts-rs = { version = "12.0.1", features = ["chrono-impl", "serde-json-impl", "no-serde-warnings"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 lw-check = { path = "crates/lw-check" }
+lw-clock = { path = "crates/lw-clock" }
 lw-config = { path = "crates/lw-config" }
 lw-core = { path = "crates/lw-core" }
 lw-live = { path = "crates/lw-live" }

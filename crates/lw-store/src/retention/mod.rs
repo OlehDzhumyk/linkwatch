@@ -16,12 +16,11 @@ mod plan;
 mod protect;
 mod scan;
 mod state_file;
-mod sync;
 
 use crate::limits::{AHEAD_PROTECT, OPEN_LIST_FOR, PROTECT_OPEN_MAX_DAYS, RETENTION_EVERY, RETENTION_LOW_SPACE_EVERY};
 use crate::model::{EventKind, Record, Retention, RetentionDeletion, RetentionEvent, RetentionRule};
 use crate::writer::WriterInit;
-use crate::{Clock, FreeSpaceFn};
+use crate::{Clock, FreeSpaceFn, SyncCheck};
 use chrono::{DateTime, NaiveDate, Utc};
 use clock_state::Reading;
 use state_file::Saved;
@@ -69,9 +68,9 @@ impl Incident {
 /// Replaceable dependencies of the retention pass.
 #[derive(Clone)]
 pub(crate) struct Hooks {
-    /// The clock is in sync (ADR 0013 D3 guard 2): a time daemon proves a sync ([`sync`]); no
-    /// proof, no daemon or not Linux is "not in sync".
-    pub synced: Arc<dyn Fn() -> bool + Send + Sync>,
+    /// The clock is in sync (ADR 0013 D3 guard 2): a time daemon proves a sync; no
+    /// proof, no daemon or not Linux is "not in sync". Called at each pass.
+    pub synced: SyncCheck,
     /// CLOCK_BOOTTIME in whole seconds.
     pub boot_s: Arc<dyn Fn() -> u64 + Send + Sync>,
     pub boot_id: Arc<dyn Fn() -> String + Send + Sync>,
@@ -79,12 +78,12 @@ pub(crate) struct Hooks {
     pub every: Duration,
 }
 
-impl Default for Hooks {
-    fn default() -> Self {
+impl Hooks {
+    pub(crate) fn new(synced: SyncCheck) -> Self {
         Self {
-            synced: Arc::new(sync::synced),
-            boot_s: Arc::new(|| lw_sense::clock::boot_ns() / 1_000_000_000),
-            boot_id: Arc::new(crate::boot_id),
+            synced,
+            boot_s: Arc::new(|| crate::clock::boot_ns() / 1_000_000_000),
+            boot_id: Arc::new(crate::clock::boot_id),
             incident: Incident::default(),
             every: RETENTION_EVERY,
         }
