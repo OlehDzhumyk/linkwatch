@@ -344,9 +344,12 @@ fn log_access(listen: SocketAddr, st: &AppState) {
         token::Access::Locked => " (sign-in page only: the token file is not valid)",
         token::Access::Open => "",
     };
-    tracing::info!("web: UI on http://{listen}/{note}");
+    // The address goes to DEBUG only: it can be a LAN address, and the journal goes into public
+    // bug reports (task 0552). The port is not private.
+    tracing::info!("web: UI on port {}{note}", listen.port());
+    tracing::debug!(%listen, "web: the listen address");
     if matches!(access, token::Access::Open) && !listen.ip().is_loopback() {
-        tracing::warn!("web: listening on {listen} without a token: everyone on this network can read the UI");
+        tracing::warn!("web: listening beyond this host without a token: everyone on this network can read the UI");
     }
     if !matches!(access, token::Access::Token(_)) && st.control.is_some() {
         tracing::info!("web: measurement control is off; set a web token to switch sessions from the UI");
