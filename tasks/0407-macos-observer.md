@@ -8,7 +8,7 @@ depends: 0404, 0405
 branch:
 ---
 
-Note: remove the macOS `run` refusal of task 0590.
+Note: remove the macOS `run` refusal of task 0590. Also: `cargo test -p lw-sense` passes on macOS (50 reader tests use fake sysfs or /run trees: gate them to Linux or use a real reader); `host_name` and `/etc/resolv.conf` on macOS; `is_root` reads /proc on macOS.
 
 ## Why
 
