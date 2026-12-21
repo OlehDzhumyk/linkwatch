@@ -98,19 +98,47 @@ pub(crate) fn v6_at(text: &str, i: usize) -> Option<V6> {
 /// The IPv6 form `text[i..end]` is a part of a code path, not an address (`e::ce` in `core::cell`,
 /// task 0553). All of these are true:
 /// - A letter or digit touches it: it is cut out of a word.
-/// - Its one separator is `::`, and no digit follows that: a name does not start with a digit.
-/// - No network gives out its first group, so no real address is shown: it is below 2000::/3, or
-///   between that block and fc00::/7 (link-local and multicast are above).
-///
-/// A number after a dot (`b10.0.0.1`) is no code: the text can hold an IPv4 address.
+/// - Its one separator is `::`, and each side of that is empty or a name (no digit starts a name; a
+///   word before it, `sha2::core`, holds the start of the first name).
+/// - No home network has its first group, so no address of a home is shown. Its last group is no
+///   such group too: an address can start there (`core::fe80::1`).
+/// - It is not the tail of a longer address ([`after_separator`]), and no `.` or `-` with a digit
+///   follows (`b10.0.0.1`, `a02-00-…`).
 fn is_code(text: &str, i: usize, end: usize, ip: Ipv6Addr) -> bool {
     let b = text.as_bytes();
-    let touched = i.checked_sub(1).is_some_and(|p| b[p].is_ascii_alphanumeric()) || b.get(end).is_some_and(u8::is_ascii_alphanumeric);
+    let in_word = i.checked_sub(1).is_some_and(|p| b[p].is_ascii_alphanumeric());
+    let digit = |at: usize| b.get(at).is_some_and(u8::is_ascii_digit);
     let path = text[i..end].split_once("::").is_some_and(|(first, second)| {
         !first.contains(':') && !second.contains([':', '.']) && !second.starts_with(|c: char| c.is_ascii_digit())
     });
-    let dotted_number = b.get(end) == Some(&b'.') && b.get(end + 1).is_some_and(u8::is_ascii_digit);
-    touched && path && !dotted_number && matches!(ip.segments()[0], 0..=0x1fff | 0x4000..=0xfbff)
+    (in_word || b.get(end).is_some_and(u8::is_ascii_alphanumeric))
+        && path
+        && (in_word || !digit(i))
+        && ![ip.segments()[0], ip.segments()[7]].into_iter().any(in_home_range)
+        && !after_separator(b, i)
+        && !(matches!(b.get(end), Some(b'.' | b'-')) && digit(end + 1))
+}
+
+/// The first group of an address that a network can have: 2000::/3 (global) or fc00::/6 and above
+/// (unique local, link-local, multicast).
+fn in_home_range(group: u16) -> bool {
+    matches!(group, 0x2000..=0x3fff | 0xfc00..)
+}
+
+/// The form at `i` can be the tail of an address whose first group is glued to a word: a `.` or
+/// one `:` is before it (`node2001:db8::ab`), or a `::` after such a group (`nodefe80::ab::`).
+/// Another name before the `::` is a path (`serde::de::Error`).
+fn after_separator(b: &[u8], i: usize) -> bool {
+    match &b[..i] {
+        [.., b'.'] => true,
+        [head @ .., b':', b':'] => head
+            .last_chunk::<MAX_GROUP_DIGITS>()
+            .and_then(|g| std::str::from_utf8(g).ok())
+            .and_then(|g| u16::from_str_radix(g, 16).ok())
+            .is_some_and(in_home_range),
+        [.., b':'] => true,
+        _ => false,
+    }
 }
 
 /// The `:` at `colon` is inside an address: the word before it is a group (1 to 4 hex digits) and

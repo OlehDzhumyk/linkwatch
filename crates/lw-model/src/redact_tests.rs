@@ -213,6 +213,12 @@ const CODE_OR_V6: &[Row] = &[
     ("core::cell::BorrowError", [SAME, SAME, SAME, SAME]),
     ("std::fs::File sha2::core base64::decode cafe::open", [SAME, SAME, SAME, SAME]),
     ("<T>::default() at lw_core::decide.", [SAME, SAME, SAME, SAME]),
+    ("serde::de::Error", [SAME, SAME, SAME, SAME]),
+    // The first group is glued to a hex word: its tail was masked and stays masked.
+    ("node2001:db8::abz", [SAME, "node2001:2001:db8:1::10z", "node2001:<private address>z", "node2001:[hidden]z"]),
+    ("nodefe80::ab::cell", [SAME, "nodefe80::2001:db8:1::10ll", "nodefe80::<private address>ll", "nodefe80::[hidden]ll"]),
+    ("core::fe80::1 up", [SAME, "core::2001:db8::10 up", "core::<private address> up", "core::[hidden] up"]),
+    ("xa::b10.0.0.1", [SAME, "x2001:db8:1::10.0.0.1", "x<private address>.0.0.1", "x[hidden].0.0.1"]),
     ("ip 2001:db8::1 end", [SAME, "ip 2001:db8:1::10 end", "ip <private address> end", "ip [hidden] end"]),
     ("[2001:db8::1]:80", [SAME, "[2001:db8:1::10]:80", "[<private address>]:80", "[[hidden]]:80"]),
     ("id:2001:db8::1", [SAME, "i2001:db8:1::10", "i<private address>", "i[hidden]"]),
