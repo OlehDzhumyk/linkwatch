@@ -66,6 +66,7 @@ pub struct Guest {
     pub kind: Kind,
     pub secret_sha256: String,
     pub created: String,
+    /// Equal to `created`: no end date yet. The service gives one at its first synced clock.
     pub expires: String,
     /// The day of the last use; None before the first recorded use.
     pub last_used: Option<String>,
@@ -108,16 +109,6 @@ pub fn path(data_dir: &Path) -> PathBuf {
 /// The rule of a key name: 1 to 32 characters of `[a-z0-9-]`.
 pub fn name_ok(name: &str) -> bool {
     (1..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
-/// The list without the `full` key `name` and without the keys that it approved. Keys that the
-/// host approved stay. No change when `name` is not a `full` key.
-pub fn without_full(file: &GuestsFile, name: &str) -> GuestsFile {
-    let mut out = file.clone();
-    if file.guests.iter().any(|g| g.kind == Kind::Full && g.name == name) {
-        out.guests.retain(|g| g.name != name && g.approved_by.as_deref() != Some(name));
-    }
-    out
 }
 
 fn lower_hex(s: &str, len: usize) -> bool {
@@ -194,7 +185,7 @@ fn validate_entry(g: &Guest, i: usize, all: &[Guest]) -> Result<(), String> {
     }
 }
 
-/// Reads the file at `path`. The entries of a version 1 file are imported at the time of the read.
+/// Reads the file at `path`. The entries of a version 1 file have no end date yet.
 pub fn read(path: &Path) -> GuestsRead {
     let file = match std::fs::File::open(path) {
         Ok(f) => f,
@@ -214,7 +205,7 @@ pub fn read(path: &Path) -> GuestsRead {
     if text.len() as u64 > MAX_FILE_BYTES {
         return GuestsRead::Bad(format!("{} is larger than {MAX_FILE_BYTES} bytes", path.display()));
     }
-    match parse(&text, chrono::Utc::now()) {
+    match parse(&text) {
         Ok(f) => GuestsRead::Good(f),
         Err(m) => GuestsRead::Bad(format!("{}: {m}", path.display())),
     }

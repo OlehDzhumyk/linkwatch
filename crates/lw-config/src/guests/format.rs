@@ -1,7 +1,6 @@
 //! The text of the key file: the reader of versions 1 and 2, and the writer of version 2.
 
-use super::{Guest, GuestsFile, Kind, TIME_FORM, validate};
-use chrono::{DateTime, TimeDelta, Utc};
+use super::{Guest, GuestsFile, Kind, validate};
 use serde::{Deserialize, Serialize};
 
 /// The version that the writer makes.
@@ -9,10 +8,6 @@ const VERSION: i64 = 2;
 
 /// The first version: view keys only, without an end date (ADR 0017).
 const VERSION_1: i64 = 1;
-
-/// Life of an entry of a version 1 file, from its import. Reason: the life of a new key and of the
-/// cookie (90 days), so a guest from before the update signs in again once per season.
-const IMPORT_DAYS: i64 = 90;
 
 /// An entry of a version 1 file.
 #[derive(Deserialize)]
@@ -72,12 +67,12 @@ struct FileOut<'a> {
     credential: &'a [Guest],
 }
 
-/// Parses the text of the file. `now` is the import time of the entries of a version 1 file.
-pub fn parse(text: &str, now: DateTime<Utc>) -> Result<GuestsFile, String> {
+/// Parses the text of the file.
+pub fn parse(text: &str) -> Result<GuestsFile, String> {
     let table: toml::Table = toml::from_str(text).map_err(|e| toml_error(&e))?;
     let file = match table.get("version") {
         None => return Err("version is missing (this linkwatch reads versions 1 and 2)".into()),
-        Some(toml::Value::Integer(VERSION_1)) => import(toml::from_str(text).map_err(|e| toml_error(&e))?, now)?,
+        Some(toml::Value::Integer(VERSION_1)) => import(toml::from_str(text).map_err(|e| toml_error(&e))?)?,
         Some(toml::Value::Integer(VERSION)) => version_2(toml::from_str(text).map_err(|e| toml_error(&e))?)?,
         Some(_) => return Err("the version is not supported (this linkwatch reads versions 1 and 2)".into()),
     };
@@ -85,9 +80,9 @@ pub fn parse(text: &str, now: DateTime<Utc>) -> Result<GuestsFile, String> {
     Ok(file)
 }
 
-/// A version 1 file: each entry must be `view` and gets an end date.
-fn import(raw: FileV1, now: DateTime<Utc>) -> Result<GuestsFile, String> {
-    let expires = (now + TimeDelta::days(IMPORT_DAYS)).format(TIME_FORM).to_string();
+/// A version 1 file: each entry must be `view`. It gets no end date here (`expires` equals
+/// `created`): the reader does not know whether the clock is right. The service dates it.
+fn import(raw: FileV1) -> Result<GuestsFile, String> {
     let entry = |(i, e): (usize, EntryV1)| {
         if e.kind != "view" {
             return Err(format!("credential {}: kind must be \"view\" in a version 1 file", i + 1));
@@ -96,8 +91,8 @@ fn import(raw: FileV1, now: DateTime<Utc>) -> Result<GuestsFile, String> {
             name: e.name,
             kind: Kind::View,
             secret_sha256: e.secret_sha256,
+            expires: e.created.clone(),
             created: e.created,
-            expires: expires.clone(),
             last_used: None,
             made_by: e.made_by,
             label: None,
