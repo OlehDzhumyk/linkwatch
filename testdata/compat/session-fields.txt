@@ -324,6 +324,7 @@ scan.bss[].width_mhz
 scan.bss[].wps
 scan.fresh
 scan.iface
+scan.reason
 speed
 speed.bytes
 speed.err

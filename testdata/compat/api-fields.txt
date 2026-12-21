@@ -922,6 +922,7 @@ ScanReport
 ScanReport.bss
 ScanReport.fresh
 ScanReport.iface
+ScanReport.reason
 ScanResponse
 ScanResponse.scan
 ScanResponse.scan{}

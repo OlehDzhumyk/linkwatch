@@ -1,11 +1,11 @@
 ---
 id: 0558
 title: Measure more when the channel becomes busy
-status: todo
+status: done
 priority: p1
 size: m
 depends: 0557
-branch:
+branch: t3/task-0558
 ---
 
 ## Why
@@ -14,9 +14,9 @@ Owner 2026-12-21. A scan runs every 15 minutes and the channel load is read ever
 
 ## Done when
 
-- [ ] When the channel stays busy above a named limit, one scan starts at once, and the channel load is read every 1 s until the channel is calm.
-- [ ] The extra scans have a named rate limit. Ticks during such a scan are marked and are no evidence (ADR 0010).
-- [ ] The record says why the extra scan ran.
+- [x] When the channel stays busy above a named limit, one scan starts at once, and the channel load is read every 1 s until the channel is calm.
+- [x] The extra scans have a named rate limit. Ticks during such a scan are marked and are no evidence (ADR 0010).
+- [x] The record says why the extra scan ran.
 
 ## How to check
 

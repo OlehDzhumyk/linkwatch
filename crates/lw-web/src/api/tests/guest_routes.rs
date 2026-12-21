@@ -294,7 +294,7 @@ fn records() -> Vec<Record> {
 
 fn scan() -> ScanReport {
     let near = ScanBss { bssid: BSSID.into(), ssid: Some(SSID.into()), freq_mhz: 2412, ..Default::default() };
-    ScanReport { iface: WLX.into(), bss: vec![near], fresh: true }
+    ScanReport { iface: WLX.into(), bss: vec![near], fresh: true, reason: None }
 }
 
 fn envelope(seq: u64, rec: Record) -> crate::model::Envelope {

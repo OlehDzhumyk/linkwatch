@@ -5,4 +5,8 @@ export type ScanReport = { iface: string, bss: Array<ScanBss>,
 /**
  * True when results come from a scan we triggered, false when only cached.
  */
-fresh: boolean, };
+fresh: boolean, 
+/**
+ * Why an extra scan ran: `busy_channel`. Absent: a scan of the normal period.
+ */
+reason?: string, };

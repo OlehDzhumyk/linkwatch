@@ -5,6 +5,7 @@
 
 mod alert_test;
 mod background;
+mod busy_channel;
 mod config_json;
 pub mod control;
 mod counters_task;

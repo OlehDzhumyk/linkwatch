@@ -6,6 +6,7 @@ use crate::model::{ScanBss, ScanReport};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use std::collections::VecDeque;
+use std::time::Duration;
 
 pub mod limits {
     /// Scans that make the list. The standard profile scans each 900 s, so 4 scans cover 1 hour:
@@ -29,30 +30,43 @@ pub struct Sighting {
 /// The merged neighbour list of one interface: the newest values of each network.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergedScan {
-    /// The networks of the last scans (the networks of the last scan first); `fresh` is the one of
-    /// the last scan.
+    /// The networks of the last scans (the networks of the last scan first); `fresh` and
+    /// `reason` are those of the last scan.
     pub report: ScanReport,
     /// One entry for each network of `report.bss`, in the same order.
     pub sightings: Vec<Sighting>,
 }
 
-/// The newest scans of one interface, oldest first, with the time of each.
+/// The newest scans of one interface.
 #[derive(Debug, Clone, Default)]
-pub struct ScanLog(VecDeque<(DateTime<Utc>, ScanReport)>);
+pub struct ScanLog {
+    /// Oldest first, with the time of each.
+    scans: VecDeque<(DateTime<Utc>, ScanReport)>,
+    /// The monotonic start of our own last scan, also of one that gave no results.
+    own_start: Option<Duration>,
+}
 
 impl ScanLog {
+    pub fn own_start(&self) -> Option<Duration> {
+        self.own_start
+    }
+
+    pub fn note_own_start(&mut self, mono: Duration) {
+        self.own_start = Some(mono);
+    }
+
     /// Keeps `rep`, seen at `at`; only the newest [`limits::SCANS_MERGED`] scans stay.
     pub fn push(&mut self, at: DateTime<Utc>, rep: ScanReport) {
-        self.0.push_back((at, rep));
-        while self.0.len() > limits::SCANS_MERGED {
-            self.0.pop_front();
+        self.scans.push_back((at, rep));
+        while self.scans.len() > limits::SCANS_MERGED {
+            self.scans.pop_front();
         }
     }
 
     /// The list at `now`. `last` is the scan that the live state calls the last one: when the log
     /// does not end with it (the store dropped the record), it counts as a scan at `now`.
     pub fn merged(&self, last: &ScanReport, now: DateTime<Utc>) -> MergedScan {
-        let mut scans: Vec<(DateTime<Utc>, &ScanReport)> = self.0.iter().map(|(at, r)| (*at, r)).collect();
+        let mut scans: Vec<(DateTime<Utc>, &ScanReport)> = self.scans.iter().map(|(at, r)| (*at, r)).collect();
         if scans.last().is_none_or(|(_, r)| *r != last) {
             scans.push((now, last));
         }
@@ -95,7 +109,7 @@ fn merge(scans: &[(DateTime<Utc>, &ScanReport)], now: DateTime<Utc>) -> MergedSc
     let age = |at: &DateTime<Utc>| u32::try_from((now - *at).num_seconds().max(0)).unwrap_or(u32::MAX);
     let sightings = rows.iter().map(|(i, at, _)| Sighting { age_s: age(at), in_last: *i == newest }).collect();
     let bss = rows.into_iter().map(|(.., b)| b.clone()).collect();
-    MergedScan { report: ScanReport { iface: last.iface.clone(), bss, fresh: last.fresh }, sightings }
+    MergedScan { report: ScanReport { bss, iface: last.iface.clone(), fresh: last.fresh, reason: last.reason.clone() }, sightings }
 }
 
 #[cfg(test)]
@@ -106,7 +120,7 @@ mod tests {
         ScanBss { bssid: id.into(), channel: Some(ch), ..Default::default() }
     }
     fn scan(list: &[(&str, u32)]) -> ScanReport {
-        ScanReport { iface: "w".into(), bss: list.iter().map(|&(i, c)| bss(i, c)).collect(), fresh: true }
+        ScanReport { iface: "w".into(), bss: list.iter().map(|&(i, c)| bss(i, c)).collect(), fresh: true, reason: None }
     }
     fn at(mins_ago: i64, now: DateTime<Utc>) -> DateTime<Utc> {
         now - TimeDelta::minutes(mins_ago)

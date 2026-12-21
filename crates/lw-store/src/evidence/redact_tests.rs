@@ -114,6 +114,7 @@ fn planted_records(at: DateTime<Utc>, i: i64) -> Vec<Record> {
                 ScanBss { bssid: OWN_BSSID.to_uppercase(), ssid: Some(SSID.into()), freq_mhz: 5180, ..ScanBss::default() },
             ],
             fresh: true,
+            reason: None,
         }));
     }
     match i {
@@ -423,9 +424,15 @@ fn a_scan_keeps_the_announced_load_of_an_access_point() {
             bss_load_util_255: util,
             ..ScanBss::default()
         };
-        let rec = Record::Scan(ScanReport { iface: "wlo1".into(), bss: vec![bss], fresh: true });
+        let rec = Record::Scan(ScanReport {
+            iface: "wlo1".into(),
+            bss: vec![bss],
+            fresh: true,
+            reason: stations.map(|_| ScanReport::BUSY_CHANNEL.into()),
+        });
         let e = crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
         let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
+        assert_eq!(v.get("reason").and_then(|r| r.as_str()), stations.map(|_| "busy_channel"), "task 0558: {v}");
         let got = v["bss"][0].as_object().unwrap();
         assert_eq!(got.get("bss_load_stations").map(|n| n.as_u64()), stations.map(|n: u16| Some(u64::from(n))), "{v}");
         assert_eq!(got.get("bss_load_util_255").map(|n| n.as_u64()), util.map(|n: u8| Some(u64::from(n))), "{v}");

@@ -285,6 +285,7 @@ mod tests {
         let scan1 = ScanReport {
             iface: "wlo1".into(),
             fresh: true,
+            reason: None,
             bss: vec![ScanBss {
                 bssid: "00:11:22:33:44:01".into(),
                 ssid: Some("FlatNet".into()),
@@ -299,6 +300,7 @@ mod tests {
         let scan2 = ScanReport {
             iface: "wlo1".into(),
             fresh: true,
+            reason: None,
             bss: vec![
                 ScanBss {
                     bssid: "02:11:22:33:44:02".into(),

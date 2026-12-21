@@ -148,4 +148,13 @@ pub struct ScanReport {
     pub bss: Vec<ScanBss>,
     /// True when results come from a scan we triggered, false when only cached.
     pub fresh: bool,
+    /// Why an extra scan ran: `busy_channel`. Absent: a scan of the normal period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub reason: Option<String>,
+}
+
+impl ScanReport {
+    /// The `reason` of the extra scan of a busy channel (task 0558).
+    pub const BUSY_CHANNEL: &'static str = "busy_channel";
 }
