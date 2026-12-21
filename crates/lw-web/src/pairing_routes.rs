@@ -251,7 +251,8 @@ pub(crate) fn approve(st: &AppState, code: &Code, how: &str, grant: Grant) -> Re
         Approve::Done => {}
         refused => return Err(Refused::Table(refused)),
     }
-    tracing::info!("web: pairing code {}… approved ({how}): {kind}", &code.as_str()[..4]);
+    tracing::info!("web: a pairing code was approved ({how}): {kind}");
+    tracing::debug!("web: pairing code {}… approved", &code.as_str()[..4]);
     p.by_code(now, code).map(|e| Seen { ip: e.ip, ua: e.ua.clone() }).ok_or(Refused::Table(Approve::NotFound))
 }
 
@@ -327,3 +328,6 @@ pub(crate) async fn allow_post(
         Err(Refused::Table(_)) => answer_page(t, AllowAnswer::NotFound, None),
     }
 }
+
+#[cfg(test)]
+mod log_tests;

@@ -20,9 +20,44 @@ pub(crate) fn cause(info: &PanicHookInfo<'_>) -> String {
     p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown".into())
 }
 
-/// The one line of a panic, for the journal.
+/// What a run of address characters is, when it is an address: an IP address (with or without a
+/// port) or a MAC address (six pairs of hex digits).
+fn is_address(run: &str) -> bool {
+    let t = run.trim_end_matches(['.', ':']);
+    let mac = t.split([':', '-']).count() == 6 && t.split([':', '-']).all(|g| g.len() == 2 && g.bytes().all(|b| b.is_ascii_hexdigit()));
+    mac || t.parse::<std::net::IpAddr>().is_ok() || t.parse::<std::net::SocketAddr>().is_ok()
+}
+
+/// `text` without addresses. A panic text comes from an `unwrap` or an `assert` and can hold the
+/// address of the home network; the journal goes into public bug reports (task 0546). Other
+/// private data (a name) cannot be found by its shape: that is why the text is an ERROR line only
+/// and never reaches a report on its own.
+pub(crate) fn scrub(text: &str) -> String {
+    let in_address = |c: char| c.is_ascii_hexdigit() || matches!(c, '.' | ':' | '-' | '[' | ']');
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let n = rest.find(|c| !in_address(c)).unwrap_or(rest.len());
+        if n == 0 {
+            let c = rest.chars().next().unwrap_or(' ');
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+            continue;
+        }
+        let (run, tail) = rest.split_at(n);
+        if is_address(run) {
+            out.push_str("<address>");
+        } else {
+            out.push_str(run);
+        }
+        rest = tail;
+    }
+    out
+}
+
+/// The one line of a panic, for the journal. The cause has no address.
 pub(crate) fn line_of(thread: &str, at: &str, session: &str, cause: &str) -> String {
-    format!("panic in thread {thread} at {at} (session {session}): {cause}")
+    format!("panic in thread {thread} at {at} (session {session}): {}", scrub(cause))
 }
 
 fn line(info: &PanicHookInfo<'_>) -> String {

@@ -201,7 +201,7 @@ where
             Ok(Err(e)) => format!("{e:#}"),
             Err(p) => {
                 let msg = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
-                format!("panic: {}", msg.unwrap_or_else(|| "unknown".into()))
+                format!("panic: {}", log::panic::scrub(&msg.unwrap_or_else(|| "unknown".into())))
             }
         };
         error!(task = name, session = %session_name(&ctx), %err, "task stopped, restarting");

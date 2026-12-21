@@ -166,3 +166,16 @@ fn a_panic_line_names_the_cause_the_place_and_the_session() {
         "{line}"
     );
 }
+
+/// Task 0546: a panic text from an `unwrap` can hold addresses of the home network. The line has
+/// none, and the words around them stay. Hard cases: IPv4 with a port, IPv6 in brackets, a MAC,
+/// a word that is only hex digits, a number.
+#[test]
+fn a_panic_line_holds_no_address() {
+    let cause = "connect 192.0.2.9:443 and [2001:db8::5]:80 and 2001:db8::7, gw 02:00:5e:10:00:01 failed; cafe 42 fe80::1%wlo1";
+    let line = super::panic::line_of("lw-heavy", "a.rs:7", "s-test", cause);
+    for part in ["192.0.2", "2001:db8", "02:00:5e", "fe80::1"] {
+        assert!(!line.contains(part), "{part} in {line}");
+    }
+    assert!(line.contains("connect") && line.contains("failed") && line.contains("cafe 42") && line.contains("%wlo1"), "{line}");
+}
