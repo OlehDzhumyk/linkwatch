@@ -208,15 +208,18 @@ enum WebCmd {
         #[arg(long, requires = "view")]
         name: Option<String>,
     },
-    /// End the view-only access of one guest by name, or of all guests (run with sudo).
+    /// End the access of one device by name, or of all devices (run with sudo). The view-only
+    /// devices that it approved end too.
     Revoke {
-        /// The name of the guest (sudo linkwatch web guests lists them).
+        /// The name of the device (sudo linkwatch web devices lists them).
         #[arg(required_unless_present = "all", conflicts_with = "all")]
         name: Option<String>,
-        /// End every guest.
+        /// End every device and every older sign-in. Browsers of this computer stay signed in.
         #[arg(long)]
         all: bool,
     },
+    /// List every device that is signed in (run with sudo).
+    Devices,
     /// List the guests with view-only access (run with sudo).
     Guests,
 }
@@ -328,7 +331,8 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
             };
             cli::web_guests::revoke_main(&cfg.web, &which)
         }
-        Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg.web),
+        Cmd::Web { cmd: WebCmd::Devices } => cli::web_guests::list_main(&cfg.web, cli::web_guests::Show::All),
+        Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg.web, cli::web_guests::Show::Guests),
         Cmd::Level { level, hours, off } => cli::level::main(&cfg, config, &cli::level::Opts { level, hours, off }),
         Cmd::Evidence { session, key, format } => cli::evidence::main(&cfg, session, key, format),
         Cmd::Mark { note, ago } => {

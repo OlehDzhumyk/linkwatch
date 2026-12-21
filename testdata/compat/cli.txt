@@ -109,6 +109,7 @@ web approve --name
 web approve --name args=1
 web approve --view
 web approve --view args=0
+web devices
 web guests
 web revoke
 web revoke --all

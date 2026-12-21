@@ -33,7 +33,7 @@ impl Host {
     }
 }
 
-/// What an approval gives: full access (the owner token), or view only with a guest name (None:
+/// What an approval gives: a key for full access, or one for view only with a guest name (None:
 /// the service names it `guest-<first 4 of the code>`).
 pub(crate) enum Kind<'a> {
     Full,
@@ -234,10 +234,8 @@ fn approved(code: &str, addr: SocketAddr, a: &Answer, out: &mut dyn Write, err: 
                 return false;
             };
             let (ua, ip) = (printable(field(&v, "user_agent")), printable(field(&v, "ip")));
-            let access = match field(&v, "kind") {
-                "view" => format!("view-only access as {} (revoke: sudo linkwatch web revoke {0})", printable(field(&v, "name"))),
-                _ => "full access".to_string(),
-            };
+            let access = if field(&v, "kind") == "view" { "view-only access" } else { "full access" };
+            let access = format!("{access} as {} (revoke: sudo linkwatch web revoke {0})", printable(field(&v, "name")));
             say(out, &format!("Approved {code} ({ua}, {ip}): {access}. The browser opens the UI within 2 s."));
             true
         }
