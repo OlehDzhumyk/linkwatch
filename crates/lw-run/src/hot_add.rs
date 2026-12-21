@@ -102,7 +102,7 @@ pub(crate) async fn rescan_until_stop(sys: &SysNet, list: &IfaceList, rx: &mut w
 /// "not present" to its link now.
 pub(crate) fn rescan(root: &std::path::Path, list: &IfaceList, emit: &mut impl FnMut(EventKind)) {
     for (iface, role) in list.add_new(link::list_candidates_in(root)) {
-        info!(%iface, ?role, "a new interface appeared: it is a path of the run now");
+        info!(iface = %iface_alias(&iface), ?role, "a new interface appeared: it is a path of the run now");
         emit(EventKind::LinkChange { iface: iface.clone(), from: LinkState::default(), to: link::read(&iface) });
     }
 }

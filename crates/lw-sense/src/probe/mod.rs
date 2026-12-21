@@ -29,7 +29,7 @@ pub mod trace;
 pub mod trace_class;
 pub mod v6;
 
-use crate::model::ProbeResult;
+use crate::model::{ProbeResult, iface_alias};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
@@ -169,7 +169,7 @@ async fn answers_echo(iface: &str, hop: Ipv4Addr) -> bool {
 /// The walk is IPv4 only: an IPv6 `gateway` gives `None` and a warning.
 pub async fn discover_isp_hop(iface: &str, gateway: IpAddr, timeout: Duration) -> Option<IpAddr> {
     let IpAddr::V4(gateway) = gateway else {
-        tracing::warn!(%iface, err = IPV6_UNSUPPORTED, "no ISP hop discovery for an IPv6 gateway");
+        tracing::warn!(iface = %iface_alias(iface), err = IPV6_UNSUPPORTED, "no ISP hop discovery for an IPv6 gateway");
         tracing::debug!(%iface, %gateway, "the IPv6 gateway that has no ISP hop discovery");
         return None;
     };
@@ -189,12 +189,12 @@ async fn walk_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Opti
             HopClass::Private => {
                 tracing::debug!(%iface, %hop, ttl, "private ISP hop candidate");
                 let Some(hop_rtt) = best_rtt(iface, hop).await else {
-                    tracing::info!(%iface, ttl, "private ISP hop candidate does not answer echo; not used, ISP checks stay off");
+                    log_unused_hop(iface, ttl, UnusedHop::PrivateSilent);
                     return None;
                 };
                 match best_rtt(iface, gateway).await {
                     Some(gw_rtt) if is_local_box(hop_rtt, gw_rtt) => {
-                        tracing::info!(%iface, ttl, hop_rtt, gw_rtt, "private hop answers as fast as the gateway: second NAT box at home; looking further");
+                        log_unused_hop(iface, ttl, UnusedHop::SecondNat { hop_rtt, gw_rtt });
                     }
                     _ => return Some(hop),
                 }
@@ -204,12 +204,34 @@ async fn walk_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Opti
                 if answers_echo(iface, hop).await {
                     return Some(hop);
                 }
-                tracing::info!(%iface, ttl, "ISP hop candidate does not answer echo; not used, ISP checks stay off");
+                log_unused_hop(iface, ttl, UnusedHop::PublicSilent);
                 return None;
             }
         }
     }
     None
+}
+
+/// Why the walk does not use a hop that it found.
+#[derive(Clone, Copy)]
+enum UnusedHop {
+    PrivateSilent,
+    SecondNat { hop_rtt: f64, gw_rtt: f64 },
+    PublicSilent,
+}
+
+/// The journal line of a hop that the walk does not use: no address, and the alias of the path.
+fn log_unused_hop(iface: &str, ttl: u8, why: UnusedHop) {
+    let iface = iface_alias(iface);
+    match why {
+        UnusedHop::PrivateSilent => {
+            tracing::info!(%iface, ttl, "private ISP hop candidate does not answer echo; not used, ISP checks stay off");
+        }
+        UnusedHop::SecondNat { hop_rtt, gw_rtt } => {
+            tracing::info!(%iface, ttl, hop_rtt, gw_rtt, "private hop answers as fast as the gateway: second NAT box at home; looking further");
+        }
+        UnusedHop::PublicSilent => tracing::info!(%iface, ttl, "ISP hop candidate does not answer echo; not used, ISP checks stay off"),
+    }
 }
 
 fn is_isp_candidate(hop: Ipv4Addr, gateway: Ipv4Addr, lan: Option<(Ipv4Addr, u8)>) -> bool {
@@ -250,7 +272,7 @@ pub(crate) fn ms(d: Duration) -> f64 {
 }
 
 #[cfg(test)]
-mod log_tests;
+pub(crate) mod log_tests;
 
 #[cfg(test)]
 mod tests {

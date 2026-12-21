@@ -8,9 +8,11 @@ mod recheck;
 use lw_check::readiness::{self, Readiness, ReadyLevel};
 use lw_check::{self as check, Item, Level};
 use lw_config::Config;
-use lw_model::StartReadiness;
+use lw_model::{StartReadiness, alias_mac_names};
+use lw_store::session_id::journal_error;
 use lw_web as web;
 use std::future::Future;
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -80,7 +82,7 @@ impl Runner {
             return Published::default();
         };
         let ready = readiness::assess(&items, &self.cfg);
-        journal(&items, &ready);
+        journal(&items, &ready, &self.cfg.data_dir);
         let level = start_level(ready.level);
         self.level.send_replace(Some(level));
         let check = Some(web_check(&items, &ready));
@@ -167,12 +169,14 @@ pub(crate) fn spawn(cfg: &Config) -> Started {
 
 /// The record of a result, also for a host without the web UI: the summary line, then every `FAIL`
 /// line of the check. Those hold every blocking item and the lines without a readiness code, such
-/// as a bad token file.
-fn journal(items: &[Item], ready: &Readiness) {
-    info!("{}", summary_line(ready));
+/// as a bad token file. The texts of the check are for its owner; the journal goes into bug reports,
+/// so a line has no data dir and no interface name made from a MAC (task 0556).
+fn journal(items: &[Item], ready: &Readiness, data_dir: &Path) {
+    let shown = |text: String| alias_mac_names(&journal_error(&data_dir.join(lw_store::META_FILE), &text)).into_owned();
+    info!("{}", shown(summary_line(ready)));
     for i in items.iter().filter(|i| i.level == Level::Fail) {
         let fix = i.fix.as_ref().map(|f| format!("; fix: {f}")).unwrap_or_default();
-        warn!("start check: FAIL {}: {}{fix}", i.name, i.detail);
+        warn!("{}", shown(format!("start check: FAIL {}: {}{fix}", i.name, i.detail)));
     }
 }
 

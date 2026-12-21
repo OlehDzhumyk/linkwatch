@@ -20,9 +20,8 @@
 //! are fsync-ed every `fsync_s` seconds, and on open a partial or invalid last line is
 //! truncated. `seq` continues after the last valid line, so a gap in `seq` means lost records.
 //!
-//! The root of the crate `lw-store` (ADR 0007). The crate depends on lw-model and
-//! lw-sense (the host clock) only: its settings are the shared type `model::Storage` and it
-//! tells a [`Sink`] what it wrote, so it imports no configuration crate and no live state.
+//! The root of the crate `lw-store` (ADR 0007). It depends on lw-model and lw-sense (the host clock)
+//! only: its settings are `model::Storage`, and it tells a [`Sink`] what it wrote.
 #![deny(unreachable_pub)]
 
 pub mod addr_salt; // task 0225
@@ -264,10 +263,17 @@ struct Prepared {
     old_files: Vec<PathBuf>,
 }
 
+/// How a person finds the data dir of an error: the path is a home path, so no error holds it.
+const WHICH_DATA_DIR: &str = "`data_dir` in the config or --data-dir; `linkwatch check` shows the path";
+
+pub fn make_data_dir(dir: &Path) -> anyhow::Result<()> {
+    fs::create_dir_all(dir).map_err(|e| anyhow::anyhow!("cannot create data dir {}: {e} ({WHICH_DATA_DIR})", journal_dir(dir)))
+}
+
 /// Blocking part of `open`.
 fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Result<Prepared> {
-    fs::create_dir_all(data_dir).map_err(|e| anyhow::anyhow!("cannot create data dir {}: {e}", journal_dir(data_dir)))?;
-    let lock = take_lock(data_dir)?;
+    make_data_dir(data_dir)?;
+    let lock = take_lock(data_dir).map_err(|e| anyhow::anyhow!("{e:#} ({WHICH_DATA_DIR})"))?;
     let session_dir = data_dir.join(&meta.session);
     fs::create_dir_all(&session_dir).map_err(|e| anyhow::anyhow!("cannot create session dir {}: {e}", journal_dir(&session_dir)))?;
 
@@ -309,15 +315,10 @@ fn take_lock(data_dir: &Path) -> anyhow::Result<fd_lock::RwLock<File>> {
         .map_err(|e| anyhow::anyhow!("cannot open lock file {}: {e}", journal_path(&path)))?;
     let mut lock = fd_lock::RwLock::new(file);
     match lock.try_write() {
-        // The flock belongs to the open file; it stays until the file is closed
-        // (when the writer drops `lock`). Forgetting the guard keeps it held.
+        // The flock belongs to the open file: without its guard it stays until the writer drops `lock`.
         Ok(guard) => std::mem::forget(guard),
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-            anyhow::bail!(
-                "data dir {} is in use by another linkwatch instance (lock {} is held)",
-                journal_dir(data_dir),
-                journal_path(&path)
-            )
+            anyhow::bail!("data dir {} is in use by another linkwatch instance (lock {LOCK_FILE} is held)", journal_dir(data_dir))
         }
         Err(e) => anyhow::bail!("cannot lock {}: {e}", journal_path(&path)),
     }

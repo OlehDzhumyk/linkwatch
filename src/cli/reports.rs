@@ -10,8 +10,15 @@ use lw_support_report::{self as support_report, SupportFormat, SupportInput, Sup
 use std::path::{Path, PathBuf};
 
 /// A session argument is a folder, or a session id under the data folder (`lw_session`: one rule).
-fn session_dir(cfg: &Config, s: &str) -> PathBuf {
-    lw_session::session_path(&cfg.data_dir, s)
+/// The error ends with the argument, so a person sees which of several is wrong.
+fn session_dir(cfg: &Config, s: &str) -> anyhow::Result<PathBuf> {
+    let dir = lw_session::session_path(&cfg.data_dir, s);
+    anyhow::ensure!(dir.is_dir(), "session not found: {}", dir.display());
+    Ok(dir)
+}
+
+fn session_dirs(cfg: &Config, sessions: &[String]) -> anyhow::Result<Vec<PathBuf>> {
+    sessions.iter().map(|s| session_dir(cfg, s)).collect()
 }
 
 /// The session that started last.
@@ -48,10 +55,9 @@ fn analyze_text(
     reclassify: bool,
 ) -> anyhow::Result<String> {
     let dir = match session {
-        Some(s) => session_dir(cfg, &s),
+        Some(s) => session_dir(cfg, &s)?,
         None => newest_session(cfg)?,
     };
-    anyhow::ensure!(dir.is_dir(), "session not found: {}", dir.display());
     let router_log = match router_log {
         Some(p) => {
             let meta: Option<SessionMeta> = store::read::read_json_file(&dir.join(store::META_FILE));
@@ -75,7 +81,7 @@ pub(crate) fn compare(cfg: &Config, sessions: Vec<String>, tolerance_s: f64, jso
 }
 
 fn compare_text(cfg: &Config, sessions: Vec<String>, tolerance_s: f64, json: bool, reclassify: bool) -> anyhow::Result<String> {
-    let views = load_all(sessions.iter().map(|s| session_dir(cfg, s)), reclassify)?;
+    let views = load_all(session_dirs(cfg, &sessions)?, reclassify)?;
     let rep = cmp::compare(views, &cmp::CompareOpts { tolerance_s: tolerance_s.max(0.0) });
     Ok(if json { format!("{}\n", serde_json::to_string_pretty(&rep)?) } else { cmp::to_markdown(&rep) })
 }
@@ -101,8 +107,7 @@ pub(crate) fn support_report_text(
     reclassify: bool,
 ) -> anyhow::Result<String> {
     anyhow::ensure!(sessions.len() <= 8, "at most 8 sessions supported");
-    let dirs: Vec<PathBuf> =
-        if sessions.is_empty() { vec![newest_session(cfg)?] } else { sessions.iter().map(|s| session_dir(cfg, s)).collect() };
+    let dirs = if sessions.is_empty() { vec![newest_session(cfg)?] } else { session_dirs(cfg, &sessions)? };
     let views = load_all(dirs.iter().cloned(), reclassify)?;
     let site = cfg.site.file.as_ref().and_then(|p| lw_site::Site::load(p).ok());
     let router_lines = match router_log {

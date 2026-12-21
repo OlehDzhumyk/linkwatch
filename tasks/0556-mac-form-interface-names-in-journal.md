@@ -1,11 +1,11 @@
 ---
 id: 0556
 title: Journal and path text follow-ups of 0555 (MAC-form interface names, open errors)
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0555
-branch:
+branch: t3/task-0556
 ---
 
 ## Why

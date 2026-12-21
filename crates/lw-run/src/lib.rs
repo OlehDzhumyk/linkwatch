@@ -315,10 +315,11 @@ pub(crate) async fn run_on(
 ) -> anyhow::Result<()> {
     let cfg = Arc::new(cfg);
     let ifaces = resolve_ifaces_in(&cfg, &sys.root);
-    info!(?ifaces, "monitoring interfaces"); // empty in auto mode: the session notes that it waits
+    let shown: Vec<_> = ifaces.iter().map(|(name, role)| (iface_alias(name), role)).collect();
+    info!(ifaces = ?shown, "monitoring interfaces"); // empty in auto mode: the session notes that it waits
 
     let site = load_site(&cfg);
-    std::fs::create_dir_all(&cfg.data_dir).with_context(|| format!("cannot create {}", cfg.data_dir.display()))?;
+    store::make_data_dir(&cfg.data_dir)?;
 
     let (params, source) = start_params(&cfg, &opts, site.as_deref());
     if let (Some(s), Some(p)) = (&site, &params.point) {
@@ -373,7 +374,7 @@ async fn session_loop(
                 reply = Some(r);
             }
             Ok(SessionEnd::NetworkChanged { previous: old, change }) => {
-                info!(iface = %change.iface, "a path joined another network: opening a new session");
+                info!(iface = %iface_alias(&change.iface), "a path joined another network: opening a new session");
                 let note = session_choice::network_note(&old, &change.iface, change.step);
                 p.level_stale.store(true, Ordering::SeqCst); // the check of the process ran on the network before
                 start = SessionStart { new_session: true, note: Some(note) };

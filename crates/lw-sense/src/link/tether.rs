@@ -68,7 +68,8 @@ fn vendor_mac(iface_dir: &Path) -> bool {
 pub(super) fn is_usb_tether(root: &Path, iface: &str) -> bool {
     let Some(driver) = tether_driver(root, iface) else { return false };
     if TOLD.lock().unwrap_or_else(|e| e.into_inner()).insert(iface.to_string()) {
-        tracing::info!(%iface, %driver, "{iface}: USB tethering, not measured; list it under [[interfaces]] to measure it");
+        let shown = crate::model::iface_alias(iface);
+        tracing::info!(iface = %shown, %driver, "{shown}: USB tethering, not measured; list it under [[interfaces]] to measure it");
     }
     true
 }
@@ -104,6 +105,20 @@ mod tests {
         }
         if let Some(m) = mac {
             std::fs::write(root.join(name).join("address"), format!("{m}\n")).unwrap();
+        }
+    }
+
+    /// Task 0556: an interface name made from a MAC is an alias in the line, in the field and in the text.
+    #[test]
+    fn the_tethering_line_has_the_alias_of_a_mac_form_name() {
+        let root = tempfile::tempdir().unwrap();
+        for (name, shown) in [("enx00005e005302", "eth-usb"), ("usb7", "usb7")] {
+            nic(root.path(), name, Some("rndis_host"), LOCAL);
+            let (lines, _g) = crate::probe::log_tests::capture::capture();
+            assert!(super::is_usb_tether(root.path(), name));
+            let told = lines.visible();
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert!(told[0].contains(&format!("{shown}: USB tethering")) && !told[0].contains("5e0053"), "{told:?}");
         }
     }
 

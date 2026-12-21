@@ -5,6 +5,7 @@ use lw_config::credentials::{self, FileToken};
 use lw_config::guests::{self, GuestsFile, GuestsRead};
 use lw_config::{Config, TokenSource, ViewAccess};
 use lw_run::{Frontend, StartFrontend};
+use lw_store::session_id::journal_error;
 use lw_web as web;
 use std::path::Path;
 use std::time::Duration;
@@ -85,12 +86,12 @@ fn from_web(l: &web::GuestList) -> GuestsFile {
 }
 
 /// The config reader of the guests file, in the form of the web layer. A file this user may not
-/// read gives no guest, as a bad one.
+/// read gives no guest, as a bad one. The web layer logs the reason: it has no data dir (task 0556).
 fn read_guests(path: &Path) -> web::GuestsRead {
     match guests::read(path) {
         GuestsRead::Missing => web::GuestsRead::Missing,
         GuestsRead::Good(f) => web::GuestsRead::Good(to_web(f)),
-        GuestsRead::Bad(why) | GuestsRead::NoAccess(why) => web::GuestsRead::Bad(why),
+        GuestsRead::Bad(why) | GuestsRead::NoAccess(why) => web::GuestsRead::Bad(journal_error(path, &why)),
     }
 }
 

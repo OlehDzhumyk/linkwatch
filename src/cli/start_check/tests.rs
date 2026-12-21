@@ -226,6 +226,29 @@ async fn the_journal_has_the_token_file_fix_and_no_secret() {
     assert!(!format!("{text}{result:?}").contains("secret-0123"), "{text}");
 }
 
+/// Task 0556: the texts of the check name the data dir and the interface. The journal has neither the
+/// path nor a MAC; the result for the web keeps the text.
+#[tokio::test]
+async fn the_journal_has_no_data_dir_and_no_mac_form_interface_name() {
+    let log = Log::default();
+    let _capture = log.capture();
+    let cfg = Config { data_dir: "/srv/lw-anna/lw-data".into(), ..Default::default() };
+    let fails = || {
+        vec![
+            line(Level::Fail, "data_dir", "data dir", "/srv/lw-anna/lw-data: Permission denied", Some("set data_dir")),
+            line(Level::Fail, "", "interface wlx00005e005301", "enx00005e005302 and wlo1 have no link", None),
+        ]
+    };
+    let runner = Runner::new(&cfg, fake(vec![fails]).0, PATIENCE);
+    runner.start();
+    let result = wait_for(&runner, StartCheckPhase::Done).await;
+    let text = log.text();
+    assert!(text.contains("start check: FAIL data dir: <dir>: Permission denied; fix: set data_dir"), "{text}");
+    assert!(text.contains("start check: FAIL interface wifi-usb: eth-usb and wlo1 have no link"), "{text}");
+    assert!(!text.contains("lw-anna") && !text.contains("5e0053"), "{text}");
+    assert_eq!(result.check.unwrap().lines[0].detail, "/srv/lw-anna/lw-data: Permission denied");
+}
+
 /// Spec §6 row 9: a check that never ends, also one that blocks its thread.
 #[tokio::test]
 async fn a_check_that_never_ends_times_out() {

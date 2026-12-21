@@ -264,6 +264,15 @@ pub(super) async fn wifi_scan_loop(ctx: Ctx) -> anyhow::Result<()> {
     tokio::task::spawn_blocking(move || wifi_scan_blocking(c)).await.context("wifi_scan thread")?
 }
 
+/// The kernel refused an own scan of `iface`. The error can name the interface too.
+pub(super) fn log_scan_denied(iface: &str, e: &anyhow::Error) {
+    warn!(iface = %iface_alias(iface), "cannot trigger scan, using cached results: {}", log::error_text(e));
+}
+
+pub(super) fn log_scan_failed(iface: &str, e: &anyhow::Error) {
+    warn!(iface = %iface_alias(iface), "scan results failed: {}", log::error_text(e));
+}
+
 pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let Some(mut nl) = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211 for scan"))? else { return Ok(()) };
     let mut scan_denied_logged = false;
@@ -298,7 +307,7 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
                 }
                 Err(e) => {
                     if !scan_denied_logged {
-                        warn!(iface = %w, "cannot trigger scan, using cached results: {e:#}");
+                        log_scan_denied(w, &e);
                         scan_denied_logged = true;
                     }
                     false
@@ -323,7 +332,7 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
                     });
                     ctx.store.send(Record::Scan(rep));
                 }
-                Err(e) => warn!(iface = %w, "scan results failed: {e:#}"),
+                Err(e) => log_scan_failed(w, &e),
             }
         }
         if sleep_blocking_while(&ctx, Duration::from_secs(scan_s), || ctx.intervals().scan_s == scan_s) {
