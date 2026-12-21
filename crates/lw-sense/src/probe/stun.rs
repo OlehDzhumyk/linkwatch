@@ -5,6 +5,7 @@
 //! hashes it at once); no error text or log line here holds it. MESSAGE-INTEGRITY is not checked:
 //! a Binding request without credentials gets none that can be checked. The transaction id is.
 
+use super::bind::bind_socket;
 use super::{err_code, random_bytes};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -98,7 +99,7 @@ pub async fn binding(iface: &str, server: SocketAddrV4, wait: Duration) -> Resul
 fn open(iface: &str, server: SocketAddrV4) -> Result<tokio::net::UdpSocket, &'static str> {
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).map_err(|e| err_code(&e, "socket_failed"))?;
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
-    s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
+    bind_socket(&s, iface)?;
     s.connect(&SockAddr::from(server)).map_err(|e| err_code(&e, "connect_failed"))?;
     let std_sock: std::net::UdpSocket = s.into();
     tokio::net::UdpSocket::from_std(std_sock).map_err(|e| err_code(&e, "socket_failed"))

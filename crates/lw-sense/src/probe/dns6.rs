@@ -4,6 +4,7 @@
 //! the socket family differ. NOERROR and NXDOMAIN are both `ok`: the server answered. An answer
 //! with AAAA records only (no A record for the name) is `ok` too.
 
+use super::bind::bind_socket;
 use super::dns::{Reply, build_query_of, check_reply, rcode_name};
 use super::v6::{Stage, code_at};
 use super::{err_code, ms, random_bytes};
@@ -68,7 +69,7 @@ pub async fn query(iface: &str, server: Ipv6Addr, name: &str, timeout: Duration)
 fn open(iface: &str, server: Ipv6Addr) -> Result<tokio::net::UdpSocket, &'static str> {
     let s = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)).map_err(|e| code_at(Stage::Open, &e))?;
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
-    s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
+    bind_socket(&s, iface)?;
     let scope = if super::icmp6::is_link_local(server) { crate::link::ifindex_sysfs(iface).unwrap_or(0) } else { 0 };
     s.connect(&SockAddr::from(SocketAddrV6::new(server, 53, 0, scope))).map_err(|e| err_code(&e, "connect_failed"))?;
     let std_sock: std::net::UdpSocket = s.into();

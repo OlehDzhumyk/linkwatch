@@ -126,8 +126,8 @@ pub(crate) enum Stage {
 /// a TCP reject), not the local permission; an unknown TCP connect error (reset, abort, protocol)
 /// came after the SYN. Both count as loss.
 pub(crate) fn code_at(stage: Stage, e: &std::io::Error) -> &'static str {
-    use super::err_code;
-    let rejected = matches!(e.raw_os_error(), Some(libc::EACCES | libc::EPERM));
+    use super::{err_code, errno};
+    let rejected = e.raw_os_error().is_some_and(errno::is_rejection);
     match stage {
         Stage::Open => err_code(e, "socket_failed"),
         Stage::Send => err_code(e, "send_failed"),

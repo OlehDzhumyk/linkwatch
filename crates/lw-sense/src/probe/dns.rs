@@ -4,6 +4,7 @@
 //! QCLASS IN). A reply counts when its id matches, QR is set and the question
 //! echoes ours. RCODE NOERROR and NXDOMAIN are both `ok`: the server answered.
 
+use super::bind::bind_socket;
 use super::v6::{Stage, code_at};
 use super::{IPV6_UNSUPPORTED, err_code, ms, random_bytes};
 use crate::model::{DnsAnswer, ProbeResult};
@@ -146,7 +147,7 @@ fn skip_name(buf: &[u8], mut off: usize) -> Option<usize> {
 fn open(iface: &str, server: Ipv4Addr) -> Result<tokio::net::UdpSocket, &'static str> {
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).map_err(|e| err_code(&e, "socket_failed"))?;
     s.set_nonblocking(true).map_err(|e| err_code(&e, "socket_failed"))?;
-    s.bind_device(Some(iface.as_bytes())).map_err(|e| err_code(&e, "bind_failed"))?;
+    bind_socket(&s, iface)?;
     s.connect(&SockAddr::from(SocketAddrV4::new(server, 53))).map_err(|e| err_code(&e, "connect_failed"))?;
     let std_sock: std::net::UdpSocket = s.into();
     tokio::net::UdpSocket::from_std(std_sock).map_err(|e| err_code(&e, "socket_failed"))
