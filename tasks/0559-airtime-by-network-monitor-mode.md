@@ -1,0 +1,24 @@
+---
+id: 0559
+title: Spec for airtime by network in monitor mode (clean and full mode)
+status: todo
+priority: p2
+size: m
+depends: 0558
+branch:
+---
+
+## Why
+
+Owner 2026-12-21. We see which networks exist, not which one uses the air. Monitor mode can show it.
+
+## Done when
+
+- [ ] A trial on the lab adapter answers: can it monitor its own channel while it stays connected? If not, a second adapter is needed.
+- [ ] `docs/design/airtime-monitor.md` describes two modes, both off by default. Clean: only sums per network (airtime, frames, retry share), no device address. Full: frame header records with device addresses, with a warning at each start that names what is captured.
+- [ ] In both modes no frame payload is stored. Full mode data stays local: not in the support pack, the evidence bundle or the guest view.
+- [ ] The owner approves the spec before code.
+
+## How to check
+
+Review of the spec. Model: Opus.
