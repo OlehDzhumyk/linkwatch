@@ -60,3 +60,6 @@ pub use home::{HomeFacts, HomePath, HomeRecord, MAX_DECLINED, MAX_HOME_SSIDS, Ow
 // Task 0626: which signals the platform of a session gives (ADR 0024).
 mod signals;
 pub use signals::{Platform, Signal, SignalMissing, SignalSet};
+// Task 0662: which adapter, driver and kernel measured a path.
+mod adapter_id;
+pub use adapter_id::AdapterId;

@@ -196,3 +196,23 @@ fn the_headline_and_the_findings_name_a_single_mac_form_path_by_its_alias() {
         assert_no_mac(&at, &p);
     }
 }
+
+/// Task 0662: the adapters of `meta.json` are for the comparison of measuring devices. No pack holds
+/// them: no path made from a MAC, no driver and no kernel release, at every redaction level.
+#[test]
+fn no_pack_holds_the_adapter_of_a_session() {
+    let mut sessions = session();
+    let mut meta = mk_meta("m1", None, None, None, None);
+    let stored = serde_json::json!({
+        "iface": MAC_NAME, "since": "2026-03-01T00:00:00Z", "kernel": "KERNEL_PLANTED", "driver": "DRIVER_PLANTED",
+        "driver_version": "VERSION_PLANTED"
+    });
+    meta.adapters = vec![serde_json::from_value(stored).unwrap()];
+    sessions[0].meta = Some(meta);
+    for (at, p) in every_pack(&sessions) {
+        assert_no_mac(&at, &p);
+        for (format, out) in formats(&p) {
+            assert!(!out.contains("PLANTED"), "{at} {format}: the adapter is in the pack:\n{out}");
+        }
+    }
+}

@@ -283,6 +283,7 @@ async fn open_store(
         network: init_fp.clone(),
         targets: choice.targets.clone(),
         signals: None,
+        adapters: Vec::new(), // `adapters::adapters_loop` reads them: the start does not wait
     };
     // Same `Live` object (the web keeps its clone and the feed), fresh contents.
     live.update(|s| {

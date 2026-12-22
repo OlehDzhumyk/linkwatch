@@ -482,3 +482,13 @@ meta.signals
 meta.signals.given
 meta.signals.missing{}
 meta.signals.platform
+meta.adapters
+meta.adapters[].antennas
+meta.adapters[].bus
+meta.adapters[].device
+meta.adapters[].driver
+meta.adapters[].driver_version
+meta.adapters[].iface
+meta.adapters[].kernel
+meta.adapters[].since
+meta.adapters[].vendor

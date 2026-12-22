@@ -439,6 +439,17 @@ fn meta() -> SessionMeta {
             ssid: Some(text()),
         }],
         signals: Some(signals()),
+        adapters: vec![AdapterId {
+            iface: text(),
+            since: at(),
+            kernel: Some(text()),
+            driver: Some(text()),
+            driver_version: Some(text()),
+            bus: Some(text()),
+            vendor: Some(text()),
+            device: Some(text()),
+            antennas: Some(1),
+        }],
     }
 }
 

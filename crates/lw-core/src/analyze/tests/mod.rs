@@ -129,6 +129,7 @@ fn fs_c04_durations_follow_the_probe_interval() {
         network: None,
         targets: Vec::new(),
         signals: None,
+        adapters: Vec::new(),
     };
     let o = Opts::for_session(Some(&meta));
     assert_eq!(o.tick_s, 5.0);

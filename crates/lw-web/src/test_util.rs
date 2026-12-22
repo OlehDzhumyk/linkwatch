@@ -90,6 +90,7 @@ pub(super) fn meta_at(id: &str, point: Option<&str>, started: chrono::DateTime<c
         network: None,
         targets: Vec::new(),
         signals: None,
+        adapters: Vec::new(),
     }
 }
 
