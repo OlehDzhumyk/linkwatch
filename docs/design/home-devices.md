@@ -65,7 +65,7 @@ With home mode off, or with an unknown network, nothing changes for present user
 | Home mode is turned on, or a new router is confirmed | The page and `linkwatch web home on` name this option after the home question. It is a second question with its own answer |
 | Another network, and the history is on in at least one network | The page asks one time for this network. A "no" is remembered as a hash, so it does not ask again |
 | Another network, never used | No question. The status and the settings page show the option |
-| Service without a screen | It never asks and never starts alone. The journal has one INFO line per network, without a value: "device history: no answer for this network; see `sudo linkwatch devices`" |
+| Service without a screen | The way to say yes is `sudo linkwatch devices on` (§8.3), also over SSH. The service never asks and never starts alone. The journal has one INFO line per network, without a value: "device history: no answer for this network; see `sudo linkwatch devices`" |
 
 Only a host request gives the yes, as for "home mode on" (state table 5 of `caller.rs`): a browser with a `host` key, or root with the command. A `full` key gets 403.
 
@@ -101,7 +101,7 @@ No source needs a new permission. Linux: the service keeps `CAP_NET_ADMIN` only.
 | MAC | neighbour table, `RTM_GETNEIGH` over netlink (`rtnl_events` reads it already) | 0 | missing: `permission` | a private (random) address is marked: bit 0x02 of the first byte |
 | IPv4 | the same | 0 | with a sweep only, but no yes is possible | at most 8 per device, the oldest goes |
 | IPv6 | the same, in the same read | 0 | missing | in the same limit of 8. No IPv6 sweep: the range is too large |
-| Name from the network | reverse DNS question to a DNS server in the subnet (§4.2) | 1 question per device and day | missing | home only, or with the sweep switch. Decision D2 |
+| Name from the network | reverse DNS question to a DNS server in the subnet (§4.2) | 1 question per device and day | missing | home only. Decision D2 |
 | Label | a person types it | 0 | – | the best name: it needs no source and is always right |
 | Maker | first 3 bytes of the MAC in the list of systemd, `/usr/lib/udev/hwdb.d/20-OUI.hwdb` (§4.3) | 0 | missing | none for a private MAC |
 | First seen, last seen | the clock at the sighting | 0 | – | |
@@ -128,10 +128,11 @@ Why 10 s: the kernel waits 5 s before it tests an old entry, then asks up to 3 t
 
 ### 4.2 Name from the network
 
-1. One PTR question per device and day, for its private IPv4 address. At most 1 question per second and 64 per day. Timeout 900 ms, no second try.
-2. The question goes only to a DNS server **inside the subnet** (nearly always the router). No such server = no name. A public DNS server never gets the address of a device. A router should answer these questions itself [S4]; a router that sends them on tells its provider a private address, but no name.
-3. The answer is untrusted text. `clean_name` keeps the first label, at most 63 characters, only `A-Z a-z 0-9 - _`. Each other character becomes `?`. A name without a letter or digit is dropped. So control characters, HTML, quotes and text that changes its direction cannot be stored.
-4. A name proves nothing: each device chooses its own. The list says "name from the network" and shows the label first.
+1. Only in the home network. In another network linkwatch asks for no name: the warning there promises no extra packet, and the sweep line names only the echoes.
+2. One PTR question per device and day, for its private IPv4 address. At most 1 question per second and 64 per day. Timeout 900 ms, no second try.
+3. The question goes only to a DNS server **inside the subnet** (nearly always the router). No such server = no name. A public DNS server never gets the address of a device. A router should answer these questions itself [S4]; a router that sends them on tells its provider a private address, but no name.
+4. The answer is untrusted text. `clean_name` keeps the first label, at most 63 characters, only `A-Z a-z 0-9 - _`. Each other character becomes `?`. A name without a letter or digit is dropped. So control characters, HTML, quotes and text that changes its direction cannot be stored.
+5. A name proves nothing: each device chooses its own. The list says "name from the network" and shows the label first.
 
 Later, not in these tasks: mDNS (needs the port 5353 that other programs share, and a group membership on the network); UPnP, NetBIOS; the device list of the router (needs a login; it is the only source of the medium).
 
@@ -143,7 +144,7 @@ Later, not in these tasks: mDNS (needs the port 5353 that other programs share, 
 
 ## 5. The warning
 
-The day period and the packet line change with the options. In the page "No" has the focus. In the command the person types `yes`.
+The day period and the packet lines change with the options, also when D2 or D3 gets another answer. In the page "No" has the focus. In the command the person types `yes`.
 
 ### 5.1 Home network
 
@@ -223,7 +224,7 @@ If the file cannot be written (full disk, error), the command fails and says so.
 
 - Replaced: MAC, each IP, name, label; also the router MAC, the Wi-Fi names and the subnet of the network. The device is shown as "Device 3". A person can give a new label; the text says that a label is not hidden.
 - Kept: a hidden id, "private address" yes or no, maker, times, answer times, path.
-- The hidden id is the first 16 bytes of SHA-256 (`mask_key`, network, MAC). `mask_key` is 32 random bytes in the same file. The network identity uses the same method.
+- The hidden id is the first 16 bytes of SHA-256 (`mask_key`, network, MAC). `mask_key` is 32 random bytes in the same file. The network identity and the Wi-Fi names of §3.2 are compared as hashes of the same kind.
 - **Limit:** a person who can read the file can test all MAC addresses with the key and find the real one. The same limit has `addr_salt` (STORE §4). Hiding protects a screen, a screenshot and a copied list. Against root of this computer only a delete helps. The text of the command says so.
 - After a month of raw data: the ids do not change, so each device keeps its times. The new file replaces the old one in one step. A crash leaves the old or the new file, never a mix; the command reports success only after the new one is on the disk.
 
@@ -240,7 +241,7 @@ A device has two ages. It goes when **one** of them is over the period.
 - **The clock jumps back:** the wall age is negative and deletes nothing. The run age goes on. Entries "from the future" go by their run age. A new span starts at the step, so no span ends before it starts.
 - **The clock jumps forward by a year:** 24 h of running time without a delete by wall age. When the clock is corrected in this time, nothing is lost. When not, it counts as right.
 - **A computer without time synchronization:** only the run age works. Time when the service was off does not count, so a device can stay longer than the period. The status says this.
-- The pass runs at the start, each hour, and before each answer with the list. So a page never shows an entry that is over its period, also when the write waits.
+- The pass runs at the start, each hour, and before each answer with the list. So a page never shows an entry that is over its period. A pass that deletes writes the file at once.
 - After a long time off, the entries go at the first pass that has a good clock. While linkwatch does not run, nothing is deleted.
 
 ### 6.3 Outside this file
@@ -262,7 +263,7 @@ A device has two ages. It goes when **one** of them is over the period.
 > На SSD або карті пам'яті частини видалених файлів можуть залишатися, доки пристрій не використає це місце знову.
 
 - **Old sessions:** they never got a value of another device. Exceptions, true today and not changed here: the router (`link.gateway`, `NetworkInfo.fingerprint`, the text of a changed router MAC), DHCP and DNS servers in the network.
-- **Journal:** no level has a value of a device after task 0694. Four DEBUG lines of today can hold the address of a browser or of the router (`serve.rs:31,36`, `token_guard.rs:151`, `observer.rs:93`). Task 0694 masks them. Old journal files keep what they have; the systemd journal deletes them by its own rules.
+- **Journal:** no level has a value of a device after task 0694. DEBUG lines of today can hold the address of a browser or of the router: found `lw-web` `serve.rs:31,36` and `token_guard.rs:151`, `lw-run` `observer.rs:93` (also in its error text), `lw-sense` `probe/mod.rs:192`. Task 0694 masks them and searches for others. Old journal files keep what they have; the systemd journal deletes them by its own rules.
 - **linkwatch makes no backup** of the file and has no export of it.
 - **Open pages:** each answer has `Cache-Control: no-store`. The page keeps the list only in memory, never in `localStorage`. The page that deleted shows the new list at once. Another open page asks each 30 s and when it becomes visible; it removes the old list when `gen` changed, or when it gets no good answer for 60 s.
 - **Remove the program:** the packages keep the data folder. INSTALL says: run `sudo linkwatch devices delete --all` first.
@@ -388,7 +389,7 @@ It follows `linkwatch web home`: HTTP to the own service with the owner token, t
 ```
 sudo linkwatch devices                       the state, this network, the options
 sudo linkwatch devices list [--network <id>] [--json]
-sudo linkwatch devices on [--sweep on|off] [--hide on|off] [--delete-after <days>|off] [--network <id> --yes]
+sudo linkwatch devices on [--sweep on|off] [--mask on|off] [--delete-after <days>|off] [--network <id> --yes]
 sudo linkwatch devices off [--network <id>]
 sudo linkwatch devices label <device> <text>
 sudo linkwatch devices mask [--network <id>] [--yes]
@@ -398,6 +399,7 @@ sudo linkwatch devices delete <device> [--ignore] | --network <id> | --all  [--y
 - `on` prints the warning of §5 for this network with its options and asks for `yes`. Without a terminal it needs `--yes` **and** `--network <id>`; the id comes from `linkwatch devices`. So a script cannot say yes to a network that nobody looked at. Another network now = exit code 1, nothing stored.
 - `mask` and `delete --all` print the text of §6.3 or of the table above and ask for `yes`.
 - `delete --all` also works when the service is stopped: root takes the lock and removes the file and the temporary file. When the service holds the lock but does not answer, the command changes nothing and says so.
+- **With `[web] enabled = false`** the command cannot reach the service, as `linkwatch web home` today. Then no yes is possible, and a list from before waits (automatic delete goes on). The command says so, and that `[web] listen = "127.0.0.1:8080"` is enough. `delete --all` works after the service is stopped.
 - `--json` has raw values. The help text says that the output shows who is at home.
 
 Example (home, not hidden):
@@ -429,7 +431,7 @@ c4405a19  -               printer   192.0.2.40   02:00:5e:10:00:40  2026-12-20 1
 | The network changes during a sweep | The same, by the check of the network before each group and by the 90 s |
 | Masking after a month of raw data | §6.1: the full file is replaced. A test searches the bytes of the directory for the old values |
 | The clock jumps back and automatic delete runs | §6.2: the run age decides; nothing goes too early |
-| A name with control characters or HTML | §4.2 item 3: `?` or dropped before it is stored. The label of a person can have `<`; the page shows it as text, the command through `printed` |
+| A name with control characters or HTML | §4.2 item 4: `?` or dropped before it is stored. The label of a person can have `<`; the page shows it as text, the command through `printed` |
 | "Delete one" of a device that is here now | It comes back within a minute; the question says so and offers "do not store it again" |
 | Two paths in one subnet | One sweep, the cable first, as today. The passive read is for each path. The same MAC on both paths = one device, `on_path` has both |
 
