@@ -202,9 +202,11 @@ impl Writer {
         self.hooks.close_wait
     }
 
-    /// Cancels the compressions that still wait; their files stay plain.
-    pub(crate) fn stop_compressions(&self) {
+    /// The run stops: no waiting compression starts any more (its file stays plain), and the writer
+    /// does not wait for one that runs. The stop has little time, and `summary.json` comes last.
+    pub(crate) fn begin_close(&mut self) {
         self.queue.stop();
+        self.hooks.open_wait = Duration::ZERO;
     }
 
     /// Queues background compression of files from earlier days (found on open).

@@ -4,19 +4,20 @@ use std::time::Duration;
 
 /// How long `close` waits for the compression that runs now. The waiting ones are cancelled at
 /// once, so this covers one day file only. The service has `TimeoutStopSec=20`
-/// (`deploy/linkwatch.service`). Usual stop: at most this wait, so half of the 20 s stays for the
-/// rest. Worst stop (review 0497 r3 f1): a writer step that waits [`OPEN_COMPRESS_WAIT`] holds the
-/// close for 10 s per day file under gzip (one gzip runs at a time, so mostly one file), so a stop
-/// can take 20 s or more and systemd can kill the process in this wait. No written line is lost then: `finish` flushes and fsyncs before this wait, and the next
-/// open removes the `.gz.tmp` of the killed compression. The records of the file that the writer
-/// could not open are counted lost (`DroppedRecords`, or the close log line when the events file
-/// is the one that waits).
+/// (`deploy/linkwatch.service`): at most this wait, so half of the 20 s stays for the rest. The
+/// data and `summary.json` are on the disk before this wait. The writer does not wait for a day
+/// file under gzip in a stop (task 0598, `Writer::begin_close`): the records of that file are
+/// counted lost, in `summary.json` and in the close log line. Worst stop: the stop comes while a
+/// writer step already waits [`OPEN_COMPRESS_WAIT`], so `summary.json` comes up to 10 s later. If
+/// systemd kills the process in this wait, no written line is lost, and the next open removes the
+/// `.gz.tmp` of the killed compression.
 pub(crate) const CLOSE_COMPRESS_WAIT: Duration = Duration::from_secs(10);
 /// How long the writer waits, before it opens a day file, for a compression that runs on that
 /// file (review 0497 r2 f1). The longest day file (~120 MB plain, `GZ_RATIO_EST`) gzips in some
 /// seconds on a small host, and the record queue (4096 by default, some records per second) holds
 /// far more than this. After it, the records of that file are counted lost and the open is
-/// tried again (the backoff of a failed open), so the writer never blocks longer than this.
+/// tried again (the backoff of a failed open), so the writer never blocks longer than this. A
+/// stop does not wait at all.
 pub(crate) const OPEN_COMPRESS_WAIT: Duration = Duration::from_secs(10);
 /// The poll step of that wait: short against the wait, long enough to cost no CPU.
 pub(crate) const CLAIM_POLL: Duration = Duration::from_millis(20);
