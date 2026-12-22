@@ -22,7 +22,7 @@ Session and run
 - [x] The class of a path reads the ISP hop of that path, not the process-wide `isp_hop` (`crates/lw-run/src/public_addr_task.rs:56`). A test: wlo1 behind CGNAT and eth0 with a global hop give `cgnat` for wlo1 (0536 f1). Before task 0600.
 - [x] A flapping path asks the STUN server at most 12 times per hour (0536 f3).
 - [x] Push dedup `Told` reads its file when the session directory is set, not only at the start (`crates/lw-run/src/observer.rs:13`) (0537). Already true on master: `open_store` sets the live session (`session_run.rs:246`) before `spawn_tasks` (`:92`), and each session starts its own host task.
-- [ ] `push_of` does not parse free note text (`crates/lw-run/src/host_push.rs:129-138`): one typed form, or one constructor and parser pair in `lw-sense` (0537).
+- [x] `push_of` does not parse free note text (`crates/lw-run/src/host_push.rs:129-138`): one typed form, or one constructor and parser pair in `lw-sense` (0537).
 - [x] `alert_test::scrub` does not replace every `/` when the URL path is `/` (`crates/lw-run/src/alert_test.rs`) (0537).
 - [ ] A mark that the store queue refuses gives a warning in the journal and an error to the sender; a mark that waits for its trigger survives a restart of the mark task, or the event list says that it is lost (0482, from 0428 r1 f7).
 - [ ] `dhcp_server_changed` and the lease reader use one source: `link::dhcp_server` (`crates/lw-run/src/background.rs:52`) reads networkd only (0437 item 10).
