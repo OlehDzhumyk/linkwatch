@@ -16,7 +16,7 @@ use chrono::{DateTime, Duration, Utc};
 /// The not-measured times of one path, tick by tick.
 #[derive(Default)]
 pub(super) struct NotMeasured {
-    /// Start of the first measured tick.
+    /// The earliest start of a measured tick. After a clock step back this need not be the first one.
     first: Option<DateTime<Utc>>,
     /// End of the last measured tick; after a clock step back, not later than the last tick.
     end: Option<DateTime<Utc>>,
@@ -34,7 +34,7 @@ impl NotMeasured {
     }
 
     fn measured(&mut self, ts: DateTime<Utc>, tick: Duration) {
-        self.first.get_or_insert(ts);
+        self.first = Some(self.first.map_or(ts, |first| first.min(ts)));
         if let Some(end) = self.end {
             self.add((end, ts), tick);
         }

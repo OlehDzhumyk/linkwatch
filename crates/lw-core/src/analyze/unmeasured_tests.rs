@@ -41,7 +41,7 @@ fn up_for(n: &mut NotMeasured, from_ms: i64, to_ms: i64) {
 /// Each row: the ticks of a session from 0 to 100 s, and its not-measured times in ms.
 #[test]
 fn the_time_outside_the_measured_ticks_is_not_measured() {
-    let rows: [Row; 12] = [
+    let rows: [Row; 15] = [
         ("all measured", up(0, 100), &[]),
         ("no sample for 10 s", [up(0, 40), up(50, 100)].concat(), &[(40_000, 50_000)]),
         ("ticks without a measurement", [up(0, 40), out(40, 50), up(50, 100)].concat(), &[(40_000, 50_000)]),
@@ -55,6 +55,10 @@ fn the_time_outside_the_measured_ticks_is_not_measured() {
         ("a step back, all measured", [up(0, 60), up(30, 100)].concat(), &[]),
         ("a step back, then a hole", [up(0, 60), up(30, 40), up(50, 100)].concat(), &[(40_000, 50_000)]),
         ("a step back into ticks without a link", [up(0, 60), out(30, 50), up(50, 100)].concat(), &[(30_000, 50_000)]),
+        // The clock was ahead at the start, and the step goes to before the first tick (review r1 f1).
+        ("a step back to before the first tick", [up(60, 65), up(0, 100)].concat(), &[]),
+        ("the same, then a hole", [up(60, 65), up(0, 40), up(50, 100)].concat(), &[(40_000, 50_000)]),
+        ("the same, then no link", [up(60, 65), out(10, 20), up(20, 100)].concat(), &[(0, 20_000)]),
     ];
     for (case, ticks, want) in rows {
         let want: Vec<Span> = want.iter().map(|&(from, to)| (at(from), at(to))).collect();
