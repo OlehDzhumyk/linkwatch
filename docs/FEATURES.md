@@ -199,7 +199,7 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 | at home | ends 90 days after the last day of use | yes |
 | not home, another router, not known | the end stays | no, only on the measuring computer |
 
-**Home mode in the web UI:** a mark in the top bar ("Home", "Not home", "Router changed", or "Home · open to all" on every page while everyone has full access) opens the card.
+**Home mode in the web UI:** a mark in the top bar ("Home", "Not home", "Router changed", or "Home · open to all" on every page while everyone has full access; a narrow page on the measuring computer shows the state in its place when the computer is not at home) opens the card.
 
 | In the web UI | Browser on the measuring computer | Other device with full access | Device without a sign-in ("everyone") | View only |
 |---|---|---|---|---|

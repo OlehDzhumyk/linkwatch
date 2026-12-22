@@ -1527,7 +1527,7 @@ export const EN = {
   "home.close": "Close",
   "home.choice": "Who has full access at home",
   "home.only": "Only devices that you let in",
-  "home.everyone": "Full access for everyone on this network",
+  "home.everyone": "Full access for everyone on the home network",
   "home.all_hint": "No codes. For a network where only you are, or when you do not mind who controls linkwatch there.",
   "home.all_q": "Give full access to everyone on your home network?",
   "home.all_warn": "Every device on your home network can then see everything and control the measurement. That is also a guest, a TV or a camera, and a device whose access you revoked. A proxy or a VPN box there can give the same access to its users outside.",

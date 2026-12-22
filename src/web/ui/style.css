@@ -971,7 +971,7 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 @media (max-width: 767px) {
   /* With the longest verdict the bar needs up to 689 px (measured, Ukrainian, the router changed). */
   .home-also { display: none; }
-  /* "Open to all" is not true while the computer is not at home: the state takes its place. */
+  /* On the measuring computer "open to all" is not true while it is not at home: the state takes its place. */
   #home-badge-text:has(+ :not(:empty)) { display: none; }
   #home-badge-short:not(:empty) { display: inline; }
 }

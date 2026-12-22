@@ -321,7 +321,7 @@ Here the home rule gives access. So the rule is stricter than H1-H8, and each un
 - The browser on the host still needs its link: other local users have the same address.
 
 **The UI shows it.** While the choice is on, the badge of every page says "Home · open to all", also on a
-device without a key. The card has "Turn off". It does not say since when: the record has no day of the choice. The access page says that a revoked device
+device without a key. One exception: a narrow page on the host while the host is not at home (see "As built in 0572" below). The card has "Turn off". It does not say since when: the record has no day of the choice. The access page says that a revoked device
 still gets in on this network. `web home` and `linkwatch check` say it too.
 
 **Set up.** The host page shows the networks that the service sees now. The confirmation sends back a
@@ -374,11 +374,13 @@ As built in 0572. The state table of the UI (state × choice × `via`) and its h
   409 the page shows the state of now and sends nothing again.
 - **A new router also asks once more**: the button opens the question with the old and the new MAC.
 - **"Home · open to all" is there in each state.** When the state is not `home`, the mark has the warning colour and a page of 768 px or more also shows the state.
-  A narrower page has no place for both: it shows the state in place of "open to all", because a sign-in is needed there then. The card says that the choice is on.
+  A narrower page has no place for both. On the host it shows the state in place of "open to all", because nobody gets in without a sign-in then;
+  the card says that the choice is on. Each other device keeps "Home · open to all": its state is that of its own request. A phone through a VPN is
+  `away` while the home network is open to all. The host keeps it too when its state is old (below).
   On the host the card and the access page then say that nobody gets in without a sign-in now.
 - **An old state.** After 16 s without a good answer of `/api/home` the mark loses its colour, and the card says that the state can be old. While
   home mode is off there is no mark, so only the card says it.
-- **A double click** cannot confirm a question: for 500 ms after the buttons change, a mouse or touch click in the dialog does nothing.
+- **A double click** cannot confirm a question: for 500 ms after the buttons change, a mouse or touch click in the dialog does nothing. The time of the click counts, not the time when a busy page handles it.
 - **The wait without a key**: at the first 401 the page stays, shows a line with "Sign in now" and asks `/api/home` every 2 s. After 30 s of 401 it
   opens the sign-in page. No answer, a 429 or a 5xx is no 401: it asks on. When this browser saw that the choice is off, it does not wait.
 
@@ -449,7 +451,7 @@ As built in 0572. The state table of the UI (state × choice × `via`) and its h
    | offer | Is this your home network? | Це ваша домашня мережа? |
    | offer text | At home linkwatch does not ask again for devices that you already let in. | Удома linkwatch не перепитуватиме пристрої, які ви вже впустили. |
    | confirm | Make this network your home? New devices still ask once. | Зробити цю мережу домашньою? Нові пристрої все одно просять доступ один раз. |
-   | everyone | Full access for everyone on this network | Повний доступ усім у цій мережі |
+   | everyone | Full access for everyone on the home network | Повний доступ усім у домашній мережі |
    | everyone hint | No codes. For a network where only you are, or when you do not mind who controls linkwatch there. | Коди не потрібні. Для мережі, де тільки ви, або коли вам байдуже, хто в ній керує linkwatch. |
    | everyone off | Only devices that you let in | Лише пристрої, які ви впустили |
    | everyone badge | Home · open to all | Удома · доступ усім |

@@ -18,7 +18,7 @@ The mockup is approved. The choice "everyone" is not in the mockup (owner 2026-1
 - [x] The confirmation shows the network that is saved. A Wi-Fi without a password has a reason and no button.
 - [x] The badge is in the top bar and opens the card. `unknown` has no badge. The three ways out of the mode look as in the mockup.
 - [x] "Turn off" is one press on each full-access browser. "Turn on" and the new router are only on the host.
-- [x] On the host the card has the choice "Only devices that you let in" (default) or "Full access for everyone on this network", with the hint of §8. It is not part of the set-up question, and "on" asks once.
+- [x] On the host the card has the choice "Only devices that you let in" (default) or "Full access for everyone on the home network", with the hint of §8. It is not part of the set-up question, and "on" asks once.
 - [x] While it is on, the badge of every page says "Home · open to all", the card has "Turn off" for each full-access browser, also without a key, and the access page has the text on revoked devices.
 - [x] When access without a key stops, an open page tries again for 30 s before it shows the sign-in page: a short Wi-Fi fault on the host also stops it.
 - [x] A browser without a key sees no list of keys or waiting devices.

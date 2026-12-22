@@ -17,7 +17,7 @@ export interface Mark {
   readonly text: string;
   /** What also counts now; only wide pages show it. A screen reader always reads it. */
   readonly also?: string;
-  /** In place of `text` on a narrow page: "open to all" alone would say more access than there is. */
+  /** In place of `text` on a narrow page, with the words of `also`. */
   readonly short?: string;
 }
 
@@ -29,12 +29,16 @@ const STATE: Readonly<Record<HomeState, readonly [Mark["tone"], MsgKey]>> = {
   unknown: ["neutral", "home.pill_unknown"],
 };
 
-/** The mark of the top bar; null: none. While everyone has full access, each page says so in each state. */
+/** The mark of the top bar; null: none. While everyone has full access, each page says so in each state. Only
+ * the state of the host says that nobody gets in now, and only while it is not old. Another device has the
+ * state of its own request: through a VPN it is not at home, but the home network is open to all. */
 export function badgeOf(home: HomeResponse | null): Mark | null {
   if (!home) return null;
   const [tone, key] = STATE[home.state];
+  if (home.everyone && home.state === "home") return { tone: "info", text: t("home.badge_all") };
   if (home.everyone) {
-    return home.state === "home" ? { tone: "info", text: t("home.badge_all") } : { tone: "warn", text: t("home.badge_all"), also: t(key), short: t(home.state === "unknown" ? "home.badge_unknown" : key) };
+    const also = t(home.state === "unknown" ? "home.badge_unknown" : key);
+    return { tone: "warn", text: t("home.badge_all"), also, ...(home.via === "host" && !isOld() && { short: also }) };
   }
   return home.state === "off" || home.state === "unknown" ? null : { tone, text: t(key) };
 }

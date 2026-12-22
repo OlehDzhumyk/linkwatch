@@ -215,8 +215,8 @@ async function poll(mine: number): Promise<void> {
     // First the keys: they say whether this is the host.
     takeKeys(keys);
     takeWaiting(devices, before);
-    // The key of this browser ended, and it is still in without one.
-    if (!keys.ok && keys.status === 403) void loadHome();
+    // The key of this browser ended: it is still in without one (403), or the page reads what it may do now.
+    if (!keys.ok && (keys.status === 403 || keys.status === 401)) void loadHome();
   } else listError = () => t("acc.err_net");
   renderAccess();
   timer = setTimeout(() => void poll(mine), POLL_MS);

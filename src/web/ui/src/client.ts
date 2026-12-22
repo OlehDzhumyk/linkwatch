@@ -206,9 +206,9 @@ async function postJSON<T extends object>(
   return r.ok && isObject(r.body) && key in r.body ? { ok: true, data: r.body as T } : failed(r);
 }
 
-/** GET a JSON array, with the status when it fails. */
+/** GET a JSON array, with the status when it fails. As that of `fetchHome`, its 401 does not open the sign-in page. */
 async function getList<T>(url: string): Promise<PostResult<T[]>> {
-  const r = await request(url, TIMEOUT_MS);
+  const r = await request(url, TIMEOUT_MS, {}, () => {});
   return r.ok && Array.isArray(r.body) ? { ok: true, data: r.body as T[] } : failed(r);
 }
 

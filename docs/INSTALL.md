@@ -471,8 +471,8 @@ address. What home mode cannot see: [LIMITS](LIMITS.md).
 This choice is off until you turn it on. With it, **each device on your home network has full access without a sign-in**: it
 reads all data and controls the measurement. Use it only when you trust each device there.
 
-**In the web UI** on the measuring computer: turn home mode on, open its card, select "Full access for everyone on this network" and press
-"Yes, open to all". While it is on, the top bar of every page says "Home · open to all", and each device with full access can turn it off there.
+**In the web UI** on the measuring computer: turn home mode on, open its card, select "Full access for everyone on the home network" and press
+"Yes, open to all". While it is on, the top bar of every page says "Home · open to all" (a narrow page on the measuring computer says "Not home", "Router changed" or "Home: not known" while this is so), and each device with full access can turn it off there.
 
 **With commands:**
 

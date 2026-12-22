@@ -45,6 +45,10 @@
 // | 21 | A double click on a button that opens a question | the second click does nothing: not "Yes", and the question stays |
 // | 22 | `view = "open"`: the key of this browser ends | the page stays, as an open reader |
 // | 23 | `/api/home` gives 429 | no answer: the badge and the wait line stay |
+// | 24 | A narrow page while the choice is on | the state takes the place of "open to all" only on the host and while it is not old: the state of another device is that of its own request (a VPN), and the home network can be open |
+// | 25 | The clock of the computer goes back after a question opened | a new click counts |
+// | 26 | The access page sees the 401 before the poll of home mode | as 22 |
+// | 27 | `/api/home` gives 403 in the wait of case 8 | the wait ends: this service has no home mode now |
 
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -102,6 +106,7 @@ class Service {
     switch (p) {
       case "/api/home": return body ? this.post(body) : [200, this.home()];
       case "/api/control": return [200, { enabled: this.via !== "view", access: this.via === "view" ? "view" : "owner", known_points: [] }];
+      case "/api/credentials/revoke": return [200, { revoked: 0, everyone_stays: false }];
       case "/api/pair": case "/api/credentials": return this.via === "everyone" ? [403, { error: "no" }] : [200, []];
       default: throw new Error("unexpected request " + p);
     }
@@ -124,11 +129,14 @@ const flush = async () => { for (let i = 0; i < 60; i++) await Promise.resolve()
 class Browser {
   static dir = "";
   static n = 0;
+  static start = Date.UTC(2026, 11, 22, 12);
   constructor(root) {
     this.root = root;
-    this.now = Date.UTC(2026, 11, 22, 12);
+    this.now = Browser.start;
     this.timers = [];
     this.left = [];
+    /** How far the clock of the computer was set; the time since the page opened does not follow it. */
+    this.clockSet = 0;
     this.el = (id) => document.getElementById(id);
   }
   async open(service, { tab = "now", lang = "en" } = {}) {
@@ -139,7 +147,8 @@ class Browser {
     globalThis.location = { pathname: "/", hash: "#" + tab, search: "", replace: (u) => this.left.push(u) };
     globalThis.setTimeout = (f, ms = 0) => { this.timers.push({ f, at: this.now + ms, id: ++Browser.n }); return Browser.n; };
     globalThis.clearTimeout = (id) => { this.timers = this.timers.filter((x) => x.id !== id); };
-    Date.now = () => this.now;
+    Date.now = () => this.now + this.clockSet;
+    performance.now = () => this.now - Browser.start;
     this.service = service;
     globalThis.fetch = (u, i) => service.fetch(u, i);
     const dir = path.join(Browser.dir, String(++Browser.n));
@@ -193,11 +202,13 @@ class Browser {
     await flush();
     return done;
   }
-  /** The click number `n` of a mouse at one place. The dialog sees it before its button does. */
-  async mouse(id, n) {
+  /** The click number `n` of a mouse at one place. The dialog sees it before its button does. `late`: the
+   * page was busy, so it handles the click that many seconds after the person made it. */
+  async mouse(id, n, late = 0) {
     let stopped = false;
-    const ev = { type: "click", detail: n, target: this.el(id), preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() { stopped = true; } };
-    if (this.el("home-dialog").open) for (const f of this.el("home-dialog").listeners.click) if (!stopped) f(ev);
+    const ev = { type: "click", detail: n, timeStamp: performance.now() - late * 1000, target: this.el(id), preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() { stopped = true; } };
+    const dialog = ["home-dialog", "acc-all-dialog"].map(this.el).find((d) => d.open);
+    if (dialog) for (const f of dialog.listeners.click) if (!stopped) f(ev);
     if (!stopped && id !== "home-dialog") for (const f of this.el(id).listeners.click) f(ev);
     await flush();
   }
@@ -257,9 +268,9 @@ const CELLS = [
   ["unknown", false, "host", "", "", true, "off devices [only]", "Cable: The hardware address (MAC) of the router is not known now."],
   ["unknown", false, "full", "", "", true, "off devices", "does not know now"],
   ["unknown", false, "view", "", "", false, null, ""],
-  ["unknown", true, "host", ALL + " / Not known now", "", true, "off devices all-off [everyone]", "does not know now if this computer is at home. Until it knows, no device"],
-  ["unknown", true, "full", ALL + " / Not known now", "", true, "off devices all-off", "without a sign-in"],
-  ["unknown", true, "view", ALL + " / Not known now", "", false, "", "without a sign-in"],
+  ["unknown", true, "host", ALL + " / Home: not known", "", true, "off devices all-off [everyone]", "does not know now if this computer is at home. Until it knows, no device"],
+  ["unknown", true, "full", ALL + " / Home: not known", "", true, "off devices all-off", "without a sign-in"],
+  ["unknown", true, "view", ALL + " / Home: not known", "", false, "", "without a sign-in"],
 ];
 
 async function cells(root, ok) {
@@ -269,9 +280,10 @@ async function cells(root, ok) {
     ok(b.badge() === badge, `${cell}: the badge is "${b.badge()}", want "${badge}"`);
     ok(b.text("home-now-title") === offer, `${cell}: the offer is "${b.text("home-now-title")}", want "${offer}"`);
     ok(!b.el("menu-home-link").hidden === menu, `${cell}: the menu entry`);
-    // On a narrow page this text takes the place of "open to all" (style.css), which is not true then.
-    const short = everyone ? { away: "Not home", router_changed: "Router changed", unknown: "Home: not known" }[state] ?? "" : "";
+    // Case 24: on a narrow page this text takes the place of "open to all" (style.css).
+    const short = everyone && via === "host" ? { away: "Not home", router_changed: "Router changed", unknown: "Home: not known" }[state] ?? "" : "";
     ok(b.el("home-badge-short").textContent === short, `${cell}: the narrow badge is "${b.el("home-badge-short").textContent}", want "${short}"`);
+    ok(b.el("home-badge").getAttribute("aria-label")?.includes(short) ?? !short, `${cell}: a screen reader reads the words of the narrow badge`);
     const opened = await b.openCard();
     ok(opened === (card !== null), `${cell}: the card opens: ${opened}`);
     if (card === null) continue;
@@ -496,6 +508,15 @@ async function oldState(root, ok) {
   await b.wait(17);
   ok(pill() === "pill neutral", "20: also while a request hangs");
 
+  // Case 24: this computer can be at home again since the last answer.
+  b = await new Browser(root).open(new Service("away", "host", true));
+  b.service.answers["/api/home"] = 500;
+  const short = () => b.el("home-badge-short").textContent;
+  await b.wait(12);
+  ok(short() === "Not home", "24: the narrow badge says the state of now");
+  await b.wait(5);
+  ok(short() === "" && b.badge() === ALL + " / Not home", `24: an old state does not hide "open to all" on a narrow page, got "${short()}"`);
+
   b = await new Browser(root).open(new Service("home", "host"));
   await b.wait(60);
   ok(b.service.count("/api/home") > 10 && !b.isOld(), "20: home mode answers all the time");
@@ -523,6 +544,34 @@ async function doubleClicks(root, ok) {
     await b.mouse("home-off", 2);
     ok(b.service.posts().length === 1 && b.badge() === "Home", "21: a double click on Yes does not turn it off again");
   }
+
+  const ask = async () => {
+    const b = await new Browser(root).open(new Service("off", "host"));
+    await b.wait(1);
+    await b.mouse("home-now-yes", 1);
+    return b;
+  };
+  let b = await ask();
+  await b.wait(0.9);
+  await b.mouse("home-ask-yes", 2, 0.7);
+  ok(!b.service.posts().length, "21: the second click comes 0.2 s after the first, but the page handles it after 0.9 s: " + b.service.posts());
+  await b.mouse("home-ask-yes", 1);
+  ok(b.service.posts().length === 1, "21: after a late click a new one counts");
+  b = await ask();
+  b.clockSet = -3_600_000;
+  await b.wait(1);
+  await b.mouse("home-ask-yes", 1);
+  ok(b.service.posts().length === 1, "25: the clock went back one hour: a new click counts");
+
+  b = await new Browser(root).open(new Service("home", "host"), { tab: "access" });
+  await b.wait(1);
+  await b.mouse("acc-all", 1);
+  await b.wait(0.3);
+  await b.mouse("acc-all-yes", 2);
+  ok(!b.service.posts().length && b.el("acc-all-dialog").open, "21: a double click on Revoke all revokes nothing: " + b.service.posts());
+  await b.wait(0.3);
+  await b.mouse("acc-all-yes", 1);
+  ok(b.service.posts().join() === '{"all":true}', "21: Revoke all: a new click counts");
 }
 
 /** The start of the page (`main.ts`) is not run here: its text must have each step, once and in order. */
@@ -579,6 +628,13 @@ async function stops(root, ok) {
   ok(b.seen("keyless-wait") && !b.back, "23: 429 is no access: the line stays");
 
   b = await new Browser(root).open(keyless());
+  b.service.access = false;
+  await b.wait(6);
+  Object.assign(b.service, { access: true, answers: { "/api/home": 403 } });
+  await b.wait(3);
+  ok(!b.seen("keyless-wait") && b.back === 1 && !b.left.length, "27: 403 ends the wait and the page goes on, got " + b.back);
+
+  b = await new Browser(root).open(keyless());
   await b.openCard();
   // The service gives this answer; the next request has no access.
   const post = b.service.post.bind(b.service);
@@ -607,6 +663,13 @@ async function stops(root, ok) {
     b.service.access = false;
     await b.wait(6);
     ok(b.left.length === 1, `13: a browser with a key (${via}) goes to the sign-in page at once`);
+    if (via === "view") continue;
+    for (const openView of [true, false]) {
+      b = await new Browser(root).open(new Service("home", via), { tab: "access" });
+      Object.assign(b.service, { access: false, openView });
+      await b.wait(4);
+      ok(b.left.length === (openView ? 0 : 1) && (!openView || b.state.tab === "now"), `26: the access page, the key (${via}) ends, ${openView ? "open view: Now, as a reader" : "the sign-in page at once"}, got ${b.state.tab} ${b.left}`);
+    }
   }
 }
 
@@ -655,7 +718,7 @@ async function languages(root, ok) {
 
 export async function runHomeTests(root, fail) {
   const keep = { fetch: globalThis.fetch, location: globalThis.location, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
-  const now = Date.now;
+  const now = Date.now, monotonic = performance.now;
   Browser.dir = mkdtempSync(path.join(os.tmpdir(), "linkwatch-ui-"));
   writeFileSync(path.join(Browser.dir, "package.json"), '{"type":"module"}');
   try {
@@ -668,6 +731,7 @@ export async function runHomeTests(root, fail) {
     }
   } finally {
     Date.now = now;
+    performance.now = monotonic;
     Object.assign(globalThis, keep);
     rmSync(Browser.dir, { recursive: true, force: true });
   }
