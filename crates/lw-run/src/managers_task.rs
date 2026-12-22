@@ -14,15 +14,21 @@
 //! | connected | owner | allowed | the codes of each monitored interface |
 //! | connection ended | - | - | `gap`, then as "no connection" |
 //!
+//! `permission` is about the source, not about its signals: the check is a `Peer.Ping`, and a bus
+//! policy can refuse it and still give the signals and the name lookup (`Properties.Get`), as the one
+//! of NetworkManager does. So a source with this mark is read like each other one.
+//!
 //! A device signal whose name lookup fails (timeout, `AccessDenied`) is lost: it is counted with
 //! the events over the rate bound, and each window and the stop request write that count as one
-//! `gap` (lost > 0 only). Nothing is lost without a mark.
+//! `gap` (lost > 0 only). The interface of such a signal is not known, so the count can include
+//! signals of interfaces that are no path of the run.
 //!
 //! The lookup is a bus call of up to 2 s, and the reader waits for it. So a signal of a device whose
-//! name is not kept makes no call, and counts as lost, when the bus policy refuses the source
-//! (`not_seen` `permission`), when the source is at its rate bound, or after `FAILED_LOOKUPS` failed
-//! calls in a row in one window. A kept name is used only while it is the name of the same interface
-//! (`Name::holds`), so a renamed interface gets its new name.
+//! name is not kept makes no call, and counts as lost, when the source is at its rate bound, after
+//! `FAILED_LOOKUPS` failed calls in a row in one window, or when the calls of the window took
+//! `LOOKUP_TIME`. A kept name is used only while it is the name of the same interface
+//! (`Name::holds`), so a renamed interface gets its new name. The answer "no name" is kept for
+//! `NAME_UNSURE`: until then a signal of this device gives no event and no `gap`, as at the lookup.
 //!
 //! An owner change of a source name gives `service_up` or `service_down` and forgets the device
 //! names of that source (NetworkManager numbers its devices again after a restart). A signal about
@@ -47,9 +53,18 @@ mod limits {
     /// lookup can take 2 s: this is at most 10 s of waits in 10 minutes, and a source that is slow
     /// for a moment (its start) gets some tries.
     pub(super) const FAILED_LOOKUPS: u32 = 5;
-    /// The age of a kept name whose interface the kernel does not know (removed, or the source
-    /// still gives the name from before a rename): then the source is asked again.
+    /// The time that the lookups of one source, also the ones that work, can hold the reader in one
+    /// window (the last one can end up to 2 s later). A normal answer takes some ms; this is 3 % of
+    /// the window, and more than `FAILED_LOOKUPS` calls that hang.
+    pub(super) const LOOKUP_TIME: Duration = Duration::from_secs(20);
+    /// The age of an answer that can change soon: no name, or a name whose interface the kernel does
+    /// not know (removed, or the source still gives the name from before a rename). Then the source
+    /// is asked again.
     pub(super) const NAME_UNSURE: Duration = Duration::from_secs(10);
+    /// The age of each other kept name. During a swap of two names a source can give the old name,
+    /// which the kernel knows as the other interface: this ends such an error. One call for each
+    /// device in 10 minutes.
+    pub(super) const NAME_AGE: Duration = Duration::from_secs(600);
     /// Device names kept; more are forgotten at once (NetworkManager gives each new device a new
     /// path, also a re-plugged one).
     pub(super) const NAMES: usize = 256;
@@ -135,35 +150,37 @@ async fn read_until_stop<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
 /// What the reader keeps between signals and connections.
 #[derive(Default)]
 struct State {
-    /// The sources that gave `not_seen` and were not read since, with the last reason.
-    not_seen: HashMap<ManagerSource, ManagerNotSeen>,
+    /// The sources that gave `not_seen` and were not read since.
+    not_seen: HashSet<ManagerSource>,
     /// The last open failed (its `not_seen` lines were given).
     no_bus: bool,
-    /// The interface name of each device path. A path without a name is not kept: it can get one.
+    /// The answer of the source for each device path.
     names: HashMap<(ManagerSource, String), Name>,
     rate: HashMap<ManagerSource, Rate>,
 }
 
-/// The interface name that a source gave for a device path.
+/// The answer of a source for a device path.
 struct Name {
-    name: String,
+    /// None: the source has no name for it.
+    name: Option<String>,
     /// The kernel index of the interface with this name at the lookup.
     index: Option<u32>,
     at: tokio::time::Instant,
 }
 
 impl Name {
-    /// Whether the name is still the name of the interface of the lookup. After a rename the kernel
-    /// has no interface with the old name, or another one (a swap of two names).
+    /// Whether the answer is still true. After a rename the kernel has no interface with the old
+    /// name, or another one (a swap of two names). `index`: the interface with the name now.
     fn holds(&self, index: Option<u32>, now: tokio::time::Instant) -> bool {
-        self.index == index && (index.is_some() || now.duration_since(self.at) < limits::NAME_UNSURE)
+        let age = if index.is_some() { limits::NAME_AGE } else { limits::NAME_UNSURE };
+        self.index == index && now.duration_since(self.at) < age
     }
 }
 
 impl State {
     /// One `not_seen` for each streak of `source`.
     fn not_seen(&mut self, source: ManagerSource, why: ManagerNotSeen, emit: &mut impl FnMut(ManagerEvent)) {
-        if self.not_seen.insert(source, why).is_none() {
+        if self.not_seen.insert(source) {
             emit(ManagerEvent::not_seen(source, why));
         }
     }
@@ -191,9 +208,8 @@ impl State {
     /// Whether a name lookup of `source` can give an event that is stored, and does not hold the
     /// reader again and again.
     fn may_ask(&mut self, source: ManagerSource, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) -> bool {
-        let refused = self.not_seen.get(&source) == Some(&ManagerNotSeen::Permission);
         let rate = self.rate(source, now, emit);
-        !refused && rate.stored < limits::PER_WINDOW && rate.failed_lookups < limits::FAILED_LOOKUPS
+        rate.stored < limits::PER_WINDOW && rate.failed_lookups < limits::FAILED_LOOKUPS && rate.lookup_time < limits::LOOKUP_TIME
     }
 
     /// Counts one event of `source` that the task could not store (no device name). It
@@ -229,11 +245,13 @@ struct Rate {
     lost: u64,
     /// Name lookups that failed since the last one that worked.
     failed_lookups: u32,
+    /// The time that the reader waited for name lookups.
+    lookup_time: Duration,
 }
 
 impl Rate {
     fn new(now: tokio::time::Instant) -> Self {
-        Self { start: now, stored: 0, lost: 0, failed_lookups: 0 }
+        Self { start: now, stored: 0, lost: 0, failed_lookups: 0, lookup_time: Duration::ZERO }
     }
     /// Starts a new window when the old one ended; returns its lost count when it is not 0.
     fn roll(&mut self, now: tokio::time::Instant) -> Option<u64> {
@@ -315,7 +333,8 @@ async fn handle<B: Bus>(
     match sig {
         Signal::Owner { source, up } => {
             st.names.retain(|(s, _), _| *s != source);
-            st.rate(source, now, emit).failed_lookups = 0;
+            let rate = st.rate(source, now, emit);
+            (rate.failed_lookups, rate.lookup_time) = (0, Duration::ZERO);
             let change = if up { ManagerChange::ServiceUp } else { ManagerChange::ServiceDown };
             st.store(ManagerEvent::new(source, change), now, emit);
             match if up { bus.health(source).await } else { Err(ManagerNotSeen::NotRunning) } {
@@ -337,7 +356,7 @@ async fn handle<B: Bus>(
     }
 }
 
-/// The interface name of the device at `path`, from the names kept or from the source. Err: the
+/// The interface name of the device at `path`, from the answers kept or from the source. Err: the
 /// lookup failed or may not run (not kept, the next signal asks again); the caller counts the event
 /// as lost.
 async fn device_name<B: Bus>(
@@ -349,8 +368,8 @@ async fn device_name<B: Bus>(
     st: &mut State,
 ) -> Result<Option<String>, ()> {
     let key = (source, path);
-    if let Some(kept) = st.names.get(&key).filter(|n| n.holds(bus.index_of(&n.name), now)) {
-        return Ok(Some(kept.name.clone()));
+    if let Some(kept) = st.names.get(&key).filter(|n| n.holds(n.name.as_deref().and_then(|n| bus.index_of(n)), now)) {
+        return Ok(kept.name.clone());
     }
     st.names.remove(&key);
     if !st.may_ask(source, now, emit) {
@@ -358,15 +377,15 @@ async fn device_name<B: Bus>(
     }
     let answer = bus.device_name(source, &key.1).await;
     let rate = st.rate(source, now, emit);
+    rate.lookup_time += now.elapsed();
     match answer {
         Ok(name) => {
             rate.failed_lookups = 0;
             if st.names.len() >= limits::NAMES {
                 st.names.clear();
             }
-            if let Some(name) = &name {
-                st.names.insert(key, Name { name: name.clone(), index: bus.index_of(name), at: now });
-            }
+            let index = name.as_deref().and_then(|n| bus.index_of(n));
+            st.names.insert(key, Name { name: name.clone(), index, at: now });
             Ok(name)
         }
         Err(e) => {

@@ -15,7 +15,14 @@ enum Lookup {
     Works,
     /// No answer: an error after [`CALL`].
     Hangs,
+    /// The right answer, just before the time of the call ends.
+    Slow,
+    /// The bus policy refuses the call: an error at once.
+    Denied,
 }
+
+/// The time of a [`Lookup::Slow`].
+const SLOW: Duration = Duration::from_millis(1900);
 
 enum Step {
     /// A state change of the device with this index (its path has the index too).
@@ -77,9 +84,14 @@ impl Bus for &Host {
     }
     async fn device_name(&self, _: ManagerSource, path: &str) -> anyhow::Result<Option<String>> {
         self.lookups.set(self.lookups.get() + 1);
-        if self.lookup.get() == Lookup::Hangs {
-            tokio::time::advance(CALL).await;
-            anyhow::bail!("no answer");
+        match self.lookup.get() {
+            Lookup::Works => {}
+            Lookup::Slow => tokio::time::advance(SLOW).await,
+            Lookup::Denied => anyhow::bail!("AccessDenied"),
+            Lookup::Hangs => {
+                tokio::time::advance(CALL).await;
+                anyhow::bail!("no answer");
+            }
         }
         let index: u32 = path.rsplit('/').next().unwrap().parse().unwrap();
         Ok(self.source.borrow().get(&index).map(|n| n.to_string()))
@@ -128,7 +140,7 @@ async fn run_host(health: Result<(), ManagerNotSeen>, steps: Vec<Step>) -> Ran {
 async fn a_kept_name_follows_a_rename_and_a_new_interface() {
     use Step::*;
     let past = || Sleep(limits::NAME_UNSURE);
-    let rows: [(&str, Vec<Step>, &[&str], u32); 6] = [
+    let rows: [(&str, Vec<Step>, &[&str], u32); 8] = [
         ("no rename: one lookup, also after a long time", vec![Device(3), past(), Device(3)], &["wlo1", "wlo1"], 1),
         ("a rename", vec![Device(3), Rename(3, "wlan9"), Device(3), Device(3)], &["wlo1", "wlan9", "wlan9"], 2),
         (
@@ -143,7 +155,22 @@ async fn a_kept_name_follows_a_rename_and_a_new_interface() {
             &["wlo1", "wlo1", "wlan9"],
             3,
         ),
-        ("a device that has no name yet", vec![Device(5), Rename(5, "wlan9"), Device(5)], &["wlan9"], 2),
+        ("a device that has no name yet", vec![Device(5), Rename(5, "wlan9"), past(), Device(5)], &["wlan9"], 2),
+        ("no name, and the next signal at once: the answer is kept", vec![Device(5), Rename(5, "wlan9"), Device(5)], &[], 1),
+        (
+            "the kernel swapped two names before the source did: the wrong name ends",
+            vec![
+                KernelRename(3, "eth0"),
+                KernelRename(4, "wlo1"),
+                Device(3),
+                Rename(3, "eth0"),
+                Rename(4, "wlo1"),
+                Sleep(limits::NAME_AGE),
+                Device(3),
+            ],
+            &["wlo1", "eth0"],
+            2,
+        ),
         ("a new name that is no path of the run", vec![Device(3), Rename(3, "docker0"), Device(3)], &["wlo1"], 2),
     ];
     for (case, steps, ifaces, lookups) in rows {
@@ -153,15 +180,32 @@ async fn a_kept_name_follows_a_rename_and_a_new_interface() {
     }
 }
 
-/// Each signal here is of a device that is not known, and the source does not answer.
+/// The bus policy of NetworkManager refuses the `Peer.Ping` of the health check, and allows the lookup.
+#[tokio::test(start_paused = true)]
+async fn a_source_that_refuses_only_the_health_check_gives_its_events() {
+    let ran = run_host(Err(ManagerNotSeen::Permission), vec![Step::Device(3), Step::Device(3)]).await;
+    assert_eq!((ran.ifaces, ran.lookups, ran.lost), (vec!["wlo1".to_string(); 2], 1, 0));
+}
+
+/// Each signal here is of a device that is not known.
 #[tokio::test(start_paused = true)]
 async fn a_source_that_refuses_or_hangs_does_not_hold_the_reader() {
     let signals = || (100..300).map(Step::Device);
-    let refused = run_host(Err(ManagerNotSeen::Permission), signals().collect()).await;
-    assert_eq!((refused.lookups, refused.lost), (0, 200), "a refused source is not asked");
+    for (health, lookup) in [(Err(ManagerNotSeen::Permission), Lookup::Denied), (Ok(()), Lookup::Hangs)] {
+        let ran = run_host(health, std::iter::once(Step::Set(lookup)).chain(signals()).collect()).await;
+        assert_eq!((ran.lookups, ran.lost), (limits::FAILED_LOOKUPS, 200), "not a call for each signal; each lost one is counted");
+    }
+}
 
-    let hangs = run_host(Ok(()), std::iter::once(Step::Set(Lookup::Hangs)).chain(signals()).collect()).await;
-    assert_eq!((hangs.lookups, hangs.lost), (limits::FAILED_LOOKUPS, 200), "not a call for each signal; each lost one is counted");
+/// A lookup that works holds the reader too, so its answers have a bound.
+#[tokio::test(start_paused = true)]
+async fn answers_without_a_name_and_slow_answers_do_not_hold_the_reader() {
+    let nameless = run_host(Ok(()), (0..200).map(|_| Step::Device(5)).collect()).await;
+    assert_eq!((nameless.lookups, nameless.lost), (1, 0), "one call for 200 signals of a device without a name");
+
+    let slow = run_host(Ok(()), std::iter::once(Step::Set(Lookup::Slow)).chain((100..300).map(Step::Device)).collect()).await;
+    let calls = limits::LOOKUP_TIME.as_millis().div_ceil(SLOW.as_millis()) as u32;
+    assert_eq!((slow.lookups, slow.lost), (calls, 200 - u64::from(calls)), "slow answers for 200 devices");
 }
 
 #[tokio::test(start_paused = true)]
