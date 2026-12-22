@@ -17,7 +17,7 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 
 - [ ] Event `dns_answer` with the fields and the bound of section 3.4. The addresses are only in the salted hash.
 - [ ] Event `dns_test` for the tests `reserved_name` and `no_server`. The answer classes are those of section 3.4.
-- [ ] The tests run only as decision D2 says. `[dns_tests] enabled = false` stops both and gives `reader_state` `off`. The key is not in `[targets]`.
+- [ ] The tests run only as decision D2 says (owner 2026-12-22: both on by default, after one day of test N on the lab host). `[dns_tests] enabled = false` stops both and gives `reader_state` `off`. The key is not in `[targets]`.
 - [ ] No tick waits for a test. Both tests wait while a speed test runs.
 - [ ] A test that could not be sent gives `not_sent`, never `no_answer`.
 - [ ] Test `no_server` ran for one day on the lab host before it is on by default. The report has the result; the lab data stay out of the repository.

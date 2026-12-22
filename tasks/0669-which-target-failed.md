@@ -16,7 +16,7 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 ## Done when
 
 - [ ] `MultiResult.fails` (optional): one entry for each different cause, with the indexes of the targets, the error code and `refused` when it is there. For `net`, `tcp`, `net6` and `tcp6`.
-- [ ] `MultiResult.rtts` (optional) as decision D4 says. Without a decision this field is not built, and the task can merge.
+- [ ] `MultiResult.rtts` (optional) as decision D4 says. Owner 2026-12-22: always (D4 a).
 - [ ] `MultiResult.refused_tcp` (optional): the indexes of the TCP targets that refused. They stay `ok`.
 - [ ] `ok`, `of` and `rtt_ms` do not change. A changed target list starts a new session, as today: a test shows it.
 - [ ] Event `isp_hop_search`: `found`, `silent_private`, `silent_public`, `second_nat` (with the two RTT values), `no_answer`. No address. At most 1 per 10 min and only on a change.

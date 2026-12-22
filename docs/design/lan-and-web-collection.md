@@ -357,6 +357,8 @@ Later readers, one line: a rule reads A1 and A2 first, because they change "time
 
 ## 9. Part 5: decisions for the owner
 
+**Owner answer, 2026-12-22: the recommendation (a) of each row, D1 to D4.**
+
 | # | Question | Options | Recommendation and reason |
 |---|---|---|---|
 | D1 | How does the HTTP probe start? | a) off by default; the user's URL or `system`; b) on by default with a public server; c) no probe | **a.** No public server was found whose terms allow it. The signs of 4.2 work without it |

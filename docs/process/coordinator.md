@@ -37,7 +37,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
      after running the agent's proof command itself; without proof the finding goes to a fix.
    - A re-check after a fix is a fresh reviewer (new diff plus the old findings), never the same
      agent continued. One model does it: the one that found the must-fix finding.
-   - At most 2 review rounds per branch. A branch goes back only for a must-fix finding; a
+   - At most 3 review rounds per branch (owner 2026-12-22). A branch goes back only for a must-fix finding; a
      should-fix or nit finding goes to a follow-up task.
    - A large review report is a file, not text pasted by hand. This repository is public: run
      `ak privacy --staged` on the staged report, or keep the file under `.git/`.

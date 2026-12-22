@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Ping, TCP and DNS can work while web pages do not load. Only a real HTTP request shows it. No public server was found whose terms allow it, so the user names the server.
-Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-web-collection.md), row E6, section 4.3. **Do not start before the owner answers decision D1.**
+Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-web-collection.md), row E6, section 4.3. Owner 2026-12-22: D1 a, off by default; the user names the URL.
 
 ## Done when
 
