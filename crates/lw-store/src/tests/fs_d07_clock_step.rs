@@ -4,6 +4,7 @@
 //! the day of a record is a clock step: the writer closes it plain and goes on in today's file;
 //! the next open compresses it and does not continue it. fs_d07 (a 2 s step back) stays as it is.
 
+use super::sync_writer::SyncWriter;
 use super::*;
 use std::sync::atomic::AtomicUsize;
 
@@ -444,38 +445,21 @@ async fn fs_d07_a_step_of_one_day_forward_goes_to_the_next_day_file_and_loses_no
 
 /// Task 0598: the future day files that a step back closed plain are compressed in the same run,
 /// once the clock has stood on the earlier day for `STEP_SETTLE`, and not before.
-#[tokio::test]
-async fn fs_d07_a_future_day_file_is_compressed_during_the_run() {
-    let d = tempfile::tempdir().unwrap();
-    let dir = d.path().join("s");
-    let clock = TestClock::at(t(2026, 2, 1, 10, 0, 0));
-    let live = Live::new();
-    let mut feed = live.feed.subscribe();
-    let (done, mut finished) = mpsc::unbounded_channel();
-    let hk = Hooks { compress: reporting_compressor(done), ..hooks(clock.clone()) };
-    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
-    h.send(sample());
-    h.send(note("ahead"));
-    wait_note(&mut feed, "ahead").await;
-
-    clock.set(t(2026, 1, 2, 10, 0, 0)); // the clock was 30 days ahead and is right now
-    h.send(sample());
-    h.send(note("back"));
-    wait_note(&mut feed, "back").await;
-    clock.set(t(2026, 1, 2, 10, 50, 0));
-    h.send(note("50 minutes"));
-    wait_note(&mut feed, "50 minutes").await;
-    assert!(finished.try_recv().is_err(), "compressed before the clock stood for an hour");
-
-    clock.set(t(2026, 1, 2, 11, 1, 0));
-    assert_eq!(compressed(&mut finished, 2).await, day_files(&dir, "20260201"), "the future day files are not compressed");
-    h.send(note("later"));
-    let last = wait_note(&mut feed, "later").await;
-    h.close(serde_json::json!({})).await.unwrap();
-    for ahead in day_files(&dir, "20260201") {
+#[test]
+fn fs_d07_a_future_day_file_is_compressed_during_the_run() {
+    let mut s = SyncWriter::new(t(2026, 2, 1, 10, 0, 0));
+    s.batch(t(2026, 2, 1, 10, 0, 0), vec![sample(), note("ahead")]);
+    // The clock was 30 days ahead and is right now.
+    s.batch(t(2026, 1, 2, 10, 0, 0), vec![sample(), note("back")]);
+    assert_eq!(s.periodic(t(2026, 1, 2, 10, 59, 59)), 0, "compressed before the clock stood for an hour");
+    assert_eq!(s.periodic(t(2026, 1, 2, 11, 0, 0)), 2, "the future day files are not compressed");
+    assert_eq!(s.periodic(t(2026, 1, 2, 11, 0, 1)), 0, "compressed two times");
+    s.batch(t(2026, 1, 2, 11, 0, 2), vec![note("later")]);
+    s.w.finish(None).unwrap();
+    for ahead in day_files(&s.dir(), "20260201") {
         assert!(!ahead.exists() && compress::gz_path(&ahead).exists(), "{ahead:?} is not compressed");
     }
-    assert_eq!(all_seqs(&dir), (0..=last).collect::<Vec<_>>(), "a line was lost or doubled");
+    assert_eq!(all_seqs(&s.dir()), (0..=5).collect::<Vec<_>>(), "a line was lost or doubled");
 }
 
 /// Task 0598, hard case: while the future day file is under gzip, the clock steps back again, and

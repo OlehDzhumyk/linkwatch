@@ -1,7 +1,7 @@
 ---
 id: 0598
 title: "Collector and store: the open defects of the backlog triage (0595)"
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0539, 0593
@@ -35,14 +35,14 @@ D-Bus and drivers
 - [ ] The `rx_packets` rule (`crates/lw-sense/src/reset_watch.rs:106`) ignores a 32-bit counter wrap and is skipped after an ifindex `driver_reset`. The carrier rule needs no `WifiDisconnect` and no `LinkChange` down between the two polls (0220 part b, r1 f2). Before task 0600.
 
 Store
-- [ ] The user sees that recording stopped on a full disk: `disk_skipped` (`crates/lw-store/src/writer.rs:81,225,435,442`) goes to the log only. Use an existing event kind, for example `dropped_records`, with the length of the window. A new event kind needs an owner yes (arch review B f5).
-- [ ] A failed file counts only the lines that are lost, not all `unflushed` lines (`writer.rs:328-338`) (arch review B f10).
-- [ ] A future-day file that `end_clock_step` closed plain is compressed during the run (`crates/lw-store/src/writer/clock_step.rs`, `compress_settled` checks `is_step(l.day, today)` one way only) (0537, neon C f2).
-- [ ] The evidence bundle keeps the codes of a `manager` event: an arm in `crates/lw-store/src/evidence/redact.rs` (now the line keeps only its kind); no name, path or address (0534 f4).
-- [ ] The bundle copies `error` of `pmtu` and `path_trace` only from a fixed list of codes; other text becomes `other` (`redact.rs:244,281`) (0535 f6).
-- [ ] The salt temp file opens with `create_new` (`crates/lw-store/src/addr_salt.rs`) (0536 f5).
-- [ ] `remove_temp_files` keeps the temp file on any claim error, not only on a held claim (`crates/lw-store/src/recover.rs:244-247`) (0297).
-- [ ] The doc of `crates/lw-store/src/retention/protect.rs:27-30` says that `open_append` continues the file in the same run (0535 f5).
+- [x] The user sees that recording stopped on a full disk: `disk_skipped` (`crates/lw-store/src/writer.rs:81,225,435,442`) goes to the log only. Use an existing event kind, for example `dropped_records`, with the length of the window. A new event kind needs an owner yes (arch review B f5).
+- [x] A failed file counts only the lines that are lost, not all `unflushed` lines (`writer.rs:328-338`) (arch review B f10).
+- [x] A future-day file that `end_clock_step` closed plain is compressed during the run (`crates/lw-store/src/writer/clock_step.rs`, `compress_settled` checks `is_step(l.day, today)` one way only) (0537, neon C f2).
+- [x] The evidence bundle keeps the codes of a `manager` event: an arm in `crates/lw-store/src/evidence/redact.rs` (now the line keeps only its kind); no name, path or address (0534 f4).
+- [x] The bundle copies `error` of `pmtu` and `path_trace` only from a fixed list of codes; other text becomes `other` (`redact.rs:244,281`) (0535 f6).
+- [x] The salt temp file opens with `create_new` (`crates/lw-store/src/addr_salt.rs`) (0536 f5).
+- [x] `remove_temp_files` keeps the temp file on any claim error, not only on a held claim (`crates/lw-store/src/recover.rs:244-247`) (0297).
+- [x] The doc of `crates/lw-store/src/retention/protect.rs:27-30` says that `open_append` continues the file in the same run (0535 f5).
 - [ ] Owned files: `crates/lw-run/src/**`, `crates/lw-sense/src/managers/**`, `crates/lw-sense/src/reset_watch.rs`, `crates/lw-store/src/**`, `CHANGELOG.md`, `tasks/0598-*.md`
 
 Not owned: `crates/lw-run/src/scan_watch.rs`, `crates/lw-run/src/scan_watch/**`, `crates/lw-run/src/busy_channel/**` (task 0593).
