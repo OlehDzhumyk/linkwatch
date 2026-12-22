@@ -28,10 +28,9 @@ impl MinuteTicks {
         }
     }
 
-    /// The ticks and the bad ticks of the minutes in `span`, or of all.
-    fn count(&self, span: Option<Span>) -> Counted {
-        let held = |m: &&MinuteCount| span.is_none_or(|s| (minute_index(s.0)..minute_index(s.1)).contains(&m.minute));
-        self.0.iter().filter(held).fold(Counted::default(), |c, m| Counted {
+    /// The ticks and the bad ticks of the minutes that `held` takes.
+    fn count(&self, held: impl Fn(i64) -> bool) -> Counted {
+        self.0.iter().filter(|m| held(m.minute)).fold(Counted::default(), |c, m| Counted {
             ticks: c.ticks + u64::from(m.ticks),
             bad: c.bad + u64::from(m.bad),
             stalls: c.stalls,
@@ -49,10 +48,6 @@ struct Counted {
 }
 
 impl Counted {
-    fn minus(self, o: Self) -> Self {
-        Self { ticks: self.ticks - o.ticks, bad: self.bad - o.bad, stalls: self.stalls - o.stalls }
-    }
-
     /// The share (%) of the ticks that failed.
     fn bad_pct(self) -> f64 {
         share(self.bad, self.ticks)
@@ -84,15 +79,16 @@ pub(in crate::analyze) fn harmful(a: &IfAcc, eps: &[&Episode], tick_s: f64) -> V
         return vec![];
     }
     let stalls: Vec<DateTime<Utc>> = idle_stalls(&a.stall, tick_s).collect();
-    let counted = |span: Option<Span>| Counted {
-        stalls: stalls.iter().filter(|t| span.is_none_or(|s| (s.0..s.1).contains(t))).count() as u64,
-        ..a.radio.channel.ticks.count(span)
+    let counted = |held: &dyn Fn(i64) -> bool| Counted {
+        stalls: stalls.iter().filter(|t| held(minute_index(**t))).count() as u64,
+        ..a.radio.channel.ticks.count(held)
     };
-    let during: Vec<Counted> = times.iter().map(|t| counted(Some(t.span))).collect();
-    let other = during.iter().fold(counted(None), |all, c| all.minus(*c));
+    let holds = |t: &BusyTime, minute: i64| (minute_index(t.span.0)..minute_index(t.span.1)).contains(&minute);
+    // Two busy times can share the minute of a channel change, so the other time is counted by itself.
+    let other = counted(&|m| !times.iter().any(|t| holds(t, m)));
     let mut out: Vec<HarmfulBusyTime> = times
         .iter()
-        .zip(during)
+        .map(|t| (t, counted(&|m| holds(t, m))))
         .filter(|(t, c)| {
             let held = |e: &Episode| a.radio.time_of(times, e.start, e.end).is_some_and(|(held, _)| held == *t);
             // An outage that is proven beyond the router has another cause: it is no harm of the channel.

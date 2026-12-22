@@ -156,3 +156,34 @@ fn the_usual_level_is_the_median_of_the_minutes_of_the_session() {
     all.push(reading(99 * 60, 2437, 50.0));
     assert_eq!(usual_busy_levels(&all), BTreeMap::from([(2437, 50.0), (5180, 2.0)]));
 }
+
+/// The host changes the channel in the middle of a minute and both channels are busy: the minute is
+/// in both busy times, and the other time does not lose its failed ticks twice.
+#[test]
+fn a_minute_with_two_busy_channels_leaves_the_other_time_right() {
+    let mut a = path((0..100).map(|m| (m, if (40..60).contains(&m) { 25.0 } else { 1.0 })));
+    let on = |m: i64| if (50..90).contains(&m) { 2437 } else { 5180 };
+    let c = ChannelLoad {
+        iface: "wlo1".into(),
+        freq_mhz: 2437,
+        noise_dbm: None,
+        busy_pct: 25.0,
+        rx_pct: None,
+        tx_pct: None,
+        interval_ms: 10_000,
+    };
+    for (i, o) in a.radio.channel.on.iter_mut().enumerate() {
+        o.1 = on(i as i64);
+    }
+    // Minute 49 is on 5180 MHz first and then on 2437 MHz.
+    record_load(&mut a.radio, at(60 * 49 + 50), &c);
+    for s in 0..100 * 60 {
+        a.radio.channel.ticks.feed(at(s), s / 60 == 49);
+    }
+    let mut ifs = BTreeMap::from([("wlo1".to_string(), a)]);
+    seal(&mut ifs);
+    let a = &ifs["wlo1"];
+    assert_eq!(a.radio.channel.times.len(), 2);
+    a.radio.channel.times.iter().for_each(|t| assert!((t.span.0..t.span.1).contains(&at(60 * 49))));
+    assert_eq!(finding::harmful(a, &[], 1.0), []);
+}
