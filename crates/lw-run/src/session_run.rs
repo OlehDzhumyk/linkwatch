@@ -44,19 +44,21 @@ async fn with_watchdog<T>(f: impl std::future::Future<Output = T>) -> T {
     }
 }
 
-/// The stop of the service waits for evidence bundles until this long after the request to stop. The
+/// The stop of the service waits for evidence bundles until this long after the request to stop, and
+/// a run that ends because no session opens waits as long ([`open_or_end`]). The
 /// normal stop takes much less than 1 s, so they get nearly all of it. `TimeoutStopSec=20`: 10 s stay
 /// for the web server (7 s) and the end of the process (2 s). The bundles that are left have their
 /// `pending` entries.
-const STOP_BUNDLE_WAIT: Duration = Duration::from_secs(10);
+pub(crate) const STOP_BUNDLE_WAIT: Duration = Duration::from_secs(10);
 
-/// The bundle jobs of this session, and of one that a split closed a moment ago, at the stop.
+/// The bundle jobs of this session, of one that a split closed a moment ago, and of the recovery of
+/// closed sessions, at the end of the run.
 async fn finish_bundles(data_dir: std::path::PathBuf, limit: Duration) {
     let left = tokio::task::spawn_blocking(move || store::evidence::finish_bundles(&data_dir, limit)).await.unwrap_or_default();
     if left > 0 {
         warn!(
             bundles = left,
-            "the service stops before these evidence bundles are written; the next start writes those of the last session when it continues that session within 1 h; those of an earlier session stay pending and are lost"
+            "the service stops before these evidence bundles are written; the next start writes them when it comes within 1 h after the end of their windows; after that they are lost"
         );
     }
 }
@@ -73,7 +75,7 @@ pub(crate) async fn run_session(
     ctl_rx: &mut mpsc::Receiver<control::Command>,
 ) -> anyhow::Result<SessionEnd> {
     let cfg = &p.cfg;
-    let Opened { session, store, init_fp, targets, readiness } = open_store(p, params, start, reply).await?;
+    let Opened { session, store, init_fp, targets, readiness } = open_or_end(p, params, start, reply).await?;
     let watch = watch_parts(targets, init_fp.unwrap_or_default(), &p.watch_tap);
 
     let (stop_tx, stop_rx_tasks) = watch::channel(false);
@@ -130,7 +132,7 @@ pub(crate) async fn run_session(
     info!(reason, session = %stamp, "stopping session");
     let bundles_until = matches!(end, SessionEnd::Stop(_)).then(|| {
         crate::service_notice::stopping();
-        std::time::Instant::now() + STOP_BUNDLE_WAIT
+        std::time::Instant::now() + p.bundle_wait
     });
     let _ = stop_tx.send(true);
     let closed = with_watchdog(async {
@@ -147,6 +149,22 @@ pub(crate) async fn run_session(
         (SessionEnd::Switch(..) | SessionEnd::NetworkChanged { .. }, Err(e)) => error!("closing the session failed: {e:#}"),
     }
     Ok(end)
+}
+
+/// [`open_store`]. When it fails and no switch waits for the answer, the run ends: it waits for the
+/// bundles of the session that closed a moment ago, as a stop does (task 0610).
+async fn open_or_end(
+    p: &Process,
+    params: &SessionRequest,
+    start: &SessionStart,
+    reply: &mut Option<control::Reply>,
+) -> anyhow::Result<Opened> {
+    let opened = open_store(p, params, start, reply).await;
+    if opened.is_err() && reply.is_none() {
+        crate::service_notice::stopping();
+        with_watchdog(finish_bundles(p.cfg.data_dir.clone(), p.bundle_wait)).await;
+    }
+    opened
 }
 
 /// What `open_store` opened: the session id, its store, the network fingerprint and the targets at

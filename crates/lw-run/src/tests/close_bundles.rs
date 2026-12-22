@@ -59,14 +59,46 @@ async fn a_stop_before_the_bundles_are_written_says_how_many_are_left() {
     let (lines, _g) = crate::log::capture::capture();
     finish_bundles(d.path().to_path_buf(), Duration::ZERO).await;
     let journal = lines.visible();
-    assert_eq!(
-        journal.iter().filter(|l| l.contains("bundles=2") && l.contains("those of an earlier session stay pending")).count(),
-        1,
-        "{journal:?}"
-    );
+    assert_eq!(journal.iter().filter(|l| l.contains("bundles=2") && l.contains("the next start writes them")).count(), 1, "{journal:?}");
     assert_eq!(marks_of(&session), [EvidenceStatus::Pending; 2]);
     drop(slow);
     finish_bundles(d.path().to_path_buf(), PATIENCE).await;
     assert_eq!(marks_of(&session), [EvidenceStatus::Written; 2]);
     assert_eq!(lines.visible().len(), journal.len(), "no second warning");
+}
+
+/// Task 0610: no session opens after a switch, so the run ends. It waits for the bundle of the closed
+/// session as a stop does; at the end of the wait, one warning has the number.
+#[tokio::test]
+async fn a_run_that_ends_because_no_session_opens_waits_for_the_bundles() {
+    for wait in [Duration::ZERO, 4 * PATIENCE] {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = Arc::new(lo_config(d.path()));
+        let mut p = Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new());
+        p.bundle_wait = wait;
+        let p = Arc::new(p);
+        let (ctl, mut ctl_rx) = control::channel();
+        let (_stop, mut stop_rx) = mpsc::channel(1);
+        let (lines, _g) = crate::log::capture::capture();
+        let pp = p.clone();
+        let mut run = tokio::spawn(async move { session_loop(&pp, SessionRequest::default(), false, &mut stop_rx, &mut ctl_rx).await });
+        let first = d.path().join(session_after(&p.live, None).await);
+        mark(30).await;
+        let slow = hold_for_test(&first);
+        // A directory in the place of the lock file: no store opens, also for root.
+        std::fs::remove_file(d.path().join(".lock")).unwrap();
+        std::fs::create_dir(d.path().join(".lock")).unwrap();
+        ctl.start_session(SessionRequest::default()).await.expect_err("the lock file is a directory");
+        let left = usize::from(wait.is_zero());
+        if left == 0 {
+            // A slow host cannot make this fail: the run must still wait at the end of the time.
+            tokio::time::timeout(Duration::from_millis(200), &mut run).await.expect_err("the run waits for the bundle");
+            drop(slow);
+        }
+        tokio::time::timeout(PATIENCE, run).await.expect("the run ends").unwrap().unwrap_err();
+        let want = [EvidenceStatus::Written, EvidenceStatus::Pending][left];
+        assert_eq!(marks_of(&first), [want], "{wait:?}");
+        let warned = lines.visible().iter().filter(|l| l.contains("bundles=1") && l.contains("the next start writes them")).count();
+        assert_eq!(warned, left, "{wait:?}");
+    }
 }
