@@ -9,10 +9,14 @@
 //! Today (task 0522): the summary of a UTC day exists only after the day ends. A day of the period
 //! that has lines on disk and no summary, and is the clock day, is "today, in progress": a third
 //! class beside measured and not measured. A live summary of today is not made (owner decision).
+//!
+//! Yesterday just after midnight (task 0599): its summary is built some minutes after the day ends.
+//! Until [`STATS_SUMMARY_WAIT_MIN`] such a day waits: it is in `total`, but it is not "not
+//! measured", and the change leaves it out as it leaves out today.
 
 use crate::model::DailySummary;
 use crate::model::daily_summary::DailyOutage;
-use chrono::{Datelike, Duration, NaiveDate};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -20,7 +24,7 @@ mod body;
 pub mod digest;
 mod limits;
 pub use body::{Stats, StatsBlame, StatsChange, StatsDays, StatsHour, StatsOutage, StatsPath, StatsPathChange};
-pub use limits::{STATS_MIN_COVERAGE, STATS_OUTAGES_MAX};
+pub use limits::{STATS_MIN_COVERAGE, STATS_OUTAGES_MAX, STATS_SUMMARY_WAIT_MIN};
 
 /// A period of whole UTC days, the unit of the summaries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,12 +60,20 @@ pub struct Summaries {
     pub newer: u32,
     /// The clock day (UTC) when a session has lines of it on disk: its summary is not built yet.
     pub in_progress: Option<NaiveDate>,
+    /// The day before the clock day, while its summary can still be on its way
+    /// ([`STATS_SUMMARY_WAIT_MIN`]) and a session has lines of it on disk.
+    pub waiting: Option<NaiveDate>,
 }
 
 impl Summaries {
     /// The last day with a summary.
     pub fn last_day(&self) -> Option<NaiveDate> {
         self.days.iter().map(|s| s.day).max()
+    }
+
+    /// Whether `day` has no summary only because it is too early for one.
+    fn is_pending(&self, day: NaiveDate) -> bool {
+        [self.in_progress, self.waiting].contains(&Some(day)) && !self.days.iter().any(|s| s.day == day)
     }
 
     /// The first day with a summary.
@@ -81,21 +93,28 @@ impl Summaries {
     }
 }
 
-/// The summaries of every session in `data_dir`, with the UTC day of the clock as today. Broken
-/// files are left out (the reader counts them); files of a newer format are counted in `newer`.
+/// The summaries of every session in `data_dir`, with the clock as now. Broken files are left out
+/// (the reader counts them); files of a newer format are counted in `newer`.
 pub fn load(data_dir: &Path) -> Summaries {
-    load_on(data_dir, chrono::Utc::now().date_naive())
+    load_at(data_dir, Utc::now())
 }
 
-/// [`load`] with `today` given: the one day that can be in progress.
-pub fn load_on(data_dir: &Path, today: NaiveDate) -> Summaries {
+/// [`load`] with `now` given: its UTC day can be in progress, and the day before can wait for its
+/// summary.
+pub fn load_at(data_dir: &Path, now: DateTime<Utc>) -> Summaries {
     let mut out = Summaries::default();
+    let today = now.date_naive();
+    let early = now.time().signed_duration_since(NaiveTime::MIN) < Duration::minutes(STATS_SUMMARY_WAIT_MIN);
+    let yesterday = today.pred_opt().filter(|_| early);
     for (dir, _) in crate::store::read::sessions(data_dir) {
         let list = crate::daily::read_all(&dir);
         out.days.extend(list.days);
         out.newer += list.newer;
         if has_lines_on(&dir, today) {
             out.in_progress = Some(today);
+        }
+        if let Some(day) = yesterday.filter(|d| has_lines_on(&dir, *d)) {
+            out.waiting = Some(day);
         }
     }
     out
@@ -164,12 +183,12 @@ pub fn stats(all: &Summaries, period: Period, end: NaiveDate) -> Stats {
     }
 }
 
-/// The change of `period` against the one before. The day in progress has no numbers: it is left
-/// out of the period, and the previous period gets the same length, so the change does not look
-/// better by the missing day (task 0522 r3). `None` when either side is too little measured.
+/// The change of `period` against the one before. A day in progress, or one that waits for its
+/// summary, has no numbers: it is left out of the period, and the previous period gets the same
+/// length, so the change does not look better by the missing day (task 0522 r3). `None` when either
+/// side is too little measured.
 fn period_change(all: &Summaries, period: Period, from: NaiveDate, to: NaiveDate) -> Option<StatsChange> {
-    let in_progress = all.in_progress == Some(to) && !all.days.iter().any(|s| s.day == to);
-    let to = if in_progress { to.pred_opt().filter(|d| *d >= from)? } else { to };
+    let to = to.iter_days().rev().take_while(|d| *d >= from).find(|d| !all.is_pending(*d))?;
     let (pf, pt) = previous(period, from, to)?;
     let (now, before) = (Part::of(all, from, to), Part::of(all, pf, pt));
     let enough = before.coverage() >= STATS_MIN_COVERAGE && now.coverage() >= STATS_MIN_COVERAGE;
@@ -183,12 +202,15 @@ struct Part<'a> {
     days: Vec<&'a DailySummary>,
     /// The day in progress, when it lies in the span.
     today: Option<NaiveDate>,
+    /// The day that waits for its summary, when it lies in the span.
+    waiting: Option<NaiveDate>,
 }
 
 impl<'a> Part<'a> {
     fn of(all: &'a Summaries, from: NaiveDate, to: NaiveDate) -> Self {
-        let today = all.in_progress.filter(|d| *d >= from && *d <= to);
-        Self { from, to, days: all.days.iter().filter(|s| s.day >= from && s.day <= to).collect(), today }
+        let pending = |day: Option<NaiveDate>| day.filter(|d| *d >= from && *d <= to && all.is_pending(*d));
+        let (today, waiting) = (pending(all.in_progress), pending(all.waiting));
+        Self { from, to, days: all.days.iter().filter(|s| s.day >= from && s.day <= to).collect(), today, waiting }
     }
 
     fn total_days(&self) -> u32 {
@@ -200,12 +222,12 @@ impl<'a> Part<'a> {
         let incomplete: BTreeSet<NaiveDate> = self.days.iter().filter(|s| !s.complete).map(|s| s.day).collect();
         let total = self.total_days();
         let measured_n = measured.len() as u32;
-        let today = u32::from(self.today.is_some_and(|d| !measured.contains(&d)));
+        let (today, waiting) = (u32::from(self.today.is_some()), u32::from(self.waiting.is_some()));
         StatsDays {
             total,
             measured: measured_n,
             incomplete: incomplete.len() as u32,
-            not_measured: total.saturating_sub(measured_n + today),
+            not_measured: total.saturating_sub(measured_n + today + waiting),
             today,
         }
     }
