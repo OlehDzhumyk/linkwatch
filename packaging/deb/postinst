@@ -4,6 +4,7 @@ set -e
 root=${LINKWATCH_TEST_ROOT:-}
 etc=$root/etc/linkwatch
 data=$root/var/lib/linkwatch
+sysctl_file=$root/etc/sysctl.d/90-linkwatch.conf
 if [ "$1" = "configure" ]; then
   if ! getent passwd linkwatch >/dev/null; then
     adduser --system --group --no-create-home --home /var/lib/linkwatch --quiet linkwatch 2>/dev/null \
@@ -33,19 +34,31 @@ if [ "$1" = "configure" ]; then
     echo "linkwatch: web UI token and addresses: sudo linkwatch web token"
   fi
   # Apply only our own sysctl file (not every file in /etc/sysctl.d).
-  sysctl -p /etc/sysctl.d/90-linkwatch.conf >/dev/null 2>&1 || true
-  if [ -d /run/systemd/system ] && [ -z "$root" ]; then
+  # A container refuses it: say so and go on. No file: the admin removed it (docs/INSTALL.md).
+  if [ -f "$sysctl_file" ] && ! sysctl -p "$sysctl_file" >/dev/null 2>&1; then
+    echo "linkwatch: could not apply the sysctl file; run sudo sysctl -p /etc/sysctl.d/90-linkwatch.conf, see docs/INSTALL.md"
+  fi
+  if [ -d "$root/run/systemd/system" ]; then
     systemctl daemon-reload
     systemctl enable linkwatch.service >/dev/null 2>&1 || true
     if [ -z "$2" ]; then
       # First install: do not start. The monitor sends traffic (probes, speed tests) on every
       # interface; the admin reviews /etc/linkwatch/linkwatch.toml and runs `linkwatch check` first.
-      echo "linkwatch: installed and enabled, not started. Edit /etc/linkwatch/linkwatch.toml, run"
-      echo "  sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check"
-      echo "then: sudo systemctl start linkwatch"
+      next="installed and enabled, not started"
     else
       # Upgrade: restart only when it was running; the session continues (same point/config).
       systemctl try-restart linkwatch.service || echo "linkwatch: service did not restart, see: journalctl -u linkwatch"
+      # An install after `dpkg -r` also has $2 set: that service is stopped, so it needs the steps.
+      next=
+      if ! systemctl is-active --quiet linkwatch.service; then
+        echo "linkwatch: web UI token and addresses: sudo linkwatch web token"
+        next="the service does not run"
+      fi
+    fi
+    if [ -n "$next" ]; then
+      echo "linkwatch: $next. Edit /etc/linkwatch/linkwatch.toml, run"
+      echo "  sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check"
+      echo "then: sudo systemctl start linkwatch"
     fi
   fi
 fi

@@ -4,7 +4,8 @@
 # reconfigure, install after remove) makes nothing; no run prints the secret; the postinst never
 # fails for the token; postrm purge deletes the file, remove keeps it. Task 0514: postinst `configure`
 # makes the data dir /var/lib/linkwatch (linkwatch:linkwatch, 0750) when it is missing, and never
-# touches one that exists; postrm purge keeps it.
+# touches one that exists; postrm purge keeps it. Task 0526: the next steps when the service does
+# not run, one line when sysctl fails, and a true line about the sysctl file at remove and purge.
 #   sh packaging/deb/maintainer.test.sh [directory with postinst and postrm]   (default: this one)
 # Runs as any user, on Linux or macOS: system commands are stubs, files live under a temporary
 # root (LINKWATCH_TEST_ROOT). The mode 0640 and the group are the binary's work (its own tests).
@@ -112,6 +113,67 @@ run postrm remove ""
 rm -f "$work/root/etc/linkwatch/linkwatch.toml"
 run postrm purge ""
 [ ! -e "$file" ] && [ ! -e "$work/root/etc/linkwatch/.web-credentials.toml.new" ] || bad "postrm purge left the token file"
+
+# Next steps (task 0526) on a host with systemd. The stub service: `active` exists = it runs;
+# try-restart keeps that state, or with `restart-fails` ends it and fails.
+#   $2    | service before | restart | want steps | want the journalctl line
+mkdir -p "$work/root/run/systemd/system"
+cat > "$work/bin/systemctl" <<STUB
+#!/bin/sh
+echo "\$*" >> "$work/systemctl.log"
+case \$1 in
+  try-restart)
+    [ -e "$work/active" ] || exit 0
+    [ ! -e "$work/restart-fails" ] || { rm "$work/active"; exit 1; } ;;
+  is-active) [ -e "$work/active" ] ;;
+esac
+STUB
+while IFS='|' read -r v before restart steps journal; do
+  rm -f "$work/active" "$work/restart-fails"; : > "$work/systemctl.log"
+  [ "$before" = stopped ] || : > "$work/active"
+  [ "$restart" = ok ] || : > "$work/restart-fails"
+  run postinst configure "$v"
+  row="next steps, \$2='$v', service $before, restart $restart"
+  for line in "sudo linkwatch web token" "linkwatch.toml check" "sudo systemctl start linkwatch"; do
+    got=no; ! grep -q "$line" "$work/out" || got=yes
+    [ "$got" = "$steps" ] || bad "$row: line '$line' printed: $got, want $steps"
+  done
+  got=no; ! grep -q "journalctl -u linkwatch" "$work/out" || got=yes
+  [ "$got" = "$journal" ] || bad "$row: journalctl line printed: $got, want $journal"
+  ! grep -qE '^(start|restart) ' "$work/systemctl.log" || bad "$row: postinst started the service"
+  [ -z "$v" ] || grep -qx 'try-restart linkwatch.service' "$work/systemctl.log" || bad "$row: no try-restart"
+done <<'TABLE'
+|stopped|ok|yes|no
+1.0.0|stopped|ok|yes|no
+1.0.0|runs|ok|no|no
+1.0.0|runs|fails|yes|yes
+TABLE
+rm -rf "$work/root/run"
+
+# The sysctl file (task 0526). postinst: file | sysctl | want the line. No file: the admin removed it.
+sysctl_file=$work/root/etc/sysctl.d/90-linkwatch.conf
+mkdir -p "${sysctl_file%/*}"
+want_line="linkwatch: could not apply the sysctl file; run sudo sysctl -p /etc/sysctl.d/90-linkwatch.conf, see docs/INSTALL.md"
+while IFS='|' read -r file_state code want; do
+  rm -f "$sysctl_file"; [ "$file_state" = none ] || : > "$sysctl_file"
+  printf '#!/bin/sh\necho "permission denied" >&2\nexit %s\n' "$code" > "$work/bin/sysctl"
+  run postinst configure 1.0.0
+  got=$(grep -cxF "$want_line" "$work/out" || true)
+  [ "$got" = "$want" ] || bad "sysctl exit $code, file $file_state: the line is printed $got times, want $want"
+  ! grep -q "permission denied" "$work/out" || bad "sysctl exit $code: its own output is printed"
+done <<'TABLE'
+present|0|0
+present|1|1
+none|1|0
+TABLE
+# dpkg -r keeps the file (a conffile); dpkg -P deletes it before it runs `postrm purge`.
+: > "$sysctl_file"
+run postrm remove ""
+grep -q "90-linkwatch.conf stays .* until purge" "$work/out" || bad "postrm remove does not say that the sysctl file stays until purge"
+rm "$sysctl_file"
+run postrm purge ""
+grep -q "90-linkwatch.conf is removed; its values stay active until reboot" "$work/out" \
+  || bad "postrm purge does not say that the sysctl file is removed and the values stay until reboot"
 
 [ "$fail" = 0 ] && echo "maintainer.test: OK"
 exit "$fail"
