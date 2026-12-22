@@ -218,7 +218,8 @@ fn sign_in_form(req: &Request) -> bool {
 /// for each role (task 0494, 0493 r2 f2 f3): a GET of a public path but `/pair`, and the form
 /// POST. A stale cookie goes with each load of the sign-in form and its style, and must never
 /// close that form. `/pair` shows the Allow page only to the owner, and a guest gets 403 on any
-/// other method, so a cookie there is a checked guess and counts. A Bearer or `?token=` always counts.
+/// other method, so a cookie there is a checked guess and counts. A Bearer or `?token=` counts on every path,
+/// but not beside a key with full access ([`creds`]).
 /// `/open` answers a `host` key in another way too, but only from this host, and such a key has 130
 /// random bits: no guess finds it. A stale cookie must not close the link.
 fn cookie_counts(req: &Request) -> bool {
