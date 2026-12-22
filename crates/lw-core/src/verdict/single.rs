@@ -152,10 +152,13 @@ pub(super) fn single_path_headline(verdict: Option<Verdict>, c: &Counts) -> Head
     let mut args = BTreeMap::from([
         ("iface".to_string(), s.iface.clone()),
         ("pct".to_string(), s.pct.clone()),
-        ("inconclusive".to_string(), inc.to_string()),
         ("longest".to_string(), s.longest.clone()),
         ("n".to_string(), n.to_string()),
     ]);
+    // No argument when there is none: each language adds the clause when the argument is there.
+    if inc > 0 {
+        args.insert("inconclusive".into(), inc.to_string());
+    }
     let (code, text) = match &s.unlinked {
         Some(Unlinked::Cable(cable)) => {
             args.insert("cable".into(), cable.clone());

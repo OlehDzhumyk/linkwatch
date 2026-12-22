@@ -5,7 +5,7 @@
 
 use super::*;
 use lw_core::verdict::ROUTER_NOT_EXCLUDED;
-use lw_core::verdict::text::ROUTER_NOT_EXCLUDED_UK;
+use lw_core::verdict::text::router_not_excluded_uk;
 
 /// A one-path (`one_path`) or two-path network outage of `iface`, 30 s, one hour after the start.
 fn outage(iface: &str, role: IfaceRole, state: PathState, cause: Verdict, one_path: bool) -> Episode {
@@ -32,9 +32,9 @@ fn the_pack_row_of_a_one_path_layer_says_that_the_router_is_not_excluded() {
     // (name, paths, outage, language, the caveat that the row shows)
     let rows = [
         ("Wi-Fi only, line, EN", wifi, outage("wlo1", Wifi, IspDown, Verdict::LineProblem, true), En, Some(ROUTER_NOT_EXCLUDED)),
-        ("Wi-Fi only, line, UK", wifi, outage("wlo1", Wifi, IspDown, Verdict::LineProblem, true), Uk, Some(ROUTER_NOT_EXCLUDED_UK)),
+        ("Wi-Fi only, line, UK", wifi, outage("wlo1", Wifi, IspDown, Verdict::LineProblem, true), Uk, Some(router_not_excluded_uk())),
         ("Ethernet only, internet", eth, outage("eth0", Ethernet, WanDown, Verdict::InternetProblem, true), En, Some(ROUTER_NOT_EXCLUDED)),
-        ("Ethernet only, DNS, UK", eth, outage("eth0", Ethernet, DnsDown, Verdict::Dns, true), Uk, Some(ROUTER_NOT_EXCLUDED_UK)),
+        ("Ethernet only, DNS, UK", eth, outage("eth0", Ethernet, DnsDown, Verdict::Dns, true), Uk, Some(router_not_excluded_uk())),
         ("two paths, line", both, outage("eth0", Ethernet, IspDown, Verdict::LineProblem, false), En, None),
         ("one path, no layer", wifi, outage("wlo1", Wifi, LanDown, Verdict::SinglePath, true), En, None),
     ];
@@ -43,7 +43,7 @@ fn the_pack_row_of_a_one_path_layer_says_that_the_router_is_not_excluded() {
         let p = pack(paths, ep, lang);
         let row = p.incidents.first().unwrap_or_else(|| panic!("{name}: no row"));
         assert_eq!(row.cause, cause, "{name}: the cause of the report");
-        let shown: Vec<&str> = [ROUTER_NOT_EXCLUDED, ROUTER_NOT_EXCLUDED_UK].into_iter().filter(|c| row.detail.contains(c)).collect();
+        let shown: Vec<&str> = [ROUTER_NOT_EXCLUDED, router_not_excluded_uk()].into_iter().filter(|c| row.detail.contains(c)).collect();
         assert_eq!(shown, caveat.into_iter().collect::<Vec<_>>(), "{name}: {}", row.detail);
         if let Some(c) = caveat {
             assert!(render_markdown(&p).contains(c), "{name}: the Markdown pack shows the row");

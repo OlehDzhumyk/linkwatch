@@ -13,6 +13,7 @@ mod live_host_stall;
 mod nothing_measured;
 mod printed_dbm;
 mod single_advice;
+mod ukrainian;
 
 fn t0() -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000, 0).unwrap()
@@ -66,6 +67,9 @@ fn check(h: &Headline, code: &str, args: &[(&str, &str)], text: &str) {
     let want: BTreeMap<String, String> = args.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
     assert_eq!(h.args, want, "args of {code}");
     assert_eq!(h.text, text, "text of {code}");
+    // The arguments of the rule fill the Ukrainian text: no fallback to English, no open `{name}`.
+    let uk = text::localized(text::Lang::Uk, h);
+    assert!(uk != text && !uk.contains('{'), "{code} in Ukrainian: {uk}");
 }
 
 #[test]
@@ -419,7 +423,7 @@ fn single_path_with_incidents_gives_health_and_the_right_advice() {
     ];
     for (ifaces, code, extra, advice) in cases {
         let path = ifaces.iter().find(|i| i.ticks > 0).unwrap().iface.clone();
-        let mut args = vec![("iface", path.as_str()), ("pct", "99.992"), ("longest", "1"), ("n", "7"), ("inconclusive", "0")];
+        let mut args = vec![("iface", path.as_str()), ("pct", "99.992"), ("longest", "1"), ("n", "7")];
         args.extend_from_slice(&extra);
         let health = format!(
             "The single measured path {path} was up 99.992% of the time (counting downtime of every cause except the measuring host); longest network-caused outage 1 s (7 incident(s))."

@@ -9,6 +9,7 @@ pub mod analyze;
 pub mod classify;
 pub mod compare;
 pub mod limits;
+pub mod locale;
 pub mod pack_rules;
 pub mod target_network;
 pub mod verdict;

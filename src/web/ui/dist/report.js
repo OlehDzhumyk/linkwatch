@@ -13,13 +13,12 @@ import { emptyState, errorState } from "./ui.js";
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 /**
  * Translated verdict sentence of a report (server code + args), English text as fallback. The
- * one-path health names the inconclusive incidents only when there are some.
+ * one-path health names the inconclusive incidents when the server sends their number.
  */
 export function verdictSentence(rep) {
     const args = { ...rep.verdict_args };
     const inc = args["inconclusive"];
-    if (inc !== undefined)
-        args["inconclusive_clause"] = inc === "0" ? "" : t("report.single_inconclusive", { n: inc });
+    args["inconclusive_clause"] = inc === undefined ? "" : t("report.single_inconclusive", { n: inc });
     // A clean single path advises by its role (task 0294): no cable advice when it is Ethernet.
     // An older server sends no `advice` arg: the cable advice, as before.
     if (rep.verdict_code === "single_clean" || rep.verdict_code === "single_load") {
