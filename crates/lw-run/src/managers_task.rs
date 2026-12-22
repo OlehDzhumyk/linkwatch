@@ -11,12 +11,14 @@
 //! | no connection | - | - | `not_seen` `no_bus` (or `not_linux`), a new try each `RETRY` |
 //! | connected | no owner | - | `not_seen` `not_running` |
 //! | connected | owner | `AccessDenied` | `not_seen` `permission` |
+//! | connected | owner, no answer | - | `not_seen` `other` |
 //! | connected | owner | allowed | the codes of each monitored interface |
 //! | connection ended | - | - | `gap`, then as "no connection" |
 //!
-//! `permission` is about the source, not about its signals: the check is a `Peer.Ping`, and a bus
-//! policy can refuse it and still give the signals and the name lookup (`Properties.Get`), as the one
-//! of NetworkManager does. So a source with this mark is read like each other one.
+//! `not_seen` is about the source, not about its signals: the check is a `Peer.Ping`, and only an
+//! answer counts as seen. A bus policy can refuse the Ping and allow `Properties.Get`, as the one of
+//! NetworkManager does; so a refused Ping is `permission` only when a `Get` is refused too. A
+//! source with a `not_seen` mark is read like each other one.
 //!
 //! A device signal whose name lookup fails (timeout, `AccessDenied`) is lost: it is counted with
 //! the events over the rate bound, and each window and the stop request write that count as one

@@ -109,8 +109,7 @@ impl Reader {
         }
     }
 
-    /// Whether `source` can be read: its name has an owner, and the bus policy lets this user
-    /// call it (a `Peer.Ping`; `AccessDenied` is the policy).
+    /// Whether `source` can be read: its name has an owner, and it answers this user ([`seen`]).
     pub async fn health(&self, source: ManagerSource) -> Result<(), ManagerNotSeen> {
         let name = SOURCES.iter().find(|(s, _)| *s == source).map_or(NM, |(_, n)| *n);
         let owned = call(&self.conn, BUS, "/org/freedesktop/DBus", BUS, "NameHasOwner", &(name,)).await;
@@ -119,11 +118,12 @@ impl Reader {
             Ok(false) => return Err(ManagerNotSeen::NotRunning),
             Err(_) => return Err(ManagerNotSeen::NoBus),
         }
-        match call(&self.conn, name, "/", "org.freedesktop.DBus.Peer", "Ping", &()).await {
-            Err(e) if denied(&e) => Err(ManagerNotSeen::Permission),
-            // Another error (for example an unknown method) is an answer: the policy let it pass.
-            _ => Ok(()),
-        }
+        let ping = reply(&call(&self.conn, name, "/", "org.freedesktop.DBus.Peer", "Ping", &()).await);
+        let get = match root_property(source).filter(|_| ping == Reply::Denied) {
+            Some((path, iface, prop)) => reply(&call(&self.conn, name, path, PROPERTIES, "Get", &(iface, prop)).await),
+            None => Reply::Denied,
+        };
+        seen(ping, get)
     }
 
     /// The interface name of the device at `path`. None: the source does not know it now.
@@ -170,9 +170,45 @@ fn fdo(e: &anyhow::Error) -> Option<&zbus::fdo::Error> {
     }
 }
 
-/// The bus refused the call by its policy.
-fn denied(e: &anyhow::Error) -> bool {
-    matches!(fdo(e), Some(zbus::fdo::Error::AccessDenied(_)))
+/// What came back for a call to a source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reply {
+    Answer,
+    /// The bus refused the call by its policy (`AccessDenied`).
+    Denied,
+    /// No answer in time, or another error.
+    Failed,
+}
+
+fn reply<T>(call: &anyhow::Result<T>) -> Reply {
+    match call {
+        Ok(_) => Reply::Answer,
+        Err(e) if matches!(fdo(e), Some(zbus::fdo::Error::AccessDenied(_))) => Reply::Denied,
+        Err(_) => Reply::Failed,
+    }
+}
+
+/// The health of a source that has an owner, from its reply to `Peer.Ping` and, when the policy
+/// refuses the Ping, to a `Properties.Get` (`get`). Only an answer counts as seen (task 0598). The
+/// policy of NetworkManager can refuse the Ping and allow the `Get`, the call that the name
+/// lookup needs: a refused Ping alone is not "no permission".
+fn seen(ping: Reply, get: Reply) -> Result<(), ManagerNotSeen> {
+    match (ping, get) {
+        (Reply::Answer, _) | (Reply::Denied, Reply::Answer) => Ok(()),
+        (Reply::Denied, Reply::Denied) => Err(ManagerNotSeen::Permission),
+        (Reply::Failed, _) | (Reply::Denied, Reply::Failed) => Err(ManagerNotSeen::Other),
+    }
+}
+
+/// A property that the main object of a source always has: (path, interface, property). iwd has
+/// none.
+fn root_property(source: ManagerSource) -> Option<(&'static str, &'static str, &'static str)> {
+    match source {
+        ManagerSource::NetworkManager => Some(("/org/freedesktop/NetworkManager", NM, "Version")),
+        ManagerSource::WpaSupplicant => Some(("/fi/w1/wpa_supplicant1", WPA, "Interfaces")),
+        ManagerSource::Networkd => Some(("/org/freedesktop/network1", "org.freedesktop.network1.Manager", "OperationalState")),
+        ManagerSource::Iwd | ManagerSource::Other => None,
+    }
 }
 
 #[cfg(test)]
@@ -188,6 +224,26 @@ mod tests {
             zbus::MatchRule::try_from(r.as_str()).unwrap();
             assert!(r.contains("member="), "{r}: one member, not every signal of the bus");
             assert!(r.contains(&format!("sender='{sender}'")), "{r}: not a signal of any local user");
+        }
+    }
+
+    /// Only an answer of the source counts as seen: not a timeout, and not another error reply.
+    #[test]
+    fn a_source_is_seen_only_when_it_answers() {
+        let refused = |e: zbus::fdo::Error| Err(anyhow::Error::from(zbus::Error::from(e)));
+        let denied = || refused(zbus::fdo::Error::AccessDenied("policy".into()));
+        let unknown = || refused(zbus::fdo::Error::UnknownMethod("Ping".into()));
+        let no_answer = || Err(anyhow::anyhow!("D-Bus call: no answer"));
+        let rows: [(&str, anyhow::Result<()>, anyhow::Result<()>, Result<(), ManagerNotSeen>); 6] = [
+            ("the Ping works", Ok(()), denied(), Ok(())),
+            ("NetworkManager: the Ping is refused, the Get works", denied(), Ok(()), Ok(())),
+            ("both are refused", denied(), denied(), Err(ManagerNotSeen::Permission)),
+            ("the Ping is refused, no answer to the Get", denied(), no_answer(), Err(ManagerNotSeen::Other)),
+            ("no answer to the Ping", no_answer(), denied(), Err(ManagerNotSeen::Other)),
+            ("an error reply to the Ping", unknown(), denied(), Err(ManagerNotSeen::Other)),
+        ];
+        for (case, ping, get, want) in rows {
+            assert_eq!(seen(reply(&ping), reply(&get)), want, "{case}");
         }
     }
 }
