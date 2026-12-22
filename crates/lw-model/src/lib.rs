@@ -33,7 +33,7 @@ pub use model::*;
 pub use model::{ipv6_mode::Ipv6Mode, log_fact::LogFact, log_fact::LogNotSeen, log_fact::LogTemplate};
 pub use model::{probe::ProbeResult, readiness::StartReadiness};
 pub use msg::{Msg, texts};
-pub use net::{as_v4, subnet_cidr};
+pub use net::{as_v4, mac_octets, subnet_cidr};
 pub use radio::freq_to_channel;
 pub use redact::{Audience, mask_text};
 pub use redact_scope::Ipv6Scope;
@@ -54,3 +54,6 @@ pub use manager_event::{ManagerChange, ManagerEvent, ManagerNotSeen, ManagerSour
 // Task 0225: the public address of a path as a salted hash.
 mod public_addr;
 pub use public_addr::{PublicAddrClass, PublicAddrEvent, PublicAddrSource};
+// Task 0570: the record and the facts of home mode.
+mod home;
+pub use home::{HomeFacts, HomePath, HomeRecord, OwnAddr, WifiPassword};

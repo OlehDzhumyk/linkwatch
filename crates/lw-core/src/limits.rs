@@ -28,3 +28,8 @@ pub const MIN_DNS_SERVER_QUERIES: u64 = 10;
 /// read interval put the split at most about 10 s after the change. An `Unknown` read counts nothing
 /// and resets nothing. Engineering estimate.
 pub const CONFIRM_READS: u32 = 2;
+
+/// The facts of home mode are unknown when the last read is older than this (H2 and D13 of
+/// docs/design/home-mode.md §6). Reason: three reads of the 5 s loop, so one slow or lost read does not
+/// end home mode, and a change of the network counts after 15 s at most.
+pub const HOME_READ_MAX_AGE_NS: u64 = 15_000_000_000;

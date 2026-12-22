@@ -1,4 +1,4 @@
-//! IP address helpers.
+//! IP and MAC address helpers.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -29,6 +29,23 @@ pub fn subnet_cidr(ip: IpAddr, prefix: u8) -> String {
     format!("{net}/{p}")
 }
 
+/// A router MAC as 6 octets, `:` or `-` between them. All zeros (an incomplete ARP entry), the
+/// broadcast address and any other text are unknown.
+pub fn mac_octets(text: &str) -> Option<[u8; 6]> {
+    let mut octets = [0u8; 6];
+    let mut parts = text.split([':', '-']);
+    for o in &mut octets {
+        let p = parts.next()?;
+        // Two hex digits only: `from_str_radix` alone also takes a leading `+` (review 0442 r2 f4).
+        if p.len() != 2 || !p.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        *o = u8::from_str_radix(p, 16).ok()?;
+    }
+    let placeholder = octets == [0; 6] || octets == [0xff; 6];
+    (parts.next().is_none() && !placeholder).then_some(octets)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -40,5 +57,22 @@ mod tests {
         let v6 = Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0, 0, 0, 5).into();
         assert_eq!(subnet_cidr(v6, 64), "2001:db8:0:1::/64");
         assert_eq!(subnet_cidr(v6, 0), "::/0");
+    }
+
+    #[test]
+    fn a_mac_has_six_octets_and_is_no_placeholder() {
+        let want = Some([2, 0, 0, 0, 0, 0x0a]);
+        for (text, want) in [
+            ("02:00:00:00:00:0a", want),
+            ("02-00-00-00-00-0A", want),
+            ("00:00:00:00:00:00", None),
+            ("ff:ff:ff:ff:ff:ff", None),
+            ("02:00:00:00:00", None),
+            ("02:00:00:00:00:0a:01", None),
+            ("02:00:00:00:00:+a", None),
+            ("", None),
+        ] {
+            assert_eq!(mac_octets(text), want, "{text}");
+        }
     }
 }
