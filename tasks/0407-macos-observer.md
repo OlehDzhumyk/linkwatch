@@ -25,3 +25,5 @@ Owner 2026-12-08: macOS and Windows hosts as second and third observation points
 
 Full CI; for 0407-0411 also a run on the real platform.
 
+
+- [ ] Clippy `-D warnings` on macOS and Windows: `crates/lw-run/src/background.rs:90` `drop(nl)` gives `clippy::drop_non_drop` (found by task 0594, 2026-12-22).
