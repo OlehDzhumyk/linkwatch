@@ -20,7 +20,8 @@ The new browser shows a code; the owner approves it.
   (cookie `linkwatch_pair`, 130 bits) can claim the approval.
 * The owner approves from a signed-in browser (`POST /pair`: owner cookie and an `Origin` equal to
   the `Host`) or with `sudo linkwatch web approve <code>` (`POST /api/pair/approve` with
-  `Authorization: Bearer`, over the service's own listener).
+  `Authorization: Bearer`, over the service's own listener). The command sends no cookie: beside a key
+  with full access the Bearer is not read (task 0603).
 * A claim gives the main owner token as the usual 90-day `HttpOnly` cookie (owner decision §14 Q1).
   The token is never in JSON, a log line or the command output.
 * The table is in memory only (`pairing.rs`, pure: the caller gives the clock and the random bytes).

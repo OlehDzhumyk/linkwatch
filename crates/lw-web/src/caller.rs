@@ -15,6 +15,9 @@
 //! | `view` key | `view` key | `view` key |
 //! | none, or a wrong one | nobody; `/open` with the code of the link gives a `host` key | nobody; `/open` answers 403 and the link stays |
 //!
+//! A browser with a `full` key, or with a `host` key on the host, has the row of its key also when the
+//! request gives a Bearer or a `?token=`: that token is not compared (task 0603, `token_guard`).
+//!
 //! State table 2: what each may do.
 //!
 //! | route | host request | `full` key and its equals | `view` key | nobody |
@@ -76,7 +79,7 @@ pub(crate) enum By {
 pub(crate) struct Caller {
     /// A host request: a host peer with a `host` key or with the owner token as Bearer.
     pub(crate) host: bool,
-    /// The hash of the key in the cookie. With `Bearer` a view key is left out.
+    /// The hash of the key in the cookie. None with `Bearer`: only a view key can be beside it.
     pub(crate) key: Option<Arc<str>>,
     /// None: no credential, or a server without a token.
     pub(crate) by: Option<By>,

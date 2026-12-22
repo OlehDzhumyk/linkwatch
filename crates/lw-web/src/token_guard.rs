@@ -3,18 +3,47 @@
 //! The count is per peer address only (IPv6: the full address), so a stranger can never lock the
 //! owner out of a device with another address. Known cost: docs/design/web-token.md §6.
 //!
-//! What a request of a waiting address gets (task 0596). Another address is never slowed, also when it
-//! gives the right token for the first time.
+//! What a request gets (tasks 0568, 0596, 0603). "Own key": a `full` key, or a `host` key from a host
+//! peer. "No key" is also a key that ended or was revoked, a `host` key from another device, and each
+//! other cookie value. "Token": the values of `Authorization: Bearer` and of `?token=` together. The
+//! same value two or more times is one value. "Page": the sign-in page, or 401 on a path of the app.
 //!
-//! | the request gives | answer in the wait | reason |
-//! |---|---|---|
-//! | the key of a browser in the cookie, and nothing else | goes on | a key has 130 random bits, so no guess finds it; a client of the same proxy must not sign the owner out |
-//! | the owner token as Bearer, as `?token=` or in the form, right or wrong, also beside a key | 429 | a right token that passes shows a guess loop which one is right, and a `[web] token` can be short |
-//! | an old cookie with the owner token, a wrong cookie | 429 | the same |
-//! | nothing | goes on | there is nothing to guess |
+//! | the cookie | the token | compared | counted | the address is free | the address waits |
+//! |---|---|---|---|---|---|
+//! | own key | none | - | no | rights of the key | the same |
+//! | own key | right, wrong, or two different values | no | no | rights of the key; a page drops `?token=` | the same |
+//! | `view` key | none | - | no | view | the same |
+//! | `view` key | right | yes | no | owner | 429 |
+//! | `view` key | wrong | yes | yes | view | 429 |
+//! | `view` key | two different values | no | yes | view | 429 |
+//! | no key | right | yes | no | owner | 429 |
+//! | no key | wrong | yes | yes | page | 429 |
+//! | no key | two different values | no | yes | page | 429 |
+//! | none | none | - | no | page | the same |
+//! | old cookie with the owner token | none | yes | no | rights of a `full` key | 429 |
+//! | another value | none | yes | yes | page | 429 |
+//! | any of these | in the form of `POST /signin` | yes | a wrong one | sign-in, or the page | 429 |
+//!
+//! The last three rows are for a cookie where it counts (`access::cookie_counts`); on the sign-in page and
+//! its files a cookie is not compared and not counted.
+//!
+//! Reasons:
+//!
+//! * A key has 130 random bits, so no guess finds it. A client of the same proxy must not sign the owner
+//!   out, so a key goes on in the wait.
+//! * A token beside an own key gives nothing that the key does not give, except the host right of a Bearer.
+//!   So it is not compared: the answer is the same for a right and a wrong one, and nobody can test
+//!   tokens with it. It is not counted, so a proxy that adds its own Bearer does not lock its browsers
+//!   out (task 0603). The commands on this computer send no cookie, so their Bearer is compared.
+//! * A `view` key has no owner right, and its person may sign in with the token. So the token is compared,
+//!   and the answer shows if it is right. That is no free test: it counts and waits as without a key.
+//! * A right token in the wait gets 429 too: a right one that passes shows a guess loop which one is
+//!   right, and a `[web] token` can be short.
 //!
 //! The count is per request, so a request tests one owner token at most (`access::creds`; the form:
-//! `signin::submit`).
+//! `signin::submit`). The same wrong value as the last one of this address is not counted again: it tests
+//! nothing new. The look at the limit and the count are one step ([`TokenGuard::check_at`]), so parallel
+//! requests get no more tries: exactly [`WRONG_TOKEN_MAX`] in one window.
 //!
 //! So the right owner token as Bearer waits too. The commands on this computer do not need an
 //! exception: they connect from an address of 127.0.0.0/8 that they draw for each connection
@@ -70,30 +99,28 @@ impl TokenGuard {
         Self { epoch: std::time::Instant::now(), keys: Default::default(), peers: Mutex::default() }
     }
 
-    /// The time since the server start: the clock of the windows.
-    pub(crate) fn now(&self) -> Duration {
-        self.epoch.elapsed()
-    }
-
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<IpAddr, Entry>> {
         self.peers.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Seconds until `ip` may give a token again; None when it may now.
-    pub(crate) fn wait_at(&self, ip: IpAddr, now: Duration) -> Option<u64> {
-        let peers = self.lock();
-        let e = peers.get(&peer_key(ip)).filter(|e| e.waits(now))?;
-        Some(secs_left(e.start + WINDOW, now))
-    }
-
-    /// Counts one wrong token `value` of `ip`. The same value as the last wrong one of this peer
-    /// (an old cookie, a reload) is not counted again. `Ok(true)` when this try reached the limit:
-    /// the one moment of the window to write the log line. `Err(wait)` when the table is full of
-    /// waiting peers and `ip` is new: no entry is dropped, so this try waits too (task 0493 r1 f4).
-    pub(crate) fn wrong_at(&self, ip: IpAddr, value: &[u8], now: Duration) -> Result<bool, u64> {
-        let hash = self.keys.hash_one(value);
+    /// The one step for a request of `ip` that gives a token: the look at the limit and the count.
+    /// `wrong`: the value, when it is wrong; None for a right one. `Err(wait)`: `ip` waits, so this
+    /// request gets 429 also with a right token. One lock holds both parts: of many requests that are
+    /// compared at the same time, only [`WRONG_TOKEN_MAX`] wrong ones get an answer, and no right one
+    /// after them (task 0603).
+    ///
+    /// The same value as the last wrong one of this peer (an old cookie, a reload) is not counted again.
+    /// `Ok(true)` when this try reached the limit: the one moment of the window to write the log line.
+    /// `Err(wait)` also when the table is full of waiting peers and `ip` is new with a wrong value: no
+    /// entry is dropped, so this try waits too (task 0493 r1 f4).
+    pub(crate) fn check_at(&self, ip: IpAddr, wrong: Option<&[u8]>, now: Duration) -> Result<bool, u64> {
         let key = peer_key(ip);
         let mut peers = self.lock();
+        if let Some(e) = peers.get(&key).filter(|e| e.waits(now)) {
+            return Err(secs_left(e.start + WINDOW, now));
+        }
+        let Some(value) = wrong else { return Ok(false) };
+        let hash = self.keys.hash_one(value);
         if !peers.contains_key(&key) && peers.len() >= WRONG_TOKEN_PEERS {
             make_room(&mut peers, now)?;
         }
@@ -101,7 +128,7 @@ impl TokenGuard {
         if now >= e.start + WINDOW {
             *e = Entry { start: now, wrong: 0, last: hash ^ 1 };
         }
-        if e.last == hash || e.wrong >= WRONG_TOKEN_MAX {
+        if e.last == hash {
             return Ok(false);
         }
         e.last = hash;
@@ -109,19 +136,19 @@ impl TokenGuard {
         Ok(e.wrong == WRONG_TOKEN_MAX)
     }
 
-    /// [`Self::wrong_at`] now, with the one `warn` line of the window: the counts, never a value;
-    /// the peer at DEBUG. Some(wait) when this request must get 429 now (a full table).
-    pub(crate) fn wrong(&self, ip: IpAddr, value: &[u8]) -> Option<u64> {
-        match self.wrong_at(ip, value, self.now()) {
-            Ok(true) => {
-                // The address goes to DEBUG only: the journal goes into public bug reports (task 0552).
-                tracing::warn!(
-                    "web: {WRONG_TOKEN_MAX} wrong tokens from one peer in {WRONG_TOKEN_WINDOW_S} s; it gets 429 until its window ends"
-                );
-                tracing::debug!(peer = %peer_key(ip), "web: the peer of the wrong tokens");
-            }
-            Ok(false) => {}
+    /// [`Self::check_at`] now, with the one `warn` line of the window: the counts, never a value;
+    /// the peer at DEBUG. Some(wait) when this request must get 429 now.
+    pub(crate) fn check(&self, ip: IpAddr, wrong: Option<&[u8]>) -> Option<u64> {
+        let reached = match self.check_at(ip, wrong, self.epoch.elapsed()) {
+            Ok(reached) => reached,
             Err(wait) => return Some(wait),
+        };
+        if reached {
+            // The address goes to DEBUG only: the journal goes into public bug reports (task 0552).
+            tracing::warn!(
+                "web: {WRONG_TOKEN_MAX} wrong tokens from one peer in {WRONG_TOKEN_WINDOW_S} s; it gets 429 until its window ends"
+            );
+            tracing::debug!(peer = %peer_key(ip), "web: the peer of the wrong tokens");
         }
         None
     }

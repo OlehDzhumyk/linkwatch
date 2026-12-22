@@ -157,8 +157,9 @@ names, neighbour networks). It cannot run commands on the device. Limits that st
 - Wrong-token limit (task 0493): after 10 wrong tokens in one minute, a source address gets
   `429` until its minute ends (max 60 s). In that time each request of that address that gives an
   owner token gets `429`, also with the right token: a Bearer header or `?token=` on any path, an old or wrong cookie on
-  any path but the public GETs below, and the sign-in form POST. The key of a browser alone in the cookie goes on: it
-  has 130 random bits, so no guess finds it (task 0596). The `web` commands go on: they connect from a random address of
+  any path but the public GETs below, and the sign-in form POST. The key of a browser in the cookie goes on: it
+  has 130 random bits, so no guess finds it (task 0596). A browser with a view-only key waits when the request also
+  gives a Bearer or `?token=`. The `web` commands go on: they connect from a random address of
   127.0.0.0/8. With `listen` on one IPv6 address there is no such address, so they wait too. The sign-in page, its style and
   script, the pairing status and the pairing end still load with a cookie or with no token (review
   0494 r1 f2). Devices behind one source address (a reverse proxy, a NAT port forward, a VPN
@@ -171,10 +172,16 @@ names, neighbour networks). It cannot run commands on the device. Limits that st
   130 random bits), not this limit. A cookie does not count on a GET of the sign-in page, its
   style and script, the pairing status and the pairing end, nor on the sign-in form POST (task
   0494): a browser with a stale cookie always gets the sign-in form. A wrong token in the URL or
-  the `Authorization` header counts on every path, also beside a key.
+  the `Authorization` header counts on every path, also beside a view-only key.
+- Beside a key with full access (`full`, or `host` on the measuring computer), a token in the URL or the header is
+  not compared and not counted, and the key goes on (task 0603). So the answer does not tell if that token is right,
+  and a proxy that adds its own `Authorization: Bearer` does not lock its browsers out. Such a request has the rights
+  of the key only, also with the right Bearer. The commands send no cookie, so they keep the host right. A
+  page still drops `?token=` from its URL. All cases: the table in `crates/lw-web/src/token_guard.rs`.
 - One request tests one owner token at most (task 0568), because the limit counts requests: the one value of
-  `Authorization: Bearer` or `?token=`, else the only cookie, and only where a cookie counts. Two or more values in the URL and
-  the header are wrong together. `POST /signin` compares only the value of its form, and looks at the limit again when the form came.
+  `Authorization: Bearer` or `?token=`, else the only cookie, and only where a cookie counts. Two different values in the URL and
+  the header are wrong together; the same value again is one value. The look at the limit and the count are one step, so
+  parallel requests get no more than 10 tries (task 0603). `POST /signin` compares only the value of its form, and looks at the limit again when the form came.
 
 This text goes to `docs/INSTALL.md` (web section) and to `docs/LIMITS.md`.
 
