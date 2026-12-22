@@ -21,6 +21,7 @@ use futures::stream::SelectAll;
 use parse::*;
 use senders::{Check, Senders};
 use std::num::NonZeroUsize;
+use std::time::Instant;
 use zbus::{Connection, MessageStream, OwnedVariant};
 
 pub mod limits {
@@ -32,9 +33,21 @@ pub mod limits {
     /// The time for each method call (a `Get`, a `Ping`, an `AddMatch`): a call that hangs must
     /// not stop the reader for longer.
     pub const CALL: Duration = Duration::from_secs(2);
+    /// The pause of the owner lookups of one source after one that failed. A lookup that hangs holds
+    /// the reader for [`CALL`]: this is at most 2 s of each 12 s for one source, also in a flood of
+    /// signals. It is short, because each signal of an unknown sender in the pause is lost.
+    pub const OWNER_RETRY: Duration = Duration::from_secs(10);
     /// The messages that each match rule queues. A state flip sends one signal; NetworkManager
     /// sends about 5 for one connect.
     pub const QUEUE: usize = 64;
+}
+
+/// What [`Reader::next`] gives.
+pub enum Received {
+    /// A signal that the program behind a source sent.
+    Signal(Message),
+    /// A signal that is not read: the bus did not say in time who owns the name of this source.
+    Lost(ManagerSource),
 }
 
 /// One connection to the system bus, with the match rules of the sources.
@@ -42,6 +55,7 @@ pub struct Reader {
     conn: Connection,
     streams: SelectAll<MessageStream>,
     senders: Senders,
+    start: Instant,
     /// The signal whose sender is not checked yet: the caller can drop a [`Reader::next`] that waits
     /// for the bus, and the signal must not be lost with it.
     unchecked: Option<Message>,
@@ -80,11 +94,16 @@ impl Reader {
             let stream = tokio::time::timeout(limits::CALL, add).await.context("AddMatch: no answer")?.context("AddMatch")?;
             streams.push(stream);
         }
-        Ok(Self { conn, streams, senders: Senders::default(), unchecked: None })
+        // After the rules, so that no owner change is missed. A failed lookup is asked again later.
+        let (mut senders, start) = (Senders::default(), Instant::now());
+        for (source, name) in SOURCES {
+            senders.asked(source, owner_of(&conn, name).await, start.elapsed());
+        }
+        Ok(Self { conn, streams, senders, start, unchecked: None })
     }
 
-    /// The next signal that the program behind a source sent. None: the connection ended.
-    pub async fn next(&mut self) -> Option<anyhow::Result<Message>> {
+    /// The next signal of a source, or a lost one. None: the connection ended.
+    pub async fn next(&mut self) -> Option<anyhow::Result<Received>> {
         loop {
             let msg = match self.unchecked.take() {
                 Some(msg) => msg,
@@ -93,18 +112,15 @@ impl Reader {
                     Err(e) => return Some(Err(e.into())),
                 },
             };
-            let read = match self.senders.check(&msg) {
-                Check::Read => true,
-                Check::Drop => false,
+            match self.senders.check(&msg, self.start.elapsed()) {
+                Check::Read => return Some(Ok(Received::Signal(msg))),
+                Check::Lost(source) => return Some(Ok(Received::Lost(source))),
+                Check::Drop => {}
                 Check::Ask(who) => {
-                    self.unchecked = Some(msg.clone());
+                    self.unchecked = Some(msg);
                     let owner = owner_of(&self.conn, who.name).await;
-                    self.unchecked = None;
-                    self.senders.answer(who, owner)
+                    self.senders.answer(who, owner, self.start.elapsed());
                 }
-            };
-            if read {
-                return Some(Ok(msg));
             }
         }
     }

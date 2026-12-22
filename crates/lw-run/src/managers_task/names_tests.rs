@@ -2,6 +2,7 @@
 //! reader. The bus here has a virtual kernel: an interface has an index, and a rename changes its name.
 
 use super::*;
+use lw_sense::managers::Message;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
@@ -50,18 +51,18 @@ struct Host {
 }
 
 impl Bus for &Host {
-    async fn next(&mut self) -> Option<anyhow::Result<Message>> {
+    async fn next(&mut self) -> Option<anyhow::Result<Received>> {
         loop {
             let step = self.steps.borrow_mut().pop_front();
             match step {
                 Some(Step::Device(i)) => {
                     let path = format!("/org/freedesktop/NetworkManager/Devices/{i}");
                     let msg = Message::signal(path, "org.freedesktop.NetworkManager.Device", "StateChanged");
-                    return Some(Ok(msg.build(&(30u32, 100u32, 38u32)).unwrap()));
+                    return Some(Ok(Received::Signal(msg.build(&(30u32, 100u32, 38u32)).unwrap())));
                 }
                 Some(Step::Restart) => {
                     let msg = Message::signal("/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged");
-                    return Some(Ok(msg.build(&("org.freedesktop.NetworkManager", "", ":1.9")).unwrap()));
+                    return Some(Ok(Received::Signal(msg.build(&("org.freedesktop.NetworkManager", "", ":1.9")).unwrap())));
                 }
                 Some(Step::Rename(i, name)) => {
                     self.kernel.borrow_mut().insert(i, name);
