@@ -23,11 +23,19 @@ mod stayed_up;
 mod trust;
 
 pub use rows::before_after;
+pub(crate) use stayed_up::path_stayed_up;
 pub(crate) use trust::is_polluted;
 
 #[derive(Debug, Clone)]
 pub struct CompareOpts {
     pub tolerance_s: f64,
+}
+
+impl CompareOpts {
+    /// How far the clocks of two sessions can be apart.
+    pub(crate) fn tolerance(&self) -> chrono::Duration {
+        span::tolerance(self.tolerance_s)
+    }
 }
 
 impl Default for CompareOpts {

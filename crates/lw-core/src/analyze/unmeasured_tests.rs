@@ -10,6 +10,9 @@ fn at(ms: i64) -> DateTime<Utc> {
 /// A tick: its time in ms, and whether it is measured.
 type Tick = (i64, bool);
 
+/// Case, ticks, the not-measured times in ms.
+type Row = (&'static str, Vec<Tick>, &'static [(i64, i64)]);
+
 /// Measured ticks at each second from `from` to before `to`.
 fn up(from: i64, to: i64) -> Vec<Tick> {
     (from..to).map(|s| (s * 1000, true)).collect()
@@ -38,7 +41,7 @@ fn up_for(n: &mut NotMeasured, from_ms: i64, to_ms: i64) {
 /// Each row: the ticks of a session from 0 to 100 s, and its not-measured times in ms.
 #[test]
 fn the_time_outside_the_measured_ticks_is_not_measured() {
-    let rows: [(&str, Vec<Tick>, &[(i64, i64)]); 12] = [
+    let rows: [Row; 12] = [
         ("all measured", up(0, 100), &[]),
         ("no sample for 10 s", [up(0, 40), up(50, 100)].concat(), &[(40_000, 50_000)]),
         ("ticks without a measurement", [up(0, 40), out(40, 50), up(50, 100)].concat(), &[(40_000, 50_000)]),
@@ -63,7 +66,7 @@ fn the_time_outside_the_measured_ticks_is_not_measured() {
 #[test]
 fn a_time_from_after_a_step_back_keeps_the_list_sorted_and_apart() {
     let first = [up(0, 20), up(30, 50), up(60, 100)].concat();
-    let rows: [(&str, Vec<Tick>, &[(i64, i64)]); 3] = [
+    let rows: [Row; 3] = [
         ("before the others", [up(5, 10), up(15, 100)].concat(), &[(10_000, 15_000), (20_000, 30_000), (50_000, 60_000)]),
         ("over both", [up(5, 25), up(55, 100)].concat(), &[(20_000, 60_000)]),
         ("inside one", [up(5, 22), up(25, 100)].concat(), &[(20_000, 30_000), (50_000, 60_000)]),

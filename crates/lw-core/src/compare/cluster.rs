@@ -1,7 +1,7 @@
 //! Steps 4 and 5 of `compare`: the time with 2+ observers, and the clusters of network-caused
 //! episodes across sessions within the clock tolerance.
 
-use super::span::{Span, tolerance};
+use super::span::Span;
 use super::stayed_up::{partly_up, stayed_up};
 use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, kind, trust};
 use crate::analyze::{Episode, IfaceReport, SessionResult, limits};
@@ -86,7 +86,7 @@ pub(super) fn correlate(
     opts: &CompareOpts,
     trust: &trust::Trust,
 ) -> (Vec<CorrelatedIncident>, kind::Tallies) {
-    let tol = tolerance(opts.tolerance_s);
+    let tol = opts.tolerance();
     let label = |i: usize| sessions[i].label.clone();
     let present = |c: &Cluster<'_>, aff: &BTreeSet<usize>| -> Vec<usize> {
         (0..sessions.len()).filter(|&i| aff.contains(&i) || stayed_up(&sessions[i], (c.start, c.end), tol)).collect()
