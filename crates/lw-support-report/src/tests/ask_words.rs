@@ -403,8 +403,13 @@ fn an_ask_says_how_many_of_its_times_it_lists() {
             assert_eq!(ask.evidence_timestamps.len(), listed, "{name} {lang:?}");
             assert!(ask.evidence_timestamps[0].starts_with(&newest), "{name} {lang:?}: {:?}", ask.evidence_timestamps);
             let (note, any_note) = match lang {
-                SupportLang::En => (format!(" The list shows the newest {listed} of {total} times."), "The list shows"),
-                SupportLang::Uk => (format!(" У списку найновіші {listed} з {total} моментів часу."), "У списку"),
+                SupportLang::En => {
+                    (format!(" The list shows the newest {listed} of {total} times (one for each outage of each path)."), "The list shows")
+                }
+                SupportLang::Uk => (
+                    format!(" У списку найновіші {listed} з {total} моментів часу (по одному на кожен збій кожного підключення)."),
+                    "У списку",
+                ),
             };
             let notes = ask.rationale.matches(any_note).count();
             assert_eq!(notes, usize::from(listed < total), "{name} {lang:?}: {ask:?}");

@@ -155,12 +155,13 @@ fn isp_line_only_line_times(lang: SupportLang, line_n: u32) -> String {
 }
 
 /// The ask quotes `shown` of `total` times (the list stops at `MAX_QUOTED`): the count of
-/// outages in the rationale and the list say the same thing only with this note. `None` when the
-/// list is whole (task 0169 item 1).
+/// outages in the rationale and the list say the same thing only with this note. An outage that
+/// two paths saw has two times and counts once in the rationale, so the note says what a time is.
+/// `None` when the list is whole (tasks 0169 item 1, 0599).
 pub fn ask_times_cut(lang: SupportLang, shown: usize, total: usize) -> Option<String> {
     (shown < total).then(|| match lang {
-        SupportLang::En => format!(" The list shows the newest {shown} of {total} times."),
-        SupportLang::Uk => format!(" У списку найновіші {shown} з {total} моментів часу."),
+        SupportLang::En => format!(" The list shows the newest {shown} of {total} times (one for each outage of each path)."),
+        SupportLang::Uk => format!(" У списку найновіші {shown} з {total} моментів часу (по одному на кожен збій кожного підключення)."),
     })
 }
 
