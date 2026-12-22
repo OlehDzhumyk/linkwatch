@@ -38,8 +38,14 @@ struct Scene {
     event: std::ops::Range<i64>,
     /// The outages: start (s) and length (s).
     outages: Vec<(i64, i64)>,
-    /// The router answers in the bad ticks and the internet does not.
-    router_answers: bool,
+    /// The state of `wlo1` by second of an outage. In `wan_down` the router answers.
+    state: fn(i64) -> PathState,
+    /// The same for a second path that fails.
+    other_state: fn(i64) -> PathState,
+    /// The link ended with a timeout at the start of each outage: no message of the access point.
+    timed_out: bool,
+    /// The driver gives a survey of the channel.
+    survey: bool,
     own: Own,
     other: Other,
     minutes: i64,
@@ -62,6 +68,12 @@ fn half_hour(m: i64) -> f64 {
 fn calm(_: i64) -> f64 {
     0.1
 }
+fn lan_down(_: i64) -> PathState {
+    PathState::LanDown
+}
+fn wan_down(_: i64) -> PathState {
+    PathState::WanDown
+}
 
 /// The session of the task: three outages of 10 s with a silent router in the busy half hour.
 fn reject() -> Scene {
@@ -69,7 +81,10 @@ fn reject() -> Scene {
         busy: half_hour,
         event: 35..65,
         outages: vec![(40 * 60, 10), (45 * 60, 10), (50 * 60, 10)],
-        router_answers: false,
+        state: lan_down,
+        other_state: lan_down,
+        timed_out: false,
+        survey: true,
         own: Own::Quiet,
         other: Other::None,
         minutes: 90,
@@ -113,17 +128,25 @@ fn tick(iface: &str, role: IfaceRole, bad: Option<PathState>, own: Own) -> Recor
     Record::Sample(s)
 }
 
+/// The end of the link of `wlo1`.
+fn link_end(by_ap: Option<bool>, timed_out: bool) -> Record {
+    Record::Event(EventKind::WifiDisconnect { iface: "wlo1".into(), bssid: None, reason_code: None, reason: None, by_ap, timed_out })
+}
+
 impl Scene {
     fn report(&self) -> Report {
         let mut a = Analyzer::new(Opts::default());
-        let state = if self.router_answers { PathState::WanDown } else { PathState::LanDown };
         for i in 0..self.minutes * 60 {
             let (t, m) = (t0() + Duration::seconds(i), i / 60);
             if self.hole.contains(&m) {
                 continue;
             }
             let event = self.event.contains(&m);
-            let bad = self.outages.iter().any(|(s, len)| (*s..s + len).contains(&i)).then_some(state);
+            let second = self.outages.iter().find(|(s, len)| (*s..s + len).contains(&i)).map(|(s, _)| i - s);
+            let (bad, other_bad) = (second.map(self.state), second.map(self.other_state));
+            if self.timed_out && second == Some(0) {
+                a.push(&env(t, link_end(None, true)));
+            }
             let Record::Sample(mut s) = tick("wlo1", IfaceRole::Wifi, bad, if event { self.own } else { Own::Quiet }) else {
                 unreachable!()
             };
@@ -133,7 +156,9 @@ impl Scene {
             a.push(&env(t, Record::Sample(s)));
             let every = if event { self.event_survey_s } else { 10 };
             if i % every == 0 && i > 0 {
-                a.push(&env(t, load("wlo1", (self.freq)(m), (self.busy)(m), every)));
+                if self.survey {
+                    a.push(&env(t, load("wlo1", (self.freq)(m), (self.busy)(m), every)));
+                }
                 let (signal_dbm, freq_mhz) = (Some((self.signal)(m)), Some((self.freq)(m)));
                 a.push(&env(
                     t,
@@ -143,9 +168,9 @@ impl Scene {
             match self.other {
                 Other::None => {}
                 Other::CableOk => a.push(&env(t, tick("eth0", IfaceRole::Ethernet, None, Own::Quiet))),
-                Other::CableFails => a.push(&env(t, tick("eth0", IfaceRole::Ethernet, bad, Own::Quiet))),
+                Other::CableFails => a.push(&env(t, tick("eth0", IfaceRole::Ethernet, other_bad, Own::Quiet))),
                 Other::WifiFails(busy) => {
-                    a.push(&env(t, tick("wlan1", IfaceRole::Wifi, bad, Own::Quiet)));
+                    a.push(&env(t, tick("wlan1", IfaceRole::Wifi, other_bad, Own::Quiet)));
                     if i % 10 == 0 && i > 0 {
                         a.push(&env(t, load("wlan1", 2437, if event { busy } else { 1.0 }, 10)));
                     }
@@ -159,7 +184,7 @@ impl Scene {
         a.finish(&[])
     }
 
-    /// The same session with the usual busy share all the time: what master says about it.
+    /// The same session on a channel that is calm all the time: no busy rule says anything about it.
     fn before(&self) -> Report {
         Scene { busy: calm, ..self.clone() }.report()
     }
@@ -216,13 +241,13 @@ fn each_state_of_the_table_gives_its_cause_and_its_blind() {
     let rows: Vec<(&str, Scene, bool, &str)> = vec![
         ("2: a healthy cable", Scene { other: Other::CableOk, ..s() }, true, ""),
         ("3: the cable failed too", Scene { other: Other::CableFails, ..s() }, true, ""),
-        ("3: a Wi-Fi path on a calm channel failed too", Scene { other: Other::WifiFails(1.0), ..s() }, true, ""),
+        ("3b: a Wi-Fi path on a calm channel failed too", Scene { other: Other::WifiFails(1.0), ..s() }, true, ""),
         ("4: a Wi-Fi path in its own busy time failed too", Scene { other: Other::WifiFails(30.0), ..s() }, true, "b_busy_raised"),
-        ("5: the router answered", Scene { router_answers: true, ..s() }, false, ""),
+        ("5: the router answered", Scene { state: wan_down, ..s() }, false, ""),
         ("6: a peak of 3 minutes", Scene { busy: |m| if (44..47).contains(&m) { 22.0 } else { 0.1 }, ..s() }, false, ""),
         ("7: our own traffic of 2 Mbit/s", Scene { own: Own::Traffic(2), ..s() }, false, "b_busy_own"),
         ("7: our own traffic of 5 Mbit/s", Scene { own: Own::Traffic(5), ..s() }, false, "b_busy_own"),
-        ("7: our own traffic, and the router answered", Scene { own: Own::Traffic(5), router_answers: true, ..s() }, false, ""),
+        ("7: our own traffic, and the router answered", Scene { own: Own::Traffic(5), state: wan_down, ..s() }, false, ""),
         ("7: our own traffic, and a healthy cable", Scene { own: Own::Traffic(5), other: Other::CableOk, ..s() }, false, ""),
         ("7: our own traffic on a calm channel", Scene { own: Own::Traffic(5), busy: calm, ..s() }, false, ""),
         ("7: nobody read the traffic counters then", Scene { own: Own::Unread, ..s() }, false, "b_busy_own"),
@@ -301,7 +326,7 @@ fn a_harmful_busy_time_is_a_session_finding() {
         ("as many failures in the other time", Scene { outages: (5..85).step_by(5).map(|m| (m * 60, 10)).collect(), ..reject() }),
         ("our own traffic", Scene { own: Own::Traffic(2), ..reject() }),
         ("a calm channel", Scene { busy: calm, ..reject() }),
-        ("the router answered each time: the fault is beyond it", Scene { router_answers: true, ..reject() }),
+        ("the router answered each time: the fault is beyond it", Scene { state: wan_down, ..reject() }),
         ("two very late answers can be chance", Scene { outages: vec![], stalls: vec![2400, 2700], ..reject() }),
         ("late answers with our own traffic", Scene { outages: vec![], stalls: vec![2400, 2700, 3000], own: Own::Traffic(2), ..reject() }),
     ];
@@ -363,6 +388,25 @@ fn a_second_wifi_path_on_busy_air_is_no_second_witness() {
     }
 }
 
+/// A timeout is no witness only on busy air. A weak signal without a busy channel has the result that it
+/// had before the busy rules, also in a session without a survey.
+#[test]
+fn a_timeout_with_a_weak_signal_is_judged_as_before_when_the_channel_is_not_busy() {
+    let s = || Scene { signal: |_| -80, outages: vec![(45 * 60, 20)], timed_out: true, ..reject() };
+    let rows = [
+        ("no survey", Scene { survey: false, ..s() }, Attribution::Network, Confidence::High),
+        ("a calm channel", Scene { busy: calm, ..s() }, Attribution::Network, Confidence::High),
+        ("a busy time", s(), Attribution::Inconclusive, Confidence::Low),
+        ("over the fixed limit", Scene { busy: |_| 80.0, ..s() }, Attribution::Inconclusive, Confidence::Low),
+    ];
+    for (name, scene, attribution, confidence) in rows {
+        let r = scene.report();
+        let f = &wlo1(&r)[0].finding;
+        assert_eq!((f.attribution, f.confidence), (attribution, confidence), "{name}: {f:#?}");
+        assert!(has(f, "a_ap_disconnect") && has(f, "a_weak_signal"), "{name}: {f:#?}");
+    }
+}
+
 /// A Wi-Fi path without cable on a full channel lost its link for 4 minutes, and another program scanned
 /// all the time. An end of the link that is only a timeout is no act of the access point.
 fn lost_link(by_ap: Option<bool>, timed_out: bool) -> Finding {
@@ -375,8 +419,7 @@ fn lost_link(by_ap: Option<bool>, timed_out: bool) -> Finding {
             a.push(&env(t, load("wlo1", 5180, half_hour(i / 60), 10)));
         }
     }
-    let ended = EventKind::WifiDisconnect { iface: "wlo1".into(), bssid: None, reason_code: None, reason: None, by_ap, timed_out };
-    a.push(&env(t0() + Duration::seconds(gone.start), Record::Event(ended)));
+    a.push(&env(t0() + Duration::seconds(gone.start), link_end(by_ap, timed_out)));
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 1);
     r.episodes[0].finding.clone()

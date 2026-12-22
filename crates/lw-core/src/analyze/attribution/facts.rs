@@ -103,7 +103,7 @@ pub struct IncidentFacts {
     pub router_hit: bool,
     pub ap_disconnect: bool,
     /// ... and only a timeout says so: this host heard no answer. The access point did nothing that
-    /// we know of, so a full or weak channel can be the reason.
+    /// we know of, so a busy channel can be the reason.
     pub ap_timeout_only: bool,
     pub clock_jump_near: bool,
     pub router_reboot_near: bool,
