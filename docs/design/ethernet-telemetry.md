@@ -8,7 +8,7 @@ Kernel facts carry a mark [K1]..[K12]: the list with links and dates is section 
 
 **The main result.** Half of 0221 is on master since task 0422: the run stores error counters, speed and
 duplex every 10 s. No analysis reads them. The two common home cards limit the gain: a USB `r8152` card
-gives no CRC count [K5], and it cannot show a downshift to a speed below 2500 Mbit/s [K6]. On `r8169`
+gives no CRC count [K5], and it cannot show a downshift from 1000 Mbit/s [K6]. On `r8169`
 it is unknown if the CRC count grows [K4].
 
 ## 1. What a user gets
@@ -24,7 +24,7 @@ What the common cards give (driver code, not a test on hardware):
 | Card | CRC count | Downshift | EEE state |
 |---|---|---|---|
 | `r8169` (PCI) | **unknown**. The driver counts a damaged frame when the chip delivers it, but by default it does not set the "accept error frames" bits [K4] | yes: the PHY driver reads the true speed from a register [K7] | yes [K8] |
-| `r8152` (USB) | **no**. The driver never fills the field, so the file shows 0 [K5] | **no** below 2500 Mbit/s: the driver calculates the speed from the two lists, so they always agree [K6] | yes [K8] |
+| `r8152` (USB) | **no**. The driver never fills the field, so the file shows 0 [K5] | **no** from 1000 Mbit/s: the driver calculates the speed from the two lists, so they always agree [K6]. From 2500 and above: the drop is visible, but the shown speed can be wrong | yes [K8] |
 | `e1000e`, `igc` (Intel) | yes [K9] | not checked | yes; `e1000e` calls its value a "best-guess" [K8] |
 | `bcmgenet`, `macb` | yes [K9] | not checked | not checked |
 | Other USB cards | not checked in full | not checked | not checked |
@@ -244,7 +244,7 @@ parallel with it. "HW" = needs hardware.
 
 | # | Question | Options | Recommendation and reason |
 |---|---|---|---|
-| D1 | Build now? | a) only E1 and E7. Then decide. b) E1 to E7 now. c) nothing | **a**. The CRC rule has no value on `r8152` and an unknown value on `r8169`. One hour with a damaged cable answers this. E1 removes a wrong "OK" that exists today |
+| D1 | Build now? | a) only E1 and E7. Then decide. b) E1 to E7 now. c) nothing | **a**. The CRC rule has no value on `r8152` and an unknown value on `r8169`. A test with a damaged cable answers this. E1 removes a wrong "OK" that exists today |
 | D2 | Session format: two optional fields `common_max_mbps` and `eee_active` | a) yes, no version step. b) no: only the counters of 0422 | **a**, together with E3. The cost is 0.05 % of a day. Without them there is no downshift finding and no EEE note |
 | D3 | Can a bad cable make Observer Trust `polluted`? | a) no, `caution` only. b) yes, above a number of errors per hour | **a**. `polluted` also removes good Wi-Fi evidence and limits the cable incident to medium confidence |
 | D4 | Does `nic_errors` count against a suspect in the host? | a) no. b) yes, as `carrier_loss` does | **a**. The card is a part of the host. With b, a failing card could change a host fault into a network fault |
