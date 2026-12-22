@@ -20,6 +20,8 @@ mod write;
 pub use files::{is_read, mark_read, read_bundle, read_index, valid_key};
 pub use later::LiveNow;
 pub(crate) use later::Waiting;
+#[cfg(test)]
+pub(crate) use later::add as add_later;
 pub use limits::{BUNDLE_MIN_OUTAGE_S, MARK_BUNDLES_PER_DAY};
 pub use report::{ReportFill, entries, head_onsets, late_days, set_report_parts};
 

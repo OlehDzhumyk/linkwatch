@@ -107,10 +107,28 @@ async fn an_aborted_mark_task_closes_its_desk() {
     assert_eq!(D.accept(&req(60, 0, None), MarkSource::Web, t(60)), Err(Refused::NotRunning));
 }
 
-/// One request of the CLI at `at`, as [`take_requests`] answers it.
-async fn answer(d: &'static Desk, at: i64) -> Option<Outcome> {
-    let limit = Instant::now() + std::time::Duration::from_secs(30);
-    tokio::task::spawn_blocking(move || outcome_of(d, &req(at, 0, None), limit)).await.unwrap()
+/// The store answers far below this, also on a busy host.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// One pass of the intake with one request of the CLI at `at`, and what the CLI then sees.
+fn pass(data: &Path, d: &Desk, at: i64, write_wait: std::time::Duration) -> result::Waited {
+    make_in_dir(&in_dir(data)).unwrap();
+    let request = write_request(data, &req(at, 0, None)).unwrap();
+    take_requests_within(&in_dir(data), d, write_wait);
+    result::wait(&request, std::time::Duration::ZERO)
+}
+
+/// [`pass`] while the writer of the store runs.
+async fn answer(data: &Path, d: &'static Desk, at: i64) -> result::Waited {
+    let data = data.to_path_buf();
+    tokio::task::spawn_blocking(move || pass(&data, d, at, PATIENCE)).await.unwrap()
+}
+
+const REFUSED: result::Waited = result::Waited::Result(Outcome::Refused);
+
+fn id_of(waited: result::Waited) -> String {
+    let result::Waited::Result(Outcome::Recorded { id }) = waited else { panic!("no mark: {waited:?}") };
+    id
 }
 
 fn marks_in(data: &Path) -> Vec<String> {
@@ -123,7 +141,7 @@ pub(super) async fn stored_mark(data: &Path) -> String {
     let (ctx, _stop) = crate::fs_network_facts::ctx_on(data, &[], crate::config::Config::default()).await;
     let d: &'static Desk = Box::leak(Box::default());
     d.open_store(store_sink(ctx.store.clone(), ctx.live.clone(), None));
-    let Some(Outcome::Recorded { id }) = answer(d, 0).await else { panic!("no mark") };
+    let id = id_of(answer(data, d, 0).await);
     (*ctx.store).clone().close(serde_json::json!({})).await.unwrap();
     id
 }
@@ -140,16 +158,22 @@ async fn a_full_queue_refuses_a_mark_and_the_next_one_is_recorded() {
     d.open_store(store_sink(ctx.store.clone(), ctx.live.clone(), None));
     // No await from here to the refusal: the writer shares this thread, so the queue stays full.
     while ctx.store.send_confirmed(Record::Event(EventKind::Note { text: "fill".into() })).is_ok() {}
-    assert_eq!(outcome_of(d, &req(0, 0, None), Instant::now()), Some(Outcome::Refused));
+    assert_eq!(pass(data.path(), d, 0, PATIENCE), REFUSED);
     assert_eq!(d.accept(&req(0, 0, None), MarkSource::Web, t(0)), Err(Refused::NotRunning), "the web gets 503");
 
-    while ctx.store.send_confirmed(Record::Event(EventKind::Note { text: "free".into() })).is_err() {
+    // The queue is empty when the writer answers for its last record.
+    let last = loop {
+        match ctx.store.send_confirmed(Record::Event(EventKind::Note { text: "last".into() })) {
+            Ok(receipt) => break receipt,
+            Err(_) => tokio::task::yield_now().await,
+        }
+    };
+    while last.now() == Stored::Waiting {
         tokio::task::yield_now().await;
     }
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    let Some(Outcome::Recorded { id }) = answer(d, 0).await else { panic!("the queue is free") };
+    let id = id_of(answer(data.path(), d, 0).await);
     assert_eq!(marks_in(data.path()), [id.clone()], "in the file at the time of the answer");
-    assert_eq!(answer(d, 1).await, Some(Outcome::Merged { id }));
+    assert_eq!(answer(data.path(), d, 1).await, result::Waited::Result(Outcome::Merged { id }));
 }
 
 /// Task 0607: the disk is full, so no mark is in a file. Neither request says that it is.
@@ -161,7 +185,7 @@ async fn a_mark_that_the_store_cannot_write_is_refused_and_nothing_merges_with_i
     let (ctx, _stop) = crate::fs_network_facts::ctx_on(data.path(), &[], cfg).await;
     let d: &'static Desk = Box::leak(Box::default());
     d.open_store(store_sink(ctx.store.clone(), ctx.live.clone(), None));
-    assert_eq!((answer(d, 0).await, answer(d, 1).await), (Some(Outcome::Refused), Some(Outcome::Refused)));
+    assert_eq!((answer(data.path(), d, 0).await, answer(data.path(), d, 1).await), (REFUSED, REFUSED));
     assert_eq!(marks_in(data.path()), [String::new(); 0]);
 }
 
@@ -173,8 +197,8 @@ async fn no_answer_of_the_store_gives_no_result() {
     let d = Desk::new();
     d.open_store(store_sink(ctx.store.clone(), ctx.live.clone(), None));
     // The writer shares this thread, so it cannot answer here.
-    assert_eq!(outcome_of(&d, &req(0, 0, None), Instant::now()), None);
-    assert_eq!(outcome_of(&d, &req(1, 0, None), Instant::now()), None, "nor for the one that would merge");
+    assert_eq!(pass(data.path(), &d, 0, std::time::Duration::ZERO), result::Waited::NoResult);
+    assert_eq!(pass(data.path(), &d, 1, std::time::Duration::ZERO), result::Waited::NoResult, "nor for the one that would merge");
 }
 
 /// Task 0607: the mark task ends (a restart, a split, a stop) while the window of its mark is open.

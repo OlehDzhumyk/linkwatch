@@ -4,7 +4,7 @@
 use super::*;
 use lw_model::{EventKind, Record, SessionMeta, Storage, Stream};
 use lw_run::mark_intake::{Desk, in_dir, take_requests};
-use lw_store::StoreHandle;
+use lw_store::{StoreHandle, Stored};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -54,17 +54,30 @@ impl Service {
         if !writer {
             return take_requests(&dir, &self.desk);
         }
-        self.run_writer(Duration::from_millis(200)); // it empties the queue
+        self.empty_the_queue();
         std::thread::scope(|s| {
             let pass = s.spawn(|| take_requests(&dir, &self.desk));
-            while !pass.is_finished() {
-                self.run_writer(Duration::from_millis(5));
-            }
+            self.rt.block_on(async {
+                while !pass.is_finished() {
+                    tokio::task::yield_now().await;
+                }
+            });
         });
     }
 
-    fn run_writer(&self, time: Duration) {
-        self.rt.block_on(tokio::time::sleep(time));
+    /// The queue is empty when the writer answers for its last record.
+    fn empty_the_queue(&self) {
+        self.rt.block_on(async {
+            let last = loop {
+                match self.store.send_confirmed(Record::Event(EventKind::Note { text: "last".into() })) {
+                    Ok(receipt) => break receipt,
+                    Err(_) => tokio::task::yield_now().await,
+                }
+            };
+            while last.now() == Stored::Waiting {
+                tokio::task::yield_now().await;
+            }
+        });
     }
 
     /// `linkwatch mark` while the service makes one pass.

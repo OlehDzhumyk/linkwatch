@@ -298,9 +298,13 @@ fn make_in_dir(dir: &Path) -> io::Result<()> {
 /// One pass of the intake over the request dir: each request goes to `desk`, and its result is
 /// written beside it for the CLI that waits ([`result`]). Blocking file work.
 pub fn take_requests(dir: &Path, desk: &Desk) {
+    take_requests_within(dir, desk, WRITE_WAIT);
+}
+
+fn take_requests_within(dir: &Path, desk: &Desk, write_wait: std::time::Duration) {
     result::delete_old(dir);
     let requests = read_requests(dir);
-    let limit = Instant::now() + WRITE_WAIT;
+    let limit = Instant::now() + write_wait;
     for (file, req) in requests {
         // No outcome: the CLI says that it does not know, never that there is a mark.
         let Some(outcome) = req.map_or(Some(Outcome::Refused), |r| outcome_of(desk, &r, limit)) else { continue };

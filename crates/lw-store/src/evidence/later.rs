@@ -24,8 +24,12 @@ impl crate::StoreHandle {
     /// [`crate::StoreHandle::evidence`] at the end of the window of `trigger`, or at the close of the
     /// session when that comes first. `live` fills the live part then. Never blocks.
     pub fn evidence_at_window_end(&self, trigger: Trigger, record: Receipt, live: LiveNow) {
-        self.incident.later.lock().unwrap_or_else(|e| e.into_inner()).push(Later { trigger, record, live });
+        add(&self.incident.later, trigger, record, live);
     }
+}
+
+pub(crate) fn add(waiting: &Waiting, trigger: Trigger, record: Receipt, live: LiveNow) {
+    waiting.lock().unwrap_or_else(|e| e.into_inner()).push(Later { trigger, record, live });
 }
 
 /// Takes the triggers whose window ended at `now` (None: the session closes, so all of them).

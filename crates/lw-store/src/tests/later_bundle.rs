@@ -1,11 +1,9 @@
 //! A mark bundle waits in the store for the end of its window (task 0607).
 
+use super::sync_writer::SyncWriter;
 use super::*;
-use crate::evidence::{LiveNow, Trigger, read_index};
+use crate::evidence::{LiveNow, Trigger, add_later, read_index};
 use crate::model::{EvidenceKind, EvidenceLive, EvidenceRead, EvidenceStatus};
-
-/// Longest wait for the periodic work (once a second) and its job.
-const PATIENCE: Duration = Duration::from_secs(30);
 
 fn mark_at(at: DateTime<Utc>) -> Trigger {
     Trigger { kind: EvidenceKind::Mark, onset: at, end: at, paths: Vec::new(), network_caused: None, live: None }
@@ -20,33 +18,27 @@ fn bundles(d: &Path) -> Vec<(DateTime<Utc>, EvidenceStatus)> {
     index.entries.iter().map(|e| (e.onset, e.status)).collect()
 }
 
-#[tokio::test]
-async fn a_bundle_comes_at_the_end_of_its_window() {
-    let d = tempfile::tempdir().unwrap();
+/// The trigger leaves at the end of the window, with the live part of that moment.
+#[test]
+fn a_bundle_comes_at_the_end_of_its_window() {
     let at = t(2026, 3, 1, 12, 0, 0);
-    let clock = TestClock::at(at);
-    let (h, _) = open_with(d.path(), meta("s"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
+    let mut s = SyncWriter::new(at);
     let asked = Arc::new(Mutex::new(Vec::new()));
-    let (asked2, clock2) = (asked.clone(), clock.clone());
+    let (asked2, clock) = (asked.clone(), s.clock.clone());
     let live: LiveNow = Arc::new(move || {
-        asked2.lock().unwrap().push(clock2.now());
+        asked2.lock().unwrap().push(clock.now());
         no_live()()
     });
-    h.evidence_at_window_end(mark_at(at), h.send_confirmed(note("the mark")).unwrap(), live);
-    clock.set(at + chrono::Duration::seconds(59));
-    tokio::time::sleep(Duration::from_millis(2500)).await; // two rounds of the periodic work
-    assert!(bundles(d.path()).is_empty() && asked.lock().unwrap().is_empty(), "the window is open");
+    add_later(&s.later, mark_at(at), Receipt::stored(), live);
+    s.periodic(at + chrono::Duration::seconds(59));
+    assert!(asked.lock().unwrap().is_empty() && s.later.lock().unwrap().len() == 1, "the window is open");
     let end = at + chrono::Duration::seconds(60);
-    clock.set(end);
-    let written = async {
-        while bundles(d.path()) != [(at, EvidenceStatus::Written)] {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    };
-    tokio::time::timeout(PATIENCE, written).await.expect("the bundle is written while the session runs");
-    assert_eq!(*asked.lock().unwrap(), [end], "the live part is of the end of the window");
-    h.close(serde_json::json!({})).await.unwrap();
-    assert_eq!(bundles(d.path()).len(), 1, "the close writes it no second time");
+    s.periodic(end);
+    assert_eq!(*asked.lock().unwrap(), [end], "while the session runs");
+    s.periodic(end + chrono::Duration::seconds(1));
+    s.close();
+    assert_eq!(asked.lock().unwrap().len(), 1, "once");
+    assert_eq!(bundles(s.d.path()), [(at, EvidenceStatus::Written)]);
 }
 
 /// The session ends with the windows of two marks open: both bundles are written. A mark that is

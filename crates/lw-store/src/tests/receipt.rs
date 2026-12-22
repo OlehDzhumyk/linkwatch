@@ -35,7 +35,7 @@ fn the_answer_says_if_the_line_is_in_the_file() {
 fn a_reply_that_is_dropped_says_no() {
     let (reply, receipt) = Reply::pair();
     drop(reply);
-    assert_eq!(receipt.wait_until(Instant::now() + Duration::from_secs(60)), Stored::No);
+    assert_eq!(receipt.now(), Stored::No);
 }
 
 /// A refused record is an error of its sender, not one more lost record in the count.

@@ -9,7 +9,7 @@ fn recorded(id: &str) -> Waited {
 }
 
 fn look(data: &Path, waited: Waited) -> Waited {
-    confirm_within(data, waited, Duration::ZERO)
+    confirm_with(data, waited, Duration::ZERO, || {})
 }
 
 /// Only a complete `mark` line with the id, in an events file that was written now, is a proof.
@@ -42,7 +42,7 @@ async fn a_result_stands_only_when_the_event_list_has_its_mark() {
     writeln!(file, "{line}").unwrap();
     assert_eq!(look(data.path(), recorded(in_note)), Waited::NotListed { id: in_note.into() });
 
-    file.set_modified(SystemTime::now() - LIST_RECENT * 2).unwrap();
+    file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
     assert_eq!(look(data.path(), recorded(&id)), Waited::NotListed { id }, "an old file is not read");
 }
 
@@ -53,12 +53,14 @@ async fn a_mark_that_comes_a_moment_after_the_answer_is_found() {
     let id = stored_mark(data.path()).await;
     let (events, hidden) = (events_file(data.path()), data.path().join("later"));
     std::fs::rename(&events, &hidden).unwrap();
-    let writer = std::thread::spawn(move || {
-        std::thread::sleep(RESULT_LOOK * 2);
-        std::fs::rename(&hidden, &events).unwrap();
+    let mut looks = 0;
+    let found = confirm_with(data.path(), recorded(&id), Duration::from_secs(60), || {
+        looks += 1;
+        if looks == 2 {
+            std::fs::rename(&hidden, &events).unwrap();
+        }
     });
-    assert_eq!(confirm_within(data.path(), recorded(&id), Duration::from_secs(30)), recorded(&id));
-    writer.join().unwrap();
+    assert_eq!((found, looks), (recorded(&id), 2));
 }
 
 fn events_file(data: &Path) -> std::path::PathBuf {

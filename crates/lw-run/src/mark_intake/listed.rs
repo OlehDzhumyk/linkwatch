@@ -13,10 +13,11 @@ use std::time::{Duration, Instant, SystemTime};
 /// [`Waited::NotListed`]. Looks for at most [`LIST_LOOK`]: a new service answers after the write, and
 /// an older one a moment before it.
 pub fn confirm(data_dir: &Path, waited: Waited) -> Waited {
-    confirm_within(data_dir, waited, LIST_LOOK)
+    confirm_with(data_dir, waited, LIST_LOOK, || std::thread::sleep(RESULT_LOOK))
 }
 
-fn confirm_within(data_dir: &Path, waited: Waited, limit: Duration) -> Waited {
+/// [`confirm`] with the `pause` between two looks (a test acts as the store in it).
+fn confirm_with(data_dir: &Path, waited: Waited, limit: Duration, mut pause: impl FnMut()) -> Waited {
     let (Waited::Result(Outcome::Recorded { id }) | Waited::Result(Outcome::Merged { id })) = &waited else { return waited };
     let start = Instant::now();
     loop {
@@ -27,7 +28,7 @@ fn confirm_within(data_dir: &Path, waited: Waited, limit: Duration) -> Waited {
         if late {
             return Waited::NotListed { id: id.clone() };
         }
-        std::thread::sleep(RESULT_LOOK);
+        pause();
     }
 }
 
