@@ -15,6 +15,11 @@ fn events_of(dir: &Path) -> Vec<EventKind> {
 
 /// Runs the monitor until its heartbeat reached the store, then stops it as a signal does.
 async fn run_until_heartbeat(cfg: Config) -> String {
+    run_and_look(cfg, async |_| ()).await.0
+}
+
+/// As [`run_until_heartbeat`]; `look` runs after the heartbeat, before the stop.
+async fn run_and_look<T>(cfg: Config, look: impl AsyncFnOnce(&mut broadcast::Receiver<Arc<Envelope>>) -> T) -> (String, T) {
     let live = Live::new();
     let mut feed = live.feed.subscribe();
     let (ctl, ctl_rx) = control::channel();
@@ -23,9 +28,38 @@ async fn run_until_heartbeat(cfg: Config) -> String {
     let session = wait_session(&live, None).await.session;
     let beat = async { while !matches!(feed.recv().await.expect("the monitor stopped").rec, Record::Heartbeat { .. }) {} };
     tokio::time::timeout(Duration::from_secs(20), beat).await.expect("no heartbeat");
+    let seen = look(&mut feed).await;
     stop_tx.send("test").await.unwrap();
     run.await.unwrap().unwrap();
-    session
+    (session, seen)
+}
+
+/// Task 0638: `level` and `check` find the session of the service also after a restart that
+/// continues it, and not after a clean stop, although the heartbeat is some seconds old then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fs_e05_c_the_session_runs_after_a_restart_and_not_after_a_stop() {
+    let _desk = crate::desk_lock::own_desk().await;
+    let d = tempfile::tempdir().unwrap();
+    let cfg = test_config(d.path());
+    let running = || crate::level_task::live_session_dir(d.path(), chrono::Utc::now(), cfg.intervals.heartbeat_s);
+    let summary = || d.path().read_dir().unwrap().flatten().find_map(|e| store::read::summary(&e.path()));
+    let look = async |feed: &mut broadcast::Receiver<Arc<Envelope>>| {
+        // The store tells the feed of a record before it flushes the batch. One tick (1 s) lies
+        // between two samples, so the batch of the heartbeat is on the disk at the second one.
+        next_sample(feed).await;
+        next_sample(feed).await;
+        (running(), summary())
+    };
+    let (first, seen) = run_and_look(cfg.clone(), look).await;
+    let dir = d.path().join(&first);
+    assert_eq!((seen.0, running()), (Some(dir.clone()), None), "run 1: (running, stopped)");
+    let of_run_1 = summary();
+    assert!(seen.1.is_none() && of_run_1.is_some(), "the stop of run 1 writes the summary");
+    let (second, seen) = run_and_look(cfg.clone(), look).await;
+    assert_eq!(second, first, "the restart continues the session");
+    assert_eq!(seen.0, Some(dir), "run 2 records");
+    assert_eq!(seen.1, of_run_1, "the web session list keeps the numbers of run 1 while run 2 records");
+    assert_eq!(running(), None, "run 2 stopped");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

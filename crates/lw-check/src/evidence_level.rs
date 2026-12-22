@@ -146,4 +146,36 @@ mod tests {
         let stale = Seen { live: ev(EvidenceLevel::Deep, EvidenceLevel::Basic, vec![]), dropin: false, in_service: true };
         assert_eq!(item_of(EvidenceLevel::Basic, &stale, &|_| "LOCAL".into()).level, Level::Info, "not the run before");
     }
+
+    /// Task 0638: stop, start in the same session, then `check`. The `summary.json` of the first run
+    /// stays, and the line shows the level of the run of now.
+    #[test]
+    fn after_a_restart_that_continues_the_session_the_line_has_the_level_in_force() {
+        use lw_model::{EventKind, Record};
+        let data = std::env::temp_dir().join(format!("lw-level-restart-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&data).unwrap();
+        let cfg = Config { data_dir: data.clone(), ..Config::default() };
+        let detail = || item_now(&cfg).into_item().detail;
+        let level = || {
+            let ev = EvidenceLevelEvent {
+                level: EvidenceLevel::Basic,
+                configured: EvidenceLevel::Basic,
+                until: None,
+                why: LevelWhy::Start,
+                not_met: vec![],
+            };
+            vec![Record::Event(EventKind::EvidenceLevel(ev)), Record::Heartbeat { uptime_s: 0.0 }]
+        };
+        let now = chrono::Utc::now();
+        let mut s = lw_store::synth::SynthSession::create(&data, &lw_store::synth::meta("s1", now), now).unwrap();
+        s.write(now, level());
+        s.write(now, vec![Record::Event(EventKind::Stop { reason: "signal".into() })]);
+        std::fs::write(s.dir().join(lw_store::SUMMARY_FILE), "{}").unwrap();
+        let stopped = detail();
+        let (mut s, _) = s.restart("run2", "synth", now).unwrap();
+        s.write(now, level());
+        let restarted = detail();
+        let _ = std::fs::remove_dir_all(&data);
+        assert_eq!((stopped.as_str(), restarted.as_str()), ("basic: not known, linkwatch is not running", "basic"));
+    }
 }

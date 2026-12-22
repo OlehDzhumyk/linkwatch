@@ -10,7 +10,8 @@
 //! - `<stream>-YYYYMMDD.jsonl` — one [`Envelope`] per line, per UTC day and stream
 //!   (`samples`, `events`, `wifi`, `speed`, `host`); files of earlier days become `.jsonl.gz`;
 //! - `heartbeat` — last heartbeat (ts, boot id, monotonic ns), replaced atomically;
-//! - `summary.json` — written by [`StoreHandle::close`].
+//! - `summary.json` — written by [`StoreHandle::close`]; a run that continues the session leaves it
+//!   there until its own close ([`newest_run_stopped`]).
 //!
 //! `<data_dir>/.lock` is flock-ed for as long as the writer runs, so a second instance
 //! on the same data directory fails to open. A compression can outlive that lock (`close`
@@ -43,6 +44,8 @@ mod receipt; // task 0607
 pub use receipt::{NotSent, Receipt, Stored};
 mod recover;
 pub mod retention;
+mod run_end; // task 0638
+pub use run_end::newest_run_stopped;
 pub mod session_id; // task 0552
 #[cfg(any(test, feature = "test-util"))]
 pub mod synth;
