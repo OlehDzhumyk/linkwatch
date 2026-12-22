@@ -128,7 +128,29 @@ tools=${CI_TOOLS_DIR:-${CARGO_TARGET_DIR:-/nonexistent}/tools/bin}
 if [ -d "$tools" ]; then PATH="$tools:$PATH"; fi
 if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="cargo test"; fi
 tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
-step() { printf '\n== %s\n' "$*"; }
+# Each stage prints its time when the next one starts; `stage_times` lists them at the end, slowest
+# first, so a slow stage shows in every log.
+stage= stage_start=0 stage_list=
+stage_end() {
+  if [ -z "$stage" ]; then return 0; fi
+  took=$(($(date +%s) - stage_start))
+  printf -- '-- %s s\n' "$took"
+  stage_list="$stage_list$took s  $stage
+"
+}
+step() {
+  stage_end
+  stage=$*
+  stage_start=$(date +%s)
+  printf '\n== %s\n' "$stage"
+}
+stage_times() {
+  stage_end
+  stage=
+  printf '\n== time of each stage (slowest first; stages under 1 s are left out)\n'
+  printf '%s' "$stage_list" | sort -rn | awk '$1 > 0'
+  printf '%s' "$stage_list" | awk '{ sum += $1 } END { print sum " s  all stages" }'
+}
 skipped=${CI_HOST_SKIPS:-0}
 skip() { printf 'skipped: %s\n' "$*"; skipped=$((skipped + 1)); }
 # Git data is usable only when this copy is the top of its own work tree (a Docker copy of a
@@ -266,4 +288,5 @@ step "UI: CSP audit"
 if grep -rnE "innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|style=|\.style\." src/web/ui/src src/web/ui/index.html; then exit 1; fi
 step "compiled UI is current"
 changed "$ui_before" src/web/ui/dist src/web/ui/src/api
+stage_times
 if [ "$skipped" -eq 0 ]; then printf '\nci: all checks passed\n'; else printf '\nci: passed with %s skipped gates\n' "$skipped"; fi
