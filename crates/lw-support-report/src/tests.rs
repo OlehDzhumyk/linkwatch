@@ -12,6 +12,7 @@ use std::net::Ipv4Addr;
 
 mod analyzed; // tasks 0200, 0525
 mod ask_words;
+mod busy_channel; // task 0636
 mod coverage_limits;
 mod evidence_pack;
 mod golden_packs;

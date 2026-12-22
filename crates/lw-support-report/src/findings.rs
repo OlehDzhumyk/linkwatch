@@ -40,10 +40,11 @@ pub(super) fn analyzer_findings(
 }
 
 /// The findings of one session that a pack of more sessions repeats, each with its point: a
-/// network change that ended the session (task 0442) and the measured speed (task 0200). The
+/// network change that ended the session (task 0442), the measured speed (task 0200) and a channel
+/// much busier than usual, which explains outages that judge no router and no line (task 0636). The
 /// comparison has no finding of one session.
 fn is_session_fact(code: &str) -> bool {
-    matches!(code, "f_network_changed" | "f_speed" | "f_speed_one")
+    matches!(code, "f_network_changed" | "f_speed" | "f_speed_one" | "f_busy_raised" | "f_busy_raised_signal")
 }
 
 /// One line for each [`is_session_fact`] finding of each session.
