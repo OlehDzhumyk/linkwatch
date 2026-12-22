@@ -558,7 +558,7 @@ export const EN = {
   "cmp.rf_path": "RF path (floorplan)",
   "cmp.rf_val": "{m} m, {w} walls (−{db} dB)",
   "cmp.correlated": "Incidents at the same time ({n})",
-  "cmp.no_corr": "No incidents overlap in time.",
+  "cmp.no_corr": "No incident that the comparison can judge. It needs two points with a network outage at the same time, or one point with an outage while another point is proven up. A busy or faulty point is no proof.",
   "cmp.ok_at": "fine at {s}",
   "cmp.notes": "Notes",
   "cmp.overlap": "The sessions overlap for {h} h. Time tolerance: {tol} s.",
