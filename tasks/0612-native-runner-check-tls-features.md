@@ -1,11 +1,11 @@
 ---
 id: 0612
 title: Platform seam: CI checks lw-tls, cve and alerts on macOS and Windows runners
-status: todo
+status: blocked
 priority: p2
 size: s
 depends: 0495
-branch:
+branch: t3/task-0612
 ---
 
 ## Why
