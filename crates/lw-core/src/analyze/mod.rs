@@ -47,7 +47,7 @@ use chrono::{DateTime, Duration, FixedOffset, TimeZone, Timelike, Utc};
 pub use coverage::{Coverage, coverage_limits, coverage_msg};
 pub use engine::Analyzer;
 pub use export::{ReportWithHeadline, analysis_text, with_headline};
-pub use iface::IfaceReport;
+pub use iface::{GatewayReplies, IfaceReport};
 pub(crate) use markdown::snake;
 pub use markdown::to_markdown;
 pub use opts::Opts;

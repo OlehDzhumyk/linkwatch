@@ -278,6 +278,7 @@ mod coverage_limits;
 mod cross_path_time;
 mod determinism;
 mod dns_class;
+mod gateway_silent;
 mod host_and_router;
 mod markdown_anomalies;
 mod monitor_gap_cut;

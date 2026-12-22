@@ -91,7 +91,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let hardening = due.iter().any(|a| a.kind == AskKind::FirmwareHardening);
     let security_notes = asks::security_notes(input, opts, &redactor, hardening);
 
-    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, &redactor, lang);
+    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, opts.audience, &redactor, lang);
     if facts.evening.household_surge() {
         findings.push(i18n::finding_household_evening_surge(lang).into());
     }

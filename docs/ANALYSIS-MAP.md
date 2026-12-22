@@ -67,6 +67,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Internet ICMP or TCP answer | any answer: path works (`Ok`, `DnsDown`) | `lw-core/src/classify.rs:instant_state` | none |
 | No internet probe left the host | `Unknown` (not measured; ADR 0012 rule 7, task 0500) | `lw-core/src/classify.rs:instant_state` | none |
 | Gateway reply lost | `LanDown`, only after the gateway answered once in the run; a gateway not measured never | `lw-core/src/classify.rs:instant_state` (`gw_seen`) | none |
+| Gateway replies of the session | none, or under the share: session blind M17 (a limit line, no fault); headline `gateway_silent` in place of a "healthy" sentence | `lw-core/src/analyze/iface.rs:GatewayReplies::silent`; `lw-core/src/analyze/stages/masking.rs:gateway_silent_blind`; `lw-core/src/verdict/gateway_silent.rs` | `GATEWAY_REPLY_MIN_SHARE` 0.5, `GATEWAY_REPLY_MIN_TICKS` 30 |
 | ISP hop reply lost | `IspDown` if the hop is known, else `WanDown` | `lw-core/src/classify.rs:instant_state`, `without_unseen_hop`; known per run: `lw-core/src/analyze/hop.rs:HopKnown` | none (ADR 0009) |
 | Internet loss in window | `Degraded` | `lw-core/src/classify/loss_window.rs:LossWindow::degraded` | `DEGRADED_LOSS_PCT` = 2 %, `PARTIAL_LOSS_WEIGHT` = 0.5, `DEFAULT_WINDOW_TICKS` = 30 |
 | Gateway loss in window | `Degraded`; zero if the gateway never answered in the window | same | `MIN_LOST_GW_PROBES` = 2 |
@@ -87,7 +88,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Signal dBm (session median) | headline "weak Wi-Fi"; support pack counts a Wi-Fi symptom | `lw-core/src/verdict/mod.rs:layer_sentence`; `lw-support-report/src/lib.rs:build_pack` | `lw_core::limits::is_weak_signal` (`WEAK_SIGNAL_DBM` = −75, `<=`) |
 | Channel busy % (median) | network hint "busy channel"; blinds router and line | same as signal | `BUSY_CHANNEL_PCT` = 70 |
 | Host CPU | finding and trust "caution"; no suspect | `lw-core/src/analyze/stages/observer.rs:findings`, `observer_trust` | `CPU_ALERT_PCT` = 85 |
-| Host temperature | finding only | `lw-core/src/analyze/stages/observer.rs:findings` | `TEMP_ALERT_C` = 75 |
+| Host temperature | finding only; not in the key findings of an `isp` or `landlord` pack | `lw-core/src/analyze/stages/observer.rs:findings`; `lw-core/src/pack_rules/host_notes.rs:is_finding_for` | `TEMP_ALERT_C` = 75 |
 | Throttle or undervoltage | attr suspect `Throttling` (weak); trust | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `THROTTLE_MAX_S` 15; `THROTTLED_POLLUTED_SHARE` 0.1; `HOST_NEAR_BEFORE_S` 30, `HOST_NEAR_AFTER_S` 15 |
 | Low memory | attr suspect `LowMemory` (weak) | same | `LOW_MEMORY_MAX_S` = 15 |
 | Wi-Fi power-save | suspect `PowerSave` (weak); session blind M4; trust | `lw-core/src/analyze/attribution/candidates.rs:host_faults`; `lw-core/src/analyze/stages/masking.rs:power_save_blind`; `lw-core/src/analyze/stages/observer.rs:observer_trust` | `POWER_SAVE_MAX_TICKS` 2; `POWER_SAVE_BLIND_PCT` 5 %; on only with a reading "on" of that interface in [start − `HOST_NEAR_BEFORE_S`, end] (task 0496) |
@@ -103,6 +104,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Bad ticks in an episode | dominant state (nearest layer with a share) | `lw-core/src/analyze/stages/episodes.rs:dominant_state` | `NEAR_STATE_SHARE` = 0.25; `Opts::merge_gap_s` 5 |
 | Host share of the outage | attr grade | `lw-core/src/analyze/attribution/grade.rs:initial_attribution` | `OBSERVER_RATIO` 0.8; `MIXED_RATIO` 0.1 |
 | Speed test and short outage | episode is a load incident, not network | `lw-core/src/analyze/mod.rs:is_load_provoked` | `LOAD_EPISODE_MAX_S` 45 s, `analyze/limits.rs` (see D7) |
+| Speed tests of a path | finding `f_speed` (median, number of tests; a failed test does not count); `f_evening_speed` for a cable | `lw-core/src/analyze/detect.rs:speed_findings` | `EVENING_SPEED_RATIO` 0.6 |
 | Degraded share or run | finding `f_degraded`; headline "degraded" only without network incidents | `lw-core/src/analyze/detect.rs:degraded_is_finding`; `lw-core/src/verdict/mod.rs:caveat` | `DEGRADED_SHARE_PCT` 5, `DEGRADED_RUN_S` 300, `DEGRADED_MIN_S` 60 |
 | Network incidents of the final episodes, by cause | support pack: which asks apply, Wi-Fi-only and load-only fault, the count and times of the ISP, router and DNS asks (not the counts of the report) | `lw-core/src/pack_rules/layers.rs:LayerIncidents`; `lw-core/src/pack_rules/ask_times.rs:AskTimes`; both read `lw-core/src/analyze/stages/incidents.rs:network_incidents` | `lw-support-report/src/incident_rows.rs`: `MAX_QUOTED` = 5 |
 | Wi-Fi outage while a cable stayed up | support pack: it can show a Wi-Fi-only fault unless analyze places it beyond the radio (`dns_down`; or `isp_down`, `wan_down`, except one path with no router proof, ADR 0010). No cable of any session failed then, and a cable was measured with no outage for all of it (task 0388). An unproven one needs that cable in another session on a `Same` or `Likely` network (rule 4). A `wifi_problem` one needs only that no cable failed then; the fault needs one such outage | `lw-core/src/pack_rules/wifi_only.rs:wifi_only_episodes`, `:can_disprove`, `:cable_stayed_up`; `lw-core/src/pack_rules/faults.rs:FaultRules::judge`; `lw-core/src/analyze/stages/cross_path.rs:Episode::failed_beyond_radio` | `GATEWAY_EVIDENCE_SHARE` 0.95, `MIN_GATEWAY_EVIDENCE_TICKS` 3 |
@@ -129,7 +131,8 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 4. Session blinds (`lw-core/src/analyze/stages/masking.rs:session_blinds`) are listed in the report and
    change no episode, except M10:
    M4 power-save, M9 monitor gap, M10 polluted observer, M13 own traffic in the evening,
-   M6 own speed tests in the evening, M16 ISP hop unknown (`beyond_router_hop_unknown`).
+   M6 own speed tests in the evening, M16 ISP hop unknown (`beyond_router_hop_unknown`),
+   M17 gateway silent (`gateway_silent_blind`).
 5. M10 is the only session blind with an effect on episodes: `cap_polluted` limits every
    non-observer episode to `Confidence::Medium`.
 6. Consumers: `Episode::is_inconclusive` is counted apart (`lw-core/src/analyze/stages/incidents.rs:merge`); the

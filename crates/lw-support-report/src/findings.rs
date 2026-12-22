@@ -7,6 +7,7 @@ use super::redact::Redactor;
 use crate::analyze::coverage_limits;
 use crate::compare::{CompareReport, NetworkMatch};
 use crate::model::Msg;
+use crate::pack_rules::{Audience, is_finding_for};
 use crate::session::SessionResult;
 
 pub(super) fn is_lan_finding_code(code: &str) -> bool {
@@ -14,10 +15,11 @@ pub(super) fn is_lan_finding_code(code: &str) -> bool {
 }
 
 /// The findings of the comparison, or of the one session when there is nothing to compare. A
-/// comparison also repeats [`session_facts`].
+/// comparison also repeats [`session_facts`]. A host note that is not for `audience` is left out.
 pub(super) fn analyzer_findings(
     cmp: Option<&CompareReport>,
     sessions: &[SessionResult],
+    audience: Audience,
     redactor: &Redactor,
     lang: SupportLang,
 ) -> Vec<String> {
@@ -27,7 +29,7 @@ pub(super) fn analyzer_findings(
     };
     let mut out: Vec<String> = msgs
         .iter()
-        .filter(|m| !is_lan_finding_code(&m.code))
+        .filter(|m| !is_lan_finding_code(&m.code) && is_finding_for(audience, &m.code))
         .map(|m| redactor.text(&i18n::message(lang, &with_match_reasons(m, cmp, lang))))
         .collect();
     if cmp.is_some() {

@@ -40,9 +40,11 @@ pub(in crate::analyze) struct BlindInput<'a> {
     pub tz: FixedOffset,
     /// The M16 count ([`beyond_router_hop_unknown`]).
     pub beyond_hop_unknown: usize,
+    /// The totals of every path: how often its gateway answered (M17).
+    pub ifaces: &'a [IfaceReport],
 }
 
-/// The blinds of the whole session, in the order M4, M9, M10, M13, M6, M16.
+/// The blinds of the whole session, in the order M4, M9, M10, M13, M6, M16, M17.
 pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> {
     let mut out = Vec::new();
     out.extend(power_save_blind(inp.host));
@@ -50,6 +52,7 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
     out.extend(polluted_observer_blind(inp.trust));
     out.extend(evening_blinds(inp));
     out.extend(isp_hop_unknown_blind(inp.beyond_hop_unknown));
+    out.extend(inp.ifaces.iter().filter_map(gateway_silent_blind));
     out
 }
 
@@ -82,6 +85,25 @@ fn isp_hop_unknown_blind(n: usize) -> Option<SessionBlind> {
         msg: crate::msg!(
             "sb_isp_hop_unknown",
             "The ISP hop was not known during {n} outage(s) beyond the router: the line and the internet beyond it are not separated for them. These outages count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine.",
+            n = n
+        ),
+    })
+}
+
+/// M17 (task 0525): the gateway of a path never answered, or seldom, while the path worked. A
+/// limit line only: some routers drop ICMP to themselves, so it is no fault of the router, and it
+/// changes no verdict, attribution or count. One line for each such path.
+fn gateway_silent_blind(i: &IfaceReport) -> Option<SessionBlind> {
+    let (ok, n) = i.gateway.silent()?;
+    Some(SessionBlind {
+        element: E::Router,
+        by: C::GatewaySilent,
+        share_pct: (n - ok) as f64 * 100.0 / n as f64,
+        msg: crate::msg!(
+            "sb_gateway_silent",
+            "{iface}: the router answered {ok} of {n} probes, so the router layer of this path is not measured. On this path, linkwatch cannot tell a fault of the router from a fault beyond it. Some routers do not answer such probes; that alone is no fault.",
+            iface = i.iface,
+            ok = ok,
             n = n
         ),
     })
@@ -218,6 +240,7 @@ mod tests {
             trust,
             tz: utc(),
             beyond_hop_unknown: 0,
+            ifaces: &[],
         }
     }
 

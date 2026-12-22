@@ -169,6 +169,9 @@ pub enum BlindCause {
     OwnSpeedTests,
     /// The ISP hop never answered, so the line and the internet are not separated (session level).
     IspHopUnknown,
+    /// The gateway of a path answered none or few of the probes while the path worked, so its
+    /// router layer is not measured (session level). It changes no verdict.
+    GatewaySilent,
 }
 
 /// One element this incident cannot judge, and why.

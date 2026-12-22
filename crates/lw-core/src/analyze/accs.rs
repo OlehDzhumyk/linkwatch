@@ -68,6 +68,8 @@ pub(super) struct LinkAcc {
     pub(super) ticks: u64,
     pub(super) bad_ticks: u64,
     pub(super) no_link_ticks: u64,
+    /// The gateway probes of the measured ticks (task 0525).
+    pub(super) gateway: super::GatewayReplies,
     /// Ticks with link but without a probe result (task 0470): not measured.
     pub(super) no_result_ticks: u64,
     /// Merged intervals without link or address, each with the last time the path had carrier

@@ -140,6 +140,7 @@ impl Analyzer {
         // 9. masking: session blinds and the confidence cap
         let blinds = masking::session_blinds(&masking::BlindInput {
             host: &d.host,
+            ifaces: &ifaces.ifaces,
             events: &d.events,
             rtts: parts(&d.ifs, |a| &a.rtt),
             owns: parts(&d.ifs, |a| &a.own),

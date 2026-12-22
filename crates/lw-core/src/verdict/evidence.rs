@@ -84,8 +84,8 @@ pub(super) fn before_layer(verdict: Option<Verdict>, c: &Counts) -> Option<Headl
 }
 
 /// The sentences that call the network healthy, with or without excluded incidents (observer
-/// host, our own speed test). A network incident never gets here: its layer sentence stands.
-const HEALTHY_CODES: [&str; 5] = ["all_ok_clean", "single_clean", "all_ok_observer", "all_ok_load", "single_load"];
+/// host, our own speed test) or a silent router. A network incident never gets here: its layer sentence stands.
+const HEALTHY_CODES: [&str; 6] = ["gateway_silent", "all_ok_clean", "single_clean", "all_ok_observer", "all_ok_load", "single_load"];
 
 /// A "healthy" sentence must not hide router resets that no incident names (task 0263 item 1).
 pub(super) fn after_layer(h: Headline, ev: &Evidence) -> Headline {

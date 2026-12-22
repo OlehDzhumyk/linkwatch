@@ -7,6 +7,7 @@ use crate::analyze::{Episode, IfaceReport};
 use crate::model::{IncidentOrigin, PathState};
 use chrono::{DateTime, Duration, Utc};
 mod dns_cause;
+mod gateway_silent;
 mod headline_tally;
 mod live_dhcp;
 mod live_host_stall;
@@ -619,6 +620,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
                                 load,
                                 inconclusive,
                                 degraded,
+                                gateway_silent: vec![],
                                 wifi_signal_med,
                                 single,
                                 one_path,
@@ -630,6 +632,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
                                 only_polluted_measured: false,
                             };
                             seen.insert(explain_with(verdict, &c).code);
+                            seen.insert(explain_with(verdict, &Counts { gateway_silent: vec!["eth0".into()], ..c.clone() }).code);
                             seen.insert(explain_with(verdict, &Counts { all_points_polluted: true, ..c.clone() }).code);
                             seen.insert(explain_with(verdict, &Counts { only_polluted_measured: true, ..c }).code);
                         }

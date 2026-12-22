@@ -143,6 +143,7 @@ export const EN = {
   "esc.blind.observer_polluted": "measuring host not trusted",
   "esc.blind.self_traffic": "own heavy traffic",
   "esc.blind.own_speed_tests": "own speed tests",
+  "esc.blind.gateway_silent": "a router that does not answer probes",
   "esc.blind.isp_hop_unknown": "ISP hop not known",
   // Task 0433: "I have this problem" (docs/PLAYBOOKS.md).
   "problem.title": "I have this problem",
@@ -457,6 +458,7 @@ export const EN = {
   "vc.dns_all": "IP probes worked, but every DNS server failed — DNS traffic may be blocked on the way.",
   "vc.mixed": "Paths failed at different points at the same time — see the incidents for each path.",
   "vc.single_load": "One path is monitored: no drops except {n} during our own speed test. {advice_clause}",
+  "vc.gateway_silent": "No network outage was recorded, but the router layer is not measured on {iface}: the router did not answer enough probes.",
   "vc.single_clean": "One path is monitored and it is clean. {advice_clause}",
   "vc.single_health": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). Add a second path to separate Wi-Fi from the line.",
   "vc.single_health_no_link": "The single measured path {iface} was up {pct}% of the time (counting downtime of every cause except the measuring host{inconclusive_clause}); longest network-caused outage {longest} s ({n} incidents). {cable} never had link: connect the cable to separate Wi-Fi from the line.",
@@ -1117,6 +1119,7 @@ export const EN = {
   "m.sb_observer_polluted": "Observer Trust is polluted: every network result is limited to medium confidence.",
   "m.sb_self_traffic": "The host's own traffic filled {pct}% of the evening hours (18-24): evening RTT and speed patterns cannot be blamed on the provider.",
   "m.sb_isp_hop_unknown": "The ISP hop was not known during {n} outage(s) beyond the router: the line and the internet beyond it are not separated for them. These outages count as \"beyond the router\"; \"0 line/ISP\" does not mean the line was fine.",
+  "m.sb_gateway_silent": "{iface}: the router answered {ok} of {n} probes, so the router layer of this path is not measured. On this path, linkwatch cannot tell a fault of the router from a fault beyond it. Some routers do not answer such probes; that alone is no fault.",
   "m.sb_own_speed_tests": "The monitor ran {n} speed tests in the evening hours (more often than every 2 h): evening congestion patterns are confounded with its own load.",
   "m.sb_one_path": "Only one path was measured: linkwatch cannot tell a fault of the router from a fault of this link (Wi-Fi radio or cable).",
   "m.sb_long_session": "This session is longer than {days} days. linkwatch does not support sessions that long yet.",

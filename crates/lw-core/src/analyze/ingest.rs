@@ -218,6 +218,9 @@ impl Ingested {
             return;
         }
         record_coverage(a, ts, tick, gap, class);
+        if class != TickClass::NoResult {
+            a.link.gateway.feed(s);
+        }
         a.own.overrun_ticks += u64::from(s.overrun);
         let band = band_of(a, s);
         let load = TickLoad { own: own.any(), host_late, heavy, in_window };

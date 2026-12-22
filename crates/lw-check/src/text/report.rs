@@ -37,6 +37,7 @@ texts! {
     BLIND_SELF_TRAFFIC: "own heavy traffic" => "власний великий трафік";
     BLIND_OWN_SPEED_TESTS: "own speed tests" => "власні тести швидкості";
     BLIND_ISP_HOP_UNKNOWN: "an unknown ISP hop" => "вузол провайдера невідомий";
+    BLIND_GATEWAY_SILENT: "a router that does not answer probes" => "роутер не відповідає на запити";
     ESC_FIX_POWER_SAVE: "turn Wi-Fi power save off: sudo iw dev <iface> set power_save off (or NetworkManager wifi.powersave = 2)"
         => "вимкніть енергозбереження Wi-Fi: sudo iw dev <iface> set power_save off (або в NetworkManager wifi.powersave = 2)";
     ESC_FIX_DIAGNOSE: "raise the evidence level: sudo linkwatch level diagnose, then restart the service"
