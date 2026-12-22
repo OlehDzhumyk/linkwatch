@@ -1,9 +1,12 @@
 //! Periodic background tasks: security checks, heartbeat, ISP hop discovery, speed tests.
 
+mod home_facts;
+
 use super::*;
 use crate::clock::mono_ns;
 use crate::lease_task::LeaseServers;
-use crate::target_watch::read::{GatewayRead, ssid_of};
+use crate::target_watch::read::{GatewayRead, station_of};
+use home_facts::HomePass;
 use std::path::Path;
 
 /// A sleep of a blocking thread that ends early on a stop. True on a stop.
@@ -47,6 +50,7 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
     let has_wifi = ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
     // Opened at each read: a failed open gives no SSID (Unknown), and the next read tries again.
     let mut nl = if has_wifi { wifi::Nl80211::open().ok() } else { None };
+    let mut home = HomePass::start();
     for (name, role) in ifaces.iter() {
         let l = link::read_with(name, false);
         #[cfg(test)]
@@ -57,7 +61,11 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
         #[cfg(test)]
         let read = fs_b11_security_loop::gateway_of(name, read);
         let (gw_ip, mac, sub) = (read.ip, read.mac.clone(), read.subnet.clone());
-        let on_lan = ctx.observe_target(read.target(name, *role, ssid_of(name, *role, nl.as_mut())));
+        let station = station_of(name, *role, nl.as_mut());
+        #[cfg(test)]
+        let station = fs_b11_security_loop::station_of(name, station);
+        home.add(name, *role, &l, &read, station.as_ref());
+        let on_lan = ctx.observe_target(read.target(name, *role, station.and_then(|s| s.ssid)));
         if !(l.carrier && l.ipv4.is_some()) {
             continue;
         }
@@ -99,6 +107,7 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
             ch
         });
     }
+    home.write(&ctx.live);
 }
 
 /// Thresholds of the watchdog feed, each with its reason.

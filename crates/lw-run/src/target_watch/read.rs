@@ -2,7 +2,7 @@
 //! same fields, so the start rule and the watch compare like with like.
 
 use crate::config::Config;
-use crate::model::{IfaceRole, LinkState, PathTarget, as_v4, subnet_cidr};
+use crate::model::{IfaceRole, LinkState, PathTarget, WifiStation, as_v4, subnet_cidr};
 use crate::{link, wifi};
 use std::net::Ipv4Addr;
 
@@ -35,11 +35,12 @@ impl GatewayRead {
     }
 }
 
-/// The SSID of an associated Wi-Fi path; `None` for another path, a path not associated, or a read
-/// that failed (`Unknown` for the SSID step, never a stale value).
-pub(crate) fn ssid_of(name: &str, role: IfaceRole, nl: Option<&mut wifi::Nl80211>) -> Option<String> {
+/// The station state of an associated Wi-Fi path: the SSID and the access point of one read. `None`
+/// for another path, a path not associated, or a read that failed (`Unknown` for the SSID step, never
+/// a stale value).
+pub(crate) fn station_of(name: &str, role: IfaceRole, nl: Option<&mut wifi::Nl80211>) -> Option<WifiStation> {
     match (role, nl) {
-        (IfaceRole::Wifi, Some(nl)) => nl.station(name).ok().filter(|st| st.connected).and_then(|st| st.ssid),
+        (IfaceRole::Wifi, Some(nl)) => nl.station(name).ok().filter(|st| st.connected),
         _ => None,
     }
 }
@@ -49,6 +50,9 @@ pub fn read_targets(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Vec<PathTar
     let mut nl = wifi::Nl80211::open().ok();
     ifaces
         .iter()
-        .map(|(name, role)| GatewayRead::of(name, &link::read(name), cfg).target(name, *role, ssid_of(name, *role, nl.as_mut())))
+        .map(|(name, role)| {
+            let ssid = station_of(name, *role, nl.as_mut()).and_then(|st| st.ssid);
+            GatewayRead::of(name, &link::read(name), cfg).target(name, *role, ssid)
+        })
         .collect()
 }
