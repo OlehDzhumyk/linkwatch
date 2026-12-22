@@ -1,7 +1,7 @@
 ---
 id: 0641
 title: "Kernel time stamps of our echo probes: collect the delay of this host"
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0639
@@ -15,12 +15,12 @@ The owner accepted this source on 2026-12-22 (task 0639). Specification: `docs/d
 
 ## Done when
 
-- [ ] `host_ms` of each echo probe is stored as section 6.2 says; no stamp gives no field, never 0.
-- [ ] The option socket stays open for the whole run; no `SO_TIMESTAMP` and no `SO_TIMESTAMPNS`.
-- [ ] The probe result does not change when a stamp is missing or impossible.
-- [ ] The load is measured on the CI host (system calls and CPU time per hour) and is in the report.
-- [ ] No golden file changes; bindings are generated.
-- [ ] The row of step A1 in section 6.5 is a test, red without the change.
+- [x] `host_ms` of each echo probe is stored as section 6.2 says; no stamp gives no field, never 0.
+- [x] The option socket stays open for the whole run; no `SO_TIMESTAMP` and no `SO_TIMESTAMPNS`.
+- [x] The probe result does not change when a stamp is missing or impossible.
+- [x] The load is measured on the CI host (system calls and CPU time per hour) and is in the report.
+- [x] No golden file changes; bindings are generated.
+- [x] The row of step A1 in section 6.5 is a test, red without the change.
 
 ## How to check
 
@@ -57,3 +57,9 @@ two `Instant` values (`CLOCK_MONOTONIC`). The two clocks meet only as durations.
 
 `MultiResult.host_ms`: median(RTT) - median(RTT - host part) of the answered probes. Absent when one answered probe has
 no value, or when no probe answered.
+
+## Not proved
+
+A real ping socket: the CI container refuses it (`ping_group_range` is `0 0`, error `permission`). The tests use UDP
+sockets on the loopback interface with the same option and the same code. The ignored test
+`real_ping_has_a_host_part` (`probe/icmp.rs`) is the proof on a host that allows ping sockets.
