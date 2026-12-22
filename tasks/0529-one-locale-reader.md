@@ -20,7 +20,7 @@ Also from 0521: a host condition that clears while the service is down gets no "
 
 ## Done when
 
-- [ ] One locale reader (parse, fill) in a lower crate; `lw-run` and `lw-support-report` use it; no copy remains.
+- [x] One locale reader (parse, fill) in a lower crate; `lw-run` and `lw-support-report` use it; no copy remains.
 - [ ] `UI_USERS` lists every crate that reads the locale files; ARCHITECTURE names them.
 - [ ] "джитер" spelling and dash fixed; dist rebuilt.
 - [ ] A decision line for the "cleared during downtime" case (fix, or documented limit).
