@@ -10,8 +10,8 @@ Tasks 0265, 0243. Files: `.github/workflows/release.yml`, `packaging/build-deb.s
 2. `Cargo.toml` `version` is the new version. The verify job stops when the tag and this differ.
 3. GitHub CI on that commit is green. The publish step checks this and stops without a green run.
 4. Push the tag `v<version>`. `release.yml` verifies, builds the musl binaries and the `.deb`,
-   `.rpm` and `.tar.gz` files for amd64 and arm64, checks each package with
-   `packaging/check-deb.sh` or `packaging/check-rpm.sh`, and creates the GitHub release with
+   `.rpm` and `.tar.gz` files for amd64 and arm64, checks each `.deb` and
+   `.rpm` with `packaging/check-deb.sh` or `packaging/check-rpm.sh`, and creates the GitHub release with
    `SHA256SUMS.txt`. The publish step stops when one of the six files is missing, when
    `SHA256SUMS.txt` does not list it, or when another file is in the folder.
 
