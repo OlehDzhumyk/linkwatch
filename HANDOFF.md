@@ -7,40 +7,39 @@
 Updated: 2026-12-22 by coordinator thread 12
 
 ## 1. State
-- master HEAD: 9cba8fdc — CI: green at 9cba8fdc — on origin since: 2026-12-22 — last release: v1.1.1
+- master HEAD: f2d58956 — CI: the series end runs after this commit; `origin/master` is the last green commit — last release: v1.1.1
+- **PAUSE (owner 2026-12-22): all started work is finished. Start no task, no worker and no lab update until the owner says so.**
 - Mode: coordinator plus `delegate_task` workers. The coordinator writes no code. Briefs: `.git/briefs/`. Reviews: `reviews/`.
 - Models (owner 2026-12-22): Opus 5.6 for workers and reviewers.
-- Reviews: neon only. While neon has no quota, an Opus read-only reviewer (owner 2026-12-21).
+- Reviews: neon only. While neon has no quota, an Opus read-only reviewer. At most 3 rounds; back only for a must.
 - No tag, release or lab deploy without the owner's word.
-- Direction (owner 2026-12-21): home mode, then macOS and Windows.
-- Work items: `ak tasks next`, `ak tasks list`.
+- Direction (owner 2026-12-22): first collect all possible data on each platform, then analysis, web UI last.
+- Work items: `ak tasks next`, `ak tasks list`. Three tasks have the status `doing` without a worker: 0405, 0599, 0690.
 
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0567 web open, host-only full access | `t3/task-0567` | "0567 web open, host-only full access (Opus 5.6)" | security review, then merge |
-| CI review and improvement (owner 2026-12-22) | `t3/ci-review` | "CI review and improvement (Opus 5.6)" | read `.git/handover/report-ci-review.md`; owner-only files need the owner before merge |
+| 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 
-Lab runs a dev build, not a release. An upgrade starts a new session: ask the owner first.
+Lab runs a dev build and records. An upgrade starts a new session.
 
-## 3. Next (ordered)
-1. Merge 0567. Tasks 0565, 0566, 0575 and 0567 must release together.
-2. Home mode: 0568, 0569, 0570, 0571, 0576, 0572 (show the UI to the owner before merge), 0573; 0574 after 0567.
-3. Fix stale task status on master: 0580, 0583 and other merged platform tasks (tick only proven boxes; `ak tasks check`).
-4. 0593 (scan trigger keeps the own-trigger time), then the 0405 spec.
-5. 0407/0408 (macOS, Windows observers) after the CI stages 0585/0591.
-6. 0595: triage the follow-ups moved out of this file.
+## 3. Next, only after the pause (ordered)
+1. Lab update with the collectors 0641, 0648, 0698 (owner allowed it in general; ask again for the day).
+2. Collectors (`docs/design/collection-inventory.md`): 0667, 0683, 0684, 0685; then 0642, 0643, 0649, 0650, 0682, 0686-0689. 0677 waits for 0667. Briefs exist for 0667, 0642, 0643, 0649, 0650.
+3. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
+4. macOS: 0678, 0679 after 0632. CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
+5. Home device history 0691-0697, after the answers in section 4.
+6. Process text: `.git/handover/todo-process-changes.md`.
 
 ## 4. Needs owner
 | # | Question | Default |
 |---|----------|---------|
-| 1 | Release after 0567 (1.1.2 or higher) | no release |
-| 2 | CI files for 0585, 0591 (platform-seam design, decision 3) | wait; decide with the CI review report |
-| 4 | CVE spec 0282 (`t3/task-0282`, `988b8cf4`): approved in round 6, limit is 3 rounds. Also: N1 gives not-affected when the CNA free text is unreadable; 3 changed API meanings (`.git/handover/report-0282-merge.md`) | not merged |
-| 5 | 0404 design decisions 1-2 (pairs of files, not a trait; reword 0404) | the merged code uses the design |
-| 6 | Paid signing certificates (0410, 0411) | none |
-| 7 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
-| 8 | A3: `ak` in GitHub CI needs a token · A9: old stashes, drop or keep · A10: two drop-rate bands | no · keep · keep both |
+| 1 | `docs/design/home-devices.md` D1-D3: off until a yes; own labels and one reverse DNS question; automatic delete after 90 days | no work on 0691-0697 |
+| 2 | Release after 1.1.1 | no release |
+| 3 | Delete the GitHub branches `t3/task-0612` and `t3/task-0612-red` | keep |
+| 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
+| 5 | Paid signing certificates (0410, 0411) | none |
+| 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
 - `ak merge` needs a clean main checkout: commit reviews before it starts; do not commit while it runs.
@@ -52,7 +51,7 @@ Lab runs a dev build, not a release. An upgrade starts a new session: ask the ow
 - Laptop: about 5 workers, one with local Docker (`lw-target-local`). Use image `rust:1.100.1-bookworm`.
 - Owner-only files: `.agent-kit.toml`, `ci/remote.conf`, `ci/Containerfile`, `scripts/ci.sh`, `.github/workflows`.
 - Workers: no rebase, merge or cherry-pick step in a brief.
-- Held branches, do not merge or delete: `t3/w45-0326-2b-red`, `t3/w10-0371-design`, `t3/w8-tick`, `t3/task-0340-on-base`, `t3/task-0316-f3`, `t3/task-0320`, `t3/task-0282`.
+- Held branches, do not merge or delete: `t3/w45-0326-2b-red`, `t3/task-0612-red`, `t3/w8-tick`, `t3/task-0340-on-base`, `t3/task-0316-f3`, `t3/task-0320`.
 - Unmerged, owner decides: `t3/718c924f`, `t3/implement-task-0247`, `t3/implement-task-0283`, `t3/implement-task-0292-on-base`, `t3/review-0316-f3-restart-episode`, `t3/review-0322-verdict-refactor`, `t3/review-one-path-verdict-0323`. `t3/ed7720a7` has uncommitted test edits.
 
 ## 6. Pending
