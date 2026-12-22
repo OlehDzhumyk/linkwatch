@@ -30,6 +30,7 @@ async fn run_until_heartbeat(cfg: Config) -> String {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn fs_e05_a_restart_with_the_settings_of_a_new_package_continues_the_session() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let mut old = test_config(d.path());
     old.speed.interval_min = 60;
@@ -58,6 +59,7 @@ async fn fs_e05_a_restart_with_the_settings_of_a_new_package_continues_the_sessi
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn fs_e05_b_a_session_stored_before_ipv6_probing_does_not_continue_under_it() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let cfg = test_config(d.path());
     let first = run_until_heartbeat(cfg.clone()).await;

@@ -195,6 +195,7 @@ fn stored_notes(data_dir: &Path) -> Vec<String> {
 /// alias in its journal line only; the stored note keeps the name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_line_of_a_network_change_has_the_alias() {
+    let _desk = crate::desk_lock::own_desk().await;
     const NEW: &str = "joined another network: opening a new session";
     const NOTE: &str = "network differs from session";
     let d = tempfile::tempdir().unwrap();

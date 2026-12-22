@@ -90,6 +90,7 @@ fn the_session_service_functions_fit_the_builder_that_the_binary_installs() {
 /// and is never restarted: no `TaskRestart` event in the session.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_a_builder_the_task_waits_for_the_stop_and_writes_no_task_restart() {
+    let _desk = crate::desk_lock::own_desk().await;
     use crate::config::{Config, IfaceConfig};
     use crate::model::{EventKind, Record, Stream};
     use std::net::Ipv4Addr;

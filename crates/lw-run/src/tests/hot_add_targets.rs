@@ -21,6 +21,7 @@ fn events_of(dir: &Path) -> Vec<EventKind> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_path_added_after_the_start_gets_targets_and_splits_on_another_network() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let cfg = Arc::new(test_config(d.path()));
     let p = Arc::new(Process::new(cfg, Vec::new(), Live::new()));
