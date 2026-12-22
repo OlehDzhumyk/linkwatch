@@ -160,23 +160,7 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
     }
 
     let mut buf = vec![0u8; READ_BUF];
-    let mut head_buf = Vec::with_capacity(4096);
-    let head_end = loop {
-        if let Some(i) = find_subslice(&head_buf, b"\r\n\r\n") {
-            break i + 4;
-        }
-        if head_buf.len() > MAX_HEADER {
-            return Err("header_too_large".into());
-        }
-        let n = read_some(&mut stream, &mut buf, deadline).await?;
-        if n == 0 {
-            return Err("no_response".into());
-        }
-        head_buf.extend_from_slice(&buf[..n]);
-    };
-    if head_end > MAX_HEADER {
-        return Err("header_too_large".into());
-    }
+    let (head_buf, head_end) = read_head(&mut stream, &mut buf, deadline).await?;
     let head = parse_head(&head_buf[..head_end])?;
     if matches!(head.status, 301 | 302 | 303 | 307 | 308) {
         let loc = head.header("location").ok_or_else(|| "redirect_without_location".to_string())?;
@@ -230,6 +214,29 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
         err = Some(if complete { "empty_body" } else { "timeout" }.into());
     }
     Ok(Outcome::Body(BodyStats { bytes: body.bytes, secs, warm, err }))
+}
+
+/// Reads up to the end of the response head: the bytes read (the start of the body may follow the
+/// head) and the length of the head.
+async fn read_head(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) -> Result<(Vec<u8>, usize), String> {
+    let mut head_buf = Vec::with_capacity(4096);
+    let head_end = loop {
+        if let Some(i) = find_subslice(&head_buf, b"\r\n\r\n") {
+            break i + 4;
+        }
+        if head_buf.len() > MAX_HEADER {
+            return Err("header_too_large".into());
+        }
+        let n = read_some(stream, buf, deadline).await?;
+        if n == 0 {
+            return Err("no_response".into());
+        }
+        head_buf.extend_from_slice(&buf[..n]);
+    };
+    if head_end > MAX_HEADER {
+        return Err("header_too_large".into());
+    }
+    Ok((head_buf, head_end))
 }
 
 async fn read_some(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) -> Result<usize, String> {
