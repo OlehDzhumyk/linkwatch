@@ -13,9 +13,12 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 # The longest tests start first. In the default order the longest one (25 s) started after three
 # quarters of the run, and at the end one CPU worked while the others waited.
 # A name that matches nothing changes only the order, never which tests run.
+#
+# This test waits up to 600 s for the rebuild and then says what did not end: its limit is longer.
 [[profile.default.overrides]]
 filter = 'test(a_window_rebuild_on_the_heavy_queue_makes_no_host_late_tick)'
 priority = 100
+slow-timeout = { period = "60s", terminate-after = 11 }
 
 # These wait 10 s for a real timeout.
 [[profile.default.overrides]]
