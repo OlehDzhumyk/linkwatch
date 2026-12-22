@@ -100,7 +100,7 @@ Fast concurrent TCP connect check (650 ms timeout per port) on RFC1918/loopback 
 
 ### Security Boundaries
 - `validate_local_host()` accepts **only** RFC1918 private, loopback, or link-local IPv4 addresses (rejecting public IPs like `8.8.8.8` with HTTP 400 to prevent SSRF).
-- Active `POST /api/router/probe` requires `[web] token` configured + authenticated request + same-origin check + `application/json` + 5 s rate limit (`429 Too Many Requests` with `Retry-After`). A device without a sign-in ("Full access for everyone") can probe only the router of the home network; another host is a `403`.
+- Active `POST /api/router/probe` requires `[web] token` configured + authenticated request + same-origin check + `application/json` + 5 s rate limit (`429 Too Many Requests` with `Retry-After`). A device without a sign-in ("Full access for everyone") can probe only the router of the home network; another host in the request is a `403`. Its UPnP probe goes to `[router] upnp_url` when the owner set one.
 
 ---
 
@@ -191,7 +191,7 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 | Let in | view only or full access | view only |
 | Revoke | each other device, "Revoke all", "End old sign-ins" | view-only devices and itself |
 
-**Home mode** (`sudo linkwatch web home`, off by default): your home is one router MAC and at most 4 Wi-Fi names of it. Alone it gives no access without a sign-in.
+**Home mode** (the card "Home mode" of the web UI or `sudo linkwatch web home`, off by default): your home is one router MAC and at most 4 Wi-Fi names of it. Alone it gives no access without a sign-in.
 
 | Home mode | A sign-in that you use | Let in a device for viewing from a phone |
 |---|---|---|
@@ -199,7 +199,16 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 | at home | ends 90 days after the last day of use | yes |
 | not home, another router, not known | the end stays | no, only on the measuring computer |
 
-**Full access for everyone** (`sudo linkwatch web home everyone on`, off by default): each device on the home network has full access without a sign-in. It has no right over devices and sign-ins, and gets no key. It can probe only the router of the home network (`POST /api/router/probe`). Each fact that is not known means "no access": the router, the password of the Wi-Fi, the interfaces in the same address range, the route back to the device.
+**Home mode in the web UI:** a mark in the top bar ("Home", "Not home", "Router changed", or "Home · open to all" on every page while everyone has full access) opens the card.
+
+| In the web UI | Browser on the measuring computer | Other device with full access | Device without a sign-in ("everyone") | View only |
+|---|---|---|---|---|
+| The offer on "Now", "Turn on", "Yes, this is my new router", "Full access for everyone" on | yes | no | no | no |
+| "Turn off" of home mode and of "everyone" | yes | yes | yes | no |
+| The mark and the card | yes | yes | yes | yes, without the network and without buttons |
+| Devices and codes (page "Access") | yes | yes | no | no |
+
+**Full access for everyone** (the same card, or `sudo linkwatch web home everyone on`, off by default): each device on the home network has full access without a sign-in. It has no right over devices and sign-ins, and gets no key. It can probe only the router of the home network (`POST /api/router/probe`). Each fact that is not known means "no access": the router, the password of the Wi-Fi, the interfaces in the same address range, the route back to the device.
 
 ### HTTP & SSE API Summary
 
