@@ -10,6 +10,9 @@ branch:
 
 ## Why
 
+Spec (2026-12-22, draft for the owner): [docs/design/ethernet-telemetry.md](../docs/design/ethernet-telemetry.md).
+The text below is older. Where the two differ, the spec is right: task 0422 stores the sysfs counters already.
+
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "Ethernet".
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
 Today `check` reads speed, duplex and CRC counters once, since boot (`crates/lw-check/src/host.rs`).

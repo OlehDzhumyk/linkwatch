@@ -60,4 +60,6 @@ Files you own: `crates/lw-sense/src/ethtool/cable.rs`, `crates/lw-sense/src/etht
 
 ## Dropped
 
+Spec (2026-12-22, draft for the owner): [docs/design/ethernet-telemetry.md](../docs/design/ethernet-telemetry.md), section 5.
+
 Merged into 0221 (owner yes, 2026-12-21).
