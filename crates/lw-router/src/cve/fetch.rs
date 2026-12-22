@@ -1,7 +1,7 @@
 //! The requests R1 to R3 at the same time, under one deadline (spec §7.1).
 
 use super::nvd::Page;
-use super::request::{KEV_URL, MAX_PAGES, PAGE_SIZE, Query};
+use super::request::{KEV_URL, MAX_PAGES, PAGE_SIZE, Query, can_be_empty};
 use super::{MAX_KEV_BYTES, https_get, kev};
 use crate::vuln::limits::{MAX_PARTS, MAX_RECORDS};
 use crate::vuln::products::ProductId;
@@ -136,7 +136,7 @@ async fn run_query(
     let problem = problem.or_else(|| {
         // Each entry of the list, each record that we read and the total must be the same number.
         let each_fits = entries == received && Some(received) == total;
-        let text = match (each_fits, is_empty && !product.can_have_no_record()) {
+        let text = match (each_fits, is_empty && !can_be_empty(product)) {
             (false, _) => "the answer does not have each record that it counts",
             (true, true) => "the answer is empty, and NVD has records for this product",
             (true, false) => return None,

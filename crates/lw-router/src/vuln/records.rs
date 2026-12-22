@@ -5,7 +5,6 @@
 //! drops an unknown field without this mark can give a false "not affected".
 //! The texts stay as the source wrote them; `applies.rs` parses them.
 
-use super::limits::MAX_TEXT_BYTES;
 use super::products::ProductId;
 use super::types::{KevInfo, SourceStatus};
 use serde::{Deserialize, Serialize};
@@ -60,25 +59,6 @@ impl CveRecord {
         let nvd: usize = nodes.map(|node| 1 + node.cpe_match.len()).sum();
         let cna: usize = self.cna.iter().map(|item| 1 + item.versions.len() + item.cpes.len()).sum();
         1 + self.configurations.len() + nvd + cna
-    }
-
-    /// Each text that a rule reads is within [`MAX_TEXT_BYTES`]. No rule reads the summary.
-    pub(crate) fn has_short_texts(&self) -> bool {
-        let is_short = |text: &str| text.len() <= MAX_TEXT_BYTES;
-        let are_short = |texts: &[&Option<String>]| texts.iter().all(|text| text.as_deref().is_none_or(is_short));
-        let nodes = || self.configurations.iter().flat_map(|config| &config.nodes);
-        let versions = || self.cna.iter().flat_map(|item| &item.versions);
-        is_short(&self.id)
-            && is_short(&self.status)
-            && self.configurations.iter().all(|config| are_short(&[&config.operator]))
-            && nodes().all(|node| are_short(&[&node.operator]))
-            && nodes()
-                .flat_map(|node| &node.cpe_match)
-                .all(|m| is_short(&m.criteria) && are_short(&[&m.start_including, &m.start_excluding, &m.end_including, &m.end_excluding]))
-            && self.cna.iter().all(|item| are_short(&[&item.vendor, &item.product, &item.default_status]))
-            && self.cna.iter().flat_map(|item| &item.cpes).all(|text| is_short(text))
-            && versions()
-                .all(|v| is_short(&v.version) && is_short(&v.status) && are_short(&[&v.version_type, &v.less_than, &v.less_than_or_equal]))
     }
 }
 

@@ -5,6 +5,8 @@
 //! `extra`, and a marked part proves nothing (spec §4.4). A known field with another type makes the
 //! whole record unreadable.
 
+mod texts;
+
 use super::request::PAGE_SIZE;
 use crate::vuln::limits::MAX_PARTS;
 use crate::vuln::records::{CnaItem, CnaVersion, CpeMatch, CveRecord, NvdConfig, NvdNode};
@@ -15,6 +17,8 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 use std::collections::BTreeMap;
 use std::fmt;
+
+pub(super) use texts::has_short_texts;
 
 /// An entry with more values is not read: an empty object of 3 bytes needs up to 300 bytes in memory
 /// while we read it. The largest real record had 251 parts with 8 values or less each (2026-12-22).
@@ -105,7 +109,7 @@ impl<'de> Visitor<'de> for EntriesVisitor {
 fn read_entry(json: &str) -> Option<CveRecord> {
     let entry = Some(json).filter(|json| most_values(json.as_bytes()) <= MAX_ENTRY_VALUES)?;
     let record = serde_json::from_str::<RawEntry>(entry).ok()?.into_record()?;
-    record.has_short_texts().then_some(record)
+    has_short_texts(&record).then_some(record)
 }
 
 /// The fields of a part that its struct does not list.

@@ -54,3 +54,9 @@ impl Query {
         format!("{NVD_URL}?{filter}&noRejected&resultsPerPage={PAGE_SIZE}{start}")
     }
 }
+
+/// NVD has CVEs for each version line of RouterOS and OpenWrt, so an empty answer about them is
+/// wrong. An Archer model can have none.
+pub(super) fn can_be_empty(product: &ProductId) -> bool {
+    matches!(product, ProductId::Archer(_))
+}

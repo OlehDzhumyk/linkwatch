@@ -117,6 +117,7 @@ async fn an_offline_host_uses_a_bundle_with_its_date() {
             let want = if green { (GREEN, vec![]) } else { (CveVerdict::CannotTell, vec![Cause::DataOld]) };
             assert_eq!(verdict(&got.data), want, "{days} days");
             assert_eq!(source(&got.data, Source::Bundle).as_of, as_of, "{days} days");
+            assert!(source(&got.data, Source::Kev).as_of.is_some(), "{days} days: the CISA list keeps its date");
         }
     }
 }
@@ -154,6 +155,16 @@ async fn a_file_of_the_future_makes_a_request() {
     let later = gather(&offline(), dir.path(), &ProductId::Routeros, None, now() + TimeDelta::hours(31)).await;
     assert!(later.requested);
     assert_eq!(verdict(&later.data), (CveVerdict::UpdateSoon, vec![Cause::DataOld]));
+}
+
+/// An empty answer about an Archer model can be true, but the saved records say more.
+#[tokio::test(start_paused = true)]
+async fn an_empty_answer_does_not_hide_the_saved_records_of_an_archer() {
+    let archer = ProductId::Archer(ArcherModel::parse("ax21").unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    gather(&healthy(records(0..1)), dir.path(), &archer, None, hours_ago(25)).await;
+    let got = gather(&healthy(vec![]), dir.path(), &archer, None, now()).await;
+    assert_eq!((got.data.records.len(), source(&got.data, Source::NvdCpe).as_of), (1, Some(hours_ago(25))));
 }
 
 /// The CISA list has a date too. It is the only witness when the last fetch of the records failed.

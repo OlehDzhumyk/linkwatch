@@ -3,7 +3,7 @@
 
 use super::files::{Access, is_folder, make_dir, pack, read_file, replace_file, unpack};
 use super::kev::KevList;
-use super::nvd::{is_cve_id, most_values};
+use super::nvd::{has_short_texts, is_cve_id, most_values};
 use crate::vuln::products::ProductId;
 use crate::vuln::records::{CveRecord, RecordSet};
 use crate::vuln::types::{Source, SourceStatus};
@@ -136,7 +136,7 @@ fn not_readable() -> anyhow::Error {
 fn parse_records(packed: &[u8]) -> anyhow::Result<RecordSet> {
     let set: RecordSet = from_json(&unpack(packed, MAX_CONTENT_BYTES)?)?;
     let mut ids = HashSet::new();
-    let is_good = |record: &CveRecord| is_cve_id(&record.id) && record.has_short_texts();
+    let is_good = |record: &CveRecord| is_cve_id(&record.id) && has_short_texts(record);
     if set.records.iter().all(|record| is_good(record) && ids.insert(record.id.as_str())) { Ok(set) } else { Err(not_readable()) }
 }
 

@@ -14,10 +14,6 @@ pub const MAX_RECORDS: usize = 4000;
 /// answer needs up to 150 bytes. The largest real product had 6248 (OpenWrt, 2026-12-22).
 pub const MAX_PARTS: usize = 50_000;
 
-/// A longer text in a field that a rule reads makes the record unreadable. Without it one text can
-/// cost as much time as an answer. The longest real one had 514 bytes (a CNA `product`, 2026-12-22).
-pub const MAX_TEXT_BYTES: usize = 2048;
-
 /// The most parts that one search for a version to advise reads. Each candidate is judged against
 /// each part of each record, so without a limit the cost grows with the square of the answer: 195
 /// records with 20 different versions each took 35 s of processor time on a laptop. The real products
