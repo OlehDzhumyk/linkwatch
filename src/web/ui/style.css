@@ -976,7 +976,7 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
   background: var(--panel); color: var(--fg); box-shadow: var(--shadow); font-variant-numeric: tabular-nums;
 }
 .undo-bar.bad { border-color: var(--bad); }
-.undo-bar > span { flex: 1 1 24ch; overflow-wrap: anywhere; }
+.undo-bar > span { flex: 1 1 24ch; overflow-wrap: anywhere; text-wrap: balance; }
 .undo-bar .ctrl { min-height: 44px; padding-inline: var(--s4); margin-left: auto; }
 .undo-bar .ctrl[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 /* The keyboard focus must not stop behind the bar. */
