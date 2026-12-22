@@ -19,6 +19,27 @@ fn survey(t: u64, busy: u64, rx: u64, tx: u64) -> SurveyEntry {
     }
 }
 
+/// Task 0662. The masks (send, receive) of a wiphy message, and the antennas of the radio.
+#[test]
+fn antennas_of_a_wiphy_message() {
+    let rows = [
+        ("two for both", Some(0b11u32), Some(0b11u32), Some(2)),
+        ("one sends, two receive", Some(0b01), Some(0b11), Some(2)),
+        ("chains 0 and 2", Some(0b101), Some(0b101), Some(2)),
+        ("the driver does not say it", Some(0), Some(0), None),
+        ("a later message of the split answer", None, None, None),
+        ("only the receive mask", None, Some(0b1), Some(1)),
+    ];
+    for (case, tx, rx, want) in rows {
+        let mut attrs = nla(ATTR_WIPHY, &0u32.to_ne_bytes());
+        for (kind, mask) in [(ATTR_WIPHY_ANTENNA_AVAIL_TX, tx), (ATTR_WIPHY_ANTENNA_AVAIL_RX, rx)] {
+            attrs.extend(mask.map(|m| nla(kind, &m.to_ne_bytes())).unwrap_or_default());
+        }
+        assert_eq!(parse_antennas(genl_payload(&genl(&attrs))), want, "{case}");
+    }
+    assert_eq!(parse_antennas(&[1, 0, 0]), None, "a damaged message");
+}
+
 #[test]
 fn channel_load_deltas() {
     let l = channel_load(&survey(1000, 100, 50, 10), &survey(2000, 400, 250, 60), "wlo1").unwrap();

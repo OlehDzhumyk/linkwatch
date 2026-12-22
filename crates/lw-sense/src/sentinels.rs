@@ -56,7 +56,7 @@ pub use socket::Socket;
 pub use tunnel::tunnels_up;
 // The one read of power and of the VPN state, for the host sample (task 0219).
 pub(crate) use power::supplies;
-pub(crate) use sys::{egress, text};
+pub(crate) use sys::{egress, exists, link_name, text};
 pub(crate) use tunnel::state as vpn_state;
 
 /// A listener on the kernel's uevent group for the monitored `ifaces`.

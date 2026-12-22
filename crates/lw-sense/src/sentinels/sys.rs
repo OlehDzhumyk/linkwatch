@@ -15,12 +15,12 @@ pub(super) fn entries(dir: &Path) -> Option<Vec<PathBuf>> {
     Some(std::fs::read_dir(dir).ok()?.filter_map(|e| Some(e.ok()?.path())).collect())
 }
 
-pub(super) fn exists(file: &Path) -> bool {
+pub(crate) fn exists(file: &Path) -> bool {
     file.exists()
 }
 
 /// The last part of the target of a link (the driver or the bus of a device).
-pub(super) fn link_name(link: &Path) -> Option<String> {
+pub(crate) fn link_name(link: &Path) -> Option<String> {
     Some(std::fs::read_link(link).ok()?.file_name()?.to_str()?.to_string())
 }
 

@@ -120,6 +120,19 @@ impl Nl80211 {
         Ok(msgs.first().and_then(|p| parse_reg_alpha2(genl_payload(p))))
     }
 
+    /// How many antennas the radio behind `iface` has. None: the driver does not say it. `iface`
+    /// must be a Wi-Fi interface: for another one the kernel answers with every radio.
+    pub fn antennas(&mut self, iface: &str) -> Result<Option<u32>> {
+        let ifindex = ifindex(iface)?;
+        let seq = self.sock.next_seq();
+        // Split, as `iw` asks: a radio with many channels does not fit in one message.
+        let req = MsgBuilder::new(self.family, NLM_F_REQUEST | NLM_F_DUMP, seq, CMD_GET_WIPHY, 0)
+            .attr_u32(ATTR_IFINDEX, ifindex)
+            .attr(ATTR_SPLIT_WIPHY_DUMP, &[]);
+        let msgs = self.sock.request(&req.finish(), seq).context("GET_WIPHY")?;
+        Ok(msgs.iter().find_map(|p| parse_antennas(genl_payload(p))))
+    }
+
     /// Channel survey of all frequencies the driver reports.
     ///
     /// Some drivers (seen with mt7921) never set the in-use flag. Then the
@@ -202,6 +215,15 @@ fn parse_reg_alpha2(attrs: &[u8]) -> Option<String> {
     let a = parse_attrs(attrs).ok()?;
     let s = find(&a, ATTR_REG_ALPHA2)?.string();
     (!s.is_empty()).then_some(s)
+}
+
+/// The antennas of a wiphy message: those that can send or receive. None: this message or this
+/// driver does not say it (0 is the kernel's "not set").
+fn parse_antennas(attrs: &[u8]) -> Option<u32> {
+    let a = parse_attrs(attrs).ok()?;
+    let mask = |kind| find(&a, kind).and_then(|x| x.u32()).unwrap_or(0);
+    let both = mask(ATTR_WIPHY_ANTENNA_AVAIL_TX) | mask(ATTR_WIPHY_ANTENNA_AVAIL_RX);
+    (both != 0).then(|| both.count_ones())
 }
 
 /// Attribute area of a generic-netlink message payload.

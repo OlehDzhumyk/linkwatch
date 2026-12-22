@@ -11,11 +11,11 @@ pub(super) fn entries(_dir: &Path) -> Option<Vec<PathBuf>> {
     None
 }
 
-pub(super) fn exists(_file: &Path) -> bool {
+pub(crate) fn exists(_file: &Path) -> bool {
     false
 }
 
-pub(super) fn link_name(_link: &Path) -> Option<String> {
+pub(crate) fn link_name(_link: &Path) -> Option<String> {
     None
 }
 

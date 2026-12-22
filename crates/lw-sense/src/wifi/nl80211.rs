@@ -2,6 +2,8 @@
 //! Only the values this crate uses; names follow the header.
 
 // enum nl80211_commands
+/// NL80211_CMD_GET_WIPHY
+pub const CMD_GET_WIPHY: u8 = 1;
 /// NL80211_CMD_GET_INTERFACE
 pub const CMD_GET_INTERFACE: u8 = 5;
 /// NL80211_CMD_GET_STATION
@@ -68,6 +70,12 @@ pub const ATTR_STATUS_CODE: u16 = 72;
 pub const ATTR_SURVEY_INFO: u16 = 84;
 /// NL80211_ATTR_PS_STATE (u32, enum nl80211_ps_state)
 pub const ATTR_PS_STATE: u16 = 93;
+/// NL80211_ATTR_WIPHY_ANTENNA_AVAIL_TX (u32, one bit for each antenna; 0: the driver does not say it)
+pub const ATTR_WIPHY_ANTENNA_AVAIL_TX: u16 = 113;
+/// NL80211_ATTR_WIPHY_ANTENNA_AVAIL_RX (the same form)
+pub const ATTR_WIPHY_ANTENNA_AVAIL_RX: u16 = 114;
+/// NL80211_ATTR_SPLIT_WIPHY_DUMP (flag: a wiphy can take more than one message)
+pub const ATTR_SPLIT_WIPHY_DUMP: u16 = 174;
 /// NL80211_ATTR_CHANNEL_WIDTH (u32, enum nl80211_chan_width)
 pub const ATTR_CHANNEL_WIDTH: u16 = 159;
 

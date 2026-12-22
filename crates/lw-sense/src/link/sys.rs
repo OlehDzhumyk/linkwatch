@@ -135,10 +135,15 @@ fn ipv4_of(iface: &str, gateway: Option<Ipv4Addr>) -> Option<(Ipv4Addr, u8)> {
 /// Interface kernel index from `/sys/class/net/<iface>/ifindex`. A name that no
 /// interface can have is `Gone`.
 pub fn ifindex_sysfs(iface: &str) -> IfaceIndex {
+    ifindex_in(Path::new(SYS_NET), iface)
+}
+
+/// [`ifindex_sysfs`] under the sysfs directory `root` (a fake one in tests).
+pub(crate) fn ifindex_in(root: &Path, iface: &str) -> IfaceIndex {
     if !valid_name(iface) {
         return IfaceIndex::Gone;
     }
-    IfaceIndex::of_sysfs(read_trim(&Path::new(SYS_NET).join(iface).join("ifindex")).as_deref())
+    IfaceIndex::of_sysfs(read_trim(&root.join(iface).join("ifindex")).as_deref())
 }
 
 /// The entry of `ip` in `/proc/net/arp`, optionally filtered to `iface`.
