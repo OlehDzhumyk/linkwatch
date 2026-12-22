@@ -40,9 +40,11 @@ mod sys;
 mod sys;
 mod template;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod fixture;
 #[cfg(test)]
+mod portable_tests;
+#[cfg(all(test, unix))]
 mod tests;
 
 pub use reader::{OpenError, Polled, Reader};

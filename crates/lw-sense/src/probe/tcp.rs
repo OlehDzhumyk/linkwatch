@@ -48,6 +48,8 @@ mod tests {
 
     /// Task 0500: an error after the SYN left (reset, abort, protocol error) is an answer of the
     /// network: loss, never the local error of a socket that could not open.
+    /// POSIX numbers, so Unix.
+    #[cfg(unix)]
     #[test]
     fn a_connect_error_after_the_syn_is_loss() {
         use crate::probe::v6::counts_as_loss;

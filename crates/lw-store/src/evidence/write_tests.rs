@@ -218,10 +218,9 @@ impl crate::Clock for Fixed {
 }
 
 /// The run's path: `StoreHandle::evidence` queues the trigger; the writer's maintenance writes it.
-/// The run open made `evidence/` and `evidence/read/` with mode 0750.
+/// The run open made `evidence/` and `evidence/read/` (on Unix with mode 0750).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_trigger_from_the_handle_is_written_by_the_store() {
-    use std::os::unix::fs::PermissionsExt;
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().to_path_buf();
     // The synthetic writer owns a runtime: it is made and dropped off this one.
@@ -238,7 +237,13 @@ async fn a_trigger_from_the_handle_is_written_by_the_store() {
     };
     let (store, _) = crate::open_with(tmp.path(), meta("live", t0()), &crate::model::Storage::default(), (), hooks).await.unwrap();
     for d in [dir.join(EVIDENCE_DIR), dir.join(EVIDENCE_DIR).join(READ_DIR)] {
-        assert_eq!(std::fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o750, "{}", d.display());
+        let made = std::fs::metadata(&d).unwrap();
+        assert!(made.is_dir(), "{}", d.display());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(made.permissions().mode() & 0o777, 0o750, "{}", d.display());
+        }
     }
     store.evidence(outage(t0(), 10));
     let mut written = false;

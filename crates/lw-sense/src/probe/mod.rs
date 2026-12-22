@@ -339,6 +339,8 @@ mod tests {
         assert!(echo_accepted(3));
     }
 
+    /// POSIX numbers, so Unix; the Windows numbers have their tests in `errno_windows`.
+    #[cfg(unix)]
     #[test]
     fn error_codes() {
         let e = io::Error::from_raw_os_error(libc::EHOSTUNREACH);
@@ -354,6 +356,8 @@ mod tests {
     /// Task 0499: out of file descriptors is a local code at every probe stage, never the
     /// fallback (`socket_failed` is the fallback of the socket stage of ICMP, TCP and DNS).
     /// The other errno rows keep their codes.
+    /// POSIX numbers, so Unix; the Windows numbers have their tests in `errno_windows`.
+    #[cfg(unix)]
     #[test]
     fn fd_exhaustion_is_a_local_code() {
         let rows = [

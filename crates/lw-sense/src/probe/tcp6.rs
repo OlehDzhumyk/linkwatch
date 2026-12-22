@@ -95,6 +95,8 @@ mod tests {
     /// (no SYN left the host: a `prohibit` or `blackhole` route, an LSM or BPF denial); the same
     /// errno after EINPROGRESS is an answer of the network, so it is loss. Review 0462 r1 f4: also
     /// ENETUNREACH and EHOSTUNREACH at once (a local `unreachable` route, no default route).
+    /// POSIX numbers, so Unix.
+    #[cfg(unix)]
     #[test]
     fn an_immediate_connect_error_is_local_and_a_later_one_is_loss() {
         use libc::*;

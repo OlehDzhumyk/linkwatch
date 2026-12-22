@@ -1,11 +1,11 @@
 ---
 id: 0592
 title: "Platform seam: test code of lw-store, lw-session and lw-sense compiles for Windows"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0590
-branch:
+branch: t3/task-0592
 ---
 
 ## Why

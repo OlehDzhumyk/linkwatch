@@ -122,8 +122,11 @@ mod tests {
     use super::*;
     use crate::model::{HostAlertCause, HostAlertKind};
 
+    /// A fake sysfs with its device links. Unix: Windows has no such links and no `:` in a file name.
+    #[cfg(unix)]
     struct Tree(PathBuf);
 
+    #[cfg(unix)]
     impl Tree {
         fn new() -> Self {
             let t = Tree(std::env::temp_dir().join(format!("lw-sense-reset-watch-{}", uuid::Uuid::new_v4())));
@@ -143,6 +146,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     impl Drop for Tree {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
@@ -158,6 +162,7 @@ mod tests {
             .collect()
     }
 
+    #[cfg(unix)]
     #[test]
     fn h2_a_new_crash_dump_of_the_wifi_device_is_a_driver_reset() {
         let t = Tree::new();
@@ -217,6 +222,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn reads_counters_from_sysfs_and_station_only_when_connected() {
         let t = Tree::new();
