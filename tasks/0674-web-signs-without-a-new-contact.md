@@ -23,6 +23,7 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] `crates/lw-speed/src/lib.rs` becomes smaller. linkwatch opens no new connection: a test with a fake server counts them.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+- [ ] V63: this host uses a proxy, yes or no; never the address (docs/design/collection-inventory.md).
 
 ## How to check
 

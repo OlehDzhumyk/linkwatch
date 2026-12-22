@@ -576,6 +576,8 @@ A script made these reads. A Rust reader is not slower.
 | D4 | The raw form of private values outside the home list: outside address, name of the resolver site, port rules, Bluetooth addresses | a) only class, count and salted hash; b) raw, with a warning, as in 0690 | **a.** The class answers each network question. The raw form names the owner or the place |
 | D5 | V45, counters of the driver: up to 3.5 MB per day | a) each level; b) only `diagnose` and `deep` | **a**, if the measured load is small. You asked for all data, and nobody can make them later |
 
+**Coordinator, 2026-12-22:** the recommendations stand as defaults: D1 b, D2 b, D3 a, D4 a, D5 a. The owner can change each one.
+
 ## 8. Tasks
 
 | Task | Content | Rows | Size | After |
@@ -590,7 +592,8 @@ A script made these reads. A Rust reader is not slower.
 | [0689](../../tasks/0689-macos-more-counters.md) | macOS: counters and portable readers | V70–V85 without V72, V82 | M | 0679 |
 
 Small values for open tasks: V72 and V82 to 0678, V27 to 0662, the answers of V18 to 0668, the proxy of V63 to 0674.
-**Order:** 0683, 0684, 0685, then 0682, 0686, 0687, 0688, 0689. The first three give the base for values that a session has today.
+**Changed by the coordinator:** 0677 waits only for 0667 (its rows B9 and B11 are in 0670 now); 0685 goes before 0673; V27 is in 0684 and 0686.
+**Order:** 0667, 0683, 0684, 0685, then 0682, 0686, 0687, 0688, 0689. The first three give the base for values that a session has today.
 
 ## 9. Sources (read 2026-12-22)
 

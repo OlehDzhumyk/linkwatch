@@ -24,6 +24,7 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] The bundle has each event without an address.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+- [ ] V18: count of echo answers with a wrong token (docs/design/collection-inventory.md).
 
 ## How to check
 

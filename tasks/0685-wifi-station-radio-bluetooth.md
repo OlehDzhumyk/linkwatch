@@ -4,7 +4,7 @@ title: "Linux Wi-Fi: frames sent and received, received rate, airtime, radio rul
 status: todo
 priority: p1
 size: m
-depends: 0673
+depends: 0649, 0667
 branch:
 ---
 

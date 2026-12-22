@@ -17,6 +17,7 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 - [ ] `linkwatch run` records a session on a Mac with M1, M2 and M3; the refusal of task 0590 goes for macOS.
 - [ ] The session loads in `analyze` and `compare` on Linux; the signal set marks each value that the Mac does not give.
 - [ ] The notes and boxes of task 0407 about tests, `host_name`, `is_root` and IPv6 prefixes in alerts are done.
+- [ ] V72: multicast, drops, collisions and MTU of `if_data64`. V82: EEE and flow control flags of `SIOCGIFMEDIA` (docs/design/collection-inventory.md).
 
 ## How to check
 

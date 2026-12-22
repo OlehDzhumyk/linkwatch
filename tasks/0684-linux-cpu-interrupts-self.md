@@ -25,6 +25,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
+- [ ] V27, first half: this is a virtual machine, yes or no (docs/design/collection-inventory.md).
 
 ## How to check
 

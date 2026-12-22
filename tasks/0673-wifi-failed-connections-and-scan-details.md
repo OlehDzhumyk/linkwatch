@@ -4,7 +4,7 @@ title: "Wi-Fi: failed connections with their code, channel switch, details of th
 status: todo
 priority: p2
 size: m
-depends: 0649, 0667
+depends: 0685
 branch:
 ---
 
