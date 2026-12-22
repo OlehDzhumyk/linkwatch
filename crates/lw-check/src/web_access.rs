@@ -49,7 +49,7 @@ pub fn probe_addr(listen: SocketAddr) -> SocketAddr {
 pub fn ui_answers(listen: SocketAddr) -> UiAnswer {
     let addr = probe_addr(listen);
     match connect(addr) {
-        Ok(mut s) => ui_on(&mut s, addr),
+        Ok(mut s) => ask_style(&mut s, addr, "close"),
         Err(answer) => answer,
     }
 }
@@ -66,7 +66,11 @@ pub fn connect(addr: SocketAddr) -> Result<TcpStream, UiAnswer> {
 /// Asks for the sign-in style on an open connection to `addr`. After [`UiAnswer::Linkwatch`] the
 /// connection takes a next request (linkwatch keeps it open).
 pub fn ui_on(s: &mut TcpStream, addr: SocketAddr) -> UiAnswer {
-    let req = format!("GET {SIGNIN_STYLE_PATH} HTTP/1.0\r\nHost: {addr}\r\nConnection: keep-alive\r\n\r\n");
+    ask_style(s, addr, "keep-alive")
+}
+
+fn ask_style(s: &mut TcpStream, addr: SocketAddr, connection: &str) -> UiAnswer {
+    let req = format!("GET {SIGNIN_STYLE_PATH} HTTP/1.0\r\nHost: {addr}\r\nConnection: {connection}\r\n\r\n");
     if s.write_all(req.as_bytes()).is_err() {
         return UiAnswer::Other;
     }

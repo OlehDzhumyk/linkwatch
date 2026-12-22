@@ -183,7 +183,7 @@ fn a_listener_of_another_user_gets_no_connection() {
     if std::fs::metadata("/proc/self").unwrap().uid() == 0 {
         fchown(&l, Some(4242), None).unwrap(); // CI runs as root: the socket goes to another user
     } else {
-        h.data_dir = PathBuf::from("/proc"); // root is the service user, this test is not
+        h.data_dir = PathBuf::from("/etc"); // root is the service user, this test is not
     }
     let port = l.local_addr().unwrap().port();
     let (ok, _, err) = go(&web(l.local_addr().unwrap()), Some("k7mq-2xfp"), &h);
