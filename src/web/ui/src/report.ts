@@ -62,9 +62,11 @@ function coverageHint(i: ReportIface): string {
   return i.iface + ": " + parts.map(([k, v]) => t(k) + " " + fmtDur(v)).join(" · ") + ". " + t("cov.tip");
 }
 
-/** The path that sets the headline numbers: the measured one with the lowest availability. */
+/** The path that sets the headline numbers: the measured one with the lowest availability. On a
+ * tie it is the first Wi-Fi path, as in `availability::lowest_path` of the server. */
 function worstIface(ifaces: readonly ReportIface[]): ReportIface | null {
-  return measured(ifaces).sort((a, b) => a.availability_pct - b.availability_pct)[0] ?? null;
+  return measured(ifaces)
+    .sort((a, b) => a.availability_pct - b.availability_pct || Number(b.role === "wifi") - Number(a.role === "wifi"))[0] ?? null;
 }
 
 function kpi(label: string, tkey: TipKey | null, value: string, unit: string, sub: string | null, tone: string, onclick?: () => void): HTMLElement {

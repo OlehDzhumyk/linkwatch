@@ -48,9 +48,11 @@ function coverageHint(i) {
         ["cov.observer", c.observer_s], ["cov.no_data", c.no_data_s]];
     return i.iface + ": " + parts.map(([k, v]) => t(k) + " " + fmtDur(v)).join(" · ") + ". " + t("cov.tip");
 }
-/** The path that sets the headline numbers: the measured one with the lowest availability. */
+/** The path that sets the headline numbers: the measured one with the lowest availability. On a
+ * tie it is the first Wi-Fi path, as in `availability::lowest_path` of the server. */
 function worstIface(ifaces) {
-    return measured(ifaces).sort((a, b) => a.availability_pct - b.availability_pct)[0] ?? null;
+    return measured(ifaces)
+        .sort((a, b) => a.availability_pct - b.availability_pct || Number(b.role === "wifi") - Number(a.role === "wifi"))[0] ?? null;
 }
 function kpi(label, tkey, value, unit, sub, tone, onclick) {
     const children = [
