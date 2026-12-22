@@ -144,6 +144,9 @@ Hard cases (state logic: a state table, one row per case, before code):
 Read: AGENTS.md, tasks/<id>-*.md, <docs the task needs>. Setup: <cp line of the brief skill>.
 Base: <commit>. Check: `git merge-base --is-ancestor <commit> HEAD`; if it fails and you have no
 commits, `git switch -c <branch>-on-base <commit>`; with commits, stop and report.
+Context (a feature only; owner 2026-12-22), one line each: calibration of the signal; Linux, macOS, Windows;
+  a second device; cable, Wi-Fi or both; no data; what changed after the calibration; load and privacy.
+  No web UI work before the features end: only types and strings that a gate needs.
 Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
 Files you own: `<path or glob>`, `<path or glob>` (with the follow-on files: brief skill step 3)
