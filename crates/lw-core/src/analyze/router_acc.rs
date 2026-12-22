@@ -89,12 +89,25 @@ impl RouterAcc {
     }
 
     /// The entries that the lists hold: the uptimes in the order window, the reboots, the WAN-down
-    /// spans, and the room of the three rate lists.
+    /// spans, and the room of the three rate lists. No `..`: a new field must be sorted in here.
     #[cfg(test)]
     pub(super) fn entries(&self) -> [usize; 4] {
-        let rates = [&self.wan_rx_mbps, &self.wan_rx_pps, &self.wan_tx_pps].map(RttCounts::entries);
-        let Uptimes { recent, compared } = &self.uptimes;
-        [recent.len(), compared.reboots.len(), self.wan_down.len(), rates.iter().map(|(counts, buffer)| counts + buffer).sum()]
+        // One value each: the counts, the flag and the latest values.
+        let Self {
+            samples: _,
+            model: _,
+            link_down_mbps: _,
+            bytes_saturated: _,
+            wan_down_samples: _,
+            wan_rx_mbps,
+            wan_rx_pps,
+            wan_tx_pps,
+            wan_down,
+            uptimes,
+        } = self;
+        let Uptimes { recent, compared: Compared { last: _, reboots } } = uptimes;
+        let rates = [wan_rx_mbps, wan_rx_pps, wan_tx_pps].map(RttCounts::entries);
+        [recent.len(), reboots.len(), wan_down.len(), rates.iter().map(|(counts, buffer)| counts + buffer).sum()]
     }
 }
 

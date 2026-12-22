@@ -63,11 +63,12 @@ fn drop_bits(k: u32, bits: u32) -> u32 {
 }
 
 /// The value that stands for `k`: the middle of its step, or the value itself when no bit is lost.
-/// Infinities and NaN have no middle.
+/// Infinities and NaN have no middle. Zero stays zero: an idle router reports a rate of 0.
 fn value(k: u32, dropped_bits: u32) -> f32 {
     let bits = if k & SIGN == 0 { !k } else { k & !SIGN };
-    if dropped_bits == 0 || !f32::from_bits(bits).is_finite() {
-        return f32::from_bits(bits);
+    let v = f32::from_bits(bits);
+    if dropped_bits == 0 || !v.is_finite() || v == 0.0 {
+        return v;
     }
     f32::from_bits(bits | 1 << (dropped_bits - 1))
 }
