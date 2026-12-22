@@ -1,7 +1,7 @@
 ---
 id: 0573
 title: At home a new measurement starts after 5 s, with Cancel
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0572
@@ -14,11 +14,11 @@ The dialog before each measurement is the question that the owner sees most. Spe
 
 ## Done when
 
-- [ ] A state table is in this file before the code: start, cancel, second request, revoked key, end of "everyone", restart, failed start, closed tab.
-- [ ] With `"undo": true` at home the service starts the measurement after 5 s, also when the tab is closed. Each owner browser sees it and can cancel it. `Anonymous` and guests do not learn from `GET /api/control` if the network is home.
-- [ ] Not at home the answer is 409 and the page shows the dialog as today. A request without `undo` works as before.
-- [ ] A key that is revoked in the 5 s starts nothing. The same holds for a request without a key when "everyone" or the home path ends. The 10 s limit between switches holds.
-- [ ] Texts in EN and UK. `dist` and the ts-rs types are committed.
+- [x] A state table is in this file before the code: start, cancel, second request, revoked key, end of "everyone", restart, failed start, closed tab.
+- [x] With `"undo": true` at home the service starts the measurement after 5 s, also when the tab is closed. Each owner browser sees it and can cancel it. `Anonymous` and guests do not learn from `GET /api/control` if the network is home.
+- [x] Not at home the answer is 409 and the page shows the dialog as today. A request without `undo` works as before.
+- [x] A key that is revoked in the 5 s starts nothing. The same holds for a request without a key when "everyone" or the home path ends. The 10 s limit between switches holds.
+- [x] Texts in EN and UK. `dist` and the ts-rs types are committed.
 
 ## How to check
 
