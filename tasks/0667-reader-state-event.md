@@ -1,0 +1,31 @@
+---
+id: 0667
+title: "The session says what was not read (event reader_state)"
+status: todo
+priority: p1
+size: m
+depends: 
+branch:
+---
+
+## Why
+
+A failed router poll, STUN request or Wi-Fi read leaves only a log line. Later nobody can see if a value was missing or was not read.
+Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-web-collection.md), sections 1 and 1.1, rows A9 to A12, F1 and F2.
+
+## Done when
+
+- [ ] Event `reader_state` with the names, states, reasons and the bound of section 1.1. An unknown state reads as `other`.
+- [ ] Readers in this task: router UPnP poll, STUN, Wi-Fi station, survey and scan, DNS servers that are left out (two counts).
+- [ ] `failed` starts at the third failed read in sequence. One event says that the reader works again.
+- [ ] `RouterSample` has the raw totals and the mark of a counter reset (F1). `HostSample` has the clock offset and the largest error (F2). All are optional.
+- [ ] The guest view and the evidence bundle do not have the raw totals. One test for each.
+- [ ] An old session has no `reader_state`: a test shows that a reader takes this as "not read".
+- [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
+- [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+
+## How to check
+
+The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
+
+Files you own: new `crates/lw-model/src/model/reader_state.rs`, `crates/lw-model/src/model/observer_samples.rs`, new `crates/lw-run/src/reader_state.rs`, `crates/lw-run/src/{observer,public_addr_task,wifi_tasks}.rs`, `crates/lw-sense/src/resolvers.rs`, `crates/lw-sense/src/{host,host/clock}.rs`, `crates/lw-router/src/lib.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0667-*.md`
