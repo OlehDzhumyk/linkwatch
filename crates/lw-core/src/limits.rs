@@ -35,6 +35,12 @@ pub const CONFIRM_READS: u32 = 2;
 /// outage inside one of 2 hours must not remove the proof. Engineering estimate, not measured.
 pub(crate) const STAYED_UP_MIN_SHARE: f64 = 0.9;
 
+/// In `compare` a point that is proven up for more than this share of an outage, but did not stay up
+/// ([`STAYED_UP_MIN_SHARE`]), keeps the outage from being "shared": the router and the line worked for
+/// it (review 0613 r1 f1). Reason: the rest of the share above, so the difference of the start and the
+/// end of one common outage proves nothing. Engineering estimate, not measured.
+pub(crate) const PARTLY_UP_MIN_SHARE: f64 = 0.1;
+
 /// The facts of home mode are unknown when the last read is older than this (H2 and D13 of
 /// docs/design/home-mode.md §6). Reason: three reads of the 5 s loop, so one slow or lost read does not
 /// end home mode, and a change of the network counts after 15 s at most.

@@ -277,3 +277,59 @@ fn a_point_that_stayed_up_for_nearly_all_of_the_outage_is_still_proof() {
         ),
     ]);
 }
+
+/// Review 0613 r1 f1: `b` was up for a real part of the outage, but for less than the proof of
+/// "stayed up". It proves that the router and the line worked, so the outage is not shared.
+#[test]
+fn a_point_that_was_up_for_a_part_makes_no_outage_shared() {
+    use CorrelatedKind::{LocalOnly, PartialOverlap, SharedOutage, WifiOnlyOutage};
+    use Did::*;
+    const FAILED: &[Did] = &[Net(600, 620)];
+    const FIVE_GHZ: &[Did] = &[Band("5 GHz"), Net(600, 620)];
+    const OWN_CABLE_UP: &[Did] = &[Named(Verdict::WifiProblem, 600, 620)];
+    const PARTIAL: &[Incident] = &[(PartialOverlap, &["a", "c"], &[])];
+    const SHARED: &[Incident] = &[(SharedOutage, &["a", "c"], &[])];
+    const WIFI_ONLY: &[Incident] = &[(WifiOnlyOutage, &["a", "c"], &[])];
+    check_up_cases(&[
+        // The sequence of the review: 1 s of 20 s costs 1 s, so the cable stayed up.
+        ("a host blip of 1 s on a cable", &[FAILED, &[Cable, Host(610, 611)], FAILED], &[(PartialOverlap, &["a", "c"], &["b"])]),
+        ("up until 80 %, then unclear", &[FAILED, &[Unclear(616, 640)], FAILED], PARTIAL),
+        ("the session ended at 80 %", &[FAILED, &[Ends(616)], FAILED], PARTIAL),
+        ("up for 80 % outside a gap", &[FAILED, &[Gap(608, 612)], FAILED], PARTIAL),
+        ("the other band was up for 80 %", &[FIVE_GHZ, &[Band("2.4 GHz"), Unclear(608, 612)], FIVE_GHZ], PARTIAL),
+        // The floor: 10 % of 20 s is 2 s. With the tolerance, 615 s leaves 3 s and 616 s leaves 2 s.
+        ("up for 15 %", &[FAILED, &[Unclear(580, 615)], FAILED], PARTIAL),
+        ("up for 10 %", &[FAILED, &[Unclear(580, 616)], FAILED], SHARED),
+        ("a gap for all of it", &[FAILED, &[Gap(590, 630)], FAILED], SHARED),
+        ("polluted, up for 80 %", &[FAILED, &[Dirty, Unclear(608, 612)], FAILED], SHARED),
+        // The own cable of `a` is the proof of a Wi-Fi-only outage. The cable `b` agrees with it. The
+        // Wi-Fi of `b` denies it: the radio of the router worked for `b`.
+        ("Wi-Fi only, the cable b up for 80 %", &[OWN_CABLE_UP, &[Cable, Host(608, 612)], FAILED], WIFI_ONLY),
+        ("Wi-Fi only, the Wi-Fi of b up for 80 %", &[OWN_CABLE_UP, &[Host(608, 612)], FAILED], PARTIAL),
+        // One failed point beside a part of proof stays no incident; a full proof counts alone.
+        ("one failed", &[FAILED, &[Unclear(608, 612)]], &[]),
+        ("one failed, c stayed up", &[FAILED, &[Unclear(608, 612)], &[]], &[(LocalOnly, &["a"], &["c"])]),
+        // Two outages of b at the same time count once: 2 s of 20 s, so b stayed up.
+        ("two paths at the same time", &[FAILED, &[Host(609, 611), Unclear(609, 611)]], &[(LocalOnly, &["a"], &["b"])]),
+    ]);
+}
+
+/// Review 0613 r1 f1: what the reader sees. The point that was up for a part counts as active.
+#[test]
+fn a_point_that_was_up_for_a_part_counts_as_active() {
+    use Did::*;
+    let net = Net(600, 620);
+    let cases: [(Did, &[Did], &str, &[&str]); 3] = [
+        (net, &[Unclear(608, 612)], "2 of 3 active observers failed", &[]),
+        (Named(Verdict::WifiProblem, 600, 620), &[Cable, Host(608, 612)], "all 2 active Wi-Fi observers failed", &["cf_wifi_only"]),
+        (net, &[Unclear(600, 620)], "all 2 active observers failed", &["cf_shared"]),
+    ];
+    for (a, b, detail, findings) in cases {
+        let points = vec![point_that("a", &[a]), point_that("b", b), point_that("c", &[net])];
+        let rep = compare(points, &CompareOpts::default());
+        assert_eq!(rep.correlated.len(), 1, "{detail}");
+        assert!(rep.correlated[0].detail.starts_with(detail), "want {detail}: {}", rep.correlated[0].detail);
+        let said: Vec<_> = rep.findings_msg.iter().map(|m| m.code.as_str()).filter(|c| ["cf_shared", "cf_wifi_only"].contains(c)).collect();
+        assert_eq!(said, findings, "{detail}");
+    }
+}

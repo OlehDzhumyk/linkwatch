@@ -1,10 +1,11 @@
 //! Steps 4 and 5 of `compare`: the time with 2+ observers, and the clusters of network-caused
 //! episodes across sessions within the clock tolerance.
 
-use super::span::{self, Span};
-use super::stayed_up::stayed_up;
+use super::span::{Span, tolerance};
+use super::stayed_up::{partly_up, stayed_up};
 use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, kind, trust};
 use crate::analyze::{Episode, SessionResult, limits};
+use crate::model::IfaceRole;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeSet;
 
@@ -32,7 +33,12 @@ impl<'a> Cluster<'a> {
     /// The parts of the cluster outside every cluster of `others` (each widened by `tol`), each with
     /// the episodes that overlap it. A part with no episode is left out.
     fn outside(&self, others: &[Cluster<'_>], tol: Duration) -> Vec<Cluster<'a>> {
-        let parts = span::outside((self.start, self.end), others.iter().map(|o| (o.start, o.end)), tol);
+        let mut parts = vec![(self.start, self.end)];
+        for o in others {
+            let (cut_from, cut_to) = (o.start - tol, o.end + tol);
+            let split = |(f, t): Span| [(f, t.min(cut_from)), (f.max(cut_to), t)];
+            parts = parts.into_iter().flat_map(split).filter(|(f, t)| f < t).collect();
+        }
         let part = |(start, end): Span| {
             let items: Vec<_> = self.items.iter().copied().filter(|(_, ep)| ep.start <= end && start <= ep.end).collect();
             (!items.is_empty()).then_some(Cluster { start, end, items })
@@ -70,15 +76,17 @@ fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usiz
 /// observers saw, outside the clusters of clean observers, are `not_confirmed` and in no tally; a
 /// short edge beside a clean failure is no row ([`Cluster::is_edge`]).
 ///
-/// A point with no network-caused episode in the cluster takes part only when it stayed up
-/// ([`stayed_up`], task 0613). Else it is not listed and not counted as active, as a polluted one.
+/// A point with no network-caused episode in the cluster is a witness only when it stayed up
+/// ([`stayed_up`], task 0613). A clean point that was up for a real part ([`partly_up`]) is not
+/// listed, but it counts as active and keeps the kind from being `shared_outage`. Any other point
+/// takes no part, as a polluted one. One failed point without a witness makes no incident.
 pub(super) fn correlate(
     sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
     opts: &CompareOpts,
     trust: &trust::Trust,
 ) -> (Vec<CorrelatedIncident>, kind::Tallies) {
-    let tol = span::tolerance(opts.tolerance_s);
+    let tol = tolerance(opts.tolerance_s);
     let label = |i: usize| sessions[i].label.clone();
     let present = |c: &Cluster<'_>, aff: &BTreeSet<usize>| -> Vec<usize> {
         (0..sessions.len()).filter(|&i| aff.contains(&i) || stayed_up(&sessions[i], (c.start, c.end), tol)).collect()
@@ -93,7 +101,16 @@ pub(super) fn correlate(
             continue;
         }
         let unaff: Vec<usize> = active.iter().copied().filter(|i| !aff.contains(i)).collect();
-        let view = kind::ClusterView { items: &c.items, affected: &aff, unaffected: &unaff, active: active.len(), session_bands };
+        let left_out = (0..sessions.len()).filter(|i| trust.is_clean(*i) && !active.contains(i));
+        let partly: Vec<&SessionResult> = left_out.map(|i| &sessions[i]).filter(|s| partly_up(s, (c.start, c.end), tol)).collect();
+        let view = kind::ClusterView {
+            items: &c.items,
+            affected: &aff,
+            unaffected: &unaff,
+            partly_up: partly.len(),
+            radio_partly_up: partly.iter().any(|s| has_radio(s)),
+            session_bands,
+        };
         let (kind, detail) = kind::of(&view, label, &mut tally);
         let (affected, unaffected) = (aff.iter().map(|&i| label(i)).collect(), unaff.iter().map(|&i| label(i)).collect());
         correlated.push(CorrelatedIncident { start: c.start, end: c.end, kind, detail, affected, unaffected });
@@ -114,6 +131,11 @@ pub(super) fn correlate(
     }
     correlated.sort_by_key(|ci| ci.start);
     (correlated, tally)
+}
+
+/// Whether a Wi-Fi path of `s` measured.
+fn has_radio(s: &SessionResult) -> bool {
+    s.report.ifaces.iter().any(|i| i.role == Some(IfaceRole::Wifi) && i.measured())
 }
 
 /// Hours when 2 or more sessions were active at the same time.

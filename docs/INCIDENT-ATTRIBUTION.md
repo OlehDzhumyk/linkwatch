@@ -392,14 +392,26 @@ a blind (`network`, `observer_polluted`), no ranking and no network fault.
 A point that did not stay up (task 0613, `compare/stayed_up.rs`): a point is proof of a working network
 only for the time in which it measured and no path of it failed. An outage of that point with an
 `inconclusive`, an observer or a load cause is no network fault, but it does not show the network up
-either. So a point without a network-caused episode in an incident takes part only when it is proven up
-for at least `STAYED_UP_MIN_SHARE` of the incident (an estimate, `lw-core/src/limits.rs`). The proven
-time is inside the session and outside each outage of the point, widened by the clock tolerance; a gap at
-that time proves nothing. Below the share the point takes no part, as a `polluted` one: it is not listed,
-it is not counted as active, and the kind, the detail and the tallies are the ones without it. When one
-failed point is left alone, there is no incident. A one-path cause is corrected only by a point that
-stayed up for the incident and also for the corrected episode. Limits: one failed path is enough, also
-beside the own cable of the point; time without a link is not known here, so it does not count as failed.
+either. So a point without a network-caused episode in an incident is judged by its proven share of the
+incident: the time inside the session and outside its outages and gaps. A clock difference moves an
+outage and does not make it longer: an outage takes at most its own length, and at most what it covers
+of the incident when it moves by the clock tolerance. Two estimates in `lw-core/src/limits.rs` divide
+the share:
+
+- At least `STAYED_UP_MIN_SHARE` and no gap at that time: the point stayed up. It is `unaffected`, and only
+  such a point makes a failure `local_only` or `band_specific`. It corrects a one-path cause when it also
+  stayed up for the corrected episode.
+- Less, but more than `PARTLY_UP_MIN_SHARE`: the point is not listed, but it counts as active. The router and
+  the line worked for it in that part, so the outage of two or more other points is `partial_overlap`, not
+  `shared_outage`. `wifi_only_outage` stays, because its proof is the own cable of a failed point; a
+  partly-up point that measured Wi-Fi denies it.
+- Else the point takes no part, as a `polluted` one.
+
+When only one point failed and no other point stayed up, there is no incident. Limits: one failed path is
+enough, also beside the own cable of the point. A gap here is a hole of more than 5 ticks<!--lim: inline--> and
+more than 15 s<!--lim: inline-->, a restart of more than 5 s<!--lim: START_GAP_MIN_S--> or a host suspend.
+A shorter hole, a tick with no result and most of the time without a link count as up (`docs/LIMITS.md`,
+task 0622).
 
 Phase 2: `Report.session_blinds: Vec<SessionBlind>` with `SessionBlind { element, by, share_pct, msg }`
 (rule 3: reported once, in the Markdown section "Session-wide limits" and as a list under the KPI
