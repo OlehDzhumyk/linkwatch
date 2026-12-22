@@ -27,6 +27,8 @@ fn each_condition_alone_says_no() {
         ("E1 home mode is off", ChoiceOff, |h| h.record.as_mut().unwrap().enabled = false),
         ("E1 no record", ChoiceOff, |h| h.record = None),
         ("E2 the path is away", NotFromHome, |h| h.path("eth0").gateway_mac = Some(OTHER_ROUTER.into())),
+        ("E2 the router MAC is the placeholder", NotFromHome, |h| h.path("eth0").gateway_mac = Some(HIDDEN.into())),
+        ("E1 the router MAC is the placeholder, in the record too", ChoiceOff, |h| h.hide_routers()),
         ("E2 own addresses not known", NotFromHome, |h| h.facts.own_addrs = None),
         ("E3 Wi-Fi in the subnet: password not known", Password, |h| h.path("wlo1").password = WifiPassword::NotKnown),
         ("E3 Wi-Fi in the subnet: no password", Password, |h| h.path("wlo1").password = WifiPassword::No),

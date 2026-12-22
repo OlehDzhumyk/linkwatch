@@ -5,7 +5,7 @@
 //! interface or unreadable file gives `present = false` or default values. A list, a role or an
 //! index that this system does not give has its own answer (task 0627).
 
-use crate::model::{EventKind, HostAlertCause, HostAlertKind, IfaceRole, LinkState};
+use crate::model::{EventKind, HostAlertCause, HostAlertKind, IfaceRole, LinkState, mac_octets, mac_text};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -240,7 +240,7 @@ fn driver_reset(iface: &str, cause: HostAlertCause, detail: String) -> EventKind
     EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some(iface.to_string()), detail, cause: Some(cause) }
 }
 
-/// A complete entry of `/proc/net/arp`.
+/// A complete entry of `/proc/net/arp` whose MAC names a device ([`mac_octets`]).
 #[derive(Clone, PartialEq, Eq)]
 pub struct ArpEntry {
     pub ip: Ipv4Addr,
@@ -277,10 +277,7 @@ fn parse_arp_entries(text: &str) -> Vec<ArpEntry> {
         if flags & COMPLETE == 0 {
             continue;
         }
-        let mac = f[3].to_ascii_lowercase();
-        if mac.len() != 17 || mac == "00:00:00:00:00:00" {
-            continue;
-        }
+        let Some(mac) = mac_octets(f[3]).map(mac_text) else { continue };
         out.push(ArpEntry { ip, mac, iface: f[5].to_string(), permanent: flags & PERMANENT != 0 });
     }
     out
@@ -431,6 +428,9 @@ IP address       HW type     Flags       HW address            Mask     Device
 192.168.0.1      0x1         0x2         02:00:00:00:00:04     *        enp1s0
 192.0.2.1        0x1         0x6         02:00:00:00:00:05     *        enp1s0
 192.0.2.2        0x1         0x4         00:00:00:00:00:00     *        enp1s0
+192.0.2.3        0x1         0x2         02:00:00:00:00:00     *        enp1s0
+192.0.2.4        0x1         0x6         ff:ff:ff:ff:ff:ff     *        enp1s0
+192.0.2.5        0x1         0x6         01:00:5e:00:00:01     *        enp1s0
 bad line
 ";
         let entries = parse_arp_table(arp);

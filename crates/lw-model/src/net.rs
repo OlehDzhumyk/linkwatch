@@ -29,11 +29,24 @@ pub fn subnet_cidr(ip: IpAddr, prefix: u8) -> String {
     format!("{net}/{p}")
 }
 
-/// A router MAC as 6 octets, `:` or `-` between them. All zeros (an incomplete ARP entry), the
-/// broadcast address and any other text are unknown.
+/// The constant that macOS gives a normal program in place of the router MAC
+/// (docs/design/platform-maximum.md §6, trap 1).
+const HIDDEN_MAC: [u8; 6] = [0x02, 0, 0, 0, 0, 0];
+
+/// Whether a MAC names one device, such as a router: the only place of this rule (task 0648). All zeros
+/// (an incomplete ARP entry), a group address (multicast and broadcast) and [`HIDDEN_MAC`] name none. A
+/// locally administered MAC is a real one: a mesh and a phone have it.
+pub fn names_device(mac: [u8; 6]) -> bool {
+    let group = mac[0] & 1 == 1;
+    !group && mac != [0; 6] && mac != HIDDEN_MAC
+}
+
+/// The MAC of a router or of an access point as 6 octets, `:` or `-` between them. A MAC that names no
+/// device ([`names_device`]) and any other text are missing: `None` is never "the same" and never
+/// "another one".
 pub fn mac_octets(text: &str) -> Option<[u8; 6]> {
     let mut octets = [0u8; 6];
-    let mut parts = text.split([':', '-']);
+    let mut parts = text.trim().split([':', '-']);
     for o in &mut octets {
         let p = parts.next()?;
         // Two hex digits only: `from_str_radix` alone also takes a leading `+` (review 0442 r2 f4).
@@ -42,8 +55,27 @@ pub fn mac_octets(text: &str) -> Option<[u8; 6]> {
         }
         *o = u8::from_str_radix(p, 16).ok()?;
     }
-    let placeholder = octets == [0; 6] || octets == [0xff; 6];
-    (parts.next().is_none() && !placeholder).then_some(octets)
+    (parts.next().is_none() && names_device(octets)).then_some(octets)
+}
+
+/// The one text form of a MAC: lower case, with `:`.
+pub fn mac_text(mac: [u8; 6]) -> String {
+    mac.map(|b| format!("{b:02x}")).join(":")
+}
+
+/// `text` when it names a device: the MAC that a reader may store or show.
+pub fn known_mac(text: Option<String>) -> Option<String> {
+    text.filter(|m| mac_octets(m).is_some())
+}
+
+/// Fills `slot` with `now` when only `now` names a device. True when it was filled.
+pub fn fill_mac(slot: &mut Option<String>, now: Option<&str>) -> bool {
+    let missing = |m: Option<&str>| m.and_then(mac_octets).is_none();
+    let fills = missing(slot.as_deref()) && !missing(now);
+    if fills {
+        *slot = now.map(Into::into);
+    }
+    fills
 }
 
 #[cfg(test)]
@@ -67,6 +99,17 @@ mod tests {
             ("02-00-00-00-00-0A", want),
             ("00:00:00:00:00:00", None),
             ("ff:ff:ff:ff:ff:ff", None),
+            // The placeholder of macOS for a program without the right to see the MAC (task 0648).
+            ("02:00:00:00:00:00", None),
+            ("02-00-00-00-00-00", None),
+            (" 02:00:00:00:00:00 ", None),
+            ("01:00:5e:00:00:01", None),
+            ("33:33:00:00:00:01", None),
+            ("   ", None),
+            (" 02:00:00:00:00:0a ", want),
+            // A real locally administered MAC (a mesh, a phone) and a global one.
+            ("02:11:22:33:44:55", Some([2, 0x11, 0x22, 0x33, 0x44, 0x55])),
+            ("00:00:5E:00:53:01", Some([0, 0, 0x5e, 0, 0x53, 1])),
             ("02:00:00:00:00", None),
             ("02:00:00:00:00:0a:01", None),
             ("02:00:00:00:00:+a", None),

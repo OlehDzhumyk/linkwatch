@@ -57,9 +57,10 @@ pub struct HomeView<'a> {
 }
 
 impl<'a> HomeView<'a> {
-    /// The record while home mode is on (H1).
+    /// The record while home mode is on (H1). A record whose MAC names no router is a bad one: the reader
+    /// of the file refuses it, and here it does not count too (task 0648).
     fn active(&self) -> Option<&'a HomeRecord> {
-        self.record.filter(|r| r.enabled)
+        self.record.filter(|r| r.enabled && r.gateway_mac.as_deref().and_then(mac_octets).is_some())
     }
 
     /// The state of one path: the rows H1-H8.

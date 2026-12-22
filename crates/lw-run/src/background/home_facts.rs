@@ -3,12 +3,12 @@
 //! router of one pass with the Wi-Fi of another. No fact is logged.
 
 use super::*;
-use crate::model::{HomePath, ScanBss, WifiPassword, WifiStation, mac_octets};
+use crate::model::{HomePath, ScanBss, WifiPassword, WifiStation, known_mac, mac_octets};
 
 /// The MAC that says which router answers now. A permanent neighbour entry is the same on each network:
-/// it proves no router.
+/// it proves no router. Nor does a MAC that names no device ([`known_mac`]).
 fn router_mac(gateway: &GatewayRead) -> Option<String> {
-    gateway.mac.clone().filter(|_| !gateway.mac_permanent)
+    known_mac(gateway.mac.clone()).filter(|_| !gateway.mac_permanent)
 }
 
 /// Whether the Wi-Fi of access point `joined` has a password, from the scan cache of the kernel (rule E3).
@@ -90,6 +90,8 @@ mod tests {
             ("an entry that the kernel learned", Some(MAC), false, Some(MAC)),
             ("a permanent entry", Some(MAC), true, None),
             ("no entry", None, false, None),
+            ("the placeholder of macOS", Some("02:00:00:00:00:00"), false, None),
+            ("a real local MAC", Some("02:11:22:33:44:55"), false, Some("02:11:22:33:44:55")),
         ];
         for (case, mac, mac_permanent, want) in rows {
             let read = GatewayRead { mac: mac.map(Into::into), mac_permanent, ..GatewayRead::default() };

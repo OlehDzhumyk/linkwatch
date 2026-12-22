@@ -308,6 +308,8 @@ pub async fn run_loop(cfg: Alerts, rx: mpsc::Receiver<AlertMsg>, shutdown: watch
 One line each. The code and its doc comments are the contract.
 
 - `lw-model`: shared types: on-disk records, message codes (`Msg`), small pure helpers.
+  `net::mac_octets` is the only rule for "this MAC names a router or an access point". The placeholder of macOS, all zero,
+  a group address and an empty text are missing: never "the same", never "another one". Do not compare or hash the text of a MAC.
 - `lw-core`: the pure core: `classify`, `analyze` (`Analyzer`), `verdict::headline`, `compare`.
   `home_network::HomeView`: is a path or a request at home, and may everyone get full access (docs/design/home-mode.md §6).
   Read the facts first and the boot clock after them. An unknown fact never gives access. `HomeView::everyone` is the only

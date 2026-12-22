@@ -35,6 +35,8 @@ pub struct Opts {
     /// patterns and the times in notes use it. The core never reads the time zone of the host
     /// that runs the analysis, so every host gives the same report.
     pub tz: FixedOffset,
+    /// The host hid the router MAC, so the MAC hashes of the session name no router (task 0648).
+    pub router_mac_hidden: bool,
 }
 
 impl Default for Opts {
@@ -52,6 +54,7 @@ impl Default for Opts {
             self_traffic_pps: 2000.0,
             window_ticks: lw_model::classify_cfg::DEFAULT_WINDOW_TICKS,
             tz: utc(),
+            router_mac_hidden: false,
         }
     }
 }
@@ -72,6 +75,7 @@ impl Opts {
             debounce_ticks: c.debounce_ticks,
             window_ticks: c.window_ticks,
             tz: session_tz(meta),
+            router_mac_hidden: meta.is_some_and(super::stages::shared_wan::mac_hidden),
             ..d
         }
     }

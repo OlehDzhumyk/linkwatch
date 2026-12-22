@@ -1,7 +1,7 @@
 //! "The same network" for one path (task 0442, docs/design/target-network.md §3). The only place of
 //! this rule: the start rule, the run-time watch and `check` call it.
 
-use crate::model::{IfaceRole, PathTarget, TargetMatch, TargetStep, mac_octets, subnet_cidr};
+use crate::model::{IfaceRole, PathTarget, TargetMatch, TargetStep, fill_mac, mac_octets, subnet_cidr};
 use std::net::IpAddr;
 
 /// Whether target `b` of one path is the network of target `a`. The first step that has a value on
@@ -39,9 +39,7 @@ pub fn fill(target: &mut PathTarget, now: &PathTarget) -> bool {
     if target.gateway_ip.is_none() {
         target.gateway_ip = now.gateway_ip;
     }
-    if mac(target).is_none() && mac(now).is_some() {
-        target.gateway_mac.clone_from(&now.gateway_mac);
-    }
+    fill_mac(&mut target.gateway_mac, now.gateway_mac.as_deref());
     if subnet(target).is_none() && subnet(now).is_some() {
         target.subnet.clone_from(&now.subnet);
     }
@@ -98,7 +96,7 @@ fn one_family(ips: &[IpAddr]) -> bool {
 
 /// The gateway MAC as 6 octets; a placeholder and any other text are unknown (review r1 f2).
 fn mac(t: &PathTarget) -> Option<[u8; 6]> {
-    mac_octets(known(t.gateway_mac.as_deref())?)
+    mac_octets(t.gateway_mac.as_deref()?)
 }
 
 #[cfg(test)]

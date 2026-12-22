@@ -198,6 +198,22 @@ fn addresses_routes_and_the_gateway_are_recorded_by_role() {
     }
 }
 
+/// Task 0648: a MAC that names no router has no hash, so two paths with it are not one router. The
+/// last real one stays.
+#[test]
+fn a_mac_that_names_no_router_has_no_hash() {
+    let hash = |macs: &[[u8; 6]]| {
+        let got = run(macs.iter().map(|m| gateway(REACHABLE, Some(*m))).collect());
+        got.into_iter().map(|(_, e)| e.gateway_mac_hash.is_some()).collect::<Vec<_>>()
+    };
+    const HIDDEN: [u8; 6] = [2, 0, 0, 0, 0, 0];
+    for mac in [HIDDEN, [0; 6], [0xff; 6], [1, 0, 0x5e, 0, 0, 1]] {
+        assert_eq!(hash(&[mac]), [false], "{mac:?}");
+        assert_eq!(hash(&[mac, MAC_A]), [false, true], "the first real MAC gets its hash after {mac:?}");
+        assert_eq!(hash(&[MAC_A, mac, MAC_A]), [true], "no change after {mac:?}");
+    }
+}
+
 #[test]
 fn a_new_kernel_interface_with_the_monitored_name_is_followed() {
     let got = run(vec![

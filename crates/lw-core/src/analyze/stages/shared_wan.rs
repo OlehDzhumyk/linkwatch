@@ -9,7 +9,7 @@
 
 use super::episodes::ClosedEp;
 use crate::analyze::limits::tick_floor;
-use crate::model::{EventKind, PublicAddrClass, SpeedResult};
+use crate::model::{EventKind, PublicAddrClass, SessionMeta, SpeedResult, mac_octets};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
@@ -42,10 +42,21 @@ pub(in crate::analyze) fn add_gateway(keys: &mut WanKeysByPath, iface: &str, g: 
     }
 }
 
+/// Whether `meta.json` has a router MAC that names no router (task 0648). The host then hid the MAC, and
+/// a hash of the session can be the one of the placeholder, equal on each path. The key of the hash is
+/// not stored, so no one can tell which: no hash of this session counts.
+pub(in crate::analyze) fn mac_hidden(meta: &SessionMeta) -> bool {
+    let of_paths = meta.targets.iter().map(|t| &t.gateway_mac);
+    let mut stored = of_paths.chain(meta.network.iter().map(|n| &n.gateway_mac)).flatten();
+    stored.any(|m| mac_octets(m).is_none())
+}
+
 /// Adds the key that the event `ev` of the run `run` carries: a gateway MAC hash of a link
-/// event, or the public address of class `public`. Other events carry none.
-pub(in crate::analyze) fn add_event_key(keys: &mut WanKeysByPath, run: &str, ev: &EventKind) {
+/// event, or the public address of class `public`. Other events carry none. `mac_hidden`: the hashes
+/// of this session say nothing ([`mac_hidden`]).
+pub(in crate::analyze) fn add_event_key(keys: &mut WanKeysByPath, run: &str, ev: &EventKind, mac_hidden: bool) {
     match ev {
+        EventKind::Rtnl(_) if mac_hidden => {}
         EventKind::Rtnl(r) => {
             if let (Some(iface), Some(h)) = (&r.iface, &r.gateway_mac_hash) {
                 keys.entry(iface.clone()).or_default().gw_macs.insert((run.to_string(), h.clone()));

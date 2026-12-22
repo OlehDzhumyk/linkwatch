@@ -10,6 +10,8 @@ use crate::model::{OwnAddr, ScanBss, WifiPassword};
 
 const ROUTER: &str = "00:00:5e:00:53:01";
 const OTHER_ROUTER: &str = "00:00:5e:00:53:02";
+/// The constant that macOS gives in place of the router MAC (task 0648).
+const HIDDEN: &str = "02:00:00:00:00:00";
 const AP: &str = "00:00:5e:00:53:a0";
 const OWNER: &str = "0123456789abcdef";
 const CABLE: &str = "192.0.2.10";
@@ -55,6 +57,16 @@ impl Host {
         self.add_addr(iface, ip, 24);
         let p = self.path(iface);
         (p.ip, p.gateway_ip, p.route_gateway_ip) = (Some(ip4(ip)), Some(ip4(router)), Some(ip4(router)));
+    }
+
+    fn save_router(&mut self, mac: &str) {
+        self.record.as_mut().unwrap().gateway_mac = Some(mac.into());
+    }
+
+    /// The record and each path have the placeholder.
+    fn hide_routers(&mut self) {
+        self.save_router(HIDDEN);
+        self.facts.paths.iter_mut().for_each(|p| p.gateway_mac = Some(HIDDEN.into()));
     }
 
     /// Takes the IPv4 address of `iface` away, as a path that is down.
@@ -120,6 +132,21 @@ fn h_rows_give_the_state_of_a_path() {
         ("H2 MAC unknown, same gateway IP and subnet: cable", "eth0", |h| h.path("eth0").gateway_mac = None, Unknown),
         ("H2 MAC unknown, same gateway IP and subnet: Wi-Fi", "wlo1", |h| h.path("wlo1").gateway_mac = None, Unknown),
         ("H2 incomplete ARP entry", "eth0", |h| h.path("eth0").gateway_mac = Some("00:00:00:00:00:00".into()), Unknown),
+        ("H2 the placeholder of macOS", "eth0", |h| h.path("eth0").gateway_mac = Some(HIDDEN.into()), Unknown),
+        ("H2 the placeholder of macOS: Wi-Fi", "wlo1", |h| h.path("wlo1").gateway_mac = Some(HIDDEN.into()), Unknown),
+        ("H1 the placeholder in the record", "eth0", |h| h.save_router(HIDDEN), Off),
+        ("H1 the placeholder in the record: Wi-Fi", "wlo1", |h| h.save_router(HIDDEN), Off),
+        ("H1 the placeholder in the record and on the path", "eth0", |h| h.hide_routers(), Off),
+        ("H1 the placeholder in the record and on the path: Wi-Fi", "wlo1", |h| h.hide_routers(), Off),
+        (
+            "H3 a real local MAC",
+            "eth0",
+            |h| {
+                h.save_router("02:11:22:33:44:55");
+                h.path("eth0").gateway_mac = Some("02:11:22:33:44:55".into());
+            },
+            Home,
+        ),
         ("H2 facts 15 s old still count", "eth0", |h| h.now += 15_000_000_000, Home),
         ("H2 facts 15.1 s old", "eth0", |h| h.now += 15_100_000_000, Unknown),
         ("H2 facts from the future", "eth0", |h| h.now -= 1, Unknown),

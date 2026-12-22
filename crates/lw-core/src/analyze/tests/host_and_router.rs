@@ -322,9 +322,14 @@ type WanKeys<'a> = ([Option<&'a str>; 2], [Option<&'a str>; 2], PublicAddrClass)
 /// for 6 s inside it, eth0 behind `eth_gw`, and the WAN keys `keys` as events. Returns the
 /// (load, network, observer) incident counts.
 fn shared_wan_run(tested: &str, drop: &[&str], eth_gw: std::net::Ipv4Addr, keys: WanKeys) -> (u32, u32, u32) {
+    shared_wan_run_of(Opts::default(), tested, drop, eth_gw, keys)
+}
+
+/// [`shared_wan_run`] of a session with the options `opts`.
+fn shared_wan_run_of(opts: Opts, tested: &str, drop: &[&str], eth_gw: std::net::Ipv4Addr, keys: WanKeys) -> (u32, u32, u32) {
     let (macs, publics, class) = keys;
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let mut a = Analyzer::new(Opts::default());
+    let mut a = Analyzer::new(opts);
     for (k, iface) in ["wlo1", "eth0"].into_iter().enumerate() {
         if let Some(h) = macs[k] {
             let ev = RtnlEvent {
@@ -426,6 +431,35 @@ fn a_speed_test_on_one_path_is_own_load_on_every_path_behind_the_same_gateway() 
     ];
     for (case, tested, drop, eth_gw, keys, want) in cases {
         assert_eq!(shared_wan_run(tested, drop, eth_gw, keys), want, "{case}");
+    }
+}
+
+/// Task 0648: a stored hash does not say which MAC it hides. A session that stored a router MAC which
+/// names no router can have the hash of the same placeholder on each path: it is no shared router.
+#[test]
+fn the_hash_of_a_placeholder_mac_is_no_shared_router() {
+    let own_wan = std::net::Ipv4Addr::new(198, 51, 100, 1);
+    let equal: WanKeys = ([Some("aa"), Some("aa")], [None, None], PublicAddrClass::Public);
+    let meta = |mac: Option<&str>, target: Option<&str>| -> SessionMeta {
+        serde_json::from_value(serde_json::json!({
+            "v": 1, "session": "s", "started": "2027-01-15T08:00:00Z", "host": "h", "version": "1.1.1", "config": {},
+            "network": {"gateway_mac": mac},
+            "targets": [{"iface": "eth0", "role": "ethernet", "gateway_mac": target}],
+        }))
+        .unwrap()
+    };
+    const HIDDEN: Option<&str> = Some("02:00:00:00:00:00");
+    const REAL: Option<&str> = Some("02:11:22:33:44:55");
+    // (case, the session, (load, network, observer) incidents): only eth0 drops, in a Wi-Fi speed test.
+    let rows = [
+        ("no MAC stored: the hash counts", meta(None, None), (0, 0, 1)),
+        ("a real local MAC: the hash counts", meta(REAL, REAL), (0, 0, 1)),
+        ("the placeholder of the host", meta(HIDDEN, None), (0, 1, 0)),
+        ("the placeholder of a path", meta(REAL, HIDDEN), (0, 1, 0)),
+    ];
+    for (case, meta, want) in rows {
+        let opts = Opts::for_session(Some(&meta));
+        assert_eq!(shared_wan_run_of(opts, "wlo1", &["eth0"], own_wan, equal), want, "{case}");
     }
 }
 

@@ -2,7 +2,7 @@
 //! `TargetWatch` is a pure state machine: it holds the target of each path and counts `Different`
 //! reads in a row. The rule "same network" is `lw_core::target_network`; this file only counts.
 
-use crate::model::{IfaceRole, NetworkChange, PathTarget, TargetMatch, TargetStep};
+use crate::model::{IfaceRole, NetworkChange, PathTarget, TargetMatch, TargetStep, mac_octets};
 use lw_core::limits::CONFIRM_READS;
 use lw_core::target_network::{fill, same_target};
 use std::sync::{Arc, Mutex};
@@ -123,7 +123,7 @@ fn same_known(a: Option<&str>, b: Option<&str>) -> bool {
 }
 
 fn no_gateway(t: &PathTarget) -> bool {
-    t.gateway_ip.is_none() && t.gateway_mac.as_deref().is_none_or(|m| m.trim().is_empty())
+    t.gateway_ip.is_none() && t.gateway_mac.as_deref().and_then(mac_octets).is_none()
 }
 
 /// The observation queue of the current session's watch. `run_session` puts it here; tests take it

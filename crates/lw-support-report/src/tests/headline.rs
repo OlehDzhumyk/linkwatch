@@ -152,7 +152,7 @@ fn the_five_pack_only_cases_are_headline_codes_that_the_web_shares() {
     // still says what `verdict` says with that fact, and the web never sees it.
     let mut other = dual("n2", -55.0, vec![]);
     other.network =
-        NetworkFingerprint { gateway_mac: Some("11:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
+        NetworkFingerprint { gateway_mac: Some("02:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
     let sessions = [dual("n1", -55.0, vec![]), other];
     let mut basis = crate::verdict::basis(&sessions[0].report);
     basis.counts.evidence.other_network = true;
@@ -491,7 +491,7 @@ fn trusted(level: TrustLevel) -> SessionResult {
 
 fn on_other_network(mut s: SessionResult) -> SessionResult {
     s.network =
-        NetworkFingerprint { gateway_mac: Some("11:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
+        NetworkFingerprint { gateway_mac: Some("02:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
     s
 }
 

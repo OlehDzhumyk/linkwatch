@@ -33,7 +33,7 @@ pub use model::*;
 pub use model::{ipv6_mode::Ipv6Mode, log_fact::LogFact, log_fact::LogNotSeen, log_fact::LogTemplate};
 pub use model::{probe::ProbeResult, readiness::StartReadiness};
 pub use msg::{Msg, texts};
-pub use net::{as_v4, mac_octets, subnet_cidr};
+pub use net::{as_v4, fill_mac, known_mac, mac_octets, mac_text, names_device, subnet_cidr};
 pub use radio::freq_to_channel;
 pub use redact::{Audience, mask_text};
 pub use redact_scope::Ipv6Scope;

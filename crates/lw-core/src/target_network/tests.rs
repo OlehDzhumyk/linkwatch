@@ -7,6 +7,8 @@ use std::net::IpAddr;
 
 const MAC_A: &str = "02:00:00:00:00:01";
 const MAC_B: &str = "02:00:00:00:00:02";
+/// The constant that macOS gives in place of the router MAC (task 0648).
+const HIDDEN: &str = "02:00:00:00:00:00";
 const GW: &str = "192.0.2.1";
 const NET: &str = "192.0.2.0/24";
 
@@ -73,6 +75,10 @@ fn same_target_state_table() {
         ("f1 IPv4 gateway at start, IPv6-only gateway now, no MAC", eth("", GW, NET), eth("", "2001:db8::1", "2001:db8::/64"), Unknown),
         ("f1 the same family again decides", eth("", GW, NET), eth("", "198.51.100.1", "198.51.100.0/24"), Different(GatewayIpSubnet)),
         ("f2 a broadcast MAC is unknown", eth("ff:ff:ff:ff:ff:ff", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
+        ("0648 the placeholder of macOS is unknown", eth(HIDDEN, GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
+        ("0648 the placeholder on both sides is not one router", eth(HIDDEN, GW, ""), eth(HIDDEN, "198.51.100.1", ""), Unknown),
+        ("0648 a multicast MAC is unknown", eth("01:00:5e:00:00:01", GW, ""), eth(MAC_B, GW, ""), Unknown),
+        ("0648 a real local MAC decides", eth("02:11:22:33:44:55", GW, NET), eth(MAC_B, GW, NET), Different(GatewayMac)),
         ("f2 placeholder text is unknown", eth("<incomplete>", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
         ("f2 five octets are unknown", eth("02:00:00:00:00", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
         ("r2 f4 a leading + is not an octet", eth("+2:00:00:00:00:01", GW, NET), eth(MAC_B, GW, NET), Same(GatewayIpSubnet)),
@@ -135,4 +141,17 @@ fn a_fill_takes_only_unknown_fields() {
     assert_eq!(t, wifi("TestNet", MAC_B, GW, NET));
     assert!(!fill(&mut t, &wifi("", MAC_A, "198.51.100.1", "")));
     assert_eq!(t, wifi("TestNet", MAC_B, GW, NET));
+}
+
+/// Task 0648: the placeholder is no value. The first real MAC fills it, and it fills nothing.
+#[test]
+fn the_placeholder_is_filled_and_fills_nothing() {
+    let mut t = eth(HIDDEN, GW, NET);
+    assert!(fill(&mut t, &eth(MAC_A, GW, NET)));
+    assert_eq!(t, eth(MAC_A, GW, NET));
+    assert!(!fill(&mut t, &eth(HIDDEN, GW, NET)));
+    assert_eq!(t, eth(MAC_A, GW, NET));
+    let mut unknown = eth("", GW, NET);
+    assert!(!fill(&mut unknown, &eth(HIDDEN, GW, NET)));
+    assert_eq!(unknown, eth("", GW, NET));
 }

@@ -7,7 +7,7 @@
 //! side-by-side comparison for sequential runs (e.g. bedroom 1 vs bedroom 2, or 2.4 vs 5 GHz).
 
 use crate::analyze::{IfaceReport, Report, SessionBlind, SessionResult};
-use crate::model::{Msg, NetworkFingerprint};
+use crate::model::{Msg, NetworkFingerprint, mac_octets, mac_text};
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -54,23 +54,24 @@ pub enum NetworkMatch {
     Unknown,
 }
 
-/// Compares two sessions' network fingerprints to tell whether they tested the same network.
+/// Compares two sessions' network fingerprints to tell whether they tested the same network. A MAC that
+/// names no device ([`mac_octets`]) is missing: it decides nothing (task 0648).
 pub(crate) fn match_networks(a: &NetworkFingerprint, b: &NetworkFingerprint) -> (NetworkMatch, Msg) {
     use crate::msg;
-    let a_mac = a.gateway_mac.as_deref().map(str::to_ascii_lowercase);
-    let b_mac = b.gateway_mac.as_deref().map(str::to_ascii_lowercase);
-    if let (Some(ma), Some(mb)) = (&a_mac, &b_mac)
+    let a_mac = a.gateway_mac.as_deref().and_then(mac_octets);
+    let b_mac = b.gateway_mac.as_deref().and_then(mac_octets);
+    if let (Some(ma), Some(mb)) = (a_mac, b_mac)
         && ma == mb
     {
-        return (NetworkMatch::Same, msg!("n_same_mac", "same gateway MAC ({mac})", mac = ma));
+        return (NetworkMatch::Same, msg!("n_same_mac", "same gateway MAC ({mac})", mac = mac_text(ma)));
     }
-    let a_bss: BTreeSet<String> = a.bssids.iter().map(|s| s.to_ascii_lowercase()).collect();
-    let b_bss: BTreeSet<String> = b.bssids.iter().map(|s| s.to_ascii_lowercase()).collect();
+    let a_bss: BTreeSet<[u8; 6]> = a.bssids.iter().filter_map(|s| mac_octets(s)).collect();
+    let b_bss: BTreeSet<[u8; 6]> = b.bssids.iter().filter_map(|s| mac_octets(s)).collect();
     if let Some(shared) = a_bss.intersection(&b_bss).next() {
-        return (NetworkMatch::Same, msg!("n_same_bssid", "shared router BSSID ({bssid})", bssid = shared));
+        return (NetworkMatch::Same, msg!("n_same_bssid", "shared router BSSID ({bssid})", bssid = mac_text(*shared)));
     }
-    if let (Some(ma), Some(mb)) = (&a_mac, &b_mac) {
-        return (NetworkMatch::Different, msg!("n_diff_mac", "different gateway MACs ({a} vs {b})", a = ma, b = mb));
+    if let (Some(ma), Some(mb)) = (a_mac, b_mac) {
+        return (NetworkMatch::Different, msg!("n_diff_mac", "different gateway MACs ({a} vs {b})", a = mac_text(ma), b = mac_text(mb)));
     }
     if let (Some(sa), Some(sb)) = (&a.subnet, &b.subnet)
         && sa != sb

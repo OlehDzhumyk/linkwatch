@@ -277,9 +277,9 @@ fn alone_on_wifi(state: PathState, cause: Verdict) -> Episode {
     one_path(Episode { cause, ..wifi_ep(state, 1) })
 }
 
-/// `s` with the gateway MAC `mac` as its network fingerprint.
-fn on_lan(mut s: SessionResult, mac: &str) -> SessionResult {
-    s.network.gateway_mac = Some(mac.into());
+/// `s` with a gateway MAC that ends with `last` as its network fingerprint.
+fn on_lan(mut s: SessionResult, last: &str) -> SessionResult {
+    s.network.gateway_mac = Some(format!("00:00:5e:00:53:0{last}"));
     s
 }
 
@@ -351,7 +351,7 @@ fn cable_ep(state: PathState, h: i64) -> Episode {
     one_path(Episode { state, onset_state: state, ..ep(Verdict::SinglePath, h * 60, 30) })
 }
 
-/// `s` on the network of gateway MAC "a", the one network of [`the_cable_failed_too`].
+/// `s` on the network of gateway MAC `…:0a`, the one network of [`the_cable_failed_too`].
 fn on_a(s: SessionResult) -> SessionResult {
     on_lan(s, "a")
 }

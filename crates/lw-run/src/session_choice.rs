@@ -192,7 +192,8 @@ pub(crate) fn initial_fingerprint(ifaces: &[(String, IfaceRole)], cfg: &Config) 
                 fp.gateway_ip = gw;
             }
             if fp.gateway_mac.is_none() {
-                fp.gateway_mac = gw.and_then(|g| link::arp_mac(g, Some(name)).or_else(|| link::arp_mac(g, None)));
+                let mac = gw.and_then(|g| link::arp_mac(g, Some(name)).or_else(|| link::arp_mac(g, None)));
+                fill_mac(&mut fp.gateway_mac, mac.as_deref());
             }
             if fp.subnet.is_none() {
                 fp.subnet = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip.into(), p));

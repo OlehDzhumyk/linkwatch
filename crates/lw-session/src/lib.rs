@@ -22,7 +22,7 @@ use lw_store as store;
 
 use crate::analyze::RouterLine;
 pub use crate::analyze::SessionResult;
-use crate::model::{Envelope, NetworkFingerprint, Record, SessionMeta, Stream};
+use crate::model::{Envelope, NetworkFingerprint, Record, SessionMeta, Stream, known_mac};
 use acc::Acc;
 use seed::HopSeed;
 use std::path::{Path, PathBuf};
@@ -149,9 +149,8 @@ fn merge_fingerprint(dst: &mut NetworkFingerprint, src: &NetworkFingerprint) {
     if dst.gateway_ip.is_none() {
         dst.gateway_ip = src.gateway_ip;
     }
-    if dst.gateway_mac.is_none() {
-        dst.gateway_mac = src.gateway_mac.clone();
-    }
+    // The result shows no MAC that names no router, also from an old `meta.json` (task 0648).
+    dst.gateway_mac = known_mac(dst.gateway_mac.take()).or_else(|| known_mac(src.gateway_mac.clone()));
     if dst.subnet.is_none() {
         dst.subnet = src.subnet.clone();
     }

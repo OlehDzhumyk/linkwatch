@@ -2,7 +2,7 @@
 //! same fields, so the start rule and the watch compare like with like.
 
 use crate::config::Config;
-use crate::model::{IfaceRole, LinkState, PathTarget, WifiStation, as_v4, subnet_cidr};
+use crate::model::{IfaceRole, LinkState, PathTarget, WifiStation, as_v4, known_mac, subnet_cidr};
 use crate::{link, wifi};
 use std::net::Ipv4Addr;
 
@@ -33,9 +33,11 @@ impl GatewayRead {
         }
     }
 
-    /// The read of path `name` as a target, with the SSID read at the same moment.
+    /// The read of path `name` as a target, with the SSID read at the same moment. A MAC that names no
+    /// router is not in it, so `meta.json` never gets one.
     pub(crate) fn target(self, name: &str, role: IfaceRole, ssid: Option<String>) -> PathTarget {
-        PathTarget { iface: name.into(), role, gateway_ip: self.ip.map(Into::into), gateway_mac: self.mac, subnet: self.subnet, ssid }
+        let gateway_mac = known_mac(self.mac);
+        PathTarget { iface: name.into(), role, gateway_ip: self.ip.map(Into::into), gateway_mac, subnet: self.subnet, ssid }
     }
 }
 
