@@ -199,11 +199,29 @@ fn support_report_carries_the_marks_and_the_note_only_in_an_admin_pack() {
     }
 }
 
-pub(in crate::cli) const PROBE: Probe = Probe { read: probe, ..access::SYSTEM };
+pub(in crate::cli) const PROBE: Probe = Probe { is_dir: |d| !not_searched(d) && d.is_dir(), read: probe, look };
+
+thread_local! {
+    /// This test plays a user who may not search the current folder. A real change of the current
+    /// folder would change it for every test of the process.
+    static CLOSED_HERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The system finds nothing for an empty path, so that is no question of rights.
+fn not_searched(path: &Path) -> bool {
+    CLOSED_HERE.get() && path.is_relative() && !path.as_os_str().is_empty()
+}
+
+fn look(path: &Path) -> std::io::Result<()> {
+    if not_searched(path) { Err(std::io::ErrorKind::PermissionDenied.into()) } else { (access::SYSTEM.look)(path) }
+}
 
 /// What a user gets who is not root: a folder of mode 0000, and all in it, cannot be read. CI runs
 /// the tests as root, and root reads it; the real [`access::probe`] decides the rest.
 fn probe(dir: &Path) -> std::io::Result<()> {
+    if not_searched(dir) {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -299,6 +317,78 @@ fn a_folder_that_the_user_may_not_read_is_permission_denied() {
     // A missing data folder is no permission problem.
     let gone = Config { data_dir: data.path().join("gone"), ..Default::default() };
     assert_eq!(sessions_of(&gone), (String::new(), None));
+}
+
+/// Task 0608: an argument that names no session never gives a report on the data folder or on a
+/// folder beside it. Each argument with the current folder open and closed, then with the data
+/// folder closed too, for each command.
+#[cfg(unix)]
+#[test]
+fn an_argument_that_names_no_session_never_gives_a_report_on_the_data_folder() {
+    const FOUND: &str = "";
+    const DENIED: &str = "permission denied: run with sudo";
+    const NOT_THERE: &str = "session not found: no such folder, and no such id";
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    for name in ["synthetic-dual-path", "synthetic-three-paths"] {
+        copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden").join(name), &data.join(name));
+    }
+    for dir in [data.join("x"), tmp.path().join("lw-0608")] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    let absolute = data.join("synthetic-dual-path").display().to_string();
+    let cfg = Config { data_dir: data.clone(), ..Default::default() };
+    // Argument; then the current folder: open, closed. `None`: an open folder without a session is
+    // not part of the task.
+    let rows = [
+        ("synthetic-dual-path", [Some(FOUND); 2]),
+        ("synthetic-dual-path/", [Some(FOUND); 2]),
+        ("./synthetic-dual-path", [Some(FOUND); 2]),
+        (absolute.as_str(), [Some(FOUND); 2]),
+        ("", [Some(NOT_THERE); 2]),
+        (".", [None, Some(DENIED)]),
+        ("./", [None, Some(DENIED)]),
+        ("./.", [None, Some(DENIED)]),
+        ("..", [None, Some(DENIED)]),
+        ("x/..", [Some(NOT_THERE), Some(DENIED)]),
+        ("../lw-0608", [Some(NOT_THERE), Some(DENIED)]),
+    ];
+    // Each command, and a text that only a report on the real session has.
+    let commands = |arg: &str| {
+        let (opts, both) = (SupportOpts::default(), vec![arg.to_string(), "synthetic-three-paths".to_string()]);
+        [
+            ("analyze", HEADLINE, analyze_text(&cfg, Some(arg.into()), None, false, false)),
+            ("compare", "Network match confirmed across all 2 sessions", compare_text(&cfg, both, 2.0, false, false)),
+            ("support-report", HEADLINE, support_report_text(&cfg, vec![arg.into()], &opts, SupportFormat::Text, None, false)),
+        ]
+    };
+    let mut wrong = Vec::new();
+    let mut check = |arg: &str, want: &str, folders: &str| {
+        for (command, report, got) in commands(arg) {
+            let ok = match &got {
+                Ok(text) => want == FOUND && text.contains(report),
+                Err(e) => want != FOUND && e.to_string().starts_with(want) && e.to_string().ends_with(&format!(": {arg}")),
+            };
+            if !ok {
+                let got = got.map_or_else(|e| e.to_string(), |text| format!("a report: {text:.80}"));
+                wrong.push(format!("{command} {arg:?}, {folders}: {got:?}, not {want:?}"));
+            }
+        }
+    };
+    for (i, folders) in ["current folder open", "current folder closed"].into_iter().enumerate() {
+        CLOSED_HERE.set(i == 1);
+        for (arg, wants) in &rows {
+            if let Some(want) = wants[i] {
+                check(arg, want, folders);
+            }
+        }
+        let _closed = Closed::new(&data);
+        for (arg, _) in rows.iter().filter(|(_, wants)| wants[i].is_some()) {
+            check(arg, DENIED, &format!("{folders}, data folder closed"));
+        }
+    }
+    CLOSED_HERE.set(false);
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The real question to the system. A user that is not root gets an error for mode 0000; root

@@ -30,17 +30,18 @@ enum Target {
     NotFound(String),
 }
 
-/// The session that `s` names; `None` when there is none. `Err`: this user may not read it, so
-/// `s` is never read as a bundle key (task 0604).
+/// The session that `s` names; `None` when there is none. `Err`: this user may not read what has
+/// the name `s` (task 0604); then only [`readable_bundle`] may still take `s` as a bundle key.
 fn named(data_dir: &Path, s: &str, probe: Probe) -> Result<Option<PathBuf>, String> {
     match access::named(data_dir, s, probe) {
         Err(e @ NoSession::Denied) => Err(reports::no_session_text(e, s)),
-        Ok(_) | Err(NoSession::Missing | NoSession::NotSearched) => Ok(evidence::session_dir(data_dir, s)),
+        Ok(_) => Ok(evidence::session_dir(data_dir, s)),
+        Err(NoSession::Missing | NoSession::NotSearched) => Ok(None),
     }
 }
 
 /// The text for `s`, which is no session and no bundle key. The reason is asked again: `named`
-/// takes a folder without a `meta.json` too, and `.` in a closed current folder gives it the data folder.
+/// takes a folder without a `meta.json` too.
 fn no_session(s: &str, probe: Probe) -> String {
     match access::why_none(s, probe) {
         NoSession::Missing => format!("no session {s}"),

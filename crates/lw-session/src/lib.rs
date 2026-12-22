@@ -235,6 +235,7 @@ mod counters_tests {
 pub mod evidence;
 
 /// The dir that a session argument names: a path to a dir, else a session id under `data_dir`.
+/// An argument that can be no id ([`can_be_id`]) and is no dir comes back as it is.
 /// The one rule of the CLI commands and the evidence readers (review 0427b r1 f5).
 pub fn session_path(data_dir: &Path, name: &str) -> PathBuf {
     path_or_id(data_dir, name, Path::is_dir)
@@ -243,7 +244,14 @@ pub fn session_path(data_dir: &Path, name: &str) -> PathBuf {
 /// [`session_path`] with the question "is it a dir" as an argument (`access::Probe`).
 fn path_or_id(data_dir: &Path, name: &str, is_dir: fn(&Path) -> bool) -> PathBuf {
     let p = Path::new(name);
-    if is_dir(p) { p.to_path_buf() } else { data_dir.join(name) }
+    if is_dir(p) || !can_be_id(p) { p.to_path_buf() } else { data_dir.join(name) }
+}
+
+/// Can `p` name a folder inside the data folder? An empty path and `.` name the data folder itself,
+/// and `..` can leave it: a report on that folder would be an empty report (task 0608).
+fn can_be_id(p: &Path) -> bool {
+    use std::path::Component::{Normal, ParentDir};
+    p.components().any(|c| matches!(c, Normal(_))) && !p.components().any(|c| c == ParentDir)
 }
 
 // Task 0524: "permission denied" is not "not found".
