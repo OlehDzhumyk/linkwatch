@@ -201,7 +201,7 @@ jobs:
           path: target
           key: cargo-target-static-v1-${{ steps.keys.outputs.rustc }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: ${{ env.SAVE_CACHE != 'true' && format('cargo-target-static-v1-{0}-', steps.keys.outputs.rustc) || '' }}
-      - name: Static builds (musl amd64 & arm64) and Debian packages
+      - name: Static builds (musl amd64 & arm64), Debian and rpm packages
         run: |
           RUST_LLD=$(find "$(rustc --print sysroot)" -name rust-lld -type f | head -n1)
           test -x "$RUST_LLD"
@@ -212,6 +212,10 @@ jobs:
           packaging/build-deb.sh target/x86_64-unknown-linux-musl/release/linkwatch amd64
           packaging/build-deb.sh target/aarch64-unknown-linux-musl/release/linkwatch arm64
           for deb in target/deb/linkwatch_*.deb; do packaging/check-deb.sh "$deb"; done
+          # rpmbuild and cpio come with the runner image.
+          packaging/build-rpm.sh target/x86_64-unknown-linux-musl/release/linkwatch x86_64
+          packaging/build-rpm.sh target/aarch64-unknown-linux-musl/release/linkwatch aarch64
+          for rpm in target/rpm/linkwatch_*.rpm; do packaging/check-rpm.sh "$rpm"; done
       - name: Prune the target directory (workspace crates out, size cap)
         id: prune-target
         if: env.SAVE_CACHE == 'true' && steps.target.outputs.cache-hit != 'true'

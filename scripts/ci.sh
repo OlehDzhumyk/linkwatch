@@ -22,8 +22,8 @@
 # --docker also checks the commit trailers on the host first: a Docker copy of a worktree has no
 # git data, and a missing trailer must stop the run before a merge, not after the push.
 # The same steps run in .github/workflows/ci.yml. Only GitHub (or FULL=1) runs the tests without
-# extension features. Only GitHub runs: the static musl builds and
-# Debian packages, gitleaks, and the online audits of zizmor.
+# extension features. Only GitHub runs: the static musl builds, the Debian and rpm
+# packages, gitleaks, and the online audits of zizmor.
 # A copy of the tree is checked, so generated files never change your working copy; the
 # check fails when committed TypeScript bindings or the compiled UI are not current.
 set -eu
@@ -250,6 +250,8 @@ sh scripts/test-decision-log.sh
 sh scripts/verify-linkwatch.test.sh
 step "release scripts (packaging/publish-release.sh table test)"
 sh packaging/publish-release.test.sh
+# The test skips its .rpm rows without these tools (the CI image has none yet): count that.
+command -v rpmbuild >/dev/null 2>&1 && command -v cpio >/dev/null 2>&1 || skip "rpm rows of the release script test (no rpmbuild or cpio)"
 # The agent context budget, doc paths and the file sizes are gates of `ak check host` (task 0327).
 step "size ratchet (long functions; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
