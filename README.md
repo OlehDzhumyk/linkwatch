@@ -43,7 +43,7 @@ It compares the layers of each path: **Wi-Fi**, the **router**, the **ISP line**
 
 `linkwatch` runs continuously on a Raspberry Pi, mini PC, or Linux box next to your router — probing Wi-Fi and wired Ethernet concurrently every second, isolating ISP vs wireless faults, auditing your gateway, and turning raw telemetry into crisp incident reports.
 
-> **Project origin.** This is a personal tool, written with heavy help from AI coding agents ("vibe-coded") to diagnose Wi-Fi drops in a shared flat. It is pure Rust (`#![forbid(unsafe_code)]`) with no C toolchain dependencies and no external shell calls (`ping`/`iw`/`curl`). Read the code and check it against your own needs before you rely on it.
+> **Project origin.** This is a personal tool, written with heavy help from AI coding agents ("vibe-coded") to diagnose Wi-Fi drops in a shared flat. It is Rust with no `unsafe` of its own (`#![forbid(unsafe_code)]`) and no external shell calls (`ping`/`iw`/`curl`). Read the code and check it against your own needs before you rely on it.
 
 ---
 
@@ -72,7 +72,7 @@ Every configured interface (`SO_BINDTODEVICE`) is probed across 7 layers simulta
 
 ## Feature Matrix
 
-- **Zero-subprocesses & pure Rust:** Unprivileged ICMP, TCP connect, DNS queries, `nl80211`, UPnP SOAP, SNMP v1/v2c, TR-064 HTTP Digest, OpenWrt `ubus`, MikroTik REST, and `rustls-rustcrypto` HTTPS all in memory with explicit timeouts.
+- **Zero-subprocesses & pure Rust:** Unprivileged ICMP, TCP connect, DNS queries, `nl80211`, UPnP SOAP, SNMP v1/v2c, TR-064 HTTP Digest, OpenWrt `ubus`, MikroTik REST, and `rustls` HTTPS (crypto: `ring`) all in memory with explicit timeouts.
 - **Observer vs network attribution (`host` stream):** Monitors CPU, RAM, disk, thermal throttling / Raspberry Pi undervoltage, NTP sync, Wi-Fi `power_save`, `ifindex` driver resets, clock jumps, and OS suspend. Observer-caused glitches are tagged `observer` and excluded from ISP outage totals.
 - **Privacy-preserving LAN sweep & UPnP telemetry (`host` stream):** Optional active LAN client counts (`[intervals] lan_s >= 60`, counts only — MACs hashed in RAM and never stored) plus UPnP IGD WAN throughput, link rate, and saturation alerts (`[router] enabled = true`).
 - **Router Diagnostics & Advisor (`Diagnostics` tab):**
@@ -102,9 +102,18 @@ To install a release, use the 3 steps at the top. This section is for other CPU 
 
 ```sh
 cargo build --release --locked
-# or static cross-compile without a C toolchain (uses pure-Rust crypto/TLS + rust-lld):
+```
+
+The features `cve` and `alerts` use the crate `ring`, which has C and assembly parts. The build needs a C compiler: `gcc` or `clang` of your system for a native build. A static cross-build to arm64 needs `clang` and `rust-lld`, and no musl or arm64 C library:
+
+```sh
+rustup target add aarch64-unknown-linux-musl
+export CC_aarch64_unknown_linux_musl=clang
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$(find "$(rustc --print sysroot)" -name rust-lld -type f | head -n1)"
 cargo build --release --locked --target aarch64-unknown-linux-musl
 ```
+
+For a static amd64 build on an amd64 host, set `CC_x86_64_unknown_linux_musl=gcc` and the linker variable of that target. A build with `--no-default-features` needs no C compiler.
 
 Make and install the package from your build:
 
@@ -125,7 +134,7 @@ Three extensions are cargo features. All are in `default`, so a normal build has
 | `cve` | On-demand CVE / CISA KEV lookup over HTTPS | TLS stack |
 | `alerts` | ntfy alerts | TLS stack |
 
-The TLS stack is `rustls`, `rustls-rustcrypto`, `tokio-rustls` and `webpki-roots`. Only `cve` and `alerts` need it. To build the core alone, run `cargo build --release --locked --no-default-features`. To keep some features, run for example `cargo build --release --locked --no-default-features --features alerts`.
+The TLS stack is `rustls`, `ring`, `tokio-rustls` and `webpki-roots`. Only `cve` and `alerts` need it. To build the core alone, run `cargo build --release --locked --no-default-features`. To keep some features, run for example `cargo build --release --locked --no-default-features --features alerts`.
 
 A config file works in every build. In a build without a feature, its section is still read. The web endpoint of that feature answers `404` with "not built with the `…` feature". `linkwatch check` skips the gateway port item, with a note.
 
