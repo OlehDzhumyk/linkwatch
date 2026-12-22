@@ -115,3 +115,18 @@ fn a_small_share_is_not_shown_as_zero() {
     let shown = [22.4, 9.96, 9.94, 3.0, 0.18, 0.096, 0.044, 0.001, 0.0].map(shown_pct);
     assert_eq!(shown, ["22", "10", "9.9", "3", "0.2", "0.1", "0.04", "<0.01", "0"]);
 }
+
+/// The one usual level: over the whole session, per channel, each minute once, and absent (never 0)
+/// with less than half an hour on a channel.
+#[test]
+fn the_usual_level_is_the_median_of_the_minutes_of_the_session() {
+    let reading = |s: i64, freq_mhz: u32, pct: f64| BusyReading { ts: at(s), freq_mhz, interval_ms: 1000, pct };
+    let minute = |m: i64| if m < 40 { 2.0 } else { 6.0 };
+    // 40 minutes at 2 %, 30 minutes at 6 % with a reading each second, then 29 minutes on another channel.
+    let mut all: Vec<BusyReading> =
+        (0..70 * 60).filter(|s| s / 60 >= 40 || s % 30 == 0).map(|s| reading(s, 5180, minute(s / 60))).collect();
+    all.extend((70..99).map(|m| reading(m * 60, 2437, 50.0)));
+    assert_eq!(usual_busy_levels(&all), BTreeMap::from([(5180, 2.0)]));
+    all.push(reading(99 * 60, 2437, 50.0));
+    assert_eq!(usual_busy_levels(&all), BTreeMap::from([(2437, 50.0), (5180, 2.0)]));
+}

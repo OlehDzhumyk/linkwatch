@@ -69,6 +69,32 @@ pub(super) fn seal(ifs: &mut BTreeMap<String, IfAcc>) {
     }
 }
 
+/// One survey reading of a Wi-Fi channel that is not in the time of our own load.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BusyReading {
+    pub ts: DateTime<Utc>,
+    pub freq_mhz: u32,
+    pub interval_ms: u32,
+    pub pct: f64,
+}
+
+/// The usual busy share (%) of each channel (by its frequency in MHz): the one definition of "usual"
+/// for a busy channel. Another part of the program calls this function and makes no second value.
+///
+/// It is the median over the minutes of the session on this channel, and each minute counts once with
+/// the median of its readings, for any number of them. `readings` are all readings of one path in the
+/// session (the kept data, not the last 24 h), in time order, without the ones in the time of our own
+/// load. A channel with fewer than 30 such minutes has no usual level: it is absent, never 0.
+/// A busy time that holds half of the minutes or more is itself the usual level.
+#[must_use]
+pub fn usual_busy_levels(readings: &[BusyReading]) -> BTreeMap<u32, f64> {
+    let mut by_freq: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
+    for m in minutes(readings) {
+        by_freq.entry(m.freq_mhz).or_default().push(m.pct);
+    }
+    by_freq.into_iter().filter(|(_, v)| v.len() >= USUAL_MIN_MINUTES).filter_map(|(f, v)| Some((f, median(v)?))).collect()
+}
+
 /// The readings of one minute on one channel.
 struct Minute {
     /// Minutes since the epoch.
@@ -80,13 +106,10 @@ struct Minute {
     pct: f64,
 }
 
-/// The minutes of the sorted readings without own load.
-fn minutes(busy: &[(DateTime<Utc>, f64)], on: &[(DateTime<Utc>, u32, u32)], loud: &[i64]) -> Vec<Minute> {
+/// The minutes of the sorted `readings`.
+fn minutes(readings: &[BusyReading]) -> Vec<Minute> {
     let mut out: Vec<Minute> = Vec::new();
-    for (&(ts, pct), &(_, freq_mhz, interval_ms)) in busy.iter().zip(on) {
-        if own_load::covers(loud, ts, interval_ms) {
-            continue;
-        }
+    for &BusyReading { ts, freq_mhz, interval_ms, pct } in readings {
         let index = minute_index(ts);
         match out.last_mut() {
             Some(m) if (m.index, m.freq_mhz) == (index, freq_mhz) => {
@@ -106,19 +129,15 @@ fn minute_index(ts: DateTime<Utc>) -> i64 {
     ts.timestamp().div_euclid(ANOMALY_BUCKET_S)
 }
 
-/// The usual level of each channel with enough minutes ([`USUAL_MIN_MINUTES`]).
-fn usual_levels(minutes: &[Minute]) -> BTreeMap<u32, f64> {
-    let mut by_freq: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
-    for m in minutes {
-        by_freq.entry(m.freq_mhz).or_default().push(m.pct);
-    }
-    by_freq.into_iter().filter(|(_, v)| v.len() >= USUAL_MIN_MINUTES).filter_map(|(f, v)| Some((f, median(v)?))).collect()
-}
-
 /// The busy times of one path, in order.
 fn busy_times(busy: &[(DateTime<Utc>, f64)], on: &[(DateTime<Utc>, u32, u32)], loud: &[i64]) -> Vec<BusyTime> {
-    let minutes = minutes(busy, on, loud);
-    let usual = usual_levels(&minutes);
+    let readings: Vec<BusyReading> = busy
+        .iter()
+        .zip(on)
+        .map(|(&(ts, pct), &(_, freq_mhz, interval_ms))| BusyReading { ts, freq_mhz, interval_ms, pct })
+        .filter(|r| !own_load::covers(loud, r.ts, r.interval_ms))
+        .collect();
+    let (minutes, usual) = (minutes(&readings), usual_busy_levels(&readings));
     let start = |m: &Minute| usual.get(&m.freq_mhz).map(|u| (RAISED_RATIO * u).max(RAISED_FLOOR_PCT));
     let stays = |m: &Minute| usual.get(&m.freq_mhz).zip(start(m)).is_some_and(|(u, s)| m.pct >= u + STAY_PART * (s - u));
     let joined = |a: &Minute, b: &Minute| {

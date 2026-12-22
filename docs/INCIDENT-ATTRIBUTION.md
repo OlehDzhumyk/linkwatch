@@ -114,9 +114,17 @@ are counter-evidence like the router log (section 5).
 | `roam` | `Roam` on this iface (−10 s … +5 s)<!--lim: ROAM_BEFORE_S, ROAM_AFTER_S--> | no (the client decides; H22) | — |
 | `dhcp` | episode state `no_ip` | no | — |
 | `weak_signal` | median signal ≤ −75 dBm<!--lim: WEAK_SIGNAL_DBM--> ±60 s<!--lim: SIGNAL_WINDOW_S--> | no | — |
-| `busy_channel` | median channel busy ≥ 70 %<!--lim: BUSY_CHANNEL_PCT--> ±60 s<!--lim: SIGNAL_WINDOW_S--> | no | — |
+| `busy_channel` | median channel busy ≥ 70 %<!--lim: BUSY_CHANNEL_PCT--> ±60 s<!--lim: SIGNAL_WINDOW_S-->; or the channel was much busier than usual (a *busy time*, below; ADR 0025) and nothing proves the fault beyond the router | no | — |
 
 Observer results carry no network causes.
+
+**Busy time** (`analyze::busy`, ADR 0025; task 0636). The usual level of a channel is the median over
+the minutes of the session on this channel (`usual_busy_levels`), with at least 30 minutes<!--lim: ANOMALY_MIN_MINUTES--> of
+readings. A busy time starts at 20 %<!--lim: BUSY_ANOMALY_FLOOR_PCT--> or at twice the usual level, the larger one. Readings in the
+time of our own load (speed test, scan, traffic) do not count. An outage is in a busy time when at
+least half of it, with 60 s<!--lim: SIGNAL_WINDOW_S--> on each side, is. The text has both numbers and says "a likely reason": it
+is a hint, never a proof, and it names no source of the load. The shortest length and the other
+limits: `crates/lw-core/src/analyze/busy/limits.rs`.
 
 ## 6. Result
 
@@ -461,8 +469,8 @@ Implemented in phase 1: `Finding.blinded: Vec<Blind>` with `Blind { element, by,
 `Element` = `router | line`; `BlindCause` = `busy_channel | weak_signal | clock_unsynced`;
 `Attribution::Inconclusive`; the fact `IncidentFacts.clock_unsynced`. `Inconclusive` replaces
 `network` / `network_despite_host` / `host_and_network` only for a Wi-Fi incident with a blinding condition at or
-above its threshold (`BUSY_CHANNEL_PCT`, `WEAK_SIGNAL_DBM`) and nothing independent: no
-comparable path, no other failed path, no trusted router log, router reboot or WAN-down, no AP
+above its threshold (`BUSY_CHANNEL_PCT` or a busy time of section 5a, `WEAK_SIGNAL_DBM`) and nothing independent: no
+comparable path, no other failed path (a second Wi-Fi path that is on busy air too does not count), no trusted router log, router reboot or WAN-down, no AP
 disconnect or channel switch. An episode that proves it failed beyond the router
 (`beyond_router_proven`, ADR 0010) is not blinded by the radio. Confidence is `low`. The engine counts it apart
 (`Report.inconclusive_incidents`), never as a network incident. Observer results never carry blinds.
@@ -493,6 +501,7 @@ Rules:
 | # | Situation | Expected | Why |
 |---|---|---|---|
 | M1 | Wi-Fi-only drop 20 s, channel 90 % busy, no Ethernet | `inconclusive` for `router`, `line` | the busy channel hides everything behind the AP **Implemented.** |
+| M1b | As M1, but the channel is 22 % busy for half an hour and 0.1 % is usual, with little own traffic | `inconclusive` for `router`, `line`; both numbers in the cause | against its usual level the channel is as good a reason (ADR 0025) **Implemented.** |
 | M2 | The same, but Ethernet stays fine | `network`, Wi-Fi incident; router and line judged healthy | the cable path unblinds **Implemented.** |
 | M3 | Wi-Fi-only drop, signal −86 dBm, no Ethernet | `inconclusive` for `router`, `line` | as M1 **Implemented.** |
 | M4 | Power-save on all session | `blinded: latency` for the session (stall counts, bufferbloat, RTT medians); outages still judged | power-save adds latency, not long loss **Implemented** (session level). |

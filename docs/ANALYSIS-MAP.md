@@ -86,7 +86,8 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Slow RTT without loss | a stall (not an outage, not a verdict input) | `lw-core/src/analyze/ingest.rs:record_stall` | `Opts::stall_gw_ms` 200, `stall_net_ms` 500 |
 | Signal dBm (median, episode ±60 s) | network hint "weak signal"; blinds router and line | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `attribution/network.rs:wifi_quality_hints`; `attribution/blinding.rs:apply_masking` | `WEAK_SIGNAL_DBM` = −75; `SIGNAL_WINDOW_S` = 60 |
 | Signal dBm (session median) | headline "weak Wi-Fi"; support pack counts a Wi-Fi symptom | `lw-core/src/verdict/mod.rs:layer_sentence`; `lw-support-report/src/lib.rs:build_pack` | `lw_core::limits::is_weak_signal` (`WEAK_SIGNAL_DBM` = −75, `<=`) |
-| Channel busy % (median) | network hint "busy channel"; blinds router and line | same as signal | `BUSY_CHANNEL_PCT` = 70 |
+| Channel busy % (median) | network hint "busy channel"; blinds router and line | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/attribution/busy.rs:of` | `BUSY_CHANNEL_PCT` = 70 |
+| Channel busy % against its usual level, without our own load (ADR 0025) | the same hint and blind, not for a fault proven beyond the router; note `c_busy`; finding `f_busy_raised` | `lw-core/src/analyze/busy.rs:usual_busy_levels`, `busy_times`; `lw-core/src/analyze/attribution/busy.rs:of`; `lw-core/src/analyze/busy/finding.rs:harmful` | `lw-core/src/analyze/busy/limits.rs`: `RAISED_FLOOR_PCT` 20, `RAISED_RATIO` 2, `RAISED_MIN_MINUTES` 5, `USUAL_MIN_MINUTES` 30, `OUTAGE_PART` 0.5, `OWN_LOAD_BPS` 125 000 |
 | Channel RX % (median of the readings that know it) | finding "airtime saturation" with a high busy %; an unknown share is not counted and proves nothing | `lw-core/src/analyze/detect.rs:airtime_finding` | `BUSY_FINDING_PCT`, `RX_BUSY_FINDING_PCT` = 30 |
 | Host CPU | finding and trust "caution"; no suspect | `lw-core/src/analyze/stages/observer.rs:findings`, `observer_trust` | `CPU_ALERT_PCT` = 85 |
 | Host temperature | finding only; not in the key findings of an `isp` or `landlord` pack | `lw-core/src/analyze/stages/observer.rs:findings`; `lw-core/src/pack_rules/host_notes.rs:is_finding_for` | `TEMP_ALERT_C` = 75 |
@@ -122,9 +123,11 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 2. Per incident, `lw-core/src/analyze/attribution/blinding.rs:apply_masking`. All of these must hold:
    - the attribution is not an observer result;
    - the path is Wi-Fi;
-   - no independent evidence: no comparable path, no failing other path, no trusted router log hit
+   - no independent evidence: no comparable path, no failing other path (two Wi-Fi paths that are both on
+     busy air are one witness), no trusted router log hit
      (log hit and clock synced), no router reboot or WAN down, no AP disconnect or channel change;
-   - the channel was busy (`BUSY_CHANNEL_PCT`), or else the signal was weak (`WEAK_SIGNAL_DBM`).
+   - the channel was much busier than usual (ADR 0025) or busy (`BUSY_CHANNEL_PCT`), or else the signal
+     was weak (`WEAK_SIGNAL_DBM`).
      Busy wins; only one cause is named.
    Result: router and line are blinded. `Network`, `NetworkDespiteHost`, `HostAndNetwork` become
    `Inconclusive` with `Confidence::Low`.
@@ -216,8 +219,7 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
   sessions (`lw-support-report/src/facts.rs`, field `worst_signal_dbm`, read by `judge`), live average
   (`lw-router/src/advice.rs:evaluate`).
 - **D2. Busy channel.** 70 % with `>=` (`lw-model/src/limits.rs`, `BUSY_CONGESTED_PCT`; used by
-  `lw-core/src/analyze/attribution/blinding.rs:apply_masking` and
-  `lw-core/src/analyze/attribution/network.rs:wifi_quality_hints`). The advisor uses `> 60.0`
+  `lw-core/src/analyze/attribution/busy.rs:of`), or much busier than usual (ADR 0025). The advisor uses `> 60.0`
   (`lw-router/src/advice.rs:evaluate`, its own `BUSY_CHANNEL_PCT`, with a reason in the code).
 - **D3. Host CPU.** The sensor event "high CPU" needs 92 % three times in a row
   (`lw-sense/src/host.rs:evaluate`). The analyzer finding uses 85 %
