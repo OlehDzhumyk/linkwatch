@@ -1,11 +1,11 @@
 ---
 id: 0405
 title: After 1.0: session records which signals the platform gives; missing signal is unknown, never good
-status: todo
+status: doing
 priority: p3
 size: m
 depends:
-branch:
+branch: t3/task-0405
 ---
 
 ## Why
@@ -14,11 +14,12 @@ Owner 2026-12-08: macOS and Windows hosts as second and third observation points
 
 ## Done when
 
-- [ ] Spec with the owner yes (session meta field, analyzer masking rule).
-- [ ] A row: a session without Wi-Fi retry data cannot clear the observer; the finding is inconclusive, not network.
+- [ ] Spec with the owner yes (session meta field, analyzer masking rule). Draft: `docs/design/platform-signals.md`, decisions D1 to D5 are open. No code before the yes.
+- [ ] A row: a session without Wi-Fi retry data cannot clear the observer; the finding is inconclusive, not network. (Spec 4.3: no attribution rule reads retries; the signal that decides is `driver_reset`.)
 - [ ] Unknown against absent is decided for the types that cannot say "not read": `LinkState`, `Link6`, `IfaceRole`, `Traffic`, and readers that return a list (`docs/design/platform-seam.md`, section 4).
 - [ ] Old sessions load and give the same result (Linux capability set by default).
-- [ ] Owned files: 
+- [ ] Build items 1 to 7 of the spec (section 8), one branch each, after the yes. Each item names its own files.
+- [ ] Owned files: `docs/design/platform-signals.md`, `tasks/0405-*.md`
 
 ## How to check
 
