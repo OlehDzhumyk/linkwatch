@@ -1,6 +1,8 @@
 # cargo-deny policy (CI job `deny`; scripts/ci.sh). Replaces cargo-audit.
 # Run: cargo deny check
-# The project is a Linux service, Rust with one C dependency (`ring`, ADR 0019): check the Linux targets only.
+# The targets are the four Linux targets, and the macOS and Windows targets that CI compiles
+# for (scripts/check-portable.sh). A crate that only one of them needs is checked too. This check reads
+# the dependency tree and compiles nothing, so all features are on, also `cve` and `alerts` (`ring`, ADR 0019).
 
 [graph]
 all-features = true
@@ -9,6 +11,8 @@ targets = [
   "aarch64-unknown-linux-gnu",
   "x86_64-unknown-linux-musl",
   "aarch64-unknown-linux-musl",
+  "aarch64-apple-darwin",
+  "x86_64-pc-windows-msvc",
 ]
 
 # Every new advisory fails the build, also "unmaintained" notices (no fixed version exists).

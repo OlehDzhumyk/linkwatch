@@ -212,7 +212,8 @@ Docker run, and that shared image has no such target.
   On Windows, tests of `lw-store` and `lw-session` use Unix modes and symlinks
   (`crates/lw-store/src/addr_salt_tests.rs:4`, `crates/lw-store/src/evidence/write_tests.rs:224`,
   `crates/lw-session/src/evidence_tests.rs:130`). Tasks 0407 and 0408 need real test runs on their OS.
-- `deny.toml` checks 4 Linux targets only. Add the two targets in 0591, before anyone ships a binary.
+- `deny.toml` has the two targets beside the 4 Linux ones (task 0591), with all features. No new licence, ignore or
+  ban was necessary.
 
 ## 7. Task split
 
