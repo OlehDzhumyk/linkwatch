@@ -49,27 +49,60 @@ fn a_path_is_asked_when_good_at_once_after_a_recovery_and_every_5_min() {
     }
 }
 
+/// The outside of one path in a test: `mapped` gives the answer to each request (server, number of
+/// the request from 1), `hop` is what a search on this path finds.
+struct Script<F> {
+    now: Duration,
+    mapped: F,
+    hop: Option<Ipv4Addr>,
+    asked: Cell<u32>,
+    searched: Cell<u32>,
+}
+
+impl<F: Fn(SocketAddrV4, u32) -> Option<SocketAddrV4>> Script<F> {
+    fn new(hop: Option<Ipv4Addr>, mapped: F) -> Self {
+        Self { now: Duration::ZERO, mapped, hop, asked: Cell::new(0), searched: Cell::new(0) }
+    }
+}
+
+impl<F: Fn(SocketAddrV4, u32) -> Option<SocketAddrV4>> PathNet for Script<F> {
+    fn now(&self) -> Duration {
+        self.now
+    }
+    async fn ask(&self, server: SocketAddrV4) -> Result<SocketAddrV4, &'static str> {
+        self.asked.set(self.asked.get() + 1);
+        (self.mapped)(server, self.asked.get()).ok_or("timeout")
+    }
+    async fn find_hop(&self) -> Option<Ipv4Addr> {
+        self.searched.set(self.searched.get() + 1);
+        self.hop
+    }
+}
+
+const CGNAT_HOP: Option<Ipv4Addr> = Some(Ipv4Addr::new(100, 64, 0, 1));
+const GLOBAL_HOP: Option<Ipv4Addr> = Some(Ipv4Addr::new(8, 8, 0, 1));
+
+fn class_of_round(p: &mut PathPlan, net: &impl PathNet) -> Option<PublicAddrClass> {
+    block_on(p.round(&[server(1)], net)).map(|e| e.class)
+}
+
 /// No answer from any server: no event (and the task writes no sample, so never an outage).
 #[test]
 fn an_unanswered_request_gives_no_event() {
     let mut p = PathPlan::new("eth0", SALT);
-    let asked = Cell::new(0);
-    let ev = block_on(p.round(&[server(1), server(2)], None, |_| {
-        asked.set(asked.get() + 1);
-        async { Err("timeout") }
-    }));
-    assert_eq!(ev, None);
-    assert_eq!(asked.get(), 2, "each server once");
+    let net = Script::new(None, |_, _| None);
+    assert_eq!(block_on(p.round(&[server(1), server(2)], &net)), None);
+    assert_eq!((net.asked.get(), net.searched.get()), (2, 0), "each server once");
 }
 
 /// The first answer of a run is an event; a silent first server is skipped for the next one.
 #[test]
 fn the_first_answer_is_an_event_and_the_same_address_is_not() {
     let mut p = PathPlan::new("wlo1", SALT);
-    let ask = |s: SocketAddrV4| async move { if s == server(1) { Err("timeout") } else { Ok(seen(1)) } };
-    let ev = block_on(p.round(&[server(1), server(2)], Some(Ipv4Addr::new(100, 64, 0, 1)), ask)).expect("first answer");
+    let net = Script::new(CGNAT_HOP, |s, _| (s != server(1)).then(|| seen(1)));
+    let ev = block_on(p.round(&[server(1), server(2)], &net)).expect("first answer");
     assert_eq!((ev.iface.as_str(), ev.class), ("wlo1", PublicAddrClass::Cgnat));
-    assert_eq!(block_on(p.round(&[server(1), server(2)], Some(Ipv4Addr::new(100, 64, 0, 1)), ask)), None);
+    assert_eq!(block_on(p.round(&[server(1), server(2)], &net)), None);
 }
 
 /// A new address is asked again of the same server in the same round; it is an event only when the
@@ -77,17 +110,51 @@ fn the_first_answer_is_an_event_and_the_same_address_is_not() {
 #[test]
 fn a_change_is_confirmed_by_a_second_request_to_the_same_server() {
     let mut p = PathPlan::new("eth0", SALT);
-    assert!(block_on(p.round(&[server(1)], None, |_| async { Ok(seen(1)) })).is_some());
-    let answers = Cell::new(0u8);
+    assert!(block_on(p.round(&[server(1)], &Script::new(None, |_, _| Some(seen(1))))).is_some());
     // A new address, then the old one: no event.
-    let flip = |_| {
-        answers.set(answers.get() + 1);
-        let n = if answers.get() == 1 { 2 } else { 1 };
-        async move { Ok(seen(n)) }
-    };
-    assert_eq!(block_on(p.round(&[server(1)], None, flip)), None);
-    assert_eq!(answers.get(), 2, "one re-probe");
+    let flip = Script::new(None, |_, n| Some(seen(if n == 1 { 2 } else { 1 })));
+    assert_eq!(block_on(p.round(&[server(1)], &flip)), None);
+    assert_eq!(flip.asked.get(), 2, "one re-probe");
     // A new address twice: one event.
-    let ev = block_on(p.round(&[server(1)], None, |_| async { Ok(seen(2)) }));
+    let ev = block_on(p.round(&[server(1)], &Script::new(None, |_, _| Some(seen(2)))));
     assert!(ev.is_some());
+}
+
+/// Task 0598 (0536 f1): wlo1 is behind a CGNAT, eth0 has another provider with a global hop. Each
+/// path has the class of its own hop, also when the other path is gone.
+#[test]
+fn each_path_has_the_class_of_its_own_isp_hop() {
+    let mut wifi = PathPlan::new("wlo1", SALT);
+    let mut cable = PathPlan::new("eth0", SALT);
+    let lte = Script::new(CGNAT_HOP, |_, _| Some(seen(1)));
+    let fibre = Script::new(GLOBAL_HOP, |_, _| Some(seen(2)));
+    assert_eq!(class_of_round(&mut cable, &fibre), Some(PublicAddrClass::Public));
+    assert_eq!(class_of_round(&mut wifi, &lte), Some(PublicAddrClass::Cgnat));
+    // eth0 goes: only wlo1 is asked, and its class does not change.
+    assert_eq!(class_of_round(&mut wifi, &lte), None);
+    assert_eq!(lte.searched.get(), 1, "one search for one address");
+}
+
+/// The hop belongs to one address. A failover to another provider with a silent hop is `unknown`,
+/// never the `public` of the old provider; the old address has its hop again without a search.
+#[test]
+fn a_new_address_does_not_keep_the_hop_of_the_old_one() {
+    let mut p = PathPlan::new("eth0", SALT);
+    let mut round = |at_s: u64, hop, addr: u8| {
+        let net = Script { now: Duration::from_secs(at_s), ..Script::new(hop, move |_, _| Some(seen(addr))) };
+        (block_on(p.round(&[server(1)], &net)).map(|e| e.class), net.searched.get())
+    };
+    assert_eq!(round(0, GLOBAL_HOP, 1), (Some(PublicAddrClass::Public), 1));
+    assert_eq!(round(300, None, 2), (Some(PublicAddrClass::Unknown), 1), "failover, the hop is silent");
+    assert_eq!(round(600, CGNAT_HOP, 2), (None, 0), "no new search 300 s after the last one");
+    assert_eq!(round(900, CGNAT_HOP, 2), (Some(PublicAddrClass::Cgnat), 1), "found after 600 s");
+    assert_eq!(round(1200, None, 1), (Some(PublicAddrClass::Public), 0), "back on the first line");
+}
+
+/// `targets.isp_hop` names one hop and no path, so it counts only in a run with one path.
+#[test]
+fn the_hop_of_the_config_is_of_the_only_path() {
+    let targets = config::Targets { isp_hop: GLOBAL_HOP.map(Into::into), ..Default::default() };
+    assert_eq!(configured_hop(&targets, true), GLOBAL_HOP);
+    assert_eq!(configured_hop(&targets, false), None);
 }
