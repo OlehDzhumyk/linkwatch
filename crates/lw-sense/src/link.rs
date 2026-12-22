@@ -21,7 +21,7 @@ mod sys;
 mod sys_other;
 mod tether;
 
-pub use sys::{arp_mac, detect_role_in, ifindex_sysfs, read_with, rx_packets};
+pub use sys::{arp_entry, detect_role_in, ifindex_sysfs, read_with, rx_packets};
 pub(crate) use sys::{index_of, name_of, read_u64};
 pub use tether::{SkippedTether, skipped_tethers_in};
 
@@ -202,8 +202,32 @@ fn driver_reset(iface: &str, cause: HostAlertCause, detail: String) -> EventKind
     EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some(iface.to_string()), detail, cause: Some(cause) }
 }
 
+/// A complete entry of `/proc/net/arp`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ArpEntry {
+    pub ip: Ipv4Addr,
+    /// In lower case.
+    pub mac: String,
+    pub iface: String,
+    /// `ATF_PERM`: a person or a program wrote the entry. The kernel never asks the network for it, so
+    /// it does not say which device has the address now.
+    pub permanent: bool,
+}
+
+/// MAC address of `ip` from `/proc/net/arp`, optionally filtered to `iface`.
+pub fn arp_mac(ip: Ipv4Addr, iface: Option<&str>) -> Option<String> {
+    arp_entry(ip, iface).map(|e| e.mac)
+}
+
 /// Parses `/proc/net/arp` lines into `(ip, mac_lowercase, iface)` for valid complete entries.
 pub fn parse_arp_table(text: &str) -> Vec<(Ipv4Addr, String, String)> {
+    parse_arp_entries(text).into_iter().map(|e| (e.ip, e.mac, e.iface)).collect()
+}
+
+fn parse_arp_entries(text: &str) -> Vec<ArpEntry> {
+    /// `ATF_COM` and `ATF_PERM` from `<net/if_arp.h>`.
+    const COMPLETE: u32 = 0x2;
+    const PERMANENT: u32 = 0x4;
     let mut out = Vec::new();
     for line in text.lines().skip(1) {
         let f: Vec<&str> = line.split_whitespace().collect();
@@ -212,14 +236,14 @@ pub fn parse_arp_table(text: &str) -> Vec<(Ipv4Addr, String, String)> {
         }
         let Ok(ip) = f[0].parse::<Ipv4Addr>() else { continue };
         let Some(flags) = parse_hex_u32(f[2]) else { continue };
-        if flags & 0x2 == 0 {
+        if flags & COMPLETE == 0 {
             continue;
         }
         let mac = f[3].to_ascii_lowercase();
         if mac.len() != 17 || mac == "00:00:00:00:00:00" {
             continue;
         }
-        out.push((ip, mac, f[5].to_string()));
+        out.push(ArpEntry { ip, mac, iface: f[5].to_string(), permanent: flags & PERMANENT != 0 });
     }
     out
 }
@@ -328,6 +352,8 @@ IP address       HW type     Flags       HW address            Mask     Device
 192.168.0.1      0x1         0x2         02:00:00:00:00:04     *        wlo1
 1.1.1.1          0x1         0x0         00:00:00:00:00:00     *        enp1s0
 192.168.0.1      0x1         0x2         02:00:00:00:00:04     *        enp1s0
+192.0.2.1        0x1         0x6         02:00:00:00:00:05     *        enp1s0
+192.0.2.2        0x1         0x4         00:00:00:00:00:00     *        enp1s0
 bad line
 ";
         let entries = parse_arp_table(arp);
@@ -336,8 +362,11 @@ bad line
             vec![
                 (Ipv4Addr::new(192, 168, 0, 1), "02:00:00:00:00:04".into(), "wlo1".into()),
                 (Ipv4Addr::new(192, 168, 0, 1), "02:00:00:00:00:04".into(), "enp1s0".into()),
+                (Ipv4Addr::new(192, 0, 2, 1), "02:00:00:00:00:05".into(), "enp1s0".into()),
             ]
         );
+        // Only the entry with the flag 0x4 is permanent (task 0570).
+        assert_eq!(parse_arp_entries(arp).iter().map(|e| e.permanent).collect::<Vec<_>>(), [false, false, true]);
     }
 
     #[test]

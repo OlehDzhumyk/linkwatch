@@ -27,7 +27,8 @@ impl HomePass {
             prefix: ip.and(l.prefix_len),
             gateway_ip: gateway.ip,
             route_gateway_ip: ip.and(l.gateway),
-            gateway_mac: gateway.mac.clone(),
+            // A permanent neighbour entry is the same on each network: it proves no router.
+            gateway_mac: gateway.mac.clone().filter(|_| !gateway.mac_permanent),
             ssid: station.and_then(|s| s.ssid.clone()),
             bssid: station.and_then(|s| s.bssid.clone()),
             password: WifiPassword::NotKnown,

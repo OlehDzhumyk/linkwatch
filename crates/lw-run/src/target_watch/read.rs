@@ -11,6 +11,8 @@ use std::net::Ipv4Addr;
 pub(crate) struct GatewayRead {
     pub ip: Option<Ipv4Addr>,
     pub mac: Option<String>,
+    /// The MAC is from a permanent entry: it does not say which router answers now (task 0570).
+    pub mac_permanent: bool,
     /// The subnet in its one normal form: the network address and the prefix.
     pub subnet: Option<String>,
 }
@@ -22,9 +24,11 @@ impl GatewayRead {
             return Self::default();
         }
         let ip = cfg.targets.gateway.and_then(as_v4).or(l.gateway);
+        let entry = ip.and_then(|g| link::arp_entry(g, Some(name)));
         Self {
             ip,
-            mac: ip.and_then(|g| link::arp_mac(g, Some(name))),
+            mac_permanent: entry.as_ref().is_some_and(|e| e.permanent),
+            mac: entry.map(|e| e.mac),
             subnet: l.ipv4.zip(l.prefix_len).map(|(a, p)| subnet_cidr(a.into(), p)),
         }
     }

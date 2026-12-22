@@ -21,6 +21,8 @@ struct Fake {
     dhcp: Option<Ipv4Addr>,
     /// The Wi-Fi that the path is joined to: SSID and access point.
     joined: Option<(&'static str, &'static str)>,
+    /// The MAC is from a permanent neighbour entry.
+    permanent: bool,
 }
 
 thread_local! {
@@ -50,7 +52,7 @@ pub(super) fn link_of(name: &str, real: LinkState) -> LinkState {
 /// The gateway read that the loop sees: a faked path has its MAC in the ARP table.
 pub(super) fn gateway_of(name: &str, mut read: GatewayRead) -> GatewayRead {
     if let Some(f) = fake(name) {
-        read.mac = Some(f.mac.into());
+        (read.mac, read.mac_permanent) = (Some(f.mac.into()), f.permanent);
     }
     read
 }
@@ -68,7 +70,7 @@ pub(super) fn station_of(name: &str, real: Option<WifiStation>) -> Option<WifiSt
 }
 
 fn on(name: &'static str, mac: &'static str) -> Fake {
-    Fake { name, gw: Ipv4Addr::new(192, 0, 2, 1), mac, dhcp: None, joined: None }
+    Fake { name, gw: Ipv4Addr::new(192, 0, 2, 1), mac, dhcp: None, joined: None, permanent: false }
 }
 
 #[tokio::test]
@@ -99,8 +101,14 @@ async fn fs_b11_the_run_reports_one_gateway_with_two_macs_as_a_security_event() 
 }
 
 const IFACE: &str = "lwb11n";
-const ROUTER_A: Fake =
-    Fake { name: IFACE, gw: Ipv4Addr::new(192, 0, 2, 1), mac: "02:00:00:00:00:0a", dhcp: Some(Ipv4Addr::new(192, 0, 2, 1)), joined: None };
+const ROUTER_A: Fake = Fake {
+    name: IFACE,
+    gw: Ipv4Addr::new(192, 0, 2, 1),
+    mac: "02:00:00:00:00:0a",
+    dhcp: Some(Ipv4Addr::new(192, 0, 2, 1)),
+    joined: None,
+    permanent: false,
+};
 /// Router A, and a second DHCP server on its LAN.
 const A_NEW_DHCP: Fake = Fake { dhcp: Some(Ipv4Addr::new(192, 0, 2, 99)), ..ROUTER_A };
 /// A rogue DHCP server on the LAN of router A that gives its own address as the gateway: another
@@ -111,6 +119,7 @@ const ROGUE: Fake = Fake {
     mac: "02:00:00:00:00:0c",
     dhcp: Some(Ipv4Addr::new(192, 0, 2, 99)),
     joined: None,
+    permanent: false,
 };
 const ROUTER_B: Fake = Fake {
     name: IFACE,
@@ -118,6 +127,7 @@ const ROUTER_B: Fake = Fake {
     mac: "02:00:00:00:00:0b",
     dhcp: Some(Ipv4Addr::new(198, 51, 100, 1)),
     joined: None,
+    permanent: false,
 };
 
 /// The events (security and network change) after one pass of `security_loop` per read, with the
@@ -341,4 +351,11 @@ async fn one_pass_writes_the_facts_of_home_mode() {
     assert_eq!((second.paths[1].ssid.as_deref(), second.paths[1].bssid.as_deref()), (None, None));
     assert!(second.paths[0] == cable && second.read_boot_ns > Some(read));
     assert!(second.everyone_on, "the pass keeps the flag of the web layer");
+
+    // A permanent neighbour entry is the same on a strange network: the router is not known.
+    PATHS.set(vec![Fake { permanent: true, ..ROUTER_A }, WIFI]);
+    security_loop(ctx.clone()).await.unwrap();
+    let third = ctx.live.read(|s| s.home.clone());
+    assert!(third.paths[0] == HomePath { gateway_mac: None, ..cable }, "only the MAC is not known");
+    assert!(third.paths[1].gateway_mac.is_some(), "the other path keeps its MAC");
 }

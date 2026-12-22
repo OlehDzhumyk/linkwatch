@@ -207,7 +207,11 @@ move to another access point would end home mode for up to 30 min. So a copy wit
 as home until the next scan, or always with `scan_s = 0`. It gains nothing but the rows of "What `home`
 changes", for a key that already exists. "Everyone" does not use this rule (E3). To set up is stricter: "not known" is refused.
 
-`unknown` gives no home rights and no badge. A router restart gives it for a short time.
+`unknown` gives no home rights and no badge. A router restart gives it for a short time. A MAC from a permanent
+neighbour entry (`ip neigh ... nud permanent`) is not known: it is the same on each network.
+
+Limit: the MAC is the one in the neighbour table of the kernel. When the cable goes to another network and the carrier
+stays (a host behind a switch), the kernel can keep a dynamic entry for about 1 minute. For this time the path can still be `home`.
 
 **Rule for one request.**
 
@@ -307,7 +311,7 @@ Here the home rule gives access. So the rule is stricter than H1-H8, and each un
   cookie. It gets no key and no cookie, so nothing stays when the choice ends.
 - A valid `full` key stays a `full` key, with its own rights and renewal.
 - The next request after the end of the choice gets the sign-in page. An open live stream ends within 1 s.
-  A change of the network counts after 15 s at most (H2).
+  A change of the network counts after 15 s at most (H2), but see the limit of the neighbour table above: about 1 minute.
 - The browser on the host still needs its link: other local users have the same address.
 
 **The UI shows it.** While the choice is on, the badge of every page says "Home · open to all", also on a
