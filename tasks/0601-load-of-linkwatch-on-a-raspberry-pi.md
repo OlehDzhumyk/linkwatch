@@ -31,6 +31,7 @@ Double and unbounded scans
 - [ ] A capped read scans a stream two times (`crates/lw-session/src/cap.rs:30-33,169,214`) (f4).
 - [ ] The evidence scans: `crates/lw-store/src/evidence/collect.rs:16,49` (f5), `crates/lw-session/src/evidence/marks/cache.rs:69-90` (f6), `crates/lw-store/src/recover.rs:169-179` (f9).
 - [ ] Repeated passes over the episodes (`iface_report.rs:235`, `episodes.rs:298-303`, `context.rs:195` in `lw-core`) (f12).
+- [ ] Measure the stages that compare each episode with each item: `context::lan_note` (LAN samples) first; then `shared_wan::add_shared_load` and `episode_notes` (speed tests), `episode_notes` and `facts` (router log lines), `context::gap_before` (named gaps), `iface_report::airtime_congestion_stalls` (stalls with busy values). The scaling test of 0175 does not see them.
 - [ ] The daily index and the read marks have an age limit: nothing reads `daily_max_age_days` (`retention_cfg.rs:38`) (f14).
 - [ ] `path_tick` (`crates/lw-run/src/summary.rs:43-53`) copies the interface name up to four times each tick (0297).
 - [ ] Owned files: `crates/lw-run/src/background.rs`, `crates/lw-run/src/summary.rs`, `crates/lw-web/src/api/live.rs`, `crates/lw-web/src/api/live_stream.rs`, `crates/lw-web/src/compress.rs`, `crates/lw-session/src/**`, `crates/lw-store/src/evidence/collect.rs`, `crates/lw-store/src/recover.rs`, `crates/lw-core/src/analyze/**`, `docs/ROADMAP.md`, `CHANGELOG.md`, `tasks/0601-*.md`
