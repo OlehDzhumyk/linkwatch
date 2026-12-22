@@ -47,7 +47,7 @@ data in the repository (synthetic fixtures, RFC 5737 and RFC 3849 addresses).
 | Kernel time stamps of the own probes (host part of the RTT) | yes | - | yes | `SO_TIMESTAMPING` with `TX_SCHED` and `RX_SOFTWARE`; no capability; adapter, driver and air stay unknown | accepted 2026-12-22, spec 0639 §6.2, not built |
 | USB 3 noise near a 2.4 GHz antenna (H24) | yes | - | partly | USB device speed in `/sys/bus/usb` and survey noise | not planned now: rare; a `check` note can come later |
 | Two co-located monitors (calibration, H5) | yes | - | yes | `calibrate --pair`: a mark in both sessions, `compare` finds the offset | spec 0639 §5.4, not built |
-| Load between two own devices (how much the home carries, which end is the limit) | yes | - | yes | TCP in both directions with the receiver's byte count | draft: [load-and-pair-tests.md](design/load-and-pair-tests.md), 0708 to 0716, blocked |
+| Load between two own devices (how much the home carries, which end is the limit) | yes | - | yes | TCP in both directions with the receiver's byte count | spec: [load-and-pair-tests.md](design/load-and-pair-tests.md), 0708 to 0716, not built |
 
 ## 2. Ethernet
 

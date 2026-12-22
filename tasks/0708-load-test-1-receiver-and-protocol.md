@@ -1,17 +1,17 @@
 ---
 id: 0708
 title: "Load test 1: the receiver and the protocol between two own devices (library)"
-status: blocked
+status: todo
 priority: p3
 size: m
-depends: 0642
+depends: 0642, 0577
 branch:
 ---
 
 ## Why
 
 The bytes that arrived are known only on the other device. linkwatch has no receiver today, so it cannot say how much the home network carries.
-Blocked: owner decisions and the pause (owner 2026-12-22). It waits for D1, D2 and D3 of [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) and for the word that work can start.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
 Specification: sections 4.2, 7 and 10 of that document.
 
 ## Done when
@@ -23,7 +23,8 @@ Specification: sections 4.2, 7 and 10 of that document.
 - [ ] Test: the control connection goes silent without a close. Both ends stop within 2 s, also when the data connection still takes bytes.
 - [ ] 60 s and 5 GB are limits of each end by itself. Test: a peer that asks for more does not get more.
 - [ ] One calculation of the rate with warm-up for `download` and this test. The pairing code moves out of `lw-web`; one copy exists.
-- [ ] An ADR: two devices talk for one test, after a code. Decision 4 of `measurer-quality.md` stays for `calibrate --pair`.
+- [ ] The library takes one permit (secret, role, address, end time) and does not know who carried it: the console of 0577 or a typed code (section 7.1).
+- [ ] An ADR: two devices talk for one test, after a permit. Decision 4 of `measurer-quality.md` stays for `calibrate --pair`.
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI layout.
 
 ## How to check

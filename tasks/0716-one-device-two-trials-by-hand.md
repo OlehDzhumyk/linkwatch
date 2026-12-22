@@ -11,7 +11,7 @@ branch:
 ## Why
 
 With one device nobody counts what the router received. Two ideas can give a part of the answer. Nobody knows if real adapters permit them.
-Blocked: owner decisions and the pause (owner 2026-12-22). It waits for D5 of [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) and for the word that work can start.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). Blocked: the pause, and the owner must be present.
 Specification: section 8 of that document.
 
 ## Done when

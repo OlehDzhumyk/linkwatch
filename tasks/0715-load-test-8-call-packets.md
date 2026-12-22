@@ -1,7 +1,7 @@
 ---
 id: 0715
 title: "Load test 8: small packets like a call, loss for each direction"
-status: blocked
+status: todo
 priority: p3
 size: m
 depends: 0713, 0683
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 TCP repeats lost packets, so it hides what a call feels. A small stream with numbers shows the loss for each direction. It needs no common clock.
-Blocked: owner decisions and the pause (owner 2026-12-22). It waits for D1 and D2 of [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) and for the word that work can start.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
 Specification: section 6 of that document.
 
 ## Done when

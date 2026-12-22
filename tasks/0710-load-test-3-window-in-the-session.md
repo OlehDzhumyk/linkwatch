@@ -1,7 +1,7 @@
 ---
 id: 0710
 title: "Load test 3: the session knows the time of the load"
-status: blocked
+status: todo
 priority: p3
 size: m
 depends: 0708
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Our own load must not be a fault of the network. The marks of the internet speed test cannot be used: they would make a false `f_bufferbloat` and a false "turn on SQM".
-Blocked: owner decisions and the pause (owner 2026-12-22). It waits for D1 and D2 of [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) and for the word that work can start.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
 Specification: section 9 of that document.
 
 ## Done when

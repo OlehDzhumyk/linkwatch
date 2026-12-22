@@ -30,7 +30,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 3. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 4. macOS: 0678, 0679 after 0632. CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
 5. Home device history 0691-0697: the owner accepted all of it (ADR 0026, 2026-12-22). First 0691, 0692, 0693.
-6. Load test between two own devices 0708-0716: draft `docs/design/load-and-pair-tests.md`. Blocked until the owner decides D1-D5; proposed place: after 0642 and 0684.
+6. Load test between two own devices 0708-0716 (`docs/design/load-and-pair-tests.md`, accepted 2026-12-22): after 0642, 0684 and the spec 0577 (the console approves the test).
 
 ## 4. Needs owner
 | # | Question | Default |
@@ -38,7 +38,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 | 2 | Release after 1.1.1 | no release |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 5 | Paid signing certificates (0410, 0411) | none |
-| 7 | Load test, D1-D5 in `docs/design/load-and-pair-tests.md` | option a for each |
+| 7 | Load test without a console: a typed code as the same permit? (`load-and-pair-tests.md` 7.1) | yes |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps

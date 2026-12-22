@@ -1,7 +1,7 @@
 ---
 id: 0709
 title: "Load test 2: each end measures itself and the delay to the router"
-status: blocked
+status: todo
 priority: p3
 size: m
 depends: 0708, 0684
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A slow second device looks like a slow network. Each end must say if it was at its own limit, and how late the router answered.
-Blocked: owner decisions and the pause (owner 2026-12-22). It waits for D1 and D2 of [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) and for the word that work can start.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
 Specification: sections 4.2, 5.1 and 9.3 of that document.
 
 ## Done when

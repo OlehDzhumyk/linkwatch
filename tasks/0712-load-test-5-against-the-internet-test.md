@@ -1,7 +1,7 @@
 ---
 id: 0712
 title: "Load test 5: compare the home result with the internet speed test"
-status: blocked
+status: todo
 priority: p3
 size: s
 depends: 0711
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 "Is it my Wi-Fi?" has an answer when the same Wi-Fi carried two times more inside the home than from the internet.
-Blocked: owner decisions and the pause (owner 2026-12-22). It waits for D1 and D2 of [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) and for the word that work can start.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
 Specification: section 5.2, rule "The comparison with the internet test" of that document.
 
 ## Done when

@@ -436,7 +436,7 @@ Owner 2026-12-22: accepted, with one change. **Collection is never delayed becau
 | S5, S6 (side by side) | **last** of L6 | S8 only, and only in homes with two devices |
 | 0652 | only the values that `compare` reads today | the others need no code before a second platform exists |
 | 0230, 0231, 0232, 0233, 0234 | not part of this plan | they add other faults, not another reason for the same second; 0232 waits for the owner. The rule of section 5 holds for them too |
-| 0708 to 0716 (load test between two own devices, [load-and-pair-tests.md](load-and-pair-tests.md), draft) | not part of this plan | they wait for the owner. The window of the load is an act of the observer: it can only take blame from the network |
+| 0708 to 0716 (load test between two own devices, [load-and-pair-tests.md](load-and-pair-tests.md)) | not part of this plan | after the collectors and the spec 0577. The window of the load is an act of the observer: it can only take blame from the network |
 
 ## 9. New Ukrainian texts
 

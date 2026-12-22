@@ -51,3 +51,19 @@ Owner 2026-12-21 asked to record them. The spec confirms or changes each one.
 | A laptop on battery or in sleep | No shared heavy work |
 | Start and stop | One button for all meters; each has its own place name. Most important case: compare needs the same time |
 | Data | Open in the spec: what a console reads and what stays on the meter |
+
+## Addition of the owner (2026-12-22): the console approves a load test
+
+The console is also the one that agrees a load test between two meters (0708 to 0716). The mechanism that makes a device the
+console gives this right too. Proposal: [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md), section 7.1. The spec must also answer:
+
+| Case | Draft |
+|---|---|
+| Right to start a load test | A right of its own; a console that can only view does not have it |
+| Trust between two meters | None. The console gives both a permit for one test |
+| The console disappears during a test | Each meter stops by its own clock |
+| The other meters of the home | The console tells them the time of the load |
+| The console is a browser and must reach two meters | Open: directly, or one meter passes the request on |
+| No console yet, or a meter that is not paired | Recommended: a typed code as the same permit. The owner has not decided |
+
+This spec comes before task 0708.

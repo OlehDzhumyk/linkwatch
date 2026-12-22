@@ -1,7 +1,7 @@
 ---
 id: 0711
 title: "Load test 4: `linkwatch load-test receive` and `load-test run`"
-status: blocked
+status: todo
 priority: p3
 size: m
 depends: 0709, 0710
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The first version that a person can use: two numbers, the delay of the router, and "at least" when a device was the limit.
-Blocked: owner decisions and the pause (owner 2026-12-22). It waits for D1 to D4 of [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) and for the word that work can start.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
 Specification: sections 4, 5.2 (rows 1 to 6) and 7 of that document.
 
 ## Done when

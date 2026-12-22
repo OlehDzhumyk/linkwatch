@@ -1,7 +1,7 @@
 ---
 id: 0714
 title: "Load test 7: name the slow part, in the report and in `compare`"
-status: blocked
+status: todo
 priority: p3
 size: m
 depends: 0713
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The first version says "we cannot tell" where the facts of both ends give an answer.
-Blocked: owner decisions and the pause (owner 2026-12-22). It waits for D1 and D2 of [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) and for the word that work can start.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
 Specification: section 5.2 (rows 7 to 10), section 10 of that document.
 
 ## Done when
