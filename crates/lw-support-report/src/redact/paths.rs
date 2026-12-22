@@ -5,8 +5,6 @@
 //! a token (`?a=1&token=x`, `path=/home/alice/x`, `file:///root/x`), so each token is scanned, not only
 //! its first characters.
 
-use super::words::{ends_phrase, has_blank_line, is_dash, is_plain_text, split_wrappers};
-
 /// Directories whose paths name a user or a machine.
 const PATH_PREFIXES: [&str; 8] = ["/home/", "/Users/", "/var/", "/etc/", "/tmp/", "/root/", "/srv/", "~/"];
 
@@ -65,8 +63,10 @@ struct State {
     dropping_line: bool,
     /// A line break came after the last token.
     new_line: bool,
-    /// The last token was `bearer` as a key with no separator, so one can still follow.
+    /// The last token was a scheme word with no separator (`bearer`), so one can still follow.
     bare_scheme: bool,
+    /// The last token was the scheme word of an `Authorization` value (`Basic`).
+    header_scheme: bool,
 }
 
 /// What the next token can be: how far a key, its separator and its value are read.
@@ -82,9 +82,6 @@ enum Expect {
     /// After `Basic` or `Bearer`: the credential follows, here or on a later line. `=` or `:`
     /// can come first (`bearer = x`).
     Credential,
-    /// As `Credential`, but a blank line or punctuation came between (`bearer. Then`): text most
-    /// likely goes on, so a token that is surely text ([`is_plain_text`]) ends the wait (task 0599).
-    MaybeCredential,
     /// After `Digest`: the rest of the line is one secret.
     LineSecret,
 }
@@ -96,10 +93,8 @@ impl State {
         if piece.contains(['\n', '\r']) {
             self.dropping_line = false;
             self.new_line = true;
-            match self.expect {
-                Expect::LineSecret => self.expect = Expect::Nothing,
-                Expect::Credential if has_blank_line(piece) => self.expect = Expect::MaybeCredential,
-                _ => {}
+            if self.expect == Expect::LineSecret {
+                self.expect = Expect::Nothing;
             }
         }
         // White space inside a quoted secret belongs to the secret.
@@ -111,6 +106,7 @@ impl State {
     fn token(&mut self, tok: &str, out: &mut String) {
         let new_line = std::mem::take(&mut self.new_line);
         let bare_scheme = std::mem::take(&mut self.bare_scheme);
+        let header_scheme = std::mem::take(&mut self.header_scheme);
         if self.dropping_line {
             return;
         }
@@ -123,10 +119,9 @@ impl State {
             return;
         }
         let mut before = std::mem::take(&mut self.expect);
-        let credential = matches!(before, Expect::Credential | Expect::MaybeCredential);
-        // `bearer ="x"`: a separator glued to its value reads as after any other key. After
-        // `Authorization: Basic` it does so only for a quote that stays open, to mask up to its end.
-        if credential && (opens_quoted_value(tok) || (bare_scheme && has_glued_value(tok))) {
+        // `bearer ="x"`: a separator glued to its value reads as after any other key.
+        let glued = bare_scheme && before == Expect::Credential && has_glued_value(tok);
+        if glued {
             before = Expect::Separator(Strength::Strong);
         }
         match before {
@@ -137,41 +132,35 @@ impl State {
                 return;
             }
             // `bearer` is also a key: its separator is not the credential.
-            Expect::Credential | Expect::MaybeCredential if is_separator_token(tok, Strength::Strong) => {
+            Expect::Credential if is_separator_token(tok, Strength::Strong) => {
                 out.push_str(tok);
-                self.expect = Expect::Credential;
+                self.expect = before;
                 return;
             }
             _ => {}
         }
         let (lead, core, trail) = split_wrappers(tok);
         // `Bearer` is a scheme word anywhere, the others only as an `Authorization` value.
-        let header = before == Expect::Value(Strength::Header);
-        if core.eq_ignore_ascii_case(BEARER) || (header && is_credential_scheme(core)) {
+        if core.eq_ignore_ascii_case(BEARER) || (before == Expect::Value(Strength::Header) && is_credential_scheme(core)) {
             out.push_str(tok);
-            self.expect = if !header && ends_phrase(trail) { Expect::MaybeCredential } else { after_scheme(core) };
-            self.bare_scheme = !header && trail.chars().all(|c| matches!(c, '"' | '\''));
-        } else if before == Expect::MaybeCredential && is_credential_scheme(core) && !opens_quote(lead, trail) {
-            // `Bearer, Basic x`: the wait goes on, but `Basic setup done` can still be text.
-            out.push_str(tok);
-            self.expect = if after_scheme(core) == Expect::LineSecret { Expect::LineSecret } else { Expect::MaybeCredential };
-        } else if credential && is_dash(core) {
-            out.push_str(tok);
-            self.expect = Expect::MaybeCredential;
+            self.expect = after_scheme(core);
+            self.bare_scheme = trail.chars().all(|c| matches!(c, '"' | '\''));
+            self.header_scheme = before == Expect::Value(Strength::Header);
         } else if !core.is_empty() && holds_secret(before, new_line, tok) {
             self.mask_token(before, (lead, core, trail), out);
         } else {
+            let start = out.len();
             self.scan(tok, before, out);
+            // `Authorization: Basic :a&x`: the token is the credential, so `&x` is not shown (task
+            // 0599). It is scanned all the same: what it says about the next tokens stays true.
+            if glued && header_scheme {
+                out.truncate(start);
+                out.push_str(SECRET_MASK);
+            }
             // Punctuation alone (`(`) does not end the wait for a value.
-            let waits = core.is_empty() && (credential || matches!(before, Expect::Value(_)));
+            let waits = core.is_empty() && matches!(before, Expect::Value(_) | Expect::Credential);
             if self.expect == Expect::Nothing {
-                self.expect = match before {
-                    Expect::Credential if waits && ends_phrase(trail) => Expect::MaybeCredential,
-                    // A lone quote opens a value.
-                    Expect::MaybeCredential if waits && matches!(tok, "\"" | "'") => Expect::Credential,
-                    _ if waits => before,
-                    _ => expect_after(core, trail),
-                };
+                self.expect = if waits { before } else { expect_after(core, trail) };
             }
         }
     }
@@ -190,9 +179,8 @@ impl State {
         // `token: Basic x`: the scheme word is masked as a value, and its credential too.
         if lead.is_empty() && trail.is_empty() && is_credential_scheme(core) {
             self.expect = after_scheme(core);
-        } else if matches!(before, Expect::Credential | Expect::MaybeCredential) && self.open_quote.is_none() {
-            // The masked word can be a key all the same (`my_token`, then `= x` on its line), but not
-            // the first word of a quoted secret (`"token foo" = bar`).
+        } else if before == Expect::Credential {
+            // The masked word can be a key all the same (`my_token`, then `= x` on its line).
             self.expect = expect_after(core, trail);
         }
     }
@@ -299,6 +287,13 @@ fn runs(s: &str) -> impl Iterator<Item = (bool, &str)> {
     })
 }
 
+/// A token without the punctuation around it: `("abc",` gives `("`, `abc`, `",`.
+fn split_wrappers(tok: &str) -> (&str, &str, &str) {
+    let lead_end = tok.find(|c: char| !"(\"'<[{".contains(c)).unwrap_or(tok.len());
+    let core_end = tok[lead_end..].trim_end_matches(|c: char| ",;:)\"'>]}.!?".contains(c)).len() + lead_end;
+    (&tok[..lead_end], &tok[lead_end..core_end], &tok[core_end..])
+}
+
 fn starts_path(s: &str) -> bool {
     if PATH_PREFIXES.iter().any(|p| s.starts_with(p)) || s.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("file:")) {
         return true;
@@ -346,8 +341,6 @@ fn holds_secret(before: Expect, new_line: bool, tok: &str) -> bool {
         Expect::Value(Strength::Header) => !(new_line && tok.ends_with(':')),
         Expect::Value(_) => true,
         Expect::Credential => !(new_line && starts_own_value(tok)),
-        Expect::MaybeCredential if new_line => !starts_own_value(tok) && !is_plain_text(tok),
-        Expect::MaybeCredential => !is_key_with_value(tok) && !is_plain_text(tok),
         _ => false,
     }
 }
@@ -357,18 +350,6 @@ fn holds_secret(before: Expect, new_line: bool, tok: &str) -> bool {
 /// separator (`prod-key`) is not such a word: it can be the credential.
 fn starts_own_value(tok: &str) -> bool {
     tok.ends_with(':') || tok.char_indices().any(|(i, _)| !tok[..i].ends_with(is_key_char) && secret_at(&tok[i..]).is_some())
-}
-
-/// Whether `tok` is a secret key with its value and no more (`password=x`), or a key whose value is
-/// the next token (`password=`). In `a=1,token=x` or `token=x,rest` more than the value can be secret.
-fn is_key_with_value(tok: &str) -> bool {
-    let (lead, core, _) = split_wrappers(tok);
-    secret_at(&tok[lead.len()..]).is_some_and(|hit| hit.wait_next || hit.consumed >= core.len())
-}
-
-/// Whether the punctuation around a word opens a quote that it does not close.
-fn opens_quote(lead: &str, trail: &str) -> bool {
-    lead.chars().next_back().is_some_and(|q| matches!(q, '"' | '\'') && !trail.contains(q))
 }
 
 /// What a token with no value in it tells about the next one: it is a bare key, or an
@@ -430,11 +411,6 @@ fn glued_value(tok: &str, key: Strength) -> Option<SecretHit> {
 /// (`=&x`) it is not one: the whole token stays a credential, so nothing of it is shown.
 fn has_glued_value(tok: &str) -> bool {
     !is_separator_token(tok, Strength::Strong) && glued_value(tok, Strength::Strong).is_some()
-}
-
-/// A separator with a quoted value that goes on in the next token (`="two`).
-fn opens_quoted_value(tok: &str) -> bool {
-    glued_value(tok, Strength::Strong).is_some_and(|hit| hit.open_quote.is_some())
 }
 
 /// A secret value found at the start of a string.

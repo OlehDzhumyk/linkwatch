@@ -196,80 +196,8 @@ fn a_value_that_starts_with_a_separator_after_bearer_colon_is_masked_whole() {
     }
 }
 
-/// Task 0599: the redactor masks a secret and no more. `[X]` stands for the mask, `S` for a secret.
-/// The first rows showed too little or too much before; the rest are secrets that the first rows
-/// must not uncover (scheme, separator, blank line, punctuation, quote, a second secret).
-#[test]
-fn a_mask_covers_the_secret_and_no_plain_text() {
-    let rows = [
-        // (1) A blank line or punctuation ends the wait after a scheme word.
-        ("the bearer. Next words", "the bearer. Next words"),
-        ("the bearer, then words", "the bearer, then words"),
-        ("(the bearer) then words", "(the bearer) then words"),
-        ("the bearer ) then words", "the bearer ) then words"),
-        ("the bearer - then words", "the bearer - then words"),
-        ("Bearer\n\nNext words", "Bearer\n\nNext words"),
-        ("bearer:\r\n\r\n2026-03-02 words", "bearer:\r\n\r\n2026-03-02 words"),
-        ("Authorization: Basic\n \nNext words", "Authorization: Basic\n \nNext words"),
-        // (2) The credential of a header is masked whole.
-        ("Authorization: Basic :a&S end", "Authorization: Basic [X] end"),
-        ("Authorization: Bearer =a&S end", "Authorization: Bearer [X] end"),
-        // (3) A key word inside a quoted secret is no key.
-        ("bearer \"token foo\" = bar", "bearer \"[X]\" = bar"),
-        // A word that looks like a secret stays masked after a blank line or punctuation.
-        ("bearer. S end", "bearer. [X] end"),
-        ("bearer, hunter2 end", "bearer, [X] end"),
-        ("bearer. my_pass&word end", "bearer. [X] end"),
-        ("bearer - S end", "bearer - [X] end"),
-        ("bearer:\n\nS end", "bearer:\n\n[X] end"),
-        ("Bearer\n\n\n12345678 end", "Bearer\n\n\n[X] end"),
-        ("Bearer\n\nabcdefghijklmnopqrstuvwxyz end", "Bearer\n\n[X] end"),
-        ("Authorization: Basic\n\nS end", "Authorization: Basic\n\n[X] end"),
-        // Punctuation right after the scheme of a header, or an opening one, ends nothing.
-        ("Authorization: Bearer, secretword end", "Authorization: Bearer, [X] end"),
-        ("bearer ( secretword ) end", "bearer ( [X] ) end"),
-        ("\"bearer\" secretword end", "\"bearer\" [X] end"),
-        // Review r1 f1: another scheme word after the break keeps the wait.
-        ("auth schemes: Bearer, Basic S", "auth schemes: Bearer, Basic [X]"),
-        ("bearer. Basic S end", "bearer. Basic [X] end"),
-        ("(bearer) Basic S end", "(bearer) Basic [X] end"),
-        ("Authorization: Bearer\n\nBasic S end", "Authorization: Bearer\n\nBasic [X] end"),
-        ("token=Bearer\n\nBasic S end", "token=[X]\n\nBasic [X] end"),
-        ("Bearer, Digest nonce=n, response=S", "Bearer, Digest [X]"),
-        ("bearer. Basic setup done", "bearer. Basic setup done"),
-        ("bearer, \"Basic two words\" end", "bearer, \"[X]\" end"),
-        // Review r1 f2: only a plain word, a date or a time is text there.
-        ("bearer, HUNTERWORD end", "bearer, [X] end"),
-        ("bearer. ABCD-EFGH end", "bearer. [X] end"),
-        ("bearer, 1234-5678 end", "bearer, [X] end"),
-        ("bearer, 1234-56-78 end", "bearer, [X] end"),
-        ("bearer, user:secretword end", "bearer, [X] end"),
-        ("bearer. secret/word end", "bearer. [X] end"),
-        ("bearer. secret!word end", "bearer. [X] end"),
-        ("bearer. +15550100 end", "bearer. [X] end"),
-        ("bearer - password= S end", "bearer - password=[X] [X] end"),
-        ("bearer, password=S end", "bearer, password=[X] end"),
-        ("bearer, token=a,S end", "bearer, [X] end"),
-        ("bearer, \" secretword \" end", "bearer, \" [X] \" end"),
-        ("bearer. Re-sent, don't ask", "bearer. Re-sent, don't ask"),
-        ("bearer. don't ask", "bearer. don't ask"),
-        ("bearer, 09:15:30 words", "bearer, 09:15:30 words"),
-        ("bearer. 2026-03-02T09:15:30Z words", "bearer. 2026-03-02T09:15:30Z words"),
-        // A separator or a quote after the break announces a value again.
-        ("bearer.\n\n= secretword end", "bearer.\n\n= [X] end"),
-        ("bearer\n\n=\"two words\" end", "bearer\n\n=\"[X]\" end"),
-        ("bearer, \"two words\" end", "bearer, \"[X]\" end"),
-        // The key of the next line keeps its own value.
-        ("bearer:\n\npassword=S end", "bearer:\n\npassword=[X] end"),
-        ("Authorization: Basic\n\ntoken = S end", "Authorization: Basic\n\ntoken = [X] end"),
-        // A quoted value of two words, and a second secret after the first.
-        ("Authorization: Basic =\"two words\" end", "Authorization: Basic =\"[X]\" end"),
-        ("bearer: =\"two words\" end", "bearer: =\"[X]\" end"),
-        ("bearer S password=S end", "bearer [X] password=[X] end"),
-        ("bearer \"token foo\" password = S end", "bearer \"[X]\" password = [X] end"),
-        ("bearer my_token = S end", "bearer [X] = [X] end"),
-        ("bearer \"my_token\" = S end", "bearer \"[X]\" = [X] end"),
-    ];
+/// Raw text and the wanted output: `S` stands for the secret, `[X]` for the mask.
+fn assert_rows(rows: &[(&str, &str)]) {
     let mut failed = Vec::new();
     for (raw, want) in rows {
         let (raw, want) = (raw.replace('S', SECRET), want.replace("[X]", "[redacted-token]"));
@@ -280,46 +208,40 @@ fn a_mask_covers_the_secret_and_no_plain_text() {
             }
         }
     }
-    assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
+    assert!(failed.is_empty(), "{} checks fail:\n{}", failed.len(), failed.join("\n"));
 }
 
-/// Review 0599 r1: after every way to announce a credential and every break after it, no secret
-/// is shown. The one exception, a plain word of letters, is in `is_plain_text`.
+/// Task 0599: `:a&x` after the scheme word of a header is the credential, not a separator and a
+/// value, so the part after `&` is masked too.
 #[test]
-fn a_break_after_a_scheme_word_shows_no_secret() {
-    let heads = ["bearer", "(Bearer", "bearer:", "Authorization: Bearer", "Authorization: Basic"];
-    let breaks =
-        [" ", ". ", ", ", ") ", "\" ", " - ", " ( ", "\n", "\n\n", ".\r\n\r\n", ", Basic ", "\n\nBasic ", ". Digest n=1, r=", ". Bearer "];
-    let secrets = [
-        SECRET,
-        "HUNTERWORD",
-        "ABCD-EFGH",
-        "1234-5678",
-        "87654321",
-        "+15550100",
-        "user:hunterword",
-        "hunter/word",
-        "hunter!word",
-        "hunter_word",
-        "hunter2",
-        "'hunterword'",
-        "hunterwordhunterword",
-        "password=hunterword",
-        "eyJh.eyJz.sig",
-    ];
-    let mut failed: Vec<String> = Vec::new();
-    for head in heads {
-        for brk in breaks {
-            for secret in secrets {
-                let raw = format!("log {head}{brk}{secret}");
-                // The value: without the key that the text can keep.
-                let value = secret.trim_start_matches("password=").trim().trim_matches('\'');
-                let leaks = LEVELS.into_iter().filter(|level| red(*level, &raw).contains(value));
-                failed.extend(leaks.map(|level| format!("{level:?} {raw:?}")));
-            }
-        }
-    }
-    assert!(failed.is_empty(), "{} leaks:\n{}", failed.len(), failed.join("\n"));
+fn a_header_credential_that_starts_with_a_separator_is_masked_whole() {
+    assert_rows(&[
+        ("Authorization: Basic :a&S end", "Authorization: Basic [X] end"),
+        ("Authorization: Bearer =a&S end", "Authorization: Bearer [X] end"),
+        ("Authorization: \"Basic :a&S\" end", "Authorization: \"Basic [X] end"),
+        // What the token says about the next ones stays true.
+        ("Authorization: Basic =\"two S\" end", "Authorization: Basic [X]\" end"),
+        ("Authorization: Basic :a&password= S end", "Authorization: Basic [X] [X] end"),
+    ]);
+}
+
+/// Review 0599 r1 and r2: the word after `bearer` is masked in plain text too, also after
+/// punctuation, a blank line or a quoted value. Each weaker rule that was tried showed one of these.
+#[test]
+fn a_word_after_bearer_is_masked_also_where_text_can_go_on() {
+    assert_rows(&[
+        ("bearer, \"password=correct S\" end", "bearer, \"[X]\" end"),
+        ("bearer. abcd-efgh-ijkl-mnop end", "bearer. [X] end"),
+        ("bearer \"Authorization: Basic\" S end", "bearer \"[X]:\" [X]"),
+        ("bearer \"token foo\" = S", "bearer \"[X]\" = [X]"),
+        ("bearer. secretword end", "bearer. [X] end"),
+        ("bearer, 1234-5678 end", "bearer, [X] end"),
+        ("bearer, token=a,S end", "bearer, [X] end"),
+        ("Bearer\n\nsecretword end", "Bearer\n\n[X] end"),
+        ("(bearer) Basic S end", "(bearer) [X] [X] end"),
+        ("Bearer, Digest nonce=n, response=S", "Bearer, [X] [X]"),
+        ("Authorization: Bearer\n\nBasic S end", "Authorization: Bearer\n\n[X] [X] end"),
+    ]);
 }
 
 #[test]

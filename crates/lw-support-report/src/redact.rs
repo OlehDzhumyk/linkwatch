@@ -5,7 +5,6 @@
 mod paths;
 #[cfg(test)]
 mod tests;
-mod words;
 
 use super::RedactionLevel;
 use crate::model::{Audience, alias_mac_names, mask_text};
