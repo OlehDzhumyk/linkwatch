@@ -29,16 +29,7 @@ pub(crate) fn is_polluted(s: &SessionResult, points: usize) -> bool {
 }
 
 /// The detail text of a `not_confirmed` incident.
-const NOT_CONFIRMED: &str = "only polluted observer(s) failed: not confirmed by a clean observer";
-
-/// The detail of a `not_confirmed` incident of `parts` parts: with 2 or more it names them as one
-/// outage, because the row also spans the time in which a clean observer failed (task 0599).
-pub(super) fn not_confirmed(parts: usize) -> String {
-    match parts {
-        1 => NOT_CONFIRMED.to_string(),
-        n => format!("{NOT_CONFIRMED} ({n} parts of one outage; a clean observer failed between them)"),
-    }
-}
+pub(super) const NOT_CONFIRMED: &str = "only polluted observer(s) failed: not confirmed by a clean observer";
 
 /// The measured sessions with a polluted observer, by index. Empty with one session: nothing is
 /// compared.

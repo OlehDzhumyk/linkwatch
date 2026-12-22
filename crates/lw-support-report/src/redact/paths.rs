@@ -5,7 +5,7 @@
 //! a token (`?a=1&token=x`, `path=/home/alice/x`, `file:///root/x`), so each token is scanned, not only
 //! its first characters.
 
-use super::words::{ends_phrase, has_blank_line, is_dash, looks_like_credential, split_wrappers};
+use super::words::{ends_phrase, has_blank_line, is_dash, is_plain_text, split_wrappers};
 
 /// Directories whose paths name a user or a machine.
 const PATH_PREFIXES: [&str; 8] = ["/home/", "/Users/", "/var/", "/etc/", "/tmp/", "/root/", "/srv/", "~/"];
@@ -83,7 +83,7 @@ enum Expect {
     /// can come first (`bearer = x`).
     Credential,
     /// As `Credential`, but a blank line or punctuation came between (`bearer. Then`): text most
-    /// likely goes on, so only a word that looks like a credential is one (task 0599).
+    /// likely goes on, so a token that is surely text ([`is_plain_text`]) ends the wait (task 0599).
     MaybeCredential,
     /// After `Digest`: the rest of the line is one secret.
     LineSecret,
@@ -151,6 +151,10 @@ impl State {
             out.push_str(tok);
             self.expect = if !header && ends_phrase(trail) { Expect::MaybeCredential } else { after_scheme(core) };
             self.bare_scheme = !header && trail.chars().all(|c| matches!(c, '"' | '\''));
+        } else if before == Expect::MaybeCredential && is_credential_scheme(core) && !opens_quote(lead, trail) {
+            // `Bearer, Basic x`: the wait goes on, but `Basic setup done` can still be text.
+            out.push_str(tok);
+            self.expect = if after_scheme(core) == Expect::LineSecret { Expect::LineSecret } else { Expect::MaybeCredential };
         } else if credential && is_dash(core) {
             out.push_str(tok);
             self.expect = Expect::MaybeCredential;
@@ -163,6 +167,8 @@ impl State {
             if self.expect == Expect::Nothing {
                 self.expect = match before {
                     Expect::Credential if waits && ends_phrase(trail) => Expect::MaybeCredential,
+                    // A lone quote opens a value.
+                    Expect::MaybeCredential if waits && matches!(tok, "\"" | "'") => Expect::Credential,
                     _ if waits => before,
                     _ => expect_after(core, trail),
                 };
@@ -340,7 +346,8 @@ fn holds_secret(before: Expect, new_line: bool, tok: &str) -> bool {
         Expect::Value(Strength::Header) => !(new_line && tok.ends_with(':')),
         Expect::Value(_) => true,
         Expect::Credential => !(new_line && starts_own_value(tok)),
-        Expect::MaybeCredential => !(new_line && starts_own_value(tok)) && looks_like_credential(tok),
+        Expect::MaybeCredential if new_line => !starts_own_value(tok) && !is_plain_text(tok),
+        Expect::MaybeCredential => !is_key_with_value(tok) && !is_plain_text(tok),
         _ => false,
     }
 }
@@ -350,6 +357,18 @@ fn holds_secret(before: Expect, new_line: bool, tok: &str) -> bool {
 /// separator (`prod-key`) is not such a word: it can be the credential.
 fn starts_own_value(tok: &str) -> bool {
     tok.ends_with(':') || tok.char_indices().any(|(i, _)| !tok[..i].ends_with(is_key_char) && secret_at(&tok[i..]).is_some())
+}
+
+/// Whether `tok` is a secret key with its value and no more (`password=x`), or a key whose value is
+/// the next token (`password=`). In `a=1,token=x` or `token=x,rest` more than the value can be secret.
+fn is_key_with_value(tok: &str) -> bool {
+    let (lead, core, _) = split_wrappers(tok);
+    secret_at(&tok[lead.len()..]).is_some_and(|hit| hit.wait_next || hit.consumed >= core.len())
+}
+
+/// Whether the punctuation around a word opens a quote that it does not close.
+fn opens_quote(lead: &str, trail: &str) -> bool {
+    lead.chars().next_back().is_some_and(|q| matches!(q, '"' | '\'') && !trail.contains(q))
 }
 
 /// What a token with no value in it tells about the next one: it is a bare key, or an

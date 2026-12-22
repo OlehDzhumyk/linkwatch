@@ -229,6 +229,32 @@ fn a_mask_covers_the_secret_and_no_plain_text() {
         ("Authorization: Bearer, secretword end", "Authorization: Bearer, [X] end"),
         ("bearer ( secretword ) end", "bearer ( [X] ) end"),
         ("\"bearer\" secretword end", "\"bearer\" [X] end"),
+        // Review r1 f1: another scheme word after the break keeps the wait.
+        ("auth schemes: Bearer, Basic S", "auth schemes: Bearer, Basic [X]"),
+        ("bearer. Basic S end", "bearer. Basic [X] end"),
+        ("(bearer) Basic S end", "(bearer) Basic [X] end"),
+        ("Authorization: Bearer\n\nBasic S end", "Authorization: Bearer\n\nBasic [X] end"),
+        ("token=Bearer\n\nBasic S end", "token=[X]\n\nBasic [X] end"),
+        ("Bearer, Digest nonce=n, response=S", "Bearer, Digest [X]"),
+        ("bearer. Basic setup done", "bearer. Basic setup done"),
+        ("bearer, \"Basic two words\" end", "bearer, \"[X]\" end"),
+        // Review r1 f2: only a plain word, a date or a time is text there.
+        ("bearer, HUNTERWORD end", "bearer, [X] end"),
+        ("bearer. ABCD-EFGH end", "bearer. [X] end"),
+        ("bearer, 1234-5678 end", "bearer, [X] end"),
+        ("bearer, 1234-56-78 end", "bearer, [X] end"),
+        ("bearer, user:secretword end", "bearer, [X] end"),
+        ("bearer. secret/word end", "bearer. [X] end"),
+        ("bearer. secret!word end", "bearer. [X] end"),
+        ("bearer. +15550100 end", "bearer. [X] end"),
+        ("bearer - password= S end", "bearer - password=[X] [X] end"),
+        ("bearer, password=S end", "bearer, password=[X] end"),
+        ("bearer, token=a,S end", "bearer, [X] end"),
+        ("bearer, \" secretword \" end", "bearer, \" [X] \" end"),
+        ("bearer. Re-sent, don't ask", "bearer. Re-sent, don't ask"),
+        ("bearer. don't ask", "bearer. don't ask"),
+        ("bearer, 09:15:30 words", "bearer, 09:15:30 words"),
+        ("bearer. 2026-03-02T09:15:30Z words", "bearer. 2026-03-02T09:15:30Z words"),
         // A separator or a quote after the break announces a value again.
         ("bearer.\n\n= secretword end", "bearer.\n\n= [X] end"),
         ("bearer\n\n=\"two words\" end", "bearer\n\n=\"[X]\" end"),
@@ -255,6 +281,45 @@ fn a_mask_covers_the_secret_and_no_plain_text() {
         }
     }
     assert!(failed.is_empty(), "{} rows fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// Review 0599 r1: after every way to announce a credential and every break after it, no secret
+/// is shown. The one exception, a plain word of letters, is in `is_plain_text`.
+#[test]
+fn a_break_after_a_scheme_word_shows_no_secret() {
+    let heads = ["bearer", "(Bearer", "bearer:", "Authorization: Bearer", "Authorization: Basic"];
+    let breaks =
+        [" ", ". ", ", ", ") ", "\" ", " - ", " ( ", "\n", "\n\n", ".\r\n\r\n", ", Basic ", "\n\nBasic ", ". Digest n=1, r=", ". Bearer "];
+    let secrets = [
+        SECRET,
+        "HUNTERWORD",
+        "ABCD-EFGH",
+        "1234-5678",
+        "87654321",
+        "+15550100",
+        "user:hunterword",
+        "hunter/word",
+        "hunter!word",
+        "hunter_word",
+        "hunter2",
+        "'hunterword'",
+        "hunterwordhunterword",
+        "password=hunterword",
+        "eyJh.eyJz.sig",
+    ];
+    let mut failed: Vec<String> = Vec::new();
+    for head in heads {
+        for brk in breaks {
+            for secret in secrets {
+                let raw = format!("log {head}{brk}{secret}");
+                // The value: without the key that the text can keep.
+                let value = secret.trim_start_matches("password=").trim().trim_matches('\'');
+                let leaks = LEVELS.into_iter().filter(|level| red(*level, &raw).contains(value));
+                failed.extend(leaks.map(|level| format!("{level:?} {raw:?}")));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} leaks:\n{}", failed.len(), failed.join("\n"));
 }
 
 #[test]
