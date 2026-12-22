@@ -282,6 +282,7 @@ async fn open_store(
         clock_synced: tokio::task::spawn_blocking(host::clock_synced).await.ok().flatten(),
         network: init_fp.clone(),
         targets: choice.targets.clone(),
+        signals: None,
     };
     // Same `Live` object (the web keeps its clone and the feed), fresh contents.
     live.update(|s| {

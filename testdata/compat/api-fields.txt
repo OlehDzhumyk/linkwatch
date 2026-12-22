@@ -1656,3 +1656,47 @@ ApproveProblem = "old_sign_in"
 ApproveRefused
 ApproveRefused.code
 ApproveRefused.error
+EventKind(kind="signals") & SignalSet
+EventKind(kind="signals").kind
+Platform
+Platform = "linux"
+Platform = "macos"
+Platform = "other"
+Platform = "windows"
+Signal
+Signal = "clock_jump"
+Signal = "clock_sync"
+Signal = "cpu"
+Signal = "driver_reset"
+Signal = "gateway_mac"
+Signal = "ipv6"
+Signal = "isp_hop"
+Signal = "lease"
+Signal = "link"
+Signal = "link_events"
+Signal = "low_memory"
+Signal = "power_save"
+Signal = "resolvers"
+Signal = "scan_external"
+Signal = "suspend"
+Signal = "temperature"
+Signal = "throttling"
+Signal = "traffic"
+Signal = "wifi_beacon_loss"
+Signal = "wifi_busy"
+Signal = "wifi_channel"
+Signal = "wifi_disconnect"
+Signal = "wifi_id"
+Signal = "wifi_retries"
+Signal = "wifi_signal"
+SignalMissing
+SignalMissing = "no_device"
+SignalMissing = "not_built"
+SignalMissing = "other"
+SignalMissing = "permission"
+SignalMissing = "platform"
+SignalSet
+SignalSet.given
+SignalSet.missing
+SignalSet.missing{}
+SignalSet.platform

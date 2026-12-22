@@ -358,7 +358,7 @@ fn manager_events() -> Vec<EventKind> {
     })]
 }
 
-/// The trace and Path MTU events of level `deep` (task 0226).
+/// The trace and Path MTU events of level `deep` (task 0226), and the events added after it.
 fn trace_events() -> Vec<EventKind> {
     use EventKind::*;
     vec![
@@ -391,6 +391,7 @@ fn trace_events() -> Vec<EventKind> {
         }),
         Mark(crate::model::Mark { id: text(), at: at(), source: MarkSource::Web, note: Some(text()), late: true }),
         PublicAddr(PublicAddrEvent { iface: text(), source: PublicAddrSource::Stun, hash: text(), class: PublicAddrClass::Cgnat }),
+        Signals(signals()),
     ]
 }
 
@@ -437,7 +438,12 @@ fn meta() -> SessionMeta {
             subnet: Some(text()),
             ssid: Some(text()),
         }],
+        signals: Some(signals()),
     }
+}
+
+fn signals() -> SignalSet {
+    SignalSet { platform: Platform::Macos, given: [Signal::Link].into(), missing: [(Signal::DriverReset, SignalMissing::Platform)].into() }
 }
 
 fn envelope(rec: Record) -> Envelope {
@@ -449,8 +455,8 @@ fn paths(v: &Value, prefix: &str, out: &mut BTreeSet<String>) {
     match v {
         Value::Object(o) => {
             for (k, x) in o {
-                // The one map of the records: its keys are interface names, not fields.
-                if k == "wifi_power_save" {
+                // The maps of the records: their keys are interface names or signal names, not fields.
+                if k == "wifi_power_save" || k == "missing" {
                     out.insert(format!("{prefix}.{k}{{}}"));
                     continue;
                 }
@@ -577,6 +583,28 @@ fn a_pinned_path_trace_and_pmtu_line_load() {
     assert_eq!((t.stop, t.error.as_deref()), (TraceStop::Error, Some("permission")));
 }
 
+/// Task 0626: a set in `meta.json` and a `signals` event in the middle of a session are read back as they
+/// were written, and the lines on both sides of the event too.
+#[test]
+fn a_signals_event_in_the_middle_of_a_session_keeps_its_place() {
+    let tmp = tempfile::tempdir().unwrap();
+    let meta = SessionMeta { signals: Some(signals()), ..crate::synth::meta("s", at()) };
+    let mut s = crate::synth::SynthSession::create(tmp.path(), &meta, at()).unwrap();
+    let mut later = signals();
+    later.missing.insert(Signal::WifiId, SignalMissing::Permission);
+    let events = [EventKind::Note { text: text() }, EventKind::Signals(later), EventKind::SuspendGap { secs: 1.0 }];
+    for (i, ev) in (1..).zip(&events) {
+        s.write(at() + chrono::TimeDelta::seconds(i), vec![Record::Event(ev.clone())]);
+    }
+    let dir = s.dir().to_path_buf();
+    s.finish().unwrap();
+
+    let read: Vec<Record> = crate::read::iter(&dir, Stream::Events).map(|e| e.rec).collect();
+    assert_eq!(read, events.map(Record::Event));
+    let stored: SessionMeta = crate::read::read_json_file(&dir.join(crate::META_FILE)).unwrap();
+    assert_eq!(stored.signals, Some(signals()), "the event does not change the set of the start");
+}
+
 /// An unset value would hide its field from the list (`skip_serializing_if`).
 #[test]
 fn the_samples_set_every_field() {
@@ -631,5 +659,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Mark(_) => "mark",
         E::Manager(_) => "manager",
         E::PublicAddr(_) => "public_addr",
+        E::Signals(_) => "signals",
     );
 }

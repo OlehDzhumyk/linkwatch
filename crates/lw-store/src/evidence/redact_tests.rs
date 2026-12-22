@@ -520,3 +520,23 @@ fn a_security_event_brings_no_address_into_the_bundle() {
         "severity": "high", "iface": "wlo1"});
     assert_eq!(bundled(event), want);
 }
+
+/// Task 0626: the copy of a `signals` event keeps the set. A platform, a signal name, a reason or a key
+/// that this version does not know brings no text into the bundle.
+#[test]
+fn a_signals_event_keeps_the_set_and_no_text() {
+    let known =
+        serde_json::json!({"platform": "macos", "given": ["link"], "missing": {"driver_reset": "platform", "wifi_id": "permission"}});
+    let mut event = known.clone();
+    event["kind"] = "signals".into();
+    let mut want = known;
+    want["type"] = "signals".into();
+    want["ts"] = "2026-03-01T12:00:00.000Z".into();
+    assert_eq!(bundled(event), want);
+
+    let planted = serde_json::json!({"kind": "signals", "platform": "Planted 1", "given": ["cpu", "Planted 2"],
+        "missing": {"wifi_id": "Planted 3", "Planted 4": "permission"}, "ssid": "Planted 5"});
+    let want = serde_json::json!({"type": "signals", "ts": "2026-03-01T12:00:00.000Z", "platform": "other", "given": ["cpu"],
+        "missing": {"wifi_id": "other"}});
+    assert_eq!(bundled(planted), want);
+}

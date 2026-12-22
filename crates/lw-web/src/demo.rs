@@ -322,6 +322,7 @@ async fn demo_ui_server() {
         clock_synced: Some(true),
         network: None,
         targets: Vec::new(),
+        signals: None,
     };
     write_past_sessions(d.path(), &meta, now, pt);
     write_session(d.path(), &meta, now, None);

@@ -58,6 +58,7 @@ fn mk_meta(id: &str, point: Option<&str>, label: Option<&str>, note: Option<&str
         clock_synced: sync,
         network: Some(base_fp()),
         targets: Vec::new(),
+        signals: None,
     }
 }
 

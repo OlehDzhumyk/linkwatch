@@ -56,6 +56,12 @@ is never counted as a kept line.
   event line of the run written before (by `seq`), so old and new sessions give the same gap.
   No version step. Known limit: the web event timeline reads the raw events and shows the stored
   `gap_s`.
+- `meta.signals` and the event `signals` (`SignalSet`, `crates/lw-model/src/signals.rs`, ADR 0024): the
+  signals that the platform gives. No field: the full Linux set. Ask only
+  `SessionMeta::missing_signal` and `SignalSet::why_missing`: a signal in neither list, or in both,
+  is missing. A reader drops a signal name that it does not know; an unknown platform or reason
+  reads as `other`. The stored names never change. No version writes them yet, and no analysis reads
+  them: `v` stays 1 and `readable(2)` is false until the last build item (task 0632).
 - Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their
   own version `DAILY_SCHEMA_VERSION` (`crates/lw-model/src/daily_summary.rs`, `daily_readable`).
   A newer file is skipped and counted (`session::daily::read_all`), and never built again. Only

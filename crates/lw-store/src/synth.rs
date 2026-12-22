@@ -34,6 +34,7 @@ pub fn meta(session: &str, started: DateTime<Utc>) -> SessionMeta {
         clock_synced: None,
         network: None,
         targets: Vec::new(),
+        signals: None,
     }
 }
 

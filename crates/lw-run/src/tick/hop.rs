@@ -197,6 +197,7 @@ mod tests {
             clock_synced: None,
             network: None,
             targets: Vec::new(),
+            signals: None,
         };
         let live = crate::live::Live::new();
         let (store, _) = crate::store::open(dir, meta, &cfg.storage, live.clone(), Arc::new(|| false)).await.unwrap();

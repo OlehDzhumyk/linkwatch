@@ -474,3 +474,11 @@ event.manager.role
 event.manager.source
 event.manager.state
 event.manager.why
+event.signals
+event.signals.given
+event.signals.missing{}
+event.signals.platform
+meta.signals
+meta.signals.given
+meta.signals.missing{}
+meta.signals.platform

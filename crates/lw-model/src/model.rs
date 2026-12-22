@@ -363,6 +363,8 @@ pub enum EventKind {
     Mark(Mark),
     Manager(crate::ManagerEvent),       // task 0426
     PublicAddr(crate::PublicAddrEvent), // task 0225
+    /// The signals that the platform gives from this time on (ADR 0024). No event: `SessionMeta::signals`.
+    Signals(crate::SignalSet),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,
@@ -434,36 +436,6 @@ pub struct Envelope {
     pub rec: Record,
 }
 
-/// Session metadata written once to meta.json of a session directory.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionMeta {
-    pub v: u32,
-    pub session: String,
-    pub started: chrono::DateTime<chrono::Utc>,
-    pub host: String,
-    pub version: String,
-    /// Observation point id from the site file, e.g. "B1/F2/R3". Optional.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub point: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    /// Free-text note about the measurement (window open, furniture moved). Optional.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    pub config: serde_json::Value,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tz_offset_s: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub clock_synced: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub network: Option<NetworkFingerprint>,
-    /// The network of each path at session start (task 0442). Sessions before it have none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub targets: Vec<PathTarget>,
-}
-
 mod event;
 mod host_alert;
 mod observer_samples;
@@ -481,7 +453,9 @@ pub use wifi::{ChannelLoad, ScanBss, ScanReport, SurveyEntry, WifiStation};
 mod lease;
 mod rtnl_event;
 mod run_counters;
+mod session_meta;
 pub use lease::{DhcpLeaseEvent, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};
+pub use session_meta::SessionMeta;
 mod sentinels;
 mod target;
 pub use sentinels::{PcieErrors, PowerSupply, RfkillRadio, UeventAction, UeventEvent, UeventSubsystem};
