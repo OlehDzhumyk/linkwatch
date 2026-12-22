@@ -60,6 +60,9 @@ const STYLE_CSS: &str = include_str!("../../../src/web/ui/style.css");
 /// `/js/<name>`; index.html loads `main.js`, which imports the others by relative path.
 /// Only names in this table are served (no file system access, no path traversal).
 const UI_MODULES: &[(&str, &str)] = &[
+    ("access.js", include_str!("../../../src/web/ui/dist/access.js")), // task 0569
+    ("access_keys.js", include_str!("../../../src/web/ui/dist/access_keys.js")),
+    ("access_text.js", include_str!("../../../src/web/ui/dist/access_text.js")),
     ("audit.js", include_str!("../../../src/web/ui/dist/audit.js")),
     ("cards.js", include_str!("../../../src/web/ui/dist/cards.js")),
     ("chart_draw.js", include_str!("../../../src/web/ui/dist/chart_draw.js")),

@@ -919,3 +919,29 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 .problem-next { font-weight: 600; margin: var(--s2) 0; }
 .problem-steps { margin: 0 0 var(--s2); padding-left: 1.25rem; }
 #problem-pick { margin-bottom: var(--s2); }
+
+/* Access page (task 0569). A device name of any length wraps: no horizontal scroll at 360 px. */
+.acc { max-width: 720px; width: 100%; margin-inline: auto; }
+.acc-card, .acc-form, .acc-host { display: grid; gap: var(--s3); }
+.acc-card > p, .acc-form > p, .acc-host > p, .acc-p, .acc > p { margin: 0; overflow-wrap: anywhere; max-width: 68ch; }
+.acc-form label > span { display: block; }
+.acc-code { width: 10em; max-width: 100%; min-height: 44px; font: 600 20px var(--mono); letter-spacing: 0.12em; }
+.acc-kind { border: 0; margin: 0; padding: 0; min-width: 0; }
+.acc-kind legend { padding: 0; font-weight: 600; }
+.acc-opt { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) 0; cursor: pointer; }
+.acc-opt input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+.acc-opt .muted { display: block; }
+.acc-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.acc .ctrl, #acc-all-dialog .ctrl { min-height: 44px; padding-inline: var(--s4); justify-content: center; }
+.acc-out { color: var(--bad); }
+.acc-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.acc-list:empty { display: none; }
+.acc-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s1) var(--s3); align-items: center; padding: var(--s2) 0; border-top: 1px solid var(--border); }
+.acc-list li:first-child { border-top: 0; }
+.acc-who { min-width: 0; overflow-wrap: anywhere; }
+.acc-who strong, .acc-who .muted { display: block; }
+.acc-menu { min-height: 40px; padding: var(--s2) 0; font-weight: 600; }
+@media (max-width: 599px) {
+  .acc-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .acc-list li > button { grid-column: 1 / -1; justify-self: start; }
+}

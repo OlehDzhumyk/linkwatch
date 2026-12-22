@@ -4,7 +4,8 @@ export const STALE_AFTER_MS = 60_000;
 /** Value of the session selector for the running session. */
 export const LIVE = "__live__";
 export const THEMES = ["auto", "dark", "light"];
-export const TABS = ["now", "sessions", "map", "diag"];
+/** The views. "access" has no button in the tab bar: the menu opens it (task 0569). */
+export const TABS = ["now", "sessions", "map", "diag", "access"];
 export const EVENT_FILTERS = ["important", "outages", "wifi", "observer", "security", "all"];
 export const SCAN_FILTERS = ["all", "ours", "interfering", "2.4", "5"];
 /** Whether `v` is one of `list` (for values read from data-* attributes and storage). */
@@ -22,6 +23,7 @@ export const ADJ_FLOORS = ["off", "below", "above"];
  * "focus-point": CustomEvent<string> jumps to a point on the floor plan.
  * "session-selected": user switched between Live and a historical session.
  * "brush-change": timeline brush zoom range changed (filter incidents list).
+ * "control-change": state.control was read from /api/control.
  * "status-wanted": the start check card asks main.ts for a new status.
  */
 export const bus = new EventTarget();

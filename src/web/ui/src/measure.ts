@@ -275,6 +275,7 @@ export async function loadControl(): Promise<void> {
   if (!r) return;
   state.control = r;
   renderMeasure();
+  bus.dispatchEvent(new Event("control-change"));
 }
 
 export async function loadPlan(): Promise<void> {

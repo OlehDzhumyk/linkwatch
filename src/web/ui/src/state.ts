@@ -27,7 +27,8 @@ export const LIVE = "__live__";
 export const THEMES = ["auto", "dark", "light"] as const;
 export type Theme = (typeof THEMES)[number];
 
-export const TABS = ["now", "sessions", "map", "diag"] as const;
+/** The views. "access" has no button in the tab bar: the menu opens it (task 0569). */
+export const TABS = ["now", "sessions", "map", "diag", "access"] as const;
 export type Tab = (typeof TABS)[number];
 
 export const EVENT_FILTERS = ["important", "outages", "wifi", "observer", "security", "all"] as const;
@@ -113,6 +114,7 @@ export type AdjFloor = (typeof ADJ_FLOORS)[number];
  * "focus-point": CustomEvent<string> jumps to a point on the floor plan.
  * "session-selected": user switched between Live and a historical session.
  * "brush-change": timeline brush zoom range changed (filter incidents list).
+ * "control-change": state.control was read from /api/control.
  * "status-wanted": the start check card asks main.ts for a new status.
  */
 export const bus = new EventTarget();
