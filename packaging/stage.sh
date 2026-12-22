@@ -15,6 +15,8 @@ install -D -m 0644 "$stage/linkwatch.service" "$stage/usr/lib/systemd/system/lin
 rm "$stage/linkwatch.service"
 install -D -m 0644 "$root/deploy/90-linkwatch.conf" "$stage/etc/sysctl.d/90-linkwatch.conf"
 install -D -m 0640 "$root/packaging/linkwatch.toml" "$stage/etc/linkwatch/linkwatch.toml"
+# The app menu entry (task 0574). It only opens the URL of the default port: no rights, no secret.
+install -D -m 0644 "$root/packaging/linkwatch.desktop" "$stage/usr/share/applications/linkwatch.desktop"
 install -D -m 0644 "$root/README.md" "$stage/usr/share/doc/linkwatch/README.md"
 install -D -m 0644 "$root/LICENSE.md" "$stage/usr/share/doc/linkwatch/LICENSE.md"
 install -D -m 0644 "$root/docs/FEATURES.md" "$stage/usr/share/doc/linkwatch/FEATURES.md"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=linkwatch
+Comment=Shows where the home connection breaks
+Comment[uk]=Показує, де обривається домашній інтернет
+Icon=utilities-system-monitor
+TryExec=xdg-open
+Exec=xdg-open http://127.0.0.1:8080/
+Terminal=false
+Categories=Network;Monitor;
