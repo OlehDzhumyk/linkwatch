@@ -1,6 +1,6 @@
 //! The nl80211 `scan` multicast listener (task 0220, H6): every scan start and end on the host,
 //! also a scan by NetworkManager or wpa_supplicant. A scan event does not name the process that
-//! asked; a start near the time of our own trigger is ours ([`limits::OWN_TRIGGER_WINDOW`]),
+//! asked; the first start near the time of our own trigger is ours ([`limits::OWN_TRIGGER_WINDOW`]),
 //! any other start is external. Firmware-offloaded background scans send no event: not seen.
 
 use super::*;
@@ -97,7 +97,7 @@ struct ClosedScan {
 }
 
 /// Open scans per interface index, the ended scans per index ([`limits::CLOSED_KEEP`]), and the
-/// time of our own trigger per index.
+/// time of our own trigger per index that has no start event yet.
 #[derive(Debug, Default)]
 pub struct ScanTracker {
     own: HashMap<u32, Duration>,
@@ -116,7 +116,7 @@ impl ScanTracker {
     pub fn on_event(&mut self, ev: ScanEvent, at: Duration) {
         match ev.edge {
             ScanEdge::Start => {
-                let external = !self.is_ours(ev.ifindex, at) || self.open_at(ev.ifindex, at).is_some_and(|o| o.external);
+                let external = !self.take_own(ev.ifindex, at) || self.open_at(ev.ifindex, at).is_some_and(|o| o.external);
                 self.open.insert(ev.ifindex, OpenScan { since: at, external });
             }
             ScanEdge::End => {
@@ -158,9 +158,13 @@ impl ScanTracker {
     }
 
     /// A start at `at` is ours when our trigger on the same index is within the window, before or
-    /// after it (the two threads do not order their clocks).
-    fn is_ours(&self, ifindex: u32, at: Duration) -> bool {
+    /// after it (the two threads do not order their clocks). One trigger makes one start ours: the
+    /// next start in the window is of another program.
+    fn take_own(&mut self, ifindex: u32, at: Duration) -> bool {
         let ours = self.own.get(&ifindex).is_some_and(|t| at.abs_diff(*t) <= limits::OWN_TRIGGER_WINDOW);
+        if ours {
+            self.own.remove(&ifindex);
+        }
         ours
     }
 }

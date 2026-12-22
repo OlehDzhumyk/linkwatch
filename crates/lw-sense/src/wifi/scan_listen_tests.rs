@@ -82,6 +82,20 @@ fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
             &[Do(0, Kernel(RESULTS, 3)), Expect(10, 3, None), Do(20, Own(3)), Do(30, Kernel(START, 3)), Expect(40, 3, Some(false))],
         ),
         (
+            "our scan, then a scan of another program within 2 s of our trigger: external",
+            &[
+                Do(0, Own(3)),
+                Do(50, Kernel(START, 3)),
+                Do(900, Kernel(RESULTS, 3)),
+                Do(1500, Kernel(START, 3)),
+                Expect(1600, 3, Some(true)),
+            ],
+        ),
+        (
+            "a second start in our scan within 2 s of our trigger: external",
+            &[Do(0, Own(3)), Do(50, Kernel(START, 3)), Do(400, Kernel(START, 3)), Expect(500, 3, Some(true))],
+        ),
+        (
             "our triggers on two interfaces: each has its own start",
             &[
                 Do(0, Own(3)),

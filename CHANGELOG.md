@@ -18,6 +18,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Fixed
 
+- **A scan of another program within 2 s of our own scan is external (task 0539):** one trigger of ours now makes one scan start ours, not every start in the 2 s.
 - **Two Wi-Fi scans that end in one second both count (task 0539):** the listener kept only the last ended scan of an interface, so a scan of another program in the same second as ours was not marked (`scan_external`).
 - **Network manager events follow a renamed interface, and a source that refuses or does not answer cannot hold the reader (task 0539):** the name of a device was kept until the source started again, so a renamed or later added interface kept its old name (or none). A kept name is now used only while the kernel has the same interface with this name. The bus call for a name is not made for a source that the bus policy refuses, for a source at its rate bound, and after 5 failed calls in a row until the next 10-minute window or a restart of the source; such an event counts in the `gap` line.
 - **The STUN request for the public address ends at its deadline also in a flood (task 0539):** datagrams that were not the answer and came without end could hold the request for longer than its 1 s. The loop now checks the deadline before each read.
