@@ -251,7 +251,7 @@ impl Switches {
     }
 
     /// Marked at each change of the switch with an undo.
-    pub(super) fn changes(&self) -> watch::Receiver<()> {
+    pub(crate) fn changes(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
     }
 }
