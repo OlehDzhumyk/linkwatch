@@ -40,7 +40,8 @@ pub(super) struct Tallies {
 ///
 /// Only the cable of a clean observer makes an outage Wi-Fi-only: the view has no polluted one. That
 /// cable is the proof, so another point that was partly up changes nothing, except a Wi-Fi one: for
-/// it the radio worked. An outage beside any partly-up point is never shared (review 0613 r1 f1).
+/// it the radio worked. An outage beside any partly-up point is never shared (review 0613 r1 f1). The
+/// text of a local or band outage names such points, and does not say that only the others failed.
 pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Tallies) -> (CorrelatedKind, String) {
     let aff_bands: BTreeSet<String> = c.items.iter().filter_map(|(_, ep)| ep.band.clone()).collect();
     let unaff_other_band = !aff_bands.is_empty() && c.unaffected.iter().any(|&i| c.session_bands[i].iter().any(|b| !aff_bands.contains(b)));
@@ -65,8 +66,8 @@ pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Talli
         && let Some(&only) = c.affected.iter().next()
     {
         *t.local.entry(only).or_default() += 1;
-        let detail = format!("only {} failed while {} other observer(s) stayed online (local Wi-Fi)", label(only), c.unaffected.len());
-        return (CorrelatedKind::LocalOnly, detail);
+        let who = format!("{} failed while {} other observer(s) stayed online (local Wi-Fi)", label(only), c.unaffected.len());
+        return (CorrelatedKind::LocalOnly, only_these(&who, c.partly_up));
     }
     if !radio_carried
         && aff_bands.len() == 1
@@ -74,7 +75,17 @@ pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Talli
         && let Some(b) = aff_bands.into_iter().next()
     {
         *t.band.entry(b.clone()).or_default() += 1;
-        return (CorrelatedKind::BandSpecific, format!("only {b} observers failed while other band(s) stayed online"));
+        let who = format!("{b} observers failed while other band(s) stayed online");
+        return (CorrelatedKind::BandSpecific, only_these(&who, c.partly_up));
     }
     (CorrelatedKind::PartialOverlap, format!("{failed} of {active} active observers failed"))
+}
+
+/// "only `who`", or `who` with the number of the points that were up for a part: these can have failed
+/// in the rest of the time (review 0613 r2 f4).
+fn only_these(who: &str, partly_up: usize) -> String {
+    if partly_up == 0 {
+        return format!("only {who}");
+    }
+    format!("{who}; {partly_up} other observer(s) proven up only for a part of that time")
 }
