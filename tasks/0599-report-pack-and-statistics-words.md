@@ -43,6 +43,8 @@ Not owned: `crates/lw-core/src/analyze/ingest.rs`, and `facts.rs` and `i18n.rs` 
 - [ ] `crates/lw-run/src/host_push/locale.rs` reads the catalogue with `lw_core::locale`, not with its own parser (0295 report; the same box is in task 0529: tick both).
 - [ ] The ticket text keeps its evidence and at least one incident row with 5 points: shorten `sb_gateway_silent_points`, and give one merged line each to `sb_one_path` and `sb_isp_hop_unknown` (`crates/lw-support-report/src/findings.rs:134`). The test uses real bundle keys (`outage-<date>T<time>Z`) and names of 11 characters or more, in EN and UK (0295 r2 R2-1).
 - [ ] The Ukrainian words for a silent router are true for 0 answers too (`src/web/ui/src/locale_uk.ts:460`, `:1123`): "роутер не відповів на достатню кількість запитів" (0295 r2 R2-2).
+- [ ] The method line of a pack with different tick times does not claim the smallest tick for all sessions: "every 1.0 s or slower" (`crates/lw-support-report/src/i18n.rs:138`; the file has 498 of 500 lines, so split it first) (0548 r1 f3).
+- [ ] `docs/SUPPORT-REPORT-DESIGN.md:43-45` names the unknown clock state at `medium` (0548 r1 f4).
 
 ## How to check
 
