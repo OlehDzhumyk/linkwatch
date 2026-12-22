@@ -387,6 +387,18 @@ fn a_version_1_file_is_not_rewritten_before_the_clock_is_synced() {
     assert!(std::fs::read_to_string(&path).unwrap().contains("\nversion = 2\n"));
 }
 
+/// Which file is at `path`: an atomic write puts another one there.
+#[cfg(unix)]
+fn file_id(path: &std::path::Path) -> u64 {
+    std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).unwrap())
+}
+
+/// Another system: no inode; the change time shows the write.
+#[cfg(not(unix))]
+fn file_id(path: &std::path::Path) -> std::time::SystemTime {
+    std::fs::metadata(path).unwrap().modified().unwrap()
+}
+
 /// The day of the last use is written once per day, and never from an unsynced clock.
 #[test]
 fn the_day_of_the_last_use_is_written_once() {
@@ -399,11 +411,10 @@ fn the_day_of_the_last_use_is_written_once() {
     assert_eq!(day(), None);
     keys.used(TOK, &hash, &clock_at("2026-12-21T10:00:00Z", true));
     assert_eq!(day().as_deref(), Some("2026-12-21"));
-    let id = |p: &std::path::Path| std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(p).unwrap());
     let path = guests::path(dir.path());
-    let first = id(&path);
+    let first = file_id(&path);
     keys.used(TOK, &hash, &clock_at("2026-12-21T23:00:00Z", true));
-    assert_eq!(id(&path), first, "a second write on one day");
+    assert_eq!(file_id(&path), first, "a second write on one day");
     keys.used(TOK, &hash, &clock_at("2026-12-22T00:00:01Z", true));
     assert_eq!(day().as_deref(), Some("2026-12-22"));
 }

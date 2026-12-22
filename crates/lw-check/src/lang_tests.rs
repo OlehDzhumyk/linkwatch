@@ -22,7 +22,8 @@ fn write(root: &Path, rel: &str, value: &str) {
 }
 
 /// A host with a USB tethering link that auto mode skips (usb0) and a strict `rp_filter` on wlo1,
-/// which shares a subnet with another path.
+/// which shares a subnet with another path. The driver of usb0 is a symlink: without Unix the host has
+/// no tethering line, and only the asserts about that line are Unix code.
 fn host_lines() -> Vec<Line> {
     let tree = Tree(std::env::temp_dir().join(format!("lw-lang-{}", uuid::Uuid::new_v4())));
     let net = tree.0.join("sys/class/net");
@@ -30,6 +31,7 @@ fn host_lines() -> Vec<Line> {
     std::fs::create_dir_all(&dev).unwrap();
     write(&net, "usb0/type", "1\n");
     write(&net, "usb0/address", "da:4f:1e:00:00:02\n");
+    #[cfg(unix)]
     std::os::unix::fs::symlink("../../../bus/usb/drivers/rndis_host", dev.join("driver")).unwrap();
     std::fs::create_dir_all(net.join("wlo1")).unwrap();
     write(&tree.0, "proc/sys/net/ipv4/conf/all/rp_filter", "1");
@@ -53,9 +55,12 @@ fn check_in_ukrainian_prints_the_tethering_line_and_no_english_item_text() {
     let lines = host_lines();
     let uk: Vec<Item> = lines.iter().map(|l| l.localized(Lang::Uk)).collect();
     let out = render(&uk, Lang::Uk);
-    let tether = "info  USB-модем usb0         роздавання інтернету через USB (rndis_host), не вимірюється\n";
-    let fix = "виправлення: щоб вимірювати його, додайте до конфігурації [[interfaces]] name = \"usb0\"\n";
-    assert!(out.contains(tether) && out.contains(fix), "{out}");
+    #[cfg(unix)]
+    {
+        let tether = "info  USB-модем usb0         роздавання інтернету через USB (rndis_host), не вимірюється\n";
+        let fix = "виправлення: щоб вимірювати його, додайте до конфігурації [[interfaces]] name = \"usb0\"\n";
+        assert!(out.contains(tether) && out.contains(fix), "{out}");
+    }
     assert!(out.contains("FAIL  rp_filter wlo1         діє 1 (all=1, wlo1=0)\n"), "{out}");
     // Every English text that has other Ukrainian words is gone; no English word is left.
     for (en, uk) in lines.iter().map(|l| (l.localized(Lang::En), l.localized(Lang::Uk))) {
@@ -77,6 +82,7 @@ fn check_in_ukrainian_prints_the_tethering_line_and_no_english_item_text() {
 fn the_default_output_is_the_english_of_before() {
     let lines = host_lines();
     let printed = |line: &Line| render(&[line.localized(Lang::default())], Lang::default());
+    #[cfg(unix)]
     assert_eq!(
         printed(named(&lines, "tethering usb0")),
         format!(

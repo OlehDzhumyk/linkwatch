@@ -96,6 +96,8 @@ fn another_session_dir_has_its_own_event() {
 
 /// Review f4: an events file replaced by another file of the same size and the same change time
 /// (a restore with `cp -p` or `rsync -t`): the event of the new file shows (another inode).
+/// Unix: without an inode the key cannot tell the two files apart.
+#[cfg(unix)]
 #[test]
 fn a_replaced_file_of_the_same_size_and_time_shows_its_event() {
     use std::os::unix::fs::MetadataExt;

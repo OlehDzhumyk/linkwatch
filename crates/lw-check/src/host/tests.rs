@@ -207,6 +207,7 @@ fn usb_autosuspend_warns() {
 /// Review 0473 f2: with no monitored interface, a dock (a vendor MAC) gets no tethering line and a
 /// phone gadget on the same driver (a locally administered MAC) gets one. The line comes only from
 /// the rule, not from the monitored list.
+#[cfg(unix)]
 #[test]
 fn a_dock_is_no_tethering_line_and_a_phone_on_the_same_driver_is() {
     let r = tree();
