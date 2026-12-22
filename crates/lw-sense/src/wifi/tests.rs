@@ -46,8 +46,9 @@ fn channel_load_deltas() {
 #[test]
 fn a_missing_rx_or_tx_counter_is_an_unknown_share() {
     type Counters = (Option<u64>, Option<u64>);
+    type Row = (&'static str, Counters, Counters, (Option<f64>, Option<f64>));
     // (case, RX and TX of the first survey, of the second, RX and TX share)
-    let rows: [(&str, Counters, Counters, (Option<f64>, Option<f64>)); 5] = [
+    let rows: [Row; 5] = [
         ("both, unchanged: a measured zero", (Some(5), Some(7)), (Some(5), Some(7)), (Some(0.0), Some(0.0))),
         ("no RX", (None, Some(0)), (None, Some(100)), (None, Some(10.0))),
         ("no TX", (Some(0), None), (Some(200), None), (Some(20.0), None)),

@@ -66,18 +66,21 @@ fn an_unknown_clock_is_not_an_unsynchronised_clock() {
     const SYNCED: &str = "NTP-synchronised UTC";
     const UNKNOWN: &str = "NTP state unknown on at least one host";
     const UNSYNCED: &str = "NTP unsynchronised on at least one host";
-    let (yes, no, unread) = (Some(true), Some(false), None);
-    // (case, clock of each session, note `o_ntp` in the last one, method line, warning)
-    let rows: [(&str, &[Option<bool>], bool, &str, Option<&str>); 9] = [
-        ("known true", &[yes], false, SYNCED, None),
-        ("known false", &[no], false, UNSYNCED, Some("warn_ntp_unsynced")),
-        ("unknown", &[unread], false, UNKNOWN, Some("warn_ntp_unknown")),
-        ("a note of a bad part", &[yes], true, UNSYNCED, Some("warn_ntp_unsynced")),
-        ("true and true", &[yes, yes], false, SYNCED, None),
-        ("true and unknown", &[yes, unread], false, UNKNOWN, Some("warn_ntp_unknown")),
-        ("unknown and true", &[unread, yes], false, UNKNOWN, Some("warn_ntp_unknown")),
-        ("false and unknown", &[no, unread], false, UNSYNCED, Some("warn_ntp_unsynced")),
-        ("unknown and false", &[unread, no], false, UNSYNCED, Some("warn_ntp_unsynced")),
+    const YES: Option<bool> = Some(true);
+    const NO: Option<bool> = Some(false);
+    const UNREAD: Option<bool> = None;
+    /// Case, clock of each session, note `o_ntp` in the last one, method line, warning.
+    type Row = (&'static str, &'static [Option<bool>], bool, &'static str, Option<&'static str>);
+    let rows: [Row; 9] = [
+        ("known true", &[YES], false, SYNCED, None),
+        ("known false", &[NO], false, UNSYNCED, Some("warn_ntp_unsynced")),
+        ("unknown", &[UNREAD], false, UNKNOWN, Some("warn_ntp_unknown")),
+        ("a note of a bad part", &[YES], true, UNSYNCED, Some("warn_ntp_unsynced")),
+        ("true and true", &[YES, YES], false, SYNCED, None),
+        ("true and unknown", &[YES, UNREAD], false, UNKNOWN, Some("warn_ntp_unknown")),
+        ("unknown and true", &[UNREAD, YES], false, UNKNOWN, Some("warn_ntp_unknown")),
+        ("false and unknown", &[NO, UNREAD], false, UNSYNCED, Some("warn_ntp_unsynced")),
+        ("unknown and false", &[UNREAD, NO], false, UNSYNCED, Some("warn_ntp_unsynced")),
     ];
     for (case, clocks, noted, method, warning) in rows {
         let mut sessions: Vec<_> = clocks.iter().map(|c| SessionResult { clock_synced: *c, ..cable_session(1.0) }).collect();
