@@ -95,7 +95,8 @@ fn the_order_of_the_values_and_reads_between_them_change_nothing() {
             quantile([&mut live], 0.5);
         }
     }
-    (once.settle(), live.settle());
+    once.settle();
+    live.settle();
     assert!(once.dropped_bits > 0);
     assert_eq!((once.dropped_bits, &once.counts, once.len()), (live.dropped_bits, &live.counts, live.len()));
 }
