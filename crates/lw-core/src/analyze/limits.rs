@@ -199,6 +199,7 @@ pub const COVERAGE_NOTE_MIN_S: u64 = 60;
 /// it is shorter than this (s) (task 0599, from 0412 r2 f2). Reason: a clean observer that sees the
 /// same outage starts and ends a few ticks apart, which leaves edges such as 2395 to 2398 s; a
 /// reader would count them as outages. Engineering estimate: some ticks of the slowest profile (5 s).
+/// An outage that does not reach the clean failure is a row at any length.
 pub(crate) const SHORT_PART_S: i64 = 10;
 
 #[cfg(test)]

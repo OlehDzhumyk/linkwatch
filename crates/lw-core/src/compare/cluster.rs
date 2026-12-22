@@ -19,11 +19,12 @@ impl<'a> Cluster<'a> {
         self.items.iter().map(|(i, _)| *i).collect()
     }
 
-    /// Whether this part of `whole` is only the edge that a clean failure left of it: a clean cluster
-    /// cut it, and it is shorter than [`limits::SHORT_PART_S`].
-    fn is_edge_of(&self, whole: &Cluster<'_>) -> bool {
-        let is_cut = (self.start, self.end) != (whole.start, whole.end);
-        is_cut && self.end - self.start < Duration::seconds(limits::SHORT_PART_S)
+    /// Whether this part is only the edge that a clean failure left: it is shorter than
+    /// [`limits::SHORT_PART_S`], and each episode in it goes on where a clean cluster cut the part off.
+    /// An episode that starts and ends inside the part is an outage of its own.
+    fn is_edge(&self) -> bool {
+        let goes_on = |ep: &Episode| ep.start < self.start || self.end < ep.end;
+        self.end - self.start < Duration::seconds(limits::SHORT_PART_S) && self.items.iter().all(|(_, ep)| goes_on(ep))
     }
 
     /// The parts of the cluster outside every cluster of `others` (each widened by `tol`), each with
@@ -72,7 +73,7 @@ fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usiz
 /// observer saw: its episodes are clustered apart, it is not listed, and it is not counted as active.
 /// So the kind and the detail are the ones without it. The parts of a cluster that only polluted
 /// observers saw, outside the clusters of clean observers, are `not_confirmed` and in no tally; a
-/// short edge beside a clean failure is no row ([`Cluster::is_edge_of`]).
+/// short edge beside a clean failure is no row ([`Cluster::is_edge`]).
 pub(super) fn correlate(
     sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
@@ -102,7 +103,7 @@ pub(super) fn correlate(
     // `not_confirmed` claims nothing, so a polluted second point is enough to list it.
     // Only the parts outside every clean cluster: a clean point failed in the rest (task 0412 r1 f2).
     let polluted = clusters(sessions, tol, |i| !trust.is_clean(i));
-    let parts = polluted.iter().flat_map(|c| c.outside(&confirmed, tol).into_iter().filter(|p| !p.is_edge_of(c)));
+    let parts = polluted.iter().flat_map(|c| c.outside(&confirmed, tol)).filter(|part| !part.is_edge());
     for c in parts {
         let (aff, present) = (c.sessions(), present(&c, &c.sessions()));
         if present.len() < 2 {

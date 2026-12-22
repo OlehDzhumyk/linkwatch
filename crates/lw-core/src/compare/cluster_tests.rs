@@ -94,3 +94,36 @@ fn a_short_edge_of_a_polluted_outage_beside_a_clean_failure_is_no_row() {
         assert_eq!(rep.correlated.len() - rows.len(), clean.len(), "{case}");
     }
 }
+
+/// Case, outages of `p1`, outages of `p2`, failure of `a`, the row (from, to, points), the count of `p1`.
+type OwnCase = (&'static str, &'static [(i64, i64)], &'static [(i64, i64)], (i64, i64), Option<(i64, i64, &'static [&'static str])>, u32);
+
+/// Review 0599 r2 g4: a short outage that ended before the clean failure is no edge of the next one,
+/// also when the tolerance joins the two.
+#[test]
+fn a_short_outage_of_its_own_beside_a_clean_failure_stays_a_row() {
+    let cases: [OwnCase; 6] = [
+        ("two polluted points", &[(2391, 2396)], &[(2397, 2425)], (2400, 2425), Some((2391, 2398, &["p1", "p2"])), 1),
+        ("one polluted point", &[(2390, 2395), (2396, 2425)], &[], (2400, 2425), Some((2390, 2398, &["p1"])), 1),
+        ("after the clean failure", &[(2400, 2428), (2430, 2434)], &[], (2400, 2425), Some((2427, 2434, &["p1"])), 1),
+        ("up to the tolerance", &[(2391, 2398), (2399, 2425)], &[], (2400, 2425), Some((2391, 2398, &["p1"])), 1),
+        // Both outages go on into the clean failure: only edges are left.
+        ("two edges", &[(2391, 2425)], &[(2393, 2425)], (2400, 2425), None, 0),
+        ("the first outage reaches the clean failure", &[(2391, 2399)], &[(2400, 2425)], (2400, 2425), None, 0),
+    ];
+    for (case, p1, p2, clean, want, count) in cases {
+        let points = vec![
+            point("a", TrustLevel::Clean, &[clean]),
+            point("c", TrustLevel::Clean, &[]),
+            point("p1", TrustLevel::Polluted, p1),
+            point("p2", TrustLevel::Polluted, p2),
+        ];
+        let rep = compare(points, &CompareOpts::default());
+        let rows: Vec<_> = rep.correlated.iter().filter(|c| c.kind == CorrelatedKind::NotConfirmed).collect();
+        let got: Vec<_> = rows.iter().map(|r| (r.start, r.end, r.affected.clone())).collect();
+        let want: Vec<_> = want.iter().map(|(from, to, who)| (t(*from), t(*to), names(who))).collect();
+        assert_eq!(got, want, "{case}");
+        let note = rep.findings_msg.iter().find(|m| m.code == "cf_polluted" && m.args["label"] == "p1").expect(case);
+        assert_eq!(note.args["n"], count.to_string(), "{case}: the count of p1");
+    }
+}
