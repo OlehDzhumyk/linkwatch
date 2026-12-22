@@ -162,7 +162,7 @@ class FakeElement extends FakeNode {
   matches() {
     return false;
   }
-  focus() {}
+  focus() { document.activeElement = this; }
   scrollIntoView() {}
   showModal() { this.open = true; }
   close() { this.open = false; }
@@ -246,6 +246,9 @@ export function installFakeDom(indexHtml) {
   const document = {
     documentElement: root,
     activeElement: null,
+    hidden: false,
+    listeners: {},
+    addEventListener: FakeElement.prototype.addEventListener,
     getElementById: (id) => ids.get(id) ?? null,
     createElement: make,
     createElementNS: (_ns, tag) => make(tag),

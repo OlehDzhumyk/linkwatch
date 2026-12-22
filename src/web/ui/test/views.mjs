@@ -25,6 +25,7 @@ import { checkEvidenceLoad } from "./evidence_load.mjs";
 import { checkStatsBound } from "./stats_bound.mjs";
 import { checkStatsBoot } from "./stats_boot.mjs";
 import { runPlaybookTests } from "./playbooks.mjs";
+import { runAccessTests } from "./access.mjs"; // task 0569
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -574,6 +575,7 @@ export async function runViewTests(root, fail) {
   }
   await runFirstRunTests({ ui, liveStatus, emptyReport }, fail);
   ui.state.selectedSession = "__live__";
+  await runAccessTests(ui, fail);
   await runSignInTests(ui, fail);
   return ui;
 }
