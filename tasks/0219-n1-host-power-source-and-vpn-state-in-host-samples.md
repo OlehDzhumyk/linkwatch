@@ -1,7 +1,7 @@
 ---
 id: 0219
 title: N1: host power source, power profile and VPN state in host samples (H12, M7)
-status: doing
+status: done
 priority: p2
 size: m
 depends: 
@@ -71,10 +71,10 @@ H12 (power cable out) and M7 (VPN) are not built. M7 is "not implemented: no VPN
 
 - [x] `HostSample` has the four new optional fields; old sessions load unchanged; golden files do not change.
 - [x] Host alerts fire on a change only; a parser table covers the sysfs cases above.
-- [ ] Suspect `PowerChange` with a named limit and reason in `attribution/limits.rs`; table rows for scenarios 1-2 pass; scenario 1 fails on master.
-- [ ] Session blind M7 from `vpn_default_route`; rows for scenarios 4-5; INCIDENT-ATTRIBUTION §10 M7 marked implemented.
+- Moved to 0600: Suspect `PowerChange` with a named limit and reason in `attribution/limits.rs`; table rows for scenarios 1-2 pass; scenario 1 fails on master.
+- Moved to 0600: Session blind M7 from `vpn_default_route`; rows for scenarios 4-5; INCIDENT-ATTRIBUTION §10 M7 marked implemented.
 - [x] One tunnel rule shared by `check` and the host sampler (no copy).
-- [ ] Every surface: evidence and trust `Msg` codes, advice item, Markdown, support pack EN and natural UK, `locale_en.ts` and `locale_uk.ts`, ts-rs bindings, `dist`; HOST-ISOLATION H12 marked done; CHANGELOG `Unreleased`.
+- Moved to 0600: Every surface: evidence and trust `Msg` codes, advice item, Markdown, support pack EN and natural UK, `locale_en.ts` and `locale_uk.ts`, ts-rs bindings, `dist`; HOST-ISOLATION H12 marked done; CHANGELOG `Unreleased`.
 
 ## How to check
 
@@ -85,7 +85,7 @@ Files you own: `crates/lw-sense/src/{power,tunnel,host,lib}.rs`, `crates/lw-chec
 
 Part a (collect) is built in `t3/task-0219-r2`. Open: part b, the analyzer wave.
 
-- Boxes 3 to 6 above: suspect `PowerChange`, blind M7, Observer Trust reasons, every surface (evidence and trust `Msg` codes, advice, Markdown, support pack, locale files, `dist`).
-- Surfaces of the four new alert names: `host_alert_uk` in `crates/lw-support-report/src/i18n/catalog.rs` has no Ukrainian text for them (it returns None). The generic readers of `HostAlert` (canary health reason `host_alert`, the context note `c_host`, marks, bundle) now also see them.
+- (Part b is task 0600.) Boxes 3 to 6 above: suspect `PowerChange`, blind M7, Observer Trust reasons, every surface (evidence and trust `Msg` codes, advice, Markdown, support pack, locale files, `dist`).
+- (Done: `host_alert_uk` in `crates/lw-support-report/src/i18n/catalog.rs:63-83` has the four texts.) Surfaces of the four new alert names: `host_alert_uk` in `crates/lw-support-report/src/i18n/catalog.rs` has no Ukrainian text for them (it returns None). The generic readers of `HostAlert` (canary health reason `host_alert`, the context note `c_host`, marks, bundle) now also see them.
 - `docs/INCIDENT-ATTRIBUTION.md` section 10 M7: still "not implemented".
 - Decision of part a: the alerts `vpn_up` / `vpn_down` follow `tunnel_up` (a tunnel is up); the default route is in the detail text and in `vpn_default_route`.

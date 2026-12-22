@@ -1,7 +1,7 @@
 ---
 id: 0220
 title: N2: nl80211 listener for every scan (H6) and driver reset with the same ifindex (H2)
-status: doing
+status: done
 priority: p2
 size: m
 depends: 
@@ -72,9 +72,9 @@ a firmware restart that keeps the netdev is not seen (H2).
 ## Done when
 
 - [x] An external scan sets `scan_active` and `scan_external`; our own scan sets only `scan_active`; a lost end event clears after 15 s.
-- [ ] Devcoredump for the Wi-Fi device emits `driver_reset`; the soft signals emit `driver_reset_soft` with a weak suspect and a named limit.
-- [ ] Attribution rows for scenarios 1, 2, 4, 5, 6 pass; scenarios 1 and 4 fail on master. Golden files do not change.
-- [ ] Every surface: evidence `Msg`, advice, Observer Trust reason, Markdown, support pack EN and natural UK, locales, ts-rs bindings, `dist`; HOST-ISOLATION H2 and H6 marked done; CHANGELOG.
+- Collector half done (`crates/lw-sense/src/reset_watch.rs:80-106` emits both alerts); the weak suspect moved to 0600: Devcoredump for the Wi-Fi device emits `driver_reset`; the soft signals emit `driver_reset_soft` with a weak suspect and a named limit.
+- Moved to 0600: Attribution rows for scenarios 1, 2, 4, 5, 6 pass; scenarios 1 and 4 fail on master. Golden files do not change.
+- Moved to 0600: Every surface: evidence `Msg`, advice, Observer Trust reason, Markdown, support pack EN and natural UK, locales, ts-rs bindings, `dist`; HOST-ISOLATION H2 and H6 marked done; CHANGELOG.
 
 ## How to check
 
@@ -84,15 +84,15 @@ Files you own: `crates/lw-sense/src/wifi/{scan_listen,mod}.rs`, `crates/lw-sense
 ## Follow-ups
 
 - Part a, item 2: done (brief 0220-i2): listener task `scan_events`, tick wiring, `Sample.scan_external`.
-- [ ] Part a, H6 surfaces: the evidence text "a scan by another program" (`Msg`, from
+- Moved to 0600: Part a, H6 surfaces: the evidence text "a scan by another program" (`Msg`, from
   `scan_external`), its advice (turn off `bgscan`, lock the BSSID) and the Observer Trust reason.
   Today the existing `scan` suspect explains such an outage with the text of our own scan.
-- [ ] Attribution rows for scenarios 1-3 (external scan) at the analysis layer, with the surfaces above.
-- [ ] Item 2 (review i2 r1 f2): `own_trigger` stays set when `trigger_scan` fails (ENETDOWN), so an
+- Moved to 0600: Attribution rows for scenarios 1-3 (external scan) at the analysis layer, with the surfaces above.
+- Covered by task 0593: Item 2 (review i2 r1 f2): `own_trigger` stays set when `trigger_scan` fails (ENETDOWN), so an
   external start within 2 s is marked ours. Only the label is wrong (`scan_active` is true anyway).
   Clear the mark on a trigger error.
-- [ ] Item 2 (review i2 r1 f3): `docs/HOST-ISOLATION-SCENARIOS.md` signal table row of H6 still says
+- Moved to 0600: Item 2 (review i2 r1 f3): `docs/HOST-ISOLATION-SCENARIOS.md` signal table row of H6 still says
   future; H6 text says done.
 - Part b: weak suspect `DriverResetSoft` (also: an AP disconnect in the 15 s after a soft sign
   contradicts it; a soft sign next to a `driver_reset` is the same reset), advice, surfaces.
-- [ ] Part b (r1 f2): the `rx_packets` going backwards rule fires on a 32-bit counter wrap (near 2^32, about 50 days at 1000 pps) and on a netdev re-creation (a second alert next to the `driver_reset` of `IfindexWatch`). Part b must ignore a back step near 2^32 (require a small new value, for example `b < a/2`) and skip it after an ifindex `driver_reset`. Also guard the carrier rule: no `WifiDisconnect` of any kind and no `LinkChange` down between the two polls.
+- Moved to 0598: Part b (r1 f2): the `rx_packets` going backwards rule fires on a 32-bit counter wrap (near 2^32, about 50 days at 1000 pps) and on a netdev re-creation (a second alert next to the `driver_reset` of `IfindexWatch`). Part b must ignore a back step near 2^32 (require a small new value, for example `b < a/2`) and skip it after an ifindex `driver_reset`. Also guard the carrier rule: no `WifiDisconnect` of any kind and no `LinkChange` down between the two polls.

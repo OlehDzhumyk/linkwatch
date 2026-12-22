@@ -1,7 +1,7 @@
 ---
 id: 0225
 title: N7: public address change (WAN reconnect) and CGNAT detection as line evidence, without router access
-status: doing
+status: done
 priority: p2
 size: s
 depends: 
@@ -56,10 +56,12 @@ ISP hop in 100.64.0.0/10 (`crates/lw-sense/src/probe/mod.rs`); it is not reporte
 
 ## Done when
 
-- [ ] STUN and UPnP sources give `PublicAddr` events with a salted hash and a class; no address is written anywhere (test).
-- [ ] Cause `public_addr_change` with its window as named limits; rows for scenarios 1 and 3 pass; scenario 1 fails on master.
-- [ ] `f_cgnat` and `f_double_nat` findings; golden files do not change.
-- [ ] Every surface: headline cause, Markdown, support pack EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a and §9 row 17 updated; docs/FEATURES.md lists the STUN option; CHANGELOG.
+- [x] The STUN source gives `PublicAddr` events with a salted hash and a class.
+      Evidence (0595): `crates/lw-sense/src/probe/stun.rs`, `crates/lw-run/src/public_addr_task.rs`, `crates/lw-store/src/addr_salt.rs`.
+- The UPnP half is an owner item in 0516. Text of the old box: STUN and UPnP sources give `PublicAddr` events with a salted hash and a class; no address is written anywhere (test).
+- Moved to 0600: Cause `public_addr_change` with its window as named limits; rows for scenarios 1 and 3 pass; scenario 1 fails on master.
+- Moved to 0600: `f_cgnat` and `f_double_nat` findings; golden files do not change.
+- Moved to 0600: Every surface: headline cause, Markdown, support pack EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a and §9 row 17 updated; docs/FEATURES.md lists the STUN option; CHANGELOG.
 
 ## How to check
 

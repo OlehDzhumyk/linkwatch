@@ -1,7 +1,7 @@
 ---
 id: 0536
 title: Public address (0225a) follow-ups: per-path ISP hop, guest test, probe gap, salt temp file
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -25,3 +25,7 @@ output that leaves the host).
 ## How to check
 
 Full CI on the CI host.
+
+## Dropped
+
+Merged (triage 0595, 2026-12-22): f1, f3 and f5 into 0598, f2 into 0488, f4 (a note) into 0600. All are still open on b841f044.

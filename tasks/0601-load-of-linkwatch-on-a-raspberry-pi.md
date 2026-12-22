@@ -1,0 +1,42 @@
+---
+id: 0601
+title: "Load of linkwatch on a Raspberry Pi: measure first, then fix the confirmed groups"
+status: todo
+priority: p2
+size: l
+depends: 0598
+branch:
+---
+
+## Why
+
+The audit of 2026-12-20 (perf groups) and the release architecture review found these costs by reading. All the named code
+is still on master (b841f044). No one measured the effect. A slow host makes late ticks, and a late tick is an observer fault.
+The measurement needs a real Raspberry Pi with the 256 MB unit limit.
+
+## Done when
+
+- [ ] Measurement first, no code: with a long session on the Pi, the numbers of idle, 4 open browsers, a report build and an evidence bundle are in this file: RSS peak, CPU, late ticks. Each box below then gets "fix" or "no effect, closed" with its number. RSS on the Pi also goes into `docs/ROADMAP.md` (arch review A f6).
+
+Probes never blocked by web load
+- [ ] `security_loop` does blocking netlink and file reads in async code (`crates/lw-run/src/background.rs:33-70`; two workers, `src/main.rs:252`) (f2).
+- [ ] The web API holds the read lock of the live state while it serializes (`crates/lw-web/src/api/live.rs`) (f3).
+- [ ] The live stream converts each event once per client (`crates/lw-web/src/api/live_stream.rs:33`) (f8; also f13, f15).
+
+Memory and priority
+- [ ] Two threads can build at the same time (web build and heavy queue), but ADR 0020 says one (f1).
+- [ ] The gzip level of web answers (`crates/lw-web/src/compress.rs:53`, level 6) (f10).
+
+Double and unbounded scans
+- [ ] A capped read scans a stream two times (`crates/lw-session/src/cap.rs:30-33,169,214`) (f4).
+- [ ] The evidence scans: `crates/lw-store/src/evidence/collect.rs:16,49` (f5), `crates/lw-session/src/evidence/marks/cache.rs:69-90` (f6), `crates/lw-store/src/recover.rs:169-179` (f9).
+- [ ] Repeated passes over the episodes (`iface_report.rs:235`, `episodes.rs:298-303`, `context.rs:195` in `lw-core`) (f12).
+- [ ] The daily index and the read marks have an age limit: nothing reads `daily_max_age_days` (`retention_cfg.rs:38`) (f14).
+- [ ] `path_tick` (`crates/lw-run/src/summary.rs:43-53`) copies the interface name up to four times each tick (0297).
+- [ ] Owned files: `crates/lw-run/src/background.rs`, `crates/lw-run/src/summary.rs`, `crates/lw-web/src/api/live.rs`, `crates/lw-web/src/api/live_stream.rs`, `crates/lw-web/src/compress.rs`, `crates/lw-session/src/**`, `crates/lw-store/src/evidence/collect.rs`, `crates/lw-store/src/recover.rs`, `crates/lw-core/src/analyze/**`, `docs/ROADMAP.md`, `CHANGELOG.md`, `tasks/0601-*.md`
+
+The bounded RTT lists (f7) are task 0238. A lower thread priority needs a dependency: owner item in task 0516.
+
+## How to check
+
+The numbers before and after, on the same Pi and the same session. Full CI on the CI host. No golden change.

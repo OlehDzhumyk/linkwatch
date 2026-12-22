@@ -14,10 +14,14 @@ Found by 0240. If the root feature `router-audit` does not forward to `lw-check/
 
 ## Done when
 
-- [ ] With the forward removed, CI fails (show the output).
-- [ ] CI also checks `-p linkwatch --no-default-features` without test targets.
+- [ ] owner: (CI files) With the forward removed, CI fails (show the output).
+- [ ] owner: (CI files) CI also checks `-p linkwatch --no-default-features` without test targets.
 - [ ] Owned files: scripts/ci.sh, .github/workflows/ci.yml, CHANGELOG.md
 
 ## How to check
 
 Full CI passes.
+
+## Triage (0595, 2026-12-22)
+
+Still open on b841f044: `scripts/ci.sh:237-247` and `.github/workflows/ci.yml:128` have no such check.
