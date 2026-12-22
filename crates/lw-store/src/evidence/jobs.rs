@@ -202,29 +202,38 @@ fn pending(session_dir: &Path) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::mpsc;
+
+    /// A turn takes no time; a slow host gets more.
+    const PATIENCE: Duration = Duration::from_secs(30);
 
     /// The bundles of the open session go before those of the recovery, whoever asked first. Many
     /// builders of the recovery wait, so without the order one of them comes first in some round.
     #[test]
     fn the_open_session_builds_before_the_recovery() {
         for round in 0..10 {
-            let order = Mutex::new(Vec::new());
+            let (built, order) = mpsc::channel();
             let builder = |who| {
-                let _turn = turn(who);
-                order.lock().unwrap().push(who);
+                let built = built.clone();
+                std::thread::spawn(move || {
+                    let _turn = turn(who);
+                    let _ = built.send(who);
+                });
             };
-            std::thread::scope(|s| {
-                let now = turn(Order::First);
-                let last = [(); 8].map(|()| s.spawn(|| builder(Order::Last)));
-                let first = s.spawn(|| builder(Order::First));
+            let now = turn(Order::First);
+            [Order::Last; 8].into_iter().chain([Order::First]).for_each(builder);
+            let (waits, first_waits) = mpsc::channel();
+            std::thread::spawn(move || {
                 while jobs().first == 0 {
-                    assert!(!first.is_finished(), "two builds at the same time");
                     std::thread::yield_now();
                 }
-                assert!(!last.iter().any(|t| t.is_finished()), "two builds at the same time");
-                drop(now);
+                let _ = waits.send(());
             });
-            assert_eq!(order.lock().unwrap()[0], Order::First, "round {round}");
+            first_waits.recv_timeout(PATIENCE).expect("the builder of the open session waits");
+            assert!(order.try_recv().is_err(), "two builds at the same time");
+            drop(now);
+            let order: Vec<Order> = (0..9).map(|_| order.recv_timeout(PATIENCE).unwrap()).collect();
+            assert_eq!(order[0], Order::First, "round {round}");
         }
     }
 }
