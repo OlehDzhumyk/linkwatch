@@ -42,6 +42,10 @@ All notable changes to `linkwatch` are documented in this file.
 
 - **CI for contributors is faster and checks more:** the device CI builds the tests incrementally, the longest tests start first, and the UI check no longer waits 15 s for old timers. New checks: shellcheck of every shell script, a compile check of the workspace and its tests for macOS and Windows (GitHub and the device CI; `lw-tls` and the features `cve` and `alerts` are not covered), an `.rpm` built and checked from the real binary on each push, and a limit of 5 minutes for a test that hangs. The image of the device CI has the two targets and the rpm tools, so a full run there skips no check (task 0611). Each tool archive in the image has a fixed version and a SHA-256. `scripts/ci.sh` stops when its copy of the tree is not complete; before, the checks ran on the part that was copied. Each stage prints its time. No check was removed.
 
+### Changed
+
+- **Docs: the CVE analyzer spec is revised (task 0282); no product change:** `docs/CVE-ANALYZER.md` answers the seven must findings of the second-family review, with checks against real NVD data. Unknown is the default, and "not affected" needs one of two listed proofs. An unknown CVE never gives a green card, a request holds only fixed product words (and the model of a TP-Link Archer), and the advised version is checked against every CVE. The mockup shows the unknown, offline, old data and two-products cards. The planned API change only adds fields.
+
 ### Fixed
 
 - **An update of the package keeps a disabled service disabled (task 0597):** the `.deb` and the `.rpm` enabled `linkwatch.service` at each update, so a service that you disabled started at the next boot. Now only a first install and an install after a removal enable it. The lines after an install name the true state: for a masked service they show the `unmask` command, and they say when a masked service still runs the old version.
