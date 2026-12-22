@@ -29,8 +29,9 @@ Support pack
 - [x] The note "listed n of N" has one condition: `incident_rows.rs:118` and `i18n/ask.rs:73` have two, and an ask with only line incidents (8, 5 listed) gets no note (0533 f2).
 - [x] The Ukrainian ask text says the same as the English text: a selection of the newest times (`i18n/ask.rs:161`) (0533 f3).
 - [x] One `is_degraded_signal` rule serves `crates/lw-core/src/verdict/dbm.rs:29` and `pack_rules/point.rs:40` (0533 f4).
-- [x] The redactor does not mask too much: (1) the wait for a credential after `Bearer` ends at a blank line or punctuation; (2) `Authorization: Basic :a&x` is masked whole; (3) `bearer "token foo" = bar` keeps `bar`. One matrix row each fails before the fix; no row leaks more (0262).
-- [ ] The redactor masks the value in two spellings that it has always shown: `bearer password= x` (the key is masked as the credential) and `token=Bearer. x` (the scheme word has punctuation) (`crates/lw-support-report/src/redact/paths.rs`) (found in 0599a r1).
+- [x] The redactor masks `Authorization: Basic :a&x` whole (point (2) of this box); no input shows more than before (0262).
+- [x] Points (1) and (3) of the redactor box: not done, by decision: over-masking is accepted (review 0599 r1, r2). (1) was: the wait for a credential after `Bearer` ends at a blank line or punctuation. (3) was: `bearer "token foo" = bar` keeps `bar`. Each weaker rule that was tried showed a secret.
+- [ ] The redactor masks the value `x` in four spellings that it has always shown: `bearer password= x` (the key is masked as the credential), `token=Bearer. x` (the scheme word has punctuation), `bearer - x` (the dash is masked as the credential) and `bearer: ="two x"` (only the first word is masked) (`crates/lw-support-report/src/redact/paths.rs`) (found in 0599a r1).
 
 Statistics
 - [ ] The Month change compares outage counts over the same number of days, or per day. Now `previous()` in `crates/lw-session/src/stats.rs` takes the whole month before. The UI text `stats.change_outages` says which. A row with 1 outage per day and today = the 11th shows no change (0530).
