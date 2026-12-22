@@ -48,7 +48,7 @@ two `Instant` values (`CLOCK_MONOTONIC`). The two clocks meet only as durations.
 | 8 | the reply comes before we read the send stamp | as row 1 | the kernel queues the send stamp in the send call; we read the queue after the reply |
 | 9 | send stamp after the end of the send call: the packet waited for the ARP or NDP answer of the router | absent | that wait is the network, not this host |
 | 10 | an ICMP error and a send stamp in one queue | as row 1 | only an entry with the origin "time stamp", type `SCHED` and packet 0 counts; the others are passed over |
-| 11 | an ICMP error ends the probe | absent, the error as before | the stamp queue is read only after a reply |
+| 11 | an ICMP error ends the probe | absent, the error as before | the read waits for `READABLE` and `ERROR`, as before; the stamp queue is read only after a reply |
 | 12 | IPv6 | as IPv4 | the same code; the queue entry has the IPv6 type |
 | 13 | the kernel refuses the option | absent | the probe continues without the option |
 | 14 | two paths in the same second, a repeated sequence number | each its own | one socket per echo, so one stamp queue per echo |

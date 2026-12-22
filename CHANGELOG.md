@@ -26,6 +26,7 @@ All notable changes to `linkwatch` are documented in this file.
 - **The base of home mode (task 0570):** the service knows if a path is your home network: the MAC of the router and, on Wi-Fi, the name of the network. It is off until you turn it on (task 0571). The record is `web-home.toml` in the data directory (mode 0600). A record that is not valid turns home mode off, with one warning in the journal and a `WARN` of `linkwatch check`; no line shows the network name or the MAC. The support pack does not read the file.
 
 - **The session format can say which signals a platform gives (task 0626, ADR 0024):** `meta.json` has a new optional field `signals`, and there is a new event kind `signals`: the platform, the given signals and the missing signals with a reason. It is the first step for macOS and Windows: a signal that nobody reads must read as unknown, not as "it did not happen". No version writes them yet, and no report reads them, so no session and no result changes. A session without the field has the full Linux set.
+- **Each echo probe records how long this computer itself took (task 0641):** on Linux the kernel gives the time when an echo enters the queue of the interface and the time when the reply arrives. The new optional field `host_ms` of a sample and of the live API is the part of `rtt_ms` before the first and after the second time. It is absent when the kernel gives no time stamp; that is "not measured", not 0. No report and no verdict reads it yet, and `rtt_ms` does not change. Old sessions read as before.
 
 ### Changed
 
