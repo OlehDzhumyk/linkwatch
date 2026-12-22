@@ -46,6 +46,9 @@ struct State {
     said: Said,
     /// The last lease that was seen. It stays while the lease is not seen, for the comparison.
     last: Option<Facts>,
+    /// The own address and the server of the last lease that stated a server, together: a lease of
+    /// another network must not get this server.
+    stated: Option<(Ipv4Addr, Ipv4Addr)>,
     pending: u32,
 }
 
@@ -68,11 +71,14 @@ impl LeaseWatch {
 
     /// The server of the lease that the last check of `iface` saw; `None` is unknown. The lease must
     /// be of the address that the link has now: a file of the network before, or of a time before a
-    /// fixed address, says nothing about this network. Only for the comparison with the server
-    /// before: it may be a LAN address, so do not store or print it.
+    /// fixed address, says nothing about this network. A lease that states no server keeps the last
+    /// stated one only when that one came with the same address. Only for the comparison with the
+    /// server before: it may be a LAN address, so do not store or print it.
     pub fn server(&self, iface: &LeaseIface<'_>) -> Option<Ipv4Addr> {
-        let lease = self.states.get(iface.name).filter(|s| s.said == Said::Lease)?.last.as_ref()?;
-        lease.server.filter(|_| lease.address.is_some() && lease.address == iface.ipv4)
+        let state = self.states.get(iface.name).filter(|s| s.said == Said::Lease)?;
+        let (address, server) = state.stated?;
+        let now = [state.last.as_ref()?.address, iface.ipv4];
+        (now == [Some(address); 2]).then_some(server)
     }
 }
 
@@ -143,6 +149,9 @@ impl State {
         let report = self.said != Said::Lease || !changed.is_empty();
         let lease = report.then(|| info(&new, iface));
         self.said = Said::Lease;
+        if new.server.is_some() {
+            self.stated = new.address.zip(new.server);
+        }
         self.last = Some(remember(self.last.take(), new));
         lease.map(|lease| event(iface, Some(lease), changed, prev_server, None))
     }
@@ -204,6 +213,8 @@ mod tests {
         assert_eq!(watch.server(&link("wlo1", own)), None, "no check yet");
         let rows = [
             ("a lease that states no address", lease(None, a), None),
+            ("the start after a move: the old lease", lease(ip(51), a), None),
+            ("the start after a move: a lease that states no server", lease(own, None), None),
             ("a lease", lease(own, a), a),
             ("the same server from another client", of(LeaseSource::Networkd, own, a), a),
             ("a new server", lease(own, b), b),
@@ -212,6 +223,9 @@ mod tests {
             ("no lease seen", Picked::NotSeen(LeaseNotSeen::Expired), None),
             ("a lease of another address", lease(ip(51), a), None),
             ("seen again", lease(own, a), a),
+            ("one read of another network", lease(ip(51), b), None),
+            ("back, a lease that states no server: not the one of the other network", lease(own, None), None),
+            ("a server of a lease that states no address", lease(None, b), None),
         ];
         for (case, picked, want) in rows {
             watch.states.entry("wlo1".into()).or_default().step(picked, &link("wlo1", own));

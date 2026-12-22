@@ -251,6 +251,20 @@ async fn fs_b11_only_a_new_server_in_a_lease_of_the_path_is_a_new_dhcp_server() 
             vec![],
             false,
         ),
+        (
+            "back after one read of another network: a lease with no server",
+            a,
+            vec![(a, vec![good()]), (b, vec![on_b()]), (a, vec![on_a(None)])],
+            vec![],
+            false,
+        ),
+        (
+            "the session after a move: the old lease, then a new one with no server",
+            b,
+            vec![(b, vec![good()]), (b, vec![nm(2, IFACE, "198.51.100.10", None)]), (b, vec![on_b()])],
+            vec![],
+            false,
+        ),
     ];
     for (case, on, passes, want, split) in rows {
         let (reads, files): (Vec<Fake>, Vec<Vec<LeaseFile>>) = passes.into_iter().unzip();
