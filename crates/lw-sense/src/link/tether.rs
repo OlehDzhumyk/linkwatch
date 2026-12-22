@@ -69,7 +69,8 @@ pub fn skipped_tethers_in(root: &Path) -> Vec<SkippedTether> {
 }
 
 /// Unix: each test links a driver in a fake sysfs.
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use crate::link::{list_candidates_in, skipped_tethers_in};
     use std::path::Path;
