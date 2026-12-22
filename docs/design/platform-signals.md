@@ -1,6 +1,6 @@
 # Which signals a platform gives (spec for task 0405)
 
-Status: accepted by the owner, 2026-12-22: option a) for D1 to D5. No code yet; build tasks 0626 to 0632. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
+Status: accepted by the owner, 2026-12-22: option a) for D1 to D5. Item 1 (0626) is built; items 2 to 7 are tasks 0627 to 0632. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
 Owner, 2026-12-22: "first the specification". Code citations are for master `31460ec1`.
 
 ## 1. Result in short
@@ -121,6 +121,7 @@ and Windows all of these new signals are "not known".
 - `platform`: `linux`, `macos`, `windows`; another value reads as `other`.
 - `missing` gives the reason. `platform`: the OS has no source. `not_built`: this version does not read it.
   `permission`: the OS refused. `no_device`: the host has no such part. Another value reads as `other`.
+- **A signal in both lists is missing, with the stored reason (ADR 0024).**
 - **A signal in neither list is missing, with the reason `other`.** A later analyzer can read a signal that an
   old Mac session did not know. A list of only the missing names would show that signal as given.
 - An unknown name in a list is ignored.

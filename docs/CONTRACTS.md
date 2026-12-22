@@ -60,7 +60,7 @@ is never counted as a kept line.
   signals that the platform gives. No field: the full Linux set. Ask only
   `SessionMeta::missing_signal` and `SignalSet::why_missing`: a signal in neither list, or in both,
   is missing. A reader drops a signal name that it does not know; an unknown platform or reason
-  reads as `other`. The stored names never change. No version writes them yet, and no analysis reads
+  reads as `other`. A reason is always a string; more detail goes in a new field. The stored names never change. No version writes them yet, and no analysis reads
   them: `v` stays 1 and `readable(2)` is false until the last build item (task 0632).
 - Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their
   own version `DAILY_SCHEMA_VERSION` (`crates/lw-model/src/daily_summary.rs`, `daily_readable`).

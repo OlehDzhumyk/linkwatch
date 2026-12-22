@@ -18,6 +18,7 @@ The owner accepted the spec `docs/design/platform-signals.md` on 2026-12-22 (opt
 - [ ] Item 6 of section 8 is built as the spec says; the item names its files.
 - [ ] Each row of the column "The row that fails without it" is a test, red without the change.
 - [ ] A Linux session gives the same result as before.
+- [ ] The event `signals` has a text in `locale_en.ts` and `locale_uk.ts` (review 0626 f1).
 - [ ] No golden file changes.
 
 ## How to check
