@@ -132,7 +132,7 @@ Each "today" cell was read in the code at the base commit.
 | F4 | IPv6 error counters of the host | `/proc/net/snmp6` is not read (`run_counters/host.rs:33-35`) | As F3 | That file | None; free | Numbers | L; XS | later: no reader is planned |
 | F5 | Share of the time in which all programs waited (PSI `full`) | Only `some` (`run_counters/host.rs:35`) | As F3 | The file of today | None; free | A number | L; XS | later: `some` answers the question |
 | F6 | `rx_frame_errors` | Read, not stored | – | – | – | – | L | never: decided in `ethernet-telemetry.md:75` |
-| F7 | RTT of each device in the home | Dropped (`sense/lan.rs:63-67`) | – | – | – | **Shows who is at home** | L | never |
+| F7 | RTT of each device in the home | Dropped (`sense/lan.rs:63-67`) | – | – | – | **Shows who is at home** | L | **now, after a yes for each network**, [home-devices.md](home-devices.md), task 0690 |
 
 ### 2.7 Not a gap: a session has it, or an open task has it
 
