@@ -407,12 +407,14 @@ A1, B1 and C1 store data only and change no golden file. A1 and C1 both change `
 | 3 | `TCP_INFO` of our connections (B) | medium for speed, low for outages | very low | none | own connection | S | **accepted**, section 6 |
 | 4 | Wi-Fi acknowledgement of our own probe (`SO_WIFI_STATUS`) | high if it works: "the access point did not get this packet" against "lost behind it" | low | none seen in the source [K20] | own packets | S for a trial | **trial**, with 0559. Driver support is not checked. |
 | 5 | monitor mode | high: airtime per network | high | see 7.3 | headers of other people's frames | M | **trial first** (task 0559) |
-| 6 | connection quality events (`CQM`): beacon loss, 50 packets without answer [K19] | medium: a time stamp for a radio fault | none (events) | none | none | S | later. The group `mlme` is already open; the parser drops them. |
+| 6 | connection quality events (`CQM`): beacon loss, 50 packets without answer [K19] | medium: a time stamp for a radio fault | none (events) | none | none | S | **goes first**, because it costs least (task 0649). The group `mlme` is already open; the parser drops them. |
 | 7 | queue statistics of the interface (`RTM_GETQDISC`) [K21] | low: own upload waits (part 2 in 6.1) | very low | none | counts | S | later, only if source A shows a need |
 | 8 | TCP retransmissions of the whole host | low: all programs and all paths in one number | built (`tcp_retrans`) | none | counts | - | stored; **no conclusion may use it** |
 | 9 | hardware time stamps | medium | low | `CAP_NET_ADMIN`, changes the adapter for all programs [K4] | own packets | M | **refused** |
 | 10 | list of all connections (`sock_diag`) | low | medium | none | shows what each program talks to | M | **refused** |
 | 11 | capture of all packets | see 7.2 | high | `CAP_NET_RAW`, `AF_PACKET` | content and addresses of other people | L | **refused** by the owner |
+
+[platform-maximum.md](platform-maximum.md) (task 0640) owns the order of row 6 (kernel notices, task 0649: goes first, because it costs least) and row 7 (queues, task 0651: waits for the data of source A).
 
 ### 7.2 Compared with a packet capture tool
 
