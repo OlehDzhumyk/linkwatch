@@ -26,6 +26,8 @@ enum HomeVia {
     Host,
     Full,
     View,
+    /// Without a key: home mode gives full access to everyone on this network.
+    Everyone,
 }
 
 /// `GET /api/home`, and the answer of a `POST`.
@@ -35,6 +37,8 @@ pub(crate) struct HomeResponse {
     /// The state of this request.
     state: HomeState,
     via: HomeVia,
+    /// Full access for everyone on the home network is on (task 0576).
+    everyone: bool,
     /// Absent for a view-only device.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -62,6 +66,8 @@ struct SavedHome {
     ssids: Vec<String>,
     /// The day of the confirmation.
     confirmed: Option<String>,
+    /// `POST {"everyone": true, "seen": ...}` sends it back.
+    seen: String,
 }
 
 #[derive(Serialize)]
@@ -98,6 +104,12 @@ struct HomeOffer {
 /// names that the record will have. JSON keeps two values apart.
 fn seen_hash(o: &Offer) -> String {
     hash_hex(&serde_json::json!([o.change, o.gateway_mac, o.ssids]).to_string())
+}
+
+/// The hash of what is shown before the question for "full access for everyone": the saved home, for which
+/// the choice counts, not the network of now.
+fn saved_hash(r: &HomeRecord) -> String {
+    hash_hex(&serde_json::json!(["everyone", r.gateway_mac, r.ssids]).to_string())
 }
 
 /// The declined networks of the offer: a hash of the Wi-Fi name (null for a cable) and the router.
@@ -160,6 +172,7 @@ fn details(st: &AppState) -> Option<HomeDetails> {
             router_mac: r.gateway_mac.clone(),
             ssids: r.ssids.clone(),
             confirmed: r.confirmed.clone(),
+            seen: saved_hash(r),
         }),
         bad_file: matches!(held, Held::Bad),
         networks,
@@ -174,10 +187,12 @@ fn answer(st: &AppState, role: Role, caller: &Caller, peer: Peer) -> ApiResult {
     let via = match role {
         Role::View => HomeVia::View,
         _ if caller.host => HomeVia::Host,
+        _ if caller.keyless() => HomeVia::Everyone,
         _ => HomeVia::Full,
     };
     let details = role.owner().then(|| details(st)).flatten();
-    Ok(json_body(&HomeResponse { state: request_state(st, caller.host, peer), via, details }))
+    let everyone = st.home.record().is_some_and(|r| r.everyone_on(crate::everyone::owner_now(st).as_deref()));
+    Ok(json_body(&HomeResponse { state: request_state(st, caller.host, peer), via, everyone, details }))
 }
 
 /// `GET /api/home`: the state of this request; the networks and the offer for an owner only.
@@ -207,8 +222,12 @@ struct HomeRequest {
     seen: Option<String>,
     #[serde(default)]
     decline: bool,
+    #[serde(default)]
+    everyone: Option<bool>,
 }
 
+const ONLY_HOST_EVERYONE: &str = "only the computer that runs linkwatch can do this: sudo linkwatch web home everyone on";
+const NEEDS_HOME: &str = "full access for everyone needs home mode: turn it on first: sudo linkwatch web home on";
 const ONLY_HOST: &str = "only the computer that runs linkwatch can do this: sudo linkwatch web home on";
 const CHANGED: &str = "the network changed after you looked at it; look again, nothing was saved";
 const ALREADY_HOME: &str = "home mode is on for this network; turn it off instead";
@@ -249,6 +268,26 @@ fn decline(st: &AppState) -> Result<(), HomeError> {
     })
 }
 
+/// Full access for everyone in the saved home that the person saw. The record stays as it is but for the
+/// choice. It counts for each request only at home (`crate::everyone`), so the network of now has no say.
+fn turn_on_everyone(st: &AppState, seen: &str) -> Result<(), HomeError> {
+    st.home.change(|_, held| {
+        let record = held.record().filter(|r| r.enabled).ok_or_else(|| HomeError::Refused(NEEDS_HOME.into()))?;
+        if saved_hash(record) != seen {
+            return Err(HomeError::Refused(CHANGED.into()));
+        }
+        let owner = crate::everyone::owner_now(st).ok_or(HomeError::Unavailable)?;
+        Ok(Some(record.with_everyone(owner)))
+    })
+}
+
+/// Ends the choice "everyone", and tells the 5 s pass.
+pub(super) fn end_everyone(st: &AppState) -> Result<(), ApiError> {
+    let ended = st.home.end_everyone().map_err(home_error);
+    crate::everyone::note(st);
+    ended
+}
+
 pub(super) fn home_error(e: HomeError) -> ApiError {
     match e {
         HomeError::Unavailable => ApiError(StatusCode::SERVICE_UNAVAILABLE, "home mode is not available in this process".into()),
@@ -260,8 +299,9 @@ pub(super) fn home_error(e: HomeError) -> ApiError {
     }
 }
 
-/// `POST /api/home` `{"on": true, "seen": "<hash>"}`, `{"on": false}` or `{"decline": true}`. The answer
-/// is that of the `GET` after the change. The choice "everyone" is task 0576.
+/// `POST /api/home` `{"on": true, "seen": "<hash>"}`, `{"on": false}`, `{"decline": true}`,
+/// `{"everyone": true, "seen": "<hash>"}` or `{"everyone": false}`. The answer is that of the `GET` after
+/// the change. "On" ends the choice "everyone", also for the same router.
 pub(super) async fn home_post(
     State(st): State<AppState>,
     Extension(role): Extension<Role>,
@@ -273,14 +313,25 @@ pub(super) async fn home_post(
     require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
     let bad = |why: String| ApiError(StatusCode::BAD_REQUEST, why);
     let req: HomeRequest = serde_json::from_slice(&body).map_err(|e| bad(format!("invalid request: {e}")))?;
-    let (done, what) = match (req.on, req.seen, req.decline) {
-        (Some(false), None, false) => (st.home.turn_off(), "home mode is off"),
-        (Some(true), _, false) | (None, None, true) if !caller.host => return Err(ApiError(StatusCode::FORBIDDEN, ONLY_HOST.into())),
-        (Some(true), Some(seen), false) => (turn_on(&st, &seen), "home mode is on"),
-        (None, None, true) => (decline(&st), "the offer of home mode was declined"),
-        _ => return Err(bad("give one of \"on\": true with \"seen\", \"on\": false and \"decline\": true".into())),
+    let only_host = |why: &str| Err(ApiError(StatusCode::FORBIDDEN, why.into()));
+    let (done, what) = match (req.on, req.everyone, req.seen, req.decline) {
+        (Some(false), None, None, false) => (st.home.turn_off(), "home mode is off"),
+        (None, Some(false), None, false) => (st.home.end_everyone(), "full access for everyone on the home network is off"),
+        (Some(true), None, _, false) | (None, None, None, true) if !caller.host => return only_host(ONLY_HOST),
+        (None, Some(true), _, false) if !caller.host => return only_host(ONLY_HOST_EVERYONE),
+        (Some(true), None, Some(seen), false) => (turn_on(&st, &seen), "home mode is on"),
+        (None, Some(true), Some(seen), false) => {
+            (turn_on_everyone(&st, &seen), "full access for everyone on the home network is on; a device needs no sign-in there")
+        }
+        (None, None, None, true) => (decline(&st), "the offer of home mode was declined"),
+        _ => {
+            let why = "give one of \"on\": true with \"seen\", \"on\": false, \"everyone\": true with \"seen\", \
+                       \"everyone\": false and \"decline\": true";
+            return Err(bad(why.into()));
+        }
     };
     done.map_err(home_error)?;
+    crate::everyone::note(&st);
     tracing::info!("web: {what}");
     answer(&st, role, &caller, peer)
 }

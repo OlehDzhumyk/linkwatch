@@ -10,6 +10,26 @@ pub const TOKEN_FILE_RECHECK_S: u64 = 2;
 /// most 16 streams, costs nothing.
 pub(crate) const LIVE_TOKEN_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// How often an open live stream without a key asks the rules of "everyone" again (`everyone::ended`).
+/// With [`ROUTE_WAIT`] for a slow kernel, it ends within 1 s after the choice or the network no longer
+/// holds. One look costs one question to the kernel; there are at most 16 streams.
+pub(crate) const EVERYONE_LOOK: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// Longest wait of a request for the route back to its peer (rule E5 of home-mode.md §6), with the wait
+/// for a free place of [`ROUTE_LOOKUPS`]. A late answer is no access. The kernel answers in less than 1 ms;
+/// `lw_sense::peer_route` stops its own read after the same time, so the place gets free.
+pub(crate) const ROUTE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Most questions for a route at the same time. They share the blocking threads with the writer of the
+/// measurement, which must never starve; at less than 1 ms each, 4 are enough for the
+/// [`MAX_CONNECTIONS`] of the server.
+pub(crate) const ROUTE_LOOKUPS: usize = 4;
+
+/// How often the service looks at the choice "everyone" and at the owner token without a request
+/// (`everyone::keep`): `security_loop` needs the flag for its 5 s pass, and a new token must end the
+/// choice in the file before the old token can come back. One `stat` of two files per look, at most.
+pub(crate) const EVERYONE_KEEP: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// How often the service looks for a missing end date of a key (`keys::keep_dates`). The dates wait
 /// for a synced clock; a life of 90 days does not need a faster start, and one look costs a `stat`.
 pub(crate) const KEY_DATE_LOOK: std::time::Duration = std::time::Duration::from_secs(30);

@@ -18,6 +18,10 @@
 //! A browser with a `full` key, or with a `host` key on the host, has the row of its key also when the
 //! request gives a Bearer or a `?token=`: that token is not compared (task 0603, `token_guard`).
 //!
+//! While home mode gives full access to everyone (task 0576, [`everyone`](crate::everyone)), the last two
+//! rows, an old cookie and a wrong one get **everyone** from far, if the rules E1-E7 hold for the request.
+//! No cookie is compared then: else the answer would tell a right owner token without a limit.
+//!
 //! State table 2: what each may do.
 //!
 //! | route | host request | `full` key and its equals | `view` key | nobody |
@@ -34,6 +38,14 @@
 //! | revoke another `full` or a `host` key | yes | 403 | 403 | 401 |
 //! | revoke all, end old sign-ins | yes | 403 | 403 | 401 |
 //! | make a sign-in link | Bearer only, `host` key 403 | 403 | 403 | 401 |
+//!
+//! | route | everyone, without a key (task 0576) |
+//! |---|---|
+//! | read the UI, POST that controls | yes, unmasked; its live streams use the places of a guest |
+//! | `/pair`, `/api/pair*`, `/api/credentials*`, a sign-in link | 403 from the guard, and from each handler too |
+//! | home mode off, "everyone" off | yes |
+//! | home mode on, a new router, decline, "everyone" on | 403 |
+//! | a cookie, a key, a renewal of the `view` key beside it | never |
 //!
 //! State table 3: a request that is not GET or HEAD, by a cookie (the guard asks, for every route).
 //!
@@ -62,6 +74,9 @@
 //! | its Wi-Fi names, addresses, MACs and offer | each | yes | yes | no | 401 |
 //! | turn on, confirm a new router, decline the offer | each | yes; 409 when the network changed or cannot be a home | 403 | 403 | 401 |
 //! | turn off | each | yes | yes | 403 | 401 |
+//! | "everyone" on | `home`, not home | yes; 409 when the saved home changed | 403 | 403 | 401 |
+//! | the same | off | 409 | 403 | 403 | 401 |
+//! | "everyone" off | each | yes | yes | 403 | 401 |
 //! | approve a browser for view only | off, `home` | yes | yes, old cookie 403 | 403 | 401 |
 //! | the same | not home | yes | 403 | 403 | 401 |
 //! | the first request of a day with a key | `home` | the end moves to 90 days from now, with a cookie | the same | the same | – |
@@ -74,12 +89,19 @@
 use crate::AppState;
 use crate::guests::Clock;
 use crate::token::Access;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
-/// The own address of the connection (`serve`); absent when it is not known.
+/// The own address and port of the connection (`serve`); absent when it is not known.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct LocalAddr(pub(crate) IpAddr);
+pub(crate) struct LocalAddr(pub(crate) SocketAddr);
+
+/// The two ends of the TCP connection of a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Ends {
+    pub(crate) peer: SocketAddr,
+    pub(crate) local: SocketAddr,
+}
 
 /// The way in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +112,9 @@ pub(crate) enum By {
     OldCookie,
     /// The owner token as Bearer, or as `?token=` of an API path (never a host request).
     Bearer,
+    /// No key: home mode gives full access to everyone on the home network. An open live stream asks for
+    /// this connection again.
+    Everyone(Ends),
 }
 
 /// The guard adds it to every request that reaches a handler. The default is nobody.
@@ -119,6 +144,12 @@ impl Caller {
         matches!(self.by, Some(By::Key | By::OldCookie))
     }
 
+    /// In without a key, so without a right over keys and pairing (home-mode.md §3). Each handler of these
+    /// asks for it, beside the guard.
+    pub(crate) fn keyless(&self) -> bool {
+        matches!(self.by, Some(By::Everyone(_)))
+    }
+
     /// The key that an approval of this caller depends on, a `host` key too: a revoke before the claim
     /// ends the approval. None for Bearer.
     pub(crate) fn approver(&self) -> Option<Arc<str>> {
@@ -140,10 +171,13 @@ pub(crate) fn clock(st: &AppState) -> Clock {
 }
 
 /// Completes when the way in of an open live stream no longer counts: the key was revoked or ended,
-/// the old cookies ended, an old cookie became a key, or the owner token changed. Never for a
-/// stream without a key and without an old cookie. One look per
+/// the old cookies ended, an old cookie became a key, the owner token changed, or home mode no longer lets
+/// everyone in here. Never for a Bearer and for a reader without a credential. One look per
 /// [`LIVE_TOKEN_CHECK`](crate::limits::LIVE_TOKEN_CHECK).
 pub(crate) async fn signed_out(st: AppState, caller: Caller) {
+    if let Some(By::Everyone(ends)) = caller.by {
+        return crate::everyone::ended(&st, ends).await;
+    }
     let changed = st.guests.old_cookies_changed();
     let holds = |owner: &str| match (caller.by, &caller.key) {
         (Some(By::Key), Some(hash)) => st.guests.holds(owner, hash, &clock(&st)),

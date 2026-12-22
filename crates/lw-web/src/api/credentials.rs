@@ -2,7 +2,7 @@
 //! lists them, `POST /api/credentials/revoke` ends one or all. A guest never reaches here (the guard
 //! refuses it). No answer holds a secret or a hash.
 
-use super::auth::require_post_auth;
+use super::auth::{require_key, require_post_auth};
 use super::{ApiError, ApiResult, json_body, pairing_off};
 use crate::caller::{Caller, clock};
 use crate::guests::{GuestEntry, GuestError, KeyKind, Which};
@@ -90,6 +90,7 @@ pub(super) async fn credentials_list(
     if !role.owner() {
         return Err(ApiError(StatusCode::UNAUTHORIZED, "sign in as the owner to see the devices".into()));
     }
+    require_key(&caller)?;
     let list = st.guests.list(&owner, &clock(&st)).map_err(|e| guest_error(&e))?;
     let out: Vec<DeviceKey> = list.into_iter().map(|g| DeviceKey::new(g, caller.key.as_deref())).collect();
     Ok(json_body(&out))
@@ -111,6 +112,9 @@ struct RevokeRequest {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct Revoked {
     revoked: usize,
+    /// With `all`: the keys ended, but "full access for everyone" of home mode did not, because its record
+    /// could not be written. Each device on the home network still gets in.
+    everyone_stays: bool,
 }
 
 /// `POST /api/credentials/revoke` `{"name": "..."}`, `{"all": true}` or `{"old_sign_ins": true}`: the
@@ -124,6 +128,7 @@ pub(super) async fn credentials_revoke(
     body: axum::body::Bytes,
 ) -> ApiResult {
     require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
+    require_key(&caller)?;
     let owner = owner_token(&st)?;
     let req: RevokeRequest =
         serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
@@ -137,9 +142,11 @@ pub(super) async fn credentials_revoke(
         }
     };
     let revoked = st.guests.revoke(&owner, &which, &caller, &clock(&st)).map_err(|e| guest_error(&e))?;
-    if matches!(which, Which::All) {
-        st.home.end_everyone().map_err(super::home::home_error)?;
-    }
+    // Before the next step can fail: the keys have ended.
     tracing::info!("web: access revoked: {what} ({revoked})");
-    Ok(json_body(&Revoked { revoked }))
+    let everyone_stays = matches!(which, Which::All) && super::home::end_everyone(&st).is_err();
+    if everyone_stays {
+        tracing::warn!("web: full access for everyone on the home network could not be turned off; run `linkwatch check`");
+    }
+    Ok(json_body(&Revoked { revoked, everyone_stays }))
 }

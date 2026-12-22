@@ -2,11 +2,11 @@
 //! the sign-in page for a person without the token, and the security headers.
 //! The cases and their answers: the state table of task 0439.
 
-use crate::caller::{By, Caller, LocalAddr, clock};
+use crate::caller::{By, Caller, Ends, LocalAddr, clock};
 use crate::guests::{KeyKind, hash_hex};
 use crate::home_network::HomeState;
 use crate::token::Access;
-use crate::{AppState, Peer, Role, keys, signin};
+use crate::{AppState, Peer, Role, everyone, keys, signin};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
@@ -83,19 +83,26 @@ fn app_resource(path: &str) -> bool {
 /// Host names a browser may use for the UI without a token. Anything else is refused so a
 /// web page cannot read the API through DNS rebinding (attacker domain resolving to this box).
 pub(crate) fn host_allowed(host: &str) -> bool {
-    let h = match host.strip_prefix('[') {
-        Some(v6) => {
-            let Some((addr, rest)) = v6.split_once(']') else { return false };
-            let port_ok = rest.is_empty() || rest.strip_prefix(':').is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
-            return port_ok && addr.parse::<std::net::Ipv6Addr>().is_ok();
-        }
-        None => host.rsplit_once(':').map_or(host, |(h, p)| if p.bytes().all(|b| b.is_ascii_digit()) { h } else { host }),
-    };
+    let Some(h) = host_name(host) else { return false };
+    if host.starts_with('[') {
+        return h.parse::<std::net::Ipv6Addr>().is_ok();
+    }
     let h = h.to_ascii_lowercase();
     h.parse::<std::net::Ipv4Addr>().is_ok()
         || h == "localhost"
         || !h.contains('.')
         || [".local", ".lan", ".home.arpa", ".internal"].iter().any(|s| h.ends_with(s))
+}
+
+/// The name in a `Host` value without the port, or the address in brackets; "" for `:8080`. None: a
+/// bracket form that is not complete.
+pub(crate) fn host_name(host: &str) -> Option<&str> {
+    let digits = |p: &str| p.bytes().all(|b| b.is_ascii_digit());
+    let Some(v6) = host.strip_prefix('[') else {
+        return Some(host.rsplit_once(':').filter(|(_, port)| digits(port)).map_or(host, |(name, _)| name));
+    };
+    let (addr, rest) = v6.split_once(']')?;
+    (rest.is_empty() || rest.strip_prefix(':').is_some_and(|p| !p.is_empty() && digits(p))).then_some(addr)
 }
 
 pub(crate) fn eq_const(a: &[u8], b: &[u8]) -> bool {
@@ -179,13 +186,16 @@ fn query_tokens(req: &Request) -> impl Iterator<Item = &str> {
 /// 3. Without such a value, the only cookie, on a request where a cookie counts ([`cookie_counts`]).
 ///    An old cookie beside `?token=` is not compared: the person opened a link with the token.
 ///
+/// `everyone`: the request is in without a key ([`may_be_everyone`]). Then no cookie is compared too: a
+/// right owner token would get another answer than a wrong one, and no wrong one is counted.
+///
 /// A key is no guess: every cookie is looked up as a key, so an old cookie beside a key does no harm.
 /// On `POST /signin` only the value of the form is compared (`signin::submit`).
-fn creds(req: &Request, tok: Option<&[u8]>, key: Option<KeyKind>) -> Creds {
+fn creds(req: &Request, tok: Option<&[u8]>, key: Option<KeyKind>, everyone: bool) -> Creds {
     let bearers: Vec<&str> = bearers(req.headers()).collect();
     let queries: Vec<&str> = query_tokens(req).collect();
     let cookies: Vec<&str> = token_cookies(req.headers()).collect();
-    if key.is_some_and(|kind| kind != KeyKind::View) {
+    if everyone || key.is_some_and(|kind| kind != KeyKind::View) {
         return Creds { bearer: Given::unused(&bearers), query: Given::unused(&queries), cookie: Given::unused(&cookies) };
     }
     let typed = [bearers.as_slice(), &queries].concat();
@@ -247,6 +257,14 @@ fn view_refused(method: &Method, path: &str) -> Option<Response> {
         .then(|| (StatusCode::FORBIDDEN, "view-only access: ask the owner for full access").into_response())
 }
 
+/// Whether "full access for everyone" can apply (task 0576): a request without a valid key for full access
+/// and without a try of the token, right or wrong. Not on a public path whose answer is the same for each
+/// role ([`cookie_counts`]).
+fn may_be_everyone(req: &Request, key: Option<KeyKind>) -> bool {
+    let typed = req.headers().contains_key(header::AUTHORIZATION) || query_tokens(req).next().is_some();
+    key.is_none_or(|kind| kind == KeyKind::View) && !typed && cookie_counts(req)
+}
+
 /// The key of this browser that counts at this place: a `host` key only from a host peer.
 fn key_of(st: &AppState, req: &Request, tok: &str, at_host: bool) -> Option<(String, KeyKind)> {
     let found = st.guests.find(tok, token_cookies(req.headers()), &clock(st));
@@ -265,7 +283,11 @@ fn must_wait(st: &AppState, req: &Request, c: &Creds, role: Role, client: Peer) 
 
 /// Who asks (home-mode.md §2, §3; the state table in `caller`). `key`: the key of this browser
 /// ([`key_of`]); a locked server has none. The owner token in a cookie counts only as an old cookie.
-fn who(st: &AppState, c: &Creds, key: Option<&(String, KeyKind)>, at_host: bool) -> (Role, Caller) {
+/// `everyone`: let in without a key.
+fn who(st: &AppState, c: &Creds, key: Option<&(String, KeyKind)>, at_host: bool, everyone: Option<Ends>) -> (Role, Caller) {
+    if let Some(ends) = everyone {
+        return (Role::Owner, Caller { by: Some(By::Everyone(ends)), ..Caller::default() });
+    }
     if c.owner_token() {
         return (Role::Owner, Caller { host: at_host && c.bearer == Given::Right, key: None, by: Some(By::Bearer) });
     }
@@ -307,7 +329,7 @@ fn changes_old_cookie(req: &Request, caller: &Caller) -> bool {
 /// nobody has. The role table: ADR 0017.
 pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
     let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map_or(std::net::Ipv4Addr::UNSPECIFIED.into(), |c| c.0.ip());
-    let client = Peer { ip: peer.to_canonical(), local: req.extensions().get::<LocalAddr>().map(|l| l.0) };
+    let client = Peer { ip: peer.to_canonical(), local: req.extensions().get::<LocalAddr>().map(|l| l.0.ip()) };
     req.extensions_mut().insert(client);
     let tok = match st.tokens.access() {
         Access::Open => {
@@ -322,8 +344,14 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         Access::Locked => None,
     };
     let key = tok.as_deref().and_then(|t| key_of(&st, &req, t, client.at_host()));
-    let c = creds(&req, tok.as_deref().map(str::as_bytes), key.as_ref().map(|(_, kind)| *kind));
-    let (role, caller) = who(&st, &c, key.as_ref(), client.at_host());
+    let kind = key.as_ref().map(|(_, kind)| *kind);
+    let ask = tok.as_deref().filter(|_| may_be_everyone(&req, kind)).and_then(|_| everyone::ask_of(&req));
+    let everyone = match ask {
+        Some(ask) => everyone::let_in(&st, ask).await,
+        None => None,
+    };
+    let c = creds(&req, tok.as_deref().map(str::as_bytes), kind, everyone.is_some());
+    let (role, caller) = who(&st, &c, key.as_ref(), client.at_host(), everyone);
     // Should 1: a peer with too many wrong tokens waits; a locked server has no token to guess.
     if tok.is_some()
         && let Some(wait) = must_wait(&st, &req, &c, role, client)
@@ -331,7 +359,8 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         return secured(crate::token_guard::too_many(wait), None);
     }
     // Any answer can carry the cookie of a renewed key, a refusal too: the key itself is good.
-    let own = tok.clone().zip(key);
+    // Not the view key of a request that is in without it: nothing of that way stays.
+    let own = tok.clone().zip(key.filter(|_| everyone.is_none()));
     let renewed = own.as_ref().and_then(|(tok, key)| renewed_secret(&st, tok, key, req.headers(), client));
     let mut answer = answer(&st, req, next, Asked { tok, c, role, caller, client }).await;
     // The request can end its own key ("Sign out"): then the browser gets no cookie back.
@@ -372,12 +401,15 @@ struct Asked {
     client: Peer,
 }
 
-/// The answer for the role of the request.
+/// The answer for the role of the request. A request without a key passed the origin check already (E7).
 async fn answer(st: &AppState, mut req: Request, next: Next, asked: Asked) -> Response {
     let Asked { tok, c, role, caller, client } = asked;
     if role == Role::View
         && let Some(r) = view_refused(req.method(), req.uri().path())
     {
+        return secured(r, None);
+    }
+    if let Some(r) = everyone::refused(req.uri().path()).filter(|_| caller.keyless()) {
         return secured(r, None);
     }
     if let Some(r) = origin_refused(&req, &c, &caller) {

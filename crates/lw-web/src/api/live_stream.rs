@@ -1,5 +1,6 @@
 //! `GET /api/live`: every envelope from the live feed as server-sent events. The stream ends at
-//! shutdown, at an owner token change, and when its key or old cookie no longer counts (ADR 0017, task 0566).
+//! shutdown, at an owner token change, and when its key, its old cookie or the access without a key no longer
+//! counts (ADR 0017, tasks 0566, 0576).
 
 use super::ApiError;
 use crate::AppState;
@@ -21,7 +22,9 @@ pub(super) async fn live_sse(
     let busy = || ApiError(StatusCode::SERVICE_UNAVAILABLE, "too many live clients".into());
     // Should 6: a reader that is not the owner also needs a guest slot, so the owner keeps
     // `LIVE_OWNER_SLOTS` free.
-    let guest_permit = if role.owner() { None } else { Some(st.sse_guest.clone().try_acquire_owned().map_err(|_| busy())?) };
+    // Everyone on the home network is no owner here (task 0576): they must not take the last places.
+    let guest_permit =
+        if role.owner() && !caller.keyless() { None } else { Some(st.sse_guest.clone().try_acquire_owned().map_err(|_| busy())?) };
     let permit = (st.sse.clone().try_acquire_owned().map_err(|_| busy())?, guest_permit);
     let rx = st.live.feed.subscribe();
     let (mut stop, tokens) = (st.stop.clone(), st.tokens.clone());

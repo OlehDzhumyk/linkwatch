@@ -17,6 +17,7 @@ use {lw_model as model, lw_router as router, lw_session as session, lw_site as s
 mod access;
 mod api;
 mod caller;
+mod everyone;
 mod guests;
 mod home;
 mod home_state;
@@ -33,6 +34,7 @@ mod start_check;
 mod token;
 mod token_guard;
 
+pub use everyone::RouteReader;
 pub use guests::{GuestEntry, GuestList, GuestsRead, GuestsStore, KeyKind};
 pub use home::{HomeRead, HomeStore};
 pub use start_check::{
@@ -173,6 +175,8 @@ pub(crate) struct AppState {
     pub guests: Arc<guests::Guests>,
     /// The record of the home network (task 0570).
     pub home: Arc<home::Home>,
+    /// Limits the questions for a route at the same time (task 0576).
+    pub route_lookups: Arc<tokio::sync::Semaphore>,
     /// The sign-in link of the browser on this computer (task 0567): memory only.
     pub host_link: Arc<host_link::HostLink>,
     /// Wrong tokens per peer (release security review should 1).
@@ -219,6 +223,7 @@ impl AppState {
             pairing: Arc::default(),
             guests: Arc::new(guests::Guests::new(opts.guests)),
             home: Arc::new(home::Home::new(opts.home)),
+            route_lookups: everyone::places(),
             host_link: Arc::new(host_link::HostLink::new()),
             wrong_tokens: Arc::new(token_guard::TokenGuard::new()),
             start_check: opts.start_check,
@@ -348,6 +353,7 @@ pub(crate) async fn serve_on_with_opts(
     }
     tokio::spawn(api::sweep_idle(Arc::downgrade(&state.running), stop_rx.clone()));
     tokio::spawn(keys::keep_dates(state.clone(), stop_rx.clone()));
+    tokio::spawn(everyone::keep(state.clone(), stop_rx.clone()));
     let stop_then_grace = async move {
         shutdown.await;
         let _ = stop_tx.send(true);
@@ -382,13 +388,19 @@ fn log_access(listen: SocketAddr, st: &AppState) {
     }
     // The first look at the file: a bad one is in the journal at the start. Without an owner token
     // there is no home mode (docs/design/home-mode.md §3).
-    let home_on = st.home.record().is_some_and(|r| r.enabled);
-    if home_on && matches!(access, token::Access::Token(_)) {
-        tracing::info!("web: home mode is on");
+    let record = st.home.record().filter(|r| r.enabled);
+    if let (Some(record), token::Access::Token(owner)) = (record, access) {
+        let everyone = record.everyone_on(Some(&guests::owner_fingerprint(&owner)));
+        tracing::info!("web: home mode is on{}", if everyone { ", with full access for everyone on the home network" } else { "" });
     }
 }
 
 pub(crate) fn router(state: AppState) -> Router {
+    routes().layer(axum::middleware::from_fn_with_state(state.clone(), access::guard)).with_state(state)
+}
+
+/// Every route, without the guard.
+fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
         .route("/index.html", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
@@ -408,8 +420,6 @@ pub(crate) fn router(state: AppState) -> Router {
         )
         .merge(api::routes())
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })
-        .layer(axum::middleware::from_fn_with_state(state.clone(), access::guard))
-        .with_state(state)
 }
 
 fn asset(content_type: &'static str, body: &'static str) -> Response {
@@ -425,6 +435,8 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
 mod access_page_tests; // task 0568
 #[cfg(test)]
 mod demo;
+#[cfg(test)]
+mod everyone_tests; // task 0576
 #[cfg(test)]
 mod evidence_tests; // task 0427 part b
 #[cfg(test)]

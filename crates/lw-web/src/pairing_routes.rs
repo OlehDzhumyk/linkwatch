@@ -241,6 +241,8 @@ pub(crate) struct Seen {
 pub(crate) enum Refused {
     Table(Approve),
     Guest(GuestError),
+    /// The caller is in without a key, so nobody could end what it approved (home-mode.md §3, task 0576).
+    NoKey,
     /// Full access without a host request (home-mode.md §3).
     NotHost,
     /// View access while home mode is on and the caller is not at home (home-mode.md §10, decision 1).
@@ -269,6 +271,9 @@ fn not_home(st: &AppState, caller: &Caller, peer: Peer) -> bool {
 /// are enough to approve.
 pub(crate) fn approve(st: &AppState, caller: &Caller, peer: Peer, typed: &Typed, choice: &Choice<'_>) -> Result<Seen, Refused> {
     let Access::Token(tok) = st.tokens.access() else { return Err(Refused::Table(Approve::NotFound)) };
+    if caller.keyless() {
+        return Err(Refused::NoKey);
+    }
     if choice.kind != KeyKind::View && !caller.host {
         return Err(Refused::NotHost);
     }
@@ -304,6 +309,11 @@ fn pairing_off(st: &AppState) -> Option<Response> {
     crate::api::pairing_off(st).map(|why| (StatusCode::FORBIDDEN, why).into_response())
 }
 
+/// The refusal of a device that is in without a key (task 0576); the guard gives the same one before.
+fn no_key() -> Response {
+    (StatusCode::FORBIDDEN, crate::everyone::NO_KEY).into_response()
+}
+
 /// `GET /pair?code=`: the Allow page for the owner; others get the way to approve, without the
 /// address or the user agent of the waiting browser.
 pub(crate) async fn allow_get(
@@ -321,6 +331,9 @@ pub(crate) async fn allow_get(
     let code = signin::query_value(uri.query(), "code").and_then(|c| Code::parse(&c));
     if !role.owner() {
         return answer_page(t, AllowAnswer::NotOwner, code.as_ref());
+    }
+    if caller.keyless() {
+        return no_key();
     }
     let Some(code) = code else { return answer_page(t, AllowAnswer::BadCode, None) };
     let away = not_home(&st, &caller, peer);
@@ -374,6 +387,7 @@ pub(crate) async fn allow_post(
         Ok(_) => answer_page(t, AllowAnswer::Allowed, None),
         Err(Refused::Table(Approve::Already)) => answer_page(t, AllowAnswer::Already, None),
         Err(Refused::Guest(e)) => crate::pairing_pages::guest_refused_page(t, &e.text()),
+        Err(Refused::NoKey) => no_key(),
         Err(Refused::NotHost) => answer_page(t, AllowAnswer::OnlyHost, Some(&code)),
         Err(Refused::NotHome) => answer_page(t, AllowAnswer::NotHome, Some(&code)),
         Err(Refused::OldCookie) => answer_page(t, AllowAnswer::LoadAgain, None),

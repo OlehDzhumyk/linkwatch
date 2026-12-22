@@ -1,6 +1,6 @@
 //! `POST /api/host/link` for the command `linkwatch web open` (task 0567, docs/design/home-mode.md §5).
 
-use super::auth::require_post_auth;
+use super::auth::{require_key, require_post_auth};
 use super::{ApiError, ApiResult, json_body, pairing_off};
 use crate::AppState;
 use crate::caller::Caller;
@@ -22,6 +22,7 @@ struct NewLink {
 /// copied `host` key: it can still approve a `full` key.
 pub(super) async fn host_link(State(st): State<AppState>, Extension(caller): Extension<Caller>, headers: HeaderMap) -> ApiResult {
     require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
+    require_key(&caller)?;
     let Access::Token(owner) = st.tokens.access() else {
         return Err(ApiError(StatusCode::FORBIDDEN, pairing_off(&st).unwrap_or("").into()));
     };

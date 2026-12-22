@@ -2,6 +2,7 @@
 //! reason why measurement control is off.
 
 use super::ApiError;
+use crate::caller::Caller;
 use crate::token::Access;
 use crate::{AppState, Role};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -111,7 +112,7 @@ pub(crate) fn same_origin(headers: &HeaderMap) -> bool {
     }
 }
 
-fn is_json(headers: &HeaderMap) -> bool {
+pub(crate) fn is_json(headers: &HeaderMap) -> bool {
     headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -138,6 +139,12 @@ pub(super) fn rate_limited(
     }
     *last = Some(std::time::Instant::now());
     None
+}
+
+/// The handlers of keys, pairing and sign-in links ask for this beside the guard (task 0576): full access
+/// for everyone gives no right over them (docs/design/home-mode.md §3).
+pub(super) fn require_key(caller: &Caller) -> Result<(), ApiError> {
+    if caller.keyless() { Err(ApiError(StatusCode::FORBIDDEN, crate::everyone::NO_KEY.into())) } else { Ok(()) }
 }
 
 pub(super) fn require_post_auth(st: &AppState, headers: &HeaderMap, no_token_msg: &str) -> Result<(), ApiError> {
