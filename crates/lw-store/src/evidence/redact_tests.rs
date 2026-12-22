@@ -447,3 +447,64 @@ fn a_scan_keeps_the_announced_load_of_an_access_point() {
         assert!(!v.to_string().contains(NEIGHBOUR_SSID), "{v}");
     }
 }
+
+/// The bundle copy of a stored event line, as a reader loads the line.
+fn bundled(event: serde_json::Value) -> serde_json::Value {
+    let mut line = serde_json::json!({"v": 1, "run": "r", "seq": 1, "ts": t0(), "mono_ns": 0, "type": "event"});
+    line.as_object_mut().unwrap().extend(event.as_object().unwrap().clone());
+    let e: crate::model::Envelope = serde_json::from_value(line).unwrap();
+    redact::Redactor::new([&e]).line(&e).unwrap().1
+}
+
+/// Task 0598 (0534 f4): the copy of a `manager` event keeps its codes. A code word that this
+/// version does not know, and a key that it does not know, bring no text into the bundle.
+#[test]
+fn a_manager_event_keeps_its_codes_and_no_text() {
+    let state = serde_json::json!({"kind": "manager", "source": "network_manager", "change": "device_state", "iface": "wlo1",
+        "role": "wifi", "new_state": 120, "old_state": 100, "reason": 7});
+    let not_seen = serde_json::json!({"kind": "manager", "source": "iwd", "change": "not_seen", "why": "permission"});
+    let gap = serde_json::json!({"kind": "manager", "source": "networkd", "change": "gap", "lost": 3});
+    let left = serde_json::json!({"kind": "manager", "source": "wpa_supplicant", "change": "disconnect", "iface": "wlx020000000001",
+        "disconnect_reason": -3});
+    for (event, iface) in [(state, Some("wlo1")), (not_seen, None), (gap, None), (left, Some("wifi-usb"))] {
+        let mut want = event.clone();
+        let o = want.as_object_mut().unwrap();
+        o.remove("kind");
+        o.insert("type".into(), "manager".into());
+        o.insert("ts".into(), "2026-03-01T12:00:00.000Z".into());
+        if let Some(i) = iface {
+            o.insert("iface".into(), i.into());
+        }
+        assert_eq!(bundled(event), want);
+    }
+
+    let planted = serde_json::json!({"kind": "manager", "source": "Planted 1", "change": "Planted 2", "state": "Planted 3",
+        "why": "/org/planted/4", "new_state": 9999, "connection": "Planted 5", "path": "/org/planted/6", "address": "192.0.2.7"});
+    let want = serde_json::json!({"type": "manager", "ts": "2026-03-01T12:00:00.000Z", "source": "other", "change": "other",
+        "state": "other", "why": "other", "new_state": 9999});
+    assert_eq!(bundled(planted), want);
+}
+
+/// Task 0598 (0535 f6): `error` of a trace and of a Path MTU probe is a word of the fixed list; any
+/// other text, also one that only starts with a code, becomes `other`.
+#[test]
+fn the_error_of_a_trace_and_of_a_pmtu_probe_is_a_known_code_or_other() {
+    let rows = [
+        ("permission", "permission"),
+        ("send_failed", "send_failed"),
+        ("emsgsize", "emsgsize"),
+        ("no route to 192.0.2.7 via PlantedHost", "other"),
+        ("permission: /srv/planted", "other"),
+        ("Permission", "other"),
+        ("", "other"),
+    ];
+    for (stored, want) in rows {
+        let pmtu = serde_json::json!({"kind": "pmtu", "iface": "wlo1", "trigger": "deep_start", "target_role": "gateway", "error": stored});
+        let trace = serde_json::json!({"kind": "path_trace", "iface": "wlo1", "trigger": "incident", "target": "192.0.2.1",
+            "stop": "error", "duration_ms": 1, "error": stored});
+        for event in [pmtu, trace] {
+            let got = bundled(event);
+            assert_eq!(got["error"], want, "{stored:?}: {got}");
+        }
+    }
+}
