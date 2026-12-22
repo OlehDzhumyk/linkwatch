@@ -57,7 +57,8 @@ fn scrub(text: &str, alerts: &crate::config::Alerts) -> String {
     let mut out = text.to_string();
     if let Some(url) = alerts.webhook_url.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
         out = out.replace(url, "<webhook>");
-        if let Ok(target) = crate::config::parse_webhook_url(url) {
+        // The path `/` names no topic: to replace it would change each slash of the text.
+        if let Some(target) = crate::config::parse_webhook_url(url).ok().filter(|t| t.path != "/") {
             out = out.replace(target.path.as_str(), "<path>");
         }
     }
