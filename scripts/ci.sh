@@ -95,13 +95,19 @@ if [ "${1:-}" = "--docker" ]; then
   exit 0
 fi
 
-# copy_tree FROM: the files of FROM into $work. No pipe between the two tar: sh has no pipefail, so a
-# pipe hides an error of the first one, and the checks would run on a part of the tree.
+# copy_tree FROM: the files of FROM into $work. The status of a pipe is the one of its last command: a
+# file tells that the first tar failed (as in scripts/verify-changed.sh). Else the checks would run on
+# a part of the tree.
 copy_tree() {
-  tar -C "$1" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf "$work.tar" . ||
-    { echo "FAIL: the copy of $1 is not complete (tar)"; exit 1; }
-  tar -C "$work" -xf "$work.tar"
-  rm -f "$work.tar"
+  copy_failed=$work.copy-failed
+  rm -f "$copy_failed"
+  { tar -C "$1" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . || : >"$copy_failed"; } |
+    tar -C "$work" -xf -
+  if [ -e "$copy_failed" ]; then
+    rm -f "$copy_failed"
+    echo "FAIL: the copy of the source tree failed (tar); no check ran"
+    exit 1
+  fi
 }
 
 if [ "${1:-}" = "--in-place" ]; then
@@ -110,7 +116,7 @@ if [ "${1:-}" = "--in-place" ]; then
   work=$(pwd -P)
 elif [ "${1:-}" != "--in-copy" ]; then
   work=$(mktemp -d)
-  trap 'rm -rf "$work" "$work.tar"' EXIT
+  trap 'rm -rf "$work"' EXIT
   copy_tree "$root"
   cd "$work"
 else

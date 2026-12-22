@@ -14,7 +14,7 @@ After 0590 every crate compiles for both targets. CI must keep it so. Design: se
 
 ## State (task 0611, 2026-12-22)
 
-Done in 0602 and 0611: the first box and the third box, on GitHub (job `portable`) and in the device CI. The script checks the whole workspace with test code, two times: with named features and with `--no-default-features`. It takes about 30 s per target on the fast CI host, so it needs no cache.
+Done in 0602 and 0611: the first box. The third box is green in the device CI; the first GitHub run of the job `portable` is a box of 0611. The script checks the whole workspace with test code, two times: with named features and with `--no-default-features`. It takes about 30 s per target on the fast CI host, so it needs no cache.
 Stays in this task: the two targets in `deny.toml` and the text in ARCHITECTURE section 3.4.
 Not covered: `lw-tls` and the features `cve` and `alerts`. That is task 0612.
 
