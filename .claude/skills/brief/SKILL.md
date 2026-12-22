@@ -23,6 +23,9 @@ Write the brief for task(s) `$ARGUMENTS`.
      `docs/CONTRACTS.md`, `docs/LIMITS.md`;
    - a changed field type or struct: every file that names the type (`git grep -l <Type>`), test literals too;
    - a changed existing line in a shared file: say which lines may change (not append-only).
+   A file that the work only may need (a test beside the code, a list of types) goes on its own line after
+   `Files you own:`: `Adjacent files: <paths>`. `ak merge` then warns and does not stop. The worker
+   names each one in its report: `ADJACENT: <path>: <reason>`.
 4. Fill the template exactly. Add these lines every time:
    - One behaviour change for each brief. A second one is a second task.
    - Plan depth: a task that changes a database or report format, config, a CLI flag or the
