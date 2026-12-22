@@ -350,9 +350,12 @@ mod tests;
 mod tether_tests {
     //! Task 0473: `check` lists each tethering link that auto mode skips, with the hint to measure
     //! it. The rule is in lw-sense (`link::skipped_tethers_in`); this only formats it.
+    //! Unix: each fake NIC has a driver symlink.
+    #[cfg(unix)]
     use super::*;
 
     /// A USB NIC under the fake sysfs `net`: its driver link and its MAC.
+    #[cfg(unix)]
     fn usb_nic(net: &Path, name: &str, driver: &str, mac: &str) {
         let dev = net.join(name).join("device");
         std::fs::create_dir_all(&dev).unwrap();
@@ -362,6 +365,7 @@ mod tether_tests {
     }
 
     /// The tethering lines of `items`: (name, detail, fix).
+    #[cfg(unix)]
     fn tether_lines(items: &[Line]) -> Vec<(String, String, String)> {
         items
             .iter()
@@ -370,6 +374,7 @@ mod tether_tests {
             .collect()
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_skipped_tethering_link_is_listed_with_the_interfaces_hint() {
         let root = std::env::temp_dir().join(format!("lw-hostcheck-tether-{}", uuid::Uuid::new_v4()));

@@ -1,11 +1,11 @@
 ---
 id: 0594
 title: "Platform seam: test code of lw-run, lw-check and lw-web compiles for Windows"
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0592
-branch:
+branch: t3/task-0594
 ---
 
 ## Why
@@ -14,10 +14,10 @@ Task 0592 made the tests of `lw-store`, `lw-session` and `lw-sense` compile for 
 
 ## Done when
 
-- [ ] `cargo check --workspace --all-targets` passes for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc` with no warning.
-- [ ] A test that checks a Unix mode, owner, symlink or Linux error number is `cfg(unix)` (plain `#[cfg(test)]` stays on the module: clippy allows `unwrap` in tests only there). No test is deleted or weakened; each gated test still runs on Linux.
-- [ ] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
-- [ ] Owned files: `crates/lw-run/src/**`, `crates/lw-check/src/**`, `crates/lw-web/src/**`
+- [x] `cargo check --workspace --all-targets` passes for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc` with no warning.
+- [x] A test that checks a Unix mode, owner, symlink or Linux error number is `cfg(unix)` (plain `#[cfg(test)]` stays on the module: clippy allows `unwrap` in tests only there). No test is deleted or weakened; each gated test still runs on Linux.
+- [x] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
+- [x] Owned files: `crates/lw-run/src/**`, `crates/lw-check/src/**`, `crates/lw-web/src/**`
 
 ## How to check
 

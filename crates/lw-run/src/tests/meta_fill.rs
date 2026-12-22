@@ -2,7 +2,7 @@
 
 use super::*;
 use serde_json::Value;
-use std::os::unix::fs::MetadataExt;
+use std::time::SystemTime;
 
 const MAC_A: &str = "02:00:00:00:00:01";
 const MAC_B: &str = "02:00:00:00:00:02";
@@ -17,9 +17,20 @@ fn without_targets(mut meta: Value) -> Value {
 }
 
 /// Which file is at `path`: an atomic write puts another one there.
-fn file_id(path: &Path) -> (u64, i64, i64) {
+fn file_id(path: &Path) -> (u64, SystemTime) {
     let m = std::fs::metadata(path).unwrap();
-    (m.ino(), m.mtime(), m.mtime_nsec())
+    (inode_of(&m), m.modified().unwrap())
+}
+
+#[cfg(unix)]
+fn inode_of(m: &std::fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::ino(m)
+}
+
+/// Another system: no inode; the change time shows the write.
+#[cfg(not(unix))]
+fn inode_of(_m: &std::fs::Metadata) -> u64 {
+    0
 }
 
 /// A run that fills the gateway MAC writes it to `meta.json` once and keeps the other fields. A

@@ -47,7 +47,9 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 
-- **The test code of `lw-store`, `lw-session` and `lw-sense` compiles for Windows (task 0592):** a test that needs a symlink, a file mode or a POSIX error number is Unix code; the other tests compile for each system. The journal tests that need no fake sysfs are in `journal/portable_tests.rs`. Each test still runs on Linux. Limit: the test code of `lw-run`, `lw-check` and `lw-web` does not compile for Windows yet.
+- **The test code of `lw-run`, `lw-check` and `lw-web` compiles for Windows (task 0594):** `cargo check --workspace --all-targets` passes for macOS and Windows with no warning. A test that needs a symlink or an inode is Unix code; where only one check needs it, only that check is. Each test still runs on Linux. Limit: no test ran on Windows.
+
+- **The test code of `lw-store`, `lw-session` and `lw-sense` compiles for Windows (task 0592):** a test that needs a symlink, a file mode or a POSIX error number is Unix code; the other tests compile for each system. The journal tests that need no fake sysfs are in `journal/portable_tests.rs`. Each test still runs on Linux.
 
 - **`lw-check` and the binary have a seam for other systems (task 0590):** the ping group check is a Linux module (another OS reads nothing); `nix` is a Linux dependency of `lw-check`; the device and inode of stdout (`under_journald`) and the mode and owner calls of `level` are Unix code. On an OS that is not Linux `run` stops at the start with a clear message and records no session (tasks 0407 and 0408 lift this per OS). Where there is no Unix owner and rights, `level basic` and `level diagnose` refuse to change the config file, before the check for root. Linux behaviour is the same.
 

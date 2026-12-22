@@ -107,7 +107,8 @@ fn a_name_is_added_once() {
     assert_eq!(list.get().len(), 2);
 }
 
-/// A USB NIC under the fake sysfs `root` with a driver link (task 0471).
+/// A USB NIC under the fake sysfs `root` with a driver link (task 0471). Unix: a symlink.
+#[cfg(unix)]
 fn plug_usb(root: &Path, name: &str, driver: &str) {
     plug(root, name, false);
     let link = root.join(name).join("device/driver");
@@ -115,6 +116,7 @@ fn plug_usb(root: &Path, name: &str, driver: &str) {
 }
 
 /// Task 0471: a tethering link that appears later is not a path, a dongle is; no event for it.
+#[cfg(unix)]
 #[test]
 fn the_rescan_skips_usb_tethering_and_adds_a_dongle() {
     let mut r = Rig::new();
@@ -130,6 +132,7 @@ fn the_rescan_skips_usb_tethering_and_adds_a_dongle() {
 }
 
 /// Task 0471: an interface named in the config is measured, also a tethering link (auto mode off).
+#[cfg(unix)]
 #[test]
 fn a_configured_tethering_link_is_still_a_path() {
     let root = tempfile::tempdir().unwrap();
