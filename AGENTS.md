@@ -50,7 +50,7 @@ Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-m
    `testdata/golden/local-*` (gitignored); never commit or print their raw lines. No home paths,
    LAN IPs, SSIDs, place names, router models in commits or fixtures.
 2. **Loading the measuring host.** While `ssh lab` records a live session, run no build or test
-   there: it makes observer incidents. Owner 2026-12-06: it records nothing now; CI may run there.
+   there: it makes observer incidents. It records now (2026-12-22).
 3. **Changing golden files to make a test pass.** A refactor must not change any
    `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain each diff
    entry.
@@ -74,7 +74,7 @@ A fix on one path only is the common defect. Say which applied:
 
 ## Verifying
 
-- The Mac cannot compile (netlink). Full CI runs on the CI host (committed files only): commit, run
+- The Mac cannot build the Linux code (netlink), only portable crates. Full CI runs on the CI host (committed files only): commit, run
   `sh scripts/ci.sh --host-checks`, then `FULL=1 ak ci remote` (main checkout clean, on master).
 - `testdata/golden/local-*` never reach the host. A change to a verdict, analysis or session rule
   also needs `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh` (local Docker).

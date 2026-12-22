@@ -19,9 +19,12 @@ Write the brief for task(s) `$ARGUMENTS`.
    Also list the files that must follow the change (2026-12-09: 0434 and 0423 both stopped on them):
    - a new `EventKind`, record or API type: `crates/lw-store/src/compat_tests.rs`,
      `testdata/compat/session-fields.txt`, `testdata/compat/api-fields.txt`, the ts bindings (append-only);
+   - a new or changed text: `src/web/ui/src/locale_en.ts` and `locale_uk.ts`; a changed module rule or limit:
+     `docs/CONTRACTS.md`, `docs/LIMITS.md`;
    - a changed field type or struct: every file that names the type (`git grep -l <Type>`), test literals too;
    - a changed existing line in a shared file: say which lines may change (not append-only).
 4. Fill the template exactly. Add these lines every time:
+   - One behaviour change for each brief. A second one is a second task.
    - Plan depth: a task that changes a database or report format, config, a CLI flag or the
      golden output format needs a spec with the owner's yes first: do not write the brief, say so.
    - `Setup: cp -R <main checkout>/testdata/golden/local-* testdata/golden/`, with the main
@@ -31,9 +34,9 @@ Write the brief for task(s) `$ARGUMENTS`.
      test row, a command with its wrong output). Write one for every behaviour-change task. If
      you cannot name one, ask the owner; do not invent a weak one. For a refactor write
      "no golden file changes".
-   - `Invariants:` 2-4 yes/no questions, one question each, only product rules this change can
+   - `Invariants:` 2-4 yes/no questions, one row for each with an id (`I1: ...`), only product rules this change can
      break. Take them from `.claude/agents/*.md` and the last `reviews/*` files of the touched files.
-   - `Hard cases:` the sequences reviewers broke before in this area. State logic: ask for a
+   - `Hard cases:` the sequences reviewers broke before in this area, one row for each with an id (`H1: ...`). State logic: ask for a
      state table, one row per case, before code.
    - `Red-first:` (bug or behaviour change) first a test that fails on the base; run it and keep
      the red output for the report (field `RED:`). Then fix.

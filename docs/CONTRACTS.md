@@ -22,6 +22,8 @@ Rules for every module:
   ring, tokio-rustls, webpki-roots (the crate `lw-tls`, built only with one of them). All three
   features are in `default`. `cargo build --no-default-features` at the root builds no TLS crate and no SNMP crate. Only
   `ring` (C and assembly) needs a C compiler; for a musl target, see ADR 0019.
+- A closed set of values is an enum, and a `match` on it has no `_ =>`. Data from outside has an explicit
+  unknown variant. This applies to new and touched code.
 - Unit tests for parsers and state logic. Mark tests that need real network/root with `#[ignore]`.
 
 ## Session format (every writer and reader)
