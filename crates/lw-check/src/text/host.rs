@@ -16,8 +16,12 @@ texts! {
         => "100 Мбіт/с на гігабітній мережевій карті зазвичай означає пошкоджену пару в кабелі; не зважайте, якщо порт роутера має 100 Мбіт/с";
 
     NIC_ERRORS_NAME: "nic errors {iface}" => "помилки NIC {iface}";
-    NIC_ERRORS_DETAIL: "rx_crc_errors={crc} rx_frame_errors={frame} carrier_changes={changes} (since boot)"
-        => "rx_crc_errors={crc} rx_frame_errors={frame} carrier_changes={changes} (від завантаження)";
+    NIC_ERRORS_DETAIL: "rx_crc_errors={crc} rx_frame_errors={frame} carrier_changes={changes} (since boot){note}"
+        => "rx_crc_errors={crc} rx_frame_errors={frame} carrier_changes={changes} (від завантаження){note}";
+    /// Task 0633.
+    COUNT_NOT_READ: "not read" => "не прочитано";
+    NIC_ERRORS_ZERO: "; 0 does not prove that the cable is good: some network cards do not count these errors"
+        => "; 0 не доводить, що кабель справний: деякі мережеві карти не рахують цих помилок";
     NIC_ERRORS_FIX: "CRC/frame errors point to the cable, the jack or the NIC; replace the cable before a long run"
         => "помилки CRC і кадрів вказують на кабель, роз'єм або мережеву карту; замініть кабель перед довгим заміром";
 
