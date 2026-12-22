@@ -119,7 +119,8 @@ Do not send this token in a chat: whoever has it controls the measurement.
 - Addresses, from the `link` adapter (netlink, no subprocess): IPv4 addresses of interfaces that
   are up: physical ones first, then those of `[[interfaces]]`, then others such as a bridge. No
   loopback, container or VPN interface, unless `[[interfaces]]` names it. With `listen` on one address: only that address.
-  With `listen` on loopback: one line that says the UI is local only and how to change it.
+  No such address: "No home network IPv4 address found", and that VPN and container addresses are
+  not listed. With `listen` on loopback: one line that says the UI is local only and how to change it.
 - Config token in use: print the config token and the line "this token comes from the config
   file; `--new` does not change it". `--new` exits with code 1 and the same line.
 - No read permission: exit 1, "run with sudo (the token file is readable by root and the

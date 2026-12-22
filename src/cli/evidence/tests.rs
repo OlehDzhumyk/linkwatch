@@ -103,6 +103,112 @@ fn a_not_found_text_has_no_data_folder_path_and_no_point() {
     }
 }
 
+/// Folders of mode 0000 until the end of the test: the clean-up must read them.
+#[cfg(unix)]
+struct Closed(PathBuf);
+
+#[cfg(unix)]
+fn set_mode(dir: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(unix)]
+impl Closed {
+    fn new(dir: PathBuf) -> Self {
+        set_mode(&dir, 0o000);
+        Self(dir)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Closed {
+    fn drop(&mut self) {
+        set_mode(&self.0, 0o700);
+    }
+}
+
+/// Task 0604: a session that the user may not read is "permission denied" with the text of the
+/// report commands, never "no session" and never a bundle key of the newest session. Each argument:
+/// with all folders readable, then with the older sessions, the newest one, and the data folder
+/// closed. `None`: permission denied.
+#[cfg(unix)]
+#[test]
+fn a_closed_session_is_permission_denied_and_not_a_bundle_key() {
+    const DENIED: &str = "permission denied: run with sudo, or as a member of the linkwatch group";
+    // The id is all letters and digits, so it is a possible bundle key too.
+    const OLD: &str = "20260201T000000Z";
+    const NEW: &str = "20260301T000000Z";
+    // Also the start of the key `KEY` of the newest session.
+    const PREFIX: &str = "outage-20260301T120000Z";
+    const KEY: &str = "outage-20260301T120000Z-2";
+    let d = tempfile::tempdir().unwrap();
+    let old = session(d.path(), OLD, "2026-02-01T00:00:00Z", None, false);
+    let prefix = session(d.path(), PREFIX, "2026-02-02T00:00:00Z", None, false);
+    let new = session(d.path(), NEW, "2026-03-01T00:00:00Z", Some(INDEX), true);
+    let old_path = old.to_str().unwrap().to_owned();
+    let gone = d.path().join("gone").to_str().unwrap().to_owned();
+    let no_session = format!("no session {gone}");
+    let no_bundle = format!("no bundle nope in {NEW}");
+    let ok = |text| Some((true, text));
+    let not_found = |text| Some((false, text));
+    type Want<'a> = Option<(bool, &'a str)>;
+    type Row<'a> = (&'a str, Option<&'a str>, [Want<'a>; 4]);
+    let bundle = "status:";
+    let rows: [Row<'_>; 7] = [
+        (&old_path, None, [ok("no evidence bundles"), None, ok("no evidence bundles"), None]),
+        (OLD, None, [ok("no evidence bundles"), None, ok("no evidence bundles"), None]),
+        (OLD, Some(KEY), [not_found("no bundle"), None, not_found("no bundle"), None]),
+        (PREFIX, None, [ok("no evidence bundles"), None, ok("no evidence bundles"), None]),
+        (KEY, None, [ok(bundle), ok(bundle), None, None]),
+        ("nope", None, [not_found(&no_bundle), not_found(&no_bundle), None, None]),
+        (&gone, None, [not_found(&no_session), not_found(&no_session), not_found(&no_session), None]),
+    ];
+    let closed: [&[&PathBuf]; 4] = [&[], &[&old, &prefix], &[&new], &[&d.path().to_path_buf()]];
+    for (i, dirs) in closed.into_iter().enumerate() {
+        let _closed: Vec<Closed> = dirs.iter().map(|p| Closed::new(p.to_path_buf())).collect();
+        for (first, key, wants) in &rows {
+            let (out, found) = run(d.path(), Some(first), *key, Format::Text).unwrap();
+            match wants[i] {
+                Some((want_found, text)) => {
+                    assert!(found == want_found && out.contains(text) && !out.contains("permission denied"), "{i} {first} {key:?}: {out}");
+                }
+                None => assert!(!found && out.starts_with(DENIED), "{i} {first} {key:?}: {out}"),
+            }
+        }
+    }
+    // The same text as a report command.
+    let _closed = Closed::new(old);
+    let cfg = Config { data_dir: d.path().into(), ..Default::default() };
+    for arg in [old_path.as_str(), OLD] {
+        let report =
+            crate::cli::reports::support_report_text(&cfg, vec![arg.into()], &SupportOpts::default(), SupportFormat::Text, None, false);
+        assert_eq!(run(d.path(), Some(arg), None, Format::Text).unwrap(), (format!("{}\n", report.unwrap_err()), false));
+    }
+    // A missing data folder is no permission problem.
+    let missing = d.path().join("missing");
+    for arg in [None, Some(OLD), Some(KEY), Some(gone.as_str())] {
+        let (out, found) = run(&missing, arg, None, Format::Text).unwrap();
+        assert!(!found && !out.contains("permission denied"), "{arg:?}: {out}");
+    }
+}
+
+/// Review 0604 r1 f1: `sudo -u linkwatch` in a home folder of mode 0700. The system says "denied"
+/// for each relative path, and a bundle key is still a bundle key of the newest session.
+#[test]
+fn a_bundle_key_works_in_a_current_folder_that_the_user_may_not_search() {
+    use lw_session::access;
+    const KEY: &str = "outage-20260301T120000Z-2";
+    let ask: Ask = |data_dir, s| {
+        access::named(data_dir, s, |d| if d.is_relative() { Err(std::io::ErrorKind::PermissionDenied.into()) } else { access::probe(d) })
+    };
+    let d = two_sessions();
+    let new = d.path().join("new");
+    assert_eq!(target(d.path(), Some(KEY), None, ask), Target::One(new.clone(), KEY.into()));
+    assert_eq!(target(d.path(), Some("new"), None, ask), Target::List(new));
+    assert!(matches!(target(d.path(), Some("folder/new"), None, ask), Target::NotFound(e) if e.starts_with("permission denied")));
+}
+
 #[test]
 fn a_newer_index_is_named_and_skipped() {
     let d = tempfile::tempdir().unwrap();

@@ -3,7 +3,9 @@
 //! (`lw_session::evidence`) and only formats. It writes the `read/<key>` mark of a bundle it shows,
 //! and never makes the evidence dirs (D1 rule 3). Also the evidence part of `support-report`.
 
+use super::reports;
 use lw_config::Config;
+use lw_session::access::NoSession;
 use lw_session::evidence::{self, EvidenceListBody, EvidenceView, EvidenceViewBody, Marked, PackViews};
 use lw_store::session_id::journal_dir;
 use lw_support_report::{Audience, PackEvidence, SupportPack};
@@ -24,24 +26,33 @@ pub(crate) enum Format {
 enum Target {
     List(PathBuf),
     One(PathBuf, String),
-    /// Nothing found: the text for stderr.
+    /// Nothing found, or not readable for this user: the text for stderr.
     NotFound(String),
 }
 
+/// The question of the report commands about a session argument ([`reports::named_session`]).
+type Ask = fn(&Path, &str) -> Result<PathBuf, NoSession>;
+
+/// The session that `s` names; `None` when there is none. `Err`: this user may not read it, so
+/// `s` is never read as a bundle key (task 0604).
+fn named(data_dir: &Path, s: &str, ask: Ask) -> Result<Option<PathBuf>, String> {
+    match ask(data_dir, s) {
+        Err(NoSession::Denied) => Err(reports::denied_text(s)),
+        Ok(_) | Err(NoSession::Missing) => Ok(evidence::session_dir(data_dir, s)),
+    }
+}
+
 /// One argument is a session when it names one, else a key of the newest session.
-fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>) -> Target {
-    let newest = || super::reports::newest_session(data_dir).map_err(|e| e.to_string());
-    let named = |s: &str| evidence::session_dir(data_dir, s).ok_or_else(|| format!("no session {s}"));
-    let found = match (first, key) {
-        (None, _) => newest().map(Target::List),
-        (Some(s), Some(k)) => named(s).map(|d| Target::One(d, k.to_owned())),
-        (Some(s), None) => match named(s) {
-            Ok(d) => Ok(Target::List(d)),
-            Err(_) if evidence::valid_key(s) && evidence::session_dir(data_dir, s).is_none() => {
-                newest().map(|d| Target::One(d, s.to_owned()))
-            }
-            Err(e) => Err(e),
-        },
+fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>, ask: Ask) -> Target {
+    let newest = || reports::newest_session(data_dir).map_err(|e| e.to_string());
+    let found = match first {
+        None => newest().map(Target::List),
+        Some(s) => named(data_dir, s, ask).and_then(|dir| match (dir, key) {
+            (Some(d), Some(k)) => Ok(Target::One(d, k.to_owned())),
+            (Some(d), None) => Ok(Target::List(d)),
+            (None, None) if evidence::valid_key(s) => newest().map(|d| Target::One(d, s.to_owned())),
+            (None, _) => Err(format!("no session {s}")),
+        }),
     };
     match found {
         Ok(Target::One(_, k)) if !evidence::valid_key(&k) => Target::NotFound(format!("{k} is not a bundle key")),
@@ -50,7 +61,7 @@ fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>) -> Target {
     }
 }
 
-/// Runs the command. `Ok(false)`: not found (exit 1).
+/// Runs the command. `Ok(false)`: not found or not readable (exit 1).
 pub(crate) fn main(cfg: &Config, first: Option<String>, key: Option<String>, format: Format) -> anyhow::Result<bool> {
     let (out, found) = run(&cfg.data_dir, first.as_deref(), key.as_deref(), format)?;
     if found {
@@ -63,7 +74,7 @@ pub(crate) fn main(cfg: &Config, first: Option<String>, key: Option<String>, for
 
 /// The output and whether the target was found.
 fn run(data_dir: &Path, first: Option<&str>, key: Option<&str>, format: Format) -> anyhow::Result<(String, bool)> {
-    match target(data_dir, first, key) {
+    match target(data_dir, first, key, reports::named_session) {
         Target::NotFound(e) => Ok((format!("{e}\n"), false)),
         Target::List(dir) => {
             let body = EvidenceListBody::of(&evidence::list(&dir)?);
