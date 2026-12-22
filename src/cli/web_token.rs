@@ -7,7 +7,7 @@ mod qr;
 
 use lw_check::web_access::{self, Reach, UiAnswer};
 use lw_config::credentials::{self, FileToken};
-use lw_config::{LAN_LISTEN, Web};
+use lw_config::{Config, LAN_LISTEN, Web};
 use std::io::{BufRead, Write};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -40,7 +40,10 @@ pub(crate) struct Host {
     /// The group of a new file: `Some` when run as root, an error when that group is missing.
     pub(crate) group: fn() -> Result<Option<u32>, String>,
     pub(crate) answer: fn(SocketAddr) -> UiAnswer,
-    pub(crate) addresses: fn() -> Vec<(String, Ipv4Addr)>,
+    /// The addresses to open; it takes `named`.
+    pub(crate) addresses: fn(&[String]) -> Vec<(String, Ipv4Addr)>,
+    /// The names of `[[interfaces]]`: their addresses always show.
+    pub(crate) named: Vec<String>,
     pub(crate) hostname: fn() -> Option<String>,
     /// RFC 3339 UTC time for `created`.
     pub(crate) now: fn() -> String,
@@ -49,7 +52,7 @@ pub(crate) struct Host {
 }
 
 impl Host {
-    pub(crate) fn system() -> Self {
+    pub(crate) fn system(cfg: &Config) -> Self {
         Self {
             path: PathBuf::from(credentials::CREDENTIALS_PATH),
             read: credentials::read,
@@ -57,6 +60,7 @@ impl Host {
             group: service_group,
             answer: web_access::ui_answers,
             addresses: web_access::up_ipv4,
+            named: cfg.interfaces.iter().map(|i| i.name.clone()).collect(),
             hostname: web_access::hostname,
             now: || chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
             utf8: utf8_locale(),
@@ -83,10 +87,10 @@ fn utf8_locale() -> bool {
 }
 
 /// The command with the real host and the standard streams; `Ok(false)` is exit code 1.
-pub(crate) fn main(web: &Web, o: &Opts) -> anyhow::Result<bool> {
+pub(crate) fn main(cfg: &Config, o: &Opts) -> anyhow::Result<bool> {
     let (stdout, stderr, stdin) = (std::io::stdout(), std::io::stderr(), std::io::stdin());
     let mut io = Io { out: &mut stdout.lock(), err: &mut stderr.lock(), input: &mut stdin.lock() };
-    Ok(run(web, o, &Host::system(), &mut io))
+    Ok(run(&cfg.web, o, &Host::system(cfg), &mut io))
 }
 
 fn say(w: &mut dyn Write, line: &str) {
@@ -236,7 +240,7 @@ fn print_access(token: &str, listen: SocketAddr, note: Option<&str>, web: &Web, 
 }
 
 fn reach_and_addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, io: &mut Io) {
-    let lan = if listen.ip().is_unspecified() { (host.addresses)() } else { Vec::new() };
+    let lan = if listen.ip().is_unspecified() { (host.addresses)(&host.named) } else { Vec::new() };
     let (reach, asked) = web_access::reach(listen, lan.first().map(|(_, ip)| *ip), host.answer);
     let header = match reach {
         Reach::Open => "Open one of these addresses",

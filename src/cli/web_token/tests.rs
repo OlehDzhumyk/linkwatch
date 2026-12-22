@@ -18,7 +18,7 @@ const CREATED: &str = "2026-12-08T10:00:00Z";
 fn linkwatch(_: SocketAddr) -> UiAnswer {
     UiAnswer::Linkwatch
 }
-fn two_ifaces() -> Vec<(String, Ipv4Addr)> {
+fn two_ifaces(_: &[String]) -> Vec<(String, Ipv4Addr)> {
     vec![("eth0".into(), Ipv4Addr::new(192, 0, 2, 10)), ("wlan0".into(), Ipv4Addr::new(192, 0, 2, 11))]
 }
 fn box_name() -> Option<String> {
@@ -56,6 +56,7 @@ fn case() -> Case {
         group: no_group,
         answer: linkwatch,
         addresses: two_ifaces,
+        named: Vec::new(),
         hostname: box_name,
         now,
         utf8: true,
@@ -165,4 +166,46 @@ fn a_wrong_owner_or_mode_gets_the_readers_fix_and_no_advice_for_a_new_token() {
         assert!(!out.contains("cannot read"), "{name}: {out}");
         assert!(!out.contains(OLD) && !err.contains(OLD), "{name}");
     }
+}
+
+/// The addresses of a host whose only address on the home network is on the bridge `br0`: `eth0`
+/// is a port of it. The sysfs is a fake, and the rule is the real one.
+#[cfg(target_os = "linux")]
+fn bridge_host(named: &[String]) -> Vec<(String, Ipv4Addr)> {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["br0", "docker0", "eth0/device", "eth1/device", "wg0"] {
+        std::fs::create_dir_all(root.path().join(name)).unwrap();
+    }
+    web_access::up_ipv4_in(root.path(), named, |name| {
+        let last = match name {
+            "br0" => Some(20),
+            "docker0" => Some(21),
+            "wg0" => Some(22),
+            // A cable that is out: the address stays, and nobody can open it.
+            "eth1" => Some(23),
+            _ => None,
+        };
+        let ipv4 = last.map(|n| Ipv4Addr::new(192, 0, 2, n));
+        lw_model::LinkState { present: true, up: name != "eth1", ipv4, ..Default::default() }
+    })
+}
+
+/// Task 0523: a bridge with an address and no physical interface with one gives one URL and the
+/// QR. `[[interfaces]]` adds the VPN that it names, after nothing else moved.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_host_with_its_address_on_a_bridge_gets_the_url_and_the_qr() {
+    let mut c = case();
+    c.web.token = Some(CONFIG_TOKEN.into());
+    c.web.listen = Some("0.0.0.0:8080".parse().unwrap());
+    c.host.addresses = bridge_host;
+    let shown = |c: &Case| {
+        let (ok, out, err) = go(c, &Opts { qr: true, ..opts(false, false) }, "");
+        assert!(ok, "{err}");
+        assert!(out.contains(&format!("http://192.0.2.20:8080/?token={CONFIG_TOKEN}")) && out.contains("scan this code"), "{out}");
+        out.lines().filter(|l| l.starts_with("  http://192.")).map(|l| l.trim().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&c), ["http://192.0.2.20:8080/  (br0)"]);
+    c.host.named = vec!["br0".into(), "wg0".into()];
+    assert_eq!(shown(&c), ["http://192.0.2.20:8080/  (br0)", "http://192.0.2.22:8080/  (wg0)"]);
 }

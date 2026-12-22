@@ -19,6 +19,10 @@ pub fn detect_role_in(_root: &Path, _iface: &str) -> IfaceRole {
     IfaceRole::Other
 }
 
+pub(super) fn net_names(_root: &Path) -> Vec<String> {
+    Vec::new()
+}
+
 pub(super) fn physical_names(_root: &Path) -> Vec<String> {
     Vec::new()
 }
@@ -66,6 +70,7 @@ mod tests {
         let (root, lo) = (Path::new(SYS_NET), Path::new("/sys/class/net/lo"));
         assert_eq!(read_with("lo", true), LinkState::default());
         assert_eq!((detect_role_in(root, "lo"), physical_names(root)), (IfaceRole::Other, Vec::new()));
+        assert_eq!(net_names(root), Vec::<String>::new());
         let numbers = [rx_packets("lo"), read_u64(&lo.join("ifindex")), ifindex_sysfs("lo").map(u64::from), index_of("lo").map(u64::from)];
         assert_eq!(numbers, [None; 4]);
         assert_eq!([driver_of(lo), name_of(1), arp_mac(Ipv4Addr::LOCALHOST, None)], [None, None, None]);

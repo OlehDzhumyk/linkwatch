@@ -88,19 +88,20 @@ pub fn detect_role_in(root: &Path, iface: &str) -> IfaceRole {
     if is_ether && base.join("device").exists() { IfaceRole::Ethernet } else { IfaceRole::Other }
 }
 
-/// The names of the physical, non-virtual interfaces under the sysfs directory `root`, sorted.
-pub(super) fn physical_names(root: &Path) -> Vec<String> {
+/// The names of all interfaces under the sysfs directory `root`, sorted.
+pub(super) fn net_names(root: &Path) -> Vec<String> {
     let Ok(dir) = std::fs::read_dir(root) else {
         return Vec::new();
     };
-    let mut out: Vec<String> = dir
-        .filter_map(|e| e.ok())
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| valid_name(n) && !is_virtual_name(n))
-        .filter(|n| root.join(n).join("device").exists())
-        .collect();
+    let mut out: Vec<String> =
+        dir.filter_map(|e| e.ok()).filter_map(|e| e.file_name().into_string().ok()).filter(|n| valid_name(n)).collect();
     out.sort();
     out
+}
+
+/// The physical, non-virtual ones of [`net_names`].
+pub(super) fn physical_names(root: &Path) -> Vec<String> {
+    net_names(root).into_iter().filter(|n| !is_virtual_name(n) && root.join(n).join("device").exists()).collect()
 }
 
 fn read_trim(p: &Path) -> Option<String> {

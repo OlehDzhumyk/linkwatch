@@ -323,7 +323,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         }
         Cmd::Calibrate { seconds } => cli::calibrate::run(&cfg, seconds).await,
         Cmd::Web { cmd: WebCmd::Token { new, yes, qr, quiet } } => {
-            cli::web_token::main(&cfg.web, &cli::web_token::Opts { new, yes, qr, quiet })
+            cli::web_token::main(&cfg, &cli::web_token::Opts { new, yes, qr, quiet })
         }
         Cmd::Web { cmd: WebCmd::Open } => cli::web_open::main(&cfg),
         Cmd::Web { cmd: WebCmd::Approve { code, view, name } } => {
