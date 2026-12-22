@@ -4,11 +4,22 @@ title: N12: LAN health: DHCP time to address, address conflict, rogue IPv6 RA, D
 status: todo
 priority: p3
 size: m
-depends: 0224, 0133
+depends: 0670, 0671, 0672
 branch:
 ---
 
 ## Why
+
+**The plan is now [docs/design/lan-and-web-collection.md](../docs/design/lan-and-web-collection.md)** (sections 2.2, 2.3, 3 and 9). It decides what linkwatch collects.
+This file is the parent of the steps. Where the old plan below differs, the specification is right. The differences:
+
+- The group `RTNLGRP_ND_USEROPT` is silent when NetworkManager or systemd-networkd reads the advertisements. The route dump is the source.
+- `/proc/net/if_inet6` does not show a failed automatic address, because the kernel deletes it. The netlink message shows it.
+- "Which resolver am I" names are not used. A query to an address with no server shows an interception without a third party.
+- NetworkManager already reports a duplicate IPv4 address (reason 64), and the session stores it.
+- Findings, advice and alerts are not part of this task. A later task reads the data.
+
+### Old plan (before the specification)
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "LAN".
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
@@ -59,11 +70,14 @@ four methods below share the detector crate `lw-security` and the LAN view.
 
 ## Done when
 
-- [ ] `f_dhcp_slow` from existing samples; rows for scenario 1 pass.
-- [ ] `rogue_ra`, `dad_failed`, `dns_rewrite`, `dns_intercept` detectors with tables for scenarios 2-6.
-- [ ] Every surface: Security panel, findings, Markdown, support pack EN and natural UK, advice, alerts, locales, ts-rs bindings, `dist`; FAILURE-SCENARIOS rows added; CHANGELOG.
+- [ ] Decision D2 of section 9 is answered by the owner.
+- [ ] Task 0670 is done: failed duplicate check, scope, age, MTU and lease renewals (sections 3.1 and 3.2).
+- [ ] Task 0671 is done: IPv6 routers on the link (section 3.3).
+- [ ] Task 0672 is done: DNS answers and the two DNS tests (section 3.4).
+- [ ] One real session of 24 h on the lab host has each new event or its `reader_state`. The report gives counts only, no raw lines.
+- [ ] A follow-up task names the first reader (findings for scenarios 1 to 6 of the old plan).
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0230 scripts/ci.sh --docker` (also with `--no-default-features`).
-Files you own: `crates/lw-security/src/**`, `crates/lw-sense/src/{rtnl,lib}.rs`, `crates/lw-sense/src/probe/dns_set.rs`, `crates/lw-run/src/background.rs`, `crates/lw-core/src/analyze/stages/iface_report.rs`, `crates/lw-core/src/analyze/detect.rs`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/**`, `src/web/ui/dist/**`, `docs/FAILURE-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0230-*.md`.
+The boxes above. The code checks are in the three step tasks.
+Files you own: `tasks/0230-*.md`, the follow-up task file.
