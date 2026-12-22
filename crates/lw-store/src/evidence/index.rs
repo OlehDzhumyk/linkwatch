@@ -153,7 +153,10 @@ pub(crate) fn expire(idx: &mut EvidenceIndex, now: DateTime<Utc>) -> bool {
     changed
 }
 
-/// The windows of the `pending` entries that still protect their days.
-pub(crate) fn pending_windows(idx: &EvidenceIndex, now: DateTime<Utc>) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
-    idx.entries.iter().filter(|e| e.status == EvidenceStatus::Pending && !is_old(e, now)).map(|e| (e.from, e.to)).collect()
+/// Removes the temporary files of a killed run from `evidence/`. The caller has the build turn
+/// (`jobs::turn`), so no build writes one, and the lock here stops a write of the index. The marks in
+/// `read/` stay as they are: a command of another process writes them at any time.
+pub(crate) fn remove_temp_files(session_dir: &Path) {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    crate::recover::remove_temp_files(&dir_of(session_dir));
 }

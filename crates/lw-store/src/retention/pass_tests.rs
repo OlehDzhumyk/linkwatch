@@ -505,6 +505,31 @@ fn a_queued_trigger_and_a_pending_entry_keep_their_days_until_the_bundle_is_writ
     assert_eq!(gone(false, old), vec![ago(6), ago(4), ago(3), ago(2)], "pending for over 1 h: failed, protects nothing");
 }
 
+/// Task 0610: the same for a closed session, whose bundle a job or the recovery writes. An old entry
+/// keeps its days only while the session has a job.
+#[test]
+fn a_pending_entry_of_a_closed_session_keeps_its_days() {
+    use crate::evidence::{Trigger, add_pending_for_test, hold_for_test};
+    let onset = ago(3).and_hms_opt(0, 0, 30).unwrap().and_utc(); // window from ago(4) 23:58:30
+    let gone = |ended: chrono::Duration, job: bool| {
+        let d = tempfile::tempdir().unwrap();
+        let closed = d.path().join("closed");
+        for n in [6, 4, 3, 2] {
+            put(d.path(), "closed", ago(n), true, 10);
+        }
+        put(d.path(), "live", ago(0), false, 10);
+        let (kind, end) = (crate::model::EvidenceKind::Outage, now() - ended);
+        add_pending_for_test(&closed, &Trigger { kind, onset, end, paths: vec!["wlo1".into()], network_caused: None, live: None });
+        let _job = job.then(|| hold_for_test(&closed));
+        let host = Host::new(now(), true);
+        let mut e = host.engine(d.path(), Retention { max_bytes: 1 << 40, ..Retention::default() }, Some(ago(0)), Some(0));
+        e.pass().unwrap().deleted.iter().map(|x| x.day).collect::<Vec<_>>()
+    };
+    let (recent, old) = (chrono::Duration::minutes(30), chrono::Duration::hours(2));
+    let all = vec![ago(6), ago(4), ago(3), ago(2)];
+    assert_eq!([gone(recent, false), gone(old, true), gone(old, false)], [vec![ago(6)], vec![ago(6)], all]);
+}
+
 /// Task 0326 round 2d: in `stable` the pass deletes bundle files by the index and the `read/<key>`
 /// marks (read: 180 days, unread: 365 days), keeps their entries, never rewrites `index.json`, and
 /// a session with no `evidence/` dir is no problem. In `suspect` the old bundles wait.

@@ -5,9 +5,10 @@
 //! part are gone, and deletes it. A head file found at open belongs to a run that stopped with the
 //! outage open: the store ends it at the last stored line, with a `gap` to the restart.
 
+use super::jobs::{self, Order};
 use super::limits::{BEFORE_ONSET_S, FULL_AFTER_ONSET_S};
 use super::write::{self, Plan};
-use super::{Trigger, collect, index};
+use super::{Trigger, collect, index, left};
 use crate::model::{EvidenceBundle, EvidenceKind, EvidenceRead, EvidenceStatus, Record, evidence_read};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::io::{self, Read};
@@ -66,6 +67,7 @@ pub(crate) fn write_head(session_dir: &Path, onset: DateTime<Utc>) -> io::Result
         head: None,
         gap_until: None,
     };
+    let _turn = jobs::turn(Order::First);
     let built = write::build(session_dir, &plan)?;
     write::put(session_dir, &format!("{key}{HEAD_SUFFIX}"), &built.gz)?;
     Ok(key)
@@ -97,20 +99,16 @@ fn head_paths(session_dir: &Path, h: &EvidenceBundle) -> Vec<String> {
 }
 
 /// At open (ADR 0018 D4 rule 4 and the crash case of D2): old `pending` entries fail, the others
-/// run again; a head file of a stopped run is ended; a head file whose entry is done goes.
-pub(crate) fn recover(session_dir: &Path, started: DateTime<Utc>, now: DateTime<Utc>, disk_mode: bool) -> io::Result<()> {
-    let idx = index::update(session_dir, |i| {
-        index::expire(i, now);
-        i.clone()
-    })?;
-    for e in idx.entries.iter().filter(|e| e.status == EvidenceStatus::Pending) {
-        let end = if e.kind == EvidenceKind::Mark { e.onset } else { e.to - TimeDelta::seconds(super::limits::AFTER_END_S) };
-        let t = Trigger { kind: e.kind, onset: e.onset, end, paths: e.paths.clone(), network_caused: e.network_caused, live: None };
-        // The live part of the trigger is lost with its run. One failure must not stop the others.
-        if let Err(e) = super::build(session_dir, &e.key, &t, now, disk_mode, None) {
-            tracing::warn!(error = %e, "evidence: a pending bundle was not written at open");
-        }
-    }
+/// run again when they are in `pending` ([`left::pending_keys`]); a head file of a stopped run is
+/// ended; a head file whose entry is done goes.
+pub(crate) fn recover(
+    session_dir: &Path,
+    pending: &[String],
+    started: DateTime<Utc>,
+    now: DateTime<Utc>,
+    disk_mode: bool,
+) -> io::Result<()> {
+    let idx = left::recover(session_dir, pending, now, disk_mode, Order::First)?;
     for key in keys(session_dir) {
         match idx.entries.iter().find(|e| e.key == key) {
             Some(e) if e.status != EvidenceStatus::Pending => remove(session_dir, &key),

@@ -239,8 +239,9 @@ fn jsonl_sibling(gz: &StreamFile) -> PathBuf {
 /// makes the temporary file, and it removes the day file only after the rename of the temporary
 /// file (`compress_observed`). So no compression uses a temporary file without a day file. It stays
 /// when a compression holds the claim, and when the claim gives another error: then nothing proves
-/// that no compression runs (task 0297). The next open tries again.
-fn remove_temp_files(dir: &Path) {
+/// that no compression runs (task 0297). The next open tries again. For `evidence/` too, after the
+/// bundle jobs of the session (`evidence::index::remove_temp_files`).
+pub(crate) fn remove_temp_files(dir: &Path) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();

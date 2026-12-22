@@ -330,9 +330,7 @@ impl Engine {
         let keep_d0 = s.ahead.as_ref().is_some_and(|a| a.stable_s < AHEAD_PROTECT.as_secs());
         let mut age = plan::AgeLimit { days: allow.days, d0, keep_d0, bundles: !allow.capped && allow.days > 0 };
         let mut claimed = Claimed { days: list.days.clone(), tried: vec![false; list.days.len()], claims: Vec::new() };
-        let session = self.data_dir.join(&self.live);
-        let pending = crate::evidence::protected_days(&session, &self.hooks.incident.evidence, r.wall, PROTECT_OPEN_MAX_DAYS);
-        protect::pending(&mut claimed.days, &self.live, &pending);
+        self.hold_bundle_days(&mut claimed.days, r.wall);
         let plan = loop {
             let p = self.plan_claimed((list, &found.bundles), &mut claimed, newest, r, age);
             if self.reserve(&p, &claimed.days, s, allow.capped) {
@@ -349,6 +347,16 @@ impl Engine {
         let out = gone_bundles.chain(plan.delete.iter().map(|&(k, rule)| unlink(&claimed.days[k], &list.files[k], rule))).collect();
         drop(claimed);
         (out, deferred && (plan.age_backlog_days > 0 || plan.bundle_age_waits))
+    }
+
+    /// Holds the days that the bundle work of each session needs, also of a closed one (task 0610).
+    fn hold_bundle_days(&self, days: &mut [plan::Day], now: DateTime<Utc>) {
+        let sessions: std::collections::BTreeSet<String> = days.iter().map(|d| d.session.clone()).collect();
+        for s in sessions {
+            let queue = (s == self.live).then_some(&self.hooks.incident.evidence);
+            let needed = crate::evidence::protected_days(&self.data_dir.join(&s), queue, now, PROTECT_OPEN_MAX_DAYS);
+            protect::pending(days, &s, &needed);
+        }
     }
 
     /// The plan whose days are all claimed: a day whose claim fails is marked and planned again.
