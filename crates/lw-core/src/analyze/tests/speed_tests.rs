@@ -87,3 +87,24 @@ fn the_markdown_report_has_the_median_speed_and_the_test_count_of_each_path() {
         assert_eq!(got, want, "{case}");
     }
 }
+
+/// A path that never measured shows the median of its tests, but no evening finding: it has no
+/// availability to read it beside.
+#[test]
+fn an_unmeasured_path_has_a_speed_line_and_no_evening_finding() {
+    let slow_evening = |ticks| {
+        let i = IfaceReport {
+            iface: "eth0".into(),
+            role: Some(IfaceRole::Ethernet),
+            ticks,
+            speed_med_mbps: Some(100.0),
+            speed_peak_med_mbps: Some(20.0),
+            speed_tests: 11,
+            ..Default::default()
+        };
+        let found = super::super::detect::findings(&Report { ifaces: vec![i], ..Default::default() });
+        ["f_speed", "f_evening_speed"].map(|c| found.iter().any(|m| m.code == c))
+    };
+    assert_eq!(slow_evening(0), [true, false], "never measured");
+    assert_eq!(slow_evening(3600), [true, true], "measured");
+}
