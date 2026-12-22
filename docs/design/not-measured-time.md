@@ -45,9 +45,9 @@ path's time:
    disabled" state in the config today; none is added.
 3. `no_result` is new: it moves `unknown` ticks out of the measured time. Today they count as
    good; "unknown, never good" (design 0417) forbids that.
-   A tick with no probe result (`unknown`) still counts in the hour rows, band rows and
-   episodes. The classifier gives no `Unknown` tick today, so no real data has one. A rule for
-   it waits for the analyzer to unfreeze. (Coordinator, task 0470 r1 f2.)
+   Task 0628: such a tick is not in the hour rows, the band rows and the own-traffic counts, and
+   it does not end an outage. A path with only such ticks in the outage of another path is no
+   witness (`platform-signals.md` 5.1, rules 4 and 5). No golden session has one.
 4. `no_data` per path = `span_s` - (measured + no_link + no_result + observer) x `tick_s`,
    never below 0, rounded to whole seconds. `span_s` = (`Report.to` - `Report.from`) +
    `tick_s`. So the five parts always add up to the span.

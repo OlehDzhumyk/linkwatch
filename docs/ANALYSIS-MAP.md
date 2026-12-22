@@ -193,8 +193,9 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 |---|---|---|
 | `lw-core/src/classify/cross_path.rs:verdict` | `SinglePath` if bad; `AllOk` if not | cross-path layer: `WifiProblem`, `WiredProblem`, `RouterProblem`, `Dns`, `Line/Internet/UpstreamProblem`, `Mixed`; needs `MIN_COMPARABLE_PATHS` = 2 known paths |
 | Wired path without link | not a "known" path; leaves the verdict | counts for `WIRED_LINK_LOSS_WINDOW_S` (`takes_part_in_verdict`) |
-| Path that never had link | takes no part (`lw-run/src/tick.rs:note_link`) | an unused port does not make `RouterProblem` |
+| Path that never had link | takes no part (`lw-core/src/classify/link_facts.rs:VerdictMember`) | an unused port does not make `RouterProblem` |
 | `lw-core/src/analyze/stages/cross_path.rs:decide` | no comparable path: `SinglePath` | `classify::verdict` over this path and the others |
+| Path that nobody knows in the outage (an unread link and failed probes, or only ticks without a result) | - | not comparable (`lw-core/src/analyze/witness.rs`; live: `VerdictPath::blind`) |
 | Attribution confidence (`lw-core/src/analyze/attribution/network.rs:collect`) | `Low` unless the router or AP or cable shows it | `Medium` with a comparable path; `High` with a failing other path |
 | Masking (`lw-core/src/analyze/attribution/blinding.rs`) | no independent path: Wi-Fi busy or weak gives `Inconclusive` | a comparable path unblinds |
 | Observer confidence (`lw-core/src/analyze/attribution/grade.rs:observer_confidence`) | at most `Medium` | `High` if covers the outage and a comparable path stayed fine |
