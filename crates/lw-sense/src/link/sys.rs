@@ -2,7 +2,9 @@
 //! is `sys_other.rs`.
 
 use super::ipv6::{parse_if_inet6, parse_route_gateway6};
-use super::{SYS_NET, is_virtual_name, parse_arp_table, parse_hex_u32, parse_route_gateway, pick_ipv4, prefix_from_mask, valid_name};
+use super::{
+    ArpEntry, SYS_NET, is_virtual_name, parse_arp_entries, parse_hex_u32, parse_route_gateway, pick_ipv4, prefix_from_mask, valid_name,
+};
 use crate::model::{IfaceRole, Link6, LinkState};
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -135,10 +137,10 @@ pub fn ifindex_sysfs(iface: &str) -> Option<u32> {
     read_trim(&Path::new(SYS_NET).join(iface).join("ifindex"))?.parse().ok()
 }
 
-/// MAC address of `ip` from `/proc/net/arp`, optionally filtered to `iface`.
-pub fn arp_mac(ip: Ipv4Addr, iface: Option<&str>) -> Option<String> {
+/// The entry of `ip` in `/proc/net/arp`, optionally filtered to `iface`.
+pub fn arp_entry(ip: Ipv4Addr, iface: Option<&str>) -> Option<ArpEntry> {
     let text = std::fs::read_to_string("/proc/net/arp").ok()?;
-    parse_arp_table(&text).into_iter().find(|(a, _, dev)| *a == ip && iface.is_none_or(|i| i == dev)).map(|(_, mac, _)| mac)
+    parse_arp_entries(&text).into_iter().find(|e| e.ip == ip && iface.is_none_or(|i| i == e.iface))
 }
 
 /// Name of the kernel driver behind the interface with the sysfs directory `iface_dir` (the last

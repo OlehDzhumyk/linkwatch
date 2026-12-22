@@ -1,7 +1,7 @@
 //! "The same network" for one path (task 0442, docs/design/target-network.md §3). The only place of
 //! this rule: the start rule, the run-time watch and `check` call it.
 
-use crate::model::{IfaceRole, PathTarget, TargetMatch, TargetStep, subnet_cidr};
+use crate::model::{IfaceRole, PathTarget, TargetMatch, TargetStep, mac_octets, subnet_cidr};
 use std::net::IpAddr;
 
 /// Whether target `b` of one path is the network of target `a`. The first step that has a value on
@@ -96,22 +96,9 @@ fn one_family(ips: &[IpAddr]) -> bool {
     ips.iter().all(IpAddr::is_ipv4) || ips.iter().all(IpAddr::is_ipv6)
 }
 
-/// The gateway MAC as 6 octets, `:` or `-` between them. All zeros (an incomplete ARP entry), the
-/// broadcast address and any other text are unknown (review r1 f2).
+/// The gateway MAC as 6 octets; a placeholder and any other text are unknown (review r1 f2).
 fn mac(t: &PathTarget) -> Option<[u8; 6]> {
-    let text = known(t.gateway_mac.as_deref())?;
-    let mut octets = [0u8; 6];
-    let mut parts = text.split([':', '-']);
-    for o in &mut octets {
-        let p = parts.next()?;
-        // Two hex digits only: `from_str_radix` alone also takes a leading `+` (review r2 f4).
-        if p.len() != 2 || !p.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
-        }
-        *o = u8::from_str_radix(p, 16).ok()?;
-    }
-    let placeholder = octets == [0; 6] || octets == [0xff; 6];
-    (parts.next().is_none() && !placeholder).then_some(octets)
+    mac_octets(known(t.gateway_mac.as_deref())?)
 }
 
 #[cfg(test)]

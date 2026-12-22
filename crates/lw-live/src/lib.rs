@@ -142,6 +142,10 @@ pub struct LiveSnapshot {
     /// Empty after a restart. Read it through [`LiveSnapshot::merged_scans`], not directly.
     #[serde(skip)]
     pub scan_log: BTreeMap<String, ScanLog>,
+    /// The facts of home mode (task 0570): router MAC, SSID and own addresses. Never serialised: no
+    /// API answer, session or pack may have them.
+    #[serde(skip)]
+    pub home: HomeFacts,
     pub speed: VecDeque<(chrono::DateTime<chrono::Utc>, SpeedResult)>,
     pub events: VecDeque<Envelope>,
     pub dropped_records: u64,

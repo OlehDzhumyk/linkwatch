@@ -17,6 +17,7 @@ pub mod host;
 pub mod lan;
 pub mod lease;
 pub mod link;
+pub mod own_addrs;
 pub mod probe;
 pub mod resolvers;
 pub mod resolvers6;

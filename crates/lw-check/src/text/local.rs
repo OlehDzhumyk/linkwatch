@@ -1,5 +1,5 @@
 //! The texts of the local checks (`preflight_local.rs`, `retention.rs`, `evidence_level.rs`,
-//! `web_token.rs`, `web_guests.rs`): English and Ukrainian side by side.
+//! `web_token.rs`, `web_guests.rs`, `web_home.rs`): English and Ukrainian side by side.
 
 texts! {
     DATA_DIR_NAME: "data dir" => "тека даних";
@@ -82,4 +82,12 @@ texts! {
     GUESTS_BAD: "{why}; no browser is signed in, the owner token still works on this host" => "{why}; жоден браузер не має доступу, токен власника діє на цьому пристрої";
     GUESTS_BAD_FIX: "write an empty list, then sign in again: sudo linkwatch web revoke --all" => "запишіть порожній список, а потім увійдіть знову: sudo linkwatch web revoke --all";
     GUESTS_NO_ACCESS_FIX: "run the check with sudo: sudo linkwatch check" => "запустіть перевірку через sudo: sudo linkwatch check";
+
+    HOME_NAME: "home mode" => "домашній режим";
+    HOME_ON: "on" => "увімкнено";
+    HOME_NO_TOKEN: "set up, but not active: home mode needs a web token" => "налаштовано, але не діє: домашньому режиму потрібен веб-токен";
+    HOME_NO_TOKEN_FIX: "make a token: sudo linkwatch web token --new" => "створіть токен: sudo linkwatch web token --new";
+    HOME_BAD: "{why}; home mode is off, sign-ins keep their end date" => "{why}; домашній режим вимкнено, входи діють до своєї дати";
+    HOME_BAD_FIX: "delete web-home.toml in the data directory, then set home mode up again"
+        => "видаліть web-home.toml у каталозі даних, а потім налаштуйте домашній режим знову";
 }

@@ -141,6 +141,8 @@ fn scan() -> ScanReport {
         pmf: Some(text()),
         bss_load_stations: Some(1),
         bss_load_util_255: Some(1),
+        // Never in a record (task 0570): a line with this field fails the compare of the lines.
+        password: crate::model::WifiPassword::Yes,
     };
     ScanReport { iface: text(), bss: vec![bss], fresh: true, reason: Some(text()) }
 }

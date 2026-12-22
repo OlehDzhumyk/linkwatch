@@ -1,5 +1,6 @@
 //! 802.11 information elements of a scan result: SSID, channel width and security.
 
+use super::akm::{Akms, suite_list};
 use super::*;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -14,6 +15,7 @@ pub(super) struct ParsedIes {
     pub(super) wps: bool,
     pub(super) pmf: Option<&'static str>,
     pub(super) bss_load: Option<BssLoad>,
+    pub(super) akms: Akms,
 }
 
 /// What an access point announces about its own load. The two values come from one element, so
@@ -36,53 +38,27 @@ fn parse_bss_load(data: &[u8]) -> Option<BssLoad> {
 
 fn parse_rsn_ie(data: &[u8], out: &mut ParsedIes) {
     // Version (2 B) + Group Data Cipher Suite (4 B) = at least 6 bytes for a valid RSN IE.
-    if data.len() < 6 || u16::from_le_bytes([data[0], data[1]]) != 1 {
-        return;
-    }
+    let Some(lists) = data.strip_prefix(&[1, 0]).and_then(|d| d.get(4..)) else {
+        return out.akms.add_unreadable();
+    };
     out.has_rsn = true;
-    let mut pos = 6usize;
-    let Some(pw_bytes) = data.get(pos..pos + 2) else {
-        return;
+    let Some((pairwise, rest)) = suite_list(lists) else {
+        return out.akms.add_unreadable();
     };
-    let pw_count = usize::from(u16::from_le_bytes([pw_bytes[0], pw_bytes[1]]));
-    pos += 2;
-    let Some(pw_end) = pos.checked_add(pw_count.saturating_mul(4)) else {
-        return;
+    out.has_tkip |= pairwise.contains(&[0x00, 0x0f, 0xac, 0x02]);
+    let Some((akms, rest)) = suite_list(rest) else {
+        return out.akms.add_unreadable();
     };
-    let Some(pw_slice) = data.get(pos..pw_end) else {
-        return;
-    };
-    for suite in pw_slice.as_chunks::<4>().0 {
-        if *suite == [0x00, 0x0f, 0xac, 0x02] {
-            out.has_tkip = true;
+    out.akms.add_rsn(akms);
+    for suite in akms {
+        match suite {
+            [0x00, 0x0f, 0xac, 8 | 9 | 24] => out.has_sae = true,
+            [0x00, 0x0f, 0xac, 2 | 4 | 6] => out.has_psk = true,
+            _ => {}
         }
     }
-    pos = pw_end;
-
-    let Some(akm_bytes) = data.get(pos..pos + 2) else {
-        return;
-    };
-    let akm_count = usize::from(u16::from_le_bytes([akm_bytes[0], akm_bytes[1]]));
-    pos += 2;
-    let Some(akm_end) = pos.checked_add(akm_count.saturating_mul(4)) else {
-        return;
-    };
-    let Some(akm_slice) = data.get(pos..akm_end) else {
-        return;
-    };
-    for suite in akm_slice.as_chunks::<4>().0 {
-        if suite[..3] == [0x00, 0x0f, 0xac] {
-            match suite[3] {
-                8 | 9 | 24 => out.has_sae = true,
-                2 | 4 | 6 => out.has_psk = true,
-                _ => {}
-            }
-        }
-    }
-    pos = akm_end;
-
-    if let Some(cap) = data.get(pos..pos + 2) {
-        let bits = u16::from_le_bytes([cap[0], cap[1]]);
+    if let Some(cap) = rest.first_chunk::<2>() {
+        let bits = u16::from_le_bytes(*cap);
         out.pmf = Some(if (bits & 0x0040) != 0 {
             "required"
         } else if (bits & 0x0080) != 0 {
@@ -101,6 +77,8 @@ pub(super) fn parse_ies(ies: &[u8]) -> ParsedIes {
         let id = ies[off];
         let len = usize::from(ies[off + 1]);
         let Some(data) = ies.get(off + 2..off + 2 + len) else {
+            // The cut element can be an RSN or a WPA one.
+            out.akms.add_unreadable();
             break;
         };
         match id {
@@ -158,8 +136,9 @@ pub(super) fn parse_ies(ies: &[u8]) -> ParsedIes {
             }
             IE_RSN => parse_rsn_ie(data, &mut out),
             IE_VENDOR => {
-                if data.starts_with(&[0x00, 0x50, 0xf2, 0x01]) {
+                if let Some(wpa) = data.strip_prefix(&[0x00, 0x50, 0xf2, 0x01]) {
                     out.has_wpa1 = true;
+                    out.akms.add_wpa(wpa);
                 } else if data.starts_with(&[0x00, 0x50, 0xf2, 0x04]) {
                     out.wps = true;
                 }
@@ -177,6 +156,8 @@ pub(super) fn classify_security(ies: &ParsedIes, capability: Option<u16>) -> Opt
         "WPA2/WPA3"
     } else if ies.has_sae {
         "WPA3"
+    } else if ies.akms.only_owe() {
+        "OWE"
     } else if ies.has_rsn && ies.has_tkip {
         "WPA2-TKIP"
     } else if ies.has_rsn {

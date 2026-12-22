@@ -183,7 +183,8 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
 
 **Record** `<data_dir>/web-home.toml` (0600, atomic, service only): `version = 1`, `enabled`,
 `gateway_mac`, `ssids` (at most 4), `confirmed` (date), `everyone_for` (below), `declined` (SHA-256 of SSID and MAC, at most 16).
-One home for one host. A bad file means "off", one warning, a `check` WARN.
+One home for one host. A bad file means "off", one warning, a `check` WARN. Bad is also: `enabled = true` without
+`gateway_mac` or `confirmed`, `everyone_for` with `enabled = false`, an unknown key or version. No error text shows a value.
 
 **Rule for one path.** Pure function in `lw-core`, `home_network.rs`. `same_target` stays as it is: it
 accepts gateway IP and subnet when a MAC is unknown, and that is too weak here.
@@ -206,7 +207,11 @@ move to another access point would end home mode for up to 30 min. So a copy wit
 as home until the next scan, or always with `scan_s = 0`. It gains nothing but the rows of "What `home`
 changes", for a key that already exists. "Everyone" does not use this rule (E3). To set up is stricter: "not known" is refused.
 
-`unknown` gives no home rights and no badge. A router restart gives it for a short time.
+`unknown` gives no home rights and no badge. A router restart gives it for a short time. A MAC from a permanent
+neighbour entry (`ip neigh ... nud permanent`) is not known: it is the same on each network.
+
+Limit: the MAC is the one in the neighbour table of the kernel. When the cable goes to another network and the carrier
+stays (a host behind a switch), the kernel can keep a dynamic entry for about 1 minute. For this time the path can still be `home`.
 
 **Rule for one request.**
 
@@ -215,7 +220,8 @@ changes", for a key that already exists. "Everyone" does not use this rule (E3).
    one own address and connect to another, so a compare with the local address alone is not enough. Its
    clients can be anywhere. If the list of own addresses is not known, also rule 4.
 3. Else the path that owns the local address of the connection, if the peer is in the IPv4 subnet of
-   that path. `serve_conn` has the socket, so it adds `local_addr` beside `ConnectInfo`.
+   that path. `serve_conn` has the socket, so it adds `local_addr` beside `ConnectInfo`. The local address must be in this
+   subnet too: a second address of the interface in another subnet is rule 4, and so is an address on two interfaces.
 4. Else (VPN, container bridge, IPv6): `away`; with home mode off: `off`.
 
 Limit: Linux can accept a packet for the cable address on the Wi-Fi interface. If a guest Wi-Fi has the
@@ -229,7 +235,7 @@ all facts that the rules need, from one pass:
 | Fact | For |
 |---|---|
 | read time of the pass, from a monotonic clock that also counts suspend (`CLOCK_BOOTTIME`), never the wall clock | H2, D13 |
-| each path: interface, role, IPv4 address and prefix, gateway IP, gateway MAC, SSID, joined BSSID | H1-H8, E2, E4 |
+| each path: interface, role, IPv4 address and prefix, gateway IP of the MAC, gateway IP of the default route, gateway MAC, SSID, joined BSSID | H1-H8, E2, E4 |
 | each Wi-Fi path: password security `yes`, `no` or `not known`, from the kernel scan cache | E3 |
 | interface name, IPv4 address and prefix of **every** interface address, virtual and USB tether too, from `getifaddrs` | rule 2, E5 |
 | the flag "everyone is on", written by the web layer | tells `security_loop` to read the scan cache |
@@ -292,7 +298,7 @@ Here the home rule gives access. So the rule is stricter than H1-H8, and each un
 | E1 | the choice is on, and the service has a token (not `Access::Open` or `Locked`) |
 | E2 | request rule 3 applies and gives `home`. So: no loopback, no own address, no proxy on the host, no VPN, no bridge, no IPv6 |
 | E3 | the path of the request, **and each other Wi-Fi path with an overlapping IPv4 subnet**, has a password if it is Wi-Fi: the kernel scan cache, read in the same 5 s pass as SSID and MAC, has an entry that the kernel marks as associated (`ScanBss.associated`) with the joined BSSID; only this entry counts, and **every** AKM in its RSN and WPA elements is a known password AKM (PSK or SAE family). One open (OWE), 802.1X or unknown AKM, an empty or cut list, `Open`, `WEP` or no entry = no |
-| E4 | the peer is not the gateway address of any path with an overlapping IPv4 subnet: a router that hides its VPN or guest clients behind its own address shows this one |
+| E4 | the peer is not the gateway address of any path with an overlapping IPv4 subnet: a router that hides its VPN or guest clients behind its own address shows this one. `[targets] gateway` can name another address than the default route, so the peer must be neither; one that is not known = no |
 | E5 | each other interface with an overlapping IPv4 subnet, measured or not, is a path that is `home` too (and passes E3). **The route from the local address back to the peer** leaves by one of these `home` paths, without a gateway; with two paths the kernel may choose either. The kernel answers this for each request (`RTM_GETROUTE`, so policy routes count too). Other interface, error or no answer = no |
 | E6 | `Host` is present, its name is not empty, and `host_allowed` accepts it (today it takes an empty name and `:8080`; a bracketed IPv6 address passes, and is no name that can be rebound); no `Forwarded`, `X-Forwarded-For`, `X-Real-IP` or `Via` header (a proxy on another device) |
 | E7 | a request that is not GET or HEAD has an `Origin` equal to `Host`, and JSON where it is an API |
@@ -305,7 +311,7 @@ Here the home rule gives access. So the rule is stricter than H1-H8, and each un
   cookie. It gets no key and no cookie, so nothing stays when the choice ends.
 - A valid `full` key stays a `full` key, with its own rights and renewal.
 - The next request after the end of the choice gets the sign-in page. An open live stream ends within 1 s.
-  A change of the network counts after 15 s at most (H2).
+  A change of the network counts after 15 s at most (H2), but see the limit of the neighbour table above: about 1 minute.
 - The browser on the host still needs its link: other local users have the same address.
 
 **The UI shows it.** While the choice is on, the badge of every page says "Home · open to all", also on a

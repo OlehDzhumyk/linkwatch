@@ -1,0 +1,8 @@
+# linkwatch home network, written by the service. Private: it names your Wi-Fi and router.
+version = 1
+enabled = true
+gateway_mac = "00:00:5e:00:53:01"
+ssids = ["TestNet", 'TestNet 5 "GHz"']
+confirmed = "2026-12-22"
+everyone_for = "0123456789abcdef"
+declined = ["dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"]

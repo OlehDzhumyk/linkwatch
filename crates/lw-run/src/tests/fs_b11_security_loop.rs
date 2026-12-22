@@ -6,7 +6,8 @@
 use super::*;
 use crate::config::Config;
 use crate::fs_network_facts::{ctx_on, events_so_far};
-use crate::model::{NetworkFingerprint, PathTarget};
+use crate::hot_add::IfaceList;
+use crate::model::{HomeFacts, HomePath, NetworkFingerprint, PathTarget, WifiPassword};
 use crate::target_watch::WatchTap;
 use crate::target_watch::task::watch_parts;
 use std::cell::RefCell;
@@ -18,6 +19,10 @@ struct Fake {
     gw: Ipv4Addr,
     mac: &'static str,
     dhcp: Option<Ipv4Addr>,
+    /// The Wi-Fi that the path is joined to: SSID and access point.
+    joined: Option<(&'static str, &'static str)>,
+    /// The MAC is from a permanent neighbour entry.
+    permanent: bool,
 }
 
 thread_local! {
@@ -47,7 +52,7 @@ pub(super) fn link_of(name: &str, real: LinkState) -> LinkState {
 /// The gateway read that the loop sees: a faked path has its MAC in the ARP table.
 pub(super) fn gateway_of(name: &str, mut read: GatewayRead) -> GatewayRead {
     if let Some(f) = fake(name) {
-        read.mac = Some(f.mac.into());
+        (read.mac, read.mac_permanent) = (Some(f.mac.into()), f.permanent);
     }
     read
 }
@@ -57,8 +62,15 @@ pub(super) fn dhcp_of(name: &str, real: Option<Ipv4Addr>) -> Option<Ipv4Addr> {
     fake(name).and_then(|f| f.dhcp).or(real)
 }
 
+/// The Wi-Fi station that the loop sees.
+pub(super) fn station_of(name: &str, real: Option<WifiStation>) -> Option<WifiStation> {
+    let Some(f) = fake(name) else { return real };
+    let (ssid, bssid) = f.joined?;
+    Some(WifiStation { iface: name.into(), connected: true, ssid: Some(ssid.into()), bssid: Some(bssid.into()), ..Default::default() })
+}
+
 fn on(name: &'static str, mac: &'static str) -> Fake {
-    Fake { name, gw: Ipv4Addr::new(192, 0, 2, 1), mac, dhcp: None }
+    Fake { name, gw: Ipv4Addr::new(192, 0, 2, 1), mac, dhcp: None, joined: None, permanent: false }
 }
 
 #[tokio::test]
@@ -89,16 +101,34 @@ async fn fs_b11_the_run_reports_one_gateway_with_two_macs_as_a_security_event() 
 }
 
 const IFACE: &str = "lwb11n";
-const ROUTER_A: Fake =
-    Fake { name: IFACE, gw: Ipv4Addr::new(192, 0, 2, 1), mac: "02:00:00:00:00:0a", dhcp: Some(Ipv4Addr::new(192, 0, 2, 1)) };
+const ROUTER_A: Fake = Fake {
+    name: IFACE,
+    gw: Ipv4Addr::new(192, 0, 2, 1),
+    mac: "02:00:00:00:00:0a",
+    dhcp: Some(Ipv4Addr::new(192, 0, 2, 1)),
+    joined: None,
+    permanent: false,
+};
 /// Router A, and a second DHCP server on its LAN.
 const A_NEW_DHCP: Fake = Fake { dhcp: Some(Ipv4Addr::new(192, 0, 2, 99)), ..ROUTER_A };
 /// A rogue DHCP server on the LAN of router A that gives its own address as the gateway: another
 /// gateway IP and MAC, the same subnet (review 0498 r1 f1).
-const ROGUE: Fake =
-    Fake { name: IFACE, gw: Ipv4Addr::new(192, 0, 2, 99), mac: "02:00:00:00:00:0c", dhcp: Some(Ipv4Addr::new(192, 0, 2, 99)) };
-const ROUTER_B: Fake =
-    Fake { name: IFACE, gw: Ipv4Addr::new(198, 51, 100, 1), mac: "02:00:00:00:00:0b", dhcp: Some(Ipv4Addr::new(198, 51, 100, 1)) };
+const ROGUE: Fake = Fake {
+    name: IFACE,
+    gw: Ipv4Addr::new(192, 0, 2, 99),
+    mac: "02:00:00:00:00:0c",
+    dhcp: Some(Ipv4Addr::new(192, 0, 2, 99)),
+    joined: None,
+    permanent: false,
+};
+const ROUTER_B: Fake = Fake {
+    name: IFACE,
+    gw: Ipv4Addr::new(198, 51, 100, 1),
+    mac: "02:00:00:00:00:0b",
+    dhcp: Some(Ipv4Addr::new(198, 51, 100, 1)),
+    joined: None,
+    permanent: false,
+};
 
 /// The events (security and network change) after one pass of `security_loop` per read, with the
 /// session target on router `on`, and whether the session split. `write` puts the lease files of a
@@ -271,4 +301,61 @@ async fn fs_b11_only_a_new_server_in_a_lease_of_the_path_is_a_new_dhcp_server() 
         let got = run_passes(on, &reads, |n, root| write_leases(root, n, &files[n])).await;
         assert_eq!(got, (want, split), "{case}");
     }
+}
+
+/// Task 0570: one pass gives `Live` all facts of home mode, a later pass replaces them, and the flag
+/// of the web layer stays. The serialised snapshot has none of them.
+#[tokio::test]
+async fn one_pass_writes_the_facts_of_home_mode() {
+    const WIFI: Fake = Fake { name: "lwb11w", joined: Some(("TestNet", "02:00:00:00:00:a0")), ..ROUTER_B };
+    let d = tempfile::tempdir().unwrap();
+    let (mut ctx, stop) = ctx_on(d.path(), &[], Config::default()).await;
+    ctx.ifaces = IfaceList::new(vec![(IFACE.into(), IfaceRole::Ethernet), (WIFI.name.into(), IfaceRole::Wifi)]);
+    stop.send(true).unwrap();
+    assert_eq!(ctx.live.read(|s| s.home.clone()), HomeFacts::default(), "before the first pass nothing is known");
+
+    PATHS.set(vec![ROUTER_A, WIFI]);
+    let before = clock::boot_ns();
+    security_loop(ctx.clone()).await.unwrap();
+    let first = ctx.live.read(|s| s.home.clone());
+    let path = |f: Fake, role, ip| HomePath {
+        iface: f.name.into(),
+        role,
+        ip: Some(ip),
+        prefix: Some(24),
+        gateway_ip: Some(f.gw),
+        route_gateway_ip: Some(f.gw),
+        gateway_mac: Some(f.mac.into()),
+        ssid: f.joined.map(|(ssid, _)| ssid.into()),
+        bssid: f.joined.map(|(_, ap)| ap.into()),
+        password: WifiPassword::NotKnown,
+    };
+    let cable = path(ROUTER_A, IfaceRole::Ethernet, Ipv4Addr::new(192, 0, 2, 10));
+    let wifi = path(WIFI, IfaceRole::Wifi, Ipv4Addr::new(198, 51, 100, 10));
+    // No `assert_eq!` text for the paths: the `Debug` of a path hides its values.
+    assert!(first.paths == [cable.clone(), wifi], "every fact of each path");
+    let read = first.read_boot_ns.unwrap();
+    assert!((before..=clock::boot_ns()).contains(&read), "the time of the boot clock");
+    assert!(first.own_addrs == lw_sense::own_addrs::read(), "every address of this host, not only of the paths");
+    assert!(!first.everyone_on);
+    let shown = serde_json::to_string(&ctx.live.snapshot()).unwrap();
+    for private in ["TestNet", WIFI.mac, "02:00:00:00:00:a0"] {
+        assert!(!shown.contains(private), "the snapshot has {private}");
+    }
+
+    // The Wi-Fi leaves its network: nothing of the last pass stays.
+    ctx.live.update(|s| s.home.everyone_on = true);
+    PATHS.set(vec![ROUTER_A, Fake { joined: None, ..WIFI }]);
+    security_loop(ctx.clone()).await.unwrap();
+    let second = ctx.live.read(|s| s.home.clone());
+    assert_eq!((second.paths[1].ssid.as_deref(), second.paths[1].bssid.as_deref()), (None, None));
+    assert!(second.paths[0] == cable && second.read_boot_ns > Some(read));
+    assert!(second.everyone_on, "the pass keeps the flag of the web layer");
+
+    // A permanent neighbour entry is the same on a strange network: the router is not known.
+    PATHS.set(vec![Fake { permanent: true, ..ROUTER_A }, WIFI]);
+    security_loop(ctx.clone()).await.unwrap();
+    let third = ctx.live.read(|s| s.home.clone());
+    assert!(third.paths[0] == HomePath { gateway_mac: None, ..cable }, "only the MAC is not known");
+    assert!(third.paths[1].gateway_mac.is_some(), "the other path keeps its MAC");
 }

@@ -6,11 +6,12 @@
 
 mod format;
 
+pub use crate::service_file::FILE_MODE;
 pub use format::{parse, render};
 
-use chrono::{NaiveDate, NaiveDateTime};
+use crate::service_file::{self, FileText, date_ok, lower_hex};
+use chrono::NaiveDateTime;
 use serde::Serialize;
-use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 /// The file name in the data directory.
@@ -23,9 +24,6 @@ pub const MAX_HOST_KEYS: usize = 4;
 /// that signs in makes a key; an approval above the limit is refused (409), so a forgotten list
 /// cannot grow without end.
 pub const MAX_OTHER_KEYS: usize = 36;
-
-/// The mode the writer sets: only the service user may read the hashes.
-pub const FILE_MODE: u32 = 0o600;
 
 /// Largest file the reader reads: 40 entries are about 16 KiB.
 const MAX_FILE_BYTES: u64 = 64 * 1024;
@@ -45,9 +43,6 @@ const WAYS: [&str; 6] = ["access", "scan", "command", "token", "old_cookie", "op
 
 /// The form of `created`, `expires` and `old_cookie_until` (UTC).
 const TIME_FORM: &str = "%Y-%m-%dT%H:%M:%SZ";
-
-/// The form of `last_used`.
-const DATE_FORM: &str = "%Y-%m-%d";
 
 /// What a key may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -111,17 +106,9 @@ pub fn name_ok(name: &str) -> bool {
     (1..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn lower_hex(s: &str, len: usize) -> bool {
-    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
 /// Whether `s` is a time in exactly the form that the service writes.
 fn time_ok(s: &str) -> bool {
     NaiveDateTime::parse_from_str(s, TIME_FORM).is_ok_and(|t| t.format(TIME_FORM).to_string() == s)
-}
-
-fn date_ok(s: &str) -> bool {
-    NaiveDate::parse_from_str(s, DATE_FORM).is_ok_and(|d| d.format(DATE_FORM).to_string() == s)
 }
 
 /// The rules of a whole list: the owner fingerprint, the two limits, and the rules of each entry.
@@ -187,74 +174,20 @@ fn validate_entry(g: &Guest, i: usize, all: &[Guest]) -> Result<(), String> {
 
 /// Reads the file at `path`. The entries of a version 1 file have no end date yet.
 pub fn read(path: &Path) -> GuestsRead {
-    let file = match std::fs::File::open(path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return GuestsRead::Missing,
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-            return GuestsRead::NoAccess(format!("cannot read {}: permission denied", path.display()));
-        }
-        Err(e) => return GuestsRead::Bad(format!("cannot read {}: {e}", path.display())),
-    };
-    if let Err(m) = check_mode(&file, path) {
-        return GuestsRead::Bad(m);
-    }
-    let mut text = String::new();
-    if let Err(e) = file.take(MAX_FILE_BYTES + 1).read_to_string(&mut text) {
-        return GuestsRead::Bad(format!("cannot read {}: {e}", path.display()));
-    }
-    if text.len() as u64 > MAX_FILE_BYTES {
-        return GuestsRead::Bad(format!("{} is larger than {MAX_FILE_BYTES} bytes", path.display()));
-    }
-    match parse(&text) {
-        Ok(f) => GuestsRead::Good(f),
-        Err(m) => GuestsRead::Bad(format!("{}: {m}", path.display())),
+    match service_file::read(path, MAX_FILE_BYTES, "the guest list") {
+        FileText::Missing => GuestsRead::Missing,
+        FileText::Bad(why) => GuestsRead::Bad(why),
+        FileText::NoAccess(why) => GuestsRead::NoAccess(why),
+        FileText::Text(text) => match parse(&text) {
+            Ok(f) => GuestsRead::Good(f),
+            Err(m) => GuestsRead::Bad(format!("{}: {m}", path.display())),
+        },
     }
 }
 
-/// A regular file that no other user can change: another writer could add keys.
-fn check_mode(file: &std::fs::File, path: &Path) -> Result<(), String> {
-    let meta = file.metadata().map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    if !meta.is_file() {
-        return Err(format!("{} is not a regular file", path.display()));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = meta.permissions().mode() & 0o777;
-        if mode & 0o022 != 0 {
-            return Err(format!("{} has mode {mode:04o}: other users can change the guest list", path.display()));
-        }
-    }
-    Ok(())
-}
-
-/// Writes the list to `path` in one step (temporary file with mode [`FILE_MODE`] in the same
-/// directory, `fsync`, `rename`, `fsync` of the directory). A list that breaks a rule of
+/// Writes the list to `path` in one step, mode [`FILE_MODE`]. A list that breaks a rule of
 /// [`validate`] is refused, so the writer never makes a file that the reader calls bad.
 pub fn write(path: &Path, file: &GuestsFile) -> Result<(), String> {
     validate(file)?;
-    let text = render(file);
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let tmp = dir.join(format!(".{GUESTS_FILE}.new"));
-    let _ = std::fs::remove_file(&tmp);
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, FILE_MODE);
-    let result = (|| {
-        let mut f = opts.open(&tmp)?;
-        #[cfg(unix)]
-        f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(FILE_MODE))?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = result {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("cannot write {}: {e}", path.display()));
-    }
-    if let Ok(d) = std::fs::File::open(dir) {
-        let _ = d.sync_all();
-    }
-    Ok(())
+    service_file::write(path, &render(file))
 }

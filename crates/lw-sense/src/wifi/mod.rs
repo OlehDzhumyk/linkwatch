@@ -6,6 +6,7 @@
 //! `Send`). Reading station, survey and cached scan results works
 //! unprivileged; [`Nl80211::start_scan`] needs CAP_NET_ADMIN.
 
+mod akm;
 mod ies;
 mod mlme;
 pub mod netlink;
@@ -318,6 +319,7 @@ fn parse_bss(attrs_buf: &[u8]) -> Result<Option<ScanBss>> {
         wps: ie.wps || bcn.wps,
         pmf: ie.pmf.or(bcn.pmf),
         bss_load: ie.bss_load.or(bcn.bss_load),
+        akms: ie.akms.and(bcn.akms),
     };
     let cap = find(&b, BSS_CAPABILITY).and_then(|a| a.u16());
     let security = classify_security(&merged, cap);
@@ -335,6 +337,7 @@ fn parse_bss(attrs_buf: &[u8]) -> Result<Option<ScanBss>> {
         pmf: merged.pmf.map(str::to_string),
         bss_load_stations: merged.bss_load.map(|l| l.stations),
         bss_load_util_255: merged.bss_load.map(|l| l.util_255),
+        password: merged.akms.password(cap),
     }))
 }
 
