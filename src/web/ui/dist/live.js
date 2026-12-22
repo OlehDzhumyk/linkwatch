@@ -1,4 +1,5 @@
 // Status polling and live updates (server-sent events).
+import { renderBadge } from "./home.js";
 import { renderCards, renderHeader, recordSamplePoint } from "./cards.js";
 import { fetchLimits, fetchStatus, parseEnvelope } from "./client.js";
 import { byId } from "./dom.js";
@@ -63,6 +64,7 @@ export async function loadStatus() {
 }
 let es = null;
 let retry = RETRY_MIN_MS;
+let retryTimer;
 let cardTimer = null;
 /** Re-renders header, cards and Wi-Fi link summary at most once a second. */
 function scheduleCards() {
@@ -82,6 +84,7 @@ export function updateStaleState() {
         shownStale = stale;
         // The headline, the live session row and the open runs follow at once, not at the next
         // poll (task 0269).
+        renderBadge();
         if (state.status) {
             renderHeader();
             renderHero();
@@ -225,6 +228,7 @@ function onEnvelope(env) {
     }
 }
 export function connect() {
+    clearTimeout(retryTimer);
     if (es)
         es.close();
     const src = new EventSource("/api/live");
@@ -254,8 +258,14 @@ export function connect() {
             src.close();
             if (es === src)
                 es = null;
-            setTimeout(connect, retry);
+            retryTimer = setTimeout(connect, retry);
             retry = Math.min(retry * 2, RETRY_MAX_MS);
         }
     };
+}
+/** Access is back after a stop: the feed starts at once, not after the last wait. */
+export function reconnect() {
+    retry = RETRY_MIN_MS;
+    connect();
+    void loadStatus();
 }

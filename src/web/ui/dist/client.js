@@ -6,13 +6,22 @@ export function isObject(v) {
 }
 /** True after this page sent the browser to the sign-in page: many requests fail at the same time. */
 let leaving = false;
+/** Asked at each 401: true keeps the page open for now (`keyless.ts`: a browser without a key waits). */
+let holdSignIn = () => false;
+export function setSignInHold(hold) {
+    holdSignIn = hold;
+}
 /**
  * A 401 means that this browser has no valid token (for example after a token change): go to the
- * sign-in page. A 403 (Host check, cross origin) is not cured by a sign-in. The query is never
- * copied into `next`: it can hold `?token=`.
+ * sign-in page. A 403 (Host check, cross origin) is not cured by a sign-in.
  */
 function signInOn(status) {
-    if (status !== 401 || leaving || window.location.pathname === "/signin")
+    if (status === 401 && !holdSignIn())
+        openSignIn();
+}
+/** Goes to the sign-in page, once. The query is never copied into `next`: it can hold `?token=`. */
+export function openSignIn() {
+    if (leaving || window.location.pathname === "/signin")
         return;
     leaving = true;
     const { pathname, hash } = window.location;
@@ -119,6 +128,12 @@ export const postApprove = (body) => postJSON("/api/pair/approve", body, TIMEOUT
 export const postReject = (id) => postJSON("/api/pair/reject", { id }, TIMEOUT_MS, "rejected");
 /** Ends one key, every key but those of the host, or the sign-ins from before the update. */
 export const postRevoke = (body) => postJSON("/api/credentials/revoke", body, TIMEOUT_MS, "revoked");
+/** `GET /api/home` (task 0572): the state of home mode for this browser, and how it got in. */
+export async function fetchHome() {
+    const r = await request("/api/home", TIMEOUT_MS);
+    return r.ok && isObject(r.body) && "via" in r.body ? { ok: true, data: r.body } : failed(r);
+}
+export const postHome = (body) => postJSON("/api/home", body, TIMEOUT_MS, "via");
 /** `GET /api/level`: the evidence level in force and the commands (task 0431). */
 export const fetchLevel = () => getJSON("/api/level", "command_diagnose");
 /** Sets `deep` for some hours, or ends it (owner only). */

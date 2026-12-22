@@ -2,6 +2,7 @@
 
 import type { Envelope } from "./api/Envelope.js";
 import type { IfaceStatus } from "./api/IfaceStatus.js";
+import { renderBadge } from "./home.js";
 import { renderCards, renderHeader, recordSamplePoint } from "./cards.js";
 import { fetchLimits, fetchStatus, parseEnvelope } from "./client.js";
 import { byId } from "./dom.js";
@@ -67,6 +68,7 @@ export async function loadStatus(): Promise<void> {
 
 let es: EventSource | null = null;
 let retry = RETRY_MIN_MS;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let cardTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Re-renders header, cards and Wi-Fi link summary at most once a second. */
@@ -88,6 +90,7 @@ export function updateStaleState(): void {
     shownStale = stale;
     // The headline, the live session row and the open runs follow at once, not at the next
     // poll (task 0269).
+    renderBadge();
     if (state.status) { renderHeader(); renderHero(); renderSessionList(); renderNowIncidents(); }
   }
   const conn = byId("conn");
@@ -220,6 +223,7 @@ function onEnvelope(env: Envelope): void {
 }
 
 export function connect(): void {
+  clearTimeout(retryTimer);
   if (es) es.close();
   const src = new EventSource("/api/live");
   es = src;
@@ -243,8 +247,15 @@ export function connect(): void {
     if (src.readyState === EventSource.CLOSED) {
       src.close();
       if (es === src) es = null;
-      setTimeout(connect, retry);
+      retryTimer = setTimeout(connect, retry);
       retry = Math.min(retry * 2, RETRY_MAX_MS);
     }
   };
+}
+
+/** Access is back after a stop: the feed starts at once, not after the last wait. */
+export function reconnect(): void {
+  retry = RETRY_MIN_MS;
+  connect();
+  void loadStatus();
 }

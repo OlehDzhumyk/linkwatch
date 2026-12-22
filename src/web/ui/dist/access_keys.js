@@ -98,10 +98,12 @@ function revokeOne(k) {
     const name = browserName(k.label) + ", " + k.name;
     return revoke({ name: k.name }, (n) => () => n > 1 ? t("acc.revoked_with", { name, n: n - 1 }) : t("acc.revoked", { name }));
 }
+/** Asks the question of "Revoke all"; the card of home mode has this button too. */
+export const askRevokeAll = () => question?.open(byId("acc-all-no"));
 export function initKeys(reload) {
     refresh = reload;
     question = wireDialog(byId("acc-all-dialog", HTMLDialogElement));
-    byId("acc-all").addEventListener("click", () => question?.open(byId("acc-all-no")));
+    byId("acc-all").addEventListener("click", askRevokeAll);
     byId("acc-all-no").addEventListener("click", () => question?.close());
     byId("acc-all-yes").addEventListener("click", () => {
         question?.close();

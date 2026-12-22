@@ -41,3 +41,521 @@
 // | 17 | A browser without a key opens `#access` | "Now", no menu entry, no `/api/pair*` and no `/api/credentials*` |
 // | 18 | A hidden page | no request; back: one at once |
 // | 19 | 360 px, dark, keyboard | pictures and a browser run; native buttons and dialog |
+
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { installFakeDom } from "./fake_dom.mjs";
+
+const SAVED = { router_mac: "02:00:5e:00:53:01", ssids: ["TestNet"], confirmed: "2026-12-20", seen: "seen-saved" };
+const CABLE = { iface: "eth0", role: "ethernet", ssid: null, router_ip: "192.0.2.1", router_mac: SAVED.router_mac, state: "home", blocker: null, reason: null, next_scan_s: null };
+const WIFI = { ...CABLE, iface: "wlan0", role: "wifi", ssid: "TestNet" };
+const OFFER = { change: "first", router_mac: SAVED.router_mac, ssids: ["TestNet"], seen: "seen-first", declined: false };
+const NEW_MAC = "02:00:5e:00:53:99";
+
+/** What the owner reads in each state. */
+const DETAILS = {
+  off: { saved: null, bad_file: false, networks: [{ ...CABLE, state: "off" }, { ...WIFI, state: "off" }], offer: OFFER },
+  home: { saved: SAVED, bad_file: false, networks: [CABLE, WIFI], offer: { ...OFFER, change: "same", seen: "seen-same" } },
+  away: { saved: SAVED, bad_file: false, networks: [{ ...WIFI, ssid: "Cafe", router_mac: NEW_MAC, state: "away" }], offer: { ...OFFER, change: "other_network", router_mac: NEW_MAC, ssids: ["Cafe"], seen: "seen-cafe" } },
+  router_changed: { saved: SAVED, bad_file: false, networks: [{ ...WIFI, router_mac: NEW_MAC, state: "router_changed" }], offer: { ...OFFER, change: "new_router", router_mac: NEW_MAC, seen: "seen-new" } },
+  unknown: { saved: SAVED, bad_file: false, networks: [{ ...CABLE, router_mac: null, state: "unknown", blocker: "router_unknown", reason: "x" }], offer: null },
+};
+
+/** The service as the page meets it: the rights and the `seen` as in `lw-web` `api/home.rs`. */
+class Service {
+  constructor(state, via, everyone = false, over = {}) {
+    Object.assign(this, { state, via, everyone, details: { ...structuredClone(DETAILS[state]), ...over }, access: true, openView: false, sent: [], answers: {} });
+  }
+  home() {
+    const { state, via, everyone, details } = this;
+    return structuredClone(via === "view" ? { state, via, everyone } : { state, via, everyone, details });
+  }
+  posts() {
+    return this.sent.filter((s) => s.body).map((s) => JSON.stringify(s.body));
+  }
+  count(p) {
+    return this.sent.filter((s) => s.path === p && !s.body).length;
+  }
+  post(b) {
+    const { details: d } = this;
+    if (this.via === "view" || (this.via !== "host" && b.on !== false && b.everyone !== false)) return [403, { error: "host only" }];
+    if (b.on === true) {
+      if (b.seen !== d.offer?.seen) return [409, { error: "the network changed" }];
+      Object.assign(this, { state: "home", everyone: false, details: { ...DETAILS.home, saved: { ...SAVED, router_mac: d.offer.router_mac, ssids: d.offer.ssids } } });
+    } else if (b.on === false) Object.assign(this, { state: "off", everyone: false, details: { ...d, saved: null, offer: d.offer && { ...d.offer, change: "first", seen: "seen-first" } } });
+    else if (b.decline) d.offer.declined = true;
+    else if (b.everyone) {
+      if (b.seen !== d.saved?.seen) return [409, { error: "the network changed" }];
+      this.everyone = true;
+    } else this.everyone = false;
+    return [200, this.home()];
+  }
+  handle(p, body) {
+    if (p === "/api/control" && !this.access && this.openView) return [200, { enabled: false, access: "open", known_points: [] }];
+    if (!this.access) return [401, { error: "sign in" }];
+    switch (p) {
+      case "/api/home": return body ? this.post(body) : [200, this.home()];
+      case "/api/control": return [200, { enabled: this.via !== "view", access: this.via === "view" ? "view" : "owner", known_points: [] }];
+      case "/api/pair": case "/api/credentials": return this.via === "everyone" ? [403, { error: "no" }] : [200, []];
+      default: throw new Error("unexpected request " + p);
+    }
+  }
+  async fetch(p, init = {}) {
+    const body = init.body && JSON.parse(init.body);
+    this.sent.push({ path: p, body });
+    const other = this.answers[p + (body ? " POST" : "")];
+    // The answer of this moment: a slow one can be old when it comes.
+    let [status, answer] = other === 0 || other === 500 ? [other, { error: "disk full" }] : this.handle(p, body);
+    if (typeof other === "function") await other();
+    if (status === 0) throw new TypeError("network");
+    return { ok: status === 200, status, json: async () => answer };
+  }
+}
+
+const flush = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
+
+/** One browser: a fresh copy of the built modules on a fresh page, and a clock that the test moves. */
+class Browser {
+  static dir = "";
+  static n = 0;
+  constructor(root) {
+    this.root = root;
+    this.now = Date.UTC(2026, 11, 22, 12);
+    this.timers = [];
+    this.left = [];
+    this.el = (id) => document.getElementById(id);
+  }
+  async open(service, { tab = "now", lang = "en" } = {}) {
+    installFakeDom(path.join(this.root, "src/web/ui/index.html"));
+    document.body = document.createElement("body");
+    this.stored = [];
+    globalThis.localStorage = { getItem: () => null, setItem: (...a) => this.stored.push(a), removeItem() {} };
+    globalThis.location = { pathname: "/", hash: "#" + tab, search: "", replace: (u) => this.left.push(u) };
+    globalThis.setTimeout = (f, ms = 0) => { this.timers.push({ f, at: this.now + ms, id: ++Browser.n }); return Browser.n; };
+    globalThis.clearTimeout = (id) => { this.timers = this.timers.filter((x) => x.id !== id); };
+    Date.now = () => this.now;
+    this.service = service;
+    globalThis.fetch = (u, i) => service.fetch(u, i);
+    const dir = path.join(Browser.dir, String(++Browser.n));
+    cpSync(path.join(this.root, "src/web/ui/dist"), dir, { recursive: true });
+    const load = (m) => import(pathToFileURL(path.join(dir, m + ".js")).href);
+    const [{ state, bus }, i18n, access, keyless, home, card, measure] =
+      await Promise.all(["state", "i18n", "access", "keyless", "home", "home_card", "measure"].map(load));
+    Object.assign(this, { state, bus, i18n, cardModule: card });
+    i18n.setLang(lang);
+    state.tab = tab;
+    state.lastUpdateMs = this.now;
+    this.back = 0;
+    bus.addEventListener("access-back", () => { this.back += 1; });
+    bus.addEventListener("switch-tab", (ev) => { state.tab = ev.detail; access.syncAccess(); });
+    // As main.ts does it.
+    access.initAccess();
+    keyless.initKeyless();
+    card.initHome();
+    access.syncAccess();
+    await measure.loadControl();
+    home.startHome();
+    await flush();
+    return this;
+  }
+  /** Moves the clock; each timer runs at its time. */
+  async wait(s) {
+    const end = this.now + s * 1000;
+    for (;;) {
+      const next = this.timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      this.timers = this.timers.filter((x) => x !== next);
+      this.now = Math.max(this.now, next.at);
+      next.f();
+      await flush();
+    }
+    this.now = end;
+  }
+  /** A person cannot press what is hidden or disabled. */
+  press(id) {
+    const e = this.el(id);
+    if (!this.seen(id) || e.disabled) return false;
+    if (e.getAttribute("type") === "radio") {
+      if (e.checked) return false;
+      e.checked = true;
+      for (const f of e.listeners.change ?? []) f({});
+    } else for (const f of e.listeners.click ?? []) f({ target: e, stopPropagation() {}, preventDefault() {} });
+    return true;
+  }
+  async click(id) {
+    const done = this.press(id);
+    await flush();
+    return done;
+  }
+  /** Shown on the page. The fake page is flat, so the boxes around an element are named here. */
+  seen(id) {
+    const box = id.startsWith("home-ask-") ? ["home-ask", "home-dialog"]
+      : ["home-only", "home-everyone"].includes(id) ? ["home-choice", "home-card", "home-dialog"]
+      : id.startsWith("home-all-") ? ["home-all", "home-card", "home-dialog"]
+      : /^home-(on|not-new|off|devices|revoke|close|choice|all|pill|done|error|text|note|reasons)$/.test(id) ? ["home-card", "home-dialog"]
+      : /^home-now-(yes|no|title|text|error)$/.test(id) ? ["home-now"] : [];
+    return [id, ...box].every((i) => (i === "home-dialog" ? this.el(i).open : !this.el(i).hidden));
+  }
+  text(id) {
+    return this.seen(id) ? this.el(id).textContent : "";
+  }
+  /** The buttons and the choice that a person sees on the card. */
+  card() {
+    const buttons = ["home-on", "home-not-new", "home-off", "home-devices", "home-revoke", "home-all-off"].filter((id) => this.seen(id)).map((id) => id.slice(5));
+    const choice = this.seen("home-choice") ? [this.el("home-everyone").checked ? "[everyone]" : "[only]"] : [];
+    return [...buttons, ...choice].join(" ");
+  }
+  badge() {
+    return this.el("home-badge").hidden ? "" : [this.el("home-badge-text").textContent, this.el("home-badge-also").textContent].filter(Boolean).join(" / ");
+  }
+  /** Opens the card with the badge, or with the menu entry. */
+  async openCard() {
+    return (await this.click("home-badge")) || this.click("menu-home-link");
+  }
+}
+
+/** One row for each cell of the state table that shows something: badge; offer on "Now"; menu entry; card. */
+const ALL = "Home · open to all";
+const CELLS = [
+  // state, choice, browser, badge, offer, menu entry, buttons of the card, words of the card
+  ["off", false, "host", "", "Is this your home network?", true, "on", "Home mode is off."],
+  ["off", false, "full", "", "", true, "devices", "Only the measuring computer turns it on"],
+  ["off", false, "view", "", "", false, null, ""],
+  ["home", false, "host", "Home", "", true, "off devices [only]", "Wi-Fi “TestNet” and cable, since December 20."],
+  ["home", false, "full", "Home", "", true, "off devices", "Wi-Fi “TestNet” and cable, since December 20."],
+  ["home", false, "view", "Home", "", false, "", "linkwatch sees this device in the home network"],
+  ["home", true, "host", ALL, "", true, "off devices all-off [everyone]", "without a sign-in"],
+  ["home", true, "full", ALL, "", true, "off devices all-off", "without a sign-in"],
+  ["home", true, "view", ALL, "", false, "", "without a sign-in"],
+  ["home", true, "everyone", ALL, "", true, "off all-off", "This browser has no access of its own. If you turn this off, it needs a sign-in."],
+  ["away", false, "host", "Not home", "", true, "off devices [only]", "This is not your home network, so home mode is paused."],
+  ["away", false, "full", "Not home", "", true, "off devices", "Only the measuring computer lets in new devices"],
+  ["away", false, "view", "Not home", "", false, "", "does not see this device in the home network"],
+  ["away", true, "host", ALL + " / Not home", "", true, "off devices all-off [everyone]", "no device gets in without a sign-in until it is"],
+  ["away", true, "full", ALL + " / Not home", "", true, "off devices all-off", "without a sign-in"],
+  ["away", true, "view", ALL + " / Not home", "", false, "", "without a sign-in"],
+  ["router_changed", false, "host", "Router changed", "Router changed", true, "on not-new off devices [only]", "Confirm only if you replaced it."],
+  ["router_changed", false, "full", "Router changed", "", true, "off devices", "Only the measuring computer can confirm a new router"],
+  ["router_changed", false, "view", "Router changed", "", false, "", "Only the measuring computer can confirm a new router"],
+  ["router_changed", true, "host", ALL + " / Router changed", "Router changed", true, "on not-new off devices all-off [everyone]", "no device gets in without a sign-in until it is"],
+  ["router_changed", true, "full", ALL + " / Router changed", "", true, "off devices all-off", "without a sign-in"],
+  ["router_changed", true, "view", ALL + " / Router changed", "", false, "", "without a sign-in"],
+  ["unknown", false, "host", "", "", true, "off devices [only]", "Cable: The hardware address (MAC) of the router is not known now."],
+  ["unknown", false, "full", "", "", true, "off devices", "does not know now"],
+  ["unknown", false, "view", "", "", false, null, ""],
+  ["unknown", true, "host", ALL + " / Not known now", "", true, "off devices all-off [everyone]", "no device gets in without a sign-in until it is"],
+  ["unknown", true, "full", ALL + " / Not known now", "", true, "off devices all-off", "without a sign-in"],
+  ["unknown", true, "view", ALL + " / Not known now", "", false, "", "without a sign-in"],
+];
+
+async function cells(root, ok) {
+  for (const [state, everyone, via, badge, offer, menu, card, words] of CELLS) {
+    const b = await new Browser(root).open(new Service(state, via, everyone));
+    const cell = `${state}, everyone ${everyone ? "on" : "off"}, ${via}`;
+    ok(b.badge() === badge, `${cell}: the badge is "${b.badge()}", want "${badge}"`);
+    ok(b.text("home-now-title") === offer, `${cell}: the offer is "${b.text("home-now-title")}", want "${offer}"`);
+    ok(!b.el("menu-home-link").hidden === menu, `${cell}: the menu entry`);
+    const opened = await b.openCard();
+    ok(opened === (card !== null), `${cell}: the card opens: ${opened}`);
+    if (card === null) continue;
+    ok(b.card() === card, `${cell}: the card has "${b.card()}", want "${card}"`);
+    const text = ["home-text", "home-reasons", "home-all-text", "home-all-me"].map((id) => b.text(id)).join(" ");
+    ok(text.includes(words), `${cell}: the card says "${text}", want "${words}"`);
+    // Nothing that gives access is ever sent from another device, also not by a hidden button.
+    if (via === "host") continue;
+    for (const id of ["home-on", "home-everyone", "home-now-yes", "home-now-no", "home-not-new", "home-ask-yes"]) for (const f of Object.values(b.el(id).listeners).flat()) f({ target: b.el(id) });
+    await flush();
+    ok(!b.service.posts().some((p) => p.includes("true") && !p.includes("decline")) && !b.seen("home-ask-title"), `${cell}: this browser asks for more access: ${b.service.posts()}`);
+  }
+}
+
+/** Box 1: the offer, "No" and a reload (case 4), and the set-up. */
+async function setUp(root, ok) {
+  const s = new Service("off", "host");
+  let b = await new Browser(root).open(s);
+  await b.click("home-now-no");
+  ok(s.posts().join() === '{"decline":true}' && !b.seen("home-now-title") && b.text("home-now-note").includes("Home mode"), "4: No hides the offer and says where home mode is, got " + b.text("home-now-note"));
+  b = await new Browser(root).open(s);
+  ok(!b.seen("home-now-title") && !b.text("home-now-note"), "4: after a reload there is no offer");
+  await b.openCard();
+  ok(b.card() === "on" && b.el("home-on").textContent === "Turn on", "4: the card still turns it on, got " + b.card());
+
+  b = await new Browser(root).open(new Service("off", "host"));
+  await b.click("home-now-yes");
+  ok(b.text("home-ask-title") === "Make this network your home?" && b.text("home-ask-text") === "New devices still ask once.", "set-up: the question");
+  const net = b.el("home-ask-net").textContent;
+  ok(net === "Wi-Fi“TestNet”, with a passwordCablethe same routerRouter192.0.2.1, 02:00:5e:00:53:01", "2: the question shows the network that is saved, got " + net);
+  ok(!b.service.posts().length, "set-up: the offer sends nothing before the question");
+  await b.click("home-ask-no");
+  ok(!b.el("home-dialog").open && !b.service.posts().length && b.seen("home-now-title"), "set-up: Cancel sends nothing, the offer stays");
+  await b.click("home-now-yes");
+  // Case 5: two presses while the answer is slow.
+  let release;
+  b.service.answers["/api/home POST"] = () => new Promise((r) => { release = r; });
+  b.press("home-ask-yes");
+  ok(!b.press("home-ask-yes") && !b.press("home-ask-no"), "5: a second press does nothing");
+  for (const f of b.el("home-ask-yes").listeners.click) f({});
+  await flush();
+  release();
+  await flush();
+  ok(b.service.posts().join() === '{"on":true,"seen":"seen-first"}', "5: one request with what the person saw, got " + b.service.posts());
+  ok(b.badge() === "Home" && b.text("home-done") === "Home mode is on." && document.activeElement === b.el("home-done") && !b.seen("home-now-title"), "set-up: the badge, the text and its focus");
+}
+
+/** Box 2: what cannot be home has a reason and no button. */
+async function noHome(root, ok) {
+  const net = (blocker, over = {}) => ({ ...WIFI, state: "off", blocker, reason: "server text", ...over });
+  const rows = [
+    ["no_password", {}, "Wi-Fi “TestNet”: This Wi-Fi has no password, so it cannot be your home network."],
+    ["security_unknown", { next_scan_s: 90 }, "The next Wi-Fi scan comes in 2 min at the latest."],
+    ["security_unknown", { next_scan_s: null }, "scan_s = 0"],
+    ["router_unknown", { role: "ethernet", ssid: null }, "Cable: The hardware address"],
+    ["name_unknown", { ssid: null }, "Wi-Fi: The name of this Wi-Fi is hidden"],
+  ];
+  for (const [blocker, over, words] of rows) {
+    const b = await new Browser(root).open(new Service("off", "host", false, { networks: [net(blocker, over)], offer: null }));
+    ok(!b.seen("home-now-title"), `2: ${blocker}: no offer`);
+    await b.openCard();
+    ok(b.card() === "" && b.text("home-reasons").includes(words), `2: ${blocker}: a reason and no button, got "${b.card()}" and "${b.text("home-reasons")}"`);
+  }
+  let b = await new Browser(root).open(new Service("off", "host", false, { networks: [{ ...CABLE, state: "off" }, net("no_password")], offer: { ...OFFER, ssids: [] } }));
+  await b.click("home-now-yes");
+  ok(b.text("home-ask-reasons").includes("has no password") && !b.el("home-ask-net").textContent.includes("TestNet"), "2: the question names the Wi-Fi that is not saved, and why");
+  b = await new Browser(root).open(new Service("off", "host", false, { networks: [], offer: null }));
+  await b.openCard();
+  ok(b.text("home-reasons").includes("No network is known now"), "2: no network");
+  b = await new Browser(root).open(new Service("off", "host", false, { bad_file: true }));
+  ok(!b.seen("home-now-title"), "2: a bad file: no offer on Now");
+  await b.openCard();
+  ok(b.card() === "on" && b.text("home-text").includes("not valid"), "2: a bad file: the card says so");
+}
+
+/** Cases 1, 2, 3: the network is another one than in the question. */
+async function changes(root, ok) {
+  let b = await new Browser(root).open(new Service("off", "host"));
+  const first = b.service.details;
+  await b.click("home-now-yes");
+  b.service.details = { ...first, offer: { ...OFFER, router_mac: NEW_MAC, seen: "seen-other" } };
+  await b.wait(5);
+  ok(b.el("home-ask-yes").disabled && b.text("home-ask-changed").includes("not the one shown here"), "1: another network: Yes is off and a text says why");
+  ok(b.el("home-ask-net").textContent.includes(SAVED.router_mac) && !b.el("home-ask-net").textContent.includes(NEW_MAC), "1: the question keeps the network that the person read");
+  b.service.details = first;
+  await b.wait(5);
+  ok(!b.el("home-ask-yes").disabled && !b.text("home-ask-changed"), "1: the same network again: Yes is back");
+
+  // It changes after the last poll: the service refuses the `seen` of the question.
+  b.service.details = { ...first, offer: { ...OFFER, router_mac: NEW_MAC, seen: "seen-other" } };
+  await b.click("home-ask-yes");
+  await b.wait(20);
+  ok(b.service.posts().join() === '{"on":true,"seen":"seen-first"}', "2: one request, no second one, got " + b.service.posts());
+  ok(b.text("home-error").includes("Nothing changed") && b.badge() === "" && b.card() === "on" && !b.seen("home-ask-title"), "2: the text and the state of now");
+  await b.click("home-on");
+  ok(b.el("home-ask-net").textContent.includes(NEW_MAC), "2: a new question shows the new network");
+
+  // Another tab of the host turns the mode off.
+  b = await new Browser(root).open(new Service("home", "host"));
+  await b.openCard();
+  await b.click("home-everyone");
+  ok(b.seen("home-ask-title") && !b.service.posts().length, "3: the choice asks first");
+  b.service.post({ on: false });
+  await b.wait(5);
+  ok(b.el("home-ask-yes").disabled && b.badge() === "", "3: the question cannot be confirmed any more");
+  await b.click("home-ask-no");
+  ok(b.card() === "on" && b.text("home-text") === "Home mode is off.", "3: the card shows the state of now, got " + b.card());
+}
+
+/** Boxes 5, 6, 9 and cases 11, 15, 16: "full access for everyone". */
+async function everyone(root, ok) {
+  let b = await new Browser(root).open(new Service("home", "host"));
+  await b.openCard();
+  await b.click("home-everyone");
+  ok(b.text("home-ask-text").startsWith("No codes.") && b.text("home-ask-more").includes("a guest, a TV or a camera"), "5: the question says who gets in");
+  await b.click("home-ask-no");
+  ok(!b.service.posts().length && b.card() === "off devices [only]", "16: Cancel sends nothing and selects the choice of now, got " + b.card());
+  await b.click("home-everyone");
+  await b.click("home-ask-yes");
+  ok(b.service.posts().join() === '{"everyone":true,"seen":"seen-saved"}' && b.badge() === ALL && b.card() === "off devices all-off [everyone]", "5: one question, one request, got " + b.service.posts());
+  await b.click("home-only");
+  ok(b.service.posts()[1] === '{"everyone":false}' && b.badge() === "Home", "5: the way back is one press");
+
+  for (const [state, over, title] of [
+    ["router_changed", {}, "Is this your new router?"],
+    ["home", { offer: { ...OFFER, change: "same", ssids: ["TestNet", "TestNet 5G"], seen: "seen-add" } }, "Make this network your home?"],
+  ]) {
+    b = await new Browser(root).open(new Service(state, "host", true, over));
+    await b.openCard();
+    if (state === "home") ok(b.el("home-on").textContent === "Add Wi-Fi “TestNet 5G”", "15: the button names the new Wi-Fi, got " + b.el("home-on").textContent);
+    await b.click("home-on");
+    ok(b.text("home-ask-title") === title && b.text("home-ask-ends").includes("it turns off, also for the same router"), `15: ${state}: before Yes the page says that the choice ends`);
+    if (state !== "home") ok(b.el("home-ask-net").textContent.includes("Router until now" + SAVED.router_mac) && b.el("home-ask-net").textContent.includes(NEW_MAC), "15: the question shows the old and the new router");
+    await b.click("home-ask-yes");
+    ok(b.text("home-done").includes("Full access for everyone is off now") && b.badge() === "Home", `15: ${state}: after Yes too, got ${b.text("home-done")}`);
+  }
+
+  // "Turn off" of the mode, then the two ways of the mockup.
+  b = await new Browser(root).open(new Service("home", "host"));
+  await b.openCard();
+  await b.click("home-off");
+  ok(b.service.posts().join() === '{"on":false}' && b.card() === "on revoke" && b.el("home-on").textContent === "Turn on again" && b.text("home-done").includes("The devices keep their access"), "4: Turn off is one press, got " + b.card());
+  await b.click("home-revoke");
+  ok(!b.el("home-dialog").open && b.state.tab === "access" && b.el("acc-all-dialog").open && b.service.posts().length === 1, "4: Revoke all asks its own question on the access page");
+}
+
+/** Case 6, 7 and the refusals. */
+async function answers(root, ok) {
+  let b = await new Browser(root).open(new Service("home", "full"));
+  await b.openCard();
+  b.service.answers["/api/home POST"] = 0;
+  await b.click("home-off");
+  await b.wait(11);
+  ok(b.text("home-error").includes("can have worked") && b.service.posts().length === 1, "6: no answer: the text says so, no second request");
+  b.service.answers["/api/home POST"] = 500;
+  await b.click("home-off");
+  ok(b.text("home-error").includes("disk full") && b.badge() === "Home", "6: a change that was not saved");
+  delete b.service.answers["/api/home POST"];
+  b.service.via = "view";
+  await b.click("home-off");
+  ok(b.text("home-error").includes("may not see or change") && b.card() === "", "6: a browser that lost its rights, got " + b.card());
+
+  // A slow GET from before the change must not bring the old state back.
+  b = await new Browser(root).open(new Service("home", "host"));
+  await b.openCard();
+  let release;
+  b.service.answers["/api/home"] = () => new Promise((r) => { release = r; });
+  await b.wait(5);
+  const old = release;
+  delete b.service.answers["/api/home"];
+  await b.click("home-off");
+  old();
+  await flush();
+  ok(b.badge() === "" && b.card() === "on revoke", "7: an old answer is dropped, got " + b.badge());
+  await b.wait(5);
+  ok(b.service.count("/api/home") > 2, "7: the page goes on asking");
+}
+
+/** Cases 8 to 13: the access without a key stops. */
+async function stops(root, ok) {
+  const keyless = () => new Service("home", "everyone", true);
+  let b = await new Browser(root).open(keyless());
+  b.service.access = false;
+  await b.wait(20);
+  ok(!b.left.length && b.seen("keyless-wait") && b.badge() === ALL, "8: a stop shows a line and no sign-in page");
+  b.service.access = true;
+  await b.wait(3);
+  ok(!b.left.length && !b.seen("keyless-wait") && b.back === 1, "8: access is back: the live stream starts again, got " + b.back);
+  b.service.access = false;
+  await b.wait(28);
+  ok(!b.left.length, "9: a second stop has its own 30 s");
+  await b.wait(10);
+  ok(b.left.join() === "/signin?next=" + encodeURIComponent("/#now"), "9: then the sign-in page, got " + b.left);
+  const asked = b.service.sent.length;
+  await b.wait(1);
+  ok(b.service.sent.length - asked < 3, "9: no request loop");
+  await b.wait(60);
+  ok(b.left.length === 1, "9: the page leaves once");
+
+  b = await new Browser(root).open(keyless());
+  b.service.answers["/api/home"] = 0;
+  await b.wait(120);
+  ok(!b.left.length && !b.seen("keyless-wait"), "10: no answer is no 401: the page stays");
+  delete b.service.answers["/api/home"];
+  b.service.access = false;
+  await b.wait(6);
+  b.service.answers["/api/home"] = 0;
+  await b.wait(60);
+  ok(!b.left.length && b.seen("keyless-wait"), "10: a fault in the wait: the page goes on");
+  await b.click("keyless-sign-in");
+  ok(b.left.length === 1, "10: a person can go to the sign-in page at once");
+
+  b = await new Browser(root).open(keyless());
+  await b.openCard();
+  // The service gives this answer; the next request has no access.
+  const post = b.service.post.bind(b.service);
+  b.service.post = (body) => { const r = post(body); b.service.access = false; return r; };
+  await b.click("home-all-off");
+  await b.wait(6);
+  ok(b.service.posts().join() === '{"everyone":false}' && b.left.length === 1, "11: the person who turned it off gets the sign-in page without the wait");
+
+  b = await new Browser(root).open(keyless());
+  Object.assign(b.service, { access: false, openView: true });
+  await b.wait(45);
+  ok(!b.left.length && !b.seen("keyless-wait") && b.badge() === "" && b.state.control.access === "open", "12: with an open view the page stays as a reader");
+  const reads = b.service.count("/api/home");
+  await b.wait(20);
+  ok(b.service.count("/api/home") === reads, "12: a reader does not ask for home mode: the answer is always 401");
+  b.service.access = true;
+  await b.wait(6);
+  ok(b.badge() === ALL, "12: the choice comes back: the badge too");
+
+  for (const via of ["host", "full", "view"]) {
+    b = await new Browser(root).open(new Service("home", via, true));
+    b.service.access = false;
+    await b.wait(6);
+    ok(b.left.length === 1, `13: a browser with a key (${via}) goes to the sign-in page at once`);
+  }
+}
+
+/** Cases 14, 17, 18, a server without home mode, and what stays out of the browser. */
+async function edges(root, ok) {
+  const evil = "<img src=x>\u202Eevil";
+  const b = await new Browser(root).open(new Service("off", "host", false, { networks: [{ ...WIFI, ssid: evil, state: "off" }], offer: { ...OFFER, ssids: [evil] } }));
+  await b.click("home-now-yes");
+  const net = b.el("home-ask-net");
+  ok(net.textContent.includes("“<img src=x>?evil”") && !net.querySelectorAll("img").length, "14: a Wi-Fi name is text without hidden characters, got " + net.textContent);
+  await b.click("home-ask-yes");
+  ok(!JSON.stringify(b.stored).includes("evil") && b.service.sent.every((s) => s.path.startsWith("/api/") && !/evil|5e/.test(s.path)), "14: no name and no address in the storage or a URL");
+
+  const phone = await new Browser(root).open(new Service("home", "everyone", true), { tab: "access" });
+  await phone.wait(10);
+  ok(phone.state.tab === "now" && phone.el("menu-access-link").hidden, "17: #access without a key opens Now");
+  ok(!phone.service.sent.some((s) => /pair|credentials/.test(s.path)), "17: no request for keys or waiting devices, got " + phone.service.sent.map((s) => s.path));
+
+  document.hidden = true;
+  for (const f of document.listeners.visibilitychange) f({});
+  await flush();
+  phone.service.sent.length = 0;
+  await phone.wait(30);
+  ok(!phone.service.sent.length, "18: a hidden page asks nothing");
+  document.hidden = false;
+  for (const f of document.listeners.visibilitychange) f({});
+  await flush();
+  ok(phone.service.count("/api/home") === 1, "18: back: one request at once");
+
+  const none = new Service("off", "host");
+  const handle = none.handle.bind(none);
+  none.handle = (p, body) => (p === "/api/home" ? [403, { error: "no token" }] : p === "/api/control" ? [200, { enabled: false, access: "view", known_points: [] }] : handle(p, body));
+  const old = await new Browser(root).open(none);
+  ok(old.badge() === "" && old.el("menu-home-link").hidden && !old.seen("home-now-title") && !old.left.length, "a server without home mode shows nothing");
+}
+
+/** The texts of the spec in Ukrainian, and the change of the language on an open card. */
+async function languages(root, ok) {
+  const b = await new Browser(root).open(new Service("home", "host", true), { lang: "uk" });
+  await b.openCard();
+  ok(b.badge() === "Удома · доступ усім" && b.text("home-text") === "Wi-Fi “TestNet” і кабель, з 20 грудня.", "uk: the badge and the card, got " + b.text("home-text"));
+  b.i18n.setLang("en");
+  b.cardModule.renderHome();
+  ok(b.badge() === ALL && b.text("home-text").endsWith("since December 20."), "uk: an open card follows the language");
+}
+
+export async function runHomeTests(root, fail) {
+  const keep = { fetch: globalThis.fetch, location: globalThis.location, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  const now = Date.now;
+  Browser.dir = mkdtempSync(path.join(os.tmpdir(), "linkwatch-ui-"));
+  writeFileSync(path.join(Browser.dir, "package.json"), '{"type":"module"}');
+  try {
+    for (const check of [cells, setUp, noHome, changes, everyone, answers, stops, edges, languages]) {
+      try {
+        await check(root, (good, what) => { if (!good) fail(`home mode (${check.name}): ${what}`); });
+      } catch (e) {
+        fail(`home mode: ${check.name} threw: ${e.stack}`);
+      }
+    }
+  } finally {
+    Date.now = now;
+    Object.assign(globalThis, keep);
+    rmSync(Browser.dir, { recursive: true, force: true });
+  }
+}

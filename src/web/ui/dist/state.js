@@ -24,6 +24,8 @@ export const ADJ_FLOORS = ["off", "below", "above"];
  * "session-selected": user switched between Live and a historical session.
  * "brush-change": timeline brush zoom range changed (filter incidents list).
  * "control-change": state.control was read from /api/control.
+ * "home-change": state.home was read from /api/home.
+ * "access-back": access without a key is back after a stop (`keyless.ts`).
  * "status-wanted": the start check card asks main.ts for a new status.
  */
 export const bus = new EventTarget();
@@ -66,6 +68,8 @@ export const state = {
     live: false,
     theme: "auto",
     control: null,
+    home: null,
+    homeKnown: false,
     plan: null,
     colorMode: "status",
     adjFloor: "off",

@@ -7,6 +7,7 @@ import { forgetKeys, initKeys, keysKnown, onHost, renderKeys, takeKeys } from ".
 import { type Text, browserName, kindName, line, waitingFacts, why } from "./access_text.js";
 import { type PostResult, fetchKeys, fetchWaiting, postApprove, postMatch, postReject } from "./client.js";
 import { byId, el, patch } from "./dom.js";
+import { loadHome, rereadHome } from "./home.js";
 import { t } from "./i18n.js";
 import { loadControl } from "./measure.js";
 import { type Tab, bus, state } from "./state.js";
@@ -41,11 +42,15 @@ let loop = 0;
 let loops = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-const isOwner = (): boolean => state.control?.access === "owner";
+/** This browser is known to have no right to the lists. With "full access for everyone" a browser without a
+ * key has every right but this one (home-mode.md §3). */
+const isRefused = (): boolean => (state.control !== null && state.control.access !== "owner") || state.home?.via === "everyone";
+/** This browser is known to have the right: before that the page asks for no list. */
+const isOwner = (): boolean => state.control !== null && state.homeKnown && !isRefused();
 
 /** The view that opens for `tab`: a guest and a browser without a key get "Now", not the access page.
- * Before the first answer about control the page opens without its lists. */
-export const allowedTab = (tab: Tab): Tab => (tab === "access" && state.control && !isOwner() ? "now" : tab);
+ * Before the first answers about control and home mode the page opens without its lists. */
+export const allowedTab = (tab: Tab): Tab => (tab === "access" && isRefused() ? "now" : tab);
 
 const codeField = (): HTMLInputElement => byId("acc-code", HTMLInputElement);
 /** The typed code without the characters that the service ignores. It reads the letters itself. */
@@ -178,6 +183,7 @@ function renderRequest(): void {
 }
 
 export function renderAccess(): void {
+  line("acc-everyone", state.home?.everyone ? () => t("home.access_page") : null);
   renderRequest();
   renderKeys();
 }
@@ -198,7 +204,8 @@ function takeWaiting(r: PostResult<WaitingDevice[]>, before: Match | null): void
 
 async function poll(mine: number): Promise<void> {
   if (!state.control) await loadControl();
-  if (mine !== loop) return;
+  if (!state.homeKnown && !isRefused()) await loadHome();
+  if (mine !== loop || isRefused()) return;
   if (isOwner()) {
     const before = match;
     const [devices, keys] = await Promise.all([fetchWaiting(), fetchKeys()]);
@@ -206,6 +213,8 @@ async function poll(mine: number): Promise<void> {
     // First the keys: they say whether this is the host.
     takeKeys(keys);
     takeWaiting(devices, before);
+    // The key of this browser ended, and it is still in without one.
+    if (!keys.ok && keys.status === 403) void loadHome();
   } else listError = () => t("acc.err_net");
   renderAccess();
   timer = setTimeout(() => void poll(mine), POLL_MS);
@@ -221,7 +230,7 @@ function refresh(): void {
 
 /** The page asks only while it is open and visible. After it is left, it keeps nothing. */
 export function syncAccess(): void {
-  const open = state.tab === "access" && (!state.control || isOwner());
+  const open = state.tab === "access" && !isRefused();
   if (!open) {
     waiting = null;
     result = listError = null;
@@ -240,20 +249,28 @@ export function syncAccess(): void {
   }
 }
 
-/** The answer about control: who this browser is. */
-function controlChanged(): void {
+/** The answers about control and home mode: who this browser is. */
+function rightsChanged(): void {
   byId("menu-access-link").hidden = !isOwner();
   if (allowedTab(state.tab) !== state.tab) bus.dispatchEvent(new CustomEvent("switch-tab", { detail: "now" }));
   else syncAccess();
 }
 
 export function initAccess(): void {
-  initKeys(refresh);
+  initKeys(() => {
+    rereadHome();
+    refresh();
+  });
   codeField().addEventListener("input", codeChanged);
   byId("acc-form").addEventListener("submit", (ev) => {
     ev.preventDefault();
     void letIn();
   });
   document.addEventListener("visibilitychange", syncAccess);
-  bus.addEventListener("control-change", controlChanged);
+  bus.addEventListener("control-change", rightsChanged);
+  bus.addEventListener("home-change", () => {
+    // Each poll of home mode comes here: only a change of the rights starts the page again.
+    if (byId("menu-access-link").hidden === isOwner() || allowedTab(state.tab) !== state.tab) rightsChanged();
+    if (state.tab === "access") renderAccess();
+  });
 }

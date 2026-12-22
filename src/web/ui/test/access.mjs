@@ -35,6 +35,8 @@
 // | 21 | A list with 1 key (the own) and with 36 | a text for "no other device"; 36 rows |
 // | 22 | No key is the own one (an old cookie, a proxy that adds the token) | the text names each cause |
 // | 23 | The page is left or hidden | no request; back: one list at once |
+// | 23b | The page is not sure yet if this browser has a key (task 0572) | no request for a list before the answer of `/api/home` |
+// | 23c | A person ends the own key while everyone has full access (task 0572) | the page asks again who it is and goes to "Now" |
 // | 24 | A guest or no key types `#access` | the view "Now", no menu entry, no request for a list |
 // | 25 | A label, name or Wi-Fi name with markup | text, no element |
 // | 26 | An answer with a `code` (a proxy that adds the token) | the code is not on the page |
@@ -56,12 +58,18 @@ class Service {
   constructor(keys, waiting, codes = {}) {
     Object.assign(this, { keys, waiting, codes, sent: [], answers: {}, access: "owner" });
   }
+  /** How this browser got in: "everyone" is a browser without a key (task 0572). */
+  home() {
+    const own = this.keys.find((k) => k.own)?.kind ?? "full";
+    return { state: "home", via: this.via ?? (this.access === "view" ? "view" : own), everyone: this.everyone === true };
+  }
   posts(path) {
     return this.sent.filter((s) => s.path === path).map((s) => s.body);
   }
   handle(path, body) {
     switch (path) {
       case "/api/control": return [200, { enabled: true, access: this.access, known_points: [] }];
+      case "/api/home": return this.access === "open" ? [401, { error: "no" }] : [200, this.home()];
       case "/api/pair": return [200, structuredClone(this.waiting)];
       case "/api/credentials": return [200, structuredClone(this.keys)];
       case "/api/pair/match": {
@@ -100,6 +108,7 @@ class Page {
     this.service = service;
     globalThis.fetch = (u, i) => service.fetch(u, i);
     this.ui.state.control = { enabled: true, access: "owner", known_points: [] };
+    Object.assign(this.ui.state, { home: service.home(), homeKnown: true });
     this.ui.state.tab = "access";
     this.access.syncAccess();
     await flush();
@@ -483,16 +492,45 @@ async function visibility(p, ok) {
     s.access = access;
     s.sent.length = 0;
     went.length = 0;
-    state.control = null;
+    Object.assign(state, { control: null, home: null, homeKnown: false });
     state.tab = "access";
     p.access.syncAccess();
     await flush();
-    const lists = s.sent.filter((r) => r.path !== "/api/control").length;
+    const lists = s.sent.filter((r) => !["/api/control", "/api/home"].includes(r.path)).length;
     ok(!p.el("menu-access-link").hidden === menu, `24: the menu entry for "${access}"`);
     ok((lists > 0) === menu, `24: "${access}" asks for ${lists} lists`);
     ok((went.join() === "now") === !menu && p.access.allowedTab("access") === (menu ? "access" : "now"), `24: "#access" for "${access}"`);
     await p.leave();
   }
+}
+
+/** Rows 23b, 23c: "full access for everyone" gives no right to the lists (task 0572). */
+async function withoutKey(p, ok) {
+  const { state } = p.ui;
+  const lists = (s) => s.sent.filter((r) => /pair|credentials$/.test(r.path)).length;
+  const s = new Service([HOST_KEY], [PHONE]);
+  await p.open(s);
+  await p.leave();
+  const slow = late();
+  s.answers["/api/home"] = slow.wait;
+  s.sent.length = 0;
+  Object.assign(state, { home: null, homeKnown: false, tab: "access" });
+  p.access.syncAccess();
+  await flush();
+  ok(!lists(s), "23b: no list before the page knows how this browser got in");
+  slow.release(null);
+  await flush();
+  ok(lists(s) === 2, "23b: then both lists, got " + lists(s));
+
+  const phone = new Service([PHONE_KEY, GUEST_KEY], []);
+  phone.everyone = true;
+  await p.open(phone);
+  p.access.renderAccess();
+  ok(p.text("acc-everyone") === "Everyone on this network has full access. A device whose access you revoke still gets in here.", "23c: the page says what a revoke does not do, got " + p.text("acc-everyone"));
+  phone.via = "everyone";
+  phone.sent.length = 0;
+  await p.click(p.buttons("acc-keys")[0]);
+  ok(phone.posts("/api/credentials/revoke").length === 1 && !lists(phone) && p.access.allowedTab("access") === "now" && p.el("menu-access-link").hidden, "23c: after the end of the own key: no list, no access page");
 }
 
 /** Rows 25, 26: values from a device are text; a code in an answer stays out of the page. */
@@ -538,14 +576,14 @@ async function languages(p, ok) {
 
 export async function runAccessTests(ui, fail) {
   const keep = { fetch: globalThis.fetch, location: globalThis.location, setTimeout: globalThis.setTimeout };
-  const { control, tab } = ui.state;
+  const { control, tab, home, homeKnown } = ui.state;
   const access = await ui.dist("access");
   const page = new Page(ui, access);
   globalThis.location = { pathname: "/signin", hash: "", search: "", replace() {}, assign() {} };
   // Only the poll waits 3 s: the test runs it by hand.
   globalThis.setTimeout = (f, ms) => (ms === 3000 ? page.timers.push(f) : keep.setTimeout(f, ms));
   access.initAccess();
-  for (const check of [twoDevices, deviceLeaves, codeField, refusals, rights, rejects, rejectBesideLetIn, rejectWithoutMatch, keyList, visibility, values, languages]) {
+  for (const check of [twoDevices, deviceLeaves, codeField, refusals, rights, rejects, rejectBesideLetIn, rejectWithoutMatch, keyList, visibility, withoutKey, values, languages]) {
     try {
       await check(page, (good, what) => { if (!good) fail(`access page (${check.name}): ${what}`); });
     } catch (e) {
@@ -554,5 +592,5 @@ export async function runAccessTests(ui, fail) {
   }
   await page.leave();
   Object.assign(globalThis, keep);
-  Object.assign(ui.state, { control, tab });
+  Object.assign(ui.state, { control, tab, home, homeKnown });
 }
