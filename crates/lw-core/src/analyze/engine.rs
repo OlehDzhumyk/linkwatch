@@ -116,10 +116,12 @@ impl Analyzer {
             &episodes,
             &iface_report::IfaceParams {
                 tick_s,
+                tick,
                 micro_max_s,
                 z: self.opts.z,
                 tz: self.opts.tz,
                 span_s,
+                session: d.from.zip(d.to),
                 power_save_read: d.host.power_save_read(),
             },
         );

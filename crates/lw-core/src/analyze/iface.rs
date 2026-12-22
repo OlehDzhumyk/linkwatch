@@ -12,6 +12,11 @@ pub struct IfaceReport {
     /// How often the gateway answered (task 0525). Not in the JSON: `session_blinds` says it.
     #[serde(skip)]
     pub gateway: GatewayReplies,
+    /// The times (from, to) without a measurement of this path: no link, no probe result, no sample
+    /// (task 0622), in order. `compare` takes them out of the time in which the path was up. Empty in
+    /// a hand-made report. Not in the JSON: `coverage` has the sums.
+    #[serde(skip)]
+    pub not_measured: Vec<(DateTime<Utc>, DateTime<Utc>)>,
     pub role: Option<IfaceRole>,
     pub ticks: u64,
     /// Ticks without link or address (not counted as outages or in availability).
