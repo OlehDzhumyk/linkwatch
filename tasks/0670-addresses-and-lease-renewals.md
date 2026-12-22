@@ -23,6 +23,7 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] Tests use recorded netlink bytes with addresses of RFC 5737 and RFC 3849.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+- [ ] Rows B9 (options of a router advertisement) and B11 (count of IPv4 addresses): counts only (moved from 0677).
 
 ## How to check
 
