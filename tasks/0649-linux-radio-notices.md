@@ -1,0 +1,25 @@
+---
+id: 0649
+title: "Linux: read the kernel notices 'no beacon' and 'no acknowledgement' of the Wi-Fi link"
+status: todo
+priority: p2
+size: m
+depends: 0640, 0628
+branch:
+---
+
+## Why
+
+The kernel sends these notices to a netlink group that linkwatch already joins. They show that the fault is between the adapter and the access point, not the line.
+Owner 2026-12-22: get the maximum from each platform. Source: `docs/design/platform-maximum.md`, L1 of section 3, task 2 of section 10.
+
+## Done when
+
+- [ ] Both notices are stored as events; no address is stored.
+- [ ] A driver that sent no event yet is "supported: not known", never "no loss".
+- [ ] Collect only. The reader is a step of task 0600 or a new task after data from two drivers (test LT1).
+- [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI work.
+
+## How to check
+
+The tests, each red without the change; full CI.
