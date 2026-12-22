@@ -3,7 +3,7 @@ version = 1
 
 [rules."file-lines"]
 "crates/lw-router/src/audit.rs" = 664
-"crates/lw-router/src/cve.rs" = { count = 700, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
+"crates/lw-router/src/cve.rs" = 586
 "crates/lw-site/src/lib.rs" = { count = 1082, reason = "initial baseline (task 0327, from tools/size-baseline.json files)", raised = "2026-12-06" }
 "crates/lw-speed/src/lib.rs" = 639
 
