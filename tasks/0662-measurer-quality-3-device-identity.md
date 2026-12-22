@@ -4,13 +4,13 @@ title: "Measurer quality 3: the session says which adapter and driver measured"
 status: todo
 priority: p2
 size: s
-depends: 0660
+depends: 
 branch:
 ---
 
 ## Why
 
-Without the adapter, driver and kernel nobody knows if two sessions come from the same measuring device. Step S3 of [docs/design/measurer-quality.md](../docs/design/measurer-quality.md).
+Without the adapter, driver and kernel nobody knows if two sessions come from the same measuring device. Owner 2026-12-22: collect all possible data first, the analysis comes later. So this task does not wait for a reader. Collect only. Step S3 of [docs/design/measurer-quality.md](../docs/design/measurer-quality.md).
 
 ## Done when
 
