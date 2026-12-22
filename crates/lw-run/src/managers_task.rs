@@ -63,7 +63,8 @@ mod limits {
     pub(super) const NAME_UNSURE: Duration = Duration::from_secs(10);
     /// The age of each other kept name. During a swap of two names a source can give the old name,
     /// which the kernel knows as the other interface: this ends such an error. One call for each
-    /// device in 10 minutes.
+    /// device in 10 minutes. When the call fails, the old name is used and each next signal asks
+    /// again, at most `FAILED_LOOKUPS` times in a row in one window of the source.
     pub(super) const NAME_AGE: Duration = Duration::from_secs(600);
     /// Device names kept; more are forgotten at once (NetworkManager gives each new device a new
     /// path, also a re-plugged one).
@@ -174,6 +175,11 @@ impl Name {
     fn holds(&self, index: Option<u32>, now: tokio::time::Instant) -> bool {
         let age = if index.is_some() { limits::NAME_AGE } else { limits::NAME_UNSURE };
         self.index == index && now.duration_since(self.at) < age
+    }
+
+    /// Whether the kernel has the same interface with this name, at any age of the answer.
+    fn same_interface(&self, index: Option<u32>) -> bool {
+        index.is_some() && self.index == index
     }
 }
 
@@ -357,8 +363,8 @@ async fn handle<B: Bus>(
 }
 
 /// The interface name of the device at `path`, from the answers kept or from the source. Err: the
-/// lookup failed or may not run (not kept, the next signal asks again); the caller counts the event
-/// as lost.
+/// lookup failed or may not run (not kept, the next signal asks again), and there is no old name of
+/// the same interface; the caller counts the event as lost.
 async fn device_name<B: Bus>(
     bus: &B,
     source: ManagerSource,
@@ -368,12 +374,14 @@ async fn device_name<B: Bus>(
     st: &mut State,
 ) -> Result<Option<String>, ()> {
     let key = (source, path);
-    if let Some(kept) = st.names.get(&key).filter(|n| n.holds(n.name.as_deref().and_then(|n| bus.index_of(n)), now)) {
+    let index_now = |n: &Name| n.name.as_deref().and_then(|n| bus.index_of(n));
+    if let Some(kept) = st.names.get(&key).filter(|n| n.holds(index_now(n), now)) {
         return Ok(kept.name.clone());
     }
-    st.names.remove(&key);
+    // Without a new answer, a name that is only too old is still the best one.
+    let old = |st: &State| st.names.get(&key).filter(|n| n.same_interface(index_now(n))).map(|n| n.name.clone()).ok_or(());
     if !st.may_ask(source, now, emit) {
-        return Err(());
+        return old(st);
     }
     let answer = bus.device_name(source, &key.1).await;
     let rate = st.rate(source, now, emit);
@@ -391,7 +399,7 @@ async fn device_name<B: Bus>(
         Err(e) => {
             rate.failed_lookups += 1;
             tracing::debug!("D-Bus device name not read: {e:#}");
-            Err(())
+            old(st)
         }
     }
 }

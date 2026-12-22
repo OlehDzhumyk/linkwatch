@@ -227,6 +227,23 @@ async fn the_lookups_go_on_after_a_success_a_restart_or_a_new_window() {
     assert_eq!(run_host(Ok(()), steps.collect()).await.ifaces, ["eth0", "wlo1"], "a success starts the count again");
 }
 
+/// A name that is only too old is used until the source gives a new answer.
+#[tokio::test(start_paused = true)]
+async fn an_old_name_of_the_same_interface_is_used_while_no_lookup_works() {
+    use Step::*;
+    let aged = |then: Vec<Step>| [Device(3), Sleep(limits::NAME_AGE), Set(Lookup::Hangs)].into_iter().chain(then).collect();
+    let unknown = (100..100 + limits::FAILED_LOOKUPS).map(Device);
+    let rows: [(&str, Vec<Step>, &[&str], u64); 3] = [
+        ("no lookup may run", aged(unknown.chain([Device(3)]).collect()), &["wlo1", "wlo1"], limits::FAILED_LOOKUPS.into()),
+        ("the lookup fails", aged(vec![Device(3)]), &["wlo1", "wlo1"], 0),
+        ("another interface has the name now", aged(vec![Rename(3, "eth0"), Rename(4, "wlo1"), Device(3)]), &["wlo1"], 1),
+    ];
+    for (case, steps, ifaces, lost) in rows {
+        let ran = run_host(Ok(()), steps).await;
+        assert_eq!((ran.ifaces, ran.lost), (ifaces.iter().map(|s| s.to_string()).collect(), lost), "{case}");
+    }
+}
+
 /// Over the rate bound no event is stored, so a new device makes no call.
 #[tokio::test(start_paused = true)]
 async fn a_source_at_its_rate_bound_is_not_asked_for_a_new_device() {
