@@ -84,8 +84,15 @@ fn each_entry_that_a_closed_session_left_ends() {
 #[test]
 fn two_hundred_sessions_take_four_passes_from_the_newest() {
     let d = tempfile::tempdir().unwrap();
-    let dirs: Vec<PathBuf> = (0..200).rev().map(|n| left(d.path(), &name(n))).collect();
     let other = left(d.path(), "zz-copy"); // no session name: after all the others
+    let index_file = |dir: &Path| index::dir_of(dir).join(index::INDEX_FILE);
+    let copy = |n| {
+        let dir = d.path().join(name(n));
+        make_dirs(&dir).unwrap();
+        std::fs::copy(index_file(&other), index_file(&dir)).unwrap(); // no fsync, so the test is fast
+        dir
+    };
+    let dirs: Vec<PathBuf> = (0..200).rev().map(copy).collect();
     let mut first = 0;
     for end in [50, 100, 150, 200] {
         first = pass_at(d.path(), first, t0() + SOON, false);
@@ -258,6 +265,7 @@ fn the_open_session_builds_before_the_recovery() {
     let last = builder(Order::Last);
     let first = builder(Order::First);
     while super::super::jobs::first_waiting_for_test() == 0 {
+        assert!(!first.is_finished(), "two builds at the same time");
         std::thread::yield_now();
     }
     drop(now);
