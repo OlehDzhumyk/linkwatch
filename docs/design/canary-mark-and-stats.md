@@ -125,15 +125,31 @@ file format changed: the result file has the outcomes of task 0524.
 | Two marks at the same moment, the first refused | the first: refused; the second: "mark recorded", not "merged" | 1 and 0 | one warning | the second mark |
 | Two marks at the same moment, the first still on its way to the file | the second waits for the answer about the first: "merged" when it is in the list, else a mark of its own | 0 | as the first | one mark |
 | The mark waits for its trigger, the mark task restarts | "mark recorded" (before) | 0 | "task stopped, restarting" | the mark; the store holds the trigger, so the bundle comes at the usual time |
-| The same, the session splits or the service stops | "mark recorded" (before) | 0 | nothing, or a warning when the work takes more than 10 s | the mark; the store writes the bundle at the close with the lines that it has |
+| The same, the session ends (a split, a switch, a stop) | "mark recorded" (before) | 0 | the table below | the mark; a bundle with the lines that are on the disk at the end |
 | The CLI goes away before the answer | nothing | - | nothing | the mark; the service deletes the result after 60 s |
-| The answer comes after the time limit of the CLI, or the store does not answer in 1 s | "did not say if it made a mark" | 1 | "the store did not say in time" (store only) | the mark can be there |
+| The answer comes after the time limit of the CLI, or the store does not answer in 3 s | "did not say if it made a mark", and: look in the report before a second mark | 1 | "the store did not say in time" (store only) | the mark can be there |
 | Older CLI, newer service | the texts of that version; the outcomes are the same, and "recorded" is true | as above | as above | as above |
+| The command cannot read a part of the event list | "cannot read the whole event list", and: look in the report before a second mark | 1 | nothing | the mark can be there |
 | Newer CLI, older service that lost the mark | "the event list does not have it" | 1 | nothing | no mark |
 
 Limits: the web answers when the queue has the mark, because its handler must not wait for the
 disk. A full queue gives 503. A mark of the web that the store then cannot write gives only the
-journal line. A crash of the process while a trigger waits loses the bundle, not the mark.
+journal line.
+
+What the end of a session does with the bundles that wait. First, each trigger gets a `pending`
+index entry with a key of its own. Then one job writes the bundles in the background
+(`crates/lw-store/src/evidence/jobs.rs`); the close does not wait for it.
+
+| Case | Who waits for the job | The bundles |
+|---|---|---|
+| Split or switch | nobody: the next session opens at once and measures | written in the background |
+| The service stops | the service, until 10 s after the request to stop | written; those that are left stay `pending`, one warning has their number, and the next start writes them |
+| The same session opens again while the job runs | the recovery of the new open, on its own thread; no probe waits | each is written one time |
+| Crash or power loss after the end of the session | - | `pending`: the next open of the session writes them |
+| Crash or power loss while the window is open | - | lost, with no entry; the mark stays |
+
+Limits: only an open of the same session writes its `pending` entries, and only within 1 h after the
+window (`PENDING_MAX`). Such a bundle has no `live` part.
 
 ## 2. The statistics view (0429)
 
