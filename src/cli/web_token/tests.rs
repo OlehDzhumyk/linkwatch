@@ -209,3 +209,14 @@ fn a_host_with_its_address_on_a_bridge_gets_the_url_and_the_qr() {
     c.host.named = vec!["br0".into(), "wg0".into()];
     assert_eq!(shown(&c), ["http://192.0.2.20:8080/  (br0)", "http://192.0.2.22:8080/  (wg0)"]);
 }
+
+/// Review 0523 r1 f2: the host can have an address that the list leaves out (a VPN, a container).
+#[test]
+fn a_host_without_a_home_address_is_told_what_the_list_leaves_out() {
+    let mut c = case();
+    c.web.token = Some(CONFIG_TOKEN.into());
+    c.web.listen = Some("0.0.0.0:8080".parse().unwrap());
+    c.host.addresses = |_| Vec::new();
+    let (_, out, _) = go(&c, &opts(false, false), "");
+    assert!(out.contains("No home network address found") && out.contains("VPN and container interfaces are not listed"), "{out}");
+}

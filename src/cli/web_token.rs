@@ -294,7 +294,11 @@ fn urls(listen: SocketAddr, lan: Vec<(String, Ipv4Addr)>, io: &mut Io) -> Vec<(S
 fn list_addresses(token: &str, listen: SocketAddr, urls: &[(String, String)], header: &str, o: &Opts, host: &Host, io: &mut Io) {
     let port = listen.port();
     let Some((first, _)) = urls.first() else {
-        say(io.out, "No interface has an IPv4 address now: connect the device to the network.");
+        say(
+            io.out,
+            "No home network address found: connect the device to the network. Addresses of VPN and container \
+             interfaces are not listed.",
+        );
         return;
     };
     say(io.out, &format!("{header}, then paste the token on the sign-in page:"));
