@@ -160,7 +160,7 @@ fn isp_line_only_line_times(lang: SupportLang, line_n: u32) -> String {
 pub fn ask_times_cut(lang: SupportLang, shown: usize, total: usize) -> Option<String> {
     (shown < total).then(|| match lang {
         SupportLang::En => format!(" The list shows the newest {shown} of {total} times."),
-        SupportLang::Uk => format!(" Показано часів: {shown} з {total}, найновіші спочатку."),
+        SupportLang::Uk => format!(" У списку найновіші {shown} з {total} моментів часу."),
     })
 }
 

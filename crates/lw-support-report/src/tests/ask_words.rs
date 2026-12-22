@@ -363,37 +363,50 @@ fn a_wifi_outage_is_no_wifi_only_fault_when_the_cable_failed_at_that_time() {
     }
 }
 
-/// Task 0169 item 1: the rationale says "only the N outage(s)" of the line, and the list quotes at
-/// most 5 times. When the list is cut, the text says so ("the newest 5 of 8 times"); a whole list
-/// has no such note.
+/// Tasks 0169 item 1 and 0599: an ask lists at most 5 times. When its list is cut, the ask says so
+/// ("the newest 5 of 8 times"), whichever ask it is and also when it has only line incidents; a
+/// whole list has no such note.
 #[test]
-fn the_access_line_ask_says_how_many_of_the_line_times_it_lists() {
+fn an_ask_says_how_many_of_its_times_it_lists() {
+    use PathState::{Degraded, IspDown, LanDown, WanDown};
+    type Outages = &'static [(i64, PathState, Verdict)];
+    // (case, (outages, state, cause) one after the other, ask, times listed and in the evidence)
+    let rows: [(&str, Outages, &str, usize, usize); 8] = [
+        ("8 line, 1 upstream", &[(8, IspDown, Verdict::LineProblem), (1, WanDown, Verdict::UpstreamProblem)], ISP, 5, 8),
+        ("5 line, 1 upstream", &[(5, IspDown, Verdict::LineProblem), (1, WanDown, Verdict::UpstreamProblem)], ISP, 5, 5),
+        ("8 line alone", &[(8, IspDown, Verdict::LineProblem)], ISP, 5, 8),
+        ("6 upstream alone", &[(6, WanDown, Verdict::UpstreamProblem)], ISP, 5, 6),
+        ("4 upstream alone", &[(4, WanDown, Verdict::UpstreamProblem)], ISP, 4, 4),
+        ("7 router", &[(7, LanDown, Verdict::RouterProblem)], "replace_or_inspect_router", 5, 7),
+        ("5 router", &[(5, LanDown, Verdict::RouterProblem)], "replace_or_inspect_router", 5, 5),
+        ("9 DNS", &[(9, Degraded, Verdict::Dns)], "dns_resolver_check", 5, 9),
+    ];
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let at = |h: i64, state: PathState, cause: Verdict| {
-        mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(h), 30, state, cause, IncidentOrigin::Network, false)
-    };
-    // (line outages, one upstream outage after them, want the note)
-    for (line, note) in [(8, Some(("only the 8 outage(s)", "The list shows the newest 5 of 8 times.", "Показано часів: 5 з 8"))), (5, None)]
-    {
-        let mut eps: Vec<_> = (1..=line).map(|h| at(h, PathState::IspDown, Verdict::LineProblem)).collect();
-        eps.push(at(20, PathState::WanDown, Verdict::UpstreamProblem));
+    for (name, outages, code, listed, total) in rows {
+        let kinds = outages.iter().flat_map(|&(n, state, cause)| (0..n).map(move |_| (state, cause)));
+        let eps = (1..).zip(kinds).map(|(h, (state, cause))| {
+            mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(h), 30, state, cause, IncidentOrigin::Network, false)
+        });
         let ifaces = vec![
             mk_iface("eth0", IfaceRole::Ethernet, 98.5, 9, None, None),
             mk_iface("wlo1", IfaceRole::Wifi, 98.5, 9, Some(-52.0), Some(12.0)),
         ];
-        let sv = mk_session("s1", "kitchen", None, 24.0, ifaces, eps);
+        let sv = mk_session("s1", "kitchen", None, 24.0, ifaces, eps.collect());
         for lang in [SupportLang::En, SupportLang::Uk] {
             let opts = SupportOpts { audience: Audience::Isp, lang, ..Default::default() };
             let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
             let pack = build_pack(&input, &opts);
-            let ask = pack.asks.iter().find(|a| a.code == "isp_check_access_line").expect("the ISP ask");
-            assert_eq!(ask.evidence_timestamps.len(), 5, "{lang:?}: the list stops at 5");
-            let says = |needle: &str| ask.rationale.contains(needle);
-            match (&note, lang) {
-                (Some((_, en, _)), SupportLang::En) => assert!(says(en), "{lang:?}: {ask:?}"),
-                (Some((_, _, uk)), SupportLang::Uk) => assert!(says(uk), "{lang:?}: {ask:?}"),
-                _ => assert!(!says("newest 5 of") && !says("Показано часів"), "{lang:?} {line} line outages: {ask:?}"),
-            }
+            let ask = pack.asks.iter().find(|a| a.code == code).unwrap_or_else(|| panic!("{name}: no {code}: {:?}", pack.asks));
+            assert_eq!(ask.evidence_timestamps.len(), listed, "{name} {lang:?}");
+            let (note, any_note) = match lang {
+                SupportLang::En => (format!(" The list shows the newest {listed} of {total} times."), "The list shows"),
+                SupportLang::Uk => (format!(" У списку найновіші {listed} з {total} моментів часу."), "У списку"),
+            };
+            let notes = ask.rationale.matches(any_note).count();
+            assert_eq!(notes, usize::from(listed < total), "{name} {lang:?}: {ask:?}");
+            assert!(notes == 0 || ask.rationale.ends_with(&note), "{name} {lang:?}: {ask:?}");
         }
     }
 }
+
+const ISP: &str = "isp_check_access_line";
