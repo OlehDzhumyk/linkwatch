@@ -400,9 +400,10 @@ fn a_second_wifi_path_on_busy_air_is_no_second_witness() {
 /// also when the answers are too few for a proof (ADR 0010).
 #[test]
 fn a_wifi_path_that_the_router_answered_is_a_witness_on_busy_air_too() {
+    type State = fn(i64) -> PathState;
     // 54 of 60 ticks with a router answer: 90 %, under the limit of the proof.
-    let most: fn(i64) -> PathState = |s| if s % 10 == 9 { PathState::LanDown } else { PathState::WanDown };
-    let rows: [(&str, fn(i64) -> PathState, fn(i64) -> PathState, Attribution); 4] = [
+    let most: State = |s| if s % 10 == 9 { PathState::LanDown } else { PathState::WanDown };
+    let rows: [(&str, State, State, Attribution); 4] = [
         ("4b: the router answered both in 90 % of the ticks", most, most, Attribution::Network),
         ("4b: it answered the other path", lan_down, wan_down, Attribution::Network),
         ("4b: it answered the other path in 90 %", lan_down, most, Attribution::Network),
