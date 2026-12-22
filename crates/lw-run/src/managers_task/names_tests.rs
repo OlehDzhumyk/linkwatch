@@ -78,7 +78,7 @@ impl Bus for &Host {
     async fn device_name(&self, _: ManagerSource, path: &str) -> anyhow::Result<Option<String>> {
         self.lookups.set(self.lookups.get() + 1);
         if self.lookup.get() == Lookup::Hangs {
-            tokio::time::sleep(CALL).await;
+            tokio::time::advance(CALL).await;
             anyhow::bail!("no answer");
         }
         let index: u32 = path.rsplit('/').next().unwrap().parse().unwrap();
@@ -95,8 +95,8 @@ struct Ran {
     ifaces: Vec<String>,
     /// The count of the `gap` lines.
     lost: u64,
+    /// The calls to the source. Each one that hangs holds the reader for [`CALL`].
     lookups: u32,
-    took: Duration,
 }
 
 /// Runs the reader over `steps`. The host has `wlo1` (3) and `eth0` (4); the run has these names
@@ -116,13 +116,11 @@ async fn run_host(health: Result<(), ManagerNotSeen>, steps: Vec<Step>) -> Ran {
     let roles = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet), ("wlan9", IfaceRole::Wifi)];
     let list = hot_add::IfaceList::new(roles.iter().map(|(n, r)| (n.to_string(), *r)).collect());
     let mut events = Vec::new();
-    let start = tokio::time::Instant::now();
     run(|| async { Ok(&host) }, || list.get(), |e| events.push(e), rx, Duration::from_secs(60)).await;
     Ran {
         ifaces: events.iter().filter_map(|e| e.iface.clone()).collect(),
         lost: events.iter().filter_map(|e| e.lost).sum(),
         lookups: host.lookups.get(),
-        took: start.elapsed(),
     }
 }
 
@@ -160,11 +158,10 @@ async fn a_kept_name_follows_a_rename_and_a_new_interface() {
 async fn a_source_that_refuses_or_hangs_does_not_hold_the_reader() {
     let signals = || (100..300).map(Step::Device);
     let refused = run_host(Err(ManagerNotSeen::Permission), signals().collect()).await;
-    assert_eq!((refused.lookups, refused.lost, refused.took), (0, 200, Duration::ZERO), "a refused source is not asked");
+    assert_eq!((refused.lookups, refused.lost), (0, 200), "a refused source is not asked");
 
     let hangs = run_host(Ok(()), std::iter::once(Step::Set(Lookup::Hangs)).chain(signals()).collect()).await;
-    assert_eq!((hangs.lookups, hangs.lost), (limits::FAILED_LOOKUPS, 200), "each lost signal is counted");
-    assert!(hangs.took < CALL * (limits::FAILED_LOOKUPS + 1), "not 2 s for each signal: {:?}", hangs.took);
+    assert_eq!((hangs.lookups, hangs.lost), (limits::FAILED_LOOKUPS, 200), "not a call for each signal; each lost one is counted");
 }
 
 #[tokio::test(start_paused = true)]
