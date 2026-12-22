@@ -15,7 +15,7 @@ fn texts(dir: &Path) -> Vec<String> {
 fn the_answer_says_if_the_line_is_in_the_file() {
     let now = t(2026, 3, 1, 12, 0, 0);
     let mut s = SyncWriter::new(now);
-    let mut send = |s: &mut SyncWriter, text: &str| {
+    let send = |s: &mut SyncWriter, text: &str| {
         let (reply, receipt) = Reply::pair();
         assert_eq!(receipt.now(), Stored::Waiting);
         s.w.process(vec![Queued { reply: Some(reply), ..Queued::now(note(text), s.clock.as_ref()) }]);

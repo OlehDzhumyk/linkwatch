@@ -172,7 +172,7 @@ async fn a_full_queue_refuses_a_mark_and_the_next_one_is_recorded() {
         tokio::task::yield_now().await;
     }
     let id = id_of(answer(data.path(), d, 0).await);
-    assert_eq!(marks_in(data.path()), [id.clone()], "in the file at the time of the answer");
+    assert_eq!(marks_in(data.path()), std::slice::from_ref(&id), "in the file at the time of the answer");
     assert_eq!(answer(data.path(), d, 1).await, result::Waited::Result(Outcome::Merged { id }));
 }
 
@@ -186,7 +186,7 @@ async fn a_mark_that_the_store_cannot_write_is_refused_and_nothing_merges_with_i
     let d: &'static Desk = Box::leak(Box::default());
     d.open_store(store_sink(ctx.store.clone(), ctx.live.clone(), None));
     assert_eq!((answer(data.path(), d, 0).await, answer(data.path(), d, 1).await), (REFUSED, REFUSED));
-    assert_eq!(marks_in(data.path()), [String::new(); 0]);
+    assert!(marks_in(data.path()).is_empty());
 }
 
 /// Task 0607: the store does not answer in time, so no result says that there is a mark.
