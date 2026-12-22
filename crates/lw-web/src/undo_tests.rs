@@ -333,8 +333,10 @@ async fn a_cancel_at_the_moment_of_the_start_has_one_winner() {
         assert_eq!(h.state(), "waits", "it started without a new look at the rules");
         tokio::task::yield_now().await;
     }
-    assert_eq!(h.cancel(&with(LAPTOP), id).await.0, 200);
+    let (code, _) = h.cancel(&with(LAPTOP), id).await;
+    // Before the check: a failed one must not leave the thread that waits, else the test hangs.
     hold(false);
+    assert_eq!(code, 200);
     pass(1.0).await;
     assert!(h.command().is_none(), "a cancelled switch started");
     assert_eq!((h.state().as_str(), tasks()), ("cancelled", before));
