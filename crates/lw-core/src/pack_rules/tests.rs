@@ -27,7 +27,7 @@ fn healthy(change: Change) -> RuleFacts {
         has_wifi: true,
         all_wired_healthy: true,
         dual_path: true,
-        all_ntp_synced: true,
+        clock: ClockSync::Synced,
         max_hours: 8.0,
         ..Default::default()
     };
@@ -140,7 +140,12 @@ fn the_other_fault_rules_hold_at_their_limits() {
     for (name, change, want) in symptoms {
         assert_eq!(FaultRules::judge(&healthy(change), None).wifi_symptoms, want, "{name}");
     }
-    let observers: [(f64, Change, bool); 3] = [(2.0, same, true), (1.99, same, false), (8.0, |f| f.all_ntp_synced = false, false)];
+    let observers: [(f64, Change, bool); 4] = [
+        (2.0, same, true),
+        (1.99, same, false),
+        (8.0, |f| f.clock = ClockSync::Unsynced, false),
+        (8.0, |f| f.clock = ClockSync::Unknown, false),
+    ];
     for (hours, change, want) in observers {
         assert_eq!(FaultRules::judge(&healthy(change), Some(&overlap(hours))).concurrent_observers, want, "{hours} h");
     }
@@ -153,7 +158,7 @@ fn the_other_fault_rules_hold_at_their_limits() {
 fn the_readiness_level_follows_the_hours_the_paths_and_the_doubts() {
     let mismatch = other_network();
     let together = overlap(2.0);
-    let rows: [LevelRow; 15] = [
+    let rows: [LevelRow; 17] = [
         ("healthy", same, None, true, Level::High, &[]),
         ("6 h", |f| f.max_hours = 6.0, None, true, Level::High, &[]),
         ("under 6 h", |f| f.max_hours = 5.99, None, true, Level::Medium, &[]),
@@ -167,7 +172,16 @@ fn the_readiness_level_follows_the_hours_the_paths_and_the_doubts() {
         ("Wi-Fi only, to the admin", |f| (f.counted_wired, f.dual_path) = (false, false), None, false, Level::Medium, &[]),
         ("power save", |f| f.any_power_save = true, None, true, Level::Low, &[Warning::PowerSave]),
         ("host disturbed", |f| f.any_polluted = true, None, true, Level::Low, &[Warning::ObserverPolluted]),
-        ("clock", |f| f.all_ntp_synced = false, None, true, Level::Low, &[Warning::NtpUnsynced]),
+        ("clock not synchronised", |f| f.clock = ClockSync::Unsynced, None, true, Level::Low, &[Warning::NtpUnsynced]),
+        ("clock not known", |f| f.clock = ClockSync::Unknown, None, true, Level::Medium, &[Warning::NtpUnknown]),
+        (
+            "clock not known, under 2 h",
+            |f| (f.clock, f.max_hours) = (ClockSync::Unknown, 1.99),
+            None,
+            true,
+            Level::Low,
+            &[Warning::ShortRun { hours: 1.99 }, Warning::NtpUnknown],
+        ),
         ("gaps", |f| f.any_gaps = true, None, true, Level::Low, &[Warning::MonitorGaps]),
     ];
     for (name, change, cmp, for_isp, level, warnings) in rows {
@@ -230,13 +244,14 @@ fn a_local_fault_redirects_the_ticket_of_the_provider() {
 fn only_observed_facts_are_ruled_out() {
     use RuledOutItem::{HostContinuous, LoadExcluded, NtpSynced, ObserverExcluded, PowerSaveOff, RouterNoReboot, WiredTested};
     let all = [WiredTested, NtpSynced, PowerSaveOff, HostContinuous, ObserverExcluded(0)];
-    let rows: [(&str, Change, Vec<RuledOutItem>); 10] = [
+    let rows: [(&str, Change, Vec<RuledOutItem>); 11] = [
         ("healthy, no router data", same, all.to_vec()),
         ("host incidents", |f| f.observer_incidents = 3, vec![WiredTested, NtpSynced, PowerSaveOff, HostContinuous, ObserverExcluded(3)]),
         ("load incidents", |f| f.load_incidents = 2, [all.as_slice(), &[LoadExcluded(2)]].concat()),
         ("no wired path", |f| f.has_wired = false, vec![NtpSynced, PowerSaveOff, HostContinuous, ObserverExcluded(0)]),
         ("power save and gaps", |f| (f.any_power_save, f.any_gaps) = (true, true), vec![WiredTested, NtpSynced, ObserverExcluded(0)]),
-        ("clock", |f| f.all_ntp_synced = false, vec![WiredTested, PowerSaveOff, HostContinuous, ObserverExcluded(0)]),
+        ("clock not known", |f| f.clock = ClockSync::Unknown, vec![WiredTested, PowerSaveOff, HostContinuous, ObserverExcluded(0)]),
+        ("clock not synchronised", |f| f.clock = ClockSync::Unsynced, vec![WiredTested, PowerSaveOff, HostContinuous, ObserverExcluded(0)]),
         (
             "router samples",
             |f| f.has_router_telemetry = true,

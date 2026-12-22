@@ -1,7 +1,7 @@
 //! Localized English and Ukrainian copy for [`crate::support_report`].
 
 use super::{Audience, ReadinessLevel, SupportLang};
-use lw_core::pack_rules::RowOrder;
+use lw_core::pack_rules::{ClockSync, RowOrder};
 
 mod ask;
 pub use ask::*;
@@ -99,8 +99,7 @@ pub struct MethodFacts {
     pub wifi: bool,
     /// `RuleFacts::cable_only_polluted`: every cable ran on a busy or faulty point.
     pub polluted_cable: bool,
-    /// Every host had a synchronised clock.
-    pub ntp: bool,
+    pub clock: ClockSync,
 }
 
 /// The paths that the method line names.
@@ -127,11 +126,13 @@ fn monitored_paths(lang: SupportLang, m: MethodFacts) -> &'static str {
 
 pub fn methodology_lines(lang: SupportLang, tick_s: f64, m: MethodFacts) -> Vec<String> {
     let paths = monitored_paths(lang, m);
-    let clock = match (lang, m.ntp) {
-        (SupportLang::En, true) => "NTP-synchronised UTC and local timestamps",
-        (SupportLang::En, false) => "UTC and local timestamps (NTP unsynchronised on at least one host)",
-        (SupportLang::Uk, true) => "синхронізовані через NTP мітки часу UTC і місцевого часу",
-        (SupportLang::Uk, false) => "мітки часу UTC і місцевого часу (NTP не синхронізовано щонайменше на одному хості)",
+    let clock = match (lang, m.clock) {
+        (SupportLang::En, ClockSync::Synced) => "NTP-synchronised UTC and local timestamps",
+        (SupportLang::En, ClockSync::Unknown) => "UTC and local timestamps (NTP state unknown on at least one host)",
+        (SupportLang::En, ClockSync::Unsynced) => "UTC and local timestamps (NTP unsynchronised on at least one host)",
+        (SupportLang::Uk, ClockSync::Synced) => "синхронізовані через NTP мітки часу UTC і місцевого часу",
+        (SupportLang::Uk, ClockSync::Unknown) => "мітки часу UTC і місцевого часу (стан NTP невідомий щонайменше на одному хості)",
+        (SupportLang::Uk, ClockSync::Unsynced) => "мітки часу UTC і місцевого часу (NTP не синхронізовано щонайменше на одному хості)",
     };
     match lang {
         SupportLang::En => vec![
@@ -199,6 +200,13 @@ pub fn warn_ntp_unsynced(lang: SupportLang) -> &'static str {
     match lang {
         SupportLang::En => "Host clock was not NTP-synchronised during part of the capture; correlate external logs cautiously.",
         SupportLang::Uk => "Годинник хоста не був синхронізований по NTP; зіставляйте зовнішні журнали з урахуванням можливого зсуву.",
+    }
+}
+
+pub fn warn_ntp_unknown(lang: SupportLang) -> &'static str {
+    match lang {
+        SupportLang::En => "The NTP state of the host clock is not known for every session; correlate external logs cautiously.",
+        SupportLang::Uk => "Стан NTP годинника хоста відомий не для кожного сеансу; зіставляйте зовнішні журнали обережно.",
     }
 }
 

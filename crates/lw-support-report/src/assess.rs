@@ -37,6 +37,7 @@ fn warning(w: Warning, lang: SupportLang, polluted_cable: bool) -> (&'static str
         Warning::PowerSave => ("warn_power_save", i18n::warn_power_save(lang).into()),
         Warning::ObserverPolluted => ("warn_observer_polluted", i18n::warn_observer_polluted(lang).into()),
         Warning::NtpUnsynced => ("warn_ntp_unsynced", i18n::warn_ntp_unsynced(lang).into()),
+        Warning::NtpUnknown => ("warn_ntp_unknown", i18n::warn_ntp_unknown(lang).into()),
         Warning::MonitorGaps => ("warn_monitor_gaps", i18n::warn_monitor_gaps(lang).into()),
     }
 }

@@ -120,8 +120,8 @@ impl Gen {
                     iface: "wlo1".into(),
                     freq_mhz: 5180,
                     busy_pct: 20.0 + (i % 11) as f64,
-                    rx_pct: 10.0,
-                    tx_pct: 1.0,
+                    rx_pct: Some(10.0),
+                    tx_pct: Some(1.0),
                     interval_ms: 10_000,
                     ..Default::default()
                 }));

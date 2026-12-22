@@ -156,12 +156,21 @@ function utilPct(util255: number): string {
   return p === 0 && util255 > 0 ? "<1" : String(p);
 }
 
+/** The share of the channel time that is busy, with its receive and transmit parts. A part that the
+ * driver does not count is left out. */
+function busyText(cl: ChannelLoad): string {
+  const parts: string[] = [];
+  if (typeof cl.rx_pct === "number") parts.push("rx " + cl.rx_pct.toFixed(1) + "%");
+  if (typeof cl.tx_pct === "number") parts.push("tx " + cl.tx_pct.toFixed(1) + "%");
+  return cl.busy_pct.toFixed(1) + "%" + (parts.length ? " (" + parts.join(" · ") + ")" : "");
+}
+
 /** The noise floor and the airtime that our adapter measures, and the load that the access point
  * announces. A value that nobody gave is never shown as 0. */
 function airRows(dl: HTMLDListElement, cl: ChannelLoad | undefined, own: ScanBss | undefined): void {
   if (cl) {
     kv(dl, t("wifi.noise"), cl.noise_dbm !== undefined ? cl.noise_dbm + " dBm" : t("wifi.noise_none"));
-    kv(dl, t("now.busy"), cl.busy_pct.toFixed(1) + "% (rx " + cl.rx_pct.toFixed(1) + "% · tx " + cl.tx_pct.toFixed(1) + "%)", busyTone(cl.busy_pct) === "bad" ? "err" : undefined, "channel_busy");
+    kv(dl, t("now.busy"), busyText(cl), busyTone(cl.busy_pct) === "bad" ? "err" : undefined, "channel_busy");
   }
   const said: string[] = [];
   if (own?.bss_load_stations !== undefined) said.push(t("wifi.ap_clients", { n: own.bss_load_stations }));

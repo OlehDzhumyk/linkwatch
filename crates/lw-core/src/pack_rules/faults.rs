@@ -1,6 +1,6 @@
 //! Which fault the evidence of a pack shows.
 
-use super::{RuleFacts, limits};
+use super::{ClockSync, RuleFacts, limits};
 use crate::analyze::IfaceReport;
 use crate::compare::{CompareReport, CorrelatedKind, NetworkMatch};
 use crate::limits::{is_high_retry_rate, is_weak_signal};
@@ -63,7 +63,7 @@ impl FaultRules {
             !network_mismatch && f.counted_wired && f.all_wired_healthy && no_upstream_outages && of(Verdict::Mixed) == 0 && wifi_failed;
         let load_only_fault = f.incidents.total() == 0 && f.load_incidents > 0 && !shared_or_line_corr;
 
-        let concurrent_observers = cmp.is_some_and(|c| c.overlap_hours >= limits::MIN_OVERLAP_HOURS && f.all_ntp_synced);
+        let concurrent_observers = cmp.is_some_and(|c| c.overlap_hours >= limits::MIN_OVERLAP_HOURS && f.clock == ClockSync::Synced);
         Self {
             network_mismatch,
             shared_or_line_corr,

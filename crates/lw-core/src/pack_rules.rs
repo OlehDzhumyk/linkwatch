@@ -33,6 +33,19 @@ pub use row_order::RowOrder;
 pub use ruled_out::{RuledOut, RuledOutItem, ruled_out};
 pub use wifi_only::wifi_only_episodes;
 
+/// What the sessions of a pack say about the clocks of their hosts. In order: one worse session
+/// decides for the pack, so the state of a pack is the maximum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum ClockSync {
+    /// Every host clock was synchronised.
+    Synced,
+    /// No session says "not synchronised", but at least one did not read the NTP state.
+    #[default]
+    Unknown,
+    /// A clock was not synchronised during a part of a session.
+    Unsynced,
+}
+
 /// What a pack counted over all its sessions, as the rules read it. Incidents of the measuring
 /// host are only in `observer_incidents`: no other count has them.
 ///
@@ -52,7 +65,7 @@ pub struct RuleFacts {
     pub all_wired_healthy: bool,
     /// One session measured a wired and a Wi-Fi path.
     pub dual_path: bool,
-    pub all_ntp_synced: bool,
+    pub clock: ClockSync,
     pub any_power_save: bool,
     /// A session did not read the power-save state of a Wi-Fi path (task 0544).
     pub power_save_unread: bool,

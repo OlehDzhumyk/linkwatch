@@ -10,8 +10,12 @@ use crate::model::{IfaceRole, IncidentOrigin};
 use crate::redact::Redactor;
 use crate::session::SessionResult;
 use crate::{SupportInput, verdict};
-use lw_core::pack_rules::{self, EveningSigns, LayerIncidents, RuleFacts};
+use lw_core::compare::SessionRow;
+use lw_core::pack_rules::{self, ClockSync, EveningSigns, LayerIncidents, RuleFacts};
 use std::collections::BTreeSet;
+
+/// The tick that a pack without any session tick names: the default probe interval.
+const DEFAULT_TICK_S: f64 = 1.0;
 
 /// The aggregate of all sessions of a pack.
 pub(crate) struct PackFacts<'a> {
@@ -22,7 +26,7 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) counted_healthy: usize,
     pub(crate) wifi_count: usize,
     pub(crate) dual_path: bool,
-    pub(crate) all_ntp_synced: bool,
+    pub(crate) clock: ClockSync,
     pub(crate) any_power_save: bool,
     /// A session did not read the power-save state of a Wi-Fi path (`IfaceReport::power_save_unknown`).
     pub(crate) power_save_unread: bool,
@@ -55,8 +59,10 @@ pub(crate) struct PackFacts<'a> {
 impl<'a> PackFacts<'a> {
     /// Counts the facts of `sessions`.
     pub fn collect(sessions: &'a [SessionResult], redactor: &Redactor) -> Self {
-        let mut f = Self::empty(!sessions.is_empty());
+        let mut f = Self::empty();
         f.evening = EveningSigns::from_sessions(sessions);
+        f.clock = sessions.iter().map(clock_sync).max().unwrap_or_default();
+        f.min_tick_s = smallest_tick_s(sessions);
         for s in sessions {
             f.add_counts(s);
             f.add_observer(s);
@@ -76,20 +82,20 @@ impl<'a> PackFacts<'a> {
         f
     }
 
-    fn empty(all_ntp_synced: bool) -> Self {
+    fn empty() -> Self {
         Self {
             wired_count: 0,
             counted_wired_paths: 0,
             counted_healthy: 0,
             wifi_count: 0,
             dual_path: false,
-            all_ntp_synced,
+            clock: ClockSync::default(),
             any_power_save: false,
             power_save_unread: false,
             any_polluted: false,
             any_gaps: false,
             max_hours: 0.0,
-            min_tick_s: 1.0,
+            min_tick_s: DEFAULT_TICK_S,
             total_obs_incidents: 0,
             total_load_incidents: 0,
             router_resets: 0,
@@ -127,7 +133,7 @@ impl<'a> PackFacts<'a> {
             has_wifi: self.has_wifi(),
             all_wired_healthy: self.counted_healthy == self.counted_wired_paths,
             dual_path: self.dual_path,
-            all_ntp_synced: self.all_ntp_synced,
+            clock: self.clock,
             any_power_save: self.any_power_save,
             power_save_unread: self.power_save_unread,
             any_polluted: self.any_polluted,
@@ -154,12 +160,9 @@ impl<'a> PackFacts<'a> {
         }
     }
 
-    /// Hours, tick and the incident counts of one session.
+    /// Hours and the incident counts of one session.
     fn add_counts(&mut self, s: &SessionResult) {
         self.max_hours = self.max_hours.max(pack_rules::measured_hours(&s.report));
-        if s.report.tick_s > 0.0 {
-            self.min_tick_s = s.report.tick_s;
-        }
         self.total_obs_incidents += s.report.observer_incidents;
     }
 
@@ -182,11 +185,8 @@ impl<'a> PackFacts<'a> {
         }
     }
 
-    /// Clock, power save, host pollution, gaps, router telemetry and DHCP of one session.
+    /// Power save, host pollution, gaps, router telemetry and DHCP of one session.
     fn add_observer(&mut self, s: &SessionResult) {
-        if s.clock_synced != Some(true) || s.report.observer_findings_msg.iter().any(|m| m.code == "o_ntp") {
-            self.all_ntp_synced = false;
-        }
         if s.report.observer_findings_msg.iter().any(|m| m.code == "o_power_save") {
             self.any_power_save = true;
         }
@@ -277,6 +277,26 @@ impl<'a> PackFacts<'a> {
             }
         }
     }
+}
+
+/// The clock of one session. The note `o_ntp` is a reading "not synchronised" in a part of it.
+fn clock_sync(s: &SessionResult) -> ClockSync {
+    let noted = s.report.observer_findings_msg.iter().any(|m| m.code == "o_ntp");
+    match s.clock_synced {
+        Some(false) => ClockSync::Unsynced,
+        _ if noted => ClockSync::Unsynced,
+        Some(true) => ClockSync::Synced,
+        None => ClockSync::Unknown,
+    }
+}
+
+/// The smallest tick of the sessions that measured something. When none did: of all sessions.
+fn smallest_tick_s(sessions: &[SessionResult]) -> f64 {
+    let ticks = |measured: bool| {
+        let reports = sessions.iter().map(|s| &s.report).filter(move |r| !measured || SessionRow::measures(r));
+        reports.map(|r| r.tick_s).filter(|t| *t > 0.0).min_by(f64::total_cmp)
+    };
+    ticks(true).or_else(|| ticks(false)).unwrap_or(DEFAULT_TICK_S)
 }
 
 /// The paths of a session that measured something: a tick or a link.

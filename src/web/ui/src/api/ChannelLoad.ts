@@ -9,10 +9,11 @@ export type ChannelLoad = { iface: string, freq_mhz: number, noise_dbm?: number,
  */
 busy_pct: number, 
 /**
- * Percent of time receiving frames (all, not only ours).
+ * Percent of time receiving frames (all, not only ours). Absent: the driver gives no such
+ * counter, so the share is not known. Versions up to 1.1.1 stored an unknown share as 0.
  */
-rx_pct: number, 
+rx_pct?: number, 
 /**
- * Percent of time we transmitted.
+ * Percent of time we transmitted. Absent: not known, as `rx_pct`.
  */
-tx_pct: number, interval_ms: number, };
+tx_pct?: number, interval_ms: number, };

@@ -1,6 +1,6 @@
 //! How ready a pack is to send, and when a line ticket to the provider is wrong.
 
-use super::{FaultRules, RuleFacts, limits};
+use super::{ClockSync, FaultRules, RuleFacts, limits};
 use crate::analyze::Report;
 use crate::compare::SessionRow;
 
@@ -16,11 +16,15 @@ pub enum Level {
 pub enum Warning {
     NoSessions,
     NetworkMismatch,
-    ShortRun { hours: f64 },
+    ShortRun {
+        hours: f64,
+    },
     WifiOnlyForIsp,
     PowerSave,
     ObserverPolluted,
     NtpUnsynced,
+    /// The NTP state of a session is not known: no claim that its clock was wrong.
+    NtpUnknown,
     MonitorGaps,
 }
 
@@ -87,7 +91,8 @@ fn warnings(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Vec<Warning> {
         (for_isp && !f.counted_wired && f.has_wifi && !r.wifi_only_fault, Warning::WifiOnlyForIsp),
         (f.any_power_save, Warning::PowerSave),
         (f.any_polluted, Warning::ObserverPolluted),
-        (f.has_sessions && !f.all_ntp_synced, Warning::NtpUnsynced),
+        (f.has_sessions && f.clock == ClockSync::Unsynced, Warning::NtpUnsynced),
+        (f.has_sessions && f.clock == ClockSync::Unknown, Warning::NtpUnknown),
         (f.any_gaps, Warning::MonitorGaps),
     ]
     .into_iter()
@@ -107,6 +112,7 @@ fn redirect(f: &RuleFacts, r: &FaultRules) -> Option<Redirect> {
     }
 }
 
+/// `High` needs a proved clock; an unknown one is no fault, so it does not make the pack `Low`.
 fn level(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Level {
     let is_low = !f.has_sessions
         || r.network_mismatch
@@ -114,11 +120,11 @@ fn level(f: &RuleFacts, r: &FaultRules, for_isp: bool) -> Level {
         || (for_isp && !f.counted_wired)
         || f.any_power_save
         || f.any_polluted
-        || !f.all_ntp_synced
+        || f.clock == ClockSync::Unsynced
         || f.any_gaps;
     if is_low {
         Level::Low
-    } else if f.max_hours >= limits::HIGH_READINESS_HOURS && (f.dual_path || r.concurrent_observers) {
+    } else if f.clock == ClockSync::Synced && f.max_hours >= limits::HIGH_READINESS_HOURS && (f.dual_path || r.concurrent_observers) {
         Level::High
     } else {
         Level::Medium

@@ -118,6 +118,36 @@ fn opt1(v: Option<f64>) -> String {
     v.map_or("-".to_string(), |v| format!("{v:.1}"))
 }
 
+/// Other devices fill the channel: stalls on an idle link while it was busy, or a high busy and RX
+/// share. An unknown RX share proves nothing, and the text does not show it.
+fn airtime_finding(i: &IfaceReport) -> Option<Msg> {
+    let (n, busy) = (i.wifi_airtime_congestion_stalls, opt0(i.busy_med));
+    let shares_high = i.role == Some(IfaceRole::Wifi)
+        && i.busy_med.is_some_and(|b| b > limits::BUSY_FINDING_PCT)
+        && i.rx_busy_med.is_some_and(|rx| rx > limits::RX_BUSY_FINDING_PCT);
+    if n < limits::AIRTIME_MIN_STALLS && !shares_high {
+        return None;
+    }
+    let iface = i.iface.as_str();
+    Some(match i.rx_busy_med {
+        Some(rx) => crate::msg!(
+            "f_airtime",
+            "{iface}: Wi-Fi airtime saturation (median busy {busy}%, RX {rx}%, {n} stalls on idle local link) — other wireless devices are occupying the channel",
+            iface = iface,
+            busy = busy,
+            rx = opt0(Some(rx)),
+            n = n
+        ),
+        None => crate::msg!(
+            "f_airtime_no_rx",
+            "{iface}: Wi-Fi airtime saturation (median busy {busy}%, {n} stalls on idle local link) — other wireless devices are occupying the channel",
+            iface = iface,
+            busy = busy,
+            n = n
+        ),
+    })
+}
+
 fn opt0(v: Option<f64>) -> String {
     v.map_or("-".to_string(), |v| format!("{v:.0}"))
 }
@@ -332,15 +362,7 @@ fn iface_wifi_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
             list = parts.join(" vs ")
         ));
     }
-    if i.wifi_airtime_congestion_stalls >= limits::AIRTIME_MIN_STALLS
-        || (i.role == Some(IfaceRole::Wifi)
-            && i.busy_med.is_some_and(|b| b > limits::BUSY_FINDING_PCT)
-            && i.rx_busy_med.is_some_and(|rx| rx > limits::RX_BUSY_FINDING_PCT))
-    {
-        f.push(msg!("f_airtime",
-            "{iface}: Wi-Fi airtime saturation (median busy {busy}%, RX {rx}%, {n} stalls on idle local link) — other wireless devices are occupying the channel",
-            iface = iface, busy = opt0(i.busy_med), rx = opt0(i.rx_busy_med), n = i.wifi_airtime_congestion_stalls));
-    }
+    f.extend(airtime_finding(i));
     if let (Some(peak), Some(off)) = (i.peak_net_rtt_p95, i.offpeak_net_rtt_p95)
         && peak >= off * limits::EVENING_RTT_RATIO
         && peak >= off + limits::EVENING_RTT_RISE_MS

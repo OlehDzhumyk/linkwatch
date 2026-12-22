@@ -1,6 +1,6 @@
 //! What the facts of a pack already rule out (strictly observed facts).
 
-use super::{RuleFacts, limits};
+use super::{ClockSync, RuleFacts, limits};
 
 /// One line of the "already ruled out" list. The pack writes the words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub fn ruled_out(f: &RuleFacts) -> RuledOut {
     let audit_has_uptime = f.router_audit_uptime_s.is_some_and(|u| u >= limits::MIN_ROUTER_UPTIME_S);
     let items = [
         (f.has_wired, RuledOutItem::WiredTested),
-        (f.has_sessions && f.all_ntp_synced, RuledOutItem::NtpSynced),
+        (f.has_sessions && f.clock == ClockSync::Synced, RuledOutItem::NtpSynced),
         (f.has_wifi && !f.power_save_unread && !f.any_power_save, RuledOutItem::PowerSaveOff),
         (f.router_resets == 0 && (f.has_router_telemetry || audit_has_uptime), RuledOutItem::RouterNoReboot),
         (f.has_sessions && !f.any_gaps, RuledOutItem::HostContinuous),
