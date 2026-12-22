@@ -33,7 +33,7 @@ pub enum Refusal {
     NoListener,
     /// A user that is not the service user (`service`) and not root holds a socket.
     Foreign { uid: u32, service: u32 },
-    /// The connection does not end at an accepted socket of this host.
+    /// The connection does not end at a socket that the service accepted.
     NotAccepted,
 }
 
@@ -128,13 +128,16 @@ impl Sockets {
         found
     }
 
-    /// The other end of the open connection from `own` to `to` is a socket that `user` or root
-    /// accepted. Before the accept, the row shows the uid of the listener or 0, which proves
-    /// nothing: it has no inode yet.
+    /// The other end of the open connection from `own` to `to` is a socket that the service
+    /// accepted. Two rows prove nothing: one without an inode (no accept yet; it shows the uid of
+    /// the listener or 0), and one of uid 0 when no listener on the address belongs to root. The
+    /// kernel can accept for a program (the TCP socket under an `AF_SMC` one): that socket shows
+    /// uid 0 while an unprivileged user holds the connection.
     pub fn connection(&self, to: SocketAddr, own: SocketAddr, user: ServiceUser) -> Result<(), Refusal> {
+        let root_listens = self.0.iter().any(|r| r.state == LISTEN && r.uid == ROOT && takes(r.local, to));
         let mut found = Err(Refusal::NotAccepted);
         for row in self.0.iter().filter(|r| same(r.local, to) && same(r.remote, own)) {
-            if row.state != ESTABLISHED || row.inode == 0 {
+            if row.state != ESTABLISHED || row.inode == 0 || (row.uid == ROOT && !root_listens) {
                 return Err(Refusal::NotAccepted);
             }
             user.check(row.uid)?;

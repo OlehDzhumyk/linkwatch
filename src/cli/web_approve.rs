@@ -8,12 +8,12 @@ use lw_check::service_socket::{Refusal, ServiceUser, Sockets};
 use lw_check::web_access::{self, UiAnswer};
 use lw_config::credentials::{self, FileToken};
 use lw_config::{Config, Web};
-use std::io::{Read as _, Write};
+use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 
 /// The most bytes read of an answer: 8 waiting entries of about 200 bytes each.
-const MAX_ANSWER_BYTES: u64 = 64 * 1024;
+const MAX_ANSWER_BYTES: usize = 64 * 1024;
 /// The most characters of a user agent printed.
 const UA_PRINT_CHARS: usize = 60;
 
@@ -99,8 +99,9 @@ impl Service<'_> {
             UiAnswer::Nothing | UiAnswer::Unknown => return Err(no_service(addr)),
         }
         let own = s.local_addr().map_err(|_| no_service(addr))?;
-        // The answer of the marker means that a program accepted the connection: its row now has
-        // the user of that program, and nobody else can take the connection over.
+        // The marker came, so the connection is accepted. Its row must have the service user. Uid 0
+        // counts only when root listens on the address: a socket that the kernel accepted for
+        // another user shows uid 0 too. The limit that stays: root started the service by hand.
         (self.host.sockets)().and_then(|now| now.listeners(addr, user).and_then(|()| now.connection(addr, own, user))).map_err(refused)?;
         Ok(s)
     }
@@ -227,11 +228,16 @@ fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
     let (cause, fix) = match why {
         Refusal::NoListener => return no_service(addr),
         Refusal::Foreign { uid, service } => (
-            format!("a program of user id {uid} holds port {port}, and the linkwatch service has user id {service}"),
-            format!("Find it: sudo ss -ltnp 'sport = :{port}'. Stop it, then: sudo systemctl restart linkwatch"),
+            format!(
+                "a program of user id {uid} holds port {port}, but the owner of the data directory, who must run the service, has user id {service}"
+            ),
+            format!(
+                "Find the program: sudo ss -ltnp 'sport = :{port}'. If it is linkwatch, the data directory has a wrong owner: give it to \
+                 the user of the service. Else stop the program, then: sudo systemctl restart linkwatch"
+            ),
         ),
         Refusal::NotAccepted => (
-            format!("the connection to {addr} does not end at a program of this computer"),
+            format!("the connection to {addr} does not end at a program of the linkwatch service"),
             format!(
                 "If the service restarted just now, run the command again. Else look for a port forward or a firewall rule for port {port}"
             ),
@@ -248,9 +254,8 @@ fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
     format!("error: the web token was not sent: {cause}. {fix}.")
 }
 
-fn read_answer(s: TcpStream, addr: SocketAddr) -> Result<Answer, String> {
-    let mut buf = Vec::new();
-    let _ = s.take(MAX_ANSWER_BYTES).read_to_end(&mut buf);
+fn read_answer(mut s: TcpStream, addr: SocketAddr) -> Result<Answer, String> {
+    let (buf, _) = web_access::read_answer(&mut s, MAX_ANSWER_BYTES);
     let text = String::from_utf8_lossy(&buf);
     let busy = || port_busy(addr);
     let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { no_service(addr) } else { busy() })?;

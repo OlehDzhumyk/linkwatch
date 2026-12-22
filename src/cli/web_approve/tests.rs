@@ -181,7 +181,7 @@ fn a_listener_of_another_user_gets_no_connection() {
     l.set_nonblocking(true).unwrap();
     let mut h = host(good);
     if std::fs::metadata("/proc/self").unwrap().uid() == 0 {
-        fchown(&l, Some(4242), None).unwrap(); // CI runs as root: the socket goes to another user
+        fchown(&l, Some(4242), None).unwrap(); // root (the local Docker run): the socket goes to another user
     } else {
         h.data_dir = PathBuf::from("/etc"); // root is the service user, this test is not
     }
@@ -189,6 +189,7 @@ fn a_listener_of_another_user_gets_no_connection() {
     let (ok, _, err) = go(&web(l.local_addr().unwrap()), Some("k7mq-2xfp"), &h);
     assert!(!ok);
     assert!(err.contains("the web token was not sent") && err.contains(&format!("holds port {port}")), "{err}");
+    assert!(err.contains("the data directory has a wrong owner"), "{err}");
     assert!(err.contains("sudo ss -ltnp") && err.contains("sudo systemctl restart linkwatch"), "{err}");
     assert!(l.accept().is_err(), "a connection was made");
 }

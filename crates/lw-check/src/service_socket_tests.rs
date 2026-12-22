@@ -82,7 +82,14 @@ fn the_other_end_of_the_connection_must_be_accepted_by_the_service() {
     // (case, rows, want)
     let rows = [
         ("accepted by the service", own() + &row(TO, OWN, "01", 995, 78), Ok(())),
-        ("accepted by root", own() + &row(TO, OWN, "01", 0, 78), Ok(())),
+        // The kernel accepted for another user (AF_SMC): no listener of root, so uid 0 proves nothing.
+        ("uid 0, the service listens", listen(TO, 995) + &own() + &row(TO, OWN, "01", 0, 78), Err(Refusal::NotAccepted)),
+        ("uid 0, nobody listens", own() + &row(TO, OWN, "01", 0, 78), Err(Refusal::NotAccepted)),
+        ("uid 0, root listens elsewhere", listen("0A0200C0:1F90", 0) + &row(TO, OWN, "01", 0, 78), Err(Refusal::NotAccepted)),
+        ("uid 0, root listens", listen(TO, 0) + &own() + &row(TO, OWN, "01", 0, 78), Ok(())),
+        ("uid 0, root listens on 0.0.0.0", listen("00000000:1F90", 0) + &row(TO, OWN, "01", 0, 78), Ok(())),
+        ("root listens, the service accepted", listen(TO, 0) + &own() + &row(TO, OWN, "01", 995, 78), Ok(())),
+        ("root listens, another user accepted", listen(TO, 0) + &row(TO, OWN, "01", OTHER, 78), foreign(OTHER)),
         ("accepted by another user", own() + &row(TO, OWN, "01", OTHER, 78), foreign(OTHER)),
         ("not accepted, uid 0", own() + &row(TO, OWN, "01", 0, 0), Err(Refusal::NotAccepted)),
         ("not accepted, uid of the service", own() + &row(TO, OWN, "01", 995, 0), Err(Refusal::NotAccepted)),
@@ -176,7 +183,7 @@ mod kernel {
             let l = TcpListener::bind(bind).unwrap();
             let to = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), l.local_addr().unwrap().port());
             assert_eq!(Sockets::read().unwrap().listeners(to, me()), Ok(()), "{bind}");
-            // CI runs as root: then the socket goes to another user, else we expect another user.
+            // Root (the local Docker run): the socket goes to another user. Else (the CI host): we expect another user.
             let user = if me().0 == ROOT {
                 fchown(&l, Some(4242), None).unwrap();
                 me()

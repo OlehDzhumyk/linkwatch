@@ -59,10 +59,17 @@ Method: works. Facts from a throwaway container (Linux 7.0, root plus the uids 4
    listener and wait for the service to start. The row of the accepted connection closes it. One connection
    carries all: check the listeners, connect, ask for the public marker, check the listeners again **and** the server
    side of this connection, then send the token on it. That row must be `ESTABLISHED`, have an inode and belong to the
-   service user or root. Before `accept` the inode is 0 (the uid was the uid of the listener here, older kernels show
-   0), so such a row is refused. After `accept` the uid is the uid of the process that accepted, also when another user
-   made the listener. `S: a_connection_counts_only_after_the_service_accepted_it`,
-   `C: a_change_after_the_connect_sends_no_token`.
+   service user. Before `accept` the inode is 0 (the uid was the uid of the listener here, older kernels show
+   0), so such a row is refused. After an `accept` by a process the uid is the uid of that process, also when another
+   user made the listener. **After an accept by the kernel the uid can be 0 while another user holds the connection**
+   (the TCP socket under an `AF_SMC` listener; from the review, not reproduced: the test kernel has no `AF_SMC`). So
+   uid 0 on this row counts only when a listener that can take the connection is of root too.
+   `S: the_other_end_of_the_connection_must_be_accepted_by_the_service`,
+   `S: a_connection_counts_only_after_the_service_accepted_it`, `C: a_change_after_the_connect_sends_no_token`.
+   **Limit that stays:** root started the service by hand. Then uid 0 is right for the service, and the row cannot
+   tell it from a socket that the kernel accepted for another user. That user gets the token only in one case: the
+   service stops after the first check, the user takes the connection in this way, and root starts the service again
+   before the second check. The installed service runs as `linkwatch` and does not have this limit.
 
 ## State table
 
@@ -81,6 +88,8 @@ Method: works. Facts from a throwaway container (Linux 7.0, root plus the uids 4
 | 11 | The connection is not accepted, or goes elsewhere (port forward, firewall rule) | not sent: no row with an inode |
 | 12 | The listener is of root, a worker of another user accepts | not sent: uid of the accepted row |
 | 13 | Not Linux | not sent, no connection made |
+| 14 | The accepted row has uid 0, no listener of root can take the connection | not sent: the kernel can have accepted for another user |
+| 15 | The listener is of root, the service user accepts | sent |
 
 ## Done when
 

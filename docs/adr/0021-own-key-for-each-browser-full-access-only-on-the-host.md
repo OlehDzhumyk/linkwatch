@@ -55,7 +55,7 @@ secret, role table, masking for guests, hashes only.
 * Good: a copied host key is useless on another device, except through a proxy on the host; the owner token is not in daily traffic.
 * Bad / cost: a write access to the key file as the service user now gives full access by itself.
 * Bad / cost: the commands send the owner token to the port, but only on a connection that the owner of the data
-  directory or root accepted (task 0575). Where the kernel tables (`/proc/net/tcp`, `tcp6`) cannot be read they
+  directory accepted, or root when root also listens on the port (task 0575). Where the kernel tables (`/proc/net/tcp`, `tcp6`) cannot be read they
   send nothing, and a local user who holds the port can block them.
 * Bad / cost: plain HTTP stays. A copied `full` key of a device that is used at home has no end date.
 * Bad / cost: a phone can no longer give another device full access, in any mode.
