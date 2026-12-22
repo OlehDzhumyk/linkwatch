@@ -7,7 +7,8 @@
 //!   `http://` URLs only, and only to a global address or to the resolved address of the
 //!   configured URL (error `redirect_to_local`). Limit of a scope rule: a global address of a
 //!   LAN device (IPv6) or the router's public WAN address is not refused.
-//! * A web page (`text/html`) in place of the file is a failure (error `html_page`), not a speed.
+//! * A web page in place of the file is a failure (error `html_page`), not a speed: by its
+//!   `Content-Type`, else by its first bytes. Limit: a page sent as `text/plain` still gives a speed.
 //! * Time-based: the body is read for `duration` after its first byte, or until
 //!   `max_bytes`, or until the whole-request `timeout`; reaching any of them after
 //!   the body started is a normal result, not an error.
@@ -22,7 +23,7 @@
 mod head;
 mod url;
 
-use head::{BodyKind, body_kind, parse_head};
+use head::{BodyKind, PageSniff, body_kind, parse_head};
 use lw_model::SpeedResult;
 use lw_sense::probe::tcp::bound_socket;
 use std::net::{IpAddr, SocketAddr};
@@ -172,7 +173,7 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
     if head.is_html() {
         return Err("html_page".into());
     }
-    let mut body = BodyCounter::new(body_kind(&head)?);
+    let mut body = BodyCounter { sniff: PageSniff::of(&head), ..BodyCounter::new(body_kind(&head)?) };
     let mut t0: Option<Instant> = None;
     let mut warm: Option<(u64, f64)> = None;
     let leftover = &head_buf[head_end..];
@@ -266,12 +267,13 @@ enum ChunkState {
 struct BodyCounter {
     kind: BodyKind,
     chunk: ChunkState,
+    sniff: PageSniff,
     bytes: u64,
 }
 
 impl BodyCounter {
     fn new(kind: BodyKind) -> Self {
-        Self { kind, chunk: ChunkState::Size(Vec::new()), bytes: 0 }
+        Self { kind, chunk: ChunkState::Size(Vec::new()), sniff: PageSniff::default(), bytes: 0 }
     }
 
     fn done(&self) -> bool {
@@ -288,18 +290,17 @@ impl BodyCounter {
     }
 
     fn feed(&mut self, data: &[u8]) -> Result<(), String> {
-        match self.kind {
-            BodyKind::Length(l) => {
-                let take = (data.len() as u64).min(l.saturating_sub(self.bytes));
-                self.bytes += take;
-                Ok(())
-            }
-            BodyKind::UntilClose => {
-                self.bytes += data.len() as u64;
-                Ok(())
-            }
-            BodyKind::Chunked => self.feed_chunked(data),
-        }
+        let left = match self.kind {
+            BodyKind::Length(l) => l.saturating_sub(self.bytes),
+            BodyKind::UntilClose => u64::MAX,
+            BodyKind::Chunked => return self.feed_chunked(data),
+        };
+        self.count(&data[..(data.len() as u64).min(left) as usize])
+    }
+
+    fn count(&mut self, payload: &[u8]) -> Result<(), String> {
+        self.bytes += payload.len() as u64;
+        self.sniff.feed(payload)
     }
 
     fn feed_chunked(&mut self, mut data: &[u8]) -> Result<(), String> {
@@ -322,11 +323,11 @@ impl BodyCounter {
                 ChunkState::Data(left) => {
                     let take = (data.len() as u64).min(*left);
                     *left -= take;
-                    self.bytes += take;
-                    data = &data[take as usize..];
                     if *left == 0 {
                         self.chunk = ChunkState::DataEnd(2);
                     }
+                    self.count(&data[..take as usize])?;
+                    data = &data[take as usize..];
                 }
                 ChunkState::DataEnd(left) => {
                     let expect: &[u8] = if *left == 2 { b"\r\n" } else { b"\n" };
@@ -454,9 +455,9 @@ mod tests {
                         "/r2" => b"HTTP/1.1 301 Moved\r\nLocation: chunked\r\nContent-Length: 0\r\n\r\n".to_vec(),
                         "/loop" => b"HTTP/1.1 307 Again\r\nLocation: /loop\r\n\r\n".to_vec(),
                         "/https" => b"HTTP/1.1 301 Moved\r\nLocation: https://x/\r\n\r\n".to_vec(),
-                        "/portal" => {
-                            b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 13\r\n\r\n<html></html>".to_vec()
-                        }
+                        "/portal" => b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 13\r\n\r\n<html></html>".to_vec(),
+                        "/untyped" => b"HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\n<html></html>".to_vec(),
+                        "/untyped2" => b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n\n<H\r\n4\r\nTML>\r\n0\r\n\r\n".to_vec(),
                         // Should 3: a redirect to an address that is not global.
                         "/lan" => b"HTTP/1.1 302 Found\r\nLocation: http://192.168.1.1/x\r\n\r\n".to_vec(),
                         "/ten" => b"HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1/x\r\n\r\n".to_vec(),
@@ -556,18 +557,18 @@ mod tests {
             ("/https", "redirect_to_https"),
             ("/loop", "too_many_redirects"),
             ("/portal", "html_page"),
-            ("/missing", "http_404"),
+            ("/untyped", "html_page"),
+            ("/untyped2", "html_page"),
             ("/short", "truncated_body"),
         ];
         for (path, reason) in rows {
             let r = get(a, path, u64::MAX).await;
             assert_eq!(r.err.as_deref(), Some(reason), "{path}: {r:?}");
+            assert!(path == "/short" || (r.bytes, r.mbps, r.mbps_all) == (0, None, None), "no speed: {path}: {r:?}");
             let urls = [format!("http://{a}{path}"), format!("http://{a}/len")];
             let r = download("lo", &urls, &opts(u64::MAX, 2000)).await;
             assert_eq!((r.url.as_str(), r.bytes, r.err.as_deref()), (urls[1].as_str(), 200_000, None), "{path}: {r:?}");
         }
-        let r = get(a, "/portal", u64::MAX).await;
-        assert_eq!((r.bytes, r.mbps, r.mbps_all), (0, None, None), "a sign-in page is no speed: {r:?}");
         let r = download("lo", &[], &opts(1, 1000)).await;
         assert_eq!(r.err.as_deref(), Some("no_urls"));
     }

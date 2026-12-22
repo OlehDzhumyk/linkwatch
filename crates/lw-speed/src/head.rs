@@ -20,6 +20,43 @@ impl Head {
     }
 }
 
+/// The starts of a web page, in lower case.
+const PAGE_STARTS: [&[u8]; 2] = [b"<!doctype html", b"<html"];
+
+/// Examines the first payload bytes of an answer without a `Content-Type`, over any number of
+/// reads. The default examines nothing.
+#[derive(Debug, Default)]
+pub(crate) struct PageSniff {
+    /// The lower-case start of the payload after white space; None when the answer is known.
+    start: Option<Vec<u8>>,
+}
+
+impl PageSniff {
+    pub(crate) fn of(head: &Head) -> Self {
+        let typed = head.header("content-type").is_some_and(|v| !v.is_empty());
+        Self { start: (!typed).then(Vec::new) }
+    }
+
+    /// Error `html_page` as soon as the payload starts as a web page.
+    pub(crate) fn feed(&mut self, payload: &[u8]) -> Result<(), String> {
+        let Some(start) = &mut self.start else { return Ok(()) };
+        for b in payload {
+            if start.is_empty() && b.is_ascii_whitespace() {
+                continue;
+            }
+            start.push(b.to_ascii_lowercase());
+            if PAGE_STARTS.contains(&start.as_slice()) {
+                return Err("html_page".into());
+            }
+            if !PAGE_STARTS.iter().any(|p| p.starts_with(start)) {
+                self.start = None;
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn parse_head(raw: &[u8]) -> Result<Head, String> {
     let text = String::from_utf8_lossy(raw);
     let mut lines = text.split("\r\n");
@@ -107,6 +144,29 @@ mod tests {
         for (line, want) in rows {
             let h = parse_head(format!("HTTP/1.1 200 OK\r\n{line}\r\n\r\n").as_bytes()).unwrap();
             assert_eq!(h.is_html(), want, "{line}");
+        }
+    }
+
+    #[test]
+    fn an_untyped_web_page_is_known_by_its_first_bytes_in_any_split() {
+        let rows: [(&str, &[u8], bool); 9] = [
+            ("", b"<html></html>", true),
+            ("", b"\r\n \t<!DOCTYPE HTML><p>", true),
+            ("Content-Type:\r\n", b"<HTML lang=en>", true),
+            ("", b"<!doctype xml>", false),
+            ("", b"<htm", false),
+            ("", b"", false),
+            ("", b"\0\x01\xff<html>", false),
+            ("", b"PK\x03\x04<html>", false),
+            ("Content-Type: text/plain\r\n", b"<html></html>", false),
+        ];
+        for (line, body, want) in rows {
+            let h = parse_head(format!("HTTP/1.1 200 OK\r\n{line}\r\n").as_bytes()).unwrap();
+            for split in 0..=body.len() {
+                let mut s = PageSniff::of(&h);
+                let page = s.feed(&body[..split]).and_then(|()| s.feed(&body[split..])).is_err();
+                assert_eq!(page, want, "{line:?} {:?} split {split}", String::from_utf8_lossy(body));
+            }
         }
     }
 }
