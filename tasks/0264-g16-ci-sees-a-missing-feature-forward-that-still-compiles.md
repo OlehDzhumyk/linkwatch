@@ -1,11 +1,11 @@
 ---
 id: 0264
 title: G16: CI sees a missing feature forward that still compiles
-status: todo
+status: done
 priority: p2
 size: xs
 depends:
-branch:
+branch: t3/task-0264
 ---
 
 ## Why
@@ -14,9 +14,9 @@ Found by 0240. If the root feature `router-audit` does not forward to `lw-check/
 
 ## Done when
 
-- [ ] owner: (CI files) With the forward removed, CI fails (show the output).
-- [ ] owner: (CI files) CI also checks `-p linkwatch --no-default-features` without test targets.
-- [ ] Owned files: scripts/ci.sh, .github/workflows/ci.yml, CHANGELOG.md
+- [x] owner: (CI files) With the forward removed, CI fails (show the output).
+- [x] owner: (CI files) CI also checks `-p linkwatch --no-default-features` without test targets.
+- [x] Owned files: scripts/ci.sh, .github/workflows/ci.yml, tools/check-features.py (CHANGELOG.md: no entry, no user-visible change)
 
 ## How to check
 
