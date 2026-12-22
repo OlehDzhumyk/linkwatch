@@ -11,6 +11,8 @@ branch:
 ## Why
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "ISP and internet".
+Spec (2026-12-22, draft for the owner): [docs/design/upload-test.md](../docs/design/upload-test.md).
+It replaces the HTTP POST and the "bytes written" of this file, and splits the work into U1 to U8.
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
 `crates/lw-speed` tests download only; `f_bufferbloat` compares RTT during that test with idle RTT
 (FS A9). Cable and DSL uplinks are small and often have the worst queues: a video call freezes when
