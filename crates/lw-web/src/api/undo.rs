@@ -71,6 +71,8 @@ pub(crate) enum UndoState {
     NotHome,
     /// The start failed.
     Failed,
+    /// No answer of the run loop in time. It has the switch and can still start it.
+    Unknown,
 }
 
 /// Why a switch gets no place.
@@ -339,6 +341,11 @@ impl Waiting {
         };
         match started {
             Ok(_) => switches.end(self.id, UndoState::Started, None),
+            // Only the wait for the answer ended: the run loop does not drop the switch.
+            Err(ApiError(StatusCode::GATEWAY_TIMEOUT, _)) => {
+                tracing::warn!("web: no answer yet about a new measurement; it can still start");
+                switches.end(self.id, UndoState::Unknown, None);
+            }
             Err(ApiError(_, e)) => {
                 // The cause is in the line of the run loop, or in the answer of `GET /api/control`.
                 tracing::warn!("web: a new measurement did not start after its wait");

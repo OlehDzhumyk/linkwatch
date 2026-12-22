@@ -223,13 +223,26 @@ async function cancels(root, ok) {
   s = new Service();
   b = await open(root, s);
   await b.start();
+  await b.wait(1);
   s.answers["/api/control/cancel"] = "off";
   await b.click("undo-btn");
-  ok(b.bar().startsWith(WAIT_EN(5) + " Not cancelled: no answer"), "4: no answer to the cancel: " + b.bar());
+  ok(b.bar().startsWith(WAIT_EN(4) + " Not cancelled: no answer"), "4: no answer to the cancel: " + b.bar());
   delete s.answers["/api/control/cancel"];
   await b.wait(1);
   await b.click("undo-btn");
   ok(b.bar() === CANCELLED, "4: a new press cancels: " + b.bar());
+
+  // The second press on "Start" comes when "Cancel" has the focus.
+  s = new Service();
+  b = await open(root, s);
+  await b.start();
+  await b.click("undo-btn");
+  await b.wait(0.4);
+  await b.click("undo-btn");
+  ok(s.posts().length === 1 && b.bar() === WAIT_EN(5), "a double press on Start does not cancel, got " + s.posts());
+  await b.wait(0.1);
+  await b.click("undo-btn");
+  ok(b.bar() === CANCELLED, "after 500 ms Cancel works: " + b.bar());
 }
 
 /** Each owner page shows the switch of another browser; without the live stream too. */
@@ -248,8 +261,11 @@ async function otherBrowsers(root, ok) {
     ok(document.activeElement === b.el("meas-open"), "it does not take the focus");
     await b.click("undo-btn");
     ok(s.sw.state === "cancelled" && b.bar() === CANCELLED, "4: this page can cancel it: " + b.bar());
-    // The other way: another browser cancels.
+    // The person pressed the button here, so it has the focus when the bar closes.
+    b.el("undo-btn").focus();
     await b.wait(11);
+    ok(!b.bar() && document.activeElement === b.el("menu-btn"), "the bar closes and the focus is not lost: " + document.activeElement?.id);
+    // The other way: another browser cancels.
     ask(s);
     await b.wait(2);
     s.handle("/api/control/cancel", { id: 2 });
@@ -277,7 +293,7 @@ async function notStarted(root, ok) {
     no_access: "Desk: the new measurement did not start. The device that asked for it has no access now.",
     not_home: "Desk: the new measurement did not start. The device that asked for it is not in the home network now.",
   };
-  for (const [end, text] of Object.entries(words)) {
+  for (const [end, text] of Object.entries({ ...words, unknown: "Desk: no answer yet. Look at the point that is measured now." })) {
     const s = new Service({ end });
     let b = await open(root, s);
     await b.start();
@@ -305,11 +321,23 @@ async function edges(root, ok) {
   await b.wait(2);
   s.answers["/api/control"] = "off";
   s.sw = null;
-  await b.wait(8);
+  await b.wait(5);
   ok(b.bar() === STARTS, "14: no answer: the page waits for the service: " + b.bar());
   delete s.answers["/api/control"];
   await b.wait(2);
   ok(b.bar() === "Desk: the new measurement did not start, because linkwatch restarted.", "14: after a restart the bar says " + b.bar());
+
+  // The page had no network: the switch started, and a later one took its place.
+  s = new Service();
+  b = await open(root, s);
+  await b.start();
+  await b.wait(2);
+  s.answers["/api/control"] = "off";
+  s.sw = null;
+  await b.wait(20);
+  delete s.answers["/api/control"];
+  await b.wait(2);
+  ok(!b.bar(), "14: a page without a network for 20 s does not speak of a restart: " + b.bar());
 
   s = new Service();
   b = await open(root, s);

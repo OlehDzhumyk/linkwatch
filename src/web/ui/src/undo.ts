@@ -17,8 +17,12 @@ const ACTIVE_MS = 1_000;
 const IDLE_MS = 2_000;
 /** Good news closes itself after this time (ms); a new measurement that did not start stays until "Close". */
 const GOOD_NEWS_MS = 10_000;
-/** The second press on "Cancel" must not close the answer to the first one (the longest double click, ms). */
+/** The second press must not press what the first one brought: "Cancel" after "Start", "Close" after "Cancel" (the
+ * longest double click, ms). */
 const DOUBLE_PRESS_MS = 500;
+/** A switch that waited and is gone means a restart only when the last answer is younger than this (ms): after a start
+ * the limit between two switches (10 s) keeps its place. A page that had no network for longer cannot know the cause. */
+const GONE_MS = 10_000;
 
 /** `gone`: it waited, and then the service did not know it: a restart dropped it. */
 type Shown = Omit<UndoSwitch, "state"> & { state: UndoState | "gone" };
@@ -29,6 +33,7 @@ const ENDS: Readonly<Record<Exclude<Shown["state"], "waits" | "starts">, MsgKey>
   no_access: "undo.no_access",
   not_home: "undo.not_home",
   failed: "undo.failed",
+  unknown: "undo.unknown",
   gone: "undo.gone",
 };
 
@@ -37,6 +42,8 @@ let shown: Shown | null = null;
 let startsAt = 0;
 /** The time of the last change to an end. */
 let endedAt = -Infinity;
+/** The time when the page put the focus on "Cancel". */
+let focusedAt = -Infinity;
 /** The switch whose end the person closed. */
 let closed: number | null = null;
 /** A cancel of this switch came too late. */
@@ -46,8 +53,8 @@ let problem = "";
 let cancelling = false;
 /** Where the focus goes when the bar closes. */
 let back: HTMLElement | null = null;
-/** The page was hidden since the last answer: it can have missed the end of a switch. */
-let missed = false;
+/** The time of the last answer in use. `Date.now`: it goes on while the computer sleeps. */
+let answeredAt = -Infinity;
 /** The numbers of the last request and of the last answer in use: an answer that is older is dropped. */
 let asked = 0;
 let used = 0;
@@ -90,6 +97,15 @@ function say(): void {
   byId("undo-say").textContent = shown ? [textOf(shown), problem].filter(Boolean).join(" ") : "";
 }
 
+/** The bar closes: the focus goes back. A page that did not ask, or that shows another view now, has no place
+ * for it: then to the menu button, which is always there. */
+function leaveButton(): void {
+  const btn = byId("undo-btn");
+  if (document.activeElement === btn) back?.focus();
+  if (document.activeElement === btn) byId("menu-btn").focus();
+  back = null;
+}
+
 function show(next: Shown | null): void {
   const was = shown;
   const same = was !== null && next !== null && was.id === next.id;
@@ -103,13 +119,12 @@ function show(next: Shown | null): void {
   problem = "";
   clearTimeout(hideTimer);
   if (!next) {
-    if (document.activeElement === byId("undo-btn")) back?.focus();
-    back = null;
+    leaveButton();
   } else if (!isActive(next)) {
     endedAt = performance.now();
     if (next.state === "started" || next.state === "cancelled") hideTimer = setTimeout(() => show(null), GOOD_NEWS_MS);
     // The page shows the new session at once, also in the views behind the bar.
-    if (isActive(was) && (next.state === "started" || next.state === "failed")) bus.dispatchEvent(new Event("session-change"));
+    if (isActive(was) && ["started", "failed", "unknown"].includes(next.state)) bus.dispatchEvent(new Event("session-change"));
   }
   renderUndo();
   say();
@@ -118,8 +133,9 @@ function show(next: Shown | null): void {
 /** The answer of the service about the switch. Undefined: this browser is no owner (now). */
 function take(undo: UndoResponse | undefined): void {
   const next = undo?.switch;
-  const awake = !missed;
-  missed = document.hidden;
+  // A clock that was set in between gives any number: then the page does not speak of a restart.
+  const age = Math.abs(Date.now() - answeredAt);
+  answeredAt = Date.now();
   if (next) {
     // Good news is only for a page that saw the switch wait. What did not start is for each owner page.
     const good = next.state === "started" || next.state === "cancelled";
@@ -127,7 +143,7 @@ function take(undo: UndoResponse | undefined): void {
     if (shown && shown.id !== next.id) show(null);
     return;
   }
-  if (undo && awake && shown?.state === "waits") return show({ ...shown, state: "gone" });
+  if (undo && age < GONE_MS && shown?.state === "waits") return show({ ...shown, state: "gone" });
   if (shown && shown.state !== "gone") show(null);
 }
 
@@ -147,6 +163,7 @@ export async function readUndo(): Promise<void> {
 /** The answer to a request of this page: older readings that are still on their way are dropped. */
 function takeOwn(s: UndoSwitch): void {
   used = ++asked;
+  answeredAt = Date.now();
   show(s);
   poll();
 }
@@ -154,10 +171,11 @@ function takeOwn(s: UndoSwitch): void {
 /** Whether a switch waits or starts now, as far as this page knows. With `point`: a switch to that point. */
 export const switchWaits = (point?: string | null): boolean => isActive(shown) && (point === undefined || shown?.point === point);
 
-/** Shows the switch that this browser asked for. `opener`: where the focus was before. */
+/** Shows the switch that this browser asked for. `opener`: where the focus was before it went to "Cancel". */
 export function watchSwitch(s: UndoSwitch | null, opener: HTMLElement | null): void {
   if (s) takeOwn(s);
   back = opener;
+  focusedAt = performance.now();
 }
 
 function poll(): void {
@@ -191,7 +209,7 @@ function press(): void {
   const s = shown;
   if (!s) return;
   if (isActive(s)) {
-    if (!cancelling && canCancel(s)) void cancel(s.id);
+    if (!cancelling && canCancel(s) && performance.now() - focusedAt >= DOUBLE_PRESS_MS) void cancel(s.id);
   } else if (performance.now() - endedAt >= DOUBLE_PRESS_MS) {
     closed = s.id;
     show(null);
@@ -201,7 +219,6 @@ function press(): void {
 export function initUndo(): void {
   byId("undo-btn").addEventListener("click", press);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) missed = true;
     void readUndo();
     poll();
   });

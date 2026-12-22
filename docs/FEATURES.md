@@ -208,7 +208,7 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 | The mark and the card | yes | yes | yes | yes, without the network and without buttons |
 | Devices and codes (page "Access") | yes | yes | no | no |
 
-**A new measurement at home** starts without the question "This closes the session …": the service waits 5 s, and each page with full access shows the time and "Cancel". It also starts when the page is closed. At the end of the 5 s the service checks again that the browser that asked has access and is at home. If the start fails, each page with full access says it until you close the line (1 h at most). Not at home the question stays.
+**A new measurement at home** starts without the question "This closes the session …": the service waits 5 s, and each page with full access shows the time and "Cancel". It also starts when the page is closed. At the end of the 5 s the service checks again that the browser that asked has access and is at home. If the start fails, or gives no answer in 60 s, each page with full access says it until you close the line (1 h at most). Not at home the question stays.
 
 **Full access for everyone** (the same card, or `sudo linkwatch web home everyone on`, off by default): each device on the home network has full access without a sign-in. It has no right over devices and sign-ins, and gets no key. It can probe only the router of the home network (`POST /api/router/probe`). Each fact that is not known means "no access": the router, the password of the Wi-Fi, the interfaces in the same address range, the route back to the device.
 
@@ -235,7 +235,7 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 | `GET` | `/api/sessions/{id}/events` | Token (if set) / Host | Historical session events (`?limit=`) |
 | `GET` | `/api/live` | Token (if set) / Host | SSE stream of real-time `Envelope` records |
 | `GET` | `/api/control` | Token (if set) / Host | Check if UI control is enabled + known points; for an owner also `undo`: if a new measurement needs no question here (at home), and the one that waits or how the last one ended |
-| `POST` | `/api/control/session` | Token required + SameOrigin + JSON + 10 s limit | Switch measurement session `{point?, label?, note?}`; with `"undo": true` at home the answer is 202 and the switch starts after 5 s, not at home 409 |
+| `POST` | `/api/control/session` | Token required + SameOrigin + JSON + 10 s limit | Switch measurement session `{point?, label?, note?}`; with `"undo": true` at home the answer is 202 and the switch starts after 5 s, not at home 409; with or without `undo` 409 while another switch waits or starts |
 | `POST` | `/api/control/cancel` | Token required + SameOrigin + JSON | Cancel the new measurement that waits `{"id": <from the answer>}`; 409 when it has started |
 | `GET` | `/api/router/audit` | Token (if set) / Host | Cached or passive UPnP/SNMP/HTTP audit + gateway ports |
 | `POST` | `/api/router/probe` | Token required + SameOrigin + JSON + 5 s limit | Active adapter probe `{adapter?, host?, username?, password?, community?}` |

@@ -449,11 +449,16 @@ async fn a_stop_of_the_service_drops_the_switch() {
 
 // ---------- a start that failed ----------
 
-/// Row 15: nobody waits for an answer any more, so each owner page reads it, for 1 h.
+/// Rows 15 and 20: nobody waits for an answer any more, so each owner page reads it, for 1 h. Without an answer
+/// the service does not say that nothing started: the run loop still has the switch.
 #[tokio::test(start_paused = true)]
 async fn a_failed_start_stays_visible() {
-    let fails = [("an error", "no space"), ("the run loop ended", "the monitor is stopping"), ("no answer in 60 s", "takes too long")];
-    for (case, text) in fails {
+    let ends = [
+        ("an error", "failed", Some("cannot start the session: no space")),
+        ("the run loop ended", "failed", Some("the monitor is stopping")),
+        ("no answer in 60 s", "unknown", None),
+    ];
+    for (case, state, error) in ends {
         let mut h = Host::new(&World::new());
         let id = h.undo(&with(LAPTOP)).await;
         if case == "the run loop ended" {
@@ -467,12 +472,13 @@ async fn a_failed_start_stays_visible() {
         pass(61.0).await;
         for who in [with(LAPTOP), AUTH.into(), NO_KEY.into()] {
             let v = h.seen(&who).await.unwrap()["switch"].clone();
-            assert_eq!((&v["id"], &v["state"]), (&id.into(), &"failed".into()), "{case}");
-            assert!(v["error"].as_str().unwrap().contains(text), "{case}: {v}");
+            assert_eq!((&v["id"], &v["state"]), (&id.into(), &state.into()), "{case}");
+            assert_eq!(v["error"].as_str(), error, "{case}: {v}");
         }
+        assert_eq!(h.command().is_some(), state == "unknown", "{case}: the run loop has the switch");
         assert_eq!(h.cancel(AUTH, id).await.0, 409, "{case}");
         pass(3500.0).await;
-        assert_eq!(h.state(), "failed", "{case}: before 1 h");
+        assert_eq!(h.state(), state, "{case}: before 1 h");
         pass(100.0).await;
         assert_eq!(h.state(), "none", "{case}: after 1 h");
     }
@@ -497,12 +503,12 @@ async fn only_an_owner_learns_of_home_and_of_the_switch() {
     away.wifi_elsewhere();
     away.eth().gateway_mac = Some(OTHER_ROUTER.into());
     let mut answers = Vec::new();
-    for w in [keys_only(), away] {
+    for (w, code) in [(keys_only(), 202), (away, 409)] {
         let mut h = Host::new(&w);
         h.st.open_view = true;
         for switch in [false, true] {
             if switch {
-                h.post(&with(LAPTOP), UNDO).await;
+                assert_eq!(h.post(&with(LAPTOP), UNDO).await.0, code);
             }
             for who in [with(VIEW), NO_KEY.into()] {
                 let (code, v) = h.ask(&who, ("GET", "/api/control"), "").await;

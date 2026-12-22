@@ -31,7 +31,7 @@ Model: Opus (it stops a running session; state logic).
 ## State table (written before the code)
 
 The service keeps one slot in memory. Its states: **empty**, **waits** (5 s run), **starts** (the run loop has
-the switch), and an end: **started**, **cancelled**, **no_access**, **not_home**, **failed**. An end stays for 1 h
+the switch), and an end: **started**, **cancelled**, **no_access**, **not_home**, **failed**, **unknown**. An end stays for 1 h
 or until the next accepted switch, so that a page that was closed can show it. "POST" is
 `POST /api/control/session` with `"undo": true`; "plain" is the same without it. "Bar" is the line of an owner page
 with the countdown. "The rule" is one function for the new request and for the end of the 5 s: control is on, the way
@@ -52,12 +52,13 @@ in still counts, and the state of the request is `home`.
 | 11 | waits | the owner token changes (asked by a key, an old cookie or Bearer) | at 5 s: no_access | – | the pages need a new sign-in; then as 10 |
 | 12 | waits, asked without a key | "everyone" ends, home mode ends, or one of E1-E5 fails | at 5 s: no_access | – | as 10, for browsers with a key |
 | 13 | waits, asked with a key | the network is not home any more, the router changed, facts older than 15 s, home mode is off | at 5 s: not_home | – | "did not start: that device is not on the home network now" |
-| 14 | waits | the service stops or restarts | empty; the task ends | – | "did not start: the service restarted" |
-| 15 | starts | the run loop answers with an error, is busy, or needs more than 60 s | failed, with the error | – | "did not start. {error}" until a person closes it, 1 h at most. Also in the journal |
+| 14 | waits | the service stops or restarts | empty; the task ends | – | "did not start: the service restarted", when the last answer is younger than 10 s; else the bar closes |
+| 15 | starts | the run loop answers with an error, or is busy | failed, with the error | – | "did not start. {error}" until a person closes it, 1 h at most. Also in the journal |
 | 16 | waits | the tab closes, or the phone sleeps | waits, then as 9 | – | the others: as 9. This one, when it is back: the state of now |
 | 17 | waits | cancel and the end of the 5 s at the same moment | one lock, one winner: 4 or 6 | 200 or 409 | as 4 or 6 |
 | 18 | empty or an end | plain, any network | the end is cleared; no wait | as before: 200, 429, 500, 503, 504 | as before |
 | 19 | any | POST or cancel by a `view` key; without access | the same | 403; 401 | – |
+| 20 | starts | no answer of the run loop in 60 s. It has the switch and can still start it | unknown | – | "no answer yet, look at the point that is measured now" until a person closes it, 1 h at most. Also in the journal |
 
 The 10 s limit counts from the **start** of a switch:
 

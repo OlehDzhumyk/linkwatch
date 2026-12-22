@@ -394,7 +394,8 @@ As built in 0573 (§8 item 7). The state table is in the [task file](../../tasks
   cancel gets the same answer. After the start the answer is 409, and the new session goes on.
 - **The limit of 10 s counts from the start of a switch.** A switch that was cancelled or refused made no session, so it does not use the limit.
 - **How it ended** stays in `GET /api/control` for 1 h or until the next new measurement. So a start that failed after the tab closed is still
-  shown to each owner. The journal has a line too.
+  shown to each owner. The journal has a line too. After 60 s without an answer the end is `unknown`, not `failed`: the run loop has the
+  switch and can still start it, so the page says to look at the point that is measured now.
 - **`GET /api/control` has `undo` for an owner only**, at home or not. Its absence says that the browser is no owner, and nothing about the network.
   The live stream sends `event: control` to owners only, without data: the page then reads the state.
 - **The answer has the time that is left**, not a time of day: the clock of a browser can be wrong.

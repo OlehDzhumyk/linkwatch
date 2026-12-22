@@ -3,4 +3,4 @@
 /**
  * Where a switch with an undo is.
  */
-export type UndoState = "waits" | "starts" | "started" | "cancelled" | "no_access" | "not_home" | "failed";
+export type UndoState = "waits" | "starts" | "started" | "cancelled" | "no_access" | "not_home" | "failed" | "unknown";

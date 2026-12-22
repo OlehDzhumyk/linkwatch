@@ -1511,6 +1511,7 @@ export const EN = {
     "undo.no_access": "{point}: the new measurement did not start. The device that asked for it has no access now.",
     "undo.not_home": "{point}: the new measurement did not start. The device that asked for it is not in the home network now.",
     "undo.failed": "{point}: the new measurement did not start: {e}",
+    "undo.unknown": "{point}: no answer yet. Look at the point that is measured now.",
     "undo.gone": "{point}: the new measurement did not start, because linkwatch restarted.",
     "undo.cancel_failed": "Not cancelled: {e}",
     "undo.busy": "Another new measurement waits or starts now. Close this window to see it.",

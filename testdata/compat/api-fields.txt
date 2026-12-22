@@ -1170,6 +1170,7 @@ UndoState = "no_access"
 UndoState = "not_home"
 UndoState = "started"
 UndoState = "starts"
+UndoState = "unknown"
 UndoState = "waits"
 UndoSwitch
 UndoSwitch.error
