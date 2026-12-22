@@ -68,8 +68,9 @@ The fixed limits (70, 60, 55, 50 %) stay. They hold for a channel that is always
 session that has no usual level.
 
 All of it is in `lw-core/src/analyze/busy.rs`, `busy/` and `attribution/busy.rs`. Each limit is in
-`busy/limits.rs` with its reason. No limit was fitted to the recorded event: a floor from 15 to 25 %
-gives the same event.
+`busy/limits.rs` with its reason. No limit was fitted to the recorded event. A floor of 10 or 15 %
+gives the same event, 25 % gives the middle 14 minutes of it, and 30 % gives none. With half or twice
+the value the other limits give the same event; only the limit to go on, at its double, splits it in two.
 
 ## Rejected
 

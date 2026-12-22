@@ -1,7 +1,7 @@
 ---
 id: 0636
 title: "A busy channel is judged against its usual level, not only against a fixed limit"
-status: doing
+status: done
 priority: p1
 size: m
 depends:
@@ -18,12 +18,12 @@ median of 50 %. So the 19 outages of that half hour read as "network, low", with
 
 ## Done when
 
-- [ ] One rule in one place says "the channel was much busier than usual": against the usual level of the session, with an absolute floor, with little own traffic. Each number is a named limit with a reason. The fixed limits still hold for a channel that is always busy.
-- [ ] An outage in such a time, on one Wi-Fi path, without proof beyond the router: the cause names the busy channel with both numbers (then and usual), and the router and the line are not judged.
-- [ ] An outage with proof beyond the router stays as before (ADR 0010). A short peak, our own traffic, our own speed test or scan give no such cause.
-- [ ] A session finding gives the time of the event, the busy share against the usual one, and the share of bad ticks in and out of it. It says "likely", and it does not name the source of the load.
-- [ ] Every surface: headline, Markdown, web, support pack, advisor, alerts, English and Ukrainian.
-- [ ] Each changed golden entry is explained.
+- [x] One rule in one place says "the channel was much busier than usual": against the usual level of the session, with an absolute floor, with little own traffic. Each number is a named limit with a reason. The fixed limits still hold for a channel that is always busy.
+- [x] An outage in such a time, on one Wi-Fi path, without proof beyond the router: the cause names the busy channel with both numbers (then and usual), and the router and the line are not judged.
+- [x] An outage with proof beyond the router stays as before (ADR 0010). A short peak, our own traffic, our own speed test or scan give no such cause.
+- [x] A session finding gives the time of the event, the busy share against the usual one, and the share of bad ticks in and out of it. It says "likely", and it does not name the source of the load.
+- [x] Every surface: headline, Markdown, web, support pack, advisor, alerts, English and Ukrainian.
+- [x] Each changed golden entry is explained.
 
 ## How to check
 
