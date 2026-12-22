@@ -197,6 +197,38 @@ fn a_record_with_an_overlong_text_is_unreadable() {
     assert!(is_read("", "descriptions", json!([{ "lang": "en", "value": "7".repeat(5000) }])), "no rule reads the summary");
 }
 
+/// serde_json gives this key of an object a meaning when it reads a `Value`: it takes the text, and it
+/// parses it again. So the text went around the limits of the entry.
+#[test]
+fn the_text_of_a_private_key_is_not_parsed() {
+    let score = |record: CveRecord| record.cvss_nvd_primary.or(record.cvss_cna);
+    let mut good = record("CVE-2026-1000", "7.12");
+    // Only the score of NVD is left, so no other score can take its place.
+    good["metrics"]["cvssMetricV31"][0] = json!({});
+    assert_eq!(read_entry(&json!({ "cve": good }).to_string()).and_then(score), Some(7.2));
+    for pointer in [
+        "/metrics",
+        "/metrics/cvssMetricV31",
+        "/metrics/cvssMetricV31/1",
+        "/metrics/cvssMetricV31/1/cvssData",
+        "/metrics/cvssMetricV31/1/cvssData/baseScore",
+    ] {
+        for levels in 1..=3 {
+            let mut hostile = good.clone();
+            let part = hostile.pointer_mut(pointer).unwrap();
+            for _ in 0..levels {
+                *part = json!({ "$serde_json::private::RawValue": part.to_string() });
+            }
+            let entry = json!({ "cve": hostile }).to_string();
+            for entry in [entry.replace("$serde", "\\u0024serde"), entry] {
+                assert_eq!(read_entry(&entry).and_then(score), None, "{levels} levels at {pointer}");
+            }
+            let page = Page::read(&page(1, &[hostile]));
+            assert_eq!(page.and_then(|page| page.records.into_iter().find_map(score)), None, "a page, {levels} levels at {pointer}");
+        }
+    }
+}
+
 /// The memory of the service has a limit, so a hostile list must not become many values.
 #[test]
 fn a_list_that_costs_much_memory_is_not_read() {
@@ -239,6 +271,22 @@ fn the_score_of_nvd_and_the_score_of_another_source() {
             (Some(7.5), Some(8.5)),
         ),
         ("an old record", json!({ "cvssMetricV2": [nvd(5.0)] }), (Some(5.0), None)),
+        ("metrics is a list", json!([cna(9.5)]), (None, None)),
+        ("metrics is null", json!(null), (None, None)),
+        ("a list is a text", json!({ "cvssMetricV31": "high", "cvssMetricV30": [cna(8.0)] }), (None, Some(8.0))),
+        ("a metric is a number", json!({ "cvssMetricV31": [7, cna(8.0)] }), (None, Some(8.0))),
+        ("cvssData is a number", json!({ "cvssMetricV31": [{ "cvssData": 7 }, cna(8.0)] }), (None, Some(8.0))),
+        ("a whole number", json!({ "cvssMetricV31": [metric("nvd@nist.gov", "Primary", json!(7))] }), (Some(7.0), None)),
+        (
+            "the source is a number",
+            json!({ "cvssMetricV31": [{ "source": 7, "type": "Primary", "cvssData": { "baseScore": 8.0 } }] }),
+            (None, Some(8.0)),
+        ),
+        (
+            "the type is null",
+            json!({ "cvssMetricV31": [{ "source": "nvd@nist.gov", "type": null, "cvssData": { "baseScore": 8.0 } }] }),
+            (None, None),
+        ),
         ("not a score", json!({ "cvssMetricV31": [metric("nvd@nist.gov", "Primary", json!("high")), nvd(11.0), nvd(-1.0)] }), (None, None)),
     ];
     for (name, metrics, want) in cases {

@@ -13,7 +13,6 @@ use crate::vuln::records::{CnaItem, CnaVersion, CpeMatch, CveRecord, NvdConfig, 
 use crate::vuln::types::KevInfo;
 use serde::de::{Error, IgnoredAny, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
-use serde_json::Value;
 use serde_json::value::RawValue;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -121,15 +120,16 @@ fn has_unknown(rest: &Rest, dropped: &[&str]) -> bool {
 }
 
 #[derive(Deserialize)]
-struct RawEntry {
-    cve: RawCve,
+struct RawEntry<'a> {
+    #[serde(borrow)]
+    cve: RawCve<'a>,
     #[serde(flatten)]
     rest: Rest,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RawCve {
+struct RawCve<'a> {
     id: String,
     #[serde(default)]
     vuln_status: String,
@@ -139,8 +139,9 @@ struct RawCve {
     cisa_required_action: Option<String>,
     #[serde(default)]
     descriptions: Vec<RawText>,
-    #[serde(default)]
-    metrics: Value,
+    /// [`scores`] reads it.
+    #[serde(borrow)]
+    metrics: Option<&'a RawValue>,
     #[serde(default)]
     affected: Vec<RawAffected>,
     #[serde(default)]
@@ -163,7 +164,7 @@ const DROPPED_OF_CVE: [&str; 10] = [
     "evaluatorImpact",
 ];
 
-impl RawEntry {
+impl RawEntry<'_> {
     fn into_record(self) -> Option<CveRecord> {
         let cve = self.cve;
         if !is_cve_id(&cve.id) {
@@ -172,7 +173,7 @@ impl RawEntry {
         let extra = has_unknown(&self.rest, &[])
             || has_unknown(&cve.rest, &DROPPED_OF_CVE)
             || cve.affected.iter().any(|affected| has_unknown(&affected.rest, &["source"]));
-        let (cvss_nvd_primary, cvss_cna) = scores(&cve.metrics);
+        let (cvss_nvd_primary, cvss_cna) = scores(cve.metrics);
         let kev = cve.cisa_exploit_add.map(|added| KevInfo {
             added: Some(added),
             due: cve.cisa_action_due,
@@ -200,16 +201,55 @@ struct RawText {
     value: String,
 }
 
-/// The score of NVD, and the first score of another source. The newest CVSS version comes first.
-/// A CNA can have the type `Primary` too, so the source decides. No rule reads a score.
-fn scores(metrics: &Value) -> (Option<f32>, Option<f32>) {
+/// The scores of a record, the newest CVSS version first. No rule reads a score, so a part with
+/// another type gives no score, and the record stays readable. For this each level keeps the text of
+/// the next one, and [`read`] reads it as one fixed type.
+///
+/// Not as a `serde_json::Value`: that type reads the text of the key `$serde_json::private::RawValue`
+/// as more JSON, so the depth and the number of the values are not those of the entry.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawMetrics<'a> {
+    #[serde(borrow)]
+    cvss_metric_v40: Option<&'a RawValue>,
+    cvss_metric_v31: Option<&'a RawValue>,
+    cvss_metric_v30: Option<&'a RawValue>,
+    cvss_metric_v2: Option<&'a RawValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawMetric<'a> {
+    #[serde(borrow)]
+    source: Option<&'a RawValue>,
+    r#type: Option<&'a RawValue>,
+    cvss_data: Option<&'a RawValue>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawCvss<'a> {
+    #[serde(borrow)]
+    base_score: Option<&'a RawValue>,
+}
+
+/// `None`: the part is absent, or it has another type.
+fn read<'a, T: Deserialize<'a>>(part: Option<&'a RawValue>) -> Option<T> {
+    serde_json::from_str(part?.get()).ok()
+}
+
+/// The score of NVD, and the first score of another source. A CNA can have the type `Primary` too, so
+/// the source decides.
+fn scores(metrics: Option<&RawValue>) -> (Option<f32>, Option<f32>) {
+    let Some(metrics) = read::<RawMetrics>(metrics) else { return (None, None) };
     let (mut nvd, mut cna) = (None, None);
-    let versions = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"];
-    for metric in versions.iter().filter_map(|version| metrics.get(version)?.as_array()).flatten() {
-        let score = metric.pointer("/cvssData/baseScore").and_then(Value::as_f64).filter(|score| (0.0..=10.0).contains(score));
-        let Some(score) = score.map(|score| score as f32) else { continue };
-        let is_nvd = metric.get("source").and_then(Value::as_str) == Some("nvd@nist.gov");
-        let is_primary = metric.get("type").and_then(Value::as_str) == Some("Primary");
+    let versions = [metrics.cvss_metric_v40, metrics.cvss_metric_v31, metrics.cvss_metric_v30, metrics.cvss_metric_v2];
+    let metrics = versions.into_iter().filter_map(read::<Vec<&RawValue>>).flatten();
+    for metric in metrics.filter_map(|metric| read::<RawMetric>(Some(metric))) {
+        let score = read::<RawCvss>(metric.cvss_data).and_then(|cvss| read::<f64>(cvss.base_score));
+        let Some(score) = score.filter(|score| (0.0..=10.0).contains(score)).map(|score| score as f32) else { continue };
+        let is_nvd = read::<String>(metric.source).as_deref() == Some("nvd@nist.gov");
+        let is_primary = read::<String>(metric.r#type).as_deref() == Some("Primary");
         match (is_nvd, is_primary) {
             (true, true) => nvd = nvd.or(Some(score)),
             (true, false) => {}
