@@ -417,7 +417,7 @@ async function keyList(p, ok) {
   ok(full.includes("lose access too: Safari, iPad (guest-e5f6)") && !guest.includes("lose access"), "18d: the row names the devices that it let in, got " + full);
   await p.open(new Service([GUEST_KEY], []));
   const note = p.text("acc-keys-note");
-  ok(["old sign-in", "proxy", "list is full"].every((w) => note.includes(w)) && p.el("acc-kind").hidden, "22: no own key: each cause, got " + note);
+  ok(["an old sign-in", "a proxy signs it in", "list is full"].every((w) => note.includes(w)) && p.el("acc-kind").hidden, "22: no own key: each cause, got " + note);
 }
 
 /** Rows 23, 24: when the page asks, and for whom. */
