@@ -104,9 +104,13 @@ impl Writer {
     }
 
     /// Gives an own event its `seq`, shows it in the live view and keeps it until it is on the disk.
-    /// A clock step back ends first, as in `write_record`.
+    /// A clock step back ends first, as in `write_record`. The events held before it go to the file
+    /// first when the mode allows it: a full bound then drops no event that can be written.
     fn hold(&mut self, rec: Record, (ts, mono_ns): Stamp) {
         self.end_clock_step(self.record_day(ts), (ts, mono_ns));
+        if self.mode.allows(Stream::Events) {
+            self.write_held();
+        }
         let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts, mono_ns, rec };
         self.next_seq += 1;
         if self.held.len() < HELD_MAX {
