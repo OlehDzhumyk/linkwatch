@@ -1,7 +1,7 @@
 ---
 id: 0572
 title: Home mode in the UI: offer, badge, new router
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0576
@@ -24,7 +24,7 @@ The mockup is approved. The choice "everyone" is not in the mockup (owner 2026-1
 - [x] A browser without a key sees no list of keys or waiting devices.
 - [x] While "everyone" is on, the page says before and after "Yes" that "home mode on" for the same or a new router turns it off (from 0576; the command says it already).
 - [x] `docs/INSTALL.md` (review 0576 r2-n1): when the owner set `[router] upnp_url` to another host, a probe without a key can also go to that host. Now the text says "no other address".
-- [ ] The owner looks at the choice and the badge before the merge.
+- [x] The owner looks at the choice and the badge before the merge. (Accepted 2026-12-22, also the card without "since when"; told by the coordinator.)
 - [x] Texts in EN and UK. `dist` is committed.
 
 ## Facts from 0576
