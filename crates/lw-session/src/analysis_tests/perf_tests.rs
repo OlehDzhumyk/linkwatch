@@ -484,13 +484,14 @@ fn first_days(src: &std::path::Path, data: &std::path::Path, last: chrono::Naive
 }
 
 /// The most that the whole session of 60 days may grow the process above the one of 30 days, in kB.
-/// Reason: measured 65 644 kB (2026-12-22, docs/ROADMAP.md §9). The RTT lists before task 0238 had
-/// 24 bytes per tick for the two paths, so 60 750 kB more in 30 days (calculated): about 126 400 kB.
-/// The limit is the middle. Both sides are about 30 000 kB away, more than the 23 500 kB between
-/// the smallest and the largest of three equal opens in that run. So lists with 12 bytes or more per
-/// tick fail; one list of `f32` (about 10 000 kB) is below the noise, and `lw-core` counts the
-/// entries of the RTT lists (`the_rtt_lists_of_sixty_days_are_not_larger_than_those_of_a_week`).
-const MAX_GROWTH_30_DAYS_KB: u64 = 96_000;
+/// Reason: measured 42 744 kB (2026-12-22, docs/ROADMAP.md §9). With whole router records, before
+/// task 0615, it was 65 644 kB, and that must fail. The limit is about the middle: 12 256 kB above
+/// the first and 10 644 kB below the second; opens of equal size differed by up to about 8 000 kB in
+/// that run. So a new list with 5 bytes or more per tick fails (one byte per tick of the two paths is
+/// about 2 530 kB in 30 days). One list of `f32` is below the limit; `lw-core` counts the entries of
+/// the lists (`the_rtt_lists_of_sixty_days_are_not_larger_than_those_of_a_week`,
+/// `the_router_state_of_sixty_days_is_not_larger_than_that_of_a_week`).
+const MAX_GROWTH_30_DAYS_KB: u64 = 55_000;
 
 /// Task 0326 round 2b (ADR 0013 D5 rule 7): a continuous session of 60 days with every stream, the
 /// collector streams included (about 233 000 lines a day, the size of a recorded day plus the

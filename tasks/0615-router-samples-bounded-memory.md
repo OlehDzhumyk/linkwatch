@@ -36,6 +36,13 @@ No stage reads `source`, `wan_access`, `last_error`, `link_up_mbps` or `wan_tx_m
 - [x] A test fails when the list keeps whole records again.
       `the_router_state_of_sixty_days_is_not_larger_than_that_of_a_week`; on the base: 345 600 entries for 60 days, 40 320 for 7 days.
 
+## Measured
+
+60-day test (coordinator, 2026-12-22), whole session: 40 248 kB for 30 days, 82 992 kB for 60 days.
+The step of 30 days costs 42 744 kB; before this task it was 65 644 kB. The memory still grows by
+about 1.4 MB for each day (Wi-Fi readings and one value per minute). `MAX_GROWTH_30_DAYS_KB` is now
+55 000, so whole router records fail the test.
+
 ## How to check
 
 The 60-day memory test of task 0238 with router records; full CI.
