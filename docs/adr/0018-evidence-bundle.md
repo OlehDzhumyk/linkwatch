@@ -160,7 +160,9 @@ analyzer runs in one place, and the report part outlives the summary.
 2. **Added protected set.** The retention pass skips every day that a `pending` index entry
    needs (from - 120 s to `to`, at most 3 days). Pass and writer are both in lw-store under the
    lock, so no pass deletes a day between the watch clear and the write. A `pending` entry older
-   than `PENDING_MAX` (1 h) becomes `not_written`/`failed` and protects nothing.
+   than `PENDING_MAX` (1 h) becomes `not_written`/`failed` and protects nothing. A `pending` entry
+   older than 1 h keeps its days while its session has a job, or while its build waits or runs
+   (task 0610).
 3. **Head part.** At onset + 12 min, while the outage is open, the writer writes
    `<key>.head.json.gz` (the 120 s before and the first 10 min). At the end it joins head,
    middle aggregates and tail into `<key>.json.gz` and deletes the head file. Middle days that

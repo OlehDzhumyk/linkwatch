@@ -41,10 +41,10 @@ impl Protect<'_> {
     }
 }
 
-/// Marks the days of the live session that a bundle still needs (ADR 0018 D4 rule 2) as held: no
-/// rule of this pass deletes them, as a day whose compression claim is held.
-pub(crate) fn pending(days: &mut [Day], live: &str, spans: &[(NaiveDate, NaiveDate)]) {
-    for d in days.iter_mut().filter(|d| d.session == live) {
+/// Marks the days of `session` that a bundle still needs (ADR 0018 D4 rule 2) as held: no rule of
+/// this pass deletes them, as a day whose compression claim is held.
+pub(crate) fn pending(days: &mut [Day], session: &str, spans: &[(NaiveDate, NaiveDate)]) {
+    for d in days.iter_mut().filter(|d| d.session == session) {
         if spans.iter().any(|(a, b)| (*a..=*b).contains(&d.day)) {
             d.claimed = true;
         }

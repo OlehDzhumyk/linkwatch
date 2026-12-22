@@ -103,3 +103,42 @@ fn a_session_that_opens_again_does_not_build_the_bundles_of_the_running_job() {
     let EvidenceRead::Read(index) = read_index(&s.dir()).unwrap() else { panic!("the index is readable") };
     assert_eq!(index.entries.iter().map(|e| e.written_at).collect::<Vec<_>>(), [Some(at); 2], "by the job of the first close");
 }
+
+/// Task 0610: a mark, a split and a kill before the build. The start opens a later session, and the
+/// bundle of the closed one is written in the background: no step of the writer waits for it.
+#[test]
+fn a_later_session_writes_the_bundles_of_a_closed_one() {
+    let at = t(2026, 3, 1, 12, 0, 0);
+    let mut s = SyncWriter::new(at + chrono::Duration::minutes(5));
+    let closed = s.d.path().join("20260301T115000Z");
+    crate::evidence::add_pending_for_test(&closed, &mark_at(at));
+    let status = || {
+        let EvidenceRead::Read(index) = read_index(&closed).unwrap() else { panic!("the index is readable") };
+        index.entries.iter().map(|e| e.status).collect::<Vec<_>>()
+    };
+    let other_build = crate::evidence::hold_turn_for_test();
+    s.periodic(at + chrono::Duration::minutes(5));
+    s.periodic(at + chrono::Duration::minutes(6));
+    assert_eq!(status(), [EvidenceStatus::Pending], "the writer goes on");
+    drop(other_build);
+    s.finish_bundles();
+    assert_eq!(status(), [EvidenceStatus::Written]);
+    s.close();
+}
+
+/// The recovery of an open takes only the entries of the runs before. A mark that comes while it
+/// waits keeps its live part.
+#[test]
+fn a_mark_during_the_recovery_keeps_its_live_part() {
+    let at = t(2026, 3, 1, 12, 0, 0);
+    let mut s = SyncWriter::new(at);
+    let slow = hold_for_test(&s.dir());
+    s.periodic(at); // starts the recovery, which waits
+    add_later(&s.later, mark_at(at), Receipt::stored(), no_live());
+    s.w.finish(None).unwrap();
+    drop(slow);
+    s.finish_bundles();
+    let EvidenceRead::Read(index) = read_index(&s.dir()).unwrap() else { panic!("the index is readable") };
+    let Some(EvidenceRead::Read(b)) = crate::evidence::read_bundle(&s.dir(), &index.entries[0].key).unwrap() else { panic!("a bundle") };
+    assert!(b.live.is_some());
+}

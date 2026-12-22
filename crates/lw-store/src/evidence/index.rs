@@ -1,6 +1,8 @@
 //! `<session>/evidence/index.json` (ADR 0018 D1, D2): the one writer of the index. Only the store
-//! of the holder of `<data_dir>/.lock` calls it, and the bundle job that goes on after its close
-//! (`jobs`, the same process). One process lock orders their writes.
+//! of the holder of `<data_dir>/.lock` calls it, the bundle job that goes on after its close (`jobs`),
+//! and the recovery of closed sessions (`closed`). One lock orders the writes of one process. The
+//! jobs can outlive the lock of the data dir, so a second process is not ordered with them
+//! (docs/STORE.md §3).
 
 use super::limits::{DAY_LIMIT_BYTES, MARK_BUNDLES_PER_DAY, PENDING_MAX};
 use super::{EVIDENCE_DIR, Trigger};
@@ -144,16 +146,21 @@ pub(crate) fn is_old(e: &EvidenceEntry, now: DateTime<Utc>) -> bool {
     now - e.to > PENDING_MAX
 }
 
-/// Old `pending` entries become `not_written`/`failed` (ADR 0018 D4 rule 2). True when one changed.
-pub(crate) fn expire(idx: &mut EvidenceIndex, now: DateTime<Utc>) -> bool {
-    let mut changed = false;
-    for e in idx.entries.iter_mut().filter(|e| e.status == EvidenceStatus::Pending && is_old(e, now)) {
-        (e.status, e.reason, changed) = (EvidenceStatus::NotWritten, Some(NotWrittenReason::Failed), true);
+/// Old `pending` entries become `not_written`/`failed` (ADR 0018 D4 rule 2). Only `left::settle` calls
+/// it, because a complete bundle file counts first. An entry that has a builder does not end here
+/// ([`super::jobs::Held`]).
+pub(crate) fn expire(idx: &mut EvidenceIndex, session_dir: &Path, now: DateTime<Utc>) {
+    let held = super::jobs::held_keys(session_dir);
+    let ends = |e: &EvidenceEntry| e.status == EvidenceStatus::Pending && is_old(e, now) && !held.contains(&e.key);
+    for e in idx.entries.iter_mut().filter(|e| ends(e)) {
+        (e.status, e.reason) = (EvidenceStatus::NotWritten, Some(NotWrittenReason::Failed));
     }
-    changed
 }
 
-/// The windows of the `pending` entries that still protect their days.
-pub(crate) fn pending_windows(idx: &EvidenceIndex, now: DateTime<Utc>) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
-    idx.entries.iter().filter(|e| e.status == EvidenceStatus::Pending && !is_old(e, now)).map(|e| (e.from, e.to)).collect()
+/// Removes the temporary files of a killed run from `evidence/`. The caller has the build turn
+/// (`jobs::turn`), so no build writes one, and the lock here stops a write of the index. The marks in
+/// `read/` stay as they are: a command of another process writes them at any time.
+pub(crate) fn remove_temp_files(session_dir: &Path) {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    crate::recover::remove_temp_files(&dir_of(session_dir));
 }

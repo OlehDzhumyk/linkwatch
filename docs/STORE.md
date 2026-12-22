@@ -31,16 +31,30 @@ second clock (CLOCK_BOOTTIME) in this rule.
 
 ## 3. A stop during a long gzip can take more than 20 s
 
-Source: review 0497 r3 f1. Constants: `CLOSE_COMPRESS_WAIT`, `OPEN_COMPRESS_WAIT`.
+Source: review 0497 r3 f1. Constants: `CLOSE_COMPRESS_WAIT`, `OPEN_COMPRESS_WAIT`; for the
+evidence bundles `STOP_BUNDLE_WAIT` (`crates/lw-run/src/session_run.rs`) and `EXIT_WAIT`
+(`src/main.rs`).
 
 The service has `TimeoutStopSec=20` (`deploy/linkwatch.service`). A stop waits at most 10 s for
 the running gzip. A writer step that waits for the gzip of the day file it opens holds the stop
 for 10 s more. systemd can then kill the process during the gzip wait.
 
+The bundle wait adds nothing to a long gzip: it ends 10 s after the request to stop
+(`STOP_BUNDLE_WAIT`), so a longer close leaves no time for it. Then the web server has at most 7 s.
+At the end the process waits at most 2 s (`EXIT_WAIT`) for the work that still runs, also for a
+bundle.
+
 Reason to accept: the writer flushes and fsyncs every file before it waits for the gzip, so no
-written line is lost. The next open removes the temporary file of the killed gzip. The records
+written line is lost. The next open removes the temporary file of the killed gzip. A bundle that
+is not written has its `pending` entry; the next start removes the temporary file in `evidence/` and
+writes the bundle, also of a closed session, until 1 h after the end of its window. The records
 that the writer could not write are counted lost (a `DroppedRecords` event, or the close log line
 when the events file is the one that waits).
+
+Limit: the close releases `.lock` while the bundle jobs of the process can still run. A second
+process that a person starts by hand on the same data folder can then work on the same bundles: a
+bundle can be written two times, or an entry can keep a wrong state. The service has one process, so
+this does not occur there.
 
 ## 4. The salt file `addr_salt` can test addresses
 

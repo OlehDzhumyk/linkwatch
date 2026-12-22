@@ -134,7 +134,7 @@ fn a_crash_entry_of_a_mac_form_path_keeps_the_stored_name() {
     let dir = session_on(tmp.path(), MAC_NAME, t0() - secs(130), t0() + secs(80), 1, 80);
     head::write_head(&dir, t0()).unwrap();
     let started = t0() + TimeDelta::hours(1);
-    head::recover(&dir, started, started, false).unwrap();
+    head::recover(&dir, &left::pending_keys(&dir), started, started, false).unwrap();
     let [e] = &index_of(&dir).entries[..] else { panic!() };
     assert_eq!(e.paths, vec![MAC_NAME.to_string()]);
 }
@@ -165,7 +165,7 @@ fn a_crash_with_an_open_head_file_ends_it_at_the_last_stored_line() {
     let dir = planted_session(tmp.path(), "live");
     let key = head::write_head(&dir, t0()).unwrap();
     let started = t0() + TimeDelta::hours(1);
-    head::recover(&dir, started, started, false).unwrap();
+    head::recover(&dir, &left::pending_keys(&dir), started, started, false).unwrap();
     let [e] = &index_of(&dir).entries[..] else { panic!() };
     assert_eq!((e.key.as_str(), e.status, e.paths.clone()), (key.as_str(), EvidenceStatus::Written, vec!["wlo1".to_string()]));
     let b = bundle(&dir, &key);
@@ -183,7 +183,7 @@ fn a_pending_entry_runs_again_at_open_and_fails_after_an_hour() {
         let dir = planted_session(tmp.path(), "live");
         index::update(&dir, |i| index::add_pending(i, &dir, &outage(t0(), 10))).unwrap();
         let now = t0() + secs(70) + later;
-        head::recover(&dir, now, now, false).unwrap();
+        head::recover(&dir, &left::pending_keys(&dir), now, now, false).unwrap();
         let [e]: &[EvidenceEntry] = &index_of(&dir).entries[..] else { panic!() };
         assert_eq!(e.status, want, "{later}");
         assert_eq!(e.report_state, ReportState::NotMade);
@@ -199,7 +199,7 @@ fn two_pending_marks_of_one_moment_are_two_bundles_at_the_next_open() {
     let mark = Trigger { kind: EvidenceKind::Mark, ..outage(t0(), 0) };
     index::update(&dir, |i| [0, 1].map(|_| index::add_pending(i, &dir, &mark))).unwrap();
     let now = t0() + secs(70);
-    head::recover(&dir, now, now, false).unwrap();
+    head::recover(&dir, &left::pending_keys(&dir), now, now, false).unwrap();
     let idx = index_of(&dir);
     assert_eq!(idx.entries.iter().map(|e| e.status).collect::<Vec<_>>(), [EvidenceStatus::Written; 2]);
     for e in &idx.entries {

@@ -102,7 +102,7 @@ fn name_of(path: &Path) -> Option<&str> {
 }
 
 /// True for a name that [`build`] made: `YYYYMMDDTHHMMSSZ`, then nothing, `_` or `-`.
-fn is_session_name(name: &str) -> bool {
+pub(crate) fn is_session_name(name: &str) -> bool {
     let b = name.as_bytes();
     b.len() >= STAMP_LEN
         && b[..STAMP_LEN].iter().enumerate().all(|(i, c)| match i {

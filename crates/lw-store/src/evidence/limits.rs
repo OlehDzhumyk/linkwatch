@@ -41,8 +41,18 @@ pub(crate) const HEAD_AT: chrono::TimeDelta = chrono::TimeDelta::minutes(12);
 /// Mode of `evidence/` and `evidence/read/` (ADR 0018 D1 rule 3): the service user and its group.
 pub(crate) const DIR_MODE: u32 = 0o750;
 
-/// How long the driver waits between two checks of old `pending` entries.
+/// How long the driver waits between two checks of old `pending` entries, and between two passes over
+/// the closed sessions: several tries within [`PENDING_MAX`], and next to no work.
 pub(crate) const EXPIRE_EVERY: Duration = Duration::from_secs(600);
+
+/// One pass of the recovery reads the index of this many sessions, the newest first (task 0610). A
+/// data dir with years of sessions costs the start no more than this. The next passes read the older
+/// ones.
+pub(crate) const CLOSED_SESSIONS_PER_PASS: usize = 50;
+
+/// Each pass reads this many of the newest sessions again, so a build that failed gets its next try
+/// before [`PENDING_MAX`]. More than 10 splits in one hour are rare.
+pub(crate) const NEWEST_PER_PASS: usize = 10;
 
 /// Mark bundles of one onset day (canary-mark-and-stats.md 1.1 rule 4): marks are kept first in
 /// the day limit, so a held key or a script must not fill the disk with them.

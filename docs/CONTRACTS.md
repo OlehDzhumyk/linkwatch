@@ -86,6 +86,10 @@ is never counted as a kept line.
   (`evidence::set_report_parts`, still through `index.rs`). The job runs once more for the match
   day of a `not_made` entry while a day file of that day exists. At most `MARK_BUNDLES_PER_DAY`
   (50) mark bundles per onset day; more are `not_written`/`mark_limit` with a log line.
+  Builds (task 0610): the process builds one bundle at a time (`evidence/jobs.rs`, `turn`). A session
+  has one builder: its open store, the job of its close, or the recovery of closed sessions
+  (`evidence/closed.rs`), which leaves an open session and a session with a job alone. Retention
+  keeps the days of the `pending` entries of every session (`evidence::protected_days`).
 
 ## Agent A: measurement (`crates/lw-sense/src/probe/`, `crates/lw-sense/src/link.rs`, `crates/lw-sense/src/wifi/`, `crates/lw-speed/src/lib.rs`)
 

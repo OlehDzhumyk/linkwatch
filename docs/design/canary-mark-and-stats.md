@@ -108,7 +108,7 @@ the report. Fact (d) is for the whole report, so in a polluted session every mar
 3. The report lists marks next to incidents (`ReportResponse.marks`, new optional field;
    Markdown table "Marks"); `GET /api/marks?session=<id>` gives the same rows.
 
-### 1.4 A mark that is refused or lost (task 0607)
+### 1.4 A mark that is refused or lost (tasks 0607, 0610)
 
 Rule: `mark` says "recorded" only for a mark that is in the event list (the events file of the
 session). The store answers each mark after its line is flushed (`lw_store::Receipt`). The CLI then
@@ -136,21 +136,40 @@ Limits: the web answers when the queue has the mark, because its handler must no
 disk. A full queue gives 503. A mark of the web that the store then cannot write gives only the
 journal line.
 
-What the end of a session does with the bundles that wait. First, each trigger gets a `pending`
-index entry with a key of its own. Then one job writes the bundles in the background
-(`crates/lw-store/src/evidence/jobs.rs`); the close does not wait for it.
+What the end of a session does with the bundles that wait (tasks 0607, 0610). First, each trigger
+gets a `pending` index entry with a key of its own. Then one job writes the bundles in the background
+(`crates/lw-store/src/evidence/jobs.rs`); the close does not wait for it. The process builds one bundle
+at a time. The bundles of the open session and of a close go before those of the recovery.
+
+The recovery (`crates/lw-store/src/evidence/closed.rs`) looks for `pending` entries of closed sessions. It
+runs in the background when a session opens, and then every 10 min (`EXPIRE_EVERY`). One pass reads the
+index of at most 50 sessions (`CLOSED_SESSIONS_PER_PASS`), the newest first. Each next pass
+reads the 10 newest again (`NEWEST_PER_PASS`), so a build that failed gets its next try in time, and
+then the next 40. After the oldest session the walk starts again. It skips the open session, and a
+session whose job still runs. It writes no file in a session that has no `pending` entry.
 
 | Case | Who waits for the job | The bundles |
 |---|---|---|
-| Split or switch | nobody: the next session opens at once and measures | written in the background; when the process ends first, they are lost and their entries stay `pending` |
-| The service stops | the service, until 10 s after the request to stop | written; those that are left stay `pending`, and one warning has their number. The next start writes those of the last session when it continues it; those of a session that a split or a switch closed are lost |
-| The same session opens again while the job runs | the recovery of the new open, on its own thread; no probe waits | each is written one time |
-| Crash or power loss after the end of the session | - | `pending`: the next start writes them when it continues this session; after a split or a switch they are lost |
+| Split or switch | nobody: the next session opens at once and measures | written in the background |
+| Two splits in one minute | nobody | each session has its own job; the jobs build one bundle at a time |
+| The open after a split fails, so the run ends | the process, at most 10 s, as at a stop | written; one warning has the number of those that are left |
+| The service stops | the service, until 10 s after the request to stop | written; one warning has the number of those that are left, also of closed sessions. The next start writes them |
+| The service stops while the recovery runs | the same 10 s | the bundles of the session that ends go first |
+| The same session opens again while its job runs | the recovery of the new open, on its own thread; no probe waits | each is written one time |
 | Crash or power loss while the window is open | - | lost, with no entry; the mark stays |
+| Crash after the `pending` entry | - | the next start writes them, also after a split or a switch |
+| Crash while the bundle file is written | - | a `.tmp` file stays; the next start removes it and writes the bundle |
+| Crash after the bundle file, before the entry changes | - | the next start finds the complete file and sets the entry to `written`; it writes no second bundle |
+| A build fails (a full disk, a write error) | - | `pending`; the next pass of the recovery after the close, or the next open, tries again |
+| The index cannot be written when a trigger gets its entry | - | lost; one warning has the number, and no try follows |
+| The disk is low (`events_only`, `stopped`) | - | `not_written` with `disk_mode`; when the index cannot be written, `pending` until a later pass can write it |
+| An entry is still `pending` 1 h after its window (`PENDING_MAX`) | - | `not_written` with `failed`; not while its build waits or runs. A complete bundle file makes it `written` |
+| The folder of the session disappears | - | nothing is written, and no folder is made; the other sessions go on |
+| Retention runs at the same time | - | it keeps the days of each `pending` entry that is not older than 1 h, that has a builder, or whose session has a job, also of a closed session |
 
-Limits: only an open of the same session writes its `pending` entries, and only within 1 h after the
-window (`PENDING_MAX`). A start continues only the newest session, so no open comes for a session that
-a split or a switch closed (task 0610). Such a bundle has no `live` part.
+Limits: a bundle that the recovery writes has no `live` part. An index of a newer format, or a broken
+index of a closed session, is not changed, so its entries stay as they are. With more than 50 closed
+sessions, a pass comes to an old one later: 200 sessions take 5 passes, about 40 min.
 
 ## 2. The statistics view (0429)
 

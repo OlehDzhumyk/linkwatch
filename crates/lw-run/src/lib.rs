@@ -234,6 +234,8 @@ struct Process {
     /// The newest readiness level is of a network before a network change: no session writes it
     /// at open until a check of the network of now ends with a level (task 0481 r1 f1).
     level_stale: Arc<AtomicBool>,
+    /// The longest wait for the evidence bundles at the end of the run (tests make it short).
+    bundle_wait: Duration,
 }
 
 impl Process {
@@ -241,7 +243,8 @@ impl Process {
         let config_json = config_json(&cfg);
         let ifaces = hot_add::IfaceList::new(ifaces);
         let (readiness, new_check, level_stale) = (None, None, Default::default());
-        Self { cfg, ifaces, hot_add: None, live, config_json, watch_tap: Default::default(), readiness, new_check, level_stale }
+        let (hot_add, watch_tap, bundle_wait) = (None, Default::default(), session_run::STOP_BUNDLE_WAIT);
+        Self { cfg, ifaces, hot_add, live, config_json, watch_tap, readiness, new_check, level_stale, bundle_wait }
     }
 }
 
