@@ -74,13 +74,17 @@ pub fn address_names_in(root: &Path, named: &[String]) -> Vec<String> {
 }
 
 /// Name prefixes of the interfaces that the software for containers, virtual machines and VPNs
-/// makes. `br-` is a Docker network; a bridge of the owner (`br0`) is not here.
-const GUEST_OR_VPN: [&str; 16] = [
-    "docker", "veth", "br-", "tun", "tap", "virbr", "wg", "vnet", "lxc", "lxdbr", "incusbr", "podman", "cni", "flannel", "vmnet", "vboxnet",
-];
+/// makes. A bridge of the owner (`br0`, `br-lan`) is not here.
+const GUEST_OR_VPN: [&str; 15] =
+    ["docker", "veth", "tun", "tap", "virbr", "wg", "vnet", "lxc", "lxdbr", "incusbr", "podman", "cni", "flannel", "vmnet", "vboxnet"];
 
 fn is_guest_or_vpn_name(n: &str) -> bool {
-    GUEST_OR_VPN.iter().any(|p| n.starts_with(p))
+    GUEST_OR_VPN.iter().any(|p| n.starts_with(p)) || is_docker_network_name(n)
+}
+
+/// The default bridge name of a Docker network: `br-` and the first 12 hex digits of its id.
+fn is_docker_network_name(n: &str) -> bool {
+    n.strip_prefix("br-").is_some_and(|id| id.len() == 12 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// No path to measure: loopback, any bridge, and the names of [`GUEST_OR_VPN`].
@@ -273,17 +277,19 @@ bad line\n";
         for name in ["wlo1", "enp1s0"] {
             add(name, "1\n", true);
         }
-        for name in ["br0", "vmbr0", "macvlan0", "lo", "docker0", "br-0123456789ab", "veth12", "virbr0", "podman0", "cni0", "lxdbr0"] {
+        for name in
+            ["br0", "br-lan", "vmbr0", "macvlan0", "lo", "docker0", "br-0123456789ab", "veth12", "virbr0", "podman0", "cni0", "lxdbr0"]
+        {
             add(name, "1\n", false);
         }
         // A VPN by its name, and one that only its type tells (`ARPHRD_NONE`).
         for name in ["wg0", "tun0", "tailscale0", "office"] {
             add(name, "65534\n", false);
         }
-        assert_eq!(address_names_in(root.path(), &[]), ["enp1s0", "wlo1", "br0", "macvlan0", "vmbr0"]);
+        assert_eq!(address_names_in(root.path(), &[]), ["enp1s0", "wlo1", "br-lan", "br0", "macvlan0", "vmbr0"]);
         // `[[interfaces]]` names a bridge, a VPN and a physical one: the physical ones stay first.
         let named = ["vmbr0", "office", "wlo1"].map(String::from);
-        assert_eq!(address_names_in(root.path(), &named), ["enp1s0", "wlo1", "vmbr0", "office", "br0", "macvlan0"]);
+        assert_eq!(address_names_in(root.path(), &named), ["enp1s0", "wlo1", "vmbr0", "office", "br-lan", "br0", "macvlan0"]);
         // The interfaces to measure did not change.
         assert_eq!(list_candidates_in(root.path()).into_iter().map(|(n, _)| n).collect::<Vec<_>>(), ["enp1s0", "wlo1"]);
     }
