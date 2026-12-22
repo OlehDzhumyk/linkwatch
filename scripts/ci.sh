@@ -35,7 +35,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 # Sets host_skips when the check cannot run.
 host_skips=0
 trailers() {
-  base= used=
+  base='' used=''
   for ref in origin/master master; do
     if base=$(git merge-base "$ref" HEAD 2>/dev/null); then used=$ref; break; fi
   done
@@ -130,7 +130,7 @@ if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="ca
 tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
 # Each stage prints its time when the next one starts; `stage_times` lists them at the end, slowest
 # first, so a slow stage shows in every log.
-stage= stage_start=0 stage_list=
+stage='' stage_start=0 stage_list=''
 stage_end() {
   if [ -z "$stage" ]; then return 0; fi
   took=$(($(date +%s) - stage_start))
@@ -146,7 +146,7 @@ step() {
 }
 stage_times() {
   stage_end
-  stage=
+  stage=''
   printf '\n== time of each stage (slowest first; stages under 1 s are left out)\n'
   printf '%s' "$stage_list" | sort -rn | awk '$1 > 0'
   printf '%s' "$stage_list" | awk '{ sum += $1 } END { print sum " s  all stages" }'

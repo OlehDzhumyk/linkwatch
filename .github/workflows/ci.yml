@@ -277,8 +277,8 @@ jobs:
           git diff --exit-code -- src/web/ui/dist src/web/ui/src/api
           test -z "$(git status --porcelain -- src/web/ui/dist src/web/ui/src/api)" || { git status --porcelain -- src/web/ui/dist src/web/ui/src/api; exit 1; }
 
-  # Cheap checks with no build (task G3): unused dependencies, spelling, workflow lint and
-  # workflow security. Versions match scripts/install-ci-tools.sh (the Docker loop).
+  # Cheap checks with no build (task G3): unused dependencies, spelling, shell lint, workflow lint
+  # and workflow security. Versions match scripts/install-ci-tools.sh (the Docker loop).
   hygiene:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -305,6 +305,9 @@ jobs:
         run: cargo-machete .
       - name: Spelling (typos; _typos.toml)
         run: typos
+      # shellcheck comes with the runner image; scripts/ci.sh runs the same script in `ak check host`.
+      - name: Shell lint (scripts/check-shell.sh)
+        run: sh scripts/check-shell.sh
       - name: Workflow lint (actionlint)
         run: actionlint
       - name: Workflow security (zizmor)
