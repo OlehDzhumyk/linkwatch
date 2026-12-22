@@ -432,7 +432,9 @@ The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
   Requests` until the minute ends, also for the right token. A browser that is signed in goes on:
   its key is too long to guess. The commands on the measuring computer go on too: they connect from
   a loopback address of their own. Limit: when `listen` is one IPv6 address, the commands use the
-  ordinary address and wait like the others. The sign-in page still loads. An
+  ordinary address and wait like the others, and a program that goes on can stop them again each
+  minute. Then set `listen` to an IPv4 address or to `[::]`. A program on the measuring computer has
+  many loopback addresses, so this limit does not stop it. The sign-in page still loads. An
   old cookie that the browser sends with the sign-in page does not count as a wrong token, so the
   browser can sign in again after the wait. Devices behind one address (a reverse proxy, a NAT
   port forward, a VPN) share the count. When 256 addresses wait at the same time, a new address

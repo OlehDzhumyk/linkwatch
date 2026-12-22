@@ -2,7 +2,7 @@
 //! docs/design/web-pairing.md §6, §7) and for the access page (task 0568, home-mode.md §5): the
 //! waiting list, the match of a typed code, the approval and the rejection, owner only. The answers
 //! never hold the owner token or a wait secret. Only [`Caller::host_command`] gets a code in an
-//! answer: a script in a signed-in page could else let a browser in that nobody saw.
+//! answer: a script in a signed-in page does not get the codes, a person must read one from the new browser.
 
 use super::auth::{ControlOff, require_post_auth};
 use super::{ApiError, ApiResult, json_body};

@@ -168,8 +168,9 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
    first 4 characters: `new_entry` draws again on a match. `id` is optional: with it, the approval
    counts only for the device that the page showed, also when another one got the same 4 characters later.
 4. `POST /api/pair/reject {id}` ends the request (state `rejected` for the waiting page) and blocks
-   that address for 10 min. A blocked address keeps the token form. An address of the host itself is
-   never blocked: a proxy on the host puts every client behind it. States and block: ADR 0016.
+   that address for 10 min. A blocked address keeps the token form. Not blocked: a loopback
+   address, and the host address that the client connects to: a proxy on the host puts every client behind it. A proxy
+   in a container has an address of its own and can be blocked. States and block: ADR 0016.
 5. `GET /api/pair`, `match` and `approve` give codes only to a Bearer host request (`web approve`). No
    answer to another owner holds a part of a code; only the default name `guest-<4 characters>` repeats
    what the approver typed. `/pair` takes 8 characters only: its page shows the code.

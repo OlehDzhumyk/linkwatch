@@ -4,7 +4,9 @@ Status: step 2 done (full access by code and QR; ADR 0016, with its changes to �
 done (guest view access, §8, §9; ADR 0017 has the role table by route group). Depends on 0440 (token file, `web token --qr`).
 Builds on [web-token.md](web-token.md) and [access-model.md](access-model.md); this spec
 replaces access-model.md §5 (one-time link) for 1.0 and changes §3 for view credentials (§9).
-Next: [home-mode.md](home-mode.md) (task 0564, ADR 0021) changes §3, §8 and §9 here.
+Next: [home-mode.md](home-mode.md) (task 0564, ADR 0021). It changed this spec: own keys (0566), full access only on
+the host (0567), the first 4 characters and the rejection (0568). §2 to §7 say the state after 0568; for the rights, the key
+file and its limits (§8, §9) home-mode.md §3 and §4 count. States: ADR 0016.
 
 ## 1. Goal and owner rules
 
@@ -24,11 +26,12 @@ before 1.0 (step 2); guest right after, own branch (step 3). No new `Verdict`, c
 3. The owner approves, in one of two ways:
    - **Scan**: a phone that is signed in as owner scans the QR. The QR opens
      `/pair?code=k7mq2xfp` on the phone. The **Allow page** shows the code, the user agent
-     and the IP address of the waiting browser, and its age. The owner presses "Allow".
+     and the IP address of the waiting browser, and its age. The owner presses "Allow". A phone gives
+     view-only access; full access needs a host request (home-mode.md §3).
    - **Device command**: `sudo linkwatch web approve k7mq-2xfp` (§6).
 4. The waiting page polls `GET /signin/pair/status` every 2 s with a small script
    (`/signin.js`). On `approved` it opens `/signin/pair/done`. That route consumes the entry,
-   sets the token cookie (`linkwatch_token`, 90 days, as 0439) and answers 303 to the page the
+   sets the cookie (`linkwatch_token`, 90 days, as 0439) with a new key of this browser and answers 303 to the page the
    person wanted (`next`, kept in the entry at creation, through `safe_next`).
 5. Without JavaScript: a "Continue" link to `/signin/pair/done` (it answers the page again with
    "not approved yet" while the entry waits).
@@ -62,27 +65,26 @@ Decisions:
 |---|---|---|
 | Code | 8 characters, Crockford base32 lowercase (`0-9 a-h j k m n p-t v-z`), shown `xxxx-xxxx` | A person reads it from a screen and types it in a terminal; no `i l o u` |
 | Code input | case-insensitive; `-`, spaces ignored; `o`→`0`, `i`/`l`→`1` | A misread letter still matches |
-| Wait secret | cookie `linkwatch_pair`, 26 chars `a-z2-7` (130 bits, `getrandom`), `HttpOnly; SameSite=Strict; Path=/signin; Max-Age=300` | Only this browser can claim; a cross-site page cannot send it |
+| Short code | the first 4 characters are enough for `web approve`, `match` and `approve`; `/pair` takes 8. No two entries of the table share them | Quick to type; the `/pair` page shows the full code, so 4 characters must not open it |
+| Wait secret | cookie `linkwatch_pair`, 26 chars `a-z2-7` (130 bits, `getrandom`), `HttpOnly; SameSite=Strict; Path=/; Max-Age=300` | Only this browser can claim; a cross-site page cannot send it |
 | Code life | 5 min from creation (`PAIR_CODE_LIFE_S = 300`) | Owner rule |
 | Claim window | 60 s after approval, never after the code life plus 60 s (`PAIR_CLAIM_WINDOW_S = 60`) | The poll needs at most 2 s; a closed tab must not keep a live approval |
 | Use | once: `/signin/pair/done` removes the entry before it sets the cookie | Owner rule |
 | Waiting entries | at most 8 in total (`PAIR_MAX_WAITING`), at most 2 per source IP (`PAIR_MAX_PER_IP`) | Memory stays small; one device cannot fill the table |
 | Over the limits | a third entry from one IP drops that IP's oldest; a 9th entry in total is refused: the page shows "too many waiting sign-ins, try again in a few minutes" and the token field | Refusing others (not dropping them) keeps an owner's open code alive |
-| Approve | owner credential only (cookie or `Authorization: Bearer`), plus the CSRF rule of §7 | |
+| Approve | owner credential only (cookie or `Authorization: Bearer`), plus the CSRF rule of §7; full access only by a host request | |
+| Reject | ends the entry; its address gets no new code for 10 min (`PAIR_BLOCK_S`), at most 64 addresses (`PAIR_BLOCKS_MAX`). Not blocked: loopback, and the host address that the client connects to | A refused browser does not ask again at once; a proxy on the host puts every client behind such an address |
 
 The code is not a credential. Alone it cannot claim anything: the claim needs the wait secret
 of the browser that made the code. So the code needs no rate limit against guessing; 40 bits
 only keep a mistyped code from matching another waiting entry.
 
-**Issued credential (step 2): the main owner token** (`[web] token`, else the token file).
-Reason: no file format change before 1.0, the cookie stays `linkwatch_token=<secret>`, and
-`sudo linkwatch web token --new` ends every browser at once, as today. Not chosen: a new
-per-browser owner credential (needs a credential file that the service writes, §9, and named
-owner entries; after 1.0). Owner question 1.
+**Issued credential: an own key for each browser**, `full` or `view` (task 0566, home-mode.md §4). Step 2 gave
+the main owner token; no cookie gets it now.
 
-**Revocation**: step 2: `web token --new` (ends all). Step 3: `web revoke <name>` ends one guest;
-`--new` ends every guest too (§9). An approval that waits for its claim stores a fingerprint of
-the owner token (first 16 hex of SHA-256); a claim after a token change gets `gone`.
+**Revocation**: `web revoke <name>` ends one browser, `web token --new` ends every one. An approval that waits for its claim stores a fingerprint of
+the owner token (random key per process); a claim after a token change gets `gone`. An approval by a key
+counts only while that key is in the list (home-mode.md §4).
 
 ## 4. State
 
@@ -90,14 +92,13 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
   waiting page gets `gone` and shows "The device restarted. Get a new code." with a button that
   reloads `/signin`. Reason: a code lives 5 minutes and a restart is rare; a file would put
   wait secrets on disk and need cleanup. Not chosen: a file in the data directory.
-- Entry: `code`, wait secret, created (`Instant`), source IP, user agent (first 120 chars),
-  `next`, state (`Waiting`, `Approved { at, kind, fingerprint }`). Expired entries are removed
+- Entry: a random id, `code`, wait secret, created, source IP and own address of the connection, user agent
+  (first 120 chars), `next`, state (`Waiting`, `Approved`, `Rejected`). Expired entries are removed
   on each access to the table (no timer task).
-- The table is pure: `Pairing::new_entry(now, ip, ua, next, random: [u8; N])`,
-  `approve(now, code, kind)`, `status(now, wait)`, `claim(now, wait)`. Clock and random bytes
+- The table is pure: `new_entry`, `by_code`, `approve`, `reject`, `status`, `claim` of `Pairing`. Clock and random bytes
   come from the caller, so tests need no sleep.
-- No code, wait secret or token is logged. One `info` line per approval: code prefix (first 4
-  chars), how (`scan` / `command`), kind.
+- No code, no part of a code, no wait secret and no token is logged, at any level: 4 characters are enough to
+  approve. One `info` line per approval (how, kind) and one per rejection.
 - Known cost (release security review 2026-12-10, should 2): the table holds at most 8 waiting
   entries (`PAIR_MAX_WAITING`) and 2 per source IP (`PAIR_MAX_PER_IP`). A LAN peer with 4
   addresses that loads the sign-in page twice per 5 minutes keeps the table full. The owner's
@@ -117,8 +118,8 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
 
 ## 6. Device command `linkwatch web approve`
 
-- `sudo linkwatch web approve <code>`: approves full access. Step 3 adds `--view` and
-  `--name <name>`.
+- `sudo linkwatch web approve <code>`: approves full access; the first 4 characters are enough. `--view` and
+  `--name <name>` give view-only access.
 - `sudo linkwatch web approve` without a code: lists waiting entries (code, age, IP, user
   agent). Exit 0, also when the list is empty.
 - **How it reaches the service: HTTP to its own listener** with `Authorization: Bearer <owner
@@ -129,7 +130,8 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
   `web_access::ui_answers` does (no new crate). The token never leaves the host (loopback, or
   the host's own address).
   Reason: the waiting entries are in the service's memory; the HTTP API already has the auth,
-  the CSRF rule and a client pattern. Not chosen: a Unix control socket (none exists:
+  the CSRF rule and a client pattern. The command sends the token only to a socket of the service (task 0575), from
+  a loopback address of its own (task 0596). Not chosen: a Unix control socket (none exists:
   `lw-run/src/control.rs` is an in-process channel plus `control.json` read at start; a socket is
   a new listener with its own permissions and protocol); a drop file in `/run` (the service
   must scan a directory, and root writes into a directory the service user owns).
@@ -146,12 +148,14 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
 |---|---|---|
 | `GET /signin`, 401 sign-in page | anyone | page with code, QR, token fallback; makes or reuses the entry |
 | `GET /signin.js` | anyone (public path) | poll script |
-| `GET /signin/pair/status` | holder of `linkwatch_pair` | `{"state":"waiting"\|"approved"\|"expired"\|"gone","left_s":n}`, `no-store` |
-| `GET /signin/pair/done` | holder of `linkwatch_pair` | approved: consume, token cookie, clear pair cookie, 303 to `next`; else the page with the state |
+| `GET /signin/pair/status` | holder of `linkwatch_pair` | `{"state":"waiting"\|"approved"\|"rejected"\|"expired"\|"gone","left_s":n}`, `no-store` |
+| `GET /signin/pair/done` | holder of `linkwatch_pair` | approved: consume, cookie with a new key, clear pair cookie, 303 to `next`; else the page with the state |
 | `GET /pair?code=` | anyone (public path) | owner: Allow page; others: "Open this on a browser that is signed in as the owner, or run `sudo linkwatch web approve <code>`" (no IP, no user agent) |
 | `POST /pair` (form: `code`, `kind`) | owner | approve; then "Allowed. The other browser opens the UI within 2 s." |
-| `GET /api/pair` | owner | waiting list (for the command) |
-| `POST /api/pair/approve` | owner | approve (JSON) |
+| `GET /api/pair` | owner | waiting list. The command (Bearer from the host) gets the codes; every other owner gets id, label, address, path and age |
+| `POST /api/pair/match` | owner | `{"code"}`: the waiting browser of this code, without the code |
+| `POST /api/pair/approve` | owner | `{"code","kind","name"?,"id"?}`; only the command gets the code in the answer |
+| `POST /api/pair/reject` | owner | `{"id"}`: ends the entry and blocks its address |
 
 - `/pair`, `/signin.js`, `/signin/pair/*` join `public_path`. The guard still computes
   `Authed` for them (today it inserts `Authed(false)` for public paths without a check); the
@@ -171,7 +175,7 @@ the owner token (first 16 hex of SHA-256); a claim after a token change gets `go
 ## 8. Guest view-only access (step 3)
 
 - **Approve as view**: the Allow page gets two radio buttons, "View only" (checked, owner
-  decision access-model.md §11 Q1) and "Full access", and a name field (default
+  decision access-model.md §11 Q1) and "Full access" (only for a host request, task 0567), and a name field (default
   `guest-<first 4 chars of the code>`, rule `[a-z0-9-]{1,32}`). CLI: `--view [--name n]`.
 - **Claim**: the service makes a new view credential, stores its hash (§9), and sets
   `linkwatch_token=<new guest secret>` (26 chars `a-z2-7`). The cookie format stays (access-model.md §4).
@@ -240,6 +244,7 @@ on the device: `sudo linkwatch web approve k7mq-2xfp`. First device: `sudo linkw
 | approve_scan | Scan the code with a phone that is signed in to linkwatch. | Відскануйте код телефоном, на якому вже виконано вхід у linkwatch. |
 | approve_cmd | Or run on the device: | Або виконайте на пристрої: |
 | waiting | Waiting for approval… The code works for {min} more minutes. | Чекаємо на підтвердження… Код діє ще {min} хв. |
+| rejected | The owner refused this browser. | Власник відхилив запит цього браузера. |
 | expired | The code expired. | Код більше не діє. |
 | gone | The device restarted or the code was used. | Пристрій перезапустився, або код уже використано. |
 | new_code | Get a new code | Отримати новий код |
