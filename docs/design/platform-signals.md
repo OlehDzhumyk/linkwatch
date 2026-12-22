@@ -10,7 +10,7 @@ Owner, 2026-12-22: "first the specification". Code citations are for master `314
 2. Each session on a limited platform stores which signals it has and which are missing, with the reason.
 3. A Linux session stores nothing new. No field means "the full Linux set". Golden output does not change.
 4. New rule M18: judge the outage as if the missing fault had occurred. If the fault could cover it, the
-   result is `inconclusive`. If it could cover 10 % or more, the confidence goes one step down.
+   result is `inconclusive`. If it could cover 10 % or more (an estimate), the confidence goes one step down.
 5. Observer Trust is never `clean` and the canary is never `healthy` while such a signal is missing.
 6. In `compare`, a limited point is never proof that "this point stayed up" during its own unclear outage.
 
@@ -18,11 +18,15 @@ Owner, 2026-12-22: "first the specification". Code citations are for master `314
 
 | # | Question | Options (recommended first) | Cost of the recommended option |
 |---|---|---|---|
-| D1 | What does an old linkwatch do with a Mac or Windows session? | **a) Lines of a limited session have `v` 2; an old reader skips them and says so.** b) `v` stays 1; an old reader reads the session as Linux. | Old versions show no data for such a session. The writer picks `v` per run. Task 0405 says "additive meta field"; the field is additive, the version step is extra. |
-| D2 | A short outage that a missing signal could explain | **a) `inconclusive`.** b) `network`, `low`. | A Mac with one path reports many short outages as `inconclusive`. A second path, the router log or a second point resolves them. |
-| D3 | An outage longer than the missing fault can last | **a) One step down (high, medium, low, `inconclusive`) while the fault could be 10 % or more of the outage; then no change.** b) One step down at any length. c) As a), but `low` stays `network`, `low`. | An outage of more than 10 minutes keeps the confidence of Linux, and names the missing signal. Reason: a reset that Linux does see gives the same confidence there. If you want no equal confidence at all, take b): then a lone Wi-Fi path never blames the network while the router is silent. |
-| D4 | How does `LinkState` say "not read"? | **a) `Sample.link` becomes optional.** b) A marker field in `LinkState`. | At most about 50 lines in 21 files (tests not counted) change. The compiler finds each one. Needs D1 a). |
+| D1 | What does an old linkwatch do with a Mac or Windows session? | **a) Lines of a limited session have `v` 2, so 1.0.0 and later skip them.** b) `v` stays 1. | Versions 1.0.0 to 1.1.1 show no report data: "Waiting for enough samples to classify path health." The reason is only in the list of monitor gaps. The daily statistics stay readable. 0.13.0 and earlier do not check `v`, so they read the session as Linux with a) and b). With b) all old versions do that. |
+| D2 | A short outage that a missing signal could explain | **a) `inconclusive`.** b) `network`, `low`. | Many short outages on a Mac are `inconclusive`. A good second path does not resolve them. A router that answers, the router log, a second path that fails too, or a second point does. |
+| D3 | An outage longer than the missing fault can last | **a) One step down (high, medium, low, `inconclusive`) while the fault could be 10 % or more of the outage; then no change.** b) One step down at any length. | The 10 % is an estimate, no data. After 10 minutes these keep the confidence of Linux: Wi-Fi beside a good second path, and Ethernet. A reset that Linux sees gives the same confidence there. A lone Wi-Fi path with a silent router is `inconclusive` at any length with a) and b) (4.3). |
+| D4 | How does `LinkState` say "not read"? | **a) `Sample.link` becomes optional.** b) A marker field in `LinkState`. | At most about 50 lines in 21 Rust files and 5 lines in 4 UI files change (tests not counted). The compiler finds each Rust line. Needs D1 a). |
 | D5 | Linux with a missing permission (`not_seen permission`) | **a) No change now; a separate task uses M18 for it.** b) Include it here. | On Linux this gap stays open until that task. With b) Linux results change. |
+
+**A cost of the whole design, on each Mac:** no macOS source for `driver_reset` is found. Until there is one, each
+Mac session has the canary "unknown" and Observer Trust `caution` or worse. No Mac session is ever "healthy" or
+`clean`. Windows is the same until task 0408 finds a source.
 
 ## 2. The signals
 
@@ -44,6 +48,7 @@ Paths are below `crates/lw-core/src/analyze/`, unless they start with `crates/`.
 | `throttling` | `stages/facts.rs:135` | yes, when temperature or the Pi flags are read | yes, `thermalState` (S); its meaning for probe delay is not known | not known | suspect Throttling, 15 s (`limits.rs:19`); Trust |
 | `low_memory` | `stages/facts.rs:139` | yes | not known | not known | suspect LowMemory, 15 s (`limits.rs:21`) |
 | `power_save` | `stages/facts.rs:141` | yes | no in the CoreWLAN headers (S) | not known | suspect PowerSave, 2 ticks (`limits.rs:52`); M4; Trust |
+| `scan_external` (a scan of another program) | `crates/lw-run/src/tick/paths.rs:32` | yes, when the listener knows the interface | not known; an event `scan cache updated` exists (S) | an event is declared (W); the content is not known | suspect Scan, 12 s (`limits.rs:9`) |
 | `clock_jump` | `stages/facts.rs:146` | yes | yes (wall and monotonic clock, S) | yes (same method) | suspect ClockJump, 5 s (`limits.rs:23`) |
 | `clock_sync` | `stages/facts.rs:158` | yes | `ntp_adjtime` exists (S); whether it is true there is not known | not known | M6; Trust `t_ntp`; clock warning of `compare` |
 | `traffic` (own load) | `ingest/record.rs` | yes | yes, `if_data64` (S) | yes, `MIB_IF_ROW2` (W) | suspect SelfTraffic, 30 s (`limits.rs:17`); Trust |
@@ -51,6 +56,8 @@ Paths are below `crates/lw-core/src/analyze/`, unless they start with `crates/`.
 | `temperature` | `stages/observer.rs:16` | yes | not known | not known | finding |
 
 Our own scan, our own speed test and late ticks come from linkwatch itself. They are not platform signals.
+`HostSample.throttled` is a plain `bool`: it cannot say "not read". No type change is necessary, because on a
+limited platform the set says it. The writer lists `throttling` as given only if a source was read.
 
 1. macOS `CLOCK_MONOTONIC` continues while the system is asleep (`clock_gettime(3)`). linkwatch takes
    `boot - monotonic` as the sleep time (`crates/lw-run/src/tick/timing.rs:40`), and `boot_ns` is `mono_ns`
@@ -73,6 +80,13 @@ Our own scan, our own speed test and late ticks come from linkwatch itself. They
 | `wifi_retries` | `detect.rs:337` | when the driver gives it | no in the CoreWLAN headers (S) | declared (W: `ullRetryCount`); driver support is not known (note 4) | finding `f_retries`; pack; no attribution rule |
 | `wifi_beacon_loss` | `detect.rs:347` | when the driver gives it | no in the CoreWLAN headers (S) | not known | finding; task 0600 |
 | `wifi_disconnect` (who ended it) | `stages/facts.rs:145` | yes | link change only, no reason (S) | an event is declared (W); the content is not known | cause "AP side"; it excludes scan, power save and own traffic |
+| `gateway_mac` | `crates/lw-core/src/compare.rs:50` | yes | yes, routing table with `RTF_LLINFO` (S) | yes, `GetIpNetTable2` (W) | network match of `compare`: equal means `same` |
+| `lease` | `crates/lw-core/src/classify/dns.rs:39` | yes | yes, `SCDynamicStoreCopyDHCPInfo` (S) | yes, `LeaseObtained` (W) | DNS class; evidence "DHCP change" |
+| `resolvers` | `attribution/network.rs:139` | yes | yes, `kSCPropNetDNSServerAddresses` (S) | yes, `FirstDnsServerAddress` (W) | DNS class and cause |
+| `isp_hop` | `crates/lw-core/src/classify.rs:37` | yes | not known (needs a probe with a TTL) | not known | line against internet; M16; network match |
+
+A missing `lease`, `resolvers` or `isp_hop` gives a result that exists today: no DNS class, or M16. None of them can
+clear the observer, so M18 does not use them.
 
 The router log and the router API are network sources. The configuration decides them, not the platform.
 
@@ -81,9 +95,10 @@ The router log and the router API are network sources. The configuration decides
 
 ### 2.3 Later readers
 
-Task 0600 adds readers for `scan_external`, a soft driver reset, `power_source`, `vpn_route`, station rate,
-disconnect reason and public address. Each new reader adds three things in the same branch: a signal name, a
-row in this table, and a line in the M18 table (section 4). For macOS and Windows all of them are "not known".
+Task 0600 adds its own evidence text for `scan_external`. It also adds readers for a soft driver reset,
+`power_source`, `vpn_route`, station rate, disconnect reason and public address. Each new reader adds three
+things in the same branch: a signal name, a row in this table, and a line in the M18 table (section 4). For macOS
+and Windows all of these new signals are "not known".
 
 ## 3. The stored field
 
@@ -97,6 +112,7 @@ row in this table, and a line in the M18 table (section 4). For macOS and Window
   "given": ["link", "link_events", "traffic", "clock_jump", "cpu", "wifi_signal", "wifi_channel"],
   "missing": {
     "driver_reset": "platform", "power_save": "platform", "suspend": "not_built",
+    "scan_external": "not_built", "wifi_busy": "platform",
     "wifi_retries": "platform", "wifi_id": "permission"
   }
 }
@@ -138,19 +154,28 @@ Three existing places need the event:
 | Limited session, old reader, D1 a) | each line has `v` 2: skipped, and the report says "a newer linkwatch reads them" (`crates/lw-session/src/acc.rs`) |
 | Limited session, old reader, D1 b) | the field and the event are ignored: a Mac outage reads as on Linux, with a wrong confidence |
 
-With D1 a) `readable(v)` accepts 1 and 2. Linux continues to write 1, so an old reader still reads Linux
-sessions of a new version. The rule is "`v` 2 when the set of the run has a missing signal". The old reader
-does not check `v` in `meta.json`; it lists the session, as `docs/CONTRACTS.md` requires.
+The rule is "`v` 2 when the set of the run has a missing signal". Linux continues to write 1, so an old reader
+still reads Linux sessions of a new version. The old reader does not check `v` in `meta.json`; it lists the
+session, as `docs/CONTRACTS.md` requires.
+
+**`readable(2)` comes in the last build item.** A version that reads `v` 2 without M18 would blame the network
+with the confidence of Linux. Until item 7, each version skips such lines as newer, also a line with `link: null`
+(`crates/lw-model/src/stored_line.rs:82`). So items 1 to 6 can be in different releases.
 
 ## 4. The masking rule M18
 
 ### 4.1 What exists, and what is new
 
 - **Used again:** `apply_masking`, `Blind`, `Inconclusive`, the suspects with their time limits, `SessionBlind`.
-- **`not_seen` is not sufficient.** It says that one event stream is closed (kernel log, manager, lease, uevent,
-  rtnetlink). It has no entry for a value that is polled, such as power save. The analyzer reads none of it
-  today. Its `why` maps to the reason: `permission` to `permission`, `not_linux` to `platform`.
-- **New:** `BlindCause::SignalMissing`, and the test "could the missing fault explain this outage?".
+- **`not_seen` is not sufficient.** It has two forms. The analyzer reads neither.
+  - An event says that one stream is closed (kernel log, manager, lease, uevent, rtnetlink). Its `why` maps to
+    the reason: `permission` to `permission`, `not_linux` to `platform`.
+  - `RunCounters.not_seen` names polled values, such as `rfkill`, `vpn_active`, `power_supply` and the interface
+    counters (`crates/lw-sense/src/run_counters.rs:54`, `sentinels.rs:129`). It is a list of names with no
+    reason. It has no entry for power save, throttling or an adapter reset.
+  - Both list only what is missing. A signal that an old version did not know is in neither, and would read as
+    given.
+- **New:** `BlindCause::SignalMissing` for 4.2 and 4.3, and the test "could the missing fault explain this outage?".
 
 ### 4.2 The test for one incident
 
@@ -164,6 +189,8 @@ with the present time limit, and grades it with the present code (`attribution/g
      exclude own traffic, because own traffic can fill the line.
    - The existing test `contradicts` (`attribution/network.rs:30`) says so. Examples: the router log shows the
      fault; another path failed too, for a fault of one adapter.
+   - For `scan_external` only: the path had no link in the outage. Then the scan is the reconnect, a result of
+     the outage. Linux has the same rule (`crates/lw-run/src/tick/paths.rs:32`).
 2. **The fault could cover the outage** (`covers`, `grade.rs:61`): `inconclusive`, confidence `low` (D2).
 3. **The fault could be 10 % or more of the outage** (`MIXED_RATIO`): the confidence goes one step down. Below
    `low` comes `inconclusive` (D3).
@@ -178,24 +205,32 @@ With several missing signals, the strictest result wins, and one line names all 
 | `suspend` | each path | 30 s | 300 s | router answered; router log |
 | `traffic` | each path | 37.5 s | 300 s | another path without own traffic failed too; AP side; router log; cable side |
 | `throttling`, `low_memory` | each path | 18.75 s | 150 s | router answered; other path failed; router log; cable side |
+| `scan_external` | Wi-Fi only | 15 s | 120 s | router answered; other path failed; AP side; router log; no link |
 | `clock_jump` | each path | 6.25 s | 50 s | router answered; router log |
-| `power_save` | Wi-Fi only | 2 ticks | none | router answered; other path failed; AP side; router log; cable side |
+| `power_save` | Wi-Fi only | 2 ticks | none | router answered; other path failed; AP side; router log |
+
+"Cable side" is evidence on an Ethernet path only.
 
 The limits come from `attribution/limits.rs`: a suspend and a reset must cover all of the outage, the others
-80 % of it (`OBSERVER_RATIO`).
+80 % of it (`OBSERVER_RATIO`). The 10 % (`MIXED_RATIO`) and the 80 % are engineering estimates, no data.
 
 **A second path that stayed good does not cancel M18 for an adapter fault.** A good Ethernet path does not
 show that the Wi-Fi adapter was well. So M18 must not use the `independent` test of M1 and M3
 (`attribution/blinding.rs:16`).
 
-### 4.3 Missing network signals
+### 4.3 The other missing signals
 
 | Missing | Result |
 |---|---|
-| `wifi_busy`, `wifi_signal` | M1 or M3 cannot fire. On a limited platform a Wi-Fi incident without independent evidence, and not proved beyond the router, gets a blind for Router and Line. The attribution comes from 4.2. |
+| `wifi_busy`, `wifi_signal` | **`inconclusive`, `low`, at any length**, with a blind for Router and Line, as M1 and M3 do for a busy or weak radio. The conditions are those of M1: a Wi-Fi path, no independent evidence (`blinding.rs:16`), and not proved beyond the router. Here a good second path does count as independent. |
 | `wifi_disconnect`, `link_events` | Less evidence, so the confidence is lower with no new rule. |
 | `wifi_retries`, `wifi_beacon_loss` | The finding is absent. The report says "not read", not "0". No attribution rule reads them. |
 | `clock_sync` | Unknown, as today (`None`). Not synchronized is not assumed. |
+| `suspend` | M9 has no `SuspendGap` event, so it does not name the sleep time, and no outage is marked as cut by it. The session line says that sleep time is not known (element Timing). |
+| `power_save` | M4 gives no blind. The session line says that RTT, stall counts and bufferbloat can come from power save (element Latency). |
+| `traffic` | M13 gives no blind for own evening traffic. The session line says that an evening pattern cannot be blamed on the provider (element Isp). |
+
+macOS has no source for `wifi_busy`. So on a Mac a lone Wi-Fi outage with a silent router is always `inconclusive`.
 
 The task row "without Wi-Fi retry data the finding is inconclusive" is not true as a rule about retries: no
 attribution rule reads them, and many Linux drivers do not give them. A Linux result would change. The signal
@@ -206,22 +241,44 @@ that clears the Wi-Fi adapter is `driver_reset`. A session without it passes the
 - **Origin:** an incident that M18 makes `inconclusive` has the origin `unknown`. Today `origin_of`
   (`stages/facts.rs:64`) gives `network` to each `inconclusive` incident, and also when host samples exist.
 - **Availability:** the time stays bad, because the path did fail. A note says that some of it can be the host.
-- **Observer Trust:** at least `caution`, with the new reason `t_signals_missing`. No new trust level.
-- **Session line:** one `SessionBlind` names the missing signals. It names Wi-Fi signals only if the session
-  has a Wi-Fi path.
+- **Observer Trust:** at least `caution`, with the new reason `t_signals_missing`. No new trust level. Each missing
+  signal of 2.1 forces it, except `temperature`, which gives no Trust reason today. `power_save` and
+  `scan_external` force it only if the session has a Wi-Fi path. A missing signal of 2.2 does not: it says
+  nothing about the host.
+- **Session lines:** one `SessionBlind` for each blinded element: Network (M18), and Timing, Latency and Isp from
+  4.3. Each names its missing signals, and Wi-Fi signals only if the session has a Wi-Fi path.
+- **Hint:** M18 needs its own text for "what would change the result". The text of M1 offers a second path, but a
+  good second path does not cancel M18.
 
-### 4.5 Examples
+### 4.5 Case table
 
-| Outage on a Mac without `driver_reset` | Linux, no reset seen | macOS |
-|---|---|---|
-| Wi-Fi 20 s, router silent, no second path | network, low | inconclusive |
-| Wi-Fi 20 s, Ethernet good | network, medium | inconclusive |
-| Wi-Fi 5 min, Ethernet good | network, medium | network, low |
-| Wi-Fi 5 min, router silent, no second path | network, low | inconclusive (D3 c: network, low) |
-| Wi-Fi 1 h, Ethernet good | network, medium | the same, and the missing signal is named (D3 b: network, low) |
-| Wi-Fi 20 s, router answers, internet does not | network | the same: the adapter carried the answers |
-| Wi-Fi and Ethernet 20 s together, `suspend` given | network, high | the same |
-| Wi-Fi and Ethernet 20 s together, `suspend` missing | network, high | inconclusive: a sleeping host loses both |
+The Mac has `suspend`, `clock_jump` and `traffic`. It has no `driver_reset`, `power_save`, `scan_external`,
+`throttling`, `low_memory` and `wifi_busy`, unless the row says so. The results follow from the code and the rules
+above; nobody ran them. "Lone" means that no other path took part.
+
+| # | Case | Linux | Mac | Rule on the Mac |
+|---|---|---|---|---|
+| 1 | Adapter reset, 20 s, lone Wi-Fi | observer, medium | inconclusive | `driver_reset`, up to 60 s |
+| 2 | Adapter reset, 20 s, Ethernet good | observer, high | inconclusive | as 1: a good second path does not cancel it |
+| 3 | Router fault, 20 s, lone Wi-Fi, router silent | network, low | inconclusive | as 1, and `wifi_busy` |
+| 4 | Router fault, 2 min, lone Wi-Fi | network, low | inconclusive | `wifi_busy`, at any length |
+| 5 | Router fault, 2 min, lone Ethernet | network, low | inconclusive | 60 of 120 s is 50 %: one step below `low` |
+| 6 | Router fault, 2 min, Wi-Fi and Ethernet fail | network, high | network, high | the other path excludes each adapter fault |
+| 7 | As 6, and `suspend` is missing | network, high | network, medium | 30 of 120 s is 25 %: one step down |
+| 8 | Wi-Fi fault, 2 min, Ethernet good | network, medium | network, low | 50 %: one step down |
+| 9 | Wi-Fi fault, 11 min, Ethernet good | network, medium | network, medium | 60 of 660 s is 9.1 %: no change; the signal is named |
+| 10 | Router fault, 11 min, lone Wi-Fi | network, low | inconclusive | `wifi_busy`, at any length |
+| 11 | Router fault, 11 min, lone Ethernet | network, low | network, low | 9.1 %: no change; the signal is named |
+| 12 | Busy channel (70 % or more), 11 min, lone Wi-Fi | inconclusive (M1) | inconclusive | `wifi_busy`, at any length |
+| 13 | Wi-Fi and Ethernet fail together, 20 s | network, high | network, high | as 6 |
+| 14 | As 13, and `suspend` is missing | network, high | inconclusive | up to 30 s: a sleeping host loses both |
+| 15 | As 13, the Ethernet link is unread and its probes fail | network, high | inconclusive | Ethernet is no witness (5.1), then as 3 |
+| 16 | Scan of another program, 12 s, Ethernet good; `driver_reset` is given | observer, high | inconclusive | `scan_external`, up to 15 s |
+| 17 | Internet fault, 20 s, router answers, lone Wi-Fi | network, low | network, low | the answers exclude each host fault |
+| 18 | Adapter hangs, 15 min, Ethernet good | network despite host, medium (reset seen) | network, medium | 6.7 %: a limit of Linux and Mac |
+
+Rows 9, 11 and 18 have the confidence of Linux (D3). With D3 b) they become `low`, `inconclusive` and `low`. Row 18
+is an observer fault that both platforms blame on the network, because it lasts longer than its limit.
 
 ## 5. Types that cannot say "not read"
 
@@ -238,11 +295,24 @@ outage. On another role it is "no link", which hides an outage.
 
 With D1 b) only option b) is possible, because an old reader needs the field.
 
-One failed part (interface, address or route) makes the whole link "not read". The path state is then:
+One failed part (interface, address or route) makes the whole link "not read". The rules for such a tick:
 
-1. The internet or DNS probe answered: the normal state from the probes.
-2. The probes failed: `Unknown`. It is not an outage and not good. It counts as `no_result` in the coverage.
-3. An unread tick in an outage does not end the outage as a recovery.
+1. An internet probe answered: the normal state from the probes.
+2. The internet probes failed: `Unknown`. It is not an outage and not good. It counts as `no_result` in the
+   coverage, also while the classifier holds the state before it (`UNKNOWN_HOLD_TCP_PERIODS`,
+   `crates/lw-core/src/classify/limits.rs`).
+3. The existing hold keeps an open outage open for a short run of such ticks. After the hold the state is
+   `Unknown`, and the time is `no_result`, not a recovery.
+4. **Such a tick makes the path no witness.** The path is not comparable for an outage in which it has a tick of
+   rule 2. Today `record_coverage` (`ingest/record.rs`) adds `NoResult` ticks to the coverage, so
+   `comparable_paths` (`stages/cross_path.rs:92`) takes the path as `Ok`. The result is then "Wi-Fi fault, medium"
+   when both paths failed.
+5. **On each platform, a path with only `NoResult` ticks in the outage is not comparable.** The coverage line keeps
+   its spans; the witness test needs its own data. This can change a Linux result, but only if such ticks exist.
+   `not-measured-time.md` found none in the golden sessions. Item 3 must confirm it.
+6. **No `LinkChange` event goes to or from an unread link.** `LinkTrack::read`
+   (`crates/lw-run/src/tick/links.rs:59`) compares with the last link that was read. If not, a good link and then
+   an unread one is a false carrier loss: cause "cable side", `network`, high, and no host suspect.
 
 An `Unknown` tick still counts as good in the hour rows today (`not-measured-time.md` §2, item 3). The first
 source of such ticks must correct this. A platform that can never read `link` cannot measure the path, and
@@ -255,33 +325,41 @@ source of such ticks must correct this. A platform that can never read `link` ca
 | `Link6` (`model/ipv6_fields.rs:67`) | empty value | No type change. No verdict reads it. A signal name `ipv6` in the set says it. | none |
 | `IfaceRole` (`model.rs:31`) | an unread role is `Other` | `detect_role` returns `Option`. A path with no role is not measured, and a note names it. The configuration can give the role. | none. A new stored value `unknown` makes an old reader drop the line. |
 | `Traffic` (`crates/lw-sense/src/counters.rs:16`) | a failed read is 0 bytes | `Option<u64>` in memory and in `rx_delta`, `tx_delta`. Linux continues to write a number. | `null` only in a line with `v` 2. With D1 b): a marker. |
-| Readers that return a list or text (`crates/lw-sense/src/link.rs:104`) | a missing file is an empty list | `Option` or `Result` in memory | none |
-| `IfindexWatch` (`crates/lw-sense/src/sys_other.rs`) | "not read" after a known index is "gone", a false adapter reset | "not read" has its own value and never means "gone" | none |
+| Readers that return a list (`net_names`, `physical_names` in `crates/lw-sense/src/link/sys_other.rs`) | "not read" is an empty list | `Option` or `Result` in memory | none |
+| `IfindexWatch` (`crates/lw-sense/src/link.rs:158`) | It has a value for "unreadable", `Some(0)`. But the non-Linux reader `ifindex_sysfs` (`link/sys_other.rs`) gives `None`, which means "gone": a false adapter reset after a known index | The non-Linux reader gives "unreadable", with a named value and not 0 | none |
 
 ## 6. `compare`
 
 Today only network-caused episodes make a cluster (`crates/lw-core/src/compare/cluster.rs:50`). A session that
 measured but has no such episode is "unaffected". With M18 alone, a shared outage of Linux and Mac would become
-"only the Linux point failed, local Wi-Fi". This is a wrong network answer. So M18 needs these rules in the
-same release. File names in this section are in `crates/lw-core/src/compare/`.
+"only the Linux point failed, local Wi-Fi". This is a wrong network answer. So these rules must be
+ready before the writer (item 7). File names in this section are in `crates/lw-core/src/compare/`. Here an "M18
+incident" is one that a missing signal made `inconclusive`, by 4.2 or by 4.3.
 
 1. A limited point with an M18 incident at the time of a cluster is never "unaffected". It is also no good path
    for `one_path::reconcile` (`one_path.rs:47`).
-2. The points are on the same network: the limited point joins the cluster. The failure of the other host is
-   independent evidence. An M18 incident cannot start a cluster.
-3. The network match is not sure: the limited point takes no part in that cluster.
-4. Only limited points failed together: `not_confirmed`, with its own text. Two hosts can sleep at one time.
-5. A limited point that did not fail stays a good witness. Its probes answered.
+2. The limited point joins the cluster if both are true. The failure of the other host is then independent evidence.
+   - The network match is `same` or `likely`.
+   - Its M18 incidents cover at least half of the time of the cluster. This is the share that two paths of one host
+     need today (`CROSS_PATH_OVERLAP_SHARE`, 0.5, an engineering estimate).
+3. If one of them is false, the limited point takes no part in that cluster. Example: Linux fails for 2 h, and a Mac
+   adapter resets for 20 s in that time. Without the share the result is a false `shared`.
+4. An M18 incident cannot start a cluster. Only limited points failed together: `not_confirmed`, with its own text.
+   Two hosts can sleep at one time.
+5. A limited point that did not fail stays a good witness, because its probes answered. A point is no witness
+   if each of its paths is no witness in the cluster (5.1, rules 4 and 5): it takes no part. Today `measured_during` (`cluster.rs:122`)
+   looks at the whole session, so it would count as "stayed up".
 6. A point with M18 incidents shows its numbers, but it is not ranked best or worst
    (`best_worst.rs:17`). Linux takes observer outages out of availability; a limited point cannot.
 7. One finding for each limited point names its missing signals. A missing `clock_sync` gives a clock
    warning; today `None` gives none (`crates/lw-core/src/compare.rs:265`).
-8. Without `wifi_id`, the network match uses the gateway and the subnet. The result is at most "likely".
+8. The network match does not change. Equal gateway MACs give `same`, also without `wifi_id`. Without
+   `gateway_mac` and `wifi_id` the result is at most `likely` (gateway IP and subnet).
 
 The report of the Mac session does not change. Only the comparison uses the second point.
 
-An M1 or M3 incident on Linux has the same "unaffected" defect today. A correction changes Linux results, so it
-is a separate task.
+Linux has the same "unaffected" defect today for each episode that is not network-caused: M1, M3, and an observer
+episode on a point that is not polluted. A correction changes Linux results, so it is a separate task.
 
 ## 7. Surfaces
 
@@ -291,8 +369,8 @@ is a separate task.
 | Markdown | Trust reason, session limit line, and the blind in the outage table. "Not read" for missing Wi-Fi counters. |
 | Support pack | Warning `signals_missing`; readiness at most `medium`. "Observer excluded: 0" and "power save off" are not listed as facts when the signal is missing (`crates/lw-core/src/pack_rules/ruled_out.rs:27`). |
 | Web UI | Texts for the new blind, reason and signal names in `locale_en.ts` and `locale_uk.ts`; `report.ts:215` shows session blinds already. Bindings and `dist`. |
-| Advisor | A row in `removed_by` and `BLINDS` (`crates/lw-core/src/advisor/escalate.rs:86`). Advice: add a second path, the router log or a second point. No advice about a setting that was not read. |
-| Alerts, Now view | The canary mark is `Unknown`, never `Healthy`, when a signal with a host alert is missing. The text "Canary health unknown." exists (`crates/lw-core/src/verdict/alert_text.rs:110`). |
+| Advisor | A row in `removed_by` and `BLINDS` (`crates/lw-core/src/advisor/escalate.rs:86`). Advice: the router log or a second point. A good second path does not remove this blind. No advice about a setting that was not read. |
+| Alerts, Now view | The canary mark is `Unknown`, never `Healthy`, when a signal with a host alert is missing (`driver_reset`, `throttling`, `low_memory`). On a Mac this is each session today. The text "Canary health unknown." exists (`crates/lw-core/src/verdict/alert_text.rs:110`). |
 | Daily summary | Trust and blinds are stored by name, so no format change. |
 | Evidence bundle | The `signals` event. An unknown canary keeps the bundle first, as for network outages (`crates/lw-core/src/verdict/canary_health.rs:152`). |
 | Web API, guest view | The guest view lists each meta field (`crates/lw-web/src/api/guest_view.rs:235`): show the set. |
@@ -307,16 +385,16 @@ real session. Synthetic sessions test them.
 
 | # | Item | The row that fails without it |
 |---|---|---|
-| 1 | Model: `SignalSet`, meta field, event, `readable(2)`, bindings. `docs/CONTRACTS.md`, ADR 0022, a frozen compat file. | A signal in neither list reads as missing. A meta without the field reads as the full set. A `v` 2 line loads. |
-| 2 | `lw-sense`, memory only: `Option` for the role, lists and index watch. | An unread index after a known one makes no adapter reset. |
-| 3 | `Sample.link` and the traffic deltas are optional; the classifier and the coverage use them. | Unread link and failed probes: no outage, and not good time. Unread link and good probes: `ok`. |
-| 4 | Analyzer: the set over time, M18, origin, Trust, session line, `kept.rs`. `INCIDENT-ATTRIBUTION.md` §10, `ANALYSIS-MAP.md`. | Each row of 4.5. A Linux session with no field: the same result. A permission lost at 12:00: an outage at 11:00 is judged as before. |
-| 5 | `compare`: rules 1 to 8 of section 6. | Linux and Mac fail together: `shared`, not `local`. |
-| 6 | Surfaces of section 7, in English and Ukrainian. | Missing `driver_reset`: the canary is `Unknown`, and the pack does not say "observer excluded". |
-| 7 | Writer: a set for each OS in `lw-sense`; `lw-run` writes the field, the event and `v`. | A run with a limited set writes `signals` after `start` and `v` 2. A Linux run in a Linux session writes neither. |
+| 1 | Model: `SignalSet`, meta field, event, bindings. The two exhaustive matches of `crates/lw-web/src/api/guest_view.rs` (event :180, meta :233), and the rule in `redact.rs`. `docs/CONTRACTS.md`, ADR 0022. No `readable(2)`. | A signal in neither list reads as missing. A meta without the field reads as the full set. |
+| 2 | `lw-sense`, memory only: `Option` for the role and the lists; "unreadable" from the non-Linux index reader. | The watch knows an index and then gets the value of the non-Linux reader: no adapter reset. |
+| 3 | `Sample.link` and the traffic deltas are optional. The rules of 5.1 in the classifier, the coverage, the witness test and `LinkTrack::read`. The 5 UI lines (`cards.ts`, `first_run.ts`, `topology.ts`, `wifi.ts`). | Unread link and failed probes: no outage, and not good time. Unread link and good probes: `ok`. Case 15: Ethernet is no witness, also in the hold. Good link, then unread: no `LinkChange`. |
+| 4 | Analyzer: the set over time, M18, 4.3, origin, Trust, session lines, `kept.rs`. All code that must know the new `BlindCause`: `removed_by` and `BLINDS` (`advisor/escalate.rs`), `blind_words` (`crates/lw-check/src/readiness/escalate.rs:45`), `BLIND` (`escalate.ts:20`), and the texts in both languages, bindings and `dist`. `INCIDENT-ATTRIBUTION.md` §10, `ANALYSIS-MAP.md`. | Each row of 4.5 except 15. A Linux session with no field: the same result. A permission lost at 12:00: an outage at 11:00 is judged as before. |
+| 5 | `compare`: rules 1 to 8 of section 6. | Linux and Mac fail together: `shared`, not `local`. Linux 2 h and Mac 20 s: not `shared`. |
+| 6 | The other surfaces of section 7: canary, alerts, pack, Markdown, guest view. | Missing `driver_reset`: the canary is `Unknown`, and the pack does not say "observer excluded". |
+| 7 | Last: `readable(2)` and the writer. A set for each OS in `lw-sense`; `lw-run` writes the field, the event and `v`. A frozen compat file with `v` 2. | A `v` 2 line loads. A run with a limited set writes `signals` after `start` and `v` 2. A Linux run in a Linux session writes neither. |
 
-Items 4, 5 and 6 are in one release. Tasks 0407 and 0408 come after item 7. They remove the refusal of `run`
-(`crates/lw-run/src/lib.rs:284`) for their OS.
+Items 1 to 6 can be in different releases: no version writes or reads `v` 2 before item 7. Item 7 needs all of them.
+Tasks 0407 and 0408 come after item 7. They remove the refusal of `run` (`crates/lw-run/src/lib.rs:284`) for their OS.
 
 Golden files: no item changes one. Items 3 and 4 also need the local-Docker check with the local fixtures.
 
@@ -324,10 +402,10 @@ Golden files: no item changes one. Items 3 and 4 also need the local-Docker chec
 
 | Question | Answer |
 |---|---|
-| Does a Linux session give the same golden output? | Yes by design: no field, no event, `v` 1, and M18 needs a missing signal. Items 3 and 4 must prove it. |
+| Does a Linux session give the same golden output? | Yes by design: no field, no event, `v` 1, and M18 needs a missing signal. One rule is for each platform (5.1, rule 5); it needs `NoResult` ticks. Items 3 and 4 must prove it. |
 | Can an old session be read? | Yes. No field means the full Linux set. `v` 1 stays readable. |
-| Can a missing signal read as good? | In a limited session, no: neither list means missing, Trust is not `clean`, the canary is not `healthy`. An old reader with D1 b): yes. |
-| Can an observer fault be blamed on the network because a signal is missing? | In a limited session, no for the part that the fault could cover: `inconclusive` or a lower confidence. The confidence of Linux stays only if evidence excludes the fault, or if the fault is less than 10 % of the outage. On Linux with a missing permission: yes, as today, until the task of D5. |
+| Can a missing signal read as good? | In a limited session, no. Neither list means missing. Trust is not `clean`, and the canary is not `healthy`. A missing radio signal is `inconclusive` as a bad radio (4.3). An unread path is no witness (5.1). Exception: a version before 1.0.0 reads the session as Linux (D1). |
+| Can an observer fault be blamed on the network because a signal is missing? | Yes, in one case that Linux shares: the fault lasts so long that its limit is less than 10 % of the outage (case 18). Below that: `inconclusive` or a lower confidence, unless evidence excludes the fault. On Linux with a missing permission: yes, as today, until the task of D5. |
 
 ## 10. Hard cases
 
@@ -350,6 +428,8 @@ Golden files: no item changes one. Items 3 and 4 also need the local-Docker chec
 - The Windows sources come from Rust declarations and from task 0408 only.
 - The share of outages that M18 makes `inconclusive` was not measured. Item 4 should count it: run the local
   sessions with a macOS set, and give the owner the number before the release.
+- The case table comes from reading the code. No test ran.
+- The 10 % share, the 80 % share and the half of a cluster are estimates, no data.
 - The time limits of M18 are the engineering estimates of Linux. The reset time of a Mac or Windows adapter is
   not known. If it is longer than 60 s, the limit of that platform must be longer.
 - Whether a second network adapter or the router log is common on a Mac or Windows host is not known. It decides
