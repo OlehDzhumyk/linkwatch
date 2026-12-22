@@ -44,6 +44,12 @@ impl HomeRecord {
         Self { enabled: false, everyone_for: None, ..self.clone() }
     }
 
+    /// With the choice "everyone" of the owner token with this fingerprint. It needs home mode on.
+    #[must_use]
+    pub fn with_everyone(&self, owner: String) -> Self {
+        Self { everyone_for: self.enabled.then_some(owner), ..self.clone() }
+    }
+
     /// Without the choice "everyone": "Revoke all" ends it (§6).
     #[must_use]
     pub fn without_everyone(&self) -> Self {
@@ -102,6 +108,15 @@ impl fmt::Debug for OwnAddr {
     }
 }
 
+/// The route from an own address of the host back to a peer, as the kernel answers at one moment
+/// (rule E5, task 0576).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerRoute {
+    pub iface: String,
+    /// Through a gateway or a tunnel header, so the peer is not on the network of the interface.
+    pub via_gateway: bool,
+}
+
 /// The network of one measured path, from one pass. None: not known.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HomePath {
@@ -138,7 +153,7 @@ pub struct HomeFacts {
     pub paths: Vec<HomePath>,
     /// Every IPv4 address of every interface, virtual and tether too. None: not known.
     pub own_addrs: Option<Vec<OwnAddr>>,
-    /// The choice "everyone" is on. The web layer writes it (task 0576); until then it is false.
+    /// The choice "everyone" is on. The web layer writes it at its start and at each change.
     pub everyone_on: bool,
 }
 
@@ -173,6 +188,7 @@ mod tests {
             ("absent", &absent, Some(OWNER), false),
             ("absent, no token", &absent, None, false),
             ("home mode off", &off, Some(OWNER), false),
+            ("chosen", &absent.with_everyone(OWNER.into()), Some(OWNER), true),
         ];
         for (case, r, owner, want) in rows {
             assert_eq!(r.everyone_on(owner), want, "{case}");
@@ -188,6 +204,7 @@ mod tests {
             ("on", on, true, "OtherNet", mac.as_str()),
             ("revoke all", r.without_everyone(), true, "TestNet", MAC),
             ("off", r.turned_off(), false, "TestNet", MAC),
+            ("chosen while home mode is off", r.turned_off().with_everyone(OWNER.into()), false, "TestNet", MAC),
         ] {
             assert_eq!(got.everyone_for, None, "{case}");
             assert_eq!((got.enabled, got.ssids[0].as_str(), got.gateway_mac.as_deref()), (enabled, ssid, Some(mac)), "{case}");

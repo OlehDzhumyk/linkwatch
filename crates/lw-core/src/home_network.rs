@@ -1,15 +1,17 @@
 //! Is this the home network? (task 0570, docs/design/home-mode.md §6.) The only place of these rules:
 //! the state of one path (H1-H8), the state of one request (the four request rules), and "full
-//! access for everyone" (E1-E5). [`same_target`](crate::target_network::same_target) is too weak here:
+//! access for everyone" (E1-E7, `everyone`). [`same_target`](crate::target_network::same_target) is too weak here:
 //! it takes the gateway IP and the subnet when a MAC is unknown.
 //!
-//! The first two only renew a sign-in that exists. E1-E5 give access, so each unknown fact is "no".
+//! The first two only renew a sign-in that exists. E1-E7 give access, so each unknown fact is "no".
 
+mod everyone;
 mod setup;
 mod subnet;
 
 use crate::limits::HOME_READ_MAX_AGE_NS;
-use crate::model::{HomeFacts, HomePath, HomeRecord, IfaceRole, ScanReport, WifiPassword, mac_octets};
+use crate::model::{HomeFacts, HomePath, HomeRecord, IfaceRole, ScanReport, mac_octets};
+pub use everyone::{EveryoneAsk, Refusal, RouteBack};
 use serde::Serialize;
 pub use setup::{Blocker, Change, Offer, SetUp};
 use std::collections::BTreeMap;
@@ -40,14 +42,6 @@ pub struct HomeRequest {
     pub peer: IpAddr,
     /// The own address of the connection. None: not known.
     pub local: Option<IpAddr>,
-}
-
-/// The route from the own address of a connection back to its peer, as the kernel answers now.
-#[derive(Debug, Clone, Copy)]
-pub struct RouteBack<'a> {
-    pub iface: &'a str,
-    /// The route goes through a gateway, so the peer is not on the network of the interface.
-    pub via_gateway: bool,
 }
 
 /// The record, the facts and the time that the rules read.
@@ -144,33 +138,6 @@ impl<'a> HomeView<'a> {
         let path = self.facts.paths.iter().find(|p| p.iface == iface)?;
         let net = Subnet::of(path.ip?, path.prefix?)?;
         (net.has(peer) && net.has(local)).then_some((path, net))
-    }
-
-    /// "Full access for everyone": E1-E5 for a request without a valid `host` or `full` key. `owner` is
-    /// the fingerprint of the owner token of the service (None: it has no token), `route` the route
-    /// back to the peer (None: no answer). E6 and E7 are rules of the web layer (task 0576).
-    #[must_use]
-    pub fn everyone(&self, req: &HomeRequest, owner: Option<&str>, route: Option<RouteBack<'_>>) -> bool {
-        // E1, and E2: request rule 3 applies.
-        let chosen = self.active().is_some_and(|r| r.everyone_on(owner));
-        let (Some((_, net)), Some(own), Some(peer), true) = (self.lan_path(req), &self.facts.own_addrs, v4(req.peer), chosen) else {
-            return false;
-        };
-        // Every interface with an address in the subnet, the one of the request too: the kernel can
-        // take the packet on each of them.
-        let addrs = own.iter().filter(|a| net.may_overlap(a.ip, a.prefix)).map(|a| a.iface.as_str());
-        let of_paths = self.facts.paths.iter().filter(|p| p.ip.is_some_and(|ip| net.may_overlap(ip, p.prefix)));
-        let near: Vec<&str> = addrs.chain(of_paths.map(|p| p.iface.as_str())).collect();
-        near.iter().all(|iface| self.safe_for_everyone(iface, peer)) && route.is_some_and(|r| !r.via_gateway && near.contains(&r.iface))
-    }
-
-    /// E2-E5 for one interface in the subnet: a measured path that is `home`, with a password if it is
-    /// Wi-Fi, and `peer` is not its router.
-    fn safe_for_everyone(&self, iface: &str, peer: Ipv4Addr) -> bool {
-        let Some(path) = self.facts.paths.iter().find(|p| p.iface == iface) else { return false };
-        let closed = path.role == IfaceRole::Ethernet || path.password == WifiPassword::Yes;
-        let not_router = |gateway: Option<Ipv4Addr>| gateway.is_some_and(|g| g != peer);
-        self.path_state(path) == HomeState::Home && closed && not_router(path.gateway_ip) && not_router(path.route_gateway_ip)
     }
 }
 
