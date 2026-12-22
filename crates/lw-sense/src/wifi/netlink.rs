@@ -210,6 +210,17 @@ pub fn parse_mcast_groups(attrs_buf: &[u8]) -> Result<Vec<(String, u32)>> {
     Ok(out)
 }
 
+/// The mark (`anyhow` context) of a request that went out and got no answer that can be read: a
+/// timeout, a failed receive, a corrupt reply. Whether the kernel did what was asked is not known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoAnswer;
+
+impl std::fmt::Display for NoAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("no answer from the kernel")
+    }
+}
+
 /// Errno of a kernel error returned by [`GenlSocket::request`], if any.
 pub fn errno(e: &anyhow::Error) -> Option<i32> {
     e.chain().find_map(|c| c.downcast_ref::<io::Error>()).and_then(|io| io.raw_os_error())

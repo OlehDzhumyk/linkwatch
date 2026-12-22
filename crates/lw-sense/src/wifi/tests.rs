@@ -305,9 +305,9 @@ fn real_nl80211_wlo1() {
     } else {
         println!("no in-use survey entry");
     }
-    match nl.trigger_scan("wlo1") {
-        Ok(()) => println!("trigger_scan: ok"),
-        Err(e) => println!("trigger_scan: {e:#}"),
+    match nl.start_scan("wlo1") {
+        Ok(()) => println!("start_scan: ok"),
+        Err(e) => println!("start_scan: {e:#}"),
     }
     let bss = nl.scan_results("wlo1").expect("scan results");
     println!("scan results: {}", bss.len());

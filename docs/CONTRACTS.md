@@ -137,7 +137,7 @@ impl Nl80211 {
     pub fn open() -> anyhow::Result<Self>;
     pub fn station(&mut self, iface: &str) -> anyhow::Result<WifiStation>;   // connected=false if not associated
     pub fn survey(&mut self, iface: &str) -> anyhow::Result<Vec<SurveyEntry>>;
-    pub fn trigger_scan(&mut self, iface: &str) -> anyhow::Result<()>;       // EPERM => Err with clear message
+    pub fn start_scan(&mut self, iface: &str) -> anyhow::Result<()>;         // EPERM => Err with clear message; a running scan (EBUSY) => Err, see `scan_runs_already`
     pub fn scan_results(&mut self, iface: &str) -> anyhow::Result<Vec<ScanBss>>;
 }
 pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad>; // handles counter reset

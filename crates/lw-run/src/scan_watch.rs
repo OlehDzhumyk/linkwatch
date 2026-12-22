@@ -30,20 +30,29 @@ pub(crate) trait ScanTrigger {
 
 impl ScanTrigger for wifi::Nl80211 {
     fn trigger_scan(&mut self, iface: &str) -> anyhow::Result<()> {
-        wifi::Nl80211::trigger_scan(self, iface)
+        self.start_scan(iface)
     }
 }
 
 /// Our scan thread triggers a scan on `iface`: it notes the trigger at `now()` first, so the
 /// kernel's start event of the scan, which can come before the call returns, is ours (task 0220).
+/// A trigger that the kernel refused, or that was not sent, takes the note back, so the next scan
+/// of another program is not ours (task 0593). Without an answer the scan can run: the note stays,
+/// and its 2 s window ends it. When a scan of another program runs already, its results are as
+/// good: `Ok`, and no scan is ours.
 pub(crate) fn trigger_own_scan(
     watch: &ScanWatch,
     nl: &mut impl ScanTrigger,
     iface: &str,
     now: impl FnOnce() -> Duration,
 ) -> anyhow::Result<()> {
-    watch.own_trigger(iface, now());
-    nl.trigger_scan(iface)
+    let at = now();
+    let noted = watch.own_trigger(iface, at);
+    let Err(e) = nl.trigger_scan(iface) else { return Ok(()) };
+    if let Some(ifindex) = noted.filter(|_| !wifi::scan_may_run(&e)) {
+        watch.lock().tracker.trigger_refused(ifindex, at);
+    }
+    if wifi::scan_runs_already(&e) { Ok(()) } else { Err(e) }
 }
 
 /// The scan state that the listener, the scan thread and the tick share.
@@ -96,12 +105,13 @@ impl ScanWatch {
 
     /// Our scan thread triggers a scan on `iface` at `at` (monotonic), before the trigger call.
     /// The index comes from sysfs first: after a driver reset the map can hold the old one.
-    pub(crate) fn own_trigger(&self, iface: &str, at: Duration) {
+    /// Returns the index that has the note; `None`: the interface is not known, nothing is noted.
+    pub(crate) fn own_trigger(&self, iface: &str, at: Duration) -> Option<u32> {
         let sys = link::ifindex_sysfs(iface);
         let mut g = self.lock();
-        if let Some(idx) = sys.or_else(|| g.index.get(iface).copied()) {
-            g.tracker.own_trigger(idx, at);
-        }
+        let idx = sys.or_else(|| g.index.get(iface).copied())?;
+        g.tracker.own_trigger(idx, at);
+        Some(idx)
     }
 
     /// The scans of the tick that ran from `from` to `to` (monotonic).
@@ -175,3 +185,6 @@ fn scan_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
     watch.set_up(false);
     Ok(())
 }
+
+#[cfg(test)]
+mod trigger_tests;
