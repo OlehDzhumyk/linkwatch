@@ -71,7 +71,8 @@ Rules that follow:
    together (`compare::one_path::reconcile`). "Stayed up" (task 0622): one path of that session
    is itself proven up for at least `STAYED_UP_MIN_SHARE` (90 %) of the episode
    (`compare::stayed_up::path_stayed_up`); a time without a link, a probe result or a sample is
-   no proof. Only a network-caused episode changes: one that
+   no proof, and a path with a network-caused outage in the same incident disproves nothing.
+   Only a network-caused episode changes: one that
    the host or our own speed test explains keeps its cause (review 0300 R3). A one-path `dns`
    stays: `dns_down` proves that the radio carried traffic, so a cluster of DNS failures is
    never a local or band-specific Wi-Fi incident either (R4).

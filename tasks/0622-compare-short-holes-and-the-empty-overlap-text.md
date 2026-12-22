@@ -52,5 +52,10 @@ probe result, or no sample. Kinds are the rows of `compare`; "-" is no row.
 | Wi-Fi of `b` unclear, its cable with an own outage of 2 s, then no link for 18 s; `a` and `c` failed for these 20 s | `partial_overlap` | `shared_outage` | no path of `b` was up (r3 f2) |
 | Wi-Fi of `b` unclear for 10 minutes, its cable one tick without a link; `a` and `c` failed for these 10 minutes | `shared_outage` | `partial_overlap` | the cable was up for all but 1 s (r3 f3) |
 | one-path `line_problem` of `a`; the Wi-Fi of `b` failed too, its cable up for 90 % | `line_problem` stays | `wifi_problem` | the cable proves the line, also without a row (r3 f1) |
+| the clock of `b` was ahead for its first 5 s, then a step back to before its first tick; `a` and `c` failed later | `partial_overlap`, `b` up | `partial_overlap`, `b` up | the ticks after the step are measured (review 0622 r1 f1) |
+| one-path `line_problem` of `a` for 100 s; the cable of `b` with a network-caused outage of 8 s in it | `line_problem` stays | `line_problem` stays | the comparison counts the cable as failed: `shared_outage` (review 0622 r1 f2) |
+| `b` with a tick each 5 s and none in the outage of 3 s of `a` | `local_only` | - | `b` sent no probe in the outage (review 0622 r1 f3) |
+| the same, `a` and `c` failed | `partial_overlap`, `b` up | `shared_outage` | the same |
+| `a` failed, `b` up, `c` without any proof | `local_only`, "only a failed" | `local_only`, "a failed ... ; 1 other observer(s) with no proof for that time" | `c` can have failed too (review 0622 r1 f5) |
 | `a` failed, `b` up, `c` up only for a part | `local_only`, "only a failed" | `local_only`, "a failed ... ; 1 other observer(s) proven up only for a part of that time" | `c` can have failed too (r2 f4) |
 | a cable of `b` that never had a link, its Wi-Fi up, `a` failed | `local_only` | `local_only` | a path that was never measured does not count |

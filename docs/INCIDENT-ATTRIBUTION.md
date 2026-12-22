@@ -404,7 +404,7 @@ Estimates in `lw-core/src/limits.rs` divide the share:
 
 - At least `STAYED_UP_MIN_SHARE` for all measured paths together, and no gap at that time: the point stayed
   up. It is `unaffected`, and only such a point makes a failure `local_only` or `band_specific`. When a
-  third point was up only for a part, the detail of the row says so.
+  third clean point was up only for a part, or proved nothing, the detail of the row says so.
 - Less, but one measured path of the point has more than `PARTLY_UP_MIN_SHARE` by itself: the point is not
   listed, but it counts as active. The path was also really up, without the tolerance, for more than
   `PARTLY_UP_MIN_TOLERANCES` clock tolerances or for `PARTLY_UP_MIN_SHARE_OF_SHORT` of the incident,
@@ -414,11 +414,17 @@ Estimates in `lw-core/src/limits.rs` divide the share:
   path that was up for such a part denies it.
 - Else the point takes no part, as a `polluted` one.
 
+Each kind of proof needs a tick of the point in the time that was up. The report has the distance of the
+ticks (`tick_s`), not their times, so the proven time must be at least one tick long. A point with slow
+ticks proves nothing about an outage that is shorter than its tick.
+
 When only one point failed and no other point stayed up, there is no incident.
 
 The correction of a one-path cause (`compare/one_path.rs`) reads no incident. One path of another clean
 point on the same network is enough, when it is itself proven up for `STAYED_UP_MIN_SHARE` of the episode:
 the router and everything beyond it worked for that path, also when the other path of its point failed.
+A path with its own network-caused outage in the same incident (within the clock tolerance) corrects
+nothing, however short that outage was: the comparison counts this path as failed.
 "The cable stayed up" in the support pack (`pack_rules/wifi_only.rs`) is the same rule for a cable path.
 
 Limits: with one path that failed or had no link the point did not stay up, also when its other path was up;
