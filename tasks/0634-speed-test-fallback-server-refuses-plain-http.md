@@ -1,7 +1,7 @@
 ---
 id: 0634
 title: "The second default server of the speed test refuses plain HTTP"
-status: doing
+status: done
 priority: p2
 size: s
 depends:
@@ -16,10 +16,10 @@ does not answer, there is no fallback and no speed result. Found in the spec of 
 
 ## Done when
 
-- [ ] The second default address gives a download over plain HTTP, and the server's own page permits test downloads. The task names the page and the date.
-- [ ] A redirect to HTTPS gives an error text that names the reason, and the next address of the list is tried.
-- [ ] A test with a local server: the first address answers 301 to HTTPS, the second one gives the bytes.
-- [ ] No golden file changes.
+- [x] The second default address gives a download over plain HTTP, and the server's own page permits test downloads. The task names the page and the date.
+- [x] A redirect to HTTPS gives an error text that names the reason, and the next address of the list is tried.
+- [x] A test with a local server: the first address answers 301 to HTTPS, the second one gives the bytes.
+- [x] No golden file changes.
 
 ## Result
 
