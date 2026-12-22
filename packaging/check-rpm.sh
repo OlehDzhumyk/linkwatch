@@ -55,7 +55,7 @@ fi
 
 [ "$(query '%{VERSION}')" = "$version" ] || bad "Version is not $version (Cargo.toml)"
 grep -q 'web token --new --yes --quiet' "$work/post" || bad "%post does not make the token file with the binary"
-sh "$root/packaging/rpm/scriptlets.test.sh" "$work" || bad "scriptlet table test (packaging/rpm/scriptlets.test.sh)"
+sh "$root/packaging/rpm/scriptlets.test.sh" "$work" "$unit" || bad "scriptlet table test (packaging/rpm/scriptlets.test.sh)"
 
 [ "$fail" = 0 ] && echo "check-rpm: OK $rpm_file"
 exit "$fail"

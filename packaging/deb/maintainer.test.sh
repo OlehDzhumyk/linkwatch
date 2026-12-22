@@ -7,33 +7,32 @@
 # touches one that exists; postrm purge keeps it. Task 0526: the next steps when the service does
 # not run, one line when sysctl fails, and a true line about the sysctl file at remove and purge. Task 0597: only a new
 # install enables the service; the lines name the state that systemd reports; a group that exists.
-# Task 0534: no script changes the groups of the system (docs/INSTALL.md, "The group netdev").
-#   sh packaging/deb/maintainer.test.sh [directory with preinst, postinst and postrm]   (default: this one)
+# Task 0534: each run compares the calls that change a user or a group; the unit does not name netdev.
+#   sh packaging/deb/maintainer.test.sh [directory with preinst, postinst and postrm] [unit]
+#   (default: this directory and deploy/linkwatch.service)
 # Runs as any user, on Linux or macOS: system commands are stubs, files live under a temporary
 # root (LINKWATCH_TEST_ROOT). The mode 0640 and the group are the binary's work (its own tests).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 dir=${1:-$here}
+unit=${2:-$here/../../deploy/linkwatch.service}
+. "$here/../user-tools.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail=0
 bad() { echo "maintainer.test: FAIL: $*"; fail=1; }
 
 mkdir -p "$work/bin" "$work/root/etc/linkwatch" "$work/root/usr/bin"
-for c in getent adduser useradd deluser userdel chgrp sysctl systemctl; do
+for c in getent chgrp sysctl systemctl; do
   printf '#!/bin/sh\nexit 0\n' > "$work/bin/$c"
   chmod +x "$work/bin/$c"
 done
 # chown is a stub that logs its arguments (the test runs as any user); the mode is real.
 printf '#!/bin/sh\necho "$*" >> "%s/chown.log"\nexit 0\n' "$work" > "$work/bin/chown"
 chmod +x "$work/bin/chown"
-# Each tool that changes a group logs its name and arguments; the end of this test wants no call. The
-# stub getent says that every group exists. The real PATH is behind the stubs, and the test may run
-# as root.
-for c in usermod groupadd addgroup groupmod gpasswd; do
-  printf '#!/bin/sh\necho "%s $*" >> "%s/group.log"\n' "$c" "$work" > "$work/bin/$c"
-  chmod +x "$work/bin/$c"
-done
+# The stub getent says that the user and each group exist, so a script has no reason for such a call.
+user_tools "$work/bin" "$work/users.log"
+want_users=
 file=$work/root/etc/linkwatch/web-credentials.toml
 : > "$work/root/etc/linkwatch/linkwatch.toml"
 # The binary: `web token --new --yes --quiet` writes a new random secret. It also prints the
@@ -49,9 +48,13 @@ echo "Token: $s" >&2
 BIN
   chmod +x "$work/root/usr/bin/linkwatch"
 }
-run() { # script arg1 arg2: runs it, output in $work/out; fails the test on a non-zero exit
+# script arg1 arg2: runs it, output in $work/out; fails the test on a non-zero exit, and on each call
+# that changes a user or a group and is not in $want_users.
+run() {
+  : > "$work/users.log"
   PATH="$work/bin:$PATH" LINKWATCH_TEST_ROOT="$work/root" sh "$dir/$1" "$2" "$3" > "$work/out" 2>&1 || bad "$1 $2 '$3' exited $?"
   if grep -q SECRETVALUE "$work/out"; then bad "$1 $2 '$3' printed the secret"; fi
+  [ "$(cat "$work/users.log")" = "$want_users" ] || bad "$1 $2 '$3': user and group calls: '$(cat "$work/users.log")', want '$want_users'"
 }
 secret() { sed -n 's/^secret = "\(.*\)"$/\1/p' "$file" 2>/dev/null || true; }
 
@@ -123,18 +126,25 @@ rm -f "$work/root/etc/linkwatch/linkwatch.toml"
 run postrm purge ""
 [ ! -e "$file" ] && [ ! -e "$work/root/etc/linkwatch/.web-credentials.toml.new" ] || bad "postrm purge left the token file"
 
-# The user (task 0597). No adduser, no user: useradd gets --user-group only without the group.
-printf '#!/bin/sh\nexit 1\n' > "$work/bin/adduser"
-printf '#!/bin/sh\necho "$*" > "%s/useradd.log"\n' "$work" > "$work/bin/useradd"
-for group in absent exists; do
-  code=2; want=--user-group
-  [ "$group" = absent ] || { code=0; want="--gid linkwatch"; }
-  printf '#!/bin/sh\n[ "$1" = group ] && exit %s\nexit 2\n' "$code" > "$work/bin/getent"
+# The user (task 0597). No user: adduser makes it, or useradd when adduser fails (Fedora has none).
+# useradd gets --user-group only without the group. Rows: adduser | group linkwatch | want of useradd
+while IFS='|' read -r tool group want; do
+  rm -f "$work/users.log.no-adduser"; [ "$tool" = works ] || : > "$work/users.log.no-adduser"
+  # Each other group exists, also netdev.
+  code=2; [ "$group" = absent ] || code=0
+  printf '#!/bin/sh\ncase "$1 $2" in "group linkwatch") exit %s ;; group*) exit 0 ;; esac\nexit 2\n' "$code" > "$work/bin/getent"
+  want_users="adduser --system --group --no-create-home --home /var/lib/linkwatch --quiet linkwatch"
+  [ -z "$want" ] || want_users="$want_users
+useradd --system $want --no-create-home --home-dir /var/lib/linkwatch --shell /usr/sbin/nologin linkwatch"
   run postinst configure ""
-  grep -q -- "^--system $want --no-create-home" "$work/useradd.log" \
-    || bad "group $group: useradd got '$(cat "$work/useradd.log")', want $want"
-done
-for c in getent adduser useradd; do printf '#!/bin/sh\nexit 0\n' > "$work/bin/$c"; done
+done <<'TABLE'
+works|absent|
+fails|absent|--user-group
+fails|exists|--gid linkwatch
+TABLE
+want_users=
+rm -f "$work/users.log.no-adduser"
+printf '#!/bin/sh\nexit 0\n' > "$work/bin/getent"
 
 # Next steps (task 0526) on a host with systemd. The stub service: `active` exists = it runs;
 # try-restart keeps that state, or with `restart-fails` ends it and fails.
@@ -264,9 +274,8 @@ run postrm purge ""
 grep -q "90-linkwatch.conf is removed; its values stay active until reboot" "$work/out" \
   || bad "postrm purge does not say that the sysctl file is removed and the values stay until reboot"
 
-# Owner decision 2026-12-22 (task 0534): a member of netdev can become root on some systems, so only
-# the admin adds the user.
-[ ! -e "$work/group.log" ] || bad "a script changed a group: $(cat "$work/group.log")"
+[ -s "$unit" ] || bad "no unit $unit"
+[ -z "$(unit_netdev "$unit")" ] || bad "the unit names the group netdev: $(unit_netdev "$unit")"
 
 [ "$fail" = 0 ] && echo "maintainer.test: OK"
 exit "$fail"

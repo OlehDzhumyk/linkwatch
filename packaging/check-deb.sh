@@ -66,7 +66,7 @@ if grep -q 'web-credentials' "$work/list" "$work/control/conffiles"; then
   bad "the web token file is in the package or a conffile"
 fi
 grep -q 'web token --new --yes --quiet' "$work/control/postinst" || bad "postinst does not make the token file with the binary"
-sh "$root/packaging/deb/maintainer.test.sh" "$work/control" || bad "maintainer script table test (packaging/deb/maintainer.test.sh)"
+sh "$root/packaging/deb/maintainer.test.sh" "$work/control" "$work/root/usr/lib/systemd/system/linkwatch.service" || bad "maintainer script table test (packaging/deb/maintainer.test.sh)"
 # deploy/install.sh (no package) makes the same user: its table test runs here.
 sh "$root/packaging/install-script.test.sh" || bad "table test of deploy/install.sh (packaging/install-script.test.sh)"
 
