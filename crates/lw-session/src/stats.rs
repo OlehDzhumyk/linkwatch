@@ -184,11 +184,13 @@ pub fn stats(all: &Summaries, period: Period, end: NaiveDate) -> Stats {
 }
 
 /// The change of `period` against the one before. A day in progress, or one that waits for its
-/// summary, has no numbers: it is left out of the period, and the previous period gets the same
-/// length, so the change does not look better by the missing day (task 0522 r3). `None` when either
-/// side is too little measured.
+/// summary, has no numbers: the period ends the day before it, and the previous period gets the
+/// same length, so the change does not look better by the missing day (tasks 0522 r3, 0599). `None`
+/// when either side is too little measured.
 fn period_change(all: &Summaries, period: Period, from: NaiveDate, to: NaiveDate) -> Option<StatsChange> {
-    let to = to.iter_days().rev().take_while(|d| *d >= from).find(|d| !all.is_pending(*d))?;
+    let pending = [all.waiting, all.in_progress.filter(|d| *d == to)].into_iter().flatten();
+    let first = pending.filter(|d| (from..=to).contains(d) && all.is_pending(*d)).min();
+    let to = first.map_or(Some(to), |d| d.pred_opt().filter(|d| *d >= from))?;
     let (pf, pt) = previous(period, from, to)?;
     let (now, before) = (Part::of(all, from, to), Part::of(all, pf, pt));
     let enough = before.coverage() >= STATS_MIN_COVERAGE && now.coverage() >= STATS_MIN_COVERAGE;

@@ -408,10 +408,15 @@ fn the_day_in_progress_does_not_bias_the_change_against_the_previous_period() {
 #[test]
 fn a_day_that_waits_for_its_summary_does_not_bias_the_change() {
     let days: Vec<_> = (1..=20).map(|n| d(2026, 3, n)).collect();
-    let all = Summaries { waiting: Some(d(2026, 3, 21)), ..running(&days, Some(d(2026, 3, 22))) };
-    for end in [d(2026, 3, 21), d(2026, 3, 22)] {
-        let c = stats(&all, Period::Week, end).change.expect("both periods are measured");
-        assert_eq!(c.outages_before, c.outages_now, "{end}: {c:?}");
+    let waits = |today| Summaries { waiting: Some(d(2026, 3, 21)), ..running(&days, today) };
+    let all = waits(Some(d(2026, 3, 22)));
+    // Review r1 f6: the service stopped before midnight, so today has no lines and is not in progress.
+    let stopped = waits(None);
+    for (name, all, end) in
+        [("yesterday", &all, d(2026, 3, 21)), ("today", &all, d(2026, 3, 22)), ("today with no lines", &stopped, d(2026, 3, 22))]
+    {
+        let c = stats(all, Period::Week, end).change.expect("both periods are measured");
+        assert_eq!(c.outages_before, c.outages_now, "{name}: {c:?}");
     }
     assert_eq!(stats(&all, Period::Day, d(2026, 3, 21)).change, None, "a day with no numbers has no change");
 }
