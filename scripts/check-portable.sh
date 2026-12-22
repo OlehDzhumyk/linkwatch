@@ -2,7 +2,8 @@
 # The workspace, tests included, type-checks for one more platform (docs/design/platform-seam.md
 # section 6; tasks 0585, 0591): no Linux-only call comes back into portable code. Nothing links or
 # runs, so a Linux host or a Mac can do it for each target.
-# Not covered: `lw-tls` and the code behind the features `cve` and `alerts`, which need it.
+# Left out: `lw-tls` and the code behind the features `cve` and `alerts`, which need it. The job
+# "native" of .github/workflows/ci.yml checks them on macOS and Windows runners (task 0612).
 #   sh scripts/check-portable.sh aarch64-apple-darwin
 #   sh scripts/check-portable.sh x86_64-pc-windows-msvc
 # Fails when the target is not installed (`rustup target add TARGET`). Used by the job "portable" of
