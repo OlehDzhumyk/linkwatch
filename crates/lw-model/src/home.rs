@@ -6,6 +6,13 @@ use crate::IfaceRole;
 use std::fmt;
 use std::net::Ipv4Addr;
 
+/// Most Wi-Fi names of one home. Reason: one router has a name for each band and one for a mesh.
+pub const MAX_HOME_SSIDS: usize = 4;
+
+/// Most declined networks. Reason: a laptop meets few networks that its owner is asked about; the list
+/// must not grow without end.
+pub const MAX_DECLINED: usize = 16;
+
 /// The record of the home network, as `web-home.toml` holds it (`lw_config::home`).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct HomeRecord {
@@ -37,10 +44,22 @@ impl HomeRecord {
         Self { enabled: false, everyone_for: None, ..self.clone() }
     }
 
-    /// "Yes, my new router": another MAC, the same networks, "everyone" off.
+    /// Without the choice "everyone": "Revoke all" ends it (§6).
     #[must_use]
-    pub fn with_new_router(&self, gateway_mac: String, confirmed: String) -> Self {
-        Self { gateway_mac: Some(gateway_mac), confirmed: Some(confirmed), everyone_for: None, ..self.clone() }
+    pub fn without_everyone(&self) -> Self {
+        Self { everyone_for: None, ..self.clone() }
+    }
+
+    /// With one more declined network; the oldest one goes when the list is full. A network that is in
+    /// the list already changes nothing.
+    #[must_use]
+    pub fn with_declined(&self, hash: String) -> Self {
+        let mut r = self.clone();
+        if !r.declined.contains(&hash) {
+            r.declined.push(hash);
+            r.declined.drain(..r.declined.len().saturating_sub(MAX_DECLINED));
+        }
+        r
     }
 
     /// Whether the choice "everyone" is on for the owner token with the fingerprint `owner`. None:
@@ -95,6 +114,9 @@ pub struct HomePath {
     /// The gateway of the route. It differs from `gateway_ip` only with a configured gateway.
     pub route_gateway_ip: Option<Ipv4Addr>,
     pub gateway_mac: Option<String>,
+    /// The neighbour entry of the gateway is a permanent one, so `gateway_mac` is None: such an entry is
+    /// the same on each network and proves no router (task 0571).
+    pub gateway_permanent: bool,
     pub ssid: Option<String>,
     /// The access point that the path is joined to.
     pub bssid: Option<String>,
@@ -158,21 +180,31 @@ mod tests {
     }
 
     #[test]
-    fn on_off_and_a_new_router_end_everyone_and_keep_the_declined_networks() {
+    fn each_end_of_everyone_keeps_the_declined_networks() {
         let r = on_for_everyone();
         let mac = "02:00:00:00:00:02".to_string();
-        let day = "2026-12-23".to_string();
-        let on = r.turned_on(mac.clone(), vec!["OtherNet".into()], day.clone());
-        let new_router = r.with_new_router(mac.clone(), day.clone());
+        let on = r.turned_on(mac.clone(), vec!["OtherNet".into()], "2026-12-23".into());
         for (case, got, enabled, ssid, mac) in [
             ("on", on, true, "OtherNet", mac.as_str()),
-            ("new router", new_router, true, "TestNet", mac.as_str()),
+            ("revoke all", r.without_everyone(), true, "TestNet", MAC),
             ("off", r.turned_off(), false, "TestNet", MAC),
         ] {
             assert_eq!(got.everyone_for, None, "{case}");
             assert_eq!((got.enabled, got.ssids[0].as_str(), got.gateway_mac.as_deref()), (enabled, ssid, Some(mac)), "{case}");
             assert_eq!(got.declined, r.declined, "{case}");
         }
+    }
+
+    #[test]
+    fn a_full_list_of_declined_networks_loses_the_oldest() {
+        let mut r = on_for_everyone();
+        for n in 0..MAX_DECLINED {
+            r = r.with_declined(format!("{n}"));
+        }
+        assert_eq!((r.declined.len(), r.declined[0].as_str()), (MAX_DECLINED, "0"), "the first one, `d`, is gone");
+        let again = r.with_declined("0".into());
+        assert!(again == r, "a network that is in the list already");
+        assert!(again.enabled && again.everyone_for == r.everyone_for, "a decline changes nothing else");
     }
 
     #[test]
@@ -185,6 +217,7 @@ mod tests {
             gateway_ip: Some(Ipv4Addr::new(192, 0, 2, 1)),
             route_gateway_ip: Some(Ipv4Addr::new(192, 0, 2, 1)),
             gateway_mac: Some(MAC.into()),
+            gateway_permanent: false,
             ssid: Some("TestNet".into()),
             bssid: Some("02:00:00:00:00:0b".into()),
             password: WifiPassword::Yes,

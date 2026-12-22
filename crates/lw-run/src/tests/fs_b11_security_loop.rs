@@ -326,6 +326,7 @@ async fn one_pass_writes_the_facts_of_home_mode() {
         gateway_ip: Some(f.gw),
         route_gateway_ip: Some(f.gw),
         gateway_mac: Some(f.mac.into()),
+        gateway_permanent: false,
         ssid: f.joined.map(|(ssid, _)| ssid.into()),
         bssid: f.joined.map(|(_, ap)| ap.into()),
         password: WifiPassword::NotKnown,
@@ -356,6 +357,6 @@ async fn one_pass_writes_the_facts_of_home_mode() {
     PATHS.set(vec![Fake { permanent: true, ..ROUTER_A }, WIFI]);
     security_loop(ctx.clone()).await.unwrap();
     let third = ctx.live.read(|s| s.home.clone());
-    assert!(third.paths[0] == HomePath { gateway_mac: None, ..cable }, "only the MAC is not known");
+    assert!(third.paths[0] == HomePath { gateway_mac: None, gateway_permanent: true, ..cable }, "only the MAC is not known");
     assert!(third.paths[1].gateway_mac.is_some(), "the other path keeps its MAC");
 }

@@ -3,7 +3,7 @@
 //! from it. A file that the reader does not know as a whole is bad, and a bad file means "off".
 
 use crate::service_file::{self, FileText, date_ok, lower_hex};
-use lw_model::{HomeRecord, mac_octets};
+use lw_model::{HomeRecord, MAX_DECLINED, MAX_HOME_SSIDS, mac_octets};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -16,16 +16,9 @@ const VERSION: i64 = 1;
 /// Largest file the reader reads: 4 SSIDs and 16 hashes are under 3 KiB.
 const MAX_FILE_BYTES: u64 = 16 * 1024;
 
-/// Most SSIDs of one home. Reason: one router has a name for each band and one for a mesh.
-pub const MAX_SSIDS: usize = 4;
-
 /// Longest SSID in bytes. Reason: 32 octets in the air; an octet that is not UTF-8 is read as a
 /// replacement character of 3 bytes.
 const MAX_SSID_BYTES: usize = 96;
-
-/// Most declined networks. Reason: a laptop meets few networks that its owner is asked about; the list
-/// must not grow without end.
-pub const MAX_DECLINED: usize = 16;
 
 /// Length of `everyone_for`: the owner fingerprint of the key file.
 const OWNER_HEX_LEN: usize = crate::guests::OWNER_HEX_LEN;
@@ -96,8 +89,8 @@ pub fn validate(r: &HomeRecord) -> Result<(), String> {
     if r.gateway_mac.as_deref().is_some_and(|m| mac_octets(m).is_none()) {
         return Err("gateway_mac must be the MAC address of a router".into());
     }
-    if r.ssids.len() > MAX_SSIDS {
-        return Err(format!("at most {MAX_SSIDS} ssids; the file has {}", r.ssids.len()));
+    if r.ssids.len() > MAX_HOME_SSIDS {
+        return Err(format!("at most {MAX_HOME_SSIDS} ssids; the file has {}", r.ssids.len()));
     }
     if r.ssids.iter().any(|s| !(1..=MAX_SSID_BYTES).contains(&s.len())) {
         return Err(format!("each of ssids must have 1 to {MAX_SSID_BYTES} bytes"));

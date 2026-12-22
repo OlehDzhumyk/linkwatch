@@ -5,16 +5,21 @@
 //!
 //! The first two only renew a sign-in that exists. E1-E5 give access, so each unknown fact is "no".
 
+mod setup;
 mod subnet;
 
 use crate::limits::HOME_READ_MAX_AGE_NS;
 use crate::model::{HomeFacts, HomePath, HomeRecord, IfaceRole, ScanReport, WifiPassword, mac_octets};
+use serde::Serialize;
+pub use setup::{Blocker, Change, Offer, SetUp};
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
 use subnet::Subnet;
 
 /// The state of a path or of a request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub enum HomeState {
     /// Home mode is off.
     Off,
@@ -89,10 +94,17 @@ impl<'a> HomeView<'a> {
 
     /// The last scan shows the joined access point without a safe password. No entry: not known.
     fn known_without_password(&self, path: &HomePath) -> bool {
-        let Some(joined) = path.bssid.as_deref().and_then(mac_octets) else { return false };
+        self.joined_password(path) == Some(false)
+    }
+
+    /// Whether the joined access point asks for a password, from the last scan. None: the scan does not
+    /// have it, or has no security for it.
+    fn joined_password(&self, path: &HomePath) -> Option<bool> {
+        let joined = path.bssid.as_deref().and_then(mac_octets)?;
         let entries = self.scans.get(&path.iface).map_or(&[][..], |r| &r.bss);
-        let weak = |label: &str| matches!(label, "Open" | "OWE" | "WEP");
-        entries.iter().any(|b| mac_octets(&b.bssid) == Some(joined) && b.security.as_deref().is_some_and(weak))
+        let of_joined = entries.iter().filter(|b| mac_octets(&b.bssid) == Some(joined));
+        let labels = of_joined.filter_map(|b| b.security.as_deref());
+        labels.map(|label| !matches!(label, "Open" | "OWE" | "WEP")).reduce(|a, b| a && b)
     }
 
     /// The state of one request: the four request rules.

@@ -1,8 +1,8 @@
 //! The record of the home network (docs/design/home-mode.md §6): a file is read as a whole or not at
 //! all, and no error text holds a value from it.
 
-use super::home::{self, HomeRead, MAX_DECLINED, MAX_SSIDS};
-use lw_model::HomeRecord;
+use super::home::{self, HomeRead};
+use lw_model::{HomeRecord, MAX_DECLINED, MAX_HOME_SSIDS};
 
 /// A file as the first version of the record writes it. A later reader must still take it.
 const V1: &str = include_str!("../../../testdata/compat/web-home-v1.toml");
@@ -101,9 +101,9 @@ fn a_refused_write_keeps_the_last_good_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = home::path(dir.path());
     home::write(&path, &record()).unwrap();
-    let full = HomeRecord { ssids: vec!["TestNet".into(); MAX_SSIDS], declined: vec!["d".repeat(64); MAX_DECLINED], ..record() };
+    let full = HomeRecord { ssids: vec!["TestNet".into(); MAX_HOME_SSIDS], declined: vec!["d".repeat(64); MAX_DECLINED], ..record() };
     let bad = [
-        HomeRecord { ssids: vec!["TestNet".into(); MAX_SSIDS + 1], ..record() },
+        HomeRecord { ssids: vec!["TestNet".into(); MAX_HOME_SSIDS + 1], ..record() },
         HomeRecord { declined: vec!["d".repeat(64); MAX_DECLINED + 1], ..record() },
         HomeRecord { gateway_mac: None, ..record() },
     ];
@@ -123,7 +123,7 @@ fn a_crash_before_the_rename_keeps_the_old_record() {
     let dir = tempfile::tempdir().unwrap();
     let path = home::path(dir.path());
     home::write(&path, &record()).unwrap();
-    let new = record().with_new_router("00:00:5e:00:53:02".into(), "2026-12-23".into());
+    let new = record().turned_on("00:00:5e:00:53:02".into(), vec!["TestNet".into()], "2026-12-23".into());
     std::fs::write(dir.path().join(".web-home.toml.new"), "version = 1\nenabled = tr").unwrap();
     assert!(home::read(&path) == HomeRead::Good(record()));
     home::write(&path, &new).unwrap();
