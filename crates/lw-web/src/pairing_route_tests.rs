@@ -378,8 +378,8 @@ async fn the_allow_page_escapes_the_user_agent() {
 async fn the_page_shows_a_qr_for_a_lan_address_only() {
     let addr = start(Some(TOK), None).await;
     let rows = [
-        ("en", "<details><summary>Show the QR code</summary>", "measuring computer and type this code there:"),
-        ("uk", "<details><summary>Показати QR-код</summary>", "вимірювальному комп'ютері та введіть там цей код:"),
+        ("en", "<details><summary>Show the QR code</summary>", "choose Access, then type this code:"),
+        ("uk", "<details><summary>Показати QR-код</summary>", "виберіть «Доступ» і введіть цей код:"),
     ];
     for (lang, button, how) in rows {
         let lang = format!("Accept-Language: {lang}");

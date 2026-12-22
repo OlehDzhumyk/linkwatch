@@ -941,6 +941,9 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 .acc-who { min-width: 0; overflow-wrap: anywhere; }
 .acc-who strong, .acc-who .muted { display: block; }
 .acc-menu { min-height: 40px; padding: var(--s2) 0; font-weight: 600; }
+@media (min-width: 600px) {
+  .acc-list li > :last-child:not(:first-child) { grid-column: 3; }
+}
 @media (max-width: 599px) {
   .acc-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .acc-list li > button { grid-column: 1 / -1; justify-self: start; }
