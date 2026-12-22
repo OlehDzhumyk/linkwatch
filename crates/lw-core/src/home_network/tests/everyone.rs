@@ -29,6 +29,10 @@ fn each_condition_alone_says_no() {
         ("E4 the peer is the router of the Wi-Fi in the subnet", |h| h.path("wlo1").gateway_ip = Some(ip4(DEVICE))),
         ("E4 the peer is the router of the route, another one is configured", |h| h.path("eth0").route_gateway_ip = Some(ip4(DEVICE))),
         ("E5 Wi-Fi in the subnet: SSID not known", |h| h.path("wlo1").ssid = None),
+        ("E5 a path that is not home, its address is not in the own-address list", |h| {
+            h.own().retain(|a| a.iface != "wlo1");
+            h.path("wlo1").ssid = Some("OtherNet".into());
+        }),
         ("E5 an interface that is not measured", |h| h.add_addr("usb0", "192.0.2.77", 24)),
         ("E5 a VPN address inside the subnet", |h| h.add_addr("wg0", "192.0.2.200", 32)),
         ("E5 an interface with a larger subnet around it", |h| h.add_addr("br0", "192.0.2.77", 16)),
