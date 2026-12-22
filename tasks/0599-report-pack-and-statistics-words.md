@@ -38,6 +38,9 @@ Statistics
 - [ ] Owned files: `crates/lw-core/src/analyze/**`, `crates/lw-core/src/compare/**`, `crates/lw-core/src/verdict/dbm.rs`, `crates/lw-support-report/src/**`, `crates/lw-security/src/**`, `crates/lw-session/src/stats.rs`, `crates/lw-session/src/stats/**`, `crates/lw-web/src/api/site.rs`, `crates/lw-web/src/api/sessions.rs`, `src/web/ui/src/locale_en.ts`, `src/web/ui/src/locale_uk.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `testdata/golden/**`, `CHANGELOG.md`, `tasks/0599-*.md`
 
 Not owned: `crates/lw-core/src/analyze/ingest.rs`, and `facts.rs` and `i18n.rs` of `lw-support-report` (task 0548).
+- [ ] The headlines `upstream` and `line` do not say "All paths reached the router" when the router layer of a path was not measured (`gateway_silent`): another text, the same verdict (`crates/lw-core/src/verdict/mod.rs`) (0295 r1 F4).
+- [ ] The daily summary uses the tie rule of `availability::lowest_path` (Wi-Fi wins): `crates/lw-run/src/summary.rs:75` stores no role, so it needs the role (0295 r1).
+- [ ] `crates/lw-run/src/host_push/locale.rs` reads the catalogue with `lw_core::locale`, not with its own parser (0295 report; the same box is in task 0529: tick both).
 
 ## How to check
 
