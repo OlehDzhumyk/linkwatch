@@ -29,6 +29,8 @@ pub(crate) struct PairTexts {
     approve_cmd: &'static str,
     first_device: &'static str,
     waiting: &'static str,
+    pub(crate) rejected: &'static str,
+    pub(crate) blocked: &'static str,
     pub(crate) expired: &'static str,
     pub(crate) gone: &'static str,
     new_code: &'static str,
@@ -64,6 +66,9 @@ const EN: PairTexts = PairTexts {
     approve_cmd: "Or run on the device:",
     first_device: "First device:",
     waiting: "Waiting for approval… The code works for {min} more minutes.",
+    rejected: "The owner refused this browser.",
+    blocked: "The owner refused a sign-in from this address. It gets a new code in 10 minutes at the latest. \
+              You can sign in with the token now.",
     expired: "The code expired.",
     gone: "The device restarted or the code was used.",
     new_code: "Get a new code",
@@ -99,6 +104,9 @@ const UK: PairTexts = PairTexts {
     approve_cmd: "Або виконайте на пристрої:",
     first_device: "Перший пристрій:",
     waiting: "Чекаємо на підтвердження… Код діє ще {min} хв.",
+    rejected: "Власник відхилив запит цього браузера.",
+    blocked: "Власник відхилив запит із цієї адреси. Новий код з'явиться не пізніше ніж за 10 хвилин. \
+              Увійти з токеном можна вже зараз.",
     expired: "Код більше не діє.",
     gone: "Пристрій перезапустився, або код уже використано.",
     new_code: "Отримати новий код",
@@ -163,7 +171,7 @@ pub(crate) fn code_block(t: &PairTexts, code: &Code, host: &str, left_s: u64) ->
         .and_then(|u| qr_svg(&u))
         .map_or(String::new(), |svg| format!(r#"<div class="qr">{svg}</div><p>{}</p>"#, t.approve_scan));
     format!(
-        r#"<section id="pair" data-poll-ms="{poll_ms}" data-waiting="{waiting}" data-expired="{expired}" data-gone="{gone}">
+        r#"<section id="pair" data-poll-ms="{poll_ms}" data-waiting="{waiting}" data-rejected="{rejected}" data-expired="{expired}" data-gone="{gone}">
 <h2>{title}</h2>
 <p class="code" id="pair-code">{shown}</p>
 {qr}
@@ -176,6 +184,7 @@ pub(crate) fn code_block(t: &PairTexts, code: &Code, host: &str, left_s: u64) ->
 <script src="/signin.js"></script>"#,
         poll_ms = crate::limits::PAIR_POLL_S * 1000,
         waiting = escape(t.waiting),
+        rejected = escape(t.rejected),
         expired = escape(t.expired),
         gone = escape(t.gone),
         title = t.approve_title,
@@ -191,9 +200,10 @@ fn waiting_text(t: &PairTexts, left_s: u64) -> String {
     t.waiting.replace("{min}", &left_s.div_ceil(60).to_string())
 }
 
-/// The line under the code when the waiting browser is not let in yet, with the link to a new code.
-pub(crate) fn state_alert(t: &PairTexts, text: &str) -> String {
-    format!(r#"<p class="alert" role="alert">{text} <a href="/signin?lang={}">{}</a></p>"#, t.code, t.new_code)
+/// The line above the code when the waiting browser is not let in; `new_code`: with the link to a new code.
+pub(crate) fn state_alert(t: &PairTexts, text: &str, new_code: bool) -> String {
+    let link = if new_code { format!(r#" <a href="/signin?lang={}">{}</a>"#, t.code, t.new_code) } else { String::new() };
+    format!(r#"<p class="alert" role="alert">{text}{link}</p>"#)
 }
 
 /// A small page of the pairing flow with its own CSP.
@@ -252,7 +262,7 @@ pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration, host: bool) ->
         q = t.allow_q,
         code = e.code.shown(),
         ua = escape(&e.ua),
-        ip = e.ip,
+        ip = e.from.ip,
         age = e.age(now).as_secs(),
         warn = t.allow_warn,
         lang = t.code,

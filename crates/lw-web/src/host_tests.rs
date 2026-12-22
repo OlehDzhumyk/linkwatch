@@ -226,6 +226,8 @@ async fn a_request_with_a_cookie_needs_the_origin_of_this_host() {
         ("POST", "/api/start-check"),
         ("POST", "/api/credentials/revoke"),
         ("POST", "/api/pair/approve"),
+        ("POST", "/api/pair/match"),
+        ("POST", "/api/pair/reject"),
         ("POST", "/pair"),
         ("POST", "/signin"),
         ("DELETE", "/api/later"),

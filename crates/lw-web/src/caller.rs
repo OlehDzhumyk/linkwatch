@@ -23,6 +23,8 @@
 //! | POST that controls | yes | yes | 403 | 401 |
 //! | approve a browser with full access | yes | 403 | 403 | 401 |
 //! | approve a browser for view only | yes | yes, old cookie 403 | 403 | 401 |
+//! | list the waiting browsers | Bearer: with codes; `host` key: with ids, no code | with ids, no code | 403 | 401 |
+//! | match a typed code, reject a waiting browser (task 0568) | yes | yes, also an old cookie | 403 | 401 |
 //! | list the keys | yes | yes | 403 | 401 |
 //! | revoke a view key | yes | yes | 403 | 401 |
 //! | revoke its own key | yes | yes | 403 | 401 |
@@ -85,7 +87,8 @@ impl Caller {
         self.by == Some(By::OldCookie)
     }
 
-    /// A command that root ran on the host: the owner token as Bearer from a host peer.
+    /// A command that root ran on the host: the owner token as Bearer from a host peer. The only
+    /// caller that gets pairing codes in an answer.
     pub(crate) fn host_command(&self) -> bool {
         self.host && self.by == Some(By::Bearer)
     }

@@ -181,33 +181,55 @@ async fn a_phone_with_an_old_cookie_that_opens_pair_first_owns_its_approval() {
     }
 }
 
-/// An approver that is revoked before the claim gives nothing: a `host` key too, else a copy of it
-/// could leave a new `full` key behind. Only a `full` key is named in the view key that it approved.
+/// An approver that is no longer signed in at the claim gives nothing: a `host` key too, else a copy
+/// of it could leave a new `full` key behind. Task 0568: a new sign-in link takes the place of a
+/// `host` key in two ways, in its own browser and as the 5th one. Only a `full` key is named in the
+/// view key that it approved.
 #[tokio::test]
-async fn a_revoked_approver_takes_its_open_approval_with_it() {
+async fn an_approver_that_is_gone_takes_its_open_approval_with_it() {
     // (approver, its secret, its address, what it approves, the approver in the new key)
     let rows =
         [("laptop", LAPTOP, FAR, "view", Some("laptop")), ("desk", DESK, AT_HOST, "view", None), ("desk", DESK, AT_HOST, "full", None)];
     for (name, secret, peer, kind, approved_by) in rows {
-        for revoked in [true, false] {
-            let case = format!("{name} approves {kind}, revoked {revoked}");
+        for ends in ["stays", "revoked", "replaced", "pushed out"] {
+            let by_link = matches!(ends, "replaced" | "pushed out");
+            if by_link && name != "desk" {
+                continue; // A link gives a `host` key and touches no other kind.
+            }
+            let case = format!("{name} approves {kind}, then: {ends}");
             let dir = tempfile::tempdir().unwrap();
-            write_list(dir.path(), &list(vec![key("laptop", KeyKind::Full, LAPTOP), key("desk", KeyKind::Host, DESK)]));
+            let mut keys = vec![key("laptop", KeyKind::Full, LAPTOP), key("desk", KeyKind::Host, DESK)];
+            if ends == "pushed out" {
+                keys[1].created = "2026-12-01T10:00:00Z".into(); // The oldest use of the 4.
+                keys.extend(["b", "c", "d"].map(|n| key(n, KeyKind::Host, n)));
+            }
+            let before = keys.len();
+            write_list(dir.path(), &list(keys));
             let st = state_in(dir.path(), Live::new());
             let (code, wait) = waiting(&st).await;
             let got = ask(&st, peer, ("POST", "/pair"), &[&with(secret)], &format!("code={code}&kind={kind}")).await;
             assert_eq!(got.code, 200, "{case}: {}", got.body);
-            if revoked {
+            if ends == "revoked" {
                 let body = format!(r#"{{"name":"{name}"}}"#);
                 assert_eq!(ask(&st, AT_HOST, ("POST", "/api/credentials/revoke"), &[AUTH], &body).await.code, 200);
             }
+            if by_link {
+                let link = ask(&st, AT_HOST, ("POST", "/api/host/link"), &[AUTH], "{}").await;
+                let path = format!("/open?code={}", super::test_util::json(&link.body)["code"].as_str().unwrap());
+                let cookie = if ends == "replaced" { with(DESK) } else { "X-None: 1".into() };
+                assert_eq!(ask(&st, AT_HOST, ("GET", &path), &[&cookie], "").await.code, 303, "{case}");
+            }
+            let (lines, _g) = super::pairing_routes::log_tests::capture();
             let got = ask(&st, FAR, ("GET", "/signin/pair/done"), &[&wait], "").await;
             let keys = keys_in(dir.path()).entries;
-            assert_eq!((got.code, got.cookie.is_some()), if revoked { (200, false) } else { (303, true) }, "{case}");
-            assert_eq!(keys.len(), if revoked { 1 } else { 3 }, "{case}");
-            if !revoked {
+            let stays = ends == "stays";
+            assert_eq!((got.code, got.cookie.is_some()), if stays { (303, true) } else { (200, false) }, "{case}");
+            assert_eq!(keys.len(), before + usize::from(stays) - usize::from(ends == "revoked"), "{case}");
+            if stays {
                 assert_eq!(keys[2].approved_by.as_deref(), approved_by, "{case}");
             }
+            let why = lines.visible().iter().any(|t| t.contains("the device that approved this browser is no longer signed in"));
+            assert_eq!(why, !stays, "{case}: {:?}", lines.visible());
         }
     }
 }

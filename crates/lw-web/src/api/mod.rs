@@ -54,7 +54,7 @@ use credentials::{credentials_list, credentials_revoke};
 use limits::limits;
 use live::{events, minutes, scan, speed, status};
 use live_stream::live_sse;
-use pair::{pair_approve, pair_list};
+use pair::{pair_approve, pair_list, pair_match, pair_reject};
 use report::{report, report_export};
 use router::{advice_get, cve_routes, router_audit_routes};
 use serde::{Deserialize, Serialize};
@@ -105,6 +105,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/advice", get(advice_get))
         .route("/api/pair", get(pair_list))
         .route("/api/pair/approve", post(pair_approve).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
+        .route("/api/pair/match", post(pair_match).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
+        .route("/api/pair/reject", post(pair_reject).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/credentials", get(credentials_list))
         .route("/api/credentials/revoke", post(credentials_revoke).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/host/link", post(host::host_link).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))

@@ -405,6 +405,8 @@ fn asset(content_type: &'static str, body: &'static str) -> Response {
 }
 
 #[cfg(test)]
+mod access_page_tests; // task 0568
+#[cfg(test)]
 mod demo;
 #[cfg(test)]
 mod evidence_tests; // task 0427 part b

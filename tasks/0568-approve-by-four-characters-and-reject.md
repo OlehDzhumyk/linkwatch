@@ -1,11 +1,11 @@
 ---
 id: 0568
 title: Approve by the first 4 characters; reject a device (service)
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0567
-branch:
+branch: t3/task-0568
 ---
 
 ## Why

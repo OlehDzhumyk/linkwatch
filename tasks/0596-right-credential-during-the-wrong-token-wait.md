@@ -1,11 +1,11 @@
 ---
 id: 0596
 title: A right credential passes during the wrong-token wait
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0567
-branch:
+branch: t3/task-0568
 ---
 
 ## Why

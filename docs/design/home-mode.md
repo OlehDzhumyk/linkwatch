@@ -2,7 +2,7 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 4 of §9 (0565, 0566, 0575, 0567). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 5 of §9 (0565, 0566, 0575, 0567, 0568). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -96,6 +96,8 @@ approved_by = "laptop"           # only when a `full` key approved it
 - A downgrade finds version 2 and calls the file bad. No old version can read `full` as `view` or the reverse.
 - A new owner token still ends every key (ADR 0017 `owner` rule), `host` too.
 - An approval by a key counts only while that key, `host` or `full`, is in the list at the claim (task 0567).
+  A revoke takes a key out, and so does a new `web open`: in the same browser it replaces the key, and a 5th
+  `host` key pushes out the one with the oldest use. The refusal says "is no longer signed in" for each (task 0568).
 - Revoke of a `full` key also removes the entries with its name in `approved_by`. Entries that the
   host approved have no `approved_by` and stay. An approval with Bearer from another address has none too:
   its sender holds the owner token, and `web token --new` is the answer to that.
@@ -158,15 +160,19 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
 
 **Access page** (`#access`; button in the menu; hidden for `view`)
 
-1. The service gives waiting devices without codes: random id, label, address, network name of the path, age.
+1. The service gives waiting devices without codes: `id` (random), `label`, `ip`, `path` (`iface`, `network`:
+   the Wi-Fi name or null; `path` is null when the request came through no measured path) and `age_s`.
 2. The person types 4 characters. `POST /api/pair/match {code}` gives the one matching device or 404.
    The page shows it, and only then enables "Let in". No request has a "Let in" button of its own.
-3. `POST /api/pair/approve {code, kind}` accepts 4 or 8 characters. Live codes differ in their
-   first 4 characters: `new_entry` draws again on a match.
+3. `POST /api/pair/approve {code, kind, id}` accepts 4 or 8 characters. Live codes differ in their
+   first 4 characters: `new_entry` draws again on a match. `id` is optional: with it, the approval
+   counts only for the device that the page showed, also when another one got the same 4 characters later.
 4. `POST /api/pair/reject {id}` ends the request (state `rejected` for the waiting page) and blocks
-   that address for 10 min. A blocked address keeps the token form. A loopback address is never
-   blocked: a proxy puts every client behind it.
-5. `GET /api/pair` gives codes only to a Bearer host request (`web approve` without a code).
+   that address for 10 min. A blocked address keeps the token form. An address of the host itself is
+   never blocked: a proxy on the host puts every client behind it. States and block: ADR 0016.
+5. `GET /api/pair`, `match` and `approve` give codes only to a Bearer host request (`web approve`). No
+   answer to another owner holds a part of a code; only the default name `guest-<4 characters>` repeats
+   what the approver typed. `/pair` takes 8 characters only: its page shows the code.
 6. The device list has label, kind, last use and "Revoke". The host also gets "Revoke all" with one question.
 
 **QR** (item 9): stays, for view access. The waiting page shows it after a button. `/pair` loses

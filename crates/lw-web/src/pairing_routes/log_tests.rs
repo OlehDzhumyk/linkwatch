@@ -7,18 +7,26 @@ use crate::test_util::{AUTH, JSON, TOK};
 use crate::*;
 #[path = "../../../lw-run/src/log/capture.rs"]
 mod capture;
-use capture::capture;
+pub(crate) use capture::capture;
 
+/// Task 0568: 4 characters are enough to approve, so they are in no line at any level.
 #[tokio::test]
-async fn an_approval_logs_no_part_of_the_code_at_info_or_above() {
+async fn a_match_an_approval_and_a_reject_log_no_part_of_the_code() {
     let addr = crate::test_keys::serve_keys(Live::new(), Some(TOK), WebRouterOpts::default()).await;
-    let (code, _wait) = new_code(addr, "/signin", &[]).await;
     let (lines, _g) = capture();
-    let (c, _, b) = req(addr, "POST", "/api/pair/approve", &[AUTH, JSON], &format!(r#"{{"code":"{code}","kind":"full"}}"#)).await;
+    let (code, _wait) = new_code(addr, "/signin", &[]).await;
+    let (c, _, b) = req(addr, "POST", "/api/pair/match", &[AUTH, JSON], &format!(r#"{{"code":"{code}"}}"#)).await;
     assert_eq!(c, 200, "{b}");
-    let head = &code[..4];
-    for t in lines.visible() {
-        assert!(!t.contains(head), "the start of the code in a line at INFO or above: {t:?}");
+    let id = crate::test_util::json(&b)["id"].as_str().unwrap().to_string();
+    let bodies = [("approve", format!(r#"{{"code":"{code}","kind":"full"}}"#)), ("reject", format!(r#"{{"id":"{id}"}}"#))];
+    for (what, body) in bodies {
+        let (c, _, b) = req(addr, "POST", &format!("/api/pair/{what}"), &[AUTH, JSON], &body).await;
+        assert_eq!(c, 200, "{what}: {b}");
+    }
+    let shown = lines.visible();
+    assert!(shown.iter().any(|t| t.contains("approved")) && shown.iter().any(|t| t.contains("rejected")), "{shown:?}");
+    for (level, t) in lines.lines() {
+        assert!(!t.contains(&code[..4]), "the start of the code in a {level} line: {t:?}");
     }
 }
 

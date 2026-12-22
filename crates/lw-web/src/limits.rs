@@ -46,6 +46,15 @@ pub(crate) const PAIR_MAX_WAITING: usize = 8;
 /// Most live entries of one source IP: one device cannot fill the table; its 3rd drops its 1st.
 pub(crate) const PAIR_MAX_PER_IP: usize = 2;
 
+/// How long an address gets no new code after a "Reject" (docs/design/home-mode.md §5): a person who
+/// presses "Reject" is not asked again by the same device while they look at the page. Two lives of a
+/// code: a wrong "Reject" costs a short wait, and the token form still works.
+pub(crate) const PAIR_BLOCK_S: u64 = 600;
+
+/// Most blocked addresses. A block needs a press of the owner, and at most [`PAIR_MAX_WAITING`]
+/// entries wait at one time, so 64 is more than a person rejects in [`PAIR_BLOCK_S`].
+pub(crate) const PAIR_BLOCKS_MAX: usize = 64;
+
 /// Seconds between two polls of the waiting page: a person waits at most 2 s after "Allow", and
 /// one GET per 2 s per visible tab costs nothing.
 pub(crate) const PAIR_POLL_S: u64 = 2;
