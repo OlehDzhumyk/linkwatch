@@ -968,6 +968,10 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 .keyless-wait { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 .keyless-wait > span { flex: 1 1 24ch; }
 .menu button.menu-item { width: 100%; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+@media (max-width: 767px) {
+  /* With the longest verdict the bar needs up to 689 px (measured, Ukrainian, the router changed). */
+  .home-also { display: none; }
+}
 @media (max-width: 599px) {
   /* The mark stays readable at 360 px: it wraps to two lines. */
   .home-badge { min-height: 44px; }
@@ -977,5 +981,4 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
   .ctx-chip { flex-shrink: 100000; }
   .verdict-wrap { min-width: 0; }
   #verdict { white-space: normal; line-height: 1.15; border-radius: var(--r); text-align: center; }
-  .home-also { display: none; }
 }

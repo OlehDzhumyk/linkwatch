@@ -47,6 +47,22 @@ export interface DialogHandle {
   close(): void;
 }
 
+/** The longest time between the two clicks of a double click in the usual desktops. */
+const DOUBLE_CLICK_MS = 500;
+
+/** The second click of a double click must not press what took the place of the first button, nor the page
+ * around the dialog. Returns the function that marks such a change. A key press has `detail` 0 and always
+ * counts. Call it before `wireDialog`, so that it comes before the click on the backdrop. */
+export function ignoreDoubleClick(dlg: HTMLDialogElement): () => void {
+  let changed = -Infinity;
+  dlg.addEventListener("click", (ev) => {
+    if (!ev.detail || Date.now() - changed >= DOUBLE_CLICK_MS) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  }, true);
+  return () => { changed = Date.now(); };
+}
+
 /** Wires a native modal <dialog>: backdrop click closes it and focus returns to the trigger. */
 export function wireDialog(dlg: HTMLDialogElement, onClose?: () => void): DialogHandle {
   let opener: HTMLElement | null = null;

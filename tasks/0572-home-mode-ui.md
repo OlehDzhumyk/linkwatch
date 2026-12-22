@@ -43,3 +43,7 @@ Rejects: a full-access phone shows "Turn on" "Yes, my new router" or the way to 
 UI rows: state × host, full, view, no key with "everyone". `npm run check`, full CI.
 
 Model: Sonnet.
+
+## Follow-ups
+
+- From review 0572 r1 (F11): `POST /api/home` `{"decline": true}` has no `seen`. When the network changes between the picture and "No", the service declines the network of now. This gives no access. Send `seen` with `decline`, and answer 409 when it differs (a change of the API).

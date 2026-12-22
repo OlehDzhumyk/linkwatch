@@ -9,7 +9,7 @@
 // | off | off | no badge. Now: the offer, if there is one and the person did not say "No". Card: "Turn on", or the reason of each network and no button | no badge, no offer. Card: only the measuring computer turns it on; "Devices" | no badge, no menu entry | cannot be (E1) |
 // | off | on | cannot be: "off" ends the choice | as host | as host | cannot be |
 // | home | off | "Home". Card: names, day, "Turn off", "Devices", the choice ("Only devices that you let in" is selected) | "Home". Card: "Turn off", "Devices"; no choice | "Home". Card without details and buttons | cannot be (E1) |
-// | home | on | "Home · open to all". As above with "Full access for everyone" selected and its own "Turn off" | "Home · open to all". Both "Turn off", "Devices" | "Home · open to all". Card: who gets in, no button | "Home · open to all". Both "Turn off", the text that this browser then gets the sign-in page; no "Devices" |
+// | home | on | "Home · open to all". As above with "Full access for everyone" selected and its own "Turn off" | "Home · open to all". Both "Turn off", "Devices" | "Home · open to all". Card: who gets in, no button | "Home · open to all". Both "Turn off", the text that this browser then can need a sign-in; no "Devices" |
 // | away | off | "Not home". Card: paused; "Turn off", "Devices"; "Add this Wi-Fi" for a new name of the home router | "Not home". Card: this device is not in the home network; "Turn off", "Devices" | "Not home", no button | cannot be (E2) |
 // | away | on | "Home · open to all", with "Not home" beside it. Card: also that nobody gets in without a sign-in now; the choice, its "Turn off" | the same badge; "Turn off" of the choice | the same badge, no button | cannot be (E2) |
 // | router_changed | off | "Router changed". Now and card: "Yes, this is my new router", "This is not my router" | "Router changed". Card: only the measuring computer confirms; "Turn off", "Devices" | "Router changed", no button | cannot be (E2) |
@@ -41,8 +41,12 @@
 // | 17 | A browser without a key opens `#access` | "Now", no menu entry, no `/api/pair*` and no `/api/credentials*` |
 // | 18 | A hidden page | no request; back: one at once |
 // | 19 | 360 px, dark, keyboard | pictures and a browser run; native buttons and dialog |
+// | 20 | Only `/api/home` gives no answer for 16 s | the badge loses its colour, the card says that the state can be old |
+// | 21 | A double click on a button that opens a question | the second click does nothing: not "Yes", and the question stays |
+// | 22 | `view = "open"`: the key of this browser ends | the page stays, as an open reader |
+// | 23 | `/api/home` gives 429 | no answer: the badge and the wait line stay |
 
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -107,7 +111,7 @@ class Service {
     this.sent.push({ path: p, body });
     const other = this.answers[p + (body ? " POST" : "")];
     // The answer of this moment: a slow one can be old when it comes.
-    let [status, answer] = other === 0 || other === 500 ? [other, { error: "disk full" }] : this.handle(p, body);
+    let [status, answer] = typeof other === "number" ? [other, { error: "disk full" }] : this.handle(p, body);
     if (typeof other === "function") await other();
     if (status === 0) throw new TypeError("network");
     return { ok: status === 200, status, json: async () => answer };
@@ -141,9 +145,9 @@ class Browser {
     const dir = path.join(Browser.dir, String(++Browser.n));
     cpSync(path.join(this.root, "src/web/ui/dist"), dir, { recursive: true });
     const load = (m) => import(pathToFileURL(path.join(dir, m + ".js")).href);
-    const [{ state, bus }, i18n, access, keyless, home, card, measure] =
-      await Promise.all(["state", "i18n", "access", "keyless", "home", "home_card", "measure"].map(load));
-    Object.assign(this, { state, bus, i18n, cardModule: card });
+    const [{ state, bus }, i18n, access, keyless, home, card, measure, { isOld }, { updateStaleState }] =
+      await Promise.all(["state", "i18n", "access", "keyless", "home", "home_card", "measure", "home_text", "live"].map(load));
+    Object.assign(this, { state, bus, i18n, cardModule: card, isOld, updateStaleState });
     i18n.setLang(lang);
     state.tab = tab;
     state.lastUpdateMs = this.now;
@@ -189,12 +193,20 @@ class Browser {
     await flush();
     return done;
   }
+  /** The click number `n` of a mouse at one place. The dialog sees it before its button does. */
+  async mouse(id, n) {
+    let stopped = false;
+    const ev = { type: "click", detail: n, target: this.el(id), preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() { stopped = true; } };
+    if (this.el("home-dialog").open) for (const f of this.el("home-dialog").listeners.click) if (!stopped) f(ev);
+    if (!stopped && id !== "home-dialog") for (const f of this.el(id).listeners.click) f(ev);
+    await flush();
+  }
   /** Shown on the page. The fake page is flat, so the boxes around an element are named here. */
   seen(id) {
     const box = id.startsWith("home-ask-") ? ["home-ask", "home-dialog"]
       : ["home-only", "home-everyone"].includes(id) ? ["home-choice", "home-card", "home-dialog"]
       : id.startsWith("home-all-") ? ["home-all", "home-card", "home-dialog"]
-      : /^home-(on|not-new|off|devices|revoke|close|choice|all|pill|done|error|text|note|reasons)$/.test(id) ? ["home-card", "home-dialog"]
+      : /^home-(on|not-new|off|devices|revoke|close|choice|all|pill|done|error|old|text|note|reasons)$/.test(id) ? ["home-card", "home-dialog"]
       : /^home-now-(yes|no|title|text|error)$/.test(id) ? ["home-now"] : [];
     return [id, ...box].every((i) => (i === "home-dialog" ? this.el(i).open : !this.el(i).hidden));
   }
@@ -229,7 +241,7 @@ const CELLS = [
   ["home", true, "host", ALL, "", true, "off devices all-off [everyone]", "without a sign-in"],
   ["home", true, "full", ALL, "", true, "off devices all-off", "without a sign-in"],
   ["home", true, "view", ALL, "", false, "", "without a sign-in"],
-  ["home", true, "everyone", ALL, "", true, "off all-off", "This browser has no access of its own. If you turn this off, it needs a sign-in."],
+  ["home", true, "everyone", ALL, "", true, "off all-off", "This browser has full access only through this choice. If you turn the choice off, it can need a sign-in."],
   ["away", false, "host", "Not home", "", true, "off devices [only]", "This is not your home network, so home mode is paused."],
   ["away", false, "full", "Not home", "", true, "off devices", "Only the measuring computer lets in new devices"],
   ["away", false, "view", "Not home", "", false, "", "does not see this device in the home network"],
@@ -245,7 +257,7 @@ const CELLS = [
   ["unknown", false, "host", "", "", true, "off devices [only]", "Cable: The hardware address (MAC) of the router is not known now."],
   ["unknown", false, "full", "", "", true, "off devices", "does not know now"],
   ["unknown", false, "view", "", "", false, null, ""],
-  ["unknown", true, "host", ALL + " / Not known now", "", true, "off devices all-off [everyone]", "no device gets in without a sign-in until it is"],
+  ["unknown", true, "host", ALL + " / Not known now", "", true, "off devices all-off [everyone]", "does not know now if this computer is at home. Until it knows, no device"],
   ["unknown", true, "full", ALL + " / Not known now", "", true, "off devices all-off", "without a sign-in"],
   ["unknown", true, "view", ALL + " / Not known now", "", false, "", "without a sign-in"],
 ];
@@ -391,9 +403,30 @@ async function everyone(root, ok) {
     if (state === "home") ok(b.el("home-on").textContent === "Add Wi-Fi “TestNet 5G”", "15: the button names the new Wi-Fi, got " + b.el("home-on").textContent);
     await b.click("home-on");
     ok(b.text("home-ask-title") === title && b.text("home-ask-ends").includes("it turns off, also for the same router"), `15: ${state}: before Yes the page says that the choice ends`);
-    if (state !== "home") ok(b.el("home-ask-net").textContent.includes("Router until now" + SAVED.router_mac) && b.el("home-ask-net").textContent.includes(NEW_MAC), "15: the question shows the old and the new router");
+    if (state !== "home") ok(b.el("home-ask-net").textContent.includes("Previous router" + SAVED.router_mac) && b.el("home-ask-net").textContent.includes(NEW_MAC), "15: the question shows the old and the new router");
     await b.click("home-ask-yes");
     ok(b.text("home-done").includes("Full access for everyone is off now") && b.badge() === "Home", `15: ${state}: after Yes too, got ${b.text("home-done")}`);
+  }
+
+  b = await new Browser(root).open(new Service("away", "host"));
+  await b.openCard();
+  await b.click("home-everyone");
+  ok(b.text("home-ask-title") === "Give full access to everyone on your home network?", "5: away: the question names the home network, not the network of now");
+  await b.click("home-ask-yes");
+  ok(b.text("home-done") === "Full access for everyone is on. It starts when linkwatch sees that this computer is at home.", "5: away: when it starts, got " + b.text("home-done"));
+
+  // The access page says who gets in, for the state of now.
+  for (const [state, via, words] of [
+    ["home", "host", "Everyone on this network has full access. A device whose access you revoke still gets in here."],
+    ["home", "full", "Everyone on this network has full access."],
+    ["away", "host", "this computer is not at home now, so no device gets in"],
+    ["router_changed", "host", "this computer is not at home now, so no device gets in"],
+    ["unknown", "host", "does not know now if this computer is at home"],
+    ["away", "full", "Everyone on the home network has full access. A device whose access you revoke still gets in there."],
+  ]) {
+    b = await new Browser(root).open(new Service(state, via, true), { tab: "access" });
+    const p = b.el("acc-everyone");
+    ok(!p.hidden && p.textContent.includes(words), `6: the access page, ${state}, ${via}: got "${p.textContent}"`);
   }
 
   // "Turn off" of the mode, then the two ways of the mockup.
@@ -437,6 +470,70 @@ async function answers(root, ok) {
   ok(b.service.count("/api/home") > 2, "7: the page goes on asking");
 }
 
+/** Case 20 and the old data of the whole page: old words have no colour. */
+async function oldState(root, ok) {
+  let b = await new Browser(root).open(new Service("home", "host"));
+  const pill = () => b.el("home-badge-pill").className;
+  await b.openCard();
+  // The live stream goes on.
+  b.state.lastUpdateMs = 1e15;
+  b.service.answers["/api/home"] = 500;
+  await b.wait(12);
+  ok(pill() === "pill ok" && !b.text("home-old"), "20: two missed answers: nothing to say yet");
+  await b.wait(5);
+  ok(pill() === "pill neutral" && b.badge() === "Home" && b.el("home-badge").getAttribute("aria-label").includes("can be old"), "20: after 16 s the badge loses its colour, got " + pill());
+  ok(b.text("home-old").includes("this state can be old"), "20: the card says it");
+  delete b.service.answers["/api/home"];
+  await b.wait(5);
+  ok(pill() === "pill ok" && !b.text("home-old"), "20: an answer brings it back");
+  b.service.answers["/api/home"] = 429;
+  await b.wait(5);
+  ok(b.badge() === "Home", "23: 429 says nothing about the state");
+  b.service.answers["/api/home"] = () => new Promise(() => {});
+  await b.wait(17);
+  ok(pill() === "pill neutral", "20: also while a request hangs");
+
+  b = await new Browser(root).open(new Service("home", "host"));
+  await b.wait(60);
+  ok(b.service.count("/api/home") > 10 && !b.isOld(), "20: home mode answers all the time");
+  b.state.lastUpdateMs = b.now - 1e6;
+  b.updateStaleState();
+  ok(pill() === "pill neutral", "old live data: the badge loses its colour");
+}
+
+/** Case 21: each button that is replaced by a question, or by other buttons. */
+async function doubleClicks(root, ok) {
+  for (const [state, open, first, second] of [
+    ["off", true, "home-on", "home-ask-yes"], ["off", false, "home-now-yes", "home-ask-yes"], ["off", false, "home-now-yes", "home-dialog"],
+    ["router_changed", true, "home-on", "home-ask-yes"], ["router_changed", true, "home-on", "home-dialog"],
+  ]) {
+    const b = await new Browser(root).open(new Service(state, "host"));
+    if (open) await b.openCard();
+    await b.wait(1);
+    await b.mouse(first, 1);
+    await b.wait(0.3);
+    await b.mouse(second, 2);
+    ok(!b.service.posts().length && b.seen("home-ask-title"), `21: ${state}: a double click on ${first} reaches ${second}: ${b.service.posts()}`);
+    await b.wait(0.3);
+    await b.mouse("home-ask-yes", 1);
+    ok(b.service.posts().length === 1, `21: ${state}: a new click counts`);
+    await b.mouse("home-off", 2);
+    ok(b.service.posts().length === 1 && b.badge() === "Home", "21: a double click on Yes does not turn it off again");
+  }
+}
+
+/** The start of the page (`main.ts`) is not run here: its text must have each step, once and in order. */
+async function wiring(root, ok) {
+  const main = readFileSync(path.join(root, "src/web/ui/dist/main.js"), "utf8");
+  const part = (from, to) => main.slice(main.indexOf(from), main.indexOf(to, main.indexOf(from)));
+  const controls = part("function initControls()", "\n}\n"), start = part("async function main()", "\n}\n");
+  ok(/^ {4}initKeyless\(\);$/m.test(controls) && /^ {4}initHome\(\);$/m.test(controls), "main.js starts the card and the wait without a key");
+  ok(/loadControl\(\)\.then\([^\n]*startHome\(\);/.test(start), "main.js starts home mode after the first answer about control");
+  ok(/^ {4}bus\.addEventListener\("access-back", reconnect\);$/m.test(start), "main.js starts the live stream again when access is back");
+  const lang = part('langSel.addEventListener("change"', "\n    });");
+  ok(/^ {8}renderHome\(\);$/m.test(lang), "main.js draws home mode again in the new language");
+}
+
 /** Cases 8 to 13: the access without a key stops. */
 async function stops(root, ok) {
   const keyless = () => new Service("home", "everyone", true);
@@ -472,6 +569,13 @@ async function stops(root, ok) {
   ok(b.left.length === 1, "10: a person can go to the sign-in page at once");
 
   b = await new Browser(root).open(keyless());
+  b.service.access = false;
+  await b.wait(6);
+  b.service.answers["/api/home"] = 429;
+  await b.wait(10);
+  ok(b.seen("keyless-wait") && !b.back, "23: 429 is no access: the line stays");
+
+  b = await new Browser(root).open(keyless());
   await b.openCard();
   // The service gives this answer; the next request has no access.
   const post = b.service.post.bind(b.service);
@@ -492,6 +596,10 @@ async function stops(root, ok) {
   ok(b.badge() === ALL, "12: the choice comes back: the badge too");
 
   for (const via of ["host", "full", "view"]) {
+    b = await new Browser(root).open(new Service("home", via));
+    Object.assign(b.service, { access: false, openView: true });
+    await b.wait(12);
+    ok(!b.left.length && b.badge() === "" && b.state.control.access === "open", `22: the key (${via}) ends with an open view: the page stays as a reader`);
     b = await new Browser(root).open(new Service("home", via, true));
     b.service.access = false;
     await b.wait(6);
@@ -548,7 +656,7 @@ export async function runHomeTests(root, fail) {
   Browser.dir = mkdtempSync(path.join(os.tmpdir(), "linkwatch-ui-"));
   writeFileSync(path.join(Browser.dir, "package.json"), '{"type":"module"}');
   try {
-    for (const check of [cells, setUp, noHome, changes, everyone, answers, stops, edges, languages]) {
+    for (const check of [cells, setUp, noHome, changes, everyone, answers, oldState, doubleClicks, stops, edges, languages, wiring]) {
       try {
         await check(root, (good, what) => { if (!good) fail(`home mode (${check.name}): ${what}`); });
       } catch (e) {

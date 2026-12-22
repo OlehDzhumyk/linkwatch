@@ -71,12 +71,12 @@ interface Reply {
   body: unknown;
 }
 
-async function request(url: string, timeoutMs: number, init: RequestInit = {}): Promise<Reply> {
+async function request(url: string, timeoutMs: number, init: RequestInit = {}, on401: (status: number) => void = signInOn): Promise<Reply> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const r = await fetch(url, { ...init, signal: ctl.signal, cache: "no-store" });
-    signInOn(r.status);
+    on401(r.status);
     let body: unknown = null;
     try { body = await r.json(); } catch { /* the body is not JSON */ }
     return { ok: r.ok, status: r.status, body };
@@ -181,6 +181,9 @@ export interface Failed {
 }
 export type PostResult<T> = { ok: true; data: T } | Failed;
 
+/** No answer, a fault of the service, or "too many requests": it says nothing about the rights or the state. */
+export const saysNothing = ({ status }: Failed): boolean => status === 0 || status === 429 || status >= 500;
+
 function failed({ ok, status, body }: Reply): Failed {
   if (status === 0 || ok) return { ok: false, status: 0, error: "no answer from the monitor (network error or timeout)" };
   const text = (key: string): string | undefined => (isObject(body) && typeof body[key] === "string" ? body[key] : undefined);
@@ -240,9 +243,10 @@ export const postReject = (id: string): Promise<PostResult<Rejected>> =>
 export const postRevoke = (body: { name: string } | { all: true } | { old_sign_ins: true }): Promise<PostResult<Revoked>> =>
   postJSON<Revoked>("/api/credentials/revoke", body, TIMEOUT_MS, "revoked");
 
-/** `GET /api/home` (task 0572): the state of home mode for this browser, and how it got in. */
+/** `GET /api/home` (task 0572): the state of home mode for this browser, and how it got in. Its 401 does not
+ * open the sign-in page: with `view = "open"` a browser without a key may still read all else. */
 export async function fetchHome(): Promise<PostResult<HomeResponse>> {
-  const r = await request("/api/home", TIMEOUT_MS);
+  const r = await request("/api/home", TIMEOUT_MS, {}, () => {});
   return r.ok && isObject(r.body) && "via" in r.body ? { ok: true, data: r.body as HomeResponse } : failed(r);
 }
 /** Body of POST /api/home. `seen`: the hash of what the person saw; another network gets 409. */

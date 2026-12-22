@@ -2,7 +2,7 @@
 // stops when the choice ends, and also for some seconds when the Wi-Fi of the measuring computer has a
 // fault. So the first 401 does not open the sign-in page: the page asks again for `WAIT_MS`.
 
-import { fetchHome, openSignIn, setSignInHold } from "./client.js";
+import { fetchHome, openSignIn, saysNothing, setSignInHold } from "./client.js";
 import { byId } from "./dom.js";
 import { loadControl } from "./measure.js";
 import { bus, state } from "./state.js";
@@ -42,8 +42,9 @@ async function ask(): Promise<void> {
   if (since === null) return;
   const r = await fetchHome();
   // No answer says nothing about the access: the sign-in page would not load either.
-  if (!r.ok && (r.status === 0 || r.status >= 500)) return askLater();
+  if (!r.ok && saysNothing(r)) return askLater();
   if (!r.ok && r.status === 401) return Date.now() - since < WAIT_MS ? askLater() : giveUp();
+  // Also a 403: this service has no home mode now, so the access is not a question of it.
   endWait();
   bus.dispatchEvent(new Event("access-back"));
 }

@@ -6,11 +6,13 @@ import { askRevokeAll } from "./access_keys.js";
 import { byId, el, patch } from "./dom.js";
 import { renderBadge, sendHome } from "./home.js";
 import { answer, ask, dropQuestion, isAsked, renderQuestion } from "./home_ask.js";
-import { homeWhy, pillOf, reasonOf, savedLine, wifiName } from "./home_text.js";
+import { everyoneText, homeWhy, isOld, pillOf, reasonOf, savedLine, wifiName } from "./home_text.js";
 import { t } from "./i18n.js";
 import { bus, state } from "./state.js";
-import { wireDialog } from "./ui.js";
+import { ignoreDoubleClick, wireDialog } from "./ui.js";
 let dialog = null;
+/** Called when other buttons take the place of the old ones. */
+let settle = () => { };
 /** "Cancel" of a question that the "Now" view opened closes the card too. */
 let fromNow = false;
 /** A change runs: no second one starts. */
@@ -101,7 +103,7 @@ function renderButtons(h) {
 /** "Full access for everyone": who gets in now, its end, and on the host the choice. */
 function renderEveryone(h) {
     byId("home-all").hidden = !h.everyone;
-    line("home-all-text", () => t(h.state !== "home" && onHost(h) ? "home.all_not_now" : "home.all_text"));
+    line("home-all-text", () => everyoneText(h));
     line("home-all-me", h.via === "everyone" ? () => t("home.all_me") : null);
     show("home-all-off", h.via !== "view");
     byId("home-choice").hidden = !onHost(h) || h.state === "off" || !h.details?.saved;
@@ -117,6 +119,7 @@ function renderCard(h) {
     line("home-pill", () => pill.text);
     line("home-done", done);
     line("home-error", error);
+    line("home-old", isOld() ? () => t("home.old") : null);
     line("home-text", () => stateText(h));
     line("home-note", noteText(h));
     patch(byId("home-reasons"), ...reasons(h).map((text) => el("li", { text })));
@@ -162,6 +165,7 @@ function openCard() {
     dropQuestion();
     done = error = null;
     renderHome();
+    settle();
     dialog?.open(byId("home-title"));
 }
 function openQuestion(kind, now = false) {
@@ -171,6 +175,7 @@ function openQuestion(kind, now = false) {
     fromNow = now;
     const open = ask(kind);
     renderHome();
+    settle();
     if (open)
         dialog?.open(byId("home-ask-title"));
 }
@@ -181,6 +186,7 @@ function cancel() {
     if (fromNow)
         dialog?.close();
     renderHome();
+    settle();
     if (!fromNow)
         byId("home-title").focus();
 }
@@ -199,6 +205,7 @@ async function act(body, text) {
     else
         error = homeWhy(r, "on" in body ? body.on : "decline" in body || body.everyone);
     renderHome();
+    settle();
     if (byId("home-dialog", HTMLDialogElement).open)
         byId(r.ok ? "home-done" : "home-error").focus();
     return r.ok;
@@ -207,7 +214,7 @@ function confirm() {
     const body = answer();
     if (!body)
         return;
-    const key = !("on" in body) ? "home.done_all" : state.home?.everyone ? "home.done_on_ends_all" : "home.done_on";
+    const key = !("on" in body) ? (state.home?.state === "home" ? "home.done_all" : "home.done_all_later") : state.home?.everyone ? "home.done_on_ends_all" : "home.done_on";
     void act(body, () => t(key));
 }
 async function decline() {
@@ -239,6 +246,7 @@ function closed() {
     }, 0);
 }
 export function initHome() {
+    settle = ignoreDoubleClick(byId("home-dialog", HTMLDialogElement));
     dialog = wireDialog(byId("home-dialog", HTMLDialogElement), closed);
     const press = [
         ["home-badge", openCard],

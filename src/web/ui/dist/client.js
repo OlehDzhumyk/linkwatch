@@ -27,12 +27,12 @@ export function openSignIn() {
     const { pathname, hash } = window.location;
     window.location.replace("/signin?next=" + encodeURIComponent(pathname + hash));
 }
-async function request(url, timeoutMs, init = {}) {
+async function request(url, timeoutMs, init = {}, on401 = signInOn) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
         const r = await fetch(url, { ...init, signal: ctl.signal, cache: "no-store" });
-        signInOn(r.status);
+        on401(r.status);
         let body = null;
         try {
             body = await r.json();
@@ -92,6 +92,8 @@ export const fetchControl = () => getJSON("/api/control", "enabled");
 export const fetchPlan = () => getJSON("/api/plan", "items");
 export const fetchRouterAudit = () => getJSON("/api/router/audit", "adapter_used");
 export const fetchAdvice = () => getJSON("/api/advice", "items");
+/** No answer, a fault of the service, or "too many requests": it says nothing about the rights or the state. */
+export const saysNothing = ({ status }) => status === 0 || status === 429 || status >= 500;
 function failed({ ok, status, body }) {
     if (status === 0 || ok)
         return { ok: false, status: 0, error: "no answer from the monitor (network error or timeout)" };
@@ -128,9 +130,10 @@ export const postApprove = (body) => postJSON("/api/pair/approve", body, TIMEOUT
 export const postReject = (id) => postJSON("/api/pair/reject", { id }, TIMEOUT_MS, "rejected");
 /** Ends one key, every key but those of the host, or the sign-ins from before the update. */
 export const postRevoke = (body) => postJSON("/api/credentials/revoke", body, TIMEOUT_MS, "revoked");
-/** `GET /api/home` (task 0572): the state of home mode for this browser, and how it got in. */
+/** `GET /api/home` (task 0572): the state of home mode for this browser, and how it got in. Its 401 does not
+ * open the sign-in page: with `view = "open"` a browser without a key may still read all else. */
 export async function fetchHome() {
-    const r = await request("/api/home", TIMEOUT_MS);
+    const r = await request("/api/home", TIMEOUT_MS, {}, () => { });
     return r.ok && isObject(r.body) && "via" in r.body ? { ok: true, data: r.body } : failed(r);
 }
 export const postHome = (body) => postJSON("/api/home", body, TIMEOUT_MS, "via");

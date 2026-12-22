@@ -8,6 +8,7 @@ import { type Text, browserName, kindName, line, waitingFacts, why } from "./acc
 import { type PostResult, fetchKeys, fetchWaiting, postApprove, postMatch, postReject } from "./client.js";
 import { byId, el, patch } from "./dom.js";
 import { loadHome, rereadHome } from "./home.js";
+import { revokedText } from "./home_text.js";
 import { t } from "./i18n.js";
 import { loadControl } from "./measure.js";
 import { type Tab, bus, state } from "./state.js";
@@ -183,7 +184,8 @@ function renderRequest(): void {
 }
 
 export function renderAccess(): void {
-  line("acc-everyone", state.home?.everyone ? () => t("home.access_page") : null);
+  const home = state.home;
+  line("acc-everyone", home?.everyone ? () => revokedText(home) : null);
   renderRequest();
   renderKeys();
 }

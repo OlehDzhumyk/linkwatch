@@ -70,6 +70,7 @@ export const state = {
     control: null,
     home: null,
     homeKnown: false,
+    homeAtMs: 0,
     plan: null,
     colorMode: "status",
     adjFloor: "off",

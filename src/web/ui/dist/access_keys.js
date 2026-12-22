@@ -5,7 +5,7 @@ import { browserName, kindName, lastUse, line, why } from "./access_text.js";
 import { postRevoke } from "./client.js";
 import { byId, el, patch } from "./dom.js";
 import { t } from "./i18n.js";
-import { wireDialog } from "./ui.js";
+import { ignoreDoubleClick, wireDialog } from "./ui.js";
 let keys = null;
 let listError = null;
 let result = null;
@@ -13,6 +13,7 @@ let error = null;
 /** A revoke runs: no second one starts. */
 let busy = false;
 let question = null;
+let settle = () => { };
 /** Reads the lists again after a change (`access.ts`). */
 let refresh = () => { };
 /** This browser is on the measuring computer. A `host` key counts only there, so the own key says it. */
@@ -99,9 +100,13 @@ function revokeOne(k) {
     return revoke({ name: k.name }, (n) => () => n > 1 ? t("acc.revoked_with", { name, n: n - 1 }) : t("acc.revoked", { name }));
 }
 /** Asks the question of "Revoke all"; the card of home mode has this button too. */
-export const askRevokeAll = () => question?.open(byId("acc-all-no"));
+export function askRevokeAll() {
+    settle();
+    question?.open(byId("acc-all-no"));
+}
 export function initKeys(reload) {
     refresh = reload;
+    settle = ignoreDoubleClick(byId("acc-all-dialog", HTMLDialogElement));
     question = wireDialog(byId("acc-all-dialog", HTMLDialogElement));
     byId("acc-all").addEventListener("click", askRevokeAll);
     byId("acc-all-no").addEventListener("click", () => question?.close());

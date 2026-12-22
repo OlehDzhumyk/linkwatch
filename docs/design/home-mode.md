@@ -373,9 +373,13 @@ As built in 0572. The state table of the UI (state × choice × `via`) and its h
 - **A question keeps the network that it showed.** "Yes" sends the `seen` of the question. When the `seen` of now differs, "Yes" is off. After a
   409 the page shows the state of now and sends nothing again.
 - **A new router also asks once more**: the button opens the question with the old and the new MAC.
-- **"Home · open to all" is there in each state.** When the state is not `home`, the mark has the warning colour and a wide page also shows the state.
+- **"Home · open to all" is there in each state.** When the state is not `home`, the mark has the warning colour and a page of 768 px or more also shows the state.
+  On the host the card and the access page then say that nobody gets in without a sign-in now.
+- **An old state.** After 16 s without a good answer of `/api/home` the mark loses its colour, and the card says that the state can be old. While
+  home mode is off there is no mark, so only the card says it.
+- **A double click** cannot confirm a question: for 500 ms after the buttons change, a mouse or touch click in the dialog does nothing.
 - **The wait without a key**: at the first 401 the page stays, shows a line with "Sign in now" and asks `/api/home` every 2 s. After 30 s of 401 it
-  opens the sign-in page. No answer, or a 5xx, is no 401: it asks on. When this browser saw that the choice is off, it does not wait.
+  opens the sign-in page. No answer, a 429 or a 5xx is no 401: it asks on. When this browser saw that the choice is off, it does not wait.
 
 ## 7. Threats of the access rules
 

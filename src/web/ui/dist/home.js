@@ -1,9 +1,9 @@
 // Home mode of this browser (task 0572, docs/design/home-mode.md §3, §6): asks the service for the state,
 // sends the changes, and shows the badge of the top bar. The card is `home_card.ts`. The service decides
 // what a browser may do. A network name, an address or a MAC goes only into the page as text.
-import { fetchControl, fetchHome, postHome } from "./client.js";
+import { fetchControl, fetchHome, postHome, saysNothing } from "./client.js";
 import { byId } from "./dom.js";
-import { badgeOf } from "./home_text.js";
+import { HOME_OLD_MS, badgeOf, isOld } from "./home_text.js";
 import { t } from "./i18n.js";
 import { setKeyless } from "./keyless.js";
 import { loadControl } from "./measure.js";
@@ -16,6 +16,7 @@ let running = null;
 /** The number of the poll loop: one runs, and none while the page is hidden. */
 let loop = 0;
 let timer;
+let oldTimer;
 /** A reader without a sign-in (`[web] view = "open"`): `/api/home` answers 401, so the page does not ask.
  * It looks if this browser has access now: "full access for everyone" can start while the page is open. */
 async function openReader() {
@@ -35,6 +36,11 @@ const rightsChanged = (home) => (home.via === "everyone" && !home.everyone) || (
 function take(home) {
     state.home = home;
     state.homeKnown = true;
+    state.homeAtMs = Date.now();
+    // The page shows that the state is old at that time, also when no answer comes.
+    clearTimeout(oldTimer);
+    if (home)
+        oldTimer = setTimeout(() => bus.dispatchEvent(new Event("home-change")), HOME_OLD_MS + 1);
     setKeyless(home !== null && home.via === "everyone" && home.everyone);
     bus.dispatchEvent(new Event("home-change"));
     // The rights of this browser changed: the control buttons and the menu follow.
@@ -52,8 +58,17 @@ async function read(mine) {
         return;
     if (r.ok)
         take(r.data);
-    // 401: the client opens the sign-in page or waits. No answer or a fault: the last state stays.
-    else if (r.status !== 0 && r.status !== 401 && r.status < 500)
+    else if (r.status === 401)
+        await signedOut(mine);
+    // No answer or a fault: the last state stays, and the page says when it is old.
+    else if (!saysNothing(r))
+        take(null);
+}
+/** This browser has no key any more. The answer about control says if it may still read (`view = "open"`);
+ * a 401 there opens the sign-in page or starts the wait of `keyless.ts`. */
+async function signedOut(mine) {
+    await loadControl();
+    if (mine === last && state.control?.access === "open")
         take(null);
 }
 /** Reads the state; a second call while one runs gets the same answer. */
@@ -96,10 +111,11 @@ export function renderBadge() {
     if (!b)
         return;
     // Old data keeps its words but loses its colour, as the verdict does.
-    byId("home-badge-pill").className = "pill " + (isStale() ? "neutral" : b.tone);
+    const old = isOld();
+    byId("home-badge-pill").className = "pill " + (old || isStale() ? "neutral" : b.tone);
     byId("home-badge-text").textContent = b.text;
     byId("home-badge-also").textContent = b.also ?? "";
-    badge.setAttribute("aria-label", [b.text, b.also, t("home.title")].filter(Boolean).join(". "));
+    badge.setAttribute("aria-label", [b.text, b.also, t("home.title"), old && t("home.old_mark")].filter(Boolean).join(". "));
 }
 async function poll(mine) {
     await loadHome();

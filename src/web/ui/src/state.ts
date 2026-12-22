@@ -83,6 +83,8 @@ export interface State {
   home: HomeResponse | null;
   /** The service answered about home mode: only then it is known if this browser has a key. */
   homeKnown: boolean;
+  /** Browser time of the last good answer about home mode (ms). */
+  homeAtMs: number;
   plan: PlanResponse | null;
   /** What the room colours on the map show. */
   colorMode: ColorMode;
@@ -170,6 +172,7 @@ export const state: State = {
   control: null,
   home: null,
   homeKnown: false,
+  homeAtMs: 0,
   plan: null,
   colorMode: "status",
   adjFloor: "off",

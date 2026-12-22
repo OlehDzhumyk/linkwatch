@@ -10,6 +10,7 @@ import { type Text, why } from "./access_text.js";
 import type { Failed } from "./client.js";
 import { fmtDur } from "./format.js";
 import { type MsgKey, getLang, t } from "./i18n.js";
+import { state } from "./state.js";
 
 export interface Mark {
   readonly tone: "ok" | "info" | "warn" | "neutral";
@@ -34,6 +35,25 @@ export function badgeOf(home: HomeResponse | null): Mark | null {
     return home.state === "home" ? { tone: "info", text: t("home.badge_all") } : { tone: "warn", text: t("home.badge_all"), also: t(key) };
   }
   return home.state === "off" || home.state === "unknown" ? null : { tone, text: t(key) };
+}
+
+/** Three polls of 5 s without a good answer, and the time of the last one. */
+export const HOME_OLD_MS = 16_000;
+
+/** The state of home mode is old: another browser or the command can have changed it since. */
+export const isOld = (): boolean => state.home !== null && Date.now() - state.homeAtMs > HOME_OLD_MS;
+
+/** Who gets in without a sign-in while the choice "everyone" is on. The state of the host is the best one of its
+ * networks, so when it is not `home` nobody does. For another device it is only that of its own request. */
+export function everyoneText(h: HomeResponse): string {
+  if (h.state === "home" || h.via !== "host") return t("home.all_text");
+  return t(h.state === "unknown" ? "home.all_unknown" : "home.all_not_now");
+}
+
+/** The same on the access page: a revoked device is not out while the choice is on. */
+export function revokedText(h: HomeResponse): string {
+  if (h.state === "home") return t("home.access_page");
+  return t(h.via !== "host" ? "home.access_page_other" : h.state === "unknown" ? "home.access_page_unknown" : "home.access_page_not_now");
 }
 
 /** The mark of the card: at home it says "On", as the badge says "Home" already. */

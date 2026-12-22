@@ -6,6 +6,7 @@ import { browserName, kindName, line, waitingFacts, why } from "./access_text.js
 import { fetchKeys, fetchWaiting, postApprove, postMatch, postReject } from "./client.js";
 import { byId, el, patch } from "./dom.js";
 import { loadHome, rereadHome } from "./home.js";
+import { revokedText } from "./home_text.js";
 import { t } from "./i18n.js";
 import { loadControl } from "./measure.js";
 import { bus, state } from "./state.js";
@@ -170,7 +171,8 @@ function renderRequest() {
     go.textContent = t(host ? "acc.let_in" : "acc.let_in_view");
 }
 export function renderAccess() {
-    line("acc-everyone", state.home?.everyone ? () => t("home.access_page") : null);
+    const home = state.home;
+    line("acc-everyone", home?.everyone ? () => revokedText(home) : null);
     renderRequest();
     renderKeys();
 }
