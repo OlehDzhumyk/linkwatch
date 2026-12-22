@@ -77,7 +77,7 @@ const PROBE_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5
 #[cfg(feature = "router-audit")]
 fn live_gateway(live: &crate::live::Live) -> (Option<std::net::Ipv4Addr>, Option<String>) {
     live.read(|s| {
-        let gw = s.ifaces.values().find_map(|i| i.last.as_ref().and_then(|l| l.link.gateway));
+        let gw = s.ifaces.values().find_map(|i| i.last.as_ref()?.link.as_ref()?.gateway); // an unread link names none
         let mac = s.session.as_ref().and_then(|m| m.network.as_ref()).and_then(|n| n.gateway_mac.clone());
         (gw, mac)
     })

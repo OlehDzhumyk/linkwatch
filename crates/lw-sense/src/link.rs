@@ -24,15 +24,17 @@ mod sys_other;
 mod tether;
 
 pub use found::{AddressNames, Candidates};
-pub use sys::{arp_entry, detect_role_in, ifindex_sysfs, read_with, rx_packets};
+pub use sys::{READS_LINKS, arp_entry, detect_role_in, ifindex_sysfs, read_with, rx_packets};
 pub(crate) use sys::{ifindex_in, index_of, name_of, read_u64};
 pub use tether::{SkippedTether, skipped_tethers_in};
 
 /// The sysfs directory of the network interfaces.
 pub const SYS_NET: &str = "/sys/class/net";
 
-/// Reads the current layer-1/3 state of `iface`, with its IPv6 part.
-pub fn read(iface: &str) -> LinkState {
+/// Reads the current layer-1/3 state of `iface`, with its IPv6 part. `None`: nobody read it (this
+/// system has no reader), which is not "no link". An interface that is not there is a read link with
+/// `present` false.
+pub fn read(iface: &str) -> Option<LinkState> {
     read_with(iface, true)
 }
 
@@ -317,8 +319,9 @@ bad line\n";
         }
         assert!(!is_virtual_name("wlo1"));
         assert!(!valid_name("../x"));
-        assert!(!read("does-not-exist0").present);
-        assert!(!read("../../etc").present);
+        // Linux: another system reads no link.
+        #[cfg(target_os = "linux")]
+        assert_eq!(["does-not-exist0", "../../etc"].map(|n| read(n).map(|l| l.present)), [Some(false); 2], "read, and not there");
         assert_eq!(ifindex_sysfs("../x").known(), None);
     }
 

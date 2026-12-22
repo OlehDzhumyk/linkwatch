@@ -42,8 +42,9 @@ pub struct MinuteBucket {
     pub net_rtt_max: Option<f64>,
     /// Worst state seen in this minute.
     pub worst: Option<PathState>,
-    pub rx_bytes: u64,
-    pub tx_bytes: u64,
+    /// The bytes of the ticks that read them. `None`: no tick read them, which is not 0 bytes.
+    pub rx_bytes: Option<u64>,
+    pub tx_bytes: Option<u64>,
     pub signal_dbm: Option<i32>,
     pub busy_pct: Option<f64>,
 }

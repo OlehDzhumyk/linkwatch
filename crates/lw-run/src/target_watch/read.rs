@@ -19,10 +19,9 @@ pub(crate) struct GatewayRead {
 
 impl GatewayRead {
     /// Reads the gateway of `name` from its link state `l`. A configured gateway wins over the route.
-    pub(crate) fn of(name: &str, l: &LinkState, cfg: &Config) -> Self {
-        if !(l.carrier && l.ipv4.is_some()) {
-            return Self::default();
-        }
+    /// Nothing is known of a path without carrier or address, or with a link that nobody read (`None`).
+    pub(crate) fn of(name: &str, l: Option<&LinkState>, cfg: &Config) -> Self {
+        let Some(l) = l.filter(|l| l.carrier && l.ipv4.is_some()) else { return Self::default() };
         let ip = cfg.targets.gateway.and_then(as_v4).or(l.gateway);
         let entry = ip.and_then(|g| link::arp_entry(g, Some(name)));
         Self {
@@ -58,7 +57,7 @@ pub fn read_targets(ifaces: &[(String, IfaceRole)], cfg: &Config) -> Vec<PathTar
         .iter()
         .map(|(name, role)| {
             let ssid = station_of(name, *role, nl.as_mut()).and_then(|st| st.ssid);
-            GatewayRead::of(name, &link::read(name), cfg).target(name, *role, ssid)
+            GatewayRead::of(name, link::read(name).as_ref(), cfg).target(name, *role, ssid)
         })
         .collect()
 }

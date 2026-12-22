@@ -2,6 +2,7 @@
 //! A reading in a time without traffic counters says that neither: "not read" is not "no traffic".
 
 use super::limits::{OWN_LOAD_BPS, OWN_LOAD_BUCKET_S};
+use crate::classify::carrier_of;
 use crate::model::Sample;
 use chrono::{DateTime, Utc};
 
@@ -9,7 +10,7 @@ use chrono::{DateTime, Utc};
 #[derive(Clone, Copy)]
 struct Bucket {
     index: i64,
-    /// Bytes per second over the bucket.
+    /// Bytes per second over the bucket, of the counters that were read: the load is at least this.
     rate: f64,
     /// Our own speed test, scan or scan tail ran in it.
     active: bool,
@@ -36,7 +37,9 @@ impl OwnLoad {
             self.open = Some(Bucket { index, rate: 0.0, active: false, unread: false });
         }
         if let Some(b) = &mut self.open {
-            b.rate += s.rx_delta.saturating_add(s.tx_delta) as f64 / interval_s.max(OWN_LOAD_BUCKET_S as f64);
+            // A counter that nobody read adds nothing here, and `is_unread` marks the bucket.
+            let read = [s.rx_delta, s.tx_delta].into_iter().flatten().fold(0, u64::saturating_add);
+            b.rate += read as f64 / interval_s.max(OWN_LOAD_BUCKET_S as f64);
             b.active |= active;
             b.unread |= is_unread(s);
         }
@@ -61,11 +64,14 @@ impl OwnLoad {
     }
 }
 
-/// Nobody read the traffic counters of this tick. A stored line has 0 bytes then (until task 0628),
-/// but no packet count. Our own probes send bytes in each tick of a path with link, so 0 bytes
-/// without a packet count is "not read". A path without link sends nothing.
+/// Nobody read the traffic counters of this tick: a direction has no byte count. A line of a Linux
+/// session can have 0 bytes then, but no packet count: our own probes send bytes in each tick of a
+/// path with link, so 0 bytes without a packet count is "not read" too. A path that is known to have
+/// no link sends nothing.
 fn is_unread(s: &Sample) -> bool {
-    s.link.carrier && s.pkt_delta.is_none() && s.rx_delta == 0 && s.tx_delta == 0
+    let missing = s.rx_delta.is_none() || s.tx_delta.is_none();
+    let zero = s.pkt_delta.is_none() && s.rx_delta == Some(0) && s.tx_delta == Some(0);
+    carrier_of(s) != Some(false) && (missing || zero)
 }
 
 /// Whether one of the sorted buckets `held` touches the reading of `interval_ms` that ends at `ts`.

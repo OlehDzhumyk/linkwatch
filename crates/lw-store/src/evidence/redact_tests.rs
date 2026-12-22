@@ -63,7 +63,7 @@ pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample
         v6: Default::default(),
         iface: iface.into(),
         role: IfaceRole::Wifi,
-        link: LinkState {
+        link: Some(LinkState {
             v6: Default::default(),
             present: true,
             up: true,
@@ -73,7 +73,7 @@ pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample
             gateway: Some(GATEWAY.into()),
             rx_bytes: 1,
             tx_bytes: 2,
-        },
+        }),
         gw: Some(if state == PathState::Ok { ProbeResult::ok(2.0) } else { ProbeResult::fail("timeout") }),
         isp: None,
         net: MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0), host_ms: None },
@@ -82,8 +82,8 @@ pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample
         dns_class: None,
         dns_answer: None,
         dns_used: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state,
         speedtest_active: false,
         overrun: false,
@@ -368,6 +368,18 @@ fn the_dns_server_of_a_sample_has_the_role_of_its_scope() {
         let e = env(Record::Sample(s));
         let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
         assert_eq!(v["dns"]["server"], role, "{server:?}: {v}");
+    }
+}
+
+/// Task 0628: a link and byte counts that nobody read stay `null` in the bundle copy. A missing key is
+/// not a `v` 1 line, and a 0 is a measured value.
+#[test]
+fn an_unread_link_and_unread_bytes_stay_null_in_the_bundle_copy() {
+    let s = Sample { link: None, rx_delta: None, tx_delta: None, ..sample("wlo1", PathState::Unknown, t0()) };
+    let e = crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec: Record::Sample(s) };
+    let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
+    for key in ["link", "rx_delta", "tx_delta"] {
+        assert_eq!(v.get(key), Some(&serde_json::Value::Null), "{key}: {v}");
     }
 }
 

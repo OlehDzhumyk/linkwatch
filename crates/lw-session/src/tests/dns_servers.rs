@@ -123,7 +123,8 @@ fn cases() -> Vec<Case> {
         Case {
             tune: |s, _| {
                 if s.iface == "wlo1" {
-                    (s.link.carrier, s.link.up, s.link.ipv4, s.link.gateway) = (false, false, None, None);
+                    let l = s.link.as_mut().expect("a read link");
+                    (l.carrier, l.up, l.ipv4, l.gateway) = (false, false, None, None);
                     (s.gw, s.isp, s.net.ok, s.net.rtt_ms) = (None, None, 0, None);
                 }
             },

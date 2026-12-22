@@ -31,7 +31,7 @@ pub(crate) const LIST_UNREAD: &str = if cfg!(target_os = "linux") {
 
 /// The session note of an interface that is not measured, because the system does not give its role.
 pub(crate) fn no_role_note(iface: &str) -> String {
-    no_role_text(iface, link::read(iface).present)
+    no_role_text(iface, link::read(iface).is_some_and(|l| l.present))
 }
 
 /// `link_read`: the link of the interface can be read, so a role in the config is enough to measure it.
@@ -178,7 +178,7 @@ pub(crate) async fn rescan_until_stop(sys: &SysNet, list: &IfaceList, rx: &mut w
 
 /// One rescan: adds the new physical interfaces under `root` to `list` (the filter of the start,
 /// `link::list_candidates_in`, so no virtual interface) and emits one `link_change` for each, from
-/// "not present" to its link now.
+/// "not present" to its link now, when that link can be read.
 pub(crate) fn rescan(root: &std::path::Path, list: &IfaceList, emit: &mut impl FnMut(EventKind)) {
     take(link::list_candidates_in(root), list, emit);
 }
@@ -190,7 +190,10 @@ fn take(found: Option<Candidates>, list: &IfaceList, emit: &mut impl FnMut(Event
     let Some(Candidates { paths, no_role }) = found else { return };
     for (iface, role) in list.add_new(paths) {
         info!(iface = %iface_alias(&iface), ?role, "a new interface appeared: it is a path of the run now");
-        emit(EventKind::LinkChange { iface: iface.clone(), from: LinkState::default(), to: link::read(&iface) });
+        // A link that nobody read is no link change (the rule of `tick/links.rs`).
+        if let Some(to) = link::read(&iface) {
+            emit(EventKind::LinkChange { iface: iface.clone(), from: LinkState::default(), to });
+        }
     }
     for iface in list.new_without_role(no_role) {
         let text = no_role_note(&iface);

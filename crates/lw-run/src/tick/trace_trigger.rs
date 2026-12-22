@@ -44,12 +44,13 @@ pub(crate) struct PathFacts {
     pub inst: PathState,
     /// The gateway answered in this tick.
     pub gw_ok: bool,
-    pub link: LinkKey,
+    /// `None`: nobody read the link in this tick.
+    pub link: Option<LinkKey>,
 }
 
 impl PathFacts {
-    pub(crate) fn new(iface: &str, inst: PathState, gw_ok: bool, link: &LinkState) -> Self {
-        Self { iface: iface.to_owned(), inst, gw_ok, link: super::link_key(link) }
+    pub(crate) fn new(iface: &str, inst: PathState, gw_ok: bool, link: Option<&LinkState>) -> Self {
+        Self { iface: iface.to_owned(), inst, gw_ok, link: link.map(super::link_key) }
     }
 
     /// Bad beyond the router (spec §2.2 item 1): `isp_down`, `wan_down`, or `degraded` with an
@@ -58,9 +59,9 @@ impl PathFacts {
         matches!(self.inst, PathState::IspDown | PathState::WanDown) || (self.inst == PathState::Degraded && self.gw_ok)
     }
 
+    /// The path can carry a PMTU probe. Not known for an unread link: the probe waits for a read one.
     fn usable(&self) -> bool {
-        let (present, up, carrier, ipv4, _, _) = self.link;
-        present && up && carrier && ipv4.is_some()
+        self.link.is_some_and(|(present, up, carrier, ipv4, _, _)| present && up && carrier && ipv4.is_some())
     }
 }
 
@@ -92,6 +93,7 @@ struct PathTrack {
     day: Option<NaiveDate>,
     today: u32,
     last_baseline: Option<Duration>,
+    /// The last link that was read.
     link: Option<LinkKey>,
     /// The PMTU probe after `deep` started ran (or the path was not usable then and ran later).
     start_pmtu_done: bool,
@@ -108,10 +110,13 @@ impl PathTrack {
         } else {
             (self.bad_ticks, self.onset, self.traced) = (0, None, false);
         }
-        if self.link.is_some_and(|k| k != f.link) && f.usable() && deep {
-            self.link_pmtu = true;
+        // An unread link is no link change: the next read one is compared with the last read one.
+        if f.link.is_some() {
+            if self.link.is_some() && self.link != f.link && f.usable() && deep {
+                self.link_pmtu = true;
+            }
+            self.link = f.link;
         }
-        self.link = Some(f.link);
     }
 
     /// The gap and the day cap of spec §2.2 items 3 and 4 (any trigger).
@@ -206,7 +211,7 @@ pub(crate) fn facts_of(live: &LiveSnapshot, at: DateTime<Utc>) -> Vec<PathFacts>
         .values()
         .filter_map(|il| il.last.as_ref())
         .filter(|s| s.t == Some(at))
-        .map(|s| PathFacts::new(&s.iface, s.state, s.gw.as_ref().is_some_and(|g| g.ok), &s.link))
+        .map(|s| PathFacts::new(&s.iface, s.state, s.gw.as_ref().is_some_and(|g| g.ok), s.link.as_ref()))
         .collect()
 }
 

@@ -12,4 +12,8 @@ t: string, ticks: number, gw_fail: number, isp_fail: number, net_fail: number, g
 /**
  * Worst state seen in this minute.
  */
-worst: PathState | null, rx_bytes: number, tx_bytes: number, signal_dbm: number | null, busy_pct: number | null, };
+worst: PathState | null, 
+/**
+ * The bytes of the ticks that read them. `None`: no tick read them, which is not 0 bytes.
+ */
+rx_bytes: number | null, tx_bytes: number | null, signal_dbm: number | null, busy_pct: number | null, };

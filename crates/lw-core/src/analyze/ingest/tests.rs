@@ -12,14 +12,14 @@ fn sample(iface: &str, state: PathState) -> Sample {
         v6: Default::default(),
         iface: iface.into(),
         role: if iface.starts_with('w') { IfaceRole::Wifi } else { IfaceRole::Ethernet },
-        link: LinkState { carrier: true, ..LinkState::default() },
+        link: Some(LinkState { carrier: true, ..LinkState::default() }),
         gw: Some(if is_bad(state) { ProbeResult::fail("timeout") } else { ProbeResult::ok(2.0) }),
         isp: None,
         net: MultiResult { ok: if is_bad(state) { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state,
         speedtest_active: false,
         scan_active: false,
@@ -104,7 +104,7 @@ fn own_traffic_rate_uses_the_real_interval_between_two_samples() {
         let mut d = Ingested::default();
         for (ms, rx) in [(0, 0), (gap_ms, bytes)] {
             let mut x = sample("wlo1", PathState::Ok);
-            x.rx_delta = rx;
+            x.rx_delta = Some(rx);
             x.t = timed.then(|| at(0) + Duration::milliseconds(ms));
             d.push(&opts, &env("r1", ms / 1000, Record::Sample(x)));
         }

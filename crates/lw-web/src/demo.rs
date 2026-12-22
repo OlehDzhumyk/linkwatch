@@ -34,7 +34,7 @@ pub(crate) fn sample(name: &str, role: IfaceRole) -> Sample {
         v6: Default::default(),
         iface: name.into(),
         role,
-        link: LinkState {
+        link: Some(LinkState {
             present: true,
             up: true,
             carrier: true,
@@ -42,14 +42,14 @@ pub(crate) fn sample(name: &str, role: IfaceRole) -> Sample {
             prefix_len: Some(24),
             gateway: Some("192.168.1.1".parse().unwrap()),
             ..Default::default()
-        },
+        }),
         gw: Some(ProbeResult::ok(3.2)),
         isp: None,
         net: MultiResult { ok: 3, of: 3, rtt_ms: Some(17.5), host_ms: None },
         tcp: None,
         dns: Some(ProbeResult::fail("timeout")),
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state: PathState::Ok,
         speedtest_active: false,
         overrun: false,

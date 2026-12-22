@@ -180,8 +180,8 @@ fn congestion_airtime_and_router_telemetry_findings() {
         let t = day_t0 + Duration::seconds(s_idx);
         let mut rec = samp("wlo1", IfaceRole::Wifi, PathState::Ok, 240.0);
         if let Record::Sample(s) = &mut rec {
-            s.rx_delta = 500;
-            s.tx_delta = 500;
+            s.rx_delta = Some(500);
+            s.tx_delta = Some(500);
         }
         a.push(&env(t, rec));
         a.push(&env(
@@ -351,7 +351,7 @@ fn shared_wan_run_of(opts: Opts, tested: &str, drop: &[&str], eth_gw: std::net::
             let bad = drop.contains(&iface) && (20..26).contains(&i);
             let mut r = samp(iface, role, if bad { PathState::WanDown } else { PathState::Ok }, 3.0);
             if let Record::Sample(s) = &mut r {
-                s.link.gateway = Some(gw);
+                s.link.as_mut().expect("a read link").gateway = Some(gw);
                 s.speedtest_active = iface == tested && (18..27).contains(&i);
             }
             a.push(&env(t, r));
@@ -574,7 +574,7 @@ fn host_own_traffic_excludes_stalls_and_short_drops() {
             && load
             && !bad
         {
-            s.rx_delta = 5_000_000;
+            s.rx_delta = Some(5_000_000);
         }
         a.push(&env(t, r));
         a.push(&env(t, samp("eth0", IfaceRole::Ethernet, PathState::Ok, 1.0)));
@@ -602,7 +602,7 @@ fn small_packet_storm_counts_as_host_traffic() {
         if let Record::Sample(s) = &mut r {
             s.pkt_delta = Some(if storm { 5000 } else { 12 });
             if storm {
-                s.rx_delta = 375_000;
+                s.rx_delta = Some(375_000);
             }
         }
         a.push(&env(t, r));

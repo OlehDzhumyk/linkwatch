@@ -15,15 +15,19 @@ const IFF_UP: u32 = 0x1;
 /// The longest `address` file read: 17 characters and a newline, with room to spare.
 const ADDRESS_MAX: u64 = 64;
 
+/// This system gives the link of an interface, so a path can be measured.
+pub const READS_LINKS: bool = true;
+
 /// [`super::read`]; `v6` false: the IPv6 files are not read and the IPv6 part stays empty (`[targets]
-/// ipv6 = "off"`, review 0462 r1 f2).
-pub fn read_with(iface: &str, v6: bool) -> LinkState {
+/// ipv6 = "off"`, review 0462 r1 f2). Linux always reads the link: a failed file read keeps the meaning
+/// it always had here (for example, no `carrier` file is no carrier), so a session does not change.
+pub fn read_with(iface: &str, v6: bool) -> Option<LinkState> {
     if !valid_name(iface) {
-        return LinkState::default();
+        return Some(LinkState::default());
     }
     let base = Path::new(SYS_NET).join(iface);
     if !base.exists() {
-        return LinkState::default();
+        return Some(LinkState::default());
     }
     let carrier = carrier_of(&base);
     let up = is_up(&base, carrier);
@@ -32,7 +36,7 @@ pub fn read_with(iface: &str, v6: bool) -> LinkState {
         Some((a, p)) => (Some(a), Some(p)),
         None => (None, None),
     };
-    LinkState {
+    Some(LinkState {
         v6: if v6 { read6(iface) } else { Default::default() },
         present: true,
         up,
@@ -40,10 +44,11 @@ pub fn read_with(iface: &str, v6: bool) -> LinkState {
         ipv4,
         prefix_len,
         gateway,
-        // `LinkState` cannot say "not read" yet: a failed read is 0 until task 0628.
+        // Counters since boot, only for a person who reads the line: a failed read is 0. The traffic
+        // of a tick comes from `counters::Counters`, which knows "not read".
         rx_bytes: read_u64(&base.join("statistics/rx_bytes")).unwrap_or(0),
         tx_bytes: read_u64(&base.join("statistics/tx_bytes")).unwrap_or(0),
-    }
+    })
 }
 
 /// The carrier of the interface with the sysfs directory `base`. The file returns EINVAL while the

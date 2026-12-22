@@ -20,6 +20,10 @@ enum Probe {
     WanDown,
     /// No carrier and no address.
     NoLink,
+    /// Nobody read the link; the internet answers.
+    UnreadUp,
+    /// Nobody read the link, and the internet does not answer (task 0628).
+    Blind,
 }
 
 /// One path of the input: name, role and what it does at tick `i`.
@@ -31,27 +35,28 @@ fn t0() -> DateTime<Utc> {
 
 fn sample(iface: &str, role: IfaceRole, p: Probe, at: DateTime<Utc>) -> Sample {
     let linked = p != Probe::NoLink;
-    let up = p == Probe::Up;
+    let up = matches!(p, Probe::Up | Probe::UnreadUp);
+    let read = !matches!(p, Probe::UnreadUp | Probe::Blind);
     let gw = linked.then(|| ProbeResult::ok(2.0));
     Sample {
         v6: Default::default(),
         iface: iface.into(),
         role,
-        link: LinkState {
+        link: read.then(|| LinkState {
             present: true,
             up: true,
             carrier: linked,
             ipv4: linked.then_some(Ipv4Addr::new(192, 0, 2, 10)),
             gateway: linked.then_some(Ipv4Addr::new(192, 0, 2, 1)),
             ..LinkState::default()
-        },
+        }),
         gw,
         isp: None,
         net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state: PathState::Unknown,
         speedtest_active: false,
         overrun: false,
@@ -161,6 +166,21 @@ fn lost_link(i: u64) -> Probe {
     if (5000..5010).contains(&i) { Probe::NoLink } else { Probe::Up }
 }
 
+/// Nobody reads the link in the second half: it answers for a while, then not.
+fn unread_half(i: u64) -> Probe {
+    match i {
+        0..5000 => {
+            if i % 250 == 100 {
+                Probe::WanDown
+            } else {
+                Probe::Up
+            }
+        }
+        5000..6000 => Probe::UnreadUp,
+        _ => Probe::Blind,
+    }
+}
+
 /// 20 isolated 1 s drops in 10 000 ticks: the debounce of 3 ticks hides every one.
 fn blips(i: u64) -> Probe {
     if i % 500 == 250 { Probe::WanDown } else { Probe::Up }
@@ -177,13 +197,15 @@ fn isolated_drops_count_in_the_session_list_as_in_the_report() {
 #[test]
 fn the_session_list_follows_the_rule_of_the_report() {
     use IfaceRole::{Ethernet, Wifi};
-    let cases: [(&str, &[Path_], &str); 6] = [
+    let cases: [(&str, &[Path_], &str); 7] = [
         ("no bad tick", &[("eth0", Ethernet, up), ("wlan0", Wifi, up)], "100.00"),
         ("two paths: the lower one", &[("eth0", Ethernet, few_blips), ("wlan0", Wifi, blips)], "99.80"),
         ("a cable plugged late is not measured before", &[("eth0", Ethernet, late_link)], "99.60"),
         ("a Wi-Fi that joins late is not measured before", &[("wlan0", Wifi, late_link)], "99.60"),
         ("a lost Wi-Fi link is downtime", &[("wlan0", Wifi, lost_link)], "99.90"),
         ("a pulled cable is not downtime", &[("eth0", Ethernet, lost_link)], "100.00"),
+        // 20 drops of 6000 measured ticks: a blind tick is neither good nor bad (task 0628).
+        ("a link that nobody reads is not good time", &[("eth0", Ethernet, unread_half)], "99.67"),
     ];
     for (name, paths, want) in cases {
         let (sum, recorded) = record(paths, 10_000);

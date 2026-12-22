@@ -196,8 +196,8 @@ fn feed_wifi(set: &mut PathSet, w: &ScanWatch, i: u64, linked: bool, external: b
     set.begin_tick();
     let mut wifi = sample(WLO, IfaceRole::Wifi, linked);
     if !linked {
-        wifi.link.carrier = false;
-        (wifi.link.ipv4, wifi.link.gateway, wifi.gw) = (None, None, None);
+        let l = wifi.link.as_mut().expect("a read link");
+        (l.carrier, l.ipv4, l.gateway, wifi.gw) = (false, None, None, None);
     }
     facts.stamp(&mut wifi);
     let fed = set.feed(&mut hop, &mut wifi, false, at).expect("a path of the run");

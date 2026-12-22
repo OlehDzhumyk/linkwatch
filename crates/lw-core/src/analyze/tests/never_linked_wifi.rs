@@ -3,7 +3,7 @@
 //! not a session-long Wi-Fi outage. One row goes through both: the report from samples, and the
 //! live rule tick by tick on the same samples.
 use super::*;
-use crate::classify::takes_part_in_verdict;
+use crate::classify::{VerdictMember, carrier_of};
 use std::collections::HashMap;
 
 const SECS: i64 = 300;
@@ -17,7 +17,7 @@ fn t0() -> DateTime<Utc> {
 /// One sample with the given carrier.
 fn sample(iface: &str, role: IfaceRole, state: PathState, carrier: bool) -> Sample {
     let Record::Sample(mut s) = samp(iface, role, state, 2.0) else { unreachable!() };
-    s.link.carrier = carrier;
+    s.link.as_mut().expect("a read link").carrier = carrier;
     s
 }
 
@@ -49,18 +49,14 @@ fn report(row: &WifiRow) -> Report {
     a.finish(&[])
 }
 
-/// The live rule on the same samples: per run, the last carrier of each path. Returns the number
+/// The live rule on the same samples: per run, the member of each path. Returns the number
 /// of ticks in which wlo1 takes part, and the verdict in the middle of the cable outage.
 fn live(row: &WifiRow) -> (u64, Verdict) {
-    let mut seen: HashMap<(&str, String), DateTime<Utc>> = HashMap::new();
+    let mut members: HashMap<(&str, String), VerdictMember> = HashMap::new();
     let (mut n, mut mid) = (0, vec![]);
     let at_mid = t0() + Duration::seconds((OUTAGE.start + OUTAGE.end) / 2);
     for (ts, run, s) in samples(row) {
-        if s.link.carrier {
-            seen.insert((run, s.iface.clone()), ts);
-        }
-        let last = seen.get(&(run, s.iface.clone())).copied();
-        let part = takes_part_in_verdict(s.role, s.link.carrier, last, ts);
+        let part = members.entry((run, s.iface.clone())).or_default().note(s.role, carrier_of(&s), ts);
         n += u64::from(s.iface == "wlo1" && part);
         if part && ts == at_mid {
             mid.push((s.role, s.state));

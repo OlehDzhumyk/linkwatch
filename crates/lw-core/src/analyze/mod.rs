@@ -46,6 +46,7 @@ mod stages;
 mod tests;
 mod tz;
 mod unmeasured;
+mod witness;
 
 use crate::classify::median;
 use crate::model::*;

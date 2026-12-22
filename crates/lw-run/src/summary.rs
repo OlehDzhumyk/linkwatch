@@ -15,6 +15,7 @@ use crate::live::LiveSnapshot;
 use crate::model::*;
 use lw_core::analyze::Coverage;
 use lw_core::analyze::availability::{self, PathTicks};
+use lw_core::classify::carrier_of;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -53,7 +54,7 @@ impl Summary {
         path.role = Some(s.role);
         let p = &mut path.ticks;
         let before = *p;
-        p.add(s.role, s.link.carrier, s.state);
+        p.add(s.role, carrier_of(s), s.state);
         self.time.entry(s.iface.clone()).or_default().add(&before, p, s.t, period);
         if changed {
             *self.transitions.entry(s.iface.clone()).or_default() += 1;

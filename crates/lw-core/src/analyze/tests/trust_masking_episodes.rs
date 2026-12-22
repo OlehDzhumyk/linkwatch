@@ -247,7 +247,7 @@ fn evening_report(self_share_pct: i64, speed_tests: i64) -> Report {
         if let Record::Sample(s) = &mut r
             && i % 100 < self_share_pct
         {
-            s.rx_delta = 5_000_000;
+            s.rx_delta = Some(5_000_000);
         }
         a.push(&env(t0 + Duration::seconds(i), r));
     }
@@ -623,7 +623,7 @@ fn a_wifi_adapter_and_the_cable_down_next_to_a_good_wifi_adapter_are_mixed() {
 fn samp_link(iface: &str, role: IfaceRole, state: PathState) -> Record {
     let Record::Sample(mut s) = samp(iface, role, state, 3.0) else { unreachable!("samp gives a sample") };
     if state != PathState::LinkDown {
-        s.link = LinkState {
+        s.link = Some(LinkState {
             v6: Default::default(),
             present: true,
             up: true,
@@ -633,7 +633,7 @@ fn samp_link(iface: &str, role: IfaceRole, state: PathState) -> Record {
             gateway: Some("192.0.2.1".parse().unwrap()),
             rx_bytes: 0,
             tx_bytes: 0,
-        };
+        });
     }
     Record::Sample(s)
 }

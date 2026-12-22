@@ -10,15 +10,16 @@ pub fn resolve_ifaces(cfg: &Config) -> Vec<(String, IfaceRole)> {
     find_ifaces(cfg).unwrap_or_default().paths
 }
 
-/// The interfaces of the configuration or of auto mode, with those that have no role. None: auto mode
-/// cannot read the interfaces of this system.
+/// The interfaces of the configuration or of auto mode, with those that have no role. None: nobody can
+/// read the interfaces of this system. A role in the configuration does not help there: a path whose
+/// link nobody can ever read is not measured (docs/design/platform-signals.md 5.1).
 pub fn find_ifaces(cfg: &Config) -> Option<Candidates> {
     find_ifaces_in(cfg, std::path::Path::new(link::SYS_NET))
 }
 
 /// [`find_ifaces`] with the sysfs directory `root` (a fake one in tests).
 pub(crate) fn find_ifaces_in(cfg: &Config, root: &std::path::Path) -> Option<Candidates> {
-    if auto_mode(cfg) { link::list_candidates_in(root) } else { Some(configured(cfg, link::detect_role)) }
+    if auto_mode(cfg) { link::list_candidates_in(root) } else { link::READS_LINKS.then(|| configured(cfg, link::detect_role)) }
 }
 
 /// The configured interfaces. The role of the configuration wins; `detect` gives the others, None
@@ -79,5 +80,13 @@ mod tests {
             let no_role = if want.is_none() { vec!["net7".to_string()] } else { Vec::new() };
             assert_eq!(found, Candidates { paths, no_role }, "config {role:?}, system {system:?}");
         }
+    }
+
+    /// Task 0628: a system that never gives a link has no path, also with a role in the config.
+    #[test]
+    fn a_configured_path_needs_a_system_that_reads_links() {
+        let iface = config::IfaceConfig { name: "net7".into(), role: Some(IfaceRole::Wifi) };
+        let found = find_ifaces(&Config { interfaces: vec![iface], ..Default::default() });
+        assert_eq!(no_path(found.as_ref()), (!cfg!(target_os = "linux")).then_some(NoPath::Unread));
     }
 }

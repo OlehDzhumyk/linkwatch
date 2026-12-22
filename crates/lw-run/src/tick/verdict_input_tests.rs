@@ -1,5 +1,5 @@
 //! The verdict of one tick from the paths that take part in it: each sample goes through the path
-//! step of the tick loop ([`PathSet::feed`], `note_link` inside), then `verdict_of_tick`.
+//! step of the tick loop ([`PathSet::feed`], `VerdictMember` inside), then `verdict_of_tick`.
 
 use super::*;
 use crate::config::Classify;
@@ -16,8 +16,31 @@ fn paths() -> PathSet {
 /// internet does not) or `LinkDown` (no carrier).
 fn sample(iface: &str, role: IfaceRole, state: PathState) -> Sample {
     let mut s = super::speedtest_tests::sample(iface, role, state == PathState::Ok);
-    s.link.carrier = state != PathState::LinkDown;
+    s.link.as_mut().expect("a read link").carrier = state != PathState::LinkDown;
     s
+}
+
+/// Task 0628, case 15 of platform-signals 4.5, live: the Wi-Fi fails while the cable has an unread link.
+/// With lost probes the cable is no witness, also while its hold still shows the good state.
+#[test]
+fn a_cable_that_nobody_knows_is_no_witness_in_the_hold() {
+    let verdict = |link: Option<()>, cable_answers: bool| {
+        let mut set = paths();
+        tick(&mut set, t0(), PathState::Ok, PathState::Ok);
+        let (at, mut hop) = (t0() + CD::seconds(1), IspHop::new(None));
+        set.begin_tick();
+        set.feed(&mut hop, &mut sample("wlan0", IfaceRole::Wifi, PathState::WanDown), false, at);
+        let mut eth = super::speedtest_tests::sample("eth0", IfaceRole::Ethernet, cable_answers);
+        if link.is_none() {
+            eth.link = None;
+        }
+        let fed = set.feed(&mut hop, &mut eth, false, at).expect("a path of the run");
+        let live = set.tick().of_tick(true);
+        (fed.debounced, live.verdict, live.one_path)
+    };
+    assert_eq!(verdict(Some(()), true), (PathState::Ok, Verdict::WifiProblem, false), "control: a good cable");
+    assert_eq!(verdict(None, true), (PathState::Ok, Verdict::WifiProblem, false), "unread, the probes answer");
+    assert_eq!(verdict(None, false), (PathState::Ok, Verdict::SinglePath, true), "unread, the probes fail: held `ok`");
 }
 
 /// The verdict of one tick and whether exactly one path takes part in it, as the live loop
@@ -116,7 +139,7 @@ fn reconnected_cable_counts_again() {
 #[test]
 fn a_one_path_change_under_the_same_verdict_moves_the_caveat_without_a_verdict_change() {
     let proven = classify::GatewayEvidence { bad_ticks: 60, answered: 60, ..classify::GatewayEvidence::NONE };
-    let wifi = classify::VerdictPath { role: IfaceRole::Wifi, state: PathState::IspDown, gateway: proven };
+    let wifi = classify::VerdictPath { role: IfaceRole::Wifi, state: PathState::IspDown, gateway: proven, blind: false };
     let both = [wifi, classify::VerdictPath { role: IfaceRole::Ethernet, ..wifi }];
     let alone = [wifi];
     let (on_time, late) = (Late::default(), Late { overrun: true, after_long_run: false });

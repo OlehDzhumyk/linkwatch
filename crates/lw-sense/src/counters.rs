@@ -21,6 +21,20 @@ pub struct Traffic {
     pub packets: Option<u64>,
 }
 
+impl Traffic {
+    /// The received and sent bytes for the stored sample. Linux writes a number also for a read that
+    /// failed: 0, as always, so its line does not change and an older version reads it
+    /// (docs/design/platform-signals.md 5.2). Another system keeps "not read".
+    pub fn stored_bytes(&self) -> [Option<u64>; 2] {
+        [self.rx_bytes, self.tx_bytes].map(|b| stored(cfg!(target_os = "linux"), b))
+    }
+}
+
+/// [`Traffic::stored_bytes`] of one counter; `linux`: a Linux host writes the line.
+fn stored(linux: bool, bytes: Option<u64>) -> Option<u64> {
+    if linux { Some(bytes.unwrap_or(0)) } else { bytes }
+}
+
 impl Counters {
     /// Reads the counters of `iface`.
     pub fn read(iface: &str) -> Self {
@@ -76,5 +90,12 @@ mod tests {
         assert_eq!(good.since(None), nothing, "the first tick");
         assert_eq!(later.since(Some(good)), Traffic { rx_bytes: Some(100), tx_bytes: Some(100), packets: Some(200) });
         assert_eq!(later.since(Some(later)).rx_bytes, Some(0), "0 bytes that were read are not unknown");
+    }
+
+    /// Task 0628: a Linux line keeps its numbers; only another system stores "not read".
+    #[test]
+    fn a_linux_line_always_has_a_number_of_bytes() {
+        assert_eq!([Some(7), Some(0), None].map(|b| stored(true, b)), [Some(7), Some(0), Some(0)]);
+        assert_eq!([Some(7), Some(0), None].map(|b| stored(false, b)), [Some(7), Some(0), None]);
     }
 }

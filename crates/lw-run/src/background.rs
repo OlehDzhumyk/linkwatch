@@ -56,20 +56,19 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
         #[cfg(test)]
         let l = fs_b11_security_loop::link_of(name, l);
         // One read of the target watch per path, a path down too (task 0442): the gateway and
-        // the SSID at the same moment.
-        let read = GatewayRead::of(name, &l, &ctx.cfg);
+        // the SSID at the same moment. An unread link names no gateway and no address, as a path down.
+        let l = l.as_ref();
+        let read = GatewayRead::of(name, l, &ctx.cfg);
         #[cfg(test)]
         let read = fs_b11_security_loop::gateway_of(name, read);
         let (gw_ip, mac, sub) = (read.ip, read.mac.clone(), read.subnet.clone());
         let station = station_of(name, *role, nl.as_mut());
         #[cfg(test)]
         let station = fs_b11_security_loop::station_of(name, station);
-        home.add((name, *role), &l, &read, station.as_ref(), nl.as_mut());
+        home.add((name, *role), l, &read, station.as_ref(), nl.as_mut());
         let on_lan = ctx.observe_target(read.target(name, *role, station.and_then(|s| s.ssid)));
-        if !(l.carrier && l.ipv4.is_some()) {
-            continue;
-        }
-        let dhcp = servers.of(name, &l).await;
+        let Some(l) = l.filter(|l| l.carrier && l.ipv4.is_some()) else { continue };
+        let dhcp = servers.of(name, l).await;
         #[cfg(test)]
         let dhcp = fs_b11_security_loop::dhcp_of(name, dhcp);
         let evs = {
@@ -177,8 +176,8 @@ pub(super) async fn isp_loop(ctx: Ctx) -> anyhow::Result<()> {
         order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
         let mut found = None;
         for (name, _) in order {
-            let l = link::read_with(name, false);
-            if let Some(gw) = l.gateway.filter(|_| l.carrier) {
+            // The walk needs the gateway: an unread link has none to give.
+            if let Some(gw) = link::read_with(name, false).filter(|l| l.carrier).and_then(|l| l.gateway) {
                 found = probe::discover_isp_hop(name, gw.into(), Duration::from_secs(2)).await.and_then(as_v4);
                 if found.is_some() {
                     break;
@@ -265,8 +264,8 @@ pub(super) async fn speed_loop(ctx: Ctx) -> anyhow::Result<()> {
             if ctx.stopping() {
                 return Ok(());
             }
-            let l = link::read_with(name, false);
-            if !(l.carrier && l.ipv4.is_some()) {
+            // No test on a link that nobody read: a test on a path without link would store a failure.
+            if !link::read_with(name, false).is_some_and(|l| l.carrier && l.ipv4.is_some()) {
                 continue;
             }
             let on_this = ctx.speedtest.enter(name);

@@ -43,8 +43,13 @@ pub(crate) struct IfaceScan {
 pub(crate) async fn interfaces(cfg: &Config, ifaces: &[(String, IfaceRole)], out: &mut Vec<Line>) -> IfaceScan {
     let mut scan = IfaceScan { subnets: Vec::new(), first_gw: None, live: false };
     for (name, role) in ifaces {
-        let l = net::link(name);
         let label = t::IFACE_NAME.arg("iface", name).arg("role", format!("{role:?}"));
+        let Some(l) = net::link(name) else {
+            // Not "not present": only a reply from the internet can say that the path is live.
+            out.push(item(Level::Warn, label, t::IFACE_UNREAD.p(), None));
+            scan.live = scan.live || internet_answers(cfg, name).await;
+            continue;
+        };
         let ip = match address(name, label.clone(), *role, &l) {
             Ok(ip) => ip,
             Err(line) => {

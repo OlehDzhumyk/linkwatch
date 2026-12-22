@@ -192,9 +192,9 @@ mod tests {
             .unwrap()
             .paths
             .into_iter()
-            .find(|(n, _)| link::read(n).gateway.is_some())
+            .find(|(n, _)| link::read(n).is_some_and(|l| l.gateway.is_some()))
             .expect("an interface with a gateway");
-        let l = link::read(&name);
+        let l = link::read(&name).unwrap();
         let mut c = DeviceCounter::new();
         let r = count(&name, l.ipv4.unwrap(), l.prefix_len.unwrap(), &[], &mut c).await.unwrap();
         println!("{name}: {r:?}");

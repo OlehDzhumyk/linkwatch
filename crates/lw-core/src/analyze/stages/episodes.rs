@@ -74,7 +74,7 @@ pub(in crate::analyze) struct OpenEp {
     /// end the outage, so it stays over the episodes that follow (task 0336). It survives
     /// [`OpenEp::close`].
     outage_start: Option<DateTime<Utc>>,
-    /// A tick with link that was not bad came after the last bad tick.
+    /// A good tick came after the last bad tick.
     good_after_bad: bool,
 }
 
@@ -173,10 +173,12 @@ impl OpenEp {
         self.dns.tcp_ok += u32::from(t.tcp_ok);
     }
 
-    /// A tick `s` with link that is not bad: a later bad tick starts a new outage. `discounted`:
-    /// the tick is no evidence (`classify::discounted`).
-    pub(in crate::analyze) fn add_good_tick(&mut self, s: &Sample, discounted: bool) {
-        self.good_after_bad = true;
+    /// A tick `s` that is not bad and not without link. A good one (`measured`) ends the outage: a
+    /// later bad tick starts a new one. A tick without a result is no recovery: like a hole without
+    /// ticks, it does not end the outage. `discounted`: the tick is no evidence
+    /// (`classify::discounted`).
+    pub(in crate::analyze) fn add_not_bad_tick(&mut self, s: &Sample, discounted: bool, measured: bool) {
+        self.good_after_bad |= measured;
         self.dns_lead.good_tick(s, discounted, self.start.is_some());
     }
 

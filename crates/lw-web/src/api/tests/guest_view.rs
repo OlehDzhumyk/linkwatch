@@ -230,15 +230,19 @@ fn a_guest_keeps_the_roles_of_a_lease() {
 #[test]
 fn a_guest_gets_the_last_sample_without_ipv6_addresses() {
     let mut s = crate::demo::sample("wlo1", IfaceRole::Wifi);
-    s.link = LinkState { v6: with_v6().v6, ..with_v4() };
+    s.link = Some(LinkState { v6: with_v6().v6, ..with_v4() });
     assert_eq!(sample_for(&s, Role::Owner), None, "the owner: as stored");
     let seen = sample_for(&s, Role::View).expect("a copy for a guest");
-    assert_eq!(seen.link.v6, Link6 { ipv6: None, ipv6_dad_failed: true, gateway6: None });
+    let link = seen.link.expect("a read link");
+    assert_eq!(link.v6, Link6 { ipv6: None, ipv6_dad_failed: true, gateway6: None });
     let none = std::net::Ipv4Addr::UNSPECIFIED;
-    assert_eq!((seen.link.ipv4, seen.link.prefix_len, seen.link.gateway), (Some(none), Some(24), Some(none)));
-    s.link = LinkState::default();
-    let seen = sample_for(&s, Role::View).map_or((None, None), |c| (c.link.ipv4, c.link.gateway));
+    assert_eq!((link.ipv4, link.prefix_len, link.gateway), (Some(none), Some(24), Some(none)));
+    s.link = Some(LinkState::default());
+    let seen = sample_for(&s, Role::View).and_then(|c| c.link).map_or((None, None), |l| (l.ipv4, l.gateway));
     assert_eq!(seen, (None, None), "no address stays no address");
+    (s.link, s.rx_delta) = (None, None);
+    let seen = sample_for(&s, Role::View).map(|c| (c.link, c.rx_delta));
+    assert!(seen.is_none_or(|s| s == (None, None)), "a link that nobody read stays not read, not \"no link\"");
 }
 
 /// Task 0486 r2 (f4, owner decision "strip now"): the `/api/live` feed sends every stored record.

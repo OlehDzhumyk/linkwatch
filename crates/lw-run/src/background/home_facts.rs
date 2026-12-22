@@ -37,11 +37,12 @@ impl HomePass {
     }
 
     /// The network of path `name` from the reads of this pass. `nl` reads the scan cache, after the
-    /// station and in the same pass. It starts no scan.
+    /// station and in the same pass. It starts no scan. A link that nobody read (`l` is `None`) names no
+    /// address: no home is proved with it.
     pub(super) fn add(
         &mut self,
         (name, role): (&str, IfaceRole),
-        l: &LinkState,
+        l: Option<&LinkState>,
         gateway: &GatewayRead,
         station: Option<&WifiStation>,
         nl: Option<&mut wifi::Nl80211>,
@@ -54,14 +55,14 @@ impl HomePass {
         };
         let joined = station.and_then(|s| s.bssid.as_deref()).filter(|_| self.everyone_on);
         let password = joined.map_or(WifiPassword::NotKnown, |ap| password_of(ap, &cache()));
-        let ip = l.ipv4.filter(|_| l.carrier);
+        let l = l.filter(|l| l.carrier && l.ipv4.is_some());
         self.paths.push(HomePath {
             iface: name.into(),
             role,
-            ip,
-            prefix: ip.and(l.prefix_len),
+            ip: l.and_then(|l| l.ipv4),
+            prefix: l.and_then(|l| l.prefix_len),
             gateway_ip: gateway.ip,
-            route_gateway_ip: ip.and(l.gateway),
+            route_gateway_ip: l.and_then(|l| l.gateway),
             gateway_mac: router_mac(gateway),
             gateway_permanent: gateway.mac_permanent,
             ssid: station.and_then(|s| s.ssid.clone()),

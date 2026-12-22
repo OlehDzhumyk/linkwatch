@@ -84,6 +84,8 @@ pub(super) struct LinkAcc {
     /// Merged time spans in which the path had ticks with link (start, end of the last tick).
     /// Cross-path analysis compares an episode only with paths present during it.
     pub(super) coverage: Vec<(DateTime<Utc>, DateTime<Utc>)>,
+    /// When the path had only ticks that say nothing about it: then it is no witness.
+    pub(super) witness: super::witness::Witness,
     pub(super) last_carrier: Option<DateTime<Utc>>,
     pub(super) had_link: bool,
     /// The last run in which the path had link (`classify::is_no_link_tick`).
@@ -167,8 +169,8 @@ pub(super) struct StallAcc {
     /// Stalls during the host's own traffic (counted apart).
     pub(super) self_traffic_stalls: u32,
     pub(super) last_stall: Option<DateTime<Utc>>,
-    /// Time and local bytes of each counted stall.
-    pub(super) stall_events: Vec<(DateTime<Utc>, u64)>,
+    /// Time and local bytes of each counted stall; `None`: the bytes were not read.
+    pub(super) stall_events: Vec<(DateTime<Utc>, Option<u64>)>,
 }
 
 /// Everything the analyzer keeps for one path (interface), in typed parts: a stage reads only

@@ -111,7 +111,7 @@ async fn a_waiting_browser_has_its_label_address_and_path() {
     let live = Live::new();
     let path = |name: &str, role: IfaceRole, ip: &str, ssid: Option<&str>| {
         let mut last = crate::demo::sample(name, role);
-        last.link.ipv4 = Some(ip.parse().unwrap());
+        last.link.as_mut().expect("a read link").ipv4 = Some(ip.parse().unwrap());
         let wifi = ssid.map(|s| WifiStation { iface: name.into(), connected: true, ssid: Some(s.into()), ..Default::default() });
         (name.to_string(), live::IfaceLive { name: name.into(), last: Some(last), wifi, ..Default::default() })
     };

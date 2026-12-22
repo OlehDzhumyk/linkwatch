@@ -103,10 +103,8 @@ fn pressure(dir: &std::path::Path) -> Option<Line> {
 /// H8 / B11: 5 echoes to the gateway through `iface`; the interface's own receive counter
 /// must grow by at least the number of replies.
 async fn path_proof(permission: &[Line], iface: &str, gateway: Option<Ipv4Addr>) -> Option<Line> {
-    let l = net::link(iface);
-    if !(l.present && l.up && l.carrier && l.ipv4.is_some()) {
-        return None;
-    }
+    // A link that was not read proves nothing: no line, as for a path without link.
+    let l = net::link(iface).filter(|l| l.present && l.up && l.carrier && l.ipv4.is_some())?;
     let gw = gateway.or(l.gateway)?;
     let before = net::rx_packets(iface)?;
     let (mut ok, mut err) = (0u64, String::new());

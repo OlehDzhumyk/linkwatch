@@ -37,14 +37,14 @@ fn live(name: &str, p: &Path, since: T) -> P {
         v6: Default::default(),
         iface: name.into(),
         role: p.role,
-        link,
+        link: Some(link),
         gw: None,
         isp: None,
         net: MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state: p.state,
         speedtest_active: p.own,
         overrun: false,
@@ -65,7 +65,10 @@ fn live(name: &str, p: &Path, since: T) -> P {
         last: Some(s),
         ..Default::default()
     };
-    let mem = RunMemory { carrier_seen: p.had_link.then(|| since - chrono::TimeDelta::seconds(60)), ..RunMemory::default() };
+    let mut mem = RunMemory::default();
+    if p.had_link {
+        mem.member.note(p.role, Some(true), since - chrono::TimeDelta::seconds(60));
+    }
     P { il, mem }
 }
 
@@ -122,7 +125,7 @@ fn a_wired_path_takes_part_only_for_a_short_time_after_it_lost_carrier() {
     let mut path = live("eth0", &plugged, t(100));
     let v = Some(LiveVerdict::new(Verdict::WiredProblem, false));
     tick(&mut path, v, &VecDeque::new(), t(100));
-    path.il.last.as_mut().unwrap().link.carrier = false;
+    path.il.last.as_mut().unwrap().link.as_mut().unwrap().carrier = false;
     tick(&mut path, v, &VecDeque::new(), t(101));
     assert_eq!(path.il.open_run.map(|r| r.origin), Some(RunOrigin::Network), "just unplugged: in the verdict");
     tick(&mut path, v, &VecDeque::new(), t(100 + classify::limits::WIRED_LINK_LOSS_WINDOW_S + 5));
@@ -135,7 +138,7 @@ fn a_wired_path_takes_part_only_for_a_short_time_after_it_lost_carrier() {
 fn a_pulled_wired_adapter_leaves_the_observer_with_the_verdict() {
     let gone = Path { role: IfaceRole::Ethernet, state: PathState::LinkDown, present: false, carrier: false, own: false, had_link: false };
     let mut path = live("eth0", &gone, t(100));
-    path.mem.carrier_seen = Some(t(99));
+    path.mem.member.note(gone.role, Some(true), t(99));
     let v = Some(LiveVerdict::new(Verdict::WiredProblem, false));
     let events: VecDeque<_> = [reset_at("eth0", t(100))].into();
     tick(&mut path, v, &events, t(100));
@@ -183,14 +186,14 @@ fn measured(role: IfaceRole, net: Net, at: T) -> Sample {
         v6: Default::default(),
         iface: if role == IfaceRole::Wifi { "wlo1" } else { "eth0" }.into(),
         role,
-        link,
+        link: Some(link),
         gw,
         isp: None,
         net: MultiResult { ok, of: 3, rtt_ms: (ok > 0).then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state: PathState::Unknown,
         speedtest_active: net == Net::OwnWan,
         overrun: net == Net::LateWan,

@@ -9,7 +9,7 @@ const T0: i64 = 1_800_000_000;
 /// One sample of `iface` at second `at` (fractional) of the session, with the given carrier.
 fn tick(iface: &str, role: IfaceRole, state: PathState, carrier: bool, at: f64) -> Envelope {
     let Record::Sample(mut s) = samp(iface, role, state, 2.0) else { unreachable!() };
-    s.link.carrier = carrier;
+    s.link.as_mut().expect("a read link").carrier = carrier;
     let ts = DateTime::from_timestamp(T0, 0).unwrap() + Duration::milliseconds((at * 1000.0).round() as i64);
     env(ts, Record::Sample(s))
 }

@@ -153,7 +153,8 @@ fn strip(rec: &mut Record) {
 
 /// The addresses of the link and the address of the DNS server asked.
 fn strip_sample(s: &mut Sample) {
-    hide_addresses(&mut s.link);
+    // An unread link stays `null`: it has no address, and "no link" would be a wrong fact.
+    s.link.iter_mut().for_each(hide_addresses);
     if let Some(d) = s.dns.as_mut() {
         d.server = None;
     }

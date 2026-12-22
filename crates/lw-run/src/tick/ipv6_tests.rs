@@ -80,11 +80,11 @@ async fn tick6(mode: Ipv6Mode, link: &LinkState, net: &Fake6) -> (Sample6, Link6
     (cfg.targets.internet, cfg.targets.tcp, cfg.targets.ipv6) = (Vec::new(), Vec::new(), mode);
     let (ctx, _stop) = ctx_on(d.path(), &["lw6row0"], cfg).await;
     let l = link.clone();
-    let mut track = LinkTrack::with_link_reader(Box::new(move |_, _| l.clone()));
+    let mut track = LinkTrack::with_link_reader(Box::new(move |_, _| Some(l.clone())));
     let routers = Default::default();
     let mut ps = probe_all(&ctx, net, &ctx.ifaces.get(), &mut track, plan(), DnsPlan { round: None, routers: &routers }).await;
     let p = ps.pop().expect("one path");
-    (p.s.v6, p.s.link.v6, net.sent().len())
+    (p.s.v6, p.s.link.expect("a read link").v6, net.sent().len())
 }
 
 /// Task 0462 reject 3: an IPv6 round that never ends (a stalled target) gives the IPv4 sample
@@ -188,6 +188,19 @@ async fn ipv6_state_per_hard_case() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Task 0628: an unread link does not say "no IPv6 address", so the IPv6 part is not measured.
+#[test]
+fn an_unread_link_is_not_no_ip() {
+    let mut t = config::Config::default().targets;
+    t.ipv6 = Ipv6Mode::Auto;
+    let state = |l: Option<&LinkState>| match want(&t, l, plan(), None) {
+        Want6::NotMeasured => "not measured",
+        Want6::NoIp => "no_ip",
+        Want6::Probe(..) => "probe",
+    };
+    assert_eq!([state(Some(&link(true, Link6::default()))), state(None)], ["no_ip", "not measured"]);
+}
+
 /// A probe with a local error never left the host: it is not in `of` and not a lost probe.
 #[tokio::test]
 async fn a_local_error_is_left_out_of_the_count() {
@@ -205,7 +218,7 @@ async fn a_hot_added_path_gets_the_ipv6_round() {
     (cfg.targets.internet, cfg.targets.tcp) = (Vec::new(), Vec::new());
     let (ctx, _stop) = ctx_on(d.path(), &["lw6start0"], cfg).await;
     // IPv6 only: no IPv4 probe leaves the test host.
-    let mut track = LinkTrack::with_link_reader(Box::new(|_, _| link(false, dual())));
+    let mut track = LinkTrack::with_link_reader(Box::new(|_, _| Some(link(false, dual()))));
     let net = Fake6::answering(ProbeResult::ok(1.0), ProbeResult::ok(2.0), ProbeResult::ok(3.0));
     let routers = Default::default();
     let mut tick = async |net: &Fake6| {
@@ -242,7 +255,7 @@ async fn dns6_stores_the_resolver_class_not_its_address() {
     let mut wrong = Vec::new();
     for (class, dns, expect) in rows {
         let net = Fake6::answering(ProbeResult::ok(1.0), ProbeResult::ok(2.0), dns);
-        let want = want(&t, &l, plan(), Some((server, class)));
+        let want = want(&t, Some(&l), plan(), Some((server, class)));
         let s = sample6(&want, round(&net, "eth0", &want).await);
         let json = serde_json::to_string(&s).unwrap();
         if (s.dns6.as_ref().map(|d| d.ok), s.dns6_class) != expect || json.contains(&server.to_string()) {

@@ -53,8 +53,9 @@ pub(super) fn router_gateway(ctx: &Ctx) -> Option<Ipv4Addr> {
     let mut order: Vec<_> = ifaces.iter().collect();
     order.sort_by_key(|(_, r)| if *r == IfaceRole::Wifi { 1 } else { 0 });
     for (name, _) in order {
-        let l = link::read_with(name, false);
-        if l.carrier
+        // An unread link names no gateway: the next path can.
+        if let Some(l) = link::read_with(name, false)
+            && l.carrier
             && let Some(gw) = l.gateway
         {
             return Some(gw);
@@ -128,7 +129,8 @@ fn lan_targets(ctx: &Ctx) -> (Vec<Ipv4Addr>, Vec<LanTarget>) {
     let mut own_ips = Vec::new();
     let mut links = Vec::with_capacity(order.len());
     for (name, _) in order {
-        let l = link::read_with(name, false);
+        // An unread link names no subnet to count.
+        let Some(l) = link::read_with(name, false) else { continue };
         if let Some(ip) = l.ipv4 {
             own_ips.push(ip);
         }

@@ -29,8 +29,9 @@ pub struct PathTicks {
 }
 
 impl PathTicks {
-    /// One tick: the role of the path, its carrier and its instantaneous (not debounced) state.
-    pub fn add(&mut self, role: IfaceRole, carrier: bool, state: PathState) {
+    /// One tick: the role of the path, its carrier (`classify::carrier_of`) and its instantaneous (not
+    /// debounced) state.
+    pub fn add(&mut self, role: IfaceRole, carrier: Option<bool>, state: PathState) {
         self.linked |= has_link(carrier, state);
         match tick_class(role, state, self.linked) {
             TickClass::NoLink => self.no_link += 1,
@@ -101,7 +102,7 @@ mod tests {
 
     fn ticks(role: IfaceRole, states: &[(bool, PathState)]) -> PathTicks {
         let mut p = PathTicks::default();
-        states.iter().for_each(|&(carrier, s)| p.add(role, carrier, s));
+        states.iter().for_each(|&(carrier, s)| p.add(role, Some(carrier), s));
         p
     }
 

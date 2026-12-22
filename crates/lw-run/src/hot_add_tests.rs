@@ -132,7 +132,7 @@ fn the_rescan_skips_usb_tethering_and_adds_a_dongle() {
 }
 
 /// Task 0471: an interface named in the config is measured, also a tethering link (auto mode off).
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn a_configured_tethering_link_is_still_a_path() {
     let root = tempfile::tempdir().unwrap();

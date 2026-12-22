@@ -4,7 +4,7 @@
 //! part of [`super::PathClassifier`], so the live loop (`run/tick.rs`) and the replay
 //! (`analyze/reclassify.rs`) apply the same rules.
 
-use super::limits;
+use super::{carrier_of, internet_answered, limits};
 use crate::model::{DnsClass, ProbeResult, Sample};
 
 /// The failures in a row of one server class (or of the queries without a class).
@@ -46,7 +46,7 @@ fn is_evidence(s: &Sample) -> bool {
 /// layer is down, so DNS failures are no DNS evidence.
 pub fn internet_down(s: &Sample) -> bool {
     let probed = s.net.of > 0 || s.tcp.is_some();
-    probed && s.net.ok == 0 && !s.tcp.as_ref().is_some_and(|t| t.ok > 0)
+    probed && !internet_answered(s)
 }
 
 fn slot(class: Option<DnsClass>) -> usize {
@@ -68,7 +68,8 @@ impl DnsMemory {
     /// - A query lost during our own activity is our own doing: it does not count. A query lost
     ///   in a late tick can have timed out on the stalled host: it does not count either (tasks
     ///   0340, 0357). A good answer always counts.
-    /// - Without carrier the memory is cleared: a stale result must not survive a link loss.
+    /// - Without carrier the memory is cleared: a stale result must not survive a link loss. A
+    ///   link that nobody read is no link loss, so it clears nothing.
     /// - Only a query that [`is_evidence`] says counts. A comparison query changes nothing.
     /// - With classed queries, a tick with the internet down clears the streaks: after the
     ///   internet recovers, a class that was not asked again leaves no `dns_down` tail (review r1
@@ -83,7 +84,7 @@ impl DnsMemory {
             *c = if d.ok { Streak::default() } else { Streak { fails: c.fails + 1, last_fail: Some(d.clone()) } };
             self.last = Some(d.clone());
         }
-        if !s.link.carrier {
+        if carrier_of(s) == Some(false) {
             *self = Self::default();
         }
     }
@@ -131,14 +132,14 @@ mod tests {
                 v6: Default::default(),
                 iface: "wlo1".into(),
                 role: IfaceRole::Wifi,
-                link: LinkState { carrier, ..LinkState::default() },
+                link: Some(LinkState { carrier, ..LinkState::default() }),
                 gw: None,
                 isp: None,
                 net: MultiResult::default(),
                 tcp: None,
                 dns,
-                rx_delta: 0,
-                tx_delta: 0,
+                rx_delta: Some(0),
+                tx_delta: Some(0),
                 state: PathState::Ok,
                 speedtest_active: false,
                 scan_active: false,

@@ -41,7 +41,7 @@ fn mark(s: &mut crate::model::Sample, t: Tick) {
         s.net.ok = 2;
     }
     if t.heavy {
-        s.rx_delta = BURST_BYTES;
+        s.rx_delta = Some(BURST_BYTES);
     }
     s.overrun = t.overrun;
     if t.gw_silent {
@@ -54,7 +54,8 @@ fn mark(s: &mut crate::model::Sample, t: Tick) {
         (s.net.ok, s.net.rtt_ms) = (0, None);
     }
     if t.no_link {
-        (s.link.carrier, s.link.up, s.link.ipv4, s.link.gateway) = (false, false, None, None);
+        let l = s.link.as_mut().expect("a read link");
+        (l.carrier, l.up, l.ipv4, l.gateway) = (false, false, None, None);
         (s.gw, s.isp, s.net.ok, s.net.rtt_ms) = (None, None, 0, None);
     }
 }

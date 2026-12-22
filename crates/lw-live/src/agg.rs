@@ -84,8 +84,20 @@ fn add_to(b: Option<&mut MinuteBucket>, acc: &mut BucketAcc, s: &Sample, state: 
     if b.worst.is_none_or(|w| severity(state) > severity(w)) {
         b.worst = Some(state);
     }
-    b.rx_bytes = b.rx_bytes.saturating_add(s.rx_delta);
-    b.tx_bytes = b.tx_bytes.saturating_add(s.tx_delta);
+    b.add_bytes(s);
+}
+
+impl MinuteBucket {
+    /// Adds the traffic of the sample `s`, live and from the disk. Bytes that nobody read add nothing.
+    pub fn add_bytes(&mut self, s: &Sample) {
+        let add = |sum: &mut Option<u64>, delta: Option<u64>| {
+            if let Some(d) = delta {
+                *sum = Some(sum.unwrap_or(0).saturating_add(d));
+            }
+        };
+        add(&mut self.rx_bytes, s.rx_delta);
+        add(&mut self.tx_bytes, s.tx_delta);
+    }
 }
 
 /// Interval in minutes that applies at local time `now`.
@@ -129,14 +141,14 @@ mod tests {
             v6: Default::default(),
             iface: "x".into(),
             role: IfaceRole::Ethernet,
-            link: LinkState::default(),
+            link: Some(LinkState::default()),
             gw: Some(gw.map(ProbeResult::ok).unwrap_or_else(|| ProbeResult::fail("timeout"))),
             isp: None,
             net: MultiResult { ok: 3, of: 3, rtt_ms: Some(10.0), host_ms: None },
             tcp: None,
             dns: None,
-            rx_delta: 100,
-            tx_delta: 10,
+            rx_delta: Some(100),
+            tx_delta: Some(10),
             state: PathState::Ok,
             speedtest_active: false,
             overrun: false,
@@ -166,7 +178,7 @@ mod tests {
         assert_eq!(b[0].gw_rtt_avg, Some(3.0));
         assert_eq!(b[0].gw_rtt_max, Some(4.0));
         assert_eq!(b[0].worst, Some(PathState::LanDown));
-        assert_eq!(b[0].rx_bytes, 300);
+        assert_eq!(b[0].rx_bytes, Some(300));
         add_sample(&mut b, &mut acc, &s(Some(8.0)), PathState::Ok, base + Duration::seconds(61));
         assert_eq!(b.len(), 2);
         assert_eq!(b[1].gw_rtt_avg, Some(8.0));
@@ -174,6 +186,23 @@ mod tests {
         add_sample(&mut b, &mut acc, &s(Some(8.0)), PathState::Ok, base - Duration::seconds(300));
         assert_eq!(b.len(), 2);
         assert_eq!(b[1].ticks, 2);
+    }
+
+    /// Task 0628: bytes that nobody read add nothing, and a minute without any read is not 0 bytes.
+    #[test]
+    fn unread_bytes_are_not_0_bytes() {
+        let base = minute_start(DateTime::from_timestamp(1_800_000_000, 0).unwrap());
+        let minute = |ticks: &[(Option<u64>, Option<u64>)]| {
+            let (mut b, mut acc) = (VecDeque::new(), BucketAcc::default());
+            for (rx_delta, tx_delta) in ticks {
+                let s = Sample { rx_delta: *rx_delta, tx_delta: *tx_delta, ..s(Some(2.0)) };
+                add_sample(&mut b, &mut acc, &s, PathState::Ok, base);
+            }
+            (b[0].rx_bytes, b[0].tx_bytes)
+        };
+        assert_eq!(minute(&[(None, None), (None, None)]), (None, None));
+        assert_eq!(minute(&[(Some(0), Some(0))]), (Some(0), Some(0)));
+        assert_eq!(minute(&[(None, Some(5)), (Some(7), None), (Some(1), Some(1))]), (Some(8), Some(6)));
     }
 
     #[test]

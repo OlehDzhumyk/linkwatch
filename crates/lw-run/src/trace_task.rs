@@ -109,7 +109,8 @@ fn first_target(cfg: &Config) -> Option<Ipv4Addr> {
 /// Runs one request and writes its events.
 pub(super) async fn run_one(ctx: Ctx, req: TraceRequest) {
     let link = link::read_with(&req.iface, false);
-    let gateway = ctx.cfg.targets.gateway.and_then(as_v4).or(link.gateway);
+    // An unread link names no gateway and no subnet: the trace shows its hops without these roles.
+    let gateway = ctx.cfg.targets.gateway.and_then(as_v4).or(link.as_ref().and_then(|l| l.gateway));
     let cancel = {
         let c = ctx.clone();
         move || c.stopping() || !c.evidence.deep()
@@ -121,7 +122,7 @@ pub(super) async fn run_one(ctx: Ctx, req: TraceRequest) {
                 info!(iface = %iface_alias(&req.iface), "path trace skipped: no IPv4 internet target");
                 return;
             };
-            let hops = HopCtx { gateway, subnet: link.ipv4.zip(link.prefix_len), isp_hop: ctx.isp().addr() };
+            let hops = HopCtx { gateway, subnet: link.as_ref().and_then(|l| l.ipv4.zip(l.prefix_len)), isp_hop: ctx.isp().addr() };
             let out = trace::trace(&req.iface, target, &hops, &cancel).await;
             let (shown, hops) = (iface_alias(&req.iface), out.hops.len());
             info!(iface = %shown, ?trigger, stop = ?out.stop, error = out.error, hops, packets = out.packets, "path trace");

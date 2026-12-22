@@ -29,6 +29,7 @@ texts! {
     ICMP_UNREADABLE: "cannot read ping_group_range" => "не вдається прочитати ping_group_range";
 
     IFACE_NAME: "iface {iface} ({role})" => "інтерфейс {iface} ({role})";
+    IFACE_UNREAD: "the link of this interface cannot be read" => "не вдається прочитати стан з'єднання цього інтерфейсу";
     IFACE_MISSING: "not present" => "відсутній";
     IFACE_MISSING_FIX: "check the name `{iface}` with `ip link`" => "перевірте назву `{iface}` командою `ip link`";
     IFACE_NO_CARRIER: "no carrier / not associated" => "немає зв'язку / не під'єднано";
