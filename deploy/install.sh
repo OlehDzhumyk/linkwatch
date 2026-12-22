@@ -27,7 +27,10 @@ bin=${1:-$here/linkwatch}
 [ -x "$bin" ] || { echo "binary not found: $bin"; exit 1; }
 install -m 0755 "$bin" /usr/local/bin/linkwatch
 # --user-group: the token file belongs to root:linkwatch, so the group must exist.
-id linkwatch >/dev/null 2>&1 || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin linkwatch
+# useradd refuses --user-group when the group exists already.
+group=--user-group
+if getent group linkwatch >/dev/null; then group="--gid linkwatch"; fi
+id linkwatch >/dev/null 2>&1 || useradd --system $group --no-create-home --shell /usr/sbin/nologin linkwatch
 install -d -m 0755 /etc/linkwatch
 if [ ! -f /etc/linkwatch/linkwatch.toml ]; then
   conf=

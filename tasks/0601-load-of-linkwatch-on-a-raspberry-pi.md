@@ -39,6 +39,7 @@ Double and unbounded scans
 The bounded RTT lists (f7) are task 0238. A lower thread priority needs a dependency: owner item in task 0516.
 - [ ] On a real host with a running service: `mark` prints the recorded mark; `web token` lists the address of a real bridge (`br0` or `br-lan`) and no Docker network (from 0523, tested only with fakes).
 - [ ] On a real host: `sudo -u linkwatch linkwatch evidence <key>`, `evidence <session>` and `analyze nope` in a home folder of mode 0700 give the result or the true reason (from 0604 and 0606, tested only with fakes). The changed code also compiles for macOS and Windows (from 0606).
+- [ ] On one desktop (a person): the app menu entry **linkwatch** of the installed package opens the UI in the browser (from 0597, tasks 0526 and 0574; a container has no desktop).
 
 ## How to check
 

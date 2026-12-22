@@ -5,8 +5,9 @@
 # fails for the token; postrm purge deletes the file, remove keeps it. Task 0514: postinst `configure`
 # makes the data dir /var/lib/linkwatch (linkwatch:linkwatch, 0750) when it is missing, and never
 # touches one that exists; postrm purge keeps it. Task 0526: the next steps when the service does
-# not run, one line when sysctl fails, and a true line about the sysctl file at remove and purge.
-#   sh packaging/deb/maintainer.test.sh [directory with postinst and postrm]   (default: this one)
+# not run, one line when sysctl fails, and a true line about the sysctl file at remove and purge. Task 0597: only a new
+# install enables the service; the lines name the state that systemd reports; a group that exists.
+#   sh packaging/deb/maintainer.test.sh [directory with preinst, postinst and postrm]   (default: this one)
 # Runs as any user, on Linux or macOS: system commands are stubs, files live under a temporary
 # root (LINKWATCH_TEST_ROOT). The mode 0640 and the group are the binary's work (its own tests).
 set -eu
@@ -114,6 +115,19 @@ rm -f "$work/root/etc/linkwatch/linkwatch.toml"
 run postrm purge ""
 [ ! -e "$file" ] && [ ! -e "$work/root/etc/linkwatch/.web-credentials.toml.new" ] || bad "postrm purge left the token file"
 
+# The user (task 0597). No adduser, no user: useradd gets --user-group only without the group.
+printf '#!/bin/sh\nexit 1\n' > "$work/bin/adduser"
+printf '#!/bin/sh\necho "$*" > "%s/useradd.log"\n' "$work" > "$work/bin/useradd"
+for group in absent exists; do
+  code=2; want=--user-group
+  [ "$group" = absent ] || { code=0; want="--gid linkwatch"; }
+  printf '#!/bin/sh\n[ "$1" = group ] && exit %s\nexit 2\n' "$code" > "$work/bin/getent"
+  run postinst configure ""
+  grep -q -- "^--system $want --no-create-home" "$work/useradd.log" \
+    || bad "group $group: useradd got '$(cat "$work/useradd.log")', want $want"
+done
+for c in getent adduser useradd; do printf '#!/bin/sh\nexit 0\n' > "$work/bin/$c"; done
+
 # Next steps (task 0526) on a host with systemd. The stub service: `active` exists = it runs;
 # try-restart keeps that state, or with `restart-fails` ends it and fails.
 #   $2    | service before | restart | want steps | want the journalctl line
@@ -126,8 +140,11 @@ case \$1 in
     [ -e "$work/active" ] || exit 0
     [ ! -e "$work/restart-fails" ] || { rm "$work/active"; exit 1; } ;;
   is-active) [ -e "$work/active" ] ;;
+  is-enabled) cat "$work/enabled"; grep -qx enabled "$work/enabled" ;;
+  enable) ! grep -qx masked "$work/enabled" || exit 1; echo enabled > "$work/enabled" ;;
 esac
 STUB
+echo enabled > "$work/enabled"
 while IFS='|' read -r v before restart steps journal; do
   rm -f "$work/active" "$work/restart-fails"; : > "$work/systemctl.log"
   [ "$before" = stopped ] || : > "$work/active"
@@ -148,7 +165,45 @@ done <<'TABLE'
 1.0.0|runs|ok|no|no
 1.0.0|runs|fails|yes|yes
 TABLE
+# Enable (task 0597). preinst runs first, as dpkg runs it. An install that stopped at the question
+# about the config file is followed by `preinst upgrade`: the new install is still noted.
+#   preinst calls | $2 | state before | want state | want in the output
+note=$work/root/etc/linkwatch/.new-install
+rm -f "$work/active"
+while IFS='|' read -r pre v before want text; do
+  echo "$before" > "$work/enabled"
+  for p in $pre; do run preinst "$p" "$v"; done
+  run postinst configure "$v"
+  row="enable, preinst $pre, \$2='$v', service $before"
+  [ "$(cat "$work/enabled")" = "$want" ] || bad "$row: the service is $(cat "$work/enabled"), want $want"
+  grep -qF "$text" "$work/out" || bad "$row: the output does not say '$text'"
+  [ ! -e "$note" ] || bad "$row: the note of preinst stays"
+done <<'TABLE'
+install||disabled|enabled|installed and enabled, not started
+install|1.0.0|disabled|enabled|the service does not run. Edit
+install upgrade|1.0.0|disabled|enabled|the service does not run. Edit
+upgrade|1.0.0|disabled|disabled|the service does not run (it is disabled). Edit
+upgrade|1.0.0|enabled|enabled|the service does not run. Edit
+install||masked|masked|installed and masked, not started
+upgrade|1.0.0|masked|masked|then: sudo systemctl unmask linkwatch && sudo systemctl enable --now linkwatch
+TABLE
+# A masked service that runs: systemd does not restart it (try-restart exits 0), so one line says so.
+rm -f "$work/restart-fails"; : > "$work/active"
+for state in enabled masked; do
+  echo "$state" > "$work/enabled"
+  run postinst configure 1.0.0
+  want=0; [ "$state" = enabled ] || want=1
+  got=$(grep -c "masked, so it did not restart: the old version still runs" "$work/out" || true)
+  [ "$got" = "$want" ] || bad "upgrade of a running $state service: the old-version line is printed $got times, want $want"
+done
+rm "$work/active"
+for step in abort-install remove purge; do
+  run preinst install ""
+  run postrm "$step" ""
+  [ ! -e "$note" ] || bad "postrm $step leaves the note of preinst"
+done
 rm -rf "$work/root/run"
+mkdir -p "$work/root/etc/linkwatch"
 
 # The sysctl file (task 0526). postinst: file | sysctl | want the line. No file: the admin removed it.
 sysctl_file=$work/root/etc/sysctl.d/90-linkwatch.conf

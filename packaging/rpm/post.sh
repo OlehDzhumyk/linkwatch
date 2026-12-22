@@ -4,6 +4,9 @@
 # an upgrade, so it makes no token.
 root=${LINKWATCH_TEST_ROOT:-}
 conf=$root/etc/linkwatch/linkwatch.toml
+if [ -e "$root/etc/linkwatch/.no-sysctl" ]; then
+  rm -f "$root/etc/sysctl.d/90-linkwatch.conf" "$root/etc/linkwatch/.no-sysctl"
+fi
 if [ -e "$root/etc/linkwatch/.restore-config" ]; then
   mv -f "$conf" "$conf.rpmnew"
   mv -f "$conf.rpmsave" "$conf"

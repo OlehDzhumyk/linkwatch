@@ -77,6 +77,35 @@ done <<'TABLE'
 2|edited|edited|no
 TABLE
 
+# The sysctl file (task 0597). rpm unpacks a deleted config file again; the scriptlets take it away at
+# an upgrade, but not at an install. Rows: count | file before | want file after
+sysctl_file=$work/root/etc/sysctl.d/90-linkwatch.conf
+mkdir -p "${sysctl_file%/*}"
+rm -f "$conf.rpmsave"
+while IFS='|' read -r count before want; do
+  rm -f "$sysctl_file"; [ "$before" = none ] || echo "$before" > "$sysctl_file"
+  run pre "$count"
+  [ -e "$sysctl_file" ] || echo default > "$sysctl_file"
+  run post "$count"
+  got=$(cat "$sysctl_file" 2>/dev/null || echo none)
+  [ "$got" = "$want" ] || bad "post $count, sysctl file before '$before': after '$got', want '$want'"
+done <<'TABLE'
+1|none|default
+2|none|none
+2|edited|edited
+TABLE
+[ -z "$(ls -A "$etc" | grep '^\.' || true)" ] || bad "a marker file stays: $(ls -A "$etc")"
+
+# Enable (task 0597): the count reaches preinst as install or upgrade.
+mkdir -p "$work/root/run/systemd/system"
+for count in 1 2; do
+  : > "$work/systemctl.log"; run pre "$count"; run post "$count"
+  got=no; ! grep -q '^enable ' "$work/systemctl.log" || got=yes
+  want=yes; [ "$count" = 1 ] || want=no
+  [ "$got" = "$want" ] || bad "post $count enables the service: $got, want $want"
+done
+rm -rf "$work/root/run"
+
 if [ -d /run/systemd/system ]; then
   : > "$work/systemctl.log"; run preun 1
   ! grep -q '^stop' "$work/systemctl.log" || bad "upgrade (preun 1) stopped the service"
