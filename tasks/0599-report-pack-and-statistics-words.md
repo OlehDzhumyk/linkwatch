@@ -18,7 +18,7 @@ Task 0295 (same crates) goes first; it deletes duplicated pack text.
 
 Report
 - [ ] A security event is a typed note (code and arguments), so its repeater words are Ukrainian in the web UI and in the pack. Now `Report::security_events` is `Vec<String>` (`crates/lw-core/src/analyze/mod.rs:316`), with English text from `crates/lw-security/src/lib.rs:77`; readers: `analyze/stages/context.rs:341`, `lw-support-report` `asks.rs:141` and `markdown.rs:145` (0498 r1 f2, arch review C f8). Keep the stored files and the report field readable; a removed or renamed JSON field needs an owner yes.
-- [ ] The web report has the coverage limits (one measured path, 30 days): an additive `coverage_limits` field in `crates/lw-core/src/analyze/export.rs` (now only `markdown.rs:138` and the pack show them). Task 0537 shows it (0403 r1 f2). Done in branch `t3/task-0599a`: the field in `analyze --json` and in the export. Open: `GET /api/report` (`ReportResponse` in `lw-web`) with its ts-rs type.
+- [ ] The web report has the coverage limits (one measured path, 30 days): an additive `coverage_limits` field in `crates/lw-core/src/analyze/export.rs` (now only `markdown.rs:138` and the pack show them). Task 0537 shows it (0403 r1 f2). Done in 0599a: the field in `analyze --json` and in the export. Open, owner: task 0537: `coverage_limits` in `ReportResponse` (`GET /api/report`, `lw-web`) with its ts-rs type.
 - [x] The Markdown text of `a_suspend` (`crates/lw-core/src/analyze/attribution/candidates.rs:200`) says the same as `m.a_suspend` in `locale_en.ts` (0496).
 - [x] The Markdown never says "1 more anomalies" (`crates/lw-core/src/analyze/markdown.rs:253`; the test `tests/markdown_anomalies.rs:68` pins the wrong text) (0297).
 - [x] Short `not_confirmed` pieces of one polluted event are one row in the comparison, or the detail names them as one (`crates/lw-core/src/compare/cluster.rs`) (0403, from 0412 r2 f2).
@@ -30,10 +30,12 @@ Support pack
 - [x] The Ukrainian ask text says the same as the English text: a selection of the newest times (`i18n/ask.rs:161`) (0533 f3).
 - [x] One `is_degraded_signal` rule serves `crates/lw-core/src/verdict/dbm.rs:29` and `pack_rules/point.rs:40` (0533 f4).
 - [x] The redactor does not mask too much: (1) the wait for a credential after `Bearer` ends at a blank line or punctuation; (2) `Authorization: Basic :a&x` is masked whole; (3) `bearer "token foo" = bar` keeps `bar`. One matrix row each fails before the fix; no row leaks more (0262).
+- [ ] The redactor masks the value in two spellings that it has always shown: `bearer password= x` (the key is masked as the credential) and `token=Bearer. x` (the scheme word has punctuation) (`crates/lw-support-report/src/redact/paths.rs`) (found in 0599a r1).
 
 Statistics
 - [ ] The Month change compares outage counts over the same number of days, or per day. Now `previous()` in `crates/lw-session/src/stats.rs` takes the whole month before. The UI text `stats.change_outages` says which. A row with 1 outage per day and today = the 11th shows no change (0530).
 - [x] A day without a summary just after UTC midnight is not `not_measured`: the summary of yesterday comes about 10 minutes after midnight (0537).
+- [ ] The Statistics page says that yesterday waits for its summary: a new field of `StatsDays` (`crates/lw-session/src/stats/body.rs`) and a sentence in `locale_en.ts` and `locale_uk.ts`, shown by `stats.ts` as `stats.today` is. Until then the page shows one measured day fewer, with no reason (0599a r1 f5).
 - [ ] `/api/sessions` and `/api/site` call one helper for "report number before summary.json" (`crates/lw-web/src/api/sessions.rs:98`, `site.rs:191`) (0533 f1).
 - [ ] Owned files: `crates/lw-core/src/analyze/**`, `crates/lw-core/src/compare/**`, `crates/lw-core/src/verdict/dbm.rs`, `crates/lw-support-report/src/**`, `crates/lw-security/src/**`, `crates/lw-session/src/stats.rs`, `crates/lw-session/src/stats/**`, `crates/lw-web/src/api/site.rs`, `crates/lw-web/src/api/sessions.rs`, `src/web/ui/src/locale_en.ts`, `src/web/ui/src/locale_uk.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `testdata/golden/**`, `CHANGELOG.md`, `tasks/0599-*.md`
 
