@@ -27,8 +27,10 @@
 //! name is not kept makes no call, and counts as lost, when the source is at its rate bound, after
 //! `FAILED_LOOKUPS` failed calls in a row in one window, or when the calls of the window took
 //! `LOOKUP_TIME`. A kept name is used only while it is the name of the same interface
-//! (`Name::holds`), so a renamed interface gets its new name. The answer "no name" is kept for
-//! `NAME_UNSURE`: until then a signal of this device gives no event and no `gap`, as at the lookup.
+//! (`Name::holds`), so a renamed interface gets its new name. A name that is only too old is asked
+//! again; while no lookup works it is used, if the kernel has the same interface with this name.
+//! The answer "no name" is kept for `NAME_UNSURE`: until then a signal of this device gives no
+//! event and no `gap`, as at the lookup. It is not used when it is too old: the signal is lost.
 //!
 //! An owner change of a source name gives `service_up` or `service_down` and forgets the device
 //! names of that source (NetworkManager numbers its devices again after a restart). A signal about

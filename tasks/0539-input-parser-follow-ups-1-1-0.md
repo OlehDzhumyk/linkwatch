@@ -28,6 +28,6 @@ Full CI on the CI host.
 ## Notes (2026-12-22)
 
 - f1: the test uses a fake socket that always has a datagram, and a datagram count, not a wall clock.
-- f2: a kept name holds only while the kernel gives the interface index of its lookup. If the kernel does not know the name, the name is asked again after 10 s (`NAME_UNSURE`). The answer "no name" is kept for 10 s too, and each other name for 10 minutes at most.
+- f2: a kept name holds only while the kernel gives the interface index of its lookup. If the kernel does not know the name, the name is asked again after 10 s (`NAME_UNSURE`). The answer "no name" is kept for 10 s too, and each other name for 10 minutes. After that a name is only too old: it is used while no lookup works, if the kernel has the same interface with this name.
 - f3: the lookup does not look at `not_seen`. The `permission` mark comes from `Peer.Ping`, and a bus policy can refuse it and allow the lookup (NetworkManager), so that check would lose each event. The bounds are: 60 stored events, 5 failed lookups in a row, and 20 s of lookups in one 10-minute window.
 - f5: only the first start after our trigger is ours.
