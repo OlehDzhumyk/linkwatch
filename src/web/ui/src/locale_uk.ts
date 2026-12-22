@@ -1465,6 +1465,7 @@ export const UK: Record<MsgKey, string> = {
   "home.badge_home": "Удома",
   "home.badge_away": "Не вдома",
   "home.badge_router": "Роутер змінився",
+  "home.badge_unknown": "Дім: невідомо",
   "home.badge_all": "Удома · доступ усім",
   "home.pill_on": "Увімкнено",
   "home.pill_off": "Звичайний режим",

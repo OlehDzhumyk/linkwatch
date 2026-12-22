@@ -17,6 +17,8 @@ export interface Mark {
   readonly text: string;
   /** What also counts now; only wide pages show it. A screen reader always reads it. */
   readonly also?: string;
+  /** In place of `text` on a narrow page: "open to all" alone would say more access than there is. */
+  readonly short?: string;
 }
 
 const STATE: Readonly<Record<HomeState, readonly [Mark["tone"], MsgKey]>> = {
@@ -32,7 +34,7 @@ export function badgeOf(home: HomeResponse | null): Mark | null {
   if (!home) return null;
   const [tone, key] = STATE[home.state];
   if (home.everyone) {
-    return home.state === "home" ? { tone: "info", text: t("home.badge_all") } : { tone: "warn", text: t("home.badge_all"), also: t(key) };
+    return home.state === "home" ? { tone: "info", text: t("home.badge_all") } : { tone: "warn", text: t("home.badge_all"), also: t(key), short: t(home.state === "unknown" ? "home.badge_unknown" : key) };
   }
   return home.state === "off" || home.state === "unknown" ? null : { tone, text: t(key) };
 }

@@ -1416,6 +1416,7 @@ export const EN = {
     "home.badge_home": "Home",
     "home.badge_away": "Not home",
     "home.badge_router": "Router changed",
+    "home.badge_unknown": "Home: not known",
     "home.badge_all": "Home · open to all",
     "home.pill_on": "On",
     "home.pill_off": "Normal mode",

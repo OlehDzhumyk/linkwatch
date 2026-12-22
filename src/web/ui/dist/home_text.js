@@ -17,7 +17,7 @@ export function badgeOf(home) {
         return null;
     const [tone, key] = STATE[home.state];
     if (home.everyone) {
-        return home.state === "home" ? { tone: "info", text: t("home.badge_all") } : { tone: "warn", text: t("home.badge_all"), also: t(key) };
+        return home.state === "home" ? { tone: "info", text: t("home.badge_all") } : { tone: "warn", text: t("home.badge_all"), also: t(key), short: t(home.state === "unknown" ? "home.badge_unknown" : key) };
     }
     return home.state === "off" || home.state === "unknown" ? null : { tone, text: t(key) };
 }

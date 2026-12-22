@@ -374,6 +374,7 @@ As built in 0572. The state table of the UI (state × choice × `via`) and its h
   409 the page shows the state of now and sends nothing again.
 - **A new router also asks once more**: the button opens the question with the old and the new MAC.
 - **"Home · open to all" is there in each state.** When the state is not `home`, the mark has the warning colour and a page of 768 px or more also shows the state.
+  A narrower page has no place for both: it shows the state in place of "open to all", because a sign-in is needed there then. The card says that the choice is on.
   On the host the card and the access page then say that nobody gets in without a sign-in now.
 - **An old state.** After 16 s without a good answer of `/api/home` the mark loses its colour, and the card says that the state can be old. While
   home mode is off there is no mark, so only the card says it.

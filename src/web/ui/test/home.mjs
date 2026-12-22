@@ -269,6 +269,9 @@ async function cells(root, ok) {
     ok(b.badge() === badge, `${cell}: the badge is "${b.badge()}", want "${badge}"`);
     ok(b.text("home-now-title") === offer, `${cell}: the offer is "${b.text("home-now-title")}", want "${offer}"`);
     ok(!b.el("menu-home-link").hidden === menu, `${cell}: the menu entry`);
+    // On a narrow page this text takes the place of "open to all" (style.css), which is not true then.
+    const short = everyone ? { away: "Not home", router_changed: "Router changed", unknown: "Home: not known" }[state] ?? "" : "";
+    ok(b.el("home-badge-short").textContent === short, `${cell}: the narrow badge is "${b.el("home-badge-short").textContent}", want "${short}"`);
     const opened = await b.openCard();
     ok(opened === (card !== null), `${cell}: the card opens: ${opened}`);
     if (card === null) continue;

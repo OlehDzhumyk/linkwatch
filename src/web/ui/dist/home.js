@@ -114,6 +114,7 @@ export function renderBadge() {
     const old = isOld();
     byId("home-badge-pill").className = "pill " + (old || isStale() ? "neutral" : b.tone);
     byId("home-badge-text").textContent = b.text;
+    byId("home-badge-short").textContent = b.short ?? "";
     byId("home-badge-also").textContent = b.also ?? "";
     badge.setAttribute("aria-label", [b.text, b.also, t("home.title"), old && t("home.old_mark")].filter(Boolean).join(". "));
 }

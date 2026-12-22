@@ -958,7 +958,7 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 .home-badge:hover .pill { text-decoration: underline; }
 .home-badge .ico { width: 14px; height: 14px; flex: none; }
 .home-also { color: var(--warn); white-space: nowrap; }
-.home-also:empty { display: none; }
+.home-also:empty, #home-badge-short { display: none; }
 .home-reasons { margin: 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 .home-reasons:empty, #home-dialog .acc-row:not(:has(> :not([hidden]))) { display: none; }
 .home-all, .home-ends, .home-note { margin: 0; }
@@ -971,12 +971,15 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 @media (max-width: 767px) {
   /* With the longest verdict the bar needs up to 689 px (measured, Ukrainian, the router changed). */
   .home-also { display: none; }
+  /* "Open to all" is not true while the computer is not at home: the state takes its place. */
+  #home-badge-text:has(+ :not(:empty)) { display: none; }
+  #home-badge-short:not(:empty) { display: inline; }
 }
 @media (max-width: 599px) {
   /* The mark stays readable at 360 px: it wraps to two lines. */
   .home-badge { min-height: 44px; }
   .home-badge .pill { white-space: normal; line-height: 1.15; border-radius: var(--r); padding-inline: var(--s2); font-size: 12px; }
-  #home-badge-text { width: max-content; max-width: 11ch; }
+  #home-badge-text, #home-badge-short { width: max-content; max-width: 11ch; }
   /* The name of the point gives its place first (a small share would already wrap the verdict). The menu always stays on the page. */
   .ctx-chip { flex-shrink: 100000; }
   .verdict-wrap { min-width: 0; }
