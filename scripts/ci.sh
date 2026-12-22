@@ -228,7 +228,10 @@ step "workflow security (zizmor, offline)"
 hygiene zizmor zizmor --offline --no-progress .
 # cargo-deny (deny.toml) is in the image; the advisory database needs network access.
 step "dependency policy (cargo deny: advisories, licences, bans, sources)"
-hygiene cargo-deny cargo deny --locked check
+# A green run prints no inclusion graphs: those of the allowed duplicate versions were 1,500 of the
+# 2,000 lines of a CI log. A red run checks again with the graphs, and stays red.
+deny() { cargo deny --locked check --hide-inclusion-graph || { cargo deny --locked check || true; return 1; }; }
+hygiene cargo-deny deny
 step "agent hook and script tests (.claude/hooks, scripts/verify-changed.sh)"
 sh .claude/hooks/guard.test.sh
 sh scripts/verify-changed.test.sh
