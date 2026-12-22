@@ -63,14 +63,14 @@ fn holes_and_short_sessions() {
     assert_eq!((short(29), short(30)), (vec![], vec![(10, 16)]));
 }
 
-/// A survey each 2 minutes gives a busy time too.
+/// A survey each 3 minutes gives a busy time too: the longest hole of a fast survey is shorter.
 #[test]
 fn a_slow_survey_is_no_hole() {
-    let mut a = path((0..60).map(|i| (2 * i, if (20..30).contains(&i) { 25.0 } else { 1.0 })));
+    let mut a = path((0..60).map(|i| (3 * i, if (20..30).contains(&i) { 25.0 } else { 1.0 })));
     for on in &mut a.radio.channel.on {
-        on.2 = 120_000;
+        on.2 = 180_000;
     }
-    assert_eq!(times(a), [(40, 59)]);
+    assert_eq!(times(a), [(60, 88)]);
 }
 
 /// The own load of a bucket is its mean: 1.25 MB in 10 s are 1 Mbit/s. A reading counts as ours when
