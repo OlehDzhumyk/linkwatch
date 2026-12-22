@@ -45,11 +45,6 @@ impl Target {
             product: device.product.clone(),
         }
     }
-
-    /// The same router with another firmware version on the same channel.
-    pub fn with_firmware(self, firmware: Firmware) -> Self {
-        Self { firmware: Ok(firmware), ..self }
-    }
 }
 
 /// Letter case, `_`, `-`, spaces and escapes do not matter for the question "is this ours?".
@@ -60,9 +55,9 @@ fn squash(text: &str) -> String {
 pub(super) struct Judged {
     pub applies: Applicability,
     pub reason: ReasonCode,
-    /// The end of the range that decided, when the end is not affected.
+    /// The end of the range that decided, when this CVE does not affect that version.
     pub fixed_in: Option<String>,
-    /// The same, when the end is the last affected version.
+    /// The end of the range that decided, when it is the last affected version.
     pub last_listed: Option<String>,
 }
 
@@ -85,12 +80,29 @@ enum Decision {
     Unknown(ReasonCode),
 }
 
+impl Decision {
+    fn value(&self) -> (Applicability, ReasonCode) {
+        match self {
+            Self::Affected(proof) => (Applicability::Affected, proof.reason),
+            Self::NotAffected(NProof::Nvd(proof)) => (Applicability::NotAffected, proof.reason()),
+            Self::NotAffected(NProof::Cna(_)) => (Applicability::NotAffected, ReasonCode::CnaRange),
+            Self::Unknown(reason) => (Applicability::Unknown, *reason),
+        }
+    }
+
+    /// The end of the range that decided.
+    fn into_upper(self) -> Option<Bound> {
+        match self {
+            Self::Affected(proof) => proof.upper,
+            Self::NotAffected(NProof::Nvd(proof)) => proof.into_upper(),
+            Self::NotAffected(NProof::Cna(proof)) => proof.into_upper(),
+            Self::Unknown(_) => None,
+        }
+    }
+}
+
 /// The table "The value of one CVE" of the spec.
-fn decide(record: &CveRecord, target: &Target) -> Decision {
-    let firmware = match &target.firmware {
-        Ok(firmware) => firmware,
-        Err(reason) => return Decision::Unknown(*reason),
-    };
+fn decide(record: &CveRecord, target: &Target, firmware: &Firmware) -> Decision {
     if record.extra {
         return Decision::Unknown(ReasonCode::NotRead);
     }
@@ -110,15 +122,30 @@ fn decide(record: &CveRecord, target: &Target) -> Decision {
     }
 }
 
+/// The value of one CVE for `firmware`, which can be another one than that of `target`.
+pub(super) fn value(record: &CveRecord, target: &Target, firmware: &Firmware) -> (Applicability, ReasonCode) {
+    decide(record, target, firmware).value()
+}
+
+/// The value for the firmware of `target`, with the version to name beside it.
 pub(super) fn judge(record: &CveRecord, target: &Target) -> Judged {
-    let (applies, reason, upper) = match decide(record, target) {
-        Decision::Affected(proof) => (Applicability::Affected, proof.reason, proof.upper),
-        Decision::NotAffected(NProof::Nvd(proof)) => (Applicability::NotAffected, proof.reason(), proof.into_upper()),
-        Decision::NotAffected(NProof::Cna(proof)) => (Applicability::NotAffected, ReasonCode::CnaRange, proof.into_upper()),
-        Decision::Unknown(reason) => (Applicability::Unknown, reason, None),
+    let firmware = match &target.firmware {
+        Ok(firmware) => firmware,
+        Err(reason) => return Judged { applies: Applicability::Unknown, reason: *reason, fixed_in: None, last_listed: None },
     };
-    let text = |inclusive| upper.as_ref().filter(|u| u.inclusive == inclusive).map(|u| u.version.text().to_string());
-    Judged { applies, reason, fixed_in: text(false), last_listed: text(true) }
+    let decision = decide(record, target, firmware);
+    let (applies, reason) = decision.value();
+    let (mut fixed_in, mut last_listed) = (None, None);
+    if let Some(Bound { version, inclusive }) = decision.into_upper() {
+        let text = version.text().to_string();
+        if inclusive {
+            last_listed = Some(text);
+        // Another range or the other source can still hold the end of this range.
+        } else if value(record, target, &firmware.with_version(version)).0 == Applicability::NotAffected {
+            fixed_in = Some(text);
+        }
+    }
+    Judged { applies, reason, fixed_in, last_listed }
 }
 
 /// What the sources state for this product, also when no rule could read it.

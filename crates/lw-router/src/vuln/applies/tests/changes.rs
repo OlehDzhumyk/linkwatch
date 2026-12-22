@@ -4,8 +4,6 @@
 use super::*;
 use crate::vuln::records::{CnaVersion, CpeMatch, NvdConfig};
 
-type Change<T> = (&'static str, fn(&mut T));
-
 const PRE_RELEASES: [&str; 3] = ["alpha1", "beta5", "rc3"];
 
 /// `criteria` with the field `index` replaced (3 is the vendor, 5 is the version).

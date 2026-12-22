@@ -23,6 +23,16 @@ pub struct RecordSet {
     pub sources: Vec<SourceStatus>,
 }
 
+/// One `cve` object of NVD.
+///
+/// The reader knows these fields too, and it drops them without the mark `extra`: `sourceIdentifier`,
+/// `lastModified`, `references`, `weaknesses`, `cveTags`, `cisaVulnerabilityName`, `vendorComments`,
+/// `evaluatorComment`, `evaluatorSolution`, `evaluatorImpact`, each description that is not English,
+/// and each part of `metrics` that is not one of the two scores. No rule reads them, and none of them
+/// states a version range in a field. Each other field that is not below sets `extra`.
+///
+/// A tag of `cveTags` changes no value. So a `disputed` CVE counts as each other CVE: the dispute is
+/// about the defect, not about the versions, and it is no proof of "not affected".
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CveRecord {

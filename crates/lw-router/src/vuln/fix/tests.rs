@@ -1,6 +1,6 @@
 use crate::vuln::records::CveRecord;
 use crate::vuln::test_util::*;
-use crate::vuln::types::{DeviceRef, FixAdvice};
+use crate::vuln::types::{Channel, DeviceRef, FixAdvice};
 use crate::vuln::verdict::assess;
 
 fn advice(device: &DeviceRef, records: Vec<CveRecord>) -> Option<FixAdvice> {
@@ -111,19 +111,15 @@ fn a_fix_that_the_cna_does_not_confirm_is_named() {
     assert_eq!(advice(&routeros("7.16.2"), vec![two]), Some(FixAdvice::NewestOfVendor));
 }
 
-/// Review round 6 of the spec, nit 2: on the testing channel no version is "not affected", but a
-/// version above each range of a silent CNA still passes, and the advice names the CVE.
+/// A candidate must be a plain release (spec §4.6 item 1), and no version is one on the testing
+/// channel. So silent data gives no version either (item 7).
 #[test]
-fn the_testing_channel_gets_only_an_unconfirmed_fix() {
-    let device = routeros("7.16 (testing)");
-    assert_eq!(advice(&device, vec![nvd(ROUTEROS, &["<7.17"])]), Some(FixAdvice::NewestOfVendor));
-    let silent = cna("", &[">=0 <7.24.2"]);
-    let want = FixAdvice::Update {
-        version: "7.24.2".into(),
-        new_major: false,
-        unknown: 1,
-        unconfirmed: vec!["CVE-1".into()],
-        check_offered: false,
-    };
-    assert_eq!(advice(&device, vec![silent]), Some(want));
+fn the_testing_channel_gets_no_version() {
+    let silent = || cna("", &[">=0 <7.24.2"]);
+    let picked = DeviceRef { channel: Some(Channel::Testing), ..routeros("7.16") };
+    for device in [routeros("7.16 (testing)"), picked] {
+        for record in [nvd(ROUTEROS, &["<7.17"]), silent(), cna("unaffected", &[">=0 <7.24.2", "!7.24.2"])] {
+            assert_eq!(advice(&device, vec![record.clone()]), Some(FixAdvice::NewestOfVendor), "{:?}: {record:?}", device.firmware);
+        }
+    }
 }

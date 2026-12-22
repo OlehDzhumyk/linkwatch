@@ -24,12 +24,12 @@ pub fn assess(device: &DeviceRef, data: &RecordSet, now: DateTime<Utc>) -> CveAs
     let counts = count(&items);
 
     let mut causes: Vec<Cause> = target.firmware.as_ref().err().into_iter().filter_map(|reason| firmware_cause(*reason)).collect();
-    causes.extend(data_cause(data, is_for_product));
+    causes.extend(data_causes(data, is_for_product, records.is_empty()));
     if counts.unknown > 0 {
         causes.push(Cause::UnknownLeft);
     }
     let affecting: HashSet<&str> = items.iter().filter(|i| i.applies == Applicability::Affected).map(|i| i.id.as_str()).collect();
-    let advice = advise(&records, target, &affecting);
+    let advice = advise(&records, &target, &affecting);
     CveAssessment {
         assessed_at: now,
         device: Some(device.clone()),
@@ -66,8 +66,8 @@ impl CveAssessment {
     /// assessment must go through this function.
     pub fn read_at(mut self, now: DateTime<Utc>) -> Self {
         self.causes.retain(|c| *c != Cause::DataOld);
-        let has_data = self.device.is_some() && !self.causes.contains(&Cause::NoData);
-        if has_data && !is_fresh(&self.sources, now) {
+        // Without a product there was no request, so there is no data that can be old.
+        if self.device.is_some() && !is_fresh(&self.sources, now) {
             self.causes.push(Cause::DataOld);
             self.causes.sort_unstable();
         }
@@ -121,16 +121,15 @@ fn record_sources(sources: &[SourceStatus]) -> impl Iterator<Item = &SourceStatu
     sources.iter().filter(|s| s.source != Source::Kev)
 }
 
-/// The first cause that the records themselves give. The later ones follow from it, so they are not listed.
-fn data_cause(data: &RecordSet, is_for_product: bool) -> Option<Cause> {
+/// Each cause that the records themselves give (spec §4.5). Their age is in [`CveAssessment::read_at`].
+fn data_causes(data: &RecordSet, is_for_product: bool, nothing_checked: bool) -> impl Iterator<Item = Cause> {
     let answered = record_sources(&data.sources).any(|s| s.ok);
-    if !is_for_product || (!answered && data.records.is_empty()) {
-        return Some(Cause::NoData);
-    }
-    if !is_complete(data) {
-        return Some(Cause::DataIncomplete);
-    }
-    data.records.iter().all(|r| r.status == "Rejected").then_some(Cause::NothingChecked)
+    let causes = [
+        (!is_for_product || (!answered && data.records.is_empty()), Cause::NoData),
+        (!is_complete(data), Cause::DataIncomplete),
+        (nothing_checked, Cause::NothingChecked),
+    ];
+    causes.into_iter().filter_map(|(applies, cause)| applies.then_some(cause))
 }
 
 /// Both NVD queries, or a bundle of them, gave each record that they have.

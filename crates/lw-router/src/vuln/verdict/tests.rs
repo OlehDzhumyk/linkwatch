@@ -105,7 +105,12 @@ fn each_row_of_the_verdict_table() {
             CannotTell,
             &[Cause::DataOld],
         ),
-        case("records of another product", fetch_with(one(), |d| d.product = openwrt("").product), CannotTell, &[Cause::NoData]),
+        case(
+            "records of another product",
+            fetch_with(one(), |d| d.product = openwrt("").product),
+            CannotTell,
+            &[Cause::NoData, Cause::NothingChecked],
+        ),
         Case {
             device: DeviceRef { firmware: None, ..routeros("") },
             ..case("no firmware", fetch_with(one(), |_| ()), CannotTell, &[Cause::FirmwareUnknown, Cause::UnknownLeft])
@@ -141,7 +146,14 @@ fn each_hard_case_of_the_data_flow() {
     let by_default = CveRecord { kev: Some(KevInfo::default()), ..cna_of(vec![cna_item("MikroTik", "RouterOS", "affected", &["!99.0"])]) };
     let one_channel = with_id("CVE-2", nvd(ROUTEROS, &["<7.10 @-"]));
     check(vec![
-        case("offline, no saved data", offline(vec![]), CannotTell, &[Cause::NoData]),
+        // The table of §4.5 lists each cause that applies; the card shows the first one.
+        case(
+            "offline, no saved data",
+            offline(vec![]),
+            CannotTell,
+            &[Cause::NoData, Cause::DataIncomplete, Cause::NothingChecked, Cause::DataOld],
+        ),
+        case("R2 fails, 0 records", keyword_failed(vec![]), CannotTell, &[Cause::DataIncomplete, Cause::NothingChecked]),
         case("offline, a bundle of 5 days", bundle(5, one()), NoKnownAffecting, &[]),
         case("a bundle of 45 days, 2 affected", bundle(45, vec![affected("CVE-1"), affected("CVE-2")]), UpdateSoon, &[Cause::DataOld]),
         case("a bundle of 45 days, 0 affected", bundle(45, one()), CannotTell, &[Cause::DataOld]),

@@ -1,5 +1,5 @@
 use super::*;
-use crate::vuln::records::{CnaItem, NvdNode};
+use crate::vuln::records::{CnaItem, NvdConfig, NvdNode};
 use crate::vuln::test_util::*;
 use crate::vuln::types::{Applicability as A, Channel, ReasonCode as R};
 
@@ -7,6 +7,9 @@ fn value(record: &CveRecord, device: &DeviceRef) -> (A, R) {
     let judged = judge(record, &Target::new(device));
     (judged.applies, judged.reason)
 }
+
+/// A name, and one change of a part of a record.
+type Change<T> = (&'static str, fn(&mut T));
 
 type Case = (&'static str, DeviceRef, CveRecord, A, R);
 
@@ -64,6 +67,27 @@ fn nvd_ranges_decide_when_they_are_read_completely() {
         ("our hardware", archer("1.1.3"), on_our_hardware(&["<1.1.4"]), A::Affected, R::InRange),
         ("our hardware, fixed", archer("1.1.5"), on_our_hardware(&["<1.1.4"]), A::NotAffected, R::FixedIn),
     ]);
+}
+
+/// The firmware is inside the range, but the record says something about it that no rule reads.
+#[test]
+fn a_configuration_that_is_not_read_gives_no_affected() {
+    let changed = |change: fn(&mut NvdConfig)| {
+        let mut record = nvd(ROUTEROS, &["<7.10"]);
+        change(&mut record.configurations[0]);
+        record
+    };
+    let cases: [Change<NvdConfig>; 7] = [
+        ("the configuration is negated", |c| c.negate = Some(true)),
+        ("the configuration has an unknown field", |c| c.extra = true),
+        ("the node is negated", |c| c.nodes[0].negate = Some(true)),
+        ("the node has an unknown field", |c| c.nodes[0].extra = true),
+        ("the node is an AND", |c| c.nodes[0].operator = Some("AND".into())),
+        ("the entry is not vulnerable", |c| c.nodes[0].cpe_match[0].vulnerable = false),
+        ("the entry has an unknown field", |c| c.nodes[0].cpe_match[0].extra = true),
+    ];
+    check(vec![("not changed", routeros("7.9"), changed(|_| ()), A::Affected, R::InRange)]);
+    check(cases.map(|(name, change)| (name, routeros("7.9"), changed(change), A::Unknown, R::NotRead)).into());
 }
 
 #[test]
@@ -269,6 +293,14 @@ fn the_finding_names_the_version_after_the_range() {
     assert_eq!(judged(&openwrt("24.10.3"), &two), (some("24.10.6"), None));
     assert_eq!(judged(&openwrt("25.12.0"), &two), (some("25.12.1"), None));
     assert_eq!(judged(&openwrt("24.10.7"), &two), (some("24.10.6"), None), "the range above the firmware is not its fix");
+    // The end of one range is no fix when the same CVE still affects that version.
+    assert_eq!(judged(&routeros("7.5"), &nvd(ROUTEROS, &["<7.10", "<7.20"])), (None, None), "another range holds the end");
+    let cna = cna_item("MikroTik", "RouterOS", "unaffected", &[">=0 <7.14"]);
+    let both = CveRecord { cna: vec![cna], ..nvd(ROUTEROS, &["<7.10"]) };
+    assert_eq!(judged(&routeros("7.9"), &both), (None, None), "the CNA lists the end");
+    assert_eq!(judged(&routeros("7.15"), &both), (None, None), "the same above both ranges");
+    // Nor when a comparison with the end has no result: an older build of 1.1.4 can have the defect (E6).
+    assert_eq!(judged(&archer("1.1.3"), &nvd(ARCHER, &["<1.1.4"])), (None, None));
     // An included end is the last affected version, never "fixed in".
     let last = nvd(ROUTEROS, &["<=7.10"]);
     assert_eq!(judged(&routeros("7.9"), &last), (None, some("7.10")));

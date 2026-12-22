@@ -99,7 +99,8 @@ pub struct CveFinding {
     pub id: String,
     pub applies: Applicability,
     pub reason: ReasonCode,
-    /// The end of the range that decided, when that version is not affected any more.
+    /// The end of the range that decided, when this CVE does not affect that version. `None` also
+    /// beside the reason `fixed_in`, when the data does not prove it: then show `evidence`.
     pub fixed_in: Option<String>,
     /// The end of the range that decided, when the data names only the last affected version. It is
     /// no fix: say "NVD lists versions up to ...".
@@ -217,7 +218,8 @@ impl LimitCode {
 pub struct CveAssessment {
     pub assessed_at: DateTime<Utc>,
     pub device: Option<DeviceRef>,
-    pub verdict: CveVerdict,
+    /// Only `verdict.rs` sets it. Another crate reads it with [`CveAssessment::verdict`].
+    pub(super) verdict: CveVerdict,
     /// All causes that apply, in the order of the spec. They also stand beside an affected CVE.
     pub causes: Vec<Cause>,
     pub advice: Option<FixAdvice>,
@@ -227,4 +229,10 @@ pub struct CveAssessment {
     /// `false`: the KEV feed did not answer, so "used in attacks" was not checked for each CVE.
     pub kev_checked: bool,
     pub limits: Vec<LimitCode>,
+}
+
+impl CveAssessment {
+    pub fn verdict(&self) -> CveVerdict {
+        self.verdict
+    }
 }
