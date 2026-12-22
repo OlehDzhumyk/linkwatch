@@ -162,6 +162,8 @@ enum Net {
     Wan,
     /// As `Wan`, while our speed test loads the path.
     OwnWan,
+    /// As `Wan`, in a late tick: the live verdict has the stall mark.
+    LateWan,
     /// Neither answers.
     Lan,
     /// The interface is gone.
@@ -191,7 +193,7 @@ fn measured(role: IfaceRole, net: Net, at: T) -> Sample {
         tx_delta: 0,
         state: PathState::Unknown,
         speedtest_active: net == Net::OwnWan,
-        overrun: false,
+        overrun: net == Net::LateWan,
         scan_active: false,
         scan_external: None,
         t: Some(at),
@@ -230,7 +232,6 @@ fn session(role: IfaceRole, probe_ms: u64, phases: &[(Net, i64)], resets: &[(i64
     let mut mem = RunMemory::default();
     let mut events = VecDeque::new();
     let mut runs = Vec::new();
-    let v = Some(LiveVerdict::new(Verdict::SinglePath, true));
     let nets = phases.iter().flat_map(|&(net, n)| (0..n).map(move |_| net));
     for (i, net) in (0i64..).zip(nets) {
         let at = t(i * probe_ms as i64 / 1000);
@@ -251,7 +252,8 @@ fn session(role: IfaceRole, probe_ms: u64, phases: &[(Net, i64)], resets: &[(i64
         s.state = classifier.feed(&s, false, at).0;
         report.push(&envelope(at, Record::Sample(s.clone())));
         (il.state, il.state_since, il.last) = (Some(classifier.state()), Some(classifier.since()), Some(s));
-        step(&mut il, &mut mem, classifier.outage_run(), v, &events, &cfg, at);
+        let v = LiveVerdict { host_stalled: net == Net::LateWan, ..LiveVerdict::new(Verdict::SinglePath, true) };
+        step(&mut il, &mut mem, classifier.outage_run(), Some(v), &events, &cfg, at);
         runs.push(il.open_run);
     }
     Session { runs, episodes: report.report(&[]).episodes, merge_gap_s: cfg.merge_gap_s }
@@ -302,29 +304,21 @@ fn the_live_run_starts_where_the_report_episode_starts() {
     assert!(wrong.is_empty(), "(case, (live since, report start)): {wrong:#?}");
 }
 
-/// A host stall inside a run that began with a driver reset (task 0505, review r1 f1). The run is
-/// the observer's while the reset explains it and while the stall lasts. When both are over it
-/// is the network's, and it starts at the run start, as the report episode: with the reset the
-/// run outlived (`reset_outlived`) its start is kept, so the stall ticks lie inside the run.
-/// Control: the same ticks with no reset start the network run when the stall ends.
+/// A host stall inside a run (task 0505, review r1 f1; 0535 f2): the run is the observer's while
+/// the reset at its start explains it and while the stall lasts. The network run after it shows
+/// the first bad tick after the late ticks, with a reset and with none, so no host stall time is in
+/// the live network run ([`shown_since`]). The report episode of the same ticks starts at the
+/// first bad tick and holds the stall: there the two starts differ on purpose.
 #[test]
-fn a_host_stall_after_a_reset_does_not_move_the_start_of_the_network_run() {
-    let wifi = LiveVerdict::new(Verdict::WifiProblem, false);
-    let stalled = LiveVerdict { host_stalled: true, ..wifi };
-    // (case, a driver reset at t10, the run after the stall: origin and since)
-    for (case, reset, want_since) in [("reset at the run start", true, t(10)), ("control: no reset", false, t(91))] {
-        let mut path = live("p0", &WIFI_BAD, t(10));
-        let events: VecDeque<_> = reset.then(|| reset_at("p0", t(10))).into_iter().collect();
-        let mut origins = Vec::new();
-        for s in 10..=100 {
-            let v = if (65..=90).contains(&s) { stalled } else { wifi };
-            tick(&mut path, Some(v), &events, t(s));
-            origins.push((s, path.il.open_run.map(|r| r.origin)));
-        }
-        let at_90 = origins.iter().find(|(s, _)| *s == 90).map(|x| x.1);
-        assert_eq!(at_90, Some(Some(RunOrigin::Observer)), "{case}: the stall is the observer's");
-        let run = path.il.open_run.expect("the path is still bad");
-        assert_eq!((run.origin, run.since), (RunOrigin::Network, want_since), "{case}");
+fn a_host_stall_is_in_the_report_episode_and_not_in_the_network_run() {
+    use Net::{LateWan, Ok as Up, Wan};
+    let phases = [(Up, 10), (Wan, 55), (LateWan, 26), (Wan, 10)];
+    for (case, resets) in [("reset at the run start", &[(10, HostAlertCause::IndexChange)][..]), ("control: no reset", &[])] {
+        let s = session(IfaceRole::Wifi, 1000, &phases, resets);
+        assert_eq!(s.runs[90].map(|r| r.origin), Some(RunOrigin::Observer), "{case}: the stall is the observer's");
+        assert_eq!(s.runs[100], Some(OpenRun { since: t(91), origin: RunOrigin::Network }), "{case}");
+        let episodes: Vec<_> = s.episodes.iter().map(|e| (e.start, e.end)).collect();
+        assert_eq!(episodes, [(t(10), t(101))], "{case}: one report episode from the first bad tick");
     }
 }
 
