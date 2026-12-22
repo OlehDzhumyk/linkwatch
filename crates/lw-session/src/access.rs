@@ -58,7 +58,13 @@ pub fn named(data_dir: &Path, name: &str, probe: Probe) -> Result<PathBuf, NoSes
     if denied(&dir, probe) {
         return Err(NoSession::Denied);
     }
-    if (probe.is_dir)(&dir) { Ok(dir) } else { Err(why_none(name, probe)) }
+    if (probe.is_dir)(&dir) {
+        return Ok(dir);
+    }
+    // A closed data folder is the reason for each relative argument, also for one that is no id.
+    let path = Path::new(name);
+    let no_id = path.is_relative() && !crate::can_be_id(path);
+    Err(if no_id && denied(data_dir, probe) { NoSession::Denied } else { why_none(name, probe) })
 }
 
 /// Why the argument `name`, which is no session under the data folder, is no session as a path.
@@ -200,16 +206,23 @@ mod tests {
         const DENIED: Result<PathBuf, NoSession> = Err(NoSession::Denied);
         const MISSING: Result<PathBuf, NoSession> = Err(NoSession::Missing);
         const NOT_SEARCHED: Result<PathBuf, NoSession> = Err(NoSession::NotSearched);
-        let data = tempfile::tempdir().unwrap();
-        let open = session(data.path(), 10, false);
-        let closed = session(data.path(), 9, true);
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let open = session(&data, 10, false);
+        let closed = session(&data, 9, true);
+        // Folders that `x/..` and `../lw-0608` would reach from the data folder.
+        for dir in [data.join("x"), tmp.path().join("lw-0608")] {
+            std::fs::create_dir(dir).unwrap();
+        }
         let (open_id, closed_id) = (open.file_name().unwrap().to_str().unwrap(), closed.file_name().unwrap().to_str().unwrap());
-        let (gone, open_slash) = (data.path().join("gone"), format!("{open_id}/"));
+        let (gone, open_slash, open_dot, open_up) =
+            (data.join("gone"), format!("{open_id}/"), format!("./{open_id}"), format!("x/../{open_id}"));
         let here = |p: &str| Ok(PathBuf::from(p));
         // Argument; then the current folder: open, closed, with links to a closed session.
         let rows = [
             (open_id, [Ok(open.clone()), Ok(open.clone()), Ok(open.clone())]),
             (&open_slash, [Ok(open.clone()), Ok(open.clone()), Ok(open.clone())]),
+            (&open_dot, [Ok(open.clone()), Ok(open.clone()), Ok(open.clone())]),
             (closed_id, [DENIED, DENIED, DENIED]),
             (open.to_str().unwrap(), [Ok(open.clone()), Ok(open.clone()), Ok(open.clone())]),
             (closed.to_str().unwrap(), [DENIED, DENIED, DENIED]),
@@ -222,11 +235,21 @@ mod tests {
             ("src/", [here("src/"), DENIED, DENIED]),
             ("./src", [here("./src"), DENIED, DENIED]),
             ("src/analysis_tests", [here("src/analysis_tests"), DENIED, DENIED]),
+            // Never under the data folder (task 0608).
+            ("", [MISSING, MISSING, MISSING]),
+            (".", [here("."), DENIED, DENIED]),
+            ("./", [here("./"), DENIED, DENIED]),
+            ("./.", [here("./."), DENIED, DENIED]),
+            ("..", [here(".."), DENIED, DENIED]),
+            ("src/..", [here("src/.."), DENIED, DENIED]),
+            ("x/..", [MISSING, DENIED, DENIED]),
+            ("../lw-0608", [MISSING, DENIED, DENIED]),
+            (&open_up, [MISSING, DENIED, DENIED]),
         ];
         let mut wrong = Vec::new();
         for (name, wants) in rows {
             for (here, probe, want) in [("open", USER, &wants[0]), ("closed", CLOSED_HERE, &wants[1]), ("links", LINKS_HERE, &wants[2])] {
-                let got = named(data.path(), name, probe);
+                let got = named(&data, name, probe);
                 if got != *want {
                     wrong.push(format!("{name:?} in {here}: {got:?}, not {want:?}"));
                 }
@@ -237,10 +260,14 @@ mod tests {
             assert_eq!(why_none(name, CLOSED_HERE), want, "{name:?}");
         }
         // The data folder itself is closed.
-        std::fs::write(data.path().join(CLOSED), "").unwrap();
-        for name in ["", "."] {
-            assert_eq!(named(data.path(), name, CLOSED_HERE), DENIED, "{name:?}");
+        std::fs::write(data.join(CLOSED), "").unwrap();
+        for name in ["", "x/..", "../lw-0608"] {
+            assert_eq!(named(&data, name, USER), DENIED, "{name:?}");
         }
+        for name in ["", ".", "..", "./", "./.", "x/..", "../lw-0608"] {
+            assert_eq!(named(&data, name, CLOSED_HERE), DENIED, "{name:?}");
+        }
+        assert_eq!(named(&data, gone.to_str().unwrap(), USER), MISSING, "an absolute path is not about the data folder");
     }
 
     /// The real `look` sees the link, not its target.

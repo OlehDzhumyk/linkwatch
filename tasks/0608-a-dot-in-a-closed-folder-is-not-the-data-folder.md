@@ -1,11 +1,11 @@
 ---
 id: 0608
 title: "`analyze .` in a closed current folder does not report on the data folder"
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0606
-branch:
+branch: t3/task-0608
 ---
 
 ## Why
@@ -14,9 +14,9 @@ Review 0606 r1 (`reviews/2026-12-22-0606-claude-opus-5-6-r1.md`), confirmed from
 
 ## Done when
 
-- [ ] A relative argument that has a `..` part, or no normal part, is never joined to the data folder. `.` and `..` in a closed folder give "permission denied", an empty argument gives "not found", all with exit 1.
-- [ ] `sess`, `sess/`, `./sess`, absolute paths and a closed data folder keep their result and exit code.
-- [ ] f1: the comment of `named` in `src/cli/evidence.rs` is true. f2: a row for a closed real session folder with the exact name of a bundle. f4: the exact path of `target("new")` is asserted again.
+- [x] A relative argument that has a `..` part, or no normal part, is never joined to the data folder. `.` and `..` in a closed folder give "permission denied", an empty argument gives "not found", all with exit 1.
+- [x] `sess`, `sess/`, `./sess`, absolute paths and a closed data folder keep their result and exit code.
+- [x] f1: the comment of `named` in `src/cli/evidence.rs` is true. f2: a row for a closed real session folder with the exact name of a bundle. f4: the exact path of `target("new")` is asserted again.
 
 ## How to check
 

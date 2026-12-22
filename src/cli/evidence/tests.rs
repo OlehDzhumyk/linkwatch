@@ -139,7 +139,7 @@ fn a_closed_session_is_permission_denied_and_not_a_bundle_key() {
     // The id is all letters and digits, so it is a possible bundle key too.
     const OLD: &str = "20260201T000000Z";
     const NEW: &str = "20260301T000000Z";
-    // Also the start of the key `KEY` of the newest session.
+    // Also the exact key of a bundle of the newest session, and the start of `KEY`.
     const PREFIX: &str = "outage-20260301T120000Z";
     const KEY: &str = "outage-20260301T120000Z-2";
     let d = tempfile::tempdir().unwrap();
@@ -228,7 +228,11 @@ fn the_text_names_the_true_reason_for_each_argument_and_current_folder() {
     // Argument; `evidence`, then a report command, each with the current folder open, closed, with links.
     let rows = [
         ("new", [FOUND; 3], [FOUND; 3]),
+        ("new/", [FOUND; 3], [FOUND; 3]),
+        ("./new", [FOUND; 3], [FOUND; 3]),
         (new.to_str().unwrap(), [FOUND; 3], [FOUND; 3]),
+        // The session is under the data folder, but a path with `..` is never looked for there.
+        ("old/../new", [NO_SESSION, DENIED, DENIED], [NOT_THERE, DENIED, DENIED]),
         (gone.to_str().unwrap(), [NO_SESSION; 3], [NOT_THERE; 3]),
         (KEY, [FOUND; 3], [NOT_THERE, NOT_SEARCHED, DENIED]),
         ("nope", [NO_BUNDLE, NO_BUNDLE, DENIED], [NOT_THERE, NOT_SEARCHED, DENIED]),
@@ -256,12 +260,14 @@ fn the_text_names_the_true_reason_for_each_argument_and_current_folder() {
             check(&format!("report {arg}, folder {i}"), report(arg, probe), by_report[i]);
         }
         // No folder of a session: the current folder, the one above it, nothing.
-        for (arg, wants) in [(".", [NO_SESSION, DENIED, DENIED]), ("..", [NO_SESSION, DENIED, DENIED]), ("", [NO_SESSION; 3])] {
-            check(&format!("evidence {arg:?}, folder {i}"), evidence(arg, probe), wants[i]);
+        for arg in [".", "..", "./", "./.", "old/.."] {
+            check(&format!("evidence {arg:?}, folder {i}"), evidence(arg, probe), [NO_SESSION, DENIED, DENIED][i]);
         }
+        check(&format!("evidence \"\", folder {i}"), evidence("", probe), NO_SESSION);
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(target(d.path(), Some(KEY), None, CLOSED_HERE), Target::One(new, KEY.into()));
+    assert_eq!(target(d.path(), Some(KEY), None, CLOSED_HERE), Target::One(new.clone(), KEY.into()));
+    assert_eq!(target(d.path(), Some("new"), None, CLOSED_HERE), Target::List(new));
 }
 
 #[test]
