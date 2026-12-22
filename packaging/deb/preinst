@@ -8,5 +8,6 @@ root=${LINKWATCH_TEST_ROOT:-}
 # at the question about the config file.
 if [ "$1" = "install" ]; then
   mkdir -p -m 0755 "$root/etc/linkwatch"
+  rm -f "$root/etc/linkwatch/.new-install" # never write through a link
   : > "$root/etc/linkwatch/.new-install"
 fi

@@ -21,6 +21,11 @@ for c in getent adduser useradd deluser userdel chgrp chown sysctl; do
   printf '#!/bin/sh\nexit 0\n' > "$work/bin/$c"
   chmod +x "$work/bin/$c"
 done
+# Each tool that changes a group logs its call; the end of this test wants none (task 0534).
+for c in usermod groupadd addgroup groupmod gpasswd; do
+  printf '#!/bin/sh\necho "%s $*" >> "%s/group.log"\n' "$c" "$work" > "$work/bin/$c"
+  chmod +x "$work/bin/$c"
+done
 printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n' "$work" > "$work/bin/systemctl"
 chmod +x "$work/bin/systemctl"
 cat > "$work/root/usr/bin/linkwatch" <<'BIN'
@@ -103,7 +108,12 @@ for count in 1 2; do
   got=no; ! grep -q '^enable ' "$work/systemctl.log" || got=yes
   want=yes; [ "$count" = 1 ] || want=no
   [ "$got" = "$want" ] || bad "post $count enables the service: $got, want $want"
+  ! grep -q -- '--now' "$work/systemctl.log" || bad "post $count starts the service"
 done
+# An install whose %post did not run leaves the note of preinst: a later upgrade enables nothing.
+run pre 1
+: > "$work/systemctl.log"; run pre 2; run post 2
+! grep -q '^enable ' "$work/systemctl.log" || bad "an old note of preinst: the upgrade enables the service"
 rm -rf "$work/root/run"
 
 if [ -d /run/systemd/system ]; then
@@ -112,6 +122,8 @@ if [ -d /run/systemd/system ]; then
   run preun 0
   grep -qx 'stop linkwatch.service' "$work/systemctl.log" || bad "removal (preun 0) did not stop the service"
 fi
+
+[ ! -e "$work/group.log" ] || bad "a scriptlet changed a group: $(cat "$work/group.log")"
 
 [ "$fail" = 0 ] && echo "scriptlets.test: OK"
 exit "$fail"

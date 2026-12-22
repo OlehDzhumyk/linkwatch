@@ -42,10 +42,16 @@ if [ "$1" = "configure" ]; then
     echo "linkwatch: could not apply the sysctl file; run sudo sysctl -p /etc/sysctl.d/90-linkwatch.conf, see docs/INSTALL.md"
   fi
   if [ -d "$root/run/systemd/system" ]; then
-    systemctl daemon-reload
-    # Enable only at a new install (preinst notes it): an upgrade does not turn on again a service
-    # that the admin disabled. The lines below say the state that systemd reports.
-    if [ -e "$etc/.new-install" ]; then systemctl enable linkwatch.service >/dev/null 2>&1 || true; fi
+    systemctl daemon-reload || echo "linkwatch: systemd did not read the new unit; run: sudo systemctl daemon-reload"
+  fi
+  # Enable only at a new install (preinst notes it): an upgrade does not turn on again a service
+  # that the admin disabled. Also when systemd does not run (an image build, a chroot): enable only
+  # makes links there, and no later upgrade does it.
+  if [ -e "$etc/.new-install" ] && command -v systemctl >/dev/null; then
+    systemctl enable linkwatch.service >/dev/null 2>&1 || true
+  fi
+  if [ -d "$root/run/systemd/system" ]; then
+    # The lines below say the state that systemd reports.
     state=$(systemctl is-enabled linkwatch.service 2>/dev/null) || true
     start="sudo systemctl start linkwatch"
     # A masked service: start and enable fail until it is unmasked.
