@@ -1,6 +1,7 @@
 # Router telemetry: what the router itself can tell (spec for tasks 0239, 0233, 0234)
 
-Status: draft for the owner, 2026-12-22. Docs only. Base: 6d3c56f4.
+Status: 2026-12-22, D1 decided: nothing is built now, because no OpenWrt router is there for the test.
+D2 to D5 are open. Docs only. Base: 6d3c56f4.
 Tasks: [0239](../../tasks/0239-a8-telemetry-source-trait.md) (types),
 [0233](../../tasks/0233-n15-router-telemetry-adapters.md) (adapters and rules),
 [0234](../../tasks/0234-n16-access-line-stats-from-the-modem.md) (access line).

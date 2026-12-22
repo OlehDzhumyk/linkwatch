@@ -1,7 +1,7 @@
 ---
 id: 0239
 title: A8: one typed interface for router and modem telemetry before the first adapter
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0133
@@ -9,6 +9,9 @@ branch:
 ---
 
 ## Why
+
+Blocked (2026-12-22): the owner has no OpenWrt router, so nothing is built now (D1, option a). The
+decisions D2 to D5 wait until a router for the test is there.
 
 Spec (2026-12-22, draft for the owner): [docs/design/router-telemetry.md](../docs/design/router-telemetry.md).
 It proposes types and one merged sample only, no trait (section 3.1). The owner decides (D1, D2).

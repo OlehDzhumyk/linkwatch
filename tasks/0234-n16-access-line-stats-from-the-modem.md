@@ -1,7 +1,7 @@
 ---
 id: 0234
 title: N16: access-line statistics from the modem (DOCSIS, DSL, GPON, LTE) as line causes
-status: todo
+status: blocked
 priority: p3
 size: l
 depends: 0233, 0133, 0239
@@ -9,6 +9,9 @@ branch:
 ---
 
 ## Why
+
+Blocked (2026-12-22): the owner has no OpenWrt router, so nothing is built now (D1, option a). The
+decisions D2 to D5 wait until a router for the test is there.
 
 Spec (2026-12-22, draft for the owner): [docs/design/router-telemetry.md](../docs/design/router-telemetry.md).
 It fixes only the frame for `LineSample` (section 3.3). The fields need their own spec step (L1).

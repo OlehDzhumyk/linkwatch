@@ -1,7 +1,7 @@
 ---
 id: 0233
 title: N15: router telemetry adapters (SNMP, vendor REST, read-only SSH): reboot reason, CPU, memory, conntrack, logs, AP-side client view
-status: doing
+status: blocked
 priority: p3
 size: l
 depends: 0133, 0239
@@ -9,6 +9,9 @@ branch: t3/task-0233
 ---
 
 ## Why
+
+Blocked (2026-12-22): the owner has no OpenWrt router, so nothing is built now (D1, option a). The
+decisions D2 to D5 wait until a router for the test is there.
 
 Spec (2026-12-22, draft for the owner): [docs/design/router-telemetry.md](../docs/design/router-telemetry.md).
 It splits this task into steps B2 to B9. It corrects scenarios 2 and 3 and drops the fields that no
