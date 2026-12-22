@@ -113,27 +113,33 @@ async fn each_rule_alone_refuses_a_request_without_a_key() {
     }
 }
 
-/// E7: a change needs the `Origin` of this UI and its body type; the reads of the same page go on.
+/// E7: a change needs the `Origin` of this UI and its body type. A read needs no `Origin`, but the API gives
+/// nothing to a page of another site; with a key it does as before.
 #[tokio::test]
 async fn a_change_needs_the_origin_of_this_ui() {
-    let rows: [(&str, &str, Option<&str>); 6] = [
-        ("no Origin", "Origin", None),
-        ("another site", "Origin", Some("Origin: http://evil.example")),
-        ("another port of this host", "Origin", Some("Origin: http://192.0.2.10:9090")),
-        ("null", "Origin", Some("Origin: null")),
-        ("a form", "Content-Type", Some("Content-Type: text/plain")),
-        ("no body type", "Content-Type", None),
+    // (case, header, its value, the answer to a read of the API)
+    let rows: [(&str, &str, Option<&str>, u16); 6] = [
+        ("no Origin", "Origin", None, 200),
+        ("another site", "Origin", Some("Origin: http://evil.example"), 401),
+        ("another port of this host", "Origin", Some("Origin: http://192.0.2.10:9090"), 401),
+        ("null", "Origin", Some("Origin: null"), 401),
+        ("a form", "Content-Type", Some("Content-Type: text/plain"), 200),
+        ("no body type", "Content-Type", None, 200),
     ];
     let dir = tempfile::tempdir().unwrap();
     let w = World::new();
     let st = w.server(dir.path());
-    for (case, name, instead) in rows {
+    for (case, name, instead, read) in rows {
         let mut t = Try::post("/api/home", OFF);
         t.without(name);
         t.headers.extend(instead.map(String::from));
         assert_eq!(t.code(&st).await, 401, "{case}");
-        let read = Try { line: ("GET", "/api/status"), body: String::new(), ..t };
-        assert_eq!(read.code(&st).await, 200, "{case}: a read");
+        let api = [("GET", "/api/status"), ("HEAD", "/api/status"), ("GET", "/api/live")].map(|line| (line, read));
+        for (line, want) in api.into_iter().chain([(("GET", "/"), 200)]) {
+            let t = Try { line, body: String::new(), ..t.clone() };
+            assert_eq!(t.code(&st).await, want, "{case}: {line:?}");
+            assert_eq!(t.add(&with(LAPTOP)).code(&st).await, 200, "{case}: {line:?} with a key");
+        }
     }
     assert!(in_file(dir.path()) == w.record, "a refused change was saved");
 }
@@ -359,6 +365,54 @@ async fn the_home_rights_without_a_key() {
             assert_eq!(Try::get("/api/status").code(&st).await, 401, "{body}: the next request");
         } else {
             assert!(after == w.record, "{body}: a refused request changed the file");
+        }
+    }
+}
+
+/// `POST /api/router/probe` without a key: only the router of the home path, and nothing goes out for another
+/// target. The slot of the probe is taken, so an accepted request ends with 429 before its first packet.
+#[cfg(feature = "router-audit")]
+#[tokio::test]
+async fn a_probe_without_a_key_goes_only_to_the_home_router() {
+    const SELF: &str = r#"{"host":"127.0.0.1"}"#;
+    const LINK_LOCAL: &str = r#"{"host":"169.254.0.77"}"#;
+    const ROUTER: &str = r#"{"host":" 192.0.2.1 "}"#;
+    const ELSEWHERE: &str = r#"{"host":"198.51.100.1","adapter":"http","username":"u","password":"p"}"#;
+    let same: fn(&mut World) = |_| {};
+    let no_router: fn(&mut World) = |w| w.eth().gateway_ip = None;
+    let old: fn(&mut World) = |w| w.facts.read_boot_ns = Some(BOOT_NS.get() - 15_100_000_000);
+    // (case, host, body, without a key, with a key)
+    let rows = [
+        ("the router", same, ROUTER, 429, None),
+        ("no host: the router", same, "{}", 429, None),
+        ("an empty host: the router", same, r#"{"host":" "}"#, 429, None),
+        ("this host", same, SELF, 403, Some(429)),
+        ("another LAN address", same, r#"{"host":"192.0.2.77"}"#, 403, None),
+        ("another local address", same, LINK_LOCAL, 403, Some(429)),
+        ("a name", same, r#"{"host":"router.lan"}"#, 403, Some(400)),
+        ("the router of the other path", World::wifi_elsewhere, ELSEWHERE, 403, None),
+        ("the home router, the Wi-Fi is elsewhere", World::wifi_elsewhere, ROUTER, 429, None),
+        ("the router is not known", no_router, ROUTER, 403, None),
+        ("the router is not known, no host", no_router, "{}", 403, None),
+        ("the facts are old", old, ROUTER, 403, None),
+    ];
+    for (case, change, body, keyless, full) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let st = World::with(change).server(dir.path());
+        let t = Try::post("/api/router/probe", body);
+        // Past the guard too: it refuses the last rows itself.
+        if keyless == 403 {
+            let (code, text) = text(past_the_guard(&st, &t, everyone_caller()).await).await;
+            assert_eq!((code, text.contains("it has no sign-in of its own")), (403, true), "{case}: {text}");
+            let quiet = st.last_probe.lock().unwrap().is_none() && st.router_audit.lock().await.is_none();
+            assert!(quiet, "{case}: a refused probe started");
+        }
+        assert!(crate::api::rate_limit(&st.last_probe, Duration::from_secs(5), "probe").is_none(), "{case}");
+        let code = past_the_guard(&st, &t, everyone_caller()).await.status();
+        assert_eq!(code, keyless, "{case}");
+        if let Some(full) = full {
+            assert_eq!(t.code(&st).await, keyless, "{case}: by the server");
+            assert_eq!(t.add(&with(LAPTOP)).code(&st).await, full, "{case}: with a key");
         }
     }
 }

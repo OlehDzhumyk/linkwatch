@@ -33,6 +33,11 @@ const PROXY_HEADERS: [&str; 4] = ["forwarded", "x-forwarded-for", "x-real-ip", "
 pub(crate) const NO_KEY: &str = "this device has access because home mode is open to everyone on this network; it has no sign-in of \
                                  its own, so it cannot see or change the devices: sign in at /signin";
 
+/// Why such a device gets 403 for a probe of another target than the router.
+#[cfg(feature = "router-audit")]
+pub(crate) const ONLY_ROUTER: &str = "this device has access because home mode is open to everyone on this network; it has no sign-in of \
+                                      its own, so it can probe only the router of the home network: sign in at /signin";
+
 /// One request as the rules see it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ask {
@@ -46,10 +51,16 @@ pub(crate) fn ask_of(req: &Request) -> Option<Ask> {
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>()?.0;
     let local = req.extensions().get::<LocalAddr>()?.0;
     let headers = req.headers();
-    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
-    let typed = !req.uri().path().starts_with("/api/") || is_json(headers);
-    let origin = headers.contains_key(header::ORIGIN) && same_origin(headers);
-    Some(Ask { ends: Ends { peer, local }, direct: direct(headers), same_origin: read_only || (origin && typed) })
+    let api = req.uri().path().starts_with("/api/");
+    let named = headers.contains_key(header::ORIGIN);
+    let same_origin = if matches!(*req.method(), Method::GET | Method::HEAD) {
+        // A browser sends no `Origin` with a read of its own site. The page of another site cannot read the
+        // answer, but its reads would cost work on the host.
+        !api || !named || same_origin(headers)
+    } else {
+        named && same_origin(headers) && (!api || is_json(headers))
+    };
+    Some(Ask { ends: Ends { peer, local }, direct: direct(headers), same_origin })
 }
 
 /// E6: one `Host` with a name that no web page can bind to this address, and no header of a proxy.
@@ -77,15 +88,26 @@ pub(crate) async fn ended(st: &AppState, ends: Ends) {
     }
 }
 
+/// The router of the home network that the connection `ends` comes from: its address and its MAC. None: not
+/// from home now, or the address is not known.
+#[cfg(feature = "router-audit")]
+pub(crate) fn home_router(st: &AppState, ends: Ends) -> Option<(std::net::Ipv4Addr, Option<String>)> {
+    let (store, record) = (st.home.store()?, st.home.record());
+    st.live.read(|s| {
+        let path = view(store, record.as_ref(), s).home_path(&from(ends))?;
+        Some((path.gateway_ip?, path.gateway_mac.clone()))
+    })
+}
+
+/// The connection as the home rules see it: never a host request, which has a key.
+fn from(ends: Ends) -> HomeRequest {
+    HomeRequest { host: false, peer: ends.peer.ip(), local: Some(ends.local.ip()) }
+}
+
 /// E1-E7 with the record, the owner token and the facts of this moment.
 fn rules(st: &AppState, ask: &Ask, route: Option<&PeerRoute>) -> Result<(), Refusal> {
     let (Some(store), record, owner) = (st.home.store(), st.home.record(), owner_now(st)) else { return Err(Refusal::ChoiceOff) };
-    let ask = EveryoneAsk {
-        request: HomeRequest { host: false, peer: ask.ends.peer.ip(), local: Some(ask.ends.local.ip()) },
-        owner: owner.as_deref(),
-        direct: ask.direct,
-        same_origin: ask.same_origin,
-    };
+    let ask = EveryoneAsk { request: from(ask.ends), owner: owner.as_deref(), direct: ask.direct, same_origin: ask.same_origin };
     let route = route.map(|r| RouteBack { iface: &r.iface, via_gateway: r.via_gateway });
     st.live.read(|s| view(store, record.as_ref(), s).everyone(&ask, route))
 }

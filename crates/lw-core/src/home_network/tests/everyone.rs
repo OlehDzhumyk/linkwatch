@@ -86,6 +86,30 @@ fn a_wrong_request_and_a_wrong_route_say_no() {
     }
 }
 
+/// The path of a request of the home network: its gateway is the only target of a probe without a key.
+#[test]
+fn the_home_path_is_the_one_of_the_request() {
+    let of = |h: &Host, host: bool, peer: &str, local: &str| {
+        h.view().home_path(&HomeRequest { host, ..ask(peer, local).request }).map(|p| (p.iface.clone(), p.gateway_ip))
+    };
+    let router = Some(ip4("192.0.2.1"));
+    let old = changed(|h| h.now += 15_100_000_000);
+    let no_gateway = changed(|h| h.path("eth0").gateway_ip = None);
+    let rows = [
+        ("the cable", d1(), false, DEVICE, CABLE, Some(("eth0", router))),
+        ("the Wi-Fi", d1(), false, DEVICE, WIFI, Some(("wlo1", router))),
+        ("the gateway is not known", no_gateway, false, DEVICE, CABLE, Some(("eth0", None))),
+        ("the cable, the Wi-Fi is elsewhere", d8(), false, DEVICE, CABLE, Some(("eth0", router))),
+        ("a Wi-Fi that is not home", d8(), false, "198.51.100.50", "198.51.100.11", None),
+        ("an own address", d1(), false, WIFI, CABLE, None),
+        ("old facts", old, false, DEVICE, CABLE, None),
+        ("a host request", d1(), true, DEVICE, CABLE, None),
+    ];
+    for (case, h, host, peer, local, want) in rows {
+        assert_eq!(of(&h, host, peer, local), want.map(|(iface, gateway)| (iface.to_string(), gateway)), "{case}");
+    }
+}
+
 /// The Wi-Fi of rows D8 and D9: another subnet, not the home network.
 fn d8() -> Host {
     changed(|h| {

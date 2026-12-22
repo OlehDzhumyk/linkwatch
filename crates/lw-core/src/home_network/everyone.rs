@@ -21,7 +21,7 @@ pub struct EveryoneAsk<'a> {
     pub owner: Option<&'a str>,
     /// E6: `Host` names this host, and no header of a proxy is there.
     pub direct: bool,
-    /// E7: GET, HEAD, or the origin and the body type of this UI.
+    /// E7: the origin and the body type of this UI; GET and HEAD need no origin, but no other one.
     pub same_origin: bool,
 }
 
@@ -41,7 +41,7 @@ pub enum Refusal {
     OtherInterface,
     /// E6: a wrong `Host`, or a proxy.
     NotDirect,
-    /// E7: a change without the origin or the body type of this UI.
+    /// E7: a change without the origin or the body type of this UI, or a read of the API by another page.
     OtherOrigin,
     /// E5: the answer does not leave by a home path of the subnet, or the kernel gave no route.
     Route,
@@ -53,8 +53,7 @@ impl HomeView<'_> {
     pub fn everyone(&self, ask: &EveryoneAsk<'_>, route: Option<RouteBack<'_>>) -> Result<(), Refusal> {
         let or = |holds: bool, no: Refusal| if holds { Ok(()) } else { Err(no) };
         or(self.active().is_some_and(|r| r.everyone_on(ask.owner)), Refusal::ChoiceOff)?;
-        // A host request has a key of its own, and rule 1 is not the rule of a peer.
-        let from = self.lan_path(&ask.request).filter(|(path, _)| !ask.request.host && self.path_state(path) == HomeState::Home);
+        let from = self.home_lan_path(&ask.request);
         let (Some((_, net)), Some(own), Some(peer)) = (from, &self.facts.own_addrs, v4(ask.request.peer)) else {
             return Err(Refusal::NotFromHome);
         };

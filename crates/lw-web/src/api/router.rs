@@ -13,6 +13,8 @@ use super::auth::{rate_limited, require_post_auth};
 use super::control::CONTROL_BODY_LIMIT;
 #[cfg(any(feature = "router-audit", feature = "cve"))]
 use super::json_body;
+#[cfg(feature = "router-audit")]
+use crate::caller::{By, Caller};
 #[cfg(any(feature = "router-audit", feature = "cve"))]
 use axum::extract::DefaultBodyLimit;
 #[cfg(any(feature = "router-audit", feature = "cve"))]
@@ -115,16 +117,35 @@ fn not_probed(live: &crate::live::Live) -> crate::router::RouterAudit {
     }
 }
 
+/// The address and the MAC of the target. Without a key (task 0576) it is only the router of the home
+/// network: with another one, any device there could look at the ports of this host, of its containers and of
+/// its VPNs, and try a sign-in on them.
 #[cfg(feature = "router-audit")]
-async fn router_probe_post(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
-    require_post_auth(&st, &headers, "set [web] token to probe router with credentials")?;
-    let req: crate::router::audit::RouterProbeRequest =
-        serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
+fn probe_target(st: &AppState, caller: &Caller, host: Option<&str>) -> Result<(std::net::Ipv4Addr, Option<String>), ApiError> {
+    if let Some(By::Everyone(ends)) = caller.by {
+        let router = crate::everyone::home_router(st, ends).filter(|(ip, _)| host.is_none_or(|h| h.parse() == Ok(*ip)));
+        return router.ok_or_else(|| ApiError(StatusCode::FORBIDDEN, crate::everyone::ONLY_ROUTER.into()));
+    }
     let (live_gw, gw_mac) = live_gateway(&st.live);
-    let target = match req.host.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let ip = match host {
         Some(raw) => crate::router::audit::validate_local_host(raw).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?,
         None => live_gw.ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "gateway IP not known; specify a local host".into()))?,
     };
+    Ok((ip, gw_mac))
+}
+
+#[cfg(feature = "router-audit")]
+async fn router_probe_post(
+    State(st): State<AppState>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult {
+    require_post_auth(&st, &headers, "set [web] token to probe router with credentials")?;
+    let req: crate::router::audit::RouterProbeRequest =
+        serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
+    // Before the rate limit: a refused request takes no slot and sends nothing.
+    let (target, gw_mac) = probe_target(&st, &caller, req.host.as_deref().map(str::trim).filter(|s| !s.is_empty()))?;
     if let Some(r) = rate_limited(&st.last_probe, PROBE_MIN_INTERVAL, "router probe") {
         return Ok(r);
     }

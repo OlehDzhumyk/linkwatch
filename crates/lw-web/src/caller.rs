@@ -42,6 +42,7 @@
 //! | route | everyone, without a key (task 0576) |
 //! |---|---|
 //! | read the UI, POST that controls | yes, unmasked; its live streams use the places of a guest |
+//! | probe of the router (`/api/router/probe`) | only the router of the home path, else 403 |
 //! | `/pair`, `/api/pair*`, `/api/credentials*`, a sign-in link | 403 from the guard, and from each handler too |
 //! | home mode off, "everyone" off | yes |
 //! | home mode on, a new router, decline, "everyone" on | 403 |

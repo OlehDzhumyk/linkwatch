@@ -120,6 +120,17 @@ impl<'a> HomeView<'a> {
         order.into_iter().find(|s| states.contains(s)).unwrap_or(HomeState::Unknown)
     }
 
+    /// The path that a request of the home network came in on, with its gateway. None: another state than
+    /// `home`, or a host request, which rule 1 judges.
+    #[must_use]
+    pub fn home_path(&self, req: &HomeRequest) -> Option<&'a HomePath> {
+        self.home_lan_path(req).map(|(path, _)| path)
+    }
+
+    fn home_lan_path(&self, req: &HomeRequest) -> Option<(&'a HomePath, Subnet)> {
+        self.lan_path(req).filter(|(path, _)| !req.host && self.path_state(path) == HomeState::Home)
+    }
+
     /// Rules 2 and 3: the path that owns the local address, and its subnet with the peer in it. None
     /// (rule 4) for a peer that is any own address (a local user or a proxy on this host), for an
     /// own-address list that is not known, and for a local address that two interfaces have.
