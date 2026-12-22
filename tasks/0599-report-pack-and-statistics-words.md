@@ -41,6 +41,8 @@ Not owned: `crates/lw-core/src/analyze/ingest.rs`, and `facts.rs` and `i18n.rs` 
 - [ ] The headlines `upstream` and `line` do not say "All paths reached the router" when the router layer of a path was not measured (`gateway_silent`): another text, the same verdict (`crates/lw-core/src/verdict/mod.rs`) (0295 r1 F4).
 - [ ] The daily summary uses the tie rule of `availability::lowest_path` (Wi-Fi wins): `crates/lw-run/src/summary.rs:75` stores no role, so it needs the role (0295 r1).
 - [ ] `crates/lw-run/src/host_push/locale.rs` reads the catalogue with `lw_core::locale`, not with its own parser (0295 report; the same box is in task 0529: tick both).
+- [ ] The ticket text keeps its evidence and at least one incident row with 5 points: shorten `sb_gateway_silent_points`, and give one merged line each to `sb_one_path` and `sb_isp_hop_unknown` (`crates/lw-support-report/src/findings.rs:134`). The test uses real bundle keys (`outage-<date>T<time>Z`) and names of 11 characters or more, in EN and UK (0295 r2 R2-1).
+- [ ] The Ukrainian words for a silent router are true for 0 answers too (`src/web/ui/src/locale_uk.ts:460`, `:1123`): "роутер не відповів на достатню кількість запитів" (0295 r2 R2-2).
 
 ## How to check
 
