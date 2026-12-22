@@ -15,6 +15,8 @@ const POLL_MS = 3000;
 const CODE_LENGTHS = [4, 8];
 let waiting = null;
 let match = null;
+/** The device that the choice "Full access" was made for: a match for another one starts with "View only". */
+let choiceFor = null;
 let result = null;
 let error = null;
 let listError = null;
@@ -56,18 +58,26 @@ async function findMatch(code, mine) {
     const r = await postMatch(code);
     if (mine !== change)
         return;
-    if (r.ok)
+    if (r.ok) {
         match = { code, device: r.data };
+        if (choiceFor !== null && choiceFor !== r.data.id)
+            viewOnly();
+        choiceFor = r.data.id;
+    }
     else {
         error = why(r, { 400: "acc.no_match", 404: "acc.no_match" });
         askAgain = r.status === 0;
     }
     renderRequest();
 }
+function viewOnly() {
+    byId("acc-view", HTMLInputElement).checked = true;
+}
 function clearCode() {
     change += 1;
     codeField().value = "";
-    byId("acc-view", HTMLInputElement).checked = true;
+    viewOnly();
+    choiceFor = null;
     forgetMatch();
 }
 /** Runs one approval or rejection, then shows the lists of now. */
@@ -106,9 +116,10 @@ async function letIn() {
 async function reject(d) {
     await act(() => postReject(d.id), (r) => {
         if (r.ok) {
-            if (match?.device.id === d.id || waiting?.length === 1)
+            if (match ? match.device.id === d.id : waiting?.length === 1)
                 clearCode();
-            result = () => t("acc.rejected", { name: browserName(d.label) });
+            const key = r.data.blocked ? "acc.rejected" : "acc.rejected_free";
+            result = () => t(key, { name: browserName(d.label) });
         }
         else
             error = why(r, { 403: "acc.err_not_owner", 404: "acc.err_reject_404" });
@@ -118,7 +129,7 @@ function rejectButton(d) {
     return el("button", { type: "button", class: "ctrl", "data-key": d.id, disabled: busy, text: t("acc.reject"),
         "aria-label": t("acc.reject") + ": " + browserName(d.label) + ", " + d.ip, onclick: () => void reject(d) });
 }
-/** One device alone has its "Reject" beside "Let in" (`acc-reject`); each of several has its own. */
+/** With one row, or none, "Reject" stands beside "Let in" (`acc-reject`); each of several rows has its own. */
 function waitingRow(d, _, all) {
     return el("li", { "data-key": d.id }, el("span", { class: "acc-who" }, el("strong", { text: browserName(d.label) }), el("span", { class: "muted", text: waitingFacts(d) })), all.length > 1 ? rejectButton(d) : null);
 }
@@ -134,8 +145,9 @@ function renderRequest() {
     line("acc-req-title", () => (waiting ? title(list.length) : t("acc.loading")));
     line("acc-req-hint", waiting && !list.length ? () => t("acc.none_hint") : null);
     patch(byId("acc-waiting"), ...list.map(waitingRow));
-    const [first, second] = list;
-    patch(byId("acc-reject"), first && !second ? rejectButton(first) : null);
+    // The list can be older than the match: "Reject" beside "Let in" means the device that is matched.
+    const beside = list.length > 1 ? undefined : match?.device ?? list[0];
+    patch(byId("acc-reject"), beside ? rejectButton(beside) : null);
     // A typed code stays on the page when the last device leaves: the text says what happened.
     byId("acc-form").hidden = !list.length && !typedCode();
     const m = match;

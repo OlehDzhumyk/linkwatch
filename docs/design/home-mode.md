@@ -171,7 +171,8 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
 4. `POST /api/pair/reject {id}` ends the request (state `rejected` for the waiting page) and blocks
    that address for 10 min. A blocked address keeps the token form. Not blocked: a loopback
    address, and the host address that the client connects to: a proxy on the host puts every client behind it. A proxy
-   in a container has an address of its own and can be blocked. States and block: ADR 0016.
+   in a container has an address of its own and can be blocked. The answer says it with `blocked`, and the
+   page chooses its text by it. States and block: ADR 0016.
 5. `GET /api/pair`, `match` and `approve` give codes only to a Bearer host request (`web approve`). No
    answer to another owner holds a part of a code; only the default name `guest-<4 characters>` repeats
    what the approver typed. `/pair` takes 8 characters only: its page shows the code.

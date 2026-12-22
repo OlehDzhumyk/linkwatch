@@ -7,26 +7,31 @@
 // |---|---|---|
 // | 1 | Two devices wait, no code typed | both in the list with "Reject"; no "Let in" in the list; the one "Let in" is off |
 // | 2 | Two devices wait, the code of the second | names the second only; approve sends the `id` of the second |
-// | 3 | The matched device leaves before "Let in" (the next list lacks its id) | no match, "Let in" off, text "does not wait any more" |
+// | 3 | The matched device leaves before "Let in" (the next list lacks its id) | no match, "Let in" off, text "does not wait any more"; never "nobody got access": another owner can have let it in |
 // | 4 | It leaves between two lists | approve answers 404: the text says so, no match, nobody is let in, no second request |
+// | 4b | "Let in" works, but the answer is lost; a second one gets 404 | the text sends the person to the list below |
 // | 5 | A list that was asked for before the match lacks the device | the match stays (the list is older) |
 // | 6 | The code changes after a match | no match and "Let in" off in the same event |
 // | 7 | The answer for the old code comes after the change | ignored |
 // | 8 | "Let in" is pressed twice | one request |
+// | 8b | A revoke is pressed twice | one request |
 // | 9 | match 404 or 400 | "No waiting device shows this code." |
 // | 10 | approve 409 | the text names both causes (it has access already, the list is full) |
 // | 11 | approve 403 | full: only the measuring computer; view: load the page again |
 // | 12 | 429 (plain text body) | "wait a minute" |
 // | 13 | 401 | the sign-in page, once (`client.signInOn`) |
-// | 14 | No network | the text says so; the last list stays; the next poll clears it |
+// | 14 | No network, or a 200 without its body | the text says so; the last list stays; the next poll clears it |
 // | 15 | `K7MQ`, `k7 mq`, `k7mq-`, `o` for `0` | one match request; the service reads the letters |
 // | 16 | 3, 5, 6 or 7 characters | no request |
 // | 17 | A phone (own key `full`) | no "Full access"; the text says who gives it; "Revoke" for view keys and the own key only |
-// | 18 | The host (own key `host`) | "Full access" is a choice, "View only" is the default and comes back after each device |
+// | 18 | The host (own key `host`) | "Full access" is a choice, "View only" is the default and comes back after each device, also when the code changes while an approval runs |
+// | 18b | "Reject" beside "Let in" while the list is older than the match | it rejects the matched device |
+// | 18c | A rejected address is not blocked (a proxy on the host) | the text does not promise 10 minutes |
+// | 18d | A key let other devices in | its row names them before "Revoke": they lose access too |
 // | 19 | A person revokes the own key | the request names it; the next list answers 401: the sign-in page |
 // | 20 | "Revoke all" | one question, then one request; "Cancel" sends nothing; the host key stays in the list |
 // | 21 | A list with 1 key (the own) and with 36 | a text for "no other device"; 36 rows |
-// | 22 | No key is the own one (an old cookie that works on) | the text says that the list is full |
+// | 22 | No key is the own one (an old cookie, a proxy that adds the token) | the text names each cause |
 // | 23 | The page is left or hidden | no request; back: one list at once |
 // | 24 | A guest or no key types `#access` | the view "Now", no menu entry, no request for a list |
 // | 25 | A label, name or Wi-Fi name with markup | text, no element |
@@ -62,7 +67,7 @@ class Service {
         return d ? [200, structuredClone(d)] : [404, { error: "no waiting sign-in with this code" }];
       }
       case "/api/pair/approve": return [200, { name: "guest-new", kind: body.kind }];
-      case "/api/pair/reject": return [200, { rejected: true }];
+      case "/api/pair/reject": return [200, { rejected: true, blocked: true }];
       case "/api/credentials/revoke": return [200, { revoked: 1 }];
       default: throw new Error("unexpected request " + path);
     }
@@ -173,6 +178,7 @@ async function deviceLeaves(p, ok) {
   s.waiting = [LAPTOP];
   await p.wait();
   ok(!p.letInOn && !p.text("acc-match") && p.text("acc-error").includes("does not wait any more"), "3: a device that left takes the match along");
+  ok(!/nobody/i.test(p.text("acc-error")) && p.text("acc-error").includes("If it has access, you see it in the list below"), "3: another owner can have let it in, got " + p.text("acc-error"));
 
   s = new Service([HOST_KEY], [PHONE, LAPTOP], { k7mq: PHONE });
   await p.open(s);
@@ -181,6 +187,15 @@ async function deviceLeaves(p, ok) {
   await p.click(p.el("acc-let-in"));
   ok(!p.letInOn && p.text("acc-error").includes("does not wait any more") && !p.text("acc-result"), "4: approve 404 says so, no match");
   ok(s.posts("/api/pair/approve").length === 1, "4: no second approve for another device");
+
+  s = new Service([HOST_KEY], [PHONE], { k7mq: PHONE });
+  await p.open(s);
+  await p.type("k7mq");
+  s.answers = { "/api/pair/approve": 0, "/api/pair": 0 };
+  await p.click(p.el("acc-let-in"));
+  s.answers["/api/pair/approve"] = 404;
+  await p.click(p.el("acc-let-in"));
+  ok(s.posts("/api/pair/approve").length === 2 && !/nobody/i.test(p.text("acc-error")) && p.text("acc-error").includes("If it has access"), "4b: a 404 after a lost answer, got " + p.text("acc-error"));
 
   s = new Service([HOST_KEY], [LAPTOP], { k7mq: PHONE });
   await p.open(s);
@@ -248,6 +263,7 @@ const REFUSALS = [
   ["12", "/api/pair/approve", [429, undefined], "Wait a minute"],
   ["14", "/api/pair/approve", 0, "the action can have worked"],
   ["13", "/api/pair/approve", 401, "not signed in"],
+  ["14", "/api/pair/approve", [200, undefined], "the action can have worked"],
 ];
 async function refusals(p, ok) {
   for (const [row, path, answer, words] of REFUSALS) {
@@ -297,13 +313,50 @@ async function rights(p, ok) {
   ok(labels() === "Revoke: Safari, iPad, guest-e5f6|Revoke: Firefox, Linux, laptop-g7h8", "18: the host revokes the others, got " + labels());
   ok(p.buttons("acc-reject").length === 1 && !p.buttons("acc-waiting").length, "18: one device has its Reject beside Let in");
   await p.type("k7mq");
-  p.el("acc-view").checked = false;
   p.el("acc-full").checked = true;
   await p.click(p.el("acc-let-in"));
   ok(s.posts("/api/pair/approve")[0]?.kind === "full" && p.el("acc-view").checked, "18: full access goes out once, then View only is back");
+  await fullAccessOnce(p, ok);
   // A host key of another browser does not make this phone the host.
   await p.open(new Service([key("host-a1b2", "host"), PHONE_KEY], [PHONE]));
   ok(p.el("acc-kind").hidden && p.el("acc-host").hidden, "18: a host key of another browser gives nothing here");
+}
+
+/** Row 18: "Full access" counts for the device that it was selected for. */
+async function fullAccessOnce(p, ok) {
+  const full = () => { p.el("acc-full").checked = true; };
+  const s = new Service([HOST_KEY], [PHONE, LAPTOP], { k7mq: PHONE, "9xzz": LAPTOP });
+  await p.open(s);
+  full();
+  await p.type("k7mq");
+  ok(p.el("acc-full").checked, "18: a choice before the first code stays");
+  await p.type("9xzz");
+  ok(p.el("acc-view").checked && !p.el("acc-full").checked, "18: a match for another device is View only");
+  full();
+  await p.type("9xz");
+  await p.type("9xzz");
+  ok(p.el("acc-full").checked, "18: the same device keeps the choice");
+  const slow = late();
+  s.answers["/api/pair/approve"] = slow.wait;
+  p.press(p.el("acc-let-in"));
+  await p.type("k7mq");
+  slow.release(null);
+  await flush();
+  await p.click(p.el("acc-let-in"));
+  ok(s.posts("/api/pair/approve").map((b) => b.id + " " + b.kind).join() === "id-laptop full,id-phone view", "18: a code typed during an approval gets View only");
+}
+
+/** Row 18b: the list is older than the match. Row 18c: an address that is not blocked. */
+async function rejectBesideLetIn(p, ok) {
+  const s = new Service([HOST_KEY], [PHONE], { "9xzz": LAPTOP });
+  await p.open(s);
+  await p.type("9xzz");
+  s.answers["/api/pair/reject"] = [200, { rejected: true, blocked: false }];
+  const [button] = p.buttons("acc-reject");
+  ok(button.getAttribute("aria-label").includes("Firefox, Windows"), "18b: Reject names the matched device");
+  await p.click(button);
+  ok(JSON.stringify(s.posts("/api/pair/reject")) === '[{"id":"id-laptop"}]', "18b: Reject sends the id of the match");
+  ok(p.text("acc-result").includes("Firefox, Windows") && !p.text("acc-result").includes("10 minutes"), "18c: no block, no 10 minutes");
 }
 
 async function rejects(p, ok) {
@@ -312,7 +365,7 @@ async function rejects(p, ok) {
   await p.type("k7mq");
   s.waiting = [PHONE];
   await p.click(p.buttons("acc-waiting")[1]);
-  ok(JSON.stringify(s.posts("/api/pair/reject")) === '[{"id":"id-laptop"}]' && p.text("acc-result").includes("Firefox, Windows"), "reject: sends the id of its row");
+  ok(JSON.stringify(s.posts("/api/pair/reject")) === '[{"id":"id-laptop"}]' && p.text("acc-result").includes("Firefox, Windows") && p.text("acc-result").includes("10 minutes"), "reject: sends the id of its row");
   ok(p.letInOn, "reject: the match of another device stays");
   s.waiting = [];
   await p.click(p.buttons("acc-reject")[0]);
@@ -349,8 +402,22 @@ async function keyList(p, ok) {
     await p.click(p.buttons("acc-keys")[0]);
     ok(p.text("acc-keys-error").includes(words), `21: revoke ${status} says "${words}"`);
   }
+  const slow = late();
+  p.service.answers["/api/credentials/revoke"] = slow.wait;
+  p.service.sent.length = 0;
+  const [revoke] = p.buttons("acc-keys");
+  // Two clicks before the page draws the disabled button again.
+  for (let i = 0; i < 2; i++) for (const f of revoke.listeners.click) f({});
+  slow.release(null);
+  await flush();
+  ok(p.service.posts("/api/credentials/revoke").length === 1, "8b: two presses send one revoke");
+
+  await p.open(new Service([HOST_KEY, FULL_KEY, { ...GUEST_KEY, approved_by: FULL_KEY.name }], []));
+  const [, full, guest] = p.rows("acc-keys").map((r) => r.textContent);
+  ok(full.includes("lose access too: Safari, iPad (guest-e5f6)") && !guest.includes("lose access"), "18d: the row names the devices that it let in, got " + full);
   await p.open(new Service([GUEST_KEY], []));
-  ok(p.text("acc-keys-note").includes("the list of devices is full") && p.el("acc-kind").hidden, "22: no own key: the list is full");
+  const note = p.text("acc-keys-note");
+  ok(["old sign-in", "proxy", "list is full"].every((w) => note.includes(w)) && p.el("acc-kind").hidden, "22: no own key: each cause, got " + note);
 }
 
 /** Rows 23, 24: when the page asks, and for whom. */
@@ -375,7 +442,7 @@ async function visibility(p, ok) {
   const { bus } = await p.ui.dist("state");
   const went = [];
   bus.addEventListener("switch-tab", (ev) => went.push(ev.detail));
-  for (const [access, menu] of [["guest", false], ["open", false], ["owner", true]]) {
+  for (const [access, menu] of [["view", false], ["open", false], ["owner", true]]) {
     s.access = access;
     s.sent.length = 0;
     went.length = 0;
@@ -434,7 +501,7 @@ export async function runAccessTests(ui, fail) {
   // Only the poll waits 3 s: the test runs it by hand.
   globalThis.setTimeout = (f, ms) => (ms === 3000 ? page.timers.push(f) : keep.setTimeout(f, ms));
   access.initAccess();
-  for (const check of [twoDevices, deviceLeaves, codeField, refusals, rights, rejects, keyList, visibility, values, languages]) {
+  for (const check of [twoDevices, deviceLeaves, codeField, refusals, rights, rejects, rejectBesideLetIn, keyList, visibility, values, languages]) {
     try {
       await check(page, (good, what) => { if (!good) fail(`access page (${check.name}): ${what}`); });
     } catch (e) {

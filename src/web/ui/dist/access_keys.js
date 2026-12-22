@@ -47,13 +47,19 @@ function facts(k) {
         k.own ? t("acc.now_here") : lastUse(k.last_used),
     ].filter(Boolean).join(", ");
 }
+/** Names the devices that lose their access together with `k`, for a person who thinks about its button. */
+function takesAlong(k) {
+    const names = (keys ?? []).filter((o) => o.approved_by === k.name).map((o) => browserName(o.label) + " (" + o.name + ")");
+    return names.length && canRevoke(k) ? t("acc.takes_along", { names: names.join(", ") }) : null;
+}
 function row(k) {
+    const along = takesAlong(k);
     const label = t(k.own ? "acc.sign_out" : "acc.revoke");
     const button = canRevoke(k)
         ? el("button", { type: "button", class: "ctrl acc-out", disabled: busy, text: label,
-            "aria-label": label + ": " + keyName(k) + ", " + k.name, onclick: () => void revokeOne(k) })
+            "aria-label": label + ": " + [keyName(k), k.name, along].filter(Boolean).join(", "), onclick: () => void revokeOne(k) })
         : null;
-    return el("li", { "data-key": k.name }, el("span", { class: "acc-who" }, el("strong", { text: keyName(k) }), el("span", { class: "muted", text: facts(k) })), el("span", { class: "pill neutral", text: kindName(k.kind) }), button);
+    return el("li", { "data-key": k.name }, el("span", { class: "acc-who" }, el("strong", { text: keyName(k) }), el("span", { class: "muted", text: facts(k) }), along ? el("span", { class: "muted", text: along }) : null), el("span", { class: "pill neutral", text: kindName(k.kind) }), button);
 }
 export function renderKeys() {
     const list = keys ?? [];

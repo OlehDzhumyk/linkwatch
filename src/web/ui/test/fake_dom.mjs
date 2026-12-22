@@ -152,7 +152,13 @@ class FakeElement extends FakeNode {
   get value() { return this.getAttribute("value") ?? ""; }
   set value(v) { this.setAttribute("value", v); }
   get checked() { return this.boolAttr("checked"); }
-  set checked(v) { this.setBool("checked", v); }
+  set checked(v) {
+    // One radio button of a group is on.
+    if (v && this.getAttribute("type") === "radio") {
+      for (const e of registry.values()) if (e.getAttribute("name") === this.getAttribute("name")) e.setBool("checked", false);
+    }
+    this.setBool("checked", v);
+  }
   get open() { return this.boolAttr("open"); }
   set open(v) { this.setBool("open", v); }
   addEventListener(type, fn) {

@@ -258,15 +258,16 @@ impl Pairing {
 
     /// The owner refuses the live entry `id`, approved or not, and its address gets no new code for a
     /// while. A client on this host is not blocked: a proxy puts every client behind its address.
-    /// False: no live entry has this id.
-    pub(crate) fn reject(&mut self, now: Duration, id: &str) -> bool {
+    /// The answer says whether the address is blocked now; `None`: no live entry has this id.
+    pub(crate) fn reject(&mut self, now: Duration, id: &str) -> Option<bool> {
         self.sweep(now);
-        let Some(e) = self.entries.iter_mut().find(|e| e.id == id && e.live(now)) else { return false };
+        let e = self.entries.iter_mut().find(|e| e.id == id && e.live(now))?;
         e.state = State::Rejected;
-        if !e.from.at_host() {
+        let blocked = !e.from.at_host();
+        if blocked {
             self.blocks.add(e.from.ip, now);
         }
-        true
+        Some(blocked)
     }
 
     pub(crate) fn status(&mut self, now: Duration, wait: &str, fingerprint: u64) -> Status {

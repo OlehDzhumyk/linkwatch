@@ -207,7 +207,8 @@ async fn a_rejected_browser_reads_why_and_can_use_the_token() {
             let wait = format!("Cookie: linkwatch_pair={}", page.pair.unwrap());
             let list = ask(&st, AT_HOST, ("GET", "/api/pair"), &[&with(DESK)], "").await;
             let id = json(&list.body)[0]["id"].as_str().unwrap().to_string();
-            assert_eq!(post(&st, AT_HOST, &with(DESK), "reject", &format!(r#"{{"id":"{id}"}}"#)).await.code, 200, "{case}");
+            let got = post(&st, AT_HOST, &with(DESK), "reject", &format!(r#"{{"id":"{id}"}}"#)).await;
+            assert_eq!((got.code, json(&got.body)), (200, serde_json::json!({"rejected": true, "blocked": blocked})), "{case}");
 
             let done = ask(&st, peer, ("GET", "/signin/pair/done"), &[&wait, &lang], "").await;
             assert!(done.code == 200 && done.cookie.is_none() && done.body.contains(refused), "{case}: {}", done.body);

@@ -83,9 +83,9 @@ export const fetchControl = () => getJSON("/api/control", "enabled");
 export const fetchPlan = () => getJSON("/api/plan", "items");
 export const fetchRouterAudit = () => getJSON("/api/router/audit", "adapter_used");
 export const fetchAdvice = () => getJSON("/api/advice", "items");
-function failed({ status, body }) {
-    if (status === 0)
-        return { ok: false, status, error: "no answer from the monitor (network error or timeout)" };
+function failed({ ok, status, body }) {
+    if (status === 0 || ok)
+        return { ok: false, status: 0, error: "no answer from the monitor (network error or timeout)" };
     return { ok: false, status, error: isObject(body) && typeof body["error"] === "string" ? body["error"] : "HTTP " + status };
 }
 async function postJSON(url, body, timeoutMs, key) {

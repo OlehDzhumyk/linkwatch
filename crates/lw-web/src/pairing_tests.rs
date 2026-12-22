@@ -266,7 +266,7 @@ fn two_entries_never_share_their_first_four_characters() {
             p.claim(t0 + s(2), &wait, 7).unwrap();
         }
         if state == "rejected" {
-            assert!(p.reject(t0 + s(1), &id));
+            assert!(p.reject(t0 + s(1), &id).is_some());
         }
         let second = p.new_entry(t0 + s(at), ip(31), "Firefox", NEXT, &near(23));
         assert_eq!(matches!(second, Err(NewError::Taken)), refused, "{state}");
@@ -299,11 +299,11 @@ fn a_reject_ends_only_a_live_entry() {
             p.claim(t0 + s(2), &wait, 7).unwrap();
         }
         if state == "rejected" {
-            assert!(p.reject(t0 + s(2), &id));
+            assert!(p.reject(t0 + s(2), &id).is_some());
         }
         let now = t0 + s(at);
-        assert!(!p.reject(now, "") && !p.reject(now, &wait), "{state}: only the id names an entry");
-        assert_eq!(p.reject(now, &id), works, "{state}");
+        assert!(p.reject(now, "").is_none() && p.reject(now, &wait).is_none(), "{state}: only the id names an entry");
+        assert_eq!(p.reject(now, &id), works.then_some(true), "{state}");
         assert_eq!(p.status(now, &wait, 7), after, "{state}");
         assert_eq!(p.claim(now, &wait, 7).err(), Some(after), "{state}: a claim");
         assert!(p.find(now, &wait).is_none() && p.by_code(now, &typed).is_none(), "{state}");
@@ -340,10 +340,12 @@ fn a_reject_blocks_the_whole_address_for_ten_minutes() {
         ("::ffff:127.0.0.1", "127.0.0.1", 6, false),
         ("192.0.2.10", "192.0.2.10", 6, false),
     ];
+    let host = ["127.0.0.1", "127.0.0.9", "::1", "::ffff:127.0.0.1", "192.0.2.10"];
     for (from, next, at, want) in rows {
         let (mut p, t0) = (Pairing::default(), Duration::ZERO);
         let (_, id, wait) = make_id(&mut p, t0, a(from), 1);
-        assert!(p.reject(t0 + s(5), &id));
+        // The answer says what a new code from the same address meets.
+        assert_eq!(p.reject(t0 + s(5), &id), Some(!host.contains(&from)), "{from}");
         assert_eq!(p.status(t0 + s(5), &wait, 7), Status::Rejected, "{from}");
         assert_eq!(blocked(&mut p, t0 + s(at), a(next), 2), want, "{from}, then {next} at {at} s");
     }
@@ -356,7 +358,7 @@ fn the_block_list_takes_every_reject() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     let (_, first, _) = make_id(&mut p, t0, ip(30), 1);
     let (_, second, _) = make_id(&mut p, t0, ip(30), 2);
-    assert!(p.reject(t0, &first) && p.reject(t0 + s(100), &second));
+    assert!(p.reject(t0, &first).is_some() && p.reject(t0 + s(100), &second).is_some());
     assert!(blocked(&mut p, t0 + s(PAIR_BLOCK_S + 99), ip(30), 3));
     assert!(!blocked(&mut p, t0 + s(PAIR_BLOCK_S + 100), ip(30), 3));
 
@@ -365,7 +367,7 @@ fn the_block_list_takes_every_reject() {
         let mut random = rnd(1);
         (random[0], random[1]) = (i % 32, i / 32);
         let id = p.new_entry(t0 + s(i.into()), ip(100 + i), "Firefox", NEXT, &random).unwrap().id.clone();
-        assert!(p.reject(t0 + s(i.into()), &id), "{i}");
+        assert!(p.reject(t0 + s(i.into()), &id).is_some(), "{i}");
     }
     let now = t0 + s(last.into());
     let still: Vec<u8> = (0..=last).filter(|i| blocked(&mut p, now, ip(100 + i), 2)).collect();

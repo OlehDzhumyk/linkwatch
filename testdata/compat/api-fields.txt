@@ -1581,6 +1581,9 @@ KeyKind = "view"
 PathName
 PathName.iface
 PathName.network
+Rejected
+Rejected.blocked
+Rejected.rejected
 Revoked
 Revoked.revoked
 WaitingDevice

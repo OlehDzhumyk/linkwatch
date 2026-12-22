@@ -153,17 +153,27 @@ struct RejectRequest {
     id: String,
 }
 
+/// `POST /api/pair/reject` answer.
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct Rejected {
+    /// Always true: a request that is not there any more gets 404.
+    rejected: bool,
+    /// The address gets no new code for 10 minutes. False for an address of this host (task 0569).
+    blocked: bool,
+}
+
 /// `POST /api/pair/reject` `{"id": "..."}`: ends a waiting browser, or an approval that it has not
 /// claimed yet. Its address gets no new code for [`PAIR_BLOCK_S`](crate::limits::PAIR_BLOCK_S).
 pub(super) async fn pair_reject(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
     let req: RejectRequest = request(&st, &headers, &body)?;
     let mut p = lock(&st);
     let now = p.now();
-    if !p.reject(now, &req.id) {
+    let Some(blocked) = p.reject(now, &req.id) else {
         return Err(ApiError(StatusCode::NOT_FOUND, "this browser does not wait any more; if it is signed in, revoke it".into()));
-    }
+    };
     tracing::info!("web: a waiting browser was rejected");
-    Ok(json_body(&serde_json::json!({ "rejected": true })))
+    Ok(json_body(&Rejected { rejected: true, blocked }))
 }
 
 #[derive(Deserialize)]

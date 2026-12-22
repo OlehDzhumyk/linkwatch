@@ -16,6 +16,7 @@ import type { MinutesResponse } from "./api/MinutesResponse.js";
 import type { PlanResponse } from "./api/PlanResponse.js";
 import type { RedactionLevel } from "./api/RedactionLevel.js";
 import type { ReportResponse } from "./api/ReportResponse.js";
+import type { Rejected } from "./api/Rejected.js";
 import type { Revoked } from "./api/Revoked.js";
 import type { RouterAudit } from "./api/RouterAudit.js";
 import type { ScanResponse } from "./api/ScanResponse.js";
@@ -160,7 +161,7 @@ export interface CveLookupBody {
   firmware?: string;
 }
 
-/** A request that failed: `status` 0 is no answer; `error` is the English text of the server. */
+/** A request that failed: `status` 0 is no answer, or one that lost its body (it can have worked); `error` is the English text of the server. */
 export interface Failed {
   ok: false;
   status: number;
@@ -168,8 +169,8 @@ export interface Failed {
 }
 export type PostResult<T> = { ok: true; data: T } | Failed;
 
-function failed({ status, body }: Reply): Failed {
-  if (status === 0) return { ok: false, status, error: "no answer from the monitor (network error or timeout)" };
+function failed({ ok, status, body }: Reply): Failed {
+  if (status === 0 || ok) return { ok: false, status: 0, error: "no answer from the monitor (network error or timeout)" };
   return { ok: false, status, error: isObject(body) && typeof body["error"] === "string" ? body["error"] : "HTTP " + status };
 }
 
@@ -219,8 +220,8 @@ export interface ApproveBody {
 }
 export const postApprove = (body: ApproveBody): Promise<PostResult<{ name: string }>> =>
   postJSON<{ name: string }>("/api/pair/approve", body, TIMEOUT_MS, "name");
-export const postReject = (id: string): Promise<PostResult<{ rejected: true }>> =>
-  postJSON<{ rejected: true }>("/api/pair/reject", { id }, TIMEOUT_MS, "rejected");
+export const postReject = (id: string): Promise<PostResult<Rejected>> =>
+  postJSON<Rejected>("/api/pair/reject", { id }, TIMEOUT_MS, "rejected");
 /** Ends one key, every key but those of the host, or the sign-ins from before the update. */
 export const postRevoke = (body: { name: string } | { all: true } | { old_sign_ins: true }): Promise<PostResult<Revoked>> =>
   postJSON<Revoked>("/api/credentials/revoke", body, TIMEOUT_MS, "revoked");
