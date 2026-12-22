@@ -290,12 +290,18 @@ One line each. The code and its doc comments are the contract.
 
 - `lw-model`: shared types: on-disk records, message codes (`Msg`), small pure helpers.
 - `lw-core`: the pure core: `classify`, `analyze` (`Analyzer`), `verdict::headline`, `compare`.
+  `home_network::HomeView`: is a path or a request at home, and may everyone get full access (docs/design/home-mode.md §6).
+  Read the facts first and the boot clock after them. An unknown fact never gives access.
   One path names a layer only with the gateway evidence of its episode; live and offline use
   `classify::verdict_of`, and every one-path layer says that the router is not excluded (ADR 0010).
   The headline words of every language live in `verdict::text`; the outage alert text comes from
   `verdict::live_only` and `verdict::alert_text` (task 0420), never from a report in the tick.
-- `lw-config`: the TOML config file, its defaults, validation and the readiness risk codes.
-- `lw-live`: the live state (`Live`) and minute buckets; the store's `Sink`.
+- `lw-config`: the TOML config file, its defaults, validation and the readiness risk codes. Also the two files that only
+  the service writes, `guests` (`web-guests.toml`) and `home` (`web-home.toml`): mode 0600, one atomic write
+  (`service_file`), and no error text with a value from a file.
+- `lw-live`: the live state (`Live`) and minute buckets; the store's `Sink`. `LiveSnapshot::home` holds the facts of home
+  mode (task 0570): one pass of `security_loop` writes all of them, with the boot-clock time from before the pass. They
+  have SSIDs and MACs, so they are never serialised, and `Debug` does not show them.
 - `lw-session`: `load(dir, &LoadOpts)` and `LiveSession`: the one path from a session folder to results.
   `access` lists the session folders and tells "missing" from "permission denied" (task 0524).
 - `lw-run`: `run(cfg, RunOpts, frontend)`: live measurement and session control.

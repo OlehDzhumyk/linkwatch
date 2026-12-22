@@ -1,11 +1,11 @@
 ---
 id: 0570
 title: Home network: rule, record and observation
-status: todo
+status: doing
 priority: p1
 size: l
 depends: 0569
-branch:
+branch: t3/task-0570
 ---
 
 ## Why

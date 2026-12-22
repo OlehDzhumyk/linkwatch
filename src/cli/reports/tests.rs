@@ -108,20 +108,27 @@ fn guests_file() -> String {
     text
 }
 
-/// G10 (task 0443 step 3, task 0455, docs/design/web-pairing.md §12): a data folder with a
-/// `web-guests.toml` gives a support pack with no guest name, hash or owner fingerprint, in any
-/// format. The test runs the pack entry that reads the data folder, with no session argument.
+/// The private values of the home network record `testdata/compat/web-home-v1.toml`, and its name.
+const HOME: [&str; 4] = ["TestNet", "00:00:5e:00:53:01", "dddddddddddddddd", "web-home"];
+
+/// G10 (tasks 0443, 0455 and 0570, docs/design/web-pairing.md §12): a data folder with a
+/// `web-guests.toml` and a `web-home.toml` gives a support pack with no guest name, hash, owner
+/// fingerprint, SSID or router MAC of these files, in any format. The test runs the pack entry that reads the data folder, with no session argument.
 #[test]
-fn g10_a_guests_file_in_the_data_folder_never_reaches_the_pack() {
+fn g10_the_web_files_in_the_data_folder_never_reach_the_pack() {
     let data = tempfile::tempdir().unwrap();
     let session = data.path().join("synthetic-dual-path");
     copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden/synthetic-dual-path"), &session);
-    // The data folder holds the file; a copy in the session folder is the worst case.
+    let home = include_str!("../../../testdata/compat/web-home-v1.toml");
+    assert!(HOME.iter().all(|v| home.contains(v) || *v == "web-home"), "the fixture has other values");
+    // The data folder holds the files; a copy in the session folder is the worst case.
     for dir in [data.path(), session.as_path()] {
         std::fs::write(dir.join("web-guests.toml"), guests_file()).unwrap();
+        std::fs::write(dir.join("web-home.toml"), home).unwrap();
     }
     let cfg = Config { data_dir: data.path().into(), ..Default::default() };
     let mut secrets = vec![OWNER_FP, "web-guests", "secret_sha256"];
+    secrets.extend(HOME);
     secrets.extend(GUESTS.iter().flat_map(|(name, hash)| [*name, *hash, &hash[..16]]));
     for format in [SupportFormat::Text, SupportFormat::Md, SupportFormat::Html, SupportFormat::Json] {
         for redaction in [RedactionLevel::None, RedactionLevel::Standard, RedactionLevel::Strict] {
