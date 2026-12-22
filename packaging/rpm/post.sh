@@ -8,7 +8,7 @@ if [ -e "$root/etc/linkwatch/.restore-config" ]; then
   mv -f "$conf" "$conf.rpmnew"
   mv -f "$conf.rpmsave" "$conf"
   rm -f "$root/etc/linkwatch/.restore-config"
-  echo "linkwatch: your configuration is back from linkwatch.toml.rpmsave; start: sudo systemctl start linkwatch"
+  echo "linkwatch: your configuration is back from linkwatch.toml.rpmsave"
   set -- configure upgrade
 elif [ "$1" -ge 2 ]; then
   set -- configure upgrade

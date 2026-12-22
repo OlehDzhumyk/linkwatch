@@ -28,6 +28,7 @@ usr/bin/linkwatch -rwxr-xr-x
 usr/lib/systemd/system/linkwatch.service -rw-r--r--
 etc/sysctl.d/90-linkwatch.conf -rw-r--r--
 etc/linkwatch/linkwatch.toml -rw-r-----
+usr/share/applications/linkwatch.desktop -rw-r--r--
 usr/share/doc/linkwatch/README.md -rw-r--r--
 usr/share/doc/linkwatch/LICENSE.md -rw-r--r--
 EOF
@@ -43,6 +44,17 @@ doc=$(sed -n 's#^Documentation=file://##p' "$work/root/usr/lib/systemd/system/li
 for f in /etc/linkwatch/linkwatch.toml /etc/sysctl.d/90-linkwatch.conf; do
   grep -qx "$f" "$work/control/conffiles" || bad "$f is not a conffile (an upgrade would replace the user's copy)"
 done
+# The app menu entry (task 0574): its one command opens the UI. No sudo, no code or token in a
+# process argument. It needs no package: without xdg-open (no desktop) TryExec hides the entry.
+menu=$work/root/usr/share/applications/linkwatch.desktop
+if [ -f "$menu" ]; then
+  [ "$(grep '^Exec' "$menu")" = 'Exec=xdg-open http://127.0.0.1:8080/' ] \
+    || bad "the menu entry does not run exactly: xdg-open http://127.0.0.1:8080/"
+  grep -qx 'TryExec=xdg-open' "$menu" || bad "the menu entry has no TryExec=xdg-open"
+fi
+deps=$(grep -E '^(Pre-Depends|Depends|Recommends|Suggests):' "$work/control/control" || true)
+[ "$deps" = 'Depends: adduser | passwd' ] || bad "the package dependencies changed: $deps"
+
 for f in postinst prerm postrm; do
   [ -x "$work/control/$f" ] || bad "maintainer script $f is missing or not executable"
 done

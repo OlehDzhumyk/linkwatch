@@ -4,8 +4,12 @@ set -e
 root=${LINKWATCH_TEST_ROOT:-}
 etc=$root/etc/linkwatch
 if [ -d /run/systemd/system ] && [ -z "$root" ]; then systemctl daemon-reload || true; fi
-if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
-  echo "linkwatch: ARP/rp_filter sysctl values stay active until reboot (file removed with the package)."
+# dpkg keeps a conffile at remove and deletes it before `postrm purge`. rpm runs this script with
+# `remove` after it took the file away, and has no purge: so look at the file, not only at $1.
+if [ "$1" = "remove" ] && [ -e "$root/etc/sysctl.d/90-linkwatch.conf" ]; then
+  echo "linkwatch: /etc/sysctl.d/90-linkwatch.conf stays and applies at each boot until purge: sudo dpkg -P linkwatch"
+elif [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+  echo "linkwatch: /etc/sysctl.d/90-linkwatch.conf is removed; its values stay active until reboot"
 fi
 if [ "$1" = "purge" ]; then
   # The web token file is not a conffile: dpkg does not know it, so purge deletes it here (with the

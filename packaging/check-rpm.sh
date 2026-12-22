@@ -22,6 +22,7 @@ query '[%{FILEMODES:perms} %{FILEUSERNAME} %{FILEGROUPNAME} -%{FILEFLAGS:fflags}
 LC_ALL=C sort -k5 > "$work/want" <<'TABLE'
 -rwxr-xr-x root root - /usr/bin/linkwatch
 -rw-r--r-- root root - /usr/lib/systemd/system/linkwatch.service
+-rw-r--r-- root root - /usr/share/applications/linkwatch.desktop
 -rw-r--r-- root root -cn /etc/sysctl.d/90-linkwatch.conf
 -rw-r----- root root -cn /etc/linkwatch/linkwatch.toml
 -rw-r--r-- root root - /usr/share/doc/linkwatch/README.md

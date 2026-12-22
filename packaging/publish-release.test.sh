@@ -1,6 +1,7 @@
 #!/bin/sh
 # Table test of packaging/publish-release.sh with a stub `gh` (no network, no GitHub writes),
-# then of the .deb file name and control Version that packaging/build-deb.sh makes (task 0511),
+# then of the .deb file name and control Version that packaging/build-deb.sh makes (task 0511)
+# and of packaging/check-deb.sh on it (task 0574),
 # then of the .rpm of packaging/build-rpm.sh and of packaging/check-rpm.sh (task 0406).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -84,6 +85,8 @@ while IFS='|' read -r cargo want_file want_version; do
   if [ "${deb##*/}" != "$want_file" ] || [ ! -f "$t/out/$want_file" ] || [ "$got_version" != "$want_version" ]; then
     echo "FAIL build-deb $cargo: file ${deb##*/} (want $want_file), Version '$got_version' (want $want_version)"
     fails=$((fails + 1))
+  elif [ "$mode" = "dpkg-deb -f" ] && ! sh "$t/packaging/check-deb.sh" "$deb" > "$work/out" 2>&1; then
+    echo "FAIL check-deb rejects the package of $cargo:"; cat "$work/out"; fails=$((fails + 1))
   fi
   echo "$got_version" >> "$work/versions"
 done <<'TABLE'
@@ -96,6 +99,26 @@ if command -v dpkg >/dev/null 2>&1 && ! dpkg --compare-versions "$candidate" lt 
   echo "FAIL dpkg does not order '$candidate' before '$release'"; fails=$((fails + 1))
 fi
 [ "$fails" = 0 ] && echo "publish-release.test: build-deb 2 rows OK ($mode)"
+# check-deb must reject each menu entry of this table (task 0574): sed on linkwatch.desktop | message.
+if [ "$mode" = "dpkg-deb -f" ]; then
+  n=0
+  while IFS='|' read -r edit message; do
+    n=$((n + 1)); t="$work/tree-1.0.0"
+    sed "$edit" "$root/packaging/linkwatch.desktop" > "$t/packaging/linkwatch.desktop"
+    deb=$(sh "$t/packaging/build-deb.sh" "$t/linkwatch" amd64 "$t/out")
+    rc=0; sh "$t/packaging/check-deb.sh" "$deb" > "$work/out" 2>&1 || rc=$?
+    if [ "$rc" != 1 ] || ! grep -q "$message" "$work/out"; then
+      echo "FAIL check-deb on a menu entry with '$edit': exit $rc"; cat "$work/out"; fails=$((fails + 1))
+    fi
+  done <<'TABLE'
+s/^Exec=/Exec=sudo /|does not run exactly
+s/^Exec=.*/&open?code=1/|does not run exactly
+/^TryExec=/d|has no TryExec
+TABLE
+  [ "$fails" = 0 ] && echo "publish-release.test: check-deb $n menu rows OK"
+else
+  echo "publish-release.test: check-deb rows skipped: no dpkg-deb"
+fi
 
 # The .rpm rows need the real rpm tools: there is no useful stub for the package format.
 for tool in rpmbuild rpm rpm2cpio cpio; do
@@ -131,10 +154,11 @@ TABLE
 order=$(rpm --eval '%{lua:print(rpm.vercmp("1.0.0~rc.1", "1.0.0"))}')
 [ "$order" = -1 ] || { echo "FAIL rpm does not order 1.0.0~rc.1 before 1.0.0: $order"; fails=$((fails + 1)); }
 # check-rpm must reject a package without one of these files, and name the file.
-for gone in linkwatch.service 90-linkwatch.conf; do
+for gone in linkwatch.service linkwatch.desktop 90-linkwatch.conf; do
   t="$work/without-$gone"; tree "$t"
   case $gone in
     linkwatch.service) path=/usr/lib/systemd/system/$gone; printf '\nrm "$stage%s"\n' "$path" >> "$t/packaging/stage.sh" ;;
+    linkwatch.desktop) path=/usr/share/applications/$gone; printf '\nrm "$stage%s"\n' "$path" >> "$t/packaging/stage.sh" ;;
     *) path=/etc/sysctl.d/$gone; printf '\nrm "$stage%s"\n' "$path" >> "$t/packaging/stage.sh" ;;
   esac
   sed "\\#^%.*$path\$#d" "$root/packaging/rpm/linkwatch.spec" > "$t/packaging/rpm/linkwatch.spec"
@@ -144,5 +168,5 @@ for gone in linkwatch.service 90-linkwatch.conf; do
     echo "FAIL check-rpm on a package without $gone: exit $rc"; cat "$work/out"; fails=$((fails + 1))
   fi
 done
-[ "$fails" = 0 ] && echo "publish-release.test: rpm 4 rows OK"
+[ "$fails" = 0 ] && echo "publish-release.test: rpm 5 rows OK"
 exit "$fails"

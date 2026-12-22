@@ -47,6 +47,9 @@ for step in "preun 1" "postun 1" "preun 0" "postun 0"; do
   [ "$(cat "$etc/linkwatch.toml" 2>/dev/null)" = edited ] || bad "$step changed or deleted the config"
   [ "$(cat "$data/session.jsonl" 2>/dev/null)" = keep ] || bad "$step deleted the recorded data"
 done
+# $work/out is of the removal (postun 0): rpm took the sysctl file away and has no purge.
+grep -q '90-linkwatch.conf is removed' "$work/out" || bad "postun 0 does not say that the sysctl file is removed"
+! grep -q 'purge' "$work/out" || bad "postun 0 names a purge, which rpm does not have"
 
 # Install: pre, then rpm unpacks (the default config lands, or .rpmnew beside an existing one),
 # then post. Rows: count | config before the install | want config | want token file (yes/no)

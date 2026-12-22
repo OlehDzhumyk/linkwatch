@@ -111,7 +111,10 @@ The package:
   `/etc/linkwatch/web-credentials.toml` (mode 0640, owner `root:linkwatch`). linkwatch refuses
   this file when it is wider than 0640 or not owned by root. It does not print
   the token, because apt writes its output to logs. It prints `sudo linkwatch web token`,
-- installs `/etc/sysctl.d/90-linkwatch.conf` and applies it (see "Kernel settings" below),
+- installs `/etc/sysctl.d/90-linkwatch.conf` and applies it (see "Kernel settings" below). If the
+  system refuses it (for example in a container), the install goes on and prints one line,
+- installs a menu entry for a desktop (see "Open the web UI" in step 6). A computer without a
+  desktop needs nothing for it,
 - enables `linkwatch.service`, but does **not** start it on the first install.
 
 ### Kernel settings
@@ -134,7 +137,9 @@ To remove these settings:
 2. Reboot the host, or set the old values by hand with `sysctl -w`.
 3. If you remove the `ping_group_range` line, the service cannot ping. Set it in another file.
 
-Removing the package does not reset the running values. They stay until the next reboot.
+Removing the package does not reset the running values. `sudo dpkg -r linkwatch` also keeps the
+file, so the values apply again at each boot. `sudo dpkg -P linkwatch` (purge) and
+`sudo dnf remove linkwatch` remove the file; the values then stay until the next reboot.
 
 ### TLS and webhook tokens
 
@@ -305,6 +310,11 @@ On another device, or with the token:
 2. On a phone or a computer in the same network, open one of the addresses, for example
    `http://<computer-address>:8080/`. On the measuring computer, `http://localhost:8080/` also works.
 3. Paste the token on the sign-in page (English or Ukrainian). The page shows no data.
+
+On a measuring computer with a desktop, the app menu has the entry **linkwatch**. It opens
+`http://127.0.0.1:8080/` in the browser. It needs no rights and holds no token, so a new browser
+gets the sign-in page. The entry knows only this address. If `[web] listen` has another port, or an
+address that does not include `127.0.0.1`, make a bookmark of your address in the browser.
 
 The browser gets a sign-in of its own (a key) and keeps it for 90 days. The token is not in the
 cookie. `http://<computer-address>:8080/?token=<token>` also works: the server sets the cookie and opens the same address without the token. The browser
@@ -521,8 +531,11 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
 
 - Update: download the new package (step 2) and install it with `sudo dpkg -i`. A running
   service restarts and continues the same session.
-- Remove the program, keep the data: `sudo dpkg -r linkwatch`
-- Remove everything, including `/etc/linkwatch` and the web token: `sudo dpkg -P linkwatch`.
+- Remove the program, keep the data: `sudo dpkg -r linkwatch`. The folder `/etc/linkwatch` and the
+  file `/etc/sysctl.d/90-linkwatch.conf` stay too. If you install the package again, the service does
+  not start by itself: run `sudo systemctl start linkwatch`.
+- Remove everything, including `/etc/linkwatch`, the sysctl file and the web token:
+  `sudo dpkg -P linkwatch`.
   The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it.
 
 With an `.rpm` package:

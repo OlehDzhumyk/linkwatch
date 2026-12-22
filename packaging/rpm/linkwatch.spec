@@ -37,6 +37,7 @@ cp -a "%{lw_stage}/." "%{buildroot}/"
 %files
 %attr(0755,root,root) /usr/bin/linkwatch
 %attr(0644,root,root) /usr/lib/systemd/system/linkwatch.service
+%attr(0644,root,root) /usr/share/applications/linkwatch.desktop
 %config(noreplace) %attr(0644,root,root) /etc/sysctl.d/90-linkwatch.conf
 %dir %attr(0755,root,root) /etc/linkwatch
 %config(noreplace) %attr(0640,root,root) /etc/linkwatch/linkwatch.toml
