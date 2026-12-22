@@ -1,8 +1,9 @@
 //! The public address of each path (task 0225): a STUN Binding request every
 //! [`limits::EVERY`] per path. A path that was down longer is asked at once when it turns good; a
 //! path that flaps is not asked more often, and one server gets at most [`limits::PER_HOUR`]
-//! requests of a path in an hour, the second requests for a changed address too (task 0598). It writes a `PublicAddr`
-//! event on the first answer of the run and then only on a change ([`Tracker`]).
+//! requests of a path in an hour, the second requests for a changed address too (task 0598). It
+//! writes a `PublicAddr` event on the first answer of the run and then only on a change
+//! ([`Tracker`]).
 //!
 //! Off when `targets.stun` is empty (the default): the task does not start ([`wanted`]), so no
 //! packet is sent. A path that is not good is not asked. An unanswered request gives no event and

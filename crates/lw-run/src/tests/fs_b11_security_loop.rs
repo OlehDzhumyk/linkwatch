@@ -201,6 +201,8 @@ fn write_leases(root: &Path, n: usize, files: &[LeaseFile]) {
 async fn fs_b11_only_a_new_server_in_a_lease_of_the_path_is_a_new_dhcp_server() {
     /// Each pass: the router of the path, and the lease files that are written before it.
     type Passes = Vec<(Fake, Vec<LeaseFile>)>;
+    /// The case, the router of the session, the passes, the events, and whether the session split.
+    type Row = (&'static str, Fake, Passes, Vec<String>, bool);
     let no_hook = |f| Fake { dhcp: None, ..f };
     let (a, b) = (no_hook(ROUTER_A), no_hook(ROUTER_B));
     let on_a = |server| nm(1, IFACE, "192.0.2.10", server);
@@ -209,7 +211,7 @@ async fn fs_b11_only_a_new_server_in_a_lease_of_the_path_is_a_new_dhcp_server() 
     let gone = |(path, _): LeaseFile| (path, None);
     let broken = |(path, _): LeaseFile| (path, Some("\u{0}\u{1}".to_string()));
     let changed = "rogue_gateway high: DHCP server changed from 192.0.2.1 to 192.0.2.99".to_string();
-    let rows: Vec<(&str, Fake, Passes, Vec<String>, bool)> = vec![
+    let rows: Vec<Row> = vec![
         ("a new server", a, vec![(a, vec![good()]), (a, vec![on_a(Some("192.0.2.99"))])], vec![changed.clone()], false),
         (
             "a new server from another client",

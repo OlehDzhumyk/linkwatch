@@ -1,7 +1,8 @@
 //! DHCP leases (task 0425): the lease files of systemd-networkd, the internal client of
 //! NetworkManager, dhclient and dhcpcd. [`LeaseWatch`] reads a file when its time or size changes
 //! and gives one `dhcp_lease` event for a real change. Roles leave this module, never a LAN
-//! address, a host name or a domain; [`LeaseWatch::server`] is the one exception. No path leaves it either: a dhcpcd file name has the SSID.
+//! address, a host name or a domain; [`LeaseWatch::server`] is the one exception. No path leaves
+//! it either: a dhcpcd file name has the SSID.
 //!
 //! | Case                                  | Event                                            |
 //! |---------------------------------------|--------------------------------------------------|

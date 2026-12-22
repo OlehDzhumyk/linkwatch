@@ -230,11 +230,13 @@ mod tests {
     /// Only an answer of the source counts as seen: not a timeout, and not another error reply.
     #[test]
     fn a_source_is_seen_only_when_it_answers() {
+        /// The case, the reply to the Ping and to the Get, and the health.
+        type Row = (&'static str, anyhow::Result<()>, anyhow::Result<()>, Result<(), ManagerNotSeen>);
         let refused = |e: zbus::fdo::Error| Err(anyhow::Error::from(zbus::Error::from(e)));
         let denied = || refused(zbus::fdo::Error::AccessDenied("policy".into()));
         let unknown = || refused(zbus::fdo::Error::UnknownMethod("Ping".into()));
         let no_answer = || Err(anyhow::anyhow!("D-Bus call: no answer"));
-        let rows: [(&str, anyhow::Result<()>, anyhow::Result<()>, Result<(), ManagerNotSeen>); 6] = [
+        let rows: [Row; 6] = [
             ("the Ping works", Ok(()), denied(), Ok(())),
             ("NetworkManager: the Ping is refused, the Get works", denied(), Ok(()), Ok(())),
             ("both are refused", denied(), denied(), Err(ManagerNotSeen::Permission)),

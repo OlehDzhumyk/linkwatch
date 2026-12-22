@@ -74,7 +74,9 @@ fn most_in_an_hour(asked: &[u64]) -> usize {
 
 #[test]
 fn a_server_gets_at_most_12_requests_of_a_path_in_an_hour() {
-    let rows: [(&str, fn(u64) -> bool, fn(u64) -> u8); 3] = [
+    /// The case, whether the path is good at a second, and the last byte of its address then.
+    type Row = (&'static str, fn(u64) -> bool, fn(u64) -> u8);
+    let rows: [Row; 3] = [
         ("a steady path", |_| true, |_| 1),
         ("a path that flaps every 5 s", |s| s % 10 == 0, |_| 1),
         ("a flap with a new address each time", |s| s % 10 == 0, |s| (s / 10 % 250) as u8),
