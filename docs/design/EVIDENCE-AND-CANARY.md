@@ -58,7 +58,7 @@ Columns: **Proves** = which layer or observer fault the source can show.
 | N12 | nl80211 `REG_CHANGE` and survey | country change, channel load | survey collected | none | none | no | partial |
 | N13 | DHCP lease files: systemd-networkd `/run/systemd/netif/leases/<ifindex>`; NetworkManager internal client; dhclient; dhcpcd | lease start and expiry, server change (router reboot), DNS from the lease (provider class for N2) | stat 10 s, read on change; < 50 KB/day | LAN addresses, host name, domain; store roles and times, drop host name and domain | file read; some managers keep 0600 files | no | partial (networkd server only, `link.rs:293`); 0425 |
 | N14 | `resolv.conf`, systemd-resolved per-link files | DNS config change (VPN, manager) at a known time | mtime 10 s | resolver addresses | none | partly | partial (read at start, `resolvers.rs`) |
-| N15 | Network manager signals on D-Bus (state and reason codes) | who changed the link | event driven | SSID; store codes only | D-Bus system bus; wpa_supplicant and iwd: group `netdev` (bus policy) | no | collected (0426): NetworkManager, wpa_supplicant, iwd, networkd; `not_seen` per source |
+| N15 | Network manager signals on D-Bus (state and reason codes) | who changed the link | event driven | SSID; store codes only | D-Bus system bus; wpa_supplicant and iwd: group `netdev` (bus policy), a manual opt-in only (section 6, answer 10) | no | collected (0426): NetworkManager, wpa_supplicant, iwd, networkd; `not_seen` per source |
 | N16 | `/proc/net/snmp`, `/proc/net/netstat`: ICMP in errors, TCP retransmits, UDP receive buffer errors | host socket drops (observer) vs network loss | 10 s; < 1 MB/day | none | none | no | no; 0422 |
 | N17 | ICMP errors on probe sockets (`IP_RECVERR`): unreachable codes | router has no WAN route vs packet lost | in the probe | router address | none | partly | partial (ISP hop discovery only) |
 | N18 | Per-hop trace on an incident, Path MTU probe | where beyond the router loss starts | at most 36 packets per trace, once per 300 s per path | public hop addresses; private hops stored as `private` | ping group | partly | no (0226) |
@@ -334,6 +334,13 @@ after 1.0. 0220 and 0223 stay. 0230 keeps the DHCP timing; 0425 gives it the lea
 8. Router access is its own opt-in step (section 7.5).
 9. linkwatch never handles the Wi-Fi password; the journey covers Wi-Fi that is not joined at
    first (section 3.1).
+10. Group `netdev` (task 0534), owner decision 2026-12-22: option a. The package and the service do not
+   add the user `linkwatch` to it. The guide has the command, with the risk. Reason: on Debian 12 a
+   member can make wpa_supplicant write files as root (Debian bug 1148985), and no report uses the
+   codes yet. Rejected, option b: the install adds the user, and the guide names the risk. Also
+   rejected: `SupplementaryGroups=netdev` in the unit (systemd does not start a unit that names a
+   group that does not exist, as on Fedora). Without the group the source is `not_seen`
+   (`permission`): unknown, never good.
 
 Open question:
 

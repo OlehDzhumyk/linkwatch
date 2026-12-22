@@ -61,7 +61,8 @@ Choice: `zbus = { version = "6.6.0", default-features = false, features = ["toki
   wpa_supplicant and iwd allow this only to root and a group (`netdev` on Debian, `wheel` on
   some others); the unit (`User=linkwatch`) is in neither. Then their calls fail with
   `AccessDenied` and the reader stores `not_seen` with `why: permission` for that source; it does
-  not stop the other sources. A unit or group change is the owner's (not in this task). The unit
+  not stop the other sources. A unit or group change is the owner's (not in this task;
+  owner decision 2026-12-22, task 0534: option a, no automatic group, a manual opt-in in the guide). The unit
   allows `AF_UNIX`, so the bus socket is not blocked.
 - Gate: none. No evidence level gives the `netdev` group, so a gate would not add a source. The
   reader is event driven: one connection, and a few `Get` calls for each new device.

@@ -9,7 +9,7 @@
 #      show it with: sudo linkwatch web token)
 #   5. installs /etc/sysctl.d/90-linkwatch.conf and applies it
 #   6. installs and enables linkwatch.service (does not start it; start with: systemctl start linkwatch)
-# Undo: sudo ./install.sh --uninstall   (keeps /var/lib/linkwatch data)
+# Undo: sudo ./install.sh --uninstall   (keeps the data, the config and the user)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "$(id -u)" -ne 0 ]; then echo "run as root (sudo)"; exit 1; fi
@@ -19,7 +19,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   rm -f /etc/systemd/system/linkwatch.service /usr/local/bin/linkwatch /etc/sysctl.d/90-linkwatch.conf
   systemctl daemon-reload
   sysctl --system >/dev/null
-  echo "removed; config and web token in /etc/linkwatch and data in /var/lib/linkwatch kept"
+  echo "removed; config and web token in /etc/linkwatch, data in /var/lib/linkwatch and the user linkwatch kept"
   exit 0
 fi
 

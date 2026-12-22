@@ -32,6 +32,8 @@ enum Step {
     Sleep(Duration),
     /// The connection ends.
     End,
+    /// The source answers the health check like this from now on.
+    Health(ManagerSource, Result<(), ManagerNotSeen>),
     /// The source gives another interface name for this device path from now on.
     Rename(&'static str, &'static str),
 }
@@ -56,6 +58,9 @@ impl Bus for Script {
                 Some(Step::Lost) => return Some(Ok(Received::Lost(ManagerSource::NetworkManager))),
                 Some(Step::Sleep(d)) => tokio::time::advance(d).await,
                 Some(Step::End) => return None,
+                Some(Step::Health(source, answer)) => {
+                    self.health.insert(source, answer);
+                }
                 Some(Step::Rename(path, name)) => {
                     self.names.borrow_mut().insert(path.into(), name.into());
                 }
@@ -101,6 +106,11 @@ impl Rig {
     }
 
     async fn run(&self, steps: Vec<Step>) -> Vec<ManagerEvent> {
+        self.run_logged(0, steps).await.0
+    }
+
+    /// The same after `no_bus` failed tries to connect; also returns the lines for the log.
+    async fn run_logged(&self, mut no_bus: u32, steps: Vec<Step>) -> (Vec<ManagerEvent>, Vec<String>) {
         let (tx, rx) = watch::channel(false);
         let stop = Rc::new(tx);
         let mut script = Some(Script {
@@ -112,12 +122,17 @@ impl Rig {
             stop: stop.clone(),
         });
         let open = || {
-            let s = script.take();
+            let s = if no_bus == 0 { script.take() } else { None };
+            no_bus = no_bus.saturating_sub(1);
             async move { s.ok_or_else(|| anyhow::anyhow!("one connection only")) }
         };
         let mut stored = Vec::new();
-        run(open, || self.list.get(), |e| stored.push(e), rx, Duration::ZERO).await;
-        stored
+        let lines = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = lines.clone();
+        let log = Box::new(move |line| log.lock().unwrap().push(line));
+        run_with_log(open, || self.list.get(), |e| stored.push(e), log, rx, Duration::ZERO).await;
+        let lines = std::mem::take(&mut *lines.lock().unwrap());
+        (stored, lines)
     }
 }
 
@@ -218,6 +233,55 @@ async fn sources_that_do_not_run_or_refuse_are_not_seen_once_and_iwd_is_still_re
         station,
     ];
     assert_eq!(stored, want);
+}
+
+/// Task 0534: the log gives the reason. Only wpa_supplicant and iwd name the part of the guide about
+/// the group (it does not help with the others), and no line has a command or says to add the group.
+#[tokio::test]
+async fn a_refused_source_logs_the_reason_and_only_a_pointer_to_the_guide() {
+    for (source, name, in_guide) in [
+        (ManagerSource::WpaSupplicant, "wpa_supplicant", true),
+        (ManagerSource::Iwd, "iwd", true),
+        (ManagerSource::NetworkManager, "NetworkManager", false),
+        (ManagerSource::Networkd, "systemd-networkd", false),
+    ] {
+        let mut rig = Rig::new(&[]);
+        rig.health.insert(source, Err(ManagerNotSeen::Permission));
+        let (_, lines) = rig.run_logged(0, vec![]).await;
+        let [line] = &lines[..] else { panic!("{name}: want one line: {lines:?}") };
+        assert!(line.starts_with(&format!("{name} not read: ")) && line.contains("refuses the user"), "{line}");
+        assert_eq!(line.contains("the installation guide of linkwatch, part \"The group netdev\""), in_guide, "{line}");
+        assert!(!["usermod", "sudo", "add "].iter().any(|w| line.contains(w)), "{line}");
+    }
+}
+
+/// Task 0534, review r2 f1: one line for each streak, also when the refusal is not its first reason.
+/// The session keeps one `not_seen` for each streak, with the first reason.
+#[tokio::test]
+async fn a_refusal_is_logged_once_in_each_streak_also_after_another_reason() {
+    use ManagerNotSeen::{NotRunning, Other, Permission};
+    type Answer = Result<(), ManagerNotSeen>;
+    const IWD: ManagerSource = ManagerSource::Iwd;
+    // Failed connections | the answer at the start | the answer at each later start of iwd | lines | `not_seen` marks
+    let rows: [(u32, Answer, &[Answer], usize, usize); 7] = [
+        (0, Err(NotRunning), &[Err(Permission)], 1, 1),
+        (0, Err(Other), &[Err(Permission)], 1, 1),
+        (1, Err(Permission), &[], 1, 1),
+        (0, Err(Permission), &[Err(Permission), Err(NotRunning), Err(Permission)], 1, 1),
+        (0, Err(Permission), &[Ok(()), Err(Permission)], 2, 2),
+        (0, Err(NotRunning), &[Err(Other)], 0, 1),
+        // The stop of iwd is a mark (`not_running`) too.
+        (0, Ok(()), &[Ok(())], 0, 1),
+    ];
+    for (no_bus, first, later, want_lines, want_marks) in rows {
+        let mut rig = Rig::new(&[]);
+        rig.health.insert(IWD, first);
+        let start =
+            |answer| [Step::Msg(owner("net.connman.iwd", false)), Step::Health(IWD, answer), Step::Msg(owner("net.connman.iwd", true))];
+        let (stored, lines) = rig.run_logged(no_bus, later.iter().flat_map(|a| start(*a)).collect()).await;
+        let marks = stored.iter().filter(|e| e.source == IWD && e.change == ManagerChange::NotSeen).count();
+        assert_eq!((lines.len(), marks), (want_lines, want_marks), "{no_bus} {first:?} {later:?}: {lines:?} {stored:?}");
+    }
 }
 
 #[tokio::test]
