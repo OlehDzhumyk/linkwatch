@@ -17,7 +17,7 @@ Specification: section 5.2 (rows 7 to 10), section 10 of that document.
 ## Done when
 
 - [ ] All rows of the table are one pure function with one table test. `queue_place.rs` (0635) stays the only owner of the queue under internet load.
-- [ ] A delay that rises at both ends never gives the Wi-Fi sentence. A cable end without a delay reading gives "We cannot tell", not the Wi-Fi sentence.
+- [ ] A delay that rises at both ends never gives the Wi-Fi sentence. Two cables and a rise at both ends give no sentence about Wi-Fi. A cable end without a delay reading gives "We cannot tell", not the Wi-Fi sentence.
 - [ ] The Wi-Fi row creates no finding, no incident and no advice (test on the report).
 - [ ] The report shows the last test in one part: result, delay, slow part, what was not read. A session without a test shows nothing.
 - [ ] `compare` with two sessions that have the same test `id` shows it one time. One session alone shows the full result.

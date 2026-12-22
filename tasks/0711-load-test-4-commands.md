@@ -24,7 +24,7 @@ Specification: sections 4, 5.2 (rows 1 to 6) and 7 of that document.
 - [ ] `receive` ends after 5 minutes without a test, and after one test. The port is closed then (test).
 - [ ] A blocked port gives "Not measured" with the words about the firewall, and it stores no outage.
 - [ ] Without a running service the test runs, and the text says that no session has the result.
-- [ ] The normal user cannot bind to the interface: the text names `sudo`. The brief says if this case exists.
+- [ ] A normal user that cannot bind to the interface gets a text that names `sudo`, not "Not measured".
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI layout.
 
 ## How to check

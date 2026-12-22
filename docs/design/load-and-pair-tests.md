@@ -34,7 +34,7 @@ that a person asks before they call the provider: "is it my Wi-Fi?"
 
 | Topology | What it measures | Decision |
 |---|---|---|
-| **One on a cable, one on Wi-Fi, same router** | The Wi-Fi hop, plus the bridge in the router. Not the provider | **First.** The coordinator's opinion is correct, with two conditions: see below |
+| **One on a cable, one on Wi-Fi, same router** | The Wi-Fi hop, plus the bridge in the router. Not the provider | **First**, with two conditions: see below |
 | Both on a cable, same router | The two devices, the cables and the switch part of the router | **The same command.** Use it as the reference when the first result is low: it shows if the second device can go faster |
 | Both on Wi-Fi | Each packet uses the air twice | **Allowed, but no place.** The text says that it cannot tell which Wi-Fi was slow |
 | A direct cable between the devices | Two devices and one cable | **Refused.** The path has no router, so the session shows an outage. The reference above gives the same answer |
@@ -71,20 +71,20 @@ the delay in the transfer against the idle delay [L5].
 
 1. On the second device: `linkwatch load-test receive`. It shows an address, a port and a code such as `k7mq-2xfp`, and waits 5 minutes.
 2. On the first device: `linkwatch load-test run <address> <code>`. It shows the question below and starts after "y".
-3. After about 45 seconds both screens show the result. Ctrl-C on **either** device stops the test at once.
+3. After about 45 seconds both screens show the result. Ctrl-C on **either** device stops the test within 2 s.
 
 | Text | English | Ukrainian |
 |---|---|---|
-| Question, on both screens | This test fills your Wi-Fi for about 45 seconds. Calls and video in your home can stop. It uses no internet traffic. | Цей тест повністю займе ваш Wi-Fi приблизно на 45 секунд. Дзвінки й відео вдома можуть перерватися. Інтернет-трафік не витрачається. |
+| Question, on both screens | This test fills your home network for about 45 seconds. Calls and video in your home can stop. It uses no internet traffic. | Цей тест приблизно на 45 секунд повністю займе вашу домашню мережу. Дзвінки й відео вдома можуть перерватися. Інтернет-трафік не витрачається. |
 | Result | Between these two devices: {d} Mbit/s to this device, {u} Mbit/s from it. | Між цими двома пристроями: {d} Мбіт/с до цього пристрою, {u} Мбіт/с від нього. |
-| Delay | While the Wi-Fi was full, the router answered this device in {b} ms. Before the test it was {a} ms. | Коли Wi-Fi був повністю зайнятий, роутер відповідав цьому пристрою за {b} мс. До тесту було {a} мс. |
+| Delay | During the test the router answered this device in {b} ms. Before the test it was {a} ms. | Під час тесту роутер відповідав цьому пристрою за {b} мс, а до тесту за {a} мс. |
 | This device was the limit | At least {n} Mbit/s. This device could not go faster, so the network can be faster. | Щонайменше {n} Мбіт/с. Швидше не зміг сам цей пристрій, тож мережа може бути швидшою. |
 | Other device was the limit | At least {n} Mbit/s. The other device could not go faster, so the network can be faster. | Щонайменше {n} Мбіт/с. Швидше не зміг інший пристрій, тож мережа може бути швидшою. |
 | Cable | The cable was the limit: it is connected at {l} Mbit/s. | Обмеженням був кабель: він підключений на швидкості {l} Мбіт/с. |
 | Wi-Fi | The Wi-Fi was the slowest part between these devices. This is normal: a cable is usually faster. | Найповільнішим між цими пристроями був Wi-Fi. Це нормально: кабель зазвичай швидший. |
 | Router or Wi-Fi | The router answered later to both devices. We cannot tell if the router or the Wi-Fi was slow. | Роутер довше відповідав обом пристроям. Не можна сказати, що було повільним: роутер чи Wi-Fi. |
 | Both on Wi-Fi | Both devices use Wi-Fi, so we cannot tell which connection was slow. Connect one device with a cable and repeat. | Обидва пристрої на Wi-Fi, тож не можна сказати, чиє з'єднання повільне. Підключіть один пристрій кабелем і повторіть. |
-| Cannot tell | We cannot tell which part was slow. Not read: {what}. | Не можна сказати, що було повільним. Не вдалося прочитати: {what}. |
+| Cannot tell (the second sentence only when a value was not read) | We cannot tell which part was slow. Not read: {what}. | Не можна сказати, що було повільним. Не вдалося прочитати: {what}. |
 | Against the internet test | Your Wi-Fi carried {n} Mbit/s here. The internet test gave {m}. So the Wi-Fi was probably not the limit of the internet test. | Ваш Wi-Fi передав тут {n} Мбіт/с. Тест інтернету показав {m}. Отже, швидкість інтернету, найімовірніше, обмежував не Wi-Fi. |
 | Not measured | Not measured: the other device did not answer. A firewall or a guest network can block it. This says nothing about your internet. | Не виміряно: інший пристрій не відповів. Його може блокувати фаєрвол або гостьова мережа. Про ваш інтернет це нічого не каже. |
 | Stopped | Stopped after {s} seconds. Not measured. | Зупинено через {s} с. Не виміряно. |
@@ -111,9 +111,9 @@ At 1 Gbit/s this is about 3.8 GB inside the home (calculated) and nothing on the
 
 | Part | Evidence that it was the limit | Evidence that it was not |
 |---|---|---|
-| This or the other device | Busiest core ≥ 90 %, or a late timer; the receiver's window was closed for more than 10 % of the send time (`tcpi_rwnd_limited` of `tcpi_busy_time` [L1]); the loopback number is below 2 × the result | All of these were read and none is true |
+| This or the other device | Busiest core ≥ 90 %; a late timer (99 % of the waits, above 5 ms, as `calibrate`); the receiver's window was closed for more than 10 % of the send time (`tcpi_rwnd_limited` of `tcpi_busy_time` [L1]); the loopback number is below 2 × the result | None is true, and these were read at each end: the timer, the loopback number, and the core **or** the window |
 | The cable | The result is ≥ 85 % of the link speed | The link speed was read and the result is below |
-| The router | The delay to the router rises at **both** ends | The delay at the cable end did not rise |
+| The router | No proof exists. The delay to the router rises at **both** ends: it is possible | The delay at the cable end did not rise |
 | The Wi-Fi hop, with the radio of the router | It is left when the three parts above are excluded, and the delay rises at the Wi-Fi end | The delay does not rise at the Wi-Fi end |
 | The provider | Not in this test | Always: no packet leaves the home. A test through a tunnel or another network is refused |
 
@@ -132,8 +132,8 @@ internet delay that a person feels, this one only finds the place of a queue.
 | 4 | A device was at its limit | This / other device was the limit |
 | 5 | The result is ≥ 85 % of the link speed of a cable | Cable |
 | 6 | Both devices on Wi-Fi | Both on Wi-Fi |
-| 7 | A value that rows 4 and 5 need was not read, or a delay series has fewer than 20 answers | Cannot tell |
-| 8 | Both ends show a rise | Router or Wi-Fi |
+| 7 | A value that 5.1 needs to exclude a device or the cable was not read, or a delay series has fewer than 20 answers | Cannot tell |
+| 8 | One end on Wi-Fi, both ends show a rise | Router or Wi-Fi |
 | 9 | One end on Wi-Fi, only that end shows a rise | Wi-Fi |
 | 10 | Other | Cannot tell |
 
@@ -144,6 +144,7 @@ Rules around the table:
   enough for it. It never names the provider: the test server can also be slow.
 - **A busy channel** (≥ 20 % before the test, `BUSY_ANOMALY_FLOOR_PCT`) adds one line: "The channel was busy before the test. Repeat it later."
 - **Never "good".** A value that was not read is named. It never counts as "not the limit".
+- **A known weak point**: a router with a good queue for its Wi-Fi shows no rise. Then row 10 says "cannot tell". 0713 shows how often.
 - One test is one sample. The text has no word such as "always".
 
 **The router can answer a ping late and still forward well**: a full CPU puts its own answers last. RFC 1812 demands an echo
@@ -176,7 +177,7 @@ A packet that our own socket dropped is no network loss: the socket counter of t
 | An open port | Open only on the one address of the chosen interface, and only while `receive` runs. It takes one connection with a good code, then closes the port |
 | Too long, too much | 60 s for the whole test and 5 GB per direction. Each end has its own clock and its own limit. Known limit: above about 5 Gbit/s the bytes end the test too early, so it gives no result |
 | Lost control | Each end sends a sign of life every 0.5 s. 2 s without one: both ends stop. RFC 9097 demands the same idea [L3] |
-| Guest or foreign network | A Wi-Fi without a password: refused, by the reading of E3 in [home-mode.md](home-mode.md). With a running service: the path must be on the session network (`lw-run/src/target_watch.rs:62`). A guest network that isolates its clients gives "Not measured" |
+| Guest or foreign network | A Wi-Fi without a password: refused, by the reading of E3 in [home-mode.md](home-mode.md). Security not read: the question says so, the person decides. With a running service: the path must be on the session network (`lw-run/src/target_watch.rs:62`). A guest network that isolates its clients gives "Not measured" |
 | Metered line | No block: the traffic stays in the home. A phone hotspot counts the same: the two devices talk through the phone, not through its line (estimate) |
 | A live call in the home | linkwatch cannot see it. The question names it. Own traffic above 1 Mbit/s (mean of 5 s) on either device: refused |
 | Open outage, or 60 s after it | Refused. A test would destroy the evidence |
@@ -234,7 +235,8 @@ The load runs in the process of the command, never in the service. So the probe 
   router answers and the internet does not, it is network evidence. The condition is added in that file, so the rule stays in one place.
 - **Busy channel.** Each path of the device, also an idle Wi-Fi beside the cable under test, takes the window out of the busy readings: the load is ours.
 - **Blind time** is the window plus the merge gap, about one minute. Nothing else is removed.
-- A third device in the home sees a busy channel for 45 s and does not know why. This is below every limit of 0636 for a finding. The announcement to other devices belongs to 0577.
+- **A known cost: a third device in the home does not know about the test.** It can store a busy channel or a short fault of the network (case A9 of
+  [FAILURE-SCENARIOS.md](../FAILURE-SCENARIOS.md)). The announcement to other devices belongs to 0577.
 
 The window is an **act** in the words of [feature-interaction.md](feature-interaction.md). It can only take blame away from the network, never add it.
 
@@ -254,7 +256,7 @@ Event `load_test`, all fields optional except the first three:
 | `err`, `stopped_by` | code |
 
 - **`not read` is a missing field, never 0** (ADR 0024). Old readers know no `load_test` and read `Unknown`. For them the window is own heavy traffic
-  (≥ 10 Mbit/s), so an old version does not blame the network either. Old sessions have no event: nothing changes.
+  (≥ 10 Mbit/s), so an old version discounts it too. Below 10 Mbit/s an old version can blame the network. Old sessions have no event: nothing changes.
 - **No address, no name, no Wi-Fi name, no code** in the event, the log or an export. The other device is "the other device". So masking has no work, and a test proves it.
 - Size: below 1.5 KB per test (estimate). A file for each side is enough: `compare` joins two halves by `id`, and either half has the full result.
 
@@ -276,7 +278,7 @@ Event `load_test`, all fields optional except the first three:
 | measurer-quality.md, decision 4: "Each service records a mark in its own session" and not "The devices talk to each other" | This test must talk: address, open port, code | Decision 4 stays, word for word, for `calibrate --pair`: a comparison of readings needs no talk. This test is another function, and D1 asks. The result still lies in each session, so `compare` works from files |
 | measurer-quality.md §5.1: no pair test for `tcp_info`, "two speed tests at one time disturb each other" | None | Here one test runs, with two ends. The entry stays |
 | upload-test.md, option C (a receiver on another computer; draft) | The same receiver would exist two times | The receiver is built here only. It measures the home. It never answers a question about the line, so D1 of upload-test.md does not change |
-| upload-test.md uses the protocol ndt7 | One protocol for both? | No. ndt7 has no place for our code and for the facts of the other end. Shared: the calculation and the rule "no receiver count, no speed" |
+| upload-test.md uses the protocol ndt7 | One protocol for both? | No. ndt7 does not define our code or the facts of the other end. Shared: the calculation and the rule "no receiver count, no speed" |
 | 0577 (devices find and trust each other; not written) | A first piece of it by accident | No search, no lasting trust, no roles here. When 0577 exists, its paired devices can replace the code |
 | feature-interaction.md §8: 0232 and others are outside the plan | One more function outside the plan | Same rule: after the collectors. Its event changes no conclusion about an outage except "own load" |
 | FAULT-LAB.md | Deliberate load is in both | The lab keeps faults and the score. Here the window has a known start, end and rate, so the scorer can read it as truth. The lab can use this command for "heavy traffic on the same link" |
@@ -286,7 +288,7 @@ Event `load_test`, all fields optional except the first three:
 | Internet speed test | Runs into the same minute | It waits; a missed test runs after the window | 0710 |
 | Scans, LAN sweep, device history | Disturb the test | They wait, as for a speed test | 0710 |
 | Usual channel load | The test would raise it | The window is out | 0710, 0636 |
-| `calibrate --pair` | Own heavy traffic spoils a half | Its refusal of today finds it; no run at the same time | 0664 |
+| `calibrate --pair` | Own heavy traffic spoils a half | Its spec refuses such a half; no run at the same time | 0664 |
 | `compare` | Two halves of one test | Joined by `id`, shown once | 0714 |
 | Bad cable | "Cable was the limit" at 100 Mbit/s | The row names the link speed only; the cause belongs to 0221 | 0221 |
 | Alerts | No alert for our own load | Section 9.2 | 0710 |
@@ -330,8 +332,8 @@ Between steps 4 and 7 the screen prints rows 7 to 10 as "Cannot tell". ADR: one 
 **Only real hardware:** the Wi-Fi hop, the driver counters, a firewall, a Mac (0713).
 **Only the owner:** D1 to D5; the run of 0713 and 0716 in the home.
 
-Refused: **iperf3 as a program** (the product starts no other program). **iperf3 as a protocol**: a client could talk to any computer and to OpenWrt, but iperf3 gives no
-code by default and none of our facts of the other end; we found no written protocol in its README and FAQ [L15]. Open it again when a router with the package exists.
+Refused: **iperf3 as a program** (the product starts no other program). **iperf3 as a protocol**: a client could talk to any computer and to OpenWrt, but iperf3 has no
+code by default, and it does not measure the delay to the router at the other end; we found no written protocol in its README and FAQ [L15]. Open it again when a router with the package exists.
 **A public service for the home**: it measures the line. **Remembered devices**, **a web button**, **a timer**: section 7. **IPv6** in the first version: the address rule is simple only for IPv4.
 
 Not checked: the real speed of our receiver on a small computer; every limit of 5.1; if a normal user can bind to an interface (else the text says `sudo`); the free default port;
