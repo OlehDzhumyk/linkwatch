@@ -173,9 +173,9 @@ async fn an_invalid_session_name_is_not_in_the_error() {
 fn a_meta_file_that_cannot_be_read_is_named_by_its_stamp() {
     let d = tempfile::tempdir().unwrap();
     let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
-    let (tx, mut updates) = crate::meta::TargetUpdates::channel(d.path().join(SESSION));
+    let (tx, mut updates) = crate::meta::MetaUpdates::channel(d.path().join(SESSION));
     let target = serde_json::from_value(serde_json::json!({ "iface": "eth0", "role": "ethernet" })).unwrap();
-    tx.send(vec![target]).unwrap();
+    tx.send_modify(|f| f.targets = vec![target]);
     let (lines, _g) = capture();
     rt.block_on(updates.save());
     let shown = lines.visible();

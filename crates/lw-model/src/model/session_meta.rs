@@ -1,7 +1,7 @@
 //! `meta.json`: what a session says about itself.
 
 use super::{NetworkFingerprint, PathTarget};
-use crate::{Signal, SignalMissing, SignalSet};
+use crate::{AdapterId, Signal, SignalMissing, SignalSet};
 use serde::{Deserialize, Serialize};
 
 /// Session metadata written once to meta.json of a session directory.
@@ -36,9 +36,20 @@ pub struct SessionMeta {
     /// `EventKind::Signals` replaces it from its own time on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signals: Option<SignalSet>,
+    /// The adapter of each path (task 0662): one entry for a path, and one more when a later read
+    /// gave other values. Ask [`SessionMeta::adapter_at`]: an empty list is "not known".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub adapters: Vec<AdapterId>,
 }
 
 impl SessionMeta {
+    /// The adapter that measured the path `iface` at the time `at`. `None`: **not known** (a session
+    /// before task 0662, the time before its first read, a system without this read). Two sessions
+    /// that both give `None` are not "the same adapter": never compare the two options with `==`.
+    pub fn adapter_at(&self, iface: &str, at: chrono::DateTime<chrono::Utc>) -> Option<&AdapterId> {
+        self.adapters.iter().rev().find(|a| a.iface == iface && a.since <= at)
+    }
+
     /// Why `signal` is missing at the start of the session; `None`: the platform gives it. A session
     /// with no set (Linux, and each session before ADR 0024) gives every signal.
     pub fn missing_signal(&self, signal: Signal) -> Option<SignalMissing> {

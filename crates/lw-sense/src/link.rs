@@ -25,7 +25,7 @@ mod tether;
 
 pub use found::{AddressNames, Candidates};
 pub use sys::{arp_entry, detect_role_in, ifindex_sysfs, read_with, rx_packets};
-pub(crate) use sys::{index_of, name_of, read_u64};
+pub(crate) use sys::{ifindex_in, index_of, name_of, read_u64};
 pub use tether::{SkippedTether, skipped_tethers_in};
 
 /// The sysfs directory of the network interfaces.

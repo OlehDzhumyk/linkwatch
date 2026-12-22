@@ -1,24 +1,40 @@
-//! The one change of `meta.json` after a session opened: the targets that the run filled (task
-//! 0446). Only the writer task of the session writes here, so the file has one writer.
+//! The one change of `meta.json` after a session opened: what the run learned later, the targets
+//! that it filled (task 0446) and the adapters that it read (task 0662). Only the writer task of
+//! the session writes here, so the file has one writer.
 
-use crate::model::PathTarget;
+use crate::model::{AdapterId, PathTarget};
 use crate::{META_FILE, read, write_atomic};
-use serde_json::Value;
+use serde::Deserialize;
+use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use tokio::sync::watch;
 
-/// The targets that wait for `meta.json`. A producer replaces the value and never waits; the writer
-/// takes the newest one, so two fills at one moment give one write that has both.
-pub(crate) struct TargetUpdates {
-    dir: PathBuf,
-    rx: watch::Receiver<Vec<PathTarget>>,
+/// The most entries of `adapters` in one session. A path gets a new one only when its adapter
+/// changes, so a real session has a few; a host that changes them all day must not fill
+/// `meta.json`. Over it the oldest entry goes: the adapter of that time is then not known.
+const MAX_ADAPTERS: usize = 64;
+
+/// What the run gives for `meta.json`: the newest targets, and every adapter read of this run in order.
+#[derive(Debug, Default)]
+pub(crate) struct MetaFill {
+    pub(crate) targets: Vec<PathTarget>,
+    pub(crate) adapters: Vec<AdapterId>,
 }
 
-impl TargetUpdates {
+/// The values that wait for `meta.json`. A producer changes the value and never waits; the writer
+/// takes the newest one, so two fills at one moment give one write that has both.
+pub(crate) struct MetaUpdates {
+    dir: PathBuf,
+    rx: watch::Receiver<MetaFill>,
+    /// How many of the adapters are in `meta.json`.
+    adapters_saved: usize,
+}
+
+impl MetaUpdates {
     /// The sender for the handles, and the updates of the session in `dir`.
-    pub(crate) fn channel(dir: PathBuf) -> (watch::Sender<Vec<PathTarget>>, Self) {
-        let (tx, rx) = watch::channel(Vec::new());
-        (tx, Self { dir, rx })
+    pub(crate) fn channel(dir: PathBuf) -> (watch::Sender<MetaFill>, Self) {
+        let (tx, rx) = watch::channel(MetaFill::default());
+        (tx, Self { dir, rx, adapters_saved: 0 })
     }
 
     /// Waits for a new value. False when no handle is left.
@@ -26,39 +42,67 @@ impl TargetUpdates {
         self.rx.changed().await.is_ok()
     }
 
-    /// Writes the newest value, off the async threads. An error is logged and the measurement goes
-    /// on: the next start of this session fills the targets again.
+    /// Writes the newest values, off the async threads. An error is logged and the measurement goes
+    /// on: the next save, or the next start of this session, writes them again.
     pub(crate) async fn save(&mut self) {
-        let targets = self.rx.borrow_and_update().clone();
-        if targets.is_empty() {
+        let (targets, adapters, all) = {
+            let fill = self.rx.borrow_and_update();
+            (fill.targets.clone(), fill.adapters.get(self.adapters_saved..).unwrap_or_default().to_vec(), fill.adapters.len())
+        };
+        if targets.is_empty() && adapters.is_empty() {
             return;
         }
         let dir = self.dir.clone();
-        match tokio::task::spawn_blocking(move || write_targets(&dir, &targets)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "store: the targets did not reach meta.json"),
+        match tokio::task::spawn_blocking(move || write_fill(&dir, &targets, &adapters)).await {
+            Ok(Ok(())) => self.adapters_saved = all,
+            Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "store: the targets or the adapters did not reach meta.json"),
             Err(e) => tracing::error!(error = %e, "store: the meta.json step failed"),
         }
     }
 }
 
-/// Puts `targets` in the stored meta and keeps everything else, also a field that this version does
-/// not know. No write when the file has these values already.
-fn write_targets(dir: &Path, targets: &[PathTarget]) -> anyhow::Result<()> {
+/// Puts `targets` and `adapters` in the stored meta and keeps everything else, also a field that
+/// this version does not know. No write when the file has these values already.
+fn write_fill(dir: &Path, targets: &[PathTarget], adapters: &[AdapterId]) -> anyhow::Result<()> {
     let path = dir.join(META_FILE);
     let stored: Value =
         read::read_json_file(&path).ok_or_else(|| anyhow::anyhow!("cannot read {}", crate::session_id::journal_path(&path)))?;
     let mut meta = stored.clone();
     let object = meta.as_object_mut().ok_or_else(|| anyhow::anyhow!("{} is not a JSON object", crate::session_id::journal_path(&path)))?;
-    let list = object.entry("targets").or_insert_with(|| Value::Array(Vec::new()));
-    let list =
-        list.as_array_mut().ok_or_else(|| anyhow::anyhow!("`targets` in {} is not a list", crate::session_id::journal_path(&path)))?;
-    for target in targets {
-        merge(list, serde_json::to_value(target)?);
+    if !targets.is_empty() {
+        let list = list_of(object, "targets", &path)?;
+        for target in targets {
+            merge(list, serde_json::to_value(target)?);
+        }
+    }
+    if !adapters.is_empty() {
+        let list = list_of(object, "adapters", &path)?;
+        for adapter in adapters {
+            add_adapter(list, adapter)?;
+        }
     }
     if meta != stored {
         write_atomic(&path, &serde_json::to_vec_pretty(&meta)?)?;
     }
+    Ok(())
+}
+
+/// The list `name` of the stored meta; a meta without it gets an empty one.
+fn list_of<'a>(object: &'a mut Map<String, Value>, name: &str, path: &Path) -> anyhow::Result<&'a mut Vec<Value>> {
+    let list = object.entry(name).or_insert_with(|| Value::Array(Vec::new()));
+    list.as_array_mut().ok_or_else(|| anyhow::anyhow!("`{name}` in {} is not a list", crate::session_id::journal_path(path)))
+}
+
+/// Adds `new` when the last stored entry of its path has other values: a restart of the run on the
+/// same adapter adds nothing. A stored entry is never changed: also a value that was not read
+/// before is no proof of the adapter of that time.
+fn add_adapter(list: &mut Vec<Value>, new: &AdapterId) -> anyhow::Result<()> {
+    let last = list.iter().rev().find(|old| old["iface"] == new.iface.as_str());
+    if last.is_some_and(|old| AdapterId::deserialize(old).is_ok_and(|old| old.same_values(new))) {
+        return Ok(());
+    }
+    list.push(serde_json::to_value(new)?);
+    list.drain(..list.len().saturating_sub(MAX_ADAPTERS));
     Ok(())
 }
 

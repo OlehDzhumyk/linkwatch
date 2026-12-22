@@ -45,3 +45,6 @@ mod tunnel;
 
 // Task 0426.
 pub mod managers;
+
+// Task 0662.
+pub mod adapter_id;

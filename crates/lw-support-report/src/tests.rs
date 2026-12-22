@@ -59,6 +59,7 @@ fn mk_meta(id: &str, point: Option<&str>, label: Option<&str>, note: Option<&str
         network: Some(base_fp()),
         targets: Vec::new(),
         signals: None,
+        adapters: Vec::new(),
     }
 }
 

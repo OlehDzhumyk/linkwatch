@@ -62,6 +62,12 @@ is never counted as a kept line.
   is missing. A reader drops a signal name that it does not know; an unknown platform or reason
   reads as `other`. A reason is always a string; more detail goes in a new field. The stored names never change. No version writes them yet, and no analysis reads
   them: `v` stays 1 and `readable(2)` is false until the last build item (task 0632).
+- `meta.adapters` (`AdapterId`, `crates/lw-model/src/adapter_id.rs`, task 0662): the adapter, driver and
+  kernel of each path, read by `lw-sense` `adapter_id.rs`. A stored entry never changes; other values
+  add an entry with its time `since`, at most 64. Ask only `SessionMeta::adapter_at`: `None` is "adapter
+  not known" (an older session, or a time before the first read), never "the same adapter". A value
+  without its key was not read. No serial number, no MAC, no USB path in the values; `iface` is the
+  path name, as in `targets`. Guests get no `kernel` and no `driver_version`; the support pack has none of it.
 - Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their
   own version `DAILY_SCHEMA_VERSION` (`crates/lw-model/src/daily_summary.rs`, `daily_readable`).
   A newer file is skipped and counted (`session::daily::read_all`), and never built again. Only

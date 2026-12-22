@@ -12,6 +12,7 @@ mod disk_window;
 mod fs_d07_clock_step;
 mod late_writer;
 mod later_bundle;
+mod meta_adapters; // task 0662
 mod receipt;
 mod sync_writer;
 
@@ -57,6 +58,7 @@ fn meta(session: &str) -> SessionMeta {
         network: None,
         targets: Vec::new(),
         signals: None,
+        adapters: Vec::new(),
     }
 }
 

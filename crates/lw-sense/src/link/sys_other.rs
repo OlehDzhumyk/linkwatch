@@ -37,6 +37,10 @@ pub fn ifindex_sysfs(_iface: &str) -> IfaceIndex {
     IfaceIndex::Unreadable
 }
 
+pub(crate) fn ifindex_in(_root: &Path, _iface: &str) -> IfaceIndex {
+    IfaceIndex::Unreadable
+}
+
 pub fn arp_entry(_ip: Ipv4Addr, _iface: Option<&str>) -> Option<ArpEntry> {
     None
 }
@@ -69,7 +73,7 @@ mod tests {
         assert_eq!(read_with("lo", true), LinkState::default());
         assert_eq!(detect_role_in(root, "lo"), None, "not Other: nobody looked");
         assert_eq!([net_names(root), physical_names(root)], [None, None], "not an empty list");
-        assert_eq!(ifindex_sysfs("lo"), IfaceIndex::Unreadable, "not Gone");
+        assert_eq!([ifindex_sysfs("lo"), ifindex_in(root, "lo")], [IfaceIndex::Unreadable; 2], "not Gone");
         assert_eq!([rx_packets("lo"), read_u64(&lo.join("ifindex")), index_of("lo").map(u64::from)], [None; 3]);
         assert_eq!([driver_of(lo), name_of(1), arp_entry(Ipv4Addr::LOCALHOST, None).map(|e| e.mac)], [None, None, None]);
         assert_eq!(mac_first_octet(lo), None);

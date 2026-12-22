@@ -35,6 +35,7 @@ pub fn meta(session: &str, started: DateTime<Utc>) -> SessionMeta {
         network: None,
         targets: Vec::new(),
         signals: None,
+        adapters: Vec::new(),
     }
 }
 

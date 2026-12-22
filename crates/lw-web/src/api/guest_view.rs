@@ -29,8 +29,8 @@
 use crate::Role;
 use crate::live::LiveSnapshot;
 use crate::model::{
-    DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, NetworkFingerprint, PathTarget, Record, RouterSample, Sample,
-    ScanReport, SessionMeta, SpeedResult, WifiStation,
+    AdapterId, DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, NetworkFingerprint, PathTarget, Record, RouterSample,
+    Sample, ScanReport, SessionMeta, SpeedResult, WifiStation,
 };
 use crate::site::{BuildingView, PointView};
 use crate::start_check::{FirstRun, StartCheck, StartCheckItem, StartCheckLine};
@@ -233,12 +233,13 @@ pub(super) fn scrub_in_place(text: &mut String) {
 /// The meta of a session (task 0491): the owner note (free text: it may name a place or a person),
 /// the addresses of the network and of each path, the SSID of a path. The config gets the form
 /// rule. The point and label stay: the guest page and the site plan show them. The signal set stays:
-/// it holds codes only (task 0626).
+/// it holds codes only (task 0626). Of an adapter the driver, the bus, the numbers and the antennas
+/// stay; the kernel release and the driver version do not: they tell which holes this host has (task 0662).
 pub(super) fn strip_meta(m: &mut SessionMeta) {
     #[rustfmt::skip] // One line per few fields: the size rule counts lines.
     let SessionMeta {
         v: _, session: _, started: _, host: _, version: _, point: _, label: _, note, config, host_id: _, tz_offset_s: _,
-        clock_synced: _, network, targets, signals: _
+        clock_synced: _, network, targets, signals: _, adapters
     } = m;
     *note = None;
     scrub_value(config);
@@ -246,6 +247,13 @@ pub(super) fn strip_meta(m: &mut SessionMeta) {
     for t in targets {
         let PathTarget { iface: _, role: _, gateway_ip, gateway_mac, subnet: _, ssid } = t;
         (*gateway_ip, *gateway_mac, *ssid) = (None, None, None);
+    }
+    for a in adapters {
+        #[rustfmt::skip] // One line per few fields: the size rule counts lines.
+        let AdapterId {
+            iface: _, since: _, kernel, driver: _, driver_version, bus: _, vendor: _, device: _, antennas: _
+        } = a;
+        (*kernel, *driver_version) = (None, None);
     }
 }
 
@@ -412,5 +420,27 @@ mod tests {
         let mut meta = SessionMeta { signals: Some(set.clone()), ..crate::test_util::meta_at("s", None, chrono::DateTime::UNIX_EPOCH) };
         strip_meta(&mut meta);
         assert_eq!(meta.signals, Some(set));
+    }
+
+    /// Task 0662: of an adapter a guest gets the driver, the bus, the numbers, the antennas and the
+    /// path by its alias; no kernel release and no driver version.
+    #[test]
+    fn a_guest_sees_the_model_of_an_adapter_only() {
+        let stored = serde_json::json!({
+            "iface": "wlx020000000001", "since": "2026-12-01T00:00:00Z", "kernel": "6.8.0-1-test", "driver": "mt7921u",
+            "driver_version": "1.2", "bus": "usb", "vendor": "0e8d", "device": "7961", "antennas": 2
+        });
+        let mut meta = SessionMeta {
+            adapters: vec![serde_json::from_value(stored).unwrap()],
+            ..crate::test_util::meta_at("s", None, chrono::DateTime::UNIX_EPOCH)
+        };
+        strip_meta(&mut meta);
+        let mut seen = serde_json::to_value(&meta).unwrap();
+        alias_names(&mut seen);
+        let want = serde_json::json!({
+            "iface": "wifi-usb", "since": "2026-12-01T00:00:00Z", "driver": "mt7921u", "bus": "usb", "vendor": "0e8d",
+            "device": "7961", "antennas": 2
+        });
+        assert_eq!(seen["adapters"], serde_json::json!([want]));
     }
 }

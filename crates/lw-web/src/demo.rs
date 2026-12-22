@@ -323,6 +323,7 @@ async fn demo_ui_server() {
         network: None,
         targets: Vec::new(),
         signals: None,
+        adapters: Vec::new(),
     };
     write_past_sessions(d.path(), &meta, now, pt);
     write_session(d.path(), &meta, now, None);

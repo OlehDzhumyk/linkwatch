@@ -11,9 +11,17 @@ fn read_meta(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-fn without_targets(mut meta: Value) -> Value {
+/// `meta` without the two lists that the run writes after the start.
+fn without_fills(mut meta: Value) -> Value {
     meta.as_object_mut().unwrap().remove("targets");
+    meta.as_object_mut().unwrap().remove("adapters");
     meta
+}
+
+/// The adapter of `lo` in the `meta.json` at `path`, when the run wrote it (task 0662).
+async fn adapter_of_lo(path: &Path) -> Value {
+    let entry = || read_meta(path).map(|m| m["adapters"][0].clone()).filter(|a| a["iface"] == "lo");
+    poll_for("the adapter of lo never reached meta.json", entry).await
 }
 
 /// Which file is at `path`: an atomic write puts another one there.
@@ -48,7 +56,8 @@ async fn a_filled_gateway_mac_reaches_meta_json_and_splits_the_next_start() {
     let after =
         poll_for("the filled gateway MAC never reached meta.json", || read_meta(&path).filter(|v| v["targets"][0]["gateway_mac"] == MAC_A))
             .await;
-    assert_eq!(without_targets(after), without_targets(before));
+    assert_eq!(without_fills(after), without_fills(before));
+    adapter_of_lo(&path).await; // it writes the file too
 
     let written = file_id(&path);
     for _ in 0..2 {
@@ -86,9 +95,11 @@ async fn a_continued_session_gets_its_targets_and_keeps_every_other_field() {
     let m = start_monitor(d.path(), SessionRequest::default());
     assert_eq!(wait_session(&m.p.live, None).await.session, OLD);
     let new = poll_for("no targets in the continued meta.json", || read_meta(&path).filter(|v| v["targets"][0]["iface"] == "lo")).await;
+    let adapter = adapter_of_lo(&path).await;
     m.stop.send("test").await.unwrap();
     m.run.await.unwrap().unwrap();
-    assert_eq!(without_targets(new), old);
+    assert_eq!(adapter["bus"], "virtual", "{adapter}");
+    assert_eq!(without_fills(new), old);
 }
 
 /// Task 0497 f3 (arch review B): `meta.json` kept `[web] token`, `alerts.bearer_token`, the ntfy

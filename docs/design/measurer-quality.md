@@ -233,8 +233,10 @@ The offset never changes a number, a rank, an incident or a point status (`lw-co
 | channel busy during the test | the median of 24 h hides it | refused at the test |
 | new firmware file, same kernel | not known | **not known**: the version needs `ethtool` (`ioctl`); not built |
 
-The identity is new data in `meta.json`: `kernel` (release) and `adapters` (per interface: driver name, bus type, vendor and device
-number, count of antennas). An old session has none, so an offset is not used with it: "the adapter is not known".
+The identity is new data in `meta.json` (built, task 0662): `adapters`, a list with one entry per interface and change: `since`, `kernel`
+(release), driver name, driver version (most drivers give none), bus type, vendor and device number, count of antennas. The kernel is in each
+entry because one session can go on after a reboot into another kernel. An adapter that is changed during the session adds an entry.
+An old session has none, so an offset is not used with it: "the adapter is not known".
 `compare` keeps the found offsets in `<data_dir>/pairs.json`: two `host_id` values, both identities, band, a salted hash of the access
 point, date, offsets and errors. So later sessions do not need the test. A newer test replaces the old entry. When the file cannot be written,
 `compare` says so and still shows the result.

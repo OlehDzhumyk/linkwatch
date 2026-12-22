@@ -25,6 +25,7 @@ fn meta(tz_offset_s: Option<i32>) -> SessionMeta {
         network: None,
         targets: Vec::new(),
         signals: None,
+        adapters: Vec::new(),
     }
 }
 
