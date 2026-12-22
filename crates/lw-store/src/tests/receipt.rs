@@ -24,7 +24,10 @@ fn the_answer_says_if_the_line_is_in_the_file() {
     assert_eq!(send(&mut s, "a"), Stored::Yes);
     assert_eq!(texts(&s.dir()), ["a"], "flushed before the answer");
     s.free.store(0, Ordering::Relaxed);
+    let (lines, _g) = crate::session_id::capture::capture();
     assert_eq!(send(&mut s, "b"), Stored::No);
+    let journal = lines.visible();
+    assert!(journal.iter().any(|l| l.contains("a mark was not written to the event list")), "{journal:?}");
     assert_eq!(texts(&s.dir()), ["a"]);
     let seen = s.live.seen.lock().unwrap();
     assert!(!seen.events.iter().any(|e| matches!(&e.rec, Record::Event(EventKind::Note { text }) if text == "b")), "{:?}", seen.events);

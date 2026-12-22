@@ -158,7 +158,15 @@ async fn a_full_queue_refuses_a_mark_and_the_next_one_is_recorded() {
     d.open_store(store_sink(ctx.store.clone(), ctx.live.clone(), None));
     // No await from here to the refusal: the writer shares this thread, so the queue stays full.
     while ctx.store.send_confirmed(Record::Event(EventKind::Note { text: "fill".into() })).is_ok() {}
+    let (lines, guard) = crate::log::capture::capture();
     assert_eq!(pass(data.path(), d, 0, PATIENCE), REFUSED);
+    let journal = lines.visible();
+    assert_eq!(
+        journal.iter().filter(|l| l.contains("a mark was refused: the record queue of the store is full")).count(),
+        1,
+        "{journal:?}"
+    );
+    drop(guard);
     assert_eq!(d.accept(&req(0, 0, None), MarkSource::Web, t(0)), Err(Refused::NotRunning), "the web gets 503");
 
     // The queue is empty when the writer answers for its last record.
