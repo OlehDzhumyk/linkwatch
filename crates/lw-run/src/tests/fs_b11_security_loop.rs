@@ -7,7 +7,7 @@ use super::*;
 use crate::config::Config;
 use crate::fs_network_facts::{ctx_on, events_so_far};
 use crate::hot_add::IfaceList;
-use crate::model::{HomeFacts, HomePath, NetworkFingerprint, PathTarget, WifiPassword};
+use crate::model::{HomeFacts, HomePath, NetworkFingerprint, PathTarget, ScanBss, WifiPassword};
 use crate::target_watch::WatchTap;
 use crate::target_watch::task::watch_parts;
 use std::cell::RefCell;
@@ -28,6 +28,8 @@ struct Fake {
 thread_local! {
     /// The faked paths of this test thread.
     static PATHS: RefCell<Vec<Fake>> = const { RefCell::new(Vec::new()) };
+    /// The scan cache of a faked path that is joined, and how often the loop read it.
+    static SCAN_CACHE: RefCell<(Vec<ScanBss>, u32)> = const { RefCell::new((Vec::new(), 0)) };
 }
 
 fn fake(name: &str) -> Option<Fake> {
@@ -67,6 +69,17 @@ pub(super) fn station_of(name: &str, real: Option<WifiStation>) -> Option<WifiSt
     let Some(f) = fake(name) else { return real };
     let (ssid, bssid) = f.joined?;
     Some(WifiStation { iface: name.into(), connected: true, ssid: Some(ssid.into()), bssid: Some(bssid.into()), ..Default::default() })
+}
+
+/// The scan cache that the loop sees.
+pub(super) fn scan_cache_of(name: &str, real: Vec<ScanBss>) -> Vec<ScanBss> {
+    if fake(name).is_none() {
+        return real;
+    }
+    SCAN_CACHE.with_borrow_mut(|(cache, reads)| {
+        *reads += 1;
+        cache.clone()
+    })
 }
 
 fn on(name: &'static str, mac: &'static str) -> Fake {
@@ -359,4 +372,34 @@ async fn one_pass_writes_the_facts_of_home_mode() {
     let third = ctx.live.read(|s| s.home.clone());
     assert!(third.paths[0] == HomePath { gateway_mac: None, gateway_permanent: true, ..cable }, "only the MAC is not known");
     assert!(third.paths[1].gateway_mac.is_some(), "the other path keeps its MAC");
+}
+
+/// Task 0576, E3: the pass reads the scan cache only while "everyone" is on and only of a joined Wi-Fi,
+/// and the answer is gone when the next pass does not know it.
+#[tokio::test]
+async fn the_pass_reads_the_scan_cache_only_while_everyone_is_on() {
+    const AP: &str = "02:00:00:00:00:a0";
+    const WIFI: Fake = Fake { name: "lwb11s", joined: Some(("TestNet", AP)), ..ROUTER_B };
+    const NOT_JOINED: Fake = Fake { joined: None, ..WIFI };
+    let d = tempfile::tempdir().unwrap();
+    let (mut ctx, stop) = ctx_on(d.path(), &[], Config::default()).await;
+    ctx.ifaces = IfaceList::new(vec![(IFACE.into(), IfaceRole::Ethernet), (WIFI.name.into(), IfaceRole::Wifi)]);
+    stop.send(true).unwrap();
+    let entry = ScanBss { bssid: AP.into(), associated: true, password: WifiPassword::Yes, ..ScanBss::default() };
+    let steps = [
+        ("the choice is off", false, WIFI, vec![entry.clone()], 0, WifiPassword::NotKnown),
+        ("the choice is on", true, WIFI, vec![entry.clone()], 1, WifiPassword::Yes),
+        ("the cache is empty", true, WIFI, vec![], 1, WifiPassword::NotKnown),
+        ("not joined", true, NOT_JOINED, vec![entry.clone()], 0, WifiPassword::NotKnown),
+        ("joined again", true, WIFI, vec![entry.clone()], 1, WifiPassword::Yes),
+        ("the choice is off again", false, WIFI, vec![entry], 0, WifiPassword::NotKnown),
+    ];
+    for (case, everyone_on, wifi, cache, reads, password) in steps {
+        ctx.live.update(|s| s.home.everyone_on = everyone_on);
+        PATHS.set(vec![ROUTER_A, wifi]);
+        SCAN_CACHE.set((cache, 0));
+        security_loop(ctx.clone()).await.unwrap();
+        let got = ctx.live.read(|s| s.home.paths.iter().map(|p| p.password).collect::<Vec<_>>());
+        assert_eq!((SCAN_CACHE.with_borrow(|c| c.1), got), (reads, vec![WifiPassword::NotKnown, password]), "{case}");
+    }
 }

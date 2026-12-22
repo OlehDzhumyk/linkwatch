@@ -40,6 +40,8 @@ use lw_core::{analyze, classify};
 use lw_live::{self as live, agg};
 /// The clock of [`lw_model::HomeFacts::read_boot_ns`], for the web layer.
 pub use lw_sense::clock::boot_ns;
+/// The route back to a peer, for the web layer (task 0576): it can wait, so use a blocking thread.
+pub use lw_sense::peer_route::read as peer_route;
 use lw_sense::{clock, host, lan, link, probe, wifi};
 pub use next_start::{NextStart, next_start};
 use next_start::{load_site, start_params};

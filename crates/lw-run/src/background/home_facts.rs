@@ -3,7 +3,7 @@
 //! router of one pass with the Wi-Fi of another. No fact is logged.
 
 use super::*;
-use crate::model::{HomePath, WifiPassword, WifiStation};
+use crate::model::{HomePath, ScanBss, WifiPassword, WifiStation, mac_octets};
 
 /// The MAC that says which router answers now. A permanent neighbour entry is the same on each network:
 /// it proves no router.
@@ -11,20 +11,49 @@ fn router_mac(gateway: &GatewayRead) -> Option<String> {
     gateway.mac.clone().filter(|_| !gateway.mac_permanent)
 }
 
+/// Whether the Wi-Fi of access point `joined` has a password, from the scan cache of the kernel (rule E3).
+/// The kernel keeps the entry of the joined access point and marks it as associated. Only this one entry
+/// counts: none, one of another access point (the path moved between two reads), or more than one (a
+/// Wi-Fi 7 connection with several links) is "not known".
+fn password_of(joined: &str, cache: &[ScanBss]) -> WifiPassword {
+    let mut marked = cache.iter().filter(|b| b.associated);
+    let (Some(entry), None, Some(joined)) = (marked.next(), marked.next(), mac_octets(joined)) else {
+        return WifiPassword::NotKnown;
+    };
+    if mac_octets(&entry.bssid) == Some(joined) { entry.password } else { WifiPassword::NotKnown }
+}
+
 pub(super) struct HomePass {
     /// The start of the pass: a slow pass makes its facts older, never newer.
     read_boot_ns: u64,
+    /// "Full access for everyone" is on: only then the pass reads the scan cache.
+    everyone_on: bool,
     paths: Vec<HomePath>,
 }
 
 impl HomePass {
-    pub(super) fn start() -> Self {
-        Self { read_boot_ns: clock::boot_ns(), paths: Vec::new() }
+    pub(super) fn start(live: &Live) -> Self {
+        Self { read_boot_ns: clock::boot_ns(), everyone_on: live.read(|s| s.home.everyone_on), paths: Vec::new() }
     }
 
-    /// The network of path `name` from the reads of this pass. The password answer is not known until
-    /// task 0576 reads the scan cache.
-    pub(super) fn add(&mut self, name: &str, role: IfaceRole, l: &LinkState, gateway: &GatewayRead, station: Option<&WifiStation>) {
+    /// The network of path `name` from the reads of this pass. `nl` reads the scan cache, after the
+    /// station and in the same pass. It starts no scan.
+    pub(super) fn add(
+        &mut self,
+        (name, role): (&str, IfaceRole),
+        l: &LinkState,
+        gateway: &GatewayRead,
+        station: Option<&WifiStation>,
+        nl: Option<&mut wifi::Nl80211>,
+    ) {
+        let cache = || {
+            let read = nl.and_then(|nl| nl.scan_results(name).ok()).unwrap_or_default();
+            #[cfg(test)]
+            let read = fs_b11_security_loop::scan_cache_of(name, read);
+            read
+        };
+        let joined = station.and_then(|s| s.bssid.as_deref()).filter(|_| self.everyone_on);
+        let password = joined.map_or(WifiPassword::NotKnown, |ap| password_of(ap, &cache()));
         let ip = l.ipv4.filter(|_| l.carrier);
         self.paths.push(HomePath {
             iface: name.into(),
@@ -37,7 +66,7 @@ impl HomePass {
             gateway_permanent: gateway.mac_permanent,
             ssid: station.and_then(|s| s.ssid.clone()),
             bssid: station.and_then(|s| s.bssid.clone()),
-            password: WifiPassword::NotKnown,
+            password,
         });
     }
 
@@ -66,5 +95,28 @@ mod tests {
             let read = GatewayRead { mac: mac.map(Into::into), mac_permanent, ..GatewayRead::default() };
             assert!(router_mac(&read).as_deref() == want, "{case}");
         }
+    }
+
+    #[test]
+    fn only_the_entry_of_the_joined_access_point_says_if_there_is_a_password() {
+        use WifiPassword::{No, NotKnown, Yes};
+        const AP: &str = "00:00:5e:00:53:a0";
+        const OTHER_AP: &str = "00:00:5e:00:53:a1";
+        let entry = |bssid: &str, associated, password| ScanBss { bssid: bssid.into(), associated, password, ..ScanBss::default() };
+        let rows = [
+            ("the joined one", vec![entry(OTHER_AP, false, No), entry(AP, true, Yes)], Yes),
+            ("the joined one without a password", vec![entry(OTHER_AP, false, Yes), entry(AP, true, No)], No),
+            ("the case of the address", vec![entry(&AP.to_uppercase(), true, Yes)], Yes),
+            ("its keys are not known", vec![entry(AP, true, NotKnown)], NotKnown),
+            ("an empty cache, or a failed read", vec![], NotKnown),
+            ("not marked as associated", vec![entry(AP, false, Yes)], NotKnown),
+            ("another access point is marked", vec![entry(OTHER_AP, true, Yes), entry(AP, false, Yes)], NotKnown),
+            ("two are marked", vec![entry(AP, true, Yes), entry(OTHER_AP, true, Yes)], NotKnown),
+            ("the same one is marked twice", vec![entry(AP, true, Yes), entry(AP, true, No)], NotKnown),
+        ];
+        for (case, cache, want) in rows {
+            assert_eq!(password_of(AP, &cache), want, "{case}");
+        }
+        assert_eq!(password_of("no address", &[entry("no address", true, Yes)]), NotKnown, "no readable address");
     }
 }
