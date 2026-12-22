@@ -15,14 +15,15 @@ The owner accepted the spec `docs/design/platform-signals.md` on 2026-12-22 (opt
 
 ## Done when
 
-- [ ] Item 3 of section 8 is built as the spec says; the item names its files.
-- [ ] Each row of the column "The row that fails without it" is a test, red without the change.
-- [ ] A Linux session gives the same result as before.
+- [x] Item 3 of section 8 is built as the spec says; the item names its files.
+- [x] Each row of the column "The row that fails without it" is a test, red without the change.
+- [x] A Linux session gives the same result as before.
 - [ ] No golden file changes; the check with the private sessions passes.
 
 ## How to check
 
 The tests of item 3; full CI.
+Open: the coordinator runs the private sessions, then sets the status to `done`.
 
 ## State table
 
