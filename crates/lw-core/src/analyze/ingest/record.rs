@@ -171,8 +171,8 @@ pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, host
 /// Records the idle RTTs of one tick (the caller skips ticks of our own speed test and ticks on
 /// which the host was late).
 /// Each value is counted once, in the list of its hour (`rtt_counts::RttCounts`); the overall,
-/// evening and off-peak percentiles read those lists together (`stages::iface_report`). The minute buckets keep
-/// raw values only for the newest minute (`minutes::MinuteRtts`).
+/// evening and off-peak percentiles read those lists together (`stages::iface_report`). The minute
+/// buckets keep raw values only for the newest minute (`minutes::MinuteRtts`).
 pub(super) fn record_rtt(a: &mut IfAcc, ts: DateTime<Utc>, hour: usize, s: &Sample) {
     let gw = s.gw.as_ref().and_then(|g| g.rtt_ms);
     let net = s.net.rtt_ms;

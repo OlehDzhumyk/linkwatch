@@ -1,6 +1,6 @@
 # 0022. RTT percentiles come from bounded counts per value
 
-* Status: proposed (task 0238)
+* Status: accepted (task 0238; decided by the coordinator, 2026-12-22)
 * Date: 2026-12-22
 
 ## Context
@@ -29,6 +29,7 @@ its digits, so most RTTs differ, and exact counts per value alone have no bound 
 * Good: a session of about one hour is exact in every number, one of a day is exact in every number
   made from the hour lists. No golden file of the repository changes.
 * Bad / cost: a longer session can show another last digit (0.4 % of 15 ms is 0.06 ms).
+  A finding whose RTT is within 0.4 % of its limit can appear or disappear.
 * The minute medians and the Wi-Fi, router and LAN readings still grow (docs/ROADMAP.md §9).
 
 ## Alternatives considered

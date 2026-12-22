@@ -483,6 +483,15 @@ fn first_days(src: &std::path::Path, data: &std::path::Path, last: chrono::Naive
     dst
 }
 
+/// The most that the whole session of 60 days may grow the process above the one of 30 days, in kB.
+/// Reason: measured 65 644 kB (2026-12-22, docs/ROADMAP.md §9). The RTT lists before task 0238 had
+/// 24 bytes per tick for the two paths, so 60 750 kB more in 30 days (calculated): about 126 400 kB.
+/// The limit is the middle. Both sides are about 30 000 kB away, more than the 23 500 kB between
+/// the smallest and the largest of three equal opens in that run. So lists with 12 bytes or more per
+/// tick fail; one list of `f32` (about 10 000 kB) is below the noise, and `lw-core` counts the
+/// entries of the RTT lists (`the_rtt_lists_of_sixty_days_are_not_larger_than_those_of_a_week`).
+const MAX_GROWTH_30_DAYS_KB: u64 = 96_000;
+
 /// Task 0326 round 2b (ADR 0013 D5 rule 7): a continuous session of 60 days with every stream, the
 /// collector streams included (about 233 000 lines a day, the size of a recorded day plus the
 /// collector streams: review r1 f1), and another RTT in each tick (task 0238). The live analysis
@@ -497,8 +506,8 @@ fn first_days(src: &std::path::Path, data: &std::path::Path, last: chrono::Naive
 ///   open grows the resident memory. All opens stay alive ([`use_up_free_memory`]): a peak
 ///   (VmHWM) or a size after a dropped open says little, because the next open uses the free
 ///   memory again (task 0326 round 3).
-/// - C opens the whole session of 30 and of 60 days, as without retention. Printed only: the lists
-///   with one value per minute or per poll grow with the session.
+/// - C opens the whole session of 30 and of 60 days, as without retention. The lists with one value
+///   per minute or per poll grow with the session; [`MAX_GROWTH_30_DAYS_KB`] limits how much.
 #[test]
 #[ignore = "perf measurement; run explicitly (release build, a few GB of free disk)"]
 fn sixty_day_continuous_session_window_memory() {
@@ -543,4 +552,8 @@ fn sixty_day_continuous_session_window_memory() {
     // The same window at both lengths: more than 25 % more memory at day 60 is a growth with the
     // session length.
     assert!(b30 > 0 && b60 <= b30 + b30 / 4, "window, analysis alone: day 30 grew by {b30} kB, day 60 by {b60} kB");
+    assert!(
+        c60 <= c30 + MAX_GROWTH_30_DAYS_KB,
+        "whole session: 30 days grew by {c30} kB, 60 days by {c60} kB; at most {MAX_GROWTH_30_DAYS_KB} kB more"
+    );
 }
