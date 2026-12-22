@@ -142,6 +142,11 @@ pub struct ScanBss {
     /// Channel utilisation that the access point announces, as sent: 255 is 100 % busy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bss_load_util_255: Option<u8>,
+    /// Whether every key management of the network needs a password. For home mode in this process
+    /// only (task 0570): no record, API answer or pack has it.
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub password: crate::WifiPassword,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
