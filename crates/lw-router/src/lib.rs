@@ -9,6 +9,7 @@ pub mod audit;
 #[cfg(feature = "cve")]
 pub mod cve;
 pub mod types;
+pub mod vuln;
 
 pub use types::{CveLookupResponse, PortCheck, RouterAudit};
 
