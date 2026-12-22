@@ -2,7 +2,7 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), and the API, the commands and the renewal (0571). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), the API, the commands and the renewal (0571), and the service part of full access for everyone (0576). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -310,7 +310,8 @@ Here the home rule gives access. So the rule is stricter than H1-H8, and each un
 
 - **Old scan.** `last_scan` (up to 30 min old, none with `scan_s = 0`) does not count for E3. The pass reads
   the cache of the kernel and starts no scan, so it puts no load on the air. It runs only while the choice is on.
-  Task 0576 checks first that the cache has the joined access point right after a join.
+  By the source of the kernel, the cache has the joined access point from the join on, also with `scan_s = 0`
+  ([task 0576](../../tasks/0576-full-access-for-everyone-at-home.md), "Verify first"). Not tested on a real host (task 0601).
 - **Cable.** There is no security type. The router MAC alone decides (H3).
 - A device with a `view` key, or with an ended or revoked one, gets full access too: it could delete its
   cookie. It gets no key and no cookie, so nothing stays when the choice ends.
@@ -334,13 +335,32 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
 `{"on": true, "seen": "<hash>"}`, `{"on": false}`, `{"decline": true}`, `{"everyone": true, "seen": "<hash>"}` or `{"everyone": false}`.
 The answer also says how this browser got in (`host`, `full`, `view`, `everyone`).
 
-As built in 0571 (`everyone` is 0576): rights are state table 5 in `lw-web` `caller.rs`. `seen` is the SHA-256 of what would be
+As built in 0571: rights are state table 5 in `lw-web` `caller.rs`. `seen` is the SHA-256 of what would be
 saved: the kind of change, the router MAC and the Wi-Fi names. An offer has one router: that of a path at home, then
 that of a home Wi-Fi with another router, then the cable, then the Wi-Fi. A server without a token answers 403, a locked one 401.
 A failed write of the record is a 500 and the old state stays. A renewal that is not saved sends no cookie,
 and so does a request that ends its own key. Each answer with the cookie of a key has `Cache-Control: no-store`. A refused view approval has a
 `code`: `not_home` or `old_sign_in`.
 A bad file: "on" replaces it, "off" and "Revoke all" write a record that is off, "decline" is refused.
+
+As built in 0576. The rules E1-E7 are one function, `HomeView::everyone` in `lw-core`; `lw-web` `everyone.rs` gives it
+the request, the owner token and the route.
+
+- **Order.** All rules without the route come first. Only when they hold, the kernel is asked: on a blocking thread, without a
+  lock, 500 ms at most, 4 questions at the same time. Then all rules again with the facts of that moment.
+- **A cookie is not compared with the owner token while E1-E7 hold.** Else a right owner token in a cookie would get another
+  answer than a wrong one, and no wrong one is counted. So a browser with an old cookie (§4) is `everyone` too, and gets
+  its key when the choice has ended.
+- **`Authorization` in any form, or `?token=` with any value**, is a try of the token: right = as before, wrong = no access.
+- **"Everyone on" is for the saved home**: `seen` is the SHA-256 of the saved router MAC and Wi-Fi names
+  (`details.saved.seen`). It also works while the host is not at home. Access starts with the next 5 s pass.
+- **A live stream without a key** uses the places of a guest, so the owner keeps the reserved ones. The rules are asked at its start
+  and every 400 ms.
+- **The service looks at the record and the token every second**, also without a request. The choice of another owner token
+  ends in the file. A token file that cannot be read keeps the last good token, so it keeps the choice.
+- **A request that passed the guard ends normally** when the choice ends in this moment.
+- "Revoke all" that cannot write the record is a 200 with `everyone_stays: true`; the command ends with exit code 1.
+- The record has no time of the choice: `confirmed` is the day of the home network.
 
 ## 7. Threats of the access rules
 
@@ -439,7 +459,7 @@ fails; each task has its `Rejects:` line.
 | 6 | 0569 access page | Sonnet | **first visible half: approvals in the UI on the host** |
 | 7 | 0570 home rule, record, observation | Opus | – |
 | 8 | 0571 home API, commands, renewal | Opus | sign-in at home does not end; works without a screen |
-| 9 | 0576 full access for everyone (service) | Opus | no codes at home, with the command |
+| 9 | 0576 full access for everyone (service, done) | Opus | no codes at home, with the command |
 | 10 | 0572 home UI | Sonnet | set up at the host, badge, new router, the choice "everyone" |
 | 11 | 0573 5 s undo | Opus | **second visible half: no dialog for each measurement at home** |
 | 12 | 0574 app menu entry | Sonnet | optional |
