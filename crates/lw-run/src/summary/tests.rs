@@ -324,6 +324,38 @@ fn the_session_list_measured_share_follows_the_coverage_of_the_report() {
     }
 }
 
+/// Task 0599: of paths with the same availability the run totals name the Wi-Fi path, as the report
+/// does, and of two Wi-Fi paths the first name. The link time tells which path was named.
+#[test]
+fn the_session_list_names_the_wifi_path_of_a_tie_as_the_report() {
+    use IfaceRole::{Ethernet, Wifi};
+    fn no_link(_: u64) -> Probe {
+        Probe::NoLink
+    }
+    /// The link comes after 5000 ticks; then no drop.
+    fn joins_late(i: u64) -> Probe {
+        if i < 5000 { Probe::NoLink } else { Probe::Up }
+    }
+    // (case, paths, the measured share of the named path: 50 % is the one that joins late)
+    let cases: [(&str, &[Path_], u64); 6] = [
+        ("cable and Wi-Fi that joins late", &[("eth0", Ethernet, up), ("wlan0", Wifi, joins_late)], 50),
+        ("cable that joins late, and Wi-Fi", &[("eth0", Ethernet, joins_late), ("wlan0", Wifi, up)], 100),
+        ("two Wi-Fi paths: the first name", &[("wlan0", Wifi, joins_late), ("wlan1", Wifi, up)], 50),
+        ("two cables: the first name", &[("eth0", Ethernet, joins_late), ("eth1", Ethernet, up)], 50),
+        ("a Wi-Fi that was never measured", &[("eth0", Ethernet, joins_late), ("wlan0", Wifi, no_link)], 50),
+        ("no tie: the lower cable", &[("eth0", Ethernet, late_link), ("wlan0", Wifi, up)], 50),
+    ];
+    for (name, paths, want) in cases {
+        let (sum, recorded) = record(paths, 10_000);
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = write_session(tmp.path(), &sum, &recorded);
+        let json = crate::store::read::summary(&dir).unwrap();
+        let report = session::load(&dir, &session::LoadOpts::default()).unwrap().report;
+        let first = lw_core::analyze::availability::lowest_path(&report).expect("a measured path");
+        assert_eq!((json["measured_pct"].as_u64(), first.coverage.measured_pct()), (Some(want), want), "{name}: (summary.json, report)");
+    }
+}
+
 /// Task 0470 r1 f3: a host suspend of 3 h inside one run (the wall clock jumps, no tick) is not
 /// measured in `summary.json`, as in the report: the session list fallback shows its coverage.
 #[test]

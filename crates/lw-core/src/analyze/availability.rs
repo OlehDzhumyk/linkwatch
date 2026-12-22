@@ -77,9 +77,15 @@ fn is_wifi(i: &IfaceReport) -> bool {
 }
 
 fn lowest_of<'a>(paths: impl Iterator<Item = &'a IfaceReport>) -> Option<&'a IfaceReport> {
-    let order =
-        |a: &&IfaceReport, b: &&IfaceReport| a.availability_pct.total_cmp(&b.availability_pct).then_with(|| is_wifi(b).cmp(&is_wifi(a)));
-    paths.filter(|i| i.measured()).min_by(order)
+    let key = |i: &IfaceReport| (i.availability_pct, i.role);
+    paths.filter(|i| i.measured()).min_by(|a, b| lowest_first(key(a), key(b)))
+}
+
+/// The order of measured paths by availability and role: the lowest first, and of equal paths
+/// Wi-Fi first. The one tie rule of the report and of the run totals (`summary.json`, task 0599).
+pub fn lowest_first(a: (f64, Option<IfaceRole>), b: (f64, Option<IfaceRole>)) -> std::cmp::Ordering {
+    let not_wifi = |role| role != Some(IfaceRole::Wifi);
+    a.0.total_cmp(&b.0).then_with(|| not_wifi(a.1).cmp(&not_wifi(b.1)))
 }
 
 /// The number of a report ([`lowest_path`]); `None` when no path was measured.

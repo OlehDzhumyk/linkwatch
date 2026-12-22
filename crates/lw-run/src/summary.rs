@@ -24,11 +24,18 @@ mod tests;
 
 use path_time::PathTime;
 
+/// One path of the run.
+#[derive(Default)]
+struct RunPath {
+    role: Option<IfaceRole>,
+    ticks: PathTicks,
+}
+
 /// Totals for summary.json.
 #[derive(Default)]
 pub(crate) struct Summary {
     pub(crate) ticks: u64,
-    paths: BTreeMap<String, PathTicks>,
+    paths: BTreeMap<String, RunPath>,
     /// The time of each path in this run, by the class that [`PathTicks`] gives each tick.
     time: BTreeMap<String, PathTime>,
     state_s: BTreeMap<String, BTreeMap<String, f64>>,
@@ -42,7 +49,9 @@ impl Summary {
     /// One sample of one path: its debounced state, and whether that state just changed.
     pub(crate) fn path_tick(&mut self, s: &Sample, debounced: PathState, changed: bool, period: Duration) {
         // The instantaneous state, as recorded: every bad tick counts, also one that the debounce hides.
-        let p = self.paths.entry(s.iface.clone()).or_default();
+        let path = self.paths.entry(s.iface.clone()).or_default();
+        path.role = Some(s.role);
+        let p = &mut path.ticks;
         let before = *p;
         p.add(s.role, s.link.carrier, s.state);
         self.time.entry(s.iface.clone()).or_default().add(&before, p, s.t, period);
@@ -68,19 +77,20 @@ impl Summary {
     /// The lowest availability of the measured paths (`availability::lowest`); `None` when no path
     /// was measured. Observer episodes are not left out: only the analyzer finds them.
     fn availability_pct(&self) -> Option<f64> {
-        availability::lowest(self.paths.values().map(PathTicks::pct))
+        availability::lowest(self.paths.values().map(|p| p.ticks.pct()))
     }
 
-    /// The path that `availability_pct` names: the first measured path with the lowest availability.
-    fn lowest_path(&self) -> Option<(&String, &PathTicks)> {
-        let pct = |p: &PathTicks| p.pct().unwrap_or(f64::INFINITY);
-        self.paths.iter().filter(|(_, p)| p.pct().is_some()).min_by(|a, b| pct(a.1).total_cmp(&pct(b.1)))
+    /// The path that `availability_pct` names: the measured path with the lowest availability, and of
+    /// equal paths the Wi-Fi path, as the report has it (`availability::lowest_first`).
+    fn lowest_path(&self) -> Option<&str> {
+        let measured = self.paths.iter().filter_map(|(name, p)| Some((name, (p.ticks.pct()?, p.role))));
+        measured.min_by(|a, b| availability::lowest_first(a.1, b.1)).map(|(name, _)| name.as_str())
     }
 
     /// The coverage of [`Self::lowest_path`] in this run (`analyze::Coverage`); `None` when no path
     /// was measured.
     fn coverage(&self) -> Option<Coverage> {
-        let (name, _) = self.lowest_path()?;
+        let name = self.lowest_path()?;
         Some(self.time.get(name).map_or_else(Coverage::default, PathTime::coverage))
     }
 
@@ -91,7 +101,7 @@ impl Summary {
 
     /// The run measured nothing or almost nothing, even on its best path.
     fn unmeasured(&self) -> bool {
-        lw_core::verdict::unmeasured(self.paths.values().map(|p| (p.measured, p.no_link))).is_some()
+        lw_core::verdict::unmeasured(self.paths.values().map(|p| (p.ticks.measured, p.ticks.no_link))).is_some()
     }
 
     fn json(&self, snap: &LiveSnapshot, uptime_s: f64) -> serde_json::Value {
