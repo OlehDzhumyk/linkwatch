@@ -216,13 +216,29 @@ fn assert_rows(rows: &[(&str, &str)]) {
 #[test]
 fn a_header_credential_that_starts_with_a_separator_is_masked_whole() {
     assert_rows(&[
-        ("Authorization: Basic :a&S end", "Authorization: Basic [X] end"),
-        ("Authorization: Bearer =a&S end", "Authorization: Bearer [X] end"),
-        ("Authorization: \"Basic :a&S\" end", "Authorization: \"Basic [X] end"),
+        ("Authorization: Basic :a&S end", "Authorization: Basic :[X] end"),
+        ("Authorization: Bearer =a&S end", "Authorization: Bearer =[X] end"),
+        ("Authorization: \"Basic :a&S\" end", "Authorization: \"Basic :[X]\" end"),
         // What the token says about the next ones stays true.
-        ("Authorization: Basic =\"two S\" end", "Authorization: Basic [X]\" end"),
-        ("Authorization: Basic :a&password= S end", "Authorization: Basic [X] [X] end"),
+        ("Authorization: Basic =\"two S\" end", "Authorization: Basic =\"[X]\" end"),
+        ("Authorization: Basic :a&password= S end", "Authorization: Basic :[X] [X] end"),
     ]);
+}
+
+/// Review 0599 r3: at `strict` a network name is found by the word `ssid` before it and by its
+/// quotes, after the credentials are masked. The mask of a credential must not take these away.
+#[test]
+fn a_masked_header_credential_does_not_show_a_network_name() {
+    for (raw, want) in [
+        ("Authorization: Basic :a&ssid= MyHome", "Authorization: Basic :[X]&ssid= [N]"),
+        ("Authorization: Basic :a&ssid=\"My Home\" end", "Authorization: Basic :[X]&ssid=\"[N]\" end"),
+        ("Authorization: Bearer =a&SSID: MyHome", "Authorization: Bearer =[X]&SSID: [N]"),
+        // The quote after `x` ends the first name. Without it the second name is outside of quotes.
+        ("ssid \"a Authorization: Basic :a&x\" ssid \"MyHome\"", "ssid \"[N]\" ssid \"[N]\""),
+    ] {
+        let want = want.replace("[X]", "[redacted-token]").replace("[N]", "[hidden-ssid]");
+        assert_eq!(red(RedactionLevel::Strict, raw), want, "{raw}");
+    }
 }
 
 /// Review 0599 r1 and r2: the word after `bearer` is masked in plain text too, also after
