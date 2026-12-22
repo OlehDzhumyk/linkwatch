@@ -1,11 +1,11 @@
 ---
 id: 0604
 title: "CLI texts after 0523: `evidence` and closed sessions, `mark` that merges, `web token` without IPv4"
-status: todo
+status: doing
 priority: p3
 size: s
 depends: 0523
-branch:
+branch: t3/task-0604
 ---
 
 ## Why

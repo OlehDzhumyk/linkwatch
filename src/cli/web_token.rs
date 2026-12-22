@@ -296,7 +296,7 @@ fn list_addresses(token: &str, listen: SocketAddr, urls: &[(String, String)], he
     let Some((first, _)) = urls.first() else {
         say(
             io.out,
-            "No home network address found: connect the device to the network. Addresses of VPN and container \
+            "No home network IPv4 address found: connect the device to the network. Addresses of VPN and container \
              interfaces are not listed.",
         );
         return;

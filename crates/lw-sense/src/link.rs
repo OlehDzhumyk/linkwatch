@@ -263,7 +263,8 @@ bad line\n";
         assert!(ifindex_sysfs("../x").is_none());
     }
 
-    /// Task 0523: the names for the address list, by a fake sysfs. Linux: another system lists none.
+    /// Task 0523: the names for the address list, by a fake sysfs. `br-cafe` is hex but too short for
+    /// a Docker network. Linux: another system lists none.
     #[cfg(target_os = "linux")]
     #[test]
     fn address_names_have_bridges_and_no_container_or_vpn() {
@@ -282,14 +283,15 @@ bad line\n";
         {
             add(name, "1\n", false);
         }
+        add("br-cafe", "1\n", false);
         // A VPN by its name, and one that only its type tells (`ARPHRD_NONE`).
         for name in ["wg0", "tun0", "tailscale0", "office"] {
             add(name, "65534\n", false);
         }
-        assert_eq!(address_names_in(root.path(), &[]), ["enp1s0", "wlo1", "br-lan", "br0", "macvlan0", "vmbr0"]);
+        assert_eq!(address_names_in(root.path(), &[]), ["enp1s0", "wlo1", "br-cafe", "br-lan", "br0", "macvlan0", "vmbr0"]);
         // `[[interfaces]]` names a bridge, a VPN and a physical one: the physical ones stay first.
         let named = ["vmbr0", "office", "wlo1"].map(String::from);
-        assert_eq!(address_names_in(root.path(), &named), ["enp1s0", "wlo1", "vmbr0", "office", "br-lan", "br0", "macvlan0"]);
+        assert_eq!(address_names_in(root.path(), &named), ["enp1s0", "wlo1", "vmbr0", "office", "br-cafe", "br-lan", "br0", "macvlan0"]);
         // The interfaces to measure did not change.
         assert_eq!(list_candidates_in(root.path()).into_iter().map(|(n, _)| n).collect::<Vec<_>>(), ["enp1s0", "wlo1"]);
     }

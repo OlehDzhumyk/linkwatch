@@ -218,5 +218,5 @@ fn a_host_without_a_home_address_is_told_what_the_list_leaves_out() {
     c.web.listen = Some("0.0.0.0:8080".parse().unwrap());
     c.host.addresses = |_| Vec::new();
     let (_, out, _) = go(&c, &opts(false, false), "");
-    assert!(out.contains("No home network address found") && out.contains("VPN and container interfaces are not listed"), "{out}");
+    assert!(out.contains("No home network IPv4 address found") && out.contains("VPN and container interfaces are not listed"), "{out}");
 }

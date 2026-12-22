@@ -38,12 +38,22 @@ fn list_sessions(cfg: &Config, out: &mut dyn Write) -> anyhow::Result<bool> {
 /// A session argument is a folder, or a session id under the data folder (`lw_session`: one rule).
 /// The error ends with the argument, so a person sees which of several is wrong.
 fn session_dir(cfg: &Config, s: &str) -> anyhow::Result<PathBuf> {
-    access::named(&cfg.data_dir, s, probe).map_err(|e| match e {
-        NoSession::Denied => anyhow::anyhow!("{DENIED}: {s}"),
+    named_session(&cfg.data_dir, s).map_err(|e| match e {
+        NoSession::Denied => anyhow::anyhow!(denied_text(s)),
         NoSession::Missing => {
             anyhow::anyhow!("session not found: no such folder, and no such id in the data folder ({WHICH_DATA_DIR}): {s}")
         }
     })
+}
+
+/// The folder that a session argument names (`evidence` asks it too).
+pub(super) fn named_session(data_dir: &Path, s: &str) -> Result<PathBuf, NoSession> {
+    access::named(data_dir, s, probe)
+}
+
+/// The error text for the session argument `s` that this user may not read.
+pub(super) fn denied_text(s: &str) -> String {
+    format!("{DENIED}: {s}")
 }
 
 fn session_dirs(cfg: &Config, sessions: &[String]) -> anyhow::Result<Vec<PathBuf>> {

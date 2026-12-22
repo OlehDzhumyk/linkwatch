@@ -4,6 +4,7 @@
 //! what became of it (`lw_run::mark_intake::result`, task 0524). It holds no rule and never writes
 //! a session file.
 
+use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use lw_model::{MarkRefusal, check_mark_input, mark_limits};
 use lw_run::mark_intake::limits::RESULT_WAIT;
 use lw_run::mark_intake::result::{self, Outcome, Waited};
@@ -22,7 +23,7 @@ pub(crate) struct Opts {
 pub(crate) fn main(data_dir: &Path, o: Opts) -> anyhow::Result<bool> {
     let (stdout, stderr) = (io::stdout(), io::stderr());
     let wait = |request: &Path| result::wait(request, RESULT_WAIT);
-    Ok(run(data_dir, o, chrono::Utc::now(), &wait, &mut stdout.lock(), &mut stderr.lock()))
+    Ok(run(data_dir, o, Utc::now(), &wait, &mut stdout.lock(), &mut stderr.lock()))
 }
 
 fn refusal_text(r: &MarkRefusal) -> String {
@@ -35,14 +36,7 @@ fn refusal_text(r: &MarkRefusal) -> String {
 }
 
 /// `wait` gives what became of the request file ([`result::wait`]; tests give the service too).
-fn run(
-    data_dir: &Path,
-    o: Opts,
-    now: chrono::DateTime<chrono::Utc>,
-    wait: &dyn Fn(&Path) -> Waited,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> bool {
+fn run(data_dir: &Path, o: Opts, now: DateTime<Utc>, wait: &dyn Fn(&Path) -> Waited, out: &mut dyn Write, err: &mut dyn Write) -> bool {
     let note = match check_mark_input(o.note.as_deref(), o.ago_s) {
         Ok(n) => n,
         Err(r) => {
@@ -50,9 +44,10 @@ fn run(
             return false;
         }
     };
-    let (has_note, ago_s) = (note.is_some(), o.ago_s);
+    let has_note = note.is_some();
+    let moment = now - TimeDelta::seconds(i64::from(o.ago_s));
     let said = match write_request(data_dir, &web_request(note, o.ago_s, now)) {
-        Ok(request) => waited_text(&wait(&request), has_note, ago_s),
+        Ok(request) => waited_text(&wait(&request), has_note, moment),
         Err(e) => Err(failure_text(&e)),
     };
     match said {
@@ -67,13 +62,25 @@ fn run(
     }
 }
 
-/// What the person reads: `Ok` when a mark holds the moment. A merged request has no mark of its
-/// own: the other mark holds "now", but not a moment `ago_s` earlier. The words "sent" and
-/// "recorded" are only for a mark that the service made.
-fn waited_text(w: &Waited, has_note: bool, ago_s: u32) -> Result<String, String> {
+/// True when the time in the mark id proves that the mark is less than `MARK_MIN_GAP_S` from
+/// `moment`. An id has whole seconds (`lw_model::mark_id`), so both are compared as whole seconds:
+/// a difference of 9 is then always less than 10 s. A pair 9 to 10 s apart can give false. An id
+/// that does not parse proves nothing.
+fn holds(id: &str, moment: DateTime<Utc>) -> bool {
+    let stamp = id.strip_prefix("m-").and_then(|r| r.split_once('-')).map(|(stamp, _)| stamp);
+    stamp
+        .and_then(|s| NaiveDateTime::parse_from_str(s, "%Y%m%dT%H%M%SZ").ok())
+        .is_some_and(|at| (moment.timestamp() - at.and_utc().timestamp()).abs() < mark_limits::MARK_MIN_GAP_S)
+}
+
+/// What the person reads: `Ok` when a mark holds the `moment` that the person means. A merged
+/// request has no mark of its own, and the service merges by the time of the two requests. So the
+/// other mark can be for another moment (`--ago` of either request): [`holds`] tells. The words
+/// "sent" and "recorded" are only for a mark that the service made.
+fn waited_text(w: &Waited, has_note: bool, moment: DateTime<Utc>) -> Result<String, String> {
     match w {
         Waited::Result(Outcome::Recorded { id }) => Ok(format!("mark recorded: {id}")),
-        Waited::Result(Outcome::Merged { id }) if ago_s != 0 => Err(format!(
+        Waited::Result(Outcome::Merged { id }) if !holds(id, moment) => Err(format!(
             "no mark was made for that time: too soon after mark {id}. Run the command again in {} s",
             mark_limits::MARK_MIN_GAP_S
         )),
@@ -171,6 +178,63 @@ mod tests {
         assert!(!ok && out.is_empty() && err.contains("is stopping, no mark was made"), "{out}{err}");
         assert!(!claims_a_mark(&err), "{err}");
         assert!(files(data.path()).is_empty(), "no request and no result is left");
+    }
+
+    /// Task 0604: exit 0 of a merged request only when the other mark holds the asked moment. Each
+    /// row is two commands, and the real intake merges the second. A row is (`--ago`, second) of
+    /// each command. The rows of 9, 10 and 11 s have the asked moment after and before the mark.
+    /// In the last two rows the clock steps back between the commands.
+    #[test]
+    fn a_merged_mark_is_a_success_only_when_the_other_mark_holds_the_moment() {
+        type Command = (u32, u32);
+        let rows: [(Command, Command, bool); 14] = [
+            ((1800, 0), (0, 7), false),
+            ((0, 0), (1800, 7), false),
+            ((30, 0), (30, 3), true),
+            ((0, 0), (0, 9), true),
+            ((0, 0), (5, 3), true),
+            // The moment of the second command: 9, 10 and 11 s after the mark, then before it.
+            ((4, 0), (0, 5), true),
+            ((5, 0), (0, 5), false),
+            ((6, 0), (0, 5), false),
+            ((0, 0), (14, 5), true),
+            ((0, 0), (15, 5), false),
+            ((0, 0), (16, 5), false),
+            ((0, 5), (3, 5), true),
+            ((0, 9), (0, 2), true),
+            ((0, 9), (3, 2), false),
+        ];
+        for (first, second, holds) in rows {
+            let data = used_data();
+            let desk = Desk::new();
+            desk.open(std::sync::Arc::new(|_| true));
+            let serve = |dir: &Path| take_requests(dir, &desk);
+            let (ok, out, err) = go_with(data.path(), None, first.0, first.1, &serve);
+            assert!(ok, "{err}");
+            let id = out.trim().strip_prefix("mark recorded: ").unwrap().to_owned();
+            let (ok, out, err) = go_with(data.path(), None, second.0, second.1, &serve);
+            assert_eq!(ok, holds, "{first:?} {second:?}: {out}{err}");
+            let want = if holds { "merged with mark" } else { "no mark was made for that time: too soon after mark" };
+            assert!(format!("{out}{err}").contains(&format!("{want} {id}")), "{first:?} {second:?}: {out}{err}");
+            assert_eq!((out.is_empty(), err.is_empty()), (!holds, holds), "{out}{err}");
+        }
+    }
+
+    /// Task 0604: the id has whole seconds, so the mark can be up to 1 s later than its id says. The
+    /// answer is yes only when the real difference is less than the limit. An id with no time in it
+    /// says nothing.
+    #[test]
+    fn a_mark_holds_a_moment_only_when_its_id_proves_it() {
+        let at = |ms: i64| chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 20).unwrap() + chrono::TimeDelta::milliseconds(ms);
+        let id = lw_model::mark_id(at(0), 0xff);
+        for (ms, want) in [(9_999, true), (10_000, false), (-9_000, true), (-9_001, false), (0, true)] {
+            assert_eq!(holds(&id, at(ms)), want, "{ms}");
+        }
+        for id in ["", "m-", "m-1", "m-20260301-00ff", "m-20260301T120020Z", "m-20261301T120020Z-00ff", "20260301T120020Z-00ff"] {
+            assert!(!holds(id, at(0)), "{id}");
+            let merged = Waited::Result(Outcome::Merged { id: id.into() });
+            assert!(waited_text(&merged, false, at(0)).is_err(), "{id}");
+        }
     }
 
     /// Hard cases of task 0524: no service, a service that takes the request and says nothing (an

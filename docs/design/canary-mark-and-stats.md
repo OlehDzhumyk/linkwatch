@@ -36,8 +36,10 @@ summaries (ADR 0013 D6); it makes no new rule.
      `accept` and the CLI both call it, so the CLI refuses a bad note before it writes.
    - **Result for the CLI** (task 0524). The run writes `<request name>.result` beside the request
      (atomic, mode 0640). The CLI waits for it at most `RESULT_WAIT` (7 s), deletes it after the
-     read and prints the outcome. Recorded and merged (the 10 s gap rule) give exit 0, the others
-     exit 1. With `--ago`, merged gives exit 1: no mark holds that time. When the run took the
+     read and prints the outcome. Recorded gives exit 0. Merged (the 10 s gap rule compares the
+     request times) gives exit 0 only when the other mark holds the asked moment: the time in its
+     id is less than `MARK_MIN_GAP_S` from request time - `ago_s`, in whole seconds (task 0604).
+     Else, or when the id does not parse, exit 1. The other outcomes give exit 1. When the run took the
      request and gave no result, the CLI says that it does not know the result, exit 1. The run
      deletes a result that nobody took in 60 s.
 2. **Time.** `at` = request time - `ago_s`. `ago_s` is 0 to `MARK_MAX_AGO_S` (3600). For a CLI
