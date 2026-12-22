@@ -45,7 +45,7 @@ pub(crate) fn sample(name: &str, role: IfaceRole) -> Sample {
         },
         gw: Some(ProbeResult::ok(3.2)),
         isp: None,
-        net: MultiResult { ok: 3, of: 3, rtt_ms: Some(17.5) },
+        net: MultiResult { ok: 3, of: 3, rtt_ms: Some(17.5), host_ms: None },
         tcp: None,
         dns: Some(ProbeResult::fail("timeout")),
         rx_delta: 0,

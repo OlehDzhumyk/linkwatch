@@ -40,7 +40,7 @@ fn tick(run: &str, sec: i64, (iface, role): (&str, IfaceRole), state: PathState)
         link,
         gw: Some(probe(state != PathState::LanDown)),
         isp: Some(probe(ok)),
-        net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(15.0) },
+        net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

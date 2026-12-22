@@ -306,7 +306,7 @@ fn list_sample(iface: &str, role: crate::model::IfaceRole, t: Tick) -> Record {
         link: LinkState { present: true, up: true, carrier: t != Tick::NoLink, ..LinkState::default() },
         gw: (t != Tick::NoLink).then(|| if ok { ProbeResult::ok(4.0) } else { ProbeResult::fail("timeout") }),
         isp: None,
-        net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(12.0) },
+        net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(12.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

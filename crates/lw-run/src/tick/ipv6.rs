@@ -141,7 +141,7 @@ mod state6_tests {
     /// `wan_down`; a gateway that was asked and lost stays `lan_down`.
     #[test]
     fn an_unmeasured_ipv6_gateway_is_not_lan_down() {
-        let lost = Some(MultiResult { ok: 0, of: 3, rtt_ms: None });
+        let lost = Some(MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None });
         // (case, gw6, expected state6)
         let rows = [
             ("gw6 not measured", None, PathState::WanDown),

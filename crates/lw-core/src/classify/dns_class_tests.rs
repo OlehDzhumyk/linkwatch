@@ -96,7 +96,7 @@ fn a_class_that_fails_twice_in_a_row_counts_while_other_classes_answer() {
 /// One query with the internet down (`net` and TCP fail) or up.
 fn with_internet(class: Option<DnsClass>, ok: bool, internet: bool) -> Sample {
     let mut s = sample(class, ok);
-    s.net = MultiResult { ok: if internet { 3 } else { 0 }, of: 3, rtt_ms: None };
+    s.net = MultiResult { ok: if internet { 3 } else { 0 }, of: 3, rtt_ms: None, host_ms: None };
     s
 }
 

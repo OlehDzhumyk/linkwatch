@@ -32,7 +32,7 @@ fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
         link: link_ok(),
         gw: Some(probe(true)),
         isp: Some(probe(!outage)),
-        net: MultiResult { ok: if outage { 0 } else { 3 }, of: 3, rtt_ms: (!outage).then_some(15.0) },
+        net: MultiResult { ok: if outage { 0 } else { 3 }, of: 3, rtt_ms: (!outage).then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,
@@ -307,7 +307,7 @@ fn a_long_unplug_across_a_restart_is_a_witness_only_in_its_own_run_and_window() 
 fn unplugged(e: &mut Envelope) {
     if let Record::Sample(s) = &mut e.rec {
         (s.link.carrier, s.link.ipv4, s.link.gateway) = (false, None, None);
-        (s.gw, s.isp, s.net, s.state) = (None, None, MultiResult { ok: 0, of: 3, rtt_ms: None }, PathState::LinkDown);
+        (s.gw, s.isp, s.net, s.state) = (None, None, MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None }, PathState::LinkDown);
     }
 }
 
@@ -381,7 +381,7 @@ fn a_restart_within_the_gap_leaves_no_linked_hole_between_spans_without_link() {
             && (101..103).contains(&sec)
         {
             (s.gw, s.isp, s.net, s.state) =
-                (Some(ProbeResult::fail("timeout")), None, MultiResult { ok: 0, of: 3, rtt_ms: None }, PathState::LanDown);
+                (Some(ProbeResult::fail("timeout")), None, MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None }, PathState::LanDown);
         }
         let mut eth = tick(sec, "eth0", IfaceRole::Ethernet, false);
         if sec == 100 || sec == 103 {
@@ -410,7 +410,7 @@ fn the_other_path_fails_too_only_when_it_covers_a_share_of_the_episode() {
             && down
         {
             (s.gw, s.isp, s.net, s.state) =
-                (Some(ProbeResult::fail("timeout")), None, MultiResult { ok: 0, of: 3, rtt_ms: None }, PathState::LanDown);
+                (Some(ProbeResult::fail("timeout")), None, MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None }, PathState::LanDown);
         }
         e
     };

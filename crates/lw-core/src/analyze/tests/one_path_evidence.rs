@@ -39,7 +39,7 @@ fn sample(t: Tick) -> Sample {
         link,
         gw: Some(probe(t.gw, 4.0)),
         isp: Some(probe(t.isp, 9.0)),
-        net: MultiResult { ok: if t.net { 3 } else { 0 }, of: 3, rtt_ms: t.net.then_some(15.0) },
+        net: MultiResult { ok: if t.net { 3 } else { 0 }, of: 3, rtt_ms: t.net.then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

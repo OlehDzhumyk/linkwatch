@@ -131,7 +131,7 @@ mod tests {
             link: LinkState { present: true, up: true, carrier: true, ..Default::default() },
             gw: None,
             isp: isp_ok.map(|ok| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") }),
-            net: MultiResult { ok: 0, of: 3, rtt_ms: None },
+            net: MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None },
             tcp: None,
             dns: None,
             rx_delta: 0,

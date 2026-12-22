@@ -132,7 +132,7 @@ mod tests {
             link: LinkState::default(),
             gw: Some(gw.map(ProbeResult::ok).unwrap_or_else(|| ProbeResult::fail("timeout"))),
             isp: None,
-            net: MultiResult { ok: 3, of: 3, rtt_ms: Some(10.0) },
+            net: MultiResult { ok: 3, of: 3, rtt_ms: Some(10.0), host_ms: None },
             tcp: None,
             dns: None,
             rx_delta: 100,

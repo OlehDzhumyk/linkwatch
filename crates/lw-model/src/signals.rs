@@ -68,11 +68,14 @@ pub enum Signal {
     IspHop,
     /// The IPv6 part of a link.
     Ipv6,
+    /// The delay of the host in an echo probe (`ProbeResult.host_ms`, task 0641). A Linux session of an
+    /// older version has no set and no value: a reader also asks the field.
+    ProbeHostDelay,
 }
 
 impl Signal {
     /// Every signal that this version knows.
-    pub const ALL: [Signal; 25] = [
+    pub const ALL: [Signal; 26] = [
         Signal::Suspend,
         Signal::DriverReset,
         Signal::Throttling,
@@ -98,6 +101,7 @@ impl Signal {
         Signal::Resolvers,
         Signal::IspHop,
         Signal::Ipv6,
+        Signal::ProbeHostDelay,
     ];
 
     /// The signal of a stored name; `None` for a name that this version does not know.

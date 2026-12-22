@@ -108,7 +108,7 @@ fn no_link_net_of(of: u8) -> Vec<Envelope> {
         if let Record::Sample(s) = &mut e.rec
             && s.iface == "eth0"
         {
-            s.net = MultiResult { ok: 0, of, rtt_ms: None };
+            s.net = MultiResult { ok: 0, of, rtt_ms: None, host_ms: None };
         }
     }
     v

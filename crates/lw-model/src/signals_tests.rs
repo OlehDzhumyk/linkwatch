@@ -2,9 +2,9 @@ use super::*;
 use crate::{Envelope, EventKind, Record, SCHEMA_VERSION, SessionMeta};
 use serde_json::json;
 
-/// The stored names (docs/design/platform-signals.md §2, and `ipv6` of §5.2): a rename loses the
+/// The stored names (docs/design/platform-signals.md §2, `ipv6` of §5.2, and `probe_host_delay` of task 0641): a rename loses the
 /// signal of each old session.
-const NAMES: [&str; 25] = [
+const NAMES: [&str; 26] = [
     "suspend",
     "driver_reset",
     "throttling",
@@ -30,6 +30,7 @@ const NAMES: [&str; 25] = [
     "resolvers",
     "isp_hop",
     "ipv6",
+    "probe_host_delay",
 ];
 
 /// `meta.json` of a session before the field, as the writer wrote it.

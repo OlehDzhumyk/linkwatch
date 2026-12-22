@@ -18,7 +18,11 @@ fn tick(iface: &str, role: IfaceRole, up: bool) -> Sample {
         link: LinkState::default(),
         gw: Some(fail()),
         isp: Some(if up { ProbeResult::ok(5.0) } else { fail() }),
-        net: if up { MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0) } } else { MultiResult { ok: 0, of: 3, rtt_ms: None } },
+        net: if up {
+            MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0), host_ms: None }
+        } else {
+            MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None }
+        },
         tcp: None,
         dns: None,
         rx_delta: 0,

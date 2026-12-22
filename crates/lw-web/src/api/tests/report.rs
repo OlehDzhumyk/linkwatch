@@ -110,7 +110,7 @@ fn sample_on(iface: &str, role: IfaceRole, state: PathState) -> Record {
         link: LinkState::default(),
         gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(4.0) }),
         isp: None,
-        net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(12.0) },
+        net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(12.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

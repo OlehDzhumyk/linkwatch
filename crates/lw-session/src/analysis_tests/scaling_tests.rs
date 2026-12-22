@@ -62,7 +62,7 @@ fn sample(iface: &str, role: IfaceRole, gw_ms: Option<f64>) -> Envelope {
         link: LinkState { present: true, up: true, carrier: true, ..Default::default() },
         gw: Some(gw_ms.map_or_else(|| ProbeResult::fail("timeout"), ProbeResult::ok)),
         isp: None,
-        net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(15.0) },
+        net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

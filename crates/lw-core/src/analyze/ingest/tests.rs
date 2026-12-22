@@ -15,7 +15,7 @@ fn sample(iface: &str, state: PathState) -> Sample {
         link: LinkState { carrier: true, ..LinkState::default() },
         gw: Some(if is_bad(state) { ProbeResult::fail("timeout") } else { ProbeResult::ok(2.0) }),
         isp: None,
-        net: MultiResult { ok: if is_bad(state) { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0) },
+        net: MultiResult { ok: if is_bad(state) { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

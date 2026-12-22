@@ -220,7 +220,8 @@ fn sample(bad: bool) -> Sample {
     s.link = link();
     s.dns = Some(ProbeResult::ok(5.0).from_server(TARGET.parse().unwrap()));
     if bad {
-        (s.state, s.gw, s.net) = (PathState::LanDown, Some(ProbeResult::fail("timeout")), MultiResult { ok: 0, of: 3, rtt_ms: None });
+        (s.state, s.gw, s.net) =
+            (PathState::LanDown, Some(ProbeResult::fail("timeout")), MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None });
     }
     s
 }
