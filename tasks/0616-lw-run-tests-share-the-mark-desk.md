@@ -1,7 +1,7 @@
 ---
 id: 0616
 title: Tests of lw-run that run a session do not share the mark desk
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0607
@@ -14,10 +14,10 @@ branch: t3/task-0616
 
 ## Done when
 
-- [ ] Each test that runs a session holds one shared async lock (`crates/lw-run/src/tests/desk_lock.rs`) for the whole test. The product code does not change.
-- [ ] `cargo test --locked -p lw-run --lib close_bundles` passes 50 times of 50 on the CI host. The same command on the base fails.
-- [ ] The full `cargo test --locked -p lw-run --lib` passes 5 times of 5.
-- [ ] A test that fails does not make the others fail.
+- [x] Each test that runs a session holds one shared async lock (`crates/lw-run/src/tests/desk_lock.rs`) for the whole test. The product code does not change.
+- [x] `cargo test --locked -p lw-run --lib close_bundles` passes 50 times of 50 on the CI host. The same command on the base fails.
+- [x] The full `cargo test --locked -p lw-run --lib` passes 5 times of 5.
+- [x] A test that fails does not make the others fail.
 
 ## How to check
 
