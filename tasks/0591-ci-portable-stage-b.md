@@ -26,6 +26,24 @@ Not covered: `lw-tls` and the features `cve` and `alerts`. That is task 0612.
 - [ ] ARCHITECTURE section 3.4 says what the check covers and what it does not (no test run, no link).
 - [ ] Owned files: `scripts/check-portable.sh`, `deny.toml`, `docs/ARCHITECTURE.md`
 
+Note (task 0495, ADR 0019): `lw-tls` uses `ring`, and `ring` compiles C also in `cargo check`. A cross check without
+the SDK of the target must leave out `lw-tls` and the features that need it (`cve`, `alerts`). To check the TLS
+features, use a native runner or an SDK. So "the whole
+workspace, not a list" in the first box needs `--exclude lw-tls` and named features, or a native runner.
+
+This command checks the most of the workspace without `lw-tls`:
+
+```sh
+RUSTFLAGS="-D warnings" cargo check --locked --workspace --exclude lw-tls --all-targets --no-default-features \
+  --features linkwatch/router-audit,lw-core/clap,lw-core/test-util,lw-store/test-util,lw-web/ts \
+  --target x86_64-pc-windows-msvc
+```
+
+Result, 2026-12-22, on a Mac without a Windows SDK, Rust 1.100.1: exit 0, no warning. It covers 17 of the 18 library
+crates and the binary, with test code. It does not cover `lw-tls` and the code behind `cve` (`lw-router`, `lw-web`)
+and `alerts` (`lw-notify`, `lw-run`). The same workspace with default features: exit 101, `ring`,
+`fatal error: 'assert.h' file not found`. Not run on Linux.
+
 ## How to check
 
 Full CI on the CI host. `--no-default-features` passes.

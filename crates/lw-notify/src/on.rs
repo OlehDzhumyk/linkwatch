@@ -1,4 +1,4 @@
-//! Optional ntfy alert notifications (pure Rust HTTP/HTTPS, non-blocking, rate-limited).
+//! Optional ntfy alert notifications (HTTP, or HTTPS with `lw-tls`; non-blocking, rate-limited).
 
 use crate::config::{Alerts, WebhookTarget, parse_webhook_url};
 use crate::limits::MAX_TOKEN_CHARS;

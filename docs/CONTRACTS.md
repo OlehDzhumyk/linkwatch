@@ -259,7 +259,7 @@ pub fn validate_local_host(raw: &str) -> anyhow::Result<Ipv4Addr>; // private/lo
 pub async fn probe_gateway_ports(gw: Ipv4Addr) -> Vec<PortCheck>;
 pub async fn run_probe(gw: Ipv4Addr, gw_mac: Option<String>, req: &RouterProbeRequest, upnp_url: Option<&str>) -> RouterAudit;
 
-// crates/lw-router/src/cve.rs (feature `cve`) — on-demand pure-Rust TLS lookup (CIRCL -> NIST NVD 2.0 + CISA KEV + offline bundle), CPE normalization, 24 h cache.
+// crates/lw-router/src/cve.rs (feature `cve`) — on-demand TLS lookup (`rustls` with `ring`) (CIRCL -> NIST NVD 2.0 + CISA KEV + offline bundle), CPE normalization, 24 h cache.
 pub fn normalize_device_query(vendor: Option<&str>, model: &str) -> (Option<String>, String);
 pub fn version_lt(a: &str, b: &str) -> Option<bool>;
 pub async fn lookup_cves(data_dir: &Path, req: &CveLookupRequest, nvd_api_key: Option<&str>) -> anyhow::Result<CveLookupResponse>;

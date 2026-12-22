@@ -1,6 +1,6 @@
 # cargo-deny policy (CI job `deny`; scripts/ci.sh). Replaces cargo-audit.
 # Run: cargo deny check
-# The project is pure Rust, a Linux service: check the Linux targets only.
+# The project is a Linux service, Rust with one C dependency (`ring`, ADR 0019): check the Linux targets only.
 
 [graph]
 all-features = true

@@ -47,5 +47,8 @@
    `aarch64-linux-musl-gcc`, and the musl builds fail. Both targets build with
    `CC_x86_64_unknown_linux_musl=gcc`, `CC_aarch64_unknown_linux_musl=clang` and `rust-lld` as the
    linker. They need no musl or arm64 C library.
-4. `aws-lc-rs`, the default provider of `rustls`, was not taken: it is not in the tree, and its C build
+4. Cost for the macOS and Windows work: `ring` compiles C also in `cargo check`. A cross check without the SDK of
+   the target fails (seen on a Mac for `x86_64-pc-windows-msvc`; no Linux host was tried). It must leave out
+   `lw-tls`, `cve` and `alerts`; these need a native runner or an SDK (docs/design/platform-seam.md, section 6).
+5. `aws-lc-rs`, the default provider of `rustls`, was not taken: it is not in the tree, and its C build
    is larger. OpenSSL stays banned (`deny.toml`).
