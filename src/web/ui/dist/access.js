@@ -116,8 +116,11 @@ async function letIn() {
 async function reject(d) {
     await act(() => postReject(d.id), (r) => {
         if (r.ok) {
-            if (match ? match.device.id === d.id : waiting?.length === 1)
+            const mine = match ? match.device.id === d.id : waiting?.length === 1 && waiting[0]?.id === d.id;
+            if (mine)
                 clearCode();
+            else if (!match)
+                viewOnly();
             const key = r.data.blocked ? "acc.rejected" : "acc.rejected_free";
             result = () => t(key, { name: browserName(d.label) });
         }
