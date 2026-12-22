@@ -4,17 +4,19 @@
 use lw_config::Config;
 use lw_core::{analyze, compare as cmp};
 use lw_model::SessionMeta;
-#[cfg(not(test))]
-use lw_session::access::probe;
 use lw_session::access::{self, NoSession};
 use lw_session::{LoadOpts, SessionResult, load};
 use lw_store::{self as store, session_id::WHICH_DATA_DIR};
 use lw_support_report::{self as support_report, SupportFormat, SupportInput, SupportOpts};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-// Root reads every folder: the tests ask what a user without rights gets.
+
+/// The questions to the system about a folder (`evidence` asks them too). Root reads every folder:
+/// the tests ask what a user without rights gets.
+#[cfg(not(test))]
+pub(super) const PROBE: access::Probe = access::SYSTEM;
 #[cfg(test)]
-use tests::probe;
+pub(super) use tests::PROBE;
 
 /// The data folder has mode 0750: only its owner and the group read it.
 const DENIED: &str = "permission denied: run with sudo, or as a member of the linkwatch group";
@@ -26,7 +28,7 @@ pub(crate) fn sessions(cfg: &Config) -> anyhow::Result<bool> {
 }
 
 fn list_sessions(cfg: &Config, out: &mut dyn Write) -> anyhow::Result<bool> {
-    let all = access::list(&cfg.data_dir, probe).map_err(|_| anyhow::anyhow!(DENIED))?;
+    let all = access::list(&cfg.data_dir, PROBE).map_err(|_| anyhow::anyhow!(DENIED))?;
     for (dir, m) in all.sessions {
         let done = if dir.join(store::SUMMARY_FILE).exists() { "done" } else { "open" };
         writeln!(out, "{}  {}  {}  {}", m.started.format("%Y-%m-%d %H:%M"), done, m.point.as_deref().unwrap_or("-"), dir.display())?;
@@ -36,24 +38,22 @@ fn list_sessions(cfg: &Config, out: &mut dyn Write) -> anyhow::Result<bool> {
 }
 
 /// A session argument is a folder, or a session id under the data folder (`lw_session`: one rule).
-/// The error ends with the argument, so a person sees which of several is wrong.
 fn session_dir(cfg: &Config, s: &str) -> anyhow::Result<PathBuf> {
-    named_session(&cfg.data_dir, s).map_err(|e| match e {
-        NoSession::Denied => anyhow::anyhow!(denied_text(s)),
-        NoSession::Missing => {
-            anyhow::anyhow!("session not found: no such folder, and no such id in the data folder ({WHICH_DATA_DIR}): {s}")
+    access::named(&cfg.data_dir, s, PROBE).map_err(|e| anyhow::anyhow!(no_session_text(e, s)))
+}
+
+/// The error text for the session argument `s` (`evidence` uses it too). It ends with the argument,
+/// so a person sees which of several is wrong.
+pub(super) fn no_session_text(why: NoSession, s: &str) -> String {
+    match why {
+        NoSession::Denied => format!("{DENIED}: {s}"),
+        NoSession::Missing => format!("session not found: no such folder, and no such id in the data folder ({WHICH_DATA_DIR}): {s}"),
+        NoSession::NotSearched => {
+            format!(
+                "session not found: you may not search the current folder, and there is no such id in the data folder ({WHICH_DATA_DIR}): {s}"
+            )
         }
-    })
-}
-
-/// The folder that a session argument names (`evidence` asks it too).
-pub(super) fn named_session(data_dir: &Path, s: &str) -> Result<PathBuf, NoSession> {
-    access::named(data_dir, s, probe)
-}
-
-/// The error text for the session argument `s` that this user may not read.
-pub(super) fn denied_text(s: &str) -> String {
-    format!("{DENIED}: {s}")
+    }
 }
 
 fn session_dirs(cfg: &Config, sessions: &[String]) -> anyhow::Result<Vec<PathBuf>> {
@@ -62,9 +62,9 @@ fn session_dirs(cfg: &Config, sessions: &[String]) -> anyhow::Result<Vec<PathBuf
 
 /// The session that started last (`evidence` takes it too).
 pub(super) fn newest_session(data_dir: &Path) -> anyhow::Result<PathBuf> {
-    access::newest(data_dir, probe).map_err(|e| match e {
+    access::newest(data_dir, PROBE).map_err(|e| match e {
         NoSession::Denied => anyhow::anyhow!(DENIED),
-        NoSession::Missing => anyhow::anyhow!("no sessions in the data folder ({WHICH_DATA_DIR})"),
+        NoSession::Missing | NoSession::NotSearched => anyhow::anyhow!("no sessions in the data folder ({WHICH_DATA_DIR})"),
     })
 }
 

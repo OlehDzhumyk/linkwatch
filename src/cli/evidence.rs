@@ -5,7 +5,7 @@
 
 use super::reports;
 use lw_config::Config;
-use lw_session::access::NoSession;
+use lw_session::access::{self, NoSession, Probe};
 use lw_session::evidence::{self, EvidenceListBody, EvidenceView, EvidenceViewBody, Marked, PackViews};
 use lw_store::session_id::journal_dir;
 use lw_support_report::{Audience, PackEvidence, SupportPack};
@@ -30,28 +30,34 @@ enum Target {
     NotFound(String),
 }
 
-/// The question of the report commands about a session argument ([`reports::named_session`]).
-type Ask = fn(&Path, &str) -> Result<PathBuf, NoSession>;
-
 /// The session that `s` names; `None` when there is none. `Err`: this user may not read it, so
 /// `s` is never read as a bundle key (task 0604).
-fn named(data_dir: &Path, s: &str, ask: Ask) -> Result<Option<PathBuf>, String> {
-    match ask(data_dir, s) {
-        Err(NoSession::Denied) => Err(reports::denied_text(s)),
-        Ok(_) | Err(NoSession::Missing) => Ok(evidence::session_dir(data_dir, s)),
+fn named(data_dir: &Path, s: &str, probe: Probe) -> Result<Option<PathBuf>, String> {
+    match access::named(data_dir, s, probe) {
+        Err(e @ NoSession::Denied) => Err(reports::no_session_text(e, s)),
+        Ok(_) | Err(NoSession::Missing | NoSession::NotSearched) => Ok(evidence::session_dir(data_dir, s)),
+    }
+}
+
+/// The text for `s`, which is no session and no bundle key. The reason is asked again: `named`
+/// takes a folder without a `meta.json` too, and `.` in a closed current folder gives it the data folder.
+fn no_session(s: &str, probe: Probe) -> String {
+    match access::why_none(s, probe) {
+        NoSession::Missing => format!("no session {s}"),
+        e => reports::no_session_text(e, s),
     }
 }
 
 /// One argument is a session when it names one, else a key of the newest session.
-fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>, ask: Ask) -> Target {
+fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>, probe: Probe) -> Target {
     let newest = || reports::newest_session(data_dir).map_err(|e| e.to_string());
     let found = match first {
         None => newest().map(Target::List),
-        Some(s) => named(data_dir, s, ask).and_then(|dir| match (dir, key) {
+        Some(s) => named(data_dir, s, probe).and_then(|dir| match (dir, key) {
             (Some(d), Some(k)) => Ok(Target::One(d, k.to_owned())),
             (Some(d), None) => Ok(Target::List(d)),
             (None, None) if evidence::valid_key(s) => newest().map(|d| Target::One(d, s.to_owned())),
-            (None, _) => Err(format!("no session {s}")),
+            (None, _) => Err(no_session(s, probe)),
         }),
     };
     match found {
@@ -74,7 +80,7 @@ pub(crate) fn main(cfg: &Config, first: Option<String>, key: Option<String>, for
 
 /// The output and whether the target was found.
 fn run(data_dir: &Path, first: Option<&str>, key: Option<&str>, format: Format) -> anyhow::Result<(String, bool)> {
-    match target(data_dir, first, key, reports::named_session) {
+    match target(data_dir, first, key, reports::PROBE) {
         Target::NotFound(e) => Ok((format!("{e}\n"), false)),
         Target::List(dir) => {
             let body = EvidenceListBody::of(&evidence::list(&dir)?);

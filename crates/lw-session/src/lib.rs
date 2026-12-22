@@ -237,8 +237,13 @@ pub mod evidence;
 /// The dir that a session argument names: a path to a dir, else a session id under `data_dir`.
 /// The one rule of the CLI commands and the evidence readers (review 0427b r1 f5).
 pub fn session_path(data_dir: &Path, name: &str) -> PathBuf {
+    path_or_id(data_dir, name, Path::is_dir)
+}
+
+/// [`session_path`] with the question "is it a dir" as an argument (`access::Probe`).
+fn path_or_id(data_dir: &Path, name: &str, is_dir: fn(&Path) -> bool) -> PathBuf {
     let p = Path::new(name);
-    if p.is_dir() { p.to_path_buf() } else { data_dir.join(name) }
+    if is_dir(p) { p.to_path_buf() } else { data_dir.join(name) }
 }
 
 // Task 0524: "permission denied" is not "not found".

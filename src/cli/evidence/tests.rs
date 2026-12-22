@@ -193,20 +193,75 @@ fn a_closed_session_is_permission_denied_and_not_a_bundle_key() {
     }
 }
 
-/// Review 0604 r1 f1: `sudo -u linkwatch` in a home folder of mode 0700. The system says "denied"
-/// for each relative path, and a bundle key is still a bundle key of the newest session.
+/// The system for a user who may not search the current folder (`sudo -u linkwatch` in a home folder
+/// of mode 0700): "denied" for each relative path.
+const CLOSED_HERE: Probe = Probe {
+    is_dir: |d| d.is_absolute() && d.is_dir(),
+    read: |d| if d.is_absolute() { access::probe(d) } else { no_relative(d) },
+    look: no_relative,
+};
+/// Each name in the current folder is a link to a session in a closed folder.
+const LINKS_HERE: Probe = Probe { look: |_| Ok(()), ..CLOSED_HERE };
+
+fn no_relative(d: &Path) -> std::io::Result<()> {
+    use std::io::ErrorKind::{NotFound, PermissionDenied};
+    // The system looks at no folder for an empty path.
+    Err(if d.as_os_str().is_empty() { NotFound } else { PermissionDenied }.into())
+}
+
+/// Tasks 0604 and 0606: what `evidence` and the report commands say for each argument, in a current
+/// folder that is open (the one of the test), closed, or has links to a closed session.
 #[test]
-fn a_bundle_key_works_in_a_current_folder_that_the_user_may_not_search() {
-    use lw_session::access;
+fn the_text_names_the_true_reason_for_each_argument_and_current_folder() {
     const KEY: &str = "outage-20260301T120000Z-2";
-    let ask: Ask = |data_dir, s| {
-        access::named(data_dir, s, |d| if d.is_relative() { Err(std::io::ErrorKind::PermissionDenied.into()) } else { access::probe(d) })
-    };
+    /// A relative path to a session that is there.
+    const HERE: &str = "testdata/golden/synthetic-dual-path";
+    const FOUND: &str = "";
+    const DENIED: &str = "permission denied: run with sudo";
+    const NO_SESSION: &str = "no session ";
+    const NO_BUNDLE: &str = "no bundle ";
+    const NOT_THERE: &str = "session not found: no such folder, and no such id";
+    const NOT_SEARCHED: &str = "session not found: you may not search the current folder, and there is no such id";
     let d = two_sessions();
     let new = d.path().join("new");
-    assert_eq!(target(d.path(), Some(KEY), None, ask), Target::One(new.clone(), KEY.into()));
-    assert_eq!(target(d.path(), Some("new"), None, ask), Target::List(new));
-    assert!(matches!(target(d.path(), Some("folder/new"), None, ask), Target::NotFound(e) if e.starts_with("permission denied")));
+    let gone = d.path().join("gone");
+    // Argument; `evidence`, then a report command, each with the current folder open, closed, with links.
+    let rows = [
+        ("new", [FOUND; 3], [FOUND; 3]),
+        (new.to_str().unwrap(), [FOUND; 3], [FOUND; 3]),
+        (gone.to_str().unwrap(), [NO_SESSION; 3], [NOT_THERE; 3]),
+        (KEY, [FOUND, FOUND, DENIED], [NOT_THERE, NOT_SEARCHED, DENIED]),
+        ("nope", [NO_BUNDLE, NO_BUNDLE, DENIED], [NOT_THERE, NOT_SEARCHED, DENIED]),
+        ("no.key", [NO_SESSION, NOT_SEARCHED, DENIED], [NOT_THERE, NOT_SEARCHED, DENIED]),
+        ("nope/", [NO_SESSION, DENIED, DENIED], [NOT_THERE, DENIED, DENIED]),
+        ("./nope", [NO_SESSION, DENIED, DENIED], [NOT_THERE, DENIED, DENIED]),
+        ("a/nope", [NO_SESSION, DENIED, DENIED], [NOT_THERE, DENIED, DENIED]),
+        (HERE, [FOUND, DENIED, DENIED], [FOUND, DENIED, DENIED]),
+    ];
+    let evidence = |arg: &str, probe| match target(d.path(), Some(arg), None, probe) {
+        Target::NotFound(e) => e,
+        Target::One(dir, key) if evidence::one(&dir, &key).unwrap().is_none() => NO_BUNDLE.into(),
+        Target::One(..) | Target::List(_) => FOUND.into(),
+    };
+    let report = |arg: &str, probe| access::named(d.path(), arg, probe).map_or_else(|e| reports::no_session_text(e, arg), |_| FOUND.into());
+    let mut wrong = Vec::new();
+    let mut check = |what: &str, got: String, want: &str| {
+        if (want.is_empty() && !got.is_empty()) || !got.starts_with(want) {
+            wrong.push(format!("{what}: {got:?}, not {want:?}"));
+        }
+    };
+    for (i, probe) in [reports::PROBE, CLOSED_HERE, LINKS_HERE].into_iter().enumerate() {
+        for (arg, by_evidence, by_report) in &rows {
+            check(&format!("evidence {arg}, folder {i}"), evidence(arg, probe), by_evidence[i]);
+            check(&format!("report {arg}, folder {i}"), report(arg, probe), by_report[i]);
+        }
+        // No folder of a session: the current folder, the one above it, nothing.
+        for (arg, wants) in [(".", [NO_SESSION, DENIED, DENIED]), ("..", [NO_SESSION, DENIED, DENIED]), ("", [NO_SESSION; 3])] {
+            check(&format!("evidence {arg:?}, folder {i}"), evidence(arg, probe), wants[i]);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(target(d.path(), Some(KEY), None, CLOSED_HERE), Target::One(new, KEY.into()));
 }
 
 #[test]
