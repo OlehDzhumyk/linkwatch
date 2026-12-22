@@ -160,6 +160,8 @@ fn loss_and_local_codes() {
 /// open is the ping-socket permission (local); EACCES from `recv` is an ICMPv6 Destination
 /// Unreachable (codes 1, 5, 6) from the network, and from a TCP `connect` a rejection after the
 /// SYN left: both are loss. TCP errors after the SYN (reset, abort, protocol) are loss too.
+/// POSIX numbers, so Unix.
+#[cfg(unix)]
 #[test]
 fn socket_errors_by_stage() {
     use libc::*;

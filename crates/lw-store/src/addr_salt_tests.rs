@@ -1,15 +1,18 @@
 //! The salt file of a session (task 0225).
 
 use super::*;
-use std::os::unix::fs::PermissionsExt;
 
-/// The first call makes the salt with mode 0600; a restarted run reads the same salt.
+/// The first call makes the salt (on Unix with mode 0600); a restarted run reads the same salt.
 #[test]
 fn the_salt_is_made_once_and_kept() {
     let dir = tempfile::tempdir().unwrap();
     let first = load_or_create(dir.path()).unwrap();
-    let mode = fs::metadata(dir.path().join(ADDR_SALT_FILE)).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(dir.path().join(ADDR_SALT_FILE)).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
     assert_eq!(load_or_create(dir.path()).unwrap(), first);
     assert!(!dir.path().join(TMP_FILE).exists(), "no temporary file is left");
 

@@ -122,7 +122,9 @@ fn the_read_mark_needs_a_read_bundle_and_the_dirs() {
 }
 
 /// Review 0427b r1 f3: one bundle that cannot be opened (a link to itself) does not fail the list of
-/// the pack; it is skipped as malformed and the other bundles read.
+/// the pack; it is skipped as malformed and the other bundles read. Unix: it makes a symlink, which
+/// needs a special right on Windows.
+#[cfg(unix)]
 #[test]
 fn one_bundle_that_cannot_be_opened_is_skipped_not_an_error() {
     let d = session(INDEX, BUNDLE);

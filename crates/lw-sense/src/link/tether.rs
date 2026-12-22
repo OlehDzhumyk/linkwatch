@@ -68,7 +68,9 @@ pub fn skipped_tethers_in(root: &Path) -> Vec<SkippedTether> {
     physical_names(root).into_iter().filter_map(|iface| tether_driver(root, &iface).map(|driver| SkippedTether { iface, driver })).collect()
 }
 
+/// Unix: each test links a driver in a fake sysfs.
 #[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use crate::link::{list_candidates_in, skipped_tethers_in};
     use std::path::Path;

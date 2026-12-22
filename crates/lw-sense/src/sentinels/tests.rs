@@ -1,7 +1,7 @@
 use super::*;
-use crate::model::{
-    EventKind, HostAlertCause, HostAlertKind, HostCounters, PcieErrors, PowerSupply, UeventAction, UeventEvent, UeventSubsystem,
-};
+#[cfg(unix)]
+use crate::model::PcieErrors;
+use crate::model::{EventKind, HostAlertCause, HostAlertKind, HostCounters, PowerSupply, UeventAction, UeventEvent, UeventSubsystem};
 use crate::rtnl_events::Received;
 use std::collections::VecDeque;
 
@@ -97,6 +97,8 @@ fn another_interface_or_a_usb_remove_is_a_uevent_without_an_alert() {
     );
 }
 
+/// Unix: the driver is a symlink.
+#[cfg(unix)]
 #[test]
 fn a_remove_and_an_add_within_one_second_are_two_uevents_and_one_alert() {
     let t = Tree::new();
@@ -253,7 +255,8 @@ fn the_kernel_names_the_interface_of_a_route() {
     assert_eq!(sys::owner_of(source).as_deref(), Some("lo"));
 }
 
-/// The network card of `iface` on `bus`, with `n` correctable errors.
+/// The network card of `iface` on `bus`, with `n` correctable errors. Unix: the bus is a symlink.
+#[cfg(unix)]
 fn card(t: &Tree, iface: &str, bus: &str, n: u64) {
     let device = t.0.join("sys/class/net").join(iface).join("device");
     t.put(&format!("sys/class/net/{iface}/device/aer_dev_correctable"), &format!("RxErr {n}\nTOTAL_ERR_COR {n}\n"));
@@ -264,6 +267,7 @@ fn card(t: &Tree, iface: &str, bus: &str, n: u64) {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn pcie_errors_are_read_each_60_s_and_a_usb_adapter_has_none() {
     let t = Tree::new();

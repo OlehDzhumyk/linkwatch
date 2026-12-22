@@ -41,8 +41,12 @@ mod sys;
 mod template;
 
 #[cfg(test)]
+#[cfg(unix)]
 mod fixture;
 #[cfg(test)]
+mod portable_tests;
+#[cfg(test)]
+#[cfg(unix)]
 mod tests;
 
 pub use reader::{OpenError, Polled, Reader};
