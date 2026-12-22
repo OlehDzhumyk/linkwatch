@@ -4,8 +4,11 @@
 use super::*;
 
 fn isp_pack(session: SessionResult) -> SupportPack {
-    let sessions = [session];
-    let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+    pack_of(&[session])
+}
+
+fn pack_of(sessions: &[SessionResult]) -> SupportPack {
+    let input = SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] };
     build_pack(&input, &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, ..Default::default() })
 }
 
@@ -54,4 +57,66 @@ fn a_pack_with_no_session_rules_nothing_out() {
         r.host_continuous_uptime,
     ];
     assert_eq!(flags, [false; 7]);
+}
+
+/// Task 0548: an unknown NTP state is said to be unknown. Only a reading "not synchronised" says
+/// that the clock was wrong, and only a proved clock is ruled out.
+#[test]
+fn an_unknown_clock_is_not_an_unsynchronised_clock() {
+    const SYNCED: &str = "NTP-synchronised UTC";
+    const UNKNOWN: &str = "NTP state unknown on at least one host";
+    const UNSYNCED: &str = "NTP unsynchronised on at least one host";
+    let (yes, no, unread) = (Some(true), Some(false), None);
+    // (case, clock of each session, note `o_ntp` in the last one, method line, warning)
+    let rows: [(&str, &[Option<bool>], bool, &str, Option<&str>); 9] = [
+        ("known true", &[yes], false, SYNCED, None),
+        ("known false", &[no], false, UNSYNCED, Some("warn_ntp_unsynced")),
+        ("unknown", &[unread], false, UNKNOWN, Some("warn_ntp_unknown")),
+        ("a note of a bad part", &[yes], true, UNSYNCED, Some("warn_ntp_unsynced")),
+        ("true and true", &[yes, yes], false, SYNCED, None),
+        ("true and unknown", &[yes, unread], false, UNKNOWN, Some("warn_ntp_unknown")),
+        ("unknown and true", &[unread, yes], false, UNKNOWN, Some("warn_ntp_unknown")),
+        ("false and unknown", &[no, unread], false, UNSYNCED, Some("warn_ntp_unsynced")),
+        ("unknown and false", &[unread, no], false, UNSYNCED, Some("warn_ntp_unsynced")),
+    ];
+    for (case, clocks, noted, method, warning) in rows {
+        let mut sessions: Vec<_> = clocks.iter().map(|c| SessionResult { clock_synced: *c, ..cable_session(1.0) }).collect();
+        if noted {
+            sessions.last_mut().unwrap().report.observer_findings_msg.push(crate::model::msg!("o_ntp", "clock"));
+        }
+        let pack = pack_of(&sessions);
+        assert!(pack.methodology.iter().any(|l| l.contains(method)), "{case}: {:?}", pack.methodology);
+        let codes: Vec<&str> = pack.readiness.warning_codes.iter().map(String::as_str).filter(|c| c.starts_with("warn_ntp")).collect();
+        assert_eq!(codes, Vec::from_iter(warning), "{case}");
+        assert_eq!(pack.ruled_out.ntp_clock_synced, warning.is_none(), "{case}");
+        assert_eq!(pack.readiness.level == ReadinessLevel::Low, warning == Some("warn_ntp_unsynced"), "{case}: {:?}", pack.readiness);
+    }
+}
+
+/// Task 0548: the method line names the smallest tick of the sessions, in any order.
+#[test]
+fn the_method_line_has_the_smallest_tick_of_the_sessions() {
+    let idle = |tick_s| {
+        let mut s = cable_session(tick_s);
+        s.report.ifaces.clear();
+        s
+    };
+    let rows = [
+        ("1 s, then 5 s", vec![cable_session(1.0), cable_session(5.0)], "1.0s"),
+        ("5 s, then 1 s", vec![cable_session(5.0), cable_session(1.0)], "1.0s"),
+        ("5 s only", vec![cable_session(5.0)], "5.0s"),
+        ("a session without a tick", vec![cable_session(5.0), cable_session(0.0)], "5.0s"),
+        ("a session that measured nothing", vec![cable_session(5.0), idle(1.0)], "5.0s"),
+        ("nothing measured", vec![idle(5.0)], "5.0s"),
+    ];
+    for (case, sessions, tick) in rows {
+        let line = pack_of(&sessions).methodology.remove(0);
+        assert!(line.starts_with(&format!("Continuous {tick} ")), "{case}: {line}");
+    }
+}
+
+fn cable_session(tick_s: f64) -> SessionResult {
+    let mut s = mk_session("c1", "kitchen", None, 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 100.0, 0, None, None)], vec![]);
+    s.report.tick_s = tick_s;
+    s
 }

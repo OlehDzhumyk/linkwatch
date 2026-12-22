@@ -104,7 +104,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         router_resets: f.router_resets,
         wifi_only: rules.wifi_only_fault,
     };
-    let method_facts = i18n::MethodFacts { wired: f.has_wired(), wifi: f.has_wifi(), polluted_cable, ntp: f.all_ntp_synced };
+    let method_facts = i18n::MethodFacts { wired: f.has_wired(), wifi: f.has_wifi(), polluted_cable, clock: f.clock };
     let mut pack = SupportPack {
         generated_at: Utc::now(),
         audience: opts.audience,
