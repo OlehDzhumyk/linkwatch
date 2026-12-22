@@ -123,7 +123,7 @@ pub struct IncidentFacts {
     /// The channel was much busier than usual around the incident (`analyze::busy`, ADR 0025).
     pub busy_raised: Option<BusyRaised>,
     /// The same with every reading, also those in the time of our own load.
-    pub air_full: bool,
+    pub air_full: Option<BusyRaised>,
     /// The channel was too busy, and each other path that took part is a Wi-Fi path that failed on
     /// a channel that was too busy as well, and the router answered none of them: no independent path.
     pub others_on_busy_air: bool,
@@ -168,7 +168,7 @@ impl IncidentFacts {
             signal_dbm: None,
             busy_pct: None,
             busy_raised: None,
-            air_full: false,
+            air_full: None,
             others_on_busy_air: false,
             clock_unsynced: false,
             beyond_router_proven: false,

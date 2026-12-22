@@ -288,6 +288,11 @@ fn each_state_of_the_table_gives_its_cause_and_its_blind() {
             for code in ["b_busy_raised", "b_busy_own"] {
                 assert_eq!(has(f, code), blind == code, "{name}: {f:#?}");
             }
+            if let Some(b) = f.blinded.iter().find(|b| b.msg.code == "b_busy_own") {
+                let args = ["pct", "usual"].map(|k| b.msg.args.get(k).map(String::as_str));
+                assert_eq!(args, [Some("22"), Some("0.1")], "{name}: both numbers, not only \"full\"");
+                assert!(b.msg.text.contains("whether the router or the line failed"), "{name}: {}", b.msg.text);
+            }
             if !blind.is_empty() {
                 assert_eq!((f.attribution, f.confidence), (Attribution::Inconclusive, Confidence::Low), "{name}");
             }

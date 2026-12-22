@@ -3,7 +3,7 @@
 //! `analyze::busy` measures the channel.
 
 use super::{Finding, IncidentFacts, Msg, limits};
-use crate::analyze::busy::shown_pct;
+use crate::analyze::busy::{BusyRaised, shown_pct};
 use crate::model::IfaceRole;
 
 /// What a busy channel says about one incident.
@@ -27,6 +27,16 @@ pub fn names_raised_channel(f: &Finding) -> bool {
 /// The channel around an outage of a path was too busy to say what failed behind it.
 pub fn is_busy_air(pct: Option<f64>, full: bool) -> bool {
     full || always_too_busy(pct).is_some()
+}
+
+/// The blind of a channel that was much busier than usual, when a part of the load can be ours.
+fn own_part_blind(r: BusyRaised) -> Msg {
+    crate::msg!(
+        "b_busy_own",
+        "The Wi-Fi channel was {pct}% busy ({usual}% is usual), and a part of the load can be this computer: this drop cannot show whether the router or the line failed.",
+        pct = shown_pct(r.pct),
+        usual = shown_pct(r.usual)
+    )
 }
 
 /// A path that is not Wi-Fi failed in the same outage: the air cannot be the reason for both.
@@ -60,8 +70,7 @@ pub(super) fn of(f: &IncidentFacts) -> Option<BusyAir> {
         });
     }
     let Some(pct) = always_too_busy(f.busy_pct).map(|b| format!("{b:.0}")) else {
-        let own = || crate::msg!("b_busy_own", "The channel was full. A part of the load can be this computer.");
-        return f.air_full.then(|| BusyAir { cause: None, blind: own() });
+        return f.air_full.map(|r| BusyAir { cause: None, blind: own_part_blind(r) });
     };
     Some(BusyAir {
         cause: Some(crate::msg!("a_busy_channel", "The Wi-Fi channel was {pct}% busy.", pct = pct.clone())),

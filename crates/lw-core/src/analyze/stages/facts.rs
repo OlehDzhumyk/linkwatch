@@ -158,7 +158,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         signal_dbm: None,
         busy_pct: None,
         busy_raised: None,
-        air_full: false,
+        air_full: None,
         others_on_busy_air: false,
         clock_unsynced: host.clock_unsynced,
         beyond_router_proven: crate::classify::proves_beyond_router(ep.state, ep.flags.gateway),
@@ -177,7 +177,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
 
 /// The channel of the path `a` was too busy around `ep`.
 fn on_busy_air(a: &RadioAcc, ep: &ClosedEp) -> bool {
-    attribution::is_busy_air(a.busy_around(ep.start, ep.end), a.air_full(ep.start, ep.end))
+    attribution::is_busy_air(a.busy_around(ep.start, ep.end), a.air_full(ep.start, ep.end).is_some())
 }
 
 /// Each other path that took part in `ep` failed on a busy channel too, and the router answered none of

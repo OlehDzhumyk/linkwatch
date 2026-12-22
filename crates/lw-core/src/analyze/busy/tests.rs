@@ -203,3 +203,17 @@ fn a_minute_with_two_busy_channels_leaves_the_other_time_right() {
     let found: Vec<_> = finding::harmful(&a, &eps.each_ref(), 1.0).iter().map(|t| (t.during, t.other)).collect();
     assert_eq!(found, [(counted(10, 60, 0), counted(80, 0, 0))]);
 }
+
+/// A slow survey without a reading near the outage: the air was full, and the share is the one of the
+/// busy time.
+#[test]
+fn full_air_between_two_readings_has_the_share_of_the_busy_time() {
+    let mut a = path((0..60).map(|i| (3 * i, if (20..30).contains(&i) { 25.0 } else { 1.0 })));
+    for on in &mut a.radio.channel.on {
+        on.2 = 180_000;
+    }
+    let mut ifs = BTreeMap::from([("wlo1".to_string(), a)]);
+    seal(&mut ifs);
+    let of = |s: i64| ifs["wlo1"].radio.air_full(at(s), at(s + 10));
+    assert_eq!((of(64 * 60 + 50), of(100 * 60)), (Some(BusyRaised { pct: 25.0, usual: 1.0 }), None));
+}

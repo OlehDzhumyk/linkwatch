@@ -43,6 +43,13 @@ pub(super) struct BusyTime {
     readings: Vec<(DateTime<Utc>, f64)>,
 }
 
+impl BusyTime {
+    /// The median of its readings in `w` (%).
+    fn pct_in(&self, w: Span) -> Option<f64> {
+        median(in_window(&self.readings, w.0, w.1).iter().map(|(_, b)| *b))
+    }
+}
+
 /// The busy times that hold `minute`, by index. Two can: they share the minute of a channel change.
 /// `times` is in order, so this is a binary search.
 fn holding(times: &[BusyTime], minute: i64) -> impl Iterator<Item = usize> + '_ {
@@ -211,9 +218,11 @@ impl RadioAcc {
     }
 
     /// The air was full around the outage `start..end`: the channel was much busier than usual, whoever
-    /// sent, also this host.
-    pub(super) fn air_full(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> bool {
-        self.time_of(&self.channel.full, start, end).is_some()
+    /// sent, also this host. Without a reading near the outage (a slow survey) it has the share of the
+    /// busy time.
+    pub(super) fn air_full(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> Option<BusyRaised> {
+        let (time, w) = self.time_of(&self.channel.full, start, end)?;
+        Some(BusyRaised { pct: time.pct_in(w).unwrap_or(time.pct), usual: time.usual })
     }
 
     /// The channel around the outage `start..end`, when it was much busier than usual because of
@@ -221,8 +230,7 @@ impl RadioAcc {
     /// of a load that nobody read.
     pub(super) fn busy_raised(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> Option<BusyRaised> {
         let (time, w) = self.time_of(&self.channel.times, start, end)?;
-        let pct = median(in_window(&time.readings, w.0, w.1).iter().map(|(_, b)| *b))?;
-        Some(BusyRaised { pct, usual: time.usual })
+        Some(BusyRaised { pct: time.pct_in(w)?, usual: time.usual })
     }
 
     /// The median busy share (%) around the outage, of all readings: the value of the fixed limit.
