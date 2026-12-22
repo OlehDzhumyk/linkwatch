@@ -42,11 +42,13 @@ pub(crate) struct Incident {
     queue: Arc<Mutex<Option<HeavySubmit>>>,
     /// Bundle triggers not in the index yet (ADR 0018 D4 rule 2): their days are protected.
     pub(crate) evidence: crate::evidence::Queue,
+    /// Bundle triggers whose window has not ended (task 0607).
+    pub(crate) later: crate::evidence::Waiting,
 }
 
 impl Default for Incident {
     fn default() -> Self {
-        Self { onset: watch::channel(None).0, queue: Arc::default(), evidence: Arc::default() }
+        Self { onset: watch::channel(None).0, queue: Arc::default(), evidence: Arc::default(), later: Arc::default() }
     }
 }
 
@@ -210,6 +212,11 @@ impl Runner {
             });
         }
         out
+    }
+
+    /// The bundle work that is left at the end of the session ([`crate::evidence::Driver::close`]).
+    pub(crate) fn close_evidence(&mut self, low_space: bool) -> Option<tokio::task::JoinHandle<()>> {
+        self.evidence.close(low_space)
     }
 
     /// Waits for a running pass, writes the clock pair and runs no pass after it.

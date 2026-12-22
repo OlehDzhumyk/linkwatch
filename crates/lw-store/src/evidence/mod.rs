@@ -11,12 +11,15 @@ mod cut;
 mod files;
 mod head;
 pub(crate) mod index;
+mod later;
 mod limits;
 mod redact;
 mod report;
 mod write;
 
 pub use files::{is_read, mark_read, read_bundle, read_index, valid_key};
+pub use later::LiveNow;
+pub(crate) use later::Waiting;
 pub use limits::{BUNDLE_MIN_OUTAGE_S, MARK_BUNDLES_PER_DAY};
 pub use report::{ReportFill, entries, head_onsets, late_days, set_report_parts};
 
@@ -176,6 +179,7 @@ pub(crate) struct Driver {
     clock: Arc<dyn crate::Clock>,
     rt: tokio::runtime::Handle,
     queue: Queue,
+    later: Waiting,
     onset: tokio::sync::watch::Receiver<Option<DateTime<Utc>>>,
     started: Option<DateTime<Utc>>,
     running: Option<mpsc::Receiver<()>>,
@@ -185,23 +189,24 @@ pub(crate) struct Driver {
 
 impl Driver {
     pub(crate) fn new(dir: PathBuf, clock: Arc<dyn crate::Clock>, rt: tokio::runtime::Handle, shared: &crate::retention::Incident) -> Self {
-        let (queue, onset) = (shared.evidence.clone(), shared.watch());
+        let (queue, later, onset) = (shared.evidence.clone(), shared.later.clone(), shared.watch());
         if let Err(e) = make_dirs(&dir) {
             tracing::warn!(dir = %crate::session_id::journal_dir(&dir), error = %crate::session_id::journal_error(&index::dir_of(&dir), &e), "evidence: cannot make the evidence dirs");
         }
-        Self { dir, clock, rt, queue, onset, started: None, running: None, head_done: None, last_expire: None }
+        Self { dir, clock, rt, queue, later, onset, started: None, running: None, head_done: None, last_expire: None }
     }
 
     /// Starts the next job when none runs: recovery at open, then queued triggers, then the head
     /// part of an open incident, then the expiry of old `pending` entries.
     pub(crate) fn tick(&mut self, disk_mode: bool) {
+        let now = self.clock.now();
+        self.release(Some(now));
         if let Some(rx) = &self.running {
             if matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)) {
                 return;
             }
             self.running = None;
         }
-        let now = self.clock.now();
         let dir = self.dir.clone();
         if self.started.is_none() {
             self.started = Some(now);
@@ -221,6 +226,35 @@ impl Driver {
             self.last_expire = Some(Instant::now());
             self.spawn(move || index::update(&dir, |i| index::expire(i, now)).map(drop));
         }
+    }
+
+    /// Puts the triggers whose window ended (None: all) in the queue.
+    fn release(&self, now: Option<DateTime<Utc>>) {
+        let due = later::take_due(&self.later, now);
+        self.queue.lock().unwrap_or_else(|e| e.into_inner()).extend(due);
+    }
+
+    /// The session ends, and its last lines are in the files: writes the bundles of all triggers
+    /// that wait, with what is on the disk now (task 0607). None: nothing is left to do.
+    pub(crate) fn close(&mut self, disk_mode: bool) -> Option<tokio::task::JoinHandle<()>> {
+        self.release(None);
+        let running = self.running.take();
+        if running.is_none() && self.queue.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            return None;
+        }
+        let (dir, queue, now) = (self.dir.clone(), self.queue.clone(), self.clock.now());
+        Some(self.rt.spawn_blocking(move || {
+            if let Some(rx) = running {
+                let _ = rx.recv(); // the job of the last tick can hold the first trigger
+            }
+            loop {
+                let next = queue.lock().unwrap_or_else(|e| e.into_inner()).first().cloned();
+                let Some(t) = next else { return };
+                if let Err(e) = take(&dir, &queue, &t, now, disk_mode) {
+                    tracing::warn!(error = %e, "evidence: a bundle was not written at the end of the session");
+                }
+            }
+        }))
     }
 
     fn spawn(&mut self, job: impl FnOnce() -> io::Result<()> + Send + 'static) {

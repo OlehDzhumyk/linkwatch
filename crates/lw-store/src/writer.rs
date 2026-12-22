@@ -172,6 +172,7 @@ impl Writer {
         self.maybe_fsync(true);
         // After the final flush: a running pass must not delay the data (review 0448 f6).
         self.retention.close();
+        self.compressions.extend(self.retention.close_evidence(self.mode != DiskMode::Normal));
         self.publish_drop_total();
         let lost = self.lost_total();
         if lost > 0 {
@@ -193,7 +194,8 @@ impl Writer {
         Ok(())
     }
 
-    /// Background gzip tasks that run, wait for their turn or were cancelled (awaited by `close`).
+    /// Background gzip tasks that run, wait for their turn or were cancelled, and the last bundle
+    /// work (awaited by `close`).
     pub(crate) fn take_compressions(&mut self) -> Vec<JoinHandle<()>> {
         std::mem::take(&mut self.compressions)
     }
@@ -221,7 +223,7 @@ impl Writer {
 
     /// A record of the writer itself, with the time of the work that caused it.
     fn write_own(&mut self, rec: Record, (ts, mono_ns): Stamp) {
-        self.write_record(Queued { rec, ts, mono_ns });
+        self.write_record(Queued { rec, ts, mono_ns, reply: None });
     }
 
     fn write_record(&mut self, q: Queued) {
@@ -229,11 +231,14 @@ impl Writer {
         let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts: q.ts, mono_ns: q.mono_ns, rec: q.rec };
         self.next_seq += 1;
         let stream = env.rec.stream();
+        let mut stored = false;
         if self.mode.allows(stream) {
             if stream == Stream::Events {
                 self.write_held(); // before `env`: the file stays in the order of `seq`
             }
-            if self.append(stream, &env).is_err() {
+            // A sender that waits gets its answer after the line is in the file, not in the buffer.
+            stored = if q.reply.is_some() { self.write_through(&env) } else { self.append(stream, &env).is_ok() };
+            if !stored {
                 self.io_lost += 1;
             }
             if matches!(env.rec, Record::Heartbeat { .. }) {
@@ -241,6 +246,14 @@ impl Writer {
             }
         } else {
             self.disk_skipped += 1;
+        }
+        if let Some(reply) = q.reply {
+            reply.answer(stored);
+            if !stored {
+                // The live view must not show a record that its sender is told is not there.
+                tracing::warn!("store: a mark was not written to the event list");
+                return;
+            }
         }
         self.publish(env);
     }

@@ -1,14 +1,15 @@
 //! `linkwatch mark [--note TEXT] [--ago SECONDS]`: a person's mark "bad now" (task 0428,
 //! docs/design/canary-mark-and-stats.md §1.1). The command checks the input with the one model
 //! rule, writes one request file to `<data_dir>/marks/in` and waits until the running service says
-//! what became of it (`lw_run::mark_intake::result`, task 0524). It holds no rule and never writes
-//! a session file.
+//! what became of it (`lw_run::mark_intake::result`, task 0524). Then it looks for the mark in the
+//! event list (`lw_run::mark_intake::listed`, task 0607). It holds no rule and never writes a
+//! session file.
 
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use lw_model::{MarkRefusal, check_mark_input, mark_limits};
 use lw_run::mark_intake::limits::RESULT_WAIT;
 use lw_run::mark_intake::result::{self, Outcome, Waited};
-use lw_run::mark_intake::{web_request, write_request};
+use lw_run::mark_intake::{listed, web_request, write_request};
 use lw_store::session_id::WHICH_DATA_DIR;
 use std::io::{self, Write};
 use std::path::Path;
@@ -22,7 +23,7 @@ pub(crate) struct Opts {
 /// The command with the data dir of the config; `Ok(false)` is exit code 1.
 pub(crate) fn main(data_dir: &Path, o: Opts) -> anyhow::Result<bool> {
     let (stdout, stderr) = (io::stdout(), io::stderr());
-    let wait = |request: &Path| result::wait(request, RESULT_WAIT);
+    let wait = |request: &Path| listed::confirm(data_dir, result::wait(request, RESULT_WAIT));
     Ok(run(data_dir, o, Utc::now(), &wait, &mut stdout.lock(), &mut stderr.lock()))
 }
 
@@ -35,7 +36,7 @@ fn refusal_text(r: &MarkRefusal) -> String {
     }
 }
 
-/// `wait` gives what became of the request file ([`result::wait`]; tests give the service too).
+/// `wait` gives what became of the request file (tests give the service too).
 fn run(data_dir: &Path, o: Opts, now: DateTime<Utc>, wait: &dyn Fn(&Path) -> Waited, out: &mut dyn Write, err: &mut dyn Write) -> bool {
     let note = match check_mark_input(o.note.as_deref(), o.ago_s) {
         Ok(n) => n,
@@ -94,12 +95,16 @@ fn waited_text(w: &Waited, has_note: bool, moment: DateTime<Utc>) -> Result<Stri
         Waited::Result(Outcome::NotRunning) => {
             Err("linkwatch is stopping, no mark was made. Run the command again when the service runs".into())
         }
+        Waited::NotListed { id } => Err(format!(
+            "the service answered with mark {id}, but the event list does not have it. The reason: journalctl -u linkwatch. After an \
+             update: sudo systemctl restart linkwatch"
+        )),
         Waited::NotTaken => Err("linkwatch is not running, or it is still starting: no mark yet. The request waits, and the service \
                                  takes it at its next start: sudo systemctl start linkwatch"
             .into()),
         Waited::NoResult | Waited::Result(Outcome::Unknown) => {
-            Err("linkwatch took the request but did not say if it made a mark: the service stopped, or it is another version than \
-                 this command. After an update: sudo systemctl restart linkwatch"
+            Err("linkwatch took the request but did not say if it made a mark: the service stopped, the disk is too slow, or \
+                 it is another version than this command. After an update: sudo systemctl restart linkwatch"
                 .into())
         }
     }
@@ -114,6 +119,9 @@ fn failure_text(e: &io::Error) -> String {
     };
     format!("{text} ({WHICH_DATA_DIR})")
 }
+
+#[cfg(test)]
+mod store_tests;
 
 #[cfg(test)]
 mod tests {

@@ -34,6 +34,7 @@ state?: ManagerState,
  */
 why?: ManagerNotSeen, 
 /**
- * `gap`: the events over the rate bound that were not stored. None: the count is unknown.
+ * `gap`: the signals that were not stored: over the rate bound, or the name of the device or the
+ * owner of the sender was not known. None: the count is unknown.
  */
 lost?: number, };

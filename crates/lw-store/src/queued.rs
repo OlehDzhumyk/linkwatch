@@ -2,6 +2,7 @@
 
 use crate::clock::mono_ns;
 use crate::model::Record;
+use crate::receipt::Reply;
 use chrono::{DateTime, SubsecRound, Utc};
 
 /// A record and when its sender made it: wall time (milliseconds) and
@@ -11,13 +12,15 @@ pub(crate) struct Queued {
     pub rec: Record,
     pub ts: DateTime<Utc>,
     pub mono_ns: u64,
+    /// The sender that waits for the answer of the writer ([`crate::StoreHandle::send_confirmed`]).
+    pub reply: Option<Reply>,
 }
 
 impl Queued {
     /// Stamps `rec` now with the wall time of `clock`.
     pub(crate) fn now(rec: Record, clock: &dyn crate::Clock) -> Self {
         let (ts, mono_ns) = stamp(clock);
-        Queued { rec, ts, mono_ns }
+        Queued { rec, ts, mono_ns, reply: None }
     }
 }
 

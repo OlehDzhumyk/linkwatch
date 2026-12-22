@@ -3,7 +3,9 @@
 //! link state. One connection, a match rule for each signal, and a bounded queue for each rule.
 //!
 //! Each method call has a timeout (`limits::CALL`). A queue that is full makes the bus reader of
-//! zbus wait, so the caller must take the messages continuously ([`Reader::next`]).
+//! zbus wait, so the caller must take the messages continuously ([`Reader::next`]). A flood of
+//! signals before the first answer about the owner of a name does this: the lookup holds the reader
+//! for at most `limits::CALL`, and the signals wait in the queues and in the bus.
 //!
 //! Each match rule names its sender, and `senders` checks the sender of each signal again: a signal
 //! of another local user is not read.

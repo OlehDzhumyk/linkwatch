@@ -39,6 +39,8 @@ mod limits;
 mod meta;
 mod queued;
 pub mod read;
+mod receipt; // task 0607
+pub use receipt::{NotSent, Receipt, Stored};
 mod recover;
 pub mod retention;
 pub mod session_id; // task 0552
@@ -384,10 +386,11 @@ async fn finish(mut w: Writer, rest: Vec<Queued>, summary: Option<serde_json::Va
         }
     };
     if tokio::time::timeout(close_wait, wait).await.is_err() {
-        tracing::warn!("store: the running compression did not finish in time at close");
+        tracing::warn!("store: the running compression or evidence bundle did not finish in time at close");
     }
     // Releases the lock after the running compression, or after the time limit. A compression
-    // that goes on keeps the claim on its day file, so a new open leaves that file alone.
+    // that goes on keeps the claim on its day file, so a new open leaves that file alone. A bundle
+    // that goes on has its `pending` entry: the next open of the session makes it again.
     drop(w);
     res
 }
