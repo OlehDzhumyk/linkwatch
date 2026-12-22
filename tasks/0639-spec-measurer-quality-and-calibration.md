@@ -1,0 +1,30 @@
+---
+id: 0639
+title: "Spec: how good are the data of this device, a calibration that is used, and which low-level sources to add"
+status: todo
+priority: p1
+size: m
+depends:
+branch:
+---
+
+## Why
+
+Owner 2026-12-22: "It is important that we surely have the data about everything that concerns the measurements. The
+calibration mode must be better. Which low-level network data could we collect?"
+Now a person cannot see which signals the adapter and the driver give, which are absent and which contradict each other.
+`calibrate` pings the router for 60 s; `analyze` and `compare` do not read its result, and it does not look at the radio.
+It also counts an unreadable error counter as 0 (`nic_error_sum`, `crates/lw-check/src/calibrate.rs`).
+
+## Done when
+
+- [ ] `docs/design/measurer-quality.md` has one table of all signals that a conclusion uses: source, how we know that it is present, how we know that it is plausible, what we cannot know, and what the conclusion does without it.
+- [ ] It defines the checks (for example: two antennas far apart, a counter that never moves, a busy share below the receive share, a constant signal, a clock step, late ticks) with limits, reasons and false alarms.
+- [ ] It defines the new `calibrate`: alone, and with a second device side by side; how long it stays valid; and where `analyze`, `compare` and the trust of the observer read it.
+- [ ] It ranks the low-level sources that we do not collect, with value, load, needed permission and privacy: kernel time stamps, `TCP_INFO` of our own probes, retransmissions, path MTU, monitor mode (with task 0559), packet capture. It says which ones we refuse and why.
+- [ ] It lists the implementation steps as small tasks and at most 5 decisions for the owner, each with a recommended option.
+- [ ] The owner accepts the spec before code.
+
+## How to check
+
+Review of the document against the code. No code in this task.
