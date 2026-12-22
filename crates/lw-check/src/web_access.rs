@@ -15,7 +15,7 @@ const SIGNIN_STYLE_PATH: &str = "/signin.css";
 
 /// Longest wait for the connect, and for one whole answer. Reason: the UI is on this host or on the
 /// home network, where an answer takes milliseconds; a person waits at most 2 s for one question.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(1);
+pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The most bytes read of the answer: the header and the whole style (about 3 KB), so that the
 /// connection stays usable for a next request.
@@ -116,7 +116,7 @@ fn complete(answer: &[u8]) -> bool {
 }
 
 /// A socket timeout is `WouldBlock` on Unix for a read, `TimedOut` for a connect.
-fn timed_out(e: &std::io::Error) -> bool {
+pub fn timed_out(e: &std::io::Error) -> bool {
     matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)
 }
 

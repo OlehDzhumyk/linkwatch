@@ -1,7 +1,7 @@
 //! `linkwatch web approve` (task 0443 step 2, docs/design/web-pairing.md §6, §12 row 16): the
 //! service and the token file are fakes (`test_util`), the socket tables are of the kernel (task 0575).
 
-use super::test_util::{TOKEN, answer, good, host, linkwatch_style, serve, service, web};
+use super::test_util::{TOKEN, answer, good, host, linkwatch_style, read_request, serve, service, web};
 use super::*;
 use std::net::TcpListener;
 
@@ -169,6 +169,30 @@ fn accepted_by(uid: u32, port: u16, text: &str) -> String {
     text.lines().map(line).collect::<Vec<_>>().join("\n")
 }
 
+/// Review 0575 r2: the service took the request and is slow. The change can be done, so the text
+/// must not say that the service is stopped.
+#[test]
+fn a_service_that_does_not_answer_in_time_can_have_done_the_change() {
+    for part in ["", "HTTP/1.1 200 OK\r\nContent-Length: 90\r\n\r\n{"] {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            read_request(&mut s);
+            s.write_all(linkwatch_style().as_bytes()).unwrap();
+            let req = read_request(&mut s);
+            s.write_all(part.as_bytes()).unwrap();
+            read_request(&mut s); // the connection stays open until the command leaves
+            req
+        });
+        let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
+        assert!(!ok);
+        assert!(h.join().unwrap().starts_with("POST /api/pair/approve "));
+        assert!(err.contains("in 1 s") && err.contains("can be done already") && err.contains("web devices"), "{part:?}: {err}");
+        assert!(!err.contains("systemctl start"), "{part:?}: {err}");
+    }
+}
+
 /// The answer of the socket tables for one question.
 type Tables = fn(u16) -> Result<Sockets, Refusal>;
 
@@ -189,8 +213,10 @@ fn a_listener_of_another_user_gets_no_connection() {
     let (ok, _, err) = go(&web(l.local_addr().unwrap()), Some("k7mq-2xfp"), &h);
     assert!(!ok);
     assert!(err.contains("the web token was not sent") && err.contains(&format!("holds port {port}")), "{err}");
-    assert!(err.contains("the data directory has a wrong owner"), "{err}");
     assert!(err.contains("sudo ss -ltnp") && err.contains("sudo systemctl restart linkwatch"), "{err}");
+    // The process id decides, not the name; no advice to give the directory to the shown user.
+    assert!(err.contains("systemctl show -p MainPID,User linkwatch"), "{err}");
+    assert!(!err.contains("if it is linkwatch") && !err.contains("wrong owner") && !err.contains("chown"), "{err}");
     assert!(l.accept().is_err(), "a connection was made");
 }
 

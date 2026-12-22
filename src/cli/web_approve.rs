@@ -218,6 +218,15 @@ fn no_service(addr: SocketAddr) -> String {
     format!("The linkwatch service does not answer on {addr}: sudo systemctl start linkwatch")
 }
 
+/// The request is sent and the answer did not come in time: a change can be done already.
+fn no_answer(addr: SocketAddr) -> String {
+    let limit = web_access::ANSWER_TIMEOUT.as_secs();
+    format!(
+        "error: no full answer from the service on {addr} in {limit} s. A change can be done already: look at the list before you try \
+         again: sudo linkwatch web devices"
+    )
+}
+
 fn port_busy(addr: SocketAddr) -> String {
     format!("Another program answers on {addr}: {PORT_BUSY}, then restart the service.")
 }
@@ -231,9 +240,11 @@ fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
             format!(
                 "a program of user id {uid} holds port {port}, but the owner of the data directory, who must run the service, has user id {service}"
             ),
+            // A process name proves nothing, and the uid can be of an attacker: the text must not
+            // say "if it is linkwatch" or advise a new owner for the directory.
             format!(
-                "Find the program: sudo ss -ltnp 'sport = :{port}'. If it is linkwatch, the data directory has a wrong owner: give it to \
-                 the user of the service. Else stop the program, then: sudo systemctl restart linkwatch"
+                "Find its process id: sudo ss -ltnp 'sport = :{port}'. Compare it with MainPID of the service: systemctl show -p \
+                 MainPID,User linkwatch. If they differ, stop that program; its name proves nothing. Then: sudo systemctl restart linkwatch"
             ),
         ),
         Refusal::NotAccepted => (
@@ -255,7 +266,10 @@ fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
 }
 
 fn read_answer(mut s: TcpStream, addr: SocketAddr) -> Result<Answer, String> {
-    let (buf, _) = web_access::read_answer(&mut s, MAX_ANSWER_BYTES);
+    let (buf, read) = web_access::read_answer(&mut s, MAX_ANSWER_BYTES);
+    if read.is_err_and(|e| web_access::timed_out(&e)) {
+        return Err(no_answer(addr));
+    }
     let text = String::from_utf8_lossy(&buf);
     let busy = || port_busy(addr);
     let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { no_service(addr) } else { busy() })?;

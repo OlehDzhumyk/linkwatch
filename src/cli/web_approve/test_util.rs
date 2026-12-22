@@ -32,7 +32,7 @@ pub(crate) fn answer(status: &str, body: &str) -> String {
 }
 
 /// One request on `s`: the bytes up to the end of its body, or what came before the end of the stream.
-fn read_request(s: &mut std::net::TcpStream) -> String {
+pub(crate) fn read_request(s: &mut std::net::TcpStream) -> String {
     s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
     let mut req = Vec::new();
     let mut buf = [0u8; 1024];
