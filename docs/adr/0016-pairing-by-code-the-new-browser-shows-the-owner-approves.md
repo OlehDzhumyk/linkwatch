@@ -62,9 +62,32 @@ creation; `window` = 60 s from approval, and never after `life` + 60 s.
 | Approved | `now` ≥ end of the window | Expired | `expired`, no cookie |
 | Claimed | claim again with the same pair cookie | Gone | `gone`, no cookie |
 | Expired | `now` ≥ life + 60 s | Gone (entry removed) | `gone` |
+| (none) | a new code whose first 4 characters are those of an entry in the table, whatever its state | (none) | the service draws again; no page shows such a code |
+| Waiting | approve with the first 4 characters or with all 8 (API and command; `/pair` takes 8) | Approved | as "approve (owner)" |
+| Waiting, Approved | reject by its id (owner) | Rejected | 200; the approval is dropped; the address gets no new code for 10 min, except a host peer (loopback, own address) |
+| Rejected | match, approve with 4 or 8 characters, reject again | Rejected | 404; a second reject does not move the end of the block |
+| Rejected | status or claim with its pair cookie | Rejected | `rejected`; no cookie |
+| Rejected | the sign-in page with its pair cookie, address blocked | Rejected | page with "the owner refused" and the token form; no new code |
+| Rejected | the same, from a host peer or after the block | Waiting (new entry) | page with a new code and a new pair cookie |
+| Rejected | `now` ≥ life + 60 s | Gone (entry removed) | `gone`; the block of the address stays until its end |
+| Expired, Claimed, Gone | match, approve, reject | the same | 404; no block |
+| (none) | the sign-in page without an entry, address blocked | (none) | page with "the owner refused" and the token form; no cookie |
+| Waiting | another entry of its address is rejected | Waiting | works on: another person can be behind the same address |
 | any | service restart | Gone | `gone`: "The device restarted or the code was used" |
 | – | `Access::Open` | – | no code on the page (redirect to `/`); approve 403 `NO_TOKEN` |
 | – | `Access::Locked` | – | no code on the page; approve 403 (token file not valid) |
+
+**The block of an address** (task 0568). It counts the whole address, an IPv4-mapped one as IPv4. An IPv6
+address counts alone, not its /64, so a client cannot block another one. It ends at 600 s: at
+that second a new code is possible. Another rejected entry of the address starts the 600 s again. The list
+holds 64 addresses; when it is full, the block that ends first goes, so a reject always works. It is
+in memory only.
+
+**Four characters.** 20 bits are enough because the owner sees the device before "Let in", and a code gives
+nothing alone. An entry keeps its first 4 characters from a new code until it leaves the table, also when it is approved,
+rejected or expired. So 4 characters never point to a request that came after it. `match` gives the
+id of the device; `approve` takes this `id` too and refuses when the code now belongs to another entry.
+`/pair` takes only 8 characters: its page shows the full code, and a browser gets no code of another device.
 
 ## Consequences
 
