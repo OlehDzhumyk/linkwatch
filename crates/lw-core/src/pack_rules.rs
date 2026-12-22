@@ -8,6 +8,7 @@ mod asks;
 mod dns_causes;
 mod evening;
 mod faults;
+mod host_notes;
 mod layers;
 pub mod limits;
 mod point;
@@ -24,6 +25,7 @@ pub use asks::{Ask, AskKind, Audience, Severity, asks, is_risky_port, passive_sc
 pub use dns_causes::DnsCauses;
 pub use evening::EveningSigns;
 pub use faults::{FaultRules, is_healthy_wired, shows_healthy_wired};
+pub use host_notes::is_finding_for;
 pub use layers::{LayerIncidents, counted_episodes, counted_sessions, every_point_polluted, only_polluted_measured};
 pub use point::{PointStatus, point_status};
 pub use readiness::{Level, Readiness, Recipient, Redirect, Warning, measured_hours, readiness};

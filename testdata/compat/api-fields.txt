@@ -54,6 +54,7 @@ Blind.msg
 BlindCause
 BlindCause = "busy_channel"
 BlindCause = "clock_unsynced"
+BlindCause = "gateway_silent"
 BlindCause = "isp_hop_unknown"
 BlindCause = "monitor_gap"
 BlindCause = "observer_polluted"

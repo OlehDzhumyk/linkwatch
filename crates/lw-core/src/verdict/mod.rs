@@ -79,6 +79,7 @@ mod dbm;
 mod dhcp_age;
 mod dns_cause;
 mod evidence;
+mod gateway_silent;
 mod host_stall;
 pub mod limits;
 pub mod live_only;
@@ -143,6 +144,7 @@ pub fn basis(report: &Report) -> Basis {
         load: report.load_incidents,
         inconclusive: report.inconclusive_incidents,
         degraded: worst_degraded(report),
+        gateway_silent: gateway_silent::paths(report),
         wifi_signal_med,
         single: single::single(report),
         one_path: OnePath::of(report),
@@ -181,6 +183,7 @@ pub const CODES: &[&str] = &[
     "all_ok_clean",
     "inconclusive",
     "degraded",
+    "gateway_silent",
     "wifi_weak",
     "wifi",
     "wired",
@@ -227,6 +230,8 @@ pub struct Counts {
     pub inconclusive: u32,
     /// The interface with the longest `f_degraded` share, when the finding fired.
     pub degraded: Option<Degraded>,
+    /// The measured paths whose gateway did not answer enough (`GatewayReplies::silent`, task 0525).
+    pub gateway_silent: Vec<String>,
     /// Median signal (dBm) of the first Wi-Fi interface.
     pub wifi_signal_med: Option<f64>,
     /// The one measured path, when the report has exactly one (`SinglePath` sentence).
@@ -345,7 +350,7 @@ fn caveat(verdict: Option<Verdict>, c: &Counts) -> Option<Headline> {
             format!("{n} incident(s) could not be attributed — see the limits listed in the report."),
         ));
     }
-    let d = c.degraded.as_ref()?;
+    let Some(d) = &c.degraded else { return gateway_silent::headline(verdict, &c.gateway_silent) };
     Some(Headline {
         verdict,
         code: "degraded",

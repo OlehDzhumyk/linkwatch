@@ -24,12 +24,12 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /**
  * Translated verdict sentence of a report (server code + args), English text as fallback. The
- * one-path health names the inconclusive incidents only when there are some.
+ * one-path health names the inconclusive incidents when the server sends their number.
  */
 export function verdictSentence(rep: ReportResponse): string {
   const args: Record<string, string> = { ...rep.verdict_args };
   const inc = args["inconclusive"];
-  if (inc !== undefined) args["inconclusive_clause"] = inc === "0" ? "" : t("report.single_inconclusive", { n: inc });
+  args["inconclusive_clause"] = inc === undefined ? "" : t("report.single_inconclusive", { n: inc });
   // A clean single path advises by its role (task 0294): no cable advice when it is Ethernet.
   // An older server sends no `advice` arg: the cable advice, as before.
   if (rep.verdict_code === "single_clean" || rep.verdict_code === "single_load") {
@@ -62,9 +62,11 @@ function coverageHint(i: ReportIface): string {
   return i.iface + ": " + parts.map(([k, v]) => t(k) + " " + fmtDur(v)).join(" · ") + ". " + t("cov.tip");
 }
 
-/** The path that sets the headline numbers: the measured one with the lowest availability. */
+/** The path that sets the headline numbers: the measured one with the lowest availability. On a
+ * tie it is the first Wi-Fi path, as in `availability::lowest_path` of the server. */
 function worstIface(ifaces: readonly ReportIface[]): ReportIface | null {
-  return measured(ifaces).sort((a, b) => a.availability_pct - b.availability_pct)[0] ?? null;
+  return measured(ifaces)
+    .sort((a, b) => a.availability_pct - b.availability_pct || Number(b.role === "wifi") - Number(a.role === "wifi"))[0] ?? null;
 }
 
 function kpi(label: string, tkey: TipKey | null, value: string, unit: string, sub: string | null, tone: string, onclick?: () => void): HTMLElement {

@@ -3,42 +3,11 @@
 
 use crate::SupportLang;
 use crate::model::Msg;
-use std::collections::HashMap;
-use std::sync::LazyLock;
+use lw_core::locale::{fill, uk};
 
 #[cfg(test)]
 #[path = "catalog_tests.rs"]
 mod tests;
-
-static UK: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| parse(include_str!("../../../../src/web/ui/src/locale_uk.ts")));
-
-/// The `"key": "value",` lines of a locale file.
-fn parse(source: &'static str) -> HashMap<&'static str, String> {
-    source
-        .lines()
-        .filter_map(|line| {
-            let (key, value) = line.trim().strip_prefix('"')?.split_once("\": \"")?;
-            let value = value.strip_suffix(',').unwrap_or(value).strip_suffix('"')?;
-            Some((key, value.replace("\\\"", "\"").replace("\\\\", "\\")))
-        })
-        .collect()
-}
-
-fn uk(key: &str) -> Option<&'static str> {
-    UK.get(key).map(String::as_str)
-}
-
-/// `{name}` replaced by the argument; `None` when an argument is missing.
-fn fill(template: &str, arg: impl Fn(&str) -> Option<String>) -> Option<String> {
-    let mut parts = template.split('{');
-    let mut out = parts.next()?.to_string();
-    for part in parts {
-        let (name, rest) = part.split_once('}')?;
-        out.push_str(&arg(name)?);
-        out.push_str(rest);
-    }
-    Some(out)
-}
 
 /// An argument that is itself an English word or code.
 fn uk_arg(code: &str, name: &str, value: &str) -> String {

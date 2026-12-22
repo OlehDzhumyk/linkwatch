@@ -1,6 +1,6 @@
 //! Localized copy of the "ask" items of the support report: one summary and one rationale per item.
 
-use super::ROUTER_NOT_EXCLUDED_UK;
+use super::router_not_excluded;
 use crate::SupportLang;
 use lw_core::verdict::printed_dbm;
 use lw_model::{DnsClass, DnsClassCounts};
@@ -81,19 +81,21 @@ fn isp_line_one_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> String 
     match (lang, has_docsis) {
         (SupportLang::En, true) => format!(
             "{n} unprovoked outage(s) beyond the router on the one monitored path while the router answered on it, matching DOCSIS event log entries. {}",
-            lw_core::verdict::ROUTER_NOT_EXCLUDED
+            router_not_excluded(lang)
         ),
         (SupportLang::En, false) => format!(
             "{n} unprovoked outage(s) beyond the router on the one monitored path while the router answered on it. {}",
-            lw_core::verdict::ROUTER_NOT_EXCLUDED
+            router_not_excluded(lang)
         ),
         (SupportLang::Uk, true) => format!(
-            "Зафіксовано {} за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав; це збігається з журналом модема. {ROUTER_NOT_EXCLUDED_UK}",
-            uk_unprovoked(n)
+            "Зафіксовано {} за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав; це збігається з журналом модема. {}",
+            uk_unprovoked(n),
+            router_not_excluded(lang)
         ),
         (SupportLang::Uk, false) => format!(
-            "Зафіксовано {} за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав. {ROUTER_NOT_EXCLUDED_UK}",
-            uk_unprovoked(n)
+            "Зафіксовано {} за роутером на єдиному відстежуваному підключенні, поки роутер на ньому відповідав. {}",
+            uk_unprovoked(n),
+            router_not_excluded(lang)
         ),
     }
 }
@@ -105,14 +107,15 @@ fn isp_line_partly_one_path_rat(lang: SupportLang, n: u32, has_docsis: bool) -> 
             let log = if has_docsis { ", matching DOCSIS event log entries" } else { "" };
             format!(
                 "{n} unprovoked outage(s) beyond the router while the router answered{log}. Some of them were seen on one path only. {}",
-                lw_core::verdict::ROUTER_NOT_EXCLUDED
+                router_not_excluded(lang)
             )
         }
         SupportLang::Uk => {
             let log = if has_docsis { "; це збігається з журналом модема" } else { "" };
             format!(
-                "Зафіксовано {} за роутером, поки роутер відповідав{log}. Частина з них спостерігалася лише на одному підключенні. {ROUTER_NOT_EXCLUDED_UK}",
-                uk_unprovoked(n)
+                "Зафіксовано {} за роутером, поки роутер відповідав{log}. Частина з них спостерігалася лише на одному підключенні. {}",
+                uk_unprovoked(n),
+                router_not_excluded(lang)
             )
         }
     }

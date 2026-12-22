@@ -112,7 +112,7 @@ pub struct SupportPack {
     pub ruled_out: AlreadyRuledOut,
     pub asks: Vec<SupportAsk>,
     pub findings: Vec<String>,
-    /// What the sessions cannot prove, e.g. an ISP hop that was never found.
+    /// What the sessions cannot prove, e.g. the line or the internet when the ISP hop was not seen.
     pub session_limits: Vec<String>,
     pub points: Vec<SupportPointRow>,
     pub incidents: Vec<SupportIncidentRow>,
@@ -129,6 +129,10 @@ pub struct SupportPack {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub marks: Option<Vec<crate::marks::SupportMark>>,
+    /// `session_limits` for the ticket text (`findings::Limits::ticket`). Not in the JSON.
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub(crate) ticket_limits: Vec<String>,
     /// The time and path of each incident row: the bundles a pack may carry. Not in the JSON.
     #[serde(skip)]
     #[cfg_attr(feature = "ts", ts(skip))]

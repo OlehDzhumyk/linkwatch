@@ -91,12 +91,13 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let hardening = due.iter().any(|a| a.kind == AskKind::FirmwareHardening);
     let security_notes = asks::security_notes(input, opts, &redactor, hardening);
 
-    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, &redactor, lang);
+    let mut findings = findings::analyzer_findings(cmp_opt.as_ref(), input.sessions, opts.audience, &redactor, lang);
     if facts.evening.household_surge() {
         findings.push(i18n::finding_household_evening_surge(lang).into());
     }
-    findings.extend(before_after_deltas(&session_rows, lang));
+    findings.extend(before_after_deltas(&session_rows, &points, lang));
 
+    let limits = findings::session_limits(input.sessions, &redactor, lang);
     let evidence = verdict::Evidence {
         other_network: rules.network_mismatch,
         dhcp_server_changed: f.dhcp_server_changed,
@@ -116,7 +117,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         ruled_out,
         asks,
         findings,
-        session_limits: findings::session_limits(input.sessions, &redactor, lang),
+        session_limits: limits.all,
+        ticket_limits: limits.ticket,
         points,
         incidents,
         incidents_total,

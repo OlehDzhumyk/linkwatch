@@ -9,6 +9,9 @@ pub struct IfaceReport {
     /// 0544 f3). `false` (also the default of a hand-made report) means unknown. Not in the JSON.
     #[serde(skip)]
     pub power_save_read: bool,
+    /// How often the gateway answered (task 0525). Not in the JSON: `session_blinds` says it.
+    #[serde(skip)]
+    pub gateway: GatewayReplies,
     pub role: Option<IfaceRole>,
     pub ticks: u64,
     /// Ticks without link or address (not counted as outages or in availability).
@@ -68,6 +71,46 @@ pub struct IfaceReport {
     /// The measured and the not-measured time of the path (task 0470).
     #[serde(default)]
     pub coverage: Coverage,
+}
+
+/// The gateway probes of the measured ticks of one path.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GatewayReplies {
+    /// Ticks in which the gateway answered.
+    pub answered: u64,
+    /// Ticks in which it did not answer, but an internet target did: the path worked, so the
+    /// router dropped the probe.
+    pub dropped: u64,
+    /// Ticks in which neither answered: an outage, or an unknown one.
+    pub lost: u64,
+}
+
+impl GatewayReplies {
+    /// Counts one measured tick. A tick without a gateway probe (no gateway, an old session)
+    /// says nothing.
+    pub(super) fn feed(&mut self, s: &crate::model::Sample) {
+        let internet = s.net.ok > 0 || s.tcp.as_ref().is_some_and(|t| t.ok > 0);
+        match &s.gw {
+            None => {}
+            Some(g) if g.ok => self.answered += 1,
+            Some(_) if internet => self.dropped += 1,
+            Some(_) => self.lost += 1,
+        }
+    }
+
+    /// `(answered, probes)` when the replies are too few to measure the router layer: none at
+    /// all (`probes` is every probe), or less than [`limits::GATEWAY_REPLY_MIN_SHARE`] of the
+    /// ticks that can tell (`probes` is these ticks). A probe that was lost with the internet can
+    /// be an outage, so it is no sign of a silent router; the text of the second case says so.
+    pub fn silent(&self) -> Option<(u64, u64)> {
+        let can_tell = self.answered + self.dropped;
+        if self.answered == 0 {
+            let probes = can_tell + self.lost;
+            return (probes >= limits::GATEWAY_SILENT_MIN_PROBES).then_some((0, probes));
+        }
+        let few = (self.answered as f64) < can_tell as f64 * limits::GATEWAY_REPLY_MIN_SHARE;
+        (few && can_tell >= limits::GATEWAY_REPLY_MIN_TICKS).then_some((self.answered, can_tell))
+    }
 }
 
 fn is_zero_u64(v: &u64) -> bool {

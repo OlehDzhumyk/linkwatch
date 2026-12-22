@@ -30,7 +30,7 @@ type Row = (&'static str, Vec<PastIncident>, Ladder, &'static [&'static str], Op
 
 #[test]
 fn the_cases_of_the_brief() {
-    use BlindCause::{BusyChannel, ClockUnsynced, IspHopUnknown, MonitorGap, ObserverPolluted, WeakSignal};
+    use BlindCause::{BusyChannel, ClockUnsynced, GatewaySilent, IspHopUnknown, MonitorGap, ObserverPolluted, WeakSignal};
     let three_busy = blinded(&[1, 2, 3], BusyChannel);
     let mixed = vec![
         inc(1, Attribution::Inconclusive, &[BusyChannel]),
@@ -43,7 +43,7 @@ fn the_cases_of_the_brief() {
         inc(2, Attribution::Network, &[BusyChannel]),
         inc(3, Attribution::Network, &[BusyChannel]),
     ];
-    let rows: [Row; 16] = [
+    let rows: [Row; 17] = [
         ("reject 1: 3 in 7 days, same blind, cable path present", three_busy.clone(), BOTH, &[], Some(Step::Diagnose)),
         ("reject 1: 2 incidents give none", blinded(&[1, 2], BusyChannel), BOTH, &[], None),
         (
@@ -59,6 +59,7 @@ fn the_cases_of_the_brief() {
         ("hard: 3 incidents, 1 older than 7 days", one_old, BOTH, &[], None),
         ("hard: a blind that no step removes", blinded(&[1, 2, 3], ClockUnsynced), BOTH, &[], None),
         ("hard: monitor gaps: no step removes them", blinded(&[1, 2, 3], MonitorGap), WIFI_ONLY, &[], None),
+        ("a silent router: no step makes it answer (synthetic data)", blinded(&[1, 2, 3], GatewaySilent), WIFI_ONLY, &[], None),
         ("hard: accepted escalate_diagnose while escalate_deep is due", three_busy.clone(), BOTH, &["escalate_diagnose"], Some(Step::Deep)),
         ("hard: a session with no incidents", Vec::new(), BOTH, &[], None),
         // Synthetic data: the analyzer makes no `inconclusive` incident with these blinds today (docs/ADVISOR.md).
@@ -109,9 +110,19 @@ fn one_suggestion_when_two_blinds_count() {
 #[test]
 fn every_ladder_is_in_order_and_names_no_new_physical_code() {
     use BlindCause::*;
-    for b in
-        [BusyChannel, WeakSignal, ClockUnsynced, PowerSave, Vpn, MonitorGap, ObserverPolluted, SelfTraffic, OwnSpeedTests, IspHopUnknown]
-    {
+    for b in [
+        BusyChannel,
+        WeakSignal,
+        ClockUnsynced,
+        PowerSave,
+        Vpn,
+        MonitorGap,
+        ObserverPolluted,
+        SelfTraffic,
+        OwnSpeedTests,
+        IspHopUnknown,
+        GatewaySilent,
+    ] {
         let steps = removed_by(b);
         assert!(steps.windows(2).all(|w| w[0] < w[1]), "{b:?}: {steps:?}");
         assert!(!steps.contains(&Step::SendPack), "{b:?}: the pack follows deep, it removes no blind");

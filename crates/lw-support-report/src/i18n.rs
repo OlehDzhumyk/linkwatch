@@ -88,7 +88,7 @@ pub fn status_poor(lang: SupportLang) -> &'static str {
 pub fn router_not_excluded(lang: SupportLang) -> &'static str {
     match lang {
         SupportLang::En => lw_core::verdict::ROUTER_NOT_EXCLUDED,
-        SupportLang::Uk => ROUTER_NOT_EXCLUDED_UK,
+        SupportLang::Uk => lw_core::verdict::text::router_not_excluded_uk(),
     }
 }
 

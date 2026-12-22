@@ -14,9 +14,15 @@ const PATH_LEADERS: &str = "=:,;\"'(<[{|";
 /// A path ends at one of these.
 const PATH_STOPS: &str = "\"'<>,;)";
 
+/// The one scheme word that is also a key, so it announces a credential anywhere.
+const BEARER: &str = "bearer";
+
+/// The scheme words that a credential follows.
+const CREDENTIAL_SCHEMES: [&str; 3] = ["basic", "digest", BEARER];
+
 /// Keys whose value is a secret. The value is masked even when it is empty in this token
 /// (`password: hunter2`: the secret is the next token).
-const STRONG_KEYS: [&str; 9] = ["token", "password", "passwd", "passphrase", "pwd", "secret", "psk", "apikey", "bearer"];
+const STRONG_KEYS: [&str; 9] = ["token", "password", "passwd", "passphrase", "pwd", "secret", "psk", "apikey", BEARER];
 
 /// Keys whose value is masked only when it follows in the same token (`key=x`, `"auth":"x"`).
 /// The words are common in plain text, so an empty value does not mask the next token.
@@ -131,7 +137,7 @@ impl State {
         }
         let (lead, core, trail) = split_wrappers(tok);
         // `Bearer` is a scheme word anywhere, the others only as an `Authorization` value.
-        if core.eq_ignore_ascii_case("bearer") || (before == Expect::Value(Strength::Header) && is_credential_scheme(core)) {
+        if core.eq_ignore_ascii_case(BEARER) || (before == Expect::Value(Strength::Header) && is_credential_scheme(core)) {
             out.push_str(tok);
             self.expect = after_scheme(core);
             self.bare_scheme = trail.chars().all(|c| matches!(c, '"' | '\''));
@@ -305,9 +311,9 @@ enum Strength {
     Weak,
 }
 
-/// `Basic`, `Digest` and `Bearer`: the scheme words that a credential follows.
+/// Whether `word` is one of the [`CREDENTIAL_SCHEMES`], in any case.
 fn is_credential_scheme(word: &str) -> bool {
-    ["basic", "digest", "bearer"].iter().any(|scheme| word.eq_ignore_ascii_case(scheme))
+    CREDENTIAL_SCHEMES.iter().any(|scheme| word.eq_ignore_ascii_case(scheme))
 }
 
 /// What follows a scheme word: for `Digest` the rest of the line, else one credential.

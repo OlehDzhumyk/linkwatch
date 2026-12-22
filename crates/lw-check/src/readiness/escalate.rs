@@ -54,6 +54,7 @@ fn blind_words(b: BlindCause) -> Phrase {
         BlindCause::SelfTraffic => t::BLIND_SELF_TRAFFIC.p(),
         BlindCause::OwnSpeedTests => t::BLIND_OWN_SPEED_TESTS.p(),
         BlindCause::IspHopUnknown => t::BLIND_ISP_HOP_UNKNOWN.p(),
+        BlindCause::GatewaySilent => t::BLIND_GATEWAY_SILENT.p(),
     }
 }
 

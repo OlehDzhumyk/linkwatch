@@ -61,9 +61,25 @@ pub fn lowest(paths: impl IntoIterator<Item = Option<f64>>) -> Option<f64> {
 }
 
 /// The path that a report shows first: the lowest availability of the paths with measured ticks
-/// (`ticks > 0`, observer ticks left out). Of two equal paths, the first.
+/// (`ticks > 0`, observer ticks left out). Of equal paths, the first Wi-Fi path: a healthy cable never
+/// hides the radio beside it. The web page has the same rule (`report.ts`, `worstIface`).
 pub fn lowest_path(r: &Report) -> Option<&IfaceReport> {
-    r.ifaces.iter().filter(|i| i.measured()).min_by(|a, b| a.availability_pct.total_cmp(&b.availability_pct))
+    lowest_of(r.ifaces.iter())
+}
+
+/// The Wi-Fi path that the radio numbers of a session come from: [`lowest_path`] of its Wi-Fi paths.
+pub fn lowest_wifi_path(r: &Report) -> Option<&IfaceReport> {
+    lowest_of(r.ifaces.iter().filter(|i| is_wifi(i)))
+}
+
+fn is_wifi(i: &IfaceReport) -> bool {
+    i.role == Some(IfaceRole::Wifi)
+}
+
+fn lowest_of<'a>(paths: impl Iterator<Item = &'a IfaceReport>) -> Option<&'a IfaceReport> {
+    let order =
+        |a: &&IfaceReport, b: &&IfaceReport| a.availability_pct.total_cmp(&b.availability_pct).then_with(|| is_wifi(b).cmp(&is_wifi(a)));
+    paths.filter(|i| i.measured()).min_by(order)
 }
 
 /// The number of a report ([`lowest_path`]); `None` when no path was measured.

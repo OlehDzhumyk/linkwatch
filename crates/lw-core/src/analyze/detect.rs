@@ -154,6 +154,7 @@ fn session_findings(r: &Report) -> Vec<Msg> {
             ));
         }
         coverage_finding(i, &mut f);
+        median_speed_finding(i, &mut f);
     }
     if r.tick_s > limits::RESOLUTION_NOTE_TICK_S {
         f.push(msg!(
@@ -170,6 +171,46 @@ fn session_findings(r: &Report) -> Vec<Msg> {
 fn coverage_finding(i: &IfaceReport, f: &mut Vec<Msg>) {
     if i.coverage.needs_note() {
         f.push(super::coverage_msg(&i.iface, &i.coverage));
+    }
+}
+
+/// The median download speed of a path with the number of the tests behind it (task 0200). A path
+/// without a test that gave a speed has no line: "no test" is not "slow".
+fn median_speed_finding(i: &IfaceReport, f: &mut Vec<Msg>) {
+    use crate::msg;
+    let iface = i.iface.as_str();
+    if let Some(all) = i.speed_med_mbps {
+        let mbps = format!("{all:.1}");
+        f.push(if i.speed_tests == 1 {
+            msg!("f_speed_one", "{iface}: download speed {mbps} Mbit/s (one speed test)", iface = iface, mbps = mbps)
+        } else {
+            msg!(
+                "f_speed",
+                "{iface}: download speed {mbps} Mbit/s (median of {n} speed tests)",
+                iface = iface,
+                mbps = mbps,
+                n = i.speed_tests
+            )
+        });
+    }
+}
+
+/// The evening speed of a measured path when it is much lower than its median.
+fn evening_speed_finding(i: &IfaceReport, f: &mut Vec<Msg>) {
+    use crate::msg;
+    let iface = i.iface.as_str();
+    // A Wi-Fi test measures the radio too: only a cable shows the line (task 0541).
+    if let (Some(all), Some(peak)) = (i.speed_med_mbps, i.speed_peak_med_mbps)
+        && i.role != Some(IfaceRole::Wifi)
+        && peak < all * limits::EVENING_SPEED_RATIO
+    {
+        f.push(msg!(
+            "f_evening_speed",
+            "{iface}: evening speed {peak} Mbit/s vs {all} overall — the line is congested in the evening",
+            iface = iface,
+            peak = format!("{peak:.0}"),
+            all = format!("{all:.0}")
+        ));
     }
 }
 
@@ -190,19 +231,8 @@ fn iface_summary_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
             iface = iface, role = role, avail = format!("{:.3}", i.availability_pct), ep = i.episodes, micro = i.micro_drops,
             longest = format!("{:.0}", i.longest_s), gw = opt1(i.gw_rtt_med), net = opt1(i.net_rtt_med)));
     }
-    // A Wi-Fi test measures the radio too: only a cable shows the line (task 0541).
-    if let (Some(all), Some(peak)) = (i.speed_med_mbps, i.speed_peak_med_mbps)
-        && i.role != Some(IfaceRole::Wifi)
-        && peak < all * limits::EVENING_SPEED_RATIO
-    {
-        f.push(msg!(
-            "f_evening_speed",
-            "{iface}: evening speed {peak} Mbit/s vs {all} overall — the line is congested in the evening",
-            iface = iface,
-            peak = format!("{peak:.0}"),
-            all = format!("{all:.0}")
-        ));
-    }
+    median_speed_finding(i, f);
+    evening_speed_finding(i, f);
     if let Some(b) = i.busy_med
         && b > limits::BUSY_FINDING_PCT
     {

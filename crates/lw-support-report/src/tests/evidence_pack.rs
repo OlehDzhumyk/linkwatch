@@ -43,7 +43,7 @@ fn view() -> EvidenceView {
 }
 
 /// The view `view()` moved to another key and time `at`, where no incident is.
-fn view_at(key: &str, at: &str) -> EvidenceView {
+pub(super) fn view_at(key: &str, at: &str) -> EvidenceView {
     let mut v = view();
     let t: DateTime<Utc> = at.parse().unwrap();
     v.item.entry.key = key.to_owned();

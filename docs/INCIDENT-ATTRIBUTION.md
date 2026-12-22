@@ -365,12 +365,12 @@ contradicted — and every named network cause needs one case. That is about 40 
 plus the existing end-to-end tests cover the matrix except "too late" for suspects other than
 the driver reset (they have no start time yet).
 
-## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M8 in the classifier; M9a per episode; M4, M6, M9, M10, M13, M16 per session; M15 in `compare`; M7 not possible)
+## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M8 in the classifier; M9a per episode; M4, M6, M9, M10, M13, M16, M17 per session; M15 in `compare`; M7 not possible)
 
 Status: rows marked **Implemented** are tested. Per incident: M1, M2, M3, M5, M11 in
 `attribution/blinding.rs` (tests `m01_…` to `m11_…` in `attribution_tests.rs`). Per episode: M9a in
-stage `context`. Per session: M4, M6, M9, M10, M13, M16 in `stages/masking.rs` (tests in
-`tests/trust_masking_episodes.rs`). M8 is a rule of `classify`. M15 is in `compare/trust.rs` (tests `m15_…` in `compare_tests.rs`). M12 and M14
+stage `context`. Per session: M4, M6, M9, M10, M13, M16, M17 in `stages/masking.rs` (tests in
+`tests/trust_masking_episodes.rs`, M17 in `tests/gateway_silent.rs`). M8 is a rule of `classify`. M15 is in `compare/trust.rs` (tests `m15_…` in `compare_tests.rs`). M12 and M14
 are design only; M7 has no data.
 
 M15 (compare; the advice side is not built): the level is `Report.observer_trust` of each session;
@@ -391,7 +391,7 @@ Phase 2: `Report.session_blinds: Vec<SessionBlind>` with `SessionBlind { element
 (rule 3: reported once, in the Markdown section "Session-wide limits" and as a list under the KPI
 tiles in the web report). `Element` also has `latency`, `isp`, `timing`, `network`; `BlindCause` also
 has `power_save`, `vpn`, `monitor_gap`, `observer_polluted`, `self_traffic`, `own_speed_tests`,
-`isp_hop_unknown`.
+`isp_hop_unknown`, `gateway_silent`.
 Thresholds (rule 2: below them nothing is blinded):
 
 | Row | Threshold |
@@ -402,6 +402,7 @@ Thresholds (rule 2: below them nothing is blinded):
 | M13 | own heavy traffic in at least 10 %<!--lim: EVENING_SELF_TRAFFIC_BLIND_PCT--> of the evening ticks (18-24 local)<!--lim: EVENING_HOURS.start, EVENING_HOURS.end--> of the worst interface |
 | M6 | at least 2<!--lim: EVENING_SPEEDTESTS_MIN--> own speed tests in the evening and evening time / tests below 2 h<!--lim: EVENING_SPEEDTEST_EVERY_S-->; `share_pct` is 0 (no share applies) |
 | M16 | a network-caused episode failed beyond the router (its layer verdict `is_beyond_router`, or the verdict is `single_path` and `wan_down` is its state or onset; task 0250) and the ISP hop was not known for it (`EpFlags::isp_known`, per run and per hop change, as the layer verdict reads it; task 0208); element `line`, `share_pct` 100. The "0 line/ISP" count says nothing then. The text counts these outages (`n`, task 0209); one outage is one incident group, so `n` is never more than the incidents (task 0250) |
+| M17 | the gateway of a path answered no probe of the session (at least 5 probes<!--lim: GATEWAY_SILENT_MIN_PROBES-->), or it answered in less than 50 %<!--lim: GATEWAY_REPLY_MIN_SHARE--> of at least 30 ticks<!--lim: GATEWAY_REPLY_MIN_TICKS--> that can tell (a gateway reply, or an internet reply without one; `GatewayReplies::silent`); a tick without a gateway probe does not count; element `router`, one line for each such path. A limit line only: no verdict, attribution or incident count changes (task 0525) |
 
 M7 (VPN) is **not implemented**: samples, host samples and events carry no VPN signal (no tunnel
 interface or route is recorded). It needs a new collector field first. Existing patterns and
@@ -461,4 +462,5 @@ Rules:
 | M14 | Repeated DFS channel switches all night | Wi-Fi incidents judged; cause `channel_switch`; advice: use a non-DFS channel | not blinding, a cause |
 | M15 | Two observers, one `polluted` | `compare` uses the clean one for shared incidents | the polluted one cannot confirm or deny **Implemented** (compare). |
 | M16 | An outage beyond the router while the ISP hop is not known | `blinded: line` for the session; the incident counts as beyond the router | without the hop, line and internet are not separated **Implemented** (session level). |
+| M17 | The router of a path drops our ICMP all session, internet fine | `blinded: router` for the session, one line per path; a report without an outage says "the router layer is not measured", not "clean" | a silent router is no fault, and nothing was learned about it **Implemented** (session level, task 0525). |
 <!--lim-on-->

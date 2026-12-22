@@ -22,6 +22,7 @@ const BLIND = {
     self_traffic: "esc.blind.self_traffic",
     own_speed_tests: "esc.blind.own_speed_tests",
     isp_hop_unknown: "esc.blind.isp_hop_unknown",
+    gateway_silent: "esc.blind.gateway_silent",
 };
 /** The block of one item: the step first, then the evidence (the blind and the incidents), the code. */
 export function escalationBlock(e) {

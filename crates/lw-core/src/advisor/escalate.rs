@@ -92,6 +92,8 @@ pub fn removed_by(blind: BlindCause) -> &'static [Step] {
         // The trace of `deep` finds the hop that separates the line from the internet.
         BlindCause::IspHopUnknown => &[Step::Deep],
         BlindCause::ClockUnsynced | BlindCause::Vpn | BlindCause::MonitorGap | BlindCause::SelfTraffic | BlindCause::OwnSpeedTests => &[],
+        // No step makes a router answer ICMP.
+        BlindCause::GatewaySilent => &[],
     }
 }
 
@@ -131,7 +133,7 @@ fn hidden_by(blind: BlindCause, incidents: &[PastIncident], now: DateTime<Utc>) 
 }
 
 /// Every blind, in a fixed order (the tie order of [`escalate`]).
-const BLINDS: [BlindCause; 10] = [
+const BLINDS: [BlindCause; 11] = [
     BlindCause::BusyChannel,
     BlindCause::WeakSignal,
     BlindCause::PowerSave,
@@ -142,6 +144,7 @@ const BLINDS: [BlindCause; 10] = [
     BlindCause::MonitorGap,
     BlindCause::SelfTraffic,
     BlindCause::OwnSpeedTests,
+    BlindCause::GatewaySilent,
 ];
 
 /// The one step to suggest at `now`, or None. `accepted`: the codes of `[advisor] accept`. When

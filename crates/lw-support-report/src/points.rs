@@ -2,14 +2,13 @@
 //! of the sessions that share a point. The status rule is in `lw_core::pack_rules`.
 
 use super::{SupportInput, SupportLang, i18n, redact::Redactor};
-use crate::analyze::{Coverage, IfaceReport, Report};
-use crate::compare::{CompareReport, SessionRow};
+use crate::analyze::Coverage;
+use crate::compare::{CompareReport, SessionRow, before_after};
 use crate::model::iface_alias;
 use crate::session::SessionResult;
-use crate::site::{RfPathEstimate, Site};
+use crate::site::Site;
 use lw_core::pack_rules::{PointStatus, point_status};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -87,102 +86,42 @@ fn row_coverage(sessions: &[SessionResult], row: &SessionRow) -> Option<Coverage
     s.report.ifaces.iter().find(|i| i.iface == row.iface).map(|i| i.coverage)
 }
 
-/// The path that the report shows first (`availability::lowest_path`); without a measured path, the
-/// first configured one, whose row then has no measured time.
-fn pick_primary_iface(r: &Report) -> Option<&IfaceReport> {
-    lw_core::analyze::availability::lowest_path(r).or_else(|| r.ifaces.first())
-}
-
-/// The point row of a single session: its weakest interface stands for it.
-fn single_session_row(s: &SessionResult, site: Option<&Site>) -> SessionRow {
-    let p = pick_primary_iface(&s.report);
-    let rf: Option<RfPathEstimate> =
-        site.and_then(|site| s.meta.as_ref().and_then(|m| m.point.as_deref()).and_then(|pid| site.estimate_rf(pid)));
-    let hours = s.report.hours;
-    let per_h = |n: u32| if hours > 1e-4 { f64::from(n) / hours } else { 0.0 };
-    let bands: Vec<String> =
-        s.report.ifaces.iter().flat_map(|i| i.bands.iter().map(|b| b.band.clone())).collect::<BTreeSet<_>>().into_iter().collect();
-    SessionRow {
-        id: s.id.clone(),
-        label: s.label.clone(),
-        host: s.meta.as_ref().map_or_else(|| "-".into(), |m| m.host.clone()),
-        point: s.meta.as_ref().and_then(|m| m.point.clone()),
-        from: s.report.from,
-        to: s.report.to,
-        hours,
-        iface: p.map_or_else(|| "-".into(), |i| i.iface.clone()),
-        bands,
-        availability_pct: p.map_or(0.0, |i| i.availability_pct),
-        outages: p.map_or(0, |i| i.episodes),
-        micro_drops: p.map_or(0, |i| i.micro_drops),
-        stalls: p.map_or(0, |i| i.stalls),
-        outages_per_h: p.map_or(0.0, |i| per_h(i.episodes)),
-        micro_per_h: p.map_or(0.0, |i| per_h(i.micro_drops)),
-        gw_rtt_med: p.and_then(|i| i.gw_rtt_med),
-        net_rtt_med: p.and_then(|i| i.net_rtt_med),
-        loaded_net_rtt_med: p.and_then(|i| i.loaded_net_rtt_med),
-        signal_med: p.and_then(|i| i.signal_med),
-        speed_med_mbps: p.and_then(|i| i.speed_med_mbps),
-        retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
-        observer_incidents: s.report.observer_incidents,
-        measured: SessionRow::measures(&s.report),
-        not_ranked: false,
-        rf,
-    }
-}
-
-/// A row with its pack label and the index of its session.
-type LabelledRow = (usize, String, SessionRow);
-
-/// The point rows of the pack, from the comparison or from the one session, and the rows with
-/// measured time for [`before_after_deltas`].
+/// The point rows of the pack and, in the same order, the session rows that they show: from the
+/// comparison, or the row of the one session.
 pub(super) fn build_rows(
     input: &SupportInput<'_>,
     cmp: Option<&CompareReport>,
     redactor: &Redactor,
     lang: SupportLang,
-) -> (Vec<SupportPointRow>, Vec<LabelledRow>) {
+) -> (Vec<SupportPointRow>, Vec<SessionRow>) {
+    let rows: Vec<SessionRow> = match (cmp, input.sessions.first()) {
+        (Some(cmp), _) => cmp.sessions.clone(),
+        (None, Some(s)) => vec![one_session_row(s, input.site)],
+        (None, None) => vec![],
+    };
     let label = |idx: usize, row: &SessionRow| redactor.point_label(idx, &row.label, i18n::point_word(lang));
-    let mut points = Vec::new();
-    let mut measured_rows = Vec::new();
-    if let Some(cmp) = cmp {
-        for (idx, row) in cmp.sessions.iter().enumerate() {
-            let lbl = label(idx, row);
-            points.push(point_row(lbl.clone(), row, row_coverage(input.sessions, row), lang));
-            if row.measured {
-                measured_rows.push((idx, lbl, row.clone()));
-            }
-        }
-    } else if let Some(s) = input.sessions.first() {
-        // One session has nothing to compare before and after.
-        let row = single_session_row(s, input.site);
-        points.push(point_row(label(0, &row), &row, row_coverage(input.sessions, &row), lang));
-    }
-    (points, measured_rows)
+    let points = rows.iter().enumerate().map(|(i, row)| point_row(label(i, row), row, row_coverage(input.sessions, row), lang)).collect();
+    (points, rows)
 }
 
-/// Computes quantified Before/After deltas when >= 2 non-overlapping sessions share a point (S12).
-pub(super) fn before_after_deltas(rows: &[(usize, String, SessionRow)], lang: SupportLang) -> Vec<String> {
-    let mut by_point: BTreeMap<&str, Vec<&(usize, String, SessionRow)>> = BTreeMap::new();
-    for item in rows {
-        if let Some(pid) = item.2.point.as_deref() {
-            by_point.entry(pid).or_default().push(item);
-        }
-    }
-    let mut out = Vec::new();
-    for mut grp in by_point.into_values() {
-        if grp.len() < 2 {
-            continue;
-        }
-        grp.sort_by_key(|item| item.2.from);
-        let first = &grp[0].2;
-        let last = &grp[grp.len() - 1].2;
-        if let (Some(ft), Some(lt)) = (first.to, last.from)
-            && ft <= lt
-        {
-            out.push(i18n::before_after_summary(
+/// The row of the only session, with the estimate of the site plan that `Site::attach_rf` gives
+/// the rows of a comparison.
+fn one_session_row(s: &SessionResult, site: Option<&Site>) -> SessionRow {
+    let mut row = SessionRow::of(s);
+    row.rf = site.zip(row.point.as_deref()).and_then(|(site, point)| site.estimate_rf(point));
+    row
+}
+
+/// The before/after findings (S12) of the points that were measured again later
+/// (`compare::before_after`).
+pub(super) fn before_after_deltas(rows: &[SessionRow], points: &[SupportPointRow], lang: SupportLang) -> Vec<String> {
+    before_after(rows)
+        .into_iter()
+        .map(|(a, b)| {
+            let (first, last) = (&rows[a], &rows[b]);
+            i18n::before_after_summary(
                 lang,
-                &grp[0].1,
+                &points[a].label,
                 first.availability_pct,
                 last.availability_pct,
                 first.outages,
@@ -191,16 +130,15 @@ pub(super) fn before_after_deltas(rows: &[(usize, String, SessionRow)], lang: Su
                 last.signal_med,
                 first.retry_rate_per_min,
                 last.retry_rate_per_min,
-            ));
-        }
-    }
-    out
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analyze::TrustLevel;
+    use crate::analyze::{IfaceReport, Report, TrustLevel};
     use crate::compare::{CompareOpts, compare};
 
     fn session(label: &str, level: TrustLevel) -> SessionResult {

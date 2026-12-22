@@ -3,8 +3,6 @@
 use crate::SupportLang;
 use crate::verdict::text::{self, Lang};
 
-pub use crate::verdict::text::ROUTER_NOT_EXCLUDED_UK;
-
 /// The headline sentence of `verdict::headline` in the pack language. The words live in one
 /// catalogue (`verdict::text`, task 0420); the pack only picks the language.
 pub fn headline_text(lang: SupportLang, h: &crate::verdict::Headline) -> String {

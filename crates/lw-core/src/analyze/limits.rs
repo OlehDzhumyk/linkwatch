@@ -93,6 +93,21 @@ pub const BUSY_ANOMALY_FLOOR_PCT: f64 = 20.0;
 /// unknown in most of those ticks must not name a layer.
 pub(crate) const ISP_KNOWN_ONE_IN: u32 = 2;
 
+/// The router layer of a path counts as not measured when the gateway answered in less than this
+/// share of the ticks that can tell (`GatewayReplies::silent`, task 0525). Such a tick has a
+/// gateway reply, or an internet reply without one: then the path worked and the router only
+/// dropped our probe. Engineering estimate: a router that limits ICMP still answers most probes of
+/// one per second; below half, the usual tick says nothing about the router.
+pub(crate) const GATEWAY_REPLY_MIN_SHARE: f64 = 0.5;
+/// The share above needs at least this many such ticks. One classifier window
+/// (`DEFAULT_WINDOW_TICKS`): a few lost replies at the start of a session are no habit of the
+/// router.
+pub(crate) const GATEWAY_REPLY_MIN_TICKS: u64 = 30;
+/// "The router answered no probe" needs at least this many probes. Engineering estimate: a live
+/// session that loses its first probes has no silent router. When a router loses even 1 probe in 10
+/// by chance, 5 lost in a row at the start come once in 100 000 sessions.
+pub(crate) const GATEWAY_SILENT_MIN_PROBES: u64 = 5;
+
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
 pub const MARKDOWN_ANOMALY_LINES: usize = 100;
 

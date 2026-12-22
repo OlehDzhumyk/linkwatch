@@ -20,6 +20,8 @@ function checkAvailability(ui, emptyReport, fail) {
     // Review 0261 r2 f1: two measured paths name the weakest one; one measured path names none.
     ["a cable never plugged and Wi-Fi at 98 %", [path("eth0", 0, 0), path("wlo1", 5000, 98)], "98.00", [], ["eth0", "0.00", "weakest"]],
     ["two measured paths", [path("eth0", 5000, 99.5), path("wlo1", 5000, 98)], "98.00", ["weakest path: wlo1"], ["eth0"]],
+    // Task 0295: on a tie the Wi-Fi path wins, as `availability::lowest_path` of the server.
+    ["a tie at 100 %", [path("eth0", 5000, 100), path("wlo1", 5000, 100)], "100.00", ["weakest path: wlo1"], ["eth0"]],
     ["no path has a tick", [path("eth0", 0, 0), path("wlo1", 0, 0)], "–", [], ["0.00"]],
   ];
   for (const [what, ifaces, want, has, hasNot] of cases) {
