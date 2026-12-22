@@ -4,7 +4,7 @@ title: "Platform signals 7: the recorder writes the signal set (format 2)"
 status: todo
 priority: p3
 size: m
-depends: 0626, 0627, 0628, 0629, 0630, 0631
+depends: 0626, 0627, 0628, 0629, 0630, 0631, 0703
 branch:
 ---
 
