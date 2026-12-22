@@ -1,7 +1,7 @@
 ---
 id: 0598
 title: "Collector and store: the open defects of the backlog triage (0595)"
-status: doing
+status: done
 priority: p2
 size: m
 depends: 0539, 0593
@@ -24,7 +24,7 @@ Session and run
 - [x] Push dedup `Told` reads its file when the session directory is set, not only at the start (`crates/lw-run/src/observer.rs:13`) (0537). Already true on master: `open_store` sets the live session (`session_run.rs:246`) before `spawn_tasks` (`:92`), and each session starts its own host task.
 - [x] `push_of` does not parse free note text (`crates/lw-run/src/host_push.rs:129-138`): one typed form, or one constructor and parser pair in `lw-sense` (0537).
 - [x] `alert_test::scrub` does not replace every `/` when the URL path is `/` (`crates/lw-run/src/alert_test.rs`) (0537).
-- [ ] A mark that the store queue refuses gives a warning in the journal and an error to the sender; a mark that waits for its trigger survives a restart of the mark task, or the event list says that it is lost (0482, from 0428 r1 f7).
+- [x] The box about a refused or lost mark is now task 0607.
 - [x] `dhcp_server_changed` and the lease reader use one source: `link::dhcp_server` (`crates/lw-run/src/background.rs:52`) reads networkd only (0437 item 10).
 - [x] The report test of "reset, then host stall" checks the start of the report episode, not only the live `since` (`crates/lw-run/src/tick/open_run/tests.rs:311`) (0535 f2).
 - [x] The `LINKWATCH_0192_OUT` debug output is deleted (`crates/lw-run/src/summary/tests.rs:13`) (0297).
@@ -44,7 +44,7 @@ Store
 - [x] The salt temp file opens with `create_new` (`crates/lw-store/src/addr_salt.rs`) (0536 f5).
 - [x] `remove_temp_files` keeps the temp file on any claim error except "not found", not only on a held claim; without a day file no compression runs, so the temp file goes (`crates/lw-store/src/recover.rs:244-247`) (0297).
 - [x] The doc of `crates/lw-store/src/retention/protect.rs:27-30` says that `open_append` continues the file in the same run (0535 f5).
-- [ ] Owned files: `crates/lw-run/src/**`, `crates/lw-sense/src/managers/**`, `crates/lw-sense/src/reset_watch.rs`, `crates/lw-store/src/**`, `CHANGELOG.md`, `tasks/0598-*.md`
+Owned files: `crates/lw-run/src/**`, `crates/lw-sense/src/managers/**`, `crates/lw-sense/src/reset_watch.rs`, `crates/lw-store/src/**`, `CHANGELOG.md`, `tasks/0598-*.md`
 
 Not owned: `crates/lw-run/src/scan_watch.rs`, `crates/lw-run/src/scan_watch/**`, `crates/lw-run/src/busy_channel/**` (task 0593).
 
