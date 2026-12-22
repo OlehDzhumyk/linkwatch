@@ -174,11 +174,11 @@ fn an_all_local_sample_keeps_its_other_fields() {
     let mut s = linked_sample();
     s.freq_mhz = Some(5180);
     (s.rx_delta, s.tx_delta, s.pkt_delta) = (1500, 700, Some(12));
-    s.v6.net6 = Some(MultiResult { ok: 2, of: 2, rtt_ms: Some(9.0) });
+    s.v6.net6 = Some(MultiResult { ok: 2, of: 2, rtt_ms: Some(9.0), host_ms: None });
     s.v6.state6 = Some(PathState::Ok);
     let a = Answers { gw: Some(res(P)), isp: Some(res(P)), net: all(&[P, P, P]), tcp: Some(all(&[P])), dns: None };
     let got = probed(s.clone(), a).s;
-    let want = Sample { gw: None, isp: None, net: MultiResult { ok: 0, of: 0, rtt_ms: None }, tcp: None, dns: None, ..s };
+    let want = Sample { gw: None, isp: None, net: MultiResult { ok: 0, of: 0, rtt_ms: None, host_ms: None }, tcp: None, dns: None, ..s };
     assert_eq!(got, want);
 }
 

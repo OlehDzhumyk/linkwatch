@@ -28,7 +28,7 @@ pub(super) fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, sta
         },
         gw: Some(probe(true)),
         isp: Some(probe(isp)),
-        net: MultiResult { ok: if net { 3 } else { 0 }, of: 3, rtt_ms: net.then_some(15.0) },
+        net: MultiResult { ok: if net { 3 } else { 0 }, of: 3, rtt_ms: net.then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

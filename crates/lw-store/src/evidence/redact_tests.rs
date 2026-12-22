@@ -76,7 +76,7 @@ pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample
         },
         gw: Some(if state == PathState::Ok { ProbeResult::ok(2.0) } else { ProbeResult::fail("timeout") }),
         isp: None,
-        net: MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0) },
+        net: MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0), host_ms: None },
         tcp: None,
         dns: Some(ProbeResult::ok(9.0).from_server(GATEWAY.into())),
         dns_class: None,

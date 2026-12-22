@@ -31,7 +31,7 @@ pub use model::*;
 // Review 0226 f7: re-exports of `model` modules that are not about evidence; here, as model.rs is at
 // its line limit.
 pub use model::{ipv6_mode::Ipv6Mode, log_fact::LogFact, log_fact::LogNotSeen, log_fact::LogTemplate};
-pub use model::{probe::ProbeResult, readiness::StartReadiness};
+pub use model::{probe::ProbeResult, probe::host_ms_step, readiness::StartReadiness};
 pub use msg::{Msg, texts};
 pub use net::{as_v4, fill_mac, known_mac, mac_octets, mac_text, names_device, subnet_cidr};
 pub use radio::freq_to_channel;

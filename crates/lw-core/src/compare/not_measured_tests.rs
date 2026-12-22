@@ -24,7 +24,7 @@ fn sample(role: IfaceRole, sec: i64, tick: Tick) -> Envelope {
         role,
         link: LinkState { carrier: tick != Tick::NoLink, ..Default::default() },
         gw: Some(ProbeResult::ok(2.0)),
-        net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0) },
+        net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0), host_ms: None },
         state,
         t: Some(t(sec)),
         v6: Default::default(),

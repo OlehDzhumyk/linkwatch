@@ -114,6 +114,10 @@ is never counted as a kept line.
 // ignore foreign/duplicate replies; reply after timeout => fail("timeout").
 // IPv4 only: an IPv6 dst => fail("ipv6_unsupported") (probe::IPV6_UNSUPPORTED), no socket opened.
 pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult;
+// `ProbeResult.host_ms` (task 0641, Linux; icmp6.rs too; code: probe/echo.rs, probe/stamp.rs): the part of the
+// RTT that this host took, from kernel time stamps. None = not measured (a stamp is missing or
+// impossible), never 0. ok, rtt_ms and err never depend on a stamp.
+// `probe::KeepOn` (held by the run) keeps the stamps of the kernel on between two echoes.
 // The TTL-limited probe of ISP-hop discovery (IP_TTL + IP_RECVERR / MSG_ERRQUEUE) is
 // `pub(super) probe_ttl`: internal to `probe`, no public contract.
 
@@ -338,6 +342,9 @@ One line each. The code and its doc comments are the contract.
   `Sample.overrun`: the measuring host was late in this tick (rule: `classify/limits.rs` `OVERRUN_PERIODS`).
   The live verdict holds over it, and the analysis never counts it as a network stall, degraded
   time or an RTT of a percentile. Sessions of older versions flag only the late start.
+  `ProbeResult.host_ms` and `MultiResult.host_ms` (task 0641): see `probe/icmp.rs` below. Collected only: nothing
+  reads them yet. Of several targets it is median(RTT) - median(RTT - host part), and absent when one
+  answered probe has none. Absent (also in each older session): "not measured".
   DNS (task 0224): each path asks one server per DNS slot, the classes in turn: router (the
   gateway, when it answers on port 53), provider (lease or system resolvers), public
   (`[targets] dns_servers`, default `1.1.1.1`, `9.9.9.9`). `Sample.dns_class`, `dns_answer` and

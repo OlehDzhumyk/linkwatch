@@ -106,7 +106,7 @@ pub(super) fn sample(iface: &str, role: IfaceRole, t: Letter) -> Sample {
         },
         gw: Some(probe),
         isp: None,
-        net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0) },
+        net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

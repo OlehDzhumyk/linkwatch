@@ -43,6 +43,10 @@ pub struct MultiResult {
     /// Median RTT of the successful probes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rtt_ms: Option<f64>,
+    /// How much less `rtt_ms` is without the host part of each probe (`ProbeResult.host_ms`, task
+    /// 0641). Absent: not measured for each successful probe, never "0 ms".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_ms: Option<f64>,
 }
 
 /// Layer-1/3 state of an interface, read from the kernel.
@@ -374,6 +378,7 @@ pub enum EventKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[expect(clippy::large_enum_variant, reason = "almost each record is a Sample: a box would add one allocation per path and second")]
 pub enum Record {
     Sample(Sample),
     Event(EventKind),

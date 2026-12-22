@@ -553,6 +553,7 @@ Msg.args{}
 Msg.code
 Msg.text
 MultiResult
+MultiResult.host_ms
 MultiResult.of
 MultiResult.ok
 MultiResult.rtt_ms
@@ -665,6 +666,7 @@ PowerSupply.online
 PowerSupply.status
 ProbeResult
 ProbeResult.err
+ProbeResult.host_ms
 ProbeResult.ok
 ProbeResult.rtt_ms
 ProbeResult.server
@@ -1695,6 +1697,7 @@ Signal = "link"
 Signal = "link_events"
 Signal = "low_memory"
 Signal = "power_save"
+Signal = "probe_host_delay"
 Signal = "resolvers"
 Signal = "scan_external"
 Signal = "suspend"

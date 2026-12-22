@@ -267,7 +267,7 @@ mod tests {
             link,
             gw: Some(ProbeResult::fail("timeout")),
             isp: None,
-            net: MultiResult { ok: 0, of: 3, rtt_ms: None },
+            net: MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None },
             tcp: None,
             dns: None,
             rx_delta: 0,
@@ -286,8 +286,12 @@ mod tests {
         };
         assert!(!router_answered(&base), "a silent gateway and no internet: no answer");
         assert!(router_answered(&Sample { gw: Some(ProbeResult::ok(4.0)), ..base.clone() }));
-        assert!(router_answered(&Sample { net: MultiResult { ok: 1, of: 3, rtt_ms: Some(15.0) }, ..base.clone() }));
-        assert!(router_answered(&Sample { gw: None, tcp: Some(MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0) }), ..base.clone() }));
+        assert!(router_answered(&Sample { net: MultiResult { ok: 1, of: 3, rtt_ms: Some(15.0), host_ms: None }, ..base.clone() }));
+        assert!(router_answered(&Sample {
+            gw: None,
+            tcp: Some(MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0), host_ms: None }),
+            ..base.clone()
+        }));
         assert!(!router_answered(&Sample { gw: None, ..base }), "no gateway probe");
     }
 

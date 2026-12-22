@@ -154,7 +154,7 @@ fn sample(iface: &str, role: IfaceRole, state: PathState, rtt: f64) -> Record {
         },
         gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(rtt) }),
         isp: None,
-        net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(10.0 + rtt) },
+        net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(10.0 + rtt), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,
@@ -570,7 +570,7 @@ fn write_hop_change(s: &mut SynthSession) {
         x.isp = Some(if sec <= 50 { ProbeResult::ok(8.0) } else { ProbeResult::fail("timeout") });
         if (100..=160).contains(&sec) {
             x.state = PathState::WanDown;
-            x.net = MultiResult { ok: 0, of: 3, rtt_ms: None };
+            x.net = MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None };
         }
         Record::Sample(x)
     };

@@ -115,7 +115,7 @@ fn sample() -> Record {
         link: LinkState::default(),
         gw: None,
         isp: None,
-        net: MultiResult { ok: 1, of: 1, rtt_ms: Some(10.0) },
+        net: MultiResult { ok: 1, of: 1, rtt_ms: Some(10.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

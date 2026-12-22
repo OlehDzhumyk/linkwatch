@@ -7,4 +7,9 @@ export type MultiResult = { ok: number, of: number,
 /**
  * Median RTT of the successful probes.
  */
-rtt_ms?: number, };
+rtt_ms?: number, 
+/**
+ * How much less `rtt_ms` is without the host part of each probe (`ProbeResult.host_ms`, task
+ * 0641). Absent: not measured for each successful probe, never "0 ms".
+ */
+host_ms?: number, };

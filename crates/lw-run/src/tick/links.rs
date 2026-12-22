@@ -93,7 +93,7 @@ mod tests {
             link: LinkState { present: true, up: true, carrier: true, ..LinkState::default() },
             gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(3.0) }),
             isp: None,
-            net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0) },
+            net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
             tcp: None,
             dns: None,
             rx_delta: 0,

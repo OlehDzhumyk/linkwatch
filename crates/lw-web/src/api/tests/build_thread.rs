@@ -56,7 +56,7 @@ fn sample(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record
         link: LinkState::default(),
         gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(gw_rtt) }),
         isp: None,
-        net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0) },
+        net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,

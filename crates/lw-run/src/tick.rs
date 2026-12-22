@@ -9,6 +9,7 @@ use lw_sense::resolvers;
 mod dns_slot;
 mod echo4;
 mod hop;
+mod host_part;
 mod ipv6;
 mod limits;
 mod links;
@@ -299,7 +300,7 @@ async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: Iface
         isp: None,
         // No probe sent yet: `of` counts what was sent ([`probed`]), so a path without link
         // stores "not measured" (0 of 0), not loss (task 0541).
-        net: MultiResult { ok: 0, of: 0, rtt_ms: None },
+        net: MultiResult { ok: 0, of: 0, rtt_ms: None, host_ms: None },
         tcp: None,
         dns: None,
         // The stored line cannot say "not read" yet: 0, as before, until task 0628.
@@ -383,7 +384,7 @@ fn slowest_rtt<'a>(rs: impl Iterator<Item = &'a ProbeResult>) -> Option<f64> {
 
 pub(super) fn multi(rs: &[ProbeResult]) -> MultiResult {
     let (ok, of) = counts(rs.iter().filter(|r| r.ok).count(), rs.len());
-    MultiResult { ok, of, rtt_ms: classify::median(rs.iter().filter_map(|r| r.rtt_ms)) }
+    MultiResult { ok, of, rtt_ms: classify::median(rs.iter().filter_map(|r| r.rtt_ms)), host_ms: host_part::of_targets(rs) }
 }
 
 /// `ok` answers of `of` targets as the stored `u8` counts. More than 255 targets are stored as 255:
@@ -425,7 +426,7 @@ mod probed_tests {
             link: LinkState::default(),
             gw: None,
             isp: None,
-            net: MultiResult { ok: 0, of: 0, rtt_ms: None },
+            net: MultiResult { ok: 0, of: 0, rtt_ms: None, host_ms: None },
             tcp: None,
             dns: None,
             rx_delta: 0,

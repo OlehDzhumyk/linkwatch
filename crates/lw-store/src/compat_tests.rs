@@ -28,11 +28,11 @@ fn text() -> String {
 }
 
 fn probe() -> ProbeResult {
-    ProbeResult { ok: true, rtt_ms: Some(1.0), err: Some(text()), server: Some(IP) }
+    ProbeResult { ok: true, rtt_ms: Some(1.0), err: Some(text()), server: Some(IP), host_ms: Some(1.0) }
 }
 
 fn multi() -> MultiResult {
-    MultiResult { ok: 1, of: 3, rtt_ms: Some(1.0) }
+    MultiResult { ok: 1, of: 3, rtt_ms: Some(1.0), host_ms: Some(1.0) }
 }
 
 fn link() -> LinkState {

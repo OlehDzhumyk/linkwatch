@@ -4,4 +4,4 @@
  * One signal that a platform can give. The table of the design document (section 2) says who reads
  * it. The names are stored: never rename one.
  */
-export type Signal = "suspend" | "driver_reset" | "throttling" | "low_memory" | "power_save" | "scan_external" | "clock_jump" | "clock_sync" | "traffic" | "cpu" | "temperature" | "link" | "link_events" | "wifi_signal" | "wifi_channel" | "wifi_id" | "wifi_busy" | "wifi_retries" | "wifi_beacon_loss" | "wifi_disconnect" | "gateway_mac" | "lease" | "resolvers" | "isp_hop" | "ipv6";
+export type Signal = "suspend" | "driver_reset" | "throttling" | "low_memory" | "power_save" | "scan_external" | "clock_jump" | "clock_sync" | "traffic" | "cpu" | "temperature" | "link" | "link_events" | "wifi_signal" | "wifi_channel" | "wifi_id" | "wifi_busy" | "wifi_retries" | "wifi_beacon_loss" | "wifi_disconnect" | "gateway_mac" | "lease" | "resolvers" | "isp_hop" | "ipv6" | "probe_host_delay";

@@ -1,0 +1,224 @@
+//! The echo and its kernel time stamps on real sockets of the loopback interface. UDP, not ICMP: the
+//! CI container refuses ping sockets. The option, the stamps and this code are the same for both.
+
+use crate::probe::KeepOn;
+use crate::probe::echo::*;
+use nix::sys::socket::{TimestampingFlag, setsockopt, sockopt};
+use socket2::{Domain, Type};
+use std::future::Future;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+
+const V4: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const V6: IpAddr = IpAddr::V6(Ipv6Addr::LOCALHOST);
+const PING: &[u8] = b"ping";
+const PONG: &[u8] = b"pong";
+/// The delay that a test makes, and the least that the stamps must show of it: the timer counts in
+/// ms and NTP can turn the wall clock a little.
+const DELAY: Duration = Duration::from_millis(40);
+const SEEN_MS: f64 = 39.5;
+/// Echoes until one has a host part: the kernel turns the stamps on some time after the first request.
+const TRIES: usize = 200;
+
+/// Waits without blocking the thread.
+async fn wait(d: Duration) {
+    let _ = tokio::time::timeout(d, std::future::pending::<()>()).await;
+}
+
+/// Blocks this thread, as a busy host does.
+fn block(d: Duration) {
+    let (_keep, rx) = std::sync::mpsc::channel::<()>();
+    let _ = rx.recv_timeout(d);
+}
+
+fn socket_to(peer: SocketAddr) -> Socket {
+    let sock = Socket::new(Domain::for_address(peer), Type::DGRAM, None).unwrap();
+    sock.set_nonblocking(true).unwrap();
+    sock.connect(&peer.into()).unwrap();
+    sock
+}
+
+/// One echo to a peer on `ip` that answers with `answer`, on this thread. `ask` gives the stamps.
+async fn echo_to<F: Future<Output = ()>>(
+    ip: IpAddr,
+    ask: fn(&Socket) -> Stamps,
+    answer: impl Fn(UdpSocket, SocketAddr) -> F,
+) -> ProbeResult {
+    let peer = UdpSocket::bind((ip, 0)).await.unwrap();
+    let sock = socket_to(peer.local_addr().unwrap());
+    let stamps = ask(&sock);
+    let deadline = deadline_after(Duration::from_secs(2));
+    let answered = async {
+        let (_, from) = peer.recv_from(&mut [0u8; 32]).await.unwrap();
+        answer(peer, from).await;
+    };
+    tokio::join!(echo_with(&stamps, sock, PING, deadline, |p| p == PONG), answered).0
+}
+
+async fn at_once(peer: UdpSocket, to: SocketAddr) {
+    peer.send_to(PONG, to).await.unwrap();
+}
+
+/// The first echo that has a host part: (RTT, host part).
+async fn measured<F: Future<Output = ()>>(ip: IpAddr, answer: impl Fn(UdpSocket, SocketAddr) -> F) -> (f64, f64) {
+    for _ in 0..TRIES {
+        let r = echo_to(ip, Stamps::ask, &answer).await;
+        assert!(r.ok, "{r:?}");
+        if let (Some(rtt), Some(host)) = (r.rtt_ms, r.host_ms) {
+            return (rtt, host);
+        }
+        wait(Duration::from_millis(1)).await;
+    }
+    panic!("no echo of {TRIES} has a host part");
+}
+
+#[tokio::test]
+async fn an_echo_has_a_host_part_within_its_rtt() {
+    let _keep = KeepOn::open().unwrap();
+    for ip in [V4, V6] {
+        let (rtt, host) = measured(ip, at_once).await;
+        assert!((0.0..=rtt + 0.01).contains(&host), "{ip}: {host} of {rtt} ms");
+    }
+}
+
+/// Step A1: the reply is in the kernel for 40 ms before this program reads it.
+#[tokio::test]
+async fn a_late_read_of_our_own_is_the_host_part() {
+    let _keep = KeepOn::open().unwrap();
+    for ip in [V4, V6] {
+        let (rtt, host) = measured(ip, async |peer, to| {
+            at_once(peer, to).await;
+            block(DELAY);
+        })
+        .await;
+        assert!(host >= SEEN_MS, "{ip}: {host} of {rtt} ms");
+    }
+}
+
+/// The other side: the delay is not ours. A packet that is not our reply comes at once, and its
+/// stamp must not go to the reply.
+#[tokio::test]
+async fn a_late_reply_is_not_the_host_part() {
+    let _keep = KeepOn::open().unwrap();
+    for ip in [V4, V6] {
+        let (rtt, host) = measured(ip, async |peer, to| {
+            peer.send_to(b"a late reply to an earlier echo", to).await.unwrap();
+            wait(DELAY).await;
+            at_once(peer, to).await;
+        })
+        .await;
+        assert!(rtt - host >= SEEN_MS, "{ip}: {host} of {rtt} ms");
+    }
+}
+
+fn only_reply_stamp(sock: &Socket) -> Stamps {
+    Stamps::ask_for(sock, TimestampingFlag::SOF_TIMESTAMPING_RX_SOFTWARE | TimestampingFlag::SOF_TIMESTAMPING_SOFTWARE)
+}
+
+/// `OPT_RX_FILTER` of `<linux/net_tstamp.h>` (Linux 6.12): no reply stamp for a socket that did not ask
+/// for it. Without it the kernel gives the reply stamp that another socket asked for. An older
+/// kernel refuses the option, which is the row "refused".
+const OPT_RX_FILTER: u32 = 1 << 17;
+
+fn only_send_stamp(sock: &Socket) -> Stamps {
+    let more = TimestampingFlag::from_bits_retain(nix::libc::SOF_TIMESTAMPING_TX_SCHED | OPT_RX_FILTER);
+    let id = TimestampingFlag::SOF_TIMESTAMPING_OPT_ID | TimestampingFlag::SOF_TIMESTAMPING_OPT_TSONLY;
+    Stamps::ask_for(sock, more | id | TimestampingFlag::SOF_TIMESTAMPING_SOFTWARE)
+}
+
+/// A flag that no kernel knows: the option call fails.
+fn refused(sock: &Socket) -> Stamps {
+    Stamps::ask_for(sock, TimestampingFlag::from_bits_retain(1 << 31))
+}
+
+#[tokio::test]
+async fn an_echo_without_a_stamp_has_the_same_result_and_no_host_part() {
+    let _keep = KeepOn::open().unwrap();
+    measured(V4, at_once).await; // The kernel gives stamps now.
+    for (case, ask) in
+        [("no send stamp", only_reply_stamp as fn(&Socket) -> Stamps), ("no reply stamp", only_send_stamp), ("refused", refused)]
+    {
+        let r = echo_to(V4, ask, at_once).await;
+        assert!(r.ok && r.rtt_ms.is_some(), "{case}: {r:?}");
+        assert_eq!((r.err, r.host_ms), (None, None), "{case}");
+    }
+}
+
+/// An error of the network and a timeout give the same result with and without stamps, and the next
+/// echo is not touched.
+#[tokio::test]
+async fn a_failed_echo_is_the_same_with_and_without_stamps() {
+    let _keep = KeepOn::open().unwrap();
+    let silent = UdpSocket::bind((V4, 0)).await.unwrap();
+    let closed = UdpSocket::bind((V4, 0)).await.unwrap().local_addr().unwrap();
+    let ask: [fn(&Socket) -> Stamps; 2] = [Stamps::ask, refused];
+    for ask in ask {
+        for (peer, want) in [(silent.local_addr().unwrap(), "timeout"), (closed, "refused")] {
+            let sock = socket_to(peer);
+            let stamps = ask(&sock);
+            let deadline = deadline_after(Duration::from_millis(100));
+            assert_eq!(echo_with(&stamps, sock, PING, deadline, |p| p == PONG).await, ProbeResult::fail(want), "{stamps:?}");
+        }
+    }
+    measured(V4, at_once).await;
+}
+
+/// The queue holds an ICMP error, then our stamp: the stamp is still found.
+#[tokio::test]
+async fn an_icmp_error_before_the_send_stamp_does_not_hide_it() {
+    let closed = UdpSocket::bind((V4, 0)).await.unwrap().local_addr().unwrap();
+    let sock = socket_to(closed);
+    setsockopt(&sock, sockopt::Ipv4RecvErr, &true).unwrap();
+    sock.send(PING).unwrap();
+    let mut refused = None;
+    for _ in 0..TRIES {
+        refused = sock.take_error().unwrap();
+        if refused.is_some() {
+            break;
+        }
+        wait(Duration::from_millis(1)).await;
+    }
+    assert!(refused.is_some(), "the ICMP error is in the queue");
+    let stamps = Stamps::ask(&sock);
+    sock.send(PING).unwrap();
+    let sock = UdpSocket::from_std(sock.into()).unwrap();
+    assert!(stamps.sent(&sock).is_some());
+}
+
+/// CPU time of this thread (ns) and the times it slept, from the kernel.
+fn thread_cost() -> (u64, u64) {
+    let stat = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+    let status = std::fs::read_to_string("/proc/thread-self/status").unwrap();
+    let slept = status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:")).unwrap();
+    (stat.split(' ').next().unwrap().parse().unwrap(), slept.trim().parse().unwrap())
+}
+
+/// The load of the stamps: the same echoes with and without them, in turns of 100. "Without" has one
+/// refused option call, so the difference is one short call too small.
+#[tokio::test]
+#[ignore = "a measurement for a quiet host: cargo test --release -p lw-sense the_load -- --ignored --nocapture"]
+async fn the_load_of_the_stamps() {
+    const ECHOES: u64 = 10_000;
+    let _keep = KeepOn::open().unwrap();
+    measured(V4, at_once).await;
+    let ask: [fn(&Socket) -> Stamps; 2] = [refused, Stamps::ask];
+    let mut sum = [(0, 0, 0); 2];
+    for _ in 0..ECHOES / 100 {
+        for (ask, sum) in ask.iter().zip(&mut sum) {
+            let before = thread_cost();
+            for _ in 0..100 {
+                let r = echo_to(V4, *ask, async |peer, to| {
+                    wait(Duration::from_millis(1)).await;
+                    at_once(peer, to).await;
+                })
+                .await;
+                assert!(r.ok, "{r:?}");
+                sum.2 += u64::from(r.host_ms.is_some());
+            }
+            let after = thread_cost();
+            (sum.0, sum.1) = (sum.0 + after.0 - before.0, sum.1 + after.1 - before.1);
+        }
+    }
+    for (name, (cpu_ns, slept, with_host)) in ["without", "with"].iter().zip(sum) {
+        println!("{name}: {ECHOES} echoes, {} ns CPU per echo, {slept} waits, {with_host} with a host part", cpu_ns / ECHOES);
+    }
+}

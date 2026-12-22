@@ -18,18 +18,51 @@ pub struct ProbeResult {
     /// before task 0303 have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<Ipv4Addr>,
+    /// The part of `rtt_ms` that this host itself took (task 0641): from our send call to the queue of
+    /// the interface, and from the kernel to our read of the reply. Echo probes only. Absent: not
+    /// measured, never "0 ms". The adapter and its driver are not in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_ms: Option<f64>,
+}
+
+/// A host delay is stored in steps of 0.01 ms: smaller steps only make the line longer.
+pub fn host_ms_step(ms: f64) -> f64 {
+    (ms * 100.0).round() / 100.0
 }
 
 impl ProbeResult {
     pub fn ok(rtt_ms: f64) -> Self {
-        Self { ok: true, rtt_ms: Some(rtt_ms), err: None, server: None }
+        Self { ok: true, rtt_ms: Some(rtt_ms), err: None, server: None, host_ms: None }
     }
     pub fn fail(err: impl Into<String>) -> Self {
-        Self { ok: false, rtt_ms: None, err: Some(err.into()), server: None }
+        Self { ok: false, rtt_ms: None, err: Some(err.into()), server: None, host_ms: None }
     }
     /// This result, asked of the DNS server `server`.
     #[must_use]
     pub fn from_server(self, server: Ipv4Addr) -> Self {
         Self { server: Some(server), ..self }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MultiResult;
+
+    /// "Not measured" is no field; a measured 0 is a field. A line of an older version has no field.
+    #[test]
+    fn a_host_part_that_is_not_measured_is_no_field() {
+        let one = |host_ms| ProbeResult { host_ms, ..ProbeResult::ok(1.5) };
+        let many = |host_ms| MultiResult { ok: 1, of: 3, rtt_ms: Some(1.5), host_ms };
+        let rows = [
+            (None, r#"{"ok":true,"rtt_ms":1.5}"#, r#"{"ok":1,"of":3,"rtt_ms":1.5}"#),
+            (Some(0.0), r#"{"ok":true,"rtt_ms":1.5,"host_ms":0.0}"#, r#"{"ok":1,"of":3,"rtt_ms":1.5,"host_ms":0.0}"#),
+        ];
+        for (host_ms, probe, multi) in rows {
+            assert_eq!(serde_json::to_string(&one(host_ms)).unwrap(), probe);
+            assert_eq!(serde_json::to_string(&many(host_ms)).unwrap(), multi);
+            assert_eq!(serde_json::from_str::<ProbeResult>(probe).unwrap(), one(host_ms));
+            assert_eq!(serde_json::from_str::<MultiResult>(multi).unwrap(), many(host_ms));
+        }
     }
 }

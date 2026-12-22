@@ -1,0 +1,113 @@
+//! One echo on a connected socket: send, wait for our reply, and the part of the RTT that this host
+//! took. [`super::icmp`] and [`super::icmp6`] use it; they differ only in the packet.
+//!
+//! # The host part (task 0641, collect only)
+//!
+//! The kernel stamps the echo when it enters the queue of the interface, and the reply when the
+//! driver gives it to the kernel ([`super::stamp`]). With them:
+//!
+//! * part 1 = send stamp - our clock before the send call;
+//! * part 6 = our clock after the read of the reply - reply stamp;
+//! * `host_ms` = part 1 + part 6.
+//!
+//! **Clocks.** Both stamps are `CLOCK_REALTIME` (`ktime_get_real` in the kernel). So our side of each
+//! part is `SystemTime`, the same clock, and each part is a difference of two values of one clock.
+//! The RTT is a difference of two `Instant` values (`CLOCK_MONOTONIC`), as before. A value of one
+//! clock is never subtracted from a value of the other; the two meet only as durations.
+//!
+//! The wall clock can step (NTP, a person). [`Readings::host_ms`] then gives no value, never a wrong
+//! one. The result of the probe (`ok`, `rtt_ms`, `err`) never depends on a stamp.
+
+use super::stamp::Stamps;
+use super::v6::{Stage, code_at};
+use super::{err_code, ms};
+use crate::model::{ProbeResult, host_ms_step};
+use socket2::Socket;
+use std::time::{Duration, SystemTime};
+use tokio::net::UdpSocket;
+use tokio::time::{Instant, timeout_at};
+
+/// The largest difference between the length of the echo on the wall clock and on the monotonic
+/// clock that is not a step. NTP turns the wall clock by at most 0.5 ms per second without a step,
+/// and an echo waits 2 s at most in each preset (`probe_timeout_ms`).
+const CLOCK_STEP: Duration = Duration::from_millis(1);
+
+/// The end of a probe that starts now and waits up to `timeout`.
+pub(super) fn deadline_after(timeout: Duration) -> Instant {
+    Instant::now() + timeout
+}
+
+/// Sends `pkt` on the connected `sock` and waits until `deadline` for the packet that `is_ours`
+/// accepts.
+pub(super) async fn echo(sock: Socket, pkt: &[u8], deadline: Instant, is_ours: impl Fn(&[u8]) -> bool) -> ProbeResult {
+    let stamps = Stamps::ask(&sock);
+    echo_with(&stamps, sock, pkt, deadline, is_ours).await
+}
+
+async fn echo_with(stamps: &Stamps, sock: Socket, pkt: &[u8], deadline: Instant, is_ours: impl Fn(&[u8]) -> bool) -> ProbeResult {
+    let sock = match UdpSocket::from_std(sock.into()) {
+        Ok(s) => s,
+        Err(e) => return ProbeResult::fail(err_code(&e, "socket_failed")),
+    };
+    let (begin, start) = (Instant::now(), SystemTime::now());
+    match timeout_at(deadline, sock.send(pkt)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Send, &e)),
+        Err(_) => return ProbeResult::fail("timeout"),
+    }
+    let sent = SystemTime::now();
+    let mut buf = [0u8; 256];
+    loop {
+        match timeout_at(deadline, stamps.recv(&sock, &mut buf)).await {
+            Ok(Ok((n, reply_stamp))) => {
+                if is_ours(buf.get(..n).unwrap_or_default()) {
+                    let (read, rtt) = (SystemTime::now(), begin.elapsed());
+                    let send_stamp = stamps.sent(&sock);
+                    let host_ms = Readings { rtt, start, sent, read, send_stamp, reply_stamp }.host_ms();
+                    return ProbeResult { host_ms, ..ProbeResult::ok(ms(rtt)) };
+                }
+            }
+            Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Recv, &e)),
+            Err(_) => return ProbeResult::fail("timeout"),
+        }
+    }
+}
+
+/// The times of one answered echo. All but `rtt` are wall clock.
+#[derive(Debug, Clone, Copy)]
+struct Readings {
+    /// Monotonic clock.
+    rtt: Duration,
+    /// Our clock before the send call, after it, and after the read of the reply.
+    start: SystemTime,
+    sent: SystemTime,
+    read: SystemTime,
+    /// The stamps of the kernel.
+    send_stamp: Option<SystemTime>,
+    reply_stamp: Option<SystemTime>,
+}
+
+impl Readings {
+    /// The part of the RTT that this host took, in ms. `None` when a stamp is missing or a value is
+    /// impossible (the state table of task 0641).
+    fn host_ms(&self) -> Option<f64> {
+        let (send_stamp, reply_stamp) = (self.send_stamp?, self.reply_stamp?);
+        let on_wall_clock = self.read.duration_since(self.start).ok()?;
+        if on_wall_clock.abs_diff(self.rtt) > CLOCK_STEP {
+            return None; // The wall clock stepped during the echo.
+        }
+        if send_stamp > self.sent {
+            // The packet waited for the ARP or NDP answer of the router: that is the network.
+            return None;
+        }
+        // `duration_since` fails for a negative part.
+        let before_queue = send_stamp.duration_since(self.start).ok()?;
+        let before_read = self.read.duration_since(reply_stamp).ok()?;
+        let host = before_queue + before_read;
+        (host <= self.rtt).then(|| host_ms_step(host.as_secs_f64() * 1000.0))
+    }
+}
+
+#[cfg(test)]
+#[path = "echo_tests.rs"]
+mod tests;

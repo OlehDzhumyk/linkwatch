@@ -31,7 +31,7 @@ fn sample(gw: bool, isp: bool, net: u8) -> Sample {
         link: link_ok(),
         gw: Some(if gw { ProbeResult::ok(3.0) } else { ProbeResult::fail("timeout") }),
         isp: Some(if isp { ProbeResult::ok(10.0) } else { ProbeResult::fail("timeout") }),
-        net: MultiResult { ok: net, of: 3, rtt_ms: if net > 0 { Some(15.0) } else { None } },
+        net: MultiResult { ok: net, of: 3, rtt_ms: if net > 0 { Some(15.0) } else { None }, host_ms: None },
         tcp: None,
         dns: None,
         rx_delta: 0,
@@ -105,8 +105,8 @@ fn a_sample_without_an_internet_probe_is_unknown() {
     for (name, g, (ok, of), tcp, want) in rows {
         let mut s = sample(true, true, 0);
         s.gw = g.clone();
-        s.net = MultiResult { ok: *ok, of: *of, rtt_ms: None };
-        s.tcp = tcp.map(|(ok, of)| MultiResult { ok, of, rtt_ms: None });
+        s.net = MultiResult { ok: *ok, of: *of, rtt_ms: None, host_ms: None };
+        s.tcp = tcp.map(|(ok, of)| MultiResult { ok, of, rtt_ms: None, host_ms: None });
         assert_eq!(instant_state(&s, false, None, true), *want, "{name}");
     }
 }
@@ -114,7 +114,7 @@ fn a_sample_without_an_internet_probe_is_unknown() {
 #[test]
 fn tcp_success_counts_as_internet() {
     let mut s = sample(true, true, 0);
-    s.tcp = Some(MultiResult { ok: 1, of: 2, rtt_ms: Some(20.0) });
+    s.tcp = Some(MultiResult { ok: 1, of: 2, rtt_ms: Some(20.0), host_ms: None });
     assert_eq!(instant_state(&s, true, None, true), PathState::Ok);
 }
 
@@ -543,7 +543,7 @@ fn the_tick_right_after_a_long_tick_is_no_network_evidence() {
     type Mark = fn(&mut Sample);
     let dns_lost: Mark = |s| s.dns = Some(ProbeResult::fail("timeout"));
     let partial_loss: Mark = |s| s.net.ok = 2;
-    let wan_down: Mark = |s| s.net = MultiResult { ok: 0, of: 3, rtt_ms: None };
+    let wan_down: Mark = |s| s.net = MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None };
     // Name, ticks at 5 s and 10 s overrun, mark of the ticks at 8 s and 13 s, the debounced
     // failure, the most gateway evidence ticks.
     let rows: [(&str, bool, Mark, Option<PathState>, u32); 6] = [

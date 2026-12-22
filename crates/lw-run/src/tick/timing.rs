@@ -180,7 +180,7 @@ mod tests {
             link: LinkState { present: true, up: true, carrier: true, ..LinkState::default() },
             gw: Some(ProbeResult::ok(gw_ms)),
             isp: None,
-            net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0) },
+            net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0), host_ms: None },
             tcp: None,
             dns: None,
             rx_delta: 0,

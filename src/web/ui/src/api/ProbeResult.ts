@@ -13,4 +13,10 @@ err?: string,
  * The server asked, for a DNS query only. All paths ask the same one in a tick; sessions
  * before task 0303 have none.
  */
-server?: string, };
+server?: string, 
+/**
+ * The part of `rtt_ms` that this host itself took (task 0641): from our send call to the queue of
+ * the interface, and from the kernel to our read of the reply. Echo probes only. Absent: not
+ * measured, never "0 ms". The adapter and its driver are not in it.
+ */
+host_ms?: number, };

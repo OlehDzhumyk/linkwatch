@@ -111,7 +111,7 @@ mod tests {
             link: link_ok(),
             gw: gw.map(probe),
             isp: isp.map(probe),
-            net: MultiResult { ok: net, of: 3, rtt_ms: if net > 0 { Some(15.0) } else { None } },
+            net: MultiResult { ok: net, of: 3, rtt_ms: if net > 0 { Some(15.0) } else { None }, host_ms: None },
             tcp: None,
             dns: None,
             rx_delta: 0,
