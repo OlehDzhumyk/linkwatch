@@ -1,11 +1,11 @@
 ---
 id: 0152
 title: G15: real tests for the handled rows of FAILURE-SCENARIOS
-status: blocked
+status: done
 priority: p3
 size: m
 depends: 0151
-branch: t3/w87-ui
+branch: t3/task-0152
 ---
 
 ## Why
@@ -58,12 +58,15 @@ depend on each other.
   design decision, then remove the filter; (b) recommended: change the filter to skip only rows
   marked `partial` (a new option in `tools/check-scenarios.py` with a self-test row in
   `tools/test_check_scenarios.py`), so a new `handled` row needs a test at once.
+- Owner, 2026-12-22: choice (b). The check skips only the rows with the status `partial`. The status
+  is the first word of the last cell. Each other row needs a test; an unknown or empty status fails.
+  D6 and D8 stay `partial`. No other row fails.
 - F6 covers the report and the minutes; the compare panel has the same error row, not tested
   (`runCompare` is not exported). F7: the 390 px layout needs a browser; the row says so.
 
 ## Follow-ups
 
-- The filter removal: see the blocked note in Decisions.
+- None. The `"tested"` filter is gone (owner choice b in Decisions).
 
 ## Done when
 
@@ -71,8 +74,8 @@ depend on each other.
 - [x] The test fails when the behaviour is wrong (check it once against a broken copy of the code).
 - [x] The row status in `docs/FAILURE-SCENARIOS.md` is `tested (<module>)`.
 - [x] `python3 tools/check-scenarios.py` exits 0.
-- [ ] owner: (choice a or b in Decisions) After the last batch: remove the status filter (`"tested"`) from the FAILURE-SCENARIOS
-      entry of `TABLES` in `tools/check-scenarios.py`, so every row needs a test.
+- [x] The `"tested"` filter is gone from the FAILURE-SCENARIOS entry of `TABLES` in
+      `tools/check-scenarios.py`: every row that is not `partial` needs a test (owner, choice b).
 
 ## How to check
 

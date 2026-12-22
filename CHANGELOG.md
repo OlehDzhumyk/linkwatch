@@ -122,6 +122,8 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 
+- **Each failure scenario that is not `partial` needs a test (task 0152):** `tools/check-scenarios.py` skipped every row of `docs/FAILURE-SCENARIOS.md` without the word "tested", so a new `handled` row had no check. Now it skips only a row whose status, the first word of the last cell, is `partial` (today D6 and D8). An unknown or empty status fails too.
+
 - **The test code of `lw-run`, `lw-check` and `lw-web` compiles for Windows (task 0594):** `cargo check --workspace --all-targets` passes for macOS and Windows with no warning. A test that needs a symlink or an inode is Unix code; where only one check needs it, only that check is. Each test still runs on Linux. Limit: no test ran on Windows.
 
 - **The test code of `lw-store`, `lw-session` and `lw-sense` compiles for Windows (task 0592):** a test that needs a symlink, a file mode or a POSIX error number is Unix code; the other tests compile for each system. The journal tests that need no fake sysfs are in `journal/portable_tests.rs`. Each test still runs on Linux.

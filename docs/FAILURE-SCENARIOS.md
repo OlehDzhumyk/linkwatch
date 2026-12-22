@@ -4,8 +4,9 @@ What can go wrong during a multi-night measurement, what linkwatch should do, an
 stands today. Status: **tested** (automated test exists), **handled** (code path exists, no
 automated test), **partial**, **missing**. Updated as fixes land.
 
-A row marked **tested** has a test whose name starts with `fs_<letter><nn>_` (`fs_a05_...` for
-A5). `tools/check-scenarios.py` checks this in CI. A **handled** row gets such a test when it is written.
+The status is the first word of the last cell. Each row that is not **partial** needs a test whose
+name starts with `fs_<letter><nn>_` (`fs_a05_...` for A5). `tools/check-scenarios.py` checks this in
+CI: a new **handled** or **missing** row without a test fails, and so does an unknown status.
 
 Two goals for every row:
 1. the monitor keeps running and keeps writing usable data;
