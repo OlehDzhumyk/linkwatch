@@ -68,13 +68,17 @@ Rules that follow:
    (`router_not_excluded`) and the page read it, so no surface counts paths on its own (task 0317).
 4. A concurrent session on the same network (`Same` or `Likely`) that stayed up disproves a
    layer that one path named beyond the router: the episode gets the cause of the paths
-   together (`compare::one_path::reconcile`). Only a network-caused episode changes: one that
+   together (`compare::one_path::reconcile`). "Stayed up" (task 0622): one path of that session
+   is itself proven up for at least `STAYED_UP_MIN_SHARE` (90 %) of the episode
+   (`compare::stayed_up::path_stayed_up`); a time without a link, a probe result or a sample is
+   no proof, and a path with a network-caused outage in the same incident disproves nothing.
+   Only a network-caused episode changes: one that
    the host or our own speed test explains keeps its cause (review 0300 R3). A one-path `dns`
    stays: `dns_down` proves that the radio carried traffic, so a cluster of DNS failures is
    never a local or band-specific Wi-Fi incident either (R4).
-   In the support pack "stayed up" is checked per episode (task 0388): a Wi-Fi outage shows a
+   The support pack uses the same rule for a cable (tasks 0388, 0622): a Wi-Fi outage shows a
    Wi-Fi-only fault only when no cable failed at that time; a corrected `wifi_problem` outage
-   needs no more, any other one also a cable with no outage for all of it.
+   needs no more, any other one also a cable that stayed up.
 5. A weak or busy radio blinds nothing in an episode with that proof (task 0284): the router
    answered, so the radio carried the ticks. Without the proof the blind stays and the finding
    is inconclusive.

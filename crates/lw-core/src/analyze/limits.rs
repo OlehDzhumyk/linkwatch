@@ -19,6 +19,17 @@ pub(crate) fn tick_floor(tick_s: f64) -> f64 {
 /// a 4 s router blip on the cable inside a 600 s Wi-Fi outage is not a router fault. Half: the
 /// other path then failed for most of the time that the two can be compared. Engineering estimate.
 pub(crate) const CROSS_PATH_OVERLAP_SHARE: f64 = 0.5;
+
+/// A time between two measured ticks counts as not measured only when it is longer than this part of
+/// a tick (task 0622). Reason: the timer keeps its grid, so a tick is a few milliseconds late, and
+/// one skipped tick leaves a whole tick. Engineering estimate.
+pub(crate) const NOT_MEASURED_MIN_TICKS: f64 = 0.5;
+/// The list of the not-measured times of a path has at most this number of entries (task 0622), 24
+/// bytes each: 96 KiB per path. Reason: the memory must not grow with the session (as tasks 0238 and
+/// 0615). It is one entry in 10 minutes for 30 days, much more than a healthy path has. Above it, the
+/// entries that are near to each other are joined. Engineering estimate.
+pub(crate) const NOT_MEASURED_MAX_SPANS: usize = 4096;
+
 /// A path that was `Degraded` for at least this share (%) of its ticks gets a quality finding.
 /// Engineering estimate: the classifier already needs 2 % loss or a slow median to say
 /// `Degraded`; if that holds for one tick in twenty, a user feels it every day, while a few

@@ -213,6 +213,7 @@ impl Ingested {
         loss_window.push(s, WindowTick { state: s.state, own: own.any(), late: host_late, heavy });
         let in_window = loss_window.holds_own_loss();
         let prev_bad = step_prev_bad(a, bad && !no_link);
+        a.link.not_measured.feed(class, ts, tick);
         if no_link {
             a.open.add_no_link_tick();
             record_no_link(&mut a.link, run, ts, tick, gap, linked_in_run);

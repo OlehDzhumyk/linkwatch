@@ -29,10 +29,12 @@ pub const MIN_DNS_SERVER_QUERIES: u64 = 10;
 /// and resets nothing. Engineering estimate.
 pub const CONFIRM_READS: u32 = 2;
 
-/// In `compare` a point stayed up during an outage of another point only when it is proven up for at
-/// least this share of the outage (task 0613). Reason: two points that fail together start and end
-/// apart, so a point that was down for more than a small part may have had the same outage; a 5 s
-/// outage inside one of 2 hours must not remove the proof. Engineering estimate, not measured.
+/// A point stayed up during an outage of another point only when it is proven up for at least this
+/// share of the outage (task 0613). The same share holds for one path by itself (task 0622): a path
+/// that corrects a one-path cause in `compare`, and "the cable stayed up" in the support pack.
+/// Reason: two points that fail together start and end apart, so a point that was down for more than
+/// a small part may have had the same outage; a 5 s outage inside one of 2 hours must not remove the
+/// proof. Engineering estimate, not measured.
 pub(crate) const STAYED_UP_MIN_SHARE: f64 = 0.9;
 
 /// In `compare` a path that is proven up for more than this share of an outage keeps the outage from

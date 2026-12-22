@@ -73,6 +73,8 @@ pub(super) struct LinkAcc {
     pub(super) gateway: super::GatewayReplies,
     /// Ticks with link but without a probe result (task 0470): not measured.
     pub(super) no_result_ticks: u64,
+    /// The times without a measurement, for `compare` (task 0622).
+    pub(super) not_measured: super::unmeasured::NotMeasured,
     /// Merged intervals without link or address, each with the last time the path had carrier
     /// in this run up to the end of the interval (`None`: never before; such a path takes no part in the
     /// cross-path verdict, see `classify::takes_part_in_verdict`).

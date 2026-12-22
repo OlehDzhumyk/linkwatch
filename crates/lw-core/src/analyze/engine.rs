@@ -110,19 +110,8 @@ impl Analyzer {
         let notices = context::notices(&episodes, &d.events, router, self.opts.tz);
 
         // 5. per-interface totals (observer incidents excluded) and coverage
-        let span_s = super::coverage::span_s(d.from, d.to, tick_s);
-        let ifaces = iface_report::build(
-            &mut d.ifs,
-            &episodes,
-            &iface_report::IfaceParams {
-                tick_s,
-                micro_max_s,
-                z: self.opts.z,
-                tz: self.opts.tz,
-                span_s,
-                power_save_read: d.host.power_save_read(),
-            },
-        );
+        let params = iface_params(d, &self.opts, tick);
+        let ifaces = iface_report::build(&mut d.ifs, &episodes, &params);
         // The M16 count of step 9 reads the hop flags, which end here.
         let beyond_hop_unknown = masking::beyond_router_hop_unknown(&episodes);
         let mut episodes: Vec<Episode> = episodes.into_iter().map(|(e, _)| e).collect();
@@ -176,6 +165,20 @@ impl Analyzer {
             lan: lan_report,
             dns_servers: d.dns_servers.clone(),
         })
+    }
+}
+
+/// The options and the session times of the stage `iface_report`.
+fn iface_params(d: &Ingested, opts: &Opts, tick: Duration) -> iface_report::IfaceParams {
+    iface_report::IfaceParams {
+        tick_s: opts.tick_s,
+        tick,
+        micro_max_s: opts.micro_max_s,
+        z: opts.z,
+        tz: opts.tz,
+        span_s: super::coverage::span_s(d.from, d.to, opts.tick_s),
+        session: d.from.zip(d.to),
+        power_save_read: d.host.power_save_read(),
     }
 }
 

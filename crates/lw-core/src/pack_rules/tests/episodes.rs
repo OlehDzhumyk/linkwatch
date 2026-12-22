@@ -230,7 +230,8 @@ fn only_the_admin_without_a_router_audit_reads_the_passive_scope_note() {
 
 /// A session from `from_h` to `to_h` hours after `t0` with paths of `roles` and the episodes `eps`.
 fn session(from_h: i64, to_h: i64, roles: &[IfaceRole], eps: Vec<Episode>) -> SessionResult {
-    let iface = |&role: &IfaceRole| IfaceReport { role: Some(role), ticks: 100, ..Default::default() };
+    let name = |role| if role == IfaceRole::Ethernet { "eth0" } else { "wlo1" };
+    let iface = |&role: &IfaceRole| IfaceReport { iface: name(role).into(), role: Some(role), ticks: 100, ..Default::default() };
     let report = Report {
         from: Some(t0() + Duration::hours(from_h)),
         to: Some(t0() + Duration::hours(to_h)),
@@ -406,6 +407,48 @@ fn a_wifi_outage_is_wifi_only_only_when_the_cable_stayed_up_at_that_time() {
     for (name, sessions, want) in rows {
         assert_eq!(wifi_only_episodes(&sessions), want, "{name}");
     }
+}
+
+/// Task 0622: "the cable stayed up" is the rule of the comparison: the cable is itself proven up for 90 %
+/// of the Wi-Fi outage (30 s from 1 h on). Each row: the times of a host outage of the cable and the
+/// times without a measurement, in seconds from the start of the outage; then the answer when the cable
+/// is of the same session, and when it is of another one (its clock can be 2 s off).
+#[test]
+fn the_cable_stayed_up_by_the_rule_of_the_comparison() {
+    use IfaceRole::{Ethernet, Wifi};
+    type Times = &'static [(i64, i64)];
+    let time = |&(from, to): &(i64, i64)| (t0() + Duration::seconds(3600 + from), t0() + Duration::seconds(3600 + to));
+    let outage = |span| {
+        let (start, end) = time(span);
+        Episode { start, end, ..of_host(cable_ep(PathState::LanDown, 1), IncidentOrigin::Observer, false) }
+    };
+    let rows: [(&str, Times, Times, u32, u32); 9] = [
+        ("up all the time", &[], &[], 1, 1),
+        ("a host blip of 1 s", &[(10, 11)], &[], 1, 1),
+        ("a host outage of 4 s", &[(10, 14)], &[], 0, 0),
+        ("no link for all of it", &[], &[(-5, 40)], 0, 0),
+        ("one tick without a result", &[], &[(10, 11)], 1, 1),
+        ("no link for 4 s", &[], &[(10, 14)], 0, 0),
+        ("no link before and after", &[], &[(-90, -10), (50, 90)], 1, 1),
+        ("no link for the first 2 s", &[], &[(-90, 2)], 1, 0),
+        ("no link until 1 s before", &[], &[(-90, -1)], 1, 1),
+    ];
+    let mut wrong = Vec::new();
+    for (name, outages, blanks, own, other) in rows {
+        let hit = || wifi_ep(PathState::LanDown, 1);
+        let with_cable = |roles: &[IfaceRole], eps: Vec<Episode>| {
+            let mut s = session(0, 8, roles, [outages.iter().map(outage).collect(), eps].concat());
+            s.report.ifaces[0].not_measured = blanks.iter().map(time).collect();
+            s
+        };
+        let same = [with_cable(&[Ethernet, Wifi], vec![hit()])];
+        let two = [with_cable(&[Ethernet], vec![]), session(0, 8, &[Wifi], vec![hit()])];
+        let got = (wifi_only_episodes(&same), wifi_only_episodes(&two));
+        if got != (own, other) {
+            wrong.push(format!("{name}: got {got:?}, want {:?}", (own, other)));
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 /// Task 0399 (M15): the cable of another session with a polluted observer is no witness. The own

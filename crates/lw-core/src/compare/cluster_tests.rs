@@ -1,4 +1,5 @@
-//! Tests of the `not_confirmed` rows (task 0599) and of the points that did not stay up (task 0613).
+//! Tests of the `not_confirmed` rows (task 0599) and of the points that did not stay up (tasks 0613,
+//! 0622). `not_measured_tests` feeds ticks to the analyzer; here the times are made by hand.
 //! Synthetic data only.
 use super::*;
 use crate::analyze::attribution::Attribution;
@@ -147,16 +148,20 @@ enum Did<'a> {
     Ends(i64),
     /// The monitor recorded nothing.
     Gap(i64, i64),
+    /// The path had no measurement: no link, no probe result, or no sample.
+    Blank(i64, i64),
     /// The path is a cable.
     Cable,
-    /// A second path with this role, and what it did. It had a link all the time.
+    /// A second path with this role, and what it did.
     Beside(IfaceRole, &'a [Did<'a>]),
-    /// The same, but it had no link during the outages of the first path.
-    NoLinkBeside(IfaceRole),
+    /// A second path with this role that never had a link.
+    NeverBeside(IfaceRole),
     /// The band of the path.
     Band(&'static str),
     /// The observer is polluted.
     Dirty,
+    /// The observer has a tick each this number of seconds.
+    Every(i64),
 }
 
 /// The outage that `did` describes, on the path of [`drop_of`].
@@ -176,9 +181,15 @@ fn outage(did: Did) -> Option<Episode> {
     Some(ep)
 }
 
+/// The times without a measurement of a path that did this.
+fn blanks(did: &[Did]) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
+    did.iter().filter_map(|d| if let Did::Blank(from, to) = *d { Some((t(from), t(to))) } else { None }).collect()
+}
+
 fn point_that(label: &str, did: &[Did]) -> SessionResult {
     let mut s = point(label, TrustLevel::Clean, &[]);
     s.report.episodes = did.iter().filter_map(|d| outage(*d)).collect();
+    s.report.ifaces[0].not_measured = blanks(did);
     for d in did {
         match *d {
             Did::Ends(at) => s.report.to = Some(t(at)),
@@ -186,6 +197,7 @@ fn point_that(label: &str, did: &[Did]) -> SessionResult {
             Did::Cable => s.report.ifaces[0].role = Some(IfaceRole::Ethernet),
             Did::Band(band) => s.report.ifaces[0].bands = vec![BandStats { band: band.into(), ticks: 7200, ..Default::default() }],
             Did::Dirty => s.report.observer_trust.level = TrustLevel::Polluted,
+            Did::Every(tick_s) => s.report.tick_s = tick_s as f64,
             _ => {}
         }
     }
@@ -196,11 +208,11 @@ fn point_that(label: &str, did: &[Did]) -> SessionResult {
     }
     for d in did {
         match *d {
-            Did::Beside(role, did) => add_path(&mut s, role, did.iter().filter_map(|d| outage(*d)).collect()),
-            Did::NoLinkBeside(role) => {
-                let path = next_path(&s, role);
+            Did::Beside(role, did) => add_path(&mut s, role, did),
+            Did::NeverBeside(role) => {
+                let whole = s.report.from.zip(s.report.to).unwrap();
+                let path = IfaceReport { ticks: 0, not_measured: vec![whole], ..next_path(&s, role) };
                 s.report.ifaces.push(path);
-                s.report.episodes.iter_mut().for_each(|ep| ep.one_path = true);
             }
             _ => {}
         }
@@ -214,17 +226,22 @@ fn next_path(s: &SessionResult, role: IfaceRole) -> IfaceReport {
     IfaceReport { iface, role: Some(role), ticks: 7200, availability_pct: 99.0, ..Default::default() }
 }
 
-/// Adds a path with these outages. Each outage of the point gets the layer verdict that `analyze`
-/// gives it: every other path failed at that time too, or it was fine.
-fn add_path(s: &mut SessionResult, role: IfaceRole, outages: Vec<Episode>) {
-    let path = next_path(s, role);
-    s.report.episodes.extend(outages.into_iter().map(|ep| Episode { iface: path.iface.clone(), role, ..ep }));
+/// Adds a path that did this. Each outage of the point gets a layer verdict: every other path failed
+/// at that time too, or it was fine. Any overlap is enough here; `analyze` needs at least
+/// `CROSS_PATH_OVERLAP_SHARE` of the outage, so use outages of two paths that overlap for half or more,
+/// or that do not overlap, where the verdict decides the kind (`wifi_problem`). A path without a
+/// measurement in the outage is in no verdict, as in `analyze`.
+fn add_path(s: &mut SessionResult, role: IfaceRole, did: &[Did]) {
+    let path = IfaceReport { not_measured: blanks(did), ..next_path(s, role) };
+    let outages = did.iter().filter_map(|d| outage(*d));
+    s.report.episodes.extend(outages.map(|ep| Episode { iface: path.iface.clone(), role, ..ep }));
     s.report.ifaces.push(path);
     let all = s.report.episodes.clone();
     for ep in &mut s.report.episodes {
         let failed = |iface: &str| all.iter().any(|o| o.iface == iface && o.start < ep.end && ep.start < o.end);
         let state = |path: &IfaceReport| (path.role.unwrap(), if failed(&path.iface) { PathState::LanDown } else { PathState::Ok });
-        let states: Vec<_> = s.report.ifaces.iter().map(state).collect();
+        let compared = |path: &&IfaceReport| !path.not_measured.iter().any(|&(from, to)| from < ep.end && ep.start < to);
+        let states: Vec<_> = s.report.ifaces.iter().filter(compared).map(state).collect();
         ep.cause = crate::classify::verdict(&states, true);
     }
     s.report.episodes.sort_by(Episode::time_order);
@@ -400,7 +417,7 @@ fn a_path_that_was_up_counts_beside_a_path_of_the_same_point_that_was_down() {
         ("the Wi-Fi down, the cable up", &[FAILED, &[Host(600, 620), Beside(Ethernet, &[])], FAILED], PARTIAL),
         ("both paths down", &[FAILED, &[Host(600, 620), Beside(Ethernet, &[Host(600, 620)])], FAILED], SHARED),
         ("one after the other", &[FAILED, &[Unclear(600, 610), Beside(Ethernet, &[Host(608, 620)])], FAILED], PARTIAL),
-        ("the cable had no link", &[FAILED, &[Unclear(600, 620), NoLinkBeside(Ethernet)], FAILED], SHARED),
+        ("the cable had no link", &[FAILED, &[Unclear(600, 620), Beside(Ethernet, &[Blank(600, 620)])], FAILED], SHARED),
         ("the monitor recorded nothing", &[FAILED, &[Gap(590, 630), Beside(Ethernet, &[Host(600, 620)])], FAILED], SHARED),
         // Only a Wi-Fi path that was up itself denies the radio fault that the cable of `a` proves.
         ("Wi-Fi only, the Wi-Fi of b up", &[OWN_CABLE_UP, &[Beside(Ethernet, &[Host(600, 620)])], FAILED], PARTIAL),
@@ -411,6 +428,106 @@ fn a_path_that_was_up_counts_beside_a_path_of_the_same_point_that_was_down() {
         ("one failed", &[FAILED, &[Beside(Ethernet, &[Host(600, 620)])]], &[]),
         ("one failed, c stayed up", &[FAILED, &[Beside(Ethernet, &[Host(600, 620)])], &[]], &[(LocalOnly, &["a"], &["c"])]),
     ]);
+}
+
+/// Task 0622: a path proves nothing for the time in which it has no measurement, whatever the cause: a
+/// hole in the recording, a tick without a result, or no link. Two points can also have the same hole.
+#[test]
+fn a_path_without_a_measurement_is_no_proof_for_that_time() {
+    use CorrelatedKind::{LocalOnly, PartialOverlap, SharedOutage, WifiOnlyOutage};
+    use Did::*;
+    use IfaceRole::{Ethernet, Wifi};
+    const FAILED: &[Did] = &[Net(600, 620)];
+    const SHORT: &[Did] = &[Net(600, 610)];
+    const LONG: &[Did] = &[Net(600, 1200)];
+    const LOCAL: &[Incident] = &[(LocalOnly, &["a"], &["b"])];
+    const PARTIAL: &[Incident] = &[(PartialOverlap, &["a", "c"], &[])];
+    const SHARED: &[Incident] = &[(SharedOutage, &["a", "c"], &[])];
+    check_up_cases(&[
+        // The two sequences of the task: an outage of 10 s.
+        ("a hole of 10 s", &[SHORT, &[Blank(600, 610)]], &[]),
+        ("the cable out, the Wi-Fi active", &[SHORT, &[Beside(Ethernet, &[Blank(600, 610)])]], &[]),
+        ("the cable out all day, the Wi-Fi active", &[SHORT, &[Beside(Ethernet, &[Blank(100, 7200)])]], &[]),
+        ("the cable out, the Wi-Fi active, two failed", &[SHORT, &[Beside(Ethernet, &[Blank(600, 610)])], SHORT], PARTIAL),
+        ("a hole of 10 s, two failed", &[SHORT, &[Blank(600, 610)], SHORT], SHARED),
+        ("the cable out, c stayed up", &[SHORT, &[Beside(Ethernet, &[Blank(600, 610)])], &[]], &[(LocalOnly, &["a"], &["c"])]),
+        ("1 s without a result in 20 s", &[FAILED, &[Blank(609, 610)]], LOCAL),
+        ("3 s without a result in 20 s", &[FAILED, &[Blank(609, 612)]], &[]),
+        // Review 0613 r3 f2: the cable had an outage of 2 s, then no link for 18 s.
+        (
+            "a short outage, then no link",
+            &[FAILED, &[Unclear(600, 620), Beside(Ethernet, &[Host(600, 602), Blank(602, 620)])], FAILED],
+            SHARED,
+        ),
+        // Review 0613 r3 f3: one tick without a link does not hide the other 10 minutes of the cable.
+        ("one tick without a link in 10 minutes", &[LONG, &[Unclear(600, 1200), Beside(Ethernet, &[Blank(900, 901)])], LONG], PARTIAL),
+        // The Wi-Fi of b without a link does not deny the radio fault that the cable of a proves.
+        (
+            "Wi-Fi only, the Wi-Fi of b had no link",
+            &[&[Named(Verdict::WifiProblem, 600, 620)], &[Cable, Beside(Wifi, &[Blank(600, 620)])], FAILED],
+            &[(WifiOnlyOutage, &["a", "c"], &[])],
+        ),
+        // The clock tolerance of 2 s moves a hole; the hole is not longer for it.
+        ("a hole that ends 2 s before", &[FAILED, &[Blank(590, 598)]], LOCAL),
+        ("a hole that ends 1 s after the start", &[FAILED, &[Blank(590, 601)]], &[]),
+        ("a hole that starts 2 s after", &[FAILED, &[Blank(622, 640)]], LOCAL),
+        // Both points restart at 600 s. The outage that follows is one of a only.
+        ("both restart, then a fails", &[&[Blank(600, 604), Net(604, 624)], &[Blank(600, 604)]], LOCAL),
+        ("both restart, a fails at once", &[&[Net(600, 604)], &[Blank(600, 604)]], &[]),
+        ("a cable that never had a link", &[FAILED, &[NeverBeside(Ethernet)]], LOCAL),
+    ]);
+}
+
+/// Review 0622 r1 f3: a point with slow ticks can have no tick in a short outage. Only a time of at
+/// least one tick surely has one, wherever the ticks and the clocks are.
+#[test]
+fn a_point_without_a_tick_in_the_outage_is_no_proof() {
+    use CorrelatedKind::{LocalOnly, PartialOverlap, SharedOutage};
+    use Did::*;
+    const SHORT: &[Did] = &[Every(1), Net(601, 604)];
+    const FIVE: &[Did] = &[Every(1), Net(600, 605)];
+    const LONG: &[Did] = &[Every(1), Net(600, 620)];
+    const LOCAL: &[Incident] = &[(LocalOnly, &["a"], &["b"])];
+    check_up_cases(&[
+        ("3 s, a tick each 5 s", &[SHORT, &[Every(5)]], &[]),
+        ("3 s, a tick each 3 s", &[SHORT, &[Every(3)]], LOCAL),
+        ("5 s, a tick each 5 s", &[FIVE, &[Every(5)]], LOCAL),
+        ("one tick each", &[&[Every(1), Net(600, 601)], &[Every(1)]], LOCAL),
+        ("3 s, two failed", &[SHORT, &[Every(5)], SHORT], &[(SharedOutage, &["a", "c"], &[])]),
+        ("5 s, two failed", &[FIVE, &[Every(5)], FIVE], &[(PartialOverlap, &["a", "c"], &["b"])]),
+        // A part of proof: 5 s of 20 s, with a tick each 5 s and each 6 s.
+        ("up for 5 s, a tick each 5 s", &[LONG, &[Every(5), Unclear(600, 615)], LONG], &[(PartialOverlap, &["a", "c"], &[])]),
+        ("up for 5 s, a tick each 6 s", &[LONG, &[Every(6), Unclear(600, 615)], LONG], &[(SharedOutage, &["a", "c"], &[])]),
+    ]);
+}
+
+/// Task 0622 (review 0613 r2 f4, review 0622 r1 f5): the detail of a local or band failure says that a
+/// third point was up only for a part, or proved nothing. Then the text does not say "only a failed".
+#[test]
+fn the_detail_names_a_third_point_that_is_no_full_proof() {
+    use Did::*;
+    const A: &[Did] = &[Band("5 GHz"), Net(600, 620)];
+    const OTHER_BAND: &[Did] = &[Band("2.4 GHz")];
+    const PART: &[Did] = &[Unclear(608, 612)];
+    const NONE: &[Did] = &[Unclear(600, 620)];
+    const PART_NOTE: &str = "; 1 other observer(s) proven up only for a part of that time";
+    const NONE_NOTE: &str = "; 1 other observer(s) with no proof for that time";
+    let cases: [(&[&[Did]], String); 8] = [
+        (&[A, OTHER_BAND], "only a failed while 1 other observer(s) stayed online (local Wi-Fi)".into()),
+        (&[A, OTHER_BAND, NONE], format!("a failed while 1 other observer(s) stayed online (local Wi-Fi){NONE_NOTE}")),
+        (&[A, OTHER_BAND, PART, NONE], format!("a failed while 1 other observer(s) stayed online (local Wi-Fi){PART_NOTE}{NONE_NOTE}")),
+        // A polluted point is in no text (rule M15).
+        (&[A, OTHER_BAND, &[Dirty]], "only a failed while 1 other observer(s) stayed online (local Wi-Fi)".into()),
+        (&[A, OTHER_BAND, PART], format!("a failed while 1 other observer(s) stayed online (local Wi-Fi){PART_NOTE}")),
+        (&[A, OTHER_BAND, A], "only 5 GHz observers failed while other band(s) stayed online".into()),
+        (&[A, OTHER_BAND, A, PART], format!("5 GHz observers failed while other band(s) stayed online{PART_NOTE}")),
+        (&[A, OTHER_BAND, A, NONE], format!("5 GHz observers failed while other band(s) stayed online{NONE_NOTE}")),
+    ];
+    for (did, want) in cases {
+        let points = ["a", "b", "c", "d"].iter().zip(did).map(|(label, did)| point_that(label, did)).collect();
+        let details: Vec<_> = compare(points, &CompareOpts::default()).correlated.into_iter().map(|c| c.detail).collect();
+        assert_eq!(details, [want], "{did:?}");
+    }
 }
 
 /// Review 0613 r2 f2: the span of two failed points contains the difference of their clocks. It is no
@@ -533,3 +650,6 @@ Wi-Fi and cable unclear | 7200 s | start | - | partial
 Wi-Fi and cable unclear | 7200 s | end | - | partial
 Wi-Fi and cable unclear | 7200 s | all | - | shared
 ";
+
+#[path = "not_measured_tests.rs"]
+mod not_measured_tests;
