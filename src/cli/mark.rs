@@ -8,7 +8,7 @@
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use lw_model::{MarkRefusal, check_mark_input, mark_limits};
 use lw_run::mark_intake::limits::RESULT_WAIT;
-use lw_run::mark_intake::result::{self, Outcome, Waited};
+use lw_run::mark_intake::result::{Outcome, Waited};
 use lw_run::mark_intake::{listed, web_request, write_request};
 use lw_store::session_id::WHICH_DATA_DIR;
 use std::io::{self, Write};
@@ -23,7 +23,7 @@ pub(crate) struct Opts {
 /// The command with the data dir of the config; `Ok(false)` is exit code 1.
 pub(crate) fn main(data_dir: &Path, o: Opts) -> anyhow::Result<bool> {
     let (stdout, stderr) = (io::stdout(), io::stderr());
-    let wait = |request: &Path| listed::confirm(data_dir, result::wait(request, RESULT_WAIT));
+    let wait = |request: &Path| listed::wait(data_dir, request, RESULT_WAIT);
     Ok(run(data_dir, o, Utc::now(), &wait, &mut stdout.lock(), &mut stderr.lock()))
 }
 
@@ -74,6 +74,9 @@ fn holds(id: &str, moment: DateTime<Utc>) -> bool {
         .is_some_and(|at| (moment.timestamp() - at.and_utc().timestamp()).abs() < mark_limits::MARK_MIN_GAP_S)
 }
 
+/// For an answer that can be a mark all the same.
+const LOOK_FIRST: &str = "The mark can be there: look at the marks in the report before you make a second one";
+
 /// What the person reads: `Ok` when a mark holds the `moment` that the person means. A merged
 /// request has no mark of its own, and the service merges by the time of the two requests. So the
 /// other mark can be for another moment (`--ago` of either request): [`holds`] tells. The words
@@ -99,14 +102,17 @@ fn waited_text(w: &Waited, has_note: bool, moment: DateTime<Utc>) -> Result<Stri
             "the service answered with mark {id}, but the event list does not have it. The reason: journalctl -u linkwatch. After an \
              update: sudo systemctl restart linkwatch"
         )),
+        Waited::ListNotRead { id } => Err(format!(
+            "the service answered with mark {id}, but this command cannot read the whole event list to check it. \
+             {LOOK_FIRST}. Run the command with sudo, or as user linkwatch"
+        )),
         Waited::NotTaken => Err("linkwatch is not running, or it is still starting: no mark yet. The request waits, and the service \
                                  takes it at its next start: sudo systemctl start linkwatch"
             .into()),
-        Waited::NoResult | Waited::Result(Outcome::Unknown) => {
-            Err("linkwatch took the request but did not say if it made a mark: the service stopped, the disk is too slow, or \
-                 it is another version than this command. After an update: sudo systemctl restart linkwatch"
-                .into())
-        }
+        Waited::NoResult | Waited::Result(Outcome::Unknown) => Err(format!(
+            "linkwatch took the request but did not say if it made a mark: the service stopped, the disk is too slow, or \
+                 it is another version than this command. {LOOK_FIRST}. After an update: sudo systemctl restart linkwatch"
+        )),
     }
 }
 
@@ -127,7 +133,7 @@ mod store_tests;
 mod tests {
     use super::*;
     use chrono::TimeZone;
-    use lw_run::mark_intake::{Desk, take_requests};
+    use lw_run::mark_intake::{Desk, result, take_requests};
 
     /// The command at 12:00:00 + `at_s`; `service` acts on the request dir while the command waits.
     fn go_with(data: &Path, note: Option<&str>, ago_s: u32, at_s: u32, service: &dyn Fn(&Path)) -> (bool, String, String) {
@@ -255,8 +261,11 @@ mod tests {
             take_requests(dir, &Desk::new());
         };
         type Service<'a> = &'a dyn Fn(&Path);
-        let rows: [(Service<'_>, &str, usize); 3] =
-            [(&|_| {}, "is not running", 1), (&empty, "did not say if it made a mark", 0), (&broken, "refused the request", 0)];
+        let rows: [(Service<'_>, &str, usize); 3] = [
+            (&|_| {}, "is not running", 1),
+            (&empty, "look at the marks in the report before you make a second one", 0),
+            (&broken, "refused the request", 0),
+        ];
         for (service, want, left) in rows {
             let data = used_data();
             let (ok, out, err) = go_with(data.path(), None, 0, 0, service);

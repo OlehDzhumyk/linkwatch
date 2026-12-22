@@ -3,10 +3,13 @@
 
 use super::*;
 use lw_model::{EventKind, Record, SessionMeta, Storage, Stream};
-use lw_run::mark_intake::{Desk, in_dir, take_requests};
+use lw_run::mark_intake::{Desk, in_dir, take_requests, take_requests_within};
 use lw_store::{StoreHandle, Stored};
 use std::sync::Arc;
 use std::time::Duration;
+
+/// The limit for the store on a slow test host. A test that passes does not wait for it.
+const PATIENCE: Duration = Duration::from_secs(30);
 
 struct Service {
     data: tempfile::TempDir,
@@ -56,7 +59,7 @@ impl Service {
         }
         self.empty_the_queue();
         std::thread::scope(|s| {
-            let pass = s.spawn(|| take_requests(&dir, &self.desk));
+            let pass = s.spawn(|| take_requests_within(&dir, &self.desk, PATIENCE));
             self.rt.block_on(async {
                 while !pass.is_finished() {
                     tokio::task::yield_now().await;
@@ -91,12 +94,12 @@ impl Service {
     }
 }
 
-/// The command with the waits of `main`, but no wait for a service that is silent.
+/// The command with the wait function of `main`, but no wait for a service that is silent.
 fn command(data: &Path, service: &dyn Fn()) -> (bool, String, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let wait = |request: &Path| {
         service();
-        listed::confirm(data, result::wait(request, Duration::ZERO))
+        listed::wait(data, request, Duration::ZERO)
     };
     let ok = run(data, Opts { note: None, ago_s: 0 }, Utc::now(), &wait, &mut out, &mut err);
     (ok, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
@@ -142,4 +145,17 @@ fn mark_fails_when_an_older_service_lost_the_mark() {
     let service = Service::start(&Storage::default());
     service.desk.open(Arc::new(|_| true));
     assert_no_mark(&service.mark(false), "the event list does not have it");
+}
+
+/// A part of the event list cannot be read, so the command does not say that the mark is not there.
+#[test]
+fn mark_fails_with_a_true_text_when_the_event_list_cannot_be_read() {
+    let service = Service::start(&Storage::default());
+    let old = service.data.path().join("old");
+    std::fs::create_dir(&old).unwrap();
+    std::fs::write(old.join("events-20260301.jsonl.gz"), "no gzip").unwrap();
+    service.desk.open(Arc::new(|_| true));
+    let got = service.mark(false);
+    assert_no_mark(&got, "cannot read the whole event list");
+    assert!(got.2.contains("look at the marks in the report before you make a second one"), "{}", got.2);
 }

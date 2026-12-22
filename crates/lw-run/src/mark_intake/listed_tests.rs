@@ -42,8 +42,30 @@ async fn a_result_stands_only_when_the_event_list_has_its_mark() {
     writeln!(file, "{line}").unwrap();
     assert_eq!(look(data.path(), recorded(in_note)), Waited::NotListed { id: in_note.into() });
 
+    // The clock stepped forward after the write: the file looks old, but it is the newest one.
     file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    assert_eq!(look(data.path(), recorded(&id)), recorded(&id));
+    let newer = data.path().join("newer");
+    std::fs::create_dir(&newer).unwrap();
+    std::fs::write(newer.join(events.file_name().unwrap()), "").unwrap();
     assert_eq!(look(data.path(), recorded(&id)), Waited::NotListed { id }, "an old file is not read");
+}
+
+/// The list cannot be read: the answer is not "the list does not have it". A mark that the readable
+/// part has is there.
+#[tokio::test]
+async fn an_event_list_that_cannot_be_read_is_not_a_list_without_the_mark() {
+    let data = tempfile::tempdir().unwrap();
+    let id = stored_mark(data.path()).await;
+    let other = "m-20260301T120000Z-ffff";
+    // A dir in the place of an events file: the open or the read of it fails, also for root.
+    let broken = data.path().join("broken");
+    std::fs::create_dir_all(broken.join(events_file(data.path()).file_name().unwrap())).unwrap();
+    std::fs::write(broken.join("events-20260301.jsonl.gz"), "no gzip").unwrap();
+    assert_eq!(look(data.path(), recorded(other)), Waited::ListNotRead { id: other.into() });
+    assert_eq!(look(data.path(), recorded(&id)), recorded(&id));
+    let gone = data.path().join("gone");
+    assert_eq!(look(&gone, recorded(&id)), Waited::ListNotRead { id });
 }
 
 /// An older service answers before its store writes the line: the CLI looks again.

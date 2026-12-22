@@ -38,12 +38,12 @@ pub mod limits {
     /// The mode of a request file: the service (group `linkwatch`) reads it.
     pub const FILE_MODE: u32 = 0o640;
     /// How long one pass waits for the store to say that its marks are in the file. The store needs
-    /// some milliseconds; a slower one (a disk that hangs) gives no result. Below the 2 s that
-    /// [`RESULT_WAIT`] has over [`POLL`], so the CLI still waits when the answer comes.
-    pub const WRITE_WAIT: Duration = Duration::from_secs(1);
-    /// How long the CLI waits for the result of its request: one [`POLL`], and 2 s for
-    /// [`WRITE_WAIT`] and a busy small host.
-    pub const RESULT_WAIT: Duration = Duration::from_secs(POLL.as_secs() + 2);
+    /// some milliseconds. An SD card that does its own cleanup can stop a write for 1 to 2 s: 3 s
+    /// keep such a mark from a false failure. A slower one (a disk that hangs) gives no result.
+    pub const WRITE_WAIT: Duration = Duration::from_secs(3);
+    /// How long the CLI waits for the result of its request: one [`POLL`], [`WRITE_WAIT`], and 2 s
+    /// for a busy small host.
+    pub const RESULT_WAIT: Duration = Duration::from_secs(POLL.as_secs() + WRITE_WAIT.as_secs() + 2);
     /// How often the CLI looks for the result: a person sees no delay.
     pub const RESULT_LOOK: Duration = Duration::from_millis(100);
     /// The run deletes a result that nobody took after this time: far above [`RESULT_WAIT`].
@@ -301,7 +301,8 @@ pub fn take_requests(dir: &Path, desk: &Desk) {
     take_requests_within(dir, desk, WRITE_WAIT);
 }
 
-fn take_requests_within(dir: &Path, desk: &Desk, write_wait: std::time::Duration) {
+/// [`take_requests`] with its own limit for the store (a test on a slow host waits longer).
+pub fn take_requests_within(dir: &Path, desk: &Desk, write_wait: std::time::Duration) {
     result::delete_old(dir);
     let requests = read_requests(dir);
     let limit = Instant::now() + write_wait;

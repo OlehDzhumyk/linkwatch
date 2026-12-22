@@ -45,6 +45,10 @@ pub enum Waited {
     NotListed {
         id: String,
     },
+    /// The result names the mark `id`, but the event list cannot be read: the mark can be there.
+    ListNotRead {
+        id: String,
+    },
 }
 
 fn path_of(request: &Path) -> PathBuf {
