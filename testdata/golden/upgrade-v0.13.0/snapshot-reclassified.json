@@ -243,6 +243,7 @@
   "findings": [
     "eth0 (ethernet): available 98.305%, 1 outages, 1 micro-drops, longest 8s, router RTT 1.0 ms, internet RTT 15.0 ms",
     "wlo1 (wifi): available 96.569%, 2 outages, 1 micro-drops, longest 10s, router RTT 3.0 ms, internet RTT 15.0 ms",
+    "wlo1: download speed 2.0 Mbit/s (one speed test)",
     "Observer: 1 incident(s) attributed to the observer device (scan/overrun/suspend/throttling) and excluded from network totals.",
     "Of 3 network incidents (outages and micro-drops, merged across interfaces): 1 only on Wi-Fi (cable fine), 0 only on cable, 0 router, 0 line/ISP, 0 internet beyond the ISP, 2 beyond the router (line or internet unknown), 0 DNS, 0 paths failing at different points, 0 not comparable (one path only), 0 unclear."
   ],
@@ -274,6 +275,14 @@
       },
       "code": "f_iface",
       "text": "wlo1 (wifi): available 96.569%, 2 outages, 1 micro-drops, longest 10s, router RTT 3.0 ms, internet RTT 15.0 ms"
+    },
+    {
+      "args": {
+        "iface": "wlo1",
+        "mbps": "2.0"
+      },
+      "code": "f_speed_one",
+      "text": "wlo1: download speed 2.0 Mbit/s (one speed test)"
     },
     {
       "args": {

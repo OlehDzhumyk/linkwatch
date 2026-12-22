@@ -58,3 +58,32 @@ fn a_failed_speed_test_is_not_in_the_median() {
     assert_eq!(eth.speed_med_mbps, Some(100.0), "{eth:#?}");
     assert_eq!(eth.speed_tests, 7, "only the tests that gave a speed count");
 }
+
+/// Task 0200: the Markdown report names the median speed and the number of its tests.
+#[test]
+fn the_markdown_report_has_the_median_speed_and_the_test_count_of_each_path() {
+    let day = |iface, h, mbps, err| (iface, 0, h, mbps, err);
+    let failed = Some("recv_failed");
+    // (case, tests, the speed lines of the report)
+    let rows: Vec<(&str, Vec<_>, Vec<&str>)> = vec![
+        (
+            "3 tests",
+            vec![day("eth0", 9, 100.0, None), day("eth0", 10, 120.0, None), day("eth0", 11, 110.0, None)],
+            vec!["- eth0: download speed 110.0 Mbit/s (median of 3 speed tests)"],
+        ),
+        ("1 test", vec![day("wlo1", 9, 87.65, None)], vec!["- wlo1: download speed 87.7 Mbit/s (one speed test)"]),
+        ("no test", vec![], vec![]),
+        ("failed tests only", vec![day("eth0", 9, 16.0, failed), day("eth0", 10, 16.0, failed)], vec![]),
+        (
+            "2 paths, one failed test",
+            vec![day("eth0", 9, 100.0, None), day("eth0", 10, 16.0, failed), day("wlo1", 9, 50.0, None)],
+            vec!["- eth0: download speed 100.0 Mbit/s (one speed test)", "- wlo1: download speed 50.0 Mbit/s (one speed test)"],
+        ),
+    ];
+    for (case, tests, want) in rows {
+        let r = session(&tests);
+        let md = to_markdown(&r);
+        let got: Vec<&str> = md.lines().filter(|l| l.contains("download speed")).collect();
+        assert_eq!(got, want, "{case}");
+    }
+}

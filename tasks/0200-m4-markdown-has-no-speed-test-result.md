@@ -1,11 +1,11 @@
 ---
 id: 0200
 title: M4: Markdown report and support pack show no speed test result
-status: todo
+status: done
 priority: p3
 size: s
 depends: 
-branch:
+branch: t3/task-0295
 ---
 
 ## Why
@@ -24,9 +24,9 @@ Model: Sonnet. Kind: behaviour change (Markdown and pack text; EN and UK strings
 
 ## Done when
 
-- [ ] Markdown has the median speed and the test count per interface that has tests.
-- [ ] The support pack has the same value (EN and UK).
-- [ ] Test with the 3-test input; fails on the old code.
+- [x] Markdown has the median speed and the test count per interface that has tests.
+- [x] The support pack has the same value (EN and UK).
+- [x] Test with the 3-test input; fails on the old code.
 
 ## How to check
 

@@ -14,7 +14,7 @@ pub(super) fn is_lan_finding_code(code: &str) -> bool {
 }
 
 /// The findings of the comparison, or of the one session when there is nothing to compare. A
-/// comparison also repeats [`session_ends`].
+/// comparison also repeats [`session_facts`].
 pub(super) fn analyzer_findings(
     cmp: Option<&CompareReport>,
     sessions: &[SessionResult],
@@ -31,17 +31,23 @@ pub(super) fn analyzer_findings(
         .map(|m| redactor.text(&i18n::message(lang, &with_match_reasons(m, cmp, lang))))
         .collect();
     if cmp.is_some() {
-        out.extend(session_ends(sessions, redactor, lang));
+        out.extend(session_facts(sessions, redactor, lang));
     }
     out
 }
 
-/// The comparison has no finding of one session, but the reader must see that a network change ended
-/// a session (task 0442): one line for each such session, with its point.
-fn session_ends(sessions: &[SessionResult], redactor: &Redactor, lang: SupportLang) -> Vec<String> {
+/// The findings of one session that a pack of more sessions repeats, each with its point: a
+/// network change that ended the session (task 0442) and the measured speed (task 0200). The
+/// comparison has no finding of one session.
+fn is_session_fact(code: &str) -> bool {
+    matches!(code, "f_network_changed" | "f_speed" | "f_speed_one")
+}
+
+/// One line for each [`is_session_fact`] finding of each session.
+fn session_facts(sessions: &[SessionResult], redactor: &Redactor, lang: SupportLang) -> Vec<String> {
     let mut out = Vec::new();
     for (idx, s) in sessions.iter().enumerate() {
-        for msg in s.report.findings_msg.iter().filter(|m| m.code == "f_network_changed") {
+        for msg in s.report.findings_msg.iter().filter(|m| is_session_fact(&m.code)) {
             let point = redactor.point_label(idx, &s.label, i18n::point_word(lang));
             out.push(format!("{point}: {}", redactor.text(&i18n::message(lang, msg))));
         }

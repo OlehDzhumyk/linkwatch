@@ -10,6 +10,7 @@ use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
+mod analyzed; // tasks 0200, 0525
 mod ask_words;
 mod coverage_limits;
 mod evidence_pack;

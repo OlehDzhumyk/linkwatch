@@ -1022,6 +1022,8 @@ export const EN = {
     "m.f_coverage": "{iface}: measured {measured} of {span} ({pct}%). Not measured: no link or address {no_link}, no result {no_result}, observer fault {observer}, monitor not running {no_data}.",
     "m.f_iface_sig": "{iface} ({role}): available {avail}%, {ep} outages, {micro} micro-drops, longest {longest}s, router RTT {gw} ms, internet RTT {net} ms, signal {sig} dBm",
     "m.f_iface": "{iface} ({role}): available {avail}%, {ep} outages, {micro} micro-drops, longest {longest}s, router RTT {gw} ms, internet RTT {net} ms",
+    "m.f_speed": "{iface}: download speed {mbps} Mbit/s (median of {n} speed tests)",
+    "m.f_speed_one": "{iface}: download speed {mbps} Mbit/s (one speed test)",
     "m.f_evening_speed": "{iface}: evening speed {peak} Mbit/s vs {all} overall — the line is congested in the evening",
     "m.f_busy": "{iface}: channel busy {b}% of the time (median) — strong co-channel interference",
     "m.f_degraded": "{iface}: degraded (loss or high latency, but not down) for {pct}% of the time ({total} min in total, longest run {run} min) — a quality problem, not an outage",
