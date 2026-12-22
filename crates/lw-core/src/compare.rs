@@ -20,6 +20,7 @@ pub mod one_path;
 mod rows;
 mod trust;
 
+pub use rows::before_after;
 pub(crate) use trust::is_polluted;
 
 #[derive(Debug, Clone)]
@@ -226,9 +227,9 @@ pub fn compare(sessions: Vec<SessionResult>, opts: &CompareOpts) -> CompareRepor
     // 3. Per-session rows & band metadata.
     let mut session_bands: Vec<BTreeSet<String>> = Vec::with_capacity(sessions.len());
     for s in &sessions {
-        let (row, bands) = rows::session_row(s);
+        let row = SessionRow::of(s);
+        session_bands.push(row.bands.iter().cloned().collect());
         rep.sessions.push(row);
-        session_bands.push(bands);
     }
 
     // 4. Overlap duration where >= 2 sessions were active simultaneously.

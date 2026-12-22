@@ -1,71 +1,72 @@
-//! Step 3 of `compare`: one table row per session, from its primary path, and the session bands.
+//! Step 3 of `compare`: the one table row per session, and which rows a before/after check pairs.
+//! The support pack of one session makes its row here too (task 0295).
 
 use super::SessionRow;
-use crate::analyze::SessionResult;
-use crate::model::IfaceRole;
-use std::collections::BTreeSet;
+use crate::analyze::{IfaceReport, SessionResult, availability::lowest_path};
+use std::collections::{BTreeMap, BTreeSet};
 
-/// The row of one session (its Wi-Fi path with the most ticks first) and the bands it used.
-pub(super) fn session_row(s: &SessionResult) -> (SessionRow, BTreeSet<String>) {
-    let primary = s
-        .report
-        .ifaces
-        .iter()
-        .filter(|i| i.measured())
-        .max_by_key(|i| (i.role == Some(IfaceRole::Wifi), i.ticks))
-        .or_else(|| s.report.ifaces.first());
-    let mut bands = BTreeSet::new();
-    for i in &s.report.ifaces {
-        for b in &i.bands {
-            bands.insert(b.band.clone());
+/// Below this many hours a rate per hour has no meaning: 0.36 s is less than one tick.
+const MIN_HOURS_FOR_RATE: f64 = 1e-4;
+
+impl SessionRow {
+    /// The row of one session, with the numbers of the path that its report shows first
+    /// (`availability::lowest_path`). Without a measured path it is the first configured one, and
+    /// `measured` is false.
+    #[must_use]
+    pub fn of(s: &SessionResult) -> Self {
+        let r = &s.report;
+        let p: Option<&IfaceReport> = lowest_path(r).or_else(|| r.ifaces.first());
+        let per_h = |n: u32| if r.hours > MIN_HOURS_FOR_RATE { f64::from(n) / r.hours } else { 0.0 };
+        let bands: BTreeSet<&str> = r.ifaces.iter().flat_map(|i| i.bands.iter().map(|b| b.band.as_str())).collect();
+        Self {
+            id: s.id.clone(),
+            label: s.label.clone(),
+            host: s.meta.as_ref().map_or_else(|| "-".into(), |m| m.host.clone()),
+            point: s.meta.as_ref().and_then(|m| m.point.clone()),
+            from: r.from,
+            to: r.to,
+            hours: r.hours,
+            iface: p.map_or_else(|| "-".into(), |i| i.iface.clone()),
+            bands: bands.into_iter().map(String::from).collect(),
+            availability_pct: p.map_or(0.0, |i| i.availability_pct),
+            outages: p.map_or(0, |i| i.episodes),
+            micro_drops: p.map_or(0, |i| i.micro_drops),
+            stalls: p.map_or(0, |i| i.stalls),
+            outages_per_h: p.map_or(0.0, |i| per_h(i.episodes)),
+            micro_per_h: p.map_or(0.0, |i| per_h(i.micro_drops)),
+            gw_rtt_med: p.and_then(|i| i.gw_rtt_med),
+            net_rtt_med: p.and_then(|i| i.net_rtt_med),
+            loaded_net_rtt_med: p.and_then(|i| i.loaded_net_rtt_med),
+            signal_med: p.and_then(|i| i.signal_med),
+            speed_med_mbps: p.and_then(|i| i.speed_med_mbps),
+            retry_rate_per_min: p.and_then(|i| i.retry_rate_per_min),
+            observer_incidents: r.observer_incidents,
+            measured: Self::measures(r),
+            not_ranked: false,
+            rf: None,
         }
     }
-    let band_set = bands.clone();
-
-    let hours = s.report.hours;
-    let div_h = if hours > 1e-4 { hours } else { 1.0 };
-    let (iface, avail, outs, micros, stalls, gw, net, loaded_net, sig, spd, retry) = match primary {
-        Some(p) => (
-            p.iface.clone(),
-            p.availability_pct,
-            p.episodes,
-            p.micro_drops,
-            p.stalls,
-            p.gw_rtt_med,
-            p.net_rtt_med,
-            p.loaded_net_rtt_med,
-            p.signal_med,
-            p.speed_med_mbps,
-            p.retry_rate_per_min,
-        ),
-        None => ("-".into(), 0.0, 0, 0, 0, None, None, None, None, None, None),
-    };
-    let row = SessionRow {
-        id: s.id.clone(),
-        label: s.label.clone(),
-        host: s.meta.as_ref().map_or_else(|| "-".into(), |m| m.host.clone()),
-        point: s.meta.as_ref().and_then(|m| m.point.clone()),
-        from: s.report.from,
-        to: s.report.to,
-        hours,
-        iface,
-        bands: bands.into_iter().collect(),
-        availability_pct: avail,
-        outages: outs,
-        micro_drops: micros,
-        stalls,
-        outages_per_h: if hours > 1e-4 { f64::from(outs) / div_h } else { 0.0 },
-        micro_per_h: if hours > 1e-4 { f64::from(micros) / div_h } else { 0.0 },
-        gw_rtt_med: gw,
-        net_rtt_med: net,
-        loaded_net_rtt_med: loaded_net,
-        signal_med: sig,
-        speed_med_mbps: spd,
-        retry_rate_per_min: retry,
-        observer_incidents: s.report.observer_incidents,
-        measured: SessionRow::measures(&s.report),
-        not_ranked: false,
-        rf: None,
-    };
-    (row, band_set)
 }
+
+/// The first and the last measured row of each point that was measured two or more times, when
+/// the first ended before the last began: the pairs of a before/after check, as indexes into
+/// `rows`, in point order.
+#[must_use]
+pub fn before_after(rows: &[SessionRow]) -> Vec<(usize, usize)> {
+    let mut by_point: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (i, row) in rows.iter().enumerate().filter(|(_, r)| r.measured) {
+        if let Some(point) = row.point.as_deref() {
+            by_point.entry(point).or_default().push(i);
+        }
+    }
+    let pair = |mut of_point: Vec<usize>| {
+        of_point.sort_by_key(|&i| rows[i].from);
+        let (first, last) = (*of_point.first()?, *of_point.last()?);
+        (first != last && rows[first].to? <= rows[last].from?).then_some((first, last))
+    };
+    by_point.into_values().filter_map(pair).collect()
+}
+
+#[cfg(test)]
+#[path = "rows_tests.rs"]
+mod tests;

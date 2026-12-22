@@ -95,7 +95,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     if facts.evening.household_surge() {
         findings.push(i18n::finding_household_evening_surge(lang).into());
     }
-    findings.extend(before_after_deltas(&session_rows, lang));
+    findings.extend(before_after_deltas(&session_rows, &points, lang));
 
     let evidence = verdict::Evidence {
         other_network: rules.network_mismatch,
