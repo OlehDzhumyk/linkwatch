@@ -100,6 +100,8 @@ async fn answer(sock: &impl Datagrams, txid: &[u8; 12], wait: Duration) -> Resul
     let deadline = tokio::time::Instant::now() + wait;
     loop {
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        // Limit: when the host was too busy to run this task until the deadline, an answer that waits
+        // behind another datagram is not read, and the result is `timeout`.
         if left.is_zero() {
             return Err("timeout");
         }
