@@ -132,7 +132,8 @@ The package:
 - installs a menu entry for a desktop (see "Open the web UI" in step 6). A computer without a
   desktop needs nothing for it,
 - enables `linkwatch.service` on the first install and on an install after a removal, but does
-  **not** start it. An update does not enable a service that you disabled.
+  **not** start it. It enables the service also when systemd does not run, for example in an image
+  build. An update does not enable a service that you disabled.
 
 ### Kernel settings
 
@@ -250,6 +251,61 @@ The owner can also set and end `deep` on the System tab of the web UI. At the en
 72 h of uptime, or when the disk is low, the configured level comes back by itself.
 `linkwatch check` shows a level that is set but not met, for example
 `WARN evidence level diagnose: set, not met (journal not readable)`.
+
+### The group `netdev` (optional, with a risk)
+
+<!-- The log of the service names this heading (crates/lw-run/src/managers_task.rs). -->
+
+On Debian and systems made from it, wpa_supplicant and iwd (the programs that connect the Wi-Fi)
+answer only root and the group `netdev`. The package and the service do not add linkwatch to this
+group. This is a decision of the project, because the group has a risk.
+
+**Without the group** (the default) linkwatch works as usual. Only these codes are missing: the reason
+of a Wi-Fi disconnect (from wpa_supplicant) and the Wi-Fi state (from iwd). They are unknown, not
+absent: the session has a `manager` event `not_seen` (`why: permission`), and the log of the service
+names this part of the guide.
+
+**With the group** a session stores these codes. No report uses them yet. Most people do not need this.
+
+**Warning: a member of `netdev` can become root on some systems.** It can make a vulnerable
+wpa_supplicant write files as root ([Debian bug 1148985](https://bugs.debian.org/1148985)). linkwatch
+only reads. But an attacker who takes over the service gets the rights of the group. On 2026-12-22,
+Debian 12 was vulnerable, Debian 13 had the correction only in the security archive, and sid was
+corrected. Also with the correction, a member can change network connections: for example disconnect
+the Wi-Fi or join another network.
+
+Check your system first (Debian):
+
+1. Run `zgrep 1148985 /usr/share/doc/wpasupplicant/changelog.Debian.gz`. A line with this number means
+   that the installed package has the correction. No line: do not add the group.
+2. Compare the version with the state of your Debian release in the
+   [Debian security tracker](https://security-tracker.debian.org/tracker/TEMP-1148985-A50803). The
+   command `dpkg-query -W wpasupplicant` shows your version. The tracker can give this page a new name;
+   the bug page above stays.
+3. Restart the computer after an update of wpasupplicant. Until then the old program runs.
+
+On Ubuntu or Raspberry Pi OS, look for this bug in the security notices of that system. If you are not
+sure, do not add the group.
+
+To add linkwatch to the group:
+
+```sh
+sudo usermod -aG netdev linkwatch && sudo systemctl try-restart linkwatch
+```
+
+To remove it:
+
+```sh
+sudo gpasswd -d linkwatch netdev && sudo systemctl try-restart linkwatch
+```
+
+`id linkwatch` shows the groups. Your choice stays after an update of the package, and after a removal
+and a new install. It ends when the user `linkwatch` is deleted: with `sudo dpkg -P linkwatch`, or with
+`sudo userdel linkwatch`.
+
+On Fedora the group does not help with wpa_supplicant: it answers only root. Do not make the group for
+it. iwd answers root and the groups `wheel` and `netdev` there. Do not use `wheel` for this: it gives
+`sudo` rights.
 
 ## 5. Check before the run
 
@@ -623,15 +679,18 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
   service stays disabled. If you changed the configuration and the new package has a different
   default file, `dpkg` asks which one to use: press Enter to keep yours.
 - Remove the program, keep the data: `sudo dpkg -r linkwatch`. The folder `/etc/linkwatch` and the
-  file `/etc/sysctl.d/90-linkwatch.conf` stay too. If you install the package again, the service does
-  not start by itself: run `sudo systemctl start linkwatch`.
+  file `/etc/sysctl.d/90-linkwatch.conf` stay too. The system user `linkwatch`
+  stays, with its groups. If you install the package again, the service does not start by itself: run `sudo systemctl start linkwatch`.
 - Remove everything, including `/etc/linkwatch`, the sysctl file and the web token:
-  `sudo dpkg -P linkwatch`. This also deletes the system user and the group `linkwatch`. A file that
-  you put into `/etc/linkwatch` (for example `site.toml`) stays, and then the folder stays too.
+  `sudo dpkg -P linkwatch`. This also deletes the system user and the group `linkwatch`. A file that you put into `/etc/linkwatch` (for example `site.toml`) stays, and
+  then the folder stays too.
   The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it: without the
-  user `linkwatch`, a new system user can get the same number and then read these files. If you
-  install again later and the check says `data dir` FAIL, start the service once: systemd gives
-  the folder back to `linkwatch`.
+  user `linkwatch`, a new system user can get the same number and then read, change and delete these
+  files. If you install again later and the check says `data dir` FAIL, start the service once:
+  systemd gives the folder back to `linkwatch`.
+  If you set the evidence level `diagnose`, its drop-in file stays too, and the service of a later
+  install then has the journal group again. Delete it with
+  `sudo rm /etc/systemd/system/linkwatch.service.d/50-evidence-diagnose.conf`.
 
 With an `.rpm` package:
 
@@ -639,11 +698,13 @@ With an `.rpm` package:
   When the new package has a different default file, `rpm` puts it beside yours as `.rpmnew`.
   A stopped or disabled service stays so.
 - Remove the program: `sudo dnf remove linkwatch`. The data in `/var/lib/linkwatch`, the web token
-  and the user `linkwatch` stay. An edited configuration file is renamed to
+  and the user `linkwatch` stay. The user keeps its groups. An edited configuration file is renamed to
   `/etc/linkwatch/linkwatch.toml.rpmsave`, and an edited `/etc/sysctl.d/90-linkwatch.conf` gets
-  the same ending. A later install does not put the sysctl file back.
+  the same ending. A later install writes the default sysctl file and applies it. Your edited copy
+  stays beside it and has no effect.
 - Remove everything except the data: after the removal, run `sudo rm -r /etc/linkwatch` and
-  `sudo userdel linkwatch`. `rpm` has no purge.
+  `sudo userdel linkwatch`. `rpm` has no purge. If you set the evidence level
+  `diagnose`, delete its drop-in file too (the command is above).
 - Install again after a removal: the package puts your `.rpmsave` file back as `linkwatch.toml`
   and writes the default file beside it as `.rpmnew`. It makes no new web token. So the UI listens
   where your configuration says.
