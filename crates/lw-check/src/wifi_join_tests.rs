@@ -43,7 +43,7 @@ async fn a_wifi_path_that_is_not_joined_gets_the_os_step() {
 #[tokio::test]
 async fn auto_mode_with_no_interface_says_what_to_do_next() {
     let cfg = Config { data_dir: std::env::temp_dir().join("lw-check-no-iface"), ..Default::default() };
-    let out = FAKE_NET.scope(FakeNet::default(), check(&cfg)).await;
+    let out = FAKE_NET.scope(FakeNet::default(), check(&cfg, |_| String::new())).await;
     let first = out.first().expect("one item");
     assert_eq!((first.level, first.code), (Level::Fail, "no_live_path"), "{:?}", show(&out));
     assert!(first.detail.contains("no network interface to monitor yet"), "{}", first.detail);

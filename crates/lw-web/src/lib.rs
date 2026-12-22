@@ -35,7 +35,7 @@ mod token;
 mod token_guard;
 
 pub use everyone::RouteReader;
-pub use guests::{GuestEntry, GuestList, GuestsRead, GuestsStore, KeyKind};
+pub use guests::{GuestEntry, GuestList, GuestsRead, GuestsStore, KeyKind, owner_fingerprint};
 pub use home::{HomeRead, HomeStore};
 pub use start_check::{
     CheckLevel, CheckRun, FirstRun, LineLevel, Recheck, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase,

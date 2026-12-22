@@ -360,7 +360,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         }
         Cmd::Check { alert_test: true, .. } => Ok(cli::alert_test::run(&cfg).await),
         Cmd::Check { deep, lang, alert_test: false } => {
-            let mut lines = check::check_lines(&cfg).await;
+            let mut lines = check::check_lines(&cfg, lw_web::owner_fingerprint).await;
             if deep {
                 lines.extend(check::deep(&run::resolve_ifaces(&cfg), cfg.targets.gateway).await);
             }

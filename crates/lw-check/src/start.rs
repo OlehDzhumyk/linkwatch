@@ -25,7 +25,8 @@ pub async fn check_at_start(cfg: &Config) -> Vec<Item> {
     // that also drops, is added back for the real config.
     let mut web_off = cfg.clone();
     web_off.web.enabled = false;
-    let mut items = IN_SERVICE.scope((), check(&web_off)).await;
+    // Without the web there is no line of home mode, so nothing asks for the fingerprint.
+    let mut items = IN_SERVICE.scope((), check(&web_off, |_| String::new())).await;
     let path = Path::new(credentials::CREDENTIALS_PATH);
     put_token_line(&mut items, web_token::token_file(cfg, &credentials::read(path), path).map(Line::into_item));
     items
@@ -132,7 +133,7 @@ mod tests {
         TcpListener::bind(free).expect("the port stays free for the web server");
         // Every other line of `check` is there, in the same order. A running service has its
         // session, so the one line about the next start is not among them.
-        let by_hand = check(&cfg).await;
+        let by_hand = check(&cfg, |_| String::new()).await;
         let next_start = |i: &Item| i.name == "target network" && !i.detail.starts_with("lo: ");
         assert_eq!(by_hand.iter().filter(|i| next_start(i)).count(), 1);
         let kept: Vec<Item> = by_hand.into_iter().filter(|i| !next_start(i)).collect();
@@ -152,7 +153,7 @@ mod tests {
         assert_eq!(line.level, Level::Info);
         assert!(line.detail.contains("`linkwatch check`"), "{}", line.detail);
 
-        FAKE_RADIO.scope(radio.clone(), check(&cfg)).await;
+        FAKE_RADIO.scope(radio.clone(), check(&cfg, |_| String::new())).await;
         assert_eq!(radio.scans(), 1, "`check` tries a scan as before");
     }
 }

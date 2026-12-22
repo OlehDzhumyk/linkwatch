@@ -138,7 +138,7 @@ mod tests {
         cfg.router.enabled = false;
         cfg.evidence.level = EvidenceLevel::Diagnose;
         let ours = |items: Vec<crate::Item>| items.into_iter().find(|i| i.name == t::EVIDENCE_NAME.en).map(|i| (i.level, i.detail));
-        let by_hand = ours(crate::check(&cfg).await);
+        let by_hand = ours(crate::check(&cfg, |_| String::new()).await);
         let at_start = ours(crate::check_at_start(&cfg).await);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(by_hand, Some((Level::Warn, "diagnose: not known, linkwatch is not running".into())));
