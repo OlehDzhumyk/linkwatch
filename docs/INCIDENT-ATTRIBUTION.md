@@ -391,18 +391,20 @@ never ranked best or worst, and its row says "not ranked" (compare view, Markdow
 Its numbers stay as measured, so no real outage is hidden. With no clean observer the report also has
 a blind (`network`, `observer_polluted`), no ranking and no network fault.
 
-A point that did not stay up (task 0613, `compare/stayed_up.rs`): a point is proof of a working network
-only for the time in which it measured and did not fail. An outage of that point with an
+A point that did not stay up (tasks 0613, 0622, `compare/stayed_up.rs`): a path is proof of a working
+network only for the time in which it was measured and did not fail. An outage of that path with an
 `inconclusive`, an observer or a load cause is no network fault, but it does not show the network up
-either. So a point without a network-caused episode in an incident is judged by its proven share of the
-incident: the time inside the session and outside its outages and gaps. A clock difference moves an
-outage and does not make it longer: an outage takes at most its own length, and at most what it covers
-of the incident when it moves by the clock tolerance. Estimates in `lw-core/src/limits.rs` divide the
-share:
+either. The analyzer gives the times of each path without a measurement (`IfaceReport::not_measured`): no
+link, no probe result, or no sample. A time counts when it is longer than half a tick
+(`NOT_MEASURED_MIN_TICKS`). So a point without a network-caused episode in an incident is judged by its
+proven share of the incident: the time inside the session and outside its outages, its gaps and the
+times without a measurement. A clock difference moves such a time and does not make it longer: it takes
+at most its own length, and at most what it covers of the incident when it moves by the clock tolerance.
+Estimates in `lw-core/src/limits.rs` divide the share:
 
-- At least `STAYED_UP_MIN_SHARE` for all paths together, and no gap at that time: the point stayed up. It
-  is `unaffected`, and only such a point makes a failure `local_only` or `band_specific`. It corrects a
-  one-path cause when it also stayed up for the corrected episode.
+- At least `STAYED_UP_MIN_SHARE` for all measured paths together, and no gap at that time: the point stayed
+  up. It is `unaffected`, and only such a point makes a failure `local_only` or `band_specific`. When a
+  third point was up only for a part, the detail of the row says so.
 - Less, but one measured path of the point has more than `PARTLY_UP_MIN_SHARE` by itself: the point is not
   listed, but it counts as active. The path was also really up, without the tolerance, for more than
   `PARTLY_UP_MIN_TOLERANCES` clock tolerances or for `PARTLY_UP_MIN_SHARE_OF_SHORT` of the incident,
@@ -412,12 +414,19 @@ share:
   path that was up for such a part denies it.
 - Else the point takes no part, as a `polluted` one.
 
-When only one point failed and no other point stayed up, there is no incident. Limits: with one failed path
-the point did not stay up, also when its other path was up; it then only counts as active. The other path
-counts only when the layer verdict or an own outage shows that `analyze` compared it at that time. A gap
-here is a hole of more than 5 ticks<!--lim: inline--> and more than 15 s<!--lim: inline-->, a restart of
-more than 5 s<!--lim: START_GAP_MIN_S--> or a host suspend. A shorter hole, a tick with no result and most
-of the time without a link count as up (`docs/LIMITS.md`, task 0622).
+When only one point failed and no other point stayed up, there is no incident.
+
+The correction of a one-path cause (`compare/one_path.rs`) reads no incident. One path of another clean
+point on the same network is enough, when it is itself proven up for `STAYED_UP_MIN_SHARE` of the episode:
+the router and everything beyond it worked for that path, also when the other path of its point failed.
+"The cable stayed up" in the support pack (`pack_rules/wifi_only.rs`) is the same rule for a cable path.
+
+Limits: with one path that failed or had no link the point did not stay up, also when its other path was up;
+it then only counts as active. A path that was never measured does not count. A gap here is a hole of more
+than 5 ticks<!--lim: inline--> and more than 15 s<!--lim: inline-->, a restart of more than
+5 s<!--lim: START_GAP_MIN_S--> or a host suspend; a gap that touches the incident takes the full proof, a
+shorter hole takes only its own time. A path with more than 4096<!--lim: NOT_MEASURED_MAX_SPANS--> times
+without a measurement loses the proof of some short measured times between them (ROADMAP §9).
 
 Phase 2: `Report.session_blinds: Vec<SessionBlind>` with `SessionBlind { element, by, share_pct, msg }`
 (rule 3: reported once, in the Markdown section "Session-wide limits" and as a list under the KPI
