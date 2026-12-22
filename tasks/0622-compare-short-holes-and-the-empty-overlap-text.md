@@ -1,7 +1,7 @@
 ---
 id: 0622
 title: "compare: short holes count as up, and the text for no overlap is wrong"
-status: doing
+status: blocked
 priority: p2
 size: m
 depends: 0613
@@ -25,7 +25,7 @@ Review 0613 r1, f3 and f5:
 - [x] A single path that is itself proven up for 90 % of an episode is a witness for `reconcile`, also without a `local_only` row (r3 f1).
 - [x] The sequences of r3 f2 and f3 have rows and give the correct kind.
 - [x] `analyze` gives the spans of each path without a result or a link, bounded in memory, and `stayed_up.rs` takes them out of the proven time.
-- [ ] No golden file of a session changes, or each change is explained.
+- [x] No golden file of a session changes, or each change is explained.
 - [ ] The text for a comparison without a row is true when a point failed and the other one was unclear, in `locale_en.ts` and `locale_uk.ts`.
 - [x] The detail of a `local_only` row is true when a third point was up only for a part.
 - [x] The support pack and `compare` use one rule for "stayed up", or the task says why they must differ.
