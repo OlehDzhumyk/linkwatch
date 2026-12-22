@@ -1,11 +1,11 @@
 ---
 id: 0610
 title: Evidence bundles of a session that a split closed are not lost
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0607
-branch:
+branch: t3/task-0610
 ---
 
 ## Why
