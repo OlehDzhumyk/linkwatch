@@ -1564,3 +1564,28 @@ PublicAddrEvent.source
 PublicAddrSource
 PublicAddrSource = "other"
 PublicAddrSource = "stun"
+DeviceKey
+DeviceKey.approved_by
+DeviceKey.created
+DeviceKey.expires
+DeviceKey.kind
+DeviceKey.label
+DeviceKey.last_used
+DeviceKey.made_by
+DeviceKey.name
+DeviceKey.own
+KeyKind
+KeyKind = "full"
+KeyKind = "host"
+KeyKind = "view"
+PathName
+PathName.iface
+PathName.network
+Revoked
+Revoked.revoked
+WaitingDevice
+WaitingDevice.age_s
+WaitingDevice.id
+WaitingDevice.ip
+WaitingDevice.label
+WaitingDevice.path

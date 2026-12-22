@@ -45,7 +45,8 @@ struct Waiting {
 
 /// One waiting browser for every other owner: no code and no part of it.
 #[derive(Serialize)]
-struct Device {
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct WaitingDevice {
     id: String,
     /// Browser and system from a fixed list; null when not known.
     label: Option<String>,
@@ -55,7 +56,9 @@ struct Device {
     age_s: u64,
 }
 
+/// A path of this host.
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 struct PathName {
     iface: String,
     /// The Wi-Fi network; null for a cable.
@@ -80,8 +83,8 @@ fn path_name(st: &AppState, local: Option<IpAddr>) -> Option<PathName> {
     })
 }
 
-fn device(st: &AppState, e: &Entry, now: Duration) -> Device {
-    Device {
+fn device(st: &AppState, e: &Entry, now: Duration) -> WaitingDevice {
+    WaitingDevice {
         id: e.id.clone(),
         label: crate::keys::label(&e.ua),
         ip: e.from.ip.to_string(),

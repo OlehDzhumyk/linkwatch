@@ -25,6 +25,9 @@ const QR_BORDER: i32 = 4;
 pub(crate) struct PairTexts {
     pub(crate) code: &'static str,
     approve_title: &'static str,
+    /// Before the code: where a person types it (the access page, task 0569).
+    approve_type: &'static str,
+    show_qr: &'static str,
     approve_scan: &'static str,
     approve_cmd: &'static str,
     first_device: &'static str,
@@ -62,8 +65,10 @@ pub(crate) struct PairTexts {
 const EN: PairTexts = PairTexts {
     code: "en",
     approve_title: "Approve this browser",
+    approve_type: "Open linkwatch on the measuring computer and type this code there:",
+    show_qr: "Show the QR code",
     approve_scan: "Scan the code with a phone that is signed in to linkwatch. A phone gives view-only access.",
-    approve_cmd: "Or run on the device:",
+    approve_cmd: "Or run there:",
     first_device: "First device:",
     waiting: "Waiting for approval… The code works for {min} more minutes.",
     rejected: "The owner refused this browser.",
@@ -100,8 +105,10 @@ const EN: PairTexts = PairTexts {
 const UK: PairTexts = PairTexts {
     code: "uk",
     approve_title: "Підтвердьте цей браузер",
+    approve_type: "Відкрийте linkwatch на вимірювальному комп'ютері та введіть там цей код:",
+    show_qr: "Показати QR-код",
     approve_scan: "Відскануйте код телефоном, на якому вже виконано вхід у linkwatch. Телефон дає доступ лише для перегляду.",
-    approve_cmd: "Або виконайте на пристрої:",
+    approve_cmd: "Або виконайте там:",
     first_device: "Перший пристрій:",
     waiting: "Чекаємо на підтвердження… Код діє ще {min} хв.",
     rejected: "Власник відхилив запит цього браузера.",
@@ -164,19 +171,21 @@ fn qr_svg(text: &str) -> Option<String> {
     ))
 }
 
-/// The code block of the sign-in page. `host`: the `Host` of the request (for the QR).
+/// The code block of the sign-in page. `host`: the `Host` of the request (for the QR). The QR is
+/// closed until a person asks for it (home-mode.md §5): most people type the code.
 pub(crate) fn code_block(t: &PairTexts, code: &Code, host: &str, left_s: u64) -> String {
     let shown = code.shown();
-    let qr = qr_target(host, code)
-        .and_then(|u| qr_svg(&u))
-        .map_or(String::new(), |svg| format!(r#"<div class="qr">{svg}</div><p>{}</p>"#, t.approve_scan));
+    let qr = qr_target(host, code).and_then(|u| qr_svg(&u)).map_or(String::new(), |svg| {
+        format!(r#"<details><summary>{}</summary><p>{}</p><div class="qr">{svg}</div></details>"#, t.show_qr, t.approve_scan)
+    });
     format!(
         r#"<section id="pair" data-poll-ms="{poll_ms}" data-waiting="{waiting}" data-rejected="{rejected}" data-expired="{expired}" data-gone="{gone}">
 <h2>{title}</h2>
+<p>{how}</p>
 <p class="code" id="pair-code">{shown}</p>
-{qr}
 <p>{cmd}</p>
 <pre><code>{APPROVE_COMMAND} {shown}</code></pre>
+{qr}
 <p class="small">{first} <code>{FIRST_COMMAND}</code></p>
 <p id="pair-state" role="status">{now}</p>
 <p><a id="pair-next" href="/signin/pair/done?lang={lang}">{cont}</a></p>
@@ -188,6 +197,7 @@ pub(crate) fn code_block(t: &PairTexts, code: &Code, host: &str, left_s: u64) ->
         expired = escape(t.expired),
         gone = escape(t.gone),
         title = t.approve_title,
+        how = t.approve_type,
         cmd = t.approve_cmd,
         first = t.first_device,
         now = waiting_text(t, left_s),

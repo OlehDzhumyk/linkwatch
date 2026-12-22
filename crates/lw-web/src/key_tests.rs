@@ -467,6 +467,18 @@ async fn the_list_shows_every_kind_and_no_hash() {
     assert_eq!(kinds, want.map(|(n, k, e)| (n.to_string(), k.to_string(), e)));
     assert_eq!((row(1, "label"), row(1, "last_used")), (Some("Firefox, Linux".into()), Some("2026-12-21".into())));
     assert_eq!(row(2, "approved_by").as_deref(), Some("laptop"));
+    let of = |body: &str| -> Vec<bool> { test_util::json(body).as_array().unwrap().iter().map(|e| e["own"].as_bool().unwrap()).collect() };
+    // `own` marks the key of the caller only. (who, address, header, the own row)
+    let rows = [
+        ("a full key", FAR, with(LAPTOP), Some(1)),
+        ("a host key", AT_HOST, with(DESK), Some(0)),
+        ("an old cookie", FAR, with(TOK), None),
+        ("the command", AT_HOST, AUTH.to_string(), None),
+    ];
+    for (who, peer, header, own) in rows {
+        let got = ask(&st, peer, ("GET", "/api/credentials"), &[&header], "").await;
+        assert_eq!(of(&got.body), (0..4).map(|i| Some(i) == own).collect::<Vec<_>>(), "{who}: {}", got.body);
+    }
     for secret in [DESK, LAPTOP, VIEW] {
         assert!(!got.body.contains(secret) && !got.body.contains(&hash_hex(secret)), "{}", got.body);
     }
