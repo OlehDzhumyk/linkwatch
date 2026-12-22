@@ -1,11 +1,11 @@
 ---
 id: 0127
 title: L2: third healthy path (LTE) with WanDown+IspDown: decide and document
-status: todo
+status: done
 priority: p2
 size: s
 depends: 0125
-branch: 
+branch: t3/task-0127
 ---
 
 ## Why
@@ -14,8 +14,8 @@ A third healthy path (for example LTE) can change `WanDown` plus `IspDown` into 
 
 ## Done when
 
-- [ ] The rule is written in an ADR. Owner, 2026-12-22: the verdict stays "Mixed"; no behaviour change.
-- [ ] A test covers the case; golden diff explained if any.
+- [x] The rule is written in an ADR (0023). Owner, 2026-12-22: the verdict stays "Mixed"; no behaviour change.
+- [x] A test covers the case; golden diff explained if any. Test: `classify::tests::three_paths_with_two_that_fail`; no golden diff.
 
 ## How to check
 

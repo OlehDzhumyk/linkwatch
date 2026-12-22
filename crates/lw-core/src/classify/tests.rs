@@ -457,14 +457,42 @@ fn verdict_for_every_pair_of_states() {
     }
 }
 
+/// ADR 0023 (task 0127): the verdict of three paths, in every order and with the ISP hop known or
+/// not. A healthy third path (for example LTE) disproves a layer that all paths share, so the
+/// failing roles decide: both roles give `Mixed`, one role gives the problem of that role. A third
+/// path that is not comparable (unknown, or a cable without link) is no witness: the two others
+/// give the verdict of a pair.
 #[test]
-fn mixed_when_both_roles_fail_next_to_a_good_path() {
+fn three_paths_with_two_that_fail() {
     use IfaceRole::*;
     use PathState::*;
-    // Wi-Fi and one cable fail, a second cable is fine: neither role is the culprit.
-    assert_eq!(verdict(&[(Wifi, LanDown), (Ethernet, LanDown), (Ethernet, Ok)], true), Verdict::Mixed);
-    // Only the cables fail while Wi-Fi is fine: still a wired problem.
-    assert_eq!(verdict(&[(Wifi, Ok), (Ethernet, LanDown), (Ethernet, WanDown)], true), Verdict::WiredProblem);
+    use Verdict::{LineProblem, Mixed, WifiProblem, WiredProblem};
+    #[rustfmt::skip]
+    let rows = [
+        // Wi-Fi and the cable fail at different layers beyond the router, the third is healthy.
+        ([(Wifi, WanDown), (Ethernet, IspDown), (Other, Ok)],       Mixed),
+        ([(Wifi, IspDown), (Ethernet, WanDown), (Other, Ok)],       Mixed),
+        ([(Wifi, WanDown), (Ethernet, IspDown), (Other, Degraded)], Mixed),
+        // The same two failures, but the third path is no witness: the line.
+        ([(Wifi, WanDown), (Ethernet, IspDown), (Other, Unknown)],  LineProblem),
+        ([(Wifi, WanDown), (Ethernet, IspDown), (Other, LinkDown)], LineProblem),
+        // The two fail at the same layer: the healthy path still disproves that layer.
+        ([(Wifi, WanDown), (Ethernet, WanDown), (Other, Ok)],       Mixed),
+        ([(Wifi, IspDown), (Ethernet, IspDown), (Other, Ok)],       Mixed),
+        ([(Wifi, LanDown), (Ethernet, LanDown), (Ethernet, Ok)],    Mixed),
+        // Only one role fails: a problem of that role, at any layers.
+        ([(Wifi, Ok), (Ethernet, WanDown), (Other, IspDown)],       WiredProblem),
+        ([(Wifi, Ok), (Ethernet, LanDown), (Ethernet, WanDown)],    WiredProblem),
+        ([(Wifi, WanDown), (Wifi, IspDown), (Ethernet, Ok)],        WifiProblem),
+    ];
+    for (paths, want) in rows {
+        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            let paths = order.map(|i| paths[i]);
+            for isp_known in [true, false] {
+                assert_eq!(verdict(&paths, isp_known), want, "{paths:?}, isp_known {isp_known}");
+            }
+        }
+    }
 }
 
 #[test]
