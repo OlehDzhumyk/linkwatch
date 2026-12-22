@@ -3,6 +3,14 @@
 use crate::SupportLang;
 use lw_core::pack_rules::ClockSync;
 
+/// The time between two probe rounds of the sessions of a pack.
+#[derive(Debug, Clone, Copy)]
+pub struct ProbeTick {
+    pub smallest_s: f64,
+    /// A session was probed more slowly, so the smallest tick is not the one of all of them.
+    pub or_slower: bool,
+}
+
 /// The facts of a pack that the method line states. Named fields, so a swap cannot compile.
 #[derive(Debug, Clone, Copy)]
 pub struct MethodFacts {
@@ -35,7 +43,8 @@ fn monitored_paths(lang: SupportLang, m: MethodFacts) -> &'static str {
     }
 }
 
-pub fn methodology_lines(lang: SupportLang, tick_s: f64, m: MethodFacts) -> Vec<String> {
+pub fn methodology_lines(lang: SupportLang, tick: ProbeTick, m: MethodFacts) -> Vec<String> {
+    let tick_s = tick.smallest_s;
     let paths = monitored_paths(lang, m);
     let clock = match (lang, m.clock) {
         (SupportLang::En, ClockSync::Synced) => "NTP-synchronised UTC and local timestamps",
@@ -47,12 +56,19 @@ pub fn methodology_lines(lang: SupportLang, tick_s: f64, m: MethodFacts) -> Vec<
     };
     match lang {
         SupportLang::En => vec![
-            format!("Continuous {tick_s:.1}s direct ICMP, TCP, and DNS probes with {paths}."),
+            if tick.or_slower {
+                format!("Continuous direct ICMP, TCP, and DNS probes every {tick_s:.1} s or slower with {paths}.")
+            } else {
+                format!("Continuous {tick_s:.1}s direct ICMP, TCP, and DNS probes with {paths}.")
+            },
             format!("Recorded with {clock}; observer host faults and own speedtest load spikes separated from unprovoked network outages."),
             "Every metric and timestamp comes directly from reproducible per-second session logs.".into(),
         ],
         SupportLang::Uk => vec![
-            format!("Безперервні прямі ICMP-, TCP- та DNS-перевірки кожні {tick_s:.1} с: {paths}."),
+            format!(
+                "Безперервні прямі ICMP-, TCP- та DNS-перевірки кожні {tick_s:.1} с{}: {paths}.",
+                if tick.or_slower { " або рідше" } else { "" }
+            ),
             format!(
                 "Використані {clock}; збої самого пристрою-спостерігача та короткі просідання під власним тестом швидкості відокремлено від неспровокованих збоїв мережі."
             ),

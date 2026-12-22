@@ -5,6 +5,7 @@
 //! `lw_core::pack_rules`.
 
 use crate::analyze::{Episode, IfaceReport, TrustLevel, is_load_provoked};
+use crate::i18n::ProbeTick;
 use crate::incident_rows::fmt_stamp;
 use crate::model::{IfaceRole, IncidentOrigin};
 use crate::redact::Redactor;
@@ -33,7 +34,7 @@ pub(crate) struct PackFacts<'a> {
     pub(crate) any_polluted: bool,
     pub(crate) any_gaps: bool,
     pub(crate) max_hours: f64,
-    pub(crate) min_tick_s: f64,
+    pub(crate) tick: ProbeTick,
     pub(crate) total_obs_incidents: u32,
     pub(crate) total_load_incidents: u32,
     pub(crate) router_resets: u32,
@@ -62,7 +63,7 @@ impl<'a> PackFacts<'a> {
         let mut f = Self::empty();
         f.evening = EveningSigns::from_sessions(sessions);
         f.clock = sessions.iter().map(clock_sync).max().unwrap_or_default();
-        f.min_tick_s = smallest_tick_s(sessions);
+        f.tick = probe_tick(sessions);
         for s in sessions {
             f.add_counts(s);
             f.add_observer(s);
@@ -96,7 +97,7 @@ impl<'a> PackFacts<'a> {
             any_polluted: false,
             any_gaps: false,
             max_hours: 0.0,
-            min_tick_s: DEFAULT_TICK_S,
+            tick: ProbeTick { smallest_s: DEFAULT_TICK_S, or_slower: false },
             total_obs_incidents: 0,
             total_load_incidents: 0,
             router_resets: 0,
@@ -289,13 +290,19 @@ fn clock_sync(s: &SessionResult) -> ClockSync {
     }
 }
 
-/// The smallest tick of the sessions that measured something. When none did: of all sessions.
-fn smallest_tick_s(sessions: &[SessionResult]) -> f64 {
-    let ticks = |measured: bool| {
-        let reports = sessions.iter().map(|s| &s.report).filter(move |r| !measured || SessionRow::measures(r));
-        reports.map(|r| r.tick_s).filter(|t| *t > 0.0).min_by(f64::total_cmp)
+/// The smallest tick of the sessions that measured something, and whether another of them had a
+/// longer one (task 0599). When none measured: of all sessions.
+fn probe_tick(sessions: &[SessionResult]) -> ProbeTick {
+    let ticks = |measured: bool| -> Vec<f64> {
+        let reports = sessions.iter().map(|s| &s.report).filter(|r| !measured || SessionRow::measures(r));
+        reports.map(|r| r.tick_s).filter(|t| *t > 0.0).collect()
     };
-    ticks(true).or_else(|| ticks(false)).unwrap_or(DEFAULT_TICK_S)
+    let mut all = ticks(true);
+    if all.is_empty() {
+        all = ticks(false);
+    }
+    let smallest_s = all.iter().copied().min_by(f64::total_cmp).unwrap_or(DEFAULT_TICK_S);
+    ProbeTick { smallest_s, or_slower: all.iter().any(|t| *t > smallest_s) }
 }
 
 /// The start stamps of the load-provoked drops of the counted sessions, newest first: the ask says

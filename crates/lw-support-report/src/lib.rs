@@ -112,7 +112,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         redaction: opts.redaction,
         title: i18n::report_title(lang, opts.audience).into(),
         verdict_headline: pack_headline(input.sessions, evidence, lang),
-        methodology: i18n::methodology_lines(lang, f.min_tick_s, method_facts),
+        methodology: i18n::methodology_lines(lang, f.tick, method_facts),
         readiness,
         ruled_out,
         asks,
