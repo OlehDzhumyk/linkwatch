@@ -242,3 +242,82 @@ async fn a_level_change_wakes_the_host_loop_from_its_old_period() {
     let _ = stop.send(true);
     assert!(woke.is_ok(), "the host loop slept on in its old period");
 }
+
+/// What a run writes, at a second of [`at`]. `Stop` also writes `summary.json`, as the close does.
+#[derive(Clone, Copy)]
+enum Did {
+    Start(i64),
+    Beat(i64),
+    Stop(i64),
+    /// The count of lost records, which the store writes after the stop event.
+    Lost(i64),
+    /// The next run opens the same session.
+    Again(i64),
+}
+
+/// A session of `data_dir` that starts at `first` and records `steps`.
+fn session_with(data_dir: &Path, id: &str, first: i64, steps: &[Did]) {
+    let mut s = store::synth::SynthSession::create(data_dir, &store::synth::meta(id, at(first)), at(first)).unwrap();
+    let summary = s.dir().join(store::SUMMARY_FILE);
+    for (n, step) in steps.iter().enumerate() {
+        match *step {
+            Did::Start(t) => {
+                let start = EventKind::Start { version: "0.0.0".into(), gap_s: None, boot_id: "b".into(), prev_boot_id: None };
+                s.write(at(t), vec![Record::Event(start)]);
+            }
+            Did::Beat(t) => s.write(at(t), vec![Record::Heartbeat { uptime_s: 1.0 }]),
+            Did::Stop(t) => {
+                s.write(at(t), vec![Record::Event(EventKind::Stop { reason: "signal".into() })]);
+                std::fs::write(&summary, "{}").unwrap();
+            }
+            Did::Lost(t) => s.write(at(t), vec![Record::Event(EventKind::DroppedRecords { count: 1 })]),
+            Did::Again(t) => s = s.restart(&format!("run{n}"), "synth", at(t)).unwrap().0,
+        }
+    }
+    s.finish().unwrap();
+}
+
+/// Task 0638: a session runs when its newest run has not stopped and its heartbeat is fresh. The
+/// `summary.json` of the run before a restart says nothing about the run of now.
+#[test]
+fn a_continued_session_runs_and_a_stopped_or_crashed_one_does_not() {
+    use Did::{Again, Beat, Lost, Start, Stop};
+    const DAY: i64 = 86_400;
+    let rows: [(&str, &[Did], i64, bool); 11] = [
+        ("the first run", &[Start(0), Beat(0)], 5, true),
+        ("stopped 5 s ago", &[Start(0), Beat(0), Beat(10), Stop(12)], 17, false),
+        ("stopped, a count of lost records after the stop", &[Start(0), Beat(10), Stop(12), Lost(12)], 17, false),
+        ("restarted", &[Start(0), Beat(10), Stop(12), Again(15), Start(15), Beat(15), Beat(25)], 26, true),
+        ("restarted, no heartbeat of the new run yet", &[Start(0), Beat(10), Stop(12), Again(13), Start(13)], 13, true),
+        ("restarted, the start event was lost", &[Start(0), Beat(10), Stop(12), Again(13), Beat(23)], 24, true),
+        (
+            "restarted after a clock step of one day back",
+            &[Start(0), Beat(10), Stop(12), Again(15 - DAY), Start(15 - DAY), Beat(15 - DAY)],
+            16 - DAY,
+            true,
+        ),
+        ("restarted and stopped", &[Start(0), Beat(10), Stop(12), Again(13), Start(13), Beat(13), Stop(15)], 16, false),
+        (
+            "stopped after a clock step back",
+            &[Start(0), Beat(10), Stop(12), Again(-DAY), Start(-DAY), Beat(-DAY), Stop(5 - DAY)],
+            9 - DAY,
+            false,
+        ),
+        ("the first run crashed", &[Start(0), Beat(10)], 200, false),
+        ("the run after a restart crashed", &[Start(0), Beat(10), Stop(12), Again(13), Start(13), Beat(13)], 200, false),
+    ];
+    for (name, steps, now, runs) in rows {
+        let d = tempfile::tempdir().unwrap();
+        session_with(d.path(), "s1", 0, steps);
+        assert_eq!(live_session_dir(d.path(), at(now), 10), runs.then(|| d.path().join("s1")), "{name}");
+    }
+}
+
+/// A switch of the point closes one session and opens another: only the new one runs.
+#[test]
+fn after_a_switch_only_the_new_session_runs() {
+    let d = tempfile::tempdir().unwrap();
+    session_with(d.path(), "s1", 0, &[Did::Start(0), Did::Beat(10), Did::Stop(12)]);
+    session_with(d.path(), "s2", 12, &[Did::Start(12), Did::Beat(12)]);
+    assert_eq!(live_session_dir(d.path(), at(14), 10), Some(d.path().join("s2")));
+}

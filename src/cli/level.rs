@@ -403,4 +403,42 @@ mod tests {
         assert!(go(&cfg, &h, Some(LevelArg::Deep), 48, true).0);
         assert!(level_task::read_runtime(dir.path()).is_none());
     }
+
+    /// Task 0638: stop, start in the same session, then `level`. The `summary.json` of the first run
+    /// stays; the second run is the one that counts.
+    #[test]
+    fn after_a_restart_that_continues_the_session_level_shows_the_level_in_force() {
+        use lw_model::{Envelope, EventKind, EvidenceLevelEvent, LevelWhy, Record};
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = Config { data_dir: dir.path().to_path_buf(), ..Config::default() };
+        let h = host(dir.path(), false);
+        let session = dir.path().join("s1");
+        std::fs::create_dir(&session).unwrap();
+        let meta = serde_json::json!({"v": 1, "session": "s1", "started": h.now, "host": "h", "version": "0", "config": {}});
+        std::fs::write(session.join(lw_store::META_FILE), meta.to_string()).unwrap();
+        let beat = serde_json::json!({"ts": h.now, "boot_id": "b", "mono_ns": 0});
+        std::fs::write(session.join(lw_store::HEARTBEAT_FILE), beat.to_string()).unwrap();
+        std::fs::write(session.join(lw_store::SUMMARY_FILE), "{}").unwrap();
+        let basic = EvidenceLevel::Basic;
+        let level = || {
+            EventKind::EvidenceLevel(EvidenceLevelEvent {
+                level: basic,
+                configured: basic,
+                until: None,
+                why: LevelWhy::Start,
+                not_met: vec![],
+            })
+        };
+        let events = [("run1", level()), ("run1", EventKind::Stop { reason: "signal".into() }), ("run2", level())];
+        let line = |(seq, (run, ev)): (usize, &(&str, EventKind))| {
+            let env = Envelope { v: 1, run: (*run).into(), seq: seq as u64, ts: h.now, mono_ns: 0, rec: Record::Event(ev.clone()) };
+            serde_json::to_string(&env).unwrap() + "\n"
+        };
+        let file = session.join(lw_store::stream_file_name(lw_model::Stream::Events, h.now.date_naive()));
+        for (lines, want) in [(2, "in force: not known, linkwatch is not running"), (3, "in force: basic")] {
+            std::fs::write(&file, events[..lines].iter().enumerate().map(line).collect::<String>()).unwrap();
+            let (ok, out, _) = go(&cfg, &h, None, 48, false);
+            assert!(ok && out.contains(want), "{lines} lines: {out}");
+        }
+    }
 }
