@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The adapter of one path, as one read found it. It holds from `since` until the next entry of
-/// the same `iface`. `None` is "not read", never "there is none" and never an empty text.
+/// the same `iface`. That one can have equal values: it is the first read of a later run. `None` is "not read", never "there is none" and never an empty text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdapterId {
     pub iface: String,

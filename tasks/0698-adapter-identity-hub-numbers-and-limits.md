@@ -1,11 +1,11 @@
 ---
 id: 0698
 title: "Adapter identity: no numbers of the USB hub, a limit for each path, bounded memory"
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0662
-branch:
+branch: t3/task-0698
 ---
 
 ## Why

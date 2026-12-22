@@ -4,21 +4,40 @@
 
 use crate::model::{AdapterId, PathTarget};
 use crate::{META_FILE, read, write_atomic};
-use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use tokio::sync::watch;
 
-/// The most entries of `adapters` in one session. A path gets a new one only when its adapter
-/// changes, so a real session has a few; a host that changes them all day must not fill
-/// `meta.json`. Over it the oldest entry goes: the adapter of that time is then not known.
-const MAX_ADAPTERS: usize = 64;
+/// The most entries of `adapters` for one path, in `meta.json` and in memory (task 0698). A path gets a
+/// new one for each run and each change of its adapter, so a real session has a few; a host that
+/// changes one all day must not fill `meta.json`, and takes no entry of another path.
+const MAX_PER_PATH: usize = 64;
 
-/// What the run gives for `meta.json`: the newest targets, and every adapter read of this run in order.
+/// What the run gives for `meta.json`: the newest targets, and the adapters of this run in order.
 #[derive(Debug, Default)]
 pub(crate) struct MetaFill {
     pub(crate) targets: Vec<PathTarget>,
-    pub(crate) adapters: Vec<AdapterId>,
+    /// Each with its number in this run.
+    pub(crate) adapters: Vec<(u64, AdapterId)>,
+    /// The number of the next adapter.
+    next: u64,
+}
+
+impl MetaFill {
+    /// Adds `new` when it is the first of its path in this run, or has other values than the last
+    /// one. False: nothing was added.
+    pub(crate) fn add_adapter(&mut self, new: AdapterId) -> bool {
+        let of_path: Vec<usize> = (0..self.adapters.len()).filter(|&i| self.adapters[i].1.iface == new.iface).collect();
+        if of_path.last().is_some_and(|&last| self.adapters[last].1.same_values(&new)) {
+            return false;
+        }
+        if of_path.len() >= MAX_PER_PATH {
+            self.adapters.remove(of_path[0]);
+        }
+        self.adapters.push((self.next, new));
+        self.next += 1;
+        true
+    }
 }
 
 /// The values that wait for `meta.json`. A producer changes the value and never waits; the writer
@@ -26,8 +45,8 @@ pub(crate) struct MetaFill {
 pub(crate) struct MetaUpdates {
     dir: PathBuf,
     rx: watch::Receiver<MetaFill>,
-    /// How many of the adapters are in `meta.json`.
-    adapters_saved: usize,
+    /// The adapters with a lower number are in `meta.json`.
+    adapters_saved: u64,
 }
 
 impl MetaUpdates {
@@ -45,16 +64,17 @@ impl MetaUpdates {
     /// Writes the newest values, off the async threads. An error is logged and the measurement goes
     /// on: the next save, or the next start of this session, writes them again.
     pub(crate) async fn save(&mut self) {
-        let (targets, adapters, all) = {
+        let (targets, adapters, next) = {
             let fill = self.rx.borrow_and_update();
-            (fill.targets.clone(), fill.adapters.get(self.adapters_saved..).unwrap_or_default().to_vec(), fill.adapters.len())
+            let new = fill.adapters.iter().filter(|(n, _)| *n >= self.adapters_saved);
+            (fill.targets.clone(), new.map(|(_, a)| a.clone()).collect::<Vec<_>>(), fill.next)
         };
         if targets.is_empty() && adapters.is_empty() {
             return;
         }
         let dir = self.dir.clone();
         match tokio::task::spawn_blocking(move || write_fill(&dir, &targets, &adapters)).await {
-            Ok(Ok(())) => self.adapters_saved = all,
+            Ok(Ok(())) => self.adapters_saved = next,
             Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "store: the targets or the adapters did not reach meta.json"),
             Err(e) => tracing::error!(error = %e, "store: the meta.json step failed"),
         }
@@ -93,17 +113,28 @@ fn list_of<'a>(object: &'a mut Map<String, Value>, name: &str, path: &Path) -> a
     list.as_array_mut().ok_or_else(|| anyhow::anyhow!("`{name}` in {} is not a list", crate::session_id::journal_path(path)))
 }
 
-/// Adds `new` when the last stored entry of its path has other values: a restart of the run on the
-/// same adapter adds nothing. A stored entry is never changed: also a value that was not read
-/// before is no proof of the adapter of that time.
+/// Adds `new`, also when it repeats the last entry of its path: it is then the first read of a run, and
+/// its time tells a reader that this run confirmed the adapter. A stored entry is never changed: also
+/// a value that was not read before is no proof of the adapter of that time.
 fn add_adapter(list: &mut Vec<Value>, new: &AdapterId) -> anyhow::Result<()> {
-    let last = list.iter().rev().find(|old| old["iface"] == new.iface.as_str());
-    if last.is_some_and(|old| AdapterId::deserialize(old).is_ok_and(|old| old.same_values(new))) {
-        return Ok(());
-    }
     list.push(serde_json::to_value(new)?);
-    list.drain(..list.len().saturating_sub(MAX_ADAPTERS));
-    Ok(())
+    loop {
+        let of_path: Vec<usize> = (0..list.len()).filter(|&i| list[i]["iface"] == new.iface.as_str()).collect();
+        if of_path.len() <= MAX_PER_PATH {
+            return Ok(());
+        }
+        // An old confirmation goes first, so a host that restarts often keeps its real changes. `new` stays.
+        let mut pairs = of_path.windows(2).take(of_path.len() - 2);
+        let repeat = pairs.find(|w| repeats(&list[w[0]], &list[w[1]])).map(|w| w[1]);
+        list.remove(repeat.unwrap_or(of_path[0]));
+    }
+}
+
+/// Whether two stored entries differ in their time only. A field that this version does not know counts too.
+fn repeats(a: &Value, b: &Value) -> bool {
+    let (mut a, b) = (a.clone(), b);
+    a["since"] = b["since"].clone();
+    a == *b
 }
 
 /// Puts the fields of `new` over the stored entry of its path. Nothing stored is removed: a field or
