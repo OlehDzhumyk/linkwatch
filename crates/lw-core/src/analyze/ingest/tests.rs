@@ -1,5 +1,6 @@
 //! Tests of stage `ingest`.
 
+use super::super::rtt_counts::RttCounts;
 use super::*;
 
 fn at(s: i64) -> DateTime<Utc> {
@@ -190,7 +191,7 @@ fn an_overrun_tick_gives_no_rtt_to_the_percentiles() {
             d.push(&Opts::default(), &env("r1", sec, Record::Sample(s)));
         }
         let a = &d.ifs["wlo1"];
-        let has = |v: &Vec<f32>| v.contains(&2500.0);
+        let has = |l: &RttCounts| l.contains(2500.0);
         let hour = (a.rtt.hour_gw.iter().any(has), a.rtt.hour_net.iter().any(has));
         assert_eq!(hour, (idle, idle), "{name}: per hour");
         let band = a.radio.bands.values().map(|b| (has(&b.gw), has(&b.net))).next();
@@ -240,7 +241,7 @@ fn the_tick_right_after_a_long_tick_counts_as_late() {
         let got_evidence: u32 = d.closed.iter().map(|e| e.flags.gateway.bad_ticks).sum();
         assert_eq!(got_evidence, evidence, "{name}: gateway evidence ticks");
         assert_eq!(d.ifs["wlo1"].stall.stalls, stalls, "{name}: network stalls");
-        let slow_kept = d.ifs["wlo1"].rtt.hour_gw.iter().flatten().any(|r| *r == 2500.0);
+        let slow_kept = d.ifs["wlo1"].rtt.hour_gw.iter().any(|l| l.contains(2500.0));
         assert_eq!(slow_kept, !bad && stalls == 1, "{name}: the slow RTT in the percentiles");
         assert_eq!(d.ifs["wlo1"].degraded.ticks, u64::from(!bad && stalls == 1), "{name}: degraded time");
     }
@@ -269,4 +270,36 @@ fn the_power_save_share_counts_one_stream_per_interface() {
     let ps = &d.host.power_save["wlo1"];
     assert!(ps.on_between(at(590), at(600)), "the last reading on, at 590 s");
     assert!(!ps.on_between(at(600), at(3600)), "off from 600 s");
+}
+
+/// Task 0238: with another RTT in each tick, the RTT lists of a 60-day session need the memory of
+/// a 7-day one. The path has ticks in one hour of each day only: a list holds one hour of the day,
+/// so more hours would fill more lists of the same size.
+#[test]
+fn the_rtt_lists_of_sixty_days_are_not_larger_than_those_of_a_week() {
+    /// Entries that the lists have memory for: counts and buffers.
+    fn entries(days: i64) -> (usize, usize) {
+        let mut d = Ingested::default();
+        let mut s = sample("wlo1", PathState::Ok);
+        s.freq_mhz = Some(5180);
+        for day in 0..days {
+            for sec in 0..3600 {
+                // 2 to 34 ms; the step is prime to the number of steps, so no RTT comes twice.
+                let n = (day * 3600 + sec) * 7_368_787 % 10_000_019;
+                let rtt = 2.0 + n as f64 * 32.0 / 10_000_019.0;
+                (s.gw, s.net.rtt_ms) = (Some(ProbeResult::ok(rtt)), Some(rtt + 8.0));
+                // Each second tick is one of our own speed test, so the lists under load fill too.
+                s.speedtest_active = sec % 2 == 0;
+                d.push(&Opts::default(), &env("r1", day * 86_400 + sec, Record::Sample(s.clone())));
+            }
+        }
+        let a = &d.ifs["wlo1"];
+        let bands = a.radio.bands.values().flat_map(|b| [&b.gw, &b.net]);
+        let lists = a.rtt.hour_gw.iter().chain(&a.rtt.hour_net).chain([&a.rtt.loaded_gw, &a.rtt.loaded_net]).chain(bands);
+        lists.map(RttCounts::entries).fold((0, 0), |sum, e| (sum.0 + e.0, sum.1 + e.1))
+    }
+    let (week, sixty) = (entries(7), entries(60));
+    // Six lists have data: the router and the internet RTT of the hour, of the band and under load.
+    assert_eq!(week, (6 * 4096, 6 * 1024), "7 days: 6 lists of 32 KiB and their buffers of 4 KiB");
+    assert_eq!(sixty, week, "60 days");
 }

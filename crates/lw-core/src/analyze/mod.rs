@@ -10,11 +10,12 @@
 //!   speed test, router (DOCSIS) log lines when imported.
 //!
 //! Streaming over samples: the analyzer does not keep `Sample` records, but its memory still grows
-//! with the session. Per interface it keeps one value per tick for the RTT, the hourly rows and
-//! the speed statistics (`accs::RttAcc`: `hour_gw`, `hour_net`, `loaded_*`), plus per-minute
-//! buckets, signal and busy-channel readings, events, episodes and router and LAN samples
-//! (`ingest::Ingested`). The cost is linear in the session length. The live report
-//! rebuilds this state from the session files and the web cache reuses the result for
+//! with the session. The RTTs do not: per interface the analyzer keeps bounded counts per value
+//! for each hour, each band and the speed tests (`rtt_counts::RttCounts`). What grows is not one
+//! value per tick but one per minute or per poll: the per-minute medians, signal and busy-channel
+//! readings, router and LAN samples, and the events and episodes (`ingest::Ingested`;
+//! docs/ROADMAP.md §9 has the bytes per day). The cost is linear in the session length. The live
+//! report rebuilds this state from the session files and the web cache reuses the result for
 //! `REPORT_FRESH` (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
 
 mod accs;
@@ -35,6 +36,7 @@ mod markdown;
 mod minutes;
 mod opts;
 pub mod reclassify;
+mod rtt_counts;
 mod session_result;
 mod stages;
 #[cfg(test)]

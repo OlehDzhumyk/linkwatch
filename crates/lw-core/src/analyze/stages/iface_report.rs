@@ -5,8 +5,9 @@
 
 use super::super::coverage::CoverageTicks;
 use super::super::detect::robust_anomalies;
-use super::super::engine::{IfAcc, is_evening, local_hour, pct};
+use super::super::engine::{IfAcc, is_evening, local_hour};
 use super::super::limits::{self, BUSY_ANOMALY_FLOOR_PCT, tick_floor};
+use super::super::rtt_counts::{RttCounts, quantile};
 use super::super::*;
 use super::episodes::Tracked;
 // The evening peak (18-24 local) for the peak and off-peak RTT percentiles.
@@ -22,15 +23,6 @@ const AIRTIME_LOCAL_MAX_BPS: f64 = 125_000.0;
 const AIRTIME_BUSY_PCT: f64 = 55.0;
 /// ... within this many seconds of the stall.
 const AIRTIME_BUSY_WINDOW_S: i64 = 30;
-
-/// The RTTs of the given hours as one list (a copy, freed after the percentile is taken).
-fn pooled(hours: &[Vec<f32>; 24], range: std::ops::Range<usize>) -> Vec<f32> {
-    let mut v = Vec::with_capacity(hours[range.clone()].iter().map(Vec::len).sum());
-    for h in &hours[range] {
-        v.extend_from_slice(h);
-    }
-    v
-}
 
 /// Options of the stage.
 pub(in crate::analyze) struct IfaceParams {
@@ -61,7 +53,7 @@ struct ObserverShare {
     hour_ticks: [u64; 24],
 }
 
-/// One report per interface, in the order of `ifs`. Sorts the per-interface sample lists in place.
+/// One report per interface, in the order of `ifs`. Settles the RTT counts in place.
 pub(in crate::analyze) fn build(ifs: &mut BTreeMap<String, IfAcc>, episodes: &[Tracked], p: &IfaceParams) -> IfaceSummary {
     let mut out = IfaceSummary::default();
     for (name, a) in ifs.iter_mut() {
@@ -108,8 +100,8 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     r.stalls = a.stall.stalls;
     r.degraded_ticks = a.degraded.ticks;
     r.degraded_longest_s = a.degraded.longest_s;
-    r.loaded_gw_rtt_med = pct(&mut a.rtt.loaded_gw, 0.5);
-    r.loaded_net_rtt_med = pct(&mut a.rtt.loaded_net, 0.5);
+    r.loaded_gw_rtt_med = quantile([&mut a.rtt.loaded_gw], 0.5);
+    r.loaded_net_rtt_med = quantile([&mut a.rtt.loaded_net], 0.5);
     // A path whose every measured tick was the measuring host's is fully available; a path
     // without a measured tick shows 0, and `availability::lowest_path` never takes it.
     r.availability_pct = availability::path_pct(eff_ticks, eff_bad).unwrap_or(if a.link.ticks > 0 { 100.0 } else { 0.0 });
@@ -118,20 +110,19 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
     // A fold from +0.0, not `sum()`: the f64 sum of no items is -0.0, and the JSON shows the sign.
     r.down_s = eps.iter().map(|e| e.duration_s).fold(0.0, |s, d| s + d);
     r.longest_s = eps.iter().map(|e| e.duration_s).fold(0.0, f64::max);
-    r.gw_rtt_med = pct(&mut pooled(&a.rtt.hour_gw, 0..24), 0.5);
-    r.net_rtt_med = pct(&mut pooled(&a.rtt.hour_net, 0..24), 0.5);
+    r.gw_rtt_med = quantile(&mut a.rtt.hour_gw, 0.5);
+    r.net_rtt_med = quantile(&mut a.rtt.hour_net, 0.5);
     r.signal_med = median(a.radio.signal.iter().map(|(_, s)| f64::from(*s)));
     r.busy_med = median(a.radio.busy.iter().map(|(_, b)| *b));
     r.rx_busy_med = median(a.radio.rx_busy.iter().map(|(_, b)| *b));
-    let peak = a.rtt.hour_net[PEAK_HOURS].iter().map(Vec::len).sum::<usize>();
+    let peak = a.rtt.hour_net[PEAK_HOURS].iter().map(RttCounts::len).sum::<usize>();
     if peak >= PERCENTILE_MIN_SAMPLES {
-        r.peak_net_rtt_p95 = pct(&mut pooled(&a.rtt.hour_net, PEAK_HOURS), 0.95);
+        r.peak_net_rtt_p95 = quantile(&mut a.rtt.hour_net[PEAK_HOURS], 0.95);
     }
-    let offpeak = a.rtt.hour_net.iter().map(Vec::len).sum::<usize>() - peak;
+    let offpeak = a.rtt.hour_net.iter().map(RttCounts::len).sum::<usize>() - peak;
     if offpeak >= PERCENTILE_MIN_SAMPLES {
-        let mut v = pooled(&a.rtt.hour_net, 0..PEAK_HOURS.start);
-        v.extend(pooled(&a.rtt.hour_net, PEAK_HOURS.end..24));
-        r.offpeak_net_rtt_p95 = pct(&mut v, 0.95);
+        let hours = a.rtt.hour_net.iter_mut().enumerate().filter(|(h, _)| !PEAK_HOURS.contains(h));
+        r.offpeak_net_rtt_p95 = quantile(hours.map(|(_, l)| l), 0.95);
     }
     if a.link.role == Some(IfaceRole::Wifi) {
         r.wifi_airtime_congestion_stalls = airtime_congestion_stalls(a, p.tick_s);
@@ -196,8 +187,8 @@ fn band_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64)
             availability_pct: 100.0 * (1.0 - bbad as f64 / bt as f64),
             episodes: bep,
             micro_drops: bmicro,
-            gw_rtt_med: pct(&mut ba.gw, 0.5),
-            net_rtt_med: pct(&mut ba.net, 0.5),
+            gw_rtt_med: quantile([&mut ba.gw], 0.5),
+            net_rtt_med: quantile([&mut ba.net], 0.5),
             signal_med: sig_med,
             channels: ba.channels.iter().copied().collect(),
         });
@@ -218,10 +209,10 @@ fn hour_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64,
             hour: hu,
             ticks: ht,
             loss_pct: 100.0 * hloss as f64 / ht as f64,
-            gw_rtt_med: pct(&mut a.rtt.hour_gw[h], 0.5),
-            gw_rtt_p95: pct(&mut a.rtt.hour_gw[h], 0.95),
-            net_rtt_med: pct(&mut a.rtt.hour_net[h], 0.5),
-            net_rtt_p95: pct(&mut a.rtt.hour_net[h], 0.95),
+            gw_rtt_med: quantile([&mut a.rtt.hour_gw[h]], 0.5),
+            gw_rtt_p95: quantile([&mut a.rtt.hour_gw[h]], 0.95),
+            net_rtt_med: quantile([&mut a.rtt.hour_net[h]], 0.5),
+            net_rtt_p95: quantile([&mut a.rtt.hour_net[h]], 0.95),
             episodes: eps.iter().filter(|e| e.duration_s > micro && local_hour(e.start, tz) == hu).count() as u32,
             micro_drops: eps.iter().filter(|e| e.duration_s <= micro && local_hour(e.start, tz) == hu).count() as u32,
         });
@@ -334,11 +325,11 @@ mod tests {
     fn rtt_medians_and_percentile_floor() {
         let mut ifs = one_iface(20, 0);
         let a = ifs.get_mut("eth0").expect("iface");
-        a.rtt.hour_gw[3] = vec![1.0, 3.0];
-        a.rtt.hour_gw[20] = vec![2.0];
-        a.rtt.hour_net[20] = (0..9).map(|i| i as f32).collect();
-        a.rtt.hour_net[3] = (0..5).map(|i| i as f32).collect();
-        a.rtt.hour_net[4] = (5..10).map(|i| i as f32).collect();
+        a.rtt.hour_gw[3] = RttCounts::of([1.0, 3.0]);
+        a.rtt.hour_gw[20] = RttCounts::of([2.0]);
+        a.rtt.hour_net[20] = RttCounts::of((0..9).map(f64::from));
+        a.rtt.hour_net[3] = RttCounts::of((0..5).map(f64::from));
+        a.rtt.hour_net[4] = RttCounts::of((5..10).map(f64::from));
         let r = &build(&mut ifs, &[], &params()).ifaces[0];
         assert_eq!(r.gw_rtt_med, Some(2.0));
         assert_eq!(r.peak_net_rtt_p95, None, "nine samples are no percentile");

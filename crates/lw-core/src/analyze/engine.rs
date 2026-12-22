@@ -16,12 +16,15 @@ pub struct Analyzer {
 }
 
 pub(super) fn pct(v: &mut [f32], p: f64) -> Option<f64> {
-    if v.is_empty() {
-        return None;
-    }
     v.sort_by(|a, b| a.total_cmp(b));
-    let idx = ((v.len() - 1) as f64 * p).round() as usize;
-    Some(v[idx.min(v.len() - 1)] as f64)
+    rank(v.len(), p).map(|i| f64::from(v[i]))
+}
+
+/// The index of the part `p` (0 to 1) in a sorted list of `n` values: the nearest one, the upper of
+/// two. The one rule for [`pct`] and [`super::rtt_counts::quantile`]. `None` for an empty list.
+pub(super) fn rank(n: usize, p: f64) -> Option<usize> {
+    let last = n.checked_sub(1)?;
+    Some(((last as f64 * p).round() as usize).min(last))
 }
 
 pub(super) fn minute(t: DateTime<Utc>) -> DateTime<Utc> {
@@ -67,7 +70,7 @@ impl Analyzer {
     /// call again. The result is the same as [`Analyzer::finish`] on an analyzer that was fed
     /// the same envelopes in one go.
     ///
-    /// Takes `&mut self` only to sort lists in place (time order, sample order for percentiles),
+    /// Takes `&mut self` only to sort lists in place (time order) and to settle the RTT counts,
     /// which adds no copy of the large lists. Sorting does not change any result, and a list that
     /// is already sorted stays sorted. The open episode of each interface is closed on a copy.
     pub fn report(&mut self, router: &[RouterLine]) -> Report {

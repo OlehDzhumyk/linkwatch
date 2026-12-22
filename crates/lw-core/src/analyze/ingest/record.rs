@@ -140,10 +140,10 @@ pub(super) fn record_stall(a: &mut IfAcc, ts: DateTime<Utc>, s: &Sample, own_or_
 /// RTTs of a tick during our own speed test (latency under load).
 pub(super) fn record_loaded_rtt(a: &mut IfAcc, s: &Sample) {
     if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-        a.rtt.loaded_gw.push(r as f32);
+        a.rtt.loaded_gw.push(r);
     }
     if let Some(r) = s.net.rtt_ms {
-        a.rtt.loaded_net.push(r as f32);
+        a.rtt.loaded_net.push(r);
     }
 }
 
@@ -157,10 +157,10 @@ pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, host
     }
     if !s.speedtest_active && !host_late {
         if let Some(r) = s.gw.as_ref().and_then(|g| g.rtt_ms) {
-            ba.gw.push(r as f32);
+            ba.gw.push(r);
         }
         if let Some(r) = s.net.rtt_ms {
-            ba.net.push(r as f32);
+            ba.net.push(r);
         }
     }
     if let Some(ch) = crate::model::freq_to_channel(freq) {
@@ -170,17 +170,17 @@ pub(super) fn record_band(a: &mut IfAcc, band: &str, s: &Sample, bad: bool, host
 
 /// Records the idle RTTs of one tick (the caller skips ticks of our own speed test and ticks on
 /// which the host was late).
-/// Each value is kept once, in the per-hour list; the overall, evening and off-peak percentiles
-/// pool those lists when the report is built (`stages::iface_report`). The minute buckets keep
-/// raw values only for the newest minute (`minutes::MinuteRtts`).
+/// Each value is counted once, in the list of its hour (`rtt_counts::RttCounts`); the overall,
+/// evening and off-peak percentiles read those lists together (`stages::iface_report`). The minute
+/// buckets keep raw values only for the newest minute (`minutes::MinuteRtts`).
 pub(super) fn record_rtt(a: &mut IfAcc, ts: DateTime<Utc>, hour: usize, s: &Sample) {
     let gw = s.gw.as_ref().and_then(|g| g.rtt_ms);
     let net = s.net.rtt_ms;
     if let Some(r) = gw {
-        a.rtt.hour_gw[hour].push(r as f32);
+        a.rtt.hour_gw[hour].push(r);
     }
     if let Some(r) = net {
-        a.rtt.hour_net[hour].push(r as f32);
+        a.rtt.hour_net[hour].push(r);
     }
     a.rtt.minutes.push(minute(ts), gw, net);
 }
