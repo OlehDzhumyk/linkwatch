@@ -29,7 +29,7 @@ use tokio::time::{Instant, timeout_at};
 
 /// The largest difference between the length of the echo on the wall clock and on the monotonic
 /// clock that is not a step. NTP turns the wall clock by at most 0.5 ms per second without a step,
-/// and an echo waits 1 s at most.
+/// and an echo waits 2 s at most in each preset (`probe_timeout_ms`).
 const CLOCK_STEP: Duration = Duration::from_millis(1);
 
 /// The end of a probe that starts now and waits up to `timeout`.
