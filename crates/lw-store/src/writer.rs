@@ -164,7 +164,8 @@ impl Writer {
         self.compressions.retain(|h| !h.is_finished());
     }
 
-    /// Final flush and fsync; writes summary.json when given.
+    /// Final flush and fsync; writes summary.json when given, with the count of lost records: only
+    /// here are all of them known (the last flush and the disk window add to it).
     pub(crate) fn finish(&mut self, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
         self.report_at_close(stamp(self.hooks.clock.as_ref()));
         self.flush_all();
@@ -180,7 +181,10 @@ impl Writer {
         for (_, f) in self.files.drain() {
             drop(f.w.into_parts());
         }
-        if let Some(s) = summary {
+        if let Some(mut s) = summary {
+            if let Some(fields) = s.as_object_mut() {
+                fields.insert("dropped_records".into(), lost.into());
+            }
             let bytes = serde_json::to_vec_pretty(&s)?;
             let path = self.dir.join(SUMMARY_FILE);
             write_atomic(&path, &bytes)

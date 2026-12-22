@@ -125,7 +125,6 @@ impl Summary {
             "verdict_seconds": verdict_seconds,
             "transitions": self.transitions,
             "speed": snap.speed.iter().map(|(t, r)| serde_json::json!({"ts": t, "result": r})).collect::<Vec<_>>(),
-            "dropped_records": snap.dropped_records,
             "isp_hop": snap.isp_hop,
         })
     }

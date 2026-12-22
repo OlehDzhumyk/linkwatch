@@ -181,7 +181,7 @@ async fn seq_continues_across_reopen() {
     let dir = d.path().join("s1");
     assert_eq!(all_seqs(&dir), (0..11).collect::<Vec<_>>());
     assert!(dir.join(META_FILE).exists());
-    assert_eq!(read::summary(&dir), Some(serde_json::json!({})));
+    assert_eq!(read::summary(&dir), Some(serde_json::json!({"dropped_records": 0})));
     let s = read::sessions(d.path());
     assert_eq!(s.len(), 1);
     assert_eq!(s[0].1.session, "s1");

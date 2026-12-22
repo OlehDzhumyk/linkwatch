@@ -105,6 +105,19 @@ fn a_run_that_stops_on_a_full_disk_reports_the_window_at_close() {
     assert_eq!(missing, 2);
 }
 
+/// The summary of the session (the session list) has the last count of lost records, with the ones
+/// that the disk window skipped and that only the close adds.
+#[test]
+fn the_summary_has_the_count_of_the_lost_records_after_the_close() {
+    for (free, lost) in [(NORMAL, 3), (events_only(), 4), (stopped(), 5)] {
+        let mut s = SyncWriter::new(at(9, 0, 0));
+        step(&mut s, free, at(10, 0, 0), "a sample and a note");
+        s.queue_dropped.store(3, Ordering::Relaxed);
+        s.w.finish(Some(serde_json::json!({"ticks": 7}))).unwrap();
+        assert_eq!(read::summary(&s.dir()), Some(serde_json::json!({"ticks": 7, "dropped_records": lost})), "free {free}");
+    }
+}
+
 /// Midnight in the window: the start of the window goes to the file of the new day.
 #[test]
 fn a_disk_window_over_midnight_keeps_its_start_time() {

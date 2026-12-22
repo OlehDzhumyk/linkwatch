@@ -175,7 +175,7 @@ pub struct OpenInfo { pub gap_s: Option<f64>, pub prev_boot_id: Option<String>, 
 impl StoreHandle {
     /// Never blocks: try_send; on full queue count drops and emit Event::DroppedRecords later.
     pub fn send(&self, rec: Record);
-    /// Flush, fsync, write summary.json, close. Called on shutdown.
+    /// Flush, fsync, write summary.json (the store sets its `dropped_records`), close. Called on shutdown.
     pub async fn close(self, summary: serde_json::Value) -> anyhow::Result<()>;
 }
 // File layout per session dir:
