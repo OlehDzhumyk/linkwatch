@@ -213,6 +213,8 @@ Docker run, and that shared image has no such target.
   a merge. The check on Linux stays for the rest of the workspace.
 - The job `native` restores the cargo registry cache of the job `test` and saves none. The archive holds paths
   relative to the workspace, so the job sets `CARGO_HOME` to `../../../.cargo` of the workspace.
+- The job `native` took 109 s on Windows (2026-12-22). GitHub can have no free macOS runner: then it cancels the job
+  after 15 minutes with "not acquired by Runner", and the run is red with no fault in the code. Start the job again.
 - No cache for `target`: the check takes about 30 s per target on the fast CI host (task 0611).
 - Test code is type-checked (`--all-targets`), not run.
   On Windows, tests of `lw-store` and `lw-session` use Unix modes and symlinks
