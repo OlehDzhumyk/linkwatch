@@ -99,8 +99,11 @@ pub struct CveFinding {
     pub id: String,
     pub applies: Applicability,
     pub reason: ReasonCode,
-    /// The first version after the range that decided. `None` when the data names only the last affected one.
+    /// The end of the range that decided, when that version is not affected any more.
     pub fixed_in: Option<String>,
+    /// The end of the range that decided, when the data names only the last affected version. It is
+    /// no fix: say "NVD lists versions up to ...".
+    pub last_listed: Option<String>,
     pub cvss: Option<f32>,
     pub cvss_source: Option<CvssSource>,
     pub kev: Option<KevInfo>,

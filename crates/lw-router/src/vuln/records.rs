@@ -7,7 +7,6 @@
 
 use super::products::ProductId;
 use super::types::{KevInfo, SourceStatus};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -22,19 +21,6 @@ pub struct RecordSet {
     /// The CISA list by CVE id. `None`: it did not arrive.
     pub kev: Option<BTreeMap<String, KevInfo>>,
     pub sources: Vec<SourceStatus>,
-}
-
-impl RecordSet {
-    /// The age of the data is the age of its oldest record source. `None`: a source has no date.
-    pub fn as_of(&self) -> Option<DateTime<Utc>> {
-        let dates = self.record_sources().map(|s| s.as_of).collect::<Option<Vec<_>>>()?;
-        dates.into_iter().min()
-    }
-
-    /// The sources of `records`: all but the CISA list.
-    pub(super) fn record_sources(&self) -> impl Iterator<Item = &SourceStatus> {
-        self.sources.iter().filter(|s| s.source != super::types::Source::Kev)
-    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

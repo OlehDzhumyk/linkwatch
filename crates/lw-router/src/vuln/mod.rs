@@ -4,7 +4,15 @@
 //! Unknown is the default. A version that the code cannot compare, or a record that it does not
 //! read completely, never gives "not affected".
 
+mod applies;
+mod fix;
+mod limits;
 pub mod products;
 pub mod records;
+#[cfg(test)]
+mod test_util;
 pub mod types;
+pub mod verdict;
 pub mod version;
+
+pub use verdict::{assess, no_product};

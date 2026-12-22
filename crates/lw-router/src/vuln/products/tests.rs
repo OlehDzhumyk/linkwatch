@@ -76,7 +76,11 @@ fn a_login_or_a_pick_proves_the_product_and_a_text_does_not() {
             Ok(ProductId::Openwrt),
         ),
         ("MikroTik login", ProductEvidence { mikrotik_login: true, ..none }, Ok(ProductId::Routeros)),
-        ("both logins", ProductEvidence { mikrotik_login: true, openwrt_login: true, ..none }, Err(ProductAmbiguous)),
+        (
+            "both logins",
+            ProductEvidence { mikrotik_login: true, openwrt_login: true, model: Some("Example R7000"), ..none },
+            Err(ProductAmbiguous),
+        ),
         (
             "both logins and a pick",
             ProductEvidence { mikrotik_login: true, openwrt_login: true, picked: Some("openwrt"), ..none },
