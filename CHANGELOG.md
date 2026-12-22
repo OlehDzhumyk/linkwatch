@@ -18,6 +18,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Fixed
 
+- **A corrupt Wi-Fi bitrate in a kernel message costs only the bitrate (task 0532):** the signal and the counters of the station stay.
 - **A scan trigger that the kernel refused leaves no mark in the scan listener (task 0593):** a scan of another program within 2 s of a refused trigger was called ours. The same holds when another scan ran already (EBUSY): its results are used as before, and it stays a scan of another program.
 - **A scan of another program within 2 s of our own scan is external (task 0539):** one trigger of ours now makes one scan start ours, not every start in the 2 s.
 - **Two Wi-Fi scans that end in one second both count (task 0539):** the listener kept only the last ended scan of an interface, so a scan of another program in the same second as ours was not marked (`scan_external`).

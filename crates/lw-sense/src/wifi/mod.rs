@@ -217,12 +217,13 @@ fn mac_string(b: &[u8]) -> Option<String> {
     Some(format!("{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", b[0], b[1], b[2], b[3], b[4], b[5]))
 }
 
-/// Bitrate in Mbit/s from a nested `nl80211_rate_info`.
-fn bitrate_mbps(a: &Attr<'_>) -> Result<Option<f64>> {
-    let r = a.nested()?;
+/// Bitrate in Mbit/s from a nested `nl80211_rate_info`. `None` for a bad nest too: it must not
+/// cost the signal and the counters of the station.
+fn bitrate_mbps(a: Attr<'_>) -> Option<f64> {
+    let r = a.nested().ok()?;
     let v =
         find(&r, RATE_INFO_BITRATE32).and_then(|x| x.u32()).or_else(|| find(&r, RATE_INFO_BITRATE).and_then(|x| x.u16()).map(u32::from));
-    Ok(v.filter(|&v| v > 0).map(|v| f64::from(v) / 10.0))
+    v.filter(|&v| v > 0).map(|v| f64::from(v) / 10.0)
 }
 
 fn parse_station(attrs_buf: &[u8], st: &mut WifiStation) -> Result<()> {
@@ -236,8 +237,8 @@ fn parse_station(attrs_buf: &[u8], st: &mut WifiStation) -> Result<()> {
     let u32_of = |k| find(&info, k).and_then(|a| a.u32());
     st.signal_dbm = find(&info, STA_INFO_SIGNAL).and_then(|a| a.i8()).map(i32::from);
     st.signal_avg_dbm = find(&info, STA_INFO_SIGNAL_AVG).and_then(|a| a.i8()).map(i32::from);
-    st.tx_bitrate_mbps = find(&info, STA_INFO_TX_BITRATE).map(|a| bitrate_mbps(&a)).transpose()?.flatten();
-    st.rx_bitrate_mbps = find(&info, STA_INFO_RX_BITRATE).map(|a| bitrate_mbps(&a)).transpose()?.flatten();
+    st.tx_bitrate_mbps = find(&info, STA_INFO_TX_BITRATE).and_then(bitrate_mbps);
+    st.rx_bitrate_mbps = find(&info, STA_INFO_RX_BITRATE).and_then(bitrate_mbps);
     st.tx_retries = u32_of(STA_INFO_TX_RETRIES);
     st.tx_failed = u32_of(STA_INFO_TX_FAILED);
     st.beacon_loss = u32_of(STA_INFO_BEACON_LOSS);

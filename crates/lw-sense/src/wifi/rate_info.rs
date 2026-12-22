@@ -44,8 +44,11 @@ pub(super) fn apply_details(info: &[Attr<'_>], st: &mut WifiStation) {
     st.fcs_errors = u32_of(STA_INFO_FCS_ERROR_COUNT);
 }
 
-/// One u8 dBm per chain, in chain order. `None` for an empty list or a bad entry: dropping one
-/// entry would shift the chain numbers.
+/// One u8 dBm per chain, by position: the chains that the driver reports, in the order of their
+/// index. The position is not the chain index when the driver skips a chain (chains 0 and 2 are the
+/// values 0 and 1). The index is not kept, because the stored list has no place for a gap, and the
+/// imbalance check compares the values with each other only. `None` for an empty list or a bad
+/// entry: a list without the bad chain would look like a radio with fewer chains.
 fn chain_signals(a: &Attr<'_>) -> Option<Vec<i32>> {
     let chains: Vec<i32> = a.nested().ok()?.iter().take(limits::MAX_CHAINS).map(|c| c.i8().map(i32::from)).collect::<Option<_>>()?;
     (!chains.is_empty()).then_some(chains)

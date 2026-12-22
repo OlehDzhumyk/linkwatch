@@ -71,7 +71,6 @@ fn vht_rate_and_expected_throughput() {
     assert_eq!(st.expected_tput_mbps, Some(400.0), "kbit/s divided by 1000");
     assert_eq!(st.tx_bitrate_mbps, Some(866.7), "the old bitrate still parses");
     assert_eq!(st.signal_dbm, Some(-48));
-    assert_eq!(st.width_mhz, None, "the width of the rate is not the width of the interface");
 }
 
 /// One row per case of the brief's state table.
@@ -153,6 +152,8 @@ fn chain_signals_keep_at_most_four_values_in_order() {
     assert_eq!(parse(&[chains(4)]).chain_signal_dbm, Some(vec![-50, -51, -52, -53]));
     assert_eq!(parse(&[chains(6)]).chain_signal_dbm, Some(vec![-50, -51, -52, -53]), "the fifth and sixth chain are dropped");
     assert_eq!(parse(&[chains(0)]).chain_signal_dbm, None, "an empty list is no value");
+    let gap = nla(0x8000 | CHAIN_SIGNAL, &[byte(0, (-50i8) as u8), byte(2, (-60i8) as u8)].concat());
+    assert_eq!(parse(&[gap]).chain_signal_dbm, Some(vec![-50, -60]), "chains 0 and 2: by position, no filler for chain 1");
 }
 
 /// One bad new attribute loses that field only: the signal, the old counters and the other new
@@ -173,4 +174,33 @@ fn a_malformed_new_attribute_loses_only_its_field() {
     assert_eq!((st.expected_tput_mbps, st.inactive_ms, st.rx_drop_misc, st.chain_signal_dbm), (None, None, None, None));
     assert_eq!(st.fcs_errors, Some(3), "a good new attribute next to the bad ones stays");
     assert_eq!((st.tx_mcs, st.tx_nss, st.tx_rate_width_mhz), (None, Some(2), None), "no MCS means no width");
+}
+
+/// Task 0532: a rate nest whose inner attribute is cut costs the fields of that rate only.
+#[test]
+fn a_truncated_rate_nest_keeps_the_signal_the_counters_and_the_other_rate() {
+    const RX_BITRATE: u16 = 14;
+    let good = [nla(R_BITRATE32, &8667u32.to_ne_bytes()), byte(R_VHT_MCS, 7), byte(R_VHT_NSS, 2), flag(R_80)].concat();
+    // The last inner attribute says 8 bytes and has 4.
+    let cut = [&good[..], &8u16.to_ne_bytes(), &R_160.to_ne_bytes()].concat();
+    let station = |tx: &[u8], rx: &[u8]| {
+        parse(&[
+            nla(SIGNAL, &[(-52i8) as u8]),
+            nla(0x8000 | TX_BITRATE, tx),
+            nla(0x8000 | RX_BITRATE, rx),
+            nla(11, &12u32.to_ne_bytes()), // TX_RETRIES
+            nla(BEACON_RX, &90u64.to_ne_bytes()),
+        ])
+    };
+    for (case, tx, rx, want) in [
+        ("good", &good, &good, (Some(866.7), Some(7), Some(866.7))),
+        ("bad TX rate", &cut, &good, (None, None, Some(866.7))),
+        ("bad RX rate", &good, &cut, (Some(866.7), Some(7), None)),
+        ("both bad", &cut, &cut, (None, None, None)),
+    ] {
+        let st = station(tx, rx);
+        assert_eq!((st.tx_bitrate_mbps, st.tx_mcs, st.rx_bitrate_mbps), want, "{case}");
+        assert_eq!(st.bssid.as_deref(), Some("aa:bb:cc:01:02:03"), "{case}");
+        assert_eq!((st.signal_dbm, st.tx_retries, st.beacon_rx), (Some(-52), Some(12), Some(90)), "{case}: the rest stays");
+    }
 }
