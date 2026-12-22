@@ -56,7 +56,7 @@ async fn finish_bundles(data_dir: std::path::PathBuf, limit: Duration) {
     if left > 0 {
         warn!(
             bundles = left,
-            "the service stops before these evidence bundles are written; the next start writes them when it continues the session within 1 h"
+            "the service stops before these evidence bundles are written; the next start writes those of the last session when it continues that session within 1 h; those of an earlier session stay pending and are lost"
         );
     }
 }

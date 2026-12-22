@@ -294,7 +294,7 @@ impl Driver {
             }
             for (key, t) in moved {
                 if let Err(e) = build(&dir, &key, &t, now, disk_mode, None) {
-                    tracing::warn!(error = %e, "evidence: a bundle was not written at the end of the session; the next open of the session tries again");
+                    tracing::warn!(error = %e, "evidence: a bundle was not written at the end of the session; its entry stays pending, and only an open of the same session within 1 h tries again");
                 }
             }
         });
@@ -305,7 +305,7 @@ impl Driver {
         self.running = Some(rx);
         self.rt.spawn_blocking(move || {
             if let Err(e) = job() {
-                tracing::warn!(error = %e, "evidence: bundle work failed; a pending entry runs again at the next open");
+                tracing::warn!(error = %e, "evidence: bundle work failed; a pending entry runs again only at an open of the same session within 1 h");
             }
             let _ = tx.send(());
         });

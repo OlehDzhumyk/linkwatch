@@ -28,7 +28,7 @@ async fn a_switch_does_not_wait_for_a_bundle_and_the_stop_does() {
     let (stop, stop_rx) = mpsc::channel(1);
     let run = tokio::spawn(run_with(lo_config(d.path()), RunOpts::default(), live.clone(), (ctl.clone(), ctl_rx), stop_rx, None));
     let first = d.path().join(session_after(&live, None).await);
-    mark(60).await;
+    mark(30).await; // its window is open for 30 s more, so only the close makes the bundle
     let slow = hold_for_test(&first);
     let desk = SessionRequest { point: Some("Desk".into()), ..Default::default() };
     let second = tokio::time::timeout(PATIENCE, ctl.start_session(desk)).await.expect("the switch waits for the bundle").unwrap();
@@ -59,7 +59,11 @@ async fn a_stop_before_the_bundles_are_written_says_how_many_are_left() {
     let (lines, _g) = crate::log::capture::capture();
     finish_bundles(d.path().to_path_buf(), Duration::ZERO).await;
     let journal = lines.visible();
-    assert_eq!(journal.iter().filter(|l| l.contains("bundles=2") && l.contains("the next start writes them")).count(), 1, "{journal:?}");
+    assert_eq!(
+        journal.iter().filter(|l| l.contains("bundles=2") && l.contains("those of an earlier session stay pending")).count(),
+        1,
+        "{journal:?}"
+    );
     assert_eq!(marks_of(&session), [EvidenceStatus::Pending; 2]);
     drop(slow);
     finish_bundles(d.path().to_path_buf(), PATIENCE).await;

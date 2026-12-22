@@ -65,7 +65,7 @@ impl Earlier {
 
 /// The service stops: waits at most `limit` for the bundle jobs of the closed sessions of
 /// `data_dir`. Gives the number of bundles that are not written yet. Their entries are `pending` in
-/// the index, so the next open of the session writes them. Blocking.
+/// the index, and only an open of the same session writes them. Blocking.
 pub fn finish_bundles(data_dir: &Path, limit: Duration) -> usize {
     let of_dir = |j: &Jobs| -> Vec<PathBuf> {
         let mut dirs: Vec<PathBuf> = j.running.iter().map(|(_, d)| d.clone()).filter(|d| d.parent() == Some(data_dir)).collect();

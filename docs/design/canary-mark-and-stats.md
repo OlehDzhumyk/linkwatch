@@ -142,14 +142,15 @@ index entry with a key of its own. Then one job writes the bundles in the backgr
 
 | Case | Who waits for the job | The bundles |
 |---|---|---|
-| Split or switch | nobody: the next session opens at once and measures | written in the background |
-| The service stops | the service, until 10 s after the request to stop | written; those that are left stay `pending`, one warning has their number, and the next start writes them |
+| Split or switch | nobody: the next session opens at once and measures | written in the background; when the process ends first, they are lost and their entries stay `pending` |
+| The service stops | the service, until 10 s after the request to stop | written; those that are left stay `pending`, and one warning has their number. The next start writes those of the last session when it continues it; those of a session that a split or a switch closed are lost |
 | The same session opens again while the job runs | the recovery of the new open, on its own thread; no probe waits | each is written one time |
-| Crash or power loss after the end of the session | - | `pending`: the next open of the session writes them |
+| Crash or power loss after the end of the session | - | `pending`: the next start writes them when it continues this session; after a split or a switch they are lost |
 | Crash or power loss while the window is open | - | lost, with no entry; the mark stays |
 
 Limits: only an open of the same session writes its `pending` entries, and only within 1 h after the
-window (`PENDING_MAX`). Such a bundle has no `live` part.
+window (`PENDING_MAX`). A start continues only the newest session, so no open comes for a session that
+a split or a switch closed (task 0610). Such a bundle has no `live` part.
 
 ## 2. The statistics view (0429)
 
