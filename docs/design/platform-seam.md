@@ -33,11 +33,9 @@ A compiled binary is not an observer. The macOS and Windows sources are tasks 04
 | Binary `linkwatch` | pass | 13 errors in 2 files (section 3.5) |
 
 The table is from before task 0495. Since then `lw-tls` uses `ring` (ADR 0019), and `ring` compiles C also in
-`cargo check`. On a Mac without a Windows SDK, `cargo check -p lw-tls` passes for `aarch64-apple-darwin` and fails
-for `x86_64-pc-windows-msvc` (`fatal error: 'assert.h' file not found`). So a cross check without the SDK of the
-target must leave out `lw-tls` and the features `cve` and `alerts`. The check of these needs a native runner or an
-SDK. All other code has no `cc` and no `ring` in its tree and passes for Windows on a Mac (command: section 6). No
-check for either target was run on Linux.
+`cargo check`. Without the SDK of the target, `cargo check -p lw-tls` fails: on the Linux CI image for both targets,
+on a Mac for `x86_64-pc-windows-msvc`. So the check in CI leaves out `lw-tls` and the features `cve` and `alerts`
+(section 6). All other code has no `ring` in its tree.
 
 ## 3. Where the Linux-only calls are
 
@@ -207,19 +205,9 @@ was a crate list and a second run with `--all-features`. The script fails when t
 use `CI_TRAILERS_ON_HOST` in place of `CI_PORTABLE_REQUIRED`: `scripts/ci.sh --docker` also gives it to the local
 Docker run, and that shared image has no such target.
 
-- `lw-tls`, `cve` and `alerts` (task 0495): the crate list with `lw-tls` and the run with `--all-features` above fail
-  without an SDK of the target, because `ring` compiles C. Leave out `lw-tls` and name the features. This passes on a
-  Mac for the whole workspace, test code included (2026-12-22):
-
-  ```sh
-  RUSTFLAGS="-D warnings" cargo check --locked --workspace --exclude lw-tls --all-targets --no-default-features \
-    --features linkwatch/router-audit,lw-core/clap,lw-core/test-util,lw-store/test-util,lw-web/ts \
-    --target x86_64-pc-windows-msvc
-  ```
-
-  The code behind `cve` and `alerts` needs its own job on a native runner (macOS, Windows), or an SDK.
-- Stage A (0585): the 13 crates, `lw-clock` included. Stage B (0591): no `-p`, thus the whole workspace.
-- No cache for `target`: both jobs only check. Measure the time in 0585; the limit is 5 minutes per target.
+- Not covered: `lw-tls` and the code behind `cve` (`lw-router`, `lw-web`) and `alerts` (`lw-notify`, `lw-run`).
+  They need `ring`, thus the SDK of the target. Task 0612 checks them on macOS and Windows runners.
+- No cache for `target`: the check takes about 30 s per target on the fast CI host (task 0611).
 - Test code is type-checked (`--all-targets`), not run.
   On Windows, tests of `lw-store` and `lw-session` use Unix modes and symlinks
   (`crates/lw-store/src/addr_salt_tests.rs:4`, `crates/lw-store/src/evidence/write_tests.rs:224`,

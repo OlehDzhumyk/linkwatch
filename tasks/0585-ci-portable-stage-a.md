@@ -23,24 +23,6 @@ Without a check in CI, the next Linux-only call goes into a portable crate and n
 
 Review note (0404 r2): the `portable` job needs the same `Toolchain` step as `test` and `static`.
 
-Note (task 0495, ADR 0019): `lw-tls` uses `ring`, and `ring` compiles C also in `cargo check`. A cross check without
-the SDK of the target must leave out `lw-tls` and the features that need it (`cve`, `alerts`). To check the TLS
-features, use a native runner or an SDK. So "13 crates" and
-"all features" in the first box cannot pass for Windows on a Linux host without an SDK.
-
-This command checks the most of the workspace without `lw-tls`:
-
-```sh
-RUSTFLAGS="-D warnings" cargo check --locked --workspace --exclude lw-tls --all-targets --no-default-features \
-  --features linkwatch/router-audit,lw-core/clap,lw-core/test-util,lw-store/test-util,lw-web/ts \
-  --target x86_64-pc-windows-msvc
-```
-
-Result, 2026-12-22, on a Mac without a Windows SDK, Rust 1.100.1: exit 0, no warning. It covers 17 of the 18 library
-crates and the binary, with test code. It does not cover `lw-tls` and the code behind `cve` (`lw-router`, `lw-web`)
-and `alerts` (`lw-notify`, `lw-run`). The same workspace with default features: exit 101, `ring`,
-`fatal error: 'assert.h' file not found`. Not run on Linux.
-
 ## How to check
 
 Full CI on the CI host.
