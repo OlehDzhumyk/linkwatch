@@ -52,8 +52,7 @@ fn wired_half_duplex_and_crc() {
     let _ = fs::remove_dir_all(r);
 }
 
-/// The text of the wired lines is the same since the readers moved to `lw_sense::run_counters`
-/// (task 0422): a counter file that is not there shows 0 here, and the speed line is left out.
+/// The text of the wired lines (task 0422). Without a carrier there is no speed line.
 #[test]
 fn the_wired_lines_keep_their_text() {
     let r = tree();
@@ -70,8 +69,48 @@ fn the_wired_lines_keep_their_text() {
     fs::remove_file(r.join("sys/class/net/enp1s0/carrier_changes")).unwrap();
     let items = checks(&r, &eth, &Ctx::default());
     assert!(items.iter().all(|i| i.name != "cable enp1s0"), "no carrier: no speed line");
-    assert_eq!(find(&items, "nic errors enp1s0").detail, "rx_crc_errors=12 rx_frame_errors=3 carrier_changes=0 (since boot)");
+    let counts = "rx_crc_errors=12 rx_frame_errors=3 carrier_changes=not read (since boot)";
+    assert_eq!(find(&items, "nic errors enp1s0").detail, counts, "the counts stay without a carrier");
     let _ = fs::remove_dir_all(r);
+}
+
+/// Task 0633: a counter that is absent or not a number reads "not read", never 0 or `ok`, and a
+/// count of 0 does not say that the cable is good.
+#[test]
+fn an_absent_error_count_is_not_zero() {
+    const ZERO: &str = "; 0 does not prove that the cable is good: some network cards do not count these errors";
+    // rx_crc_errors, rx_frame_errors, carrier_changes (None: no file); level, detail before " (since boot)", note.
+    type Row = ([Option<&'static str>; 3], Level, &'static str, &'static str);
+    let rows: [Row; 8] = [
+        ([None, None, None], Level::Info, "rx_crc_errors=not read rx_frame_errors=not read carrier_changes=not read", ""),
+        ([None, Some("0"), Some("4")], Level::Info, "rx_crc_errors=not read rx_frame_errors=0 carrier_changes=4", ZERO),
+        ([None, Some("3"), Some("4")], Level::Warn, "rx_crc_errors=not read rx_frame_errors=3 carrier_changes=4", ""),
+        ([Some(""), None, Some("4")], Level::Info, "rx_crc_errors=not read rx_frame_errors=not read carrier_changes=4", ""),
+        ([Some("n/a\n"), None, Some("4")], Level::Info, "rx_crc_errors=not read rx_frame_errors=not read carrier_changes=4", ""),
+        ([Some("0\n"), Some("0\n"), Some("0")], Level::Ok, "rx_crc_errors=0 rx_frame_errors=0 carrier_changes=0", ZERO),
+        ([Some("0"), None, Some("4")], Level::Ok, "rx_crc_errors=0 rx_frame_errors=not read carrier_changes=4", ZERO),
+        ([Some("1"), None, None], Level::Warn, "rx_crc_errors=1 rx_frame_errors=not read carrier_changes=not read", ""),
+    ];
+    for (files, level, counts, note) in rows {
+        let r = tree();
+        w(&r, "sys/class/net/enp1s0/speed", "1000");
+        w(&r, "sys/class/net/enp1s0/duplex", "full");
+        for (name, value) in ["statistics/rx_crc_errors", "statistics/rx_frame_errors", "carrier_changes"].iter().zip(files) {
+            if let Some(v) = value {
+                w(&r, &format!("sys/class/net/enp1s0/{name}"), v);
+            }
+        }
+        let items = checks(&r, &[("enp1s0".into(), IfaceRole::Ethernet)], &Ctx::default());
+        let line = find(&items, "nic errors enp1s0");
+        assert_eq!((line.level, line.detail.as_str()), (level, format!("{counts} (since boot){note}").as_str()), "{files:?}");
+        assert_eq!(line.fix.is_some(), level == Level::Warn, "{files:?}");
+        let uk = line.localized(crate::Lang::Uk).detail;
+        assert_eq!(uk.matches("не прочитано").count(), counts.matches("not read").count(), "{uk}");
+        // A Wi-Fi interface has no such line.
+        let items = checks(&r, &[("enp1s0".into(), IfaceRole::Wifi)], &Ctx::default());
+        assert!(items.iter().all(|i| i.name != "nic errors enp1s0"));
+        let _ = fs::remove_dir_all(r);
+    }
 }
 
 #[test]

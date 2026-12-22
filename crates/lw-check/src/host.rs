@@ -6,6 +6,7 @@
 //! so tests can run against a fake tree. The words are in `text/host.rs`.
 
 use super::{Level, Line, item};
+use crate::text::Phrase;
 use crate::text::host as t;
 use crate::text::report::VALUE;
 use lw_model::IfaceRole;
@@ -80,8 +81,7 @@ fn rp_filter(root: &Path, iface: &str) -> Line {
 fn wired_phy(base: &Path, iface: &str) -> Vec<Line> {
     let mut out = Vec::new();
     let link = LinkRead::read(base);
-    let (speed, duplex) = (link.speed_mbps, link.duplex);
-    if let (Some(speed), Some(duplex)) = (speed, duplex.as_deref()) {
+    if let (Some(speed), Some(duplex)) = (link.speed_mbps, link.duplex.as_deref()) {
         let half = duplex != "full";
         let slow = speed < 1000;
         let (level, fix) = if half {
@@ -99,17 +99,32 @@ fn wired_phy(base: &Path, iface: &str) -> Vec<Line> {
         };
         out.push(item(level, t::CABLE_NAME.arg("iface", iface), detail, fix.map(|f| f.p())));
     }
-    let crc = link.rx_crc_errors.unwrap_or(0);
-    let frame = link.rx_frame_errors.unwrap_or(0);
-    let changes = link.carrier_changes.unwrap_or(0);
-    let bad = crc + frame > 0;
-    out.push(item(
-        if bad { Level::Warn } else { Level::Ok },
-        t::NIC_ERRORS_NAME.arg("iface", iface),
-        t::NIC_ERRORS_DETAIL.arg("crc", crc).arg("frame", frame).arg("changes", changes),
-        bad.then(|| t::NIC_ERRORS_FIX.p()),
-    ));
+    out.push(nic_errors(&link, iface));
     out
+}
+
+/// The error counts since boot. Only a count above 0 is evidence: a count that is not there is
+/// unknown, and 0 does not prove a good cable, because some drivers never fill the field (task 0633).
+fn nic_errors(link: &LinkRead, iface: &str) -> Line {
+    let (crc, frame) = (link.rx_crc_errors, link.rx_frame_errors);
+    let bad = [crc, frame].iter().flatten().any(|n| *n > 0);
+    let level = match crc {
+        _ if bad => Level::Warn,
+        Some(_) => Level::Ok,
+        None => Level::Info,
+    };
+    let zero = !bad && [crc, frame].contains(&Some(0));
+    let detail = t::NIC_ERRORS_DETAIL
+        .sub("crc", count(crc))
+        .sub("frame", count(frame))
+        .sub("changes", count(link.carrier_changes))
+        .sub("note", if zero { t::NIC_ERRORS_ZERO.p() } else { VALUE.arg("v", "") });
+    item(level, t::NIC_ERRORS_NAME.arg("iface", iface), detail, bad.then(|| t::NIC_ERRORS_FIX.p()))
+}
+
+/// A counter, or the words for one that is absent or not a number.
+fn count(n: Option<u64>) -> Phrase {
+    n.map_or_else(|| t::COUNT_NOT_READ.p(), |n| VALUE.arg("v", n))
 }
 
 /// Bus type of the device behind a netdev: "usb", "pci", or other.
