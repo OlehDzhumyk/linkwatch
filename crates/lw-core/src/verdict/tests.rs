@@ -608,7 +608,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
                 use Unmeasured as U;
                 let unmeasured = [U::Nothing, U::Little, U::NothingRead, U::LittleRead].map(|u| (None, Some(u)));
                 let plain = [(None, None), (Some(-80.0), None)].into_iter().chain(unmeasured);
-                for (wifi_signal_med, unmeasured, dns_cause) in plain.map(|(w, u)| (w, u, None)).into_iter().chain(dns) {
+                for (wifi_signal_med, unmeasured, dns_cause) in plain.map(|(w, u)| (w, u, None)).chain(dns) {
                     for (single, evidence) in singles().into_iter().flat_map(|s| evidences().map(|e| (s.clone(), e))) {
                         // A report alone, then a live verdict of two or more paths and of one.
                         // With the stall mark too (task 0364).
