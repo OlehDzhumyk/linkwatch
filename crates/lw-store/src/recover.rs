@@ -234,9 +234,12 @@ fn jsonl_sibling(gz: &StreamFile) -> PathBuf {
 }
 
 /// Removes `*.tmp` files left by an interrupted atomic write or compression. The temporary file
-/// of a compression goes only when this call has the claim on its day file. It stays when a
-/// compression holds the claim, and when the claim gives any error: then nothing proves that no
-/// compression runs (task 0297). The next open tries again.
+/// of a compression goes in two cases: this call has the claim on its day file, or the day file is
+/// not there. The second case is safe: a compression has its day file open and claimed before it
+/// makes the temporary file, and it removes the day file only after the rename of the temporary
+/// file (`compress_observed`). So no compression uses a temporary file without a day file. It stays
+/// when a compression holds the claim, and when the claim gives another error: then nothing proves
+/// that no compression runs (task 0297). The next open tries again.
 fn remove_temp_files(dir: &Path) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for e in rd.flatten() {
@@ -247,6 +250,7 @@ fn remove_temp_files(dir: &Path) {
                 None => None, // not of a compression: only the owner of the data dir lock writes it
                 Some(Ok(Some(c))) => Some(c),
                 Some(Ok(None)) => continue,
+                Some(Err(e)) if e.kind() == io::ErrorKind::NotFound => None,
                 Some(Err(e)) => {
                     tracing::warn!(path = %journal_path(&p), error = %journal_error(&p, &e), "store: cannot lock the day file of a temp file, temp file kept");
                     continue;

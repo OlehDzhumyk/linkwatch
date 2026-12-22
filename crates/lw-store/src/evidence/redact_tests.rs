@@ -493,6 +493,7 @@ fn the_error_of_a_trace_and_of_a_pmtu_probe_is_a_known_code_or_other() {
         ("permission", "permission"),
         ("send_failed", "send_failed"),
         ("emsgsize", "emsgsize"),
+        ("fd_limit", "fd_limit"), // a fault of the measuring host, not of the network
         ("no route to 192.0.2.7 via PlantedHost", "other"),
         ("permission: /srv/planted", "other"),
         ("Permission", "other"),

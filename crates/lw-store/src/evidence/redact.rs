@@ -426,7 +426,7 @@ fn manager(o: Obj, m: &ManagerEvent) -> Obj {
 /// The socket error codes that a trace or a Path MTU probe can store (lw-sense: `probe::err_code`,
 /// `probe::icmp::echo_detailed`, `probe::trace`). A code that is new there is `other` in a bundle
 /// until it is in this list.
-const PROBE_ERRORS: [&str; 12] = [
+const PROBE_ERRORS: [&str; 13] = [
     "timeout",
     "unreachable",
     "net_down",
@@ -434,6 +434,7 @@ const PROBE_ERRORS: [&str; 12] = [
     "permission",
     "refused",
     "no_addr",
+    "fd_limit",
     "bind_failed",
     "socket_failed",
     "send_failed",

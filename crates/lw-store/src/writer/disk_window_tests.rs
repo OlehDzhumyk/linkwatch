@@ -11,6 +11,17 @@ fn events(w: &Writer) -> Vec<Envelope> {
     read::iter(&w.dir, Stream::Events).collect()
 }
 
+/// The stored events in file order.
+fn shown(w: &Writer) -> Vec<String> {
+    let what = |e: &Envelope| match &e.rec {
+        Record::Event(EventKind::Note { .. }) => "note".into(),
+        Record::Event(EventKind::DiskPressure { mode, .. }) => format!("disk {mode}"),
+        Record::Event(EventKind::DroppedRecords { count }) => format!("dropped {count}"),
+        other => format!("{other:?}"),
+    };
+    events(w).iter().map(what).collect()
+}
+
 fn set_mode(w: &mut Writer, free: u64) {
     w.hooks.free_space = std::sync::Arc::new(move |_: &Path| Some(free));
     w.last_disk_check = None;
@@ -27,8 +38,8 @@ fn note(w: &mut Writer, text: &str) {
     w.write_own(Record::Event(EventKind::Note { text: text.into() }), at);
 }
 
-/// The write of the held start fails when the space is back. It stays held, is written once when the
-/// file works, and is not counted as lost.
+/// The events file fails when the space is back. Both ends of the window stay held, are written once
+/// when the file works, and are not counted as lost.
 #[test]
 fn a_held_event_waits_for_the_events_file_and_is_written_once() {
     let d = tempfile::tempdir().unwrap();
@@ -37,19 +48,33 @@ fn a_held_event_waits_for_the_events_file_and_is_written_once() {
     note(&mut w, "before");
     w.flush_all();
     set_mode(&mut w, 0);
+    note(&mut w, "skipped");
     breaks_events_file(&mut w);
-    set_mode(&mut w, u64::MAX); // the `normal` event is lost here, the held one is not
-    assert_eq!((w.held.len(), w.io_lost), (1, 1));
+    set_mode(&mut w, u64::MAX);
+    assert_eq!((w.held.len(), w.io_lost), (2, 0));
 
     w.retry.clear(); // the backoff is over
     w.maintain();
     w.maintain();
     assert!(w.held.is_empty());
-    let got = events(&w);
-    let kinds: Vec<String> =
-        got.iter().map(|e| serde_json::to_value(&e.rec).unwrap()).map(|v| format!("{} {}", v["kind"], v["mode"])).collect();
-    assert_eq!(kinds, ["\"note\" null", "\"disk_pressure\" \"stopped\"", "\"dropped_records\" null"], "{got:#?}");
-    assert!(matches!(got[2].rec, Record::Event(EventKind::DroppedRecords { count: 1 })), "{:?}", got[2]);
+    assert_eq!(shown(&w), ["note", "disk stopped", "disk normal", "dropped 1"]);
+}
+
+/// The run stops while the events file waits for its next try: the last events do not wait for it.
+#[test]
+fn the_close_tries_the_events_file_also_before_its_next_try() {
+    let d = tempfile::tempdir().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let mut w = writer(d.path(), &rt);
+    note(&mut w, "before");
+    w.flush_all();
+    set_mode(&mut w, 0);
+    note(&mut w, "skipped");
+    breaks_events_file(&mut w);
+    set_mode(&mut w, u64::MAX);
+    assert!(w.retry.get(&Stream::Events).is_some_and(|r| Instant::now() < r.at), "the events file is not in its backoff");
+    w.finish(None).unwrap();
+    assert_eq!(shown(&w), ["note", "disk stopped", "disk normal", "dropped 1"]);
 }
 
 /// The count of lost records is not lost with its own event: before, a failed flush of the

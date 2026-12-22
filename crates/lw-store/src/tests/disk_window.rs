@@ -116,3 +116,36 @@ fn a_disk_window_over_midnight_keeps_its_start_time() {
     assert_eq!(events, ["23:00:00 before", "23:30:00 disk stopped", "01:00:00 disk normal", "01:00:00 dropped 2", "01:00:00 after"]);
     assert_eq!(missing, 2);
 }
+
+/// The clock steps back 30 days while the writer has own events to write: they go to the file of
+/// the new day, as each other line, not to the open file of the future day.
+#[test]
+fn own_events_after_a_clock_step_back_go_to_the_file_of_the_new_day() {
+    let (ahead, back) = (t(2026, 5, 2, 10, 0, 0), at(10, 0, 5));
+    // (case, free space at `ahead`, free space of a batch before the close, own events of the new day)
+    let rows: [(&str, u64, Option<u64>, &[&str]); 4] = [
+        ("a count before a batch", NORMAL, Some(NORMAL), &["dropped 3"]),
+        ("a new mode before a batch", NORMAL, Some(events_only()), &["disk events_only", "dropped 3"]),
+        ("a count at the close", NORMAL, None, &["dropped 3"]),
+        ("a held start at the close", stopped(), None, &["disk stopped", "dropped 5"]),
+    ];
+    for (case, free, batch, want) in rows {
+        let mut s = SyncWriter::new(at(9, 0, 0));
+        s.batch(ahead, vec![note("ahead")]);
+        step(&mut s, free, ahead, "ahead too");
+        s.queue_dropped.store(3, Ordering::Relaxed);
+        s.clock.set(back);
+        if let Some(free) = batch {
+            s.free.store(free, Ordering::Relaxed);
+            s.batch(back, vec![note("back")]);
+        }
+        s.w.finish(None).unwrap();
+        let own = |day: &str| -> Vec<String> {
+            let text = std::fs::read_to_string(s.dir().join(format!("events-{day}.jsonl"))).unwrap_or_default();
+            let lines = text.lines().map(|l| shown(&serde_json::from_str(l).unwrap()));
+            lines.map(|l| l[9..].to_owned()).filter(|l| l.starts_with("disk") || l.starts_with("dropped")).collect()
+        };
+        assert_eq!(own("20260502"), [""; 0], "{case}: in the future day file");
+        assert_eq!(own("20260402"), want, "{case}");
+    }
+}

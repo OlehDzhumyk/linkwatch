@@ -7,14 +7,15 @@
 //!
 //! | Step | In the session |
 //! |---|---|
-//! | N to E | `disk_pressure events_only` at once. Skipped samples are counted. |
+//! | N to E | `disk_pressure events_only`. Skipped samples are counted. |
 //! | N or E to S | `disk_pressure stopped` gets its time and `seq` now, goes to the live view, and is held in memory. |
 //! | in S | Nothing. Each record, also an own event of the writer, is counted as skipped. |
 //! | S to E, S to N | First the held event with its own time, then the event of the new mode, then `dropped_records` with all records skipped since the last report. |
 //! | E to N | `disk_pressure normal`, then `dropped_records`. |
 //! | S again | A second window: its own events and its own count. |
-//! | free space is back, a write still fails | The held events wait for the events file and are not counted as lost ([`Writer::write_held`]). |
-//! | the run stops in S | The writer tries once to write the held event and `dropped_records` (some hundred bytes, as `summary.json`). The end of the window is the time of `dropped_records`. |
+//! | a mode changes, the events file fails | Each `disk_pressure` event is held until the events file works, also `normal` and `events_only`. It keeps its own time and is not counted as lost ([`Writer::write_held`]). |
+//! | the clock steps back before a held event or a count is written | The step ends first: the line goes to the file of the new day, not of the future day. |
+//! | the run stops in S | The writer tries once to write the held event and `dropped_records` (some hundred bytes, as `summary.json`), also when the events file waits for its next try. The end of the window is the time of `dropped_records`. |
 //! | the run stops in E | `dropped_records`. |
 //! | the run stops in S and that write fails, or the process dies in S | The held event is lost, no written line is. The next run of the session starts with `start` and a `gap_s` from the last line on the disk, so the time still shows as a gap. |
 //!
@@ -28,9 +29,9 @@ use std::io::Write;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-/// Events held at the same time. Two is the usual most (a window and its count). More come only
-/// when the events file cannot be written while the free space goes up and down; the ones over
-/// this are counted as lost, so days of that state cost no memory.
+/// Events held at the same time. Three is the usual most (the two ends of a window and its count).
+/// More come only when the events file cannot be written while the free space goes up and down; the
+/// ones over this are counted as lost, so days of that state cost no memory.
 const HELD_MAX: usize = 16;
 
 impl Writer {
@@ -49,11 +50,7 @@ impl Writer {
         self.mode = mode;
         let event = Record::Event(EventKind::DiskPressure { free_bytes: free, mode: mode.name().into() });
         match mode {
-            DiskMode::Stopped => {
-                tracing::error!(free_bytes = free, "store: disk almost full, writing stopped");
-                self.hold(event, at);
-                return;
-            }
+            DiskMode::Stopped => tracing::error!(free_bytes = free, "store: disk almost full, writing stopped"),
             DiskMode::EventsOnly => {
                 tracing::warn!(free_bytes = free, "store: low disk space, writing events only");
             }
@@ -61,8 +58,11 @@ impl Writer {
                 tracing::info!(free_bytes = free, skipped = self.disk_skipped, "store: disk space ok, writing all records");
             }
         }
-        self.disk_due = self.disk_skipped;
-        self.write_own(event, at);
+        self.hold(event, at);
+        if mode != DiskMode::Stopped {
+            self.disk_due = self.disk_skipped;
+            self.write_held();
+        }
     }
 
     /// The last events of the run, also when the disk is full: a held window start and the count of
@@ -72,6 +72,7 @@ impl Writer {
         if self.mode == DiskMode::Stopped {
             self.mode = DiskMode::EventsOnly;
         }
+        self.retry.remove(&Stream::Events); // no later try: this is the last one
         self.emit_pending_drops(at);
     }
 
@@ -86,6 +87,7 @@ impl Writer {
         if !self.mode.allows(Stream::Events) {
             return; // reported when the writer may write events again
         }
+        self.end_clock_step(self.record_day(at.0), at);
         self.write_held();
         if !self.held.is_empty() || self.retry.get(&Stream::Events).is_some_and(|r| Instant::now() < r.at) {
             return; // the event would be lost too; report when the events file works again
@@ -102,7 +104,9 @@ impl Writer {
     }
 
     /// Gives an own event its `seq`, shows it in the live view and keeps it until it is on the disk.
+    /// A clock step back ends first, as in `write_record`.
     fn hold(&mut self, rec: Record, (ts, mono_ns): Stamp) {
+        self.end_clock_step(self.record_day(ts), (ts, mono_ns));
         let env = Envelope { v: SCHEMA_VERSION, run: self.run.clone(), seq: self.next_seq, ts, mono_ns, rec };
         self.next_seq += 1;
         if self.held.len() < HELD_MAX {

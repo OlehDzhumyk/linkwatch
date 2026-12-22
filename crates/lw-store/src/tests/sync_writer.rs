@@ -8,6 +8,7 @@ pub(super) struct SyncWriter {
     pub(super) clock: Arc<TestClock>,
     pub(super) free: Arc<AtomicU64>,
     pub(super) live: Live,
+    pub(super) queue_dropped: Arc<AtomicU64>,
     pub(super) w: Writer,
     rt: tokio::runtime::Runtime,
 }
@@ -17,12 +18,20 @@ impl SyncWriter {
         let d = tempfile::tempdir().unwrap();
         let (clock, free, live) = (TestClock::at(now), Arc::new(AtomicU64::new(u64::MAX)), Live::new());
         let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let w = Self::writer(d.path(), &clock, &free, &live, &rt);
-        Self { d, clock, free, live, w, rt }
+        let queue_dropped = Arc::default();
+        let w = Self::writer(d.path(), &clock, &free, &live, &queue_dropped, &rt);
+        Self { d, clock, free, live, queue_dropped, w, rt }
     }
 
     /// The writer as `open` makes it, with the recovery of the files on the disk.
-    fn writer(d: &Path, clock: &Arc<TestClock>, free: &Arc<AtomicU64>, live: &Live, rt: &tokio::runtime::Runtime) -> Writer {
+    fn writer(
+        d: &Path,
+        clock: &Arc<TestClock>,
+        free: &Arc<AtomicU64>,
+        live: &Live,
+        queue_dropped: &Arc<AtomicU64>,
+        rt: &tokio::runtime::Runtime,
+    ) -> Writer {
         let prep = prepare(d, &meta("s"), clock.as_ref()).unwrap();
         let free = free.clone();
         Writer::new(WriterInit {
@@ -35,7 +44,7 @@ impl SyncWriter {
             sink: Arc::new(live.clone()),
             hooks: Hooks { free_space: Arc::new(move |_| Some(free.load(Ordering::Relaxed))), ..hooks(clock.clone()) },
             rt: rt.handle().clone(),
-            queue_dropped: Arc::default(),
+            queue_dropped: queue_dropped.clone(),
             boot_id: "b".into(),
             lock: prep.lock,
         })
@@ -48,9 +57,9 @@ impl SyncWriter {
         drop(w); // releases the lock of the data dir
         clock.set(now);
         free.store(u64::MAX, Ordering::Relaxed);
-        let live = Live::new();
-        let w = Self::writer(d.path(), &clock, &free, &live, &rt);
-        Self { d, clock, free, live, w, rt }
+        let (live, queue_dropped) = (Live::new(), Arc::default());
+        let w = Self::writer(d.path(), &clock, &free, &live, &queue_dropped, &rt);
+        Self { d, clock, free, live, queue_dropped, w, rt }
     }
 
     pub(super) fn dir(&self) -> PathBuf {

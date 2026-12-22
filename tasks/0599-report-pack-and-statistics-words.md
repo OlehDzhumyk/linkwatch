@@ -23,6 +23,7 @@ Report
 - [ ] The Markdown never says "1 more anomalies" (`crates/lw-core/src/analyze/markdown.rs:253`; the test `tests/markdown_anomalies.rs:68` pins the wrong text) (0297).
 - [ ] Short `not_confirmed` pieces of one polluted event are one row in the comparison, or the detail names them as one (`crates/lw-core/src/compare/cluster.rs`) (0403, from 0412 r2 f2).
 - [ ] `debug_assert!` that the input of `incidents::groups` is sorted; rows for a sample interval of exactly 10 s and 11 s (`MAX_SAMPLE_INTERVAL_S`, `analyze/limits.rs:53`) (0297).
+- [ ] The UI text of `dropped_records` (`ev.dropped` in `locale_en.ts` and `locale_uk.ts`) names each cause: queue full, disk error or low disk space. Now it says "queue full or disk error" (0598s review r1 f7).
 
 Support pack
 - [ ] The note "listed n of N" has one condition: `incident_rows.rs:118` and `i18n/ask.rs:73` have two, and an ask with only line incidents (8, 5 listed) gets no note (0533 f2).

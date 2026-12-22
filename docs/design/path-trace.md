@@ -162,7 +162,7 @@ One pure function `crates/lw-sense/src/probe/trace_class.rs::hop_class(addr, ctx
 | hop `addr`, class `public` | address | `pub1`, `pub2` ... per bundle, in order of first appearance; the same address has the same alias in every trace of the bundle |
 | hop `class`, `ttl`, `sent`, `answered`, `kind`, `rtt_ms`, `other` | values | copied |
 | `pmtu` | no address | copied, with `error` |
-| `path_trace.error`, `pmtu.error` | a fixed code word | copied: a code is no address, name or free text |
+| `path_trace.error`, `pmtu.error` | a fixed code word | a known code is copied; any other text becomes `other` (task 0598) |
 
 1. The copy rule lives in `crates/lw-store/src/evidence/redact.rs`, as every kind (ADR 0018
    D5). Until 0226 adds it, the D5 default applies: `{ts, type}` only (fail closed).

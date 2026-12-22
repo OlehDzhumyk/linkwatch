@@ -28,6 +28,7 @@ Session and run
 - [ ] `dhcp_server_changed` and the lease reader use one source: `link::dhcp_server` (`crates/lw-run/src/background.rs:52`) reads networkd only (0437 item 10).
 - [ ] The report test of "reset, then host stall" checks the start of the report episode, not only the live `since` (`crates/lw-run/src/tick/open_run/tests.rs:311`) (0535 f2).
 - [ ] The `LINKWATCH_0192_OUT` debug output is deleted (`crates/lw-run/src/summary/tests.rs:13`) (0297).
+- [ ] `summary.json` has the last count of dropped records: `crates/lw-run/src/summary.rs:128` takes it before `finish` of the store, and the close adds the records that the disk window skipped (0598s review r1 f7).
 
 D-Bus and drivers
 - [ ] Each D-Bus match rule names its sender (`crates/lw-sense/src/managers/mod.rs:39-52`): a signal of another local user stores no event (0537).
@@ -41,7 +42,7 @@ Store
 - [x] The evidence bundle keeps the codes of a `manager` event: an arm in `crates/lw-store/src/evidence/redact.rs` (now the line keeps only its kind); no name, path or address (0534 f4).
 - [x] The bundle copies `error` of `pmtu` and `path_trace` only from a fixed list of codes; other text becomes `other` (`redact.rs:244,281`) (0535 f6).
 - [x] The salt temp file opens with `create_new` (`crates/lw-store/src/addr_salt.rs`) (0536 f5).
-- [x] `remove_temp_files` keeps the temp file on any claim error, not only on a held claim (`crates/lw-store/src/recover.rs:244-247`) (0297).
+- [x] `remove_temp_files` keeps the temp file on any claim error except "not found", not only on a held claim; without a day file no compression runs, so the temp file goes (`crates/lw-store/src/recover.rs:244-247`) (0297).
 - [x] The doc of `crates/lw-store/src/retention/protect.rs:27-30` says that `open_append` continues the file in the same run (0535 f5).
 - [ ] Owned files: `crates/lw-run/src/**`, `crates/lw-sense/src/managers/**`, `crates/lw-sense/src/reset_watch.rs`, `crates/lw-store/src/**`, `CHANGELOG.md`, `tasks/0598-*.md`
 
