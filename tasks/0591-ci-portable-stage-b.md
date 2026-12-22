@@ -1,7 +1,7 @@
 ---
 id: 0591
 title: Platform seam: CI compiles the whole workspace for macOS and Windows
-status: doing
+status: done
 priority: p2
 size: xs
 depends: 0585, 0590
