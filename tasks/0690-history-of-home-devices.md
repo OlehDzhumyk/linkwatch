@@ -15,7 +15,7 @@ Owner 2026-12-22: store the devices of the network (IP, MAC, name) as a history,
 ## Done when
 
 - [ ] `docs/design/home-devices.md`: which values (IP, MAC, name, maker, first seen, last seen, present or absent, medium, answer time), from which sources without a new permission, on Linux and macOS. Windows: later.
-- [ ] The rule for "home network" uses the present home mode. In a network that is not the home network: counts only.
+- [ ] The rule for "home network" uses the present home mode. Another network, also a public one: the same data are possible (owner 2026-12-22), after a warning of its own and with a recommendation. Before the person confirms, or when the network is not known: counts only.
 - [ ] The warning: its text in English and Ukrainian, when a person sees it, and how it is confirmed. It says that the list shows who is at home.
 - [ ] Delete one device, delete all, automatic delete after a period, and masking: exact behaviour, defaults, and what happens to old data, backups and open pages.
 - [ ] Guests, the support pack, the evidence bundle, alerts and logs never get the raw values: one named test for each.
