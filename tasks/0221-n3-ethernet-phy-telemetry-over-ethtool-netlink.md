@@ -12,6 +12,8 @@ branch:
 
 Spec (2026-12-22, draft for the owner): [docs/design/ethernet-telemetry.md](../docs/design/ethernet-telemetry.md).
 The text below is older. Where the two differ, the spec is right: task 0422 stores the sysfs counters already.
+Order ([docs/design/feature-interaction.md](../docs/design/feature-interaction.md), S6 and section 8): the check with a real bad cable (E7) first. Then
+the link speed (E3, E4). E2, E5 and E6 wait for the result of E7. E8 and `n_eee_active` are "not now". E1 is done (task 0633).
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "Ethernet".
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
@@ -41,10 +43,9 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
      `downshift`, `eee_active` (all optional).
    - Core rule (`attribution/network.rs`): new network cause `nic_errors` on a wired episode when CRC
      or frame errors grow in `[start − 30 s, end + 15 s]`, or speed or duplex changed in that window.
-     Independent, like `carrier_loss`: it counts against interface-only and weak suspects.
-     Observer Trust: `polluted` reason `t_nic_errors` for half duplex or at least
-     `NIC_CRC_POLLUTED_PER_H` CRC errors per hour on the reference path; `caution` for any CRC error
-     or a downshift. Session finding `f_nic_downshift`. EEE: a note `n_eee_active` on carrier-loss
+     It does not contradict a host suspect: the network card is a part of this computer (spec 4.2).
+     A transmit watchdog of the card in the same second wins (task 0659). Another failed path or a router event: no cause.
+     Observer Trust: only `caution` (spec 4.3), never `polluted`. Session finding `f_nic_downshift`. EEE: a note `n_eee_active` on carrier-loss
      incidents of a path with EEE active (H20); linkwatch never changes the setting.
    - `check` uses the same reader (no second copy of the rule).
    - Capability: none. ethtool GET requests are unprivileged; on `EPERM` or `EOPNOTSUPP` skip the
@@ -77,6 +78,7 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
 
 ## Done when
 
+- [ ] First: the check with a real bad cable (E7) says which cards count errors. No growth on common cards: the CRC rule stops, and only the link speed stays.
 - [ ] One generic netlink socket type serves nl80211 and ethtool; nl80211 tests still pass.
 - [ ] `HostSample.nic` deltas with counter-reset handling; old sessions load unchanged; golden files do not change.
 - [ ] Cause `nic_errors`, trust reasons and `f_nic_downshift` with named limits; rows for scenarios 1, 3, 4 pass; scenario 1 fails on master.

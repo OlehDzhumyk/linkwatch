@@ -1,0 +1,29 @@
+---
+id: 0659
+title: "An adapter that stops is one fault with one line, also when its driver reports it late"
+status: todo
+priority: p2
+size: m
+depends: 0650, 0656
+branch:
+---
+
+## Why
+
+A driver notices a stopped adapter only after a waiting time, and then it resets the adapter. So the reset comes 5 s or more after the start of the
+outage. The rule of today says "a consequence, not the cause" and blames the network. [docs/design/feature-interaction.md](../docs/design/feature-interaction.md): S3, X2, X3, X8.
+Step 1 of task 0600 must be merged first (not the whole task): it brings `driver_reset_soft`.
+
+## Done when
+
+- [ ] Watchdog, crash dump, `driver_reset` and `driver_reset_soft` are one family. The strongest sign gives the one evidence line; the seconds never add up.
+- [ ] A watchdog count that grew says that the adapter had stopped before. Its window goes back by the waiting time of the kernel (from task 0650) and one reading interval. A reset that follows belongs to it.
+- [ ] Without a watchdog count the offset rules of `driver_reset` stay as they are.
+- [ ] The router answered in the bad ticks, or another path failed too: no blame of the adapter.
+- [ ] A carrier loss in the same tick as "interface gone" is a part of the reset and does not contradict it.
+- [ ] The family is "not known" only when none of its sources can be read. A session without the field gives the same result as before.
+- [ ] S3 gives the text of the document, with a control row without the count. Each changed golden entry is explained.
+
+## How to check
+
+Table test; full CI; the local-Docker check with the private sessions.

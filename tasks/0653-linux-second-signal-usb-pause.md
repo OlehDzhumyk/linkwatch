@@ -10,6 +10,7 @@ branch:
 
 ## Why
 
+**Not now** ([docs/design/feature-interaction.md](../docs/design/feature-interaction.md), section 8): no scenario gets another sentence from these sources.
 These sources help only some devices, but they cost little.
 Owner 2026-12-22: get the maximum from each platform. Source: `docs/design/platform-maximum.md`, L4, L5 and L6 of section 3, task 12 of section 10.
 

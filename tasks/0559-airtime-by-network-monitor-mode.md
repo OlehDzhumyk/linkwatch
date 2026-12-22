@@ -11,6 +11,7 @@ branch:
 ## Why
 
 Owner 2026-12-21. We see which networks exist, not which one uses the air. Monitor mode can show it.
+It answers one question that no other source answers: who used the air in scenario S1 of [docs/design/feature-interaction.md](../docs/design/feature-interaction.md). Trial only; no code after it without the owner.
 
 ## Done when
 
