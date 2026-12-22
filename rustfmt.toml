@@ -1,4 +1,7 @@
 # rustfmt settings. The code uses long lines, so keep rustfmt close to that style: this keeps
 # the file and function sizes that the size ratchets count (ADR 0006). CI: `cargo fmt --all --check`.
+# The edition of the root Cargo.toml, for a direct `rustfmt <file>` (.claude/hooks/format-rs.sh):
+# without it rustfmt reads the file as Rust 2015. `cargo fmt` passes the edition of each crate.
+edition = "2024"
 max_width = 140
 use_small_heuristics = "Max"

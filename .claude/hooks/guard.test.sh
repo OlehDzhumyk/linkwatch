@@ -36,16 +36,21 @@ fmt_check() { # LABEL WANT_CALLS INPUT [VAR=value ...]
 }
 fmt_in() { fmt_check "$1" "$2" "$(json Edit "$repo" file_path "$1")" PATH="$tmp/bin:$PATH"; }
 mkdir -p "$tmp/ws/c/src"
-printf '[workspace]\nmembers = ["c"]\n[workspace.package]\nedition = "2021"\n' >"$tmp/ws/Cargo.toml"
-printf '[package]\nname = "c"\nedition.workspace = true\n' >"$tmp/ws/c/Cargo.toml"
+printf '[package]\nname = "c"\nedition = "2021"\n' >"$tmp/ws/c/Cargo.toml"
 : >"$tmp/ws/c/src/b.rs"
 fmt_in "$tmp/a.rs" "$tmp/a.rs"
-fmt_in "$tmp/ws/c/src/b.rs" "--edition 2021 $tmp/ws/c/src/b.rs"
+fmt_in "$tmp/ws/c/src/b.rs" "$tmp/ws/c/src/b.rs"
 fmt_in "$tmp/notes.md" ""
 fmt_in "$tmp/missing.rs" ""
 fmt_check 'not JSON' "" 'this is not json' PATH="$tmp/bin:$PATH"
 fmt_check 'no tool_input' "" '{}' PATH="$tmp/bin:$PATH"
 fmt_check 'no rustfmt on PATH' "" "$(json Edit "$repo" file_path "$tmp/a.rs")" PATH=/nonexistent
+
+# The hook gives rustfmt no edition (row b.rs): rustfmt.toml must hold the one of the workspace.
+edition() { sed -n 's/^edition = "\(.*\)"$/\1/p' "$here/../../$1" | sort -u; }
+count=$((count + 1))
+[ -n "$(edition rustfmt.toml)" ] && [ "$(edition rustfmt.toml)" = "$(edition Cargo.toml)" ] ||
+  { echo "FAIL: edition '$(edition rustfmt.toml)' in rustfmt.toml, '$(edition Cargo.toml)' in Cargo.toml"; fail=1; }
 
 [ "$fail" = 0 ] && echo "guard tests: $count ok"
 exit "$fail"
