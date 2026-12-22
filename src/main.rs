@@ -235,6 +235,11 @@ fn init_logging() {
     journal_log::logger(journal_log::under_journald(), filter, std::io::stdout).init();
 }
 
+/// How long the end of the process waits for blocking work that no command waits for (a gzip or an
+/// evidence bundle that a stop left behind). Without a limit the process waits until systemd kills it.
+/// Each such file is written to a temporary name first, so an end in the middle leaves no half file.
+const EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
 fn main() -> ExitCode {
     init_logging();
     run::install_panic_hook();
@@ -257,6 +262,7 @@ fn main() -> ExitCode {
         }
     };
     let res = rt.block_on(dispatch(cfg, cli.cmd, cli.config.as_deref()));
+    rt.shutdown_timeout(EXIT_WAIT);
     match res {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,

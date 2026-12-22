@@ -9,10 +9,10 @@ use std::path::Path;
 use tokio::sync::oneshot;
 
 /// Longest wait for a thing that takes a few seconds at most.
-const PATIENCE: Duration = Duration::from_secs(15);
+pub(super) const PATIENCE: Duration = Duration::from_secs(15);
 
 /// A monitor on `lo` with no slow task (as `tests::test_config`).
-fn lo_config(data_dir: &Path) -> Config {
+pub(super) fn lo_config(data_dir: &Path) -> Config {
     let mut cfg = Config {
         data_dir: data_dir.to_path_buf(),
         interfaces: vec![config::IfaceConfig { name: "lo".into(), role: Some(IfaceRole::Ethernet) }],
@@ -28,7 +28,7 @@ fn lo_config(data_dir: &Path) -> Config {
 }
 
 /// Polls `f` every 50 ms until it gives a value; panics with `what` after [`PATIENCE`].
-async fn poll_for<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
+pub(super) async fn poll_for<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
     let mut every = tokio::time::interval(Duration::from_millis(50));
     let found = async {
         loop {
@@ -42,7 +42,7 @@ async fn poll_for<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
 }
 
 /// The session of `live` once it is not `not`.
-async fn session_after(live: &Live, not: Option<&str>) -> String {
+pub(super) async fn session_after(live: &Live, not: Option<&str>) -> String {
     poll_for("no new session", || live.read(|s| s.session.as_ref().map(|m| m.session.clone())).filter(|id| Some(id.as_str()) != not)).await
 }
 

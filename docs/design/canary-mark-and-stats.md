@@ -108,6 +108,50 @@ the report. Fact (d) is for the whole report, so in a polluted session every mar
 3. The report lists marks next to incidents (`ReportResponse.marks`, new optional field;
    Markdown table "Marks"); `GET /api/marks?session=<id>` gives the same rows.
 
+### 1.4 A mark that is refused or lost (task 0607)
+
+Rule: `mark` says "recorded" only for a mark that is in the event list (the events file of the
+session). The store answers each mark after its line is flushed (`lw_store::Receipt`). The CLI then
+looks for the id in the event list itself, so an older service cannot cause a false success. No
+file format changed: the result file has the outcomes of task 0524.
+
+| Case | The CLI prints | Exit | Journal | Event list |
+|---|---|---|---|---|
+| The queue is full | "refused the request, no mark was made" | 1 | "a mark was refused: the record queue of the store is full" | no mark |
+| The queue is full, then free | the first command as above; the next one "mark recorded", also within 10 s: a refused mark makes no gap | 1, then 0 | one warning | the second mark |
+| The disk is low (`events_only`) | "mark recorded" | 0 | the warning of the disk mode | the mark; its bundle entry says `disk_mode` |
+| The disk is full (`stopped`), or the write fails | "refused the request, no mark was made" | 1 | "a mark was not written to the event list" | no mark; `disk_pressure` and `dropped_records` as for each record |
+| The writer has stopped | "is stopping, no mark was made" | 1 | "made no mark" | no mark |
+| Two marks at the same moment, the first refused | the first: refused; the second: "mark recorded", not "merged" | 1 and 0 | one warning | the second mark |
+| Two marks at the same moment, the first still on its way to the file | the second waits for the answer about the first: "merged" when it is in the list, else a mark of its own | 0 | as the first | one mark |
+| The mark waits for its trigger, the mark task restarts | "mark recorded" (before) | 0 | "task stopped, restarting" | the mark; the store holds the trigger, so the bundle comes at the usual time |
+| The same, the session ends (a split, a switch, a stop) | "mark recorded" (before) | 0 | the table below | the mark; a bundle with the lines that are on the disk at the end |
+| The CLI goes away before the answer | nothing | - | nothing | the mark; the service deletes the result after 60 s |
+| The answer comes after the time limit of the CLI, or the store does not answer in 3 s | "did not say if it made a mark", and: look in the report before a second mark | 1 | "the store did not say in time" (store only) | the mark can be there |
+| Older CLI, newer service | the texts of that version; the outcomes are the same, and "recorded" is true | as above | as above | as above |
+| The command cannot read a part of the event list | "cannot read the whole event list", and: look in the report before a second mark | 1 | nothing | the mark can be there |
+| Newer CLI, older service that lost the mark | "the event list does not have it" | 1 | nothing | no mark |
+
+Limits: the web answers when the queue has the mark, because its handler must not wait for the
+disk. A full queue gives 503. A mark of the web that the store then cannot write gives only the
+journal line.
+
+What the end of a session does with the bundles that wait. First, each trigger gets a `pending`
+index entry with a key of its own. Then one job writes the bundles in the background
+(`crates/lw-store/src/evidence/jobs.rs`); the close does not wait for it.
+
+| Case | Who waits for the job | The bundles |
+|---|---|---|
+| Split or switch | nobody: the next session opens at once and measures | written in the background; when the process ends first, they are lost and their entries stay `pending` |
+| The service stops | the service, until 10 s after the request to stop | written; those that are left stay `pending`, and one warning has their number. The next start writes those of the last session when it continues it; those of a session that a split or a switch closed are lost |
+| The same session opens again while the job runs | the recovery of the new open, on its own thread; no probe waits | each is written one time |
+| Crash or power loss after the end of the session | - | `pending`: the next start writes them when it continues this session; after a split or a switch they are lost |
+| Crash or power loss while the window is open | - | lost, with no entry; the mark stays |
+
+Limits: only an open of the same session writes its `pending` entries, and only within 1 h after the
+window (`PENDING_MAX`). A start continues only the newest session, so no open comes for a session that
+a split or a switch closed (task 0610). Such a bundle has no `live` part.
+
 ## 2. The statistics view (0429)
 
 ### 2.1 Data and the one aggregation

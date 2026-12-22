@@ -37,6 +37,8 @@ alerts = ["lw-notify/alerts"]
 
 [dev-dependencies]
 lw-session = { workspace = true }
+# Holds the bundle job of a closed session (task 0607).
+lw-store = { workspace = true, features = ["test-util"] }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 # The paused clock of the C5 probe rate test (task 0152).

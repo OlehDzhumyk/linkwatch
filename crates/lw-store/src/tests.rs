@@ -11,6 +11,8 @@ use tokio::sync::broadcast;
 mod disk_window;
 mod fs_d07_clock_step;
 mod late_writer;
+mod later_bundle;
+mod receipt;
 mod sync_writer;
 
 struct TestClock(Mutex<DateTime<Utc>>);

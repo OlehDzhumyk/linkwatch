@@ -106,7 +106,10 @@ pub(crate) fn recover(session_dir: &Path, started: DateTime<Utc>, now: DateTime<
     for e in idx.entries.iter().filter(|e| e.status == EvidenceStatus::Pending) {
         let end = if e.kind == EvidenceKind::Mark { e.onset } else { e.to - TimeDelta::seconds(super::limits::AFTER_END_S) };
         let t = Trigger { kind: e.kind, onset: e.onset, end, paths: e.paths.clone(), network_caused: e.network_caused, live: None };
-        super::process(session_dir, &t, now, disk_mode)?;
+        // The live part of the trigger is lost with its run. One failure must not stop the others.
+        if let Err(e) = super::build(session_dir, &e.key, &t, now, disk_mode, None) {
+            tracing::warn!(error = %e, "evidence: a pending bundle was not written at open");
+        }
     }
     for key in keys(session_dir) {
         match idx.entries.iter().find(|e| e.key == key) {

@@ -11,12 +11,21 @@ mod cut;
 mod files;
 mod head;
 pub(crate) mod index;
+pub(crate) mod jobs;
+mod later;
 mod limits;
 mod redact;
 mod report;
 mod write;
 
 pub use files::{is_read, mark_read, read_bundle, read_index, valid_key};
+pub use jobs::finish_bundles;
+#[cfg(any(test, feature = "test-util"))]
+pub use jobs::hold_for_test;
+pub use later::LiveNow;
+pub(crate) use later::Waiting;
+#[cfg(test)]
+pub(crate) use later::add as add_later;
 pub use limits::{BUNDLE_MIN_OUTAGE_S, MARK_BUNDLES_PER_DAY};
 pub use report::{ReportFill, entries, head_onsets, late_days, set_report_parts};
 
@@ -72,7 +81,8 @@ impl crate::StoreHandle {
     }
 }
 
-/// Takes one trigger in the session dir `dir`: a `pending` entry, the bundle, then the entry state.
+/// One trigger with no gap, in one step ([`process_with`]): for the tests.
+#[cfg(any(test, feature = "test-util"))]
 pub(crate) fn process(dir: &Path, t: &Trigger, now: DateTime<Utc>, disk_mode: bool) -> io::Result<()> {
     process_with(dir, t, now, disk_mode, None)
 }
@@ -84,7 +94,8 @@ pub fn add_entry_for_test(dir: &Path, t: &Trigger, now: DateTime<Utc>) -> io::Re
     process(dir, t, now, true)
 }
 
-/// [`process`]; `gap_until`: the run stopped with the outage open and started again then (D4 rule 4).
+/// Takes one trigger in the session dir `dir`: a `pending` entry, the bundle, then the entry state.
+/// `gap_until`: the run stopped with the outage open and started again then (D4 rule 4).
 pub(crate) fn process_with(
     dir: &Path,
     t: &Trigger,
@@ -96,6 +107,15 @@ pub(crate) fn process_with(
         index::expire(i, now);
         index::add_pending(i, dir, t)
     })?;
+    build(dir, &key, t, now, disk_mode, gap_until)
+}
+
+/// Writes the bundle of the `pending` entry `key`, then the entry state. An entry that is not
+/// `pending` is done: nothing to do.
+fn build(dir: &Path, key: &str, t: &Trigger, now: DateTime<Utc>, disk_mode: bool, gap_until: Option<DateTime<Utc>>) -> io::Result<()> {
+    if !index::is_pending(&index::read(dir)?, key) {
+        return Ok(());
+    }
     let (from, to) = match gap_until {
         Some(_) => (t.window().0, t.end),
         None => t.window(),
@@ -107,14 +127,14 @@ pub(crate) fn process_with(
         Outcome::NotWritten(NotWrittenReason::MarkLimit)
     } else {
         let plan = write::Plan {
-            key: &key,
+            key,
             kind: t.kind,
             from,
             to,
             onset: t.onset,
             end: if t.kind == EvidenceKind::Mark { t.onset } else { t.end },
             live: t.live.clone(),
-            head: head::read(dir, &key),
+            head: head::read(dir, key),
             gap_until,
         };
         let built = write::build(dir, &plan)?;
@@ -125,8 +145,8 @@ pub(crate) fn process_with(
             Outcome::Written { bytes: built.gz.len() as u64, over_target: built.over_target }
         }
     };
-    index::update(dir, |i| index::finish(i, &key, &out, now))?;
-    head::remove(dir, &key);
+    index::update(dir, |i| index::finish(i, key, &out, now))?;
+    head::remove(dir, key);
     Ok(())
 }
 
@@ -176,6 +196,9 @@ pub(crate) struct Driver {
     clock: Arc<dyn crate::Clock>,
     rt: tokio::runtime::Handle,
     queue: Queue,
+    /// Held while triggers go from the queue to the index, so each gets one entry.
+    moving: Arc<Mutex<()>>,
+    later: Waiting,
     onset: tokio::sync::watch::Receiver<Option<DateTime<Utc>>>,
     started: Option<DateTime<Utc>>,
     running: Option<mpsc::Receiver<()>>,
@@ -185,32 +208,51 @@ pub(crate) struct Driver {
 
 impl Driver {
     pub(crate) fn new(dir: PathBuf, clock: Arc<dyn crate::Clock>, rt: tokio::runtime::Handle, shared: &crate::retention::Incident) -> Self {
-        let (queue, onset) = (shared.evidence.clone(), shared.watch());
+        let (queue, later, onset) = (shared.evidence.clone(), shared.later.clone(), shared.watch());
         if let Err(e) = make_dirs(&dir) {
             tracing::warn!(dir = %crate::session_id::journal_dir(&dir), error = %crate::session_id::journal_error(&index::dir_of(&dir), &e), "evidence: cannot make the evidence dirs");
         }
-        Self { dir, clock, rt, queue, onset, started: None, running: None, head_done: None, last_expire: None }
+        Self {
+            dir,
+            clock,
+            rt,
+            queue,
+            moving: Arc::default(),
+            later,
+            onset,
+            started: None,
+            running: None,
+            head_done: None,
+            last_expire: None,
+        }
     }
 
     /// Starts the next job when none runs: recovery at open, then queued triggers, then the head
     /// part of an open incident, then the expiry of old `pending` entries.
     pub(crate) fn tick(&mut self, disk_mode: bool) {
+        let now = self.clock.now();
+        self.release(Some(now));
         if let Some(rx) = &self.running {
             if matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)) {
                 return;
             }
             self.running = None;
         }
-        let now = self.clock.now();
         let dir = self.dir.clone();
         if self.started.is_none() {
             self.started = Some(now);
-            return self.spawn(move || head::recover(&dir, now, now, disk_mode));
+            let earlier = jobs::earlier(&dir);
+            return self.spawn(move || {
+                earlier.wait();
+                head::recover(&dir, now, now, disk_mode)
+            });
         }
-        let next = self.queue.lock().unwrap_or_else(|e| e.into_inner()).first().cloned();
-        if let Some(t) = next {
-            let queue = self.queue.clone();
-            return self.spawn(move || take(&dir, &queue, &t, now, disk_mode));
+        if !self.queue.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            let (queue, moving) = (self.queue.clone(), self.moving.clone());
+            return self.spawn(move || {
+                let moved = move_first(&dir, &queue, &moving, 1, now)?;
+                moved.iter().try_for_each(|(key, t)| build(&dir, key, t, now, disk_mode, None))
+            });
         }
         let onset = *self.onset.borrow();
         if let Some(o) = onset.filter(|o| now - *o >= HEAD_AT && self.head_done != Some(*o)) {
@@ -223,29 +265,68 @@ impl Driver {
         }
     }
 
+    /// Puts the triggers whose window ended (None: all) in the queue.
+    fn release(&self, now: Option<DateTime<Utc>>) {
+        let due = later::take_due(&self.later, now);
+        self.queue.lock().unwrap_or_else(|e| e.into_inner()).extend(due);
+    }
+
+    /// The session ends, and its last lines are in the files. Each trigger that waits gets its
+    /// `pending` entry now; a job writes the bundles with what is on the disk. The close does not wait
+    /// for this job, so the next session opens at once (task 0607, [`jobs`]).
+    pub(crate) fn close(&mut self, disk_mode: bool) {
+        self.release(None);
+        let (dir, now, running) = (self.dir.clone(), self.clock.now(), self.running.take());
+        let count = self.queue.lock().unwrap_or_else(|e| e.into_inner()).len();
+        let moved = move_first(&dir, &self.queue, &self.moving, count, now).unwrap_or_else(|e| {
+            tracing::warn!(bundles = count, error = %e, "evidence: no index entry at the end of the session; these bundles are lost");
+            Vec::new()
+        });
+        if running.is_none() && moved.is_empty() {
+            return;
+        }
+        let (earlier, job) = (jobs::earlier(&dir), jobs::Job::start(&dir));
+        self.rt.spawn_blocking(move || {
+            let _job = job;
+            earlier.wait();
+            if let Some(rx) = running {
+                let _ = rx.recv(); // the job of the last tick
+            }
+            for (key, t) in moved {
+                if let Err(e) = build(&dir, &key, &t, now, disk_mode, None) {
+                    tracing::warn!(error = %e, "evidence: a bundle was not written at the end of the session; its entry stays pending, and only an open of the same session within 1 h tries again");
+                }
+            }
+        });
+    }
+
     fn spawn(&mut self, job: impl FnOnce() -> io::Result<()> + Send + 'static) {
         let (tx, rx) = mpsc::channel();
         self.running = Some(rx);
         self.rt.spawn_blocking(move || {
             if let Err(e) = job() {
-                tracing::warn!(error = %e, "evidence: bundle work failed; a pending entry runs again at the next open");
+                tracing::warn!(error = %e, "evidence: bundle work failed; a pending entry runs again only at an open of the same session within 1 h");
             }
             let _ = tx.send(());
         });
     }
 }
 
-/// One queued trigger: its `pending` entry first, then it leaves the queue, then the bundle. So
-/// its days stay protected the whole time.
-fn take(dir: &Path, queue: &Queue, t: &Trigger, now: DateTime<Utc>, disk_mode: bool) -> io::Result<()> {
-    let added = index::update(dir, |i| index::add_pending(i, dir, t));
-    let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(k) = q.iter().position(|x| x == t) {
-        q.remove(k);
+/// Gives the first `count` triggers of the queue their `pending` entries, then takes them out of the
+/// queue: their days stay protected the whole time. Gives the key of each. On an error they leave the
+/// queue too: an index that cannot be written must not stop the later triggers.
+fn move_first(dir: &Path, queue: &Queue, moving: &Mutex<()>, count: usize, now: DateTime<Utc>) -> io::Result<Vec<(String, Trigger)>> {
+    let _one_at_a_time = moving.lock().unwrap_or_else(|e| e.into_inner());
+    let first: Vec<Trigger> = queue.lock().unwrap_or_else(|e| e.into_inner()).iter().take(count).cloned().collect();
+    if first.is_empty() {
+        return Ok(Vec::new());
     }
-    drop(q);
-    added?;
-    process(dir, t, now, disk_mode)
+    let keys = index::update(dir, |i| {
+        index::expire(i, now);
+        first.iter().map(|t| index::add_pending(i, dir, t)).collect::<Vec<_>>()
+    });
+    queue.lock().unwrap_or_else(|e| e.into_inner()).drain(..first.len());
+    Ok(keys?.into_iter().zip(first).collect())
 }
 
 #[cfg(test)]

@@ -133,15 +133,16 @@ impl Writer {
 
     /// Writes one event and flushes it; true when its line is in the file. The lines before it are
     /// flushed first, so a failure here concerns this line only, and it is not counted as lost.
-    fn write_through(&mut self, env: &Envelope) -> bool {
-        self.flush_stream(Stream::Events);
-        if self.append(Stream::Events, env).is_err() {
+    pub(super) fn write_through(&mut self, env: &Envelope) -> bool {
+        let stream = env.rec.stream();
+        self.flush_stream(stream);
+        if self.append(stream, env).is_err() {
             return false;
         }
-        let Some(f) = self.files.get_mut(&Stream::Events) else { return false };
+        let Some(f) = self.files.get_mut(&stream) else { return false };
         match f.w.flush() {
             Ok(()) => true,
-            Err(e) => self.drop_file(Stream::Events, &e) == 0,
+            Err(e) => self.drop_file(stream, &e) == 0,
         }
     }
 }

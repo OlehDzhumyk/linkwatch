@@ -1,5 +1,6 @@
 //! `<session>/evidence/index.json` (ADR 0018 D1, D2): the one writer of the index. Only the store
-//! of the holder of `<data_dir>/.lock` calls it, and one process lock orders its writes.
+//! of the holder of `<data_dir>/.lock` calls it, and the bundle job that goes on after its close
+//! (`jobs`, the same process). One process lock orders their writes.
 
 use super::limits::{DAY_LIMIT_BYTES, MARK_BUNDLES_PER_DAY, PENDING_MAX};
 use super::{EVIDENCE_DIR, Trigger};
@@ -58,26 +59,22 @@ pub(crate) fn head_onset(session_dir: &Path, key: &str) -> Option<DateTime<Utc>>
 }
 
 /// The key of a trigger (ADR 0018 D1 rule 1): the base key, then `-2`, `-3` in the same second. A
-/// key is taken by an index entry of another trigger, or by a head file of another onset.
+/// key is taken by an index entry, or by a head file of another onset.
 pub(crate) fn key_for(idx: &EvidenceIndex, session_dir: &Path, kind: EvidenceKind, onset: DateTime<Utc>) -> String {
     let base = base_key(kind, onset);
     (1..)
         .map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") })
         .find(|k| {
-            let entry = idx.entries.iter().find(|e| &e.key == k);
-            let same = entry.is_some_and(|e| e.kind == kind && e.onset == onset && e.status == EvidenceStatus::Pending);
             let head_ok = head_onset(session_dir, k).is_none_or(|o| o == onset);
-            (entry.is_none() || same) && head_ok
+            !idx.entries.iter().any(|e| &e.key == k) && head_ok
         })
         .unwrap_or(base)
 }
 
-/// Adds the `pending` entry of a trigger, or finds the one of an earlier try. Returns its key.
+/// Adds the `pending` entry of a trigger. Returns its key: a new one for each call, so two marks of
+/// the same moment are two bundles.
 pub(crate) fn add_pending(idx: &mut EvidenceIndex, session_dir: &Path, t: &Trigger) -> String {
     let key = key_for(idx, session_dir, t.kind, t.onset);
-    if idx.entries.iter().any(|e| e.key == key) {
-        return key;
-    }
     let (from, to) = t.window();
     idx.entries.push(EvidenceEntry {
         key: key.clone(),
@@ -136,6 +133,10 @@ pub(crate) fn finish(idx: &mut EvidenceIndex, key: &str, out: &Outcome, now: Dat
         }
         Outcome::NotWritten(r) => (e.status, e.reason) = (EvidenceStatus::NotWritten, Some(r)),
     }
+}
+
+pub(crate) fn is_pending(idx: &EvidenceIndex, key: &str) -> bool {
+    idx.entries.iter().any(|e| e.key == key && e.status == EvidenceStatus::Pending)
 }
 
 /// A `pending` entry is old when its window ended more than `PENDING_MAX` ago.

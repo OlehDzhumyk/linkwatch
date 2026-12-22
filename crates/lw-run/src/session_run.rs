@@ -44,6 +44,23 @@ async fn with_watchdog<T>(f: impl std::future::Future<Output = T>) -> T {
     }
 }
 
+/// The stop of the service waits for evidence bundles until this long after the request to stop. The
+/// normal stop takes much less than 1 s, so they get nearly all of it. `TimeoutStopSec=20`: 10 s stay
+/// for the web server (7 s) and the end of the process (2 s). The bundles that are left have their
+/// `pending` entries.
+const STOP_BUNDLE_WAIT: Duration = Duration::from_secs(10);
+
+/// The bundle jobs of this session, and of one that a split closed a moment ago, at the stop.
+async fn finish_bundles(data_dir: std::path::PathBuf, limit: Duration) {
+    let left = tokio::task::spawn_blocking(move || store::evidence::finish_bundles(&data_dir, limit)).await.unwrap_or_default();
+    if left > 0 {
+        warn!(
+            bundles = left,
+            "the service stops before these evidence bundles are written; the next start writes those of the last session when it continues that session within 1 h; those of an earlier session stay pending and are lost"
+        );
+    }
+}
+
 /// One session: open the store, run all tasks, stop on a signal or a control command, close.
 /// `reply` (set when this session comes from a switch) is answered once the store is open;
 /// on an open error it is left for the caller.
@@ -111,11 +128,19 @@ pub(crate) async fn run_session(
     };
     let reason = end.reason();
     info!(reason, session = %stamp, "stopping session");
-    if matches!(end, SessionEnd::Stop(_)) {
+    let bundles_until = matches!(end, SessionEnd::Stop(_)).then(|| {
         crate::service_notice::stopping();
-    }
+        std::time::Instant::now() + STOP_BUNDLE_WAIT
+    });
     let _ = stop_tx.send(true);
-    let closed = with_watchdog(close(tasks, store, summary, ctx, reason)).await;
+    let closed = with_watchdog(async {
+        let closed = close(tasks, store, summary, ctx, reason).await;
+        if let Some(until) = bundles_until {
+            finish_bundles(cfg.data_dir.clone(), until.saturating_duration_since(std::time::Instant::now())).await;
+        }
+        closed
+    })
+    .await;
     match (&end, closed) {
         (_, Ok(())) => {}
         (SessionEnd::Stop(_), Err(e)) => return Err(e),
@@ -375,3 +400,6 @@ async fn close(
 #[cfg(test)]
 #[path = "tests/b3_readiness_open.rs"]
 mod b3_readiness_open;
+#[cfg(test)]
+#[path = "tests/close_bundles.rs"]
+mod close_bundles;

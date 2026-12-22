@@ -42,7 +42,7 @@ pub enum ManagerChange {
     ServiceDown,
     /// The source could not be read: its events are unknown, not absent. `why` gives the reason.
     NotSeen,
-    /// Events are missing here: the bus connection ended, or events were over the rate bound.
+    /// Events are missing here: the bus connection ended, or signals were not stored (see `lost`).
     Gap,
     /// A change this version does not know (for example from a newer version).
     #[serde(other)]
@@ -141,7 +141,8 @@ pub struct ManagerEvent {
     /// `not_seen` only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<ManagerNotSeen>,
-    /// `gap`: the events over the rate bound that were not stored. None: the count is unknown.
+    /// `gap`: the signals that were not stored: over the rate bound, or the name of the device or the
+    /// owner of the sender was not known. None: the count is unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lost: Option<u64>,
 }

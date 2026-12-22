@@ -9,6 +9,8 @@ pub(super) struct SyncWriter {
     pub(super) free: Arc<AtomicU64>,
     pub(super) live: Live,
     pub(super) queue_dropped: Arc<AtomicU64>,
+    /// The bundle triggers that wait for the end of their window.
+    pub(super) later: crate::evidence::Waiting,
     pub(super) w: Writer,
     rt: tokio::runtime::Runtime,
 }
@@ -19,8 +21,8 @@ impl SyncWriter {
         let (clock, free, live) = (TestClock::at(now), Arc::new(AtomicU64::new(u64::MAX)), Live::new());
         let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let queue_dropped = Arc::default();
-        let w = Self::writer(d.path(), &clock, &free, &live, &queue_dropped, &rt);
-        Self { d, clock, free, live, queue_dropped, w, rt }
+        let (w, later) = Self::writer(d.path(), &clock, &free, &live, &queue_dropped, &rt);
+        Self { d, clock, free, live, queue_dropped, later, w, rt }
     }
 
     /// The writer as `open` makes it, with the recovery of the files on the disk.
@@ -31,10 +33,12 @@ impl SyncWriter {
         live: &Live,
         queue_dropped: &Arc<AtomicU64>,
         rt: &tokio::runtime::Runtime,
-    ) -> Writer {
+    ) -> (Writer, crate::evidence::Waiting) {
         let prep = prepare(d, &meta("s"), clock.as_ref()).unwrap();
         let free = free.clone();
-        Writer::new(WriterInit {
+        let hooks = Hooks { free_space: Arc::new(move |_| Some(free.load(Ordering::Relaxed))), ..hooks(clock.clone()) };
+        let later = hooks.retention.incident.later.clone();
+        let w = Writer::new(WriterInit {
             dir: prep.session_dir,
             data_dir: prep.data_dir,
             run: "r".into(),
@@ -42,12 +46,13 @@ impl SyncWriter {
             last_day: prep.last_day,
             cfg: cfg(),
             sink: Arc::new(live.clone()),
-            hooks: Hooks { free_space: Arc::new(move |_| Some(free.load(Ordering::Relaxed))), ..hooks(clock.clone()) },
+            hooks,
             rt: rt.handle().clone(),
             queue_dropped: queue_dropped.clone(),
             boot_id: "b".into(),
             lock: prep.lock,
-        })
+        });
+        (w, later)
     }
 
     /// Ends this run and opens the session again, as a restart of the service.
@@ -58,8 +63,8 @@ impl SyncWriter {
         clock.set(now);
         free.store(u64::MAX, Ordering::Relaxed);
         let (live, queue_dropped) = (Live::new(), Arc::default());
-        let w = Self::writer(d.path(), &clock, &free, &live, &queue_dropped, &rt);
-        Self { d, clock, free, live, queue_dropped, w, rt }
+        let (w, later) = Self::writer(d.path(), &clock, &free, &live, &queue_dropped, &rt);
+        Self { d, clock, free, live, queue_dropped, later, w, rt }
     }
 
     pub(super) fn dir(&self) -> PathBuf {
@@ -76,6 +81,21 @@ impl SyncWriter {
     pub(super) fn periodic(&mut self, at: DateTime<Utc>) -> usize {
         self.clock.set(at);
         self.w.maintain();
+        self.wait_for_jobs()
+    }
+
+    /// The end of the session, with the work that `close` waits for and the bundle job.
+    pub(super) fn close(&mut self) {
+        self.w.finish(None).unwrap();
+        self.wait_for_jobs();
+        self.finish_bundles();
+    }
+
+    pub(super) fn finish_bundles(&self) {
+        assert_eq!(crate::evidence::finish_bundles(self.d.path(), super::later_bundle::PATIENCE), 0);
+    }
+
+    fn wait_for_jobs(&mut self) -> usize {
         let started = self.w.take_compressions();
         let n = started.len();
         self.rt.block_on(async {

@@ -190,6 +190,23 @@ fn a_pending_entry_runs_again_at_open_and_fails_after_an_hour() {
     }
 }
 
+/// Task 0607: the service stopped, or crashed, with two marks of the same moment in the index. The
+/// next open writes both.
+#[test]
+fn two_pending_marks_of_one_moment_are_two_bundles_at_the_next_open() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = planted_session(tmp.path(), "live");
+    let mark = Trigger { kind: EvidenceKind::Mark, ..outage(t0(), 0) };
+    index::update(&dir, |i| [0, 1].map(|_| index::add_pending(i, &dir, &mark))).unwrap();
+    let now = t0() + secs(70);
+    head::recover(&dir, now, now, false).unwrap();
+    let idx = index_of(&dir);
+    assert_eq!(idx.entries.iter().map(|e| e.status).collect::<Vec<_>>(), [EvidenceStatus::Written; 2]);
+    for e in &idx.entries {
+        assert!(index::dir_of(&dir).join(format!("{}.json.gz", e.key)).is_file(), "{}", e.key);
+    }
+}
+
 /// Stored `ts` decide (clock step); with no `evidence_level` event the level is `not_seen`.
 #[test]
 fn stored_times_decide_after_a_clock_step_and_no_level_event_is_not_seen() {

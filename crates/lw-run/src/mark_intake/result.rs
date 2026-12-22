@@ -19,11 +19,11 @@ const EXTENSION: &str = "result";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
-    /// The mark of this request.
+    /// The mark of this request; it is in the event list.
     Recorded { id: String },
     /// Too soon after the mark `id`: no mark of its own.
     Merged { id: String },
-    /// The request failed a check; the journal says which one.
+    /// The request failed a check, or the store did not take or write the mark; the journal says why.
     Refused,
     /// The session of the service was closed: no mark.
     NotRunning,
@@ -38,8 +38,17 @@ pub enum Waited {
     Result(Outcome),
     /// The request file is still there: no service took it.
     NotTaken,
-    /// A service took the request and gave no result: an older version, or it stopped.
+    /// A service took the request and gave no result: an older version, it stopped, or its store
+    /// did not say in time if the mark is written.
     NoResult,
+    /// The result names the mark `id`, but the event list does not have it ([`super::listed`]).
+    NotListed {
+        id: String,
+    },
+    /// The result names the mark `id`, but the event list cannot be read: the mark can be there.
+    ListNotRead {
+        id: String,
+    },
 }
 
 fn path_of(request: &Path) -> PathBuf {
