@@ -1,7 +1,7 @@
 //! The nl80211 `scan` multicast listener (task 0220, H6): every scan start and end on the host,
 //! also a scan by NetworkManager or wpa_supplicant. A scan event does not name the process that
-//! asked; a start near the time of our own trigger is ours ([`limits::OWN_TRIGGER_WINDOW`]), any
-//! other start is external. Firmware-offloaded background scans send no event: not seen.
+//! asked; a start near the time of our own trigger is ours ([`limits::OWN_TRIGGER_WINDOW`]),
+//! any other start is external. Firmware-offloaded background scans send no event: not seen.
 
 use super::*;
 use std::collections::HashMap;
@@ -14,6 +14,10 @@ pub mod limits {
     /// A scan with no end event is closed after this time. A full active scan of 2.4 and 5 GHz
     /// takes 2 to 10 s; a lost `NEW_SCAN_RESULTS`/`SCAN_ABORTED` must not mark a scan forever.
     pub const EXTERNAL_SCAN_MAX_S: Duration = Duration::from_secs(15);
+    /// Closed scans kept for the readers of a past time: the tick (1 s) and the survey reading of
+    /// a busy channel (10 s by default). A longer survey period still sees the last closed scan,
+    /// which is always kept: that is enough to know that a scan was there.
+    pub const CLOSED_KEEP: Duration = Duration::from_secs(60);
 }
 
 /// A scan starts (`TRIGGER_SCAN`) or ends (`NEW_SCAN_RESULTS`, `SCAN_ABORTED`).
@@ -92,13 +96,13 @@ struct ClosedScan {
     external: bool,
 }
 
-/// Open scans per interface index, the last ended scan per index, and the time of our own last
-/// trigger per index.
+/// Open scans per interface index, the ended scans per index ([`limits::CLOSED_KEEP`]), and the
+/// time of our own trigger per index.
 #[derive(Debug, Default)]
 pub struct ScanTracker {
     own: HashMap<u32, Duration>,
     open: HashMap<u32, OpenScan>,
-    closed: HashMap<u32, ClosedScan>,
+    closed: HashMap<u32, Vec<ClosedScan>>,
 }
 
 impl ScanTracker {
@@ -117,7 +121,9 @@ impl ScanTracker {
             }
             ScanEdge::End => {
                 if let Some(o) = self.open.remove(&ev.ifindex).filter(|o| at.saturating_sub(o.since) <= limits::EXTERNAL_SCAN_MAX_S) {
-                    self.closed.insert(ev.ifindex, ClosedScan { since: o.since, end: at, external: o.external });
+                    let closed = self.closed.entry(ev.ifindex).or_default();
+                    closed.retain(|c| at.saturating_sub(c.end) <= limits::CLOSED_KEEP);
+                    closed.push(ClosedScan { since: o.since, end: at, external: o.external });
                 }
             }
         }
@@ -142,11 +148,9 @@ impl ScanTracker {
         if self.open.get(&ifindex).is_some_and(|o| o.since + cap < from) {
             self.open.remove(&ifindex);
         }
-        let closed = self.closed.get(&ifindex).copied().filter(|c| c.since <= to && c.end >= from);
-        match (open, closed) {
-            (None, None) => None,
-            (o, c) => Some(o.is_some_and(|o| o.external) || c.is_some_and(|c| c.external)),
-        }
+        let closed = self.closed.get(&ifindex).into_iter().flatten().filter(|c| c.since <= to && c.end >= from);
+        // `Some(true)` is greater than `Some(false)`: one external scan decides.
+        open.map(|o| o.external).into_iter().chain(closed.map(|c| c.external)).max()
     }
 
     fn open_at(&self, ifindex: u32, now: Duration) -> Option<OpenScan> {
@@ -156,10 +160,8 @@ impl ScanTracker {
     /// A start at `at` is ours when our trigger on the same index is within the window, before or
     /// after it (the two threads do not order their clocks).
     fn is_ours(&self, ifindex: u32, at: Duration) -> bool {
-        self.own.get(&ifindex).is_some_and(|&t| {
-            let gap = at.abs_diff(t);
-            gap <= limits::OWN_TRIGGER_WINDOW
-        })
+        let ours = self.own.get(&ifindex).is_some_and(|t| at.abs_diff(*t) <= limits::OWN_TRIGGER_WINDOW);
+        ours
     }
 }
 

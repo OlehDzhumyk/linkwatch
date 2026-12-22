@@ -81,6 +81,17 @@ fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
             "end without a start: nothing; a later scan works",
             &[Do(0, Kernel(RESULTS, 3)), Expect(10, 3, None), Do(20, Own(3)), Do(30, Kernel(START, 3)), Expect(40, 3, Some(false))],
         ),
+        (
+            "our triggers on two interfaces: each has its own start",
+            &[
+                Do(0, Own(3)),
+                Do(10, Own(4)),
+                Do(50, Kernel(START, 3)),
+                Do(60, Kernel(START, 4)),
+                Expect(100, 3, Some(false)),
+                Expect(100, 4, Some(false)),
+            ],
+        ),
         ("other commands are not scan events", &[Do(0, Kernel(CMD_CONNECT, 3)), Expect(10, 3, None)]),
     ];
     for (name, steps) in rows {
@@ -142,4 +153,37 @@ fn a_tick_counts_every_scan_open_in_it_also_one_that_ended() {
     assert_eq!(tr.during(3, ms(10_000) + cap + ms(900), ms(10_000) + cap + ms(1_800)), None);
     tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::End }, ms(10_000) + cap + ms(2_000));
     assert_eq!(tr.during(3, ms(10_000) + cap + ms(1_900), ms(10_000) + cap + ms(2_800)), None, "a late end of a capped scan marks nothing");
+}
+
+/// Task 0539 f4: each closed scan of a tick counts, not only the last one.
+#[test]
+fn a_tick_with_two_closed_scans_keeps_the_external_one() {
+    let ms = Duration::from_millis;
+    let mut tr = ScanTracker::default();
+    let scan = |tr: &mut ScanTracker, ifindex: u32, from: u64, to: u64| {
+        tr.on_event(ScanEvent { ifindex, edge: ScanEdge::Start }, ms(from));
+        tr.on_event(ScanEvent { ifindex, edge: ScanEdge::End }, ms(to));
+    };
+    scan(&mut tr, 3, 1_100, 1_300); // another program
+    scan(&mut tr, 4, 1_200, 1_400); // the other radio, in the same tick
+    tr.own_trigger(3, ms(1_400));
+    tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::Start }, ms(1_450));
+    tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::End }, ms(1_800));
+    assert_eq!(tr.during(3, ms(1_000), ms(1_900)), Some(true), "the external scan of the tick, before ours");
+    assert_eq!(tr.during(3, ms(1_400), ms(1_900)), Some(false), "a time with our scan only");
+    assert_eq!(tr.during(3, ms(1_000), ms(1_900)), Some(true), "a read removes no scan: the survey reading looks further back");
+    assert_eq!(tr.during(4, ms(1_000), ms(1_900)), Some(true), "the other radio has its own scan");
+    assert_eq!(tr.during(3, ms(2_000), ms(2_900)), None, "the next tick");
+}
+
+#[test]
+fn old_closed_scans_are_dropped_and_the_last_one_stays() {
+    let s = Duration::from_secs;
+    let mut tr = ScanTracker::default();
+    for i in 0..100 {
+        tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::Start }, s(i * 10));
+        tr.on_event(ScanEvent { ifindex: 3, edge: ScanEdge::End }, s(i * 10 + 2));
+    }
+    assert!(tr.closed[&3].len() <= 7, "one minute of scans, not a day: {}", tr.closed[&3].len());
+    assert_eq!(tr.during(3, s(990), s(100_000)), Some(true), "a long survey period sees the last scan");
 }
