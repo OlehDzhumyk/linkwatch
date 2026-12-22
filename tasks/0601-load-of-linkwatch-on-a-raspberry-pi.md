@@ -37,6 +37,7 @@ Double and unbounded scans
 - [ ] Owned files: `crates/lw-run/src/background.rs`, `crates/lw-run/src/summary.rs`, `crates/lw-web/src/api/live.rs`, `crates/lw-web/src/api/live_stream.rs`, `crates/lw-web/src/compress.rs`, `crates/lw-session/src/**`, `crates/lw-store/src/evidence/collect.rs`, `crates/lw-store/src/recover.rs`, `crates/lw-core/src/analyze/**`, `docs/ROADMAP.md`, `CHANGELOG.md`, `tasks/0601-*.md`
 
 The bounded RTT lists (f7) are task 0238. A lower thread priority needs a dependency: owner item in task 0516.
+- [ ] On a real host with a running service: `mark` prints the recorded mark; `web token` lists the address of a real bridge (`br0` or `br-lan`) and no Docker network (from 0523, tested only with fakes).
 
 ## How to check
 
