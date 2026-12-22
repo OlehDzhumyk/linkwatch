@@ -967,6 +967,23 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 #home-dialog .ctrl { white-space: normal; }
 .keyless-wait { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 .keyless-wait > span { flex: 1 1 24ch; }
+/* A new measurement at home waits 5 s (task 0573): over each view, and on a phone over the tab bar. */
+.undo-bar {
+  position: fixed; z-index: 30; bottom: var(--s4); left: var(--s3); right: var(--s3);
+  width: fit-content; max-width: min(640px, calc(100% - 2 * var(--s3))); margin-inline: auto;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4);
+  padding: var(--s3) var(--s4); border: 1px solid var(--accent); border-radius: var(--r);
+  background: var(--panel); color: var(--fg); box-shadow: var(--shadow); font-variant-numeric: tabular-nums;
+}
+.undo-bar.bad { border-color: var(--bad); }
+.undo-bar > span { flex: 1 1 24ch; overflow-wrap: anywhere; text-wrap: balance; }
+.undo-bar .ctrl { min-height: 44px; padding-inline: var(--s4); margin-left: auto; }
+.undo-bar .ctrl[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+/* The keyboard focus must not stop behind the bar. */
+html:has(.undo-bar:not([hidden])) { scroll-padding-bottom: 180px; }
+@media (max-width: 599px) {
+  .undo-bar { bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; }
+}
 .menu button.menu-item { width: 100%; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 @media (max-width: 767px) {
   /* With the longest verdict the bar needs up to 689 px (measured, Ukrainian, the router changed). */

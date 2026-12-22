@@ -65,6 +65,12 @@
     <span data-i18n="home.wait">This browser has no access now. linkwatch tries again for 30 seconds. A short network fault of the measuring computer can also cause this.</span>
     <button id="keyless-sign-in" type="button" class="ctrl" data-i18n="home.wait_sign_in">Sign in now</button>
   </section>
+  <!-- A new measurement at home waits 5 s (task 0573). The text changes each second, so a screen reader gets #undo-say. -->
+  <p id="undo-say" class="sr-only" role="status"></p>
+  <section id="undo-bar" class="undo-bar" role="group" aria-labelledby="undo-say" hidden>
+    <span id="undo-text" aria-hidden="true"></span>
+    <button id="undo-btn" type="button" class="ctrl"></button>
+  </section>
 
   <!-- ============ Now ============ -->
   <section id="tab-now" class="view" role="tabpanel" aria-labelledby="tab-btn-now">

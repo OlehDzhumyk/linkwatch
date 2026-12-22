@@ -23,6 +23,7 @@ import { initSupportDialog } from "./support.js";
 import { focusTimestamp, loadLiveMinutes, loadMinutes, renderNowTimeline, renderTimelines, resetBrushZoom } from "./timeline.js";
 import { initTips, tip } from "./tips.js";
 import { initDisclosurePersistence } from "./ui.js";
+import { initUndo, renderUndo } from "./undo.js";
 import { renderTopology } from "./topology.js";
 import { loadScan, renderScan, renderWifiLink } from "./wifi.js";
 
@@ -220,6 +221,7 @@ function initControls(): void {
   initAccess();
   initKeyless();
   initHome();
+  initUndo();
   initAudit();
   initSessions();
   initEvidence();
@@ -239,6 +241,7 @@ function initControls(): void {
     renderSpeed();
     renderEvents();
     renderMeasure();
+    renderUndo();
     renderSessionList();
     refreshCompare();
     refreshEvidence();

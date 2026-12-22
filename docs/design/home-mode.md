@@ -2,7 +2,7 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), the API, the commands and the renewal (0571), the service part of full access for everyone (0576), and home mode in the UI (0572). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), the API, the commands and the renewal (0571), the service part of full access for everyone (0576), home mode in the UI (0572), and the 5 s with "Cancel" (0573). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -383,6 +383,25 @@ As built in 0572. The state table of the UI (state × choice × `via`) and its h
 - **A double click** cannot confirm a question: for 500 ms after the buttons change, a mouse or touch click in the dialog does nothing. The time of the click counts, not the time when a busy page handles it.
 - **The wait without a key**: at the first 401 the page stays, shows a line with "Sign in now" and asks `/api/home` every 2 s. After 30 s of 401 it
   opens the sign-in page. No answer, a 429 or a 5xx is no 401: it asks on. When this browser saw that the choice is off, it does not wait.
+
+As built in 0573 (§8 item 7). The state table is in the [task file](../../tasks/0573-undo-in-place-of-the-dialog-at-home.md); the code is
+`lw-web` `api/undo.rs` and `src/web/ui/src/undo.ts`.
+
+- **One rule, asked two times**: for the new request and at the end of the 5 s. The owner token is the same, control is on, the way in of the
+  browser still counts, and the state of its request is `home`.
+- **One place.** While a switch waits or starts, each other new measurement gets 409, also one without `undo`.
+- **`POST /api/control/cancel` `{"id": n}`** from any owner. The id is random, so the page of a time before a restart cancels nothing. A second
+  cancel gets the same answer. After the start the answer is 409, and the new session goes on.
+- **The limit of 10 s counts from the start of a switch.** A switch that was cancelled or refused made no session, so it does not use the limit.
+- **How it ended** stays in `GET /api/control` for 1 h or until the next new measurement. So a start that failed after the tab closed is still
+  shown to each owner. The journal has a line too. After 60 s without an answer the end is `unknown`, not `failed`: the run loop has the
+  switch and can still start it, so the page says to look at the point that is measured now.
+- **`GET /api/control` has `undo` for an owner only**, at home or not. Its absence says that the browser is no owner, and nothing about the network.
+  The live stream sends `event: control` to owners only, without data: the page then reads the state.
+- **The answer has the time that is left**, not a time of day: the clock of a browser can be wrong.
+- **The page** has one line over each view with one button: "Cancel", then "Close". The countdown is text without a live region; a screen reader hears
+  each state once. The dialog to choose the point stays; at home its button is "Start" and the question is gone.
+- **Known limit**: while another dialog is open in a browser, its line is behind that dialog. Esc closes the dialog.
 
 ## 7. Threats of the access rules
 

@@ -72,9 +72,13 @@ export function wireDialog(dlg, onClose) {
             }
             focusEl?.focus();
         },
-        close() {
+        close(next) {
+            const trigger = opener;
+            if (next)
+                opener = next;
             if (dlg.open)
                 dlg.close();
+            return trigger;
         },
     };
 }

@@ -1552,6 +1552,19 @@ export const EN = {
   "home.err_changed": "Nothing changed: the network was not the one that you saw, or another browser changed home mode. This is the state now.",
   "home.wait": "This browser has no access now. linkwatch tries again for 30 seconds. A short network fault of the measuring computer can also cause this.",
   "home.wait_sign_in": "Sign in now",
+  "undo.start": "Start",
+  "undo.wait": "{point}: the new measurement starts in {n} s.",
+  "undo.starts": "{point}: the new measurement starts now.",
+  "undo.started": "{point}: the new measurement has started.",
+  "undo.cancelled": "{point}: the new measurement is cancelled. The running one goes on.",
+  "undo.late": "{point}: too late to cancel, the new measurement has started.",
+  "undo.no_access": "{point}: the new measurement did not start. The device that asked for it has no access now.",
+  "undo.not_home": "{point}: the new measurement did not start. The device that asked for it is not in the home network now.",
+  "undo.failed": "{point}: the new measurement did not start: {e}",
+  "undo.unknown": "{point}: no answer yet. Look at the point that is measured now.",
+  "undo.gone": "{point}: the new measurement did not start, because linkwatch restarted.",
+  "undo.cancel_failed": "Not cancelled: {e}",
+  "undo.busy": "Another new measurement waits or starts now. Close this window to see it.",
 } as const satisfies { readonly [k: string]: string };
 
 export type MsgKey = keyof typeof EN;

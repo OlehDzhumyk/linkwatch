@@ -1,13 +1,14 @@
 // Measurements panel (Map view): where the box measures now, the plan checklist with progress,
 // and the dialog that starts a measurement at another point (two steps: choose, confirm).
-import { fetchControl, fetchPlan, postSession } from "./client.js";
+import { fetchControl, fetchPlan, postSession, postUndo } from "./client.js";
 import { byId, el } from "./dom.js";
 import { fmtDur, fmtTime, secsSince } from "./format.js";
 import { t } from "./i18n.js";
 import { fmtHours, pointLabel, progressText, sessionList, sessionsText, statusChip } from "./points.js";
 import { focusPoint, renderSite } from "./site.js";
 import { bus, state } from "./state.js";
-import { wireDialog } from "./ui.js";
+import { ignoreDoubleClick, wireDialog } from "./ui.js";
+import { readUndo, switchWaits, watchSwitch } from "./undo.js";
 /** Free-text point ids without a site file (same rule as the server). */
 const FREE_POINT = /^[A-Za-z0-9 _./-]{1,64}$/;
 function message(id, text, tone) {
@@ -106,6 +107,16 @@ function chosen() {
 }
 let pending = null;
 let measDlg = null;
+/** Marks a change of the button under the pointer (`ignoreDoubleClick`). */
+let buttonChanged = () => { };
+/** The dialog says "Start": the service sees this browser at home, so there is no question. */
+let atHome = false;
+/** The number of the opened dialog: an answer to an older one does not change it. */
+let opened = 0;
+function setAtHome() {
+    atHome = state.control?.undo?.available === true;
+    byId("meas-start").textContent = t(atHome ? "undo.start" : "map.btn_next");
+}
 function setStep(confirm) {
     byId("meas-confirm").hidden = !confirm;
     byId("meas-start").hidden = confirm;
@@ -125,6 +136,7 @@ function showConfirm(body) {
         to: pointLabel(body.point),
     });
     setStep(true);
+    buttonChanged();
     byId("meas-yes", HTMLButtonElement).focus();
 }
 /** Opens the dialog, optionally with a point already chosen. */
@@ -145,11 +157,54 @@ export function openMeasureDialog(point) {
             byId("meas-point-text", HTMLInputElement).value = point;
         }
     }
+    byId("meas-start", HTMLButtonElement).disabled = false;
+    setAtHome();
     measDlg?.open(state.control.site ? byId("meas-point") : byId("meas-point-text"));
+    buttonChanged();
+    // The computer or this browser can have left the home network since the last answer.
+    const mine = ++opened;
+    void readUndo().then(() => { if (mine === opened)
+        setAtHome(); });
 }
-function closeDialog() {
+/** Closes the dialog. Returns what had the focus before it. */
+function closeDialog(next) {
     pending = null;
-    measDlg?.close();
+    return measDlg?.close(next) ?? null;
+}
+/** The choice is used: the next dialog does not start with it. */
+function clearFields() {
+    byId("meas-note", HTMLInputElement).value = "";
+    byId("meas-point", HTMLSelectElement).dataset["touched"] = "";
+}
+/** At home: no question. The bar of `undo.ts` shows the 5 s and "Cancel". */
+async function startWithUndo(body) {
+    const mine = opened;
+    const start = byId("meas-start", HTMLButtonElement);
+    start.disabled = true;
+    const r = await postUndo(body);
+    // No answer: the switch can wait all the same. After a 409 the service says why.
+    if (!r.ok && (r.status === 0 || r.status === 409))
+        await readUndo();
+    const here = mine === opened && byId("meas-dialog", HTMLDialogElement).open;
+    if (r.ok || (r.status === 0 && switchWaits(body.point ?? null))) {
+        const opener = here ? closeDialog(byId("undo-btn")) : null;
+        watchSwitch(r.ok ? r.data : null, opener);
+        if (here)
+            clearFields();
+    }
+    if (!here)
+        return;
+    start.disabled = false;
+    if (r.ok || !byId("meas-dialog", HTMLDialogElement).open)
+        return;
+    // A disabled button lost the focus.
+    start.focus();
+    if (r.status !== 409)
+        return message("meas-dlg-msg", t("map.not_switched", { e: r.error }), "bad");
+    if (switchWaits())
+        return message("meas-dlg-msg", t("undo.busy"), "bad");
+    setAtHome();
+    showConfirm(body);
 }
 async function confirmSwitch() {
     const body = pending;
@@ -166,8 +221,7 @@ async function confirmSwitch() {
     if (r.ok) {
         closeDialog();
         message("meas-msg", t("map.switched", { p: pointLabel(body.point), t: fmtTime(new Date().toISOString()) }), "ok");
-        byId("meas-note", HTMLInputElement).value = "";
-        byId("meas-point", HTMLSelectElement).dataset["touched"] = "";
+        clearFields();
         bus.dispatchEvent(new Event("session-change"));
     }
     else {
@@ -176,7 +230,9 @@ async function confirmSwitch() {
     }
 }
 export function initMeasure() {
-    measDlg = wireDialog(byId("meas-dialog", HTMLDialogElement), () => { pending = null; setStep(false); });
+    const dialog = byId("meas-dialog", HTMLDialogElement);
+    buttonChanged = ignoreDoubleClick(dialog);
+    measDlg = wireDialog(dialog, () => { pending = null; setStep(false); });
     // Enter in a field moves to the confirmation step; it never submits the page.
     byId("meas-form", HTMLFormElement).addEventListener("submit", (ev) => {
         ev.preventDefault();
@@ -195,7 +251,10 @@ export function initMeasure() {
             return;
         }
         message("meas-dlg-msg", "", "info");
-        showConfirm(b);
+        if (atHome)
+            void startWithUndo(b);
+        else
+            showConfirm(b);
     });
     byId("meas-yes").addEventListener("click", () => void confirmSwitch());
     byId("meas-no").addEventListener("click", () => {

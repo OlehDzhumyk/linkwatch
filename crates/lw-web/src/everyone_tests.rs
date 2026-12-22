@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::Semaphore;
 use tower_service::Service as _;
 
-mod world;
+pub(crate) mod world;
 use world::*;
 
 const OFF: &str = r#"{"on":false}"#;
@@ -420,7 +420,7 @@ async fn a_probe_without_a_key_goes_only_to_the_home_router() {
 // ---------- the life of the choice ----------
 
 /// The owner token in a plain file.
-fn token_file(dir: &Path) -> TokenFile {
+pub(crate) fn token_file(dir: &Path) -> TokenFile {
     let read = |p: &Path| match std::fs::read_to_string(p) {
         Ok(t) if t.is_empty() => TokenRead::Bad("empty".into()),
         Ok(t) => TokenRead::Good(t),

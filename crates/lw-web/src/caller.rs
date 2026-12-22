@@ -44,6 +44,7 @@
 //! | read the UI, POST that controls | yes, unmasked; its live streams use the places of a guest |
 //! | probe of the router (`/api/router/probe`) | only the router of the home path, else 403 |
 //! | `/pair`, `/api/pair*`, `/api/credentials*`, a sign-in link | 403 from the guard, and from each handler too |
+//! | a new measurement with an undo, its cancel | yes, as each owner; the rules hold again after the 5 s |
 //! | home mode off, "everyone" off | yes |
 //! | home mode on, a new router, decline, "everyone" on | 403 |
 //! | a cookie, a key, a renewal of the `view` key beside it | never |
@@ -78,6 +79,10 @@
 //! | "everyone" on | `home`, not home | yes; 409 when the saved home changed | 403 | 403 | 401 |
 //! | the same | off | 409 | 403 | 403 | 401 |
 //! | "everyone" off | each | yes | yes | 403 | 401 |
+//! | `GET /api/control`: undo or dialog, the switch that waits (task 0573) | each | yes | yes | no | no |
+//! | a new measurement with `undo` | `home` | after 5 s | after 5 s | 403 | 401 |
+//! | the same | off, not home | 409: the page asks first | 409 | 403 | 401 |
+//! | cancel it | each | yes | yes | 403 | 401 |
 //! | approve a browser for view only | off, `home` | yes | yes, old cookie 403 | 403 | 401 |
 //! | the same | not home | yes | 403 | 403 | 401 |
 //! | the first request of a day with a key | `home` | the end moves to 90 days from now, with a cookie | the same | the same | – |
@@ -171,6 +176,25 @@ pub(crate) fn clock(st: &AppState) -> Clock {
     Clock { now: chrono::Utc::now(), synced }
 }
 
+/// Whether the way in of `caller` counts with the owner token `owner`: its key or its old cookie. A Bearer is the
+/// token itself, so the caller of this function compares the token.
+fn counts(st: &AppState, caller: &Caller, owner: &str) -> bool {
+    match (caller.by, &caller.key) {
+        (Some(By::Key), Some(hash)) => st.guests.holds(owner, hash, &clock(st)),
+        (Some(By::OldCookie), _) => st.guests.old_cookie_counts(&clock(st)),
+        (Some(By::Bearer), _) => true,
+        _ => false,
+    }
+}
+
+/// Whether the way in of a request that was let in counts now (the end of the wait of a switch, `api/undo`).
+pub(crate) async fn still_in(st: &AppState, caller: &Caller) -> bool {
+    if let Some(By::Everyone(ends)) = caller.by {
+        return crate::everyone::still_in(st, ends).await;
+    }
+    matches!(st.tokens.access(), Access::Token(owner) if counts(st, caller, &owner))
+}
+
 /// Completes when the way in of an open live stream no longer counts: the key was revoked or ended,
 /// the old cookies ended, an old cookie became a key, the owner token changed, or home mode no longer lets
 /// everyone in here. Never for a Bearer and for a reader without a credential. One look per
@@ -180,10 +204,9 @@ pub(crate) async fn signed_out(st: AppState, caller: Caller) {
         return crate::everyone::ended(&st, ends).await;
     }
     let changed = st.guests.old_cookies_changed();
-    let holds = |owner: &str| match (caller.by, &caller.key) {
-        (Some(By::Key), Some(hash)) => st.guests.holds(owner, hash, &clock(&st)),
-        (Some(By::OldCookie), _) => st.guests.old_cookies_changed() == changed && st.guests.old_cookie_counts(&clock(&st)),
-        _ => true,
+    let holds = |owner: &str| {
+        let same = !caller.old_cookie() || st.guests.old_cookies_changed() == changed;
+        same && counts(&st, &caller, owner)
     };
     if !caller.by_cookie() {
         return std::future::pending().await;

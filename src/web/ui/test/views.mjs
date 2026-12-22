@@ -27,6 +27,7 @@ import { checkStatsBoot } from "./stats_boot.mjs";
 import { runPlaybookTests } from "./playbooks.mjs";
 import { runAccessTests } from "./access.mjs"; // task 0569
 import { runHomeTests } from "./home.mjs";
+import { runUndoTests } from "./undo.mjs"; // task 0573
 
 /** A running session; `over` replaces fields. Timestamps are recent, so the data is fresh. */
 export function liveStatus(over = {}) {
@@ -578,6 +579,8 @@ export async function runViewTests(root, fail) {
   ui.state.selectedSession = "__live__";
   await runAccessTests(ui, fail);
   await runSignInTests(ui, fail);
-  await runHomeTests(root, fail); // task 0572: last, it installs pages of its own
+  // Last: they install pages of their own.
+  await runHomeTests(root, fail); // task 0572
+  await runUndoTests(root, fail);
   return ui;
 }

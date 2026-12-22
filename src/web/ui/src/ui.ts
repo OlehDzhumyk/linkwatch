@@ -44,7 +44,8 @@ export function initDisclosurePersistence(id: string): void {
 
 export interface DialogHandle {
   open(focusEl?: HTMLElement): void;
-  close(): void;
+  /** Closes it. The focus goes to `next`, else back to the trigger; the answer is the trigger. */
+  close(next?: HTMLElement): HTMLElement | null;
 }
 
 /** The longest time between the two clicks of a double click in the usual desktops. */
@@ -83,8 +84,11 @@ export function wireDialog(dlg: HTMLDialogElement, onClose?: () => void): Dialog
       }
       focusEl?.focus();
     },
-    close(): void {
+    close(next?: HTMLElement): HTMLElement | null {
+      const trigger = opener;
+      if (next) opener = next;
       if (dlg.open) dlg.close();
+      return trigger;
     },
   };
 }

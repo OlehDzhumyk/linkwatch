@@ -30,25 +30,28 @@ async fn control_post_rules() {
 
     let ok = r#"{"point":"B1/F2/K","label":"night 4","note":"door open"}"#;
     let url = "/api/control/session";
-    // Not authenticated: the token middleware refuses.
-    assert_eq!(post(addr, url, &[JSON], ok).await.0, 401);
-    // Not JSON.
-    assert_eq!(post(addr, url, &[AUTH, "Content-Type: text/plain"], ok).await.0, 415);
-    assert_eq!(post(addr, url, &[AUTH, "Content-Type: application/x-www-form-urlencoded"], ok).await.0, 415);
-    assert_eq!(post(addr, url, &[AUTH], ok).await.0, 415);
-    // Cross-origin.
-    assert_eq!(post(addr, url, &[AUTH, JSON, "Origin: http://evil.example.com"], ok).await.0, 403);
-    assert_eq!(post(addr, url, &[AUTH, JSON, "Origin: null"], ok).await.0, 403);
-    assert_eq!(post(addr, url, &[AUTH, JSON, "Sec-Fetch-Site: cross-site"], ok).await.0, 403);
-    // Unknown point, unknown field, control characters, too large.
+    for (url, ok) in [(url, ok), ("/api/control/cancel", r#"{"id":1}"#)] {
+        // Not authenticated: the token middleware refuses.
+        assert_eq!(post(addr, url, &[JSON], ok).await.0, 401, "{url}");
+        // Not JSON.
+        for kind in ["Content-Type: text/plain", "Content-Type: application/x-www-form-urlencoded", "X-None: 1"] {
+            assert_eq!(post(addr, url, &[AUTH, kind], ok).await.0, 415, "{url}: {kind}");
+        }
+        assert_eq!(post(addr, url, &[AUTH, JSON], "not json").await.0, 400, "{url}");
+        // Cross-origin.
+        for from in ["Origin: http://evil.example.com", "Origin: null", "Sec-Fetch-Site: cross-site"] {
+            assert_eq!(post(addr, url, &[AUTH, JSON, from], ok).await.0, 403, "{url}: {from}");
+        }
+        // Too large, but else right.
+        let big = format!("{ok}{}", " ".repeat(5000));
+        assert_eq!(post(addr, url, &[AUTH, JSON], &big).await.0, 413, "{url}");
+    }
+    // Unknown point, unknown field, control characters.
     let (c, body) = post(addr, url, &[AUTH, JSON], r#"{"point":"B9/F1/R1"}"#).await;
     assert_eq!(c, 400);
     assert!(json(&body)["error"].as_str().unwrap().contains("not defined"), "{body}");
     assert_eq!(post(addr, url, &[AUTH, JSON], r#"{"point":"B1/F2/K","x":1}"#).await.0, 400);
     assert_eq!(post(addr, url, &[AUTH, JSON], r#"{"label":"a\u0007b"}"#).await.0, 400);
-    assert_eq!(post(addr, url, &[AUTH, JSON], "not json").await.0, 400);
-    let big = format!(r#"{{"note":"{}"}}"#, "x".repeat(5000));
-    assert_eq!(post(addr, url, &[AUTH, JSON], &big).await.0, 413);
     assert_eq!(switches(&count), 0);
 
     // Same origin: accepted.

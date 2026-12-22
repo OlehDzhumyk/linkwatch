@@ -489,6 +489,8 @@ Home mode is off until you turn it on. It tells linkwatch which network is your 
 
 - **At home**, linkwatch does not ask again for a device that you already let in: the first use on a day
   moves the end of its access to 90 days from then.
+- **At home**, a new measurement starts without a question: the page shows 5 s with "Cancel". Each browser with full access
+  sees it and can cancel it. It also starts when you close the page. Not at home the page asks first, as before.
 - **Not at home**, the end date stays, and a phone cannot let another device in. Only the measuring computer can.
 
 Home mode alone lets nobody in. A new device still asks once, also at home. A separate choice changes this: see

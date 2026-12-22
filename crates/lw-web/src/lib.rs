@@ -115,6 +115,7 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("tips.js", include_str!("../../../src/web/ui/dist/tips.js")),
     ("topology.js", include_str!("../../../src/web/ui/dist/topology.js")),
     ("ui.js", include_str!("../../../src/web/ui/dist/ui.js")),
+    ("undo.js", include_str!("../../../src/web/ui/dist/undo.js")), // task 0573
     ("wifi.js", include_str!("../../../src/web/ui/dist/wifi.js")),
 ];
 
@@ -148,8 +149,8 @@ pub(crate) struct AppState {
     pub history: Arc<std::sync::Mutex<api::HistoryCache>>,
     /// Session switching (None when the monitor does not accept commands, e.g. in tests).
     pub control: Option<ControlHandle>,
-    /// Time of the last accepted switch (rate limit).
-    pub last_switch: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+    /// The rate limit of the switches, and the one that waits for a cancel (task 0573).
+    pub switches: Arc<api::Switches>,
     /// Per-session facts (meta, last heartbeat, summary), reused while the files are unchanged.
     pub index: Arc<std::sync::Mutex<api::SessionIndex>>,
     /// Cached per-session analyzer reports, keyed by stream file stamps.
@@ -214,7 +215,7 @@ impl AppState {
             sse_guest: Arc::new(tokio::sync::Semaphore::new(MAX_SSE - limits::LIVE_OWNER_SLOTS)),
             history: Arc::default(),
             control,
-            last_switch: Arc::default(),
+            switches: Arc::default(),
             index: Arc::default(),
             reports: Arc::default(),
             running: Arc::default(),
@@ -478,3 +479,5 @@ mod tests;
 mod token_file_tests;
 #[cfg(test)]
 mod token_guard_tests; // task 0493 S1
+#[cfg(test)]
+mod undo_tests; // task 0573
