@@ -116,8 +116,9 @@ Or open the address with the token once: http://192.0.2.10:8080/?token=<secret>
 Do not send this token in a chat: whoever has it controls the measurement.
 ```
 
-- Addresses: IPv4 addresses of interfaces that are up, not loopback, from the `link` adapter
-  (netlink, no subprocess). With `listen` on one address: only that address.
+- Addresses, from the `link` adapter (netlink, no subprocess): IPv4 addresses of interfaces that
+  are up: physical ones first, then those of `[[interfaces]]`, then others such as a bridge. No
+  loopback, container or VPN interface, unless `[[interfaces]]` names it. With `listen` on one address: only that address.
   With `listen` on loopback: one line that says the UI is local only and how to change it.
 - Config token in use: print the config token and the line "this token comes from the config
   file; `--new` does not change it". `--new` exits with code 1 and the same line.

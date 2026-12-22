@@ -323,7 +323,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         }
         Cmd::Calibrate { seconds } => cli::calibrate::run(&cfg, seconds).await,
         Cmd::Web { cmd: WebCmd::Token { new, yes, qr, quiet } } => {
-            cli::web_token::main(&cfg.web, &cli::web_token::Opts { new, yes, qr, quiet })
+            cli::web_token::main(&cfg, &cli::web_token::Opts { new, yes, qr, quiet })
         }
         Cmd::Web { cmd: WebCmd::Open } => cli::web_open::main(&cfg),
         Cmd::Web { cmd: WebCmd::Approve { code, view, name } } => {
@@ -345,12 +345,6 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
             let (cfg, _) = cli::level::resolve(&cfg, config, std::path::Path::new(cli::level::DEFAULT_CONFIG))?;
             cli::mark::main(&cfg.data_dir, cli::mark::Opts { note, ago_s: ago })
         }
-        Cmd::Sessions => {
-            for (dir, m) in lw_store::read::sessions(&cfg.data_dir) {
-                let done = if dir.join("summary.json").exists() { "done" } else { "open" };
-                println!("{}  {}  {}  {}", m.started.format("%Y-%m-%d %H:%M"), done, m.point.as_deref().unwrap_or("-"), dir.display());
-            }
-            Ok(true)
-        }
+        Cmd::Sessions => cli::reports::sessions(&cfg),
     }
 }

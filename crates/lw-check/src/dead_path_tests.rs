@@ -4,7 +4,7 @@
 use crate::net::fake::{FAKE_NET, FakeNet};
 use crate::preflight_net::interfaces;
 use crate::readiness::{Readiness, ReadyLevel, assess};
-use crate::{Item, check, check_at_start, deep};
+use crate::{Item, Level, check, check_at_start, deep};
 use lw_config::{Config, IfaceConfig};
 use lw_model::IfaceRole;
 use std::net::Ipv4Addr;
@@ -149,5 +149,23 @@ async fn a_host_with_no_interface_is_no_go() {
     let h = host("no-ifaces", &[]);
     let items = FAKE_NET.scope(FakeNet::default(), check(&h.0)).await;
     let ready = assess(&items, &h.0);
-    assert_eq!((ready.level, codes(&ready)), (ReadyLevel::NoGo, vec![("no_live_path", true)]));
+    // The host of the test can add caveats (for example its clock), but no second blocker.
+    let blockers: Vec<_> = codes(&ready).into_iter().filter(|c| c.1).collect();
+    assert_eq!((ready.level, blockers), (ReadyLevel::NoGo, vec![("no_live_path", true)]));
+}
+
+/// Task 0524: without an interface, `check` still shows every problem of the host in one run.
+#[tokio::test]
+async fn a_host_with_no_interface_still_gets_the_host_lines() {
+    let mut h = host("no-ifaces-lines", &[]);
+    h.0.web.enabled = true;
+    h.0.web.listen = Some("127.0.0.1:0".parse().expect("an address"));
+    let items = FAKE_NET.scope(FakeNet::default().denied(), check(&h.0)).await;
+    let line = |name: &str| items.iter().position(|i| i.name == name).unwrap_or_else(|| panic!("no line {name}: {items:?}"));
+    let at = ["interfaces", "icmp permission", "data dir", "clock", "web port"].map(line);
+    assert!(at.is_sorted() && at[0] == 0, "{at:?}");
+    assert_eq!((items[at[0]].level, items[at[1]].level), (Level::Fail, Level::Fail));
+    let ready = assess(&items, &h.0);
+    assert_eq!(codes(&ready).iter().filter(|c| c.1).map(|c| c.0).collect::<Vec<_>>(), ["icmp_permission", "no_live_path"]);
+    assert!(!items.iter().any(|i| i.name == "wired path"), "the first line says it");
 }

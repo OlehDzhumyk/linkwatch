@@ -2,8 +2,10 @@
 //! docs/design/web-token.md §5): who answers on the listen address, the IPv4 addresses to open,
 //! the host name, and the group of the token file. No subprocess; every network call has a timeout.
 
+use lw_model::LinkState;
 use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// The first line of `crates/lw-web/src/signin.css`. Only linkwatch serves it at
@@ -165,12 +167,20 @@ fn classify_answer(text: &str) -> UiAnswer {
     if ok && body.starts_with(SIGNIN_STYLE_MARKER) { UiAnswer::Linkwatch } else { UiAnswer::Other }
 }
 
-/// IPv4 addresses of the physical interfaces that are up, by interface name (the `link` adapter).
-pub fn up_ipv4() -> Vec<(String, Ipv4Addr)> {
-    lw_sense::link::list_candidates()
+/// The IPv4 addresses of this host that another device can open, with the interface name; the
+/// physical interfaces first. `named`: the interfaces of `[[interfaces]]`. The rule which
+/// interfaces count is `lw_sense::link::address_names_in`; each must be up.
+pub fn up_ipv4(named: &[String]) -> Vec<(String, Ipv4Addr)> {
+    up_ipv4_in(Path::new(lw_sense::link::SYS_NET), named, lw_sense::link::read)
+}
+
+/// [`up_ipv4`] under the sysfs directory `root` with the link state that `read` gives (fakes in
+/// tests).
+pub fn up_ipv4_in(root: &Path, named: &[String], read: impl Fn(&str) -> LinkState) -> Vec<(String, Ipv4Addr)> {
+    lw_sense::link::address_names_in(root, named)
         .into_iter()
-        .filter_map(|(name, _)| {
-            let st = lw_sense::link::read(&name);
+        .filter_map(|name| {
+            let st = read(&name);
             let ip = st.ipv4.filter(|ip| st.up && !ip.is_loopback())?;
             Some((name, ip))
         })

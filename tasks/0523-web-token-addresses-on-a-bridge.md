@@ -1,11 +1,11 @@
 ---
 id: 0523
 title: "`web token` lists the UI address also when the host address is on a bridge or another non-physical interface"
-status: todo
+status: done
 priority: p2
 size: xs
 depends:
-branch:
+branch: t3/task-0523
 ---
 
 ## Why
@@ -21,15 +21,15 @@ behaviour (CLI text). Model: Sonnet.
 
 ## Done when
 
-- [ ] The address list of `web token` comes from every interface with an IPv4 address that is
+- [x] The address list of `web token` comes from every interface with an IPv4 address that is
       not loopback and not a container or VPN interface (the worker names the rule, and reuses
       the virtual-name rule of `lw-sense` for what it leaves out). Interfaces of `[[interfaces]]`
       always show.
-- [ ] Physical interfaces come first, so the first address (and the QR) stays the same on a
+- [x] Physical interfaces come first, so the first address (and the QR) stays the same on a
       plain host.
-- [ ] A test with a fake sysfs (as `list_candidates_in`): a bridge with an address and no
+- [x] A test with a fake sysfs (as `list_candidates_in`): a bridge with an address and no
       physical interface with an address gives one URL. It fails on master.
-- [ ] CHANGELOG `Unreleased`.
+- [x] CHANGELOG `Unreleased`.
 
 ## How to check
 

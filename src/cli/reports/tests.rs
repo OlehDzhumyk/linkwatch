@@ -1,5 +1,7 @@
 //! The report commands on the synthetic sessions of the repository: what a person reads first.
 
+#[cfg(unix)]
+use super::list_sessions;
 use super::{analyze_text, compare_text, support_report_text};
 use lw_config::Config;
 use lw_support_report::{RedactionLevel, SupportFormat, SupportOpts};
@@ -187,4 +189,117 @@ fn support_report_carries_the_marks_and_the_note_only_in_an_admin_pack() {
             assert_eq!(out.contains(MARK_NOTE), audience == Audience::Admin, "{format:?} {audience:?}: the note");
         }
     }
+}
+
+/// What a user gets who is not root: a folder of mode 0000, and all in it, cannot be read. CI runs
+/// the tests as root, and root reads it; the real [`lw_session::access::probe`] decides the rest.
+pub(super) fn probe(dir: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let closed = |d: &Path| std::fs::metadata(d).is_ok_and(|m| m.permissions().mode() & 0o777 == 0);
+        if dir.ancestors().any(closed) {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+    }
+    lw_session::access::probe(dir)
+}
+
+/// A folder of mode 0000 until the end of the test: the clean-up must read it.
+#[cfg(unix)]
+struct Closed<'a>(&'a Path);
+
+#[cfg(unix)]
+impl<'a> Closed<'a> {
+    fn new(dir: &'a Path) -> Self {
+        set_mode(dir, 0o000);
+        Self(dir)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Closed<'_> {
+    fn drop(&mut self) {
+        set_mode(self.0, 0o700);
+    }
+}
+
+#[cfg(unix)]
+fn set_mode(dir: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// The output of `sessions` and its error.
+#[cfg(unix)]
+fn sessions_of(cfg: &Config) -> (String, Option<String>) {
+    let mut out = Vec::new();
+    let error = list_sessions(cfg, &mut out).err().map(|e| e.to_string());
+    (String::from_utf8(out).unwrap(), error)
+}
+
+/// The newest session of [`two_sessions`].
+#[cfg(unix)]
+const NEWEST: &str = "20260116T100000Z";
+
+/// A data folder with the sessions `20260115T100000Z` and [`NEWEST`].
+#[cfg(unix)]
+fn two_sessions() -> (tempfile::TempDir, Config) {
+    let data = tempfile::tempdir().unwrap();
+    for (name, day) in [("20260115T100000Z", "2026-01-15"), (NEWEST, "2026-01-16")] {
+        let dir = data.path().join(name);
+        copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden/synthetic-dual-path"), &dir);
+        let meta = std::fs::read_to_string(dir.join("meta.json")).unwrap();
+        std::fs::write(dir.join("meta.json"), meta.replace("2026-01-15", day)).unwrap();
+    }
+    let cfg = Config { data_dir: data.path().into(), ..Default::default() };
+    (data, cfg)
+}
+
+/// Task 0524: a user without rights reads "permission denied" and how to get them, not an empty
+/// list and not "not found". Rows: the data folder is closed; one session of two is closed.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_the_user_may_not_read_is_permission_denied() {
+    let (data, cfg) = two_sessions();
+    let opts = SupportOpts::default();
+    let named = || Some(NEWEST.to_string());
+    let both = || vec!["20260115T100000Z".to_string(), NEWEST.to_string()];
+    let path = data.path().join(NEWEST);
+    for (closed, listed) in [(data.path(), 0), (path.as_path(), 1)] {
+        let _closed = Closed::new(closed);
+        let errors = [
+            analyze_text(&cfg, None, None, false, false),
+            analyze_text(&cfg, named(), None, false, false),
+            compare_text(&cfg, both(), 2.0, false, false),
+            support_report_text(&cfg, vec![], &opts, SupportFormat::Text, None, false),
+            support_report_text(&cfg, vec![path.display().to_string()], &opts, SupportFormat::Text, None, false),
+        ];
+        let (out, error) = sessions_of(&cfg);
+        assert_eq!(out.lines().count(), listed, "the sessions that can be read: {out}");
+        let texts = errors.map(|r| r.unwrap_err().to_string());
+        for e in texts.iter().chain(&error) {
+            assert!(e.starts_with("permission denied: run with sudo, or as a member of the linkwatch group"), "{e}");
+        }
+        assert!(error.is_some(), "`sessions` exits with an error");
+    }
+    // Readable again: no error.
+    let (out, error) = sessions_of(&cfg);
+    assert_eq!((out.lines().count(), error), (2, None));
+    // A missing data folder is no permission problem.
+    let gone = Config { data_dir: data.path().join("gone"), ..Default::default() };
+    assert_eq!(sessions_of(&gone), (String::new(), None));
+}
+
+/// The real question to the system. A user that is not root gets an error for mode 0000; root
+/// reads the folder. Both are asserted, so the test says something on every host.
+#[cfg(unix)]
+#[test]
+fn the_real_probe_sees_mode_0000_unless_root_asks() {
+    use std::os::unix::fs::MetadataExt;
+    let d = tempfile::tempdir().unwrap();
+    let root = std::fs::metadata(d.path()).unwrap().uid() == 0;
+    let _closed = Closed::new(d.path());
+    let kind = lw_session::access::probe(d.path()).err().map(|e| e.kind());
+    assert_eq!(kind, (!root).then_some(std::io::ErrorKind::PermissionDenied));
 }

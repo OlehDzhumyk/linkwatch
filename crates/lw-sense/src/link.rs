@@ -57,8 +57,39 @@ pub fn list_candidates_in(root: &Path) -> Vec<(String, IfaceRole)> {
         .collect()
 }
 
+/// The interfaces that can hold an address of this host on the home network, best first (task
+/// 0523): the [`list_candidates_in`] ones, then the `named` ones (`[[interfaces]]`), then the rest
+/// by name, for example a bridge `br0`. The rest has no loopback, container, virtual machine or VPN
+/// interface; `named` can name one. A name here says nothing about an address or a link.
+pub fn address_names_in(root: &Path, named: &[String]) -> Vec<String> {
+    let tunnels = crate::sentinels::tunnels_up(root, named).unwrap_or_default();
+    let rest = sys::net_names(root).into_iter().filter(|n| n != "lo" && !is_guest_or_vpn_name(n) && !tunnels.contains(n));
+    let mut out: Vec<String> = Vec::new();
+    for n in list_candidates_in(root).into_iter().map(|(n, _)| n).chain(named.iter().cloned()).chain(rest) {
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    out
+}
+
+/// Name prefixes of the interfaces that the software for containers, virtual machines and VPNs
+/// makes. A bridge of the owner (`br0`, `br-lan`) is not here.
+const GUEST_OR_VPN: [&str; 15] =
+    ["docker", "veth", "tun", "tap", "virbr", "wg", "vnet", "lxc", "lxdbr", "incusbr", "podman", "cni", "flannel", "vmnet", "vboxnet"];
+
+fn is_guest_or_vpn_name(n: &str) -> bool {
+    GUEST_OR_VPN.iter().any(|p| n.starts_with(p)) || is_docker_network_name(n)
+}
+
+/// The default bridge name of a Docker network: `br-` and the first 12 hex digits of its id.
+fn is_docker_network_name(n: &str) -> bool {
+    n.strip_prefix("br-").is_some_and(|id| id.len() == 12 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// No path to measure: loopback, any bridge, and the names of [`GUEST_OR_VPN`].
 fn is_virtual_name(n: &str) -> bool {
-    n == "lo" || ["docker", "veth", "br", "tun", "tap", "virbr", "wg", "vnet", "lxc"].iter().any(|p| n.starts_with(p))
+    n == "lo" || n.starts_with("br") || is_guest_or_vpn_name(n)
 }
 
 /// Interface names are at most 15 bytes and must not contain path parts.
@@ -230,6 +261,37 @@ bad line\n";
         assert!(!read("does-not-exist0").present);
         assert!(!read("../../etc").present);
         assert!(ifindex_sysfs("../x").is_none());
+    }
+
+    /// Task 0523: the names for the address list, by a fake sysfs. Linux: another system lists none.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn address_names_have_bridges_and_no_container_or_vpn() {
+        let root = tempfile::tempdir().unwrap();
+        let add = |name: &str, kind: &str, device: bool| {
+            let dir = root.path().join(name);
+            std::fs::create_dir_all(if device { dir.join("device") } else { dir.clone() }).unwrap();
+            std::fs::write(dir.join("type"), kind).unwrap();
+            std::fs::write(dir.join("operstate"), "unknown\n").unwrap();
+        };
+        for name in ["wlo1", "enp1s0"] {
+            add(name, "1\n", true);
+        }
+        for name in
+            ["br0", "br-lan", "vmbr0", "macvlan0", "lo", "docker0", "br-0123456789ab", "veth12", "virbr0", "podman0", "cni0", "lxdbr0"]
+        {
+            add(name, "1\n", false);
+        }
+        // A VPN by its name, and one that only its type tells (`ARPHRD_NONE`).
+        for name in ["wg0", "tun0", "tailscale0", "office"] {
+            add(name, "65534\n", false);
+        }
+        assert_eq!(address_names_in(root.path(), &[]), ["enp1s0", "wlo1", "br-lan", "br0", "macvlan0", "vmbr0"]);
+        // `[[interfaces]]` names a bridge, a VPN and a physical one: the physical ones stay first.
+        let named = ["vmbr0", "office", "wlo1"].map(String::from);
+        assert_eq!(address_names_in(root.path(), &named), ["enp1s0", "wlo1", "vmbr0", "office", "br-lan", "br0", "macvlan0"]);
+        // The interfaces to measure did not change.
+        assert_eq!(list_candidates_in(root.path()).into_iter().map(|(n, _)| n).collect::<Vec<_>>(), ["enp1s0", "wlo1"]);
     }
 
     #[test]

@@ -1,11 +1,11 @@
 ---
 id: 0524
 title: "CLI first-run messages: permission errors say 'use sudo', check shows all lines with no interface, mark says what happened"
-status: todo
+status: done
 priority: p3
 size: s
 depends:
-branch:
+branch: t3/task-0523
 ---
 
 ## Why
@@ -26,17 +26,17 @@ Kind: behaviour (CLI text). Model: Sonnet.
 
 ## Done when
 
-- [ ] `sessions`, `analyze`, `compare` and `support-report` print "permission denied: run with
+- [x] `sessions`, `analyze`, `compare` and `support-report` print "permission denied: run with
       sudo, or as a member of the linkwatch group" with a non-zero exit when the data dir or a
       session dir cannot be read. A test with a dir of mode 0000 fails on master (empty output
       or "not found").
-- [ ] `check` with no interface prints the `FAIL interfaces` line and then the host lines that
+- [x] `check` with no interface prints the `FAIL interfaces` line and then the host lines that
       need no interface (`icmp permission`, `data dir`, `clock`, `web token`, `web port`). A test
       fails on master (it finds no `data dir` line).
-- [ ] `mark` waits up to the intake time (5 s) for the result when the service runs and prints
+- [x] `mark` waits up to the intake time (5 s) for the result when the service runs and prints
       it: recorded, merged with mark `<id>` (too soon), or not running. A test with a refused
       request fails when the output says "sent" only.
-- [ ] EN text; CHANGELOG `Unreleased`.
+- [x] EN text; CHANGELOG `Unreleased`.
 
 ## How to check
 

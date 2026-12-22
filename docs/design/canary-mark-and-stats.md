@@ -33,9 +33,13 @@ summaries (ADR 0013 D6); it makes no new rule.
      group `linkwatch`. A file that is too large, does not parse, has a higher `v`, or fails the
      checks is deleted with one `tracing::warn` (no text of it in the log) and makes no mark.
    - **Same checks in the CLI.** The note and `ago_s` checks are one function in `mark.rs`;
-     `accept` and the CLI both call it, so the CLI refuses a bad note before it writes. The
-     CLI then prints "accepted within 5 s when linkwatch runs". The CLI cannot see the 10 s
-     gap rule; a refused request is deleted with the warning above.
+     `accept` and the CLI both call it, so the CLI refuses a bad note before it writes.
+   - **Result for the CLI** (task 0524). The run writes `<request name>.result` beside the request
+     (atomic, mode 0640). The CLI waits for it at most `RESULT_WAIT` (7 s), deletes it after the
+     read and prints the outcome. Recorded and merged (the 10 s gap rule) give exit 0, the others
+     exit 1. With `--ago`, merged gives exit 1: no mark holds that time. When the run took the
+     request and gave no result, the CLI says that it does not know the result, exit 1. The run
+     deletes a result that nobody took in 60 s.
 2. **Time.** `at` = request time - `ago_s`. `ago_s` is 0 to `MARK_MAX_AGO_S` (3600). For a CLI
    file, request time is the time inside the file (same host clock). A file older than
    `MARK_MAX_AGO_S` when the run reads it (the service was down) is accepted with

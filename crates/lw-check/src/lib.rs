@@ -80,6 +80,9 @@ pub async fn check_lines(cfg: &Config) -> Vec<Line> {
     if ifaces.is_empty() {
         let line = item(Level::Fail, t::IFACES_NAME.p(), t::IFACES_NONE.p(), Some(t::IFACES_FIX.p()));
         out.push(line.code("no_live_path"));
+        // All problems of the host at once: the person must not find the next one at each run.
+        preflight_net::icmp_permission(&mut out);
+        host_lines(cfg, &ifaces, host::Ctx::default(), &mut out);
         return out;
     }
     preflight_net::icmp_permission(&mut out);
@@ -89,17 +92,26 @@ pub async fn check_lines(cfg: &Config) -> Vec<Line> {
     // After the interface pings, so that the ARP table has the gateway MACs.
     preflight_target::checks(cfg, &ifaces, &mut out);
 
+    host_lines(cfg, &ifaces, host::Ctx { wifi_on_24ghz, shared_subnet: same, ..Default::default() }, &mut out);
+    if let Some(gw) = scan.first_gw {
+        preflight_router::router_checks(cfg, gw, &mut out).await;
+    }
+    out
+}
+
+/// The lines of the host itself: they need no path. Without an interface, the "wired path" line
+/// would repeat the "interfaces" line, so it stays out.
+fn host_lines(cfg: &Config, ifaces: &[(String, lw_model::IfaceRole)], ctx: host::Ctx, out: &mut Vec<Line>) {
     // Host settings and background programs that can imitate network faults.
-    out.extend(host::checks(
-        std::path::Path::new("/"),
-        &ifaces,
-        &host::Ctx { wifi_on_24ghz, shared_subnet: same, dns_servers_configured: !cfg.targets.dns_servers.is_empty() },
-    ));
+    let ctx = host::Ctx { dns_servers_configured: !cfg.targets.dns_servers.is_empty(), ..ctx };
+    out.extend(host::checks(std::path::Path::new("/"), ifaces, &ctx));
     out.push(preflight_local::data_dir(cfg));
     out.push(preflight_local::clock());
     out.push(retention::item_of(cfg));
     out.push(alerts::item_of(cfg)); // task 0520
-    preflight_local::wired_path(&ifaces, &mut out);
+    if !ifaces.is_empty() {
+        preflight_local::wired_path(ifaces, out);
+    }
     let path = std::path::Path::new(lw_config::credentials::CREDENTIALS_PATH);
     let file = lw_config::credentials::read(path);
     out.extend(web_token::token_file(cfg, &file, path));
@@ -108,10 +120,6 @@ pub async fn check_lines(cfg: &Config) -> Vec<Line> {
     out.extend(preflight_local::web_port(cfg, cfg.web.resolve(&file).listen));
     out.push(evidence_level::item_now(cfg)); // task 0431
     out.extend(readiness::escalate::line_now(cfg)); // task 0432: after incidents
-    if let Some(gw) = scan.first_gw {
-        preflight_router::router_checks(cfg, gw, &mut out).await;
-    }
-    out
 }
 
 /// Prints English items (`linkwatch calibrate`). False when one failed.
