@@ -1,7 +1,7 @@
 ---
 id: 0602
 title: "CI review: a faster full run, new checks, patches for the image and the cache"
-status: doing
+status: done
 priority: p1
 size: m
 depends:
@@ -14,13 +14,12 @@ The owner asked on 2026-12-22 to check whether the CI is efficient, to compare i
 
 ## Done when
 
-- [ ] A full warm run on the fast CI host takes at most 220 s (290 s before), with the same tests and no gate removed.
-- [ ] The portable check passes for macOS and Windows with and without task 0495 (review round 1, F1).
-- [ ] A restored cache with an old `.rpm` does not make the `static` job red (F3).
-- [ ] The owner decided on the image patch with the target size limit, on the `prune.py` patch, and on the release part of 0582.
-- [ ] The owner decided on the two `tar` copies in `scripts/ci.sh` (from 0274): a failed copy can still give a green run on a part of the tree. `scripts/verify-changed.sh` has the fix to copy.
-- [ ] The first GitHub run after the merge is green: `portable`, `static`, `hygiene`.
-- [ ] A follow-up task checks `lw-tls`, `cve` and `alerts` on native macOS and Windows runners.
+- [x] A full warm run on the fast CI host takes at most 220 s (290 s before), with the same tests and no gate removed: 198 s and 200 s on the branch.
+- [x] The portable check passes for macOS and Windows with and without task 0495 (review round 1, F1), and on the merge with master 888ef38c.
+- [x] The `static` job deletes an old `.rpm` of a restored cache before the build (F3). The GitHub run shows the result (0611).
+- [x] The owner decided on the CI changes and on the `prune.py` patch (yes, 2026-12-22).
+- Moved to 0611: the image patch, the target size limit, the two `tar` copies, the first GitHub run, the task for native runners.
+- Moved to 0582: the release part of the .rpm.
 
 ## How to check
 
