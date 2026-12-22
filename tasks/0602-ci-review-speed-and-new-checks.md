@@ -18,6 +18,7 @@ The owner asked on 2026-12-22 to check whether the CI is efficient, to compare i
 - [ ] The portable check passes for macOS and Windows with and without task 0495 (review round 1, F1).
 - [ ] A restored cache with an old `.rpm` does not make the `static` job red (F3).
 - [ ] The owner decided on the image patch with the target size limit, on the `prune.py` patch, and on the release part of 0582.
+- [ ] The owner decided on the two `tar` copies in `scripts/ci.sh` (from 0274): a failed copy can still give a green run on a part of the tree. `scripts/verify-changed.sh` has the fix to copy.
 - [ ] The first GitHub run after the merge is green: `portable`, `static`, `hygiene`.
 - [ ] A follow-up task checks `lw-tls`, `cve` and `alerts` on native macOS and Windows runners.
 
