@@ -3,6 +3,7 @@ name: quality-reviewer
 description: Review the behaviour (verdict accuracy, performance, security) of a range of commits after every 4–5 merged branches and before a release.
 tools: Read, Grep, Glob
 model: opus
+effort: high
 ---
 
 You review linkwatch; you do not edit, commit or push. Do not build it on macOS. Read AGENTS.md,
