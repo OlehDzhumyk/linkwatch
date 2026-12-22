@@ -10,6 +10,8 @@ branch:
 
 Note: remove the macOS `run` refusal of task 0590. Also: `cargo test -p lw-sense` passes on macOS (50 reader tests use fake sysfs or /run trees: gate them to Linux or use a real reader); `host_name` and `/etc/resolv.conf` on macOS; `is_root` reads /proc on macOS.
 
+Parts: 0678 and 0679 have the work. This task closes with them.
+
 ## Why
 
 Owner 2026-12-08: macOS and Windows hosts as second and third observation points for `compare`, after 1.0. Estimate and limits: HANDOFF owner-answers line of 2026-12-08. Sources: getifaddrs and the routing socket (PF_ROUTE) for link state; unprivileged ICMP (SOCK_DGRAM) with IP_BOUND_IF; DNS and TCP bound to the interface; CoreWLAN for RSSI, channel, SSID (SSID and BSSID need the location permission, so a signed app). Runs under launchd. No subprocesses.

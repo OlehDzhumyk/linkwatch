@@ -357,7 +357,7 @@ Later readers, one line: a rule reads A1 and A2 first, because they change "time
 
 ## 9. Part 5: decisions for the owner
 
-**Owner answer, 2026-12-22: the recommendation (a) of each row, D1 to D4.**
+**Owner answer, 2026-12-22: the recommendation (a) of each row, D1 to D4.** Later the same day: collect everything that is possible. So the rows B9, B11, D7, F3, F4 and F5 change from "later" to "now" (task 0677).
 
 | # | Question | Options | Recommendation and reason |
 |---|---|---|---|
