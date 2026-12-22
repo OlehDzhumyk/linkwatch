@@ -23,7 +23,7 @@ Owner 2026-12-22: store the devices of the network (IP, MAC, name) as a history,
 - [x] Hard cases: a phone that changes its MAC; one device with two addresses; the same IP for two devices; a router that answers for others; a device that is asleep; two linkwatch hosts; a changed home network.
 - [x] Code tasks with owned files, and at most 3 decisions for the owner.
 
-Result: [docs/design/home-devices.md](../docs/design/home-devices.md), [ADR 0025](../docs/adr/0025-device-history-in-one-file-after-a-yes-for-each-network.md) (proposed), code tasks 0691 to 0697. Open: the owner accepts the specification and answers D1 to D3 (section 12).
+Result: [docs/design/home-devices.md](../docs/design/home-devices.md), [ADR 0026](../docs/adr/0026-device-history-in-one-file-after-a-yes-for-each-network.md) (proposed), code tasks 0691 to 0697. Open: the owner accepts the specification and answers D1 to D3 (section 12).
 
 ## How to check
 

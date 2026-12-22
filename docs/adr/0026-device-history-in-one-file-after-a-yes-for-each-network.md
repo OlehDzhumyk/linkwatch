@@ -1,4 +1,4 @@
-# 0025. The device history is one file, and each network needs its own yes
+# 0026. The device history is one file, and each network needs its own yes
 
 * Status: proposed (task 0690; the owner has not accepted it yet)
 * Date: 2026-12-22

@@ -1,7 +1,7 @@
 # History of the devices in a network (spec for task 0690)
 
 Status: draft for the owner, 2026-12-22. No code starts before the owner accepts it (store format and private data).
-Code facts: master `0c602051`. ADR draft: [0025](../adr/0025-device-history-in-one-file-after-a-yes-for-each-network.md).
+Code facts: master `0c602051`. ADR draft: [0026](../adr/0026-device-history-in-one-file-after-a-yes-for-each-network.md).
 Builds on [home-mode.md](home-mode.md) (§6, rows H1-H8), [ADR 0013](../adr/0013-continuous-mode-retention-and-daily-summaries.md) and [ADR 0018](../adr/0018-evidence-bundle.md).
 All addresses, MACs and names below are invented.
 

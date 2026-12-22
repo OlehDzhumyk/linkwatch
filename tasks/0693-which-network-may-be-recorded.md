@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Owner 2026-12-22: a history of the devices of a network, with a warning, delete, automatic delete and hiding. Code starts only after the owner accepted the specification and ADR 0025.
+Owner 2026-12-22: a history of the devices of a network, with a warning, delete, automatic delete and hiding. Code starts only after the owner accepted the specification and ADR 0026.
 Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), section 3. A pure rule in the place of the home rules, so that home is decided in one place only.
 
 ## Done when
