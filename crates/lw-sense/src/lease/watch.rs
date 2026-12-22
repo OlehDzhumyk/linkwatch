@@ -65,6 +65,15 @@ impl LeaseWatch {
         let picked = pick(self.finder.find(iface.name, iface.ifindex), now);
         self.states.entry(iface.name.to_string()).or_default().step(picked, iface)
     }
+
+    /// The server of the lease that the last check of `iface` saw; `None` is unknown. The lease must
+    /// be of the address that the link has now: a file of the network before, or of a time before a
+    /// fixed address, says nothing about this network. Only for the comparison with the server
+    /// before: it may be a LAN address, so do not store or print it.
+    pub fn server(&self, iface: &LeaseIface<'_>) -> Option<Ipv4Addr> {
+        let lease = self.states.get(iface.name).filter(|s| s.said == Said::Lease)?.last.as_ref()?;
+        lease.server.filter(|_| lease.address.is_some() && lease.address == iface.ipv4)
+    }
 }
 
 /// Only a start that the file states can end a lease. The time of the last write is a guess: a
@@ -183,6 +192,33 @@ fn remember(old: Option<Facts>, mut new: Facts) -> Facts {
 mod tests {
     use super::*;
     use crate::model::LeaseSource;
+
+    #[test]
+    fn the_server_is_known_only_while_a_lease_of_the_address_is_seen() {
+        let ip = |n| Some(Ipv4Addr::new(192, 0, 2, n));
+        let (own, a, b) = (ip(50), ip(1), ip(9));
+        let link = |name, ipv4| LeaseIface { name, ifindex: None, ipv4, gateway: None };
+        let of = |source, address, server| Picked::Lease(Box::new(Facts { address, server, ..Facts::empty(source) }));
+        let lease = |address, server| of(LeaseSource::NetworkManager, address, server);
+        let mut watch = LeaseWatch::new(LeaseDirs::under(std::path::Path::new("/nonexistent")));
+        assert_eq!(watch.server(&link("wlo1", own)), None, "no check yet");
+        let rows = [
+            ("a lease that states no address", lease(None, a), None),
+            ("a lease", lease(own, a), a),
+            ("the same server from another client", of(LeaseSource::Networkd, own, a), a),
+            ("a new server", lease(own, b), b),
+            ("a lease that states no server: the last one", lease(own, None), b),
+            ("a write in progress", Picked::Pending, b),
+            ("no lease seen", Picked::NotSeen(LeaseNotSeen::Expired), None),
+            ("a lease of another address", lease(ip(51), a), None),
+            ("seen again", lease(own, a), a),
+        ];
+        for (case, picked, want) in rows {
+            watch.states.entry("wlo1".into()).or_default().step(picked, &link("wlo1", own));
+            let got = [link("wlo1", own), link("wlo1", None), link("eth0", own)].map(|l| watch.server(&l));
+            assert_eq!(got, [want, None, None], "{case}");
+        }
+    }
 
     #[test]
     fn why_no_lease_is_seen() {

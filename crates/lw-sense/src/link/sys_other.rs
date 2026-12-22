@@ -35,10 +35,6 @@ pub fn arp_mac(_ip: Ipv4Addr, _iface: Option<&str>) -> Option<String> {
     None
 }
 
-pub fn dhcp_server(_iface: &str) -> Option<Ipv4Addr> {
-    None
-}
-
 pub(super) fn driver_of(_iface_dir: &Path) -> Option<String> {
     None
 }
@@ -69,6 +65,6 @@ mod tests {
         let numbers = [rx_packets("lo"), read_u64(&lo.join("ifindex")), ifindex_sysfs("lo").map(u64::from), index_of("lo").map(u64::from)];
         assert_eq!(numbers, [None; 4]);
         assert_eq!([driver_of(lo), name_of(1), arp_mac(Ipv4Addr::LOCALHOST, None)], [None, None, None]);
-        assert_eq!((dhcp_server("lo"), mac_first_octet(lo)), (None, None));
+        assert_eq!(mac_first_octet(lo), None);
     }
 }

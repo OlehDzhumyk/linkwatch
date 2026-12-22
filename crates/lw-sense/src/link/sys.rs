@@ -140,14 +140,6 @@ pub fn arp_mac(ip: Ipv4Addr, iface: Option<&str>) -> Option<String> {
     parse_arp_table(&text).into_iter().find(|(a, _, dev)| *a == ip && iface.is_none_or(|i| i == dev)).map(|(_, mac, _)| mac)
 }
 
-/// DHCP server address for `iface` from `/run/systemd/netif/leases/<ifindex>`, if readable.
-pub fn dhcp_server(iface: &str) -> Option<Ipv4Addr> {
-    let idx = ifindex_sysfs(iface)?;
-    let path = Path::new("/run/systemd/netif/leases").join(idx.to_string());
-    let text = std::fs::read_to_string(path).ok()?;
-    crate::lease::parse_systemd_lease_server(&text)
-}
-
 /// Name of the kernel driver behind the interface with the sysfs directory `iface_dir` (the last
 /// part of the `device/driver` link), if any.
 pub(super) fn driver_of(iface_dir: &Path) -> Option<String> {

@@ -16,7 +16,7 @@ fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 }
 
 /// Extracts `SERVER_ADDRESS=` from a systemd-networkd lease file.
-pub fn parse_systemd_lease_server(text: &str) -> Option<Ipv4Addr> {
+fn parse_systemd_lease_server(text: &str) -> Option<Ipv4Addr> {
     value(text, "SERVER_ADDRESS")?.parse().ok()
 }
 

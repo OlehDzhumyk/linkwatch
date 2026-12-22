@@ -1,7 +1,7 @@
 //! DHCP leases (task 0425): the lease files of systemd-networkd, the internal client of
 //! NetworkManager, dhclient and dhcpcd. [`LeaseWatch`] reads a file when its time or size changes
 //! and gives one `dhcp_lease` event for a real change. Roles leave this module, never a LAN
-//! address, a host name or a domain. No path leaves it either: a dhcpcd file name has the SSID.
+//! address, a host name or a domain; [`LeaseWatch::server`] is the one exception. No path leaves it either: a dhcpcd file name has the SSID.
 //!
 //! | Case                                  | Event                                            |
 //! |---------------------------------------|--------------------------------------------------|
@@ -33,14 +33,13 @@ mod tests;
 mod watch;
 
 pub use find::LeaseDirs;
-pub use keyfile::parse_systemd_lease_server;
 pub use watch::{LeaseIface, LeaseWatch};
 
 use crate::model::{HostRole, Ipv4Scope, LeaseHost, LeaseInfo, LeaseSource};
 use std::net::Ipv4Addr;
 use std::time::SystemTime;
 
-/// What one lease file states, with raw addresses. It stays inside this module.
+/// What one lease file states, with raw addresses. It stays inside this module ([`LeaseWatch::server`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Facts {
     source: LeaseSource,

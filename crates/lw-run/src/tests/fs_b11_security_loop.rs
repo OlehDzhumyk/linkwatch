@@ -52,9 +52,9 @@ pub(super) fn gateway_of(name: &str, mut read: GatewayRead) -> GatewayRead {
     read
 }
 
-/// The DHCP server of the lease that the loop sees.
+/// The DHCP server that the loop sees: the one of the faked path, else the one in the lease files.
 pub(super) fn dhcp_of(name: &str, real: Option<Ipv4Addr>) -> Option<Ipv4Addr> {
-    fake(name).map_or(real, |f| f.dhcp)
+    fake(name).and_then(|f| f.dhcp).or(real)
 }
 
 fn on(name: &'static str, mac: &'static str) -> Fake {
@@ -101,25 +101,28 @@ const ROUTER_B: Fake =
     Fake { name: IFACE, gw: Ipv4Addr::new(198, 51, 100, 1), mac: "02:00:00:00:00:0b", dhcp: Some(Ipv4Addr::new(198, 51, 100, 1)) };
 
 /// The events (security and network change) after one pass of `security_loop` per read, with the
-/// session target on router A, and whether the session split.
-async fn run_reads(reads: &[Fake]) -> (Vec<String>, bool) {
+/// session target on router `on`, and whether the session split. `write` puts the lease files of a
+/// read, by its number, below the root that it gets.
+async fn run_passes(on: Fake, reads: &[Fake], write: impl Fn(usize, &Path)) -> (Vec<String>, bool) {
     let d = tempfile::tempdir().unwrap();
-    let (mut ctx, stop) = ctx_on(d.path(), &[IFACE], Config::default()).await;
+    let (mut ctx, _stop) = ctx_on(&d.path().join("data"), &[IFACE], Config::default()).await;
+    let [a, b, c, _] = on.gw.octets();
     let start = PathTarget {
         iface: IFACE.into(),
         role: IfaceRole::Ethernet,
-        gateway_ip: Some(ROUTER_A.gw.into()),
-        gateway_mac: Some(ROUTER_A.mac.into()),
-        subnet: Some("192.0.2.0/24".into()),
+        gateway_ip: Some(on.gw.into()),
+        gateway_mac: Some(on.mac.into()),
+        subnet: Some(format!("{a}.{b}.{c}.0/24")),
         ssid: None,
     };
+    let servers = LeaseServers::under(d.path());
     let parts = watch_parts(vec![start], NetworkFingerprint::default(), &WatchTap::default());
     ctx.fingerprint = parts.view.clone();
     let mut feed = ctx.live.feed.subscribe();
-    stop.send(true).unwrap();
-    for read in reads {
+    for (n, read) in reads.iter().enumerate() {
+        write(n, d.path());
         PATHS.set(vec![*read]);
-        security_loop(ctx.clone()).await.unwrap();
+        security_pass(&ctx, &servers).await;
         parts.task.lock().await.take_queued(&ctx);
     }
     let events = events_so_far(&ctx, &mut feed)
@@ -150,6 +153,106 @@ async fn fs_b11_a_network_change_is_no_rogue_gateway_and_a_new_dhcp_server_is() 
         ("another network for one read only", vec![ROUTER_A, ROUTER_B, ROUTER_A], Vec::new(), false),
     ];
     for (case, reads, want, split) in cases {
-        assert_eq!(run_reads(&reads).await, (want, split), "{case}");
+        assert_eq!(run_passes(ROUTER_A, &reads, |_, _| ()).await, (want, split), "{case}");
+    }
+}
+
+/// The path and the text of a lease file below the root; no text: the file is gone.
+#[cfg(target_os = "linux")]
+type LeaseFile = (String, Option<String>);
+
+/// The NetworkManager lease of connection `id`: the address of the host and the DHCP server.
+#[cfg(target_os = "linux")]
+fn nm(id: u8, iface: &str, own: &str, server: Option<&str>) -> LeaseFile {
+    let server = server.map(|s| format!("SERVER_ADDRESS={s}\n")).unwrap_or_default();
+    let path = format!("var/lib/NetworkManager/internal-00000000-0000-0000-0000-00000000000{id}-{iface}.lease");
+    (path, Some(format!("ADDRESS={own}\n{server}LIFETIME=3600\n")))
+}
+
+#[cfg(target_os = "linux")]
+fn dhclient(own: &str, server: &str) -> LeaseFile {
+    let text = format!(
+        "lease {{\n  interface \"{IFACE}\";\n  fixed-address {own};\n  option dhcp-server-identifier {server};\n  expire never;\n}}\n"
+    );
+    ("var/lib/dhcp/dhclient.leases".into(), Some(text))
+}
+
+/// Writes the files of read `n`. Each read has its own file time: the newest file counts.
+#[cfg(target_os = "linux")]
+fn write_leases(root: &Path, n: usize, files: &[LeaseFile]) {
+    for (path, text) in files {
+        let full = root.join(path);
+        let Some(text) = text else {
+            std::fs::remove_file(full).unwrap();
+            continue;
+        };
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(&full, text).unwrap();
+        let at = std::time::UNIX_EPOCH + Duration::from_secs(1_800_000_000 + n as u64);
+        std::fs::File::options().write(true).open(&full).and_then(|f| f.set_modified(at)).unwrap();
+    }
+}
+
+/// Task 0598 (0437 item 10): the server comes from the reader of the `dhcp_lease` events, so a host
+/// with NetworkManager or dhclient reports a new DHCP server too. The headline of a changed server
+/// is critical: a lease that says nothing about the network of the path must give no change.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn fs_b11_only_a_new_server_in_a_lease_of_the_path_is_a_new_dhcp_server() {
+    /// Each pass: the router of the path, and the lease files that are written before it.
+    type Passes = Vec<(Fake, Vec<LeaseFile>)>;
+    let no_hook = |f| Fake { dhcp: None, ..f };
+    let (a, b) = (no_hook(ROUTER_A), no_hook(ROUTER_B));
+    let on_a = |server| nm(1, IFACE, "192.0.2.10", server);
+    let good = || on_a(Some("192.0.2.1"));
+    let on_b = || nm(2, IFACE, "198.51.100.10", Some("198.51.100.1"));
+    let gone = |(path, _): LeaseFile| (path, None);
+    let broken = |(path, _): LeaseFile| (path, Some("\u{0}\u{1}".to_string()));
+    let changed = "rogue_gateway high: DHCP server changed from 192.0.2.1 to 192.0.2.99".to_string();
+    let rows: Vec<(&str, Fake, Passes, Vec<String>, bool)> = vec![
+        ("a new server", a, vec![(a, vec![good()]), (a, vec![on_a(Some("192.0.2.99"))])], vec![changed.clone()], false),
+        (
+            "a new server from another client",
+            a,
+            vec![(a, vec![good()]), (a, vec![dhclient("192.0.2.10", "192.0.2.99")])],
+            vec![changed],
+            false,
+        ),
+        ("the same server from another client", a, vec![(a, vec![good()]), (a, vec![dhclient("192.0.2.10", "192.0.2.1")])], vec![], false),
+        (
+            "a lease with no server, no file, a broken file, and the lease again",
+            a,
+            vec![(a, vec![good()]), (a, vec![on_a(None)]), (a, vec![gone(good())]), (a, vec![broken(good())]), (a, vec![good()])],
+            vec![],
+            false,
+        ),
+        (
+            "the lease of another interface",
+            a,
+            vec![(a, vec![good()]), (a, vec![nm(2, "lwb11x", "192.0.2.10", Some("192.0.2.99"))])],
+            vec![],
+            false,
+        ),
+        (
+            "an old lease on the disk at the start",
+            a,
+            vec![(a, vec![nm(2, IFACE, "192.0.2.77", Some("192.0.2.99"))]), (a, vec![good()])],
+            vec![],
+            false,
+        ),
+        ("a move: the old lease stays", a, vec![(a, vec![good()]), (b, vec![]), (b, vec![])], vec!["network_change".into()], true),
+        ("the session after a move: first the old lease", b, vec![(b, vec![good()]), (b, vec![]), (b, vec![on_b()])], vec![], false),
+        (
+            "back after one read of another network: first its lease",
+            a,
+            vec![(a, vec![good()]), (b, vec![on_b()]), (a, vec![]), (a, vec![good()])],
+            vec![],
+            false,
+        ),
+    ];
+    for (case, on, passes, want, split) in rows {
+        let (reads, files): (Vec<Fake>, Vec<Vec<LeaseFile>>) = passes.into_iter().unzip();
+        let got = run_passes(on, &reads, |n, root| write_leases(root, n, &files[n])).await;
+        assert_eq!(got, (want, split), "{case}");
     }
 }

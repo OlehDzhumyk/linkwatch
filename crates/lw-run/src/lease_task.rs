@@ -11,16 +11,38 @@ const CHECK_EVERY: Duration = Duration::from_secs(10);
 /// A check reads a few small local files. A longer one means the disk is stuck: say so.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
+fn lease_iface<'a>(name: &'a str, l: &LinkState) -> LeaseIface<'a> {
+    LeaseIface { name, ifindex: link::ifindex_sysfs(name), ipv4: l.ipv4, gateway: l.gateway }
+}
+
 fn check_all(watch: &mut LeaseWatch, ifaces: &[(String, IfaceRole)]) -> Vec<EventKind> {
     let now = SystemTime::now();
-    ifaces
-        .iter()
-        .filter_map(|(name, _)| {
-            let l = link::read_with(name, false);
-            let iface = LeaseIface { name, ifindex: link::ifindex_sysfs(name), ipv4: l.ipv4, gateway: l.gateway };
-            watch.check(&iface, now)
-        })
-        .collect()
+    ifaces.iter().filter_map(|(name, _)| watch.check(&lease_iface(name, &link::read_with(name, false)), now)).collect()
+}
+
+/// The DHCP server of a path, for the security check: the same reader as the `dhcp_lease` events,
+/// so each DHCP client counts (task 0598). It has its own watch, because the server and the network
+/// of the path must be read at the same moment: a value from the last lease check can be the
+/// server of the network before.
+pub(super) struct LeaseServers(Arc<Mutex<LeaseWatch>>);
+
+impl LeaseServers {
+    pub(super) fn under(root: &Path) -> Self {
+        Self(Arc::new(Mutex::new(LeaseWatch::new(LeaseDirs::under(root)))))
+    }
+
+    /// The server of the lease of `name` now; `None` is unknown. After [`CHECK_TIMEOUT`] it is
+    /// unknown, and also in each later call until the stuck read ends: at most one thread waits.
+    pub(super) async fn of(&self, name: &str, l: &LinkState) -> Option<Ipv4Addr> {
+        let (watch, name, l) = (self.0.clone(), name.to_string(), l.clone());
+        let read = tokio::task::spawn_blocking(move || {
+            let mut watch = watch.try_lock().ok()?;
+            let iface = lease_iface(&name, &l);
+            watch.check(&iface, SystemTime::now());
+            watch.server(&iface)
+        });
+        tokio::time::timeout(CHECK_TIMEOUT, read).await.ok()?.ok()?
+    }
 }
 
 pub(super) async fn lease_loop(ctx: Ctx) -> anyhow::Result<()> {

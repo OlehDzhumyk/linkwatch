@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::clock::mono_ns;
+use crate::lease_task::LeaseServers;
 use crate::target_watch::read::{GatewayRead, ssid_of};
+use std::path::Path;
 
 /// A sleep of a blocking thread that ends early on a stop. True on a stop.
 pub(super) fn sleep_blocking_until_stop(ctx: &Ctx, d: Duration) -> bool {
@@ -30,67 +32,72 @@ pub(super) fn sleep_blocking_while(ctx: &Ctx, d: Duration, same: impl Fn() -> bo
 pub(super) async fn security_loop(ctx: Ctx) -> anyhow::Result<()> {
     const EVERY: Duration = Duration::from_secs(5);
     let mut rx = ctx.shutdown.clone();
+    let servers = LeaseServers::under(Path::new("/"));
     loop {
-        let ifaces = ctx.ifaces.get();
-        let has_wifi = ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
-        // Opened at each read: a failed open gives no SSID (Unknown), and the next read tries again.
-        let mut nl = if has_wifi { wifi::Nl80211::open().ok() } else { None };
-        for (name, role) in ifaces.iter() {
-            let l = link::read_with(name, false);
-            #[cfg(test)]
-            let l = fs_b11_security_loop::link_of(name, l);
-            // One read of the target watch per path, a path down too (task 0442): the gateway and
-            // the SSID at the same moment.
-            let read = GatewayRead::of(name, &l, &ctx.cfg);
-            #[cfg(test)]
-            let read = fs_b11_security_loop::gateway_of(name, read);
-            let (gw_ip, mac, sub) = (read.ip, read.mac.clone(), read.subnet.clone());
-            let on_lan = ctx.observe_target(read.target(name, *role, ssid_of(name, *role, nl.as_mut())));
-            if !(l.carrier && l.ipv4.is_some()) {
-                continue;
-            }
-            let dhcp = link::dhcp_server(name);
-            #[cfg(test)]
-            let dhcp = fs_b11_security_loop::dhcp_of(name, dhcp);
-            let evs = {
-                let mut sec = ctx.security.lock().unwrap_or_else(|e| e.into_inner());
-                // A gateway or DHCP server change counts only on the LAN of the session (rule:
-                // `TargetWatch::on_session_lan`). On another network the target watch splits the
-                // session (task 0498): no security event.
-                let mut evs = if on_lan { sec.check_gateway_dhcp(name, l.gateway, dhcp) } else { Vec::new() };
-                if let (Some(g), Some(m)) = (gw_ip, mac.as_deref()) {
-                    evs.extend(sec.check_gateway_mac(name, g, m));
-                }
-                evs
-            };
-            ctx.emit_all(evs);
-            ctx.update_fingerprint(|fp| {
-                let mut ch = false;
-                if fp.gateway_ip.is_none()
-                    && let Some(g) = gw_ip
-                {
-                    fp.gateway_ip = Some(g);
-                    ch = true;
-                }
-                if fp.gateway_mac.is_none()
-                    && let Some(m) = mac.clone()
-                {
-                    fp.gateway_mac = Some(m);
-                    ch = true;
-                }
-                if fp.subnet.is_none()
-                    && let Some(sb) = sub
-                {
-                    fp.subnet = Some(sb);
-                    ch = true;
-                }
-                ch
-            });
-        }
-        drop(nl); // a socket is not held across the wait
+        security_pass(&ctx, &servers).await;
         if sleep_or_stop(&mut rx, EVERY).await {
             return Ok(());
         }
+    }
+}
+
+/// One pass over the paths of now. No socket is held across the wait after it.
+async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
+    let ifaces = ctx.ifaces.get();
+    let has_wifi = ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
+    // Opened at each read: a failed open gives no SSID (Unknown), and the next read tries again.
+    let mut nl = if has_wifi { wifi::Nl80211::open().ok() } else { None };
+    for (name, role) in ifaces.iter() {
+        let l = link::read_with(name, false);
+        #[cfg(test)]
+        let l = fs_b11_security_loop::link_of(name, l);
+        // One read of the target watch per path, a path down too (task 0442): the gateway and
+        // the SSID at the same moment.
+        let read = GatewayRead::of(name, &l, &ctx.cfg);
+        #[cfg(test)]
+        let read = fs_b11_security_loop::gateway_of(name, read);
+        let (gw_ip, mac, sub) = (read.ip, read.mac.clone(), read.subnet.clone());
+        let on_lan = ctx.observe_target(read.target(name, *role, ssid_of(name, *role, nl.as_mut())));
+        if !(l.carrier && l.ipv4.is_some()) {
+            continue;
+        }
+        let dhcp = servers.of(name, &l).await;
+        #[cfg(test)]
+        let dhcp = fs_b11_security_loop::dhcp_of(name, dhcp);
+        let evs = {
+            let mut sec = ctx.security.lock().unwrap_or_else(|e| e.into_inner());
+            // A gateway or DHCP server change counts only on the LAN of the session (rule:
+            // `TargetWatch::on_session_lan`). On another network the target watch splits the
+            // session (task 0498): no security event.
+            let mut evs = if on_lan { sec.check_gateway_dhcp(name, l.gateway, dhcp) } else { Vec::new() };
+            if let (Some(g), Some(m)) = (gw_ip, mac.as_deref()) {
+                evs.extend(sec.check_gateway_mac(name, g, m));
+            }
+            evs
+        };
+        ctx.emit_all(evs);
+        ctx.update_fingerprint(|fp| {
+            let mut ch = false;
+            if fp.gateway_ip.is_none()
+                && let Some(g) = gw_ip
+            {
+                fp.gateway_ip = Some(g);
+                ch = true;
+            }
+            if fp.gateway_mac.is_none()
+                && let Some(m) = mac.clone()
+            {
+                fp.gateway_mac = Some(m);
+                ch = true;
+            }
+            if fp.subnet.is_none()
+                && let Some(sb) = sub
+            {
+                fp.subnet = Some(sb);
+                ch = true;
+            }
+            ch
+        });
     }
 }
 

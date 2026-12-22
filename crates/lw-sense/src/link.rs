@@ -21,7 +21,7 @@ mod sys;
 mod sys_other;
 mod tether;
 
-pub use sys::{arp_mac, detect_role_in, dhcp_server, ifindex_sysfs, read_with, rx_packets};
+pub use sys::{arp_mac, detect_role_in, ifindex_sysfs, read_with, rx_packets};
 pub(crate) use sys::{index_of, name_of, read_u64};
 pub use tether::{SkippedTether, skipped_tethers_in};
 
