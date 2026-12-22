@@ -1,0 +1,32 @@
+---
+id: 0683
+title: "Linux: packet counters of the host (IP, ICMP, UDP, TCP), and packets that our own probes lost"
+status: todo
+priority: p1
+size: m
+depends: 0677
+branch:
+---
+
+## Why
+
+Owner 2026-12-22: collect all data that each platform can give; the analysis comes later.
+`tcp_retrans` has no count of sent segments, so nobody can calculate a share later. And a probe that this host lost looks like a loss of the network.
+Specification: [docs/design/collection-inventory.md](../docs/design/collection-inventory.md), rows V10 to V19.
+
+## Done when
+
+- [ ] V10 to V14: the named counters of `/proc/net/snmp` and `/proc/net/netstat`. The first file is read one time for all readers.
+- [ ] V15 and V16: sockets and the connection table, each 60 s. V18: the TCP settings, one time per run. V19: packets sent, multicast, groups as a count.
+- [ ] V17: lost packets of each own probe socket (`SO_MEMINFO`), by path and probe. A test fills the buffer of a socket and gets a count above 0.
+- [ ] No group address and no address of a connection is in the record.
+- [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
+- [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
+- [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
+- [ ] The brief has the context list of `docs/process/coordinator.md`.
+
+## How to check
+
+The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated. The report has the measured time of each new read and the bytes per day of one real hour.
+
+Files you own: `crates/lw-sense/src/run_counters/**`, new `crates/lw-sense/src/run_counters/transport.rs`, new `crates/lw-sense/src/probe/own_drops.rs`, `crates/lw-sense/src/probe/mod.rs`, `crates/lw-run/src/counters_task.rs`, `crates/lw-run/src/tick.rs` (only the call; it must not grow), new `crates/lw-model/src/model/transport_counters.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0683-*.md`
