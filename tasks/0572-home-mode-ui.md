@@ -23,6 +23,7 @@ The mockup is approved. The choice "everyone" is not in the mockup (owner 2026-1
 - [ ] When access without a key stops, an open page tries again for 30 s before it shows the sign-in page: a short Wi-Fi fault on the host also stops it.
 - [ ] A browser without a key sees no list of keys or waiting devices.
 - [ ] While "everyone" is on, the page says before and after "Yes" that "home mode on" for the same or a new router turns it off (from 0576; the command says it already).
+- [ ] `docs/INSTALL.md` (review 0576 r2-n1): when the owner set `[router] upnp_url` to another host, a probe without a key can also go to that host. Now the text says "no other address".
 - [ ] The owner looks at the choice and the badge before the merge.
 - [ ] Texts in EN and UK. `dist` is committed.
 
