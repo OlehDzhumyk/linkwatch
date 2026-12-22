@@ -2,7 +2,7 @@
 //! repeat gives nothing. Facts of other interfaces are dropped.
 
 use super::parse::Kernel;
-use crate::model::{IpFamily, RtnlChange, RtnlEvent};
+use crate::model::{IpFamily, RtnlChange, RtnlEvent, names_device};
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::net::IpAddr;
@@ -89,7 +89,8 @@ impl Tracker {
                 }
             }
             Kernel::Neigh { index, addr, state, mac } => {
-                let hash = mac.map(|m| self.salt.hash_one(m));
+                // The hash hides which MAC it was, so the rule comes before it (task 0648).
+                let hash = mac.filter(|m| names_device(*m)).map(|m| self.salt.hash_one(m));
                 if let Some(p) = self.by_index(index) {
                     p.neighbour(addr, state, hash, out);
                 }

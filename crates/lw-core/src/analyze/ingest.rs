@@ -82,7 +82,7 @@ impl Ingested {
                     EventKind::Reconnect { iface, .. } => self.ifs.entry(iface.clone()).or_default().radio.reconnects += 1,
                     _ => {}
                 }
-                super::stages::shared_wan::add_event_key(&mut self.wan_keys, &e.run, ev);
+                super::stages::shared_wan::add_event_key(&mut self.wan_keys, &e.run, ev, opts.router_mac_hidden);
                 if keeps_event(ev) {
                     self.events.push((e.ts, ev.clone()));
                 }
