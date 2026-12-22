@@ -139,8 +139,8 @@ Existing keys keep their words. New keys (all in `locale_en.ts` and `locale_uk.t
 | `next.evidence` | Read the Details: the report found a fact outside the outages. | Прочитайте подробиці: звіт знайшов факт поза збоями. |
 
 `next.evidence` is for the evidence headlines of `HEADLINE` in `format.ts` (`other_network`,
-`dhcp_server_changed`, `router_resets`, `nothing_measured`, `little_measured`,
-`all_points_polluted`). The next-step key is a function of the title only: one text per title,
+`dhcp_server_changed`, `router_resets`, `nothing_measured`, `little_measured`, `nothing_read`,
+`little_read`, `all_points_polluted`). The next-step key is a function of the title only: one text per title,
 no new rule.
 
 ## 5. API fields

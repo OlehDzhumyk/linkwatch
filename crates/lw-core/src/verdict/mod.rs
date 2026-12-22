@@ -50,6 +50,8 @@
 //! address) gets `nothing_measured`, never a healthy sentence, unless the live verdict names a
 //! failure (task 0383). When even the best path measured under `limits::MIN_MEASURED_SHARE` of
 //! the longest seen time it gets `little_measured` in the same way (tasks 0390 and 0398).
+//! When a path had ticks without a result (nobody could read its state, task 0628), these two are
+//! `nothing_read` and `little_read`: nobody saw that the path had no link.
 //! A pack in which every point is polluted (`Counts::all_points_polluted`, task 0414) gets
 //! `all_points_polluted`, after the evidence outside the incidents: no layer, no healthy sentence.
 //! A pack in which polluted points measured and the other points have no data
@@ -93,7 +95,7 @@ pub mod text;
 pub use dbm::{SignalLimit, printed_dbm, printed_dbm_for, printed_point_dbm};
 pub use dns_cause::DnsCause;
 pub use evidence::Evidence;
-pub use nothing_measured::{Unmeasured, unmeasured};
+pub use nothing_measured::{Seen, Unmeasured, unmeasured};
 pub use one_path::{LiveVerdict, OnePath, ROUTER_NOT_EXCLUDED};
 use single::single_path_headline;
 pub use single::{Single, Unlinked};
@@ -212,6 +214,8 @@ pub const CODES: &[&str] = &[
     "live_host_stalled",
     "nothing_measured",
     "little_measured",
+    "nothing_read",
+    "little_read",
     "all_points_polluted",
     "only_polluted_measured",
     "waiting",

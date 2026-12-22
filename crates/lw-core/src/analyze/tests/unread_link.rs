@@ -6,10 +6,10 @@ use super::*;
 use crate::analyze::reclassify::Reclassifier;
 
 /// The sample of `iface` at second `at`. `g`: good. `f`: the internet fails, the gateway and the ISP hop answer.
-/// `d`: no carrier. `u`: a read link, but no internet probe was measured. `G`, `F`, `U`: the same as
+/// `l`: the gateway and the internet fail. `d`: no carrier. `u`: a read link, but no internet probe was measured. `G`, `F`, `U`: the same as
 /// `g`, `f`, `u` with an unread link. ` `: no tick. The state is the one that the live loop records.
 fn second(at: i64, iface: &str, role: IfaceRole, what: char) -> Option<Envelope> {
-    let mut e = tick(at, iface, role, matches!(what, 'f' | 'F' | 'd'));
+    let mut e = tick(at, iface, role, matches!(what, 'f' | 'F' | 'l' | 'd'));
     let Record::Sample(s) = &mut e.rec else { unreachable!() };
     match what {
         ' ' => return None,
@@ -17,6 +17,7 @@ fn second(at: i64, iface: &str, role: IfaceRole, what: char) -> Option<Envelope>
             s.link = Some(LinkState { present: true, up: true, ..Default::default() });
             (s.gw, s.isp, s.net, s.state) = (None, None, MultiResult::default(), PathState::LinkDown);
         }
+        'l' => (s.gw, s.isp, s.state) = (Some(ProbeResult::fail("timeout")), None, PathState::LanDown),
         'u' | 'U' => (s.net, s.state) = (MultiResult::default(), PathState::Unknown),
         'F' => (s.isp, s.state) = (Some(ProbeResult::ok(5.0)), PathState::Unknown),
         _ => s.isp = Some(ProbeResult::ok(5.0)),
@@ -127,14 +128,49 @@ fn a_blind_tick_is_no_outage_and_no_good_time_recorded_and_reclassified() {
     }
 }
 
+/// A path whose state nobody could read is not healthy, and nobody saw that it had no link: the
+/// headline and the finding of the path say that the state was not read. The wired path of the rows
+/// is `eth0`; an empty column is no path.
+#[test]
+fn a_path_that_nobody_could_read_is_not_healthy_and_not_unplugged() {
+    let n = |c: &str, n: usize| c.repeat(n);
+    let blind_after = format!("{}{}", n("g", 60), n("F", 7200));
+    let incident = format!("{}{}{}", n("g", 300), n("l", 30), n("g", 270));
+    // (case, cable, Wi-Fi, headline, the paths that the report says were not read)
+    let rows: [(&str, String, String, &str, &[&str]); 10] = [
+        ("A: one blind path", n("", 0), n("F", 300), "nothing_read", &["wlo1"]),
+        ("B: two blind paths", n("F", 300), n("F", 300), "nothing_read", &["eth0", "wlo1"]),
+        ("C: a good minute, then two blind hours", n("", 0), blind_after, "little_read", &[]),
+        ("D: a Wi-Fi with an incident, a blind cable", n("F", 600), incident.clone(), "single_health", &["eth0"]),
+        ("Linux: a read link, no probe was measured", n("", 0), n("u", 300), "nothing_read", &["wlo1"]),
+        ("an unread link, no probe was sent", n("", 0), n("U", 300), "nothing_read", &["wlo1"]),
+        ("a blind path and a cable without carrier", n("d", 300), n("F", 300), "nothing_read", &["wlo1"]),
+        ("half of the time blind", n("", 0), format!("{}{}", n("g", 300), n("F", 300)), "single_clean", &[]),
+        ("no carrier at all", n("d", 300), n("", 0), "nothing_measured", &[]),
+        ("a Wi-Fi with an incident, a cable without carrier", n("d", 600), incident, "single_health_no_link", &[]),
+    ];
+    let mut wrong = Vec::new();
+    for (case, cable, wifi, headline, not_read) in rows {
+        let r = report(&session(&cable, &wifi));
+        let of = |code: &str| r.findings_msg.iter().filter(|m| m.code == code).map(|m| m.args["iface"].clone()).collect::<Vec<_>>();
+        let unplugged: &[&str] = if cable.starts_with('d') { &["eth0"] } else { &[] };
+        let got = (crate::verdict::headline(&r, None).code, of("f_not_read"), of("f_never_link"), of("f_no_addr"));
+        let names = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let want = (headline, names(not_read), names(unplugged), vec![]);
+        if got != want {
+            wrong.push(format!("{case}: {got:?}, want {want:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "(headline, not read, never had link, no address)\n{}", wrong.join("\n"));
+}
+
 /// A session with only blind ticks has no measured time: nobody may read it as "100 %".
 #[test]
-fn a_session_with_only_blind_ticks_claims_nothing() {
+fn a_session_with_only_blind_ticks_has_no_measured_time() {
     let r = report(&session("", &"F".repeat(300)));
     let i = &r.ifaces[0];
     assert_eq!((i.ticks, i.had_link, r.episodes.len()), (0, false, 0));
     assert_eq!((i.coverage.measured_s, i.coverage.no_result_s), (0, 300));
-    assert_ne!(crate::verdict::headline(&r, None).code, "ok");
 }
 
 /// An outage goes on over blind ticks: they are no recovery, so its start does not move. A good tick

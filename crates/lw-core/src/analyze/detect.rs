@@ -174,7 +174,9 @@ fn session_findings(r: &Report) -> Vec<Msg> {
     use crate::msg;
     let mut f = vec![];
     for i in r.ifaces.iter().filter(|i| !i.measured()) {
-        if i.never_had_link() {
+        if i.not_read() {
+            f.push(msg!("f_not_read", "{iface}: not measured, the state of this path could not be read", iface = i.iface));
+        } else if i.never_had_link() {
             f.push(msg!("f_never_link", "{iface}: never had link during this session (not connected)", iface = i.iface));
         } else {
             f.push(msg!(

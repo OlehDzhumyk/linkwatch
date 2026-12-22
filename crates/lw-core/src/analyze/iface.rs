@@ -22,6 +22,10 @@ pub struct IfaceReport {
     /// 0636). Not in the JSON: the finding `f_busy_raised` says it.
     #[serde(skip)]
     pub busy_times: Vec<HarmfulBusyTime>,
+    /// Ticks without a result: the state of the path could not be read (`classify::TickClass`, task
+    /// 0628). Not in the JSON: `coverage.no_result_s` has the time.
+    #[serde(skip)]
+    pub no_result_ticks: u64,
     pub role: Option<IfaceRole>,
     pub ticks: u64,
     /// Ticks without link or address (not counted as outages or in availability).

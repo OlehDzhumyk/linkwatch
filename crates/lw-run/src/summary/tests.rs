@@ -241,7 +241,7 @@ fn up_for<const N: u64>(i: u64) -> Probe {
 }
 
 /// Task 0390: a run that measured almost nothing is not listed as "All OK". The report of the same
-/// samples says `little_measured` exactly for the rows that the list gives as `unknown`.
+/// samples says `little_measured` or `little_read` exactly for the rows that the list gives as `unknown`.
 #[test]
 fn the_session_list_is_not_all_ok_when_almost_nothing_was_measured() {
     use IfaceRole::{Ethernet, Wifi};
@@ -251,8 +251,13 @@ fn the_session_list_is_not_all_ok_when_almost_nothing_was_measured() {
     fn failed_first_minute(i: u64) -> Probe {
         if i < 60 { Probe::WanDown } else { Probe::NoLink }
     }
-    let cases: [(&str, &[Path_], u64, &str); 5] = [
+    fn blind_after_a_minute(i: u64) -> Probe {
+        if i < 60 { Probe::Up } else { Probe::Blind }
+    }
+    let cases: [(&str, &[Path_], u64, &str); 7] = [
         ("one minute of a 20 h run", &[("eth0", Ethernet, up_for::<60>)], 72_000, "unknown"),
+        ("one minute, then nobody can read the path (task 0628)", &[("wlan0", Wifi, blind_after_a_minute)], 72_000, "unknown"),
+        ("the same, exactly at the limit", &[("wlan0", Wifi, blind_after_a_minute)], 1200, "all_ok"),
         ("exactly at the limit", &[("eth0", Ethernet, up_for::<60>)], 1200, "all_ok"),
         ("one tick under the limit", &[("eth0", Ethernet, up_for::<59>)], 1200, "unknown"),
         ("a Wi-Fi without link does not pull down", &[("eth0", Ethernet, up_for::<100>), ("wlan0", Wifi, no_link)], 1200, "all_ok"),
@@ -265,11 +270,11 @@ fn the_session_list_is_not_all_ok_when_almost_nothing_was_measured() {
         let dir = write_session(tmp.path(), &sum, &recorded);
         let verdict = crate::store::read::summary(&dir).unwrap()["verdict"].as_str().unwrap().to_string();
         let report = session::load(&dir, &session::LoadOpts::default()).unwrap().report;
-        let little = lw_core::verdict::headline(&report, None).code == "little_measured";
+        let little = ["little_measured", "little_read"].contains(&lw_core::verdict::headline(&report, None).code);
         got.push((name, verdict, little));
         want.push((name, listed.to_string(), listed == "unknown"));
     }
-    assert_eq!(got, want, "(row, summary.json verdict, report says little_measured)");
+    assert_eq!(got, want, "(row, summary.json verdict, report says that little was measured)");
 }
 
 /// A row: name, each tick verdict with its count, the listed verdict and `verdict_seconds`.

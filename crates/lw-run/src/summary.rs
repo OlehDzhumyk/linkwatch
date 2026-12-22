@@ -16,6 +16,7 @@ use crate::model::*;
 use lw_core::analyze::Coverage;
 use lw_core::analyze::availability::{self, PathTicks};
 use lw_core::classify::carrier_of;
+use lw_core::verdict::Seen;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -102,7 +103,8 @@ impl Summary {
 
     /// The run measured nothing or almost nothing, even on its best path.
     fn unmeasured(&self) -> bool {
-        lw_core::verdict::unmeasured(self.paths.values().map(|p| (p.ticks.measured, p.ticks.no_link))).is_some()
+        let seen = |t: PathTicks| Seen { measured: t.measured, no_link: t.no_link, no_result: t.no_result };
+        lw_core::verdict::unmeasured(self.paths.values().map(|p| seen(p.ticks))).is_some()
     }
 
     fn json(&self, snap: &LiveSnapshot, uptime_s: f64) -> serde_json::Value {
