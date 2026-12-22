@@ -1,11 +1,11 @@
 ---
 id: 0567
 title: Command linkwatch web open; only the host gives full access
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0575
-branch:
+branch: t3/task-0567
 ---
 
 ## Why

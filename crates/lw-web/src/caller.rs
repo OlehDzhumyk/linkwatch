@@ -1,25 +1,50 @@
 //! Who asks, beside the [`Role`](crate::Role) (docs/design/home-mode.md §2, §3): the way in, the key
 //! and whether the request comes from the measuring host itself.
 //!
-//! State table (task 0566). A column is a way in; "host" is a host peer, "far" any other address.
+//! State table 1 (tasks 0566, 0567): the credential and the place. "Host peer" is one row for four
+//! cases: loopback and the own address of the connection, each also IPv4-mapped (`listen = "[::]"`).
+//! "Far" is any other address, IPv4-mapped too. A proxy on the host is a host peer.
 //!
-//! | route | Bearer host | `host` key host | `full` key, Bearer far, old cookie | `view` key | none, `host` key far |
-//! |---|---|---|---|---|---|
-//! | read the UI | yes | yes | yes | masked | 401 |
-//! | POST that controls | yes | yes | yes | 403 | 401 |
-//! | approve a browser | yes | yes | yes, old cookie 403 | 403 | 401 |
-//! | list the keys | yes | yes | yes | 403 | 401 |
-//! | revoke a view key | yes | yes | yes | 403 | 401 |
-//! | revoke its own key | - | yes | yes | 403 | 401 |
-//! | revoke another `full` or a `host` key | yes | yes | 403 | 403 | 401 |
-//! | revoke all, end old sign-ins | yes | yes | 403 | 403 | 401 |
+//! | credential | from a host peer | from far |
+//! |---|---|---|
+//! | Bearer | **host request**, and the only one that makes a sign-in link | rights of a `full` key |
+//! | `host` key | **host request** | nobody |
+//! | `full` key | `full` key: no host right | `full` key |
+//! | `?token=` of an API path | rights of a `full` key | rights of a `full` key |
+//! | old cookie | rights of a `full` key | rights of a `full` key |
+//! | `view` key | `view` key | `view` key |
+//! | none, or a wrong one | nobody; `/open` with the code of the link gives a `host` key | nobody; `/open` answers 403 and the link stays |
 //!
-//! Full access from a phone stays possible until task 0567.
+//! State table 2: what each may do.
+//!
+//! | route | host request | `full` key and its equals | `view` key | nobody |
+//! |---|---|---|---|---|
+//! | read the UI | yes | yes | masked | 401 |
+//! | POST that controls | yes | yes | 403 | 401 |
+//! | approve a browser with full access | yes | 403 | 403 | 401 |
+//! | approve a browser for view only | yes | yes, old cookie 403 | 403 | 401 |
+//! | list the keys | yes | yes | 403 | 401 |
+//! | revoke a view key | yes | yes | 403 | 401 |
+//! | revoke its own key | yes | yes | 403 | 401 |
+//! | revoke another `full` or a `host` key | yes | 403 | 403 | 401 |
+//! | revoke all, end old sign-ins | yes | 403 | 403 | 401 |
+//! | make a sign-in link | Bearer only, `host` key 403 | 403 | 403 | 401 |
+//!
+//! State table 3: a request that is not GET or HEAD, by a cookie (the guard asks, for every route).
+//!
+//! | `Origin` | cookie | Bearer |
+//! |---|---|---|
+//! | this host with its port | goes on | goes on |
+//! | none | 403 | goes on |
+//! | another port of this host name, another host | 403 | 403 |
+//! | `null` | 403; goes on with `Sec-Fetch-Site: same-origin` | the same |
+//!
+//! State table 4: old cookies.
 //!
 //! | cookie with the owner token | `GET /`, `GET /pair` | other route | approval |
 //! |---|---|---|---|
 //! | no date yet, before the date, or clock not synced | own key | rights of a `full` key, no new key | 403 |
-//! | the same, key list full | works on, no key | the same | 403 |
+//! | the same, key list full, or [`OLD_COOKIE_KEYS_MAX`](crate::limits::OLD_COOKIE_KEYS_MAX) keys from old cookies | works on, no key | the same | 403 |
 //! | after the date (clock synced) | sign-in page | 401 | 401 |
 //! | ended by the host, or a bad key file | sign-in page | 401 | 401 |
 
