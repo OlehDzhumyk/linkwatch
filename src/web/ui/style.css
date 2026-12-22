@@ -932,7 +932,7 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 .acc-opt input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
 .acc-opt .muted { display: block; }
 .acc-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.acc .ctrl, #acc-all-dialog .ctrl { min-height: 44px; padding-inline: var(--s4); justify-content: center; }
+.acc .ctrl, #acc-all-dialog .ctrl, #home-dialog .ctrl, #home-now .ctrl { min-height: 44px; padding-inline: var(--s4); justify-content: center; }
 .acc-out { color: var(--bad); }
 .acc-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .acc-list:empty { display: none; }
@@ -947,4 +947,41 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 @media (max-width: 599px) {
   .acc-list li { grid-template-columns: minmax(0, 1fr) auto; }
   .acc-list li > button { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* Home mode (task 0572): the mark of the top bar, the offer and the card. */
+.home-badge {
+  display: inline-flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0;
+  font: inherit; color: var(--fg); background: transparent; border: 0; cursor: pointer; flex: none;
+}
+.home-badge .pill { display: inline-flex; align-items: center; gap: var(--s1); font-size: 13px; text-align: left; }
+.home-badge:hover .pill { text-decoration: underline; }
+.home-badge .ico { width: 14px; height: 14px; flex: none; }
+.home-also { color: var(--warn); white-space: nowrap; }
+.home-also:empty, #home-badge-short { display: none; }
+.home-reasons { margin: 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.home-reasons:empty, #home-dialog .acc-row:not(:has(> :not([hidden]))) { display: none; }
+.home-all, .home-ends, .home-note { margin: 0; }
+#home-dialog { max-height: 90vh; overflow-y: auto; }
+#home-dialog h2:focus { outline: none; }
+#home-dialog .ctrl { white-space: normal; }
+.keyless-wait { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.keyless-wait > span { flex: 1 1 24ch; }
+.menu button.menu-item { width: 100%; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+@media (max-width: 767px) {
+  /* With the longest verdict the bar needs up to 689 px (measured, Ukrainian, the router changed). */
+  .home-also { display: none; }
+  /* On the measuring computer "open to all" is not true while it is not at home: the state takes its place. */
+  #home-badge-text:has(+ :not(:empty)) { display: none; }
+  #home-badge-short:not(:empty) { display: inline; }
+}
+@media (max-width: 599px) {
+  /* The mark stays readable at 360 px: it wraps to two lines. */
+  .home-badge { min-height: 44px; }
+  .home-badge .pill { white-space: normal; line-height: 1.15; border-radius: var(--r); padding-inline: var(--s2); font-size: 12px; }
+  #home-badge-text, #home-badge-short { width: max-content; max-width: 11ch; }
+  /* The name of the point gives its place first (a small share would already wrap the verdict). The menu always stays on the page. */
+  .ctx-chip { flex-shrink: 100000; }
+  .verdict-wrap { min-width: 0; }
+  #verdict { white-space: normal; line-height: 1.15; border-radius: var(--r); text-align: center; }
 }

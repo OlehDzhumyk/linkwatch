@@ -78,7 +78,12 @@ const UI_MODULES: &[(&str, &str)] = &[
     ("evidence.js", include_str!("../../../src/web/ui/dist/evidence.js")),
     ("first_run.js", include_str!("../../../src/web/ui/dist/first_run.js")),
     ("format.js", include_str!("../../../src/web/ui/dist/format.js")),
+    ("home.js", include_str!("../../../src/web/ui/dist/home.js")), // task 0572
+    ("home_ask.js", include_str!("../../../src/web/ui/dist/home_ask.js")),
+    ("home_card.js", include_str!("../../../src/web/ui/dist/home_card.js")),
+    ("home_text.js", include_str!("../../../src/web/ui/dist/home_text.js")),
     ("i18n.js", include_str!("../../../src/web/ui/dist/i18n.js")),
+    ("keyless.js", include_str!("../../../src/web/ui/dist/keyless.js")), // task 0572
     ("live.js", include_str!("../../../src/web/ui/dist/live.js")),
     ("locale_en.js", include_str!("../../../src/web/ui/dist/locale_en.js")),
     ("locale_uk.js", include_str!("../../../src/web/ui/dist/locale_uk.js")),

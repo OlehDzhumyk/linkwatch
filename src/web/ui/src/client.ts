@@ -9,6 +9,7 @@ import type { Envelope } from "./api/Envelope.js";
 import type { EventsResponse } from "./api/EventsResponse.js";
 import type { EvidenceListBody } from "./api/EvidenceListBody.js";
 import type { EvidenceViewBody } from "./api/EvidenceViewBody.js";
+import type { HomeResponse } from "./api/HomeResponse.js";
 import type { LevelResponse } from "./api/LevelResponse.js";
 import type { MarkResponse } from "./api/MarkResponse.js";
 import type { Limits } from "./api/Limits.js";
@@ -41,13 +42,23 @@ export function isObject(v: unknown): v is { readonly [k: string]: unknown } {
 /** True after this page sent the browser to the sign-in page: many requests fail at the same time. */
 let leaving = false;
 
+/** Asked at each 401: true keeps the page open for now (`keyless.ts`: a browser without a key waits). */
+let holdSignIn = (): boolean => false;
+export function setSignInHold(hold: () => boolean): void {
+  holdSignIn = hold;
+}
+
 /**
  * A 401 means that this browser has no valid token (for example after a token change): go to the
- * sign-in page. A 403 (Host check, cross origin) is not cured by a sign-in. The query is never
- * copied into `next`: it can hold `?token=`.
+ * sign-in page. A 403 (Host check, cross origin) is not cured by a sign-in.
  */
 function signInOn(status: number): void {
-  if (status !== 401 || leaving || window.location.pathname === "/signin") return;
+  if (status === 401 && !holdSignIn()) openSignIn();
+}
+
+/** Goes to the sign-in page, once. The query is never copied into `next`: it can hold `?token=`. */
+export function openSignIn(): void {
+  if (leaving || window.location.pathname === "/signin") return;
   leaving = true;
   const { pathname, hash } = window.location;
   window.location.replace("/signin?next=" + encodeURIComponent(pathname + hash));
@@ -60,12 +71,12 @@ interface Reply {
   body: unknown;
 }
 
-async function request(url: string, timeoutMs: number, init: RequestInit = {}): Promise<Reply> {
+async function request(url: string, timeoutMs: number, init: RequestInit = {}, on401: (status: number) => void = signInOn): Promise<Reply> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const r = await fetch(url, { ...init, signal: ctl.signal, cache: "no-store" });
-    signInOn(r.status);
+    on401(r.status);
     let body: unknown = null;
     try { body = await r.json(); } catch { /* the body is not JSON */ }
     return { ok: r.ok, status: r.status, body };
@@ -170,6 +181,9 @@ export interface Failed {
 }
 export type PostResult<T> = { ok: true; data: T } | Failed;
 
+/** No answer, a fault of the service, or "too many requests": it says nothing about the rights or the state. */
+export const saysNothing = ({ status }: Failed): boolean => status === 0 || status === 429 || status >= 500;
+
 function failed({ ok, status, body }: Reply): Failed {
   if (status === 0 || ok) return { ok: false, status: 0, error: "no answer from the monitor (network error or timeout)" };
   const text = (key: string): string | undefined => (isObject(body) && typeof body[key] === "string" ? body[key] : undefined);
@@ -192,9 +206,9 @@ async function postJSON<T extends object>(
   return r.ok && isObject(r.body) && key in r.body ? { ok: true, data: r.body as T } : failed(r);
 }
 
-/** GET a JSON array, with the status when it fails. */
+/** GET a JSON array, with the status when it fails. As that of `fetchHome`, its 401 does not open the sign-in page. */
 async function getList<T>(url: string): Promise<PostResult<T[]>> {
-  const r = await request(url, TIMEOUT_MS);
+  const r = await request(url, TIMEOUT_MS, {}, () => {});
   return r.ok && Array.isArray(r.body) ? { ok: true, data: r.body as T[] } : failed(r);
 }
 
@@ -228,6 +242,16 @@ export const postReject = (id: string): Promise<PostResult<Rejected>> =>
 /** Ends one key, every key but those of the host, or the sign-ins from before the update. */
 export const postRevoke = (body: { name: string } | { all: true } | { old_sign_ins: true }): Promise<PostResult<Revoked>> =>
   postJSON<Revoked>("/api/credentials/revoke", body, TIMEOUT_MS, "revoked");
+
+/** `GET /api/home` (task 0572): the state of home mode for this browser, and how it got in. Its 401 does not
+ * open the sign-in page: with `view = "open"` a browser without a key may still read all else. */
+export async function fetchHome(): Promise<PostResult<HomeResponse>> {
+  const r = await request("/api/home", TIMEOUT_MS, {}, () => {});
+  return r.ok && isObject(r.body) && "via" in r.body ? { ok: true, data: r.body as HomeResponse } : failed(r);
+}
+/** Body of POST /api/home. `seen`: the hash of what the person saw; another network gets 409. */
+export type HomeBody = { on: true; seen: string } | { on: false } | { decline: true } | { everyone: true; seen: string } | { everyone: false };
+export const postHome = (body: HomeBody): Promise<PostResult<HomeResponse>> => postJSON<HomeResponse>("/api/home", body, TIMEOUT_MS, "via");
 
 /** `GET /api/level`: the evidence level in force and the commands (task 0431). */
 export const fetchLevel = (): Promise<LevelResponse | null> => getJSON<LevelResponse>("/api/level", "command_diagnose");

@@ -16,6 +16,10 @@
       <span id="session" class="ctx-text"></span>
     </button>
     <span class="grow"></span>
+    <button id="home-badge" class="home-badge" type="button" aria-haspopup="dialog" hidden>
+      <span id="home-badge-pill" class="pill neutral"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M3 11l9-8 9 8M6 9v11h12V9M10 20v-6h4v6"/></svg><span id="home-badge-text"></span><span id="home-badge-short"></span></span>
+      <span id="home-badge-also" class="home-also small"></span>
+    </button>
     <span id="verdict-wrap" class="verdict-wrap"><a id="verdict" class="pill neutral" href="#now" data-i18n="verdict.loading">Loading</a></span>
     <div class="menu-wrap">
       <button id="menu-btn" class="icon-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="menu" data-i18n-aria="menu.label" aria-label="Settings">
@@ -33,6 +37,7 @@
           </div>
         </div>
         <a id="menu-access-link" class="menu-item acc-menu" href="#access" hidden data-i18n="acc.title">Access</a>
+        <button id="menu-home-link" type="button" class="menu-item acc-menu" aria-haspopup="dialog" hidden data-i18n="home.title">Home mode</button>
         <p id="menu-access" class="small muted"></p>
         <p id="foot" class="small muted mono"></p>
       </div>
@@ -56,6 +61,10 @@
 
 <main>
   <section id="alert-bar" class="alert-bar" role="status" hidden></section>
+  <section id="keyless-wait" class="alert-bar keyless-wait" role="status" hidden>
+    <span data-i18n="home.wait">This browser has no access now. linkwatch tries again for 30 seconds. A short network fault of the measuring computer can also cause this.</span>
+    <button id="keyless-sign-in" type="button" class="ctrl" data-i18n="home.wait_sign_in">Sign in now</button>
+  </section>
 
   <!-- ============ Now ============ -->
   <section id="tab-now" class="view" role="tabpanel" aria-labelledby="tab-btn-now">
@@ -82,6 +91,17 @@
         <p id="topo-router-meta" class="small muted"></p>
       </details>
     </section>
+
+    <section id="home-now" class="card-sec acc-card" aria-labelledby="home-now-title" hidden>
+      <h2 id="home-now-title"></h2>
+      <p id="home-now-text"></p>
+      <p id="home-now-error" class="msg bad" role="alert" hidden></p>
+      <div class="acc-row">
+        <button id="home-now-yes" type="button" class="ctrl primary"></button>
+        <button id="home-now-no" type="button" class="ctrl"></button>
+      </div>
+    </section>
+    <p id="home-now-note" class="msg info home-note" role="status" tabindex="-1" hidden></p>
 
     <div class="now-grid">
       <section class="card-sec" aria-labelledby="h-paths">
@@ -481,6 +501,7 @@
   <!-- ============ Access (task 0569): opened from the menu; the owner only ============ -->
   <section id="tab-access" class="view acc" aria-labelledby="h-access" hidden>
     <h1 id="h-access" class="h2" data-i18n="acc.title">Access</h1>
+    <p id="acc-everyone" class="msg info" hidden></p>
     <p id="acc-result" class="msg ok" role="status" tabindex="-1" hidden></p>
     <section class="card-sec acc-card" aria-labelledby="acc-req-title">
       <h2 id="acc-req-title" aria-live="polite"></h2>
@@ -531,6 +552,55 @@
       <div class="dialog-actions">
         <button id="acc-all-no" type="button" class="ctrl" data-i18n="map.btn_cancel">Cancel</button>
         <button id="acc-all-yes" type="button" class="ctrl acc-out" data-i18n="acc.revoke_all">Revoke all</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="home-dialog" class="dialog" aria-labelledby="home-title">
+    <div id="home-card" class="meas-form">
+      <div class="sup-head"><h2 id="home-title" tabindex="-1" data-i18n="home.title">Home mode</h2><span id="home-pill" class="pill neutral"></span></div>
+      <p id="home-done" class="msg ok" role="status" tabindex="-1" hidden></p>
+      <p id="home-error" class="msg bad" role="alert" tabindex="-1" hidden></p>
+      <p id="home-old" class="msg info" role="status" hidden></p>
+      <p id="home-text" class="acc-p"></p>
+      <p id="home-note" class="acc-p muted" hidden></p>
+      <ul id="home-reasons" class="home-reasons"></ul>
+      <div class="acc-row">
+        <button id="home-on" type="button" class="ctrl primary" hidden></button>
+        <button id="home-not-new" type="button" class="ctrl" hidden data-i18n="home.router_no">This is not my router</button>
+        <button id="home-off" type="button" class="ctrl" hidden></button>
+        <button id="home-devices" type="button" class="ctrl" hidden data-i18n="home.devices">Devices</button>
+        <button id="home-revoke" type="button" class="ctrl acc-out" hidden data-i18n="acc.revoke_all">Revoke all</button>
+      </div>
+      <section id="home-all" class="sup-warn-box home-all" aria-labelledby="home-all-title" hidden>
+        <strong id="home-all-title" data-i18n="home.everyone">Full access for everyone on the home network</strong>
+        <p id="home-all-text" class="acc-p"></p>
+        <p id="home-all-me" class="acc-p" hidden></p>
+        <div class="acc-row"><button id="home-all-off" type="button" class="ctrl" aria-describedby="home-all-title" data-i18n="home.turn_off">Turn off</button></div>
+      </section>
+      <fieldset id="home-choice" class="acc-kind" hidden>
+        <legend data-i18n="home.choice">Who has full access at home</legend>
+        <label class="acc-opt"><input id="home-only" type="radio" name="home-choice" value="only" checked>
+          <span data-i18n="home.only">Only devices that you let in</span></label>
+        <label class="acc-opt"><input id="home-everyone" type="radio" name="home-choice" value="everyone">
+          <span><span data-i18n="home.everyone">Full access for everyone on the home network</span><span class="muted" data-i18n="home.all_hint">No codes. For a network where only you are, or when you do not mind who controls linkwatch there.</span></span></label>
+      </fieldset>
+      <div class="dialog-actions"><button id="home-close" type="button" class="ctrl" data-i18n="home.close">Close</button></div>
+    </div>
+    <div id="home-ask" class="meas-form" hidden>
+      <h2 id="home-ask-title" tabindex="-1"></h2>
+      <p id="home-ask-text" class="acc-p"></p>
+      <p id="home-ask-more" class="acc-p" hidden></p>
+      <dl id="home-ask-net" class="kv kv-left"></dl>
+      <div id="home-ask-out" class="muted" hidden>
+        <span data-i18n="home.not_part">Not a part of this home:</span>
+        <ul id="home-ask-reasons" class="home-reasons"></ul>
+      </div>
+      <p id="home-ask-ends" class="sup-warn-box home-ends" hidden></p>
+      <p id="home-ask-changed" class="msg bad" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="home-ask-no" type="button" class="ctrl" data-i18n="map.btn_cancel">Cancel</button>
+        <button id="home-ask-yes" type="button" class="ctrl primary"></button>
       </div>
     </div>
   </dialog>

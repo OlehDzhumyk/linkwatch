@@ -6,6 +6,7 @@ import type { CompareReport } from "./api/CompareReport.js";
 import type { ControlResponse } from "./api/ControlResponse.js";
 import type { CveLookupResponse } from "./api/CveLookupResponse.js";
 import type { Envelope } from "./api/Envelope.js";
+import type { HomeResponse } from "./api/HomeResponse.js";
 import type { LanPoint } from "./api/LanPoint.js";
 import type { PlanResponse } from "./api/PlanResponse.js";
 import type { MinuteBucket } from "./api/MinuteBucket.js";
@@ -78,6 +79,12 @@ export interface State {
   live: boolean;
   theme: Theme;
   control: ControlResponse | null;
+  /** Home mode for this browser (task 0572); null: not known, or this server has none. */
+  home: HomeResponse | null;
+  /** The service answered about home mode: only then it is known if this browser has a key. */
+  homeKnown: boolean;
+  /** Browser time of the last good answer about home mode (ms). */
+  homeAtMs: number;
   plan: PlanResponse | null;
   /** What the room colours on the map show. */
   colorMode: ColorMode;
@@ -115,6 +122,8 @@ export type AdjFloor = (typeof ADJ_FLOORS)[number];
  * "session-selected": user switched between Live and a historical session.
  * "brush-change": timeline brush zoom range changed (filter incidents list).
  * "control-change": state.control was read from /api/control.
+ * "home-change": state.home was read from /api/home.
+ * "access-back": access without a key is back after a stop (`keyless.ts`).
  * "status-wanted": the start check card asks main.ts for a new status.
  */
 export const bus = new EventTarget();
@@ -161,6 +170,9 @@ export const state: State = {
   live: false,
   theme: "auto",
   control: null,
+  home: null,
+  homeKnown: false,
+  homeAtMs: 0,
   plan: null,
   colorMode: "status",
   adjFloor: "off",

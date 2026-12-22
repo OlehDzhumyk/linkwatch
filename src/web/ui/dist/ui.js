@@ -35,6 +35,22 @@ export function initDisclosurePersistence(id) {
         catch { /* ignore */ }
     });
 }
+/** The longest time between the two clicks of a double click in the usual desktops. */
+const DOUBLE_CLICK_MS = 500;
+/** The second click of a double click must not press what took the place of the first button, nor the page
+ * around the dialog. Returns the function that marks such a change. A key press has `detail` 0 and always
+ * counts. The time is that of the click, not that of its handler: a busy page handles it late. Call it before
+ * `wireDialog`, so that it comes before the click on the backdrop. */
+export function ignoreDoubleClick(dlg) {
+    let changed = -Infinity;
+    dlg.addEventListener("click", (ev) => {
+        if (!ev.detail || ev.timeStamp - changed >= DOUBLE_CLICK_MS)
+            return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+    }, true);
+    return () => { changed = performance.now(); };
+}
 /** Wires a native modal <dialog>: backdrop click closes it and focus returns to the trigger. */
 export function wireDialog(dlg, onClose) {
     let opener = null;

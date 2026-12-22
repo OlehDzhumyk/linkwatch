@@ -5,8 +5,11 @@ import { initAudit, loadAdvice, loadAudit, renderAdvice, renderAudit } from "./a
 import { renderCards, renderHeader } from "./cards.js";
 import { byId, el } from "./dom.js";
 import { loadEvents, loadSpeed, renderEvents, renderSpeed } from "./events.js";
+import { startHome } from "./home.js";
+import { initHome, renderHome } from "./home_card.js";
 import { LOCALES, applyStaticI18n, getLang, initI18n, setLang } from "./i18n.js";
-import { connect, loadStatus, syncRangeButtons, updateStaleState } from "./live.js";
+import { initKeyless } from "./keyless.js";
+import { connect, loadStatus, reconnect, syncRangeButtons, updateStaleState } from "./live.js";
 import { initMeasure, loadControl, loadPlan, openMeasureDialog, renderMeasure, renderMeasureCurrent, renderPlan } from "./measure.js";
 import { renderNow, renderNowIncidents, renderNowMeasure } from "./now.js";
 import { initEvidence, loadEvidence, refreshEvidence } from "./evidence.js";
@@ -134,7 +137,7 @@ function initMenu(btnId: string, menuId: string): void {
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !menu.hidden) { close(); btn.focus(); }
   });
-  for (const a of menu.querySelectorAll("a")) {
+  for (const a of menu.querySelectorAll("a, button.menu-item")) {
     a.addEventListener("click", (ev) => {
       if (a.getAttribute("aria-disabled") === "true") {
         ev.preventDefault();
@@ -215,6 +218,8 @@ function initControls(): void {
   initMenu("export-btn", "export-menu");
   initTips();
   initAccess();
+  initKeyless();
+  initHome();
   initAudit();
   initSessions();
   initEvidence();
@@ -229,6 +234,7 @@ function initControls(): void {
     rebuildStaticTips();
     renderHeader();
     renderAlertBar();
+    renderHome();
     updateStaleState();
     renderSpeed();
     renderEvents();
@@ -379,8 +385,9 @@ async function main(): Promise<void> {
   initSupportDialog();
   bus.addEventListener("session-change", onSessionChange);
   bus.addEventListener("status-wanted", () => void loadStatus());
+  bus.addEventListener("access-back", reconnect);
   await loadStatus();
-  void loadControl().then(() => { renderHeader(); renderAudit(); renderNowMeasure(); });
+  void loadControl().then(() => { renderHeader(); renderAudit(); renderNowMeasure(); startHome(); });
   void loadLiveMinutes();
   void loadMinutes();
   void loadEvents();

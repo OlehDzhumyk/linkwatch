@@ -2,7 +2,7 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), the API, the commands and the renewal (0571), and the service part of full access for everyone (0576). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), the API, the commands and the renewal (0571), the service part of full access for everyone (0576), and home mode in the UI (0572). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -321,7 +321,7 @@ Here the home rule gives access. So the rule is stricter than H1-H8, and each un
 - The browser on the host still needs its link: other local users have the same address.
 
 **The UI shows it.** While the choice is on, the badge of every page says "Home · open to all", also on a
-device without a key. The card says since when and has "Turn off". The access page says that a revoked device
+device without a key. One exception: a narrow page on the host while the host is not at home (see "As built in 0572" below). The card has "Turn off". It does not say since when: the record has no day of the choice. The access page says that a revoked device
 still gets in on this network. `web home` and `linkwatch check` say it too.
 
 **Set up.** The host page shows the networks that the service sees now. The confirmation sends back a
@@ -364,6 +364,25 @@ the request, the owner token and the route.
 - **A request that passed the guard ends normally** when the choice ends in this moment.
 - "Revoke all" that cannot write the record is a 200 with `everyone_stays: true`; the command ends with exit code 1.
 - The record has no time of the choice: `confirmed` is the day of the home network.
+
+As built in 0572. The state table of the UI (state × choice × `via`) and its hard cases are at the top of
+`src/web/ui/test/home.mjs`.
+
+- **What the page reads.** `GET /api/home` every 5 s while the page is visible. An open reader (`view = "open"`) does not ask it, because the
+  401 would open the sign-in page. A page asks `/api/pair*` and `/api/credentials*` only after it knows that this browser has a key.
+- **A question keeps the network that it showed.** "Yes" sends the `seen` of the question. When the `seen` of now differs, "Yes" is off. After a
+  409 the page shows the state of now and sends nothing again.
+- **A new router also asks once more**: the button opens the question with the old and the new MAC.
+- **"Home · open to all" is there in each state.** When the state is not `home`, the mark has the warning colour and a page of 768 px or more also shows the state.
+  A narrower page has no place for both. On the host it shows the state in place of "open to all", because nobody gets in without a sign-in then;
+  the card says that the choice is on. Each other device keeps "Home · open to all": its state is that of its own request. A phone through a VPN is
+  `away` while the home network is open to all. The host keeps it too when its state is old (below).
+  On the host the card and the access page then say that nobody gets in without a sign-in now.
+- **An old state.** After 16 s without a good answer of `/api/home` the mark loses its colour, and the card says that the state can be old. While
+  home mode is off there is no mark, so only the card says it.
+- **A double click** cannot confirm a question: for 500 ms after the buttons change, a mouse or touch click in the dialog does nothing. The time of the click counts, not the time when a busy page handles it.
+- **The wait without a key**: at the first 401 the page stays, shows a line with "Sign in now" and asks `/api/home` every 2 s. After 30 s of 401 it
+  opens the sign-in page. No answer, a 429 or a 5xx is no 401: it asks on. When this browser saw that the choice is off, it does not wait.
 
 ## 7. Threats of the access rules
 
@@ -432,7 +451,7 @@ the request, the owner token and the route.
    | offer | Is this your home network? | Це ваша домашня мережа? |
    | offer text | At home linkwatch does not ask again for devices that you already let in. | Удома linkwatch не перепитуватиме пристрої, які ви вже впустили. |
    | confirm | Make this network your home? New devices still ask once. | Зробити цю мережу домашньою? Нові пристрої все одно просять доступ один раз. |
-   | everyone | Full access for everyone on this network | Повний доступ усім у цій мережі |
+   | everyone | Full access for everyone on the home network | Повний доступ усім у домашній мережі |
    | everyone hint | No codes. For a network where only you are, or when you do not mind who controls linkwatch there. | Коди не потрібні. Для мережі, де тільки ви, або коли вам байдуже, хто в ній керує linkwatch. |
    | everyone off | Only devices that you let in | Лише пристрої, які ви впустили |
    | everyone badge | Home · open to all | Удома · доступ усім |
@@ -463,7 +482,7 @@ fails; each task has its `Rejects:` line.
 | 7 | 0570 home rule, record, observation | Opus | – |
 | 8 | 0571 home API, commands, renewal | Opus | sign-in at home does not end; works without a screen |
 | 9 | 0576 full access for everyone (service, done) | Opus | no codes at home, with the command |
-| 10 | 0572 home UI | Sonnet | set up at the host, badge, new router, the choice "everyone" |
+| 10 | 0572 home UI (done) | Sonnet | set up at the host, badge, new router, the choice "everyone" |
 | 11 | 0573 5 s undo | Opus | **second visible half: no dialog for each measurement at home** |
 | 12 | 0574 app menu entry | Sonnet | optional |
 

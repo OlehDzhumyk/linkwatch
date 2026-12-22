@@ -494,6 +494,13 @@ Home mode is off until you turn it on. It tells linkwatch which network is your 
 Home mode alone lets nobody in. A new device still asks once, also at home. A separate choice changes this: see
 [Full access for everyone at home](#full-access-for-everyone-at-home).
 
+**In the web UI**, in the browser on the measuring computer (`sudo linkwatch web open`): the "Now" view asks "Is this your home
+network?". Press "Yes, set up", read the network that it shows, and press "This is my home". After "No" it does not ask about this network again; the
+menu ⋯ → "Home mode" still has "Turn on". The mark in the top bar ("Home", "Not home", "Router changed") opens the same card.
+"Turn off" is there on each device with full access. Only the measuring computer turns the mode on or confirms a new router.
+
+**With commands:**
+
 1. On the measuring computer, run `sudo linkwatch web home`. It shows the networks of now and if this computer is at home.
 2. Run `sudo linkwatch web home on`. It shows the router and the Wi-Fi name. Type `yes` if this is your home.
    For a script: `sudo linkwatch web home on --yes`.
@@ -521,6 +528,11 @@ address. What home mode cannot see: [LIMITS](LIMITS.md).
 This choice is off until you turn it on. With it, **each device on your home network has full access without a sign-in**: it
 reads all data and controls the measurement. Use it only when you trust each device there.
 
+**In the web UI** on the measuring computer: turn home mode on, open its card, select "Full access for everyone on the home network" and press
+"Yes, open to all". While it is on, the top bar of every page says "Home · open to all" (a narrow page on the measuring computer says "Not home", "Router changed" or "Home: not known" while this is so), and each device with full access can turn it off there.
+
+**With commands:**
+
 1. Turn home mode on (above).
 2. Run `sudo linkwatch web home everyone on`. It shows the home network and who gets in. Type `yes`.
    For a script: `sudo linkwatch web home everyone on --yes`. It starts in some seconds.
@@ -534,7 +546,10 @@ reads all data and controls the measurement. Use it only when you trust each dev
   of the box.
 - A device without a sign-in cannot see, approve or revoke devices. It gets no key, so nothing stays when the choice ends.
 - **A browser with an old sign-in** (from before each browser had its own key) cannot manage devices while the choice is on: sign in with the token again.
-- A device without a sign-in can probe only the router of your home network, no other address.
+- A device without a sign-in can probe only the router of your home network. It cannot name another address. If you set `[router] upnp_url` to
+  another host, its UPnP probe also goes to that host.
+- **When the access without a sign-in stops**, an open page tries again for 30 seconds before it shows the sign-in page. A short Wi-Fi fault of the
+  measuring computer also stops it.
 - **Not at home**, and through the router, a VPN, a container or IPv6, a device needs a sign-in as before. On the measuring computer
   too: use `sudo linkwatch web open`.
 - **These end the choice**, and it does not come back alone: `web home everyone off`, `web home off`, `web home on` (a new router, and
