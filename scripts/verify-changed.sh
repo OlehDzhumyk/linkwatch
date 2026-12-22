@@ -15,6 +15,9 @@
 # Cargo compares file times, not contents: in one shared folder a worktree ran the binaries of
 # another one and reported a false green. So the first run of a worktree (or of a moved one) builds
 # everything. A run removes the folders of the worktrees that `git worktree list` no longer shows.
+# So one target volume belongs to one checkout (a clone with its worktrees): a run removes each
+# `wt/*` folder that `git worktree list` of this checkout does not show, also the folders of
+# another clone. Give a second clone its own TARGET_VOLUME.
 # Inside one folder the file times of the host are not used either (task 0366): each source in the
 # copy gets the time of the run that first saw its content (`stamp_sources`), so a changed file is
 # newer than every earlier build and an unchanged file keeps its time. Runs of one worktree wait
@@ -27,11 +30,13 @@
 # rustc of the image is not the pin of rust-toolchain.toml.
 # The base: the older of the merge-bases with origin/master and with master, so commits that are
 # only local (also on master itself) are checked. On master, or detached, without origin/master:
-# no base holds all committed work, so the whole workspace is checked.
+# no base holds all committed work, so the whole workspace is checked. The same applies when
+# origin/master exists but has no common commit with HEAD here (a shallow clone).
 #
 # From a changed file to crates (`plan` below):
 #   crates/<dir>/**             that crate
-#   src/web/ui/**               lw-web, lw-support-report (they include these files)
+#   src/web/ui/**               the crates that include these files (UI_USERS); the whole workspace
+#                               when one of these names is not in the workspace (a renamed crate)
 #   other src/**, tests/**      the root package linkwatch
 #   docs, tasks, scripts, tools, agent and CI files, root *.md    no crate
 #   anything else (Cargo.toml, Cargo.lock, clippy.toml, testdata/, examples/, a removed crate,
@@ -41,8 +46,11 @@
 # build or the tests of its users, and CI would be red where this command was green.
 # Clippy runs four times: {all targets, build only} x {default features, no default features}.
 # "Build only" (no --all-targets) has no dev-dependency features (`test-util`, `ts`), as cargo build.
-# Not run here (full CI does): fmt, each extension feature alone (router-audit, cve, alerts), tests
-# without default features, the other time zone, UI, hygiene, ratchets.
+# Not run here (scripts/ci.sh does):
+#   - clippy with one extension feature alone: --no-default-features --features router-audit, the
+#     same with cve, and the same with alerts (each for the binary and for all targets)
+#   - the tests with --no-default-features (ci.sh: only with FULL=1); here only clippy sees that code
+#   - the tests in another time zone and locale, fmt, the UI build, hygiene tools, ratchets
 set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
@@ -116,7 +124,16 @@ if [ "${1:-}" = "--in-container" ]; then
   # The two variables are for the tests only; docker does not pass them into the container.
   repo=${VERIFY_CHANGED_REPO:-/repo} work=${VERIFY_CHANGED_WORK:-/tmp/linkwatch-ci}
   rm -rf "$work" && mkdir "$work"
-  tar -C "$repo" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
+  # The status of a pipe is the one of its last command: a file tells that the first tar failed.
+  copy_failed=$work.copy-failed
+  rm -f "$copy_failed"
+  { tar -C "$repo" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . || : >"$copy_failed"; } |
+    tar -C "$work" -xf -
+  if [ -e "$copy_failed" ]; then
+    rm -f "$copy_failed"
+    echo "the copy of the source tree failed (tar); no check ran" >&2
+    exit 2
+  fi
   cd "$work"
   if [ -f .git ]; then rm -f .git; fi
   stamp_sources
@@ -160,12 +177,16 @@ find_base() {
     return 0
   fi
   for ref in origin/master master; do
-    found=$(git merge-base "$ref" HEAD 2>/dev/null) || continue
+    if ! found=$(git merge-base "$ref" HEAD 2>/dev/null); then
+      # origin/master without a common commit (a shallow clone): master alone hides local commits.
+      if [ "$ref" = origin/master ] && git rev-parse -q --verify "$ref" >/dev/null; then return 0; fi
+      continue
+    fi
     if [ -z "$base" ]; then
       base=$found used=$ref
       continue
     fi
-    older=$(git merge-base "$base" "$found") || continue
+    older=$(git merge-base "$base" "$found") || { base="" used=""; return 0; } # which is older: unknown
     [ "$older" = "$base" ] || used=$ref
     base=$older
   done
@@ -197,7 +218,8 @@ import json, os, sys
 NO_CRATE_DIRS = ("docs/", "tasks/", "scripts/", "tools/", "ops/", "deploy/", "ci/", ".claude/", ".github/")
 NO_CRATE_FILES = (".gitignore", ".gitattributes", ".worktreeinclude", ".agent-kit.toml",
                   "ratchet-baseline.toml", "_typos.toml")
-UI_USERS = ("lw-web", "lw-support-report")
+# The crates with an `include_str!` of a UI file; verify-changed.test.sh compares the list with the code.
+UI_USERS = ("lw-core", "lw-support-report", "lw-web")
 
 meta_path, files_path, out_path = sys.argv[1:]
 with open(meta_path) as f:
@@ -219,7 +241,7 @@ def crates_of(path):
         name = dirs.get("/".join(parts[:2]))
         return [name] if name else None
     if path.startswith("src/web/ui/"):
-        return [n for n in UI_USERS if n in names] or None
+        return list(UI_USERS) if names.issuperset(UI_USERS) else None
     if path.startswith(("src/", "tests/")):
         return [dirs["."]] if "." in dirs else None
     if path.startswith(NO_CRATE_DIRS) or path in NO_CRATE_FILES or ("/" not in path and path.endswith(".md")):

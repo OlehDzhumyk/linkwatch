@@ -27,6 +27,7 @@ crate crates/base base
 crate crates/mid mid '[dependencies]\nbase = { path = "../base" }\n'
 crate crates/top top '[dev-dependencies]\nmid = { path = "../mid" }\n'
 crate crates/alone alone
+crate crates/lw-core lw-core
 crate crates/lw-support-report lw-support-report
 crate crates/lw-web lw-web '[dependencies]\nlw-support-report = { path = "../lw-support-report", optional = true }\n'
 mkdir -p "$w/scripts" "$w/docs" "$w/src/web/ui" "$w/tests" "$w/testdata" "$w/ci"
@@ -76,7 +77,8 @@ plan_case crates/base/src/lib.rs "scope: 4 crates" "changed: base " "dependents:
 plan_case crates/alone/src/new.rs "scope: 1 crates" "dependents: none"
 plan_case src/main.rs "changed: linkwatch (src/main.rs)"
 plan_case tests/layers.rs "changed: linkwatch (tests/layers.rs)"
-plan_case src/web/ui/a.ts "changed: lw-support-report (src/web/ui/a.ts), lw-web"
+plan_case src/web/ui/a.ts "changed: lw-core (src/web/ui/a.ts), lw-support-report (src/web/ui/a.ts), lw-web"
+plan_case "crates/alone/src/a b.rs" "scope: 1 crates" "changed: alone (crates/alone/src/a b.rs)"
 plan_case Cargo.lock "scope: whole workspace, because of: Cargo.lock"
 plan_case Cargo.toml "scope: whole workspace, because of: Cargo.toml"
 plan_case testdata/s.json "scope: whole workspace"
@@ -97,6 +99,41 @@ g rm -q Cargo.lock
 g commit -q -m remove
 run --plan
 expect "a removed file counts" 0 "scope: whole workspace, because of: Cargo.lock"
+reset
+g rm -q -r crates/alone
+g commit -q -m remove
+run --plan
+expect "a removed crate, committed" 0 "scope: whole workspace, because of: crates/alone/"
+
+# Task 0274. A file that moves to another crate changes both crates. It has content: git finds the
+# rename, and a list with renames holds only the new path.
+reset
+printf 'pub fn moved() -> u32 {\n    42\n}\n' >"$w/crates/alone/src/moved.rs"
+g add -A
+g commit -q -m "a file to move"
+g mv crates/alone/src/moved.rs crates/base/src/moved.rs
+run --plan --base HEAD
+expect "git mv to another crate keeps the source crate" 0 "changed: alone (crates/alone/src/moved.rs), base (crates/base/src/moved.rs)"
+g commit -q -m move
+run --plan --base HEAD~1
+expect "the same move, committed" 0 "changed: alone (crates/alone/src/moved.rs), base (crates/base/src/moved.rs)"
+
+# A renamed crate that includes UI files: its new name is not in UI_USERS.
+reset
+for file in Cargo.toml crates/lw-web/Cargo.toml; do
+  sed 's/^name = "lw-web"/name = "lw-webui"/; s/^lw-web = {/lw-webui = {/' "$w/$file" >"$tmp/toml"
+  cp "$tmp/toml" "$w/$file"
+done
+g commit -q -a -m "rename a UI user"
+touch_file src/web/ui/a.ts
+run --plan --base HEAD
+expect "a renamed UI user crate" 0 "scope: whole workspace, because of: src/web/ui/a.ts"
+
+# UI_USERS against the code of this repository: a new or renamed user must change the list.
+rc=0
+out="UI users: $(cd "$here/.." && grep -rlE --include='*.rs' 'include_str!\("[./]*/src/web/ui/' crates | cut -d/ -f2 | sort -u | tr '\n' ' ')"
+expect "UI_USERS names each crate that includes a UI file" 0 \
+  "UI users: $(sed -n 's/^UI_USERS = (\(.*\))$/\1/p' "$here/verify-changed.sh" | tr -d '",') "
 
 # The run itself. The stub of docker prints $tmp/container and ends with $tmp/status. Each stub
 # of docker first answers the rustc question of the script (STUB_RUSTC, default the pin), lists
@@ -138,6 +175,16 @@ expect "a lint fails and is named" 1 "clippy: FAILED" "crates/mid/src/lib.rs:2:5
 container 1 0 "" 101 "$broken"
 run
 expect "a test fails and is named" 1 "clippy: ok" "t::boom" "assertion failed at crates/base/src/lib.rs:9" "full log: "
+# Task 0274: a failed phase is never exit 0, also when the container itself ends with 0.
+container 0 101 "$lint" 0 "$passed"
+run
+expect "a failed lint in a container that ends with 0" 1 "clippy: FAILED" "verify-changed: FAIL"
+container 0 0 "" 101 "$broken"
+run
+expect "a failed test in a container that ends with 0" 1 "tests: FAILED" "verify-changed: FAIL"
+container 1 0 "" 0 "$passed"
+run
+expect "a container that fails after green phases" 1 "tests: ok" "verify-changed: FAIL"
 echo 125 >"$tmp/status"
 echo "docker: no such image" >"$tmp/container"
 run
@@ -199,6 +246,39 @@ run --plan
 expect "an older base wins over origin/master at HEAD" 0 "changed: alone "
 off_master
 
+# Task 0274: no commit over master, and a detached HEAD.
+reset
+g update-ref refs/remotes/origin/master "$start"
+run --plan
+expect "a branch with no commit over master" 0 "changed files: 0" "scope: nothing"
+g switch -q --detach
+touch_file crates/alone/src/lib.rs
+g commit -q -a -m detached
+run --plan
+expect "a detached HEAD with origin/master" 0 "changed: alone "
+g update-ref -d refs/remotes/origin/master
+run --plan
+expect "a detached HEAD without origin/master" 0 "scope: whole workspace"
+g switch -q work
+
+# Task 0274: a shallow clone. The new origin/master and the local commits have no common commit.
+on_master none
+s=$tmp/shallow
+git clone -q --depth 1 "file://$w" "$s"
+echo "// local" >>"$s/crates/alone/src/lib.rs"
+git -C "$s" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -a -m local
+g commit -q --allow-empty -m newer
+git -C "$s" fetch -q --depth 1 origin master
+if git -C "$s" merge-base origin/master HEAD >/dev/null; then echo "FAIL: the shallow clone has a merge-base"; failed=1; fi
+rc=0
+out=$(sh "$s/scripts/verify-changed.sh" --plan 2>&1) || rc=$?
+expect "a shallow clone, local commits on master" 0 "scope: whole workspace"
+git -C "$s" switch -q -c topic
+rc=0
+out=$(sh "$s/scripts/verify-changed.sh" --plan 2>&1) || rc=$?
+expect "a shallow clone, a branch at master" 0 "scope: whole workspace"
+off_master
+
 # The container path, with a stub cargo. STUB_BREAKS names the compilation that is broken.
 real_cargo=$(command -v cargo)
 cat >"$tmp/bin/cargo" <<STUB
@@ -239,6 +319,26 @@ expect "code that only a build without features compiles" 1 "clippy: ok" "clippy
 export STUB_BREAKS=build # M3
 run
 expect "code that needs a dev-dependency feature" 1 "clippy: ok" "clippy-build: FAILED" "tests: ok"
+rc=0 # the exit code of the container path itself; the summary on the host reads the phases
+out=$(VERIFY_CHANGED_REPO="$w" VERIFY_CHANGED_WORK="$tmp/work" CARGO_TARGET_DIR="$tmp/direct" \
+  sh "$w/scripts/verify-changed.sh" --in-container -p alone 2>&1) || rc=$?
+expect "the container path ends with 1 after a failed phase" 1 "@@verify end clippy-build 101" "@@verify end tests 0"
+unset STUB_BREAKS
+# Task 0274: the tar that reads the tree fails after it wrote a whole archive.
+real_tar=$(command -v tar)
+cat >"$tmp/bin/tar" <<STUB
+#!/bin/sh
+"$real_tar" "\$@" || exit
+case " \$* " in *" -cf "*) exit 2 ;; esac
+STUB
+chmod +x "$tmp/bin/tar"
+: >"$tmp/cargo.log"
+run
+expect "a failed tar on the source side" 2 "did not finish" "the copy of the source tree failed"
+[ ! -s "$tmp/cargo.log" ] || { echo "FAIL: cargo ran on a copy that failed"; failed=1; }
+rm "$tmp/bin/tar"
+run
+expect "the next run after a failed copy" 0 "verify-changed: ok"
 export STUB_BREAKS=all # M1, the whole run
 on_master start
 run
