@@ -84,10 +84,15 @@ impl SyncWriter {
         self.wait_for_jobs()
     }
 
-    /// The end of the session, with the work that `close` waits for.
+    /// The end of the session, with the work that `close` waits for and the bundle job.
     pub(super) fn close(&mut self) {
         self.w.finish(None).unwrap();
         self.wait_for_jobs();
+        self.finish_bundles();
+    }
+
+    pub(super) fn finish_bundles(&self) {
+        assert_eq!(crate::evidence::finish_bundles(self.d.path(), super::later_bundle::PATIENCE), 0);
     }
 
     fn wait_for_jobs(&mut self) -> usize {

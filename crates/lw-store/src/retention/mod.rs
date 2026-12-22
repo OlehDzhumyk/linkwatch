@@ -215,8 +215,8 @@ impl Runner {
     }
 
     /// The bundle work that is left at the end of the session ([`crate::evidence::Driver::close`]).
-    pub(crate) fn close_evidence(&mut self, low_space: bool) -> Option<tokio::task::JoinHandle<()>> {
-        self.evidence.close(low_space)
+    pub(crate) fn close_evidence(&mut self, low_space: bool) {
+        self.evidence.close(low_space);
     }
 
     /// Waits for a running pass, writes the clock pair and runs no pass after it.

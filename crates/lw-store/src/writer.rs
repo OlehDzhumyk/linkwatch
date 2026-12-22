@@ -172,7 +172,7 @@ impl Writer {
         self.maybe_fsync(true);
         // After the final flush: a running pass must not delay the data (review 0448 f6).
         self.retention.close();
-        self.compressions.extend(self.retention.close_evidence(self.mode != DiskMode::Normal));
+        self.retention.close_evidence(self.mode != DiskMode::Normal);
         self.publish_drop_total();
         let lost = self.lost_total();
         if lost > 0 {
@@ -194,8 +194,7 @@ impl Writer {
         Ok(())
     }
 
-    /// Background gzip tasks that run, wait for their turn or were cancelled, and the last bundle
-    /// work (awaited by `close`).
+    /// Background gzip tasks that run, wait for their turn or were cancelled (awaited by `close`).
     pub(crate) fn take_compressions(&mut self) -> Vec<JoinHandle<()>> {
         std::mem::take(&mut self.compressions)
     }

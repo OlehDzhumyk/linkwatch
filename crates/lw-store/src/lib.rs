@@ -386,11 +386,11 @@ async fn finish(mut w: Writer, rest: Vec<Queued>, summary: Option<serde_json::Va
         }
     };
     if tokio::time::timeout(close_wait, wait).await.is_err() {
-        tracing::warn!("store: the running compression or evidence bundle did not finish in time at close");
+        tracing::warn!("store: the running compression did not finish in time at close");
     }
     // Releases the lock after the running compression, or after the time limit. A compression
-    // that goes on keeps the claim on its day file, so a new open leaves that file alone. A bundle
-    // that goes on has its `pending` entry: the next open of the session makes it again.
+    // that goes on keeps the claim on its day file, so a new open leaves that file alone. The
+    // bundle job of the session goes on too (`evidence::jobs`): the close does not wait for it.
     drop(w);
     res
 }

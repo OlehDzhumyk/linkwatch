@@ -230,6 +230,7 @@ async fn a_mark_keeps_its_bundle_when_the_mark_task_ends_before_the_window() {
     let _ = task.await;
     (*ctx.store).clone().close(serde_json::json!({})).await.unwrap();
 
+    assert_eq!(store::evidence::finish_bundles(data.path(), PATIENCE), 0);
     let index = store::evidence::read_index(&data.path().join("facts")).unwrap();
     let crate::model::EvidenceRead::Read(index) = index else { panic!("the index is readable") };
     let got: Vec<_> = index.entries.iter().map(|e| (e.kind, e.onset, e.status)).collect();
