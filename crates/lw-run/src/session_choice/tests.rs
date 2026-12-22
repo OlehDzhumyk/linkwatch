@@ -100,3 +100,37 @@ fn each_key_that_may_be_absent_is_a_measurement_key_with_a_readable_value() {
         assert_eq!(crate::config_json(&read).pointer(key.pointer), Some(&equals), "{}", key.pointer);
     }
 }
+
+/// The measurement sections of the default config as the 1.0.0 package stored them (`meta.json`).
+fn stored_by_1_0_0() -> serde_json::Value {
+    json!({
+        "interfaces": [],
+        "targets": {
+            "gateway": null, "isp_hop": null, "isp_hop_auto": true,
+            "internet": ["1.1.1.1", "8.8.8.8", "9.9.9.9"], "tcp": ["1.1.1.1:443", "8.8.8.8:443"],
+            "dns_servers": [], "dns_name": "example.com", "ipv6": "auto",
+            "internet6": ["2606:4700:4700::1111", "2001:4860:4860::8888", "2620:fe::fe"],
+            "tcp6": ["[2606:4700:4700::1111]:443", "[2001:4860:4860::8888]:443"],
+        },
+        "intervals": {"probe_ms": 1000, "probe_timeout_ms": 900, "dns_s": 10, "tcp_s": 5},
+        "classify": {
+            "debounce_s": null, "window_s": null, "debounce": null, "window": null,
+            "degraded_loss_pct": 2.0, "degraded_gw_rtt_ms": 50.0, "degraded_net_rtt_ms": 150.0,
+        },
+    })
+}
+
+/// Task 0598: 1.1.0 added `targets.stun`. An upgrade with the default config keeps the session; a
+/// STUN server or another target set at the upgrade opens a new one.
+#[test]
+fn an_upgrade_from_1_0_0_keeps_the_session_only_with_the_same_measurement() {
+    let now = |set: fn(&mut Config)| {
+        let mut c = Config::default();
+        set(&mut c);
+        crate::config_json(&c)
+    };
+    let old = stored_by_1_0_0();
+    assert!(same_measurement(&old, &now(|_| {})), "the default config of both packages");
+    assert!(!same_measurement(&old, &now(|c| c.targets.stun = vec![([192, 0, 2, 7], 3478).into()])), "a STUN server is new");
+    assert!(!same_measurement(&old, &now(|c| c.targets.internet.truncate(2))), "another target list");
+}
