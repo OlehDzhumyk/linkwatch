@@ -7,7 +7,7 @@
 Updated: 2026-12-22 by coordinator thread 12
 
 ## 1. State
-- master HEAD: f2d58956 — CI: the series end runs after this commit; `origin/master` is the last green commit — last release: v1.1.1
+- master HEAD: 0a8c5c85 — CI: green at 0a8c5c85 (CI host and GitHub), later commits change only text — last release: v1.1.1
 - **PAUSE (owner 2026-12-22): all started work is finished. Start no task, no worker and no lab update until the owner says so.**
 - Mode: coordinator plus `delegate_task` workers. The coordinator writes no code. Briefs: `.git/briefs/`. Reviews: `reviews/`.
 - Models (owner 2026-12-22): Opus 5.6 for workers and reviewers.
@@ -24,7 +24,7 @@ Updated: 2026-12-22 by coordinator thread 12
 Lab runs a dev build and records. An upgrade starts a new session.
 
 ## 3. Next, only after the pause (ordered)
-1. Lab update with the collectors 0641, 0648, 0698 (owner allowed it in general; ask again for the day).
+1. Lab update with the collectors 0641, 0648, 0698: only when the owner says so (2026-12-22: "do not touch the lab for now").
 2. Collectors (`docs/design/collection-inventory.md`): 0667, 0683, 0684, 0685; then 0642, 0643, 0649, 0650, 0682, 0686-0689. 0677 waits for 0667. Briefs exist for 0667, 0642, 0643, 0649, 0650.
 3. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 4. macOS: 0678, 0679 after 0632. CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
@@ -34,9 +34,8 @@ Lab runs a dev build and records. An upgrade starts a new session.
 ## 4. Needs owner
 | # | Question | Default |
 |---|----------|---------|
-| 1 | `docs/design/home-devices.md` D1-D3: off until a yes; own labels and one reverse DNS question; automatic delete after 90 days | no work on 0691-0697 |
+| 1 | Device history: D1-D3 are accepted (all a, 2026-12-22). Still open: the store format, ADR 0026 (one file, `device-history.json`, mode 0600) | no work on 0691-0697 |
 | 2 | Release after 1.1.1 | no release |
-| 3 | Delete the GitHub branches `t3/task-0612` and `t3/task-0612-red` | keep |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 5 | Paid signing certificates (0410, 0411) | none |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |

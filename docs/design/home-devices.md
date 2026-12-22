@@ -463,6 +463,8 @@ c4405a19  -               printer   192.0.2.40   02:00:5e:10:00:40  2026-12-20 1
 
 ## 12. Decisions for the owner
 
+**Decided by the owner on 2026-12-22: D1 a, D2 a, D3 a.** The store format (section 7, ADR 0026) still needs a yes.
+
 | # | Question | Options | Recommendation and reason |
 |---|---|---|---|
 | D1 | What is the default at home? | a) off until a person says yes to the warning; linkwatch offers it when home mode is turned on; b) on at home after the warning was shown, with "turn off" | **a.** The list shows who is at home. A service without a screen cannot know that somebody read the warning, so b would store before that |
