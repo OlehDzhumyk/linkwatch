@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 2, gap G5. Owner 2026-12-08: kernel log + network service journal + raw sample window.
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../../docs/design/EVIDENCE-AND-CANARY.md), section 2, gap G5. Owner 2026-12-08: kernel log + network service journal + raw sample window.
 When the verdict is `inconclusive`, a person has no raw facts around the incident in one place.
 Day files can go by retention (0326). Model: Opus (format, disk budget, pack privacy).
 Kind: feature; ADR first. Split into two branches if one round is not enough: (1) ADR and writer,

@@ -10,7 +10,7 @@ branch: t3/w59-0435
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 3.0, gap G18. Owner 2026-12-08: the canary answer is trustworthy only because
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../../docs/design/EVIDENCE-AND-CANARY.md), section 3.0, gap G18. Owner 2026-12-08: the canary answer is trustworthy only because
 the canary host is well configured. Every answer must show the canary's own health next to it.
 Today the facts exist in three places: readiness (`crates/lw-check/src/readiness.rs`), Observer
 Trust of a report (report only), and the live host-stall mark (`LiveVerdict::host_stalled`). No surface joins

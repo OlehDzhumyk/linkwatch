@@ -10,7 +10,7 @@ branch: t3/task-0426
 
 ## Why
 
-Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), inventory N15, gap G12. After 1.0: the journal reader (0423) gives the 1.0 part.
+Design: [docs/design/EVIDENCE-AND-CANARY.md](../../docs/design/EVIDENCE-AND-CANARY.md), inventory N15, gap G12. After 1.0: the journal reader (0423) gives the 1.0 part.
 D-Bus signals give state and reason codes without free text. A pure Rust D-Bus crate is needed.
 Model: Opus (new dependency). Kind: collector.
 

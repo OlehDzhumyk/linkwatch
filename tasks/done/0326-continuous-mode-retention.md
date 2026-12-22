@@ -54,7 +54,7 @@ Model: Opus (design choice, data loss risk). Kind: feature, 1.0 scope (owner O3)
 
 ## Step 2 code plan (from ADR 0013, 2026-12-08; r1 review applied)
 
-Design: [ADR 0013](../docs/adr/0013-continuous-mode-retention-and-daily-summaries.md). Four
+Design: [ADR 0013](../../docs/adr/0013-continuous-mode-retention-and-daily-summaries.md). Four
 rounds, one branch each, in this order. Each round adds files; shared files are append-only
 (design 0417 4.1). No golden file changes in any round (retention off = today).
 
