@@ -28,25 +28,70 @@ fn stun_is_off_without_a_server() {
 }
 
 /// The state table of one path: a path that is down is not asked; it is asked at once when it
-/// turns good (also the first time, and for a hot-added path, which starts with a new plan); then
-/// every 5 min.
+/// turns good, but not sooner than 5 min after the last request (task 0598).
 #[test]
-fn a_path_is_asked_when_good_at_once_after_a_recovery_and_every_5_min() {
+fn a_path_is_asked_when_good_and_at_most_every_5_min() {
     let at = Duration::from_secs;
     let mut p = PathPlan::new("eth0", SALT);
-    let rows: [(u64, bool, bool, &str); 8] = [
+    let rows: [(u64, bool, bool, &str); 10] = [
         (0, false, false, "down at start: not asked"),
         (5, true, true, "first good look"),
         (10, true, false, "asked 5 s ago"),
         (304, true, false, "299 s after the request"),
         (305, true, true, "300 s after the request"),
         (310, false, false, "down: not asked"),
-        (315, true, true, "good again: at once"),
-        (320, true, false, "asked 5 s ago"),
+        (315, true, false, "good again 10 s after the request: it waits"),
+        (605, true, true, "300 s after the request"),
+        (1000, false, false, "down for longer"),
+        (1005, true, true, "good again: at once"),
     ];
     for (s, good, want, why) in rows {
         assert_eq!(p.due(at(s), good), want, "{s} s: {why}");
     }
+}
+
+/// Task 0598 (0536 f3): the requests that a path makes in 3 hours, looked at every 5 s.
+fn request_times(good: fn(u64) -> bool, addr: fn(u64) -> u8) -> (Vec<u64>, Vec<u64>) {
+    let mut p = PathPlan::new("eth0", SALT);
+    let (mut asked, mut events) = (Vec::new(), Vec::new());
+    for s in (0..3 * 3600).step_by(5) {
+        if !p.due(Duration::from_secs(s), good(s)) {
+            continue;
+        }
+        let net = Script { now: Duration::from_secs(s), ..Script::new(GLOBAL_HOP, move |_, _| Some(seen(addr(s)))) };
+        if block_on(p.round(&[server(1)], &net)).is_some() {
+            events.push(s);
+        }
+        asked.extend((0..net.asked.get()).map(|_| s));
+    }
+    (asked, events)
+}
+
+/// The largest number of requests in one hour.
+fn most_in_an_hour(asked: &[u64]) -> usize {
+    asked.iter().map(|t| asked.iter().filter(|u| (*t..t + 3600).contains(u)).count()).max().unwrap_or(0)
+}
+
+#[test]
+fn a_server_gets_at_most_12_requests_of_a_path_in_an_hour() {
+    let rows: [(&str, fn(u64) -> bool, fn(u64) -> u8); 3] = [
+        ("a steady path", |_| true, |_| 1),
+        ("a path that flaps every 5 s", |s| s % 10 == 0, |_| 1),
+        ("a flap with a new address each time", |s| s % 10 == 0, |s| (s / 10 % 250) as u8),
+    ];
+    for (case, good, addr) in rows {
+        let (asked, _) = request_times(good, addr);
+        assert_eq!(most_in_an_hour(&asked), 12, "{case}: {asked:?}");
+        // Requests 12 and 13: the 13th waits until the first one is an hour old.
+        assert!(asked[11] < 3600 && asked[12] >= 3600, "{case}: {asked:?}");
+    }
+}
+
+/// With no place for the second request, the next round confirms the change.
+#[test]
+fn a_change_in_a_full_hour_is_an_event_one_round_later() {
+    let (_, events) = request_times(|_| true, |s| if s < 7200 { 1 } else { 2 });
+    assert_eq!(events, [0, 7500]);
 }
 
 /// The outside of one path in a test: `mapped` gives the answer to each request (server, number of

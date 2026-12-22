@@ -1,5 +1,7 @@
 //! The public address of each path (task 0225): a STUN Binding request every
-//! [`limits::EVERY`] per path, and once when a path turns good again. It writes a `PublicAddr`
+//! [`limits::EVERY`] per path. A path that was down longer is asked at once when it turns good; a
+//! path that flaps is not asked more often, and one server gets at most [`limits::PER_HOUR`]
+//! requests of a path in an hour, the second requests for a changed address too (task 0598). It writes a `PublicAddr`
 //! event on the first answer of the run and then only on a change ([`Tracker`]).
 //!
 //! Off when `targets.stun` is empty (the default): the task does not start ([`wanted`]), so no
@@ -14,15 +16,21 @@
 use super::*;
 use lw_sense::probe::public_addr::{Next, SALT_LEN, Tracker, addr_hash};
 use lw_sense::probe::stun;
+use std::collections::VecDeque;
 use std::net::{SocketAddr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
 mod limits {
     use std::time::Duration;
 
-    /// The time between two requests of one path: one small packet pair, and a reconnect with a
+    /// The least time between two rounds of one path: one small packet pair, and a reconnect with a
     /// new address shows within 5 min.
     pub(super) const EVERY: Duration = Duration::from_secs(300);
+    /// The requests of one path to one server in [`HOUR`]: the rounds of [`EVERY`] and no more. The
+    /// server is a third party. When a second request for a changed address has no place, the next
+    /// round confirms the change, 5 min later.
+    pub(super) const PER_HOUR: usize = 12;
+    pub(super) const HOUR: Duration = Duration::from_secs(3600);
     /// How often the task reads the path states (a path that turns good waits at most this long).
     pub(super) const LOOK: Duration = Duration::from_secs(5);
     /// The time before a new search for the ISP hop of an address that had none: the longest wait of
@@ -143,9 +151,10 @@ pub(crate) struct PathPlan {
     salt: [u8; SALT_LEN],
     /// The ISP hop found for each public address of the path; the key is the salted hash.
     hops: HashMap<String, FoundHop>,
-    /// The time of the last request, since the start of the task.
+    /// The time of the last round, since the start of the task.
     last: Option<Duration>,
-    was_good: bool,
+    /// The times of the requests of the last [`limits::HOUR`] to each server.
+    asked: HashMap<SocketAddrV4, VecDeque<Duration>>,
 }
 
 /// The result of one search for the ISP hop.
@@ -156,16 +165,13 @@ struct FoundHop {
 
 impl PathPlan {
     pub(crate) fn new(iface: &str, salt: [u8; SALT_LEN]) -> Self {
-        Self { tracker: Tracker::new(iface, salt), salt, hops: HashMap::new(), last: None, was_good: false }
+        Self { tracker: Tracker::new(iface, salt), salt, hops: HashMap::new(), last: None, asked: HashMap::new() }
     }
 
     /// Whether to ask now (`now`: the time since the start of the task): never while the path is
-    /// not good; at once when it turns good (also the first time); else [`limits::EVERY`] after the
-    /// last request.
+    /// not good, and not sooner than [`limits::EVERY`] after the last round.
     pub(crate) fn due(&mut self, now: Duration, good: bool) -> bool {
-        let back = good && !self.was_good;
-        self.was_good = good;
-        let due = good && (back || self.last.is_none_or(|t| now.saturating_sub(t) >= limits::EVERY));
+        let due = good && self.last.is_none_or(|t| now.saturating_sub(t) >= limits::EVERY);
         if due {
             self.last = Some(now);
         }
@@ -176,7 +182,7 @@ impl PathPlan {
     /// ([`Next::Reprobe`]). No answer from any server: no event.
     pub(crate) async fn round(&mut self, servers: &[SocketAddrV4], net: &impl PathNet) -> Option<PublicAddrEvent> {
         for &server in servers {
-            let next = match net.ask(server).await {
+            let next = match self.ask(server, net).await {
                 Ok(mapped) => self.answer(server, mapped, net).await,
                 Err(code) => {
                     // The code only: the server is a configured public address, the answer is none.
@@ -185,12 +191,29 @@ impl PathPlan {
                 }
             };
             let next = match next {
-                Next::Reprobe => self.answer(server, net.ask(server).await.ok()?, net).await,
+                Next::Reprobe => {
+                    let again = self.ask(server, net).await.ok()?;
+                    self.answer(server, again, net).await
+                }
                 next => next,
             };
             return if let Next::Emit(ev) = next { Some(ev) } else { None };
         }
         None
+    }
+
+    /// One request to `server`, when it has a place in the hour.
+    async fn ask(&mut self, server: SocketAddrV4, net: &impl PathNet) -> Result<SocketAddrV4, &'static str> {
+        let now = net.now();
+        let asked = self.asked.entry(server).or_default();
+        while asked.front().is_some_and(|t| now.saturating_sub(*t) >= limits::HOUR) {
+            asked.pop_front();
+        }
+        if asked.len() >= limits::PER_HOUR {
+            return Err("asked_enough");
+        }
+        asked.push_back(now);
+        net.ask(server).await
     }
 
     /// Gives one answer to the tracker, with the ISP hop of this path.
