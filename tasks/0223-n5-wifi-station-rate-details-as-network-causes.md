@@ -1,7 +1,7 @@
 ---
 id: 0223
 title: N5: Wi-Fi station details (MCS, NSS, width, expected throughput, beacon loss, failed tx, reason classes, antenna chains) as network causes
-status: doing
+status: done
 priority: p2
 size: m
 depends: 
@@ -65,9 +65,9 @@ cause. Disconnect reason codes are shown as names, not used.
 ## Done when
 
 - [x] The new station fields parse from synthetic HT, VHT and HE replies; missing fields stay `None`.
-- [ ] Causes `rate_collapse`, `beacon_loss`, `tx_failures` with named limits and reasons; rows for scenarios 1-3 pass; scenario 1 fails on master.
-- [ ] Reason classes and the antenna-imbalance trust reason are tested; golden files do not change.
-- [ ] Every surface: cause and class `Msg` codes, advice, Markdown, support pack EN and natural UK, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a updated; CHANGELOG.
+- Moved to 0600: Causes `rate_collapse`, `beacon_loss`, `tx_failures` with named limits and reasons; rows for scenarios 1-3 pass; scenario 1 fails on master.
+- Moved to 0600: Reason classes and the antenna-imbalance trust reason are tested; golden files do not change.
+- Moved to 0600: Every surface: cause and class `Msg` codes, advice, Markdown, support pack EN and natural UK, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a updated; CHANGELOG.
 
 ## How to check
 

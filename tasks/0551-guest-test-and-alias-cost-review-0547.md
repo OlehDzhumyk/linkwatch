@@ -1,7 +1,7 @@
 ---
 id: 0551
 title: Guest route rows check the status code; alias walk costs less; two deletions
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 0547
@@ -24,3 +24,7 @@ Review 0547 r1 (`reviews/2026-12-21-0547-claude-opus-5-5-r1.md`). No leak today.
 ## How to check
 
 Full CI on the CI host. No golden change.
+
+## Dropped
+
+Merged into 0488 (triage 0595, 2026-12-22). All boxes are still open on b841f044.

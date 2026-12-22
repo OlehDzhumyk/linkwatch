@@ -1,7 +1,7 @@
 ---
 id: 0262
 title: R6k: redaction leftovers of the wave review (credential wait, over-masking)
-status: todo
+status: dropped
 priority: p3
 size: xs
 depends:
@@ -23,3 +23,7 @@ Wave review of 2026-12-05 (neon and Opus). Nothing leaks; the pack masks too muc
 ## How to check
 
 Full CI passes.
+
+## Dropped
+
+Merged into 0599 (triage 0595, 2026-12-22). All three inputs are still masked too much on b841f044 (`crates/lw-support-report/src/redact/paths.rs`); nothing leaks.

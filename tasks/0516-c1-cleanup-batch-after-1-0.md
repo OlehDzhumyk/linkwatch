@@ -1,7 +1,7 @@
 ---
 id: 0516
 title: One batch of review nits: keep only items with a user effect
-status: doing
+status: blocked
 priority: p2
 size: m
 depends:
@@ -31,13 +31,13 @@ lw-core
       Evidence (0516a1): `printed_dbm_for` + `printed_point_dbm` in crates/lw-core/src/verdict/dbm.rs; test `a_point_row_prints_a_signal_that_reads_as_its_status` (crates/lw-support-report/src/tests/point_signal.rs), red on dca365bd: `(Degraded, -67 dBm)`.
 - [x] 0505 r1 (reviews/2026-12-10-0505-claude-opus-5-5.md): `measured()` is also written in `compare/rows.rs`, `compare/one_path.rs` and `pack_rules/wifi_only.rs`: one function.
       Evidence (0516a1): `ticks > 0` is gone from compare/rows.rs, compare/one_path.rs, pack_rules/wifi_only.rs and lw-support-report facts.rs; all use `IfaceReport::measured()` (pure refactor, no red test).
-- [ ] 0403 r1 (reviews/2026-12-10-0403-claude-opus-5-5-r1.md): f2 the report `coverage_limits` field; and the `cp_not_ranked` string (`crates/lw-support-report/src/points.rs`, `locale_en.ts`, `locale_uk.ts`).
+- Split: the field moved to 0599, the web part to 0537: 0403 r1 (reviews/2026-12-10-0403-claude-opus-5-5-r1.md): f2 the report `coverage_limits` field; and the `cp_not_ranked` string (`crates/lw-support-report/src/points.rs`, `locale_en.ts`, `locale_uk.ts`).
       Part 0516a1 (box stays open): `cp_not_ranked` has one Rust text, `SessionRow::not_ranked_mark()` (crates/lw-core/src/compare.rs), used by the comparison Markdown and the pack (pure refactor). NOT DONE: the `coverage_limits` report field (needs `analyze/export.rs`, `report.ts`) and the web use of `m.cp_not_ranked` instead of `cmp.not_ranked` (needs `sessions.ts`): files outside the brief of 0516a1.
 - [x] 0503 r1 (reviews/2026-12-10-0503-claude-opus-5-5.md): f1 `is_recovery` (`crates/lw-core/src/classify/debounce.rs`) also counts good with good from a mid-run Unknown (the ok/degraded line stays unknown). f2 the hold is up to 2 x `tcp_s`: cap it or document it. f3 a live wiring test with non-default `Intervals`. a2: f3 done, commit a64d5aa9 (`the_live_paths_take_the_unknown_hold_from_the_tcp_period` goes through `Paths::new`); f1, f2 are not a2. Box closed: f1, f2 by 0516a1, f3 by 0516a2 (review 0516 r2 f1).
       Part 0516a1 (box stays open for f3): f1 done on base (crates/lw-core/src/classify/debounce.rs:109 `!good(self.current)`; rows `o u10 o d o`, `o u10 d o d`; two rows added for degraded, unknown, good); f2 done on base (crates/lw-core/src/classify/limits.rs:98-103 states the bound 2 x `tcp_s`). f3 is 0516a2.
 
 lw-model
-- [ ] 0498 r1 f2 (reviews/2026-12-10-0498-claude-opus-5-5.md): the repeater words are English only in `ev.detail`. They need the typed security note (arch review C f8). Done after 1.0: now.
+- Moved to 0599: 0498 r1 f2 (reviews/2026-12-10-0498-claude-opus-5-5.md): the repeater words are English only in `ev.detail`. They need the typed security note (arch review C f8). Done after 1.0: now.
 - [x] 0483 r1 f1 and f5b (task 0483): the `path_trace` event gets the `error` code (`PathTrace`, `crates/lw-model/src/model/trace.rs:100`), as `Pmtu` has. The bundle copy of the `pmtu` event keeps `error` (`crates/lw-store/src/evidence/redact.rs`, the `Pmtu` arm). Spec `docs/design/path-trace.md` section 5.2 gets the `error` row. A new field does not compile until `crates/lw-store/src/compat_tests.rs`, `crates/lw-store/src/evidence/redact_tests.rs` and `crates/lw-web/src/guest_trace_tests.rs` set it. a2: commit 524524ac; RED `the_error_code_of_a_probe_stays_in_the_bundle_copy` and `a_failed_trace_event_names_the_reason` on dca365bd.
 
 lw-store
@@ -73,32 +73,57 @@ lw-web and UI
       Evidence (0516a1): done on base: `the_sign_in_paths_answer_the_same_for_owner_guest_and_stale_cookies` (crates/lw-web/src/guest_tests.rs:371).
 - [x] 0501 r1 f1 (reviews/2026-12-10-0501-claude-opus-5-5.md): the per-IP share counts an IPv6 address by its /64.
       Evidence (0516a1): done on base: `share_key` counts an IPv6 peer by `PEER_V6_PREFIX` (crates/lw-web/src/serve.rs:77, limits.rs:95); test `an_ipv6_peer_counts_by_its_64` (serve.rs).
-- [ ] b11 r3 f2: `src/web/ui/src/events.ts` (line 70 at review time) also counts `bundle_age` and `bundle_share` rows without the `bundle` field as bundles (events of lab dev builds).
-- [ ] 0506 r1 f3 (reviews/2026-12-10-0506-claude-opus-5-5.md): the UI hides `gap_s` 0.
-- [ ] 0263 items 2 and 6 (UI): 2 a live security event does not reload the report headline; 6 the header pill says "All OK" above an amber evidence hero. Re-check first: `src/web/ui/src/now.ts` changed since. Fix with a UI test, or write why it stays.
+- [x] b11 r3 f2: `src/web/ui/src/events.ts` (line 70 at review time) also counts `bundle_age` and `bundle_share` rows without the `bundle` field as bundles (events of lab dev builds).
+      Evidence (0595): `src/web/ui/src/events.ts:79` counts `d.bundle`, `bundle_age` and `bundle_share`.
+- Moved to 0537 (still open: `format.ts:328`): 0506 r1 f3 (reviews/2026-12-10-0506-claude-opus-5-5.md): the UI hides `gap_s` 0.
+- Moved to 0537 (both still open: `live.ts:205-216`, `cards.ts:22`): 0263 items 2 and 6 (UI): 2 a live security event does not reload the report headline; 6 the header pill says "All OK" above an amber evidence hero. Re-check first: `src/web/ui/src/now.ts` changed since. Fix with a UI test, or write why it stays.
 - [x] 0261 Follow-ups: the site plan (`crates/lw-web/src/api/site.rs`, `/api/plan`) reads session summaries for the availability. Give it the report number through `index::report_numbers` too. Check first that it is still true.
       Evidence (0516a1): `build_plan` takes `report_numbers` (crates/lw-web/src/api/site.rs); test `the_plan_reads_the_availability_of_the_report_before_the_summary` (crates/lw-web/src/api/tests/site.rs). Follow-up: crates/lw-web/src/api/sessions.rs:98 has the same lookup line (not in the brief).
 
 Docs
-- [ ] 0494 r1 f2 and f3: `docs/design/web-token.md` (line 158 at review time) wording; `docs/INSTALL.md` (line 350) and `docs/LIMITS.md`: the cookie rule and the unbounded many-address peer.
-- [ ] 0499 LIMITS rows (report-0499.md, section "## LIMITS", in the coordinator handover folder): `MAX_CONNECTIONS` 64, `HEADER_READ_TIMEOUT` 10 s, `LimitNOFILE` 4096.
-- [ ] 0501 LIMITS row (report-0501.md, section "## LIMITS line"): per-address share 32 of 64, body timeout 10 s, no response write timeout. And the `docs/INSTALL.md` /64 share sentence.
-- [ ] 0496 (reviews/2026-12-10-0496-claude-opus-5-5.md): `docs/INCIDENT-ATTRIBUTION.md` rows for suspend and overlap, the threshold table, and the `a_suspend` locale text.
-- [ ] 0502 r1 f3, f4, f5: `docs/INCIDENT-ATTRIBUTION.md` row "at most 60 s" (line 72 at review time) and a `DRIVER_RESET_RECOVER_MAX_S` row in the threshold table; the 5 s tick rows 60 s and 65 s; a blank line before "Count" in `docs/ANALYSIS-MAP.md`. Also the synthetic-three-paths line incident row.
-- [ ] 0506 r1 f1 and f2: a doc line for the link-local (fe80) share; a doc line for a Wi-Fi target with no SSID.
-- [ ] 0185 item 2: `docs/adr/0007-cargo-workspace-enforces-layers.md` (the W4 bullet): the sentence "`compare` takes `SessionResult` values" belongs to the W3 bullet, not to W4.
+- [x] 0494 r1 f2 and f3: `docs/design/web-token.md` (line 158 at review time) wording; `docs/INSTALL.md` (line 350) and `docs/LIMITS.md`: the cookie rule and the unbounded many-address peer.
+      Evidence (0595): `docs/design/web-token.md:157-161`, `docs/INSTALL.md:427-437`, `docs/LIMITS.md:29`.
+- [x] 0499 LIMITS rows (report-0499.md, section "## LIMITS", in the coordinator handover folder): `MAX_CONNECTIONS` 64, `HEADER_READ_TIMEOUT` 10 s, `LimitNOFILE` 4096.
+      Evidence (0595): `docs/LIMITS.md:28`.
+- [x] 0501 LIMITS row (report-0501.md, section "## LIMITS line"): per-address share 32 of 64, body timeout 10 s, no response write timeout. And the `docs/INSTALL.md` /64 share sentence.
+      Evidence (0595): `docs/LIMITS.md:28`, `docs/INSTALL.md:438-441`.
+- [x] 0496 (reviews/2026-12-10-0496-claude-opus-5-5.md): `docs/INCIDENT-ATTRIBUTION.md` rows for suspend and overlap, the threshold table, and the `a_suspend` locale text.
+      Evidence (0595): `docs/INCIDENT-ATTRIBUTION.md:71,206,208,302-304`; `m.a_suspend` in `locale_en.ts:1087` and `locale_uk.ts:1086`. The Markdown text differs: filed as 0599.
+- [x] 0502 r1 f3, f4, f5: `docs/INCIDENT-ATTRIBUTION.md` row "at most 60 s" (line 72 at review time) and a `DRIVER_RESET_RECOVER_MAX_S` row in the threshold table; the 5 s tick rows 60 s and 65 s; a blank line before "Count" in `docs/ANALYSIS-MAP.md`. Also the synthetic-three-paths line incident row.
+      Evidence (0595): `docs/INCIDENT-ATTRIBUTION.md:72,207`; `crates/lw-run/src/tick/open_run/tests.rs:292,449,450`; `docs/ANALYSIS-MAP.md:323`; golden fixture `synthetic-host-rules` has the line incident row.
+- f2 done (`crates/lw-run/src/target_watch.rs:93-99`); f1 (link-local share) moved to 0274: 0506 r1 f1 and f2: a doc line for the link-local (fe80) share; a doc line for a Wi-Fi target with no SSID.
+- Moved to 0274: 0185 item 2: `docs/adr/0007-cargo-workspace-enforces-layers.md` (the W4 bullet): the sentence "`compare` takes `SessionResult` values" belongs to the W3 bullet, not to W4.
 
 Golden files
-- [ ] The golden snapshots `local-k-a` and `local-k-b` are stale on master (coverage keys). Refresh them. Each entry of the diff needs an explanation and the `Golden-change` trailer. Local fixtures never reach the CI host: run `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`. Source: HANDOFF.md "refresh after rc.1". The owner may want to see the diff.
+- [ ] owner: The golden snapshots `local-k-a` and `local-k-b` are stale on master (coverage keys). Refresh them. Each entry of the diff needs an explanation and the `Golden-change` trailer. Local fixtures never reach the CI host: run `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`. Source: HANDOFF.md "refresh after rc.1". The owner may want to see the diff.
 
 Process and scripts
-- [ ] 0366: the header of `scripts/verify-changed.sh` states one checkout per target volume: its cleanup removes `wt/*` folders that the worktree list of this checkout does not show (arch review 9 f5, 2026-12-07).
-- [ ] 0290: `effort: high` in `.claude/agents/architecture-reviewer.md` and `.claude/agents/quality-reviewer.md` (the two Opus reviewers); `effort: medium` in `.claude/agents/golden-diff-explainer.md`.
-- [ ] 0183: `.claude/hooks/format-rs.sh` reads the edition with a python walk over `Cargo.toml`. Try one line `edition = "2024"` in `rustfmt.toml` instead (rustfmt reads it). `cargo fmt --check` stays green; the format-hook rows of `.claude/hooks/guard.test.sh` stay green (change only the row for the Cargo walk). Note: `guard.test.sh` now tests only `format-rs.sh`; consider a name that says so.
-- [ ] 0302 and 0292: ask the ak orchestrator to confirm three `ak merge` gates (an empty branch, a deleted root test file, a raised baseline), and these cases. `ak merge --finish` runs `scripts/ci.sh --host-checks` before the container (`merge.ci_remote_command` in the owner's agent-kit project file); a 501-line file fails it (review 0327 r1 f1). `ak merge --finish` keeps the worktree of a branch whose tip equals a merged tip under another name (a reviewer branch) and of a merged-then-reverted branch (0289 Follow-ups). A disabled test module is caught (0292). A gap goes into `.git/ak-feedback.md`, one line each.
-- [ ] Owned files: crates/lw-core/**, crates/lw-model/**, crates/lw-store/**, crates/lw-session/**, crates/lw-run/**, crates/lw-support-report/**, crates/lw-web/**, src/web/ui/**, docs/**, scripts/verify-changed.sh, .claude/agents/**, .claude/hooks/**, testdata/golden/**, CHANGELOG.md, tasks/0516-*.md
+- Moved to 0274: 0366: the header of `scripts/verify-changed.sh` states one checkout per target volume: its cleanup removes `wt/*` folders that the worktree list of this checkout does not show (arch review 9 f5, 2026-12-07).
+- Moved to 0274: 0290: `effort: high` in `.claude/agents/architecture-reviewer.md` and `.claude/agents/quality-reviewer.md` (the two Opus reviewers); `effort: medium` in `.claude/agents/golden-diff-explainer.md`.
+- Moved to 0274: 0183: `.claude/hooks/format-rs.sh` reads the edition with a python walk over `Cargo.toml`. Try one line `edition = "2024"` in `rustfmt.toml` instead (rustfmt reads it). `cargo fmt --check` stays green; the format-hook rows of `.claude/hooks/guard.test.sh` stay green (change only the row for the Cargo walk). Note: `guard.test.sh` now tests only `format-rs.sh`; consider a name that says so.
+- [x] 0302 and 0292: ask the ak orchestrator to confirm three `ak merge` gates (an empty branch, a deleted root test file, a raised baseline), and these cases. `ak merge --finish` runs `scripts/ci.sh --host-checks` before the container (`merge.ci_remote_command` in the owner's agent-kit project file); a 501-line file fails it (review 0327 r1 f1). `ak merge --finish` keeps the worktree of a branch whose tip equals a merged tip under another name (a reviewer branch) and of a merged-then-reverted branch (0289 Follow-ups). A disabled test module is caught (0292). A gap goes into `.git/ak-feedback.md`, one line each.
+      Evidence (0595): the gates are in `docs/process/coordinator.md` rule 4 (empty branch, removed test, raised baseline); the cases were sent to the ak project (`.git/ak-feedback.md`). `merge.sh` is gone.
+- Scope: Owned files: crates/lw-core/**, crates/lw-model/**, crates/lw-store/**, crates/lw-session/**, crates/lw-run/**, crates/lw-support-report/**, crates/lw-web/**, src/web/ui/**, docs/**, scripts/verify-changed.sh, .claude/agents/**, .claude/hooks/**, testdata/golden/**, CHANGELOG.md, tasks/0516-*.md
 
-- [ ] First step: read the open items of this task and of 0403, 0437, 0482, 0533, 0535. Keep an item only when it names a user effect; list the dropped ones.
+- [x] First step: read the open items of this task and of 0403, 0437, 0482, 0533, 0535. Keep an item only when it names a user effect; list the dropped ones.
+      Evidence (0595): task 0595 has the outcome of each item of 0403, 0437, 0482, 0533 and 0535.
+
+## Owner decisions (moved here by the triage 0595, 2026-12-22)
+
+This task now holds only decisions. Each line waits for the owner. No code without a yes.
+
+- [ ] owner: D19, the reason of an unmeasured IPv4 tick: a new `Sample` field or a host alert kind (0500 r1 f3; stored format).
+- [ ] owner: `linkwatch analyze` has no `--lang` flag, so the Markdown is English only (0482, from 0428 r1 f3; new CLI flag).
+- [ ] owner: delete `CompareReport.blinds` (`crates/lw-core/src/compare.rs:194`, JSON only) (0403; output format).
+- [ ] owner: a clear step name at `scripts/ci.sh:175` (0403, 0312 nits; CI file).
+- [ ] owner: labelled nights and the masking count (`docs/RELEASE-1.0.md:112`, arch review A f5): the owner writes the labels.
+- [ ] owner: a lower priority for the heavy thread (`crates/lw-run/src/heavy_queue.rs:12-15`, arch review B f7): needs a dependency. Decide after the numbers of task 0601.
+- [ ] owner: the router advisor (frozen extension): it takes the largest RTT of all paths, also Wi-Fi, for bufferbloat (`crates/lw-router/src/advice.rs:277-279`, arch review C f5a); its fallback texts are English (C f6); `advice.verdict_dns.rec` says "the provider's DNS" (0488).
+- [ ] owner: the UPnP source of the public address and `f_double_nat` (0225; `lw-router` is a frozen extension).
+- [ ] owner: `scan_external` ticks per day on lab: a run that needs an owner yes. If many, an external scan is a weak suspect (0537).
+- [ ] owner: natural Ukrainian words for `троттлінг` (7 keys) and `за замовчуванням` (`locale_uk.ts:709-710`) (0538 f6).
+
+Owner boxes also stay in tasks 0127, 0152, 0264, 0530 and 0534.
 
 ## How to check
 

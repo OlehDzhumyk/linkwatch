@@ -1,7 +1,7 @@
 ---
 id: 0530
 title: "Statistics: compare Month outage counts over periods of the same length"
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0522
@@ -18,9 +18,9 @@ day without a summary at the end of the last month is not shown.
 
 ## Done when
 
-- [ ] The Month change compares counts over the same number of days (or per-day rates); the UI text says which.
-- [ ] A test row (1 outage per day, today = the 11th) shows no change; it fails on the code of 0522.
-- [ ] A decision line for r3 f3.
+- Moved to 0599: The Month change compares counts over the same number of days (or per-day rates); the UI text says which.
+- Moved to 0599: A test row (1 outage per day, today = the 11th) shows no change; it fails on the code of 0522.
+- [ ] owner: A decision line for r3 f3.
 
 ## How to check
 

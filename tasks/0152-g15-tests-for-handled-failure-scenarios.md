@@ -71,7 +71,7 @@ depend on each other.
 - [x] The test fails when the behaviour is wrong (check it once against a broken copy of the code).
 - [x] The row status in `docs/FAILURE-SCENARIOS.md` is `tested (<module>)`.
 - [x] `python3 tools/check-scenarios.py` exits 0.
-- [ ] After the last batch: remove the status filter (`"tested"`) from the FAILURE-SCENARIOS
+- [ ] owner: (choice a or b in Decisions) After the last batch: remove the status filter (`"tested"`) from the FAILURE-SCENARIOS
       entry of `TABLES` in `tools/check-scenarios.py`, so every row needs a test.
 
 ## How to check
@@ -84,3 +84,8 @@ depend on each other.
   Leave them for the owner.
 - Real code paths with `ssh lab`, namespaces or `sudo` are out of scope. Use injected clocks and
   fakes, as the store tests do.
+
+## Triage (0595, 2026-12-22)
+
+Still open on b841f044: `tools/check-scenarios.py:30` has the `"tested"` filter; D6 and D8 are `partial`
+(`docs/FAILURE-SCENARIOS.md:78,80`). No row is `handled`.
