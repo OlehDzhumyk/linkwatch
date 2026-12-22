@@ -16,6 +16,10 @@ Now a person cannot see which signals the adapter and the driver give, which are
 `calibrate` pings the router for 60 s; `analyze` and `compare` do not read its result, and it does not look at the radio.
 It also counts an unreadable error counter as 0 (`nic_error_sum`, `crates/lw-check/src/calibrate.rs`).
 
+Owner 2026-12-22, answer to the table of low-level sources: "I agree to the low-level changes." Accepted: kernel packet
+time stamps, `TCP_INFO` of our own probes, path MTU. Monitor mode: a trial first (task 0559). Refused: a capture of all
+packets. The checks of the data quality and the new `calibrate` still need the owner's yes on the spec.
+
 ## Done when
 
 - [ ] `docs/design/measurer-quality.md` has one table of all signals that a conclusion uses: source, how we know that it is present, how we know that it is plausible, what we cannot know, and what the conclusion does without it.
@@ -23,7 +27,7 @@ It also counts an unreadable error counter as 0 (`nic_error_sum`, `crates/lw-che
 - [ ] It defines the new `calibrate`: alone, and with a second device side by side; how long it stays valid; and where `analyze`, `compare` and the trust of the observer read it.
 - [ ] It ranks the low-level sources that we do not collect, with value, load, needed permission and privacy: kernel time stamps, `TCP_INFO` of our own probes, retransmissions, path MTU, monitor mode (with task 0559), packet capture. It says which ones we refuse and why.
 - [ ] It lists the implementation steps as small tasks and at most 5 decisions for the owner, each with a recommended option.
-- [ ] The owner accepts the spec before code.
+- [ ] The owner accepts the spec before code. The three accepted sources need no second yes: their steps come first.
 
 ## How to check
 
