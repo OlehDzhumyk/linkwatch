@@ -36,8 +36,8 @@ pub struct SessionMeta {
     /// `EventKind::Signals` replaces it from its own time on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signals: Option<SignalSet>,
-    /// The adapter of each path (task 0662): one entry for a path, and one more when a later read
-    /// gave other values. Ask [`SessionMeta::adapter_at`]: an empty list is "not known".
+    /// The adapter of each path (task 0662): one entry for a path from each run (task 0698), and one
+    /// more when a later read of the run gave other values. Ask [`SessionMeta::adapter_at`]: an empty list is "not known".
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub adapters: Vec<AdapterId>,
 }
@@ -46,6 +46,11 @@ impl SessionMeta {
     /// The adapter that measured the path `iface` at the time `at`. `None`: **not known** (a session
     /// before task 0662, the time before its first read, a system without this read). Two sessions
     /// that both give `None` are not "the same adapter": never compare the two options with `==`.
+    ///
+    /// An entry has no end: it holds until the next one of the path, also while the adapter is away
+    /// and over a restart. The entry of another adapter can come 10 s after the change, later when the
+    /// driver does not answer; until then this gives the adapter before it. Each run confirms each
+    /// path once: a `since` before the start of the run of `at` means "not confirmed in this run".
     pub fn adapter_at(&self, iface: &str, at: chrono::DateTime<chrono::Utc>) -> Option<&AdapterId> {
         self.adapters.iter().rev().find(|a| a.iface == iface && a.since <= at)
     }

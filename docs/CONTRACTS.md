@@ -63,9 +63,12 @@ is never counted as a kept line.
   reads as `other`. A reason is always a string; more detail goes in a new field. The stored names never change. No version writes them yet, and no analysis reads
   them: `v` stays 1 and `readable(2)` is false until the last build item (task 0632).
 - `meta.adapters` (`AdapterId`, `crates/lw-model/src/adapter_id.rs`, task 0662): the adapter, driver and
-  kernel of each path, read by `lw-sense` `adapter_id.rs`. A stored entry never changes; other values
-  add an entry with its time `since`, at most 64. Ask only `SessionMeta::adapter_at`: `None` is "adapter
-  not known" (an older session, or a time before the first read), never "the same adapter". A value
+  kernel of each path, read by `lw-sense` `adapter_id.rs`. A stored entry never changes. The first
+  read of each run, and a read with other values, add an entry with its time `since`: at most 64 for each
+  path, old confirmations go first (task 0698). An entry has no end, and a new one can come 10 s after the
+  change (later when the driver does not answer): a `since` before the start of the run means "not
+  confirmed in this run". An `antennas` that only one of two entries has is no adapter change.
+  Ask only `SessionMeta::adapter_at`: `None` is "adapter not known" (an older session, or a time before the first read), never "the same adapter". A value
   without its key was not read. No serial number, no MAC, no USB path in the values; `iface` is the
   path name, as in `targets`. Guests get no `kernel` and no `driver_version`; the support pack has none of it.
 - Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their

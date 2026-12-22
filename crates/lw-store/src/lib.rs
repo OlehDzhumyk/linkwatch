@@ -149,9 +149,15 @@ impl StoreHandle {
     }
 
     /// Adds adapters that the run read to `meta.json` (task 0662). Never blocks. An adapter with the
-    /// values of the last entry of its path adds nothing.
+    /// values of the last one of its path in this run adds nothing, in memory and in the file.
     pub fn add_adapters(&self, adapters: Vec<AdapterId>) {
-        self.fill.send_modify(|f| f.adapters.extend(adapters));
+        self.fill.send_if_modified(|f| {
+            let mut added = false;
+            for adapter in adapters {
+                added |= f.add_adapter(adapter);
+            }
+            added
+        });
     }
 
     /// Records dropped because the queue was full, since open.
