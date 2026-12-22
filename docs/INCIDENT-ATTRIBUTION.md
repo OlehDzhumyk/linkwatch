@@ -233,6 +233,8 @@ episode that names it (`verdict::tally`, task 0496). Known limits (docs/ANALYSIS
 a router outage of up to half of a longer Wi-Fi outage shows only in the episode list, and the
 support pack joins the episodes of sessions that overlap in time into one vote.
 
+Wi-Fi and a wired path that fail beside a healthy third path (for example LTE) give the layer verdict `mixed`, also for `wan_down` with `isp_down` (ADR 0023).
+
 ### Explanations
 
 Every result carries translatable messages (`Msg`):

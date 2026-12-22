@@ -1,11 +1,11 @@
 ---
 id: 0127
 title: L2: third healthy path (LTE) with WanDown+IspDown: decide and document
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0125
-branch: 
+branch: t3/task-0127
 ---
 
 ## Why
