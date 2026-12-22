@@ -1,7 +1,7 @@
 ---
 id: 0615
 title: The router samples of the analysis do not grow without a limit
-status: doing
+status: done
 priority: p2
 size: m
 depends: 0238
@@ -29,9 +29,12 @@ No stage reads `source`, `wan_access`, `last_error`, `link_up_mbps` or `wan_tx_m
 
 ## Done when
 
-- [ ] The analysis keeps only the fields that its stages read, or a bounded form of them.
-- [ ] No golden file changes, or each change is explained.
-- [ ] A test fails when the list keeps whole records again.
+- [x] The analysis keeps only the fields that its stages read, or a bounded form of them.
+      `crates/lw-core/src/analyze/router_acc.rs`; `the_bounded_state_gives_the_result_of_all_polls` compares it with the rules over all polls.
+- [x] No golden file changes, or each change is explained.
+      No file in `testdata/golden/` changed; the golden tests pass in the full CI.
+- [x] A test fails when the list keeps whole records again.
+      `the_router_state_of_sixty_days_is_not_larger_than_that_of_a_week`; on the base: 345 600 entries for 60 days, 40 320 for 7 days.
 
 ## How to check
 
