@@ -2,6 +2,7 @@
 
 Status: draft for the owner, 2026-12-22. Docs only. Base: 0021dad4.
 Tasks: [0230](../../tasks/0230-n12-lan-health-dhcp-timing-address-conflict-rogue-ra-dns-hijack.md), [0231](../../tasks/0231-n13-http-timing-and-captive-portal.md), and the steps 0667 to 0675 (section 8).
+The full list of values, also those without a question: [collection-inventory.md](collection-inventory.md). Its section 5 changes the proposals of the rows A7, C7, E8 and F6.
 Marks: [S1]..[S16] are web sources (section 10), all read on 2026-12-22. "Kernel" is the Linux source, read on the same day.
 "Estimate" is a calculated value, not a measurement. "Not checked" means that nobody looked.
 Code paths start in `crates/`. `sense/` is `crates/lw-sense/src/`, `run/` is `crates/lw-run/src/`.
