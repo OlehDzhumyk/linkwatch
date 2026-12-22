@@ -10,6 +10,7 @@ branch:
 
 ## Why
 
+**Not now** ([docs/design/feature-interaction.md](../docs/design/feature-interaction.md), section 8): a person cannot use the number. Start after 20 tests on 2 hosts.
 A slow speed test has no evidence today that packets were lost before this host.
 The owner accepted this source on 2026-12-22 (task 0639). Specification: `docs/design/measurer-quality.md`, section 6.3, step B2 of section 6.5.
 

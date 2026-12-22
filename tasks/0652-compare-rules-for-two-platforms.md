@@ -10,6 +10,7 @@ branch:
 
 ## Why
 
+First only the values that `compare` reads today ([docs/design/feature-interaction.md](../docs/design/feature-interaction.md), S9). The others need no code before a second platform exists.
 Retries, noise, rate or error counters have the same name on Linux, macOS and Windows but another meaning. A direct comparison gives a false result.
 Owner 2026-12-22: get the maximum from each platform. Source: `docs/design/platform-maximum.md`, section 6 (traps 2 to 14), task 8 of section 10.
 

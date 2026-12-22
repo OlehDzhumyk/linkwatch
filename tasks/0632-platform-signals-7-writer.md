@@ -17,6 +17,7 @@ The owner accepted the spec `docs/design/platform-signals.md` on 2026-12-22 (opt
 
 - [ ] Item 7 of section 8 is built as the spec says; the item names its files.
 - [ ] Each row of the column "The row that fails without it" is a test, red without the change.
+- [ ] Scenarios S9 and S12 of [docs/design/feature-interaction.md](../docs/design/feature-interaction.md) are green with a real written set: Linux and Mac, and an old session.
 - [ ] A Linux session gives the same result as before.
 - [ ] No golden file changes.
 
