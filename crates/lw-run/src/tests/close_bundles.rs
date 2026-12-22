@@ -71,7 +71,7 @@ async fn a_stop_before_the_bundles_are_written_says_how_many_are_left() {
 /// session as a stop does; at the end of the wait, one warning has the number.
 #[tokio::test]
 async fn a_run_that_ends_because_no_session_opens_waits_for_the_bundles() {
-    for wait in [Duration::ZERO, 4 * PATIENCE] {
+    for (wait, mark_ago_s) in [(Duration::ZERO, 40), (4 * PATIENCE, 10)] {
         let d = tempfile::tempdir().unwrap();
         let cfg = Arc::new(lo_config(d.path()));
         let mut p = Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new());
@@ -83,7 +83,7 @@ async fn a_run_that_ends_because_no_session_opens_waits_for_the_bundles() {
         let pp = p.clone();
         let mut run = tokio::spawn(async move { session_loop(&pp, SessionRequest::default(), false, &mut stop_rx, &mut ctl_rx).await });
         let first = d.path().join(session_after(&p.live, None).await);
-        mark(30).await;
+        mark(mark_ago_s).await;
         let slow = hold_for_test(&first);
         // A directory in the place of the lock file: no store opens, also for root.
         std::fs::remove_file(d.path().join(".lock")).unwrap();
