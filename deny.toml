@@ -21,7 +21,6 @@ unmaintained = "all"
 unsound = "all"
 ignore = [
   { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained. Used for timestamps only (no parsing of untrusted time zone data). Replacement candidate: jiff. Tracked in docs/ROADMAP.md." },
-  { id = "RUSTSEC-2024-0436", reason = "paste (proc-macro, build time only) is unmaintained; pulled in by rustls-rustcrypto." },
 ]
 
 # Dependencies must carry a permissive licence. The list is the current tree; a new licence
