@@ -15,9 +15,9 @@ pub(super) struct ClusterView<'a> {
     pub affected: &'a BTreeSet<usize>,
     /// Sessions that stayed up during the cluster (`stayed_up::stayed_up`).
     pub unaffected: &'a [usize],
-    /// Number of other sessions that were up for a real part of the cluster (`stayed_up::partly_up`).
+    /// Number of other sessions with a path that was up for a real part of the cluster (`stayed_up::partly_up`).
     pub partly_up: usize,
-    /// One of them measured Wi-Fi, so the radio of the router worked in that part.
+    /// One of these paths is Wi-Fi, so the radio of the router worked in that part.
     pub radio_partly_up: bool,
     /// The Wi-Fi bands of every session, by index.
     pub session_bands: &'a [BTreeSet<String>],
