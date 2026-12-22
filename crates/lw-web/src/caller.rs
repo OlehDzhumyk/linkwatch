@@ -95,9 +95,10 @@ impl Caller {
         matches!(self.by, Some(By::Key | By::OldCookie))
     }
 
-    /// The key that an approval of this caller depends on: none for the host and for Bearer.
+    /// The key that an approval of this caller depends on, a `host` key too: a revoke before the claim
+    /// ends the approval. None for Bearer.
     pub(crate) fn approver(&self) -> Option<Arc<str>> {
-        self.key.clone().filter(|_| !self.host && self.by == Some(By::Key))
+        self.key.clone().filter(|_| self.by == Some(By::Key))
     }
 }
 

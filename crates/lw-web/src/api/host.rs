@@ -18,8 +18,8 @@ struct NewLink {
 }
 
 /// Makes the sign-in link of this computer; the link before it ends. Only for the owner token as
-/// Bearer from the host: root ran a command. A `host` key cannot make one, so a copied key leaves
-/// no second key behind.
+/// Bearer from the host: only a command of root gets a code (home-mode.md §7). That does not contain a
+/// copied `host` key: it can still approve a `full` key.
 pub(super) async fn host_link(State(st): State<AppState>, Extension(caller): Extension<Caller>, headers: HeaderMap) -> ApiResult {
     require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
     let Access::Token(owner) = st.tokens.access() else {

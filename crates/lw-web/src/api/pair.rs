@@ -98,7 +98,10 @@ pub(super) async fn pair_approve(
             let why = "only the measuring computer gives full access: sudo linkwatch web approve <code>";
             Err(ApiError(StatusCode::FORBIDDEN, why.into()))
         }
-        Err(Refused::OldCookie) => Err(ApiError(StatusCode::FORBIDDEN, "load the page again, then approve the browser".into())),
+        Err(Refused::OldCookie) => Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "load the page again, then approve the browser; if you see this again, sign in again with the token".into(),
+        )),
         Err(Refused::Table(Approve::Already)) => Err(ApiError(StatusCode::CONFLICT, format!("code {} is already approved", code.shown()))),
         Err(Refused::Guest(e)) => Err(ApiError(StatusCode::CONFLICT, e.text())),
         Err(Refused::Table(_)) => Err(ApiError(StatusCode::NOT_FOUND, format!("no waiting sign-in with code {}", code.shown()))),

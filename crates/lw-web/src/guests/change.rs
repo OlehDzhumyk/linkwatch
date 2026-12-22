@@ -35,12 +35,12 @@ pub(super) fn base(listed: &Listed, owner: &str, clock: &Clock) -> Result<GuestL
     Ok(list)
 }
 
-/// Adds `entry` to `list`. `approver`: the hash of the `full` key that approved it. Its name goes
-/// into a view key, so its revoke ends that key too.
+/// Adds `entry` to `list`. `approver`: the hash of the key that approved it; it must still be in the
+/// list. The name of a `full` key goes into a view key, so its revoke ends that key too.
 fn put(store: &GuestsStore, list: &mut GuestList, mut entry: GuestEntry, approver: Option<&str>) -> Result<(), GuestError> {
     if let Some(hash) = approver {
         let by = list.entries.iter().find(|e| e.secret_sha256 == hash).ok_or(GuestError::NoApprover)?;
-        entry.approved_by = (entry.kind == KeyKind::View).then(|| by.name.clone());
+        entry.approved_by = (entry.kind == KeyKind::View && by.kind == KeyKind::Full).then(|| by.name.clone());
     }
     let from_old_cookie = |e: &GuestEntry| e.made_by == crate::keys::OLD_COOKIE;
     if from_old_cookie(&entry) && list.entries.iter().filter(|e| from_old_cookie(e)).count() >= OLD_COOKIE_KEYS_MAX {

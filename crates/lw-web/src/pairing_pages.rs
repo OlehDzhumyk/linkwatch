@@ -79,8 +79,8 @@ const EN: PairTexts = PairTexts {
     not_found: "No waiting sign-in with this code. Codes live 5 minutes: reload the sign-in page for a new code.",
     already: "This code is already approved.",
     bad_code: "This is not a pairing code: a code has 8 letters and digits.",
-    load_again: "Nothing was allowed: load the page again, then allow the browser. If you see this again, the list of devices \
-                 is full. End one that you do not use, on the device: sudo linkwatch web devices, then sudo linkwatch web revoke NAME",
+    load_again: "Nothing was allowed: load the page again, then allow the browser. If you see this again, \
+                 <a href=\"/signin\">sign in again with the token</a>.",
     labels: ["Code", "Browser", "Address", "Waiting for"],
     open_ui: "Open linkwatch",
     view_only: "View only",
@@ -114,9 +114,8 @@ const UK: PairTexts = PairTexts {
     not_found: "Немає входу, що чекає з цим кодом. Код діє 5 хвилин: оновіть сторінку входу, щоб отримати новий код.",
     already: "Цей код уже підтверджено.",
     bad_code: "Це не код входу: код має 8 літер і цифр.",
-    load_again: "Нічого не дозволено: оновіть сторінку, а потім дозвольте браузер. Якщо це повідомлення з'явиться знову, список \
-                 пристроїв заповнений. Завершіть вхід пристрою, яким не користуєтеся, командами sudo linkwatch web devices, \
-                 а потім sudo linkwatch web revoke НАЗВА",
+    load_again: "Нічого не дозволено: оновіть сторінку, а потім дозвольте браузер. Якщо це повідомлення з'явиться знову, \
+                 <a href=\"/signin\">увійдіть ще раз із токеном</a>.",
     labels: ["Код", "Браузер", "Адреса", "Чекає"],
     open_ui: "Відкрити linkwatch",
     view_only: "Тільки перегляд",

@@ -282,7 +282,13 @@ async fn an_old_cookie_that_stays_cannot_fill_the_key_list() {
     assert_eq!(made.len(), 12);
     assert!(made.iter().all(|k| k.made_by == "old_cookie"));
     assert_eq!(ask(&st, FAR, ("GET", "/api/status"), &[&with(TOK)], "").await.code, 200, "the old cookie works on");
-    assert!(ask(&st, FAR, ("GET", &format!("/?token={TOK}")), &[], "").await.cookie.is_some(), "another way to sign in");
+    // It cannot approve without a key; the page and the API say what gives one, and that works.
+    for (path, body) in [("/pair", "code=k7mq2xfp&kind=view"), ("/api/pair/approve", r#"{"code":"k7mq2xfp","kind":"view"}"#)] {
+        let got = ask(&st, FAR, ("POST", path), &[&with(TOK)], body).await;
+        assert!(got.code == 403 && got.body.contains("sign in again with the token"), "{path}: {} {}", got.code, got.body);
+    }
+    let form = format!("token={TOK}&next=%2F");
+    assert!(ask(&st, FAR, ("POST", "/signin"), &[&with(TOK)], &form).await.cookie.is_some(), "a sign-in with the token");
 
     // A revoke makes a place again.
     let body = format!(r#"{{"name":"{}"}}"#, made[0].name);

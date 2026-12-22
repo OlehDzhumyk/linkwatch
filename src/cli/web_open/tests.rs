@@ -33,6 +33,9 @@ fn no_link_is_printed_without_a_good_answer() {
     let rows = [
         ("404 Not Found", "", "older than this command: sudo systemctl restart linkwatch"),
         ("401 Unauthorized", "token required", "refused the token"),
+        ("429 Too Many Requests", "too many wrong tokens: wait 42 s", "too many wrong tokens came from the address of this command"),
+        ("429 Too Many Requests", "too many wrong tokens: wait 42 s", "Wait 42 s, then run the command again"),
+        ("429 Too Many Requests", "", "Wait one minute"),
         ("403 Forbidden", r#"{"error":"the token file is not valid"}"#, "said: the token file is not valid"),
         ("200 OK", "hello", "Another program answers"),
         ("200 OK", r#"{"code":"","life_s":60}"#, "Another program answers"),
