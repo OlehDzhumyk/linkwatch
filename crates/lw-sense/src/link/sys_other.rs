@@ -74,6 +74,7 @@ mod tests {
         assert_eq!([driver_of(lo), name_of(1), arp_entry(Ipv4Addr::LOCALHOST, None).map(|e| e.mac)], [None, None, None]);
         assert_eq!(mac_first_octet(lo), None);
     }
+
     /// Task 0627: the watch knows an index, then takes what this reader gives. "Gone" was an adapter
     /// reset that nobody saw, and the outage near it got the blame of the host.
     #[test]
