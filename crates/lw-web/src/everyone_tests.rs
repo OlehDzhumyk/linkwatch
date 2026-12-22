@@ -321,6 +321,13 @@ async fn no_right_over_keys_without_a_key() {
             assert_ne!(past_the_guard(&st, &t, host).await.status(), 403, "{case}: as a host request");
         }
     }
+    // The guard closes the paths, so a later route without a check of its own is closed too.
+    let dir = tempfile::tempdir().unwrap();
+    let st = World::new().server(dir.path());
+    for path in ["/api/pair/later", "/api/credentials/later", "/api/host/later"] {
+        assert_eq!(Try::get(path).code(&st).await, 403, "{path}");
+        assert_eq!(Try::get(path).add(&with(LAPTOP)).code(&st).await, 404, "{path}: with a key");
+    }
 }
 
 /// The rest of the column "everyone": only a host request turns something on, and each owner turns it off.
