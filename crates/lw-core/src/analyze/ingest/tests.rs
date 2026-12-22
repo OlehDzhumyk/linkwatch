@@ -113,6 +113,9 @@ fn own_traffic_rate_uses_the_real_interval_between_two_samples() {
     assert_eq!(heavy(2, 2_400_000, true), 0, "one skipped tick: 9.6 Mbit/s over 2 s");
     assert_eq!(heavy(2, 2_600_000, true), 1, "10.4 Mbit/s over 2 s is own load");
     assert_eq!(heavy(1, 1_300_000, true), 1, "10.4 Mbit/s in one tick");
+    // Task 0599: the last interval that is still real time, and the first that is a clock step.
+    assert_eq!(heavy(10, 10_000_000, true), 0, "8 Mbit/s over the real 10 s");
+    assert_eq!(heavy(11, 10_000_000, true), 1, "11 s is a clock step: the nominal tick");
     assert_eq!(heavy(3600, 2_600_000, true), 1, "a forward clock step: the nominal tick");
     // A recording without tick times has only write times, which are late by the probe time.
     assert_eq!(heavy(2, 1_300_000, false), 1, "no tick time: the nominal tick");

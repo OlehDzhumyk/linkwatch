@@ -196,6 +196,70 @@ fn a_value_that_starts_with_a_separator_after_bearer_colon_is_masked_whole() {
     }
 }
 
+/// Raw text and the wanted output: `S` stands for the secret, `[X]` for the mask.
+fn assert_rows(rows: &[(&str, &str)]) {
+    let mut failed = Vec::new();
+    for (raw, want) in rows {
+        let (raw, want) = (raw.replace('S', SECRET), want.replace("[X]", "[redacted-token]"));
+        for level in LEVELS {
+            let out = red(level, &raw);
+            if out != want {
+                failed.push(format!("{level:?} {raw:?} -> {out:?}, want {want:?}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{} checks fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// Task 0599: `:a&x` after the scheme word of a header is the credential, not a separator and a
+/// value, so the part after `&` is masked too.
+#[test]
+fn a_header_credential_that_starts_with_a_separator_is_masked_whole() {
+    assert_rows(&[
+        ("Authorization: Basic :a&S end", "Authorization: Basic :[X] end"),
+        ("Authorization: Bearer =a&S end", "Authorization: Bearer =[X] end"),
+        ("Authorization: \"Basic :a&S\" end", "Authorization: \"Basic :[X]\" end"),
+        // What the token says about the next ones stays true.
+        ("Authorization: Basic =\"two S\" end", "Authorization: Basic =\"[X]\" end"),
+        ("Authorization: Basic :a&password= S end", "Authorization: Basic :[X] [X] end"),
+    ]);
+}
+
+/// Review 0599 r3: at `strict` a network name is found by the word `ssid` before it and by its
+/// quotes, after the credentials are masked. The mask of a credential must not take these away.
+#[test]
+fn a_masked_header_credential_does_not_show_a_network_name() {
+    for (raw, want) in [
+        ("Authorization: Basic :a&ssid= MyHome", "Authorization: Basic :[X]&ssid= [N]"),
+        ("Authorization: Basic :a&ssid=\"My Home\" end", "Authorization: Basic :[X]&ssid=\"[N]\" end"),
+        ("Authorization: Bearer =a&SSID: MyHome", "Authorization: Bearer =[X]&SSID: [N]"),
+        // The quote after `x` ends the first name. Without it the second name is outside of quotes.
+        ("ssid \"a Authorization: Basic :a&x\" ssid \"MyHome\"", "ssid \"[N]\" ssid \"[N]\""),
+    ] {
+        let want = want.replace("[X]", "[redacted-token]").replace("[N]", "[hidden-ssid]");
+        assert_eq!(red(RedactionLevel::Strict, raw), want, "{raw}");
+    }
+}
+
+/// Review 0599 r1 and r2: the word after `bearer` is masked in plain text too, also after
+/// punctuation, a blank line or a quoted value. Each weaker rule that was tried showed one of these.
+#[test]
+fn a_word_after_bearer_is_masked_also_where_text_can_go_on() {
+    assert_rows(&[
+        ("bearer, \"password=correct S\" end", "bearer, \"[X]\" end"),
+        ("bearer. abcd-efgh-ijkl-mnop end", "bearer. [X] end"),
+        ("bearer \"Authorization: Basic\" S end", "bearer \"[X]:\" [X]"),
+        ("bearer \"token foo\" = S", "bearer \"[X]\" = [X]"),
+        ("bearer. secretword end", "bearer. [X] end"),
+        ("bearer, 1234-5678 end", "bearer, [X] end"),
+        ("bearer, token=a,S end", "bearer, [X] end"),
+        ("Bearer\n\nsecretword end", "Bearer\n\n[X] end"),
+        ("(bearer) Basic S end", "(bearer) [X] [X] end"),
+        ("Bearer, Digest nonce=n, response=S", "Bearer, [X] [X]"),
+        ("Authorization: Bearer\n\nBasic S end", "Authorization: Bearer\n\n[X] [X] end"),
+    ]);
+}
+
 #[test]
 fn plain_words_stay_as_they_are() {
     for raw in ["basic setup done", "the key =5 here", "tokens =5"] {

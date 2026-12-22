@@ -14,6 +14,13 @@ pub enum SignalLimit {
 }
 
 impl SignalLimit {
+    /// Whether a signal is too weak for a good point: below the degraded limit; the limit itself is
+    /// still good. The one rule for a printed signal and for the status of a pack point
+    /// (`pack_rules::point`).
+    pub(crate) fn is_degraded_signal(dbm: f64) -> bool {
+        dbm < DEGRADED_SIGNAL_DBM
+    }
+
     fn dbm(self) -> f64 {
         match self {
             Self::Weak => WEAK_SIGNAL_DBM,
@@ -22,11 +29,11 @@ impl SignalLimit {
     }
 
     /// Whether a signal is on the flagged side of the limit; the limit itself counts as weak,
-    /// not as degraded (`is_weak_signal`, `pack_rules::point`).
+    /// not as degraded (`is_weak_signal`, [`Self::is_degraded_signal`]).
     fn flags(self, dbm: f64) -> bool {
         match self {
             Self::Weak => is_weak_signal(dbm),
-            Self::Degraded => dbm < DEGRADED_SIGNAL_DBM,
+            Self::Degraded => Self::is_degraded_signal(dbm),
         }
     }
 }

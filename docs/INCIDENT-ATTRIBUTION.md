@@ -381,8 +381,10 @@ list it as affected or unaffected, its episodes do not join the clean ones, and 
 and the tallies are the ones without it. So it confirms no shared, line or Wi-Fi-only fault, denies
 none, corrects no cause and makes no incident "local". When one clean point failed and no other clean
 point measured, that failure makes no incident; only the parts of a polluted outage outside the clean
-failure stay `not_confirmed`. The cable of a polluted observer makes no outage "Wi-Fi only"
-(in the comparison and in the support pack). A polluted point is
+failure stay `not_confirmed`. An edge shorter than 10 s<!--lim: SHORT_PART_S--> that a clean failure
+leaves of a polluted outage is no row; a short polluted outage stays a row when at least the clock
+tolerance (2 s<!--lim: inline-->) is between it and the clean failure (task 0599). The cable of a
+polluted observer makes no outage "Wi-Fi only" (in the comparison and in the support pack). A polluted point is
 never ranked best or worst, and its row says "not ranked" (compare view, Markdown, support pack).
 Its numbers stay as measured, so no real outage is hidden. With no clean observer the report also has
 a blind (`network`, `observer_polluted`), no ranking and no network fault.

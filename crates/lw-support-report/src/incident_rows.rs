@@ -40,14 +40,23 @@ fn ask_stamps(input: &SupportInput<'_>) -> AskStamps {
     AskTimes::from_sessions(sessions, |idx, ep| fmt_stamp(ep.start, input.sessions[idx].report.tz()))
 }
 
-/// The first `MAX_QUOTED` of `newest_first`: the times an ask shows.
-pub(super) fn first_quoted(newest_first: &[String]) -> Vec<String> {
-    newest_first.iter().take(MAX_QUOTED).cloned().collect()
+/// The times that an ask lists (the newest `MAX_QUOTED`) and how many its evidence has. When the
+/// list is cut, the ask says so (`i18n::ask_times_cut`), whichever ask it is.
+#[derive(Default)]
+pub(super) struct QuotedTimes {
+    pub times: Vec<String>,
+    pub total: usize,
 }
 
-/// The times an ask shows of its evidence: the first `MAX_QUOTED`; none without evidence.
-pub(super) fn quoted(evidence: Option<&AskEvidence<String>>) -> Vec<String> {
-    evidence.map(|e| e.shown(MAX_QUOTED).cloned().collect()).unwrap_or_default()
+impl QuotedTimes {
+    pub(super) fn first(newest_first: &[String]) -> Self {
+        Self { times: newest_first.iter().take(MAX_QUOTED).cloned().collect(), total: newest_first.len() }
+    }
+
+    /// Of the evidence of an ask; none without evidence.
+    pub(super) fn of(evidence: Option<&AskEvidence<String>>) -> Self {
+        evidence.map_or_else(Self::default, |e| Self { times: e.shown(MAX_QUOTED).cloned().collect(), total: e.shown(usize::MAX).count() })
+    }
 }
 
 /// Rows for `eps` (episode and index of its session in `input.sessions`, newest first). The table
@@ -110,15 +119,10 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
 /// The summary, the rationale and the times of the ISP ask. It names the access line only when it
 /// has line evidence, and then quotes only those times. The rationale counts every incident
 /// beyond the router (line and upstream) and says how many of them the line times are.
-pub(super) fn isp_line_words(lang: SupportLang, stamps: &AskStamps, has_docsis: bool) -> (String, String, Vec<String>) {
+pub(super) fn isp_line_words(lang: SupportLang, stamps: &AskStamps, has_docsis: bool) -> (String, String, QuotedTimes) {
     let line_n = stamps.line().map_or(0, AskEvidence::incidents);
-    let times = quoted(stamps.isp());
-    let mut rationale = i18n::ask_isp_line_rat(lang, stamps.isp_incidents(), line_n, has_docsis, stamps.paths);
-    // The line times are the quoted ones only when the rationale says "only the line outages".
-    if let Some(line) = stamps.line().filter(|_| line_n > 0 && line_n < stamps.isp_incidents()) {
-        rationale.extend(i18n::ask_times_cut(lang, times.len(), line.shown(usize::MAX).count()));
-    }
-    (i18n::ask_isp_line_sum(lang, stamps.line().is_some()).into(), rationale, times)
+    let rationale = i18n::ask_isp_line_rat(lang, stamps.isp_incidents(), line_n, has_docsis, stamps.paths);
+    (i18n::ask_isp_line_sum(lang, stamps.line().is_some()).into(), rationale, QuotedTimes::of(stamps.isp()))
 }
 
 pub(super) fn fmt_utc(t: DateTime<Utc>) -> String {

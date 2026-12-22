@@ -219,9 +219,51 @@ fn open_session(data: &Path, name: &str, at: &[chrono::DateTime<Utc>]) {
     s.finish().unwrap();
 }
 
-/// The `days` object of the API for `period` ending on `end`, with `today` as the clock day.
-fn days_json(data: &Path, today: NaiveDate, period: Period, end: NaiveDate) -> serde_json::Value {
-    serde_json::to_value(stats(&load_on(data, today), period, end).days).unwrap()
+/// The `days` object of the API for `period` ending on `end`, at `now`.
+fn days_json(data: &Path, now: chrono::DateTime<Utc>, period: Period, end: NaiveDate) -> serde_json::Value {
+    serde_json::to_value(stats(&load_at(data, now), period, end).days).unwrap()
+}
+
+/// Case, minutes after midnight, lines on disk, days with a summary, period and its end, and the
+/// days wanted: measured, not measured, today.
+type EarlyCase<'a> = (&'a str, i64, &'a [chrono::DateTime<Utc>], &'a [NaiveDate], Period, NaiveDate, [u32; 3]);
+
+/// Task 0599: the summary of a day comes about 10 minutes after the day ends. Until 30 minutes the
+/// day is not `not_measured`; a day with no lines is, at once.
+#[test]
+fn yesterday_waits_for_its_summary_just_after_midnight() {
+    let (mar1, mar2, mar3) = (d(2026, 3, 1), d(2026, 3, 2), d(2026, 3, 3));
+    let midnight = Utc.with_ymd_and_hms(2026, 3, 3, 0, 0, 0).unwrap();
+    // The service ran on March 1 and 2, went on into March 3, or was off on March 2.
+    let on = [midnight - Duration::hours(30), midnight - Duration::hours(4), midnight];
+    let off = [midnight - Duration::hours(30), midnight];
+    let rows: [EarlyCase; 13] = [
+        ("yesterday, 0 min", 0, &on, &[mar1], Period::Day, mar2, [0, 0, 0]),
+        ("yesterday, 9 min", 9, &on, &[mar1], Period::Day, mar2, [0, 0, 0]),
+        ("yesterday, 10 min: the build starts", 10, &on, &[mar1], Period::Day, mar2, [0, 0, 0]),
+        ("yesterday, 11 min: the build runs", 11, &on, &[mar1], Period::Day, mar2, [0, 0, 0]),
+        ("yesterday, 29 min", 29, &on, &[mar1], Period::Day, mar2, [0, 0, 0]),
+        ("yesterday, 30 min: no summary came", 30, &on, &[mar1], Period::Day, mar2, [0, 1, 0]),
+        ("yesterday, 60 min", 60, &on, &[mar1], Period::Day, mar2, [0, 1, 0]),
+        ("yesterday with a summary, 11 min", 11, &on, &[mar1, mar2], Period::Day, mar2, [1, 0, 0]),
+        ("the service was off yesterday", 9, &off, &[mar1], Period::Day, mar2, [0, 1, 0]),
+        ("the day before yesterday has no summary", 9, &on, &[], Period::Day, mar1, [0, 1, 0]),
+        ("today, 9 min", 9, &on, &[mar1], Period::Day, mar3, [0, 0, 1]),
+        ("today, 60 min", 60, &on, &[mar1], Period::Day, mar3, [0, 0, 1]),
+        // 7 days: 4 without data, March 1 measured, March 2 waits, today.
+        ("the week that ends today, 9 min", 9, &on, &[mar1], Period::Week, mar3, [1, 4, 1]),
+    ];
+    for (case, minutes, lines, summaries, period, end, [measured, not_measured, today]) in rows {
+        let data = tempfile::tempdir().unwrap();
+        open_session(data.path(), "s1", lines);
+        for day in summaries {
+            crate::daily::write(&data.path().join("s1"), &summary(*day, 0.0, healthy())).unwrap();
+        }
+        let got = days_json(data.path(), midnight + Duration::minutes(minutes), period, end);
+        let total = if period == Period::Day { 1 } else { 7 };
+        let want = serde_json::json!({"total": total, "measured": measured, "incomplete": 0, "not_measured": not_measured, "today": today});
+        assert_eq!(got, want, "{case}");
+    }
 }
 
 /// Task 0522 (decision a): today has no summary until its UTC day ends. When a session writes
@@ -289,7 +331,7 @@ fn today_with_lines_and_no_summary_is_in_progress_not_not_measured() {
         if summaries > 0 {
             crate::daily::write(&data.path().join("s1"), &summary(d(2026, 3, 2), 0.0, healthy())).unwrap();
         }
-        let got = days_json(data.path(), today, period, end);
+        let got = days_json(data.path(), at(3, 12), period, end);
         assert_eq!(got["today"], want["today"], "{name}: {got}");
         assert_eq!(got, want, "{name}");
     }
@@ -298,7 +340,7 @@ fn today_with_lines_and_no_summary_is_in_progress_not_not_measured() {
 /// A summary of today (a late build) wins: the day is measured, not in progress.
 #[test]
 fn a_day_with_a_summary_is_measured_even_when_it_is_the_clock_day() {
-    let all = Summaries { days: vec![summary(d(2026, 3, 3), 0.0, healthy())], newer: 0, in_progress: Some(d(2026, 3, 3)) };
+    let all = Summaries { days: vec![summary(d(2026, 3, 3), 0.0, healthy())], newer: 0, in_progress: Some(d(2026, 3, 3)), waiting: None };
     let s = stats(&all, Period::Day, d(2026, 3, 3));
     assert_eq!((s.days.total, s.days.measured, s.days.not_measured, s.days.today), (1, 1, 0, 0));
 }
@@ -309,7 +351,7 @@ fn default_end_of(all: &Summaries, period: Period) -> Option<NaiveDate> {
 }
 
 fn running(days: &[NaiveDate], today: Option<NaiveDate>) -> Summaries {
-    Summaries { days: days.iter().map(|day| summary(*day, 60.0, healthy())).collect(), newer: 0, in_progress: today }
+    Summaries { days: days.iter().map(|day| summary(*day, 60.0, healthy())).collect(), newer: 0, in_progress: today, waiting: None }
 }
 
 /// Task 0522 r3 (review f1): the default end is today only when the period that ends today still
@@ -359,4 +401,22 @@ fn the_day_in_progress_does_not_bias_the_change_against_the_previous_period() {
     assert_eq!(with.prev_to + Duration::days(1), d(2026, 3, 15), "the previous period ends the day before the days compared");
     let p = &with.paths[0];
     assert!((p.before_pct - p.now_pct).abs() < 1e-9, "{p:?}");
+}
+
+/// Task 0599: just after midnight neither today nor yesterday has a summary. Both are left out of
+/// the change, so a steady 1 outage a day shows the same count on both sides.
+#[test]
+fn a_day_that_waits_for_its_summary_does_not_bias_the_change() {
+    let days: Vec<_> = (1..=20).map(|n| d(2026, 3, n)).collect();
+    let waits = |today| Summaries { waiting: Some(d(2026, 3, 21)), ..running(&days, today) };
+    let all = waits(Some(d(2026, 3, 22)));
+    // Review r1 f6: the service stopped before midnight, so today has no lines and is not in progress.
+    let stopped = waits(None);
+    for (name, all, end) in
+        [("yesterday", &all, d(2026, 3, 21)), ("today", &all, d(2026, 3, 22)), ("today with no lines", &stopped, d(2026, 3, 22))]
+    {
+        let c = stats(all, Period::Week, end).change.expect("both periods are measured");
+        assert_eq!(c.outages_before, c.outages_now, "{name}: {c:?}");
+    }
+    assert_eq!(stats(&all, Period::Day, d(2026, 3, 21)).change, None, "a day with no numbers has no change");
 }

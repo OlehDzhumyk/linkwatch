@@ -197,7 +197,10 @@ pub(super) fn suspect_msg(s: Suspect, explains_s: f64) -> Msg {
         Suspect::SpeedTest => crate::msg!("a_speed_test", "Own speed test during the outage: explains up to {s} s.", s = s_),
         Suspect::SelfTraffic => crate::msg!("a_self_traffic", "The host's own heavy traffic on this path: explains up to {s} s.", s = s_),
         Suspect::Overrun => crate::msg!("a_overrun", "Late probe ticks (host CPU or disk stalls): explain {s} s.", s = s_),
-        Suspect::Suspend => crate::msg!("a_suspend", "The host was suspended: it measured nothing during the outage."),
+        Suspect::Suspend => crate::msg!(
+            "a_suspend",
+            "The host was suspended and measured nothing while asleep. This explains only the reconnect after resume, not a longer outage."
+        ),
         Suspect::DriverReset => {
             crate::msg!("a_driver_reset", "The network adapter of this path reset or went away at the start of the outage.")
         }
@@ -219,6 +222,13 @@ pub(super) fn suspect_msg(s: Suspect, explains_s: f64) -> Msg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The web UI shows the text of the code, the Markdown the text of the message: one text.
+    #[test]
+    fn the_suspend_text_is_the_text_of_the_web_ui() {
+        let line = format!("\"m.a_suspend\": \"{}\",", suspect_msg(Suspect::Suspend, 30.0).text);
+        assert!(include_str!("../../../../../src/web/ui/src/locale_en.ts").contains(&line), "{line}");
+    }
 
     /// A reset as `(milliseconds from the run start, interface, cause)`.
     type Reset = (i64, &'static str, HostAlertCause);

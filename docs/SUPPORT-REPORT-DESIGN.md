@@ -41,8 +41,8 @@
 3. **Pre-Export Readiness & Confidence Gate (`ReadinessLevel`):**
    - Evaluates evidence strength *before* generation:
      - `high`: dual-path (`ethernet` + `wifi`) or >= 2 NTP-synced overlapping observers, `>= 6 h` duration, clean observer state.
-     - `medium`: `2–6 h`, or single-path where wired fault isolation is inferred or verified via router telemetry.
-     - `low`: `< 2 h` (short sample), Wi-Fi-only when targeting `isp`, `power_save` enabled, unsynced clocks, or multiple monitor gaps.
+     - `medium`: `2–6 h`, or single-path where wired fault isolation is inferred or verified via router telemetry; also a clock whose NTP state is not known on some host (it stops `high`, it does not give `low`).
+     - `low`: `< 2 h` (short sample), Wi-Fi-only when targeting `isp`, `power_save` enabled, a clock that is known to be unsynced, or multiple monitor gaps.
    - Never hard-blocks emergency tickets (`S8`), but attaches concrete warnings and guidance on what is missing.
 4. **"Already Ruled Out" L1 Script Killer:**
    - Generated strictly from observed session facts (never fabricated): wired Ethernet baseline tested, NTP clock synced (`clock_synced == true`), Wi-Fi power-save disabled (`power_save == false`), router continuous uptime with `0` reboots (`uptime_resets == 0`), observer faults and local speedtests excluded.

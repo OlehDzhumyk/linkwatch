@@ -2,7 +2,7 @@
 //! its reader are in `lw_core::pack_rules`.
 
 use super::facts::PackFacts;
-use super::incident_rows::{self, AskStamps};
+use super::incident_rows::{self, AskStamps, QuotedTimes};
 use super::points::SupportPointRow;
 use super::redact::Redactor;
 use super::{SupportAsk, SupportInput, SupportLang, SupportOpts, i18n};
@@ -20,11 +20,13 @@ pub(super) struct AskWords<'a, 's> {
 }
 
 /// The summary, the rationale and the quoted times of one ask.
-type Words = (&'static str, String, String, Vec<String>);
+type Words = (&'static str, String, String, QuotedTimes);
 
 impl AskWords<'_, '_> {
     pub(super) fn ask(&self, due: &Ask) -> SupportAsk {
-        let (code, summary, rationale, evidence_timestamps) = self.words(due.kind);
+        let (code, summary, mut rationale, quoted) = self.words(due.kind);
+        rationale.extend(i18n::ask_times_cut(self.lang, quoted.times.len(), quoted.total));
+        let evidence_timestamps = quoted.times;
         SupportAsk { code: code.into(), severity: due.severity, target: due.target, summary, rationale, evidence_timestamps }
     }
 
@@ -32,18 +34,20 @@ impl AskWords<'_, '_> {
         let (lang, f) = (self.lang, self.f);
         let (code, summary, rationale, times): (_, &str, String, _) = match kind {
             AskKind::IspAccessLine => return self.isp_line(),
-            AskKind::RogueDhcp => ("local_rogue_dhcp", i18n::ask_rogue_dhcp_sum(lang), i18n::ask_rogue_dhcp_rat(lang).into(), Vec::new()),
+            AskKind::RogueDhcp => {
+                ("local_rogue_dhcp", i18n::ask_rogue_dhcp_sum(lang), i18n::ask_rogue_dhcp_rat(lang).into(), QuotedTimes::default())
+            }
             AskKind::Router => (
                 "replace_or_inspect_router",
                 i18n::ask_router_sum(lang),
                 i18n::ask_router_rat(lang, count(self.stamps.router()), f.router_resets, self.host_continuous_uptime),
-                incident_rows::quoted(self.stamps.router()),
+                QuotedTimes::of(self.stamps.router()),
             ),
             AskKind::Dns => (
                 "dns_resolver_check",
                 i18n::ask_dns_sum(lang),
                 self.with_dns_classes(i18n::ask_dns_rat(lang, count(self.stamps.dns())), &self.dns_causes().classes),
-                incident_rows::quoted(self.stamps.dns()),
+                QuotedTimes::of(self.stamps.dns()),
             ),
             AskKind::DnsRouter => {
                 let (causes, n) = (self.dns_causes(), count(self.stamps.dns_router()));
@@ -53,36 +57,38 @@ impl AskWords<'_, '_> {
                     (i18n::ask_dns_router_sum(lang), i18n::ask_dns_router_rat(lang, n))
                 };
                 let rationale = self.with_dns_classes(rationale, &causes.router_classes);
-                ("dns_router_check", summary, rationale, incident_rows::quoted(self.stamps.dns_router()))
+                ("dns_router_check", summary, rationale, QuotedTimes::of(self.stamps.dns_router()))
             }
             AskKind::Bufferbloat => (
                 "sqm_or_bridge_mode",
                 i18n::ask_bufferbloat_sum(lang),
                 i18n::ask_bufferbloat_rat(lang, f.loaded_rtt_peak, f.idle_rtt_med, f.total_load_incidents),
-                incident_rows::first_quoted(&f.load_eps_ts),
+                QuotedTimes::first(&f.load_eps_ts),
             ),
             AskKind::EveningCongestion => (
                 "isp_evening_congestion",
                 i18n::ask_evening_congestion_sum(lang),
                 i18n::ask_evening_congestion_rat(lang).into(),
-                Vec::new(),
+                QuotedTimes::default(),
             ),
-            AskKind::LandlordWiredAp => ("landlord_wired_hallway_ap", i18n::ask_landlord_poe_sum(lang), self.wired_ap(), Vec::new()),
+            AskKind::LandlordWiredAp => {
+                ("landlord_wired_hallway_ap", i18n::ask_landlord_poe_sum(lang), self.wired_ap(), QuotedTimes::default())
+            }
             AskKind::LandlordNoRepeaters => (
                 "landlord_avoid_wireless_repeaters",
                 i18n::ask_landlord_no_repeater_sum(lang),
                 i18n::ask_landlord_no_repeater_rat(lang).into(),
-                Vec::new(),
+                QuotedTimes::default(),
             ),
             AskKind::AdminWifi => (
                 "admin_wifi_channel_placement",
                 i18n::ask_admin_wifi_sum(lang),
                 i18n::ask_admin_wifi_rat(lang, f.worst_signal, f.max_retry_rate),
-                Vec::new(),
+                QuotedTimes::default(),
             ),
             AskKind::FirmwareHardening => {
                 let rationale = hardening_rationale(self.input, lang);
-                ("admin_firmware_hardening", i18n::ask_sec_hardening_sum(lang), rationale, Vec::new())
+                ("admin_firmware_hardening", i18n::ask_sec_hardening_sum(lang), rationale, QuotedTimes::default())
             }
         };
         (code, summary.into(), rationale, times)

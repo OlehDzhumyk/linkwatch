@@ -8,8 +8,12 @@ fn isp_pack(session: SessionResult) -> SupportPack {
 }
 
 fn pack_of(sessions: &[SessionResult]) -> SupportPack {
+    pack_in(SupportLang::En, sessions)
+}
+
+fn pack_in(lang: SupportLang, sessions: &[SessionResult]) -> SupportPack {
     let input = SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-    build_pack(&input, &SupportOpts { audience: Audience::Isp, lang: SupportLang::En, ..Default::default() })
+    build_pack(&input, &SupportOpts { audience: Audience::Isp, lang, ..Default::default() })
 }
 
 #[test]
@@ -96,7 +100,8 @@ fn an_unknown_clock_is_not_an_unsynchronised_clock() {
     }
 }
 
-/// Task 0548: the method line names the smallest tick of the sessions, in any order.
+/// Tasks 0548, 0599: the method line names the smallest tick of the sessions, in any order. It does
+/// not claim it for all of them when one had a longer tick.
 #[test]
 fn the_method_line_has_the_smallest_tick_of_the_sessions() {
     let idle = |tick_s| {
@@ -104,17 +109,26 @@ fn the_method_line_has_the_smallest_tick_of_the_sessions() {
         s.report.ifaces.clear();
         s
     };
+    // (case, sessions, the tick, a session was slower)
     let rows = [
-        ("1 s, then 5 s", vec![cable_session(1.0), cable_session(5.0)], "1.0s"),
-        ("5 s, then 1 s", vec![cable_session(5.0), cable_session(1.0)], "1.0s"),
-        ("5 s only", vec![cable_session(5.0)], "5.0s"),
-        ("a session without a tick", vec![cable_session(5.0), cable_session(0.0)], "5.0s"),
-        ("a session that measured nothing", vec![cable_session(5.0), idle(1.0)], "5.0s"),
-        ("nothing measured", vec![idle(5.0)], "5.0s"),
+        ("1 s, then 5 s", vec![cable_session(1.0), cable_session(5.0)], "1.0", true),
+        ("5 s, then 1 s", vec![cable_session(5.0), cable_session(1.0)], "1.0", true),
+        ("5 s only", vec![cable_session(5.0)], "5.0", false),
+        ("1 s twice", vec![cable_session(1.0), cable_session(1.0)], "1.0", false),
+        ("a session without a tick", vec![cable_session(5.0), cable_session(0.0)], "5.0", false),
+        ("a session that measured nothing", vec![cable_session(5.0), idle(1.0)], "5.0", false),
+        ("nothing measured", vec![idle(5.0)], "5.0", false),
     ];
-    for (case, sessions, tick) in rows {
-        let line = pack_of(&sessions).methodology.remove(0);
-        assert!(line.starts_with(&format!("Continuous {tick} ")), "{case}: {line}");
+    for (case, sessions, tick, slower) in rows {
+        let (en, uk) = if slower {
+            (format!("probes every {tick} s or slower with"), format!("кожні {tick} с або рідше:"))
+        } else {
+            (format!("Continuous {tick}s direct"), format!("кожні {tick} с:"))
+        };
+        for (lang, want) in [(SupportLang::En, en), (SupportLang::Uk, uk)] {
+            let line = pack_in(lang, &sessions).methodology.remove(0);
+            assert!(line.contains(&want), "{case}: {line}");
+        }
     }
 }
 

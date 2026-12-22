@@ -41,11 +41,14 @@ pub(in crate::analyze) fn cause_counts(episodes: &[Episode]) -> BTreeMap<String,
 /// The incident groups: index ranges of the episodes (sorted by start) that overlap in time,
 /// until the next gap. The one overlap rule of a session: [`merge`], the M16 count of stage
 /// `masking` and the evidence of the pack asks (`pack_rules::AskTimes`, task 0176) group with it
-/// (task 0250).
+/// (task 0250). A span that starts before the one in front of it would join the wrong group.
 pub(crate) fn groups(spans: impl IntoIterator<Item = (DateTime<Utc>, DateTime<Utc>)>) -> Vec<std::ops::Range<usize>> {
     let mut out: Vec<std::ops::Range<usize>> = Vec::new();
     let mut end: Option<DateTime<Utc>> = None;
+    let mut last_start = DateTime::<Utc>::MIN_UTC;
     for (i, (start, stop)) in spans.into_iter().enumerate() {
+        debug_assert!(last_start <= start, "span {i} starts at {start}, before the last one at {last_start}");
+        last_start = start;
         match (end, out.last_mut()) {
             (Some(cur), Some(g)) if start < cur => {
                 g.end = i + 1;
@@ -191,6 +194,15 @@ mod tests {
         e.origin = origin;
         e.speedtest_active = speedtest;
         e
+    }
+
+    /// Task 0599: unsorted episodes would give wrong groups, so a test build stops on them.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "before the last one")]
+    fn groups_reject_episodes_that_are_not_sorted_by_start() {
+        let at = |s: i64| DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap();
+        groups([(at(100), at(110)), (at(50), at(60))]);
     }
 
     #[test]

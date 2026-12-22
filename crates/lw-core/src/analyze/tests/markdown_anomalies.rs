@@ -65,7 +65,7 @@ fn equal_lengths_keep_the_earlier_start_when_the_list_is_cut() {
     let want: Vec<usize> = (0..101).filter(|&i| i != dropped).collect();
     let md = to_markdown(&report(&rows));
     assert_eq!(listed_peaks(&md), want, "{md}");
-    assert!(md.contains("- … 1 more anomalies not shown"), "{md}");
+    assert!(md.contains("\n- … 1 more anomaly not shown (the longest 100 are listed)\n"), "{md}");
 }
 
 #[test]

@@ -65,6 +65,8 @@ struct State {
     new_line: bool,
     /// The last token was a scheme word with no separator (`bearer`), so one can still follow.
     bare_scheme: bool,
+    /// The last token was the scheme word of an `Authorization` value (`Basic`).
+    header_scheme: bool,
 }
 
 /// What the next token can be: how far a key, its separator and its value are read.
@@ -104,6 +106,7 @@ impl State {
     fn token(&mut self, tok: &str, out: &mut String) {
         let new_line = std::mem::take(&mut self.new_line);
         let bare_scheme = std::mem::take(&mut self.bare_scheme);
+        let header_scheme = std::mem::take(&mut self.header_scheme);
         if self.dropping_line {
             return;
         }
@@ -117,7 +120,8 @@ impl State {
         }
         let mut before = std::mem::take(&mut self.expect);
         // `bearer ="x"`: a separator glued to its value reads as after any other key.
-        if bare_scheme && before == Expect::Credential && has_glued_value(tok) {
+        let glued = bare_scheme && before == Expect::Credential && has_glued_value(tok);
+        if glued {
             before = Expect::Separator(Strength::Strong);
         }
         match before {
@@ -141,10 +145,20 @@ impl State {
             out.push_str(tok);
             self.expect = after_scheme(core);
             self.bare_scheme = trail.chars().all(|c| matches!(c, '"' | '\''));
+            self.header_scheme = before == Expect::Value(Strength::Header);
         } else if !core.is_empty() && holds_secret(before, new_line, tok) {
             self.mask_token(before, (lead, core, trail), out);
         } else {
+            let start = out.len();
             self.scan(tok, before, out);
+            // `Authorization: Basic :a&x`: the token is the credential, so `&x` is not shown (task
+            // 0599). It is scanned all the same: what it says about the next tokens stays true. For
+            // the whole text, with the mask of names and addresses after this one, the result is
+            // the one without this rule, with more of it masked.
+            if glued && header_scheme && !steers_name_mask(tok) {
+                let shown = out.split_off(start);
+                mask_between_quotes(&shown, out);
+            }
             // Punctuation alone (`(`) does not end the wait for a value.
             let waits = core.is_empty() && matches!(before, Expect::Value(_) | Expect::Credential);
             if self.expect == Expect::Nothing {
@@ -399,6 +413,29 @@ fn glued_value(tok: &str, key: Strength) -> Option<SecretHit> {
 /// (`=&x`) it is not one: the whole token stays a credential, so nothing of it is shown.
 fn has_glued_value(tok: &str) -> bool {
     !is_separator_token(tok, Strength::Strong) && glued_value(tok, Strength::Strong).is_some()
+}
+
+/// Whether the step after this one (`lw_model::mask_text`) can find or end a network name by a part
+/// of `tok` other than a plain quote: the word `ssid` before the name (`:a&ssid= Home`), an escaped
+/// quote or `&quot;`. Without that part it would show a name of the next tokens.
+fn steers_name_mask(tok: &str) -> bool {
+    let tok = tok.to_ascii_lowercase();
+    ["ssid", "\\", "&quot;"].iter().any(|part| tok.contains(part))
+}
+
+/// Writes `shown`, a separator (`=` or `:`) and what follows it, with one mask for each text between
+/// quotes. The quotes stay: the step after this one can end a network name at one of them.
+fn mask_between_quotes(shown: &str, out: &mut String) {
+    const QUOTES: [char; 2] = ['"', '\''];
+    let (separator, rest) = shown.split_at(1);
+    out.push_str(separator);
+    for piece in rest.split_inclusive(QUOTES) {
+        let text = piece.trim_end_matches(QUOTES);
+        if !text.is_empty() {
+            out.push_str(SECRET_MASK);
+        }
+        out.push_str(&piece[text.len()..]);
+    }
 }
 
 /// A secret value found at the start of a string.
