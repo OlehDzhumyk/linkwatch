@@ -7,8 +7,11 @@ data=$root/var/lib/linkwatch
 sysctl_file=$root/etc/sysctl.d/90-linkwatch.conf
 if [ "$1" = "configure" ]; then
   if ! getent passwd linkwatch >/dev/null; then
+    # useradd refuses --user-group when the group exists already.
+    group=--user-group
+    if getent group linkwatch >/dev/null; then group="--gid linkwatch"; fi
     adduser --system --group --no-create-home --home /var/lib/linkwatch --quiet linkwatch 2>/dev/null \
-      || useradd --system --user-group --no-create-home --home-dir /var/lib/linkwatch --shell /usr/sbin/nologin linkwatch
+      || useradd --system $group --no-create-home --home-dir /var/lib/linkwatch --shell /usr/sbin/nologin linkwatch
   fi
   # The config may hold the web token: readable by root and the service group only.
   if [ -f "$etc/linkwatch.toml" ]; then
@@ -40,11 +43,17 @@ if [ "$1" = "configure" ]; then
   fi
   if [ -d "$root/run/systemd/system" ]; then
     systemctl daemon-reload
-    systemctl enable linkwatch.service >/dev/null 2>&1 || true
+    # Enable only at a new install (preinst notes it): an upgrade does not turn on again a service
+    # that the admin disabled. The lines below say the state that systemd reports.
+    if [ -e "$etc/.new-install" ]; then systemctl enable linkwatch.service >/dev/null 2>&1 || true; fi
+    state=$(systemctl is-enabled linkwatch.service 2>/dev/null) || true
+    start="sudo systemctl start linkwatch"
+    # A masked service: start and enable fail until it is unmasked.
+    case $state in masked*) start="sudo systemctl unmask linkwatch && sudo systemctl enable --now linkwatch" ;; esac
     if [ -z "$2" ]; then
       # First install: do not start. The monitor sends traffic (probes, speed tests) on every
       # interface; the admin reviews /etc/linkwatch/linkwatch.toml and runs `linkwatch check` first.
-      next="installed and enabled, not started"
+      next="installed and ${state:-not enabled}, not started"
     else
       # Upgrade: restart only when it was running; the session continues (same point/config).
       systemctl try-restart linkwatch.service || echo "linkwatch: service did not restart, see: journalctl -u linkwatch"
@@ -53,13 +62,20 @@ if [ "$1" = "configure" ]; then
       if ! systemctl is-active --quiet linkwatch.service; then
         echo "linkwatch: web UI token and addresses: sudo linkwatch web token"
         next="the service does not run"
+        [ "$state" = enabled ] || next="$next (it is ${state:-not enabled})"
+      else
+        # systemd restarts no masked service, and try-restart reports no error.
+        case $state in
+          masked*) echo "linkwatch: the service is masked, so it did not restart: the old version still runs" ;;
+        esac
       fi
     fi
     if [ -n "$next" ]; then
       echo "linkwatch: $next. Edit /etc/linkwatch/linkwatch.toml, run"
       echo "  sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check"
-      echo "then: sudo systemctl start linkwatch"
+      echo "then: $start"
     fi
   fi
+  rm -f "$etc/.new-install"
 fi
 exit 0

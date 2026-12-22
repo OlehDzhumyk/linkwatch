@@ -18,7 +18,7 @@ trap 'rm -rf "$stage"' EXIT
 sh "$root/packaging/stage.sh" "$bin" "$stage"
 
 mkdir -p "$stage/DEBIAN"
-for f in postinst prerm postrm; do install -m 0755 "$root/packaging/deb/$f" "$stage/DEBIAN/$f"; done
+for f in preinst postinst prerm postrm; do install -m 0755 "$root/packaging/deb/$f" "$stage/DEBIAN/$f"; done
 printf '/etc/linkwatch/linkwatch.toml\n/etc/sysctl.d/90-linkwatch.conf\n' > "$stage/DEBIAN/conffiles"
 size=$(du -sk "$stage" | cut -f1)
 cat > "$stage/DEBIAN/control" <<CTL

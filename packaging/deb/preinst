@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+# LINKWATCH_TEST_ROOT: only packaging/deb/maintainer.test.sh sets it (a temporary root); dpkg never does.
+root=${LINKWATCH_TEST_ROOT:-}
+# Note a new install: the first one, or one after `dpkg -r`. postinst enables the service only then.
+# It cannot tell by itself: an install after a removal has the old version in $2, as an upgrade has.
+# `upgrade` leaves the note alone: it is also the word for a second try after an install that stopped
+# at the question about the config file.
+if [ "$1" = "install" ]; then
+  mkdir -p -m 0755 "$root/etc/linkwatch"
+  : > "$root/etc/linkwatch/.new-install"
+fi

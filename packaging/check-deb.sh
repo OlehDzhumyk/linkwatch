@@ -55,7 +55,7 @@ fi
 deps=$(grep -E '^(Pre-Depends|Depends|Recommends|Suggests):' "$work/control/control" || true)
 [ "$deps" = 'Depends: adduser | passwd' ] || bad "the package dependencies changed: $deps"
 
-for f in postinst prerm postrm; do
+for f in preinst postinst prerm postrm; do
   [ -x "$work/control/$f" ] || bad "maintainer script $f is missing or not executable"
 done
 grep -qx "Version: $version" "$work/control/control" || bad "control Version is not $version (Cargo.toml)"
