@@ -4,13 +4,17 @@
 //! | Signal | Strength | Event |
 //! |---|---|---|
 //! | a new `/sys/class/devcoredump/devcdN` whose `failing_device` is the device of the interface | strong | `driver_reset` (detail `devcoredump`) |
-//! | `carrier_changes` grew, the station connected time went back to near 0, the same BSSID, no AP disconnect, timeout or roam in the 15 s before | weak | `driver_reset_soft` |
-//! | `statistics/rx_packets` went back | weak | `driver_reset_soft` |
+//! | `carrier_changes` grew, the station connected time went back to near 0, the same BSSID, and no event explains it ([`explains`]) | weak | `driver_reset_soft` |
+//! | `statistics/rx_packets` went back, and it is not a wrap of a 32-bit counter | weak | `driver_reset_soft` |
+//!
+//! Another interface index between two reads is no weak sign: the counters belong to a new
+//! interface, and `link::IfindexWatch` gives its `driver_reset` (task 0598).
 //!
 //! Limits: a dump exists only when the driver supports `devcoredump` and the kernel has
 //! `CONFIG_DEV_COREDUMP`; the kernel removes a dump after 5 minutes, so a reset between two reads
-//! more than 5 minutes apart is not seen. An AP disconnect in the 15 s after a soft sign is not
-//! checked here: the analyzer must check it. Needs no capability: sysfs reads only.
+//! more than 5 minutes apart is not seen. An event that comes after a soft sign is not checked
+//! here: the analyzer must check it. A real restart with `rx_packets` just below 2^32 looks like a
+//! wrap. Needs no capability: sysfs reads only.
 
 use crate::link::read_u64;
 use crate::model::{EventKind, HostAlertKind, WifiStation};
@@ -32,11 +36,16 @@ pub mod limits {
     /// An AP disconnect, a timeout or a roam in this time (s) before a soft sign explains it: it
     /// is a reconnect, not a reset (task 0220).
     pub const MLME_EXPLAINS_S: i64 = 15;
+    /// The most packets between two reads that still count as a wrap of a 32-bit counter (a 32-bit
+    /// kernel or driver): 1 million packets a second, more than Wi-Fi carries, for 60 s. The Wi-Fi
+    /// poll reads every 1 to 30 s. It is 1.4 % of the range, so few real restarts are in it.
+    pub const RX_WRAP_MAX_PACKETS: u64 = 60_000_000;
 }
 
 /// What the watch reads for one Wi-Fi interface in one round.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IfaceRead {
+    pub ifindex: Option<u64>,
     pub carrier_changes: Option<u64>,
     pub rx_packets: Option<u64>,
     pub bssid: Option<String>,
@@ -67,6 +76,7 @@ impl ResetWatch {
         let base = self.sys.join("class/net").join(iface);
         let st = station.filter(|s| s.connected);
         IfaceRead {
+            ifindex: read_u64(&base.join("ifindex")),
             carrier_changes: read_u64(&base.join("carrier_changes")),
             rx_packets: read_u64(&base.join("statistics/rx_packets")),
             bssid: st.and_then(|s| s.bssid.clone()),
@@ -92,26 +102,49 @@ impl ResetWatch {
         out
     }
 
-    /// The soft sign of `iface` from this read and the one before. `mlme_explains`: an AP
-    /// disconnect, a timeout or a roam of `iface` in the last [`limits::MLME_EXPLAINS_S`].
-    pub fn soft(&mut self, iface: &str, now: IfaceRead, mlme_explains: bool) -> Option<EventKind> {
+    /// The soft sign of `iface` from this read and the one before. `explained`: an event of `iface`
+    /// [`explains`] a new association.
+    pub fn soft(&mut self, iface: &str, now: IfaceRead, explained: bool) -> Option<EventKind> {
         let prev = self.prev.insert(iface.to_string(), now.clone())?;
-        let detail = soft_sign(&prev, &now, mlme_explains)?;
+        let detail = soft_sign(&prev, &now, explained)?;
         Some(EventKind::host_alert(HostAlertKind::DriverResetSoft, format!("{iface}: {detail}"), Some(iface)))
     }
 }
 
+/// Whether `ev` explains a new association of `iface` with the same access point: it is a
+/// reconnect, not a restart. An AP disconnect, a timeout or a roam does so for
+/// [`limits::MLME_EXPLAINS_S`]; any other disconnect (this host asked for it, or its reason is
+/// unknown) and a link that is down only when it came after the read before (`since_read`).
+pub fn explains(ev: &EventKind, iface: &str, since_read: bool) -> bool {
+    match ev {
+        EventKind::WifiDisconnect { iface: i, by_ap, timed_out, .. } => i == iface && (since_read || *by_ap == Some(true) || *timed_out),
+        EventKind::Roam { iface: i, .. } => i == iface,
+        EventKind::LinkChange { iface: i, to, .. } => i == iface && since_read && !(to.up && to.carrier),
+        _ => false,
+    }
+}
+
+/// `b` after `a` is a 32-bit counter that went past its end and grew by a possible number.
+fn wrapped_32_bit(a: u64, b: u64) -> bool {
+    const RANGE: u64 = 1 << 32;
+    b < a && a < RANGE && b + (RANGE - a) <= limits::RX_WRAP_MAX_PACKETS
+}
+
 /// Why `now` after `prev` looks like a driver restart, or `None`.
-fn soft_sign(prev: &IfaceRead, now: &IfaceRead, mlme_explains: bool) -> Option<String> {
+fn soft_sign(prev: &IfaceRead, now: &IfaceRead, explained: bool) -> Option<String> {
+    if prev.ifindex != now.ifindex {
+        return None;
+    }
     if let (Some(a), Some(b)) = (prev.rx_packets, now.rx_packets)
         && b < a
+        && !wrapped_32_bit(a, b)
     {
         return Some(format!("received packet counter went back ({a} -> {b})"));
     }
     let carrier = matches!((prev.carrier_changes, now.carrier_changes), (Some(a), Some(b)) if b > a);
     let rejoined = matches!((prev.connected_s, now.connected_s), (Some(a), Some(b)) if b < a && b <= limits::SOFT_CONNECTED_MAX_S);
     let same_ap = prev.bssid.is_some() && prev.bssid == now.bssid;
-    (carrier && rejoined && same_ap && !mlme_explains).then(|| {
+    (carrier && rejoined && same_ap && !explained).then(|| {
         let (a, b) = (prev.connected_s.unwrap_or(0), now.connected_s.unwrap_or(0));
         format!("carrier changed and the connected time went back ({a} s -> {b} s) with the same access point")
     })
@@ -183,12 +216,20 @@ mod tests {
     }
 
     fn read(carrier: u64, rx: u64, bssid: &str, connected_s: u32) -> IfaceRead {
-        IfaceRead { carrier_changes: Some(carrier), rx_packets: Some(rx), bssid: Some(bssid.into()), connected_s: Some(connected_s) }
+        IfaceRead {
+            ifindex: Some(3),
+            carrier_changes: Some(carrier),
+            rx_packets: Some(rx),
+            bssid: Some(bssid.into()),
+            connected_s: Some(connected_s),
+        }
     }
 
     #[test]
     fn h2_soft_signs_of_a_restart_with_the_same_interface() {
         let ap = "02:00:00:00:00:01";
+        const WRAP: u64 = 1 << 32;
+        let new_index = |r: IfaceRead| IfaceRead { ifindex: Some(4), ..r };
         let rows: &[(&str, IfaceRead, IfaceRead, bool, Option<&str>)] = &[
             (
                 "carrier +2, connected 3 s, same AP: soft reset",
@@ -209,6 +250,30 @@ mod tests {
                 true,
                 Some("wlo1: received packet counter went back (900 -> 12)"),
             ),
+            ("a 32-bit counter wrapped", read(4, WRAP - 100, ap, 600), read(4, 12, ap, 601), false, None),
+            (
+                "a 32-bit counter wrapped, and the carrier rule sees a restart",
+                read(4, WRAP - 100, ap, 600),
+                read(6, 12, ap, 3),
+                false,
+                Some("wlo1: carrier changed and the connected time went back (600 s -> 3 s) with the same access point"),
+            ),
+            (
+                "too many packets for a wrap",
+                read(4, WRAP - 60_000_000, ap, 600),
+                read(4, 1, ap, 601),
+                false,
+                Some("wlo1: received packet counter went back (4234967296 -> 1)"),
+            ),
+            (
+                "a 64-bit counter near 2^32 went back",
+                read(4, WRAP, ap, 600),
+                read(4, 12, ap, 601),
+                false,
+                Some("wlo1: received packet counter went back (4294967296 -> 12)"),
+            ),
+            ("rx packets of a new interface index", read(4, 900, ap, 600), new_index(read(4, 12, ap, 601)), false, None),
+            ("carrier of a new interface index", read(1, 900, ap, 600), new_index(read(2, 950, ap, 3)), false, None),
             ("not connected before: no BSSID", IfaceRead { bssid: None, ..read(4, 900, ap, 600) }, read(6, 950, ap, 3), false, None),
             ("unreadable counters", IfaceRead::default(), IfaceRead::default(), false, None),
         ];
@@ -226,6 +291,7 @@ mod tests {
     #[test]
     fn reads_counters_from_sysfs_and_station_only_when_connected() {
         let t = Tree::new();
+        std::fs::write(t.0.join("class/net/wlo1/ifindex"), "3\n").unwrap();
         std::fs::write(t.0.join("class/net/wlo1/carrier_changes"), "7\n").unwrap();
         std::fs::create_dir_all(t.0.join("class/net/wlo1/statistics")).unwrap();
         std::fs::write(t.0.join("class/net/wlo1/statistics/rx_packets"), "1234\n").unwrap();
@@ -234,9 +300,18 @@ mod tests {
         let w = ResetWatch::under(&t.0);
         assert_eq!(
             w.read("wlo1", Some(&st)),
-            IfaceRead { carrier_changes: Some(7), rx_packets: Some(1234), bssid: Some("aa".into()), connected_s: Some(9) }
+            IfaceRead {
+                ifindex: Some(3),
+                carrier_changes: Some(7),
+                rx_packets: Some(1234),
+                bssid: Some("aa".into()),
+                connected_s: Some(9)
+            }
         );
         let off = WifiStation { connected: false, ..st };
-        assert_eq!(w.read("wlo1", Some(&off)), IfaceRead { carrier_changes: Some(7), rx_packets: Some(1234), ..Default::default() });
+        assert_eq!(
+            w.read("wlo1", Some(&off)),
+            IfaceRead { ifindex: Some(3), carrier_changes: Some(7), rx_packets: Some(1234), ..Default::default() }
+        );
     }
 }

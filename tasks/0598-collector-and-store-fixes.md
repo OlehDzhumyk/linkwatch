@@ -33,7 +33,7 @@ Session and run
 D-Bus and drivers
 - [x] Each D-Bus match rule names its sender (`crates/lw-sense/src/managers/mod.rs:39-52`): a signal of another local user stores no event (0537).
 - [x] `manager` health: only a successful Ping reply counts as seen (`managers/mod.rs:89-93`, now every other reply is `Ok`) (0537).
-- [ ] The `rx_packets` rule (`crates/lw-sense/src/reset_watch.rs:106`) ignores a 32-bit counter wrap and is skipped after an ifindex `driver_reset`. The carrier rule needs no `WifiDisconnect` and no `LinkChange` down between the two polls (0220 part b, r1 f2). Before task 0600.
+- [x] The `rx_packets` rule (`crates/lw-sense/src/reset_watch.rs:106`) ignores a 32-bit counter wrap and is skipped after an ifindex `driver_reset`. The carrier rule needs no `WifiDisconnect` and no `LinkChange` down between the two polls (0220 part b, r1 f2). Before task 0600.
 
 Store
 - [x] The user sees that recording stopped on a full disk: `disk_skipped` (`crates/lw-store/src/writer.rs:81,225,435,442`) goes to the log only. Use an existing event kind, for example `dropped_records`, with the length of the window. A new event kind needs an owner yes (arch review B f5).
