@@ -53,6 +53,8 @@ secret, role table, masking for guests, hashes only.
   the measurement, a revoked one too, and so do the clients of a proxy on another LAN device that hides them.
 * Good: a lost phone is revoked alone, and it cannot leave a second full key behind.
 * Good: a copied host key is useless on another device, except through a proxy on the host; the owner token is not in daily traffic.
+* Bad / cost: a program on the host that copies a host key can approve a `full` key with it. That key stays when the host key is
+  revoked after the claim; a revoke before the claim ends the approval.
 * Bad / cost: a write access to the key file as the service user now gives full access by itself.
 * Bad / cost: the commands send the owner token to the port, but only on a connection that the owner of the data
   directory accepted, or root when root also listens on the port (task 0575). Where the kernel tables (`/proc/net/tcp`, `tcp6`) cannot be read they

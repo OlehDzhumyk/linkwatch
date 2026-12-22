@@ -290,7 +290,13 @@ On the measuring computer itself:
 This browser then has host rights: only it and the commands with sudo can give another browser full access,
 and it can end every sign-in. The sign-in works only on this computer and only at the address of the link
 (not at `localhost`). At most 4 browsers have it; a new one replaces the one with the oldest use. Limit: a program
-that another user of the computer runs on another port of the same address can get this sign-in when you open its page.
+that another user of the computer runs on another port of the same address can get this sign-in when you open its page. With it, the program can also let in a new device with full
+access, and that device stays signed in when you end the first sign-in. If you think that this happened:
+
+1. Run `sudo linkwatch web devices`, then `sudo linkwatch web revoke <name>` for the browser on this computer.
+2. Run `sudo linkwatch web devices` again and revoke each device that you do not know.
+
+Or sign out everything at once: `sudo linkwatch web token --new`.
 
 On another device, or with the token:
 
@@ -315,7 +321,8 @@ To sign out devices:
   request gets the sign-in page, and an open live view stops within 1 second. The view-only devices
   that it approved are signed out too.
 - All other devices: run `sudo linkwatch web revoke --all`. The token stays the same. Browsers on the
-  measuring computer that signed in with `web open` stay signed in: end one by its name.
+  measuring computer that signed in with `web open` stay signed in: end one by its name. Only when
+  `web-guests.toml` was not valid, they are signed out too.
 - All devices and all browsers, when another person can know the token: run `sudo linkwatch web token --new`. No
   restart is necessary.
 

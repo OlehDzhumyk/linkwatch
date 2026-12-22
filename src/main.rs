@@ -218,6 +218,7 @@ enum WebCmd {
         #[arg(required_unless_present = "all", conflicts_with = "all")]
         name: Option<String>,
         /// End every device and every older sign-in, but not the browsers on this computer (`web open`).
+        /// They end too when the key file is not valid.
         #[arg(long)]
         all: bool,
     },

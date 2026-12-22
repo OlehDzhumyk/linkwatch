@@ -63,7 +63,11 @@ pub(crate) fn revoke(web: &Web, which: &Revoke<'_>, host: &Host, out: &mut dyn W
         }
         (200, Revoke::All) => {
             say(out, "Revoked every device and every older sign-in: their browsers get the sign-in page at the next request.");
-            say(out, "Browsers on this computer (web open) stay signed in. End one by its name: sudo linkwatch web devices");
+            say(
+                out,
+                "Browsers on this computer (web open) stay signed in, but not when the key file was not valid: then every browser is signed out. \
+                 See who is signed in: sudo linkwatch web devices",
+            );
         }
         (404, Revoke::Name(n)) => {
             say(err, &format!("No device named {n}. List them: sudo linkwatch web devices"));
