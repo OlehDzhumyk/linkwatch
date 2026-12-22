@@ -11,17 +11,20 @@ Design specifications for upcoming capabilities and how each should work safely 
 Target structure and refactor order: [ARCHITECTURE.md](ARCHITECTURE.md).
 Evidence collection and the canary journey (design 0417, owner answers 2026-12-08): [design/EVIDENCE-AND-CANARY.md](design/EVIDENCE-AND-CANARY.md).
 
-State at 1.0.0-rc.1 (2026-12-11):
+State at 1.0.0-rc.1 (2026-12-11); 1.1.1 is the last release (2026-12-20):
 
 - IPv6 probing: done (task 0462, ADR 0012). Each tick probes IPv6 per path beside IPv4 and stores it. No verdict reads IPv6 yet.
-- Published release binaries: done. GitHub Releases up to v0.13.0 have `.deb` and `.tar.gz` files for amd64 and arm64.
+- Published release binaries: done. GitHub Releases have `.deb` and `.tar.gz` files for amd64 and arm64.
 - Memory: done. The live report is incremental (R9, section 9). With retention on (the package config sets it), the live analysis reads only the last 7 days, 3 on a host with little RAM (ADR 0013). A 60-day session stays under the 96 MB bound of its test, and the real 5-day session stays near 54 MB after 24 support packs (section 9).
 - Peripheral features (RF wall model, CVE/KEV, SNMP/MikroTik adapters, rogue DHCP.) were frozen; the owner allowed them on 2026-12-21.
 
 ## After 1.0
 
-The full list is in [HANDOFF.md](../HANDOFF.md) (the "After 1.0" lines of section 2). The main items:
+The full list is in [tasks/](../tasks/README.md) (`ak tasks list`). Order (owner 2026-12-22): first collect all possible data on
+each platform ([design/collection-inventory.md](design/collection-inventory.md)), then the analysis, the web UI last. The main items:
 
+- The remaining collectors for Linux (tasks 0667 to 0688), then an observer for macOS (0678, 0679). Windows: maybe later.
+- A history of the devices in the home network ([design/home-devices.md](design/home-devices.md), tasks 0691 to 0697).
 - Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights, publish redacted real fixtures, and build the fault lab ([FAULT-LAB.md](FAULT-LAB.md)).
 - Measure memory and time on a Raspberry Pi (the numbers in section 9 are from amd64 and from a Docker VM on a Mac).
 - Verdicts that read the IPv6 probes.

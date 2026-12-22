@@ -13,7 +13,7 @@ You need a Linux computer with systemd that stays at home: a Raspberry Pi (64-bi
 1. **Download.** Find your CPU type with `dpkg --print-architecture`. Set `V` to the newest version on [Releases](https://github.com/OlehDzhumyk/linkwatch/releases) (a version with a suffix such as `-rc.1` is a release candidate) and run:
    ```sh
    dpkg --print-architecture     # amd64 or arm64; another value: see docs/INSTALL.md §2
-   V=1.0.0
+   V=1.1.1
    wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_$(dpkg --print-architecture).deb
    wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt && sha256sum -c --ignore-missing SHA256SUMS.txt
    ```
@@ -72,7 +72,7 @@ Every configured interface (`SO_BINDTODEVICE`) is probed across 7 layers simulta
 
 ## Feature Matrix
 
-- **Zero-subprocesses & pure Rust:** Unprivileged ICMP, TCP connect, DNS queries, `nl80211`, UPnP SOAP, SNMP v1/v2c, TR-064 HTTP Digest, OpenWrt `ubus`, MikroTik REST, and `rustls` HTTPS (crypto: `ring`) all in memory with explicit timeouts.
+- **Zero-subprocesses & Rust:** Unprivileged ICMP, TCP connect, DNS queries, `nl80211`, UPnP SOAP, SNMP v1/v2c, TR-064 HTTP Digest, OpenWrt `ubus`, MikroTik REST, and `rustls` HTTPS (crypto: `ring`, the one dependency with C and assembly code) all in memory with explicit timeouts.
 - **Observer vs network attribution (`host` stream):** Monitors CPU, RAM, disk, thermal throttling / Raspberry Pi undervoltage, NTP sync, Wi-Fi `power_save`, `ifindex` driver resets, clock jumps, and OS suspend. Observer-caused glitches are tagged `observer` and excluded from ISP outage totals.
 - **Privacy-preserving LAN sweep & UPnP telemetry (`host` stream):** Optional active LAN client counts (`[intervals] lan_s >= 60`, counts only — MACs hashed in RAM and never stored) plus UPnP IGD WAN throughput, link rate, and saturation alerts (`[router] enabled = true`).
 - **Router Diagnostics & Advisor (`Diagnostics` tab):**
