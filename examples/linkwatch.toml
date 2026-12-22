@@ -104,6 +104,8 @@ degraded_net_rtt_ms = 150.0
 enabled = true
 # Plain http:// URLs of large files, tried in order until one works.
 # Omit to use the built-in list.
+# An own server that sends its test file as `text/html` fails (error `html_page`); send it as
+# `application/octet-stream`.
 # urls = ["http://speed.example.net/50MB.bin"]
 # Stop each test after this many bytes (50 MiB). The download stops when it reaches the cap.
 max_bytes = 52428800

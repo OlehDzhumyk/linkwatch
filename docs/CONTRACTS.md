@@ -155,7 +155,7 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
 
 // crates/lw-speed/src/lib.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,
 // stops at max_bytes, duration or timeout; handles Content-Length, chunked, redirects (max 3, http only),
-// non-200 => err. Tries urls in order until one gives a result.
+// non-200 => err, a web page => err `html_page`. Tries urls in order until one gives a result.
 pub struct Opts { pub max_bytes: u64, pub timeout: Duration, pub duration: Duration, pub warmup: Duration }
 pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult;
 ```

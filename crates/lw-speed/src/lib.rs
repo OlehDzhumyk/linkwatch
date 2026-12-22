@@ -7,6 +7,8 @@
 //!   `http://` URLs only, and only to a global address or to the resolved address of the
 //!   configured URL (error `redirect_to_local`). Limit of a scope rule: a global address of a
 //!   LAN device (IPv6) or the router's public WAN address is not refused.
+//! * A web page in place of the file is a failure (error `html_page`), not a speed: by its
+//!   `Content-Type`, else by its first bytes. Limit: a page sent as `text/plain` still gives a speed.
 //! * Time-based: the body is read for `duration` after its first byte, or until
 //!   `max_bytes`, or until the whole-request `timeout`; reaching any of them after
 //!   the body started is a normal result, not an error.
@@ -18,8 +20,10 @@
 //! The host name is resolved with `tokio::net::lookup_host`, which is not
 //! bound to the interface (acceptable: only the download itself must be).
 
+mod head;
 mod url;
 
+use head::{BodyKind, PageSniff, body_kind, parse_head};
 use lw_model::SpeedResult;
 use lw_sense::probe::tcp::bound_socket;
 use std::net::{IpAddr, SocketAddr};
@@ -157,23 +161,7 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
     }
 
     let mut buf = vec![0u8; READ_BUF];
-    let mut head_buf = Vec::with_capacity(4096);
-    let head_end = loop {
-        if let Some(i) = find_subslice(&head_buf, b"\r\n\r\n") {
-            break i + 4;
-        }
-        if head_buf.len() > MAX_HEADER {
-            return Err("header_too_large".into());
-        }
-        let n = read_some(&mut stream, &mut buf, deadline).await?;
-        if n == 0 {
-            return Err("no_response".into());
-        }
-        head_buf.extend_from_slice(&buf[..n]);
-    };
-    if head_end > MAX_HEADER {
-        return Err("header_too_large".into());
-    }
+    let (head_buf, head_end) = read_head(&mut stream, &mut buf, deadline).await?;
     let head = parse_head(&head_buf[..head_end])?;
     if matches!(head.status, 301 | 302 | 303 | 307 | 308) {
         let loc = head.header("location").ok_or_else(|| "redirect_without_location".to_string())?;
@@ -182,7 +170,10 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
     if !(200..300).contains(&head.status) {
         return Err(format!("http_{}", head.status));
     }
-    let mut body = BodyCounter::new(body_kind(&head)?);
+    if head.is_html() {
+        return Err("html_page".into());
+    }
+    let mut body = BodyCounter { sniff: PageSniff::of(&head), ..BodyCounter::new(body_kind(&head)?) };
     let mut t0: Option<Instant> = None;
     let mut warm: Option<(u64, f64)> = None;
     let leftover = &head_buf[head_end..];
@@ -226,6 +217,29 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
     Ok(Outcome::Body(BodyStats { bytes: body.bytes, secs, warm, err }))
 }
 
+/// Reads up to the end of the response head: the bytes read (the start of the body may follow the
+/// head) and the length of the head.
+async fn read_head(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) -> Result<(Vec<u8>, usize), String> {
+    let mut head_buf = Vec::with_capacity(4096);
+    let head_end = loop {
+        if let Some(i) = find_subslice(&head_buf, b"\r\n\r\n") {
+            break i + 4;
+        }
+        if head_buf.len() > MAX_HEADER {
+            return Err("header_too_large".into());
+        }
+        let n = read_some(stream, buf, deadline).await?;
+        if n == 0 {
+            return Err("no_response".into());
+        }
+        head_buf.extend_from_slice(&buf[..n]);
+    };
+    if head_end > MAX_HEADER {
+        return Err("header_too_large".into());
+    }
+    Ok((head_buf, head_end))
+}
+
 async fn read_some(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) -> Result<usize, String> {
     match timeout_at(deadline, stream.read(buf)).await {
         Ok(Ok(n)) => Ok(n),
@@ -236,67 +250,6 @@ async fn read_some(stream: &mut TcpStream, buf: &mut [u8], deadline: Instant) ->
 
 fn find_subslice(h: &[u8], n: &[u8]) -> Option<usize> {
     h.windows(n.len()).position(|w| w == n)
-}
-
-#[derive(Debug, PartialEq)]
-struct Head {
-    status: u16,
-    /// Lower-cased names, trimmed values.
-    headers: Vec<(String, String)>,
-}
-
-impl Head {
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
-    }
-}
-
-fn parse_head(raw: &[u8]) -> Result<Head, String> {
-    let text = String::from_utf8_lossy(raw);
-    let mut lines = text.split("\r\n");
-    let status_line = lines.next().unwrap_or_default();
-    let mut parts = status_line.splitn(3, ' ');
-    let version = parts.next().unwrap_or_default();
-    let code = parts.next().unwrap_or_default();
-    if !version.starts_with("HTTP/1.") || code.len() != 3 {
-        return Err("bad_status_line".into());
-    }
-    let status: u16 = code.parse().map_err(|_| "bad_status_line".to_string())?;
-    let mut headers = Vec::new();
-    for l in lines.filter(|l| !l.is_empty()) {
-        let (n, v) = l.split_once(':').ok_or_else(|| "bad_header".to_string())?;
-        headers.push((n.trim().to_ascii_lowercase(), v.trim().to_string()));
-    }
-    Ok(Head { status, headers })
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum BodyKind {
-    Length(u64),
-    Chunked,
-    UntilClose,
-}
-
-fn body_kind(h: &Head) -> Result<BodyKind, String> {
-    let te_chunked = h
-        .headers
-        .iter()
-        .filter(|(n, _)| n == "transfer-encoding")
-        .flat_map(|(_, v)| v.split(','))
-        .last()
-        .is_some_and(|c| c.trim().eq_ignore_ascii_case("chunked"));
-    if te_chunked {
-        return Ok(BodyKind::Chunked);
-    }
-    let mut len = None;
-    for (_, v) in h.headers.iter().filter(|(n, _)| n == "content-length") {
-        let l: u64 = v.parse().map_err(|_| "bad_content_length".to_string())?;
-        if len.is_some_and(|x| x != l) {
-            return Err("bad_content_length".into());
-        }
-        len = Some(l);
-    }
-    Ok(len.map(BodyKind::Length).unwrap_or(BodyKind::UntilClose))
 }
 
 #[derive(Debug, PartialEq)]
@@ -314,12 +267,13 @@ enum ChunkState {
 struct BodyCounter {
     kind: BodyKind,
     chunk: ChunkState,
+    sniff: PageSniff,
     bytes: u64,
 }
 
 impl BodyCounter {
     fn new(kind: BodyKind) -> Self {
-        Self { kind, chunk: ChunkState::Size(Vec::new()), bytes: 0 }
+        Self { kind, chunk: ChunkState::Size(Vec::new()), sniff: PageSniff::default(), bytes: 0 }
     }
 
     fn done(&self) -> bool {
@@ -336,18 +290,17 @@ impl BodyCounter {
     }
 
     fn feed(&mut self, data: &[u8]) -> Result<(), String> {
-        match self.kind {
-            BodyKind::Length(l) => {
-                let take = (data.len() as u64).min(l.saturating_sub(self.bytes));
-                self.bytes += take;
-                Ok(())
-            }
-            BodyKind::UntilClose => {
-                self.bytes += data.len() as u64;
-                Ok(())
-            }
-            BodyKind::Chunked => self.feed_chunked(data),
-        }
+        let left = match self.kind {
+            BodyKind::Length(l) => l.saturating_sub(self.bytes),
+            BodyKind::UntilClose => u64::MAX,
+            BodyKind::Chunked => return self.feed_chunked(data),
+        };
+        self.count(&data[..(data.len() as u64).min(left) as usize])
+    }
+
+    fn count(&mut self, payload: &[u8]) -> Result<(), String> {
+        self.bytes += payload.len() as u64;
+        self.sniff.feed(payload)
     }
 
     fn feed_chunked(&mut self, mut data: &[u8]) -> Result<(), String> {
@@ -370,11 +323,11 @@ impl BodyCounter {
                 ChunkState::Data(left) => {
                     let take = (data.len() as u64).min(*left);
                     *left -= take;
-                    self.bytes += take;
-                    data = &data[take as usize..];
                     if *left == 0 {
                         self.chunk = ChunkState::DataEnd(2);
                     }
+                    self.count(&data[..take as usize])?;
+                    data = &data[take as usize..];
                 }
                 ChunkState::DataEnd(left) => {
                     let expect: &[u8] = if *left == 2 { b"\r\n" } else { b"\n" };
@@ -407,28 +360,6 @@ fn parse_chunk_size(line: &[u8]) -> Result<u64, String> {
 mod tests {
     use super::*;
     use tokio::net::TcpListener;
-
-    #[test]
-    fn head_parsing() {
-        let h = parse_head(b"HTTP/1.1 200 OK\r\nContent-Length: 42\r\nX-A:  b \r\n\r\n").unwrap();
-        assert_eq!(h.status, 200);
-        assert_eq!(h.header("content-length"), Some("42"));
-        assert_eq!(h.header("x-a"), Some("b"));
-        assert_eq!(body_kind(&h).unwrap(), BodyKind::Length(42));
-        let h = parse_head(b"HTTP/1.0 404\r\n\r\n").unwrap();
-        assert_eq!(h.status, 404);
-        assert_eq!(body_kind(&h).unwrap(), BodyKind::UntilClose);
-        let h = parse_head(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\nContent-Length: 5\r\n\r\n").unwrap();
-        assert_eq!(body_kind(&h).unwrap(), BodyKind::Chunked);
-        let h = parse_head(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\n").unwrap();
-        assert!(body_kind(&h).is_err());
-        let h = parse_head(b"HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n").unwrap();
-        assert!(body_kind(&h).is_err());
-        assert!(parse_head(b"SSH-2.0-OpenSSH\r\n\r\n").is_err());
-        assert!(parse_head(b"HTTP/1.1 20 OK\r\n\r\n").is_err());
-        assert!(parse_head(b"HTTP/1.1 200 OK\r\nnocolon\r\n\r\n").is_err());
-        assert!(parse_head(b"").is_err());
-    }
 
     #[test]
     fn chunked_decoding_any_split() {
@@ -524,6 +455,9 @@ mod tests {
                         "/r2" => b"HTTP/1.1 301 Moved\r\nLocation: chunked\r\nContent-Length: 0\r\n\r\n".to_vec(),
                         "/loop" => b"HTTP/1.1 307 Again\r\nLocation: /loop\r\n\r\n".to_vec(),
                         "/https" => b"HTTP/1.1 301 Moved\r\nLocation: https://x/\r\n\r\n".to_vec(),
+                        "/portal" => b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 13\r\n\r\n<html></html>".to_vec(),
+                        "/untyped" => b"HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\n<html></html>".to_vec(),
+                        "/untyped2" => b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n\n<H\r\n4\r\nTML>\r\n0\r\n\r\n".to_vec(),
                         // Should 3: a redirect to an address that is not global.
                         "/lan" => b"HTTP/1.1 302 Found\r\nLocation: http://192.168.1.1/x\r\n\r\n".to_vec(),
                         "/ten" => b"HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1/x\r\n\r\n".to_vec(),
@@ -618,6 +552,23 @@ mod tests {
         let urls = vec!["https://nope/".to_string(), format!("http://{a}/missing"), format!("http://{a}/chunked")];
         let r = download("lo", &urls, &opts(u64::MAX, 2000)).await;
         assert_eq!((r.bytes, r.err.as_deref()), (5, None), "{r:?}");
+        // Task 0634: each failure of the first address, with its reason, and the second address is used.
+        let rows = [
+            ("/https", "redirect_to_https"),
+            ("/loop", "too_many_redirects"),
+            ("/portal", "html_page"),
+            ("/untyped", "html_page"),
+            ("/untyped2", "html_page"),
+            ("/short", "truncated_body"),
+        ];
+        for (path, reason) in rows {
+            let r = get(a, path, u64::MAX).await;
+            assert_eq!(r.err.as_deref(), Some(reason), "{path}: {r:?}");
+            assert!(path == "/short" || (r.bytes, r.mbps, r.mbps_all) == (0, None, None), "no speed: {path}: {r:?}");
+            let urls = [format!("http://{a}{path}"), format!("http://{a}/len")];
+            let r = download("lo", &urls, &opts(u64::MAX, 2000)).await;
+            assert_eq!((r.url.as_str(), r.bytes, r.err.as_deref()), (urls[1].as_str(), 200_000, None), "{path}: {r:?}");
+        }
         let r = download("lo", &[], &opts(1, 1000)).await;
         assert_eq!(r.err.as_deref(), Some("no_urls"));
     }
