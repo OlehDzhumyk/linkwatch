@@ -41,6 +41,25 @@ const RESULTS: u8 = CMD_NEW_SCAN_RESULTS;
 const ABORTED: u8 = CMD_SCAN_ABORTED;
 const MAX_MS: u64 = limits::EXTERNAL_SCAN_MAX_S.as_millis() as u64;
 
+/// Runs the steps of each row on its own tracker.
+fn check(rows: &[(&str, &[At])]) {
+    for (name, steps) in rows {
+        let mut tr = ScanTracker::default();
+        for at in *steps {
+            match *at {
+                Do(ms, Own(ifx)) => tr.own_trigger(ifx, Duration::from_millis(ms)),
+                Do(_, Refused(ifx, trigger)) => tr.trigger_refused(ifx, Duration::from_millis(trigger)),
+                Do(ms, Kernel(cmd, ifx)) => {
+                    for ev in parse(&datagram(cmd, ifx)) {
+                        tr.on_event(ev, Duration::from_millis(ms));
+                    }
+                }
+                Expect(ms, ifx, want) => assert_eq!(tr.state(ifx, Duration::from_millis(ms)), want, "{name}: at {ms} ms on {ifx}"),
+            }
+        }
+    }
+}
+
 #[test]
 fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
     let rows: &[(&str, &[At])] = &[
@@ -83,6 +102,15 @@ fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
             "end without a start: nothing; a later scan works",
             &[Do(0, Kernel(RESULTS, 3)), Expect(10, 3, None), Do(20, Own(3)), Do(30, Kernel(START, 3)), Expect(40, 3, Some(false))],
         ),
+        ("other commands are not scan events", &[Do(0, Kernel(CMD_CONNECT, 3)), Expect(10, 3, None)]),
+    ];
+    check(rows);
+}
+
+/// Tasks 0539 f5 and 0593: one trigger that the kernel took makes one start ours.
+#[test]
+fn our_trigger_makes_only_the_first_start_ours_and_a_refused_one_none() {
+    let rows: &[(&str, &[At])] = &[
         (
             "our scan, then a scan of another program within 2 s of our trigger: external",
             &[
@@ -120,23 +148,8 @@ fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
             "a refusal of an old trigger changes no scan of the new one",
             &[Do(0, Own(3)), Do(3000, Own(3)), Do(3010, Refused(3, 0)), Do(3050, Kernel(START, 3)), Expect(3100, 3, Some(false))],
         ),
-        ("other commands are not scan events", &[Do(0, Kernel(CMD_CONNECT, 3)), Expect(10, 3, None)]),
     ];
-    for (name, steps) in rows {
-        let mut tr = ScanTracker::default();
-        for at in *steps {
-            match *at {
-                Do(ms, Own(ifx)) => tr.own_trigger(ifx, Duration::from_millis(ms)),
-                Do(_, Refused(ifx, trigger)) => tr.trigger_refused(ifx, Duration::from_millis(trigger)),
-                Do(ms, Kernel(cmd, ifx)) => {
-                    for ev in parse(&datagram(cmd, ifx)) {
-                        tr.on_event(ev, Duration::from_millis(ms));
-                    }
-                }
-                Expect(ms, ifx, want) => assert_eq!(tr.state(ifx, Duration::from_millis(ms)), want, "{name}: at {ms} ms on {ifx}"),
-            }
-        }
-    }
+    check(rows);
 }
 
 #[test]
