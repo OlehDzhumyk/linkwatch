@@ -363,10 +363,10 @@ async fn blocking(w: Option<Writer>, f: impl FnOnce(&mut Writer) + Send + 'stati
     }
 }
 
-async fn finish(w: Writer, rest: Vec<Queued>, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
+async fn finish(mut w: Writer, rest: Vec<Queued>, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
     let close_wait = w.close_wait();
     // First: from here on no waiting compression starts, also none that `rest` queues.
-    w.stop_compressions();
+    w.begin_close();
     let joined = tokio::task::spawn_blocking(move || {
         let mut w = w;
         if !rest.is_empty() {

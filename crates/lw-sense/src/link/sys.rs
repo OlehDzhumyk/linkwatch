@@ -1,5 +1,5 @@
-//! The interface reads of Linux: sysfs, procfs, `getifaddrs(3)` and the lease files of
-//! systemd-networkd. The pair for the other systems is `sys_other.rs`.
+//! The interface reads of Linux: sysfs, procfs and `getifaddrs(3)`. The pair for the other systems
+//! is `sys_other.rs`.
 
 use super::ipv6::{parse_if_inet6, parse_route_gateway6};
 use super::{SYS_NET, is_virtual_name, parse_arp_table, parse_hex_u32, parse_route_gateway, pick_ipv4, prefix_from_mask, valid_name};
@@ -139,14 +139,6 @@ pub fn ifindex_sysfs(iface: &str) -> Option<u32> {
 pub fn arp_mac(ip: Ipv4Addr, iface: Option<&str>) -> Option<String> {
     let text = std::fs::read_to_string("/proc/net/arp").ok()?;
     parse_arp_table(&text).into_iter().find(|(a, _, dev)| *a == ip && iface.is_none_or(|i| i == dev)).map(|(_, mac, _)| mac)
-}
-
-/// DHCP server address for `iface` from `/run/systemd/netif/leases/<ifindex>`, if readable.
-pub fn dhcp_server(iface: &str) -> Option<Ipv4Addr> {
-    let idx = ifindex_sysfs(iface)?;
-    let path = Path::new("/run/systemd/netif/leases").join(idx.to_string());
-    let text = std::fs::read_to_string(path).ok()?;
-    crate::lease::parse_systemd_lease_server(&text)
 }
 
 /// Name of the kernel driver behind the interface with the sysfs directory `iface_dir` (the last

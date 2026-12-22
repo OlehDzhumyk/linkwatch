@@ -2,6 +2,7 @@
 //! reader. The bus here has a virtual kernel: an interface has an index, and a rename changes its name.
 
 use super::*;
+use lw_sense::managers::Message;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
@@ -50,18 +51,18 @@ struct Host {
 }
 
 impl Bus for &Host {
-    async fn next(&mut self) -> Option<anyhow::Result<Message>> {
+    async fn next(&mut self) -> Option<anyhow::Result<Received>> {
         loop {
             let step = self.steps.borrow_mut().pop_front();
             match step {
                 Some(Step::Device(i)) => {
                     let path = format!("/org/freedesktop/NetworkManager/Devices/{i}");
                     let msg = Message::signal(path, "org.freedesktop.NetworkManager.Device", "StateChanged");
-                    return Some(Ok(msg.build(&(30u32, 100u32, 38u32)).unwrap()));
+                    return Some(Ok(Received::Signal(msg.build(&(30u32, 100u32, 38u32)).unwrap())));
                 }
                 Some(Step::Restart) => {
                     let msg = Message::signal("/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged");
-                    return Some(Ok(msg.build(&("org.freedesktop.NetworkManager", "", ":1.9")).unwrap()));
+                    return Some(Ok(Received::Signal(msg.build(&("org.freedesktop.NetworkManager", "", ":1.9")).unwrap())));
                 }
                 Some(Step::Rename(i, name)) => {
                     self.kernel.borrow_mut().insert(i, name);
@@ -233,10 +234,12 @@ async fn an_old_name_of_the_same_interface_is_used_while_no_lookup_works() {
     use Step::*;
     let aged = |then: Vec<Step>| [Device(3), Sleep(limits::NAME_AGE), Set(Lookup::Hangs)].into_iter().chain(then).collect();
     let unknown = (100..100 + limits::FAILED_LOOKUPS).map(Device);
-    let rows: [(&str, Vec<Step>, &[&str], u64); 3] = [
+    let nameless = vec![Device(5), Sleep(limits::NAME_UNSURE), Set(Lookup::Hangs), Device(5)];
+    let rows: [(&str, Vec<Step>, &[&str], u64); 4] = [
         ("no lookup may run", aged(unknown.chain([Device(3)]).collect()), &["wlo1", "wlo1"], limits::FAILED_LOOKUPS.into()),
         ("the lookup fails", aged(vec![Device(3)]), &["wlo1", "wlo1"], 0),
         ("another interface has the name now", aged(vec![Rename(3, "eth0"), Rename(4, "wlo1"), Device(3)]), &["wlo1"], 1),
+        ("an old answer \"no name\" is no name", nameless, &[], 1),
     ];
     for (case, steps, ifaces, lost) in rows {
         let ran = run_host(Ok(()), steps).await;

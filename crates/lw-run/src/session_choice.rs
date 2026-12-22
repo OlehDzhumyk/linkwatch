@@ -35,7 +35,7 @@ struct MayBeAbsent {
 
 /// The keys added to a measurement section since v0.11.0. A new key in such a section either
 /// gets a row here, with the value its absence equals, or its task names the new session.
-const MAY_BE_ABSENT: [MayBeAbsent; 1] = [
+const MAY_BE_ABSENT: [MayBeAbsent; 2] = [
     // A package before task 0462 sent no IPv6 probe: a stored configuration without the key
     // measured as `off`. So a session stored before IPv6 probing does not continue under `auto`
     // (task 0462 reject 2, review 0480 r1 f1). The keys `/targets/internet6` and `/targets/tcp6`
@@ -44,6 +44,8 @@ const MAY_BE_ABSENT: [MayBeAbsent; 1] = [
     // so a session stored before task 0462 also ends under `ipv6 = "off"`. This row changes a
     // result only for a synthetic configuration (review 0462 r1 f5).
     MayBeAbsent { pointer: "/targets/ipv6", since: "after 0.13.0 (task 0228)", equals: "\"off\"" },
+    // A package before task 0225 asked no STUN server: the empty list, which is also the default.
+    MayBeAbsent { pointer: "/targets/stun", since: "after 1.0.0 (task 0225)", equals: "[]" },
 ];
 
 /// True when the session with the `stored` configuration may continue under the configuration of

@@ -1,7 +1,8 @@
 //! The ntfy push of a host (advisor) alert: its words and its repeat rule (task 0521).
 
+use crate::host::Cleared;
 use crate::model::{EventKind, HostAlertKind, Msg, Record, Stream, msg};
-use crate::{host, notify, store};
+use crate::{notify, store};
 use lw_core::verdict::text::Lang;
 use std::collections::HashSet;
 use std::path::Path;
@@ -127,15 +128,11 @@ fn push_of(ev: &EventKind) -> Option<Push<'_>> {
             Some(Push { cond, edge: Edge::Start, iface: iface.as_deref() })
         }
         EventKind::Note { text } => {
-            let rest = text.strip_prefix(host::ADVISOR_CLEARED_PREFIX)?;
-            match rest.split_whitespace().next()? {
-                "clock_unsynced" => Some(Push { cond: Cond::ClockUnsynced, edge: Edge::Cleared, iface: None }),
-                "wifi_power_save" => {
-                    let iface = rest.strip_prefix("wifi_power_save cleared on ")?.split(':').next()?;
-                    Some(Push { cond: Cond::WifiPowerSave, edge: Edge::Cleared, iface: Some(iface) })
-                }
-                _ => None,
-            }
+            let (cond, iface) = match Cleared::parse(text)? {
+                Cleared::ClockUnsynced => (Cond::ClockUnsynced, None),
+                Cleared::WifiPowerSave { iface } => (Cond::WifiPowerSave, Some(iface)),
+            };
+            Some(Push { cond, edge: Edge::Cleared, iface })
         }
         _ => None,
     }

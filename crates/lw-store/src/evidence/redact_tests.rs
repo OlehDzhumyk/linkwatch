@@ -509,3 +509,14 @@ fn the_error_of_a_trace_and_of_a_pmtu_probe_is_a_known_code_or_other() {
         }
     }
 }
+
+/// Task 0598: the text of a security event names the DHCP servers of the LAN. The bundle copy has
+/// the detector, the severity and the interface only.
+#[test]
+fn a_security_event_brings_no_address_into_the_bundle() {
+    let event = serde_json::json!({"kind": "security", "detector": "rogue_gateway", "severity": "high", "iface": "wlo1",
+        "detail": "DHCP server changed from 192.0.2.1 to 198.51.100.99"});
+    let want = serde_json::json!({"type": "security", "ts": "2026-03-01T12:00:00.000Z", "detector": "rogue_gateway",
+        "severity": "high", "iface": "wlo1"});
+    assert_eq!(bundled(event), want);
+}

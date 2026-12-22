@@ -11,24 +11,32 @@
 //! | no connection | - | - | `not_seen` `no_bus` (or `not_linux`), a new try each `RETRY` |
 //! | connected | no owner | - | `not_seen` `not_running` |
 //! | connected | owner | `AccessDenied` | `not_seen` `permission` |
+//! | connected | owner, no answer | - | `not_seen` `other` |
 //! | connected | owner | allowed | the codes of each monitored interface |
 //! | connection ended | - | - | `gap`, then as "no connection" |
 //!
-//! `permission` is about the source, not about its signals: the check is a `Peer.Ping`, and a bus
-//! policy can refuse it and still give the signals and the name lookup (`Properties.Get`), as the one
-//! of NetworkManager does. So a source with this mark is read like each other one.
+//! `not_seen` is about the source, not about its signals: the check is a `Peer.Ping`, and only an
+//! answer counts as seen. A bus policy can refuse the Ping and allow `Properties.Get`, as the one of
+//! NetworkManager does; so a refused Ping is `permission` only when a `Get` is refused too. A
+//! source with a `not_seen` mark is read like each other one.
 //!
 //! A device signal whose name lookup fails (timeout, `AccessDenied`) is lost: it is counted with
 //! the events over the rate bound, and each window and the stop request write that count as one
 //! `gap` (lost > 0 only). The interface of such a signal is not known, so the count can include
 //! signals of interfaces that are no path of the run.
 //!
+//! In the same count: a signal whose sender is not known, while the bus does not say who owns the
+//! name of the source (`Received::Lost`). It can come from the source or from another user. A signal
+//! of a sender that is known not to be the owner is dropped and not counted.
+//!
 //! The lookup is a bus call of up to 2 s, and the reader waits for it. So a signal of a device whose
 //! name is not kept makes no call, and counts as lost, when the source is at its rate bound, after
 //! `FAILED_LOOKUPS` failed calls in a row in one window, or when the calls of the window took
 //! `LOOKUP_TIME`. A kept name is used only while it is the name of the same interface
-//! (`Name::holds`), so a renamed interface gets its new name. The answer "no name" is kept for
-//! `NAME_UNSURE`: until then a signal of this device gives no event and no `gap`, as at the lookup.
+//! (`Name::holds`), so a renamed interface gets its new name. A name that is only too old is asked
+//! again; while no lookup works it is used, if the kernel has the same interface with this name.
+//! The answer "no name" is kept for `NAME_UNSURE`: until then a signal of this device gives no
+//! event and no `gap`, as at the lookup. It is not used when it is too old: the signal is lost.
 //!
 //! An owner change of a source name gives `service_up` or `service_down` and forgets the device
 //! names of that source (NetworkManager numbers its devices again after a restart). A signal about
@@ -36,7 +44,7 @@
 //! is read from the run list at each signal.
 
 use super::*;
-use lw_sense::managers::{self, Code, Message, Reader, SOURCES, Signal};
+use lw_sense::managers::{self, Code, Reader, Received, SOURCES, Signal};
 
 mod limits {
     use std::time::Duration;
@@ -73,8 +81,8 @@ mod limits {
 
 /// The bus side of the reader: [`Reader`], or a script in a test.
 pub(super) trait Bus {
-    /// The next signal. None: the connection ended.
-    async fn next(&mut self) -> Option<anyhow::Result<Message>>;
+    /// The next signal, or a lost one. None: the connection ended.
+    async fn next(&mut self) -> Option<anyhow::Result<Received>>;
     async fn health(&self, source: ManagerSource) -> Result<(), ManagerNotSeen>;
     async fn device_name(&self, source: ManagerSource, path: &str) -> anyhow::Result<Option<String>>;
     /// The kernel index of the interface with this name now.
@@ -84,7 +92,7 @@ pub(super) trait Bus {
 }
 
 impl Bus for Reader {
-    async fn next(&mut self) -> Option<anyhow::Result<Message>> {
+    async fn next(&mut self) -> Option<anyhow::Result<Received>> {
         Reader::next(self).await
     }
     async fn health(&self, source: ManagerSource) -> Result<(), ManagerNotSeen> {
@@ -218,8 +226,8 @@ impl State {
         rate.stored < limits::PER_WINDOW && rate.failed_lookups < limits::FAILED_LOOKUPS && rate.lookup_time < limits::LOOKUP_TIME
     }
 
-    /// Counts one event of `source` that the task could not store (no device name). It
-    /// is in the same count as the events over the rate bound: one `gap` line.
+    /// Counts one event of `source` that the task could not store (no device name, or the sender is
+    /// not known). It is in the same count as the events over the rate bound: one `gap` line.
     fn lose(&mut self, source: ManagerSource, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
         self.rate(source, now, emit).lost += 1;
     }
@@ -304,7 +312,8 @@ async fn follow<B: Bus>(
         match msg {
             None => return Some(()),
             Some(Err(e)) => tracing::debug!("D-Bus message not read: {e:#}"),
-            Some(Ok(m)) => {
+            Some(Ok(Received::Lost(source))) => st.lose(source, tokio::time::Instant::now(), emit),
+            Some(Ok(Received::Signal(m))) => {
                 if let Some(sig) = managers::parse(&m) {
                     until_stop(stop, handle(&bus, sig, ifaces, emit, st)).await?;
                 }

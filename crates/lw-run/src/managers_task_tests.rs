@@ -1,5 +1,5 @@
 use super::*;
-use lw_sense::managers::Variant;
+use lw_sense::managers::{Message, Variant};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -26,6 +26,8 @@ fn iwd_state(path: &str, state: &str) -> Message {
 /// One step of a scripted connection.
 enum Step {
     Msg(Message),
+    /// A signal of NetworkManager that the reader lost: the bus did not say who owns the name.
+    Lost,
     /// A pause of the bus (the paused test clock moves on).
     Sleep(Duration),
     /// The connection ends.
@@ -47,10 +49,11 @@ struct Script {
 }
 
 impl Bus for Script {
-    async fn next(&mut self) -> Option<anyhow::Result<Message>> {
+    async fn next(&mut self) -> Option<anyhow::Result<Received>> {
         loop {
             match self.steps.pop_front() {
-                Some(Step::Msg(m)) => return Some(Ok(m)),
+                Some(Step::Msg(m)) => return Some(Ok(Received::Signal(m))),
+                Some(Step::Lost) => return Some(Ok(Received::Lost(ManagerSource::NetworkManager))),
                 Some(Step::Sleep(d)) => tokio::time::advance(d).await,
                 Some(Step::End) => return None,
                 Some(Step::Rename(path, name)) => {
@@ -288,6 +291,16 @@ async fn a_failed_device_name_lookup_is_one_gap_with_its_count_not_nothing() {
     assert_eq!(stored, [gap(1)]);
 }
 
+/// Task 0598: a signal is lost when the bus does not say who sent it; the session says so, in the
+/// one count of its source.
+#[tokio::test]
+async fn a_signal_of_a_sender_that_is_not_known_is_in_the_lost_count() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.fail.set(1);
+    let stored = rig.run(vec![Step::Lost, Step::Msg(nm_state(NM_PATH, 30, 100, 38)), Step::Lost]).await;
+    assert_eq!(stored, [gap(3)]);
+}
+
 /// Task 0426 round 2 (f3): the lost count of the open window is written at the stop request.
 #[tokio::test]
 async fn the_stop_request_writes_the_lost_count_of_the_open_window_as_one_gap() {
@@ -355,7 +368,7 @@ async fn the_stop_request_ends_a_bus_call_that_hangs() {
     /// Every call hangs; the first one asks for the stop.
     struct Hangs(watch::Sender<bool>);
     impl Bus for Hangs {
-        async fn next(&mut self) -> Option<anyhow::Result<Message>> {
+        async fn next(&mut self) -> Option<anyhow::Result<Received>> {
             std::future::pending().await
         }
         async fn health(&self, _: ManagerSource) -> Result<(), ManagerNotSeen> {

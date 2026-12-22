@@ -16,7 +16,7 @@ fn clock_start() -> EventKind {
 }
 
 fn clock_cleared() -> EventKind {
-    EventKind::Note { text: format!("{}clock_unsynced cleared: NTP synchronized again", host::ADVISOR_CLEARED_PREFIX) }
+    Cleared::ClockUnsynced.note()
 }
 
 fn power_save_start(iface: &str) -> EventKind {
@@ -24,7 +24,7 @@ fn power_save_start(iface: &str) -> EventKind {
 }
 
 fn power_save_cleared(iface: &str) -> EventKind {
-    EventKind::Note { text: format!("{}wifi_power_save cleared on {iface}: power_save is off again", host::ADVISOR_CLEARED_PREFIX) }
+    Cleared::WifiPowerSave { iface }.note()
 }
 
 fn meta(session: &str) -> SessionMeta {

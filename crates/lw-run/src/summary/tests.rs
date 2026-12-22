@@ -9,8 +9,6 @@ use lw_session as session;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
-/// With this variable set, the failing input is also written there as a data directory.
-const OUT_ENV: &str = "LINKWATCH_0192_OUT";
 const SESSION: &str = "20260101T120000Z";
 const PERIOD: Duration = Duration::from_secs(1);
 
@@ -170,9 +168,7 @@ fn blips(i: u64) -> Probe {
 fn isolated_drops_count_in_the_session_list_as_in_the_report() {
     let (sum, recorded) = record(&[("wlan0", IfaceRole::Wifi, blips)], 10_000);
     let tmp = tempfile::tempdir().unwrap();
-    let data_dir = std::env::var_os(OUT_ENV).map_or_else(|| tmp.path().to_path_buf(), Into::into);
-    let (list, report) = both(&write_session(&data_dir, &sum, &recorded));
-    println!("summary.json {list} %, report {report} %");
+    let (list, report) = both(&write_session(tmp.path(), &sum, &recorded));
     assert_eq!((list.as_str(), report.as_str()), ("99.80", "99.80"), "(summary.json, report)");
 }
 

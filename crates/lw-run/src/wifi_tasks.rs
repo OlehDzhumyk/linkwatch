@@ -3,6 +3,7 @@
 use super::*;
 use crate::busy_channel::own_scan::{begin_own_scan, limits as scan_limits, note_own_start, store_scan};
 use crate::busy_channel::{BusyChannels, Now};
+use lw_sense::reset_watch::{self, IfaceRead, ResetWatch};
 
 mod limits {
     use std::time::Duration;
@@ -117,7 +118,7 @@ pub(super) struct WifiPoll {
     last_full_survey: Option<std::time::Instant>,
     n: u64,
     /// Driver restarts that keep the interface (task 0220).
-    resets: lw_sense::reset_watch::ResetWatch,
+    resets: ResetWatch,
     last_dumps: Option<std::time::Instant>,
     /// The failing reads: one line per change, then a count (task 0542).
     failing: crate::log::Repeats,
@@ -142,7 +143,7 @@ impl WifiPoll {
             last_poll: HashMap::new(),
             last_full_survey: None,
             n: 0,
-            resets: lw_sense::reset_watch::ResetWatch::system(),
+            resets: ResetWatch::system(),
             last_dumps: None,
             failing: crate::log::Repeats::default(),
             busy: BusyChannels::default(),
@@ -209,10 +210,16 @@ impl WifiPoll {
         }
     }
 
+    /// The weak sign of a driver restart of `w` between the last station poll and `read`.
+    fn soft_reset(&mut self, ctx: &Ctx, w: &str, read: IfaceRead) -> Option<EventKind> {
+        let explained = association_explained(ctx, w, self.last_poll.get(w).copied());
+        self.resets.soft(w, read, explained)
+    }
+
     fn station(&mut self, ctx: &Ctx, w: &str, st: WifiStation) {
         note_network(ctx, &st);
         let read = self.resets.read(w, Some(&st));
-        ctx.emit_all(self.resets.soft(w, read, mlme_explains(ctx, w)).into_iter().collect());
+        ctx.emit_all(self.soft_reset(ctx, w, read).into_iter().collect());
         // The live station is the last known one; the MLME listener updates it too
         // (`mlme_change`), so a change it reported gives no second event here. A path added during
         // the run can be polled before the tick adopts it: its live row is made here then.
@@ -276,16 +283,14 @@ impl WifiPoll {
     }
 }
 
-/// An AP disconnect, a timeout or a roam of `iface` in the last `MLME_EXPLAINS_S`: a new
-/// association after it is a reconnect, not a driver restart (task 0220).
-fn mlme_explains(ctx: &Ctx, iface: &str) -> bool {
-    let since = chrono::Utc::now() - chrono::Duration::seconds(lw_sense::reset_watch::limits::MLME_EXPLAINS_S);
+/// Whether an event explains a new association of `iface` since the station poll at `last_poll`
+/// (`reset_watch::explains`): it is then a reconnect, not a driver restart (tasks 0220, 0598).
+fn association_explained(ctx: &Ctx, iface: &str, last_poll: Option<chrono::DateTime<chrono::Utc>>) -> bool {
+    let recent = chrono::Utc::now() - chrono::Duration::seconds(reset_watch::limits::MLME_EXPLAINS_S);
+    let since_read = |ts| last_poll.is_some_and(|at| ts >= at);
     ctx.live.read(|s| {
-        s.events.iter().rev().take_while(|e| e.ts >= since).any(|e| match &e.rec {
-            Record::Event(EventKind::WifiDisconnect { iface: i, by_ap, timed_out, .. }) => {
-                i == iface && (*by_ap == Some(true) || *timed_out)
-            }
-            Record::Event(EventKind::Roam { iface: i, .. }) => i == iface,
+        s.events.iter().rev().take_while(|e| e.ts >= recent || since_read(e.ts)).any(|e| match &e.rec {
+            Record::Event(ev) => reset_watch::explains(ev, iface, since_read(e.ts)),
             _ => false,
         })
     })
@@ -444,3 +449,7 @@ pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "wifi_tasks/soft_reset_tests.rs"]
+mod soft_reset_tests;

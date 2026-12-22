@@ -147,3 +147,14 @@ fn the_scrub_removes_the_url_and_the_token_from_any_text() {
         assert!(!text.contains(secret), "{text}");
     }
 }
+
+/// A webhook with no topic has the path `/`: it holds no secret, and the text stays readable.
+#[test]
+fn the_scrub_keeps_the_slashes_of_a_text_when_the_webhook_has_no_path() {
+    let mut c = cfg(1234);
+    for url in ["http://192.0.2.7:1234", "http://192.0.2.7:1234/"] {
+        c.alerts.webhook_url = Some(url.into());
+        let text = scrub(&format!("HTTP/1.1 answer 404 from {url}, read/write with {TOKEN}"), &c.alerts);
+        assert_eq!(text, "HTTP/1.1 answer 404 from <webhook>, read/write with <token>", "{url}");
+    }
+}

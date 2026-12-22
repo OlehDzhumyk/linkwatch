@@ -1,27 +1,47 @@
 //! The public address of each path (task 0225): a STUN Binding request every
-//! [`limits::EVERY`] per path, and once when a path turns good again. It writes a `PublicAddr`
-//! event on the first answer of the run and then only on a change ([`Tracker`]).
+//! [`limits::EVERY`] per path. A path that was down longer is asked at once when it turns good; a
+//! path that flaps is not asked more often, and one server gets at most [`limits::PER_HOUR`]
+//! requests of a path in an hour, the second requests for a changed address too (task 0598). It
+//! writes a `PublicAddr` event on the first answer of the run and then only on a change
+//! ([`Tracker`]).
 //!
 //! Off when `targets.stun` is empty (the default): the task does not start ([`wanted`]), so no
 //! packet is sent. A path that is not good is not asked. An unanswered request gives no event and
 //! no sample: STUN is never an outage (like a filtered port, FS C8). The task reads the path states
 //! from the live view; it writes nothing to the tick.
+//!
+//! The class of an address needs the ISP hop of the same path. The hop of the run (`Ctx::isp_hop`)
+//! can be of another path with another provider, so a plan looks for its own hop, once for each
+//! address that it sees ([`PathPlan::hop_of`], task 0598).
 
 use super::*;
-use lw_sense::probe::public_addr::{Next, SALT_LEN, Tracker};
+use lw_sense::probe::public_addr::{Next, SALT_LEN, Tracker, addr_hash};
 use lw_sense::probe::stun;
-use std::future::Future;
+use std::collections::VecDeque;
 use std::net::{SocketAddr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
 mod limits {
     use std::time::Duration;
 
-    /// The time between two requests of one path: one small packet pair, and a reconnect with a
+    /// The least time between two rounds of one path: one small packet pair, and a reconnect with a
     /// new address shows within 5 min.
     pub(super) const EVERY: Duration = Duration::from_secs(300);
+    /// The requests of one path to one server in [`HOUR`]: the rounds of [`EVERY`] and no more. The
+    /// server is a third party. When a second request for a changed address has no place, the next
+    /// round confirms the change, 5 min later.
+    pub(super) const PER_HOUR: usize = 12;
+    pub(super) const HOUR: Duration = Duration::from_secs(3600);
     /// How often the task reads the path states (a path that turns good waits at most this long).
     pub(super) const LOOK: Duration = Duration::from_secs(5);
+    /// The time before a new search for the ISP hop of an address that had none: the longest wait of
+    /// the discovery of the run (`ISP_RETRY_MAX_S`). A hop that never answers stays silent.
+    pub(super) const HOP_AGAIN: Duration = Duration::from_secs(600);
+    /// The wait for the answer at each TTL of the search, as in the discovery of the run.
+    pub(super) const HOP_WAIT: Duration = Duration::from_secs(2);
+    /// Addresses of one path whose hop is kept. A line gets a new address about once a day; a NAT
+    /// pool gives a few. At the bound all are forgotten and searched again.
+    pub(super) const HOPS: usize = 16;
 }
 
 /// The task runs only with at least one STUN server.
@@ -50,24 +70,74 @@ async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
     // Validation refuses an IPv6 server; `filter_map` only keeps the type.
     let servers: Vec<SocketAddrV4> =
         ctx.cfg.targets.stun.iter().filter_map(|s| if let SocketAddr::V4(v) = s { Some(*v) } else { None }).collect();
-    let mut paths: HashMap<String, PathPlan> = HashMap::new();
+    let mut plans: HashMap<String, PathPlan> = HashMap::new();
     let start = Instant::now();
     loop {
-        let (good, hop) = ctx.live.read(|s| (good_paths(s), s.isp_hop));
+        let good = ctx.live.read(good_paths);
         // The paths of the run: a hot-added path gets its plan at its first look.
-        for (name, _) in ctx.ifaces.get().iter() {
-            let plan = paths.entry(name.clone()).or_insert_with(|| PathPlan::new(name, salt));
+        let ifaces = ctx.ifaces.get();
+        for (name, _) in ifaces.iter() {
+            let plan = plans.entry(name.clone()).or_insert_with(|| PathPlan::new(name, salt));
             if !plan.due(start.elapsed(), good.contains(name)) {
                 continue;
             }
-            if let Some(ev) = plan.round(&servers, hop, |s| stun::binding(name, s, stun::STUN_TIMEOUT)).await {
-                ctx.emit(EventKind::PublicAddr(ev));
+            let net = Kernel { iface: name, start, targets: &ctx.cfg.targets, only_path: ifaces.len() == 1 };
+            tokio::select! {
+                ev = plan.round(&servers, &net) => {
+                    if let Some(ev) = ev {
+                        ctx.emit(EventKind::PublicAddr(ev));
+                    }
+                }
+                _ = rx.wait_for(|stop| *stop) => return Ok(()),
             }
         }
         if sleep_or_stop(&mut rx, limits::LOOK).await {
             return Ok(());
         }
     }
+}
+
+/// The outside of one path: its clock, its STUN requests and the search for its ISP hop. A test
+/// gives a script.
+pub(crate) trait PathNet {
+    /// The time since the start of the task.
+    fn now(&self) -> Duration;
+    /// One STUN request through the path.
+    async fn ask(&self, server: SocketAddrV4) -> Result<SocketAddrV4, &'static str>;
+    /// The ISP hop of the path. None: not found, or not known to be of this path.
+    async fn find_hop(&self) -> Option<Ipv4Addr>;
+}
+
+struct Kernel<'a> {
+    iface: &'a str,
+    start: Instant,
+    targets: &'a config::Targets,
+    only_path: bool,
+}
+
+impl PathNet for Kernel<'_> {
+    fn now(&self) -> Duration {
+        self.start.elapsed()
+    }
+    async fn ask(&self, server: SocketAddrV4) -> Result<SocketAddrV4, &'static str> {
+        stun::binding(self.iface, server, stun::STUN_TIMEOUT).await
+    }
+    async fn find_hop(&self) -> Option<Ipv4Addr> {
+        if let Some(hop) = configured_hop(self.targets, self.only_path) {
+            return Some(hop);
+        }
+        if !self.targets.isp_hop_auto {
+            return None;
+        }
+        let gateway = link::read_with(self.iface, false).gateway?;
+        probe::discover_isp_hop(self.iface, gateway.into(), limits::HOP_WAIT).await.and_then(as_v4)
+    }
+}
+
+/// The hop of the config, when it can only be of this path. With two or more paths the config does
+/// not say whose hop it is.
+fn configured_hop(targets: &config::Targets, only_path: bool) -> Option<Ipv4Addr> {
+    targets.isp_hop.and_then(as_v4).filter(|_| only_path)
 }
 
 /// The paths whose last state lets a packet reach the internet: `ok` or `degraded`.
@@ -78,23 +148,31 @@ fn good_paths(s: &LiveSnapshot) -> HashSet<String> {
 /// When one path is asked, and what its answers gave.
 pub(crate) struct PathPlan {
     tracker: Tracker,
-    /// The time of the last request, since the start of the task.
+    /// The salt of `tracker`, for the keys of `hops`.
+    salt: [u8; SALT_LEN],
+    /// The ISP hop found for each public address of the path; the key is the salted hash.
+    hops: HashMap<String, FoundHop>,
+    /// The time of the last round, since the start of the task.
     last: Option<Duration>,
-    was_good: bool,
+    /// The times of the requests of the last [`limits::HOUR`] to each server.
+    asked: HashMap<SocketAddrV4, VecDeque<Duration>>,
+}
+
+/// The result of one search for the ISP hop.
+struct FoundHop {
+    hop: Option<Ipv4Addr>,
+    at: Duration,
 }
 
 impl PathPlan {
     pub(crate) fn new(iface: &str, salt: [u8; SALT_LEN]) -> Self {
-        Self { tracker: Tracker::new(iface, salt), last: None, was_good: false }
+        Self { tracker: Tracker::new(iface, salt), salt, hops: HashMap::new(), last: None, asked: HashMap::new() }
     }
 
     /// Whether to ask now (`now`: the time since the start of the task): never while the path is
-    /// not good; at once when it turns good (also the first time); else [`limits::EVERY`] after the
-    /// last request.
+    /// not good, and not sooner than [`limits::EVERY`] after the last round.
     pub(crate) fn due(&mut self, now: Duration, good: bool) -> bool {
-        let back = good && !self.was_good;
-        self.was_good = good;
-        let due = good && (back || self.last.is_none_or(|t| now.saturating_sub(t) >= limits::EVERY));
+        let due = good && self.last.is_none_or(|t| now.saturating_sub(t) >= limits::EVERY);
         if due {
             self.last = Some(now);
         }
@@ -103,30 +181,63 @@ impl PathPlan {
 
     /// Asks the servers in order until one answers; a change is asked of the same server once more
     /// ([`Next::Reprobe`]). No answer from any server: no event.
-    pub(crate) async fn round<F, Fut>(&mut self, servers: &[SocketAddrV4], hop: Option<Ipv4Addr>, mut ask: F) -> Option<PublicAddrEvent>
-    where
-        F: FnMut(SocketAddrV4) -> Fut,
-        Fut: Future<Output = Result<SocketAddrV4, &'static str>>,
-    {
+    pub(crate) async fn round(&mut self, servers: &[SocketAddrV4], net: &impl PathNet) -> Option<PublicAddrEvent> {
         for &server in servers {
-            let mapped = match ask(server).await {
-                Ok(m) => m,
+            let next = match self.ask(server, net).await {
+                Ok(mapped) => self.answer(server, mapped, net).await,
                 Err(code) => {
                     // The code only: the server is a configured public address, the answer is none.
                     tracing::debug!(%server, code, "no STUN answer");
                     continue;
                 }
             };
-            let mut next = self.tracker.answer(server.into(), mapped, hop);
-            if next == Next::Reprobe {
-                next = match ask(server).await {
-                    Ok(m) => self.tracker.answer(server.into(), m, hop),
-                    Err(_) => Next::Nothing,
-                };
-            }
+            let next = match next {
+                Next::Reprobe => {
+                    let again = self.ask(server, net).await.ok()?;
+                    self.answer(server, again, net).await
+                }
+                next => next,
+            };
             return if let Next::Emit(ev) = next { Some(ev) } else { None };
         }
         None
+    }
+
+    /// One request to `server`, when it has a place in the hour.
+    async fn ask(&mut self, server: SocketAddrV4, net: &impl PathNet) -> Result<SocketAddrV4, &'static str> {
+        let now = net.now();
+        let asked = self.asked.entry(server).or_default();
+        while asked.front().is_some_and(|t| now.saturating_sub(*t) >= limits::HOUR) {
+            asked.pop_front();
+        }
+        if asked.len() >= limits::PER_HOUR {
+            return Err("asked_enough");
+        }
+        asked.push_back(now);
+        net.ask(server).await
+    }
+
+    /// Gives one answer to the tracker, with the ISP hop of this path.
+    async fn answer(&mut self, server: SocketAddrV4, mapped: SocketAddrV4, net: &impl PathNet) -> Next {
+        let hop = self.hop_of(*mapped.ip(), net).await;
+        self.tracker.answer(server.into(), mapped, hop)
+    }
+
+    /// The ISP hop behind the address `mapped`. It is searched once for each address: a reconnect to
+    /// another provider or a failover gives another address, and the hop of the old one says nothing
+    /// about it. A search that found nothing is done again after [`limits::HOP_AGAIN`].
+    async fn hop_of(&mut self, mapped: Ipv4Addr, net: &impl PathNet) -> Option<Ipv4Addr> {
+        let key = addr_hash(&self.salt, mapped);
+        let at = net.now();
+        if let Some(f) = self.hops.get(&key).filter(|f| f.hop.is_some() || at.saturating_sub(f.at) < limits::HOP_AGAIN) {
+            return f.hop;
+        }
+        let hop = net.find_hop().await;
+        if self.hops.len() >= limits::HOPS {
+            self.hops.clear();
+        }
+        self.hops.insert(key, FoundHop { hop, at });
+        hop
     }
 }
 

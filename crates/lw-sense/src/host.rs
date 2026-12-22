@@ -129,10 +129,6 @@ impl Latch {
     }
 }
 
-/// Text of the note that reports a cleared advisor condition. The notifier sender in
-/// `run/observer.rs` recognises the prefix.
-pub const ADVISOR_CLEARED_PREFIX: &str = "advisor: ";
-
 /// Stateful host observer: computes CPU deltas and emits edge-triggered host alerts.
 #[derive(Debug, Default)]
 pub struct HostMonitor {
@@ -270,9 +266,7 @@ impl HostMonitor {
                         format!("{iface}: Wi-Fi power_save is ON (spoils: latency numbers; can double RTT and add jitter)"),
                         Some(iface.as_str()),
                     )),
-                    Some(Edge::Cleared) => events.push(EventKind::Note {
-                        text: format!("{ADVISOR_CLEARED_PREFIX}wifi_power_save cleared on {iface}: power_save is off again"),
-                    }),
+                    Some(Edge::Cleared) => events.push(Cleared::WifiPowerSave { iface }.note()),
                     None => {}
                 }
             }
@@ -285,9 +279,7 @@ impl HostMonitor {
                     "clock lost NTP synchronization (spoils: cross-device compare and router-log matching)",
                     None,
                 )),
-                Some(Edge::Cleared) => {
-                    events.push(EventKind::Note { text: format!("{ADVISOR_CLEARED_PREFIX}clock_unsynced cleared: NTP synchronized again") })
-                }
+                Some(Edge::Cleared) => events.push(Cleared::ClockUnsynced.note()),
                 None => {}
             }
         }
@@ -300,6 +292,8 @@ impl HostMonitor {
 #[cfg(test)]
 mod tests;
 
+mod cleared;
+pub use cleared::Cleared;
 mod clock;
 pub use clock::{ChronyTracking, chrony_tracking};
 #[cfg(test)]

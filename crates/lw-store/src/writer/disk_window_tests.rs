@@ -117,3 +117,50 @@ fn held_events_are_bounded() {
     assert_eq!(seqs.len(), HELD_MAX);
     assert_eq!(w.io_lost, w.next_seq - HELD_MAX as u64, "each event is held or counted");
 }
+
+/// The bound is full when the events file works again: the held events go to the file first, so
+/// the end of the window is not dropped (review 0598 r2 n1).
+#[test]
+fn the_end_of_a_window_is_written_when_the_bound_is_full() {
+    let d = tempfile::tempdir().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let mut w = writer(d.path(), &rt);
+    let events_only = w.cfg.min_free_bytes - 1;
+    let file = w.dir.join(crate::stream_file_name(Stream::Events, w.hooks.clock.now().date_naive()));
+    fs::create_dir(&file).unwrap(); // the open fails
+    set_mode(&mut w, events_only);
+    while w.held.len() < HELD_MAX {
+        let free = if w.mode == DiskMode::Stopped { events_only } else { 0 };
+        set_mode(&mut w, free);
+    }
+    assert_eq!((w.mode, w.io_lost), (DiskMode::Stopped, 0), "a window is open and nothing is lost yet");
+
+    fs::remove_dir(&file).unwrap(); // the events file works again
+    w.retry.clear();
+    set_mode(&mut w, u64::MAX);
+    let shown = shown(&w);
+    assert_eq!((shown.len(), shown.last().map(String::as_str), w.io_lost), (HELD_MAX + 1, Some("disk normal"), 0), "{shown:?}");
+}
+
+/// The run stops while a gzip holds the events file of today. The service manager ends the process
+/// soon, so the stop does not wait for the file: `summary.json` is there, with the count of the
+/// records that could not go to that file (review 0598 r2 n2).
+#[test]
+fn a_stop_does_not_wait_for_a_file_under_gzip() {
+    let d = tempfile::tempdir().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    let mut w = writer(d.path(), &rt);
+    let secs = std::time::Duration::from_secs;
+    (w.hooks.open_wait, w.hooks.close_wait) = (secs(20), secs(0));
+    let dir = w.dir.clone();
+    let file = dir.join(crate::stream_file_name(Stream::Events, w.hooks.clock.now().date_naive()));
+    fs::write(&file, "").unwrap();
+    let gzip = crate::claim::claim(&file).unwrap().expect("nobody holds the file");
+    let last = crate::queued::Queued::now(Record::Event(EventKind::Stop { reason: "signal".into() }), w.hooks.clock.as_ref());
+    let close = crate::finish(w, vec![last], Some(serde_json::json!({})));
+    let closed = rt.block_on(async { tokio::time::timeout(secs(5), close).await });
+    rt.shutdown_background();
+    assert!(closed.is_ok_and(|res| res.is_ok()), "the stop waited for the gzip");
+    assert_eq!(read::summary(&dir), Some(serde_json::json!({"dropped_records": 1})));
+    drop(gzip);
+}
