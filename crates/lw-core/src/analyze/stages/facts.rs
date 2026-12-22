@@ -180,11 +180,12 @@ fn on_busy_air(a: &RadioAcc, ep: &ClosedEp) -> bool {
     attribution::is_busy_air(a.busy_around(ep.start, ep.end), a.air_full(ep.start, ep.end))
 }
 
-/// Each other path that took part in `ep` failed on a busy channel too (`IncidentFacts`).
+/// Each other path that took part in `ep` failed on a busy channel too, and the router answered none of
+/// them (`IncidentFacts`).
 fn others_on_busy_air(ep: &ClosedEp, path: &PathContext, radios: &Parts<RadioAcc>) -> bool {
     let busy =
         |o: &attribution::OtherFailure| o.role == IfaceRole::Wifi && radios.get(o.iface.as_str()).is_some_and(|a| on_busy_air(a, ep));
-    !path.healthy && !path.others.is_empty() && path.others.iter().all(busy)
+    !path.witness && !path.others.is_empty() && path.others.iter().all(busy)
 }
 
 #[cfg(test)]
@@ -197,7 +198,7 @@ mod tests {
     }
 
     fn no_path() -> PathContext {
-        PathContext { cause: Verdict::SinglePath, others: vec![], comparable: 0, healthy: false, alone: true }
+        PathContext { cause: Verdict::SinglePath, others: vec![], comparable: 0, witness: false, alone: true }
     }
 
     /// Facts of an 8 s Wi-Fi outage at t0+100 with the given events and host.
@@ -380,7 +381,7 @@ mod tests {
         let ifs = BTreeMap::new();
         let (host, re) = (HostAcc::default(), RouterEvents::default());
         let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], radios: &ifs, tick_s: 1.0 };
-        let path = PathContext { cause: Verdict::WifiProblem, others: vec![], comparable: 1, healthy: true, alone: false };
+        let path = PathContext { cause: Verdict::WifiProblem, others: vec![], comparable: 1, witness: true, alone: false };
         let out = attribute(vec![ep], vec![path], &inp);
         let (e, flags) = &out[0];
         assert_eq!((e.cause, e.state, e.ticks), (Verdict::WifiProblem, PathState::LanDown, 8));

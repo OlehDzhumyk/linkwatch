@@ -388,6 +388,30 @@ fn a_second_wifi_path_on_busy_air_is_no_second_witness() {
     }
 }
 
+/// The router answered one of two Wi-Fi paths on busy air: that path is a witness, so nothing is hidden,
+/// also when the answers are too few for a proof (ADR 0010).
+#[test]
+fn a_wifi_path_that_the_router_answered_is_a_witness_on_busy_air_too() {
+    // 54 of 60 ticks with a router answer: 90 %, under the limit of the proof.
+    let most: fn(i64) -> PathState = |s| if s % 10 == 9 { PathState::LanDown } else { PathState::WanDown };
+    let rows: [(&str, fn(i64) -> PathState, fn(i64) -> PathState, Attribution); 4] = [
+        ("4b: the router answered both in 90 % of the ticks", most, most, Attribution::Network),
+        ("4b: it answered the other path", lan_down, wan_down, Attribution::Network),
+        ("4b: it answered the other path in 90 %", lan_down, most, Attribution::Network),
+        ("4: it answered nobody", lan_down, lan_down, Attribution::Inconclusive),
+    ];
+    for (name, state, other_state, want) in rows {
+        let r = Scene { state, other_state, outages: vec![(45 * 60, 60)], other: Other::WifiFails(30.0), ..reject() }.report();
+        let f = &wlo1(&r)[0].finding;
+        let confidence = if want == Attribution::Network { Confidence::High } else { Confidence::Low };
+        assert_eq!(
+            (f.attribution, f.confidence, f.blinded.len()),
+            (want, confidence, if want == Attribution::Network { 0 } else { 2 }),
+            "{name}: {f:#?}"
+        );
+    }
+}
+
 /// A timeout is no witness only on busy air. A weak signal without a busy channel has the result that it
 /// had before the busy rules, also in a session without a survey.
 #[test]

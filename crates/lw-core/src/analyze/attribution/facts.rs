@@ -125,7 +125,7 @@ pub struct IncidentFacts {
     /// The same with every reading, also those in the time of our own load.
     pub air_full: bool,
     /// The channel was too busy, and each other path that took part is a Wi-Fi path that failed on
-    /// a channel that was too busy as well: no independent path.
+    /// a channel that was too busy as well, and the router answered none of them: no independent path.
     pub others_on_busy_air: bool,
     /// The session clock was not synchronized: router log lines cannot be matched in time.
     pub clock_unsynced: bool,
