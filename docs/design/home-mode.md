@@ -189,7 +189,7 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
 **Record** `<data_dir>/web-home.toml` (0600, atomic, service only): `version = 1`, `enabled`,
 `gateway_mac`, `ssids` (at most 4), `confirmed` (date), `everyone_for` (below), `declined` (SHA-256 of SSID and MAC, at most 16).
 One home for one host. A bad file means "off", one warning, a `check` WARN. Bad is also: `enabled = true` without
-`gateway_mac` or `confirmed`, `everyone_for` with `enabled = false`, an unknown key or version. No error text shows a value.
+`gateway_mac` or `confirmed`, a `gateway_mac` that names no router (`mac_octets`), `everyone_for` with `enabled = false`, an unknown key or version. No error text shows a value.
 
 **Rule for one path.** Pure function in `lw-core`, `home_network.rs`. `same_target` stays as it is: it
 accepts gateway IP and subnet when a MAC is unknown, and that is too weak here.
@@ -213,7 +213,8 @@ as home until the next scan, or always with `scan_s = 0`. It gains nothing but t
 changes", for a key that already exists. "Everyone" does not use this rule (E3). To set up is stricter: "not known" is refused.
 
 `unknown` gives no home rights and no badge. A router restart gives it for a short time. A MAC from a permanent
-neighbour entry (`ip neigh ... nud permanent`) is not known: it is the same on each network.
+neighbour entry (`ip neigh ... nud permanent`) is not known: it is the same on each network. A MAC that names no router is
+not known too: the constant `02:00:00:00:00:00` of macOS, all zero, a group address, an empty text (`mac_octets`, task 0648).
 
 Limit: the MAC is the one in the neighbour table of the kernel. When the cable goes to another network and the carrier
 stays (a host behind a switch), or the Wi-Fi roams to another access point, the kernel can keep a dynamic entry for about 1 minute. For this time the path can still be `home`.
