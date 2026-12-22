@@ -40,7 +40,7 @@ class CheckScenarios(unittest.TestCase):
             return rc, out.getvalue()
 
     def test_rows_only_from_the_section(self):
-        self.assertEqual(cs.rows(DOC, "## 7. Scenarios", "A"), [("A", 1), ("A", 2)])
+        self.assertEqual([i for i, _ in cs.rows(DOC, "## 7. Scenarios", "A")], [("A", 1), ("A", 2)])
 
     def test_all_rows_have_tests(self):
         rc, out = self.run_check("fn a01_one() {}\nfn a02_two() {}\nfn a02_two_e2e() {}\n")
@@ -62,24 +62,50 @@ class CheckScenarios(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("0 with a test (report only)", out)
 
-    def test_status_filter_needs_tests_only_for_matching_rows(self):
-        doc = "| A1 | one | x | tested (m) |\n| A2 | two | x | handled (no test) |\n| A3 | three | x | handled; part tested |\n"
+    def run_skip_partial(self, doc, tests_rs):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "X.md").write_text(doc)
-            (root / "t.rs").write_text("fn a01_x() {}\nfn a03_y() {}\n")
-            self.assertEqual(cs.rows(doc, "", "A", "tested"), [("A", 1), ("A", 3)])
-            cs.TABLES = [("X.md", "", "A", ["*.rs"], "a", True, "tested")]
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
+            (root / "t.rs").write_text(tests_rs)
+            cs.TABLES = [("X.md", "", "A", ["*.rs"], "a", True, "partial")]
+            with contextlib.redirect_stdout(io.StringIO()) as out:
                 rc = cs.check(root)
-            self.assertEqual(rc, 0, out.getvalue())
-            self.assertIn("3 rows, 2 with a test; 2 rows need one", out.getvalue())
-            (root / "t.rs").write_text("fn a01_x() {}\n")
-            with contextlib.redirect_stdout(io.StringIO()) as out2:
-                rc = cs.check(root)
-            self.assertEqual(rc, 1)
-            self.assertIn("A3", out2.getvalue())
+            return rc, out.getvalue()
+
+    def test_only_a_partial_row_needs_no_test(self):
+        no_test = "rows without a test fn aNN_: A2"
+        unknown = "rows with an unknown status (use tested, handled, partial, missing): A2"
+        # (rest of row A2 after its id, has a test, text that the output must have; None = exit 0)
+        table = [
+            ("two | partial |", False, None),
+            ("two | partial (no estimate) |", False, None),
+            ("two | partial (part tested) |", True, None),
+            ("two | tested (m) |", True, None),
+            ("two | handled |", False, no_test),
+            ("two | handled (no test) |", False, no_test),
+            ("two | missing |", False, no_test),
+            ("two | tested (m), partial (log) |", False, no_test),
+            ("two | tested \\| partial |", False, no_test),
+            ("a partial outage | handled |", False, no_test),
+            ("partial | handled |", False, no_test),
+            ("two | done |", True, unknown + " (done)"),
+            ("two | partially |", True, unknown + " (partially)"),
+            ("two | |", True, unknown + " (empty)"),
+            ("partial ||", True, unknown + " (empty)"),
+        ]
+        for rest, has_test, expected in table:
+            with self.subTest(row=rest, has_test=has_test):
+                doc = f"| A1 | one | tested (m) |\n| A2 | {rest}\n"
+                rc, out = self.run_skip_partial(doc, "fn a01_x() {}\n" + ("fn a02_y() {}\n" if has_test else ""))
+                self.assertEqual(rc, 0 if expected is None else 1, out)
+                self.assertIn(expected or "2 rows, ", out)
+
+    def test_each_missing_row_is_named(self):
+        doc = "| A1 | one | handled |\n| A2 | two | partial |\n| A3 | three | tested |\n"
+        rc, out = self.run_skip_partial(doc, "")
+        self.assertEqual(rc, 1)
+        self.assertIn("3 rows, 0 with a test; 2 rows need one", out)
+        self.assertIn("rows without a test fn aNN_: A1, A3\n", out)
 
     def test_letter_placeholder_in_prefix(self):
         with tempfile.TemporaryDirectory() as d:
