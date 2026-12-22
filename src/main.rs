@@ -222,10 +222,31 @@ enum WebCmd {
         #[arg(long)]
         all: bool,
     },
+    /// Show the home network and if this computer is at home (run with sudo). `on` and `off` change it.
+    Home {
+        #[command(subcommand)]
+        cmd: Option<HomeCmd>,
+    },
     /// List every device that is signed in (run with sudo).
     Devices,
     /// List the guests with view-only access (run with sudo).
     Guests,
+}
+
+#[derive(Subcommand)]
+enum HomeCmd {
+    /// Make the network of now your home, or confirm a new router. Shows the network and asks for `yes`.
+    On {
+        /// Do not ask.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Turn home mode off. It does not ask.
+    Off {
+        /// Accepted for scripts; there is no question.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 /// Under journald: a `<N>` level prefix, no colour codes, no time (the journal stamps lines).
@@ -322,23 +343,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
             cli::reports::support_report(&cfg, sessions, &opts, format, router_log, reclassify)
         }
         Cmd::Calibrate { seconds } => cli::calibrate::run(&cfg, seconds).await,
-        Cmd::Web { cmd: WebCmd::Token { new, yes, qr, quiet } } => {
-            cli::web_token::main(&cfg, &cli::web_token::Opts { new, yes, qr, quiet })
-        }
-        Cmd::Web { cmd: WebCmd::Open } => cli::web_open::main(&cfg),
-        Cmd::Web { cmd: WebCmd::Approve { code, view, name } } => {
-            let kind = if view { cli::web_approve::Kind::View(name.as_deref()) } else { cli::web_approve::Kind::Full };
-            cli::web_approve::main(&cfg, code.as_deref(), &kind)
-        }
-        Cmd::Web { cmd: WebCmd::Revoke { name, all } } => {
-            let which = match name.as_deref() {
-                Some(n) if !all => cli::web_guests::Revoke::Name(n),
-                _ => cli::web_guests::Revoke::All,
-            };
-            cli::web_guests::revoke_main(&cfg, &which)
-        }
-        Cmd::Web { cmd: WebCmd::Devices } => cli::web_guests::list_main(&cfg, cli::web_guests::Show::All),
-        Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg, cli::web_guests::Show::Guests),
+        Cmd::Web { cmd } => web(&cfg, cmd),
         Cmd::Level { level, hours, off } => cli::level::main(&cfg, config, &cli::level::Opts { level, hours, off }),
         Cmd::Evidence { session, key, format } => cli::evidence::main(&cfg, session, key, format),
         Cmd::Mark { note, ago } => {
@@ -346,5 +351,30 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
             cli::mark::main(&cfg.data_dir, cli::mark::Opts { note, ago_s: ago })
         }
         Cmd::Sessions => cli::reports::sessions(&cfg),
+    }
+}
+
+/// The `web` commands.
+fn web(cfg: &lw_config::Config, cmd: WebCmd) -> anyhow::Result<bool> {
+    use cli::{web_approve, web_guests, web_home, web_open, web_token};
+    match cmd {
+        WebCmd::Token { new, yes, qr, quiet } => web_token::main(cfg, &web_token::Opts { new, yes, qr, quiet }),
+        WebCmd::Open => web_open::main(cfg),
+        WebCmd::Approve { code, view, name } => {
+            let kind = if view { web_approve::Kind::View(name.as_deref()) } else { web_approve::Kind::Full };
+            web_approve::main(cfg, code.as_deref(), &kind)
+        }
+        WebCmd::Revoke { name, all } => {
+            let which = match name.as_deref() {
+                Some(n) if !all => web_guests::Revoke::Name(n),
+                _ => web_guests::Revoke::All,
+            };
+            web_guests::revoke_main(cfg, &which)
+        }
+        WebCmd::Home { cmd: None } => web_home::main(cfg, &web_home::Action::Show),
+        WebCmd::Home { cmd: Some(HomeCmd::On { yes }) } => web_home::main(cfg, &web_home::Action::On { yes }),
+        WebCmd::Home { cmd: Some(HomeCmd::Off { .. }) } => web_home::main(cfg, &web_home::Action::Off),
+        WebCmd::Devices => web_guests::list_main(cfg, web_guests::Show::All),
+        WebCmd::Guests => web_guests::list_main(cfg, web_guests::Show::Guests),
     }
 }

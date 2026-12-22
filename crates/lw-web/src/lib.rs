@@ -8,7 +8,7 @@
 
 // The root of the crate `lw-web` (ADR 0007): a surface. The crates below it keep the paths
 // they had in the root crate.
-use lw_core::{analyze, compare, verdict};
+use lw_core::{analyze, compare, home_network, verdict};
 use lw_live::{self as live, agg};
 use lw_run::control;
 use lw_support_report as support_report;
@@ -19,6 +19,7 @@ mod api;
 mod caller;
 mod guests;
 mod home;
+mod home_state;
 mod host_block;
 mod host_link;
 mod keys;
@@ -434,6 +435,8 @@ mod guest_iface_key_tests; // task 0527
 mod guest_tests;
 #[cfg(test)]
 mod guest_trace_tests; // task 0483 f1
+#[cfg(test)]
+mod home_tests; // task 0571
 #[cfg(test)]
 mod host_tests; // task 0567
 #[cfg(test)]

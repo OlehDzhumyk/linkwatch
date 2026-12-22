@@ -114,7 +114,8 @@ pub(crate) struct Revoked {
 }
 
 /// `POST /api/credentials/revoke` `{"name": "..."}`, `{"all": true}` or `{"old_sign_ins": true}`: the
-/// next request of the browser gets the sign-in page; its open live stream ends within 1 s.
+/// next request of the browser gets the sign-in page; its open live stream ends within 1 s. `all` also
+/// ends the choice "full access for everyone" of home mode (home-mode.md §6).
 /// `Guests::revoke` decides what the caller may end (home-mode.md §3).
 pub(super) async fn credentials_revoke(
     State(st): State<AppState>,
@@ -136,6 +137,9 @@ pub(super) async fn credentials_revoke(
         }
     };
     let revoked = st.guests.revoke(&owner, &which, &caller, &clock(&st)).map_err(|e| guest_error(&e))?;
+    if matches!(which, Which::All) {
+        st.home.end_everyone().map_err(super::home::home_error)?;
+    }
     tracing::info!("web: access revoked: {what} ({revoked})");
     Ok(json_body(&Revoked { revoked }))
 }

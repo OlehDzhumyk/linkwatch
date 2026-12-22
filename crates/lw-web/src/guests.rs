@@ -102,6 +102,12 @@ impl GuestEntry {
         (self.last_used.as_deref().unwrap_or(made), self.last_used.is_some(), &self.created)
     }
 
+    /// A life that starts now ends on a later day: the key was not renewed today. A clock that went back
+    /// makes no life shorter.
+    fn renews(&self, clock: &Clock) -> bool {
+        self.expires.get(..10) < clock.life_end().get(..10)
+    }
+
     /// The end date is over. Never while the clock is not synced.
     fn ended(&self, clock: &Clock) -> bool {
         clock.synced && !self.undated() && self.expires <= clock.text()

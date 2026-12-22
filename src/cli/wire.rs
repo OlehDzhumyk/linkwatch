@@ -5,6 +5,7 @@ use lw_config::credentials::{self, FileToken};
 use lw_config::guests::{self, Guest, GuestsFile, GuestsRead, Kind};
 use lw_config::home::{self, HomeRead};
 use lw_config::{Config, TokenSource, ViewAccess};
+use lw_model::HomeRecord;
 use lw_run::{Frontend, StartFrontend};
 use lw_store::session_id::journal_error;
 use lw_web as web;
@@ -37,7 +38,7 @@ pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartChec
         token_file,
         start_check,
         guests: Some(guests_store(&cfg.data_dir)),
-        home: Some(home_store(&cfg.data_dir)),
+        home: Some(home_store(&cfg.data_dir, cfg.intervals.scan_s)),
     };
     Box::new(move |f: Frontend| {
         tokio::spawn(async move {
@@ -140,8 +141,16 @@ fn check_guests(l: &web::GuestList) -> Result<(), String> {
 }
 
 /// The record of the home network (`<data_dir>/web-home.toml`), read again when it changes.
-fn home_store(data_dir: &Path) -> web::HomeStore {
-    web::HomeStore { path: home::path(data_dir), recheck: Duration::from_secs(web::limits::TOKEN_FILE_RECHECK_S), read: read_home }
+/// `scan_s`: `[intervals] scan_s`.
+fn home_store(data_dir: &Path, scan_s: u64) -> web::HomeStore {
+    web::HomeStore {
+        path: home::path(data_dir),
+        recheck: Duration::from_secs(web::limits::TOKEN_FILE_RECHECK_S),
+        read: read_home,
+        write: write_home,
+        boot_ns: lw_run::boot_ns,
+        scan_s,
+    }
 }
 
 /// The config reader of the home file, in the form of the web layer. A file this user may not read
@@ -152,6 +161,11 @@ fn read_home(path: &Path) -> web::HomeRead {
         HomeRead::Good(r) => web::HomeRead::Good(r),
         HomeRead::Bad(why) | HomeRead::NoAccess(why) => web::HomeRead::Bad(journal_error(path, &why)),
     }
+}
+
+/// The error goes to the answer of the service and to the terminal: no data dir there either.
+fn write_home(path: &Path, r: &HomeRecord) -> Result<(), String> {
+    home::write(path, r).map_err(|why| journal_error(path, &why))
 }
 
 #[cfg(test)]

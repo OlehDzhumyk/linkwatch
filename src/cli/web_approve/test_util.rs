@@ -90,3 +90,23 @@ pub(crate) fn service(reply: String) -> (SocketAddr, std::thread::JoinHandle<Str
     });
     (addr, h)
 }
+
+/// The linkwatch service for a command that asks more than once: one connection for each reply, as in
+/// [`service`]. The thread gives the requests with the token.
+pub(crate) fn service_for(replies: Vec<String>) -> (SocketAddr, std::thread::JoinHandle<Vec<String>>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    let h = std::thread::spawn(move || {
+        let one = |reply: String| {
+            let (mut s, _) = l.accept().unwrap();
+            let question = read_request(&mut s);
+            assert!(!question.contains(TOKEN), "the question holds the token: {question}");
+            s.write_all(linkwatch_style().as_bytes()).unwrap();
+            let request = read_request(&mut s);
+            let _ = s.write_all(reply.as_bytes());
+            request
+        };
+        replies.into_iter().map(one).collect()
+    });
+    (addr, h)
+}

@@ -245,10 +245,13 @@ fn no_service(addr: SocketAddr) -> String {
 fn no_answer(addr: SocketAddr) -> String {
     let limit = web_access::ANSWER_TIMEOUT.as_secs();
     format!(
-        "error: no full answer from the service on {addr} in {limit} s. A change can be done already: look at the list before you try \
-         again: sudo linkwatch web devices"
+        "error: no full answer from the service on {addr} in {limit} s. A change can be done already: look before you try again: \
+         sudo linkwatch web devices, or sudo linkwatch web home"
     )
 }
+
+/// A 404 for the route of a command.
+pub(super) const OLDER_SERVICE: &str = "error: the running service is older than this command: sudo systemctl restart linkwatch";
 
 fn port_busy(addr: SocketAddr) -> String {
     format!("Another program answers on {addr}: {PORT_BUSY}, then restart the service.")

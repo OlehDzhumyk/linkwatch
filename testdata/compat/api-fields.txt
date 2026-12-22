@@ -1592,3 +1592,57 @@ WaitingDevice.id
 WaitingDevice.ip
 WaitingDevice.label
 WaitingDevice.path
+HomeResponse
+HomeResponse.details
+HomeResponse.state
+HomeResponse.via
+HomeDetails
+HomeDetails.bad_file
+HomeDetails.networks
+HomeDetails.offer
+HomeDetails.saved
+SavedHome
+SavedHome.confirmed
+SavedHome.router_mac
+SavedHome.ssids
+HomeNetwork
+HomeNetwork.blocker
+HomeNetwork.iface
+HomeNetwork.next_scan_s
+HomeNetwork.reason
+HomeNetwork.role
+HomeNetwork.router_ip
+HomeNetwork.router_mac
+HomeNetwork.ssid
+HomeNetwork.state
+HomeOffer
+HomeOffer.change
+HomeOffer.declined
+HomeOffer.router_mac
+HomeOffer.seen
+HomeOffer.ssids
+HomeState
+HomeState = "away"
+HomeState = "home"
+HomeState = "off"
+HomeState = "router_changed"
+HomeState = "unknown"
+HomeVia
+HomeVia = "full"
+HomeVia = "host"
+HomeVia = "view"
+HomeChange
+HomeChange = "first"
+HomeChange = "new_router"
+HomeChange = "other_network"
+HomeChange = "same"
+HomeBlocker
+HomeBlocker = "name_unknown"
+HomeBlocker = "no_password"
+HomeBlocker = "not_connected"
+HomeBlocker = "old_facts"
+HomeBlocker = "other_kind"
+HomeBlocker = "other_router"
+HomeBlocker = "permanent_router"
+HomeBlocker = "router_unknown"
+HomeBlocker = "security_unknown"

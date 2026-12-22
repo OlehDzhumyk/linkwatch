@@ -110,7 +110,8 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_commands_reach_the_running_service() {
-    use crate::cli::{web_approve, web_guests, web_open};
+    use crate::cli::web_token::Io;
+    use crate::cli::{web_approve, web_guests, web_home, web_open};
     let data = DataDir::new("own-service");
     let mut cfg = loopback_config(&data.0);
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -130,11 +131,17 @@ async fn the_commands_reach_the_running_service() {
 
     type Command = fn(&lw_config::Web, &web_approve::Host, &mut Vec<u8>, &mut Vec<u8>) -> bool;
     let link = format!("  http://127.0.0.1:{port}/open?code=");
-    let rows: [(Command, &str); 4] = [
+    // Home mode over 127.0.0.1 reads the networks of this host: a container has no home, so only the state.
+    fn home(w: &lw_config::Web, a: &web_home::Action, h: &web_approve::Host, o: &mut Vec<u8>, e: &mut Vec<u8>) -> bool {
+        web_home::run(w, a, h, &mut Io { out: o, err: e, input: &mut std::io::empty() })
+    }
+    let rows: [(Command, &str); 6] = [
         (|w, h, o, e| web_open::run(w, h, o, e), &link),
         (|w, h, o, e| web_approve::run(w, None, h, o, e), "No browser waits for approval"),
         (|w, h, o, e| web_guests::list(w, web_guests::Show::All, h, o, e), "No device has its own sign-in yet"),
         (|w, h, o, e| web_guests::revoke(w, &web_guests::Revoke::All, h, o, e), "Revoked every device"),
+        (|w, h, o, e| home(w, &web_home::Action::Show, h, o, e), "Home mode is off."),
+        (|w, h, o, e| home(w, &web_home::Action::Off, h, o, e), "Home mode is off."),
     ];
     for (command, want) in rows {
         let (web, host) = (cfg.web.clone(), web_approve::Host::real(&data.0));
@@ -160,7 +167,7 @@ fn a_bad_guests_file_is_named_without_the_data_dir() {
 #[test]
 fn a_home_file_goes_through_the_web_layer_and_a_bad_one_is_named_without_the_data_dir() {
     let data = DataDir::new("bad-home");
-    let store = home_store(&data.0);
+    let store = home_store(&data.0, 1800);
     let text = include_str!("../../../testdata/compat/web-home-v1.toml");
     let write = |text: &str| {
         std::fs::write(&store.path, text).unwrap();
@@ -170,6 +177,14 @@ fn a_home_file_goes_through_the_web_layer_and_a_bad_one_is_named_without_the_dat
     write(text);
     let lw_web::HomeRead::Good(record) = (store.read)(&store.path) else { panic!("the file is bad") };
     assert!(record == lw_config::home::parse(text).unwrap());
+    std::fs::remove_file(&store.path).unwrap();
+    (store.write)(&store.path, &record).unwrap();
+    assert_eq!(std::fs::read_to_string(&store.path).unwrap(), text);
+    // The clock of the facts (`HomeFacts::read_boot_ns`), and the period of the scans.
+    assert!((store.boot_ns)().abs_diff(lw_run::boot_ns()) < 5_000_000_000 && (store.boot_ns)() > 0);
+    assert_eq!(store.scan_s, 1800);
+    let why = (store.write)(&data.0.join("none").join("web-home.toml"), &record).unwrap_err();
+    assert!(!why.contains("linkwatch-bad-home"), "{why}");
     write("ssids = \"TestNet\"");
     let lw_web::HomeRead::Bad(why) = (store.read)(&store.path) else { panic!("the file is not bad") };
     assert!(why.starts_with("web-home.toml") && !why.contains("linkwatch-bad-home") && !why.contains("TestNet"), "{why}");

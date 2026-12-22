@@ -11,7 +11,7 @@ use crate::guests::KeyKind;
 use crate::pairing::{Approve, Entry, Pairing, Typed};
 use crate::pairing_routes::{Choice, Refused};
 use crate::token::Access;
-use crate::{AppState, Role};
+use crate::{AppState, Peer, Role};
 use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -204,10 +204,11 @@ struct Approved {
 
 /// `POST /api/pair/approve` `{"code": "...", "kind": "full" | "view", "name"?: "...", "id"?: "..."}`.
 /// An approval that cannot add its key gets 409; one with an old cookie, or for full access without
-/// a host request, 403.
+/// a host request, or from a device that is not at home while home mode is on, 403.
 pub(super) async fn pair_approve(
     State(st): State<AppState>,
     Extension(caller): Extension<Caller>,
+    Extension(peer): Extension<Peer>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> ApiResult {
@@ -220,13 +221,18 @@ pub(super) async fn pair_approve(
     };
     let made_by = if caller.by == Some(By::Bearer) { "command" } else { "access" };
     let choice = Choice { kind: key_kind, name: req.name.as_deref(), made_by, id: req.id.as_deref() };
-    match crate::pairing_routes::approve(&st, &caller, &code, &choice) {
+    match crate::pairing_routes::approve(&st, &caller, peer, &code, &choice) {
         Ok(seen) => {
             let code = caller.host_command().then(|| seen.code.shown());
             Ok(json_body(&Approved { code, ip: seen.ip.to_string(), user_agent: seen.ua, kind, name: seen.name }))
         }
         Err(Refused::NotHost) => {
             let why = "only the measuring computer gives full access: sudo linkwatch web approve <code>";
+            Err(ApiError(StatusCode::FORBIDDEN, why.into()))
+        }
+        Err(Refused::NotHome) => {
+            let why = "this device is not in the home network now, so only the measuring computer lets a device in: \
+                       sudo linkwatch web approve <code> --view";
             Err(ApiError(StatusCode::FORBIDDEN, why.into()))
         }
         Err(Refused::OldCookie) => Err(ApiError(

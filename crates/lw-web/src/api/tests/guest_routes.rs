@@ -10,13 +10,13 @@
 use crate::caller::Caller;
 use crate::live::{IfaceLive, Live, MinuteBucket};
 use crate::model::{
-    EventKind, HostAlertKind, HostSample, IfaceRole, Link6, LinkState, Mark, MarkSource, MultiResult, NetworkFingerprint, PathState,
-    PathTarget, PathTrace, ProbeResult, Record, Sample, ScanBss, ScanReport, SessionMeta, SpeedResult, TraceStop, TraceTrigger,
-    WifiStation,
+    EventKind, HomePath, HostAlertKind, HostSample, IfaceRole, Link6, LinkState, Mark, MarkSource, MultiResult, NetworkFingerprint,
+    PathState, PathTarget, PathTrace, ProbeResult, Record, Sample, ScanBss, ScanReport, SessionMeta, SpeedResult, TraceStop, TraceTrigger,
+    WifiPassword, WifiStation,
 };
 use crate::start_check::{CheckLevel, CheckRun, LineLevel, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase};
 use crate::store::synth::{self, SynthSession};
-use crate::{AppState, Role, WebRouterOpts};
+use crate::{AppState, Peer, Role, WebRouterOpts};
 use axum::Extension;
 use chrono::{DateTime, TimeZone, Utc};
 use futures::StreamExt;
@@ -105,6 +105,7 @@ const ROUTES: &[(&str, Call)] = &[
     ("/api/pair/reject", Call::Refused),
     ("/api/credentials", Call::Refused),
     ("/api/credentials/revoke", Call::Refused),
+    ("/api/home", Call::Get("/api/home", 200, &[GATEWAY, MAC, SSID, WLX])),
     ("/api/host/link", Call::Refused),
     ("/api/start-check", Call::Refused),
     ("/api/level", Call::Get("/api/level", 200, &[])),
@@ -306,6 +307,23 @@ fn envelope(seq: u64, rec: Record) -> crate::model::Envelope {
     crate::model::Envelope { v: 1, run: "r".into(), seq, ts: t(seq as i64), mono_ns: 0, rec }
 }
 
+/// The network of the path for home mode (task 0571).
+fn home_path() -> HomePath {
+    HomePath {
+        iface: WLX.into(),
+        role: IfaceRole::Wifi,
+        ip: Some(IPV4.parse().unwrap()),
+        prefix: Some(24),
+        gateway_ip: Some(GATEWAY.parse().unwrap()),
+        route_gateway_ip: Some(GATEWAY.parse().unwrap()),
+        gateway_mac: Some(MAC.into()),
+        gateway_permanent: false,
+        ssid: Some(SSID.into()),
+        bssid: Some(BSSID.into()),
+        password: WifiPassword::NotKnown,
+    }
+}
+
 /// A live state of the running session `cur` with every record of [`records`].
 fn live() -> Live {
     let live = Live::new();
@@ -317,6 +335,7 @@ fn live() -> Live {
         s.ifaces.insert(WLX.into(), path);
         s.last_scan.insert(WLX.into(), scan());
         s.isp_hop = Some(TARGET.parse().unwrap());
+        s.home.set_pass(Some(crate::test_keys::BOOT_NS.get()), vec![home_path()], None);
         for (i, rec) in records().into_iter().enumerate() {
             match rec {
                 Record::Host(h) => s.host = Some(h),
@@ -427,7 +446,7 @@ async fn fixture() -> Fixture {
     .unwrap();
     let (check_tx, feed) = start_check();
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
-    let opts = WebRouterOpts { start_check: Some(feed), ..Default::default() };
+    let opts = WebRouterOpts { start_check: Some(feed), home: Some(crate::test_keys::home_store(dir.path())), ..Default::default() };
     let token = Some(crate::test_util::TOK.to_string());
     let state = AppState::new(live(), dir.path().to_path_buf(), Some(site()), token, None, opts, stop_rx);
     Fixture { _dir: dir, _keep: (check_tx, stop_tx), state }
@@ -436,7 +455,9 @@ async fn fixture() -> Fixture {
 // ---------- the calls ----------
 
 fn app(state: &AppState, role: Role) -> axum::Router {
-    crate::api::routes().layer(Extension(role)).layer(Extension(Caller::default())).with_state(state.clone())
+    let ip = TARGET.parse().unwrap();
+    let peer = Peer { ip, local: Some(IPV4.parse().unwrap()) };
+    crate::api::routes().layer(Extension(role)).layer(Extension(Caller::default())).layer(Extension(peer)).with_state(state.clone())
 }
 
 async fn call(state: &AppState, role: Role, target: &str) -> (u16, String) {

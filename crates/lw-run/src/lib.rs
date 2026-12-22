@@ -38,6 +38,8 @@ use lw_core::target_network::first_difference;
 pub use lw_core::target_network::same_target;
 use lw_core::{analyze, classify};
 use lw_live::{self as live, agg};
+/// The clock of [`lw_model::HomeFacts::read_boot_ns`], for the web layer.
+pub use lw_sense::clock::boot_ns;
 use lw_sense::{clock, host, lan, link, probe, wifi};
 pub use next_start::{NextStart, next_start};
 use next_start::{load_site, start_params};

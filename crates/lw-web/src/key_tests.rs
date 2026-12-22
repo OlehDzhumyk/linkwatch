@@ -5,7 +5,8 @@ use super::pairing_route_tests::{new_code, pair, req};
 use super::test_keys::*;
 use super::test_util::{AUTH, JSON, TOK};
 use super::*;
-use crate::guests::{Clock, Guests, hash_hex};
+use crate::caller::Caller;
+use crate::guests::{Clock, Guests, GuestsStore, Which, hash_hex};
 use lw_config::guests;
 
 const PAST: &str = "2020-01-01T00:00:00Z";
@@ -427,24 +428,84 @@ fn file_id(path: &std::path::Path) -> std::time::SystemTime {
     std::fs::metadata(path).unwrap().modified().unwrap()
 }
 
-/// The day of the last use is written once per day, and never from an unsynced clock.
+/// The day of the last use and the new end date at home: one write per day, and never from an unsynced
+/// clock. The rows are the life of one key, made on 2026-12-21.
 #[test]
-fn the_day_of_the_last_use_is_written_once() {
+fn the_day_of_the_last_use_and_the_end_date_are_written_once() {
     let dir = tempfile::tempdir().unwrap();
-    write_list(dir.path(), &list(vec![key("phone", KeyKind::Full, LAPTOP)]));
+    let made = "2027-03-21T10:00:00Z".to_string();
+    write_list(dir.path(), &list(vec![GuestEntry { expires: made.clone(), ..key("phone", KeyKind::Full, LAPTOP) }]));
     let keys = Guests::new(Some(store(dir.path())));
     let hash = hash_hex(LAPTOP);
-    let day = || keys_in(dir.path()).entries[0].last_used.clone();
-    keys.used(TOK, &hash, &clock_at("2026-12-21T10:00:00Z", false));
-    assert_eq!(day(), None);
-    keys.used(TOK, &hash, &clock_at("2026-12-21T10:00:00Z", true));
-    assert_eq!(day().as_deref(), Some("2026-12-21"));
     let path = guests::path(dir.path());
-    let first = file_id(&path);
-    keys.used(TOK, &hash, &clock_at("2026-12-21T23:00:00Z", true));
-    assert_eq!(file_id(&path), first, "a second write on one day");
-    keys.used(TOK, &hash, &clock_at("2026-12-22T00:00:01Z", true));
-    assert_eq!(day().as_deref(), Some("2026-12-22"));
+    // (case, now, synced, at home, writes, renewed, the last day, the end date)
+    let rows = [
+        ("not synced", "2026-12-23T10:00:00Z", false, true, false, false, None, made.as_str()),
+        ("away", "2026-12-23T10:00:00Z", true, false, true, false, Some("2026-12-23"), &made),
+        ("away again", "2026-12-23T11:00:00Z", true, false, false, false, Some("2026-12-23"), &made),
+        ("home on the same day", "2026-12-23T12:00:00Z", true, true, true, true, Some("2026-12-23"), "2027-03-23T12:00:00Z"),
+        ("home again", "2026-12-23T23:59:59Z", true, true, false, false, Some("2026-12-23"), "2027-03-23T12:00:00Z"),
+        ("home on the next day", "2026-12-24T00:00:01Z", true, true, true, true, Some("2026-12-24"), "2027-03-24T00:00:01Z"),
+        ("the clock went back", "2026-12-20T10:00:00Z", true, true, true, false, Some("2026-12-20"), "2027-03-24T00:00:01Z"),
+        ("after the end", "2027-03-24T00:00:02Z", true, true, false, false, Some("2026-12-20"), "2027-03-24T00:00:01Z"),
+    ];
+    for (case, now, synced, home, writes, renewed, day, end) in rows {
+        let before = file_id(&path);
+        assert_eq!(keys.used(TOK, &hash, &clock_at(now, synced), || home), renewed, "{case}: the cookie");
+        assert_eq!(file_id(&path) != before, writes, "{case}: a write");
+        let e = &keys_in(dir.path()).entries[0];
+        assert_eq!((e.last_used.as_deref(), e.expires.as_str()), (day, end), "{case}");
+    }
+}
+
+/// Many first requests at once: one of them renews. A key that is revoked while a request looks at the
+/// network stays revoked.
+#[test]
+fn one_of_many_first_requests_renews_and_a_revoke_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let soon = |name, kind, secret| GuestEntry { expires: "2027-01-01T00:00:00Z".into(), ..key(name, kind, secret) };
+    write_list(dir.path(), &list(vec![soon("phone", KeyKind::Full, LAPTOP), soon("tv", KeyKind::View, VIEW)]));
+    let keys = Guests::new(Some(store(dir.path())));
+    let (hash, now) = (hash_hex(LAPTOP), clock_at("2026-12-24T10:00:00Z", true));
+    let barrier = std::sync::Barrier::new(8);
+    let renewed = std::thread::scope(|s| {
+        let one = || {
+            keys.used(TOK, &hash, &now, || {
+                barrier.wait();
+                true
+            })
+        };
+        let all: Vec<_> = (0..8).map(|_| s.spawn(one)).collect();
+        all.into_iter().map(|t| t.join().unwrap()).filter(|r| *r).count()
+    });
+    assert_eq!(renewed, 1);
+
+    let root = Caller { host: true, ..Caller::default() };
+    let revoke = || keys.revoke(TOK, &Which::Name("tv"), &root, &now).unwrap();
+    assert!(!keys.used(TOK, &hash_hex(VIEW), &now, || revoke() == 1), "the revoked key got a new cookie");
+    let left = keys_in(dir.path()).entries;
+    assert_eq!(left.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["phone"]);
+    assert_eq!(left[0].expires, "2027-03-24T10:00:00Z");
+}
+
+/// A failed write gives no cookie, keeps the file, and is not tried again on that day.
+#[test]
+fn a_renewal_that_is_not_saved_gives_no_cookie() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = GuestEntry { expires: "2027-01-01T00:00:00Z".into(), ..key("phone", KeyKind::Full, LAPTOP) };
+    write_list(dir.path(), &list(vec![entry]));
+    let before = std::fs::read_to_string(guests::path(dir.path())).unwrap();
+    static WRITES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    fn fails(_: &std::path::Path, _: &GuestList) -> Result<(), String> {
+        WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Err("no space left".into())
+    }
+    let keys = Guests::new(Some(GuestsStore { write: fails, ..store(dir.path()) }));
+    for _ in 0..2 {
+        assert!(!keys.used(TOK, &hash_hex(LAPTOP), &clock_at("2026-12-24T10:00:00Z", true), || true));
+    }
+    assert_eq!(WRITES.load(std::sync::atomic::Ordering::Relaxed), 1);
+    assert_eq!(std::fs::read_to_string(guests::path(dir.path())).unwrap(), before);
 }
 
 /// `GET /api/credentials` lists every kind, without a secret or a hash; a key without an end date

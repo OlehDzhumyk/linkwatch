@@ -73,7 +73,8 @@ mod tests {
     }
 
     /// Home mode needs an owner token: without one (the open UI, or only the sign-in page) the line
-    /// must not say "on".
+    /// must not say "on". It must not say "not active" of now either: `check` sees the file, and a running
+    /// service keeps its last good token (review 0570 g2).
     #[test]
     fn home_mode_is_on_only_with_an_owner_token() {
         let mut open = Config::default();
@@ -101,6 +102,7 @@ mod tests {
             assert_eq!(line.as_ref().map(|l| l.level), want.map(|(level, ..)| level), "{case}");
             let (Some(l), Some((_, part, fix))) = (line, want) else { continue };
             assert!(l.detail.contains(part), "{case}: {}", l.detail);
+            assert_eq!(l.detail.contains("a running service keeps its last good token"), part == needs_token, "{case}: {}", l.detail);
             assert_eq!(l.fix.as_deref(), fix, "{case}");
         }
     }

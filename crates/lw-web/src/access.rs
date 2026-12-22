@@ -3,13 +3,15 @@
 //! The cases and their answers: the state table of task 0439.
 
 use crate::caller::{By, Caller, LocalAddr, clock};
-use crate::guests::KeyKind;
+use crate::guests::{KeyKind, hash_hex};
+use crate::home_network::HomeState;
 use crate::token::Access;
 use crate::{AppState, Peer, Role, keys, signin};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use std::sync::Arc;
 
 pub(crate) const TOKEN_COOKIE: &str = "linkwatch_token";
 
@@ -322,15 +324,55 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     let key = tok.as_deref().and_then(|t| key_of(&st, &req, t, client.at_host()));
     let c = creds(&req, tok.as_deref().map(str::as_bytes), key.as_ref().map(|(_, kind)| *kind));
     let (role, caller) = who(&st, &c, key.as_ref(), client.at_host());
-    if let Some(tok) = tok.as_deref() {
-        // Should 1: a peer with too many wrong tokens waits; a locked server has no token to guess.
-        if let Some(wait) = must_wait(&st, &req, &c, role, client) {
-            return secured(crate::token_guard::too_many(wait), None);
-        }
-        if let Some((hash, _)) = &key {
-            st.guests.used(tok, hash, &clock(&st));
-        }
+    // Should 1: a peer with too many wrong tokens waits; a locked server has no token to guess.
+    if tok.is_some()
+        && let Some(wait) = must_wait(&st, &req, &c, role, client)
+    {
+        return secured(crate::token_guard::too_many(wait), None);
     }
+    // Any answer can carry the cookie of a renewed key, a refusal too: the key itself is good.
+    let renewed = tok.as_deref().zip(key).and_then(|(tok, key)| renewed_secret(&st, tok, &key, req.headers(), client));
+    let mut answer = answer(&st, req, next, Asked { tok, c, role, caller, client }).await;
+    if let Some(secret) = renewed {
+        keep_key_cookie(&mut answer, &secret);
+    }
+    answer
+}
+
+/// Notes the use of the key of this browser. Its secret when the key got a new end date: at home, with
+/// the first request of a day (task 0571; state table 5 in `caller`).
+fn renewed_secret(st: &AppState, tok: &str, (hash, kind): &(String, KeyKind), headers: &HeaderMap, client: Peer) -> Option<String> {
+    let at_home = || crate::home_state::request_state(st, *kind == KeyKind::Host, client) == HomeState::Home;
+    if !st.guests.used(tok, hash, &clock(st), at_home) {
+        return None;
+    }
+    token_cookies(headers).find(|secret| hash_hex(secret) == *hash).map(str::to_string)
+}
+
+/// Adds the cookie of a renewed key, unless the answer has a new key for this browser already.
+fn keep_key_cookie(answer: &mut Response, secret: &str) {
+    let new_key = |v: &HeaderValue| v.as_bytes().strip_prefix(TOKEN_COOKIE.as_bytes()).is_some_and(|rest| rest.starts_with(b"="));
+    let h = answer.headers_mut();
+    if !h.get_all(header::SET_COOKIE).iter().any(new_key)
+        && let Some(v) = key_cookie(secret)
+    {
+        h.append(header::SET_COOKIE, v);
+    }
+}
+
+/// What the guard knows about a request of a server that is not open.
+struct Asked {
+    /// None: a locked server.
+    tok: Option<Arc<str>>,
+    c: Creds,
+    role: Role,
+    caller: Caller,
+    client: Peer,
+}
+
+/// The answer for the role of the request.
+async fn answer(st: &AppState, mut req: Request, next: Next, asked: Asked) -> Response {
+    let Asked { tok, c, role, caller, client } = asked;
     if role == Role::View
         && let Some(r) = view_refused(req.method(), req.uri().path())
     {
@@ -343,9 +385,9 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     req.extensions_mut().insert(role);
     let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
     if read_only && c.query != Given::Absent && public_path(req.uri().path()) {
-        return secured(signin::token_left_url(&st, &req, (role, &caller), tok.as_deref().filter(|_| c.query_opens())), None);
+        return secured(signin::token_left_url(st, &req, (role, &caller), tok.as_deref().filter(|_| c.query_opens())), None);
     }
-    let own_key = tok.as_deref().filter(|_| changes_old_cookie(&req, &caller)).and_then(|t| keys::change_old_cookie(&st, t, req.headers()));
+    let own_key = tok.as_deref().filter(|_| changes_old_cookie(&req, &caller)).and_then(|t| keys::change_old_cookie(st, t, req.headers()));
     if public_path(req.uri().path()) || role == Role::View {
         // The owner may approve a browser on a public path: the handler needs to know who asks.
         return secured(next.run(req).await, own_key.as_deref());
@@ -356,10 +398,10 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         // same page. On an API path the token in the URL is for scripts and gives no cookie.
         Some(tok) if c.query_opens() && read_only && !app_resource(req.uri().path()) => {
             let target = signin::local_target(req.uri().path(), req.uri().query());
-            secured(keys::sign_in(&st, &tok, req.headers(), (role, &caller), &target), None)
+            secured(keys::sign_in(st, &tok, req.headers(), (role, &caller), &target), None)
         }
         Some(_) if role == Role::Owner => secured(next.run(req).await, own_key.as_deref()),
-        _ => anonymous_request(&st, req, next, &c, client, locked).await,
+        _ => anonymous_request(st, req, next, &c, client, locked).await,
     }
 }
 

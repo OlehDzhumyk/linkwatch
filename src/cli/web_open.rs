@@ -3,7 +3,7 @@
 //! service's own listener with the owner token, which is never printed. The command starts no
 //! browser: other users of the computer can read the address in the list of processes.
 
-use super::web_approve::{Host, error_text, field, reach, say};
+use super::web_approve::{Host, OLDER_SERVICE, error_text, field, reach, say};
 use lw_config::{Config, Web};
 use std::io::Write;
 
@@ -25,7 +25,7 @@ pub(crate) fn run(web: &Web, host: &Host, out: &mut dyn Write, err: &mut dyn Wri
         }
     };
     if answer.status == 404 {
-        say(err, "error: the running service is older than this command: sudo systemctl restart linkwatch");
+        say(err, OLDER_SERVICE);
         return false;
     }
     let link = (answer.status == 200).then(|| serde_json::from_str::<serde_json::Value>(&answer.body).ok()).flatten();

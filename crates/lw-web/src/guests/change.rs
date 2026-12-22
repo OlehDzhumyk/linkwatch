@@ -137,27 +137,49 @@ impl Guests {
         out
     }
 
-    /// Writes the day of the last use of a key: at most one write per key and day. When the write
-    /// fails, the day stays in memory, so the next request does not try again.
-    pub(crate) fn used(&self, owner: &str, hash: &str, clock: &Clock) {
+    /// Writes the day of the last use of a key, and at home a new end date in the same write (task 0571):
+    /// one write per key and day, and one more when the key comes home later on that day. True: the
+    /// new end date is in the file, so the cookie gets a new life too. When the write fails, both stay in
+    /// memory, so the next request does not try again.
+    ///
+    /// Two first requests at once: the second one finds the work done under the lock. A key that was revoked
+    /// or that ended since the guard found it is not in the list any more. `at_home` runs without the lock.
+    pub(crate) fn used(&self, owner: &str, hash: &str, clock: &Clock, at_home: impl FnOnce() -> bool) -> bool {
         if !clock.synced {
-            return;
+            return false;
         }
-        let today = clock.day();
-        let due = |s: &State| Self::valid(&s.listed, owner).iter().any(|e| e.secret_sha256 == hash && e.last_used.as_ref() != Some(&today));
+        let due = |s: &State| {
+            let key = Self::valid(&s.listed, owner).iter().find(|e| e.secret_sha256 == hash && !e.ended(clock));
+            key.map_or((false, false), |e| (e.last_used.as_ref() != Some(&clock.day()), e.renews(clock)))
+        };
+        let (new_day, renews) = self.with(|_, s| due(s)).unwrap_or_default();
+        let home = renews && at_home();
+        if !new_day && !home {
+            return false;
+        }
         self.with(|store, s| {
-            if !due(s) {
-                return;
-            }
             s.refresh(store);
-            let (true, Listed::Good(l)) = (due(s), &s.listed) else { return };
+            let (new_day, renews) = due(s);
+            let renews = renews && home;
+            let Listed::Good(l) = &s.listed else { return false };
+            if !new_day && !renews {
+                return false;
+            }
             let mut list = l.clone();
-            list.entries.iter_mut().filter(|e| e.secret_sha256 == hash).for_each(|e| e.last_used = Some(today.clone()));
+            for e in list.entries.iter_mut().filter(|e| e.secret_sha256 == hash) {
+                e.last_used = Some(clock.day());
+                if renews {
+                    e.expires = clock.life_end();
+                }
+            }
             if s.save(store, list.clone()).is_err() {
                 tracing::warn!("web: the day of the last use of a key was not saved; run `linkwatch check`");
                 s.listed = Listed::Good(list);
+                return false;
             }
-        });
+            renews
+        })
+        .unwrap_or(false)
     }
 
     /// With a synced clock: writes the date when old cookies end (once), and the end date of each key
