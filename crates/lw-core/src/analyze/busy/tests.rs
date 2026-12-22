@@ -1,0 +1,117 @@
+use super::super::stages::fixtures::t0;
+use super::*;
+
+fn at(s: i64) -> DateTime<Utc> {
+    t0() + Duration::seconds(s)
+}
+
+/// A Wi-Fi path with one reading of 10 s for each `(minute, busy %)`, on one channel.
+fn path(minutes: impl IntoIterator<Item = (i64, f64)>) -> IfAcc {
+    let mut a = IfAcc::default();
+    for (m, busy_pct) in minutes {
+        let c = ChannelLoad {
+            iface: "wlo1".into(),
+            freq_mhz: 5180,
+            noise_dbm: None,
+            busy_pct,
+            rx_pct: None,
+            tx_pct: None,
+            interval_ms: 10_000,
+        };
+        record_load(&mut a.radio, at(60 * m + 30), &c);
+    }
+    a
+}
+
+/// The busy times of `a`: (first minute, end minute).
+fn times(a: IfAcc) -> Vec<(i64, i64)> {
+    let mut ifs = BTreeMap::from([("wlo1".to_string(), a)]);
+    seal(&mut ifs);
+    let minute = |t: DateTime<Utc>| (t - t0()).num_minutes();
+    ifs["wlo1"].radio.channel.times.iter().map(|t| (minute(t.span.0), minute(t.span.1))).collect()
+}
+
+/// Where a busy time starts and ends: the start limit is 20 % (or twice the usual level), the limit
+/// to go on is the middle between the usual level and the start limit.
+#[test]
+fn a_busy_time_starts_at_the_floor_and_ends_when_the_channel_is_calm() {
+    // (name, usual %, the minutes from 40 on, busy times)
+    type Row = (&'static str, f64, Vec<f64>, Vec<(i64, i64)>);
+    let rows: Vec<Row> = vec![
+        ("5 minutes at the floor", 1.0, vec![20.0; 5], vec![(40, 45)]),
+        ("4 minutes", 1.0, vec![40.0; 4], vec![]),
+        ("just under the floor", 1.0, vec![19.9; 20], vec![]),
+        ("a minute above the middle does not end it", 1.0, vec![25.0, 25.0, 11.0, 25.0, 25.0], vec![(40, 45)]),
+        ("a calm minute ends it", 1.0, vec![25.0, 25.0, 10.0, 25.0, 25.0, 25.0, 25.0, 25.0], vec![(43, 48)]),
+        ("a slow way back is not in it", 1.0, [vec![25.0; 5], vec![15.0; 9]].concat(), vec![(40, 45)]),
+        ("under twice the usual level", 15.0, vec![29.0; 20], vec![]),
+        ("at twice the usual level", 15.0, vec![30.0; 20], vec![(40, 60)]),
+    ];
+    for (name, usual, rise, want) in rows {
+        let level = |m: i64| usize::try_from(m - 40).ok().and_then(|i| rise.get(i)).copied().unwrap_or(usual);
+        assert_eq!(times(path((0..120).map(|m| (m, level(m))))), want, "{name}");
+    }
+}
+
+/// One minute without a reading does not end a busy time, two do. The usual level needs 30 minutes.
+#[test]
+fn holes_and_short_sessions() {
+    let busy = |m: i64| (m, if (40..60).contains(&m) { 25.0 } else { 1.0 });
+    assert_eq!(times(path((0..90).filter(|m| *m != 50).map(busy))), [(40, 60)]);
+    assert_eq!(times(path((0..90).filter(|m| !(50..52).contains(m)).map(busy))), [(40, 50), (52, 60)]);
+    let short = |n: i64| times(path((0..n).map(|m| (m, if (10..16).contains(&m) { 25.0 } else { 1.0 }))));
+    assert_eq!((short(29), short(30)), (vec![], vec![(10, 16)]));
+}
+
+/// A survey each 2 minutes gives a busy time too.
+#[test]
+fn a_slow_survey_is_no_hole() {
+    let mut a = path((0..60).map(|i| (2 * i, if (20..30).contains(&i) { 25.0 } else { 1.0 })));
+    for on in &mut a.radio.channel.on {
+        on.2 = 120_000;
+    }
+    assert_eq!(times(a), [(40, 59)]);
+}
+
+/// The own load of a bucket is its mean: 1.25 MB in 10 s are 1 Mbit/s. A reading counts as ours when
+/// one loud bucket touches it.
+#[test]
+fn a_reading_in_the_time_of_our_own_load_does_not_count() {
+    // (name, ticks as (second, bytes, own test), end of a 10 s reading, ours)
+    type Row = (&'static str, Vec<(i64, u64, bool)>, i64, bool);
+    let rows: [Row; 7] = [
+        ("one burst of 1 MB", vec![(0, 1_000_000, false)], 10, false),
+        ("1.25 MB in the bucket", vec![(0, 1_000_000, false), (9, 250_000, false)], 10, true),
+        ("1 MB in each of two buckets", vec![(9, 1_000_000, false), (10, 1_000_000, false)], 15, false),
+        ("the bucket before the reading", vec![(9, 9_000_000, false)], 20, false),
+        ("the bucket after the reading", vec![(10, 9_000_000, false)], 10, false),
+        ("our own test without traffic", vec![(5, 0, true)], 10, true),
+        ("no tick", vec![], 10, false),
+    ];
+    for (name, ticks, end, ours) in rows {
+        let mut own = own_load::OwnLoad::default();
+        for (s, bytes, test) in ticks {
+            own.feed(at(s), bytes, 1.0, test);
+        }
+        let loud: Vec<i64> = own.buckets().collect();
+        assert_eq!(own_load::covers(&loud, at(end), 10_000), ours, "{name}");
+    }
+}
+
+#[test]
+fn airtime_congestion_needs_an_idle_link_and_a_busy_channel() {
+    let mut a = IfAcc {
+        radio: RadioAcc { busy: vec![(at(100), 60.0)], ..Default::default() },
+        stall: StallAcc { stall_events: vec![(at(110), 1_000), (at(110), 500_000), (at(300), 1_000)], ..Default::default() },
+        ..Default::default()
+    };
+    assert_eq!(congestion_stalls(&a, 1.0), 1, "heavy local traffic and a far-away stall do not count");
+    a.radio.busy = vec![(at(100), 54.0)];
+    assert_eq!(congestion_stalls(&a, 1.0), 0);
+}
+
+#[test]
+fn a_small_share_is_not_shown_as_zero() {
+    let shown = [22.4, 9.96, 9.94, 3.0, 0.18, 0.096, 0.044, 0.001, 0.0].map(shown_pct);
+    assert_eq!(shown, ["22", "10", "9.9", "3", "0.2", "0.1", "0.04", "<0.01", "0"]);
+}

@@ -33,8 +33,8 @@ Table test with one row for each case; full CI; the local-Docker check with the 
 
 Words. *Usual level*: the median over the minutes of the session on this channel (frequency), without the readings of our own
 load; it needs half an hour of minutes. *Busy time*: minutes in a row at the start limit or more (20 %, or twice the usual level
-when that is more), which go on while a minute stays above the middle between the usual level and the start limit, for at least
-5 minutes. *Raised*: at least half of the outage and of the minute on each side of it is in a busy time. *Always high*: the median
+when that is more), which go on while a minute stays above the middle between the usual level and the start limit, up to the last
+minute at the start limit, for at least 5 minutes. *Raised*: at least half of the outage and of the minute on each side of it is in a busy time. *Always high*: the median
 around the outage is at 70 % or more (the fixed limit).
 
 The rows are for a Wi-Fi path. "Before" means: the result of master, with the same text. The first row that fits counts.
@@ -44,8 +44,8 @@ The rows are for a Wi-Fi path. "Before" means: the result of master, with the sa
 | 1 | raised | sustained | low | no | no | none | router and line, busy channel, both numbers | busy channel, both numbers | inconclusive, low | both numbers | yes, if the time had more failures |
 | 2 | raised | sustained | low | no | no | healthy | none (the other path sees past the radio) | busy channel, both numbers | network, medium (before) | both numbers | as row 1 |
 | 3 | raised | sustained | low | no | no | failed, and not in a busy time (a cable, a calm Wi-Fi path) | none | busy channel, both numbers | network, high (before) | both numbers | as row 1 |
-| 4 | raised | sustained | low | no | no | failed, Wi-Fi, in its own busy time | as row 1: two paths on busy air are no proof against the router | busy channel, both numbers | inconclusive, low | both numbers | one for each path |
-| 5 | raised | sustained | low | no | yes | any | none (ADR 0010) | none (before) | before | both numbers: a fact, no conclusion | as row 1 |
+| 4 | raised | sustained | low | no | no | failed, Wi-Fi, in its own busy time (or at the fixed limit) | as row 1: two paths on busy air are no proof against the router | busy channel, both numbers | inconclusive, low | both numbers | one for each path |
+| 5 | raised | sustained | low | no | yes | any | none (ADR 0010) | none (before) | before | both numbers: a fact, no conclusion | none from these outages: they have another cause |
 | 6 | raised | one reading, or less than 5 minutes | low | no | any | any | none | none | before | before: only at 60 % or more and 25 points above the usual | none |
 | 7 | raised | sustained | high | no | any | any | none: our own load makes the channel busy, so these readings do not count | none | before | before | none |
 | 8 | raised | sustained | any | yes | any | any | none: as row 7 | none | before | before | none |

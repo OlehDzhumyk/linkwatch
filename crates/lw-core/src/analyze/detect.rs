@@ -363,6 +363,7 @@ fn iface_wifi_findings(r: &Report, i: &IfaceReport, f: &mut Vec<Msg>) {
         ));
     }
     f.extend(airtime_finding(i));
+    f.extend(busy::finding::messages(iface, &i.busy_times, r.tz()));
     if let (Some(peak), Some(off)) = (i.peak_net_rtt_p95, i.offpeak_net_rtt_p95)
         && peak >= off * limits::EVENING_RTT_RATIO
         && peak >= off + limits::EVENING_RTT_RISE_MS

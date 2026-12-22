@@ -90,7 +90,7 @@ impl Ingested {
             Record::Wifi(w) => self.wifi(e.ts, w),
             Record::ChannelLoad(c) => {
                 let a = self.ifs.entry(c.iface.clone()).or_default();
-                a.radio.busy.push((e.ts, c.busy_pct));
+                super::busy::record_load(&mut a.radio, e.ts, c);
                 a.radio.rx_busy.extend(c.rx_pct.map(|rx| (e.ts, rx)));
             }
             Record::Router(r) => self.router.push(e.ts, r),
@@ -212,6 +212,7 @@ impl Ingested {
         let heavy = is_heavy(s, interval_s, opts);
         loss_window.push(s, WindowTick { state: s.state, own: own.any(), late: host_late, heavy });
         let in_window = loss_window.holds_own_loss();
+        record_own_air(&mut a.radio, ts, s, interval_s, own);
         let prev_bad = step_prev_bad(a, bad && !no_link);
         a.link.not_measured.feed(class, ts, tick);
         if no_link {
@@ -227,6 +228,9 @@ impl Ingested {
         let band = band_of(a, s);
         let load = TickLoad { own: own.any(), host_late, heavy, in_window };
         let (self_traffic, h) = record_quality(a, (ts, tick), s, load, band.as_ref().map(|(b, f)| (b.as_str(), *f)), opts);
+        if class != TickClass::NoResult && !(own.any() || host_late || self_traffic || in_window) {
+            a.radio.channel.ticks.feed(ts, bad);
+        }
         let late_s = late_time(&a.open, (late, prev_bad), (ts, gap), gap_s, tick_s);
         let bad_tick = bad.then(|| BadTick {
             state: s.state,
@@ -255,8 +259,8 @@ impl Ingested {
         self.lan_samples.sort_by_key(|(t, _)| *t);
         for a in self.ifs.values_mut() {
             a.radio.signal.sort_by_key(|(t, _)| *t);
-            a.radio.busy.sort_by_key(|(t, _)| *t);
         }
+        super::busy::seal(&mut self.ifs);
     }
 }
 

@@ -1,5 +1,5 @@
 //! Time windows around an episode, and the sorted-slice lookups that use them.
-//! Used by the `facts`, `context` and `cross_path` stages.
+//! Used by the `facts`, `context` and `cross_path` stages, and by `analyze::busy`.
 
 use super::super::*;
 
@@ -33,7 +33,7 @@ pub(super) const ROUTER_REBOOT_WINDOW_S: i64 = 60;
 /// A router WAN-down sample this close to an episode explains it.
 pub(in crate::analyze) const ROUTER_WAN_DOWN_WINDOW_S: i64 = 30;
 /// Signal and busy-channel medians use samples this far around an episode.
-pub(super) const SIGNAL_WINDOW_S: i64 = 60;
+pub(in crate::analyze) const SIGNAL_WINDOW_S: i64 = 60;
 /// A speed test that started this long before the context window can still load the link.
 pub(super) const SPEEDTEST_LEAD_S: i64 = 40;
 /// LAN device activity is compared over this window around an episode.
@@ -51,7 +51,7 @@ pub fn router_log_near(ts: DateTime<Utc>, lo: DateTime<Utc>, hi: DateTime<Utc>) 
 }
 
 /// Slice of a time-sorted vector with `lo <= t <= hi` (both ends inclusive), by binary search.
-pub(super) fn in_window<T>(v: &[(DateTime<Utc>, T)], lo: DateTime<Utc>, hi: DateTime<Utc>) -> &[(DateTime<Utc>, T)] {
+pub(in crate::analyze) fn in_window<T>(v: &[(DateTime<Utc>, T)], lo: DateTime<Utc>, hi: DateTime<Utc>) -> &[(DateTime<Utc>, T)] {
     let a = v.partition_point(|(t, _)| *t < lo);
     let b = v.partition_point(|(t, _)| *t <= hi);
     &v[a..b.max(a)]

@@ -277,6 +277,7 @@ fn periodic_pattern_found() {
 }
 
 mod airtime;
+mod busy_level;
 mod coverage_limits;
 mod cross_path_time;
 mod determinism;

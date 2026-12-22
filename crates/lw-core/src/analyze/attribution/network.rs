@@ -3,7 +3,7 @@
 //! test "does independent evidence contradict this host suspect?".
 
 use super::candidates::Candidate;
-use super::{Attribution, Confidence, DnsFacts, Evidence, Finding, IncidentFacts, Msg, NetworkCause, Strength, Suspect, limits};
+use super::{Attribution, Confidence, DnsFacts, Evidence, Finding, IncidentFacts, Msg, NetworkCause, Strength, Suspect, busy};
 use crate::classify::limits::{DNS_ALL_MIN_CLASSES, DNS_CLASS_FAILS_MIN};
 use crate::model::DnsClass;
 use crate::model::IfaceRole;
@@ -206,9 +206,8 @@ fn wifi_quality_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<NetworkCau
         let dbm = format!("{:.0}", f.signal_dbm.unwrap_or_default());
         hint(causes, evidence, NetworkCause::WeakSignal, crate::msg!("a_weak_signal", "The Wi-Fi signal was weak ({dbm} dBm).", dbm = dbm));
     }
-    if wifi && f.busy_pct.is_some_and(|b| b >= limits::BUSY_CHANNEL_PCT) {
-        let pct = format!("{:.0}", f.busy_pct.unwrap_or_default());
-        hint(causes, evidence, NetworkCause::BusyChannel, crate::msg!("a_busy_channel", "The Wi-Fi channel was {pct}% busy.", pct = pct));
+    if let Some(b) = busy::of(f) {
+        hint(causes, evidence, NetworkCause::BusyChannel, b.cause);
     }
 }
 
