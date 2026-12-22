@@ -10,6 +10,9 @@ branch:
 
 ## Why
 
+Spec (2026-12-22, draft for the owner): [docs/design/router-telemetry.md](../docs/design/router-telemetry.md).
+It fixes only the frame for `LineSample` (section 3.3). The fields need their own spec step (L1).
+
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "access line".
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
 Today a line fault is inferred from probes (gateway fine, beyond fails: `line_problem`, or
