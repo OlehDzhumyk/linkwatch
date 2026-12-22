@@ -92,12 +92,7 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
                 fp.gateway_ip = Some(g);
                 ch = true;
             }
-            if fp.gateway_mac.is_none()
-                && let Some(m) = mac.clone()
-            {
-                fp.gateway_mac = Some(m);
-                ch = true;
-            }
+            ch |= fill_mac(&mut fp.gateway_mac, mac.as_deref());
             if fp.subnet.is_none()
                 && let Some(sb) = sub
             {

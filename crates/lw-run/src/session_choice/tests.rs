@@ -74,6 +74,19 @@ fn a_continued_session_keeps_its_target_and_fills_empty_fields() {
     assert_eq!(c.targets, [wifi(Some("TestNet"), true)]);
 }
 
+/// Task 0648: an old `meta.json` with the placeholder of macOS as the router MAC. The session goes on,
+/// the first real MAC fills the target, and a later placeholder changes nothing.
+#[test]
+fn a_stored_placeholder_mac_is_filled_and_never_opens_a_new_session() {
+    let with = |mac: &str| PathTarget { gateway_mac: Some(mac.into()), ..wifi(Some("TestNet"), true) };
+    let hidden = with("02:00:00:00:00:00");
+    for (case, stored, now) in [("stored", hidden.clone(), with(MAC_A)), ("now", with(MAC_A), hidden)] {
+        let d = data_dir_with(vec![stored]);
+        let c = choose_session(d.path(), &SessionRequest::default(), false, &json!({}), &[now]);
+        assert_eq!((c.id.as_str(), c.targets), (STORED, vec![with(MAC_A)]), "the placeholder is {case}");
+    }
+}
+
 #[test]
 fn another_point_opens_a_new_session_with_no_network_note() {
     let d = data_dir_with(vec![wifi(Some("TestNet"), true)]);

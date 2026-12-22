@@ -147,6 +147,17 @@ const ROUTER_B: Fake = Fake {
 /// session target on router `on`, and whether the session split. `write` puts the lease files of a
 /// read, by its number, below the root that it gets.
 async fn run_passes(on: Fake, reads: &[Fake], write: impl Fn(usize, &Path)) -> (Vec<String>, bool) {
+    let (events, split, _) = all_of_passes(on, reads, write).await;
+    let events = events.into_iter().filter_map(|ev| match ev {
+        EventKind::Security { detector, severity, detail, .. } => Some(format!("{detector} {severity}: {detail}")),
+        EventKind::NetworkChange(_) => Some("network_change".into()),
+        _ => None,
+    });
+    (events.collect(), split)
+}
+
+/// [`run_passes`] with each event, and the router MAC of the network of the session after the passes.
+async fn all_of_passes(on: Fake, reads: &[Fake], write: impl Fn(usize, &Path)) -> (Vec<EventKind>, bool, Option<String>) {
     let d = tempfile::tempdir().unwrap();
     let (mut ctx, _stop) = ctx_on(&d.path().join("data"), &[IFACE], Config::default()).await;
     let [a, b, c, _] = on.gw.octets();
@@ -168,17 +179,35 @@ async fn run_passes(on: Fake, reads: &[Fake], write: impl Fn(usize, &Path)) -> (
         security_pass(&ctx, &servers).await;
         parts.task.lock().await.take_queued(&ctx);
     }
-    let events = events_so_far(&ctx, &mut feed)
-        .await
-        .into_iter()
-        .filter_map(|ev| match ev {
-            EventKind::Security { detector, severity, detail, .. } => Some(format!("{detector} {severity}: {detail}")),
-            EventKind::NetworkChange(_) => Some("network_change".into()),
-            _ => None,
-        })
-        .collect();
+    let events = events_so_far(&ctx, &mut feed).await;
+    let mac = ctx.fingerprint.fp.lock().unwrap().gateway_mac.clone();
     let mut split = parts.split;
-    (events, split.try_recv().is_ok())
+    (events, split.try_recv().is_ok(), mac)
+}
+
+/// Task 0648: macOS gives a constant in place of the router MAC until the program has the right to see
+/// it. That is no MAC: no alert, no new session, never in the record, and the first real MAC fills it.
+#[tokio::test]
+async fn a_placeholder_router_mac_is_no_change_and_is_not_stored() {
+    const HIDDEN: Fake = Fake { mac: "02:00:00:00:00:00", ..ROUTER_A };
+    let real = Some(ROUTER_A.mac);
+    let rows = [
+        ("the placeholder only", HIDDEN, vec![HIDDEN, HIDDEN, HIDDEN], None),
+        ("the placeholder, then the real MAC", HIDDEN, vec![HIDDEN, HIDDEN, ROUTER_A, ROUTER_A], real),
+        ("the real MAC, then the placeholder", ROUTER_A, vec![ROUTER_A, HIDDEN, HIDDEN, HIDDEN], real),
+        ("the placeholder for some reads", ROUTER_A, vec![ROUTER_A, HIDDEN, HIDDEN, ROUTER_A], real),
+    ];
+    for (case, on, reads, want) in rows {
+        let (events, split, mac) = all_of_passes(on, &reads, |_, _| ()).await;
+        assert_eq!((split, mac.as_deref()), (false, want), "{case}");
+        for ev in events {
+            match ev {
+                EventKind::Security { .. } | EventKind::NetworkChange(_) => panic!("{case}: {ev:?}"),
+                EventKind::NetworkInfo { fingerprint } => assert_ne!(fingerprint.gateway_mac.as_deref(), Some(HIDDEN.mac), "{case}"),
+                _ => {}
+            }
+        }
+    }
 }
 
 /// Task 0498 (f2): the gateway/DHCP detector reports only a change on the network of the session.

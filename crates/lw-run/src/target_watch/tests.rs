@@ -6,6 +6,8 @@ use crate::model::{IfaceRole, TargetStep};
 
 const MAC_A: &str = "02:00:00:00:00:01";
 const MAC_B: &str = "02:00:00:00:00:02";
+/// The constant that macOS gives in place of the router MAC (task 0648).
+const HIDDEN: &str = "02:00:00:00:00:00";
 
 fn target(iface: &str, role: IfaceRole, ssid: Option<&str>, mac: Option<&str>) -> PathTarget {
     PathTarget {
@@ -79,6 +81,7 @@ fn target_watch_state_table() {
     let at = |i: usize, c: NetworkChange| Some((i, c));
     let fill_mac_start = vec![target("eth0", IfaceRole::Ethernet, None, None)];
     let mac_b_same_ip = gw("eth0", "192.0.2.1", Some(MAC_B), "192.0.2.0/24");
+    let hidden = gw("eth0", "192.0.2.1", Some(HIDDEN), "192.0.2.0/24");
     let other_ssid = a_with_ssid("wlo1", "OtherNet");
     #[rustfmt::skip]
     let rows: Vec<Row> = vec![
@@ -97,12 +100,16 @@ fn target_watch_state_table() {
         ("Ethernet stays, Wi-Fi joins B (owner Q1: split all)", start_a(), vec![on_a("eth0"), on_b("wlo1"), on_a("eth0"), on_b("wlo1")], at(3, change("wlo1", TargetStep::Ssid))),
         ("return to A after a split to B (owner Q3): the B session splits", vec![target("wlo1", IfaceRole::Wifi, Some("OtherNet"), Some(MAC_B))], vec![on_a("wlo1"), on_a("wlo1")], at(1, change("wlo1", TargetStep::Ssid))),
         ("a fill of the MAC is no change", fill_mac_start.clone(), vec![on_a("eth0"), on_a("eth0"), on_a("eth0")], None),
-        ("after a fill a new MAC splits (T13)", fill_mac_start, vec![on_a("eth0"), mac_b_same_ip.clone(), mac_b_same_ip], at(2, change("eth0", TargetStep::GatewayMac))),
+        ("after a fill a new MAC splits (T13)", fill_mac_start, vec![on_a("eth0"), mac_b_same_ip.clone(), mac_b_same_ip.clone()], at(2, change("eth0", TargetStep::GatewayMac))),
         ("a path not in the targets: its first read is its target, so the same network gives no change", start_a(), vec![on_b("wlan9"), on_b("wlan9")], None),
         // Task 0457: a path added during the run is watched from its first read on (that read is its target).
         ("a hot-added path: its first read is its target, another network splits", start_a(), vec![on_a("eth1"), on_b("eth1"), on_b("eth1")], at(2, change("eth1", TargetStep::GatewayMac))),
         ("a hot-added path first down: a later read fills it, another network splits", start_a(), vec![down("eth1"), on_a("eth1"), on_b("eth1"), on_b("eth1")], at(3, change("eth1", TargetStep::GatewayMac))),
         ("two paths added in one rescan are watched each", start_a(), vec![on_a("eth1"), on_a("eth2"), on_b("eth2"), on_b("eth2")], at(3, change("eth2", TargetStep::GatewayMac))),
+        // Task 0648: the location permission comes or goes during the run.
+        ("the placeholder, then the real MAC", vec![target("eth0", IfaceRole::Ethernet, None, Some(HIDDEN))], vec![hidden.clone(), on_a("eth0"), on_a("eth0")], None),
+        ("the first real MAC is the target: another one splits", vec![target("eth0", IfaceRole::Ethernet, None, Some(HIDDEN))], vec![on_a("eth0"), mac_b_same_ip.clone(), mac_b_same_ip.clone()], at(2, change("eth0", TargetStep::GatewayMac))),
+        ("the real MAC, then the placeholder", start_a(), vec![on_a("eth0"), hidden.clone(), hidden.clone(), hidden.clone(), on_a("eth0")], None),
         ("after the split no second change", start_a(), vec![on_b("eth0"), on_b("eth0"), on_b("eth0"), on_b("wlo1"), on_b("wlo1")], at(1, change("eth0", TargetStep::GatewayMac))),
     ];
     for (case, targets, obs, want) in rows {
@@ -146,6 +153,7 @@ fn the_dhcp_check_runs_on_the_lan_of_the_session_target_only() {
     const MAC_C: &str = "02:00:00:00:00:03";
     // A path with no gateway at all: no IP and no MAC, only a subnet (f3).
     let no_gw = PathTarget { gateway_ip: None, gateway_mac: None, ..target("eth1", IfaceRole::Ethernet, None, None) };
+    let hidden = PathTarget { gateway_mac: Some(HIDDEN.into()), ..no_gw.clone() };
     let no_gw_other_lan = PathTarget { subnet: Some("198.51.100.0/24".into()), ..no_gw.clone() };
     // A Wi-Fi path whose SSID is never read (review 0498 r2 f2): the subnet rule alone.
     let no_ssid = target("wlan1", IfaceRole::Wifi, None, Some(MAC_A));
@@ -153,7 +161,7 @@ fn the_dhcp_check_runs_on_the_lan_of_the_session_target_only() {
     let mut targets = start_a();
     targets.extend([no_gw.clone(), no_ssid.clone()]);
     let w = TargetWatch::new(targets);
-    let rows: [(&str, Observation, bool); 13] = [
+    let rows: [(&str, Observation, bool); 14] = [
         ("same network", on_a("eth0"), true),
         ("rogue gateway on the same subnet (f1)", gw("eth0", "192.0.2.99", Some(MAC_C), "192.0.2.0/24"), true),
         ("rogue gateway on the same subnet and SSID", read("wlo1", "TestNet", "192.0.2.99", Some(MAC_C), "192.0.2.0/24"), true),
@@ -162,6 +170,7 @@ fn the_dhcp_check_runs_on_the_lan_of_the_session_target_only() {
         ("another network", on_b("eth0"), false),
         ("path down", down("eth0"), false),
         ("no gateway on the target and on the read (f3)", no_gw, true),
+        ("no gateway, and the placeholder as its MAC (0648)", hidden, true),
         ("no gateway on both sides, another subnet (r2 f1)", no_gw_other_lan, false),
         ("Wi-Fi with no SSID: rogue gateway on the same subnet (r2 f2)", rogue_no_ssid.clone(), true),
         ("Wi-Fi with no SSID: another subnet", PathTarget { subnet: Some("198.51.100.0/24".into()), ..rogue_no_ssid }, false),

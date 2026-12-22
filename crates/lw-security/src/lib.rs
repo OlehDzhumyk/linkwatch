@@ -5,7 +5,7 @@
 // `crate::model::..` keeps the path it had in the root crate.
 use lw_model as model;
 
-use crate::model::{EventKind, ScanReport};
+use crate::model::{EventKind, ScanReport, mac_octets, mac_text};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::net::Ipv4Addr;
@@ -46,9 +46,10 @@ impl SecurityMonitor {
 
     /// Detects gateway MAC changes on one interface (high: ARP spoofing) or conflicting MACs for the
     /// same gateway IP across different interfaces (medium: a Wi-Fi repeater that answers ARP for
-    /// the gateway with its own MAC gives the same picture, task 0498). Deduplicated per transition.
+    /// the gateway with its own MAC gives the same picture, task 0498). Deduplicated per transition. A
+    /// MAC that names no router is not read: the last real one stays (task 0648).
     pub fn check_gateway_mac(&mut self, iface: &str, gw_ip: Ipv4Addr, mac: &str) -> Vec<EventKind> {
-        let mac = mac.to_ascii_lowercase();
+        let Some(mac) = mac_octets(mac).map(mac_text) else { return Vec::new() };
         let mut out = Vec::new();
         let key = (iface.to_string(), gw_ip);
         if let Some(prev) = self.gw_macs.get(&key)
@@ -266,6 +267,32 @@ mod tests {
         let ev_back = m.check_gateway_mac("wlo1", gw, "02:00:00:00:00:04");
         assert_eq!(ev_back.len(), 1);
         assert!(m.check_gateway_mac("wlo1", gw, "02:00:00:00:00:99").is_empty());
+    }
+
+    /// Task 0648: a MAC that names no router is no MAC. It gives no alert, and the last real one stays.
+    #[test]
+    fn a_mac_that_names_no_router_gives_no_alert() {
+        const HIDDEN: &str = "02:00:00:00:00:00";
+        const A: &str = "02:11:22:33:44:55";
+        const B: &str = "00:00:5e:00:53:02";
+        let rows: [(&str, &[(&str, &str)], usize); 7] = [
+            ("the placeholder, then the real MAC", &[("wlo1", HIDDEN), ("wlo1", A)], 0),
+            ("the real MAC, then the placeholder, then the same", &[("wlo1", A), ("wlo1", HIDDEN), ("wlo1", A)], 0),
+            ("another real MAC after the placeholder", &[("wlo1", A), ("wlo1", HIDDEN), ("wlo1", B)], 1),
+            ("two paths, one with the placeholder", &[("wlo1", A), ("eth0", HIDDEN)], 0),
+            (
+                "zero, broadcast, multicast and empty",
+                &[("wlo1", A), ("wlo1", "00:00:00:00:00:00"), ("wlo1", "ff:ff:ff:ff:ff:ff"), ("wlo1", "01:00:5e:00:00:01"), ("wlo1", "")],
+                0,
+            ),
+            ("another form of the same MAC", &[("wlo1", A), ("wlo1", "02-11-22-33-44-55")], 0),
+            ("a real change", &[("wlo1", A), ("wlo1", B)], 1),
+        ];
+        for (case, reads, want) in rows {
+            let mut m = SecurityMonitor::new();
+            let alerts: Vec<_> = reads.iter().flat_map(|(i, mac)| m.check_gateway_mac(i, Ipv4Addr::new(192, 0, 2, 1), mac)).collect();
+            assert_eq!(alerts.len(), want, "{case}: {alerts:?}");
+        }
     }
 
     #[test]
