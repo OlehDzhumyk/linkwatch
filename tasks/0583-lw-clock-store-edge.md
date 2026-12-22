@@ -1,7 +1,7 @@
 ---
 id: 0583
 title: Platform seam: crate lw-clock; lw-store no longer depends on lw-sense
-status: doing
+status: done
 priority: p2
 size: m
 depends:
@@ -21,7 +21,7 @@ The edge `lw-store` -> `lw-sense` pulls `netlink-sys` into most of the workspace
 - [x] `cargo tree -p lw-store` shows no `lw-sense`, `netlink-sys`, `zbus` or `sdjournal`.
 - [x] `tests/layers.rs`, ARCHITECTURE sections 3.0 and 3.4, CONTRACTS and the root `Cargo.toml` name the new crate and edge.
 - [x] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
-- [ ] Owned files: `crates/lw-clock/**`, `crates/lw-store/Cargo.toml`, `crates/lw-store/src/**`, `crates/lw-sense/Cargo.toml`, `crates/lw-sense/src/clock.rs`, `crates/lw-sense/src/host/clock.rs`, `crates/lw-run/Cargo.toml`, `crates/lw-run/src/**`, `crates/lw-web/src/api/tests/sessions.rs`, `tests/layers.rs`, `Cargo.toml`, `Cargo.lock`, `docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`
+- [x] Owned files: `crates/lw-clock/**`, `crates/lw-store/Cargo.toml`, `crates/lw-store/src/**`, `crates/lw-sense/Cargo.toml`, `crates/lw-sense/src/clock.rs`, `crates/lw-sense/src/host/clock.rs`, `crates/lw-run/Cargo.toml`, `crates/lw-run/src/**`, `crates/lw-web/src/api/tests/sessions.rs`, `tests/layers.rs`, `Cargo.toml`, `Cargo.lock`, `docs/ARCHITECTURE.md`, `docs/CONTRACTS.md`
 
 ## How to check
 
@@ -30,3 +30,5 @@ Full CI on the CI host. `--no-default-features` passes.
 Rejects: a default, a constant or a value read once at open as the sync check, in code that is not test code (age deletion would stop on Linux with no sign).
 
 Model: Opus (retention risk). Owner-only file: no.
+
+Closed 2026-12-22: merged as f3272a00.
