@@ -20,7 +20,7 @@ pub(crate) fn home_file(cfg: &Config, token: &FileToken, file: &HomeRead) -> Opt
         HomeRead::Good(r) => match (cfg.web.resolve(token).source, token) {
             // The service takes the choice of another owner token out of the file, so the file is enough here.
             (TokenSource::Config | TokenSource::File, _) => {
-                let on = if r.everyone_for.is_some() { t::HOME_EVERYONE } else { t::HOME_ON };
+                let on = if r.everyone_for.is_some() { &t::HOME_EVERYONE } else { &t::HOME_ON };
                 Some(item(Level::Ok, t::HOME_NAME.p(), on.p(), None))
             }
             // This user cannot read the token file: not known. The token line has the repair.
