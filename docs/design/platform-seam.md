@@ -189,13 +189,14 @@ while the sync check is false there (no age deletion). Task 0408 must give a rea
 
 ## 6. Compile check in CI
 
-Built by tasks 0602 and 0611. The files are the source; this section gives only the parts and the reasons.
+Built by tasks 0602, 0611 and 0612. The files are the source; this section gives only the parts and the reasons.
 All but `scripts/check-portable.sh` are owner-only files (`gate_paths` in `.agent-kit.toml`).
 
 | File | Part |
 |---|---|
 | `scripts/check-portable.sh` | the check of one target: which crates, which features |
 | `.github/workflows/ci.yml` | job `portable`, one matrix row per target: installs the target, runs the check |
+| `.github/workflows/ci.yml` | job `native`, one matrix row per runner (macOS, Windows): each crate, all features |
 | `scripts/ci.sh` | after "clippy", one step per target. A missing target is a counted skip, or red with `CI_PORTABLE_REQUIRED` |
 | `ci/Containerfile` | installs both targets and sets `CI_PORTABLE_REQUIRED=1` |
 
@@ -205,8 +206,13 @@ was a crate list and a second run with `--all-features`. The script fails when t
 use `CI_TRAILERS_ON_HOST` in place of `CI_PORTABLE_REQUIRED`: `scripts/ci.sh --docker` also gives it to the local
 Docker run, and that shared image has no such target.
 
-- Not covered: `lw-tls` and the code behind `cve` (`lw-router`, `lw-web`) and `alerts` (`lw-notify`, `lw-run`).
-  They need `ring`, thus the SDK of the target. Task 0612 checks them on macOS and Windows runners.
+- The script leaves out `lw-tls` and the code behind `cve` (`lw-router`, `lw-web`) and `alerts` (`lw-notify`,
+  `lw-run`). They need `ring`, thus the SDK of the target. The job `native` (task 0612) checks them on macOS and
+  Windows runners, with `--all-targets --all-features`. It is a type check too: no test run, no link.
+- The job `native` runs only on GitHub, so after the push. The device CI does not see an error in that code before
+  a merge. The check on Linux stays for the rest of the workspace.
+- The job `native` restores the cargo registry cache of the job `test` and saves none. The archive holds paths
+  relative to the workspace, so the job sets `CARGO_HOME` to `../../../.cargo` of the workspace.
 - No cache for `target`: the check takes about 30 s per target on the fast CI host (task 0611).
 - Test code is type-checked (`--all-targets`), not run.
   On Windows, tests of `lw-store` and `lw-session` use Unix modes and symlinks

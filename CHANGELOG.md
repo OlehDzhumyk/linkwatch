@@ -144,6 +144,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 
+- **GitHub checks each crate and each feature on macOS and Windows (task 0612):** the new CI job `native` runs `cargo check` with all features on both systems, so a Linux-only call in `lw-tls` or behind `cve` or `alerts` makes it red. It runs no test there.
 - **Each failure scenario that is not `partial` needs a test (task 0152):** `tools/check-scenarios.py` skipped every row of `docs/FAILURE-SCENARIOS.md` without the word "tested", so a new `handled` row had no check. Now it skips only a row whose status, the first word of the last cell, is `partial` (today D6 and D8). An unknown or empty status fails too.
 - **`scripts/verify-changed.sh` no longer gives a false green in three cases (task 0274):** a shallow clone whose `origin/master` has no common commit with the branch, and a renamed crate that includes UI files, now check the whole workspace; a source copy (`tar`) that fails stops the run with exit 2. A change in `src/web/ui/` now also checks `lw-core`, which includes the UI locale files, and the crates that depend on it. `rustfmt.toml` holds the edition, so the format hook reads no `Cargo.toml`.
 
