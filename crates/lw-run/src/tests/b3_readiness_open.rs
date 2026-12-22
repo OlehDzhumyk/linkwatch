@@ -70,6 +70,7 @@ fn levels_of(dir: &Path) -> Vec<StartReadiness> {
 /// session writes the level right after `Start`, and the live mark is "not healthy", not unknown.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_level_in_the_feed_before_the_run_is_written_right_after_start() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let (_level, feed) = watch::channel(Some(StartReadiness::NoGo));
     let live = Live::new();
@@ -156,6 +157,7 @@ fn fake_check(first: StartReadiness) -> FakeCheck {
 /// network change carries the newest level, as before, and starts no check.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_network_change_opens_a_session_that_waits_for_its_own_check() {
+    let _desk = crate::desk_lock::own_desk().await;
     use StartReadiness::{Go, NoGo};
     for (case, before, own) in [("GO on network 1", Go, NoGo), ("NO-GO at start", NoGo, Go)] {
         let d = tempfile::tempdir().unwrap();
@@ -192,6 +194,7 @@ async fn a_network_change_opens_a_session_that_waits_for_its_own_check() {
 /// starts a check of its own and records that level.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_switch_after_a_network_change_carries_no_level_of_the_network_before() {
+    let _desk = crate::desk_lock::own_desk().await;
     use StartReadiness::{Go, NoGo};
     for case in ["switch before the own check ends", "own check timed out, then a switch"] {
         let d = tempfile::tempdir().unwrap();
@@ -233,6 +236,7 @@ async fn a_switch_after_a_network_change_carries_no_level_of_the_network_before(
 /// a host period it writes one at the start of the session (the first read comes at once).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn host_s_zero_starts_no_counters_task() {
+    let _desk = crate::desk_lock::own_desk().await;
     const WINDOW: Duration = Duration::from_secs(4);
     for (host_s, want) in [(30, true), (0, false)] {
         let d = tempfile::tempdir().unwrap();

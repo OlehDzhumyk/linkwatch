@@ -86,6 +86,7 @@ fn synthetic_session(data: &Path, today: NaiveDate) -> PathBuf {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_window_rebuild_on_the_heavy_queue_makes_no_host_late_tick() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let other = tempfile::tempdir().unwrap();
     let today = Utc::now().date_naive();

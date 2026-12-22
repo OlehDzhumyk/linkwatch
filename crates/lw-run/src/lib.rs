@@ -439,6 +439,9 @@ async fn signal_task(tx: mpsc::Sender<&'static str>) {
 }
 
 #[cfg(test)]
+#[path = "tests/desk_lock.rs"]
+mod desk_lock; // task 0616
+#[cfg(test)]
 #[path = "tests/fs_network_facts.rs"]
 mod fs_network_facts;
 pub mod heavy_queue;

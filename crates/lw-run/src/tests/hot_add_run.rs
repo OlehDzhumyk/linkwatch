@@ -22,6 +22,7 @@ fn events(dir: &Path) -> Vec<EventKind> {
 /// the host has no physical interface (before: it stopped at once, and `Restart=always` looped).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn auto_mode_keeps_running_with_no_interface() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let cfg = auto_config(d.path());
     let none_yet = resolve_ifaces(&cfg).is_empty();
@@ -65,6 +66,7 @@ fn ticks(live: &Live, iface: &str) -> Option<u64> {
 /// `link_change` and no `task_restart`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_interface_that_appears_later_is_probed_without_a_restart() {
+    let _desk = crate::desk_lock::own_desk().await;
     let (d, sys) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let live = Live::new();
     let (mut run, stop) = run_on_fake(auto_config(d.path()), &live, sys.path());
@@ -91,6 +93,7 @@ async fn an_interface_that_appears_later_is_probed_without_a_restart() {
 /// Reject (c): with `[[interfaces]]` the list is the config: a new interface is not added.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn explicit_mode_adds_no_interface() {
+    let _desk = crate::desk_lock::own_desk().await;
     let (d, sys) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let live = Live::new();
     let (run, stop) = run_on_fake(test_config(d.path()), &live, sys.path());

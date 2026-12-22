@@ -37,6 +37,7 @@ fn inode_of(_m: &std::fs::Metadata) -> u64 {
 /// restart on a new router (same gateway IP and subnet, new MAC) then opens a new session.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_filled_gateway_mac_reaches_meta_json_and_splits_the_next_start() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let m = start_monitor(d.path(), SessionRequest::default());
     let first = wait_session(&m.p.live, None).await;
@@ -66,6 +67,7 @@ async fn a_filled_gateway_mac_reaches_meta_json_and_splits_the_next_start() {
 /// that a crash lost. Every other field stays, also one that this version does not know.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_continued_session_gets_its_targets_and_keeps_every_other_field() {
+    let _desk = crate::desk_lock::own_desk().await;
     const OLD: &str = "20261208T010203Z";
     let d = tempfile::tempdir().unwrap();
     let old = serde_json::json!({
@@ -94,6 +96,7 @@ async fn a_continued_session_gets_its_targets_and_keeps_every_other_field() {
 /// them. A run with each secret planted writes a `meta.json` that holds none of them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn meta_json_holds_no_secret_of_the_config() {
+    let _desk = crate::desk_lock::own_desk().await;
     const SECRETS: [&str; 4] = ["PLANTED_WEB", "PLANTED_BEARER", "https://ntfy.invalid/PLANTED_TOPIC", "PLANTED_NVD"];
     let d = tempfile::tempdir().unwrap();
     let mut cfg = test_config(d.path());

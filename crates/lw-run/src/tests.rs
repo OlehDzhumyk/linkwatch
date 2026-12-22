@@ -61,6 +61,7 @@ fn stop_reasons(dir: &Path) -> Vec<String> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn switch_session_without_restart() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let cfg = test_config(d.path());
     let live = Live::new();
@@ -134,6 +135,7 @@ async fn switch_session_without_restart() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn restart_continues_the_switched_session() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let cfg = test_config(d.path());
     let live = Live::new();
@@ -193,6 +195,7 @@ fn watching_frontend(seen: oneshot::Sender<AtStop>, release: oneshot::Receiver<(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_surface_stops_only_after_the_store_is_closed() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let live = Live::new();
     let mut feed = live.feed.subscribe();
@@ -343,6 +346,7 @@ async fn send_split(tx: &mpsc::Sender<target_watch::Observation>) {
 /// note, and the new session names the old one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_network_change_splits_the_session() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let params = SessionRequest { point: Some("Hall".into()), label: Some("night".into()), note: Some("door open".into()) };
     let m = start_monitor(d.path(), params.clone());
@@ -375,6 +379,7 @@ async fn a_network_change_splits_the_session() {
 /// lost: the switch is answered and its session runs, and each closed session has one stop reason.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_switch_and_a_split_at_once_lose_nothing() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let m = start_monitor(d.path(), SessionRequest { point: Some("Hall".into()), ..Default::default() });
     let first = wait_session(&m.p.live, None).await;
@@ -399,6 +404,7 @@ async fn a_switch_and_a_split_at_once_lose_nothing() {
 /// it: its queue closes, so a producer's `try_send` fails quietly and nothing waits.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_run_dropped_while_a_split_is_pending_closes_the_watch() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let m = start_monitor(d.path(), SessionRequest::default());
     let first = wait_session(&m.p.live, None).await;

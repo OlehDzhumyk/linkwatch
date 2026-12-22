@@ -22,6 +22,7 @@ async fn mark(ago_s: i64) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_switch_does_not_wait_for_a_bundle_and_the_stop_does() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let live = Live::new();
     let (ctl, ctl_rx) = control::channel();
@@ -71,6 +72,7 @@ async fn a_stop_before_the_bundles_are_written_says_how_many_are_left() {
 /// session as a stop does; at the end of the wait, one warning has the number.
 #[tokio::test]
 async fn a_run_that_ends_because_no_session_opens_waits_for_the_bundles() {
+    let _desk = crate::desk_lock::own_desk().await;
     for (wait, mark_ago_s) in [(Duration::ZERO, 40), (4 * PATIENCE, 10)] {
         let d = tempfile::tempdir().unwrap();
         let cfg = Arc::new(lo_config(d.path()));

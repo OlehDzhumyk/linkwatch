@@ -10,6 +10,7 @@ use tracing::instrument::WithSubscriber;
 /// the WARN note of the split names the session before by its stamp; the stored note by its full name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_session_lines_have_the_time_stamp_and_no_point() {
+    let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let cfg = Arc::new(test_config(d.path()));
     let p = Arc::new(Process::new(cfg.clone(), resolve_ifaces(&cfg), Live::new()));
