@@ -68,6 +68,11 @@ pub(super) fn delete_old(dir: &Path) {
 
 /// Waits at most `limit` for the result of `request`, and deletes it.
 pub fn wait(request: &Path, limit: Duration) -> Waited {
+    wait_with(request, limit, || std::thread::sleep(RESULT_LOOK))
+}
+
+/// [`wait`] with the `pause` between two looks (a test acts as the service in it).
+fn wait_with(request: &Path, limit: Duration, mut pause: impl FnMut()) -> Waited {
     let start = Instant::now();
     loop {
         // Before the look for a result: a request that is gone here has its result now or never.
@@ -79,7 +84,7 @@ pub fn wait(request: &Path, limit: Duration) -> Waited {
         if late {
             return if there { Waited::NotTaken } else { Waited::NoResult };
         }
-        std::thread::sleep(RESULT_LOOK);
+        pause();
     }
 }
 
@@ -124,6 +129,24 @@ mod tests {
             assert_eq!(wait(&req, Duration::ZERO), Waited::Result(outcome));
             assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "the result is deleted");
         }
+    }
+
+    /// The service takes the request first and writes the result later: the CLI waits for it.
+    #[test]
+    fn a_result_that_comes_after_the_request_is_gone_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let req = request(dir.path());
+        let outcome = Outcome::Recorded { id: "m-20260301T120000Z-00ff".into() };
+        let mut looks = 0;
+        let waited = wait_with(&req, Duration::from_secs(60), || {
+            looks += 1;
+            match looks {
+                1 => std::fs::remove_file(&req).unwrap(),
+                3 => write(&req, &outcome).unwrap(),
+                _ => {}
+            }
+        });
+        assert_eq!((waited, looks), (Waited::Result(outcome), 3));
     }
 
     /// A newer service, a broken file, and an id with terminal control characters claim nothing.
