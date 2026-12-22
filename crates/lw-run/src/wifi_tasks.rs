@@ -79,7 +79,8 @@ pub(super) fn follow_level(ctx: &Ctx, iv: &mut config::Intervals, poll: &mut Wif
 pub(super) trait WifiRead {
     fn station(&mut self, iface: &str) -> anyhow::Result<WifiStation>;
     fn survey(&mut self, iface: &str) -> anyhow::Result<Vec<SurveyEntry>>;
-    /// Starts an active scan (the extra scan of a busy channel, task 0558).
+    /// Starts an active scan (the extra scan of a busy channel, task 0558). A scan that runs
+    /// already is an error; [`crate::scan_watch::trigger_own_scan`] knows it.
     fn trigger_scan(&mut self, _iface: &str) -> anyhow::Result<()> {
         anyhow::bail!("this radio starts no scan")
     }
@@ -96,7 +97,7 @@ impl WifiRead for wifi::Nl80211 {
         wifi::Nl80211::survey(self, iface)
     }
     fn trigger_scan(&mut self, iface: &str) -> anyhow::Result<()> {
-        wifi::Nl80211::trigger_scan(self, iface)
+        self.start_scan(iface)
     }
     fn scan_results(&mut self, iface: &str) -> anyhow::Result<Vec<ScanBss>> {
         wifi::Nl80211::scan_results(self, iface)

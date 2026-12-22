@@ -86,6 +86,8 @@ struct OpenScan {
     since: Duration,
     /// A start in this scan was not ours.
     external: bool,
+    /// The time of our trigger that made the last start ours.
+    trigger: Option<Duration>,
 }
 
 /// A scan that ended: a tick that ran while it was open is marked, also after the end.
@@ -94,6 +96,7 @@ struct ClosedScan {
     since: Duration,
     end: Duration,
     external: bool,
+    trigger: Option<Duration>,
 }
 
 /// Open scans per interface index, the ended scans per index ([`limits::CLOSED_KEEP`]), and the
@@ -111,19 +114,34 @@ impl ScanTracker {
         self.own.insert(ifindex, at);
     }
 
+    /// The kernel did not take our trigger of time `at`: no start is ours. A scan that already
+    /// counted as ours for this trigger (a start between the note and the answer) is external.
+    pub fn trigger_refused(&mut self, ifindex: u32, at: Duration) {
+        if self.own.get(&ifindex) == Some(&at) {
+            self.own.remove(&ifindex);
+        }
+        if let Some(o) = self.open.get_mut(&ifindex).filter(|o| o.trigger == Some(at)) {
+            o.external = true;
+        }
+        for c in self.closed.get_mut(&ifindex).into_iter().flatten().filter(|c| c.trigger == Some(at)) {
+            c.external = true;
+        }
+    }
+
     /// One event at `at`. A second start before the end keeps the scan open; it is external when
     /// any start in it was. An end without a start changes nothing.
     pub fn on_event(&mut self, ev: ScanEvent, at: Duration) {
         match ev.edge {
             ScanEdge::Start => {
-                let external = !self.take_own(ev.ifindex, at) || self.open_at(ev.ifindex, at).is_some_and(|o| o.external);
-                self.open.insert(ev.ifindex, OpenScan { since: at, external });
+                let trigger = self.take_own(ev.ifindex, at);
+                let external = trigger.is_none() || self.open_at(ev.ifindex, at).is_some_and(|o| o.external);
+                self.open.insert(ev.ifindex, OpenScan { since: at, external, trigger });
             }
             ScanEdge::End => {
                 if let Some(o) = self.open.remove(&ev.ifindex).filter(|o| at.saturating_sub(o.since) <= limits::EXTERNAL_SCAN_MAX_S) {
                     let closed = self.closed.entry(ev.ifindex).or_default();
                     closed.retain(|c| at.saturating_sub(c.end) <= limits::CLOSED_KEEP);
-                    closed.push(ClosedScan { since: o.since, end: at, external: o.external });
+                    closed.push(ClosedScan { since: o.since, end: at, external: o.external, trigger: o.trigger });
                 }
             }
         }
@@ -159,13 +177,11 @@ impl ScanTracker {
 
     /// A start at `at` is ours when our trigger on the same index is within the window, before or
     /// after it (the two threads do not order their clocks). One trigger makes one start ours: the
-    /// next start in the window is of another program.
-    fn take_own(&mut self, ifindex: u32, at: Duration) -> bool {
-        let ours = self.own.get(&ifindex).is_some_and(|t| at.abs_diff(*t) <= limits::OWN_TRIGGER_WINDOW);
-        if ours {
-            self.own.remove(&ifindex);
-        }
-        ours
+    /// next start in the window is of another program. Returns the time of the trigger.
+    fn take_own(&mut self, ifindex: u32, at: Duration) -> Option<Duration> {
+        let trigger = self.own.get(&ifindex).copied().filter(|t| at.abs_diff(*t) <= limits::OWN_TRIGGER_WINDOW)?;
+        self.own.remove(&ifindex);
+        Some(trigger)
     }
 }
 

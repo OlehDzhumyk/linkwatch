@@ -146,6 +146,15 @@ impl Nl80211 {
     /// Starts an active scan. Results appear later in [`Self::scan_results`].
     /// A scan that is already running (EBUSY) counts as success.
     pub fn trigger_scan(&mut self, iface: &str) -> Result<()> {
+        match self.start_scan(iface) {
+            Err(e) if scan_runs_already(&e) => Ok(()),
+            r => r,
+        }
+    }
+
+    /// As [`Self::trigger_scan`], but a scan that is already running is an error
+    /// ([`scan_runs_already`]): the kernel then starts no scan of ours.
+    pub fn start_scan(&mut self, iface: &str) -> Result<()> {
         match self.request(CMD_TRIGGER_SCAN, iface, false) {
             Ok(_) => Ok(()),
             Err(e) => match errno(&e) {
@@ -153,7 +162,6 @@ impl Nl80211 {
                     "triggering a Wi-Fi scan on {iface} needs CAP_NET_ADMIN \
                      (run as root or grant cap_net_admin); only cached results are available"
                 ),
-                Some(libc::EBUSY) => Ok(()),
                 _ => Err(e.context(format!("TRIGGER_SCAN on {iface}"))),
             },
         }
@@ -170,6 +178,11 @@ impl Nl80211 {
         }
         Ok(out)
     }
+}
+
+/// An error of [`Nl80211::start_scan`]: a scan, of any program, runs on the interface now.
+pub fn scan_runs_already(e: &anyhow::Error) -> bool {
+    errno(e) == Some(libc::EBUSY)
 }
 
 pub(crate) fn parse_power_save(attrs_buf: &[u8]) -> Result<Option<bool>> {

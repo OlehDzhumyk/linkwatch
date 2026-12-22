@@ -20,6 +20,8 @@ fn parse(buf: &[u8]) -> Vec<ScanEvent> {
 enum Step {
     /// Our scan thread triggers a scan on this index.
     Own(u32),
+    /// The kernel refuses our trigger of this time (ms) on this index.
+    Refused(u32, u64),
     /// A kernel message: command and index.
     Kernel(u8, u32),
 }
@@ -33,7 +35,7 @@ enum At {
 }
 
 use At::{Do, Expect};
-use Step::{Kernel, Own};
+use Step::{Kernel, Own, Refused};
 const START: u8 = CMD_TRIGGER_SCAN;
 const RESULTS: u8 = CMD_NEW_SCAN_RESULTS;
 const ABORTED: u8 = CMD_SCAN_ABORTED;
@@ -106,6 +108,18 @@ fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
                 Expect(100, 4, Some(false)),
             ],
         ),
+        (
+            "a refused trigger, then a scan of another program: external",
+            &[Do(0, Own(3)), Do(5, Refused(3, 0)), Do(500, Kernel(START, 3)), Expect(600, 3, Some(true))],
+        ),
+        (
+            "a start between our trigger and its refusal: external",
+            &[Do(0, Own(3)), Do(3, Kernel(START, 3)), Expect(4, 3, Some(false)), Do(5, Refused(3, 0)), Expect(600, 3, Some(true))],
+        ),
+        (
+            "a refusal of an old trigger changes no scan of the new one",
+            &[Do(0, Own(3)), Do(3000, Own(3)), Do(3010, Refused(3, 0)), Do(3050, Kernel(START, 3)), Expect(3100, 3, Some(false))],
+        ),
         ("other commands are not scan events", &[Do(0, Kernel(CMD_CONNECT, 3)), Expect(10, 3, None)]),
     ];
     for (name, steps) in rows {
@@ -113,6 +127,7 @@ fn scan_start_is_ours_only_near_our_trigger_and_a_lost_end_clears() {
         for at in *steps {
             match *at {
                 Do(ms, Own(ifx)) => tr.own_trigger(ifx, Duration::from_millis(ms)),
+                Do(_, Refused(ifx, trigger)) => tr.trigger_refused(ifx, Duration::from_millis(trigger)),
                 Do(ms, Kernel(cmd, ifx)) => {
                     for ev in parse(&datagram(cmd, ifx)) {
                         tr.on_event(ev, Duration::from_millis(ms));
@@ -188,6 +203,9 @@ fn a_tick_with_two_closed_scans_keeps_the_external_one() {
     assert_eq!(tr.during(3, ms(1_000), ms(1_900)), Some(true), "a read removes no scan: the survey reading looks further back");
     assert_eq!(tr.during(4, ms(1_000), ms(1_900)), Some(true), "the other radio has its own scan");
     assert_eq!(tr.during(3, ms(2_000), ms(2_900)), None, "the next tick");
+    // Our trigger was refused after all: its closed scan was of another program.
+    tr.trigger_refused(3, ms(1_400));
+    assert_eq!(tr.during(3, ms(1_400), ms(1_900)), Some(true));
 }
 
 #[test]
