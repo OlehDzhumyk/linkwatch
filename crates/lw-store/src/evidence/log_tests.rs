@@ -47,7 +47,7 @@ fn a_trigger_without_an_index_entry_has_a_line_of_its_own() {
     std::fs::write(index::dir_of(&dir).join(index::INDEX_FILE), r#"{"v":99}"#).unwrap();
     let queue: Queue = Arc::new(Mutex::new(vec![redact_tests::outage(redact_tests::t0(), 10); 2]));
     let (lines, _g) = capture();
-    assert!(move_first(&dir, &queue, &Mutex::new(()), 2, redact_tests::t0()).is_empty());
+    assert!(move_first(&dir, &queue, &Mutex::new(()), 2).is_empty());
     let journal = lines.visible();
     assert_eq!(journal.iter().filter(|l| l.contains("bundles=2") && l.contains("is lost")).count(), 1, "{journal:?}");
     assert!(!journal.iter().any(|l| l.contains("pending")), "{journal:?}");

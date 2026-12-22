@@ -143,8 +143,9 @@ at a time. The bundles of the open session and of a close go before those of the
 
 The recovery (`crates/lw-store/src/evidence/closed.rs`) looks for `pending` entries of closed sessions. It
 runs in the background when a session opens, and then every 10 min (`EXPIRE_EVERY`). One pass reads the
-index of at most 50 sessions (`CLOSED_SESSIONS_PER_PASS`), the newest first. The next pass reads the
-next 50. After the oldest session it starts again at the newest one. It skips the open session, and a
+index of at most 50 sessions (`CLOSED_SESSIONS_PER_PASS`), the newest first. Each next pass
+reads the 10 newest again (`NEWEST_PER_PASS`), so a build that failed gets its next try in time, and
+then the next 40. After the oldest session the walk starts again. It skips the open session, and a
 session whose job still runs. It writes no file in a session that has no `pending` entry.
 
 | Case | Who waits for the job | The bundles |
@@ -162,13 +163,13 @@ session whose job still runs. It writes no file in a session that has no `pendin
 | A build fails (a full disk, a write error) | - | `pending`; the next pass of the recovery after the close, or the next open, tries again |
 | The index cannot be written when a trigger gets its entry | - | lost; one warning has the number, and no try follows |
 | The disk is low (`events_only`, `stopped`) | - | `not_written` with `disk_mode`; when the index cannot be written, `pending` until a later pass can write it |
-| An entry is still `pending` 1 h after its window (`PENDING_MAX`) | - | `not_written` with `failed` |
+| An entry is still `pending` 1 h after its window (`PENDING_MAX`) | - | `not_written` with `failed`; not while its build waits or runs. A complete bundle file makes it `written` |
 | The folder of the session disappears | - | nothing is written, and no folder is made; the other sessions go on |
-| Retention runs at the same time | - | it keeps the days of each `pending` entry that is not older than 1 h, or whose session has a job, also of a closed session |
+| Retention runs at the same time | - | it keeps the days of each `pending` entry that is not older than 1 h, that has a builder, or whose session has a job, also of a closed session |
 
 Limits: a bundle that the recovery writes has no `live` part. An index of a newer format, or a broken
 index of a closed session, is not changed, so its entries stay as they are. With more than 50 closed
-sessions, a pass comes to an old one later: 200 sessions take 4 passes, about 30 min.
+sessions, a pass comes to an old one later: 200 sessions take 5 passes, about 40 min.
 
 ## 2. The statistics view (0429)
 

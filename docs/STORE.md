@@ -51,6 +51,11 @@ writes the bundle, also of a closed session, until 1 h after the end of its wind
 that the writer could not write are counted lost (a `DroppedRecords` event, or the close log line
 when the events file is the one that waits).
 
+Limit: the close releases `.lock` while the bundle jobs of the process can still run. A second
+process that a person starts by hand on the same data folder can then work on the same bundles: a
+bundle can be written two times, or an entry can keep a wrong state. The service has one process, so
+this does not occur there.
+
 ## 4. The salt file `addr_salt` can test addresses
 
 Source: task 0225. File: `crates/lw-store/src/addr_salt.rs`.

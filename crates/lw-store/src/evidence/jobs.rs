@@ -13,6 +13,8 @@ struct Jobs {
     running: Vec<(u64, PathBuf)>,
     /// The session dirs that a store of this process has open.
     open: Vec<(u64, PathBuf)>,
+    /// The session dir and the key of each entry that has a builder.
+    held: Vec<(u64, PathBuf, String)>,
     count: u64,
     /// A builder has the turn.
     building: bool,
@@ -20,7 +22,8 @@ struct Jobs {
     first: usize,
 }
 
-static JOBS: Mutex<Jobs> = Mutex::new(Jobs { running: Vec::new(), open: Vec::new(), count: 0, building: false, first: 0 });
+static JOBS: Mutex<Jobs> =
+    Mutex::new(Jobs { running: Vec::new(), open: Vec::new(), held: Vec::new(), count: 0, building: false, first: 0 });
 static CHANGED: Condvar = Condvar::new();
 
 fn jobs() -> MutexGuard<'static, Jobs> {
@@ -41,11 +44,6 @@ impl Jobs {
         let id = self.next_id();
         self.running.push((id, dir.to_path_buf()));
         Job(id)
-    }
-
-    /// A builder of `order` can take the turn now.
-    fn is_free_for(&self, order: Order) -> bool {
-        !self.building && (order == Order::First || self.first == 0)
     }
 }
 
@@ -97,6 +95,32 @@ impl Drop for OpenSession {
     }
 }
 
+/// A `pending` entry that has a builder, from its entry in the index to the end of the build. An
+/// entry of a `report` trigger is old from its first moment, and its builder can wait for the turn:
+/// until the drop no one sets the entry to `failed`, and retention keeps its days.
+pub(crate) struct Held(u64);
+
+impl Held {
+    /// Call it in the index update that adds the entry, so no other update comes between.
+    pub(crate) fn new(session_dir: &Path, key: &str) -> Self {
+        let mut j = jobs();
+        let id = j.next_id();
+        j.held.push((id, session_dir.to_path_buf(), key.to_string()));
+        Self(id)
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        jobs().held.retain(|(id, ..)| *id != self.0);
+    }
+}
+
+/// The keys of the session whose entries have a builder now.
+pub(crate) fn held_keys(session_dir: &Path) -> Vec<String> {
+    jobs().held.iter().filter(|(_, d, _)| d == session_dir).map(|(.., key)| key.clone()).collect()
+}
+
 /// Who builds before whom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Order {
@@ -115,7 +139,7 @@ pub(crate) fn turn(order: Order) -> Turn {
     let mut j = jobs();
     let first = usize::from(order == Order::First);
     j.first += first;
-    let mut j = wait_while(j, |j| !j.is_free_for(order));
+    let mut j = wait_while(j, |j| j.building || (order == Order::Last && j.first > 0));
     j.first -= first;
     j.building = true;
     Turn(())
@@ -179,15 +203,28 @@ fn pending(session_dir: &Path) -> usize {
 mod tests {
     use super::*;
 
-    /// The bundles of the open session go before those of the recovery, whoever asked first.
+    /// The bundles of the open session go before those of the recovery, whoever asked first. Many
+    /// builders of the recovery wait, so without the order one of them comes first in some round.
     #[test]
     fn the_open_session_builds_before_the_recovery() {
-        let free = |building, first| {
-            let j = Jobs { running: Vec::new(), open: Vec::new(), count: 0, building, first };
-            [Order::First, Order::Last].map(|o| j.is_free_for(o))
-        };
-        assert_eq!(free(false, 0), [true, true]);
-        assert_eq!(free(false, 1), [true, false], "a builder of the open session waits");
-        assert_eq!([free(true, 0), free(true, 1)], [[false, false]; 2], "one build at a time");
+        for round in 0..10 {
+            let order = Mutex::new(Vec::new());
+            let builder = |who| {
+                let _turn = turn(who);
+                order.lock().unwrap().push(who);
+            };
+            std::thread::scope(|s| {
+                let now = turn(Order::First);
+                let last = [(); 8].map(|()| s.spawn(|| builder(Order::Last)));
+                let first = s.spawn(|| builder(Order::First));
+                while jobs().first == 0 {
+                    assert!(!first.is_finished(), "two builds at the same time");
+                    std::thread::yield_now();
+                }
+                assert!(!last.iter().any(|t| t.is_finished()), "two builds at the same time");
+                drop(now);
+            });
+            assert_eq!(order.lock().unwrap()[0], Order::First, "round {round}");
+        }
     }
 }

@@ -4,7 +4,7 @@ use super::super::jobs::{OpenSession, finish_bundles, has_job, hold_for_test, tu
 use super::super::redact_tests::{outage, planted_session, t0};
 use super::super::{READ_DIR, Trigger, add_pending_for_test, files, index, make_dirs, process};
 use super::*;
-use crate::model::{EvidenceEntry, EvidenceKind, EvidenceLive, EvidenceRead, NotWrittenReason};
+use crate::model::{EvidenceEntry, EvidenceKind, EvidenceLive, EvidenceRead, EvidenceStatus, NotWrittenReason};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::time::Duration;
 
@@ -82,7 +82,7 @@ fn each_entry_that_a_closed_session_left_ends() {
 /// The start reads a bounded number of sessions, the newest first. The next passes reach the rest,
 /// then the walk starts again at the newest one.
 #[test]
-fn two_hundred_sessions_take_four_passes_from_the_newest() {
+fn two_hundred_sessions_take_five_passes_from_the_newest() {
     let d = tempfile::tempdir().unwrap();
     let other = left(d.path(), "zz-copy"); // no session name: after all the others
     let index_file = |dir: &Path| index::dir_of(dir).join(index::INDEX_FILE);
@@ -94,7 +94,7 @@ fn two_hundred_sessions_take_four_passes_from_the_newest() {
     };
     let dirs: Vec<PathBuf> = (0..200).rev().map(copy).collect();
     let mut first = 0;
-    for end in [50, 100, 150, 200] {
+    for end in [50, 90, 130, 170] {
         first = pass_at(d.path(), first, t0() + SOON, false);
         assert_eq!(first, end, "the start of the next pass");
         let done = dirs.iter().take_while(|dir| state(dir) == WRITTEN).count();
@@ -102,8 +102,10 @@ fn two_hundred_sessions_take_four_passes_from_the_newest() {
         assert_eq!((done, waits), (end, 200 - end));
     }
     assert_eq!(state(&other), PENDING);
+    // A build in the newest session failed in the pass before: each pass looks there again.
+    index::update(&dirs[0], |i| i.entries[0].status = EvidenceStatus::Pending).unwrap();
     assert_eq!(pass_at(d.path(), first, t0() + SOON, false), 0);
-    assert_eq!(state(&other), WRITTEN);
+    assert_eq!([state(&dirs[0]), state(&dirs[199]), state(&other)], [WRITTEN; 3]);
 }
 
 /// All files under `dir`, with their bytes.

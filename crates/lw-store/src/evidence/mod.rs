@@ -31,7 +31,7 @@ pub(crate) use later::add as add_later;
 pub use limits::{BUNDLE_MIN_OUTAGE_S, MARK_BUNDLES_PER_DAY};
 pub use report::{ReportFill, entries, head_onsets, late_days, set_report_parts};
 
-use crate::model::{EvidenceKind, EvidenceLive, EvidenceStatus, NotWrittenReason};
+use crate::model::{EvidenceEntry, EvidenceKind, EvidenceLive, EvidenceStatus, NotWrittenReason};
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use index::Outcome;
 use jobs::Order;
@@ -123,11 +123,22 @@ pub(crate) fn process_with(
     disk_mode: bool,
     gap_until: Option<DateTime<Utc>>,
 ) -> io::Result<()> {
-    let key = index::update(dir, |i| {
-        index::expire(i, now);
-        index::add_pending(i, dir, t)
-    })?;
-    build(dir, &key, t, now, disk_mode, gap_until, Order::First)
+    let taken = index::update(dir, |i| Taken::add(i, dir, t.clone()))?;
+    build(dir, &taken.key, t, now, disk_mode, gap_until, Order::First)
+}
+
+/// A trigger with its `pending` entry, until its build ends.
+struct Taken {
+    key: String,
+    t: Trigger,
+    _held: jobs::Held,
+}
+
+impl Taken {
+    fn add(idx: &mut crate::model::EvidenceIndex, dir: &Path, t: Trigger) -> Self {
+        let key = index::add_pending(idx, dir, &t);
+        Self { _held: jobs::Held::new(dir, &key), key, t }
+    }
 }
 
 /// Waits for its turn, then writes the bundle of the `pending` entry `key` and the entry state. An
@@ -205,13 +216,14 @@ fn create_with_mode(_dir: &Path, read: &Path, _mode: u32) -> io::Result<()> {
 
 /// The days of one session that the bundle work needs (ADR 0018 D4 rule 2): the queued triggers (the
 /// live session has a queue) and the `pending` entries, from - 120 s to `to`, at most `max_days` days
-/// each. An old entry counts only while the session has a job.
+/// each. An old entry counts only while it has a builder, or its session has a job.
 pub(crate) fn protected_days(session_dir: &Path, queue: Option<&Queue>, now: DateTime<Utc>, max_days: u32) -> Vec<(NaiveDate, NaiveDate)> {
     // The queue before the index: a trigger leaves the queue after its entry is there.
     let mut spans: Vec<(DateTime<Utc>, DateTime<Utc>)> =
         queue.map(|q| q.lock().unwrap_or_else(|e| e.into_inner()).iter().map(Trigger::window).collect()).unwrap_or_default();
-    let has_job = jobs::has_job(session_dir);
-    let needed = entries(session_dir).into_iter().filter(|e| e.status == EvidenceStatus::Pending && (has_job || !index::is_old(e, now)));
+    let (has_job, held) = (jobs::has_job(session_dir), jobs::held_keys(session_dir));
+    let is_needed = |e: &EvidenceEntry| has_job || held.contains(&e.key) || !index::is_old(e, now);
+    let needed = entries(session_dir).into_iter().filter(|e| e.status == EvidenceStatus::Pending && is_needed(e));
     spans.extend(needed.map(|e| (e.from, e.to)));
     spans
         .into_iter()
@@ -266,8 +278,8 @@ impl Driver {
     }
 
     /// Starts the next job when none runs: recovery at open, then queued triggers, then the head
-    /// part of an open incident, then the expiry of old `pending` entries. The recovery of closed
-    /// sessions has a job of its own.
+    /// part of an open incident, then the end of `pending` entries that no build ended. The recovery
+    /// of closed sessions has a job of its own.
     pub(crate) fn tick(&mut self, disk_mode: bool) {
         let now = self.clock.now();
         self.release(Some(now));
@@ -292,8 +304,8 @@ impl Driver {
         if !self.queue.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
             let (queue, moving) = (self.queue.clone(), self.moving.clone());
             return self.spawn(move || {
-                let moved = move_first(&dir, &queue, &moving, 1, now);
-                moved.iter().try_for_each(|(key, t)| build(&dir, key, t, now, disk_mode, None, Order::First))
+                let moved = move_first(&dir, &queue, &moving, 1);
+                moved.iter().try_for_each(|m| build(&dir, &m.key, &m.t, now, disk_mode, None, Order::First))
             });
         }
         let onset = *self.onset.borrow();
@@ -303,7 +315,7 @@ impl Driver {
         }
         if self.last_expire.is_none_or(|t| t.elapsed() >= EXPIRE_EVERY) {
             self.last_expire = Some(Instant::now());
-            self.spawn(move || index::update(&dir, |i| index::expire(i, now)).map(drop));
+            self.spawn(move || left::settle(&dir, now, Order::First).map(drop));
         }
     }
 
@@ -320,7 +332,7 @@ impl Driver {
         self.release(None);
         let (dir, now, running) = (self.dir.clone(), self.clock.now(), self.running.take());
         let count = self.queue.lock().unwrap_or_else(|e| e.into_inner()).len();
-        let moved = move_first(&dir, &self.queue, &self.moving, count, now);
+        let moved = move_first(&dir, &self.queue, &self.moving, count);
         if running.is_none() && moved.is_empty() {
             return;
         }
@@ -331,8 +343,8 @@ impl Driver {
             if let Some(rx) = running {
                 let _ = rx.recv(); // the job of the last tick
             }
-            for (key, t) in moved {
-                if let Err(e) = build(&dir, &key, &t, now, disk_mode, None, Order::First) {
+            for m in moved {
+                if let Err(e) = build(&dir, &m.key, &m.t, now, disk_mode, None, Order::First) {
                     tracing::warn!(error = %e, "evidence: a bundle was not written at the end of the session; {TRIED_AGAIN}");
                 }
             }
@@ -352,30 +364,28 @@ impl Driver {
 }
 
 /// Gives the first `count` triggers of the queue their `pending` entries, then takes them out of the
-/// queue: their days stay protected the whole time. Gives the key of each. On an error they leave the
-/// queue too, and their bundles are lost: an index that cannot be written must not stop the later ones.
-fn move_first(dir: &Path, queue: &Queue, moving: &Mutex<()>, count: usize, now: DateTime<Utc>) -> Vec<(String, Trigger)> {
+/// queue: their days stay protected the whole time. Gives them with their keys. On an error they
+/// leave the queue too, and their bundles are lost: an index that cannot be written must not stop the
+/// later ones.
+fn move_first(dir: &Path, queue: &Queue, moving: &Mutex<()>, count: usize) -> Vec<Taken> {
     let _one_at_a_time = moving.lock().unwrap_or_else(|e| e.into_inner());
     let first: Vec<Trigger> = queue.lock().unwrap_or_else(|e| e.into_inner()).iter().take(count).cloned().collect();
     if first.is_empty() {
         return Vec::new();
     }
-    let keys = index::update(dir, |i| {
-        index::expire(i, now);
-        first.iter().map(|t| index::add_pending(i, dir, t)).collect::<Vec<_>>()
-    });
-    queue.lock().unwrap_or_else(|e| e.into_inner()).drain(..first.len());
-    match keys {
-        Ok(keys) => keys.into_iter().zip(first).collect(),
-        Err(e) => {
-            tracing::warn!(bundles = first.len(), error = %e, "evidence: a trigger got no index entry; its bundle is lost");
-            Vec::new()
-        }
-    }
+    let n = first.len();
+    let taken = index::update(dir, |i| first.into_iter().map(|t| Taken::add(i, dir, t)).collect::<Vec<_>>());
+    queue.lock().unwrap_or_else(|e| e.into_inner()).drain(..n);
+    taken.unwrap_or_else(|e| {
+        tracing::warn!(bundles = n, error = %e, "evidence: a trigger got no index entry; its bundle is lost");
+        Vec::new()
+    })
 }
 
 #[cfg(test)]
 mod compat_tests;
+#[cfg(test)]
+mod driver_tests;
 #[cfg(test)]
 mod log_tests;
 #[cfg(test)]

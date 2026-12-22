@@ -4,7 +4,7 @@
 
 use super::jobs::{self, Order};
 use super::limits::{AFTER_END_S, BUNDLE_TARGET_BYTES};
-use super::{Trigger, files, index};
+use super::{Trigger, files, head, index};
 use crate::model::{EvidenceEntry, EvidenceIndex, EvidenceKind, EvidenceRead, EvidenceStatus};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::io;
@@ -29,19 +29,23 @@ pub(super) fn recover(session_dir: &Path, keys: &[String], now: DateTime<Utc>, d
     Ok(idx)
 }
 
-/// Before the builds: removes the temporary files of a killed run, sets the entries whose bundle is
-/// complete on the disk to `written`, and the old ones to `failed`.
-fn settle(session_dir: &Path, now: DateTime<Utc>, order: Order) -> io::Result<EvidenceIndex> {
+/// Without a build: removes the temporary files of a killed run, sets the entries whose bundle is
+/// complete on the disk to `written`, and the old ones to `failed`. The head files of these go.
+pub(super) fn settle(session_dir: &Path, now: DateTime<Utc>, order: Order) -> io::Result<EvidenceIndex> {
     let _turn = jobs::turn(order); // no build writes a temporary file now
     index::remove_temp_files(session_dir);
-    let complete = complete(session_dir);
-    index::update(session_dir, |i| {
+    let (before, complete) = (pending_keys(session_dir), complete(session_dir));
+    let idx = index::update(session_dir, |i| {
         for (key, bytes) in &complete {
             index::finish(i, key, &index::Outcome::Written { bytes: *bytes, over_target: *bytes > BUNDLE_TARGET_BYTES as u64 }, now);
         }
-        index::expire(i, now);
+        index::expire(i, session_dir, now);
         i.clone()
-    })
+    })?;
+    for e in idx.entries.iter().filter(|e| e.status != EvidenceStatus::Pending && before.contains(&e.key)) {
+        head::remove(session_dir, &e.key);
+    }
+    Ok(idx)
 }
 
 /// The `pending` entries whose bundle file is there: a crash came between the file and the index. The
