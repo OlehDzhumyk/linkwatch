@@ -12,7 +12,7 @@ import type { SupportPointRow } from "./SupportPointRow.js";
 
 export type SupportPack = { generated_at: string, audience: SupportAudience, lang: SupportLang, redaction: RedactionLevel, title: string, verdict_headline: string, methodology: Array<string>, readiness: ReadinessAssessment, ruled_out: AlreadyRuledOut, asks: Array<SupportAsk>, findings: Array<string>, 
 /**
- * What the sessions cannot prove, e.g. an ISP hop that was never found.
+ * What the sessions cannot prove, e.g. the line or the internet when the ISP hop was not seen.
  */
 session_limits: Array<string>, points: Array<SupportPointRow>, incidents: Array<SupportIncidentRow>, 
 /**

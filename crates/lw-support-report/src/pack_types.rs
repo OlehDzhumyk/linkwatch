@@ -112,7 +112,7 @@ pub struct SupportPack {
     pub ruled_out: AlreadyRuledOut,
     pub asks: Vec<SupportAsk>,
     pub findings: Vec<String>,
-    /// What the sessions cannot prove, e.g. an ISP hop that was never found.
+    /// What the sessions cannot prove, e.g. the line or the internet when the ISP hop was not seen.
     pub session_limits: Vec<String>,
     pub points: Vec<SupportPointRow>,
     pub incidents: Vec<SupportIncidentRow>,
