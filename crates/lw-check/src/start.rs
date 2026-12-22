@@ -37,8 +37,8 @@ pub fn path_may_come_up(items: &[Item]) -> bool {
     items.iter().any(|i| i.level == crate::Level::Fail && (i.code == "no_live_path" || i.name.starts_with("iface ")))
 }
 
-/// Puts the token line where `check` has it: after "clock" and "wired path". Without a "clock"
-/// line `check` stopped early, and it has no token line then.
+/// Puts the token line where `check` has it: after "clock" and "wired path". A list without a
+/// "clock" line is not one of `check`: it stays as it is.
 fn put_token_line(items: &mut Vec<Item>, line: Option<Item>) {
     let Some(line) = line else { return };
     let Some(clock) = items.iter().position(|i| i.name == "clock") else { return };
