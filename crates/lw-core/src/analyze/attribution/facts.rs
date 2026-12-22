@@ -1,6 +1,7 @@
 //! The input of the detective: what is known about one incident (section 3 of the design).
 
 use super::limits;
+use crate::analyze::busy::BusyRaised;
 use crate::analyze::limits::tick_floor;
 use crate::classify::OwnActivity;
 use crate::model::{DnsClassCounts, HostAlertCause, IfaceRole};
@@ -101,6 +102,9 @@ pub struct IncidentFacts {
     pub comparable_paths: u32,
     pub router_hit: bool,
     pub ap_disconnect: bool,
+    /// ... and only a timeout says so: this host heard no answer. The access point did nothing that
+    /// we know of, so a busy channel can be the reason.
+    pub ap_timeout_only: bool,
     pub clock_jump_near: bool,
     pub router_reboot_near: bool,
     pub router_wan_down_near: bool,
@@ -116,6 +120,13 @@ pub struct IncidentFacts {
     pub signal_dbm: Option<f64>,
     /// Median channel busy (%) around the incident.
     pub busy_pct: Option<f64>,
+    /// The channel was much busier than usual around the incident (`analyze::busy`, ADR 0025).
+    pub busy_raised: Option<BusyRaised>,
+    /// The same with every reading, also those in the time of our own load.
+    pub air_full: Option<BusyRaised>,
+    /// The channel was too busy, and each other path that took part is a Wi-Fi path that failed on
+    /// a channel that was too busy as well, and the router answered none of them: no independent path.
+    pub others_on_busy_air: bool,
     /// The session clock was not synchronized: router log lines cannot be matched in time.
     pub clock_unsynced: bool,
     /// The episode proves that it failed beyond the router: the router answered in its bad ticks
@@ -145,6 +156,7 @@ impl IncidentFacts {
             comparable_paths: 0,
             router_hit: false,
             ap_disconnect: false,
+            ap_timeout_only: false,
             clock_jump_near: false,
             router_reboot_near: false,
             router_wan_down_near: false,
@@ -155,6 +167,9 @@ impl IncidentFacts {
             no_ip: false,
             signal_dbm: None,
             busy_pct: None,
+            busy_raised: None,
+            air_full: None,
+            others_on_busy_air: false,
             clock_unsynced: false,
             beyond_router_proven: false,
             dns: None,

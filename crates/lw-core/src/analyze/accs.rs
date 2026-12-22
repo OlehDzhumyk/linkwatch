@@ -112,6 +112,8 @@ pub(super) struct RadioAcc {
     pub(super) signal: Vec<(DateTime<Utc>, i32)>,
     pub(super) busy: Vec<(DateTime<Utc>, f64)>,
     pub(super) rx_busy: Vec<(DateTime<Utc>, f64)>,
+    /// What the busy channel rules need besides `busy` (task 0636).
+    pub(super) channel: super::busy::Channel,
     /// Frequency of the last sample that carried one. Only samples set it, so the result does
     /// not depend on how the Wi-Fi stream and the sample stream interleave while they are read.
     pub(super) last_freq_mhz: Option<u32>,

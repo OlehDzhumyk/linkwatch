@@ -48,6 +48,7 @@ For every configured or auto-detected physical interface (bound with `SO_BINDTOD
 Implemented over hand-parsed `nl80211` generic netlink attributes and TLVs:
 - **Station stats:** RSSI (instant + signal average), TX/RX bitrates, cumulative TX retries and failures, connected BSSID, frequency/channel, channel width (20/40/80/160 MHz), and `power_save` state.
 - **Channel survey:** Airtime busy/noise ratios (`ChannelLoad`) handling driver counter resets.
+- **Busy channel against its usual level:** the report names the time when a channel was much busier than usual in this session, with both numbers, as a likely reason. An outage in this time blames neither the router nor the line without other evidence (ADR 0025).
 - **MLME kernel events:** Disconnections (`wifi_disconnect`) capture reason codes and whether initiated by the AP (`by_ap`) or locally, plus roaming across BSSIDs (`roam`) and AP channel switches (`channel_change`).
 - **Passive beacon / probe-response Security IEs (`ScanBss`):**
   - Parses RSN (`IE 48`), WPA1 (`IE 221` MS OUI `00:50:F2:01`), WPS (`IE 221` MS OUI `00:50:F2:04`), and `BSS_CAPABILITY` privacy bit (`IE` + NL80211 capability).

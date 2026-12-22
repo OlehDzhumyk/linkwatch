@@ -1,13 +1,13 @@
 //! Per-tick counters of stage `ingest`: coverage, ticks without link, own traffic, stalls, RTTs
 //! and Wi-Fi bands.
 
-use super::super::accs::LinkAcc;
+use super::super::accs::{LinkAcc, RadioAcc};
 use super::super::engine::{IfAcc, is_evening, minute};
 use super::super::limits::tick_floor;
 use super::super::{DnsServerCount, Opts};
 use crate::analyze::accs::OwnRun;
 use crate::classify::{LossWindow, OwnActivity, ScanTail, TickClass, is_bad};
-use crate::model::{PathState, Sample};
+use crate::model::{IfaceRole, PathState, Sample};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
@@ -102,6 +102,14 @@ pub(super) fn is_heavy(s: &Sample, interval_s: f64, opts: &Opts) -> bool {
     !s.speedtest_active
         && (s.rx_delta.saturating_add(s.tx_delta) as f64 * 8.0 / secs >= opts.self_traffic_bps
             || s.pkt_delta.is_some_and(|p| p as f64 / secs >= opts.self_traffic_pps))
+}
+
+/// The load of this host on the air in one tick of a Wi-Fi path (task 0636): its traffic, our speed
+/// test, and a scan of any program (`Sample::scan_active`). A cable puts nothing on the air.
+pub(super) fn record_own_air(a: &mut RadioAcc, ts: DateTime<Utc>, s: &Sample, interval_s: f64, own: OwnActivity) {
+    if s.role == IfaceRole::Wifi {
+        a.channel.own.feed(ts, s, interval_s, own.any());
+    }
 }
 
 /// The host's own load on this interface: counts a heavy tick (`heavy`, [`is_heavy`]) and

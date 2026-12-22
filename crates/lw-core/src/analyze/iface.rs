@@ -1,5 +1,6 @@
 //! [`IfaceReport`]: the totals of one path in a report.
 
+use super::busy::finding::HarmfulBusyTime;
 use super::*;
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -17,6 +18,10 @@ pub struct IfaceReport {
     /// a hand-made report. Not in the JSON: `coverage` has the sums.
     #[serde(skip)]
     pub not_measured: Vec<(DateTime<Utc>, DateTime<Utc>)>,
+    /// The times in which the channel was much busier than usual and the path failed more (task
+    /// 0636). Not in the JSON: the finding `f_busy_raised` says it.
+    #[serde(skip)]
+    pub busy_times: Vec<HarmfulBusyTime>,
     pub role: Option<IfaceRole>,
     pub ticks: u64,
     /// Ticks without link or address (not counted as outages or in availability).

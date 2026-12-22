@@ -16,11 +16,6 @@ use super::windows::*;
 /// A signal this far below the interface median (dB) is a drop worth a note.
 /// Engineering estimate: about the step between "good" and "fair" Wi-Fi.
 const SIGNAL_DROP_DB: f64 = 8.0;
-/// A busy channel needs this many points above the median (and at least [`BUSY_MIN_PCT`]) for a note.
-/// Engineering estimate: a short burst of other traffic is normal; this much is interference.
-const BUSY_JUMP_PCT: f64 = 25.0;
-/// A busy channel below this share never gets a note.
-const BUSY_MIN_PCT: f64 = 60.0;
 /// LAN devices active near an episode need this many more than the median (and [`LAN_JUMP_RATIO`] times).
 /// Engineering estimate: a few devices more or less is the normal wobble of a home LAN.
 const LAN_JUMP_ABS: f64 = 5.0;
@@ -187,7 +182,7 @@ fn episode_notes(ep: &Episode, inp: &ContextInput, base: &Baselines) -> Vec<Msg>
     }
     if let (Some(a), Some(b)) = (inp.radios.get(ep.iface.as_str()), base.wifi.get(ep.iface.as_str())) {
         out.extend(signal_note(a, b.signal, w0, w1));
-        out.extend(busy_note(a, b.busy, w0, w1));
+        out.extend(a.busy_note((ep.start, ep.end), b.busy, (w0, w1)));
     }
     for r in inp.router_log.iter().filter(|r| router_log_near(r.ts, w0, w1)) {
         out.push(crate::msg!("c_router_log", "router log: {prio} {line}", prio = r.priority, line = r.text));
@@ -293,14 +288,6 @@ fn signal_note(a: &RadioAcc, base: Option<f64>, w0: DateTime<Utc>, w1: DateTime<
     let (Some(min), Some(base)) = (in_window(&a.signal, w0, w1).iter().map(|(_, s)| *s).min(), base) else { return None };
     (f64::from(min) < base - SIGNAL_DROP_DB)
         .then(|| crate::msg!("c_signal", "signal dropped to {min} dBm (usual {base})", min = min, base = format!("{base:.0}")))
-}
-
-/// The channel was much busier than usual (`base`, the session median) around the episode.
-fn busy_note(a: &RadioAcc, base: Option<f64>, w0: DateTime<Utc>, w1: DateTime<Utc>) -> Option<Msg> {
-    let mx = in_window(&a.busy, w0, w1).iter().map(|(_, b)| *b).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
-    let (Some(mx), Some(base)) = (mx, base) else { return None };
-    (mx > (base + BUSY_JUMP_PCT).max(BUSY_MIN_PCT))
-        .then(|| crate::msg!("c_busy", "channel busy {mx}% (usual {base}%)", mx = format!("{mx:.0}"), base = format!("{base:.0}")))
 }
 
 /// More LAN devices than usual were active around the episode.

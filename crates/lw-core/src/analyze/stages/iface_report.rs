@@ -6,7 +6,7 @@
 use super::super::coverage::CoverageTicks;
 use super::super::detect::robust_anomalies;
 use super::super::engine::{IfAcc, is_evening, local_hour};
-use super::super::limits::{self, BUSY_ANOMALY_FLOOR_PCT, tick_floor};
+use super::super::limits::{self, BUSY_ANOMALY_FLOOR_PCT};
 use super::super::rtt_counts::{RttCounts, quantile};
 use super::super::*;
 use super::episodes::Tracked;
@@ -16,14 +16,6 @@ use super::windows::{EVENING_HOURS as PEAK_HOURS, Span};
 /// A percentile needs at least this many samples; fewer are no distribution.
 /// Engineering estimate: with fewer than ten values the 95th percentile is the maximum.
 const PERCENTILE_MIN_SAMPLES: usize = 10;
-/// A stall on a Wi-Fi link counts as airtime congestion only when the local traffic stays below
-/// this rate (bytes/s, 1 Mbit/s): the link was idle, so the delay came from other devices.
-const AIRTIME_LOCAL_MAX_BPS: f64 = 125_000.0;
-/// ... and the channel was busy at least this much (%) ...
-const AIRTIME_BUSY_PCT: f64 = 55.0;
-/// ... within this many seconds of the stall.
-const AIRTIME_BUSY_WINDOW_S: i64 = 30;
-
 /// Options of the stage.
 pub(in crate::analyze) struct IfaceParams {
     pub tick_s: f64,
@@ -129,7 +121,8 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
         r.offpeak_net_rtt_p95 = quantile(hours.map(|(_, l)| l), 0.95);
     }
     if a.link.role == Some(IfaceRole::Wifi) {
-        r.wifi_airtime_congestion_stalls = airtime_congestion_stalls(a, p.tick_s);
+        r.wifi_airtime_congestion_stalls = busy::congestion_stalls(a, p.tick_s);
+        r.busy_times = busy::finding::harmful(a, eps, p.tick_s);
     }
     r.speed_tests = a.speed.len() as u32;
     r.speed_med_mbps = median(a.speed.iter().map(|(_, m)| *m));
@@ -153,22 +146,6 @@ fn coverage(a: &IfAcc, eff_ticks: u64, p: &IfaceParams) -> Coverage {
     let l = &a.link;
     let t = CoverageTicks { measured: eff_ticks, no_link: l.no_link_ticks, no_result: l.no_result_ticks, observer: l.ticks - eff_ticks };
     Coverage::of(t, p.tick_s, p.span_s)
-}
-
-/// Stalls on an idle local link that happened while the channel was busy.
-fn airtime_congestion_stalls(a: &IfAcc, tick_s: f64) -> u32 {
-    a.stall
-        .stall_events
-        .iter()
-        .filter(|(st_ts, local_bytes)| {
-            let local_bps = *local_bytes as f64 / tick_floor(tick_s);
-            local_bps < AIRTIME_LOCAL_MAX_BPS
-                && a.radio
-                    .busy
-                    .iter()
-                    .any(|(bt, busy)| (*bt - *st_ts).num_seconds().abs() <= AIRTIME_BUSY_WINDOW_S && *busy >= AIRTIME_BUSY_PCT)
-        })
-        .count() as u32
 }
 
 fn band_rows(a: &mut IfAcc, eps: &[&Episode], share: &ObserverShare, micro: f64) -> Vec<BandStats> {
@@ -254,7 +231,7 @@ fn evening_speed_med(speed: &[(DateTime<Utc>, f64)], tz: FixedOffset) -> Option<
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::accs::{BandAcc, LinkAcc, RadioAcc, StallAcc};
+    use super::super::super::accs::{BandAcc, LinkAcc};
     use super::super::episodes::EpFlags;
     use super::super::fixtures::{episode, t0};
     use super::*;
@@ -419,17 +396,5 @@ mod tests {
         a.radio.signal = day(10.0, &[(900, 3, 17.0)]).into_iter().map(|(t, v)| (t, -v as _)).collect();
         let got: Vec<String> = build(&mut ifs, &[], &params()).anomalies.into_iter().map(|a| a.metric).collect();
         assert_eq!(got, ["router RTT ms", "internet RTT ms", "signal dBm (weaker)"], "values under 20 stay anomalies");
-    }
-
-    #[test]
-    fn airtime_congestion_needs_an_idle_link_and_a_busy_channel() {
-        let mut a = IfAcc {
-            radio: RadioAcc { busy: vec![(at(100), 60.0)], ..Default::default() },
-            stall: StallAcc { stall_events: vec![(at(110), 1_000), (at(110), 500_000), (at(300), 1_000)], ..Default::default() },
-            ..Default::default()
-        };
-        assert_eq!(airtime_congestion_stalls(&a, 1.0), 1, "heavy local traffic and a far-away stall do not count");
-        a.radio.busy = vec![(at(100), 54.0)];
-        assert_eq!(airtime_congestion_stalls(&a, 1.0), 0);
     }
 }
