@@ -560,8 +560,8 @@ A script made these reads. A Rust reader is not slower.
 
 ### 6.3 Not checked
 
-- Each netlink, ethtool, nl80211 and Bluetooth call of section 3. The lab read was limited to `/proc` and `/sys`. The right comes from the kernel source.
-- On the Mac: the counters of `awdl0` while AirDrop runs; each CoreWLAN value of V76 and V77 without the location right; a cable adapter.
+- Each netlink, ethtool, nl80211 and Bluetooth call of section 3. The lab read was limited to `/proc` and `/sys`. The right comes from the kernel source. These tasks prove them: 0682 (V1, V4), 0683 (V17), 0685 (V30 to V39), 0686 (V43 to V45, V57).
+- On the Mac: the counters of `awdl0` while AirDrop runs; each CoreWLAN value of V76 and V77 without the location right; V74, V83, V84 and a part of V79; a cable adapter (V82, V85). Task 0689 proves them, and 0678 proves V82.
 - Which routers answer V51 to V54, and which public resolvers answer V65.
 - "No public header found": a search by name in the headers of the macOS 27 SDK. A search can miss a value with another name.
 - Windows: nobody searched. The column repeats `platform-maximum.md`.
