@@ -87,9 +87,9 @@ pub(super) trait Bus {
     async fn next(&mut self) -> Option<anyhow::Result<Received>>;
     async fn health(&self, source: ManagerSource) -> Result<(), ManagerNotSeen>;
     async fn device_name(&self, source: ManagerSource, path: &str) -> anyhow::Result<Option<String>>;
-    /// The kernel index of the interface with this name now.
+    /// The kernel index of the interface with this name now. None: gone or not readable.
     fn index_of(&self, name: &str) -> Option<u32> {
-        link::ifindex_sysfs(name)
+        link::ifindex_sysfs(name).known()
     }
 }
 

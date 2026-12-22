@@ -3,7 +3,8 @@
 
 use crate::limits::PING_TIMEOUT_MS;
 use lw_config::Config;
-use lw_model::{IfaceRole, LinkState, ProbeResult};
+use lw_model::{LinkState, ProbeResult};
+use lw_sense::link::Candidates;
 use lw_sense::{link as sys, probe};
 use std::net::IpAddr;
 use std::time::Duration;
@@ -25,13 +26,13 @@ fn faked() -> Option<fake::FakeNet> {
     fake::FAKE_NET.try_with(Clone::clone).ok()
 }
 
-/// The monitored interfaces, as the run resolves them.
-pub(crate) fn ifaces(cfg: &Config) -> Vec<(String, IfaceRole)> {
+/// The monitored interfaces, as the run finds them. None: they were not read.
+pub(crate) fn ifaces(cfg: &Config) -> Option<Candidates> {
     #[cfg(test)]
     if let Some(net) = faked() {
         return net.ifaces(cfg);
     }
-    lw_run::resolve_ifaces(cfg)
+    lw_run::find_ifaces(cfg)
 }
 
 pub(crate) fn link(iface: &str) -> LinkState {

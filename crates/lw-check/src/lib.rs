@@ -23,6 +23,7 @@ mod retention;
 pub mod service_socket;
 mod start;
 mod text;
+mod unmeasured;
 pub mod web_access;
 mod web_guests;
 mod web_home;
@@ -33,11 +34,11 @@ pub use deep::deep;
 pub use line::Line;
 pub use start::{check_at_start, path_may_come_up};
 pub use text::Lang;
+pub use unmeasured::calibration_gaps;
 pub use web_home::Fingerprint;
 
 pub(crate) use line::item;
 use lw_config::Config;
-use text::net as t;
 use text::report::PRINT_FIX;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,10 +79,10 @@ pub async fn check(cfg: &Config, fingerprint: Fingerprint) -> Vec<Item> {
 /// The lines of `check`, which print in each language.
 pub async fn check_lines(cfg: &Config, fingerprint: Fingerprint) -> Vec<Line> {
     let mut out = Vec::new();
-    let ifaces = net::ifaces(cfg);
+    let found = net::ifaces(cfg);
+    out.extend(unmeasured::lines(found.as_ref()));
+    let ifaces = found.unwrap_or_default().paths;
     if ifaces.is_empty() {
-        let line = item(Level::Fail, t::IFACES_NAME.p(), t::IFACES_NONE.p(), Some(t::IFACES_FIX.p()));
-        out.push(line.code("no_live_path"));
         // All problems of the host at once: the person must not find the next one at each run.
         preflight_net::icmp_permission(&mut out);
         host_lines(cfg, &ifaces, host::Ctx::default(), fingerprint, &mut out);

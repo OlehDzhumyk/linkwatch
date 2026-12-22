@@ -63,9 +63,10 @@ pub(super) fn is_usb_tether(root: &Path, iface: &str) -> bool {
 }
 
 /// The tethering links that [`super::list_candidates_in`] leaves out under the sysfs directory
-/// `root`, sorted by name. No log line.
-pub fn skipped_tethers_in(root: &Path) -> Vec<SkippedTether> {
-    physical_names(root).into_iter().filter_map(|iface| tether_driver(root, &iface).map(|driver| SkippedTether { iface, driver })).collect()
+/// `root`, sorted by name. No log line. None: the interfaces were not read.
+pub fn skipped_tethers_in(root: &Path) -> Option<Vec<SkippedTether>> {
+    let skipped = |iface: String| tether_driver(root, &iface).map(|driver| SkippedTether { iface, driver });
+    Some(physical_names(root)?.into_iter().filter_map(skipped).collect())
 }
 
 /// Unix: each test links a driver in a fake sysfs.
@@ -110,11 +111,11 @@ mod tests {
     }
 
     fn names(root: &Path) -> Vec<String> {
-        list_candidates_in(root).into_iter().map(|(n, _)| n).collect()
+        list_candidates_in(root).unwrap().into_names().collect()
     }
 
     fn skipped(root: &Path) -> Vec<(String, String)> {
-        skipped_tethers_in(root).into_iter().map(|s| (s.iface, s.driver)).collect()
+        skipped_tethers_in(root).unwrap().into_iter().map(|s| (s.iface, s.driver)).collect()
     }
 
     /// State table (tasks 0471, 0473): the sysfs driver decides, not the name; for the CDC drivers

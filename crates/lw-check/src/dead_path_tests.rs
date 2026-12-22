@@ -169,3 +169,38 @@ async fn a_host_with_no_interface_still_gets_the_host_lines() {
     assert_eq!(codes(&ready).iter().filter(|c| c.1).map(|c| c.0).collect::<Vec<_>>(), ["icmp_permission", "no_live_path"]);
     assert!(!items.iter().any(|i| i.name == "wired path"), "the first line says it");
 }
+
+/// Task 0627: interfaces that were not read are not "no interface", and neither are interfaces
+/// without a role: each has a line that names it. The fix gives a role only when the link can be read.
+#[tokio::test]
+async fn the_check_names_what_the_system_does_not_say() {
+    let h = host("unread-ifaces", &[]);
+    let lines = async |net: FakeNet| {
+        let items = FAKE_NET.scope(net, check(&h.0, |_| String::new())).await;
+        assert_eq!(assess(&items, &h.0).level, ReadyLevel::NoGo);
+        let of_ifaces = items.into_iter().filter(|i| i.name == "interfaces" || i.name.starts_with("iface "));
+        of_ifaces.map(|i| (i.name, i.level, i.code, i.detail, i.fix.unwrap_or_default())).collect::<Vec<_>>()
+    };
+    let (none, unread, no_role) = ("no network interface to monitor yet", "cannot be read", "no interface has a known role");
+    let (cable, not_yet) = ("plug in a cable", "this build cannot measure on this system yet");
+    let unread_fix = if cfg!(target_os = "linux") { "make /sys/class/net readable" } else { not_yet };
+    let readable = FakeNet::default().path("net7", None, None).no_role("net7");
+    // (case, network, detail and fix of the line "interfaces", fix of the line of net7)
+    let rows = [
+        ("control: read, and there is none", FakeNet::default(), none, cable, None),
+        ("not read", FakeNet::default().unread(), unread, unread_fix, None),
+        ("no role, no link", FakeNet::default().no_role("net7"), no_role, not_yet, Some(not_yet)),
+        ("no role, the link is read", readable, no_role, "set the `role` of each interface", Some("set the `role` of net7")),
+    ];
+    for (case, net, detail, fix, net7) in rows {
+        let got = lines(net).await;
+        let (first, rest) = got.split_first().expect(case);
+        assert_eq!((first.0.as_str(), first.1, first.2), ("interfaces", Level::Fail, "no_live_path"), "{case}");
+        assert!(first.3.contains(detail) && first.4.contains(fix), "{case}: {first:?}");
+        assert_eq!(rest.len(), net7.iter().count(), "{case}: {rest:?}");
+        for (line, fix) in rest.iter().zip(net7) {
+            assert_eq!((line.0.as_str(), line.1), ("iface net7", Level::Warn), "{case}");
+            assert!(line.3.contains("not measured") && line.4.contains(fix), "{case}: {line:?}");
+        }
+    }
+}

@@ -25,7 +25,11 @@ async fn auto_mode_keeps_running_with_no_interface() {
     let _desk = crate::desk_lock::own_desk().await;
     let d = tempfile::tempdir().unwrap();
     let cfg = auto_config(d.path());
-    let none_yet = resolve_ifaces(&cfg).is_empty();
+    // Task 0627: a system whose interfaces cannot be read has its own note.
+    let want = match find_ifaces(&cfg) {
+        Some(found) => found.paths.is_empty().then_some(hot_add::WAITING),
+        None => Some(hot_add::LIST_UNREAD),
+    };
     let live = Live::new();
     let (ctl, ctl_rx) = control::channel();
     let (stop_tx, stop_rx) = mpsc::channel(1);
@@ -36,9 +40,9 @@ async fn auto_mode_keeps_running_with_no_interface() {
     run.await.unwrap().unwrap();
     let evs = events(&d.path().join(&s.session));
     assert!(!evs.iter().any(|e| matches!(e, EventKind::TaskRestart { .. })), "{evs:?}");
-    if none_yet {
-        let waits = evs.iter().any(|e| matches!(e, EventKind::Note { text } if text.contains("no network interface to monitor yet")));
-        assert!(waits, "no note that the run waits: {evs:?}");
+    let notes = |of: &str| evs.iter().any(|e| matches!(e, EventKind::Note { text } if text == of));
+    for note in [hot_add::WAITING, hot_add::LIST_UNREAD] {
+        assert_eq!(notes(note), want == Some(note), "{note}: {evs:?}");
     }
 }
 

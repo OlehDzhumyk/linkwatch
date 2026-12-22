@@ -2,13 +2,15 @@
 //!
 //! Everything here is synchronous and cheap (a few small file reads), so it is
 //! safe to call from async code once per tick. Nothing panics: a missing
-//! interface or unreadable file gives `present = false` or default values.
+//! interface or unreadable file gives `present = false` or default values. A list, a role or an
+//! index that this system does not give has its own answer (task 0627).
 
 use crate::model::{EventKind, HostAlertCause, HostAlertKind, IfaceRole, LinkState};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
+mod found;
 mod ipv6;
 // The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
 #[cfg(target_os = "linux")]
@@ -21,6 +23,7 @@ mod sys;
 mod sys_other;
 mod tether;
 
+pub use found::{AddressNames, Candidates};
 pub use sys::{arp_entry, detect_role_in, ifindex_sysfs, read_with, rx_packets};
 pub(crate) use sys::{index_of, name_of, read_u64};
 pub use tether::{SkippedTether, skipped_tethers_in};
@@ -34,43 +37,46 @@ pub fn read(iface: &str) -> LinkState {
 }
 
 /// Wi-Fi if sysfs has `wireless` or `phy80211`, Ethernet if it is a physical
-/// ARPHRD_ETHER device, otherwise Other.
-pub fn detect_role(iface: &str) -> IfaceRole {
+/// ARPHRD_ETHER device, otherwise Other. None: this system does not say it.
+pub fn detect_role(iface: &str) -> Option<IfaceRole> {
     detect_role_in(Path::new(SYS_NET), iface)
 }
 
 /// Physical interfaces that are worth monitoring, sorted by name. No virtual interface and no USB
-/// phone tethering link (task 0471); both auto mode and hot-add read this one list.
-pub fn list_candidates() -> Vec<(String, IfaceRole)> {
+/// phone tethering link (task 0471); both auto mode and hot-add read this one list. None: the
+/// interfaces were not read, which is not "there is none".
+pub fn list_candidates() -> Option<Candidates> {
     list_candidates_in(Path::new(SYS_NET))
 }
 
 /// [`list_candidates`] under the sysfs directory `root` (a fake one in tests; task 0434).
-pub fn list_candidates_in(root: &Path) -> Vec<(String, IfaceRole)> {
-    sys::physical_names(root)
-        .into_iter()
-        .filter(|n| !tether::is_usb_tether(root, n))
-        .map(|n| {
-            let r = detect_role_in(root, &n);
-            (n, r)
-        })
-        .collect()
+pub fn list_candidates_in(root: &Path) -> Option<Candidates> {
+    let names = sys::physical_names(root)?.into_iter().filter(|n| !tether::is_usb_tether(root, n));
+    let with_role = names.map(|n| {
+        let r = detect_role_in(root, &n);
+        (n, r)
+    });
+    Some(with_role.collect())
 }
 
 /// The interfaces that can hold an address of this host on the home network, best first (task
 /// 0523): the [`list_candidates_in`] ones, then the `named` ones (`[[interfaces]]`), then the rest
 /// by name, for example a bridge `br0`. The rest has no loopback, container, virtual machine or VPN
-/// interface; `named` can name one. A name here says nothing about an address or a link.
-pub fn address_names_in(root: &Path, named: &[String]) -> Vec<String> {
-    let tunnels = crate::sentinels::tunnels_up(root, named).unwrap_or_default();
-    let rest = sys::net_names(root).into_iter().filter(|n| n != "lo" && !is_guest_or_vpn_name(n) && !tunnels.contains(n));
-    let mut out: Vec<String> = Vec::new();
-    for n in list_candidates_in(root).into_iter().map(|(n, _)| n).chain(named.iter().cloned()).chain(rest) {
-        if !out.contains(&n) {
-            out.push(n);
+/// interface; `named` can name one. A name here says nothing about an address or a link. When the
+/// interfaces cannot be read, only the `named` ones are here, and `all_read` is false.
+pub fn address_names_in(root: &Path, named: &[String]) -> AddressNames {
+    let read = (|| Some((list_candidates_in(root)?, sys::net_names(root)?, crate::sentinels::tunnels_up(root, named)?)))();
+    let all_read = read.is_some();
+    // Not read: `all_read` tells the caller that the empty lists are no answer.
+    let (physical, all, tunnels) = read.unwrap_or_default();
+    let rest = all.into_iter().filter(|n| n != "lo" && !is_guest_or_vpn_name(n) && !tunnels.contains(n));
+    let mut names: Vec<String> = Vec::new();
+    for n in physical.into_names().chain(named.iter().cloned()).chain(rest) {
+        if !names.contains(&n) {
+            names.push(n);
         }
     }
-    out
+    AddressNames { names, all_read }
 }
 
 /// Name prefixes of the interfaces that the software for containers, virtual machines and VPNs
@@ -151,6 +157,40 @@ pub fn in_subnet(addr: Ipv4Addr, net: Ipv4Addr, prefix: u8) -> bool {
     u32::from(addr) & mask == u32::from(net) & mask
 }
 
+/// The kernel index of an interface, as one read gives it. "Unreadable" has its own name, because
+/// "gone" is a driver reset for [`IfindexWatch`] (task 0627).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IfaceIndex {
+    /// Never 0: the kernel gives no interface that index.
+    Known(u32),
+    /// The system has no such interface now.
+    Gone,
+    /// The read says nothing about the interface.
+    Unreadable,
+}
+
+impl IfaceIndex {
+    /// The index; None when it is not known, for a caller that needs no reason.
+    pub fn known(self) -> Option<u32> {
+        match self {
+            Self::Known(idx) => Some(idx),
+            Self::Gone | Self::Unreadable => None,
+        }
+    }
+
+    /// The index from the text of the sysfs file `ifindex`. Linux has the file as long as it has the
+    /// interface, and a read during the removal is an error too: so each failed read is "gone", also
+    /// one that fails for one tick for another cause. That was the rule before task 0627; the
+    /// result of a Linux session must not change.
+    fn of_sysfs(text: Option<&str>) -> Self {
+        match text.and_then(|t| t.parse().ok()) {
+            Some(0) => Self::Unreadable,
+            Some(idx) => Self::Known(idx),
+            None => Self::Gone,
+        }
+    }
+}
+
 /// Driver resets: the interface went away, or the kernel gave it a new index (the driver or the
 /// USB device made the interface again). Fed once per tick, so the event has the time of the tick
 /// that saw the reset begin, not the time of a slow poll or of the return of the interface.
@@ -167,27 +207,25 @@ struct KnownIndex {
 }
 
 impl IfindexWatch {
-    /// Takes the index `idx` of `iface` in this tick (`None`: the interface is gone; `Some(0)`:
-    /// unreadable, no information). Returns the `DriverReset` alert in the first tick without the
-    /// interface, or when the index changed in one tick. The return after a gap gives no second
-    /// alert: the alert of the gap already has the time the reset began.
-    pub fn observe(&mut self, iface: &str, idx: Option<u32>) -> Option<EventKind> {
-        if idx == Some(0) {
-            return None;
-        }
+    /// Takes the index `idx` of `iface` in this tick; an unreadable one is no information. Returns
+    /// the `DriverReset` alert in the first tick without the interface, or when the index changed in
+    /// one tick. The return after a gap gives no second alert: the alert of the gap already has the
+    /// time the reset began.
+    pub fn observe(&mut self, iface: &str, idx: IfaceIndex) -> Option<EventKind> {
         let Some(k) = self.last.get_mut(iface) else {
-            if let Some(idx) = idx {
+            if let IfaceIndex::Known(idx) = idx {
                 self.last.insert(iface.to_string(), KnownIndex { idx, gone: false });
             }
             return None;
         };
         match idx {
-            None if k.gone => None,
-            None => {
+            IfaceIndex::Unreadable => None,
+            IfaceIndex::Gone if k.gone => None,
+            IfaceIndex::Gone => {
                 k.gone = true;
                 Some(driver_reset(iface, HostAlertCause::Gone, format!("{iface}: interface gone (kernel ifindex {})", k.idx)))
             }
-            Some(idx) => {
+            IfaceIndex::Known(idx) => {
                 let prev = std::mem::replace(k, KnownIndex { idx, gone: false });
                 (!prev.gone && prev.idx != idx).then(|| {
                     driver_reset(iface, HostAlertCause::IndexChange, format!("{iface}: kernel ifindex changed {} -> {idx}", prev.idx))
@@ -284,7 +322,7 @@ bad line\n";
         assert!(!valid_name("../x"));
         assert!(!read("does-not-exist0").present);
         assert!(!read("../../etc").present);
-        assert!(ifindex_sysfs("../x").is_none());
+        assert_eq!(ifindex_sysfs("../x").known(), None);
     }
 
     /// Task 0523: the names for the address list, by a fake sysfs. `br-cafe` is hex but too short for
@@ -312,18 +350,57 @@ bad line\n";
         for name in ["wg0", "tun0", "tailscale0", "office"] {
             add(name, "65534\n", false);
         }
-        assert_eq!(address_names_in(root.path(), &[]), ["enp1s0", "wlo1", "br-cafe", "br-lan", "br0", "macvlan0", "vmbr0"]);
+        let names = |named: &[String]| {
+            let found = address_names_in(root.path(), named);
+            assert!(found.all_read, "{found:?}");
+            found.names
+        };
+        assert_eq!(names(&[]), ["enp1s0", "wlo1", "br-cafe", "br-lan", "br0", "macvlan0", "vmbr0"]);
         // `[[interfaces]]` names a bridge, a VPN and a physical one: the physical ones stay first.
         let named = ["vmbr0", "office", "wlo1"].map(String::from);
-        assert_eq!(address_names_in(root.path(), &named), ["enp1s0", "wlo1", "vmbr0", "office", "br-cafe", "br-lan", "br0", "macvlan0"]);
+        assert_eq!(names(&named), ["enp1s0", "wlo1", "vmbr0", "office", "br-cafe", "br-lan", "br0", "macvlan0"]);
         // The interfaces to measure did not change.
-        assert_eq!(list_candidates_in(root.path()).into_iter().map(|(n, _)| n).collect::<Vec<_>>(), ["enp1s0", "wlo1"]);
+        assert_eq!(list_candidates_in(root.path()).unwrap().into_names().collect::<Vec<_>>(), ["enp1s0", "wlo1"]);
+    }
+
+    /// Task 0627: a list that was not read is not an empty one. On Linux the directory is not there; on
+    /// another system no directory is read. A configured name stays.
+    #[test]
+    fn an_unread_interface_list_is_not_an_empty_one() {
+        let root = tempfile::tempdir().unwrap();
+        let missing = root.path().join("net");
+        assert_eq!(list_candidates_in(&missing), None);
+        assert_eq!(skipped_tethers_in(&missing), None);
+        let named = ["br0", "br0"].map(String::from);
+        assert_eq!(address_names_in(&missing, &named), AddressNames { names: vec!["br0".into()], all_read: false });
+        // Control: a directory without an interface was read.
+        #[cfg(target_os = "linux")]
+        {
+            assert_eq!(list_candidates_in(root.path()), Some(Candidates::default()));
+            assert_eq!(address_names_in(root.path(), &named), AddressNames { names: vec!["br0".into()], all_read: true });
+        }
+    }
+
+    /// The rule of the Linux reader (task 0627): each failed read is "gone", as before.
+    #[test]
+    fn the_index_file_gives_an_index_or_gone() {
+        let rows = [
+            (Some("3"), IfaceIndex::Known(3)),
+            (Some("0"), IfaceIndex::Unreadable),
+            (Some(""), IfaceIndex::Gone),
+            (None, IfaceIndex::Gone),
+        ];
+        for (text, want) in rows {
+            assert_eq!(IfaceIndex::of_sysfs(text), want, "{text:?}");
+        }
+        assert_eq!([IfaceIndex::Known(3), IfaceIndex::Gone, IfaceIndex::Unreadable].map(IfaceIndex::known), [Some(3), None, None]);
     }
 
     #[test]
     fn a_new_ifindex_is_a_driver_reset_once() {
+        use IfaceIndex::{Gone, Known, Unreadable};
         let mut w = IfindexWatch::default();
-        let seen: Vec<bool> = [Some(3), Some(3), Some(0), Some(7), Some(7), None, None, Some(9), Some(9)]
+        let seen: Vec<bool> = [Known(3), Known(3), Unreadable, Known(7), Known(7), Gone, Gone, Known(9), Known(9)]
             .into_iter()
             .map(|i| w.observe("wlo1", i).is_some())
             .collect();
@@ -333,16 +410,16 @@ bad line\n";
             "first index, same, unreadable, new index, same, gone (the reset begins), still gone, back, same"
         );
         let mut w3 = IfindexWatch::default();
-        w3.observe("wlo1", Some(3));
-        let Some(EventKind::HostAlert { detail, cause, .. }) = w3.observe("wlo1", None) else { panic!("a gap is a reset") };
+        w3.observe("wlo1", Known(3));
+        let Some(EventKind::HostAlert { detail, cause, .. }) = w3.observe("wlo1", Gone) else { panic!("a gap is a reset") };
         assert_eq!((detail.as_str(), cause), ("wlo1: interface gone (kernel ifindex 3)", Some(HostAlertCause::Gone)));
-        let ev = IfindexWatch { last: HashMap::from([("wlo1".into(), KnownIndex { idx: 3, gone: false })]) }.observe("wlo1", Some(7));
+        let ev = IfindexWatch { last: HashMap::from([("wlo1".into(), KnownIndex { idx: 3, gone: false })]) }.observe("wlo1", Known(7));
         let Some(EventKind::HostAlert { alert, iface, detail, cause }) = ev else { panic!("{ev:?}") };
         assert_eq!(
             (alert, iface.as_deref(), detail.as_str(), cause),
             (HostAlertKind::DriverReset, Some("wlo1"), "wlo1: kernel ifindex changed 3 -> 7", Some(HostAlertCause::IndexChange))
         );
-        assert!(w.observe("eth0", Some(9)).is_none(), "each interface has its own index");
+        assert!(w.observe("eth0", Known(9)).is_none(), "each interface has its own index");
     }
 
     #[test]

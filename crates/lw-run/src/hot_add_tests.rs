@@ -139,9 +139,9 @@ fn a_configured_tethering_link_is_still_a_path() {
     plug_usb(root.path(), "usb0", "rndis_host");
     let iface = config::IfaceConfig { name: "usb0".into(), role: Some(IfaceRole::Ethernet) };
     let cfg = Config { interfaces: vec![iface], ..Default::default() };
-    assert_eq!(resolve_ifaces_in(&cfg, root.path()), [("usb0".into(), IfaceRole::Ethernet)]);
+    assert_eq!(find_ifaces_in(&cfg, root.path()).unwrap().paths, [("usb0".into(), IfaceRole::Ethernet)]);
     let auto = Config { interfaces: Vec::new(), ..Default::default() };
-    assert!(resolve_ifaces_in(&auto, root.path()).is_empty(), "auto mode must skip it");
+    assert_eq!(find_ifaces_in(&auto, root.path()).unwrap_or_default(), Candidates::default(), "auto mode must skip it");
 }
 
 /// Review 0462 r1 f2: under `ipv6 = "off"` the `link_change` of a new path stores no IPv6 part.
@@ -152,4 +152,62 @@ fn a_link_change_under_ipv6_off_has_no_ipv6_part() {
     let ev = without_v6(EventKind::LinkChange { iface: "eth1".into(), from: to.clone(), to });
     let EventKind::LinkChange { from, to, .. } = ev else { panic!("{ev:?}") };
     assert_eq!((from.v6, to.v6, to.present), (Link6::default(), Link6::default(), true));
+}
+
+/// Task 0627: an interface without a role is no path, and one note names it: not one for each
+/// rescan, and not a second one after the note of the session start.
+#[test]
+fn an_interface_without_a_role_gets_one_note_and_no_path() {
+    use IfaceRole::{Ethernet, Wifi};
+    let found = |paths: &[(&str, IfaceRole)], no_role: &[&str]| {
+        let paths = paths.iter().map(|(n, r)| (n.to_string(), *r)).collect();
+        Some(Candidates { paths, no_role: no_role.iter().map(|n| n.to_string()).collect() })
+    };
+    let list = IfaceList::from(found(&[("net0", Ethernet)], &["net1"]));
+    assert_eq!((names(&list), list.notes()), (vec![("net0".into(), Ethernet)], vec![no_role_note("net1")]));
+    let rescan = |found: Option<Candidates>| {
+        let mut out = Vec::new();
+        take(found, &list, &mut |ev| match ev {
+            EventKind::Note { text } => out.push(text),
+            EventKind::LinkChange { iface, .. } => out.push(iface),
+            ev => panic!("{ev:?}"),
+        });
+        out
+    };
+    let steps = [
+        ("the start had its note", found(&[("net0", Ethernet)], &["net1"]), vec![]),
+        ("a new one", found(&[("net0", Ethernet)], &["net1", "net2"]), vec![no_role_note("net2")]),
+        ("the same", found(&[("net0", Ethernet)], &["net1", "net2"]), vec![]),
+        ("a read that failed", None, vec![]),
+        ("the role of a path is not readable now", found(&[], &["net0", "net1", "net2"]), vec![]),
+        ("the role is readable now", found(&[("net0", Ethernet), ("net2", Wifi)], &["net1"]), vec!["net2".to_string()]),
+    ];
+    for (case, found, want) in steps {
+        assert_eq!(rescan(found), want, "{case}");
+    }
+    assert_eq!(names(&list), [("net0".into(), Ethernet), ("net2".into(), Wifi)]);
+    assert_eq!(list.notes(), [no_role_note("net1")], "the next session names only the one that is still not measured");
+}
+
+/// Task 0627: a role in the config helps only where the link can be read. Without the link, a
+/// configured interface is "not present" in each tick: a false outage.
+#[test]
+fn the_advice_to_give_a_role_needs_a_readable_link() {
+    assert!(no_role_text("net1", true).contains("set its role under [[interfaces]]"));
+    let unread = [no_role_text("net1", false), LIST_UNREAD.to_string()];
+    assert!(unread.iter().all(|t| !t.contains("[[interfaces]]")), "{unread:?}");
+    assert_eq!(LIST_UNREAD.contains("make /sys/class/net readable"), cfg!(target_os = "linux"), "{LIST_UNREAD}");
+}
+
+/// Task 0627: "there is none yet" is a note only when the interfaces were read.
+#[test]
+fn a_run_that_cannot_read_the_interfaces_does_not_say_that_there_is_none() {
+    let list = IfaceList::from(None);
+    assert_eq!(list.notes(), [LIST_UNREAD]);
+    take(None, &list, &mut |ev| panic!("{ev:?}"));
+    assert_eq!(list.notes(), [LIST_UNREAD], "still not read");
+    take(Some(Candidates::default()), &list, &mut |ev| panic!("{ev:?}"));
+    assert_eq!(list.notes(), [WAITING], "read now, and there is none");
+    // Control: a read list with a path needs no note.
+    assert!(IfaceList::new(vec![("net0".into(), IfaceRole::Ethernet)]).notes().is_empty());
 }

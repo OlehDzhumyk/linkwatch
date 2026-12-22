@@ -107,7 +107,7 @@ impl ScanWatch {
     /// The index comes from sysfs first: after a driver reset the map can hold the old one.
     /// Returns the index that has the note; `None`: the interface is not known, nothing is noted.
     pub(crate) fn own_trigger(&self, iface: &str, at: Duration) -> Option<u32> {
-        let sys = link::ifindex_sysfs(iface);
+        let sys = link::ifindex_sysfs(iface).known();
         let mut g = self.lock();
         let idx = sys.or_else(|| g.index.get(iface).copied())?;
         g.tracker.own_trigger(idx, at);

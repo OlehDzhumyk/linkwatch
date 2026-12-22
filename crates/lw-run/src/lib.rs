@@ -31,8 +31,8 @@ mod wifi_tasks;
 pub use alert_test::alert_test;
 pub use config_json::config_json;
 pub use frontend::{Frontend, StartFrontend};
-use ifaces::resolve_ifaces_in;
-pub use ifaces::{auto_mode, resolve_ifaces};
+use ifaces::find_ifaces_in;
+pub use ifaces::{Candidates, NoPath, auto_mode, find_ifaces, no_path, resolve_ifaces};
 pub use log::panic::install_hook as install_panic_hook;
 use lw_core::target_network::first_difference;
 pub use lw_core::target_network::same_target;
@@ -241,9 +241,9 @@ struct Process {
 }
 
 impl Process {
-    fn new(cfg: Arc<Config>, ifaces: Vec<(String, IfaceRole)>, live: Live) -> Self {
+    fn new(cfg: Arc<Config>, ifaces: impl Into<hot_add::IfaceList>, live: Live) -> Self {
         let config_json = config_json(&cfg);
-        let ifaces = hot_add::IfaceList::new(ifaces);
+        let ifaces = ifaces.into();
         let (readiness, new_check, level_stale) = (None, None, Default::default());
         let (hot_add, watch_tap, bundle_wait) = (None, Default::default(), session_run::STOP_BUNDLE_WAIT);
         Self { cfg, ifaces, hot_add, live, config_json, watch_tap, readiness, new_check, level_stale, bundle_wait }
@@ -326,9 +326,10 @@ pub(crate) async fn run_on(
     sys: hot_add::SysNet,
 ) -> anyhow::Result<()> {
     let cfg = Arc::new(cfg);
-    let ifaces = resolve_ifaces_in(&cfg, &sys.root);
-    let shown: Vec<_> = ifaces.iter().map(|(name, role)| (iface_alias(name), role)).collect();
-    info!(ifaces = ?shown, "monitoring interfaces"); // empty in auto mode: the session notes that it waits
+    let ifaces = hot_add::IfaceList::from(find_ifaces_in(&cfg, &sys.root));
+    let paths = ifaces.get();
+    let shown: Vec<_> = paths.iter().map(|(name, role)| (iface_alias(name), role)).collect();
+    info!(ifaces = ?shown, "monitoring interfaces"); // empty: the session notes why (`IfaceList::notes`)
 
     let site = load_site(&cfg);
     store::make_data_dir(&cfg.data_dir)?;

@@ -7,6 +7,7 @@
 //! tick (`tick::Paths::adopt`); reading the list takes a lock for one `Arc` clone only.
 
 use super::*;
+use link::Candidates;
 use std::path::PathBuf;
 
 mod limits {
@@ -19,26 +20,104 @@ mod limits {
 /// The log line and the session note of a run in auto mode with no interface yet.
 pub(crate) const WAITING: &str = "no network interface to monitor yet: the run waits for one and adds it when it appears";
 
+/// The session note of a run in auto mode that cannot read the interfaces: "there is none" would be
+/// a guess (task 0627). No advice to list them in the config: their link cannot be read either, so
+/// each tick would be a false outage.
+pub(crate) const LIST_UNREAD: &str = if cfg!(target_os = "linux") {
+    "the network interfaces of this system cannot be read, so none is measured: make /sys/class/net readable for the service; the run reads it again and adds each interface, with no restart"
+} else {
+    "the network interfaces of this system cannot be read, so none is measured: this build cannot measure on this system yet"
+};
+
+/// The session note of an interface that is not measured, because the system does not give its role.
+pub(crate) fn no_role_note(iface: &str) -> String {
+    no_role_text(iface, link::read(iface).present)
+}
+
+/// `link_read`: the link of the interface can be read, so a role in the config is enough to measure it.
+fn no_role_text(iface: &str, link_read: bool) -> String {
+    let advice =
+        if link_read { "set its role under [[interfaces]] to measure it" } else { "this build cannot measure it on this system yet" };
+    format!("{iface}: this system does not say if it is Wi-Fi or Ethernet, so it is not measured; {advice}")
+}
+
 /// The interfaces of the run and their roles.
 pub(crate) type IfaceRoles = Vec<(String, IfaceRole)>;
 
+/// What the run knows that it does not measure (task 0627). Always empty on Linux with a readable
+/// `/sys/class/net`.
+#[derive(Default)]
+struct Unmeasured {
+    /// The interfaces without a role. Each one has its note in the session.
+    no_role: Vec<String>,
+    /// The interfaces were never read.
+    list_unread: bool,
+}
+
 /// The paths of the run, shared by the process, its sessions and their tasks. It only grows.
 #[derive(Clone, Default)]
-pub(crate) struct IfaceList(Arc<RwLock<Arc<IfaceRoles>>>);
+pub(crate) struct IfaceList {
+    paths: Arc<RwLock<Arc<IfaceRoles>>>,
+    unmeasured: Arc<Mutex<Unmeasured>>,
+}
+
+impl From<IfaceRoles> for IfaceList {
+    fn from(ifaces: IfaceRoles) -> Self {
+        Self::new(ifaces)
+    }
+}
+
+/// None: the interfaces were not read.
+impl From<Option<Candidates>> for IfaceList {
+    fn from(found: Option<Candidates>) -> Self {
+        let list_unread = found.is_none();
+        let Candidates { paths, no_role } = found.unwrap_or_default();
+        Self { unmeasured: Arc::new(Mutex::new(Unmeasured { no_role, list_unread })), ..Self::new(paths) }
+    }
+}
 
 impl IfaceList {
     pub(crate) fn new(ifaces: IfaceRoles) -> Self {
-        Self(Arc::new(RwLock::new(Arc::new(ifaces))))
+        Self { paths: Arc::new(RwLock::new(Arc::new(ifaces))), unmeasured: Arc::default() }
+    }
+
+    fn unmeasured(&self) -> std::sync::MutexGuard<'_, Unmeasured> {
+        self.unmeasured.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// What a new session notes about its interfaces: that they were not read, each one without a
+    /// role, or that there is none yet.
+    pub(crate) fn notes(&self) -> Vec<String> {
+        let u = self.unmeasured();
+        let found = (!u.list_unread).then(|| Candidates { paths: self.get().to_vec(), no_role: u.no_role.clone() });
+        match no_path(found.as_ref()) {
+            Some(NoPath::Unread) => vec![LIST_UNREAD.into()],
+            Some(NoPath::NoInterface) => vec![WAITING.into()],
+            Some(NoPath::NoRole) | None => u.no_role.iter().map(|n| no_role_note(n)).collect(),
+        }
+    }
+
+    /// Takes the interfaces without a role of one rescan, and returns those that have no note yet.
+    /// A path stays a path: it had a role before.
+    fn new_without_role(&self, no_role: Vec<String>) -> Vec<String> {
+        let paths = self.get();
+        let mut u = self.unmeasured();
+        u.list_unread = false;
+        u.no_role.retain(|n| !paths.iter().any(|(p, _)| p == n)); // its role is known now
+        let new = |n: &String| !u.no_role.contains(n) && !paths.iter().any(|(p, _)| p == n);
+        let new: Vec<String> = no_role.into_iter().filter(new).collect();
+        u.no_role.extend(new.iter().cloned());
+        new
     }
 
     /// The paths now. The lock is held for one `Arc` clone: a reader never waits for a rescan.
     pub(crate) fn get(&self) -> Arc<IfaceRoles> {
-        self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.paths.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Adds the interfaces of `found` that are no path yet, in the order of `found`, and returns them.
     pub(crate) fn add_new(&self, found: IfaceRoles) -> IfaceRoles {
-        let mut list = self.0.write().unwrap_or_else(|e| e.into_inner());
+        let mut list = self.paths.write().unwrap_or_else(|e| e.into_inner());
         let mut added: IfaceRoles = Vec::new();
         for (name, role) in found {
             if !list.iter().chain(&added).any(|(n, _)| *n == name) {
@@ -101,9 +180,22 @@ pub(crate) async fn rescan_until_stop(sys: &SysNet, list: &IfaceList, rx: &mut w
 /// `link::list_candidates_in`, so no virtual interface) and emits one `link_change` for each, from
 /// "not present" to its link now.
 pub(crate) fn rescan(root: &std::path::Path, list: &IfaceList, emit: &mut impl FnMut(EventKind)) {
-    for (iface, role) in list.add_new(link::list_candidates_in(root)) {
+    take(link::list_candidates_in(root), list, emit);
+}
+
+/// The result of one rescan. None: the interfaces were not read. The paths stay, and the next
+/// rescan reads again; no note, because one failed read says nothing about the interfaces, and a
+/// system that can never read them has its note from the start of the session.
+fn take(found: Option<Candidates>, list: &IfaceList, emit: &mut impl FnMut(EventKind)) {
+    let Some(Candidates { paths, no_role }) = found else { return };
+    for (iface, role) in list.add_new(paths) {
         info!(iface = %iface_alias(&iface), ?role, "a new interface appeared: it is a path of the run now");
         emit(EventKind::LinkChange { iface: iface.clone(), from: LinkState::default(), to: link::read(&iface) });
+    }
+    for iface in list.new_without_role(no_role) {
+        let text = no_role_note(&iface);
+        warn!("{}", alias_mac_names(&text));
+        emit(EventKind::Note { text });
     }
 }
 

@@ -3,6 +3,7 @@
 //! the host name, and the group of the token file. No subprocess; every network call has a timeout.
 
 use lw_model::LinkState;
+use lw_sense::link::AddressNames;
 use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::path::Path;
@@ -167,24 +168,34 @@ fn classify_answer(text: &str) -> UiAnswer {
     if ok && body.starts_with(SIGNIN_STYLE_MARKER) { UiAnswer::Linkwatch } else { UiAnswer::Other }
 }
 
+/// The addresses that [`up_ipv4`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpAddresses {
+    pub found: Vec<(String, Ipv4Addr)>,
+    /// False: the interfaces of this host were not read, so it can have other addresses.
+    pub all_read: bool,
+}
+
 /// The IPv4 addresses of this host that another device can open, with the interface name; the
 /// physical interfaces first. `named`: the interfaces of `[[interfaces]]`. The rule which
 /// interfaces count is `lw_sense::link::address_names_in`; each must be up.
-pub fn up_ipv4(named: &[String]) -> Vec<(String, Ipv4Addr)> {
+pub fn up_ipv4(named: &[String]) -> UpAddresses {
     up_ipv4_in(Path::new(lw_sense::link::SYS_NET), named, lw_sense::link::read)
 }
 
 /// [`up_ipv4`] under the sysfs directory `root` with the link state that `read` gives (fakes in
 /// tests).
-pub fn up_ipv4_in(root: &Path, named: &[String], read: impl Fn(&str) -> LinkState) -> Vec<(String, Ipv4Addr)> {
-    lw_sense::link::address_names_in(root, named)
+pub fn up_ipv4_in(root: &Path, named: &[String], read: impl Fn(&str) -> LinkState) -> UpAddresses {
+    let AddressNames { names, all_read } = lw_sense::link::address_names_in(root, named);
+    let found = names
         .into_iter()
         .filter_map(|name| {
             let st = read(&name);
             let ip = st.ipv4.filter(|ip| st.up && !ip.is_loopback())?;
             Some((name, ip))
         })
-        .collect()
+        .collect();
+    UpAddresses { found, all_read }
 }
 
 /// The host name of this computer, for the `<name>.local` line.

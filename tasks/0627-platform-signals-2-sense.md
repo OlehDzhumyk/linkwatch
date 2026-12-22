@@ -1,11 +1,11 @@
 ---
 id: 0627
 title: "Platform signals 2: lw-sense says \"unreadable\", not \"empty\""
-status: todo
+status: done
 priority: p3
 size: s
 depends: 0626
-branch:
+branch: t3/task-0627
 ---
 
 ## Why
@@ -15,10 +15,10 @@ The owner accepted the spec `docs/design/platform-signals.md` on 2026-12-22 (opt
 
 ## Done when
 
-- [ ] Item 2 of section 8 is built as the spec says; the item names its files.
-- [ ] Each row of the column "The row that fails without it" is a test, red without the change.
-- [ ] A Linux session gives the same result as before.
-- [ ] No golden file changes.
+- [x] Item 2 of section 8 is built as the spec says; the item names its files.
+- [x] Each row of the column "The row that fails without it" is a test, red without the change.
+- [x] A Linux session gives the same result as before.
+- [x] No golden file changes.
 
 ## How to check
 
