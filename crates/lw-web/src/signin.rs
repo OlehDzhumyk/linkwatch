@@ -5,6 +5,7 @@
 use crate::access::{COOKIE_MAX_AGE_S, Given, eq_const, key_cookie};
 use crate::caller::Caller;
 use crate::guests::GuestError;
+use crate::host_block::LinkProblem;
 use crate::pairing_routes::{View, signin_page};
 use crate::token::Access;
 use crate::{AppState, Peer, Role, keys};
@@ -37,6 +38,8 @@ pub(crate) enum Problem {
     BadFile,
     /// The token was right, but this browser got no key.
     NoKey(NoKey),
+    /// The link of `web open` signed nobody in.
+    Link(LinkProblem),
 }
 
 /// Why a right token gave no key. The owner is not locked out: the commands on the device work.
@@ -102,6 +105,8 @@ struct Texts {
     code: &'static str,
     title: &'static str,
     intro: &'static str,
+    /// After the intro, when the token is the first way in.
+    paste: &'static str,
     where_title: &'static str,
     where_text: &'static str,
     copy: &'static str,
@@ -119,7 +124,8 @@ struct Texts {
 const EN: Texts = Texts {
     code: "en",
     title: "Sign in to linkwatch",
-    intro: "This page shows the measurements of your home network. To see them, paste the access token.",
+    intro: "This page shows the measurements of your home network.",
+    paste: "To see them, paste the access token.",
     where_title: "Where to get the token",
     where_text: "The token is on the device that runs linkwatch. \
                  A person who can run sudo on that device can show it with this command:",
@@ -147,7 +153,8 @@ const EN: Texts = Texts {
 const UK: Texts = Texts {
     code: "uk",
     title: "Вхід до linkwatch",
-    intro: "Ця сторінка показує заміри вашої домашньої мережі. Щоб побачити їх, вставте токен доступу.",
+    intro: "Ця сторінка показує заміри вашої домашньої мережі.",
+    paste: "Щоб побачити їх, вставте токен доступу.",
     where_title: "Де взяти токен",
     where_text: "Токен зберігається на пристрої, де працює linkwatch. \
                  Людина, яка може виконати sudo на цьому пристрої, покаже його цією командою:",
@@ -317,11 +324,13 @@ pub(crate) fn see_other(target: &str) -> Response {
 pub(crate) struct Pair {
     pub(crate) html: String,
     pub(crate) token_open: bool,
+    /// The page starts with the command for this computer (`host_block`).
+    pub(crate) host: bool,
 }
 
 impl Default for Pair {
     fn default() -> Self {
-        Self { html: String::new(), token_open: true }
+        Self { html: String::new(), token_open: true, host: false }
     }
 }
 
@@ -336,6 +345,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
         Problem::OldCookie => t.old,
         Problem::BadFile => t.bad_file,
         Problem::NoKey(n) => t.no_key[n as usize],
+        Problem::Link(l) => l.text(lang),
     };
     let alert = if alert.is_empty() { String::new() } else { format!(r#"<p class="alert" role="alert">{alert}</p>"#) };
     // The language link keeps the page to open after the sign-in.
@@ -354,7 +364,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 <main>
 <p class="lang"><a href="/signin?lang={other_code}{next_q}">{other_name}</a></p>
 <h1>{title}</h1>
-<p>{intro}</p>
+<p>{intro}{paste}</p>
 {alert}
 {pair}
 <details{open}>
@@ -380,6 +390,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
         other_code = t.other.0,
         other_name = t.other.1,
         intro = t.intro,
+        paste = if pair.host { String::new() } else { format!(" {}", t.paste) },
         next = escape(next),
         label = t.label,
         button = t.button,
@@ -404,7 +415,7 @@ pub(crate) fn page(headers: &HeaderMap, query: Option<&str>, next: &str, problem
 
 /// `GET /signin`: the page (also in `view = "open"`, to sign in for control). `?next=` (from the
 /// UI after a 401) is the page to open after the sign-in, when it is a path on this server.
-pub(crate) async fn show(State(st): State<AppState>, Extension(Peer(peer)): Extension<Peer>, headers: HeaderMap, uri: Uri) -> Response {
+pub(crate) async fn show(State(st): State<AppState>, Extension(peer): Extension<Peer>, headers: HeaderMap, uri: Uri) -> Response {
     let next = query_next(uri.query());
     let problem = match st.tokens.access() {
         Access::Open => return see_other("/"),
@@ -430,7 +441,7 @@ pub(crate) struct Form {
 /// again with no cookie; a cross-site form is refused.
 pub(crate) async fn submit(
     State(st): State<AppState>,
-    Extension(Peer(peer)): Extension<Peer>,
+    Extension(peer): Extension<Peer>,
     Extension(role): Extension<Role>,
     Extension(caller): Extension<Caller>,
     headers: HeaderMap,
@@ -455,7 +466,7 @@ pub(crate) async fn submit(
         }
         // Should 1: the guard answers 429 to this peer after too many, or now when its table is
         // full of waiting peers.
-        if let Some(wait) = st.wrong_tokens.wrong(peer, pasted.as_bytes()) {
+        if let Some(wait) = st.wrong_tokens.wrong(peer.ip, pasted.as_bytes()) {
             return crate::token_guard::too_many(wait);
         }
     }

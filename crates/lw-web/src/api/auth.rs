@@ -2,7 +2,6 @@
 //! reason why measurement control is off.
 
 use super::ApiError;
-use crate::caller::{By, Caller};
 use crate::token::Access;
 use crate::{AppState, Role};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -91,7 +90,8 @@ fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 /// CSRF defence, the one rule for sign-in, pairing and the JSON POSTs: an `Origin` header, when
-/// present, must name this host; a browser that says the request is cross-site is refused too.
+/// present, must name this host with its port; a browser that says the request is cross-site is
+/// refused too. The guard refuses a request with a cookie and without an `Origin`.
 /// Pages send `Referrer-Policy: same-origin` (task 0475), so a browser form POST carries the real
 /// `Origin`, also on plain HTTP where no `Sec-Fetch-*` is sent. `Origin: null` (a page with
 /// another policy) counts as this site only with `Sec-Fetch-Site: same-origin`. Other sources of
@@ -138,16 +138,6 @@ pub(super) fn rate_limited(
     }
     *last = Some(std::time::Instant::now());
     None
-}
-
-/// A POST with a cookie needs an `Origin` (home-mode.md §3); [`require_post_auth`] compares it with
-/// the host. Only the owner token as Bearer may leave it out. The key and pairing routes ask this;
-/// task 0567 takes the other POSTs.
-pub(super) fn require_post_origin(caller: &Caller, headers: &HeaderMap) -> Result<(), ApiError> {
-    if caller.by != Some(By::Bearer) && !headers.contains_key(header::ORIGIN) {
-        return Err(ApiError(StatusCode::FORBIDDEN, "a request with a cookie needs an Origin header".into()));
-    }
-    Ok(())
 }
 
 pub(super) fn require_post_auth(st: &AppState, headers: &HeaderMap, no_token_msg: &str) -> Result<(), ApiError> {

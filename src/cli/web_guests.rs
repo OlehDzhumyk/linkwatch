@@ -10,6 +10,7 @@ use std::net::SocketAddr;
 /// Which keys `web revoke` ends.
 pub(crate) enum Revoke<'a> {
     Name(&'a str),
+    /// Every key but those of the browsers on this computer.
     All,
 }
 
@@ -62,6 +63,11 @@ pub(crate) fn revoke(web: &Web, which: &Revoke<'_>, host: &Host, out: &mut dyn W
         }
         (200, Revoke::All) => {
             say(out, "Revoked every device and every older sign-in: their browsers get the sign-in page at the next request.");
+            say(
+                out,
+                "Browsers on this computer (web open) stay signed in, but not when the key file was not valid: then every browser is signed out. \
+                 See who is signed in: sudo linkwatch web devices",
+            );
         }
         (404, Revoke::Name(n)) => {
             say(err, &format!("No device named {n}. List them: sudo linkwatch web devices"));
@@ -96,7 +102,8 @@ fn listed(addr: SocketAddr, show: Show, a: &Answer, out: &mut dyn Write, err: &m
     list.retain(|k| show == Show::All || field(k, "kind") == "view");
     let (none, head) = match show {
         Show::All => (
-            "No device has its own sign-in yet. Approve a browser: sudo linkwatch web approve <code>",
+            "No device has its own sign-in yet. Approve a browser: sudo linkwatch web approve <code>, or sign in on this computer: \
+             sudo linkwatch web open",
             "Devices that are signed in (end one: sudo linkwatch web revoke <name>):",
         ),
         Show::Guests => (

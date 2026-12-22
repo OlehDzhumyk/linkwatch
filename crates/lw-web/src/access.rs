@@ -2,7 +2,7 @@
 //! the sign-in page for a person without the token, and the security headers.
 //! The cases and their answers: the state table of task 0439.
 
-use crate::caller::{By, Caller, LocalAddr, clock, host_peer};
+use crate::caller::{By, Caller, LocalAddr, clock};
 use crate::guests::KeyKind;
 use crate::token::Access;
 use crate::{AppState, Peer, Role, keys, signin};
@@ -45,10 +45,10 @@ impl Given {
 }
 
 /// Paths that a person without the token may load: the sign-in page, its style and poll script,
-/// the pairing routes (task 0443). They hold no measurement data; the pairing handlers decide by
-/// [`Role`] who is the owner.
+/// the pairing routes (task 0443), the link of `web open` (task 0567). They hold no measurement data;
+/// the pairing handlers decide by [`Role`] who is the owner.
 fn public_path(path: &str) -> bool {
-    matches!(path, "/signin" | "/signin.css" | "/signin.js" | "/signin/pair/status" | "/signin/pair/done" | "/pair")
+    matches!(path, "/signin" | "/signin.css" | "/signin.js" | "/signin/pair/status" | "/signin/pair/done" | "/pair" | "/open")
 }
 
 /// Paths of the app itself (API, script, style): without the token they answer 401 plain text,
@@ -154,6 +154,8 @@ fn sign_in_form(req: &Request) -> bool {
 /// POST. A stale cookie goes with each load of the sign-in form and its style, and must never
 /// close that form. `/pair` shows the Allow page only to the owner, and a guest gets 403 on any
 /// other method, so a cookie there is a checked guess and counts. A Bearer or `?token=` always counts.
+/// `/open` answers a `host` key in another way too, but only from this host, and such a key has 130
+/// random bits: no guess finds it. A stale cookie must not close the link.
 fn cookie_counts(req: &Request) -> bool {
     let path = req.uri().path();
     let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
@@ -180,8 +182,7 @@ fn view_refused(method: &Method, path: &str) -> Option<Response> {
 /// Who asks (home-mode.md §2, §3; the state table in `caller`). `tok`: the owner token; None:
 /// locked, so no key can be trusted. A `host` key counts only from a host peer. The owner token in
 /// a cookie counts only as an old cookie.
-fn who(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>, peer: std::net::IpAddr) -> (Role, Caller) {
-    let at_host = host_peer(peer, req.extensions().get::<LocalAddr>().map(|l| l.0));
+fn who(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>, at_host: bool) -> (Role, Caller) {
     let clock = clock(st);
     let found = tok.and_then(|t| st.guests.find(t, token_cookies(req.headers()), &clock));
     let found = found.filter(|(_, kind)| *kind != KeyKind::Host || at_host);
@@ -204,6 +205,18 @@ fn who(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>, peer: std::ne
     }
 }
 
+/// A request that can change something and comes by a cookie needs the `Origin` of this host with its
+/// port (home-mode.md §3; the table in `caller`). Another port of this host name is the same site for
+/// a browser, so `SameSite` does not stop it. One check for every route; only Bearer may leave the
+/// header out, because no page can make a browser send it.
+fn origin_refused(req: &Request, caller: &Caller) -> Option<Response> {
+    let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
+    let same = req.headers().contains_key(header::ORIGIN) && crate::api::same_origin(req.headers());
+    (caller.by_cookie() && !read_only && !same).then(|| {
+        (StatusCode::FORBIDDEN, "cross-origin request refused: a request with a cookie needs the Origin of this host").into_response()
+    })
+}
+
 /// A page load that changes an old cookie to a key (home-mode.md §4). One page load sends many
 /// requests, so only the pages do it. `/pair` too: a phone can open it first, and the view keys
 /// that it approves need its key.
@@ -216,7 +229,8 @@ fn changes_old_cookie(req: &Request, caller: &Caller) -> bool {
 /// nobody has. The role table: ADR 0017.
 pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
     let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>().map_or(std::net::Ipv4Addr::UNSPECIFIED.into(), |c| c.0.ip());
-    req.extensions_mut().insert(Peer(peer));
+    let client = Peer { ip: peer.to_canonical(), local: req.extensions().get::<LocalAddr>().map(|l| l.0) };
+    req.extensions_mut().insert(client);
     let tok = match st.tokens.access() {
         Access::Open => {
             if let Some(r) = host_refused(req.headers()) {
@@ -237,7 +251,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     {
         return secured(crate::token_guard::too_many(wait), None);
     }
-    let (role, caller) = who(&st, &req, &c, tok.as_deref(), peer);
+    let (role, caller) = who(&st, &req, &c, tok.as_deref(), client.at_host());
     if tok.is_some()
         && c.wrong(role, cookie_counts(&req))
         && let Some(wait) = st.wrong_tokens.wrong(peer, &given_values(&req))
@@ -247,6 +261,9 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     if role == Role::View
         && let Some(r) = view_refused(req.method(), req.uri().path())
     {
+        return secured(r, None);
+    }
+    if let Some(r) = origin_refused(&req, &caller) {
         return secured(r, None);
     }
     req.extensions_mut().insert(caller.clone());
@@ -269,12 +286,12 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
             secured(keys::sign_in(&st, &tok, req.headers(), (role, &caller), &target), None)
         }
         Some(_) if role == Role::Owner => secured(next.run(req).await, own_key.as_deref()),
-        _ => anonymous_request(&st, req, next, &c, peer, locked).await,
+        _ => anonymous_request(&st, req, next, &c, client, locked).await,
     }
 }
 
 /// A request without a credential: the open read view, the sign-in page, or 401.
-async fn anonymous_request(st: &AppState, req: Request, next: Next, c: &Creds, peer: std::net::IpAddr, locked: bool) -> Response {
+async fn anonymous_request(st: &AppState, req: Request, next: Next, c: &Creds, peer: Peer, locked: bool) -> Response {
     let path = req.uri().path();
     let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
     if st.open_view && read_only {

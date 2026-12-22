@@ -18,6 +18,8 @@ mod access;
 mod api;
 mod caller;
 mod guests;
+mod host_block;
+mod host_link;
 mod keys;
 pub mod limits;
 mod pairing;
@@ -163,6 +165,8 @@ pub(crate) struct AppState {
     pub pairing: Arc<std::sync::Mutex<pairing::Pairing>>,
     /// The keys of the browsers (tasks 0443, 0566).
     pub guests: Arc<guests::Guests>,
+    /// The sign-in link of the browser on this computer (task 0567): memory only.
+    pub host_link: Arc<host_link::HostLink>,
     /// Wrong tokens per peer (release security review should 1).
     pub wrong_tokens: Arc<token_guard::TokenGuard>,
     /// The start check of the service (task 0419).
@@ -206,6 +210,7 @@ impl AppState {
             open_view: opts.open_view,
             pairing: Arc::default(),
             guests: Arc::new(guests::Guests::new(opts.guests)),
+            host_link: Arc::new(host_link::HostLink::new()),
             wrong_tokens: Arc::new(token_guard::TokenGuard::new()),
             start_check: opts.start_check,
             last_check: Arc::default(),
@@ -231,9 +236,21 @@ impl Role {
     }
 }
 
-/// The address of the client (unspecified when unknown). The guard adds it to every request.
+/// The client of a request. The guard adds it to every request.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Peer(pub std::net::IpAddr);
+pub(crate) struct Peer {
+    /// Its address, an IPv4-mapped one as IPv4; unspecified when unknown.
+    pub ip: std::net::IpAddr,
+    /// The own address of the connection.
+    pub local: Option<std::net::IpAddr>,
+}
+
+impl Peer {
+    /// Whether the client is on this host ([`caller::host_peer`]). That alone gives no right.
+    pub(crate) fn at_host(self) -> bool {
+        caller::host_peer(self.ip, self.local)
+    }
+}
 
 /// Optional router diagnostic settings passed from `[router]` config.
 #[derive(Clone, Default)]
@@ -365,6 +382,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/signin.js", get(pairing_routes::script))
         .route("/signin/pair/status", get(pairing_routes::status))
         .route("/signin/pair/done", get(pairing_routes::done))
+        .route("/open", get(host_link::open))
         .route(
             "/pair",
             get(pairing_routes::allow_get)
@@ -398,6 +416,8 @@ mod guest_iface_key_tests; // task 0527
 mod guest_tests;
 #[cfg(test)]
 mod guest_trace_tests; // task 0483 f1
+#[cfg(test)]
+mod host_tests; // task 0567
 #[cfg(test)]
 mod key_tests; // task 0566
 #[cfg(test)]

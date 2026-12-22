@@ -59,14 +59,17 @@ pub(super) fn pair(wait: &str) -> String {
     format!("Cookie: linkwatch_pair={wait}")
 }
 
+/// An approval by JSON: full access for the owner token as Bearer (the command), view only for a
+/// browser, which has a `full` key at most (task 0567).
 async fn api_approve(addr: SocketAddr, code: &str, extra: &[&str]) -> (u16, String) {
-    let body = format!(r#"{{"code":"{code}","kind":"full"}}"#);
+    let kind = if extra.iter().any(|h| h.starts_with("Authorization:")) { "full" } else { "view" };
+    let body = format!(r#"{{"code":"{code}","kind":"{kind}"}}"#);
     let (c, _, b) = req(addr, "POST", "/api/pair/approve", extra, &body).await;
     (c, b)
 }
 
 async fn form_approve(addr: SocketAddr, code: &str, extra: &[&str]) -> (u16, String) {
-    let body = format!("code={code}&kind=full");
+    let body = format!("code={code}&kind=view");
     let mut h = vec!["Content-Type: application/x-www-form-urlencoded"];
     h.extend_from_slice(extra);
     let (c, _, b) = req(addr, "POST", "/pair", &h, &body).await;

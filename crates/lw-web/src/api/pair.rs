@@ -2,7 +2,7 @@
 //! docs/design/web-pairing.md §6, §7): the waiting list and the approval, owner only. The answers
 //! never hold the owner token or a wait secret.
 
-use super::auth::{ControlOff, require_post_auth, require_post_origin};
+use super::auth::{ControlOff, require_post_auth};
 use super::{ApiError, ApiResult, json_body};
 use crate::caller::{By, Caller};
 use crate::guests::KeyKind;
@@ -74,7 +74,8 @@ struct Approved {
 }
 
 /// `POST /api/pair/approve` `{"code": "...", "kind": "full" | "view", "name"?: "..."}`: same origin
-/// and JSON, as every POST. An approval that cannot add its key gets 409, one with an old cookie 403.
+/// and JSON, as every POST. An approval that cannot add its key gets 409; one with an old cookie, or
+/// for full access without a host request, 403.
 pub(super) async fn pair_approve(
     State(st): State<AppState>,
     Extension(caller): Extension<Caller>,
@@ -82,7 +83,6 @@ pub(super) async fn pair_approve(
     body: axum::body::Bytes,
 ) -> ApiResult {
     require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
-    require_post_origin(&caller, &headers)?;
     let req: ApproveRequest =
         serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
     let code = Code::parse(&req.code).ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "a code has 8 letters and digits".into()))?;
@@ -94,7 +94,14 @@ pub(super) async fn pair_approve(
     let made_by = if caller.by == Some(By::Bearer) { "command" } else { "access" };
     match crate::pairing_routes::approve(&st, &caller, &code, &Choice { kind: key_kind, name: req.name.as_deref(), made_by }) {
         Ok(seen) => Ok(json_body(&Approved { code: code.shown(), ip: seen.ip.to_string(), user_agent: seen.ua, kind, name: seen.name })),
-        Err(Refused::OldCookie) => Err(ApiError(StatusCode::FORBIDDEN, "load the page again, then approve the browser".into())),
+        Err(Refused::NotHost) => {
+            let why = "only the measuring computer gives full access: sudo linkwatch web approve <code>";
+            Err(ApiError(StatusCode::FORBIDDEN, why.into()))
+        }
+        Err(Refused::OldCookie) => Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "load the page again, then approve the browser; if you see this again, sign in again with the token".into(),
+        )),
         Err(Refused::Table(Approve::Already)) => Err(ApiError(StatusCode::CONFLICT, format!("code {} is already approved", code.shown()))),
         Err(Refused::Guest(e)) => Err(ApiError(StatusCode::CONFLICT, e.text())),
         Err(Refused::Table(_)) => Err(ApiError(StatusCode::NOT_FOUND, format!("no waiting sign-in with code {}", code.shown()))),

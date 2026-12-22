@@ -48,7 +48,7 @@ fn lock(st: &AppState) -> std::sync::MutexGuard<'_, crate::pairing::Pairing> {
 
 /// The `Host` of the request, and whether a browser may pair through it: a name that
 /// `host_allowed` refuses (DNS rebinding) gets no code, no QR and no claim (spec §2).
-fn pair_host(headers: &HeaderMap) -> (&str, bool) {
+pub(crate) fn pair_host(headers: &HeaderMap) -> (&str, bool) {
     match headers.get(header::HOST).map(HeaderValue::to_str) {
         None => ("", true),
         Some(Ok(host)) => (host, host.is_empty() || crate::access::host_allowed(host)),
@@ -79,15 +79,23 @@ fn pair_part(
     let now = p.now();
     if let Some(e) = p.find(now, wait_of(headers)) {
         let html = code_block(t, &e.code, host, life.saturating_sub(e.age(now)).as_secs());
-        return (Pair { html, token_open: false }, None);
+        return (Pair { html, token_open: false, host: false }, None);
     }
     let ua = headers.get(header::USER_AGENT).map_or(String::new(), |v| String::from_utf8_lossy(v.as_bytes()).into_owned());
     for _ in 0..NEW_CODE_TRIES {
         let Some(r) = random() else { break };
         match p.new_entry(now, peer, &ua, next, &r) {
-            Ok(e) => return (Pair { html: code_block(t, &e.code, host, life.as_secs()), token_open: false }, pair_cookie(e.wait())),
+            Ok(e) => {
+                return (
+                    Pair { html: code_block(t, &e.code, host, life.as_secs()), token_open: false, host: false },
+                    pair_cookie(e.wait()),
+                );
+            }
             Err(NewError::Full) => {
-                return (Pair { html: format!(r#"<p class="alert" role="alert">{}</p>"#, t.too_many), token_open: true }, None);
+                return (
+                    Pair { html: format!(r#"<p class="alert" role="alert">{}</p>"#, t.too_many), token_open: true, host: false },
+                    None,
+                );
             }
             Err(NewError::Taken) => {}
         }
@@ -106,15 +114,22 @@ pub(crate) struct View<'a> {
 }
 
 /// The sign-in page with the pairing code of this browser (§2). A server without a token to give
-/// (open, locked) shows no code.
-pub(crate) fn signin_page(st: &AppState, headers: &HeaderMap, peer: IpAddr, v: &View<'_>) -> Response {
-    let t = texts(lang(headers, v.query));
-    let (mut pair, cookie) = match st.tokens.access() {
-        Access::Token(_) => pair_part(st, headers, peer, v.next, t),
-        Access::Open | Access::Locked => (Pair::default(), None),
+/// (open, locked) shows no code. On the measuring computer the command for it comes first.
+pub(crate) fn signin_page(st: &AppState, headers: &HeaderMap, peer: Peer, v: &View<'_>) -> Response {
+    let lang = lang(headers, v.query);
+    let t = texts(lang);
+    let (mut pair, cookie, block) = match st.tokens.access() {
+        Access::Token(_) => {
+            let (pair, cookie) = pair_part(st, headers, peer.ip, v.next, t);
+            (pair, cookie, crate::host_block::block(lang, pair_host(headers).0, peer))
+        }
+        Access::Open | Access::Locked => (Pair::default(), None, None),
     };
     if let Some(a) = v.alert {
         pair.html = format!("{}\n{}", state_alert(t, a), pair.html);
+    }
+    if let Some(b) = block {
+        (pair.html, pair.host) = (b + &pair.html, true);
     }
     pair.token_open |= matches!(v.problem, Problem::WrongToken | Problem::OldCookie | Problem::NoKey(_));
     let mut r = signin::page(headers, v.query, v.next, v.problem, v.status, &pair);
@@ -155,7 +170,7 @@ pub(crate) async fn status(State(st): State<AppState>, headers: HeaderMap) -> Re
 
 /// `GET /signin/pair/done`: an approved entry is removed and gives a new key and a 303 to
 /// its `next`; else the sign-in page again, with the state of the old code.
-pub(crate) async fn done(State(st): State<AppState>, Extension(Peer(peer)): Extension<Peer>, headers: HeaderMap, uri: Uri) -> Response {
+pub(crate) async fn done(State(st): State<AppState>, Extension(peer): Extension<Peer>, headers: HeaderMap, uri: Uri) -> Response {
     let tok = match st.tokens.access() {
         Access::Token(t) => t,
         Access::Open => return signin::see_other("/"),
@@ -218,6 +233,8 @@ pub(crate) struct Seen {
 pub(crate) enum Refused {
     Table(Approve),
     Guest(GuestError),
+    /// Full access without a host request (home-mode.md §3).
+    NotHost,
     /// The caller has an old cookie: its page load gives it a key, and a key must be the approver.
     OldCookie,
 }
@@ -230,10 +247,14 @@ pub(crate) fn guest_name(typed: Option<&str>, code: &Code) -> String {
     }
 }
 
-/// Approves `code` for the owner token of now. Refused here when the key could not be added (a full
+/// Approves `code` for the owner token of now; full access only for a host request, whatever the
+/// route and the page. Refused here when the key could not be added (a full
 /// list, a used name, a bad file). One `info` line without a part of the code.
 pub(crate) fn approve(st: &AppState, caller: &Caller, code: &Code, choice: &Choice<'_>) -> Result<Seen, Refused> {
     let Access::Token(tok) = st.tokens.access() else { return Err(Refused::Table(Approve::NotFound)) };
+    if choice.kind != KeyKind::View && !caller.host {
+        return Err(Refused::NotHost);
+    }
     if caller.old_cookie() {
         return Err(Refused::OldCookie);
     }
@@ -265,7 +286,13 @@ fn pairing_off(st: &AppState) -> Option<Response> {
 
 /// `GET /pair?code=`: the Allow page for the owner; others get the way to approve, without the
 /// address or the user agent of the waiting browser.
-pub(crate) async fn allow_get(State(st): State<AppState>, Extension(role): Extension<Role>, headers: HeaderMap, uri: Uri) -> Response {
+pub(crate) async fn allow_get(
+    State(st): State<AppState>,
+    Extension(role): Extension<Role>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Response {
     if let Some(r) = pairing_off(&st) {
         return r;
     }
@@ -280,7 +307,7 @@ pub(crate) async fn allow_get(State(st): State<AppState>, Extension(role): Exten
     match p.by_code(now, &code) {
         None => answer_page(t, AllowAnswer::NotFound, None),
         Some(e) if e.approved() => answer_page(t, AllowAnswer::Already, None),
-        Some(e) => allow_page(t, e, now),
+        Some(e) => allow_page(t, e, now, caller.host),
     }
 }
 
@@ -291,12 +318,6 @@ pub(crate) struct AllowForm {
     kind: String,
     #[serde(default)]
     name: String,
-}
-
-/// CSRF rule of `POST /pair` (§7): an `Origin` header is required (every browser sends it on a
-/// form POST), and `same_origin` must accept it (this host, or `null` with `same-origin`).
-fn origin_is_this_host(headers: &HeaderMap) -> bool {
-    headers.contains_key(header::ORIGIN) && crate::api::same_origin(headers)
 }
 
 /// `POST /pair`: the owner presses "Allow".
@@ -314,7 +335,8 @@ pub(crate) async fn allow_post(
     if !role.owner() {
         return (StatusCode::UNAUTHORIZED, "sign in as the owner to approve a browser").into_response();
     }
-    if !origin_is_this_host(&headers) {
+    // The guard refused a cookie without `Origin` already.
+    if !crate::api::same_origin(&headers) {
         return (StatusCode::FORBIDDEN, "cross-origin request refused").into_response();
     }
     let t = texts(lang(&headers, uri.query()));
@@ -328,6 +350,7 @@ pub(crate) async fn allow_post(
         Ok(_) => answer_page(t, AllowAnswer::Allowed, None),
         Err(Refused::Table(Approve::Already)) => answer_page(t, AllowAnswer::Already, None),
         Err(Refused::Guest(e)) => crate::pairing_pages::guest_refused_page(t, &e.text()),
+        Err(Refused::NotHost) => answer_page(t, AllowAnswer::OnlyHost, Some(&code)),
         Err(Refused::OldCookie) => answer_page(t, AllowAnswer::LoadAgain, None),
         Err(Refused::Table(_)) => answer_page(t, AllowAnswer::NotFound, None),
     }

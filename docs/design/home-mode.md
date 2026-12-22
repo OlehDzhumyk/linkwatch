@@ -2,7 +2,7 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). No code yet. Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 4 of §9 (0565, 0566, 0575, 0567). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -61,8 +61,8 @@ holds the host request, the key and the way in (`key`, `old_cookie`, `bearer`, `
 - The owner token in `?token=` of an API path is Bearer from another address, also on the host.
 - A `host` key counts only from a host peer. A copy is useless on another device, except through a proxy
   on the host (§7).
-- A POST with a cookie must have an `Origin` equal to `Host`. Only Bearer may omit it. Today
-  `same_origin` lets a missing `Origin` pass; this is stricter.
+- A POST with a cookie must have an `Origin` equal to `Host` with its port. Only Bearer may omit it. The
+  guard asks this for every route (`access::origin_refused`). `Origin: null` passes only with `Sec-Fetch-Site: same-origin`.
 - `Access::Open` and `Access::Locked`: no pairing, no home mode, no `web open` (as pairing today).
 
 ## 4. Keys
@@ -95,6 +95,7 @@ approved_by = "laptop"           # only when a `full` key approved it
   `old_cookie_until`.
 - A downgrade finds version 2 and calls the file bad. No old version can read `full` as `view` or the reverse.
 - A new owner token still ends every key (ADR 0017 `owner` rule), `host` too.
+- An approval by a key counts only while that key, `host` or `full`, is in the list at the claim (task 0567).
 - Revoke of a `full` key also removes the entries with its name in `approved_by`. Entries that the
   host approved have no `approved_by` and stay. An approval with Bearer from another address has none too:
   its sender holds the owner token, and `web token --new` is the answer to that.
@@ -122,7 +123,7 @@ approved_by = "laptop"           # only when a `full` key approved it
 | Other GET or POST with an old cookie, before the date | the rights of a `full` key (§3), no new key (one page load sends many requests) |
 | Old cookie after the date | sign-in page "no longer works" |
 | "End old sign-ins", or "revoke all" | `old_cookies_ended = true`; this holds with a wrong clock too |
-| Key list full | the old cookie works on; the access page says that the list is full |
+| Key list full, or 12 keys from old cookies already (task 0567: a client that drops `Set-Cookie`) | the old cookie works on; the access page says that the list is full |
 
 `GET /pair` is in the first row because a phone can scan a QR before it opens `/`. Without its own key,
 the view key that it approves would stay after the revoke of the phone.
@@ -138,12 +139,15 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
 
 1. The command reads the owner token and probes the port, as `web approve` does (`web_approve::reach`).
 2. It sends `POST /api/host/link` (host request, Bearer). The service keeps one link in memory: 130
-   random bits, 60 s, one use. A new link replaces the old one.
+   random bits, 60 s, one use. A new link replaces the old one. A `host` key cannot make a link (403): only
+   root gets a code (§7). A copied `host` key can still approve a `full` key from the host. 60 s count by the monotonic or the wall clock, whichever says more.
 3. It prints `http://127.0.0.1:8080/open?code=<code>`, the life, and for a host without a screen:
-   `sudo linkwatch web approve <code of the new device>`. With `listen` on one address, it prints that address.
+   `sudo linkwatch web approve <code of the new device>`. With `listen` on one address, it prints that address; with `[::]` it prints `[::1]`, the
+   address whose listener the command checked.
 4. `GET /open` from a host peer removes the link, sets a `host` key and answers 303 to `/#access`.
    A used code from a browser with a valid `host` key also goes to `/#access` (a browser can load a
-   link twice). From another peer: 403, and the link stays.
+   link twice). A new code there replaces the key of this browser. From another peer, with a `Host` that
+   pairing refuses, or by `HEAD`: no key, and the link stays.
 
 - The command starts no browser: the address would be in the process list, which other users can read.
 - **`127.0.0.1`, not `localhost`** (§10, decision 3). A browser can try `[::1]` first for `localhost`. The
@@ -318,7 +322,7 @@ The answer also says how this browser got in (`host`, `full`, `view`, `everyone`
 |---|---|---|
 | **LAN peer** (guest, neighbour, hacked device) without a key | Sees the sign-in page only. Home gives no access without the choice "everyone". A request needs 4 characters from its own screen, typed by the approver | Fills the 8 waiting places for minutes (known, web-pairing.md §4). Reads a key from plain HTTP traffic if it sees the traffic. A copied `full` key works until it is revoked, at home without an end date. It cannot make a `full` key; view keys that it approved go with it. **With "everyone" on, each device on the network has full access**, a hacked camera or a visitor too. It reads all data and controls the measurement; it gets no key and no right over keys |
 | **Copied SSID and router MAC** | No key, no access. A copy without a password is not home after a scan shows it (H7). A copy of the SSID alone gives `router_changed` | The badge shows "Home". A phone that opens linkwatch there gives its key to the copy. The host key never leaves the host. **With "everyone" on**, a copy gives full access to each device on it, but only if the host joins it: on Wi-Fi the copy must also know the password (E3 refuses a copy without one); on a cable the copied MAC is enough |
-| **Local non-root user on the host** | Loopback is not a credential. The owner token is 0640 `root:linkwatch`, the key file 0600. The link needs sudo and is not in a process list. The commands send the owner token only on a connection that the service user (the owner of the data directory) accepted, or root when root also listens on the port, and only when no other user has a listener that can take it; else they send nothing (task 0575, `/proc/net/tcp` and `tcp6`) | Can block these commands: hold port 8080 while the service is stopped, or listen on `[::]:8080` for IPv6 only beside a service on `0.0.0.0`. The command then names the user id and sends nothing. A program that **root** put on the port and that passes the connection on (a container port, a proxy) counts as root. Limit when **root started the service by hand**: a socket that the kernel accepted for another user (`AF_SMC`) shows user id 0 too, so a user who takes the connection in this way while that service stops and starts again between two checks gets the token; the installed service runs as `linkwatch` and refuses it. Can still hold the port and get the key that a browser sends, and a person who types the owner token into its page gives it away. After a suspicion: `web token --new`. Can run a web page on another port of `127.0.0.1`: cookies ignore ports, so a visit there gives it the host key. A user in group `linkwatch` can read the owner token, as today |
+| **Local non-root user on the host** | Loopback is not a credential. The owner token is 0640 `root:linkwatch`, the key file 0600. The link needs sudo and is not in a process list. The commands send the owner token only on a connection that the service user (the owner of the data directory) accepted, or root when root also listens on the port, and only when no other user has a listener that can take it; else they send nothing (task 0575, `/proc/net/tcp` and `tcp6`) | Can block these commands: hold port 8080 while the service is stopped, or listen on `[::]:8080` for IPv6 only beside a service on `0.0.0.0`. The command then names the user id and sends nothing. A program that **root** put on the port and that passes the connection on (a container port, a proxy) counts as root. Limit when **root started the service by hand**: a socket that the kernel accepted for another user (`AF_SMC`) shows user id 0 too, so a user who takes the connection in this way while that service stops and starts again between two checks gets the token; the installed service runs as `linkwatch` and refuses it. Can still hold the port and get the key that a browser sends, and a person who types the owner token into its page gives it away. After a suspicion: `web token --new`. Can run a web page on another port of `127.0.0.1`: cookies ignore ports, so a visit there gives it the host key. With it, it can approve a `full` key, which stays after the revoke of the host key: revoke the host key, then the unknown keys, or `web token --new`. A user in group `linkwatch` can read the owner token, as today |
 | **Proxy on localhost** (reverse proxy, `tailscale serve`, port forward) | Its clients look like a host peer but have no `host` key and no owner token: no full approval, no link. Not home, also when the proxy forwards to the LAN address (§6, rule 2), also from another own address, and never "everyone" (E2, D2). Never blocked | The clients share limits (known). A person who sends the owner token, or a copied `host` key, through the proxy has host rights |
 | **Proxy or VPN on another LAN device** | E4 and E6 refuse the router address and the usual proxy headers | A proxy that sends no such header and an address as `Host`, or a VPN box that hides its clients behind its own address, looks like a LAN device. **With "everyone" on, its clients have full access from anywhere** |
 | **Lost phone** | Revoke its key; view keys that it approved go too. Not used at home for 90 days: ends alone. It never holds the owner token after §4 | Until the revoke it controls the measurement and approves view access. It can turn home mode off. It cannot revoke other `full` keys. **With "everyone" on, a revoke does not keep it out of the home network**: change the Wi-Fi password or turn the choice off |

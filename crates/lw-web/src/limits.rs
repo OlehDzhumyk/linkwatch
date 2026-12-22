@@ -21,6 +21,20 @@ pub(crate) const LIVE_OWNER_SLOTS: usize = 4;
 /// Life of a pairing code (docs/design/web-pairing.md §3): owner rule, 5 minutes.
 pub(crate) const PAIR_CODE_LIFE_S: u64 = 300;
 
+/// Life of the sign-in link of `web open` (docs/design/home-mode.md §8): time to go from the
+/// terminal to the browser. A link that stays in the scrollback of the terminal is then useless.
+pub(crate) const HOST_LINK_LIFE_S: u64 = 60;
+
+/// Most `host` keys: a computer has a few browsers and users. The key file refuses more
+/// (`lw_config::guests::MAX_HOST_KEYS`), so a 5th one replaces the one with the oldest use.
+pub(crate) const HOST_KEYS_MAX: usize = 4;
+
+/// Most keys that came from old cookies. A client that keeps no cookie (a script, a private window)
+/// would else get a new key at each page load and fill the list of 36. A home has fewer browsers
+/// from before the update than 12; 24 places stay for the other ways. Above it an old cookie works
+/// on without a key of its own, until its end date.
+pub(crate) const OLD_COOKIE_KEYS_MAX: usize = 12;
+
 /// How long an approval waits for its claim. The waiting page polls every [`PAIR_POLL_S`]; a closed
 /// tab must not keep a live approval.
 pub(crate) const PAIR_CLAIM_WINDOW_S: u64 = 60;

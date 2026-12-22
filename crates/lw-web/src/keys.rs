@@ -2,7 +2,7 @@
 //! label, and the sign-in ways that give one. No cookie holds the owner token (task 0566).
 
 use crate::caller::{Caller, clock};
-use crate::guests::{GuestEntry, GuestError, KeyKind, hash_hex};
+use crate::guests::{Clock, GuestEntry, GuestError, KeyKind, hash_hex};
 use crate::signin::{NoKey, see_other, signed_in};
 use crate::token::Access;
 use crate::{AppState, Role};
@@ -19,6 +19,8 @@ const SECRET_LEN: usize = 26;
 const NAME_TAIL: usize = 4;
 /// Tries when a random name is already used (chance 36 in 2^20 each time).
 const NAME_TRIES: usize = 3;
+/// `made_by` of a key that replaced an old cookie ([`crate::limits::OLD_COOKIE_KEYS_MAX`]).
+pub(crate) const OLD_COOKIE: &str = "old_cookie";
 
 /// What a new key is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,22 +41,47 @@ fn random_text(len: usize) -> Result<String, GuestError> {
     Ok(r.iter().map(|b| char::from(ALPHABET[usize::from(b & 31)])).collect())
 }
 
+/// A new secret of 130 random bits.
+pub(crate) fn new_secret() -> Result<String, GuestError> {
+    random_text(SECRET_LEN)
+}
+
 /// Adds the key and gives its secret, the value of the cookie. Only its hash goes to the file.
 pub(crate) fn issue(st: &AppState, owner: &str, new: &NewKey) -> Result<String, GuestError> {
-    let secret = random_text(SECRET_LEN)?;
+    issue_with(st, new, |entry, clock| st.guests.add(owner, entry, new.approver.as_deref(), clock))
+}
+
+/// [`issue`] with `add` as the change of the list.
+fn issue_with(st: &AppState, new: &NewKey, add: impl FnOnce(GuestEntry, &Clock) -> Result<(), GuestError>) -> Result<String, GuestError> {
+    let secret = new_secret()?;
     let clock = clock(st);
     let entry = GuestEntry { label: new.label.clone(), ..GuestEntry::new(&new.name, new.kind, hash_hex(&secret), &clock, new.made_by) };
-    st.guests.add(owner, entry, new.approver.as_deref(), &clock)?;
-    Ok(secret)
+    add(entry, &clock).map(|()| secret)
 }
 
 /// A new `full` key for the browser of `headers`, with a random name.
 fn issue_full(st: &AppState, owner: &str, headers: &HeaderMap, made_by: &'static str) -> Result<String, GuestError> {
+    issue_named(headers, KeyKind::Full, made_by, |new| issue(st, owner, new))
+}
+
+/// A new `host` key for the browser of `headers`, from the link of `web open`. `own`: the hash of the
+/// `host` key that this browser has now; the new one replaces it.
+pub(crate) fn issue_host(st: &AppState, owner: &str, headers: &HeaderMap, own: Option<&str>) -> Result<String, GuestError> {
+    issue_named(headers, KeyKind::Host, "open", |new| issue_with(st, new, |entry, clock| st.guests.add_host(owner, entry, own, clock)))
+}
+
+/// Calls `issue` with a random name until the name is free.
+fn issue_named(
+    headers: &HeaderMap,
+    kind: KeyKind,
+    made_by: &'static str,
+    issue: impl Fn(&NewKey) -> Result<String, GuestError>,
+) -> Result<String, GuestError> {
     let label = label(user_agent(headers));
     let mut last = GuestError::Unavailable;
     for _ in 0..NAME_TRIES {
         let name = name(label.as_deref(), &random_text(NAME_TAIL)?);
-        match issue(st, owner, &NewKey { kind: KeyKind::Full, name, made_by, label: label.clone(), approver: None }) {
+        match issue(&NewKey { kind, name, made_by, label: label.clone(), approver: None }) {
             Err(e @ GuestError::Refused(_)) => last = e,
             other => return other,
         }
@@ -131,10 +158,15 @@ pub(crate) fn sign_in(st: &AppState, owner: &str, headers: &HeaderMap, who: (Rol
 
 /// The key that replaces an old cookie, or None: then the old cookie works on.
 pub(crate) fn change_old_cookie(st: &AppState, owner: &str, headers: &HeaderMap) -> Option<String> {
-    match issue_full(st, owner, headers, "old_cookie") {
+    match issue_full(st, owner, headers, OLD_COOKIE) {
         Ok(secret) => {
             st.guests.count_old_cookie_change();
             Some(secret)
+        }
+        // A client that drops cookies comes here at each page load: no line at INFO or above.
+        Err(e @ GuestError::OldCookieKeys) => {
+            tracing::debug!("web: an old sign-in got no key of its own: {}", e.text());
+            None
         }
         Err(e) => {
             tracing::warn!("web: an old sign-in got no key of its own: {}", journal_text(st, &e));

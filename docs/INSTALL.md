@@ -282,6 +282,24 @@ downloads during the run. If you do, the report marks that time as the observer'
 
 ### Open the web UI
 
+On the measuring computer itself:
+
+1. Run `sudo linkwatch web open`. It shows a link, for example `http://127.0.0.1:8080/open?code=...`.
+2. Open the link in a browser on this computer. It works once, for 60 seconds.
+
+This browser then has host rights: only it and the commands with sudo can give another browser full access,
+and it can end every sign-in. The sign-in works only on this computer and only at the address of the link
+(not at `localhost`). At most 4 browsers have it; a new one replaces the one with the oldest use. Limit: a program
+that another user of the computer runs on another port of the same address can get this sign-in when you open its page. With it, the program can also let in a new device with full
+access, and that device stays signed in when you end the first sign-in. If you think that this happened:
+
+1. Run `sudo linkwatch web devices`, then `sudo linkwatch web revoke <name>` for the browser on this computer.
+2. Run `sudo linkwatch web devices` again and revoke each device that you do not know.
+
+Or sign out everything at once: `sudo linkwatch web token --new`.
+
+On another device, or with the token:
+
 1. On the measuring computer, run `sudo linkwatch web token`. It shows the token and the
    addresses of the UI. A person who cannot run sudo asks a person who can.
 2. On a phone or a computer in the same network, open one of the addresses, for example
@@ -302,8 +320,10 @@ To sign out devices:
 - One device: run `sudo linkwatch web devices`, then `sudo linkwatch web revoke <name>`. Its next
   request gets the sign-in page, and an open live view stops within 1 second. The view-only devices
   that it approved are signed out too.
-- All devices: run `sudo linkwatch web revoke --all`. The token stays the same.
-- All devices, when another person can know the token: run `sudo linkwatch web token --new`. No
+- All other devices: run `sudo linkwatch web revoke --all`. The token stays the same. Browsers on the
+  measuring computer that signed in with `web open` stay signed in: end one by its name. Only when
+  `web-guests.toml` was not valid, they are signed out too.
+- All devices and all browsers, when another person can know the token: run `sudo linkwatch web token --new`. No
   restart is necessary.
 
 A signed-in device can end view-only devices and its own sign-in only. An open tab goes to the
@@ -311,7 +331,8 @@ sign-in page at its next refused request.
 
 A browser that signed in before each browser had its own key holds the token in its cookie. When it
 opens the UI, it gets its own key without a question. Such an old cookie works for 90 days after the
-update. `sudo linkwatch web revoke --all` ends all old cookies at once. If you set your own `token`, change it
+update. At most 12 browsers get a key in this way; after that an old cookie works on without one.
+`sudo linkwatch web revoke --all` ends all old cookies at once. If you set your own `token`, change it
 in the configuration and run `sudo systemctl restart linkwatch`.
 
 ### The Start check card
@@ -334,15 +355,18 @@ terminal QR code: `sudo linkwatch web token --qr`.
 1. On the new browser, open the address of the UI. The sign-in page shows a code, for example
    `k7mq-2xfp`, and a QR code. The QR code shows only when the address is not `localhost`.
 2. Approve the code in one of two ways:
-   - Scan the QR code with a phone that is signed in. The phone shows the code, the browser and its
-     address. Make sure that it is the browser in front of you, then press "Allow".
-   - On the measuring computer, run `sudo linkwatch web approve k7mq-2xfp`. Without a code, the
-     command lists the browsers that wait.
+   - For view-only access: scan the QR code with a phone that is signed in with full access. The phone
+     shows the code, the browser and its address. Make sure that it is the browser in front of you,
+     then press "Allow".
+   - For full access: on the measuring computer, run `sudo linkwatch web approve k7mq-2xfp`. Without a
+     code, the command lists the browsers that wait. A browser that signed in there with
+     `sudo linkwatch web open` can do the same: open
+     `http://127.0.0.1:8080/pair?code=k7mq-2xfp` in it and select "Full access".
 3. The new browser opens the UI within 2 seconds. It keeps the sign-in for 90 days.
 
 A code works for 5 minutes and only once. Only the browser that shows the code can use the
 approval. A restart of the service ends all codes: reload the sign-in page for a new one.
-"Full access" can control the measurement and approve other browsers. To sign out this browser, run
+"Full access" can control the measurement and approve other browsers for view only. To sign out this browser, run
 `sudo linkwatch web revoke <name>`; the command `web approve` shows the name.
 When a command says "the web token was not sent", another program holds the port or the command cannot see who holds it.
 The text names the reason and the next step. The token field stays on the page, under "Sign in with the token".
@@ -352,17 +376,18 @@ The text names the reason and the next step. The token field stays on the page, 
 A guest (a second phone, a technician) can see the measurement but cannot change it.
 
 1. Approve the guest code as in "Sign in another browser". On the Allow page, "View only" is the
-   default. Type a name for the device, for example `tablet`. On the measuring computer, run
+   default. Type a name for the device, for example `tablet`. Or, on the measuring computer, run
    `sudo linkwatch web approve k7mq-2xfp --view --name tablet`.
 2. The guest browser shows the UI with the pill "View only". It keeps the access for 90 days.
 3. To see the guests, run `sudo linkwatch web guests`.
 4. To end the access of one guest, run `sudo linkwatch web revoke tablet`. Its next request gets
    the sign-in page, and an open live view stops within 1 second.
-5. `sudo linkwatch web revoke --all` ends all guests and all devices with full access.
+5. `sudo linkwatch web revoke --all` ends all guests and all devices with full access, but not the
+   browsers on the measuring computer (`web open`).
 
 A guest cannot approve a browser, see or revoke the guests, switch the session, start a check or
 mark "Bad now" (see "Daily use").
-At most 36 devices, with full or view-only access together. A new token (`sudo linkwatch web token
+At most 36 devices, with full or view-only access together, and 4 browsers on the measuring computer. A new token (`sudo linkwatch web token
 --new`) signs all of them out. The service keeps only a SHA-256 hash of each key, in
 `web-guests.toml` in the data directory (mode 0600). When `linkwatch check` says that this file is
 not valid, no browser is signed in. The token still works for the commands on the computer: run

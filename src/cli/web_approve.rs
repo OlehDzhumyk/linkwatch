@@ -287,10 +287,22 @@ pub(super) fn field<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
     v.get(key).and_then(serde_json::Value::as_str).unwrap_or("")
 }
 
+/// The wrong-token limit of the service (`token_guard::too_many`, a plain text). A proxy on this
+/// computer has the address of the command, so its clients can use up the tries.
+fn too_many_wrong(body: &str) -> String {
+    let wait = body.split_once("wait ").and_then(|(_, t)| t.split(' ').next()?.parse::<u16>().ok());
+    let wait = wait.map_or_else(|| "one minute".into(), |s| format!("{s} s"));
+    format!(
+        "error: too many wrong tokens came from the address of this command (a program or a proxy on this computer can send them). \
+         Wait {wait}, then run the command again"
+    )
+}
+
 pub(super) fn error_text(addr: SocketAddr, a: &Answer, out_err: &mut dyn Write) {
     let reason = serde_json::from_str::<serde_json::Value>(&a.body).ok().map(|v| printable(field(&v, "error")));
     match (a.status, reason) {
         (401, _) => say(out_err, "error: the service refused the token; if it changed in the last 2 s, run the command again"),
+        (429, None) => say(out_err, &too_many_wrong(&a.body)),
         (_, Some(why)) if !why.is_empty() => say(out_err, &format!("error: the service on {addr} said: {why}")),
         _ => say(out_err, &port_busy(addr)),
     }

@@ -110,7 +110,7 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_commands_reach_the_running_service() {
-    use crate::cli::{web_approve, web_guests};
+    use crate::cli::{web_approve, web_guests, web_open};
     let data = DataDir::new("own-service");
     let mut cfg = loopback_config(&data.0);
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -129,7 +129,9 @@ async fn the_commands_reach_the_running_service() {
     next_sample(&mut feed).await;
 
     type Command = fn(&lw_config::Web, &web_approve::Host, &mut Vec<u8>, &mut Vec<u8>) -> bool;
-    let rows: [(Command, &str); 3] = [
+    let link = format!("  http://127.0.0.1:{port}/open?code=");
+    let rows: [(Command, &str); 4] = [
+        (|w, h, o, e| web_open::run(w, h, o, e), &link),
         (|w, h, o, e| web_approve::run(w, None, h, o, e), "No browser waits for approval"),
         (|w, h, o, e| web_guests::list(w, web_guests::Show::All, h, o, e), "No device has its own sign-in yet"),
         (|w, h, o, e| web_guests::revoke(w, &web_guests::Revoke::All, h, o, e), "Revoked every device"),

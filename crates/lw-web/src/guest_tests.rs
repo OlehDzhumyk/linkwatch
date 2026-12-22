@@ -298,8 +298,8 @@ async fn a_37th_guest_and_a_used_name_get_409() {
     assert_eq!(get(addr, "/api/status", &cookie(&first)).await.0, 401, "the rewritten list keeps only its entries");
 }
 
-/// The Allow page offers view only (checked) and full access; a form approval as view gives a
-/// guest cookie, not the owner token.
+/// The Allow page of a device with full access offers view only and says where full access comes from
+/// (task 0567); a form approval as view gives a guest cookie, not the owner token.
 #[tokio::test]
 async fn the_allow_page_approves_view_only_by_default() {
     let dir = tempfile::tempdir().unwrap();
@@ -308,7 +308,8 @@ async fn the_allow_page_approves_view_only_by_default() {
     let owner = signed_in(addr).await;
     let (c, page) = get(addr, &format!("/pair?code={code}"), &owner).await;
     assert_eq!(c, 200);
-    assert!(page.contains(r#"value="view" checked"#) && page.contains(r#"value="full""#), "{page}");
+    assert!(page.contains(r#"value="view" checked"#) && !page.contains(r#"value="full""#), "{page}");
+    assert!(page.contains("Only the measuring computer gives full access."), "{page}");
     let origin = format!("Origin: http://{addr}");
     let form = "Content-Type: application/x-www-form-urlencoded";
     let (c, _, b) = req(addr, "POST", "/pair", &[&owner, form, &origin], &format!("code={code}&kind=view&name=tablet")).await;

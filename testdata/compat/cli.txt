@@ -111,6 +111,7 @@ web approve --view
 web approve --view args=0
 web devices
 web guests
+web open
 web revoke
 web revoke --all
 web revoke --all args=0

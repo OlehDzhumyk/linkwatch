@@ -22,6 +22,23 @@ async fn an_approval_logs_no_part_of_the_code_at_info_or_above() {
     }
 }
 
+/// The code of a sign-in link is in no line, not even at DEBUG or TRACE: made, wrong, used, used again.
+#[tokio::test]
+async fn a_sign_in_link_logs_no_code() {
+    let addr = crate::test_keys::serve_keys(Live::new(), Some(TOK), WebRouterOpts::default()).await;
+    let (lines, _g) = capture();
+    let (c, _, b) = req(addr, "POST", "/api/host/link", &[AUTH, JSON], "{}").await;
+    assert_eq!(c, 200, "{b}");
+    let code = crate::test_util::json(&b)["code"].as_str().unwrap().to_string();
+    for (sent, want) in [("abcdefghijklmnopqrstuvwxyz", 403), (code.as_str(), 303), (code.as_str(), 403)] {
+        assert_eq!(req(addr, "GET", &format!("/open?code={sent}"), &[], "").await.0, want);
+    }
+    assert_eq!(lines.visible().iter().filter(|t| t.contains("link")).count(), 2, "made and used: {:?}", lines.visible());
+    for (level, t) in lines.lines() {
+        assert!(!t.contains(&code[..4]), "the start of the code in a {level} line: {t:?}");
+    }
+}
+
 /// Hard cases: an IPv4 peer and an IPv4-mapped IPv6 peer reach the limit; the WARN line stays.
 #[test]
 fn a_peer_with_too_many_wrong_tokens_is_not_named_at_info_or_above() {

@@ -2,7 +2,7 @@
 //! lists them, `POST /api/credentials/revoke` ends one or all. A guest never reaches here (the guard
 //! refuses it). No answer holds a secret or a hash.
 
-use super::auth::{require_post_auth, require_post_origin};
+use super::auth::require_post_auth;
 use super::{ApiError, ApiResult, json_body, pairing_off};
 use crate::caller::{Caller, clock};
 use crate::guests::{GuestEntry, GuestError, KeyKind, Which};
@@ -61,7 +61,7 @@ fn guest_error(e: &GuestError) -> ApiError {
         GuestError::Forbidden(_) => StatusCode::FORBIDDEN,
         GuestError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         GuestError::Write(_) => StatusCode::INTERNAL_SERVER_ERROR,
-        GuestError::BadFile | GuestError::Refused(_) | GuestError::NoApprover => StatusCode::CONFLICT,
+        GuestError::BadFile | GuestError::Refused(_) | GuestError::OldCookieKeys | GuestError::NoApprover => StatusCode::CONFLICT,
     };
     ApiError(status, e.text())
 }
@@ -112,7 +112,6 @@ pub(super) async fn credentials_revoke(
     body: axum::body::Bytes,
 ) -> ApiResult {
     require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
-    require_post_origin(&caller, &headers)?;
     let owner = owner_token(&st)?;
     let req: RevokeRequest =
         serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;

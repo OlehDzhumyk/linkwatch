@@ -180,6 +180,9 @@ enum Cmd {
 
 #[derive(Subcommand)]
 enum WebCmd {
+    /// Sign in the browser on this computer: print a link that works once, for 60 seconds (run with
+    /// sudo). The command starts no browser.
+    Open,
     /// Show the web token and the addresses to open (run with sudo); --new replaces the token.
     Token {
         /// Replace the token: every device signs in again. The service uses it within 2 s.
@@ -208,13 +211,14 @@ enum WebCmd {
         #[arg(long, requires = "view")]
         name: Option<String>,
     },
-    /// End the access of one device by name, or of all devices (run with sudo). The view-only
+    /// End the access of one device by name, or of all other devices (run with sudo). The view-only
     /// devices that it approved end too.
     Revoke {
         /// The name of the device (sudo linkwatch web devices lists them).
         #[arg(required_unless_present = "all", conflicts_with = "all")]
         name: Option<String>,
-        /// End every device and every older sign-in.
+        /// End every device and every older sign-in, but not the browsers on this computer (`web open`).
+        /// They end too when the key file is not valid.
         #[arg(long)]
         all: bool,
     },
@@ -321,6 +325,7 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         Cmd::Web { cmd: WebCmd::Token { new, yes, qr, quiet } } => {
             cli::web_token::main(&cfg.web, &cli::web_token::Opts { new, yes, qr, quiet })
         }
+        Cmd::Web { cmd: WebCmd::Open } => cli::web_open::main(&cfg),
         Cmd::Web { cmd: WebCmd::Approve { code, view, name } } => {
             let kind = if view { cli::web_approve::Kind::View(name.as_deref()) } else { cli::web_approve::Kind::Full };
             cli::web_approve::main(&cfg, code.as_deref(), &kind)

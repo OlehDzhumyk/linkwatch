@@ -93,6 +93,13 @@ impl GuestEntry {
         self.expires == self.created
     }
 
+    /// Sorts keys by their last use, the oldest first: the day of the last use, else the day when the
+    /// key was made. On one day a key that was never used comes first, then the older one.
+    fn last_use(&self) -> (&str, bool, &str) {
+        let made = self.created.get(..10).unwrap_or(&self.created);
+        (self.last_used.as_deref().unwrap_or(made), self.last_used.is_some(), &self.created)
+    }
+
     /// The end date is over. Never while the clock is not synced.
     fn ended(&self, clock: &Clock) -> bool {
         clock.synced && !self.undated() && self.expires <= clock.text()
@@ -140,6 +147,8 @@ pub(crate) enum GuestError {
     /// The new list breaks a rule (too many keys, a used name, a bad name).
     Refused(String),
     NotFound,
+    /// Too many keys came from old cookies ([`crate::limits::OLD_COOKIE_KEYS_MAX`]).
+    OldCookieKeys,
     /// The browser that approved this one was revoked before the claim.
     NoApprover,
     /// This caller has no right to this revoke (home-mode.md §3).
@@ -154,6 +163,7 @@ impl GuestError {
             Self::BadFile => "the guests file is not valid: sudo linkwatch web revoke --all".into(),
             Self::Refused(why) => format!("cannot add the browser: {why}"),
             Self::NotFound => "no device with this name".into(),
+            Self::OldCookieKeys => "too many devices moved from an older sign-in: end one that you do not use".into(),
             Self::NoApprover => "the device that approved this browser was revoked".into(),
             Self::Forbidden(why) => (*why).into(),
             Self::Write(why) => why.clone(),
