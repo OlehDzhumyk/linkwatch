@@ -174,7 +174,7 @@
             "msg": {
               "args": {},
               "code": "a_suspend",
-              "text": "The host was suspended: it measured nothing during the outage."
+              "text": "The host was suspended and measured nothing while asleep. This explains only the reconnect after resume, not a longer outage."
             },
             "suspect": "suspend"
           },
