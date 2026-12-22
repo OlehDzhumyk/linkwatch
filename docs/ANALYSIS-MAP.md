@@ -87,7 +87,7 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 | Signal dBm (median, episode ±60 s) | network hint "weak signal"; blinds router and line | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `attribution/network.rs:wifi_quality_hints`; `attribution/blinding.rs:apply_masking` | `WEAK_SIGNAL_DBM` = −75; `SIGNAL_WINDOW_S` = 60 |
 | Signal dBm (session median) | headline "weak Wi-Fi"; support pack counts a Wi-Fi symptom | `lw-core/src/verdict/mod.rs:layer_sentence`; `lw-support-report/src/lib.rs:build_pack` | `lw_core::limits::is_weak_signal` (`WEAK_SIGNAL_DBM` = −75, `<=`) |
 | Channel busy % (median) | network hint "busy channel"; blinds router and line | `lw-core/src/analyze/stages/facts.rs:incident_facts`; `lw-core/src/analyze/attribution/busy.rs:of` | `BUSY_CHANNEL_PCT` = 70 |
-| Channel busy % against its usual level (ADR 0025) | the same blind from all readings, the same hint only from readings without our own load, not for a fault proven beyond the router; note `c_busy`; finding `f_busy_raised` | `lw-core/src/analyze/busy.rs:usual_busy_levels`, `busy_times`; `lw-core/src/analyze/attribution/busy.rs:of`; `lw-core/src/analyze/busy/finding.rs:harmful` | `lw-core/src/analyze/busy/limits.rs`: `RAISED_FLOOR_PCT` 20, `RAISED_RATIO` 2, `RAISED_MIN_MINUTES` 5, `USUAL_MIN_MINUTES` 30, `OUTAGE_PART` 0.5, `OWN_LOAD_BPS` 125 000 |
+| Channel busy % against its usual level (ADR 0025) | the same blind from all readings, the same hint only from readings without our own load, not for a fault proven beyond the router or that a cable had too; note `c_busy`; finding `f_busy_raised` | `lw-core/src/analyze/busy.rs:usual_busy_levels`, `busy_times`; `lw-core/src/analyze/attribution/busy.rs:of`; `lw-core/src/analyze/busy/finding.rs:harmful` | `lw-core/src/analyze/busy/limits.rs`: `RAISED_FLOOR_PCT` 20, `RAISED_RATIO` 2, `RAISED_MIN_MINUTES` 5, `USUAL_MIN_MINUTES` 30, `OUTAGE_PART` 0.5, `OWN_LOAD_BPS` 125 000 |
 | Channel RX % (median of the readings that know it) | finding "airtime saturation" with a high busy %; an unknown share is not counted and proves nothing | `lw-core/src/analyze/detect.rs:airtime_finding` | `BUSY_FINDING_PCT`, `RX_BUSY_FINDING_PCT` = 30 |
 | Host CPU | finding and trust "caution"; no suspect | `lw-core/src/analyze/stages/observer.rs:findings`, `observer_trust` | `CPU_ALERT_PCT` = 85 |
 | Host temperature | finding only; not in the key findings of an `isp` or `landlord` pack | `lw-core/src/analyze/stages/observer.rs:findings`; `lw-core/src/pack_rules/host_notes.rs:is_finding_for` | `TEMP_ALERT_C` = 75 |
@@ -124,8 +124,8 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
    - the attribution is not an observer result;
    - the path is Wi-Fi;
    - no independent evidence: no comparable path, no failing other path (two Wi-Fi paths that are both on
-     busy air are one witness), no trusted router log hit
-     (log hit and clock synced), no router reboot or WAN down, no AP disconnect (a timeout alone does not count) or channel change;
+     busy air are one witness, when the router answered none of the others), no trusted router log hit
+     (log hit and clock synced), no router reboot or WAN down, no AP disconnect (a timeout alone does not count on a busy channel) or channel change;
    - the channel was much busier than usual (ADR 0025) or busy (`BUSY_CHANNEL_PCT`), or else the signal
      was weak (`WEAK_SIGNAL_DBM`).
      Busy wins; only one cause is named.

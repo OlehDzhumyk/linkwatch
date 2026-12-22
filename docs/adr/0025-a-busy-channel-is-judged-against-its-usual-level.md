@@ -32,8 +32,8 @@ not end it, a longer hole does.
    own traffic of 1 Mbit/s or more, on any Wi-Fi path of this host, does not count. This gives the
    cause, the note and the finding. The usual level has no such reading either.
 
-When only the first answer is yes, the text is "The channel was full. A part of the load can be this
-computer." and the channel is no cause. One question for both had a hole: own traffic from 1 Mbit/s up
+When only the first answer is yes, the text gives both numbers, says that a part of the load can be
+this computer, and the channel is no cause. One question for both had a hole: own traffic from 1 Mbit/s up
 to the limit of the suspect `self_traffic` (10 Mbit/s) gave no blind and no suspect, so the network
 was blamed.
 
@@ -41,9 +41,19 @@ We use the traffic of the ticks: some drivers count the frames of other networks
 `busy - rx - tx` is not the load of others. A tick with link, 0 bytes and no packet count has no
 traffic counters. Its time answers question 1 and not question 2: "not read" is not "no traffic".
 
-**A timeout is no act of the access point.** `independent` in the masking took each AP disconnect as
-proof, also one that is only a timeout. A timeout says that this host heard no answer, and a full or
-weak channel gives the same. So it no longer removes the blind. It stays evidence in the list.
+**On a busy channel a timeout is no act of the access point.** `independent` in the masking took each AP
+disconnect as proof, also one that is only a timeout. A timeout says that this host heard no answer,
+and a busy channel gives the same. So it does not remove the blind of a busy channel (much busier than
+usual, or at the fixed limit). It stays evidence in the list. On another channel nothing changes, also
+with a weak signal: task 0656 decides that.
+
+**Another path is a witness** when it did not fail, when it failed on calm air, or when it failed beyond
+the router and the router answered it in the outage. The last one is evidence and not the proof of
+ADR 0010: it removes the blind, and it does not say "beyond the router".
+
+**A path without radio that failed too** (a cable) has no busy channel. So the channel is no likely
+reason for that outage, and the outage does not count for the session finding. The note stays: it is
+a fact.
 
 **An outage is in the busy time** when at least half of it, with one minute on each side, is. The
 judgement does not use the level in the outage window alone: the window can be under the floor for a
@@ -54,8 +64,10 @@ What follows for such an outage:
 | Evidence | Cause | Router and line | Result |
 |---|---|---|---|
 | none beyond the radio | busy channel, both numbers, "a likely reason" | not judged | inconclusive, low |
-| a healthy path, or a failed path on calm air | the same | judged as before | as before |
-| a failed second Wi-Fi path, also on busy air | the same | not judged | inconclusive, low |
+| a healthy path, or a failed Wi-Fi path on calm air | the same | judged as before | as before |
+| a failed second Wi-Fi path on busy air, and the router answered it | the same | judged as before | as before |
+| a failed second Wi-Fi path on busy air, without a router answer | the same | not judged | inconclusive, low |
+| a failed cable | as before | judged as before | as before |
 | none beyond the radio, and a part of the load can be ours | none | not judged | inconclusive, low |
 | proof beyond the router (ADR 0010) | as before | as before | as before |
 
@@ -88,8 +100,8 @@ the value the other limits give the same event; only the limit to go on, at its 
   Wi-Fi path and no second device.
 * Bad / cost: a real fault of the router in a busy time reads as `inconclusive` when nothing else
   proves it.
-* Bad / cost: two Wi-Fi paths that are both on busy air are no second witness for each other. This
-  is new for the fixed limit too.
+* Bad / cost: two Wi-Fi paths that are both on busy air, without a router answer, are no second witness
+  for each other. This and the rule of the timeout are new for the fixed limit too.
 * Limit: a busy time that is half of the session or more is itself the usual level. Then only the
   fixed limits hold.
 * Limit: the usual level belongs to the frequency. After a move to another access point on the same

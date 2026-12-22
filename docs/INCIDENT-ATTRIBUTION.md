@@ -114,7 +114,7 @@ are counter-evidence like the router log (section 5).
 | `roam` | `Roam` on this iface (−10 s … +5 s)<!--lim: ROAM_BEFORE_S, ROAM_AFTER_S--> | no (the client decides; H22) | — |
 | `dhcp` | episode state `no_ip` | no | — |
 | `weak_signal` | median signal ≤ −75 dBm<!--lim: WEAK_SIGNAL_DBM--> ±60 s<!--lim: SIGNAL_WINDOW_S--> | no | — |
-| `busy_channel` | median channel busy ≥ 70 %<!--lim: BUSY_CHANNEL_PCT--> ±60 s<!--lim: SIGNAL_WINDOW_S-->; or the channel was much busier than usual (a *busy time*, below; ADR 0025) and nothing proves the fault beyond the router | no | — |
+| `busy_channel` | median channel busy ≥ 70 %<!--lim: BUSY_CHANNEL_PCT--> ±60 s<!--lim: SIGNAL_WINDOW_S-->; or the channel was much busier than usual (a *busy time*, below; ADR 0025) and nothing proves the fault beyond the router, and no path without radio failed too | no | — |
 
 Observer results carry no network causes.
 
@@ -471,8 +471,8 @@ Implemented in phase 1: `Finding.blinded: Vec<Blind>` with `Blind { element, by,
 `Attribution::Inconclusive`; the fact `IncidentFacts.clock_unsynced`. `Inconclusive` replaces
 `network` / `network_despite_host` / `host_and_network` only for a Wi-Fi incident with a blinding condition at or
 above its threshold (`BUSY_CHANNEL_PCT` or a busy time of section 5a, `WEAK_SIGNAL_DBM`) and nothing independent: no
-comparable path, no other failed path (a second Wi-Fi path that is on busy air too does not count), no trusted router log, router reboot or WAN-down, no AP
-disconnect (one that is only a timeout does not count) or channel switch. An episode that proves it failed beyond the router
+comparable path, no other failed path (a second Wi-Fi path on busy air too does not count, when the router did not answer it), no trusted router log, router reboot or WAN-down, no AP
+disconnect (one that is only a timeout does not count on a busy channel) or channel switch. An episode that proves it failed beyond the router
 (`beyond_router_proven`, ADR 0010) is not blinded by the radio. Confidence is `low`. The engine counts it apart
 (`Report.inconclusive_incidents`), never as a network incident. Observer results never carry blinds.
 

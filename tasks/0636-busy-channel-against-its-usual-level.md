@@ -45,11 +45,13 @@ The rows are for a Wi-Fi path. "Before" means: the result of master, with the sa
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | raised | sustained | low | no | no | none | router and line, busy channel, both numbers | busy channel, both numbers | inconclusive, low | both numbers | yes, if the time had more failures |
 | 2 | raised | sustained | low | no | no | healthy | none (the other path sees past the radio) | busy channel, both numbers | network, medium (before) | both numbers | as row 1 |
-| 3 | raised | sustained | low | no | no | failed, and not in a busy time (a cable, a calm Wi-Fi path) | none | busy channel, both numbers | network, high (before) | both numbers | as row 1 |
-| 4 | raised | sustained | low | no | no | failed, Wi-Fi, in its own busy time (or at the fixed limit) | as row 1: two paths on busy air are no proof against the router | busy channel, both numbers | inconclusive, low | both numbers | one for each path |
+| 3 | raised | sustained | low | no | no | a cable (a path without radio) failed | none | none (before): the air cannot be the reason for both | network, high (before) | both numbers: a fact, no conclusion | none from these outages |
+| 3b | raised | sustained | low | no | no | failed, Wi-Fi, on a calm channel | none | busy channel, both numbers | network, high (before) | both numbers | as row 1 |
+| 4 | raised | sustained | low | no | no | failed, Wi-Fi, in its own busy time (or at the fixed limit), and the router did not answer it | as row 1: two paths on busy air are no proof against the router | busy channel, both numbers | inconclusive, low | both numbers | one for each path |
+| 4b | raised | sustained | low | no | no | as row 4, but it failed beyond the router and the router answered it (also in less than 95 % of the ticks) | none: that path is a witness. It is no proof beyond the router (ADR 0010) | busy channel, both numbers | network, high (before) | both numbers | as row 1 |
 | 5 | raised | sustained | low | no | yes | any | none (ADR 0010) | none (before) | before | both numbers: a fact, no conclusion | none from these outages: they have another cause |
 | 6 | raised | one reading, or less than 5 minutes | low | no | any | any | none | none | before | before: only at 60 % or more and 25 points above the usual | none |
-| 7 | raised | sustained | 1 Mbit/s or more, or the traffic counters were not read | no | no | none (or failed on busy air) | router and line: the air was full; the text says that a part of the load can be this computer | none: we cannot say that others sent | inconclusive, low | before | none |
+| 7 | raised | sustained | 1 Mbit/s or more, or the traffic counters were not read | no | no | none (or failed on busy air) | router and line: the air was full; the text has both numbers and says that a part of the load can be this computer | none: we cannot say that others sent | inconclusive, low | before | none |
 | 8 | raised | sustained | any | yes, also a scan of another program | no | none (or failed on busy air) | as row 7, when the test or the scan does not explain the outage; else before (the host is the reason) | none | as row 7; else before | before | none |
 | 8b | raised with a part of our own load | sustained | any | any | yes | any | none | none | before | before | none |
 | 8c | raised with a part of our own load | sustained | any | any | no | healthy, or failed on calm air | none | none | before | before | none |
@@ -69,5 +71,6 @@ More states of the rows above:
 | The recording has a hole in the busy time | 1 on each side that has 5 minutes; 9 in the hole | nobody measured the channel in the hole |
 | The readings come each second in the busy time (task 0558) | as without them | each minute counts once, for any number of readings |
 | Another Wi-Fi path of this host sends much, or runs our speed test | 7, 8 | it is our own load on the air |
-| The link is lost with a timeout only (no message of the access point) | as without it | a timeout says that this host heard no answer; a full or weak channel gives the same. A message of the access point is proof, as before |
+| The link is lost with a timeout only (no message of the access point), and the channel is busy (raised, or always high) | as without the timeout | a timeout says that this host heard no answer; a busy channel gives the same. A message of the access point is proof, as before |
+| The same, and the channel is not busy or has no reading, also with a weak signal | before: network, high | the weak signal belongs to task 0656 |
 | The outage is on a cable | before | the channel says nothing about a cable |
