@@ -1,5 +1,5 @@
-//! The interface reads of Linux: sysfs, procfs, `getifaddrs(3)` and the lease files of
-//! systemd-networkd. The pair for the other systems is `sys_other.rs`.
+//! The interface reads of Linux: sysfs, procfs and `getifaddrs(3)`. The pair for the other systems
+//! is `sys_other.rs`.
 
 use super::ipv6::{parse_if_inet6, parse_route_gateway6};
 use super::{SYS_NET, is_virtual_name, parse_arp_table, parse_hex_u32, parse_route_gateway, pick_ipv4, prefix_from_mask, valid_name};
