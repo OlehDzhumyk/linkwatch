@@ -72,7 +72,8 @@ fn the_close_tries_the_events_file_also_before_its_next_try() {
     note(&mut w, "skipped");
     breaks_events_file(&mut w);
     set_mode(&mut w, u64::MAX);
-    assert!(w.retry.get(&Stream::Events).is_some_and(|r| Instant::now() < r.at), "the events file is not in its backoff");
+    let retry = w.retry.get_mut(&Stream::Events).expect("the events file is in its backoff");
+    retry.at += std::time::Duration::from_secs(3600); // the backoff cannot end in this test
     w.finish(None).unwrap();
     assert_eq!(shown(&w), ["note", "disk stopped", "disk normal", "dropped 1"]);
 }
