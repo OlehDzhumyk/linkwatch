@@ -9,7 +9,7 @@ use crate::vuln::records::RecordSet;
 use crate::vuln::types::{KevInfo, Source, SourceStatus};
 use crate::vuln::verdict::{is_complete, is_fresh, record_sources};
 use chrono::{DateTime, TimeDelta, Utc};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 /// Saved data of this age needs no new request (spec §7.2). NVD changes a record some hours after a
@@ -29,7 +29,8 @@ pub struct Gathered {
 }
 
 /// The saved records when they are fresh, else a fetch. Only a complete fetch is saved. When no NVD
-/// query gave an answer, the newest saved records or the bundle stand in with their own date.
+/// query gave a record, the newest saved records or the bundle stand in with their own date. A part of
+/// an answer gets each saved record that it does not have: a found CVE stays found.
 pub async fn online_records(data_dir: &Path, product: &ProductId, nvd_key: Option<&str>, now: DateTime<Utc>) -> Gathered {
     gather(&Https, data_dir, product, nvd_key, now).await
 }
@@ -111,23 +112,31 @@ pub(super) async fn gather(
     Gathered { data, requested: needs_nvd || needs_kev, notes }
 }
 
-/// The records to use, and `true` when old records stand in for a fetch that gave nothing. A part of
-/// an answer is used as it is: it can hold a CVE that the old records do not have.
+/// The records to use, and `true` when old records stand in for a fetch that gave nothing.
 fn choose(nvd: Option<NvdFetch>, best: Option<RecordSet>, product: &ProductId, notes: &mut Vec<String>) -> (RecordSet, bool) {
     let Some(NvdFetch { set, notes: problems }) = nvd else {
         return (best.unwrap_or_else(|| nothing(product)), false);
     };
     notes.extend(problems);
-    let nothing_arrived = record_sources(&set.sources).all(|source| source.as_of.is_none());
+    if is_complete(&set) && set.records.is_empty() {
+        notes.push("NVD: no records for this query".to_string());
+    }
+    // Two whole answers without a record bring nothing either.
+    let is_nothing = |source: &SourceStatus| source.as_of.is_none() || (source.ok && source.total == 0);
+    let nothing_arrived = record_sources(&set.sources).all(is_nothing);
     match best {
         Some(best) if nothing_arrived => (best, true),
-        _ => {
-            if is_complete(&set) && set.records.is_empty() {
-                notes.push("NVD: no records for this query".to_string());
-            }
-            (set, false)
-        }
+        Some(best) if !is_complete(&set) => (with_saved(set, best), false),
+        _ => (set, false),
     }
+}
+
+/// A part of an answer, and each saved record that it does not have (spec §4.5: a found CVE stays
+/// found). The sources stay those of the part, so the result is incomplete and is not saved.
+fn with_saved(mut part: RecordSet, saved: RecordSet) -> RecordSet {
+    let ids: HashSet<String> = part.records.iter().map(|record| record.id.clone()).collect();
+    part.records.extend(saved.records.into_iter().filter(|record| !ids.contains(&record.id)));
+    part
 }
 
 /// Complete, and not empty: each product of the table has records.
@@ -162,13 +171,30 @@ impl Local {
             is_ours
         });
         let kev = readable(KEV_FILE, store.kev(), &mut notes);
-        let best = saved.into_iter().chain(bundle).max_by_key(|set| rank(set, now));
+        let late = |name, set: &Option<RecordSet>| set.as_ref().is_some_and(|set| is_of_the_future(set, now)).then_some(name);
+        let late_kev = kev.as_ref().is_some_and(|list| list.as_of > now).then_some(KEV_FILE);
+        let late = [late(RECORDS_FILE, &saved), late(BUNDLE_FILE, &bundle), late_kev];
+        let mut best = saved.into_iter().chain(bundle).max_by_key(|set| rank(set, now));
+        for name in late.into_iter().flatten() {
+            notes.push(format!("{name}: its date is after the clock of this host"));
+            // The clock is wrong, so we do not know the age of the other files either.
+            best.iter_mut().for_each(forget_dates);
+        }
         Self { best, kev, notes }
     }
 }
 
-/// The best set is complete, then not old, then of the newest day. A date after `now` is a wrong
-/// clock, so it does not win as "the newest".
+fn is_of_the_future(set: &RecordSet, now: DateTime<Utc>) -> bool {
+    record_sources(&set.sources).any(|source| source.as_of.is_some_and(|date| date > now))
+}
+
+/// Records without a date are old (`data_old`), and an online check requests new ones.
+fn forget_dates(set: &mut RecordSet) {
+    set.sources.iter_mut().filter(|status| status.source != Source::Kev).for_each(|status| status.as_of = None);
+}
+
+/// The best set is complete, then not old, then of the newest day. A date after `now` does not win
+/// as "the newest": [`Local::read`] makes a note of it.
 fn rank(set: &RecordSet, now: DateTime<Utc>) -> (bool, bool, Option<DateTime<Utc>>) {
     let oldest = record_sources(&set.sources).map(|source| source.as_of).min().flatten();
     (is_usable(set), is_fresh(&set.sources, now, TimeDelta::days(DATA_MAX_AGE_DAYS)), oldest.filter(|date| *date <= now))

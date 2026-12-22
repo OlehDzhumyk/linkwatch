@@ -87,7 +87,8 @@ async fn a_fetch_that_is_not_complete_replaces_nothing() {
         assert_eq!(std::fs::read(file(&dir, RECORDS_FILE)).unwrap(), before, "{name}");
         assert!(got.requested && !got.notes.is_empty(), "{name}");
         // Nothing arrived: the saved records stand in, with their date. A part of an answer does not.
-        let stands_in = matches!(name, "no connection" | "too slow" | "HTML");
+        let stands_in = matches!(name, "no connection" | "too slow" | "HTML" | "no records at all");
+        assert_eq!(got.data.records.len(), 3, "{name}: each saved record is still in the list");
         assert_eq!(verdict(&got.data).0 == GREEN, stands_in, "{name}");
         let as_of = source(&got.data, Source::NvdCpe).as_of;
         assert_eq!(as_of == Some(hours_ago(48)), stands_in, "{name}");
@@ -112,9 +113,10 @@ async fn an_offline_host_uses_a_bundle_with_its_date() {
         let dir = tempfile::tempdir().unwrap();
         add_bundle(&dir, now() - TimeDelta::days(days), 2).await;
         for got in [check(&dir, &offline()).await, offline_records(dir.path(), &ProductId::Routeros, now()).await] {
+            let as_of = (days >= 0).then(|| now() - TimeDelta::days(days));
             let want = if green { (GREEN, vec![]) } else { (CveVerdict::CannotTell, vec![Cause::DataOld]) };
             assert_eq!(verdict(&got.data), want, "{days} days");
-            assert_eq!(source(&got.data, Source::Bundle).as_of, Some(now() - TimeDelta::days(days)));
+            assert_eq!(source(&got.data, Source::Bundle).as_of, as_of, "{days} days");
         }
     }
 }
@@ -125,8 +127,76 @@ async fn the_newest_of_the_saved_records_and_the_bundle_is_used() {
     for (saved, bundle, want) in [(48, 72, 3), (72, 48, 2), (48, -48, 3), (-48, 48, 2), (1080, -48, 3), (-48, 1080, 2)] {
         let dir = host_checked_at(hours_ago(saved)).await;
         add_bundle(&dir, hours_ago(bundle), 2).await;
+        // The CISA list has its own test.
+        std::fs::remove_file(file(&dir, KEV_FILE)).unwrap();
         let got = offline_records(dir.path(), &ProductId::Routeros, now()).await;
         assert_eq!(got.data.records.len(), want, "saved {saved} h, bundle {bundle} h");
+        // A file of the future: the clock is wrong, so we do not know the age of the other file.
+        let late = [(saved, RECORDS_FILE), (bundle, BUNDLE_FILE)].into_iter().find(|(age, _)| *age < 0);
+        let verdict_wanted = if late.is_some() { (CveVerdict::CannotTell, vec![Cause::DataOld]) } else { (GREEN, vec![]) };
+        assert_eq!(verdict(&got.data), verdict_wanted, "saved {saved} h, bundle {bundle} h");
+        let named: Vec<bool> = got.notes.iter().map(|note| late.is_some_and(|(_, name)| note.contains(name))).collect();
+        assert_eq!(named, if late.is_some() { vec![true] } else { vec![] }, "{:?}", got.notes);
+    }
+}
+
+/// The clock of the host fell back. The saved records look fresh, but a file has a later date.
+#[tokio::test(start_paused = true)]
+async fn a_file_of_the_future_makes_a_request() {
+    let dir = host_checked_at(hours_ago(1)).await;
+    add_bundle(&dir, hours_ago(-1000), 2).await;
+    let net = healthy(records(0..4));
+    let got = check(&dir, &net).await;
+    assert_eq!((net.sent().len(), got.data.records.len(), verdict(&got.data)), (2, 4, (GREEN, vec![])));
+    // Without an answer the age stays unknown, and a found CVE stays found.
+    let affected = healthy(vec![record("CVE-2026-1000", "7.21")]);
+    gather(&affected, dir.path(), &ProductId::Routeros, None, now() + TimeDelta::hours(30)).await;
+    let later = gather(&offline(), dir.path(), &ProductId::Routeros, None, now() + TimeDelta::hours(31)).await;
+    assert!(later.requested);
+    assert_eq!(verdict(&later.data), (CveVerdict::UpdateSoon, vec![Cause::DataOld]));
+}
+
+/// The CISA list has a date too. It is the only witness when the last fetch of the records failed.
+#[tokio::test(start_paused = true)]
+async fn a_cisa_list_of_the_future_makes_the_records_old() {
+    let dir = host_checked_at(hours_ago(1)).await;
+    Store::new(dir.path()).save_kev(&KevList { as_of: hours_ago(-1000), entries: BTreeMap::new() }).unwrap();
+    let got = offline_records(dir.path(), &ProductId::Routeros, now()).await;
+    assert_eq!(verdict(&got.data), (CveVerdict::CannotTell, vec![Cause::DataOld]));
+    assert!(got.notes.len() == 1 && got.notes[0].starts_with(KEV_FILE), "{:?}", got.notes);
+}
+
+/// A found CVE stays found (spec §4.5): a part of an answer, or an empty one, does not remove it.
+#[tokio::test(start_paused = true)]
+async fn a_saved_cve_stays_found_when_a_fetch_is_not_complete() {
+    type Answer = fn(&str) -> Reply;
+    type Want = (CveVerdict, Vec<Cause>);
+    let (affected, incomplete) = (CveVerdict::UpdateSoon, vec![Cause::DataIncomplete]);
+    let cases: [(&str, Answer, Want, usize); 4] = [
+        (
+            "R1 fails, R2 is whole without the CVE",
+            |k| if k == "R1" { Reply::Is(503, vec![]) } else { ok(page(2, &records(5..7))) },
+            (affected, incomplete.clone()),
+            3,
+        ),
+        // The new content counts: NVD says now that 7.20 is not affected.
+        (
+            "the CVE is in the part",
+            |k| if k == "R1" { ok(page(9, &records(0..1))) } else { Reply::Is(503, vec![]) },
+            (CveVerdict::CannotTell, incomplete.clone()),
+            1,
+        ),
+        ("both are empty", |_| ok(page(0, &[])), (affected, vec![]), 1),
+        // Something arrived, so the date of the saved records does not stand for all.
+        ("both have only an entry that is not readable", |_| ok(page(0, &[record("x", "7.12")])), (affected, incomplete), 1),
+    ];
+    for (name, answer, want, count) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        gather(&healthy(vec![record("CVE-2026-1000", "7.21")]), dir.path(), &ProductId::Routeros, None, hours_ago(25)).await;
+        let before = std::fs::read(file(&dir, RECORDS_FILE)).unwrap();
+        let got = check(&dir, &Fake::new(move |url: &str| answer(kind(url)))).await;
+        assert_eq!((verdict(&got.data), got.data.records.len()), (want, count), "{name}");
+        assert_eq!(std::fs::read(file(&dir, RECORDS_FILE)).unwrap(), before, "{name}: the union is not saved");
     }
 }
 
