@@ -51,8 +51,8 @@ fn names(labels: &[&str]) -> Vec<String> {
     labels.iter().map(|l| l.to_string()).collect()
 }
 
-/// From, to, points that stayed up, parts that the detail names (1: the plain detail).
-type Row = (i64, i64, &'static [&'static str], usize);
+/// From, to, points that stayed up.
+type Row = (i64, i64, &'static [&'static str]);
 
 /// Case, outage of `p`, failures of `a`, the not_confirmed rows.
 type Case = (&'static str, (i64, i64), &'static [(i64, i64)], &'static [Row]);
@@ -60,20 +60,22 @@ type Case = (&'static str, (i64, i64), &'static [(i64, i64)], &'static [Row]);
 /// The polluted point `p` failed once; the clean point `c` stayed up; the clean point `a` failed at
 /// `clean`. The tolerance is 2 s, so a clean failure hides 2 s on each side of it.
 #[test]
-fn a_short_part_of_a_polluted_outage_is_no_row_of_its_own() {
-    let cases: [Case; 7] = [
-        ("no clean failure", (2395, 2425), &[], &[(2395, 2425, &["a", "c"], 1)]),
-        ("one short outage alone", (2395, 2398), &[], &[(2395, 2398, &["a", "c"], 1)]),
-        ("two short parts", (2395, 2415), &[(2400, 2410)], &[(2395, 2415, &["c"], 2)]),
-        ("short, then long", (2395, 4200), &[(2400, 2410)], &[(2395, 4200, &["c"], 2)]),
-        ("long, then short", (600, 2415), &[(2400, 2410)], &[(600, 2415, &["c"], 2)]),
+fn a_short_edge_of_a_polluted_outage_beside_a_clean_failure_is_no_row() {
+    let cases: [Case; 9] = [
+        ("no clean failure", (2395, 2425), &[], &[(2395, 2425, &["a", "c"])]),
+        ("a short outage that no clean failure cut", (2395, 2398), &[], &[(2395, 2398, &["a", "c"])]),
+        ("one short edge", (2395, 2425), &[(2400, 2425)], &[]),
+        ("two short edges", (2395, 2415), &[(2400, 2410)], &[]),
+        ("two short edges 30 minutes apart", (2395, 4202), &[(2400, 4195)], &[]),
+        ("short, then long", (2395, 4200), &[(2400, 2410)], &[(2412, 4200, &["a", "c"])]),
+        ("long, then short", (600, 2415), &[(2400, 2410)], &[(600, 2398, &["a", "c"])]),
         // 9 s is short, 10 s is an outage of its own.
-        ("long, 9 s, long", (600, 4200), &[(2000, 2010), (2023, 2033)], &[(600, 2021, &["c"], 2), (2035, 4200, &["a", "c"], 1)]),
+        ("long, 9 s, long", (600, 4200), &[(2000, 2010), (2023, 2033)], &[(600, 1998, &["a", "c"]), (2035, 4200, &["a", "c"])]),
         (
             "long, 10 s, long",
             (600, 4200),
             &[(2000, 2010), (2024, 2034)],
-            &[(600, 1998, &["a", "c"], 1), (2012, 2022, &["a", "c"], 1), (2036, 4200, &["a", "c"], 1)],
+            &[(600, 1998, &["a", "c"]), (2012, 2022, &["a", "c"]), (2036, 4200, &["a", "c"])],
         ),
     ];
     for (case, polluted, clean, want) in cases {
@@ -82,11 +84,9 @@ fn a_short_part_of_a_polluted_outage_is_no_row_of_its_own() {
         let rep = compare(points, &CompareOpts::default());
         let rows: Vec<_> = rep.correlated.iter().filter(|c| c.kind == CorrelatedKind::NotConfirmed).collect();
         assert_eq!(rows.len(), want.len(), "{case}: {rows:#?}");
-        for (row, (from, to, up, parts)) in rows.iter().zip(want) {
+        for (row, (from, to, up)) in rows.iter().zip(want) {
             assert_eq!((row.start, row.end), (t(*from), t(*to)), "{case}");
             assert_eq!((&row.affected[..], &row.unaffected[..]), (&["p".to_string()][..], &names(up)[..]), "{case}");
-            assert!(row.detail.contains("not confirmed by a clean observer"), "{case}: {}", row.detail);
-            assert_eq!(row.detail.contains(&format!("{parts} parts of one outage")), *parts > 1, "{case}: {}", row.detail);
         }
         let note = rep.findings_msg.iter().find(|m| m.code == "cf_polluted").expect(case);
         assert_eq!(note.args["n"], want.len().to_string(), "{case}: the count is the rows");
