@@ -97,6 +97,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     }
     findings.extend(before_after_deltas(&session_rows, &points, lang));
 
+    let limits = findings::session_limits(input.sessions, &redactor, lang);
     let evidence = verdict::Evidence {
         other_network: rules.network_mismatch,
         dhcp_server_changed: f.dhcp_server_changed,
@@ -116,7 +117,8 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         ruled_out,
         asks,
         findings,
-        session_limits: findings::session_limits(input.sessions, &redactor, lang),
+        session_limits: limits.all,
+        ticket_limits: limits.ticket,
         points,
         incidents,
         incidents_total,

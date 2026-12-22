@@ -39,9 +39,15 @@ fn run(parts: &[(&str, i64, PathState, Gw)]) -> Report {
     a.finish(&[])
 }
 
+/// The limit line: with some replies it says which probes `n` leaves out.
 fn line(iface: &str, ok: u64, n: u64) -> String {
+    let (counted, some) = if ok == 0 {
+        ("", "do not answer such probes")
+    } else {
+        (" (probes that neither the router nor the internet answered are not counted)", "answer only a part of such probes")
+    };
     format!(
-        "- {iface}: the router answered {ok} of {n} probes, so the router layer of this path is not measured. On this path, linkwatch cannot tell a fault of the router from a fault beyond it. Some routers do not answer such probes; that alone is no fault."
+        "- {iface}: the router answered {ok} of {n} probes{counted}, so the router layer of this path is not measured. On this path, linkwatch cannot tell a fault of the router from a fault beyond it. Some routers {some}; that alone is no fault."
     )
 }
 
@@ -72,7 +78,14 @@ fn the_report_names_each_path_whose_router_layer_is_not_measured() {
             vec![],
             "single_health",
         ),
-        ("3 ticks, no reply", vec![("eth0", 3, Ok, Silent)], vec![line("eth0", 0, 3)], "gateway_silent"),
+        (
+            "some replies and an outage: its probes are not in the count",
+            vec![("eth0", 100, Ok, Answers), ("eth0", 300, Ok, Silent), ("eth0", 100, WanDown, Silent)],
+            vec![line("eth0", 100, 400)],
+            "single_health",
+        ),
+        ("4 ticks, no reply", vec![("eth0", 4, Ok, Silent)], vec![], "single_clean"),
+        ("5 ticks, no reply", vec![("eth0", 5, Ok, Silent)], vec![line("eth0", 0, 5)], "gateway_silent"),
         ("29 ticks, one reply", vec![("eth0", 1, Ok, Answers), ("eth0", 28, Ok, Silent)], vec![], "single_clean"),
         ("30 ticks, one reply", vec![("eth0", 1, Ok, Answers), ("eth0", 29, Ok, Silent)], vec![line("eth0", 1, 30)], "gateway_silent"),
         ("no gateway probe in the data", vec![("eth0", 600, Ok, NoField)], vec![], "single_clean"),

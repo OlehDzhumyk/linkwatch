@@ -101,8 +101,12 @@ pub(crate) const ISP_KNOWN_ONE_IN: u32 = 2;
 pub(crate) const GATEWAY_REPLY_MIN_SHARE: f64 = 0.5;
 /// The share above needs at least this many such ticks. One classifier window
 /// (`DEFAULT_WINDOW_TICKS`): a few lost replies at the start of a session are no habit of the
-/// router. A gateway that never answered needs no minimum: "0 of n" is a fact, not a share.
+/// router.
 pub(crate) const GATEWAY_REPLY_MIN_TICKS: u64 = 30;
+/// "The router answered no probe" needs at least this many probes. Engineering estimate: a live
+/// session that loses its first probes has no silent router. When a router loses even 1 probe in 10
+/// by chance, 5 lost in a row at the start come once in 100 000 sessions.
+pub(crate) const GATEWAY_SILENT_MIN_PROBES: u64 = 5;
 
 /// The Markdown anomaly list prints at most this many periods, the longest, so a long session stays readable.
 pub const MARKDOWN_ANOMALY_LINES: usize = 100;

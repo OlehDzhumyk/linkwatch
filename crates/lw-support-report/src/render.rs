@@ -41,9 +41,9 @@ pub fn render_short_text(pack: &SupportPack) -> String {
         }
     }
 
-    if !pack.session_limits.is_empty() {
+    if !pack.ticket_limits.is_empty() {
         let _ = writeln!(s, "\n{}:", h.limits);
-        for l in &pack.session_limits {
+        for l in &pack.ticket_limits {
             let _ = writeln!(s, "! {l}");
         }
     }

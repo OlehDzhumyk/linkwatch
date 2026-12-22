@@ -4,6 +4,7 @@
 use super::SupportLang;
 use super::i18n;
 use super::redact::Redactor;
+use crate::analyze::attribution::BlindCause;
 use crate::analyze::coverage_limits;
 use crate::compare::{CompareReport, NetworkMatch};
 use crate::model::Msg;
@@ -81,20 +82,60 @@ fn with_match_reasons(m: &Msg, cmp: Option<&CompareReport>, lang: SupportLang) -
     out
 }
 
+/// The limits of the sessions as text.
+pub(super) struct Limits {
+    /// Each limit of each session, with its point when there is more than one session.
+    pub(super) all: Vec<String>,
+    /// The same for the ticket text, with one line for all paths whose router did not answer: one
+    /// line for each of 5 points left no room for the actions and the evidence (task 0525).
+    pub(super) ticket: Vec<String>,
+}
+
 /// What each session cannot prove: `Report::session_blinds`, the list of the web report, then
-/// the limits of docs/LIMITS.md that apply. With more than one session each limit names its point.
-pub(super) fn session_limits(sessions: &[SessionResult], redactor: &Redactor, lang: SupportLang) -> Vec<String> {
-    let mut out = Vec::new();
+/// the limits of docs/LIMITS.md that apply.
+pub(super) fn session_limits(sessions: &[SessionResult], redactor: &Redactor, lang: SupportLang) -> Limits {
+    let mut all = Vec::new();
+    let mut ticket = Vec::new();
+    let silent = silent_routers(sessions, redactor, lang);
+    let mut silent_line = silent.clone();
     for (idx, s) in sessions.iter().enumerate() {
         let coverage = coverage_limits(&s.report);
-        for msg in s.report.session_blinds.iter().map(|b| &b.msg).chain(&coverage) {
+        let blinds = s.report.session_blinds.iter().map(|b| (b.by == BlindCause::GatewaySilent, &b.msg));
+        for (gateway, msg) in blinds.chain(coverage.iter().map(|m| (false, m))) {
             let text = redactor.text(&i18n::message(lang, msg));
-            out.push(if sessions.len() > 1 {
-                format!("{}: {text}", redactor.point_label(idx, &s.label, i18n::point_word(lang)))
+            let line =
+                if sessions.len() > 1 { format!("{}: {text}", redactor.point_label(idx, &s.label, i18n::point_word(lang))) } else { text };
+            if gateway && silent.is_some() {
+                ticket.extend(silent_line.take());
             } else {
-                text
-            });
+                ticket.push(line.clone());
+            }
+            all.push(line);
         }
     }
-    out
+    Limits { all, ticket }
+}
+
+/// One limit line for all paths whose router did not answer, each with its point when there is
+/// more than one session; `None` for fewer than two such paths.
+fn silent_routers(sessions: &[SessionResult], redactor: &Redactor, lang: SupportLang) -> Option<String> {
+    let mut paths = 0;
+    let mut places = Vec::new();
+    for (idx, s) in sessions.iter().enumerate() {
+        let blinds = s.report.session_blinds.iter().filter(|b| b.by == BlindCause::GatewaySilent);
+        let ifaces: Vec<&str> = blinds.filter_map(|b| b.msg.args.get("iface")).map(String::as_str).collect();
+        paths += ifaces.len();
+        let ifaces = redactor.text(&ifaces.join(", "));
+        if sessions.len() == 1 {
+            places.push(ifaces);
+        } else if !ifaces.is_empty() {
+            places.push(format!("{} ({ifaces})", redactor.point_label(idx, &s.label, i18n::point_word(lang))));
+        }
+    }
+    let msg = lw_model::msg!(
+        "sb_gateway_silent_points",
+        "{list}: the router did not answer enough probes, so the router layer is not measured there. Some routers do not answer such probes; that alone is no fault.",
+        list = places.join(", ")
+    );
+    (paths > 1).then(|| i18n::message(lang, &msg))
 }

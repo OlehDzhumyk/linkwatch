@@ -95,18 +95,24 @@ fn isp_hop_unknown_blind(n: usize) -> Option<SessionBlind> {
 /// changes no verdict, attribution or count. One line for each such path.
 fn gateway_silent_blind(i: &IfaceReport) -> Option<SessionBlind> {
     let (ok, n) = i.gateway.silent()?;
-    Some(SessionBlind {
-        element: E::Router,
-        by: C::GatewaySilent,
-        share_pct: (n - ok) as f64 * 100.0 / n as f64,
-        msg: crate::msg!(
+    // The two counts differ: with some replies, `n` leaves out the probes of an outage.
+    let msg = if ok == 0 {
+        crate::msg!(
             "sb_gateway_silent",
-            "{iface}: the router answered {ok} of {n} probes, so the router layer of this path is not measured. On this path, linkwatch cannot tell a fault of the router from a fault beyond it. Some routers do not answer such probes; that alone is no fault.",
+            "{iface}: the router answered 0 of {n} probes, so the router layer of this path is not measured. On this path, linkwatch cannot tell a fault of the router from a fault beyond it. Some routers do not answer such probes; that alone is no fault.",
+            iface = i.iface,
+            n = n
+        )
+    } else {
+        crate::msg!(
+            "sb_gateway_seldom",
+            "{iface}: the router answered {ok} of {n} probes (probes that neither the router nor the internet answered are not counted), so the router layer of this path is not measured. On this path, linkwatch cannot tell a fault of the router from a fault beyond it. Some routers answer only a part of such probes; that alone is no fault.",
             iface = i.iface,
             ok = ok,
             n = n
-        ),
-    })
+        )
+    };
+    Some(SessionBlind { element: E::Router, by: C::GatewaySilent, share_pct: (n - ok) as f64 * 100.0 / n as f64, msg })
 }
 
 /// M4: power-save inflates RTT, it does not make long loss.

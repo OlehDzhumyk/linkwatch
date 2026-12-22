@@ -51,7 +51,7 @@ gives it: `GatewayReplies::silent`. "Headline" is the same sentence on every sur
 | Silent gateway and inconclusive incidents, or long loss | yes | `inconclusive`, `degraded`, as before |
 | Silent gateway and router resets in the telemetry | yes | `router_resets`, as before |
 | No gateway at all (no default route), or IPv6 only | no: no probe was sent; `f_no_addr` says it | `nothing_measured`, as before |
-| Short session, no reply at all | yes from the first probe: "0 of n" is a fact | `gateway_silent`, or `little_measured` |
+| Short session, no reply at all | only from 5 probes: a live session can lose its first ones | `gateway_silent`, or `little_measured`; as before below 5 |
 | Short session, some replies | only from 30 probes | as before below 30 |
 | Old session without the `gw` field | no: it is not known if a probe was sent | as before |
 

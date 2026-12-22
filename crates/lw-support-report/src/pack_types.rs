@@ -129,6 +129,10 @@ pub struct SupportPack {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub marks: Option<Vec<crate::marks::SupportMark>>,
+    /// `session_limits` for the ticket text (`findings::Limits::ticket`). Not in the JSON.
+    #[serde(skip)]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub(crate) ticket_limits: Vec<String>,
     /// The time and path of each incident row: the bundles a pack may carry. Not in the JSON.
     #[serde(skip)]
     #[cfg_attr(feature = "ts", ts(skip))]

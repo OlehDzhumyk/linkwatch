@@ -99,13 +99,14 @@ impl GatewayReplies {
     }
 
     /// `(answered, probes)` when the replies are too few to measure the router layer: none at
-    /// all, or less than [`limits::GATEWAY_REPLY_MIN_SHARE`] of the ticks that can tell. A probe
-    /// that was lost with the internet can be an outage, so it is no sign of a silent router.
+    /// all (`probes` is every probe), or less than [`limits::GATEWAY_REPLY_MIN_SHARE`] of the
+    /// ticks that can tell (`probes` is these ticks). A probe that was lost with the internet can
+    /// be an outage, so it is no sign of a silent router; the text of the second case says so.
     pub fn silent(&self) -> Option<(u64, u64)> {
         let can_tell = self.answered + self.dropped;
         if self.answered == 0 {
             let probes = can_tell + self.lost;
-            return (probes > 0).then_some((0, probes));
+            return (probes >= limits::GATEWAY_SILENT_MIN_PROBES).then_some((0, probes));
         }
         let few = (self.answered as f64) < can_tell as f64 * limits::GATEWAY_REPLY_MIN_SHARE;
         (few && can_tell >= limits::GATEWAY_REPLY_MIN_TICKS).then_some((self.answered, can_tell))

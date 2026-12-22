@@ -14,11 +14,16 @@ fn session(id: &str, label: &str, speeds: &[f64]) -> SessionResult {
 
 /// Ten minutes of the tick `tick`, with the records `more` one minute apart.
 fn judged(id: &str, label: &str, tick: &Sample, more: Vec<Record>) -> SessionResult {
+    judged_by(id, label, |_| tick.clone(), more)
+}
+
+/// Ten minutes in which second `i` has the tick `tick(i)`, with the records `more` one minute apart.
+fn judged_by(id: &str, label: &str, tick: impl Fn(i64) -> Sample, more: Vec<Record>) -> SessionResult {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let env = |s: i64, rec| Envelope { v: 1, run: "r".into(), seq: 0, ts: t0 + Duration::seconds(s), mono_ns: 0, rec };
     let mut a = Analyzer::new(Opts::default());
     for i in 0..600 {
-        a.push(&env(i, Record::Sample(tick.clone())));
+        a.push(&env(i, Record::Sample(tick(i))));
     }
     for (k, rec) in (0..).zip(more) {
         a.push(&env(100 + 60 * k, rec));
@@ -126,6 +131,31 @@ fn every_pack_says_when_the_router_did_not_answer() {
         let p = pack(&two, Audience::Isp, lang);
         let named: Vec<&String> = p.session_limits.iter().filter(|l| l.contains(limit)).collect();
         assert!(named.len() == 1 && named[0].starts_with("kitchen: "), "{lang:?}: {:?}", p.session_limits);
+    }
+}
+
+/// A router that answered a part of the probes: the limit says which probes it counts, and the
+/// headline does not say that the router never answered.
+#[test]
+fn a_pack_says_that_the_router_answered_only_a_part_of_the_probes() {
+    let silent = Sample { gw: Some(ProbeResult::fail("timeout")), ..sample() };
+    let s = judged_by("a", "kitchen", |i| if i < 299 { sample() } else { silent.clone() }, vec![]);
+    let rows = [
+        (
+            SupportLang::En,
+            "eth0: the router answered 299 of 600 probes (probes that neither the router nor the internet answered are not counted), so",
+            "No network outage was recorded, but the router layer is not measured on eth0: the router did not answer enough probes.",
+        ),
+        (
+            SupportLang::Uk,
+            "eth0: роутер відповів на 299 із 600 запитів (без урахування запитів, коли не відповіли ні роутер, ні інтернет), тому",
+            "Обривів мережі не зафіксовано, але рівень роутера не виміряно (eth0): роутер відповів на замалу частину запитів.",
+        ),
+    ];
+    for (lang, limit, headline) in rows {
+        let p = pack(std::slice::from_ref(&s), Audience::Isp, lang);
+        assert_eq!(p.verdict_headline, headline, "{lang:?}");
+        assert!(p.session_limits.iter().any(|l| l.starts_with(limit)), "{lang:?}: {:?}", p.session_limits);
     }
 }
 
