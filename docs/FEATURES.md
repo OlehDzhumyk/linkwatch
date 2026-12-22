@@ -191,6 +191,14 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 | Let in | view only or full access | view only |
 | Revoke | each other device, "Revoke all", "End old sign-ins" | view-only devices and itself |
 
+**Home mode** (`sudo linkwatch web home`, off by default): your home is one router MAC and at most 4 Wi-Fi names of it. It gives no access without a sign-in.
+
+| Home mode | A sign-in that you use | Let in a device for viewing from a phone |
+|---|---|---|
+| off | ends 90 days after it was made | yes |
+| at home | ends 90 days after the last day of use | yes |
+| not home, another router, not known | the end stays | no, only on the measuring computer |
+
 ### HTTP & SSE API Summary
 
 With a web token (`[web] token` in the config, else the token file `/etc/linkwatch/web-credentials.toml` that the first install makes; `sudo linkwatch web token` shows it, `--new` replaces it, `--qr` shows a QR code of the sign-in address), a request needs `Authorization: Bearer <token>`, the cookie, or `?token=<token>`. Without them, a page answers `401` with a sign-in page (EN/UK, how to read the token with sudo, a field for it, no data); the API and the app assets answer `401` plain text. `POST /signin` (form, same origin only) and a right `?token=` on a page answer `303` to the same address without the token, with a cookie (`Max-Age` 90 days, `HttpOnly`, `SameSite=Lax`). On an API path `?token=` answers the data. `GET /signin?next=<path>` opens that path of this server after the sign-in (another host gives `/`). A token change ends an open live stream within 2 s. With a bad token file the sign-in page names `sudo linkwatch check`. With `[web] view = "open"`, `GET` requests need no token; every other request still does. Requests served without a token must also pass the `Host` check (IP address, `localhost`, a name without a dot, or `.local`, `.lan`, `.home.arpa`, `.internal`).
@@ -218,6 +226,8 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 | `GET` | `/api/router/audit` | Token (if set) / Host | Cached or passive UPnP/SNMP/HTTP audit + gateway ports |
 | `POST` | `/api/router/probe` | Token required + SameOrigin + JSON + 5 s limit | Active adapter probe `{adapter?, host?, username?, password?, community?}` |
 | `POST` | `/api/router/cve` | Token required + SameOrigin + JSON + 5 s limit | Manual CVE/KEV lookup `{vendor?, model, firmware?}` |
+| `GET` | `/api/home` | Sign-in required, also with `view = "open"` | State of home mode for this request (`off`, `home`, `router_changed`, `away`, `unknown`); with full access also the saved home, the networks of now with the reason why one cannot be a home, and the offer to save |
+| `POST` | `/api/home` | Token required + SameOrigin + JSON | `{"on": true, "seen": "<hash of the offer>"}` and `{"decline": true}` only on the measuring computer; `{"on": false}` with full access; 409 when the network changed |
 | `GET` | `/api/advice` | Token (if set) / Host | Evaluated config & security recommendations |
 
 ---
@@ -230,6 +240,7 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 - **Optional `ntfy` Alerts (`[alerts]`):** Non-blocking pure-Rust HTTP/HTTPS POST notifications (plain text, no JSON webhook) on sustained outage verdicts (`>= min_outage_s`), recovery back to `all_ok`, and security detector events (`security_events = true`), bounded by per-key cooldown (`cooldown_s`). A push never shows a MAC address or a non-public IPv4 address (they read `<mac>` and `<private address>`); the full text stays in the event record and the web UI.
 - **Optional digest (`[alerts] digest = "weekly"|"monthly"`, default `off`):** one short ntfy push per period with the numbers of the Statistics view (Monday 08:00 local time for the 7 days before; the 1st for the month before). It needs `enabled = true` and a `webhook_url`. It never shows the note of a mark.
 - `linkwatch mark [--note TEXT] [--ago SECONDS]` — mark "bad now" (the CLI form of the web button); runs as root or user `linkwatch`; the running service accepts it within 5 s.
+- `linkwatch web home [on|off] [--yes]` — show the home network and if this computer is at home; make the network of now the home (or confirm a new router); turn home mode off. Needs sudo and the running service.
 - `linkwatch config` — print effective configuration as TOML. The web token, the alert token and URL and the NVD key show as `"<hidden>"`; `--show-secrets` prints them.
 - `linkwatch calibrate [--seconds 60]` — idle baseline of every path, written to `<data_dir>/calibration.json`. Informational: `analyze` and `compare` do not read it yet.
 - `linkwatch sessions` — list recorded session directories with timestamps, point IDs, and completion state.

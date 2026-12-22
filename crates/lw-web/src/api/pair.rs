@@ -231,7 +231,7 @@ pub(super) async fn pair_approve(
             Err(ApiError(StatusCode::FORBIDDEN, why.into()))
         }
         Err(Refused::NotHome) => {
-            let why = "this device is not in the home network now, so only the measuring computer lets a device in: \
+            let why = "linkwatch does not see this device in your home network now, so only the measuring computer lets a device in: \
                        sudo linkwatch web approve <code> --view";
             Err(ApiError(StatusCode::FORBIDDEN, why.into()))
         }

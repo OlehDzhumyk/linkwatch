@@ -264,8 +264,8 @@ fn not_home(st: &AppState, caller: &Caller, peer: Peer) -> bool {
 }
 
 /// Approves the typed code for the owner token of now; full access only for a host request, whatever the
-/// route and the page, and not from another place than home while home mode is on. Refused here when the key could not be added (a full
-/// list, a used name, a bad file). One line without a part of the code, at every level: 4 characters
+/// route and the page, and nothing from another place than home while home mode is on. Refused here when
+/// the key could not be added (a full list, a used name, a bad file). One line without a part of the code, at every level: 4 characters
 /// are enough to approve.
 pub(crate) fn approve(st: &AppState, caller: &Caller, peer: Peer, typed: &Typed, choice: &Choice<'_>) -> Result<Seen, Refused> {
     let Access::Token(tok) = st.tokens.access() else { return Err(Refused::Table(Approve::NotFound)) };

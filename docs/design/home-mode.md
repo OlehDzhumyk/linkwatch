@@ -2,7 +2,7 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), and the API, the commands and the renewal (0571). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -216,7 +216,7 @@ changes", for a key that already exists. "Everyone" does not use this rule (E3).
 neighbour entry (`ip neigh ... nud permanent`) is not known: it is the same on each network.
 
 Limit: the MAC is the one in the neighbour table of the kernel. When the cable goes to another network and the carrier
-stays (a host behind a switch), the kernel can keep a dynamic entry for about 1 minute. For this time the path can still be `home`.
+stays (a host behind a switch), or the Wi-Fi roams to another access point, the kernel can keep a dynamic entry for about 1 minute. For this time the path can still be `home`.
 
 **Rule for one request.**
 
@@ -333,6 +333,12 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
 `Anonymous`. No other answer tells `Anonymous` the state: `GET /api/control` names "dialog or undo" to `Owner` only. `POST /api/home`
 `{"on": true, "seen": "<hash>"}`, `{"on": false}`, `{"decline": true}`, `{"everyone": true, "seen": "<hash>"}` or `{"everyone": false}`.
 The answer also says how this browser got in (`host`, `full`, `view`, `everyone`).
+
+As built in 0571 (`everyone` is 0576): rights are state table 5 in `lw-web` `caller.rs`. `seen` is the SHA-256 of what would be
+saved: the kind of change, the router MAC and the Wi-Fi names. An offer has one router: that of a path at home, then
+that of a home Wi-Fi with another router, then the cable, then the Wi-Fi. A server without a token answers 403, a locked one 401.
+A failed write of the record is a 500 and the old state stays. A renewal that is not saved sends no cookie.
+A bad file: "on" replaces it, "off" and "Revoke all" write a record that is off, "decline" is refused.
 
 ## 7. Threats of the access rules
 
