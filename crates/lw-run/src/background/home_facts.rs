@@ -100,6 +100,25 @@ mod tests {
         }
     }
 
+    /// A configured gateway is known without a link read, but it proves no home then.
+    #[test]
+    fn a_link_that_nobody_read_names_no_router_and_no_address() {
+        let (own, router) = (Ipv4Addr::new(192, 0, 2, 5), Ipv4Addr::new(192, 0, 2, 1));
+        let mut cfg = Config::default();
+        cfg.targets.gateway = Some(router.into());
+        let read = LinkState { present: true, up: true, carrier: true, ipv4: Some(own), prefix_len: Some(24), ..LinkState::default() };
+        // (case, the link, the address and the gateway of the path)
+        for (case, link, want) in [("read", Some(&read), (Some(own), Some(router))), ("nobody read it", None, (None, None))] {
+            let gateway = GatewayRead::of("lw-none0", link, &cfg);
+            let mut pass = HomePass { read_boot_ns: 1, everyone_on: false, paths: Vec::new() };
+            pass.add(("lw-none0", IfaceRole::Ethernet), link, &gateway, None, None);
+            let path = &pass.paths[0];
+            assert_eq!((path.ip, path.gateway_ip), want, "{case}");
+            assert!(path.gateway_mac.is_none() && path.route_gateway_ip.is_none(), "{case}");
+            assert_eq!(gateway.subnet.is_some(), link.is_some(), "{case}: the subnet");
+        }
+    }
+
     #[test]
     fn only_the_entry_of_the_joined_access_point_says_if_there_is_a_password() {
         use WifiPassword::{No, NotKnown, Yes};
