@@ -35,6 +35,8 @@ ts = ["dep:ts-rs", "lw-model/ts"]
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# A paused clock for the deadline of the CVE fetch.
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

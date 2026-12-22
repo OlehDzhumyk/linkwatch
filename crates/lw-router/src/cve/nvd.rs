@@ -1,0 +1,288 @@
+//! The reader of the NVD answers (API 2.0): one page into normalized records.
+//!
+//! The shape comes from the public schema of NVD (`cve_api_json_2.0.schema`, version 2.2.4). Each
+//! part lists the fields that we know. A field that is not in the list gives the part the mark
+//! `extra`, and a marked part proves nothing (spec §4.4). A known field with another type makes the
+//! whole record unreadable.
+
+use crate::vuln::records::{CnaItem, CnaVersion, CpeMatch, CveRecord, NvdConfig, NvdNode};
+use crate::vuln::types::KevInfo;
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+/// One page of an answer.
+pub(super) struct Page {
+    /// `totalResults`: the number of records that NVD has for the query.
+    pub total: u32,
+    /// The records that the reader could read. One that it cannot read is not here, so the number
+    /// of records is below the total and the data is incomplete.
+    pub records: Vec<CveRecord>,
+}
+
+impl Page {
+    /// `None`: this is not a whole NVD answer.
+    pub fn read(body: &[u8]) -> Option<Self> {
+        let page: RawPage = serde_json::from_slice(body).ok()?;
+        Some(Self { total: page.total_results, records: page.vulnerabilities.into_iter().filter_map(|r| r.0).collect() })
+    }
+}
+
+/// `CVE-2026-0001`: the year, then at least four digits.
+pub(super) fn is_cve_id(text: &str) -> bool {
+    let is_number = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    let parts = text.strip_prefix("CVE-").and_then(|rest| rest.split_once('-'));
+    parts.is_some_and(|(year, number)| year.len() == 4 && number.len() >= 4 && is_number(year) && is_number(number))
+}
+
+/// The other fields of a page (`format`, `timestamp`) say nothing about a record.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawPage {
+    total_results: u32,
+    vulnerabilities: Vec<Readable>,
+}
+
+/// One entry of the page. `None`: we cannot read it. It must not stop the read of the other entries.
+struct Readable(Option<CveRecord>);
+
+impl<'de> Deserialize<'de> for Readable {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let entry = Value::deserialize(deserializer)?;
+        Ok(Self(serde_json::from_value::<RawEntry>(entry).ok().and_then(RawEntry::into_record)))
+    }
+}
+
+/// The fields of a part that its struct does not list.
+type Rest = BTreeMap<String, IgnoredAny>;
+
+/// A field that is not in `dropped` either. `dropped`: we know these fields, and no rule reads them.
+fn has_unknown(rest: &Rest, dropped: &[&str]) -> bool {
+    rest.keys().any(|key| !dropped.contains(&key.as_str()))
+}
+
+#[derive(Deserialize)]
+struct RawEntry {
+    cve: RawCve,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawCve {
+    id: String,
+    #[serde(default)]
+    vuln_status: String,
+    published: Option<String>,
+    cisa_exploit_add: Option<String>,
+    cisa_action_due: Option<String>,
+    cisa_required_action: Option<String>,
+    #[serde(default)]
+    descriptions: Vec<RawText>,
+    #[serde(default)]
+    metrics: Value,
+    #[serde(default)]
+    affected: Vec<RawAffected>,
+    #[serde(default)]
+    configurations: Vec<RawConfig>,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+/// The list at [`CveRecord`] says why each of them is dropped.
+const DROPPED_OF_CVE: [&str; 10] = [
+    "sourceIdentifier",
+    "lastModified",
+    "references",
+    "weaknesses",
+    "cveTags",
+    "cisaVulnerabilityName",
+    "vendorComments",
+    "evaluatorComment",
+    "evaluatorSolution",
+    "evaluatorImpact",
+];
+
+impl RawEntry {
+    fn into_record(self) -> Option<CveRecord> {
+        let cve = self.cve;
+        if !is_cve_id(&cve.id) {
+            return None;
+        }
+        let extra = has_unknown(&self.rest, &[])
+            || has_unknown(&cve.rest, &DROPPED_OF_CVE)
+            || cve.affected.iter().any(|affected| has_unknown(&affected.rest, &["source"]));
+        let (cvss_nvd_primary, cvss_cna) = scores(&cve.metrics);
+        let kev = cve.cisa_exploit_add.map(|added| KevInfo {
+            added: Some(added),
+            due: cve.cisa_action_due,
+            required_action: cve.cisa_required_action,
+        });
+        Some(CveRecord {
+            id: cve.id,
+            status: cve.vuln_status,
+            summary: cve.descriptions.into_iter().find(|text| text.lang == "en").map(|text| text.value).unwrap_or_default(),
+            // The day of `2026-03-01T10:15:00.000`.
+            published: cve.published.map(|time| time.chars().take(10).collect()),
+            cvss_nvd_primary,
+            cvss_cna,
+            kev,
+            configurations: cve.configurations.into_iter().map(RawConfig::into_config).collect(),
+            cna: cve.affected.into_iter().flat_map(|affected| affected.affected_data).map(RawItem::into_item).collect(),
+            extra,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct RawText {
+    lang: String,
+    value: String,
+}
+
+/// The score of NVD, and the first score of another source. The newest CVSS version comes first.
+/// A CNA can have the type `Primary` too, so the source decides. No rule reads a score.
+fn scores(metrics: &Value) -> (Option<f32>, Option<f32>) {
+    let (mut nvd, mut cna) = (None, None);
+    let versions = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"];
+    for metric in versions.iter().filter_map(|version| metrics.get(version)?.as_array()).flatten() {
+        let score = metric.pointer("/cvssData/baseScore").and_then(Value::as_f64).filter(|score| (0.0..=10.0).contains(score));
+        let Some(score) = score.map(|score| score as f32) else { continue };
+        let is_nvd = metric.get("source").and_then(Value::as_str) == Some("nvd@nist.gov");
+        let is_primary = metric.get("type").and_then(Value::as_str) == Some("Primary");
+        match (is_nvd, is_primary) {
+            (true, true) => nvd = nvd.or(Some(score)),
+            (true, false) => {}
+            (false, _) => cna = cna.or(Some(score)),
+        }
+    }
+    (nvd, cna)
+}
+
+#[derive(Deserialize)]
+struct RawConfig {
+    #[serde(default)]
+    nodes: Vec<RawNode>,
+    operator: Option<String>,
+    negate: Option<bool>,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+impl RawConfig {
+    fn into_config(self) -> NvdConfig {
+        let nodes = self.nodes.into_iter().map(RawNode::into_node).collect();
+        NvdConfig { nodes, operator: self.operator, negate: self.negate, extra: has_unknown(&self.rest, &[]) }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawNode {
+    operator: Option<String>,
+    negate: Option<bool>,
+    #[serde(default)]
+    cpe_match: Vec<RawMatch>,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+impl RawNode {
+    fn into_node(self) -> NvdNode {
+        let cpe_match = self.cpe_match.into_iter().map(RawMatch::into_match).collect();
+        NvdNode { operator: self.operator, negate: self.negate, cpe_match, extra: has_unknown(&self.rest, &[]) }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawMatch {
+    vulnerable: bool,
+    criteria: String,
+    version_start_including: Option<String>,
+    version_start_excluding: Option<String>,
+    version_end_including: Option<String>,
+    version_end_excluding: Option<String>,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+impl RawMatch {
+    fn into_match(self) -> CpeMatch {
+        CpeMatch {
+            vulnerable: self.vulnerable,
+            criteria: self.criteria,
+            start_including: self.version_start_including,
+            start_excluding: self.version_start_excluding,
+            end_including: self.version_end_including,
+            end_excluding: self.version_end_excluding,
+            extra: has_unknown(&self.rest, &["matchCriteriaId"]),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawAffected {
+    #[serde(default)]
+    affected_data: Vec<RawItem>,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawItem {
+    vendor: Option<String>,
+    product: Option<String>,
+    default_status: Option<String>,
+    #[serde(default)]
+    versions: Vec<RawVersion>,
+    #[serde(default)]
+    cpes: Vec<String>,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+impl RawItem {
+    fn into_item(self) -> CnaItem {
+        CnaItem {
+            vendor: self.vendor,
+            product: self.product,
+            default_status: self.default_status,
+            versions: self.versions.into_iter().map(RawVersion::into_version).collect(),
+            cpes: self.cpes,
+            extra: has_unknown(&self.rest, &["modules"]),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawVersion {
+    version: String,
+    status: String,
+    version_type: Option<String>,
+    less_than: Option<String>,
+    less_than_or_equal: Option<String>,
+    #[serde(flatten)]
+    rest: Rest,
+}
+
+impl RawVersion {
+    fn into_version(self) -> CnaVersion {
+        CnaVersion {
+            version: self.version,
+            status: self.status,
+            version_type: self.version_type,
+            less_than: self.less_than,
+            less_than_or_equal: self.less_than_or_equal,
+            extra: has_unknown(&self.rest, &[]),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

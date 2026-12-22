@@ -1,5 +1,19 @@
 //! Explicit on-demand CVE & CISA KEV vulnerability lookup over TLS (`rustls` with `ring`),
 //! with 24-hour disk caching. Nothing runs passively; external requests occur only on explicit user action.
+//!
+//! The new check (`docs/CVE-ANALYZER.md`) starts at [`online_records`] and [`offline_records`]. The
+//! lookup in this file stays until task 0620.
+
+mod fetch;
+mod files;
+mod gather;
+mod kev;
+mod nvd;
+mod request;
+mod saved;
+
+pub use gather::{Gathered, fetch_records, offline_records, online_records};
+pub use saved::{read_bundle, write_bundle};
 
 use super::types::{CveItem, CveLookupResponse};
 use chrono::{DateTime, TimeDelta, Utc};
@@ -582,5 +596,7 @@ pub async fn lookup_cves(data_dir: &Path, req: &CveLookupRequest, nvd_api_key: O
     Ok(resp)
 }
 
+#[cfg(test)]
+mod test_util;
 #[cfg(test)]
 mod tests;
