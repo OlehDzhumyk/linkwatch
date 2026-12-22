@@ -3,7 +3,8 @@
 #   packaging/publish-release.sh v1.2.3 dist-release
 # Stops (exit 1) when the release exists already (a published release is never replaced) or
 # when the commit has no green run of the CI workflow (a tag must not publish what CI rejects),
-# or when an asset name would change on upload or differ from SHA256SUMS.txt.
+# or when an asset name would change on upload or differ from SHA256SUMS.txt,
+# or when the folder does not hold exactly the packages of this version (task 0582).
 # A malformed tag exits 2. Needs `gh` with GH_TOKEN. Rollback: docs/ops/release.md.
 set -eu
 tag=${1:?tag, for example v1.2.3}
@@ -27,6 +28,22 @@ listed=$(sed 's/^[0-9a-f]* [ *]//' "$dir/SHA256SUMS.txt" 2>/dev/null | sort)
 present=$(cd "$dir" && ls -1 | grep -vx 'SHA256SUMS.txt' | sort)
 if [ ! -f "$dir/SHA256SUMS.txt" ] || [ "$listed" != "$present" ]; then
   echo "publish-release: SHA256SUMS.txt does not list exactly the files of $dir"
+  exit 1
+fi
+# Exactly these packages: a build that lost one must not be published, and no older one may stay.
+ver=${tag#v}
+wanted=$(sort <<LIST
+linkwatch_${ver}_amd64.deb
+linkwatch_${ver}_arm64.deb
+linkwatch_${ver}.x86_64.rpm
+linkwatch_${ver}.aarch64.rpm
+linkwatch_${ver}_linux_amd64.tar.gz
+linkwatch_${ver}_linux_arm64.tar.gz
+LIST
+)
+if [ "$present" != "$wanted" ]; then
+  echo "publish-release: $dir does not hold exactly the packages of $tag"
+  printf 'wanted:\n%s\nin the folder:\n%s\n' "$wanted" "$present"
   exit 1
 fi
 if gh release view "$tag" >/dev/null 2>&1; then

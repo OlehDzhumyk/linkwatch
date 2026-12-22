@@ -48,7 +48,8 @@ network:
 ## 2. Get the package
 
 Each release on [GitHub](https://github.com/OlehDzhumyk/linkwatch/releases) has ready `.deb` and `.tar.gz` files for
-`amd64` and `arm64`.
+`amd64` and `arm64`. The releases after 1.1.1 also have `.rpm` files (see "Fedora, Rocky Linux and
+other rpm systems" below).
 
 1. Find your CPU type: `dpkg --print-architecture`. It prints `amd64` (most PCs) or `arm64`
    (Raspberry Pi 4/5 with a 64-bit OS). For another value, build the package yourself (below).
@@ -80,7 +81,22 @@ To build the package yourself (other CPU types, or local changes):
 
 ### Fedora, Rocky Linux and other rpm systems
 
-The releases have no `.rpm` file yet. Build the package from the source code:
+The releases after 1.1.1 have an `.rpm` file for `x86_64` and `aarch64`; 1.1.1 and older have none.
+Find your CPU type with `uname -m`, set `V` as above, and run one line:
+
+```sh
+curl -fLO https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}.x86_64.rpm    # x86_64
+curl -fLO https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}.aarch64.rpm   # aarch64
+```
+
+Check the file. The result must show `OK`:
+
+```sh
+curl -fLO https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/SHA256SUMS.txt
+sha256sum -c --ignore-missing SHA256SUMS.txt
+```
+
+To build the package yourself:
 
 1. Install Rust and get the source code, as above.
 2. Install the packaging tool: `sudo dnf install rpm-build`.

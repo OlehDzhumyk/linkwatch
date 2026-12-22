@@ -8,14 +8,25 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
-# dist <name> <variant>: the release folder of one row. ok: SHA256SUMS.txt lists every file;
-# tilde: a .deb name with `~` (GitHub renames it); stale: SHA256SUMS.txt lists a name not uploaded.
+# dist <name> <variant> <version>: the release folder of one row. ok: all six packages, and
+# SHA256SUMS.txt lists each; tilde: a .deb name with `~` (GitHub renames it); stale: SHA256SUMS.txt
+# lists a name not uploaded; unlisted: it does not list one .rpm; no-rpm: one .rpm was not built;
+# old: the .rpm of an older version is there too.
 dist() {
   d="$work/dist-$1"; mkdir -p "$d"
-  touch "$d/linkwatch_1.0.0_arm64.deb" "$d/linkwatch_1.0.0.x86_64.rpm" "$d/linkwatch_1.0.0_linux_arm64.tar.gz"
-  case $2 in tilde) touch "$d/linkwatch_1.0.0~rc.1_amd64.deb" ;; esac
+  touch "$d/linkwatch_$3_amd64.deb" "$d/linkwatch_$3_arm64.deb" \
+    "$d/linkwatch_$3.x86_64.rpm" "$d/linkwatch_$3.aarch64.rpm" \
+    "$d/linkwatch_$3_linux_amd64.tar.gz" "$d/linkwatch_$3_linux_arm64.tar.gz"
+  case $2 in
+    tilde) touch "$d/linkwatch_1.0.0~rc.1_amd64.deb" ;;
+    no-rpm) rm "$d/linkwatch_$3.aarch64.rpm" ;;
+    old) touch "$d/linkwatch_0.9.0.x86_64.rpm" ;;
+  esac
   (cd "$d" && sha256sum -- * > SHA256SUMS.txt)
-  case $2 in stale) echo "0000  linkwatch_1.0.0~rc.1_amd64.deb" >> "$d/SHA256SUMS.txt" ;; esac
+  case $2 in
+    stale) echo "0000  linkwatch_1.0.0~rc.1_amd64.deb" >> "$d/SHA256SUMS.txt" ;;
+    unlisted) grep -v 'aarch64\.rpm$' "$d/SHA256SUMS.txt" > "$work/sums"; mv "$work/sums" "$d/SHA256SUMS.txt" ;;
+  esac
 }
 cat > "$work/bin/gh" <<'STUB'
 #!/bin/sh
@@ -28,35 +39,41 @@ case "$1 $2" in
   "release create")
     case "$*" in *--clobber*) exit 9 ;; esac
     case "$*" in *"--verify-tag"*) ;; *) exit 9 ;; esac
-    case "$*" in *"/linkwatch_1.0.0_arm64.deb"*) exit 0 ;; *) exit 9 ;; esac ;;
+    for f in "_$STUB_VER"_arm64.deb "_$STUB_VER.x86_64.rpm" "_$STUB_VER.aarch64.rpm" SHA256SUMS.txt; do
+      case "$*" in *"$f"*) ;; *) exit 9 ;; esac
+    done ;;
   *) echo "stub gh: unexpected $*" >&2; exit 9 ;;
 esac
 STUB
 chmod +x "$work/bin/gh"
 fails=0
-# name | tag | release exists | green runs | files | want exit | want a create call (yes/no) | pre-release (yes/no)
-while IFS='|' read -r name tag exists green files want create pre; do
+# name | tag | release exists | green runs | files | want exit | want a create call (yes/no) | pre-release (yes/no) | text of the refusal
+while IFS='|' read -r name tag exists green files want create pre text; do
   log="$work/$name.log"; : > "$log"
-  dist "$name" "$files"
+  ver=${tag#v}; [ "$tag" = master ] && ver=1.0.0
+  dist "$name" "$files" "$ver"
   rc=0
-  PATH="$work/bin:$PATH" STUB_LOG="$log" STUB_EXISTS=$exists STUB_GREEN=$green GITHUB_SHA=abc \
+  PATH="$work/bin:$PATH" STUB_LOG="$log" STUB_EXISTS=$exists STUB_GREEN=$green STUB_VER=$ver GITHUB_SHA=abc \
     sh "$root/packaging/publish-release.sh" "$tag" "$work/dist-$name" > "$work/out" 2>&1 || rc=$?
   made=no; grep -q '^release create' "$log" && made=yes
   isp=no; grep -q '^release create.*--prerelease' "$log" && isp=yes
-  if [ "$rc" != "$want" ] || [ "$made" != "$create" ] || [ "$isp" != "$pre" ]; then
-    echo "FAIL $name: exit $rc (want $want), create $made (want $create), pre-release $isp (want $pre)"; cat "$work/out"; fails=$((fails + 1))
+  if [ "$rc" != "$want" ] || [ "$made" != "$create" ] || [ "$isp" != "$pre" ] || { [ -n "$text" ] && ! grep -q "$text" "$work/out"; }; then
+    echo "FAIL $name: exit $rc (want $want), create $made (want $create), pre-release $isp (want $pre), want the text '$text'"; cat "$work/out"; fails=$((fails + 1))
   fi
 done <<'TABLE'
-new release, green CI|v1.0.0|0|1|ok|0|yes|no
-release exists|v1.0.0|1|1|ok|1|no|no
-no green CI run|v1.0.0|0|0|ok|1|no|no
-not a version tag|master|0|1|ok|2|no|no
-pre-release tag|v1.0.0-rc.1|0|2|ok|0|yes|yes
-gh answers no number|v1.0.0|0|oops|ok|1|no|no
-asset name with tilde|v1.0.0-rc.1|0|1|tilde|1|no|no
-sums list a name not uploaded|v1.0.0|0|1|stale|1|no|no
+new release, green CI|v1.0.0|0|1|ok|0|yes|no|
+release exists|v1.0.0|1|1|ok|1|no|no|it is not replaced
+no green CI run|v1.0.0|0|0|ok|1|no|no|no green CI run
+not a version tag|master|0|1|ok|2|no|no|is not a v
+pre-release tag|v1.0.0-rc.1|0|2|ok|0|yes|yes|
+gh answers no number|v1.0.0|0|oops|ok|1|no|no|unexpected answer
+asset name with tilde|v1.0.0-rc.1|0|1|tilde|1|no|no|GitHub renames
+sums list a name not uploaded|v1.0.0|0|1|stale|1|no|no|SHA256SUMS.txt does not list
+sums do not list an rpm|v1.0.0|0|1|unlisted|1|no|no|SHA256SUMS.txt does not list
+an rpm was not built|v1.0.0|0|1|no-rpm|1|no|no|exactly the packages of v1.0.0
+an rpm of an older version|v1.0.0|0|1|old|1|no|no|exactly the packages of v1.0.0
 TABLE
-[ "$fails" = 0 ] && echo "publish-release.test: 8 rows OK"
+[ "$fails" = 0 ] && echo "publish-release.test: 11 rows OK"
 
 # build-deb.sh needs GNU install (-D); CI runs on Linux. Elsewhere (macOS) say so and stop.
 if ! install --version >/dev/null 2>&1; then
