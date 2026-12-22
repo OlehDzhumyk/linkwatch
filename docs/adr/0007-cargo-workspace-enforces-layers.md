@@ -22,8 +22,8 @@ analyze, verdict, compare; no tokio, no IO), `lw-store`, `lw-sense` (probes, net
 * W2: `crates/lw-config`. `Classify` and its defaults moved to lw-model; `HttpUrl` and the
   readiness risk codes moved into config, so config imports no `classify`, `router` or `check`.
 * W3: `crates/lw-core` (classify, analyze, verdict, compare). It depends only on lw-model.
-* W4: `crates/lw-sense` (probe, link, wifi, host, lan). It depends only on lw-model.
   `compare` takes `SessionResult` values (a plain type in `analyze`), so it imports no service.
+* W4: `crates/lw-sense` (probe, link, wifi, host, lan). It depends only on lw-model.
   The ast-grep upward-import rules went away: no core file is left in the root crate.
 * W5: `lw-store`. `Storage` moved to lw-model; the writer tells a `Sink` what it wrote, so it
   imports no config crate and no live state. `clock` moved to lw-sense. New crate `lw-live`

@@ -118,7 +118,8 @@ pub(crate) const MAX_CONNECTIONS_PER_IP: usize = 32;
 /// `ip addr add`), so a count per address gave it many shares. Accepted cost: devices of one /64
 /// share 32; two owner browsers with every live stream need 6 + 6 + 16 = 28. The wrong-token count
 /// stays per address (`token_guard::peer_key`): there a count per /64 would let one device make
-/// every other device of the LAN wait.
+/// every other device of the LAN wait. All link-local peers (fe80::) of all interfaces are in one
+/// /64 (the count does not see the interface), so together they share 32.
 pub(crate) const PEER_V6_PREFIX: u32 = 64;
 
 /// The first Wi-Fi scan of the service comes this long after its start (`lw-run`: `wifi_scan_blocking`).

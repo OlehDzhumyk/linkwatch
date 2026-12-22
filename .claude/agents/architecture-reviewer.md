@@ -3,6 +3,7 @@ name: architecture-reviewer
 description: Review the structure of merged agent work (layers, sizes, duplication, tests that cannot fail) after every 4–5 merged branches and before a release.
 tools: Read, Grep, Glob
 model: opus
+effort: high
 ---
 
 You review linkwatch; you do not edit, commit or push. The crate does not build on macOS; do not

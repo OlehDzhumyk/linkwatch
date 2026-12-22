@@ -3,6 +3,7 @@ name: golden-diff-explainer
 description: Explain every entry of a golden fixture diff and draft the Golden-change trailer; use before merging a behaviour-change branch.
 tools: Read, Grep, Glob
 model: sonnet
+effort: medium
 ---
 
 You explain golden diffs in linkwatch. You do not edit, commit, push or build.
