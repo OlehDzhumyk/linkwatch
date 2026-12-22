@@ -1,7 +1,7 @@
 ---
 id: 0575
 title: Commands send the owner token only to a socket of the service user
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0566
@@ -84,12 +84,12 @@ Method: works. Facts from a throwaway container (Linux 7.0, root plus the uids 4
 
 ## Done when
 
-- [ ] The four answers are in this file, each with the command or the test that shows it.
-- [ ] One function decides, in `web_approve::reach` or `exchange`, so each command that sends the token uses it.
-- [ ] The token leaves the process only if every listening socket that can receive the connection belongs to
+- [x] The four answers are in this file, each with the command or the test that shows it.
+- [x] One function decides, in `web_approve::reach` or `exchange`, so each command that sends the token uses it.
+- [x] The token leaves the process only if every listening socket that can receive the connection belongs to
       the service user (or root, if answer 2 says so).
-- [ ] In all other cases the command sends nothing, exits with 1 and says why and what to do. No text holds the token.
-- [ ] The threat table in the spec, the "Bad / cost" line in ADR 0021, LIMITS and CHANGELOG say what is true now.
+- [x] In all other cases the command sends nothing, exits with 1 and says why and what to do. No text holds the token.
+- [x] The threat table in the spec, the "Bad / cost" line in ADR 0021, LIMITS and CHANGELOG say what is true now.
 
 ## How to check
 
