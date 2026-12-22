@@ -242,7 +242,7 @@ pub async fn serve_with_router(..., opts: WebRouterOpts, shutdown: ...) -> anyho
 //        /api/support-report?sessions=&audience=&lang=&redact=&format=&tolerance_s=,
 //        /api/sessions/{id}/summary, /api/sessions/{id}/events, /api/live (SSE),
 //        /api/control, /api/router/audit, /api/advice
-//   POST /api/control/session, /api/router/probe, /api/router/cve
+//   POST /api/control/session, /api/control/cancel, /api/router/probe, /api/router/cve
 //        (POST mutations require [web] token + SameOrigin + application/json + rate limit)
 // UI: 4-tab layout (Now, Sessions, Map, Diagnostics), dark/light auto theme, extensible i18n (EN/UK), interactive tooltips.
 // Web bind failure (port in use) => log error, monitor keeps running.
