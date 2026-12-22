@@ -1,11 +1,11 @@
 ---
 id: 0532
 title: Lenient TX/RX bitrate parse; a bad rate nest loses only its own fields
-status: todo
+status: done
 priority: p3
 size: s
 depends:
-branch:
+branch: t3/task-0593
 ---
 
 ## Why
@@ -19,11 +19,16 @@ assert `width_mhz == None` in `rate_info_tests.rs` cannot fail.
 
 ## Done when
 
-- [ ] A test with a truncated TX_BITRATE nest fails on master: the station keeps signal and counters; only the rate fields are None.
-- [ ] f2: chain values keep the chain index (or a doc comment states position order and why).
-- [ ] f4: the assert that cannot fail is removed or replaced.
-- [ ] No golden file change.
+- [x] A test with a truncated TX_BITRATE nest fails on master: the station keeps signal and counters; only the rate fields are None.
+- [x] f2: chain values keep the chain index (or a doc comment states position order and why).
+- [x] f4: the assert that cannot fail is removed or replaced.
+- [x] No golden file change.
 
 ## How to check
 
 Full CI on the CI host.
+
+## Notes (2026-12-22)
+
+- f2: a doc comment in `rate_info.rs` states position order and why.
+- f4: the assert is removed.
