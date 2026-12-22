@@ -79,10 +79,30 @@ pub async fn binding(iface: &str, server: SocketAddrV4, wait: Duration) -> Resul
     let sock = open(iface, server)?;
     let txid: [u8; 12] = random_bytes()[..12].try_into().unwrap_or_default();
     sock.send(&request(&txid)).await.map_err(|e| err_code(&e, "send_failed"))?;
+    answer(&sock, &txid, wait).await
+}
+
+/// Where the answer comes from: the UDP socket, a script in tests.
+trait Datagrams {
+    fn recv(&self, buf: &mut [u8]) -> impl Future<Output = std::io::Result<usize>> + Send;
+}
+
+impl Datagrams for tokio::net::UdpSocket {
+    fn recv(&self, buf: &mut [u8]) -> impl Future<Output = std::io::Result<usize>> + Send {
+        tokio::net::UdpSocket::recv(self, buf)
+    }
+}
+
+/// The answer to `txid`, at most `wait` from now. `timeout` takes a datagram that is ready also
+/// when no time is left, so the loop looks at the deadline itself: a flood cannot hold it.
+async fn answer(sock: &impl Datagrams, txid: &[u8; 12], wait: Duration) -> Result<SocketAddrV4, &'static str> {
     let mut buf = [0u8; MAX_ANSWER];
     let deadline = tokio::time::Instant::now() + wait;
     loop {
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if left.is_zero() {
+            return Err("timeout");
+        }
         let n = match timeout(left, sock.recv(&mut buf)).await {
             Ok(Ok(n)) => n,
             Ok(Err(e)) => return Err(err_code(&e, "recv_failed")),
@@ -90,7 +110,7 @@ pub async fn binding(iface: &str, server: SocketAddrV4, wait: Duration) -> Resul
         };
         // A late answer to another request of this socket cannot come (one request per socket);
         // anything else that does not parse is not an answer: wait on.
-        if let Ok(a) = mapped(&buf[..n], &txid) {
+        if let Ok(a) = mapped(&buf[..n], txid) {
             return Ok(a);
         }
     }
@@ -108,3 +128,6 @@ fn open(iface: &str, server: SocketAddrV4) -> Result<tokio::net::UdpSocket, &'st
 #[cfg(test)]
 #[path = "stun_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod flood_tests;
