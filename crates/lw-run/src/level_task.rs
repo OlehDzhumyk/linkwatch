@@ -286,8 +286,10 @@ pub fn remove_runtime(data_dir: &Path) -> std::io::Result<bool> {
     }
 }
 
-/// The directory of the running session: the newest one, without a summary, with a heartbeat of
-/// the last minute (at least 3 periods of `heartbeat_s`). None: linkwatch is not running.
+/// The directory of the running session: the newest one, when its newest run has not stopped and its
+/// heartbeat is of the last minute (at least 3 periods of `heartbeat_s`). None: linkwatch is not
+/// running. Without `summary.json` no run of the session closed, so the events are not read. With it,
+/// the file can be of the run before a restart: the event lines decide (task 0638).
 pub fn live_session_dir(data_dir: &Path, now: chrono::DateTime<chrono::Utc>, heartbeat_s: u64) -> Option<PathBuf> {
     let mut sessions = store::read::sessions(data_dir);
     sessions.sort_by_key(|s| std::cmp::Reverse(s.1.started));
@@ -295,7 +297,8 @@ pub fn live_session_dir(data_dir: &Path, now: chrono::DateTime<chrono::Utc>, hea
     let window = limits::LIVE_HEARTBEAT_S.max(heartbeat_s.saturating_mul(3));
     let beat = store::read::last_heartbeat(&dir)?;
     let fresh = (now - beat).num_seconds().unsigned_abs() <= window;
-    (fresh && !dir.join("summary.json").exists()).then_some(dir)
+    let stopped = || dir.join(store::SUMMARY_FILE).exists() && store::newest_run_stopped(&dir);
+    (fresh && !stopped()).then_some(dir)
 }
 
 /// The last `evidence_level` event of a session.
