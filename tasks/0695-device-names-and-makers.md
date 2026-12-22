@@ -1,0 +1,29 @@
+---
+id: 0695
+title: "Names from the DNS server of the home network, and the maker of a device"
+status: todo
+priority: p1
+size: m
+depends: 0694
+branch:
+---
+
+## Why
+
+Owner 2026-12-22: a history of the devices of a network, with a warning, delete, automatic delete and hiding. Code starts only after the owner accepted the specification and ADR 0026.
+Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), sections 4.2 and 4.3. The part about names needs the owner's answer to decision D2.
+
+## Done when
+
+- [ ] One PTR question per device and day, at most 1 per second and 64 per day, 900 ms, no second try. A test counts them.
+- [ ] The question goes only to a DNS server in the subnet of the path. A test with a public server: no packet.
+- [ ] Only at home with a yes. In another network no question, also with the sweep switch on (test).
+- [ ] `clean_name` has a table test: control characters, HTML, quotes, right-to-left marks, a name of 300 bytes, a name without a letter, a name with a dot, an empty answer.
+- [ ] The maker comes from the file of the installed systemd, line by line, only for a new MAC that is not private. No file: missing. The report says which distributions of the CI and the lab have the file.
+- [ ] A name in a hidden network is never stored.
+
+## How to check
+
+The tests; full CI on the CI host.
+
+Files you own: new `crates/lw-sense/src/device_name.rs`, new `crates/lw-sense/src/maker.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-run/src/device_history_task.rs`, `crates/lw-run/src/device_history_task/**`, `CHANGELOG.md`, `tasks/0695-*.md`
