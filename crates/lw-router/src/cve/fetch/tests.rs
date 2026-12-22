@@ -60,22 +60,26 @@ async fn an_answer_that_is_not_whole_is_never_green() {
     };
     let one_page = |first: Answer| -> Box<dyn Fn(&str) -> Reply + Sync> { Box::new(first) };
     let cases = [
-        ("fewer records than the total", one_page(|_| ok(page(3, &records(0..2)))), (true, 2, 3)),
-        ("more records than the total", one_page(|_| ok(page(1, &records(0..2)))), (true, 2, 1)),
-        ("one record is not readable", one_page(|_| ok(page(2, &[record("x", "7.12"), record("CVE-2026-1000", "7.12")]))), (true, 1, 2)),
-        ("one record two times", one_page(|_| ok(page(2, &[records(0..1), records(0..1)].concat()))), (true, 1, 2)),
+        ("fewer records than the total", one_page(|_| ok(page(3, &records(0..2)))), (false, 2, 3)),
+        ("more records than the total", one_page(|_| ok(page(1, &records(0..2)))), (false, 2, 1)),
+        ("one record is not readable", one_page(|_| ok(page(2, &[record("x", "7.12"), record("CVE-2026-1000", "7.12")]))), (false, 1, 2)),
+        // The good records alone fit the total.
+        ("one more record, not readable", one_page(|_| ok(page(2, &[records(0..2), vec![record("x", "7.12")]].concat()))), (false, 2, 2)),
+        ("one record two times", one_page(|_| ok(page(2, &[records(0..1), records(0..1)].concat()))), (false, 1, 2)),
+        ("one more record, two times", one_page(|_| ok(page(2, &[records(0..2), records(0..1)].concat()))), (false, 2, 2)),
         ("a cut page", one_page(|_| ok(page(2, &records(0..2))[..900].to_vec())), (false, 0, 0)),
         ("HTTP 403", one_page(|_| Reply::Is(403, page(2, &records(0..2)))), (false, 0, 0)),
         ("no connection", one_page(|_| Reply::Fail("connection refused")), (false, 0, 0)),
         ("too large", one_page(|_| ok(vec![b' '; MAX_NVD_PAGE_BYTES + 1])), (false, 0, 0)),
+        ("no record of a product that has many", one_page(|_| ok(page(0, &[]))), (false, 0, 0)),
         ("the second page fails", two_pages(|_| Reply::Is(503, vec![])), (false, 2000, 2002)),
-        ("the second page is the first one", two_pages(|_| ok(page(2002, &records(0..2000)))), (true, 2000, 2002)),
+        ("the second page is the first one", two_pages(|_| ok(page(2002, &records(0..2000)))), (false, 2000, 2002)),
         ("the second page has a larger total", two_pages(|_| ok(page(2003, &records(2000..2003)))), (false, 2003, 2003)),
         ("the second page has a smaller total", two_pages(|_| ok(page(2001, &records(2000..2001)))), (false, 2001, 2002)),
         (
             "more than two pages",
             one_page(|kind| ok(page(4001, &records(if kind == "R1" { 0..2000 } else { 2000..4000 })))),
-            (true, 4000, 4001),
+            (false, 4000, 4001),
         ),
     ];
     for (name, first, want) in cases {
@@ -89,14 +93,31 @@ async fn an_answer_that_is_not_whole_is_never_green() {
     }
 }
 
-/// NVD can change a record between the two queries. We do not know which of the two is right.
+/// NVD can change a record between the two queries. We do not know which of the two is right. A wrong
+/// count of the second query does not hide it.
 #[tokio::test(start_paused = true)]
 async fn the_same_cve_with_two_contents_is_incomplete() {
-    let net = answers(|kind| if kind == "R1" { ok(page(1, &records(0..1))) } else { ok(page(1, &[record("CVE-2026-1000", "7.13")])) });
-    let got = nvd(&net).await;
-    assert_eq!(counts(&got.set), [(true, 1, 1), (true, 0, 1)]);
-    assert_eq!(verdict(&got.set), (CveVerdict::CannotTell, vec![Cause::DataIncomplete]));
-    assert_eq!(got.notes.len(), 1);
+    let other = || record("CVE-2026-1000", "7.13");
+    for (name, second, received) in [("alone", vec![other()], 1), ("with one record too many", [vec![other()], records(1..2)].concat(), 2)]
+    {
+        let net = answers(|kind| ok(if kind == "R1" { page(1, &records(0..1)) } else { page(1, &second) }));
+        let got = nvd(&net).await;
+        assert_eq!(counts(&got.set), [(true, 1, 1), (false, received, 1)], "{name}");
+        assert_eq!(verdict(&got.set), (CveVerdict::CannotTell, vec![Cause::DataIncomplete]), "{name}");
+        assert!(got.notes.iter().any(|note| note.contains("differs")), "{name}: {:?}", got.notes);
+    }
+}
+
+/// An Archer model can have no CVE in one query. RouterOS and OpenWrt have many, so an empty answer is wrong.
+#[tokio::test(start_paused = true)]
+async fn an_empty_answer_is_true_only_for_an_archer() {
+    let archer = ProductId::Archer(crate::vuln::products::ArcherModel::parse("ax21").unwrap());
+    for (product, complete) in [(archer, true), (ProductId::Routeros, false), (ProductId::Openwrt, false)] {
+        let net = answers(|kind| if kind == "R1" { ok(page(0, &[])) } else { ok(page(1, &records(0..1))) });
+        let got = fetch_nvd(&net, &product, None, deadline_from_now(), now()).await;
+        assert_eq!(counts(&got.set), [(complete, 0, 0), (true, 1, 1)], "{product:?}");
+        assert_eq!((crate::vuln::verdict::is_complete(&got.set), got.notes.is_empty()), (complete, complete), "{product:?}");
+    }
 }
 
 /// A found CVE stays found when the other query fails.
@@ -163,5 +184,5 @@ async fn more_records_than_the_limit_have_a_note() {
     let got = nvd(&net).await;
     assert_eq!(counts(&got.set), [(true, 4000, 4000), (true, 1, 1)]);
     assert_eq!(verdict(&got.set), (CveVerdict::CannotTell, vec![Cause::DataIncomplete]));
-    assert_eq!(got.notes, ["NVD: more than 4000 records for one product"]);
+    assert_eq!(got.notes, ["NVD: more than 4000 records or 50000 parts of them for one product"]);
 }

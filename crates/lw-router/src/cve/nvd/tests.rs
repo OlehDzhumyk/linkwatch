@@ -137,7 +137,7 @@ fn a_known_field_without_a_rule_is_no_mark() {
     assert!(is_green(&json));
 }
 
-/// A record that is not readable is not counted, and it does not hide the others.
+/// A record that is not readable is counted as an entry, and it does not hide the others.
 #[test]
 fn an_unreadable_record_is_left_out() {
     let good = record("CVE-2026-1000", "7.12");
@@ -159,8 +159,58 @@ fn an_unreadable_record_is_left_out() {
     for (name, bad) in bad {
         let page = Page::read(&page(2, &[bad, good.clone()])).unwrap();
         let ids: Vec<_> = page.records.iter().map(|r| r.id.as_str()).collect();
-        assert_eq!((page.total, ids), (2, vec!["CVE-2026-1000"]), "{name}");
+        assert_eq!((page.total, page.entries, ids), (2, 2, vec!["CVE-2026-1000"]), "{name}");
     }
+}
+
+/// Real texts are far shorter. A longer one costs time for each version that the check tries.
+#[test]
+fn a_record_with_an_overlong_text_is_unreadable() {
+    let entry = "/configurations/0/nodes/0/cpeMatch/0";
+    let version = "/affected/0/affectedData/0/versions/0";
+    let item = "/affected/0/affectedData/0";
+    let fields = [
+        ("", "vulnStatus"),
+        ("/configurations/0", "operator"),
+        ("/configurations/0/nodes/0", "operator"),
+        (entry, "criteria"),
+        (entry, "versionStartIncluding"),
+        (entry, "versionStartExcluding"),
+        (entry, "versionEndIncluding"),
+        (entry, "versionEndExcluding"),
+        (item, "vendor"),
+        (item, "product"),
+        (item, "defaultStatus"),
+        (version, "version"),
+        (version, "status"),
+        (version, "versionType"),
+        (version, "lessThan"),
+        (version, "lessThanOrEqual"),
+    ];
+    let is_read = |pointer: &str, key: &str, value: Value| read_one(&with(record("CVE-2026-1000", "7.12"), pointer, key, value)).is_some();
+    for (pointer, key) in fields {
+        assert!(is_read(pointer, key, json!("7".repeat(2048))), "{pointer} {key}");
+        assert!(!is_read(pointer, key, json!("7".repeat(2049))), "{pointer} {key}");
+    }
+    assert!(!is_read(item, "cpes", json!(["7", "7".repeat(2049)])));
+    assert!(!is_read("", "id", json!(format!("CVE-2026-{}", "7".repeat(2040)))));
+    assert!(is_read("", "descriptions", json!([{ "lang": "en", "value": "7".repeat(5000) }])), "no rule reads the summary");
+}
+
+/// The memory of the service has a limit, so a hostile list must not become many values.
+#[test]
+fn a_list_that_costs_much_memory_is_not_read() {
+    let list = |entry: &str, count: usize| format!(r#"{{"totalResults":1,"vulnerabilities":[{}]}}"#, vec![entry; count].join(","));
+    let read = |body: String| Page::read(body.as_bytes()).map(|page| (page.entries, page.records.len()));
+    assert_eq!(read(list("0", 2000)), Some((2000, 0)));
+    assert_eq!(read(list("0", 2001)), None, "NVD gives no page with more entries");
+
+    // An empty object has three bytes, and it needs much more in memory.
+    let empty = |count: usize| format!(r#"{{"cve":{{"id":"CVE-2026-1000","configurations":[{}]}}}}"#, vec!["{}"; count].join(","));
+    assert_eq!(read(list(&empty(24_990), 1)), Some((1, 1)));
+    assert_eq!(read(list(&empty(25_000), 1)), Some((1, 0)), "one entry with too many values");
+    // The record that does not fit is an unreadable one, and the others stay found.
+    assert_eq!(read(list(&empty(24_990), 3)), Some((3, 2)), "too many parts in one page");
 }
 
 #[test]

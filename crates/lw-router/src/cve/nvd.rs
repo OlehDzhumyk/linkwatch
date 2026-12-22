@@ -5,19 +5,29 @@
 //! `extra`, and a marked part proves nothing (spec §4.4). A known field with another type makes the
 //! whole record unreadable.
 
+use super::request::PAGE_SIZE;
+use crate::vuln::limits::MAX_PARTS;
 use crate::vuln::records::{CnaItem, CnaVersion, CpeMatch, CveRecord, NvdConfig, NvdNode};
 use crate::vuln::types::KevInfo;
-use serde::de::IgnoredAny;
+use serde::de::{Error, IgnoredAny, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
+use serde_json::value::RawValue;
 use std::collections::BTreeMap;
+use std::fmt;
+
+/// An entry with more values is not read: an empty object of 3 bytes needs up to 300 bytes in memory
+/// while we read it. The largest real record had 251 parts with 8 values or less each (2026-12-22).
+const MAX_ENTRY_VALUES: usize = 50_000;
 
 /// One page of an answer.
 pub(super) struct Page {
     /// `totalResults`: the number of records that NVD has for the query.
     pub total: u32,
-    /// The records that the reader could read. One that it cannot read is not here, so the number
-    /// of records is below the total and the data is incomplete.
+    /// The number of entries in the list, readable or not. `fetch.rs` compares it with the total: a
+    /// record that the reader cannot read must not disappear.
+    pub entries: u32,
+    /// The entries that the reader could read.
     pub records: Vec<CveRecord>,
 }
 
@@ -25,7 +35,8 @@ impl Page {
     /// `None`: this is not a whole NVD answer.
     pub fn read(body: &[u8]) -> Option<Self> {
         let page: RawPage = serde_json::from_slice(body).ok()?;
-        Some(Self { total: page.total_results, records: page.vulnerabilities.into_iter().filter_map(|r| r.0).collect() })
+        let Entries { count, records } = page.vulnerabilities;
+        Some(Self { total: page.total_results, entries: count, records })
     }
 }
 
@@ -36,22 +47,65 @@ pub(super) fn is_cve_id(text: &str) -> bool {
     parts.is_some_and(|(year, number)| year.len() == 4 && number.len() >= 4 && is_number(year) && is_number(number))
 }
 
+/// JSON text has no more values than this, and the memory for them grows with the number. A sign in a
+/// text counts too, so the true number can be lower.
+pub(super) fn most_values(json: &[u8]) -> usize {
+    1 + json.iter().filter(|b| matches!(b, b',' | b'[' | b'{')).count()
+}
+
 /// The other fields of a page (`format`, `timestamp`) say nothing about a record.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawPage {
     total_results: u32,
-    vulnerabilities: Vec<Readable>,
+    vulnerabilities: Entries,
 }
 
-/// One entry of the page. `None`: we cannot read it. It must not stop the read of the other entries.
-struct Readable(Option<CveRecord>);
+/// The list of a page. It keeps only what the reader can read, one entry after the other: a list of
+/// small wrong values must not fill the memory of the host.
+#[derive(Default)]
+struct Entries {
+    count: u32,
+    records: Vec<CveRecord>,
+}
 
-impl<'de> Deserialize<'de> for Readable {
+impl<'de> Deserialize<'de> for Entries {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let entry = Value::deserialize(deserializer)?;
-        Ok(Self(serde_json::from_value::<RawEntry>(entry).ok().and_then(RawEntry::into_record)))
+        deserializer.deserialize_seq(EntriesVisitor)
     }
+}
+
+struct EntriesVisitor;
+
+impl<'de> Visitor<'de> for EntriesVisitor {
+    type Value = Entries;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "a list of at most {PAGE_SIZE} entries")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<Entries, A::Error> {
+        let (mut entries, mut parts) = (Entries::default(), 0);
+        while let Some(entry) = list.next_element::<&RawValue>()? {
+            if entries.count == PAGE_SIZE {
+                return Err(A::Error::custom("too many entries"));
+            }
+            entries.count += 1;
+            // The record that does not fit is an unreadable one. The records before it stay found.
+            if let Some(record) = read_entry(entry.get()).filter(|record| parts + record.parts() <= MAX_PARTS) {
+                parts += record.parts();
+                entries.records.push(record);
+            }
+        }
+        Ok(entries)
+    }
+}
+
+/// `None`: we cannot read it. It must not stop the read of the other entries.
+fn read_entry(json: &str) -> Option<CveRecord> {
+    let entry = Some(json).filter(|json| most_values(json.as_bytes()) <= MAX_ENTRY_VALUES)?;
+    let record = serde_json::from_str::<RawEntry>(entry).ok()?.into_record()?;
+    record.has_short_texts().then_some(record)
 }
 
 /// The fields of a part that its struct does not list.

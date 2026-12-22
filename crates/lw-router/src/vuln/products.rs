@@ -84,6 +84,12 @@ impl ProductId {
         }
     }
 
+    /// NVD has CVEs for each version line of RouterOS and OpenWrt, so an empty answer about them is
+    /// wrong. An Archer model can have none.
+    pub(crate) fn can_have_no_record(&self) -> bool {
+        matches!(self, Self::Archer(_))
+    }
+
     /// The value of `virtualMatchString` (request R1).
     pub fn cpe_match(&self) -> String {
         format!("cpe:2.3:o:{}:{}", self.cpe_vendor(), self.cpe_product())

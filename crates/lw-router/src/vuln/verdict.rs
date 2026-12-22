@@ -2,7 +2,7 @@
 
 use super::applies::{Target, evidence, judge};
 use super::fix::advise;
-use super::limits::{DATA_MAX_AGE_DAYS, MAX_RECORDS};
+use super::limits::{DATA_MAX_AGE_DAYS, MAX_PARTS, MAX_RECORDS};
 use super::records::{CveRecord, RecordSet};
 use super::types::{
     Applicability, Cause, CveAssessment, CveCounts, CveFinding, CveVerdict, CvssSource, DeviceRef, LimitCode, ReasonCode, Source,
@@ -136,15 +136,16 @@ fn data_causes(data: &RecordSet, is_for_product: bool, nothing_checked: bool) ->
 pub(crate) fn is_complete(data: &RecordSet) -> bool {
     let has = |source| data.sources.iter().any(|s| s.source == source);
     let kept = data.records.len();
+    let fits = kept <= MAX_RECORDS && data.records.iter().map(CveRecord::parts).sum::<usize>() <= MAX_PARTS;
     let each_is_whole = record_sources(&data.sources)
         .all(|s| s.ok && s.received == s.total && usize::try_from(s.received).is_ok_and(|received| received <= kept));
-    each_is_whole && kept <= MAX_RECORDS && (has(Source::Bundle) || (has(Source::NvdCpe) && has(Source::NvdKeyword)))
+    each_is_whole && fits && (has(Source::Bundle) || (has(Source::NvdCpe) && has(Source::NvdKeyword)))
 }
 
-/// The age of the data is the age of the oldest source that answered. No date, or a date after `now`
-/// (a wrong clock), is not fresh.
+/// The age of the data is the age of the oldest source that answered, also when its answer is not
+/// whole. No date, or a date after `now` (a wrong clock), is not fresh.
 pub(crate) fn is_fresh(sources: &[SourceStatus], now: DateTime<Utc>, max_age: TimeDelta) -> bool {
-    let mut answered = record_sources(sources).filter(|s| s.ok).peekable();
+    let mut answered = record_sources(sources).filter(|s| s.ok || s.as_of.is_some()).peekable();
     answered.peek().is_some() && answered.all(|s| s.as_of.is_some_and(|t| t <= now && now - t <= max_age))
 }
 

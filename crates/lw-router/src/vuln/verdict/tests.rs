@@ -247,10 +247,14 @@ fn a_product_above_the_record_limit_is_incomplete() {
     let many =
         |count: usize, record: fn(&str) -> CveRecord| -> Vec<CveRecord> { (0..count).map(|n| record(&format!("CVE-{n}"))).collect() };
     let above = || many(MAX_RECORDS + 1, not_affected);
+    // The record, its configuration and the node are 3 parts.
+    let of_parts = |parts: usize| vec![nvd(ROUTEROS, &vec!["<7.10"; parts - 3])];
     check(vec![
         case("at the limit", fetch_with(many(MAX_RECORDS, not_affected), |_| ()), CveVerdict::NoKnownAffecting, &[]),
         case("above the limit", fetch_with(above(), |_| ()), CveVerdict::CannotTell, &[Cause::DataIncomplete]),
         case("a bundle above the limit", bundle(0, above()), CveVerdict::CannotTell, &[Cause::DataIncomplete]),
+        case("at the limit of parts", bundle(0, of_parts(MAX_PARTS)), CveVerdict::NoKnownAffecting, &[]),
+        case("above the limit of parts", bundle(0, of_parts(MAX_PARTS + 1)), CveVerdict::CannotTell, &[Cause::DataIncomplete]),
         case(
             "above the limit, 1 affected",
             fetch_with([above(), vec![affected("CVE-1")]].concat(), |_| ()),

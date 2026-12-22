@@ -3,9 +3,9 @@
 
 use super::files::{Access, is_folder, make_dir, pack, read_file, replace_file, unpack};
 use super::kev::KevList;
-use super::nvd::is_cve_id;
+use super::nvd::{is_cve_id, most_values};
 use crate::vuln::products::ProductId;
-use crate::vuln::records::RecordSet;
+use crate::vuln::records::{CveRecord, RecordSet};
 use crate::vuln::types::{Source, SourceStatus};
 use crate::vuln::verdict::{is_complete, record_sources};
 use anyhow::{Context, bail, ensure};
@@ -21,6 +21,10 @@ pub(super) const BUNDLE_FILE: &str = "bundle.json.gz";
 
 /// The most bytes of a file, packed and unpacked (spec §7.3).
 const MAX_CONTENT_BYTES: usize = 16 * 1024 * 1024;
+
+/// A file with more values is refused: 3 bytes of a file can need 24 bytes and more in memory. The
+/// records at the limits of `vuln/limits.rs` fit. The largest real file had 45 268 (OpenWrt, 2026-12-22).
+const MAX_CONTENT_VALUES: usize = 600_000;
 
 /// The format of the files that this version writes. A change of a type in `vuln/records.rs` needs a
 /// new number: an older version then says that the file is newer.
@@ -105,14 +109,18 @@ pub fn write_bundle(path: &Path, set: &RecordSet) -> anyhow::Result<()> {
     Ok(replace_file(path, Access::Everyone, |file| file.write_all(&packed))?)
 }
 
+const TOO_MANY_VALUES: &str = "its content has too many values";
+
 fn to_json<T: Serialize>(data: &T) -> anyhow::Result<Vec<u8>> {
     let json = serde_json::to_vec(&Saved { format: FORMAT, data })?;
     ensure!(json.len() <= MAX_CONTENT_BYTES, "the content is above {MAX_CONTENT_BYTES} bytes");
+    ensure!(most_values(&json) <= MAX_CONTENT_VALUES, TOO_MANY_VALUES);
     Ok(json)
 }
 
 /// An error never holds the text of the parser: that text can quote the file.
 fn from_json<T: DeserializeOwned>(json: &[u8]) -> anyhow::Result<T> {
+    ensure!(most_values(json) <= MAX_CONTENT_VALUES, TOO_MANY_VALUES);
     let head: Head = serde_json::from_slice(json).map_err(|_| not_readable())?;
     match head.format {
         None | Some(0) => bail!("it is not a file of linkwatch"),
@@ -128,7 +136,8 @@ fn not_readable() -> anyhow::Error {
 fn parse_records(packed: &[u8]) -> anyhow::Result<RecordSet> {
     let set: RecordSet = from_json(&unpack(packed, MAX_CONTENT_BYTES)?)?;
     let mut ids = HashSet::new();
-    if set.records.iter().all(|record| is_cve_id(&record.id) && ids.insert(record.id.as_str())) { Ok(set) } else { Err(not_readable()) }
+    let is_good = |record: &CveRecord| is_cve_id(&record.id) && record.has_short_texts();
+    if set.records.iter().all(|record| is_good(record) && ids.insert(record.id.as_str())) { Ok(set) } else { Err(not_readable()) }
 }
 
 /// A complete bundle is one source. Its date is the date of the fetch: two dates are no date, and

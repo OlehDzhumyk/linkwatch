@@ -1,8 +1,9 @@
 use super::*;
 use crate::cve::files::{Access, pack, replace_file};
+use crate::vuln::limits::MAX_RECORDS;
 use crate::vuln::products::ArcherModel;
-use crate::vuln::records::CveRecord;
-use crate::vuln::test_util::{ROUTEROS, fetched, now, nvd, routeros, status, with_id};
+use crate::vuln::records::{CveRecord, NvdConfig};
+use crate::vuln::test_util::{ROUTEROS, entry, fetched, node, now, nvd, nvd_of, routeros, status, with_id};
 use crate::vuln::types::{KevInfo, Source};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -133,10 +134,14 @@ fn a_file_that_is_not_right_is_refused() {
         ("a field that we do not know", with_field(""), "not readable"),
         ("a new field of the set", with_field("/data"), "not readable"),
         ("a new field of a record", with_field("/data/records/0"), "not readable"),
+        ("a new field of a source", with_field("/data/sources/0"), "not readable"),
+        ("a new field of a CISA entry", with_field("/data/kev/CVE-1"), "not readable"),
         ("a wrong type", changed("/data/records/0/status", json!({ "Smith home": 1 })), "not readable"),
         ("a product that is not in the table", changed("/data/product", json!({ "archer": "Smith home" })), "not readable"),
         ("an id that is not a CVE", changed("/data/records/0/id", json!("Smith home")), "not readable"),
         ("one record two times", two_times, "not readable"),
+        ("an overlong text", changed("/data/records/0/status", json!("Smith home".repeat(205))), "not readable"),
+        ("too many values", changed("/data/records/0/cna", json!(vec![0; 600_000])), "too many values"),
         ("another product", changed("/data/product", json!("openwrt")), "another product"),
     ];
     for (name, value, want) in cases {
@@ -177,4 +182,21 @@ fn a_bundle_above_the_size_limit_is_refused() {
     set.records[0].summary = "x".repeat(MAX_CONTENT_BYTES);
     assert!(write_bundle(&path, &set).is_err(), "we write no file that we cannot read");
     assert!(Store::new(dir.path()).save_records(&set).is_err());
+    set.records[0].summary = ",".repeat(600_000);
+    assert!(write_bundle(&path, &set).is_err(), "too many values");
+}
+
+/// What the check accepts can be saved, also at its limits.
+#[test]
+fn records_at_the_limits_fit_into_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    // 4000 records of 12 parts are 48 000 of the 50 000 parts.
+    let config = NvdConfig { nodes: vec![node(vec![entry(ROUTEROS, ">=7.10 <7.12"); 9])], ..NvdConfig::default() };
+    let one = CveRecord { summary: "A defect, and some more words, of it.".to_string(), ..nvd_of(vec![config]) };
+    let records = (0..MAX_RECORDS).map(|n| with_id(&format!("CVE-2026-{}", 10_000 + n), one.clone())).collect();
+    let full = fetched(&routeros("7.20"), records);
+    assert!(is_complete(&full));
+    let store = Store::new(dir.path());
+    store.save_records(&full).unwrap();
+    assert_eq!(store.records().unwrap(), Some(full));
 }

@@ -1,5 +1,5 @@
 use super::{Target, advise_within};
-use crate::vuln::records::CveRecord;
+use crate::vuln::records::{CnaItem, CveRecord, NvdConfig};
 use crate::vuln::test_util::*;
 use crate::vuln::types::{Channel, DeviceRef, FixAdvice};
 use crate::vuln::verdict::assess;
@@ -128,11 +128,28 @@ fn the_testing_channel_gets_no_version() {
 /// The search has an end for each answer, and a search that stops names no version.
 #[test]
 fn the_search_for_a_version_has_a_limit() {
-    // Two records with one entry each: one candidate costs 4 steps. The second candidate passes.
-    let records = [with_id("CVE-1", nvd(ROUTEROS, &["<7.17"])), with_id("CVE-2", nvd(ROUTEROS, &["<7.18"]))];
-    let (records, device) = (records.iter().collect::<Vec<_>>(), routeros("7.16"));
-    let affecting = ["CVE-1", "CVE-2"].into();
-    for (steps, want) in [(7, FixAdvice::NewestOfVendor), (8, update("7.18"))] {
-        assert_eq!(advise_within(steps, &records, &Target::new(&device), &affecting), Some(want), "{steps} steps");
+    // Each candidate reads all parts, and the second candidate passes. A record with one entry has 4
+    // parts: the record, its configuration, the node and the entry.
+    let two = || vec![with_id("CVE-1", nvd(ROUTEROS, &["<7.17"])), with_id("CVE-2", nvd(ROUTEROS, &["<7.18"]))];
+    let with = |more: CveRecord| [two(), vec![with_id("CVE-3", more)]].concat();
+    let item = CnaItem { cpes: vec![String::new(); 5], ..cna_item("Example", "Other", "", &["=1"]) };
+    let cases = [
+        ("two records", two(), 8),
+        ("empty configurations", with(nvd_of(vec![NvdConfig::default(); 3])), 8 + 4),
+        ("empty nodes", with(nvd_of(vec![config(vec![node(vec![]); 3])])), 8 + 5),
+        ("CNA items", with(cna_of(vec![cna_item("Example", "Other", "", &[]); 3])), 8 + 4),
+        ("a version and CPE names", with(cna_of(vec![item])), 8 + 8),
+    ];
+    let (device, affecting) = (routeros("7.16"), ["CVE-1", "CVE-2"].into());
+    for (name, records, parts) in cases {
+        let records: Vec<_> = records.iter().collect();
+        for (steps, want) in [(2 * parts - 1, None), (2 * parts, Some("7.18"))] {
+            let got = advise_within(steps, &records, &Target::new(&device), &affecting);
+            let version = match &got {
+                Some(FixAdvice::Update { version, .. }) => Some(version.as_str()),
+                _ => None,
+            };
+            assert_eq!(version, want, "{name}, {steps} steps");
+        }
     }
 }

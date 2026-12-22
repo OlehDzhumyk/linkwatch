@@ -3,7 +3,7 @@
 use super::nvd::Page;
 use super::request::{KEV_URL, MAX_PAGES, PAGE_SIZE, Query};
 use super::{MAX_KEV_BYTES, https_get, kev};
-use crate::vuln::limits::MAX_RECORDS;
+use crate::vuln::limits::{MAX_PARTS, MAX_RECORDS};
 use crate::vuln::products::ProductId;
 use crate::vuln::records::{CveRecord, RecordSet};
 use crate::vuln::types::{KevInfo, SourceStatus};
@@ -64,24 +64,24 @@ pub(super) async fn fetch_nvd(
     }
 
     let mut merged = cpe.records;
-    let mut differ = 0;
+    let mut differs = false;
     for (id, record) in keyword.records {
         match merged.entry(id) {
             Entry::Vacant(place) => {
                 place.insert(record);
             }
             // NVD changed the record between the two queries. We cannot tell which one is right, so
-            // the second one counts as not received: the check is incomplete and says "Retry".
-            Entry::Occupied(first) if *first.get() != record => differ += 1,
+            // the second query is not whole: the check is incomplete and says "Retry".
+            Entry::Occupied(first) if *first.get() != record => differs = true,
             Entry::Occupied(_) => {}
         }
     }
-    if differ > 0 {
-        keyword.status.received = keyword.status.received.saturating_sub(differ);
+    if differs {
+        keyword.status.ok = false;
         notes.push(format!("{}: a record differs from the one of the other query", Query::Keyword.label()));
     }
-    if merged.len() > MAX_RECORDS {
-        notes.push(format!("NVD: more than {MAX_RECORDS} records for one product"));
+    if merged.len() > MAX_RECORDS || merged.values().map(CveRecord::parts).sum::<usize>() > MAX_PARTS {
+        notes.push(format!("NVD: more than {MAX_RECORDS} records or {MAX_PARTS} parts of them for one product"));
     }
     let set = RecordSet {
         product: product.clone(),
@@ -110,6 +110,7 @@ async fn run_query(
     let headers: Vec<(&str, &str)> = key.map(|key| ("apiKey", key)).into_iter().collect();
     let mut records = BTreeMap::new();
     let mut total: Option<u32> = None;
+    let mut entries = 0;
     let mut problem = None;
     for page in 0..MAX_PAGES {
         let answer = get_page(net, &query.url(product, page), &headers, deadline).await;
@@ -124,17 +125,28 @@ async fn run_query(
             problem = Some("the number of records changed between two pages".to_string());
         }
         total = total.max(Some(answer.total));
+        entries += answer.entries;
         records.extend(answer.records.into_iter().map(|record| (record.id.clone(), record)));
         if answer.total <= (page + 1) * PAGE_SIZE {
             break;
         }
     }
     let received = u32::try_from(records.len()).unwrap_or(u32::MAX);
-    let status =
-        SourceStatus { source: query.source(), ok: problem.is_none(), as_of: total.map(|_| now), received, total: total.unwrap_or(0) };
-    if problem.is_none() && received != status.total {
-        problem = Some("the answer does not have each record that it counts".to_string());
-    }
+    let is_empty = total == Some(0) && entries == 0;
+    let problem = problem.or_else(|| {
+        // Each entry of the list, each record that we read and the total must be the same number.
+        let each_fits = entries == received && Some(received) == total;
+        let text = match (each_fits, is_empty && !product.can_have_no_record()) {
+            (false, _) => "the answer does not have each record that it counts",
+            (true, true) => "the answer is empty, and NVD has records for this product",
+            (true, false) => return None,
+        };
+        Some(text.to_string())
+    });
+    let ok = problem.is_none();
+    // A wrong empty answer brought nothing, so it has no date.
+    let as_of = total.filter(|_| ok || !is_empty).map(|_| now);
+    let status = SourceStatus { source: query.source(), ok, as_of, received, total: total.unwrap_or(0) };
     Answer { records, status, note: problem.map(|problem| format!("{}: {problem}", query.label())) }
 }
 

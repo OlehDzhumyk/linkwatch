@@ -15,11 +15,11 @@ pub(super) fn advise(records: &[&CveRecord], target: &Target, affecting: &HashSe
     advise_within(MAX_ADVICE_STEPS, records, target, affecting)
 }
 
-/// `steps`: how many version entries the search can read. A search that stops there names no version.
+/// `steps`: how many parts of records the search can read. A search that stops there names no version.
 fn advise_within(steps: usize, records: &[&CveRecord], target: &Target, affecting: &HashSet<&str>) -> Option<FixAdvice> {
     let firmware = target.firmware.clone().ok().filter(|_| !affecting.is_empty())?;
     let check_offered = matches!(target.product, ProductId::Archer(_)) || firmware.channel == Some(Channel::LongTerm);
-    let tries = steps / records.iter().map(|record| entries(record)).sum::<usize>().max(1);
+    let tries = steps / records.iter().map(|record| record.parts()).sum::<usize>().max(1);
     for candidate in candidates(records, target, &firmware).into_iter().take(tries) {
         if let Some((unknown, unconfirmed)) = check(records, target, &candidate, affecting) {
             let new_major = candidate.version.major() != firmware.version.major();
@@ -28,13 +28,6 @@ fn advise_within(steps: usize, records: &[&CveRecord], target: &Target, affectin
         }
     }
     Some(FixAdvice::NewestOfVendor)
-}
-
-/// The version entries that one judgement of this record reads.
-fn entries(record: &CveRecord) -> usize {
-    let nvd: usize = record.configurations.iter().flat_map(|config| &config.nodes).map(|node| node.cpe_match.len()).sum();
-    let cna: usize = record.cna.iter().map(|item| item.versions.len()).sum();
-    1 + nvd + cna
 }
 
 /// Each version that a record names as fixed, above the firmware, lowest first. Only a plain release

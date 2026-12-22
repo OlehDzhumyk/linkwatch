@@ -9,9 +9,18 @@ pub const DATA_MAX_AGE_DAYS: i64 = 30;
 /// time in the check and a row in the list, so an answer without a limit could stop a small host.
 pub const MAX_RECORDS: usize = 4000;
 
-/// The most version entries that one search for a version to advise reads. Each candidate is judged
-/// against each entry of each record, so without a limit the cost grows with the square of the
-/// answer: 195 records with 20 different versions each took 35 s of processor time on a laptop. With
-/// it the worst case takes 6 s, and the largest real product (OpenWrt, 3971 entries) takes 0.06 s.
-/// That product can try 377 candidates, and it has 332 different version texts.
-pub const MAX_ADVICE_STEPS: usize = 1_500_000;
+/// The most parts of all records of one product: configurations, nodes, entries, items, versions and
+/// CPE names. Without it, records of many empty parts can fill the memory: a part of 3 bytes in an
+/// answer needs up to 150 bytes. The largest real product had 6248 (OpenWrt, 2026-12-22).
+pub const MAX_PARTS: usize = 50_000;
+
+/// A longer text in a field that a rule reads makes the record unreadable. Without it one text can
+/// cost as much time as an answer. The longest real one had 514 bytes (a CNA `product`, 2026-12-22).
+pub const MAX_TEXT_BYTES: usize = 2048;
+
+/// The most parts that one search for a version to advise reads. Each candidate is judged against
+/// each part of each record, so without a limit the cost grows with the square of the answer: 195
+/// records with 20 different versions each took 35 s of processor time on a laptop. The real products
+/// are far below it (2026-12-22): OpenWrt has 6248 parts and 9 candidates, so it can try 160, and
+/// RouterOS has 886 parts and 39 candidates.
+pub const MAX_ADVICE_STEPS: usize = 1_000_000;

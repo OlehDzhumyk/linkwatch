@@ -88,6 +88,7 @@ pub enum CvssSource {
 
 /// CISA lists the CVE as used in attacks. This raises the priority; it never makes a CVE apply.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct KevInfo {
     pub added: Option<String>,
     pub due: Option<String>,
@@ -150,10 +151,13 @@ pub enum Source {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SourceStatus {
     pub source: Source,
+    /// `false`: the answer is not whole, or a part of it does not fit the rest.
     pub ok: bool,
-    /// The time of the fetch, never the time of a file copy.
+    /// The time of the fetch, never the time of a file copy. `None`: nothing arrived, or the clock of
+    /// this host is wrong.
     pub as_of: Option<DateTime<Utc>>,
     /// Records that arrived **and** parsed. A record that did not parse is not in this number.
     pub received: u32,
