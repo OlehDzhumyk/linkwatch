@@ -178,6 +178,19 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 - The header menu also selects the theme (`Auto`, `Light`, `Dark`).
 - Interactive `ⓘ` tooltips explain thresholds and causes on hover (desktop), tap (mobile), and `Esc` (close).
 
+### Access page
+
+**Access** in the ⋯ menu (`#access`; English and Ukrainian) lets a new device in, refuses it and ends its access. A device with view-only access does not see the page; the service refuses its requests too.
+
+1. The new device opens linkwatch and shows a code. The page lists each waiting device: browser and system, address, network, time. It gets no code from the service.
+2. Type the first 4 characters of the code. The page names the one device with this code; only then "Let in" works.
+3. "Devices with access" lists each device with its kind and last use, and "Revoke".
+
+| | Browser on the measuring computer (`sudo linkwatch web open`) | Other device with full access |
+|---|---|---|
+| Let in | view only or full access | view only |
+| Revoke | each other device, "Revoke all", "End old sign-ins" | view-only devices and itself |
+
 ### HTTP & SSE API Summary
 
 With a web token (`[web] token` in the config, else the token file `/etc/linkwatch/web-credentials.toml` that the first install makes; `sudo linkwatch web token` shows it, `--new` replaces it, `--qr` shows a QR code of the sign-in address), a request needs `Authorization: Bearer <token>`, the cookie, or `?token=<token>`. Without them, a page answers `401` with a sign-in page (EN/UK, how to read the token with sudo, a field for it, no data); the API and the app assets answer `401` plain text. `POST /signin` (form, same origin only) and a right `?token=` on a page answer `303` to the same address without the token, with a cookie (`Max-Age` 90 days, `HttpOnly`, `SameSite=Lax`). On an API path `?token=` answers the data. `GET /signin?next=<path>` opens that path of this server after the sign-in (another host gives `/`). A token change ends an open live stream within 2 s. With a bad token file the sign-in page names `sudo linkwatch check`. With `[web] view = "open"`, `GET` requests need no token; every other request still does. Requests served without a token must also pass the `Host` check (IP address, `localhost`, a name without a dot, or `.local`, `.lan`, `.home.arpa`, `.internal`).
