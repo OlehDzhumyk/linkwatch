@@ -270,6 +270,12 @@ async fn who_approves_view_access() {
             let (code, wait) = waiting(&st).await;
             let got = a.ask(&st, "POST", path, &body.replace("{code}", &code)).await;
             assert_eq!(got.code, want, "{case}: {path}: {}", got.body);
+            let not_home = a.owner() && a.who != Who::OldCookie && away;
+            assert_eq!(got.body.contains("sudo linkwatch web open"), not_home, "{case}: {path}: {}", got.body);
+            if path == "/api/pair/approve" && a.owner() && want == 403 {
+                let why = if not_home { "not_home" } else { "old_sign_in" };
+                assert_eq!(json(&got.body)["code"], why, "{case}: {}", got.body);
+            }
             let claimed = ask(&st, FAR, ("GET", "/signin/pair/done"), &[&wait], "").await;
             assert_eq!(claimed.cookie.is_some(), want == 200, "{case}: {path}");
             assert_eq!(keys_in(dir.path()).entries.len(), 3 + usize::from(want == 200), "{case}: {path}");

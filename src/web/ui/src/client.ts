@@ -161,17 +161,20 @@ export interface CveLookupBody {
   firmware?: string;
 }
 
-/** A request that failed: `status` 0 is no answer, or one that lost its body (it can have worked); `error` is the English text of the server. */
+/** A request that failed: `status` 0 is no answer, or one that lost its body (it can have worked); `error` is the English text of the server; `code` names its cause, when the server gives one. */
 export interface Failed {
   ok: false;
   status: number;
   error: string;
+  code?: string;
 }
 export type PostResult<T> = { ok: true; data: T } | Failed;
 
 function failed({ ok, status, body }: Reply): Failed {
   if (status === 0 || ok) return { ok: false, status: 0, error: "no answer from the monitor (network error or timeout)" };
-  return { ok: false, status, error: isObject(body) && typeof body["error"] === "string" ? body["error"] : "HTTP " + status };
+  const text = (key: string): string | undefined => (isObject(body) && typeof body[key] === "string" ? body[key] : undefined);
+  const code = text("code");
+  return { ok: false, status, error: text("error") ?? "HTTP " + status, ...(code !== undefined && { code }) };
 }
 
 async function postJSON<T extends object>(

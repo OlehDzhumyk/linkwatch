@@ -12,9 +12,10 @@ use crate::pairing::{Approve, Entry, Pairing, Typed};
 use crate::pairing_routes::{Choice, Refused};
 use crate::token::Access;
 use crate::{AppState, Peer, Role};
-use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
@@ -202,6 +203,29 @@ struct Approved {
     name: String,
 }
 
+/// Why an owner that may let a device in for viewing cannot do it now. The access page words each one.
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+enum ApproveProblem {
+    /// Home mode is on and this device is not at home.
+    NotHome,
+    /// A sign-in from before the update: the next page load gives this browser a key.
+    OldSignIn,
+}
+
+/// The 403 of `POST /api/pair/approve` with its cause.
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct ApproveRefused {
+    error: String,
+    code: ApproveProblem,
+}
+
+fn refused(code: ApproveProblem, why: &str) -> Response {
+    (StatusCode::FORBIDDEN, Json(ApproveRefused { error: why.into(), code })).into_response()
+}
+
 /// `POST /api/pair/approve` `{"code": "...", "kind": "full" | "view", "name"?: "...", "id"?: "..."}`.
 /// An approval that cannot add its key gets 409; one with an old cookie, or for full access without
 /// a host request, or from a device that is not at home while home mode is on, 403.
@@ -232,13 +256,14 @@ pub(super) async fn pair_approve(
         }
         Err(Refused::NotHome) => {
             let why = "linkwatch does not see this device in your home network now, so only the measuring computer lets a device in: \
-                       sudo linkwatch web approve <code> --view";
-            Err(ApiError(StatusCode::FORBIDDEN, why.into()))
+                       sudo linkwatch web approve <code> --view. If this browser is on that computer, open linkwatch with: \
+                       sudo linkwatch web open";
+            Ok(refused(ApproveProblem::NotHome, why))
         }
-        Err(Refused::OldCookie) => Err(ApiError(
-            StatusCode::FORBIDDEN,
-            "load the page again, then approve the browser; if you see this again, sign in again with the token".into(),
-        )),
+        Err(Refused::OldCookie) => {
+            let why = "load the page again, then approve the browser; if you see this again, sign in again with the token";
+            Ok(refused(ApproveProblem::OldSignIn, why))
+        }
         Err(Refused::Table(Approve::Already)) => Err(ApiError(StatusCode::CONFLICT, "this code is already approved".into())),
         Err(Refused::Guest(e)) => Err(ApiError(StatusCode::CONFLICT, e.text())),
         Err(Refused::Table(_)) => Err(no_such_code()),

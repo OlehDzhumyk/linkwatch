@@ -18,6 +18,7 @@
 // | 9 | match 404 or 400 | "No waiting device shows this code." |
 // | 10 | approve 409 | the text names both causes (it has access already, the list is full) |
 // | 11 | approve 403 | full: only the measuring computer; view: load the page again |
+// | 11b | approve 403 with a cause | `not_home`: the home network and the two commands, no new sign-in; `old_sign_in`: load the page again |
 // | 12 | 429 (plain text body) | "wait a minute" |
 // | 13 | 401 | the sign-in page, once (`client.signInOn`) |
 // | 14 | No network, or a 200 without its body | the text says so; the last list stays; the next poll clears it |
@@ -261,6 +262,11 @@ const REFUSALS = [
   ["14", "/api/pair/match", 0, "No answer from linkwatch"],
   ["10", "/api/pair/approve", 409, "has access already, or the list of devices is full"],
   ["11", "/api/pair/approve", 403, "This browser cannot let a device in now. Load this page again"],
+  ["11b", "/api/pair/approve", [403, { error: "x", code: "not_home" }], "does not see this device in your home network now"],
+  ["11b", "/api/pair/approve", [403, { error: "x", code: "not_home" }], "sudo linkwatch web approve <code> --view"],
+  ["11b", "/api/pair/approve", [403, { error: "x", code: "not_home" }], "sudo linkwatch web open"],
+  ["11b", "/api/pair/approve", [403, { error: "x", code: "old_sign_in" }], "Load this page again"],
+  ["11b", "/api/pair/approve", [403, { error: "x", code: "toString" }], "Load this page again"],
   ["12", "/api/pair/approve", [429, undefined], "Wait a minute"],
   ["14", "/api/pair/approve", 0, "the action can have worked"],
   ["13", "/api/pair/approve", 401, "not signed in"],
@@ -275,6 +281,7 @@ async function refusals(p, ok) {
     if (path.endsWith("approve")) await p.click(p.el("acc-let-in"));
     ok(p.text("acc-error").includes(words) && !p.text("acc-result"), `${row}: ${path} ${JSON.stringify(answer)} says "${words}", got "${p.text("acc-error")}"`);
     ok(!/nobody/i.test(p.text("acc-error")), `${row}: ${path} ${JSON.stringify(answer)} does not say who has access`);
+    if (answer[1]?.code === "not_home") ok(!/sign in again/i.test(p.text("acc-error")), "11b: a new sign-in does not help");
   }
   const s = new Service([HOST_KEY], [PHONE, LAPTOP], { k7mq: PHONE });
   await p.open(s);
@@ -506,6 +513,13 @@ async function languages(p, ok) {
     }
     await p.type("zzzz");
     ok(p.text("acc-error").startsWith("Жоден пристрій"), "a message in Ukrainian");
+    const s = new Service([PHONE_KEY], [PHONE], { k7mq: PHONE });
+    s.answers["/api/pair/approve"] = [403, { error: "x", code: "not_home" }];
+    await p.open(s);
+    await p.type("k7mq");
+    await p.click(p.el("acc-let-in"));
+    ok(p.text("acc-error").includes("у вашій домашній мережі") && p.text("acc-error").includes("sudo linkwatch web open"), "11b: not at home in Ukrainian");
+    await p.type("zzzz");
     setLang("en");
     p.access.renderAccess();
     ok(p.text("acc-error").startsWith("No waiting device"), "an open message follows the language");

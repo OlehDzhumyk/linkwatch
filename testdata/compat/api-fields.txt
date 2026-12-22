@@ -1646,3 +1646,9 @@ HomeBlocker = "other_router"
 HomeBlocker = "permanent_router"
 HomeBlocker = "router_unknown"
 HomeBlocker = "security_unknown"
+ApproveProblem
+ApproveProblem = "not_home"
+ApproveProblem = "old_sign_in"
+ApproveRefused
+ApproveRefused.code
+ApproveRefused.error

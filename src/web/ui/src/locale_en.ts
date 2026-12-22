@@ -1456,6 +1456,7 @@ export const EN = {
   "acc.err_other": "This did not work: {err}",
   "acc.err_not_owner": "This browser may not see or change the access. Load the page again.",
   "acc.err_load_again": "This browser cannot let a device in now. Load this page again. If you see this again, sign in again.",
+  "acc.err_not_home": "linkwatch does not see this device in your home network now. Then only the measuring computer lets a device in. Run there: sudo linkwatch web approve <code> --view. If this browser is on that computer, open linkwatch with: sudo linkwatch web open",
   "acc.err_approve_409": "The device has access already, or the list of devices is full. Look at the list below. If it is full, revoke a device that you do not use.",
   "acc.err_reject_404": "This device does not wait any more. If it has access, revoke it in the list below.",
   "acc.err_revoke_403": "This browser may not revoke this access. Do it on the measuring computer.",

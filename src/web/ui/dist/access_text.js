@@ -26,9 +26,12 @@ export function lastUse(day) {
     const d = new Date(day + "T00:00:00");
     return t("acc.last_used", { day: isNaN(d.getTime()) ? day : d.toLocaleDateString(getLang(), { month: "short", day: "numeric" }) });
 }
-/** Why a request failed. `own`: the texts of this action for its answers. */
+/** The texts of the causes that the service names. */
+const PROBLEMS = { not_home: "acc.err_not_home", old_sign_in: "acc.err_load_again" };
+const isProblem = (code) => code !== undefined && Object.hasOwn(PROBLEMS, code);
+/** Why a request failed. A cause that the service names comes first. `own`: the texts of this action for its answers. */
 export function why(f, own = {}) {
-    const key = own[f.status];
+    const key = isProblem(f.code) ? PROBLEMS[f.code] : own[f.status];
     if (key)
         return () => t(key);
     switch (f.status) {

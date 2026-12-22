@@ -86,7 +86,9 @@ export const fetchAdvice = () => getJSON("/api/advice", "items");
 function failed({ ok, status, body }) {
     if (status === 0 || ok)
         return { ok: false, status: 0, error: "no answer from the monitor (network error or timeout)" };
-    return { ok: false, status, error: isObject(body) && typeof body["error"] === "string" ? body["error"] : "HTTP " + status };
+    const text = (key) => (isObject(body) && typeof body[key] === "string" ? body[key] : undefined);
+    const code = text("code");
+    return { ok: false, status, error: text("error") ?? "HTTP " + status, ...(code !== undefined && { code }) };
 }
 async function postJSON(url, body, timeoutMs, key) {
     const r = await request(url, timeoutMs, {

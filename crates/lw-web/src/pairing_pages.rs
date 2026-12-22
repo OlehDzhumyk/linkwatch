@@ -97,7 +97,8 @@ const EN: PairTexts = PairTexts {
     view_only: "View only",
     full: "Full access",
     only_host: "Only the measuring computer gives full access.",
-    not_home: "linkwatch does not see this device in your home network now. Then only the measuring computer lets a device in.",
+    not_home: "linkwatch does not see this device in your home network now. Then only the measuring computer lets a device in. \
+               If this browser is on that computer, open linkwatch with <code>sudo linkwatch web open</code>.",
     run_there: "Run there:",
     name: "Name of this device",
     guest_failed: "The owner allowed this browser, but its access could not be saved. Ask the owner to try again.",
@@ -138,7 +139,8 @@ const UK: PairTexts = PairTexts {
     view_only: "Тільки перегляд",
     full: "Повний доступ",
     only_host: "Повний доступ дають лише на вимірювальному комп'ютері.",
-    not_home: "linkwatch зараз не бачить цей пристрій у вашій домашній мережі. Тоді пристрої впускають лише на вимірювальному комп'ютері.",
+    not_home: "linkwatch зараз не бачить цей пристрій у вашій домашній мережі. Тоді пристрої впускають лише на вимірювальному комп'ютері. \
+               Якщо цей браузер працює саме на ньому, відкрийте linkwatch командою <code>sudo linkwatch web open</code>.",
     run_there: "Виконайте там:",
     name: "Назва цього пристрою",
     guest_failed: "Власник дозволив цей браузер, але його доступ не вдалося зберегти. Попросіть власника спробувати ще раз.",
