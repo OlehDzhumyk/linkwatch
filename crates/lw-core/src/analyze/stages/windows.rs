@@ -31,7 +31,7 @@ pub(super) const CARRIER_LOSS_WINDOW_S: i64 = 5;
 /// A router reboot this close to an episode explains it (router uptime is polled slowly).
 pub(super) const ROUTER_REBOOT_WINDOW_S: i64 = 60;
 /// A router WAN-down sample this close to an episode explains it.
-pub(super) const ROUTER_WAN_DOWN_WINDOW_S: i64 = 30;
+pub(in crate::analyze) const ROUTER_WAN_DOWN_WINDOW_S: i64 = 30;
 /// Signal and busy-channel medians use samples this far around an episode.
 pub(super) const SIGNAL_WINDOW_S: i64 = 60;
 /// A speed test that started this long before the context window can still load the link.
@@ -79,7 +79,12 @@ pub(super) fn in_window_times(v: &[DateTime<Utc>], lo: DateTime<Utc>, hi: DateTi
 }
 
 /// A time span: start and end.
-pub(super) type Span = (DateTime<Utc>, DateTime<Utc>);
+pub(in crate::analyze) type Span = (DateTime<Utc>, DateTime<Utc>);
+
+/// One of the sorted `spans`, which do not overlap, has a moment in `lo..=hi` (both ends inclusive).
+pub(in crate::analyze) fn touches_span(spans: &[Span], lo: DateTime<Utc>, hi: DateTime<Utc>) -> bool {
+    lo <= hi && spans.get(spans.partition_point(|s| s.1 < lo)).is_some_and(|s| s.0 <= hi)
+}
 
 /// The `spans` that overlap the time `(start, end)` of an episode, in order. `bounds` gives
 /// (start, end) of a span. The spans of one path are sorted and do not overlap (stage `ingest`

@@ -7,6 +7,10 @@
 //! often as needed. How many bits it drops depends only on the values and not on their order or on
 //! the reads between them, so a live report and a full analysis give the same result.
 //!
+//! The rates of the router polls (Mbit/s, packets per second) use the same lists (task 0615,
+//! `router_acc`). The error is a part of the value, so it holds for them too; the bound of the size
+//! holds for any list whose values are within 31 doublings.
+//!
 //! [`quantile`] reads one or more lists as one, for example all hours of the evening. It adds
 //! counts, so it takes no median of medians.
 
@@ -59,11 +63,12 @@ fn drop_bits(k: u32, bits: u32) -> u32 {
 }
 
 /// The value that stands for `k`: the middle of its step, or the value itself when no bit is lost.
-/// Infinities and NaN have no middle.
+/// Infinities and NaN have no middle. Zero stays zero: an idle router reports a rate of 0.
 fn value(k: u32, dropped_bits: u32) -> f32 {
     let bits = if k & SIGN == 0 { !k } else { k & !SIGN };
-    if dropped_bits == 0 || !f32::from_bits(bits).is_finite() {
-        return f32::from_bits(bits);
+    let v = f32::from_bits(bits);
+    if dropped_bits == 0 || !v.is_finite() || v == 0.0 {
+        return v;
     }
     f32::from_bits(bits | 1 << (dropped_bits - 1))
 }
@@ -129,7 +134,7 @@ impl RttCounts {
 }
 
 /// The value at the part `p` (0 to 1) of all RTTs of `lists` together, by the rule of
-/// [`super::engine::pct`]: a value of the list, no mean of two. `None` without an RTT.
+/// [`rank`]: a value of the list, no mean of two. `None` without an RTT.
 pub(super) fn quantile<'a>(lists: impl IntoIterator<Item = &'a mut RttCounts>, p: f64) -> Option<f64> {
     let (mut all, mut n) = (Vec::new(), 0);
     for l in lists {

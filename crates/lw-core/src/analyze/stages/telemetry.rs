@@ -1,16 +1,15 @@
 //! Stage `telemetry`: what the router and the LAN scan reported.
 //!
-//! [`router_events`] turns router samples into the points in time that explain an episode (used
-//! by the `facts` stage). [`router_report`] and [`lan_report`] summarize the same samples for the
-//! `Report`. All inputs are sorted by time.
+//! [`router_events`] gives the times that explain an episode (used by the `facts` stage), and
+//! [`router_report`] the router part of the `Report`, both from what ingest kept of the router
+//! polls (`router_acc::RouterAcc`). [`lan_report`] summarizes the LAN samples, sorted by time.
 
-use super::super::engine::{is_evening, pct};
+use super::super::engine::is_evening;
+use super::super::router_acc::RouterAcc;
+use super::super::rtt_counts::quantile;
 use super::super::*;
+use super::windows::Span;
 
-/// A router uptime that goes back by more than this is a reboot (uptime is polled slowly, so a
-/// small step back is a counter wobble).
-/// Engineering estimate: the router poll interval is about 10 s.
-const UPTIME_RESET_SLACK_S: u64 = 30;
 /// A LAN peak or off-peak median needs at least this many samples.
 /// Engineering estimate: fewer samples are one scan, not a pattern.
 const LAN_MIN_SAMPLES_PER_PERIOD: usize = 3;
@@ -20,73 +19,34 @@ const LAN_MIN_SAMPLES_PER_PERIOD: usize = 3;
 pub(in crate::analyze) struct RouterEvents {
     /// Estimated boot times of router reboots (uptime went back).
     pub reboots: Vec<DateTime<Utc>>,
-    /// Samples at which the router said its WAN was not up.
-    pub wan_down: Vec<DateTime<Utc>>,
+    /// Spans in which the router said at its polls that its WAN was not up.
+    pub wan_down: Vec<Span>,
 }
 
-/// Reboots (uptime went back) and WAN-down samples of the router, as sorted timestamps.
-pub(in crate::analyze) fn router_events(samples: &[(DateTime<Utc>, RouterSample)]) -> RouterEvents {
-    let mut ev = RouterEvents::default();
-    let mut prev: Option<u64> = None;
-    for (t, r) in samples {
-        if let Some(u) = r.uptime_s {
-            if prev.is_some_and(|p| u + UPTIME_RESET_SLACK_S < p) {
-                ev.reboots.push(*t - Duration::seconds(u as i64));
-            }
-            prev = Some(u);
-        }
-        if r.wan_down() {
-            ev.wan_down.push(*t);
-        }
-    }
-    ev.reboots.sort();
-    ev
+/// Reboots (uptime went back) and WAN-down spans of the router, sorted.
+pub(in crate::analyze) fn router_events(router: &RouterAcc) -> RouterEvents {
+    RouterEvents { reboots: router.reboots(), wan_down: router.wan_down.clone() }
 }
 
-pub(in crate::analyze) fn router_report(samples: &[(DateTime<Utc>, RouterSample)]) -> Option<RouterReport> {
-    if samples.is_empty() {
+/// The router part of the report; `None` without a poll. `&mut` only settles the counts.
+pub(in crate::analyze) fn router_report(router: &mut RouterAcc) -> Option<RouterReport> {
+    if router.samples == 0 {
         return None;
     }
-    let mut rr = RouterReport {
-        samples: samples.len() as u64,
-        model: samples.iter().rev().find_map(|(_, r)| r.model.clone()),
-        link_down_mbps: samples.iter().rev().find_map(|(_, r)| r.link_down_mbps),
-        bytes_saturated: samples.iter().any(|(_, r)| r.bytes_saturated),
-        ..Default::default()
-    };
-    let mut prev_up: Option<u64> = None;
-    let mut wan_rx_mbps = Vec::new();
-    let mut wan_rx_pps = Vec::new();
-    let mut wan_tx_pps = Vec::new();
-    for (_, rs) in samples {
-        if rs.wan_down() {
-            rr.wan_down_samples += 1;
-        }
-        if let Some(u) = rs.uptime_s {
-            if let Some(p) = prev_up
-                && u + UPTIME_RESET_SLACK_S < p
-            {
-                rr.uptime_resets += 1;
-            }
-            prev_up = Some(u);
-        }
-        if let Some(v) = rs.wan_rx_mbps {
-            wan_rx_mbps.push(v as f32);
-        }
-        if let Some(v) = rs.wan_rx_pps {
-            wan_rx_pps.push(v as f32);
-        }
-        if let Some(v) = rs.wan_tx_pps {
-            wan_tx_pps.push(v as f32);
-        }
-    }
-    rr.wan_rx_mbps_med = pct(&mut wan_rx_mbps, 0.5);
-    rr.wan_rx_mbps_p95 = pct(&mut wan_rx_mbps, 0.95);
-    rr.wan_rx_pps_med = pct(&mut wan_rx_pps, 0.5);
-    rr.wan_rx_pps_p95 = pct(&mut wan_rx_pps, 0.95);
-    rr.wan_tx_pps_med = pct(&mut wan_tx_pps, 0.5);
-    rr.wan_tx_pps_p95 = pct(&mut wan_tx_pps, 0.95);
-    Some(rr)
+    Some(RouterReport {
+        samples: router.samples,
+        model: router.model.get(),
+        link_down_mbps: router.link_down_mbps.get(),
+        uptime_resets: router.reboots().len() as u32,
+        wan_down_samples: router.wan_down_samples,
+        wan_rx_mbps_med: quantile([&mut router.wan_rx_mbps], 0.5),
+        wan_rx_mbps_p95: quantile([&mut router.wan_rx_mbps], 0.95),
+        wan_rx_pps_med: quantile([&mut router.wan_rx_pps], 0.5),
+        wan_rx_pps_p95: quantile([&mut router.wan_rx_pps], 0.95),
+        wan_tx_pps_med: quantile([&mut router.wan_tx_pps], 0.5),
+        wan_tx_pps_p95: quantile([&mut router.wan_tx_pps], 0.95),
+        bytes_saturated: router.bytes_saturated,
+    })
 }
 
 pub(in crate::analyze) fn lan_report(samples: &[(DateTime<Utc>, LanSample)], tz: FixedOffset) -> Option<LanReport> {
@@ -135,45 +95,51 @@ mod tests {
         (at(s), RouterSample { uptime_s: uptime, wan_status: wan.map(Into::into), ..Default::default() })
     }
 
+    fn acc(polls: &[(DateTime<Utc>, RouterSample)]) -> RouterAcc {
+        let mut a = RouterAcc::default();
+        polls.iter().for_each(|(t, r)| a.push(*t, r));
+        a
+    }
+
     #[test]
     fn uptime_going_back_is_a_reboot_at_its_estimated_boot_time() {
         let samples = [rs(0, Some(5000), None), rs(60, Some(5060), None), rs(120, Some(20), None), rs(180, Some(80), None)];
-        let ev = router_events(&samples);
+        let ev = router_events(&acc(&samples));
         assert_eq!(ev.reboots, vec![at(100)], "boot = sample time minus uptime");
         assert!(ev.wan_down.is_empty());
-        assert_eq!(router_report(&samples).expect("report").uptime_resets, 1);
+        assert_eq!(router_report(&mut acc(&samples)).expect("report").uptime_resets, 1);
     }
 
     #[test]
     fn a_small_step_back_of_the_uptime_is_not_a_reboot() {
         let samples = [rs(0, Some(1000), None), rs(10, Some(980), None)];
-        assert!(router_events(&samples).reboots.is_empty());
-        assert_eq!(router_report(&samples).expect("report").uptime_resets, 0);
+        assert!(router_events(&acc(&samples)).reboots.is_empty());
+        assert_eq!(router_report(&mut acc(&samples)).expect("report").uptime_resets, 0);
     }
 
     #[test]
-    fn wan_down_samples_are_listed_and_counted() {
+    fn wan_down_samples_make_a_span_and_are_counted() {
         let samples = [
             rs(0, None, Some("Connected")),
             rs(10, None, Some("Disconnected")),
             rs(20, None, Some("Connected")),
             rs(30, None, Some("Unconfigured")),
         ];
-        assert_eq!(router_events(&samples).wan_down, vec![at(10), at(30)]);
-        assert_eq!(router_report(&samples).expect("report").wan_down_samples, 2);
+        assert_eq!(router_events(&acc(&samples)).wan_down, vec![(at(10), at(30))], "polls 20 s apart are one span");
+        assert_eq!(router_report(&mut acc(&samples)).expect("report").wan_down_samples, 2);
     }
 
     #[test]
     fn router_report_takes_the_latest_model_and_medians() {
         let a = RouterSample { model: Some("A".into()), wan_rx_mbps: Some(10.0), link_down_mbps: Some(100.0), ..Default::default() };
         let b = RouterSample { wan_rx_mbps: Some(30.0), bytes_saturated: true, ..Default::default() };
-        let rep = router_report(&[(at(0), a), (at(10), b)]).expect("report");
+        let rep = router_report(&mut acc(&[(at(0), a), (at(10), b)])).expect("report");
         assert_eq!(rep.samples, 2);
         assert_eq!(rep.model.as_deref(), Some("A"));
         assert_eq!(rep.link_down_mbps, Some(100.0));
         assert!(rep.bytes_saturated);
         assert_eq!(rep.wan_rx_mbps_med, Some(30.0), "median of two values picks the upper index (percentile rule)");
-        assert!(router_report(&[]).is_none());
+        assert!(router_report(&mut acc(&[])).is_none());
     }
 
     #[test]

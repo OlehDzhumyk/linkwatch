@@ -59,13 +59,15 @@ fn a_long_list_stays_within_the_stated_error() {
         ("every RTT that a list is made for", spread(5, 200_000, 0.001, 65_000.0)),
         ("two far groups, the median between them", [spread(6, 50_000, 1.0, 2.0), spread(7, 50_000, 500.0, 900.0)].concat()),
         ("a usual line and one 60 s outlier", [spread(8, 100_000, 8.0, 40.0), vec![60_000.0]].concat()),
+        // An idle router reports a rate of 0; the smallest value above 0 is not 0.
+        ("more than half zeros", [vec![0.0; 5500], spread(16, 4500, 0.1, 100.0)].concat()),
         ("negative values", spread(9, 50_000, 1.0, 100.0).into_iter().map(|v| -v).collect()),
     ];
     for (name, v) in rows {
         let mut l = RttCounts::of(v.iter().copied());
         for p in PARTS {
             let (got, want) = (quantile([&mut l], p).unwrap(), exact(&v, p).unwrap());
-            let error = (got - want).abs() / want.abs();
+            let error = if got == want { 0.0 } else { (got - want).abs() / want.abs() };
             assert!(error <= MAX_RELATIVE_ERROR, "{name}, part {p}: {got}, exact {want}, error {error}");
         }
         assert!(l.dropped_bits > 0, "{name}: the row must test joined values");

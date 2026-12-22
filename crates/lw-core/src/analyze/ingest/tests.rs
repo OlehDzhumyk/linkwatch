@@ -303,3 +303,35 @@ fn the_rtt_lists_of_sixty_days_are_not_larger_than_those_of_a_week() {
     assert_eq!(week, (6 * 4096, 6 * 1024), "7 days: 6 lists of 32 KiB and their buffers of 4 KiB");
     assert_eq!(sixty, week, "60 days");
 }
+
+/// Task 0615: with other rates and another uptime in each poll, the router state of a 60-day
+/// session needs the memory of a 7-day one with the same changes: one reboot on the second day,
+/// and from the third day on the WAN is down at each poll.
+#[test]
+fn the_router_state_of_sixty_days_is_not_larger_than_that_of_a_week() {
+    const POLL_S: i64 = 15;
+    const REBOOT_S: i64 = 86_400 + 7;
+    fn entries(days: i64) -> [usize; 4] {
+        let mut d = Ingested::default();
+        for (n, s) in (0..days * 86_400).step_by(POLL_S as usize).enumerate() {
+            // 1 to 101; the step is prime to the number of steps, so no rate comes twice.
+            let rate = 1.0 + (n * 7_368_787 % 10_000_019) as f64 / 100_000.0;
+            let r = RouterSample {
+                source: Some("upnp_igd".into()),
+                model: Some("Example GW".into()),
+                wan_status: Some(if s < 2 * 86_400 { "Connected" } else { "Disconnected" }.into()),
+                uptime_s: Some(if s < REBOOT_S { 500_000 + s } else { s - REBOOT_S } as u64),
+                wan_rx_mbps: Some(rate),
+                wan_rx_pps: Some(rate * 90.0),
+                wan_tx_pps: Some(rate * 40.0),
+                ..Default::default()
+            };
+            d.push(&Opts::default(), &env("r1", s, Record::Router(r)));
+        }
+        d.router.entries()
+    }
+    let (week, sixty) = (entries(7), entries(60));
+    // The uptimes of 48 h, one reboot, one span, and three lists of rates with their buffers.
+    assert_eq!(week, [48 * 240 + 1, 1, 1, 3 * (4096 + 1024)], "7 days");
+    assert_eq!(sixty, week, "entries after 60 days and after 7 days");
+}
