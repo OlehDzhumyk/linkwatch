@@ -50,9 +50,9 @@ fn run(
             return false;
         }
     };
-    let has_note = note.is_some();
+    let (has_note, ago_s) = (note.is_some(), o.ago_s);
     let said = match write_request(data_dir, &web_request(note, o.ago_s, now)) {
-        Ok(request) => waited_text(&wait(&request), has_note),
+        Ok(request) => waited_text(&wait(&request), has_note, ago_s),
         Err(e) => Err(failure_text(&e)),
     };
     match said {
@@ -67,11 +67,16 @@ fn run(
     }
 }
 
-/// What the person reads: `Ok` when a mark holds the moment. The words "sent" and "recorded" are
-/// only for a mark that the service made.
-fn waited_text(w: &Waited, has_note: bool) -> Result<String, String> {
+/// What the person reads: `Ok` when a mark holds the moment. A merged request has no mark of its
+/// own: the other mark holds "now", but not a moment `ago_s` earlier. The words "sent" and
+/// "recorded" are only for a mark that the service made.
+fn waited_text(w: &Waited, has_note: bool, ago_s: u32) -> Result<String, String> {
     match w {
         Waited::Result(Outcome::Recorded { id }) => Ok(format!("mark recorded: {id}")),
+        Waited::Result(Outcome::Merged { id }) if ago_s != 0 => Err(format!(
+            "no mark was made for that time: too soon after mark {id}. Run the command again in {} s",
+            mark_limits::MARK_MIN_GAP_S
+        )),
         Waited::Result(Outcome::Merged { id }) => {
             let note = if has_note { " The note of this request is not kept." } else { "" };
             Ok(format!("merged with mark {id}: too soon after it, one mark per {} s.{note}", mark_limits::MARK_MIN_GAP_S))
@@ -154,6 +159,12 @@ mod tests {
         assert!(ok, "{err}");
         assert!(out.contains(&format!("merged with mark {id}")) && out.contains("note of this request is not kept"), "{out}");
         assert!(!claims_a_mark(&out), "{out}");
+
+        // Half an hour ago is another moment: the first mark does not hold it.
+        let (ok, out, err) = go_with(data.path(), None, 1800, 9, &serve);
+        assert!(!ok && out.is_empty(), "{out}");
+        assert!(err.contains(&format!("no mark was made for that time: too soon after mark {id}")), "{err}");
+        assert!(!claims_a_mark(&err), "{err}");
 
         desk.close();
         let (ok, out, err) = go_with(data.path(), None, 0, 30, &serve);
