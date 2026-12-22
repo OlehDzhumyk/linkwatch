@@ -8,6 +8,7 @@ use chrono::TimeZone;
 use std::sync::Mutex;
 use tokio::sync::broadcast;
 
+mod disk_window;
 mod fs_d07_clock_step;
 mod late_writer;
 
@@ -359,7 +360,8 @@ async fn fs_d03_disk_pressure_drops_samples_keeps_events() {
         })
         .collect();
     assert_eq!(modes, vec!["events_only"]);
-    assert_eq!(read::iter(&dir, Stream::Events).count(), 2);
+    // And the note, and since task 0598 the count of the skipped sample at close.
+    assert_eq!(read::iter(&dir, Stream::Events).count(), 3);
 }
 
 #[tokio::test]
@@ -514,7 +516,7 @@ async fn disk_pressure_stops_below_critical_and_recovers() {
             _ => None,
         })
         .collect();
-    assert_eq!(modes, vec!["normal"]);
+    assert_eq!(modes, vec!["stopped", "normal"]);
 }
 
 #[tokio::test]

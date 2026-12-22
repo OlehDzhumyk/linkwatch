@@ -13,18 +13,21 @@ use super::retention::Runner;
 use super::session_id::{journal_error, journal_path};
 use super::{HEARTBEAT_FILE, Hooks, SUMMARY_FILE, stream_file_name, write_atomic};
 use crate::model::Storage;
-use crate::model::{Envelope, EventKind, Record, SCHEMA_VERSION, Stream};
+use crate::model::{Envelope, Record, SCHEMA_VERSION, Stream};
 use chrono::{DateTime, NaiveDate, Utc};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
 
 mod clock_step;
+mod disk_window;
+mod lost_lines;
+use lost_lines::unwritten_lines;
 
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
@@ -33,8 +36,6 @@ struct OpenFile {
     day: NaiveDate,
     path: PathBuf,
     w: BufWriter<File>,
-    /// Lines written into the buffer since the last successful flush.
-    unflushed: u64,
     unsynced: bool,
     /// While the file is open no compression runs on it. Dropped before a compression is queued.
     claim: Claim,
@@ -78,7 +79,12 @@ pub(crate) struct Writer {
     last_fsync: Instant,
     queue_dropped: Arc<AtomicU64>,
     io_lost: u64,
+    /// Records not written because of the disk mode, since open.
     disk_skipped: u64,
+    /// The part of `disk_skipped` to report now: all up to the last end of a disk window.
+    disk_due: u64,
+    /// Own events with a `seq` that are not on the disk yet (`disk_window`).
+    held: VecDeque<Envelope>,
     reported_drops: u64,
     published_drops: u64,
     heartbeat_failing: bool,
@@ -113,6 +119,8 @@ impl Writer {
             queue_dropped: i.queue_dropped,
             io_lost: 0,
             disk_skipped: 0,
+            disk_due: 0,
+            held: VecDeque::new(),
             reported_drops: 0,
             published_drops: 0,
             heartbeat_failing: false,
@@ -158,15 +166,16 @@ impl Writer {
 
     /// Final flush and fsync; writes summary.json when given.
     pub(crate) fn finish(&mut self, summary: Option<serde_json::Value>) -> anyhow::Result<()> {
-        self.emit_pending_drops(stamp(self.hooks.clock.as_ref()));
+        self.report_at_close(stamp(self.hooks.clock.as_ref()));
         self.flush_all();
         self.maybe_fsync(true);
         // After the final flush: a running pass must not delay the data (review 0448 f6).
         self.retention.close();
         self.publish_drop_total();
-        let lost = self.queue_dropped.load(Ordering::Relaxed) + self.io_lost;
-        if lost > 0 || self.disk_skipped > 0 {
-            tracing::warn!(lost, disk_skipped = self.disk_skipped, "store: closing with lost records");
+        let lost = self.lost_total();
+        if lost > 0 {
+            let not_reported = self.held.len();
+            tracing::warn!(lost, disk_skipped = self.disk_skipped, not_reported, "store: closing with lost records");
         }
         for (_, f) in self.files.drain() {
             drop(f.w.into_parts());
@@ -215,6 +224,9 @@ impl Writer {
         self.next_seq += 1;
         let stream = env.rec.stream();
         if self.mode.allows(stream) {
+            if stream == Stream::Events {
+                self.write_held(); // before `env`: the file stays in the order of `seq`
+            }
             if self.append(stream, &env).is_err() {
                 self.io_lost += 1;
             }
@@ -232,26 +244,11 @@ impl Writer {
     }
 
     fn publish_drop_total(&mut self) {
-        let total = self.queue_dropped.load(Ordering::Relaxed) + self.io_lost;
+        let total = self.lost_total();
         if total != self.published_drops {
             self.published_drops = total;
             self.sink.dropped_total(total);
         }
-    }
-
-    /// Writes one DroppedRecords event for drops not yet reported.
-    fn emit_pending_drops(&mut self, at: Stamp) {
-        let total = self.queue_dropped.load(Ordering::Relaxed) + self.io_lost;
-        let pending = total.saturating_sub(self.reported_drops);
-        if pending == 0 {
-            return;
-        }
-        if self.retry.get(&Stream::Events).is_some_and(|r| Instant::now() < r.at) {
-            return; // the event would be lost too; report when the events file works again
-        }
-        self.reported_drops = total;
-        tracing::warn!(count = pending, "store: records dropped");
-        self.write_own(Record::Event(EventKind::DroppedRecords { count: pending }), at);
     }
 
     /// Day of the file a record goes to. Never moves backwards (clock jumps).
@@ -282,10 +279,7 @@ impl Writer {
             self.open_file(stream, day)?;
         }
         let res = match self.files.get_mut(&stream) {
-            Some(f) => f.w.write_all(&line).map(|()| {
-                f.unflushed += 1;
-                f.unsynced = true;
-            }),
+            Some(f) => f.w.write_all(&line).map(|()| f.unsynced = true),
             None => return Err(()),
         };
         res.map_err(|e| self.fail_file(stream, &e))
@@ -303,7 +297,7 @@ impl Writer {
             Ok((file, claim)) => {
                 self.left_by_step.retain(|l| l.path != path); // in use again: the clock came back
                 let w = BufWriter::with_capacity(64 * 1024, file);
-                self.files.insert(stream, OpenFile { day, path, w, unflushed: 0, unsynced: false, claim });
+                self.files.insert(stream, OpenFile { day, path, w, unsynced: false, claim });
                 Ok(())
             }
             Err(e) => {
@@ -324,17 +318,20 @@ impl Writer {
         self.retry.insert(stream, Retry { at: Instant::now() + delay, delay });
     }
 
-    /// Drops a broken file without flushing its buffer and schedules a reopen.
+    /// [`Writer::drop_file`] that counts the lines as lost.
     fn fail_file(&mut self, stream: Stream, e: &io::Error) {
-        let path = match self.files.remove(&stream) {
-            Some(f) => {
-                self.io_lost += f.unflushed;
-                drop(f.w.into_parts());
-                f.path
-            }
-            None => self.dir.join(stream.name()),
+        self.io_lost += self.drop_file(stream, e);
+    }
+
+    /// Drops a broken file without flushing its buffer and schedules a reopen. Gives the count of
+    /// the lines that did not reach the file.
+    fn drop_file(&mut self, stream: Stream, e: &io::Error) -> u64 {
+        let (path, lost) = match self.files.remove(&stream) {
+            Some(f) => (f.path, unwritten_lines(f.w)),
+            None => (self.dir.join(stream.name()), 0),
         };
         self.schedule_retry(stream, e, &path);
+        lost
     }
 
     /// Flushes, fsyncs and closes the file of `stream`; optionally compresses it.
@@ -344,8 +341,7 @@ impl Writer {
         };
         let res = f.w.flush().and_then(|()| f.w.get_ref().sync_data());
         if let Err(e) = res {
-            self.io_lost += f.unflushed;
-            drop(f.w.into_parts());
+            self.io_lost += unwritten_lines(f.w);
             self.schedule_retry(stream, &e, &f.path);
             return;
         }
@@ -382,18 +378,19 @@ impl Writer {
     fn flush_all(&mut self) {
         let streams: Vec<Stream> = self.files.keys().copied().collect();
         for s in streams {
-            let Some(f) = self.files.get_mut(&s) else {
-                continue;
-            };
-            match f.w.flush() {
-                Ok(()) => {
-                    f.unflushed = 0;
-                    if self.retry.remove(&s).is_some() {
-                        tracing::info!(stream = s.name(), "store: writes recovered");
-                    }
+            self.flush_stream(s);
+        }
+    }
+
+    fn flush_stream(&mut self, s: Stream) {
+        let Some(f) = self.files.get_mut(&s) else { return };
+        match f.w.flush() {
+            Ok(()) => {
+                if self.retry.remove(&s).is_some() {
+                    tracing::info!(stream = s.name(), "store: writes recovered");
                 }
-                Err(e) => self.fail_file(s, &e),
             }
+            Err(e) => self.fail_file(s, &e),
         }
     }
 
@@ -416,33 +413,6 @@ impl Writer {
                 Err(e) => self.fail_file(s, &e),
             }
         }
-    }
-
-    fn check_disk(&mut self, at: Stamp) {
-        if self.last_disk_check.is_some_and(|t| t.elapsed() < self.hooks.disk_check_every) {
-            return;
-        }
-        self.last_disk_check = Some(Instant::now());
-        let Some(free) = (self.hooks.free_space)(&self.data_dir) else {
-            return;
-        };
-        let mode = DiskMode::classify(free, &self.cfg);
-        if mode == self.mode {
-            return;
-        }
-        self.mode = mode;
-        match mode {
-            DiskMode::Stopped => {
-                tracing::error!(free_bytes = free, "store: disk almost full, writing stopped");
-            }
-            DiskMode::EventsOnly => {
-                tracing::warn!(free_bytes = free, "store: low disk space, writing events only");
-            }
-            DiskMode::Normal => {
-                tracing::info!(free_bytes = free, skipped = self.disk_skipped, "store: disk space ok, writing all records");
-            }
-        }
-        self.write_own(Record::Event(EventKind::DiskPressure { free_bytes: free, mode: mode.name().into() }), at);
     }
 
     fn write_heartbeat(&mut self, env: &Envelope) {

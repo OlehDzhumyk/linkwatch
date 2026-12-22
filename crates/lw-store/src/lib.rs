@@ -75,7 +75,8 @@ pub trait Sink: Send + Sync + 'static {
     /// One envelope after it got its `seq` and time. Also called when the disk is too full to
     /// write it.
     fn written(&self, _env: Arc<Envelope>) {}
-    /// The count of records lost so far (full queue or IO error) changed to `total`.
+    /// The count of records lost so far changed to `total`: full queue, IO error, and full disk
+    /// (counted when the writer writes again, or at close).
     fn dropped_total(&self, _total: u64) {}
 }
 
