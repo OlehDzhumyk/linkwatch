@@ -4,6 +4,7 @@
 //! the day of a record is a clock step: the writer closes it plain and goes on in today's file;
 //! the next open compresses it and does not continue it. fs_d07 (a 2 s step back) stays as it is.
 
+use super::sync_writer::SyncWriter;
 use super::*;
 use std::sync::atomic::AtomicUsize;
 
@@ -440,4 +441,58 @@ async fn fs_d07_a_step_of_one_day_forward_goes_to_the_next_day_file_and_loses_no
     assert_eq!(compressed(&mut finished, 1).await.len(), 1);
     let next = fs::read_to_string(dir.join("events-20260103.jsonl")).unwrap();
     assert!(next.contains("next") && next.contains("back"), "the lines after the step are not in the file of D+1");
+}
+
+/// Task 0598: the future day files that a step back closed plain are compressed in the same run,
+/// once the clock has stood on the earlier day for `STEP_SETTLE`, and not before.
+#[test]
+fn fs_d07_a_future_day_file_is_compressed_during_the_run() {
+    let mut s = SyncWriter::new(t(2026, 2, 1, 10, 0, 0));
+    s.batch(t(2026, 2, 1, 10, 0, 0), vec![sample(), note("ahead")]);
+    // The clock was 30 days ahead and is right now.
+    s.batch(t(2026, 1, 2, 10, 0, 0), vec![sample(), note("back")]);
+    assert_eq!(s.periodic(t(2026, 1, 2, 10, 59, 59)), 0, "compressed before the clock stood for an hour");
+    assert_eq!(s.periodic(t(2026, 1, 2, 11, 0, 0)), 2, "the future day files are not compressed");
+    assert_eq!(s.periodic(t(2026, 1, 2, 11, 0, 1)), 0, "compressed two times");
+    s.batch(t(2026, 1, 2, 11, 0, 2), vec![note("later")]);
+    s.w.finish(None).unwrap();
+    for ahead in day_files(&s.dir(), "20260201") {
+        assert!(!ahead.exists() && compress::gz_path(&ahead).exists(), "{ahead:?} is not compressed");
+    }
+    assert_eq!(all_seqs(&s.dir()), (0..=5).collect::<Vec<_>>(), "a line was lost or doubled");
+}
+
+/// Task 0598, hard case: while the future day file is under gzip, the clock steps back again, and
+/// then to the day of that file. The writer waits for the gzip and goes on in a new plain file.
+#[tokio::test]
+async fn fs_d07_steps_during_the_gzip_of_a_future_day_lose_no_line() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join("s");
+    let clock = TestClock::at(t(2026, 2, 1, 10, 0, 0));
+    let live = Live::new();
+    let mut feed = live.feed.subscribe();
+    let (held_tx, mut held) = mpsc::unbounded_channel();
+    let (release, gate) = std::sync::mpsc::channel::<()>();
+    let hk = Hooks { compress: holding_compressor(held_tx, gate, Arc::new(AtomicUsize::new(0))), ..hooks(clock.clone()) };
+    let (h, _) = open_with(d.path(), meta("s"), &cfg(), live, hk).await.unwrap();
+    h.send(note("ahead"));
+    wait_note(&mut feed, "ahead").await;
+    clock.set(t(2026, 1, 2, 10, 0, 0));
+    h.send(note("back"));
+    wait_note(&mut feed, "back").await;
+    clock.set(t(2026, 1, 2, 11, 1, 0));
+    let under_gzip = tokio::time::timeout(Duration::from_secs(10), held.recv()).await.expect("no gzip during the run");
+    assert!(under_gzip.is_some_and(|p| p.ends_with("events-20260201.jsonl")));
+
+    clock.set(t(2025, 12, 1, 10, 0, 0));
+    h.send(note("back again"));
+    wait_note(&mut feed, "back again").await;
+    clock.set(t(2026, 2, 1, 10, 0, 5));
+    h.send(note("on the day under gzip"));
+    let _ = tokio::time::timeout(Duration::from_secs(1), wait_note(&mut feed, "on the day under gzip")).await;
+    drop(release);
+    h.send(note("later"));
+    let last = wait_note(&mut feed, "later").await;
+    h.close(serde_json::json!({})).await.unwrap();
+    assert_eq!(all_seqs(&dir), (0..=last).collect::<Vec<_>>(), "a line was lost or doubled");
 }

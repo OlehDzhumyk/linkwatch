@@ -189,7 +189,10 @@ impl StoreHandle {
 // Also: give every Envelope to the Sink. `Live` broadcasts it on live.feed and keeps the live.events
 //   ring (EVENTS_KEPT) for Event records.
 // Disk pressure: statvfs; < min_free => drop samples (keep events), emit DiskPressure once per mode change;
-//   < critical => write nothing, log via tracing.
+//   < critical => write no record; hold the DiskPressure `stopped` event in memory with its own time and seq.
+//   Space is back => write the held event, the DiskPressure event of the new mode, then one DroppedRecords with
+//   the count of skipped records (also the samples skipped below min_free). Close => try to write the held event
+//   and the count, also below critical. A crash in the window loses both (docs/LIMITS.md).
 // fsync every cfg.fsync_s. IO errors: retry with backoff, never panic, count drops.
 
 pub mod read {

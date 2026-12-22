@@ -25,9 +25,11 @@ impl Protect<'_> {
 
     /// True when no rule deletes the day, also over the budget: a day of a held claim, yesterday,
     /// today and every later day. A later day is the day file or `.gz` of a clock step forward
-    /// (task 0497); it is never deleted by age. That is bounded: after the step nothing writes to
-    /// it (a reopen does not continue it), so it holds only the lines of the step and does not
-    /// fill the disk. It is deletable again once the real date has passed it (review 0497 r1).
+    /// (task 0497); it is never deleted by age. That is bounded: a line goes to it only while the
+    /// clock stands on that day. In the same run `open_append` continues the file when the clock
+    /// steps to that day again; a new open with the clock before that day does not continue it. So
+    /// it holds only the lines of the steps and does not fill the disk. It is deletable again once
+    /// the real date has passed it (review 0497 r1).
     pub(crate) fn protects(&self, d: &Day) -> bool {
         if d.claimed || self.today.pred_opt().is_none_or(|y| d.day >= y) {
             return true;

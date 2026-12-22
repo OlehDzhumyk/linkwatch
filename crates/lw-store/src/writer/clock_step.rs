@@ -43,15 +43,17 @@ impl Writer {
     }
 
     /// Compresses the day files that a step left plain (task 0497 r1 f2) once the clock has stood
-    /// [`STEP_SETTLE`] on a day more than one day from them: the step stayed, so their day is
-    /// past. A return to such a day is a step again; a write into a file under gzip waits for the
-    /// claim (`claim_for_append`).
+    /// [`STEP_SETTLE`] on a day more than one day from them, before or after: a past day after a
+    /// step forward that stayed, a future day after the clock came back (task 0598). A return to
+    /// such a day is a step again; a write into a file under gzip waits for the claim
+    /// (`claim_for_append`).
     pub(super) fn compress_settled(&mut self) {
         let now = self.hooks.clock.now();
         let today = now.date_naive();
         let settle = chrono::Duration::from_std(STEP_SETTLE).unwrap_or_default();
+        let away = |day: NaiveDate| is_step(day, today) || is_step(today, day);
         let (due, wait): (Vec<Left>, Vec<Left>) =
-            std::mem::take(&mut self.left_by_step).into_iter().partition(|l| is_step(l.day, today) && now - l.at >= settle);
+            std::mem::take(&mut self.left_by_step).into_iter().partition(|l| away(l.day) && now - l.at >= settle);
         self.left_by_step = wait;
         if self.cfg.compress_old {
             for l in due {

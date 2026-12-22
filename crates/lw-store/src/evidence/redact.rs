@@ -8,8 +8,8 @@
 //! alias (`wifi-usb`, task 0486).
 
 use crate::model::{
-    DhcpLeaseEvent, Envelope, EventKind, HopClass, HostRole, Ipv4Scope, LeaseHost, LinkState, PathTrace, ProbeResult, Record, Sample,
-    ScanReport, WifiStation, alias_names,
+    DhcpLeaseEvent, Envelope, EventKind, HopClass, HostRole, Ipv4Scope, LeaseHost, LinkState, ManagerEvent, PathTrace, ProbeResult, Record,
+    Sample, ScanReport, WifiStation, alias_names,
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -235,13 +235,13 @@ impl Redactor {
             EventKind::PathTrace(p) => self.path_trace(o("path_trace"), p),
             // Task 0428 (ADR 0018 D5 table): `mark_id` and time only; the note is person text.
             EventKind::Mark(m) => o("mark").put("mark_id", &m.id).put("at", m.at),
-            // `error` is a fixed code word (`permission`, `send_failed`), not private data (review 0483 r1 f1).
+            EventKind::Manager(m) => manager(o("manager"), m),
             EventKind::Pmtu(p) => o("pmtu")
                 .put("iface", &p.iface)
                 .put("trigger", p.trigger)
                 .put("target_role", p.target_role)
                 .put("sizes", &p.sizes)
-                .put("error", &p.error),
+                .put("error", p.error.as_deref().map(probe_error)),
             other => return (Section::Events, bare(ts, other, "kind")),
         };
         (Section::Events, v.done())
@@ -278,7 +278,7 @@ impl Redactor {
             .put("stop", p.stop)
             .put("duration_ms", p.duration_ms)
             .put("hops", hops)
-            .put("error", &p.error)
+            .put("error", p.error.as_deref().map(probe_error))
     }
 }
 
@@ -405,6 +405,46 @@ fn rtnl(o: Obj, r: &crate::model::RtnlEvent) -> Obj {
 
 fn uevent(o: Obj, u: &crate::model::UeventEvent) -> Obj {
     o.put("action", u.action).put("subsystem", u.subsystem).put("iface", &u.iface).put("driver", &u.driver).put("lost", u.lost)
+}
+
+/// A signal of a network manager (task 0426): codes only. A code word that this version does not
+/// know was read as `other`, so no text of the line is copied; `iface` as in every other line.
+fn manager(o: Obj, m: &ManagerEvent) -> Obj {
+    o.put("source", m.source)
+        .put("change", m.change)
+        .put("iface", &m.iface)
+        .put("role", m.role)
+        .put("new_state", m.new_state)
+        .put("old_state", m.old_state)
+        .put("reason", m.reason)
+        .put("disconnect_reason", m.disconnect_reason)
+        .put("state", m.state)
+        .put("why", m.why)
+        .put("lost", m.lost)
+}
+
+/// The socket error codes that a trace or a Path MTU probe can store (lw-sense: `probe::err_code`,
+/// `probe::icmp::echo_detailed`, `probe::trace`). A code that is new there is `other` in a bundle
+/// until it is in this list.
+const PROBE_ERRORS: [&str; 13] = [
+    "timeout",
+    "unreachable",
+    "net_down",
+    "no_device",
+    "permission",
+    "refused",
+    "no_addr",
+    "fd_limit",
+    "bind_failed",
+    "socket_failed",
+    "send_failed",
+    "recv_failed",
+    "emsgsize",
+];
+
+/// The `error` of a stored line is text: a bundle holds it only when it is a known code word.
+fn probe_error(code: &str) -> &'static str {
+    PROBE_ERRORS.into_iter().find(|c| *c == code).unwrap_or("other")
 }
 
 fn retention(o: Obj, r: &crate::model::RetentionEvent) -> Obj {

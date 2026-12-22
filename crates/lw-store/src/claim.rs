@@ -104,4 +104,28 @@ mod tests {
         recover_session(d.path(), today).unwrap();
         assert!(!tmp.exists(), "a leftover stays");
     }
+
+    /// Task 0297: an error of the claim does not prove that no compression runs, so the temporary
+    /// file stays. A link to itself gives an error that is not "in use", also for root. A day file
+    /// that is not there does prove it: its temporary file goes.
+    #[test]
+    fn open_keeps_a_temporary_file_on_a_claim_error_but_not_without_its_day_file() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let tmp = |day: &str| d.path().join(format!("events-{day}.jsonl.gz.tmp"));
+        fs::write(tmp("20260101"), "half").unwrap(); // the day file is not there
+        #[cfg(unix)]
+        {
+            let src = d.path().join("events-20260102.jsonl");
+            std::os::unix::fs::symlink(&src, &src).unwrap();
+            fs::write(tmp("20260102"), "half").unwrap();
+            assert!(claim(&src).is_err_and(|e| e.kind() != io::ErrorKind::NotFound));
+        }
+        fs::write(d.path().join("heartbeat.tmp"), "half").unwrap();
+        recover_session(d.path(), today).unwrap();
+        assert!(!tmp("20260101").exists(), "a leftover without its day file stays");
+        #[cfg(unix)]
+        assert!(tmp("20260102").exists(), "removed after a claim error");
+        assert!(!d.path().join("heartbeat.tmp").exists(), "a leftover that is not of a compression stays");
+    }
 }

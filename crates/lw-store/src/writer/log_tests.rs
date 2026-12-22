@@ -4,7 +4,8 @@ use super::*;
 use crate::session_id::capture::capture;
 use crate::session_id::log_tests::{SESSION, STAMP, assert_hidden, assert_named};
 
-fn writer(data_dir: &Path, rt: &tokio::runtime::Runtime) -> Writer {
+/// A writer of an empty session with the default hooks.
+pub(super) fn writer(data_dir: &Path, rt: &tokio::runtime::Runtime) -> Writer {
     let dir = data_dir.join(SESSION);
     std::fs::create_dir(&dir).unwrap();
     Writer::new(WriterInit {
