@@ -1066,6 +1066,7 @@ export const EN = {
     "m.a_flip_inconclusive": "A second path (for example Ethernet) or the router log would show whether the router or the line failed.",
     "m.b_busy_channel": "The Wi-Fi channel was {pct}% busy: this drop cannot show whether the router or the line failed.",
     "m.b_busy_raised": "The Wi-Fi channel was {pct}% busy ({usual}% is usual): this drop cannot show whether the router or the line failed.",
+    "m.b_busy_own": "The channel was full. A part of the load can be this computer.",
     "m.sb_power_save": "Wi-Fi power-save was on for {pct}% of the session: stall counts, bufferbloat and RTT medians are not reliable. Outages are still judged.",
     "m.sb_monitor_gap": "The monitor did not measure for {secs} s in total: nothing can be concluded inside these gaps (see monitor gaps).",
     "m.sb_observer_polluted": "Observer Trust is polluted: every network result is limited to medium confidence.",

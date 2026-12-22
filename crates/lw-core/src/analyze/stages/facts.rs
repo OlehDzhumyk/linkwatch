@@ -76,9 +76,9 @@ fn origin_of(cause: Verdict, finding: &attribution::Finding, facts: &attribution
     }
 }
 
-/// The AP disconnected `on` (or the association timed out).
-fn ap_disconnect_of(ev: &EventKind, on: &str) -> bool {
-    matches!(ev, EventKind::WifiDisconnect { iface, by_ap, timed_out, .. } if iface == on && (*by_ap == Some(true) || *timed_out))
+/// The AP disconnected `on` (or, with `timeout`, the association timed out).
+fn ap_disconnect_of(ev: &EventKind, on: &str, timeout: bool) -> bool {
+    matches!(ev, EventKind::WifiDisconnect { iface, by_ap, timed_out, .. } if iface == on && (*by_ap == Some(true) || (timeout && *timed_out)))
 }
 
 /// A channel change of `on`; with `exact`, only one with an exact time (not one a poll saw).
@@ -116,6 +116,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
     let span_near = |before_s: i64, after_s: i64, pred: &dyn Fn(&EventKind) -> bool| {
         span_in_window(events, ep.start - Duration::seconds(before_s), ep.end + Duration::seconds(after_s)).any(|(_, ev)| pred(ev))
     };
+    let ap_near = |timeout: bool| ev_near(AP_DISCONNECT_WINDOW_S, AP_DISCONNECT_WINDOW_S, &|ev| ap_disconnect_of(ev, &ep.iface, timeout));
     let router_window = |window_s: i64| (ep.start - Duration::seconds(window_s), ep.end + Duration::seconds(window_s));
     let (reboot_lo, reboot_hi) = router_window(ROUTER_REBOOT_WINDOW_S);
     let (down_lo, down_hi) = router_window(ROUTER_WAN_DOWN_WINDOW_S);
@@ -142,7 +143,8 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         other_failed: path.others.clone(),
         comparable_paths: path.comparable,
         router_hit: inp.router_log.iter().any(|r| router_log_near(r.ts, ep.start, ep.end)),
-        ap_disconnect: ev_near(AP_DISCONNECT_WINDOW_S, AP_DISCONNECT_WINDOW_S, &|ev| ap_disconnect_of(ev, &ep.iface)),
+        ap_disconnect: ap_near(true),
+        ap_timeout_only: ap_near(true) && !ap_near(false),
         clock_jump_near: ev_near(CLOCK_JUMP_WINDOW_S, CLOCK_JUMP_WINDOW_S, &|ev| matches!(ev, EventKind::ClockJump { .. })),
         router_reboot_near: !in_window_times(&inp.router_events.reboots, reboot_lo, reboot_hi).is_empty(),
         router_wan_down_near: touches_span(&inp.router_events.wan_down, down_lo, down_hi),
@@ -156,6 +158,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         signal_dbm: None,
         busy_pct: None,
         busy_raised: None,
+        air_full: false,
         others_on_busy_air: false,
         clock_unsynced: host.clock_unsynced,
         beyond_router_proven: crate::classify::proves_beyond_router(ep.state, ep.flags.gateway),
@@ -166,6 +169,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         facts.signal_dbm = median(in_window(&a.signal, w0, w1).iter().map(|(_, s)| f64::from(*s)));
         facts.busy_pct = a.busy_around(ep.start, ep.end);
         facts.busy_raised = a.busy_raised(ep.start, ep.end);
+        facts.air_full = a.air_full(ep.start, ep.end);
         facts.others_on_busy_air = on_busy_air(a, ep) && others_on_busy_air(ep, path, inp.radios);
     }
     facts
@@ -173,7 +177,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
 
 /// The channel of the path `a` was too busy around `ep`.
 fn on_busy_air(a: &RadioAcc, ep: &ClosedEp) -> bool {
-    attribution::is_busy_air(a.busy_around(ep.start, ep.end), a.busy_raised(ep.start, ep.end))
+    attribution::is_busy_air(a.busy_around(ep.start, ep.end), a.air_full(ep.start, ep.end))
 }
 
 /// Each other path that took part in `ep` failed on a busy channel too (`IncidentFacts`).

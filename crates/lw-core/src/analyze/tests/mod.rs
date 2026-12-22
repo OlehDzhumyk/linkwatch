@@ -9,7 +9,7 @@ use crate::classify::is_bad;
 fn env(ts: DateTime<Utc>, rec: Record) -> Envelope {
     Envelope { v: 1, run: "r".into(), seq: 0, ts, mono_ns: 0, rec }
 }
-fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
+pub(super) fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
     Record::Sample(Sample {
         v6: Default::default(),
         iface: iface.into(),

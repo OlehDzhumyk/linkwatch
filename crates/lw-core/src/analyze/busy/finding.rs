@@ -94,7 +94,7 @@ pub(in crate::analyze) fn harmful(a: &IfAcc, eps: &[&Episode], tick_s: f64) -> V
         .iter()
         .zip(during)
         .filter(|(t, c)| {
-            let held = |e: &Episode| a.radio.busy_time_of(e.start, e.end).is_some_and(|(held, _)| held == *t);
+            let held = |e: &Episode| a.radio.time_of(times, e.start, e.end).is_some_and(|(held, _)| held == *t);
             // An outage that is proven beyond the router has another cause: it is no harm of the channel.
             let named = |e: &Episode| e.finding.network_causes.contains(&NetworkCause::BusyChannel);
             does_harm(eps.iter().filter(|e| named(e) && held(e)).count() as u32, *c, other)

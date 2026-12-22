@@ -91,10 +91,36 @@ fn a_reading_in_the_time_of_our_own_load_does_not_count() {
     for (name, ticks, end, ours) in rows {
         let mut own = own_load::OwnLoad::default();
         for (s, bytes, test) in ticks {
-            own.feed(at(s), bytes, 1.0, test);
+            own.feed(at(s), &tick(bytes, Some(9)), 1.0, test);
         }
-        let loud: Vec<i64> = own.buckets().collect();
+        let loud: Vec<i64> = own.loud().collect();
         assert_eq!(own_load::covers(&loud, at(end), 10_000), ours, "{name}");
+    }
+}
+
+/// A tick of a path with link, with its traffic counters.
+fn tick(rx_delta: u64, pkt_delta: Option<u64>) -> Sample {
+    let Record::Sample(mut s) = crate::analyze::tests::samp("wlo1", IfaceRole::Wifi, PathState::Ok, 3.0) else { unreachable!() };
+    (s.link.carrier, s.rx_delta, s.pkt_delta) = (true, rx_delta, pkt_delta);
+    s
+}
+
+/// "Not read" is not "no traffic": 0 bytes without a packet count, while the path has link.
+#[test]
+fn a_time_without_traffic_counters_is_unknown() {
+    let no_link = Sample { link: LinkState::default(), ..tick(0, None) };
+    let rows = [
+        ("read, and no traffic", tick(0, Some(0)), false),
+        ("an old session without a packet count", tick(500, None), false),
+        ("not read", tick(0, None), true),
+        ("no link: nothing to send", no_link, false),
+    ];
+    for (name, s, unknown) in rows {
+        let mut own = own_load::OwnLoad::default();
+        own.feed(at(3), &tick(500, Some(9)), 1.0, false);
+        own.feed(at(4), &s, 1.0, false);
+        own.feed(at(10), &tick(500, Some(9)), 1.0, false);
+        assert_eq!((own.unknown().count(), own.loud().count()), (usize::from(unknown), 0), "{name}");
     }
 }
 

@@ -31,7 +31,9 @@ Table test with one row for each case; full CI; the local-Docker check with the 
 
 ## State table (written before the code)
 
-Words. *Usual level*: the median over the minutes of the session on this channel (frequency), without the readings of our own
+Words. Two questions (coordinator, 2026-12-22, from task 0654): *was the air full?* uses every reading and gives the blind; *was it full
+because of other senders?* uses the readings without our own load and gives the cause, the note and the finding.
+*Usual level*: the median over the minutes of the session on this channel (frequency), without the readings of our own
 load; it needs half an hour of minutes. *Busy time*: minutes in a row at the start limit or more (20 %, or twice the usual level
 when that is more), which go on while a minute stays above the middle between the usual level and the start limit, up to the last
 minute at the start limit, for at least 5 minutes. *Raised*: at least half of the outage and of the minute on each side of it is in a busy time. *Always high*: the median
@@ -47,8 +49,10 @@ The rows are for a Wi-Fi path. "Before" means: the result of master, with the sa
 | 4 | raised | sustained | low | no | no | failed, Wi-Fi, in its own busy time (or at the fixed limit) | as row 1: two paths on busy air are no proof against the router | busy channel, both numbers | inconclusive, low | both numbers | one for each path |
 | 5 | raised | sustained | low | no | yes | any | none (ADR 0010) | none (before) | before | both numbers: a fact, no conclusion | none from these outages: they have another cause |
 | 6 | raised | one reading, or less than 5 minutes | low | no | any | any | none | none | before | before: only at 60 % or more and 25 points above the usual | none |
-| 7 | raised | sustained | high | no | any | any | none: our own load makes the channel busy, so these readings do not count | none | before | before | none |
-| 8 | raised | sustained | any | yes | any | any | none: as row 7 | none | before | before | none |
+| 7 | raised | sustained | 1 Mbit/s or more, or the traffic counters were not read | no | no | none (or failed on busy air) | router and line: the air was full; the text says that a part of the load can be this computer | none: we cannot say that others sent | inconclusive, low | before | none |
+| 8 | raised | sustained | any | yes, also a scan of another program | no | none (or failed on busy air) | as row 7, when the test or the scan does not explain the outage; else before (the host is the reason) | none | as row 7; else before | before | none |
+| 8b | raised with a part of our own load | sustained | any | any | yes | any | none | none | before | before | none |
+| 8c | raised with a part of our own load | sustained | any | any | no | healthy, or failed on calm air | none | none | before | before | none |
 | 9 | usual | any | any | any | any | any | before | before | before | before | none |
 | 10 | always high (70 % or more, and this is the usual level) | any | any | any | no | none | before: router and line, busy channel, one number | before | before | before | before: `f_busy`, `f_airtime` |
 | 11 | always high | any | any | any | yes | any | before: none | before | before | before | before |
@@ -65,4 +69,5 @@ More states of the rows above:
 | The recording has a hole in the busy time | 1 on each side that has 5 minutes; 9 in the hole | nobody measured the channel in the hole |
 | The readings come each second in the busy time (task 0558) | as without them | each minute counts once, for any number of readings |
 | Another Wi-Fi path of this host sends much, or runs our speed test | 7, 8 | it is our own load on the air |
+| The link is lost with a timeout only (no message of the access point) | as without it | a timeout says that this host heard no answer; a full or weak channel gives the same. A message of the access point is proof, as before |
 | The outage is on a cable | before | the channel says nothing about a cable |

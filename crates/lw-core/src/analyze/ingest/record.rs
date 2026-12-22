@@ -108,8 +108,7 @@ pub(super) fn is_heavy(s: &Sample, interval_s: f64, opts: &Opts) -> bool {
 /// test, and a scan of any program (`Sample::scan_active`). A cable puts nothing on the air.
 pub(super) fn record_own_air(a: &mut RadioAcc, ts: DateTime<Utc>, s: &Sample, interval_s: f64, own: OwnActivity) {
     if s.role == IfaceRole::Wifi {
-        let bytes = s.rx_delta.saturating_add(s.tx_delta);
-        a.channel.own.feed(ts, bytes, interval_s, own.any());
+        a.channel.own.feed(ts, s, interval_s, own.any());
     }
 }
 

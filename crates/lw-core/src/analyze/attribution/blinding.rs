@@ -19,7 +19,7 @@ pub(super) fn apply_masking(f: &IncidentFacts, r: &mut Finding) {
         || trusted_router_hit
         || f.router_reboot_near
         || f.router_wan_down_near
-        || (wifi && (f.ap_disconnect || f.channel_switch_near));
+        || (wifi && (f.ap_disconnect && !f.ap_timeout_only || f.channel_switch_near));
     if f.router_hit && f.clock_unsynced {
         r.blinded.push(Blind {
             element: Element::Line,

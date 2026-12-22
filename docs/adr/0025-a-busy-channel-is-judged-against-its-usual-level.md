@@ -24,10 +24,26 @@ It goes on while the minutes stay above the middle between the usual level and t
 ends with its last minute at the start limit, and it has at least 5 minutes. One missing minute does
 not end it, a longer hole does.
 
-**Our own load does not count.** A reading in the time of our own speed test, scan or traffic of
-1 Mbit/s or more, on any Wi-Fi path of this host, is in neither level. We use the traffic of the
-ticks: some drivers count the frames of other networks in `rx_pct`, so `busy - rx - tx` is not the
-load of others.
+**Two questions, two answers.**
+
+1. *Was the air full?* Every reading counts, whoever sends. Full air hides the router and the line.
+   This gives the blind.
+2. *Was it full because of other senders?* A reading in the time of our own speed test, a scan or
+   own traffic of 1 Mbit/s or more, on any Wi-Fi path of this host, does not count. This gives the
+   cause, the note and the finding. The usual level has no such reading either.
+
+When only the first answer is yes, the text is "The channel was full. A part of the load can be this
+computer." and the channel is no cause. One question for both had a hole: own traffic from 1 Mbit/s up
+to the limit of the suspect `self_traffic` (10 Mbit/s) gave no blind and no suspect, so the network
+was blamed.
+
+We use the traffic of the ticks: some drivers count the frames of other networks in `rx_pct`, so
+`busy - rx - tx` is not the load of others. A tick with link, 0 bytes and no packet count has no
+traffic counters. Its time answers question 1 and not question 2: "not read" is not "no traffic".
+
+**A timeout is no act of the access point.** `independent` in the masking took each AP disconnect as
+proof, also one that is only a timeout. A timeout says that this host heard no answer, and a full or
+weak channel gives the same. So it no longer removes the blind. It stays evidence in the list.
 
 **An outage is in the busy time** when at least half of it, with one minute on each side, is. The
 judgement does not use the level in the outage window alone: the window can be under the floor for a
@@ -40,6 +56,7 @@ What follows for such an outage:
 | none beyond the radio | busy channel, both numbers, "a likely reason" | not judged | inconclusive, low |
 | a healthy path, or a failed path on calm air | the same | judged as before | as before |
 | a failed second Wi-Fi path, also on busy air | the same | not judged | inconclusive, low |
+| none beyond the radio, and a part of the load can be ours | none | not judged | inconclusive, low |
 | proof beyond the router (ADR 0010) | as before | as before | as before |
 
 **The session finding** gives each busy time in which the path failed more: the time, the busy share

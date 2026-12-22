@@ -9,8 +9,10 @@ use crate::analyze::attribution::{Attribution, Confidence, Finding, NetworkCause
 #[derive(Clone, Copy, PartialEq)]
 enum Own {
     Quiet,
-    /// 2 Mbit/s of own traffic, less than the heavy limit of the analyzer.
-    Traffic,
+    /// Own traffic in Mbit/s, less than the heavy limit of the analyzer.
+    Traffic(u64),
+    /// Nobody read the traffic counters.
+    Unread,
     SpeedTest,
     Scan,
 }
@@ -103,7 +105,8 @@ fn tick(iface: &str, role: IfaceRole, bad: Option<PathState>, own: Own) -> Recor
     }
     match own {
         Own::Quiet => s.rx_delta = 1_000,
-        Own::Traffic => s.rx_delta = 250_000,
+        Own::Traffic(mbps) => s.rx_delta = mbps * 125_000,
+        Own::Unread => s.link.carrier = true,
         Own::SpeedTest => s.speedtest_active = true,
         Own::Scan => s.scan_active = true,
     }
@@ -204,43 +207,50 @@ fn an_outage_on_a_channel_much_busier_than_usual_names_it_and_judges_no_router()
     assert!(md.contains("22% of the time, 0.1% is usual"), "{md}");
 }
 
-/// Rows of the state table: (name, scene, the busy channel is the cause, router and line blinded).
+/// Rows of the state table: (name, scene, the busy channel is the cause, the blind of the router and
+/// the line, or "").
 /// A row without a cause has the finding of the same session on a calm channel.
 #[test]
 fn each_state_of_the_table_gives_its_cause_and_its_blind() {
     let s = reject;
-    let rows: Vec<(&str, Scene, bool, bool)> = vec![
-        ("2: a healthy cable", Scene { other: Other::CableOk, ..s() }, true, false),
-        ("3: the cable failed too", Scene { other: Other::CableFails, ..s() }, true, false),
-        ("3: a Wi-Fi path on a calm channel failed too", Scene { other: Other::WifiFails(1.0), ..s() }, true, false),
-        ("4: a Wi-Fi path in its own busy time failed too", Scene { other: Other::WifiFails(30.0), ..s() }, true, true),
-        ("5: the router answered", Scene { router_answers: true, ..s() }, false, false),
-        ("6: a peak of 3 minutes", Scene { busy: |m| if (44..47).contains(&m) { 22.0 } else { 0.1 }, ..s() }, false, false),
-        ("7: our own traffic", Scene { own: Own::Traffic, ..s() }, false, false),
-        ("8: our own speed test", Scene { own: Own::SpeedTest, ..s() }, false, false),
-        ("8: our own scan", Scene { own: Own::Scan, ..s() }, false, false),
-        ("8: the speed test of our other Wi-Fi path", Scene { other: Other::WifiSpeedTest, ..s() }, false, false),
-        ("9: a small rise, 0.1 % to 9 %", Scene { busy: |m| half_hour(m).min(9.0), ..s() }, false, false),
-        ("9: 25 % where 15 % is usual", Scene { busy: |m| if (35..65).contains(&m) { 25.0 } else { 15.0 }, ..s() }, false, false),
-        ("1: 35 % where 15 % is usual", Scene { busy: |m| if (35..65).contains(&m) { 35.0 } else { 15.0 }, ..s() }, true, true),
+    let rows: Vec<(&str, Scene, bool, &str)> = vec![
+        ("2: a healthy cable", Scene { other: Other::CableOk, ..s() }, true, ""),
+        ("3: the cable failed too", Scene { other: Other::CableFails, ..s() }, true, ""),
+        ("3: a Wi-Fi path on a calm channel failed too", Scene { other: Other::WifiFails(1.0), ..s() }, true, ""),
+        ("4: a Wi-Fi path in its own busy time failed too", Scene { other: Other::WifiFails(30.0), ..s() }, true, "b_busy_raised"),
+        ("5: the router answered", Scene { router_answers: true, ..s() }, false, ""),
+        ("6: a peak of 3 minutes", Scene { busy: |m| if (44..47).contains(&m) { 22.0 } else { 0.1 }, ..s() }, false, ""),
+        ("7: our own traffic of 2 Mbit/s", Scene { own: Own::Traffic(2), ..s() }, false, "b_busy_own"),
+        ("7: our own traffic of 5 Mbit/s", Scene { own: Own::Traffic(5), ..s() }, false, "b_busy_own"),
+        ("7: our own traffic, and the router answered", Scene { own: Own::Traffic(5), router_answers: true, ..s() }, false, ""),
+        ("7: our own traffic, and a healthy cable", Scene { own: Own::Traffic(5), other: Other::CableOk, ..s() }, false, ""),
+        ("7: our own traffic on a calm channel", Scene { own: Own::Traffic(5), busy: calm, ..s() }, false, ""),
+        ("7: nobody read the traffic counters then", Scene { own: Own::Unread, ..s() }, false, "b_busy_own"),
+        ("7: nobody ever read the traffic counters", Scene { own: Own::Unread, event: 0..90, ..s() }, false, "b_busy_own"),
+        ("8: our own speed test", Scene { own: Own::SpeedTest, ..s() }, false, ""),
+        ("8: our own scan", Scene { own: Own::Scan, ..s() }, false, ""),
+        ("8: the speed test of our other Wi-Fi path", Scene { other: Other::WifiSpeedTest, ..s() }, false, ""),
+        ("9: a small rise, 0.1 % to 9 %", Scene { busy: |m| half_hour(m).min(9.0), ..s() }, false, ""),
+        ("9: 25 % where 15 % is usual", Scene { busy: |m| if (35..65).contains(&m) { 25.0 } else { 15.0 }, ..s() }, false, ""),
+        ("1: 35 % where 15 % is usual", Scene { busy: |m| if (35..65).contains(&m) { 35.0 } else { 15.0 }, ..s() }, true, "b_busy_raised"),
         (
             "12: a session of 29 minutes",
             Scene { busy: |m| half_hour(m + 20), event: 15..29, outages: vec![(1200, 10)], minutes: 29, ..s() },
             false,
-            false,
+            "",
         ),
-        ("12: 25 minutes on another channel", Scene { freq: |m| if (35..60).contains(&m) { 5500 } else { 5180 }, ..s() }, false, false),
-        ("9: the busy time is most of the session", Scene { busy: |m| if m < 60 { 22.0 } else { 0.1 }, ..s() }, false, false),
-        ("1: a survey each second in the busy time", Scene { event_survey_s: 1, ..s() }, true, true),
+        ("12: 25 minutes on another channel", Scene { freq: |m| if (35..60).contains(&m) { 5500 } else { 5180 }, ..s() }, false, ""),
+        ("9: the busy time is most of the session", Scene { busy: |m| if m < 60 { 22.0 } else { 0.1 }, ..s() }, false, ""),
+        ("1: a survey each second in the busy time", Scene { event_survey_s: 1, ..s() }, true, "b_busy_raised"),
         (
             "1: the outages are in minutes under the floor",
             Scene { busy: |m| if m % 5 == 0 || m % 5 == 4 { half_hour(m).min(17.0) } else { half_hour(m) }, ..s() },
             true,
-            true,
+            "b_busy_raised",
         ),
-        ("9: an outage of 10 minutes from the last busy minute", Scene { outages: vec![(64 * 60, 600)], ..s() }, false, false),
-        ("1: a hole in the busy time", Scene { hole: 52..58, ..s() }, true, true),
-        ("9: only 3 busy minutes before a hole", Scene { outages: vec![(36 * 60, 10)], hole: 38..58, ..s() }, false, false),
+        ("9: an outage of 10 minutes from the last busy minute", Scene { outages: vec![(64 * 60, 600)], ..s() }, false, ""),
+        ("1: a hole in the busy time", Scene { hole: 52..58, ..s() }, true, "b_busy_raised"),
+        ("9: only 3 busy minutes before a hole", Scene { outages: vec![(36 * 60, 10)], hole: 38..58, ..s() }, false, ""),
     ];
     for (name, scene, cause, blind) in rows {
         let r = scene.report();
@@ -250,12 +260,14 @@ fn each_state_of_the_table_gives_its_cause_and_its_blind() {
             let f = &e.finding;
             assert_eq!(has(f, "a_busy_raised"), cause, "{name}: {f:#?}");
             assert_eq!(f.network_causes.contains(&NetworkCause::BusyChannel), cause, "{name}: {f:#?}");
-            assert_eq!(has(f, "b_busy_raised"), blind, "{name}: {f:#?}");
-            if blind {
+            for code in ["b_busy_raised", "b_busy_own"] {
+                assert_eq!(has(f, code), blind == code, "{name}: {f:#?}");
+            }
+            if !blind.is_empty() {
                 assert_eq!((f.attribution, f.confidence), (Attribution::Inconclusive, Confidence::Low), "{name}");
             }
         }
-        if blind {
+        if !blind.is_empty() {
             continue;
         }
         let before = scene.before();
@@ -287,11 +299,11 @@ fn a_harmful_busy_time_is_a_session_finding() {
         ("no failure in it", Scene { outages: vec![], ..reject() }),
         ("two outages can be chance", Scene { outages: vec![(2400, 10), (2700, 10)], ..reject() }),
         ("as many failures in the other time", Scene { outages: (5..85).step_by(5).map(|m| (m * 60, 10)).collect(), ..reject() }),
-        ("our own traffic", Scene { own: Own::Traffic, ..reject() }),
+        ("our own traffic", Scene { own: Own::Traffic(2), ..reject() }),
         ("a calm channel", Scene { busy: calm, ..reject() }),
         ("the router answered each time: the fault is beyond it", Scene { router_answers: true, ..reject() }),
         ("two very late answers can be chance", Scene { outages: vec![], stalls: vec![2400, 2700], ..reject() }),
-        ("late answers with our own traffic", Scene { outages: vec![], stalls: vec![2400, 2700, 3000], own: Own::Traffic, ..reject() }),
+        ("late answers with our own traffic", Scene { outages: vec![], stalls: vec![2400, 2700, 3000], own: Own::Traffic(2), ..reject() }),
     ];
     for (name, scene) in silent {
         assert!(busy_findings(&scene.report()).is_empty(), "{name}");
@@ -349,4 +361,33 @@ fn a_second_wifi_path_on_busy_air_is_no_second_witness() {
         assert_eq!((f.attribution, f.confidence), (Attribution::Inconclusive, Confidence::Low), "{}: {f:#?}", e.iface);
         assert_eq!(has(f, "a_busy_channel"), e.iface == "wlo1", "80 % is usual there: the fixed limit names it");
     }
+}
+
+/// A Wi-Fi path without cable on a full channel lost its link for 4 minutes, and another program scanned
+/// all the time. An end of the link that is only a timeout is no act of the access point.
+fn lost_link(by_ap: Option<bool>, timed_out: bool) -> Finding {
+    let mut a = Analyzer::new(Opts::default());
+    let gone = 45 * 60..49 * 60;
+    for i in 0..90 * 60 {
+        let (t, lost) = (t0() + Duration::seconds(i), gone.contains(&i));
+        a.push(&env(t, tick("wlo1", IfaceRole::Wifi, lost.then_some(PathState::LinkDown), if lost { Own::Scan } else { Own::Quiet })));
+        if i % 10 == 0 && i > 0 {
+            a.push(&env(t, load("wlo1", 5180, half_hour(i / 60), 10)));
+        }
+    }
+    let ended = EventKind::WifiDisconnect { iface: "wlo1".into(), bssid: None, reason_code: None, reason: None, by_ap, timed_out };
+    a.push(&env(t0() + Duration::seconds(gone.start), Record::Event(ended)));
+    let r = a.finish(&[]);
+    assert_eq!(r.episodes.len(), 1);
+    r.episodes[0].finding.clone()
+}
+
+#[test]
+fn a_lost_link_on_a_full_channel_blames_the_network_only_when_the_access_point_ended_it() {
+    let f = lost_link(None, true);
+    assert_eq!((f.attribution, f.confidence), (Attribution::Inconclusive, Confidence::Low), "{f:#?}");
+    assert!(has(&f, "b_busy_own") && has(&f, "a_ap_disconnect"), "{f:#?}");
+    let f = lost_link(Some(true), false);
+    assert_eq!((f.attribution, f.confidence), (Attribution::NetworkDespiteHost, Confidence::High), "{f:#?}");
+    assert!(f.blinded.is_empty(), "{f:#?}");
 }

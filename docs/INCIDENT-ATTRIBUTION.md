@@ -121,7 +121,8 @@ Observer results carry no network causes.
 **Busy time** (`analyze::busy`, ADR 0025; task 0636). The usual level of a channel is the median over
 the minutes of the session on this channel (`usual_busy_levels`), with at least 30 minutes<!--lim: ANOMALY_MIN_MINUTES--> of
 readings. A busy time starts at 20 %<!--lim: BUSY_ANOMALY_FLOOR_PCT--> or at twice the usual level, the larger one. Readings in the
-time of our own load (speed test, scan, traffic) do not count. An outage is in a busy time when at
+time of our own load (speed test, scan, traffic, or no traffic counters) do not count for the cause. They count
+for the blind: full air hides the router and the line, whoever sends (`b_busy_own`). An outage is in a busy time when at
 least half of it, with 60 s<!--lim: SIGNAL_WINDOW_S--> on each side, is. The text has both numbers and says "a likely reason": it
 is a hint, never a proof, and it names no source of the load. The shortest length and the other
 limits: `crates/lw-core/src/analyze/busy/limits.rs`.
@@ -471,7 +472,7 @@ Implemented in phase 1: `Finding.blinded: Vec<Blind>` with `Blind { element, by,
 `network` / `network_despite_host` / `host_and_network` only for a Wi-Fi incident with a blinding condition at or
 above its threshold (`BUSY_CHANNEL_PCT` or a busy time of section 5a, `WEAK_SIGNAL_DBM`) and nothing independent: no
 comparable path, no other failed path (a second Wi-Fi path that is on busy air too does not count), no trusted router log, router reboot or WAN-down, no AP
-disconnect or channel switch. An episode that proves it failed beyond the router
+disconnect (one that is only a timeout does not count) or channel switch. An episode that proves it failed beyond the router
 (`beyond_router_proven`, ADR 0010) is not blinded by the radio. Confidence is `low`. The engine counts it apart
 (`Report.inconclusive_incidents`), never as a network incident. Observer results never carry blinds.
 

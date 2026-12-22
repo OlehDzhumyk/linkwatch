@@ -206,8 +206,8 @@ fn wifi_quality_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<NetworkCau
         let dbm = format!("{:.0}", f.signal_dbm.unwrap_or_default());
         hint(causes, evidence, NetworkCause::WeakSignal, crate::msg!("a_weak_signal", "The Wi-Fi signal was weak ({dbm} dBm).", dbm = dbm));
     }
-    if let Some(b) = busy::of(f) {
-        hint(causes, evidence, NetworkCause::BusyChannel, b.cause);
+    if let Some(cause) = busy::of(f).and_then(|b| b.cause) {
+        hint(causes, evidence, NetworkCause::BusyChannel, cause);
     }
 }
 

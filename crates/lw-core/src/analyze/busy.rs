@@ -6,8 +6,11 @@
 //! stay for a channel that is always busy, and for a session too short to know a usual level.
 //!
 //! Each minute counts once, for any number of readings, so the 1 s readings of a busy time (task
-//! 0558) move nothing. Each channel has its own usual level. A reading in the time of our own load, on
-//! any Wi-Fi path of this host, counts for neither level.
+//! 0558) move nothing. Each channel has its own usual level.
+//!
+//! Two questions, two answers. "Was the air full?" reads every reading: full air hides the router and
+//! the line, whoever sends. "Was it full because of other senders?" (the cause, the note, the finding)
+//! reads only the readings without our own load, on any Wi-Fi path of this host.
 
 use super::accs::{IfAcc, RadioAcc, StallAcc};
 use super::limits::{ANOMALY_BUCKET_S, tick_floor};
@@ -47,8 +50,10 @@ pub(super) struct Channel {
     on: Vec<(DateTime<Utc>, u32, u32)>,
     pub(super) own: own_load::OwnLoad,
     pub(super) ticks: finding::MinuteTicks,
-    /// Set by [`seal`], in order.
+    /// The busy times without our own load. Set by [`seal`], in order.
     times: Vec<BusyTime>,
+    /// The busy times of all readings, also those with our own load. Set by [`seal`], in order.
+    full: Vec<BusyTime>,
 }
 
 /// Takes one survey reading.
@@ -59,17 +64,25 @@ pub(super) fn record_load(a: &mut RadioAcc, ts: DateTime<Utc>, c: &ChannelLoad) 
 
 /// Sorts the readings of every path and finds its busy times.
 pub(super) fn seal(ifs: &mut BTreeMap<String, IfAcc>) {
-    let mut loud: Vec<i64> = ifs.values().flat_map(|a| a.radio.channel.own.buckets()).collect();
+    let mut loud: Vec<i64> = ifs.values().flat_map(|a| a.radio.channel.own.loud()).collect();
+    let mut own: Vec<i64> = ifs.values().flat_map(|a| a.radio.channel.own.unknown()).chain(loud.iter().copied()).collect();
     loud.sort_unstable();
+    own.sort_unstable();
     for a in ifs.values_mut().map(|a| &mut a.radio) {
         // Two stable sorts by the same times: the lists stay in step.
         a.busy.sort_by_key(|(t, _)| *t);
         a.channel.on.sort_by_key(|(t, ..)| *t);
-        a.channel.times = busy_times(&a.busy, &a.channel.on, &loud);
+        let all = readings(&a.busy, &a.channel.on);
+        let without =
+            |held: &[i64]| -> Vec<BusyReading> { all.iter().filter(|r| !own_load::covers(held, r.ts, r.interval_ms)).copied().collect() };
+        // A reading beside a load that nobody read is in the usual level: it can only raise it.
+        let usual = usual_busy_levels(&without(&loud));
+        a.channel.times = busy_times(&without(&own), &usual);
+        a.channel.full = busy_times(&all, &usual);
     }
 }
 
-/// One survey reading of a Wi-Fi channel that is not in the time of our own load.
+/// One survey reading of a Wi-Fi channel.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BusyReading {
     pub ts: DateTime<Utc>,
@@ -129,15 +142,15 @@ fn minute_index(ts: DateTime<Utc>) -> i64 {
     ts.timestamp().div_euclid(ANOMALY_BUCKET_S)
 }
 
-/// The busy times of one path, in order.
-fn busy_times(busy: &[(DateTime<Utc>, f64)], on: &[(DateTime<Utc>, u32, u32)], loud: &[i64]) -> Vec<BusyTime> {
-    let readings: Vec<BusyReading> = busy
-        .iter()
-        .zip(on)
-        .map(|(&(ts, pct), &(_, freq_mhz, interval_ms))| BusyReading { ts, freq_mhz, interval_ms, pct })
-        .filter(|r| !own_load::covers(loud, r.ts, r.interval_ms))
-        .collect();
-    let (minutes, usual) = (minutes(&readings), usual_busy_levels(&readings));
+/// All readings of one path: the lists of [`RadioAcc::busy`] and [`Channel::on`] are in step.
+fn readings(busy: &[(DateTime<Utc>, f64)], on: &[(DateTime<Utc>, u32, u32)]) -> Vec<BusyReading> {
+    let one = |(&(ts, pct), &(_, freq_mhz, interval_ms))| BusyReading { ts, freq_mhz, interval_ms, pct };
+    busy.iter().zip(on).map(one).collect()
+}
+
+/// The busy times in the readings of one path against its `usual` levels, in order.
+fn busy_times(readings: &[BusyReading], usual: &BTreeMap<u32, f64>) -> Vec<BusyTime> {
+    let minutes = minutes(readings);
     let start = |m: &Minute| usual.get(&m.freq_mhz).map(|u| (RAISED_RATIO * u).max(RAISED_FLOOR_PCT));
     let stays = |m: &Minute| usual.get(&m.freq_mhz).zip(start(m)).is_some_and(|(u, s)| m.pct >= u + STAY_PART * (s - u));
     let joined = |a: &Minute, b: &Minute| {
@@ -179,22 +192,28 @@ fn busy_time(run: &[Minute], usual: f64) -> Option<BusyTime> {
 }
 
 impl RadioAcc {
-    /// The busy time that holds at least [`OUTAGE_PART`] of the outage `start..end` with the window
-    /// on each side. The window ends where the readings of the path begin and end.
-    fn busy_time_of(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> Option<(&BusyTime, Span)> {
+    /// The time of `times` that holds at least [`OUTAGE_PART`] of the outage `start..end` with the
+    /// window on each side. The window ends where the readings of the path begin and end.
+    fn time_of<'a>(&self, times: &'a [BusyTime], start: DateTime<Utc>, end: DateTime<Utc>) -> Option<(&'a BusyTime, Span)> {
         let (first, last) = (self.busy.first()?.0, self.busy.last()?.0);
         let window = Duration::seconds(SIGNAL_WINDOW_S);
         let w = ((start - window).max(first.min(start)), (end + window).min(last.max(end)));
-        let times = &self.channel.times;
         let near = times[times.partition_point(|t| t.span.1 <= w.0)..].iter().take_while(|t| t.span.0 < w.1);
         let part = |t: &BusyTime| (t.span.1.min(w.1) - t.span.0.max(w.0)).as_seconds_f64() / (w.1 - w.0).as_seconds_f64();
         near.map(|t| (t, w)).find(|(t, _)| part(t) >= OUTAGE_PART)
     }
 
-    /// The channel around the outage `start..end`, when it was much busier than usual. `None` also
-    /// when each reading near the outage was in the time of our own load.
+    /// The air was full around the outage `start..end`: the channel was much busier than usual, whoever
+    /// sent, also this host.
+    pub(super) fn air_full(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> bool {
+        self.time_of(&self.channel.full, start, end).is_some()
+    }
+
+    /// The channel around the outage `start..end`, when it was much busier than usual because of
+    /// other senders. `None` also when each reading near the outage was in the time of our own load, or
+    /// of a load that nobody read.
     pub(super) fn busy_raised(&self, start: DateTime<Utc>, end: DateTime<Utc>) -> Option<BusyRaised> {
-        let (time, w) = self.busy_time_of(start, end)?;
+        let (time, w) = self.time_of(&self.channel.times, start, end)?;
         let pct = median(in_window(&time.readings, w.0, w.1).iter().map(|(_, b)| *b))?;
         Some(BusyRaised { pct, usual: time.usual })
     }
