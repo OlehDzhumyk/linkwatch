@@ -38,7 +38,7 @@ Model: Sonnet. Kind: tests; a defect it finds becomes its own task.
       (limit 35 times; linear 11 to 20, the old form 460). The owner decides if this is enough.
 - [x] The test fails when `other_wifi_notes` is made quadratic again (show it with a temporary edit; do not commit it).
 - [x] The test runs in the normal CI test job, not under `#[ignore]`, and takes under 5 s.
-- [ ] Full CI passes. No golden change.
+- [x] Full CI passes. No golden change.
 
 ## How to check
 
