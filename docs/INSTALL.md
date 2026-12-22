@@ -262,8 +262,9 @@ group. This is a decision of the project, because the group has a risk.
 
 **Without the group** (the default) linkwatch works as usual. Only these codes are missing: the reason
 of a Wi-Fi disconnect (from wpa_supplicant) and the Wi-Fi state (from iwd). They are unknown, not
-absent: the session has a `manager` event `not_seen` (`why: permission`), and the log of the service
-names this part of the guide.
+absent: the session has a `manager` event `not_seen`, and the log of the service gives the reason and
+names this part of the guide. The `why` of the event is `permission`, or `not_running` when linkwatch
+started before the program.
 
 **With the group** a session stores these codes. No report uses them yet. Most people do not need this.
 
@@ -679,11 +680,12 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
   service stays disabled. If you changed the configuration and the new package has a different
   default file, `dpkg` asks which one to use: press Enter to keep yours.
 - Remove the program, keep the data: `sudo dpkg -r linkwatch`. The folder `/etc/linkwatch` and the
-  file `/etc/sysctl.d/90-linkwatch.conf` stay too. The system user `linkwatch`
-  stays, with its groups. If you install the package again, the service does not start by itself: run `sudo systemctl start linkwatch`.
+  file `/etc/sysctl.d/90-linkwatch.conf` stay too. The system user `linkwatch` stays, with its
+  groups. If you install the package again, the service does not start by itself: run
+  `sudo systemctl start linkwatch`.
 - Remove everything, including `/etc/linkwatch`, the sysctl file and the web token:
-  `sudo dpkg -P linkwatch`. This also deletes the system user and the group `linkwatch`. A file that you put into `/etc/linkwatch` (for example `site.toml`) stays, and
-  then the folder stays too.
+  `sudo dpkg -P linkwatch`. This also deletes the system user and the group `linkwatch`. A file that
+  you put into `/etc/linkwatch` (for example `site.toml`) stays, and then the folder stays too.
   The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it: without the
   user `linkwatch`, a new system user can get the same number and then read, change and delete these
   files. If you install again later and the check says `data dir` FAIL, start the service once:
