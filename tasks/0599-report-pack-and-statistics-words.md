@@ -1,11 +1,11 @@
 ---
 id: 0599
 title: "Report, support pack and statistics: wrong or missing words of the backlog triage (0595)"
-status: doing
+status: todo
 priority: p2
 size: m
 depends: 0295, 0548
-branch: t3/task-0599a
+branch:
 ---
 
 ## Why
@@ -13,6 +13,8 @@ branch: t3/task-0599a
 Task 0595 checked the old follow-ups against master (b841f044). These items change text or numbers that a person reads.
 The source of each box is in brackets. A box starts with a test that fails on master. Explain each golden entry.
 Task 0295 (same crates) goes first; it deletes duplicated pack text.
+
+Part 0599a is merged (the checked boxes). The open boxes have no branch.
 
 ## Done when
 

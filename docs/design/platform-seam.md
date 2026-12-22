@@ -1,6 +1,6 @@
 # Platform seam: Linux-only calls behind one line, compile check for macOS and Windows (task 0404)
 
-Status: draft for the owner, 2026-12-21. Docs only. Base: 47ce7e8a; every `file:line` is at that commit.
+Status: accepted by the owner, 2026-12-22, and built (tasks 0583 to 0591, 0612). Base: 47ce7e8a; every `file:line` is at that commit.
 Tasks: 0583-0591 (section 7). Folds in 0543. Kind of all tasks: refactor, no golden change.
 
 ## 1. Result in short

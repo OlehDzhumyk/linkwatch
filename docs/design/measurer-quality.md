@@ -1,6 +1,6 @@
 # Is the measurer itself good? (spec for task 0639)
 
-Status: draft for the owner. Task: [tasks/0639](../../tasks/0639-spec-measurer-quality-and-calibration.md).
+Status: accepted by the owner, 2026-12-22: option a for each decision. The analysis steps wait until the collection ends. Task: [tasks/0639](../../tasks/0639-spec-measurer-quality-and-calibration.md).
 Code citations are for master `0cf7f5d5`. Kernel citations `[K..]` are in the section "Sources" (read 2026-12-22, Linux 7.4).
 Paths without a prefix are below `crates/`.
 

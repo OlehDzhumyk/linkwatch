@@ -1,6 +1,6 @@
 # Web token: automatic token, device command, home-network listen (task 0440)
 
-Status: spec, waits for the owner's yes. Depends on 0439 (sign-in page, 90-day cookie).
+Status: built (ADR 0014, tasks 0439 and 0440). ADR 0021 and [home-mode.md](home-mode.md) change parts of it.
 Later work (named credentials, one-time links, audit log): [access-model.md](access-model.md).
 
 ## 1. Goal

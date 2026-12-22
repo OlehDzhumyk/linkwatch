@@ -1,6 +1,6 @@
 # Inventory: each value that the network and the hardware can give (task 0676)
 
-Status: draft for the owner, 2026-12-22. Docs only. Base: ec154fb5.
+Status: in use, 2026-12-22. The coordinator took the defaults D1 b, D2 b, D3 a, D4 a, D5 a; the owner may change them. Docs only. Base: ec154fb5.
 Scope (owner 2026-12-22): the network, and the hardware as far as it touches the connection. Other host values only when they can disturb a measurement.
 The two earlier specifications start from a question: "which fault does this prove". This one starts from the interfaces of the kernel and of macOS.
 Related: [lan-and-web-collection.md](lan-and-web-collection.md) (rows A1 to F7), [platform-maximum.md](platform-maximum.md) (L1 to L6, M1 to M10, W1 to W10), [ethernet-telemetry.md](ethernet-telemetry.md).

@@ -4,7 +4,7 @@ title: After 1.0: macOS minimal observer (link, ICMP, DNS, TCP, CoreWLAN Wi-Fi, 
 status: todo
 priority: p3
 size: l
-depends: 0404, 0405
+depends: 0404, 0405, 0678, 0679
 branch:
 ---
 

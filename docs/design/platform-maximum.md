@@ -1,6 +1,6 @@
 # The most from each platform (spec for task 0640)
 
-Status: draft for the owner, 2026-12-22. Task: [tasks/0640](../../tasks/0640-spec-the-most-from-each-platform.md).
+Status: accepted, 2026-12-22: the owner asked for all data of each platform; the coordinator reads that as D1 to D4 option a. D5 (a Windows computer) is open. Task: [tasks/0640](../../tasks/0640-spec-the-most-from-each-platform.md).
 It extends [platform-signals.md](platform-signals.md): that document says what happens when a signal is missing, this one
 says which sources each platform has. Code citations are for master `112f9320`.
 

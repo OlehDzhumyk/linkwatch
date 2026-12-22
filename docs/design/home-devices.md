@@ -1,6 +1,6 @@
 # History of the devices in a network (spec for task 0690)
 
-Status: draft for the owner, 2026-12-22. No code starts before the owner accepts it (store format and private data).
+Status: accepted by the owner, 2026-12-22: D1 a, D2 a, D3 a, and the store format (ADR 0026). Code: tasks 0691 to 0697, not started.
 Code facts: master `0c602051`. ADR draft: [0026](../adr/0026-device-history-in-one-file-after-a-yes-for-each-network.md).
 Builds on [home-mode.md](home-mode.md) (§6, rows H1-H8), [ADR 0013](../adr/0013-continuous-mode-retention-and-daily-summaries.md) and [ADR 0018](../adr/0018-evidence-bundle.md).
 All addresses, MACs and names below are invented.
@@ -463,7 +463,7 @@ c4405a19  -               printer   192.0.2.40   02:00:5e:10:00:40  2026-12-20 1
 
 ## 12. Decisions for the owner
 
-**Decided by the owner on 2026-12-22: D1 a, D2 a, D3 a.** The store format (section 7, ADR 0026) still needs a yes.
+**Decided by the owner on 2026-12-22: D1 a, D2 a, D3 a.** The owner accepted the store format (section 7, ADR 0026) too.
 
 | # | Question | Options | Recommendation and reason |
 |---|---|---|---|

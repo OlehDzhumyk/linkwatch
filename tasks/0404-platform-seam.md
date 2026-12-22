@@ -1,7 +1,7 @@
 ---
 id: 0404
 title: After 1.0: platform seam: lw-sense behind traits, macOS and Windows compile check in CI
-status: todo
+status: done
 priority: p3
 size: m
 depends: 0583, 0584, 0585, 0586, 0587, 0588, 0589, 0590, 0591
@@ -37,13 +37,13 @@ What stays open, so the boxes below are not ticked:
   system it gives an empty list. It is code behind `alerts`, so the check does not see it.
   The design (section 9) leaves it to 0407 and 0408.
 
-The coordinator decides if 0404 closes with these two in their own tasks.
+Decision of the coordinator, 2026-12-22: 0404 closes. 0612 is done (native jobs on macOS and Windows runners check `lw-tls`,
+`cve` and `alerts`). `local_prefixes.rs` stays the one known exception; 0678 (macOS) and 0680 (Windows) have it.
 
 ## Done when
 
-- [ ] Every Linux-only call is inside a Linux module of lw-sense or lw-check; the other crates build for macOS and Windows in CI.
-- [ ] No golden change; Linux behaviour unchanged.
-- [ ] Owned files: 
+- [x] Every Linux-only call is inside a Linux module of lw-sense or lw-check, with the exception named in "State"; the other crates build for macOS and Windows in CI.
+- [x] No golden change; Linux behaviour unchanged.
 
 ## How to check
 

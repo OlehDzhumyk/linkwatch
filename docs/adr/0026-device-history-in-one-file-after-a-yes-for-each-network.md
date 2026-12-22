@@ -1,6 +1,6 @@
 # 0026. The device history is one file, and each network needs its own yes
 
-* Status: proposed (task 0690; the owner has not accepted it yet)
+* Status: accepted (task 0690; the owner, 2026-12-22)
 * Date: 2026-12-22
 
 ## Context

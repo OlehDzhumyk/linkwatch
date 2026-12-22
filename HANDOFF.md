@@ -14,7 +14,7 @@ Updated: 2026-12-22 by coordinator thread 12
 - Reviews: neon only. While neon has no quota, an Opus read-only reviewer. At most 3 rounds; back only for a must.
 - No tag, release or lab deploy without the owner's word.
 - Direction (owner 2026-12-22): first collect all possible data on each platform, then analysis, web UI last.
-- Work items: `ak tasks next`, `ak tasks list`. Three tasks have the status `doing` without a worker: 0405, 0599, 0690.
+- Work items: `ak tasks next`, `ak tasks list`. No task has the status `doing`, except 0600 (section 2).
 
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
@@ -28,13 +28,11 @@ Lab runs a dev build and records. An upgrade starts a new session.
 2. Collectors (`docs/design/collection-inventory.md`): 0667, 0683, 0684, 0685; then 0642, 0643, 0649, 0650, 0682, 0686-0689. 0677 waits for 0667. Briefs exist for 0667, 0642, 0643, 0649, 0650.
 3. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 4. macOS: 0678, 0679 after 0632. CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
-5. Home device history 0691-0697, after the answers in section 4.
-6. Process text: `.git/handover/todo-process-changes.md`.
+5. Home device history 0691-0697: the owner accepted all of it (ADR 0026, 2026-12-22). First 0691, 0692, 0693.
 
 ## 4. Needs owner
 | # | Question | Default |
 |---|----------|---------|
-| 1 | Device history: D1-D3 are accepted (all a, 2026-12-22). Still open: the store format, ADR 0026 (one file, `device-history.json`, mode 0600) | no work on 0691-0697 |
 | 2 | Release after 1.1.1 | no release |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 5 | Paid signing certificates (0410, 0411) | none |

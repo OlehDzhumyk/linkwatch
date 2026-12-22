@@ -2,7 +2,7 @@
 id: 0655
 title: "The headline names the busy channel, the full channel and the weak signal"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends: 0636
 branch:

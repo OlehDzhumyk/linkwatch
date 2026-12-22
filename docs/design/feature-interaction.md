@@ -1,6 +1,6 @@
 # How the open features work together (design for task 0654)
 
-Status: draft for the owner, 2026-12-22. Task: [tasks/0654](../../tasks/0654-how-the-features-work-together.md).
+Status: accepted by the owner, 2026-12-22: option a for each decision, but D2 never delays a collector. Task: [tasks/0654](../../tasks/0654-how-the-features-work-together.md).
 Base: master `077361af`, and the branches of tasks 0636, 0600 (step 1) and 0628 as they were on that day.
 This document says who decides when two specs speak about the same second. Nothing here was run: it comes from reading the code, the branches and the specs.
 

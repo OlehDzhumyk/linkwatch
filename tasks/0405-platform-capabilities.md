@@ -1,7 +1,7 @@
 ---
 id: 0405
 title: After 1.0: session records which signals the platform gives; missing signal is unknown, never good
-status: doing
+status: blocked
 priority: p3
 size: m
 depends:
@@ -11,6 +11,8 @@ branch: t3/task-0405
 ## Why
 
 Owner 2026-12-08: macOS and Windows hosts as second and third observation points for `compare`, after 1.0. Estimate and limits: HANDOFF owner-answers line of 2026-12-08. A Mac or Windows host gives fewer signals (no nl80211 retries, beacon loss, MLME events, USB resets). The session must say which signals the platform gives, and the analyzer must treat a missing signal as unknown (masking), never as good. Else an observer fault can be blamed on the network. Kind: behaviour change (session format: additive meta field; spec with the owner yes first).
+
+Items 1 to 3 (0626, 0627, 0628) are merged. This task has no own code left. It waits for 0629 to 0632 and closes with 0632.
 
 ## Done when
 

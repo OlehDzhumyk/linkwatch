@@ -2,7 +2,7 @@
 id: 0660
 title: "Measurer quality 1: one list says what is good, in doubt or not read"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends: 0639
 branch:

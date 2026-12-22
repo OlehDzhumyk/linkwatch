@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Owner 2026-12-22: a history of the devices of a network, with a warning, delete, automatic delete and hiding. Code starts only after the owner accepted the specification and ADR 0026.
+Owner 2026-12-22: a history of the devices of a network, with a warning, delete, automatic delete and hiding. The owner accepted the specification (D1 a, D2 a, D3 a) and ADR 0026 on 2026-12-22.
 Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), sections 3.3, 5, 8, 8.1 and 8.2. No layout work: the page comes in the UI pass. The texts of sections 5, 6.3 and 8.2 go into both locale files.
 
 ## Done when

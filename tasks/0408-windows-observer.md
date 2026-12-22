@@ -1,14 +1,16 @@
 ---
 id: 0408
 title: After 1.0: Windows minimal observer (IP Helper, IcmpSendEcho2Ex, WlanAPI, service)
-status: todo
+status: blocked
 priority: p3
 size: l
-depends: 0404, 0405
+depends: 0404, 0405, 0680, 0681
 branch:
 ---
 
 Note: remove the Windows `run` refusal of task 0590.
+
+Waits (owner 2026-12-22): Windows maybe later, not now.
 
 Parts: 0680 and 0681 have the work. This task closes with them.
 

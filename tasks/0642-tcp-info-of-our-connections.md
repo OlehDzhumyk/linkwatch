@@ -2,7 +2,7 @@
 id: 0642
 title: "TCP_INFO of our own TCP probe and speed test: collect"
 status: todo
-priority: p2
+priority: p1
 size: s
 depends: 0641
 branch:

@@ -1,7 +1,7 @@
 ---
 id: 0690
 title: "Spec: a history of the devices in the home network, with a warning, delete, auto-delete and masking"
-status: doing
+status: done
 priority: p1
 size: m
 depends:
@@ -23,7 +23,7 @@ Owner 2026-12-22: store the devices of the network (IP, MAC, name) as a history,
 - [x] Hard cases: a phone that changes its MAC; one device with two addresses; the same IP for two devices; a router that answers for others; a device that is asleep; two linkwatch hosts; a changed home network.
 - [x] Code tasks with owned files, and at most 3 decisions for the owner.
 
-Result: [docs/design/home-devices.md](../docs/design/home-devices.md), [ADR 0026](../docs/adr/0026-device-history-in-one-file-after-a-yes-for-each-network.md) (proposed), code tasks 0691 to 0697. Owner 2026-12-22: D1 a, D2 a, D3 a (section 12). Open: the owner accepts the store format (ADR 0026).
+Result: [docs/design/home-devices.md](../docs/design/home-devices.md), [ADR 0026](../docs/adr/0026-device-history-in-one-file-after-a-yes-for-each-network.md) (proposed), code tasks 0691 to 0697. Owner 2026-12-22: D1 a, D2 a, D3 a (section 12). The owner accepted the store format too (ADR 0026), 2026-12-22. Code starts after the pause.
 
 ## How to check
 

@@ -1,7 +1,7 @@
 ---
 id: 0639
 title: "Spec: how good are the data of this device, a calibration that is used, and which low-level sources to add"
-status: todo
+status: done
 priority: p1
 size: m
 depends:
@@ -27,7 +27,7 @@ packets. The checks of the data quality and the new `calibrate` still need the o
 - [x] It defines the new `calibrate`: alone, and with a second device side by side; how long it stays valid; and where `analyze`, `compare` and the trust of the observer read it.
 - [x] It ranks the low-level sources that we do not collect, with value, load, needed permission and privacy: kernel time stamps, `TCP_INFO` of our own probes, retransmissions, path MTU, monitor mode (with task 0559), packet capture. It says which ones we refuse and why.
 - [x] It lists the implementation steps as small tasks and at most 5 decisions for the owner, each with a recommended option.
-- [ ] The owner accepts the spec before code. The three accepted sources need no second yes: their steps come first.
+- [x] The owner accepts the spec before code. The three accepted sources need no second yes: their steps come first. (Owner 2026-12-22: option a for each decision; the analysis part waits until the collection ends.)
 
 ## How to check
 
