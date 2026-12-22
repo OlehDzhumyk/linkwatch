@@ -21,10 +21,11 @@ Updated: 2026-12-22 by coordinator thread 12
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 
-Lab runs a dev build and records. An upgrade starts a new session.
+Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
+Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, then enable the service (owner only).
 
 ## 3. Next, only after the pause (ordered)
-1. Lab update with the collectors 0641, 0648, 0698: only when the owner says so (2026-12-22: "do not touch the lab for now").
+1. Lab update with the collectors 0641, 0648, 0698 and a new recording: only when the owner says so.
 2. Collectors (`docs/design/collection-inventory.md`): 0667, 0683, 0684, 0685; then 0642, 0643, 0649, 0650, 0682, 0686-0689. 0677 waits for 0667. Briefs exist for 0667, 0642, 0643, 0649, 0650.
 3. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 4. macOS: 0678, 0679 after 0632. CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.

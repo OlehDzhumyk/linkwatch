@@ -50,7 +50,7 @@ Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-m
    `testdata/golden/local-*` (gitignored); never commit or print their raw lines. No home paths,
    LAN IPs, SSIDs, place names, router models in commits or fixtures.
 2. **Loading the measuring host.** While `ssh lab` records a live session, run no build or test
-   there: it makes observer incidents. It records now (2026-12-22).
+   there: it makes observer incidents. Owner 2026-12-22: it does not record; it is a CI host.
 3. **Changing golden files to make a test pass.** A refactor must not change any
    `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain each diff
    entry.
