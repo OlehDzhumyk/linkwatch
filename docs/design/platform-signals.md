@@ -1,6 +1,6 @@
 # Which signals a platform gives (spec for task 0405)
 
-Status: draft, waits for the owner's yes. No code. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
+Status: accepted by the owner, 2026-12-22: option a) for D1 to D5. No code yet; build tasks 0626 to 0632. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
 Owner, 2026-12-22: "first the specification". Code citations are for master `31460ec1`.
 
 ## 1. Result in short
@@ -385,7 +385,7 @@ real session. Synthetic sessions test them.
 
 | # | Item | The row that fails without it |
 |---|---|---|
-| 1 | Model: `SignalSet`, meta field, event, bindings. The two exhaustive matches of `crates/lw-web/src/api/guest_view.rs` (event :180, meta :233), and the rule in `redact.rs`. `docs/CONTRACTS.md`, ADR 0022. No `readable(2)`. | A signal in neither list reads as missing. A meta without the field reads as the full set. |
+| 1 | Model: `SignalSet`, meta field, event, bindings. The two exhaustive matches of `crates/lw-web/src/api/guest_view.rs` (event :180, meta :233), and the rule in `redact.rs`. `docs/CONTRACTS.md`, a new ADR (next free number). No `readable(2)`. | A signal in neither list reads as missing. A meta without the field reads as the full set. |
 | 2 | `lw-sense`, memory only: `Option` for the role and the lists; "unreadable" from the non-Linux index reader. | The watch knows an index and then gets the value of the non-Linux reader: no adapter reset. |
 | 3 | `Sample.link` and the traffic deltas are optional. The rules of 5.1 in the classifier, the coverage, the witness test and `LinkTrack::read`. The 5 UI lines (`cards.ts`, `first_run.ts`, `topology.ts`, `wifi.ts`). | Unread link and failed probes: no outage, and not good time. Unread link and good probes: `ok`. Case 15: Ethernet is no witness, also in the hold. Good link, then unread: no `LinkChange`. |
 | 4 | Analyzer: the set over time, M18, 4.3, origin, Trust, session lines, `kept.rs`. All code that must know the new `BlindCause`: `removed_by` and `BLINDS` (`advisor/escalate.rs`), `blind_words` (`crates/lw-check/src/readiness/escalate.rs:45`), `BLIND` (`escalate.ts:20`), and the texts in both languages, bindings and `dist`. `INCIDENT-ATTRIBUTION.md` §10, `ANALYSIS-MAP.md`. | Each row of 4.5 except 15. A Linux session with no field: the same result. A permission lost at 12:00: an outage at 11:00 is judged as before. |
