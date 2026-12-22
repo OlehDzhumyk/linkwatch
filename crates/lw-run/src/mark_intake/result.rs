@@ -151,9 +151,8 @@ mod tests {
         write(&req, &Outcome::Refused).unwrap();
         delete_old(dir.path());
         assert!(path_of(&req).exists(), "a CLI still waits for it");
-        let old = std::time::SystemTime::now() - RESULT_KEEP;
         for p in [&req, &path_of(&req)] {
-            std::fs::File::options().write(true).open(p).unwrap().set_modified(old).unwrap();
+            std::fs::File::options().write(true).open(p).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
         }
         delete_old(dir.path());
         assert!(!path_of(&req).exists() && req.exists());
