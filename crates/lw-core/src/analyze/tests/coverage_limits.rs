@@ -8,8 +8,9 @@ const THIRTY_DAYS_S: i64 = 30 * 24 * 3600;
 /// Interface name, role and the state of all its samples.
 type Path = (&'static str, IfaceRole, PathState);
 
-/// The report of these paths, each with one sample at the start and one `span_s` later.
-fn markdown(paths: &[Path], span_s: i64) -> String {
+/// The Markdown of these paths, each with one sample at the start and one `span_s` later, and
+/// the codes of `coverage_limits` in the JSON of the same report.
+fn outputs(paths: &[Path], span_s: i64) -> (String, Vec<String>) {
     let t0 = Utc.with_ymd_and_hms(2026, 3, 2, 0, 0, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for ts in [t0, t0 + Duration::seconds(span_s)] {
@@ -17,7 +18,10 @@ fn markdown(paths: &[Path], span_s: i64) -> String {
             a.push(&env(ts, samp(iface, *role, *state, 2.0)));
         }
     }
-    to_markdown(&a.finish(&[]))
+    let rep = a.finish(&[]);
+    let json = serde_json::to_value(with_headline(&rep)).unwrap();
+    let limits = json["coverage_limits"].as_array().expect("the field is always there");
+    (to_markdown(&rep), limits.iter().map(|m| m["code"].as_str().unwrap().to_string()).collect())
 }
 
 #[test]
@@ -37,9 +41,12 @@ fn the_report_shows_only_the_limits_that_apply() {
         ("one path, 31 days", &[wifi], THIRTY_DAYS_S + 86_400, true, true),
     ];
     for (name, paths, span_s, one_path, long) in rows {
-        let md = markdown(paths, span_s);
+        let (md, codes) = outputs(paths, span_s);
         assert_eq!(md.contains(ONE_PATH), one_path, "{name}:\n{md}");
         assert_eq!(md.contains(LONG), long, "{name}:\n{md}");
+        // Task 0599: the JSON names the same limits as the Markdown.
+        let want: Vec<&str> = [(one_path, "sb_one_path"), (long, "sb_long_session")].iter().filter(|r| r.0).map(|r| r.1).collect();
+        assert_eq!(codes, want, "{name}");
         if one_path || long {
             assert!(md.contains("## Session-wide limits"), "{name}:\n{md}");
         }
