@@ -19,6 +19,9 @@ At home a sign-in must not end while the device is used, and a host without a sc
 - [ ] At home the first request of a day renews the key and the cookie with one file write. Not at home the end date stays.
 - [ ] In state `away`, `router_changed` or `unknown`, a phone cannot approve view access (§10, decision 1).
 - [ ] `sudo linkwatch web home` over `127.0.0.1` shows the best state of all paths, not `away`. `web home on` and `web home off` work, with `yes` or `--yes`. INSTALL and LIMITS say what home mode does and does not do. The commands send the owner token only through the check of 0575.
+- [ ] `web home` names a permanent neighbour entry of the router as the cause of `unknown` (review 0570 g1). The rule is a pure function with a test row (g3).
+- [ ] One failed read of a good record is tried again, without a change of the file (review 0570 f4).
+- [ ] `linkwatch check` does not say "not active" while the running service keeps its last good token (review 0570 g2). LIMITS names the 1-minute limit, also for Wi-Fi roaming (g4).
 
 ## How to check
 
