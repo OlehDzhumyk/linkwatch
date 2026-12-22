@@ -318,7 +318,7 @@ On a measuring computer with a desktop, the app menu has the entry **linkwatch**
 gets the sign-in page. The entry knows only this address. If `[web] listen` has another port, or an
 address that does not include `127.0.0.1`, make a bookmark of your address in the browser.
 
-The browser gets a sign-in of its own (a key) and keeps it for 90 days. The token is not in the
+The browser gets a sign-in of its own (a key) and keeps it for 90 days; [home mode](#home-mode) renews it at home. The token is not in the
 cookie. `http://<computer-address>:8080/?token=<token>` also works: the server sets the cookie and opens the same address without the token. The browser
 history can still keep that first address with the token, so prefer the sign-in page on a shared
 device. Do not send the token in a chat: whoever has it controls the measurement.
@@ -390,8 +390,10 @@ A guest (a second phone, a technician) can see the measurement but cannot change
 
 1. Approve the guest code as in "Sign in another browser". On the Allow page, "View only" is the
    default. Type a name for the device, for example `tablet`. Or, on the measuring computer, run
-   `sudo linkwatch web approve k7mq-2xfp --view --name tablet`.
-2. The guest browser shows the UI with the pill "View only". It keeps the access for 90 days.
+   `sudo linkwatch web approve k7mq-2xfp --view --name tablet`. With home mode on, a phone can do it
+   only at home (see "Home mode").
+2. The guest browser shows the UI with the pill "View only". It keeps the access for 90 days, and longer
+   when it is used at home (see "Home mode").
 3. To see the guests, run `sudo linkwatch web guests`.
 4. To end the access of one guest, run `sudo linkwatch web revoke tablet`. Its next request gets
    the sign-in page, and an open live view stops within 1 second.
@@ -405,6 +407,38 @@ At most 36 devices, with full or view-only access together, and 4 browsers on th
 `web-guests.toml` in the data directory (mode 0600). When `linkwatch check` says that this file is
 not valid, no browser is signed in. The token still works for the commands on the computer: run
 `sudo linkwatch web revoke --all`, then sign in again.
+
+### Home mode
+
+Home mode is off until you turn it on. It tells linkwatch which network is your home. Then:
+
+- **At home**, linkwatch does not ask again for a device that you already let in: the first use on a day
+  moves the end of its access to 90 days from then.
+- **Not at home**, the end date stays, and a phone cannot let another device in. Only the measuring computer can.
+
+Home mode lets nobody in. A new device still asks once, also at home.
+
+1. On the measuring computer, run `sudo linkwatch web home`. It shows the networks of now and if this computer is at home.
+2. Run `sudo linkwatch web home on`. It shows the router and the Wi-Fi name. Type `yes` if this is your home.
+   For a script: `sudo linkwatch web home on --yes`.
+3. To turn it off, run `sudo linkwatch web home off`. It does not ask. The devices stay signed in until their end date.
+
+Your home is one router (its MAC address) and at most 4 of its Wi-Fi names. A cable counts by its router only.
+
+- **A new router:** the state is then "the router is different", and nothing counts as home. If you replaced the router, run
+  `sudo linkwatch web home on` again. It shows the old and the new router first. If you did not replace it, do not confirm: it can
+  be a copy of your network.
+- **A second Wi-Fi name of the same router** (5 GHz, for example): connect to it and run `sudo linkwatch web home on` again.
+- **A Wi-Fi without a password** (also OWE and WEP) cannot be your home.
+- **"does not know yet if this Wi-Fi has a password":** linkwatch reads this from a Wi-Fi scan. The text says when the next
+  scan comes. With `scan_s = 0` in the configuration there is no scan: set another value, run
+  `sudo systemctl restart linkwatch` and wait about 1 minute.
+- **"the router has a permanent neighbour entry":** find it with `ip neigh show nud permanent` and delete it with
+  `sudo ip neigh del <router-address> dev <interface>`. If a program or a network configuration made it, remove it there too.
+- **"the file of the home network is not valid":** `sudo linkwatch check` names the reason. `sudo linkwatch web home on` writes a new file.
+
+The record is `web-home.toml` in the data directory (mode 0600). No log line and no support pack has the network name or the MAC
+address. What home mode cannot see: [LIMITS](LIMITS.md).
 
 ### Security on a shared host
 

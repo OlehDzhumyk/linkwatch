@@ -146,3 +146,10 @@ mark --ago args=1
 mark --ago default=0
 mark --note
 mark --note args=1
+web home
+web home off
+web home off --yes
+web home off --yes args=0
+web home on
+web home on --yes
+web home on --yes args=0

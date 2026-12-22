@@ -55,7 +55,8 @@ pub(crate) struct PairTexts {
     view_only: &'static str,
     full: &'static str,
     only_host: &'static str,
-    /// After `only_host`: the command.
+    not_home: &'static str,
+    /// After `only_host` and `not_home`: the command.
     run_there: &'static str,
     name: &'static str,
     pub(crate) guest_failed: &'static str,
@@ -96,6 +97,8 @@ const EN: PairTexts = PairTexts {
     view_only: "View only",
     full: "Full access",
     only_host: "Only the measuring computer gives full access.",
+    not_home: "linkwatch does not see this device in your home network now. Then only the measuring computer lets a device in. \
+               If this browser is on that computer, open linkwatch with <code>sudo linkwatch web open</code>.",
     run_there: "Run there:",
     name: "Name of this device",
     guest_failed: "The owner allowed this browser, but its access could not be saved. Ask the owner to try again.",
@@ -136,6 +139,8 @@ const UK: PairTexts = PairTexts {
     view_only: "Тільки перегляд",
     full: "Повний доступ",
     only_host: "Повний доступ дають лише на вимірювальному комп'ютері.",
+    not_home: "linkwatch зараз не бачить цей пристрій у вашій домашній мережі. Тоді пристрої впускають лише на вимірювальному комп'ютері. \
+               Якщо цей браузер працює саме на ньому, відкрийте linkwatch командою <code>sudo linkwatch web open</code>.",
     run_there: "Виконайте там:",
     name: "Назва цього пристрою",
     guest_failed: "Власник дозволив цей браузер, але його доступ не вдалося зберегти. Попросіть власника спробувати ще раз.",
@@ -297,11 +302,14 @@ pub(crate) enum AllowAnswer {
     BadCode,
     /// Full access without a host request (home-mode.md §3).
     OnlyHost,
+    /// Home mode is on and this device is not at home (home-mode.md §10, decision 1).
+    NotHome,
     /// The page was loaded with an old cookie (home-mode.md §4).
     LoadAgain,
 }
 
-/// An answer page of `/pair`. `code` is shown only in the device command of `NotOwner` and `OnlyHost`.
+/// An answer page of `/pair`. `code` is shown only in the device command of `NotOwner`, `OnlyHost` and
+/// `NotHome`.
 pub(crate) fn answer_page(t: &PairTexts, answer: AllowAnswer, code: Option<&Code>) -> Response {
     let (text, status) = match answer {
         AllowAnswer::Allowed => (t.allowed, StatusCode::OK),
@@ -310,14 +318,17 @@ pub(crate) fn answer_page(t: &PairTexts, answer: AllowAnswer, code: Option<&Code
         AllowAnswer::Already => (t.already, StatusCode::CONFLICT),
         AllowAnswer::BadCode => (t.bad_code, StatusCode::BAD_REQUEST),
         AllowAnswer::OnlyHost => (t.only_host, StatusCode::FORBIDDEN),
+        AllowAnswer::NotHome => (t.not_home, StatusCode::FORBIDDEN),
         AllowAnswer::LoadAgain => (t.load_again, StatusCode::FORBIDDEN),
     };
     let mut body = format!("<p>{text}</p>");
     match answer {
-        AllowAnswer::NotOwner | AllowAnswer::OnlyHost => {
-            let run = if matches!(answer, AllowAnswer::OnlyHost) { t.run_there } else { t.approve_cmd };
+        AllowAnswer::NotOwner | AllowAnswer::OnlyHost | AllowAnswer::NotHome => {
+            let run = if matches!(answer, AllowAnswer::NotOwner) { t.approve_cmd } else { t.run_there };
+            // Without `--view` the command gives full access: this person wanted to give view access.
+            let view = if matches!(answer, AllowAnswer::NotHome) { " --view" } else { "" };
             let shown = code.map_or_else(|| "<code>".into(), Code::shown);
-            body.push_str(&format!("<p>{}</p>\n<pre><code>{APPROVE_COMMAND} {}</code></pre>", run, escape(&shown)));
+            body.push_str(&format!("<p>{run}</p>\n<pre><code>{APPROVE_COMMAND} {}{view}</code></pre>", escape(&shown)));
         }
         AllowAnswer::Allowed => body.push_str(&format!(r#"<p><a href="/">{}</a></p>"#, t.open_ui)),
         _ => {}

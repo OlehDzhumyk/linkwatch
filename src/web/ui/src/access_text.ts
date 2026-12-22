@@ -1,6 +1,7 @@
 // Texts of the access page (task 0569) that both of its cards use. Every value from a device or the
 // service goes into the page as text (dom.ts).
 
+import type { ApproveProblem } from "./api/ApproveProblem.js";
 import type { KeyKind } from "./api/KeyKind.js";
 import type { WaitingDevice } from "./api/WaitingDevice.js";
 import type { Failed } from "./client.js";
@@ -37,9 +38,13 @@ export function lastUse(day: string | undefined): string {
   return t("acc.last_used", { day: isNaN(d.getTime()) ? day : d.toLocaleDateString(getLang(), { month: "short", day: "numeric" }) });
 }
 
-/** Why a request failed. `own`: the texts of this action for its answers. */
+/** The texts of the causes that the service names. */
+const PROBLEMS: Readonly<Record<ApproveProblem, MsgKey>> = { not_home: "acc.err_not_home", old_sign_in: "acc.err_load_again" };
+const isProblem = (code: string | undefined): code is ApproveProblem => code !== undefined && Object.hasOwn(PROBLEMS, code);
+
+/** Why a request failed. A cause that the service names comes first. `own`: the texts of this action for its answers. */
 export function why(f: Failed, own: { readonly [status: number]: MsgKey } = {}): Text {
-  const key = own[f.status];
+  const key = isProblem(f.code) ? PROBLEMS[f.code] : own[f.status];
   if (key) return () => t(key);
   switch (f.status) {
     case 0:

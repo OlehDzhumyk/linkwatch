@@ -163,15 +163,37 @@ pub(super) fn set_synced(live: &Live, synced: Option<bool>) {
     live.update(|s| s.host = Some(crate::model::HostSample { clock_synced: synced, ..Default::default() }));
 }
 
+// ---------- the home file of the binary in short ----------
+
+thread_local! {
+    /// The boot clock of [`home_store`], in ns.
+    pub(super) static BOOT_NS: std::cell::Cell<u64> = const { std::cell::Cell::new(1_000_000_000_000) };
+}
+
+fn read_home(path: &Path) -> HomeRead {
+    match lw_config::home::read(path) {
+        lw_config::home::HomeRead::Missing => HomeRead::Missing,
+        lw_config::home::HomeRead::Good(r) => HomeRead::Good(r),
+        lw_config::home::HomeRead::Bad(why) | lw_config::home::HomeRead::NoAccess(why) => HomeRead::Bad(why),
+    }
+}
+
+/// The home file in `dir`, looked at for each request.
+pub(super) fn home_store(dir: &Path) -> HomeStore {
+    let path = lw_config::home::path(dir);
+    let (read, write) = (read_home as fn(&Path) -> HomeRead, lw_config::home::write);
+    HomeStore { path, recheck: Duration::ZERO, read, write, boot_ns: || BOOT_NS.get(), scan_s: 1800 }
+}
+
 // ---------- requests from any address, without a socket ----------
 
 pub(super) const HOST: &str = "192.0.2.10:8080";
 pub(super) const AT_HOST: &str = "192.0.2.10";
 pub(super) const FAR: &str = "192.0.2.77";
 
-/// The state of a server at [`HOST`] with the keys of `dir`.
+/// The state of a server at [`HOST`] with the keys and the home file of `dir`.
 pub(super) fn state_in(dir: &Path, live: Live) -> AppState {
-    let opts = WebRouterOpts { guests: Some(store(dir)), ..Default::default() };
+    let opts = WebRouterOpts { guests: Some(store(dir)), home: Some(home_store(dir)), ..Default::default() };
     let (stop, stop_rx) = watch::channel(false);
     std::mem::forget(stop); // The server never stops in a test.
     AppState::new(live, dir.to_path_buf(), None, Some(TOK.into()), None, opts, stop_rx)
@@ -184,6 +206,8 @@ pub(super) struct Got {
     /// The value of a new `linkwatch_pair` cookie.
     pub(super) pair: Option<String>,
     pub(super) location: String,
+    /// The `Cache-Control` header; each of several values.
+    pub(super) cache: String,
     pub(super) body: String,
 }
 
@@ -228,9 +252,9 @@ pub(super) async fn ask_at(st: &AppState, at: Place<'_>, line: (&str, &str), hea
     let header = |name: &str| answer.headers().get_all(name).iter().map(|v| v.to_str().unwrap().to_string()).collect::<Vec<_>>();
     let set = |name: &str| header("set-cookie").iter().find_map(|c| Some(c.strip_prefix(name)?.split(';').next()?.to_string()));
     let (cookie, pair) = (set("linkwatch_token="), set("linkwatch_pair="));
-    let (code, location) = (answer.status().as_u16(), header("location").concat());
+    let (code, location, cache) = (answer.status().as_u16(), header("location").concat(), header("cache-control").join(" + "));
     let bytes = axum::body::to_bytes(answer.into_body(), 1 << 20).await.unwrap();
-    Got { code, cookie, pair, location, body: String::from_utf8_lossy(&bytes).into_owned() }
+    Got { code, cookie, pair, location, cache, body: String::from_utf8_lossy(&bytes).into_owned() }
 }
 
 /// The `Cookie` header with `secret`.

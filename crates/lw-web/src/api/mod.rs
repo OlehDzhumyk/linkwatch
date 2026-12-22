@@ -20,6 +20,7 @@ mod escalate; // task 0432
 mod evidence; // task 0427 part b
 mod guest_sessions; // task 0540
 mod guest_view; // task 0483 f1
+mod home; // task 0571
 mod host; // task 0567
 mod iface_filter; // task 0528
 mod index;
@@ -109,6 +110,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/pair/reject", post(pair_reject).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/credentials", get(credentials_list))
         .route("/api/credentials/revoke", post(credentials_revoke).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
+        .route("/api/home", get(home::home_get).post(home::home_post).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/host/link", post(host::host_link).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/start-check", post(crate::start_check::post).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/level", get(level::level_get).post(level::level_post).layer(DefaultBodyLimit::max(level::LEVEL_BODY_LIMIT)))

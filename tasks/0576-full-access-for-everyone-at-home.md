@@ -33,6 +33,13 @@ uses policy routes too, as the service user. If not, stop and report; do not wea
 - [ ] `/pair`, `/api/pair*` and `/api/credentials*` give 403 to a request without a key.
 - [ ] Only a host request turns the choice on; each owner role, also without a key, turns it off. Home mode off, a new router, "Revoke all" and `web token --new` end it.
 - [ ] `sudo linkwatch web home everyone on` (asks for `yes`; `--yes`) and `everyone off` work. `web home` and `linkwatch check` say when it is on.
+- [ ] `web home on` with the same router ends "everyone" too (a new record has no `everyone_for`). The command, the page and the answer say it before and after the "yes".
+- [ ] When the owner token changes, the service removes `everyone_for` from the file. Reason: with the tokens A, B, A the old fingerprint counts again.
+- [ ] The handlers of keys, revoke and pairing refuse the way in `everyone` explicitly, not only by the guard. The answer sets no cookie and renews no key.
+- [ ] An open live stream without a cookie ends when the state stops, not only when a key ends.
+- [ ] A caller without a cookie gets the `Host` check (E6) for each method and the `Origin` check (E7) for each POST. Today `origin_refused` asks only for a cookie.
+- [ ] "Revoke all" that ends the keys but cannot end "everyone" says both in the UI. The log has the line of the revoke too (today the error comes before it).
+- [ ] The route lookup (E5) runs outside every lock and off the async threads.
 - [ ] INSTALL, LIMITS and CHANGELOG name the limits: each device, a revoked one too; a proxy on another LAN device.
 
 ## How to check

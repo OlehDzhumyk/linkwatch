@@ -43,8 +43,10 @@ pub(in crate::api) fn export_api_types(dir: &Path) {
     crate::api::marks::MarksResponse::export_all(&cfg).unwrap();
     crate::api::pair::WaitingDevice::export_all(&cfg).unwrap(); // task 0569
     crate::api::pair::Rejected::export_all(&cfg).unwrap();
+    crate::api::pair::ApproveRefused::export_all(&cfg).unwrap(); // task 0571
     crate::api::credentials::DeviceKey::export_all(&cfg).unwrap();
     crate::api::credentials::Revoked::export_all(&cfg).unwrap();
+    crate::api::home::HomeResponse::export_all(&cfg).unwrap(); // task 0571
     // The live feed (SSE) sends envelopes; `Record` is inlined there (flattened) but exported too.
     Envelope::export_all(&cfg).unwrap();
     Record::export_all(&cfg).unwrap();

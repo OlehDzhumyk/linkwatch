@@ -214,9 +214,11 @@ fn confirm(question: &str, o: &Opts, io: &mut Io) -> bool {
     if !o.quiet {
         say(io.out, question);
     }
-    if o.yes {
-        return true;
-    }
+    o.yes || typed_yes(io)
+}
+
+/// True when the person types `yes`. No terminal (end of input) is no.
+pub(super) fn typed_yes(io: &mut Io) -> bool {
     let _ = write!(io.out, "Type yes to go on: ");
     let _ = io.out.flush();
     let mut line = String::new();

@@ -4,6 +4,7 @@
 
 use crate::caller::{Caller, clock};
 use crate::guests::{GuestError, KeyKind};
+use crate::home_network::HomeState;
 use crate::keys::{self, NewKey};
 use crate::pairing::{Approve, Code, NewError, RANDOM_LEN, Status, Typed};
 use crate::pairing_pages::{AllowAnswer, allow_page, answer_page, code_block, state_alert, texts};
@@ -242,6 +243,8 @@ pub(crate) enum Refused {
     Guest(GuestError),
     /// Full access without a host request (home-mode.md §3).
     NotHost,
+    /// View access while home mode is on and the caller is not at home (home-mode.md §10, decision 1).
+    NotHome,
     /// The caller has an old cookie: its page load gives it a key, and a key must be the approver.
     OldCookie,
 }
@@ -254,17 +257,26 @@ pub(crate) fn guest_name(typed: Option<&str>, code: &Code) -> String {
     }
 }
 
+/// Whether this caller cannot let a device in for viewing now: home mode is on and the request does not
+/// come from the home network. The measuring computer always can (state table 5 in `caller`).
+fn not_home(st: &AppState, caller: &Caller, peer: Peer) -> bool {
+    !caller.host && !matches!(crate::home_state::request_state(st, false, peer), HomeState::Off | HomeState::Home)
+}
+
 /// Approves the typed code for the owner token of now; full access only for a host request, whatever the
-/// route and the page. Refused here when the key could not be added (a full
-/// list, a used name, a bad file). One line without a part of the code, at every level: 4 characters
+/// route and the page, and nothing from another place than home while home mode is on. Refused here when
+/// the key could not be added (a full list, a used name, a bad file). One line without a part of the code, at every level: 4 characters
 /// are enough to approve.
-pub(crate) fn approve(st: &AppState, caller: &Caller, typed: &Typed, choice: &Choice<'_>) -> Result<Seen, Refused> {
+pub(crate) fn approve(st: &AppState, caller: &Caller, peer: Peer, typed: &Typed, choice: &Choice<'_>) -> Result<Seen, Refused> {
     let Access::Token(tok) = st.tokens.access() else { return Err(Refused::Table(Approve::NotFound)) };
     if choice.kind != KeyKind::View && !caller.host {
         return Err(Refused::NotHost);
     }
     if caller.old_cookie() {
         return Err(Refused::OldCookie);
+    }
+    if not_home(st, caller, peer) {
+        return Err(Refused::NotHome);
     }
     let mut p = lock(st);
     let now = p.now();
@@ -298,6 +310,7 @@ pub(crate) async fn allow_get(
     State(st): State<AppState>,
     Extension(role): Extension<Role>,
     Extension(caller): Extension<Caller>,
+    Extension(peer): Extension<Peer>,
     headers: HeaderMap,
     uri: Uri,
 ) -> Response {
@@ -310,11 +323,13 @@ pub(crate) async fn allow_get(
         return answer_page(t, AllowAnswer::NotOwner, code.as_ref());
     }
     let Some(code) = code else { return answer_page(t, AllowAnswer::BadCode, None) };
+    let away = not_home(&st, &caller, peer);
     let mut p = lock(&st);
     let now = p.now();
     match p.by_code(now, &Typed::from(&code)) {
         None => answer_page(t, AllowAnswer::NotFound, None),
         Some(e) if e.approved() => answer_page(t, AllowAnswer::Already, None),
+        Some(e) if away => answer_page(t, AllowAnswer::NotHome, Some(&e.code)),
         Some(e) => allow_page(t, e, now, caller.host),
     }
 }
@@ -333,6 +348,7 @@ pub(crate) async fn allow_post(
     State(st): State<AppState>,
     Extension(role): Extension<Role>,
     Extension(caller): Extension<Caller>,
+    Extension(peer): Extension<Peer>,
     headers: HeaderMap,
     uri: Uri,
     axum::Form(f): axum::Form<AllowForm>,
@@ -354,11 +370,12 @@ pub(crate) async fn allow_post(
         "view" => KeyKind::View,
         _ => return answer_page(t, AllowAnswer::BadCode, None),
     };
-    match approve(&st, &caller, &Typed::from(&code), &Choice { kind, name: Some(&f.name), made_by: "scan", id: None }) {
+    match approve(&st, &caller, peer, &Typed::from(&code), &Choice { kind, name: Some(&f.name), made_by: "scan", id: None }) {
         Ok(_) => answer_page(t, AllowAnswer::Allowed, None),
         Err(Refused::Table(Approve::Already)) => answer_page(t, AllowAnswer::Already, None),
         Err(Refused::Guest(e)) => crate::pairing_pages::guest_refused_page(t, &e.text()),
         Err(Refused::NotHost) => answer_page(t, AllowAnswer::OnlyHost, Some(&code)),
+        Err(Refused::NotHome) => answer_page(t, AllowAnswer::NotHome, Some(&code)),
         Err(Refused::OldCookie) => answer_page(t, AllowAnswer::LoadAgain, None),
         Err(Refused::Table(_)) => answer_page(t, AllowAnswer::NotFound, None),
     }

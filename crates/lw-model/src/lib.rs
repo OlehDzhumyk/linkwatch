@@ -56,4 +56,4 @@ mod public_addr;
 pub use public_addr::{PublicAddrClass, PublicAddrEvent, PublicAddrSource};
 // Task 0570: the record and the facts of home mode.
 mod home;
-pub use home::{HomeFacts, HomePath, HomeRecord, OwnAddr, WifiPassword};
+pub use home::{HomeFacts, HomePath, HomeRecord, MAX_DECLINED, MAX_HOME_SSIDS, OwnAddr, WifiPassword};

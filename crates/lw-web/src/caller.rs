@@ -52,6 +52,24 @@
 //! | the same, key list full, or [`OLD_COOKIE_KEYS_MAX`](crate::limits::OLD_COOKIE_KEYS_MAX) keys from old cookies | works on, no key | the same | 403 |
 //! | after the date (clock synced) | sign-in page | 401 | 401 |
 //! | ended by the host, or a bad key file | sign-in page | 401 | 401 |
+//!
+//! State table 5 (task 0571): home mode. "Not home" is `away`, `router_changed` or `unknown`. A right that has
+//! no row here does not depend on home mode. The equals of a `full` key are those of table 1.
+//!
+//! | route | home mode | host request | `full` key and its equals | `view` key | nobody, also with `view = "open"` |
+//! |---|---|---|---|---|---|
+//! | `GET /api/home`: the state | each | yes | yes | yes | 401 |
+//! | its Wi-Fi names, addresses, MACs and offer | each | yes | yes | no | 401 |
+//! | turn on, confirm a new router, decline the offer | each | yes; 409 when the network changed or cannot be a home | 403 | 403 | 401 |
+//! | turn off | each | yes | yes | 403 | 401 |
+//! | approve a browser for view only | off, `home` | yes | yes, old cookie 403 | 403 | 401 |
+//! | the same | not home | yes | 403 | 403 | 401 |
+//! | the first request of a day with a key | `home` | the end moves to 90 days from now, with a cookie | the same | the same | – |
+//! | the same | off, not home | the end stays | the end stays | the end stays | – |
+//!
+//! The state of a host request is the best one of all paths, else that of the path of its connection
+//! (`lw_core::home_network`). A Bearer or an old cookie has no key, so nothing of it is renewed. A server
+//! without an owner token (open, locked) has no home mode: `/api/home` gives 403, or 401 when it is locked.
 
 use crate::AppState;
 use crate::guests::Clock;

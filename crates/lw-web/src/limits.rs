@@ -121,6 +121,10 @@ pub(crate) const MAX_CONNECTIONS_PER_IP: usize = 32;
 /// every other device of the LAN wait.
 pub(crate) const PEER_V6_PREFIX: u32 = 64;
 
+/// The first Wi-Fi scan of the service comes this long after its start (`lw-run`: `wifi_scan_blocking`).
+/// Until then the security of a Wi-Fi is not known, and `GET /api/home` says when it comes.
+pub(crate) const FIRST_SCAN_S: u64 = 30;
+
 /// Time a client gets to send the whole request body after the header (review 0499 f1: hyper http1
 /// has no body timeout, so a slow body holds its slot for ever). The largest body that a route
 /// takes is 4 KiB ([`crate::api::CONTROL_BODY_LIMIT`]): at 10 kbit/s it arrives in 3.3 s. A slow

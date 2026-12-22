@@ -85,9 +85,10 @@ texts! {
 
     HOME_NAME: "home mode" => "домашній режим";
     HOME_ON: "on" => "увімкнено";
-    HOME_NO_TOKEN: "set up, but not active: home mode needs a web token" => "налаштовано, але не діє: домашньому режиму потрібен веб-токен";
+    HOME_NO_TOKEN: "set up, but home mode needs a web token: a running service keeps its last good token, and after its next start home mode is off"
+        => "налаштовано, але домашньому режиму потрібен веб-токен: запущена служба тримає останній справний токен, а після наступного запуску домашній режим не діятиме";
     HOME_NO_TOKEN_FIX: "make a token: sudo linkwatch web token --new" => "створіть токен: sudo linkwatch web token --new";
     HOME_BAD: "{why}; home mode is off, sign-ins keep their end date" => "{why}; домашній режим вимкнено, входи діють до своєї дати";
-    HOME_BAD_FIX: "delete web-home.toml in the data directory, then set home mode up again"
-        => "видаліть web-home.toml у каталозі даних, а потім налаштуйте домашній режим знову";
+    HOME_BAD_FIX: "delete web-home.toml in the data directory, then set home mode up again: sudo linkwatch web home on"
+        => "видаліть web-home.toml у каталозі даних, а потім налаштуйте домашній режим знову: sudo linkwatch web home on";
 }

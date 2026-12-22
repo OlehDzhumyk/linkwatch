@@ -2,7 +2,7 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), and the API, the commands and the renewal (0571). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -216,7 +216,7 @@ changes", for a key that already exists. "Everyone" does not use this rule (E3).
 neighbour entry (`ip neigh ... nud permanent`) is not known: it is the same on each network.
 
 Limit: the MAC is the one in the neighbour table of the kernel. When the cable goes to another network and the carrier
-stays (a host behind a switch), the kernel can keep a dynamic entry for about 1 minute. For this time the path can still be `home`.
+stays (a host behind a switch), or the Wi-Fi roams to another access point, the kernel can keep a dynamic entry for about 1 minute. For this time the path can still be `home`.
 
 **Rule for one request.**
 
@@ -334,6 +334,14 @@ the next scan comes, or that `scan_s = 0` prevents it. "Yes, my new router" repl
 `{"on": true, "seen": "<hash>"}`, `{"on": false}`, `{"decline": true}`, `{"everyone": true, "seen": "<hash>"}` or `{"everyone": false}`.
 The answer also says how this browser got in (`host`, `full`, `view`, `everyone`).
 
+As built in 0571 (`everyone` is 0576): rights are state table 5 in `lw-web` `caller.rs`. `seen` is the SHA-256 of what would be
+saved: the kind of change, the router MAC and the Wi-Fi names. An offer has one router: that of a path at home, then
+that of a home Wi-Fi with another router, then the cable, then the Wi-Fi. A server without a token answers 403, a locked one 401.
+A failed write of the record is a 500 and the old state stays. A renewal that is not saved sends no cookie,
+and so does a request that ends its own key. Each answer with the cookie of a key has `Cache-Control: no-store`. A refused view approval has a
+`code`: `not_home` or `old_sign_in`.
+A bad file: "on" replaces it, "off" and "Revoke all" write a record that is off, "decline" is refused.
+
 ## 7. Threats of the access rules
 
 | Attacker | What stops them | What stays |
@@ -343,7 +351,7 @@ The answer also says how this browser got in (`host`, `full`, `view`, `everyone`
 | **Local non-root user on the host** | Loopback is not a credential. The owner token is 0640 `root:linkwatch`, the key file 0600. The link needs sudo and is not in a process list. The commands send the owner token only on a connection that the service user (the owner of the data directory) accepted, or root when root also listens on the port, and only when no other user has a listener that can take it; else they send nothing (task 0575, `/proc/net/tcp` and `tcp6`) | Can block these commands: hold port 8080 while the service is stopped, or listen on `[::]:8080` for IPv6 only beside a service on `0.0.0.0`. The command then names the user id and sends nothing. A program that **root** put on the port and that passes the connection on (a container port, a proxy) counts as root. Limit when **root started the service by hand**: a socket that the kernel accepted for another user (`AF_SMC`) shows user id 0 too, so a user who takes the connection in this way while that service stops and starts again between two checks gets the token; the installed service runs as `linkwatch` and refuses it. Can still hold the port and get the key that a browser sends, and a person who types the owner token into its page gives it away. After a suspicion: `web token --new`. Can run a web page on another port of `127.0.0.1`: cookies ignore ports, so a visit there gives it the host key. With it, it can approve a `full` key, which stays after the revoke of the host key: revoke the host key, then the unknown keys, or `web token --new`. A user in group `linkwatch` can read the owner token, as today |
 | **Proxy on localhost** (reverse proxy, `tailscale serve`, port forward) | Its clients look like a host peer but have no `host` key and no owner token: no full approval, no link. Not home, also when the proxy forwards to the LAN address (§6, rule 2), also from another own address, and never "everyone" (E2, D2). Never blocked | The clients share limits (known). A person who sends the owner token, or a copied `host` key, through the proxy has host rights |
 | **Proxy or VPN on another LAN device** | E4 and E6 refuse the router address and the usual proxy headers | A proxy that sends no such header and an address as `Host`, or a VPN box that hides its clients behind its own address, looks like a LAN device. **With "everyone" on, its clients have full access from anywhere** |
-| **Lost phone** | Revoke its key; view keys that it approved go too. Not used at home for 90 days: ends alone. It never holds the owner token after §4 | Until the revoke it controls the measurement and approves view access. It can turn home mode off. It cannot revoke other `full` keys. **With "everyone" on, a revoke does not keep it out of the home network**: change the Wi-Fi password or turn the choice off |
+| **Lost phone** | Revoke its key; view keys that it approved go too. Not used at home for 90 days: ends alone. It never holds the owner token after §4 | Until the revoke it controls the measurement and approves view access. It can turn home mode off, also when it is not at home (coordinator 2026-12-22: this stays). Then the row "not home" of §6 does not hold any more, and it approves view access from any place. So this row stops a mistake, not a person who has a `full` key. It cannot revoke other `full` keys. **With "everyone" on, a revoke does not keep it out of the home network**: change the Wi-Fi password or turn the choice off |
 | **CSRF** | A POST with a cookie needs `Origin` = `Host` with the port, and JSON where it is an API. `SameSite=Lax`. Pages cannot be framed. `/open` needs a code that only root gets | Another port of the same host name is "same site" for a browser: only the `Origin` rule stops it, so it needs its own test. **With "everyone" on there is no cookie, so `SameSite` protects nothing**: E7 alone stops a POST. A page on the internet can still cause GET requests; it cannot read the answers, but they cost work on the host |
 | **DNS rebinding** (a web page whose domain changes to the address of the host) | Today: a page under a foreign domain has no cookie. The guard checks `Host` only without a token and for a read with `view = "open"`; a request with a key has no `Host` check. `same_origin` does not help: the foreign domain is in `Origin` and in `Host`. A missing or empty `Host` passes. **With "everyone" on, E6 is the only defence**: `Host` must be present, not empty, and pass `host_allowed` for every method | `host_allowed` takes each IPv4 address, `localhost`, each name without a dot and `.local`, `.lan`, `.home.arpa`, `.internal`. Who controls such a name in the home network (router, local name service) can do it; a device there has full access anyway |
 

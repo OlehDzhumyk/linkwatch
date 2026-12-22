@@ -3,6 +3,7 @@
 //! network, TestNet the home SSID.
 
 mod everyone;
+mod setup;
 
 use super::*;
 use crate::model::{OwnAddr, ScanBss};
@@ -79,6 +80,7 @@ fn path(iface: &str, role: IfaceRole, ip: &str) -> HomePath {
         gateway_ip: Some(ip4("192.0.2.1")),
         route_gateway_ip: Some(ip4("192.0.2.1")),
         gateway_mac: Some(ROUTER.into()),
+        gateway_permanent: false,
         ssid: wifi.then(|| "TestNet".into()),
         bssid: wifi.then(|| AP.into()),
         password: if wifi { WifiPassword::Yes } else { WifiPassword::NotKnown },
