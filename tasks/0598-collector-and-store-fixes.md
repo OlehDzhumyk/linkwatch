@@ -27,7 +27,7 @@ Session and run
 - [ ] A mark that the store queue refuses gives a warning in the journal and an error to the sender; a mark that waits for its trigger survives a restart of the mark task, or the event list says that it is lost (0482, from 0428 r1 f7).
 - [ ] `dhcp_server_changed` and the lease reader use one source: `link::dhcp_server` (`crates/lw-run/src/background.rs:52`) reads networkd only (0437 item 10).
 - [x] The report test of "reset, then host stall" checks the start of the report episode, not only the live `since` (`crates/lw-run/src/tick/open_run/tests.rs:311`) (0535 f2).
-- [ ] The `LINKWATCH_0192_OUT` debug output is deleted (`crates/lw-run/src/summary/tests.rs:13`) (0297).
+- [x] The `LINKWATCH_0192_OUT` debug output is deleted (`crates/lw-run/src/summary/tests.rs:13`) (0297).
 - [ ] `summary.json` has the last count of dropped records: `crates/lw-run/src/summary.rs:128` takes it before `finish` of the store, and the close adds the records that the disk window skipped (0598s review r1 f7).
 
 D-Bus and drivers
