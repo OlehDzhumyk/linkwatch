@@ -5,8 +5,10 @@ stands today. Status: **tested** (automated test exists), **handled** (code path
 automated test), **partial**, **missing**. Updated as fixes land.
 
 The status is the first word of the last cell. Each row that is not **partial** needs a test whose
-name starts with `fs_<letter><nn>_` (`fs_a05_...` for A5). `tools/check-scenarios.py` checks this in
-CI: a new **handled** or **missing** row without a test fails, and so does an unknown status.
+name starts with `fs_<letter><nn>_` (`fs_a05_...` for A5). So a new row starts as **partial** (no
+test yet) or **tested**. **handled** and **missing** describe a part of a row, after its first status.
+`tools/check-scenarios.py` checks this in CI. It also fails on an unknown status, on a row that it
+cannot read (number of cells, id) and on an id that is there twice.
 
 Two goals for every row:
 1. the monitor keeps running and keeps writing usable data;
