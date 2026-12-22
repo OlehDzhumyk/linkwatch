@@ -389,6 +389,18 @@ never ranked best or worst, and its row says "not ranked" (compare view, Markdow
 Its numbers stay as measured, so no real outage is hidden. With no clean observer the report also has
 a blind (`network`, `observer_polluted`), no ranking and no network fault.
 
+A point that did not stay up (task 0613, `compare/stayed_up.rs`): a point is proof of a working network
+only for the time in which it measured and no path of it failed. An outage of that point with an
+`inconclusive`, an observer or a load cause is no network fault, but it does not show the network up
+either. So a point without a network-caused episode in an incident takes part only when it is proven up
+for at least `STAYED_UP_MIN_SHARE` of the incident (an estimate, `lw-core/src/limits.rs`). The proven
+time is inside the session and outside each outage of the point, widened by the clock tolerance; a gap at
+that time proves nothing. Below the share the point takes no part, as a `polluted` one: it is not listed,
+it is not counted as active, and the kind, the detail and the tallies are the ones without it. When one
+failed point is left alone, there is no incident. A one-path cause is corrected only by a point that
+stayed up for the incident and also for the corrected episode. Limits: one failed path is enough, also
+beside the own cable of the point; time without a link is not known here, so it does not count as failed.
+
 Phase 2: `Report.session_blinds: Vec<SessionBlind>` with `SessionBlind { element, by, share_pct, msg }`
 (rule 3: reported once, in the Markdown section "Session-wide limits" and as a list under the KPI
 tiles in the web report). `Element` also has `latency`, `isp`, `timing`, `network`; `BlindCause` also

@@ -1,6 +1,8 @@
-//! Tests of the `not_confirmed` rows (task 0599). Synthetic data only.
+//! Tests of the `not_confirmed` rows (task 0599) and of the points that did not stay up (task 0613).
+//! Synthetic data only.
 use super::*;
-use crate::analyze::{IfaceReport, Report, TrustLevel};
+use crate::analyze::attribution::Attribution;
+use crate::analyze::{BandStats, IfaceReport, Report, TrustLevel};
 use crate::compare::compare;
 use crate::model::{IfaceRole, IncidentOrigin, PathState, Verdict};
 
@@ -126,4 +128,152 @@ fn a_short_outage_of_its_own_beside_a_clean_failure_stays_a_row() {
         let note = rep.findings_msg.iter().find(|m| m.code == "cf_polluted" && m.args["label"] == "p1").expect(case);
         assert_eq!(note.args["n"], count.to_string(), "{case}: the count of p1");
     }
+}
+
+/// What a point did, from and to in seconds.
+#[derive(Debug, Clone, Copy)]
+enum Did {
+    /// A network-caused outage of the path.
+    Net(i64, i64),
+    /// The same, with this layer verdict.
+    Named(Verdict, i64, i64),
+    /// An outage with an unclear cause (`inconclusive`: for example a busy channel).
+    Unclear(i64, i64),
+    /// An outage that the measuring host explains.
+    Host(i64, i64),
+    /// A short outage under our own speed test.
+    Load(i64, i64),
+    /// The session ended at this second.
+    Ends(i64),
+    /// The monitor recorded nothing.
+    Gap(i64, i64),
+    /// The path is a cable.
+    Cable,
+    /// The band of the path.
+    Band(&'static str),
+    /// The observer is polluted.
+    Dirty,
+}
+
+fn point_that(label: &str, did: &[Did]) -> SessionResult {
+    let mut s = point(label, TrustLevel::Clean, &[]);
+    for d in did {
+        match *d {
+            Did::Net(from, to) => s.report.episodes.push(drop_of((from, to))),
+            Did::Named(cause, from, to) => s.report.episodes.push(Episode { cause, ..drop_of((from, to)) }),
+            Did::Unclear(from, to) => {
+                let mut ep = drop_of((from, to));
+                ep.finding.attribution = Attribution::Inconclusive;
+                s.report.episodes.push(ep);
+            }
+            Did::Host(from, to) => s.report.episodes.push(Episode { origin: IncidentOrigin::Observer, ..drop_of((from, to)) }),
+            Did::Load(from, to) => s.report.episodes.push(Episode { speedtest_active: true, ..drop_of((from, to)) }),
+            Did::Ends(at) => s.report.to = Some(t(at)),
+            Did::Gap(from, to) => s.gaps.push((t(from), t(to))),
+            Did::Cable => s.report.ifaces[0].role = Some(IfaceRole::Ethernet),
+            Did::Band(band) => s.report.ifaces[0].bands = vec![BandStats { band: band.into(), ticks: 7200, ..Default::default() }],
+            Did::Dirty => s.report.observer_trust.level = TrustLevel::Polluted,
+        }
+    }
+    let path = &s.report.ifaces[0];
+    let (role, band) = (path.role.unwrap(), path.bands.first().map(|b| b.band.clone()));
+    for ep in &mut s.report.episodes {
+        (ep.role, ep.band) = (role, band.clone());
+    }
+    s
+}
+
+/// Kind, points that failed, points that stayed up.
+type Incident = (CorrelatedKind, &'static [&'static str], &'static [&'static str]);
+
+/// Case, the points a, b, c (what each did), the incidents.
+type UpCase = (&'static str, &'static [&'static [Did]], &'static [Incident]);
+
+/// The incidents of the points `a`, `b`, `c`, in this order of the sessions or in the reverse one.
+/// The names are sorted: only their order may follow the sessions.
+fn incidents(did: &[&[Did]], reverse: bool) -> Vec<(CorrelatedKind, Vec<String>, Vec<String>)> {
+    let mut points: Vec<_> = ["a", "b", "c"].iter().zip(did).map(|(label, did)| point_that(label, did)).collect();
+    if reverse {
+        points.reverse();
+    }
+    let sorted = |mut labels: Vec<String>| {
+        labels.sort();
+        labels
+    };
+    let rep = compare(points, &CompareOpts::default());
+    rep.correlated.into_iter().map(|c| (c.kind, sorted(c.affected), sorted(c.unaffected))).collect()
+}
+
+/// Checks every case and names all that fail, so a red run shows each red row.
+fn check_up_cases(cases: &[UpCase]) {
+    let mut wrong = Vec::new();
+    for (case, did, want) in cases {
+        let want: Vec<_> = want.iter().map(|(kind, failed, up)| (kind.clone(), names(failed), names(up))).collect();
+        for reverse in [false, true] {
+            let got = incidents(did, reverse);
+            if got != want {
+                wrong.push(format!("{case} (reverse order: {reverse}): got {got:?}, want {want:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// Task 0613: a point whose own outage has no network cause did not stay up for that time. It is no
+/// proof of a working network, so it takes no part in the incident.
+#[test]
+fn a_point_that_failed_with_another_cause_did_not_stay_up() {
+    use CorrelatedKind::{LocalOnly, SharedOutage, WifiOnlyOutage};
+    use Did::*;
+    check_up_cases(&[
+        ("unclear for all of it", &[&[Net(600, 620)], &[Unclear(600, 620)]], &[]),
+        ("a fault of the host", &[&[Net(600, 620)], &[Host(600, 620)]], &[]),
+        ("under our own speed test", &[&[Net(600, 620)], &[Load(600, 620)]], &[]),
+        ("unclear for half of it", &[&[Net(600, 620)], &[Unclear(600, 610)]], &[]),
+        ("the clocks differ by the tolerance", &[&[Net(600, 620)], &[Unclear(602, 622)]], &[]),
+        ("a short outage, the clocks differ", &[&[Net(600, 603)], &[Unclear(602, 605)]], &[]),
+        ("one unclear outage beside two failures", &[&[Net(600, 610), Net(630, 640)], &[Unclear(600, 640)]], &[]),
+        ("the second failure only", &[&[Net(600, 610), Net(630, 650)], &[Unclear(600, 612)]], &[(LocalOnly, &["a"], &["b"])]),
+        ("two outages of b in one failure", &[&[Net(600, 640)], &[Unclear(600, 612), Host(618, 640)]], &[]),
+        ("the session ended in the outage", &[&[Net(600, 620)], &[Ends(605)]], &[]),
+        ("a DNS failure", &[&[Named(Verdict::Dns, 600, 620)], &[Unclear(600, 620)]], &[]),
+        ("the cable failed with its host", &[&[Named(Verdict::WifiProblem, 600, 620)], &[Cable, Host(600, 620)]], &[]),
+        ("only a polluted point failed", &[&[Dirty, Net(600, 620)], &[Unclear(600, 620)]], &[]),
+        ("c is still proof", &[&[Net(600, 620)], &[Unclear(600, 620)], &[]], &[(LocalOnly, &["a"], &["c"])]),
+        ("two failed", &[&[Net(600, 620)], &[Unclear(600, 620)], &[Net(600, 620)]], &[(SharedOutage, &["a", "c"], &[])]),
+        (
+            "the other band is no proof",
+            &[&[Band("5 GHz"), Net(600, 620)], &[Band("2.4 GHz"), Unclear(600, 620)], &[Band("5 GHz"), Net(600, 620)]],
+            &[(SharedOutage, &["a", "c"], &[])],
+        ),
+        (
+            "the own cable of a stayed up, the cable b did not",
+            &[&[Named(Verdict::WifiProblem, 600, 620)], &[Cable, Host(600, 620)], &[Net(600, 620)]],
+            &[(WifiOnlyOutage, &["a", "c"], &[])],
+        ),
+    ]);
+}
+
+/// The limits of the rule of task 0613: what it must not change.
+#[test]
+fn a_point_that_stayed_up_for_nearly_all_of_the_outage_is_still_proof() {
+    use CorrelatedKind::{BandSpecific, LocalOnly, PartialOverlap, SharedOutage};
+    use Did::*;
+    check_up_cases(&[
+        ("up all the time", &[&[Net(600, 620)], &[]], &[(LocalOnly, &["a"], &["b"])]),
+        ("5 s unclear in 2 hours", &[&[Net(0, 7200)], &[Unclear(3000, 3005)]], &[(LocalOnly, &["a"], &["b"])]),
+        ("unclear long before and after", &[&[Net(600, 620)], &[Unclear(500, 590), Host(630, 700)]], &[(LocalOnly, &["a"], &["b"])]),
+        // 40 s: 4 s are lost with the tolerance of 2 s on one side, 36 s are proven (the limit, 90 %).
+        ("proven for 90 %", &[&[Net(600, 640)], &[Unclear(590, 602)]], &[(LocalOnly, &["a"], &["b"])]),
+        ("unclear beside a network fault", &[&[Net(600, 620)], &[Net(600, 605), Unclear(608, 620)]], &[(SharedOutage, &["a", "b"], &[])]),
+        ("two network causes", &[&[Net(600, 620)], &[Net(601, 621)]], &[(SharedOutage, &["a", "b"], &[])]),
+        ("a gap", &[&[Net(600, 620)], &[Gap(605, 610)]], &[]),
+        ("unclear and polluted", &[&[Net(600, 620)], &[Dirty, Unclear(600, 620)]], &[]),
+        ("a DNS failure beside a point that was up", &[&[Named(Verdict::Dns, 600, 620)], &[]], &[(PartialOverlap, &["a"], &["b"])]),
+        (
+            "the other band stayed up",
+            &[&[Band("5 GHz"), Net(600, 620)], &[Band("2.4 GHz")], &[Band("5 GHz"), Net(600, 620)]],
+            &[(BandSpecific, &["a", "c"], &["b"])],
+        ),
+    ]);
 }

@@ -7,6 +7,8 @@
 //! in one session (`classify::verdict`): a Wi-Fi path that failed beside a fine path is a Wi-Fi
 //! fault, a wired one a wired fault.
 
+use super::span::{Span, tolerance};
+use super::stayed_up::stayed_up;
 use super::{CompareReport, CorrelatedIncident, CorrelatedKind, NetworkMatch};
 use crate::analyze::{Episode, SessionResult};
 use crate::classify;
@@ -23,12 +25,20 @@ fn same_network(c: &CompareReport, a: &str, b: &str) -> bool {
     c.network_matches.iter().any(|m| ((m.a == a && m.b == b) || (m.a == b && m.b == a)) && is_one_network(m.match_kind))
 }
 
-/// The measured paths of the sessions on the same network as `label` that stayed up during
-/// `ci`, each in state `Ok`.
-fn fine_paths(sessions: &[SessionResult], c: &CompareReport, ci: &CorrelatedIncident, label: &str) -> Vec<(IfaceRole, PathState)> {
+/// The measured paths of the sessions on the same network as `label` that stayed up during `ci` and
+/// also during `span`, the time of one episode in it, each in state `Ok`. A point that was up for
+/// nearly all of a long incident can be down for all of a short episode in it (task 0613).
+fn fine_paths(
+    sessions: &[SessionResult],
+    c: &CompareReport,
+    ci: &CorrelatedIncident,
+    label: &str,
+    span: Span,
+) -> Vec<(IfaceRole, PathState)> {
+    let tol = tolerance(c.tolerance_s);
     sessions
         .iter()
-        .filter(|s| ci.unaffected.contains(&s.label) && same_network(c, &s.label, label))
+        .filter(|s| ci.unaffected.contains(&s.label) && same_network(c, &s.label, label) && stayed_up(s, span, tol))
         .flat_map(|s| s.report.ifaces.iter().filter(|i| i.measured()).filter_map(|i| i.role))
         .map(|r| (r, PathState::Ok))
         .collect()
@@ -49,12 +59,12 @@ pub fn reconcile(sessions: &[SessionResult], c: &CompareReport) -> Option<Vec<Se
     let mut changed = false;
     for ci in c.correlated.iter().filter(|ci| ci.kind != CorrelatedKind::NotConfirmed) {
         for s in out.iter_mut().filter(|s| ci.affected.contains(&s.label)) {
-            let fine = fine_paths(sessions, c, ci, &s.label);
-            if fine.is_empty() {
-                continue;
-            }
             let during = |e: &Episode| e.start <= ci.end && ci.start <= e.end;
             for ep in s.report.episodes.iter_mut().filter(|e| e.is_one_path_beyond_router() && during(e)) {
+                let fine = fine_paths(sessions, c, ci, &s.label, (ep.start, ep.end));
+                if fine.is_empty() {
+                    continue;
+                }
                 let cause = classify::verdict(&[fine.as_slice(), &[(ep.role, ep.state)]].concat(), ISP_HOP_DOES_NOT_DECIDE);
                 ep.cause = cause;
                 changed = true;

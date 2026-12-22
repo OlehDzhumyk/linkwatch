@@ -268,6 +268,46 @@ fn a_concurrent_session_that_stayed_up_disproves_a_layer_of_one_path() {
     }
 }
 
+/// Task 0613: a session corrects a one-path layer only when it stayed up during that episode. Each
+/// row: the outages of the session `b` with an unclear cause (from, to), a third session that stayed
+/// up, and the causes of the two episodes of `hit` (600 to 660 s and 661 to 7200 s, one incident).
+#[test]
+fn a_session_that_did_not_stay_up_corrects_no_layer_of_one_path() {
+    use Verdict::{LineProblem, WifiProblem};
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let fp = mk_fp(Some("00:00:5e:00:53:04"), None, Some("192.0.2.0/24"));
+    let at = |label: &str, eps| mk_session(label, t0, t0 + Duration::hours(2), "5 GHz", 99.0, eps, fp.clone());
+    let ep = |from, to| mk_ep(t0 + Duration::seconds(from), to - from, IncidentOrigin::Network, None);
+    let line = |from, to| Episode {
+        state: PathState::IspDown,
+        onset_state: PathState::IspDown,
+        cause: LineProblem,
+        one_path: true,
+        ..ep(from, to)
+    };
+    let rows = [
+        ("unclear for all of the incident", vec![(600, 7200)], false, [LineProblem, LineProblem]),
+        // B is up for 98 % of the incident, but not during the first episode.
+        ("unclear for the first episode", vec![(600, 660)], false, [LineProblem, WifiProblem]),
+        ("5 s unclear in the second episode", vec![(3000, 3005)], false, [WifiProblem, WifiProblem]),
+        ("a third session stayed up", vec![(600, 7200)], true, [WifiProblem, WifiProblem]),
+    ];
+    for (case, unclear, third, want) in rows {
+        let mut b = at("b", unclear.into_iter().map(|(from, to)| ep(from, to)).collect());
+        for e in &mut b.report.episodes {
+            e.finding.attribution = crate::analyze::attribution::Attribution::Inconclusive;
+        }
+        let mut sessions = vec![at("hit", vec![line(600, 660), line(661, 7200)]), b];
+        if third {
+            sessions.push(at("c", vec![]));
+        }
+        let c = compare(sessions.clone(), &CompareOpts::default());
+        let fixed = one_path::reconcile(&sessions, &c).unwrap_or(sessions);
+        let causes: Vec<_> = fixed[0].report.episodes.iter().map(|e| e.cause).collect();
+        assert_eq!(causes, want, "{case}");
+    }
+}
+
 /// Review 0300 R3: inside an incident that a concurrent session disproves, a one-path episode
 /// that the host explains (or our own speed test provoked) is no network incident. It keeps its
 /// cause and never becomes a Wi-Fi fault or a Wi-Fi incident.

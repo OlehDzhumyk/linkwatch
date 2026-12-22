@@ -29,6 +29,12 @@ pub const MIN_DNS_SERVER_QUERIES: u64 = 10;
 /// and resets nothing. Engineering estimate.
 pub const CONFIRM_READS: u32 = 2;
 
+/// In `compare` a point stayed up during an outage of another point only when it is proven up for at
+/// least this share of the outage (task 0613). Reason: two points that fail together start and end
+/// apart, so a point that was down for more than a small part may have had the same outage; a 5 s
+/// outage inside one of 2 hours must not remove the proof. Engineering estimate, not measured.
+pub(crate) const STAYED_UP_MIN_SHARE: f64 = 0.9;
+
 /// The facts of home mode are unknown when the last read is older than this (H2 and D13 of
 /// docs/design/home-mode.md §6). Reason: three reads of the 5 s loop, so one slow or lost read does not
 /// end home mode, and a change of the network counts after 15 s at most.

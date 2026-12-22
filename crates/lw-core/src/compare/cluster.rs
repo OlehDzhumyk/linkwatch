@@ -1,7 +1,9 @@
 //! Steps 4 and 5 of `compare`: the time with 2+ observers, and the clusters of network-caused
 //! episodes across sessions within the clock tolerance.
 
-use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, SessionRow, kind, trust};
+use super::span::{self, Span};
+use super::stayed_up::stayed_up;
+use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, kind, trust};
 use crate::analyze::{Episode, SessionResult, limits};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeSet;
@@ -30,12 +32,7 @@ impl<'a> Cluster<'a> {
     /// The parts of the cluster outside every cluster of `others` (each widened by `tol`), each with
     /// the episodes that overlap it. A part with no episode is left out.
     fn outside(&self, others: &[Cluster<'_>], tol: Duration) -> Vec<Cluster<'a>> {
-        let mut parts = vec![(self.start, self.end)];
-        for o in others {
-            let (cut_from, cut_to) = (o.start - tol, o.end + tol);
-            let split = |(f, t): Span| [(f, t.min(cut_from)), (f.max(cut_to), t)];
-            parts = parts.into_iter().flat_map(split).filter(|(f, t)| f < t).collect();
-        }
+        let parts = span::outside((self.start, self.end), others.iter().map(|o| (o.start, o.end)), tol);
         let part = |(start, end): Span| {
             let items: Vec<_> = self.items.iter().copied().filter(|(_, ep)| ep.start <= end && start <= ep.end).collect();
             (!items.is_empty()).then_some(Cluster { start, end, items })
@@ -43,8 +40,6 @@ impl<'a> Cluster<'a> {
         parts.into_iter().filter_map(part).collect()
     }
 }
-
-type Span = (DateTime<Utc>, DateTime<Utc>);
 
 /// The clusters of the network-caused episodes of the sessions that `keep` selects, in time order.
 fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usize) -> bool) -> Vec<Cluster<'a>> {
@@ -74,16 +69,19 @@ fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usiz
 /// So the kind and the detail are the ones without it. The parts of a cluster that only polluted
 /// observers saw, outside the clusters of clean observers, are `not_confirmed` and in no tally; a
 /// short edge beside a clean failure is no row ([`Cluster::is_edge`]).
+///
+/// A point with no network-caused episode in the cluster takes part only when it stayed up
+/// ([`stayed_up`], task 0613). Else it is not listed and not counted as active, as a polluted one.
 pub(super) fn correlate(
     sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
     opts: &CompareOpts,
     trust: &trust::Trust,
 ) -> (Vec<CorrelatedIncident>, kind::Tallies) {
-    let tol = Duration::milliseconds((opts.tolerance_s * 1000.0).round() as i64);
+    let tol = span::tolerance(opts.tolerance_s);
     let label = |i: usize| sessions[i].label.clone();
     let present = |c: &Cluster<'_>, aff: &BTreeSet<usize>| -> Vec<usize> {
-        (0..sessions.len()).filter(|&i| aff.contains(&i) || measured_during(&sessions[i], c.start, c.end, tol)).collect()
+        (0..sessions.len()).filter(|&i| aff.contains(&i) || stayed_up(&sessions[i], (c.start, c.end), tol)).collect()
     };
     let mut correlated = Vec::new();
     let mut tally = kind::Tallies::default();
@@ -116,14 +114,6 @@ pub(super) fn correlate(
     }
     correlated.sort_by_key(|ci| ci.start);
     (correlated, tally)
-}
-
-/// Whether `s` measured from `start` to `end`: it has probe ticks, covers the time and has no gap in it.
-fn measured_during(s: &SessionResult, start: DateTime<Utc>, end: DateTime<Utc>, tol: Duration) -> bool {
-    let (Some(f), Some(t)) = (s.report.from, s.report.to) else { return false };
-    let covered = f <= end + tol && t >= start - tol;
-    let gapped = s.gaps.iter().any(|(gs, ge)| *gs < end + tol && *ge > start - tol);
-    SessionRow::measures(&s.report) && covered && !gapped
 }
 
 /// Hours when 2 or more sessions were active at the same time.

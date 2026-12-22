@@ -5,16 +5,17 @@ use crate::analyze::Episode;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// One cluster of overlapping episodes of clean observers, with the clean sessions that were active
-/// during it. A polluted observer is in no view (rule M15, task 0412).
+/// One cluster of overlapping episodes of clean observers, with the clean sessions that failed in
+/// it or stayed up. A polluted observer (rule M15, task 0412) and a point that did not stay up for
+/// another cause (task 0613) are in no view.
 pub(super) struct ClusterView<'a> {
     /// The episodes, each with the index of its session.
     pub items: &'a [(usize, &'a Episode)],
     /// Sessions with an episode in the cluster.
     pub affected: &'a BTreeSet<usize>,
-    /// Active sessions without an episode in the cluster.
+    /// Sessions that stayed up during the cluster (`stayed_up::stayed_up`).
     pub unaffected: &'a [usize],
-    /// Number of active sessions.
+    /// Number of active sessions: affected and unaffected.
     pub active: usize,
     /// The Wi-Fi bands of every session, by index.
     pub session_bands: &'a [BTreeSet<String>],
