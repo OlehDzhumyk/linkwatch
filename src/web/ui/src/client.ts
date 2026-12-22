@@ -30,6 +30,7 @@ import type { StatusResponse } from "./api/StatusResponse.js";
 import type { SupportAudience } from "./api/SupportAudience.js";
 import type { SupportLang } from "./api/SupportLang.js";
 import type { SupportPack } from "./api/SupportPack.js";
+import type { UndoSwitch } from "./api/UndoSwitch.js";
 import type { WaitingDevice } from "./api/WaitingDevice.js";
 import { LIVE } from "./state.js";
 
@@ -220,6 +221,13 @@ export async function postSession(body: SessionRequestBody): Promise<SwitchResul
   const r = await postJSON<{ session: string }>("/api/control/session", body, 90000, "session");
   return r.ok ? { ok: true, session: r.data.session } : r;
 }
+
+/** At home: the service starts the new session after 5 s, and each owner can cancel it (task 0573). 409: not at
+ * home, or another switch waits. */
+export const postUndo = (body: SessionRequestBody): Promise<PostResult<UndoSwitch>> =>
+  postJSON<UndoSwitch>("/api/control/session", { ...body, undo: true }, TIMEOUT_MS, "id");
+/** Cancels the switch `id`. 409: it does not wait any more. */
+export const postCancel = (id: number): Promise<PostResult<UndoSwitch>> => postJSON<UndoSwitch>("/api/control/cancel", { id }, TIMEOUT_MS, "id");
 
 /** The devices that wait for an approval, without their codes (task 0569; the owner only). */
 export const fetchWaiting = (): Promise<PostResult<WaitingDevice[]>> => getList<WaitingDevice>("/api/pair");

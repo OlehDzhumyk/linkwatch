@@ -16,6 +16,7 @@ import { hasLimits, setLimits } from "./status.js";
 import { renderSystem, renderSystemEvents } from "./system.js";
 import { loadMinutes, renderTimelines } from "./timeline.js";
 import { renderTopology } from "./topology.js";
+import { readUndo } from "./undo.js";
 import { loadScan, renderWifiLink } from "./wifi.js";
 
 /** Events kept in memory for the live list (as the server keeps). */
@@ -227,7 +228,8 @@ export function connect(): void {
   if (es) es.close();
   const src = new EventSource("/api/live");
   es = src;
-  src.onopen = () => { retry = RETRY_MIN_MS; setConn(true); };
+  // A change of the switch while the stream was off is not repeated: the page asks.
+  src.onopen = () => { retry = RETRY_MIN_MS; setConn(true); void readUndo(); };
   src.onmessage = (m: MessageEvent<unknown>) => {
     if (typeof m.data !== "string") return;
     const env = parseEnvelope(m.data);
@@ -238,8 +240,11 @@ export function connect(): void {
       // One odd record must not stop the live feed; the next poll repairs the view.
     }
   };
+  // Only owners get it: a switch with an undo waits, starts or ended (task 0573).
+  src.addEventListener("control", () => void readUndo());
   src.addEventListener("lagged", () => {
     void loadStatus();
+    void readUndo();
     if (state.selectedSession === LIVE) void loadEvents();
   });
   src.onerror = () => {

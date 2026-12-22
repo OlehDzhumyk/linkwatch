@@ -168,6 +168,8 @@ class FakeElement extends FakeNode {
   matches() {
     return false;
   }
+  /** The page has no tree: each element with an id is on it. */
+  get isConnected() { return this.id !== ""; }
   focus() { document.activeElement = this; }
   scrollIntoView() {}
   showModal() { this.open = true; }
@@ -198,7 +200,7 @@ class FakeElement extends FakeNode {
 const TAGS = {
   a: "HTMLAnchorElement", button: "HTMLButtonElement", canvas: "HTMLCanvasElement", details: "HTMLDetailsElement",
   dialog: "HTMLDialogElement", input: "HTMLInputElement", select: "HTMLSelectElement", table: "HTMLTableElement",
-  textarea: "HTMLTextAreaElement", progress: "HTMLProgressElement",
+  textarea: "HTMLTextAreaElement", progress: "HTMLProgressElement", form: "HTMLFormElement",
 };
 const classes = { HTMLElement: class HTMLElement extends FakeElement {} };
 for (const name of new Set(Object.values(TAGS))) classes[name] = class extends classes.HTMLElement {};

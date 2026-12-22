@@ -123,10 +123,10 @@ class Service {
   }
 }
 
-const flush = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
+export const flush = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
 
 /** One browser: a fresh copy of the built modules on a fresh page, and a clock that the test moves. */
-class Browser {
+export class Browser {
   static dir = "";
   static n = 0;
   static start = Date.UTC(2026, 11, 22, 12);
@@ -156,6 +156,7 @@ class Browser {
     const load = (m) => import(pathToFileURL(path.join(dir, m + ".js")).href);
     const [{ state, bus }, i18n, access, keyless, home, card, measure, { isOld }, { updateStaleState }] =
       await Promise.all(["state", "i18n", "access", "keyless", "home", "home_card", "measure", "home_text", "live"].map(load));
+    this.load = load;
     Object.assign(this, { state, bus, i18n, cardModule: card, isOld, updateStaleState });
     i18n.setLang(lang);
     state.tab = tab;
@@ -716,17 +717,18 @@ async function languages(root, ok) {
   ok(b.badge() === ALL && b.text("home-text").endsWith("since December 20."), "uk: an open card follows the language");
 }
 
-export async function runHomeTests(root, fail) {
+/** Runs each check on pages of its own; the clock and the globals come back after them. */
+export async function runOnPages(name, checks, root, fail) {
   const keep = { fetch: globalThis.fetch, location: globalThis.location, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
   const now = Date.now, monotonic = performance.now;
   Browser.dir = mkdtempSync(path.join(os.tmpdir(), "linkwatch-ui-"));
   writeFileSync(path.join(Browser.dir, "package.json"), '{"type":"module"}');
   try {
-    for (const check of [cells, setUp, noHome, changes, everyone, answers, oldState, doubleClicks, stops, edges, languages, wiring]) {
+    for (const check of checks) {
       try {
-        await check(root, (good, what) => { if (!good) fail(`home mode (${check.name}): ${what}`); });
+        await check(root, (good, what) => { if (!good) fail(`${name} (${check.name}): ${what}`); });
       } catch (e) {
-        fail(`home mode: ${check.name} threw: ${e.stack}`);
+        fail(`${name}: ${check.name} threw: ${e.stack}`);
       }
     }
   } finally {
@@ -736,3 +738,6 @@ export async function runHomeTests(root, fail) {
     rmSync(Browser.dir, { recursive: true, force: true });
   }
 }
+
+export const runHomeTests = (root, fail) =>
+  runOnPages("home mode", [cells, setUp, noHome, changes, everyone, answers, oldState, doubleClicks, stops, edges, languages, wiring], root, fail);
