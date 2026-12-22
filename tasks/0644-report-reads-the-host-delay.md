@@ -4,7 +4,7 @@ title: "The report uses the delay of this host (`t_host_delay`)"
 status: todo
 priority: p2
 size: m
-depends: 0641, 0639
+depends: 0641, 0639, 0702
 branch:
 ---
 
