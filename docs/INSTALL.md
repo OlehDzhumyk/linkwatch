@@ -8,7 +8,7 @@ where the connection breaks: Wi-Fi, router, line, or internet.
 
 - A Linux computer that stays in the room under test: a mini-PC, a Raspberry Pi (64-bit OS),
   or a laptop on mains power. Debian, Ubuntu, and Raspberry Pi OS are tested. The `.rpm` package
-  (Fedora, Rocky Linux and others) is tested only in containers, not on a running system.
+  (Fedora, Rocky Linux and others) is tested only in containers with systemd, not on a real computer.
 - A connection to the network under test: Wi-Fi, an Ethernet cable to a router LAN port, or
   both. Use both if you can. With two paths, `linkwatch` can tell a Wi-Fi fault from a router or
   ISP fault. Without the cable, a support pack for the ISP gets low readiness.
@@ -115,7 +115,8 @@ The package:
   system refuses it (for example in a container), the install goes on and prints one line,
 - installs a menu entry for a desktop (see "Open the web UI" in step 6). A computer without a
   desktop needs nothing for it,
-- enables `linkwatch.service`, but does **not** start it on the first install.
+- enables `linkwatch.service` on the first install and on an install after a removal, but does
+  **not** start it. An update does not enable a service that you disabled.
 
 ### Kernel settings
 
@@ -133,7 +134,7 @@ Many distributions use `rp_filter = 2` already. A host with one interface sees n
 A host that acts as a router or firewall can see a change. Check it before you install.
 
 To remove these settings:
-1. Run `sudo rm /etc/sysctl.d/90-linkwatch.conf`.
+1. Run `sudo rm /etc/sysctl.d/90-linkwatch.conf`. An update does not bring the file back.
 2. Reboot the host, or set the old values by hand with `sysctl -w`.
 3. If you remove the `ping_group_range` line, the service cannot ping. Set it in another file.
 
@@ -572,21 +573,29 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
 ## 9. Update and remove
 
 - Update: download the new package (step 2) and install it with `sudo dpkg -i`. A running
-  service restarts and continues the same session.
+  service restarts and continues the same session. A stopped service stays stopped, and a disabled
+  service stays disabled. If you changed the configuration and the new package has a different
+  default file, `dpkg` asks which one to use: press Enter to keep yours.
 - Remove the program, keep the data: `sudo dpkg -r linkwatch`. The folder `/etc/linkwatch` and the
   file `/etc/sysctl.d/90-linkwatch.conf` stay too. If you install the package again, the service does
   not start by itself: run `sudo systemctl start linkwatch`.
 - Remove everything, including `/etc/linkwatch`, the sysctl file and the web token:
-  `sudo dpkg -P linkwatch`.
-  The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it.
+  `sudo dpkg -P linkwatch`. This also deletes the system user and the group `linkwatch`. A file that
+  you put into `/etc/linkwatch` (for example `site.toml`) stays, and then the folder stays too.
+  The data in `/var/lib/linkwatch` stays. Delete it yourself if you do not need it: without the
+  user `linkwatch`, a new system user can get the same number and then read these files. If you
+  install again later and the check says `data dir` FAIL, start the service once: systemd gives
+  the folder back to `linkwatch`.
 
 With an `.rpm` package:
 
 - Update: `sudo dnf upgrade ./linkwatch_<version>.<arch>.rpm`. Your edited configuration stays.
   When the new package has a different default file, `rpm` puts it beside yours as `.rpmnew`.
+  A stopped or disabled service stays so.
 - Remove the program: `sudo dnf remove linkwatch`. The data in `/var/lib/linkwatch`, the web token
   and the user `linkwatch` stay. An edited configuration file is renamed to
-  `/etc/linkwatch/linkwatch.toml.rpmsave`.
+  `/etc/linkwatch/linkwatch.toml.rpmsave`, and an edited `/etc/sysctl.d/90-linkwatch.conf` gets
+  the same ending. A later install does not put the sysctl file back.
 - Remove everything except the data: after the removal, run `sudo rm -r /etc/linkwatch` and
   `sudo userdel linkwatch`. `rpm` has no purge.
 - Install again after a removal: the package puts your `.rpmsave` file back as `linkwatch.toml`
