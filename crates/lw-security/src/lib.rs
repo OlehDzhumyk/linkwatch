@@ -275,7 +275,9 @@ mod tests {
         const HIDDEN: &str = "02:00:00:00:00:00";
         const A: &str = "02:11:22:33:44:55";
         const B: &str = "00:00:5e:00:53:02";
-        let rows: [(&str, &[(&str, &str)], usize); 7] = [
+        /// The case, the (path, MAC) reads and the number of alerts.
+        type Row<'a> = (&'a str, &'a [(&'a str, &'a str)], usize);
+        let rows: [Row; 7] = [
             ("the placeholder, then the real MAC", &[("wlo1", HIDDEN), ("wlo1", A)], 0),
             ("the real MAC, then the placeholder, then the same", &[("wlo1", A), ("wlo1", HIDDEN), ("wlo1", A)], 0),
             ("another real MAC after the placeholder", &[("wlo1", A), ("wlo1", HIDDEN), ("wlo1", B)], 1),
