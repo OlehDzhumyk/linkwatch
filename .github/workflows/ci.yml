@@ -244,8 +244,9 @@ jobs:
           key: ${{ steps.target.outputs.cache-primary-key }}
 
   # The workspace compiles for macOS and Windows too, tests included (docs/design/platform-seam.md
-  # section 6): type checks only, nothing links or runs. Not covered: lw-tls and the features cve and
-  # alerts (scripts/check-portable.sh says why). No target cache: a cold run is short.
+  # section 6): type checks only, nothing links or runs. The device CI runs the same check before a
+  # merge. It leaves out lw-tls and the features cve and alerts (scripts/check-portable.sh says why);
+  # the job "native" checks them. No target cache: a cold run is short.
   portable:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -276,6 +277,46 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: sh scripts/check-portable.sh "$TARGET"
+
+  # Each crate and each feature, tests included, on the system itself: `ring` (lw-tls, cve, alerts)
+  # compiles C in `cargo check`, and only these runners have the SDK (task 0612). Nothing links or runs.
+  native:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Git for Windows writes CRLF: hashFiles would give another cache key, and embedded files change.
+      - name: Keep the line ends of the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: |
+          rustup toolchain install --profile minimal
+          rustc -vV
+      # Restore only: the job "test" saves this cache on Linux. The archive has paths relative to the
+      # workspace, so the files land in ../../../.cargo. On Windows that is not the home directory.
+      - name: Restore the cargo registry
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-v1-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-v1-
+          enableCrossOsArchive: true
+      # --keep-going: a red run names the errors of each crate, not only of the first one.
+      - name: The workspace compiles with all features
+        env:
+          CARGO_HOME: ${{ github.workspace }}/../../../.cargo
+        run: cargo check --locked --workspace --all-targets --all-features --keep-going
 
   # Bounded cache: after a master push, keep the newest cache of each kind and delete the older
   # ones (an older Cargo.lock or rustc). GitHub also evicts caches unused for 7 days.
