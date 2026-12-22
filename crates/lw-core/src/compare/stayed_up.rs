@@ -15,6 +15,9 @@
 //!   and the line worked in that part, so the outage is not `shared_outage` (review 0613 r1 f1).
 //! - Else the point takes no part, as a polluted point (rule M15).
 //!
+//! Each of these needs at least one tick of the point in the time that was up ([`has_a_tick`]): with slow
+//! ticks a short outage of another point can be between two of them (review 0622 r1 f3).
+//!
 //! Limits: one path that failed or lost its link is enough to be no witness, also when the other path
 //! of the point was up. A path that was never measured does not count. The end of a session has no
 //! clock tolerance.
@@ -32,26 +35,47 @@ pub(super) fn stayed_up(s: &SessionResult, span: Span, tol: Duration) -> bool {
     let not_up = s.report.episodes.iter().map(time_of).chain(not_measured.copied());
     SessionRow::measures(&s.report)
         && !s.gaps.iter().any(|&gap| touches(gap, span, tol))
-        && share(up_time(s, not_up, span, tol), span) >= STAYED_UP_MIN_SHARE
+        && nearly_all(s, up_time(s, not_up, span, tol), span)
 }
 
 /// Whether `path` of `s` is itself proven up for at least [`STAYED_UP_MIN_SHARE`] of `span`, whatever
 /// the other paths of `s` did. `tol`: how far the clock of `s` can be from the clock of `span`.
 pub(crate) fn path_stayed_up(s: &SessionResult, path: &IfaceReport, span: Span, tol: Duration) -> bool {
-    path.measured() && share(path_up_time(s, path, span, tol), span) >= STAYED_UP_MIN_SHARE
+    path.measured() && nearly_all(s, path_up_time(s, path, span, tol), span)
 }
 
-/// The measured paths of `s` that were each up for a real part of `span` (review 0613 r2 f1). Both
-/// must hold for the path:
+/// Whether the network-caused outage of `path` is in one incident with `span`: they overlap, or the
+/// clock tolerance joins them, as in `cluster::clusters`. Then the path is no witness against the cause
+/// of that incident, however short its own outage was (review 0622 r1 f2).
+pub(super) fn failed_with(s: &SessionResult, path: &IfaceReport, span: Span, tol: Duration) -> bool {
+    let joins = |ep: &Episode| ep.start <= span.1 + tol && span.0 <= ep.end + tol;
+    s.report.episodes.iter().any(|ep| ep.iface == path.iface && ep.is_network_caused() && joins(ep))
+}
+
+/// Whether the time `up` of `s` is a proof for `span`: nearly all of it, with a tick.
+fn nearly_all(s: &SessionResult, up: Duration, span: Span) -> bool {
+    has_a_tick(s, up) && share(up, span) >= STAYED_UP_MIN_SHARE
+}
+
+/// Whether a time of the length `up` surely has a tick of `s`: it is at least one tick long. The ticks
+/// keep a grid, so this holds wherever the grid and the clock of `s` are, and a time that starts after a
+/// hole starts with a tick. The report has no times of the good ticks, only their distance.
+fn has_a_tick(s: &SessionResult, up: Duration) -> bool {
+    up >= Duration::milliseconds((s.report.tick_s * 1000.0) as i64)
+}
+
+/// The measured paths of `s` that were each up for a real part of `span` (review 0613 r2 f1). All of
+/// this must hold for the path:
 /// - it is proven up for more than [`PARTLY_UP_MIN_SHARE`] of the span;
 /// - without the tolerance, it was up for longer than [`PARTLY_UP_MIN_TOLERANCES`] tolerances, or for
 ///   [`PARTLY_UP_MIN_SHARE_OF_SHORT`] of the span. The span of two failed points contains the
-///   difference of their clocks, and no path was up in that time (review 0613 r2 f2).
+///   difference of their clocks, and no path was up in that time (review 0613 r2 f2);
+/// - that time has a tick ([`has_a_tick`]).
 pub(super) fn partly_up(s: &SessionResult, span: Span, tol: Duration) -> Vec<&IfaceReport> {
     let up = |path: &&IfaceReport| {
         let seen = path_up_time(s, path, span, Duration::zero());
         let real = seen > tol * PARTLY_UP_MIN_TOLERANCES || share(seen, span) >= PARTLY_UP_MIN_SHARE_OF_SHORT;
-        real && share(path_up_time(s, path, span, tol), span) > PARTLY_UP_MIN_SHARE
+        real && has_a_tick(s, seen) && share(path_up_time(s, path, span, tol), span) > PARTLY_UP_MIN_SHARE
     };
     s.report.ifaces.iter().filter(|path| path.measured()).filter(up).collect()
 }

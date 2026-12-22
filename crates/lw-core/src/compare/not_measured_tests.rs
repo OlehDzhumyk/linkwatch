@@ -60,6 +60,35 @@ fn measured(wifi: impl Fn(i64) -> Tick, cable: Option<&dyn Fn(i64) -> Tick>) -> 
     b
 }
 
+/// The one point `b` with a Wi-Fi tick at each of these seconds.
+fn measured_at(seconds: impl Iterator<Item = i64>, tick_s: f64) -> SessionResult {
+    let mut analyzer = Analyzer::new(Opts { tick_s, ..Opts::default() });
+    seconds.for_each(|sec| analyzer.push(&sample(IfaceRole::Wifi, sec, Tick::Good)));
+    let mut b = point("b", TrustLevel::Clean, &[]);
+    b.report = analyzer.report(&[]);
+    b
+}
+
+/// Review 0622 r1 f1 and f3, from the ticks. The kind for an outage of `a`, or of `a` and `c`.
+#[test]
+fn a_clock_step_and_slow_ticks_of_b_do_not_change_what_it_proved() {
+    use CorrelatedKind::{LocalOnly, PartialOverlap, SharedOutage};
+    // The clock of `b` was 1 hour ahead for 5 s, then it was right.
+    let step = || measured_at((3600..3605).chain(5..7200), 1.0);
+    let slow = || measured_at((0..1200).step_by(5), 5.0);
+    let rows = [
+        ("a step back to before the first tick", step(), (1800, 1820), Some(LocalOnly), PartialOverlap),
+        ("no tick in the outage", slow(), (601, 604), None, SharedOutage),
+        ("4 ticks in the outage", slow(), (600, 620), Some(LocalOnly), PartialOverlap),
+    ];
+    for (case, b, outage, alone, two) in rows {
+        let failed = |label| point(label, TrustLevel::Clean, &[outage]);
+        let kinds = |points| -> Vec<_> { compare(points, &CompareOpts::default()).correlated.into_iter().map(|c| c.kind).collect() };
+        let got = (kinds(vec![failed("a"), b.clone()]), kinds(vec![failed("a"), b, failed("c")]));
+        assert_eq!(got, (Vec::from_iter(alone), vec![two]), "{case}");
+    }
+}
+
 #[test]
 fn what_the_analyzer_did_not_measure_is_no_proof_in_the_comparison() {
     use Tick::{Good, NoLink, NoResult, NoSample};

@@ -79,7 +79,8 @@ fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usiz
 /// A point with no network-caused episode in the cluster is a witness only when it stayed up
 /// ([`stayed_up`], task 0613). A clean point with a path that was up for a real part ([`partly_up`]) is not
 /// listed, but it counts as active and keeps the kind from being `shared_outage`. Any other point
-/// takes no part, as a polluted one. One failed point without a witness makes no incident.
+/// takes no part; only the text of a local or band outage gives the number of such clean points
+/// (`kind::of`). One failed point without a witness makes no incident.
 pub(super) fn correlate(
     sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
@@ -101,15 +102,16 @@ pub(super) fn correlate(
             continue;
         }
         let unaff: Vec<usize> = active.iter().copied().filter(|i| !aff.contains(i)).collect();
-        let left_out = (0..sessions.len()).filter(|i| trust.is_clean(*i) && !active.contains(i));
+        let left_out: Vec<usize> = (0..sessions.len()).filter(|i| trust.is_clean(*i) && !active.contains(i)).collect();
         // The paths that were up for a part, by point.
         let partly: Vec<Vec<&IfaceReport>> =
-            left_out.map(|i| partly_up(&sessions[i], (c.start, c.end), tol)).filter(|paths| !paths.is_empty()).collect();
+            left_out.iter().map(|&i| partly_up(&sessions[i], (c.start, c.end), tol)).filter(|paths| !paths.is_empty()).collect();
         let view = kind::ClusterView {
             items: &c.items,
             affected: &aff,
             unaffected: &unaff,
             partly_up: partly.len(),
+            no_proof: left_out.len() - partly.len(),
             radio_partly_up: partly.iter().flatten().any(|path| path.role == Some(IfaceRole::Wifi)),
             session_bands,
         };

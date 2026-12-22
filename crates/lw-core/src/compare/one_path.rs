@@ -8,7 +8,7 @@
 //! fault, a wired one a wired fault.
 
 use super::span::{Span, tolerance};
-use super::stayed_up::path_stayed_up;
+use super::stayed_up::{failed_with, path_stayed_up};
 use super::{CompareReport, NetworkMatch, is_polluted};
 use crate::analyze::{IfaceReport, SessionResult};
 use crate::classify;
@@ -27,12 +27,14 @@ fn same_network(c: &CompareReport, a: &str, b: &str) -> bool {
 
 /// The paths of the other clean points on the network of the session at `hit` that are each proven up
 /// for nearly all of `span` ([`path_stayed_up`]), in state `Ok`. One such path is enough: a point whose
-/// other path failed at that time still proves with this one that the router worked (task 0622).
+/// other path failed at that time still proves with this one that the router worked (task 0622). A path
+/// with a network-caused outage in the same incident is no witness ([`failed_with`]): the comparison
+/// counts it as failed.
 fn fine_paths(sessions: &[SessionResult], c: &CompareReport, hit: usize, span: Span) -> Vec<(IfaceRole, PathState)> {
     let tol = tolerance(c.tolerance_s);
     let witness =
         |&(i, s): &(usize, &SessionResult)| i != hit && !is_polluted(s, sessions.len()) && same_network(c, &s.label, &sessions[hit].label);
-    let up = |s| move |path: &&IfaceReport| path_stayed_up(s, path, span, tol);
+    let up = |s| move |path: &&IfaceReport| path_stayed_up(s, path, span, tol) && !failed_with(s, path, span, tol);
     let paths = sessions.iter().enumerate().filter(witness).flat_map(|(_, s)| s.report.ifaces.iter().filter(up(s)));
     paths.filter_map(|path| path.role).map(|role| (role, PathState::Ok)).collect()
 }

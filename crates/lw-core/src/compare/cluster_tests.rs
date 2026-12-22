@@ -160,6 +160,8 @@ enum Did<'a> {
     Band(&'static str),
     /// The observer is polluted.
     Dirty,
+    /// The observer has a tick each this number of seconds.
+    Every(i64),
 }
 
 /// The outage that `did` describes, on the path of [`drop_of`].
@@ -195,6 +197,7 @@ fn point_that(label: &str, did: &[Did]) -> SessionResult {
             Did::Cable => s.report.ifaces[0].role = Some(IfaceRole::Ethernet),
             Did::Band(band) => s.report.ifaces[0].bands = vec![BandStats { band: band.into(), ticks: 7200, ..Default::default() }],
             Did::Dirty => s.report.observer_trust.level = TrustLevel::Polluted,
+            Did::Every(tick_s) => s.report.tick_s = tick_s as f64,
             _ => {}
         }
     }
@@ -475,21 +478,50 @@ fn a_path_without_a_measurement_is_no_proof_for_that_time() {
     ]);
 }
 
-/// Task 0622 (review 0613 r2 f4): the detail of a local or band failure says that a third point was up
-/// only for a part. Then the text does not say "only a failed".
+/// Review 0622 r1 f3: a point with slow ticks can have no tick in a short outage. Only a time of at
+/// least one tick surely has one, wherever the ticks and the clocks are.
 #[test]
-fn the_detail_names_a_third_point_that_was_up_for_a_part() {
+fn a_point_without_a_tick_in_the_outage_is_no_proof() {
+    use CorrelatedKind::{LocalOnly, PartialOverlap, SharedOutage};
+    use Did::*;
+    const SHORT: &[Did] = &[Every(1), Net(601, 604)];
+    const FIVE: &[Did] = &[Every(1), Net(600, 605)];
+    const LONG: &[Did] = &[Every(1), Net(600, 620)];
+    const LOCAL: &[Incident] = &[(LocalOnly, &["a"], &["b"])];
+    check_up_cases(&[
+        ("3 s, a tick each 5 s", &[SHORT, &[Every(5)]], &[]),
+        ("3 s, a tick each 3 s", &[SHORT, &[Every(3)]], LOCAL),
+        ("5 s, a tick each 5 s", &[FIVE, &[Every(5)]], LOCAL),
+        ("one tick each", &[&[Every(1), Net(600, 601)], &[Every(1)]], LOCAL),
+        ("3 s, two failed", &[SHORT, &[Every(5)], SHORT], &[(SharedOutage, &["a", "c"], &[])]),
+        ("5 s, two failed", &[FIVE, &[Every(5)], FIVE], &[(PartialOverlap, &["a", "c"], &["b"])]),
+        // A part of proof: 5 s of 20 s, with a tick each 5 s and each 6 s.
+        ("up for 5 s, a tick each 5 s", &[LONG, &[Every(5), Unclear(600, 615)], LONG], &[(PartialOverlap, &["a", "c"], &[])]),
+        ("up for 5 s, a tick each 6 s", &[LONG, &[Every(6), Unclear(600, 615)], LONG], &[(SharedOutage, &["a", "c"], &[])]),
+    ]);
+}
+
+/// Task 0622 (review 0613 r2 f4, review 0622 r1 f5): the detail of a local or band failure says that a
+/// third point was up only for a part, or proved nothing. Then the text does not say "only a failed".
+#[test]
+fn the_detail_names_a_third_point_that_is_no_full_proof() {
     use Did::*;
     const A: &[Did] = &[Band("5 GHz"), Net(600, 620)];
     const OTHER_BAND: &[Did] = &[Band("2.4 GHz")];
     const PART: &[Did] = &[Unclear(608, 612)];
+    const NONE: &[Did] = &[Unclear(600, 620)];
     const PART_NOTE: &str = "; 1 other observer(s) proven up only for a part of that time";
-    let cases: [(&[&[Did]], String); 5] = [
+    const NONE_NOTE: &str = "; 1 other observer(s) with no proof for that time";
+    let cases: [(&[&[Did]], String); 8] = [
         (&[A, OTHER_BAND], "only a failed while 1 other observer(s) stayed online (local Wi-Fi)".into()),
-        (&[A, OTHER_BAND, &[Unclear(600, 620)]], "only a failed while 1 other observer(s) stayed online (local Wi-Fi)".into()),
+        (&[A, OTHER_BAND, NONE], format!("a failed while 1 other observer(s) stayed online (local Wi-Fi){NONE_NOTE}")),
+        (&[A, OTHER_BAND, PART, NONE], format!("a failed while 1 other observer(s) stayed online (local Wi-Fi){PART_NOTE}{NONE_NOTE}")),
+        // A polluted point is in no text (rule M15).
+        (&[A, OTHER_BAND, &[Dirty]], "only a failed while 1 other observer(s) stayed online (local Wi-Fi)".into()),
         (&[A, OTHER_BAND, PART], format!("a failed while 1 other observer(s) stayed online (local Wi-Fi){PART_NOTE}")),
         (&[A, OTHER_BAND, A], "only 5 GHz observers failed while other band(s) stayed online".into()),
         (&[A, OTHER_BAND, A, PART], format!("5 GHz observers failed while other band(s) stayed online{PART_NOTE}")),
+        (&[A, OTHER_BAND, A, NONE], format!("5 GHz observers failed while other band(s) stayed online{NONE_NOTE}")),
     ];
     for (did, want) in cases {
         let points = ["a", "b", "c", "d"].iter().zip(did).map(|(label, did)| point_that(label, did)).collect();

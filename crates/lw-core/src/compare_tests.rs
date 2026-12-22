@@ -397,6 +397,51 @@ fn one_path_that_stayed_up_corrects_a_layer_of_one_path_without_a_row() {
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// Review 0622 r1 f2 and f3: a cable that had a part of the same incident, or no tick in it, corrects
+/// nothing. `hit` has a one-path `line_problem` from 600 to 700 s; the cable of `b` is up for the rest.
+#[test]
+fn a_cable_that_failed_with_the_network_or_had_no_tick_corrects_nothing() {
+    use IncidentOrigin::{Network, Observer};
+    use Verdict::{LineProblem, WifiProblem};
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let fp = mk_fp(Some("00:00:5e:00:53:04"), None, Some("192.0.2.0/24"));
+    let at = |label: &str, eps| mk_session(label, t0, t0 + Duration::hours(2), "5 GHz", 99.0, eps, fp.clone());
+    let state = PathState::IspDown;
+    let isp_down =
+        |(from, to), origin| Episode { state, onset_state: state, ..mk_ep(t0 + Duration::seconds(from), to - from, origin, None) };
+    let line = Episode { cause: LineProblem, one_path: true, ..isp_down((600, 700), Network) };
+    // Case, outage of the cable and its origin, tick of the cable in s, cause, a row of both points.
+    let rows = [
+        ("8 s of the network", (640, 648), Network, 1.0, LineProblem, true),
+        ("8 s of the host", (640, 648), Observer, 1.0, WifiProblem, false),
+        // The clock tolerance of 2 s joins the two outages in one row.
+        ("the network, 2 s before", (590, 598), Network, 1.0, LineProblem, true),
+        ("the network, 2 s after", (702, 710), Network, 1.0, LineProblem, true),
+        ("the network, 3 s before", (589, 597), Network, 1.0, WifiProblem, false),
+        ("the network, 3 s after", (703, 711), Network, 1.0, WifiProblem, false),
+        ("a tick each 100 s", (100, 101), Observer, 100.0, WifiProblem, false),
+        ("a tick each 101 s", (100, 101), Observer, 101.0, LineProblem, false),
+    ];
+    let mut wrong = Vec::new();
+    for (case, span, origin, tick_s, want, one_row) in rows {
+        let mut b = at("b", vec![Episode { role: IfaceRole::Ethernet, ..isp_down(span, origin) }]);
+        b.report.ifaces[0].role = Some(IfaceRole::Ethernet);
+        b.report.tick_s = tick_s;
+        let mut sessions = vec![at("hit", vec![line.clone()]), b];
+        for order in ["as listed", "reversed"] {
+            let c = compare(sessions.clone(), &CompareOpts::default());
+            assert_eq!(c.correlated.iter().any(|row| row.affected.len() == 2), one_row, "{case} ({order}): {:?}", c.correlated);
+            let fixed = one_path::reconcile(&sessions, &c).unwrap_or_else(|| sessions.clone());
+            let got = fixed.iter().find(|s| s.label == "hit").unwrap().report.episodes[0].cause;
+            if got != want {
+                wrong.push(format!("{case} ({order}): got {got:?}, want {want:?}"));
+            }
+            sessions.reverse();
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
 /// Review 0300 R3: inside an incident that a concurrent session disproves, a one-path episode
 /// that the host explains (or our own speed test provoked) is no network incident. It keeps its
 /// cause and never becomes a Wi-Fi fault or a Wi-Fi incident.
