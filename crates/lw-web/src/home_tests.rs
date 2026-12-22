@@ -370,6 +370,20 @@ async fn a_permanent_neighbour_entry_has_a_reason() {
     assert!(got.code == 409 && got.body.contains("permanent neighbour entry"), "{} {}", got.code, got.body);
 }
 
+/// Task 0648: the constant that macOS gives in place of the router MAC names no router: no offer, a
+/// clear text, and nothing is saved.
+#[tokio::test]
+async fn a_placeholder_router_mac_cannot_be_the_home() {
+    let dir = tempfile::tempdir().unwrap();
+    let st = state_in(dir.path(), wifi(Some("02:00:00:00:00:00"), "TestNet", Some("WPA2")));
+    let v = json(&command(&st, "GET", "").await.body);
+    let network = &v["details"]["networks"][0];
+    assert_eq!((v["details"]["offer"].is_null(), network["blocker"].as_str()), (true, Some("router_unknown")), "{v}");
+    let got = command(&st, "POST", r#"{"on":true,"seen":"any"}"#).await;
+    assert!(got.code == 409 && got.body.contains("the MAC address of the router is not known now"), "{} {}", got.code, got.body);
+    assert!(in_file(dir.path()).is_none(), "it was saved");
+}
+
 /// Another network between the look and the "yes": 409, and nothing is saved. A record that cannot be
 /// written: an error, and the old state stays.
 #[tokio::test]

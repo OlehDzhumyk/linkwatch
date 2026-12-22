@@ -72,6 +72,7 @@ fn a_bad_file_is_bad_as_a_whole_and_the_reason_holds_no_value() {
         ("on without a date", with("confirmed = \"2026-12-22\"\n", ""), "and confirmed"),
         ("MAC too short", with(":53:01", ":53"), "gateway_mac must be"),
         ("MAC of an incomplete ARP entry", with(MAC, "00:00:00:00:00:00"), "gateway_mac must be"),
+        ("MAC that macOS gives in place of the real one", with(MAC, "02:00:00:00:00:00"), "gateway_mac must be"),
         ("too many SSIDs", with(ssids, five), "at most 4 ssids; the file has 5"),
         ("empty SSID", with("\"TestNet\"", "\"\""), "each of ssids"),
         ("SSID too long", with("ssids = [\"TestNet\"", &long_ssid), "each of ssids"),
@@ -106,6 +107,7 @@ fn a_refused_write_keeps_the_last_good_file() {
         HomeRecord { ssids: vec!["TestNet".into(); MAX_HOME_SSIDS + 1], ..record() },
         HomeRecord { declined: vec!["d".repeat(64); MAX_DECLINED + 1], ..record() },
         HomeRecord { gateway_mac: None, ..record() },
+        HomeRecord { gateway_mac: Some("02:00:00:00:00:00".into()), ..record() },
     ];
     for r in bad {
         let why = home::write(&path, &r).unwrap_err();

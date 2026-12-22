@@ -25,6 +25,8 @@ fn each_path_that_cannot_be_saved_has_its_reason() {
             [Some(PermanentRouter), None],
         ),
         ("no MAC", |h| h.path("eth0").gateway_mac = None, [Some(RouterUnknown), None]),
+        ("the placeholder of macOS", |h| h.path("eth0").gateway_mac = Some(HIDDEN.into()), [Some(RouterUnknown), None]),
+        ("the placeholder on each path, also in the record", |h| h.hide_routers(), [Some(RouterUnknown); 2]),
         ("no cable", |h| h.no_ipv4("eth0"), [Some(NotConnected), None]),
         ("facts 15 s old", |h| h.now += 15_000_000_000, [None, None]),
         ("facts 15.1 s old", |h| h.now += 15_100_000_000, [Some(OldFacts); 2]),
@@ -73,6 +75,14 @@ fn the_offer_names_the_change_and_the_record_that_it_makes() {
             vec!["TestNet-5", "TestNet"],
         ),
         ("off, another network", host(|h| (off(h), strange(h), named(h, "OtherNet")).0), Change::First, OTHER_ROUTER, vec!["OtherNet"]),
+        // A record with the placeholder does not count: it is no home, so nothing changed.
+        (
+            "the saved MAC is the placeholder",
+            host(|h| (h.save_router(HIDDEN), named(h, "OtherNet")).1),
+            Change::First,
+            ROUTER,
+            vec!["OtherNet"],
+        ),
         ("nothing new", host(|_| {}), Change::Same, ROUTER, vec!["TestNet"]),
         ("a second band", host(|h| named(h, "TestNet-5")), Change::Same, ROUTER, vec!["TestNet-5", "TestNet"]),
         (

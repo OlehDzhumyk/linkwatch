@@ -3,7 +3,7 @@
 //! security is not known stays `home` there (H4) and is refused here.
 
 use super::{HomeState, HomeView};
-use crate::model::{HomePath, HomeRecord, IfaceRole, MAX_HOME_SSIDS, mac_octets};
+use crate::model::{HomePath, HomeRecord, IfaceRole, MAX_HOME_SSIDS, mac_octets, mac_text};
 use serde::Serialize;
 
 /// Why a path is not a part of the confirmation. The first four are also the causes of
@@ -127,8 +127,9 @@ impl HomeView<'_> {
     /// The offer of the router `mac` with the paths that can be saved.
     fn offer(&self, mac: [u8; 6], paths: &[&HomePath]) -> Offer {
         let seen: Vec<Option<String>> = paths.iter().map(|p| p.ssid.clone().filter(|_| p.role == IfaceRole::Wifi)).collect();
-        let saved = self.record.filter(|r| r.gateway_mac.is_some());
-        let same_router = saved.is_some_and(|r| r.gateway_mac.as_deref().and_then(mac_octets) == Some(mac));
+        let saved_mac = |r: &HomeRecord| r.gateway_mac.as_deref().and_then(mac_octets);
+        let saved = self.record.filter(|r| saved_mac(r).is_some());
+        let same_router = saved.is_some_and(|r| saved_mac(r) == Some(mac));
         let known_name = saved.is_some_and(|r| seen.iter().flatten().any(|s| r.ssids.contains(s)));
         let change = match self.active() {
             None => Change::First,
@@ -144,6 +145,7 @@ impl HomeView<'_> {
                 ssids.push(name.clone());
             }
         }
+        // One text form for the record, for the hash of the offer and for the declined networks.
         Offer { change, gateway_mac: mac_text(mac), ssids, seen }
     }
 }
@@ -151,9 +153,4 @@ impl HomeView<'_> {
 /// The MAC of the router of `path`, when it is known.
 fn router(path: &HomePath) -> Option<[u8; 6]> {
     path.gateway_mac.as_deref().and_then(mac_octets)
-}
-
-/// One form for the record, for the hash of the offer and for the declined networks.
-fn mac_text(mac: [u8; 6]) -> String {
-    mac.map(|b| format!("{b:02x}")).join(":")
 }
