@@ -30,21 +30,24 @@ enum Target {
     NotFound(String),
 }
 
+/// The question of the report commands about a session argument ([`reports::named_session`]).
+type Ask = fn(&Path, &str) -> Result<PathBuf, NoSession>;
+
 /// The session that `s` names; `None` when there is none. `Err`: this user may not read it, so
 /// `s` is never read as a bundle key (task 0604).
-fn named(data_dir: &Path, s: &str) -> Result<Option<PathBuf>, String> {
-    match reports::named_session(data_dir, s) {
+fn named(data_dir: &Path, s: &str, ask: Ask) -> Result<Option<PathBuf>, String> {
+    match ask(data_dir, s) {
         Err(NoSession::Denied) => Err(reports::denied_text(s)),
         Ok(_) | Err(NoSession::Missing) => Ok(evidence::session_dir(data_dir, s)),
     }
 }
 
 /// One argument is a session when it names one, else a key of the newest session.
-fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>) -> Target {
+fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>, ask: Ask) -> Target {
     let newest = || reports::newest_session(data_dir).map_err(|e| e.to_string());
     let found = match first {
         None => newest().map(Target::List),
-        Some(s) => named(data_dir, s).and_then(|dir| match (dir, key) {
+        Some(s) => named(data_dir, s, ask).and_then(|dir| match (dir, key) {
             (Some(d), Some(k)) => Ok(Target::One(d, k.to_owned())),
             (Some(d), None) => Ok(Target::List(d)),
             (None, None) if evidence::valid_key(s) => newest().map(|d| Target::One(d, s.to_owned())),
@@ -71,7 +74,7 @@ pub(crate) fn main(cfg: &Config, first: Option<String>, key: Option<String>, for
 
 /// The output and whether the target was found.
 fn run(data_dir: &Path, first: Option<&str>, key: Option<&str>, format: Format) -> anyhow::Result<(String, bool)> {
-    match target(data_dir, first, key) {
+    match target(data_dir, first, key, reports::named_session) {
         Target::NotFound(e) => Ok((format!("{e}\n"), false)),
         Target::List(dir) => {
             let body = EvidenceListBody::of(&evidence::list(&dir)?);

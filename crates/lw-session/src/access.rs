@@ -9,7 +9,7 @@ use crate::model::SessionMeta;
 use crate::store;
 use std::fs::File;
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// Can this user read the folder? [`probe`] is the real one.
 pub type Probe = fn(&Path) -> io::Result<()>;
@@ -43,8 +43,15 @@ pub fn named(data_dir: &Path, name: &str, probe: Probe) -> Result<PathBuf, NoSes
     if dir.is_dir() {
         return Ok(dir);
     }
-    // The argument can also be a path that this user may not follow.
-    Err(if denied(Path::new(name), probe) { NoSession::Denied } else { NoSession::Missing })
+    // The argument can also be a path that this user may not follow. A bare id is no path: in a
+    // current folder that this user may not search, each name is "denied" and says nothing.
+    Err(if !is_bare(name) && denied(Path::new(name), probe) { NoSession::Denied } else { NoSession::Missing })
+}
+
+/// One name without a folder: a session id, or a bundle key (`evidence`).
+fn is_bare(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None))
 }
 
 /// The sessions of a data folder.
@@ -139,6 +146,28 @@ mod tests {
             assert_eq!(all.sessions.iter().map(|(d, _)| d).collect::<Vec<_>>(), [&open]);
             assert_eq!(all.denied, [at(closed_hour).format(STAMP).to_string()], "lost+found is no session");
             assert_eq!(newest(data.path(), user), if newest_ok { Ok(open) } else { Err(NoSession::Denied) }, "{closed_hour}");
+        }
+    }
+
+    /// Review 0604 r1 f1: the user may not search the current folder, so the system says "denied" for
+    /// each relative path. A bare name is an id under the data folder: missing there is missing. A
+    /// relative path of two parts is never an id, so the user must know that it was not looked at.
+    #[test]
+    fn a_closed_current_folder_does_not_make_a_bare_name_denied() {
+        let relative_closed: Probe = |d| if d.is_relative() { Err(ErrorKind::PermissionDenied.into()) } else { user(d) };
+        let data = tempfile::tempdir().unwrap();
+        let open = session(data.path(), 10, false);
+        let closed = session(data.path(), 9, true);
+        let id = |d: &Path| d.file_name().unwrap().to_str().unwrap().to_owned();
+        for (name, want) in [
+            ("outage-1".to_owned(), Err(NoSession::Missing)),
+            (id(&open), Ok(open.clone())),
+            (id(&closed), Err(NoSession::Denied)),
+            (closed.to_str().unwrap().to_owned(), Err(NoSession::Denied)),
+            ("folder/outage-1".to_owned(), Err(NoSession::Denied)),
+            ("./outage-1".to_owned(), Err(NoSession::Denied)),
+        ] {
+            assert_eq!(named(data.path(), &name, relative_closed), want, "{name}");
         }
     }
 

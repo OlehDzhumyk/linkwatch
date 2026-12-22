@@ -193,6 +193,22 @@ fn a_closed_session_is_permission_denied_and_not_a_bundle_key() {
     }
 }
 
+/// Review 0604 r1 f1: `sudo -u linkwatch` in a home folder of mode 0700. The system says "denied"
+/// for each relative path, and a bundle key is still a bundle key of the newest session.
+#[test]
+fn a_bundle_key_works_in_a_current_folder_that_the_user_may_not_search() {
+    use lw_session::access;
+    const KEY: &str = "outage-20260301T120000Z-2";
+    let ask: Ask = |data_dir, s| {
+        access::named(data_dir, s, |d| if d.is_relative() { Err(std::io::ErrorKind::PermissionDenied.into()) } else { access::probe(d) })
+    };
+    let d = two_sessions();
+    let new = d.path().join("new");
+    assert_eq!(target(d.path(), Some(KEY), None, ask), Target::One(new.clone(), KEY.into()));
+    assert_eq!(target(d.path(), Some("new"), None, ask), Target::List(new));
+    assert!(matches!(target(d.path(), Some("folder/new"), None, ask), Target::NotFound(e) if e.starts_with("permission denied")));
+}
+
 #[test]
 fn a_newer_index_is_named_and_skipped() {
     let d = tempfile::tempdir().unwrap();
