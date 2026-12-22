@@ -2,8 +2,8 @@
 //! docs/design/home-mode.md §3): end or list the keys of the browsers. The same way as
 //! `web approve`: HTTP to the service's own listener with the owner token, which is never printed.
 
-use super::web_approve::{Answer, Host, error_text, exchange, field, printable, reach, request, say};
-use lw_config::Web;
+use super::web_approve::{Answer, Host, error_text, field, printable, reach, say};
+use lw_config::{Config, Web};
 use std::io::Write;
 use std::net::SocketAddr;
 
@@ -14,9 +14,9 @@ pub(crate) enum Revoke<'a> {
 }
 
 /// `web revoke` with the real token file; `Ok(false)` is exit code 1.
-pub(crate) fn revoke_main(web: &Web, which: &Revoke<'_>) -> anyhow::Result<bool> {
+pub(crate) fn revoke_main(cfg: &Config, which: &Revoke<'_>) -> anyhow::Result<bool> {
     let (stdout, stderr) = (std::io::stdout(), std::io::stderr());
-    Ok(revoke(web, which, &Host::real(), &mut stdout.lock(), &mut stderr.lock()))
+    Ok(revoke(&cfg.web, which, &Host::real(&cfg.data_dir), &mut stdout.lock(), &mut stderr.lock()))
 }
 
 /// Which keys a list shows.
@@ -29,9 +29,9 @@ pub(crate) enum Show {
 }
 
 /// `web devices` or `web guests` with the real token file.
-pub(crate) fn list_main(web: &Web, show: Show) -> anyhow::Result<bool> {
+pub(crate) fn list_main(cfg: &Config, show: Show) -> anyhow::Result<bool> {
     let (stdout, stderr) = (std::io::stdout(), std::io::stderr());
-    Ok(list(web, show, &Host::real(), &mut stdout.lock(), &mut stderr.lock()))
+    Ok(list(&cfg.web, show, &Host::real(&cfg.data_dir), &mut stdout.lock(), &mut stderr.lock()))
 }
 
 /// Ends one key or all; false is exit code 1. A bad name sends nothing.
@@ -44,8 +44,8 @@ pub(crate) fn revoke(web: &Web, which: &Revoke<'_>, host: &Host, out: &mut dyn W
         }
         Revoke::All => r#"{"all":true}"#.to_string(),
     };
-    let Some((token, addr)) = reach(web, host, err) else { return false };
-    let answer = match exchange(addr, &request("POST", "/api/credentials/revoke", addr, &token, Some(&body))) {
+    let Some(service) = reach(web, host, err) else { return false };
+    let answer = match service.exchange("POST", "/api/credentials/revoke", Some(&body)) {
         Ok(a) => a,
         Err(e) => {
             say(err, &e);
@@ -68,7 +68,7 @@ pub(crate) fn revoke(web: &Web, which: &Revoke<'_>, host: &Host, out: &mut dyn W
             return false;
         }
         _ => {
-            error_text(addr, &answer, err);
+            error_text(service.addr, &answer, err);
             return false;
         }
     }
@@ -77,9 +77,9 @@ pub(crate) fn revoke(web: &Web, which: &Revoke<'_>, host: &Host, out: &mut dyn W
 
 /// Lists the keys; false is exit code 1.
 pub(crate) fn list(web: &Web, show: Show, host: &Host, out: &mut dyn Write, err: &mut dyn Write) -> bool {
-    let Some((token, addr)) = reach(web, host, err) else { return false };
-    match exchange(addr, &request("GET", "/api/credentials", addr, &token, None)) {
-        Ok(a) => listed(addr, show, &a, out, err),
+    let Some(service) = reach(web, host, err) else { return false };
+    match service.exchange("GET", "/api/credentials", None) {
+        Ok(a) => listed(service.addr, show, &a, out, err),
         Err(e) => {
             say(err, &e);
             false
@@ -133,4 +133,5 @@ fn row(k: &serde_json::Value, show: Show) -> String {
 }
 
 #[cfg(test)]
+#[cfg(target_os = "linux")]
 mod tests;

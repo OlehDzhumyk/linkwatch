@@ -54,8 +54,9 @@ secret, role table, masking for guests, hashes only.
 * Good: a lost phone is revoked alone, and it cannot leave a second full key behind.
 * Good: a copied host key is useless on another device, except through a proxy on the host; the owner token is not in daily traffic.
 * Bad / cost: a write access to the key file as the service user now gives full access by itself.
-* Bad / cost: the commands send the owner token to the port. Until task 0575 a local user who holds the
-  port while the service is stopped can get it (as with `web approve` today).
+* Bad / cost: the commands send the owner token to the port, but only on a connection that the owner of the data
+  directory or root accepted (task 0575). Where the kernel tables (`/proc/net/tcp`, `tcp6`) cannot be read they
+  send nothing, and a local user who holds the port can block them.
 * Bad / cost: plain HTTP stays. A copied `full` key of a device that is used at home has no end date.
 * Bad / cost: a phone can no longer give another device full access, in any mode.
 * Bad / cost: after a downgrade the file is bad: devices sign in again with the token.

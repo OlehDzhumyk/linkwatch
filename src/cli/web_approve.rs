@@ -1,35 +1,40 @@
 //! `linkwatch web approve [<code>] [--view [--name <n>]]`: approve a waiting browser with full or
 //! view-only access, or list them (task 0443 steps 2, 3, docs/design/web-pairing.md §6, §8). The waiting entries are in the memory of the service, so the
 //! command asks its own listener over HTTP with `Authorization: Bearer <owner token>`. The token
-//! goes only to that address (loopback or this host's own) and is never printed.
+//! goes only to a socket of the service user ([`Service::exchange`]) and is never printed.
 
 use super::web_token::{PORT_BUSY, SUDO_LINE};
-use lw_check::web_access;
-use lw_config::Web;
+use lw_check::service_socket::{Refusal, ServiceUser, Sockets};
+use lw_check::web_access::{self, UiAnswer};
 use lw_config::credentials::{self, FileToken};
+use lw_config::{Config, Web};
 use std::io::{Read as _, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-/// Longest wait for the connect and for each read or write. Reason: the service is on this host;
-/// it answers in milliseconds (the same limit as `web token` asks the UI with).
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(1);
 /// The most bytes read of an answer: 8 waiting entries of about 200 bytes each.
 const MAX_ANSWER_BYTES: u64 = 64 * 1024;
 /// The most characters of a user agent printed.
 const UA_PRINT_CHARS: usize = 60;
 
-/// What the command asks the host. Tests give a fake token file.
+/// What the command asks the host. Tests give a fake token file and can change the socket tables.
 pub(crate) struct Host {
     pub(crate) path: PathBuf,
     pub(crate) read: fn(&Path) -> FileToken,
+    /// The data directory of the service: its owner is the service user.
+    pub(crate) data_dir: PathBuf,
+    pub(crate) sockets: Box<dyn Fn() -> Result<Sockets, Refusal>>,
 }
 
 impl Host {
-    /// The real token file of a packaged install.
-    pub(crate) fn real() -> Self {
-        Self { path: PathBuf::from(credentials::CREDENTIALS_PATH), read: credentials::read }
+    /// The real token file of a packaged install and the real sockets.
+    pub(crate) fn real(data_dir: &Path) -> Self {
+        Self {
+            path: PathBuf::from(credentials::CREDENTIALS_PATH),
+            read: credentials::read,
+            data_dir: data_dir.to_path_buf(),
+            sockets: Box::new(Sockets::read),
+        }
     }
 }
 
@@ -41,35 +46,68 @@ pub(crate) enum Kind<'a> {
 }
 
 /// The command with the real token file; `Ok(false)` is exit code 1.
-pub(crate) fn main(web: &Web, code: Option<&str>, kind: &Kind<'_>) -> anyhow::Result<bool> {
+pub(crate) fn main(cfg: &Config, code: Option<&str>, kind: &Kind<'_>) -> anyhow::Result<bool> {
     let (stdout, stderr) = (std::io::stdout(), std::io::stderr());
-    Ok(run_as(web, code, kind, &Host::real(), &mut stdout.lock(), &mut stderr.lock()))
+    Ok(run_as(&cfg.web, code, kind, &Host::real(&cfg.data_dir), &mut stdout.lock(), &mut stderr.lock()))
 }
 
 pub(super) fn say(w: &mut dyn Write, line: &str) {
     let _ = writeln!(w, "{line}");
 }
 
-/// The owner token and the address of the service, after the token-free probe; None after an
-/// error text (web off, no token, nobody or another program on the port).
-pub(super) fn reach(web: &Web, host: &Host, err: &mut dyn Write) -> Option<(String, SocketAddr)> {
+/// The service of this host. The token is private: [`Service::exchange`] is the only way to send it.
+pub(super) struct Service<'a> {
+    token: String,
+    pub(super) addr: SocketAddr,
+    host: &'a Host,
+}
+
+/// The owner token and the address of the service; None after an error text (web off, no token).
+/// It sends nothing.
+pub(super) fn reach<'a>(web: &Web, host: &'a Host, err: &mut dyn Write) -> Option<Service<'a>> {
     if !web.enabled {
         say(err, "error: the web UI is off in the config ([web] enabled = false)");
         return None;
     }
     let file = if web.token.is_some() { FileToken::Missing } else { (host.read)(&host.path) };
     let token = owner_token(web, &file, err)?;
-    let listen = web.resolve(&file).listen;
-    let addr = web_access::probe_addr(listen);
-    if let Err(e) = linkwatch_owns(listen, addr) {
-        say(err, &e);
-        return None;
+    let addr = web_access::probe_addr(web.resolve(&file).listen);
+    Some(Service { token, addr, host })
+}
+
+impl Service<'_> {
+    /// Sends one request with the owner token and reads the answer. Every command that sends the
+    /// token does it here, on a connection that [`Service::connect`] checked.
+    pub(super) fn exchange(&self, method: &str, path: &str, json: Option<&str>) -> Result<Answer, String> {
+        let mut s = self.connect()?;
+        s.write_all(request(method, path, self.addr, &self.token, json).as_bytes()).map_err(|_| no_service(self.addr))?;
+        read_answer(s, self.addr)
     }
-    Some((token, addr))
+
+    /// A connection whose other end is a socket of the service (task 0575). When the service is
+    /// stopped, any local user can hold the port and answer the public marker, so the kernel must
+    /// say who holds it: before the connect, and again on this same connection after the marker.
+    fn connect(&self) -> Result<TcpStream, String> {
+        let addr = self.addr;
+        let refused = |r: Refusal| refusal_text(addr, &r);
+        let user = ServiceUser::of(&self.host.data_dir).map_err(refused)?;
+        (self.host.sockets)().and_then(|now| now.listeners(addr, user)).map_err(refused)?;
+        let mut s = web_access::connect(addr).map_err(|_| no_service(addr))?;
+        match web_access::ui_on(&mut s, addr) {
+            UiAnswer::Linkwatch => {}
+            UiAnswer::Other => return Err(port_busy(addr)),
+            UiAnswer::Nothing | UiAnswer::Unknown => return Err(no_service(addr)),
+        }
+        let own = s.local_addr().map_err(|_| no_service(addr))?;
+        // The answer of the marker means that a program accepted the connection: its row now has
+        // the user of that program, and nobody else can take the connection over.
+        (self.host.sockets)().and_then(|now| now.listeners(addr, user).and_then(|()| now.connection(addr, own, user))).map_err(refused)?;
+        Ok(s)
+    }
 }
 
 /// Runs the command with full access; false is exit code 1 (the tests of step 2 call it).
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(crate) fn run(web: &Web, code: Option<&str>, host: &Host, out: &mut dyn Write, err: &mut dyn Write) -> bool {
     run_as(web, code, &Kind::Full, host, out, err)
 }
@@ -101,12 +139,13 @@ pub(crate) fn run_as(web: &Web, code: Option<&str>, kind: &Kind<'_>, host: &Host
             return false;
         }
     };
-    let Some((token, addr)) = reach(web, host, err) else { return false };
-    let req = match &body {
-        Some(b) => request("POST", "/api/pair/approve", addr, &token, Some(b)),
-        None => request("GET", "/api/pair", addr, &token, None),
+    let Some(service) = reach(web, host, err) else { return false };
+    let addr = service.addr;
+    let answer = match &body {
+        Some(b) => service.exchange("POST", "/api/pair/approve", Some(b)),
+        None => service.exchange("GET", "/api/pair", None),
     };
-    match exchange(addr, &req) {
+    match answer {
         Err(e) => {
             say(err, &e);
             false
@@ -156,9 +195,9 @@ fn owner_token(web: &Web, file: &FileToken, err: &mut dyn Write) -> Option<Strin
     None
 }
 
-/// An HTTP/1.0 request, written by hand as `web_access::ui_answers` does. No `Origin`: the
+/// An HTTP/1.0 request, written by hand as `web_access::ui_on` does. No `Origin`: the
 /// service takes a request without it, as from any non-browser client.
-pub(super) fn request(method: &str, path: &str, addr: SocketAddr, token: &str, json: Option<&str>) -> String {
+fn request(method: &str, path: &str, addr: SocketAddr, token: &str, json: Option<&str>) -> String {
     let mut r = format!("{method} {path} HTTP/1.0\r\nHost: {addr}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n");
     if let Some(body) = json {
         r.push_str(&format!("Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
@@ -182,27 +221,39 @@ fn port_busy(addr: SocketAddr) -> String {
     format!("Another program answers on {addr}: {PORT_BUSY}, then restart the service.")
 }
 
-/// The token-free probe first: when the service is stopped, another local program may hold the
-/// port, and the owner token must not reach it.
-fn linkwatch_owns(listen: SocketAddr, addr: SocketAddr) -> Result<(), String> {
-    match web_access::ui_answers(listen) {
-        web_access::UiAnswer::Linkwatch => Ok(()),
-        web_access::UiAnswer::Other => Err(port_busy(addr)),
-        web_access::UiAnswer::Nothing | web_access::UiAnswer::Unknown => Err(no_service(addr)),
-    }
+/// Why nothing was sent and what to do.
+fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
+    let port = addr.port();
+    let (cause, fix) = match why {
+        Refusal::NoListener => return no_service(addr),
+        Refusal::Foreign { uid, service } => (
+            format!("a program of user id {uid} holds port {port}, and the linkwatch service has user id {service}"),
+            format!("Find it: sudo ss -ltnp 'sport = :{port}'. Stop it, then: sudo systemctl restart linkwatch"),
+        ),
+        Refusal::NotAccepted => (
+            format!("the connection to {addr} does not end at a program of this computer"),
+            format!(
+                "If the service restarted just now, run the command again. Else look for a port forward or a firewall rule for port {port}"
+            ),
+        ),
+        Refusal::Unreadable(what) => (
+            format!("cannot see which program holds port {port}: {what}"),
+            "Run the command on the Linux computer of the service, outside a sandbox".into(),
+        ),
+        Refusal::NoServiceUser(what) => (
+            format!("the owner of the data directory is the user of the service, but {what}"),
+            "Use the config of the service (--config), or name its data directory (--data-dir)".into(),
+        ),
+    };
+    format!("error: the web token was not sent: {cause}. {fix}.")
 }
 
-pub(super) fn exchange(addr: SocketAddr, req: &str) -> Result<Answer, String> {
-    let no_service = no_service(addr);
-    let mut s = TcpStream::connect_timeout(&addr, ANSWER_TIMEOUT).map_err(|_| no_service.clone())?;
-    let _ = s.set_read_timeout(Some(ANSWER_TIMEOUT));
-    let _ = s.set_write_timeout(Some(ANSWER_TIMEOUT));
-    s.write_all(req.as_bytes()).map_err(|_| no_service.clone())?;
+fn read_answer(s: TcpStream, addr: SocketAddr) -> Result<Answer, String> {
     let mut buf = Vec::new();
     let _ = s.take(MAX_ANSWER_BYTES).read_to_end(&mut buf);
     let text = String::from_utf8_lossy(&buf);
     let busy = || port_busy(addr);
-    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { no_service.clone() } else { busy() })?;
+    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { no_service(addr) } else { busy() })?;
     let status = head.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or_else(busy)?;
     Ok(Answer { status, body: body.to_string() })
 }
@@ -273,5 +324,10 @@ fn listed(addr: SocketAddr, a: &Answer, out: &mut dyn Write, err: &mut dyn Write
     true
 }
 
+// Another OS has no socket tables: there the commands always refuse (`lw_check::service_socket`).
 #[cfg(test)]
+#[cfg(target_os = "linux")]
+pub(super) mod test_util;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
 mod tests;

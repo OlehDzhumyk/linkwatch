@@ -20,6 +20,7 @@ mod preflight_target;
 mod preflight_wifi;
 pub mod readiness;
 mod retention;
+pub mod service_socket;
 mod start;
 mod text;
 pub mod web_access;
