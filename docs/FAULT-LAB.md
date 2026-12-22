@@ -49,6 +49,9 @@ Faults of the measuring host itself, to prove that linkwatch does not blame the 
 CPU at 100 %, memory pressure, slow disk, `kill -STOP` of the monitor (watchdog), clock step,
 heavy traffic on the same link (the speed-test rule, bufferbloat). The rule "no subprocesses"
 applies to the product, not to this test harness.
+The product itself makes no faults. Its planned load test between two own devices
+([design/load-and-pair-tests.md](design/load-and-pair-tests.md), draft) can be the "heavy traffic" here; its
+stored start, end and rate are a known truth for the scorer of concept 4.
 
 ## Concept 4: truth timeline and score
 
