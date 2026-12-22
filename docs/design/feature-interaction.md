@@ -417,6 +417,8 @@ A scenario of a feature that does not exist yet has its row in the task, not a r
 
 ## 8. What to stop, merge or delay
 
+Owner 2026-12-22: accepted, with one change. **Collection is never delayed because no sentence reads it yet.** So 0651, 0653 and step E3 of 0221 are collected now; only their readers wait.
+
 | Item | Proposal | Reason: which sentence changes? |
 |---|---|---|
 | 0653 (second signal value, USB power, pause frames) | **not now** | none in S1 to S16 |

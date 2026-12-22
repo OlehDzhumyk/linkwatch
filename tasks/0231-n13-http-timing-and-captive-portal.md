@@ -4,11 +4,22 @@ title: N13: HTTP timing (connect, first byte) and captive-portal detection; TLS 
 status: todo
 priority: p3
 size: m
-depends: 0133
+depends: 0674, 0675
 branch:
 ---
 
 ## Why
+
+**The plan is now [docs/design/lan-and-web-collection.md](../docs/design/lan-and-web-collection.md)** (sections 2.5, 4 and 9). It decides what linkwatch collects.
+This file is the parent of the steps. Where the old plan below differs, the specification is right. The differences:
+
+- There is no public default server: none was found whose terms allow this use. The HTTP probe is off by default.
+- The interval is 300 s, not 60 s. The probe waits for speed tests and scans.
+- The signs of NetworkManager and the stages of our own speed test come first. They open no new connection.
+- TLS time is "later" (decision D3), so this task builds no feature `tls-probe`.
+- Findings, headline, advice and alerts are not part of this task. A later task reads the data.
+
+### Old plan (before the specification)
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "services".
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
@@ -48,12 +59,14 @@ the download test (`crates/lw-speed`).
 
 ## Done when
 
-- [ ] HTTP probe records connect, TTFB and captive class; paused during speed tests (test).
-- [ ] `f_captive_portal` and `f_http_slow` with named limits; rows for scenarios 1-4 pass.
-- [ ] `tls-probe` feature builds; `--no-default-features` builds without TLS crates.
-- [ ] Every surface: headline detail, Markdown, support pack EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; ADR for the new feature; CHANGELOG.
+- [ ] Decisions D1 and D3 of section 9 are answered by the owner.
+- [ ] Task 0674 is done: web signs without a new contact (section 4.2).
+- [ ] Task 0675 is done, or dropped by decision D1 (section 4.3).
+- [ ] TLS time (section 4.4) has its own task when D3 is "now". Else this box is checked with the text "later".
+- [ ] One real session of 24 h on the lab host has `web_state` or its `reader_state`. The report gives counts only, no raw lines.
+- [ ] A follow-up task names the first reader (findings for scenarios 1 to 4 of the old plan).
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0231 scripts/ci.sh --docker`.
-Files you own: `crates/lw-speed/src/{http_probe,lib}.rs`, `crates/lw-speed/Cargo.toml`, `crates/lw-run/src/**`, `crates/lw-config/src/**`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/analyze/detect.rs`, `crates/lw-core/src/verdict/**`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/**`, `src/web/ui/dist/**`, `Cargo.toml`, `docs/adr/**`, `CHANGELOG.md`, `tasks/0231-*.md`.
+The boxes above. The code checks are in the two step tasks.
+Files you own: `tasks/0231-*.md`, the follow-up task file.

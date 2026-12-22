@@ -12,7 +12,8 @@ branch:
 
 Spec (2026-12-22, draft for the owner): [docs/design/ethernet-telemetry.md](../docs/design/ethernet-telemetry.md).
 The text below is older. Where the two differ, the spec is right: task 0422 stores the sysfs counters already.
-Order ([docs/design/feature-interaction.md](../docs/design/feature-interaction.md), S6 and section 8): the check with a real bad cable (E7) first. Then
+**Collection first: step E3 of the spec (link modes, EEE; raw values only) does not wait for E7.** Owner 2026-12-22: collect all possible data first, the analysis comes later. So this task does not wait for a reader.
+Order of the rest ([docs/design/feature-interaction.md](../docs/design/feature-interaction.md), S6 and section 8): the check with a real bad cable (E7) first. Then
 the link speed (E3, E4). E2, E5 and E6 wait for the result of E7. E8 and `n_eee_active` are "not now". E1 is done (task 0633).
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "Ethernet".

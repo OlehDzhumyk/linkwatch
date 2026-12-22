@@ -29,4 +29,4 @@ The GitHub run of the branch or of the merge commit: both runners are green, and
 
 Rejects: a job with `continue-on-error`; an `--exclude` or a shorter feature list in this job; a removed check on Linux.
 
-Model: Sonnet. Owner-only files: **yes** (`.github/workflows/ci.yml`, `scripts/ci.sh`).
+Model: Sonnet. Owner-only files: **yes** (`.github/workflows/ci.yml`, `scripts/ci.sh`). The owner permits this change (2026-12-22: "Дозволяю віддалені збірки, і решта речей за рекомендацією").

@@ -1,0 +1,32 @@
+---
+id: 0668
+title: "Probe answers: who refused, and answers that come late"
+status: todo
+priority: p1
+size: m
+depends: 0641, 0667
+branch:
+---
+
+## Why
+
+Today a router that answers "no route" and an answer after 900 ms are both stored as `timeout`. This is the greatest loss of data in the specification.
+Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-web-collection.md), rows A1 to A3, rule 3 of section 1.
+
+## Done when
+
+- [ ] `ProbeResult.refused` (optional): role of the sender (`gateway`, `isp_hop`, `own`, `private`, `public`, `other`), ICMP type and code. No address. For the IPv4 and the IPv6 echo.
+- [ ] After a refusal that today's kernel path ignores, the probe waits for an answer until its time limit, as today. `ok`, `err`, `rtt_ms` and the path state do not change. A table test compares each ICMP code with master.
+- [ ] Event `late_reply`: path, probe kind, index of the target, time of the tick, RTT. The socket stays open 3 s more. At most 64 such sockets; the count of the rest is stored.
+- [ ] The rate bound is 60 events, then 1 per 10 s with a count.
+- [ ] Event `reply_ttl`: only after three equal values that differ from the last stored value.
+- [ ] The error queue of task 0641 (send stamps) and the refusals are kept apart by their origin. One test has both in one queue.
+- [ ] The bundle has each event without an address.
+- [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
+- [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+
+## How to check
+
+The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
+
+Files you own: `crates/lw-sense/src/probe/{icmp,icmp6}.rs`, `crates/lw-sense/src/probe/icmp/**`, new `crates/lw-sense/src/probe/late.rs`, `crates/lw-model/src/model/probe.rs`, new `crates/lw-model/src/model/probe_detail.rs`, new `crates/lw-run/src/tick/late.rs`, `crates/lw-run/src/tick.rs` (it must become smaller), `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0668-*.md`

@@ -348,6 +348,8 @@ The coordinator gives the numbers. None has web UI work. Each new signal also ne
 | D4 | Windows base | **a) No administrator, no ETW, no location in operation.** b) A service with full rights. | Less risk for the user. Cost: no reason of a disconnect. |
 | D5 | A Windows machine for tests | **a) Get one with a common Wi-Fi adapter before 0408 starts.** b) Build from the documentation. | The documentation does not say which drivers fill the counters. A virtual machine usually has no Wi-Fi adapter. |
 
+**Owner, 2026-12-22:** collect everything that each platform gives. The coordinator reads this as a) for D1 to D4. Tasks: 0649 to 0653 (Linux), 0678 and 0679 (macOS), 0680 and 0681 (Windows). D5: no Windows computer now, maybe later, so 0680 and 0681 wait. No test may switch Wi-Fi off or put the development Mac to sleep: it stops the agents. Such a test on a runner needs a yes of the owner each time.
+
 **Recommendation:** accept a) for each. Start with task 1, because it prevents a false result, and with L1, because it costs least.
 
 ## 12. Not verified

@@ -10,6 +10,8 @@ branch:
 
 Note: remove the Windows `run` refusal of task 0590.
 
+Parts: 0680 and 0681 have the work. This task closes with them.
+
 ## Why
 
 Owner 2026-12-08: macOS and Windows hosts as second and third observation points for `compare`, after 1.0. Estimate and limits: HANDOFF owner-answers line of 2026-12-08. Sources: IP Helper API (GetAdaptersAddresses, NotifyIpInterfaceChange), IcmpSendEcho2Ex with a source address, DNS and TCP bound to the interface address, WlanAPI for RSSI, channel, SSID (location permission on Windows 11). Runs as a Windows service. No subprocesses. Needs a Windows test machine.
