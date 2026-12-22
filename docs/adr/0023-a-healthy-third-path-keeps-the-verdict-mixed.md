@@ -25,8 +25,9 @@ The verdict stays `mixed`. The behaviour does not change. The rules of `classify
    `mixed`.
 5. The order of the paths has no effect.
 
-Reason: the paths do not agree, and the monitor does not know whether the third path uses the same
-line. The network is never blamed falsely, so the verdict names no single layer.
+Reason (written by the worker of task 0127; the owner gave the decision): the paths do not agree,
+and the monitor does not know whether the third path uses the same line. The owner rule of ADR 0010
+is that the network is never blamed falsely, so the verdict names no single layer.
 
 ## What the user sees
 
@@ -36,7 +37,7 @@ failing path.
 
 ## Consequences
 
-* Good: no surface blames the line while one path works.
+* Good: the comparison of paths never blames the line while a compared path works.
 * Bad / cost: with LTE as a third path, a real fault of the home line shows as `mixed`. The user
   must read the incidents to find `isp_down`.
 * Bad / cost: for rule 3 the words "at different points" are not exact: the two paths fail at the
