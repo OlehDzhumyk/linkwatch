@@ -81,7 +81,8 @@ impl crate::StoreHandle {
     }
 }
 
-/// Takes one trigger in the session dir `dir`: a `pending` entry, the bundle, then the entry state.
+/// One trigger with no gap, in one step ([`process_with`]): for the tests.
+#[cfg(any(test, feature = "test-util"))]
 pub(crate) fn process(dir: &Path, t: &Trigger, now: DateTime<Utc>, disk_mode: bool) -> io::Result<()> {
     process_with(dir, t, now, disk_mode, None)
 }
@@ -93,7 +94,8 @@ pub fn add_entry_for_test(dir: &Path, t: &Trigger, now: DateTime<Utc>) -> io::Re
     process(dir, t, now, true)
 }
 
-/// [`process`]; `gap_until`: the run stopped with the outage open and started again then (D4 rule 4).
+/// Takes one trigger in the session dir `dir`: a `pending` entry, the bundle, then the entry state.
+/// `gap_until`: the run stopped with the outage open and started again then (D4 rule 4).
 pub(crate) fn process_with(
     dir: &Path,
     t: &Trigger,
