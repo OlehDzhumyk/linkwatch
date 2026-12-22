@@ -30,6 +30,8 @@ const GUEST = "0.0.0.0";
 const CARD_CASES = [
   ["guest card", link(GUEST, GUEST), true, { en: ["hidden"], uk: ["приховано"] }, /0\.0\.0\.0/],
   ["guest card, an address that is not the marker", link(OWNER_IP, OWNER_GW), true, { en: ["hidden"], uk: ["приховано"] }, /192\.0\.2/],
+  // Task 0628: a link that nobody read has no address row; "none" would say that it has no address.
+  ["unread link", null, false, { en: [], uk: [] }, /Address|Адреса|none|undefined|null/],
   ["owner card", link(OWNER_IP, OWNER_GW), false, { en: [OWNER_IP + "/24"], uk: [OWNER_IP + "/24"] }, /hidden|приховано/],
   ["old status without the flag", link(OWNER_IP, OWNER_GW), undefined, { en: [OWNER_IP + "/24"], uk: [OWNER_IP + "/24"] }, /hidden|приховано/],
 ];
@@ -46,6 +48,7 @@ const GATEWAY_CASES = [
   ["owner gateway", link(OWNER_IP, OWNER_GW), false, { en: [OWNER_GW], uk: [OWNER_GW] }, /hidden|приховано/],
   ["old status without the flag", link(OWNER_IP, OWNER_GW), undefined, { en: [OWNER_GW], uk: [OWNER_GW] }, /hidden|приховано/],
   ["no gateway", link(OWNER_IP, undefined), false, { en: [], uk: [] }, /hidden|приховано|undefined/],
+  ["unread link", null, false, { en: [], uk: [] }, /hidden|приховано|undefined|null/],
   ["no gateway, guest", link(GUEST, undefined), true, { en: [], uk: [] }, /0\.0\.0\.0|undefined/],
 ];
 

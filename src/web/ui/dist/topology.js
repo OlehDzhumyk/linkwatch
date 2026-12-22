@@ -29,12 +29,17 @@ function linkTone(st, gw) {
         return "warn";
     return "ok";
 }
+/** The answers of a path say something about the hops. Not when it has no link, and not when nobody
+ * read the link (`null`) and the internet did not answer: that tick is `unknown`, no outage. */
+function hasLink(l) {
+    return l.link ? l.link.carrier : l.state !== "unknown";
+}
 /** Best state of one hop over all interfaces that have a link. */
 function aggHopStatus(ifaces, pick) {
     let anyOk = false, anyFail = false, bestRtt = null;
     for (const i of ifaces) {
         const l = i.last;
-        if (!l || !l.link.carrier)
+        if (!l || !hasLink(l))
             continue;
         const h = pick(l);
         if (!h)
@@ -181,7 +186,7 @@ function renderDetailStrip(s, x) {
         : null;
     const { isp, net, dns } = x;
     const worst = x.paths.reduce((w, p) => worse(w, p.tone), "neutral");
-    const gwIp = gatewayText(ifObjs.find((il) => il.last?.link.gateway)?.last?.link.gateway);
+    const gwIp = gatewayText(ifObjs.find((il) => il.last?.link?.gateway)?.last?.link?.gateway);
     const netTone = net.cls === "ok" && dns.cls === "bad" ? "warn" : net.cls;
     const netSub = [net.rtt !== null ? ms(net.rtt) : null, dns.cls === "bad" ? t("now.dns_fail_short") : null].filter(Boolean).join(" · ");
     patch(box, el("div", { class: "hop" }, hopBox(x.host, s.session?.host || t("now.this_device"), hostSub || null), edge(worst)), el("div", { class: "hop" }, el("div", { class: "hop-links", role: "listitem" }, ...x.paths.map(linkTag)), edge(worst)), el("div", { class: "hop" }, hopBox(x.router, t("now.router"), gwIp), edge(isp.cls)), el("div", { class: "hop" }, hopBox(isp.cls, t("now.provider"), s.isp_hop ? (isp.rtt !== null ? ms(isp.rtt) : s.isp_hop) : t("now.discovering")), edge(netTone)), el("div", { class: "hop" }, hopBox(netTone, t("now.internet"), netSub || null)));

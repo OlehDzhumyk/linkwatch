@@ -19,6 +19,7 @@ import { checkReportCoverage } from "./report_coverage.mjs";
 import { runScenarioF } from "./scenarios_f.mjs";
 import { checkEventKinds } from "./event_kinds.mjs";
 import { checkGuestRows } from "./guest_rows.mjs"; // task 0491
+import { checkUnreadLink } from "./unread_link.mjs"; // task 0628
 import { checkSpectrumLabels } from "./spectrum.mjs";
 import { checkWifiLink } from "./wifi_link.mjs"; // task 0557
 import { checkEvidenceLoad } from "./evidence_load.mjs";
@@ -561,6 +562,7 @@ export async function runViewTests(root, fail) {
   await runScenarioF(ui, liveStatus, emptyReport, fail);
   await checkEventKinds(ui, fail);
   await checkGuestRows(ui, fail);
+  await checkUnreadLink(ui, liveStatus, emptyReport, fail);
   await checkSpectrumLabels(ui, fail); // task 0486 r3
   await checkWifiLink(ui, fail);
   await checkEvidenceLoad(ui, fail);
