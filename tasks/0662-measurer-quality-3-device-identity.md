@@ -1,0 +1,23 @@
+---
+id: 0662
+title: "Measurer quality 3: the session says which adapter and driver measured"
+status: todo
+priority: p2
+size: s
+depends: 0660
+branch:
+---
+
+## Why
+
+Without the adapter, driver and kernel nobody knows if two sessions come from the same measuring device. Step S3 of [docs/design/measurer-quality.md](../docs/design/measurer-quality.md).
+
+## Done when
+
+- [ ] `meta.json` has the identity of the adapter. An old session gives "adapter not known", not "same adapter".
+- [ ] Guests and the support pack do not get a serial number or a MAC. One test for each.
+- [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI layout.
+
+## How to check
+
+The rows above, each red without the change; full CI; the local-Docker check with the private sessions.
