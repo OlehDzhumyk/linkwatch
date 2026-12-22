@@ -32,6 +32,7 @@
             <button type="button" role="radio" data-theme-opt="dark" data-i18n="theme.dark">Dark</button>
           </div>
         </div>
+        <a id="menu-access-link" class="menu-item acc-menu" href="#access" hidden data-i18n="acc.title">Access</a>
         <p id="menu-access" class="small muted"></p>
         <p id="foot" class="small muted mono"></p>
       </div>
@@ -476,7 +477,63 @@
       </div>
     </details>
   </section>
+
+  <!-- ============ Access (task 0569): opened from the menu; the owner only ============ -->
+  <section id="tab-access" class="view acc" aria-labelledby="h-access" hidden>
+    <h1 id="h-access" class="h2" data-i18n="acc.title">Access</h1>
+    <p id="acc-result" class="msg ok" role="status" tabindex="-1" hidden></p>
+    <section class="card-sec acc-card" aria-labelledby="acc-req-title">
+      <h2 id="acc-req-title" aria-live="polite"></h2>
+      <p id="acc-req-hint" class="muted" hidden></p>
+      <ul id="acc-waiting" class="acc-list"></ul>
+      <form id="acc-form" class="acc-form" hidden>
+        <label for="acc-code"><strong data-i18n="acc.code">First 4 characters of the code</strong>
+          <span class="muted" data-i18n="acc.code_hint">Look at the screen of the new device.</span></label>
+        <input id="acc-code" class="inp acc-code" type="text" maxlength="12" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="acc-match acc-error">
+        <p id="acc-match" class="msg ok" role="status" hidden></p>
+        <fieldset id="acc-kind" class="acc-kind" hidden>
+          <legend data-i18n="acc.kind">What to allow</legend>
+          <label class="acc-opt"><input id="acc-view" type="radio" name="acc-kind" value="view" checked>
+            <span><strong data-i18n="acc.view">View only</strong> <span class="muted" data-i18n="acc.view_hint">Sees the measurements, changes nothing.</span></span></label>
+          <label class="acc-opt"><input id="acc-full" type="radio" name="acc-kind" value="full">
+            <span><strong data-i18n="acc.full">Full access</strong> <span class="muted" data-i18n="acc.full_hint">Also starts measurements. Only this computer gives such access.</span></span></label>
+        </fieldset>
+        <div class="acc-row">
+          <button id="acc-let-in" type="submit" class="ctrl primary" aria-describedby="acc-match" disabled data-i18n="acc.let_in">Let in</button>
+          <span id="acc-reject"></span>
+        </div>
+        <p id="acc-only-host" class="muted" hidden data-i18n="acc.only_host">Only the measuring computer gives full access.</p>
+      </form>
+      <p id="acc-error" class="msg bad" role="alert" tabindex="-1" hidden></p>
+    </section>
+
+    <section class="card-sec acc-card" aria-labelledby="h-acc-keys">
+      <h2 id="h-acc-keys" data-i18n="acc.devices">Devices with access</h2>
+      <p id="acc-keys-result" class="msg ok" role="status" tabindex="-1" hidden></p>
+      <p id="acc-keys-error" class="msg bad" role="alert" tabindex="-1" hidden></p>
+      <ul id="acc-keys" class="acc-list"></ul>
+      <p id="acc-keys-note" class="muted" hidden></p>
+      <div id="acc-host" class="acc-host" hidden>
+        <div class="acc-row">
+          <button id="acc-all" type="button" class="ctrl acc-out" aria-haspopup="dialog" data-i18n="acc.revoke_all">Revoke all</button>
+          <button id="acc-old" type="button" class="ctrl acc-out" aria-describedby="acc-old-hint" data-i18n="acc.end_old">End old sign-ins</button>
+        </div>
+        <p id="acc-old-hint" class="muted" data-i18n="acc.old_hint">A browser that signed in before the update gets an access of its own when it opens linkwatch, for 90 days after the update. A copy of such an old sign-in can do the same until then. If you think that somebody knows the token, run on this computer: sudo linkwatch web token --new</p>
+      </div>
+    </section>
+  </section>
 </main>
+
+  <dialog id="acc-all-dialog" class="dialog" aria-labelledby="acc-all-title" aria-describedby="acc-all-text">
+    <div class="meas-form">
+      <h2 id="acc-all-title" data-i18n="acc.all_q">Revoke the access of all devices?</h2>
+      <p id="acc-all-text" class="acc-p" data-i18n="acc.all_text">Every device but this computer must sign in again. You cannot undo this.</p>
+      <div class="dialog-actions">
+        <button id="acc-all-no" type="button" class="ctrl" data-i18n="map.btn_cancel">Cancel</button>
+        <button id="acc-all-yes" type="button" class="ctrl acc-out" data-i18n="acc.revoke_all">Revoke all</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="meas-dialog" class="dialog" aria-labelledby="meas-dlg-title">
     <form id="meas-form" class="meas-form">

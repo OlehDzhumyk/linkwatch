@@ -37,6 +37,9 @@ const CASES = [
   ["a 401 while /signin is open", "/signin", 401, (c) => c.fetchStatus(), 0],
   ["a 401 on the first load of the limits", "/", 401, (c) => c.fetchLimits(), 1],
   ["a 401 on a switch (read-only view)", "/", 401, (c) => c.postSession({}), 1],
+  ["a 401 on the access page (list)", "/", 401, (c) => c.fetchWaiting(), 1],
+  ["a 401 after a revoke of the own key", "/", 401, (c) => c.postRevoke({ name: "phone-k7mq" }), 1],
+  ["a 403 on a revoke", "/", 403, (c) => c.postRevoke({ name: "phone-k7mq" }), 0],
   ["a 200 read in the read-only view", "/", 200, (c) => c.fetchControl(), 0],
 ];
 

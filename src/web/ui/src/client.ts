@@ -4,6 +4,7 @@ import type { AdviceResponse } from "./api/AdviceResponse.js";
 import type { CompareReport } from "./api/CompareReport.js";
 import type { ControlResponse } from "./api/ControlResponse.js";
 import type { CveLookupResponse } from "./api/CveLookupResponse.js";
+import type { DeviceKey } from "./api/DeviceKey.js";
 import type { Envelope } from "./api/Envelope.js";
 import type { EventsResponse } from "./api/EventsResponse.js";
 import type { EvidenceListBody } from "./api/EvidenceListBody.js";
@@ -15,6 +16,8 @@ import type { MinutesResponse } from "./api/MinutesResponse.js";
 import type { PlanResponse } from "./api/PlanResponse.js";
 import type { RedactionLevel } from "./api/RedactionLevel.js";
 import type { ReportResponse } from "./api/ReportResponse.js";
+import type { Rejected } from "./api/Rejected.js";
+import type { Revoked } from "./api/Revoked.js";
 import type { RouterAudit } from "./api/RouterAudit.js";
 import type { ScanResponse } from "./api/ScanResponse.js";
 import type { SessionEventsResponse } from "./api/SessionEventsResponse.js";
@@ -26,6 +29,7 @@ import type { StatusResponse } from "./api/StatusResponse.js";
 import type { SupportAudience } from "./api/SupportAudience.js";
 import type { SupportLang } from "./api/SupportLang.js";
 import type { SupportPack } from "./api/SupportPack.js";
+import type { WaitingDevice } from "./api/WaitingDevice.js";
 import { LIVE } from "./state.js";
 
 const TIMEOUT_MS = 15000;
@@ -49,25 +53,37 @@ function signInOn(status: number): void {
   window.location.replace("/signin?next=" + encodeURIComponent(pathname + hash));
 }
 
+/** What came back: `status` 0 is no answer (network error, timeout); `body` null is no JSON. */
+interface Reply {
+  ok: boolean;
+  status: number;
+  body: unknown;
+}
+
+async function request(url: string, timeoutMs: number, init: RequestInit = {}): Promise<Reply> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { ...init, signal: ctl.signal, cache: "no-store" });
+    signInOn(r.status);
+    let body: unknown = null;
+    try { body = await r.json(); } catch { /* the body is not JSON */ }
+    return { ok: r.ok, status: r.status, body };
+  } catch {
+    return { ok: false, status: 0, body: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * GET a JSON body. Null on network errors, timeouts, non-2xx answers and bodies that are not
  * an object with the field `key`. The server is trusted for the rest of the shape: the types
  * come from the same Rust code that builds the responses.
  */
 async function getJSON<T extends object>(url: string, key: keyof T & string): Promise<T | null> {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  try {
-    const r = await fetch(url, { signal: ctl.signal, cache: "no-store" });
-    signInOn(r.status);
-    if (!r.ok) return null;
-    const body: unknown = await r.json();
-    return isObject(body) && key in body ? (body as T) : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  const { ok, body } = await request(url, TIMEOUT_MS);
+  return ok && isObject(body) && key in body ? (body as T) : null;
 }
 
 const enc = encodeURIComponent;
@@ -145,7 +161,18 @@ export interface CveLookupBody {
   firmware?: string;
 }
 
-export type PostResult<T> = { ok: true; data: T } | { ok: false; error: string };
+/** A request that failed: `status` 0 is no answer, or one that lost its body (it can have worked); `error` is the English text of the server. */
+export interface Failed {
+  ok: false;
+  status: number;
+  error: string;
+}
+export type PostResult<T> = { ok: true; data: T } | Failed;
+
+function failed({ ok, status, body }: Reply): Failed {
+  if (status === 0 || ok) return { ok: false, status: 0, error: "no answer from the monitor (network error or timeout)" };
+  return { ok: false, status, error: isObject(body) && typeof body["error"] === "string" ? body["error"] : "HTTP " + status };
+}
 
 async function postJSON<T extends object>(
   url: string,
@@ -153,28 +180,19 @@ async function postJSON<T extends object>(
   timeoutMs: number,
   key: keyof T & string,
 ): Promise<PostResult<T>> {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), timeoutMs);
-  try {
-    const r = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: ctl.signal,
-      cache: "no-store",
-      credentials: "same-origin",
-    });
-    signInOn(r.status);
-    let v: unknown = null;
-    try { v = await r.json(); } catch { /* the body is not JSON */ }
-    if (r.ok && isObject(v) && key in v) return { ok: true, data: v as T };
-    const err = isObject(v) && typeof v["error"] === "string" ? v["error"] : "HTTP " + r.status;
-    return { ok: false, error: err };
-  } catch {
-    return { ok: false, error: "no answer from the monitor (network error or timeout)" };
-  } finally {
-    clearTimeout(timer);
-  }
+  const r = await request(url, timeoutMs, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "same-origin",
+  });
+  return r.ok && isObject(r.body) && key in r.body ? { ok: true, data: r.body as T } : failed(r);
+}
+
+/** GET a JSON array, with the status when it fails. */
+async function getList<T>(url: string): Promise<PostResult<T[]>> {
+  const r = await request(url, TIMEOUT_MS);
+  return r.ok && Array.isArray(r.body) ? { ok: true, data: r.body as T[] } : failed(r);
 }
 
 /** Result of a session switch: the new session id, or the reason it failed. */
@@ -185,6 +203,28 @@ export async function postSession(body: SessionRequestBody): Promise<SwitchResul
   const r = await postJSON<{ session: string }>("/api/control/session", body, 90000, "session");
   return r.ok ? { ok: true, session: r.data.session } : r;
 }
+
+/** The devices that wait for an approval, without their codes (task 0569; the owner only). */
+export const fetchWaiting = (): Promise<PostResult<WaitingDevice[]>> => getList<WaitingDevice>("/api/pair");
+/** The keys of the browsers; `own` marks the key of this one. */
+export const fetchKeys = (): Promise<PostResult<DeviceKey[]>> => getList<DeviceKey>("/api/credentials");
+/** The one device that waits with this code (4 or 8 characters). It changes nothing. */
+export const postMatch = (code: string): Promise<PostResult<WaitingDevice>> =>
+  postJSON<WaitingDevice>("/api/pair/match", { code }, TIMEOUT_MS, "id");
+
+/** Body of POST /api/pair/approve. `id`: the device that the page showed; no other one gets in. */
+export interface ApproveBody {
+  code: string;
+  kind: "full" | "view";
+  id: string;
+}
+export const postApprove = (body: ApproveBody): Promise<PostResult<{ name: string }>> =>
+  postJSON<{ name: string }>("/api/pair/approve", body, TIMEOUT_MS, "name");
+export const postReject = (id: string): Promise<PostResult<Rejected>> =>
+  postJSON<Rejected>("/api/pair/reject", { id }, TIMEOUT_MS, "rejected");
+/** Ends one key, every key but those of the host, or the sign-ins from before the update. */
+export const postRevoke = (body: { name: string } | { all: true } | { old_sign_ins: true }): Promise<PostResult<Revoked>> =>
+  postJSON<Revoked>("/api/credentials/revoke", body, TIMEOUT_MS, "revoked");
 
 /** `GET /api/level`: the evidence level in force and the commands (task 0431). */
 export const fetchLevel = (): Promise<LevelResponse | null> => getJSON<LevelResponse>("/api/level", "command_diagnose");

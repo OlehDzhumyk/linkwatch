@@ -372,12 +372,22 @@ async fn the_allow_page_escapes_the_user_agent() {
     assert!(body.contains("sudo linkwatch web approve"), "{body}");
 }
 
-/// Row 14: the page shows a QR only for an address that a phone can open.
+/// Row 14: the page has a QR only for an address that a phone can open, and shows it only after its
+/// button (task 0569). The text before the code says where to type it.
 #[tokio::test]
 async fn the_page_shows_a_qr_for_a_lan_address_only() {
     let addr = start(Some(TOK), None).await;
-    let (_, _, body) = req(addr, "GET", "/signin", &[UA, "Host: 192.0.2.10:8080"], "").await;
-    assert!(body.contains("<svg"), "{body}");
+    let rows = [
+        ("en", "<details><summary>Show the QR code</summary>", "choose Access, then type this code:"),
+        ("uk", "<details><summary>Показати QR-код</summary>", "виберіть «Доступ» і введіть цей код:"),
+    ];
+    for (lang, button, how) in rows {
+        let lang = format!("Accept-Language: {lang}");
+        let (_, _, body) = req(addr, "GET", "/signin", &[UA, &lang, "Host: 192.0.2.10:8080"], "").await;
+        let (before, closed) = body.split_once(button).unwrap_or_else(|| panic!("no closed QR: {body}"));
+        assert!(!before.contains("<svg") && closed.split("</details>").next().unwrap().contains("<svg"), "{body}");
+        assert!(before.split(r#"id="pair-code""#).next().unwrap().contains(how), "{body}");
+    }
     let (_, _, body) = req(addr, "GET", "/signin", &[UA, "Host: localhost:8080"], "").await;
     assert!(!body.contains("<svg") && shown_code(&body).is_some(), "{body}");
 }

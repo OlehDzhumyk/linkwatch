@@ -1,5 +1,6 @@
 // linkwatch web UI: entry module (loaded by index.html as /js/main.js).
 
+import { allowedTab, initAccess, renderAccess, syncAccess } from "./access.js";
 import { initAudit, loadAdvice, loadAudit, renderAdvice, renderAudit } from "./audit.js";
 import { renderCards, renderHeader } from "./cards.js";
 import { byId, el } from "./dom.js";
@@ -62,6 +63,8 @@ function redrawActiveTab(): void {
     renderPlan();
     if (state.site) renderSite();
     renderPointsCompare();
+  } else if (state.tab === "access") {
+    renderAccess();
   } else {
     renderAdvice();
     renderWifiLink();
@@ -71,16 +74,19 @@ function redrawActiveTab(): void {
   }
 }
 
-export function setTab(tab: Tab, updateHash = true): void {
+export function setTab(wanted: Tab, updateHash = true): void {
+  const tab = allowedTab(wanted);
   state.tab = tab;
   for (const b of byId("tabs").querySelectorAll<HTMLButtonElement>("button[data-tab]")) {
     const active = b.dataset["tab"] === tab;
     b.classList.toggle("on", active);
     b.setAttribute("aria-selected", active ? "true" : "false");
-    b.tabIndex = active ? 0 : -1;
+    // The access page has no tab: the first one keeps the bar reachable by keyboard.
+    b.tabIndex = active || (tab === "access" && b.dataset["tab"] === TABS[0]) ? 0 : -1;
   }
   for (const name of TABS) byId("tab-" + name).hidden = name !== tab;
-  if (updateHash) syncHash();
+  if (updateHash || tab !== wanted) syncHash();
+  syncAccess();
   window.scrollTo({ top: 0 });
   requestAnimationFrame(redrawActiveTab);
 }
@@ -208,6 +214,7 @@ function initControls(): void {
   initMenu("menu-btn", "menu");
   initMenu("export-btn", "export-menu");
   initTips();
+  initAccess();
   initAudit();
   initSessions();
   initEvidence();

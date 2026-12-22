@@ -279,6 +279,7 @@ export async function loadControl() {
         return;
     state.control = r;
     renderMeasure();
+    bus.dispatchEvent(new Event("control-change"));
 }
 export async function loadPlan() {
     const r = await fetchPlan();

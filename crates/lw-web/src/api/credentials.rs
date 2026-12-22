@@ -15,36 +15,41 @@ use serde::{Deserialize, Serialize};
 
 /// One key in `GET /api/credentials`.
 #[derive(Serialize)]
-struct Listed {
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct DeviceKey {
     name: String,
-    kind: &'static str,
+    kind: KeyKind,
     created: String,
     /// Absent until the clock of the host is synced: the life of the key has not started.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     expires: Option<String>,
     /// The day of the last use.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     last_used: Option<String>,
     made_by: String,
     /// The browser and the system in fixed words.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     label: Option<String>,
     /// The `full` key that approved this `view` key.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     approved_by: Option<String>,
+    /// The key of the browser that asks (task 0569). A `host` key counts only on the host itself, so
+    /// an own key of this kind says that the browser is on the measuring computer.
+    own: bool,
 }
 
-impl From<GuestEntry> for Listed {
-    fn from(g: GuestEntry) -> Self {
-        let kind = match g.kind {
-            KeyKind::Host => "host",
-            KeyKind::Full => "full",
-            KeyKind::View => "view",
-        };
+impl DeviceKey {
+    /// `own`: the hash of the key of the caller.
+    fn new(g: GuestEntry, own: Option<&str>) -> Self {
         let expires = (!g.undated()).then_some(g.expires);
         Self {
+            own: own == Some(g.secret_sha256.as_str()),
             name: g.name,
-            kind,
+            kind: g.kind,
             created: g.created,
             expires,
             last_used: g.last_used,
@@ -75,14 +80,18 @@ fn owner_token(st: &AppState) -> Result<std::sync::Arc<str>, ApiError> {
 }
 
 /// `GET /api/credentials`: the keys of every kind that have not ended, oldest first.
-pub(super) async fn credentials_list(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
+pub(super) async fn credentials_list(
+    State(st): State<AppState>,
+    Extension(role): Extension<Role>,
+    Extension(caller): Extension<Caller>,
+) -> ApiResult {
     let owner = owner_token(&st)?;
     // `view = "open"` lets a GET through without the token: the list is for the owner only.
     if !role.owner() {
         return Err(ApiError(StatusCode::UNAUTHORIZED, "sign in as the owner to see the devices".into()));
     }
     let list = st.guests.list(&owner, &clock(&st)).map_err(|e| guest_error(&e))?;
-    let out: Vec<Listed> = list.into_iter().map(Listed::from).collect();
+    let out: Vec<DeviceKey> = list.into_iter().map(|g| DeviceKey::new(g, caller.key.as_deref())).collect();
     Ok(json_body(&out))
 }
 
@@ -97,8 +106,10 @@ struct RevokeRequest {
     old_sign_ins: bool,
 }
 
+/// `POST /api/credentials/revoke` answer: how many keys ended.
 #[derive(Serialize)]
-struct Revoked {
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub(crate) struct Revoked {
     revoked: usize,
 }
 

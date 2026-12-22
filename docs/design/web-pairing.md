@@ -155,7 +155,7 @@ counts only while that key is in the list (home-mode.md §4).
 | `GET /api/pair` | owner | waiting list. The command (Bearer from the host) gets the codes; every other owner gets id, label, address, path and age |
 | `POST /api/pair/match` | owner | `{"code"}`: the waiting browser of this code, without the code |
 | `POST /api/pair/approve` | owner | `{"code","kind","name"?,"id"?}`; only the command gets the code in the answer |
-| `POST /api/pair/reject` | owner | `{"id"}`: ends the entry and blocks its address |
+| `POST /api/pair/reject` | owner | `{"id"}`: ends the entry and blocks its address. The answer `blocked` is false for an address of the host: it is not blocked |
 
 - `/pair`, `/signin.js`, `/signin/pair/*` join `public_path`. The guard still computes
   `Authed` for them (today it inserts `Authed(false)` for public paths without a check); the
@@ -242,7 +242,9 @@ on the device: `sudo linkwatch web approve k7mq-2xfp`. First device: `sudo linkw
 |---|---|---|
 | approve_title | Approve this browser | Підтвердьте цей браузер |
 | approve_scan | Scan the code with a phone that is signed in to linkwatch. | Відскануйте код телефоном, на якому вже виконано вхід у linkwatch. |
-| approve_cmd | Or run on the device: | Або виконайте на пристрої: |
+| approve_type | Open linkwatch on the measuring computer. In its menu ⋯ choose Access, then type this code: | Відкрийте linkwatch на вимірювальному комп'ютері. У меню ⋯ виберіть «Доступ» і введіть цей код: |
+| show_qr | Show the QR code | Показати QR-код |
+| approve_cmd | Or run on the measuring computer: | Або виконайте на вимірювальному комп'ютері: |
 | waiting | Waiting for approval… The code works for {min} more minutes. | Чекаємо на підтвердження… Код діє ще {min} хв. |
 | rejected | The owner refused this browser. | Власник відхилив запит цього браузера. |
 | expired | The code expired. | Код більше не діє. |

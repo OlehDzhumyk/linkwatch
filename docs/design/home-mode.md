@@ -2,7 +2,7 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 5 of §9 (0565, 0566, 0575, 0567, 0568). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
 All addresses, MACs and names below are placeholders.
@@ -164,17 +164,22 @@ says so next to "End old sign-ins"; `web token --new` is the answer to a capture
    the Wi-Fi name or null; `path` is null when the request came through no measured path) and `age_s`.
 2. The person types 4 characters. `POST /api/pair/match {code}` gives the one matching device or 404.
    The page shows it, and only then enables "Let in". No request has a "Let in" button of its own.
+   With two or more devices, each row has its own "Reject": it gives nobody access.
 3. `POST /api/pair/approve {code, kind, id}` accepts 4 or 8 characters. Live codes differ in their
    first 4 characters: `new_entry` draws again on a match. `id` is optional: with it, the approval
    counts only for the device that the page showed, also when another one got the same 4 characters later.
 4. `POST /api/pair/reject {id}` ends the request (state `rejected` for the waiting page) and blocks
    that address for 10 min. A blocked address keeps the token form. Not blocked: a loopback
    address, and the host address that the client connects to: a proxy on the host puts every client behind it. A proxy
-   in a container has an address of its own and can be blocked. States and block: ADR 0016.
+   in a container has an address of its own and can be blocked. The answer says it with `blocked`, and the
+   page chooses its text by it. States and block: ADR 0016.
 5. `GET /api/pair`, `match` and `approve` give codes only to a Bearer host request (`web approve`). No
    answer to another owner holds a part of a code; only the default name `guest-<4 characters>` repeats
    what the approver typed. `/pair` takes 8 characters only: its page shows the code.
-6. The device list has label, kind, last use and "Revoke". The host also gets "Revoke all" with one question.
+6. The device list has label, kind, last use and "Revoke". The host also gets "Revoke all" with one question,
+   and "End old sign-ins". `GET /api/credentials` marks the key of the caller with `own`. An own key of kind
+   `host` says that the browser is on the host: such a key counts only there. The page only hides what the
+   service refuses.
 
 **QR** (item 9): stays, for view access. The waiting page shows it after a button. `/pair` loses
 "Full access" for every caller that is not a host request. The scan proves that the approver sees the screen.
