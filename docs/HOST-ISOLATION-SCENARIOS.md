@@ -59,9 +59,9 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 ### H5. Cross-Device Antenna / Adapter Bias in Multi-Room `Compare`
 - **What happens:** Stationary anchor (internal PCB antenna or USB dongle) reads `−58 dBm` at a spot while a laptop reads `−66 dBm` right beside it; comparing Bedroom 2 (`laptop`) vs Kitchen (`anchor`) conflates room attenuation with hardware sensitivity difference.
 - **Signals:**
-  - Co-located calibration session (`linkwatch calibrate --pair`): both devices sit at the **same point** for 2–5 minutes, recording `delta_signal_dbm`, `delta_gw_rtt_ms`, and `delta_clock_ms`.
-- **Mapping:** `calibration.json` offsets shown explicitly in `compare` & `support_report` (*"hardware offset ±X dB compensated"*).
-- **State:** **future** (not built; there is no `calibrate --pair`, and `compare` reads no offsets).
+  - Co-located session (`linkwatch calibrate --pair`): both devices sit side by side for 12 minutes and change places after 5. The result is an offset of signal and router RTT with its error. No clock offset: a round trip cannot show it.
+- **Mapping:** `compare` and the support pack show the offset next to the raw numbers. They do not correct a number.
+- **State:** **future** (spec: [measurer-quality.md](design/measurer-quality.md) §5.4; there is no `calibrate --pair`, and `compare` reads no offsets).
 
 ### H6. External OS / NetworkManager Background Scan While Internal Scan Is Off
 - **What happens:** User disables `linkwatch` active scans (`scan_s = 0`) to avoid disruption, but `NetworkManager` / `wpa_supplicant` still runs off-channel scans every 2–5 minutes causing 1–3 s Wi-Fi spikes.
@@ -155,7 +155,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 ### H21. Small MTU / Path-MTU Black Hole, Broken IPv6, Equal Route Metrics
 - **What happens:** Small ICMP probes pass, but large TCP/DNS packets are lost. Two default routes with the same metric let the kernel move traffic between interfaces during a test.
 - **Signals:** `/sys/class/net/<if>/mtu`; default routes with equal metric in `/proc/net/route`; optional DF ping with 1472 bytes in `check --deep`.
-- **Mapping:** `check` warns `mtu <if>` when MTU < 1500 and `default routes` when two default routes have the same metric. **Implemented** (DF probe: future).
+- **Mapping:** `check` warns `mtu <if>` when MTU < 1500 and `default routes` when two default routes have the same metric. **Implemented.** The DF probe runs at the level `deep` only and no rule reads it; the finding is **future** ([measurer-quality.md](design/measurer-quality.md) §6.4).
 
 ### H22. Client Background Scan / Aggressive Roaming
 - **What happens:** `wpa_supplicant` `bgscan` or `iwd` roaming makes the client jump between 2.4 and 5 GHz below about −65 dBm. It looks like an unstable Wi-Fi.
@@ -170,7 +170,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 
 ### H24. USB 3.0 Radio Noise near the 2.4 GHz Antenna
 - **What happens:** A USB 3.0 disk or hub next to the Wi-Fi antenna raises the 2.4 GHz noise floor by 10–20 dB.
-- **Signals:** survey noise (`NL80211_SURVEY_INFO_NOISE`) higher than on other channels; USB 3 devices in `/sys/bus/usb/devices/*/speed == 5000`.
+- **Signals:** survey noise (`NL80211_SURVEY_INFO_NOISE`) higher than on other channels, only when the driver gives a real value (`mt7921e` gives none, `rtw89` can give a constant); USB 3 devices in `/sys/bus/usb/devices/*/speed == 5000`.
 - **Mapping:** future: note in `check` when a USB 3 device is present and Wi-Fi uses 2.4 GHz.
 - **State:** **future** (not built).
 
@@ -189,8 +189,8 @@ Runs existing `check` **plus** active sanity proofs:
 6. **True kernel clock lock check:** Verify kernel `STA_UNSYNC == 0` (not merely process presence).
 
 ### 3.2 `linkwatch calibrate` (Baseline & Dual-Probe Bias Removal)
-- **Single-node (`linkwatch calibrate`):** 60-second idle self-noise baseline -> records host wakeup jitter, gateway RTT and loss, and idle NIC errors. (**Future:** a short controlled 5-second traffic burst that proves `speedtest_active` isolation.)
-- **Dual-probe co-located (**future**, `linkwatch calibrate --with <url-or-session>`):** Both monitors placed together at `K` for 3–5 minutes compute empirical `ΔRSSI` (dB antenna offset), `ΔRTT` (ms), and true clock skew -> written to `<data_dir>/calibration.json` and optionally factored into `compare` and `support_report`.
+- **Single-node (`linkwatch calibrate`):** 60-second idle self-noise baseline -> records host wakeup jitter, gateway RTT and loss, and idle NIC errors. (**Future:** the tests of all signals of this device, [measurer-quality.md](design/measurer-quality.md) §5.3.)
+- **Dual-probe co-located (**future**, `linkwatch calibrate --pair`):** each service records a mark in its own session; `compare` finds `ΔRSSI` (dB) and `ΔRTT` (ms) with their errors and keeps them in `<data_dir>/pairs.json`. The devices do not talk to each other (measurer-quality.md §5.4).
 
 ### 3.3 Passive Continuous Sentinels (Low-Overhead Inside `monitor` Loop)
 | Sentinel | Cost | Feeds Into | State |
@@ -218,7 +218,7 @@ Each analyzed session produces an explicit **Observer Trust Score**:
 | **P1** | `nl80211` external `CMD_TRIGGER_SCAN` listener + `self_traffic_active` (`rx_delta + tx_delta`) flag in `Sample`/`analyze` | H4, H6 |
 | **P1** | Observer Trust Score (`Clean | Caution | Polluted`) wired into `analyze::Report` and `support_report` (`lw-router` advice: **future**) | H1–H12 |
 | **P2** | `linkwatch check --deep` (5 s loopback jitter + simultaneous dual-path RX-counter proof + VPN check) | H1, H7, H8 |
-| **P3** | `linkwatch calibrate` (single baseline + co-located two-probe `ΔRSSI` / `ΔRTT` / clock skew `calibration.json`) | H5, H10 |
+| **P3** | `linkwatch calibrate` (single baseline + co-located two-probe `ΔRSSI` / `ΔRTT`, no clock offset; spec: design/measurer-quality.md) | H5, H10 |
 
 ### Status (2026-11-27)
 - **Done:** per-interface `rp_filter` (`max(all, dev)`), cable speed/duplex and NIC CRC/frame errors, USB/PCIe power control, VPN/tunnel interfaces, conntrack fill, network managers, rfkill/Bluetooth, random MAC, MTU (`crates/lw-check/src/host.rs`, part of `linkwatch check`).
@@ -231,4 +231,4 @@ Each analyzed session produces an explicit **Observer Trust Score**:
 - **Done:** clock truth (H10) without `unsafe`: `host::chrony_tracking()` asks `chronyd` on its read-only UDP command port (127.0.0.1:323, `REQ_TRACKING`); `check` shows stratum, offset and max error, and `HostSample.clock_synced` is false when chrony runs but is not synchronized. systemd-timesyncd keeps its `synchronized` marker file.
 - **Done:** `linkwatch check --deep` (`crates/lw-check/src/deep.rs`, about 10 s): timer wake-up jitter (100 x 20 ms), loopback ICMP RTT, PSI CPU/IO pressure, and per-interface path proof (5 echoes to the gateway; the interface's `rx_packets` must grow by at least the number of replies). Limit: on a busy interface other traffic can hide a reply that went to the other path, so the proof is strong only when it fails.
 - **Done:** `linkwatch calibrate [--seconds 60]` (single node): gateway RTT p50/p95/p99, loss and NIC error delta per interface at 5 Hz, plus timer jitter; written to `<data_dir>/calibration.json`. The file is informational: nothing reads it yet (`analyze`, `compare` and `support_report` ignore it).
-- **Open:** dual-probe calibration (`calibrate --with`: ΔRSSI, ΔRTT, clock skew between two monitors) and use of `calibration.json` in `compare` / `support_report`; DF large-packet probe (H21).
+- **Open** (spec: [measurer-quality.md](design/measurer-quality.md)): dual-probe calibration (`calibrate --pair`: ΔRSSI, ΔRTT), the tests of the own signals, and the finding of the DF large-packet probe (H21).
