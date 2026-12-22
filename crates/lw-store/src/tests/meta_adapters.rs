@@ -121,26 +121,26 @@ fn the_memory_for_adapters_has_a_limit() {
     assert_eq!(fill.adapters.len(), 1 + 64);
 }
 
-/// `meta.json` cannot be written, as on a full disk: it stays as it was and the run goes on. The
-/// adapter is written once when a write works again.
+/// `meta.json` cannot be written, as on a full disk: it stays as it was, and the error does not reach
+/// the run. The adapter is written once when a write works again.
 #[tokio::test]
 async fn an_adapter_waits_for_a_disk_that_is_full() {
     let d = tempfile::tempdir().unwrap();
-    let path = d.path().join("s1").join(META_FILE);
+    let dir = d.path().join("s1");
     let first = run(d.path(), &[&[read_at(1, "eth0", "6.8")]]).await;
-    let bytes = fs::read(&path).unwrap();
+    let bytes = fs::read(dir.join(META_FILE)).unwrap();
 
-    let (store, _) = open(d.path(), synth::meta("s1", Utc::now()), &Storage::default(), (), Arc::new(|| false)).await.unwrap();
+    let (fill, mut updates) = crate::meta::MetaUpdates::channel(dir.clone());
     // A directory in the place of the temporary file: each write of `meta.json` fails.
-    let block = d.path().join("s1").join(format!("{META_FILE}.tmp"));
+    let block = dir.join(format!("{META_FILE}.tmp"));
     fs::create_dir(&block).unwrap();
-    store.add_adapters(vec![read_at(11, "eth0", "6.8")]);
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(store.writer_alive());
-    assert_eq!(fs::read(&path).unwrap(), bytes, "the file stays whole");
+    fill.send_modify(|f| assert!(f.add_adapter(read_at(11, "eth0", "6.8"))));
+    updates.save().await;
+    assert_eq!(fs::read(dir.join(META_FILE)).unwrap(), bytes, "the file stays whole");
     fs::remove_dir(&block).unwrap();
-    store.close(json!({})).await.unwrap();
-    let meta: Value = read::read_json_file(&path).unwrap();
+    updates.save().await;
+    updates.save().await;
+    let meta: Value = read::read_json_file(&dir.join(META_FILE)).unwrap();
     assert_eq!(kernels(&meta).len(), 2, "written once");
     assert_eq!((&meta["adapters"][0], since_at(&meta, 12).as_str()), (&first["adapters"][0], "11"));
 }
