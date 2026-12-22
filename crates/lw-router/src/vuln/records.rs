@@ -52,6 +52,16 @@ pub struct CveRecord {
     pub extra: bool,
 }
 
+impl CveRecord {
+    /// The parts that one judgement reads. The memory and the time of a check grow with them.
+    pub(crate) fn parts(&self) -> usize {
+        let nodes = self.configurations.iter().flat_map(|config| &config.nodes);
+        let nvd: usize = nodes.map(|node| 1 + node.cpe_match.len()).sum();
+        let cna: usize = self.cna.iter().map(|item| 1 + item.versions.len() + item.cpes.len()).sum();
+        1 + self.configurations.len() + nvd + cna
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NvdConfig {

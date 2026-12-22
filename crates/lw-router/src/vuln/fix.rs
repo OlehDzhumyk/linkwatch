@@ -1,6 +1,7 @@
 //! Which version to advise (spec §4.6).
 
 use super::applies::{Target, fixed_versions, value};
+use super::limits::MAX_ADVICE_STEPS;
 use super::products::ProductId;
 use super::records::CveRecord;
 use super::types::{Applicability, Channel, FixAdvice, ReasonCode};
@@ -11,9 +12,15 @@ use std::collections::HashSet;
 /// The lowest version that passes for **all** records. `affecting` holds the ids that affect the
 /// firmware now. `None`: nothing affects it, so there is nothing to advise.
 pub(super) fn advise(records: &[&CveRecord], target: &Target, affecting: &HashSet<&str>) -> Option<FixAdvice> {
+    advise_within(MAX_ADVICE_STEPS, records, target, affecting)
+}
+
+/// `steps`: how many parts of records the search can read. A search that stops there names no version.
+fn advise_within(steps: usize, records: &[&CveRecord], target: &Target, affecting: &HashSet<&str>) -> Option<FixAdvice> {
     let firmware = target.firmware.clone().ok().filter(|_| !affecting.is_empty())?;
     let check_offered = matches!(target.product, ProductId::Archer(_)) || firmware.channel == Some(Channel::LongTerm);
-    for candidate in candidates(records, target, &firmware) {
+    let tries = steps / records.iter().map(|record| record.parts()).sum::<usize>().max(1);
+    for candidate in candidates(records, target, &firmware).into_iter().take(tries) {
         if let Some((unknown, unconfirmed)) = check(records, target, &candidate, affecting) {
             let new_major = candidate.version.major() != firmware.version.major();
             let version = candidate.version.text().to_string();

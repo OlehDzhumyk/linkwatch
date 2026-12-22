@@ -30,11 +30,13 @@ rustls = { workspace = true, optional = true }
 # Active router probes: UPnP, SNMP, TR-064, OpenWrt, MikroTik, HTTP banner, gateway port scan.
 router-audit = ["dep:futures", "dep:md-5", "dep:serde_json", "dep:snmp2"]
 # On-demand CVE / CISA KEV lookup over HTTPS.
-cve = ["dep:flate2", "dep:lw-tls", "dep:rustls", "dep:serde_json"]
+cve = ["dep:flate2", "dep:lw-tls", "dep:rustls", "dep:serde_json", "serde_json/raw_value"]
 ts = ["dep:ts-rs", "lw-model/ts"]
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# A paused clock for the deadline of the CVE fetch.
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true
