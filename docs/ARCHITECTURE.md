@@ -245,6 +245,17 @@ nl80211, `/proc`, `/sys`, socket options) stay inside `lw-sense` and `lw-check`;
 surfaces use no Linux-only types; a signal that a host may not give is optional, and its absence
 means unknown, never good.
 
+`scripts/check-portable.sh` (the job `portable` on GitHub, and the device CI) proves only that the code
+compiles for the two other systems. It runs `cargo check` with `-D warnings` on Linux, for
+`aarch64-apple-darwin` and `x86_64-pc-windows-msvc`: the whole workspace except `lw-tls`, test code
+included, once with `router-audit` and the test features and once with no features. It does not cover:
+
+- a test run or a link: it finds a call that does not compile there, not a path such as `/proc/..` that is
+  missing at run time (tasks 0407 and 0408 need the real systems);
+- `lw-tls` and the code behind `cve` and `alerts`: `ring` needs the SDK of the target (ADR 0019, task 0612).
+
+`cargo deny` checks the dependencies of both targets with all features (`deny.toml`).
+
 ### 3.5 Extensions (frozen until the verdict is validated)
 
 ROADMAP "Before 1.0" freezes the RF wall model, CVE/KEV, SNMP/MikroTik and rogue DHCP. The

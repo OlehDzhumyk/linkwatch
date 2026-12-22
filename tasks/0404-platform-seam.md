@@ -22,6 +22,23 @@ Owner, 2026-12-22: a pair of files for each OS (`sys.rs`, `sys_other.rs`), selec
 one-shot reads. File mode, owner, signals and `sd-notify` stay behind `cfg` in the crate that uses them
 (`docs/design/platform-seam.md` §4 and §10).
 
+## State (task 0591, 2026-12-22)
+
+0591 is the last task of the split: 0583-0591 are done. What this closes:
+
+- CI type-checks the workspace (without `lw-tls`) and its tests for `aarch64-apple-darwin` and
+  `x86_64-pc-windows-msvc` (`scripts/check-portable.sh`), and `cargo deny` checks the dependencies of both.
+- The merges of 0583, 0584, 0586-0590, 0592 and 0594 change no file in `testdata/golden`.
+
+What stays open, so the boxes below are not ticked:
+
+- `lw-tls` and the features `cve` and `alerts` are not in the compile check: task 0612.
+- `crates/lw-notify/src/local_prefixes.rs` reads `/proc/net/if_inet6` outside `lw-sense`. On another
+  system it gives an empty list. It is code behind `alerts`, so the check does not see it.
+  The design (section 9) leaves it to 0407 and 0408.
+
+The coordinator decides if 0404 closes with these two in their own tasks.
+
 ## Done when
 
 - [ ] Every Linux-only call is inside a Linux module of lw-sense or lw-check; the other crates build for macOS and Windows in CI.
