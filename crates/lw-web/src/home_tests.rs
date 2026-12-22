@@ -336,6 +336,24 @@ async fn a_wifi_that_cannot_be_a_home_has_a_reason() {
     }
 }
 
+/// A permanent neighbour entry of the router is named, with what to do.
+#[tokio::test]
+async fn a_permanent_neighbour_entry_has_a_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let live = network("off");
+    live.update(|s| s.home.paths.iter_mut().for_each(|p| (p.gateway_mac, p.gateway_permanent) = (None, true)));
+    let st = state_in(dir.path(), live);
+    let v = json(&command(&st, "GET", "").await.body);
+    let network = &v["details"]["networks"][0];
+    assert_eq!((v["details"]["offer"].is_null(), network["blocker"].as_str()), (true, Some("permanent_router")), "{v}");
+    let reason = network["reason"].as_str().unwrap();
+    for part in ["permanent neighbour entry (ip neigh)", "the same on each network", "delete this entry"] {
+        assert!(reason.contains(part), "no \"{part}\": {reason}");
+    }
+    let got = command(&st, "POST", r#"{"on":true,"seen":"any"}"#).await;
+    assert!(got.code == 409 && got.body.contains("permanent neighbour entry"), "{} {}", got.code, got.body);
+}
+
 /// Another network between the look and the "yes": 409, and nothing is saved. A record that cannot be
 /// written: an error, and the old state stays.
 #[tokio::test]
@@ -365,6 +383,31 @@ async fn only_what_the_person_saw_is_saved() {
         assert_eq!(command(&st, "POST", &looks).await.code, 200);
         let saved = in_file(dir.path()).unwrap();
         assert!(saved.enabled && saved.gateway_mac.as_deref() == Some(ROUTER) && saved.ssids == ["TestNet"]);
+    }
+}
+
+/// The same router and Wi-Fi name, but another kind of change: a person who saw "make this your home" did
+/// not confirm "keep this home", and the other way round.
+#[tokio::test]
+async fn a_look_counts_for_its_kind_of_change_only() {
+    for (before, after) in [(None, Some(record())), (Some(record()), None)] {
+        let dir = tempfile::tempdir().unwrap();
+        let st = state_in(dir.path(), network("home"));
+        let put = |r: &Option<HomeRecord>| match r {
+            Some(r) => write_record(dir.path(), r),
+            None => write_record(dir.path(), &HomeRecord::default()),
+        };
+        put(&before);
+        let v = json(&command(&st, "GET", "").await.body);
+        let looks = on_body(&st).await;
+        put(&after);
+        let now = json(&command(&st, "GET", "").await.body);
+        let network = |v: &serde_json::Value| (v["details"]["offer"]["router_mac"].clone(), v["details"]["offer"]["ssids"].clone());
+        assert_eq!(network(&v), network(&now), "only the kind of the change differs");
+        assert_ne!(v["details"]["offer"]["change"], now["details"]["offer"]["change"]);
+        let got = command(&st, "POST", &looks).await;
+        assert_eq!(got.code, 409, "{}", got.body);
+        assert!(in_file(dir.path()) == Some(after.unwrap_or_default()), "the file changed");
     }
 }
 
