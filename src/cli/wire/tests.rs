@@ -183,6 +183,7 @@ fn a_home_file_goes_through_the_web_layer_and_a_bad_one_is_named_without_the_dat
     // The clock of the facts (`HomeFacts::read_boot_ns`), and the period of the scans.
     assert!((store.boot_ns)().abs_diff(lw_run::boot_ns()) < 5_000_000_000 && (store.boot_ns)() > 0);
     assert_eq!(store.scan_s, 1800);
+    assert!(store.route.is_some(), "without the lookup nobody gets in without a key (task 0576)");
     let why = (store.write)(&data.0.join("none").join("web-home.toml"), &record).unwrap_err();
     assert!(!why.contains("linkwatch-bad-home"), "{why}");
     write("ssids = \"TestNet\"");

@@ -30,6 +30,14 @@ fn a_revoke_sends_the_name_with_the_bearer_token() {
     assert!(out.contains("Browsers on this computer (web open) stay signed in, but not when the key file was not valid"), "{out}");
     assert!(req.join().unwrap().ends_with(r#"{"all":true}"#));
 
+    // The keys ended, but not the choice of home mode (task 0576): both are said, and the exit code is 1.
+    for stays in [false, true] {
+        let (addr, _req) = service(answer("200 OK", &format!(r#"{{"revoked":3,"everyone_stays":{stays}}}"#)));
+        let (ok, out, err) = printed(|o, e| revoke(&web(addr), &Revoke::All, &host(good), o, e));
+        assert!(ok != stays && out.contains("Revoked every device and every older sign-in"), "{out} {err}");
+        assert_eq!(err.contains("sudo linkwatch web home everyone off"), stays, "{err}");
+    }
+
     let (addr, _req) = service(answer("200 OK", r#"{"revoked":3}"#));
     let (ok, out, _) = printed(|o, e| revoke(&web(addr), &Revoke::Name("laptop"), &host(good), o, e));
     assert!(ok && out.contains("that it approved: 2."), "{out}");

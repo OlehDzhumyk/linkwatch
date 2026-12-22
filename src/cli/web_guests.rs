@@ -68,6 +68,15 @@ pub(crate) fn revoke(web: &Web, which: &Revoke<'_>, host: &Host, out: &mut dyn W
                 "Browsers on this computer (web open) stay signed in, but not when the key file was not valid: then every browser is signed out. \
                  See who is signed in: sudo linkwatch web devices",
             );
+            let answer = serde_json::from_str::<serde_json::Value>(&answer.body).unwrap_or_default();
+            if answer["everyone_stays"] == true {
+                say(
+                    err,
+                    "error: full access for everyone on the home network is still on, because its record was not saved: each device there \
+                     still gets in. See the reason: sudo linkwatch check. Then turn it off: sudo linkwatch web home everyone off",
+                );
+                return false;
+            }
         }
         (404, Revoke::Name(n)) => {
             say(err, &format!("No device named {n}. List them: sudo linkwatch web devices"));

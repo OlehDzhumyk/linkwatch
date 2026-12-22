@@ -222,7 +222,7 @@ enum WebCmd {
         #[arg(long)]
         all: bool,
     },
-    /// Show the home network and if this computer is at home (run with sudo). `on` and `off` change it.
+    /// Show the home network and if this computer is at home (run with sudo). `on`, `off` and `everyone` change it.
     Home {
         #[command(subcommand)]
         cmd: Option<HomeCmd>,
@@ -247,6 +247,38 @@ enum HomeCmd {
         #[arg(long)]
         yes: bool,
     },
+    /// Give every device on the home network full access without a sign-in, or stop it.
+    Everyone {
+        #[command(subcommand)]
+        cmd: EveryoneCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum EveryoneCmd {
+    /// Turn it on. Shows the home network and who gets in, and asks for `yes`.
+    On {
+        /// Do not ask.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Turn it off. It does not ask.
+    Off {
+        /// Accepted for scripts; there is no question.
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+impl HomeCmd {
+    fn action(&self) -> web_home::Action {
+        match *self {
+            Self::On { yes } => web_home::Action::On { yes },
+            Self::Off { .. } => web_home::Action::Off,
+            Self::Everyone { cmd: EveryoneCmd::On { yes } } => web_home::Action::EveryoneOn { yes },
+            Self::Everyone { cmd: EveryoneCmd::Off { .. } } => web_home::Action::EveryoneOff,
+        }
+    }
 }
 
 /// Under journald: a `<N>` level prefix, no colour codes, no time (the journal stamps lines).
@@ -377,9 +409,7 @@ fn web(cfg: &lw_config::Config, cmd: WebCmd) -> anyhow::Result<bool> {
             };
             web_guests::revoke_main(cfg, &which)
         }
-        WebCmd::Home { cmd: None } => web_home::main(cfg, &web_home::Action::Show),
-        WebCmd::Home { cmd: Some(HomeCmd::On { yes }) } => web_home::main(cfg, &web_home::Action::On { yes }),
-        WebCmd::Home { cmd: Some(HomeCmd::Off { .. }) } => web_home::main(cfg, &web_home::Action::Off),
+        WebCmd::Home { cmd } => web_home::main(cfg, &cmd.map_or(web_home::Action::Show, |c| c.action())),
         WebCmd::Devices => web_guests::list_main(cfg, web_guests::Show::All),
         WebCmd::Guests => web_guests::list_main(cfg, web_guests::Show::Guests),
     }
