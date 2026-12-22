@@ -271,12 +271,13 @@ enum EveryoneCmd {
 }
 
 impl HomeCmd {
-    fn action(&self) -> web_home::Action {
+    fn action(&self) -> cli::web_home::Action {
+        use cli::web_home::Action;
         match *self {
-            Self::On { yes } => web_home::Action::On { yes },
-            Self::Off { .. } => web_home::Action::Off,
-            Self::Everyone { cmd: EveryoneCmd::On { yes } } => web_home::Action::EveryoneOn { yes },
-            Self::Everyone { cmd: EveryoneCmd::Off { .. } } => web_home::Action::EveryoneOff,
+            Self::On { yes } => Action::On { yes },
+            Self::Off { .. } => Action::Off,
+            Self::Everyone { cmd: EveryoneCmd::On { yes } } => Action::EveryoneOn { yes },
+            Self::Everyone { cmd: EveryoneCmd::Off { .. } } => Action::EveryoneOff,
         }
     }
 }
