@@ -299,7 +299,7 @@ that another user of the computer runs on another port of the same address can g
 access, and that device stays signed in when you end the first sign-in. If you think that this happened:
 
 1. Run `sudo linkwatch web devices`. Run `sudo linkwatch web revoke <name>` for each browser on this computer
-   (kind `host`, at most 4), not only for the one that you use.
+   (the list says "full access, this computer"; at most 4), not only for the one that you use.
 2. Run `sudo linkwatch web devices` again and revoke each device that you do not know.
 3. Run `sudo linkwatch web open` to sign in again.
 
