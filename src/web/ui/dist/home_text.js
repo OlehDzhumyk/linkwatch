@@ -26,7 +26,7 @@ export function pillOf(state) {
     return { tone, text: t(state === "home" ? "home.pill_on" : key) };
 }
 /** A name in quotes. Control and format characters can hide a part of it or turn its direction. */
-export const wifiName = (name) => "“" + name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "”";
+export const wifiName = (name) => t("home.quoted", { name: name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") });
 export const wifiNames = (names) => names.map(wifiName).join(", ");
 /** "Wi-Fi “TestNet” and cable, since December 20." A cable to the saved router is always at home. */
 export function savedLine(saved) {

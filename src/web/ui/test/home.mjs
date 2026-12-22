@@ -536,7 +536,7 @@ async function edges(root, ok) {
 async function languages(root, ok) {
   const b = await new Browser(root).open(new Service("home", "host", true), { lang: "uk" });
   await b.openCard();
-  ok(b.badge() === "Удома · доступ усім" && b.text("home-text") === "Wi-Fi “TestNet” і кабель, з 20 грудня.", "uk: the badge and the card, got " + b.text("home-text"));
+  ok(b.badge() === "Удома · доступ усім" && b.text("home-text") === "Wi-Fi «TestNet» і кабель, з 20 грудня.", "uk: the badge and the card, got " + b.text("home-text"));
   b.i18n.setLang("en");
   b.cardModule.renderHome();
   ok(b.badge() === ALL && b.text("home-text").endsWith("since December 20."), "uk: an open card follows the language");

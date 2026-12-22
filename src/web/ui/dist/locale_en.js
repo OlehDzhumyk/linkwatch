@@ -1443,6 +1443,7 @@ export const EN = {
     "home.not_part": "Not a part of this home:",
     "home.ends_all": "Full access for everyone is on now. If you confirm, it turns off, also for the same router.",
     "home.changed": "The network is not the one shown here any more, or another browser changed home mode. Go back and look again.",
+    "home.quoted": "“{name}”",
     "home.wifi_and_cable": "Wi-Fi {names} and cable",
     "home.since": "{net}, since {day}.",
     "home.off": "Home mode is off.",

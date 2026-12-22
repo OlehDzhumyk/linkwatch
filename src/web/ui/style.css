@@ -969,8 +969,13 @@ tr.connected td { font-weight: 600; background: var(--ok-bg); }
 .keyless-wait > span { flex: 1 1 24ch; }
 .menu button.menu-item { width: 100%; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 @media (max-width: 599px) {
-  /* The mark stays readable at 360 px: it wraps to two lines, and the name of the point gets shorter. */
-  .home-badge { min-height: 44px; flex: 0 1 auto; }
+  /* The mark stays readable at 360 px: it wraps to two lines. */
+  .home-badge { min-height: 44px; }
   .home-badge .pill { white-space: normal; line-height: 1.15; border-radius: var(--r); padding-inline: var(--s2); font-size: 12px; }
+  #home-badge-text { width: max-content; max-width: 11ch; }
+  /* The name of the point gives its place first (a small share would already wrap the verdict). The menu always stays on the page. */
+  .ctx-chip { flex-shrink: 100000; }
+  .verdict-wrap { min-width: 0; }
+  #verdict { white-space: normal; line-height: 1.15; border-radius: var(--r); text-align: center; }
   .home-also { display: none; }
 }

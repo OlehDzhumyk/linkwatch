@@ -43,7 +43,7 @@ export function pillOf(state: HomeState): Mark {
 }
 
 /** A name in quotes. Control and format characters can hide a part of it or turn its direction. */
-export const wifiName = (name: string): string => "“" + name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "”";
+export const wifiName = (name: string): string => t("home.quoted", { name: name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") });
 export const wifiNames = (names: readonly string[]): string => names.map(wifiName).join(", ");
 
 /** "Wi-Fi “TestNet” and cable, since December 20." A cable to the saved router is always at home. */
