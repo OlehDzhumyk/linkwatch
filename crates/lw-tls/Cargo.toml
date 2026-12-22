@@ -9,7 +9,7 @@ publish.workspace = true
 
 # The crypto provider is `ring` (ADR 0019): the rustls feature `ring`, turned on only here, so the core
 # build has none of it. `ring` has C and assembly parts: each target needs a C compiler
-# (docs/INSTALL.md). The stack is used for two things: the on-demand CVE lookup over public HTTPS,
+# (settings: ADR 0019). The stack is used for two things: the on-demand CVE lookup over public HTTPS,
 # and the notification webhooks of lw-notify. Webhook requests can carry a bearer token, so secrets
 # DO travel over it. Certificates are verified against webpki-roots.
 [dependencies]

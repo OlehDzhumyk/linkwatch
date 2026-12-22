@@ -261,7 +261,7 @@ architecture makes the freeze real:
   (open).
   Without `alerts`, `crates/lw-notify/src/off.rs` gives `run` the same API and drops the alerts.
 - In 0.x all features stay on by default, so no user loses a function. Before 1.0, decide
-  which features the release files have. The core build must not need `rustls-rustcrypto`.
+  which features the release files have. The core build must not need the TLS stack (`rustls`, `ring`; ADR 0019).
 - Rule: the core never imports an extension. An extension may read core types.
 
 ## 4. Accuracy work that the structure enables

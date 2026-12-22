@@ -6,7 +6,7 @@ Detailed technical reference of what `linkwatch` currently implements and how ea
 
 ## 1. Design Guarantees
 
-- **Pure Rust, zero `unsafe`, zero subprocesses:** `#![forbid(unsafe_code)]` across the crate. All probes, netlink Wi-Fi queries, sysfs/procfs reads, UPnP/SOAP, HTTP Digest, OpenWrt `ubus`, SNMP v1/v2c, and HTTPS CVE lookups run through typed sockets and pure-Rust crates (`rustls` + `rustls-rustcrypto` for TLS). Never invokes `ping`, `iw`, `ip`, `curl`, or `snmpwalk`.
+- **Pure Rust, zero `unsafe`, zero subprocesses:** `#![forbid(unsafe_code)]` across the crate. All probes, netlink Wi-Fi queries, sysfs/procfs reads, UPnP/SOAP, HTTP Digest, OpenWrt `ubus`, SNMP v1/v2c, and HTTPS CVE lookups run through typed sockets and Rust crates (`rustls` + `ring` for TLS). Never invokes `ping`, `iw`, `ip`, `curl`, or `snmpwalk`.
 - **Explicit timeouts & bounded memory:** Every socket read, connect, discovery, and channel queue is bounded. Slow web clients or full storage channels never stall the per-second monitor loop.
 - **Privacy by design:**
   - LAN device sweeps (`lan_s`) store and transmit only integer counts (`probed`, `ping_alive`, `arp_alive`, `unique_seen`). MAC deduplication hashes addresses in memory using a per-run salted hasher (`DeviceCounter`, capped at 4096 entries); IP/MAC lists are never persisted.
@@ -108,7 +108,7 @@ Fast concurrent TCP connect check (650 ms timeout per port) on RFC1918/loopback 
 
 Runs **only** when manually triggered via **Check CVEs** (`POST /api/router/cve`):
 1. Requires `[web] token` configured, authenticated caller, same-origin header, JSON body, validated `model` (1–128 non-control chars), and 5 s rate limit.
-2. Uses pure-Rust TLS (`rustls` + `rustls-rustcrypto` + `webpki-roots`), bounded response limits (`2 MiB` API / `6 MiB` KEV feed, gzip decoding).
+2. Uses `rustls` TLS (`ring` + `webpki-roots`), bounded response limits (`2 MiB` API / `6 MiB` KEV feed, gzip decoding).
 3. Normalizes noisy device strings via `normalize_device_query` (strips generic phrases like `"wireless router"`, removes duplicate vendor prefixes, infers common vendors like `tp-link`, `asus`, `mikrotik`, `avm`, `ubiquiti`, `netgear`, `d-link`, `openwrt`) and compares dotted versions via `version_lt`.
 4. Fetches and caches CISA Known Exploited Vulnerabilities (`<data_dir>/kev-cache.json`, 24 h TTL).
 5. Queries `https://vulnerability.circl.lu/api/vulnerability/search/<vendor>/<model>` first (when vendor is given), falling back to NIST NVD 2.0 (`https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=...`, optionally authenticating with `[router] nvd_api_key`).

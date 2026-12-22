@@ -15,13 +15,13 @@ Rules for every module:
 - Async code uses tokio. Blocking syscalls longer than ~1 ms go through `spawn_blocking`
   or non-blocking sockets with `AsyncFd`.
 - Every timeout is explicit. Nothing may hang forever.
-- Pure-Rust dependency stack: tokio(full), serde, serde_json, toml, anyhow, thiserror,
+- Dependency stack (pure Rust, except `ring`): tokio(full), serde, serde_json, toml, anyhow, thiserror,
   tracing, tracing-subscriber, socket2(all), libc, netlink-sys, nix, clap, futures, chrono,
   axum 0.8, flate2, fd-lock, sd-notify, uuid, tokio-stream (+ tempfile, ts-rs in dev). Optional,
   by cargo feature: `router-audit` = md-5, snmp2 (crypto-rust); `cve` and `alerts` = rustls,
-  rustls-rustcrypto, tokio-rustls, webpki-roots (the crate `lw-tls`, built only with one of them). All three
-  features are in `default`. `cargo build --no-default-features` at the root builds no TLS crate and no SNMP crate. Zero C
-  toolchain needed for cross-compiled musl builds.
+  ring, tokio-rustls, webpki-roots (the crate `lw-tls`, built only with one of them). All three
+  features are in `default`. `cargo build --no-default-features` at the root builds no TLS crate and no SNMP crate. Only
+  `ring` (C and assembly) needs a C compiler; for a musl target, see ADR 0019.
 - Unit tests for parsers and state logic. Mark tests that need real network/root with `#[ignore]`.
 
 ## Session format (every writer and reader)

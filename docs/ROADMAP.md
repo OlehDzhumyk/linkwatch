@@ -78,8 +78,6 @@ All new adapters must enforce `validate_local_host()` (private/loopback IPv4 onl
 
 - **Replace `chrono`** (RUSTSEC-2026-0543, unmaintained) with `jiff`; until then the advisory is
   ignored in `deny.toml`.
-- **`paste`** (RUSTSEC-2024-0436) comes in through `rustls-rustcrypto`; it goes away when that
-  provider is replaced or updated.
 - **Major updates proposed by Dependabot** need code changes; they are done as separate pull
   requests, never merged blind. Done: axum 0.8, md-5 0.11. Open: netlink-sys 0.9.
 

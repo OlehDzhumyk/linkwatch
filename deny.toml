@@ -51,8 +51,8 @@ wildcards = "deny"
 allow-wildcard-paths = true
 highlight = "all"
 deny = [
-  { crate = "openssl", reason = "pure Rust only: TLS is rustls (docs/ARCHITECTURE.md); OpenSSL means a C build and a system library" },
-  { crate = "openssl-sys", reason = "pure Rust only: see openssl" },
+  { crate = "openssl", reason = "TLS is rustls with ring (ADR 0019); OpenSSL means a C build and a system library" },
+  { crate = "openssl-sys", reason = "see openssl" },
 ]
 
 # Crates come from crates.io only.
