@@ -127,7 +127,17 @@ git config --global --add safe.directory "$work" 2>/dev/null || true
 tools=${CI_TOOLS_DIR:-${CARGO_TARGET_DIR:-/nonexistent}/tools/bin}
 if [ -d "$tools" ]; then PATH="$tools:$PATH"; fi
 if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="cargo test"; fi
-tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
+# The device CI sets CI=1, and then cargo builds without incremental data. Its target volume stays
+# between the runs, and each run gives every file a new time, so cargo starts rustc for every crate
+# of the workspace again; the incremental data makes that short (rustc compares the content itself).
+# Only for the test builds: with clippy too, the target is larger than the 8 GB at which the host
+# empties it. Line tables only, as on GitHub: a panic still names the file and the line.
+if [ "${1:-}" = "--in-place" ]; then
+  export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
+  test_incremental=${CARGO_INCREMENTAL:-1}
+fi
+tests() { (if [ -n "${test_incremental:-}" ]; then export CARGO_INCREMENTAL="$test_incremental"; fi; run_tests "$@"); }
+run_tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
 # Each stage prints its time when the next one starts; `stage_times` lists them at the end, slowest
 # first, so a slow stage shows in every log.
 stage='' stage_start=0 stage_list=''
