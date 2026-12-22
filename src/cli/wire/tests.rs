@@ -1,6 +1,6 @@
 //! The run-web seam as the binary wires it: the real monitor and the real web frontend.
 
-use super::{guests_store, read_guests, web_frontend};
+use super::{guests_store, home_store, read_guests, web_frontend};
 use crate::cli::test_log::Log;
 use lw_config::{Config, IfaceConfig};
 use lw_model::{IfaceRole, Record};
@@ -154,6 +154,25 @@ fn a_bad_guests_file_is_named_without_the_data_dir() {
     let lw_web::GuestsRead::Bad(why) = read_guests(&path) else { panic!("the file is not bad") };
     let name = path.file_name().unwrap().to_str().unwrap();
     assert!(why.starts_with(name) && !why.contains("linkwatch-bad-guests"), "{why}");
+}
+
+/// Task 0570: the same for the record of the home network. A good record goes through unchanged.
+#[test]
+fn a_home_file_goes_through_the_web_layer_and_a_bad_one_is_named_without_the_data_dir() {
+    let data = DataDir::new("bad-home");
+    let store = home_store(&data.0);
+    let text = include_str!("../../../testdata/compat/web-home-v1.toml");
+    let write = |text: &str| {
+        std::fs::write(&store.path, text).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&store.path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    };
+    write(text);
+    let lw_web::HomeRead::Good(record) = (store.read)(&store.path) else { panic!("the file is bad") };
+    assert!(record == lw_config::home::parse(text).unwrap());
+    write("ssids = \"TestNet\"");
+    let lw_web::HomeRead::Bad(why) = (store.read)(&store.path) else { panic!("the file is not bad") };
+    assert!(why.starts_with("web-home.toml") && !why.contains("linkwatch-bad-home") && !why.contains("TestNet"), "{why}");
 }
 
 /// Task 0565: the seam between the file and the web layer drops no field and changes no kind. The

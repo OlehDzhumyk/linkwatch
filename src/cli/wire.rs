@@ -3,6 +3,7 @@
 
 use lw_config::credentials::{self, FileToken};
 use lw_config::guests::{self, Guest, GuestsFile, GuestsRead, Kind};
+use lw_config::home::{self, HomeRead};
 use lw_config::{Config, TokenSource, ViewAccess};
 use lw_run::{Frontend, StartFrontend};
 use lw_store::session_id::journal_error;
@@ -36,6 +37,7 @@ pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartChec
         token_file,
         start_check,
         guests: Some(guests_store(&cfg.data_dir)),
+        home: Some(home_store(&cfg.data_dir)),
     };
     Box::new(move |f: Frontend| {
         tokio::spawn(async move {
@@ -135,6 +137,21 @@ fn write_guests(path: &Path, l: &web::GuestList) -> Result<(), String> {
 
 fn check_guests(l: &web::GuestList) -> Result<(), String> {
     guests::validate(&from_web(l))
+}
+
+/// The record of the home network (`<data_dir>/web-home.toml`), read again when it changes.
+fn home_store(data_dir: &Path) -> web::HomeStore {
+    web::HomeStore { path: home::path(data_dir), recheck: Duration::from_secs(web::limits::TOKEN_FILE_RECHECK_S), read: read_home }
+}
+
+/// The config reader of the home file, in the form of the web layer. A file this user may not read
+/// is "off", as a bad one. The web layer logs the reason: it has no data dir (task 0556).
+fn read_home(path: &Path) -> web::HomeRead {
+    match home::read(path) {
+        HomeRead::Missing => web::HomeRead::Missing,
+        HomeRead::Good(r) => web::HomeRead::Good(r),
+        HomeRead::Bad(why) | HomeRead::NoAccess(why) => web::HomeRead::Bad(journal_error(path, &why)),
+    }
 }
 
 #[cfg(test)]

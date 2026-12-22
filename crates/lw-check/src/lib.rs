@@ -25,6 +25,7 @@ mod start;
 mod text;
 pub mod web_access;
 mod web_guests;
+mod web_home;
 mod web_token;
 
 pub use calibrate::{calibrate, calibration_items};
@@ -117,6 +118,7 @@ fn host_lines(cfg: &Config, ifaces: &[(String, lw_model::IfaceRole)], ctx: host:
     out.extend(web_token::token_file(cfg, &file, path));
     let guests = lw_config::guests::read(&lw_config::guests::path(&cfg.data_dir));
     out.extend(web_guests::guests_file(cfg, &guests));
+    out.extend(web_home::home_file(cfg, &lw_config::home::read(&lw_config::home::path(&cfg.data_dir))));
     out.extend(preflight_local::web_port(cfg, cfg.web.resolve(&file).listen));
     out.push(evidence_level::item_now(cfg)); // task 0431
     out.extend(readiness::escalate::line_now(cfg)); // task 0432: after incidents

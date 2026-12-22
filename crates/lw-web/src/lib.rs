@@ -18,6 +18,7 @@ mod access;
 mod api;
 mod caller;
 mod guests;
+mod home;
 mod host_block;
 mod host_link;
 mod keys;
@@ -32,6 +33,7 @@ mod token;
 mod token_guard;
 
 pub use guests::{GuestEntry, GuestList, GuestsRead, GuestsStore, KeyKind};
+pub use home::{HomeRead, HomeStore};
 pub use start_check::{
     CheckLevel, CheckRun, FirstRun, LineLevel, Recheck, StartCheck, StartCheckFeed, StartCheckItem, StartCheckLine, StartCheckPhase,
 };
@@ -165,6 +167,8 @@ pub(crate) struct AppState {
     pub pairing: Arc<std::sync::Mutex<pairing::Pairing>>,
     /// The keys of the browsers (tasks 0443, 0566).
     pub guests: Arc<guests::Guests>,
+    /// The record of the home network (task 0570).
+    pub home: Arc<home::Home>,
     /// The sign-in link of the browser on this computer (task 0567): memory only.
     pub host_link: Arc<host_link::HostLink>,
     /// Wrong tokens per peer (release security review should 1).
@@ -210,6 +214,7 @@ impl AppState {
             open_view: opts.open_view,
             pairing: Arc::default(),
             guests: Arc::new(guests::Guests::new(opts.guests)),
+            home: Arc::new(home::Home::new(opts.home)),
             host_link: Arc::new(host_link::HostLink::new()),
             wrong_tokens: Arc::new(token_guard::TokenGuard::new()),
             start_check: opts.start_check,
@@ -265,6 +270,8 @@ pub struct WebRouterOpts {
     pub start_check: Option<StartCheckFeed>,
     /// The key file (tasks 0443, 0566). None: no browser gets a key in this process.
     pub guests: Option<GuestsStore>,
+    /// The record of the home network (task 0570). None: home mode is off in this process.
+    pub home: Option<HomeStore>,
 }
 
 /// Concurrent history reads.
@@ -368,6 +375,10 @@ fn log_access(listen: SocketAddr, st: &AppState) {
     }
     if !matches!(access, token::Access::Token(_)) && st.control.is_some() {
         tracing::info!("web: measurement control is off; set a web token to switch sessions from the UI");
+    }
+    // The first look at the file: a bad one is in the journal at the start.
+    if st.home.record().is_some_and(|r| r.enabled) {
+        tracing::info!("web: home mode is on");
     }
 }
 
