@@ -461,6 +461,7 @@ async fn the_first_request_of_a_day_at_home_renews_the_key() {
                 assert_eq!(first.code, if life == "ended" { 401 } else { 200 }, "{case}");
                 let renews = state == "home" && synced && life != "ended";
                 assert_eq!(first.cookie.as_deref(), renews.then_some(secret), "{case}: the cookie");
+                assert_eq!(first.cache == "no-store", renews, "{case}: {}", first.cache);
                 let after = &keys_in(dir.path()).entries[0];
                 assert_eq!(after.expires[..10], if renews { day(90) } else { expires }[..10], "{case}: the end date");
                 let again = ask(&st, peer, line, &[&with(secret)], "").await;
@@ -471,20 +472,29 @@ async fn the_first_request_of_a_day_at_home_renews_the_key() {
 }
 
 /// A new cookie does not take the place of another one: a refused POST keeps its status, and the pages that
-/// set a cookie of their own keep it.
+/// set a cookie of their own keep it. No cache may keep an answer with the secret, also one that has
+/// another `Cache-Control` without it (a page, a module).
 #[tokio::test]
 async fn a_renewed_cookie_goes_with_any_answer() {
     let old = |name: &str, kind, secret: &str| GuestEntry { expires: "2199-01-01T00:00:00Z".into(), ..key(name, kind, secret) };
     let mut tv = old("tv", KeyKind::View, VIEW);
     tv.expires = (chrono::Utc::now() + chrono::TimeDelta::days(1)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    for (line, body, code) in
-        [(("POST", "/api/control/session"), "{}", 403), (("GET", "/api/credentials"), "", 403), (("GET", "/signin"), "", 200)]
-    {
+    let rows = [
+        (("POST", "/api/control/session"), "{}", 403),
+        (("GET", "/api/credentials"), "", 403),
+        (("GET", "/signin"), "", 200),
+        (("GET", "/"), "", 200),
+        (("GET", "/js/main.js"), "", 200),
+        (("GET", "/style.css"), "", 200),
+        (("GET", "/api/status"), "", 200),
+    ];
+    for (line, body, code) in rows {
         let dir = tempfile::tempdir().unwrap();
         let st = server(dir.path(), "home");
         write_list(dir.path(), &list(vec![tv.clone()]));
         let got = ask(&st, FAR, line, &[&with(VIEW)], body).await;
         assert_eq!((got.code, got.cookie.as_deref()), (code, Some(VIEW)), "{line:?}");
+        assert_eq!(got.cache, "no-store", "{line:?}");
         assert_eq!(got.pair.is_some(), line.1 == "/signin", "{line:?}: the cookie of the pairing code");
     }
     // The token in the URL gives a key that has all rights; it is a new one, and stays.
@@ -493,6 +503,28 @@ async fn a_renewed_cookie_goes_with_any_answer() {
     write_list(dir.path(), &list(vec![tv]));
     let got = ask(&st, FAR, ("GET", &format!("/?token={TOK}")), &[&with(VIEW)], "").await;
     assert!(got.cookie.is_some_and(|c| c != VIEW), "the old view key took the place of the new key");
+}
+
+/// A request that ends its own key gets no cookie of it back; the end of another key keeps the renewal.
+#[tokio::test]
+async fn a_request_that_ends_its_own_key_gets_no_cookie_back() {
+    let tomorrow = (chrono::Utc::now() + chrono::TimeDelta::days(1)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let soon = |name: &str, kind, secret: &str| GuestEntry { expires: tomorrow.clone(), ..key(name, kind, secret) };
+    let rows = [
+        ("host", LOOPBACK, DESK, "desk", None),
+        ("host", LOOPBACK, DESK, "tv", Some(DESK)),
+        ("full", FAR, LAPTOP, "laptop", None),
+        ("full", FAR, LAPTOP, "tv", Some(LAPTOP)),
+    ];
+    for (who, peer, secret, ends, cookie) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let st = server(dir.path(), "home");
+        let keys = [("desk", KeyKind::Host, DESK), ("laptop", KeyKind::Full, LAPTOP), ("tv", KeyKind::View, VIEW)];
+        write_list(dir.path(), &list(keys.map(|(name, kind, secret)| soon(name, kind, secret)).into()));
+        let body = format!(r#"{{"name":"{ends}"}}"#);
+        let got = ask(&st, peer, ("POST", "/api/credentials/revoke"), &[&with(secret)], &body).await;
+        assert_eq!((got.code, got.cookie.as_deref()), (200, cookie), "{who} ends {ends}: {}", got.body);
+    }
 }
 
 /// "Revoke all" ends the choice "everyone" and keeps the home; the end of one key does not touch it.

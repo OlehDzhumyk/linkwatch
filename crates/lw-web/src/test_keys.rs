@@ -206,6 +206,8 @@ pub(super) struct Got {
     /// The value of a new `linkwatch_pair` cookie.
     pub(super) pair: Option<String>,
     pub(super) location: String,
+    /// The `Cache-Control` header; each of several values.
+    pub(super) cache: String,
     pub(super) body: String,
 }
 
@@ -250,9 +252,9 @@ pub(super) async fn ask_at(st: &AppState, at: Place<'_>, line: (&str, &str), hea
     let header = |name: &str| answer.headers().get_all(name).iter().map(|v| v.to_str().unwrap().to_string()).collect::<Vec<_>>();
     let set = |name: &str| header("set-cookie").iter().find_map(|c| Some(c.strip_prefix(name)?.split(';').next()?.to_string()));
     let (cookie, pair) = (set("linkwatch_token="), set("linkwatch_pair="));
-    let (code, location) = (answer.status().as_u16(), header("location").concat());
+    let (code, location, cache) = (answer.status().as_u16(), header("location").concat(), header("cache-control").join(" + "));
     let bytes = axum::body::to_bytes(answer.into_body(), 1 << 20).await.unwrap();
-    Got { code, cookie, pair, location, body: String::from_utf8_lossy(&bytes).into_owned() }
+    Got { code, cookie, pair, location, cache, body: String::from_utf8_lossy(&bytes).into_owned() }
 }
 
 /// The `Cookie` header with `secret`.

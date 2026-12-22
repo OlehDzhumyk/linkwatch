@@ -331,9 +331,13 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         return secured(crate::token_guard::too_many(wait), None);
     }
     // Any answer can carry the cookie of a renewed key, a refusal too: the key itself is good.
-    let renewed = tok.as_deref().zip(key).and_then(|(tok, key)| renewed_secret(&st, tok, &key, req.headers(), client));
+    let own = tok.clone().zip(key);
+    let renewed = own.as_ref().and_then(|(tok, key)| renewed_secret(&st, tok, key, req.headers(), client));
     let mut answer = answer(&st, req, next, Asked { tok, c, role, caller, client }).await;
-    if let Some(secret) = renewed {
+    // The request can end its own key ("Sign out"): then the browser gets no cookie back.
+    if let Some((secret, (tok, (hash, _)))) = renewed.zip(own)
+        && st.guests.holds(&tok, &hash, &clock(&st))
+    {
         keep_key_cookie(&mut answer, &secret);
     }
     answer
@@ -353,10 +357,8 @@ fn renewed_secret(st: &AppState, tok: &str, (hash, kind): &(String, KeyKind), he
 fn keep_key_cookie(answer: &mut Response, secret: &str) {
     let new_key = |v: &HeaderValue| v.as_bytes().strip_prefix(TOKEN_COOKIE.as_bytes()).is_some_and(|rest| rest.starts_with(b"="));
     let h = answer.headers_mut();
-    if !h.get_all(header::SET_COOKIE).iter().any(new_key)
-        && let Some(v) = key_cookie(secret)
-    {
-        h.append(header::SET_COOKIE, v);
+    if !h.get_all(header::SET_COOKIE).iter().any(new_key) {
+        set_key_cookie(h, secret);
     }
 }
 
@@ -427,11 +429,20 @@ async fn anonymous_request(st: &AppState, req: Request, next: Next, c: &Creds, p
     secured((StatusCode::UNAUTHORIZED, "token required: open the UI in a browser to sign in").into_response(), None)
 }
 
+/// Adds the cookie of the key `secret` to an answer. No cache may keep this answer, whatever its
+/// handler said: a proxy would give the secret to another person.
+pub(crate) fn set_key_cookie(h: &mut HeaderMap, secret: &str) {
+    if let Some(v) = key_cookie(secret) {
+        h.append(header::SET_COOKIE, v);
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+}
+
 /// The `Set-Cookie` value that keeps the key `secret` in this browser for [`COOKIE_MAX_AGE_S`].
 /// `SameSite=Lax`, not `Strict`: a link from another app (`/?token=`) answers a redirect, and
 /// with `Strict` the browser would not send the new cookie on it. Every control request is a
 /// POST with a JSON body and a same-origin check, so Lax keeps CSRF closed.
-pub(crate) fn key_cookie(secret: &str) -> Option<HeaderValue> {
+fn key_cookie(secret: &str) -> Option<HeaderValue> {
     HeaderValue::from_str(&format!("{TOKEN_COOKIE}={secret}; Max-Age={COOKIE_MAX_AGE_S}; Path=/; HttpOnly; SameSite=Lax")).ok()
 }
 
@@ -441,8 +452,8 @@ pub(crate) fn secured(mut r: Response, set_cookie: Option<&str>) -> Response {
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static(REFERRER_POLICY));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    if let Some(v) = set_cookie.and_then(key_cookie) {
-        h.insert(header::SET_COOKIE, v);
+    if let Some(secret) = set_cookie {
+        set_key_cookie(h, secret);
     }
     r
 }

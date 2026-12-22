@@ -154,6 +154,7 @@ async fn an_old_cookie_becomes_a_key_until_its_end() {
             assert_eq!(keys_in(dir.path()).entries.len(), before + usize::from(gives), "{case}: {page}");
             if let Some(secret) = got.cookie {
                 assert_ne!(secret, TOK);
+                assert_eq!(got.cache, "no-store", "{case}: {page}: a cache could keep the secret");
                 assert_eq!(keys_in(dir.path()).entries[before].made_by, "old_cookie", "{case}");
                 assert_eq!(ask(&st, FAR, ("GET", "/api/status"), &[&with(&secret)], "").await.code, 200, "{case}: the new key");
             } else if !counts && page == "/" {

@@ -2,7 +2,7 @@
 //! Ukrainian, how to read the token with sudo on the device, and a field to paste it.
 //! The page holds no measurement data and never shows a token.
 
-use crate::access::{COOKIE_MAX_AGE_S, Given, eq_const, key_cookie};
+use crate::access::{COOKIE_MAX_AGE_S, Given, eq_const, set_key_cookie};
 use crate::caller::Caller;
 use crate::guests::GuestError;
 use crate::host_block::LinkProblem;
@@ -292,9 +292,7 @@ fn no_store(r: &mut Response) {
 /// with `token` dropped, so it never holds the token.
 pub(crate) fn signed_in(target: &str, secret: &str) -> Response {
     let mut r = see_other(target);
-    if let Some(v) = key_cookie(secret) {
-        r.headers_mut().insert(header::SET_COOKIE, v);
-    }
+    set_key_cookie(r.headers_mut(), secret);
     r
 }
 
