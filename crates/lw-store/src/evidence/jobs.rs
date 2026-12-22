@@ -42,6 +42,11 @@ impl Jobs {
         self.running.push((id, dir.to_path_buf()));
         Job(id)
     }
+
+    /// A builder of `order` can take the turn now.
+    fn is_free_for(&self, order: Order) -> bool {
+        !self.building && (order == Order::First || self.first == 0)
+    }
 }
 
 /// A job on the list. Its drop takes it off, also when the job panics or never starts.
@@ -110,7 +115,7 @@ pub(crate) fn turn(order: Order) -> Turn {
     let mut j = jobs();
     let first = usize::from(order == Order::First);
     j.first += first;
-    let mut j = wait_while(j, |j| j.building || (order == Order::Last && j.first > 0));
+    let mut j = wait_while(j, |j| !j.is_free_for(order));
     j.first -= first;
     j.building = true;
     Turn(())
@@ -121,12 +126,6 @@ impl Drop for Turn {
         jobs().building = false;
         CHANGED.notify_all();
     }
-}
-
-/// The builders of [`Order::First`] that wait now.
-#[cfg(test)]
-pub(crate) fn first_waiting_for_test() -> usize {
-    jobs().first
 }
 
 /// The session has a job that runs or waits.
@@ -174,4 +173,21 @@ pub fn finish_bundles(data_dir: &Path, limit: Duration) -> usize {
 
 fn pending(session_dir: &Path) -> usize {
     super::left::pending_keys(session_dir).len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bundles of the open session go before those of the recovery, whoever asked first.
+    #[test]
+    fn the_open_session_builds_before_the_recovery() {
+        let free = |building, first| {
+            let j = Jobs { running: Vec::new(), open: Vec::new(), count: 0, building, first };
+            [Order::First, Order::Last].map(|o| j.is_free_for(o))
+        };
+        assert_eq!(free(false, 0), [true, true]);
+        assert_eq!(free(false, 1), [true, false], "a builder of the open session waits");
+        assert_eq!([free(true, 0), free(true, 1)], [[false, false]; 2], "one build at a time");
+    }
 }

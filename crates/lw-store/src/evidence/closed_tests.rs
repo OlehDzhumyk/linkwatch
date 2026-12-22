@@ -250,30 +250,6 @@ fn a_session_folder_that_disappears_does_not_stop_the_others() {
     assert_eq!(state(&dirs[1]), WRITTEN);
 }
 
-/// The bundles of the open session go before those of the recovery, whoever asked first.
-#[test]
-fn the_open_session_builds_before_the_recovery() {
-    let order = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let now = turn(Order::First);
-    let builder = |who: Order| {
-        let order = order.clone();
-        std::thread::spawn(move || {
-            let _turn = turn(who);
-            order.lock().unwrap().push(who);
-        })
-    };
-    let last = builder(Order::Last);
-    let first = builder(Order::First);
-    while super::super::jobs::first_waiting_for_test() == 0 {
-        assert!(!first.is_finished(), "two builds at the same time");
-        std::thread::yield_now();
-    }
-    drop(now);
-    first.join().unwrap();
-    last.join().unwrap();
-    assert_eq!(*order.lock().unwrap(), [Order::First, Order::Last]);
-}
-
 /// A pass that is not over yet, or that was a moment ago, starts no second one.
 #[test]
 fn the_walk_has_one_pass_at_a_time() {
