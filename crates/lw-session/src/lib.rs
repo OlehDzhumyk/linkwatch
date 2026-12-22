@@ -241,10 +241,8 @@ pub fn session_path(data_dir: &Path, name: &str) -> PathBuf {
     if p.is_dir() { p.to_path_buf() } else { data_dir.join(name) }
 }
 
-/// The session that started last (a command names no session).
-pub fn newest_session(data_dir: &Path) -> Option<PathBuf> {
-    store::read::sessions(data_dir).into_iter().max_by_key(|(_, m)| m.started).map(|(d, _)| d)
-}
+// Task 0524: "permission denied" is not "not found".
+pub mod access;
 #[cfg(test)]
 mod window_tests;
 #[cfg(test)]

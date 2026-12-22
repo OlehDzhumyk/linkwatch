@@ -1,20 +1,49 @@
-//! `analyze`, `compare` and `support-report`: load sessions, build the result in a library crate,
+//! `sessions`, `analyze`, `compare` and `support-report`: load sessions, build the result in a library crate,
 //! print it. Each command has a `*_text` function with the whole output, so a test can read it.
 
 use lw_config::Config;
 use lw_core::{analyze, compare as cmp};
 use lw_model::SessionMeta;
+#[cfg(not(test))]
+use lw_session::access::probe;
+use lw_session::access::{self, NoSession};
 use lw_session::{LoadOpts, SessionResult, load};
 use lw_store::{self as store, session_id::WHICH_DATA_DIR};
 use lw_support_report::{self as support_report, SupportFormat, SupportInput, SupportOpts};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+// Root reads every folder: the tests ask what a user without rights gets.
+#[cfg(test)]
+use tests::probe;
+
+/// The data folder has mode 0750: only its owner and the group read it.
+const DENIED: &str = "permission denied: run with sudo, or as a member of the linkwatch group";
+
+/// `linkwatch sessions`: one line for each session, oldest first. An error after the lines when
+/// this user may not read some of them.
+pub(crate) fn sessions(cfg: &Config) -> anyhow::Result<bool> {
+    list_sessions(cfg, &mut std::io::stdout().lock())
+}
+
+fn list_sessions(cfg: &Config, out: &mut dyn Write) -> anyhow::Result<bool> {
+    let all = access::list(&cfg.data_dir, probe).map_err(|_| anyhow::anyhow!(DENIED))?;
+    for (dir, m) in all.sessions {
+        let done = if dir.join(store::SUMMARY_FILE).exists() { "done" } else { "open" };
+        writeln!(out, "{}  {}  {}  {}", m.started.format("%Y-%m-%d %H:%M"), done, m.point.as_deref().unwrap_or("-"), dir.display())?;
+    }
+    anyhow::ensure!(all.denied.is_empty(), "{DENIED} (sessions that are not in the list: {})", all.denied.len());
+    Ok(true)
+}
 
 /// A session argument is a folder, or a session id under the data folder (`lw_session`: one rule).
 /// The error ends with the argument, so a person sees which of several is wrong.
 fn session_dir(cfg: &Config, s: &str) -> anyhow::Result<PathBuf> {
-    let dir = lw_session::session_path(&cfg.data_dir, s);
-    anyhow::ensure!(dir.is_dir(), "session not found: no such folder, and no such id in the data folder ({WHICH_DATA_DIR}): {s}");
-    Ok(dir)
+    access::named(&cfg.data_dir, s, probe).map_err(|e| match e {
+        NoSession::Denied => anyhow::anyhow!("{DENIED}: {s}"),
+        NoSession::Missing => {
+            anyhow::anyhow!("session not found: no such folder, and no such id in the data folder ({WHICH_DATA_DIR}): {s}")
+        }
+    })
 }
 
 fn session_dirs(cfg: &Config, sessions: &[String]) -> anyhow::Result<Vec<PathBuf>> {
@@ -23,7 +52,10 @@ fn session_dirs(cfg: &Config, sessions: &[String]) -> anyhow::Result<Vec<PathBuf
 
 /// The session that started last (`evidence` takes it too).
 pub(super) fn newest_session(data_dir: &Path) -> anyhow::Result<PathBuf> {
-    lw_session::newest_session(data_dir).ok_or_else(|| anyhow::anyhow!("no sessions in the data folder ({WHICH_DATA_DIR})"))
+    access::newest(data_dir, probe).map_err(|e| match e {
+        NoSession::Denied => anyhow::anyhow!(DENIED),
+        NoSession::Missing => anyhow::anyhow!("no sessions in the data folder ({WHICH_DATA_DIR})"),
+    })
 }
 
 /// The lines of a cable-modem event log file, with times in the zone of the session `meta`.
