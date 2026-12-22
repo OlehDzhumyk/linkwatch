@@ -44,7 +44,9 @@ pub fn advice_of_session(config: &serde_json::Value, data_dir: &Path, now: DateT
 
 /// The paths and the level in force on this host.
 fn ladder(cfg: &Config, now: DateTime<Utc>) -> Ladder {
-    // Interfaces that were not read count as no path: without a path there is no incident to advise on.
+    // Interfaces that were not read count as no path here, although the incidents of past sessions
+    // can have one. So the steps for a Wi-Fi path (cable, power save) stay out: nobody knows if this
+    // host has that path now. The steps of the evidence level need no path and stay.
     let paths = crate::resolve_ifaces(cfg);
     let has = |role: IfaceRole| paths.iter().any(|(_, r)| *r == role);
     let runtime = crate::level_task::read_runtime(&cfg.data_dir);

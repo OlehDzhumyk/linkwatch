@@ -1,7 +1,7 @@
 //! The interface list of a run: the configured paths, or the physical interfaces in auto mode.
 
 use super::*;
-use link::Candidates;
+pub use link::Candidates;
 
 /// The paths to measure: the configured interfaces, or the physical ones in auto mode. An empty list
 /// does not say if there is none or if nobody could read them: a caller that tells the person
@@ -25,6 +25,28 @@ pub(crate) fn find_ifaces_in(cfg: &Config, root: &std::path::Path) -> Option<Can
 /// when the system does not say it.
 fn configured(cfg: &Config, detect: impl Fn(&str) -> Option<IfaceRole>) -> Candidates {
     cfg.interfaces.iter().map(|i| (i.name.clone(), i.role.or_else(|| detect(&i.name)))).collect()
+}
+
+/// Why a run has no path to measure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoPath {
+    /// Nobody could read the interfaces.
+    Unread,
+    /// There are interfaces, but the system gives the role of none.
+    NoRole,
+    /// The interfaces were read, and there is none.
+    NoInterface,
+}
+
+/// The one rule for the notes of the run and the lines of `check` (task 0627). `found` is the result
+/// of [`find_ifaces`]. None: there is a path.
+pub fn no_path(found: Option<&Candidates>) -> Option<NoPath> {
+    match found {
+        None => Some(NoPath::Unread),
+        Some(c) if !c.paths.is_empty() => None,
+        Some(c) if !c.no_role.is_empty() => Some(NoPath::NoRole),
+        Some(_) => Some(NoPath::NoInterface),
+    }
 }
 
 /// Auto mode: the config lists no interface, so the run takes the physical ones, also those that

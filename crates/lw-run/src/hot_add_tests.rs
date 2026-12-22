@@ -189,6 +189,16 @@ fn an_interface_without_a_role_gets_one_note_and_no_path() {
     assert_eq!(list.notes(), [no_role_note("net1")], "the next session names only the one that is still not measured");
 }
 
+/// Task 0627: a role in the config helps only where the link can be read. Without the link, a
+/// configured interface is "not present" in each tick: a false outage.
+#[test]
+fn the_advice_to_give_a_role_needs_a_readable_link() {
+    assert!(no_role_text("net1", true).contains("set its role under [[interfaces]]"));
+    let unread = [no_role_text("net1", false), LIST_UNREAD.to_string()];
+    assert!(unread.iter().all(|t| !t.contains("[[interfaces]]")), "{unread:?}");
+    assert_eq!(LIST_UNREAD.contains("make /sys/class/net readable"), cfg!(target_os = "linux"), "{LIST_UNREAD}");
+}
+
 /// Task 0627: "there is none yet" is a note only when the interfaces were read.
 #[test]
 fn a_run_that_cannot_read_the_interfaces_does_not_say_that_there_is_none() {

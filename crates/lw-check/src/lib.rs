@@ -23,6 +23,7 @@ mod retention;
 pub mod service_socket;
 mod start;
 mod text;
+mod unmeasured;
 pub mod web_access;
 mod web_guests;
 mod web_home;
@@ -33,11 +34,11 @@ pub use deep::deep;
 pub use line::Line;
 pub use start::{check_at_start, path_may_come_up};
 pub use text::Lang;
+pub use unmeasured::calibration_gaps;
 pub use web_home::Fingerprint;
 
 pub(crate) use line::item;
 use lw_config::Config;
-use text::net as t;
 use text::report::PRINT_FIX;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,7 +80,7 @@ pub async fn check(cfg: &Config, fingerprint: Fingerprint) -> Vec<Item> {
 pub async fn check_lines(cfg: &Config, fingerprint: Fingerprint) -> Vec<Line> {
     let mut out = Vec::new();
     let found = net::ifaces(cfg);
-    unmeasured_lines(found.as_ref(), &mut out);
+    out.extend(unmeasured::lines(found.as_ref()));
     let ifaces = found.unwrap_or_default().paths;
     if ifaces.is_empty() {
         // All problems of the host at once: the person must not find the next one at each run.
@@ -99,23 +100,6 @@ pub async fn check_lines(cfg: &Config, fingerprint: Fingerprint) -> Vec<Line> {
         preflight_router::router_checks(cfg, gw, &mut out).await;
     }
     out
-}
-
-/// The lines of what is not measured: no interface, interfaces that were not read (`None`), and each
-/// one without a role (task 0627).
-fn unmeasured_lines(found: Option<&lw_sense::link::Candidates>, out: &mut Vec<Line>) {
-    let none = match found {
-        None => Some((&t::IFACES_UNREAD, &t::IFACES_UNREAD_FIX)),
-        Some(c) if c.paths.is_empty() => Some((&t::IFACES_NONE, &t::IFACES_FIX)),
-        Some(_) => None,
-    };
-    if let Some((detail, fix)) = none {
-        out.push(item(Level::Fail, t::IFACES_NAME.p(), detail.p(), Some(fix.p())).code("no_live_path"));
-    }
-    for iface in found.iter().flat_map(|c| &c.no_role) {
-        let fix = t::IFACE_NO_ROLE_FIX.arg("iface", iface);
-        out.push(item(Level::Warn, t::IFACE_NO_ROLE_NAME.arg("iface", iface), t::IFACE_NO_ROLE.p(), Some(fix)));
-    }
 }
 
 /// The lines of the host itself: they need no path. Without an interface, the "wired path" line

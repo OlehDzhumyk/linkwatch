@@ -32,7 +32,7 @@ pub use alert_test::alert_test;
 pub use config_json::config_json;
 pub use frontend::{Frontend, StartFrontend};
 use ifaces::find_ifaces_in;
-pub use ifaces::{auto_mode, find_ifaces, resolve_ifaces};
+pub use ifaces::{Candidates, NoPath, auto_mode, find_ifaces, no_path, resolve_ifaces};
 pub use log::panic::install_hook as install_panic_hook;
 use lw_core::target_network::first_difference;
 pub use lw_core::target_network::same_target;

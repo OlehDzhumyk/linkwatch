@@ -21,14 +21,24 @@ mod limits {
 pub(crate) const WAITING: &str = "no network interface to monitor yet: the run waits for one and adds it when it appears";
 
 /// The session note of a run in auto mode that cannot read the interfaces: "there is none" would be
-/// a guess (task 0627).
-pub(crate) const LIST_UNREAD: &str = "the network interfaces of this system cannot be read, so none is measured; list each one with its role under [[interfaces]] to measure it";
+/// a guess (task 0627). No advice to list them in the config: their link cannot be read either, so
+/// each tick would be a false outage.
+pub(crate) const LIST_UNREAD: &str = if cfg!(target_os = "linux") {
+    "the network interfaces of this system cannot be read, so none is measured: make /sys/class/net readable for the service; the run reads it again and adds each interface, with no restart"
+} else {
+    "the network interfaces of this system cannot be read, so none is measured: this build cannot measure on this system yet"
+};
 
 /// The session note of an interface that is not measured, because the system does not give its role.
 pub(crate) fn no_role_note(iface: &str) -> String {
-    format!(
-        "{iface}: this system does not say if it is Wi-Fi or Ethernet, so it is not measured; list it with its role under [[interfaces]] to measure it"
-    )
+    no_role_text(iface, link::read(iface).present)
+}
+
+/// `link_read`: the link of the interface can be read, so a role in the config is enough to measure it.
+fn no_role_text(iface: &str, link_read: bool) -> String {
+    let advice =
+        if link_read { "set its role under [[interfaces]] to measure it" } else { "this build cannot measure it on this system yet" };
+    format!("{iface}: this system does not say if it is Wi-Fi or Ethernet, so it is not measured; {advice}")
 }
 
 /// The interfaces of the run and their roles.
@@ -79,13 +89,12 @@ impl IfaceList {
     /// role, or that there is none yet.
     pub(crate) fn notes(&self) -> Vec<String> {
         let u = self.unmeasured();
-        if u.list_unread {
-            return vec![LIST_UNREAD.into()];
+        let found = (!u.list_unread).then(|| Candidates { paths: self.get().to_vec(), no_role: u.no_role.clone() });
+        match no_path(found.as_ref()) {
+            Some(NoPath::Unread) => vec![LIST_UNREAD.into()],
+            Some(NoPath::NoInterface) => vec![WAITING.into()],
+            Some(NoPath::NoRole) | None => u.no_role.iter().map(|n| no_role_note(n)).collect(),
         }
-        if u.no_role.is_empty() && self.get().is_empty() {
-            return vec![WAITING.into()];
-        }
-        u.no_role.iter().map(|n| no_role_note(n)).collect()
     }
 
     /// Takes the interfaces without a role of one rescan, and returns those that have no note yet.
