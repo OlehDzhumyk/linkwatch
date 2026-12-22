@@ -22,11 +22,11 @@ packets. The checks of the data quality and the new `calibrate` still need the o
 
 ## Done when
 
-- [ ] `docs/design/measurer-quality.md` has one table of all signals that a conclusion uses: source, how we know that it is present, how we know that it is plausible, what we cannot know, and what the conclusion does without it.
-- [ ] It defines the checks (for example: two antennas far apart, a counter that never moves, a busy share below the receive share, a constant signal, a clock step, late ticks) with limits, reasons and false alarms.
-- [ ] It defines the new `calibrate`: alone, and with a second device side by side; how long it stays valid; and where `analyze`, `compare` and the trust of the observer read it.
-- [ ] It ranks the low-level sources that we do not collect, with value, load, needed permission and privacy: kernel time stamps, `TCP_INFO` of our own probes, retransmissions, path MTU, monitor mode (with task 0559), packet capture. It says which ones we refuse and why.
-- [ ] It lists the implementation steps as small tasks and at most 5 decisions for the owner, each with a recommended option.
+- [x] `docs/design/measurer-quality.md` has one table of all signals that a conclusion uses: source, how we know that it is present, how we know that it is plausible, what we cannot know, and what the conclusion does without it.
+- [x] It defines the checks (for example: two antennas far apart, a counter that never moves, a busy share below the receive share, a constant signal, a clock step, late ticks) with limits, reasons and false alarms.
+- [x] It defines the new `calibrate`: alone, and with a second device side by side; how long it stays valid; and where `analyze`, `compare` and the trust of the observer read it.
+- [x] It ranks the low-level sources that we do not collect, with value, load, needed permission and privacy: kernel time stamps, `TCP_INFO` of our own probes, retransmissions, path MTU, monitor mode (with task 0559), packet capture. It says which ones we refuse and why.
+- [x] It lists the implementation steps as small tasks and at most 5 decisions for the owner, each with a recommended option.
 - [ ] The owner accepts the spec before code. The three accepted sources need no second yes: their steps come first.
 
 ## How to check

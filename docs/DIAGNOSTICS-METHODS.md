@@ -42,9 +42,11 @@ data in the repository (synthetic fixtures, RFC 5737 and RFC 3849 addresses).
 | Path independence (rp_filter, ARP flux) | yes | - | yes | sysctls and per-interface rx counters during echoes | done: `check`, `check --deep` (FS B11, H8) |
 | Host configuration checks | yes | - | yes | network managers, rfkill, Bluetooth, random MAC, Wi-Fi country, MTU, route metrics, local resolver, conntrack | done: `crates/lw-check/src/host.rs` (H13-H23) |
 | Observer Trust score | yes | - | yes | late ticks, throttling, power save, clock, own traffic | done: `crates/lw-core/src/analyze/stages/observer.rs` |
-| Antenna imbalance of the monitor | yes | - | partly | `NL80211_STA_INFO_CHAIN_SIGNAL` per antenna | 0223 (core) |
+| Antenna imbalance of the monitor | yes | - | partly | `NL80211_STA_INFO_CHAIN_SIGNAL` per antenna | values stored; limit 15 dB over 6 h: [measurer-quality.md](design/measurer-quality.md) §4 (spec 0639), not built |
+| Tests of the own signals (range, contradiction, frozen value, stuck counter) | yes | - | yes | the stored readings, one list of tests for all signals | spec 0639, not built |
+| Kernel time stamps of the own probes (host part of the RTT) | yes | - | yes | `SO_TIMESTAMPING` with `TX_SCHED` and `RX_SOFTWARE`; no capability; adapter, driver and air stay unknown | accepted 2026-12-22, spec 0639 §6.2, not built |
 | USB 3 noise near a 2.4 GHz antenna (H24) | yes | - | partly | USB device speed in `/sys/bus/usb` and survey noise | not planned now: rare; a `check` note can come later |
-| Two co-located monitors (calibration, H5) | yes | - | yes | `calibrate --with` | open in HOST-ISOLATION §4; not part of this plan |
+| Two co-located monitors (calibration, H5) | yes | - | yes | `calibrate --pair`: a mark in both sessions, `compare` finds the offset | spec 0639 §5.4, not built |
 
 ## 2. Ethernet
 
@@ -72,7 +74,7 @@ data in the repository (synthetic fixtures, RFC 5737 and RFC 3849 addresses).
 | Regulatory domain | yes | - | yes | `NL80211_CMD_GET_REG` | done: `check` (H18) |
 | AP-side view of the monitor (uplink signal, AP logs) | - | yes | partly | router adapters | 0233 (peripheral) |
 | Spectrum analysis (non-Wi-Fi interference) | - | - | no | needs special hardware or debugfs spectral scan on a few chips, as root | not planned: hardware and root |
-| Monitor-mode frame capture | - | - | no | breaks the station link on most cards; needs `CAP_NET_RAW`, `AF_PACKET`; heavy | not planned: load and capability |
+| Monitor-mode frame capture | - | - | no | needs `CAP_NET_RAW`, `AF_PACKET`; heavy; changes the adapter (power saving off on `mt7921e`); beside a connection: not tried | trial first: task 0559, facts in spec 0639 §7.3. A capture of all packets is refused (owner 2026-12-22) |
 
 ## 4. LAN
 
@@ -120,7 +122,7 @@ data in the repository (synthetic fixtures, RFC 5737 and RFC 3849 addresses).
 | TCP connect | yes | - | yes | connect bound to the interface | done: `crates/lw-sense/src/probe/tcp.rs` |
 | Latency, jitter, loss per hour and minute | yes | - | yes | RTT percentiles per hour and minute | done: `stages/iface_report.rs`, `pt_hour` |
 | Per-hop trace on an incident (MTR-like) | yes | - | partly | TTL echoes, ≤ 36 packets per incident; ICMP rate limits | 0226 (core) |
-| Path MTU and black hole | yes | - | yes | DF echoes with `IP_PMTUDISC_PROBE`; frag-needed from the error queue | 0226 (core); interface MTU check done |
+| Path MTU and black hole | yes | - | yes | DF echoes with `IP_PMTUDISC_PROBE`; frag-needed from the error queue | probe built, level `deep` only, no rule reads it; each level and a finding: spec 0639 §6.4, not built |
 | CGNAT and double NAT | yes | yes | yes | WAN address class, STUN against UPnP | 0225 (core) |
 | IPv6 dual stack | yes | - | partly | ICMPv6 ping sockets, AAAA, TCP over IPv6 | 0228 (core) |
 | Download speed and bufferbloat under download | yes | - | yes | HTTP download; RTT during the test | done: `crates/lw-speed`, `f_bufferbloat` (FS A9) |
