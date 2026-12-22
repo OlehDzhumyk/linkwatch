@@ -6,11 +6,11 @@
 
 mod applies;
 mod fix;
-mod limits;
+pub(crate) mod limits;
 pub mod products;
 pub mod records;
 #[cfg(test)]
-mod test_util;
+pub(crate) mod test_util;
 pub mod types;
 pub mod verdict;
 pub mod version;

@@ -240,3 +240,22 @@ fn the_list_has_the_most_urgent_cve_first() {
     assert_eq!((got.items[1].applies, got.items[1].reason), (Applicability::Affected, ReasonCode::InRange));
     assert_eq!(got.items[1].evidence, ["NVD: <7.20"]);
 }
+
+/// More records than we check are never a complete answer. A found CVE stays found.
+#[test]
+fn a_product_above_the_record_limit_is_incomplete() {
+    let many =
+        |count: usize, record: fn(&str) -> CveRecord| -> Vec<CveRecord> { (0..count).map(|n| record(&format!("CVE-{n}"))).collect() };
+    let above = || many(MAX_RECORDS + 1, not_affected);
+    check(vec![
+        case("at the limit", fetch_with(many(MAX_RECORDS, not_affected), |_| ()), CveVerdict::NoKnownAffecting, &[]),
+        case("above the limit", fetch_with(above(), |_| ()), CveVerdict::CannotTell, &[Cause::DataIncomplete]),
+        case("a bundle above the limit", bundle(0, above()), CveVerdict::CannotTell, &[Cause::DataIncomplete]),
+        case(
+            "above the limit, 1 affected",
+            fetch_with([above(), vec![affected("CVE-1")]].concat(), |_| ()),
+            CveVerdict::UpdateSoon,
+            &[Cause::DataIncomplete],
+        ),
+    ]);
+}

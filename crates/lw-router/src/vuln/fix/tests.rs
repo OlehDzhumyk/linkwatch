@@ -1,3 +1,4 @@
+use super::{Target, advise_within};
 use crate::vuln::records::CveRecord;
 use crate::vuln::test_util::*;
 use crate::vuln::types::{Channel, DeviceRef, FixAdvice};
@@ -121,5 +122,17 @@ fn the_testing_channel_gets_no_version() {
         for record in [nvd(ROUTEROS, &["<7.17"]), silent(), cna("unaffected", &[">=0 <7.24.2", "!7.24.2"])] {
             assert_eq!(advice(&device, vec![record.clone()]), Some(FixAdvice::NewestOfVendor), "{:?}: {record:?}", device.firmware);
         }
+    }
+}
+
+/// The search has an end for each answer, and a search that stops names no version.
+#[test]
+fn the_search_for_a_version_has_a_limit() {
+    // Two records with one entry each: one candidate costs 4 steps. The second candidate passes.
+    let records = [with_id("CVE-1", nvd(ROUTEROS, &["<7.17"])), with_id("CVE-2", nvd(ROUTEROS, &["<7.18"]))];
+    let (records, device) = (records.iter().collect::<Vec<_>>(), routeros("7.16"));
+    let affecting = ["CVE-1", "CVE-2"].into();
+    for (steps, want) in [(7, FixAdvice::NewestOfVendor), (8, update("7.18"))] {
+        assert_eq!(advise_within(steps, &records, &Target::new(&device), &affecting), Some(want), "{steps} steps");
     }
 }
