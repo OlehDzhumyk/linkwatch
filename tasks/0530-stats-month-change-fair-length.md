@@ -1,7 +1,7 @@
 ---
 id: 0530
 title: "Statistics: compare Month outage counts over periods of the same length"
-status: blocked
+status: done
 priority: p3
 size: s
 depends: 0522
@@ -20,7 +20,7 @@ day without a summary at the end of the last month is not shown.
 
 - Moved to 0599: The Month change compares counts over the same number of days (or per-day rates); the UI text says which.
 - Moved to 0599: A test row (1 outage per day, today = the 11th) shows no change; it fails on the code of 0522.
-- [ ] owner: A decision line for r3 f3.
+- [x] A decision line for r3 f3. Owner, 2026-12-22: keep it. On the 1st, the last day of the month before is not shown until its summary exists; `docs/LIMITS.md` says so.
 
 ## How to check
 

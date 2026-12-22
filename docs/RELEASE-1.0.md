@@ -109,7 +109,7 @@ Taken at `f1636d6` (master, 2026-12-06), from the repository root.
 |---|---|---|---|
 | D1 | The release candidate runs one real night (MLME roam and connect, `ifindex` per tick, per-link DNS files): no observer incident caused by linkwatch | live night on a real host | owner decision 2026-12-11: not a gate before the 1.0 tag; the first night of 1.0 on the lab host is D1; a defect goes into 1.0.1 |
 | D2 | A 7-day session on a Raspberry Pi stays inside `MemoryMax=256M` | perf test on a Pi | no Pi number |
-| D3 | Verdicts on labelled real nights: no network blame on a night labelled observer or Wi-Fi; a redacted real fixture is public after the owner reads it | confusion table test; 0135 | no labels, no public real fixture |
+| D3 | Verdicts on labelled real nights: no network blame on a night labelled observer or Wi-Fi | confusion table test on local sessions | no labels; owner 2026-12-22: no real fixture is made public (0135) |
 | D4 | The release candidate on a copied 5-day session (0244) gives the same verdicts as 0.13.0, or each change is explained | replay in Docker on the local copy (private, coordinator) | skipped tonight (owner) |
 | D5 | How often masking ends in "inconclusive" for one path (ARCHITECTURE §4.6); if it is the common answer, the report says what to add | count on the local real fixtures (aggregates only) | not counted |
 

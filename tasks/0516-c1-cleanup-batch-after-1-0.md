@@ -95,7 +95,7 @@ Docs
 - Moved to 0274: 0185 item 2: `docs/adr/0007-cargo-workspace-enforces-layers.md` (the W4 bullet): the sentence "`compare` takes `SessionResult` values" belongs to the W3 bullet, not to W4.
 
 Golden files
-- [ ] owner: The golden snapshots `local-k-a` and `local-k-b` are stale on master (coverage keys). Refresh them. Each entry of the diff needs an explanation and the `Golden-change` trailer. Local fixtures never reach the CI host: run `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`. Source: HANDOFF.md "refresh after rc.1". The owner may want to see the diff.
+- [ ] Owner, 2026-12-22: refresh allowed when each diff entry is in the known list. The golden snapshots `local-k-a` and `local-k-b` are stale on master (coverage keys). Refresh them. Each entry of the diff needs an explanation and the `Golden-change` trailer. Local fixtures never reach the CI host: run `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`. Source: HANDOFF.md "refresh after rc.1". The owner may want to see the diff.
 
 Process and scripts
 - Moved to 0274: 0366: the header of `scripts/verify-changed.sh` states one checkout per target volume: its cleanup removes `wt/*` folders that the worktree list of this checkout does not show (arch review 9 f5, 2026-12-07).
@@ -112,16 +112,16 @@ Process and scripts
 
 This task now holds only decisions. Each line waits for the owner. No code without a yes.
 
-- [ ] owner: D19, the reason of an unmeasured IPv4 tick: a new `Sample` field or a host alert kind (0500 r1 f3; stored format).
-- [ ] owner: `linkwatch analyze` has no `--lang` flag, so the Markdown is English only (0482, from 0428 r1 f3; new CLI flag).
-- [ ] owner: delete `CompareReport.blinds` (`crates/lw-core/src/compare.rs:194`, JSON only) (0403; output format).
+- Not selected (Owner, 2026-12-22), stays a known limit: D19, the reason of an unmeasured IPv4 tick: a new `Sample` field or a host alert kind (0500 r1 f3; stored format).
+- [ ] Owner, 2026-12-22: yes, add the flag. `linkwatch analyze` has no `--lang` flag, so the Markdown is English only (0482, from 0428 r1 f3; new CLI flag).
+- Not selected (Owner, 2026-12-22), the field stays: delete `CompareReport.blinds` (`crates/lw-core/src/compare.rs:194`, JSON only) (0403; output format).
 - [ ] owner: a clear step name at `scripts/ci.sh:175` (0403, 0312 nits; CI file).
 - [ ] owner: labelled nights and the masking count (`docs/RELEASE-1.0.md:112`, arch review A f5): the owner writes the labels.
 - [ ] owner: a lower priority for the heavy thread (`crates/lw-run/src/heavy_queue.rs:12-15`, arch review B f7): needs a dependency. Decide after the numbers of task 0601.
 - [ ] owner: the router advisor (frozen extension): it takes the largest RTT of all paths, also Wi-Fi, for bufferbloat (`crates/lw-router/src/advice.rs:277-279`, arch review C f5a); its fallback texts are English (C f6); `advice.verdict_dns.rec` says "the provider's DNS" (0488).
 - [ ] owner: the UPnP source of the public address and `f_double_nat` (0225; `lw-router` is a frozen extension).
 - [ ] owner: `scan_external` ticks per day on lab: a run that needs an owner yes. If many, an external scan is a weak suspect (0537).
-- [ ] owner: natural Ukrainian words for `троттлінг` (7 keys) and `за замовчуванням` (`locale_uk.ts:709-710`) (0538 f6).
+- [ ] Owner, 2026-12-22: yes, "обмеження частоти" and "типово". Natural Ukrainian words for `троттлінг` (7 keys) and `за замовчуванням` (`locale_uk.ts:709-710`) (0538 f6).
 
 Owner boxes also stay in tasks 0127, 0152, 0264, 0530 and 0534.
 

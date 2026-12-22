@@ -14,7 +14,7 @@ A third healthy path (for example LTE) can change `WanDown` plus `IspDown` into 
 
 ## Done when
 
-- [ ] owner: (verdict rule) The rule is decided and written in an ADR.
+- [ ] The rule is written in an ADR. Owner, 2026-12-22: the verdict stays "Mixed"; no behaviour change.
 - [ ] A test covers the case; golden diff explained if any.
 
 ## How to check

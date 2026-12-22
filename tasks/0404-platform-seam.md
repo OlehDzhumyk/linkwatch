@@ -16,6 +16,12 @@ Prerequisite found by audit 2026-12 (task 0543, blocked): cut the `lw-store` to 
 
 Design and split (2026-12-21): `docs/design/platform-seam.md`, tasks 0583-0591. No code in this task: it closes when they are done. The owner decides the three questions of section 10 of the design.
 
+## Decision
+
+Owner, 2026-12-22: a pair of files for each OS (`sys.rs`, `sys_other.rs`), selected at compile time; no new trait for the
+one-shot reads. File mode, owner, signals and `sd-notify` stay behind `cfg` in the crate that uses them
+(`docs/design/platform-seam.md` §4 and §10).
+
 ## Done when
 
 - [ ] Every Linux-only call is inside a Linux module of lw-sense or lw-check; the other crates build for macOS and Windows in CI.
