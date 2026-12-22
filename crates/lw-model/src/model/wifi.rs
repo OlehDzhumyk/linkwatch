@@ -98,10 +98,13 @@ pub struct ChannelLoad {
     pub noise_dbm: Option<i32>,
     /// Percent of time the medium was busy (any source).
     pub busy_pct: f64,
-    /// Percent of time receiving frames (all, not only ours).
-    pub rx_pct: f64,
-    /// Percent of time we transmitted.
-    pub tx_pct: f64,
+    /// Percent of time receiving frames (all, not only ours). Absent: the driver gives no such
+    /// counter, so the share is not known. Versions up to 1.1.1 stored an unknown share as 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_pct: Option<f64>,
+    /// Percent of time we transmitted. Absent: not known, as `rx_pct`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_pct: Option<f64>,
     pub interval_ms: u64,
 }
 

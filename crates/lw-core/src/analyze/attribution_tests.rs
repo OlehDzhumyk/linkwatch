@@ -694,8 +694,8 @@ fn m01_e2e_single_wifi_busy_channel_and_throttling_is_inconclusive() {
                 freq_mhz: 5180,
                 noise_dbm: None,
                 busy_pct: 80.0,
-                rx_pct: 10.0,
-                tx_pct: 1.0,
+                rx_pct: Some(10.0),
+                tx_pct: Some(1.0),
                 interval_ms: 10_000,
             };
             a.push(&env(t, Record::ChannelLoad(load)));

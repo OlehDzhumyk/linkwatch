@@ -1137,6 +1137,7 @@ export const EN = {
   "m.f_tx_failed": "{iface}: {tx} failed TX frames, {bl} beacon losses",
   "m.f_bands": "{iface}: per-band Wi-Fi comparison (availability, outages): {list}",
   "m.f_airtime": "{iface}: Wi-Fi airtime saturation (median busy {busy}%, RX {rx}%, {n} stalls on idle local link) — other wireless devices are occupying the channel",
+  "m.f_airtime_no_rx": "{iface}: Wi-Fi airtime saturation (median busy {busy}%, {n} stalls on idle local link) — other wireless devices are occupying the channel",
   "m.f_evening_rtt": "{iface}: evening internet RTT p95 spikes to {peak} ms vs {off} ms off-peak while router RTT stays low ({gw} ms) — shared-line/ISP congestion rather than a local router fault",
   "m.f_router_resets": "Router telemetry: {resets} WAN uptime reset(s), {down} non-connected WAN sample(s) (out of {n} polls).",
   "m.f_wan_tput": "Router WAN throughput (whole network): median {med} Mbit/s, p95 {p95} Mbit/s, link {cap} Mbit/s.",

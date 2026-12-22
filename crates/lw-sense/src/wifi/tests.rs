@@ -24,8 +24,8 @@ fn channel_load_deltas() {
     let l = channel_load(&survey(1000, 100, 50, 10), &survey(2000, 400, 250, 60), "wlo1").unwrap();
     assert_eq!(l.interval_ms, 1000);
     assert!((l.busy_pct - 30.0).abs() < 1e-9);
-    assert!((l.rx_pct - 20.0).abs() < 1e-9);
-    assert!((l.tx_pct - 5.0).abs() < 1e-9);
+    assert!((l.rx_pct.unwrap() - 20.0).abs() < 1e-9);
+    assert!((l.tx_pct.unwrap() - 5.0).abs() < 1e-9);
     assert_eq!(l.noise_dbm, Some(-92));
     // Counter reset.
     assert!(channel_load(&survey(1000, 100, 50, 10), &survey(500, 50, 10, 1), "w").is_none());
@@ -40,13 +40,26 @@ fn channel_load_deltas() {
     let mut nobusy = survey(2000, 0, 0, 0);
     nobusy.busy_ms = None;
     assert!(channel_load(&survey(1000, 100, 50, 10), &nobusy, "w").is_none());
-    // Missing rx/tx counters are fine (0 %).
-    let mut a = survey(1000, 100, 0, 0);
-    let mut b = survey(2000, 200, 0, 0);
-    a.rx_ms = None;
-    b.tx_ms = None;
-    let l = channel_load(&a, &b, "w").unwrap();
-    assert_eq!(l.rx_pct, 0.0);
+}
+
+/// Task 0548: a missing RX or TX counter is an unknown share, not 0 %; the busy share stays.
+#[test]
+fn a_missing_rx_or_tx_counter_is_an_unknown_share() {
+    type Counters = (Option<u64>, Option<u64>);
+    // (case, RX and TX of the first survey, of the second, RX and TX share)
+    let rows: [(&str, Counters, Counters, (Option<f64>, Option<f64>)); 5] = [
+        ("both, unchanged: a measured zero", (Some(5), Some(7)), (Some(5), Some(7)), (Some(0.0), Some(0.0))),
+        ("no RX", (None, Some(0)), (None, Some(100)), (None, Some(10.0))),
+        ("no TX", (Some(0), None), (Some(200), None), (Some(20.0), None)),
+        ("neither", (None, None), (None, None), (None, None)),
+        ("each in one survey only", (None, Some(0)), (Some(200), None), (None, None)),
+    ];
+    for (case, first, second, want) in rows {
+        let at = |t, busy, (rx_ms, tx_ms)| SurveyEntry { rx_ms, tx_ms, ..survey(t, busy, 0, 0) };
+        let l = channel_load(&at(1000, 100, first), &at(2000, 400, second), "w").unwrap();
+        assert_eq!((l.rx_pct, l.tx_pct), want, "{case}");
+        assert_eq!(l.busy_pct, 30.0, "{case}");
+    }
 }
 
 fn station_bytes() -> Vec<u8> {

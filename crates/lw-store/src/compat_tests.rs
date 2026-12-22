@@ -123,7 +123,7 @@ fn survey() -> SurveyEntry {
 }
 
 fn channel_load() -> ChannelLoad {
-    ChannelLoad { iface: text(), freq_mhz: 5180, noise_dbm: Some(-90), busy_pct: 1.0, rx_pct: 1.0, tx_pct: 1.0, interval_ms: 1 }
+    ChannelLoad { iface: text(), freq_mhz: 5180, noise_dbm: Some(-90), busy_pct: 1.0, rx_pct: Some(1.0), tx_pct: Some(1.0), interval_ms: 1 }
 }
 
 fn scan() -> ScanReport {
@@ -520,6 +520,31 @@ fn a_scan_line_without_bss_load_and_reason_reads_and_writes_back_unchanged() {
     assert!(s.bss.iter().all(|b| b.bss_load_stations.is_none() && b.bss_load_util_255.is_none()), "{s:?}");
     assert_eq!(s.reason, None);
     assert_eq!(serde_json::to_string(&env).unwrap(), old);
+}
+
+/// Task 0548: an old channel load line (both shares are numbers) and a line without a share read as
+/// they are and are written back byte for byte. `null` reads as not known.
+#[test]
+fn a_channel_load_line_keeps_a_number_and_an_absent_share() {
+    let line = |shares: &str| {
+        format!(
+            r#"{{"v":1,"run":"r","seq":9,"ts":"2026-03-01T12:00:00Z","mono_ns":3,"type":"channel_load","iface":"wlo1","freq_mhz":5180,"busy_pct":20.5,{shares}"interval_ms":10000}}"#
+        )
+    };
+    // (RX and TX in the file, read as, written back as)
+    let rows = [
+        (r#""rx_pct":10.5,"tx_pct":0.0,"#, (Some(10.5), Some(0.0)), r#""rx_pct":10.5,"tx_pct":0.0,"#),
+        (r#""rx_pct":10.5,"#, (Some(10.5), None), r#""rx_pct":10.5,"#),
+        (r#""tx_pct":1.5,"#, (None, Some(1.5)), r#""tx_pct":1.5,"#),
+        ("", (None, None), ""),
+        (r#""rx_pct":null,"tx_pct":null,"#, (None, None), ""),
+    ];
+    for (stored, want, written) in rows {
+        let env: Envelope = serde_json::from_str(&line(stored)).unwrap();
+        let Record::ChannelLoad(c) = &env.rec else { panic!("{stored}") };
+        assert_eq!((c.rx_pct, c.tx_pct, c.busy_pct), (want.0, want.1, 20.5), "{stored}");
+        assert_eq!(serde_json::to_string(&env).unwrap(), line(written));
+    }
 }
 
 /// Task 0226 (spec path-trace §5.3 rule 3): one pinned line of each new kind loads, and an older

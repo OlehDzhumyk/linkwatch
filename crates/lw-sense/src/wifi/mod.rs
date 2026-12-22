@@ -339,8 +339,9 @@ fn parse_bss(attrs_buf: &[u8]) -> Result<Option<ScanBss>> {
 }
 
 /// Utilisation between two surveys of the same frequency.
-/// `None` when the frequency differs, a counter is missing or went backwards
-/// (driver reset), or no time passed.
+/// `None` when the frequency differs, the time or busy counter is missing, a counter went
+/// backwards (driver reset), or no time passed. A missing RX or TX counter leaves only that share
+/// unknown.
 pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad> {
     if prev.freq_mhz != cur.freq_mhz {
         return None;
@@ -364,8 +365,8 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
         freq_mhz: cur.freq_mhz,
         noise_dbm: cur.noise_dbm,
         busy_pct: pct(busy),
-        rx_pct: rx.map(pct).unwrap_or(0.0),
-        tx_pct: tx.map(pct).unwrap_or(0.0),
+        rx_pct: rx.map(pct),
+        tx_pct: tx.map(pct),
         interval_ms: interval,
     })
 }

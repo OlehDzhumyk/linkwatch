@@ -90,7 +90,7 @@ impl Ingested {
             Record::ChannelLoad(c) => {
                 let a = self.ifs.entry(c.iface.clone()).or_default();
                 a.radio.busy.push((e.ts, c.busy_pct));
-                a.radio.rx_busy.push((e.ts, c.rx_pct));
+                a.radio.rx_busy.extend(c.rx_pct.map(|rx| (e.ts, rx)));
             }
             Record::Router(r) => self.router_samples.push((e.ts, r.clone())),
             Record::Lan(l) => self.lan_samples.push((e.ts, l.clone())),

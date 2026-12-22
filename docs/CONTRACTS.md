@@ -140,7 +140,7 @@ impl Nl80211 {
     pub fn start_scan(&mut self, iface: &str) -> anyhow::Result<()>;         // EPERM => Err with clear message; a running scan (EBUSY) => Err, see `scan_runs_already`
     pub fn scan_results(&mut self, iface: &str) -> anyhow::Result<Vec<ScanBss>>;
 }
-pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad>; // handles counter reset
+pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad>; // handles counter reset; no RX or TX counter => that share is None, never 0
 // freq_to_channel (2.4, 5, 6 GHz) lives in crates/lw-model; wifi imports it from there, no re-export.
 
 // crates/lw-speed/src/lib.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,

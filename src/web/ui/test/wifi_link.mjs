@@ -44,6 +44,12 @@ const CASES = [
   ["the driver gives a noise floor", OWN, null, [], { ...LOAD, noise_dbm: -92 }, [{ en: "-92 dBm", uk: "-92 dBm" }], [NO_NOISE]],
   ["no survey yet: nothing is said about noise", OWN, null, [], null, [], [NOISE, BUSY]],
   ["zero in a survey is a value", OWN, null, [], { ...LOAD, busy_pct: 0, noise_dbm: 0 }, [same("0 dBm"), same("0.0%")], [NO_NOISE]],
+  // Task 0548: a counter that the driver does not give is not a measured 0 %.
+  ["both shares are known", OWN, null, [], LOAD, [same("20.0% (rx 5.0% · tx 1.0%)")], []],
+  ["measured zero shares", OWN, null, [], { ...LOAD, rx_pct: 0, tx_pct: 0 }, [same("20.0% (rx 0.0% · tx 0.0%)")], []],
+  ["no receive share", OWN, null, [], { ...LOAD, rx_pct: undefined }, [same("20.0% (tx 1.0%)")], [same("rx ")]],
+  ["no transmit share", OWN, null, [], { ...LOAD, tx_pct: null }, [same("20.0% (rx 5.0%)")], [same("tx ")]],
+  ["no share", OWN, null, [], { ...LOAD, rx_pct: undefined, tx_pct: undefined }, [same("20.0%")], [same("rx "), same("tx "), same("20.0% (")]],
   // One run, in time order: 5 GHz, a roam to 2.4 GHz and back; one survey between has no noise.
   ["5 GHz with noise", OWN, null, [], { ...LOAD, noise_dbm: -92 }, [NOISE, same("-92 dBm"), BUSY, same("20.0%")], []],
   ["roam to 2.4 GHz, the survey is of 5 GHz", OWN, null, [], { ...LOAD, noise_dbm: -92 }, [], [NOISE, BUSY, same("-92 dBm"), same("20.0%")], 2437],
