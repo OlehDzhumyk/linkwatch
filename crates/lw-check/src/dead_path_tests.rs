@@ -80,7 +80,7 @@ async fn proof(net: &FakeNet, ifaces: &[&str]) -> Vec<Item> {
 async fn check_the_start_check_and_deep_agree_on_a_silent_gateway() {
     let h = host("deep", &["wlan9"]);
     let net = routed();
-    let mut items = FAKE_NET.scope(net.clone(), check(&h.0)).await;
+    let mut items = FAKE_NET.scope(net.clone(), check(&h.0, |_| String::new())).await;
     let before = assess(&items, &h.0);
     assert!(codes(&before).starts_with(&[("no_live_path", true)]), "{:?}", codes(&before));
     let at_start = FAKE_NET.scope(net.clone(), check_at_start(&h.0)).await;
@@ -97,7 +97,7 @@ async fn check_the_start_check_and_deep_agree_on_a_silent_gateway() {
 #[tokio::test]
 async fn no_icmp_permission_adds_no_second_blocker() {
     let h = host("denied", &["wlan9"]);
-    let items = FAKE_NET.scope(routed().denied(), check(&h.0)).await;
+    let items = FAKE_NET.scope(routed().denied(), check(&h.0, |_| String::new())).await;
     let got = codes(&assess(&items, &h.0));
     let blockers: Vec<&str> = got.iter().filter(|c| c.1).map(|c| c.0).collect();
     assert_eq!(blockers, ["icmp_permission"], "{got:?}");
@@ -147,7 +147,7 @@ async fn a_dead_default_route_gateway_shows_beside_the_configured_one() {
 #[tokio::test]
 async fn a_host_with_no_interface_is_no_go() {
     let h = host("no-ifaces", &[]);
-    let items = FAKE_NET.scope(FakeNet::default(), check(&h.0)).await;
+    let items = FAKE_NET.scope(FakeNet::default(), check(&h.0, |_| String::new())).await;
     let ready = assess(&items, &h.0);
     // The host of the test can add caveats (for example its clock), but no second blocker.
     let blockers: Vec<_> = codes(&ready).into_iter().filter(|c| c.1).collect();
@@ -160,7 +160,7 @@ async fn a_host_with_no_interface_still_gets_the_host_lines() {
     let mut h = host("no-ifaces-lines", &[]);
     h.0.web.enabled = true;
     h.0.web.listen = Some("127.0.0.1:0".parse().expect("an address"));
-    let items = FAKE_NET.scope(FakeNet::default().denied(), check(&h.0)).await;
+    let items = FAKE_NET.scope(FakeNet::default().denied(), check(&h.0, |_| String::new())).await;
     let line = |name: &str| items.iter().position(|i| i.name == name).unwrap_or_else(|| panic!("no line {name}: {items:?}"));
     let at = ["interfaces", "icmp permission", "data dir", "clock", "web port"].map(line);
     assert!(at.is_sorted() && at[0] == 0, "{at:?}");

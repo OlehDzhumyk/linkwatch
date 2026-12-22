@@ -35,7 +35,8 @@ impl Socket {
     }
 }
 
-fn bound(timeout: Duration) -> Result<netlink_sys::Socket> {
+/// A `NETLINK_ROUTE` socket without a group. Each send and receive waits at most `timeout`.
+pub(crate) fn bound(timeout: Duration) -> Result<netlink_sys::Socket> {
     let mut sock = netlink_sys::Socket::new(netlink_sys::protocols::NETLINK_ROUTE).context("cannot open rtnetlink socket")?;
     sock.bind_auto().context("cannot bind rtnetlink socket")?;
     let tv = nix::sys::time::TimeVal::new(timeout.as_secs().try_into().unwrap_or(i32::MAX.into()), timeout.subsec_micros().into());

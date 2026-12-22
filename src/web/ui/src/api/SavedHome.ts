@@ -4,4 +4,8 @@ export type SavedHome = { router_mac: string | null, ssids: Array<string>,
 /**
  * The day of the confirmation.
  */
-confirmed: string | null, };
+confirmed: string | null, 
+/**
+ * `POST {"everyone": true, "seen": ...}` sends it back.
+ */
+seen: string, };

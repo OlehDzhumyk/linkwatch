@@ -3,4 +3,4 @@
 /**
  * How this browser or command got in.
  */
-export type HomeVia = "host" | "full" | "view";
+export type HomeVia = "host" | "full" | "view" | "everyone";

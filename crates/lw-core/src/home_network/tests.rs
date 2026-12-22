@@ -1,12 +1,12 @@
 //! The rows H1-H8 and the four request rules of docs/design/home-mode.md §6. `everyone` has the rows
-//! E1-E5 and D1-D15. Documentation values only: 192.0.2.0/24 is the home, 198.51.100.0/24 another
+//! E1-E7 and D1-D15. Documentation values only: 192.0.2.0/24 is the home, 198.51.100.0/24 another
 //! network, TestNet the home SSID.
 
 mod everyone;
 mod setup;
 
 use super::*;
-use crate::model::{OwnAddr, ScanBss};
+use crate::model::{OwnAddr, ScanBss, WifiPassword};
 
 const ROUTER: &str = "00:00:5e:00:53:01";
 const OTHER_ROUTER: &str = "00:00:5e:00:53:02";

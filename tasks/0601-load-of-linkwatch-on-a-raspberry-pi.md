@@ -40,6 +40,7 @@ The bounded RTT lists (f7) are task 0238. A lower thread priority needs a depend
 - [ ] On a real host with a running service: `mark` prints the recorded mark; `web token` lists the address of a real bridge (`br0` or `br-lan`) and no Docker network (from 0523, tested only with fakes).
 - [ ] On a real host: `sudo -u linkwatch linkwatch evidence <key>`, `evidence <session>` and `analyze nope` in a home folder of mode 0700 give the result or the true reason (from 0604 and 0606, tested only with fakes). The changed code also compiles for macOS and Windows (from 0606).
 - [ ] On one desktop (a person): the app menu entry **linkwatch** of the installed package opens the UI in the browser (from 0597, tasks 0526 and 0574; a container has no desktop).
+- [ ] On a real host with "full access for everyone" on (from 0576; its "Verify first" has only the source of the kernel): right after a join, and with `scan_s = 0`, a phone gets in without a sign-in within about 5 s, so the scan cache has the joined access point with its security. As the service user, `RTM_GETROUTE` gives the interface of the answer, also with a VPN that uses policy routes: with a VPN route to the phone, it gets the sign-in page. If not, do not weaken E3 or E5 of `docs/design/home-mode.md`.
 
 ## How to check
 

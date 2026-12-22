@@ -1585,6 +1585,7 @@ Rejected
 Rejected.blocked
 Rejected.rejected
 Revoked
+Revoked.everyone_stays
 Revoked.revoked
 WaitingDevice
 WaitingDevice.age_s
@@ -1594,6 +1595,7 @@ WaitingDevice.label
 WaitingDevice.path
 HomeResponse
 HomeResponse.details
+HomeResponse.everyone
 HomeResponse.state
 HomeResponse.via
 HomeDetails
@@ -1604,6 +1606,7 @@ HomeDetails.saved
 SavedHome
 SavedHome.confirmed
 SavedHome.router_mac
+SavedHome.seen
 SavedHome.ssids
 HomeNetwork
 HomeNetwork.blocker
@@ -1628,6 +1631,7 @@ HomeState = "off"
 HomeState = "router_changed"
 HomeState = "unknown"
 HomeVia
+HomeVia = "everyone"
 HomeVia = "full"
 HomeVia = "host"
 HomeVia = "view"

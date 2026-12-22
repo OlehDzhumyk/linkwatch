@@ -182,7 +182,7 @@ fn read_home(path: &Path) -> HomeRead {
 pub(super) fn home_store(dir: &Path) -> HomeStore {
     let path = lw_config::home::path(dir);
     let (read, write) = (read_home as fn(&Path) -> HomeRead, lw_config::home::write);
-    HomeStore { path, recheck: Duration::ZERO, read, write, boot_ns: || BOOT_NS.get(), scan_s: 1800 }
+    HomeStore { path, recheck: Duration::ZERO, read, write, boot_ns: || BOOT_NS.get(), scan_s: 1800, route: None }
 }
 
 // ---------- requests from any address, without a socket ----------
@@ -245,7 +245,7 @@ pub(super) async fn ask_at(st: &AppState, at: Place<'_>, line: (&str, &str), hea
     }
     let r = r
         .extension(axum::extract::ConnectInfo(SocketAddr::new(at.peer.parse().unwrap(), 40000)))
-        .extension(LocalAddr(at.local.parse().unwrap()))
+        .extension(LocalAddr(SocketAddr::new(at.local.parse().unwrap(), 8080)))
         .body(axum::body::Body::from(body.to_string()))
         .unwrap();
     let answer = router(st.clone()).call(r).await.unwrap();

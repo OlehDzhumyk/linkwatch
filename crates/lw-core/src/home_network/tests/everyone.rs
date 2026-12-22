@@ -1,71 +1,112 @@
-//! "Full access for everyone": each of E1-E5 false alone, and the state table D1-D15 of §6 with one
+//! "Full access for everyone": each of E1-E7 false alone, and the state table D1-D15 of §6 with one
 //! row for each local address.
 
 use super::*;
+use Refusal::{ChoiceOff, NotDirect, NotFromHome, OtherInterface, OtherOrigin, Router, WifiPassword as Password};
+
+/// A good request from `peer` to `local`.
+fn ask(peer: &str, local: &str) -> EveryoneAsk<'static> {
+    let request = HomeRequest { host: false, peer: peer.parse().unwrap(), local: local.parse().ok() };
+    EveryoneAsk { request, owner: Some(OWNER), direct: true, same_origin: true }
+}
 
 /// Asks for a request from `peer` to `local`; the route back leaves by `route` without a gateway.
-fn everyone(h: &Host, peer: &str, local: &str, route: &str) -> bool {
-    let req = HomeRequest { host: false, peer: peer.parse().unwrap(), local: local.parse().ok() };
-    h.view().everyone(&req, Some(OWNER), Some(RouteBack { iface: route, via_gateway: false }))
+fn everyone(h: &Host, peer: &str, local: &str, route: &str) -> Result<(), Refusal> {
+    h.view().everyone(&ask(peer, local), Some(RouteBack { iface: route, via_gateway: false }))
 }
 
 /// One fact is wrong in each row, all others are the ones of D1. The request goes to the cable address.
+/// Without a route the answer is the same: the kernel is asked only when nothing else is wrong.
 #[test]
 fn each_condition_alone_says_no() {
-    assert!(everyone(&d1(), DEVICE, CABLE, "eth0"), "nothing is wrong");
+    assert_eq!(everyone(&d1(), DEVICE, CABLE, "eth0"), Ok(()), "nothing is wrong");
     type Change = fn(&mut Host);
-    let rows: &[(&str, Change)] = &[
-        ("E1 the choice is off", |h| h.record.as_mut().unwrap().everyone_for = None),
-        ("E1 the choice of another owner token", |h| h.record.as_mut().unwrap().everyone_for = Some("fedcba9876543210".into())),
-        ("E1 home mode is off", |h| h.record.as_mut().unwrap().enabled = false),
-        ("E1 no record", |h| h.record = None),
-        ("E2 the path is away", |h| h.path("eth0").gateway_mac = Some(OTHER_ROUTER.into())),
-        ("E2 own addresses not known", |h| h.facts.own_addrs = None),
-        ("E3 Wi-Fi in the subnet: password not known", |h| h.path("wlo1").password = WifiPassword::NotKnown),
-        ("E3 Wi-Fi in the subnet: no password", |h| h.path("wlo1").password = WifiPassword::No),
-        ("E4 router of the cable not known", |h| h.path("eth0").gateway_ip = None),
-        ("E4 router of the Wi-Fi in the subnet not known", |h| h.path("wlo1").gateway_ip = None),
-        ("E4 router of the route not known", |h| h.path("eth0").route_gateway_ip = None),
-        ("E4 the peer is the router of the Wi-Fi in the subnet", |h| h.path("wlo1").gateway_ip = Some(ip4(DEVICE))),
-        ("E4 the peer is the router of the route, another one is configured", |h| h.path("eth0").route_gateway_ip = Some(ip4(DEVICE))),
-        ("E5 Wi-Fi in the subnet: SSID not known", |h| h.path("wlo1").ssid = None),
-        ("E5 a path that is not home, its address is not in the own-address list", |h| {
+    let rows: &[(&str, Refusal, Change)] = &[
+        ("E1 the choice is off", ChoiceOff, |h| h.record.as_mut().unwrap().everyone_for = None),
+        ("E1 the choice of another owner token", ChoiceOff, |h| h.record.as_mut().unwrap().everyone_for = Some("fedcba9876543210".into())),
+        ("E1 home mode is off", ChoiceOff, |h| h.record.as_mut().unwrap().enabled = false),
+        ("E1 no record", ChoiceOff, |h| h.record = None),
+        ("E2 the path is away", NotFromHome, |h| h.path("eth0").gateway_mac = Some(OTHER_ROUTER.into())),
+        ("E2 own addresses not known", NotFromHome, |h| h.facts.own_addrs = None),
+        ("E3 Wi-Fi in the subnet: password not known", Password, |h| h.path("wlo1").password = WifiPassword::NotKnown),
+        ("E3 Wi-Fi in the subnet: no password", Password, |h| h.path("wlo1").password = WifiPassword::No),
+        ("E4 router of the cable not known", Router, |h| h.path("eth0").gateway_ip = None),
+        ("E4 router of the Wi-Fi in the subnet not known", Router, |h| h.path("wlo1").gateway_ip = None),
+        ("E4 router of the route not known", Router, |h| h.path("eth0").route_gateway_ip = None),
+        ("E4 the peer is the router of the Wi-Fi in the subnet", Router, |h| h.path("wlo1").gateway_ip = Some(ip4(DEVICE))),
+        ("E4 the peer is the router of the route, another one is configured", Router, |h| {
+            h.path("eth0").route_gateway_ip = Some(ip4(DEVICE))
+        }),
+        ("E5 Wi-Fi in the subnet: SSID not known", OtherInterface, |h| h.path("wlo1").ssid = None),
+        ("E5 a path that is not home, its address is not in the own-address list", OtherInterface, |h| {
             h.own().retain(|a| a.iface != "wlo1");
             h.path("wlo1").ssid = Some("OtherNet".into());
         }),
-        ("E5 an interface that is not measured", |h| h.add_addr("usb0", "192.0.2.77", 24)),
-        ("E5 a VPN address inside the subnet", |h| h.add_addr("wg0", "192.0.2.200", 32)),
-        ("E5 an interface with a larger subnet around it", |h| h.add_addr("br0", "192.0.2.77", 16)),
-        ("E5 an interface with a prefix that is not known", |h| {
+        ("E5 an interface that is not measured", OtherInterface, |h| h.add_addr("usb0", "192.0.2.77", 24)),
+        ("E5 a VPN address inside the subnet", OtherInterface, |h| h.add_addr("wg0", "192.0.2.200", 32)),
+        ("E5 an interface with a larger subnet around it", OtherInterface, |h| h.add_addr("br0", "192.0.2.77", 16)),
+        ("E5 an interface with a prefix that is not known", OtherInterface, |h| {
             h.own().push(OwnAddr { iface: "ppp0".into(), ip: ip4("203.0.113.9"), prefix: None });
         }),
-        ("E5 the second address of a path that is not home", |h| {
+        ("E5 the second address of a path that is not home", OtherInterface, |h| {
             h.move_to("wlo1", "198.51.100.11", "198.51.100.1");
             h.path("wlo1").ssid = Some("OtherNet".into());
             h.add_addr("wlo1", "192.0.2.12", 24);
         }),
     ];
-    for (case, change) in rows {
-        assert!(!everyone(&changed(change), DEVICE, CABLE, "eth0"), "{case}");
+    for (case, refusal, change) in rows {
+        let h = changed(change);
+        assert_eq!(everyone(&h, DEVICE, CABLE, "eth0"), Err(*refusal), "{case}");
+        assert_eq!(h.view().everyone(&ask(DEVICE, CABLE), None), Err(*refusal), "{case}, before the route is asked");
     }
 }
 
-/// E1 without a token of the service, and the answers of the kernel for E5.
+/// What the web layer gives: E1 without a token, a host request, E6, E7, and the answers of the kernel
+/// for E5.
 #[test]
-fn no_owner_token_and_no_good_route_say_no() {
+fn a_wrong_request_and_a_wrong_route_say_no() {
     let h = d1();
-    let req = HomeRequest { host: false, peer: DEVICE.parse().unwrap(), local: CABLE.parse().ok() };
+    let good = || ask(DEVICE, CABLE);
+    let host = HomeRequest { host: true, ..good().request };
     let route = |iface, via_gateway| Some(RouteBack { iface, via_gateway });
+    let eth0 = route("eth0", false);
     let rows = [
-        ("the interface of the request", Some(OWNER), route("eth0", false), true),
-        ("the other home path of the subnet", Some(OWNER), route("wlo1", false), true),
-        ("E1 the service has no token", None, route("eth0", false), false),
-        ("E5 another interface", Some(OWNER), route("wg0", false), false),
-        ("E5 through a gateway", Some(OWNER), route("eth0", true), false),
-        ("E5 no answer", Some(OWNER), None, false),
+        ("the interface of the request", good(), eth0, Ok(())),
+        ("the other home path of the subnet", good(), route("wlo1", false), Ok(())),
+        ("E1 the service has no token", EveryoneAsk { owner: None, ..good() }, eth0, Err(ChoiceOff)),
+        ("E2 a host request has its own way in", EveryoneAsk { request: host, ..good() }, eth0, Err(NotFromHome)),
+        ("E6 a wrong Host or a proxy", EveryoneAsk { direct: false, ..good() }, eth0, Err(NotDirect)),
+        ("E7 a change from another page", EveryoneAsk { same_origin: false, ..good() }, eth0, Err(OtherOrigin)),
+        ("E5 another interface", good(), route("wg0", false), Err(Refusal::Route)),
+        ("E5 through a gateway", good(), route("eth0", true), Err(Refusal::Route)),
+        ("E5 no answer", good(), None, Err(Refusal::Route)),
     ];
-    for (case, owner, route, want) in rows {
-        assert_eq!(h.view().everyone(&req, owner, route), want, "{case}");
+    for (case, ask, route, want) in rows {
+        assert_eq!(h.view().everyone(&ask, route), want, "{case}");
+    }
+}
+
+/// The path of a request of the home network: its gateway is the only target of a probe without a key.
+#[test]
+fn the_home_path_is_the_one_of_the_request() {
+    let of = |h: &Host, host: bool, peer: &str, local: &str| {
+        h.view().home_path(&HomeRequest { host, ..ask(peer, local).request }).map(|p| (p.iface.clone(), p.gateway_ip))
+    };
+    let router = Some(ip4("192.0.2.1"));
+    let old = changed(|h| h.now += 15_100_000_000);
+    let no_gateway = changed(|h| h.path("eth0").gateway_ip = None);
+    let rows = [
+        ("the cable", d1(), false, DEVICE, CABLE, Some(("eth0", router))),
+        ("the Wi-Fi", d1(), false, DEVICE, WIFI, Some(("wlo1", router))),
+        ("the gateway is not known", no_gateway, false, DEVICE, CABLE, Some(("eth0", None))),
+        ("the cable, the Wi-Fi is elsewhere", d8(), false, DEVICE, CABLE, Some(("eth0", router))),
+        ("a Wi-Fi that is not home", d8(), false, "198.51.100.50", "198.51.100.11", None),
+        ("an own address", d1(), false, WIFI, CABLE, None),
+        ("old facts", old, false, DEVICE, CABLE, None),
+        ("a host request", d1(), true, DEVICE, CABLE, None),
+    ];
+    for (case, h, host, peer, local, want) in rows {
+        assert_eq!(of(&h, host, peer, local), want.map(|(iface, gateway)| (iface.to_string(), gateway)), "{case}");
     }
 }
 
@@ -126,14 +167,14 @@ fn d_rows_give_one_answer_for_each_local_address() {
     for (case, mut h, peer, to_c, to_w) in rows {
         for (iface, want) in [("eth0", to_c), ("wlo1", to_w)] {
             let local = h.path(iface).ip.map(|ip| ip.to_string());
-            let got = local.map(|l| everyone(&h, peer, &l, iface));
+            let got = local.map(|l| everyone(&h, peer, &l, iface).is_ok());
             assert_eq!(got, want, "{case}: to {iface}");
         }
     }
     // D15: the route to the peer leaves by a VPN with a more specific route.
     for (case, h, locals) in [("D1", d1(), &[CABLE, WIFI][..]), ("D8", d8(), &[CABLE]), ("D10", wifi_down, &[CABLE])] {
         for local in locals {
-            assert!(!everyone(&h, DEVICE, local, "wg0"), "D15 as {case}: to {local}");
+            assert_eq!(everyone(&h, DEVICE, local, "wg0"), Err(Refusal::Route), "D15 as {case}: to {local}");
         }
     }
 }

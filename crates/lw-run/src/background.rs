@@ -50,7 +50,7 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
     let has_wifi = ifaces.iter().any(|(_, r)| *r == IfaceRole::Wifi);
     // Opened at each read: a failed open gives no SSID (Unknown), and the next read tries again.
     let mut nl = if has_wifi { wifi::Nl80211::open().ok() } else { None };
-    let mut home = HomePass::start();
+    let mut home = HomePass::start(&ctx.live);
     for (name, role) in ifaces.iter() {
         let l = link::read_with(name, false);
         #[cfg(test)]
@@ -64,7 +64,7 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
         let station = station_of(name, *role, nl.as_mut());
         #[cfg(test)]
         let station = fs_b11_security_loop::station_of(name, station);
-        home.add(name, *role, &l, &read, station.as_ref());
+        home.add((name, *role), &l, &read, station.as_ref(), nl.as_mut());
         let on_lan = ctx.observe_target(read.target(name, *role, station.and_then(|s| s.ssid)));
         if !(l.carrier && l.ipv4.is_some()) {
             continue;

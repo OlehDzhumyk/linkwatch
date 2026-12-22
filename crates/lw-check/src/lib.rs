@@ -33,6 +33,7 @@ pub use deep::deep;
 pub use line::Line;
 pub use start::{check_at_start, path_may_come_up};
 pub use text::Lang;
+pub use web_home::Fingerprint;
 
 pub(crate) use line::item;
 use lw_config::Config;
@@ -70,12 +71,12 @@ fn read_trim(p: &str) -> Option<String> {
 }
 
 /// The items of `check` in English, for the start check and the web.
-pub async fn check(cfg: &Config) -> Vec<Item> {
-    line::items(check_lines(cfg).await)
+pub async fn check(cfg: &Config, fingerprint: Fingerprint) -> Vec<Item> {
+    line::items(check_lines(cfg, fingerprint).await)
 }
 
 /// The lines of `check`, which print in each language.
-pub async fn check_lines(cfg: &Config) -> Vec<Line> {
+pub async fn check_lines(cfg: &Config, fingerprint: Fingerprint) -> Vec<Line> {
     let mut out = Vec::new();
     let ifaces = net::ifaces(cfg);
     if ifaces.is_empty() {
@@ -83,7 +84,7 @@ pub async fn check_lines(cfg: &Config) -> Vec<Line> {
         out.push(line.code("no_live_path"));
         // All problems of the host at once: the person must not find the next one at each run.
         preflight_net::icmp_permission(&mut out);
-        host_lines(cfg, &ifaces, host::Ctx::default(), &mut out);
+        host_lines(cfg, &ifaces, host::Ctx::default(), fingerprint, &mut out);
         return out;
     }
     preflight_net::icmp_permission(&mut out);
@@ -93,7 +94,7 @@ pub async fn check_lines(cfg: &Config) -> Vec<Line> {
     // After the interface pings, so that the ARP table has the gateway MACs.
     preflight_target::checks(cfg, &ifaces, &mut out);
 
-    host_lines(cfg, &ifaces, host::Ctx { wifi_on_24ghz, shared_subnet: same, ..Default::default() }, &mut out);
+    host_lines(cfg, &ifaces, host::Ctx { wifi_on_24ghz, shared_subnet: same, ..Default::default() }, fingerprint, &mut out);
     if let Some(gw) = scan.first_gw {
         preflight_router::router_checks(cfg, gw, &mut out).await;
     }
@@ -102,7 +103,7 @@ pub async fn check_lines(cfg: &Config) -> Vec<Line> {
 
 /// The lines of the host itself: they need no path. Without an interface, the "wired path" line
 /// would repeat the "interfaces" line, so it stays out.
-fn host_lines(cfg: &Config, ifaces: &[(String, lw_model::IfaceRole)], ctx: host::Ctx, out: &mut Vec<Line>) {
+fn host_lines(cfg: &Config, ifaces: &[(String, lw_model::IfaceRole)], ctx: host::Ctx, fingerprint: Fingerprint, out: &mut Vec<Line>) {
     // Host settings and background programs that can imitate network faults.
     let ctx = host::Ctx { dns_servers_configured: !cfg.targets.dns_servers.is_empty(), ..ctx };
     out.extend(host::checks(std::path::Path::new("/"), ifaces, &ctx));
@@ -118,7 +119,8 @@ fn host_lines(cfg: &Config, ifaces: &[(String, lw_model::IfaceRole)], ctx: host:
     out.extend(web_token::token_file(cfg, &file, path));
     let guests = lw_config::guests::read(&lw_config::guests::path(&cfg.data_dir));
     out.extend(web_guests::guests_file(cfg, &guests));
-    out.extend(web_home::home_file(cfg, &file, &lw_config::home::read(&lw_config::home::path(&cfg.data_dir))));
+    let home = lw_config::home::read(&lw_config::home::path(&cfg.data_dir));
+    out.extend(web_home::home_file(cfg, &file, &home, fingerprint));
     out.extend(preflight_local::web_port(cfg, cfg.web.resolve(&file).listen));
     out.push(evidence_level::item_now(cfg)); // task 0431
     out.extend(readiness::escalate::line_now(cfg)); // task 0432: after incidents

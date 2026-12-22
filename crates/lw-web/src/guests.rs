@@ -180,8 +180,9 @@ impl GuestError {
     }
 }
 
-/// The first 16 hex characters of the SHA-256 of the owner token (the `owner` of the file).
-pub(crate) fn owner_fingerprint(owner: &str) -> String {
+/// The first 16 hex characters of the SHA-256 of the owner token (the `owner` of the file). The binary gives
+/// it to `linkwatch check` too.
+pub fn owner_fingerprint(owner: &str) -> String {
     let mut h = hash_hex(owner);
     h.truncate(16);
     h

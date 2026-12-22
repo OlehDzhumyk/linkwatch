@@ -150,6 +150,7 @@ fn home_store(data_dir: &Path, scan_s: u64) -> web::HomeStore {
         write: write_home,
         boot_ns: lw_run::boot_ns,
         scan_s,
+        route: Some(lw_run::peer_route),
     }
 }
 

@@ -63,7 +63,7 @@ use sessions::{compare_sessions, session_events, session_summary, sessions, supp
 use site::{plan, site};
 use std::path::PathBuf;
 
-pub(crate) use auth::same_origin;
+pub(crate) use auth::{is_json, same_origin};
 pub(crate) use index::SessionIndex;
 pub(crate) use live_history::HistoryCache;
 pub(crate) use pair::pairing_off;

@@ -422,7 +422,7 @@ async fn a_missing_interface_has_the_same_level_in_check_and_at_start() {
         assert!(named && blocks("icmp_permission") != blocks("no_live_path"), "{:?}", got.items);
         got.level
     };
-    assert_eq!(at(check::check(&cfg).await), CheckLevel::NoGo);
+    assert_eq!(at(check::check(&cfg, web::owner_fingerprint).await), CheckLevel::NoGo);
     assert_eq!(at(check::check_at_start(&cfg).await), CheckLevel::NoGo);
 }
 

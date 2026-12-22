@@ -4,7 +4,7 @@
 //! never hold the owner token or a wait secret. Only [`Caller::host_command`] gets a code in an
 //! answer: a script in a signed-in page does not get the codes, a person must read one from the new browser.
 
-use super::auth::{ControlOff, require_post_auth};
+use super::auth::{ControlOff, require_key, require_post_auth};
 use super::{ApiError, ApiResult, json_body};
 use crate::caller::{By, Caller};
 use crate::guests::KeyKind;
@@ -107,6 +107,7 @@ pub(super) async fn pair_list(
     if !role.owner() {
         return Err(ApiError(StatusCode::UNAUTHORIZED, "sign in as the owner to see waiting browsers".into()));
     }
+    require_key(&caller)?;
     let mut p = lock(&st);
     let now = p.now();
     let entries = p.waiting(now);
@@ -118,10 +119,11 @@ pub(super) async fn pair_list(
     Ok(json_body(&entries.into_iter().map(with_code).collect::<Vec<_>>()))
 }
 
-/// The body of a POST after its checks: same origin and JSON, as every POST. The guard let only
-/// an owner through.
-fn request<T: DeserializeOwned>(st: &AppState, headers: &HeaderMap, body: &[u8]) -> Result<T, ApiError> {
+/// The body of a POST after its checks: same origin and JSON, as every POST, and a caller with a sign-in of
+/// its own. The guard let only an owner through.
+fn request<T: DeserializeOwned>(st: &AppState, caller: &Caller, headers: &HeaderMap, body: &[u8]) -> Result<T, ApiError> {
     require_post_auth(st, headers, pairing_off(st).unwrap_or(""))?;
+    require_key(caller)?;
     serde_json::from_slice(body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))
 }
 
@@ -140,8 +142,13 @@ struct MatchRequest {
 
 /// `POST /api/pair/match` `{"code": "..."}`: the one browser that waits with this code (4 or 8
 /// characters), so that a person sees it before "Let in". It changes nothing.
-pub(super) async fn pair_match(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
-    let req: MatchRequest = request(&st, &headers, &body)?;
+pub(super) async fn pair_match(
+    State(st): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult {
+    let req: MatchRequest = request(&st, &caller, &headers, &body)?;
     let code = typed(&req.code)?;
     let mut p = lock(&st);
     let now = p.now();
@@ -166,8 +173,13 @@ pub(crate) struct Rejected {
 
 /// `POST /api/pair/reject` `{"id": "..."}`: ends a waiting browser, or an approval that it has not
 /// claimed yet. Its address gets no new code for [`PAIR_BLOCK_S`](crate::limits::PAIR_BLOCK_S).
-pub(super) async fn pair_reject(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
-    let req: RejectRequest = request(&st, &headers, &body)?;
+pub(super) async fn pair_reject(
+    State(st): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult {
+    let req: RejectRequest = request(&st, &caller, &headers, &body)?;
     let mut p = lock(&st);
     let now = p.now();
     let Some(blocked) = p.reject(now, &req.id) else {
@@ -236,7 +248,7 @@ pub(super) async fn pair_approve(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> ApiResult {
-    let req: ApproveRequest = request(&st, &headers, &body)?;
+    let req: ApproveRequest = request(&st, &caller, &headers, &body)?;
     let code = typed(&req.code)?;
     let (key_kind, kind) = match req.kind.as_str() {
         "full" => (KeyKind::Full, "full"),
@@ -254,6 +266,7 @@ pub(super) async fn pair_approve(
             let why = "only the measuring computer gives full access: sudo linkwatch web approve <code>";
             Err(ApiError(StatusCode::FORBIDDEN, why.into()))
         }
+        Err(Refused::NoKey) => Err(ApiError(StatusCode::FORBIDDEN, crate::everyone::NO_KEY.into())),
         Err(Refused::NotHome) => {
             let why = "linkwatch does not see this device in your home network now, so only the measuring computer lets a device in: \
                        sudo linkwatch web approve <code> --view. If this browser is on that computer, open linkwatch with: \

@@ -1,5 +1,6 @@
-//! `linkwatch web home`, `web home on` and `web home off` (task 0571, docs/design/home-mode.md §8.3):
-//! show the home network, set it, or turn home mode off. The same way as `web approve`: HTTP to the
+//! `linkwatch web home`, `web home on`, `web home off` (task 0571, docs/design/home-mode.md §8.3) and
+//! `web home everyone on|off` (task 0576): show the home network, set it, turn home mode off, or give full
+//! access to everyone on the home network. The same way as `web approve`: HTTP to the
 //! service's own listener with the owner token, which is never printed. The rules and the reasons are of
 //! the service; the command words the state.
 
@@ -21,6 +22,11 @@ pub(crate) enum Action {
         yes: bool,
     },
     Off,
+    /// `yes`: do not ask.
+    EveryoneOn {
+        yes: bool,
+    },
+    EveryoneOff,
 }
 
 /// The command with the real token file and the standard streams; `Ok(false)` is exit code 1.
@@ -55,18 +61,54 @@ pub(crate) fn run(web: &Web, action: &Action, host: &Host, io: &mut Io) -> bool 
         Action::On { yes } => {
             let Some(v) = ask(None, io) else { return false };
             let Some(seen) = question(&v, io) else { return false };
-            if !*yes && !typed_yes(io) {
-                say(io.err, "nothing changed");
+            if !agreed(*yes, io) {
                 return false;
             }
             let body = serde_json::json!({ "on": true, "seen": seen }).to_string();
             ask(Some(&body), io).is_some_and(|_| {
                 say(io.out, "Home mode is on. At home linkwatch does not ask again for devices that you already let in.");
+                if everyone(&v) {
+                    say(io.out, "Full access for everyone is off now. Turn it on again: sudo linkwatch web home everyone on");
+                }
                 say(io.out, "A new device still asks once. Turn it off: sudo linkwatch web home off");
                 true
             })
         }
+        Action::EveryoneOff => ask(Some(r#"{"everyone":false}"#), io).is_some_and(|_| {
+            say(io.out, "Full access for everyone is off. A device without its own sign-in gets the sign-in page at its next request.");
+            true
+        }),
+        Action::EveryoneOn { yes } => {
+            let Some(v) = ask(None, io) else { return false };
+            let Some(seen) = question_everyone(&v, io) else { return false };
+            if !agreed(*yes, io) {
+                return false;
+            }
+            let body = serde_json::json!({ "everyone": true, "seen": seen }).to_string();
+            ask(Some(&body), io).is_some_and(|v| {
+                say(io.out, "Full access for everyone on your home network is on. It starts in some seconds.");
+                if field(&v, "state") != "home" {
+                    say(io.out, "This computer is not at home now, so no device gets in without a sign-in until it is.");
+                }
+                say(io.out, "Turn it off: sudo linkwatch web home everyone off");
+                true
+            })
+        }
     }
+}
+
+/// The person agrees: `--yes`, or a typed `yes`.
+fn agreed(yes: bool, io: &mut Io) -> bool {
+    let agreed = yes || typed_yes(io);
+    if !agreed {
+        say(io.err, "nothing changed");
+    }
+    agreed
+}
+
+/// Full access for everyone is on.
+fn everyone(v: &Value) -> bool {
+    v["everyone"] == true
 }
 
 /// The state in an answer of the service; the answer itself when it has none.
@@ -116,6 +158,13 @@ fn network(v: &Value) -> String {
     names(v).map_or_else(|| format!("{router}, cable only"), |n| format!("{router}, {n}"))
 }
 
+/// The line of the saved home network.
+fn saved(d: &Value) -> String {
+    let day = value(&d["saved"], "confirmed");
+    let day = if day.is_empty() { day } else { format!(" (confirmed {day})") };
+    format!("Home network: {}{day}", network(&d["saved"]))
+}
+
 /// `web home`: the state, the saved network, and each network of now with the reason of the service.
 fn show(v: &Value, io: &mut Io) {
     let d = &v["details"];
@@ -131,10 +180,12 @@ fn show(v: &Value, io: &mut Io) {
             _ => "Home mode is on, but linkwatch does not know now if this computer is at home.",
         },
     );
+    if everyone(v) {
+        say(io.out, "Full access for everyone is ON: each device on the home network has full access without a sign-in.");
+        say(io.out, "  Turn it off: sudo linkwatch web home everyone off");
+    }
     if d["saved"].is_object() {
-        let day = value(&d["saved"], "confirmed");
-        let day = if day.is_empty() { day } else { format!(" (confirmed {day})") };
-        say(io.out, &format!("Home network: {}{day}", network(&d["saved"])));
+        say(io.out, &saved(d));
     }
     now(d, io, false);
     let command = "sudo linkwatch web home on";
@@ -206,8 +257,31 @@ fn question(v: &Value, io: &mut Io) -> Option<String> {
         }
     }
     say(io.out, &format!("  Network now: {}", network(offer)));
+    if everyone(v) {
+        say(io.out, "Full access for everyone is on now. This turns it off, also for the same network.");
+    }
     say(io.out, "Make this network your home? New devices still ask once.");
     Some(seen.to_string())
+}
+
+/// Shows what `web home everyone on` opens, and to whom; gives the `seen` of the saved home. None: home mode
+/// is off, or the service does not know this choice.
+fn question_everyone(v: &Value, io: &mut Io) -> Option<String> {
+    let d = &v["details"];
+    if v["everyone"].is_null() {
+        say(io.err, OLDER_SERVICE);
+        return None;
+    }
+    if !d["saved"].is_object() {
+        say(io.err, "error: this needs home mode: turn it on first: sudo linkwatch web home on");
+        return None;
+    }
+    say(io.out, &saved(d));
+    say(io.out, "Every device on this network gets full access without a sign-in: it reads everything and controls the measurement.");
+    say(io.out, "That is also a guest, a TV or a camera, and a device that you revoked.");
+    say(io.out, "A proxy or a VPN box on this network can give the same access to its users outside.");
+    say(io.out, "Give full access to everyone on this network?");
+    Some(field(&d["saved"], "seen").to_string())
 }
 
 // Another OS has no socket tables: there the command always refuses (`lw_check::service_socket`).

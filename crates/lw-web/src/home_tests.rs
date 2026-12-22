@@ -92,6 +92,12 @@ async fn command(st: &AppState, method: &str, body: &str) -> Got {
     ask_at(st, at, (method, "/api/home"), &[AUTH, NO_ORIGIN], body).await
 }
 
+/// The body of "everyone on" for the saved home.
+async fn everyone_body(st: &AppState) -> String {
+    let v = json(&command(st, "GET", "").await.body);
+    format!(r#"{{"everyone":true,"seen":"{}"}}"#, v["details"]["saved"]["seen"].as_str().unwrap_or("none"))
+}
+
 /// The body of "on" for the offer of now.
 async fn on_body(st: &AppState) -> String {
     let v = json(&command(st, "GET", "").await.body);
@@ -214,14 +220,16 @@ async fn who_reads_the_state_of_home_mode() {
     }
 }
 
-/// State table 5 of `caller`, "on, a new router, decline" and "off". A refused request changes no file, and
-/// nothing turns "everyone" on.
+/// State table 5 of `caller`: "on, a new router, decline", "off", and "everyone" on and off. A refused
+/// request changes no file, and only "everyone on" turns the choice on.
 #[tokio::test]
 async fn who_changes_home_mode() {
     const DECLINE: &str = r#"{"decline":true}"#;
+    const EVERYONE_OFF: &str = r#"{"everyone":false}"#;
     for a in askers() {
         let (case, state) = (&a.case, a.state);
         let on = on_body(&a.server().1).await;
+        let everyone_on = everyone_body(&a.server().1).await;
         let refused = if a.who == Who::Nobody { 401 } else { 403 };
         let of_host = |nothing_to_do: bool| match (a.host(), nothing_to_do) {
             (false, _) => refused,
@@ -232,9 +240,14 @@ async fn who_changes_home_mode() {
             (on.as_str(), of_host(state == "unknown")),
             (DECLINE, of_host(matches!(state, "home" | "unknown"))),
             (r#"{"on":false}"#, if a.owner() { 200 } else { refused }),
+            (EVERYONE_OFF, if a.owner() { 200 } else { refused }),
+            (everyone_on.as_str(), of_host(state == "off")),
         ];
         for (body, want) in rows {
             let (dir, st) = a.server();
+            if body == everyone_on && state != "off" {
+                write_record(dir.path(), &record().without_everyone());
+            }
             let before = in_file(dir.path());
             let got = a.ask(&st, "POST", "/api/home", body).await;
             assert_eq!(got.code, want, "{case}: {body}: {}", got.body);
@@ -244,10 +257,13 @@ async fn who_changes_home_mode() {
                 continue;
             }
             let everyone = after.as_ref().and_then(|r| r.everyone_for.clone());
-            let kept = before.and_then(|r| r.everyone_for).filter(|_| body == DECLINE);
-            assert_eq!(everyone, kept, "{case}: {body}: everyone");
+            let want = match body {
+                DECLINE => before.and_then(|r| r.everyone_for),
+                _ => (body == everyone_on).then(|| owner_fingerprint(TOK)),
+            };
+            assert_eq!(everyone, want, "{case}: {body}: everyone");
             let enabled = after.is_some_and(|r| r.enabled);
-            assert_eq!(enabled, if body == DECLINE { state != "off" } else { body == on }, "{case}: {body}");
+            assert_eq!(enabled, if body.contains("\"on\"") { body == on } else { state != "off" }, "{case}: {body}");
         }
     }
 }
@@ -429,7 +445,7 @@ async fn a_declined_network_is_marked_and_another_one_is_not() {
     }
 }
 
-/// A body that is not one of the three forms changes nothing. `everyone` is task 0576.
+/// A body that is not one of the five forms changes nothing.
 #[tokio::test]
 async fn a_body_of_another_form_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -441,8 +457,11 @@ async fn a_body_of_another_form_is_refused() {
         r#"{"on":false,"seen":"x"}"#,
         r#"{"on":false,"decline":true}"#,
         r#"{"decline":false}"#,
-        r#"{"everyone":true,"seen":"x"}"#,
+        r#"{"everyone":true}"#,
+        r#"{"everyone":false,"seen":"x"}"#,
+        r#"{"everyone":false,"decline":true}"#,
         r#"{"on":false,"everyone":true}"#,
+        r#"{"on":true,"seen":"x","everyone":true}"#,
     ];
     for body in bodies {
         let got = command(&st, "POST", body).await;

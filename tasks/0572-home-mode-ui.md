@@ -22,8 +22,18 @@ The mockup is approved. The choice "everyone" is not in the mockup (owner 2026-1
 - [ ] While it is on, the badge of every page says "Home · open to all", the card has "Turn off" for each full-access browser, also without a key, and the access page has the text on revoked devices.
 - [ ] When access without a key stops, an open page tries again for 30 s before it shows the sign-in page: a short Wi-Fi fault on the host also stops it.
 - [ ] A browser without a key sees no list of keys or waiting devices.
+- [ ] While "everyone" is on, the page says before and after "Yes" that "home mode on" for the same or a new router turns it off (from 0576; the command says it already).
 - [ ] The owner looks at the choice and the badge before the merge.
 - [ ] Texts in EN and UK. `dist` is committed.
+
+## Facts from 0576
+
+- `GET /api/home`: `everyone` (true: the choice is on, at each state), `via` (`everyone`: this browser has no key), `details.saved.seen`.
+- "Turn on": `POST /api/home` `{"everyone": true, "seen": <details.saved.seen>}`, host only; 409 when the saved home changed or home mode is off.
+  "Turn off": `{"everyone": false}`. Access starts with the next 5 s pass.
+- A browser with `via = everyone` gets 403 from `/pair`, `/api/pair*` and `/api/credentials*`: do not ask for them.
+- The record has no day of the choice. "Since when" (§6) needs a new field in `web-home.toml`, or the text goes without it: ask the owner.
+- `POST /api/credentials/revoke` answers `everyone_stays`; the access page shows its text already (`access_keys.ts`).
 
 ## How to check
 

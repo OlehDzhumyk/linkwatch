@@ -37,6 +37,8 @@ mod tests;
 mod tracker;
 
 pub use socket::Socket;
+#[cfg(target_os = "linux")]
+pub(crate) use socket::bound;
 
 /// What one receive gave.
 #[derive(Debug, Clone, PartialEq, Eq)]

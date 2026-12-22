@@ -5,6 +5,8 @@ use super::*;
 use crate::cli::web_approve::test_util::{TOKEN, answer, good, host, serve, service, service_for, web};
 use serde_json::json;
 
+const EACH: [Action; 5] = [Action::Show, Action::On { yes: true }, Action::Off, Action::EveryoneOn { yes: true }, Action::EveryoneOff];
+
 fn go(web: &Web, action: &Action, typed: &str) -> (bool, String, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut input = typed.as_bytes();
@@ -17,7 +19,7 @@ fn go(web: &Web, action: &Action, typed: &str) -> (bool, String, String) {
 /// One Wi-Fi path in `state`; with `reason` it gives no offer.
 fn body(state: &str, change: &str, ssid: &str, reason: Option<&str>) -> String {
     let mac = "00:00:5e:00:53:02";
-    let saved = json!({ "router_mac": "00:00:5e:00:53:01", "ssids": ["TestNet", "TestNet-5"], "confirmed": "2026-12-01" });
+    let saved = json!({ "router_mac": "00:00:5e:00:53:01", "ssids": ["TestNet", "TestNet-5"], "confirmed": "2026-12-01", "seen": "5a7ed" });
     let path = json!({ "iface": "wlo1", "role": "wifi", "ssid": ssid, "router_ip": "192.0.2.1", "router_mac": mac, "state": state, "reason": reason });
     let offer = json!({ "change": change, "router_mac": mac, "ssids": [ssid], "seen": "5ee9", "declined": false });
     let details = json!({
@@ -26,7 +28,12 @@ fn body(state: &str, change: &str, ssid: &str, reason: Option<&str>) -> String {
         "networks": [path],
         "offer": if reason.is_some() { Value::Null } else { offer },
     });
-    json!({ "state": state, "via": "host", "details": details }).to_string()
+    json!({ "state": state, "via": "host", "everyone": false, "details": details }).to_string()
+}
+
+/// [`body`] while full access for everyone is on.
+fn body_everyone(state: &str, change: &str) -> String {
+    body(state, change, "TestNet", None).replace(r#""everyone":false"#, r#""everyone":true"#)
 }
 
 fn ok(body: &str) -> String {
@@ -105,6 +112,77 @@ fn on_asks_and_confirms_the_shown_network() {
     }
 }
 
+/// `web home on` ends full access for everyone, also for the same network: said before the question and after
+/// the "yes", and only when it was on. `web home` says when it is on.
+#[test]
+fn full_access_for_everyone_is_named_where_it_is_or_ends() {
+    const BEFORE: &str = "This turns it off, also for the same network.";
+    const AFTER: &str = "Full access for everyone is off now. Turn it on again: sudo linkwatch web home everyone on";
+    const SHOWN: &str = "Full access for everyone is ON";
+    for change in ["same", "new_router"] {
+        for (on, state) in [(true, body_everyone("home", change)), (false, body("home", change, "TestNet", None))] {
+            let (addr, _req) = service(ok(&state));
+            let (_, out, _) = go(&web(addr), &Action::Show, "");
+            assert_eq!((out.contains(SHOWN), out.contains("web home everyone off")), (on, on), "{change}: {out}");
+            for (typed, done) in [("yes\n", true), ("no\n", false)] {
+                let mut replies = vec![ok(&state)];
+                replies.extend(done.then(|| ok(&body("home", "same", "TestNet", None))));
+                let (addr, _reqs) = service_for(replies);
+                let (_, out, _) = go(&web(addr), &Action::On { yes: false }, typed);
+                assert_eq!((out.contains(BEFORE), out.contains(AFTER)), (on, on && done), "{change}, {typed:?}: {out}");
+                let question = out.find("Make this network your home?").unwrap();
+                assert!(out.find(BEFORE).is_none_or(|n| n < question), "{change}: said after the question: {out}");
+            }
+        }
+    }
+}
+
+/// `web home everyone on` names who gets in, asks, and sends back the saved home that it showed. Only `yes`
+/// or `--yes` sends it. Away it says that nobody gets in yet.
+#[test]
+fn everyone_on_asks_and_confirms_the_saved_home() {
+    for (state, yes, typed, sent) in [
+        ("home", false, "yes\n", true),
+        ("home", false, "y\n", false),
+        ("home", false, "", false),
+        ("home", true, "", true),
+        ("away", true, "", true),
+    ] {
+        let case = format!("{state}, --yes {yes}, typed {typed:?}");
+        let mut replies = vec![ok(&body(state, "same", "TestNet", None))];
+        replies.extend(sent.then(|| ok(&body_everyone(state, "same"))));
+        let (addr, reqs) = service_for(replies);
+        let (done, out, err) = go(&web(addr), &Action::EveryoneOn { yes }, typed);
+        assert_eq!((done, err.as_str()), (sent, if sent { "" } else { "nothing changed\n" }), "{case}: {out}");
+        for text in [
+            "router 00:00:5e:00:53:01, Wi-Fi \"TestNet\" or \"TestNet-5\"",
+            "a guest, a TV or a camera",
+            "that you revoked",
+            "A proxy or a VPN box",
+        ] {
+            assert!(out.contains(text), "{case}: no \"{text}\": {out}");
+        }
+        assert_eq!((out.contains("Type yes"), out.contains("on your home network is on.")), (!yes, sent), "{case}: {out}");
+        assert_eq!(out.contains("not at home now"), state == "away", "{case}: {out}");
+        let reqs = reqs.join().unwrap();
+        let Some(post) = reqs.get(1) else { continue };
+        let sent: Value = serde_json::from_str(post.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(sent, json!({ "everyone": true, "seen": "5a7ed" }), "{case}");
+    }
+}
+
+/// Without home mode, or with a service that does not know the choice, nothing is sent: `--yes` too.
+#[test]
+fn everyone_on_needs_home_mode_and_a_new_service() {
+    let old = body("home", "same", "TestNet", None).replace(r#""everyone":false,"#, "");
+    for (reply, want) in [(body("off", "first", "TestNet", None), "sudo linkwatch web home on"), (old, "sudo systemctl restart linkwatch")]
+    {
+        let (addr, _req) = service(ok(&reply));
+        let (done, out, err) = go(&web(addr), &Action::EveryoneOn { yes: true }, "");
+        assert!(!done && out.is_empty() && err.contains(want), "{out} {err}");
+    }
+}
+
 /// Without an offer the command says why and asks nothing.
 #[test]
 fn on_without_a_possible_network_gives_the_reason() {
@@ -116,11 +194,16 @@ fn on_without_a_possible_network_gives_the_reason() {
 
 #[test]
 fn off_asks_nothing() {
-    let (addr, req) = service(ok(&body("off", "first", "TestNet", None)));
-    let (done, out, err) = go(&web(addr), &Action::Off, "");
-    assert!(done && err.is_empty() && out.starts_with("Home mode is off."), "{out} {err}");
-    let req = req.join().unwrap();
-    assert!(req.starts_with("POST /api/home ") && req.ends_with(r#"{"on":false}"#), "{req}");
+    for (action, said, sent) in [
+        (Action::Off, "Home mode is off.", r#"{"on":false}"#),
+        (Action::EveryoneOff, "Full access for everyone is off.", r#"{"everyone":false}"#),
+    ] {
+        let (addr, req) = service(ok(&body("off", "first", "TestNet", None)));
+        let (done, out, err) = go(&web(addr), &action, "");
+        assert!(done && err.is_empty() && out.starts_with(said), "{out} {err}");
+        let req = req.join().unwrap();
+        assert!(req.starts_with("POST /api/home ") && req.ends_with(sent), "{req}");
+    }
 }
 
 /// Every other answer: exit code 1 and what to do. A long reason is whole.
@@ -142,7 +225,7 @@ fn an_error_of_the_service_is_shown_whole() {
         ("200 OK", r#"{"state":"home","via":"view"}"#.into(), "Another program answers"),
     ];
     for (status, body, want) in rows {
-        for action in [Action::Show, Action::On { yes: true }, Action::Off] {
+        for action in EACH {
             let (addr, _req) = service(answer(status, &body));
             let (done, out, err) = go(&web(addr), &action, "");
             assert!(!done && out.is_empty() && err.contains(want), "{status} {body}: {out} {err}");
@@ -162,7 +245,7 @@ fn a_wifi_name_reaches_the_terminal_as_text_only() {
 /// question without the token and nothing more.
 #[test]
 fn another_program_on_the_port_gets_no_token() {
-    for action in [Action::Show, Action::On { yes: true }, Action::Off] {
+    for action in EACH {
         let (addr, h) = serve(vec!["HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".into()]);
         let (done, out, err) = go(&web(addr), &action, "");
         assert!(!done && out.is_empty() && err.contains("port busy"), "{err}");

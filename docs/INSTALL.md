@@ -417,7 +417,8 @@ Home mode is off until you turn it on. It tells linkwatch which network is your 
   moves the end of its access to 90 days from then.
 - **Not at home**, the end date stays, and a phone cannot let another device in. Only the measuring computer can.
 
-Home mode lets nobody in. A new device still asks once, also at home.
+Home mode alone lets nobody in. A new device still asks once, also at home. A separate choice changes this: see
+[Full access for everyone at home](#full-access-for-everyone-at-home).
 
 1. On the measuring computer, run `sudo linkwatch web home`. It shows the networks of now and if this computer is at home.
 2. Run `sudo linkwatch web home on`. It shows the router and the Wi-Fi name. Type `yes` if this is your home.
@@ -440,6 +441,34 @@ Your home is one router (its MAC address) and at most 4 of its Wi-Fi names. A ca
 
 The record is `web-home.toml` in the data directory (mode 0600). No log line and no support pack has the network name or the MAC
 address. What home mode cannot see: [LIMITS](LIMITS.md).
+
+#### Full access for everyone at home
+
+This choice is off until you turn it on. With it, **each device on your home network has full access without a sign-in**: it
+reads all data and controls the measurement. Use it only when you trust each device there.
+
+1. Turn home mode on (above).
+2. Run `sudo linkwatch web home everyone on`. It shows the home network and who gets in. Type `yes`.
+   For a script: `sudo linkwatch web home everyone on --yes`. It starts in some seconds.
+3. To turn it off, run `sudo linkwatch web home everyone off`. It does not ask.
+
+`sudo linkwatch web home` and `linkwatch check` say when it is on.
+
+- **"Each device" is also** a guest, a TV, a camera, and **a device that you revoked**. To keep one out, turn the choice off, or
+  change the Wi-Fi password.
+- **A proxy or a VPN box on another device of your network** can give the same access to its users outside: linkwatch sees only the address
+  of the box.
+- A device without a sign-in cannot see, approve or revoke devices. It gets no key, so nothing stays when the choice ends.
+- **A browser with an old sign-in** (from before each browser had its own key) cannot manage devices while the choice is on: sign in with the token again.
+- A device without a sign-in can probe only the router of your home network, no other address.
+- **Not at home**, and through the router, a VPN, a container or IPv6, a device needs a sign-in as before. On the measuring computer
+  too: use `sudo linkwatch web open`.
+- **These end the choice**, and it does not come back alone: `web home everyone off`, `web home off`, `web home on` (a new router, and
+  also the same network), `web revoke --all`, `web token --new`.
+- **A device still gets the sign-in page:** run `sudo linkwatch web home`: the state must be "at home". Each network interface of the
+  measuring computer in the same address range must be a measured path at home. When the Wi-Fi is in this range, linkwatch must know that it
+  has a password, also for a device that uses the cable address. A `Host` name must be an address, a name without a dot, or a name that ends with `.local`,
+  `.lan`, `.home.arpa` or `.internal`.
 
 ### Security on a shared host
 

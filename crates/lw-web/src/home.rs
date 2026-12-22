@@ -10,6 +10,7 @@
 //!
 //! `home_state` has the state of a request; the rights are state table 5 in [`caller`](crate::caller).
 
+use crate::everyone::RouteReader;
 use crate::model::HomeRecord;
 use crate::token::{Stamp, stamp};
 use std::path::{Path, PathBuf};
@@ -37,6 +38,8 @@ pub struct HomeStore {
     pub boot_ns: fn() -> u64,
     /// `[intervals] scan_s`: the longest time between two Wi-Fi scans. 0: no scan.
     pub scan_s: u64,
+    /// The route back to a peer (rule E5); it runs on a blocking thread. None: no access without a key.
+    pub route: Option<RouteReader>,
 }
 
 /// What the holder has from the file.
@@ -141,6 +144,13 @@ impl Home {
                 Held::Good(r) => r.everyone_for.is_some().then(|| r.without_everyone()),
                 Held::Bad => Some(HomeRecord::default()),
             })
+        })
+    }
+
+    /// Ends the choice "everyone" of each owner token but `owner` (its fingerprint; None: no token now).
+    pub(crate) fn end_everyone_of_others(&self, owner: Option<&str>) -> Result<(), HomeError> {
+        self.change(|_, held| {
+            Ok(held.record().filter(|r| r.everyone_for.is_some() && !r.everyone_on(owner)).map(HomeRecord::without_everyone))
         })
     }
 }

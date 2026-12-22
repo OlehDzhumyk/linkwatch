@@ -85,6 +85,8 @@ texts! {
 
     HOME_NAME: "home mode" => "домашній режим";
     HOME_ON: "on" => "увімкнено";
+    HOME_EVERYONE: "on, and every device on the home network has full access without a sign-in; turn that off: sudo linkwatch web home everyone off"
+        => "увімкнено, і кожен пристрій у домашній мережі має повний доступ без входу; вимкнути це: sudo linkwatch web home everyone off";
     HOME_NO_TOKEN: "set up, but home mode needs a web token: a running service keeps its last good token, and after its next start home mode is off"
         => "налаштовано, але домашньому режиму потрібен веб-токен: запущена служба тримає останній справний токен, а після наступного запуску домашній режим не діятиме";
     HOME_NO_TOKEN_FIX: "make a token: sudo linkwatch web token --new" => "створіть токен: sudo linkwatch web token --new";

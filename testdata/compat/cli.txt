@@ -147,6 +147,13 @@ mark --ago default=0
 mark --note
 mark --note args=1
 web home
+web home everyone
+web home everyone off
+web home everyone off --yes
+web home everyone off --yes args=0
+web home everyone on
+web home everyone on --yes
+web home everyone on --yes args=0
 web home off
 web home off --yes
 web home off --yes args=0

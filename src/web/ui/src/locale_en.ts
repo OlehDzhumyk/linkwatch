@@ -1447,6 +1447,7 @@ export const EN = {
   "acc.all_q": "Revoke the access of all devices?",
   "acc.all_text": "Every device but this computer must sign in again. You cannot undo this.",
   "acc.revoked_all": "Every device but this computer must sign in again. Devices that lost their access: {n}.",
+  "acc.revoked_all_everyone_stays": "Every device but this computer must sign in again. Devices that lost their access: {n}. But full access for everyone on the home network is still on, because its record was not saved: each device there still gets in. Turn it off on this computer: sudo linkwatch web home everyone off",
   "acc.end_old": "End old sign-ins",
   "acc.old_hint": "A browser that signed in before the update gets an access of its own when it opens linkwatch, for 90 days after the update. A copy of such an old sign-in can do the same until then. If you think that somebody knows the token, run on this computer: sudo linkwatch web token --new",
   "acc.old_ended": "The old sign-ins do not work any more.",

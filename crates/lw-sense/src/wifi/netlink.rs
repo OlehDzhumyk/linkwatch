@@ -149,20 +149,26 @@ pub fn error_code(payload: &[u8]) -> Result<i32> {
     Ok(i32::from_ne_bytes([b[0], b[1], b[2], b[3]]))
 }
 
-/// Builds one generic-netlink request.
+/// Builds one netlink request.
 pub struct MsgBuilder {
     buf: Vec<u8>,
 }
 
 impl MsgBuilder {
+    /// A generic-netlink request.
     pub fn new(family: u16, flags: u16, seq: u32, cmd: u8, version: u8) -> Self {
+        Self::with_header(family, flags, seq, &[cmd, version, 0, 0])
+    }
+
+    /// A request of type `ty`. `header`: what stands before the attributes, a multiple of 4 bytes.
+    pub fn with_header(ty: u16, flags: u16, seq: u32, header: &[u8]) -> Self {
         let mut buf = Vec::with_capacity(64);
         buf.extend_from_slice(&0u32.to_ne_bytes()); // length, set in finish()
-        buf.extend_from_slice(&family.to_ne_bytes());
+        buf.extend_from_slice(&ty.to_ne_bytes());
         buf.extend_from_slice(&flags.to_ne_bytes());
         buf.extend_from_slice(&seq.to_ne_bytes());
         buf.extend_from_slice(&0u32.to_ne_bytes()); // port id: kernel fills in
-        buf.extend_from_slice(&[cmd, version, 0, 0]);
+        buf.extend_from_slice(header);
         Self { buf }
     }
 

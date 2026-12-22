@@ -12,6 +12,10 @@ export type HomeResponse = {
  */
 state: HomeState, via: HomeVia, 
 /**
+ * Full access for everyone on the home network is on (task 0576).
+ */
+everyone: boolean, 
+/**
  * Absent for a view-only device.
  */
 details?: HomeDetails, };

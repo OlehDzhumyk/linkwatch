@@ -100,7 +100,7 @@ Fast concurrent TCP connect check (650 ms timeout per port) on RFC1918/loopback 
 
 ### Security Boundaries
 - `validate_local_host()` accepts **only** RFC1918 private, loopback, or link-local IPv4 addresses (rejecting public IPs like `8.8.8.8` with HTTP 400 to prevent SSRF).
-- Active `POST /api/router/probe` requires `[web] token` configured + authenticated request + same-origin check + `application/json` + 5 s rate limit (`429 Too Many Requests` with `Retry-After`).
+- Active `POST /api/router/probe` requires `[web] token` configured + authenticated request + same-origin check + `application/json` + 5 s rate limit (`429 Too Many Requests` with `Retry-After`). A device without a sign-in ("Full access for everyone") can probe only the router of the home network; another host is a `403`.
 
 ---
 
@@ -191,13 +191,15 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 | Let in | view only or full access | view only |
 | Revoke | each other device, "Revoke all", "End old sign-ins" | view-only devices and itself |
 
-**Home mode** (`sudo linkwatch web home`, off by default): your home is one router MAC and at most 4 Wi-Fi names of it. It gives no access without a sign-in.
+**Home mode** (`sudo linkwatch web home`, off by default): your home is one router MAC and at most 4 Wi-Fi names of it. Alone it gives no access without a sign-in.
 
 | Home mode | A sign-in that you use | Let in a device for viewing from a phone |
 |---|---|---|
 | off | ends 90 days after it was made | yes |
 | at home | ends 90 days after the last day of use | yes |
 | not home, another router, not known | the end stays | no, only on the measuring computer |
+
+**Full access for everyone** (`sudo linkwatch web home everyone on`, off by default): each device on the home network has full access without a sign-in. It has no right over devices and sign-ins, and gets no key. It can probe only the router of the home network (`POST /api/router/probe`). Each fact that is not known means "no access": the router, the password of the Wi-Fi, the interfaces in the same address range, the route back to the device.
 
 ### HTTP & SSE API Summary
 
@@ -226,8 +228,8 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 | `GET` | `/api/router/audit` | Token (if set) / Host | Cached or passive UPnP/SNMP/HTTP audit + gateway ports |
 | `POST` | `/api/router/probe` | Token required + SameOrigin + JSON + 5 s limit | Active adapter probe `{adapter?, host?, username?, password?, community?}` |
 | `POST` | `/api/router/cve` | Token required + SameOrigin + JSON + 5 s limit | Manual CVE/KEV lookup `{vendor?, model, firmware?}` |
-| `GET` | `/api/home` | Sign-in required, also with `view = "open"` | State of home mode for this request (`off`, `home`, `router_changed`, `away`, `unknown`); with full access also the saved home, the networks of now with the reason why one cannot be a home, and the offer to save |
-| `POST` | `/api/home` | Token required + SameOrigin + JSON | `{"on": true, "seen": "<hash of the offer>"}` and `{"decline": true}` only on the measuring computer; `{"on": false}` with full access; 409 when the network changed |
+| `GET` | `/api/home` | Sign-in required, also with `view = "open"` | State of home mode for this request (`off`, `home`, `router_changed`, `away`, `unknown`) and `everyone` (true: each device on the home network has full access); with full access also the saved home, the networks of now with the reason why one cannot be a home, and the offer to save |
+| `POST` | `/api/home` | Token required + SameOrigin + JSON | Only on the measuring computer: `{"on": true, "seen": "<hash of the offer>"}`, `{"everyone": true, "seen": "<hash of the saved home>"}` and `{"decline": true}`; `{"on": false}` and `{"everyone": false}` with full access; 409 when the network changed |
 | `GET` | `/api/advice` | Token (if set) / Host | Evaluated config & security recommendations |
 
 ---
@@ -240,7 +242,7 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 - **Optional `ntfy` Alerts (`[alerts]`):** Non-blocking pure-Rust HTTP/HTTPS POST notifications (plain text, no JSON webhook) on sustained outage verdicts (`>= min_outage_s`), recovery back to `all_ok`, and security detector events (`security_events = true`), bounded by per-key cooldown (`cooldown_s`). A push never shows a MAC address or a non-public IPv4 address (they read `<mac>` and `<private address>`); the full text stays in the event record and the web UI.
 - **Optional digest (`[alerts] digest = "weekly"|"monthly"`, default `off`):** one short ntfy push per period with the numbers of the Statistics view (Monday 08:00 local time for the 7 days before; the 1st for the month before). It needs `enabled = true` and a `webhook_url`. It never shows the note of a mark.
 - `linkwatch mark [--note TEXT] [--ago SECONDS]` — mark "bad now" (the CLI form of the web button); runs as root or user `linkwatch`; the running service accepts it within 5 s.
-- `linkwatch web home [on|off] [--yes]` — show the home network and if this computer is at home; make the network of now the home (or confirm a new router); turn home mode off. Needs sudo and the running service.
+- `linkwatch web home [on|off|everyone on|everyone off] [--yes]` — show the home network and if this computer is at home; make the network of now the home (or confirm a new router); turn home mode off; give each device on the home network full access without a sign-in, or stop it. Needs sudo and the running service.
 - `linkwatch config` — print effective configuration as TOML. The web token, the alert token and URL and the NVD key show as `"<hidden>"`; `--show-secrets` prints them.
 - `linkwatch calibrate [--seconds 60]` — idle baseline of every path, written to `<data_dir>/calibration.json`. Informational: `analyze` and `compare` do not read it yet.
 - `linkwatch sessions` — list recorded session directories with timestamps, point IDs, and completion state.
