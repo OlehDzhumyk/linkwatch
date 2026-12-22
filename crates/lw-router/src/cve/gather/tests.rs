@@ -26,9 +26,9 @@ async fn host_checked_at(at: DateTime<Utc>) -> TempDir {
     dir
 }
 
-/// A bundle of a fetch at `at` with `count` records.
-async fn add_bundle(dir: &TempDir, at: DateTime<Utc>, count: u32) {
-    let set = fetch_only(&healthy(records(0..count)), &ProductId::Routeros, None, at).await.data;
+/// A bundle of a fetch at `at` with the records of these numbers.
+async fn add_bundle(dir: &TempDir, at: DateTime<Utc>, ids: std::ops::Range<u32>) {
+    let set = fetch_only(&healthy(records(ids)), &ProductId::Routeros, None, at).await.data;
     std::fs::create_dir_all(dir.path().join("cve")).unwrap();
     write_bundle(&file(dir, BUNDLE_FILE), &set).unwrap();
 }
@@ -111,7 +111,7 @@ async fn without_an_answer_and_without_a_file_there_is_no_data() {
 async fn an_offline_host_uses_a_bundle_with_its_date() {
     for (days, green) in [(5, true), (45, false), (-1, false)] {
         let dir = tempfile::tempdir().unwrap();
-        add_bundle(&dir, now() - TimeDelta::days(days), 2).await;
+        add_bundle(&dir, now() - TimeDelta::days(days), 0..2).await;
         for got in [check(&dir, &offline()).await, offline_records(dir.path(), &ProductId::Routeros, now()).await] {
             let as_of = (days >= 0).then(|| now() - TimeDelta::days(days));
             let want = if green { (GREEN, vec![]) } else { (CveVerdict::CannotTell, vec![Cause::DataOld]) };
@@ -124,10 +124,11 @@ async fn an_offline_host_uses_a_bundle_with_its_date() {
 
 #[tokio::test(start_paused = true)]
 async fn the_newest_of_the_saved_records_and_the_bundle_is_used() {
-    // (age of the saved records, age of the bundle, records in use); the bundle has 2, the saved set has 3.
-    for (saved, bundle, want) in [(48, 72, 3), (72, 48, 2), (48, -48, 3), (-48, 48, 2), (1080, -48, 3), (-48, 1080, 2)] {
+    // (age of the saved records, age of the bundle, records in use). The saved set has 3, the bundle
+    // has 2, and 1 of them is in both. With a file of the future no file is the newest: all 4 count.
+    for (saved, bundle, want) in [(48, 72, 3), (72, 48, 2), (48, -48, 4), (-48, 48, 4), (1080, -48, 4), (-48, 1080, 4)] {
         let dir = host_checked_at(hours_ago(saved)).await;
-        add_bundle(&dir, hours_ago(bundle), 2).await;
+        add_bundle(&dir, hours_ago(bundle), 2..4).await;
         // The CISA list has its own test.
         std::fs::remove_file(file(&dir, KEV_FILE)).unwrap();
         let got = offline_records(dir.path(), &ProductId::Routeros, now()).await;
@@ -145,16 +146,86 @@ async fn the_newest_of_the_saved_records_and_the_bundle_is_used() {
 #[tokio::test(start_paused = true)]
 async fn a_file_of_the_future_makes_a_request() {
     let dir = host_checked_at(hours_ago(1)).await;
-    add_bundle(&dir, hours_ago(-1000), 2).await;
+    add_bundle(&dir, hours_ago(-1000), 0..2).await;
     let net = healthy(records(0..4));
     let got = check(&dir, &net).await;
-    assert_eq!((net.sent().len(), got.data.records.len(), verdict(&got.data)), (2, 4, (GREEN, vec![])));
-    // Without an answer the age stays unknown, and a found CVE stays found.
-    let affected = healthy(vec![record("CVE-2026-1000", "7.21")]);
+    assert_eq!((net.sent().len(), got.data.records.len(), verdict(&got.data)), (3, 4, (GREEN, vec![])));
+    // Without an answer the age stays unknown, and a CVE that the bundle does not have stays found.
+    let affected = healthy(vec![record("CVE-2026-1009", "7.21")]);
     gather(&affected, dir.path(), &ProductId::Routeros, None, now() + TimeDelta::hours(30)).await;
     let later = gather(&offline(), dir.path(), &ProductId::Routeros, None, now() + TimeDelta::hours(31)).await;
     assert!(later.requested);
     assert_eq!(verdict(&later.data), (CveVerdict::UpdateSoon, vec![Cause::DataOld]));
+}
+
+/// The host went to an earlier day. No local file is the newest then, so a CVE of each file counts.
+#[tokio::test(start_paused = true)]
+async fn with_a_wrong_clock_no_file_hides_a_cve_of_the_other_one() {
+    let (yes, no) = (|| record("CVE-2026-1000", "7.21"), || record("CVE-2026-1000", "7.12"));
+    let other = || record("CVE-2026-1001", "7.12");
+    let attacked = || {
+        let mut record = yes();
+        record["cisaExploitAdd"] = "2026-04-01".into();
+        record
+    };
+    let (act_now, soon, cannot_tell) = (CveVerdict::ActNow, CveVerdict::UpdateSoon, CveVerdict::CannotTell);
+    // The records of the older file and of the late file, the file whose CISA list has the CVE, and the result.
+    let cases = [
+        ("only the late file has it", vec![other()], vec![yes(), other()], "", soon),
+        ("only the older file has it", vec![yes()], vec![other()], "", soon),
+        ("the late file says not affected", vec![yes()], vec![no()], "", cannot_tell),
+        ("the late file says affected", vec![no()], vec![yes()], "", soon),
+        ("the CISA list of the late file", vec![other()], vec![yes()], "late", act_now),
+        ("the CISA list of the older file", vec![yes()], vec![other()], "older", act_now),
+        ("the CISA list of the older file, a CVE of both", vec![yes()], vec![yes()], "older", act_now),
+        ("the CISA date in the older record", vec![attacked()], vec![yes()], "", act_now),
+    ];
+    for (name, older, late, listed, want) in cases {
+        for late_is_the_bundle in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::create_dir(dir.path().join("cve")).unwrap();
+            let store = Store::new(dir.path());
+            for (file_name, records, age) in [("older", &older, 1), ("late", &late, -48)] {
+                let list = if listed == file_name { feed(&["CVE-2026-1000"]) } else { feed(&["CVE-2020-0001"]) };
+                let total = u32::try_from(records.len()).unwrap();
+                let net = Fake::new(|url: &str| ok(if kind(url) == "R3" { list.clone() } else { page(total, records) }));
+                let set = fetch_only(&net, &ProductId::Routeros, None, hours_ago(age)).await.data;
+                if late_is_the_bundle == (file_name == "late") {
+                    write_bundle(&file(&dir, BUNDLE_FILE), &set).unwrap();
+                } else {
+                    store.save_records(&set).unwrap();
+                }
+            }
+            // A list of the same wrong day must not replace what the two files say.
+            store.save_kev(&KevList { as_of: hours_ago(1), entries: BTreeMap::new() }).unwrap();
+            let before = [RECORDS_FILE, BUNDLE_FILE].map(|name| std::fs::read(file(&dir, name)).unwrap());
+            for got in [check(&dir, &offline()).await, offline_records(dir.path(), &ProductId::Routeros, now()).await] {
+                assert_eq!(verdict(&got.data), (want, vec![Cause::DataOld]), "{name}, the bundle is late: {late_is_the_bundle}");
+            }
+            let after = [RECORDS_FILE, BUNDLE_FILE].map(|name| std::fs::read(file(&dir, name)).unwrap());
+            assert!(before == after, "{name}: the union is not saved");
+        }
+    }
+}
+
+/// The late file came from a fetch without the CISA list. The list of the other file, or the list of
+/// this host, still says which CVE is used in attacks.
+#[tokio::test(start_paused = true)]
+async fn with_a_wrong_clock_a_missing_cisa_list_comes_from_the_other_file() {
+    let affected = || ok(page(1, &[record("CVE-2026-1000", "7.21")]));
+    let without_list = Fake::new(move |url: &str| if kind(url) == "R3" { Reply::Fail("connection refused") } else { affected() });
+    let with_list = Fake::new(move |url: &str| if kind(url) == "R3" { ok(feed(&["CVE-2026-1000"])) } else { affected() });
+    for in_the_saved_records in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("cve")).unwrap();
+        let late = fetch_only(&without_list, &ProductId::Routeros, None, hours_ago(-48)).await.data;
+        write_bundle(&file(&dir, BUNDLE_FILE), &late).unwrap();
+        gather(&with_list, dir.path(), &ProductId::Routeros, None, hours_ago(1)).await;
+        std::fs::remove_file(file(&dir, if in_the_saved_records { KEV_FILE } else { RECORDS_FILE })).unwrap();
+        let got = offline_records(dir.path(), &ProductId::Routeros, now()).await;
+        assert_eq!(verdict(&got.data), (CveVerdict::ActNow, vec![Cause::DataOld]), "in the saved records: {in_the_saved_records}");
+        assert!(kev_status(&got.data).is_some_and(|status| status.ok), "in the saved records: {in_the_saved_records}");
+    }
 }
 
 /// An empty answer about an Archer model can be true, but the saved records say more.
@@ -215,7 +286,7 @@ async fn a_saved_cve_stays_found_when_a_fetch_is_not_complete() {
 async fn a_file_of_another_product_is_not_used() {
     let archer = ProductId::Archer(ArcherModel::parse("ax21").unwrap());
     let dir = host_checked_at(hours_ago(1)).await;
-    add_bundle(&dir, hours_ago(1), 2).await;
+    add_bundle(&dir, hours_ago(1), 0..2).await;
     let got = gather(&offline(), dir.path(), &archer, None, now()).await;
     assert_eq!((got.data.product.clone(), got.data.records.len()), (archer.clone(), 0));
     // A complete fetch of the other product takes the place of the file.
@@ -229,7 +300,7 @@ async fn a_file_of_another_product_is_not_used() {
 async fn a_damaged_file_counts_as_absent() {
     for name in [RECORDS_FILE, KEV_FILE, BUNDLE_FILE] {
         let dir = host_checked_at(hours_ago(1)).await;
-        add_bundle(&dir, hours_ago(1), 3).await;
+        add_bundle(&dir, hours_ago(1), 0..3).await;
         let bytes = std::fs::read(file(&dir, name)).unwrap();
         std::fs::write(file(&dir, name), &bytes[..bytes.len() / 2]).unwrap();
         let got = check(&dir, &healthy(records(0..3))).await;

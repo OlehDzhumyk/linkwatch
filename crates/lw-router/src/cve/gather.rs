@@ -173,15 +173,43 @@ impl Local {
         let kev = readable(KEV_FILE, store.kev(), &mut notes);
         let late = |name, set: &Option<RecordSet>| set.as_ref().is_some_and(|set| is_of_the_future(set, now)).then_some(name);
         let late_kev = kev.as_ref().is_some_and(|list| list.as_of > now).then_some(KEV_FILE);
-        let late = [late(RECORDS_FILE, &saved), late(BUNDLE_FILE, &bundle), late_kev];
-        let mut best = saved.into_iter().chain(bundle).max_by_key(|set| rank(set, now));
-        for name in late.into_iter().flatten() {
-            notes.push(format!("{name}: its date is after the clock of this host"));
-            // The clock is wrong, so we do not know the age of the other files either.
-            best.iter_mut().for_each(forget_dates);
+        let late: Vec<&str> = [late(RECORDS_FILE, &saved), late(BUNDLE_FILE, &bundle), late_kev].into_iter().flatten().collect();
+        if late.is_empty() {
+            return Self { best: saved.into_iter().chain(bundle).max_by_key(|set| rank(set, now)), kev, notes };
         }
-        Self { best, kev, notes }
+        notes.extend(late.iter().map(|name| format!("{name}: its date is after the clock of this host")));
+        // The list goes into the set: alone, it would take the place of the CISA data of the two files.
+        Self { best: without_dates(saved, bundle, kev), kev: None, notes }
     }
+}
+
+/// The clock is wrong, so we do not know the age of any file, and no file is "the newest". A CVE of
+/// each file counts, and for a CVE in both the content of the later day. The dates go away: the
+/// result is old (`data_old`), never green, and an online check requests new records.
+fn without_dates(saved: Option<RecordSet>, bundle: Option<RecordSet>, list: Option<KevList>) -> Option<RecordSet> {
+    let last_day = |set: &RecordSet| record_sources(&set.sources).filter_map(|source| source.as_of).max();
+    let mut sets: Vec<RecordSet> = saved.into_iter().chain(bundle).collect();
+    sets.sort_by_key(last_day);
+    let mut set = sets.pop()?;
+    if let Some(older) = sets.pop() {
+        let (kev, status) = (older.kev.clone(), kev_status(&older).cloned());
+        let own: BTreeMap<String, KevInfo> =
+            older.records.iter().filter_map(|record| Some((record.id.clone(), record.kev.clone()?))).collect();
+        set = with_saved(set, older);
+        add_kev(&mut set, &own);
+        kev.iter().for_each(|entries| add_kev(&mut set, entries));
+        if let (None, Some(kev), Some(status)) = (&set.kev, kev, status) {
+            put_kev(&mut set, Some(kev), status);
+        }
+    }
+    if let Some(list) = list {
+        add_kev(&mut set, &list.entries);
+        if set.kev.is_none() {
+            set_kev(&mut set, &list);
+        }
+    }
+    forget_dates(&mut set);
+    Some(set)
 }
 
 fn is_of_the_future(set: &RecordSet, now: DateTime<Utc>) -> bool {
@@ -193,11 +221,11 @@ fn forget_dates(set: &mut RecordSet) {
     set.sources.iter_mut().filter(|status| status.source != Source::Kev).for_each(|status| status.as_of = None);
 }
 
-/// The best set is complete, then not old, then of the newest day. A date after `now` does not win
-/// as "the newest": [`Local::read`] makes a note of it.
+/// The best set is complete, then not old, then of the newest day. No date is after `now` here: see
+/// [`without_dates`].
 fn rank(set: &RecordSet, now: DateTime<Utc>) -> (bool, bool, Option<DateTime<Utc>>) {
     let oldest = record_sources(&set.sources).map(|source| source.as_of).min().flatten();
-    (is_usable(set), is_fresh(&set.sources, now, TimeDelta::days(DATA_MAX_AGE_DAYS)), oldest.filter(|date| *date <= now))
+    (is_usable(set), is_fresh(&set.sources, now, TimeDelta::days(DATA_MAX_AGE_DAYS)), oldest)
 }
 
 /// A file that we cannot read counts as absent, with a note.
@@ -233,6 +261,13 @@ fn set_kev(set: &mut RecordSet, list: &KevList) {
         set.records.iter().filter_map(|record| Some((record.id.clone(), list.entries.get(&record.id)?.clone()))).collect();
     let count = u32::try_from(list.entries.len()).unwrap_or(u32::MAX);
     put_kev(set, Some(ours), SourceStatus { source: Source::Kev, ok: true, as_of: Some(list.as_of), received: count, total: count });
+}
+
+/// Gives an entry to each record that has none. The entries of the list of the set come before them.
+fn add_kev(set: &mut RecordSet, entries: &BTreeMap<String, KevInfo>) {
+    for record in set.records.iter_mut().filter(|record| record.kev.is_none()) {
+        record.kev = entries.get(&record.id).cloned();
+    }
 }
 
 /// The list did not arrive: "used in attacks" was not checked.
