@@ -333,7 +333,9 @@ impl Default for Speed {
     fn default() -> Self {
         Self {
             enabled: true,
-            urls: vec!["http://ipv4.download.thinkbroadband.com/1GB.zip".into(), "http://proof.ovh.net/files/1Gb.dat".into()],
+            // The operator of the second one (Scaleway) offers it on http://ping.online.net/:
+            // "Download test files from this server" (read 2026-12-22, task 0634).
+            urls: vec!["http://ipv4.download.thinkbroadband.com/1GB.zip".into(), "http://ping.online.net/1000Mo.dat".into()],
             // Stops the download at 50 MiB; slower links stop at `duration_s` first.
             max_bytes: 50 * 1024 * 1024,
             timeout_s: 30,
