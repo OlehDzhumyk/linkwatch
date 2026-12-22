@@ -1,11 +1,11 @@
 ---
 id: 0264
 title: G16: CI sees a missing feature forward that still compiles
-status: todo
+status: doing
 priority: p2
 size: xs
 depends:
-branch:
+branch: t3/task-0264
 ---
 
 ## Why

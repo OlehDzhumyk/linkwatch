@@ -303,11 +303,16 @@ step "tests under TZ=Pacific/Chatham LC_ALL=$locale_name ($runner)"
 # ARCHITECTURE 3.5 (no ring in the core build) is the gate core-tree of `ak check host`.
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
+# Without test targets no dev-dependency adds a feature: this is the code of the core binary.
+step "clippy of the binary without extension features"
+cargo clippy --locked -p linkwatch --no-default-features -- -D warnings
+step "extension features reach their members (tools/check-features.py)"
+python3 tools/check-features.py --self-test
 # Each extension feature alone, twice. "-p linkwatch" without test targets checks what
 # `cargo build -p linkwatch --no-default-features --features X` compiles: only the root forwards X,
 # and no dev-dependency adds a feature. "--all-targets" checks the test code, but it turns X on in
 # every member that has it, so it cannot see a missing forward. A forward whose absence still
-# compiles (only less code is built) passes both.
+# compiles (only less code is built) passes both: tools/check-features.py above finds it.
 for feature in router-audit cve alerts; do
   step "clippy of the binary with only the feature $feature"
   cargo clippy --locked -p linkwatch --no-default-features --features "$feature" -- -D warnings
