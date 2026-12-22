@@ -187,44 +187,21 @@ while the sync check is false there (no age deletion). Task 0408 must give a rea
 
 ## 6. Compile check in CI
 
-Owner-only files (`gate_paths`, `.agent-kit.toml:18`). A worker writes the patch to `.git/handover/`; the
-owner applies it.
+Built by tasks 0602 and 0611. The files are the source; this section gives only the parts and the reasons.
+All but `scripts/check-portable.sh` are owner-only files (`gate_paths` in `.agent-kit.toml`).
 
-`.github/workflows/ci.yml`, a new job (one matrix row per target; `-D warnings` comes from the `env` block):
+| File | Part |
+|---|---|
+| `scripts/check-portable.sh` | the check of one target: which crates, which features |
+| `.github/workflows/ci.yml` | job `portable`, one matrix row per target: installs the target, runs the check |
+| `scripts/ci.sh` | after "clippy", one step per target. A missing target is a counted skip, or red with `CI_PORTABLE_REQUIRED` |
+| `ci/Containerfile` | installs both targets and sets `CI_PORTABLE_REQUIRED=1` |
 
-```yaml
-  portable:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      matrix:
-        target: [aarch64-apple-darwin, x86_64-pc-windows-msvc]
-    steps:
-      # checkout and "Restore the cargo registry": same steps and pins as the job "test"
-      - name: Check the portable crates
-        env:
-          TARGET: ${{ matrix.target }}
-          CI_PORTABLE_REQUIRED: "1"
-        run: |
-          rustup target add "$TARGET"
-          sh scripts/check-portable.sh "$TARGET"
-```
-
-`scripts/ci.sh`, after the step "clippy":
-
-```sh
-step "portable crates compile for macOS and Windows"
-for t in aarch64-apple-darwin x86_64-pc-windows-msvc; do sh scripts/check-portable.sh "$t"; done
-```
-
-`ci/Containerfile`, after `rustup component add`: `RUN rustup target add aarch64-apple-darwin x86_64-pc-windows-msvc`,
-and `ENV CI_PORTABLE_REQUIRED=1`.
-
-`scripts/check-portable.sh` (new, not an owner-only path) holds the crate list, in one place. It runs
-`cargo check --locked --target "$1" -p <crate>...`, then the same with `--all-features`. If the target is not
-installed, it fails; `scripts/ci.sh` skips it then, unless `CI_PORTABLE_REQUIRED` is set. Only the image of
-`ci/Containerfile` sets this variable, and it installs the targets. Do not use `CI_TRAILERS_ON_HOST` for this:
-`scripts/ci.sh:91` also gives it to the local Docker run, and that shared image has no such target.
+`scripts/check-portable.sh` holds no crate list. It runs `cargo check --locked --workspace --exclude lw-tls
+--all-targets --no-default-features --target "$1"` two times: with named features, then with none. The first plan
+was a crate list and a second run with `--all-features`. The script fails when the target is not installed. Do not
+use `CI_TRAILERS_ON_HOST` in place of `CI_PORTABLE_REQUIRED`: `scripts/ci.sh --docker` also gives it to the local
+Docker run, and that shared image has no such target.
 
 - Stage A (0585): the 13 crates, `lw-clock` included. Stage B (0591): no `-p`, thus the whole workspace.
 - No cache for `target`: both jobs only check. Measure the time in 0585; the limit is 5 minutes per target.

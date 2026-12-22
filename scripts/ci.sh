@@ -95,6 +95,21 @@ if [ "${1:-}" = "--docker" ]; then
   exit 0
 fi
 
+# copy_tree FROM: the files of FROM into $work. The status of a pipe is the one of its last command: a
+# file tells that the first tar failed (as in scripts/verify-changed.sh). Else the checks would run on
+# a part of the tree.
+copy_tree() {
+  copy_failed=$work.copy-failed
+  rm -f "$copy_failed"
+  { tar -C "$1" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . || : >"$copy_failed"; } |
+    tar -C "$work" -xf -
+  if [ -e "$copy_failed" ]; then
+    rm -f "$copy_failed"
+    echo "FAIL: the copy of the source tree failed (tar); no check ran"
+    exit 1
+  fi
+}
+
 if [ "${1:-}" = "--in-place" ]; then
   # The device CI (ci/remote.conf, task 0248): the tree is already a fresh copy at a fixed path
   # (/work/src) in a container, with one commit of git data. Check it where it is.
@@ -102,14 +117,14 @@ if [ "${1:-}" = "--in-place" ]; then
 elif [ "${1:-}" != "--in-copy" ]; then
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
-  tar -C "$root" --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
+  copy_tree "$root"
   cd "$work"
 else
   # A fixed path: the test binaries hold the path of the source tree (CARGO_MANIFEST_DIR). With a new
   # path on every run, a warm cache gives binaries that look for a deleted folder, and tests fail.
   work=/tmp/linkwatch-ci
   rm -rf "$work" && mkdir "$work"
-  tar -C /repo --exclude=./target --exclude=./node_modules --exclude=./.idea -cf - . | tar -C "$work" -xf -
+  copy_tree /repo
   cd "$work"
   # A git worktree has a .git file that points to the owner's home path: no usable git data here.
   if [ -f .git ]; then rm -f .git; fi
@@ -130,8 +145,9 @@ if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="ca
 # The device CI sets CI=1, and then cargo builds without incremental data. Its target volume stays
 # between the runs, and each run gives every file a new time, so cargo starts rustc for every crate
 # of the workspace again; the incremental data makes that short (rustc compares the content itself).
-# Only for the test builds: with clippy too, the target is larger than the 8 GB at which the host
-# empties it. Line tables only, as on GitHub: a panic still names the file and the line.
+# Only for the test builds: with clippy too, the target was 9.4 GB (one run, task 0602), and a host
+# empties the target above its limit (`target_max_mb` of agent-kit). Line tables only, as on GitHub:
+# a panic still names the file and the line.
 if [ "${1:-}" = "--in-place" ]; then
   export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
   test_incremental=${CARGO_INCREMENTAL:-1}
@@ -261,7 +277,7 @@ sh scripts/test-decision-log.sh
 sh scripts/verify-linkwatch.test.sh
 step "release scripts (packaging/publish-release.sh table test)"
 sh packaging/publish-release.test.sh
-# The test skips its .rpm rows without these tools (the CI image has none yet): count that.
+# The test skips its .rpm rows without these tools: count that.
 command -v rpmbuild >/dev/null 2>&1 && command -v cpio >/dev/null 2>&1 || skip "rpm rows of the release script test (no rpmbuild or cpio)"
 # The agent context budget, doc paths and the file sizes are gates of `ak check host` (task 0327).
 step "size ratchet (long functions; AGENTS.md, Size rules)"

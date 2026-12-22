@@ -8,9 +8,11 @@ FROM docker.io/library/node:22-bookworm-slim AS node
 FROM docker.io/library/rust:1.100.1-bookworm
 ARG DENY_VERSION=0.22.1
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git python3 curl ca-certificates \
+ && apt-get install -y --no-install-recommends git python3 curl ca-certificates rpm cpio \
  && rm -rf /var/lib/apt/lists/*
-RUN rustup component add rustfmt clippy
+# The two targets: scripts/check-portable.sh (type checks for macOS and Windows).
+RUN rustup component add rustfmt clippy \
+ && rustup target add aarch64-apple-darwin x86_64-pc-windows-msvc
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -18,13 +20,18 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 COPY scripts/install-ci-tools.sh /tmp/install-ci-tools.sh
 RUN sh /tmp/install-ci-tools.sh /usr/local/bin \
  && arch=$(uname -m) \
- && curl -fsSL "https://github.com/EmbarkStudios/cargo-deny/releases/download/${DENY_VERSION}/cargo-deny-${DENY_VERSION}-${arch}-unknown-linux-musl.tar.gz" \
-    | tar -xz -C /tmp \
+ && case "$arch" in \
+      aarch64) sha=0bac0838a1653ce693e4602b8634d15ca179edd2198e438af9c35ab1c551d509 ;; \
+      x86_64) sha=13f7e825e9cb811c2f8de63f29b0f45851dfb53004029f0f2501af524728364d ;; \
+    esac \
+ && curl -fsSL -o /tmp/cargo-deny.tgz "https://github.com/EmbarkStudios/cargo-deny/releases/download/${DENY_VERSION}/cargo-deny-${DENY_VERSION}-${arch}-unknown-linux-musl.tar.gz" \
+ && echo "$sha  /tmp/cargo-deny.tgz" | sha256sum -c - \
+ && tar -xzf /tmp/cargo-deny.tgz -C /tmp \
  && cp "/tmp/cargo-deny-${DENY_VERSION}-${arch}-unknown-linux-musl/cargo-deny" /usr/local/bin/ \
- && rm -rf /tmp/cargo-deny-* /tmp/install-ci-tools.sh
+ && rm -rf /tmp/cargo-deny* /tmp/install-ci-tools.sh
 # `ak` is not in the image: `scripts/ci.sh --host-checks` runs the trailers and `ak check host` on the
 # host before the run (`merge.ci_remote_command` of the owner's agent-kit project file).
-ENV CI_TRAILERS_ON_HOST=1 CI_TASKS_ON_HOST=1 CARGO_TARGET_DIR=/work/src/target
+ENV CI_TRAILERS_ON_HOST=1 CI_TASKS_ON_HOST=1 CI_PORTABLE_REQUIRED=1 CARGO_TARGET_DIR=/work/src/target
 # A normal user (uid 1000). The target, the registry and the uv cache in its home are volume mount
 # points of the device CI.
 RUN useradd --create-home --uid 1000 ci \
