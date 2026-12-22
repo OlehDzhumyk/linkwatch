@@ -12,8 +12,8 @@
 //! our echo request to the ping socket that sent it.
 
 use super::bind::bind_socket;
-use super::v6::{Stage, code_at};
-use super::{IPV6_UNSUPPORTED, err_code, errno, ms, random_bytes};
+use super::echo::{deadline_after, echo};
+use super::{IPV6_UNSUPPORTED, err_code, errno, random_bytes};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -44,7 +44,7 @@ pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult {
     let IpAddr::V4(dst) = dst else {
         return ProbeResult::fail(IPV6_UNSUPPORTED);
     };
-    let deadline = Instant::now() + timeout;
+    let deadline = deadline_after(timeout);
     let sock = match open(iface) {
         Ok(s) => s,
         Err(code) => return ProbeResult::fail(code),
@@ -54,33 +54,9 @@ pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult {
     if let Err(e) = sock.connect(&SockAddr::from(SocketAddrV4::new(dst, 0))) {
         return ProbeResult::fail(err_code(&e, "connect_failed"));
     }
-    let std_sock: std::net::UdpSocket = sock.into();
-    let sock = match tokio::net::UdpSocket::from_std(std_sock) {
-        Ok(s) => s,
-        Err(e) => return ProbeResult::fail(err_code(&e, "socket_failed")),
-    };
     let token = random_bytes();
     let seq = u16::from_be_bytes([token[0], token[1]]);
-    let pkt = echo_request(seq, &token);
-
-    let start = Instant::now();
-    match timeout_at(deadline, sock.send(&pkt)).await {
-        Ok(Ok(_)) => {}
-        Ok(Err(e)) => return ProbeResult::fail(err_code(&e, "send_failed")),
-        Err(_) => return ProbeResult::fail("timeout"),
-    }
-    let mut buf = [0u8; 256];
-    loop {
-        match timeout_at(deadline, sock.recv(&mut buf)).await {
-            Ok(Ok(n)) => {
-                if is_our_reply(buf.get(..n).unwrap_or_default(), seq, &token) {
-                    return ProbeResult::ok(ms(start.elapsed()));
-                }
-            }
-            Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Recv, &e)),
-            Err(_) => return ProbeResult::fail("timeout"),
-        }
-    }
+    echo(sock, &echo_request(seq, &token), deadline, |pkt| is_our_reply(pkt, seq, &token)).await
 }
 
 /// Sends one echo with IP TTL `ttl` and returns the address that answered:
@@ -124,7 +100,7 @@ pub(super) enum EchoEnd {
 /// Sends one echo to `dst` through `iface` as `spec` says and waits up to `timeout` for the reply
 /// or an ICMP error from the error queue (`IP_RECVERR` + `MSG_ERRQUEUE`).
 pub(super) async fn echo_detailed(iface: &str, dst: Ipv4Addr, spec: EchoSpec, timeout: Duration) -> EchoEnd {
-    let deadline = Instant::now() + timeout;
+    let deadline = deadline_after(timeout);
     let sock = match open(iface) {
         Ok(s) => s,
         Err(code) => return EchoEnd::Failed(code),
@@ -275,6 +251,23 @@ mod tests {
         let r = ping("wlo1", Ipv4Addr::new(192, 0, 2, 1).into(), Duration::from_millis(300)).await;
         println!("ping 192.0.2.1: {r:?}");
         assert!(!r.ok);
+    }
+
+    /// Task 0641. The tests on real sockets in `echo_stamp_tests.rs` use UDP; this one is the ping socket.
+    #[tokio::test]
+    #[ignore = "needs ping sockets (net.ipv4.ping_group_range), which the CI container refuses"]
+    async fn real_ping_has_a_host_part() {
+        let _keep = crate::probe::KeepOn::open();
+        for _ in 0..200 {
+            let r = ping("lo", Ipv4Addr::LOCALHOST.into(), Duration::from_secs(1)).await;
+            assert!(r.ok, "{r:?}");
+            if let (Some(host), Some(rtt)) = (r.host_ms, r.rtt_ms) {
+                println!("host part {host} of {rtt} ms");
+                assert!((0.0..=rtt + 0.01).contains(&host));
+                return;
+            }
+        }
+        panic!("no ping has a host part");
     }
 
     #[tokio::test]

@@ -10,13 +10,13 @@
 //! destination (`fe80::/10`, the usual IPv6 gateway) gets the index of `iface` as its scope.
 
 use super::bind::bind_socket;
+use super::echo::{deadline_after, echo};
 use super::v6::{Stage, code_at};
-use super::{err_code, ms, random_bytes};
+use super::{err_code, random_bytes};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::net::{Ipv6Addr, SocketAddrV6};
 use std::time::Duration;
-use tokio::time::{Instant, timeout_at};
 
 const ICMP6_ECHO_REQUEST: u8 = 128;
 const ICMP6_ECHO_REPLY: u8 = 129;
@@ -25,7 +25,7 @@ const HDR_LEN: usize = 8;
 
 /// Sends one ICMPv6 echo to `dst` through `iface` and waits up to `timeout`.
 pub async fn ping(iface: &str, dst: Ipv6Addr, timeout: Duration) -> ProbeResult {
-    let deadline = Instant::now() + timeout;
+    let deadline = deadline_after(timeout);
     let sock = match open(iface) {
         Ok(s) => s,
         Err(code) => return ProbeResult::fail(code),
@@ -35,32 +35,9 @@ pub async fn ping(iface: &str, dst: Ipv6Addr, timeout: Duration) -> ProbeResult 
     if let Err(e) = sock.connect(&SockAddr::from(SocketAddrV6::new(dst, 0, 0, scope))) {
         return ProbeResult::fail(err_code(&e, "connect_failed"));
     }
-    let std_sock: std::net::UdpSocket = sock.into();
-    let sock = match tokio::net::UdpSocket::from_std(std_sock) {
-        Ok(s) => s,
-        Err(e) => return ProbeResult::fail(err_code(&e, "socket_failed")),
-    };
     let token = random_bytes();
     let seq = u16::from_be_bytes([token[0], token[1]]);
-    let pkt = echo_request(seq, &token);
-    let start = Instant::now();
-    match timeout_at(deadline, sock.send(&pkt)).await {
-        Ok(Ok(_)) => {}
-        Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Send, &e)),
-        Err(_) => return ProbeResult::fail("timeout"),
-    }
-    let mut buf = [0u8; 256];
-    loop {
-        match timeout_at(deadline, sock.recv(&mut buf)).await {
-            Ok(Ok(n)) => {
-                if is_our_reply(buf.get(..n).unwrap_or_default(), seq, &token) {
-                    return ProbeResult::ok(ms(start.elapsed()));
-                }
-            }
-            Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Recv, &e)),
-            Err(_) => return ProbeResult::fail("timeout"),
-        }
-    }
+    echo(sock, &echo_request(seq, &token), deadline, |pkt| is_our_reply(pkt, seq, &token)).await
 }
 
 /// True for `fe80::/10`: the address needs a scope (the interface index).

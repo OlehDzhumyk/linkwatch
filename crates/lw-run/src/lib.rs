@@ -238,6 +238,8 @@ struct Process {
     level_stale: Arc<AtomicBool>,
     /// The longest wait for the evidence bundles at the end of the run (tests make it short).
     bundle_wait: Duration,
+    /// Keeps the kernel time stamps of the echo probes on between two echoes (task 0641).
+    _echo_stamps: Option<lw_sense::probe::KeepOn>,
 }
 
 impl Process {
@@ -246,7 +248,8 @@ impl Process {
         let ifaces = ifaces.into();
         let (readiness, new_check, level_stale) = (None, None, Default::default());
         let (hot_add, watch_tap, bundle_wait) = (None, Default::default(), session_run::STOP_BUNDLE_WAIT);
-        Self { cfg, ifaces, hot_add, live, config_json, watch_tap, readiness, new_check, level_stale, bundle_wait }
+        let _echo_stamps = lw_sense::probe::KeepOn::open();
+        Self { cfg, ifaces, hot_add, live, config_json, watch_tap, readiness, new_check, level_stale, bundle_wait, _echo_stamps }
     }
 }
 

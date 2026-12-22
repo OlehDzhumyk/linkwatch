@@ -18,6 +18,7 @@
 pub mod dns;
 pub mod dns6;
 pub mod dns_set;
+mod echo;
 pub mod icmp;
 pub mod icmp6;
 pub mod pmtu;
@@ -42,11 +43,20 @@ mod bind_other;
 pub(crate) mod errno_posix;
 #[cfg(any(windows, test))]
 pub(crate) mod errno_windows;
+#[cfg(target_os = "linux")]
+mod stamp;
+#[cfg(not(target_os = "linux"))]
+#[path = "stamp_other.rs"]
+mod stamp;
+#[cfg(all(test, target_os = "linux"))]
+#[expect(unreachable_pub, reason = "on Linux the pair is compiled only for its test")]
+mod stamp_other;
 
 #[cfg(not(windows))]
 pub(crate) use errno_posix as errno;
 #[cfg(windows)]
 pub(crate) use errno_windows as errno;
+pub use stamp::KeepOn;
 
 use crate::model::{ProbeResult, iface_alias};
 use std::io;

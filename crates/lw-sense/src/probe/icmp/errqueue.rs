@@ -19,6 +19,9 @@ mod pmtu_opt {
 }
 
 /// The error queue of one ping socket is on. Only [`ErrQueue::enable`] makes a value.
+///
+/// Do not ask for kernel time stamps ([`super::super::stamp`]) on this socket: they come in the same
+/// queue, [`recv_errqueue`] has no room for them, and the read would stop before an ICMP error.
 pub(super) struct ErrQueue(());
 
 impl ErrQueue {
