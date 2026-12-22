@@ -4,8 +4,12 @@
 //!
 //! Each method call has a timeout (`limits::CALL`). A queue that is full makes the bus reader of
 //! zbus wait, so the caller must take the messages continuously ([`Reader::next`]).
+//!
+//! Each match rule names its sender, and `senders` checks the sender of each signal again: a signal
+//! of another local user is not read.
 
 mod parse;
+mod senders;
 
 pub use parse::{Code, SOURCES, Signal, networkd_index, parse};
 pub use zbus::{Message, Variant};
@@ -15,6 +19,7 @@ use anyhow::Context;
 use futures::StreamExt;
 use futures::stream::SelectAll;
 use parse::*;
+use senders::{Check, Senders};
 use std::num::NonZeroUsize;
 use zbus::{Connection, MessageStream, OwnedVariant};
 
@@ -36,16 +41,23 @@ pub mod limits {
 pub struct Reader {
     conn: Connection,
     streams: SelectAll<MessageStream>,
+    senders: Senders,
+    /// The signal whose sender is not checked yet: the caller can drop a [`Reader::next`] that waits
+    /// for the bus, and the signal must not be lost with it.
+    unchecked: Option<Message>,
 }
 
-/// The match rules: the device signals of each source, and the owner changes of their names.
+/// The match rules: the device signals of each source, and the owner changes of their names. The
+/// bus resolves a bus name in `sender` at each signal: a source can start or restart later.
 fn rules() -> Vec<String> {
-    let props = |arg0: &str| format!("type='signal',interface='{PROPERTIES}',member='PropertiesChanged',arg0='{arg0}'");
+    let props = |sender: &str, arg0: &str| {
+        format!("type='signal',sender='{sender}',interface='{PROPERTIES}',member='PropertiesChanged',arg0='{arg0}'")
+    };
     let mut out = vec![
-        format!("type='signal',interface='{NM_DEVICE}',member='StateChanged'"),
-        props(WPA_IFACE),
-        props(IWD_STATION),
-        props(NETWORKD_LINK),
+        format!("type='signal',sender='{NM}',interface='{NM_DEVICE}',member='StateChanged'"),
+        props(WPA, WPA_IFACE),
+        props(IWD, IWD_STATION),
+        props(NETWORKD, NETWORKD_LINK),
     ];
     let owner = |name: &str| format!("type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0='{name}'");
     out.extend(SOURCES.iter().map(|(_, name)| owner(name)));
@@ -68,25 +80,46 @@ impl Reader {
             let stream = tokio::time::timeout(limits::CALL, add).await.context("AddMatch: no answer")?.context("AddMatch")?;
             streams.push(stream);
         }
-        Ok(Self { conn, streams })
+        Ok(Self { conn, streams, senders: Senders::default(), unchecked: None })
     }
 
-    /// The next signal. None: the connection ended.
+    /// The next signal that the program behind a source sent. None: the connection ended.
     pub async fn next(&mut self) -> Option<anyhow::Result<Message>> {
-        Some(self.streams.next().await?.map_err(anyhow::Error::from))
+        loop {
+            let msg = match self.unchecked.take() {
+                Some(msg) => msg,
+                None => match self.streams.next().await? {
+                    Ok(msg) => msg,
+                    Err(e) => return Some(Err(e.into())),
+                },
+            };
+            let read = match self.senders.check(&msg) {
+                Check::Read => true,
+                Check::Drop => false,
+                Check::Ask(who) => {
+                    self.unchecked = Some(msg.clone());
+                    let owner = owner_of(&self.conn, who.name).await;
+                    self.unchecked = None;
+                    self.senders.answer(who, owner)
+                }
+            };
+            if read {
+                return Some(Ok(msg));
+            }
+        }
     }
 
     /// Whether `source` can be read: its name has an owner, and the bus policy lets this user
     /// call it (a `Peer.Ping`; `AccessDenied` is the policy).
     pub async fn health(&self, source: ManagerSource) -> Result<(), ManagerNotSeen> {
         let name = SOURCES.iter().find(|(s, _)| *s == source).map_or(NM, |(_, n)| *n);
-        let owned = self.call(BUS, "/org/freedesktop/DBus", BUS, "NameHasOwner", &(name,)).await;
+        let owned = call(&self.conn, BUS, "/org/freedesktop/DBus", BUS, "NameHasOwner", &(name,)).await;
         match owned.and_then(|m| m.body().deserialize::<bool>().map_err(Into::into)) {
             Ok(true) => {}
             Ok(false) => return Err(ManagerNotSeen::NotRunning),
             Err(_) => return Err(ManagerNotSeen::NoBus),
         }
-        match self.call(name, "/", "org.freedesktop.DBus.Peer", "Ping", &()).await {
+        match call(&self.conn, name, "/", "org.freedesktop.DBus.Peer", "Ping", &()).await {
             Err(e) if denied(&e) => Err(ManagerNotSeen::Permission),
             // Another error (for example an unknown method) is an answer: the policy let it pass.
             _ => Ok(()),
@@ -105,28 +138,41 @@ impl Reader {
             }
             ManagerSource::Other => return Ok(None),
         };
-        let reply = self.call(name, path, PROPERTIES, "Get", &(iface, prop)).await?;
+        let reply = call(&self.conn, name, path, PROPERTIES, "Get", &(iface, prop)).await?;
         let value = reply.body().deserialize::<OwnedVariant>()?;
         Ok(String::try_from(value).ok().filter(|s| !s.is_empty()))
     }
+}
 
-    async fn call<B>(&self, dest: &str, path: &str, iface: &str, method: &str, body: &B) -> anyhow::Result<Message>
-    where
-        B: serde::Serialize + zbus::DynamicType,
-    {
-        // The connection has the same timeout (`method_timeout`); this one also bounds the send.
-        let call = self.conn.call_method(Some(dest), path, Some(iface), method, body);
-        Ok(tokio::time::timeout(limits::CALL, call).await.context("D-Bus call: no answer")??)
+async fn call<B>(conn: &Connection, dest: &str, path: &str, iface: &str, method: &str, body: &B) -> anyhow::Result<Message>
+where
+    B: serde::Serialize + zbus::DynamicType,
+{
+    // The connection has the same timeout (`method_timeout`); this one also bounds the send.
+    let call = conn.call_method(Some(dest), path, Some(iface), method, body);
+    Ok(tokio::time::timeout(limits::CALL, call).await.context("D-Bus call: no answer")??)
+}
+
+/// The unique name that owns the bus name `name` now. None: nobody.
+async fn owner_of(conn: &Connection, name: &str) -> anyhow::Result<Option<String>> {
+    match call(conn, BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &(name,)).await {
+        Ok(reply) => Ok(Some(reply.body().deserialize::<String>()?)),
+        Err(e) if matches!(fdo(&e), Some(zbus::fdo::Error::NameHasNoOwner(_))) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The error reply behind `e`, when its name is one of the D-Bus specification.
+fn fdo(e: &anyhow::Error) -> Option<&zbus::fdo::Error> {
+    match e.downcast_ref::<zbus::Error>()? {
+        zbus::Error::FDO(f) => Some(f),
+        _ => None,
     }
 }
 
 /// The bus refused the call by its policy.
 fn denied(e: &anyhow::Error) -> bool {
-    match e.downcast_ref::<zbus::Error>() {
-        Some(zbus::Error::FDO(f)) => matches!(**f, zbus::fdo::Error::AccessDenied(_)),
-        Some(zbus::Error::MethodError(name, ..)) => name.as_str() == "org.freedesktop.DBus.Error.AccessDenied",
-        _ => false,
-    }
+    matches!(fdo(e), Some(zbus::fdo::Error::AccessDenied(_)))
 }
 
 #[cfg(test)]
@@ -137,9 +183,11 @@ mod tests {
     fn each_rule_parses_and_names_one_signal() {
         let rules = rules();
         assert_eq!(rules.len(), 8);
-        for r in &rules {
+        let senders = SOURCES.iter().map(|(_, name)| *name).chain([BUS; 4]);
+        for (r, sender) in rules.iter().zip(senders) {
             zbus::MatchRule::try_from(r.as_str()).unwrap();
             assert!(r.contains("member="), "{r}: one member, not every signal of the bus");
+            assert!(r.contains(&format!("sender='{sender}'")), "{r}: not a signal of any local user");
         }
     }
 }

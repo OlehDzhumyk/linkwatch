@@ -31,7 +31,7 @@ Session and run
 - [x] `summary.json` has the last count of dropped records: `crates/lw-run/src/summary.rs:128` takes it before `finish` of the store, and the close adds the records that the disk window skipped (0598s review r1 f7).
 
 D-Bus and drivers
-- [ ] Each D-Bus match rule names its sender (`crates/lw-sense/src/managers/mod.rs:39-52`): a signal of another local user stores no event (0537).
+- [x] Each D-Bus match rule names its sender (`crates/lw-sense/src/managers/mod.rs:39-52`): a signal of another local user stores no event (0537).
 - [ ] `manager` health: only a successful Ping reply counts as seen (`managers/mod.rs:89-93`, now every other reply is `Ok`) (0537).
 - [ ] The `rx_packets` rule (`crates/lw-sense/src/reset_watch.rs:106`) ignores a 32-bit counter wrap and is skipped after an ifindex `driver_reset`. The carrier rule needs no `WifiDisconnect` and no `LinkChange` down between the two polls (0220 part b, r1 f2). Before task 0600.
 
