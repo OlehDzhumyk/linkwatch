@@ -1,6 +1,7 @@
 //! `<session>/evidence/index.json` (ADR 0018 D1, D2): the one writer of the index. Only the store
-//! of the holder of `<data_dir>/.lock` calls it, and the bundle job that goes on after its close
-//! (`jobs`, the same process). One process lock orders their writes.
+//! of the holder of `<data_dir>/.lock` calls it, the bundle job that goes on after its close (`jobs`),
+//! and the recovery of closed sessions (`closed`), all in one process. One process lock orders their
+//! writes.
 
 use super::limits::{DAY_LIMIT_BYTES, MARK_BUNDLES_PER_DAY, PENDING_MAX};
 use super::{EVIDENCE_DIR, Trigger};

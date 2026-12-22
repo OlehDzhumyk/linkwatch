@@ -160,6 +160,7 @@ session whose job still runs. It writes no file in a session that has no `pendin
 | Crash while the bundle file is written | - | a `.tmp` file stays; the next start removes it and writes the bundle |
 | Crash after the bundle file, before the entry changes | - | the next start finds the complete file and sets the entry to `written`; it writes no second bundle |
 | A build fails (a full disk, a write error) | - | `pending`; the next pass of the recovery after the close, or the next open, tries again |
+| The index cannot be written when a trigger gets its entry | - | lost; one warning has the number, and no try follows |
 | The disk is low (`events_only`, `stopped`) | - | `not_written` with `disk_mode`; when the index cannot be written, `pending` until a later pass can write it |
 | An entry is still `pending` 1 h after its window (`PENDING_MAX`) | - | `not_written` with `failed` |
 | The folder of the session disappears | - | nothing is written, and no folder is made; the other sessions go on |
