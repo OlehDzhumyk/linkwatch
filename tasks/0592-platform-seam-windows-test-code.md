@@ -15,9 +15,9 @@ Check of the stack 0583-0590 on 2026-12-21: the whole workspace compiles for mac
 ## Done when
 
 - [ ] `cargo check --workspace --all-targets` passes for `aarch64-apple-darwin` and `x86_64-pc-windows-msvc` with no warning.
-- [ ] A test that checks a Unix mode, owner or Linux error number is `cfg(unix)` or `cfg(target_os = "linux")`. No test is deleted or weakened; each gated test still runs on Linux.
-- [ ] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
-- [ ] Owned files: `crates/lw-store/src/**`, `crates/lw-session/src/**`, `crates/lw-sense/src/**`, `crates/lw-sense/tests/**`
+- [x] A test that checks a Unix mode, owner or Linux error number is `cfg(unix)` or `cfg(target_os = "linux")`. No test is deleted or weakened; each gated test still runs on Linux.
+- [x] Linux behaviour is unchanged; no `expect*.json` or `snapshot*.json` changes.
+- [x] Owned files: `crates/lw-store/src/**`, `crates/lw-session/src/**`, `crates/lw-sense/src/**`, `crates/lw-sense/tests/**`
 
 ## How to check
 
