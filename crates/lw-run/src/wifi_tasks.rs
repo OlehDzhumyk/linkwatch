@@ -393,7 +393,7 @@ pub(super) fn build_ifindex_map(ifaces: &[(String, IfaceRole)]) -> HashMap<u32, 
     let mut map = HashMap::new();
     for (name, role) in ifaces {
         if *role == IfaceRole::Wifi
-            && let Some(idx) = link::ifindex_sysfs(name)
+            && let Some(idx) = link::ifindex_sysfs(name).known()
         {
             map.insert(idx, name.clone());
         }

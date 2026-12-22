@@ -302,8 +302,9 @@ async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: Iface
         net: MultiResult { ok: 0, of: 0, rtt_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: traffic.rx_bytes,
-        tx_delta: traffic.tx_bytes,
+        // The stored line cannot say "not read" yet: 0, as before, until task 0628.
+        rx_delta: traffic.rx_bytes.unwrap_or(0),
+        tx_delta: traffic.tx_bytes.unwrap_or(0),
         state: PathState::Unknown,
         speedtest_active: false,
         overrun: false,

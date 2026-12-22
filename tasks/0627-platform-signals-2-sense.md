@@ -1,11 +1,11 @@
 ---
 id: 0627
 title: "Platform signals 2: lw-sense says \"unreadable\", not \"empty\""
-status: todo
+status: doing
 priority: p3
 size: s
 depends: 0626
-branch:
+branch: t3/task-0627
 ---
 
 ## Why

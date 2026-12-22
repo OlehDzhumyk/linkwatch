@@ -44,6 +44,7 @@ pub fn advice_of_session(config: &serde_json::Value, data_dir: &Path, now: DateT
 
 /// The paths and the level in force on this host.
 fn ladder(cfg: &Config, now: DateTime<Utc>) -> Ladder {
+    // Interfaces that were not read count as no path: without a path there is no incident to advise on.
     let paths = crate::resolve_ifaces(cfg);
     let has = |role: IfaceRole| paths.iter().any(|(_, r)| *r == role);
     let runtime = crate::level_task::read_runtime(&cfg.data_dir);

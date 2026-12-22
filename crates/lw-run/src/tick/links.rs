@@ -5,7 +5,7 @@ use super::*;
 use lw_sense::counters::Counters;
 
 /// Reads the kernel index of an interface (`link::ifindex_sysfs`; a fake one in tests).
-type IfindexReader = Box<dyn Fn(&str) -> Option<u32> + Send>;
+type IfindexReader = Box<dyn Fn(&str) -> link::IfaceIndex + Send>;
 /// Reads the link state of an interface, with the IPv6 part when the flag is true
 /// (`link::read_with`; a fake one in tests).
 type LinkReader = Box<dyn Fn(&str, bool) -> LinkState + Send>;
@@ -80,7 +80,7 @@ mod fs_e06_replug;
 mod tests {
     use super::*;
     use analyze::attribution::Attribution;
-    use link::IfindexWatch;
+    use link::{IfaceIndex, IfindexWatch};
 
     type Wall = chrono::DateTime<chrono::Utc>;
 
@@ -139,9 +139,9 @@ mod tests {
     #[test]
     fn a_driver_reset_has_the_time_of_the_tick_that_saw_it() {
         let ifindex = |i: i64| if i < 11 { 3 } else { 7 };
-        let tick = finding(12..18, |w, i| w.observe("wlo1", Some(ifindex(i))));
+        let tick = finding(12..18, |w, i| w.observe("wlo1", IfaceIndex::Known(ifindex(i))));
         assert_eq!(tick, (vec![Attribution::ObserverConfirmed], vec![11]), "found by the tick");
-        let host_poll = finding(12..18, |w, i| if i % 30 == 0 { w.observe("wlo1", Some(ifindex(i))) } else { None });
+        let host_poll = finding(12..18, |w, i| if i % 30 == 0 { w.observe("wlo1", IfaceIndex::Known(ifindex(i))) } else { None });
         assert_eq!(host_poll, (vec![Attribution::Network], vec![30]), "control: found by the 30 s host poll");
     }
 
@@ -152,13 +152,13 @@ mod tests {
     #[test]
     fn a_driver_reset_with_a_gap_has_the_time_the_interface_went_away() {
         let ifindex = |i: i64| match i {
-            ..11 => Some(3),
-            11..18 => None,
-            _ => Some(7),
+            ..11 => IfaceIndex::Known(3),
+            11..18 => IfaceIndex::Gone,
+            _ => IfaceIndex::Known(7),
         };
         let gap = finding(11..26, |w, i| w.observe("wlo1", ifindex(i)));
         assert_eq!(gap, (vec![Attribution::ObserverConfirmed], vec![11]), "the first tick without the interface");
-        let on_return = finding(11..26, |w, i| ifindex(i).and_then(|x| w.observe("wlo1", Some(x))));
+        let on_return = finding(11..26, |w, i| ifindex(i).known().and_then(|x| w.observe("wlo1", IfaceIndex::Known(x))));
         assert_eq!(on_return, (vec![Attribution::Network], vec![18]), "control: the gap ignored");
     }
 
@@ -167,7 +167,8 @@ mod tests {
     /// Control: the dongle gone at 40 s (the outage start) still explains the outage.
     #[test]
     fn a_dongle_pulled_during_a_real_outage_does_not_take_the_blame() {
-        let gone_at = |at: i64| move |w: &mut IfindexWatch, i: i64| w.observe("wlo1", (i < at).then_some(3));
+        let gone_at =
+            |at: i64| move |w: &mut IfindexWatch, i: i64| w.observe("wlo1", if i < at { IfaceIndex::Known(3) } else { IfaceIndex::Gone });
         assert_eq!(finding(40..55, gone_at(43)), (vec![Attribution::Network], vec![43]), "pulled 3 s into the outage");
         assert_eq!(finding(40..55, gone_at(40)), (vec![Attribution::ObserverConfirmed], vec![40]), "gone at the start");
     }
@@ -179,7 +180,7 @@ mod tests {
         use std::sync::atomic::{AtomicU32, Ordering};
         let idx = std::sync::Arc::new(AtomicU32::new(3));
         let read = idx.clone();
-        let mut track = LinkTrack::with_reader(Box::new(move |_| Some(read.load(Ordering::Relaxed))));
+        let mut track = LinkTrack::with_reader(Box::new(move |_| IfaceIndex::Known(read.load(Ordering::Relaxed))));
         assert!(track.driver_reset("wlo1").is_none(), "the first index");
         idx.store(7, Ordering::Relaxed);
         let Some(EventKind::HostAlert { alert, .. }) = track.driver_reset("wlo1") else { panic!("a new index is a reset") };

@@ -125,8 +125,11 @@ pub async fn discover_isp_hop(iface: &str, gateway: IpAddr, timeout: Duration) -
 // crates/lw-sense/src/link.rs — sysfs/procfs/getifaddrs, synchronous and cheap.
 pub fn read(iface: &str) -> LinkState;            // never panics; missing iface => present=false
                                                   // IPv6 part from /proc/net/if_inet6, ipv6_route (link/ipv6.rs)
-pub fn detect_role(iface: &str) -> IfaceRole;      // /sys/class/net/<if>/wireless or phy80211 => Wifi
-pub fn list_candidates() -> Vec<(String, IfaceRole)>; // physical ifaces, skip lo/docker/veth/br/tun
+// "Not read" has its own answer, never an empty list, `Other` or 0 (task 0627). Linux always gives a role.
+pub fn detect_role(iface: &str) -> Option<IfaceRole>; // /sys/class/net/<if>/wireless or phy80211 => Wifi
+pub fn list_candidates() -> Option<Candidates>;    // physical ifaces, skip lo/docker/veth/br/tun
+pub struct Candidates { pub paths: Vec<(String, IfaceRole)>, pub no_role: Vec<String> } // no_role: not measured, one note
+pub enum IfaceIndex { Known(u32), Gone, Unreadable } // Gone is a driver reset, Unreadable is no information
 
 // crates/lw-sense/src/resolvers.rs
 pub fn resolv_conf_servers() -> Vec<Ipv4Addr>;      // skip 127.0.0.0/8; also read /run/systemd/resolve/resolv.conf

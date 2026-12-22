@@ -11,11 +11,12 @@ pub struct Counters {
     packets: Option<u64>,
 }
 
-/// What passed between two reads of [`Counters`].
+/// What passed between two reads of [`Counters`]. `None`: one of the two reads failed, or it is the
+/// first one.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Traffic {
-    pub rx_bytes: u64,
-    pub tx_bytes: u64,
+    pub rx_bytes: Option<u64>,
+    pub tx_bytes: Option<u64>,
     /// Packets received and sent.
     pub packets: Option<u64>,
 }
@@ -43,8 +44,8 @@ impl Counters {
         let prev = prev.unwrap_or_default();
         let delta = |now: Option<u64>, prev: Option<u64>| now.zip(prev).map(|(n, p)| n.saturating_sub(p));
         Traffic {
-            rx_bytes: delta(self.rx_bytes, prev.rx_bytes).unwrap_or(0),
-            tx_bytes: delta(self.tx_bytes, prev.tx_bytes).unwrap_or(0),
+            rx_bytes: delta(self.rx_bytes, prev.rx_bytes),
+            tx_bytes: delta(self.tx_bytes, prev.tx_bytes),
             packets: delta(self.packets, prev.packets),
         }
     }
@@ -55,7 +56,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_failed_read_gives_no_traffic_and_not_the_whole_counter() {
+    fn a_failed_read_gives_unknown_traffic_and_not_the_whole_counter() {
         let dir = std::env::temp_dir().join(format!("lw-sense-counters-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let read = |value: Option<u64>| {
@@ -69,10 +70,11 @@ mod tests {
         };
         let (failed, good, later) = (read(None), read(Some(5_000_000_000)), read(Some(5_000_000_100)));
         std::fs::remove_dir_all(&dir).unwrap();
-        let nothing = Traffic { rx_bytes: 0, tx_bytes: 0, packets: None };
+        let nothing = Traffic { rx_bytes: None, tx_bytes: None, packets: None };
         assert_eq!(good.since(Some(failed)), nothing, "the read before failed");
         assert_eq!(failed.since(Some(good)), nothing, "this read failed");
         assert_eq!(good.since(None), nothing, "the first tick");
-        assert_eq!(later.since(Some(good)), Traffic { rx_bytes: 100, tx_bytes: 100, packets: Some(200) });
+        assert_eq!(later.since(Some(good)), Traffic { rx_bytes: Some(100), tx_bytes: Some(100), packets: Some(200) });
+        assert_eq!(later.since(Some(later)).rx_bytes, Some(0), "0 bytes that were read are not unknown");
     }
 }

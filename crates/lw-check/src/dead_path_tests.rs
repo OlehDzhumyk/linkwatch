@@ -169,3 +169,28 @@ async fn a_host_with_no_interface_still_gets_the_host_lines() {
     assert_eq!(codes(&ready).iter().filter(|c| c.1).map(|c| c.0).collect::<Vec<_>>(), ["icmp_permission", "no_live_path"]);
     assert!(!items.iter().any(|i| i.name == "wired path"), "the first line says it");
 }
+
+/// Task 0627: interfaces that were not read are not "no interface", and an interface without a role
+/// has a line that names it. Neither is measured.
+#[tokio::test]
+async fn the_check_names_what_the_system_does_not_say() {
+    let h = host("unread-ifaces", &[]);
+    let lines = async |net: FakeNet| {
+        let items = FAKE_NET.scope(net, check(&h.0, |_| String::new())).await;
+        assert_eq!(assess(&items, &h.0).level, ReadyLevel::NoGo);
+        items
+            .into_iter()
+            .filter(|i| i.name == "interfaces" || i.name.starts_with("iface "))
+            .map(|i| (i.name, i.level, i.detail))
+            .collect::<Vec<_>>()
+    };
+    let none = ("interfaces".to_string(), Level::Fail, "no network interface to monitor yet".to_string());
+    assert_eq!(lines(FakeNet::default()).await, std::slice::from_ref(&none), "control: read, and there is none");
+    let unread = lines(FakeNet::default().unread()).await;
+    assert!(matches!(&unread[..], [(_, Level::Fail, d)] if d.contains("cannot be read")), "{unread:?}");
+    let no_role = lines(FakeNet::default().no_role("net7")).await;
+    assert!(
+        matches!(&no_role[..], [first, (n, Level::Warn, d)] if *first == none && n == "iface net7" && d.contains("not measured")),
+        "{no_role:?}"
+    );
+}

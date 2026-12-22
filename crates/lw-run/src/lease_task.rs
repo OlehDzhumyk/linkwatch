@@ -12,7 +12,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(10);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn lease_iface<'a>(name: &'a str, l: &LinkState) -> LeaseIface<'a> {
-    LeaseIface { name, ifindex: link::ifindex_sysfs(name), ipv4: l.ipv4, gateway: l.gateway }
+    LeaseIface { name, ifindex: link::ifindex_sysfs(name).known(), ipv4: l.ipv4, gateway: l.gateway }
 }
 
 fn check_all(watch: &mut LeaseWatch, ifaces: &[(String, IfaceRole)]) -> Vec<EventKind> {

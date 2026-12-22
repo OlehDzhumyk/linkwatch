@@ -188,8 +188,12 @@ mod tests {
     #[tokio::test]
     #[ignore = "sends one echo to every address of the local /24"]
     async fn live_count() {
-        let (name, _) =
-            link::list_candidates().into_iter().find(|(n, _)| link::read(n).gateway.is_some()).expect("an interface with a gateway");
+        let (name, _) = link::list_candidates()
+            .unwrap()
+            .paths
+            .into_iter()
+            .find(|(n, _)| link::read(n).gateway.is_some())
+            .expect("an interface with a gateway");
         let l = link::read(&name);
         let mut c = DeviceCounter::new();
         let r = count(&name, l.ipv4.unwrap(), l.prefix_len.unwrap(), &[], &mut c).await.unwrap();

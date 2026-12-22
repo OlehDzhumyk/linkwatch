@@ -54,7 +54,7 @@ pub async fn connect(iface: &str, dst: SocketAddrV6, timeout_d: Duration) -> Pro
         Ok(s) => s,
         Err(code) => return ProbeResult::fail(code),
     };
-    let scope = if super::icmp6::is_link_local(*dst.ip()) { crate::link::ifindex_sysfs(iface).unwrap_or(0) } else { 0 };
+    let scope = if super::icmp6::is_link_local(*dst.ip()) { crate::link::ifindex_sysfs(iface).known().unwrap_or(0) } else { 0 };
     let start = Instant::now();
     match begun(&sock.connect(&SockAddr::from(SocketAddrV6::new(*dst.ip(), dst.port(), 0, scope)))) {
         Begun::Connected | Begun::Refused => return ProbeResult::ok(ms(start.elapsed())),

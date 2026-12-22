@@ -16,7 +16,7 @@ use std::path::Path;
 /// (`resolvers::shared`): when the links have no server in common, that rule gives every server
 /// to every path.
 pub fn v6_for_path(iface: &str) -> Vec<Ipv6Addr> {
-    servers_in(Path::new("/run/systemd"), crate::link::ifindex_sysfs(iface), &resolv_confs())
+    servers_in(Path::new("/run/systemd"), crate::link::ifindex_sysfs(iface).known(), &resolv_confs())
 }
 
 /// [`v6_for_path`] with the files below `run_systemd`, the link `ifindex` (`None`: not known) and

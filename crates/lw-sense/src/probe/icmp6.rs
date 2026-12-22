@@ -30,7 +30,7 @@ pub async fn ping(iface: &str, dst: Ipv6Addr, timeout: Duration) -> ProbeResult 
         Ok(s) => s,
         Err(code) => return ProbeResult::fail(code),
     };
-    let scope = if is_link_local(dst) { crate::link::ifindex_sysfs(iface).unwrap_or(0) } else { 0 };
+    let scope = if is_link_local(dst) { crate::link::ifindex_sysfs(iface).known().unwrap_or(0) } else { 0 };
     // Connecting gives hard ICMPv6 errors (unreachable) as a recv error instead of a timeout.
     if let Err(e) = sock.connect(&SockAddr::from(SocketAddrV6::new(dst, 0, 0, scope))) {
         return ProbeResult::fail(err_code(&e, "connect_failed"));

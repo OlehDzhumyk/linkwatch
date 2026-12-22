@@ -2,6 +2,7 @@
 
 use lw_config::Config;
 use lw_model::{IfaceRole, LinkState, ProbeResult};
+use lw_sense::link::Candidates;
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex};
@@ -15,6 +16,10 @@ tokio::task_local! {
 struct State {
     /// No ICMP permission: every ping fails with "permission".
     denied: bool,
+    /// The interfaces cannot be read.
+    unread: bool,
+    /// The interfaces without a role.
+    no_role: Vec<String>,
     links: HashMap<String, LinkState>,
     /// (interface, target) that answers.
     answers: HashSet<(String, IpAddr)>,
@@ -48,8 +53,21 @@ impl FakeNet {
         self
     }
 
-    pub(super) fn ifaces(&self, cfg: &Config) -> Vec<(String, IfaceRole)> {
-        cfg.interfaces.iter().map(|i| (i.name.clone(), i.role.unwrap_or(IfaceRole::Wifi))).collect()
+    pub(crate) fn unread(self) -> Self {
+        self.state().unread = true;
+        self
+    }
+
+    /// The system does not give the role of `iface`.
+    pub(crate) fn no_role(self, iface: &str) -> Self {
+        self.state().no_role.push(iface.into());
+        self
+    }
+
+    pub(super) fn ifaces(&self, cfg: &Config) -> Option<Candidates> {
+        let state = self.state();
+        let paths = cfg.interfaces.iter().map(|i| (i.name.clone(), i.role.unwrap_or(IfaceRole::Wifi))).collect();
+        (!state.unread).then(|| Candidates { paths, no_role: state.no_role.clone() })
     }
 
     pub(super) fn link(&self, iface: &str) -> LinkState {

@@ -166,9 +166,11 @@ fn mac_and_mtu(base: &Path, iface: &str, role: IfaceRole) -> Vec<Line> {
 
 /// Task 0473: each USB tethering link that auto mode does not measure (the rule is in
 /// `lw_sense::link`), with the way to measure it. A link that the config names is measured: no line.
+/// Interfaces that were not read give no line here: the line "interfaces" says it for auto mode.
 fn skipped_tethers(net: &Path, monitored: &[(String, IfaceRole)]) -> Vec<Line> {
     lw_sense::link::skipped_tethers_in(net)
         .into_iter()
+        .flatten()
         .filter(|s| !monitored.iter().any(|(n, _)| *n == s.iface))
         .map(|s| {
             let fix = t::TETHER_FIX.arg("iface", &s.iface);

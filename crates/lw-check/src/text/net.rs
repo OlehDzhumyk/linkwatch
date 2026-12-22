@@ -6,6 +6,15 @@ texts! {
     IFACES_NONE: "no network interface to monitor yet" => "поки немає мережевого інтерфейсу, який можна відстежувати";
     IFACES_FIX: "plug in a cable or a network adapter, or join a Wi-Fi network at OS level (`sudo nmcli device wifi connect \"<network>\" --ask`): in auto mode the service adds it when it appears, with no restart"
         => "під'єднайте кабель або мережевий адаптер, або приєднайтеся до мережі Wi-Fi на рівні ОС (`sudo nmcli device wifi connect \"<network>\" --ask`): в автоматичному режимі служба додасть його, щойно він з'явиться, без перезапуску";
+    IFACES_UNREAD: "the network interfaces of this system cannot be read, so none is measured"
+        => "не вдається прочитати мережеві інтерфейси цієї системи, тому жоден не вимірюється";
+    IFACES_UNREAD_FIX: "list each interface with its `role` under [[interfaces]] in the config"
+        => "додайте кожен інтерфейс із його `role` у [[interfaces]] в конфігурації";
+    IFACE_NO_ROLE_NAME: "iface {iface}" => "інтерфейс {iface}";
+    IFACE_NO_ROLE: "this system does not say if it is Wi-Fi or Ethernet, so it is not measured"
+        => "система не повідомляє, чи це Wi-Fi, чи Ethernet, тому інтерфейс не вимірюється";
+    IFACE_NO_ROLE_FIX: "list {iface} with its `role` under [[interfaces]] in the config"
+        => "додайте {iface} із його `role` у [[interfaces]] в конфігурації";
 
     ICMP_NAME: "icmp permission" => "дозвіл ICMP";
     ICMP_DETAIL: "ping_group_range {range}, gid {gid}" => same;

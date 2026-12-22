@@ -18,8 +18,9 @@ const CREATED: &str = "2026-12-08T10:00:00Z";
 fn linkwatch(_: SocketAddr) -> UiAnswer {
     UiAnswer::Linkwatch
 }
-fn two_ifaces(_: &[String]) -> Vec<(String, Ipv4Addr)> {
-    vec![("eth0".into(), Ipv4Addr::new(192, 0, 2, 10)), ("wlan0".into(), Ipv4Addr::new(192, 0, 2, 11))]
+fn two_ifaces(_: &[String]) -> UpAddresses {
+    let found = vec![("eth0".into(), Ipv4Addr::new(192, 0, 2, 10)), ("wlan0".into(), Ipv4Addr::new(192, 0, 2, 11))];
+    UpAddresses { found, all_read: true }
 }
 fn box_name() -> Option<String> {
     Some("monitor".into())
@@ -171,7 +172,7 @@ fn a_wrong_owner_or_mode_gets_the_readers_fix_and_no_advice_for_a_new_token() {
 /// The addresses of a host whose only address on the home network is on the bridge `br0`: `eth0`
 /// is a port of it. The sysfs is a fake, and the rule is the real one.
 #[cfg(target_os = "linux")]
-fn bridge_host(named: &[String]) -> Vec<(String, Ipv4Addr)> {
+fn bridge_host(named: &[String]) -> UpAddresses {
     let root = tempfile::tempdir().unwrap();
     for name in ["br0", "docker0", "eth0/device", "eth1/device", "wg0"] {
         std::fs::create_dir_all(root.path().join(name)).unwrap();
@@ -216,7 +217,22 @@ fn a_host_without_a_home_address_is_told_what_the_list_leaves_out() {
     let mut c = case();
     c.web.token = Some(CONFIG_TOKEN.into());
     c.web.listen = Some("0.0.0.0:8080".parse().unwrap());
-    c.host.addresses = |_| Vec::new();
+    c.host.addresses = |_| UpAddresses { found: Vec::new(), all_read: true };
     let (_, out, _) = go(&c, &opts(false, false), "");
     assert!(out.contains("No home network IPv4 address found") && out.contains("VPN and container interfaces are not listed"), "{out}");
+}
+
+/// Task 0627: interfaces that were not read are not "no address", and an address that is known (a
+/// configured interface) still shows.
+#[test]
+fn a_host_whose_interfaces_are_not_read_is_not_told_that_it_has_no_address() {
+    let mut c = case();
+    c.web.token = Some(CONFIG_TOKEN.into());
+    c.web.listen = Some("0.0.0.0:8080".parse().unwrap());
+    c.host.addresses = |_| UpAddresses { found: Vec::new(), all_read: false };
+    let (_, out, _) = go(&c, &opts(false, false), "");
+    assert!(out.contains("cannot be read") && !out.contains("No home network IPv4 address found"), "{out}");
+    c.host.addresses = |named| UpAddresses { all_read: false, ..two_ifaces(named) };
+    let (_, out, _) = go(&c, &opts(false, false), "");
+    assert!(out.contains("cannot be read") && out.contains("http://192.0.2.10:8080/  (eth0)"), "{out}");
 }

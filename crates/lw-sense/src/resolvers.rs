@@ -36,7 +36,7 @@ pub fn for_paths<'a>(ifaces: impl IntoIterator<Item = &'a str>, public: &[IpAddr
         // The count only: an address in a log line can be the home's own (ADR 0012, task 0228).
         tracing::warn!(dropped, "IPv6 DNS servers are left out of the DNS probe set: it asks IPv4 servers only (ADR 0012 rule 2)");
     }
-    let links: Vec<Option<u32>> = ifaces.into_iter().map(crate::link::ifindex_sysfs).collect();
+    let links: Vec<Option<u32>> = ifaces.into_iter().map(|i| crate::link::ifindex_sysfs(i).known()).collect();
     ResolverSet::new(provider_in(Path::new("/run/systemd"), &links, resolv_conf_servers), public)
 }
 

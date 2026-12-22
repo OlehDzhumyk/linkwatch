@@ -322,8 +322,7 @@ async fn open_store(
         info!(sections = ?choice.config_changes, "session continued with changed settings that do not affect the measurement");
         store.send(Record::Event(EventKind::Note { text: format!("config changed: {}", choice.config_changes.join(", ")) }));
     }
-    let waiting = ifaces.is_empty().then(|| crate::hot_add::WAITING.to_string());
-    for text in [choice.network_note, start.note.clone(), waiting].into_iter().flatten() {
+    for text in [choice.network_note, start.note.clone()].into_iter().flatten().chain(p.ifaces.notes()) {
         // The stored note keeps the interface name; the line has its alias (task 0560).
         warn!("{}", alias_mac_names(&session_choice::journal_note(&text)));
         store.send(Record::Event(EventKind::Note { text }));

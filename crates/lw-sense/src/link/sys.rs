@@ -3,7 +3,8 @@
 
 use super::ipv6::{parse_if_inet6, parse_route_gateway6};
 use super::{
-    ArpEntry, SYS_NET, is_virtual_name, parse_arp_entries, parse_hex_u32, parse_route_gateway, pick_ipv4, prefix_from_mask, valid_name,
+    ArpEntry, IfaceIndex, SYS_NET, is_virtual_name, parse_arp_entries, parse_hex_u32, parse_route_gateway, pick_ipv4, prefix_from_mask,
+    valid_name,
 };
 use crate::model::{IfaceRole, Link6, LinkState};
 use std::net::Ipv4Addr;
@@ -39,6 +40,7 @@ pub fn read_with(iface: &str, v6: bool) -> LinkState {
         ipv4,
         prefix_len,
         gateway,
+        // `LinkState` cannot say "not read" yet: a failed read is 0 until task 0628.
         rx_bytes: read_u64(&base.join("statistics/rx_bytes")).unwrap_or(0),
         tx_bytes: read_u64(&base.join("statistics/tx_bytes")).unwrap_or(0),
     }
@@ -76,34 +78,35 @@ fn read6(iface: &str) -> Link6 {
     Link6 { gateway6, ..addrs }
 }
 
-/// [`super::detect_role`] under the sysfs directory `root` (a fake one in tests).
-pub fn detect_role_in(root: &Path, iface: &str) -> IfaceRole {
+/// [`super::detect_role`] under the sysfs directory `root` (a fake one in tests). Linux always gives
+/// a role: an interface that is not there or has no readable `type` is `Other`. A configured
+/// interface can appear after the start, so it must stay a path (task 0627).
+pub fn detect_role_in(root: &Path, iface: &str) -> Option<IfaceRole> {
     if !valid_name(iface) {
-        return IfaceRole::Other;
+        return Some(IfaceRole::Other);
     }
     let base = root.join(iface);
     if base.join("wireless").exists() || base.join("phy80211").exists() {
-        return IfaceRole::Wifi;
+        return Some(IfaceRole::Wifi);
     }
     // type 1 = ARPHRD_ETHER; a `device` link means real hardware.
     let is_ether = read_trim(&base.join("type")).is_some_and(|t| t == "1");
-    if is_ether && base.join("device").exists() { IfaceRole::Ethernet } else { IfaceRole::Other }
+    Some(if is_ether && base.join("device").exists() { IfaceRole::Ethernet } else { IfaceRole::Other })
 }
 
-/// The names of all interfaces under the sysfs directory `root`, sorted.
-pub(super) fn net_names(root: &Path) -> Vec<String> {
-    let Ok(dir) = std::fs::read_dir(root) else {
-        return Vec::new();
-    };
+/// The names of all interfaces under the sysfs directory `root`, sorted. None: the directory cannot
+/// be read.
+pub(super) fn net_names(root: &Path) -> Option<Vec<String>> {
+    let dir = std::fs::read_dir(root).ok()?;
     let mut out: Vec<String> =
         dir.filter_map(|e| e.ok()).filter_map(|e| e.file_name().into_string().ok()).filter(|n| valid_name(n)).collect();
     out.sort();
-    out
+    Some(out)
 }
 
 /// The physical, non-virtual ones of [`net_names`].
-pub(super) fn physical_names(root: &Path) -> Vec<String> {
-    net_names(root).into_iter().filter(|n| !is_virtual_name(n) && root.join(n).join("device").exists()).collect()
+pub(super) fn physical_names(root: &Path) -> Option<Vec<String>> {
+    Some(net_names(root)?.into_iter().filter(|n| !is_virtual_name(n) && root.join(n).join("device").exists()).collect())
 }
 
 fn read_trim(p: &Path) -> Option<String> {
@@ -129,12 +132,13 @@ fn ipv4_of(iface: &str, gateway: Option<Ipv4Addr>) -> Option<(Ipv4Addr, u8)> {
     pick_ipv4(&list, gateway)
 }
 
-/// Interface kernel index from `/sys/class/net/<iface>/ifindex`.
-pub fn ifindex_sysfs(iface: &str) -> Option<u32> {
+/// Interface kernel index from `/sys/class/net/<iface>/ifindex`. A name that no
+/// interface can have is `Gone`.
+pub fn ifindex_sysfs(iface: &str) -> IfaceIndex {
     if !valid_name(iface) {
-        return None;
+        return IfaceIndex::Gone;
     }
-    read_trim(&Path::new(SYS_NET).join(iface).join("ifindex"))?.parse().ok()
+    IfaceIndex::of_sysfs(read_trim(&Path::new(SYS_NET).join(iface).join("ifindex")).as_deref())
 }
 
 /// The entry of `ip` in `/proc/net/arp`, optionally filtered to `iface`.

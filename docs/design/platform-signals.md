@@ -1,6 +1,6 @@
 # Which signals a platform gives (spec for task 0405)
 
-Status: accepted by the owner, 2026-12-22: option a) for D1 to D5. Item 1 (0626) is built; items 2 to 7 are tasks 0627 to 0632. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
+Status: accepted by the owner, 2026-12-22: option a) for D1 to D5. Items 1 (0626) and 2 (0627) are built; items 3 to 7 are tasks 0628 to 0632. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
 Owner, 2026-12-22: "first the specification". Code citations are for master `31460ec1`.
 
 ## 1. Result in short
@@ -320,6 +320,9 @@ source of such ticks must correct this. A platform that can never read `link` ca
 `run` refuses to start there.
 
 ### 5.2 The other types
+
+The column "Today" is the state before item 2. Item 2 (0627) built the rows `IfaceRole`, the lists and
+`IfindexWatch`, and `Traffic` in memory. The stored `rx_delta` and `tx_delta` are item 3 (0628).
 
 | Type | Today | Recommended | Stored format |
 |---|---|---|---|

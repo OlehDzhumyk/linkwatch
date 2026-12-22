@@ -78,10 +78,10 @@ pub async fn check(cfg: &Config, fingerprint: Fingerprint) -> Vec<Item> {
 /// The lines of `check`, which print in each language.
 pub async fn check_lines(cfg: &Config, fingerprint: Fingerprint) -> Vec<Line> {
     let mut out = Vec::new();
-    let ifaces = net::ifaces(cfg);
+    let found = net::ifaces(cfg);
+    unmeasured_lines(found.as_ref(), &mut out);
+    let ifaces = found.unwrap_or_default().paths;
     if ifaces.is_empty() {
-        let line = item(Level::Fail, t::IFACES_NAME.p(), t::IFACES_NONE.p(), Some(t::IFACES_FIX.p()));
-        out.push(line.code("no_live_path"));
         // All problems of the host at once: the person must not find the next one at each run.
         preflight_net::icmp_permission(&mut out);
         host_lines(cfg, &ifaces, host::Ctx::default(), fingerprint, &mut out);
@@ -99,6 +99,23 @@ pub async fn check_lines(cfg: &Config, fingerprint: Fingerprint) -> Vec<Line> {
         preflight_router::router_checks(cfg, gw, &mut out).await;
     }
     out
+}
+
+/// The lines of what is not measured: no interface, interfaces that were not read (`None`), and each
+/// one without a role (task 0627).
+fn unmeasured_lines(found: Option<&lw_sense::link::Candidates>, out: &mut Vec<Line>) {
+    let none = match found {
+        None => Some((&t::IFACES_UNREAD, &t::IFACES_UNREAD_FIX)),
+        Some(c) if c.paths.is_empty() => Some((&t::IFACES_NONE, &t::IFACES_FIX)),
+        Some(_) => None,
+    };
+    if let Some((detail, fix)) = none {
+        out.push(item(Level::Fail, t::IFACES_NAME.p(), detail.p(), Some(fix.p())).code("no_live_path"));
+    }
+    for iface in found.iter().flat_map(|c| &c.no_role) {
+        let fix = t::IFACE_NO_ROLE_FIX.arg("iface", iface);
+        out.push(item(Level::Warn, t::IFACE_NO_ROLE_NAME.arg("iface", iface), t::IFACE_NO_ROLE.p(), Some(fix)));
+    }
 }
 
 /// The lines of the host itself: they need no path. Without an interface, the "wired path" line

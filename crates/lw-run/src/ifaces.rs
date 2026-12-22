@@ -1,23 +1,61 @@
 //! The interface list of a run: the configured paths, or the physical interfaces in auto mode.
 
 use super::*;
+use link::Candidates;
 
-/// Resolve the interface list: configured ones, or auto-detected physical interfaces.
+/// The paths to measure: the configured interfaces, or the physical ones in auto mode. An empty list
+/// does not say if there is none or if nobody could read them: a caller that tells the person
+/// which one asks [`find_ifaces`].
 pub fn resolve_ifaces(cfg: &Config) -> Vec<(String, IfaceRole)> {
-    resolve_ifaces_in(cfg, std::path::Path::new(link::SYS_NET))
+    find_ifaces(cfg).unwrap_or_default().paths
 }
 
-/// [`resolve_ifaces`] with the sysfs directory `root` (a fake one in tests).
-pub(crate) fn resolve_ifaces_in(cfg: &Config, root: &std::path::Path) -> Vec<(String, IfaceRole)> {
-    if auto_mode(cfg) {
-        link::list_candidates_in(root)
-    } else {
-        cfg.interfaces.iter().map(|i| (i.name.clone(), i.role.unwrap_or_else(|| link::detect_role(&i.name)))).collect()
-    }
+/// The interfaces of the configuration or of auto mode, with those that have no role. None: auto mode
+/// cannot read the interfaces of this system.
+pub fn find_ifaces(cfg: &Config) -> Option<Candidates> {
+    find_ifaces_in(cfg, std::path::Path::new(link::SYS_NET))
+}
+
+/// [`find_ifaces`] with the sysfs directory `root` (a fake one in tests).
+pub(crate) fn find_ifaces_in(cfg: &Config, root: &std::path::Path) -> Option<Candidates> {
+    if auto_mode(cfg) { link::list_candidates_in(root) } else { Some(configured(cfg, link::detect_role)) }
+}
+
+/// The configured interfaces. The role of the configuration wins; `detect` gives the others, None
+/// when the system does not say it.
+fn configured(cfg: &Config, detect: impl Fn(&str) -> Option<IfaceRole>) -> Candidates {
+    cfg.interfaces.iter().map(|i| (i.name.clone(), i.role.or_else(|| detect(&i.name)))).collect()
 }
 
 /// Auto mode: the config lists no interface, so the run takes the physical ones, also those that
 /// appear later (task 0434).
 pub fn auto_mode(cfg: &Config) -> bool {
     cfg.interfaces.is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Task 0627: the configuration gives the role that the system does not, and wins over the one
+    /// that it does. An interface without a role is no path, and its name is kept.
+    #[test]
+    fn the_configured_role_wins_and_no_role_is_no_path() {
+        use IfaceRole::{Ethernet, Other, Wifi};
+        // (role in the config, role of the system, role of the path)
+        let rows = [
+            (Some(Wifi), None, Some(Wifi)),
+            (Some(Wifi), Some(Ethernet), Some(Wifi)),
+            (None, Some(Ethernet), Some(Ethernet)),
+            (None, Some(Other), Some(Other)),
+            (None, None, None),
+        ];
+        for (role, system, want) in rows {
+            let iface = config::IfaceConfig { name: "net7".into(), role };
+            let found = configured(&Config { interfaces: vec![iface], ..Default::default() }, |_| system);
+            let paths: Vec<_> = want.map(|r| ("net7".to_string(), r)).into_iter().collect();
+            let no_role = if want.is_none() { vec!["net7".to_string()] } else { Vec::new() };
+            assert_eq!(found, Candidates { paths, no_role }, "config {role:?}, system {system:?}");
+        }
+    }
 }

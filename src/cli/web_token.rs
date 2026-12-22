@@ -5,7 +5,7 @@
 
 mod qr;
 
-use lw_check::web_access::{self, Reach, UiAnswer};
+use lw_check::web_access::{self, Reach, UiAnswer, UpAddresses};
 use lw_config::credentials::{self, FileToken};
 use lw_config::{Config, LAN_LISTEN, Web};
 use std::io::{BufRead, Write};
@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 const CONFIG_LINE: &str = "this token comes from the config file; `--new` does not change it";
 pub(super) const SUDO_LINE: &str = "run with sudo (the token file is readable by root and the linkwatch group)";
 pub(super) const PORT_BUSY: &str = "port busy, change [web] listen";
+const UNREAD_LINE: &str = "The network interfaces of this computer cannot be read: it can have addresses that are not listed \
+                           here. Look for them in the network settings of the system.";
 const CHAT_LINE: &str = "Do not send this token in a chat: whoever has it controls the measurement.";
 
 /// The flags of the command.
@@ -41,7 +43,7 @@ pub(crate) struct Host {
     pub(crate) group: fn() -> Result<Option<u32>, String>,
     pub(crate) answer: fn(SocketAddr) -> UiAnswer,
     /// The addresses to open; it takes `named`.
-    pub(crate) addresses: fn(&[String]) -> Vec<(String, Ipv4Addr)>,
+    pub(crate) addresses: fn(&[String]) -> UpAddresses,
     /// The names of `[[interfaces]]`: their addresses always show.
     pub(crate) named: Vec<String>,
     pub(crate) hostname: fn() -> Option<String>,
@@ -242,7 +244,9 @@ fn print_access(token: &str, listen: SocketAddr, note: Option<&str>, web: &Web, 
 }
 
 fn reach_and_addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, io: &mut Io) {
-    let lan = if listen.ip().is_unspecified() { (host.addresses)(&host.named) } else { Vec::new() };
+    // Only an unspecified address needs the interfaces: another one is the address to open.
+    let not_asked = UpAddresses { found: Vec::new(), all_read: true };
+    let UpAddresses { found: lan, all_read } = if listen.ip().is_unspecified() { (host.addresses)(&host.named) } else { not_asked };
     let (reach, asked) = web_access::reach(listen, lan.first().map(|(_, ip)| *ip), host.answer);
     let header = match reach {
         Reach::Open => "Open one of these addresses",
@@ -265,6 +269,12 @@ fn reach_and_addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, i
         }
     };
     let urls = urls(listen, lan, io);
+    if !all_read {
+        say(io.out, UNREAD_LINE);
+        if urls.is_empty() {
+            return; // not "no address found": nobody looked (task 0627)
+        }
+    }
     list_addresses(token, listen, &urls, header, o, host, io);
 }
 
