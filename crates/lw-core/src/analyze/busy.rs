@@ -43,6 +43,13 @@ pub(super) struct BusyTime {
     readings: Vec<(DateTime<Utc>, f64)>,
 }
 
+/// The busy times that hold `minute`, by index. Two can: they share the minute of a channel change.
+/// `times` is in order, so this is a binary search.
+fn holding(times: &[BusyTime], minute: i64) -> impl Iterator<Item = usize> + '_ {
+    let first = times.partition_point(|t| minute_index(t.span.1) <= minute);
+    (first..times.len()).take_while(move |i| minute_index(times[*i].span.0) <= minute)
+}
+
 /// What the busy rules keep of one Wi-Fi path besides the readings in [`RadioAcc::busy`].
 #[derive(Default)]
 pub(super) struct Channel {

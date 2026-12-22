@@ -240,7 +240,7 @@ fn each_state_of_the_table_gives_its_cause_and_its_blind() {
     let s = reject;
     let rows: Vec<(&str, Scene, bool, &str)> = vec![
         ("2: a healthy cable", Scene { other: Other::CableOk, ..s() }, true, ""),
-        ("3: the cable failed too", Scene { other: Other::CableFails, ..s() }, true, ""),
+        ("3: the cable failed too", Scene { other: Other::CableFails, ..s() }, false, ""),
         ("3b: a Wi-Fi path on a calm channel failed too", Scene { other: Other::WifiFails(1.0), ..s() }, true, ""),
         ("4: a Wi-Fi path in its own busy time failed too", Scene { other: Other::WifiFails(30.0), ..s() }, true, "b_busy_raised"),
         ("5: the router answered", Scene { state: wan_down, ..s() }, false, ""),
@@ -327,6 +327,9 @@ fn a_harmful_busy_time_is_a_session_finding() {
         ("our own traffic", Scene { own: Own::Traffic(2), ..reject() }),
         ("a calm channel", Scene { busy: calm, ..reject() }),
         ("the router answered each time: the fault is beyond it", Scene { state: wan_down, ..reject() }),
+        ("a cable failed each time: the air is not the reason", Scene { other: Other::CableFails, ..reject() }),
+        ("the same, over the fixed limit", Scene { busy: |m| half_hour(m) * 4.0, other: Other::CableFails, ..reject() }),
+        ("the router answered each time, over the fixed limit", Scene { busy: |m| half_hour(m) * 4.0, state: wan_down, ..reject() }),
         ("two very late answers can be chance", Scene { outages: vec![], stalls: vec![2400, 2700], ..reject() }),
         ("late answers with our own traffic", Scene { outages: vec![], stalls: vec![2400, 2700, 3000], own: Own::Traffic(2), ..reject() }),
     ];

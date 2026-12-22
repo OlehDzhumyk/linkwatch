@@ -1,7 +1,7 @@
 //! The session finding of the busy times: when, how busy, and how much more the path failed then.
 
 use super::super::accs::IfAcc;
-use super::super::attribution::NetworkCause;
+use super::super::attribution::names_raised_channel;
 use super::*;
 
 /// The measured ticks and the bad ones of a path by minute, without the ticks of our own load and of a
@@ -27,27 +27,24 @@ impl MinuteTicks {
             m.bad += u32::from(bad);
         }
     }
-
-    /// The ticks and the bad ticks of the minutes that `held` takes.
-    fn count(&self, held: impl Fn(i64) -> bool) -> Counted {
-        self.0.iter().filter(|m| held(m.minute)).fold(Counted::default(), |c, m| Counted {
-            ticks: c.ticks + u64::from(m.ticks),
-            bad: c.bad + u64::from(m.bad),
-            stalls: c.stalls,
-        })
-    }
 }
 
 /// What one part of the session had.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Counted {
-    ticks: u64,
-    bad: u64,
+pub(super) struct Counted {
+    pub(super) ticks: u64,
+    pub(super) bad: u64,
     /// Stalls on an idle local link.
-    stalls: u64,
+    pub(super) stalls: u64,
 }
 
 impl Counted {
+    fn add(&mut self, o: Self) {
+        self.ticks += o.ticks;
+        self.bad += o.bad;
+        self.stalls += o.stalls;
+    }
+
     /// The share (%) of the ticks that failed.
     fn bad_pct(self) -> f64 {
         share(self.bad, self.ticks)
@@ -65,8 +62,8 @@ pub struct HarmfulBusyTime {
     to: DateTime<Utc>,
     pct: f64,
     usual: f64,
-    during: Counted,
-    other: Counted,
+    pub(super) during: Counted,
+    pub(super) other: Counted,
     /// The median signal (dBm) then and in the other time on this channel, when it was weaker.
     signal: Option<(f64, f64)>,
 }
@@ -78,34 +75,54 @@ pub(in crate::analyze) fn harmful(a: &IfAcc, eps: &[&Episode], tick_s: f64) -> V
     if times.is_empty() {
         return vec![];
     }
-    let stalls: Vec<DateTime<Utc>> = idle_stalls(&a.stall, tick_s).collect();
-    let counted = |held: &dyn Fn(i64) -> bool| Counted {
-        stalls: stalls.iter().filter(|t| held(minute_index(**t))).count() as u64,
-        ..a.radio.channel.ticks.count(held)
-    };
-    let holds = |t: &BusyTime, minute: i64| (minute_index(t.span.0)..minute_index(t.span.1)).contains(&minute);
-    // Two busy times can share the minute of a channel change, so the other time is counted by itself.
-    let other = counted(&|m| !times.iter().any(|t| holds(t, m)));
-    let mut out: Vec<HarmfulBusyTime> = times
-        .iter()
-        .map(|t| (t, counted(&|m| holds(t, m))))
-        .filter(|(t, c)| {
-            let held = |e: &Episode| a.radio.time_of(times, e.start, e.end).is_some_and(|(held, _)| held == *t);
-            // An outage that is proven beyond the router has another cause: it is no harm of the channel.
-            let named = |e: &Episode| e.finding.network_causes.contains(&NetworkCause::BusyChannel);
-            does_harm(eps.iter().filter(|e| named(e) && held(e)).count() as u32, *c, other)
-        })
-        .map(|(t, during)| HarmfulBusyTime {
+    let (during, other) = counted(a, tick_s);
+    let outages = named_outages(&a.radio, eps);
+    let signals = weaker_signals(&a.radio);
+    let mut out: Vec<HarmfulBusyTime> = (times.iter().zip(during).zip(outages).zip(signals))
+        .filter(|(((_, during), outages), _)| does_harm(*outages, *during, other))
+        .map(|(((t, during), _), signal)| HarmfulBusyTime {
             from: t.span.0,
             to: t.span.1,
             pct: t.pct,
             usual: t.usual,
             during,
             other,
-            signal: weaker_signal(&a.radio, t),
+            signal,
         })
         .collect();
     out.sort_by_key(|t| std::cmp::Reverse((t.during.bad, t.during.stalls)));
+    out
+}
+
+/// What each busy time had, and what the other time had: each minute and each stall once in every busy
+/// time that holds it, or once in the other time.
+fn counted(a: &IfAcc, tick_s: f64) -> (Vec<Counted>, Counted) {
+    let times = &a.radio.channel.times;
+    let (mut during, mut other) = (vec![Counted::default(); times.len()], Counted::default());
+    let mut add = |minute: i64, c: Counted| {
+        let mut held = holding(times, minute).peekable();
+        if held.peek().is_none() {
+            other.add(c);
+        }
+        held.for_each(|i| during[i].add(c));
+    };
+    for m in &a.radio.channel.ticks.0 {
+        add(m.minute, Counted { ticks: u64::from(m.ticks), bad: u64::from(m.bad), stalls: 0 });
+    }
+    idle_stalls(&a.stall, tick_s).for_each(|t| add(minute_index(t), Counted { stalls: 1, ..Default::default() }));
+    (during, other)
+}
+
+/// The number of outages of each busy time that name the raised channel. An outage with another cause
+/// (proven beyond the router, or a cable failed too) is no harm of the channel.
+fn named_outages(a: &RadioAcc, eps: &[&Episode]) -> Vec<u32> {
+    let times = &a.channel.times;
+    let mut out = vec![0; times.len()];
+    for e in eps.iter().filter(|e| names_raised_channel(&e.finding)) {
+        if let Some((t, _)) = a.time_of(times, e.start, e.end) {
+            out[times.partition_point(|o| o.span.0 < t.span.0)] += 1;
+        }
+    }
     out
 }
 
@@ -117,15 +134,27 @@ fn does_harm(outages: u32, during: Counted, other: Counted) -> bool {
         || (during.stalls >= u64::from(HARM_MIN_EVENTS) && more(during.stalls, other.stalls))
 }
 
-/// The median signal in the busy time and in the other time, both on the channel of the busy time,
-/// when it was at least [`SIGNAL_WEAKER_DB`] weaker.
-fn weaker_signal(a: &RadioAcc, t: &BusyTime) -> Option<(f64, f64)> {
+/// For each busy time: the median signal in it and in the time without a busy channel, both on its
+/// channel, when it was at least [`SIGNAL_WEAKER_DB`] weaker.
+fn weaker_signals(a: &RadioAcc) -> Vec<Option<(f64, f64)>> {
+    let times = &a.channel.times;
     let on: BTreeMap<DateTime<Utc>, u32> = a.wifi_freqs.iter().copied().collect();
-    let in_a_busy_time = |at: DateTime<Utc>| a.channel.times.iter().any(|t| (t.span.0..t.span.1).contains(&at));
-    let here = || a.signal.iter().filter(|(at, _)| on.get(at) == Some(&t.freq_mhz));
-    let then = median(here().filter(|(at, _)| (t.span.0..t.span.1).contains(at)).map(|(_, s)| f64::from(*s)))?;
-    let usual = median(here().filter(|(at, _)| !in_a_busy_time(*at)).map(|(_, s)| f64::from(*s)))?;
-    (then <= usual - SIGNAL_WEAKER_DB).then_some((then, usual))
+    let mut then: Vec<Vec<f64>> = vec![vec![]; times.len()];
+    let mut calm: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
+    for (at, dbm) in &a.signal {
+        let (Some(freq), dbm) = (on.get(at), f64::from(*dbm)) else { continue };
+        let mut held = holding(times, minute_index(*at)).peekable();
+        if held.peek().is_none() {
+            calm.entry(*freq).or_default().push(dbm);
+        }
+        held.filter(|i| times[*i].freq_mhz == *freq).for_each(|i| then[i].push(dbm));
+    }
+    let usual: BTreeMap<u32, f64> = calm.into_iter().filter_map(|(freq, v)| Some((freq, median(v)?))).collect();
+    let weaker = |(t, then): (&BusyTime, Vec<f64>)| {
+        let (then, usual) = (median(then)?, *usual.get(&t.freq_mhz)?);
+        (then <= usual - SIGNAL_WEAKER_DB).then_some((then, usual))
+    };
+    times.iter().zip(then).map(weaker).collect()
 }
 
 /// The lines of the report about the harmful busy times of `iface`, with times in `tz`.

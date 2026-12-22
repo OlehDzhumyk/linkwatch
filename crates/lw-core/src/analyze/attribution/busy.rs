@@ -2,7 +2,7 @@
 //! says when the channel around an outage was too busy, for `network` (the cause) and `blinding`.
 //! `analyze::busy` measures the channel.
 
-use super::{IncidentFacts, Msg, limits};
+use super::{Finding, IncidentFacts, Msg, limits};
 use crate::analyze::busy::shown_pct;
 use crate::model::IfaceRole;
 
@@ -18,19 +18,31 @@ fn always_too_busy(pct: Option<f64>) -> Option<f64> {
     pct.filter(|b| *b >= limits::BUSY_CHANNEL_PCT)
 }
 
+/// The finding names the raised channel as a likely reason ([`of`]), not only a channel at the fixed
+/// limit: that one is named beside each other cause too.
+pub fn names_raised_channel(f: &Finding) -> bool {
+    f.evidence.iter().any(|e| e.msg.code == "a_busy_raised")
+}
+
 /// The channel around an outage of a path was too busy to say what failed behind it.
 pub fn is_busy_air(pct: Option<f64>, full: bool) -> bool {
     full || always_too_busy(pct).is_some()
 }
 
+/// A path that is not Wi-Fi failed in the same outage: the air cannot be the reason for both.
+fn failed_without_radio(f: &IncidentFacts) -> bool {
+    f.other_failed.iter().any(|o| o.role != IfaceRole::Wifi)
+}
+
 /// The busy channel of the incident: much busier than usual because of other senders, else at the
 /// fixed limit, else much busier than usual with a part of our own load (a blind only). A raised
-/// channel says nothing about an outage that is proven beyond the router (ADR 0010).
+/// channel is no reason for an outage that is proven beyond the router (ADR 0010), or that a path
+/// without radio had too.
 pub(super) fn of(f: &IncidentFacts) -> Option<BusyAir> {
     if f.role != IfaceRole::Wifi {
         return None;
     }
-    if let Some(r) = f.busy_raised.filter(|_| !f.beyond_router_proven) {
+    if let Some(r) = f.busy_raised.filter(|_| !f.beyond_router_proven && !failed_without_radio(f)) {
         let (pct, usual) = (shown_pct(r.pct), shown_pct(r.usual));
         return Some(BusyAir {
             cause: Some(crate::msg!(

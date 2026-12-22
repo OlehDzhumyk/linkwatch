@@ -1,4 +1,4 @@
-use super::super::stages::fixtures::t0;
+use super::super::stages::fixtures::{episode, t0};
 use super::*;
 
 fn at(s: i64) -> DateTime<Utc> {
@@ -180,10 +180,26 @@ fn a_minute_with_two_busy_channels_leaves_the_other_time_right() {
     for s in 0..100 * 60 {
         a.radio.channel.ticks.feed(at(s), s / 60 == 49);
     }
+    // Four late answers in the shared minute, one on a calm channel.
+    a.stall.stall_events = [49 * 60 + 5, 49 * 60 + 15, 49 * 60 + 25, 49 * 60 + 35, 5 * 60].map(|s| (at(s), 0)).to_vec();
     let mut ifs = BTreeMap::from([("wlo1".to_string(), a)]);
     seal(&mut ifs);
     let a = &ifs["wlo1"];
-    assert_eq!(a.radio.channel.times.len(), 2);
     a.radio.channel.times.iter().for_each(|t| assert!((t.span.0..t.span.1).contains(&at(60 * 49))));
-    assert_eq!(finding::harmful(a, &[], 1.0), []);
+    // Busy: 40..50 on one channel, 49..60 on the other one. The other 80 minutes have no failed tick.
+    let counted = |ticks: u64, bad, stalls| finding::Counted { ticks: ticks * 60, bad, stalls };
+    let found: Vec<_> = finding::harmful(a, &[], 1.0).iter().map(|t| (t.during, t.other)).collect();
+    assert_eq!(found, [(counted(10, 60, 4), counted(80, 0, 1)), (counted(11, 60, 4), counted(80, 0, 1))]);
+
+    // Three outages in the shared minute, and no late answer: each belongs to one busy time only.
+    let outage = |s: i64| {
+        let mut e = episode("wlo1", IfaceRole::Wifi, 49 * 60 + s, 10, PathState::LanDown);
+        let msg = Msg { code: "a_busy_raised".into(), ..Default::default() };
+        e.finding.evidence.push(crate::analyze::attribution::Evidence { suspect: None, explains_s: 0.0, host: false, msg });
+        e
+    };
+    let eps = [outage(0), outage(20), outage(40)];
+    let a = IfAcc { radio: std::mem::take(&mut ifs.get_mut("wlo1").unwrap().radio), ..Default::default() };
+    let found: Vec<_> = finding::harmful(&a, &eps.each_ref(), 1.0).iter().map(|t| (t.during, t.other)).collect();
+    assert_eq!(found, [(counted(10, 60, 0), counted(80, 0, 0))]);
 }

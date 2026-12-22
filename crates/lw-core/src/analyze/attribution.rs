@@ -18,7 +18,7 @@ mod grade;
 mod limits;
 mod network;
 
-pub use busy::is_busy_air;
+pub use busy::{is_busy_air, names_raised_channel};
 pub use facts::{DnsFacts, DriverReset, IncidentFacts, OtherFailure, OwnTicks};
 
 /// Graded result of one incident.
