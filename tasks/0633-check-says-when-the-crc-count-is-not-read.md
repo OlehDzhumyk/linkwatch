@@ -1,7 +1,7 @@
 ---
 id: 0633
 title: "check says when the CRC count is not read"
-status: doing
+status: done
 priority: p2
 size: xs
 depends:
@@ -16,12 +16,12 @@ Source: step E1 of the Ethernet telemetry spec (task 0221).
 
 ## Done when
 
-- [ ] An absent, empty or non-numeric `rx_crc_errors` reads "not read" and the line is not `ok`.
-- [ ] The text of a count of 0 says that it does not prove a good cable.
-- [ ] A count above 0 gives `WARN`, as before.
-- [ ] A Wi-Fi interface has no such line; an interface without a carrier keeps its counts.
-- [ ] English and Ukrainian texts; the CHANGELOG names the effect on the API.
-- [ ] No golden file changes.
+- [x] An absent, empty or non-numeric `rx_crc_errors` reads "not read" and the line is not `ok`.
+- [x] The text of a count of 0 says that it does not prove a good cable.
+- [x] A count above 0 gives `WARN`, as before.
+- [x] A Wi-Fi interface has no such line; an interface without a carrier keeps its counts.
+- [x] English and Ukrainian texts; the CHANGELOG names the effect on the API.
+- [x] No golden file changes.
 
 ## How to check
 
