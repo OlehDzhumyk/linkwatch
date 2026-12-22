@@ -7,6 +7,8 @@ use crate::target_watch::task::{watch_loop, watch_parts};
 use futures::future::BoxFuture;
 use tokio::task::JoinSet;
 
+mod adapters;
+
 /// Starts one new start check and gives its level when it ends; `None`: it did not end (task 0481
 /// f2). The binary gives it (lw-run imports no lw-check): a run of its own, after the run that
 /// goes on now, so its level is of the network of now.
@@ -383,6 +385,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
         tasks.spawn(supervise("digest", ctx.clone(), crate::digest_task::digest_loop)); // task 0429: opt-in
     }
     tasks.spawn(supervise("managers", ctx.clone(), crate::managers_task::managers_loop)); // task 0426: every level
+    tasks.spawn(supervise("adapters", ctx.clone(), adapters::adapters_loop)); // task 0662
     crate::public_addr_task::spawn(ctx, tasks); // task 0225: opt-in (`targets.stun`)
 }
 
