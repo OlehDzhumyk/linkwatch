@@ -1,8 +1,11 @@
 //! Steps 4 and 5 of `compare`: the time with 2+ observers, and the clusters of network-caused
 //! episodes across sessions within the clock tolerance.
 
-use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, SessionRow, kind, trust};
-use crate::analyze::{Episode, SessionResult, limits};
+use super::span::{Span, tolerance};
+use super::stayed_up::{partly_up, stayed_up};
+use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, kind, trust};
+use crate::analyze::{Episode, IfaceReport, SessionResult, limits};
+use crate::model::IfaceRole;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeSet;
 
@@ -44,8 +47,6 @@ impl<'a> Cluster<'a> {
     }
 }
 
-type Span = (DateTime<Utc>, DateTime<Utc>);
-
 /// The clusters of the network-caused episodes of the sessions that `keep` selects, in time order.
 fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usize) -> bool) -> Vec<Cluster<'a>> {
     let mut eps: Vec<(usize, &Episode)> = sessions
@@ -74,16 +75,21 @@ fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usiz
 /// So the kind and the detail are the ones without it. The parts of a cluster that only polluted
 /// observers saw, outside the clusters of clean observers, are `not_confirmed` and in no tally; a
 /// short edge beside a clean failure is no row ([`Cluster::is_edge`]).
+///
+/// A point with no network-caused episode in the cluster is a witness only when it stayed up
+/// ([`stayed_up`], task 0613). A clean point with a path that was up for a real part ([`partly_up`]) is not
+/// listed, but it counts as active and keeps the kind from being `shared_outage`. Any other point
+/// takes no part, as a polluted one. One failed point without a witness makes no incident.
 pub(super) fn correlate(
     sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
     opts: &CompareOpts,
     trust: &trust::Trust,
 ) -> (Vec<CorrelatedIncident>, kind::Tallies) {
-    let tol = Duration::milliseconds((opts.tolerance_s * 1000.0).round() as i64);
+    let tol = tolerance(opts.tolerance_s);
     let label = |i: usize| sessions[i].label.clone();
     let present = |c: &Cluster<'_>, aff: &BTreeSet<usize>| -> Vec<usize> {
-        (0..sessions.len()).filter(|&i| aff.contains(&i) || measured_during(&sessions[i], c.start, c.end, tol)).collect()
+        (0..sessions.len()).filter(|&i| aff.contains(&i) || stayed_up(&sessions[i], (c.start, c.end), tol)).collect()
     };
     let mut correlated = Vec::new();
     let mut tally = kind::Tallies::default();
@@ -95,7 +101,18 @@ pub(super) fn correlate(
             continue;
         }
         let unaff: Vec<usize> = active.iter().copied().filter(|i| !aff.contains(i)).collect();
-        let view = kind::ClusterView { items: &c.items, affected: &aff, unaffected: &unaff, active: active.len(), session_bands };
+        let left_out = (0..sessions.len()).filter(|i| trust.is_clean(*i) && !active.contains(i));
+        // The paths that were up for a part, by point.
+        let partly: Vec<Vec<&IfaceReport>> =
+            left_out.map(|i| partly_up(&sessions[i], (c.start, c.end), tol)).filter(|paths| !paths.is_empty()).collect();
+        let view = kind::ClusterView {
+            items: &c.items,
+            affected: &aff,
+            unaffected: &unaff,
+            partly_up: partly.len(),
+            radio_partly_up: partly.iter().flatten().any(|path| path.role == Some(IfaceRole::Wifi)),
+            session_bands,
+        };
         let (kind, detail) = kind::of(&view, label, &mut tally);
         let (affected, unaffected) = (aff.iter().map(|&i| label(i)).collect(), unaff.iter().map(|&i| label(i)).collect());
         correlated.push(CorrelatedIncident { start: c.start, end: c.end, kind, detail, affected, unaffected });
@@ -116,14 +133,6 @@ pub(super) fn correlate(
     }
     correlated.sort_by_key(|ci| ci.start);
     (correlated, tally)
-}
-
-/// Whether `s` measured from `start` to `end`: it has probe ticks, covers the time and has no gap in it.
-fn measured_during(s: &SessionResult, start: DateTime<Utc>, end: DateTime<Utc>, tol: Duration) -> bool {
-    let (Some(f), Some(t)) = (s.report.from, s.report.to) else { return false };
-    let covered = f <= end + tol && t >= start - tol;
-    let gapped = s.gaps.iter().any(|(gs, ge)| *gs < end + tol && *ge > start - tol);
-    SessionRow::measures(&s.report) && covered && !gapped
 }
 
 /// Hours when 2 or more sessions were active at the same time.

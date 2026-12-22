@@ -5,17 +5,20 @@ use crate::analyze::Episode;
 use crate::model::{IfaceRole, Verdict};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// One cluster of overlapping episodes of clean observers, with the clean sessions that were active
-/// during it. A polluted observer is in no view (rule M15, task 0412).
+/// One cluster of overlapping episodes of clean observers, with the clean sessions that failed in
+/// it or were up. A polluted observer (rule M15, task 0412) and a point that was down with another
+/// cause (task 0613) are in no view.
 pub(super) struct ClusterView<'a> {
     /// The episodes, each with the index of its session.
     pub items: &'a [(usize, &'a Episode)],
     /// Sessions with an episode in the cluster.
     pub affected: &'a BTreeSet<usize>,
-    /// Active sessions without an episode in the cluster.
+    /// Sessions that stayed up during the cluster (`stayed_up::stayed_up`).
     pub unaffected: &'a [usize],
-    /// Number of active sessions.
-    pub active: usize,
+    /// Number of other sessions with a path that was up for a real part of the cluster (`stayed_up::partly_up`).
+    pub partly_up: usize,
+    /// One of these paths is Wi-Fi, so the radio of the router worked in that part.
+    pub radio_partly_up: bool,
     /// The Wi-Fi bands of every session, by index.
     pub session_bands: &'a [BTreeSet<String>],
 }
@@ -35,22 +38,25 @@ pub(super) struct Tallies {
 /// episode proves that the radio carried traffic (`Verdict::proves_radio_carried_traffic`), so it
 /// is no Wi-Fi fault at that point (review 0300 R4).
 ///
-/// Only the cable of a clean observer makes an outage Wi-Fi-only: the view has no polluted one.
+/// Only the cable of a clean observer makes an outage Wi-Fi-only: the view has no polluted one. That
+/// cable is the proof, so another point that was partly up changes nothing, except a Wi-Fi one: for
+/// it the radio worked. An outage beside any partly-up point is never shared (review 0613 r1 f1).
 pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Tallies) -> (CorrelatedKind, String) {
     let aff_bands: BTreeSet<String> = c.items.iter().filter_map(|(_, ep)| ep.band.clone()).collect();
     let unaff_other_band = !aff_bands.is_empty() && c.unaffected.iter().any(|&i| c.session_bands[i].iter().any(|b| !aff_bands.contains(b)));
     let all_wifi = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.role == IfaceRole::Wifi);
     let wired_stayed_up = c.items.iter().any(|(_, ep)| ep.cause == Verdict::WifiProblem);
     let radio_carried = !c.items.is_empty() && c.items.iter().all(|(_, ep)| ep.cause.proves_radio_carried_traffic());
-    let active = c.active;
-    if c.unaffected.is_empty() && all_wifi && wired_stayed_up {
+    let failed = c.affected.len();
+    let active = failed + c.unaffected.len() + c.partly_up;
+    if c.unaffected.is_empty() && all_wifi && wired_stayed_up && !c.radio_partly_up {
         t.wifi_only += 1;
         let on = if aff_bands.len() == 1 { aff_bands.iter().next().map(|b| format!(" on {b}")).unwrap_or_default() } else { String::new() };
         let detail =
-            format!("all {active} active Wi-Fi observers failed{on} while a co-located wired path stayed online (AP / Wi-Fi radio issue)");
+            format!("all {failed} active Wi-Fi observers failed{on} while a co-located wired path stayed online (AP / Wi-Fi radio issue)");
         return (CorrelatedKind::WifiOnlyOutage, detail);
     }
-    if c.unaffected.is_empty() {
+    if c.unaffected.is_empty() && c.partly_up == 0 {
         t.shared += 1;
         return (CorrelatedKind::SharedOutage, format!("all {active} active observers failed simultaneously (router / line / ISP)"));
     }
@@ -70,5 +76,5 @@ pub(super) fn of(c: &ClusterView, label: impl Fn(usize) -> String, t: &mut Talli
         *t.band.entry(b.clone()).or_default() += 1;
         return (CorrelatedKind::BandSpecific, format!("only {b} observers failed while other band(s) stayed online"));
     }
-    (CorrelatedKind::PartialOverlap, format!("{} of {active} active observers failed", c.affected.len()))
+    (CorrelatedKind::PartialOverlap, format!("{failed} of {active} active observers failed"))
 }

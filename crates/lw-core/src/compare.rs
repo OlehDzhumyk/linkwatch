@@ -18,6 +18,8 @@ mod findings;
 mod kind;
 pub mod one_path;
 mod rows;
+mod span;
+mod stayed_up;
 mod trust;
 
 pub use rows::before_after;
