@@ -80,10 +80,15 @@ pub(crate) async fn let_in(st: &AppState, ask: Ask) -> Option<Ends> {
     rules(st, &ask, Some(&route)).is_ok().then_some(ask.ends)
 }
 
+/// Whether every rule still holds for the connection `ends` of a request that was let in.
+pub(crate) async fn still_in(st: &AppState, ends: Ends) -> bool {
+    let_in(st, Ask { ends, direct: true, same_origin: true }).await.is_some()
+}
+
 /// Completes when a live stream of the connection `ends` is not let in any more. The first look is at once:
 /// the choice can end between the guard and the handler.
 pub(crate) async fn ended(st: &AppState, ends: Ends) {
-    while let_in(st, Ask { ends, direct: true, same_origin: true }).await.is_some() {
+    while still_in(st, ends).await {
         tokio::time::sleep(limits::EVERYONE_LOOK).await;
     }
 }

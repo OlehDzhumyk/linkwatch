@@ -111,6 +111,7 @@ ControlResponse.reason
 ControlResponse.session
 ControlResponse.site
 ControlResponse.started
+ControlResponse.undo
 ControlSessionResponse
 ControlSessionResponse.session
 CorrelatedIncident
@@ -1159,6 +1160,23 @@ UeventSubsystem
 UeventSubsystem = "net"
 UeventSubsystem = "other"
 UeventSubsystem = "usb"
+UndoResponse
+UndoResponse.available
+UndoResponse.switch
+UndoState
+UndoState = "cancelled"
+UndoState = "failed"
+UndoState = "no_access"
+UndoState = "not_home"
+UndoState = "started"
+UndoState = "starts"
+UndoState = "waits"
+UndoSwitch
+UndoSwitch.error
+UndoSwitch.id
+UndoSwitch.left_ms
+UndoSwitch.point
+UndoSwitch.state
 UnitView
 UnitView.depth_m
 UnitView.doors

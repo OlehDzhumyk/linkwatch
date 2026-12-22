@@ -38,6 +38,15 @@ pub(crate) const KEY_DATE_LOOK: std::time::Duration = std::time::Duration::from_
 /// with `view = "open"`, can hold at most `crate::MAX_SSE - 4` streams, so the owner's Live tab still opens.
 pub(crate) const LIVE_OWNER_SLOTS: usize = 4;
 
+/// How long a new measurement at home waits for a cancel (docs/design/home-mode.md §8, the table of limits): time
+/// to read one line and press; short next to a measurement of hours.
+pub(crate) const UNDO_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long the end of such a switch stays in `GET /api/control`. The person who asked can close the page before
+/// the start: a start that failed must still be there when they look at the point again. After 1 h the running
+/// measurement says more. Until the next switch, at most.
+pub(crate) const UNDO_RESULT_KEEP: std::time::Duration = std::time::Duration::from_secs(3600);
+
 /// Life of a pairing code (docs/design/web-pairing.md §3): owner rule, 5 minutes.
 pub(crate) const PAIR_CODE_LIFE_S: u64 = 300;
 

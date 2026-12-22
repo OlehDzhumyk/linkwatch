@@ -10,10 +10,12 @@ use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures::{Stream as FStream, StreamExt};
 use std::convert::Infallible;
-use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::wrappers::{BroadcastStream, WatchStream};
 
 /// Server-sent events: every envelope from the live feed as JSON `data`.
-/// A client that falls behind gets an `event: lagged` and continues with newer records.
+/// A client that falls behind gets an `event: lagged` and continues with newer records. An owner gets an
+/// `event: control` when a switch with an undo waits, starts or ends (task 0573): the page then reads
+/// `GET /api/control`.
 pub(super) async fn live_sse(
     State(st): State<AppState>,
     axum::Extension(caller): axum::Extension<Caller>,
@@ -29,15 +31,17 @@ pub(super) async fn live_sse(
     let rx = st.live.feed.subscribe();
     let (mut stop, tokens) = (st.stop.clone(), st.tokens.clone());
     let revoked = signed_out(st.clone(), caller);
-    let stream = BroadcastStream::new(rx)
-        .filter_map(move |r| async move {
-            match r {
-                // Task 0483 f1: no hop address of a `path_trace` event for a reader that is not the owner.
-                // Task 0527: a MAC-form interface name goes out as its alias.
-                Ok(env) => super::guest_view::feed_event(&env, role).map(Ok),
-                Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
-            }
-        })
+    let switches = WatchStream::from_changes(st.switches.changes())
+        .filter_map(move |()| async move { role.owner().then(|| Ok(Event::default().event("control").data("{}"))) });
+    let feed = BroadcastStream::new(rx).filter_map(move |r| async move {
+        match r {
+            // Task 0483 f1: no hop address of a `path_trace` event for a reader that is not the owner.
+            // Task 0527: a MAC-form interface name goes out as its alias.
+            Ok(env) => super::guest_view::feed_event(&env, role).map(Ok),
+            Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
+        }
+    });
+    let stream = futures::stream::select(feed, switches)
         // Ends at shutdown, at a token change (spec §6), and when the key is revoked (ADR 0017).
         .take_until(async move {
             tokio::select! { _ = stop.wait_for(|v| *v) => {}, () = tokens.changed() => {}, () = revoked => {} }

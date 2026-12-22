@@ -221,6 +221,7 @@ async fn a_request_with_a_cookie_needs_the_origin_of_this_host() {
     const REFUSED: &str = "cross-origin request refused: a request with a cookie";
     let routes = [
         ("POST", "/api/control/session"),
+        ("POST", "/api/control/cancel"),
         ("POST", "/api/mark"),
         ("POST", "/api/level"),
         ("POST", "/api/start-check"),

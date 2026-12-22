@@ -7,6 +7,7 @@ use crate::token::Access;
 use crate::{AppState, Role};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use std::time::Duration;
 
 pub(super) const NO_TOKEN: &str = "set [web] token to enable control";
 /// The reason for a guest: the same words as the refusal of the guard (`access::view_refused`).
@@ -120,25 +121,28 @@ pub(crate) fn is_json(headers: &HeaderMap) -> bool {
         .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"))
 }
 
-pub(super) fn rate_limited(
-    slot: &std::sync::Mutex<Option<std::time::Instant>>,
-    min_interval: std::time::Duration,
-    action: &str,
-) -> Option<Response> {
+pub(super) fn rate_limited(slot: &std::sync::Mutex<Option<std::time::Instant>>, min_interval: Duration, action: &str) -> Option<Response> {
     let mut last = slot.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(t) = *last {
-        let since = t.elapsed();
-        if since < min_interval {
-            let wait = (min_interval - since).as_secs() + 1;
-            let mut r = ApiError(StatusCode::TOO_MANY_REQUESTS, format!("wait {wait} s before the next {action}")).into_response();
-            if let Ok(v) = HeaderValue::from_str(&wait.to_string()) {
-                r.headers_mut().insert(header::RETRY_AFTER, v);
-            }
-            return Some(r);
-        }
+    if let Some(left) = last.and_then(|t| wait_left(t.elapsed(), min_interval)) {
+        return Some(too_many(left, action));
     }
     *last = Some(std::time::Instant::now());
     None
+}
+
+/// The time to wait when the last action was `since` ago. None: free.
+pub(super) fn wait_left(since: Duration, min_interval: Duration) -> Option<Duration> {
+    (since < min_interval).then(|| min_interval - since)
+}
+
+/// 429 with the time to wait, in whole seconds.
+pub(super) fn too_many(left: Duration, action: &str) -> Response {
+    let wait = left.as_secs() + 1;
+    let mut r = ApiError(StatusCode::TOO_MANY_REQUESTS, format!("wait {wait} s before the next {action}")).into_response();
+    if let Ok(v) = HeaderValue::from_str(&wait.to_string()) {
+        r.headers_mut().insert(header::RETRY_AFTER, v);
+    }
+    r
 }
 
 /// The handlers of keys, pairing and sign-in links ask for this beside the guard (task 0576): full access

@@ -2,7 +2,7 @@
 //! session files on a blocking thread with hard limits on lines and results.
 //!
 //! One file per UI tab: `live`, `report`, `sessions`, `site` (map and plan), `router`,
-//! `control`, `pair` (pairing for the device command), `credentials` (guests, owner only). `limits` sends the thresholds that the UI shows. `auth` has the checks for requests
+//! `control` (and `undo`: its switch that waits), `pair` (pairing for the device command), `credentials` (guests, owner only). `limits` sends the thresholds that the UI shows. `auth` has the checks for requests
 //! that change state and `index` the session index that several tabs share. This file has the route table, the error type and the
 //! helpers that more than one tab uses.
 
@@ -40,6 +40,7 @@ mod site;
 mod stats; // task 0429
 #[cfg(test)]
 mod tests;
+mod undo; // task 0573
 
 use crate::AppState;
 use crate::session::LoadOpts;
@@ -50,7 +51,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 pub(crate) use control::CONTROL_BODY_LIMIT;
-use control::{control_get, control_session};
+use control::{control_cancel, control_get, control_session};
 use credentials::{credentials_list, credentials_revoke};
 use limits::limits;
 use live::{events, minutes, scan, speed, status};
@@ -68,6 +69,7 @@ pub(crate) use index::SessionIndex;
 pub(crate) use live_history::HistoryCache;
 pub(crate) use pair::pairing_off;
 pub(crate) use report_cache::{ReportCache, RunningSession, sweep_idle};
+pub(crate) use undo::Switches;
 
 /// Most lines read from one session stream for one request that reads a whole session. A longer
 /// stream is read from its newest lines (`session::LoadOpts::max_lines`). The running session is
@@ -103,6 +105,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/plan", get(plan))
         .route("/api/control", get(control_get))
         .route("/api/control/session", post(control_session).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
+        .route("/api/control/cancel", post(control_cancel).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))
         .route("/api/advice", get(advice_get))
         .route("/api/pair", get(pair_list))
         .route("/api/pair/approve", post(pair_approve).layer(DefaultBodyLimit::max(CONTROL_BODY_LIMIT)))

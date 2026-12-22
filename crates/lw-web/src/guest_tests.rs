@@ -148,8 +148,9 @@ async fn a_guest_post_is_refused_before_the_handler() {
     let gc = cookie(&g);
     let origin = format!("Origin: http://{addr}");
     let form = "Content-Type: application/x-www-form-urlencoded";
-    let rows: [(&str, &str, &str); 7] = [
+    let rows: [(&str, &str, &str); 8] = [
         ("/api/control/session", JSON, r#"{"point":"B1/F2/R4"}"#),
+        ("/api/control/cancel", JSON, r#"{"id":1}"#),
         ("/api/router/probe", JSON, "{}"),
         ("/api/router/cve", JSON, "{}"),
         ("/api/start-check", JSON, "{}"),
