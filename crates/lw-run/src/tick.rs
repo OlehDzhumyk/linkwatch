@@ -381,10 +381,17 @@ fn slowest_rtt<'a>(rs: impl Iterator<Item = &'a ProbeResult>) -> Option<f64> {
 }
 
 pub(super) fn multi(rs: &[ProbeResult]) -> MultiResult {
-    MultiResult {
-        ok: rs.iter().filter(|r| r.ok).count() as u8,
-        of: rs.len() as u8,
-        rtt_ms: classify::median(rs.iter().filter_map(|r| r.rtt_ms)),
+    let (ok, of) = counts(rs.iter().filter(|r| r.ok).count(), rs.len());
+    MultiResult { ok, of, rtt_ms: classify::median(rs.iter().filter_map(|r| r.rtt_ms)) }
+}
+
+/// `ok` answers of `of` targets as the stored `u8` counts. More than 255 targets are stored as 255:
+/// none, some and all stay what they are, because the classifier reads exactly these three (task 0598).
+fn counts(ok: usize, of: usize) -> (u8, u8) {
+    match (u8::try_from(ok), u8::try_from(of)) {
+        (Ok(ok), Ok(of)) => (ok, of),
+        _ if ok == of => (u8::MAX, u8::MAX),
+        (ok, _) => (ok.unwrap_or(u8::MAX).min(u8::MAX - 1), u8::MAX),
     }
 }
 
@@ -433,6 +440,28 @@ mod probed_tests {
             dns_answer: None,
             dns_used: None,
             pkt_delta: None,
+        }
+    }
+
+    /// Task 0598: 256 targets that answer are not "no target", and a loss among many is not hidden.
+    #[test]
+    fn many_targets_keep_none_some_and_all() {
+        let rows = [
+            (3, 2, (2, 3)),
+            (255, 255, (255, 255)),
+            (255, 254, (254, 255)),
+            (256, 256, (255, 255)),
+            (256, 255, (254, 255)),
+            (256, 1, (1, 255)),
+            (256, 0, (0, 255)),
+            (257, 257, (255, 255)),
+            (257, 256, (254, 255)),
+            (0, 0, (0, 0)),
+        ];
+        for (of, ok, want) in rows {
+            let rs: Vec<_> = (0..of).map(|i| if i < ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") }).collect();
+            let m = multi(&rs);
+            assert_eq!((m.ok, m.of), want, "{ok} of {of}");
         }
     }
 

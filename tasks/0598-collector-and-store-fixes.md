@@ -18,7 +18,7 @@ Two workers can split the file list: `lw-store`, and the rest.
 
 Session and run
 - [x] An upgrade from 1.0.0 with a default config keeps the running session: `MAY_BE_ABSENT` (`crates/lw-run/src/session_choice.rs:38`) also has `/targets/stun`. A test: the stored 1.0.0 config and the default config are `same_measurement` (0537, neon C f1). Do this box first.
-- [ ] More than 255 internet targets do not give a false outage: `crates/lw-run/src/tick.rs:385-386` casts the count with `as u8`, so 256 targets count as 0. Use a wider type or a saturating cast; no new config limit (arch review B f4).
+- [x] More than 255 internet targets do not give a false outage: `crates/lw-run/src/tick.rs:385-386` casts the count with `as u8`, so 256 targets count as 0. Use a wider type or a saturating cast; no new config limit (arch review B f4).
 - [ ] The class of a path reads the ISP hop of that path, not the process-wide `isp_hop` (`crates/lw-run/src/public_addr_task.rs:56`). A test: wlo1 behind CGNAT and eth0 with a global hop give `cgnat` for wlo1 (0536 f1). Before task 0600.
 - [ ] A flapping path asks the STUN server at most 12 times per hour (0536 f3).
 - [ ] Push dedup `Told` reads its file when the session directory is set, not only at the start (`crates/lw-run/src/observer.rs:13`) (0537).
