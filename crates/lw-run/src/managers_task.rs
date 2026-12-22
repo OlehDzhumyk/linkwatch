@@ -191,10 +191,28 @@ impl Name {
     }
 }
 
+/// The log line for a source that refuses this user. It gives the reason and names the part of the
+/// guide; it does not tell the reader to add the group, because the group has a risk (owner decision
+/// 2026-12-22, task 0534).
+fn refused_text(source: ManagerSource) -> String {
+    let (name, group) = match source {
+        ManagerSource::NetworkManager => ("NetworkManager", false),
+        ManagerSource::WpaSupplicant => ("wpa_supplicant", true),
+        ManagerSource::Iwd => ("iwd", true),
+        ManagerSource::Networkd => ("systemd-networkd", false),
+        ManagerSource::Other => ("a network manager", false),
+    };
+    let guide = if group { "; the choice and its risk: docs/INSTALL.md, \"The group netdev\"" } else { "" };
+    format!("{name} not read: the D-Bus policy of this system refuses the user of linkwatch. Its codes are unknown, not absent{guide}")
+}
+
 impl State {
     /// One `not_seen` for each streak of `source`.
     fn not_seen(&mut self, source: ManagerSource, why: ManagerNotSeen, emit: &mut impl FnMut(ManagerEvent)) {
         if self.not_seen.insert(source) {
+            if why == ManagerNotSeen::Permission {
+                info!("{}", refused_text(source));
+            }
             emit(ManagerEvent::not_seen(source, why));
         }
     }

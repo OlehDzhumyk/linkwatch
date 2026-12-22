@@ -220,6 +220,23 @@ async fn sources_that_do_not_run_or_refuse_are_not_seen_once_and_iwd_is_still_re
     assert_eq!(stored, want);
 }
 
+/// Task 0534: the log gives the reason. Only wpa_supplicant and iwd name the part of the guide about
+/// the group (it does not help with the others), and no line has a command or says to add the group.
+#[test]
+fn a_refused_source_logs_the_reason_and_only_a_pointer_to_the_guide() {
+    for (source, name, in_guide) in [
+        (ManagerSource::WpaSupplicant, "wpa_supplicant", true),
+        (ManagerSource::Iwd, "iwd", true),
+        (ManagerSource::NetworkManager, "NetworkManager", false),
+        (ManagerSource::Networkd, "systemd-networkd", false),
+    ] {
+        let line = refused_text(source);
+        assert!(line.starts_with(&format!("{name} not read: ")) && line.contains("refuses the user"), "{line}");
+        assert_eq!(line.contains("docs/INSTALL.md, \"The group netdev\""), in_guide, "{line}");
+        assert!(!["usermod", "sudo", "add "].iter().any(|w| line.contains(w)), "{line}");
+    }
+}
+
 #[tokio::test]
 async fn a_restart_of_network_manager_is_down_and_up_and_its_device_names_are_read_again() {
     let rig = Rig::new(&[("wlo1", IfaceRole::Wifi), ("wlo2", IfaceRole::Wifi)]);
