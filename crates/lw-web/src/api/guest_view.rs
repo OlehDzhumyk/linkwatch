@@ -198,6 +198,9 @@ fn strip_event(ev: &mut EventKind) {
         // Free text of the kernel and of an error: it can hold an address or a MAC (task 0491). The
         // form rule takes those; the rest stays, so a guest still reads what failed.
         EventKind::HostAlert { detail: text, .. } | EventKind::TaskRestart { error: text, .. } => scrub_in_place(text),
+        // Task 0626: codes only (a platform, signal names, reasons). A guest sees the set: it says
+        // what this report cannot know.
+        EventKind::Signals(_) => {}
         // As stored: a guest saw these before task 0486; they hold no address, network name or
         // model. `Unknown` holds no field.
         EventKind::Start { .. }
@@ -229,12 +232,13 @@ pub(super) fn scrub_in_place(text: &mut String) {
 
 /// The meta of a session (task 0491): the owner note (free text: it may name a place or a person),
 /// the addresses of the network and of each path, the SSID of a path. The config gets the form
-/// rule. The point and label stay: the guest page and the site plan show them.
+/// rule. The point and label stay: the guest page and the site plan show them. The signal set stays:
+/// it holds codes only (task 0626).
 pub(super) fn strip_meta(m: &mut SessionMeta) {
     #[rustfmt::skip] // One line per few fields: the size rule counts lines.
     let SessionMeta {
         v: _, session: _, started: _, host: _, version: _, point: _, label: _, note, config, host_id: _, tz_offset_s: _,
-        clock_synced: _, network, targets
+        clock_synced: _, network, targets, signals: _
     } = m;
     *note = None;
     scrub_value(config);
@@ -386,5 +390,27 @@ pub(crate) fn evidence_for<T: serde::Serialize>(v: &T, role: Role) -> axum::resp
             json_for(&value, role)
         }
         Err(e) => super::internal(e).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Platform, Signal, SignalMissing, SignalSet};
+
+    /// Task 0626: a guest sees which signals a session lacks, in the meta and in the event.
+    #[test]
+    fn a_guest_sees_the_signal_set() {
+        let set = SignalSet {
+            platform: Platform::Macos,
+            given: [Signal::Link].into(),
+            missing: [(Signal::WifiId, SignalMissing::Permission)].into(),
+        };
+        let mut ev = EventKind::Signals(set.clone());
+        strip_event(&mut ev);
+        assert_eq!(ev, EventKind::Signals(set.clone()));
+        let mut meta = SessionMeta { signals: Some(set.clone()), ..crate::test_util::meta_at("s", None, chrono::DateTime::UNIX_EPOCH) };
+        strip_meta(&mut meta);
+        assert_eq!(meta.signals, Some(set));
     }
 }

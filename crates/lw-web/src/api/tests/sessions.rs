@@ -27,6 +27,7 @@ async fn session_history_from_disk() {
         clock_synced: None,
         network: None,
         targets: Vec::new(),
+        signals: None,
     };
     let (h, _) = crate::store::open(d.path(), meta, &lw_config::Storage::default(), Live::new(), Arc::new(|| false)).await.unwrap();
     for i in 0..5 {

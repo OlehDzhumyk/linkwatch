@@ -35,6 +35,7 @@ fn data_dir_with(targets: Vec<PathTarget>) -> tempfile::TempDir {
         clock_synced: None,
         network: None,
         targets,
+        signals: None,
     };
     std::fs::create_dir(d.path().join(STORED)).unwrap();
     std::fs::write(d.path().join(STORED).join("meta.json"), serde_json::to_vec(&meta).unwrap()).unwrap();

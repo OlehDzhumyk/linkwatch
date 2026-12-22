@@ -31,6 +31,7 @@ async fn site_endpoint_marks_current_point() {
             clock_synced: None,
             network: None,
             targets: Vec::new(),
+            signals: None,
         })
     });
     let (addr, stop) = start(live, d.path().to_path_buf(), Some(site)).await;

@@ -57,3 +57,6 @@ pub use public_addr::{PublicAddrClass, PublicAddrEvent, PublicAddrSource};
 // Task 0570: the record and the facts of home mode.
 mod home;
 pub use home::{HomeFacts, HomePath, HomeRecord, MAX_DECLINED, MAX_HOME_SSIDS, OwnAddr, PeerRoute, WifiPassword};
+// Task 0626: which signals the platform of a session gives (ADR 0024).
+mod signals;
+pub use signals::{Platform, Signal, SignalMissing, SignalSet};

@@ -39,6 +39,7 @@ impl Service {
             clock_synced: None,
             network: None,
             targets: Vec::new(),
+            signals: None,
         };
         let (store, _) = rt.block_on(lw_store::open(data.path(), meta, cfg, (), Arc::new(|| false))).unwrap();
         let (store, desk) = (Arc::new(store), Desk::new());

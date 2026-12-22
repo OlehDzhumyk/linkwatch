@@ -24,6 +24,7 @@ fn meta(tz_offset_s: Option<i32>) -> SessionMeta {
         clock_synced: None,
         network: None,
         targets: Vec::new(),
+        signals: None,
     }
 }
 

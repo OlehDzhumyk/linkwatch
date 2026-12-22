@@ -236,6 +236,8 @@ impl Redactor {
             // Task 0428 (ADR 0018 D5 table): `mark_id` and time only; the note is person text.
             EventKind::Mark(m) => o("mark").put("mark_id", &m.id).put("at", m.at),
             EventKind::Manager(m) => manager(o("manager"), m),
+            // Codes only: a name or a reason that this version does not know was dropped or read as `other`.
+            EventKind::Signals(s) => o("signals").put("platform", s.platform).put("given", &s.given).put("missing", &s.missing),
             EventKind::Pmtu(p) => o("pmtu")
                 .put("iface", &p.iface)
                 .put("trigger", p.trigger)

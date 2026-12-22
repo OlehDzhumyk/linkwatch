@@ -56,6 +56,7 @@ fn meta(session: &str) -> SessionMeta {
         clock_synced: None,
         network: None,
         targets: Vec::new(),
+        signals: None,
     }
 }
 

@@ -519,6 +519,7 @@ fn the_report_takes_the_debounce_of_the_session_settings() {
             clock_synced: None,
             network: None,
             targets: Vec::new(),
+            signals: None,
         };
         let mut a = Analyzer::new(Opts::for_session(Some(&meta)));
         for i in 0..200 {
