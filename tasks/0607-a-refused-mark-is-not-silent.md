@@ -1,11 +1,11 @@
 ---
 id: 0607
 title: "A mark that is refused or lost is not silent"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0598
-branch:
+branch: t3/task-0607
 ---
 
 ## Why
