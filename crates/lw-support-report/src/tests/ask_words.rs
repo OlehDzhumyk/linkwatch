@@ -371,7 +371,7 @@ fn an_ask_says_how_many_of_its_times_it_lists() {
     use PathState::{Degraded, IspDown, LanDown, WanDown};
     type Outages = &'static [(i64, PathState, Verdict)];
     // (case, (outages, state, cause) one after the other, ask, times listed and in the evidence)
-    let rows: [(&str, Outages, &str, usize, usize); 8] = [
+    let rows: [(&str, Outages, &str, usize, usize); 9] = [
         ("8 line, 1 upstream", &[(8, IspDown, Verdict::LineProblem), (1, WanDown, Verdict::UpstreamProblem)], ISP, 5, 8),
         ("5 line, 1 upstream", &[(5, IspDown, Verdict::LineProblem), (1, WanDown, Verdict::UpstreamProblem)], ISP, 5, 5),
         ("8 line alone", &[(8, IspDown, Verdict::LineProblem)], ISP, 5, 8),
@@ -380,24 +380,28 @@ fn an_ask_says_how_many_of_its_times_it_lists() {
         ("7 router", &[(7, LanDown, Verdict::RouterProblem)], "replace_or_inspect_router", 5, 7),
         ("5 router", &[(5, LanDown, Verdict::RouterProblem)], "replace_or_inspect_router", 5, 5),
         ("9 DNS", &[(9, Degraded, Verdict::Dns)], "dns_resolver_check", 5, 9),
+        ("8 drops during speed tests", &[(8, WanDown, Verdict::LineProblem)], LOAD, 5, 8),
     ];
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     for (name, outages, code, listed, total) in rows {
         let kinds = outages.iter().flat_map(|&(n, state, cause)| (0..n).map(move |_| (state, cause)));
         let eps = (1..).zip(kinds).map(|(h, (state, cause))| {
-            mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(h), 30, state, cause, IncidentOrigin::Network, false)
+            mk_ep("eth0", IfaceRole::Ethernet, t0 + Duration::hours(h), 30, state, cause, IncidentOrigin::Network, code == LOAD)
         });
         let ifaces = vec![
             mk_iface("eth0", IfaceRole::Ethernet, 98.5, 9, None, None),
             mk_iface("wlo1", IfaceRole::Wifi, 98.5, 9, Some(-52.0), Some(12.0)),
         ];
         let sv = mk_session("s1", "kitchen", None, 24.0, ifaces, eps.collect());
+        // The outages of the ask come first, one each hour: the newest is hour `total`.
+        let newest = (t0 + Duration::hours(total as i64)).format("%Y-%m-%d %H:%M:%S UTC").to_string();
         for lang in [SupportLang::En, SupportLang::Uk] {
             let opts = SupportOpts { audience: Audience::Isp, lang, ..Default::default() };
             let input = SupportInput { sessions: std::slice::from_ref(&sv), site: None, router_audit: None, cve: None, router_log: &[] };
             let pack = build_pack(&input, &opts);
             let ask = pack.asks.iter().find(|a| a.code == code).unwrap_or_else(|| panic!("{name}: no {code}: {:?}", pack.asks));
             assert_eq!(ask.evidence_timestamps.len(), listed, "{name} {lang:?}");
+            assert!(ask.evidence_timestamps[0].starts_with(&newest), "{name} {lang:?}: {:?}", ask.evidence_timestamps);
             let (note, any_note) = match lang {
                 SupportLang::En => (format!(" The list shows the newest {listed} of {total} times."), "The list shows"),
                 SupportLang::Uk => (format!(" У списку найновіші {listed} з {total} моментів часу."), "У списку"),
@@ -410,3 +414,4 @@ fn an_ask_says_how_many_of_its_times_it_lists() {
 }
 
 const ISP: &str = "isp_check_access_line";
+const LOAD: &str = "sqm_or_bridge_mode";

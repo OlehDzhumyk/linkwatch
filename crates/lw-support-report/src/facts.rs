@@ -50,7 +50,7 @@ pub(crate) struct PackFacts<'a> {
     /// the incident table, `incidents_total` and `listed`. Of the counted sessions only
     /// (`pack_rules::counted_episodes`), as the headline and the asks (task 0489).
     pub(crate) unprovoked_eps: Vec<(usize, &'a Episode)>,
-    /// Start stamps of the load-provoked episodes.
+    /// Start stamps of the load-provoked episodes, newest first ([`load_stamps`]).
     pub(crate) load_eps_ts: Vec<String>,
     /// The redacted notes of the sessions.
     pub(crate) free_text_notes: BTreeSet<String>,
@@ -78,6 +78,7 @@ impl<'a> PackFacts<'a> {
             }
         }
         pack_rules::counted_sessions(sessions).for_each(|s| f.add_load(s));
+        f.load_eps_ts = load_stamps(sessions);
         pack_rules::counted_episodes(sessions).enumerate().for_each(|(idx, eps)| f.add_episodes(idx, eps));
         f
     }
@@ -166,13 +167,11 @@ impl<'a> PackFacts<'a> {
         self.total_obs_incidents += s.report.observer_incidents;
     }
 
-    /// What one counted session says about load and cables: its load drops (count and times), its
+    /// What one counted session says about load and cables: the count of its load drops, its
     /// idle and loaded RTT, its wired paths and their health. A polluted point gives none of these
     /// (rule M15, tasks 0415, 0416).
     fn add_load(&mut self, s: &SessionResult) {
         self.total_load_incidents += s.report.load_incidents;
-        let provoked = s.report.episodes.iter().filter(|ep| ep.origin != IncidentOrigin::Observer && is_load_provoked(ep));
-        self.load_eps_ts.extend(provoked.map(|ep| fmt_stamp(ep.start, s.report.tz())));
         for iface in measured_paths(&s.report.ifaces) {
             match iface.role {
                 Some(IfaceRole::Ethernet) => {
@@ -297,6 +296,16 @@ fn smallest_tick_s(sessions: &[SessionResult]) -> f64 {
         reports.map(|r| r.tick_s).filter(|t| *t > 0.0).min_by(f64::total_cmp)
     };
     ticks(true).or_else(|| ticks(false)).unwrap_or(DEFAULT_TICK_S)
+}
+
+/// The start stamps of the load-provoked drops of the counted sessions, newest first: the ask says
+/// that it lists the newest ones (task 0599).
+fn load_stamps(sessions: &[SessionResult]) -> Vec<String> {
+    let provoked = |ep: &&Episode| ep.origin != IncidentOrigin::Observer && is_load_provoked(ep);
+    let mut drops: Vec<(&Episode, &SessionResult)> =
+        pack_rules::counted_sessions(sessions).flat_map(|s| s.report.episodes.iter().filter(provoked).map(move |ep| (ep, s))).collect();
+    drops.sort_by(|a, b| b.0.time_order(a.0));
+    drops.into_iter().map(|(ep, s)| fmt_stamp(ep.start, s.report.tz())).collect()
 }
 
 /// The paths of a session that measured something: a tick or a link.
