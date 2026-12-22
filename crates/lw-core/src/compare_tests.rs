@@ -16,6 +16,34 @@ fn mk_fp(gw_mac: Option<&str>, bssid: Option<&str>, subnet: Option<&str>) -> Net
     }
 }
 
+/// Task 0648: a MAC that names no router says nothing: two homes with it are never `same` and never
+/// `different` by it. The other facts decide as when the MAC is unknown.
+#[test]
+fn a_mac_that_names_no_router_is_missing() {
+    use NetworkMatch::{Different, Likely, Same, Unknown};
+    const HIDDEN: &str = "02:00:00:00:00:00";
+    const REAL: &str = "00:00:5e:00:53:01";
+    const LOCAL: &str = "02:11:22:33:44:55";
+    let only = |mac: &str| NetworkFingerprint { gateway_mac: Some(mac.into()), ..Default::default() };
+    let missing = [HIDDEN, "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "01:00:5e:00:00:01", "", "   ", "02-00-00-00-00-00"];
+    for mac in missing {
+        for other in missing.into_iter().chain([REAL, LOCAL]) {
+            assert_eq!(match_networks(&only(mac), &only(other)).0, Unknown, "{mac:?} and {other:?}");
+            assert_eq!(match_networks(&only(other), &only(mac)).0, Unknown, "{other:?} and {mac:?}");
+        }
+        let home = |net| mk_fp(Some(mac), None, Some(net));
+        assert_eq!(match_networks(&home("192.0.2.0/24"), &home("198.51.100.0/24")).0, Different, "the subnets decide: {mac:?}");
+        assert_eq!(match_networks(&home("192.0.2.0/24"), &home("192.0.2.0/24")).0, Likely, "never more than likely: {mac:?}");
+        let ap = |ap: &str| NetworkFingerprint { bssids: vec![ap.into()], ..Default::default() };
+        assert_eq!(match_networks(&ap(mac), &ap(mac)).0, Unknown, "a BSSID that names no access point: {mac:?}");
+    }
+    for mac in [REAL, LOCAL] {
+        assert_eq!(match_networks(&only(mac), &only(mac)).0, Same, "{mac}");
+        assert_eq!(match_networks(&only(mac), &only(&mac.to_uppercase().replace(':', "-"))).0, Same, "{mac}, another form");
+    }
+    assert_eq!(match_networks(&only(REAL), &only(LOCAL)).0, Different);
+}
+
 fn mk_session(
     label: &str,
     from: DateTime<Utc>,

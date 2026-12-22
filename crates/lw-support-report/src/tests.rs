@@ -632,7 +632,7 @@ fn s11_different_networks_downgrade_readiness() {
     let mut s2 =
         mk_session("n2", "Flat 2", Some("B1/F2/R1"), 8.0, vec![mk_iface("eth0", IfaceRole::Ethernet, 99.0, 1, None, None)], vec![]);
     let diff_fp =
-        NetworkFingerprint { gateway_mac: Some("11:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
+        NetworkFingerprint { gateway_mac: Some("02:22:33:44:55:99".into()), subnet: Some("10.20.0.0/24".into()), ..Default::default() };
     s2.network = diff_fp;
 
     let pack = build_pack(
