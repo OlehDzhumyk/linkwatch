@@ -116,9 +116,9 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
     let span_near = |before_s: i64, after_s: i64, pred: &dyn Fn(&EventKind) -> bool| {
         span_in_window(events, ep.start - Duration::seconds(before_s), ep.end + Duration::seconds(after_s)).any(|(_, ev)| pred(ev))
     };
-    let router_near = |times: &[DateTime<Utc>], window_s: i64| {
-        !in_window_times(times, ep.start - Duration::seconds(window_s), ep.end + Duration::seconds(window_s)).is_empty()
-    };
+    let router_window = |window_s: i64| (ep.start - Duration::seconds(window_s), ep.end + Duration::seconds(window_s));
+    let (reboot_lo, reboot_hi) = router_window(ROUTER_REBOOT_WINDOW_S);
+    let (down_lo, down_hi) = router_window(ROUTER_WAN_DOWN_WINDOW_S);
     let mut facts = attribution::IncidentFacts {
         role: ep.role,
         duration_s: ep.duration_s,
@@ -144,8 +144,8 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         router_hit: inp.router_log.iter().any(|r| router_log_near(r.ts, ep.start, ep.end)),
         ap_disconnect: ev_near(AP_DISCONNECT_WINDOW_S, AP_DISCONNECT_WINDOW_S, &|ev| ap_disconnect_of(ev, &ep.iface)),
         clock_jump_near: ev_near(CLOCK_JUMP_WINDOW_S, CLOCK_JUMP_WINDOW_S, &|ev| matches!(ev, EventKind::ClockJump { .. })),
-        router_reboot_near: router_near(&inp.router_events.reboots, ROUTER_REBOOT_WINDOW_S),
-        router_wan_down_near: router_near(&inp.router_events.wan_down, ROUTER_WAN_DOWN_WINDOW_S),
+        router_reboot_near: !in_window_times(&inp.router_events.reboots, reboot_lo, reboot_hi).is_empty(),
+        router_wan_down_near: touches_span(&inp.router_events.wan_down, down_lo, down_hi),
         // Strong evidence of the AP side: only a change with an exact time (not one a poll saw).
         channel_switch_near: ev_near(CHANNEL_CHANGE_BEFORE_S, CHANNEL_CHANGE_AFTER_S, &|ev| channel_change_of(ev, &ep.iface, true)),
         // Any change, also one a poll saw (by its window): the hint line only, no AP evidence.
@@ -272,7 +272,13 @@ mod tests {
     fn host_throttling_and_router_reboot_use_their_windows() {
         let mut host = HostAcc::default();
         host.throttled_at.push(at(100 - HOST_NEAR_BEFORE_S));
-        let ev = RouterEvents { reboots: vec![at(108 + ROUTER_REBOOT_WINDOW_S)], wan_down: vec![at(108 + ROUTER_WAN_DOWN_WINDOW_S + 1)] };
+        let down = |from: i64, to: i64| RouterEvents { reboots: vec![], wan_down: vec![(at(from), at(to))] };
+        let (first, last) = (100 - ROUTER_WAN_DOWN_WINDOW_S, 108 + ROUTER_WAN_DOWN_WINDOW_S);
+        for (from, to, near) in [(last + 1, 900, false), (last, 900, true), (0, first, true), (0, first - 1, false), (0, 900, true)] {
+            let f = facts_of(vec![], HostAcc::default(), down(from, to), vec![]);
+            assert_eq!(f.router_wan_down_near, near, "WAN down from {from} s to {to} s");
+        }
+        let ev = RouterEvents { reboots: vec![at(108 + ROUTER_REBOOT_WINDOW_S)], ..Default::default() };
         let f = facts_of(vec![], host, ev, vec![]);
         assert!(f.throttled_near);
         assert!(f.router_reboot_near);

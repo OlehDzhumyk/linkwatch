@@ -1,11 +1,12 @@
 //! Stage `ingest`: envelopes become the state that the other stages read ([`Ingested`]):
 //! per-path accumulators (`accs::IfAcc`), closed episodes, the events that a stage reads, host
-//! data and router and LAN samples. Streaming: [`Ingested::push`] takes one envelope at a time
+//! data, the router state and LAN samples. Streaming: [`Ingested::push`] takes one envelope at a time
 //! and keeps no `Sample`.
 
 use super::Opts;
 use super::accs::PrevWifiCounters;
 use super::engine::{HostAcc, IfAcc, local_hour};
+use super::router_acc::RouterAcc;
 use super::stages::dns_tally::DnsQuery;
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::{DnsServerCount, wifi_band};
@@ -41,7 +42,7 @@ pub(super) struct Ingested {
     /// DNS queries and answers per server, over all paths ([`record_dns`]).
     pub(super) dns_servers: BTreeMap<Ipv4Addr, DnsServerCount>,
     pub(super) host: HostAcc,
-    pub(super) router_samples: Vec<(DateTime<Utc>, RouterSample)>,
+    pub(super) router: RouterAcc,
     pub(super) lan_samples: Vec<(DateTime<Utc>, LanSample)>,
 }
 
@@ -92,7 +93,7 @@ impl Ingested {
                 a.radio.busy.push((e.ts, c.busy_pct));
                 a.radio.rx_busy.extend(c.rx_pct.map(|rx| (e.ts, rx)));
             }
-            Record::Router(r) => self.router_samples.push((e.ts, r.clone())),
+            Record::Router(r) => self.router.push(e.ts, r),
             Record::Lan(l) => self.lan_samples.push((e.ts, l.clone())),
             Record::Speed(r) => {
                 self.speedtests.push((e.ts, r.iface.clone()));
@@ -250,7 +251,6 @@ impl Ingested {
         self.events.sort_by_key(|(t, _)| *t);
         self.host.throttled_at.sort();
         self.host.seal_power_save();
-        self.router_samples.sort_by_key(|(t, _)| *t);
         self.lan_samples.sort_by_key(|(t, _)| *t);
         for a in self.ifs.values_mut() {
             a.radio.signal.sort_by_key(|(t, _)| *t);

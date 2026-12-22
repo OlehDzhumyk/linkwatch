@@ -30,7 +30,9 @@ its digits, so most RTTs differ, and exact counts per value alone have no bound 
   made from the hour lists. No golden file of the repository changes.
 * Bad / cost: a longer session can show another last digit (0.4 % of 15 ms is 0.06 ms).
   A finding whose RTT is within 0.4 % of its limit can appear or disappear.
-* The minute medians and the Wi-Fi, router and LAN readings still grow (docs/ROADMAP.md §9).
+* The minute medians and the Wi-Fi and LAN readings still grow (docs/ROADMAP.md §9).
+* Task 0615 uses the same lists for the rates of the router polls (Mbit/s, packets per second), with
+  the same error. At a poll of 15 s the numbers are exact for at least the first 17 hours.
 
 ## Alternatives considered
 

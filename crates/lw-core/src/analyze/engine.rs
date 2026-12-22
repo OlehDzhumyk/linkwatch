@@ -15,13 +15,15 @@ pub struct Analyzer {
     data: Ingested,
 }
 
+/// The exact percentile of a whole list: the tests compare the counts per value with it.
+#[cfg(test)]
 pub(super) fn pct(v: &mut [f32], p: f64) -> Option<f64> {
     v.sort_by(|a, b| a.total_cmp(b));
     rank(v.len(), p).map(|i| f64::from(v[i]))
 }
 
 /// The index of the part `p` (0 to 1) in a sorted list of `n` values: the nearest one, the upper of
-/// two. The one rule for [`pct`] and [`super::rtt_counts::quantile`]. `None` for an empty list.
+/// two. The one rule for `pct` (tests) and [`super::rtt_counts::quantile`]. `None` for an empty list.
 pub(super) fn rank(n: usize, p: f64) -> Option<usize> {
     let last = n.checked_sub(1)?;
     Some(((last as f64 * p).round() as usize).min(last))
@@ -89,7 +91,7 @@ impl Analyzer {
         let paths = cross_path::analyze(&closed, &parts(&d.ifs, |a| &a.link), tick_s);
 
         // 3. attribute: cause, finding and origin; the public episodes
-        let router_events = telemetry::router_events(&d.router_samples);
+        let router_events = telemetry::router_events(&d.router);
         let mut episodes = facts::attribute(
             closed,
             paths,
@@ -129,7 +131,7 @@ impl Analyzer {
         let counts = incidents::merge(&episodes);
 
         // 7. telemetry reports, 8. observer trust
-        let router_report = telemetry::router_report(&d.router_samples);
+        let router_report = telemetry::router_report(&mut d.router);
         let lan_report = telemetry::lan_report(&d.lan_samples, self.opts.tz);
         let observer = observer::assess(&observer::ObserverInput {
             host: &d.host,

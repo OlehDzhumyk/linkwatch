@@ -311,7 +311,7 @@ fn the_rtt_lists_of_sixty_days_are_not_larger_than_those_of_a_week() {
 fn the_router_state_of_sixty_days_is_not_larger_than_that_of_a_week() {
     const POLL_S: i64 = 15;
     const REBOOT_S: i64 = 86_400 + 7;
-    fn entries(days: i64) -> usize {
+    fn entries(days: i64) -> [usize; 4] {
         let mut d = Ingested::default();
         for (n, s) in (0..days * 86_400).step_by(POLL_S as usize).enumerate() {
             // 1 to 101; the step is prime to the number of steps, so no rate comes twice.
@@ -328,14 +328,10 @@ fn the_router_state_of_sixty_days_is_not_larger_than_that_of_a_week() {
             };
             d.push(&Opts::default(), &env("r1", s, Record::Router(r)));
         }
-        d.seal();
-        router_entries(&d)
+        d.router.entries()
     }
     let (week, sixty) = (entries(7), entries(60));
+    // The uptimes of 48 h, one reboot, one span, and three lists of rates with their buffers.
+    assert_eq!(week, [48 * 240 + 1, 1, 1, 3 * (4096 + 1024)], "7 days");
     assert_eq!(sixty, week, "entries after 60 days and after 7 days");
-}
-
-/// The entries that the analysis keeps for the router.
-fn router_entries(d: &Ingested) -> usize {
-    d.router_samples.len()
 }

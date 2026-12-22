@@ -12,6 +12,21 @@ branch: t3/task-0615
 
 Task 0238 gave the RTT lists a limit. `router_samples` is now the largest list that grows: about 2 MB for each day with a poll of 15 s (calculated, not measured). A session without retention has no memory limit because of it.
 
+## Who reads the router polls (base 981b5de9)
+
+Only two functions of `crates/lw-core/src/analyze/stages/telemetry.rs` read the kept list; both need
+it in time order.
+
+| Reader | Fields | What it needs |
+|---|---|---|
+| `router_events` (stage `facts`: reboot or WAN down near an episode) | `uptime_s`; `wan_status`, `phy_status` (`wan_down()`) | time of each reboot; is a WAN-down poll in a window of at least 60 s |
+| `router_report` (report, findings, headline) | `uptime_s`; `wan_status`, `phy_status` | number of reboots and of WAN-down polls |
+| `router_report` | `model`, `link_down_mbps` | the latest known value |
+| `router_report` | `bytes_saturated` | was it ever true |
+| `router_report` | `wan_rx_mbps`, `wan_rx_pps`, `wan_tx_pps` | median and 95th percentile |
+
+No stage reads `source`, `wan_access`, `last_error`, `link_up_mbps` or `wan_tx_mbps`.
+
 ## Done when
 
 - [ ] The analysis keeps only the fields that its stages read, or a bounded form of them.

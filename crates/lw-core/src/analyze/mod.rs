@@ -13,10 +13,11 @@
 //! with the session. The RTTs do not: per interface the analyzer keeps bounded counts per value
 //! for each hour, each band and the speed tests (`rtt_counts::RttCounts`). What grows is not one
 //! value per tick but one per minute or per poll: the per-minute medians, signal and busy-channel
-//! readings, router and LAN samples, and the events and episodes (`ingest::Ingested`;
-//! docs/ROADMAP.md §9 has the bytes per day). The cost is linear in the session length. The live
-//! report rebuilds this state from the session files and the web cache reuses the result for
-//! `REPORT_FRESH` (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
+//! readings, LAN samples, and the events and episodes (`ingest::Ingested`; docs/ROADMAP.md §9 has
+//! the bytes per day). Of the router polls it keeps counts and the changes of state
+//! (`router_acc::RouterAcc`). The cost is linear in the session length. The live report rebuilds
+//! this state from the session files and the web cache reuses the result for `REPORT_FRESH`
+//! (docs/ARCHITECTURE.md, P7; the checkpoint is step R9).
 
 mod accs;
 pub mod attribution;
@@ -36,6 +37,7 @@ mod markdown;
 mod minutes;
 mod opts;
 pub mod reclassify;
+mod router_acc;
 mod rtt_counts;
 mod session_result;
 mod stages;
