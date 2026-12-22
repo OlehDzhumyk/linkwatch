@@ -32,8 +32,10 @@ A compiled binary is not an observer. The macOS and Windows sources are tasks 04
 | `lw-check` | pass | 1 line: `crates/lw-check/src/net.rs:54` |
 | Binary `linkwatch` | pass | 13 errors in 2 files (section 3.5) |
 
-`cc` and `ring` are not in the dependency tree of either target (`cargo tree --all-features -i cc`). So a
-Linux CI host should check both targets without a C compiler or an SDK for them. This was not run on Linux.
+The table is from before task 0495. Since then `lw-tls` uses `ring` (ADR 0019), and `ring` compiles C also in
+`cargo check`. Without the SDK of the target, `cargo check -p lw-tls` fails: on the Linux CI image for both targets,
+on a Mac for `x86_64-pc-windows-msvc`. So the check in CI leaves out `lw-tls` and the features `cve` and `alerts`
+(section 6). All other code has no `ring` in its tree.
 
 ## 3. Where the Linux-only calls are
 
@@ -203,8 +205,9 @@ was a crate list and a second run with `--all-features`. The script fails when t
 use `CI_TRAILERS_ON_HOST` in place of `CI_PORTABLE_REQUIRED`: `scripts/ci.sh --docker` also gives it to the local
 Docker run, and that shared image has no such target.
 
-- Stage A (0585): the 13 crates, `lw-clock` included. Stage B (0591): no `-p`, thus the whole workspace.
-- No cache for `target`: both jobs only check. Measure the time in 0585; the limit is 5 minutes per target.
+- Not covered: `lw-tls` and the code behind `cve` (`lw-router`, `lw-web`) and `alerts` (`lw-notify`, `lw-run`).
+  They need `ring`, thus the SDK of the target. Task 0612 checks them on macOS and Windows runners.
+- No cache for `target`: the check takes about 30 s per target on the fast CI host (task 0611).
 - Test code is type-checked (`--all-targets`), not run.
   On Windows, tests of `lw-store` and `lw-session` use Unix modes and symlinks
   (`crates/lw-store/src/addr_salt_tests.rs:4`, `crates/lw-store/src/evidence/write_tests.rs:224`,

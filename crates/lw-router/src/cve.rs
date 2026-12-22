@@ -1,4 +1,4 @@
-//! Explicit on-demand CVE & CISA KEV vulnerability lookup over TLS (pure Rust `rustls-rustcrypto`),
+//! Explicit on-demand CVE & CISA KEV vulnerability lookup over TLS (`rustls` with `ring`),
 //! with 24-hour disk caching. Nothing runs passively; external requests occur only on explicit user action.
 
 use super::types::{CveItem, CveLookupResponse};

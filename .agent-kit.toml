@@ -114,9 +114,9 @@ command = ["sh", "-c", "cat AGENTS.md CLAUDE.md >/dev/null || exit 1; n=$(cat AG
 count_pattern = '^context-bytes: \d+ of \d+ bytes, (\d+) files'
 
 # ARCHITECTURE 3.5 (R6, tasks 0315, 0320): the build without extension features has no
-# rustls-rustcrypto. cargo tree only resolves; it compiles nothing, so it runs on the Mac too.
+# ring. cargo tree only resolves; it compiles nothing, so it runs on the Mac too.
 [check.gates.core-tree]
-command = ["sh", "-c", "out=$(cargo tree --locked --no-default-features -e normal --target all -i rustls-rustcrypto 2>&1) && { echo 'FAIL: the build without extension features pulls rustls-rustcrypto:'; echo \"$out\"; exit 1; }; echo \"$out\" | grep -q 'did not match any packages' || { echo \"$out\"; exit 1; }; echo 'core-tree: ok (1 build without rustls-rustcrypto)'"]
+command = ["sh", "-c", "out=$(cargo tree --locked --no-default-features -e normal --target all -i ring 2>&1) && { echo 'FAIL: the build without extension features pulls ring:'; echo \"$out\"; exit 1; }; echo \"$out\" | grep -q 'did not match any packages' || { echo \"$out\"; exit 1; }; echo 'core-tree: ok (1 build without ring)'"]
 count_pattern = '^core-tree: ok \((\d+) build'
 requires = ["cargo"]
 

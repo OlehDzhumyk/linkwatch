@@ -7,17 +7,21 @@ license-file.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-# Pure-Rust crypto provider (no C toolchain for musl/aarch64 builds). It is a pre-release and not
-# audited, so it is pinned exactly. It is used for two things: the on-demand CVE lookup over
-# public HTTPS, and the notification webhooks of lw-notify. Webhook requests can carry a bearer
-# token, so secrets DO travel over this TLS stack. Certificates are verified against
-# webpki-roots. Review on every bump.
+# The crypto provider is `ring` (ADR 0019): the rustls feature `ring`, turned on only here, so the core
+# build has none of it. `ring` has C and assembly parts: each target needs a C compiler
+# (settings: ADR 0019). The stack is used for two things: the on-demand CVE lookup over public HTTPS,
+# and the notification webhooks of lw-notify. Webhook requests can carry a bearer token, so secrets
+# DO travel over it. Certificates are verified against webpki-roots.
 [dependencies]
 anyhow = { workspace = true }
-rustls = { workspace = true }
-rustls-rustcrypto = "=0.1.0-pre.0"
+rustls = { workspace = true, features = ["ring"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
 webpki-roots = "1.0"
+
+# Tests only: a CA and server certificates made at run time, so no key is in the repository.
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+tokio = { workspace = true }
 
 [lints]
 workspace = true

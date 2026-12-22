@@ -144,9 +144,10 @@ file, so the values apply again at each boot. `sudo dpkg -P linkwatch` (purge) a
 
 ### TLS and webhook tokens
 
-Warning: linkwatch uses `rustls-rustcrypto`. This crypto provider is a pre-release and has no
-audit. It protects two things: the CVE lookup and the `[alerts]` webhooks. A webhook bearer
-token travels over this TLS stack. Use a token that you can revoke. Do not reuse it elsewhere.
+TLS protects two things: the CVE lookup and the `[alerts]` webhooks. linkwatch uses `rustls` with
+the crypto library `ring`. It checks the certificate and the host name against the public root
+certificates. A server with a certificate of your own CA is refused. A webhook bearer token travels
+over this TLS stack. Use a token that you can revoke. Do not reuse it elsewhere.
 
 ## 4. Configure
 

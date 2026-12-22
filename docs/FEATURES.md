@@ -6,7 +6,7 @@ Detailed technical reference of what `linkwatch` currently implements and how ea
 
 ## 1. Design Guarantees
 
-- **Pure Rust, zero `unsafe`, zero subprocesses:** `#![forbid(unsafe_code)]` across the crate. All probes, netlink Wi-Fi queries, sysfs/procfs reads, UPnP/SOAP, HTTP Digest, OpenWrt `ubus`, SNMP v1/v2c, and HTTPS CVE lookups run through typed sockets and pure-Rust crates (`rustls` + `rustls-rustcrypto` for TLS). Never invokes `ping`, `iw`, `ip`, `curl`, or `snmpwalk`.
+- **Pure Rust, zero `unsafe`, zero subprocesses:** `#![forbid(unsafe_code)]` across the crate. All probes, netlink Wi-Fi queries, sysfs/procfs reads, UPnP/SOAP, HTTP Digest, OpenWrt `ubus`, SNMP v1/v2c, and HTTPS CVE lookups run through typed sockets and Rust crates (`rustls` + `ring` for TLS). Never invokes `ping`, `iw`, `ip`, `curl`, or `snmpwalk`.
 - **Explicit timeouts & bounded memory:** Every socket read, connect, discovery, and channel queue is bounded. Slow web clients or full storage channels never stall the per-second monitor loop.
 - **Privacy by design:**
   - LAN device sweeps (`lan_s`) store and transmit only integer counts (`probed`, `ping_alive`, `arp_alive`, `unique_seen`). MAC deduplication hashes addresses in memory using a per-run salted hasher (`DeviceCounter`, capped at 4096 entries); IP/MAC lists are never persisted.
@@ -108,7 +108,7 @@ Fast concurrent TCP connect check (650 ms timeout per port) on RFC1918/loopback 
 
 Runs **only** when manually triggered via **Check CVEs** (`POST /api/router/cve`):
 1. Requires `[web] token` configured, authenticated caller, same-origin header, JSON body, validated `model` (1–128 non-control chars), and 5 s rate limit.
-2. Uses pure-Rust TLS (`rustls` + `rustls-rustcrypto` + `webpki-roots`), bounded response limits (`2 MiB` API / `6 MiB` KEV feed, gzip decoding).
+2. Uses `rustls` TLS (`ring` + `webpki-roots`), bounded response limits (`2 MiB` API / `6 MiB` KEV feed, gzip decoding).
 3. Normalizes noisy device strings via `normalize_device_query` (strips generic phrases like `"wireless router"`, removes duplicate vendor prefixes, infers common vendors like `tp-link`, `asus`, `mikrotik`, `avm`, `ubiquiti`, `netgear`, `d-link`, `openwrt`) and compares dotted versions via `version_lt`.
 4. Fetches and caches CISA Known Exploited Vulnerabilities (`<data_dir>/kev-cache.json`, 24 h TTL).
 5. Queries `https://vulnerability.circl.lu/api/vulnerability/search/<vendor>/<model>` first (when vendor is given), falling back to NIST NVD 2.0 (`https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=...`, optionally authenticating with `[router] nvd_api_key`).
@@ -239,7 +239,7 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 ### Subcommands
 - `linkwatch check [--deep]` — preflight checks: `CAP_NET_ADMIN`/scan capability, physical interfaces, ARP sysctls (`arp_ignore`, `arp_announce`, `rp_filter`), Wi-Fi `power_save`, NTP sync, disk space, web bind port, gateway LAN admin ports, and UPnP IGD responsiveness (when enabled). `--deep` adds about 10 s of active self-tests (timer jitter, loopback RTT, CPU/IO pressure, path proof).
 - `linkwatch run [--point ID] [--label TXT] [--new-session] [--no-web]` — continuous monitor loop (systemd `Type=notify` watchdog; auto-resumes unfinished sessions `< 12 h` unless `--new-session`).
-- **Optional `ntfy` Alerts (`[alerts]`):** Non-blocking pure-Rust HTTP/HTTPS POST notifications (plain text, no JSON webhook) on sustained outage verdicts (`>= min_outage_s`), recovery back to `all_ok`, and security detector events (`security_events = true`), bounded by per-key cooldown (`cooldown_s`). A push never shows a MAC address or a non-public IPv4 address (they read `<mac>` and `<private address>`); the full text stays in the event record and the web UI.
+- **Optional `ntfy` Alerts (`[alerts]`):** Non-blocking HTTP/HTTPS POST notifications (plain text, no JSON webhook) on sustained outage verdicts (`>= min_outage_s`), recovery back to `all_ok`, and security detector events (`security_events = true`), bounded by per-key cooldown (`cooldown_s`). A push never shows a MAC address or a non-public IPv4 address (they read `<mac>` and `<private address>`); the full text stays in the event record and the web UI.
 - **Optional digest (`[alerts] digest = "weekly"|"monthly"`, default `off`):** one short ntfy push per period with the numbers of the Statistics view (Monday 08:00 local time for the 7 days before; the 1st for the month before). It needs `enabled = true` and a `webhook_url`. It never shows the note of a mark.
 - `linkwatch mark [--note TEXT] [--ago SECONDS]` — mark "bad now" (the CLI form of the web button); runs as root or user `linkwatch`; the running service accepts it within 5 s.
 - `linkwatch web home [on|off|everyone on|everyone off] [--yes]` — show the home network and if this computer is at home; make the network of now the home (or confirm a new router); turn home mode off; give each device on the home network full access without a sign-in, or stop it. Needs sudo and the running service.

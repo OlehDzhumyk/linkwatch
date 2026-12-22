@@ -1,6 +1,6 @@
 # cargo-deny policy (CI job `deny`; scripts/ci.sh). Replaces cargo-audit.
 # Run: cargo deny check
-# The project is pure Rust, a Linux service: check the Linux targets only.
+# The project is a Linux service, Rust with one C dependency (`ring`, ADR 0019): check the Linux targets only.
 
 [graph]
 all-features = true
@@ -21,7 +21,6 @@ unmaintained = "all"
 unsound = "all"
 ignore = [
   { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained. Used for timestamps only (no parsing of untrusted time zone data). Replacement candidate: jiff. Tracked in docs/ROADMAP.md." },
-  { id = "RUSTSEC-2024-0436", reason = "paste (proc-macro, build time only) is unmaintained; pulled in by rustls-rustcrypto." },
 ]
 
 # Dependencies must carry a permissive licence. The list is the current tree; a new licence
@@ -52,8 +51,8 @@ wildcards = "deny"
 allow-wildcard-paths = true
 highlight = "all"
 deny = [
-  { crate = "openssl", reason = "pure Rust only: TLS is rustls (docs/ARCHITECTURE.md); OpenSSL means a C build and a system library" },
-  { crate = "openssl-sys", reason = "pure Rust only: see openssl" },
+  { crate = "openssl", reason = "TLS is rustls with ring (ADR 0019); OpenSSL means a C build and a system library" },
+  { crate = "openssl-sys", reason = "see openssl" },
 ]
 
 # Crates come from crates.io only.

@@ -284,6 +284,10 @@ step "size ratchet (long functions; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
 step "tests ($runner)"
 tests
+# Not in `default-members` (Cargo.toml), so the runs above do not see it.
+step "TLS client (lw-tls): clippy and tests"
+cargo clippy --locked -p lw-tls --all-targets -- -D warnings
+tests -p lw-tls
 # The same tests under another time zone and a non-C locale (task G7): a result must not depend on
 # them. Pacific/Chatham has a +12:45/+13:45 offset. Turkish has the dotless i, which breaks
 # case-insensitive code. Without that locale (a minimal image) use C.UTF-8, else the zone only.
@@ -296,7 +300,7 @@ step "tests under TZ=Pacific/Chatham LC_ALL=$locale_name ($runner)"
 (export TZ=Pacific/Chatham LC_ALL="$locale_name"; tests)
 # The core alone must build, pass clippy and pass its tests. Clippy and the tests compile it,
 # so there is no separate build step.
-# ARCHITECTURE 3.5 (no rustls-rustcrypto in the core build) is the gate core-tree of `ak check host`.
+# ARCHITECTURE 3.5 (no ring in the core build) is the gate core-tree of `ak check host`.
 step "clippy without extension features"
 cargo clippy --locked --all-targets --no-default-features -- -D warnings
 # Each extension feature alone, twice. "-p linkwatch" without test targets checks what

@@ -1,11 +1,11 @@
 ---
 id: 0495
 title: "lw-tls: change the TLS provider from rustls-rustcrypto to ring (after 1.0)"
-status: todo
+status: done
 priority: p3
 size: s
 depends: 0133
-branch:
+branch: t3/task-0495
 ---
 
 ## Why
@@ -16,9 +16,9 @@ Kind: dependency change. Model: Sonnet.
 
 ## Done when
 
-- [ ] `crates/lw-tls` uses the `ring` provider; `rustls-rustcrypto` is gone from Cargo.toml and Cargo.lock, or kept only for a target that cannot build `ring` (named in ADR 0019).
-- [ ] Each release target builds (musl, aarch64, the others of the release workflow).
-- [ ] The `core-tree` gate still passes; the docs line on the pre-release risk is removed or changed.
+- [x] `crates/lw-tls` uses the `ring` provider; `rustls-rustcrypto` is gone from Cargo.toml and Cargo.lock, or kept only for a target that cannot build `ring` (named in ADR 0019).
+- [x] Each release target builds (musl, aarch64, the others of the release workflow). Note: with the C compiler settings in `ci.yml` and `release.yml` (ADR 0019, Update item 3).
+- [x] The `core-tree` gate still passes; the docs line on the pre-release risk is removed or changed. Note: the gate looks for `ring` now.
 
 ## How to check
 

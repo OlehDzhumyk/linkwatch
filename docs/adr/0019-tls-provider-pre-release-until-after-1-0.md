@@ -1,6 +1,7 @@
 # 0019. The TLS provider stays the pinned pre-release `rustls-rustcrypto` for 1.0; a change to `ring` comes after 1.0
 
-* Status: decided by the coordinator 2026-12-10 on the owner's mandate (owner may revert)
+* Status: decided by the coordinator 2026-12-10 on the owner's mandate (owner may revert).
+  Decision 3 done in task 0495, 2026-12-22: the provider is `ring` (section "Update" below)
 * Date: 2026-12-10 (release security review, should 5; task 0495 for the change)
 
 ## Context
@@ -33,3 +34,22 @@
   known, written crypto risk.
 - A user who does not turn on `cve` or `alerts` has no TLS code in the binary.
 - Task 0495 must prove each release target builds and that the `core-tree` gate still passes.
+
+## Update 2026-12-22 (task 0495): the provider is `ring`
+
+1. `crates/lw-tls` turns on the feature `ring` of `rustls` and names the provider in the code.
+   `rustls-rustcrypto` is gone from `Cargo.toml` and `Cargo.lock` for every target. Decisions 1 and 2
+   above, and context 2 and 4, are history.
+2. The certificate checks are the same: `webpki-roots`, no custom verifier. Tests in
+   `crates/lw-tls/src/tests.rs` refuse an unknown CA, another host name and an expired certificate.
+3. `ring` has C and assembly parts, so context 5 no longer holds: a build with `cve` or `alerts` needs
+   a C compiler. Without a setting, `cc` looks for `x86_64-linux-musl-gcc` and
+   `aarch64-linux-musl-gcc`, and the musl builds fail. Both targets build with
+   `CC_x86_64_unknown_linux_musl=gcc`, `CC_aarch64_unknown_linux_musl=clang` and `rust-lld` as the
+   linker. They need no musl or arm64 C library.
+4. Cost for the macOS and Windows work: `ring` compiles C also in `cargo check`. A cross check without the SDK of
+   the target fails (seen on the Linux CI image for both targets, on a Mac for `x86_64-pc-windows-msvc`). So
+   `scripts/check-portable.sh` leaves out `lw-tls`, `cve` and `alerts`; task 0612 checks them on native runners
+   (docs/design/platform-seam.md, section 6).
+5. `aws-lc-rs`, the default provider of `rustls`, was not taken: it is not in the tree, and its C build
+   is larger. OpenSSL stays banned (`deny.toml`).

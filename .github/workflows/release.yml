@@ -68,6 +68,9 @@ jobs:
           test -x "$RUST_LLD"
           export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$RUST_LLD"
           export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$RUST_LLD"
+          # `ring` (ADR 0019) has C parts. The runner has gcc and clang, and no musl compiler.
+          export CC_x86_64_unknown_linux_musl=gcc
+          export CC_aarch64_unknown_linux_musl=clang
 
           cargo build --locked --release --target x86_64-unknown-linux-musl
           cargo build --locked --release --target aarch64-unknown-linux-musl
