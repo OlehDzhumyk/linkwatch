@@ -36,7 +36,6 @@ Lab runs a dev build, not a release. An upgrade starts a new session: ask the ow
 |---|----------|---------|
 | 1 | Release after 0567 (1.1.2 or higher) | no release |
 | 2 | CI files for 0585, 0591 (platform-seam design, decision 3) | wait; decide with the CI review report |
-| 3 | 0582: apply `.git/handover/0406-owner.diff` (.rpm in CI and release) | wait |
 | 4 | CVE spec 0282 (`t3/task-0282`, `988b8cf4`): approved in round 6, limit is 3 rounds. Also: N1 gives not-affected when the CNA free text is unreadable; 3 changed API meanings (`.git/handover/report-0282-merge.md`) | not merged |
 | 5 | 0404 design decisions 1-2 (pairs of files, not a trait; reword 0404) | the merged code uses the design |
 | 6 | Paid signing certificates (0410, 0411) | none |
