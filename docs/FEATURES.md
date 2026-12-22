@@ -100,7 +100,7 @@ Fast concurrent TCP connect check (650 ms timeout per port) on RFC1918/loopback 
 
 ### Security Boundaries
 - `validate_local_host()` accepts **only** RFC1918 private, loopback, or link-local IPv4 addresses (rejecting public IPs like `8.8.8.8` with HTTP 400 to prevent SSRF).
-- Active `POST /api/router/probe` requires `[web] token` configured + authenticated request + same-origin check + `application/json` + 5 s rate limit (`429 Too Many Requests` with `Retry-After`).
+- Active `POST /api/router/probe` requires `[web] token` configured + authenticated request + same-origin check + `application/json` + 5 s rate limit (`429 Too Many Requests` with `Retry-After`). A device without a sign-in ("Full access for everyone") can probe only the router of the home network; another host is a `403`.
 
 ---
 
@@ -199,7 +199,7 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 | at home | ends 90 days after the last day of use | yes |
 | not home, another router, not known | the end stays | no, only on the measuring computer |
 
-**Full access for everyone** (`sudo linkwatch web home everyone on`, off by default): each device on the home network has full access without a sign-in. It has no right over devices and sign-ins, and gets no key. Each fact that is not known means "no access": the router, the password of the Wi-Fi, the interfaces in the same address range, the route back to the device.
+**Full access for everyone** (`sudo linkwatch web home everyone on`, off by default): each device on the home network has full access without a sign-in. It has no right over devices and sign-ins, and gets no key. It can probe only the router of the home network (`POST /api/router/probe`). Each fact that is not known means "no access": the router, the password of the Wi-Fi, the interfaces in the same address range, the route back to the device.
 
 ### HTTP & SSE API Summary
 

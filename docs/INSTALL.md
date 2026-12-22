@@ -459,6 +459,8 @@ reads all data and controls the measurement. Use it only when you trust each dev
 - **A proxy or a VPN box on another device of your network** can give the same access to its users outside: linkwatch sees only the address
   of the box.
 - A device without a sign-in cannot see, approve or revoke devices. It gets no key, so nothing stays when the choice ends.
+- **A browser with an old sign-in** (from before each browser had its own key) cannot manage devices while the choice is on: sign in with the token again.
+- A device without a sign-in can probe only the router of your home network, no other address.
 - **Not at home**, and through the router, a VPN, a container or IPv6, a device needs a sign-in as before. On the measuring computer
   too: use `sudo linkwatch web open`.
 - **These end the choice**, and it does not come back alone: `web home everyone off`, `web home off`, `web home on` (a new router, and
