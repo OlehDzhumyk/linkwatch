@@ -127,18 +127,8 @@ fn version_2(raw: FileV2) -> Result<GuestsFile, String> {
     Ok(GuestsFile { owner: raw.owner, old_cookie_until: raw.old_cookie_until, old_cookies_ended: raw.old_cookies_ended, guests })
 }
 
-/// A TOML error without the value or the key: an unknown key can be a pasted secret.
 fn toml_error(e: &toml::de::Error) -> String {
-    let msg = e.message();
-    if msg.starts_with("unknown field") {
-        "unknown key (the keys of each version: docs/design/home-mode.md §4)".into()
-    } else if msg.starts_with("missing field") {
-        "a key is missing".into()
-    } else if msg.starts_with("duplicate") {
-        "duplicate key".into()
-    } else {
-        "not valid TOML for this file".into()
-    }
+    crate::service_file::toml_error(e, "the keys of each version: docs/design/home-mode.md §4")
 }
 
 /// The text of the file, always version 2.

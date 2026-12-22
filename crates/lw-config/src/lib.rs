@@ -4,7 +4,9 @@
 mod config;
 pub mod credentials;
 pub mod guests;
+pub mod home;
 mod redacted;
+mod service_file;
 
 pub use config::*;
 pub use redacted::HIDDEN;
@@ -17,5 +19,7 @@ mod credentials_tests;
 mod example_tests;
 #[cfg(test)]
 mod guests_tests;
+#[cfg(test)]
+mod home_tests;
 // Task 0431.
 pub mod evidence;
