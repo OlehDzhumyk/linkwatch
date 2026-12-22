@@ -13,10 +13,11 @@ fn marks_of(dir: &Path) -> Vec<EvidenceStatus> {
     index.entries.iter().filter(|e| e.kind == EvidenceKind::Mark).map(|e| e.status).collect()
 }
 
-/// A mark as the web makes it, when the mark task of the session runs.
-async fn mark() {
-    let now = chrono::Utc::now();
-    poll_for("no mark was made", || desk().accept(&web_request(None, 0, now), MarkSource::Web, now).ok()).await;
+/// A mark as the web makes it `ago_s` before now, when the mark task of the session runs. Two marks
+/// need 10 s between them (the gap rule).
+async fn mark(ago_s: i64) {
+    let at = chrono::Utc::now() - chrono::TimeDelta::seconds(ago_s);
+    poll_for("no mark was made", || desk().accept(&web_request(None, 0, at), MarkSource::Web, at).ok()).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -27,13 +28,13 @@ async fn a_switch_does_not_wait_for_a_bundle_and_the_stop_does() {
     let (stop, stop_rx) = mpsc::channel(1);
     let run = tokio::spawn(run_with(lo_config(d.path()), RunOpts::default(), live.clone(), (ctl.clone(), ctl_rx), stop_rx, None));
     let first = d.path().join(session_after(&live, None).await);
-    mark().await;
+    mark(60).await;
     let slow = hold_for_test(&first);
     let desk = SessionRequest { point: Some("Desk".into()), ..Default::default() };
     let second = tokio::time::timeout(PATIENCE, ctl.start_session(desk)).await.expect("the switch waits for the bundle").unwrap();
     assert_eq!(marks_of(&first), [EvidenceStatus::Pending], "its entry is there, and the next session runs");
     drop(slow);
-    mark().await;
+    mark(0).await;
     stop.send("test").await.unwrap();
     run.await.unwrap().unwrap();
     for dir in [first, d.path().join(second)] {
