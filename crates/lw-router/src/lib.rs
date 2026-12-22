@@ -8,24 +8,26 @@ pub mod advice;
 pub mod audit;
 #[cfg(feature = "cve")]
 pub mod cve;
+mod ssdp;
 pub mod types;
+pub mod vuln;
 
+pub use ssdp::{discover_igd, ssdp_location};
 pub use types::{CveLookupResponse, PortCheck, RouterAudit};
 
 use anyhow::{Context, bail};
 use lw_config::Router as RouterConfig;
 use lw_config::{HttpUrl, parse_http_url};
 use lw_model::RouterSample;
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use ssdp::discover_igd_meta;
+use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpStream, UdpSocket};
+use tokio::net::TcpStream;
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_HTTP_BYTES: usize = 128 * 1024;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
-const UPNP_IGD_TYPES: [&str; 2] =
-    ["urn:schemas-upnp-org:device:InternetGatewayDevice:1", "urn:schemas-upnp-org:device:InternetGatewayDevice:2"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IgdEndpoints {
@@ -245,67 +247,6 @@ pub fn counter_delta(prev: u64, cur: u64, dt_s: f64, max_rate: f64) -> CounterDe
     if rate.is_finite() && rate <= max_rate { CounterDelta::Rate(rate) } else { CounterDelta::Reset }
 }
 
-/// Discovers the gateway's UPnP IGD device description URL and optional SSDP `SERVER` header.
-pub(crate) async fn discover_igd_meta(gateway: Ipv4Addr, timeout: Duration) -> anyhow::Result<(String, Option<String>)> {
-    let sock = UdpSocket::bind(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0))).await.context("bind UDP for SSDP")?;
-    let half = (timeout / 2).max(Duration::from_millis(500));
-
-    // Try direct unicast to the gateway first (no LAN multicast noise).
-    for st in UPNP_IGD_TYPES {
-        let msg = format!("M-SEARCH * HTTP/1.1\r\nHOST: {gateway}:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n");
-        let _ = sock.send_to(msg.as_bytes(), SocketAddr::V4(SocketAddrV4::new(gateway, 1900))).await;
-    }
-    if let Some(hit) = recv_ssdp_location(&sock, gateway, half).await {
-        return Ok(hit);
-    }
-
-    // Fallback: standard SSDP multicast, filtering replies strictly to the router IP.
-    let mcast = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(239, 255, 255, 250), 1900));
-    for st in UPNP_IGD_TYPES {
-        let msg = format!("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n");
-        let _ = sock.send_to(msg.as_bytes(), mcast).await;
-    }
-    recv_ssdp_location(&sock, gateway, half).await.ok_or_else(|| anyhow::anyhow!("no UPnP IGD SSDP response from {gateway}"))
-}
-
-/// Discovers the gateway's UPnP IGD device description URL via SSDP M-SEARCH.
-pub async fn discover_igd(gateway: Ipv4Addr, timeout: Duration) -> anyhow::Result<String> {
-    discover_igd_meta(gateway, timeout).await.map(|(loc, _)| loc)
-}
-
-async fn recv_ssdp_location(sock: &UdpSocket, gateway: Ipv4Addr, wait: Duration) -> Option<(String, Option<String>)> {
-    let deadline = tokio::time::Instant::now() + wait;
-    let mut buf = [0u8; 4096];
-    while tokio::time::Instant::now() < deadline {
-        let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
-        match tokio::time::timeout(rem, sock.recv_from(&mut buf)).await {
-            Ok(Ok((n, _from))) => {
-                let text = String::from_utf8_lossy(&buf[..n]);
-                if let Some(loc) = ssdp_location(&text, gateway) {
-                    return Some((loc, ssdp_server(&text)));
-                }
-            }
-            _ => break,
-        }
-    }
-    None
-}
-
-fn ssdp_server(resp: &str) -> Option<String> {
-    for line in resp.lines() {
-        let Some((name, val)) = line.split_once(':') else {
-            continue;
-        };
-        if name.trim().eq_ignore_ascii_case("SERVER") {
-            let s = val.trim();
-            if !s.is_empty() {
-                return Some(s.to_string());
-            }
-        }
-    }
-    None
-}
-
 /// Probes UPnP IGD metadata once (vendor, model, SSDP Server hint, admin URL, link stats).
 pub async fn probe_upnp_meta(gateway: Ipv4Addr, upnp_url: Option<&str>) -> anyhow::Result<UpnpMeta> {
     let (desc_url, server) = match upnp_url {
@@ -335,25 +276,6 @@ pub async fn probe_upnp_meta(gateway: Ipv4Addr, upnp_url: Option<&str>) -> anyho
         meta.link_up_mbps = s.link_up_mbps;
     }
     Ok(meta)
-}
-
-/// Extracts a `LOCATION` HTTP URL from an SSDP reply only if its host equals `gateway`.
-pub fn ssdp_location(resp: &str, gateway: Ipv4Addr) -> Option<String> {
-    let gw_str = gateway.to_string();
-    for line in resp.lines() {
-        let Some((name, val)) = line.split_once(':') else {
-            continue;
-        };
-        if name.trim().eq_ignore_ascii_case("LOCATION") {
-            let loc = val.trim();
-            if let Ok(u) = parse_http_url(loc)
-                && u.host == gw_str
-            {
-                return Some(loc.to_string());
-            }
-        }
-    }
-    None
 }
 
 async fn http_get(url: &HttpUrl, timeout: Duration) -> anyhow::Result<String> {
