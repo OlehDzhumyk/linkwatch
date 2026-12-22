@@ -24,18 +24,23 @@ Owner, 2026-12-22: "first the specification". Code citations are for master `314
 | D4 | How does `LinkState` say "not read"? | **a) `Sample.link` becomes optional.** b) A marker field in `LinkState`. | At most about 50 lines in 21 Rust files and 5 lines in 4 UI files change (tests not counted). The compiler finds each Rust line. Needs D1 a). |
 | D5 | Linux with a missing permission (`not_seen permission`) | **a) No change now; a separate task uses M18 for it.** b) Include it here. | On Linux this gap stays open until that task. With b) Linux results change. |
 
-**A cost of the whole design, on each Mac:** no macOS source for `driver_reset` is found. Until there is one, each
-Mac session has the canary "unknown" and Observer Trust `caution` or worse. No Mac session is ever "healthy" or
-`clean`. Windows is the same until task 0408 finds a source.
+**A cost of the whole design, on each Mac:** no macOS source for `driver_reset` is proved (test MT1 of
+[platform-maximum.md](platform-maximum.md)). Until there is one, each Mac session has the canary "unknown" and
+Observer Trust `caution` or worse. No Mac session is ever "healthy" or `clean`. Windows is the same until test WT3
+proves a source.
 
 ## 2. The signals
 
 **How to read the table.** "Yes" means that the platform has a documented source. It does not mean that
-linkwatch reads it, or that somebody ran it. "Not known" means that no source was checked.
+linkwatch reads it, or that somebody ran it. Task 0640 answered each cell that said "not known". Its evidence, links and
+the tests with the names `MT` (macOS) and `WT` (Windows) are in [platform-maximum.md](platform-maximum.md).
 
 - `S`: seen in the macOS SDK headers or manual pages of the development Mac.
 - `W`: declared in the `windows-sys` 0.52 bindings. A declaration does not prove that a driver fills the value.
 - `T7`, `T8`: named by task 0407 or 0408.
+- `R`: a small program ran on the development Mac (macOS 27.2.1, normal user, from a shell, 2026-12-22).
+- `D`: documentation of the platform only. Nobody ran it.
+- "No source found" means: read as `missing`, reason `platform`.
 
 Paths are below `crates/lw-core/src/analyze/`, unless they start with `crates/`.
 
@@ -43,17 +48,17 @@ Paths are below `crates/lw-core/src/analyze/`, unless they start with `crates/`.
 
 | Signal | Read at | Linux | macOS | Windows | Rule that uses it |
 |---|---|---|---|---|---|
-| `suspend` | `stages/facts.rs:128` | yes | yes, with a new clock (S, note 1) | not known (note 2) | suspect Suspend, at most 30 s (`attribution/limits.rs:30`) |
-| `driver_reset` | `stages/facts.rs:129` | yes | no source found (note 3) | not known | suspect DriverReset, at most 60 s (`limits.rs:37`) |
-| `throttling` | `stages/facts.rs:135` | yes, when temperature or the Pi flags are read | yes, `thermalState` (S); its meaning for probe delay is not known | not known | suspect Throttling, 15 s (`limits.rs:19`); Trust |
-| `low_memory` | `stages/facts.rs:139` | yes | not known | not known | suspect LowMemory, 15 s (`limits.rs:21`) |
-| `power_save` | `stages/facts.rs:141` | yes | no in the CoreWLAN headers (S) | not known | suspect PowerSave, 2 ticks (`limits.rs:52`); M4; Trust |
-| `scan_external` (a scan of another program) | `crates/lw-run/src/tick/paths.rs:32` | yes, when the listener knows the interface | not known; an event `scan cache updated` exists (S) | an event is declared (W); the content is not known | suspect Scan, 12 s (`limits.rs:9`) |
+| `suspend` | `stages/facts.rs:128` | yes | yes, with a new clock (R, note 1) | yes, two clocks (D, note 2); WT6 | suspect Suspend, at most 30 s (`attribution/limits.rs:30`) |
+| `driver_reset` | `stages/facts.rs:129` | yes | not proved: IOKit notice (note 3); MT1 | not proved: device notice (D); WT3 | suspect DriverReset, at most 60 s (`limits.rs:37`) |
+| `throttling` | `stages/facts.rs:135` | yes, when temperature or the Pi flags are read | yes, `thermalState` (R); its meaning for probe delay: MT8 | yes, `MhzLimit` (D); WT8 | suspect Throttling, 15 s (`limits.rs:19`); Trust |
+| `low_memory` | `stages/facts.rs:139` | yes | yes, a memory pressure source (registers, R); MT9 | yes, a low memory notice (D) | suspect LowMemory, 15 s (`limits.rs:21`) |
+| `power_save` | `stages/facts.rs:141` | yes | no source found (S) | notice of a change only (D); first value: WT5 | suspect PowerSave, 2 ticks (`limits.rs:52`); M4; Trust |
+| `scan_external` (a scan of another program) | `crates/lw-run/src/tick/paths.rs:32` | yes, when the listener knows the interface | not proved: event `scan cache updated` starts (R), none seen in 90 s; MT4 | yes, notice "scan complete" without the program (D); WT4 | suspect Scan, 12 s (`limits.rs:9`) |
 | `clock_jump` | `stages/facts.rs:146` | yes | yes (wall and monotonic clock, S) | yes (same method) | suspect ClockJump, 5 s (`limits.rs:23`) |
-| `clock_sync` | `stages/facts.rs:158` | yes | `ntp_adjtime` exists (S); whether it is true there is not known | not known | M6; Trust `t_ntp`; clock warning of `compare` |
+| `clock_sync` | `stages/facts.rs:158` | yes | `ntp_adjtime` answers (R, good clock); true on a bad clock: MT3 | no source found; WT7 | M6; Trust `t_ntp`; clock warning of `compare` |
 | `traffic` (own load) | `ingest/record.rs` | yes | yes, `if_data64` (S) | yes, `MIB_IF_ROW2` (W) | suspect SelfTraffic, 30 s (`limits.rs:17`); Trust |
 | `cpu` | `stages/observer.rs:13` | yes | yes, `host_statistics` (S) | yes, `GetSystemTimes` (W) | finding; Trust `t_cpu` |
-| `temperature` | `stages/observer.rs:16` | yes | not known | not known | finding |
+| `temperature` | `stages/observer.rs:16` | yes | no source found | no source found | finding |
 
 Our own scan, our own speed test and late ticks come from linkwatch itself. They are not platform signals.
 `HostSample.throttled` is a plain `bool`: it cannot say "not read". No type change is necessary, because on a
@@ -63,27 +68,29 @@ limited platform the set says it. The writer lists `throttling` as given only if
    `boot - monotonic` as the sleep time (`crates/lw-run/src/tick/timing.rs:40`), and `boot_ns` is `mono_ns`
    outside Linux (`crates/lw-clock/src/lib.rs:20`). So the present code never sees a sleep on a Mac.
    `CLOCK_UPTIME_RAW` stops in sleep. Until task 0407 uses it, `suspend` is missing on macOS.
-2. `boot_ns` is `mono_ns` there too. Task 0408 must give a real boot clock first (`platform-seam.md` §9).
+2. `boot_ns` is `mono_ns` there too. Task 0408 must give a real boot clock first (`platform-seam.md` §9):
+   `QueryInterruptTime` counts sleep, `QueryUnbiasedInterruptTime` does not.
 3. A changed interface index shows that an adapter went away. A reset that keeps the index does not show.
-   IOKit has a "service terminated" notice (S). Whether a Wi-Fi reset sends it is not known.
+   IOKit has a "service terminated" notice. A program can register for it (R). Test MT1 must show
+   whether a Wi-Fi reset sends it.
 
 ### 2.2 Path and Wi-Fi signals: they show where the network failed
 
 | Signal | Read at | Linux | macOS | Windows | Rule that uses it |
 |---|---|---|---|---|---|
 | `link` (present, up, carrier, address, gateway) | `crates/lw-core/src/classify.rs:37` | yes | yes (T7) | yes (T8) | path state; "no link" coverage |
-| `link_events` (carrier loss) | `stages/facts.rs:154` | yes | yes, `RTM_IFINFO` (S) | not known | cause "cable side" |
-| `wifi_signal` | `stages/facts.rs:164` | yes | yes (S, T7) | yes (W, T8) | M3; headline `wifi_weak` |
-| `wifi_channel` | `stages/facts.rs:150` | yes | yes (S, T7) | yes (W, T8) | causes "channel switch" and "roam"; bands in `compare` |
+| `link_events` (carrier loss) | `stages/facts.rs:154` | yes | yes, kernel event socket opens (R); no event seen: MT1 | yes, `NotifyIpInterfaceChange` (D); WT9 | cause "cable side" |
+| `wifi_signal` | `stages/facts.rs:164` | yes | yes (R) | yes, without location permission (D); WT1 | M3; headline `wifi_weak` |
+| `wifi_channel` | `stages/facts.rs:150` | yes | yes (R) | yes, without location permission (D); unit: WT1 | causes "channel switch" and "roam"; bands in `compare` |
 | `wifi_id` (SSID, BSSID) | `crates/lw-core/src/compare.rs` | yes | yes, with location permission (S, T7) | yes, with location permission on Windows 11 (T8) | network match of `compare`; roam |
-| `wifi_busy` | `stages/facts.rs:165` | when the driver gives it | no in the CoreWLAN headers (S) | not known | M1 |
-| `wifi_retries` | `detect.rs:337` | when the driver gives it | no in the CoreWLAN headers (S) | declared (W: `ullRetryCount`); driver support is not known (note 4) | finding `f_retries`; pack; no attribution rule |
-| `wifi_beacon_loss` | `detect.rs:347` | when the driver gives it | no in the CoreWLAN headers (S) | not known | finding; task 0600 |
-| `wifi_disconnect` (who ended it) | `stages/facts.rs:145` | yes | link change only, no reason (S) | an event is declared (W); the content is not known | cause "AP side"; it excludes scan, power save and own traffic |
-| `gateway_mac` | `crates/lw-core/src/compare.rs:50` | yes | yes, routing table with `RTF_LLINFO` (S) | yes, `GetIpNetTable2` (W) | network match of `compare`: equal means `same` |
-| `lease` | `crates/lw-core/src/classify/dns.rs:39` | yes | yes, `SCDynamicStoreCopyDHCPInfo` (S) | yes, `LeaseObtained` (W) | DNS class; evidence "DHCP change" |
-| `resolvers` | `attribution/network.rs:139` | yes | yes, `kSCPropNetDNSServerAddresses` (S) | yes, `FirstDnsServerAddress` (W) | DNS class and cause |
-| `isp_hop` | `crates/lw-core/src/classify.rs:37` | yes | not known (needs a probe with a TTL) | not known | line against internet; M16; network match |
+| `wifi_busy` | `stages/facts.rs:165` | when the driver gives it | no source found (S) | no source found | M1 |
+| `wifi_retries` | `detect.rs:337` | when the driver gives it | no source found (S) | declared (D: `ullRetryCount`); driver support: WT2 (note 4) | finding `f_retries`; pack; no attribution rule |
+| `wifi_beacon_loss` | `detect.rs:347` | when the driver gives it | no source found (S) | no source found | finding; task 0600 |
+| `wifi_disconnect` (who ended it) | `stages/facts.rs:145` | yes | link change only, no reason (S) | time yes; the reason only with a capability (D) | cause "AP side"; it excludes scan, power save and own traffic |
+| `gateway_mac` | `crates/lw-core/src/compare.rs:50` | yes | **no**, reason `permission`: macOS 27 gives a placeholder (R, note 5) | yes, `GetIpNetTable2` (W) | network match of `compare`: equal means `same` |
+| `lease` | `crates/lw-core/src/classify/dns.rs:39` | yes | yes, `SCDynamicStoreCopyDHCPInfo` (R) | yes, `LeaseObtained` (W) | DNS class; evidence "DHCP change" |
+| `resolvers` | `attribution/network.rs:139` | yes | yes, `kSCPropNetDNSServerAddresses` (R) | yes, `FirstDnsServerAddress` (W) | DNS class and cause |
+| `isp_hop` | `crates/lw-core/src/classify.rs:37` | yes | yes, ICMP socket with a TTL (R) | yes, `IcmpSendEcho2Ex` with a TTL (D) | line against internet; M16; network match |
 
 A missing `lease`, `resolvers` or `isp_hop` gives a result that exists today: no DNS class, or M16. None of them can
 clear the observer, so M18 does not use them.
@@ -91,14 +98,26 @@ clear the observer, so M18 does not use them.
 The router log and the router API are network sources. The configuration decides them, not the platform.
 
 4. Task 0405 says that Windows gives no retries. The Windows declarations have a retry counter. Task 0408
-   must try it on a real adapter. Until then the signal is missing there.
+   must try it on a real adapter. Until then the signal is missing there. The counter is the number of frames that
+   needed a repeat. The Linux counter is the number of repeats. `compare` must not compare them.
+5. The routing table gives no router MAC to a normal program. A route question gives the constant `02:00:00:00:00:00`.
+   Rule 8 of section 6 would then say `same` for two different homes. The reader must store "missing", never this value.
 
 ### 2.3 Later readers
 
 Task 0600 adds its own evidence text for `scan_external`. It also adds readers for a soft driver reset,
 `power_source`, `vpn_route`, station rate, disconnect reason and public address. Each new reader adds three
 things in the same branch: a signal name, a row in this table, and a line in the M18 table (section 4). For macOS
-and Windows all of these new signals are "not known".
+and Windows:
+
+| New signal | macOS | Windows |
+|---|---|---|
+| `power_source` | yes (R) | yes, `GetSystemPowerStatus` (D) |
+| `vpn_route` | yes, primary interface and routes (R); no VPN was active | yes, `GetBestRoute2` (D) |
+| station rate | transmit rate only (R) | both directions (D); unit: WT1 |
+| disconnect reason | no source found | only with a capability (D) |
+| soft driver reset | not proved; MT1 | not proved; WT3 |
+| public address | same method as Linux, no platform source | same method as Linux, no platform source |
 
 ## 3. The stored field
 
@@ -426,10 +445,9 @@ Golden files: no item changes one. Items 3 and 4 also need the local-Docker chec
 
 ## 11. Not verified
 
-- Nothing ran on a macOS or Windows observer. No probe, permission or service was tried.
-- The macOS sources come from SDK headers and one manual page. Not checked: values, access from a `launchd`
-  service, and the location permission of a service.
-- The Windows sources come from Rust declarations and from task 0408 only.
+- Task 0640 ran small programs on one Mac from a shell. Not checked: a `launchd` service (MT5), a sleep, an outage
+  and a cable. linkwatch itself did not run there.
+- The Windows sources come from Rust declarations and Microsoft pages only. Nothing ran.
 - The share of outages that M18 makes `inconclusive` was not measured. Item 4 should count it: run the local
   sessions with a macOS set, and give the owner the number before the release.
 - The case table comes from reading the code. No test ran.
