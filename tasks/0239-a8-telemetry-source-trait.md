@@ -10,6 +10,9 @@ branch:
 
 ## Why
 
+Spec (2026-12-22, draft for the owner): [docs/design/router-telemetry.md](../docs/design/router-telemetry.md).
+It proposes types and one merged sample only, no trait (section 3.1). The owner decides (D1, D2).
+
 Architecture note 2026-12-03: tasks 0233 (router adapters) and 0234 (line statistics) would each
 bring vendor data into the analysis. Without one interface the rules start to depend on a vendor.
 Define in `lw-model` typed telemetry events and readings (router reboot with reason, WAN down/up,

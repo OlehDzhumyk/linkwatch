@@ -1,14 +1,18 @@
 ---
 id: 0233
 title: N15: router telemetry adapters (SNMP, vendor REST, read-only SSH): reboot reason, CPU, memory, conntrack, logs, AP-side client view
-status: todo
+status: doing
 priority: p3
 size: l
 depends: 0133, 0239
-branch:
+branch: t3/task-0233
 ---
 
 ## Why
+
+Spec (2026-12-22, draft for the owner): [docs/design/router-telemetry.md](../docs/design/router-telemetry.md).
+It splits this task into steps B2 to B9. It corrects scenarios 2 and 3 and drops the fields that no
+checked source gives (sections 3.2, 4.3, 4.6). Where the text below differs, the spec is newer.
 
 Plan: [docs/DIAGNOSTICS-METHODS.md](../docs/DIAGNOSTICS-METHODS.md), layer "router"; ROADMAP §3.
 Ids: FS = FAILURE-SCENARIOS, IA = INCIDENT-ATTRIBUTION §7 and §10, H = HOST-ISOLATION-SCENARIOS.
