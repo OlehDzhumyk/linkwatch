@@ -86,6 +86,7 @@ mod tests {
     use super::*;
     use crate::live::Live;
     use crate::pairing_routes::log_tests::capture;
+    use crate::token::{TokenFile, TokenRead};
     use crate::{AppState, WebRouterOpts, log_access};
 
     const GOOD: &str = include_str!("../../../testdata/compat/web-home-v1.toml");
@@ -138,20 +139,32 @@ mod tests {
     }
 
     /// The service looks at the file at its start, so the journal has the warning before a request.
+    /// "On" needs an owner token: an open UI and a locked one have no home mode (§3).
     #[test]
     fn the_start_of_the_server_says_the_state_of_the_file() {
-        for (text, want) in [(GOOD, "home mode is on"), ("no toml", "home mode is off")] {
+        let token = || Some("owner-token-0123456789".to_string());
+        let locked = || TokenFile { path: "none".into(), recheck: Duration::ZERO, read: |_| TokenRead::Missing, open_if_missing: false };
+        let rows = [
+            ("token", GOOD, token(), None, Some("home mode is on")),
+            ("open", GOOD, None, None, None),
+            ("locked", GOOD, None, Some(locked()), None),
+            ("bad file, token", "no toml", token(), None, Some("home mode is off")),
+            ("bad file, open", "no toml", None, None, Some("home mode is off")),
+        ];
+        for (case, text, token, token_file, want) in rows {
             let dir = tempfile::tempdir().unwrap();
             let path = lw_config::home::path(dir.path());
             write(&path, text);
-            let opts = WebRouterOpts { home: Some(HomeStore { path, recheck: Duration::ZERO, read }), ..Default::default() };
+            let home = Some(HomeStore { path, recheck: Duration::ZERO, read });
+            let opts = WebRouterOpts { home, token_file, ..Default::default() };
             let (_stop, stop) = tokio::sync::watch::channel(false);
             let (lines, _g) = capture();
-            let st = AppState::new(Live::new(), dir.path().into(), None, None, None, opts, stop);
+            let st = AppState::new(Live::new(), dir.path().into(), None, token, None, opts, stop);
             log_access(([127, 0, 0, 1], 8080).into(), &st);
             let shown = lines.visible();
-            assert_eq!(shown.iter().filter(|t| t.contains("home mode")).count(), 1, "{shown:?}");
-            assert!(shown.iter().any(|t| t.contains(want)) && !shown.concat().contains("TestNet"), "{shown:?}");
+            let said: Vec<&String> = shown.iter().filter(|t| t.contains("home mode")).collect();
+            assert_eq!(said.len(), usize::from(want.is_some()), "{case}: {shown:?}");
+            assert!(want.is_none_or(|w| said[0].contains(w)) && !shown.concat().contains("TestNet"), "{case}: {shown:?}");
         }
     }
 }

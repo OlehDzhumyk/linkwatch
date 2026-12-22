@@ -376,8 +376,10 @@ fn log_access(listen: SocketAddr, st: &AppState) {
     if !matches!(access, token::Access::Token(_)) && st.control.is_some() {
         tracing::info!("web: measurement control is off; set a web token to switch sessions from the UI");
     }
-    // The first look at the file: a bad one is in the journal at the start.
-    if st.home.record().is_some_and(|r| r.enabled) {
+    // The first look at the file: a bad one is in the journal at the start. Without an owner token
+    // there is no home mode (docs/design/home-mode.md §3).
+    let home_on = st.home.record().is_some_and(|r| r.enabled);
+    if home_on && matches!(access, token::Access::Token(_)) {
         tracing::info!("web: home mode is on");
     }
 }
