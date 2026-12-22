@@ -4,7 +4,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The first line of `crates/lw-web/src/signin.css`. Only linkwatch serves it at
 /// [`SIGNIN_STYLE_PATH`]: that tells the running service from another program on the port.
@@ -13,12 +13,13 @@ pub const SIGNIN_STYLE_MARKER: &str = "/* linkwatch sign-in page";
 /// A path that every linkwatch UI serves without a token, in every access mode.
 const SIGNIN_STYLE_PATH: &str = "/signin.css";
 
-/// Longest wait for the connect and for the answer. Reason: the UI is on this host or on the home
-/// network, where an answer takes milliseconds; a person waits at most 2 s in total.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(1);
+/// Longest wait for the connect, and for one whole answer. Reason: the UI is on this host or on the
+/// home network, where an answer takes milliseconds; a person waits at most 2 s for one question.
+pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// The most bytes read of the answer: the marker is on the first line of the body.
-const MAX_ANSWER_BYTES: u64 = 4096;
+/// The most bytes read of the answer: the header and the whole style (about 3 KB), so that the
+/// connection stays usable for a next request.
+const MAX_ANSWER_BYTES: usize = 16 * 1024;
 
 /// Who answers on the listen address of the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,27 +48,75 @@ pub fn probe_addr(listen: SocketAddr) -> SocketAddr {
 /// Asks the address `listen` for the sign-in style of linkwatch.
 pub fn ui_answers(listen: SocketAddr) -> UiAnswer {
     let addr = probe_addr(listen);
-    let mut s = match TcpStream::connect_timeout(&addr, ANSWER_TIMEOUT) {
-        Ok(s) => s,
-        Err(e) if timed_out(&e) => return UiAnswer::Unknown,
-        Err(_) => return UiAnswer::Nothing,
-    };
-    let _ = s.set_read_timeout(Some(ANSWER_TIMEOUT));
+    match connect(addr) {
+        Ok(mut s) => ask_style(&mut s, addr, "close"),
+        Err(answer) => answer,
+    }
+}
+
+/// A connection to `addr`; the connect and each write end after [`ANSWER_TIMEOUT`]. Read an answer
+/// with [`read_answer`], which has one deadline.
+pub fn connect(addr: SocketAddr) -> Result<TcpStream, UiAnswer> {
+    let s =
+        TcpStream::connect_timeout(&addr, ANSWER_TIMEOUT).map_err(|e| if timed_out(&e) { UiAnswer::Unknown } else { UiAnswer::Nothing })?;
     let _ = s.set_write_timeout(Some(ANSWER_TIMEOUT));
-    let req = format!("GET {SIGNIN_STYLE_PATH} HTTP/1.0\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    Ok(s)
+}
+
+/// Asks for the sign-in style on an open connection to `addr`. After [`UiAnswer::Linkwatch`] the
+/// connection takes a next request (linkwatch keeps it open).
+pub fn ui_on(s: &mut TcpStream, addr: SocketAddr) -> UiAnswer {
+    ask_style(s, addr, "keep-alive")
+}
+
+fn ask_style(s: &mut TcpStream, addr: SocketAddr, connection: &str) -> UiAnswer {
+    let req = format!("GET {SIGNIN_STYLE_PATH} HTTP/1.0\r\nHost: {addr}\r\nConnection: {connection}\r\n\r\n");
     if s.write_all(req.as_bytes()).is_err() {
         return UiAnswer::Other;
     }
-    let mut buf = Vec::new();
-    let read = s.take(MAX_ANSWER_BYTES).read_to_end(&mut buf);
+    let (buf, read) = read_answer(s, MAX_ANSWER_BYTES);
     match classify_answer(&String::from_utf8_lossy(&buf)) {
         UiAnswer::Other if read.is_err_and(|e| timed_out(&e)) => UiAnswer::Unknown,
         answer => answer,
     }
 }
 
+/// Reads one answer: to the end of the body that `Content-Length` names, else to the end of the
+/// stream, and at most about `max` bytes. The whole answer has one deadline ([`ANSWER_TIMEOUT`]): a
+/// program that sends one byte now and then does not hold the caller.
+pub fn read_answer(s: &mut TcpStream, max: usize) -> (Vec<u8>, std::io::Result<()>) {
+    let deadline = Instant::now() + ANSWER_TIMEOUT;
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 1024];
+    while buf.len() < max && !complete(&buf) {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return (buf, Err(std::io::ErrorKind::TimedOut.into()));
+        }
+        // A socket without a read timeout could wait for ever.
+        if let Err(e) = s.set_read_timeout(Some(left)) {
+            return (buf, Err(e));
+        }
+        match s.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return (buf, Err(e)),
+        }
+    }
+    (buf, Ok(()))
+}
+
+/// The header and the body that its `Content-Length` names are in `answer`.
+fn complete(answer: &[u8]) -> bool {
+    let Some(end) = answer.windows(4).position(|w| w == b"\r\n\r\n") else { return false };
+    let head = String::from_utf8_lossy(&answer[..end]);
+    let named = head.lines().filter_map(|l| l.split_once(':')).find(|(k, _)| k.eq_ignore_ascii_case("content-length"));
+    named.and_then(|(_, v)| v.trim().parse::<usize>().ok()).is_some_and(|len| answer.len() - end - 4 >= len)
+}
+
 /// A socket timeout is `WouldBlock` on Unix for a read, `TimedOut` for a connect.
-fn timed_out(e: &std::io::Error) -> bool {
+pub fn timed_out(e: &std::io::Error) -> bool {
     matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)
 }
 

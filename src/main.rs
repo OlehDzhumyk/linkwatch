@@ -323,17 +323,17 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         }
         Cmd::Web { cmd: WebCmd::Approve { code, view, name } } => {
             let kind = if view { cli::web_approve::Kind::View(name.as_deref()) } else { cli::web_approve::Kind::Full };
-            cli::web_approve::main(&cfg.web, code.as_deref(), &kind)
+            cli::web_approve::main(&cfg, code.as_deref(), &kind)
         }
         Cmd::Web { cmd: WebCmd::Revoke { name, all } } => {
             let which = match name.as_deref() {
                 Some(n) if !all => cli::web_guests::Revoke::Name(n),
                 _ => cli::web_guests::Revoke::All,
             };
-            cli::web_guests::revoke_main(&cfg.web, &which)
+            cli::web_guests::revoke_main(&cfg, &which)
         }
-        Cmd::Web { cmd: WebCmd::Devices } => cli::web_guests::list_main(&cfg.web, cli::web_guests::Show::All),
-        Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg.web, cli::web_guests::Show::Guests),
+        Cmd::Web { cmd: WebCmd::Devices } => cli::web_guests::list_main(&cfg, cli::web_guests::Show::All),
+        Cmd::Web { cmd: WebCmd::Guests } => cli::web_guests::list_main(&cfg, cli::web_guests::Show::Guests),
         Cmd::Level { level, hours, off } => cli::level::main(&cfg, config, &cli::level::Opts { level, hours, off }),
         Cmd::Evidence { session, key, format } => cli::evidence::main(&cfg, session, key, format),
         Cmd::Mark { note, ago } => {

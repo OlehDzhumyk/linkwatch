@@ -1,89 +1,15 @@
-//! `linkwatch web approve` (task 0443 step 2, docs/design/web-pairing.md §6, §12 row 16): a test
-//! `TcpListener` plays the service; the token file is a fake.
+//! `linkwatch web approve` (task 0443 step 2, docs/design/web-pairing.md §6, §12 row 16): the
+//! service and the token file are fakes (`test_util`), the socket tables are of the kernel (task 0575).
 
+use super::test_util::{TOKEN, answer, good, host, linkwatch_style, read_request, serve, service, web};
 use super::*;
-use lw_config::credentials::{FileToken, Secret};
 use std::net::TcpListener;
-use std::time::Duration;
 
-const TOKEN: &str = "owner-token-0123456789abcd";
-
-fn good(_: &Path) -> FileToken {
-    FileToken::Good(Secret::new(TOKEN.into()))
-}
 fn missing(_: &Path) -> FileToken {
     FileToken::Missing
 }
 fn bad(_: &Path) -> FileToken {
     FileToken::Bad("unknown key".into())
-}
-
-fn host(read: fn(&Path) -> FileToken) -> Host {
-    Host { path: PathBuf::from("/nonexistent/web-credentials.toml"), read }
-}
-
-fn web(listen: SocketAddr) -> lw_config::Web {
-    lw_config::Web { listen: Some(listen), ..Default::default() }
-}
-
-fn answer(status: &str, body: &str) -> String {
-    format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
-}
-
-/// One request on `l`: the bytes up to the end of its body.
-fn read_request(s: &mut std::net::TcpStream) -> String {
-    s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-    let mut req = Vec::new();
-    let mut buf = [0u8; 1024];
-    loop {
-        let n = s.read(&mut buf).unwrap_or(0);
-        req.extend_from_slice(&buf[..n]);
-        let text = String::from_utf8_lossy(&req).to_string();
-        let complete = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
-            let len = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().to_string()));
-            body.len() >= len.and_then(|v| v.parse().ok()).unwrap_or(0)
-        });
-        if n == 0 || complete {
-            return text;
-        }
-    }
-}
-
-/// A program on a port that answers one connection per reply, in turn; the thread gives the
-/// listener back (to see a later connection) and the requests it read.
-type Served = std::thread::JoinHandle<(TcpListener, Vec<String>)>;
-fn serve(replies: Vec<String>) -> (SocketAddr, Served) {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = l.local_addr().unwrap();
-    let h = std::thread::spawn(move || {
-        let mut reqs = Vec::new();
-        for reply in replies {
-            let (mut s, _) = l.accept().unwrap();
-            reqs.push(read_request(&mut s));
-            s.write_all(reply.as_bytes()).unwrap();
-        }
-        (l, reqs)
-    });
-    (addr, h)
-}
-
-/// The answer of the linkwatch service to the token-free probe of `web_access::ui_answers`.
-fn linkwatch_style() -> String {
-    let css = format!("{} */\nbody {{}}\n", web_access::SIGNIN_STYLE_MARKER);
-    format!("HTTP/1.1 200 OK\r\nContent-Type: text/css\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{css}", css.len())
-}
-
-/// The linkwatch service: it answers the probe, then one request with `reply`. The thread gives
-/// that request, after it checked that the probe held no token.
-fn service(reply: String) -> (SocketAddr, std::thread::JoinHandle<String>) {
-    let (addr, h) = serve(vec![linkwatch_style(), reply]);
-    let h = std::thread::spawn(move || {
-        let (_, reqs) = h.join().unwrap();
-        assert!(reqs[0].starts_with("GET /signin.css HTTP/1.0\r\n"), "{}", reqs[0]);
-        assert!(!reqs[0].contains(TOKEN), "the probe holds the token: {}", reqs[0]);
-        reqs[1].clone()
-    });
-    (addr, h)
 }
 
 /// A free port where nothing listens.
@@ -191,6 +117,7 @@ fn another_program_on_the_port_is_named_and_gets_no_token() {
     assert!(err.contains("port busy"), "{err}");
     let (l, reqs) = h.join().unwrap();
     assert!(reqs[0].starts_with("GET /signin.css HTTP/1.0\r\n") && !reqs[0].contains(TOKEN), "{}", reqs[0]);
+    assert_eq!(reqs[1], "", "a second request was sent on the connection");
     l.set_nonblocking(true).unwrap();
     assert!(l.accept().is_err(), "a second request (with the token) was sent");
 }
@@ -227,4 +154,124 @@ fn a_view_approval_sends_the_kind_and_the_name() {
     ));
     assert!(String::from_utf8(err).unwrap().contains("a name has 1 to 32 characters"));
     assert!(l.accept().is_err(), "a request was sent");
+}
+
+/// The row of `text` for the server side of a connection to `port`, with another uid.
+fn accepted_by(uid: u32, port: u16, text: &str) -> String {
+    let at_port = format!(":{port:04X}");
+    let line = |l: &str| {
+        let mut f: Vec<String> = l.split_whitespace().map(String::from).collect();
+        if f.len() > 9 && f[1].ends_with(&at_port) && f[3] == "01" {
+            f[7] = uid.to_string();
+        }
+        f.join(" ")
+    };
+    text.lines().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// Review 0575 r2: the service took the request and is slow. The change can be done, so the text
+/// must not say that the service is stopped.
+#[test]
+fn a_service_that_does_not_answer_in_time_can_have_done_the_change() {
+    for part in ["", "HTTP/1.1 200 OK\r\nContent-Length: 90\r\n\r\n{"] {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            read_request(&mut s);
+            s.write_all(linkwatch_style().as_bytes()).unwrap();
+            let req = read_request(&mut s);
+            s.write_all(part.as_bytes()).unwrap();
+            read_request(&mut s); // the connection stays open until the command leaves
+            req
+        });
+        let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
+        assert!(!ok);
+        assert!(h.join().unwrap().starts_with("POST /api/pair/approve "));
+        assert!(err.contains("in 1 s") && err.contains("can be done already") && err.contains("web devices"), "{part:?}: {err}");
+        assert!(!err.contains("systemctl start"), "{part:?}: {err}");
+    }
+}
+
+/// The answer of the socket tables for one question.
+type Tables = fn(u16) -> Result<Sockets, Refusal>;
+
+/// Task 0575, a real listener of another user: it would answer the marker, and it gets no
+/// connection, so no byte of the token.
+#[test]
+fn a_listener_of_another_user_gets_no_connection() {
+    use std::os::unix::fs::{MetadataExt as _, fchown};
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    l.set_nonblocking(true).unwrap();
+    let mut h = host(good);
+    if std::fs::metadata("/proc/self").unwrap().uid() == 0 {
+        fchown(&l, Some(4242), None).unwrap(); // root (the local Docker run): the socket goes to another user
+    } else {
+        h.data_dir = PathBuf::from("/etc"); // root is the service user, this test is not
+    }
+    let port = l.local_addr().unwrap().port();
+    let (ok, _, err) = go(&web(l.local_addr().unwrap()), Some("k7mq-2xfp"), &h);
+    assert!(!ok);
+    assert!(err.contains("the web token was not sent") && err.contains(&format!("holds port {port}")), "{err}");
+    assert!(err.contains("sudo ss -ltnp") && err.contains("sudo systemctl restart linkwatch"), "{err}");
+    // The process id decides, not the name; no advice to give the directory to the shown user.
+    assert!(err.contains("systemctl show -p MainPID,User linkwatch"), "{err}");
+    assert!(!err.contains("if it is linkwatch") && !err.contains("wrong owner") && !err.contains("chown"), "{err}");
+    assert!(l.accept().is_err(), "a connection was made");
+}
+
+/// Task 0575: no table, or no owner of the data directory: no connection, and the text says why.
+#[test]
+fn an_unknown_holder_of_the_port_gets_no_connection() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    l.set_nonblocking(true).unwrap();
+    let w = web(l.local_addr().unwrap());
+    let unreadable = Host { sockets: Box::new(|| Err(Refusal::Unreadable("no table".into()))), ..host(good) };
+    let no_dir = Host { data_dir: PathBuf::from("/nonexistent/linkwatch-data"), ..host(good) };
+    for (h, want) in [(unreadable, "cannot see which program holds port"), (no_dir, "the owner of the data directory")] {
+        let (ok, _, err) = go(&w, None, &h);
+        assert!(!ok);
+        assert!(err.contains("the web token was not sent") && err.contains(want), "{err}");
+        assert!(!err.contains("linkwatch-data"), "the text shows the data directory: {err}");
+        assert!(l.accept().is_err(), "{want}: a connection was made");
+    }
+}
+
+/// Task 0575: the first check is good and the program answers the marker, then the tables change.
+/// The connection got the marker question only.
+#[test]
+fn a_change_after_the_connect_sends_no_token() {
+    let real: Tables = |_| Sockets::read();
+    let stopped: Tables = |_| Sockets::parse("local_address", "local_address");
+    let unreadable: Tables = |_| Err(Refusal::Unreadable("no table".into()));
+    let taken: Tables = |port| {
+        let text = |name: &str| std::fs::read_to_string(format!("/proc/net/{name}")).unwrap();
+        Sockets::parse(&accepted_by(4242, port, &text("tcp")), &text("tcp6"))
+    };
+    // (case, the tables of the second check, the error; None: the token goes out)
+    let rows = [
+        ("no change", real, None),
+        ("the listener is gone", stopped, Some("does not answer on")),
+        ("the table is not readable", unreadable, Some("cannot see which program")),
+        ("another user accepted the connection", taken, Some("a program of user id 4242 holds port")),
+    ];
+    for (case, second, want) in rows {
+        let (addr, h) = serve(vec![linkwatch_style(), answer("200 OK", APPROVED)]);
+        let asked = std::cell::Cell::new(0);
+        let sockets = move || {
+            asked.set(asked.get() + 1);
+            if asked.get() == 1 { Sockets::read() } else { second(addr.port()) }
+        };
+        let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &Host { sockets: Box::new(sockets), ..host(good) });
+        let (_, reqs) = h.join().unwrap();
+        assert!(reqs[0].starts_with("GET /signin.css ") && !reqs[0].contains(TOKEN), "{case}: {}", reqs[0]);
+        assert_eq!(ok, want.is_none(), "{case}: {err}");
+        match want {
+            None => assert!(reqs[1].contains(TOKEN), "{case}: {}", reqs[1]),
+            Some(text) => {
+                assert_eq!(reqs[1..], ["", ""], "{case}: bytes after the marker question");
+                assert!(err.contains(text), "{case}: {err}");
+            }
+        }
+    }
 }

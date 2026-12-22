@@ -104,6 +104,45 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     monitor.abort();
 }
 
+/// Task 0575: a command and the real service, as after a normal install (`0.0.0.0`). The server
+/// keeps the connection open after the marker question, the kernel shows the user of the service
+/// behind it, and the request with the token gets its answer on the same connection.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_commands_reach_the_running_service() {
+    use crate::cli::{web_approve, web_guests};
+    let data = DataDir::new("own-service");
+    let mut cfg = loopback_config(&data.0);
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    cfg.web.listen = Some(([0, 0, 0, 0], port).into());
+    cfg.web.token = Some("config-token-0123456789".into());
+    let web = web_frontend(&cfg);
+    let (feed_tx, feed_rx) = oneshot::channel();
+    let frontend: StartFrontend = Box::new(move |f: Frontend| {
+        let _ = feed_tx.send(f.live.feed.subscribe());
+        web(f)
+    });
+    let monitor = tokio::spawn(lw_run::run(cfg.clone(), RunOpts::default(), Some(frontend)));
+    let mut feed = feed_rx.await.unwrap();
+    // The web server starts beside the monitor; it listens long before the second measurement.
+    next_sample(&mut feed).await;
+    next_sample(&mut feed).await;
+
+    type Command = fn(&lw_config::Web, &web_approve::Host, &mut Vec<u8>, &mut Vec<u8>) -> bool;
+    let rows: [(Command, &str); 3] = [
+        (|w, h, o, e| web_approve::run(w, None, h, o, e), "No browser waits for approval"),
+        (|w, h, o, e| web_guests::list(w, web_guests::Show::All, h, o, e), "No device has its own sign-in yet"),
+        (|w, h, o, e| web_guests::revoke(w, &web_guests::Revoke::All, h, o, e), "Revoked every device"),
+    ];
+    for (command, want) in rows {
+        let (web, host) = (cfg.web.clone(), web_approve::Host::real(&data.0));
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let ok = tokio::task::block_in_place(|| command(&web, &host, &mut out, &mut err));
+        assert!(ok && String::from_utf8_lossy(&out).contains(want), "{want}: {}", String::from_utf8_lossy(&err));
+    }
+    monitor.abort();
+}
+
 /// Task 0556: the web layer logs why a guests file is not valid. The file is in the data dir.
 #[test]
 fn a_bad_guests_file_is_named_without_the_data_dir() {

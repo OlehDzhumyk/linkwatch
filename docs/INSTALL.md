@@ -343,7 +343,9 @@ terminal QR code: `sudo linkwatch web token --qr`.
 A code works for 5 minutes and only once. Only the browser that shows the code can use the
 approval. A restart of the service ends all codes: reload the sign-in page for a new one.
 "Full access" can control the measurement and approve other browsers. To sign out this browser, run
-`sudo linkwatch web revoke <name>`; the command `web approve` shows the name. The token field stays on the page, under "Sign in with the token".
+`sudo linkwatch web revoke <name>`; the command `web approve` shows the name.
+When a command says "the web token was not sent", another program holds the port or the command cannot see who holds it.
+The text names the reason and the next step. The token field stays on the page, under "Sign in with the token".
 
 ### Give a guest view-only access
 

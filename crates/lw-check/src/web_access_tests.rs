@@ -71,6 +71,31 @@ fn a_port_that_accepts_and_says_nothing_is_unknown() {
     t.join().unwrap();
 }
 
+/// Review 0575 r1: the deadline is for the whole answer. A server that sends one byte each 0.2 s
+/// never lets one read time out; the probe must leave long before its 60 bytes (12 s).
+#[test]
+fn a_port_that_answers_byte_by_byte_does_not_hold_the_probe() {
+    const BYTES: usize = 60;
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    let t = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let _ = s.read(&mut [0u8; 1024]).unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+        for sent in 0..BYTES {
+            // The read waits 0.2 s, or ends at once when the probe closed the connection.
+            let open = s.write_all(b"x").is_ok() && s.read(&mut [0u8; 1]).is_err_and(|e| timed_out(&e));
+            if !open {
+                return sent;
+            }
+        }
+        BYTES
+    });
+    assert_eq!(ui_answers(addr), UiAnswer::Unknown);
+    let sent = t.join().unwrap();
+    assert!(sent < BYTES, "the probe read all {sent} bytes");
+}
+
 #[test]
 fn a_listen_address_is_open_only_when_it_answers_itself() {
     fn loopback_only(a: SocketAddr) -> UiAnswer {
