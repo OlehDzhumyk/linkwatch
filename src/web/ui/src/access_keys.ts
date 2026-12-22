@@ -93,14 +93,14 @@ export function renderKeys(): void {
 }
 
 /** Sends one revoke and says how it ended. The focus goes to the result: the button can be gone. */
-async function revoke(body: Parameters<typeof postRevoke>[0], done: (n: number) => Text): Promise<void> {
+async function revoke(body: Parameters<typeof postRevoke>[0], done: (n: number, everyoneStays: boolean) => Text): Promise<void> {
   if (busy) return;
   busy = true;
   result = error = null;
   renderKeys();
   const r: PostResult<Revoked> = await postRevoke(body);
   busy = false;
-  if (r.ok) result = done(r.data.revoked);
+  if (r.ok) result = done(r.data.revoked, r.data.everyone_stays);
   else error = why(r, { 403: "acc.err_revoke_403", 404: "acc.err_revoke_404" });
   renderKeys();
   byId(r.ok ? "acc-keys-result" : "acc-keys-error").focus();
@@ -120,7 +120,7 @@ export function initKeys(reload: () => void): void {
   byId("acc-all-no").addEventListener("click", () => question?.close());
   byId("acc-all-yes").addEventListener("click", () => {
     question?.close();
-    void revoke({ all: true }, (n) => () => t("acc.revoked_all", { n }));
+    void revoke({ all: true }, (n, everyoneStays) => () => t(everyoneStays ? "acc.revoked_all_everyone_stays" : "acc.revoked_all", { n }));
   });
   byId("acc-old").addEventListener("click", () => void revoke({ old_sign_ins: true }, () => () => t("acc.old_ended")));
 }

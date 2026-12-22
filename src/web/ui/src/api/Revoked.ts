@@ -3,4 +3,9 @@
 /**
  * `POST /api/credentials/revoke` answer: how many keys ended.
  */
-export type Revoked = { revoked: number, };
+export type Revoked = { revoked: number, 
+/**
+ * With `all`: the keys ended, but "full access for everyone" of home mode did not, because its record
+ * could not be written. Each device on the home network still gets in.
+ */
+everyone_stays: boolean, };

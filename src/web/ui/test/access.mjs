@@ -70,7 +70,7 @@ class Service {
       }
       case "/api/pair/approve": return [200, { name: "guest-new", kind: body.kind }];
       case "/api/pair/reject": return [200, { rejected: true, blocked: true }];
-      case "/api/credentials/revoke": return [200, { revoked: 1 }];
+      case "/api/credentials/revoke": return [200, { revoked: 1, everyone_stays: false }];
       default: throw new Error("unexpected request " + path);
     }
   }
@@ -419,8 +419,16 @@ async function keyList(p, ok) {
   await p.click(p.el("acc-all-yes"));
   ok(JSON.stringify(s.posts("/api/credentials/revoke")) === '[{"all":true}]' && !p.el("acc-all-dialog").open, "20: one question, one request");
   ok(p.rows("acc-keys").length === 1 && p.text("acc-keys").includes("This computer") && p.text("acc-keys-result").includes("lost their access: 1"), "20: the host key stays");
+  ok(!p.text("acc-keys-result").includes("everyone on the home network"), "20: nothing about home mode when its choice ended too");
   await p.click(p.el("acc-old"));
   ok(JSON.stringify(s.posts("/api/credentials/revoke")[1]) === '{"old_sign_ins":true}', "20: End old sign-ins sends its own request");
+
+  s = new Service([HOST_KEY, GUEST_KEY], []);
+  await p.open(s);
+  s.answers["/api/credentials/revoke"] = () => [200, { revoked: 2, everyone_stays: true }];
+  await p.click(p.el("acc-all"));
+  await p.click(p.el("acc-all-yes"));
+  ok(p.text("acc-keys-result").includes("lost their access: 2") && p.text("acc-keys-result").includes("sudo linkwatch web home everyone off"), "20: the keys ended, but full access for everyone did not: both are said");
 
   await p.open(new Service([HOST_KEY, ...Array.from({ length: 35 }, (_, i) => key("guest-" + i, "view"))], []));
   ok(p.rows("acc-keys").length === 36 && p.buttons("acc-keys").length === 35, "21: 36 keys");
