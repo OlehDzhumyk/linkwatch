@@ -250,7 +250,8 @@ fn anomalies_section(s: &mut String, r: &Report) {
     let left_out = r.anomalies.len() - shown.len();
     if left_out > 0 {
         let limit = super::limits::MARKDOWN_ANOMALY_LINES;
-        let _ = writeln!(s, "- … {left_out} more anomalies not shown (the longest {limit} are listed)");
+        let noun = if left_out == 1 { "anomaly" } else { "anomalies" };
+        let _ = writeln!(s, "- … {left_out} more {noun} not shown (the longest {limit} are listed)");
     }
 }
 
