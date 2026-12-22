@@ -1,5 +1,6 @@
 # Release workflow: verifies everything cleanly, builds static Linux musl binaries +
-# Debian packages (.deb) for amd64 and arm64, computes SHA256SUMS, and publishes a GitHub Release.
+# Debian and rpm packages (.deb, .rpm) for amd64 and arm64, computes SHA256SUMS, and publishes a
+# GitHub Release.
 name: release
 
 on:
@@ -61,7 +62,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
-      - name: Build multi-arch static releases (.deb + .tar.gz)
+      - name: Build multi-arch static releases (.deb + .rpm + .tar.gz)
         run: |
           ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           RUST_LLD=$(find "$(rustc --print sysroot)" -name rust-lld -type f | head -n1)
@@ -72,6 +73,8 @@ jobs:
           cargo build --locked --release --target x86_64-unknown-linux-musl
           cargo build --locked --release --target aarch64-unknown-linux-musl
 
+          # Each file of this folder is published: no package of an older build may stay in it.
+          rm -rf dist-release
           mkdir -p dist-release
           for pair in "x86_64-unknown-linux-musl:amd64" "aarch64-unknown-linux-musl:arm64"; do
             target=${pair%%:*}
@@ -79,6 +82,9 @@ jobs:
             bin="target/$target/release/linkwatch"
             deb=$(packaging/build-deb.sh "$bin" "$arch" dist-release)
             packaging/check-deb.sh "$deb"
+            # rpmbuild and cpio come with the runner image (as in ci.yml).
+            rpm=$(packaging/build-rpm.sh "$bin" "$arch" dist-release)
+            packaging/check-rpm.sh "$rpm"
 
             stage=$(mktemp -d)
             pkg="$stage/linkwatch_${ver}_linux_${arch}"
