@@ -55,7 +55,7 @@ fn a_peer_with_too_many_wrong_tokens_is_not_named_at_info_or_above() {
     for peer in ["192.0.2.77", "::ffff:198.51.100.77"] {
         let ip: std::net::IpAddr = peer.parse().unwrap();
         for n in 0..crate::limits::WRONG_TOKEN_MAX {
-            let _ = g.wrong(ip, format!("wrong-{n}").as_bytes());
+            let _ = g.check(ip, Some(format!("wrong-{n}").as_bytes()));
         }
     }
     let shown = lines.visible();

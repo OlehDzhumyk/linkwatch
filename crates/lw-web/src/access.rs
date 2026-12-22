@@ -29,23 +29,40 @@ const REFERRER_POLICY: &str = "same-origin";
 const APP_CSP: &str = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 /// What a request carried for one way of giving the token. `Wrong`: also a value that nobody compared
-/// ([`creds`]).
+/// and that counts as wrong ([`creds`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Given {
     Absent,
     Wrong,
     Right,
+    /// Given beside a key that makes it needless ([`creds`]): not compared, not counted, no effect.
+    Unused,
 }
 
 impl Given {
-    /// `tok` None (locked, or the values are not to be compared): every given value is wrong.
+    /// `tok` None (locked, or the values are not to be compared): every given value is wrong. The same
+    /// value again is one value.
     fn of(values: &[&str], tok: Option<&[u8]>) -> Self {
         match (values, tok) {
             ([], _) => Self::Absent,
-            ([v], Some(t)) if eq_const(v.as_bytes(), t) => Self::Right,
+            ([v, ..], Some(t)) if one_value(values) && eq_const(v.as_bytes(), t) => Self::Right,
             _ => Self::Wrong,
         }
     }
+
+    fn unused(values: &[&str]) -> Self {
+        if values.is_empty() { Self::Absent } else { Self::Unused }
+    }
+
+    /// A given value that can be a try of the owner token.
+    fn is_try(self) -> bool {
+        matches!(self, Self::Wrong | Self::Right)
+    }
+}
+
+/// The values are one value, once or many times.
+fn one_value(values: &[&str]) -> bool {
+    values.first().is_some_and(|v| values.iter().all(|other| other == v))
 }
 
 /// Paths that a person without the token may load: the sign-in page, its style and poll script,
@@ -100,22 +117,28 @@ struct Creds {
 }
 
 impl Creds {
-    /// The request gives a token or a guest secret in a way that `cookie_counts` lets count.
+    /// The request gives a token in a way that `cookie_counts` lets count. A key is no token.
     fn gives(&self, cookie_counts: bool) -> bool {
-        self.bearer != Given::Absent || self.query != Given::Absent || (cookie_counts && self.cookie != Given::Absent)
+        self.bearer.is_try() || self.query.is_try() || (cookie_counts && self.cookie.is_try())
     }
 
     /// A wrong token that counts for the limit of should 1: a bearer or `?token=` that is not the
-    /// owner's, also beside a key: its answer shows which token is right (task 0596). A cookie counts
-    /// only when it lets nobody in and `cookie_counts`.
+    /// owner's, also beside a `view` key: its answer shows which token is right (task 0596). A cookie
+    /// counts only when it lets nobody in and `cookie_counts`.
     fn wrong(&self, role: Role, cookie_counts: bool) -> bool {
-        let cookie = cookie_counts && role == Role::Anonymous && self.cookie != Given::Absent;
+        let cookie = cookie_counts && role == Role::Anonymous && self.cookie.is_try();
         !self.owner_token() && (self.bearer == Given::Wrong || self.query == Given::Wrong || cookie)
     }
 
     /// The owner token as Bearer or as `?token=`.
     fn owner_token(&self) -> bool {
         self.bearer == Given::Right || self.query == Given::Right
+    }
+
+    /// A page at a URL with `?token=` opens signed in: the token is right, or nobody asked because the
+    /// browser has its own key. The answer is the same for both, so it does not tell a right token.
+    fn query_opens(&self) -> bool {
+        matches!(self.query, Given::Right | Given::Unused)
     }
 
     /// Nothing but cookies, if anything.
@@ -144,33 +167,44 @@ fn query_tokens(req: &Request) -> impl Iterator<Item = &str> {
     req.uri().query().unwrap_or("").split('&').filter_map(|kv| kv.split_once('=')).filter_map(|(k, v)| (k == "token").then_some(v))
 }
 
-/// The one place that compares a request with the owner token `tok` before a handler runs. The
-/// wrong-token limit counts requests, so a request tests one value at most (task 0568, review r1 S1):
+/// The one place that compares a request with the owner token `tok` before a handler runs. `key`: the
+/// kind of the key of this browser ([`key_of`]). The wrong-token limit counts requests, so a request
+/// tests one value at most (task 0568, review r1 S1); the table of all cases: `token_guard`.
 ///
-/// 1. The value of `Authorization: Bearer` or `?token=`. With two or more of them, none is
+/// 1. Beside a `full` or `host` key that counts here, nothing is compared (task 0603).
+/// 2. The value of `Authorization: Bearer` or `?token=`. With two different values, none is
 ///    compared and each is wrong.
-/// 2. Without such a value, the only cookie, on a request where a cookie counts ([`cookie_counts`]).
+/// 3. Without such a value, the only cookie, on a request where a cookie counts ([`cookie_counts`]).
 ///    An old cookie beside `?token=` is not compared: the person opened a link with the token.
 ///
-/// A key is no guess: every cookie is looked up as a key ([`key_of`]), so an old cookie beside a key
-/// does no harm. On `POST /signin` only the value of the form is compared (`signin::submit`).
-fn creds(req: &Request, tok: Option<&[u8]>) -> Creds {
+/// A key is no guess: every cookie is looked up as a key, so an old cookie beside a key does no harm.
+/// On `POST /signin` only the value of the form is compared (`signin::submit`).
+fn creds(req: &Request, tok: Option<&[u8]>, key: Option<KeyKind>) -> Creds {
     let bearers: Vec<&str> = bearers(req.headers()).collect();
     let queries: Vec<&str> = query_tokens(req).collect();
     let cookies: Vec<&str> = token_cookies(req.headers()).collect();
-    let typed = bearers.len() + queries.len();
-    let one = tok.filter(|_| typed == 1 && !sign_in_form(req));
-    Creds {
-        bearer: Given::of(&bearers, one),
-        query: Given::of(&queries, one),
-        cookie: Given::of(&cookies, tok.filter(|_| typed == 0 && cookie_counts(req))),
+    if key.is_some_and(|kind| kind != KeyKind::View) {
+        return Creds { bearer: Given::unused(&bearers), query: Given::unused(&queries), cookie: Given::unused(&cookies) };
     }
+    let typed = [bearers.as_slice(), &queries].concat();
+    let one = tok.filter(|_| one_value(&typed) && !sign_in_form(req));
+    let cookie = match key {
+        Some(_) => Given::unused(&cookies),
+        None => Given::of(&cookies, tok.filter(|_| typed.is_empty() && cookie_counts(req))),
+    };
+    Creds { bearer: Given::of(&bearers, one), query: Given::of(&queries, one), cookie }
 }
 
-/// Every token value of a request, for the keyed hash of the wrong-token count (never kept).
-fn given_values(req: &Request) -> Vec<u8> {
-    let values = bearers(req.headers()).chain(query_tokens(req)).chain(token_cookies(req.headers()));
-    values.flat_map(|v| v.bytes().chain([0])).collect()
+/// The value of a request that is wrong, for the keyed hash of the wrong-token count (never kept):
+/// what [`creds`] looks at, so the Bearer and `?token=`, else the cookies. Not a cookie beside a Bearer:
+/// a proxy adds one Bearer to the requests of many browsers, and that is one value (task 0603).
+fn wrong_value(req: &Request) -> Vec<u8> {
+    let mut values: Vec<&str> = bearers(req.headers()).chain(query_tokens(req)).collect();
+    if values.is_empty() {
+        values = token_cookies(req.headers()).collect();
+    }
+    values.dedup();
+    values.into_iter().flat_map(|v| v.bytes().chain([0])).collect()
 }
 
 /// `POST /signin`: its form value is the try, and `signin::submit` counts it. An old cookie on it
@@ -216,36 +250,28 @@ fn key_of(st: &AppState, req: &Request, tok: &str, at_host: bool) -> Option<(Str
     found.filter(|(_, kind)| *kind != KeyKind::Host || at_host)
 }
 
-/// The rest of the wrong-token wait of this client; None when the request goes on. The rule and its
-/// reason: `token_guard`.
-fn must_wait(st: &AppState, req: &Request, c: &Creds, tok: &str, client: Peer) -> Option<u64> {
+/// The wrong-token limit for this request: counts a wrong token, and gives the rest of the wait when the
+/// client must wait; None when the request goes on. The rule and its reasons: `token_guard`.
+fn must_wait(st: &AppState, req: &Request, c: &Creds, role: Role, client: Peer) -> Option<u64> {
     if !gives_token(req, c) {
         return None;
     }
-    let wait = st.wrong_tokens.wait_at(client.ip, st.wrong_tokens.now())?;
-    let key_alone = c.only_cookies() && !sign_in_form(req) && key_of(st, req, tok, client.at_host()).is_some();
-    (!key_alone).then_some(wait)
+    let wrong = c.wrong(role, cookie_counts(req)).then(|| wrong_value(req));
+    st.wrong_tokens.check(client.ip, wrong.as_deref())
 }
 
-/// Who asks (home-mode.md §2, §3; the state table in `caller`). `tok`: the owner token; None:
-/// locked, so no key can be trusted. A `host` key counts only from a host peer. The owner token in
-/// a cookie counts only as an old cookie.
-fn who(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>, at_host: bool) -> (Role, Caller) {
-    let clock = clock(st);
-    let found = tok.and_then(|t| key_of(st, req, t, at_host));
-    if let (Some(t), Some((hash, _))) = (tok, &found) {
-        st.guests.used(t, hash, &clock);
-    }
+/// Who asks (home-mode.md §2, §3; the state table in `caller`). `key`: the key of this browser
+/// ([`key_of`]); a locked server has none. The owner token in a cookie counts only as an old cookie.
+fn who(st: &AppState, c: &Creds, key: Option<&(String, KeyKind)>, at_host: bool) -> (Role, Caller) {
     if c.owner_token() {
-        let key = found.filter(|(_, kind)| *kind != KeyKind::View).map(|(hash, _)| hash.into());
-        return (Role::Owner, Caller { host: at_host && c.bearer == Given::Right, key, by: Some(By::Bearer) });
+        return (Role::Owner, Caller { host: at_host && c.bearer == Given::Right, key: None, by: Some(By::Bearer) });
     }
-    match found {
+    match key {
         Some((hash, kind)) => {
-            let role = if kind == KeyKind::View { Role::View } else { Role::Owner };
-            (role, Caller { host: kind == KeyKind::Host, key: Some(hash.into()), by: Some(By::Key) })
+            let role = if *kind == KeyKind::View { Role::View } else { Role::Owner };
+            (role, Caller { host: *kind == KeyKind::Host, key: Some(hash.as_str().into()), by: Some(By::Key) })
         }
-        None if c.cookie == Given::Right && st.guests.old_cookie_counts(&clock) => {
+        None if c.cookie == Given::Right && st.guests.old_cookie_counts(&clock(st)) => {
             (Role::Owner, Caller { by: Some(By::OldCookie), ..Caller::default() })
         }
         None => (Role::Anonymous, Caller::default()),
@@ -292,19 +318,17 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
         Access::Token(t) => Some(t),
         Access::Locked => None,
     };
-    let c = creds(&req, tok.as_deref().map(str::as_bytes));
-    // Should 1: a peer with too many wrong tokens waits; a locked server has no token to guess.
-    if let Some(tok) = tok.as_deref()
-        && let Some(wait) = must_wait(&st, &req, &c, tok, client)
-    {
-        return secured(crate::token_guard::too_many(wait), None);
-    }
-    let (role, caller) = who(&st, &req, &c, tok.as_deref(), client.at_host());
-    if tok.is_some()
-        && c.wrong(role, cookie_counts(&req))
-        && let Some(wait) = st.wrong_tokens.wrong(peer, &given_values(&req))
-    {
-        return secured(crate::token_guard::too_many(wait), None);
+    let key = tok.as_deref().and_then(|t| key_of(&st, &req, t, client.at_host()));
+    let c = creds(&req, tok.as_deref().map(str::as_bytes), key.as_ref().map(|(_, kind)| *kind));
+    let (role, caller) = who(&st, &c, key.as_ref(), client.at_host());
+    if let Some(tok) = tok.as_deref() {
+        // Should 1: a peer with too many wrong tokens waits; a locked server has no token to guess.
+        if let Some(wait) = must_wait(&st, &req, &c, role, client) {
+            return secured(crate::token_guard::too_many(wait), None);
+        }
+        if let Some((hash, _)) = &key {
+            st.guests.used(tok, hash, &clock(&st));
+        }
     }
     if role == Role::View
         && let Some(r) = view_refused(req.method(), req.uri().path())
@@ -318,7 +342,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     req.extensions_mut().insert(role);
     let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
     if read_only && c.query != Given::Absent && public_path(req.uri().path()) {
-        return secured(signin::token_left_url(&st, &req, (role, &caller), tok.as_deref().filter(|_| c.query == Given::Right)), None);
+        return secured(signin::token_left_url(&st, &req, (role, &caller), tok.as_deref().filter(|_| c.query_opens())), None);
     }
     let own_key = tok.as_deref().filter(|_| changes_old_cookie(&req, &caller)).and_then(|t| keys::change_old_cookie(&st, t, req.headers()));
     if public_path(req.uri().path()) || role == Role::View {
@@ -327,9 +351,9 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     }
     let locked = tok.is_none();
     match tok {
-        // The token leaves the URL of a page: the browser gets a key and loads the same page. On an
-        // API path the token in the URL is for scripts and gives no cookie.
-        Some(tok) if c.query == Given::Right && read_only && !app_resource(req.uri().path()) => {
+        // The token leaves the URL of a page: the browser gets a key, or keeps its own one, and loads the
+        // same page. On an API path the token in the URL is for scripts and gives no cookie.
+        Some(tok) if c.query_opens() && read_only && !app_resource(req.uri().path()) => {
             let target = signin::local_target(req.uri().path(), req.uri().query());
             secured(keys::sign_in(&st, &tok, req.headers(), (role, &caller), &target), None)
         }

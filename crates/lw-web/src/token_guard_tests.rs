@@ -1,7 +1,7 @@
 //! The wrong-token limit (release security review should 1, task 0493): the count per peer, and
 //! the 429 of the server for `POST /signin`, `?token=` and `Authorization: Bearer`.
 
-use super::test_keys::{AT_HOST, FAR, NO_ORIGIN, ask, key, list, state_in, with, write_list};
+use super::test_keys::{AT_HOST, FAR, NO_ORIGIN, ask, key, list, set_synced, state_in, with, write_list};
 use super::test_util::{AUTH, TOK, raw, status_and_body};
 use super::token_guard::TokenGuard;
 use super::*;
@@ -19,7 +19,12 @@ fn ip(text: &str) -> IpAddr {
 
 /// `n` different wrong values of `ip` at `now`; the count of `true` (log moments).
 fn wrong_n(g: &TokenGuard, ip: IpAddr, n: u32, tag: &str, now: Duration) -> usize {
-    (0..n).filter(|i| g.wrong_at(ip, format!("{tag}-{i}").as_bytes(), now) == Ok(true)).count()
+    (0..n).filter(|i| g.check_at(ip, Some(format!("{tag}-{i}").as_bytes()), now) == Ok(true)).count()
+}
+
+/// The seconds that `ip` waits: what a right token of it gets.
+fn wait(g: &TokenGuard, ip: IpAddr, now: Duration) -> Option<u64> {
+    g.check_at(ip, None, now).err()
 }
 
 // ---------- the count ----------
@@ -29,19 +34,19 @@ fn the_limit_is_per_peer_and_ends_with_its_window() {
     let g = TokenGuard::new();
     let (a, b) = (ip("192.0.2.7"), ip("192.0.2.8"));
     assert_eq!(wrong_n(&g, a, WRONG_TOKEN_MAX - 1, "x", T0), 0);
-    assert_eq!(g.wait_at(a, T0), None, "below the limit");
+    assert_eq!(wait(&g, a, T0), None, "below the limit");
     assert_eq!(wrong_n(&g, a, 1, "y", T0), 1, "the try that reaches the limit is the log moment");
     let later = T0 + Duration::from_secs(20);
-    assert_eq!(g.wait_at(a, later), Some(WRONG_TOKEN_WINDOW_S - 20));
-    assert_eq!(g.wait_at(b, later), None, "another peer is not slowed");
+    assert_eq!(wait(&g, a, later), Some(WRONG_TOKEN_WINDOW_S - 20));
+    assert_eq!(wait(&g, b, later), None, "another peer is not slowed");
     // More wrong tries in the window give no second log line and do not extend the wait.
     assert_eq!(wrong_n(&g, a, 5, "z", later), 0);
-    assert_eq!(g.wait_at(a, later), Some(WRONG_TOKEN_WINDOW_S - 20));
+    assert_eq!(wait(&g, a, later), Some(WRONG_TOKEN_WINDOW_S - 20));
     // Window rollover: the peer may try again, and the count starts at zero.
     let next = T0 + Duration::from_secs(WRONG_TOKEN_WINDOW_S);
-    assert_eq!(g.wait_at(a, next), None, "the wait ends with the window");
+    assert_eq!(wait(&g, a, next), None, "the wait ends with the window");
     assert_eq!(wrong_n(&g, a, WRONG_TOKEN_MAX - 1, "n", next), 0);
-    assert_eq!(g.wait_at(a, next), None, "the new window counts from zero");
+    assert_eq!(wait(&g, a, next), None, "the new window counts from zero");
     assert_eq!(wrong_n(&g, a, 1, "m", next), 1, "one log line in the new window");
 }
 
@@ -51,9 +56,9 @@ fn the_same_wrong_value_again_counts_once() {
     let g = TokenGuard::new();
     let a = ip("192.0.2.7");
     for _ in 0..50 {
-        let _ = g.wrong_at(a, b"old-cookie-value-1234", T0);
+        let _ = g.check_at(a, Some(b"old-cookie-value-1234"), T0);
     }
-    assert_eq!(g.wait_at(a, T0), None);
+    assert_eq!(wait(&g, a, T0), None);
 }
 
 #[test]
@@ -61,14 +66,14 @@ fn ipv4_mapped_counts_as_its_ipv4_and_ipv6_counts_per_address() {
     let g = TokenGuard::new();
     wrong_n(&g, ip("192.0.2.7"), 5, "v4", T0);
     wrong_n(&g, ip("::ffff:192.0.2.7"), 5, "mapped", T0);
-    assert!(g.wait_at(ip("192.0.2.7"), T0).is_some(), "the IPv4-mapped form is the same peer");
-    assert!(g.wait_at(ip("::ffff:192.0.2.7"), T0).is_some());
-    assert_eq!(g.wait_at(ip("192.0.2.8"), T0), None);
+    assert!(wait(&g, ip("192.0.2.7"), T0).is_some(), "the IPv4-mapped form is the same peer");
+    assert!(wait(&g, ip("::ffff:192.0.2.7"), T0).is_some());
+    assert_eq!(wait(&g, ip("192.0.2.8"), T0), None);
     // Task 0493 r1 f2: a home LAN is one /64, so a count per /64 lets one device lock out every
     // other. 10 wrong tokens of one address; the owner's phone in the same /64 is not slowed.
     wrong_n(&g, ip("2001:db8:5:1::66"), WRONG_TOKEN_MAX, "lan", T0);
-    assert!(g.wait_at(ip("2001:db8:5:1::66"), T0).is_some());
-    assert_eq!(g.wait_at(ip("2001:db8:5:1::9"), T0), None, "another address of the same /64");
+    assert!(wait(&g, ip("2001:db8:5:1::66"), T0).is_some());
+    assert_eq!(wait(&g, ip("2001:db8:5:1::9"), T0), None, "another address of the same /64");
 }
 
 #[test]
@@ -78,10 +83,34 @@ fn the_table_stays_bounded_and_keeps_a_waiting_peer() {
     wrong_n(&g, a, WRONG_TOKEN_MAX, "a", T0);
     for i in 0..4 * WRONG_TOKEN_PEERS {
         let other = IpAddr::from([10, (i >> 16) as u8, (i >> 8) as u8, i as u8]);
-        let _ = g.wrong_at(other, b"one-guess-only", T0);
+        let _ = g.check_at(other, Some(b"one-guess-only"), T0);
     }
     assert!(g.peers() <= WRONG_TOKEN_PEERS, "{} peers", g.peers());
-    assert!(g.wait_at(a, T0).is_some(), "many other peers pushed a waiting peer out");
+    assert!(wait(&g, a, T0).is_some(), "many other peers pushed a waiting peer out");
+}
+
+/// Review 0568 r2 N6: the server compares many requests at the same time, and each one is answered as
+/// this count says. No look at the limit comes before it, so no request keeps an older "may go on".
+#[test]
+fn parallel_requests_get_ten_answers() {
+    let g = TokenGuard::new();
+    let a = ip("192.0.2.7");
+    wrong_n(&g, a, WRONG_TOKEN_MAX - 1, "x", T0);
+    let start = std::sync::Barrier::new(16);
+    let answers: usize = std::thread::scope(|s| {
+        let tries: Vec<_> = (0..16)
+            .map(|i| {
+                let (g, start) = (&g, &start);
+                s.spawn(move || {
+                    start.wait();
+                    g.check_at(a, Some(format!("parallel-{i}").as_bytes()), T0).is_ok()
+                })
+            })
+            .collect();
+        tries.into_iter().map(|t| usize::from(t.join().unwrap())).sum()
+    });
+    assert_eq!(answers, 1, "one try was left");
+    assert_eq!(g.check_at(a, None, T0), Err(WRONG_TOKEN_WINDOW_S), "a right token after the tenth wrong one");
 }
 
 // ---------- the server ----------
@@ -354,12 +383,19 @@ async fn right_tokens_and_an_old_cookie_never_reach_the_limit() {
 const HOST_KEY: &str = "hostsecrethostsecrethost23";
 const FULL_KEY: &str = "fullsecretfullsecretfull23";
 const VIEW_KEY: &str = "viewsecretviewsecretview23";
+/// A `full` key after its end date.
+const ENDED_KEY: &str = "endedsecretendedsecreten23";
 
-/// The state of a server with one key of each kind.
+/// The state of a server with one key of each kind, and one that ended.
 fn with_keys(dir: &std::path::Path) -> AppState {
     let keys = [("desk", KeyKind::Host, HOST_KEY), ("laptop", KeyKind::Full, FULL_KEY), ("tv", KeyKind::View, VIEW_KEY)];
-    write_list(dir, &list(keys.map(|(name, kind, secret)| key(name, kind, secret)).into()));
-    state_in(dir, Live::new())
+    let mut keys: Vec<_> = keys.map(|(name, kind, secret)| key(name, kind, secret)).into();
+    let (created, expires) = ("2026-01-01T00:00:00Z".into(), "2026-04-01T00:00:00Z".into());
+    keys.push(GuestEntry { created, expires, ..key("old-phone", KeyKind::Full, ENDED_KEY) });
+    write_list(dir, &list(keys));
+    let live = Live::new();
+    set_synced(&live, Some(true)); // An end date counts only with a synced clock.
+    state_in(dir, live)
 }
 
 /// [`WRONG_TOKEN_MAX`] wrong Bearer tokens from `peer`.
@@ -391,8 +427,18 @@ async fn a_key_goes_on_in_the_wait_and_the_owner_token_does_not() {
         ("a wrong ?token=", ("GET", bad_query.as_str()), vec![], String::new(), 429, 401),
         ("the right token in the form", ("POST", "/signin"), vec![], form(TOK), 429, 303),
         ("a wrong token in the form", ("POST", "/signin"), vec![], form(&guess(73)), 429, 401),
-        ("a full key and the right Bearer", status, vec![with(FULL_KEY), right], String::new(), 429, 200),
-        ("a full key and a wrong Bearer", status, vec![with(FULL_KEY), wrong], String::new(), 429, 200),
+        ("a full key and the right Bearer", status, vec![with(FULL_KEY), right.clone()], String::new(), 200, 200),
+        ("a full key and a wrong Bearer", status, vec![with(FULL_KEY), wrong.clone()], String::new(), 200, 200),
+        ("a full key and the right ?token=", ("GET", query.as_str()), vec![with(FULL_KEY)], String::new(), 200, 200),
+        ("a full key and a wrong ?token=", ("GET", bad_query.as_str()), vec![with(FULL_KEY)], String::new(), 200, 200),
+        ("a full key and both", ("GET", bad_query.as_str()), vec![with(FULL_KEY), right.clone()], String::new(), 200, 200),
+        ("a host key and the right Bearer", status, vec![with(HOST_KEY), right.clone()], String::new(), 200, 200),
+        ("a host key and a wrong Bearer", status, vec![with(HOST_KEY), wrong.clone()], String::new(), 200, 200),
+        ("a view key and the right Bearer", status, vec![with(VIEW_KEY), right.clone()], String::new(), 429, 200),
+        ("a view key and a wrong Bearer", status, vec![with(VIEW_KEY), wrong.clone()], String::new(), 429, 200),
+        ("an ended key", status, vec![with(ENDED_KEY)], String::new(), 429, 401),
+        ("an ended key and the right Bearer", status, vec![with(ENDED_KEY), right], String::new(), 429, 200),
+        ("an ended key and a wrong Bearer", status, vec![with(ENDED_KEY), wrong], String::new(), 429, 401),
         ("a full key and the right token in the form", ("POST", "/signin"), vec![with(FULL_KEY)], form(TOK), 429, 303),
         ("no credential", status, vec![], String::new(), 401, 401),
         ("no credential on the sign-in page", ("GET", "/signin"), vec![], String::new(), 200, 200),
@@ -438,10 +484,11 @@ fn before_code(got: &super::test_keys::Got) -> String {
 }
 
 /// Reject of task 0596: a client gets an answer to more than 10 owner tokens in one minute, or sees
-/// which one is right. Also the holder of a `full` or a `view` key, who may not learn the owner token.
+/// which one is right. Also the holder of a `view` key, or of a key that ended. A `full` or a `host` key:
+/// [`a_token_beside_an_own_key_tells_nothing`].
 #[tokio::test]
-async fn a_guess_loop_beside_a_key_gets_ten_answers() {
-    for secret in [None, Some(FULL_KEY), Some(VIEW_KEY)] {
+async fn a_guess_loop_without_an_own_key_gets_ten_answers() {
+    for secret in [None, Some(VIEW_KEY), Some(ENDED_KEY)] {
         for path in ["/api/status", "/signin"] {
             let dir = tempfile::tempdir().unwrap();
             let st = with_keys(dir.path());
@@ -487,6 +534,116 @@ async fn a_batch_counts_as_one_wrong_token(what: &str, shape: fn(&[&str]) -> (St
     let (hit, miss) =
         (batch("192.0.2.78", &[&guess(90), TOK, &guess(91)]).await, batch("192.0.2.79", &[&guess(90), &guess(92), &guess(91)]).await);
     assert_eq!(of(hit), of(miss), "{what}");
+}
+
+/// Reject of task 0603: a request with an own key learns if an owner token beside it is right. The answer
+/// is the same for a right and a wrong one, with the rights of the key only, and a page never keeps
+/// the token in its URL. Nothing is counted, so any number of requests goes on.
+#[tokio::test]
+async fn a_token_beside_an_own_key_tells_nothing() {
+    let bearer = |v: &str| format!("Authorization: Bearer {v}");
+    // (request with `{t}` in the place of the token, the token is a Bearer too, status, location)
+    let rows = [
+        (("GET", "/api/status"), true, 200, ""),
+        (("GET", "/api/status?token={t}"), false, 200, ""),
+        (("GET", "/api/status?token={t}&token={t}"), true, 200, ""),
+        (("GET", "/?token={t}"), false, 303, "/"),
+        (("GET", "/sessions?a=1&token={t}&b=2"), true, 303, "/sessions?a=1&b=2"),
+        (("GET", "/signin?token={t}&next=%2Fsessions"), false, 303, "/sessions"),
+        (("GET", "/pair?code=aBc&token={t}"), false, 303, "/pair?code=aBc"),
+        (("POST", "/api/pair/match?token={t}"), true, 404, ""),
+        // Only the commands may make a link, and they send no cookie.
+        (("POST", "/api/host/link"), true, 403, ""),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let st = with_keys(dir.path());
+    for ((method, uri), as_bearer, code, location) in rows {
+        for (peer, secret) in [(FAR, FULL_KEY), (AT_HOST, FULL_KEY), (AT_HOST, HOST_KEY)] {
+            let mut answers = Vec::new();
+            for value in [TOK.to_string(), guess(0), guess(1)] {
+                let mut headers = vec![with(secret)];
+                headers.extend(as_bearer.then(|| bearer(&value)));
+                let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+                let body = if method == "POST" { r#"{"code":"abcd"}"# } else { "" };
+                let got = ask(&st, peer, (method, &uri.replace("{t}", &value)), &headers, body).await;
+                assert_eq!((got.code, got.location.as_str()), (code, location), "{secret} at {peer}: {method} {uri}: {}", got.body);
+                assert_eq!(got.cookie, None, "{secret} at {peer}: {method} {uri}: a new key");
+                answers.push(if uri.starts_with("/api/status") { String::new() } else { got.body });
+            }
+            assert!(answers.iter().all(|a| *a == answers[0]), "{secret} at {peer}: {method} {uri}: {answers:?}");
+        }
+    }
+    let host_right = ask(&st, AT_HOST, ("POST", "/api/host/link"), &[AUTH, NO_ORIGIN], "{}").await;
+    assert_eq!(host_right.code, 200, "the Bearer of a command, after all these: {}", host_right.body);
+}
+
+/// Task 0603: a proxy adds its own Bearer to the requests of all its clients, so they have one address.
+/// Its browsers go on, in turn: full keys, view keys, and a person who opens the sign-in page.
+/// The guess loop of another client still ends after 10 tries.
+#[tokio::test]
+async fn a_proxy_with_its_own_bearer_locks_no_browser_out() {
+    const PHONE_KEY: &str = "phonesecretphonesecretph23";
+    const RADIO_KEY: &str = "radiosecretradiosecretra23";
+    let dir = tempfile::tempdir().unwrap();
+    let new = |name, kind, secret| key(name, kind, secret);
+    write_list(
+        dir.path(),
+        &list(vec![
+            new("laptop", KeyKind::Full, FULL_KEY),
+            new("phone", KeyKind::Full, PHONE_KEY),
+            new("tv", KeyKind::View, VIEW_KEY),
+            new("radio", KeyKind::View, RADIO_KEY),
+        ]),
+    );
+    let proxy = "Authorization: Bearer the-token-of-the-proxy";
+    for browsers in [[FULL_KEY, PHONE_KEY], [VIEW_KEY, RADIO_KEY], [FULL_KEY, VIEW_KEY]] {
+        let st = state_in(dir.path(), Live::new());
+        for i in 0..2 * WRONG_TOKEN_MAX as usize {
+            let got = ask(&st, FAR, ("GET", "/api/status"), &[&with(browsers[i % 2]), proxy], "").await;
+            assert_eq!(got.code, 200, "{browsers:?}: request {}: {}", i + 1, got.body);
+        }
+        assert_eq!(ask(&st, FAR, ("GET", "/signin"), &[&with(OLD), proxy], "").await.code, 200, "{browsers:?}: the sign-in page");
+        let form = ask(&st, FAR, ("POST", "/signin"), &[proxy], &format!("token={TOK}&next=%2F")).await;
+        assert_eq!(form.code, 303, "{browsers:?}: a sign-in through the proxy: {}", form.body);
+    }
+    let st = state_in(dir.path(), Live::new());
+    reach_the_limit(&st, FAR).await;
+    let waits = async |secret: &str| ask(&st, FAR, ("GET", "/api/status"), &[&with(secret), proxy], "").await.code;
+    assert_eq!((waits(FULL_KEY).await, waits(PHONE_KEY).await), (200, 200), "a full key in the wait of the proxy");
+    assert_eq!(waits(VIEW_KEY).await, 429, "a view key with a Bearer in the wait");
+    assert_eq!(ask(&st, FAR, ("GET", "/api/status"), &[proxy], "").await.code, 429, "no key");
+}
+
+/// Review 0568 r2 N7: the same value two times in one request is one value, right or wrong.
+#[tokio::test]
+async fn the_same_token_two_times_is_one_token() {
+    let shapes: [Shape; 5] = [
+        ("?token= two times", |v| (format!("{API}?token={0}&token={0}", v[0]), vec![])),
+        ("two Authorization headers", |v| (API.into(), vec![format!("Authorization: Bearer {}", v[0]); 2])),
+        ("?token= and Bearer", |v| (format!("{API}?token={}", v[0]), vec![format!("Authorization: Bearer {}", v[0])])),
+        ("two cookies", |v| (API.into(), vec![format!("Cookie: linkwatch_token={0}; linkwatch_token={0}", v[0])])),
+        ("a view key, ?token= and Bearer", |v| {
+            (format!("{API}?token={}", v[0]), vec![with(VIEW_KEY), format!("Authorization: Bearer {}", v[0])])
+        }),
+    ];
+    for (what, shape) in shapes {
+        let dir = tempfile::tempdir().unwrap();
+        let st = with_keys(dir.path());
+        let send = async |value: &str| {
+            let (uri, headers) = shape(&[value]);
+            let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+            ask(&st, FAR, ("GET", &uri), &headers, "").await.code
+        };
+        for i in 0..=WRONG_TOKEN_MAX {
+            assert_eq!(send(TOK).await, 200, "{what}: the right token, request {i}");
+        }
+        let mut answers = 0;
+        for i in 0..2 * WRONG_TOKEN_MAX as usize {
+            answers += u32::from(send(&guess(i)).await != 429);
+        }
+        assert_eq!(answers, WRONG_TOKEN_MAX, "{what}: wrong tokens");
+        assert_eq!(send(TOK).await, 429, "{what}: the right token in the wait");
+    }
 }
 
 /// What a normal browser sends still works: one value of the owner token, also beside a stale cookie,

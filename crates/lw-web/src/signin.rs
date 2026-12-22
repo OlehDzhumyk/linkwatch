@@ -303,7 +303,8 @@ pub(crate) fn signed_in(target: &str, secret: &str) -> Response {
 /// A right token signs in: `/signin` goes to its `next`, another path (`/pair`) to itself without
 /// the token; its `lang` stays, because the pairing page reads it (0477 r1 f1).
 /// A wrong or empty one goes to the same URL without it (the language and `next` stay), no cookie.
-/// `tok`: the owner token when the URL holds the right one.
+/// `tok`: the owner token when the URL holds the right one, or when the browser has its own key: that one
+/// goes where a right token goes, with no new key, whatever the token is (task 0603).
 pub(crate) fn token_left_url(st: &AppState, req: &Request, who: (Role, &Caller), tok: Option<&str>) -> Response {
     let (path, query) = (req.uri().path(), req.uri().query());
     let clean = target_without(path, query, &["token"]);
@@ -462,16 +463,12 @@ pub(crate) async fn submit(
     let pasted = pasted_token(&f.token);
     if let Some(tok) = tok.as_deref() {
         // The guard looked before the body came: many open requests could each bring one more try.
-        if let Some(wait) = st.wrong_tokens.wait_at(peer.ip, st.wrong_tokens.now()) {
+        let right = eq_const(pasted.as_bytes(), tok.as_bytes());
+        if let Some(wait) = st.wrong_tokens.check(peer.ip, (!right).then_some(pasted.as_bytes())) {
             return crate::token_guard::too_many(wait);
         }
-        if eq_const(pasted.as_bytes(), tok.as_bytes()) {
+        if right {
             return keys::sign_in(&st, tok, &headers, (role, &caller), &next);
-        }
-        // Should 1: the guard answers 429 to this peer after too many, or now when its table is
-        // full of waiting peers.
-        if let Some(wait) = st.wrong_tokens.wrong(peer.ip, pasted.as_bytes()) {
-            return crate::token_guard::too_many(wait);
         }
     }
     signin_page(&st, &headers, peer, &View { query: uri.query(), next: &next, problem, alert: None, status: StatusCode::UNAUTHORIZED })
