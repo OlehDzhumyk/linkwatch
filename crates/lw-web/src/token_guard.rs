@@ -2,6 +2,24 @@
 //! [`WRONG_TOKEN_MAX`] wrong tokens in [`WRONG_TOKEN_WINDOW_S`] a peer waits until its window ends.
 //! The count is per peer address only (IPv6: the full address), so a stranger can never lock the
 //! owner out of a device with another address. Known cost: docs/design/web-token.md §6.
+//!
+//! What a request of a waiting address gets (task 0596). Another address is never slowed, also when it
+//! gives the right token for the first time.
+//!
+//! | the request gives | answer in the wait | reason |
+//! |---|---|---|
+//! | the key of a browser in the cookie, and nothing else | goes on | a key has 130 random bits, so no guess finds it; a client of the same proxy must not sign the owner out |
+//! | the owner token as Bearer, as `?token=` or in the form, right or wrong, also beside a key | 429 | a right token that passes shows a guess loop which one is right, and a `[web] token` can be short |
+//! | an old cookie with the owner token, a wrong cookie | 429 | the same |
+//! | nothing | goes on | there is nothing to guess |
+//!
+//! The count is per request, so a request tests one owner token at most (`access::creds`; the form:
+//! `signin::submit`).
+//!
+//! So the right owner token as Bearer waits too. The commands on this computer do not need an
+//! exception: they connect from an address of 127.0.0.0/8 that they draw for each connection
+//! (`cli::web_approve::own_source`), and nobody sent wrong tokens from it.
+//!
 //! No token value and no guess is kept or logged: only a keyed hash of the last wrong value.
 
 use crate::limits::{WRONG_TOKEN_MAX, WRONG_TOKEN_PEERS, WRONG_TOKEN_WINDOW_S};

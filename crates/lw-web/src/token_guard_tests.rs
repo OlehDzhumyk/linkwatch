@@ -1,6 +1,7 @@
 //! The wrong-token limit (release security review should 1, task 0493): the count per peer, and
 //! the 429 of the server for `POST /signin`, `?token=` and `Authorization: Bearer`.
 
+use super::test_keys::{AT_HOST, FAR, NO_ORIGIN, ask, key, list, state_in, with, write_list};
 use super::test_util::{AUTH, TOK, raw, status_and_body};
 use super::token_guard::TokenGuard;
 use super::*;
@@ -346,4 +347,215 @@ async fn right_tokens_and_an_old_cookie_never_reach_the_limit() {
         assert_eq!(code, 401, "{body}");
     }
     assert_eq!(give(addr, Way::Bearer, TOK).await.0, 200);
+}
+
+// ---------- a right credential during the wait (task 0596) ----------
+
+const HOST_KEY: &str = "hostsecrethostsecrethost23";
+const FULL_KEY: &str = "fullsecretfullsecretfull23";
+const VIEW_KEY: &str = "viewsecretviewsecretview23";
+
+/// The state of a server with one key of each kind.
+fn with_keys(dir: &std::path::Path) -> AppState {
+    let keys = [("desk", KeyKind::Host, HOST_KEY), ("laptop", KeyKind::Full, FULL_KEY), ("tv", KeyKind::View, VIEW_KEY)];
+    write_list(dir, &list(keys.map(|(name, kind, secret)| key(name, kind, secret)).into()));
+    state_in(dir, Live::new())
+}
+
+/// [`WRONG_TOKEN_MAX`] wrong Bearer tokens from `peer`.
+async fn reach_the_limit(st: &AppState, peer: &str) {
+    for i in 0..WRONG_TOKEN_MAX as usize {
+        let got = ask(st, peer, ("GET", "/api/status"), &[&format!("Authorization: Bearer {}", guess(i))], "").await;
+        assert_eq!(got.code, 401, "try {}", i + 1);
+    }
+}
+
+/// The rule of the module doc of `token_guard`: what an address gets that waits, and a new address.
+#[tokio::test]
+async fn a_key_goes_on_in_the_wait_and_the_owner_token_does_not() {
+    let status = ("GET", "/api/status");
+    let (right, wrong) = (AUTH.to_string(), format!("Authorization: Bearer {}", guess(70)));
+    let form = |v: &str| format!("token={v}&next=%2F");
+    let (query, bad_query) = (format!("/api/status?token={TOK}"), format!("/api/status?token={}", guess(71)));
+    // (what, request, headers, body, in the wait, from a new address)
+    let rows = [
+        ("a host key", status, vec![with(HOST_KEY)], String::new(), 200, 200),
+        ("a full key", status, vec![with(FULL_KEY)], String::new(), 200, 200),
+        ("a view key", status, vec![with(VIEW_KEY)], String::new(), 200, 200),
+        ("a full key that changes something", ("POST", "/api/pair/match"), vec![with(FULL_KEY)], r#"{"code":"abcd"}"#.into(), 404, 404),
+        ("an old cookie with the right token", status, vec![with(TOK)], String::new(), 429, 200),
+        ("a wrong cookie", status, vec![with(&guess(72))], String::new(), 429, 401),
+        ("the right Bearer", status, vec![right.clone()], String::new(), 429, 200),
+        ("a wrong Bearer", status, vec![wrong.clone()], String::new(), 429, 401),
+        ("the right ?token=", ("GET", query.as_str()), vec![], String::new(), 429, 200),
+        ("a wrong ?token=", ("GET", bad_query.as_str()), vec![], String::new(), 429, 401),
+        ("the right token in the form", ("POST", "/signin"), vec![], form(TOK), 429, 303),
+        ("a wrong token in the form", ("POST", "/signin"), vec![], form(&guess(73)), 429, 401),
+        ("a full key and the right Bearer", status, vec![with(FULL_KEY), right], String::new(), 429, 200),
+        ("a full key and a wrong Bearer", status, vec![with(FULL_KEY), wrong], String::new(), 429, 200),
+        ("a full key and the right token in the form", ("POST", "/signin"), vec![with(FULL_KEY)], form(TOK), 429, 303),
+        ("no credential", status, vec![], String::new(), 401, 401),
+        ("no credential on the sign-in page", ("GET", "/signin"), vec![], String::new(), 200, 200),
+    ];
+    for (what, req, headers, body, waits, new) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let st = with_keys(dir.path());
+        reach_the_limit(&st, AT_HOST).await;
+        let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+        // Loopback is another host peer, so a `host` key counts there too.
+        for (peer, want) in [(AT_HOST, waits), ("127.0.0.1", new)] {
+            let got = ask(&st, peer, req, &headers, &body).await;
+            assert_eq!(got.code, want, "{what} from {peer}: {}", got.body);
+        }
+    }
+}
+
+/// The shape of a request with several owner tokens: its URL and its header lines.
+type Shape = (&'static str, fn(&[&str]) -> (String, Vec<String>));
+
+/// Every way to put many tokens in one request, over all the places together (review 0568 r1 S1).
+const BATCHES: [Shape; 9] = [
+    ("?token= again and again", |v| (format!("/api/status?{}", joined(v, "token=", "&")), vec![])),
+    ("?token= again and again on a page", |v| (format!("/?{}", joined(v, "token=", "&")), vec![])),
+    ("many cookies in one header", |v| (API.into(), vec![format!("Cookie: {}", joined(v, "linkwatch_token=", "; "))])),
+    ("many cookie headers", |v| (API.into(), v.iter().map(|t| with(t)).collect())),
+    ("many cookies on /pair", |v| ("/pair".into(), v.iter().map(|t| with(t)).collect())),
+    ("many Authorization headers", |v| (API.into(), v.iter().map(|t| format!("Authorization: Bearer {t}")).collect())),
+    ("?token= and Bearer", |v| (format!("{API}?token={}", v[0]), vec![format!("Authorization: Bearer {}", v[1])])),
+    ("Bearer and a cookie", |v| (API.into(), vec![format!("Authorization: Bearer {}", v[0]), with(v[1])])),
+    ("?token= and a cookie", |v| (format!("{API}?token={}", v[0]), vec![with(v[1])])),
+];
+const API: &str = "/api/status";
+
+/// Each value after `before`, with `between` between them.
+fn joined(values: &[&str], before: &str, between: &str) -> String {
+    values.iter().map(|v| format!("{before}{v}")).collect::<Vec<_>>().join(between)
+}
+
+/// The page before its pairing code and QR, which are new for each browser.
+fn before_code(got: &super::test_keys::Got) -> String {
+    got.body.split(r#"<section id="pair""#).next().unwrap_or("").into()
+}
+
+/// Reject of task 0596: a client gets an answer to more than 10 owner tokens in one minute, or sees
+/// which one is right. Also the holder of a `full` or a `view` key, who may not learn the owner token.
+#[tokio::test]
+async fn a_guess_loop_beside_a_key_gets_ten_answers() {
+    for secret in [None, Some(FULL_KEY), Some(VIEW_KEY)] {
+        for path in ["/api/status", "/signin"] {
+            let dir = tempfile::tempdir().unwrap();
+            let st = with_keys(dir.path());
+            let cookie = secret.map_or("X-None: 1".into(), with);
+            let mut answers = 0;
+            for i in 0..3 * WRONG_TOKEN_MAX as usize {
+                let bearer = format!("Authorization: Bearer {}", guess(i));
+                let query = format!("{path}?token={}", guess(i));
+                let (uri, headers) =
+                    if i % 2 == 0 { (path, vec![cookie.as_str(), &bearer]) } else { (query.as_str(), vec![cookie.as_str()]) };
+                answers += u32::from(ask(&st, FAR, ("GET", uri), &headers, "").await.code != 429);
+            }
+            assert_eq!(answers, WRONG_TOKEN_MAX, "{secret:?} {path}");
+            let got = ask(&st, FAR, ("GET", path), &[&cookie, AUTH], "").await;
+            assert_eq!(got.code, 429, "{secret:?} {path}: the right token shows");
+        }
+    }
+    for (what, shape) in BATCHES {
+        a_batch_counts_as_one_wrong_token(what, shape).await;
+    }
+}
+
+/// A request with many tokens gets no more than one with one wrong token, and it counts. `Bearer and
+/// a cookie`, `?token= and a cookie`: the first value is the one that is compared, so the right token
+/// is at the second place there.
+async fn a_batch_counts_as_one_wrong_token(what: &str, shape: fn(&[&str]) -> (String, Vec<String>)) {
+    let dir = tempfile::tempdir().unwrap();
+    let st = with_keys(dir.path());
+    let batch = async |peer: &str, values: &[&str]| {
+        let (uri, headers) = shape(values);
+        let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+        ask(&st, peer, ("GET", &uri), &headers, "").await
+    };
+    let mut answers = 0;
+    for i in 0..3 * WRONG_TOKEN_MAX as usize {
+        let got = batch(FAR, &[&guess(2 * i), TOK, &guess(2 * i + 1)]).await;
+        assert_eq!(got.cookie, None, "{what}: the right token in the batch signs in");
+        answers += u32::from(got.code != 429);
+    }
+    assert_eq!(answers, WRONG_TOKEN_MAX, "{what}");
+    // The answer does not tell the batch with the right token from another one.
+    let of = |got: super::test_keys::Got| (got.code, before_code(&got), got.location);
+    let (hit, miss) =
+        (batch("192.0.2.78", &[&guess(90), TOK, &guess(91)]).await, batch("192.0.2.79", &[&guess(90), &guess(92), &guess(91)]).await);
+    assert_eq!(of(hit), of(miss), "{what}");
+}
+
+/// What a normal browser sends still works: one value of the owner token, also beside a stale cookie,
+/// and a key beside any cookie.
+#[tokio::test]
+async fn one_right_token_and_a_key_work_beside_a_stale_cookie() {
+    let query = format!("/api/status?token={TOK}");
+    let rows = [
+        ("an old cookie", API, vec![with(TOK)]),
+        ("?token= and a stale cookie", query.as_str(), vec![with(OLD)]),
+        ("Bearer and a stale cookie", API, vec![AUTH.into(), with(OLD)]),
+        ("an old cookie, then a key", API, vec![format!("Cookie: linkwatch_token={TOK}; linkwatch_token={FULL_KEY}")]),
+        ("a key, then an old cookie", API, vec![with(FULL_KEY), with(TOK)]),
+        ("a stale cookie, then a key", API, vec![with(OLD), with(FULL_KEY)]),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let st = with_keys(dir.path());
+    for (what, uri, headers) in rows {
+        let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+        for i in 0..=WRONG_TOKEN_MAX {
+            assert_eq!(ask(&st, FAR, ("GET", uri), &headers, "").await.code, 200, "{what}, request {i}");
+        }
+    }
+}
+
+/// A cookie that does not count is not compared: the answer is the same for the right owner token. So
+/// it tells nothing, also when the form is not complete and no try is counted.
+#[tokio::test]
+async fn a_cookie_that_does_not_count_tells_nothing() {
+    let (same, wrong_form) = (format!("Origin: http://{}", super::test_keys::HOST), format!("token={}", guess(80)));
+    let paths = ["/signin", "/signin.css", "/signin.js", "/signin/pair/status", "/signin/pair/done", "/open?code=x"];
+    let gets = paths.map(|p| (("GET", p), same.as_str(), ""));
+    let posts =
+        [NO_ORIGIN, "Origin: http://evil.example", &same].map(|o| [(("POST", "/signin"), o, ""), (("POST", "/signin"), o, &wrong_form)]);
+    for (req, origin, body) in gets.into_iter().chain(posts.into_iter().flatten()) {
+        let mut answers = Vec::new();
+        for value in [TOK, OLD] {
+            let dir = tempfile::tempdir().unwrap();
+            let got = ask(&with_keys(dir.path()), AT_HOST, req, &[&with(value), origin], body).await;
+            answers.push((got.code, before_code(&got), got.location, got.cookie));
+        }
+        assert_eq!(answers[0], answers[1], "{req:?} {origin} {body}");
+    }
+}
+
+/// Reject of review 0568 r1 S1, the form: requests that the guard let in before their bodies came give
+/// no more tries. `100 Continue` comes when the handler asks for the body, so after the guard.
+#[tokio::test]
+async fn open_form_requests_bring_no_more_tries() {
+    let addr = start_tok().await;
+    let mut open = Vec::new();
+    for i in 0..=WRONG_TOKEN_MAX as usize {
+        let value = if i == WRONG_TOKEN_MAX as usize { TOK.into() } else { guess(i) };
+        let text = request(addr, Way::Form, &value).replacen("Connection: close\r\n", "Connection: close\r\nExpect: 100-continue\r\n", 1);
+        let (head, body) = text.split_once("\r\n\r\n").unwrap();
+        let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s.write_all(format!("{head}\r\n\r\n").as_bytes()).await.unwrap();
+        let mut go = [0u8; 25];
+        tokio::time::timeout(Duration::from_secs(5), s.read_exact(&mut go)).await.unwrap().unwrap();
+        assert_eq!(&go, b"HTTP/1.1 100 Continue\r\n\r\n");
+        open.push((s, body.to_string()));
+    }
+    let mut codes = Vec::new();
+    for (mut s, body) in open {
+        s.write_all(body.as_bytes()).await.unwrap();
+        let mut buf = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut buf)).await.unwrap().unwrap();
+        codes.push(status_and_body(&String::from_utf8_lossy(&buf)).0);
+    }
+    let right = codes.pop();
+    assert_eq!((codes, right), (vec![401; WRONG_TOKEN_MAX as usize], Some(429)));
 }

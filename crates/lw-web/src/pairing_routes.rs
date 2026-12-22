@@ -5,7 +5,7 @@
 use crate::caller::{Caller, clock};
 use crate::guests::{GuestError, KeyKind};
 use crate::keys::{self, NewKey};
-use crate::pairing::{Approve, Code, NewError, RANDOM_LEN, Status};
+use crate::pairing::{Approve, Code, NewError, RANDOM_LEN, Status, Typed};
 use crate::pairing_pages::{AllowAnswer, allow_page, answer_page, code_block, state_alert, texts};
 use crate::signin::{self, Pair, Problem, lang};
 use crate::token::Access;
@@ -19,7 +19,8 @@ use std::time::Duration;
 
 pub(crate) const PAIR_COOKIE: &str = "linkwatch_pair";
 
-/// Tries to make a code when the random code is already in use (chance 8 in 2^40 each time).
+/// Tries to make a code when an entry has the same first 4 characters. The table holds a few tens of
+/// entries at most, so the chance is below 1 in 2^14 each time.
 const NEW_CODE_TRIES: usize = 3;
 
 const SIGNIN_JS: &str = include_str!("signin.js");
@@ -66,7 +67,7 @@ fn random() -> Option<[u8; RANDOM_LEN]> {
 fn pair_part(
     st: &AppState,
     headers: &HeaderMap,
-    peer: IpAddr,
+    peer: Peer,
     next: &str,
     t: &crate::pairing_pages::PairTexts,
 ) -> (Pair, Option<HeaderValue>) {
@@ -91,16 +92,17 @@ fn pair_part(
                     pair_cookie(e.wait()),
                 );
             }
-            Err(NewError::Full) => {
-                return (
-                    Pair { html: format!(r#"<p class="alert" role="alert">{}</p>"#, t.too_many), token_open: true, host: false },
-                    None,
-                );
-            }
+            Err(NewError::Full) => return (no_code(t.too_many), None),
+            Err(NewError::Blocked) => return (no_code(t.blocked), None),
             Err(NewError::Taken) => {}
         }
     }
     (Pair::default(), None)
+}
+
+/// The reason instead of a code, with the token form open.
+fn no_code(why: &str) -> Pair {
+    Pair { html: format!(r#"<p class="alert" role="alert">{why}</p>"#), token_open: true, host: false }
 }
 
 /// What the sign-in page shows besides the code: the query (language), the page to open after
@@ -120,13 +122,14 @@ pub(crate) fn signin_page(st: &AppState, headers: &HeaderMap, peer: Peer, v: &Vi
     let t = texts(lang);
     let (mut pair, cookie, block) = match st.tokens.access() {
         Access::Token(_) => {
-            let (pair, cookie) = pair_part(st, headers, peer.ip, v.next, t);
+            let (pair, cookie) = pair_part(st, headers, peer, v.next, t);
             (pair, cookie, crate::host_block::block(lang, pair_host(headers).0, peer))
         }
         Access::Open | Access::Locked => (Pair::default(), None, None),
     };
     if let Some(a) = v.alert {
-        pair.html = format!("{}\n{}", state_alert(t, a), pair.html);
+        // The token form is open here only when this page has no new code to offer.
+        pair.html = format!("{}\n{}", state_alert(t, a, !pair.token_open), pair.html);
     }
     if let Some(b) = block {
         (pair.html, pair.host) = (b + &pair.html, true);
@@ -207,6 +210,7 @@ pub(crate) async fn done(State(st): State<AppState>, Extension(peer): Extension<
             }
         },
         Err(Status::Waiting { .. } | Status::Approved) => None,
+        Err(Status::Rejected) => Some(t.rejected),
         Err(Status::Expired) => Some(t.expired),
         Err(Status::Gone) => Some(t.gone),
     };
@@ -220,10 +224,13 @@ pub(crate) struct Choice<'a> {
     pub(crate) name: Option<&'a str>,
     /// `scan`, `command` or `access`.
     pub(crate) made_by: &'static str,
+    /// The id of the device that the page showed: the code must still be of this device.
+    pub(crate) id: Option<&'a str>,
 }
 
 /// The browser that was approved, shown by the command, and the name of its key.
 pub(crate) struct Seen {
+    pub(crate) code: Code,
     pub(crate) ip: IpAddr,
     pub(crate) ua: String,
     pub(crate) name: String,
@@ -243,14 +250,15 @@ pub(crate) enum Refused {
 pub(crate) fn guest_name(typed: Option<&str>, code: &Code) -> String {
     match typed.map(str::trim).filter(|n| !n.is_empty()) {
         Some(n) => n.to_string(),
-        None => format!("guest-{}", &code.as_str()[..4]),
+        None => format!("guest-{}", code.head()),
     }
 }
 
-/// Approves `code` for the owner token of now; full access only for a host request, whatever the
+/// Approves the typed code for the owner token of now; full access only for a host request, whatever the
 /// route and the page. Refused here when the key could not be added (a full
-/// list, a used name, a bad file). One `info` line without a part of the code.
-pub(crate) fn approve(st: &AppState, caller: &Caller, code: &Code, choice: &Choice<'_>) -> Result<Seen, Refused> {
+/// list, a used name, a bad file). One line without a part of the code, at every level: 4 characters
+/// are enough to approve.
+pub(crate) fn approve(st: &AppState, caller: &Caller, typed: &Typed, choice: &Choice<'_>) -> Result<Seen, Refused> {
     let Access::Token(tok) = st.tokens.access() else { return Err(Refused::Table(Approve::NotFound)) };
     if choice.kind != KeyKind::View && !caller.host {
         return Err(Refused::NotHost);
@@ -260,23 +268,23 @@ pub(crate) fn approve(st: &AppState, caller: &Caller, code: &Code, choice: &Choi
     }
     let mut p = lock(st);
     let now = p.now();
-    let Some(e) = p.by_code(now, code) else { return Err(Refused::Table(Approve::NotFound)) };
-    let (ip, ua, label) = (e.ip, e.ua.clone(), keys::label(&e.ua));
+    let shown = p.by_code(now, typed).filter(|e| choice.id.is_none_or(|id| e.id == id));
+    let Some(e) = shown else { return Err(Refused::Table(Approve::NotFound)) };
+    let (code, ip, ua, label) = (e.code.clone(), e.from.ip, e.ua.clone(), keys::label(&e.ua));
     let name = match choice.kind {
-        KeyKind::View => guest_name(choice.name, code),
-        KeyKind::Full | KeyKind::Host => keys::name(label.as_deref(), &code.as_str()[..4]),
+        KeyKind::View => guest_name(choice.name, &code),
+        KeyKind::Full | KeyKind::Host => keys::name(label.as_deref(), code.head()),
     };
     st.guests.can_add(&tok, choice.kind, &name, &clock(st)).map_err(Refused::Guest)?;
     let new = NewKey { kind: choice.kind, name: name.clone(), made_by: choice.made_by, label, approver: caller.approver() };
     let fp = p.fingerprint(&tok);
-    match p.approve(now, code, fp, new) {
+    match p.approve(now, typed, fp, new) {
         Approve::Done => {}
         refused => return Err(Refused::Table(refused)),
     }
     let kind = if choice.kind == KeyKind::View { "view only" } else { "full access" };
     tracing::info!("web: a pairing code was approved ({}): {kind}", choice.made_by);
-    tracing::debug!("web: pairing code {}… approved", &code.as_str()[..4]);
-    Ok(Seen { ip, ua, name })
+    Ok(Seen { code, ip, ua, name })
 }
 
 /// Why pairing cannot give a token now (open UI, bad token file), as a 403.
@@ -304,7 +312,7 @@ pub(crate) async fn allow_get(
     let Some(code) = code else { return answer_page(t, AllowAnswer::BadCode, None) };
     let mut p = lock(&st);
     let now = p.now();
-    match p.by_code(now, &code) {
+    match p.by_code(now, &Typed::from(&code)) {
         None => answer_page(t, AllowAnswer::NotFound, None),
         Some(e) if e.approved() => answer_page(t, AllowAnswer::Already, None),
         Some(e) => allow_page(t, e, now, caller.host),
@@ -346,7 +354,7 @@ pub(crate) async fn allow_post(
         "view" => KeyKind::View,
         _ => return answer_page(t, AllowAnswer::BadCode, None),
     };
-    match approve(&st, &caller, &code, &Choice { kind, name: Some(&f.name), made_by: "scan" }) {
+    match approve(&st, &caller, &Typed::from(&code), &Choice { kind, name: Some(&f.name), made_by: "scan", id: None }) {
         Ok(_) => answer_page(t, AllowAnswer::Allowed, None),
         Err(Refused::Table(Approve::Already)) => answer_page(t, AllowAnswer::Already, None),
         Err(Refused::Guest(e)) => crate::pairing_pages::guest_refused_page(t, &e.text()),
@@ -357,4 +365,4 @@ pub(crate) async fn allow_post(
 }
 
 #[cfg(test)]
-mod log_tests;
+pub(crate) mod log_tests;

@@ -22,7 +22,7 @@
       window.location.assign(next.getAttribute("href"));
     } else if (s.state === "waiting") {
       line.textContent = box.getAttribute("data-waiting").replace("{min}", String(Math.ceil(s.left_s / 60)));
-    } else if (s.state === "expired" || s.state === "gone") {
+    } else if (s.state === "rejected" || s.state === "expired" || s.state === "gone") {
       stop(box.getAttribute("data-" + s.state));
     }
   }

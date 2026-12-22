@@ -1,19 +1,25 @@
 //! Pairing for the device command `linkwatch web approve` (task 0443 step 2,
-//! docs/design/web-pairing.md §6, §7): the waiting list and the approval, owner only. The answers
-//! never hold the owner token or a wait secret.
+//! docs/design/web-pairing.md §6, §7) and for the access page (task 0568, home-mode.md §5): the
+//! waiting list, the match of a typed code, the approval and the rejection, owner only. The answers
+//! never hold the owner token or a wait secret. Only [`Caller::host_command`] gets a code in an
+//! answer: a script in a signed-in page does not get the codes, a person must read one from the new browser.
 
 use super::auth::{ControlOff, require_post_auth};
 use super::{ApiError, ApiResult, json_body};
 use crate::caller::{By, Caller};
 use crate::guests::KeyKind;
-use crate::pairing::{Approve, Code};
+use crate::pairing::{Approve, Entry, Pairing, Typed};
 use crate::pairing_routes::{Choice, Refused};
 use crate::token::Access;
 use crate::{AppState, Role};
 use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
+use std::sync::{MutexGuard, PoisonError};
+use std::time::Duration;
 
 /// Why pairing cannot give a token now: no token at all, or a bad token file.
 pub(crate) fn pairing_off(st: &AppState) -> Option<&'static str> {
@@ -24,7 +30,11 @@ pub(crate) fn pairing_off(st: &AppState) -> Option<&'static str> {
     }
 }
 
-/// One waiting browser in `GET /api/pair`.
+fn lock(st: &AppState) -> MutexGuard<'_, Pairing> {
+    st.pairing.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One waiting browser in `GET /api/pair` for the command.
 #[derive(Serialize)]
 struct Waiting {
     code: String,
@@ -33,8 +43,59 @@ struct Waiting {
     user_agent: String,
 }
 
+/// One waiting browser for every other owner: no code and no part of it.
+#[derive(Serialize)]
+struct Device {
+    id: String,
+    /// Browser and system from a fixed list; null when not known.
+    label: Option<String>,
+    ip: String,
+    /// The path of this host that it came through; null when it is no measured path (loopback, VPN).
+    path: Option<PathName>,
+    age_s: u64,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+struct PathName {
+    iface: String,
+    /// The Wi-Fi network; null for a cable.
+    network: Option<String>,
+}
+
+/// The path with the own address `local` of a connection.
+fn path_name(st: &AppState, local: Option<IpAddr>) -> Option<PathName> {
+    let local = local?.to_canonical();
+    st.live.read(|s| {
+        let has = |i: &&crate::live::IfaceLive| {
+            i.last.as_ref().is_some_and(|l| match local {
+                IpAddr::V4(a) => l.link.ipv4 == Some(a),
+                IpAddr::V6(a) => l.link.v6.ipv6 == Some(a),
+            })
+        };
+        let of = |i: &crate::live::IfaceLive| PathName {
+            iface: i.name.clone(),
+            network: i.wifi.as_ref().filter(|w| w.connected).and_then(|w| w.ssid.clone()),
+        };
+        s.ifaces.values().find(has).map(of)
+    })
+}
+
+fn device(st: &AppState, e: &Entry, now: Duration) -> Device {
+    Device {
+        id: e.id.clone(),
+        label: crate::keys::label(&e.ua),
+        ip: e.from.ip.to_string(),
+        path: path_name(st, e.from.local),
+        age_s: e.age(now).as_secs(),
+    }
+}
+
 /// `GET /api/pair`: the browsers that wait for an approval, oldest first.
-pub(super) async fn pair_list(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
+pub(super) async fn pair_list(
+    State(st): State<AppState>,
+    Extension(role): Extension<Role>,
+    Extension(caller): Extension<Caller>,
+) -> ApiResult {
     if let Some(why) = pairing_off(&st) {
         return Err(ApiError(StatusCode::FORBIDDEN, why.into()));
     }
@@ -42,30 +103,85 @@ pub(super) async fn pair_list(State(st): State<AppState>, Extension(role): Exten
     if !role.owner() {
         return Err(ApiError(StatusCode::UNAUTHORIZED, "sign in as the owner to see waiting browsers".into()));
     }
-    let list: Vec<Waiting> = {
-        let mut p = st.pairing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = p.now();
-        p.waiting(now)
-            .into_iter()
-            .map(|e| Waiting { code: e.code.shown(), age_s: e.age(now).as_secs(), ip: e.ip.to_string(), user_agent: e.ua.clone() })
-            .collect()
-    };
-    Ok(json_body(&list))
+    let mut p = lock(&st);
+    let now = p.now();
+    let entries = p.waiting(now);
+    if !caller.host_command() {
+        return Ok(json_body(&entries.into_iter().map(|e| device(&st, e, now)).collect::<Vec<_>>()));
+    }
+    let with_code =
+        |e: &Entry| Waiting { code: e.code.shown(), age_s: e.age(now).as_secs(), ip: e.from.ip.to_string(), user_agent: e.ua.clone() };
+    Ok(json_body(&entries.into_iter().map(with_code).collect::<Vec<_>>()))
+}
+
+/// The body of a POST after its checks: same origin and JSON, as every POST. The guard let only
+/// an owner through.
+fn request<T: DeserializeOwned>(st: &AppState, headers: &HeaderMap, body: &[u8]) -> Result<T, ApiError> {
+    require_post_auth(st, headers, pairing_off(st).unwrap_or(""))?;
+    serde_json::from_slice(body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))
+}
+
+fn typed(code: &str) -> Result<Typed, ApiError> {
+    Typed::parse(code).ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "a code has 8 letters and digits; the first 4 are enough".into()))
+}
+
+fn no_such_code() -> ApiError {
+    ApiError(StatusCode::NOT_FOUND, "no waiting sign-in with this code".into())
+}
+
+#[derive(Deserialize)]
+struct MatchRequest {
+    code: String,
+}
+
+/// `POST /api/pair/match` `{"code": "..."}`: the one browser that waits with this code (4 or 8
+/// characters), so that a person sees it before "Let in". It changes nothing.
+pub(super) async fn pair_match(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
+    let req: MatchRequest = request(&st, &headers, &body)?;
+    let code = typed(&req.code)?;
+    let mut p = lock(&st);
+    let now = p.now();
+    let found = p.by_code(now, &code).filter(|e| !e.approved()).ok_or_else(no_such_code)?;
+    Ok(json_body(&device(&st, found, now)))
+}
+
+#[derive(Deserialize)]
+struct RejectRequest {
+    id: String,
+}
+
+/// `POST /api/pair/reject` `{"id": "..."}`: ends a waiting browser, or an approval that it has not
+/// claimed yet. Its address gets no new code for [`PAIR_BLOCK_S`](crate::limits::PAIR_BLOCK_S).
+pub(super) async fn pair_reject(State(st): State<AppState>, headers: HeaderMap, body: axum::body::Bytes) -> ApiResult {
+    let req: RejectRequest = request(&st, &headers, &body)?;
+    let mut p = lock(&st);
+    let now = p.now();
+    if !p.reject(now, &req.id) {
+        return Err(ApiError(StatusCode::NOT_FOUND, "this browser does not wait any more; if it is signed in, revoke it".into()));
+    }
+    tracing::info!("web: a waiting browser was rejected");
+    Ok(json_body(&serde_json::json!({ "rejected": true })))
 }
 
 #[derive(Deserialize)]
 struct ApproveRequest {
+    /// The first 4 characters, or all 8.
     code: String,
     kind: String,
     /// The name of a view-only guest; default `guest-<first 4 of the code>`.
     #[serde(default)]
     name: Option<String>,
+    /// The `id` of the browser that the page showed.
+    #[serde(default)]
+    id: Option<String>,
 }
 
 /// `POST /api/pair/approve` answer.
 #[derive(Serialize)]
 struct Approved {
-    code: String,
+    /// Only for the command.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
     ip: String,
     user_agent: String,
     kind: &'static str,
@@ -73,27 +189,29 @@ struct Approved {
     name: String,
 }
 
-/// `POST /api/pair/approve` `{"code": "...", "kind": "full" | "view", "name"?: "..."}`: same origin
-/// and JSON, as every POST. An approval that cannot add its key gets 409; one with an old cookie, or
-/// for full access without a host request, 403.
+/// `POST /api/pair/approve` `{"code": "...", "kind": "full" | "view", "name"?: "...", "id"?: "..."}`.
+/// An approval that cannot add its key gets 409; one with an old cookie, or for full access without
+/// a host request, 403.
 pub(super) async fn pair_approve(
     State(st): State<AppState>,
     Extension(caller): Extension<Caller>,
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> ApiResult {
-    require_post_auth(&st, &headers, pairing_off(&st).unwrap_or(""))?;
-    let req: ApproveRequest =
-        serde_json::from_slice(&body).map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("invalid request: {e}")))?;
-    let code = Code::parse(&req.code).ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "a code has 8 letters and digits".into()))?;
+    let req: ApproveRequest = request(&st, &headers, &body)?;
+    let code = typed(&req.code)?;
     let (key_kind, kind) = match req.kind.as_str() {
         "full" => (KeyKind::Full, "full"),
         "view" => (KeyKind::View, "view"),
         _ => return Err(ApiError(StatusCode::BAD_REQUEST, "kind must be \"full\" or \"view\"".into())),
     };
     let made_by = if caller.by == Some(By::Bearer) { "command" } else { "access" };
-    match crate::pairing_routes::approve(&st, &caller, &code, &Choice { kind: key_kind, name: req.name.as_deref(), made_by }) {
-        Ok(seen) => Ok(json_body(&Approved { code: code.shown(), ip: seen.ip.to_string(), user_agent: seen.ua, kind, name: seen.name })),
+    let choice = Choice { kind: key_kind, name: req.name.as_deref(), made_by, id: req.id.as_deref() };
+    match crate::pairing_routes::approve(&st, &caller, &code, &choice) {
+        Ok(seen) => {
+            let code = caller.host_command().then(|| seen.code.shown());
+            Ok(json_body(&Approved { code, ip: seen.ip.to_string(), user_agent: seen.ua, kind, name: seen.name }))
+        }
         Err(Refused::NotHost) => {
             let why = "only the measuring computer gives full access: sudo linkwatch web approve <code>";
             Err(ApiError(StatusCode::FORBIDDEN, why.into()))
@@ -102,8 +220,8 @@ pub(super) async fn pair_approve(
             StatusCode::FORBIDDEN,
             "load the page again, then approve the browser; if you see this again, sign in again with the token".into(),
         )),
-        Err(Refused::Table(Approve::Already)) => Err(ApiError(StatusCode::CONFLICT, format!("code {} is already approved", code.shown()))),
+        Err(Refused::Table(Approve::Already)) => Err(ApiError(StatusCode::CONFLICT, "this code is already approved".into())),
         Err(Refused::Guest(e)) => Err(ApiError(StatusCode::CONFLICT, e.text())),
-        Err(Refused::Table(_)) => Err(ApiError(StatusCode::NOT_FOUND, format!("no waiting sign-in with code {}", code.shown()))),
+        Err(Refused::Table(_)) => Err(no_such_code()),
     }
 }

@@ -143,20 +143,22 @@ The sign-in page (0439 `TOKEN_COMMAND`) changes from `sudo grep token ...` to
 ## 6. Cost: plain HTTP
 
 The UI is plain HTTP on the home network. Another device on the same network can capture the
-token (in the URL once, then in every cookie) when it can see the traffic: a shared Wi-Fi
-without client isolation, an ARP spoofer, a hacked smart device. With the token it can control
+token (in the URL or in the form, once per browser) or the key of a browser (in every cookie, task 0566) when it can see the traffic: a shared Wi-Fi
+without client isolation, an ARP spoofer, a hacked smart device. With either it can control
 the measurement (start or stop a session) and read everything the UI shows (addresses, Wi-Fi
 names, neighbour networks). It cannot run commands on the device. Limits that stay:
 
 - The token is never in logs: `Referrer-Policy: same-origin` (no `Referer` to another origin; 0475), the redirect drops `?token=`
   (0439), the postinst does not print it.
-- A changed token (`--new`) stops every captured copy within 2 s.
+- A changed token (`--new`) stops every captured copy and every key within 2 s. `web revoke <name>` stops one key.
 - HTTPS needs a certificate that phones trust and a domain name. That is not in 1.0
   (access-model.md §8).
 - Wrong-token limit (task 0493): after 10 wrong tokens in one minute, a source address gets
-  `429` until its minute ends (max 60 s). In that time each request of that address that gives a
-  token gets `429`, also with the right token: a Bearer header or `?token=` on any path, a cookie on
-  any path but the public GETs below, and the sign-in form POST. The sign-in page, its style and
+  `429` until its minute ends (max 60 s). In that time each request of that address that gives an
+  owner token gets `429`, also with the right token: a Bearer header or `?token=` on any path, an old or wrong cookie on
+  any path but the public GETs below, and the sign-in form POST. The key of a browser alone in the cookie goes on: it
+  has 130 random bits, so no guess finds it (task 0596). The `web` commands go on: they connect from a random address of
+  127.0.0.0/8. With `listen` on one IPv6 address there is no such address, so they wait too. The sign-in page, its style and
   script, the pairing status and the pairing end still load with a cookie or with no token (review
   0494 r1 f2). Devices behind one source address (a reverse proxy, a NAT port forward, a VPN
   gateway) share one count, so one of them can make the others wait. IPv6 counts per full address, not per /64;
@@ -168,7 +170,10 @@ names, neighbour networks). It cannot run commands on the device. Limits that st
   130 random bits), not this limit. A cookie does not count on a GET of the sign-in page, its
   style and script, the pairing status and the pairing end, nor on the sign-in form POST (task
   0494): a browser with a stale cookie always gets the sign-in form. A wrong token in the URL or
-  the `Authorization` header counts on every path.
+  the `Authorization` header counts on every path, also beside a key.
+- One request tests one owner token at most (task 0568), because the limit counts requests: the one value of
+  `Authorization: Bearer` or `?token=`, else the only cookie, and only where a cookie counts. Two or more values in the URL and
+  the header are wrong together. `POST /signin` compares only the value of its form, and looks at the limit again when the form came.
 
 This text goes to `docs/INSTALL.md` (web section) and to `docs/LIMITS.md`.
 

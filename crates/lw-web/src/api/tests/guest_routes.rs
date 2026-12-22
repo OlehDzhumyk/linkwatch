@@ -101,6 +101,8 @@ const ROUTES: &[(&str, Call)] = &[
     ("/api/advice", Call::Get("/api/advice", 200, &[])),
     ("/api/pair", Call::Refused),
     ("/api/pair/approve", Call::Refused),
+    ("/api/pair/match", Call::Refused),
+    ("/api/pair/reject", Call::Refused),
     ("/api/credentials", Call::Refused),
     ("/api/credentials/revoke", Call::Refused),
     ("/api/host/link", Call::Refused),

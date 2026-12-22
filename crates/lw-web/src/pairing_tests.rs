@@ -1,17 +1,25 @@
 //! The pairing table and the code format (task 0443 step 2, docs/design/web-pairing.md §12 rows
 //! 1-4, 8-11, 14; state table: ADR 0016). Fake clock and fixed random bytes: no sleep.
 
+use crate::Peer;
 use crate::guests::KeyKind;
 use crate::keys::NewKey;
-use crate::pairing::{Approve, Code, NewError, Pairing, RANDOM_LEN, Status};
+use crate::limits::{PAIR_BLOCK_S, PAIR_BLOCKS_MAX};
+use crate::pairing::{Approve, Code, NewError, Pairing, RANDOM_LEN, Status, Typed};
 use crate::pairing_pages::qr_target;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 const NEXT: &str = "/sessions";
 
-fn ip(last: u8) -> IpAddr {
-    IpAddr::V4(Ipv4Addr::new(192, 0, 2, last))
+/// Another device of the LAN.
+fn ip(last: u8) -> Peer {
+    peer(IpAddr::V4(Ipv4Addr::new(192, 0, 2, last)))
+}
+
+/// A client at `ip`; the service has the address 192.0.2.10.
+fn peer(ip: IpAddr) -> Peer {
+    Peer { ip, local: Some(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10))) }
 }
 
 /// Random bytes that give another code for each `seed` below 32.
@@ -40,9 +48,19 @@ fn full() -> NewKey {
 }
 
 /// A new entry: its code and its wait secret.
-fn make(p: &mut Pairing, now: Duration, from: IpAddr, seed: u8) -> (Code, String) {
+fn make(p: &mut Pairing, now: Duration, from: Peer, seed: u8) -> (Typed, String) {
     let e = p.new_entry(now, from, "Firefox", NEXT, &rnd(seed)).unwrap();
-    (e.code.clone(), e.wait().to_string())
+    (Typed::from(&e.code), e.wait().to_string())
+}
+
+/// A new entry for a rejection: its first 4 characters, its id and its wait secret.
+fn make_id(p: &mut Pairing, now: Duration, from: Peer, seed: u8) -> (Typed, String, String) {
+    let e = p.new_entry(now, from, "Firefox", NEXT, &rnd(seed)).unwrap();
+    (Typed::parse(e.code.head()).unwrap(), e.id.clone(), e.wait().to_string())
+}
+
+fn blocked(p: &mut Pairing, now: Duration, from: Peer, seed: u8) -> bool {
+    matches!(p.new_entry(now, from, "Firefox", NEXT, &rnd(seed)), Err(NewError::Blocked))
 }
 
 #[test]
@@ -99,7 +117,8 @@ fn a_claim_with_another_wait_secret_gets_nothing() {
     let (_, other) = make(&mut p, t0, ip(31), 2);
     assert_eq!(p.approve(t0 + s(5), &code, 7, full()), Approve::Done);
     assert_eq!(p.claim(t0 + s(6), &other, 7), Err(Status::Waiting { left_s: 294 }));
-    assert_eq!(p.claim(t0 + s(6), code.as_str(), 7), Err(Status::Gone));
+    let code = make_code(1).replace('-', "");
+    assert_eq!(p.claim(t0 + s(6), &code, 7), Err(Status::Gone));
     assert_eq!(p.claim(t0 + s(6), "", 7), Err(Status::Gone));
     assert_eq!(p.claim(t0 + s(6), &wait, 7), Ok((NEXT.to_string(), full())));
 }
@@ -180,7 +199,177 @@ fn a_typed_code_is_read_kindly() {
     }
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     p.new_entry(t0, ip(30), "Firefox", NEXT, &rnd_k7mq()).unwrap();
-    assert_eq!(p.approve(t0, &Code::parse("K7MQ 2XFP").unwrap(), 7, full()), Approve::Done);
+    assert_eq!(p.approve(t0, &Typed::parse("K7MQ 2XFP").unwrap(), 7, full()), Approve::Done);
+}
+
+/// Task 0568: what finds the entry `k0mq1xfp`. The first 4 or all 8 characters, by the reading rules
+/// of a code; no other length, and not 4 characters from another place.
+#[test]
+fn four_or_eight_typed_characters_find_the_entry() {
+    let mut random = rnd(1);
+    random[..8].copy_from_slice(&[19, 0, 20, 23, 1, 29, 15, 22]);
+    // (typed, read as a code, finds the entry)
+    let rows = [
+        ("k0mq", true, true),
+        ("K0MQ", true, true),
+        (" kO-mq ", true, true),
+        ("k0mq1xfp", true, true),
+        ("KOMQ-LXFP", true, true),
+        ("1xfp", true, false),
+        ("k0mp", true, false),
+        ("k0mq1xfq", true, false),
+        ("", false, false),
+        ("k0m", false, false),
+        ("k0mq1", false, false),
+        ("k0mq1xf", false, false),
+        ("k0mq1xfpp", false, false),
+        ("k0mu", false, false),
+    ];
+    for (text, reads, finds) in rows {
+        let (mut p, t0) = (Pairing::default(), Duration::ZERO);
+        p.new_entry(t0, ip(30), "Firefox", NEXT, &random).unwrap();
+        let typed = Typed::parse(text);
+        assert_eq!(typed.is_some(), reads, "{text}");
+        let Some(typed) = typed else { continue };
+        assert_eq!(p.by_code(t0, &typed).is_some(), finds, "{text}");
+        assert_eq!(p.approve(t0, &typed, 7, full()), if finds { Approve::Done } else { Approve::NotFound }, "{text}");
+    }
+}
+
+/// Task 0568: 4 characters never point to a request that came after the one a person saw. A code
+/// with the same first 4 characters is drawn again while the entry is in the table, in every state.
+#[test]
+fn two_entries_never_share_their_first_four_characters() {
+    // `k7mq2xfq` and `k7mr2xfq`, beside `k7mq2xfp`.
+    let near = |fourth: u8| {
+        let mut r = rnd(9);
+        r[..8].copy_from_slice(&[19, 7, 20, fourth, 2, 29, 15, 23]);
+        r
+    };
+    // (state of the first entry, when the second one comes, refused)
+    let rows = [
+        ("waiting", 10, true),
+        ("approved", 10, true),
+        ("rejected", 10, true),
+        ("expired", 301, true),
+        ("claimed", 10, false),
+        ("dead", 360, false),
+    ];
+    for (state, at, refused) in rows {
+        let (mut p, t0) = (Pairing::default(), Duration::ZERO);
+        let e = p.new_entry(t0, ip(30), "Firefox", NEXT, &rnd_k7mq()).unwrap();
+        let (code, id, wait) = (Typed::from(&e.code), e.id.clone(), e.wait().to_string());
+        if matches!(state, "approved" | "claimed") {
+            assert_eq!(p.approve(t0 + s(1), &code, 7, full()), Approve::Done);
+        }
+        if state == "claimed" {
+            p.claim(t0 + s(2), &wait, 7).unwrap();
+        }
+        if state == "rejected" {
+            assert!(p.reject(t0 + s(1), &id));
+        }
+        let second = p.new_entry(t0 + s(at), ip(31), "Firefox", NEXT, &near(23));
+        assert_eq!(matches!(second, Err(NewError::Taken)), refused, "{state}");
+        assert!(p.new_entry(t0 + s(at), ip(32), "Firefox", NEXT, &near(24)).is_ok(), "{state}: another 4th character");
+    }
+}
+
+/// The rows of `rejected` in the state table of ADR 0016: which entry a reject ends, what its browser
+/// sees, and whether its address is blocked.
+#[test]
+fn a_reject_ends_only_a_live_entry() {
+    // (state, seconds of the reject, it works, the status after it)
+    let rows = [
+        ("waiting", 5, true, Status::Rejected),
+        ("approved", 5, true, Status::Rejected),
+        ("rejected", 5, false, Status::Rejected),
+        ("claimed", 5, false, Status::Gone),
+        ("approval expired", 70, false, Status::Expired),
+        ("expired", 300, false, Status::Expired),
+        ("dead", 360, false, Status::Gone),
+    ];
+    for (state, at, works, after) in rows {
+        let (mut p, t0) = (Pairing::default(), Duration::ZERO);
+        let (typed, id, wait) = make_id(&mut p, t0, ip(30), 1);
+        let (other, _, other_wait) = make_id(&mut p, t0, ip(30), 2);
+        if matches!(state, "approved" | "claimed" | "approval expired") {
+            assert_eq!(p.approve(t0 + s(1), &typed, 7, full()), Approve::Done);
+        }
+        if state == "claimed" {
+            p.claim(t0 + s(2), &wait, 7).unwrap();
+        }
+        if state == "rejected" {
+            assert!(p.reject(t0 + s(2), &id));
+        }
+        let now = t0 + s(at);
+        assert!(!p.reject(now, "") && !p.reject(now, &wait), "{state}: only the id names an entry");
+        assert_eq!(p.reject(now, &id), works, "{state}");
+        assert_eq!(p.status(now, &wait, 7), after, "{state}");
+        assert_eq!(p.claim(now, &wait, 7).err(), Some(after), "{state}: a claim");
+        assert!(p.find(now, &wait).is_none() && p.by_code(now, &typed).is_none(), "{state}");
+        assert_eq!(p.approve(now, &typed, 7, full()), Approve::NotFound, "{state}");
+        assert_eq!(blocked(&mut p, now, ip(30), 3), works || state == "rejected", "{state}: the block");
+        if at < 300 {
+            // Another person behind the same address goes on.
+            assert!(matches!(p.status(now, &other_wait, 7), Status::Waiting { .. }), "{state}: the other entry");
+            assert_eq!(p.approve(now, &other, 7, full()), Approve::Done, "{state}: the other entry");
+        }
+        assert_eq!(p.status(t0 + s(360), &wait, 7), Status::Gone, "{state}: at the end");
+    }
+}
+
+/// Which address a reject blocks, and for how long. The unblocked rows also show that a client cannot block
+/// another one, and no client behind a proxy on the host.
+#[test]
+fn a_reject_blocks_the_whole_address_for_ten_minutes() {
+    let a = |text: &str| peer(text.parse().unwrap());
+    // (rejected at 5 s, the new code comes from, seconds, blocked)
+    let end = 5 + PAIR_BLOCK_S;
+    let rows = [
+        ("192.0.2.30", "192.0.2.30", 5, true),
+        ("192.0.2.30", "192.0.2.30", end - 1, true),
+        ("192.0.2.30", "192.0.2.30", end, false),
+        ("192.0.2.30", "::ffff:192.0.2.30", 6, true),
+        ("::ffff:192.0.2.30", "192.0.2.30", 6, true),
+        ("192.0.2.30", "192.0.2.31", 6, false),
+        ("2001:db8::1", "2001:db8::1", 6, true),
+        ("2001:db8::1", "2001:db8::2", 6, false),
+        ("127.0.0.1", "127.0.0.1", 6, false),
+        ("127.0.0.9", "127.0.0.9", 6, false),
+        ("::1", "::1", 6, false),
+        ("::ffff:127.0.0.1", "127.0.0.1", 6, false),
+        ("192.0.2.10", "192.0.2.10", 6, false),
+    ];
+    for (from, next, at, want) in rows {
+        let (mut p, t0) = (Pairing::default(), Duration::ZERO);
+        let (_, id, wait) = make_id(&mut p, t0, a(from), 1);
+        assert!(p.reject(t0 + s(5), &id));
+        assert_eq!(p.status(t0 + s(5), &wait, 7), Status::Rejected, "{from}");
+        assert_eq!(blocked(&mut p, t0 + s(at), a(next), 2), want, "{from}, then {next} at {at} s");
+    }
+}
+
+/// A second rejected entry of one address starts the 10 minutes again; a full list drops the block
+/// that ends first and takes the new one.
+#[test]
+fn the_block_list_takes_every_reject() {
+    let (mut p, t0) = (Pairing::default(), Duration::ZERO);
+    let (_, first, _) = make_id(&mut p, t0, ip(30), 1);
+    let (_, second, _) = make_id(&mut p, t0, ip(30), 2);
+    assert!(p.reject(t0, &first) && p.reject(t0 + s(100), &second));
+    assert!(blocked(&mut p, t0 + s(PAIR_BLOCK_S + 99), ip(30), 3));
+    assert!(!blocked(&mut p, t0 + s(PAIR_BLOCK_S + 100), ip(30), 3));
+
+    let (mut p, last) = (Pairing::default(), u8::try_from(PAIR_BLOCKS_MAX).unwrap());
+    for i in 0..=last {
+        let mut random = rnd(1);
+        (random[0], random[1]) = (i % 32, i / 32);
+        let id = p.new_entry(t0 + s(i.into()), ip(100 + i), "Firefox", NEXT, &random).unwrap().id.clone();
+        assert!(p.reject(t0 + s(i.into()), &id), "{i}");
+    }
+    let now = t0 + s(last.into());
+    let still: Vec<u8> = (0..=last).filter(|i| blocked(&mut p, now, ip(100 + i), 2)).collect();
+    assert_eq!(still, (1..=last).collect::<Vec<_>>());
 }
 
 /// Row 10: the table is in memory only; a new table knows no wait secret.
@@ -209,8 +398,8 @@ fn the_waiting_list_holds_only_live_entries() {
     let (mut p, t0) = (Pairing::default(), Duration::ZERO);
     make(&mut p, t0, ip(30), 1);
     let (code, _) = make(&mut p, t0 + s(200), ip(31), 2);
-    let list: Vec<String> = p.waiting(t0 + s(301)).iter().map(|e| e.code.shown()).collect();
-    assert_eq!(list, vec![code.shown()]);
+    let list: Vec<Typed> = p.waiting(t0 + s(301)).iter().map(|e| Typed::from(&e.code)).collect();
+    assert_eq!(list, vec![code]);
 }
 
 /// Row 14: the QR names an address that a phone can open.

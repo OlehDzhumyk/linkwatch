@@ -149,7 +149,8 @@ pub(crate) enum GuestError {
     NotFound,
     /// Too many keys came from old cookies ([`crate::limits::OLD_COOKIE_KEYS_MAX`]).
     OldCookieKeys,
-    /// The browser that approved this one was revoked before the claim.
+    /// The key of the browser that approved this one is no longer in the list at the claim: revoked,
+    /// ended, replaced by a new sign-in link in that browser, or pushed out by a 5th `host` key.
     NoApprover,
     /// This caller has no right to this revoke (home-mode.md §3).
     Forbidden(&'static str),
@@ -164,7 +165,7 @@ impl GuestError {
             Self::Refused(why) => format!("cannot add the browser: {why}"),
             Self::NotFound => "no device with this name".into(),
             Self::OldCookieKeys => "too many devices moved from an older sign-in: end one that you do not use".into(),
-            Self::NoApprover => "the device that approved this browser was revoked".into(),
+            Self::NoApprover => "the device that approved this browser is no longer signed in".into(),
             Self::Forbidden(why) => (*why).into(),
             Self::Write(why) => why.clone(),
         }

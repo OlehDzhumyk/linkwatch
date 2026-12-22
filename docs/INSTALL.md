@@ -298,8 +298,10 @@ and it can end every sign-in. The sign-in works only on this computer and only a
 that another user of the computer runs on another port of the same address can get this sign-in when you open its page. With it, the program can also let in a new device with full
 access, and that device stays signed in when you end the first sign-in. If you think that this happened:
 
-1. Run `sudo linkwatch web devices`, then `sudo linkwatch web revoke <name>` for the browser on this computer.
+1. Run `sudo linkwatch web devices`. Run `sudo linkwatch web revoke <name>` for each browser on this computer
+   (the list says "full access, this computer"; at most 4), not only for the one that you use.
 2. Run `sudo linkwatch web devices` again and revoke each device that you do not know.
+3. Run `sudo linkwatch web open` to sign in again.
 
 Or sign out everything at once: `sudo linkwatch web token --new`.
 
@@ -368,7 +370,8 @@ terminal QR code: `sudo linkwatch web token --qr`.
    - For view-only access: scan the QR code with a phone that is signed in with full access. The phone
      shows the code, the browser and its address. Make sure that it is the browser in front of you,
      then press "Allow".
-   - For full access: on the measuring computer, run `sudo linkwatch web approve k7mq-2xfp`. Without a
+   - For full access: on the measuring computer, run `sudo linkwatch web approve k7mq-2xfp`. The first
+     4 characters are enough: `sudo linkwatch web approve k7mq`. Without a
      code, the command lists the browsers that wait. A browser that signed in there with
      `sudo linkwatch web open` can do the same: open
      `http://127.0.0.1:8080/pair?code=k7mq-2xfp` in it and select "Full access".
@@ -426,7 +429,12 @@ The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
 - A new token (`--new`) stops new requests with the old one within 2 seconds. A live data feed
   that is already open closes within about 3 seconds.
 - After 10 wrong tokens in one minute from one address, that address gets `429 Too Many
-  Requests` until the minute ends, also for the right token. The sign-in page still loads. An
+  Requests` until the minute ends, also for the right token. A browser that is signed in goes on:
+  its key is too long to guess. The commands on the measuring computer go on too: they connect from
+  a loopback address of their own. Limit: when `listen` is one IPv6 address, the commands use the
+  ordinary address and wait like the others, and a program that goes on can stop them again each
+  minute. Then set `listen` to an IPv4 address or to `[::]`. A program on the measuring computer has
+  many loopback addresses, so this limit does not stop it. The sign-in page still loads. An
   old cookie that the browser sends with the sign-in page does not count as a wrong token, so the
   browser can sign in again after the wait. Devices behind one address (a reverse proxy, a NAT
   port forward, a VPN) share the count. When 256 addresses wait at the same time, a new address
