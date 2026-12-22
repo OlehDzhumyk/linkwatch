@@ -6,11 +6,24 @@ use super::*;
 /// A Wi-Fi path with one channel load of 60 % busy for each of `shares` (the JSON of the RX and TX
 /// fields), and a stall on an idle link beside each one when `stalls`.
 fn wifi_report(shares: &[&str], stalls: bool) -> Report {
+    path_report(shares, if stalls { 240.0 } else { 3.0 }, |_| {})
+}
+
+/// [`wifi_report`] with stalls, whose samples `tune` changes.
+fn stalls_report(shares: &[&str], tune: impl Fn(&mut Sample)) -> Report {
+    path_report(shares, 240.0, tune)
+}
+
+fn path_report(shares: &[&str], rtt_ms: f64, tune: impl Fn(&mut Sample)) -> Report {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let mut a = Analyzer::new(Opts::default());
     for (i, share) in shares.iter().enumerate() {
         let t = t0 + Duration::seconds(10 * i as i64);
-        a.push(&env(t, samp("wlo1", IfaceRole::Wifi, PathState::Ok, if stalls { 240.0 } else { 3.0 })));
+        let mut rec = samp("wlo1", IfaceRole::Wifi, PathState::Ok, rtt_ms);
+        if let Record::Sample(s) = &mut rec {
+            tune(s);
+        }
+        a.push(&env(t, rec));
         let line = format!(r#"{{"type":"channel_load","iface":"wlo1","freq_mhz":2437,"busy_pct":60.0,{share}"interval_ms":10000}}"#);
         a.push(&env(t, serde_json::from_str(&line).unwrap_or_else(|e| panic!("{line}: {e}"))));
     }
@@ -40,6 +53,17 @@ fn an_unknown_rx_share_is_not_zero_and_gives_no_airtime_finding() {
         let r = wifi_report(&shares, false);
         let wifi = r.ifaces.iter().find(|i| i.iface == "wlo1").unwrap();
         assert_eq!((wifi.busy_med, wifi.rx_busy_med), (Some(60.0), rx), "{case}");
+        assert_eq!(!airtime(&r).is_empty(), finding, "{case}: {:?}", airtime(&r));
+    }
+}
+
+/// Task 0628: "stalls on idle local link" needs bytes that were read. `None` is not 0 bytes, also when
+/// only one direction was not read: then nobody knows that this computer had little traffic.
+#[test]
+fn unread_traffic_is_not_an_idle_link() {
+    let rows = [("0 bytes, read", Some(0), Some(0), true), ("not read", None, None, false), ("only one read", Some(0), None, false)];
+    for (case, rx, tx, finding) in rows {
+        let r = stalls_report(&[""; 3], |s| (s.rx_delta, s.tx_delta) = (rx, tx));
         assert_eq!(!airtime(&r).is_empty(), finding, "{case}: {:?}", airtime(&r));
     }
 }

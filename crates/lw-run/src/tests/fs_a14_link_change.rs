@@ -32,7 +32,7 @@ fn no_targets() -> Config {
 
 #[tokio::test]
 async fn fs_a14_a_new_address_gives_a_link_change_and_the_tick_probes_with_it() {
-    let now = link::read("lo");
+    let now = link::read("lo").expect("a read link");
     assert_eq!(now.ipv4, Some(Ipv4Addr::LOCALHOST), "the test host needs its loopback up");
     // (case, the state before, a `link_change` event)
     let rows: [(&str, Before, bool); 4] = [
@@ -51,7 +51,11 @@ async fn fs_a14_a_new_address_gives_a_link_change_and_the_tick_probes_with_it() 
         track.links.insert("lo".into(), old.clone());
 
         let samples = tick(&ctx, &mut track).await;
-        assert_eq!(addresses(&samples[0].s.link), addresses(&now), "{case}: the sample and the probes of this tick use the state now");
+        assert_eq!(
+            samples[0].s.link.as_ref().map(addresses),
+            Some(addresses(&now)),
+            "{case}: the sample and the probes of this tick use the state now"
+        );
         let events = events_so_far(&ctx, &mut feed).await;
         let got: Vec<_> = events
             .iter()
@@ -77,7 +81,7 @@ async fn fs_c05_a_sample_counts_the_bytes_that_passed_since_the_tick_before() {
     let (ctx, _stop) = ctx_on(d.path(), &["lo"], no_targets()).await;
     let mut track = LinkTrack::default();
     let first = tick(&ctx, &mut track).await;
-    assert_eq!((first[0].s.rx_delta, first[0].s.tx_delta), (0, 0), "the first tick has nothing to compare with");
+    assert_eq!((first[0].s.rx_delta, first[0].s.tx_delta), (Some(0), Some(0)), "the first tick has nothing to compare with");
 
     let to = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let from = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -88,5 +92,5 @@ async fn fs_c05_a_sample_counts_the_bytes_that_passed_since_the_tick_before() {
     let second = tick(&ctx, &mut track).await;
     let (rx, tx, payload) = (second[0].s.rx_delta, second[0].s.tx_delta, DATAGRAMS * SIZE as u64);
     // Other loopback traffic of the host adds to the counts, so they are lower bounds.
-    assert!(rx >= payload && tx >= payload, "{payload} bytes of payload passed, counted rx={rx} tx={tx}");
+    assert!(rx >= Some(payload) && tx >= Some(payload), "{payload} bytes of payload passed, counted rx={rx:?} tx={tx:?}");
 }

@@ -101,19 +101,27 @@ fn a_reading_in_the_time_of_our_own_load_does_not_count() {
 /// A tick of a path with link, with its traffic counters.
 fn tick(rx_delta: u64, pkt_delta: Option<u64>) -> Sample {
     let Record::Sample(mut s) = crate::analyze::tests::samp("wlo1", IfaceRole::Wifi, PathState::Ok, 3.0) else { unreachable!() };
-    (s.link.carrier, s.rx_delta, s.pkt_delta) = (true, rx_delta, pkt_delta);
+    s.link = Some(LinkState { carrier: true, ..s.link.unwrap_or_default() });
+    (s.rx_delta, s.pkt_delta) = (Some(rx_delta), pkt_delta);
     s
 }
 
-/// "Not read" is not "no traffic": 0 bytes without a packet count, while the path has link.
+/// "Not read" is not "no traffic": 0 bytes without a packet count, while the path has link, or no byte
+/// count (`null`, task 0628), while nobody knows that the path has no link.
 #[test]
 fn a_time_without_traffic_counters_is_unknown() {
-    let no_link = Sample { link: LinkState::default(), ..tick(0, None) };
+    let no_link = || Sample { link: Some(LinkState::default()), ..tick(0, None) };
+    let null = |s: Sample| Sample { rx_delta: None, tx_delta: None, ..s };
     let rows = [
         ("read, and no traffic", tick(0, Some(0)), false),
         ("an old session without a packet count", tick(500, None), false),
         ("not read", tick(0, None), true),
-        ("no link: nothing to send", no_link, false),
+        ("no link: nothing to send", no_link(), false),
+        ("null bytes", null(tick(0, None)), true),
+        ("null bytes in one direction", Sample { tx_delta: None, ..tick(500, None) }, true),
+        ("null bytes, but the packets were counted", null(tick(0, Some(9))), true),
+        ("null bytes, null link", Sample { link: None, ..null(tick(0, None)) }, true),
+        ("null bytes, no link", null(no_link()), false),
     ];
     for (name, s, unknown) in rows {
         let mut own = own_load::OwnLoad::default();
@@ -128,10 +136,13 @@ fn a_time_without_traffic_counters_is_unknown() {
 fn airtime_congestion_needs_an_idle_link_and_a_busy_channel() {
     let mut a = IfAcc {
         radio: RadioAcc { busy: vec![(at(100), 60.0)], ..Default::default() },
-        stall: StallAcc { stall_events: vec![(at(110), 1_000), (at(110), 500_000), (at(300), 1_000)], ..Default::default() },
+        stall: StallAcc {
+            stall_events: vec![(at(110), Some(1_000)), (at(110), Some(500_000)), (at(110), None), (at(300), Some(1_000))],
+            ..Default::default()
+        },
         ..Default::default()
     };
-    assert_eq!(congestion_stalls(&a, 1.0), 1, "heavy local traffic and a far-away stall do not count");
+    assert_eq!(congestion_stalls(&a, 1.0), 1, "heavy or unread local traffic and a far-away stall do not count");
     a.radio.busy = vec![(at(100), 54.0)];
     assert_eq!(congestion_stalls(&a, 1.0), 0);
 }
@@ -181,7 +192,7 @@ fn a_minute_with_two_busy_channels_leaves_the_other_time_right() {
         a.radio.channel.ticks.feed(at(s), s / 60 == 49);
     }
     // Four late answers in the shared minute, one on a calm channel.
-    a.stall.stall_events = [49 * 60 + 5, 49 * 60 + 15, 49 * 60 + 25, 49 * 60 + 35, 5 * 60].map(|s| (at(s), 0)).to_vec();
+    a.stall.stall_events = [49 * 60 + 5, 49 * 60 + 15, 49 * 60 + 25, 49 * 60 + 35, 5 * 60].map(|s| (at(s), Some(0))).to_vec();
     let mut ifs = BTreeMap::from([("wlo1".to_string(), a)]);
     seal(&mut ifs);
     let a = &ifs["wlo1"];

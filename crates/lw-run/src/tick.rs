@@ -48,21 +48,6 @@ pub(super) fn link_key(l: &LinkState) -> (bool, bool, bool, Option<Ipv4Addr>, Op
     (l.present, l.up, l.carrier, l.ipv4, l.prefix_len, l.gateway)
 }
 
-/// Record carrier of an interface (`seen` maps it to the last time it had link). Returns true
-/// when the interface may take part in the verdict (`classify::takes_part_in_verdict`).
-pub(super) fn note_link(
-    seen: &mut HashMap<String, chrono::DateTime<chrono::Utc>>,
-    iface: &str,
-    role: IfaceRole,
-    carrier: bool,
-    at: chrono::DateTime<chrono::Utc>,
-) -> bool {
-    if carrier {
-        seen.insert(iface.to_string(), at);
-    }
-    classify::takes_part_in_verdict(role, carrier, seen.get(iface).copied(), at)
-}
-
 pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow::Result<()> {
     tick_loop_on(&probe::v6::Kernel, ctx, summary).await
 }
@@ -176,7 +161,8 @@ async fn probe_all<N: Net6 + Echo4>(
     let mut futs = Vec::new();
     for (name, role) in ifaces {
         let (link, traffic) = links.read(ctx, name);
-        let gw = ctx.cfg.targets.gateway.and_then(as_v4).or(link.gateway);
+        // An unread link names no gateway: only the config can.
+        let gw = ctx.cfg.targets.gateway.and_then(as_v4).or(link.as_ref().and_then(|l| l.gateway));
         let dns = dns.round.and_then(|r| r.ask(gw, dns.routers));
         let dns6 = ipv6::dns6_of_path(name, plan.dns6_round);
         futs.push(probe_iface(net, ctx.cfg.clone(), plan, IfaceTick { iface: name.clone(), role: *role, link, traffic, dns, dns6 }));
@@ -255,7 +241,8 @@ pub(super) struct TickPlan {
 pub(super) struct IfaceTick {
     iface: String,
     role: IfaceRole,
-    link: LinkState,
+    /// `None`: nobody read the link in this tick.
+    link: Option<LinkState>,
     traffic: Traffic,
     /// The DNS query of this path in this tick; `None`: no DNS query (task 0224).
     dns: Option<DnsAsk>,
@@ -277,7 +264,7 @@ pub(super) struct Probed {
 /// The probes of one path: IPv4 and, beside them with a hard limit, IPv6 (task 0462). The IPv6
 /// round does not depend on IPv4: an IPv6-only link gets it too.
 pub(super) async fn probe_iface<N: Net6 + Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
-    let want = ipv6::want(&cfg.targets, &it.link, plan, it.dns6);
+    let want = ipv6::want(&cfg.targets, it.link.as_ref(), plan, it.dns6);
     let iface = it.iface.clone();
     let v4 = probe_v4(net, cfg.clone(), plan, it);
     let (mut p, round) = ipv6::beside_v4(v4, ipv6::round(net, &iface, &want), probe::v6::round_limit(plan.timeout)).await;
@@ -290,12 +277,15 @@ async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: Iface
     let TickPlan { isp, do_tcp, timeout, .. } = plan;
     let IfaceTick { iface, role, link, traffic, dns, .. } = it;
     let t = &cfg.targets;
-    let usable = link.present && link.up && link.carrier && link.ipv4.is_some();
+    // An unread link can be fine, so the probes go out: their answers are all that the tick knows.
+    let usable = link.as_ref().is_none_or(|l| l.present && l.up && l.carrier && l.ipv4.is_some());
+    let gw_target = t.gateway.or(link.as_ref().and_then(|l| l.gateway).map(Into::into));
+    let [rx_delta, tx_delta] = traffic.stored_bytes();
     let s = Sample {
         v6: Default::default(),
         iface: iface.clone(),
         role,
-        link: link.clone(),
+        link,
         gw: None,
         isp: None,
         // No probe sent yet: `of` counts what was sent ([`probed`]), so a path without link
@@ -303,9 +293,8 @@ async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: Iface
         net: MultiResult { ok: 0, of: 0, rtt_ms: None, host_ms: None },
         tcp: None,
         dns: None,
-        // The stored line cannot say "not read" yet: 0, as before, until task 0628.
-        rx_delta: traffic.rx_bytes.unwrap_or(0),
-        tx_delta: traffic.tx_bytes.unwrap_or(0),
+        rx_delta,
+        tx_delta,
         state: PathState::Unknown,
         speedtest_active: false,
         overrun: false,
@@ -321,7 +310,6 @@ async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: Iface
     if !usable {
         return Probed { s, dns_ans: None, slowest_rtt_ms: None, router_try: None };
     }
-    let gw_target = t.gateway.or(link.gateway.map(Into::into));
     let gw_f = async {
         match gw_target {
             Some(g) => Some(net.echo4(&iface, g, timeout).await),
@@ -423,14 +411,14 @@ mod probed_tests {
             v6: Default::default(),
             iface: "wlo1".into(),
             role: IfaceRole::Wifi,
-            link: LinkState::default(),
+            link: Some(LinkState::default()),
             gw: None,
             isp: None,
             net: MultiResult { ok: 0, of: 0, rtt_ms: None, host_ms: None },
             tcp: None,
             dns: None,
-            rx_delta: 0,
-            tx_delta: 0,
+            rx_delta: Some(0),
+            tx_delta: Some(0),
             state: PathState::Unknown,
             speedtest_active: false,
             overrun: false,

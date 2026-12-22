@@ -187,7 +187,7 @@ fn bridge_host(named: &[String]) -> UpAddresses {
             _ => None,
         };
         let ipv4 = last.map(|n| Ipv4Addr::new(192, 0, 2, n));
-        lw_model::LinkState { present: true, up: name != "eth1", ipv4, ..Default::default() }
+        Some(lw_model::LinkState { present: true, up: name != "eth1", ipv4, ..Default::default() })
     })
 }
 

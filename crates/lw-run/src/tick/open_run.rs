@@ -7,7 +7,7 @@ use super::*;
 use crate::config::Classify;
 use crate::live::{OpenRun, RunOrigin};
 use analyze::attribution::DriverReset;
-use classify::OutageRun;
+use classify::{OutageRun, VerdictMember};
 use std::collections::VecDeque;
 
 type At = chrono::DateTime<chrono::Utc>;
@@ -19,9 +19,8 @@ type Reset = (At, Option<HostAlertCause>);
 /// the tick loop and not in the live snapshot (task 0402).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct RunMemory {
-    /// The last time the path had carrier in this run (the input of
-    /// [`classify::takes_part_in_verdict`], as `note_link`).
-    carrier_seen: Option<At>,
+    /// Whether the path takes part in the verdict: the same rule as the tick loop (`PathSet::feed`).
+    member: VerdictMember,
     /// The start of the run of bad ticks of the open run ([`run_start`]): `reset` counts for it.
     run_start: Option<At>,
     /// The first driver reset that counts for the run from `run_start`. Kept while the open run
@@ -40,7 +39,7 @@ pub(super) type Runs = HashMap<String, RunMemory>;
 struct RunFacts {
     /// The debounced state is bad ([`classify::is_bad`]).
     bad: bool,
-    /// The path takes part in the verdict ([`classify::takes_part_in_verdict`], as `note_link`).
+    /// The path takes part in the verdict ([`VerdictMember`]).
     in_verdict: bool,
     /// Our speed test or scan loads this path in this tick.
     own_load: bool,
@@ -130,13 +129,14 @@ fn facts_of(
         .map(|(start, (t, cause))| (DriverReset::seen_at(t, cause, start), start));
     let near = reset.is_some_and(|(r, _)| r.is_near_start(cfg.tick_s));
     let reset = reset.is_some_and(|(r, start)| r.explains_run(cfg.tick_s, run_s(start)));
-    let in_verdict = classify::takes_part_in_verdict(s.role, s.link.carrier, mem.carrier_seen, at);
+    let in_verdict = mem.member.takes_part();
     Some(RunFacts {
         bad: il.state.is_some_and(classify::is_bad),
         in_verdict,
         own_load: s.speedtest_active || s.scan_active,
-        // An adapter that is absent and out of the verdict is only a path that takes no part.
-        host_fault: reset && (s.link.present || in_verdict),
+        // An adapter that is absent and out of the verdict is only a path that takes no part. An unread
+        // link does not say that the adapter is absent.
+        host_fault: reset && (in_verdict || s.link.as_ref().is_none_or(|l| l.present)),
         reset_outlived: near && !reset,
     })
 }
@@ -146,8 +146,8 @@ fn facts_of(
 /// of origin starts it again at `at`, except when the run outlived the recovery after its driver
 /// reset: the network run then shows the start of the run, as the report episode ([`keeps_start`]).
 /// It stays open, with its origin, while its outage run is open,
-/// so it ends where the report closes the episode (task 0402 r2 f3). Keeps the carrier memory of
-/// the path, as `note_link` does for the verdict.
+/// so it ends where the report closes the episode (task 0402 r2 f3). Notes the carrier of the path,
+/// as `PathSet::feed` does for the verdict.
 fn step(
     il: &mut IfaceLive,
     mem: &mut RunMemory,
@@ -157,8 +157,8 @@ fn step(
     cfg: &Classify,
     at: At,
 ) {
-    if il.last.as_ref().is_some_and(|s| s.link.carrier) {
-        mem.carrier_seen = Some(at);
+    if let Some(s) = &il.last {
+        mem.member.note(s.role, classify::carrier_of(s), at);
     }
     let outage = open_outage(outage, cfg, at);
     if mem.held_by.is_some() && outage.map(|r| r.start) != mem.held_by {

@@ -50,6 +50,12 @@ impl Obj {
         self
     }
 
+    /// As `put`, but a value that nobody read stays in the line as `null`.
+    fn put_read(mut self, k: &str, v: Option<impl Serialize>) -> Self {
+        self.0.insert(k.into(), serde_json::to_value(v).unwrap_or_default());
+        self
+    }
+
     fn done(self) -> Value {
         Value::Object(self.0)
     }
@@ -349,13 +355,14 @@ fn probe(p: Option<&ProbeResult>, gateway: Option<Ipv4Addr>) -> Option<Value> {
 }
 
 fn sample(ts: DateTime<Utc>, s: &Sample) -> Value {
-    let gw = s.link.gateway;
+    // Without a read link the gateway is not known: a DNS server then gets the role of its scope.
+    let gw = s.link.as_ref().and_then(|l| l.gateway);
     Obj::new(ts, "sample")
         .put("t", s.t)
         .put("iface", &s.iface)
         .put("role", s.role)
         .put("state", s.state)
-        .put("link", link(&s.link))
+        .put_read("link", s.link.as_ref().map(link))
         .put("gw", probe(s.gw.as_ref(), gw))
         .put("isp", probe(s.isp.as_ref(), gw))
         .put("net", &s.net)
@@ -364,8 +371,8 @@ fn sample(ts: DateTime<Utc>, s: &Sample) -> Value {
         .put("dns_class", s.dns_class)
         .put("dns_answer", s.dns_answer)
         .put("dns_used", s.dns_used)
-        .put("rx_delta", s.rx_delta)
-        .put("tx_delta", s.tx_delta)
+        .put_read("rx_delta", s.rx_delta)
+        .put_read("tx_delta", s.tx_delta)
         .put("speedtest_active", s.speedtest_active)
         .put("overrun", s.overrun)
         .put("scan_active", s.scan_active)

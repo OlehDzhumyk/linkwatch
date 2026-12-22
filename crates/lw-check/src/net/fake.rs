@@ -16,8 +16,10 @@ tokio::task_local! {
 struct State {
     /// No ICMP permission: every ping fails with "permission".
     denied: bool,
-    /// The interfaces cannot be read.
+    /// The interfaces cannot be read, and no link.
     unread: bool,
+    /// The interfaces whose link alone cannot be read.
+    unread_links: Vec<String>,
     /// The interfaces without a role.
     no_role: Vec<String>,
     links: HashMap<String, LinkState>,
@@ -58,6 +60,12 @@ impl FakeNet {
         self
     }
 
+    /// The link of `iface` cannot be read.
+    pub(crate) fn unread_link(self, iface: &str) -> Self {
+        self.state().unread_links.push(iface.into());
+        self
+    }
+
     /// The system does not give the role of `iface`.
     pub(crate) fn no_role(self, iface: &str) -> Self {
         self.state().no_role.push(iface.into());
@@ -70,8 +78,9 @@ impl FakeNet {
         (!state.unread).then(|| Candidates { paths, no_role: state.no_role.clone() })
     }
 
-    pub(super) fn link(&self, iface: &str) -> LinkState {
-        self.state().links.get(iface).cloned().unwrap_or_default()
+    pub(super) fn link(&self, iface: &str) -> Option<LinkState> {
+        let state = self.state();
+        (!state.unread && !state.unread_links.iter().any(|i| i == iface)).then(|| state.links.get(iface).cloned().unwrap_or_default())
     }
 
     pub(super) fn rx_packets(&self, iface: &str) -> Option<u64> {

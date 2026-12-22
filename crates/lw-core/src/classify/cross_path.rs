@@ -25,13 +25,25 @@ pub struct VerdictPath {
     pub role: IfaceRole,
     pub state: PathState,
     pub gateway: GatewayEvidence,
+    /// This tick of the path does not show if the path works ([`super::is_blind`]): `state` is only
+    /// what the debounce holds from before.
+    pub blind: bool,
 }
 
 impl VerdictPath {
     /// A path without evidence: alone, it names no layer.
     pub fn new(role: IfaceRole, state: PathState) -> Self {
-        Self { role, state, gateway: GatewayEvidence::NONE }
+        Self { role, state, gateway: GatewayEvidence::NONE, blind: false }
     }
+}
+
+/// The paths that count in the verdict. A blind path that held a good state is no witness when
+/// another path fails: nobody knows if it still works, and "Ethernet is good" would put the fault
+/// on the Wi-Fi (docs/design/platform-signals.md 5.1 rule 4). A blind path with a held failure
+/// stays: its outage was measured, and the hold keeps it open (rule 3).
+fn witnesses(paths: &[VerdictPath]) -> Vec<VerdictPath> {
+    let failing = paths.iter().any(|p| p.state.is_comparable(p.role) && is_bad(p.state));
+    paths.iter().filter(|p| !(failing && p.blind && !is_bad(p.state))).copied().collect()
 }
 
 /// [`verdict_of`] for paths without evidence: one failing path alone is `SinglePath`.
@@ -50,7 +62,7 @@ pub fn lost_link_on_every_path(paths: usize, all_lack_link: bool) -> bool {
 /// Exactly one path takes part in the verdict ([`PathState::is_comparable`]): a layer of the
 /// verdict comes from that path alone, and the router itself is not excluded (ADR 0010).
 pub fn one_path(paths: &[VerdictPath]) -> bool {
-    paths.iter().filter(|p| p.state.is_comparable(p.role)).count() == limits::ONE_PATH_COUNT
+    witnesses(paths).iter().filter(|p| p.state.is_comparable(p.role)).count() == limits::ONE_PATH_COUNT
 }
 
 /// Cross-path verdict from the debounced states of all monitored interfaces. The live loop and
@@ -64,7 +76,10 @@ pub fn one_path(paths: &[VerdictPath]) -> bool {
 /// the deepest failures differ (for example `LanDown` on one path and `WanDown` on another).
 ///
 /// One failing path left alone names a layer only with the evidence of its episode (`alone`).
+///
+/// A path whose link nobody read and whose probes fail is no witness ([`witnesses`]).
 pub fn verdict_of(paths: &[VerdictPath], isp_known: bool) -> Verdict {
+    let paths = &witnesses(paths)[..];
     // Every path lost link at the same time (more than one path): the router itself.
     if lost_link_on_every_path(paths.len(), paths.iter().all(|p| p.state.lacks_link())) {
         return Verdict::RouterProblem;

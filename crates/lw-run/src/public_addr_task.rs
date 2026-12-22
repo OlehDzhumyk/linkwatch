@@ -129,7 +129,8 @@ impl PathNet for Kernel<'_> {
         if !self.targets.isp_hop_auto {
             return None;
         }
-        let gateway = link::read_with(self.iface, false).gateway?;
+        // The walk needs the gateway: without a read link there is none.
+        let gateway = link::read_with(self.iface, false)?.gateway?;
         probe::discover_isp_hop(self.iface, gateway.into(), limits::HOP_WAIT).await.and_then(as_v4)
     }
 }

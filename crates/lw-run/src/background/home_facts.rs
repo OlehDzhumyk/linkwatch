@@ -37,11 +37,12 @@ impl HomePass {
     }
 
     /// The network of path `name` from the reads of this pass. `nl` reads the scan cache, after the
-    /// station and in the same pass. It starts no scan.
+    /// station and in the same pass. It starts no scan. A link that nobody read (`l` is `None`) names no
+    /// address: no home is proved with it.
     pub(super) fn add(
         &mut self,
         (name, role): (&str, IfaceRole),
-        l: &LinkState,
+        l: Option<&LinkState>,
         gateway: &GatewayRead,
         station: Option<&WifiStation>,
         nl: Option<&mut wifi::Nl80211>,
@@ -54,14 +55,14 @@ impl HomePass {
         };
         let joined = station.and_then(|s| s.bssid.as_deref()).filter(|_| self.everyone_on);
         let password = joined.map_or(WifiPassword::NotKnown, |ap| password_of(ap, &cache()));
-        let ip = l.ipv4.filter(|_| l.carrier);
+        let l = l.filter(|l| l.carrier && l.ipv4.is_some());
         self.paths.push(HomePath {
             iface: name.into(),
             role,
-            ip,
-            prefix: ip.and(l.prefix_len),
+            ip: l.and_then(|l| l.ipv4),
+            prefix: l.and_then(|l| l.prefix_len),
             gateway_ip: gateway.ip,
-            route_gateway_ip: ip.and(l.gateway),
+            route_gateway_ip: l.and_then(|l| l.gateway),
             gateway_mac: router_mac(gateway),
             gateway_permanent: gateway.mac_permanent,
             ssid: station.and_then(|s| s.ssid.clone()),
@@ -96,6 +97,25 @@ mod tests {
         for (case, mac, mac_permanent, want) in rows {
             let read = GatewayRead { mac: mac.map(Into::into), mac_permanent, ..GatewayRead::default() };
             assert!(router_mac(&read).as_deref() == want, "{case}");
+        }
+    }
+
+    /// A configured gateway is known without a link read, but it proves no home then.
+    #[test]
+    fn a_link_that_nobody_read_names_no_router_and_no_address() {
+        let (own, router) = (Ipv4Addr::new(192, 0, 2, 5), Ipv4Addr::new(192, 0, 2, 1));
+        let mut cfg = Config::default();
+        cfg.targets.gateway = Some(router.into());
+        let read = LinkState { present: true, up: true, carrier: true, ipv4: Some(own), prefix_len: Some(24), ..LinkState::default() };
+        // (case, the link, the address and the gateway of the path)
+        for (case, link, want) in [("read", Some(&read), (Some(own), Some(router))), ("nobody read it", None, (None, None))] {
+            let gateway = GatewayRead::of("lw-none0", link, &cfg);
+            let mut pass = HomePass { read_boot_ns: 1, everyone_on: false, paths: Vec::new() };
+            pass.add(("lw-none0", IfaceRole::Ethernet), link, &gateway, None, None);
+            let path = &pass.paths[0];
+            assert_eq!((path.ip, path.gateway_ip), want, "{case}");
+            assert!(path.gateway_mac.is_none() && path.route_gateway_ip.is_none(), "{case}");
+            assert_eq!(gateway.subnet.is_some(), link.is_some(), "{case}: the subnet");
         }
     }
 

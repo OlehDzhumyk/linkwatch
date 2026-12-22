@@ -143,7 +143,7 @@ fn sample(iface: &str, role: IfaceRole, state: PathState, rtt: f64) -> Record {
         v6: Default::default(),
         iface: iface.into(),
         role,
-        link: LinkState {
+        link: Some(LinkState {
             present: true,
             up: true,
             carrier: true,
@@ -151,14 +151,14 @@ fn sample(iface: &str, role: IfaceRole, state: PathState, rtt: f64) -> Record {
             prefix_len: Some(24),
             gateway: Some("192.168.0.1".parse().unwrap()),
             ..Default::default()
-        },
+        }),
         gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(rtt) }),
         isp: None,
         net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(10.0 + rtt), host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state,
         speedtest_active: false,
         overrun: false,

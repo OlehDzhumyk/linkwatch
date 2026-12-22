@@ -45,7 +45,8 @@ fn presence(events: &[EventKind]) -> Vec<(&str, bool, bool)> {
 
 #[tokio::test]
 async fn fs_e06_a_path_whose_adapter_is_out_reads_not_present_and_recovers_by_name() {
-    assert!(!link::read(GONE).present && link::read("lo").present, "the test host needs its loopback and no {GONE}");
+    let present = |name: &str| link::read(name).expect("a read link").present;
+    assert!(!present(GONE) && present("lo"), "the test host needs its loopback and no {GONE}");
     let d = tempfile::tempdir().unwrap();
     let (ctx, _stop) = ctx_on(d.path(), &["lo", GONE], no_targets()).await;
     let mut feed = ctx.live.feed.subscribe();
@@ -59,8 +60,8 @@ async fn fs_e06_a_path_whose_adapter_is_out_reads_not_present_and_recovers_by_na
 
     let samples = tick(&ctx, &mut track).await;
     // Both paths stay in the run, in the same order, under the same names.
-    let seen: Vec<_> = samples.iter().map(|p| (p.s.iface.as_str(), p.s.link.present)).collect();
-    assert_eq!(seen, [("lo", true), (GONE, false)]);
+    let seen: Vec<_> = samples.iter().map(|p| (p.s.iface.as_str(), p.s.link.as_ref().map(|l| l.present))).collect();
+    assert_eq!(seen, [("lo", Some(true)), (GONE, Some(false))]);
     assert_eq!(ctx.ifaces.get().len(), 2, "no path was added or dropped");
     let events = events_so_far(&ctx, &mut feed).await;
     assert_eq!(presence(&events), [("lo", false, true), (GONE, true, false)]);
@@ -92,5 +93,9 @@ fn fs_e06_a_new_name_is_a_new_path_and_a_known_name_is_not() {
     scan(&list);
     let names: Vec<_> = list.get().iter().map(|(n, _)| n.clone()).collect();
     assert_eq!(names, ["eth7", "enx0"]);
-    assert_eq!(presence(&changes), [("enx0", false, link::read("enx0").present)], "one link_change, for the new name only");
+    assert_eq!(
+        presence(&changes),
+        [("enx0", false, link::read("enx0").expect("a read link").present)],
+        "one link_change, for the new name only"
+    );
 }

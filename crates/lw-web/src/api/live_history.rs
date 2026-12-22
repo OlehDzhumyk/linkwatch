@@ -109,8 +109,7 @@ fn fold_samples(map: &mut MinuteMap, lines: impl Iterator<Item = Envelope>, filt
         if a.b.worst.is_none_or(|w| severity(s.state) > severity(w)) {
             a.b.worst = Some(s.state);
         }
-        a.b.rx_bytes += s.rx_delta;
-        a.b.tx_bytes += s.tx_delta;
+        a.b.add_bytes(&s);
     }
 }
 

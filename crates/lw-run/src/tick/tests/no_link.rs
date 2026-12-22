@@ -5,7 +5,7 @@
 use super::super::silent_net::SilentNet;
 use super::super::*;
 
-fn tick_of(link: LinkState) -> IfaceTick {
+fn tick_of(link: Option<LinkState>) -> IfaceTick {
     IfaceTick { iface: "eth0".into(), role: IfaceRole::Ethernet, link, traffic: Traffic::default(), dns: None, dns6: None }
 }
 
@@ -27,14 +27,17 @@ async fn a_no_link_tick_adds_nothing_to_net_fail() {
     assert!(targets > 0, "the default config has internet targets");
     let plan = TickPlan { isp: None, do_tcp: false, timeout: Duration::from_millis(900), dns6_round: None };
     // (case, link, expected net.of, expected net_fail)
-    let rows: [(&str, LinkState, u8, u64); 4] = [
-        ("cable unplugged", LinkState { carrier: false, ..linked() }, 0, 0),
-        ("Wi-Fi not associated, no address", LinkState { ipv4: None, gateway: None, ..linked() }, 0, 0),
-        ("interface down", LinkState { up: false, ..linked() }, 0, 0),
-        ("control: linked, every probe lost", linked(), targets, 1),
+    let rows: [(&str, Option<LinkState>, u8, u64); 5] = [
+        ("cable unplugged", Some(LinkState { carrier: false, ..linked() }), 0, 0),
+        ("Wi-Fi not associated, no address", Some(LinkState { ipv4: None, gateway: None, ..linked() }), 0, 0),
+        ("interface down", Some(LinkState { up: false, ..linked() }), 0, 0),
+        ("control: linked, every probe lost", Some(linked()), targets, 1),
+        // Task 0628: an unread link can be fine, so the probes go out.
+        ("unread link, every probe lost", None, targets, 1),
     ];
     for (case, link, of, fails) in rows {
-        let mut p = probe_v4(&SilentNet, cfg.clone(), plan, tick_of(link)).await;
+        let mut p = probe_v4(&SilentNet, cfg.clone(), plan, tick_of(link.clone())).await;
+        assert_eq!(p.s.link, link, "{case}: the stored link is the one that was read");
         assert_eq!(p.s.net.of, of, "{case}: the stored count of internet probes sent");
         let (mut il, mut acc) = (IfaceLive::default(), lw_live::agg::BucketAcc::default());
         let at = chrono::Utc::now();

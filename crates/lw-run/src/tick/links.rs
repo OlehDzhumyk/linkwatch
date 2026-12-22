@@ -8,10 +8,11 @@ use lw_sense::counters::Counters;
 type IfindexReader = Box<dyn Fn(&str) -> link::IfaceIndex + Send>;
 /// Reads the link state of an interface, with the IPv6 part when the flag is true
 /// (`link::read_with`; a fake one in tests).
-type LinkReader = Box<dyn Fn(&str, bool) -> LinkState + Send>;
+type LinkReader = Box<dyn Fn(&str, bool) -> Option<LinkState> + Send>;
 
-/// What the last tick read of every interface.
+/// What the last ticks read of every interface.
 pub(super) struct LinkTrack {
+    /// The last link that was read. A tick without a read link leaves it.
     links: HashMap<String, LinkState>,
     counters: HashMap<String, Counters>,
     ifindex: link::IfindexWatch,
@@ -47,24 +48,30 @@ impl LinkTrack {
     /// event when the link state changed, and a `DriverReset` alert when the interface went away or
     /// the kernel index changed: both carry the time of this tick. Under `[targets] ipv6 = "off"`
     /// the IPv6 part is not read and not stored (ADR 0012 rule 5; review 0462 r1 f2).
-    pub(super) fn read(&mut self, ctx: &Ctx, iface: &str) -> (LinkState, Traffic) {
+    ///
+    /// `None`: nobody read the link in this tick. That is no change of the link: the next link that is
+    /// read is compared with the last one that was read. An event to or from an unread link would be
+    /// a false carrier loss (docs/design/platform-signals.md 5.1 rule 6).
+    pub(super) fn read(&mut self, ctx: &Ctx, iface: &str) -> (Option<LinkState>, Traffic) {
         if let Some(reset) = self.driver_reset(iface) {
             ctx.emit(reset);
         }
         let v6 = ctx.cfg.targets.ipv6 != lw_sense::probe::v6::Ipv6Mode::Off;
-        let mut l = (self.link_of)(iface, v6);
-        if !v6 {
-            l.v6 = Default::default();
+        let mut link = (self.link_of)(iface, v6);
+        if let Some(l) = &mut link {
+            if !v6 {
+                l.v6 = Default::default();
+            }
+            if let Some(prev) = self.links.get(iface)
+                && link_key(prev) != link_key(l)
+            {
+                ctx.emit(EventKind::LinkChange { iface: iface.to_string(), from: prev.clone(), to: l.clone() });
+            }
+            self.links.insert(iface.to_string(), l.clone());
         }
-        if let Some(prev) = self.links.get(iface)
-            && link_key(prev) != link_key(&l)
-        {
-            ctx.emit(EventKind::LinkChange { iface: iface.to_string(), from: prev.clone(), to: l.clone() });
-        }
-        self.links.insert(iface.to_string(), l.clone());
         let counters = Counters::read(iface);
         let traffic = counters.since(self.counters.insert(iface.to_string(), counters));
-        (l, traffic)
+        (link, traffic)
     }
 }
 
@@ -90,14 +97,14 @@ mod tests {
             v6: Default::default(),
             iface: iface.into(),
             role,
-            link: LinkState { present: true, up: true, carrier: true, ..LinkState::default() },
+            link: Some(LinkState { present: true, up: true, carrier: true, ..LinkState::default() }),
             gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(3.0) }),
             isp: None,
             net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
             tcp: None,
             dns: None,
-            rx_delta: 0,
-            tx_delta: 0,
+            rx_delta: Some(0),
+            tx_delta: Some(0),
             state,
             speedtest_active: false,
             overrun: false,
@@ -171,6 +178,41 @@ mod tests {
             |at: i64| move |w: &mut IfindexWatch, i: i64| w.observe("wlo1", if i < at { IfaceIndex::Known(3) } else { IfaceIndex::Gone });
         assert_eq!(finding(40..55, gone_at(43)), (vec![Attribution::Network], vec![43]), "pulled 3 s into the outage");
         assert_eq!(finding(40..55, gone_at(40)), (vec![Attribution::ObserverConfirmed], vec![40]), "gone at the start");
+    }
+
+    /// Task 0628, rule 6 of platform-signals 5.1: a link that nobody read is no change. The next link
+    /// that is read is compared with the last one that was read.
+    #[tokio::test]
+    async fn an_unread_link_is_no_link_change() {
+        let good = LinkState { present: true, up: true, carrier: true, prefix_len: Some(24), ..LinkState::default() };
+        let down = LinkState { carrier: false, ..good.clone() };
+        let (g, d) = (Some(&good), Some(&down));
+        // (case, the link of each tick, (tick, carrier before, carrier after) of each `link_change`)
+        let rows = [
+            ("good, unread", vec![g, None, None], vec![]),
+            ("good, unread, good", vec![g, None, g], vec![]),
+            ("good, unread, down: one event, at the down tick", vec![g, None, None, d, d], vec![(3, true, false)]),
+            ("unread first", vec![None, d, g], vec![(2, false, true)]),
+        ];
+        for (case, links, want) in rows {
+            let dir = tempfile::tempdir().unwrap();
+            let (ctx, _stop) = crate::fs_network_facts::ctx_on(dir.path(), &["lw7"], Default::default()).await;
+            let mut feed = ctx.live.feed.subscribe();
+            let mut got = Vec::new();
+            let mut track = LinkTrack::default();
+            for (tick, l) in links.into_iter().enumerate() {
+                let l = l.cloned();
+                let read = l.clone();
+                track.link_of = Box::new(move |_, _| read.clone());
+                assert_eq!(track.read(&ctx, "lw7").0, l, "{case}: tick {tick} gets what was read");
+                for ev in crate::fs_network_facts::events_so_far(&ctx, &mut feed).await {
+                    if let EventKind::LinkChange { from, to, .. } = ev {
+                        got.push((tick, from.carrier, to.carrier));
+                    }
+                }
+            }
+            assert_eq!(got, want, "{case}");
+        }
     }
 
     /// The tick reads the index through its reader and feeds the watch: a new index of the reader

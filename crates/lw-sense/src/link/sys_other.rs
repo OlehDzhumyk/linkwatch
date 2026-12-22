@@ -1,15 +1,18 @@
 //! The pair of `sys.rs` for a system whose interfaces linkwatch does not read yet: nothing is
-//! read, so each `Option` is unknown, also the role and the name lists (task 0627). Only
-//! [`LinkState`] has no "unknown" yet (task 0628): it keeps the value of a missing interface.
+//! read, so each `Option` is unknown, also the role and the name lists (task 0627) and the link
+//! (task 0628).
 
 use super::{ArpEntry, IfaceIndex};
 use crate::model::{IfaceRole, LinkState};
 use std::net::Ipv4Addr;
 use std::path::Path;
 
-/// No interface is read: the state of a missing one.
-pub fn read_with(_iface: &str, _v6: bool) -> LinkState {
-    LinkState::default()
+/// This system never gives a link, so no path can be measured, also not one with a role in the config.
+pub const READS_LINKS: bool = false;
+
+/// Not the state of a missing interface: that would be an outage or an unplugged cable.
+pub fn read_with(_iface: &str, _v6: bool) -> Option<LinkState> {
+    None
 }
 
 pub fn rx_packets(_iface: &str) -> Option<u64> {
@@ -70,7 +73,8 @@ mod tests {
     #[test]
     fn no_read_gives_a_value() {
         let (root, lo) = (Path::new(SYS_NET), Path::new("/sys/class/net/lo"));
-        assert_eq!(read_with("lo", true), LinkState::default());
+        assert_eq!(read_with("lo", true), None, "not a missing interface");
+        assert_eq!(read_with("lo", false).is_some(), READS_LINKS, "the constant says what the reader does");
         assert_eq!(detect_role_in(root, "lo"), None, "not Other: nobody looked");
         assert_eq!([net_names(root), physical_names(root)], [None, None], "not an empty list");
         assert_eq!([ifindex_sysfs("lo"), ifindex_in(root, "lo")], [IfaceIndex::Unreadable; 2], "not Gone");

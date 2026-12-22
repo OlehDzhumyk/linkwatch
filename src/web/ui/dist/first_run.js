@@ -137,9 +137,9 @@ function controlNodes(fr) {
     return fr.phase === "timed_out" ? [] : [el("p", { text: t("first_run.no_control") }), commandNode()];
 }
 /** A path with no link now that has never answered is "not connected" (task 0434). A label only:
- * the availability rule stays with the report. */
+ * the availability rule stays with the report. A link that nobody read is not "no link". */
 function notConnected(iface, row) {
-    return iface.last?.link.carrier === false && (!row || row.ticks === 0 || row.availability_pct === 0);
+    return iface.last?.link?.carrier === false && (!row || row.ticks === 0 || row.availability_pct === 0);
 }
 /** One path of the report, in the words of the spec; no value is judged. */
 function pathLine(iface, report) {

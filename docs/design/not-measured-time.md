@@ -45,9 +45,9 @@ path's time:
    disabled" state in the config today; none is added.
 3. `no_result` is new: it moves `unknown` ticks out of the measured time. Today they count as
    good; "unknown, never good" (design 0417) forbids that.
-   A tick with no probe result (`unknown`) still counts in the hour rows, band rows and
-   episodes. The classifier gives no `Unknown` tick today, so no real data has one. A rule for
-   it waits for the analyzer to unfreeze. (Coordinator, task 0470 r1 f2.)
+   Task 0628: such a tick is not in the hour rows, the band rows and the own-traffic counts, and
+   it does not end an outage. A path with only such ticks in the outage of another path is no
+   witness (`platform-signals.md` 5.1, rules 4 and 5). No golden session has one.
 4. `no_data` per path = `span_s` - (measured + no_link + no_result + observer) x `tick_s`,
    never below 0, rounded to whole seconds. `span_s` = (`Report.to` - `Report.from`) +
    `tick_s`. So the five parts always add up to the span.
@@ -58,6 +58,9 @@ path's time:
    denominator never holds `no_link`, `no_result`, `observer` or `no_data`.
 2. A path with 0 measured ticks keeps today's value (100 when it had ticks, else 0) and today's
    findings `f_never_link` / `f_no_addr`. `verdict::unmeasured` (task 0390) unchanged.
+   Since task 0628 a path with `no_result` ticks gets `f_not_read` in place of these two, because
+   nobody saw that it had no link. `verdict::unmeasured` counts `no_result` as seen time, and its
+   headlines are then `nothing_read` and `little_read`.
 3. **The number is never shown alone when the path was not fully measured.** Each surface of
    section 5 shows the coverage next to it when the path's not-measured time is at least
    `COVERAGE_NOTE_MIN_S` (60 s, in `crates/lw-core/src/analyze/limits.rs`; reason: below one
@@ -164,6 +167,7 @@ Any other golden diff is a defect of the branch.
 |---|---|
 | Lab case: Ethernet, about 4 h without link in a long session | availability over measured time as today; `f_coverage` names about 4:00:00 "no link or address"; Markdown, web and pack show it |
 | Session with only no-link time on a path | 0 measured; `f_never_link` or `f_no_addr` as today, plus `f_coverage` (0 % measured) |
+| Session with only no-result time on a path (task 0628) | 0 measured; `f_not_read`, plus `f_coverage`; headline `nothing_read` when no path measured |
 | Wi-Fi drops association after it had link | measured and bad, as today (not "no link") |
 | Wi-Fi never associated in the run | `no_link` for all its ticks, as today |
 | Service stopped 2 h inside the session | `no_data` 2:00:00 on every path; the existing gap text in `monitor_gaps` stays |

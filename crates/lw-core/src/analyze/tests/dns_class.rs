@@ -47,14 +47,14 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Sample {
         v6: Default::default(),
         iface: iface.into(),
         role,
-        link: LinkState {
+        link: Some(LinkState {
             present: true,
             up: true,
             carrier: true,
             ipv4: Some(Ipv4Addr::new(192, 0, 2, 10)),
             gateway: Some(Ipv4Addr::new(192, 0, 2, 1)),
             ..LinkState::default()
-        },
+        }),
         gw: Some(ProbeResult::ok(2.0)),
         isp: Some(ProbeResult::ok(8.0)),
         net: MultiResult { ok: net_ok, of: 3, rtt_ms: Some(15.0), host_ms: None },
@@ -63,8 +63,8 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Sample {
         dns_answer: asked.then_some(answer),
         dns_used: asked.then_some(class != DnsClass::Public),
         dns,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state: PathState::Unknown,
         speedtest_active: false,
         overrun: false,

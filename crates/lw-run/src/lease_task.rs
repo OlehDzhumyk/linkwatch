@@ -17,7 +17,8 @@ fn lease_iface<'a>(name: &'a str, l: &LinkState) -> LeaseIface<'a> {
 
 fn check_all(watch: &mut LeaseWatch, ifaces: &[(String, IfaceRole)]) -> Vec<EventKind> {
     let now = SystemTime::now();
-    ifaces.iter().filter_map(|(name, _)| watch.check(&lease_iface(name, &link::read_with(name, false)), now)).collect()
+    // Without a read link the address of the path is not known, so its lease is not judged.
+    ifaces.iter().filter_map(|(name, _)| watch.check(&lease_iface(name, &link::read_with(name, false)?), now)).collect()
 }
 
 /// The DHCP server of a path, for the security check: the same reader as the `dhcp_lease` events,

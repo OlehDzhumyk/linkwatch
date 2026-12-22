@@ -71,9 +71,10 @@ fn path_name(st: &AppState, local: Option<IpAddr>) -> Option<PathName> {
     let local = local?.to_canonical();
     st.live.read(|s| {
         let has = |i: &&crate::live::IfaceLive| {
-            i.last.as_ref().is_some_and(|l| match local {
-                IpAddr::V4(a) => l.link.ipv4 == Some(a),
-                IpAddr::V6(a) => l.link.v6.ipv6 == Some(a),
+            // An unread link names no address: the path of the connection is then not known.
+            i.last.as_ref().and_then(|s| s.link.as_ref()).is_some_and(|l| match local {
+                IpAddr::V4(a) => l.ipv4 == Some(a),
+                IpAddr::V6(a) => l.v6.ipv6 == Some(a),
             })
         };
         let of = |i: &crate::live::IfaceLive| PathName {

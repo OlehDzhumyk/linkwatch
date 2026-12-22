@@ -13,7 +13,7 @@ fn tick_sample(up: bool) -> Probed {
         LinkState { present: true, up: true, carrier: true, ipv4: ip(5), prefix_len: Some(24), gateway: ip(1), ..LinkState::default() };
     let net = |ok| if ok { ProbeResult::ok(12.0) } else { ProbeResult::fail("timeout") };
     let a = Answers { gw: Some(ProbeResult::ok(2.0)), isp: None, net: vec![net(up), net(up), net(up)], tcp: None, dns: None };
-    probed(Sample { link, ..empty_sample() }, a)
+    probed(Sample { link: Some(link), ..empty_sample() }, a)
 }
 
 /// Hard cases: the first state of the path (from `unknown`), a fall to `wan_down` (WARN) and the

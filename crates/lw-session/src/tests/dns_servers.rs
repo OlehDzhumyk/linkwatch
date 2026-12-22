@@ -123,11 +123,22 @@ fn cases() -> Vec<Case> {
         Case {
             tune: |s, _| {
                 if s.iface == "wlo1" {
-                    (s.link.carrier, s.link.up, s.link.ipv4, s.link.gateway) = (false, false, None, None);
+                    let l = s.link.as_mut().expect("a read link");
+                    (l.carrier, l.up, l.ipv4, l.gateway) = (false, false, None, None);
                     (s.gw, s.isp, s.net.ok, s.net.rtt_ms) = (None, None, 0, None);
                 }
             },
             ..healthy("dead server, one path never linked", |s, iface| Some((turn(s), iface == "eth0" && turn(s) != 1)), Some((1, "60")))
+        },
+        // Nobody read the link of wlo1 and its internet probes fail (task 0628): its lost queries say
+        // nothing about the server either.
+        Case {
+            tune: |s, _| {
+                if s.iface == "wlo1" {
+                    (s.link, s.isp, s.net.ok, s.net.rtt_ms) = (None, None, 0, None);
+                }
+            },
+            ..healthy("dead server, one path blind", |s, iface| Some((turn(s), iface == "eth0" && turn(s) != 1)), Some((1, "60")))
         },
     ]
 }

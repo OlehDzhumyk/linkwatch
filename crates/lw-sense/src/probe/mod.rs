@@ -207,8 +207,8 @@ pub async fn discover_isp_hop(iface: &str, gateway: IpAddr, timeout: Duration) -
 
 /// The TTL walk of [`discover_isp_hop`].
 async fn walk_isp_hop(iface: &str, gateway: Ipv4Addr, timeout: Duration) -> Option<Ipv4Addr> {
-    let link = crate::link::read(iface);
-    let lan = link.ipv4.zip(link.prefix_len);
+    // A link that was not read names no subnet: a hop is then judged by its address and RTT alone.
+    let lan = crate::link::read(iface).and_then(|l| l.ipv4.zip(l.prefix_len));
     for ttl in 2..=4u8 {
         let Some(hop) = icmp::probe_ttl(iface, ISP_WALK_TARGET, ttl, timeout).await else {
             continue;
@@ -398,7 +398,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs real network on wlo1"]
     async fn real_isp_hop() {
-        let link = crate::link::read("wlo1");
+        let link = crate::link::read("wlo1").expect("a read link");
         let gw = link.gateway.expect("gateway on wlo1");
         let hop = discover_isp_hop("wlo1", gw.into(), Duration::from_secs(1)).await;
         println!("gateway {gw} isp hop {hop:?}");

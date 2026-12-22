@@ -47,8 +47,8 @@ fn nic_error_sum(iface: &str) -> u64 {
 }
 
 async fn baseline_iface(iface: String, role: IfaceRole, gateway: Option<Ipv4Addr>, dur: Duration) -> IfaceBaseline {
-    let l = link::read(&iface);
-    let gw = gateway.or(l.gateway).filter(|_| l.carrier && l.ipv4.is_some());
+    // A link that was not read gives no baseline, as a path without link: its probes can all fail.
+    let gw = link::read(&iface).filter(|l| l.carrier && l.ipv4.is_some()).and_then(|l| gateway.or(l.gateway));
     let mut b = IfaceBaseline {
         iface: iface.clone(),
         role,

@@ -85,7 +85,7 @@ mod tests {
             v6: Default::default(),
             iface: iface.into(),
             role,
-            link: LinkState {
+            link: Some(LinkState {
                 v6: Default::default(),
                 present: true,
                 up: true,
@@ -95,14 +95,14 @@ mod tests {
                 gateway: Some(Ipv4Addr::new(192, 0, 2, 1)),
                 rx_bytes: 0,
                 tx_bytes: 0,
-            },
+            }),
             gw: Some(probe(true)),
             isp: Some(probe(isp)),
             net: MultiResult { ok: if net { 3 } else { 0 }, of: 3, rtt_ms: net.then_some(15.0), host_ms: None },
             tcp: None,
             dns: None,
-            rx_delta: 0,
-            tx_delta: 0,
+            rx_delta: Some(0),
+            tx_delta: Some(0),
             state: PathState::Unknown,
             speedtest_active: false,
             overrun: false,
@@ -164,10 +164,7 @@ mod tests {
     /// gateway, so its samples reach the ISP rule of `classify::instant_state`.
     fn routed_iface() -> Option<String> {
         let names = std::fs::read_dir("/sys/class/net").ok()?.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned());
-        names.into_iter().find(|n| {
-            let l = crate::link::read(n);
-            l.carrier && l.ipv4.is_some() && l.gateway.is_some()
-        })
+        names.into_iter().find(|n| crate::link::read(n).is_some_and(|l| l.carrier && l.ipv4.is_some() && l.gateway.is_some()))
     }
 
     /// A `Ctx` for `tick_loop` on `iface`. Every target is in TEST-NET-1 (RFC 5737) and never

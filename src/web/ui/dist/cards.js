@@ -203,6 +203,7 @@ function wifiDetails(dl, w) {
 function pathDetails(name, i, last) {
     const moreDl = el("dl", { class: "kv" });
     const net = last.net;
+    // No row for a link that nobody read: "none" would say that the path has no address.
     if (last.link)
         kv(moreDl, t("now.address"), linkAddress(last.link));
     if (last.isp)

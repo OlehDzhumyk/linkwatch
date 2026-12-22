@@ -185,12 +185,16 @@ pub fn up_ipv4(named: &[String]) -> UpAddresses {
 
 /// [`up_ipv4`] under the sysfs directory `root` with the link state that `read` gives (fakes in
 /// tests).
-pub fn up_ipv4_in(root: &Path, named: &[String], read: impl Fn(&str) -> LinkState) -> UpAddresses {
-    let AddressNames { names, all_read } = lw_sense::link::address_names_in(root, named);
+pub fn up_ipv4_in(root: &Path, named: &[String], read: impl Fn(&str) -> Option<LinkState>) -> UpAddresses {
+    let AddressNames { names, mut all_read } = lw_sense::link::address_names_in(root, named);
     let found = names
         .into_iter()
         .filter_map(|name| {
-            let st = read(&name);
+            let Some(st) = read(&name) else {
+                // An unread link can have an address that this list then does not have.
+                all_read = false;
+                return None;
+            };
             let ip = st.ipv4.filter(|ip| st.up && !ip.is_loopback())?;
             Some((name, ip))
         })

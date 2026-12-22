@@ -240,7 +240,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs real network on wlo1"]
     async fn real_ping_gateway_and_internet() {
-        let link = crate::link::read("wlo1");
+        let link = crate::link::read("wlo1").expect("a read link");
         let gw = link.gateway.expect("gateway");
         for dst in [gw, Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)].map(IpAddr::from) {
             let r = ping("wlo1", dst, Duration::from_secs(1)).await;

@@ -224,11 +224,12 @@ impl Acc {
             }
             Record::Sample(s) => {
                 let sa = &mut self.samples;
-                if sa.gateway_ip.is_none() {
-                    sa.gateway_ip = s.link.gateway;
-                }
-                if sa.subnet.is_none() {
-                    sa.subnet = s.link.ipv4.zip(s.link.prefix_len).map(|(ip, p)| subnet_cidr(ip.into(), p));
+                // An unread link names no network: a later tick can.
+                if let Some(l) = &s.link {
+                    sa.gateway_ip = sa.gateway_ip.or(l.gateway);
+                    if sa.subnet.is_none() {
+                        sa.subnet = l.ipv4.zip(l.prefix_len).map(|(ip, p)| subnet_cidr(ip.into(), p));
+                    }
                 }
                 if !classify::is_no_link(s.role, s.state) {
                     let ts = env.sample_time();

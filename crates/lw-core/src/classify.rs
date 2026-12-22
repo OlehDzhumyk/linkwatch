@@ -11,6 +11,7 @@ mod dns;
 mod evidence;
 mod late;
 pub mod limits;
+mod link_facts;
 mod loss_window;
 mod scan_tail;
 
@@ -22,6 +23,7 @@ use dns::DnsMemory;
 pub use dns::internet_down;
 pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, OutageRun, one_path_verdict, proves_beyond_router, router_answered};
 pub use late::{Late, LateTrack, after_long_run, discounted};
+pub use link_facts::{VerdictMember, carrier_of, internet_answered, is_blind};
 pub use loss_window::{LossWindow, WindowTick};
 pub use scan_tail::{OwnActivity, ScanTail};
 
@@ -34,18 +36,23 @@ pub use scan_tail::{OwnActivity, ScanTail};
 /// A probe that failed on the host is not in the sample (ADR 0012 rule 7, task 0500). With no
 /// internet probe left (no ICMP target, no TCP target) no layer can be named: `Unknown`, not an
 /// outage. A gateway not measured (`gw: None`) is never a `LanDown`.
+///
+/// A link that nobody read (`link: None`) is not a link down: an answer from the internet gives the
+/// normal state, and without one the state is `Unknown`. The probes can have failed because there is
+/// no link, so no layer can be named ([`is_blind`]).
 pub(crate) fn instant_state(s: &Sample, isp_known: bool, last_dns: Option<&ProbeResult>, gw_seen: bool) -> PathState {
-    let l = &s.link;
-    if !l.present || !l.up || !l.carrier {
-        return PathState::LinkDown;
+    if let Some(l) = &s.link {
+        if !l.present || !l.up || !l.carrier {
+            return PathState::LinkDown;
+        }
+        if l.ipv4.is_none() || l.gateway.is_none() {
+            return PathState::NoIp;
+        }
     }
-    if l.ipv4.is_none() || l.gateway.is_none() {
-        return PathState::NoIp;
-    }
-    if s.net.of == 0 && s.tcp.as_ref().is_none_or(|t| t.of == 0) {
+    if is_blind(s) || (s.net.of == 0 && s.tcp.as_ref().is_none_or(|t| t.of == 0)) {
         return PathState::Unknown;
     }
-    let net_ok = s.net.ok > 0 || s.tcp.as_ref().is_some_and(|t| t.ok > 0);
+    let net_ok = internet_answered(s);
     let gw_failed = s.gw.as_ref().is_some_and(|g| !g.ok);
     let isp_ok = s.isp.as_ref().map(|i| i.ok);
     if net_ok {
@@ -182,7 +189,7 @@ impl PathClassifier {
         // Live, the host's own heavy traffic is not known: the analyzer marks it (task 0358).
         self.window.push(s, WindowTick { state: base, own, late, heavy: false });
         let inst = if base == PathState::Ok && self.window.degraded(&self.cfg) { PathState::Degraded } else { base };
-        self.linked |= has_link(s.link.carrier, inst);
+        self.linked |= has_link(carrier_of(s), inst);
         if !is_no_link_tick(s.role, inst, self.linked) {
             self.outage.end_if_stale(now, self.cfg.merge_gap_s);
             // A late tick is no evidence, as our own activity (tasks 0340, 0357).
@@ -230,8 +237,9 @@ pub fn is_no_link(role: IfaceRole, s: PathState) -> bool {
 /// The path has link in this tick: carrier, or a state with link and address (a recording
 /// without carrier data still has those). A path linked once in a run is "linked in the run" of
 /// [`is_no_link_tick`]; the live classifier, the analyzer and the run summary decide it by this.
-pub fn has_link(carrier: bool, s: PathState) -> bool {
-    carrier || !s.lacks_link()
+/// `carrier` is [`carrier_of`]: a tick that does not know it does not say that the path had link.
+pub fn has_link(carrier: Option<bool>, s: PathState) -> bool {
+    carrier.is_some_and(|c| c || !s.lacks_link())
 }
 
 /// A tick that the offline analyzer counts as no link (not measured, no outage): a wired path

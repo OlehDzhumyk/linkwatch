@@ -13,6 +13,8 @@ enum Own {
     Traffic(u64),
     /// Nobody read the traffic counters.
     Unread,
+    /// The same as `null` bytes, and the link is `null` in the good ticks (task 0628).
+    Null,
     SpeedTest,
     Scan,
 }
@@ -23,6 +25,8 @@ enum Other {
     None,
     CableOk,
     CableFails,
+    /// Nobody can read the cable in the busy minutes, and nothing answers there (task 0628).
+    CableBlind,
     /// A second Wi-Fi path that fails too, on a channel with this busy share in the busy minutes.
     WifiFails(f64),
     /// A second Wi-Fi path without a failure that runs our speed test in the busy minutes.
@@ -59,6 +63,8 @@ struct Scene {
     stalls: Vec<i64>,
     /// The signal (dBm) by minute.
     signal: fn(i64) -> i32,
+    /// The minutes in which each tick of `wlo1` is blind (task 0628). Its bytes were read.
+    blind: std::ops::Range<i64>,
 }
 
 /// 0.1 % on a usual minute, 22 % for 30 minutes.
@@ -93,6 +99,7 @@ fn reject() -> Scene {
         event_survey_s: 10,
         stalls: vec![],
         signal: |_| -60,
+        blind: 0..0,
     }
 }
 
@@ -119,12 +126,24 @@ fn tick(iface: &str, role: IfaceRole, bad: Option<PathState>, own: Own) -> Recor
         s.gw = Some(ProbeResult::ok(20.0));
     }
     match own {
-        Own::Quiet => s.rx_delta = 1_000,
-        Own::Traffic(mbps) => s.rx_delta = mbps * 125_000,
-        Own::Unread => s.link.carrier = true,
+        Own::Quiet => s.rx_delta = Some(1_000),
+        Own::Traffic(mbps) => s.rx_delta = Some(mbps * 125_000),
+        Own::Unread => s.link.as_mut().expect("a read link").carrier = true,
+        Own::Null => {
+            (s.rx_delta, s.tx_delta) = (None, None);
+            s.link = s.link.filter(|_| bad.is_some());
+        }
         Own::SpeedTest => s.speedtest_active = true,
         Own::Scan => s.scan_active = true,
     }
+    Record::Sample(s)
+}
+
+/// A blind tick of `r`: nobody read the link, and nothing answers.
+fn blind(r: Record) -> Record {
+    let Record::Sample(mut s) = r else { unreachable!() };
+    (s.link, s.gw, s.isp, s.state) = (None, Some(ProbeResult::fail("timeout")), None, PathState::Unknown);
+    s.net = MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None };
     Record::Sample(s)
 }
 
@@ -153,7 +172,8 @@ impl Scene {
             if self.stalls.contains(&i) {
                 s.net.rtt_ms = Some(900.0);
             }
-            a.push(&env(t, Record::Sample(s)));
+            let rec = Record::Sample(s);
+            a.push(&env(t, if self.blind.contains(&m) { blind(rec) } else { rec }));
             let every = if event { self.event_survey_s } else { 10 };
             if i % every == 0 && i > 0 {
                 if self.survey {
@@ -169,6 +189,10 @@ impl Scene {
                 Other::None => {}
                 Other::CableOk => a.push(&env(t, tick("eth0", IfaceRole::Ethernet, None, Own::Quiet))),
                 Other::CableFails => a.push(&env(t, tick("eth0", IfaceRole::Ethernet, other_bad, Own::Quiet))),
+                Other::CableBlind => {
+                    let cable = tick("eth0", IfaceRole::Ethernet, None, Own::Quiet);
+                    a.push(&env(t, if event { blind(cable) } else { cable }));
+                }
                 Other::WifiFails(busy) => {
                     a.push(&env(t, tick("wlan1", IfaceRole::Wifi, other_bad, Own::Quiet)));
                     if i % 10 == 0 && i > 0 {
@@ -240,6 +264,7 @@ fn each_state_of_the_table_gives_its_cause_and_its_blind() {
     let s = reject;
     let rows: Vec<(&str, Scene, bool, &str)> = vec![
         ("2: a healthy cable", Scene { other: Other::CableOk, ..s() }, true, ""),
+        ("2b: a cable that nobody can read is no witness", Scene { other: Other::CableBlind, ..s() }, true, "b_busy_raised"),
         ("3: the cable failed too", Scene { other: Other::CableFails, ..s() }, false, ""),
         ("3b: a Wi-Fi path on a calm channel failed too", Scene { other: Other::WifiFails(1.0), ..s() }, true, ""),
         ("4: a Wi-Fi path in its own busy time failed too", Scene { other: Other::WifiFails(30.0), ..s() }, true, "b_busy_raised"),
@@ -252,6 +277,7 @@ fn each_state_of_the_table_gives_its_cause_and_its_blind() {
         ("7: our own traffic on a calm channel", Scene { own: Own::Traffic(5), busy: calm, ..s() }, false, ""),
         ("7: nobody read the traffic counters then", Scene { own: Own::Unread, ..s() }, false, "b_busy_own"),
         ("7: nobody ever read the traffic counters", Scene { own: Own::Unread, event: 0..90, ..s() }, false, "b_busy_own"),
+        ("7: null link and null bytes then", Scene { own: Own::Null, ..s() }, false, "b_busy_own"),
         ("8: our own speed test", Scene { own: Own::SpeedTest, ..s() }, false, ""),
         ("8: our own scan", Scene { own: Own::Scan, ..s() }, false, ""),
         ("8: the speed test of our other Wi-Fi path", Scene { other: Other::WifiSpeedTest, ..s() }, false, ""),
@@ -325,11 +351,18 @@ fn a_harmful_busy_time_is_a_session_finding() {
     assert!(f[0].text.contains("likely"), "{}", f[0].text);
     assert!(!f[0].text.contains("device") && !f[0].text.contains("neighbo"), "no source: {}", f[0].text);
 
+    // 13 of the 30 minutes are blind: 30 of 1020 measured ticks failed. A blind tick is no good one and
+    // no bad one.
+    let r = Scene { blind: 51..64, ..reject() }.report();
+    let f = busy_findings(&r);
+    assert_eq!(f.iter().map(|m| (m.args["to"].as_str(), m.args["fail"].as_str())).collect::<Vec<_>>(), [("01-15 09:05", "2.9")]);
+
     let silent: Vec<(&str, Scene)> = vec![
         ("no failure in it", Scene { outages: vec![], ..reject() }),
         ("two outages can be chance", Scene { outages: vec![(2400, 10), (2700, 10)], ..reject() }),
         ("as many failures in the other time", Scene { outages: (5..85).step_by(5).map(|m| (m * 60, 10)).collect(), ..reject() }),
         ("our own traffic", Scene { own: Own::Traffic(2), ..reject() }),
+        ("null link and null bytes", Scene { own: Own::Null, ..reject() }),
         ("a calm channel", Scene { busy: calm, ..reject() }),
         ("the router answered each time: the fault is beyond it", Scene { state: wan_down, ..reject() }),
         ("a cable failed each time: the air is not the reason", Scene { other: Other::CableFails, ..reject() }),

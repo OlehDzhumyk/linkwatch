@@ -42,7 +42,7 @@ pub(in crate::analyze) fn analyze(episodes: &[ClosedEp], links: &Parts<LinkAcc>,
         .iter()
         .map(|ep| {
             let failing = failing_too(overlap_candidates(episodes, ep, sorted, longest), ep, tick_s);
-            let fine = comparable_paths(ep, links);
+            let fine = comparable_paths(ep, links, tick_s);
             let lost = link_lost_paths(ep, links, &failing);
             let mut others: Vec<attribution::OtherFailure> = failing
                 .iter()
@@ -97,12 +97,17 @@ fn overlap_s(a: &ClosedEp, b: &ClosedEp) -> f64 {
 
 /// Other paths that were connected during this episode (ticks with link in its time, and no
 /// span without link in it), with the role of each. A path that had ticks only on another day
-/// says nothing about this episode.
-fn comparable_paths<'a>(ep: &ClosedEp, links: &Parts<'a, LinkAcc>) -> Vec<(&'a str, IfaceRole)> {
+/// says nothing about this episode. A path that cannot tell in the time of the episode
+/// ([`LinkAcc::witness`]) is not good either: nobody knows it.
+fn comparable_paths<'a>(ep: &ClosedEp, links: &Parts<'a, LinkAcc>, tick_s: f64) -> Vec<(&'a str, IfaceRole)> {
+    // The ticks of two paths in one second can differ by some ms: half a tick decides which is which.
+    let half = Duration::milliseconds((tick_s * 500.0) as i64);
+    let (lo, hi) = (ep.start - half, ep.end - half);
     links
         .iter()
         .filter(|(n, a)| **n != ep.iface && overlapping(&a.coverage, (ep.start, ep.end), |(s, e)| (*s, *e)).next().is_some())
         .filter(|(_, a)| overlapping(&a.no_link, (ep.start, ep.end), |(s, e, _)| (*s, *e)).next().is_none())
+        .filter(|(_, a)| a.witness.can_tell(lo, hi))
         .map(|(n, a)| (*n, a.role.unwrap_or(IfaceRole::Other)))
         .collect()
 }
@@ -154,7 +159,7 @@ fn other_states(
 /// only its own evidence (`EpFlags::gateway`) can name a layer (`classify::one_path_verdict`,
 /// ADR 0010).
 fn decide(ep: &ClosedEp, others: &[(IfaceRole, PathState)]) -> Verdict {
-    let me = crate::classify::VerdictPath { role: ep.role, state: ep.state, gateway: ep.flags.gateway };
+    let me = crate::classify::VerdictPath { gateway: ep.flags.gateway, ..crate::classify::VerdictPath::new(ep.role, ep.state) };
     let mut paths: Vec<crate::classify::VerdictPath> = others.iter().map(|(r, s)| crate::classify::VerdictPath::new(*r, *s)).collect();
     paths.push(me);
     crate::classify::verdict_of(&paths, ep.flags.isp_known)

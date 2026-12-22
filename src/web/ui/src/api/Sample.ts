@@ -11,7 +11,12 @@ import type { ProbeResult } from "./ProbeResult.js";
 /**
  * One line per interface per probe tick.
  */
-export type Sample = { iface: string, role: IfaceRole, link: LinkState, gw?: ProbeResult, isp?: ProbeResult, net: MultiResult, tcp?: MultiResult, dns?: ProbeResult, 
+export type Sample = { iface: string, role: IfaceRole, 
+/**
+ * `None` (`null` in the line): nobody read the link in this tick. That is not "no link": what
+ * it means is the rule of each reader. A line without the key is no sample (`required`).
+ */
+link: LinkState | null, gw?: ProbeResult, isp?: ProbeResult, net: MultiResult, tcp?: MultiResult, dns?: ProbeResult, 
 /**
  * The class of the DNS server of `dns` (task 0224). Sessions before it have none: one class.
  */
@@ -29,9 +34,9 @@ dns_answer?: DnsAnswer,
  */
 dns_used?: boolean, 
 /**
- * Bytes since previous sample (passive load indicator).
+ * Bytes since previous sample (passive load indicator). `None` (`null`): not read, never 0.
  */
-rx_delta: number, tx_delta: number, state: PathState, 
+rx_delta: number | null, tx_delta: number | null, state: PathState, 
 /**
  * A speed test loaded this interface during this tick (task 0354). Sessions recorded
  * before task 0354 set it on every interface while a test ran on any of them.

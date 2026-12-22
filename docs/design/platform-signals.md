@@ -1,6 +1,6 @@
 # Which signals a platform gives (spec for task 0405)
 
-Status: accepted by the owner, 2026-12-22: option a) for D1 to D5. Items 1 (0626) and 2 (0627) are built; items 3 to 7 are tasks 0628 to 0632. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
+Status: accepted by the owner, 2026-12-22: option a) for D1 to D5. Items 1 (0626), 2 (0627) and 3 (0628) are built; items 4 to 7 are tasks 0629 to 0632. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
 Owner, 2026-12-22: "first the specification". Code citations are for master `31460ec1`.
 
 ## 1. Result in short
@@ -329,19 +329,23 @@ One failed part (interface, address or route) makes the whole link "not read". T
    when both paths failed.
 5. **On each platform, a path with only `NoResult` ticks in the outage is not comparable.** The coverage line keeps
    its spans; the witness test needs its own data. This can change a Linux result, but only if such ticks exist.
-   `not-measured-time.md` found none in the golden sessions. Item 3 must confirm it.
+   The golden sessions have none (task 0628: 0 of 13 576 samples).
 6. **No `LinkChange` event goes to or from an unread link.** `LinkTrack::read`
    (`crates/lw-run/src/tick/links.rs:59`) compares with the last link that was read. If not, a good link and then
    an unread one is a false carrier loss: cause "cable side", `network`, high, and no host suspect.
 
-An `Unknown` tick still counts as good in the hour rows today (`not-measured-time.md` §2, item 3). The first
-source of such ticks must correct this. A platform that can never read `link` cannot measure the path, and
-`run` refuses to start there.
+Item 3 (0628) builds the rules. `classify/link_facts.rs` names a tick of rule 2 a blind tick; `analyze/witness.rs`
+holds rules 4 and 5. An `Unknown` tick is not in the hour rows (`not-measured-time.md` §2, item 3). A platform
+that can never read `link` cannot measure the path: `run` has no path there, also with a role in the
+configuration (`READS_LINKS` in `crates/lw-sense/src/link/`).
+
+The live verdict and the report apply rule 4 to different times. The live verdict knows only the tick: a blind
+path is no witness in that tick. The report knows the outage: one blind tick in it is enough.
 
 ### 5.2 The other types
 
 The column "Today" is the state before item 2. Item 2 (0627) built the rows `IfaceRole`, the lists and
-`IfindexWatch`, and `Traffic` in memory. The stored `rx_delta` and `tx_delta` are item 3 (0628).
+`IfindexWatch`, and `Traffic` in memory. Item 3 (0628) built the stored `rx_delta` and `tx_delta`.
 
 | Type | Today | Recommended | Stored format |
 |---|---|---|---|

@@ -13,8 +13,9 @@ const PUBLIC_DNS6: [Ipv6Addr; 3] = config::DEFAULT_INTERNET6;
 /// What the IPv6 part of a path does in this tick.
 #[derive(Debug)]
 pub(super) enum Want6<'a> {
-    /// Not measured: `ipv6 = "off"`, the link is down, or the host's own address failed DAD (ADR
-    /// 0012 rules 3, 5, 7). Every IPv6 field is absent.
+    /// Not measured: `ipv6 = "off"`, the link is down or nobody read it (its IPv6 addresses are not
+    /// known then), or the host's own address failed DAD (ADR 0012 rules 3, 5, 7). Every IPv6 field is
+    /// absent.
     NotMeasured,
     /// Measured, no IPv6 here: no usable global address or no IPv6 default route. No probe.
     NoIp,
@@ -24,7 +25,8 @@ pub(super) enum Want6<'a> {
 
 /// The IPv6 part of the path with the link state `link` in a tick with the plan `plan`; `dns6`:
 /// the resolver of its AAAA query and its class.
-pub(super) fn want<'a>(t: &'a config::Targets, link: &LinkState, plan: TickPlan, dns6: Option<(Ipv6Addr, Dns6Class)>) -> Want6<'a> {
+pub(super) fn want<'a>(t: &'a config::Targets, link: Option<&LinkState>, plan: TickPlan, dns6: Option<(Ipv6Addr, Dns6Class)>) -> Want6<'a> {
+    let Some(link) = link else { return Want6::NotMeasured };
     let up = link.present && link.up && link.carrier;
     if t.ipv6 == Ipv6Mode::Off || !up || link.v6.ipv6_dad_failed {
         return Want6::NotMeasured;

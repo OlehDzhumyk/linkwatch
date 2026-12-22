@@ -44,12 +44,18 @@ interface HopStatus {
   rtt: number | null;
 }
 
+/** The answers of a path say something about the hops. Not when it has no link, and not when nobody
+ * read the link (`null`) and the internet did not answer: that tick is `unknown`, no outage. */
+function hasLink(l: Sample): boolean {
+  return l.link ? l.link.carrier : l.state !== "unknown";
+}
+
 /** Best state of one hop over all interfaces that have a link. */
 function aggHopStatus(ifaces: readonly IfaceStatus[], pick: (l: Sample) => Hop | null): HopStatus {
   let anyOk = false, anyFail = false, bestRtt: number | null = null;
   for (const i of ifaces) {
     const l = i.last;
-    if (!l || !l.link.carrier) continue;
+    if (!l || !hasLink(l)) continue;
     const h = pick(l);
     if (!h) continue;
     if (h.ok) {
@@ -222,7 +228,7 @@ function renderDetailStrip(s: StatusResponse, x: Tones): void {
     : null;
   const { isp, net, dns } = x;
   const worst = x.paths.reduce<Tone>((w, p) => worse(w, p.tone), "neutral");
-  const gwIp = gatewayText(ifObjs.find((il) => il.last?.link.gateway)?.last?.link.gateway);
+  const gwIp = gatewayText(ifObjs.find((il) => il.last?.link?.gateway)?.last?.link?.gateway);
   const netTone: Tone = net.cls === "ok" && dns.cls === "bad" ? "warn" : net.cls;
   const netSub = [net.rtt !== null ? ms(net.rtt) : null, dns.cls === "bad" ? t("now.dns_fail_short") : null].filter(Boolean).join(" · ");
 

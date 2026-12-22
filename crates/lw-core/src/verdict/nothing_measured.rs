@@ -1,9 +1,10 @@
 //! A session in which no path (task 0383), or almost nothing (task 0390), was measured.
 //!
 //! A path is measured in a tick with link and an address (`IfaceReport::ticks`); a tick without
-//! them is seen but not measured (`no_link_ticks`). The measured share of the session is the most
-//! measured ticks of one path over the most seen ticks of one path (task 0398): a path that
-//! measured nothing (a cable not plugged) does not pull a good path down. With no measured tick on
+//! them (`no_link_ticks`) or without a result (`no_result_ticks`: nobody could read its state, task
+//! 0628) is seen but not measured. The measured share of the session is the most measured ticks of
+//! one path over the most seen ticks of one path (task 0398): a path that measured nothing (a
+//! cable not plugged) does not pull a good path down. With no measured tick on
 //! any path the report has no data on the network at all, and under `limits::MIN_MEASURED_SHARE`
 //! it has data on a small part of the session only: the headline must not say that the paths are
 //! healthy. A live verdict that names a failure still keeps its own sentence: a real outage is
@@ -27,6 +28,18 @@ pub enum Unmeasured {
     Nothing,
     /// Some ticks were measured, but under `limits::MIN_MEASURED_SHARE` of the longest seen time.
     Little,
+    /// As `Nothing`, but a path had ticks without a result: nobody saw that it had no link.
+    NothingRead,
+    /// As `Little`, but a path had ticks without a result.
+    LittleRead,
+}
+
+/// The seen ticks of one path, by what they gave (`classify::tick_class`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Seen {
+    pub measured: u64,
+    pub no_link: u64,
+    pub no_result: u64,
 }
 
 /// [`unmeasured`] over all interfaces of `report`. A report with an episode keeps the sentence of
@@ -35,21 +48,27 @@ pub(super) fn of(report: &Report) -> Option<Unmeasured> {
     if !report.episodes.is_empty() {
         return None;
     }
-    unmeasured(report.ifaces.iter().map(|i| (i.ticks, i.no_link_ticks)))
+    unmeasured(report.ifaces.iter().map(|i| Seen { measured: i.ticks, no_link: i.no_link_ticks, no_result: i.no_result_ticks }))
 }
 
-/// The rule on the `(measured, no link)` tick counts of each path; the report and `summary.json`
-/// (the session list) both use it. `None` when enough was measured, or no path has a seen tick.
-pub fn unmeasured(paths: impl IntoIterator<Item = (u64, u64)>) -> Option<Unmeasured> {
-    let most = |(a, b): (u64, u64), (measured, no_link): (u64, u64)| (a.max(measured), b.max(measured + no_link));
-    let (measured, seen) = paths.into_iter().fold((0, 0), most);
-    if seen == 0 {
+/// The rule on the seen ticks of each path; the report and `summary.json` (the session list) both
+/// use it. `None` when enough was measured, or no path has a seen tick.
+pub fn unmeasured(paths: impl IntoIterator<Item = Seen>) -> Option<Unmeasured> {
+    let (mut measured, mut seen, mut all_read) = (0, 0, true);
+    for p in paths {
+        measured = measured.max(p.measured);
+        seen = seen.max(p.measured + p.no_link + p.no_result);
+        all_read &= p.no_result == 0;
+    }
+    if seen == 0 || measured as f64 / seen as f64 >= limits::MIN_MEASURED_SHARE {
         return None;
     }
-    if measured == 0 {
-        return Some(Unmeasured::Nothing);
-    }
-    (measured as f64 / (seen as f64) < limits::MIN_MEASURED_SHARE).then_some(Unmeasured::Little)
+    Some(match (measured, all_read) {
+        (0, true) => Unmeasured::Nothing,
+        (0, false) => Unmeasured::NothingRead,
+        (_, true) => Unmeasured::Little,
+        (_, false) => Unmeasured::LittleRead,
+    })
 }
 
 /// The headline for such a session, unless the live verdict names a failure.
@@ -59,16 +78,21 @@ pub fn unmeasured(paths: impl IntoIterator<Item = (u64, u64)>) -> Option<Unmeasu
 /// agree.
 pub(super) fn headline(unmeasured: Option<Unmeasured>, live: Option<LiveVerdict>) -> Option<Headline> {
     let unmeasured = unmeasured.filter(|_| !live.is_some_and(LiveVerdict::failing))?;
-    let (code, args, text) = match unmeasured {
+    let pct = (limits::MIN_MEASURED_SHARE * 100.0).to_string();
+    let (code, text) = match unmeasured {
         Unmeasured::Nothing => {
-            let text = "No path was measured: no interface had link and an address during this session.";
-            ("nothing_measured", BTreeMap::new(), text.to_string())
+            ("nothing_measured", "No path was measured: no interface had link and an address during this session.".to_string())
         }
+        Unmeasured::NothingRead => ("nothing_read", "No path was measured: the state of one or more paths could not be read.".to_string()),
         Unmeasured::Little => {
-            let pct = (limits::MIN_MEASURED_SHARE * 100.0).to_string();
-            let text = format!("Almost nothing was measured: the paths had link and an address for under {pct}% of this session.");
-            ("little_measured", BTreeMap::from([("pct".to_string(), pct)]), text)
+            ("little_measured", format!("Almost nothing was measured: the paths had link and an address for under {pct}% of this session."))
         }
+        Unmeasured::LittleRead => (
+            "little_read",
+            format!("Almost nothing was measured: under {pct}% of this session. The state of one or more paths could not be read."),
+        ),
     };
+    let little = matches!(unmeasured, Unmeasured::Little | Unmeasured::LittleRead);
+    let args = if little { BTreeMap::from([("pct".to_string(), pct)]) } else { BTreeMap::new() };
     Some(Headline { verdict: Some(Verdict::Unknown), code, args, text })
 }

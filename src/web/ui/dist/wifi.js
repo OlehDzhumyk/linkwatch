@@ -207,7 +207,7 @@ export function renderWifiLink() {
             else if (w.power_save === false)
                 kv(dl, t("now.power_save"), t("now.off"), "ok", "power_save");
         }
-        const gw = gatewayText(st.last?.link.gateway);
+        const gw = gatewayText(st.last?.link?.gateway);
         if (gw)
             kv(dl, t("wifi.gateway"), gw);
         return el("article", { class: "wifi-card" }, el("div", { class: "path-head" }, el("span", { class: "path-name" }, el("span", { class: "name", text: name })), el("span", { class: "pill small " + tone, text: lbl })), dl);

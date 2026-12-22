@@ -12,7 +12,8 @@ pub(crate) fn lines(found: Option<&Candidates>) -> Vec<Line> {
         NoPath::Unread => unread(Level::Fail),
         NoPath::NoInterface => item(Level::Fail, t::IFACES_NAME.p(), t::IFACES_NONE.p(), Some(t::IFACES_FIX.p())),
         NoPath::NoRole => {
-            let fix = if no_role.iter().any(|i| net::link(i).present) { t::IFACES_NO_ROLE_FIX.p() } else { t::NOT_YET.p() };
+            let fix =
+                if no_role.iter().any(|i| net::link(i).is_some_and(|l| l.present)) { t::IFACES_NO_ROLE_FIX.p() } else { t::NOT_YET.p() };
             item(Level::Fail, t::IFACES_NAME.p(), t::IFACES_NO_ROLE.p(), Some(fix))
         }
     });
@@ -34,6 +35,6 @@ fn unread(level: Level) -> Line {
 
 /// A role in the config helps only when the link can be read.
 fn without_role(iface: &str) -> Line {
-    let fix = if net::link(iface).present { t::IFACE_NO_ROLE_FIX.arg("iface", iface) } else { t::NOT_YET.p() };
+    let fix = if net::link(iface).is_some_and(|l| l.present) { t::IFACE_NO_ROLE_FIX.arg("iface", iface) } else { t::NOT_YET.p() };
     item(Level::Warn, t::IFACE_NO_ROLE_NAME.arg("iface", iface), t::IFACE_NO_ROLE.p(), Some(fix))
 }

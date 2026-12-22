@@ -142,4 +142,26 @@ mod tests {
         let twice = line(SCHEMA_VERSION, r#","seq":2"#);
         assert_eq!(LineHead::from_line(twice.as_bytes()).is_ok(), Envelope::from_line(twice.as_bytes()).is_ok());
     }
+
+    /// Task 0628: `null` in `link`, `rx_delta` or `tx_delta` is "not read". An old line keeps its values,
+    /// and a line without one of the keys is damaged, not "not read".
+    #[test]
+    fn null_is_not_read_and_a_missing_key_is_a_damaged_sample() {
+        let sample = |facts: &str| {
+            let rec = format!(
+                r#""type":"sample","iface":"wlo1","role":"wifi","net":{{"ok":3,"of":3}},"state":"ok","speedtest_active":false{facts}}}"#
+            );
+            let env = format!(r#"{{"v":{SCHEMA_VERSION},"run":"r","seq":1,"ts":"2026-01-15T10:00:00.000Z","mono_ns":0,{rec}"#);
+            Envelope::from_line(env.as_bytes()).map(|e| match e.rec {
+                crate::model::Record::Sample(s) => (s.link.map(|l| l.carrier), s.rx_delta, s.tx_delta),
+                other => panic!("{other:?}"),
+            })
+        };
+        let link = r#""link":{"present":true,"up":true,"carrier":true,"rx_bytes":0,"tx_bytes":0}"#;
+        assert_eq!(sample(&format!(r#",{link},"rx_delta":7,"tx_delta":0"#)), Ok((Some(true), Some(7), Some(0))));
+        assert_eq!(sample(r#","link":null,"rx_delta":null,"tx_delta":null"#), Ok((None, None, None)));
+        for facts in [r#","rx_delta":7,"tx_delta":0"#.to_string(), format!(r#",{link},"tx_delta":0"#), format!(r#",{link},"rx_delta":7"#)] {
+            assert_eq!(sample(&facts), Err(Unread::Malformed), "{facts}");
+        }
+    }
 }

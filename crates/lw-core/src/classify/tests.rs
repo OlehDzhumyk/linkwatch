@@ -3,6 +3,7 @@ use crate::model::{LinkState, MultiResult, Verdict};
 use std::net::Ipv4Addr;
 
 mod proptests;
+mod unread_link;
 
 fn cfg() -> Cfg {
     Cfg { debounce_ticks: 3, window_ticks: 10, ..Cfg::default() }
@@ -23,19 +24,23 @@ fn link_ok() -> LinkState {
         tx_bytes: 0,
     }
 }
+/// The link of a sample that has one.
+fn link_of(s: &mut Sample) -> &mut LinkState {
+    s.link.as_mut().expect("a read link")
+}
 fn sample(gw: bool, isp: bool, net: u8) -> Sample {
     Sample {
         v6: Default::default(),
         iface: "wlo1".into(),
         role: IfaceRole::Wifi,
-        link: link_ok(),
+        link: Some(link_ok()),
         gw: Some(if gw { ProbeResult::ok(3.0) } else { ProbeResult::fail("timeout") }),
         isp: Some(if isp { ProbeResult::ok(10.0) } else { ProbeResult::fail("timeout") }),
         net: MultiResult { ok: net, of: 3, rtt_ms: if net > 0 { Some(15.0) } else { None }, host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state: PathState::Unknown,
         speedtest_active: false,
         scan_active: false,
@@ -75,10 +80,10 @@ fn instant_states() {
     // Router ignores ICMP but internet works: not an outage.
     assert_eq!(instant_state(&sample(false, true, 2), true, None, true), PathState::Ok);
     let mut s = sample(true, true, 3);
-    s.link.carrier = false;
+    link_of(&mut s).carrier = false;
     assert_eq!(instant_state(&s, true, None, true), PathState::LinkDown);
     let mut s = sample(true, true, 3);
-    s.link.ipv4 = None;
+    link_of(&mut s).ipv4 = None;
     assert_eq!(instant_state(&s, true, None, true), PathState::NoIp);
     assert_eq!(instant_state(&sample(true, true, 3), true, Some(&ProbeResult::fail("timeout")), true), PathState::DnsDown);
 }
@@ -526,7 +531,7 @@ fn a_cable_that_just_lost_link_keeps_one_wifi_path_from_naming_a_layer() {
     for (state, alone) in
         [(PathState::WanDown, Verdict::InternetProblem), (PathState::IspDown, Verdict::LineProblem), (PathState::DnsDown, Verdict::Dns)]
     {
-        let wifi = VerdictPath { role: IfaceRole::Wifi, state, gateway: full };
+        let wifi = VerdictPath { role: IfaceRole::Wifi, state, gateway: full, blind: false };
         assert_eq!(verdict_of(&[wifi, cable], true), Verdict::SinglePath, "{state:?}");
         assert_eq!(verdict_of(&[wifi], true), alone, "{state:?}");
     }

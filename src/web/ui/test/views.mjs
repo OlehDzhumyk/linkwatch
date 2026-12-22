@@ -19,6 +19,7 @@ import { checkReportCoverage } from "./report_coverage.mjs";
 import { runScenarioF } from "./scenarios_f.mjs";
 import { checkEventKinds } from "./event_kinds.mjs";
 import { checkGuestRows } from "./guest_rows.mjs"; // task 0491
+import { checkUnreadLink } from "./unread_link.mjs"; // task 0628
 import { checkSpectrumLabels } from "./spectrum.mjs";
 import { checkWifiLink } from "./wifi_link.mjs"; // task 0557
 import { checkEvidenceLoad } from "./evidence_load.mjs";
@@ -382,22 +383,25 @@ function checkStaleOpenRun(ui, fail) {
   ui.live.updateStaleState();
 }
 
-/** Task 0390: the hero of a session that measured almost nothing shows its own title with the
- * warn tone and the sentence with the limit filled in, never a healthy one or a raw `{pct}`. */
+/** Tasks 0390 and 0628: the hero of a session that measured nothing or almost nothing shows its own
+ * title with the warn tone and the sentence with the limit filled in, never a healthy one or a raw
+ * `{pct}`. */
 function checkLittleMeasured(ui, fail) {
   const { dom, state } = ui;
-  state.status = liveStatus({ verdict: "unknown" });
-  state.liveReport = emptyReport({ verdict: "unknown", verdict_code: "little_measured", verdict_args: { pct: "5" } });
-  state.lastUpdateMs = Date.now();
-  ui.live.updateStaleState();
-  ui.now.renderHero();
-  const title = dom.byId("hero-title").textContent;
-  const want = ui.i18n.t("headline.little_measured");
-  if (title !== want || title === "headline.little_measured") fail(`little measured: the hero title is "${title}"`);
-  if (!/\bwarn\b/.test(dom.byId("hero").className)) fail(`little measured: the hero tone is "${dom.byId("hero").className}"`);
-  const sentence = dom.byId("verdict-explain").textContent;
-  if (sentence !== ui.i18n.t("vc.little_measured", { pct: "5" }) || !sentence.includes("5%")) {
-    fail(`little measured: the hero sentence is "${sentence}"`);
+  for (const [code, args] of [["little_measured", { pct: "5" }], ["little_read", { pct: "5" }], ["nothing_read", {}]]) {
+    state.status = liveStatus({ verdict: "unknown" });
+    state.liveReport = emptyReport({ verdict: "unknown", verdict_code: code, verdict_args: args });
+    state.lastUpdateMs = Date.now();
+    ui.live.updateStaleState();
+    ui.now.renderHero();
+    const title = dom.byId("hero-title").textContent;
+    const want = ui.i18n.t(`headline.${code}`);
+    if (title !== want || title === `headline.${code}`) fail(`${code}: the hero title is "${title}"`);
+    if (!/\bwarn\b/.test(dom.byId("hero").className)) fail(`${code}: the hero tone is "${dom.byId("hero").className}"`);
+    const sentence = dom.byId("verdict-explain").textContent;
+    if (sentence !== ui.i18n.t(`vc.${code}`, args) || (args.pct && !sentence.includes("5%"))) {
+      fail(`${code}: the hero sentence is "${sentence}"`);
+    }
   }
 }
 
@@ -561,6 +565,7 @@ export async function runViewTests(root, fail) {
   await runScenarioF(ui, liveStatus, emptyReport, fail);
   await checkEventKinds(ui, fail);
   await checkGuestRows(ui, fail);
+  await checkUnreadLink(ui, liveStatus, emptyReport, fail);
   await checkSpectrumLabels(ui, fail); // task 0486 r3
   await checkWifiLink(ui, fail);
   await checkEvidenceLoad(ui, fail);

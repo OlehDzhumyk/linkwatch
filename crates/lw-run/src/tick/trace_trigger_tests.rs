@@ -30,7 +30,7 @@ fn link(gw: [u8; 4]) -> LinkState {
 }
 
 fn path(iface: &str, inst: PathState, gw_ok: bool) -> PathFacts {
-    PathFacts::new(iface, inst, gw_ok, &link([192, 168, 0, 1]))
+    PathFacts::new(iface, inst, gw_ok, Some(&link([192, 168, 0, 1])))
 }
 
 fn traces(reqs: &[TraceRequest]) -> Vec<(String, TraceTrigger)> {
@@ -161,7 +161,7 @@ fn pmtu_after_deep_start_and_after_a_link_change() {
     let mut tr = TraceTriggers::default();
     let mut pmtu = Vec::new();
     let mut step = |tr: &mut TraceTriggers, deep: bool, s: i64, gw: [u8; 4]| {
-        let f = PathFacts::new("eth0", PathState::Ok, true, &link(gw));
+        let f = PathFacts::new("eth0", PathState::Ok, true, Some(&link(gw)));
         for r in tr.step_at(deep, &[f], t(s), m(s)) {
             if let TraceJob::Pmtu(p) = r.job {
                 pmtu.push((s, p));
@@ -185,23 +185,28 @@ fn pmtu_after_deep_start_and_after_a_link_change() {
     assert_eq!(pmtu, vec![(60, PmtuTrigger::DeepStart), (360, PmtuTrigger::LinkChange), (660, PmtuTrigger::DeepStart)]);
 }
 
-/// A link change while the link is down asks no PMTU probe; the change to up does.
+/// Spec §4.1: what the link of the ticks 400 to 499 asks. Down: no probe then, one when it is up
+/// again. Unread (task 0628): not a link change, on both sides.
 #[test]
-fn no_pmtu_while_the_link_is_down() {
-    let mut tr = TraceTriggers::default();
-    let mut down = link([192, 168, 0, 1]);
-    down.carrier = false;
-    let mut kinds = Vec::new();
-    for s in 0..1000 {
-        let l = if (400..500).contains(&s) { down.clone() } else { link([192, 168, 0, 1]) };
-        let state = if (400..500).contains(&s) { PathState::LinkDown } else { PathState::Ok };
-        for r in tr.step_at(true, &[PathFacts::new("eth0", state, false, &l)], t(s), m(s)) {
-            if let TraceJob::Pmtu(p) = r.job {
-                kinds.push((s, p));
+fn only_a_read_link_change_asks_a_pmtu_probe() {
+    let up = link([192, 168, 0, 1]);
+    let down = LinkState { carrier: false, ..up.clone() };
+    let deep_start = (60, PmtuTrigger::DeepStart);
+    for (middle, state, want) in
+        [(Some(down), PathState::LinkDown, vec![deep_start, (500, PmtuTrigger::LinkChange)]), (None, PathState::Unknown, vec![deep_start])]
+    {
+        let mut tr = TraceTriggers::default();
+        let mut kinds = Vec::new();
+        for s in 0..1000 {
+            let (l, st) = if (400..500).contains(&s) { (middle.as_ref(), state) } else { (Some(&up), PathState::Ok) };
+            for r in tr.step_at(true, &[PathFacts::new("eth0", st, false, l)], t(s), m(s)) {
+                if let TraceJob::Pmtu(p) = r.job {
+                    kinds.push((s, p));
+                }
             }
         }
+        assert_eq!(kinds, want, "{state:?}");
     }
-    assert_eq!(kinds, vec![(60, PmtuTrigger::DeepStart), (500, PmtuTrigger::LinkChange)]);
 }
 
 /// Review 0226 f8 (spec §7 "clock step"): the wall clock steps back 1 h between two outages; the

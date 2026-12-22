@@ -251,10 +251,11 @@ impl RadioAcc {
     }
 }
 
-/// The times of the stalls on an idle local link: the delay came from the air or from beyond it.
+/// The times of the stalls on an idle local link: the delay came from the air or from beyond it. Bytes
+/// that were not read (`None`) do not show an idle link, so such a stall does not count.
 fn idle_stalls(stall: &StallAcc, tick_s: f64) -> impl Iterator<Item = DateTime<Utc>> + '_ {
     let idle = move |bytes: u64| bytes as f64 / tick_floor(tick_s) < OWN_LOAD_BPS;
-    stall.stall_events.iter().filter(move |(_, bytes)| idle(*bytes)).map(|(t, _)| *t)
+    stall.stall_events.iter().filter(move |(_, bytes)| bytes.is_some_and(idle)).map(|(t, _)| *t)
 }
 
 /// Stalls on an idle local link beside a reading at the fixed limit [`STALL_BUSY_PCT`]. The stalls of

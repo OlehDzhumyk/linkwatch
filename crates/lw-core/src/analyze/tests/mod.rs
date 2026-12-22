@@ -14,14 +14,14 @@ pub(super) fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) 
         v6: Default::default(),
         iface: iface.into(),
         role,
-        link: LinkState::default(),
+        link: Some(LinkState::default()),
         gw: Some(if is_bad(state) { ProbeResult::fail("timeout") } else { ProbeResult::ok(gw_rtt) }),
         isp: None,
         net: MultiResult { ok: if is_bad(state) { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state,
         speedtest_active: false,
         overrun: false,
@@ -294,3 +294,4 @@ mod open_outage;
 mod speed_tests;
 mod time_zone;
 mod trust_masking_episodes;
+mod unread_link;

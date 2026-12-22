@@ -85,6 +85,7 @@ fn iface_report(name: &str, a: &mut IfAcc, eps: &[&Episode], share: &ObserverSha
         role: a.link.role,
         ticks: eff_ticks,
         no_link_ticks: a.link.no_link_ticks,
+        no_result_ticks: a.link.no_result_ticks,
         had_link: a.link.had_link,
         power_save_read: p.power_save_read.contains(name),
         gateway: a.link.gateway,

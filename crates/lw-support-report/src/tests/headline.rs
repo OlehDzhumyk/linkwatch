@@ -70,6 +70,22 @@ fn a_session_that_measured_almost_nothing_gets_the_web_headline_in_the_pack() {
     assert_eq!(uk.verdict_headline, "Майже нічого не виміряно: шляхи мали з'єднання й адресу менш ніж 5% часу цього сеансу.");
 }
 
+/// Task 0628: a path whose state nobody could read. The pack says so, in both languages.
+#[test]
+fn a_session_that_nobody_could_read_gets_the_web_headline_in_the_pack() {
+    let rows = [
+        (0, "nothing_read", "Жодного шляху не виміряно: не вдалося прочитати стан одного чи кількох шляхів."),
+        (60, "little_read", "Майже нічого не виміряно: менш ніж 5% часу цього сеансу. Не вдалося прочитати стан одного чи кількох шляхів."),
+    ];
+    for (ticks, code, text) in rows {
+        let wifi = IfaceReport { iface: "wlo1".into(), role: Some(IfaceRole::Wifi), ticks, no_result_ticks: 71_940, ..Default::default() };
+        let sv = mk_session("b1", "kitchen", None, 20.0, vec![wifi], vec![]);
+        let (web, en) = pack_and_web(std::slice::from_ref(&sv), SupportLang::En);
+        assert_eq!((web.code, &en.verdict_headline), (code, &web.text));
+        assert_eq!(pack_and_web(&[sv], SupportLang::Uk).1.verdict_headline, text);
+    }
+}
+
 /// A pack for the given sessions, and the web headline of the first one.
 fn pack_and_web(sessions: &[SessionResult], lang: SupportLang) -> (crate::verdict::Headline, SupportPack) {
     let web = crate::verdict::headline(&sessions[0].report, None);

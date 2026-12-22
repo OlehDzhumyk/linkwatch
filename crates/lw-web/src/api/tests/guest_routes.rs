@@ -218,7 +218,7 @@ fn link() -> LinkState {
 
 fn sample(bad: bool) -> Sample {
     let mut s = crate::demo::sample(WLX, IfaceRole::Wifi);
-    s.link = link();
+    s.link = Some(link());
     s.dns = Some(ProbeResult::ok(5.0).from_server(TARGET.parse().unwrap()));
     if bad {
         (s.state, s.gw, s.net) =

@@ -204,3 +204,20 @@ async fn the_check_names_what_the_system_does_not_say() {
         }
     }
 }
+
+/// Task 0628: an unread link is not "not present". A reply from the internet says that the path is
+/// live; without one nothing says it. Neither case says that the interface is missing.
+#[tokio::test]
+async fn an_unread_link_is_not_a_missing_interface() {
+    let h = host("unread-link", &["wlan9"]);
+    let target = *h.0.targets.internet.first().expect("the default config has a target");
+    let net = || FakeNet::default().unread_link("wlan9");
+    let rows = [("the internet answers", net().answers("wlan9", target), false), ("nothing answers", net(), true)];
+    for (case, net, dead) in rows {
+        let items = paths(net, &h).await;
+        let line = items.iter().find(|i| i.name.contains("wlan9")).expect(case);
+        assert_eq!((line.level, line.code), (Level::Warn, ""), "{case}: {line:?}");
+        assert!(line.detail.contains("cannot be read"), "{case}: {line:?}");
+        assert_eq!(items.iter().any(|i| i.code == "no_live_path"), dead, "{case}");
+    }
+}

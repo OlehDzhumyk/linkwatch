@@ -28,7 +28,11 @@ impl TickFacts {
         s.speedtest_active = self.speedtest_iface.as_deref() == Some(s.iface.as_str());
         let heard = self.scans.of(&s.iface);
         let ours = self.scanning.contains(&s.iface) || heard.flatten() == Some(false);
-        let linked = s.link.present && s.link.up && s.link.carrier;
+        let linked = match &s.link {
+            Some(l) => l.present && l.up && l.carrier,
+            // Nobody read the link: only an answer from the internet says that the path had it.
+            None => classify::carrier_of(s) == Some(true),
+        };
         s.scan_active = ours || (linked && heard.flatten() == Some(true));
         s.scan_external = heard.map(|scan| scan == Some(true));
         s.overrun = self.overrun;
@@ -109,17 +113,22 @@ impl Paths {
 /// path: the tick loop and the test harnesses (`stall_tests`, `stall_oracle`, `summary`,
 /// `speedtest_tests`, `verdict_input_tests`, `local_error_tests`) call it.
 pub(crate) struct PathSet {
-    /// Per interface: the path classifier (it keeps the DNS memory and the scan tail of the path)
-    /// and the debounced state over the ticks on time (task 0371). Made once, so a tick allocates
-    /// no key for them.
-    paths: HashMap<String, (PathClassifier, OnTimePath)>,
-    /// Interfaces that had carrier at least once in this run. A path that never had link
-    /// (unused Ethernet port) takes no part in the verdict.
-    had_link: HashMap<String, chrono::DateTime<chrono::Utc>>,
+    /// Per interface: what the ticks before left ([`Path`]). Made once, so a tick allocates no key.
+    paths: HashMap<String, Path>,
     /// The paths of the last tick that take part in the verdict, kept so a tick allocates no list.
     tick: TickPaths,
     /// The hold of mid-run `Unknown` ticks of each new path (`classify::Debounce`, task 0503).
     unknown_hold: u32,
+}
+
+/// What the set keeps of one path between ticks.
+struct Path {
+    /// It keeps the DNS memory and the scan tail of the path too.
+    classifier: PathClassifier,
+    /// The debounced state over the ticks on time (task 0371).
+    on_time: OnTimePath,
+    /// A path that never had link in this run (unused Ethernet port) takes no part in the verdict.
+    member: classify::VerdictMember,
 }
 
 /// What one sample of a path gave ([`PathSet::feed`]).
@@ -162,7 +171,7 @@ impl PathSet {
         now: chrono::DateTime<chrono::Utc>,
         unknown_hold: u32,
     ) -> Self {
-        let mut set = Self { paths: HashMap::new(), had_link: HashMap::new(), tick: TickPaths::default(), unknown_hold };
+        let mut set = Self { paths: HashMap::new(), tick: TickPaths::default(), unknown_hold };
         for n in ifaces {
             set.add(cfg, n, now);
         }
@@ -174,8 +183,9 @@ impl PathSet {
         if self.paths.contains_key(iface) {
             return false;
         }
-        let c = PathClassifier::new(cfg.clone(), now).with_unknown_hold(self.unknown_hold);
-        self.paths.insert(iface.to_string(), (c, OnTimePath::new(cfg.debounce_ticks, self.unknown_hold)));
+        let classifier = PathClassifier::new(cfg.clone(), now).with_unknown_hold(self.unknown_hold);
+        let on_time = OnTimePath::new(cfg.debounce_ticks, self.unknown_hold);
+        self.paths.insert(iface.to_string(), Path { classifier, on_time, member: Default::default() });
         true
     }
 
@@ -185,15 +195,15 @@ impl PathSet {
     }
 
     /// One sample of a path in this tick: classifies it, writes the instant state into `s`, feeds
-    /// the on-time state and, if the path takes part in the verdict ([`note_link`]), adds it to
+    /// the on-time state and, if the path takes part in the verdict ([`classify::VerdictMember`]), adds it to
     /// the tick. `None`: `s.iface` is no path of the run.
     pub(crate) fn feed(&mut self, hop: &mut IspHop, s: &mut Sample, host_late: bool, at: chrono::DateTime<chrono::Utc>) -> Option<Fed> {
-        let (c, on_time) = self.paths.get_mut(&s.iface)?;
+        let Path { classifier: c, on_time, member } = self.paths.get_mut(&s.iface)?;
         let (inst, transition) = classify_sample(c, hop, s, at);
         on_time.feed(inst, c.own_activity(), host_late);
         s.state = inst;
-        if note_link(&mut self.had_link, &s.iface, s.role, s.link.carrier, at) {
-            self.tick.take_part(c, on_time, s.role, inst);
+        if member.note(s.role, classify::carrier_of(s), at) {
+            self.tick.take_part(c, on_time, s, inst);
         }
         Some(Fed {
             inst,
@@ -211,11 +221,11 @@ impl PathSet {
 
     /// The classifier of the path `iface`; `None`: no path of the run.
     pub(crate) fn classifier(&self, iface: &str) -> Option<&PathClassifier> {
-        self.paths.get(iface).map(|(c, _)| c)
+        self.paths.get(iface).map(|p| &p.classifier)
     }
 }
 
-/// The paths of one tick that take part in the verdict (`note_link`). Only [`PathSet`] fills it.
+/// The paths of one tick that take part in the verdict (`classify::VerdictMember`). Only [`PathSet`] fills it.
 #[derive(Default)]
 pub(crate) struct TickPaths {
     /// The debounced states and the evidence of each episode.
@@ -233,12 +243,14 @@ impl TickPaths {
     }
 
     /// Adds a path: its debounced state and the evidence of its episode, its on-time state, and
-    /// its instant state for the class of the tick (task 0343).
-    fn take_part(&mut self, c: &PathClassifier, on_time: &OnTimePath, role: IfaceRole, inst: PathState) {
-        let gateway = c.gateway_evidence();
-        self.states.push(classify::VerdictPath { role, state: c.state(), gateway });
-        self.on_time.push(classify::VerdictPath { role, state: on_time.state(), gateway });
-        self.class.add(role, inst, c.own_activity());
+    /// its instant state for the class of the tick (task 0343). The debounced states can come from the
+    /// ticks before, so the path also says if this tick was blind.
+    fn take_part(&mut self, c: &PathClassifier, on_time: &OnTimePath, s: &Sample, inst: PathState) {
+        let (gateway, blind) = (c.gateway_evidence(), classify::is_blind(s));
+        let path = |state| classify::VerdictPath { role: s.role, state, gateway, blind };
+        self.states.push(path(c.state()));
+        self.on_time.push(path(on_time.state()));
+        self.class.add(s.role, inst, c.own_activity());
     }
 
     #[cfg(test)]

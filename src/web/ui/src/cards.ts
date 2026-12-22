@@ -195,6 +195,7 @@ function wifiDetails(dl: HTMLDListElement, w: NonNullable<IfaceStatus["wifi"]>):
 function pathDetails(name: string, i: IfaceStatus, last: Partial<Sample>): HTMLElement {
   const moreDl = el("dl", { class: "kv" });
   const net = last.net;
+  // No row for a link that nobody read: "none" would say that the path has no address.
   if (last.link) kv(moreDl, t("now.address"), linkAddress(last.link));
   if (last.isp) kv(moreDl, t("now.isp_hop"), last.isp.ok ? ms(last.isp.rtt_ms) : (last.isp.err || t("now.no_reply")));
   if (last.dns?.ok) kv(moreDl, "DNS", ms(last.dns.rtt_ms));

@@ -37,10 +37,10 @@ fn fake(name: &str) -> Option<Fake> {
 }
 
 /// The link state that the loop sees: a faked path is up, with its gateway in a /24 subnet.
-pub(super) fn link_of(name: &str, real: LinkState) -> LinkState {
+pub(super) fn link_of(name: &str, real: Option<LinkState>) -> Option<LinkState> {
     let Some(f) = fake(name) else { return real };
     let [a, b, c, _] = f.gw.octets();
-    LinkState {
+    Some(LinkState {
         present: true,
         up: true,
         carrier: true,
@@ -48,7 +48,7 @@ pub(super) fn link_of(name: &str, real: LinkState) -> LinkState {
         prefix_len: Some(24),
         gateway: Some(f.gw),
         ..LinkState::default()
-    }
+    })
 }
 
 /// The gateway read that the loop sees: a faked path has its MAC in the ARP table.

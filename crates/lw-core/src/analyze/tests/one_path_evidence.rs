@@ -36,14 +36,14 @@ fn sample(t: Tick) -> Sample {
         v6: Default::default(),
         iface: "wlo1".into(),
         role: IfaceRole::Wifi,
-        link,
+        link: Some(link),
         gw: Some(probe(t.gw, 4.0)),
         isp: Some(probe(t.isp, 9.0)),
         net: MultiResult { ok: if t.net { 3 } else { 0 }, of: 3, rtt_ms: t.net.then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state: PathState::Unknown,
         speedtest_active: false,
         overrun: false,
@@ -121,12 +121,14 @@ fn run_full(secs: i64, setup: Setup, own: impl Fn(i64) -> Own, tick: impl Fn(i64
         let t = tick(i);
         let mut s = sample(t.unwrap_or(Tick { gw: false, isp: false, net: false }));
         if t.is_none() {
-            (s.link, s.gw, s.isp) = (LinkState { carrier: false, ipv4: None, gateway: None, ..s.link }, None, None);
+            let link = s.link.take().expect("a read link");
+            s.link = Some(LinkState { carrier: false, ipv4: None, gateway: None, ..link });
+            (s.gw, s.isp) = (None, None);
         }
         (s.t, s.role, s.speedtest_active, s.scan_active, s.overrun) = (Some(at), setup.role, own(i).speedtest, own(i).scan, own(i).late);
         hop_seen |= s.isp.as_ref().is_some_and(|p| p.ok);
         s.state = c.feed(&s, hop_seen, at).0;
-        let v = verdict_of(&[VerdictPath { role: setup.role, state: c.state(), gateway: c.gateway_evidence() }], hop_seen);
+        let v = verdict_of(&[VerdictPath { role: setup.role, state: c.state(), gateway: c.gateway_evidence(), blind: false }], hop_seen);
         if is_bad(s.state) {
             (live, gateway) = (v, c.gateway_evidence());
         }
@@ -493,7 +495,7 @@ fn a_clock_step_back_finds_no_old_evidence_live() {
         s.t = Some(at);
         c.feed(&s, true, at);
     }
-    let v = verdict_of(&[VerdictPath { role: IfaceRole::Wifi, state: c.state(), gateway: c.gateway_evidence() }], true);
+    let v = verdict_of(&[VerdictPath { role: IfaceRole::Wifi, state: c.state(), gateway: c.gateway_evidence(), blind: false }], true);
     assert_eq!(v, Verdict::SinglePath);
 }
 

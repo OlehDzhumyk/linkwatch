@@ -104,8 +104,9 @@ async fn a_guest_gets_no_ipv6_address_of_the_host() {
     let dir = tempfile::tempdir().unwrap();
     past_session(dir.path());
     let mut s = crate::demo::sample("wlo1", IfaceRole::Wifi);
-    s.link.v6 = Link6 { ipv6: Some(V6.parse().unwrap()), ipv6_dad_failed: false, gateway6: Some(GW6.parse().unwrap()) };
-    let change = EventKind::LinkChange { iface: "wlo1".into(), from: LinkState::default(), to: s.link.clone() };
+    s.link.as_mut().expect("a read link").v6 =
+        Link6 { ipv6: Some(V6.parse().unwrap()), ipv6_dad_failed: false, gateway6: Some(GW6.parse().unwrap()) };
+    let change = EventKind::LinkChange { iface: "wlo1".into(), from: LinkState::default(), to: s.link.clone().expect("a read link") };
     let env = Envelope { v: 1, run: "r".into(), seq: 3, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(change) };
     let live = Live::new();
     live.update(|st| {
@@ -365,7 +366,7 @@ async fn a_guest_gets_no_gateway_from_the_router_audit() {
     use crate::model::IfaceRole;
     let (_d, addr, live, gc) = home_server().await;
     let mut s = crate::demo::sample("wlo1", IfaceRole::Wifi);
-    s.link.gateway = Some(GW.parse().unwrap());
+    s.link.as_mut().expect("a read link").gateway = Some(GW.parse().unwrap());
     live.update(|st| {
         st.ifaces.insert("wlo1".into(), crate::live::IfaceLive { last: Some(s.clone()), ..Default::default() });
         let net = crate::model::NetworkFingerprint { gateway_mac: Some(GW_MAC.into()), ..Default::default() };

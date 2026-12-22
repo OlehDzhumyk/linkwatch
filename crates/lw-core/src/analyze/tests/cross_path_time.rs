@@ -23,20 +23,20 @@ fn link_ok() -> LinkState {
 
 /// One tick of `iface`: the gateway answers; the internet does not during the outage; the ISP
 /// hop fails during the outage and answers after it.
-fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
+pub(super) fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     let s = Sample {
         v6: Default::default(),
         iface: iface.into(),
         role,
-        link: link_ok(),
+        link: Some(link_ok()),
         gw: Some(probe(true)),
         isp: Some(probe(!outage)),
         net: MultiResult { ok: if outage { 0 } else { 3 }, of: 3, rtt_ms: (!outage).then_some(15.0), host_ms: None },
         tcp: None,
         dns: None,
-        rx_delta: 0,
-        tx_delta: 0,
+        rx_delta: Some(0),
+        tx_delta: Some(0),
         state: if outage { PathState::WanDown } else { PathState::Ok },
         speedtest_active: false,
         overrun: false,
@@ -306,7 +306,8 @@ fn a_long_unplug_across_a_restart_is_a_witness_only_in_its_own_run_and_window() 
 /// No link and no address in a tick of `e`.
 fn unplugged(e: &mut Envelope) {
     if let Record::Sample(s) = &mut e.rec {
-        (s.link.carrier, s.link.ipv4, s.link.gateway) = (false, None, None);
+        let link = s.link.as_mut().expect("a read link");
+        (link.carrier, link.ipv4, link.gateway) = (false, None, None);
         (s.gw, s.isp, s.net, s.state) = (None, None, MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None }, PathState::LinkDown);
     }
 }

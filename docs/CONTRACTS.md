@@ -45,6 +45,10 @@ is never counted as a kept line.
   files return it as `newer_lines`, also for the days that the line limit leaves out. A line
   whose `v` is above the reader's version is newer, also when its other fields do not parse. A version step keeps the fields of
   `meta.json`, so an older reader still lists the session.
+- `null` in `link`, `rx_delta` or `tx_delta` of a sample is "nobody read it": not "no link", not 0 bytes
+  (task 0628, `docs/design/platform-signals.md` 5). Linux always writes the object and the numbers. The
+  keys stay required: a line without one is malformed. A reader before task 0628 cannot parse a
+  `null`, so only a line with `v` 2 may have one. No version writes it yet.
 - Golden fixtures pin it: `testdata/golden/` sessions load with their `expect.json` (C3, task 0308).
   `frozen-v0.13.0` was written by the v0.13.0 writer, and `upgrade-v0.13.0` holds one run of
   v0.13.0 and one run of a later writer in one session. Their lines are frozen: never write them

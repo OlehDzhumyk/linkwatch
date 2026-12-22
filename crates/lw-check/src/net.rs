@@ -35,7 +35,8 @@ pub(crate) fn ifaces(cfg: &Config) -> Option<Candidates> {
     lw_run::find_ifaces(cfg)
 }
 
-pub(crate) fn link(iface: &str) -> LinkState {
+/// The link of `iface`. None: it was not read, which is not "not present".
+pub(crate) fn link(iface: &str) -> Option<LinkState> {
     #[cfg(test)]
     if let Some(net) = faked() {
         return net.link(iface);

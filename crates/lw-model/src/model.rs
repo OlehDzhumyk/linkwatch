@@ -150,7 +150,11 @@ pub enum Verdict {
 pub struct Sample {
     pub iface: String,
     pub role: IfaceRole,
-    pub link: LinkState,
+    /// `None` (`null` in the line): nobody read the link in this tick. That is not "no link": what
+    /// it means is the rule of each reader. A line without the key is no sample (`required`).
+    #[serde(deserialize_with = "required")]
+    #[cfg_attr(feature = "ts", ts(optional = false))]
+    pub link: Option<LinkState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gw: Option<probe::ProbeResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -173,9 +177,13 @@ pub struct Sample {
     /// is for comparison. None: a session before it (an unclassed query counts, as before).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dns_used: Option<bool>,
-    /// Bytes since previous sample (passive load indicator).
-    pub rx_delta: u64,
-    pub tx_delta: u64,
+    /// Bytes since previous sample (passive load indicator). `None` (`null`): not read, never 0.
+    #[serde(deserialize_with = "required")]
+    #[cfg_attr(feature = "ts", ts(optional = false))]
+    pub rx_delta: Option<u64>,
+    #[serde(deserialize_with = "required")]
+    #[cfg_attr(feature = "ts", ts(optional = false))]
+    pub tx_delta: Option<u64>,
     pub state: PathState,
     /// A speed test loaded this interface during this tick (task 0354). Sessions recorded
     /// before task 0354 set it on every interface while a test ran on any of them.
@@ -206,6 +214,12 @@ pub struct Sample {
     /// The IPv6 results of this tick (ADR 0012, task 0462); flattened, collect only.
     #[serde(flatten)]
     pub v6: Sample6,
+}
+
+/// Reads a value or `null` from a key that must be there: without this, serde reads a missing key of
+/// an `Option` as `None`, and a damaged line would load as "not read".
+fn required<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    Option::deserialize(d)
 }
 
 fn is_false(b: &bool) -> bool {

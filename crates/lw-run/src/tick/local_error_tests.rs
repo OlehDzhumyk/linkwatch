@@ -85,7 +85,7 @@ fn linked_sample() -> Sample {
     let ip = |n| Some(Ipv4Addr::new(192, 0, 2, n));
     let link =
         LinkState { present: true, up: true, carrier: true, ipv4: ip(5), prefix_len: Some(24), gateway: ip(1), ..LinkState::default() };
-    Sample { link, ..empty_sample() }
+    Sample { link: Some(link), ..empty_sample() }
 }
 
 /// The instant state of `s` after one healthy tick: the gateway and the ISP hop answered in the
@@ -173,7 +173,7 @@ fn an_all_local_sample_keeps_its_other_fields() {
     use R::P;
     let mut s = linked_sample();
     s.freq_mhz = Some(5180);
-    (s.rx_delta, s.tx_delta, s.pkt_delta) = (1500, 700, Some(12));
+    (s.rx_delta, s.tx_delta, s.pkt_delta) = (Some(1500), Some(700), Some(12));
     s.v6.net6 = Some(MultiResult { ok: 2, of: 2, rtt_ms: Some(9.0), host_ms: None });
     s.v6.state6 = Some(PathState::Ok);
     let a = Answers { gw: Some(res(P)), isp: Some(res(P)), net: all(&[P, P, P]), tcp: Some(all(&[P])), dns: None };
