@@ -84,10 +84,11 @@ pub(super) fn own_activity<'a>(
 
 /// Counts the DNS query of the tick `s` for the server that it asked (task 0370). An answer always
 /// counts. A lost query counts only when the path reached the internet in the tick (a good state,
-/// or `dns_down`): below that, the loss says nothing about the server. It does not count either
-/// during our own load or on a late host (`discounted`), as in the classifier's DNS memory.
+/// or `dns_down`): below that, and in a blind tick (`is_blind`), the loss says nothing about the
+/// server. It does not count either during our own load or on a late host (`discounted`), as in the
+/// classifier's DNS memory.
 pub(super) fn record_dns(servers: &mut BTreeMap<Ipv4Addr, DnsServerCount>, s: &Sample, discounted: bool) {
-    let reached = !is_bad(s.state) || s.state == PathState::DnsDown;
+    let reached = (!is_bad(s.state) || s.state == PathState::DnsDown) && !is_blind(s);
     let Some(d) = s.dns.as_ref().filter(|d| d.ok || (reached && !discounted)) else { return };
     let Some(server) = d.server else { return };
     let count = servers.entry(server).or_default();
