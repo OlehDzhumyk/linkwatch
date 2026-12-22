@@ -18,7 +18,9 @@
 //! `not_seen` is about the source, not about its signals: the check is a `Peer.Ping`, and only an
 //! answer counts as seen. A bus policy can refuse the Ping and allow `Properties.Get`, as the one of
 //! NetworkManager does; so a refused Ping is `permission` only when a `Get` is refused too. A
-//! source with a `not_seen` mark is read like each other one.
+//! source with a `not_seen` mark is read like each other one. The `why` of a mark is the first reason
+//! of its streak: a refusal that comes later (linkwatch started before the program) gives no second
+//! mark. The log gives a refusal at any point of the streak, one time (task 0534).
 //!
 //! A device signal whose name lookup fails (timeout, `AccessDenied`) is lost: it is counted with
 //! the events over the rate bound, and each window and the stop request write that count as one
@@ -115,11 +117,25 @@ pub(super) async fn managers_loop(ctx: Ctx) -> anyhow::Result<()> {
 async fn run<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
     open: impl FnMut() -> Fut,
     ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
+    emit: impl FnMut(ManagerEvent),
+    stop: watch::Receiver<bool>,
+    retry: Duration,
+) {
+    run_with_log(open, ifaces, emit, Box::new(|line| info!("{line}")), stop, retry).await;
+}
+
+/// Where the lines about a refused source go: the log, or a list in a test.
+type Lines = Box<dyn FnMut(String) + Send>;
+
+async fn run_with_log<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
+    open: impl FnMut() -> Fut,
+    ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
     mut emit: impl FnMut(ManagerEvent),
+    log: Lines,
     mut stop: watch::Receiver<bool>,
     retry: Duration,
 ) {
-    let mut st = State::default();
+    let mut st = State::new(log);
     read_until_stop(open, ifaces, &mut emit, &mut stop, retry, &mut st).await;
     st.drain(&mut emit);
 }
@@ -157,10 +173,12 @@ async fn read_until_stop<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
 }
 
 /// What the reader keeps between signals and connections.
-#[derive(Default)]
 struct State {
     /// The sources that gave `not_seen` and were not read since.
     not_seen: HashSet<ManagerSource>,
+    /// The sources whose refusal is in the log and that were not read since.
+    refused: HashSet<ManagerSource>,
+    log: Lines,
     /// The last open failed (its `not_seen` lines were given).
     no_bus: bool,
     /// The answer of the source for each device path.
@@ -202,23 +220,28 @@ fn refused_text(source: ManagerSource) -> String {
         ManagerSource::Networkd => ("systemd-networkd", false),
         ManagerSource::Other => ("a network manager", false),
     };
-    let guide = if group { "; the choice and its risk: docs/INSTALL.md, \"The group netdev\"" } else { "" };
+    let guide = if group { "; the choice and its risk: the installation guide of linkwatch, part \"The group netdev\"" } else { "" };
     format!("{name} not read: the D-Bus policy of this system refuses the user of linkwatch. Its codes are unknown, not absent{guide}")
 }
 
 impl State {
-    /// One `not_seen` for each streak of `source`.
+    fn new(log: Lines) -> Self {
+        Self { not_seen: HashSet::new(), refused: HashSet::new(), log, no_bus: false, names: HashMap::new(), rate: HashMap::new() }
+    }
+
+    /// One `not_seen` for each streak of `source`, and one log line when the streak has a refusal.
     fn not_seen(&mut self, source: ManagerSource, why: ManagerNotSeen, emit: &mut impl FnMut(ManagerEvent)) {
+        if why == ManagerNotSeen::Permission && self.refused.insert(source) {
+            (self.log)(refused_text(source));
+        }
         if self.not_seen.insert(source) {
-            if why == ManagerNotSeen::Permission {
-                info!("{}", refused_text(source));
-            }
             emit(ManagerEvent::not_seen(source, why));
         }
     }
 
     fn seen(&mut self, source: ManagerSource) {
         self.not_seen.remove(&source);
+        self.refused.remove(&source);
     }
 
     /// Stores `ev` when its source is under the rate bound.
