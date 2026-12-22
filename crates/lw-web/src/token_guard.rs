@@ -13,6 +13,9 @@
 //! | an old cookie with the owner token, a wrong cookie | 429 | the same |
 //! | nothing | goes on | there is nothing to guess |
 //!
+//! The count is per request, so a request tests one owner token at most (`access::creds`; the form:
+//! `signin::submit`).
+//!
 //! So the right owner token as Bearer waits too. The commands on this computer do not need an
 //! exception: they connect from an address of 127.0.0.0/8 that they draw for each connection
 //! (`cli::web_approve::own_source`), and nobody sent wrong tokens from it.

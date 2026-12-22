@@ -28,7 +28,8 @@ const REFERRER_POLICY: &str = "same-origin";
 /// The app page CSP. The sign-in page sets its own (it must send a form); `secured` keeps it.
 const APP_CSP: &str = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-/// What a request carried for one way of giving the token.
+/// What a request carried for one way of giving the token. `Wrong`: also a value that nobody compared
+/// ([`creds`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Given {
     Absent,
@@ -37,10 +38,13 @@ pub(crate) enum Given {
 }
 
 impl Given {
-    /// `tok` None (locked): every given value is wrong.
-    fn of<'a>(mut values: impl Iterator<Item = &'a str>, tok: Option<&[u8]>) -> Self {
-        let right = |v: &str| tok.is_some_and(|t| eq_const(v.as_bytes(), t));
-        values.try_fold(Self::Absent, |_, v| if right(v) { Err(()) } else { Ok(Self::Wrong) }).unwrap_or(Self::Right)
+    /// `tok` None (locked, or the values are not to be compared): every given value is wrong.
+    fn of(values: &[&str], tok: Option<&[u8]>) -> Self {
+        match (values, tok) {
+            ([], _) => Self::Absent,
+            ([v], Some(t)) if eq_const(v.as_bytes(), t) => Self::Right,
+            _ => Self::Wrong,
+        }
     }
 }
 
@@ -131,26 +135,41 @@ fn token_cookies(headers: &HeaderMap) -> impl Iterator<Item = &str> {
         .filter_map(|(k, v)| (k == TOKEN_COOKIE).then_some(v))
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
-    headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).map(str::trim)
+/// The value of every `Authorization: Bearer` header of a request.
+fn bearers(headers: &HeaderMap) -> impl Iterator<Item = &str> {
+    headers.get_all(header::AUTHORIZATION).iter().filter_map(|v| v.to_str().ok()?.strip_prefix("Bearer ")).map(str::trim)
 }
 
 fn query_tokens(req: &Request) -> impl Iterator<Item = &str> {
     req.uri().query().unwrap_or("").split('&').filter_map(|kv| kv.split_once('=')).filter_map(|(k, v)| (k == "token").then_some(v))
 }
 
+/// The one place that compares a request with the owner token `tok` before a handler runs. The
+/// wrong-token limit counts requests, so a request tests one value at most (task 0568, review r1 S1):
+///
+/// 1. The value of `Authorization: Bearer` or `?token=`. With two or more of them, none is
+///    compared and each is wrong.
+/// 2. Without such a value, the only cookie, on a request where a cookie counts ([`cookie_counts`]).
+///    An old cookie beside `?token=` is not compared: the person opened a link with the token.
+///
+/// A key is no guess: every cookie is looked up as a key ([`key_of`]), so an old cookie beside a key
+/// does no harm. On `POST /signin` only the value of the form is compared (`signin::submit`).
 fn creds(req: &Request, tok: Option<&[u8]>) -> Creds {
-    let headers = req.headers();
+    let bearers: Vec<&str> = bearers(req.headers()).collect();
+    let queries: Vec<&str> = query_tokens(req).collect();
+    let cookies: Vec<&str> = token_cookies(req.headers()).collect();
+    let typed = bearers.len() + queries.len();
+    let one = tok.filter(|_| typed == 1 && !sign_in_form(req));
     Creds {
-        bearer: Given::of(bearer(headers).into_iter(), tok),
-        cookie: Given::of(token_cookies(headers), tok),
-        query: Given::of(query_tokens(req), tok),
+        bearer: Given::of(&bearers, one),
+        query: Given::of(&queries, one),
+        cookie: Given::of(&cookies, tok.filter(|_| typed == 0 && cookie_counts(req))),
     }
 }
 
 /// Every token value of a request, for the keyed hash of the wrong-token count (never kept).
 fn given_values(req: &Request) -> Vec<u8> {
-    let values = bearer(req.headers()).into_iter().chain(query_tokens(req)).chain(token_cookies(req.headers()));
+    let values = bearers(req.headers()).chain(query_tokens(req)).chain(token_cookies(req.headers()));
     values.flat_map(|v| v.bytes().chain([0])).collect()
 }
 
@@ -160,7 +179,8 @@ fn sign_in_form(req: &Request) -> bool {
     req.method() == Method::POST && req.uri().path() == "/signin"
 }
 
-/// A wrong cookie counts for the limit of should 1, except on a request whose answer is the same
+/// A cookie is compared with the owner token, and a wrong one counts for the limit of should 1. Not
+/// compared and not counted: a cookie on a request whose answer is the same
 /// for each role (task 0494, 0493 r2 f2 f3): a GET of a public path but `/pair`, and the form
 /// POST. A stale cookie goes with each load of the sign-in form and its style, and must never
 /// close that form. `/pair` shows the Allow page only to the owner, and a guest gets 403 on any
@@ -235,11 +255,13 @@ fn who(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>, at_host: bool
 /// A request that can change something and comes by a cookie needs the `Origin` of this host with its
 /// port (home-mode.md §3; the table in `caller`). Another port of this host name is the same site for
 /// a browser, so `SameSite` does not stop it. One check for every route; only Bearer may leave the
-/// header out, because no page can make a browser send it.
-fn origin_refused(req: &Request, caller: &Caller) -> Option<Response> {
+/// header out, because no page can make a browser send it. On `POST /signin` an old cookie is not
+/// compared ([`creds`]), so any cookie needs it there: the answer does not tell a right one.
+fn origin_refused(req: &Request, c: &Creds, caller: &Caller) -> Option<Response> {
     let read_only = matches!(*req.method(), Method::GET | Method::HEAD);
     let same = req.headers().contains_key(header::ORIGIN) && crate::api::same_origin(req.headers());
-    (caller.by_cookie() && !read_only && !same).then(|| {
+    let by_cookie = caller.by_cookie() || (sign_in_form(req) && c.only_cookies() && c.cookie != Given::Absent);
+    (by_cookie && !read_only && !same).then(|| {
         (StatusCode::FORBIDDEN, "cross-origin request refused: a request with a cookie needs the Origin of this host").into_response()
     })
 }
@@ -289,7 +311,7 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     {
         return secured(r, None);
     }
-    if let Some(r) = origin_refused(&req, &caller) {
+    if let Some(r) = origin_refused(&req, &c, &caller) {
         return secured(r, None);
     }
     req.extensions_mut().insert(caller.clone());

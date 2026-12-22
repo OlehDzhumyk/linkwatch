@@ -461,6 +461,10 @@ pub(crate) async fn submit(
     let problem = if tok.is_none() { Problem::BadFile } else { Problem::WrongToken };
     let pasted = pasted_token(&f.token);
     if let Some(tok) = tok.as_deref() {
+        // The guard looked before the body came: many open requests could each bring one more try.
+        if let Some(wait) = st.wrong_tokens.wait_at(peer.ip, st.wrong_tokens.now()) {
+            return crate::token_guard::too_many(wait);
+        }
         if eq_const(pasted.as_bytes(), tok.as_bytes()) {
             return keys::sign_in(&st, tok, &headers, (role, &caller), &next);
         }
