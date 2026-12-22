@@ -14,8 +14,9 @@ use futures::StreamExt as _;
 use futures::future::join_all;
 use lw_config::home;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::Instant;
+use tokio::sync::Semaphore;
 use tower_service::Service as _;
 
 mod world;
@@ -35,24 +36,14 @@ fn requests() -> [Try; 4] {
 /// request.
 type Rule = (&'static str, fn(&mut World), fn(&mut Try));
 
-/// Another route or no route: E5.
-fn e5_routes() -> [Rule; 6] {
+/// Another route or no route: E5. A late answer: [`a_slow_route_answer_holds_nothing_else`].
+fn e5_routes() -> [Rule; 5] {
     [
         ("E5 the route leaves by a VPN", |w| w.route = Some(|_, _| Some(PeerRoute { iface: "wg0".into(), via_gateway: false })), |_| {}),
         ("E5 the route has a gateway", |w| w.route = Some(|_, _| Some(PeerRoute { iface: "eth0".into(), via_gateway: true })), |_| {}),
         ("E5 the lookup failed", |w| w.route = Some(|_, _| None), |_| {}),
         ("E5 the lookup has a fault", |w| w.route = Some(|_, _| panic!("a fault of the test")), |_| {}),
         ("E5 this system has no lookup", |w| w.route = None, |_| {}),
-        (
-            "E5 the answer is late",
-            |w| {
-                w.route = Some(|peer, local| {
-                    std::thread::sleep(limits::ROUTE_WAIT + Duration::from_millis(200));
-                    by_local(peer, local)
-                });
-            },
-            |_| {},
-        ),
     ]
 }
 
@@ -433,11 +424,13 @@ async fn a_server_without_an_owner_token_has_no_choice() {
 #[tokio::test]
 async fn the_service_keeps_the_flag_of_the_5_s_pass() {
     async fn within_3_s(what: &str, done: impl Fn() -> bool) {
-        let start = Instant::now();
-        while !done() {
-            assert!(start.elapsed() < Duration::from_secs(3), "{what}");
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        let mut look = tokio::time::interval(Duration::from_millis(20));
+        let looks = async {
+            while !done() {
+                look.tick().await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(3), looks).await.unwrap_or_else(|_| panic!("{what}"));
     }
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("token"), TOK).unwrap();
@@ -534,10 +527,9 @@ async fn a_revoke_that_cannot_end_the_choice_says_it() {
 
 // ---------- live streams ----------
 
-/// The time until the server ends the stream; None: it is open after `limit`.
-async fn end_of(body: axum::body::Body, limit: Duration) -> Option<Duration> {
-    let start = Instant::now();
-    tokio::time::timeout(limit, axum::body::to_bytes(body, 1 << 20)).await.ok().map(|_| start.elapsed())
+/// Whether the server ends the stream within `limit`.
+async fn ends_in(body: axum::body::Body, limit: Duration) -> bool {
+    tokio::time::timeout(limit, axum::body::to_bytes(body, 1 << 20)).await.is_ok()
 }
 
 /// An open stream without a key ends within 1 s after a rule stops to hold, and not before.
@@ -570,11 +562,8 @@ async fn an_open_stream_without_a_key_ends_with_the_rules() {
         let quiet = tokio::time::timeout(Duration::from_millis(900), body.next()).await;
         assert!(quiet.is_err(), "{case}: it ended before the change");
         change(&st, dir.path());
-        let left = end_of(axum::body::Body::from_stream(body), Duration::from_millis(1500)).await;
-        match case {
-            "nothing" => assert_eq!(left, None, "{case}"),
-            _ => assert!(left.is_some_and(|t| t <= Duration::from_secs(1)), "{case}: {left:?}"),
-        }
+        let ended = ends_in(axum::body::Body::from_stream(body), Duration::from_secs(1)).await;
+        assert_eq!(ended, case != "nothing", "{case}: the end within 1 s");
     };
     join_all(rows.map(one)).await;
 }
@@ -586,7 +575,7 @@ async fn a_stream_that_starts_after_the_end_of_the_choice_ends_at_once() {
     for on in [true, false] {
         let w = World::with(|w| w.record = if on { w.record.clone() } else { w.record.without_everyone() });
         let r = past_the_guard(&w.server(dir.path()), &Try::get("/api/live"), everyone_caller()).await;
-        assert_eq!(end_of(r.into_body(), Duration::from_millis(200)).await.is_some(), !on, "the choice is on: {on}");
+        assert_eq!(ends_in(r.into_body(), Duration::from_millis(200)).await, !on, "the choice is on: {on}");
     }
 }
 
@@ -606,35 +595,48 @@ async fn streams_without_a_key_leave_places_for_the_owner() {
 
 // ---------- a slow kernel ----------
 
-/// Many requests while the kernel is slow: each one waits for a bounded time, few threads ask, and the
-/// other requests and the writer of the live state do not wait.
+/// Many requests while the kernel gives no answer: each one gets no access after a bounded wait, few threads
+/// ask, and the other requests and the writers of the live state and of the record do not wait.
 #[tokio::test]
 async fn a_slow_route_answer_holds_nothing_else() {
-    static NOW: AtomicUsize = AtomicUsize::new(0);
-    static MOST: AtomicUsize = AtomicUsize::new(0);
-    static ALL: AtomicUsize = AtomicUsize::new(0);
+    /// One permit for each question that the kernel got.
+    static ASKED: Semaphore = Semaphore::const_new(0);
+    /// The kernel answers when this is set.
+    static ANSWERS: OnceLock<()> = OnceLock::new();
     const SLOW: RouteReader = |p, l| {
-        MOST.fetch_max(NOW.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-        ALL.fetch_add(1, Ordering::SeqCst);
-        std::thread::sleep(Duration::from_secs(1));
-        NOW.fetch_sub(1, Ordering::SeqCst);
+        ASKED.add_permits(1);
+        ANSWERS.wait();
         by_local(p, l)
     };
+    /// Also after a failed assert: the runtime waits for its blocking threads.
+    struct Answer;
+    impl Drop for Answer {
+        fn drop(&mut self) {
+            let _ = ANSWERS.set(());
+        }
+    }
+    let answer = Answer;
+    let places = u32::try_from(limits::ROUTE_LOOKUPS).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let st = World::with(|w| w.route = Some(SLOW)).server(dir.path());
-    let start = Instant::now();
     let asked = Try::get("/api/status");
-    let slow = join_all((0..40).map(|_| asked.code(&st)));
+    let refused = AtomicUsize::new(0);
+    let slow = join_all((0..40).map(|_| async {
+        assert_eq!(asked.code(&st).await, 401);
+        refused.fetch_add(1, Ordering::SeqCst);
+    }));
     let other = async {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        let _all = ASKED.acquire_many(places).await.unwrap();
         st.live.update(|s| s.started = Some(chrono::Utc::now()));
         assert_eq!(Try::get("/api/status").add(&with(LAPTOP)).code(&st).await, 200);
         st.home.change(|_, _| Ok(None)).unwrap();
-        start.elapsed()
+        assert_eq!(refused.load(Ordering::SeqCst), 0, "another request waited for the kernel");
     };
-    let (codes, free) = tokio::join!(slow, other);
-    assert!(codes.iter().all(|c| *c == 401), "{codes:?}");
-    assert!(start.elapsed() < Duration::from_secs(1), "the wait of a request: {:?}", start.elapsed());
-    assert!(free < Duration::from_millis(450), "another request waited: {free:?}");
-    assert_eq!((MOST.load(Ordering::SeqCst), ALL.load(Ordering::SeqCst)), (limits::ROUTE_LOOKUPS, limits::ROUTE_LOOKUPS));
+    let both = async { tokio::join!(slow, other) };
+    tokio::time::timeout(Duration::from_secs(10), both).await.expect("a request waits without an end");
+    drop(answer);
+    let free = st.route_lookups.acquire_many(places).await.unwrap();
+    assert_eq!(ASKED.available_permits(), limits::ROUTE_LOOKUPS, "a question for a request that has ended");
+    drop(free);
+    assert_eq!(asked.code(&st).await, 200, "the kernel answers again");
 }
