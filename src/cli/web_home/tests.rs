@@ -60,6 +60,12 @@ fn the_state_names_the_networks_and_the_next_step() {
         assert_eq!(out.contains(on), command, "{state}: {out}");
         assert!(req.join().unwrap().starts_with("GET /api/home HTTP/1.0\r\n"));
     }
+    // At home, the reason why the Wi-Fi cannot be saved again is noise; "on" needs it.
+    let why = "linkwatch does not know yet if this Wi-Fi has a password";
+    for (action, shown) in [(Action::Show, false), (Action::On { yes: true }, true)] {
+        let (addr, _req) = service(ok(&body("home", "", "TestNet", Some(why))));
+        assert_eq!(go(&web(addr), &action, "").1.contains(why), shown);
+    }
     let bad = body("off", "first", "TestNet", None).replace(r#""bad_file":false"#, r#""bad_file":true"#);
     let (addr, _req) = service(ok(&bad));
     let (_, out, _) = go(&web(addr), &Action::Show, "");

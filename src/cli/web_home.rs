@@ -136,7 +136,7 @@ fn show(v: &Value, io: &mut Io) {
         let day = if day.is_empty() { day } else { format!(" (confirmed {day})") };
         say(io.out, &format!("Home network: {}{day}", network(&d["saved"])));
     }
-    now(d, io);
+    now(d, io, false);
     let command = "sudo linkwatch web home on";
     match (d["offer"].is_object(), field(&d["offer"], "change")) {
         (false, _) | (true, "same") => {}
@@ -146,8 +146,9 @@ fn show(v: &Value, io: &mut Io) {
     }
 }
 
-/// The network of each path now.
-fn now(d: &Value, io: &mut Io) {
+/// The network of each path now. A path at home shows why it cannot be saved only with `to_save`: that says
+/// nothing about its state.
+fn now(d: &Value, io: &mut Io, to_save: bool) {
     if list(d, "networks").is_empty() {
         say(io.out, "No network is known now. If the service started just now, run the command again in some seconds.");
         return;
@@ -174,7 +175,7 @@ fn now(d: &Value, io: &mut Io) {
         };
         say(io.out, &format!("  {} ({kind}), {router}{state}", value(n, "iface")));
         let reason = printed(field(n, "reason"), REASON_CHARS);
-        if !reason.is_empty() {
+        if !reason.is_empty() && (to_save || field(n, "state") != "home") {
             say(io.out, &format!("    {reason}"));
         }
     }
@@ -187,7 +188,7 @@ fn question(v: &Value, io: &mut Io) -> Option<String> {
     let offer = &d["offer"];
     let seen = field(offer, "seen");
     if seen.is_empty() {
-        now(d, io);
+        now(d, io, true);
         say(io.err, "error: no network can be your home now; nothing changed");
         return None;
     }
