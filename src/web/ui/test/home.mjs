@@ -265,9 +265,11 @@ async function cells(root, ok) {
     ok(text.includes(words), `${cell}: the card says "${text}", want "${words}"`);
     // Nothing that gives access is ever sent from another device, also not by a hidden button.
     if (via === "host") continue;
-    for (const id of ["home-on", "home-everyone", "home-now-yes", "home-now-no", "home-not-new", "home-ask-yes"]) for (const f of Object.values(b.el(id).listeners).flat()) f({ target: b.el(id) });
-    await flush();
-    ok(!b.service.posts().some((p) => p.includes("true") && !p.includes("decline")) && !b.seen("home-ask-title"), `${cell}: this browser asks for more access: ${b.service.posts()}`);
+    for (const id of ["home-on", "home-everyone", "home-now-yes", "home-ask-yes"]) {
+      for (const f of Object.values(b.el(id).listeners).flat()) f({ target: b.el(id) });
+      await flush();
+      ok(!b.service.posts().length && !b.seen("home-ask-title"), `${cell}: ${id} asks for more access: ${b.service.posts()}`);
+    }
   }
 }
 
