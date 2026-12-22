@@ -1,11 +1,11 @@
 ---
 id: 0615
 title: The router samples of the analysis do not grow without a limit
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0238
-branch:
+branch: t3/task-0615
 ---
 
 ## Why
