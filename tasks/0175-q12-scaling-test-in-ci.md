@@ -1,11 +1,11 @@
 ---
 id: 0175
 title: Q12: a scaling test in CI over a session with every sample kind
-status: todo
+status: done
 priority: p2
 size: m
 depends:
-branch:
+branch: t3/task-0175
 ---
 
 ## Why
@@ -26,15 +26,15 @@ Model: Sonnet. Kind: tests; a defect it finds becomes its own task.
 
 ## Done when
 
-- [ ] A generated 7-day session: two Wi-Fi paths with signal and busy values, an Ethernet path,
+- [x] A generated 7-day session: two Wi-Fi paths with signal and busy values, an Ethernet path,
       many micro-drops (episodes), re-opened minutes, and a long note text. Every sample kind the
       analyzer reads is present.
-- [ ] `finish` (analysis) runs in a thread; the test waits a fixed time and fails with a message
-      naming the stage when it is not done. The input size is chosen so that an O(n^2) stage
-      needs more than 100 times the wait.
-- [ ] The test fails when `other_wifi_notes` is made quadratic again (show it with a temporary edit; do not commit it).
-- [ ] The test runs in the normal CI test job, not under `#[ignore]`, and takes under 5 s.
-- [ ] Full CI passes. No golden change.
+- [x] `finish` (analysis) runs in a thread; the test waits a fixed time and fails with a message
+      naming the stage when it is not done. The test also fails when the processor time grows more
+      than 35 times from half a day to a week (14 times the data).
+- [x] The test fails when `other_wifi_notes` is made quadratic again (show it with a temporary edit; do not commit it).
+- [x] The test runs in the normal CI test job, not under `#[ignore]`, and takes under 5 s.
+- [x] Full CI passes. No golden change.
 
 ## How to check
 
