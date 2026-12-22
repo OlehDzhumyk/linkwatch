@@ -230,7 +230,7 @@ fn the_text_names_the_true_reason_for_each_argument_and_current_folder() {
         ("new", [FOUND; 3], [FOUND; 3]),
         (new.to_str().unwrap(), [FOUND; 3], [FOUND; 3]),
         (gone.to_str().unwrap(), [NO_SESSION; 3], [NOT_THERE; 3]),
-        (KEY, [FOUND, FOUND, DENIED], [NOT_THERE, NOT_SEARCHED, DENIED]),
+        (KEY, [FOUND; 3], [NOT_THERE, NOT_SEARCHED, DENIED]),
         ("nope", [NO_BUNDLE, NO_BUNDLE, DENIED], [NOT_THERE, NOT_SEARCHED, DENIED]),
         ("no.key", [NO_SESSION, NOT_SEARCHED, DENIED], [NOT_THERE, NOT_SEARCHED, DENIED]),
         ("nope/", [NO_SESSION, DENIED, DENIED], [NOT_THERE, DENIED, DENIED]),

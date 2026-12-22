@@ -48,17 +48,30 @@ fn no_session(s: &str, probe: Probe) -> String {
     }
 }
 
+/// The bundle `s` of the newest session, when no folder has this name. A link in the current folder
+/// to a closed folder can have the name of a bundle that this user may read.
+fn readable_bundle(data_dir: &Path, s: &str, probe: Probe) -> Option<Target> {
+    if !evidence::valid_key(s) || (probe.is_dir)(&lw_session::session_path(data_dir, s)) {
+        return None;
+    }
+    let dir = reports::newest_session(data_dir).ok()?;
+    evidence::one(&dir, s).ok()??;
+    Some(Target::One(dir, s.to_owned()))
+}
+
 /// One argument is a session when it names one, else a key of the newest session.
 fn target(data_dir: &Path, first: Option<&str>, key: Option<&str>, probe: Probe) -> Target {
     let newest = || reports::newest_session(data_dir).map_err(|e| e.to_string());
     let found = match first {
         None => newest().map(Target::List),
-        Some(s) => named(data_dir, s, probe).and_then(|dir| match (dir, key) {
-            (Some(d), Some(k)) => Ok(Target::One(d, k.to_owned())),
-            (Some(d), None) => Ok(Target::List(d)),
-            (None, None) if evidence::valid_key(s) => newest().map(|d| Target::One(d, s.to_owned())),
-            (None, _) => Err(no_session(s, probe)),
-        }),
+        Some(s) => match (named(data_dir, s, probe), key) {
+            (Ok(Some(d)), Some(k)) => Ok(Target::One(d, k.to_owned())),
+            (Ok(Some(d)), None) => Ok(Target::List(d)),
+            (Ok(None), None) if evidence::valid_key(s) => newest().map(|d| Target::One(d, s.to_owned())),
+            (Ok(None), _) => Err(no_session(s, probe)),
+            (Err(denied), None) => readable_bundle(data_dir, s, probe).ok_or(denied),
+            (Err(denied), Some(_)) => Err(denied),
+        },
     };
     match found {
         Ok(Target::One(_, k)) if !evidence::valid_key(&k) => Target::NotFound(format!("{k} is not a bundle key")),
