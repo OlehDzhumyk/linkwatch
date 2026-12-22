@@ -17,6 +17,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use store::evidence::Trigger;
 
+pub mod result;
+use result::Outcome;
+
 /// Limits of the intake.
 pub mod limits {
     use std::time::Duration;
@@ -31,6 +34,15 @@ pub mod limits {
     pub const FILE_MODE: u32 = 0o640;
     /// A mark trigger goes to the store at the mark time + this (ADR 0018 D2: the window ends then).
     pub const TRIGGER_AFTER_S: i64 = 60;
+    /// How long the CLI waits for the result of its request: one [`POLL`], and 2 s for the 1 s step
+    /// of the loop and a busy small host.
+    pub const RESULT_WAIT: Duration = Duration::from_secs(POLL.as_secs() + 2);
+    /// How often the CLI looks for the result: a person sees no delay.
+    pub const RESULT_LOOK: Duration = Duration::from_millis(100);
+    /// The run deletes a result that nobody took after this time: far above [`RESULT_WAIT`].
+    pub const RESULT_KEEP: Duration = Duration::from_secs(60);
+    /// The most bytes of a result file (a word and a mark id).
+    pub const RESULT_MAX_BYTES: u64 = 512;
 }
 use limits::*;
 
@@ -224,9 +236,32 @@ fn make_in_dir(dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)
 }
 
+/// One pass of the intake over the request dir: each request goes to `desk`, and its result is
+/// written beside it for the CLI that waits ([`result`]). Blocking file work.
+pub fn take_requests(dir: &Path, desk: &Desk) {
+    result::delete_old(dir);
+    for (file, req) in read_requests(dir) {
+        let outcome = match req.map(|r| desk.accept(&r, MarkSource::Cli, Utc::now())) {
+            Some(Ok(mark)) => Outcome::Recorded { id: mark.id },
+            Some(Err(r)) => {
+                warn!(refused = ?r, "a mark request of the CLI made no mark");
+                match r {
+                    Refused::Input(MarkRefusal::TooSoon(id)) => Outcome::Merged { id },
+                    Refused::Input(_) => Outcome::Refused,
+                    Refused::NotRunning => Outcome::NotRunning,
+                }
+            }
+            None => Outcome::Refused,
+        };
+        if let Err(e) = result::write(&file, &outcome) {
+            warn!(error = %e, "cannot write the result of a mark request");
+        }
+    }
+}
+
 /// Reads and deletes every request file, oldest request first. A file that is too large or does
-/// not parse is deleted with one warning that holds no text of it.
-pub(crate) fn read_requests(dir: &Path) -> Vec<MarkRequest> {
+/// not parse is deleted with one warning that holds no text of it, and gives None.
+fn read_requests(dir: &Path) -> Vec<(PathBuf, Option<MarkRequest>)> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut out = Vec::new();
     for e in entries.flatten() {
@@ -235,15 +270,13 @@ pub(crate) fn read_requests(dir: &Path) -> Vec<MarkRequest> {
             continue;
         }
         let path = e.path();
-        match read_one(&path) {
-            Ok(r) => out.push(r),
-            Err(why) => warn!(file = %name, "mark request dropped: {why}"),
-        }
+        let req = read_one(&path).inspect_err(|why| warn!(file = %name, "mark request dropped: {why}")).ok();
         if let Err(err) = std::fs::remove_file(&path) {
             warn!(file = %name, error = %err, "cannot delete a mark request file");
         }
+        out.push((path, req));
     }
-    out.sort_by_key(|r| r.requested_at);
+    out.sort_by_key(|(_, r)| r.as_ref().map(|r| r.requested_at));
     out
 }
 
@@ -328,11 +361,7 @@ pub(crate) async fn mark_loop(ctx: Ctx) -> anyhow::Result<()> {
         if last_read.is_none_or(|t| t.elapsed() >= POLL) {
             last_read = Some(std::time::Instant::now());
             let d = dir.clone();
-            for req in tokio::task::spawn_blocking(move || read_requests(&d)).await.unwrap_or_default() {
-                if let Err(r) = desk().accept(&req, MarkSource::Cli, Utc::now()) {
-                    warn!(refused = ?r, "a mark request of the CLI made no mark");
-                }
-            }
+            let _ = tokio::task::spawn_blocking(move || take_requests(&d, desk())).await;
         }
         if sleep_or_stop(&mut rx, Duration::from_secs(1)).await {
             break;
@@ -421,7 +450,7 @@ mod tests {
         write_request(data.path(), &req(0, 0, Some("a"))).unwrap();
         std::fs::write(dir.join("broken.json"), "{not json").unwrap();
         std::fs::write(dir.join("big.json"), vec![b' '; MARK_REQUEST_MAX_BYTES as usize + 1]).unwrap();
-        let got: Vec<Option<String>> = read_requests(&dir).into_iter().map(|r| r.note).collect();
+        let got: Vec<Option<String>> = read_requests(&dir).into_iter().filter_map(|(_, r)| r).map(|r| r.note).collect();
         assert_eq!(got, [Some("a".to_string()), Some("b".to_string())]);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "read, refused and broken files are all deleted");
     }

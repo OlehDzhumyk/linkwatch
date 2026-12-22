@@ -1,9 +1,12 @@
 //! `linkwatch mark [--note TEXT] [--ago SECONDS]`: a person's mark "bad now" (task 0428,
 //! docs/design/canary-mark-and-stats.md §1.1). The command checks the input with the one model
-//! rule and writes one request file to `<data_dir>/marks/in`; the running service takes it within
-//! 5 s (`lw_run::mark_intake`). It holds no rule and never writes a session file.
+//! rule, writes one request file to `<data_dir>/marks/in` and waits until the running service says
+//! what became of it (`lw_run::mark_intake::result`, task 0524). It holds no rule and never writes
+//! a session file.
 
 use lw_model::{MarkRefusal, check_mark_input, mark_limits};
+use lw_run::mark_intake::limits::RESULT_WAIT;
+use lw_run::mark_intake::result::{self, Outcome, Waited};
 use lw_run::mark_intake::{web_request, write_request};
 use lw_store::session_id::WHICH_DATA_DIR;
 use std::io::{self, Write};
@@ -18,7 +21,8 @@ pub(crate) struct Opts {
 /// The command with the data dir of the config; `Ok(false)` is exit code 1.
 pub(crate) fn main(data_dir: &Path, o: Opts) -> anyhow::Result<bool> {
     let (stdout, stderr) = (io::stdout(), io::stderr());
-    Ok(run(data_dir, o, chrono::Utc::now(), &mut stdout.lock(), &mut stderr.lock()))
+    let wait = |request: &Path| result::wait(request, RESULT_WAIT);
+    Ok(run(data_dir, o, chrono::Utc::now(), &wait, &mut stdout.lock(), &mut stderr.lock()))
 }
 
 fn refusal_text(r: &MarkRefusal) -> String {
@@ -30,7 +34,15 @@ fn refusal_text(r: &MarkRefusal) -> String {
     }
 }
 
-pub(crate) fn run(data_dir: &Path, o: Opts, now: chrono::DateTime<chrono::Utc>, out: &mut dyn Write, err: &mut dyn Write) -> bool {
+/// `wait` gives what became of the request file ([`result::wait`]; tests give the service too).
+fn run(
+    data_dir: &Path,
+    o: Opts,
+    now: chrono::DateTime<chrono::Utc>,
+    wait: &dyn Fn(&Path) -> Waited,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> bool {
     let note = match check_mark_input(o.note.as_deref(), o.ago_s) {
         Ok(n) => n,
         Err(r) => {
@@ -38,14 +50,45 @@ pub(crate) fn run(data_dir: &Path, o: Opts, now: chrono::DateTime<chrono::Utc>, 
             return false;
         }
     };
-    match write_request(data_dir, &web_request(note, o.ago_s, now)) {
-        Ok(_) => {
-            let _ = writeln!(out, "mark sent: linkwatch records it within 5 s while it runs.");
+    let has_note = note.is_some();
+    let said = match write_request(data_dir, &web_request(note, o.ago_s, now)) {
+        Ok(request) => waited_text(&wait(&request), has_note),
+        Err(e) => Err(failure_text(&e)),
+    };
+    match said {
+        Ok(text) => {
+            let _ = writeln!(out, "{text}");
             true
         }
-        Err(e) => {
-            let _ = writeln!(err, "error: {}", failure_text(&e));
+        Err(text) => {
+            let _ = writeln!(err, "error: {text}");
             false
+        }
+    }
+}
+
+/// What the person reads: `Ok` when a mark holds the moment. The words "sent" and "recorded" are
+/// only for a mark that the service made.
+fn waited_text(w: &Waited, has_note: bool) -> Result<String, String> {
+    match w {
+        Waited::Result(Outcome::Recorded { id }) => Ok(format!("mark recorded: {id}")),
+        Waited::Result(Outcome::Merged { id }) => {
+            let note = if has_note { " The note of this request is not kept." } else { "" };
+            Ok(format!("merged with mark {id}: too soon after it, one mark per {} s.{note}", mark_limits::MARK_MIN_GAP_S))
+        }
+        Waited::Result(Outcome::Refused) => {
+            Err("linkwatch refused the request, no mark was made. The reason: journalctl -u linkwatch | grep mark".into())
+        }
+        Waited::Result(Outcome::NotRunning) => {
+            Err("linkwatch is stopping, no mark was made. Run the command again when the service runs".into())
+        }
+        Waited::NotTaken => Err("linkwatch is not running, or it is still starting: no mark yet. The request waits, and the service \
+                                 takes it at its next start: sudo systemctl start linkwatch"
+            .into()),
+        Waited::NoResult | Waited::Result(Outcome::Unknown) => {
+            Err("linkwatch took the request but did not say if it made a mark: the service stopped, or it is another version than \
+                 this command. After an update: sudo systemctl restart linkwatch"
+                .into())
         }
     }
 }
@@ -64,12 +107,80 @@ fn failure_text(e: &io::Error) -> String {
 mod tests {
     use super::*;
     use chrono::TimeZone;
+    use lw_run::mark_intake::{Desk, take_requests};
 
-    fn go(data: &Path, note: Option<&str>, ago_s: u32) -> (bool, String, String) {
+    /// The command at 12:00:00 + `at_s`; `service` acts on the request dir while the command waits.
+    fn go_with(data: &Path, note: Option<&str>, ago_s: u32, at_s: u32, service: &dyn Fn(&Path)) -> (bool, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let now = chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap();
-        let ok = run(data, Opts { note: note.map(Into::into), ago_s }, now, &mut out, &mut err);
+        let now = chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, at_s).unwrap();
+        let wait = |request: &Path| {
+            service(request.parent().unwrap());
+            result::wait(request, std::time::Duration::ZERO)
+        };
+        let ok = run(data, Opts { note: note.map(Into::into), ago_s }, now, &wait, &mut out, &mut err);
         (ok, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    }
+
+    /// The command while no service runs.
+    fn go(data: &Path, note: Option<&str>, ago_s: u32) -> (bool, String, String) {
+        go_with(data, note, ago_s, 0, &|_| {})
+    }
+
+    /// A data dir that a service has used.
+    fn used_data() -> tempfile::TempDir {
+        let data = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(lw_run::mark_intake::in_dir(data.path())).unwrap();
+        data
+    }
+
+    fn claims_a_mark(text: &str) -> bool {
+        text.contains("sent") || text.contains("recorded")
+    }
+
+    /// Task 0524: the real intake of the service answers. The second request comes 9 s after the
+    /// first, so the service refuses it: the text names the mark that holds the moment.
+    #[test]
+    fn mark_says_recorded_only_for_a_mark_that_the_service_made() {
+        let data = used_data();
+        let desk = Desk::new();
+        desk.open(std::sync::Arc::new(|_| true));
+        let serve = |dir: &Path| take_requests(dir, &desk);
+        let (ok, out, err) = go_with(data.path(), None, 0, 0, &serve);
+        assert!(ok, "{err}");
+        let id = out.trim().strip_prefix("mark recorded: ").unwrap_or_else(|| panic!("{out}")).to_owned();
+        assert!(id.starts_with("m-20260301T120000Z-"), "{id}");
+
+        let (ok, out, err) = go_with(data.path(), Some("again"), 0, 9, &serve);
+        assert!(ok, "{err}");
+        assert!(out.contains(&format!("merged with mark {id}")) && out.contains("note of this request is not kept"), "{out}");
+        assert!(!claims_a_mark(&out), "{out}");
+
+        desk.close();
+        let (ok, out, err) = go_with(data.path(), None, 0, 30, &serve);
+        assert!(!ok && out.is_empty() && err.contains("is stopping, no mark was made"), "{out}{err}");
+        assert!(!claims_a_mark(&err), "{err}");
+        assert!(files(data.path()).is_empty(), "no request and no result is left");
+    }
+
+    /// Hard cases of task 0524: no service, a service that takes the request and says nothing (an
+    /// older one, or it stopped), and a file that the service cannot read. None claims a mark.
+    #[test]
+    fn mark_without_a_result_claims_no_mark_and_fails() {
+        let empty = |dir: &Path| std::fs::read_dir(dir).unwrap().for_each(|e| std::fs::remove_file(e.unwrap().path()).unwrap());
+        let broken = |dir: &Path| {
+            std::fs::read_dir(dir).unwrap().for_each(|e| std::fs::write(e.unwrap().path(), "{").unwrap());
+            take_requests(dir, &Desk::new());
+        };
+        type Service<'a> = &'a dyn Fn(&Path);
+        let rows: [(Service<'_>, &str, usize); 3] =
+            [(&|_| {}, "is not running", 1), (&empty, "did not say if it made a mark", 0), (&broken, "refused the request", 0)];
+        for (service, want, left) in rows {
+            let data = used_data();
+            let (ok, out, err) = go_with(data.path(), None, 0, 0, service);
+            assert!(!ok && out.is_empty() && err.contains(want), "{want}: {out}{err}");
+            assert!(!claims_a_mark(&err), "{err}");
+            assert_eq!(files(data.path()).len(), left, "{want}: the requests that wait for the next start");
+        }
     }
 
     fn files(data: &Path) -> Vec<String> {
@@ -115,7 +226,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let (ok, _, err) = go(data.path(), Some("froze"), 0);
         assert!(!ok && err.contains("has not run yet"), "{err}");
-        std::fs::create_dir_all(lw_run::mark_intake::in_dir(data.path())).unwrap();
+        let data = used_data();
 
         let (ok, _, err) = go(data.path(), Some(&"x".repeat(201)), 0);
         assert!(!ok && err.contains("longer than 200"), "{err}");
@@ -123,9 +234,7 @@ mod tests {
         assert!(!ok && err.contains("more than 3600"), "{err}");
         assert!(files(data.path()).is_empty(), "a refused input writes no file");
 
-        let (ok, out, err) = go(data.path(), Some("  call froze\n"), 120);
-        assert!(ok, "{err}");
-        assert!(out.contains("within 5 s"), "{out}");
+        go(data.path(), Some("  call froze\n"), 120);
         let [req] = &files(data.path())[..] else { panic!("one request file") };
         let v: serde_json::Value = serde_json::from_str(req).unwrap();
         assert_eq!((v["note"].as_str(), v["ago_s"].as_u64(), v["v"].as_u64()), (Some("call froze"), Some(120), Some(1)));
