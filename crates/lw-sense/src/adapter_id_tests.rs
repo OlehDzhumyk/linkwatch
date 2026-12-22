@@ -34,7 +34,7 @@ impl Tree {
     }
 
     fn watch(&self) -> AdapterWatch {
-        AdapterWatch { antennas: |_| Some(2), ..AdapterWatch::new(self.0.path()) }
+        AdapterWatch { antennas: |_| Ok(Some(2)), ..AdapterWatch::new(self.0.path()) }
     }
 }
 
@@ -66,6 +66,7 @@ impl Tree {
     /// A USB adapter: the interface is on a function of the USB device, which has the numbers.
     fn usb(&self, name: &str, index: u32, port: &str) {
         self.on(name, index, "usb", &format!("usb1/{port}/{port}:1.0"), "r8152");
+        self.put(&format!("sys/devices/usb1/{port}/{port}:1.0/bInterfaceNumber"), "00\n");
         self.numbers(&format!("usb1/{port}"), ["idVendor", "idProduct"], ["0bda", "8153"]);
         self.put(&format!("sys/devices/usb1/{port}/serial"), SERIAL);
     }
@@ -111,6 +112,39 @@ fn each_kind_of_adapter_gives_what_the_kernel_says_and_no_serial_number_or_mac()
     }
 }
 
+/// Task 0698: `device` of a USB adapter is a function or the USB device itself. Each row: the place
+/// of `device` below the adapter, the driver there, the file that tells what it is, and what is stored:
+/// the driver, its version and the numbers. Above the adapter is a hub behind a hub.
+#[cfg(unix)]
+#[test]
+fn a_usb_adapter_has_its_own_numbers_and_never_those_of_a_hub() {
+    const ADAPTER: &str = "usb1/1-2/1-2.1/1-2.1.4";
+    let own = [Some("test_wifi"), Some("1.0"), Some("0bda"), Some("b812")];
+    let rows = [
+        ("a function", "/1-2.1.4:1.0", "test_wifi", Some("bInterfaceNumber"), own),
+        ("the third function", "/1-2.1.4:1.2", "test_wifi", Some("bInterfaceNumber"), own),
+        ("the USB device", "", "usb", Some("bNumInterfaces"), [None, None, Some("0bda"), Some("b812")]),
+        ("the kernel does not say which", "/1-2.1.4:1.0", "test_wifi", None, [None; 4]),
+    ];
+    for (case, place, driver, kind, want) in rows {
+        let t = Tree::new();
+        t.on("wlan1", 2, "usb", &format!("{ADAPTER}{place}"), driver);
+        t.put(&format!("sys/bus/usb/drivers/{driver}/module/version"), "1.0\n");
+        let hubs = [("usb1", ["1d6b", "0002"]), ("usb1/1-2", ["05e3", "0610"]), ("usb1/1-2/1-2.1", ["05e3", "0626"])];
+        for (at, numbers) in hubs.into_iter().chain([(ADAPTER, ["0bda", "b812"])]) {
+            t.numbers(at, ["idVendor", "idProduct"], numbers);
+        }
+        // Another function of the same adapter.
+        t.put(&format!("sys/devices/{ADAPTER}/1-2.1.4:1.1/bInterfaceNumber"), "01\n");
+        if let Some(file) = kind {
+            t.put(&format!("sys/devices/{ADAPTER}{place}/{file}"), "00\n");
+        }
+        let entry = &t.watch().changed(["wlan1"])[0];
+        let got = [&entry.driver, &entry.driver_version, &entry.vendor, &entry.device].map(Option::as_deref);
+        assert_eq!((got, entry.bus.as_deref()), (want, Some("usb")), "{case}");
+    }
+}
+
 /// Two adapters of one model give equal values: only `host_id` or the path tells them apart.
 #[cfg(unix)]
 #[test]
@@ -129,7 +163,7 @@ fn a_radio_without_an_antenna_count_has_no_count() {
     let t = Tree::new();
     t.iface("wlan0", 2);
     t.put("sys/class/net/wlan0/phy80211/index", "0");
-    let mut watch = AdapterWatch { antennas: |_| None, ..t.watch() };
+    let mut watch = AdapterWatch { antennas: |_| Ok(None), ..t.watch() };
     let found = watch.changed(["wlan0"]);
     let want = serde_json::json!({"iface": "wlan0", "kernel": "6.8.0-1-test", "bus": "virtual"});
     assert_eq!(found.iter().map(stored).collect::<Vec<_>>(), [want]);
@@ -168,6 +202,61 @@ fn a_change_during_the_read_gives_no_entry() {
 fn changing_index(_: &Path, _: &str) -> IfaceIndex {
     thread_local!(static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
     IfaceIndex::Known(if ASKED.replace(true) { 3 } else { 2 })
+}
+
+thread_local! {
+    /// How many questions the radio of this thread leaves without an answer, and how many it got.
+    static FAILS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static ASKED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Two antennas, after `FAILS` time-outs.
+fn busy_radio(_: &str) -> anyhow::Result<Option<u32>> {
+    ASKED.set(ASKED.get() + 1);
+    anyhow::ensure!(ASKED.get() > FAILS.get(), "time-out");
+    Ok(Some(2))
+}
+
+/// Task 0698: a failed antenna question is no adapter change. The one entry of the adapter goes out
+/// with the answer, or without a count after the last question; it has the time of the first look.
+#[test]
+fn a_failed_antenna_question_is_asked_again_with_a_limit() {
+    // The time-outs, the look that gives the entry, its count, the questions in all.
+    let rows = [(0, 0, Some(2), 1), (1, 1, Some(2), 2), (2, 2, Some(2), 3), (99, 2, None, 3)];
+    for (fails, look, count, asked) in rows {
+        let t = Tree::new();
+        t.iface("wlan0", 2);
+        t.put("sys/class/net/wlan0/phy80211/index", "0");
+        FAILS.set(fails);
+        ASKED.set(0);
+        let mut watch = AdapterWatch { antennas: busy_radio, ..t.watch() };
+        let mut found = vec![watch.changed(["wlan0"])];
+        let first_look_ended = chrono::Utc::now();
+        found.extend((0..4).map(|_| watch.changed(["wlan0"])));
+        let entries: Vec<_> = found.iter().enumerate().flat_map(|(n, f)| f.iter().map(move |a| (n, a.antennas))).collect();
+        assert_eq!((entries, ASKED.get()), (vec![(look, count)], asked), "{fails} time-outs");
+        assert!(found[look][0].since <= first_look_ended, "{fails} time-outs: the time of the first look");
+        assert_eq!(watch.unanswered(), [], "{fails} time-outs: nothing waits");
+    }
+}
+
+/// An entry that waits for its antennas is not lost when another adapter takes the name, when the
+/// adapter goes, or when the run ends.
+#[test]
+fn a_waiting_entry_goes_out_when_its_adapter_or_the_run_ends() {
+    let t = Tree::new();
+    t.iface("wlan0", 2);
+    t.put("sys/class/net/wlan0/phy80211/index", "0");
+    let mut watch = AdapterWatch { antennas: |_| Err(anyhow::anyhow!("time-out")), ..t.watch() };
+    let kernels = |found: Vec<AdapterId>| found.into_iter().map(|a| a.kernel.unwrap()).collect::<Vec<_>>();
+    assert_eq!(watch.changed(["wlan0"]), []);
+    t.put("proc/sys/kernel/osrelease", "second\n");
+    t.iface("wlan0", 3);
+    assert_eq!(kernels(watch.changed(["wlan0"])), ["6.8.0-1-test"], "another adapter has the name");
+    assert_eq!(kernels(watch.clone().unanswered()), ["second"], "the run ends");
+    t.remove("sys/class/net/wlan0");
+    assert_eq!(kernels(watch.changed(["wlan0"])), ["second"], "the adapter goes");
+    assert_eq!(watch.unanswered(), []);
 }
 
 /// A system whose interfaces are not read: no entry, so the adapter is not known.
