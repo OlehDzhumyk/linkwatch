@@ -31,8 +31,14 @@ published release is never replaced. Its table test is `packaging/publish-releas
 3. Then install the release before it: `sudo dpkg -i --force-confold linkwatch_<good>_<arch>.deb`.
    dpkg prints "downgrading"; the config in `/etc/linkwatch` stays (checked in Docker,
    2026-12-06: install, edit the config, install an older version, the edit is there).
-   On an rpm system: `sudo rpm -U --oldpackage ./linkwatch_<good>.<arch>.rpm`. Releases up to 1.1.1 have
-   no `.rpm`.
+   On an rpm system, first check the file against `SHA256SUMS.txt` (`docs/INSTALL.md` section 2):
+   the packages have no signature. Then: `sudo dnf downgrade ./linkwatch_<good>.<arch>.rpm`. dnf
+   says that it skipped the signature check. `rpm -U --oldpackage` refuses an unsigned package on
+   Fedora 45 (checked in a Fedora 45 container, 2026-12-22: 1.1.2 to 1.1.1, the edited config stays
+   and the service restarts).
+   Releases up to 1.1.1 have no `.rpm`. When the first release with an `.rpm` is the bad one, there
+   is no older one to install: run `sudo systemctl disable --now linkwatch` and wait for the patch
+   version. Install it, then run `sudo systemctl enable --now linkwatch`.
 4. Fix in a new patch version (`v<bad>` + 1). Never publish a second build under the same tag.
 
 A publish that failed half way (an upload error) leaves a draft release; a re-run then stops with
