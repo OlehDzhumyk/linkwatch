@@ -3,7 +3,7 @@
 
 use super::{
     CTRL_ATTR_FAMILY_ID, CTRL_ATTR_FAMILY_NAME, CTRL_ATTR_MCAST_GROUPS, CTRL_CMD_GETFAMILY, GENL_HDRLEN, GENL_ID_CTRL, MsgBuilder,
-    NLM_F_ACK, NLM_F_DUMP, NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, NLMSG_NOOP, error_code, find, parse_attrs,
+    NLM_F_ACK, NLM_F_DUMP, NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, NLMSG_NOOP, NoAnswer, error_code, find, parse_attrs,
     parse_mcast_groups, parse_messages,
 };
 use anyhow::{Context, Result, anyhow, bail};
@@ -64,10 +64,17 @@ impl GenlSocket {
 
     /// Sends `req` (built with sequence `seq`) and collects the payloads of
     /// all reply messages until ACK or NLMSG_DONE. Kernel errors are returned
-    /// as `io::Error` inside the anyhow chain (downcast to inspect errno).
+    /// as `io::Error` inside the anyhow chain (downcast to inspect errno). An error after the send
+    /// that is not from the kernel has the mark [`NoAnswer`].
     pub fn request(&mut self, req: &[u8], seq: u32) -> Result<Vec<Vec<u8>>> {
-        use nix::sys::socket::{MsgFlags, recv, send};
+        use nix::sys::socket::{MsgFlags, send};
         send(self.sock.as_raw_fd(), req, MsgFlags::empty()).map_err(io::Error::from).context("netlink send failed")?;
+        Ok(self.replies(req, seq).context(NoAnswer)??)
+    }
+
+    /// The replies to `req`. Inner error: the error code that the kernel sent.
+    fn replies(&mut self, req: &[u8], seq: u32) -> Result<io::Result<Vec<Vec<u8>>>> {
+        use nix::sys::socket::{MsgFlags, recv};
         let dump = req.get(6..8).is_some_and(|f| u16::from_ne_bytes([f[0], f[1]]) & NLM_F_DUMP != 0);
         let mut out = Vec::new();
         let mut seen = 0usize;
@@ -95,15 +102,15 @@ impl GenlSocket {
                     NLMSG_ERROR => {
                         let code = error_code(m.payload)?;
                         if code == 0 {
-                            return Ok(out);
+                            return Ok(Ok(out));
                         }
-                        return Err(io::Error::from_raw_os_error(code.saturating_neg()).into());
+                        return Ok(Err(io::Error::from_raw_os_error(code.saturating_neg())));
                     }
-                    NLMSG_DONE => return Ok(out),
+                    NLMSG_DONE => return Ok(Ok(out)),
                     _ => {
                         out.push(m.payload.to_vec());
                         if !dump && m.flags & NLM_F_MULTI == 0 && req_wants_no_ack(req) {
-                            return Ok(out);
+                            return Ok(Ok(out));
                         }
                     }
                 }

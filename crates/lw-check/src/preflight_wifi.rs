@@ -24,7 +24,11 @@ impl Radio for wifi::Nl80211 {
     }
 
     fn scan(&mut self, iface: &str) -> Result<(), String> {
-        self.trigger_scan(iface).map_err(|e| format!("{e:#}"))
+        match self.start_scan(iface) {
+            // A scan of another program runs: the radio can scan.
+            Err(e) if !wifi::scan_runs_already(&e) => Err(format!("{e:#}")),
+            _ => Ok(()),
+        }
     }
 }
 

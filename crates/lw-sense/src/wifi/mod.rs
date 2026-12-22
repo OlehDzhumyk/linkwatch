@@ -4,7 +4,7 @@
 //! timeout ([`NL_TIMEOUT`]), so no call can hang. The methods block for up to
 //! that time: call them from `tokio::task::spawn_blocking` (the struct is
 //! `Send`). Reading station, survey and cached scan results works
-//! unprivileged; [`Nl80211::trigger_scan`] needs CAP_NET_ADMIN.
+//! unprivileged; [`Nl80211::start_scan`] needs CAP_NET_ADMIN.
 
 mod ies;
 mod mlme;
@@ -143,17 +143,8 @@ impl Nl80211 {
         Ok(out)
     }
 
-    /// Starts an active scan. Results appear later in [`Self::scan_results`].
-    /// A scan that is already running (EBUSY) counts as success.
-    pub fn trigger_scan(&mut self, iface: &str) -> Result<()> {
-        match self.start_scan(iface) {
-            Err(e) if scan_runs_already(&e) => Ok(()),
-            r => r,
-        }
-    }
-
-    /// As [`Self::trigger_scan`], but a scan that is already running is an error
-    /// ([`scan_runs_already`]): the kernel then starts no scan of ours.
+    /// Starts an active scan. Results appear later in [`Self::scan_results`]. A scan that is already
+    /// running is an error ([`scan_runs_already`]): the kernel then starts no scan of ours.
     pub fn start_scan(&mut self, iface: &str) -> Result<()> {
         match self.request(CMD_TRIGGER_SCAN, iface, false) {
             Ok(_) => Ok(()),
@@ -183,6 +174,11 @@ impl Nl80211 {
 /// An error of [`Nl80211::start_scan`]: a scan, of any program, runs on the interface now.
 pub fn scan_runs_already(e: &anyhow::Error) -> bool {
     errno(e) == Some(libc::EBUSY)
+}
+
+/// An error of [`Nl80211::start_scan`]: the kernel gave no answer, so the scan can run.
+pub fn scan_may_run(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<netlink::NoAnswer>().is_some()
 }
 
 pub(crate) fn parse_power_save(attrs_buf: &[u8]) -> Result<Option<bool>> {

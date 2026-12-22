@@ -36,9 +36,10 @@ impl ScanTrigger for wifi::Nl80211 {
 
 /// Our scan thread triggers a scan on `iface`: it notes the trigger at `now()` first, so the
 /// kernel's start event of the scan, which can come before the call returns, is ours (task 0220).
-/// A trigger that fails takes the note back, so the next scan of another program is not ours (task
-/// 0593). When a scan of another program runs already, its results are as good: `Ok`, and no scan
-/// is ours.
+/// A trigger that the kernel refused, or that was not sent, takes the note back, so the next scan
+/// of another program is not ours (task 0593). Without an answer the scan can run: the note stays,
+/// and its 2 s window ends it. When a scan of another program runs already, its results are as
+/// good: `Ok`, and no scan is ours.
 pub(crate) fn trigger_own_scan(
     watch: &ScanWatch,
     nl: &mut impl ScanTrigger,
@@ -48,7 +49,7 @@ pub(crate) fn trigger_own_scan(
     let at = now();
     let noted = watch.own_trigger(iface, at);
     let Err(e) = nl.trigger_scan(iface) else { return Ok(()) };
-    if let Some(ifindex) = noted {
+    if let Some(ifindex) = noted.filter(|_| !wifi::scan_may_run(&e)) {
         watch.lock().tracker.trigger_refused(ifindex, at);
     }
     if wifi::scan_runs_already(&e) { Ok(()) } else { Err(e) }
