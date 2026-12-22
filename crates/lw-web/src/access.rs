@@ -102,10 +102,21 @@ impl Creds {
     }
 
     /// A wrong token that counts for the limit of should 1: a bearer or `?token=` that is not the
-    /// owner's; a cookie only when it lets nobody in and `cookie_counts`.
+    /// owner's, also beside a key: its answer shows which token is right (task 0596). A cookie counts
+    /// only when it lets nobody in and `cookie_counts`.
     fn wrong(&self, role: Role, cookie_counts: bool) -> bool {
         let cookie = cookie_counts && role == Role::Anonymous && self.cookie != Given::Absent;
-        role != Role::Owner && (self.bearer == Given::Wrong || self.query == Given::Wrong || cookie)
+        !self.owner_token() && (self.bearer == Given::Wrong || self.query == Given::Wrong || cookie)
+    }
+
+    /// The owner token as Bearer or as `?token=`.
+    fn owner_token(&self) -> bool {
+        self.bearer == Given::Right || self.query == Given::Right
+    }
+
+    /// Nothing but cookies, if anything.
+    fn only_cookies(&self) -> bool {
+        self.bearer == Given::Absent && self.query == Given::Absent
     }
 }
 
@@ -179,17 +190,33 @@ fn view_refused(method: &Method, path: &str) -> Option<Response> {
         .then(|| (StatusCode::FORBIDDEN, "view-only access: ask the owner for full access").into_response())
 }
 
+/// The key of this browser that counts at this place: a `host` key only from a host peer.
+fn key_of(st: &AppState, req: &Request, tok: &str, at_host: bool) -> Option<(String, KeyKind)> {
+    let found = st.guests.find(tok, token_cookies(req.headers()), &clock(st));
+    found.filter(|(_, kind)| *kind != KeyKind::Host || at_host)
+}
+
+/// The rest of the wrong-token wait of this client; None when the request goes on. The rule and its
+/// reason: `token_guard`.
+fn must_wait(st: &AppState, req: &Request, c: &Creds, tok: &str, client: Peer) -> Option<u64> {
+    if !gives_token(req, c) {
+        return None;
+    }
+    let wait = st.wrong_tokens.wait_at(client.ip, st.wrong_tokens.now())?;
+    let key_alone = c.only_cookies() && !sign_in_form(req) && key_of(st, req, tok, client.at_host()).is_some();
+    (!key_alone).then_some(wait)
+}
+
 /// Who asks (home-mode.md §2, §3; the state table in `caller`). `tok`: the owner token; None:
 /// locked, so no key can be trusted. A `host` key counts only from a host peer. The owner token in
 /// a cookie counts only as an old cookie.
 fn who(st: &AppState, req: &Request, c: &Creds, tok: Option<&str>, at_host: bool) -> (Role, Caller) {
     let clock = clock(st);
-    let found = tok.and_then(|t| st.guests.find(t, token_cookies(req.headers()), &clock));
-    let found = found.filter(|(_, kind)| *kind != KeyKind::Host || at_host);
+    let found = tok.and_then(|t| key_of(st, req, t, at_host));
     if let (Some(t), Some((hash, _))) = (tok, &found) {
         st.guests.used(t, hash, &clock);
     }
-    if c.bearer == Given::Right || c.query == Given::Right {
+    if c.owner_token() {
         let key = found.filter(|(_, kind)| *kind != KeyKind::View).map(|(hash, _)| hash.into());
         return (Role::Owner, Caller { host: at_host && c.bearer == Given::Right, key, by: Some(By::Bearer) });
     }
@@ -245,9 +272,8 @@ pub(crate) async fn guard(State(st): State<AppState>, mut req: Request, next: Ne
     };
     let c = creds(&req, tok.as_deref().map(str::as_bytes));
     // Should 1: a peer with too many wrong tokens waits; a locked server has no token to guess.
-    if tok.is_some()
-        && gives_token(&req, &c)
-        && let Some(wait) = st.wrong_tokens.wait_at(peer, st.wrong_tokens.now())
+    if let Some(tok) = tok.as_deref()
+        && let Some(wait) = must_wait(&st, &req, &c, tok, client)
     {
         return secured(crate::token_guard::too_many(wait), None);
     }

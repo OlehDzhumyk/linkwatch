@@ -9,8 +9,10 @@ use lw_check::web_access::{self, UiAnswer};
 use lw_config::credentials::{self, FileToken};
 use lw_config::{Config, Web};
 use std::io::Write;
-use std::net::{SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
+
+mod own_source;
 
 /// The most bytes read of an answer: 8 waiting entries of about 200 bytes each.
 const MAX_ANSWER_BYTES: usize = 64 * 1024;
@@ -59,6 +61,8 @@ pub(super) fn say(w: &mut dyn Write, line: &str) {
 pub(super) struct Service<'a> {
     token: String,
     pub(super) addr: SocketAddr,
+    /// The IPv4 address to ask first ([`own_source`]): `addr`, or 127.0.0.1 for `listen = "[::]"`.
+    v4: Option<SocketAddr>,
     host: &'a Host,
 }
 
@@ -71,8 +75,10 @@ pub(super) fn reach<'a>(web: &Web, host: &'a Host, err: &mut dyn Write) -> Optio
     }
     let file = if web.token.is_some() { FileToken::Missing } else { (host.read)(&host.path) };
     let token = owner_token(web, &file, err)?;
-    let addr = web_access::probe_addr(web.resolve(&file).listen);
-    Some(Service { token, addr, host })
+    let listen = web.resolve(&file).listen;
+    let addr = web_access::probe_addr(listen);
+    let v4 = if listen.ip().is_unspecified() { SocketAddr::new(Ipv4Addr::LOCALHOST.into(), listen.port()) } else { addr };
+    Some(Service { token, addr, v4: Some(v4).filter(SocketAddr::is_ipv4), host })
 }
 
 impl Service<'_> {
@@ -87,12 +93,18 @@ impl Service<'_> {
     /// A connection whose other end is a socket of the service (task 0575). When the service is
     /// stopped, any local user can hold the port and answer the public marker, so the kernel must
     /// say who holds it: before the connect, and again on this same connection after the marker.
+    /// Both checks are about `to`, the address that this connection goes to.
     fn connect(&self) -> Result<TcpStream, String> {
         let addr = self.addr;
         let refused = |r: Refusal| refusal_text(addr, &r);
         let user = ServiceUser::of(&self.host.data_dir).map_err(refused)?;
-        (self.host.sockets)().and_then(|now| now.listeners(addr, user)).map_err(refused)?;
-        let mut s = web_access::connect(addr).map_err(|_| no_service(addr))?;
+        let now = (self.host.sockets)().map_err(refused)?;
+        now.listeners(addr, user).map_err(refused)?;
+        let v4 = self.v4.filter(|to| now.listeners(*to, user).is_ok());
+        let (mut s, to) = match v4.and_then(|to| Some((own_source::connect(to)?, to))) {
+            Some(connected) => connected,
+            None => (web_access::connect(addr).map_err(|_| no_service(addr))?, addr),
+        };
         match web_access::ui_on(&mut s, addr) {
             UiAnswer::Linkwatch => {}
             UiAnswer::Other => return Err(port_busy(addr)),
@@ -102,7 +114,11 @@ impl Service<'_> {
         // The marker came, so the connection is accepted. Its row must have the service user. Uid 0
         // counts only when root listens on the address: a socket that the kernel accepted for
         // another user shows uid 0 too. The limit that stays: root started the service by hand.
-        (self.host.sockets)().and_then(|now| now.listeners(addr, user).and_then(|()| now.connection(addr, own, user))).map_err(refused)?;
+        let now = (self.host.sockets)().map_err(refused)?;
+        for listens in [addr, to] {
+            now.listeners(listens, user).map_err(refused)?;
+        }
+        now.connection(to, own, user).map_err(refused)?;
         Ok(s)
     }
 }
@@ -127,7 +143,10 @@ fn approve_body(code: &str, kind: &Kind<'_>) -> Result<String, String> {
 pub(crate) fn run_as(web: &Web, code: Option<&str>, kind: &Kind<'_>, host: &Host, out: &mut dyn Write, err: &mut dyn Write) -> bool {
     let code = match code.map(parse_code) {
         Some(None) => {
-            say(err, "error: this is not a pairing code: a code has 8 characters (letters and digits), for example k7mq-2xfp");
+            say(
+                err,
+                "error: this is not a pairing code: a code has 8 characters (letters and digits), for example k7mq-2xfp; the first 4 are enough",
+            );
             return false;
         }
         Some(Some(c)) => Some(c),
@@ -158,8 +177,8 @@ pub(crate) fn run_as(web: &Web, code: Option<&str>, kind: &Kind<'_>, host: &Host
     }
 }
 
-/// The code in the form the service shows (`xxxx-xxxx`), read as the service reads it: case,
-/// `-` and spaces do not matter; `o` is `0`, `i` and `l` are `1`.
+/// The code in the form the service shows (`xxxx-xxxx`), or its first 4 characters, read as the
+/// service reads it: case, `-` and spaces do not matter; `o` is `0`, `i` and `l` are `1`.
 fn parse_code(typed: &str) -> Option<String> {
     const ALPHABET: &str = "0123456789abcdefghjkmnpqrstvwxyz";
     let mut c = String::new();
@@ -174,7 +193,11 @@ fn parse_code(typed: &str) -> Option<String> {
         }
         c.push(ch);
     }
-    (c.len() == 8).then(|| format!("{}-{}", &c[..4], &c[4..]))
+    match c.len() {
+        4 => Some(c),
+        8 => Some(format!("{}-{}", &c[..4], &c[4..])),
+        _ => None,
+    }
 }
 
 /// The owner token: `[web] token`, else the token file (needs sudo). None after an error text.
@@ -287,8 +310,9 @@ pub(super) fn field<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
     v.get(key).and_then(serde_json::Value::as_str).unwrap_or("")
 }
 
-/// The wrong-token limit of the service (`token_guard::too_many`, a plain text). A proxy on this
-/// computer has the address of the command, so its clients can use up the tries.
+/// The wrong-token limit of the service (`token_guard::too_many`, a plain text). The command
+/// has the address of other programs only when [`own_source`] does not work: then a program or a client
+/// of a proxy on this computer can use up the tries.
 fn too_many_wrong(body: &str) -> String {
     let wait = body.split_once("wait ").and_then(|(_, t)| t.split(' ').next()?.parse::<u16>().ok());
     let wait = wait.map_or_else(|| "one minute".into(), |s| format!("{s} s"));
@@ -316,6 +340,9 @@ fn approved(code: &str, addr: SocketAddr, a: &Answer, out: &mut dyn Write, err: 
                 return false;
             };
             let (ua, ip) = (printable(field(&v, "user_agent")), printable(field(&v, "ip")));
+            // The whole code, also when the person typed 4 characters.
+            let whole = printable(field(&v, "code"));
+            let code = if whole.is_empty() { code } else { &whole };
             let access = if field(&v, "kind") == "view" { "view-only access" } else { "full access" };
             let access = format!("{access} as {} (revoke: sudo linkwatch web revoke {0})", printable(field(&v, "name")));
             say(out, &format!("Approved {code} ({ua}, {ip}): {access}. The browser opens the UI within 2 s."));
@@ -362,3 +389,6 @@ pub(super) mod test_util;
 #[cfg(test)]
 #[cfg(target_os = "linux")]
 mod tests;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod wait_tests; // task 0596

@@ -1,6 +1,7 @@
 //! The wrong-token limit (release security review should 1, task 0493): the count per peer, and
 //! the 429 of the server for `POST /signin`, `?token=` and `Authorization: Bearer`.
 
+use super::test_keys::{AT_HOST, FAR, ask, key, list, state_in, with, write_list};
 use super::test_util::{AUTH, TOK, raw, status_and_body};
 use super::token_guard::TokenGuard;
 use super::*;
@@ -346,4 +347,89 @@ async fn right_tokens_and_an_old_cookie_never_reach_the_limit() {
         assert_eq!(code, 401, "{body}");
     }
     assert_eq!(give(addr, Way::Bearer, TOK).await.0, 200);
+}
+
+// ---------- a right credential during the wait (task 0596) ----------
+
+const HOST_KEY: &str = "hostsecrethostsecrethost23";
+const FULL_KEY: &str = "fullsecretfullsecretfull23";
+const VIEW_KEY: &str = "viewsecretviewsecretview23";
+
+/// The state of a server with one key of each kind.
+fn with_keys(dir: &std::path::Path) -> AppState {
+    let keys = [("desk", KeyKind::Host, HOST_KEY), ("laptop", KeyKind::Full, FULL_KEY), ("tv", KeyKind::View, VIEW_KEY)];
+    write_list(dir, &list(keys.map(|(name, kind, secret)| key(name, kind, secret)).into()));
+    state_in(dir, Live::new())
+}
+
+/// [`WRONG_TOKEN_MAX`] wrong Bearer tokens from `peer`.
+async fn reach_the_limit(st: &AppState, peer: &str) {
+    for i in 0..WRONG_TOKEN_MAX as usize {
+        let got = ask(st, peer, ("GET", "/api/status"), &[&format!("Authorization: Bearer {}", guess(i))], "").await;
+        assert_eq!(got.code, 401, "try {}", i + 1);
+    }
+}
+
+/// The rule of the module doc of `token_guard`: what an address gets that waits, and a new address.
+#[tokio::test]
+async fn a_key_goes_on_in_the_wait_and_the_owner_token_does_not() {
+    let status = ("GET", "/api/status");
+    let (right, wrong) = (AUTH.to_string(), format!("Authorization: Bearer {}", guess(70)));
+    let form = |v: &str| format!("token={v}&next=%2F");
+    let (query, bad_query) = (format!("/api/status?token={TOK}"), format!("/api/status?token={}", guess(71)));
+    // (what, request, headers, body, in the wait, from a new address)
+    let rows = [
+        ("a host key", status, vec![with(HOST_KEY)], String::new(), 200, 200),
+        ("a full key", status, vec![with(FULL_KEY)], String::new(), 200, 200),
+        ("a view key", status, vec![with(VIEW_KEY)], String::new(), 200, 200),
+        ("a full key that changes something", ("POST", "/api/pair/match"), vec![with(FULL_KEY)], r#"{"code":"abcd"}"#.into(), 404, 404),
+        ("an old cookie with the right token", status, vec![with(TOK)], String::new(), 429, 200),
+        ("a wrong cookie", status, vec![with(&guess(72))], String::new(), 429, 401),
+        ("the right Bearer", status, vec![right.clone()], String::new(), 429, 200),
+        ("a wrong Bearer", status, vec![wrong.clone()], String::new(), 429, 401),
+        ("the right ?token=", ("GET", query.as_str()), vec![], String::new(), 429, 200),
+        ("a wrong ?token=", ("GET", bad_query.as_str()), vec![], String::new(), 429, 401),
+        ("the right token in the form", ("POST", "/signin"), vec![], form(TOK), 429, 303),
+        ("a wrong token in the form", ("POST", "/signin"), vec![], form(&guess(73)), 429, 401),
+        ("a full key and the right Bearer", status, vec![with(FULL_KEY), right], String::new(), 429, 200),
+        ("a full key and a wrong Bearer", status, vec![with(FULL_KEY), wrong], String::new(), 429, 200),
+        ("a full key and the right token in the form", ("POST", "/signin"), vec![with(FULL_KEY)], form(TOK), 429, 303),
+        ("no credential", status, vec![], String::new(), 401, 401),
+        ("no credential on the sign-in page", ("GET", "/signin"), vec![], String::new(), 200, 200),
+    ];
+    for (what, req, headers, body, waits, new) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let st = with_keys(dir.path());
+        reach_the_limit(&st, AT_HOST).await;
+        let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+        // Loopback is another host peer, so a `host` key counts there too.
+        for (peer, want) in [(AT_HOST, waits), ("127.0.0.1", new)] {
+            let got = ask(&st, peer, req, &headers, &body).await;
+            assert_eq!(got.code, want, "{what} from {peer}: {}", got.body);
+        }
+    }
+}
+
+/// Reject of task 0596: a client gets an answer to more than 10 owner tokens in one minute, or sees
+/// which one is right. Also the holder of a `full` or a `view` key, who may not learn the owner token.
+#[tokio::test]
+async fn a_guess_loop_beside_a_key_gets_ten_answers() {
+    for secret in [None, Some(FULL_KEY), Some(VIEW_KEY)] {
+        for path in ["/api/status", "/signin"] {
+            let dir = tempfile::tempdir().unwrap();
+            let st = with_keys(dir.path());
+            let cookie = secret.map_or("X-None: 1".into(), with);
+            let mut answers = 0;
+            for i in 0..3 * WRONG_TOKEN_MAX as usize {
+                let bearer = format!("Authorization: Bearer {}", guess(i));
+                let query = format!("{path}?token={}", guess(i));
+                let (uri, headers) =
+                    if i % 2 == 0 { (path, vec![cookie.as_str(), &bearer]) } else { (query.as_str(), vec![cookie.as_str()]) };
+                answers += u32::from(ask(&st, FAR, ("GET", uri), &headers, "").await.code != 429);
+            }
+            assert_eq!(answers, WRONG_TOKEN_MAX, "{secret:?} {path}");
+            let got = ask(&st, FAR, ("GET", path), &[&cookie, AUTH], "").await;
+            assert_eq!(got.code, 429, "{secret:?} {path}: the right token shows");
+        }
+    }
 }

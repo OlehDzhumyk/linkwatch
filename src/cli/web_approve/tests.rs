@@ -43,6 +43,15 @@ fn an_approval_sends_the_bearer_token_and_json_and_says_who_got_in() {
     assert!(!req.to_ascii_lowercase().contains("origin:"), "{req}");
 }
 
+/// Task 0568: the first 4 characters go to the service as they are; the text names the whole code.
+#[test]
+fn four_characters_are_enough() {
+    let (addr, req) = service(answer("200 OK", APPROVED));
+    let (ok, out, err) = go(&web(addr), Some(" K7-MQ"), &host(good));
+    assert!(ok && out.contains("Approved k7mq-2xfp ("), "{out} {err}");
+    assert!(req.join().unwrap().ends_with(r#"{"code":"k7mq","kind":"full"}"#));
+}
+
 #[test]
 fn the_config_token_is_used_before_the_file() {
     let (addr, req) = service(answer("200 OK", APPROVED));
@@ -85,9 +94,11 @@ fn without_a_token_or_a_code_no_request_is_sent() {
     let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(bad));
     assert!(!ok);
     assert!(err.contains("the token file is not valid"), "{err}");
-    let (ok, _, err) = go(&web(addr), Some("k7mq-2xf"), &host(good));
-    assert!(!ok);
-    assert!(err.contains("8 characters"), "{err}");
+    for bad in ["", "k7m", "k7mq2", "k7mq-2xf", "k7mq-2xfpp", "k7mu"] {
+        let (ok, _, err) = go(&web(addr), Some(bad), &host(good));
+        assert!(!ok);
+        assert!(err.contains("8 characters") && err.contains("the first 4 are enough"), "{bad}: {err}");
+    }
     assert!(l.accept().is_err(), "a request was sent");
 }
 
