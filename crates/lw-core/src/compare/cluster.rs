@@ -2,7 +2,7 @@
 //! episodes across sessions within the clock tolerance.
 
 use super::{CompareOpts, CorrelatedIncident, CorrelatedKind, SessionRow, kind, trust};
-use crate::analyze::{Episode, SessionResult};
+use crate::analyze::{Episode, SessionResult, limits};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeSet;
 
@@ -17,6 +17,15 @@ impl<'a> Cluster<'a> {
     /// The sessions with an episode in the cluster.
     fn sessions(&self) -> BTreeSet<usize> {
         self.items.iter().map(|(i, _)| *i).collect()
+    }
+
+    /// Shorter than [`limits::SHORT_PART_S`].
+    fn is_short(&self) -> bool {
+        self.end - self.start < Duration::seconds(limits::SHORT_PART_S)
+    }
+
+    fn overlaps(&self, (from, to): Span) -> bool {
+        self.start < to && from < self.end
     }
 
     /// The parts of the cluster outside every cluster of `others` (each widened by `tol`), each with
@@ -37,6 +46,35 @@ impl<'a> Cluster<'a> {
 }
 
 type Span = (DateTime<Utc>, DateTime<Utc>);
+
+/// One `not_confirmed` row: parts of one polluted cluster, in time order, never empty.
+struct Row<'a> {
+    parts: Vec<Cluster<'a>>,
+}
+
+impl Row<'_> {
+    fn span(&self) -> Span {
+        (self.parts[0].start, self.parts[self.parts.len() - 1].end)
+    }
+
+    fn sessions(&self) -> BTreeSet<usize> {
+        self.parts.iter().flat_map(Cluster::sessions).collect()
+    }
+}
+
+/// The rows of the parts of one polluted cluster (task 0599): a short part
+/// ([`limits::SHORT_PART_S`]) is the edge of the part beside it and no outage of its own, so it
+/// joins the row before it, or the next part joins it. Two long parts stay two rows.
+fn join_short(parts: Vec<Cluster<'_>>) -> Vec<Row<'_>> {
+    let mut rows: Vec<Row<'_>> = Vec::new();
+    for p in parts {
+        match rows.last_mut() {
+            Some(r) if p.is_short() || r.parts.iter().all(Cluster::is_short) => r.parts.push(p),
+            _ => rows.push(Row { parts: vec![p] }),
+        }
+    }
+    rows
+}
 
 /// The clusters of the network-caused episodes of the sessions that `keep` selects, in time order.
 fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usize) -> bool) -> Vec<Cluster<'a>> {
@@ -64,7 +102,8 @@ fn clusters<'a>(sessions: &'a [SessionResult], tol: Duration, keep: impl Fn(usiz
 /// M15, task 0412). A polluted observer, failed or up, takes no part in an incident that a clean
 /// observer saw: its episodes are clustered apart, it is not listed, and it is not counted as active.
 /// So the kind and the detail are the ones without it. The parts of a cluster that only polluted
-/// observers saw, outside the clusters of clean observers, are `not_confirmed` and in no tally.
+/// observers saw, outside the clusters of clean observers, are `not_confirmed` and in no tally; a
+/// short part is no row of its own ([`join_short`]).
 pub(super) fn correlate(
     sessions: &[SessionResult],
     session_bands: &[BTreeSet<String>],
@@ -94,15 +133,27 @@ pub(super) fn correlate(
     // `not_confirmed` claims nothing, so a polluted second point is enough to list it.
     // Only the parts outside every clean cluster: a clean point failed in the rest (task 0412 r1 f2).
     let polluted = clusters(sessions, tol, |i| !trust.is_clean(i));
-    for c in polluted.iter().flat_map(|c| c.outside(&confirmed, tol)) {
-        let (aff, present) = (c.sessions(), present(&c, &c.sessions()));
-        if present.len() < 2 {
-            continue;
+    for c in &polluted {
+        let mut parts = c.outside(&confirmed, tol);
+        parts.retain(|p| present(p, &p.sessions()).len() >= 2);
+        for row in join_short(parts) {
+            let failed = row.sessions();
+            // A clean point that failed between two parts of the row did not stay up.
+            let failed_between = |i: &usize| confirmed.iter().any(|o| o.overlaps(row.span()) && o.sessions().contains(i));
+            let mut up: BTreeSet<usize> = (0..sessions.len()).filter(|&i| trust.is_clean(i)).collect();
+            for p in &row.parts {
+                let here = present(p, &failed);
+                up.retain(|i| here.contains(i) && !failed_between(i));
+            }
+            correlated.push(CorrelatedIncident {
+                start: row.span().0,
+                end: row.span().1,
+                kind: CorrelatedKind::NotConfirmed,
+                detail: trust::not_confirmed(row.parts.len()),
+                affected: failed.into_iter().map(label).collect(),
+                unaffected: up.into_iter().map(label).collect(),
+            });
         }
-        let affected = aff.iter().map(|&i| label(i)).collect();
-        let unaffected = present.into_iter().filter(|&i| trust.is_clean(i)).map(label).collect();
-        let (kind, detail) = (CorrelatedKind::NotConfirmed, trust::NOT_CONFIRMED.to_string());
-        correlated.push(CorrelatedIncident { start: c.start, end: c.end, kind, detail, affected, unaffected });
     }
     correlated.sort_by_key(|ci| ci.start);
     (correlated, tally)
@@ -143,3 +194,7 @@ pub(super) fn total_multi_observer_hours(sessions: &[SessionResult]) -> f64 {
     }
     total_ms as f64 / 3_600_000.0
 }
+
+#[cfg(test)]
+#[path = "cluster_tests.rs"]
+mod tests;

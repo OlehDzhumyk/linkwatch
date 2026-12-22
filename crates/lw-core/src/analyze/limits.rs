@@ -195,6 +195,12 @@ pub(crate) const LAN_EVENING_RISE: f64 = 3.0;
 /// minute the line is noise; a restart gap is about 10 to 30 s.
 pub const COVERAGE_NOTE_MIN_S: u64 = 60;
 
+/// A part of a polluted outage shorter than this (s) is no `not_confirmed` row of its own in the
+/// comparison (task 0599, from 0412 r2 f2). Reason: a clean observer that sees the same outage
+/// starts and ends a few ticks apart, which leaves parts such as 2395 to 2398 s; a reader would
+/// count them as outages. Engineering estimate: some ticks of the slowest profile (5 s).
+pub(crate) const SHORT_PART_S: i64 = 10;
+
 #[cfg(test)]
 mod tests {
     use super::*;
