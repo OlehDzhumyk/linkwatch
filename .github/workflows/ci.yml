@@ -1,4 +1,5 @@
-# CI: tests, lints, a static Linux build, dependency policy (cargo-deny), hygiene and a secret scan.
+# CI: tests, lints, a static Linux build, a compile check for macOS and Windows, dependency policy
+# (cargo-deny), hygiene and a secret scan.
 # Cargo cache (task 0214, docs/ops/ci-cache.md): registry and target are separate caches, keyed on
 # the rustc version and Cargo.lock; only a push to master saves them, after
 # ops/ci-cache/prune.py; the job "cache-purge" keeps the newest cache of each kind.
@@ -221,6 +222,39 @@ jobs:
         with:
           path: target
           key: ${{ steps.target.outputs.cache-primary-key }}
+
+  # The workspace compiles for macOS and Windows too, tests included (docs/design/platform-seam.md
+  # section 6): type checks only, nothing links or runs. No target cache: a cold run is short.
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-pc-windows-msvc]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add "$TARGET"
+      # Registry: the downloaded crates; an older Cargo.lock gives most of them.
+      - name: Restore the cargo registry
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-v1-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-v1-
+      - name: The workspace compiles for the target (scripts/check-portable.sh)
+        env:
+          TARGET: ${{ matrix.target }}
+        run: sh scripts/check-portable.sh "$TARGET"
 
   # Bounded cache: after a master push, keep the newest cache of each kind and delete the older
   # ones (an older Cargo.lock or rustc). GitHub also evicts caches unused for 7 days.

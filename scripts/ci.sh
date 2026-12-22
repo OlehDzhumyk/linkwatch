@@ -192,6 +192,16 @@ rc=0
 cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$clippy_json" || rc=$?
 python3 tools/size-ratchet.py render <"$clippy_json"
 test "$rc" -eq 0
+# The workspace also type-checks for macOS and Windows (docs/design/platform-seam.md section 6). A
+# missing target is red only where the image promises it (CI_PORTABLE_REQUIRED), else a counted skip.
+for target in aarch64-apple-darwin x86_64-pc-windows-msvc; do
+  step "the workspace compiles for $target (scripts/check-portable.sh)"
+  if [ -n "${CI_PORTABLE_REQUIRED:-}" ] || rustup target list --installed 2>/dev/null | grep -qx "$target"; then
+    sh scripts/check-portable.sh "$target"
+  else
+    skip "portable check for $target (the target is not installed)"
+  fi
+done
 step "ak check host"
 if [ -n "${CI_TASKS_ON_HOST:-}" ]; then echo "checked on the host before the container started"; else ak_checks; fi
 step "scenario tables against tests (tools/check-scenarios.py)"
