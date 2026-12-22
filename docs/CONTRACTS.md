@@ -294,7 +294,12 @@ One line each. The code and its doc comments are the contract.
 - `lw-config`: the TOML config file, its defaults, validation and the readiness risk codes.
 - `lw-live`: the live state (`Live`) and minute buckets; the store's `Sink`.
 - `lw-session`: `load(dir, &LoadOpts)` and `LiveSession`: the one path from a session folder to results.
+  `access` lists the session folders and tells "missing" from "permission denied" (task 0524).
 - `lw-run`: `run(cfg, RunOpts, frontend)`: live measurement and session control.
+  `mark_intake`: the CLI writes `<data dir>/marks/in/<name>.json`; the service takes the file and
+  writes `<name>.result` beside it (task 0524, internal). The CLI deletes the result; the service
+  deletes one that nobody took in 60 s. An older service writes no result, and an unknown result
+  kind reads as unknown: the CLI then claims no mark.
   `Sample.overrun`: the measuring host was late in this tick (rule: `classify/limits.rs` `OVERRUN_PERIODS`).
   The live verdict holds over it, and the analysis never counts it as a network stall, degraded
   time or an RTT of a percentile. Sessions of older versions flag only the late start.
