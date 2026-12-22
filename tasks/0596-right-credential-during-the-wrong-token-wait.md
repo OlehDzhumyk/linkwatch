@@ -1,7 +1,7 @@
 ---
 id: 0596
 title: A right credential passes during the wrong-token wait
-status: doing
+status: todo
 priority: p2
 size: s
 depends: 0567
@@ -16,10 +16,15 @@ The wait was a choice: a peer that waits must not learn whether a guess is right
 
 ## Done when
 
-- [ ] The rule for a right key (cookie) and for a right owner token as Bearer during the wait is chosen, with its reason, in the module doc of `token_guard`.
+- [x] The rule for a right key (cookie) and for a right owner token as Bearer during the wait is chosen, with its reason, in the module doc of `token_guard`.
 - [ ] The commands on the measuring computer work while wrong tokens come from the same address.
-- [ ] A guess loop on a short `[web] token` is not faster than today: wrong tokens still get 429, and the number of guesses that get an answer per minute stays at 10 for one address.
-- [ ] LIMITS and INSTALL ("Web UI security") say the new rule.
+- [x] A guess loop on a short `[web] token` is not faster than today: wrong tokens still get 429, and the number of guesses that get an answer per minute stays at 10 for one address.
+- [x] LIMITS and INSTALL ("Web UI security") say the new rule.
+
+Open: box 2 is true for each IPv4 `listen` address and for `[::]`, the default included
+(`src/cli/web_approve/wait_tests.rs`). It is not true when `listen` is one IPv6 address: this computer has only one IPv6
+loopback address, so the commands have no address of their own. The owner decides: accept this limit (LIMITS
+says it) and close the task, or let the right Bearer pass for a token that is too long to guess.
 
 ## How to check
 
