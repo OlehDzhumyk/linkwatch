@@ -1,12 +1,14 @@
 ---
 id: 0680
 title: "Windows observer, part 1: link, probes, sleep, TCP values (W1, W3, W4, W5)"
-status: todo
-priority: p1
+status: blocked
+priority: p3
 size: m
 depends: 0612, 0632
 branch:
 ---
+
+Waits (owner 2026-12-22): Windows maybe later, not now.
 
 ## Why
 

@@ -1,12 +1,14 @@
 ---
 id: 0681
 title: "Windows observer, part 2: Wi-Fi, host, addresses, adapter (W2, W6 to W10)"
-status: todo
-priority: p2
+status: blocked
+priority: p3
 size: m
 depends: 0680
 branch:
 ---
+
+Waits (owner 2026-12-22): Windows maybe later, not now.
 
 ## Why
 

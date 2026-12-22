@@ -12,6 +12,8 @@ branch:
 
 Owner 2026-12-22: "треба збирати всі дані які можем на кожній платформі". The two earlier specifications answer "which fault does this prove". Nobody made a full list and proved that it has no hole. Not in any document today: interrupts, Bluetooth during the session, PCIe errors, disk health, states of the neighbour table.
 
+Scope (owner 2026-12-22): the network, and the hardware as far as it touches the connection. Other host values (for example disk health) only when they can disturb a measurement.
+
 ## Done when
 
 - [ ] `docs/design/collection-inventory.md`: one table for each group (link, address, neighbours and ARP, route, DNS, transport, Wi-Fi, cable, router, internet, CPU, memory, disk, power, heat, USB and PCIe, clock, system log), one column for each of Linux, macOS and Windows.

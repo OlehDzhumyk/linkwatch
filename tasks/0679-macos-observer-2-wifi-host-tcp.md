@@ -15,7 +15,7 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 ## Done when
 
 - [ ] M4, M5, M6, M7, M9 and M10 are in the session, with the traps of section 4.2.
-- [ ] M8 (adapter went away) is collected; it proves `driver_reset` only after test MT1.
+- [ ] M8 (adapter went away) is collected; it proves `driver_reset` only after test MT1. MT1 to MT4 do not run on the development Mac (owner 2026-12-22); without them the value says "not proved".
 - [ ] Section 4.5 item 6: values that a Mac cannot give say `platform` or `permission`.
 
 ## How to check
