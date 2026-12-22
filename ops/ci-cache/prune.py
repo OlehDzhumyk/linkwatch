@@ -41,32 +41,26 @@ def size_mb(top):
     return total // (1024 * 1024)
 
 
-def is_test_binary(p):
-    # Dependencies give .rlib, .rmeta, .d and .so files; an executable with no dot is a test binary.
-    return p.is_file() and "." not in p.name and os.access(p, os.X_OK)
-
-
 def prune_profile(profile, own):
-    for name in own:
-        for sub, stem in ((".fingerprint", name), ("build", name), ("deps", name), ("deps", "lib" + name)):
-            for p in (profile / sub).glob(stem + "-*"):
-                remove(p)
-    for p in (profile / "deps").glob("*"):
-        if is_test_binary(p):
-            remove(p)
+    """One folder per package: build/<package>/<hash>/. Gives the number of own packages found."""
+    found = [profile / "build" / name for name in own if (profile / "build" / name).is_dir()]
+    for p in found:
+        remove(p)
     for p in profile.iterdir():
         if p.is_file() or p.name in ("incremental", "examples"):
             remove(p)
+    return len(found)
 
 
 def prune_target(top):
-    own = set()
-    for pkg in lock_packages():
-        if "source" not in pkg:
-            own |= {pkg["name"], pkg["name"].replace("-", "_")}
-    for marker in list(top.glob("*/.fingerprint")) + list(top.glob("*/*/.fingerprint")):
-        prune_profile(marker.parent, own)
-    for extra in ("nextest", "deb", "doc", "tmp", "tools"):
+    own = {pkg["name"] for pkg in lock_packages() if "source" not in pkg}
+    profiles = {p.parent for pattern in ("*/build", "*/*/build") for p in top.glob(pattern) if p.is_dir()}
+    if sum(prune_profile(p, own) for p in sorted(profiles)) == 0:
+        # Each target of this workspace holds its crates. When none is found, cargo has a new layout
+        # and the prune does nothing: say so. (Cargo 1.100 moved the artefacts; the cache then grew
+        # over its cap and was not saved, with only a warning.)
+        sys.exit(f"::error::prune.py: no workspace crate in {top}; did cargo change the target layout?")
+    for extra in ("nextest", "deb", "rpm", "doc", "tmp", "tools"):
         remove(top / extra)
 
 

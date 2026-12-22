@@ -222,13 +222,14 @@ and `ENV CI_PORTABLE_REQUIRED=1`.
 
 `scripts/check-portable.sh` (new, not an owner-only path) holds the crate list, in one place. It runs
 `cargo check --locked --target "$1" -p <crate>...`, then the same with `--all-features`. If the target is not
-installed, it fails when `CI_PORTABLE_REQUIRED` is set, else it prints "skipped". Only the GitHub job and the image of
-`ci/Containerfile` set this variable, and both install the targets. Do not use `CI_TRAILERS_ON_HOST` for this:
+installed, it fails; `scripts/ci.sh` skips it then, unless `CI_PORTABLE_REQUIRED` is set. Only the image of
+`ci/Containerfile` sets this variable, and it installs the targets. Do not use `CI_TRAILERS_ON_HOST` for this:
 `scripts/ci.sh:91` also gives it to the local Docker run, and that shared image has no such target.
 
 - Stage A (0585): the 13 crates, `lw-clock` included. Stage B (0591): no `-p`, thus the whole workspace.
 - No cache for `target`: both jobs only check. Measure the time in 0585; the limit is 5 minutes per target.
-- Test code is not checked. On Windows, tests of `lw-store` and `lw-session` use Unix modes and symlinks
+- Test code is type-checked (`--all-targets`), not run.
+  On Windows, tests of `lw-store` and `lw-session` use Unix modes and symlinks
   (`crates/lw-store/src/addr_salt_tests.rs:4`, `crates/lw-store/src/evidence/write_tests.rs:224`,
   `crates/lw-session/src/evidence_tests.rs:130`). Tasks 0407 and 0408 need real test runs on their OS.
 - `deny.toml` checks 4 Linux targets only. Add the two targets in 0591, before anyone ships a binary.

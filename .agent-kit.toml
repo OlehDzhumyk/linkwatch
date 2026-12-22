@@ -72,8 +72,8 @@ files = ["AGENTS.md", "docs/*.md", "docs/process/*.md"]
 # Gates of `ak check` (task 0327). `fast`: the Stop hook of a worker (`ak hook stop`); seconds, no
 # Docker. `host`: what scripts/ci.sh runs on the host before the container (the images have no ak).
 [check.sets]
-fast = ["fmt", "tasks", "guard-test", "privacy", "ratchet", "docpaths", "context-bytes", "core-tree", "trailers", "clippy"]
-host = ["tasks", "privacy", "ratchet", "docpaths", "context-bytes", "core-tree"]
+fast = ["fmt", "tasks", "guard-test", "shell", "privacy", "ratchet", "docpaths", "context-bytes", "core-tree", "trailers", "clippy"]
+host = ["tasks", "shell", "privacy", "ratchet", "docpaths", "context-bytes", "core-tree"]
 
 [check.gates.fmt]
 command = ["cargo", "fmt", "--all", "--check"]
@@ -87,6 +87,12 @@ count_pattern = '^tasks: ok \((\d+) files\)'
 [check.gates.guard-test]
 command = ["sh", ".claude/hooks/guard.test.sh"]
 count_pattern = '^guard tests: (\d+) ok'
+
+# Shell scripts run as root (maintainer scripts), publish releases and hold the CI itself.
+[check.gates.shell]
+command = ["sh", "scripts/check-shell.sh"]
+count_pattern = '^check-shell: ok \((\d+) scripts'
+requires = ["shellcheck"]
 
 [check.gates.privacy]
 command = ["ak", "privacy"]

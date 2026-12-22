@@ -421,4 +421,7 @@ if (failures > 0) {
   process.exit(1);
 } else {
   console.log("UI checks passed: CSP, WCAG AA contrast + fallback parity, EN/UK i18n parity, message-code coverage, no Russian letters, UI_MODULES, views.");
+  // Every test has been awaited. The page code leaves timers behind (the 15 s abort timer of each
+  // request that a fake answered), and node would wait for them: 15 s of nothing in each CI run.
+  process.exit(0);
 }

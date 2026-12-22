@@ -24,9 +24,11 @@ static builds were 237-305 s. The run time is now the longer of the two jobs.
 3. On `master` the target restores only the exact key. A saved target therefore holds the
    dependencies of one `Cargo.lock` and nothing older. Pull requests also take an older key.
 4. Before a save, `ops/ci-cache/prune.py` removes what the next run builds again anyway: the
-   artefacts of the workspace's own crates, test binaries, incremental data, top-level outputs,
-   and `.crate` files that `Cargo.lock` does not name. Above the cap (registry 1 GiB, target
-   3 GiB, before compression) it skips the save and prints a warning.
+   artefacts of the workspace's own crates (`build/<package>/`, test binaries too), incremental
+   data, top-level outputs, and `.crate` files that `Cargo.lock` does not name. Above the cap
+   (registry 1 GiB, target 3 GiB, before compression) it skips the save and prints a warning.
+   When it finds no workspace crate in the target, it stops with an error: then cargo has a new
+   folder layout. (Cargo 1.100 changed it, and until task 0602 the target cache was not saved.)
 5. The job `cache-purge` runs after each `master` push. It keeps the newest cache of each kind
    and deletes the others (an older `Cargo.lock` or toolchain). GitHub also evicts caches that
    no run used for 7 days, and caps a repository at 10 GB.

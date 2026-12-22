@@ -22,8 +22,8 @@
 # --docker also checks the commit trailers on the host first: a Docker copy of a worktree has no
 # git data, and a missing trailer must stop the run before a merge, not after the push.
 # The same steps run in .github/workflows/ci.yml. Only GitHub (or FULL=1) runs the tests without
-# extension features. Only GitHub runs: the static musl builds and
-# Debian packages, gitleaks, and the online audits of zizmor.
+# extension features. Only GitHub runs: the static musl builds, the Debian and rpm
+# packages, gitleaks, and the online audits of zizmor.
 # A copy of the tree is checked, so generated files never change your working copy; the
 # check fails when committed TypeScript bindings or the compiled UI are not current.
 set -eu
@@ -35,7 +35,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 # Sets host_skips when the check cannot run.
 host_skips=0
 trailers() {
-  base= used=
+  base='' used=''
   for ref in origin/master master; do
     if base=$(git merge-base "$ref" HEAD 2>/dev/null); then used=$ref; break; fi
   done
@@ -127,8 +127,40 @@ git config --global --add safe.directory "$work" 2>/dev/null || true
 tools=${CI_TOOLS_DIR:-${CARGO_TARGET_DIR:-/nonexistent}/tools/bin}
 if [ -d "$tools" ]; then PATH="$tools:$PATH"; fi
 if cargo nextest --version >/dev/null 2>&1; then runner=nextest; else runner="cargo test"; fi
-tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
-step() { printf '\n== %s\n' "$*"; }
+# The device CI sets CI=1, and then cargo builds without incremental data. Its target volume stays
+# between the runs, and each run gives every file a new time, so cargo starts rustc for every crate
+# of the workspace again; the incremental data makes that short (rustc compares the content itself).
+# Only for the test builds: with clippy too, the target is larger than the 8 GB at which the host
+# empties it. Line tables only, as on GitHub: a panic still names the file and the line.
+if [ "${1:-}" = "--in-place" ]; then
+  export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
+  test_incremental=${CARGO_INCREMENTAL:-1}
+fi
+tests() { (if [ -n "${test_incremental:-}" ]; then export CARGO_INCREMENTAL="$test_incremental"; fi; run_tests "$@"); }
+run_tests() { if [ "$runner" = nextest ]; then cargo nextest run --locked "$@"; else cargo test --locked "$@"; fi; }
+# Each stage prints its time when the next one starts; `stage_times` lists them at the end, slowest
+# first, so a slow stage shows in every log.
+stage='' stage_start=0 stage_list=''
+stage_end() {
+  if [ -z "$stage" ]; then return 0; fi
+  took=$(($(date +%s) - stage_start))
+  printf -- '-- %s s\n' "$took"
+  stage_list="$stage_list$took s  $stage
+"
+}
+step() {
+  stage_end
+  stage=$*
+  stage_start=$(date +%s)
+  printf '\n== %s\n' "$stage"
+}
+stage_times() {
+  stage_end
+  stage=''
+  printf '\n== time of each stage (slowest first; stages under 1 s are left out)\n'
+  printf '%s' "$stage_list" | sort -rn | awk '$1 > 0'
+  printf '%s' "$stage_list" | awk '{ sum += $1 } END { print sum " s  all stages" }'
+}
 skipped=${CI_HOST_SKIPS:-0}
 skip() { printf 'skipped: %s\n' "$*"; skipped=$((skipped + 1)); }
 # Git data is usable only when this copy is the top of its own work tree (a Docker copy of a
@@ -170,6 +202,17 @@ rc=0
 cargo clippy --locked --all-targets --message-format=json -- -D warnings --force-warn clippy::too_many_lines >"$clippy_json" || rc=$?
 python3 tools/size-ratchet.py render <"$clippy_json"
 test "$rc" -eq 0
+# The workspace, without lw-tls and the features cve and alerts, also type-checks for macOS and
+# Windows (docs/design/platform-seam.md section 6). A missing target is red only where the image
+# promises it (CI_PORTABLE_REQUIRED), else a counted skip.
+for target in aarch64-apple-darwin x86_64-pc-windows-msvc; do
+  step "the workspace compiles for $target (scripts/check-portable.sh)"
+  if [ -n "${CI_PORTABLE_REQUIRED:-}" ] || rustup target list --installed 2>/dev/null | grep -qx "$target"; then
+    sh scripts/check-portable.sh "$target"
+  else
+    skip "portable check for $target (the target is not installed)"
+  fi
+done
 step "ak check host"
 if [ -n "${CI_TASKS_ON_HOST:-}" ]; then echo "checked on the host before the container started"; else ak_checks; fi
 step "scenario tables against tests (tools/check-scenarios.py)"
@@ -206,7 +249,10 @@ step "workflow security (zizmor, offline)"
 hygiene zizmor zizmor --offline --no-progress .
 # cargo-deny (deny.toml) is in the image; the advisory database needs network access.
 step "dependency policy (cargo deny: advisories, licences, bans, sources)"
-hygiene cargo-deny cargo deny --locked check
+# A green run prints no inclusion graphs: those of the allowed duplicate versions were 1,500 of the
+# 2,000 lines of a CI log. A red run checks again with the graphs, and stays red.
+deny() { cargo deny --locked check --hide-inclusion-graph || { cargo deny --locked check || true; return 1; }; }
+hygiene cargo-deny deny
 step "agent hook and script tests (.claude/hooks, scripts/verify-changed.sh)"
 sh .claude/hooks/guard.test.sh
 sh scripts/verify-changed.test.sh
@@ -215,6 +261,8 @@ sh scripts/test-decision-log.sh
 sh scripts/verify-linkwatch.test.sh
 step "release scripts (packaging/publish-release.sh table test)"
 sh packaging/publish-release.test.sh
+# The test skips its .rpm rows without these tools (the CI image has none yet): count that.
+command -v rpmbuild >/dev/null 2>&1 && command -v cpio >/dev/null 2>&1 || skip "rpm rows of the release script test (no rpmbuild or cpio)"
 # The agent context budget, doc paths and the file sizes are gates of `ak check host` (task 0327).
 step "size ratchet (long functions; AGENTS.md, Size rules)"
 python3 tools/size-ratchet.py check <"$clippy_json"
@@ -266,4 +314,5 @@ step "UI: CSP audit"
 if grep -rnE "innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|style=|\.style\." src/web/ui/src src/web/ui/index.html; then exit 1; fi
 step "compiled UI is current"
 changed "$ui_before" src/web/ui/dist src/web/ui/src/api
+stage_times
 if [ "$skipped" -eq 0 ]; then printf '\nci: all checks passed\n'; else printf '\nci: passed with %s skipped gates\n' "$skipped"; fi
