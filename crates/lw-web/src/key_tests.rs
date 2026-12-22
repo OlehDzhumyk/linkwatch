@@ -8,20 +8,12 @@ use super::*;
 use crate::guests::{Clock, Guests, hash_hex};
 use lw_config::guests;
 
-const PHONE: &str = "User-Agent: Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36";
 const PAST: &str = "2020-01-01T00:00:00Z";
 const FUTURE: &str = "2099-01-01T00:00:00Z";
 const DESK: &str = "hostsecrethostsecrethost23";
 const LAPTOP: &str = "fullsecretfullsecretfull23";
 const OTHER: &str = "othersecretothersecretot23";
 const VIEW: &str = "viewsecretviewsecretview23";
-
-/// A waiting browser at [`FAR`]: its code and its `Cookie` header.
-async fn waiting(st: &AppState) -> (String, String) {
-    let got = ask(st, FAR, ("GET", "/signin"), &[PHONE], "").await;
-    let code = got.body.split_once(r#"id="pair-code">"#).unwrap().1.split('<').next().unwrap().to_string();
-    (code, format!("Cookie: linkwatch_pair={}", got.pair.unwrap()))
-}
 
 /// Every way to sign in gives a new `full` key with its own way in `made_by`, and no answer and no
 /// file holds the owner token. The QR of `web token --qr` is the `/?token=` row.
@@ -35,21 +27,21 @@ async fn every_sign_in_way_gives_a_new_full_key_and_never_the_owner_token() {
         ("GET", open("/sessions?"), String::new(), "token"),
         ("GET", open("/signin?"), String::new(), "token"),
         ("GET", open("/pair?code=k7mq2xfp&"), String::new(), "token"),
-        // The approvals: the claim of the waiting browser gives the key.
+        // The approvals on the host (task 0567): the claim of the waiting browser gives the key.
         ("POST", "/pair".into(), "code={code}&kind=full".into(), "scan"),
         ("POST", "/api/pair/approve".into(), r#"{"code":"{code}","kind":"full"}"#.into(), "access"),
         ("BEARER", "/api/pair/approve".into(), r#"{"code":"{code}","kind":"full"}"#.into(), "command"),
     ];
     for (method, target, body, made_by) in rows {
         let dir = tempfile::tempdir().unwrap();
-        write_list(dir.path(), &list(vec![key("laptop", KeyKind::Full, LAPTOP)]));
+        write_list(dir.path(), &list(vec![key("desk", KeyKind::Host, DESK)]));
         let st = state_in(dir.path(), Live::new());
         let case = format!("{method} {} ({made_by})", target.replace(TOK, "<token>"));
         let got = if made_by == "token" {
             ask(&st, FAR, (method, &target), &[PHONE], &body).await
         } else {
             let (code, wait) = waiting(&st).await;
-            let (peer, who) = if method == "BEARER" { ("127.0.0.1", AUTH.to_string()) } else { (FAR, with(LAPTOP)) };
+            let (peer, who) = if method == "BEARER" { ("127.0.0.1", AUTH.to_string()) } else { (AT_HOST, with(DESK)) };
             let approved = ask(&st, peer, ("POST", &target), &[&who], &body.replace("{code}", &code)).await;
             assert_eq!(approved.code, 200, "{case}: {}", approved.body);
             ask(&st, FAR, ("GET", "/signin/pair/done"), &[PHONE, &wait], "").await
@@ -192,18 +184,16 @@ async fn a_phone_with_an_old_cookie_that_opens_pair_first_owns_its_approval() {
 /// An approver that is revoked before the claim gives nothing.
 #[tokio::test]
 async fn a_revoked_approver_takes_its_open_approval_with_it() {
-    for kind in ["full", "view"] {
-        let dir = tempfile::tempdir().unwrap();
-        write_list(dir.path(), &list(vec![key("laptop", KeyKind::Full, LAPTOP)]));
-        let st = state_in(dir.path(), Live::new());
-        let (code, wait) = waiting(&st).await;
-        let got = ask(&st, FAR, ("POST", "/pair"), &[&with(LAPTOP)], &format!("code={code}&kind={kind}")).await;
-        assert_eq!(got.code, 200, "{}", got.body);
-        assert_eq!(ask(&st, AT_HOST, ("POST", "/api/credentials/revoke"), &[AUTH], r#"{"name":"laptop"}"#).await.code, 200);
-        let got = ask(&st, FAR, ("GET", "/signin/pair/done"), &[&wait], "").await;
-        assert_eq!((got.code, got.cookie), (200, None), "{kind}");
-        assert_eq!(keys_in(dir.path()).entries, [], "{kind}");
-    }
+    let dir = tempfile::tempdir().unwrap();
+    write_list(dir.path(), &list(vec![key("laptop", KeyKind::Full, LAPTOP)]));
+    let st = state_in(dir.path(), Live::new());
+    let (code, wait) = waiting(&st).await;
+    let got = ask(&st, FAR, ("POST", "/pair"), &[&with(LAPTOP)], &format!("code={code}&kind=view")).await;
+    assert_eq!(got.code, 200, "{}", got.body);
+    assert_eq!(ask(&st, AT_HOST, ("POST", "/api/credentials/revoke"), &[AUTH], r#"{"name":"laptop"}"#).await.code, 200);
+    let got = ask(&st, FAR, ("GET", "/signin/pair/done"), &[&wait], "").await;
+    assert_eq!((got.code, got.cookie), (200, None));
+    assert_eq!(keys_in(dir.path()).entries, []);
 }
 
 /// The revoke table of `caller`: who may end what. A refused request changes nothing.

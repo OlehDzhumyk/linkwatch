@@ -3,6 +3,7 @@
 
 use super::{Clock, GuestEntry, GuestError, GuestList, Guests, GuestsStore, KeyKind, Listed, State, owner_fingerprint};
 use crate::caller::Caller;
+use crate::limits::{HOST_KEYS_MAX, OLD_COOKIE_KEYS_MAX};
 
 /// What a revoke ends.
 pub(crate) enum Which<'a> {
@@ -41,8 +42,24 @@ fn put(store: &GuestsStore, list: &mut GuestList, mut entry: GuestEntry, approve
         let by = list.entries.iter().find(|e| e.secret_sha256 == hash).ok_or(GuestError::NoApprover)?;
         entry.approved_by = (entry.kind == KeyKind::View).then(|| by.name.clone());
     }
+    let from_old_cookie = |e: &GuestEntry| e.made_by == crate::keys::OLD_COOKIE;
+    if from_old_cookie(&entry) && list.entries.iter().filter(|e| from_old_cookie(e)).count() >= OLD_COOKIE_KEYS_MAX {
+        return Err(GuestError::OldCookieKeys);
+    }
     list.entries.push(entry);
     (store.check)(list).map_err(GuestError::Refused)
+}
+
+/// Makes a place for a new `host` key: the key `own` of the same browser goes, then the `host` keys
+/// with the oldest use, while the list is full of them. It never removes a `full` or `view` key.
+fn make_host_place(list: &mut GuestList, own: Option<&str>) {
+    let is_host = |e: &GuestEntry| e.kind == KeyKind::Host;
+    list.entries.retain(|e| !is_host(e) || Some(e.secret_sha256.as_str()) != own);
+    while list.entries.iter().filter(|e| is_host(e)).count() >= HOST_KEYS_MAX {
+        let hosts = list.entries.iter().enumerate().filter(|(_, e)| is_host(e));
+        let Some((oldest, _)) = hosts.min_by(|(_, a), (_, b)| a.last_use().cmp(&b.last_use())) else { return };
+        list.entries.remove(oldest);
+    }
 }
 
 /// Removes the key `name` and what it approved, when `caller` may; gives how many keys went.
@@ -83,6 +100,15 @@ impl Guests {
     /// Adds a key and writes the file. `approver`: as in [`put`].
     pub(crate) fn add(&self, owner: &str, entry: GuestEntry, approver: Option<&str>, clock: &Clock) -> Result<(), GuestError> {
         self.change(owner, clock, |store, list| put(store, list, entry, approver))
+    }
+
+    /// Adds a `host` key and writes the file. A full list of `host` keys refuses nothing
+    /// ([`make_host_place`]): root asked for this key. `own`: the hash of the key that it replaces.
+    pub(crate) fn add_host(&self, owner: &str, entry: GuestEntry, own: Option<&str>, clock: &Clock) -> Result<(), GuestError> {
+        self.change(owner, clock, |store, list| {
+            make_host_place(list, own);
+            put(store, list, entry, None)
+        })
     }
 
     /// Ends what `which` names, when `caller` may (home-mode.md §3), and writes the file; gives how

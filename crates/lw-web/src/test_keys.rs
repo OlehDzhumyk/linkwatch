@@ -187,20 +187,41 @@ pub(super) struct Got {
     pub(super) body: String,
 }
 
-/// One request to the router of `st` from `peer`. `headers`: lines `Name: value`; a POST with a
-/// JSON or form body sends the `Origin` of [`HOST`].
+/// Where a request comes from and where it goes.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Place<'a> {
+    pub(super) peer: &'a str,
+    /// The own address of the connection.
+    pub(super) local: &'a str,
+    /// The `Host` header.
+    pub(super) host: &'a str,
+}
+
+/// A header line for [`ask`]: this POST has no `Origin`.
+pub(super) const NO_ORIGIN: &str = "Origin: ";
+
+/// One request to the router of `st` from `peer` to [`HOST`]. `headers`: lines `Name: value`; a POST
+/// has the type of its JSON or form body, and the `Origin` of its host unless `headers` has one.
 pub(super) async fn ask(st: &AppState, peer: &str, line: (&str, &str), headers: &[&str], body: &str) -> Got {
-    let mut r = axum::http::Request::builder().method(line.0).uri(line.1).header("Host", HOST);
+    ask_at(st, Place { peer, local: AT_HOST, host: HOST }, line, headers, body).await
+}
+
+/// [`ask`] at any place.
+pub(super) async fn ask_at(st: &AppState, at: Place<'_>, line: (&str, &str), headers: &[&str], body: &str) -> Got {
+    let mut r = axum::http::Request::builder().method(line.0).uri(line.1).header("Host", at.host);
     if line.0 == "POST" {
         let ctype = if body.starts_with('{') { "application/json" } else { "application/x-www-form-urlencoded" };
-        r = r.header("Origin", format!("http://{HOST}")).header("Content-Type", ctype);
+        r = r.header("Content-Type", ctype);
+        if !headers.iter().any(|h| h.starts_with("Origin: ")) {
+            r = r.header("Origin", format!("http://{}", at.host));
+        }
     }
-    for (k, v) in headers.iter().map(|h| h.split_once(": ").unwrap()) {
+    for (k, v) in headers.iter().filter(|h| **h != NO_ORIGIN).map(|h| h.split_once(": ").unwrap()) {
         r = r.header(k, v);
     }
     let r = r
-        .extension(axum::extract::ConnectInfo(SocketAddr::new(peer.parse().unwrap(), 40000)))
-        .extension(LocalAddr(AT_HOST.parse().unwrap()))
+        .extension(axum::extract::ConnectInfo(SocketAddr::new(at.peer.parse().unwrap(), 40000)))
+        .extension(LocalAddr(at.local.parse().unwrap()))
         .body(axum::body::Body::from(body.to_string()))
         .unwrap();
     let answer = router(st.clone()).call(r).await.unwrap();
@@ -215,4 +236,13 @@ pub(super) async fn ask(st: &AppState, peer: &str, line: (&str, &str), headers: 
 /// The `Cookie` header with `secret`.
 pub(super) fn with(secret: &str) -> String {
     format!("Cookie: linkwatch_token={secret}")
+}
+
+pub(super) const PHONE: &str = "User-Agent: Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36";
+
+/// A waiting browser at [`FAR`]: its code and its `Cookie` header.
+pub(super) async fn waiting(st: &AppState) -> (String, String) {
+    let got = ask(st, FAR, ("GET", "/signin"), &[PHONE], "").await;
+    let code = got.body.split_once(r#"id="pair-code">"#).unwrap().1.split('<').next().unwrap().to_string();
+    (code, format!("Cookie: linkwatch_pair={}", got.pair.unwrap()))
 }

@@ -85,6 +85,16 @@ impl Caller {
         self.by == Some(By::OldCookie)
     }
 
+    /// A command that root ran on the host: the owner token as Bearer from a host peer.
+    pub(crate) fn host_command(&self) -> bool {
+        self.host && self.by == Some(By::Bearer)
+    }
+
+    /// The caller comes by a cookie, so any page in its browser can make it send a request.
+    pub(crate) fn by_cookie(&self) -> bool {
+        matches!(self.by, Some(By::Key | By::OldCookie))
+    }
+
     /// The key that an approval of this caller depends on: none for the host and for Bearer.
     pub(crate) fn approver(&self) -> Option<Arc<str>> {
         self.key.clone().filter(|_| !self.host && self.by == Some(By::Key))
@@ -115,7 +125,7 @@ pub(crate) async fn signed_out(st: AppState, caller: Caller) {
         (Some(By::OldCookie), _) => st.guests.old_cookies_changed() == changed && st.guests.old_cookie_counts(&clock(&st)),
         _ => true,
     };
-    if !matches!(caller.by, Some(By::Key | By::OldCookie)) {
+    if !caller.by_cookie() {
         return std::future::pending().await;
     }
     loop {

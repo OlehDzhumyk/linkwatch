@@ -49,6 +49,9 @@ pub(crate) struct PairTexts {
     open_ui: &'static str,
     view_only: &'static str,
     full: &'static str,
+    only_host: &'static str,
+    /// After `only_host`: the command.
+    run_there: &'static str,
     name: &'static str,
     pub(crate) guest_failed: &'static str,
     guest_refused: &'static str,
@@ -57,7 +60,7 @@ pub(crate) struct PairTexts {
 const EN: PairTexts = PairTexts {
     code: "en",
     approve_title: "Approve this browser",
-    approve_scan: "Scan the code with a phone that is signed in to linkwatch.",
+    approve_scan: "Scan the code with a phone that is signed in to linkwatch. A phone gives view-only access.",
     approve_cmd: "Or run on the device:",
     first_device: "First device:",
     waiting: "Waiting for approval… The code works for {min} more minutes.",
@@ -82,6 +85,8 @@ const EN: PairTexts = PairTexts {
     open_ui: "Open linkwatch",
     view_only: "View only",
     full: "Full access",
+    only_host: "Only the measuring computer gives full access.",
+    run_there: "Run there:",
     name: "Name of this device",
     guest_failed: "The owner allowed this browser, but its access could not be saved. Ask the owner to try again.",
     guest_refused: "Cannot allow this browser:",
@@ -90,7 +95,7 @@ const EN: PairTexts = PairTexts {
 const UK: PairTexts = PairTexts {
     code: "uk",
     approve_title: "Підтвердьте цей браузер",
-    approve_scan: "Відскануйте код телефоном, на якому вже виконано вхід у linkwatch.",
+    approve_scan: "Відскануйте код телефоном, на якому вже виконано вхід у linkwatch. Телефон дає доступ лише для перегляду.",
     approve_cmd: "Або виконайте на пристрої:",
     first_device: "Перший пристрій:",
     waiting: "Чекаємо на підтвердження… Код діє ще {min} хв.",
@@ -116,6 +121,8 @@ const UK: PairTexts = PairTexts {
     open_ui: "Відкрити linkwatch",
     view_only: "Тільки перегляд",
     full: "Повний доступ",
+    only_host: "Повний доступ дають лише на вимірювальному комп'ютері.",
+    run_there: "Виконайте там:",
     name: "Назва цього пристрою",
     guest_failed: "Власник дозволив цей браузер, але його доступ не вдалося зберегти. Попросіть власника спробувати ще раз.",
     guest_refused: "Не вдалося дозволити цей браузер:",
@@ -132,12 +139,7 @@ pub(crate) fn qr_target(host: &str, code: &Code) -> Option<String> {
     if !plain {
         return None;
     }
-    let name = match host.strip_prefix('[') {
-        Some(v6) => v6.split(']').next().unwrap_or(""),
-        None => host.rsplit_once(':').map_or(host, |(h, _)| h),
-    };
-    let loopback = name.eq_ignore_ascii_case("localhost") || name.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
-    (!loopback).then(|| format!("http://{host}/pair?code={}", code.as_str()))
+    (!crate::host_block::loopback_name(host)).then(|| format!("http://{host}/pair?code={}", code.as_str()))
 }
 
 /// The QR of `text` as inline SVG (no script, no image request). None when it does not fit.
@@ -227,9 +229,9 @@ fn small_page(t: &PairTexts, title: &str, body: &str, status: StatusCode) -> Res
 }
 
 /// The Allow page of the owner: the code, the user agent, the address and the age of the waiting
-/// browser, and the "Allow" form: view only (checked, access-model.md §11 Q1) or full access, and
-/// the name of a view-only device.
-pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration) -> Response {
+/// browser, and the "Allow" form: view only (checked, access-model.md §11 Q1) or, for a host request
+/// (`host`), full access, and the name of a view-only device.
+pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration, host: bool) -> Response {
     let [l_code, l_browser, l_address, l_age] = t.labels;
     let body = format!(
         r#"<p>{q}</p>
@@ -243,7 +245,7 @@ pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration) -> Response {
 <form method="post" action="/pair?lang={lang}">
 <input type="hidden" name="code" value="{plain}">
 <p><label><input type="radio" name="kind" value="view" checked> {view_only}</label><br>
-<label><input type="radio" name="kind" value="full"> {full}</label></p>
+{full}</p>
 <label for="name">{name_label}</label>
 <input id="name" name="name" value="{name}" maxlength="32" pattern="[a-z0-9-]{{1,32}}" autocapitalize="off" spellcheck="false">
 <button type="submit">{allow}</button>
@@ -258,7 +260,8 @@ pub(crate) fn allow_page(t: &PairTexts, e: &Entry, now: Duration) -> Response {
         plain = e.code.as_str(),
         allow = t.allow,
         view_only = t.view_only,
-        full = t.full,
+        full =
+            if host { format!(r#"<label><input type="radio" name="kind" value="full"> {}</label>"#, t.full) } else { t.only_host.into() },
         name_label = t.name,
         name = crate::pairing_routes::guest_name(None, &e.code),
     );
@@ -273,11 +276,13 @@ pub(crate) enum AllowAnswer {
     NotFound,
     Already,
     BadCode,
+    /// Full access without a host request (home-mode.md §3).
+    OnlyHost,
     /// The page was loaded with an old cookie (home-mode.md §4).
     LoadAgain,
 }
 
-/// An answer page of `/pair`. `code` is shown only in the device command of `NotOwner`.
+/// An answer page of `/pair`. `code` is shown only in the device command of `NotOwner` and `OnlyHost`.
 pub(crate) fn answer_page(t: &PairTexts, answer: AllowAnswer, code: Option<&Code>) -> Response {
     let (text, status) = match answer {
         AllowAnswer::Allowed => (t.allowed, StatusCode::OK),
@@ -285,13 +290,15 @@ pub(crate) fn answer_page(t: &PairTexts, answer: AllowAnswer, code: Option<&Code
         AllowAnswer::NotFound => (t.not_found, StatusCode::NOT_FOUND),
         AllowAnswer::Already => (t.already, StatusCode::CONFLICT),
         AllowAnswer::BadCode => (t.bad_code, StatusCode::BAD_REQUEST),
+        AllowAnswer::OnlyHost => (t.only_host, StatusCode::FORBIDDEN),
         AllowAnswer::LoadAgain => (t.load_again, StatusCode::FORBIDDEN),
     };
     let mut body = format!("<p>{text}</p>");
     match answer {
-        AllowAnswer::NotOwner => {
+        AllowAnswer::NotOwner | AllowAnswer::OnlyHost => {
+            let run = if matches!(answer, AllowAnswer::OnlyHost) { t.run_there } else { t.approve_cmd };
             let shown = code.map_or_else(|| "<code>".into(), Code::shown);
-            body.push_str(&format!("<p>{}</p>\n<pre><code>{APPROVE_COMMAND} {}</code></pre>", t.approve_cmd, escape(&shown)));
+            body.push_str(&format!("<p>{}</p>\n<pre><code>{APPROVE_COMMAND} {}</code></pre>", run, escape(&shown)));
         }
         AllowAnswer::Allowed => body.push_str(&format!(r#"<p><a href="/">{}</a></p>"#, t.open_ui)),
         _ => {}

@@ -60,7 +60,11 @@ fn cookie() -> String {
 
 async fn send(addr: SocketAddr, method: &str, path: &str, headers: &[&str]) -> String {
     let body = if method == "POST" { "{}" } else { "" };
-    let extra: String = headers.iter().map(|h| format!("{h}\r\n")).collect();
+    let mut extra: String = headers.iter().map(|h| format!("{h}\r\n")).collect();
+    // As a browser does: the guard refuses a POST with a cookie and without an `Origin` (task 0567).
+    if method == "POST" && !headers.iter().any(|h| h.starts_with("Origin:")) {
+        extra.push_str(&format!("Origin: http://{addr}\r\n"));
+    }
     let req =
         format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     raw(addr, &req).await
