@@ -177,7 +177,7 @@ async fn a_phone_with_an_old_cookie_that_opens_pair_first_owns_its_approval() {
     let tablet = ask(&st, FAR, ("GET", "/signin/pair/done"), &[&wait], "").await.cookie.unwrap();
     let name = keys_in(dir.path()).entries[0].name.clone();
     let got = ask(&st, AT_HOST, ("POST", "/api/credentials/revoke"), &[AUTH], &format!(r#"{{"name":"{name}"}}"#)).await;
-    assert_eq!((got.code, got.body.as_str()), (200, r#"{"revoked":2}"#));
+    assert_eq!((got.code, got.body.as_str()), (200, r#"{"revoked":2,"everyone_stays":false}"#));
     for secret in [phone, tablet] {
         assert_eq!(ask(&st, FAR, ("GET", "/api/status"), &[&with(&secret)], "").await.code, 401);
     }
@@ -333,7 +333,7 @@ async fn open_live_streams_end_with_their_key() {
     let (_, _, keys) = req(addr, "GET", "/api/credentials", &[AUTH], "").await;
     let name = test_util::json(&keys)[0]["name"].as_str().unwrap().to_string();
     let (c, _, b) = req(addr, "POST", "/api/credentials/revoke", &[AUTH, JSON], &format!(r#"{{"name":"{name}"}}"#)).await;
-    assert_eq!((c, b.as_str()), (200, r#"{"revoked":2}"#));
+    assert_eq!((c, b.as_str()), (200, r#"{"revoked":2,"everyone_stays":false}"#));
     for s in &mut streams {
         assert!(ends(s).await, "the stream of a revoked key is open");
     }
