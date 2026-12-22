@@ -17,8 +17,12 @@ pub(crate) fn home_file(cfg: &Config, token: &FileToken, file: &HomeRead) -> Opt
     match file {
         HomeRead::Missing => None,
         HomeRead::Good(r) if !r.enabled => None,
-        HomeRead::Good(_) => match (cfg.web.resolve(token).source, token) {
-            (TokenSource::Config | TokenSource::File, _) => Some(item(Level::Ok, t::HOME_NAME.p(), t::HOME_ON.p(), None)),
+        HomeRead::Good(r) => match (cfg.web.resolve(token).source, token) {
+            // The service takes the choice of another owner token out of the file, so the file is enough here.
+            (TokenSource::Config | TokenSource::File, _) => {
+                let on = if r.everyone_for.is_some() { t::HOME_EVERYONE } else { t::HOME_ON };
+                Some(item(Level::Ok, t::HOME_NAME.p(), on.p(), None))
+            }
             // This user cannot read the token file: not known. The token line has the repair.
             (_, FileToken::NoAccess(_)) => None,
             // The token line names the repair of a bad file: a new token is not always the right one.
@@ -49,12 +53,15 @@ mod tests {
             Ok(r) => HomeRead::Good(r),
             Err(why) => HomeRead::Bad(why),
         };
-        let off = good.replace("enabled = true", "enabled = false").replace("everyone_for = \"0123456789abcdef\"\n", "");
+        let with_key = good.replace("everyone_for = \"0123456789abcdef\"\n", "");
+        let off = with_key.replace("enabled = true", "enabled = false");
         let no_access = HomeRead::NoAccess("cannot read web-home.toml: permission denied".into());
         // (case, config, file) -> level and a part of the line, None for no line
         let rows = [
             ("no file", &cfg, HomeRead::Missing, None),
-            ("on", &cfg, read(good), Some((Level::Ok, "on"))),
+            ("on, for everyone", &cfg, read(good), Some((Level::Ok, "full access without a sign-in"))),
+            ("on, for everyone: how to end it", &cfg, read(good), Some((Level::Ok, "sudo linkwatch web home everyone off"))),
+            ("on", &cfg, read(&with_key), Some((Level::Ok, "on"))),
             ("off", &cfg, read(&off), None),
             ("a bad MAC", &cfg, read(&good.replace(":01", ":TestNet")), Some((Level::Warn, "home mode is off"))),
             ("a future version", &cfg, read(&good.replace("version = 1", "version = 2")), Some((Level::Warn, "delete web-home.toml"))),
@@ -68,7 +75,8 @@ mod tests {
             let (Some(l), Some((_, part))) = (line, want) else { continue };
             let text = format!("{} {}", l.detail, l.fix.as_deref().unwrap_or(""));
             assert!(text.contains(part), "{case}: {text}");
-            assert!(!text.contains("TestNet") && !text.contains("00:00:5e"), "{case}: {text}");
+            assert!(!text.contains("TestNet") && !text.contains("00:00:5e") && !text.contains("0123456789abcdef"), "{case}: {text}");
+            assert_eq!(text.contains("every device"), case.starts_with("on, for everyone"), "{case}: {text}");
         }
     }
 
