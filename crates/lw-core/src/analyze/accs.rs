@@ -1,6 +1,7 @@
 //! The accumulators of the streaming analyzer: what it keeps per interface and for the host while
 //! envelopes arrive (stage `ingest`, `ingest::Ingested::push`), and what the stages read after it.
 
+use super::rtt_counts::RttCounts;
 use super::stages::episodes::OpenEp;
 use super::*;
 
@@ -8,8 +9,8 @@ use super::*;
 pub(super) struct BandAcc {
     pub(super) ticks: u64,
     pub(super) bad_ticks: u64,
-    pub(super) gw: Vec<f32>,
-    pub(super) net: Vec<f32>,
+    pub(super) gw: RttCounts,
+    pub(super) net: RttCounts,
     pub(super) signal: Vec<i32>,
     pub(super) channels: BTreeSet<u32>,
 }
@@ -93,14 +94,14 @@ pub(super) struct RttAcc {
     pub(super) hour_ticks: [u64; 24],
     pub(super) hour_loss: [u64; 24],
     /// Probe RTTs (ms) outside speed tests, by local hour. The overall, peak (18-24) and
-    /// off-peak lists of the report are pooled from these when needed, so each value is kept once.
-    pub(super) hour_gw: [Vec<f32>; 24],
-    pub(super) hour_net: [Vec<f32>; 24],
+    /// off-peak percentiles of the report read these together, so each value is counted once.
+    pub(super) hour_gw: [RttCounts; 24],
+    pub(super) hour_net: [RttCounts; 24],
     /// Per-minute RTT medians (raw values only for the newest minute).
     pub(super) minutes: super::minutes::MinuteRtts,
     /// RTTs during our own speed test (latency under load).
-    pub(super) loaded_gw: Vec<f32>,
-    pub(super) loaded_net: Vec<f32>,
+    pub(super) loaded_gw: RttCounts,
+    pub(super) loaded_net: RttCounts,
 }
 
 /// What the Wi-Fi stream and the samples say about the radio of one path.

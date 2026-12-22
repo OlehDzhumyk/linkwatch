@@ -24,6 +24,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Changed
 
+- **The RTTs of a long session need no more memory than those of a week (task 0238, ADR 0022):** the analysis keeps counts per value in place of each RTT, at most 36 KiB per list. A median or a percentile of a long session is at most 0.4 % away from the exact one; with up to 4096 different RTTs in a list (more than one hour of 1 s ticks) it is exact. The router and Wi-Fi readings and the minute medians still grow with the session, so the limit of about 30 days without retention stays.
 - **The sign-in page shows the QR code only after a button (task 0569):** the text now names the page "Access" on the measuring computer first, then the command.
 - **The `isp` and `landlord` packs do not list the temperature and the data retention of the measuring host (task 0525):** the `admin` pack, the Markdown report and the web report keep these notes. A note that limits a result (clock, power save, CPU, excluded incidents) stays in every pack.
 - **`compare` and a pack of more than one session take the same path of a session as the report and a pack of one session (task 0296):** the path with the lowest availability, not always the Wi-Fi path. When paths are equal, it is the Wi-Fi path, now also in the report of the web UI and in a pack of one session. The signal and the retry rate of a row are always those of the Wi-Fi path, so a weak signal stays visible beside a worse cable.

@@ -2,7 +2,7 @@
 //!
 //! Only the newest minute keeps its raw RTTs. When a sample of a later minute arrives, the open
 //! minute closes and keeps only its two medians, so a long session holds two numbers per minute
-//! instead of every RTT a second time (the per-hour lists hold them once).
+//! instead of every RTT (the per-hour lists keep counts, not times).
 //!
 //! Samples of one interface arrive in time order. A sample of an earlier minute (the wall clock
 //! stepped back) closes the open minute and opens the earlier one again. If that minute was

@@ -1,11 +1,11 @@
 ---
 id: 0238
 title: A7: memory of the analysis stays bounded for sessions longer than 30 days (aggregates instead of per-tick lists)
-status: todo
+status: doing
 priority: p2
 size: m
 depends: 0237
-branch:
+branch: t3/task-0238
 ---
 
 ## Why

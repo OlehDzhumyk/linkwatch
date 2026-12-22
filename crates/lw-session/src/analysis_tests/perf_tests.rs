@@ -398,19 +398,77 @@ fn collector_lines(i: i64) -> Vec<Record> {
     out
 }
 
-/// One open of the 7-day window that ends on `today`, as the live analysis does: the peak memory
-/// of the process (VmHWM, reset to the current size first), the size before the open (the base),
-/// the window lines and the episodes.
-fn window_hwm(dir: &std::path::Path, today: chrono::NaiveDate) -> (u64, u64, usize, usize) {
+/// Another RTT in each tick, as a real line has: 2 to 34 ms to the router, 8 ms more to the
+/// internet. [`Gen`] alone has 7 different RTTs, too few to fill the lists of the analyzer.
+fn vary_rtts(recs: &mut [Record], i: i64) {
+    // The step is prime to the number of steps, so no RTT comes twice.
+    let rtt = 2.0 + (i * 7_368_787 % 10_000_019) as f64 * 32.0 / 10_000_019.0;
+    for r in recs {
+        if let Record::Sample(s) = r {
+            if let Some(gw) = s.gw.as_mut().filter(|g| g.ok) {
+                gw.rtt_ms = Some(rtt);
+            }
+            s.net.rtt_ms = Some(rtt + 8.0);
+        }
+    }
+}
+
+/// One open analysis with its report, and its memory in kB. The memory of an analysis is free only
+/// when this is dropped, so while it lives, the next open cannot use the same memory again.
+struct Opened {
+    _live: crate::session::LiveSession,
+    _result: crate::session::SessionResult,
+    lines: usize,
+    episodes: usize,
+    /// The size of the process (VmRSS) before the open.
+    base: u64,
+    /// What the process keeps more after the report than before the open.
+    grown: u64,
+    /// The peak (VmHWM, set to the base first).
+    peak: u64,
+}
+
+/// Opens the 7-day window that ends on `today`, as the live analysis does; `None`: the whole
+/// session, as without retention.
+fn open_analysis(dir: &std::path::Path, today: Option<chrono::NaiveDate>) -> Opened {
     use crate::session::{LiveSession, LoadOpts, limits::ANALYSIS_WINDOW_DAYS, window::first_day};
     reset_hwm();
     let base = rss_kb();
-    let mut live = LiveSession::open_from(dir, LoadOpts::default(), Some(first_day(today, ANALYSIS_WINDOW_DAYS))).unwrap();
+    let mut live = LiveSession::open_from(dir, LoadOpts::default(), today.map(|t| first_day(t, ANALYSIS_WINDOW_DAYS))).unwrap();
     let lines = live.refresh();
-    let rep = live.report().report;
-    let hwm = hwm_kb();
-    assert!(rep.kept_from.is_some(), "{today}: the window cuts the session");
-    (hwm, base, lines, rep.episodes.len())
+    let result = live.report();
+    let (peak, grown) = (hwm_kb(), rss_kb().saturating_sub(base));
+    assert_eq!(result.report.kept_from.is_some(), today.is_some(), "{today:?}: only the window cuts the session");
+    let episodes = result.report.episodes.len();
+    Opened { _live: live, _result: result, lines, episodes, base, grown, peak }
+}
+
+impl Opened {
+    fn print(&self, name: &str) {
+        let Self { lines, episodes, base, grown, peak, .. } = self;
+        println!(
+            "perf-60 {name}: {lines} lines, {episodes} episodes; RSS grew by {grown} kB, VmHWM {peak} kB, {} kB above the base {base} kB",
+            peak.saturating_sub(*base)
+        );
+    }
+}
+
+/// Opens the window of `today` again and again, and keeps each one, until two opens in a row grow
+/// the process by the same amount (within 10 %). Then the memory that the writer and earlier
+/// opens freed is used up, and the growth of one more open is its own cost.
+fn use_up_free_memory(dir: &std::path::Path, today: chrono::NaiveDate) -> Vec<Opened> {
+    const MAX_OPENS: usize = 12;
+    let mut held: Vec<Opened> = Vec::new();
+    while held.len() < MAX_OPENS {
+        let o = open_analysis(dir, Some(today));
+        o.print("B (fills free memory)");
+        let steady = held.last().is_some_and(|last| last.grown > 0 && last.grown.abs_diff(o.grown) <= last.grown / 10);
+        held.push(o);
+        if steady {
+            return held;
+        }
+    }
+    panic!("the growth of one open is not steady after {MAX_OPENS} opens");
 }
 
 /// A second session folder with the files of the first `days` days of `src` (hard links, so no
@@ -427,16 +485,20 @@ fn first_days(src: &std::path::Path, data: &std::path::Path, last: chrono::Naive
 
 /// Task 0326 round 2b (ADR 0013 D5 rule 7): a continuous session of 60 days with every stream, the
 /// collector streams included (about 233 000 lines a day, the size of a recorded day plus the
-/// collector streams: review r1 f1). The live analysis reads the 7-day window only: the absolute
-/// peak memory of the process (VmHWM) stays within 96 MB, and the window costs the same at day 30
-/// and at day 60 (it does not grow with the session). Prints the numbers for docs/ROADMAP.md §9.
+/// collector streams: review r1 f1), and another RTT in each tick (task 0238). The live analysis
+/// reads the 7-day window only: the absolute peak memory of the process (VmHWM) stays within
+/// 96 MB, and the window costs the same at day 30 and at day 60 (it does not grow with the
+/// session). Prints the numbers for docs/ROADMAP.md §9.
 ///
-/// Two phases (round 2c, ROADMAP §9): A opens the window while the writer and the generator of the
-/// session live in the process (at day 30, then at day 60), as before; B opens the windows of day
-/// 30 and day 60 again after the writer is gone, so the process holds the analysis alone (day 60,
-/// day 30, day 60 again: the order effect of the allocator shows). The growth rule is checked on
-/// B, on the memory above the base: when A grows and B does not, the growth is the test process,
-/// not the analysis.
+/// Three phases (ROADMAP §9):
+/// - A opens the window while the writer and the generator of the session live in the process, at
+///   day 30, then at day 60. The bound is checked here.
+/// - B opens the windows of day 30 and day 60 after the writer is gone, and compares how much each
+///   open grows the resident memory. All opens stay alive ([`use_up_free_memory`]): a peak
+///   (VmHWM) or a size after a dropped open says little, because the next open uses the free
+///   memory again (task 0326 round 3).
+/// - C opens the whole session of 30 and of 60 days, as without retention. Printed only: the lists
+///   with one value per minute or per poll grow with the session.
 #[test]
 #[ignore = "perf measurement; run explicitly (release build, a few GB of free disk)"]
 fn sixty_day_continuous_session_window_memory() {
@@ -447,53 +509,38 @@ fn sixty_day_continuous_session_window_memory() {
     let d = perf_dir();
     let mut s = SynthSession::create(d.path(), &meta("perf60", t0), t0).unwrap();
     let mut g = Gen::new(true);
-    let mut phase_a = |s: &mut SynthSession, days: i64| -> u64 {
+    for days in [30, 60] {
         for i in (days - 30) * 86_400..days * 86_400 {
             let mut recs = g.tick(i);
+            vary_rtts(&mut recs, i);
             recs.extend(collector_lines(i));
             s.write(t0 + Duration::seconds(i), recs);
         }
         s.wait_compressions();
-        let (hwm, base, lines, episodes) = window_hwm(s.dir(), today(days));
         let (bytes, plain, gz) = disk_size(s.dir());
-        println!(
-            "perf-60 A (writer in the process): day {days}: {} MB on disk ({plain} plain, {gz} gzip); window {lines} lines, {episodes} episodes; VmHWM {hwm} kB, {} kB above the base {base} kB",
-            bytes / 1_000_000,
-            hwm.saturating_sub(base),
-        );
-        hwm
-    };
-    let a30 = phase_a(&mut s, 30);
-    let a60 = phase_a(&mut s, 60);
+        println!("perf-60: day {days}: {} MB on disk ({plain} plain, {gz} gzip)", bytes / 1_000_000);
+        let o = open_analysis(s.dir(), Some(today(days)));
+        o.print(&format!("A (writer in the process), day {days}"));
+        assert!(o.peak <= BOUND_KB, "A day {days}: VmHWM {} kB; the bound is {BOUND_KB} kB", o.peak);
+    }
     let dir = s.dir().to_path_buf();
     s.finish().unwrap();
     let at30 = first_days(&dir, d.path(), today(30));
-    // Phase B: the base is the same for the three opens (nothing else changes between them), so
-    // the memory above the base is the measure of the window (review 0454 f5).
-    let phase_b = |dir: &std::path::Path, days: i64| -> (u64, u64) {
-        let (hwm, base, lines, episodes) = window_hwm(dir, today(days));
-        let above = hwm.saturating_sub(base);
-        println!(
-            "perf-60 B (analysis alone): day {days}: window {lines} lines, {episodes} episodes; VmHWM {hwm} kB, {above} kB above the base {base} kB"
-        );
-        (hwm, above)
+
+    let mut held = use_up_free_memory(&dir, today(60));
+    let mut open = |name: &str, dir: &std::path::Path, day: Option<i64>| -> u64 {
+        let o = open_analysis(dir, day.map(today));
+        o.print(name);
+        let grown = o.grown;
+        held.push(o);
+        grown
     };
-    let (b60, b60_above) = phase_b(&dir, 60);
-    let (_, b30_above) = phase_b(&at30, 30);
-    let (b60_again, b60_again_above) = phase_b(&dir, 60);
-    let b60_above_max = b60_above.max(b60_again_above);
-    println!(
-        "perf-60: ratio day 60 / day 30: A (absolute) {:.3}, B (above the base) {:.3}",
-        a60 as f64 / a30 as f64,
-        b60_above_max as f64 / b30_above as f64
-    );
-    for (name, hwm) in [("A day 60", a60), ("B day 60", b60.max(b60_again))] {
-        assert!(hwm <= BOUND_KB, "{name}: VmHWM {hwm} kB; the bound is {BOUND_KB} kB");
-    }
-    // The same window at both lengths, with the analysis alone in the process: more than 25 % more
-    // memory above the base at day 60 is a growth with the session length.
-    assert!(
-        b60_above_max <= b30_above + b30_above / 4,
-        "analysis alone, above the base: day 30: {b30_above} kB, day 60: {b60_above} and {b60_again_above} kB"
-    );
+    let b30 = open("B (analysis alone), day 30", &at30, Some(30));
+    let b60 = open("B (analysis alone), day 60", &dir, Some(60));
+    let c30 = open("C (whole session), 30 days", &at30, None);
+    let c60 = open("C (whole session), 60 days", &dir, None);
+    println!("perf-60: day 60 / day 30: B {:.3}, C {:.3}", b60 as f64 / b30 as f64, c60 as f64 / c30 as f64);
+    // The same window at both lengths: more than 25 % more memory at day 60 is a growth with the
+    // session length.
+    assert!(b30 > 0 && b60 <= b30 + b30 / 4, "window, analysis alone: day 30 grew by {b30} kB, day 60 by {b60} kB");
 }
