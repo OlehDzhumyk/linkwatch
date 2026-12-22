@@ -2,8 +2,8 @@
 //! not read is not "not found" and not an empty list. The rest of the crate reads what it can and
 //! skips what it cannot, so a CLI command asks here first.
 //!
-//! Each function takes the question as a [`Probe`]: root reads every folder, so a test that runs
-//! as root gives its own.
+//! Each function takes its questions to the system as a [`Probe`]: root reads every folder, so a
+//! test that runs as root gives its own.
 
 use crate::model::SessionMeta;
 use crate::store;
@@ -11,14 +11,28 @@ use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
-/// Can this user read the folder? [`probe`] is the real one.
-pub type Probe = fn(&Path) -> io::Result<()>;
+/// The questions to the system. [`SYSTEM`] has the real ones.
+#[derive(Debug, Clone, Copy)]
+pub struct Probe {
+    /// Is it a folder? "No" also when this user may not search a folder on the way to it.
+    pub is_dir: fn(&Path) -> bool,
+    /// Can this user read the folder?
+    pub read: fn(&Path) -> io::Result<()>,
+    /// Is there an entry of this name? A link at the end is not followed, so for a bare name
+    /// "denied" is about the current folder and not about the target of the link.
+    pub look: fn(&Path) -> io::Result<()>,
+}
+
+pub const SYSTEM: Probe = Probe { is_dir: Path::is_dir, read: probe, look: |p| std::fs::symlink_metadata(p).map(|_| ()) };
 
 /// Why there is no session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoSession {
     Missing,
     Denied,
+    /// No such id under the data folder, and this user may not search the current folder: a folder
+    /// of this name can be there.
+    NotSearched,
 }
 
 /// Lists the folder and opens its `meta.json`. No such file is no error: the data folder has none.
@@ -30,28 +44,42 @@ pub fn probe(dir: &Path) -> io::Result<()> {
     }
 }
 
+fn is_denied(answer: io::Result<()>) -> bool {
+    answer.is_err_and(|e| e.kind() == ErrorKind::PermissionDenied)
+}
+
 fn denied(dir: &Path, probe: Probe) -> bool {
-    probe(dir).is_err_and(|e| e.kind() == ErrorKind::PermissionDenied)
+    is_denied((probe.read)(dir))
 }
 
 /// The folder that a session argument names ([`crate::session_path`]).
 pub fn named(data_dir: &Path, name: &str, probe: Probe) -> Result<PathBuf, NoSession> {
-    let dir = crate::session_path(data_dir, name);
+    let dir = crate::path_or_id(data_dir, name, probe.is_dir);
     if denied(&dir, probe) {
         return Err(NoSession::Denied);
     }
-    if dir.is_dir() {
-        return Ok(dir);
-    }
-    // The argument can also be a path that this user may not follow. A bare id is no path: in a
-    // current folder that this user may not search, each name is "denied" and says nothing.
-    Err(if !is_bare(name) && denied(Path::new(name), probe) { NoSession::Denied } else { NoSession::Missing })
+    if (probe.is_dir)(&dir) { Ok(dir) } else { Err(why_none(name, probe)) }
 }
 
-/// One name without a folder: a session id, or a bundle key (`evidence`).
+/// Why the argument `name`, which is no session under the data folder, is no session as a path.
+/// In a current folder that this user may not search, each relative path is "denied". For a bare
+/// name that says nothing: it can be an id or a bundle key.
+pub fn why_none(name: &str, probe: Probe) -> NoSession {
+    let path = Path::new(name);
+    if is_bare(name) && is_denied((probe.look)(path)) {
+        NoSession::NotSearched
+    } else if denied(path, probe) {
+        NoSession::Denied
+    } else {
+        NoSession::Missing
+    }
+}
+
+/// One name without a folder: a session id, or a bundle key (`evidence`). `sess/` is a path, but
+/// `components` drops the last separator.
 fn is_bare(name: &str) -> bool {
     let mut parts = Path::new(name).components();
-    matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None))
+    !name.contains(std::path::is_separator) && matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None))
 }
 
 /// The sessions of a data folder.
@@ -116,6 +144,8 @@ mod tests {
         if dir.join(CLOSED).exists() { Err(ErrorKind::PermissionDenied.into()) } else { probe(dir) }
     }
 
+    const USER: Probe = Probe { read: user, ..SYSTEM };
+
     fn at(hour: u32) -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 3, 1, hour, 0, 0).unwrap()
     }
@@ -142,50 +172,103 @@ mod tests {
             let lost = data.path().join("lost+found");
             std::fs::create_dir(&lost).unwrap();
             std::fs::write(lost.join(CLOSED), "").unwrap();
-            let all = list(data.path(), user).unwrap();
+            let all = list(data.path(), USER).unwrap();
             assert_eq!(all.sessions.iter().map(|(d, _)| d).collect::<Vec<_>>(), [&open]);
             assert_eq!(all.denied, [at(closed_hour).format(STAMP).to_string()], "lost+found is no session");
-            assert_eq!(newest(data.path(), user), if newest_ok { Ok(open) } else { Err(NoSession::Denied) }, "{closed_hour}");
+            assert_eq!(newest(data.path(), USER), if newest_ok { Ok(open) } else { Err(NoSession::Denied) }, "{closed_hour}");
         }
     }
 
-    /// Review 0604 r1 f1: the user may not search the current folder, so the system says "denied" for
-    /// each relative path. A bare name is an id under the data folder: missing there is missing. A
-    /// relative path of two parts is never an id, so the user must know that it was not looked at.
+    /// The system for a user who may not search the current folder: "denied" for each relative path.
+    const CLOSED_HERE: Probe = Probe {
+        is_dir: |d| d.is_absolute() && d.is_dir(),
+        read: |d| if d.is_absolute() { user(d) } else { no_relative(d) },
+        look: no_relative,
+    };
+    /// Each name in the current folder is a link to a session in a closed folder.
+    const LINKS_HERE: Probe = Probe { look: |_| Ok(()), ..CLOSED_HERE };
+
+    fn no_relative(d: &Path) -> io::Result<()> {
+        // The system looks at no folder for an empty path.
+        Err(if d.as_os_str().is_empty() { ErrorKind::NotFound } else { ErrorKind::PermissionDenied }.into())
+    }
+
+    /// Tasks 0604 and 0606: the reason is true for each kind of argument and current folder. The
+    /// current folder of the test itself is the open one: it has the folder `src`.
     #[test]
-    fn a_closed_current_folder_does_not_make_a_bare_name_denied() {
-        let relative_closed: Probe = |d| if d.is_relative() { Err(ErrorKind::PermissionDenied.into()) } else { user(d) };
+    fn the_reason_is_true_for_each_argument_and_current_folder() {
+        const DENIED: Result<PathBuf, NoSession> = Err(NoSession::Denied);
+        const MISSING: Result<PathBuf, NoSession> = Err(NoSession::Missing);
+        const NOT_SEARCHED: Result<PathBuf, NoSession> = Err(NoSession::NotSearched);
         let data = tempfile::tempdir().unwrap();
         let open = session(data.path(), 10, false);
         let closed = session(data.path(), 9, true);
-        let id = |d: &Path| d.file_name().unwrap().to_str().unwrap().to_owned();
-        for (name, want) in [
-            ("outage-1".to_owned(), Err(NoSession::Missing)),
-            (id(&open), Ok(open.clone())),
-            (id(&closed), Err(NoSession::Denied)),
-            (closed.to_str().unwrap().to_owned(), Err(NoSession::Denied)),
-            ("folder/outage-1".to_owned(), Err(NoSession::Denied)),
-            ("./outage-1".to_owned(), Err(NoSession::Denied)),
-        ] {
-            assert_eq!(named(data.path(), &name, relative_closed), want, "{name}");
+        let (open_id, closed_id) = (open.file_name().unwrap().to_str().unwrap(), closed.file_name().unwrap().to_str().unwrap());
+        let (gone, open_slash) = (data.path().join("gone"), format!("{open_id}/"));
+        let here = |p: &str| Ok(PathBuf::from(p));
+        // Argument; then the current folder: open, closed, with links to a closed session.
+        let rows = [
+            (open_id, [Ok(open.clone()), Ok(open.clone()), Ok(open.clone())]),
+            (&open_slash, [Ok(open.clone()), Ok(open.clone()), Ok(open.clone())]),
+            (closed_id, [DENIED, DENIED, DENIED]),
+            (open.to_str().unwrap(), [Ok(open.clone()), Ok(open.clone()), Ok(open.clone())]),
+            (closed.to_str().unwrap(), [DENIED, DENIED, DENIED]),
+            (gone.to_str().unwrap(), [MISSING, MISSING, MISSING]),
+            ("outage-1", [MISSING, NOT_SEARCHED, DENIED]),
+            ("outage-1/", [MISSING, DENIED, DENIED]),
+            ("./outage-1", [MISSING, DENIED, DENIED]),
+            ("folder/outage-1", [MISSING, DENIED, DENIED]),
+            ("src", [here("src"), NOT_SEARCHED, DENIED]),
+            ("src/", [here("src/"), DENIED, DENIED]),
+            ("./src", [here("./src"), DENIED, DENIED]),
+            ("src/analysis_tests", [here("src/analysis_tests"), DENIED, DENIED]),
+        ];
+        let mut wrong = Vec::new();
+        for (name, wants) in rows {
+            for (here, probe, want) in [("open", USER, &wants[0]), ("closed", CLOSED_HERE, &wants[1]), ("links", LINKS_HERE, &wants[2])] {
+                let got = named(data.path(), name, probe);
+                if got != *want {
+                    wrong.push(format!("{name:?} in {here}: {got:?}, not {want:?}"));
+                }
+            }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        for (name, want) in [(".", NoSession::Denied), ("..", NoSession::Denied), ("", NoSession::Missing)] {
+            assert_eq!(why_none(name, CLOSED_HERE), want, "{name:?}");
+        }
+        // The data folder itself is closed.
+        std::fs::write(data.path().join(CLOSED), "").unwrap();
+        for name in ["", "."] {
+            assert_eq!(named(data.path(), name, CLOSED_HERE), DENIED, "{name:?}");
+        }
+    }
+
+    /// The real `look` sees the link, not its target.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_there_also_when_its_target_is_not() {
+        let d = tempfile::tempdir().unwrap();
+        let link = d.path().join("link");
+        std::os::unix::fs::symlink(d.path().join("gone"), &link).unwrap();
+        assert!((SYSTEM.look)(&link).is_ok());
+        assert_eq!((SYSTEM.look)(&d.path().join("gone")).unwrap_err().kind(), ErrorKind::NotFound);
     }
 
     #[test]
     fn a_missing_folder_is_missing_and_a_closed_one_is_denied() {
         let data = tempfile::tempdir().unwrap();
         let gone = data.path().join("gone");
-        assert_eq!(newest(&gone, user), Err(NoSession::Missing));
-        assert_eq!(newest(data.path(), user), Err(NoSession::Missing), "no session yet");
-        assert_eq!(named(data.path(), "gone", user), Err(NoSession::Missing));
-        assert_eq!(named(&gone, "x", user), Err(NoSession::Missing));
+        assert_eq!(newest(&gone, USER), Err(NoSession::Missing));
+        assert_eq!(newest(data.path(), USER), Err(NoSession::Missing), "no session yet");
+        assert_eq!(named(data.path(), "gone", USER), Err(NoSession::Missing));
+        assert_eq!(named(&gone, "x", USER), Err(NoSession::Missing));
         let dir = session(data.path(), 10, true);
         for name in [dir.to_str().unwrap(), dir.file_name().unwrap().to_str().unwrap()] {
-            assert_eq!(named(data.path(), name, user), Err(NoSession::Denied), "{name}");
-            assert_eq!(named(data.path(), name, probe), Ok(dir.clone()), "{name}");
+            assert_eq!(named(data.path(), name, USER), Err(NoSession::Denied), "{name}");
+            assert_eq!(named(data.path(), name, SYSTEM), Ok(dir.clone()), "{name}");
         }
         std::fs::write(data.path().join(CLOSED), "").unwrap();
-        assert_eq!(newest(data.path(), user), Err(NoSession::Denied));
-        assert!(list(data.path(), user).is_err());
+        assert_eq!(newest(data.path(), USER), Err(NoSession::Denied));
+        assert!(list(data.path(), USER).is_err());
     }
 }

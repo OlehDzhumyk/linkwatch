@@ -4,6 +4,7 @@
 use super::list_sessions;
 use super::{analyze_text, compare_text, support_report_text};
 use lw_config::Config;
+use lw_session::access::{self, Probe};
 use lw_support_report::{RedactionLevel, SupportFormat, SupportOpts};
 use std::path::Path;
 
@@ -198,9 +199,11 @@ fn support_report_carries_the_marks_and_the_note_only_in_an_admin_pack() {
     }
 }
 
+pub(in crate::cli) const PROBE: Probe = Probe { read: probe, ..access::SYSTEM };
+
 /// What a user gets who is not root: a folder of mode 0000, and all in it, cannot be read. CI runs
-/// the tests as root, and root reads it; the real [`lw_session::access::probe`] decides the rest.
-pub(super) fn probe(dir: &Path) -> std::io::Result<()> {
+/// the tests as root, and root reads it; the real [`access::probe`] decides the rest.
+fn probe(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -209,7 +212,7 @@ pub(super) fn probe(dir: &Path) -> std::io::Result<()> {
             return Err(std::io::ErrorKind::PermissionDenied.into());
         }
     }
-    lw_session::access::probe(dir)
+    access::probe(dir)
 }
 
 /// A folder of mode 0000 until the end of the test: the clean-up must read it.
@@ -307,6 +310,6 @@ fn the_real_probe_sees_mode_0000_unless_root_asks() {
     let d = tempfile::tempdir().unwrap();
     let root = std::fs::metadata(d.path()).unwrap().uid() == 0;
     let _closed = Closed::new(d.path());
-    let kind = lw_session::access::probe(d.path()).err().map(|e| e.kind());
+    let kind = access::probe(d.path()).err().map(|e| e.kind());
     assert_eq!(kind, (!root).then_some(std::io::ErrorKind::PermissionDenied));
 }
