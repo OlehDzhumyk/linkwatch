@@ -144,6 +144,9 @@ fn sentence(code: &str) -> Option<&'static str> {
         "internet_part" => {
             "All paths failed, but not every path proves alone that the router answered through the whole outage. The ISP hop answered on one path at least, and external internet targets timed out."
         }
+        "upstream" => {
+            "All paths reached the router but failed beyond it — the ISP hop was not seen in most of the outage, so the line and the internet cannot be told apart."
+        }
         "upstream_part" => {
             "All paths failed, but not every path proves alone that the router answered through the whole outage. On the paths that give this result, the internet did not answer and the ISP hop was not seen in most of the outage, so the line and the internet cannot be told apart."
         }

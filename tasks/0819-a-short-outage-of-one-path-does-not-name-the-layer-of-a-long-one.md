@@ -29,7 +29,3 @@ Round 1 of the review of 0816 (`reviews/2026-12-23-0816-*`), a case that was the
 Each row is a test with the exact headline, red without the change. Full CI, then `scripts/verify-changed.sh` with the local fixtures.
 
 Files you own: `crates/lw-core/src/classify/**`, `crates/lw-core/src/analyze/**`, `crates/lw-core/src/verdict/**`, `crates/lw-run/src/tick/**`, `docs/adr/**`, `CHANGELOG.md`, `tasks/0819-*.md`
-
-## Follow-ups
-
-- The headline `upstream` ("the ISP hop was not seen") has the same small error as `upstream_part` had. Its test is in `src/cli/reports/tests.rs`, which this task does not own.

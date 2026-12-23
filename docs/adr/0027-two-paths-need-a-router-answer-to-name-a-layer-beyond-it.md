@@ -39,8 +39,9 @@ has the right rule since ADR 0010.
    without a hop result: 10 answers and then 190 s without a result do not say that the line works.
 2. **Fewer ticks beside another failing path.** One counted tick is enough
    (`MIN_COMPARED_EVIDENCE_TICKS`); one path alone needs three. The second path that fails at the same
-   time already shows that the failure is not one lost reply of a radio. This proof is good for the outage of
-   the path itself. For a longer outage of another path see decision 4.
+   time already shows that the failure is not one lost reply of a radio. This proof gives a
+   path a voice; it does not always give its own outage a layer. All failing paths get one result, and when another
+   path has a longer outage without proof, decision 4 limits it.
 3. **No path with the proof: `router_or_beyond`**, a new verdict. The router and the connection behind it
    are not separated. The attribution stays `network`. The confidence is medium, because the layer is
    open; a fact of the router itself (a reboot, its log) still gives high. The router can have
@@ -101,7 +102,7 @@ Task 0819 adds no other rule for one side. Live compares the outages up to now, 
 
 | Case | Live | Offline |
 |---|---|---|
-| A line outage, the path with the proof notices it 5 s after the other one | `router_or_beyond` for the first 20 s, then the layer | the layer |
+| A line outage, the path with the proof notices it 5 s after the other one | `wifi_problem` (or `wired_problem`) from 2 s after the start, `router_or_beyond` from 7 s, the layer from 19 s | the layer |
 | The path with the proof fails at the start of the outage and then loses its link | the layer while both outages have nearly the same length, then as the last row above | no layer beyond the router |
 
 ### Stored form
@@ -119,7 +120,10 @@ The report JSON and the web API have `router_or_beyond` itself. A verdict name t
 ## Consequences
 
 * Good: no sentence says that the router answered when it did not, live and in reports.
-* Good: an outage with router answers keeps its layer, attribution and confidence.
+* Good: an outage with router answers on each failing path keeps its layer, attribution and confidence.
+* Bad / cost: an outage with a router answer in all its ticks loses its layer beside a longer silent one that it does
+  not cover (task 0819). The Wi-Fi is silent for 300 s, and the cable fails for 150 s of it with router
+  answers: the episode of the cable is `router_or_beyond`, medium, too.
 * Bad / cost: a router that never answers ping, with a silent ISP hop, never proves a line outage. Two
   paths then say `router_or_beyond`. The advice says how to separate the two.
 * Good: two weak paths that lose router replies in different ticks keep the layer (task 0816).
@@ -133,10 +137,19 @@ The report JSON and the web API have `router_or_beyond` itself. A verdict name t
   A start in a router hang of 297 s, and then 3 answered ticks on the other path, gave the provider the fault with
   high confidence. Now it is `router_or_beyond`.
 * Bad / cost: a line outage has no layer when only one path has router answers and it notices the fault later than
-  in the first quarter of the outage. With 5 s of delay this is each outage shorter than about 20 s. Two short outages of
+  in the first quarter of the outage. With 5 s of delay this is each outage shorter than about 20 s, when the first path has no proof. One lost
+  router reply is sufficient for that: a line outage of 15 s, the cable 5 s late, and one lost reply on the Wi-Fi before the
+  cable fails (14 of 15 ticks are less than 95 %) is `router_or_beyond`; before, it was the line. Two short outages of
   one path in one long outage are not added: each must cover the long one alone.
+* Bad / cost: an alert with a small `min_outage_s` can go in the time before the layer is known. It names
+  `router_or_beyond`, and no second alert goes when the layer appears.
+* Bad / cost: the cover rule does not run when a path with the proof has the most counted bad ticks, or an equal
+  count. That path then names the layer also for an outage of another path that it covers little or not at all. The
+  report can say the line, high, with 0 % to 52 % of the other outage covered: our own speed test removes most
+  ticks of that outage from the count, or two outages of equal length overlap only in part. It was so before task 0819.
+  Task 0821 is for this.
 * Bad / cost: the cover rule compares counts and the start and end of the two outages, not each tick. Ticks that only one path counts (a
-  gap, our own speed test) make a small error. In 12,000 generated sequences with two and three paths, before and
+  gap, our own speed test) make an error in the share. In 12,000 generated sequences with two and three paths, before and
   after task 0819: ticks in which a layer is named from answers that cover less than 75 % of the longest outage,
   28,179 of 242,246 and 76 of 195,114; `internet_problem` without an answer of the hop, 6,546 ticks and 0. The live
   result changes in 2,629 sequences and the cause or the confidence of 1,786 of 32,036 episodes; 1,522 of

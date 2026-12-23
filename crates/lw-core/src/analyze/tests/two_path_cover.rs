@@ -135,6 +135,37 @@ fn only_answers_inside_the_long_outage_cover_it() {
             live: "line_part",
             ..OPEN
         },
+        // The 95 answers of the cable are 95 % of the ticks of the Wi-Fi, but only 55 are in its outage.
+        Case {
+            name: "the outage of the cable ends 40 s after the one of the Wi-Fi",
+            tick: |p, i| {
+                Some(match (p, i) {
+                    (1, 145..240) => LINE_DOWN,
+                    (1, _) => FINE,
+                    (_, 100..200) => LAN_DOWN,
+                    _ => FINE_NO_PING,
+                })
+            },
+            live_at: Some(199),
+            ..OPEN
+        },
+        // Two silent outages of 100 s: the cable covers 90 % of the first one and 50 % of the second one.
+        // At 189 s the second one is still short, so live has the layer.
+        Case {
+            name: "two longest outages, the cable covers one of them",
+            paths: 3,
+            tick: |p, i| {
+                Some(match (p, i) {
+                    (1, 100..190) => LINE_DOWN,
+                    (1, _) => FINE,
+                    (0, 100..200) | (2, 140..240) => LAN_DOWN,
+                    _ => FINE_NO_PING,
+                })
+            },
+            live_at: Some(189),
+            live: "line_part",
+            ..OPEN
+        },
     ]);
 }
 
@@ -234,6 +265,29 @@ fn a_path_without_a_hop_result_does_not_name_the_internet() {
                 _ => Some(FINE),
             },
             ..LINE
+        },
+    ]);
+}
+
+/// The hop answered, but in less than half of the outage. No sentence says that it was not seen at all
+/// (review of 0819, r1 f1).
+#[test]
+fn a_hop_that_answered_in_a_part_of_the_outage_is_not_called_unseen() {
+    const UPSTREAM: Case = Case { live: "upstream", offline: ("upstream_problem", High), report: "upstream", ..OPEN };
+    let no_internet = |_: usize, i: i64| Some(if (100..300).contains(&i) { WAN_DOWN } else { FINE });
+    check(&[
+        Case {
+            name: "the hop answers for 99 s, then its probe fails on the host for 101 s",
+            no_hop: |_, i| (199..300).contains(&i),
+            tick: no_internet,
+            ..UPSTREAM
+        },
+        // Live, the hop answers at the moment of the sentence.
+        Case {
+            name: "the hop probe fails on the host for 101 s, then the hop answers for 99 s",
+            no_hop: |_, i| (100..201).contains(&i),
+            tick: no_internet,
+            ..UPSTREAM
         },
     ]);
 }

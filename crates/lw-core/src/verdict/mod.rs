@@ -332,7 +332,7 @@ fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
         Some(Verdict::InternetProblem) => one("internet", "Local network and ISP hop answered, but external internet targets timed out."),
         Some(Verdict::UpstreamProblem) => one(
             "upstream",
-            "All paths reached the router but failed beyond it — the ISP hop was not seen, so the line and the internet cannot be told apart.",
+            "All paths reached the router but failed beyond it — the ISP hop was not seen in most of the outage, so the line and the internet cannot be told apart.",
         ),
         Some(Verdict::RouterOrBeyond) => one(
             "router_or_beyond",
