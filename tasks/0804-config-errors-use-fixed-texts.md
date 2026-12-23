@@ -1,7 +1,7 @@
 ---
 id: 0804
 title: "A configuration error names the line, the key and a fixed text"
-status: done
+status: doing
 priority: p1
 size: s
 depends:
