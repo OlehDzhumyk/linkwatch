@@ -121,7 +121,7 @@ impl Summary {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map_or(if healthy { Verdict::AllOk } else { Verdict::Unknown }, |&(v, _)| v);
         let verdict_seconds: BTreeMap<&str, f64> = by_name.iter().map(|(&name, &(_, s))| (name, s)).collect();
-        serde_json::json!({
+        let mut summary = serde_json::json!({
             "v": SCHEMA_VERSION,
             "availability_pct": self.availability_pct(),
             "measured_pct": self.coverage().map(|c| c.measured_pct()),
@@ -139,6 +139,8 @@ impl Summary {
             "transitions": self.transitions,
             "speed": snap.speed.iter().map(|(t, r)| serde_json::json!({"ts": t, "result": r})).collect::<Vec<_>>(),
             "isp_hop": snap.isp_hop,
-        })
+        });
+        crate::model::verdict_stored::summary_to_stored(&mut summary);
+        summary
     }
 }

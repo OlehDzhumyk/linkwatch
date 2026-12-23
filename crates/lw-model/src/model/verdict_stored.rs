@@ -101,7 +101,28 @@ pub(crate) mod change {
     }
 }
 
-/// Gives every stored pair in `v` its full name, at any depth: what the web API shows.
+/// The seconds of each verdict in `summary.json`, and their parts when `mixed` holds two verdicts.
+const SECONDS: (&str, &str) = ("verdict_seconds", "mixed_seconds");
+
+/// Gives the `summary.json` value `v` its stored form: the pair of its verdict, and the seconds of
+/// `RouterOrBeyond` in `mixed`, with the parts beside them. [`in_full`] gives the exact values back.
+pub fn summary_to_stored(v: &mut Value) {
+    let (open, mixed) = (Verdict::RouterOrBeyond.as_str(), Verdict::Mixed.as_str());
+    if v["verdict"] == open {
+        (v["verdict"], v[KEYS[0].1]) = (mixed.into(), true.into());
+    }
+    let Some(seconds) = v[SECONDS.0].as_object_mut() else { return };
+    let Some(part) = seconds.remove(open) else { return };
+    let mut parts = serde_json::Map::from_iter([(open.to_string(), part.clone())]);
+    let rest = seconds.get(mixed).cloned();
+    let sum = part.as_f64().unwrap_or(0.0) + rest.as_ref().and_then(Value::as_f64).unwrap_or(0.0);
+    parts.extend(rest.map(|s| (mixed.to_string(), s)));
+    seconds.insert(mixed.into(), sum.into());
+    v[SECONDS.1] = Value::Object(parts);
+}
+
+/// Gives every stored pair in `v` its full name, at any depth: what the web API shows, and
+/// what a reader of `summary.json` gets.
 pub fn in_full(v: &mut Value) {
     match v {
         Value::Array(a) => a.iter_mut().for_each(in_full),
@@ -110,6 +131,12 @@ pub fn in_full(v: &mut Value) {
                 if m.remove(mark) == Some(Value::Bool(true)) && m.get(value).and_then(Value::as_str) == Some(Verdict::Mixed.as_str()) {
                     m.insert(value.into(), Verdict::RouterOrBeyond.as_str().into());
                 }
+            }
+            if let Some(Value::Object(parts)) = m.remove(SECONDS.1)
+                && let Some(seconds) = m.get_mut(SECONDS.0).and_then(Value::as_object_mut)
+            {
+                seconds.remove(Verdict::Mixed.as_str());
+                seconds.extend(parts);
             }
             m.values_mut().for_each(in_full);
         }

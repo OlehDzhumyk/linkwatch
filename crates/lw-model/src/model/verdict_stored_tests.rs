@@ -173,3 +173,29 @@ fn the_web_api_has_the_full_name_at_any_depth() {
     assert_eq!(bundle["events"][0]["to"], "router_or_beyond");
     assert_eq!((marks(&shown), marks(&bundle)), (0, 0));
 }
+
+/// `summary.json`: an old reader gets names that it knows, this one gets the exact values back, and
+/// a session without the new verdict has the bytes of before.
+#[test]
+fn the_summary_has_old_names_and_reads_back_exactly() {
+    let rows = [
+        (
+            json!({"router_or_beyond": 60.3, "mixed": 0.1, "all_ok": 9.0}),
+            Verdict::RouterOrBeyond,
+            json!({"mixed": 60.3 + 0.1, "all_ok": 9.0}),
+        ),
+        (json!({"router_or_beyond": 60.3}), Verdict::RouterOrBeyond, json!({"mixed": 60.3})),
+        (json!({"router_or_beyond": 1.0, "dns": 2.0}), Verdict::Dns, json!({"mixed": 1.0, "dns": 2.0})),
+        (json!({"mixed": 60.3, "all_ok": 9.0}), Verdict::Mixed, json!({"mixed": 60.3, "all_ok": 9.0})),
+    ];
+    for (seconds, verdict, old_seconds) in rows {
+        let full = json!({"verdict": verdict.as_str(), "verdict_seconds": seconds, "ticks": 3});
+        let mut stored = full.clone();
+        summary_to_stored(&mut stored);
+        assert_eq!(stored["verdict"], to_stored(verdict).0.as_str());
+        assert_eq!(stored["verdict_seconds"], old_seconds);
+        assert_eq!(stored == full, full["verdict_seconds"].get("router_or_beyond").is_none(), "{full}");
+        in_full(&mut stored);
+        assert_eq!(stored, full);
+    }
+}
