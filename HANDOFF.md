@@ -47,7 +47,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 | 11 | Commands read the service configuration without `--config` (0758)? | yes |
 | 12 | Support report for the provider and the landlord: hide IP addresses and Wi-Fi names by default (`strict`)? Today `standard` shows them | yes; no task yet |
 | 13 | Fault lab, decisions 1-5 in `docs/design/fault-lab.md` section 1 (1: new workflow file and one line in `scripts/ci.sh`); 0740-0748 are blocked until then | the recommended column |
-| 14 | GitHub: no force push and no deletion of `master`, `v*` tags only by a deliberate step; `SECURITY.md` and private vulnerability reports; a linter for promises without `await` (research 2026-12-23). `cargo mutants` is 0111 | yes; after the pause |
+| 14 | GitHub: no force push and no deletion of `master`, `v*` tags only by a deliberate step; `SECURITY.md` and private vulnerability reports; a linter for promises without `await` (research 2026-12-23). `cargo mutants`: 0111 was dropped by the owner on 2026-12-21, stays dropped | yes; after the pause |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
