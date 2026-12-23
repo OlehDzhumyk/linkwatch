@@ -10,7 +10,7 @@ use super::router_acc::RouterAcc;
 use super::stages::dns_tally::DnsQuery;
 use super::stages::episodes::{BadTick, ClosedEp};
 use super::{DnsServerCount, wifi_band};
-use crate::classify::{TickClass, WindowTick, carrier_of, discounted, has_link, is_bad, is_blind, tick_class};
+use crate::classify::{TickClass, WindowTick, carrier_of, discounted, has_link, is_bad, is_blind, share_tick, tick_class};
 use crate::model::*;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
@@ -240,6 +240,8 @@ impl Ingested {
             isp_known: self.hop.at(run),
             hour: h,
             router_answered: crate::classify::router_answered(s),
+            hop_answered: crate::classify::hop_answered(s),
+            router: crate::classify::RouterAddr::of(s.link.as_ref()),
             band: band.map(|(b, _)| b),
             late_s,
             own,
@@ -251,6 +253,9 @@ impl Ingested {
         let other = (!bad).then(|| NotBad { s, discounted: discounted(own.any(), late_s.is_some()), measured });
         let closed = track_episode(a, &s.iface, (ts, gap), (tick, tick_s), bad_tick, other);
         self.closed.extend(closed);
+        if bad && let Some(note) = a.open.evidence_mut().tick_note() {
+            share_tick(s.iface.as_str(), note, self.ifs.iter_mut().map(|(n, a)| (n.as_str(), a.open.evidence_mut())));
+        }
     }
 
     /// Time-order the lists that the stages search by binary search. Stable sorts, so equal

@@ -63,7 +63,7 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
 /// `Verdict::SinglePath` (one path alone) and `PathState::WanDown` is its state or its onset
 /// (task 0250: a `WanDown` that another verdict names, such as `wifi_problem`, is not). One
 /// outage is one incident group of [`incidents::groups`] (tasks 0209, 0250), so the count never
-/// exceeds the network incidents. `Verdict::RouterOrBeyond` is not counted: nothing proves that it is
+/// exceeds the network incidents. `Verdict::RouterOrBeyond` is not counted: no path proves that it is
 /// beyond the router, and its own line `f_router_or_beyond` says what is not separated (ADR 0027).
 /// `episodes` are sorted by start, as stage `incidents` takes them.
 pub(in crate::analyze) fn beyond_router_hop_unknown(episodes: &[Tracked]) -> usize {

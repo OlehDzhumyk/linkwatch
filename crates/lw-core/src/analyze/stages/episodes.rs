@@ -13,7 +13,7 @@ use super::super::limits::ISP_KNOWN_ONE_IN;
 use super::super::*;
 use super::dns_tally::{self, DnsLead, DnsQuery};
 use super::windows::BAND_BACKFILL_S;
-use crate::classify::{EvidenceTick, GatewayEvidence, OutageEvidence, discounted};
+use crate::classify::{EvidenceTick, GatewayEvidence, OutageEvidence, RouterAddr, discounted};
 use attribution::{DnsFacts, OwnTicks};
 
 /// An attributed episode with the per-episode counters that the later stages need.
@@ -86,6 +86,10 @@ pub(in crate::analyze) struct BadTick {
     pub hour: usize,
     /// The router answered through the path in this tick (`classify::router_answered`).
     pub router_answered: bool,
+    /// The ISP hop answered in this tick (`classify::hop_answered`).
+    pub hop_answered: bool,
+    /// The router of the path in this tick (`classify::share_tick`).
+    pub router: Option<RouterAddr>,
     /// Wi-Fi band of the tick, when known.
     pub band: Option<String>,
     /// The host was late (own `overrun`, or the tick after a long tick): the tick's wall time.
@@ -145,7 +149,14 @@ impl OpenEp {
         // The tick has link (ingest skips the others); a discounted tick is no evidence. The
         // caller closed a stale episode already, so no gap ends the outage here.
         let discounted = discounted(t.own.any(), t.late_s.is_some());
-        self.evidence.add(EvidenceTick { at: ts, state: t.state, answered: t.router_answered, discounted });
+        self.evidence.add(EvidenceTick {
+            at: ts,
+            state: t.state,
+            answered: t.router_answered,
+            hop_answered: t.hop_answered,
+            discounted,
+            router: t.router,
+        });
         self.add_dns(&t, discounted);
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {
@@ -159,6 +170,12 @@ impl OpenEp {
         if t.isp_known {
             count(&mut self.hop_known, state);
         }
+    }
+
+    /// The gateway evidence of the open episode, to share each tick with the other paths
+    /// (`classify::share_tick`).
+    pub(in crate::analyze) fn evidence_mut(&mut self) -> &mut OutageEvidence {
+        &mut self.evidence
     }
 
     /// Counts the DNS query and the TCP answer of a bad tick, with the failed queries of the good

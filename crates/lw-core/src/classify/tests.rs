@@ -527,7 +527,9 @@ fn two_failing_paths_name_a_layer_from_the_paths_with_the_proof() {
     let none = GatewayEvidence::NONE;
     // (Wi-Fi, cable, verdict with the hop known, only a part has the proof)
     type Side = (PathState, GatewayEvidence);
-    let rows: [(Side, Side, Verdict, bool); 12] = [
+    let filled = |answered, filled| GatewayEvidence { filled, ..ev(100, answered) };
+    let hop = |answered, filled| GatewayEvidence { filled, hop_answered: 60, ..ev(100, answered) };
+    let rows: [(Side, Side, Verdict, bool); 23] = [
         ((IspDown, FULL), (IspDown, FULL), Verdict::LineProblem, false),
         ((IspDown, FULL), (IspDown, none), Verdict::LineProblem, true),
         ((IspDown, none), (WanDown, FULL), Verdict::InternetProblem, true),
@@ -537,6 +539,26 @@ fn two_failing_paths_name_a_layer_from_the_paths_with_the_proof() {
         ((WanDown, ev(1, 1)), (WanDown, ev(1, 1)), Verdict::InternetProblem, false),
         ((WanDown, ev(100, 95)), (WanDown, ev(100, 94)), Verdict::InternetProblem, true),
         ((WanDown, ev(100, 80)), (WanDown, ev(100, 80)), Verdict::RouterOrBeyond, false),
+        // The answers of both paths together (task 0816): the paths with them name the layer.
+        ((IspDown, filled(90, 10)), (IspDown, filled(90, 10)), Verdict::LineProblem, true),
+        ((IspDown, filled(90, 4)), (IspDown, filled(90, 4)), Verdict::RouterOrBeyond, false),
+        ((IspDown, filled(90, 5)), (IspDown, none), Verdict::LineProblem, true),
+        // The hop answered on one of them; a path with the proof alone comes first.
+        ((WanDown, hop(90, 10)), (IspDown, filled(90, 10)), Verdict::InternetProblem, true),
+        // No result of the hop is no answer: that path says nothing about the line (review r1 f3).
+        ((WanDown, filled(90, 10)), (IspDown, filled(90, 10)), Verdict::LineProblem, true),
+        ((WanDown, filled(90, 10)), (WanDown, filled(90, 10)), Verdict::UpstreamProblem, true),
+        // The proof together needs a path with the longest outage (review r1 f1); of two, one is enough.
+        ((IspDown, GatewayEvidence { filled: 3, ..ev(3, 0) }), (IspDown, ev(300, 3)), Verdict::RouterOrBeyond, false),
+        (
+            (IspDown, GatewayEvidence { filled: 3, ..ev(3, 0) }),
+            (IspDown, GatewayEvidence { filled: 30, ..ev(300, 270) }),
+            Verdict::LineProblem,
+            true,
+        ),
+        ((IspDown, filled(90, 5)), (IspDown, ev(100, 90)), Verdict::LineProblem, true),
+        ((WanDown, filled(90, 10)), (IspDown, FULL), Verdict::LineProblem, true),
+        ((IspDown, GatewayEvidence { discounted_named_state: true, ..filled(90, 10) }), (IspDown, none), Verdict::RouterOrBeyond, false),
         // Our own ticks named the state.
         ((WanDown, own), (WanDown, own), Verdict::RouterOrBeyond, false),
         // Not every path fails beyond the router: no change.
@@ -551,6 +573,9 @@ fn two_failing_paths_name_a_layer_from_the_paths_with_the_proof() {
         ];
         assert_eq!((verdict_of(&paths, true), part_proven(&paths)), (want, part), "{paths:?}");
     }
+    // One path alone reads only its own answers (ADR 0010, task 0816).
+    let one = [VerdictPath { gateway: filled(90, 10), ..VerdictPath::new(IfaceRole::Wifi, WanDown) }];
+    assert_eq!((verdict_of(&one, true), part_proven(&one)), (Verdict::SinglePath, false));
     // One path alone keeps its own minimum (ADR 0010) and is never a part.
     let one = [VerdictPath { gateway: ev(1, 1), ..VerdictPath::new(IfaceRole::Wifi, WanDown) }];
     assert_eq!((verdict_of(&one, true), part_proven(&one)), (Verdict::SinglePath, false));

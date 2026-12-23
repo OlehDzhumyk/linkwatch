@@ -1,9 +1,10 @@
-//! The sentence of a layer that only some of the failing paths prove (ADR 0027).
+//! The sentence of a layer that not every failing path proves alone (ADR 0027).
 //!
-//! All paths failed beyond the first link, and only a part of them prove that the router answered
-//! through the outage (`GatewayEvidence`). The layer comes from that part (`classify::part_proven`). The sentence does not say that all paths
-//! reached the router, nor that the router was silent on the others: it can have answered there in
-//! some ticks. The UI (`vc.*_part` in `locale_en.ts`) has the same English text; a test
+//! All paths failed beyond the first link. Only a part of them prove that the router answered through
+//! the outage (`GatewayEvidence`), or only the paths together do (task 0816); the layer comes from
+//! those (`classify::part_proven`). The sentence is true for both. It does not say that all paths
+//! reached the router, that one path had the answers of another one, nor that the router was silent
+//! on a path: it can have answered there in some ticks. The UI (`vc.*_part` in `locale_en.ts`) has the same English text; a test
 //! in the support report keeps them equal.
 
 use super::Headline;
@@ -19,15 +20,19 @@ pub(super) fn layers(report: &Report) -> Vec<Verdict> {
     Verdict::ALL.into_iter().filter(|v| v.is_beyond_router() && count(*v, |e| e.part_proven) * 2 > count(*v, |_| true)).collect()
 }
 
-/// The sentence of a layer beyond the router that a part of the paths proves. `None` for a verdict
+/// The sentence of a layer beyond the router that not every path proves alone. `None` for a verdict
 /// that needs no such proof.
 pub(super) fn headline(v: Verdict) -> Option<Headline> {
     let (code, saw) = match v {
-        Verdict::LineProblem => ("line_part", "the ISP hop did not answer — issue is on the access line."),
-        Verdict::InternetProblem => ("internet_part", "the ISP hop answered too, and external internet targets timed out."),
+        Verdict::LineProblem => {
+            ("line_part", "The ISP hop did not answer on the paths that give this result — issue is on the access line.")
+        }
+        Verdict::InternetProblem => {
+            ("internet_part", "The ISP hop answered on one path at least, and external internet targets timed out.")
+        }
         Verdict::UpstreamProblem => (
             "upstream_part",
-            "nothing beyond the router answered — the ISP hop was not seen, so the line and the internet cannot be told apart.",
+            "On the paths that give this result, nothing beyond the router answered and the ISP hop was not seen, so the line and the internet cannot be told apart.",
         ),
         Verdict::AllOk
         | Verdict::WifiProblem
@@ -39,6 +44,6 @@ pub(super) fn headline(v: Verdict) -> Option<Headline> {
         | Verdict::SinglePath
         | Verdict::Unknown => return None,
     };
-    let text = format!("All paths failed, but only some of them prove that the router answered through the whole outage. On those, {saw}");
+    let text = format!("All paths failed, but not every path proves alone that the router answered through the whole outage. {saw}");
     Some(Headline { verdict: Some(v), code, args: BTreeMap::new(), text })
 }
