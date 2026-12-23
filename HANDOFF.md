@@ -20,7 +20,7 @@ Updated: 2026-12-23 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
-| 0816 one answer of the router counts for all failing paths | `t3/task-0816` | "0816" | one worker, brief `.git/briefs/0816.md`; state table before code; the task is dropped if the table says no. Then an Opus review (neon has no quota) and the merge over the LAN. Private note of 0804 and 0815: `.git/handover/private-2026-12-23-1.md` |
+| 0816 one answer of the router counts for all failing paths | `t3/task-0816` | "0816" | f3111045: the rule changed, full CI green, no golden diff; Opus review round 1 runs (neon has no quota); then the merge over the LAN with `.git/briefs/0816.md`. Next 0784: brief ready, set `@BASE@` in `.git/briefs/0784.md`. Private note of 0804 and 0815: `.git/handover/private-2026-12-23-1.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
