@@ -29,8 +29,14 @@
 // keeps the path it had in the root crate.
 use lw_core::compare;
 
+mod errors;
+mod macs;
 mod resolve;
 
+#[cfg(test)]
+mod error_tests;
+
+use macs::normalize_point_macs;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -302,7 +308,7 @@ impl Site {
 
     /// Parses and validates site TOML text.
     pub fn parse(text: &str) -> anyhow::Result<Site> {
-        let file: SiteFile = toml::from_str(text).map_err(|e| anyhow::anyhow!("invalid TOML: {e}"))?;
+        let file: SiteFile = toml::from_str(text).map_err(|e| errors::toml_error(text, &e))?;
         resolve::resolve(file)
     }
 
@@ -673,29 +679,6 @@ fn check_id(what: &str, id: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn normalize_mac(what: &str, raw: &str) -> anyhow::Result<String> {
-    let trimmed = raw.trim();
-    let sep = if trimmed.contains(':') { ':' } else { '-' };
-    let parts: Vec<&str> = trimmed.split(sep).collect();
-    anyhow::ensure!(
-        parts.len() == 6 && parts.iter().all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_hexdigit())),
-        "{what}: invalid MAC/BSSID {raw:?} (expected 6 hex bytes like 02:00:00:00:00:01)"
-    );
-    Ok(parts.join(":").to_ascii_lowercase())
-}
-
-fn normalize_point_macs(what: &str, mac: Option<&str>, bssids: &[String]) -> anyhow::Result<(Option<String>, Vec<String>)> {
-    let mac = mac.map(|m| normalize_mac(what, m)).transpose()?;
-    let mut norm_bssids = Vec::with_capacity(bssids.len());
-    for b in bssids {
-        let nb = normalize_mac(what, b)?;
-        if !norm_bssids.contains(&nb) {
-            norm_bssids.push(nb);
-        }
-    }
-    Ok((mac, norm_bssids))
-}
-
 fn finite(what: &str, vals: &[f64]) -> anyhow::Result<()> {
     anyhow::ensure!(vals.iter().all(|v| v.is_finite()), "{what}: coordinates must be finite numbers");
     Ok(())
@@ -964,7 +947,7 @@ kind = "probe"
         let e = err(&format!("{}\n[[plan]]\npoint = \"B1/F1/R1\"\nhours = 2\n", plan("B1/F1/R1", "8")));
         assert!(e.contains("plan #2") && e.contains("twice"), "{e}");
         let e = err(&format!("{base}\n[[plan]]\npoint = \"B1/F1/R1\"\nhours = 1\nminutes = 3\n"));
-        assert!(e.contains("unknown field"), "{e}");
+        assert!(e.contains("unknown key"), "{e}");
     }
 
     #[test]

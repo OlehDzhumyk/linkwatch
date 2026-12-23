@@ -1176,9 +1176,11 @@ name = "lw-site"
 version = "1.1.1"
 dependencies = [
  "anyhow",
+ "lw-config",
  "lw-core",
  "serde",
  "serde_json",
+ "tempfile",
  "toml",
  "ts-rs",
 ]
