@@ -23,6 +23,7 @@ State at 1.0.0-rc.1 (2026-12-11); 1.1.1 is the last release (2026-12-20):
 The full list is in [tasks/](../tasks/README.md) (`ak tasks list`). Order (owner 2026-12-22): first collect all possible data on
 each platform ([design/collection-inventory.md](design/collection-inventory.md)), then the analysis, the web UI last. The main items:
 
+- **The map of all planned features, their conflicts and one order of work (draft): [design/feature-map.md](design/feature-map.md).**
 - The remaining collectors for Linux (tasks 0667 to 0688), then an observer for macOS (0756, 0757, 0678, 0679). Windows: maybe later.
 - A history of the devices in the home network ([design/home-devices.md](design/home-devices.md), tasks 0691 to 0697).
 - A load test between two of the owner's devices, started by a person ([design/load-and-pair-tests.md](design/load-and-pair-tests.md), tasks 0708 to 0716). Accepted 2026-12-22, not started. Refused ideas for later: section 15 there.
