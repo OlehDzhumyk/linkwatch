@@ -21,7 +21,7 @@ Updated: 2026-12-23 by coordinator thread 12
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
-| Text only, delegated agents: scenarios of storage and web, installation | not yet named | coordinator | running; merge when each report is checked |
+| Text only, delegated agents: scenarios of storage and web | not yet named | coordinator | running; merge when each report is checked |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
 Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, then enable the service (owner only).
@@ -41,7 +41,7 @@ Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3 (draft)
 |---|----------|---------|
 | 2 | Release after 1.1.1 | no release |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
-| 5 | Paid signing certificates (0410, 0411) | none |
+| 5 | Installation, D1-D5 in `docs/design/installation.md` section 1: signatures, first start, news of a version, Raspberry Pi image and its first sign-in (0790-0798, 0409-0411, 0430) | the recommended column; cost now 0, later 99 USD per year for Apple |
 | 7 | Console and meters, D1-D4 in `docs/design/console-and-meters.md`, with the changes K10 and K13 of `docs/design/feature-map.md` | option a for each |
 | 8 | Preparation 0750-0753 before the collectors, and open 0184 again (one test constructor)? | yes to both |
 | 9 | Device history file: the added fields in `docs/design/home-devices.md` section 7.3, before 0691 | yes |

@@ -24,7 +24,8 @@ that you type reads it only with `--config /etc/linkwatch/linkwatch.toml`. Witho
 ## 1. What you need
 
 - A Linux computer that stays in the room under test: a mini-PC, a Raspberry Pi (64-bit OS),
-  or a laptop on mains power. It needs systemd and Linux 5.7 or newer. Debian, Ubuntu, and Raspberry Pi OS are tested. The
+  or a laptop on mains power. It needs systemd and Linux 5.7 or newer. Debian and Ubuntu are tested. The arm64 package
+  is tested in containers; there is no record of a test on a real Raspberry Pi. The
   `.rpm` package *(next release)* is tested only in containers with systemd, not on a real computer.
 - A connection to the network under test: Wi-Fi, an Ethernet cable to a router LAN port, or
   both. Use both if you can. With two paths, `linkwatch` can tell a Wi-Fi fault from a router or

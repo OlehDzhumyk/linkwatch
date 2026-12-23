@@ -12,7 +12,7 @@ branch:
 
 The audit of 2026-12-20 (perf groups) and the release architecture review found these costs by reading. All the named code
 is still on master (b841f044). No one measured the effect. A slow host makes late ticks, and a late tick is an observer fault.
-The measurement needs a real Raspberry Pi with the 256 MB unit limit.
+The measurement needs a real Raspberry Pi with the 256 MB unit limit. The arm64 `.deb` also runs there for 7 days (step I12 of docs/design/installation.md).
 
 ## Done when
 
