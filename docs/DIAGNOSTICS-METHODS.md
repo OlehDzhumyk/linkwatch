@@ -121,7 +121,7 @@ data in the repository (synthetic fixtures, RFC 5737 and RFC 3849 addresses).
 | Several internet targets | yes | - | yes | down only when all fail | done (FS C1) |
 | ISP hop discovery, CGNAT hop | yes | - | yes | TTL walk 2-4 with `IP_RECVERR` | done: `crates/lw-sense/src/probe/mod.rs` |
 | TCP connect | yes | - | yes | connect bound to the interface | done: `crates/lw-sense/src/probe/tcp.rs` |
-| Latency, jitter, loss per hour and minute | yes | - | yes | RTT percentiles per hour and minute | done: `stages/iface_report.rs`, `pt_hour` |
+| Latency and loss per hour and minute (no jitter: linkwatch has none) | yes | - | yes | RTT percentiles per hour and minute | done: `stages/iface_report.rs`, `pt_hour` |
 | Per-hop trace on an incident (MTR-like) | yes | - | partly | TTL echoes, ≤ 36 packets per incident; ICMP rate limits | 0226 (core) |
 | Path MTU and black hole | yes | - | yes | DF echoes with `IP_PMTUDISC_PROBE`; frag-needed from the error queue | probe built, level `deep` only, no rule reads it; each level and a finding: spec 0639 §6.4, not built |
 | CGNAT and double NAT | yes | yes | yes | WAN address class, STUN against UPnP | 0225 (core) |
