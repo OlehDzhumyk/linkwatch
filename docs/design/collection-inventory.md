@@ -127,9 +127,9 @@ Related: [lan-and-web-collection.md](lan-and-web-collection.md) (rows A1 to F7),
 | Who refused a probe; late answers; TTL | planned 0668 | planned 0668 (late answers, TTL) | planned 0668 (late answers) |
 | Which target failed; time of each target | planned 0669 | planned 0669 | planned 0669 |
 | Echo answers with a wrong token | missing V18 | missing V18 | missing V18 |
-| TCP: repeated segments of the host | collected `m/run_counters.rs:61` | impossible: `net.inet.tcp.stats` gives only zeros (Mac) | refused: more rights (PM 7) |
-| TCP: segments sent and received, resets, failed connections | missing V13 | impossible: as above | refused: more rights (PM 7) |
-| TCP: time-outs, repeated SYN, full queues | missing V14 | impossible: as above | refused: more rights (PM 7) |
+| TCP: repeated segments of the host | collected `m/run_counters.rs:61` | root only: else `net.inet.tcp.stats` gives zeros (MF16) | possible: `GetTcpStatisticsEx2` (WF17) |
+| TCP: segments sent and received, resets, failed connections | missing V13 | root only, as above | possible, as above (WF17) |
+| TCP: time-outs, repeated SYN, full queues | missing V14 | root only, as above | possible, as above (WF17) |
 | UDP: receive buffer full | collected `m/run_counters.rs:64` | missing V71 | missing, no document |
 | UDP: other errors, no port, send buffer full | missing V12 | missing V71 | missing, no document |
 | ICMP: errors received | collected `m/run_counters.rs:58` | missing V71 | missing, no document |
@@ -478,10 +478,10 @@ The kernel is one gate. `deploy/linkwatch.service` is the second one. A reader t
 |---|---|---|---|---|---|---|---|---|
 | V70 | **ARP: requests, replies, time-outs, drops, duplicate addresses.** Counts without the list that Apple hides | `net.link.ether.inet.stats`, `struct arpstat` [X1] | none (Mac: ran, not zero) | 1.6 µs (Mac) | 0.4 MB | None | S | 0689 |
 | V71 | Counters of IP, UDP, ICMP, IPv6, ICMPv6, IGMP; network buffers | `net.inet.ip.stats`, `udp.stats`, `icmp.stats`, `net.inet6.*.stats`, `kern.ipc.mbstat` [X2] | none (Mac: ran, not zero) | about 10 µs for all (Mac) | ~0 for errors | None | S | 0689 |
-| V72 | Multicast, dropped packets, collisions, MTU | `if_data64` of `NET_RT_IFLIST2`; the drops of the send queue are in the same message | none (Mac: ran). Errors and receive drops were 0: not proved | free with M1 | 0.3 MB | None | XS | add to 0678: same struct |
+| V72 | Multicast, dropped packets, collisions, MTU | `if_data64` of `IFDATA_GENERAL` (not `NET_RT_IFLIST2`: MF10); the drops of the send queue are in the same message | none (Mac: ran). Errors and receive drops were 0: not proved | free with M1 | 0.3 MB | None | XS | 0757: same struct |
 | V73 | Count of default routes, IPv6 routers and virtual interfaces; forwarding; TCP settings | `NET_RT_DUMP2` [X3]; `net.inet.ip.forwarding`, `net.inet.tcp.*` | none (Mac: the route list ran; the settings are not checked) | 6.2 µs (Mac) | on a change: ~0 | A count | S | 0689 |
 | V74 | Count of IPv4 addresses; flags and age of IPv6 addresses; renewals and options of the lease; servers left out; kind of the own MAC | `getifaddrs`; `SIOCGIFAFLAG_IN6`, `SIOCGIFALIFETIME_IN6` (`netinet6/in6_var.h`); `DHCPInfoGetOptionData` | none stated; not checked | not measured | on a change: ~0 | Counts and classes, as V6 and V7 | S | 0689 |
-| V75 | **Activity of AirDrop and Sidecar on the radio.** The Mac can leave its channel for them | Counters of `awdl0` and `llw0`, from `NET_RT_IFLIST2` | none (Mac: `awdl0` is up and its counters are not 0) | free with M1 | 0.3 MB | Bytes only | XS | 0689. The effect on the delay is not checked |
+| V75 | **Activity of AirDrop and Sidecar on the radio.** The Mac can leave its channel for them | Counters of `awdl0` and `llw0`, from `IFDATA_GENERAL` (MF10) | none (Mac: `awdl0` is up and its counters are not 0) | free with M1 | 0.3 MB | Bytes only | XS | 0689. The effect on the delay is not checked |
 | V76 | Radio on; transmit power; kind of security; mode of the interface. **The time of a roam**, of a power switch and of a country change, without a name | `powerOn`, `transmitPower`, `security`, `interfaceMode` of CWInterface; events `CWEventTypeBSSIDDidChange`, `PowerDidChange`, `CountryCodeDidChange` of `CoreWLANTypes.h` | none stated; not checked without the location right | free: notices | on a change: ~0 | A class | XS | 0689 |
 | V77 | Access points in range without a name: channel, signal, beacon interval. The time of the last scan | `cachedScanResults` of CWInterface; it starts no scan. Event `ScanCacheUpdated` | none for signal and channel (PM 4.2, trap 6: ran); the rest: not checked | not measured | 0.3 MB | No name. The list of channels and signals can point to a place: guests do not get it | S | 0689. An own scan: no, it disturbs the connection |
 | V78 | Load of each CPU, load average, swap, linkwatch itself (CPU, queue, memory) | `host_processor_info`, `vm.loadavg`, `vm.swapusage`, `proc_pid_rusage` | none (Mac: ran) | 12.2 µs and 2.5 µs (Mac) | 1.0 MB | None | S | 0689 |

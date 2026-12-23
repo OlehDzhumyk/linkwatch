@@ -4,7 +4,7 @@ title: "Windows observer, part 1: link, probes, sleep, TCP values (W1, W3, W4, W
 status: blocked
 priority: p3
 size: m
-depends: 0612, 0632
+depends: 0612, 0632, 0757
 branch:
 ---
 

@@ -4,7 +4,7 @@ title: "macOS: ARP and packet counters, each CPU, AirDrop activity, and the read
 status: todo
 priority: p2
 size: m
-depends: 0679, 0687
+depends: 0679, 0687, 0757
 branch:
 ---
 
@@ -27,6 +27,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] A guest sees no new address, name or raw total (test).
+- [ ] MF14: the events "the router does not answer ARP" and "it answers again" (IPv4), without an address (`docs/design/platform-facts.md`).
 
 ## How to check
 

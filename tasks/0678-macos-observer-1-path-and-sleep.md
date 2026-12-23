@@ -1,16 +1,18 @@
 ---
 id: 0678
-title: "macOS observer, part 1: link, probes, sleep (M1, M2, M3)"
+title: "macOS observer, part 1c: sleep, the signal set, and `run` starts on a Mac"
 status: todo
 priority: p1
 size: m
-depends: 0612, 0632
+depends: 0612, 0632, 0756, 0757
 branch:
 ---
 
 ## Why
 
 Owner 2026-12-22: "треба збирати всі дані які можем на кожній платформі". Part 1 of task 0407. Plan: `docs/design/platform-maximum.md`, section 4.5. D1 a: a LaunchDaemon, no location permission. D2 a: the router MAC is missing.
+
+Split 2026-12-23: probes are in 0756, the link readers in 0757. This task joins them. Facts: `docs/design/platform-facts.md`.
 
 ## Done when
 
@@ -19,7 +21,8 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 - [ ] From 0407: `cargo test -p lw-sense` passes on macOS (about 50 reader tests use fake sysfs or /run trees: gate them to Linux or use a real reader); `host_name`, `/etc/resolv.conf` and `is_root` work on macOS.
 - [ ] From 0407: the own IPv6 prefixes reach the alert redaction before the first push (`docs/design/platform-seam.md`, section 9).
 - [ ] From 0407: Clippy `-D warnings` passes on macOS (`drop(nl)` in `crates/lw-run/src/background.rs` gives `clippy::drop_non_drop`).
-- [ ] V72: multicast, drops, collisions and MTU of `if_data64`. V82: EEE and flow control flags of `SIOCGIFMEDIA` (docs/design/collection-inventory.md).
+- [ ] Sleep: `mono_ns` uses `CLOCK_UPTIME_RAW` and `boot_ns` `CLOCK_MONOTONIC_RAW` on macOS. With the clock of today a Mac never records a sleep (MF21). A pure test proves it; no real sleep on the development Mac.
+- [ ] The boot id is `kern.bootsessionuuid`. An unknown boot id or clock never permits age deletion.
 
 ## How to check
 
