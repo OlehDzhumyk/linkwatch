@@ -70,7 +70,7 @@ episode. So these cases differ. In each of them, a result names a layer only wit
 | Our own speed test runs in the whole outage: our ticks never move the live state, and none of them is evidence | no outage (`all_ok_clean`) | `router_or_beyond` |
 | A second path fails only in a part of the outage that is shorter than half of it, and the first path has no proof alone | the layer | `single_path` for the first path (`wifi_problem` or `wired_problem` when the second path worked before, `router_or_beyond` with a third path) |
 | The router was silent on one path in 25 % of its bad ticks or more: the nearer failure names that episode | the layer | `mixed`; `router_problem` when each path has this |
-| The line fails, then the hop answers and the internet does not (or the reverse) | the layer of now | the layer of the most ticks |
+| The line fails, then the hop answers and the internet does not (or the reverse) | the layer of now | `line_problem` when `isp_down` has 25 % of the bad ticks or more (`NEAR_STATE_SHARE`: the nearer failure names the episode), else `internet_problem` |
 | The ISP hop answers for the first time in the last part of the outage | `internet_problem` or `line_problem` | `upstream_problem` |
 | The reverse: at the end of the outage a path loses its link, its address or the router, or its state is not known | `single_path`, `mixed`, `router_problem`, `wifi_problem`, `wired_problem`, `router_or_beyond` or `unknown`, from the state of now | the layer |
 
@@ -102,7 +102,8 @@ The report JSON and the web API have `router_or_beyond` itself. A verdict name t
   than 5 % of the bad ticks of the longest outage, for example first the router and then its WAN, has no layer
   (as with one path since ADR 0010). Ticks in which only a path with a shorter outage failed do not count.
   A count over the ticks of all paths behind one router needs one more counter, shared by the paths. In 12,000
-  generated sequences it changes 6 live results and 12 episodes, each with 90 % to 95 % of answers.
+  generated sequences it changes 6 live results and 12 episodes. The share of answers over all these ticks can
+  be much lower than 95 %: a review of task 0816 found 74 % live and 87 % in a report.
 * Bad / cost: a path that has the proof alone in a short outage names the layer of a longer one (task 0819).
 * Bad / cost: a sample has no MAC of the gateway, so "the same router" is the same gateway address and the same
   subnet (`target_network::same_target`, step 3). Two routers of two lines can have the same private address and subnet.
