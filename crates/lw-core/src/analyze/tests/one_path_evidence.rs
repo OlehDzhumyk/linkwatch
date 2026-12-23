@@ -11,15 +11,15 @@ use std::net::Ipv4Addr;
 
 /// What answered in one tick of `wlo1`.
 #[derive(Clone, Copy)]
-struct Tick {
-    gw: bool,
-    isp: bool,
-    net: bool,
+pub(super) struct Tick {
+    pub(super) gw: bool,
+    pub(super) isp: bool,
+    pub(super) net: bool,
 }
 
-const FINE: Tick = Tick { gw: true, isp: true, net: true };
+pub(super) const FINE: Tick = Tick { gw: true, isp: true, net: true };
 
-fn sample(t: Tick) -> Sample {
+pub(super) fn sample(t: Tick) -> Sample {
     let link = LinkState {
         v6: Default::default(),
         present: true,
@@ -213,8 +213,8 @@ fn a_weak_radio_blinds_only_the_episode_that_proves_no_layer() {
 
 /// A path that cannot reach the router (gateway silent), and one that reaches it but not the
 /// internet.
-const LAN_DOWN: Tick = Tick { gw: false, isp: false, net: false };
-const WAN_DOWN: Tick = Tick { gw: true, isp: true, net: false };
+pub(super) const LAN_DOWN: Tick = Tick { gw: false, isp: false, net: false };
+pub(super) const WAN_DOWN: Tick = Tick { gw: true, isp: true, net: false };
 
 #[test]
 fn an_outage_ends_live_as_it_ends_offline_after_the_merge_gap() {
