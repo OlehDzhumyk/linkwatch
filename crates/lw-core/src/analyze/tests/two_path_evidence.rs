@@ -9,31 +9,36 @@ use crate::classify::{PathClassifier, VerdictPath, one_path, part_proven, verdic
 use crate::model::LiveVerdict;
 use crate::verdict::{Headline, headline, live_only};
 
-const PATHS: [(&str, IfaceRole); 2] = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
+/// The paths of a run; a case takes the first [`Case::paths`] of them.
+const PATHS: [(&str, IfaceRole); 3] = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet), ("wlo2", IfaceRole::Wifi)];
 const T0: i64 = 1_800_000_000;
 /// The seconds of a run.
 const SECS: i64 = 400;
 
 /// The router does not answer ping, all beyond it works.
-const FINE_NO_PING: Tick = Tick { gw: false, isp: true, net: true };
+pub(super) const FINE_NO_PING: Tick = Tick { gw: false, isp: true, net: true };
 /// The router answers, the ISP hop and the internet do not.
-const LINE_DOWN: Tick = Tick { gw: true, isp: false, net: false };
+pub(super) const LINE_DOWN: Tick = Tick { gw: true, isp: false, net: false };
 
 /// One sequence of the state table, with the correct result.
-struct Case {
-    name: &'static str,
+pub(super) struct Case {
+    pub(super) name: &'static str,
     /// The tick of a path (0: Wi-Fi, 1: cable) at a second; `None`: no link.
-    tick: fn(usize, i64) -> Option<Tick>,
-    /// Our own speed test runs at a second.
-    speed: fn(i64) -> bool,
+    pub(super) tick: fn(usize, i64) -> Option<Tick>,
+    /// The paths of the run: the first ones of [`PATHS`].
+    pub(super) paths: usize,
+    /// The last octet of the gateway address of a path.
+    pub(super) gateway: fn(usize) -> u8,
+    /// Our own speed test runs on a path at a second.
+    pub(super) speed: fn(usize, i64) -> bool,
     /// The monitor starts again here: a new run id, new classifiers, the ISP hop not known.
-    restart: Option<i64>,
+    pub(super) restart: Option<i64>,
     /// The code of the live headline at the last bad tick.
-    live: &'static str,
+    pub(super) live: &'static str,
     /// The cause and the confidence of every network-caused episode of the report.
-    offline: (&'static str, Confidence),
+    pub(super) offline: (&'static str, Confidence),
     /// The code of the report headline.
-    report: &'static str,
+    pub(super) report: &'static str,
 }
 
 /// What a case gives.
@@ -53,7 +58,7 @@ fn run(case: &Case) -> Outcome {
             (live_paths, hop_seen) = (new(i), false);
         }
         let mut samples = Vec::new();
-        for (p, (iface, role)) in PATHS.iter().enumerate() {
+        for (p, (iface, role)) in PATHS.iter().enumerate().take(case.paths) {
             let t = (case.tick)(p, i);
             let mut s = sample(t.unwrap_or(LAN_DOWN));
             if t.is_none() {
@@ -61,8 +66,11 @@ fn run(case: &Case) -> Outcome {
                 s.link = Some(LinkState { carrier: false, ipv4: None, gateway: None, ..link });
                 (s.gw, s.isp) = (None, None);
             }
+            if let Some(l) = s.link.as_mut().filter(|l| l.carrier) {
+                l.gateway = Some(std::net::Ipv4Addr::new(192, 0, 2, (case.gateway)(p)));
+            }
             (s.t, s.iface, s.role) = (Some(at(i)), (*iface).into(), *role);
-            s.speedtest_active = (case.speed)(i);
+            s.speedtest_active = (case.speed)(p, i);
             hop_seen |= s.isp.as_ref().is_some_and(|h| h.ok);
             samples.push(s);
         }
@@ -95,7 +103,7 @@ fn run(case: &Case) -> Outcome {
     Outcome { live, offline, report: headline(&r, None) }
 }
 
-const NO_TEST: fn(i64) -> bool = |_| false;
+const NO_TEST: fn(usize, i64) -> bool = |_, _| false;
 
 /// The seconds of the outage, for a run that starts well.
 fn outage(i: i64) -> bool {
@@ -103,7 +111,7 @@ fn outage(i: i64) -> bool {
 }
 
 /// `bad` in the outage, `good` else.
-fn in_outage(i: i64, bad: Tick, good: Tick) -> Option<Tick> {
+pub(super) fn in_outage(i: i64, bad: Tick, good: Tick) -> Option<Tick> {
     Some(if outage(i) { bad } else { good })
 }
 
@@ -127,7 +135,7 @@ fn sentence(code: &str) -> Option<&'static str> {
 }
 
 /// Runs the rows and names every one with a wrong result.
-fn check(rows: &[Case]) {
+pub(super) fn check(rows: &[Case]) {
     let mut wrong = Vec::new();
     for c in rows {
         let o = run(c);
@@ -145,9 +153,11 @@ fn check(rows: &[Case]) {
 }
 
 /// No path has the proof: the router and the connection behind it are not separated.
-const OPEN: Case = Case {
+pub(super) const OPEN: Case = Case {
     name: "",
     tick: |_, _| None,
+    paths: 2,
+    gateway: |_| 1,
     speed: NO_TEST,
     restart: None,
     live: "router_or_beyond",
@@ -190,7 +200,7 @@ fn router_answers_in_a_part_of_the_ticks_or_under_our_own_load_are_no_proof() {
         Case {
             name: "H8 our speed test runs in the whole outage",
             tick: |_, i| in_outage(i, LINE_DOWN, FINE),
-            speed: outage,
+            speed: |_, i| outage(i),
             live: "all_ok_clean",
             ..OPEN
         },
@@ -206,7 +216,7 @@ fn live_and_offline_differ_only_as_adr_0027_says() {
         Case {
             name: "60 s without internet, then the hop fails too under our own speed test",
             tick: |_, i| in_outage(i, if i < 160 { WAN_DOWN } else { LINE_DOWN }, FINE),
-            speed: |i| (160..300).contains(&i),
+            speed: |_, i| (160..300).contains(&i),
             live: "internet",
             ..OPEN
         },
@@ -268,6 +278,8 @@ fn a_router_answer_on_one_path_keeps_the_layer_of_two_paths() {
     const LINE: Case = Case {
         name: "",
         tick: |_, i| in_outage(i, LINE_DOWN, FINE),
+        paths: 2,
+        gateway: |_| 1,
         speed: NO_TEST,
         restart: None,
         live: "line",
@@ -306,7 +318,7 @@ fn a_router_answer_on_one_path_keeps_the_layer_of_two_paths() {
             },
             ..LINE
         },
-        Case { name: "H8b our speed test runs in a part of the outage", speed: |i| (150..200).contains(&i), ..LINE },
+        Case { name: "H8b our speed test runs in a part of the outage", speed: |_, i| (150..200).contains(&i), ..LINE },
         Case {
             name: "H10 answers, then silence in the same run",
             tick: |_, i| in_outage(i, LAN_DOWN, FINE),
