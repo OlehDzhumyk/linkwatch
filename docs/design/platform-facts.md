@@ -153,6 +153,12 @@ Recommendation: **an own user with `UserName`.** The program has a web page and 
 Cost: no host TCP counters and no IPv6 path MTU; they are `permission`. Risk: the second-hand report in MF35.
 If MT5 shows that `UserName` loses the local network, root is the fallback.
 
+**Open decision, `unsafe`:** the workspace forbids `unsafe` (`Cargo.toml`, `unsafe_code = "forbid"`). No platform document names this limit for macOS or Windows.
+- Possible with the safe functions of `nix` 0.32 and `socket2` 0.6.5 (read, not compiled): bind by index, the echo with its IP header (the TTL is in it), `IP_DONTFRAG`, the clocks, the route socket, the addresses.
+- Not possible: each `sysctl` (byte counters, boot id), `SIOCGIFMEDIA`, `TCP_CONNECTION_INFO`, IOKit, CoreWLAN, the CPU load, and each Windows function of `windows-sys`. The kernel event socket gives nothing until an `ioctl` sets its filter.
+
+Recommendation: **one small adapter crate that may use `unsafe`**, all other crates stay as they are. It needs an ADR and the yes of the owner. Other way: safe crates of other authors; they were not examined.
+
 ## 6. Not verified
 
 - macOS 27: only the lines with "ran". Apple can change a rule there and the public source does not show it yet.
