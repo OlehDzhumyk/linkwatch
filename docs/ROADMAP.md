@@ -23,11 +23,12 @@ State at 1.0.0-rc.1 (2026-12-11); 1.1.1 is the last release (2026-12-20):
 The full list is in [tasks/](../tasks/README.md) (`ak tasks list`). Order (owner 2026-12-22): first collect all possible data on
 each platform ([design/collection-inventory.md](design/collection-inventory.md)), then the analysis, the web UI last. The main items:
 
-- The remaining collectors for Linux (tasks 0667 to 0688), then an observer for macOS (0678, 0679). Windows: maybe later.
+- The remaining collectors for Linux (tasks 0667 to 0688), then an observer for macOS (0756, 0757, 0678, 0679). Windows: maybe later.
 - A history of the devices in the home network ([design/home-devices.md](design/home-devices.md), tasks 0691 to 0697).
 - A load test between two of the owner's devices, started by a person ([design/load-and-pair-tests.md](design/load-and-pair-tests.md), tasks 0708 to 0716). Accepted 2026-12-22, not started. Refused ideas for later: section 15 there.
 - Several devices with linkwatch in one home: one is the console, each is a meter ([design/console-and-meters.md](design/console-and-meters.md), tasks 0717 to 0727). Draft for the owner. Tasks 0717 to 0720 come before the first load test.
-- Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights, publish redacted real fixtures, and build the fault lab ([FAULT-LAB.md](FAULT-LAB.md)).
+- Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights, publish redacted real fixtures, and build the fault lab (next line).
+- Fault lab: a score of the verdicts against known faults ([design/fault-lab.md](design/fault-lab.md), tasks 0740 to 0748). Draft for the owner, 2026-12-23, not started.
 - Measure memory and time on a Raspberry Pi (the numbers in section 9 are from amd64 and from a Docker VM on a Mac).
 - Verdicts that read the IPv6 probes.
 - A ready Raspberry Pi image for the technical home user (task 0430).

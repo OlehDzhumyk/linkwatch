@@ -19,7 +19,7 @@ Updated: 2026-12-23 by coordinator thread 12
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| Text only: fault lab spec | `t3/fault-lab-design-spec` | subagents of coordinator thread 12 | coordinator reads, merges |
+| Text only: one map of all planned features | no branch yet | subagent of coordinator thread 12 | coordinator reads, merges |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
@@ -46,6 +46,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 | 10 | macOS and Windows: one small crate may use `unsafe` (0757)? The macOS service runs as its own user, not as root? (`docs/design/platform-facts.md`, section 5) | yes to both |
 | 11 | Commands read the service configuration without `--config` (0758)? | yes |
 | 12 | Support report for the provider and the landlord: hide IP addresses and Wi-Fi names by default (`strict`)? Today `standard` shows them | yes; no task yet |
+| 13 | Fault lab, decisions 1-5 in `docs/design/fault-lab.md` section 1 (1: new workflow file and one line in `scripts/ci.sh`); 0740-0748 are blocked until then | the recommended column |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
