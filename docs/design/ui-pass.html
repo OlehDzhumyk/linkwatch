@@ -1,0 +1,1046 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>UI pass mockup</title>
+<!-- Design mockup for ui-pass.md. One file: no network request, no library. All data is invented.
+     The first style block is src/web/ui/style.css (comments removed), so the look is the present one.
+     Address: #s=<scenario>&r=<host|full|view|all>&l=<en|uk>&t=<light|dark>&v=<now|sessions|map|diag>. -->
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f4f5f7, #0f1216); --panel: light-dark(#ffffff, #171b21); --panel-alt: light-dark(#f7f8fa, #1e232b); --fg: light-dark(#161a20, #e6e9ee); --muted: light-dark(#596374, #9ba5b3); --border: light-dark(#dde1e7, #2b313b); --ok: light-dark(#12733d, #52c784); --ok-bg: light-dark(#e2f3e8, #14301f); --warn: light-dark(#965800, #eba33c); --warn-bg: light-dark(#fcefd6, #36290f); --bad: light-dark(#b3212a, #f36a63); --bad-bg: light-dark(#fbe4e4, #3d1a1b); --info: light-dark(#285fb2, #7aabf1); --info-bg: light-dark(#e3ecfa, #182840); --neutral-bg: light-dark(#eceef2, #252a33); --gw: light-dark(#086f65, #3ec8b9); --net: light-dark(#285fb2, #7aabf1); --sig: light-dark(#7a43c2, #b78cf1); --busy: light-dark(rgba(120, 130, 145, 0.28), rgba(160, 170, 185, 0.22)); --grid: light-dark(rgba(120, 130, 145, 0.18), rgba(160, 170, 185, 0.14)); --crosshair: light-dark(rgba(22, 26, 32, 0.35), rgba(230, 233, 238, 0.4)); --room: light-dark(#f7f8fa, #20252e); --fixed: light-dark(#c9ced6, #3a414d); --accent: light-dark(#285fb2, #7aabf1); --on-accent: light-dark(#ffffff, #0f1216); --shadow: light-dark(0 8px 28px rgba(15, 20, 30, 0.14), 0 8px 28px rgba(0, 0, 0, 0.5)); --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --r-sm: 6px; --r: 10px; --bar-h: 56px; }
+:root[data-theme="light"] { color-scheme: light; }
+@supports not (color: light-dark(#000, #fff)) { :root { --bg: #f4f5f7; --panel: #ffffff; --panel-alt: #f7f8fa; --fg: #161a20; --muted: #596374; --border: #dde1e7; --ok: #12733d; --ok-bg: #e2f3e8; --warn: #965800; --warn-bg: #fcefd6; --bad: #b3212a; --bad-bg: #fbe4e4; --info: #285fb2; --info-bg: #e3ecfa; --neutral-bg: #eceef2; --gw: #086f65; --net: #285fb2; --sig: #7a43c2; --busy: rgba(120, 130, 145, 0.28); --grid: rgba(120, 130, 145, 0.18); --crosshair: rgba(22, 26, 32, 0.35); --room: #f7f8fa; --fixed: #c9ced6; --accent: #285fb2; --on-accent: #ffffff; --shadow: 0 8px 28px rgba(15, 20, 30, 0.14); }
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--sans); }
+h1, h2, h3, h4 { margin: 0; }
+h2, .h2 { font-size: 16px; font-weight: 600; line-height: 1.3; }
+h3.sub { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 var(--s2); }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.mono { font-family: var(--mono); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.note { font-style: italic; }
+.grow { flex: 1 1 auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn .ico circle { fill: currentColor; stroke: none; }
+.appbar { position: sticky; top: 0; z-index: 20; background: var(--panel); border-bottom: 1px solid var(--border); }
+.appbar-row { display: flex; align-items: center; gap: var(--s2); height: var(--bar-h); max-width: 1200px; margin: 0 auto; padding: 0 var(--s4); }
+.logo { font-weight: 700; font-size: 16px; color: var(--fg); text-decoration: none; letter-spacing: 0.01em; }
+.ctx-chip { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; max-width: 46ch; font: inherit; font-size: 13px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 999px; padding: var(--s1) var(--s2); cursor: pointer; }
+.ctx-chip:hover { border-color: var(--border); color: var(--fg); }
+.ctx-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conn-wrap { display: inline-flex; align-items: center; }
+.conn { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
+.conn.live { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); }
+.conn.down { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-bg); }
+.conn.stale { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-bg); }
+.verdict-wrap { display: inline-flex; align-items: center; gap: var(--s1); }
+#verdict { text-decoration: none; font-size: 13px; padding: var(--s1) var(--s3); }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: var(--fg); cursor: pointer; }
+.icon-btn:hover { border-color: var(--border); }
+.menu-wrap { position: relative; }
+.menu { position: absolute; right: 0; top: calc(100% + var(--s1)); z-index: 40; min-width: 260px; padding: var(--s3); display: grid; gap: var(--s3); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
+.menu.menu-sm { min-width: 200px; padding: var(--s1); gap: 0; }
+.menu p { margin: 0; overflow-wrap: anywhere; }
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: 13px; }
+.menu-item { display: block; padding: var(--s2) var(--s3); border-radius: var(--r-sm); color: var(--fg); text-decoration: none; font-size: 13px; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--panel-alt); }
+.menu-item[aria-disabled="true"] { color: var(--muted); pointer-events: none; }
+.menu-note { padding: var(--s1) var(--s3) var(--s2); }
+.tabs { display: flex; gap: var(--s1); max-width: 1200px; margin: 0 auto; padding: 0 var(--s4); }
+.tab { position: relative; display: inline-flex; align-items: center; gap: var(--s2); font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); padding: var(--s2) var(--s3) 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; cursor: pointer; white-space: nowrap; }
+.tab .ico { width: 18px; height: 18px; }
+.tab:hover { color: var(--fg); }
+.tab.on { color: var(--fg); border-bottom-color: var(--accent); }
+.tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); display: inline-block; }
+.tab-dot.bad { background: var(--bad); }
+main { max-width: 1200px; margin: 0 auto; padding: var(--s4) var(--s4) var(--s6); display: grid; gap: var(--s4); }
+.view { display: grid; gap: var(--s4); min-width: 0; }
+.view > section, .view > details, .view > div { scroll-margin-top: calc(var(--bar-h) + 56px); }
+#diag-nav { position: sticky; top: var(--bar-h); z-index: 12; background: var(--bg); padding: var(--s2) 0; margin: calc(-1 * var(--s2)) 0 0; }
+#tab-diag > section, #tab-diag > details, #tab-diag > div { scroll-margin-top: calc(var(--bar-h) + 108px); }
+.card-sec { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); padding: var(--s4); min-width: 0; }
+.sec-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2) var(--s3); flex-wrap: wrap; margin-bottom: var(--s3); }
+.sec-title { display: grid; gap: 2px; min-width: 0; }
+.title-row { display: flex; align-items: center; gap: var(--s2); }
+.controls-row { display: flex; align-items: center; gap: var(--s2) var(--s3); flex-wrap: wrap; }
+.link { font-size: 13px; text-decoration: none; }
+.link:hover { text-decoration: underline; }
+details.disc-card > summary { list-style: none; cursor: pointer; margin-bottom: 0; }
+details.disc-card > summary::-webkit-details-marker { display: none; }
+details.disc-card > summary .h2::before, details.disc-card > summary > .title-row::before { content: ""; display: inline-block; width: 0; height: 0; margin-right: var(--s2); border-left: 5px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform 0.12s ease; vertical-align: middle; }
+details.disc-card[open] > summary { margin-bottom: var(--s3); }
+details.disc-card[open] > summary .h2::before, details.disc-card[open] > summary > .title-row::before { transform: rotate(90deg); }
+details.disc-card > summary > .title-row .h2::before { display: none; }
+details.disc > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: var(--s3); }
+details.disc > summary:hover { color: var(--fg); }
+.ctrl { font: inherit; font-size: 13px; line-height: 1.3; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel-alt); color: var(--fg); cursor: pointer; max-width: 260px; text-decoration: none; display: inline-flex; align-items: center; gap: var(--s1); }
+.ctrl:hover { border-color: var(--muted); }
+.ctrl:disabled { opacity: 0.55; cursor: default; }
+.ctrl.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 13px; padding: 5px 10px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on, .seg button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+.chk { display: inline-flex; align-items: center; gap: var(--s1); cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.chip { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); cursor: pointer; }
+.chip:hover { border-color: var(--accent); }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; white-space: nowrap; }
+.pill.small { padding: 1px 8px; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.info { background: var(--info-bg); color: var(--info); }
+.pill.neutral { background: var(--neutral-bg); color: var(--muted); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--neutral-bg); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.badge.badge-warn { background: var(--warn-bg); color: var(--warn); }
+.badge.badge-attr { background: var(--neutral-bg); color: var(--fg); }
+.host-chip { display: inline-flex; align-items: center; gap: var(--s1); padding: 2px var(--s2); border-radius: var(--r-sm); background: var(--neutral-bg); color: var(--fg); font-size: 12px; }
+.host-chip.ok { background: var(--ok-bg); color: var(--ok); }
+.host-chip.warn { background: var(--warn-bg); color: var(--warn); }
+.host-chip.bad { background: var(--bad-bg); color: var(--bad); }
+.msg { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-sm); border: 1px solid var(--border); }
+.msg.ok { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+.msg.bad { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+.msg.info { border-color: var(--info); background: var(--info-bg); color: var(--info); }
+.err-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.empty { color: var(--muted); padding: var(--s2) 0; }
+.empty-state { display: grid; gap: var(--s1); padding: var(--s3) 0; color: var(--muted); }
+.empty-state strong { color: var(--fg); font-weight: 600; }
+.fld { display: grid; gap: var(--s1); font-size: 13px; color: var(--muted); }
+.inp { font: inherit; font-size: 14px; color: var(--fg); background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s2) 10px; width: 100%; min-width: 0; }
+.alert-bar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; background: var(--warn-bg); border: 1px solid var(--warn); border-radius: var(--r); padding: var(--s2) var(--s3); font-size: 13px; }
+.alert-bar.bad { border-color: var(--bad); background: var(--bad-bg); }
+.alert-bar .alert-act { margin-left: auto; }
+.hero { background: var(--panel); border: 1px solid var(--border); border-left: 6px solid var(--border); border-radius: var(--r); padding: var(--s4) var(--s5); display: grid; gap: var(--s3); }
+.hero.ok { border-left-color: var(--ok); }
+.hero.warn { border-left-color: var(--warn); }
+.hero.bad { border-left-color: var(--bad); }
+.hero.info { border-left-color: var(--info); }
+.hero-head { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; }
+.hero-title { font-size: 28px; font-weight: 700; line-height: 1.15; }
+.hero.ok .hero-title { color: var(--ok); }
+.hero.warn .hero-title { color: var(--warn); }
+.hero.bad .hero-title { color: var(--bad); }
+.hero-text { margin: 0; font-size: 16px; max-width: 72ch; }
+.hero p.small { margin: 0; }
+.hero-next { display: grid; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--neutral-bg); max-width: 72ch; }
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); font-size: 13px; }
+.strip-paths { display: grid; gap: var(--s1); }
+.chip-hop { padding: 3px var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel-alt); }
+.chip-hop.ok { border-color: var(--ok); }
+.chip-hop.warn { border-color: var(--warn); background: var(--warn-bg); }
+.chip-hop.bad { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+.chip-hop.neutral { color: var(--muted); }
+.strip .arrow { color: var(--muted); }
+.hero-details { font-size: 13px; }
+#hero-alert-text { white-space: pre-line; }
+.canary-live.warn { color: var(--warn); }
+.hero-details summary { cursor: pointer; color: var(--muted); }
+.first-run { display: grid; gap: var(--s2); max-width: 72ch; padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; overflow-wrap: anywhere; }
+.first-run p, .first-run ul { margin: 0; }
+.first-run ul { padding-left: var(--s4); }
+.first-run summary { cursor: pointer; color: var(--muted); }
+.first-run button { justify-self: start; }
+.path-strip { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.hop { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.hop-box { display: grid; gap: 2px; padding: var(--s2) var(--s3); min-width: 112px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel-alt); }
+.hop-name { display: flex; align-items: center; gap: var(--s2); font-weight: 600; font-size: 14px; }
+.hop-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hop-links { display: grid; gap: var(--s1); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.dot.bad { background: var(--bad); }
+.dot.info { background: var(--info); }
+.hop-box.ok { border-color: var(--ok); }
+.hop-box.warn { border-color: var(--warn); background: var(--warn-bg); }
+.hop-box.bad { border-color: var(--bad); background: var(--bad-bg); }
+.edge { width: 2px; height: 14px; margin-left: 20px; background: var(--border); flex: none; }
+.edge.ok { background: var(--ok); }
+.edge.warn { background: var(--warn); }
+.edge.bad { background: repeating-linear-gradient(180deg, var(--bad) 0 5px, transparent 5px 9px); }
+.hop-links { justify-items: start; }
+.link-tag { display: flex; align-items: center; gap: var(--s2); font-size: 12px; padding: 3px var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel); white-space: nowrap; }
+.link-tag.bad { border-color: var(--bad); color: var(--bad); }
+.link-tag.warn { border-color: var(--warn); }
+.now-grid { display: grid; gap: var(--s4); grid-template-columns: 1fr; align-items: start; }
+.now-side { display: grid; gap: var(--s4); min-width: 0; }
+.paths { display: grid; gap: var(--s3); }
+.path { border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: var(--r-sm); padding: var(--s3); display: grid; gap: var(--s2); background: var(--panel); }
+.path.ok { border-left-color: var(--ok); }
+.path.warn { border-left-color: var(--warn); }
+.path.bad { border-left-color: var(--bad); }
+.path-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.path-name { display: flex; align-items: baseline; gap: var(--s2); }
+.path-name .name { font-weight: 700; font-family: var(--mono); font-size: 14px; }
+.path-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--s2); }
+.metric { display: grid; gap: 0; }
+.metric .lbl { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: var(--s1); }
+.metric .val { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.metric .val.gw { color: var(--gw); }
+.metric .val.net { color: var(--net); }
+.metric .val.err { color: var(--bad); }
+.metric .val.stale { color: var(--muted); }
+.path-note { font-size: 12px; color: var(--muted); }
+canvas.spark { display: block; width: 100%; height: 36px; background: var(--panel-alt); border-radius: var(--r-sm); }
+.card-more { border-top: 1px solid var(--border); padding-top: var(--s2); }
+.card-more > summary { cursor: pointer; color: var(--muted); font-size: 13px; user-select: none; }
+.card-more > summary:hover { color: var(--fg); }
+.card-more[open] > summary { margin-bottom: var(--s2); }
+.kpi-row { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.kpi { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s2) var(--s3); display: grid; gap: 2px; text-align: left; font: inherit; color: var(--fg); }
+.blind-box { margin-top: var(--s3); font-size: 13px; color: var(--muted); }
+.blind-box .blind-title { font-weight: 600; color: var(--fg); margin: 0 0 var(--s1); }
+.blind-box ul { margin: 0; padding-left: var(--s4); display: grid; gap: var(--s1); }
+.kpi-link { position: relative; }
+.kpi-link:hover { border-color: var(--accent); }
+.kpi-hit { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: transparent; border-radius: inherit; cursor: pointer; }
+.kpi-link .tip-wrap { position: relative; z-index: 1; }
+.kpi .lbl { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: var(--s1); }
+.kpi .val { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.kpi .val .unit { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 2px; }
+.kpi .sub { font-size: 12px; color: var(--muted); }
+.kpi .val.ok { color: var(--ok); }
+.kpi .val.warn { color: var(--warn); }
+.kpi .val.err, .kpi .val.bad { color: var(--bad); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s3); margin: 0; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.kv.kv-left dd { text-align: left; }
+.kv dd.err { color: var(--bad); font-weight: 600; }
+.kv dd.ok { color: var(--ok); }
+.kv dd.warn { color: var(--warn); font-weight: 600; }
+.tip-lbl, .tip-dt { display: inline-flex; align-items: center; gap: var(--s1); }
+.sig-cell { display: inline-flex; align-items: center; gap: var(--s2); }
+progress.sig-prog { width: 54px; height: 6px; border: 0; border-radius: 3px; appearance: none; background: var(--neutral-bg); accent-color: var(--sig); }
+progress.sig-prog::-webkit-progress-bar { background: var(--neutral-bg); border-radius: 3px; }
+progress.sig-prog::-webkit-progress-value { background: var(--sig); border-radius: 3px; }
+progress.sig-prog::-moz-progress-bar { background: var(--sig); border-radius: 3px; }
+.meas-sum { display: grid; gap: var(--s2); }
+.meas-sum .point { font-size: 16px; font-weight: 600; }
+progress.plan-prog { width: 100%; height: 8px; border: 0; border-radius: 4px; appearance: none; background: var(--neutral-bg); accent-color: var(--warn); }
+progress.plan-prog::-webkit-progress-bar { background: var(--neutral-bg); border-radius: 4px; }
+progress.plan-prog::-webkit-progress-value { background: var(--warn); border-radius: 4px; }
+progress.plan-prog::-moz-progress-bar { background: var(--warn); border-radius: 4px; }
+progress.plan-prog.done::-webkit-progress-value { background: var(--ok); }
+progress.plan-prog.done::-moz-progress-bar { background: var(--ok); }
+progress.plan-prog.active::-webkit-progress-value { background: var(--info); }
+progress.plan-prog.active::-moz-progress-bar { background: var(--info); }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 6px var(--s2); border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+th.num, td.num { text-align: right; }
+td.err { color: var(--bad); }
+td.ok { color: var(--ok); }
+tr.same td { background: var(--warn-bg); }
+tr.ours td { background: var(--info-bg); }
+tr.connected td { font-weight: 600; background: var(--ok-bg); }
+.cmp-row { cursor: pointer; }
+.cmp-row:hover td { background: var(--panel-alt); }
+.cmp-name { font-weight: 600; }
+.inc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); max-height: 420px; overflow-y: auto; }
+.inc-item { width: 100%; text-align: left; font: inherit; color: var(--fg); cursor: pointer; background: var(--panel-alt); border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-sm); padding: var(--s2) var(--s3); display: grid; gap: var(--s1); }
+.inc-item:hover { border-color: var(--accent); }
+.inc-item.ok { border-left-color: var(--ok); }
+.inc-item.warn { border-left-color: var(--warn); }
+.inc-item.bad { border-left-color: var(--bad); }
+.inc-item.info { border-left-color: var(--info); }
+.inc-item.neutral { border-left-color: var(--border); }
+.inc-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.inc-meta { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.inc-iface { font-weight: 600; }
+.inc-ctxs { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.inc-ctx { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--neutral-bg); color: var(--muted); }
+.inc-cause { font-weight: 600; color: var(--fg); }
+.inc-evid { flex-basis: 100%; }
+.inc-flip { flex-basis: 100%; font-style: italic; }
+.findings-list { margin: var(--s2) 0 0; padding-left: 18px; color: var(--muted); display: grid; gap: var(--s1); font-size: 13px; }
+.verdict-explain { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--panel-alt); border: 1px solid var(--border); border-left: 4px solid var(--border); }
+.verdict-explain.ok { border-left-color: var(--ok); }
+.verdict-explain.warn { border-left-color: var(--warn); }
+.verdict-explain.bad { border-left-color: var(--bad); }
+.events { list-style: none; margin: 0; padding: 0; max-height: 440px; overflow-y: auto; }
+.events li { display: grid; grid-template-columns: 9em 1fr; gap: var(--s2); padding: 6px var(--s2) 6px 10px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; font-size: 13px; }
+.events li:last-child { border-bottom: 0; }
+.events li.ok { border-left-color: var(--ok); }
+.events li.warn { border-left-color: var(--warn); }
+.events li.bad { border-left-color: var(--bad); }
+.events li.info { border-left-color: var(--info); }
+.events time { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.events .txt { overflow-wrap: anywhere; }
+.ev-controls { margin-bottom: var(--s3); }
+.sess-layout { display: grid; gap: var(--s4); grid-template-columns: 1fr; align-items: start; }
+.sess-main { display: grid; gap: var(--s4); min-width: 0; }
+.sess-aside p { margin: 0 0 var(--s2); }
+.sess-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); max-height: 70vh; overflow-y: auto; }
+.sess-item { display: grid; grid-template-columns: auto 1fr; gap: var(--s2); align-items: start; border: 1px solid transparent; border-radius: var(--r-sm); padding: var(--s2); }
+.sess-item.sel { border-color: var(--accent); background: var(--info-bg); }
+.sess-item input { margin-top: 3px; }
+.sess-btn { display: grid; gap: 2px; text-align: left; font: inherit; color: var(--fg); background: transparent; border: 0; padding: 0; cursor: pointer; min-width: 0; }
+.sess-btn .t { font-weight: 600; overflow-wrap: anywhere; }
+.sess-btn .s { font-size: 12px; color: var(--muted); }
+.sess-btn .r { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; font-size: 12px; }
+.cmp-table td, .cmp-table th { white-space: nowrap; }
+.cmp-sec { margin-top: var(--s4); }
+.cmp-sec ul { margin: 0; padding-left: 18px; display: grid; gap: var(--s1); font-size: 13px; }
+.sess-mobile-bar { display: none; }
+.cmp-adv { margin-bottom: var(--s3); }
+.cmp-adv > summary { margin-top: 0; }
+.cmp-tol-row { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s2); font-size: 13px; }
+.cmp-tol-lbl { color: var(--muted); }
+.cmp-tol-inp { width: 76px; }
+.tl { margin-bottom: var(--s3); }
+.tl-title { font-family: var(--mono); font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+.tl canvas { display: block; width: 100%; height: 150px; touch-action: pan-y; cursor: crosshair; }
+.tl.tl-compact canvas { height: 110px; }
+.tl.tl-lan canvas { height: 100px; }
+.tl canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+.tl-zoom-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-sm); background: var(--info-bg); }
+.tl-info { color: var(--muted); font-family: var(--mono); min-height: 18px; margin: var(--s1) 0; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); color: var(--muted); margin: var(--s1) 0; }
+.sw { display: inline-block; width: 12px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.sw.bad { background: var(--bad); height: 10px; width: 3px; border-radius: 1px; }
+.sw.gw { background: var(--gw); }
+.sw.net { background: var(--net); }
+.sw.sig { background: var(--sig); }
+.sw.busy { background: var(--busy); height: 10px; }
+.sw.lan { background: var(--info); }
+.sw.ok { background: var(--ok); height: 10px; width: 10px; border-radius: 50%; }
+.sw.warn { background: var(--warn); height: 10px; width: 10px; border-radius: 50%; }
+.sw.info { background: var(--info); height: 10px; width: 10px; border-radius: 50%; }
+#site-panel .legend .sw.bad { height: 10px; width: 10px; border-radius: 50%; }
+.ring { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); margin-right: 6px; vertical-align: middle; }
+.sub-row { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s1); }
+.sub-row .sub { margin: 0; }
+.hourly-wrap { margin-top: var(--s4); }
+.hr-strip { display: grid; grid-template-columns: repeat(24, minmax(6px, 1fr)); gap: 3px; align-items: end; padding: var(--s2); border-radius: var(--r-sm); background: var(--panel-alt); border: 1px solid var(--border); }
+.hr-cell { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; height: 50px; }
+.hr-bar { width: 100%; border-radius: 2px; background: var(--ok); min-height: 4px; }
+.hr-bar.lv-0 { height: 4px; background: var(--neutral-bg); }
+.hr-bar.lv-1 { height: 8px; }
+.hr-bar.lv-2 { height: 15px; }
+.hr-bar.lv-3 { height: 22px; }
+.hr-bar.lv-4 { height: 29px; }
+.hr-bar.lv-5 { height: 34px; }
+.hr-bar.warn { background: var(--warn); }
+.hr-bar.bad { background: var(--bad); }
+.hr-lbl { font-size: 10px; font-family: var(--mono); color: var(--muted); line-height: 1; height: 10px; }
+.wifi-links { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(280px, 460px)); }
+.wifi-card { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+.sys-grid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items: start; }
+.scan-head { margin: var(--s3) 0 var(--s1); font-family: var(--mono); font-size: 12px; }
+.scan-head:first-child { margin-top: 0; }
+.scan-chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s2); }
+.spec-grid { display: grid; gap: var(--s3); grid-template-columns: 1fr; margin-bottom: var(--s2); }
+.spec-card { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s2) var(--s3); }
+.spec-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: var(--s1); display: flex; justify-content: space-between; }
+.spec-card canvas { display: block; width: 100%; height: 150px; cursor: crosshair; }
+.sec-wps { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 5px; border-radius: 4px; background: var(--neutral-bg); color: var(--warn); border: 1px solid var(--border); }
+.advice-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.advice-item { background: var(--panel-alt); border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-sm); padding: var(--s2) var(--s3); display: grid; gap: var(--s1); }
+.advice-item.bad { border-left-color: var(--bad); }
+.advice-item.warn { border-left-color: var(--warn); }
+.advice-item.info { border-left-color: var(--info); }
+.advice-item.ok { border-left-color: var(--ok); }
+.advice-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.advice-title { font-weight: 600; }
+.advice-pills { display: flex; align-items: center; gap: var(--s1); flex-wrap: wrap; }
+.advice-rec { color: var(--fg); }
+.audit-controls, .audit-creds, .cve-controls { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.audit-controls { margin-bottom: var(--s2); }
+.audit-grid { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; margin-top: var(--s2); }
+.port-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.port-chip { font-size: 12px; font-family: var(--mono); padding: 2px var(--s2); border-radius: 999px; border: 1px solid var(--border); background: var(--panel-alt); color: var(--muted); }
+.port-chip.bad { border-color: var(--bad); color: var(--bad); }
+.port-chip.warn { border-color: var(--warn); color: var(--warn); }
+.port-chip.info { border-color: var(--info); color: var(--fg); }
+.port-chip.closed { opacity: 0.72; }
+.audit-warn-list { margin: var(--s2) 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; }
+.audit-warn-list li.warn { color: var(--warn); }
+.cve-box { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }
+.cve-box p { margin: var(--s1) 0; }
+.cve-controls { margin: 6px 0 var(--s2); }
+.cve-meta { margin: var(--s1) 0; }
+.cve-note { margin: var(--s1) 0 var(--s2); }
+.cve-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; max-height: 360px; overflow-y: auto; }
+.cve-item { background: var(--panel-alt); border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-sm); padding: var(--s2) var(--s3); display: grid; gap: var(--s1); }
+.cve-item.bad { border-left-color: var(--bad); }
+.cve-item.warn { border-left-color: var(--warn); }
+.cve-item.info { border-left-color: var(--info); }
+.cve-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.cve-id { font-weight: 600; }
+.map-workspace { display: grid; gap: var(--s4); grid-template-columns: 1fr; align-items: start; }
+.map-workspace.no-site #site-panel { display: none; }
+.site-layout { display: grid; gap: var(--s3); grid-template-columns: 1fr; }
+.bv { display: grid; gap: var(--s1); }
+.bv-floor { display: grid; grid-template-columns: 4.5em 1fr; gap: 6px; align-items: stretch; }
+.bv-label { align-self: center; }
+.bv-units { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s1); }
+.bv-unit { font: inherit; font-size: 12px; text-align: left; color: var(--fg); cursor: pointer; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 6px var(--s2); min-height: 44px; display: flex; flex-direction: column; gap: 1px; background: var(--room); }
+.bv-unit .bv-name { font-weight: 600; }
+.bv-unit .bv-sum { font-size: 12px; color: var(--muted); }
+.bv-unit.sel { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.bv-unit.stack-rel { border-style: dashed; border-color: var(--accent); }
+.bv-unit.st-todo { background: var(--neutral-bg); }
+.bv-unit.st-partial, .bv-unit.res-warn { background: var(--warn-bg); }
+.bv-unit.st-done, .bv-unit.res-ok { background: var(--ok-bg); }
+.bv-unit.res-bad { background: var(--bad-bg); }
+.bv-unit.st-active { background: var(--info-bg); outline: 2px solid var(--info); outline-offset: -2px; animation: lw-pulse-outline 1.6s ease-in-out infinite; }
+.floor { margin-bottom: var(--s2); }
+.floor-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s1); flex-wrap: wrap; }
+.floor-title { font-size: 12px; color: var(--muted); }
+.map-zoom button { min-width: 34px; }
+.floor svg { display: block; width: 100%; max-width: 640px; height: auto; }
+.plan.zoomed { touch-action: none; cursor: grab; }
+.plan.zoomed.panning { cursor: grabbing; }
+.plan .room { fill: var(--room); stroke: var(--muted); stroke-width: 0.04; cursor: pointer; }
+.plan .room.ok { fill: var(--ok-bg); }
+.plan .room.warn { fill: var(--warn-bg); }
+.plan .room.bad { fill: var(--bad-bg); }
+.plan .room.info { fill: var(--info-bg); }
+.plan .room.sel { stroke: var(--accent); stroke-width: 0.12; }
+.plan .room.st-none, .plan .room.res-none { fill: var(--room); }
+.plan .room.st-todo { fill: var(--neutral-bg); }
+.plan .room.st-partial, .plan .room.res-warn { fill: var(--warn-bg); }
+.plan .room.st-done, .plan .room.res-ok { fill: var(--ok-bg); }
+.plan .room.res-bad { fill: var(--bad-bg); }
+.plan .room.st-active { fill: var(--info-bg); stroke: var(--info); stroke-width: 0.16; animation: lw-pulse 1.6s ease-in-out infinite; }
+.plan .room:focus { outline: none; }
+.plan .room:focus-visible { stroke: var(--accent); stroke-width: 0.16; stroke-dasharray: 0.25 0.12; }
+.plan .fixed { fill: url(#hatch); stroke: var(--muted); stroke-width: 0.03; }
+.plan .hatch-line { stroke: var(--fixed); stroke-width: 0.12; }
+.plan text { fill: var(--fg); font-size: 0.55px; font-family: var(--sans); pointer-events: none; text-anchor: middle; dominant-baseline: central; }
+.plan text.unit-label { font-size: 0.7px; font-weight: 700; text-anchor: start; dominant-baseline: auto; }
+.plan text.room-name { font-size: 0.34px; font-weight: 600; paint-order: stroke; stroke: var(--room); stroke-width: 0.08; }
+.plan text.room-sub { font-size: 0.27px; fill: var(--muted); }
+.plan .pt { fill: var(--muted); stroke: var(--panel); stroke-width: 0.06; cursor: pointer; }
+.plan .pt.ok { fill: var(--ok); }
+.plan .pt.warn { fill: var(--warn); }
+.plan .pt.bad { fill: var(--bad); }
+.plan .pt.info { fill: var(--info); }
+.plan .pt.router { fill: var(--fg); }
+.plan .pt.ap { fill: var(--info); }
+.plan .pt.booster { fill: var(--warn); }
+.plan .pt.probe { fill: var(--accent); }
+.plan .pt.live-conn { stroke: var(--ok); stroke-width: 0.14; }
+.plan .pt.live-seen { stroke: var(--info); stroke-width: 0.12; }
+.plan .pt:focus-visible { outline: none; stroke: var(--accent); stroke-width: 0.14; }
+.plan .cur { fill: none; stroke: var(--accent); stroke-width: 0.14; pointer-events: none; }
+.plan .cur.live { stroke: var(--ok); }
+.plan .unit-outline { fill: none; stroke: var(--fg); stroke-width: 0.06; opacity: 0.45; pointer-events: none; }
+.plan .wall { stroke-linecap: square; }
+.plan .wall-concrete { stroke: var(--fg); stroke-width: 0.24; }
+.plan .wall-brick { stroke: var(--fg); stroke-width: 0.14; opacity: 0.85; }
+.plan .wall-drywall { stroke: var(--muted); stroke-width: 0.08; }
+.plan .wall-glass { stroke: var(--info); stroke-width: 0.1; }
+.plan .wall-wood { stroke: var(--warn); stroke-width: 0.09; stroke-dasharray: 0.22 0.1; }
+.plan .door-gap { stroke: var(--panel); stroke-width: 0.28; pointer-events: none; }
+.plan .door-arc { fill: none; stroke: var(--muted); stroke-width: 0.035; stroke-dasharray: 0.12 0.08; pointer-events: none; }
+.plan .door-leaf { stroke: var(--fg); stroke-width: 0.06; pointer-events: none; }
+.plan .door-leaf.door-exit, .plan .door-arc.door-exit { stroke: var(--info); }
+.plan .door-leaf.door-fire, .plan .door-arc.door-fire { stroke: var(--warn); }
+.plan .door-lbl { font-size: 0.26px; font-weight: 700; fill: var(--info); }
+.plan .ghost-room { fill: none; stroke: var(--accent); stroke-width: 0.05; stroke-dasharray: 0.25 0.18; opacity: 0.45; pointer-events: none; }
+.plan .ghost-pt { fill: none; stroke: var(--accent); stroke-width: 0.08; stroke-dasharray: 0.14 0.1; opacity: 0.85; pointer-events: none; }
+.plan text.ghost-lbl { font-size: 0.25px; font-weight: 600; fill: var(--accent); }
+.plan .rf-ray { stroke: var(--accent); stroke-width: 0.06; stroke-dasharray: 0.2 0.12; fill: none; pointer-events: none; }
+.plan .rf-hit { fill: var(--warn); stroke: var(--panel); stroke-width: 0.03; pointer-events: none; }
+.plan text.rf-lbl { font-size: 0.3px; font-weight: 700; fill: var(--accent); paint-order: stroke; stroke: var(--panel); stroke-width: 0.1; }
+@keyframes lw-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.2; } }
+@keyframes lw-pulse-outline { 0%, 100% { outline-color: var(--info); } 50% { outline-color: transparent; } }
+.sw-room { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: middle; border: 1px solid var(--border); background: var(--room); }
+.sw-room.st-todo { background: var(--neutral-bg); }
+.sw-room.st-partial, .sw-room.res-warn { background: var(--warn-bg); border-color: var(--warn); }
+.sw-room.st-done, .sw-room.res-ok { background: var(--ok-bg); border-color: var(--ok); }
+.sw-room.res-bad { background: var(--bad-bg); border-color: var(--bad); }
+.sw-room.st-active { background: var(--info-bg); border: 2px solid var(--info); }
+.sw-wall { display: inline-block; width: 14px; height: 0; border-top: 3px solid var(--fg); margin: 0 var(--s1) 0 var(--s2); vertical-align: middle; }
+.sw-wall:first-child { margin-left: 0; }
+.sw-wall.concrete { border-top-width: 4px; }
+.sw-wall.brick { border-top-width: 2px; opacity: 0.85; }
+.sw-wall.drywall { border-top-width: 2px; border-color: var(--muted); }
+.ico-diamond, .ico-sq, .ico-tri, .ico-dot { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: middle; background: var(--fg); }
+.ico-diamond { transform: rotate(45deg) scale(0.82); }
+.ico-sq { border-radius: 2px; background: var(--info); }
+.ico-tri { width: 0; height: 0; background: transparent; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid var(--warn); }
+.ico-dot { border-radius: 50%; background: var(--muted); }
+.site-info { margin-top: var(--s3); border-top: 1px solid var(--border); padding-top: var(--s3); display: grid; gap: var(--s2); }
+.site-info:empty { display: none; }
+.site-info h3 { font-size: 16px; }
+.site-info h4 { margin: var(--s2) 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sess { border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s2); }
+.sess .row { display: flex; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.row-wrap { display: flex; gap: 6px var(--s3); flex-wrap: wrap; align-items: center; }
+.link-btn { margin-top: var(--s1); }
+.vstack { display: grid; gap: 6px; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel-alt); }
+.vstack-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vstack-btn { font-size: 12px; padding: 3px var(--s2); }
+.rf-box { display: grid; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--info-bg); font-size: 13px; }
+.plan-head { justify-content: space-between; flex-wrap: wrap; margin: var(--s3) 0 var(--s1); }
+.plan-head h3.sub { margin: 0; }
+.plan-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.plan-sep { padding: var(--s1) 0 0; }
+.plan-item { display: grid; gap: var(--s1); width: 100%; text-align: left; font: inherit; color: var(--fg); background: var(--panel-alt); border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-sm); padding: var(--s2) 10px; cursor: pointer; }
+.plan-item.todo { border-left-color: var(--border); }
+.plan-item.active { border-left-color: var(--info); }
+.plan-item.partial { border-left-color: var(--warn); }
+.plan-item.done { border-left-color: var(--ok); }
+.plan-item.sel { border-color: var(--accent); }
+.plan-top { display: flex; justify-content: space-between; gap: var(--s2); align-items: baseline; flex-wrap: wrap; }
+.plan-name { min-width: 0; overflow-wrap: anywhere; }
+.dialog { border: 1px solid var(--border); border-radius: var(--r); padding: var(--s5); background: var(--panel); color: var(--fg); box-shadow: var(--shadow); width: min(480px, calc(100vw - 2 * var(--s4))); }
+.dialog::backdrop { background: rgba(10, 12, 16, 0.45); }
+.meas-form { display: grid; gap: var(--s3); }
+.meas-form h2 { margin-bottom: var(--s1); }
+.meas-confirm { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: var(--r-sm); padding: var(--s2) var(--s3); }
+.meas-confirm p { margin: 0; color: var(--fg); }
+.dialog-actions { display: flex; gap: var(--s2); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--s1); }
+.dialog-wide { width: min(760px, calc(100vw - 2 * var(--s4))); max-height: 90vh; overflow-y: auto; }
+.sup-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.sup-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s2); margin: var(--s3) 0; }
+.sup-warn-box { border: 1px solid var(--warn); background: var(--warn-bg); color: var(--fg); border-radius: var(--r-sm); padding: var(--s2) var(--s3); margin-bottom: var(--s2); display: grid; gap: var(--s2); }
+.sup-warn-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.sup-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s3); margin: var(--s2) 0; }
+.sup-ul { margin: var(--s1) 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.sup-text-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); margin-top: var(--s2); }
+.sup-text { width: 100%; min-height: 180px; margin-top: var(--s1); padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg); color: var(--fg); font-size: 12px; line-height: 1.45; resize: vertical; }
+.tip-wrap { position: relative; display: inline-flex; align-items: center; vertical-align: middle; }
+.tip-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--neutral-bg); color: var(--muted); font: 700 10px/1 var(--sans); cursor: pointer; }
+.tip-btn:hover, .tip-btn:focus-visible { border-color: var(--accent); color: var(--fg); outline: none; }
+.tip-box { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; width: min(280px, calc(100vw - 32px)); padding: var(--s2) var(--s3); border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--panel); color: var(--fg); box-shadow: var(--shadow); font-size: 12px; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; display: none; flex-direction: column; gap: 3px; }
+.tip-wrap.tip-align-right > .tip-box { left: auto; right: 0; }
+.tip-wrap.tip-below > .tip-box { bottom: auto; top: calc(100% + 6px); }
+.tip-wrap.open > .tip-box, .tip-wrap:hover > .tip-box, .tip-wrap:focus-within > .tip-box { display: flex; }
+.tip-title { font-size: 12px; color: var(--fg); }
+.tip-norm { color: var(--ok); }
+.tip-bad { color: var(--warn); }
+@media (min-width: 600px) { .spec-grid.two { grid-template-columns: 1fr 1fr; }
+#diag-nav { top: calc(var(--bar-h) + 42px); }
+}
+@media (max-width: 959px) { .sess-layout:not(.sess-detail-open) .sess-main { display: none; }
+.sess-layout.sess-detail-open .sess-aside { display: none; }
+.sess-layout.sess-detail-open .sess-mobile-bar { display: flex; }
+}
+@media (min-width: 960px) { .path-strip { flex-direction: row; align-items: center; }
+.hop { flex-direction: row; align-items: center; }
+.edge { width: 28px; height: 2px; margin: 0; }
+.edge.bad { background: repeating-linear-gradient(90deg, var(--bad) 0 5px, transparent 5px 9px); }
+.now-grid { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
+.sess-layout { grid-template-columns: 300px minmax(0, 1fr); }
+.sess-aside { position: sticky; top: calc(var(--bar-h) + 52px); }
+.map-workspace:not(.no-site) { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); }
+.site-layout { grid-template-columns: minmax(200px, 260px) 1fr; align-items: start; }
+}
+@media (max-width: 599px) { :root { --bar-h: 52px; }
+.appbar-row { padding: 0 var(--s3); gap: var(--s1); }
+.logo { display: none; }
+.ctx-chip { max-width: none; flex: 1 1 auto; padding-left: 0; }
+.grow { display: none; }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: var(--panel); border-top: 1px solid var(--border); padding: 0 0 env(safe-area-inset-bottom); gap: 0; justify-content: space-around; }
+.tab { flex: 1 1 0; flex-direction: column; gap: 2px; font-size: 12px; padding: 6px 2px 8px; border-bottom: 0; border-top: 2px solid transparent; min-height: 56px; justify-content: center; }
+.tab.on { border-top-color: var(--accent); border-bottom: 0; }
+.tab .tab-dot { position: absolute; top: 8px; right: calc(50% - 16px); }
+main { padding: var(--s3) var(--s3) calc(88px + env(safe-area-inset-bottom)); gap: var(--s3); }
+.view { gap: var(--s3); }
+.card-sec { padding: var(--s3); }
+.hero { padding: var(--s3) var(--s4); }
+.hero-title { font-size: 22px; }
+.hero-text { font-size: 14px; }
+.col-wide { display: none; }
+.events li { grid-template-columns: 1fr; gap: 1px; }
+.tl canvas { height: 130px; }
+.ctrl { max-width: 100%; }
+.seg button { padding: 8px 10px; }
+.menu { position: fixed; left: var(--s3); right: var(--s3); top: calc(var(--bar-h) + var(--s1)); min-width: 0; }
+.ctrl, .seg button, .chip, .icon-btn { min-height: 44px; }
+.tip-btn::before { content: ""; position: absolute; inset: -14px; }
+button.mac-btn { padding: 12px 0; }
+.icon-btn { width: 44px; height: 44px; }
+.ctx-chip { min-height: 44px; }
+a.link { display: inline-flex; align-items: center; min-height: 44px; }
+.hero { gap: var(--s2); }
+.hop-box { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: var(--s2); padding: 6px 10px; min-width: 0; }
+.hop-name { font-size: 13px; }
+.edge { height: 8px; }
+.link-tag { padding: 2px 6px; }
+#site-panel .controls-row, #site-legend { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; padding-bottom: 2px; }
+.dialog { padding: var(--s4); }
+.tip-wrap.open > .tip-box { position: fixed; left: var(--s3); right: var(--s3); top: auto; bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; max-width: none; z-index: 50; }
+}
+.view { opacity: 1; transition: opacity 120ms ease-out; }
+.hero { transition: border-left-color 200ms ease-out; }
+.dialog[open] { opacity: 1; transform: scale(1); transition: opacity 150ms ease-out, transform 150ms ease-out; }
+.menu:not([hidden]), .tip-wrap.open > .tip-box { opacity: 1; transition: opacity 100ms ease-out; }
+.plan .room { transition: stroke-width 180ms ease-out, stroke 180ms ease-out; }
+@starting-style { .view { opacity: 0; }
+.dialog[open] { opacity: 0; transform: scale(0.98); }
+.menu:not([hidden]), .tip-wrap.open > .tip-box { opacity: 0; }
+}
+@media (max-width: 599px) { @starting-style { .dialog[open] { opacity: 0; transform: translateY(16px); }
+}
+}
+@media (prefers-reduced-motion: reduce) { .plan .room.st-active { animation: none; stroke-dasharray: 0.3 0.15; }
+.bv-unit.st-active { animation: none; outline-style: dashed; }
+details.disc-card > summary .h2::before { transition: none; }
+.view, .hero, .dialog[open], .menu:not([hidden]), .tip-wrap.open > .tip-box, .plan .room { transition: none; }
+}
+.mac-btn { font: inherit; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-decoration: underline dotted; }
+#speed .col-wide { display: none; }
+.level-cmds { margin-top: 8px; display: grid; gap: 4px; }
+.level-cmd { display: block; padding: 4px 6px; overflow-x: auto; white-space: pre; user-select: all; border-radius: 4px; background: var(--bg-soft, rgba(127, 127, 127, 0.12)); }
+.level-deep { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.level-hours { width: 5em; }
+.problem-next { font-weight: 600; margin: var(--s2) 0; }
+.problem-steps { margin: 0 0 var(--s2); padding-left: 1.25rem; }
+#problem-pick { margin-bottom: var(--s2); }
+.acc { max-width: 720px; width: 100%; margin-inline: auto; }
+.acc-card, .acc-form, .acc-host { display: grid; gap: var(--s3); }
+.acc-card > p, .acc-form > p, .acc-host > p, .acc-p, .acc > p { margin: 0; overflow-wrap: anywhere; max-width: 68ch; }
+.acc-form label > span { display: block; }
+.acc-code { width: 10em; max-width: 100%; min-height: 44px; font: 600 20px var(--mono); letter-spacing: 0.12em; }
+.acc-kind { border: 0; margin: 0; padding: 0; min-width: 0; }
+.acc-kind legend { padding: 0; font-weight: 600; }
+.acc-opt { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) 0; cursor: pointer; }
+.acc-opt input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+.acc-opt .muted { display: block; }
+.acc-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.acc .ctrl, #acc-all-dialog .ctrl, #home-dialog .ctrl, #home-now .ctrl { min-height: 44px; padding-inline: var(--s4); justify-content: center; }
+.acc-out { color: var(--bad); }
+.acc-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.acc-list:empty { display: none; }
+.acc-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s1) var(--s3); align-items: center; padding: var(--s2) 0; border-top: 1px solid var(--border); }
+.acc-list li:first-child { border-top: 0; }
+.acc-who { min-width: 0; overflow-wrap: anywhere; }
+.acc-who strong, .acc-who .muted { display: block; }
+.acc-menu { min-height: 40px; padding: var(--s2) 0; font-weight: 600; }
+@media (min-width: 600px) { .acc-list li > :last-child:not(:first-child) { grid-column: 3; }
+}
+@media (max-width: 599px) { .acc-list li { grid-template-columns: minmax(0, 1fr) auto; }
+.acc-list li > button { grid-column: 1 / -1; justify-self: start; }
+}
+.home-badge { display: inline-flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0; font: inherit; color: var(--fg); background: transparent; border: 0; cursor: pointer; flex: none; }
+.home-badge .pill { display: inline-flex; align-items: center; gap: var(--s1); font-size: 13px; text-align: left; }
+.home-badge:hover .pill { text-decoration: underline; }
+.home-badge .ico { width: 14px; height: 14px; flex: none; }
+.home-also { color: var(--warn); white-space: nowrap; }
+.home-also:empty, #home-badge-short { display: none; }
+.home-reasons { margin: 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.home-reasons:empty, #home-dialog .acc-row:not(:has(> :not([hidden]))) { display: none; }
+.home-all, .home-ends, .home-note { margin: 0; }
+#home-dialog { max-height: 90vh; overflow-y: auto; }
+#home-dialog h2:focus { outline: none; }
+#home-dialog .ctrl { white-space: normal; }
+.keyless-wait { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.keyless-wait > span { flex: 1 1 24ch; }
+.undo-bar { position: fixed; z-index: 30; bottom: var(--s4); left: var(--s3); right: var(--s3); width: fit-content; max-width: min(640px, calc(100% - 2 * var(--s3))); margin-inline: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); border: 1px solid var(--accent); border-radius: var(--r); background: var(--panel); color: var(--fg); box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
+.undo-bar.bad { border-color: var(--bad); }
+.undo-bar > span { flex: 1 1 24ch; overflow-wrap: anywhere; text-wrap: balance; }
+.undo-bar .ctrl { min-height: 44px; padding-inline: var(--s4); margin-left: auto; }
+.undo-bar .ctrl[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+html:has(.undo-bar:not([hidden])) { scroll-padding-bottom: 180px; }
+@media (max-width: 599px) { .undo-bar { bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; }
+}
+.menu button.menu-item { width: 100%; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+@media (max-width: 767px) { .home-also { display: none; }
+#home-badge-text:has(+ :not(:empty)) { display: none; }
+#home-badge-short:not(:empty) { display: inline; }
+}
+@media (max-width: 599px) { .home-badge { min-height: 44px; }
+.home-badge .pill { white-space: normal; line-height: 1.15; border-radius: var(--r); padding-inline: var(--s2); font-size: 12px; }
+#home-badge-text, #home-badge-short { width: max-content; max-width: 11ch; }
+.ctx-chip { flex-shrink: 100000; }
+.verdict-wrap { min-width: 0; }
+#verdict { white-space: normal; line-height: 1.15; border-radius: var(--r); text-align: center; }
+}
+</style>
+<style>
+/* ===== New classes of this proposal. Everything above is the present style.css. ===== */
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; padding: 1px 8px 1px 3px; border-radius: 999px; border: 1px solid transparent; }
+.st > i { font-style: normal; width: 16px; height: 16px; line-height: 14px; text-align: center; border-radius: 50%; border: 1px solid currentColor; font-size: 11px; font-weight: 700; }
+.st.good { background: var(--ok-bg); color: var(--ok); }
+.st.prob { background: var(--warn-bg); color: var(--warn); } .st.prob > i { border-radius: 3px; }
+.st.err { background: var(--bad-bg); color: var(--bad); } .st.err > i { border-radius: 3px; }
+.st.doubt { border-color: var(--warn); color: var(--warn); }
+.st.part, .st.here, .st.off { border-color: var(--border); color: var(--fg); }
+.st.notread, .st.cannot, .st.nottested, .st.oldd, .st.nosee, .st.away { border: 1px dashed var(--muted); color: var(--muted); }
+.st.notread > i, .st.cannot > i, .st.nottested > i, .st.oldd > i, .st.nosee > i, .st.away > i { border-style: dashed; }
+.hero.unsure { border-left-style: dashed; border-left-color: var(--muted); }
+.host-line { display: flex; flex-wrap: wrap; gap: 6px var(--s2); align-items: center; margin: 0; font-size: 13px; }
+.row-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.row-list > li { border-top: 1px solid var(--border); }
+.row-list + .acc-row { margin-top: var(--s2); }
+.row-list > li:first-child { border-top: 0; }
+.row-btn { width: 100%; min-height: 44px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px var(--s3); align-items: center; text-align: left; font: inherit; color: var(--fg); background: transparent; border: 0; padding: var(--s2) 0; cursor: pointer; }
+.row-btn .small { grid-column: 1 / -1; }
+.row-btn:hover strong { text-decoration: underline; }
+.row-list details > summary { min-height: 44px; display: flex; flex-wrap: wrap; gap: 2px var(--s3); align-items: center; padding: var(--s2) 0; cursor: pointer; list-style: none; }
+.row-list details > summary::-webkit-details-marker { display: none; }
+.row-list details > summary::before { content: "›"; color: var(--muted); width: 10px; }
+.row-list details[open] > summary::before { transform: rotate(90deg); }
+.row-list summary > strong { flex: 1 1 14ch; overflow-wrap: anywhere; }
+.row-list .in { padding: 0 0 var(--s3) 22px; display: grid; gap: var(--s2); }
+.fold { margin-top: var(--s3); border-top: 1px solid var(--border); padding-top: var(--s2); }
+.fold > summary { cursor: pointer; font-size: 13px; color: var(--muted); min-height: 32px; display: list-item; align-content: center; }
+.fold[open] > summary { margin-bottom: var(--s2); color: var(--fg); }
+.stack { display: grid; gap: var(--s3); } .stack > * { margin: 0; }
+.dgrid { display: grid; gap: var(--s4); align-items: start; }
+.now-side h3, .card-sec h3 { font-size: 14px; margin: 0; }
+.q { margin: 0 0 var(--s2); font-size: 13px; color: var(--muted); }
+.opt { display: flex; gap: var(--s2); align-items: flex-start; } .opt input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; accent-color: var(--accent); }
+.dialog ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.dialog h2 { font-size: 18px; } .dialog:modal { max-height: 92vh; overflow-y: auto; }
+.big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.cmpd { display: grid; grid-template-columns: minmax(8ch,1.2fr) 1fr 1fr; font-size: 14px; }
+.cmpd > * { padding: var(--s2); border-top: 1px solid var(--border); min-width: 0; overflow-wrap: anywhere; } .cmpd .st { white-space: normal; border-radius: 10px; overflow-wrap: normal; padding-right: 4px; } .cmpd .st > i { flex: none; }
+.cmpd > .wide { grid-column: 1 / -1; border-top: 0; padding-top: 0; font-size: 13px; }
+.thist td, .thist th { text-align: left; white-space: normal; vertical-align: top; }
+.same { border: 1px dashed var(--border); border-radius: var(--r); padding: var(--s3) var(--s4); font-size: 13px; color: var(--muted); }
+.ctrl.danger { border-color: var(--bad); color: var(--bad); }
+.fakeline { height: 44px; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--neutral-bg) 0 62%, var(--bad) 62% 63.5%, var(--neutral-bg) 63.5%); }
+@media (min-width: 960px) { .dgrid.two { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 599px) { .row-list .ctrl, .fold > summary, .hero-details > summary, .card-more > summary, button.inc-item { min-height: 44px; } .fold > summary, .hero-details > summary, .card-more > summary { padding-top: 10px; } .opt { min-height: 44px; } .thist thead { display: none; } .thist tr { display: grid; grid-template-columns: 1fr auto; padding: var(--s2) 0; border-top: 1px solid var(--border); } .thist td { border: 0; padding: 2px 0; } .thist td:nth-child(3) { grid-column: 1 / -1; } }
+/* ===== Controls of the mockup only. Not a part of linkwatch. ===== */
+.mk { background: #2b2440; color: #fff; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 13px; }
+.mk label { display: inline-flex; gap: 6px; align-items: center; } .mk select, .mk button { font: inherit; font-size: 13px; min-height: 32px; background: #fff; color: #1b1530; border: 1px solid #8f85b5; border-radius: 6px; padding: 2px 8px; max-width: 100%; }
+.mk .why { flex-basis: 100%; margin: 0; color: #d9d3ee; } .bare .mk { display: none; }
+.phone { display: grid; justify-content: center; padding: 16px; } .phone iframe { width: 390px; height: 844px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+</style>
+</head>
+<body>
+<div id="mk" class="mk" role="region" aria-label="Mockup controls"></div>
+<div id="app"></div>
+<dialog id="dlg" class="dialog" aria-labelledby="dlg-t"></dialog>
+<script>
+'use strict';
+/* ---------- state ---------- */
+const S = { s: 'ok', r: 'host', l: 'en', t: '', v: '' };
+new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { S[k] = v; });
+const T = (en, uk) => (S.l === 'uk' ? uk : en);
+const host = () => S.r === 'host', full = () => S.r === 'full', owner = () => host() || full(), guest = () => !owner();
+const has = (...x) => x.includes(S.s);
+/* One shape and one word for each state. The glyph is not read aloud; the word is. */
+const ST = {
+  good: ['✓', 'OK', 'гаразд'], prob: ['!', 'problem', 'проблема'], err: ['×', 'error', 'помилка'],
+  doubt: ['?', 'in doubt', 'під сумнівом'], part: ['◐', 'partly known', 'відомо частково'],
+  notread: ['–', 'not read', 'не прочитано'], cannot: ['⊘', 'not possible here', 'тут неможливо'],
+  off: ['○', 'off', 'вимкнено'],
+  nottested: ['○', 'not tested yet', 'ще не перевірено'], oldd: ['↺', 'old', 'застаріло'], here: ['●', 'seen now', 'зараз у мережі'], away: ['○', 'not seen', 'не видно'], nosee: ['⊖', 'hidden for you', 'приховано для вас'],
+};
+const st = (k, en, uk) => `<span class="st ${k}"><i aria-hidden="true">${ST[k][0]}</i>${en ? T(en, uk) : T(ST[k][1], ST[k][2])}</span>`;
+const pill = (c, t) => `<span class="pill small ${c}">${t}</span>`;
+const kv = (rows) => `<dl class="kv">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+const btn = (t, a, c = '') => `<button type="button" class="ctrl ${c}" data-act="${a}">${t}</button>`;
+const same = (en, uk) => `<div class="same">${T('Not changed by this proposal: ', 'Ця пропозиція не змінює: ')}${T(en, uk)}</div>`;
+
+/* ---------- scenarios: [group, id, view, English, Ukrainian, what to look at] ---------- */
+const SC = [
+  ['Now', 'ok', 'now', 'Healthy, one device', 'One device: nothing on the page speaks about a second one.'],
+  ['Now', 'wifi', 'now', 'Wi-Fi problem now', 'The hero has one sentence and one next step.'],
+  ['Now', 'busy', 'now', 'Busy channel: no blame', 'Not a green state. Dashed edge: the reason is likely, not proved.'],
+  ['Now', 'pcfault', 'now', 'This computer caused the outages', 'The network is good. The computer line is not.'],
+  ['Now', 'limited', 'now', 'Healthy on macOS (signals missing)', 'The same page. The computer line says that some checks are not possible.'],
+  ['Now', 'portal', 'now', 'The network wants a sign-in page', 'One line in the hero. No portal card.'],
+  ['Now', 'stale', 'now', 'Old data', 'Path cards lose their colours (decision 5).'],
+  ['Now', 'first', 'now', 'No data yet', 'The present first-start card stays.'],
+  ['This computer', 'pc', 'diag', 'Linux: one value in doubt', 'Diagnostics, card "This computer". Open "All values".'],
+  ['This computer', 'pcmac', 'diag', 'macOS: not possible', 'Dashed marks: never green, never red.'],
+  ['Devices at home', 'devoff', 'diag', 'Off', 'Nothing is stored. Only the measuring computer can say yes.'],
+  ['Devices at home', 'devask', 'diag', 'The question (home)', '"No" has the focus. Text: home-devices.md 5.1.'],
+  ['Devices at home', 'devask2', 'diag', 'The question (other network)', 'Hidden and 7 days are selected.'],
+  ['Devices at home', 'dev', 'diag', 'On', 'The list is behind a tap. Try the four readers.'],
+  ['Devices at home', 'devempty', 'diag', 'On, no device yet', ''],
+  ['Devices at home', 'devhide', 'diag', 'Hidden values', 'Times stay. Names and addresses do not exist any more.'],
+  ['Devices at home', 'devpause', 'diag', 'Paused: another network', ''],
+  ['Devices at home', 'devdel', 'diag', 'Delete the whole list', 'Names what stays, also the paired devices.'],
+  ['Devices at home', 'deverr', 'diag', 'The list cannot be read', 'Not the same as "no devices".'],
+  ['Devices at home', 'devcannot', 'diag', 'macOS: not possible', ''],
+  ['Other meters', 'met', 'now', 'Two meters, both answer', 'This card exists only after the first meter was added.'],
+  ['Other meters', 'metmix', 'now', 'No answer / other network / clock', 'Never "broken": it can measure alone.'],
+  ['Other meters', 'metone', 'now', 'Detail of one meter', ''],
+  ['Test at home', 'ltask', 'now', 'The question', '"Do not start" has the focus.'],
+  ['Test at home', 'ltrun', 'now', 'It runs', 'Stop is on both devices.'],
+  ['Test at home', 'ltstop', 'now', 'Stopped', ''],
+  ['Test at home', 'ltok', 'now', 'Result: Wi-Fi was slowest', 'No word "good" or "bad".'],
+  ['Test at home', 'ltunk', 'now', 'Result: cannot tell', ''],
+  ['Test at home', 'ltno', 'now', 'Not measured', ''],
+  ['Test at home', 'ltref', 'now', 'Refused', ''],
+  ['Sessions', 'rep', 'sessions', 'Report of one session', 'At most three lines in an outage; facts behind "Details".'],
+  ['Sessions', 'repold', 'sessions', 'Session of an older version', '"Not read" is not "OK".'],
+  ['Sessions', 'cmp', 'sessions', 'Comparison, devices were side by side', ''],
+  ['Sessions', 'cmpno', 'sessions', 'Comparison, never side by side', ''],
+  ['Router firmware', 'cveact', 'diag', 'Act now', 'Diagnostics, card "Router".'],
+  ['Router firmware', 'cveunk', 'diag', 'Some CVEs cannot be checked', 'Not green.'],
+  ['Router firmware', 'cvenone', 'diag', 'No known CVE affects it', 'Green only with 0 unknown and fresh data.'],
+  ['Router firmware', 'cveold', 'diag', 'Old data', ''],
+  ['Router firmware', 'cvenov', 'diag', 'Version not known', ''],
+  ['Map', 'map', 'map', 'Place for the plan editor', 'Another agent designs it.'],
+];
+const cur = () => SC.find((x) => x[1] === S.s) || SC[0];
+const view = () => S.v || cur()[2];
+const metersOn = () => has('met', 'metmix', 'metone') || S.s.startsWith('lt') || has('cmp', 'cmpno');
+const mac = () => has('limited', 'pcmac', 'devcannot');
+
+/* ---------- header ---------- */
+function verdict() {
+  if (has('wifi')) return ['bad', T('Wi-Fi problem', 'Проблема Wi-Fi')];
+  if (has('busy')) return ['neutral', T('Reason not proved', 'Причину не доведено')];
+  if (has('portal')) return ['bad', T('Internet problem', 'Проблема інтернету')];
+  if (has('stale')) return ['neutral', T('Old data', 'Застарілі дані')];
+  if (has('first')) return ['neutral', T('No data yet', 'Даних ще немає')];
+  return ['ok', T('All OK', 'Усе гаразд')];
+}
+const ICO = { now: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', sessions: '<path d="M4 6h16M4 12h16M4 18h10"/>', map: '<path d="M4 4h16v16H4zM4 12h9M13 4v16"/>', diag: '<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>' };
+function header() {
+  const [c, w] = verdict(), n = { now: T('Now', 'Зараз'), sessions: T('Sessions', 'Сеанси'), map: T('Map', 'План'), diag: T('Diagnostics', 'Діагностика') };
+  const other = has('devask2', 'devpause', 'portal');
+  return `<header class="appbar"><div class="appbar-row"><a class="logo" href="#" data-view="now">linkwatch</a>
+  <span class="ctx-chip"><span class="conn ${has('stale') ? 'stale' : has('first') ? '' : 'live'}"></span><span class="sr-only">${has('stale') ? T('Old data', 'Застарілі дані') : T('Connected', 'З\'єднано')}</span><span class="ctx-text">${guest() ? '' : T('Living room', 'Вітальня') + ' · 2 d 4 h'.replace('d', T('d', 'дн')).replace('h', T('h', 'год'))}</span></span><span class="grow"></span>
+  <span class="home-badge"><span class="pill ${other ? 'neutral' : 'ok'}"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M3 11l9-8 9 8M6 9v11h12V9M10 20v-6h4v6"/></svg>${other ? T('Not home', 'Не вдома') : T('Home', 'Вдома')}</span></span>
+  <span class="verdict-wrap"><a id="verdict" class="pill ${c}" href="#" data-view="now">${w}</a></span></div>
+  <nav class="tabs" role="tablist" aria-label="${T('Views', 'Розділи')}">${Object.keys(ICO).map((k) => `<button type="button" role="tab" aria-selected="${view() === k}" tabindex="${view() === k ? 0 : -1}" class="tab ${view() === k ? 'on' : ''}" data-view="${k}"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">${ICO[k]}</svg><span>${n[k]}</span></button>`).join('')}</nav></header>`;
+}
+
+/* ---------- Now ---------- */
+function hero() {
+  let c = 'ok', h = T('All OK', 'Усе гаразд'), tx = T('Wi-Fi and cable reach the internet. No outages in this session.', 'Wi-Fi і кабель мають доступ до інтернету. У цьому сеансі збоїв не було.');
+  let nx = T('Nothing to do. linkwatch keeps watching.', 'Нічого робити не треба. linkwatch і далі стежить.'), extra = '', hops = ['ok', 'ok', 'ok', 'ok'];
+  let pc = st('good', 'This computer', 'Цей комп\'ютер') + `<span>${T('It measures in time. No problem of this computer is seen.', 'Він вимірює вчасно. Проблем із самим комп\'ютером не видно.')}</span>`;
+  if (has('wifi')) { c = 'bad'; h = T('Wi-Fi problem', 'Проблема Wi-Fi'); tx = T('The cable works, but Wi-Fi does not reach the router. For 4 minutes, since 14:02.', 'Кабель працює, але Wi-Fi не дістається роутера. Уже 4 хвилини, з 14:02.'); nx = T('Restart the Wi-Fi on the router, or move this device closer. Do not call the provider: the cable works.', 'Перезапустіть Wi-Fi на роутері або перенесіть пристрій ближче. Не телефонуйте провайдеру: кабель працює.'); hops = ['ok', 'bad', 'neutral', 'neutral']; }
+  if (has('busy')) { c = 'unsure'; h = T('Outages, the reason is not proved', 'Були збої, причину не доведено'); tx = T('19 outage(s) came while the Wi-Fi channel was much busier than usual (24% instead of 0.1%). This is the likely reason. The report does not judge the router or the line in this time.', 'Збоїв: 19. Вони сталися, коли канал Wi-Fi був значно зайнятіший, ніж зазвичай (24% замість 0,1%). Це ймовірна причина. Роутер і лінію за цей час звіт не оцінює.'); nx = T('Select another Wi-Fi channel on the router, or connect this computer by cable.', 'Виберіть на роутері інший канал Wi-Fi або підключіть цей комп\'ютер кабелем.'); }
+  if (has('pcfault')) { tx = T('The network was healthy. This computer caused 3 outage(s): its network adapter stopped.', 'Мережа працювала добре. Збоїв через цей комп\'ютер: 3. Причина: зупинився мережевий адаптер.'); nx = T('Nothing to do for the network. Update the driver of the network adapter in this computer.', 'З мережею нічого робити не треба. Оновіть драйвер мережевого адаптера на цьому комп\'ютері.'); pc = st('prob', 'This computer', 'Цей комп\'ютер') + `<span>${T('Its network adapter stopped 3 times.', 'Мережевий адаптер зупинявся 3 рази.')} <a class="link" href="#" data-view="diag">${T('Show why', 'Докладніше')}</a></span>`; }
+  if (has('limited')) { tx = T('No outages. If one comes, linkwatch may not find its reason: this computer does not report the channel load and the state of its network adapter.', 'Збоїв не було. Якщо збій станеться, linkwatch може не знайти причину: цей комп\'ютер не повідомляє зайнятість каналу і стан мережевого адаптера.'); pc = st('part', 'This computer', 'Цей комп\'ютер') + `<span>${T('linkwatch works. Some checks are not possible on this computer.', 'linkwatch працює. Деякі перевірки на цьому комп\'ютері неможливі.')} <a class="link" href="#" data-view="diag">${T('Which checks', 'Які саме')}</a></span>`; }
+  if (has('portal')) { c = 'bad'; h = T('Internet problem', 'Проблема інтернету'); tx = T('The router answers, but the internet does not.', 'Роутер відповідає, а інтернет ні.'); extra = `<p class="msg info">${T('This network wants a sign-in page. Before the sign-in, the internet can be closed.', 'Ця мережа просить увійти через вебсторінку. До входу інтернет може бути закритий.')}</p>`; nx = T('Open a browser on this computer and sign in to the network.', 'Відкрийте браузер на цьому комп\'ютері й увійдіть у мережу.'); hops = ['ok', 'ok', 'neutral', 'bad']; }
+  if (has('stale')) { c = 'unsure'; h = T('No fresh data', 'Свіжих даних немає'); tx = T('The last measurement is from 13:41, 25 minutes ago. What the network does now is not known.', 'Останнє вимірювання було о 13:41, 25 хвилин тому. Що з мережею зараз, невідомо.'); nx = T('Check that the measuring computer is on and that linkwatch runs.', 'Перевірте, чи ввімкнений вимірювальний комп\'ютер і чи працює linkwatch.'); pc = st('oldd', 'This computer', 'Цей комп\'ютер') + `<span>${T('No answer since 13:41.', 'Не відповідає з 13:41.')}</span>`; hops = ['neutral', 'neutral', 'neutral', 'neutral']; }
+  if (has('first')) { c = 'neutral'; h = T('No data yet', 'Даних ще немає'); tx = T('linkwatch started 20 seconds ago. The first result comes in about 1 minute.', 'linkwatch запущено 20 секунд тому. Перший результат буде приблизно за хвилину.'); nx = T('Wait. You can close this page: the measurement goes on.', 'Зачекайте. Сторінку можна закрити: вимірювання триватиме.'); pc = st('nottested', 'This computer', 'Цей комп\'ютер') + `<span>${T('The start check runs.', 'Триває початкова перевірка.')}</span>`; hops = ['neutral', 'neutral', 'neutral', 'neutral']; }
+  const nm = [T('This computer', 'Цей комп\'ютер'), T('Router', 'Роутер'), T('Provider', 'Провайдер'), T('Internet', 'Інтернет')], hw = { ok: '✓', bad: '×', neutral: '–' };
+  const who = host() ? '' : `<p class="small muted">${full() ? T('"This computer" is anchor, the computer that measures. It is not the device in your hands.', '«Цей комп\'ютер» — це anchor, який вимірює, а не пристрій у ваших руках.') : T('"This computer" is the computer that measures. It is not the device in your hands.', '«Цей комп\'ютер» — це той, що вимірює, а не пристрій у ваших руках.')}</p>`;
+  return `<section class="hero ${c}" aria-labelledby="ht"><h1 id="ht" class="hero-title">${h}</h1><p class="hero-text">${tx}</p>${extra}
+  <div class="hero-next"><strong class="small muted">${T('What to do', 'Що робити')}</strong><span>${nx}</span></div>
+  <p class="host-line">${pc}</p>${who}
+  <div class="strip" role="list" aria-label="${T('Network path', 'Шлях у мережі')}">${nm.map((n, i) => `<span role="listitem" class="chip-hop ${hops[i]}">${n} <span aria-hidden="true">${hw[hops[i]]}</span><span class="sr-only">${{ ok: 'OK', bad: T('fails', 'збій'), neutral: T('not known', 'невідомо') }[hops[i]]}</span></span>`).join('<span class="muted" aria-hidden="true">→</span>')}</div>
+  <details class="hero-details"><summary>${T('Details', 'Подробиці')}</summary><p class="small">${has('busy') ? T('Usual load of this channel: 0.1 %. In the outages: 24 %.', 'Звичайна зайнятість цього каналу: 0,1%. Під час збоїв: 24%.') : has('limited') ? T('Channel load: not read. A busy channel is not excluded.', 'Зайнятість каналу не вимірювалась. Зайнятий канал не виключено.') : T('The rows of the present page stay here.', 'Тут залишаються рядки теперішньої сторінки.')}</p></details></section>`;
+}
+function pathCard(name, kind) {
+  const old = has('stale'), none = has('first'), bad = has('wifi') && kind === 'wifi', nb = has('portal');
+  const m = (l, v, c = '') => `<div class="metric"><span class="lbl">${l}</span><span class="val ${old || none ? 'stale' : c}">${none ? '–' : v}</span></div>`;
+  const ms = T(' ms', ' мс'), mark = none ? st('nottested', 'no data yet', 'даних ще немає') : old ? st('oldd', 'from 13:41', 'дані за 13:41') : bad ? st('err', 'router does not answer', 'роутер не відповідає') : nb ? st('err', 'no internet', 'немає інтернету') : st('good', 'works', 'працює');
+  return `<div class="path ${old || none ? '' : bad || nb ? 'bad' : 'ok'}"><div class="path-head"><strong>${name}</strong>${mark}</div><div class="path-metrics">${m(T('Router', 'Роутер'), bad ? '—' : (kind === 'wifi' ? '6' : '1') + ms, bad ? 'err' : 'gw')}${m(T('Internet', 'Інтернет'), bad || nb ? '—' : (kind === 'wifi' ? '18' : '12') + ms, bad || nb ? 'err' : 'net')}${kind === 'wifi' ? m(T('Signal', 'Сигнал'), '-58 ' + T('dBm', 'дБм')) : m(T('Cable', 'Кабель'), '1000 ' + T('Mbit/s', 'Мбіт/с'))}</div></div>`;
+}
+const M = { kitchen: ['Kitchen laptop', 'Ноутбук на кухні'], work: ['Work laptop', 'Робочий ноутбук'], attic: ['Attic box', 'Комп\'ютер на горищі'] };
+const mn = (k) => T(...M[k]);
+function metersCard() {
+  if (!metersOn() || guest()) return '';
+  const row = (k, mark, note) => `<li><button type="button" class="row-btn" data-act="meter:${k}" aria-haspopup="dialog"><strong>${mn(k)}</strong>${mark}${note ? `<span class="small muted">${note}</span>` : ''}</button></li>`;
+  const ok = st('good', 'measures', 'вимірює');
+  const list = has('metmix')
+    ? row('kitchen', st('notread', 'no answer since 13:20', 'не відповідає з 13:20'), T('It measures alone if it is on.', 'Якщо він увімкнений, то вимірює сам.')) + row('work', st('part', 'in another network', 'в іншій мережі'), T('It measures there. Tests together are not possible.', 'Там він вимірює далі, але спільні тести неможливі.')) + row('attic', st('prob', 'clock differs by 41 s', 'годинник відрізняється на 41 с'), T('linkwatch does not change it. Outages of both devices are hard to compare.', 'linkwatch його не змінює. Збої на двох пристроях важко порівняти.'))
+    : row('kitchen', ok, T('Kitchen. No outages in this session.', 'Кухня. У цьому сеансі збоїв не було.')) + row('attic', ok, T('Attic. 1 outage, only there.', 'Горище. Збоїв: 1, лише там.'));
+  return `<section class="card-sec" aria-labelledby="hm"><div class="sec-head"><div class="title-row"><h2 id="hm">${T('Other meters', 'Інші вимірювачі')}</h2><span class="badge">${has('metmix') ? 3 : 2}</span></div></div><p class="q">${T('Is it only here, or in the whole home?', 'Це лише тут чи в усьому домі?')}</p><ul class="row-list">${list}</ul>
+  <div class="acc-row">${btn(T('New measurement on all', 'Нове вимірювання на всіх'), 'startall')}</div>
+  <details class="fold"><summary>${T('Add or remove a meter', 'Додати чи вилучити вимірювач')}</summary><p class="small">${T('Only in the terminal of the two computers. On the new meter:', 'Лише в терміналі на обох комп\'ютерах. На новому вимірювачі:')} <code>sudo linkwatch meters allow</code>. ${T('Then on this computer:', 'Потім на цьому комп\'ютері:')} <code>sudo linkwatch meters add &lt;address&gt;</code></p></details></section>`;
+}
+function ltRow() {
+  const r = { ltok: [T('412 to, 388 from Mbit/s', '412 туди, 388 звідти Мбіт/с'), T('Wi-Fi was the slowest part', 'Найповільнішим був Wi-Fi')], ltunk: ['96 / 91 Mbit/s'.replace('Mbit/s', T('Mbit/s', 'Мбіт/с')), T('cannot tell which part was slow', 'не можна сказати, що було повільним')], ltno: ['—', T('not measured', 'не виміряно')] }[S.s];
+  if (!metersOn() || guest()) return '';
+  return `<h3>${T('Inside the home', 'Усередині дому')}</h3>${r ? `<p class="small">14:06 · ${mn('kitchen')} · <strong>${r[0]}</strong><br><span class="muted">${r[1]}</span></p>` : `<p class="small muted">${T('No test yet. Select a meter to start one.', 'Тестів ще не було. Щоб почати, виберіть вимірювач.')}</p>`}`;
+}
+function now() {
+  const inc = has('wifi') ? [['bad', T('Wi-Fi: router does not answer', 'Wi-Fi: роутер не відповідає'), '14:02 · ' + T('goes on', 'триває')]] : has('busy') ? [['neutral', T('Wi-Fi: 19 short outages', 'Wi-Fi: коротких збоїв 19'), T('likely: busy channel', 'ймовірно: зайнятий канал')]] : has('pcfault') ? [['info', T('This computer: network adapter stopped', 'Цей комп\'ютер: зупинився мережевий адаптер'), '12:10 · 40 ' + T('s', 'с')]] : has('portal') ? [['bad', T('Internet does not answer', 'Інтернет не відповідає'), '13:58']] : [];
+  return `${hero()}<div class="now-grid"><section class="card-sec" aria-labelledby="hp"><div class="sec-head"><h2 id="hp">${T('Paths', 'Шляхи')}</h2></div><div class="paths">${pathCard('Wi-Fi', 'wifi')}${mac() || has('portal', 'busy') ? '' : pathCard(T('Cable', 'Кабель'), 'eth')}</div></section>
+  <aside class="now-side">${metersCard()}<section class="card-sec" aria-labelledby="hs"><div class="sec-head"><h2 id="hs">${T('Speed tests', 'Тести швидкості')}</h2></div><div class="stack"><h3>${T('Internet', 'Інтернет')}</h3>${has('first') ? `<p class="small muted">${T('No test yet.', 'Тестів ще не було.')}</p>` : `<p class="small">13:00 · Wi-Fi · <strong>182 ${T('Mbit/s', 'Мбіт/с')}</strong>${has('stale') ? ' ' + st('oldd') : ''}</p>`}${ltRow()}</div></section></aside></div>
+  <section class="card-sec"><div class="sec-head"><div class="title-row"><h2>${T('Last hour', 'Остання година')}</h2>${has('stale') ? st('oldd', 'ends at 13:41', 'до 13:41') : ''}</div></div>${has('first') ? `<div class="empty-state"><strong>${T('No data yet', 'Даних ще немає')}</strong></div>` : has('wifi') ? '<div class="fakeline" role="img" aria-label="' + T('One outage near the end of the hour', 'Один збій наприкінці години') + '"></div>' : same('the timeline', 'графік')}</section>
+  <section class="card-sec"><div class="sec-head"><div class="title-row"><h2>${T('Recent incidents', 'Останні збої')}</h2><span class="badge">${inc.length}</span></div></div>${inc.length ? `<ul class="inc-list">${inc.map((i) => `<li><button type="button" class="inc-item ${i[0]}"><span class="inc-top"><span class="inc-iface">${i[1]}</span><span class="small muted">${i[2]}</span></span></button></li>`).join('')}</ul>` : `<div class="empty-state"><span>${has('first') ? T('No data yet.', 'Даних ще немає.') : has('stale') ? T('None up to 13:41. After it: not known.', 'До 13:41 не було. Що сталося потім, невідомо.') : T('No outages in this session.', 'У цьому сеансі збоїв не було.')}</span></div>`}</section>`;
+}
+
+/* ---------- Diagnostics ---------- */
+function pcCard() {
+  const m = mac(), dbm = T('dBm', 'дБм');
+  const rows = m ? [
+    [T('Wi-Fi signal', 'Сигнал Wi-Fi'), '-58 ' + dbm, st('nottested'), T('A cable or a second device can test it.', 'Перевірити може кабель або другий пристрій.')],
+    [T('Channel load', 'Зайнятість каналу'), '—', st('cannot'), T('A busy channel cannot be excluded.', 'Зайнятий канал не можна виключити.')],
+    [T('State of the network adapter', 'Стан мережевого адаптера'), '—', st('cannot'), T('If the adapter stops, the reason stays unknown.', 'Якщо адаптер зупиниться, причина залишиться невідомою.')],
+    [T('Delay of this computer', 'Затримка самого комп\'ютера'), '0.4 ' + T('ms', 'мс'), st('good', 'looks right', 'схоже на правильне'), ''],
+  ] : [
+    [T('Wi-Fi signal', 'Сигнал Wi-Fi'), '-58 ' + dbm, st('good', 'looks right', 'схоже на правильне'), T('Compared with Kitchen laptop: 4 dB stronger (±3 dB).', 'Порівняно з пристроєм «Ноутбук на кухні»: на 4 дБ сильніший (±3 дБ).')],
+    [T('Channel load', 'Зайнятість каналу'), '0 %', st('doubt'), T('The value does not look right. linkwatch will not name the channel as a cause.', 'Значення не схоже на правильне. linkwatch не називатиме канал причиною збою.')],
+    [T('Second antenna', 'Друга антена'), '-60 ' + dbm, st('good', 'looks right', 'схоже на правильне'), ''],
+    [T('State of the network adapter', 'Стан мережевого адаптера'), '—', st('notread'), T('No permission to read the system log.', 'Немає дозволу читати системний журнал.')],
+    [T('Delay of this computer', 'Затримка самого комп\'ютера'), '0.3 ' + T('ms', 'мс'), st('good', 'looks right', 'схоже на правильне'), ''],
+  ];
+  if (guest()) rows.forEach((r) => { if (/laptop|кухні/.test(r[3])) r[3] = ''; });
+  const line = has('pcfault') ? st('prob', 'has a problem', 'є проблема') : m ? st('part') : has('pc') ? st('doubt', '1 value in doubt', '1 значення під сумнівом') : st('good', 'no problem seen', 'проблем не видно');
+  const txt = has('pcfault') ? T('The network adapter stopped 3 times. Its driver reported it. linkwatch does not blame the network for these outages.', 'Мережевий адаптер зупинявся 3 рази. Про це повідомив його драйвер. У цих збоях linkwatch не звинувачує мережу.') : m ? T('linkwatch works. Some checks are not possible on this computer. With a cable or a second device, more reasons can be found.', 'linkwatch працює. Деякі перевірки на цьому комп\'ютері неможливі. З кабелем або другим пристроєм можна знайти більше причин.') : has('pc') ? T('This computer measures in time. The channel load of this adapter does not look right.', 'Цей комп\'ютер вимірює вчасно. Дані цього адаптера про зайнятість каналу не схожі на правильні.') : T('This computer measures in time. No problem of this computer is seen.', 'Цей комп\'ютер вимірює вчасно. Проблем із самим комп\'ютером не видно.');
+  return `<section class="card-sec" id="c-pc" aria-labelledby="hpc"><div class="sec-head"><h2 id="hpc">${T('This computer', 'Цей комп\'ютер')}</h2>${line}</div><p class="q">${T('Can I trust what linkwatch says?', 'Чи можна вірити тому, що каже linkwatch?')}</p><p>${txt}</p>
+  <details class="fold" ${has('pc', 'pcmac') ? 'open' : ''}><summary>${T('All values', 'Усі значення')}</summary><ul class="row-list">${rows.map((r) => `<li><div class="row-btn"><span><strong>${r[0]}</strong> <span class="mono small">${r[1]}</span></span>${r[2]}${r[3] ? `<span class="small muted">${r[3]}</span>` : ''}</div></li>`).join('')}</ul></details>
+  ${host() ? `<details class="fold"><summary>${T('Make the evidence stronger', 'Зробити докази сильнішими')}</summary><p class="small">${T('Check this computer (12 minutes):', 'Перевірити цей комп\'ютер (12 хвилин):')} <code>linkwatch calibrate</code></p><p class="small muted">${T('The present card "Evidence level" moves here.', 'Сюди переходить теперішня картка «Рівень доказів».')}</p></details>` : ''}</section>`;
+}
+const DEV = [['Phone of Olena', 'Телефон Олени', 1, 'Examplephone Ltd', 1], ['TV in the living room', 'Телевізор у вітальні', 1, 'Exampletech', 0], ['Printer', 'Принтер', 0, 'Exampleprint', 0], ['', '', 1, '', 1], ['Tablet', 'Планшет', 0, 'Examplephone Ltd', 0]];
+function devCard() {
+  const H = T('Devices', 'Пристрої'), wrap = (mark, b) => `<section class="card-sec" id="c-dev" aria-labelledby="hd"><div class="sec-head"><h2 id="hd">${H}</h2>${mark}</div><p class="q">${T('What is in my home network?', 'Що є в моїй мережі?')}</p>${b}</section>`;
+  if (guest()) return '';
+  const only = full() ? `<p class="small muted">${T('Only the measuring computer can turn this on. Open linkwatch there.', 'Увімкнути це можна лише на вимірювальному комп\'ютері. Відкрийте linkwatch на ньому.')}</p>` : '';
+  if (has('devcannot')) return wrap(st('cannot', 'not possible on this computer', 'неможливо на цьому комп\'ютері'), `<p>${T('linkwatch cannot tell which network this is, because the system does not show the MAC address of the router. So it stores no devices.', 'linkwatch не може визначити, що це за мережа, бо система не показує MAC-адресу роутера. Тому він не зберігає пристроїв.')}</p>`);
+  if (has('deverr')) return wrap(st('err', 'list cannot be read', 'список не читається'), `<p>${T('The file with the list is damaged. linkwatch stores no devices now. This does not say that there are none.', 'Файл зі списком пошкоджено. Зараз linkwatch не зберігає пристроїв. Це не означає, що їх немає.')}</p><div class="acc-row">${btn(T('Delete the list…', 'Видалити список…'), 'dev:delall', 'danger')}</div>`);
+  if (has('devpause')) return wrap(st('part', 'paused', 'призупинено'), `<p>${T('Paused: this is not your home network now.', 'Призупинено: зараз це не ваша домашня мережа.')}</p><p class="small muted">${T('Your home list has 5 devices. New ones are not added here.', 'У домашньому списку 5 пристроїв. Тут нові не додаються.')}</p>${settings(1)}`);
+  if (has('devempty')) return wrap(st('nottested', 'no data yet', 'даних ще немає'), `<p>${T('The list is on. The first search takes up to 15 minutes.', 'Список увімкнено. Перший пошук триває до 15 хвилин.')}</p>${settings()}`);
+  if (has('dev', 'devhide', 'devdel')) {
+    const hid = has('devhide'), li = DEV.map((d, i) => {
+      const n = hid ? T(`Device ${i + 1}`, `Пристрій ${i + 1}`) : T(d[0], d[1]) || T('No name', 'Без назви');
+      return `<li><details><summary><strong>${n}</strong>${d[2] ? st('here') : st('away', 'not seen since 20 Dec', 'не видно з 20 груд.')}</summary><div class="in">${kv([...(hid ? [] : [[T('IP address', 'IP-адреса'), `<span class="mono">192.0.2.${20 + i}</span>`], [T('MAC address', 'MAC-адреса'), `<span class="mono">02:00:5e:10:00:0${i + 1}</span>`], [T('Maker', 'Виробник'), d[3] || T('not known', 'невідомо')]]), [T('First seen', 'Вперше'), '2 ' + T('Dec', 'груд.')], [T('Last seen', 'Востаннє'), d[2] ? '14:05' : '20 ' + T('Dec', 'груд.') + ' 21:40']])}${d[4] && !hid ? `<p class="small muted">${T('Private address: the device can come back as a new one.', 'Приватна адреса: пристрій може знову з\'явитися як новий.')}</p>` : ''}<div class="acc-row">${hid ? '' : btn(T('Give a name', 'Дати назву'), 'x')}${btn(T('Delete…', 'Видалити…'), 'dev:delone', 'danger')}</div></div></details></li>`;
+    }).join('');
+    return wrap(`<span class="badge">5</span>`, `<p>${T('3 of 5 devices are seen now.', 'Зараз видно 3 з 5 пристроїв.')}${hid ? ' ' + T('Names and addresses are hidden.', 'Назви й адреси приховано.') : ''}</p><details class="fold" ${has('dev', 'devhide') ? 'open' : ''}><summary>${T('Show the list', 'Показати список')}</summary><ul class="row-list">${li}</ul><p class="small muted">${T('Only devices that talked to this computer. A missing device can still be in the network.', 'Лише пристрої, які зв\'язувалися з цим комп\'ютером. Якщо пристрою немає у списку, він усе одно може бути в мережі.')}</p></details>${settings()}`);
+  }
+  return wrap(st('off'), `<p>${T('linkwatch does not keep a list of the devices in this network.', 'linkwatch не веде список пристроїв цієї мережі.')}</p>${host() ? `<div class="acc-row">${btn(T('Keep a list…', 'Вести список…'), 'dev:ask')}</div>` : only}`);
+}
+function settings(p) {
+  return `<details class="fold"><summary>${T('Settings of the list', 'Налаштування списку')}</summary><div class="stack">${kv([[T('Delete a device after', 'Видаляти пристрій через'), T('90 days not seen', '90 днів, якщо не видно')], [T('Search every 15 minutes', 'Пошук кожні 15 хвилин'), T('on', 'увімкнено')]])}<div class="acc-row">${btn(T('Hide names and addresses…', 'Приховати назви й адреси…'), 'dev:mask')}${btn(T('Turn off', 'Вимкнути'), 'x')}${btn(T('Delete the whole list…', 'Видалити весь список…'), 'dev:delall', 'danger')}</div>${full() ? `<p class="small muted">${T('To turn on, to show the values again or to keep them longer, use the measuring computer.', 'Увімкнути список, знову зберігати дані або зберігати їх довше можна лише на вимірювальному комп\'ютері.')}</p>` : ''}</div></details>`;
+}
+function cve() {
+  if (guest()) return '';
+  const D = {
+    cveact: ['bad', st('err', 'act now', 'дійте зараз'), T('Firmware 4.2.1 has 2 known vulnerabilities; 1 is used in attacks now.', 'Прошивка 4.2.1 має 2 відомі вразливості; одну з них зараз використовують для атак.'), T('Update ExOS to 4.3.2 or later.', 'Оновіть ExOS до 4.3.2 або новішої.'), [2, 1, 0, 17]],
+    cveunk: ['warn', st('part', 'cannot tell', 'не можна сказати'), T('Cannot tell if firmware 4.3.2 is affected: 3 of 19 CVEs could not be checked.', 'Не можна сказати, чи вразлива прошивка 4.3.2: не вдалося перевірити 3 з 19 CVE.'), T('Read the 3 entries below. No other CVE in the list affects 4.3.2.', 'Перегляньте 3 записи нижче. Решта CVE зі списку версії 4.3.2 не стосується.'), [0, 0, 3, 16]],
+    cvenone: ['ok', st('good', 'none known', 'відомих немає'), T('No CVE that NVD lists for ExOS affects 4.3.2 (data of 2099-06-01).', 'Жодна CVE, яку NVD має для ExOS, не стосується версії 4.3.2 (дані за 2099-06-01).'), T('This is not a guarantee: new vulnerabilities appear. Check again after a firmware update or in 30 days.', 'Це не гарантія: з\'являються нові вразливості. Перевірте ще раз після оновлення прошивки або через 30 днів.'), [0, 0, 0, 19]],
+    cveold: ['warn', st('oldd', 'data is 45 days old', 'даним 45 днів'), T('Cannot tell if firmware 4.3.2 is affected: the data is 45 days old.', 'Не можна сказати, чи вразлива прошивка 4.3.2: даним 45 днів.'), T('Check again when this computer is online.', 'Перевірте ще раз, коли цей комп\'ютер матиме інтернет.'), [0, 0, 0, 19]],
+    cvenov: ['warn', st('notread', 'version not known', 'версія невідома'), T('Cannot tell if the firmware is affected: the firmware version is not known.', 'Не можна сказати, чи вразлива прошивка: її версія невідома.'), T('Enter the version from the admin page of the router.', 'Введіть версію зі сторінки керування роутером.'), null],
+  }[S.s];
+  if (!D) return `<details class="fold"><summary>${T('Known vulnerabilities of the firmware', 'Відомі вразливості прошивки')} · ${T('not checked yet', 'ще не перевірено')}</summary><p class="small">${T('linkwatch asks NVD and CISA only when you press the button.', 'linkwatch звертається до NVD і CISA, лише коли ви натиснете кнопку.')}</p>${btn(T('Check', 'Перевірити'), 'x')}</details>`;
+  const n = D[4], k = [T('affect it', 'стосуються'), T('used in attacks', 'використовують в атаках'), T('cannot check', 'не перевірено'), T('do not affect', 'не стосуються')];
+  const it = (id, tx, why, c) => `<li class="cve-item ${c}"><strong class="mono">${id}</strong> ${tx}<br><span class="small muted">${why}</span></li>`;
+  const items = has('cveact') ? it('CVE-2099-0001', T('Command injection in the sign-in page.', 'Виконання команд через сторінку входу.'), T('Affects 4.0 to 4.2.9. Used in attacks (CISA KEV).', 'Стосується версій 4.0–4.2.9. Використовують в атаках (CISA KEV).'), 'bad') + it('CVE-2099-0002', T('Path traversal in the backup export.', 'Доступ до чужих файлів через експорт резервної копії.'), T('Affects versions below 4.3.2.', 'Стосується версій до 4.3.2.'), 'warn') : has('cveunk') ? it('CVE-2099-0003', T('Two sources give different versions.', 'Два джерела вказують різні версії.'), T('Cannot check: one source says "below 4.3.2", one does not name the product.', 'Не перевірено: одне джерело каже «до 4.3.2», друге не називає продукт.'), 'info') : '';
+  return `<div class="fold stack"><h3>${T('Known vulnerabilities of the firmware', 'Відомі вразливості прошивки')}</h3><p class="host-line">${D[1]}<strong>${D[2]}</strong></p><div class="hero-next"><strong class="small muted">${T('What to do', 'Що робити')}</strong><span>${D[3]}</span></div>
+  ${n ? `<p class="small muted">${k.map((x, i) => `${x}: <strong>${n[i]}</strong>`).join(' · ')}</p>` : ''}${items ? `<ul class="row-list stack">${items}</ul>` : ''}
+  <details class="fold"><summary>${T('What the check sends, and its limits', 'Що надсилає перевірка і чого вона не знає')}</summary><p class="small">${T('NVD and CISA see the public IP address of your home. linkwatch does not send the firmware version, addresses or names.', 'NVD і CISA бачать публічну IP-адресу вашого дому. Версію прошивки, адреси й назви linkwatch не надсилає.')}</p></details><div class="acc-row">${btn(has('cvenov') ? T('Enter the version…', 'Ввести версію…') : T('Check again', 'Перевірити ще раз'), 'x', 'primary')}</div></div>`;
+}
+function routerCard() {
+  const yes = T('yes', 'так'), g = guest();
+  const rows = [
+    ...(g ? [] : [[T('Router', 'Роутер'), 'Examplenet GW-3000']]),
+    [T('A second router before the internet', 'Другий роутер перед інтернетом'), T('none seen', 'не видно')],
+    [T('New public address in 7 days', 'Нова публічна адреса за 7 днів'), T('2 times', '2 рази')],
+    [T('DNS: answers for names that do not exist', 'DNS: відповідає на неіснуючі назви'), has('portal') ? yes : T('no', 'ні')],
+    [T('Large packets', 'Великі пакети'), mac() ? st('cannot') : T('pass', 'проходять')],
+    [T('Same address used twice', 'Одна адреса у двох пристроїв'), mac() ? st('notread') : T('not seen', 'не видно')],
+  ];
+  return `<section class="card-sec" id="c-router" aria-labelledby="hr"><div class="sec-head"><h2 id="hr">${T('Router', 'Роутер')}</h2></div><p class="q">${T('Is it my router or the provider?', 'Це мій роутер чи провайдер?')}</p>${kv(rows)}${cve()}${g ? '' : `<details class="fold"><summary>${T('Check the settings of the router (login needed)', 'Перевірити налаштування роутера (потрібен вхід)')}</summary>${same('the router audit', 'аудит роутера')}</details>`}</section>`;
+}
+function diag() {
+  const c = [['c-do', T('What to do', 'Що робити')], ['c-wifi', 'Wi-Fi'], ['c-router', T('Router', 'Роутер')], ['c-pc', T('This computer', 'Цей комп\'ютер')], ...(guest() ? [] : [['c-dev', T('Devices', 'Пристрої')]]), ['c-ev', T('Events', 'Події')]];
+  const wifi = `<section class="card-sec" id="c-wifi" aria-labelledby="hw"><div class="sec-head"><h2 id="hw">Wi-Fi</h2></div><p class="q">${T('Is the Wi-Fi the reason?', 'Чи винен Wi-Fi?')}</p>${kv([[T('Signal', 'Сигнал'), '-58 ' + T('dBm', 'дБм')], [T('Channel load', 'Зайнятість каналу'), mac() ? st('cannot') : has('pc') ? '0 % ' + st('doubt') : has('busy') ? '24 % (' + T('usual', 'зазвичай') + ' 0.1 %)' : '3 %'], [T('Failed connections in 24 h', 'Невдалі підключення за добу'), mac() ? st('notread') : '1 (' + T('the access point did not answer in time', 'точка доступу не відповіла вчасно') + ')']])}<div class="fold">${same('Wi-Fi links, channels near you', 'з\'єднання Wi-Fi, канали поруч')}</div></section>`;
+  const first = S.s.startsWith('dev') ? devCard() : S.s.startsWith('cve') ? routerCard() : pcCard();
+  const all = [wifi, routerCard(), pcCard(), devCard()].filter((x) => x && x !== first);
+  return `<nav class="chips" aria-label="${T('Sections', 'Розділи сторінки')}">${c.map((x) => `<button type="button" class="chip" data-jump="${x[0]}">${x[1]}</button>`).join('')}</nav>
+  <section class="card-sec" id="c-do"><div class="sec-head"><h2>${T('What to do', 'Що робити')}</h2></div>${same('the recommendations and "I have this problem", now in one card', 'поради та «У мене така проблема», тепер в одній картці')}</section>
+  <div class="dgrid two"><div class="dgrid">${first}</div><div class="dgrid">${all.join('')}</div></div>
+  <section class="card-sec" id="c-ev"><div class="sec-head"><h2>${T('Events', 'Події')}</h2></div>${same('the list of events; the new facts get readable lines here', 'список подій; нові факти матимуть тут зрозумілі рядки')}</section>`;
+}
+
+/* ---------- Sessions ---------- */
+function sessions() {
+  const list = `<aside class="card-sec sess-aside"><div class="sec-head"><h2>${T('Sessions', 'Сеанси')}</h2>${btn(T('Compare', 'Порівняти'), 'x')}</div><ul class="row-list">${[[guest() ? T('This session', 'Цей сеанс') : T('Living room', 'Вітальня'), T('now', 'зараз')], ...(metersOn() && !guest() ? [[mn('kitchen'), T('copied from this meter', 'скопійовано з вимірювача')]] : []), [guest() ? T('Older session', 'Давніший сеанс') : T('Bedroom', 'Спальня'), '18 ' + T('Dec', 'груд.')]].map((x) => `<li><div class="row-btn"><strong>${x[0]}</strong><span class="small muted">${x[1]}</span></div></li>`).join('')}</ul></aside>`;
+  if (has('cmp', 'cmpno') && !guest()) {
+    const off = has('cmp') ? T('At the same place, Kitchen laptop shows a signal 4 dB weaker than anchor (±3 dB). So of the 9 dB between the two rooms, about 5 dB come from the place.', 'На одному місці «Ноутбук на кухні» показує сигнал на 4 дБ слабший, ніж anchor (±3 дБ). Отже, з 9 дБ різниці між кімнатами приблизно 5 дБ дає місце.') : T('These two devices were never side by side. A part of the difference can come from the devices.', 'Ці пристрої не порівнювали поруч. Частина різниці може бути через самі пристрої.');
+    return `<div class="sess-layout">${list}<div class="stack"><section class="card-sec"><div class="sec-head"><h2>${T('Comparison', 'Порівняння')}</h2></div><p class="q">${T('Is it this place, or the whole home?', 'Це саме тут чи в усьому домі?')}</p><p><strong>${T('2 outages were on both devices at the same time. So it was not only one device.', 'Збоїв одразу на двох пристроях: 2. Отже, це не збій лише одного пристрою.')}</strong></p>
+    <div class="cmpd" role="table"><strong></strong><strong>${T('Living room', 'Вітальня')}<br><span class="small muted">anchor</span></strong><strong>${T('Kitchen', 'Кухня')}<br><span class="small muted">${mn('kitchen')}</span></strong><span>${T('Outages', 'Збої')}</span><span>2</span><span>3</span><span>${T('Signal', 'Сигнал')}</span><span>-55 ${T('dBm', 'дБм')}</span><span>-64 ${T('dBm', 'дБм')}</span><span class="wide">${has('cmp') ? st('good', 'compared 12 Dec', 'порівняно 12 груд.') : st('nottested')} ${off}</span><span>${T('Channel load', 'Зайнятість каналу')}</span><span>3 %</span><span>${st('notread')}</span></div>
+    ${has('cmpno') ? `<details class="fold"><summary>${T('How to compare the devices', 'Як порівняти пристрої')}</summary><p class="small">${T('Put them side by side and run on this computer (12 minutes):', 'Покладіть їх поруч і виконайте на цьому комп\'ютері (12 хвилин):')} <code>linkwatch calibrate --pair</code></p></details>` : ''}</section></div></div>`;
+  }
+  const old = has('repold');
+  const inc = (c, h, ls, det) => `<li class="inc-item ${c}"><span class="inc-top"><span class="inc-iface">${h[0]}</span><span class="small muted">${h[1]}</span></span>${ls.map((l) => `<span class="small">${l}</span>`).join('')}<details class="card-more"><summary>${T('Details', 'Подробиці')}</summary>${kv(det)}</details></li>`;
+  return `<div class="sess-layout">${list}<div class="stack"><section class="card-sec"><div class="sec-head"><h2>${T('Session report', 'Звіт сеансу')}</h2></div><p class="hero-text"><strong>${T('Provider: 1 outage. Wi-Fi and router worked.', 'Провайдер: збоїв 1. Wi-Fi і роутер працювали.')}</strong></p>
+  <p class="host-line">${old ? st('notread', 'This computer', 'Цей комп\'ютер') + `<span>${T('This session is from an older version. It has no values for: delay of this computer, stop of the adapter, radio notices.', 'Цей сеанс записала старіша версія. У ньому немає даних про: затримку комп\'ютера, зупинку адаптера, повідомлення радіо.')}</span>` : st('good', 'This computer', 'Цей комп\'ютер') + `<span>${T('This computer measured in time. No problem of this computer was seen.', 'Цей комп\'ютер вимірював вчасно. Проблем із самим комп\'ютером не було.')}</span>`}</p></section>
+  <section class="card-sec"><div class="sec-head"><div class="title-row"><h2>${T('Outages', 'Збої')}</h2><span class="badge">2</span></div></div><ul class="inc-list">
+  ${inc('bad', [T('Provider', 'Провайдер'), '21 ' + T('Dec', 'груд.') + ' 20:14 · 3 ' + T('min', 'хв')], [T('The router answered. The internet did not, on Wi-Fi and on cable.', 'Роутер відповідав. Інтернет не відповідав ні через Wi-Fi, ні через кабель.'), T('After this outage the line has a new public address: the router connected to the provider again.', 'Після цього збою лінія має нову публічну адресу: роутер заново підключався до провайдера.')], [[T('Targets with no answer', 'Цілі без відповіді'), T('3 of 3', '3 з 3')], [T('Who refused', 'Хто відмовив'), old ? st('notread') : T('nobody, only silence', 'ніхто, просто тиша')], [T('Late answers', 'Запізнілі відповіді'), old ? st('notread') : '0']])}
+  ${inc('neutral', ['Wi-Fi', '22 ' + T('Dec', 'груд.') + ' 09:02 · 8 ' + T('s', 'с')], [T('The reason is not proved. The access point did not answer in time.', 'Причину не доведено. Точка доступу не відповіла вчасно.')], [[T('Channel load', 'Зайнятість каналу'), old ? st('notread') : '5 %'], [T('State of the network adapter', 'Стан мережевого адаптера'), old ? st('notread') : T('no stop reported', 'про зупинку не повідомляв')]])}</ul></section>${same('timeline, events, statistics', 'графік, події, статистика')}</div></div>`;
+}
+const map = () => `<section class="card-sec"><div class="sec-head"><h2>${T('Home plan', 'План дому')}</h2>${guest() ? '' : btn(T('Edit plan', 'Змінити план'), 'x')}</div><div class="same">${T('Place for the plan editor (another design). This proposal only keeps the button and the four views.', 'Місце для редактора плану (окремий дизайн). Ця пропозиція лише залишає кнопку й чотири розділи.')}</div></section>${same('the table of measured points', 'таблицю виміряних точок')}`;
+
+/* ---------- dialogs ---------- */
+const no = (t) => `<button type="button" class="ctrl" data-act="close" autofocus>${t}</button>`;
+const act = (...b) => `<div class="dialog-actions">${b.join('')}</div>`;
+const L = (...x) => `<ul>${x.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+const chk = (id, on, t) => `<label class="opt"><input type="checkbox" ${on ? 'checked' : ''}><span>${t}</span></label>`;
+const DLG = {
+  'dev:ask': () => [T('Keep a list of the devices in your home network?', 'Вести список пристроїв вашої домашньої мережі?'), `<p>${T('linkwatch will store the IP address, the MAC address and the name of each device, and the times when it was seen. <strong>This list shows who is at home, and when.</strong> Tell the people who live with you, and your guests.', 'linkwatch зберігатиме IP-адресу, MAC-адресу й назву кожного пристрою, а також час, коли пристрій було видно. <strong>З цього списку можна дізнатися, хто і коли буває вдома.</strong> Попередьте тих, хто живе з вами, і своїх гостей.')}</p>${L(T('Only this computer and browsers that are signed in with full access can read the list. Other devices cannot.', 'Список видно лише на цьому комп\'ютері та в браузерах, у яких виконано вхід із повним доступом. Інші пристрої його не бачать.'), T('To find the devices, linkwatch sends one small packet to each address of your network every 15 minutes. It also asks your router for the name of each device once a day.', 'Щоб знайти пристрої, linkwatch кожні 15 хвилин надсилає по одному малому пакету на кожну адресу вашої мережі. Раз на добу він також запитує в роутера назву кожного пристрою.'), T('The list stays on this computer. A device goes from the list 90 days after it was last seen.', 'Список зберігається на цьому комп\'ютері. Пристрій зникає зі списку через 90 днів після того, як його бачили востаннє.'), T('You can hide the values, delete one device or delete the whole list at any time.', 'Ви можете будь-коли приховати ці дані, видалити один пристрій або весь список.'))}${act(no(T('No', 'Ні')), btn(T('Yes, keep the list', 'Так, вести список'), 'go:dev'))}`],
+  'dev:ask2': () => [T('This is not your home network. Keep a list of the devices here?', 'Це не ваша домашня мережа. Вести список пристроїв, які тут є?'), `<p>${T('The devices here belong to other people. The list shows which devices were here, and when. <strong>The rules of this network, your employer or the law can forbid this.</strong> If you are not sure, choose "No" or ask the owner of the network.', 'Ці пристрої належать іншим людям. Зі списку видно, які пристрої тут були й коли. <strong>Це можуть забороняти правила цієї мережі, ваш роботодавець або закон.</strong> Якщо не впевнені, виберіть «Ні» або запитайте власника мережі.')}</p>${L(T('linkwatch stores only the devices that this computer sees anyway. It sends no extra packets. Often this is only the router.', 'linkwatch зберігає лише ті пристрої, які цей комп\'ютер і так бачить. Додаткових пакетів він не надсилає. Часто це лише роутер.'))}${chk('a', 0, T('<strong>Also search for devices.</strong> linkwatch then sends one small packet to each address of this network every 15 minutes. The network can take this for an attack and block this computer. Turn this on only if the owner of the network permits it.', '<strong>Також шукати пристрої.</strong> Тоді linkwatch кожні 15 хвилин надсилатиме по одному малому пакету на кожну адресу цієї мережі. Мережа може сприйняти це за атаку й заблокувати цей комп\'ютер. Вмикайте, лише якщо власник мережі це дозволяє.'))}<p>${T('<strong>We recommend: hide the values, and delete each device after 7 days.</strong> Both are selected already.', '<strong>Радимо приховати дані й видаляти кожен пристрій через 7 днів.</strong> Обидва варіанти вже вибрано.')}</p>${chk('b', 1, T('Hide the values', 'Приховати дані'))}${chk('c', 1, T('Delete after 7 days', 'Видаляти через 7 днів'))}${act(no(T('No', 'Ні')), btn(T('Yes, for this network only', 'Так, лише для цієї мережі'), 'go:devhide'))}`],
+  'dev:delone': () => [T('Delete this device?', 'Видалити цей пристрій?'), `<p>${T('It comes back if linkwatch sees it again.', 'Він з\'явиться знову, якщо linkwatch його побачить.')}</p>${chk('d', 0, T('Do not store it again', 'Більше не зберігати його'))}${act(no(T('Cancel', 'Скасувати')), btn(T('Delete', 'Видалити'), 'close', 'danger'))}`],
+  'dev:mask': () => [T('Hide all addresses and names of this network?', 'Приховати всі адреси й назви цієї мережі?'), `<p>${T('The old ones are deleted too. You cannot undo this. The times stay.', 'Старі також буде видалено. Скасувати це неможливо. Час залишиться.')}</p>${act(no(T('Cancel', 'Скасувати')), btn(T('Hide', 'Приховати'), 'go:devhide', 'danger'))}`],
+  'dev:delall': () => [T('Delete the whole list?', 'Видалити весь список?'), `<p>${T('This deletes the list of linkwatch on this computer. It does not delete:', 'Це видалить список linkwatch на цьому комп\'ютері. Не буде видалено:')}</p>${L(T('copies that you or a program made: backups, screenshots, saved pages;', 'копії, які зробили ви або інша програма: резервні копії, знімки екрана, збережені сторінки;'), T('the address and the MAC address of your router and DNS server in the recorded sessions. They go with the session;', 'адресу й MAC-адресу вашого роутера та DNS-сервера в записаних сеансах. Вони видаляються разом із сеансом;'), T('the names and addresses of the other meters that you added. Remove a meter to delete them;', 'назви й адреси інших вимірювачів, які ви додали. Щоб видалити їх, вилучіть вимірювач;'), T('the list of a second computer with linkwatch. Delete it there too.', 'список на іншому комп\'ютері з linkwatch. Видаліть його й там.'))}${act(no(T('Cancel', 'Скасувати')), btn(T('Delete the list', 'Видалити список'), 'go:devoff', 'danger'))}`],
+  meter: (k = 'kitchen') => {
+    const mix = has('metmix'), okm = !mix;
+    return [mn(k), `<p class="host-line">${okm ? st('good', 'measures', 'вимірює') : k === 'work' ? st('part', 'in another network', 'в іншій мережі') : k === 'attic' ? st('prob', 'clock differs by 41 s', 'годинник відрізняється на 41 с') : st('notread', 'no answer since 13:20', 'не відповідає з 13:20')}</p>${kv([[T('Last answer', 'Остання відповідь'), okm ? T('10 s ago', '10 с тому') : '13:20'], [T('Connection', 'З\'єднання'), 'Wi-Fi'], [T('Outages in this session', 'Збої в цьому сеансі'), okm ? '0' : st('notread')]])}<div class="stack">${okm ? `${btn(T('Test the speed between the two devices…', 'Перевірити швидкість між двома пристроями…'), 'lt:ask', 'primary')}${btn(T('Copy its last finished session here', 'Скопіювати сюди останній завершений сеанс'), 'x')}` : `<p class="small muted">${T('A test together is not possible now.', 'Спільний тест зараз неможливий.')}</p>`}${host() ? `<p class="small muted">${T('To remove it:', 'Щоб вилучити:')} <code>sudo linkwatch meters forget</code></p>` : ''}</div>${act(no(T('Close', 'Закрити')))}`];
+  },
+  'lt:ask': () => [T('Test the speed between the two devices?', 'Перевірити швидкість між двома пристроями?'), `<p>${T('This test fills your home network for about 45 seconds. Calls and video in your home can stop. It uses no internet traffic.', 'Цей тест приблизно на 45 секунд повністю займе вашу домашню мережу. Дзвінки й відео вдома можуть перерватися. Інтернет-трафік не витрачається.')}</p>${act(no(T('Do not start', 'Не починати')), btn(T('Start the test', 'Почати тест'), 'go:ltrun'))}`],
+  'lt:run': () => [T('The test runs', 'Триває тест'), `<p class="big" role="timer">28 ${T('s', 'с')}</p><p>${T('This device and Kitchen laptop send data to each other.', 'Цей пристрій і «Ноутбук на кухні» передають дані одне одному.')}</p><p class="small muted">${T('You can stop it on either device.', 'Зупинити його можна на будь-якому з двох пристроїв.')}</p>${act(`<button type="button" class="ctrl primary" data-act="go:ltstop" autofocus>${T('Stop', 'Зупинити')}</button>`)}`],
+  'lt:stop': () => [T('Stopped after 17 seconds', 'Зупинено через 17 с'), `<p>${T('Not measured.', 'Не виміряно.')}</p>${act(no(T('Close', 'Закрити')))}`],
+  'lt:ok': () => [T('Result of the test', 'Результат тесту'), `<p><strong>${T('Between these two devices: 412 Mbit/s to this device, 388 Mbit/s from it.', 'Між цими двома пристроями: 412 Мбіт/с до цього пристрою, 388 Мбіт/с від нього.')}</strong></p><p>${T('The Wi-Fi was the slowest part between these devices. This is normal: a cable is usually faster.', 'Найповільнішим між цими пристроями був Wi-Fi. Це нормально: кабель зазвичай швидший.')}</p><p>${T('Your Wi-Fi carried 412 Mbit/s here. The internet test gave 182. So the Wi-Fi was probably not the limit of the internet test.', 'Ваш Wi-Fi передав тут 412 Мбіт/с. Тест інтернету показав 182. Отже, швидкість інтернету, найімовірніше, обмежував не Wi-Fi.')}</p><details class="fold"><summary>${T('Details', 'Подробиці')}</summary><p class="small">${T('During the test the router answered this device in 38 ms. Before the test it was 6 ms.', 'Під час тесту роутер відповідав цьому пристрою за 38 мс, а до тесту за 6 мс.')}</p></details>${act(no(T('Close', 'Закрити')))}`],
+  'lt:unk': () => [T('Result of the test', 'Результат тесту'), `<p><strong>${T('Between these two devices: 96 Mbit/s to this device, 91 Mbit/s from it.', 'Між цими двома пристроями: 96 Мбіт/с до цього пристрою, 91 Мбіт/с від нього.')}</strong></p><p class="host-line">${st('part')}<span>${T('We cannot tell which part was slow. Not read: Wi-Fi speed of the other device.', 'Не можна сказати, що було повільним. Не вдалося прочитати: швидкість Wi-Fi іншого пристрою.')}</span></p>${act(no(T('Close', 'Закрити')))}`],
+  'lt:no': () => [T('Not measured', 'Не виміряно'), `<p>${T('The other device did not answer. A firewall or a guest network can block it. This says nothing about your internet.', 'Інший пристрій не відповів. Його може блокувати фаєрвол або гостьова мережа. Про ваш інтернет це нічого не каже.')}</p>${act(no(T('Close', 'Закрити')))}`],
+  'lt:ref': () => [T('Not started', 'Тест не розпочато'), `<p>${T('Kitchen laptop had 6 tests in the last hour. Try again at 14:40.', 'Пристрій «Ноутбук на кухні» за останню годину вже мав 6 тестів. Спробуйте знову о 14:40.')}</p>${act(no(T('Close', 'Закрити')))}`],
+  startall: () => { const m = has('metmix'); return [m ? T('New measurement on 2 of 4 meters', 'Нове вимірювання почали 2 з 4 вимірювачів') : T('New measurement on 3 of 3 meters', 'Нове вимірювання почали 3 з 3 вимірювачів'), `<p>${T('Started: this computer, Attic box', 'Почали: цей комп\'ютер, «Комп\'ютер на горищі»')}${m ? T('. Not started: Kitchen laptop (no answer), Work laptop (another network).', '. Не почали: «Ноутбук на кухні» (не відповідає), «Робочий ноутбук» (в іншій мережі).') : T(', Kitchen laptop.', ', «Ноутбук на кухні».')}</p>${act(no(T('Close', 'Закрити')))}`]; },
+};
+const AUTO = { devask: 'dev:ask', devask2: 'dev:ask2', devdel: 'dev:delall', metone: 'meter:kitchen', ltask: 'lt:ask', ltrun: 'lt:run', ltstop: 'lt:stop', ltok: 'lt:ok', ltunk: 'lt:unk', ltno: 'lt:no', ltref: 'lt:ref' };
+const dlg = document.getElementById('dlg');
+function open(key) {
+  const [k, arg] = key.startsWith('meter:') ? ['meter', key.slice(6)] : [key];
+  if (!DLG[k]) return;
+  const [h, b] = DLG[k](arg);
+  const who = k.startsWith('lt:') && full() ? `<p class="small muted">${T('"This device" is anchor, the computer that measures.', '«Цей пристрій» — це anchor, комп\'ютер, який вимірює.')}</p>` : '';
+  dlg.innerHTML = `<div class="stack"><h2 id="dlg-t">${h}</h2>${who}${b}</div>`;
+  if (dlg.open) dlg.close();
+  dlg.showModal();
+}
+/* ---------- controls and events ---------- */
+function controls() {
+  const gs = [...new Set(SC.map((x) => x[0]))], o = (v, t, k) => `<option value="${v}" ${S[k] === v ? 'selected' : ''}>${t}</option>`;
+  document.getElementById('mk').innerHTML = `<strong>MOCKUP</strong><label>Scenario <select data-k="s">${gs.map((g) => `<optgroup label="${g}">${SC.filter((x) => x[0] === g).map((x) => o(x[1], x[3], 's')).join('')}</optgroup>`).join('')}</select></label>
+  <label>Reader <select data-k="r">${o('host', 'Owner on the measuring computer', 'r')}${o('full', 'Other browser, full access', 'r')}${o('view', 'Guest with a view key', 'r')}${o('all', 'Everyone at home', 'r')}</select></label>
+  <label>Language <select data-k="l">${o('en', 'English', 'l')}${o('uk', 'Українська', 'l')}</select></label><label>Theme <select data-k="t">${o('', 'System', 't')}${o('light', 'Light', 't')}${o('dark', 'Dark', 't')}</select></label>
+  <button type="button" data-w>${S.w ? 'Full width' : 'Phone, 390 px'}</button><p class="why">${cur()[4]}${guest() && /^(dev|cve|met|lt|cmp)/.test(S.s) ? ' This reader gets no trace of this feature.' : ''} All data is invented.</p>`;
+}
+function render(auto) {
+  document.documentElement.lang = S.l;
+  if (S.t) document.documentElement.dataset.theme = S.t; else delete document.documentElement.dataset.theme;
+  document.body.classList.toggle('bare', !!S.bare);
+  const q = new URLSearchParams(Object.entries(S).filter((e) => e[1])).toString();
+  history.replaceState(null, '', '#' + q);
+  if (dlg.open) dlg.close();
+  controls();
+  const app = document.getElementById('app');
+  if (S.w) { const p = new URLSearchParams(q); p.delete('w'); p.set('bare', '1'); app.innerHTML = `<div class="phone"><iframe title="Phone, 390 px" src="${location.pathname}?${Date.now()}#${p}"></iframe></div>`; return; }
+  app.innerHTML = header() + `<main><section class="view">${{ now, sessions, map, diag }[view()]()}</section></main>`;
+  const a = AUTO[S.s];
+  if (auto && a && owner() && !(a.startsWith('dev:ask') && !host())) open(a);
+}
+document.addEventListener('change', (e) => { const k = e.target.dataset.k; if (k) { S[k] = e.target.value; if (k === 's') S.v = ''; render(true); } });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-view],[data-act],[data-jump],[data-w]'); if (!b) return;
+  const d = b.dataset;
+  if ('w' in d) { S.w = S.w ? '' : '1'; render(true); return; }
+  if (d.view) { e.preventDefault(); S.v = d.view; render(false); scrollTo(0, 0); return; }
+  if (d.jump) { document.getElementById(d.jump).scrollIntoView({ block: 'center' }); return; }
+  if (d.act === 'close') { dlg.close(); return; }
+  if (d.act.startsWith('go:')) { S.s = d.act.slice(3); S.v = ''; render(true); return; }
+  open(d.act);
+});
+document.addEventListener('keydown', (e) => {
+  if (!e.target.matches('[role=tab]') || !/^Arrow(Left|Right)$/.test(e.key)) return;
+  const k = Object.keys(ICO), i = k.indexOf(view()) + (e.key === 'ArrowRight' ? 1 : -1);
+  S.v = k[(i + k.length) % k.length]; render(false); document.querySelector('.tab.on').focus();
+});
+addEventListener('hashchange', () => { new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { S[k] = v; }); render(true); });
+render(true);
+</script>
+</body>
+</html>

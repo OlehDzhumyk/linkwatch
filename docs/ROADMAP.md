@@ -28,6 +28,7 @@ each platform ([design/collection-inventory.md](design/collection-inventory.md))
 - A history of the devices in the home network ([design/home-devices.md](design/home-devices.md), tasks 0691 to 0697).
 - A load test between two of the owner's devices, started by a person ([design/load-and-pair-tests.md](design/load-and-pair-tests.md), tasks 0708 to 0716). Accepted 2026-12-22, not started. Refused ideas for later: section 15 there.
 - Several devices with linkwatch in one home: one is the console, each is a meter ([design/console-and-meters.md](design/console-and-meters.md), tasks 0717 to 0727). Draft for the owner. Tasks 0717 to 0720 come before the first load test.
+- One pass for the web UI: the place of each planned feature, a clickable mockup and 10 steps ([design/ui-pass.md](design/ui-pass.md)). Draft for the owner, 2026-12-23, not started.
 - Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights, publish redacted real fixtures, and build the fault lab (next line).
 - Fault lab: a score of the verdicts against known faults ([design/fault-lab.md](design/fault-lab.md), tasks 0740 to 0748). Draft for the owner, 2026-12-23, not started.
 - Check the numbers of linkwatch against trusted programs, `tcpdump`, `irtt`, `iperf3` and `tc netem` ([design/reference-tools.md](design/reference-tools.md)). Draft for the owner, 2026-12-23, not started, no task yet.
