@@ -4,7 +4,7 @@ title: N15: router telemetry adapters (SNMP, vendor REST, read-only SSH): reboot
 status: blocked
 priority: p3
 size: l
-depends: 0133, 0239
+depends: 0133
 branch: t3/task-0233
 ---
 
@@ -73,6 +73,7 @@ and what the access point sees of the monitor.
 
 ## Done when
 
+- [ ] First step (B1 of the spec, from 0239): the types for router and modem readings in `lw-model`. UPnP fills them, the report is unchanged, and a fake source with a reboot event reaches the reboot rule of today. The analysis reads only these types.
 - [ ] Telemetry adapters for SNMP, OpenWrt and MikroTik behind `router-audit`; `--no-default-features` builds without them.
 - [ ] An ADR decides on SSH (crate, allowlist) before any SSH code.
 - [ ] Causes `router_overload`, `router_nat_full`, AP-log `ap_disconnect`, finding `f_uplink_weak` with named limits; rows for scenarios 1-5 pass.

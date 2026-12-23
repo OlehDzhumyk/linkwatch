@@ -1,0 +1,27 @@
+---
+id: 0755
+title: "One recording of 24 hours proves the new collectors"
+status: blocked
+priority: p2
+size: s
+depends: 0667, 0670, 0671, 0672, 0674
+branch:
+---
+
+## Why
+
+Replaces the last boxes of tasks 0230 and 0231 (owner 2026-12-23). One recording for all collectors, not one for each task.
+Blocked: only the owner permits a new recording on the lab host. It is a CI host now (HANDOFF section 2).
+
+## Done when
+
+- [ ] One real session of 24 h on the lab host has each new event of 0667, 0670, 0671, 0672 and 0674, or its `reader_state`. Collectors that are merged by then are in the list too.
+- [ ] The report gives counts, bytes per day and the time of each read. It has no raw line and no address.
+- [ ] A follow-up task names the first reader of the data: the scenarios in `tasks/0230-*.md` and `tasks/0231-*.md` (section 3 of each).
+- [ ] The HTTP probe (0675) is off by default, so this proof does not need it.
+
+## How to check
+
+The report; `linkwatch analyze` on the session gives no new blame.
+
+Files you own: `tasks/0755-*.md`, the follow-up task file

@@ -19,6 +19,7 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 - [ ] W8 and W10 are in the session and ran on a runner.
 - [ ] W2, W6, W7 and W9 are written from the documentation. A retry counter that is always 0 is "missing", not "no retries".
 - [ ] Tests WT1 to WT4 are listed for the owner.
+- [ ] From 0408: a session recorded on Windows loads in `compare` on Linux.
 
 ## How to check
 

@@ -23,6 +23,7 @@ crash dump, `driver_reset`, `driver_reset_soft`). "No signal set" means the sign
 - [ ] A Mac session with no outage has one calm sentence (S13), not a list of missing signals.
 - [ ] A Linux session gives the same result as before.
 - [ ] No golden file changes; the check with the private sessions passes.
+- [ ] The strict guard of 0632 stays in front of the new rules until task 0754 removes it. The tests of this task call the rules without the guard.
 
 ## How to check
 

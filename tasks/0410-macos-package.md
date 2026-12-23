@@ -4,7 +4,7 @@ title: After 1.0: macOS package, signing and notarization
 status: todo
 priority: p3
 size: m
-depends: 0407
+depends: 0679
 branch:
 ---
 

@@ -18,7 +18,8 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 
 - [ ] `linkwatch run` records a session on a GitHub Windows runner with W1, W3, W4 and W5; the refusal of task 0590 goes for Windows.
 - [ ] The session loads in `analyze` on Linux; the signal set marks each value that is missing.
-- [ ] The boxes of task 0408 about the token file, the boot clock and IPv6 prefixes are done.
+- [ ] From 0408: the own IPv6 prefixes reach the alert redaction before the first push; the token file has access protection, or there is no web token; the boot clock is real before the sync check can be true (`docs/design/platform-seam.md`, section 9).
+- [ ] From 0407: Clippy `-D warnings` passes on Windows.
 
 ## How to check
 

@@ -25,6 +25,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] A guest sees no new address, name or raw total (test).
+- [ ] From 0653, own branch: L4 of `docs/design/platform-maximum.md` (section 3), the second signal value, from the same station answer. A constant or absent value is "missing".
 
 ## How to check
 

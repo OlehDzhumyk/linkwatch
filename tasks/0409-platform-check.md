@@ -4,7 +4,7 @@ title: After 1.0: linkwatch check on macOS and Windows
 status: todo
 priority: p3
 size: m
-depends: 0407, 0408
+depends: 0679, 0681
 branch:
 ---
 

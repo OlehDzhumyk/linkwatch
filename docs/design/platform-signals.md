@@ -407,6 +407,9 @@ monitor uses it for the canary mark only; live has no confidence value.
 
 ## 8. Build items
 
+**New order (owner, 2026-12-23):** item 7 (0632) comes before items 4 to 6, with a strict guard: a session with a missing signal blames nobody.
+Task 0754 removes the guard after items 4 to 6. Where the text below says "last", this line wins.
+
 Each item is one branch and passes CI alone. No platform writes the set before item 7, so items 1 to 6 change no
 real session. Synthetic sessions test them.
 

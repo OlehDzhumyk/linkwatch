@@ -151,7 +151,7 @@ Related: [lan-and-web-collection.md](lan-and-web-collection.md) (rows A1 to F7),
 | Signal, and its average | collected `m/wifi.rs:22`, `:24` | planned 0679 M4 (signal) | planned 0681 W2 |
 | Signal of each antenna | collected `m/wifi.rs:63` | impossible: no method in CWInterface | missing, no document |
 | Average for each antenna | missing V32 | impossible: no method in CWInterface | missing, no document |
-| Signal of the acknowledgement and of the beacon | planned 0653 L4 | impossible: no method in CWInterface | missing, no document |
+| Signal of the acknowledgement and of the beacon | planned 0685 L4 | impossible: no method in CWInterface | missing, no document |
 | Noise | collected `m/wifi.rs:80` | planned 0679 M4 | impossible: PM 5.3 |
 | Channel, frequency, width | collected `m/wifi.rs:16`, `:18`, `:20` | planned 0679 M4 | planned 0681 W2 |
 | Centre frequency, transmit power | planned 0673 | missing V76 (power) | missing, no document |
@@ -197,7 +197,7 @@ Related: [lan-and-web-collection.md](lan-and-web-collection.md) (rows A1 to F7),
 | Other receive errors: length, alignment, overrun, no buffer | missing V41 | missing V85 | missing, no document |
 | Send errors for each kind, collisions | missing V42 | missing V72 (collisions) | missing, no document |
 | Modes of the partner, energy saving (EEE) | planned 0221 | missing V82 (EEE only) | missing, no document |
-| Pause frames | planned 0653 L6 | missing V82 (only "allowed") | missing, no document |
+| Pause frames | planned 0686 L6 | missing V82 (only "allowed") | missing, no document |
 | Signal quality of the cable, reason of "no link", count of link losses in the PHY | missing V43 | impossible: no public header found | missing, no document |
 | Cable test | refused: it stops the link (0221, D5) | impossible: no public header found | missing, no document |
 | Light power and heat of an optical module | missing V57 | impossible: no public header found | missing, no document |
@@ -309,9 +309,9 @@ A slow disk can delay the records. It cannot change the network. So this group i
 | A device came or went, with the time | collected `m/sentinels.rs:40` | planned 0679 M8 | planned 0681 W9 |
 | Errors of the PCIe line of the adapter | collected `m/run_counters.rs:113` | impossible: only a kernel interface (`IOPCIDevice.h`) | missing, no document |
 | Speed and width of the PCIe line, now and largest | missing V56 | refused: only an undocumented key | missing, no document |
-| The adapter may sleep: rule, state, time asleep | planned 0653 L5 (rule, USB); the rest: missing V47 | impossible: no public header found | missing, no document |
+| The adapter may sleep: rule, state, time asleep | planned 0686 L5 (rule, USB); the rest: missing V47 | impossible: no public header found | missing, no document |
 | Power saving of the PCIe line (ASPM, clock) | missing V47 | impossible: no public header found | missing, no document |
-| USB: speed, version, port took too much power | planned 0653 L5 (power); the rest: missing V47 | missing V84 | missing, no document |
+| USB: speed, version, port took too much power | planned 0686 L5 (power); the rest: missing V47 | missing V84 | missing, no document |
 
 ### 2.17 Clock
 
@@ -501,7 +501,7 @@ These readers look like collectors. They run only for `linkwatch check` or `cali
 |---|---|---|
 | Reverse path filter | `check/host.rs:65` | V5 |
 | Alignment errors of the cable | `check/host.rs:109` | V41 |
-| Power control of the adapter, ASPM rule | `check/host.rs:138` | V47, 0653 |
+| Power control of the adapter, ASPM rule | `check/host.rs:138` | V47, 0686 |
 | Random MAC | `check/host.rs:168` | V6 |
 | MTU below 1500 | `check/host.rs:174` | 0670 |
 | Default routes with one metric | `check/host.rs:211` | V3 |
@@ -586,7 +586,7 @@ A script made these reads. A Rust reader is not slower.
 | [0683](../../tasks/0683-linux-packet-counters.md) | Packet counters of the host | V10–V19 | M | 0677 |
 | [0684](../../tasks/0684-linux-cpu-interrupts-self.md) | CPU, interrupts, linkwatch itself | V20–V28 without V27 | M | 0683 |
 | [0685](../../tasks/0685-wifi-station-radio-bluetooth.md) | Station, radio, Bluetooth | V30–V40 | M | 0673 |
-| [0686](../../tasks/0686-cable-bus-heat.md) | Cable, bus, heat, battery | V9, V41–V49, V56, V57 | M | 0221 E3, 0653, 0684 |
+| [0686](../../tasks/0686-cable-bus-heat.md) | Cable, bus, heat, battery | V9, V41–V49, V56, V57 | M | 0221 E3, 0684 |
 | [0687](../../tasks/0687-router-upnp-more.md) | Router and NAT over UPnP | V50–V54 | S | 0667 |
 | [0688](../../tasks/0688-clock-log-host-dns.md) | Clock, log templates, DNS of the host | V60–V65 | M | 0667, 0672 |
 | [0689](../../tasks/0689-macos-more-counters.md) | macOS: counters and portable readers | V70–V85 without V72, V82 | M | 0679 |

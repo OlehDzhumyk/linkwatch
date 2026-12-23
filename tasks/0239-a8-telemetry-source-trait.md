@@ -1,7 +1,7 @@
 ---
 id: 0239
 title: A8: one typed interface for router and modem telemetry before the first adapter
-status: blocked
+status: dropped
 priority: p3
 size: s
 depends: 0133
@@ -35,3 +35,7 @@ Model: Sonnet. Kind: preparation (decided by the coordinator for the owner, 2026
 
 `TARGET_VOLUME=lw-target-0239 scripts/ci.sh --docker`.
 Files you own: `crates/lw-model/src/**`, `crates/lw-router/src/**`, `crates/lw-core/src/**`, `tasks/0239-*.md`, `tasks/0233-*.md`, `tasks/0234-*.md`.
+
+## Dropped
+
+Merged into 0233 as its first step (owner 2026-12-23).

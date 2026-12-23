@@ -4,7 +4,7 @@ title: "Linux: error kinds of the cable, sleep and speed of the bus, temperature
 status: todo
 priority: p2
 size: m
-depends: 0221, 0653, 0684
+depends: 0221, 0684
 branch:
 ---
 
@@ -27,6 +27,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] V27, second half: version of the adapter firmware (`ETHTOOL_GDRVINFO`, no right needed), in `adapters` of `meta.json` (docs/design/collection-inventory.md).
 - [ ] A guest sees no new address, name or raw total (test).
+- [ ] From 0653, one branch each: L5 (USB power faults) and L6 (pause frames of the cable) of `docs/design/platform-maximum.md`, section 3. A constant or absent value is "missing".
 
 ## How to check
 

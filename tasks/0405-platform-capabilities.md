@@ -1,7 +1,7 @@
 ---
 id: 0405
 title: After 1.0: session records which signals the platform gives; missing signal is unknown, never good
-status: blocked
+status: dropped
 priority: p3
 size: m
 depends:
@@ -27,3 +27,6 @@ Items 1 to 3 (0626, 0627, 0628) are merged. This task has no own code left. It w
 
 Full CI; for 0407-0411 also a run on the real platform.
 
+## Dropped
+
+Its spec is accepted and items 1 to 3 are built. The rest is in 0629 to 0632 and 0754 (owner 2026-12-23).

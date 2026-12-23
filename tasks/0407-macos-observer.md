@@ -1,7 +1,7 @@
 ---
 id: 0407
 title: After 1.0: macOS minimal observer (link, ICMP, DNS, TCP, CoreWLAN Wi-Fi, launchd)
-status: todo
+status: dropped
 priority: p3
 size: l
 depends: 0404, 0405, 0678, 0679
@@ -29,3 +29,7 @@ Full CI; for 0407-0411 also a run on the real platform.
 
 
 - [ ] Clippy `-D warnings` on macOS and Windows: `crates/lw-run/src/background.rs:90` `drop(nl)` gives `clippy::drop_non_drop` (found by task 0594, 2026-12-22).
+
+## Dropped
+
+Merged into 0678 and 0679 (owner 2026-12-23).

@@ -1,7 +1,7 @@
 ---
 id: 0408
 title: After 1.0: Windows minimal observer (IP Helper, IcmpSendEcho2Ex, WlanAPI, service)
-status: blocked
+status: dropped
 priority: p3
 size: l
 depends: 0404, 0405, 0680, 0681
@@ -29,3 +29,6 @@ Owner 2026-12-08: macOS and Windows hosts as second and third observation points
 
 Full CI; for 0407-0411 also a run on the real platform.
 
+## Dropped
+
+Merged into 0680 and 0681 (owner 2026-12-23).

@@ -1,7 +1,7 @@
 ---
 id: 0231
 title: N13: HTTP timing (connect, first byte) and captive-portal detection; TLS handshake time behind a feature
-status: todo
+status: dropped
 priority: p3
 size: m
 depends: 0674, 0675
@@ -70,3 +70,7 @@ the download test (`crates/lw-speed`).
 
 The boxes above. The code checks are in the two step tasks.
 Files you own: `tasks/0231-*.md`, the follow-up task file.
+
+## Dropped
+
+The steps are 0674 and 0675; the 24 h proof is 0755; TLS time is later (owner 2026-12-23).

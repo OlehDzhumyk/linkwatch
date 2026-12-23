@@ -22,4 +22,4 @@ Review 0611 r1, n1 and n2. `ci/Containerfile` takes its two base images by tag: 
 
 `sh scripts/verify-linkwatch.test.sh`; `FULL=1 ak ci remote` on each host.
 
-Owner-only file: **yes** (`ci/Containerfile`).
+Owner-only file: `ci/Containerfile`. The owner permitted this change on 2026-12-23, for this task only.

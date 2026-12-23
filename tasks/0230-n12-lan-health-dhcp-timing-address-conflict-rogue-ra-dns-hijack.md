@@ -1,7 +1,7 @@
 ---
 id: 0230
 title: N12: LAN health: DHCP time to address, address conflict, rogue IPv6 RA, DNS answer rewriting and interception
-status: todo
+status: dropped
 priority: p3
 size: m
 depends: 0670, 0671, 0672
@@ -81,3 +81,7 @@ four methods below share the detector crate `lw-security` and the LAN view.
 
 The boxes above. The code checks are in the three step tasks.
 Files you own: `tasks/0230-*.md`, the follow-up task file.
+
+## Dropped
+
+The steps are 0670, 0671 and 0672; the 24 h proof is 0755 (owner 2026-12-23).

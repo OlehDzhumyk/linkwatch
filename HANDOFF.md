@@ -19,7 +19,7 @@ Updated: 2026-12-23 by coordinator thread 12
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| Text only: platform facts, fault lab spec, user docs | in their worktrees | subagents of coordinator thread 12 | coordinator reads, merges |
+| Text only: platform facts, fault lab spec, user docs | `t3/platform-facts-research`, `t3/fault-lab-design-spec`, `t3/user-docs-technical-edit` | subagents of coordinator thread 12 | coordinator reads, merges |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
@@ -30,7 +30,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 2. Proposed, not approved (section 4, #8): preparation before the collectors, 0750, then 0751; 0752 before 0668.
 3. Collectors, one after another (they share files): 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Briefs exist for the first ten. Fill `@BASE@` and the open decisions first.
 4. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
-5. macOS: 0678, 0679 after 0632. CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
+5. macOS: 0678, 0679 after 0632 (split 2026-12-23: it does not wait for the analysis; 0754 has the rest). CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
 6. Home device history 0691-0697: the owner accepted all of it (ADR 0026, 2026-12-22). First 0691 (its stored format: section 4, #9), 0692, 0693. They do not wait for #2. Briefs exist.
 7. Load test between two own devices 0708-0716 (`docs/design/load-and-pair-tests.md`, accepted 2026-12-22): after 0642, 0684 and the console 0717-0720 (no typed code: the console approves the test).
 
@@ -43,7 +43,6 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 | 7 | Console and meters, D1-D4 in `docs/design/console-and-meters.md` | option a for each |
 | 8 | Preparation 0750-0753 before the collectors, and open 0184 again (one test constructor)? | yes to both |
 | 9 | Device history file: the added fields in `docs/design/home-devices.md` section 7.3, before 0691 | yes |
-| 10 | Backlog audit (`.git/handover/backlog-audit-2026-12-23.md`): split 0632, merge the repeats, `ci/Containerfile` for 0624 | yes to all |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps

@@ -1,7 +1,7 @@
 ---
 id: 0653
 title: "Linux: second signal value, USB power faults and pause frames of the cable"
-status: todo
+status: dropped
 priority: p2
 size: m
 depends: 0649
@@ -24,3 +24,7 @@ Owner 2026-12-22: get the maximum from each platform. Source: `docs/design/platf
 ## How to check
 
 The tests, each red without the change; full CI.
+
+## Dropped
+
+L4 is in 0685, L5 and L6 are in 0686 (owner 2026-12-23).

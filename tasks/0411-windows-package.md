@@ -4,7 +4,7 @@ title: After 1.0: Windows installer (MSI or winget) and code signing
 status: todo
 priority: p3
 size: m
-depends: 0408
+depends: 0681
 branch:
 ---
 

@@ -16,7 +16,9 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 
 - [ ] `linkwatch run` records a session on a Mac with M1, M2 and M3; the refusal of task 0590 goes for macOS.
 - [ ] The session loads in `analyze` and `compare` on Linux; the signal set marks each value that the Mac does not give.
-- [ ] The notes and boxes of task 0407 about tests, `host_name`, `is_root` and IPv6 prefixes in alerts are done.
+- [ ] From 0407: `cargo test -p lw-sense` passes on macOS (about 50 reader tests use fake sysfs or /run trees: gate them to Linux or use a real reader); `host_name`, `/etc/resolv.conf` and `is_root` work on macOS.
+- [ ] From 0407: the own IPv6 prefixes reach the alert redaction before the first push (`docs/design/platform-seam.md`, section 9).
+- [ ] From 0407: Clippy `-D warnings` passes on macOS (`drop(nl)` in `crates/lw-run/src/background.rs` gives `clippy::drop_non_drop`).
 - [ ] V72: multicast, drops, collisions and MTU of `if_data64`. V82: EEE and flow control flags of `SIOCGIFMEDIA` (docs/design/collection-inventory.md).
 
 ## How to check
