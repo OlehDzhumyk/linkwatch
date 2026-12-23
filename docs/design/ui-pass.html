@@ -705,12 +705,12 @@ html:has(.undo-bar:not([hidden])) { scroll-padding-bottom: 180px; }
 .cmpd { display: grid; grid-template-columns: minmax(8ch,1.2fr) 1fr 1fr; font-size: 14px; }
 .cmpd > * { padding: var(--s2); border-top: 1px solid var(--border); min-width: 0; overflow-wrap: anywhere; } .cmpd .st { white-space: normal; border-radius: 10px; overflow-wrap: normal; padding-right: 4px; } .cmpd .st > i { flex: none; }
 .cmpd > .wide { grid-column: 1 / -1; border-top: 0; padding-top: 0; font-size: 13px; }
-.thist td, .thist th { text-align: left; white-space: normal; vertical-align: top; }
+.history-table td, .history-table th { text-align: left; white-space: normal; vertical-align: top; }
 .same { border: 1px dashed var(--border); border-radius: var(--r); padding: var(--s3) var(--s4); font-size: 13px; color: var(--muted); }
 .ctrl.danger { border-color: var(--bad); color: var(--bad); }
 .fakeline { height: 44px; border-radius: var(--r-sm); background: linear-gradient(90deg, var(--neutral-bg) 0 62%, var(--bad) 62% 63.5%, var(--neutral-bg) 63.5%); }
 @media (min-width: 960px) { .dgrid.two { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 599px) { .row-list .ctrl, .fold > summary, .hero-details > summary, .card-more > summary, button.inc-item { min-height: 44px; } .fold > summary, .hero-details > summary, .card-more > summary { padding-top: 10px; } .opt { min-height: 44px; } .thist thead { display: none; } .thist tr { display: grid; grid-template-columns: 1fr auto; padding: var(--s2) 0; border-top: 1px solid var(--border); } .thist td { border: 0; padding: 2px 0; } .thist td:nth-child(3) { grid-column: 1 / -1; } }
+@media (max-width: 599px) { .row-list .ctrl, .fold > summary, .hero-details > summary, .card-more > summary, button.inc-item { min-height: 44px; } .fold > summary, .hero-details > summary, .card-more > summary { padding-top: 10px; } .opt { min-height: 44px; } .history-table thead { display: none; } .history-table tr { display: grid; grid-template-columns: 1fr auto; padding: var(--s2) 0; border-top: 1px solid var(--border); } .history-table td { border: 0; padding: 2px 0; } .history-table td:nth-child(3) { grid-column: 1 / -1; } }
 /* ===== Controls of the mockup only. Not a part of linkwatch. ===== */
 .mk { background: #2b2440; color: #fff; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 13px; }
 .mk label { display: inline-flex; gap: 6px; align-items: center; } .mk select, .mk button { font: inherit; font-size: 13px; min-height: 32px; background: #fff; color: #1b1530; border: 1px solid #8f85b5; border-radius: 6px; padding: 2px 8px; max-width: 100%; }
