@@ -18,6 +18,7 @@ Task 0804 gives the main configuration and the credentials file one rule: line, 
 - [ ] The ids of buildings, units, rooms and points stay in the texts of `crates/lw-site/src/resolve.rs`: a person needs them for the correction.
 - [ ] `invalid TLS host` in `crates/lw-notify/src/on.rs` names the key `alerts.webhook_url` and not its value.
 - [ ] The debug line in `crates/lw-speed/src/lib.rs` (`speed test url failed`) names the position of the address in `speed.urls`, not the address.
+- [ ] The deferred nits f5 to f8 of the review of 0804 (`reviews/2026-12-23-0804-*`) are repaired in `toml_text.rs`, one table row each, or the report says why not.
 - [ ] The report has a table of all other texts of these three crates that can hold a value of a file, and why each one stays.
 - [ ] One table test for the site file (missing quote, wrong type, unknown key, duplicate key, multi-line text). One test for the TLS host. Each is red without the change.
 
