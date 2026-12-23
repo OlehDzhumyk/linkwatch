@@ -336,7 +336,7 @@ fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
         ),
         Some(Verdict::RouterOrBeyond) => one(
             "router_or_beyond",
-            "No path shows that the router answered through the outage — the fault is the router or the connection behind it, and they cannot be told apart.",
+            "All paths failed, and nothing proves that the router answered through the whole outage — the fault is the router or the connection behind it, and they cannot be told apart.",
         ),
         Some(Verdict::Dns) => dns_cause::headline(verdict, c.dns_cause),
         Some(Verdict::Mixed) => one("mixed", "Paths failed at different points at the same time — see the incidents for each path."),

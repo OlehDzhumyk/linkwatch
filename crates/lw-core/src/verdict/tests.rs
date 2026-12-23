@@ -739,7 +739,7 @@ fn a_layer_that_a_part_of_the_paths_proves_does_not_say_that_all_paths_reached_t
         let h = headline(&report(two(), eps, 1, 0), live);
         assert_eq!(h.code, code, "{live:?}");
         assert_eq!(
-            h.text.starts_with("All paths failed, but the router answered on some of them only."),
+            h.text.starts_with("All paths failed, but only some of them prove that the router answered through the whole outage."),
             code.ends_with("_part"),
             "{}",
             h.text

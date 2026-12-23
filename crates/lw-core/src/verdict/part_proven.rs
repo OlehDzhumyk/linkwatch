@@ -1,8 +1,9 @@
 //! The sentence of a layer that only some of the failing paths prove (ADR 0027).
 //!
-//! All paths failed beyond the first link, and the router answered on a part of them only. The
-//! layer comes from that part (`classify::part_proven`). The sentence does not say that all paths
-//! reached the router. The UI (`vc.*_part` in `locale_en.ts`) has the same English text; a test
+//! All paths failed beyond the first link, and only a part of them prove that the router answered
+//! through the outage (`GatewayEvidence`). The layer comes from that part (`classify::part_proven`). The sentence does not say that all paths
+//! reached the router, nor that the router was silent on the others: it can have answered there in
+//! some ticks. The UI (`vc.*_part` in `locale_en.ts`) has the same English text; a test
 //! in the support report keeps them equal.
 
 use super::Headline;
@@ -22,11 +23,12 @@ pub(super) fn layers(report: &Report) -> Vec<Verdict> {
 /// that needs no such proof.
 pub(super) fn headline(v: Verdict) -> Option<Headline> {
     let (code, saw) = match v {
-        Verdict::LineProblem => ("line_part", "the ISP hop did not — issue is on the access line."),
+        Verdict::LineProblem => ("line_part", "the ISP hop did not answer — issue is on the access line."),
         Verdict::InternetProblem => ("internet_part", "the ISP hop answered too, and external internet targets timed out."),
-        Verdict::UpstreamProblem => {
-            ("upstream_part", "nothing beyond it did — the ISP hop was not seen, so the line and the internet cannot be told apart.")
-        }
+        Verdict::UpstreamProblem => (
+            "upstream_part",
+            "nothing beyond the router answered — the ISP hop was not seen, so the line and the internet cannot be told apart.",
+        ),
         Verdict::AllOk
         | Verdict::WifiProblem
         | Verdict::WiredProblem
@@ -37,6 +39,6 @@ pub(super) fn headline(v: Verdict) -> Option<Headline> {
         | Verdict::SinglePath
         | Verdict::Unknown => return None,
     };
-    let text = format!("All paths failed, but the router answered on some of them only. Where it answered, {saw}");
+    let text = format!("All paths failed, but only some of them prove that the router answered through the whole outage. On those, {saw}");
     Some(Headline { verdict: Some(v), code, args: BTreeMap::new(), text })
 }

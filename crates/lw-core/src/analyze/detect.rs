@@ -469,7 +469,7 @@ fn tail_findings(r: &Report, f: &mut Vec<Msg>) {
     if let Some(n) = r.incidents.get("router_or_beyond") {
         f.push(msg!(
             "f_router_or_beyond",
-            "In {n} of these network incidents no path shows that the router answered: the router and the connection behind it are not separated for them.",
+            "In {n} of these network incidents nothing proves that the router answered through the whole outage: the router and the connection behind it are not separated for them.",
             n = n
         ));
     }

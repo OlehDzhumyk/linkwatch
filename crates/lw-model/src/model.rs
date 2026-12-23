@@ -134,8 +134,8 @@ pub enum Verdict {
     /// All paths fail beyond the router, but the ISP hop was never seen, so the line and the
     /// internet cannot be told apart (ADR 0009).
     UpstreamProblem,
-    /// All paths fail beyond the first link, and on none of them the router answered through the
-    /// outage: the router and the connection behind it cannot be told apart (ADR 0027). On disk it
+    /// All paths fail beyond the first link, and none of them proves that the router answered through
+    /// the outage: the router and the connection behind it cannot be told apart (ADR 0027). On disk it
     /// is `mixed` with a mark (`verdict_stored`).
     RouterOrBeyond,
     Dns,

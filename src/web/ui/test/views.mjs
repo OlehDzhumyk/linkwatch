@@ -520,7 +520,7 @@ function checkFirstScreenNamedHop(ui, fail) {
   const { t } = ui.i18n;
   const rows = [["internet_problem", "now.internet", { net: { ok: 0, of: 3 } }], ["line_problem", "now.provider", { isp: { ok: false } }],
     ["upstream_problem", "now.internet", { net: { ok: 0, of: 3 } }], ["upstream_problem", "now.provider", { isp: { ok: false } }]];
-  // Task 0770: no path shows a router answer, so the router is a suspect too, never green.
+  // Task 0770: no path proves that the router answered, so the router is a suspect too, never green.
   rows.push(["router_or_beyond", "now.router", { gw: { ok: false }, net: { ok: 0, of: 3 } }]);
   for (const [verdict, hop, broken] of rows) {
     const ifaces = { wlo1: sampled("wlo1", "wifi", "wan_down", broken), eth0: sampled("eth0", "ethernet", "ok") };
