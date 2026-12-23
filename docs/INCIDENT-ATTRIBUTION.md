@@ -335,36 +335,38 @@ trusted.
 
 How often home users meet each cause is an estimate from support practice, not a measured
 statistic. "Covered" = the detective names it today; "partial" = visible in the report but not
-as a named cause; "no" = not detected.
+as a named cause; "no" = not detected. Checked against the code on 2026-12-23. A cause needs an
+episode: a cable without link or address has none, so its causes are named only in a tick with link.
+"FS" = a row of [FAILURE-SCENARIOS](FAILURE-SCENARIOS.md) with the wrong answer of today.
 
 | # | Cause | Side | Covered |
 |---|---|---|---|
 | 1 | Weak signal (distance, walls, floors) | Wi-Fi | yes (`weak_signal`) |
-| 2 | Busy / overlapping channel (neighbours, co-channel) | Wi-Fi | yes (`busy_channel`) |
+| 2 | Busy / overlapping channel (neighbours, co-channel) | Wi-Fi | yes (`busy_channel`); with one path the incident is `inconclusive` and the headline does not name the channel (task 0655) |
 | 3 | Roaming gap between APs or mesh nodes | Wi-Fi | yes (`roam`) |
-| 4 | AP deauth: band steering, load balancing, inactivity | Wi-Fi | yes (`ap_disconnect`) |
+| 4 | AP deauth: band steering, load balancing, inactivity | Wi-Fi | yes (`ap_disconnect`); an association timeout counts as an act of the AP too (task 0656) |
 | 5 | DFS radar channel switch on 5 GHz | Wi-Fi | yes (`channel_switch`) |
-| 6 | Router reboot / firmware crash | router | yes (`router_reboot`, needs `[router]`) |
+| 6 | Router reboot / firmware crash | router | partial (layer `router_problem` with two paths; `router_reboot` names a WAN reconnect, not a reboot, section 5a. A start of the monitor in the outage: FS A19) |
 | 7 | Router WAN / modem sync loss (DOCSIS T3/T4, DSL resync) | line | yes (`router_wan_down`, `router_log`) |
 | 8 | ISP outage or maintenance | ISP | partial (cause `line_problem` / `internet_problem`; `upstream_problem` when the ISP hop is not seen) |
-| 9 | DHCP lease failure | router | yes (`dhcp`) |
+| 9 | DHCP lease failure | router | Wi-Fi: yes (`dhcp`); cable: no, the time is "not measured" (FS A23) |
 | 10 | Bufferbloat under load | line | yes (load incidents, loaded RTT) |
-| 11 | Evening congestion | ISP | partial (peak/off-peak RTT, hourly profile) |
-| 12 | ISP DNS outage | ISP | yes (`dns_provider`; `dns_router` for the router's relay, `dns_all` for blocked port 53; sessions before task 0224: cause `dns` only) |
-| 13 | Problems beyond the ISP (peering, a target down) | internet | partial (cause `internet_problem`) |
-| 14 | Bad patch cable / port / NIC | local | yes (`carrier_loss`; `check` CRC/duplex) |
+| 11 | Evening congestion | ISP | partial (peak/off-peak RTT, evening speed on a cable, hourly profile) |
+| 12 | ISP DNS outage | ISP | yes (`dns_provider`; `dns_router` for the router's relay, `dns_all` for blocked port 53; sessions before task 0224: cause `dns` only). Not: a failure on one path only (FS A27), a partial failure (FS A28) |
+| 13 | Problems beyond the ISP (peering, a target down) | internet | partial (cause `internet_problem`; one dead target reads as loss of the line, FS C9) |
+| 14 | Bad patch cable / port / NIC | local | partial (`carrier_loss` only when the path also has a bad tick with link; else a flapping cable is "not measured" and the headline can say "healthy", FS A22, A24. `check` CRC/duplex) |
 | 15 | Router overheating or CPU overload | router | no (needs router CPU/temperature telemetry) |
 | 16 | Router NAT / conntrack table full | router | no |
-| 17 | PPPoE session reconnect | line | partial (`router_wan_down` when the router reports it) |
+| 17 | PPPoE session reconnect | line | yes with `[router]` (`router_reboot`: the WAN uptime went back; `router_wan_down`); no without it |
 | 18 | Mesh backhaul drop | Wi-Fi | partial (all clients of a node fail: visible with a second observer) |
-| 19 | Powerline / MoCA adapter drop | local | partial (`carrier_loss` does not fire: the link stays up) |
+| 19 | Powerline / MoCA adapter drop | local | partial (`wired_problem` beside a good Wi-Fi; `carrier_loss` does not fire: the link stays up) |
 | 20 | Rogue DHCP / IP conflict | LAN | partial (security events) |
-| 21 | Client power-save | host | yes (`power_save`) |
+| 21 | Client power-save | host | yes (`power_save`), only for a drop of at most 2 ticks<!--lim: POWER_SAVE_MAX_TICKS--> |
 | 22 | Own off-channel scan | host | yes (`scan`) |
 | 23 | Own downloads, updates, backups | host | yes (`self_traffic`) |
 | 24 | Own speed test | host | yes (`speed_test`, load incidents) |
 | 25 | Host sleep / suspend | host | yes (`suspend`) |
-| 26 | Driver / firmware reset, USB autosuspend | host | yes (`driver_reset`; `check` USB power) |
+| 26 | Driver / firmware reset, USB autosuspend | host | yes (`driver_reset`; `check` USB power); a reset that the driver reports more than 5 s<!--lim: DRIVER_RESET_MAX_OFFSET_S--> late reads as a consequence (task 0659) |
 | 27 | Host CPU / disk stalls | host | yes (`overrun`; `check --deep` PSI) |
 | 28 | Throttling / undervoltage / low memory | host | yes (`throttling`, `low_memory`) |
 | 29 | Clock step | host | yes (`clock_jump`) |
@@ -458,7 +460,7 @@ Thresholds (rule 2: below them nothing is blinded):
 | M13 | own heavy traffic in at least 10 %<!--lim: EVENING_SELF_TRAFFIC_BLIND_PCT--> of the evening ticks (18-24 local)<!--lim: EVENING_HOURS.start, EVENING_HOURS.end--> of the worst interface |
 | M6 | at least 2<!--lim: EVENING_SPEEDTESTS_MIN--> own speed tests in the evening and evening time / tests below 2 h<!--lim: EVENING_SPEEDTEST_EVERY_S-->; `share_pct` is 0 (no share applies) |
 | M16 | a network-caused episode failed beyond the router (its layer verdict `is_beyond_router`, or the verdict is `single_path` and `wan_down` is its state or onset; task 0250) and the ISP hop was not known for it (`EpFlags::isp_known`, per run and per hop change, as the layer verdict reads it; task 0208); element `line`, `share_pct` 100. The "0 line/ISP" count says nothing then. The text counts these outages (`n`, task 0209); one outage is one incident group, so `n` is never more than the incidents (task 0250) |
-| M17 | the gateway of a path answered no probe of the session (at least 5 probes<!--lim: GATEWAY_SILENT_MIN_PROBES-->), or it answered in less than 50 %<!--lim: GATEWAY_REPLY_MIN_SHARE--> of at least 30 ticks<!--lim: GATEWAY_REPLY_MIN_TICKS--> that can tell (a gateway reply, or an internet reply without one; `GatewayReplies::silent`); a tick without a gateway probe does not count; element `router`, one line for each such path. A limit line only: no verdict, attribution or incident count changes (task 0525) |
+| M17 | the gateway of a path answered no probe of the session (at least 5 probes<!--lim: GATEWAY_SILENT_MIN_PROBES-->), or it answered in less than 50 %<!--lim: GATEWAY_REPLY_MIN_SHARE--> of at least 30 ticks<!--lim: GATEWAY_REPLY_MIN_TICKS--> that can tell (a gateway reply, or an internet reply without one; `GatewayReplies::silent`); a tick without a gateway probe does not count; element `router`, one line for each such path. A limit line only: no verdict, attribution or incident count changes (task 0525). So with two paths the headline can still say "All paths reached the router" (FS A20) |
 
 M7 (VPN) is **not implemented**: samples, host samples and events carry no VPN signal (no tunnel
 interface or route is recorded). It needs a new collector field first. Existing patterns and
@@ -509,7 +511,7 @@ Rules:
 | M5 | Clock not synchronized, router log imported | `router_log` matches not used as counter-evidence; note | ±120 s<!--lim: ROUTER_LOG_WINDOW_S--> matching needs a trusted clock **Implemented** (also: the router log does not raise confidence; note `blinded: line` by `clock_unsynced`). |
 | M6 | Own speed test every 30 min in the evening | `blinded: isp` for the evening congestion pattern | own load is confounded with ISP peak load **Implemented** (session level). |
 | M7 | VPN active during the session | `blinded: isp`, `line` for internet-path incidents | probes travel the tunnel **Not implemented:** no VPN signal in the data. |
-| M8 | Router ignores ICMP (rate limit), internet fine | gateway loss does not blame the router | the router is busy answering, not down. **Implemented** (classifier): a tick with an internet answer is never `lan_down`, whatever the router does; a router that never answered in the run gives no `lan_down`; with no router answer in the loss window its lost pings are no loss. Limit: a router that answers some pings keeps its lost pings in the `degraded` loss share. |
+| M8 | Router ignores ICMP (rate limit), internet fine | gateway loss does not blame the router | the router is busy answering, not down. **Implemented** (classifier): a tick with an internet answer is never `lan_down`, whatever the router does; a router that never answered in the run gives no `lan_down`; with no router answer in the loss window its lost pings are no loss. Limit: a router that answers some pings keeps its lost pings in the `degraded` loss share. Second limit: after one answer in the run, its silence in an internet outage is `lan_down`, so a line fault reads as `router_problem` (FS A21). |
 | M9 | Monitor gap (service restart, disk full) | no conclusion inside the gap; gap listed | nothing was measured **Implemented** (session level, element `timing`). |
 | M9a | An episode starts at the first tick of its path after a named monitor gap (a restart with `gap_s` above `START_GAP_MIN_S`, or a host suspend) | attribution and cause stay; `blinded: timing` by `monitor_gap`; confidence at most `medium`; not joined with the episode before the gap; an observer finding stays | its real start and its first state (`onset_state`, read by the layer verdict) are not known **Implemented** (per episode, ADR 0011; stage `context`, `mark_cut_at_start`). |
 | M10 | Observer Trust `polluted` all night (late ticks) | every network result at most `medium`; no `observer_confirmed` needed per incident | session-wide; reported once **Implemented** (cap applied in the engine; one session blind). |
@@ -520,4 +522,7 @@ Rules:
 | M15 | Two observers, one `polluted` | `compare` uses the clean one for shared incidents | the polluted one cannot confirm or deny **Implemented** (compare). |
 | M16 | An outage beyond the router while the ISP hop is not known | `blinded: line` for the session; the incident counts as beyond the router | without the hop, line and internet are not separated **Implemented** (session level). |
 | M17 | The router of a path drops our ICMP all session, internet fine | `blinded: router` for the session, one line per path; a report without an outage says "the router layer is not measured", not "clean" | a silent router is no fault, and nothing was learned about it **Implemented** (session level, task 0525). |
+| M19 | (M18 is in [platform-signals](design/platform-signals.md).) Two paths fail, and no router answer came in the outage and in this run (FS A19, A20) | router and line not separated; confidence not `high` | one path needs the proof that the router answered (ADR 0010), two paths do not. **Not implemented:** the result is `upstream_problem` or `line_problem`, `high`. |
+| M20 | The router or the ISP hop was silent also in the good ticks before the outage (FS A21, A25) | its silence in the outage proves nothing about its layer | a silence that is there without a fault is no evidence of a fault. **Not implemented:** one answer in the run counts for the whole run. |
+| M21 | A cable had no link or no address for a large part of the session (FS A22, A23, A24) | the first sentence names this time | "not measured" is not "healthy". **Not implemented** above the limit of `little_measured`: only the coverage line. |
 <!--lim-on-->
