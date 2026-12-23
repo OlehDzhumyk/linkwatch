@@ -242,11 +242,16 @@ mod tests {
         dec_with(role, state, others, isp_known, 0)
     }
 
+    /// The router and the ISP hop answered in `answered` of `bad_ticks`.
+    fn evidence(bad_ticks: u32, answered: u32) -> classify::GatewayEvidence {
+        classify::GatewayEvidence { bad_ticks, answered, hop_answered: answered, ..classify::GatewayEvidence::NONE }
+    }
+
     /// [`dec`] with the router answering in `answered` of the 60 ticks of every failing path.
     fn dec_with(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], isp_known: bool, answered: u32) -> Verdict {
         let mut ep = closed("wlo1", role, 0, 60, state);
         ep.flags.isp_known = isp_known;
-        ep.flags.gateway = classify::GatewayEvidence { bad_ticks: 60, answered, hop_answered: answered, ..classify::GatewayEvidence::NONE };
+        ep.flags.gateway = evidence(60, answered);
         let others = others.iter().map(|(r, s)| VerdictPath { gateway: ep.flags.gateway, ..VerdictPath::new(*r, *s) });
         let paths: Vec<VerdictPath> = others.chain([verdict_path(&ep)]).collect();
         classify::verdict_of(&paths, isp_known)
@@ -310,12 +315,7 @@ mod tests {
 
     /// `ep` with an answer of the router and of the ISP hop in each of its ticks.
     fn answered(mut ep: ClosedEp) -> ClosedEp {
-        ep.flags.gateway = classify::GatewayEvidence {
-            bad_ticks: ep.ticks,
-            answered: ep.ticks,
-            hop_answered: ep.ticks,
-            ..classify::GatewayEvidence::NONE
-        };
+        ep.flags.gateway = evidence(ep.ticks, ep.ticks);
         ep
     }
 
@@ -468,8 +468,7 @@ mod tests {
         // failed already), but it failed: the Wi-Fi is not alone and its evidence alone must not
         // blame the internet.
         let mut wifi = closed("wlo1", IfaceRole::Wifi, 100, 100, PathState::WanDown);
-        wifi.flags.gateway =
-            classify::GatewayEvidence { bad_ticks: 100, answered: 100, hop_answered: 100, ..classify::GatewayEvidence::NONE };
+        wifi.flags.gateway = evidence(100, 100);
         let eps = [wifi, closed("eth0", IfaceRole::Ethernet, 100, 60, PathState::LanDown)];
         let out = analyze(&eps, &view(&cable_lost(160, 200)), 1.0);
         assert_eq!(out[0].cause, Verdict::Mixed);
