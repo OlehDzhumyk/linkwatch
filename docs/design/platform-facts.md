@@ -141,6 +141,7 @@ MT5 needs two runs: the daemon as root, and with `UserName`. Compare the router 
 |---|---|---|
 | MF3, MF4 | 0678 | The echo code needs a macOS part, not only another bind |
 | MF10 | 0678, 0689 | Read bytes from `IFDATA_GENERAL`. V75 also reads bytes |
+| MF21 | 0678 | `lw_clock::mono_ns` reads `CLOCK_MONOTONIC`. On a Mac it runs in sleep, so the run would never see a sleep. Use `CLOCK_UPTIME_RAW` there |
 | MF14 | 0678 or 0689 | One more value is possible with no new right. The scope is a decision of the coordinator |
 | MF16 | 0689 | The reason "always 0" was wrong. The task text is corrected; the scope is the same |
 | MF25 | 0679 | An unchanged CPU value is "not fresh" |
