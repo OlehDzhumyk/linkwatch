@@ -1,0 +1,26 @@
+---
+id: 0819
+title: "A path with a short outage does not name the layer of a much longer outage of another path"
+status: todo
+priority: p2
+size: s
+depends: 0816
+branch:
+---
+
+## Why
+
+Round 1 of the review of 0816 (`reviews/2026-12-23-0816-*`), a case that was there before 0816. One counted tick is sufficient beside another failing path (ADR 0027, decisions 2 and 4). So a path that fails for some seconds, with a router answer in each of them, names the layer for an outage of minutes on the other path. In that long outage the router was possibly silent.
+
+## Done when
+
+- [ ] A state table first: a short path with proof beside a long path without it, for short parts of 1 %, 20 %, 50 % and 100 % of the long outage, at its start, in its middle and at its end.
+- [ ] The long outage gets a layer only from ticks that cover it. The limit is a named constant with its reason.
+- [ ] The usual line outage, in which one path notices the fault some seconds later, keeps its layer and its confidence.
+- [ ] Live and offline give the same answer, or ADR 0027 names the difference.
+
+## How to check
+
+Each row is a test with the exact headline, red without the change. Full CI, then `scripts/verify-changed.sh` with the local fixtures.
+
+Files you own: `crates/lw-core/src/classify/**`, `crates/lw-core/src/analyze/**`, `crates/lw-core/src/verdict/**`, `crates/lw-run/src/tick/**`, `docs/adr/**`, `CHANGELOG.md`, `tasks/0819-*.md`
