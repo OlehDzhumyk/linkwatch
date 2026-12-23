@@ -19,6 +19,8 @@ Updated: 2026-12-23 by coordinator thread 12
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
+| Text only: briefs of the next collectors | `t3/design-briefs-0668-0693` | "Briefs for the next collectors and the device history" | coordinator reads, merges |
+| Text only: platform facts, backlog audit, fault lab spec, user docs | in their worktrees | subagents of coordinator thread 12 | coordinator reads, merges |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
