@@ -17,6 +17,6 @@ bundle_state: string,
  */
 newer_format: number | null, layers: Array<EvidenceLayerBody>, 
 /**
- * The bundle as written, when `bundle_state` is `read`.
+ * The bundle as written, when `bundle_state` is `read`; a verdict has its full name.
  */
 bundle: JsonValue | null, };
