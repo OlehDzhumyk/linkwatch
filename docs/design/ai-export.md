@@ -1,6 +1,6 @@
 # Export of a session for an AI or another tool (spec for task 0820)
 
-Status: proposal, 2026-12-23. The owner decides §12. Docs only, no code changed.
+Status: proposal, postponed by the owner on 2026-12-23 until the collectors are done. §12 is not decided. Docs only, no code changed.
 Task: [0820](../../tasks/0820-export-of-a-session-for-an-ai-or-another-tool.md). Code facts: commit `a91b535f`.
 Builds on [ADR 0018](../adr/0018-evidence-bundle.md) (evidence bundle) and [not-measured-time.md](not-measured-time.md). All records and values below are invented.
 

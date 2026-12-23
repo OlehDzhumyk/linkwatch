@@ -2,13 +2,15 @@
 id: 0820
 title: "Export of a session for an AI or another tool: all raw values, private names masked, the fields explained"
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0751
 branch:
 ---
 
 ## Why
+
+**Postponed by the owner on 2026-12-23, all steps, until the collectors are done.** Step 1 exists as a proposal: [ai-export.md](../docs/design/ai-export.md). Its decisions are open.
 
 Owner, 2026-12-23: the raw data must be useful also when the analyzer is weak, for example for an AI that reads it later. The records are there (`samples`, `wifi`, `events`, `host`, `speed`, JSON lines). Three things are absent: private values are open in these files, no file explains the fields and units, and a long session is too large for one conversation.
 
