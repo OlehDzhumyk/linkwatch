@@ -1,8 +1,6 @@
 //! A plain `http://host[:port][/path]` URL: `[router] upnp_url` in the config, and the router
 //! client of the extension.
 
-use anyhow::Context;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpUrl {
     pub host: String,
@@ -37,20 +35,20 @@ impl HttpUrl {
     }
 }
 
-/// Parses a plain `http://host[:port][/path]` URL.
+/// Parses a plain `http://host[:port][/path]` URL. The error is a fixed text.
 pub fn parse_http_url(url: &str) -> anyhow::Result<HttpUrl> {
     let trimmed = url.trim();
-    let rest = trimmed.strip_prefix("http://").ok_or_else(|| anyhow::anyhow!("router URL must start with http:// : {trimmed}"))?;
-    anyhow::ensure!(!rest.bytes().any(|b| b.is_ascii_control() || b == b' '), "invalid characters in URL: {trimmed}");
+    let rest = trimmed.strip_prefix("http://").ok_or_else(|| anyhow::anyhow!("the router URL must start with http://"))?;
+    anyhow::ensure!(!rest.bytes().any(|b| b.is_ascii_control() || b == b' '), "the router URL has a space or a control character");
     let (authority, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
     };
-    anyhow::ensure!(!authority.is_empty() && !authority.contains('@'), "invalid authority in URL: {trimmed}");
+    anyhow::ensure!(!authority.is_empty() && !authority.contains('@'), "the router URL has no valid host (a user name is not permitted)");
     let (host, port) = match authority.rsplit_once(':') {
         Some((h, p)) => {
-            anyhow::ensure!(!h.is_empty(), "empty host in URL: {trimmed}");
-            let port: u16 = p.parse().with_context(|| format!("invalid port in URL: {trimmed}"))?;
+            anyhow::ensure!(!h.is_empty(), "the router URL has no host");
+            let port: u16 = p.parse().map_err(|_| anyhow::anyhow!("the port in the router URL is not valid"))?;
             (h.to_string(), port)
         }
         None => (authority.to_string(), 80),

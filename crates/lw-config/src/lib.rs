@@ -7,12 +7,15 @@ pub mod guests;
 pub mod home;
 mod redacted;
 mod service_file;
+mod toml_text;
 
 pub use config::*;
 pub use redacted::HIDDEN;
 
 #[cfg(test)]
 mod compat_tests;
+#[cfg(test)]
+mod config_error_tests;
 #[cfg(test)]
 mod credentials_tests;
 #[cfg(test)]

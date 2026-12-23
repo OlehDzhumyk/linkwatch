@@ -37,6 +37,10 @@ pub struct Evidence {
     pub level: EvidenceLevel,
 }
 
+/// The error for `deep` in the config file. A fixed text: the error rule (`toml_text`) shows it whole.
+pub(crate) const DEEP_REFUSED: &str = "evidence.level = \"deep\" is not allowed in the config file: deep is time-limited and set only at run time; \
+     fix: remove the line and run `linkwatch level deep --hours N`";
+
 /// The values the config file may hold. `deep` is refused with the command that sets it.
 fn configured_level<'de, D: Deserializer<'de>>(d: D) -> Result<EvidenceLevel, D::Error> {
     use serde::de::Error;
@@ -44,10 +48,7 @@ fn configured_level<'de, D: Deserializer<'de>>(d: D) -> Result<EvidenceLevel, D:
     match text.as_str() {
         "basic" => Ok(EvidenceLevel::Basic),
         "diagnose" => Ok(EvidenceLevel::Diagnose),
-        "deep" => Err(D::Error::custom(
-            "evidence.level = \"deep\" is not allowed in the config file: deep is time-limited and set only at run time; \
-             fix: remove the line and run `linkwatch level deep --hours N`",
-        )),
+        "deep" => Err(D::Error::custom(DEEP_REFUSED)),
         other => Err(D::Error::unknown_variant(other, &["basic", "diagnose"])),
     }
 }
@@ -189,7 +190,11 @@ mod tests {
         let err = Config::from_toml("[evidence]\nlevel = \"deep\"").unwrap_err().to_string();
         assert!(err.contains("fix: remove the line and run `linkwatch level deep --hours N`"), "{err}");
         let err = Config::from_toml("[evidence]\nlevel = \"loud\"").unwrap_err().to_string();
-        assert!(err.contains("unknown variant `loud`, expected `basic` or `diagnose`"), "{err}");
+        assert!(
+            err.contains("line 2, key level: the value is not permitted; the permitted values are basic, diagnose")
+                && !err.contains("loud"),
+            "{err}"
+        );
     }
 
     #[test]

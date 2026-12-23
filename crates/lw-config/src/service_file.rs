@@ -1,6 +1,7 @@
 //! The files that only the service writes in the data directory (`web-guests.toml`, `web-home.toml`):
 //! one reader and one writer. No error text holds a value from a file.
 
+use crate::toml_text::{Fault, fault};
 use std::io::{Read as _, Write as _};
 use std::path::Path;
 
@@ -92,15 +93,11 @@ pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
 /// A TOML error without the value or the key: an unknown key can be a pasted secret. `keys` says
 /// where the keys of the file are listed.
 pub(crate) fn toml_error(e: &toml::de::Error, keys: &str) -> String {
-    let msg = e.message();
-    if msg.starts_with("unknown field") {
-        format!("unknown key ({keys})")
-    } else if msg.starts_with("missing field") {
-        "a key is missing".into()
-    } else if msg.starts_with("duplicate") {
-        "duplicate key".into()
-    } else {
-        "not valid TOML for this file".into()
+    match fault(e.message()) {
+        Fault::UnknownKey => format!("unknown key ({keys})"),
+        Fault::MissingKey => "a key is missing".into(),
+        Fault::DuplicateKey => "duplicate key".into(),
+        Fault::Other => "not valid TOML for this file".into(),
     }
 }
 

@@ -359,6 +359,7 @@ impl Default for Web {
     }
 }
 
+pub(crate) mod errors;
 mod http_url;
 mod risks;
 mod v6_targets;
@@ -374,19 +375,19 @@ impl Config {
         let cfg: Config = match path {
             Some(p) => {
                 let text = std::fs::read_to_string(p).map_err(|e| anyhow::anyhow!("cannot read config {}: {e}", p.display()))?;
-                Self::from_toml(&text).map_err(|e| anyhow::anyhow!("invalid config {}: {e}", p.display()))?
+                errors::load(&text).map_err(|e| anyhow::anyhow!("invalid config {}: {e}", p.display()))?
             }
             None => Config::default(),
         };
-        cfg.validate()?;
         Ok(cfg)
     }
 
-    /// Parse TOML, applying the profile's intervals underneath explicit [intervals] values.
+    /// Parse TOML, applying the profile's intervals underneath explicit [intervals] values. An
+    /// error has the line, a known key and a fixed text (`errors`).
     pub fn from_toml(text: &str) -> anyhow::Result<Self> {
-        let mut user: toml::Table = text.parse()?;
+        let mut user: toml::Table = text.parse().map_err(|e| errors::syntax(text, &e))?;
         let profile: Profile = match user.get("profile") {
-            Some(v) => v.clone().try_into()?,
+            Some(v) => v.clone().try_into().map_err(|e| errors::typed(text, &e, Some("profile")))?,
             None => Profile::Standard,
         };
         let mut merged = toml::Table::try_from(profile.intervals())?;
@@ -396,7 +397,7 @@ impl Config {
             }
         }
         user.insert("intervals".into(), toml::Value::Table(merged));
-        let mut cfg: Config = toml::Value::Table(user).try_into()?;
+        let mut cfg: Config = toml::Value::Table(user).try_into().map_err(|e| errors::typed(text, &e, None))?;
         if cfg.classify.debounce.is_some() || cfg.classify.window.is_some() {
             tracing::warn!("config: classify.debounce and classify.window (ticks) are deprecated; use debounce_s and window_s (seconds)");
         }
@@ -455,9 +456,10 @@ pub fn parse_webhook_url(raw: &str) -> anyhow::Result<WebhookTarget> {
 }
 
 pub fn parse_hhmm(s: &str) -> anyhow::Result<(u32, u32)> {
-    let (h, m) = s.split_once(':').ok_or_else(|| anyhow::anyhow!("time must be HH:MM: {s}"))?;
-    let (h, m): (u32, u32) = (h.parse()?, m.parse()?);
-    anyhow::ensure!(h < 24 && m < 60, "time out of range: {s}");
+    let (h, m) = s.split_once(':').ok_or_else(|| anyhow::anyhow!("the time must be HH:MM"))?;
+    let number = |t: &str| t.parse::<u32>().map_err(|_| anyhow::anyhow!("the time must be HH:MM"));
+    let (h, m) = (number(h)?, number(m)?);
+    anyhow::ensure!(h < 24 && m < 60, "the time must be from 00:00 to 23:59");
     Ok((h, m))
 }
 

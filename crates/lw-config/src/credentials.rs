@@ -2,6 +2,7 @@
 //! generator and the atomic writer. No error message holds a secret: the reader names keys and
 //! lines, never values, and [`Secret`] hides its text in `Debug`.
 
+use crate::toml_text::{Format, describe};
 use serde::{Deserialize, Serialize};
 use std::io::{Read as _, Write as _};
 use std::path::Path;
@@ -246,26 +247,14 @@ fn rfc3339_utc(s: &str) -> bool {
 /// that was pasted in the wrong place.
 const KNOWN_KEYS: [&str; 5] = ["version", "name", "kind", "secret", "created"];
 
-/// A TOML error without the value: the line, a known key on it, and a fixed text. The message of
-/// the parser is never shown: `unknown field` echoes the key, other messages can quote a value.
+/// The error rule of `toml_text` with the keys of this file.
 fn toml_error(text: &str, e: &toml::de::Error) -> String {
-    let msg = e.message();
-    let msg = if msg.starts_with("unknown field") {
-        "unknown key (this linkwatch reads only version, name, kind, secret, created)"
-    } else if msg.starts_with("missing field") {
-        "a key is missing (version = 1 and one [[credential]] with name, kind, secret, created)"
-    } else if msg.starts_with("duplicate key") || msg.starts_with("duplicate field") {
-        "duplicate key"
-    } else {
-        "invalid value"
+    const FORMAT: Format = Format {
+        keys: &KNOWN_KEYS,
+        unknown: Some("unknown key (this linkwatch reads only version, name, kind, secret, created)"),
+        missing: Some("a key is missing (version = 1 and one [[credential]] with name, kind, secret, created)"),
     };
-    let Some(start) = e.span().map(|s| s.start) else { return msg.to_string() };
-    let line_no = text.get(..start).map_or(0, |t| t.matches('\n').count()) + 1;
-    let key = text.lines().nth(line_no - 1).and_then(|l| l.split_once('=')).map(|(k, _)| k.trim()).filter(|k| KNOWN_KEYS.contains(k));
-    match key {
-        Some(k) => format!("line {line_no}, key {k}: {msg}"),
-        None => format!("line {line_no}: {msg}"),
-    }
+    describe(text, e.span().map(|s| s.start), e.message(), &FORMAT)
 }
 
 /// A new random secret from the OS random source.
