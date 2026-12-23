@@ -18,6 +18,8 @@ Round 1 of the review of 0816 (`reviews/2026-12-23-0816-*`), a case that was the
 - [ ] The long outage gets a layer only from ticks that cover it. The limit is a named constant with its reason.
 - [ ] The usual line outage, in which one path notices the fault some seconds later, keeps its layer and its confidence.
 - [ ] A path that has the proof alone, but no result of the ISP hop, does not give `internet_problem`: only a real answer of the hop counts (the counter `hop_answered` of 0816). Found by the worker of 0816 by reading the code.
+- [ ] Router answers in turn, 10 s without internet, then 190 s without the line, and the Wi-Fi has no hop result in the 190 s: `line_problem`, not `internet_problem` (0816, round 2, f4).
+- [ ] A row for two routers with two paths each: one router hangs, the internet behind the other one fails, equal lengths. The table says which result is right.
 - [ ] Live and offline give the same answer, or ADR 0027 names the difference.
 
 ## How to check
