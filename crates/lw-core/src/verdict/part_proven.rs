@@ -4,7 +4,8 @@
 //! the outage (`GatewayEvidence`), or only the paths together do (task 0816); the layer comes from
 //! those (`classify::part_proven`). The sentence is true for both. It does not say that all paths
 //! reached the router, that one path had the answers of another one, nor that the router was silent
-//! on a path: it can have answered there in some ticks. The UI (`vc.*_part` in `locale_en.ts`) has the same English text; a test
+//! on a path: it can have answered there in some ticks. `upstream_part` says "in most of the outage": the ISP hop
+//! can have answered in a small part of it, for example for the first time in its last seconds (task 0819). The UI (`vc.*_part` in `locale_en.ts`) has the same English text; a test
 //! in the support report keeps them equal.
 
 use super::Headline;
@@ -32,7 +33,7 @@ pub(super) fn headline(v: Verdict) -> Option<Headline> {
         }
         Verdict::UpstreamProblem => (
             "upstream_part",
-            "On the paths that give this result, nothing beyond the router answered and the ISP hop was not seen, so the line and the internet cannot be told apart.",
+            "On the paths that give this result, the internet did not answer and the ISP hop was not seen in most of the outage, so the line and the internet cannot be told apart.",
         ),
         Verdict::AllOk
         | Verdict::WifiProblem
