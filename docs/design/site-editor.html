@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Plan Editor Mockup</title>
+<!-- Mockup of the editor of the apartment plan. Specification: site-editor.md. One file, no network request,
+     no library. The flat is invented (examples/site.toml). Colours, type and components are copied from
+     src/web/ui/style.css. The dashed bar at the top belongs to the mockup, not to linkwatch.
+     Address: #state=none|list|edit|saved|error|conflict|hand|guest&lang=en|uk&theme=light|dark -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f5f7, #0f1216); --panel: light-dark(#ffffff, #171b21); --panel-alt: light-dark(#f7f8fa, #1e232b);
+  --fg: light-dark(#161a20, #e6e9ee); --muted: light-dark(#596374, #9ba5b3); --border: light-dark(#dde1e7, #2b313b);
+  --ok: light-dark(#12733d, #52c784); --ok-bg: light-dark(#e2f3e8, #14301f);
+  --warn: light-dark(#965800, #eba33c); --warn-bg: light-dark(#fcefd6, #36290f);
+  --bad: light-dark(#b3212a, #f36a63); --bad-bg: light-dark(#fbe4e4, #3d1a1b);
+  --info: light-dark(#285fb2, #7aabf1); --info-bg: light-dark(#e3ecfa, #182840);
+  --neutral-bg: light-dark(#eceef2, #252a33); --grid: light-dark(rgba(120, 130, 145, .18), rgba(160, 170, 185, .14));
+  --room: light-dark(#f7f8fa, #20252e); --fixed: light-dark(#c9ced6, #3a414d);
+  --accent: light-dark(#285fb2, #7aabf1); --on-accent: light-dark(#ffffff, #0f1216);
+  --shadow: light-dark(0 8px 28px rgba(15, 20, 30, .14), 0 8px 28px rgba(0, 0, 0, .5));
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --r-sm: 6px; --r: 10px; --bar-h: 56px;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--sans); }
+h1, h2, h3, p, ul { margin: 0; }
+h2 { font-size: 16px; font-weight: 600; line-height: 1.3; }
+h3 { font-size: 13px; font-weight: 600; color: var(--muted); }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.grow { flex: 1 1 auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* the bar of the mockup */
+.demo { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; padding: var(--s2) var(--s4); border-bottom: 1px dashed var(--muted); font-size: 12px; color: var(--muted); }
+.demo label { display: inline-flex; gap: var(--s1); align-items: center; }
+.demo select { font: inherit; color: var(--fg); background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 4px 6px; min-height: 32px; }
+/* app bar and tabs */
+.appbar { position: sticky; top: 0; z-index: 20; background: var(--panel); border-bottom: 1px solid var(--border); }
+.appbar-row { display: flex; align-items: center; gap: var(--s2); height: var(--bar-h); max-width: 1200px; margin: 0 auto; padding: 0 var(--s4); }
+.logo { font-weight: 700; font-size: 16px; letter-spacing: .01em; }
+.ctx { display: inline-flex; align-items: center; gap: var(--s2); font-size: 13px; color: var(--muted); min-width: 0; }
+.ctx > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conn { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); flex: none; margin: 3px; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; white-space: nowrap; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.neutral { background: var(--neutral-bg); color: var(--muted); }
+.tabs { display: flex; gap: var(--s1); max-width: 1200px; margin: 0 auto; padding: 0 var(--s4); }
+.tab { display: inline-flex; align-items: center; gap: var(--s2); font-size: 14px; font-weight: 600; color: var(--muted); padding: var(--s2) var(--s3) 10px; border-bottom: 2px solid transparent; white-space: nowrap; }
+.tab.on { color: var(--fg); border-bottom-color: var(--accent); }
+/* layout */
+main, .card-sec, .work, .side, .items { grid-template-columns: minmax(0, 1fr); }
+main { max-width: 1200px; margin: 0 auto; padding: var(--s4) var(--s4) 32px; display: grid; gap: var(--s4); }
+.card-sec { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); padding: var(--s4); min-width: 0; display: grid; gap: var(--s3); align-content: start; }
+.narrow { max-width: 720px; width: 100%; margin-inline: auto; }
+.sec-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2) var(--s3); flex-wrap: wrap; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.work { display: grid; gap: var(--s4); align-items: start; }
+.side { display: grid; gap: var(--s4); min-width: 0; }
+p { max-width: 68ch; overflow-wrap: anywhere; }
+/* controls */
+.ctrl { font: inherit; font-size: 13px; line-height: 1.3; padding: 6px 10px; min-height: 34px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel-alt); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ctrl:hover { border-color: var(--muted); }
+.ctrl:disabled { opacity: .55; cursor: default; }
+.ctrl.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.ctrl[aria-pressed="true"] { background: var(--info-bg); border-color: var(--accent); color: var(--info); font-weight: 600; }
+.ctrl.del { color: var(--bad); }
+.chip { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); cursor: pointer; }
+.chip:hover { border-color: var(--accent); }
+.fld { display: grid; gap: var(--s1); font-size: 13px; color: var(--muted); min-width: 0; }
+.inp { font: inherit; font-size: 14px; color: var(--fg); background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--s2) 10px; width: 100%; min-width: 0; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); align-items: end; }
+.chk { display: flex; gap: var(--s2); align-items: center; font-size: 13px; min-height: 34px; }
+.chk input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; flex: none; }
+.msg { padding: var(--s2) var(--s3); border-radius: var(--r-sm); border: 1px solid var(--border); font-size: 13px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); }
+.msg > span { flex: 1 1 24ch; }
+.msg.ok { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+.msg.warn { border-color: var(--warn); background: var(--warn-bg); color: var(--fg); }
+.msg.bad { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+.msg.info { border-color: var(--info); background: var(--info-bg); color: var(--info); }
+details > summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: 28px; }
+details[open] > summary { margin-bottom: var(--s2); }
+.nudge { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s1); }
+.items { list-style: none; padding: 0; display: grid; gap: 6px; }
+.items .it { width: 100%; font: inherit; color: var(--fg); text-align: left; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); min-height: 40px; border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: var(--r-sm); background: var(--panel); cursor: pointer; }
+.items .it[aria-pressed="true"] { border-color: var(--accent); }
+.items .it b { overflow-wrap: anywhere; min-width: 0; }
+.items .it .muted { margin-left: auto; white-space: nowrap; }
+.items .name-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); }
+.mark { width: 12px; height: 12px; flex: none; background: var(--border); border-radius: 2px; }
+.mark.router { background: var(--fg); transform: rotate(45deg); }
+.mark.other { background: var(--accent); border-radius: 50%; }
+pre { margin: 0; font: 12px/1.45 var(--mono); max-height: 320px; overflow: auto; padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg); }
+.dialog { border: 1px solid var(--border); border-radius: var(--r); padding: var(--s5); background: var(--panel); color: var(--fg); box-shadow: var(--shadow); width: min(480px, calc(100vw - 32px)); }
+.dialog::backdrop { background: rgba(10, 12, 16, .45); }
+.dialog > div { display: grid; gap: var(--s3); }
+/* drawing: classes of the present map */
+.board { position: relative; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel); overflow: hidden; }
+.board svg { display: block; width: 100%; height: auto; max-height: 68vh; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.board.tool svg { touch-action: none; cursor: crosshair; }
+.board .held { position: absolute; inset: 0; opacity: 0; }
+.readout { min-height: 20px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.grid-line { stroke: var(--grid); stroke-width: .02; }
+.plan .room { fill: var(--room); stroke: none; cursor: grab; }
+.plan .room.fx { fill: url(#hatch); }
+.plan .hatch-line { stroke: var(--fixed); stroke-width: .12; }
+.plan .room.sel { fill: var(--info-bg); }
+.plan .room.clash { fill: var(--bad-bg); }
+.plan .sel-line { fill: none; stroke: var(--accent); stroke-width: .1; pointer-events: none; }
+.plan .sel-line.clash { stroke: var(--bad); stroke-dasharray: .25 .12; }
+.plan [data-k]:focus { outline: none; }
+.plan .room:focus-visible { stroke: var(--accent); stroke-width: .18; stroke-dasharray: .25 .12; }
+.plan text { fill: var(--fg); font-family: var(--sans); pointer-events: none; text-anchor: middle; dominant-baseline: central; }
+.plan .room-name { font-weight: 600; paint-order: stroke; stroke: var(--room); stroke-width: .08; }
+.plan .room-sub { fill: var(--muted); }
+.plan .wall { stroke: var(--muted); stroke-width: .08; stroke-linecap: square; pointer-events: none; }
+.plan .wall-concrete { stroke: var(--fg); stroke-width: .24; }
+.plan .wall-brick { stroke: var(--fg); stroke-width: .14; opacity: .85; }
+.plan .wall-glass { stroke: var(--info); stroke-width: .1; }
+.plan .wall-wood { stroke: var(--warn); stroke-width: .09; stroke-dasharray: .22 .1; }
+.plan .wall.sel { stroke: var(--accent); stroke-width: .26; opacity: 1; stroke-dasharray: none; }
+.plan .hit { stroke: transparent; fill: transparent; cursor: pointer; }
+.plan .door-gap { stroke: var(--panel); stroke-width: .28; pointer-events: none; }
+.plan .door-leaf { stroke: var(--fg); stroke-width: .06; pointer-events: none; }
+.plan .door-arc { fill: none; stroke: var(--muted); stroke-width: .035; stroke-dasharray: .12 .08; pointer-events: none; }
+.plan .door-leaf.sel { stroke: var(--accent); stroke-width: .12; }
+.plan .pt { fill: var(--accent); stroke: var(--panel); stroke-width: .06; pointer-events: none; }
+.plan .pt.router { fill: var(--fg); }
+.plan .cur { fill: none; stroke: var(--accent); stroke-width: .08; pointer-events: none; }
+.plan .hit.on { cursor: grab; }
+.plan .hit:focus-visible { stroke: var(--accent); stroke-width: .08; }
+.plan .grip { fill: var(--panel); stroke: var(--accent); stroke-width: .07; pointer-events: none; }
+.plan .grip-hit { fill: transparent; }
+.plan .guide { stroke: var(--sig, var(--info)); stroke-width: .04; stroke-dasharray: .15 .1; pointer-events: none; }
+.plan .ray { stroke: var(--accent); stroke-width: .06; stroke-dasharray: .2 .12; pointer-events: none; }
+.view-only .room, .view-only .hit { cursor: pointer; }
+.savebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+@media (min-width: 960px) { .work { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); } }
+@media (max-width: 599px) {
+  :root { --bar-h: 52px; }
+  .logo { display: none; }
+  .appbar-row { padding: 0 var(--s3); }
+  .demo { padding: var(--s2) var(--s3); }
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: var(--panel); border-top: 1px solid var(--border); padding: 0 0 env(safe-area-inset-bottom); gap: 0; }
+  .tab { flex: 1 1 0; flex-direction: column; gap: 2px; font-size: 12px; padding: 6px 2px 8px; border-bottom: 0; border-top: 2px solid transparent; min-height: 56px; justify-content: center; }
+  .tab.on { border-top-color: var(--accent); }
+  main { padding: var(--s3) var(--s3) calc(140px + env(safe-area-inset-bottom)); gap: var(--s3); }
+  .card-sec { padding: var(--s3); }
+  .ctrl, .chip, .inp, .items .it, .demo select, .chk, details > summary { min-height: 44px; }
+  details > summary { padding-top: 12px; }
+  .tools .ctrl { flex: 1 1 calc(50% - 8px); }
+  .savebar { position: fixed; z-index: 24; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); padding: var(--s2) var(--s3); background: var(--panel); border-top: 1px solid var(--border); flex-wrap: nowrap; }
+  .savebar .ctrl.primary { flex: 1 1 auto; }
+  .readout { min-height: 40px; }
+  html { scroll-padding-bottom: 130px; }
+}
+@media (prefers-reduced-motion: no-preference) { .plan .sel-line, .ctrl { transition: stroke 180ms ease-out, border-color 120ms ease-out; } }
+</style>
+</head>
+<body>
+<div class="demo" id="demo"></div>
+<header class="appbar">
+  <div class="appbar-row"><span class="logo">linkwatch</span><span class="ctx"><span class="conn"></span><span id="ctx"></span></span><span class="grow"></span><span class="pill ok" id="verdict"></span></div>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+<main id="main"></main>
+<p id="say" class="sr-only" role="status" aria-live="polite"></p>
+<dialog class="dialog" id="dlg" aria-labelledby="dlg-h"><div id="dlg-body"></div></dialog>
+<script>
+"use strict";
+// ---------- texts: [English, Ukrainian] ----------
+const T = {
+  now: ["Now", "Зараз"], sessions: ["Sessions", "Сеанси"], map: ["Map", "Карта"], diag: ["Diagnostics", "Діагностика"], good: ["All good", "Усе добре"],
+  // start
+  none_h: ["Name the rooms of your home", "Назвіть кімнати свого дому"],
+  none_p: ["Then you choose a room from the list before each measurement, and linkwatch compares the rooms. You do not need a drawing.", "Тоді перед кожним заміром ви обираєте кімнату зі списку, а linkwatch порівнює кімнати. Малювати план не обов’язково."],
+  begin: ["Name the rooms", "Назвати кімнати"], list_h: ["Rooms", "Кімнати"],
+  list_p: ["Add each room where you want to measure. You can change a name later: the old measurements stay with the room.", "Додайте кожну кімнату, де хочете вимірювати. Назву можна змінити пізніше: старі заміри залишаться з кімнатою."],
+  before: ["You measured here before. Add as a room:", "Тут ви вже вимірювали. Додати як кімнату:"], common: ["Add a room:", "Додати кімнату:"], other_room: ["Another room", "Інша кімната"],
+  remove: ["Remove", "Прибрати"], save_list: ["Save the list", "Зберегти список"], draw: ["Draw the plan", "Намалювати план"],
+  draw_p: ["The drawing adds the map and the number of walls between the router and each room. You can do it later.", "Малюнок додає карту й кількість стін між роутером і кожною кімнатою. Це можна зробити пізніше."],
+  // editor
+  edit_h: ["Plan of the home", "План дому"], add_room: ["Room", "Кімната"], add_router: ["Router", "Роутер"], add_point: ["Measuring point", "Точка заміру"], add_door: ["Door", "Двері"], add: ["Add to the plan", "Додати на план"],
+  undo: ["Undo", "Скасувати дію"], redo: ["Redo", "Повторити дію"],
+  h_sel: ["Drag a room to move it. Drag a corner to change its size.", "Перетягніть кімнату, щоб перемістити її. Потягніть за кут, щоб змінити розмір."],
+  h_touch: ["Tap a room first. Then drag it, or drag a corner.", "Спочатку торкніться кімнати. Потім тягніть її або її кут."],
+  h_room: ["Draw a rectangle on the plan, or tap a free place.", "Намалюйте прямокутник на плані або торкніться вільного місця."],
+  h_router: ["Tap the place of the router.", "Торкніться місця, де стоїть роутер."], h_point: ["Tap the place where the measuring computer stands.", "Торкніться місця, де стоїть вимірювальний комп’ютер."], h_door: ["Tap a wall.", "Торкніться стіни."],
+  scale: ["One square is 1 m.", "Одна клітинка – 1 м."], stop_tool: ["Stop", "Досить"], rooms_pts: ["Rooms and points", "Кімнати й точки"],
+  name: ["Name", "Назва"], width: ["Width, m", "Ширина, м"], depth: ["Depth, m", "Глибина, м"], left: ["From the left, m", "Від лівого краю, м"], top: ["From the top, m", "Від верхнього краю, м"],
+  move: ["Move", "Перемістити"], n_l: ["Move left", "Ліворуч"], n_r: ["Move right", "Праворуч"], n_u: ["Move up", "Вгору"], n_d: ["Move down", "Вниз"],
+  exact: ["Exact place", "Точне місце"], next_to: ["Put it next to", "Поставити поруч із"], side: ["Side", "Бік"], put: ["Put it there", "Поставити"], choose: ["Choose a room", "Оберіть кімнату"],
+  s_e: ["on the right", "праворуч"], s_w: ["on the left", "ліворуч"], s_n: ["above", "зверху"], s_s: ["below", "знизу"],
+  door_on: ["Door in this room", "Двері в цій кімнаті"], add_a_door: ["Add a door", "Додати двері"], fixed: ["Nobody measures here (for example a bathroom)", "Тут не вимірюють (наприклад, ванна)"],
+  del: ["Delete", "Видалити"], in_room: ["Room", "Кімната"], done: ["Done", "Готово"],
+  walls_in: ["Walls inside the home", "Стіни всередині дому"], wall: ["Wall: {a} – {b}", "Стіна: {a} – {b}"], outside: ["outside", "зовні"], material: ["Material", "Матеріал"], as_all: ["As the other inside walls", "Як інші внутрішні стіни"],
+  m_unsure: ["Not sure", "Не знаю"], m_drywall: ["Drywall", "Гіпсокартон"], m_wood: ["Wood", "Дерево"], m_glass: ["Glass", "Скло"], m_brick: ["Brick", "Цегла"], m_concrete: ["Concrete", "Бетон"],
+  door: ["Door", "Двері"], file: ["See the file (TOML)", "Показати файл (TOML)"], file_p: ["This is what linkwatch stores. You do not need it.", "Це те, що зберігає linkwatch. Для роботи він вам не потрібен."],
+  save: ["Save the plan", "Зберегти план"], close: ["Close", "Закрити"], unsaved: ["Not saved", "Не збережено"], saved_pill: ["Saved", "Збережено"],
+  // states
+  clash: ["Two rooms cannot overlap. The room is back in its last place.", "Кімнати не можуть перекриватися. Кімнату повернуто на попереднє місце."], clash_now: ["The rooms overlap", "Кімнати перекриваються"],
+  no_size: ["Use a size from 0.5 to 30 m.", "Вкажіть розмір від 0,5 до 30 м."], no_wall: ["No wall is near. Tap a wall of a room.", "Поруч немає стіни. Торкніться стіни кімнати."], in_a_room: ["Tap inside a room.", "Торкніться всередині кімнати."],
+  one_router: ["The plan has a router already. It is now here.", "Роутер на плані вже є. Його переміщено сюди."], need_room: ["Add one room first.", "Спочатку додайте кімнату."], need_name: ["Give each room a name.", "Дайте назву кожній кімнаті."],
+  saved_ok: ["The plan is saved. The measurement goes on.", "План збережено. Замір триває."], undo_save: ["Undo this save", "Скасувати збереження"], back_ok: ["The plan before this save is back.", "Повернуто план, який був до збереження."],
+  err: ["Not saved: linkwatch cannot write its data folder. Your drawing stays in this browser. Try again.", "Не збережено: linkwatch не може писати у свою папку даних. Малюнок залишається в цьому браузері. Спробуйте ще раз."], again: ["Try again", "Спробувати ще раз"],
+  conf_h: ["The plan was changed in another browser", "План змінено в іншому браузері"],
+  conf_p: ["Somebody saved the plan at 14:05, after you opened it. linkwatch does not mix the two. The plan that you do not choose stays in “Earlier plans”.", "О 14:05, після того як ви відкрили план, хтось зберіг інший. linkwatch не змішує їх. План, який ви не оберете, залишиться в «Попередніх планах»."],
+  mine: ["Save my plan", "Зберегти мій план"], theirs: ["Use the other plan", "Взяти інший план"], back: ["Go back", "Назад"],
+  del_h: ["Delete “{r}”?", "Видалити «{r}»?"], del_p: ["The old measurements stay. They will show “{r} (removed)”. A new room does not get them.", "Старі заміри залишаться з позначкою «{r} (прибрано)». Нова кімната їх не отримає."],
+  change: ["Change the plan", "Змінити план"], earlier: ["Earlier plans", "Попередні плани"], today: ["today, 14:05", "сьогодні, 14:05"], put_back: ["Put it back", "Повернути"],
+  walls_n: ["Walls between the router and this room, by the drawing: {n}.", "Стін між роутером і цією кімнатою за малюнком: {n}."], no_db: ["The material is not known, so there is no estimate of the loss.", "Матеріал невідомий, тому оцінки втрат немає."],
+  db: ["Estimated wall loss ≈ {d} dB. This comes from the drawing, not from a measurement.", "Оцінка втрат через стіни ≈ {d} дБ. Це розрахунок за малюнком, а не вимір."], no_router: ["Put the router on the plan to see the walls between it and this room.", "Поставте роутер на план, щоб побачити стіни між ним і цією кімнатою."],
+  measure: ["Measure here next", "Виміряти тут"], pick: ["Select a room to see its details.", "Оберіть кімнату, щоб побачити подробиці."],
+  hand_h: ["This plan is a file that somebody wrote by hand", "Цей план – файл, який хтось написав вручну"],
+  hand_p: ["It has 2 buildings and 8 flats. The editor draws one flat, so it does not change this file. The map works as before.", "У ньому 2 будинки й 8 квартир. Редактор малює одну квартиру, тому не змінює цей файл. Карта працює, як раніше."],
+  hand_q: ["You can start your own plan here. The file stays as it is, and you can go back to it with one button.", "Тут можна почати власний план. Файл залишиться без змін, і до нього можна повернутися однією кнопкою."], own: ["Start my own plan", "Почати власний план"],
+  guest_h: ["Rooms", "Кімнати"], guest_p: ["You have view access. The drawing of the home is only for people with full access.", "У вас доступ лише для перегляду. План дому бачать тільки люди з повним доступом."],
+  r_bed: ["Bedroom", "Спальня"], r_living: ["Living room", "Вітальня"], r_kitchen: ["Kitchen", "Кухня"], r_hall: ["Hall", "Коридор"], r_child: ["Children’s room", "Дитяча"], r_office: ["Office", "Кабінет"], r_bath: ["Bathroom", "Ванна"], point: ["Point", "Точка"], home: ["Home", "Дім"], flat: ["Flat", "Квартира"],
+  sel_say: ["{r} is selected.", "Вибрано: {r}."], at_say: ["{r}: {x} m from the left, {y} m from the top.", "{r}: {x} м від лівого краю, {y} м від верхнього."], del_say: ["{r} is deleted.", "{r}: видалено."], undo_say: ["Undone.", "Дію скасовано."], redo_say: ["Done again.", "Дію повторено."],
+};
+const $ = (id) => document.getElementById(id);
+const hash = new URLSearchParams(location.hash.slice(1));
+let lang = hash.get("lang") === "uk" ? 1 : 0;
+const t = (k, v = {}) => T[k][lang].replace(/\{(\w+)\}/g, (_, x) => v[x]);
+const num = (v) => { const s = String(Math.round(v * 100) / 100); return lang ? s.replace(".", ",") : s; };
+
+// ---------- limits (specification, section 6) ----------
+const GRID = 0.25, SNAP = 0.3, MIN = 0.5, MAX = 30, DOOR = 0.8, MAX_ROOMS = 40;
+const LOSS = { glass: 2.5, drywall: 3, wood: 4, brick: 9, concrete: 14 }; // wall_attenuation_db() in lw-site
+const MATS = ["drywall", "wood", "glass", "brick", "concrete"];
+
+// ---------- the plan and its history ----------
+const empty = () => ({ next: 1, drawn: false, inside: "unsure", rooms: [], points: [], doors: [], walls: {}, retired: [] });
+function demoPlan() {
+  const p = empty();
+  const add = (k, x, y, w, h, fixed) => p.rooms.push({ id: "r" + p.next++, name: t(k), x, y, w, h, fixed: !!fixed });
+  add("r_bed", 0, 0, 3, 3.5); add("r_child", 3, 0, 3, 3.5); add("r_hall", 0, 3.5, 6, 1.5); add("r_office", 0, 5, 3, 3); add("r_bath", 3, 5, 3, 3, true); add("r_kitchen", 6, 0, 4, 8);
+  p.points.push({ id: "p" + p.next++, name: t("add_router"), kind: "router", x: 9.5, y: 7.5 });
+  p.doors.push({ id: "d" + p.next++, room: "r3", side: "w", off: 0.3 }, { id: "d" + p.next++, room: "r1", side: "s", off: 2 }, { id: "d" + p.next++, room: "r2", side: "s", off: 2 }, { id: "d" + p.next++, room: "r4", side: "n", off: 2 }, { id: "d" + p.next++, room: "r6", side: "w", off: 3.8 });
+  p.drawn = true;
+  return p;
+}
+let plan = empty(), saved = null, before = null, past = [], future = [];
+let screen = "none", sel = null, tool = null, drag = null, note = null, fail = "", clashing = false, guides = [], touch = matchMedia("(pointer: coarse)").matches;
+const copy = (o) => JSON.parse(JSON.stringify(o));
+const dirty = () => JSON.stringify(plan) !== JSON.stringify(saved ?? empty());
+function commit(old) { if (JSON.stringify(old) !== JSON.stringify(plan)) { past.push(old); future = []; } }
+function change(fn) { const old = copy(plan); note = null; fn(); commit(old); render(); }
+function step(from, to, word) {
+  if (!from.length) return;
+  to.push(copy(plan)); plan = from.pop(); note = null;
+  if (sel && !find(sel)) sel = null;
+  say(t(word)); render();
+}
+const undo = () => step(past, future, "undo_say"), redo = () => step(future, past, "redo_say");
+const room = (id) => plan.rooms.find((r) => r.id === id);
+const find = (k) => k.startsWith("w:") ? wallsOf().find((w) => w.key === k.slice(2)) : room(k) ?? plan.points.find((p) => p.id === k) ?? plan.doors.find((d) => d.id === k);
+function say(s) { $("say").textContent = ""; setTimeout(() => { $("say").textContent = s; }, 30); }
+
+// ---------- geometry ----------
+const r2 = (v) => Math.round(v * 100) / 100, grid = (v) => r2(Math.round(v / GRID) * GRID);
+const over = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.05 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.05;
+const clash = (r) => plan.rooms.some((o) => o !== r && over(o, r));
+const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+const roomAt = (x, y) => plan.rooms.find((r) => inside(r, x, y));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** The nearest wall of another room within SNAP, else the grid. */
+function snapTo(v, axis, me) {
+  let best = null;
+  for (const o of plan.rooms) if (o !== me) for (const e of axis === "x" ? [o.x, o.x + o.w] : [o.y, o.y + o.h]) if (Math.abs(e - v) <= SNAP && (best === null || Math.abs(e - v) < Math.abs(best - v))) best = e;
+  if (best !== null) guides.push([axis, best]);
+  return best ?? grid(v);
+}
+/** The wall pieces come from the rooms: one wall for each common edge, so no wall counts two times. */
+function wallsOf(p = plan) {
+  const out = [];
+  for (const ax of ["h", "v"]) {
+    const lines = new Map();
+    for (const r of p.rooms) {
+      const [a, b, lo, hi] = ax === "h" ? [r.x, r.x + r.w, r.y, r.y + r.h] : [r.y, r.y + r.h, r.x, r.x + r.w];
+      for (const [c, s] of [[lo, 1], [hi, 0]]) { const k = r2(c); if (!lines.has(k)) lines.set(k, []); lines.get(k).push({ a: r2(a), b: r2(b), s, id: r.id }); }
+    }
+    for (const [c, segs] of lines) {
+      const cuts = [...new Set(segs.flatMap((s) => [s.a, s.b]))].sort((m, n) => m - n);
+      let last = null;
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const ids = segs.filter((s) => s.a <= cuts[i] && s.b >= cuts[i + 1]).map((s) => s.id).sort();
+        if (!ids.length) { last = null; continue; }
+        const key = ids.length > 1 ? ids[0] + "|" + ids[1] : ids[0] + "|out";
+        if (last && last.key === key) last.b = cuts[i + 1];
+        else out.push(last = { key, ax, c, a: cuts[i], b: cuts[i + 1], inner: ids.length > 1 });
+      }
+    }
+  }
+  return out.map((w) => ({ ...w, mat: p.walls[w.key] ?? (w.inner ? p.inside : "unsure"), from: w.ax === "h" ? [w.a, w.c] : [w.c, w.a], to: w.ax === "h" ? [w.b, w.c] : [w.c, w.b] }));
+}
+function doorLine(d, p = plan) {
+  const r = p.rooms.find((x) => x.id === d.room), horiz = d.side === "n" || d.side === "s", len = horiz ? r.w : r.h, w = Math.min(DOOR, len), off = clamp(d.off, 0, len - w);
+  const c = { n: r.y, s: r.y + r.h, w: r.x, e: r.x + r.w }[d.side];
+  return horiz ? { from: [r2(r.x + off), c], to: [r2(r.x + off + w), c] } : { from: [c, r2(r.y + off)], to: [c, r2(r.y + off + w)] };
+}
+/** The walls that the straight line from the router to the middle of a room crosses. */
+function crossed(r) {
+  const p = plan.points.find((q) => q.kind === "router"); if (!p) return null;
+  const [x1, y1, x2, y2] = [p.x, p.y, r.x + r.w / 2, r.y + r.h / 2];
+  return wallsOf().filter((w) => {
+    const [d1, d2, at] = w.ax === "h" ? [y1 - w.c, y2 - w.c, (k) => x1 + (x2 - x1) * k] : [x1 - w.c, x2 - w.c, (k) => y1 + (y2 - y1) * k];
+    if (d1 * d2 >= 0) return false;
+    const q = at(d1 / (d1 - d2)); return q >= w.a && q <= w.b;
+  });
+}
+
+// ---------- changes ----------
+function freePlace(w, h) {
+  if (!plan.rooms.length) return [0, 0];
+  const xs = plan.rooms.flatMap((r) => [r.x, r.x + r.w]), ys = plan.rooms.flatMap((r) => [r.y, r.y + r.h]);
+  for (const y of [...new Set(ys)].sort((a, b) => a - b)) for (const x of [...new Set(xs)].sort((a, b) => a - b)) {
+    if (x + w <= Math.max(10, ...xs) && !plan.rooms.some((o) => over(o, { x, y, w, h }))) return [x, y];
+  }
+  return [0, Math.max(...ys)];
+}
+function newRoom(name, at, w = 3, h = 3) {
+  if (plan.rooms.length >= MAX_ROOMS) return null;
+  const [x, y] = at ?? freePlace(w, h), r = { id: "r" + plan.next++, name: name ?? t("add_room") + " " + (plan.rooms.length + 1), x, y, w, h, fixed: false };
+  plan.rooms.push(r); return r;
+}
+function placePoint(kind, x, y) {
+  if (!roomAt(x, y)) { note = ["warn", t("in_a_room")]; return render(); }
+  change(() => {
+    const old = kind === "router" ? plan.points.find((p) => p.kind === "router") : null;
+    if (old) { old.x = r2(x); old.y = r2(y); sel = old.id; note = ["info", t("one_router")]; }
+    else { const p = { id: "p" + plan.next++, name: kind === "router" ? t("add_router") : t("point") + " " + (plan.points.filter((q) => q.kind === "other").length + 1), kind, x: r2(x), y: r2(y) }; plan.points.push(p); sel = p.id; }
+    tool = null;
+  });
+}
+function placeDoor(x, y) {
+  let best = null;
+  for (const w of wallsOf()) { const [u, v] = w.ax === "h" ? [x, y] : [y, x], d = Math.hypot(Math.max(w.a - u, 0, u - w.b), v - w.c); if (d < 0.7 && (!best || d < best.d)) best = { d, w, u }; }
+  if (!best) { note = ["warn", t("no_wall")]; return render(); }
+  const { w, u } = best, r = room(w.key.split("|")[0]), side = w.ax === "h" ? (w.c === r2(r.y) ? "n" : "s") : (w.c === r2(r.x) ? "w" : "e");
+  change(() => addDoor(r, side, clamp(u - DOOR / 2, w.a, Math.max(w.a, w.b - DOOR)) - (w.ax === "h" ? r.x : r.y)));
+}
+function addDoor(r, side, off) { const d = { id: "d" + plan.next++, room: r.id, side, off: Math.max(0, grid(off)) }; plan.doors.push(d); sel = d.id; tool = null; }
+/** Sets the rectangle of a room. Points inside move with it. False and no change when rooms would overlap. */
+function setRect(r, next, points = plan.points.filter((p) => inside(r, p.x, p.y))) {
+  const old = { ...r }, was = points.map((p) => ({ p, x: p.x, y: p.y }));
+  Object.assign(r, next);
+  const bad = r.w < MIN || r.h < MIN || r.w > MAX || r.h > MAX;
+  if (bad || clash(r)) { Object.assign(r, old); note = ["warn", t(bad ? "no_size" : "clash")]; return false; }
+  for (const { p, x, y } of was) { p.x = r2(clamp(x + r.x - old.x, r.x + 0.1, r.x + r.w - 0.1)); p.y = r2(clamp(y + r.y - old.y, r.y + 0.1, r.y + r.h - 0.1)); }
+  return true;
+}
+function tryRect(r, next) {
+  const old = copy(plan); note = null;
+  if (setRect(r, next)) { commit(old); say(t("at_say", { r: r.name, x: num(r.x - box().x0), y: num(r.y - box().y0) })); } else say(note[1]);
+  render();
+}
+function nudge(dx, dy, size) {
+  const o = find(sel); if (!o || o.key) return;
+  if (o.w) return tryRect(o, size ? { w: r2(o.w + dx * GRID), h: r2(o.h + dy * GRID) } : { x: r2(o.x + dx * GRID), y: r2(o.y + dy * GRID) });
+  if (o.side) return change(() => { const r = room(o.room), l = o.side === "n" || o.side === "s" ? r.w : r.h; o.off = clamp(r2(o.off + (dx + dy) * GRID), 0, Math.max(0, l - DOOR)); });
+  const x = r2(o.x + dx * GRID), y = r2(o.y + dy * GRID);
+  if (roomAt(x, y)) change(() => { o.x = x; o.y = y; });
+}
+function remove(id) {
+  const o = find(id); if (!o || o.key) return;
+  const go = () => change(() => {
+    if (o.w) {
+      plan.rooms = plan.rooms.filter((r) => r !== o); plan.doors = plan.doors.filter((d) => d.room !== id); plan.points = plan.points.filter((p) => roomAt(p.x, p.y));
+      if (saved?.rooms.some((r) => r.id === id)) plan.retired.push({ id, name: o.name });
+    } else { plan.points = plan.points.filter((p) => p !== o); plan.doors = plan.doors.filter((d) => d !== o); }
+    sel = null; say(t("del_say", { r: o.name ?? t("door") }));
+  });
+  if (o.w && saved?.rooms.some((r) => r.id === id)) ask(t("del_h", { r: o.name }), t("del_p", { r: o.name }), [[t("del"), go, "primary"], [t("back"), () => {}]]);
+  else go();
+}
+
+// ---------- the file ----------
+const f1 = (v) => Number.isInteger(r2(v)) ? r2(v).toFixed(1) : String(r2(v)), xy = (p, b) => `[${f1(p[0] - b.x0)}, ${f1(p[1] - b.y0)}]`;
+function box(p = plan) {
+  const q = (k, l) => p.rooms.map((r) => r[k] + (l ? r[l] : 0));
+  return p.rooms.length ? { x0: Math.min(...q("x")), y0: Math.min(...q("y")), x1: Math.max(...q("x", "w")), y1: Math.max(...q("y", "h")) } : { x0: 0, y0: 0, x1: 10, y1: 7 };
+}
+function toml(p = plan, forEtc = false) {
+  const b = box(p), s = JSON.stringify, rect = (r) => `rect = [${[r.x - b.x0, r.y - b.y0, r.w, r.h].map(f1).join(", ")}]`;
+  const list = (k, rows) => rows.length ? [`${k} = [`, ...rows.map((r) => "  { " + r + " },"), "]"] : [];
+  const out = ["# Written by the plan editor of linkwatch. Metres; x to the right, y down.", "[[unit_type]]", 'id = "flat"', "width_m = " + f1(b.x1 - b.x0), "depth_m = " + f1(b.y1 - b.y0),
+    ...list("rooms", p.rooms.filter((r) => !r.fixed).map((r) => `id = "${r.id}", name = ${s(r.name)}, ${rect(r)}`)),
+    ...list("fixed", p.rooms.filter((r) => r.fixed).map((r) => `id = "${r.id}", name = ${s(r.name)}, ${rect(r)}`)),
+    ...list("points", p.points.map((q) => `id = "${q.id}", name = ${s(q.name)}, at = ${xy([q.x, q.y], b)}, kind = "${q.kind}"`)),
+    ...list("walls", p.drawn ? wallsOf(p).map((w) => `from = ${xy(w.from, b)}, to = ${xy(w.to, b)}` + (w.mat === "unsure" ? "" : `, material = "${w.mat}"`)) : []),
+    ...list("doors", p.doors.map((d) => { const l = doorLine(d, p); return `from = ${xy(l.from, b)}, to = ${xy(l.to, b)}`; })),
+    "", "[[building]]", 'id = "home"', "name = " + s(t("home")), `units = [{ id = "flat", type = "flat", floor = 0, label = ${s(t("flat"))} }]`];
+  if (!forEtc) out.push("", "# Only for the editor. An export for /etc/linkwatch/site.toml leaves this part out.", "[editor]", "version = 1", "next_id = " + p.next, "drawn = " + p.drawn, `inside_walls = "${p.inside}"`,
+    ...list("retired", p.retired.map((r) => `id = "home/flat/${r.id}", name = ${s(r.name)}`)), ...list("was", p.rooms.filter((r) => r.was).map((r) => `point = ${s(r.was)}, is = "home/flat/${r.id}"`)));
+  return out.join("\n") + "\n";
+}
+
+// ---------- small builders ----------
+function make(ns, tag, at, kids) {
+  const e = ns ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(at ?? {})) { if (v === null || v === undefined || v === false) continue; if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else if (k === "text") e.textContent = v; else if (k === "value") e.value = v; else e.setAttribute(k, v === true ? "" : v); }
+  e.append(...kids.filter((x) => x !== null && x !== undefined && x !== false)); return e;
+}
+const el = (tag, at, ...kids) => make(false, tag, at, kids), sv = (tag, at, ...kids) => make(true, tag, at, kids);
+const icon = (d) => sv("svg", { viewBox: "0 0 24 24", class: "ico", "aria-hidden": "true" }, sv("path", { d }));
+const btn = (text, onclick, at = {}) => el("button", { type: "button", class: "ctrl", onclick, ...at }, at.ico ? icon(at.ico) : null, text);
+function input(label, value, onchange, at = {}) { const i = el("input", { class: "inp", value, ...at }); i.addEventListener("change", () => onchange(i.value)); return el("label", { class: "fld" }, label, i); }
+const metre = (label, value, key, fn) => input(label, String(r2(value)), (v) => { const n = Number(v.replace(",", ".")); if (Number.isFinite(n) && v.trim()) fn(Math.round(n * 20) / 20); else { note = ["warn", t("no_size")]; render(); } }, { inputmode: "decimal", "data-k": key });
+function select(label, value, options, onchange, at = {}) { const s = el("select", { class: "inp", ...at }, ...options.map(([v, x]) => el("option", { value: v, text: x }))); s.value = value; s.addEventListener("change", () => onchange?.(s.value)); return el("label", { class: "fld" }, label, s); }
+const message = (tone, text, ...acts) => el("div", { class: "msg " + tone, role: tone === "bad" ? "alert" : null }, el("span", { text }), ...acts);
+function ask(title, text, acts) {
+  const d = $("dlg");
+  $("dlg-body").replaceChildren(el("h2", { id: "dlg-h", text: title }), el("p", { text }), el("div", { class: "row" }, ...acts.map(([x, fn, c]) => btn(x, () => { d.close(); fn(); }, { class: "ctrl " + (c ?? "") }))));
+  d.showModal();
+}
+
+// ---------- the drawing ----------
+let frame = null; // the visible part; it stays still while a finger or the mouse is down
+function fit() {
+  const b = box(), m = screen === "edit" ? 1 : 0.4, w = Math.max(b.x1 - b.x0, screen === "edit" ? 6 : 3) + 2 * m, h = Math.max(b.y1 - b.y0, screen === "edit" ? 5 : 2) + 2 * m;
+  frame = { x: b.x0 - m, y: b.y0 - m, w, h };
+}
+function drawing(edit) {
+  if (!drag || !frame) fit();
+  const wide = Math.min(innerWidth - 50, innerWidth >= 960 ? 700 : 900), px = frame.w / Math.min(wide, innerHeight * 0.68 * frame.w / frame.h), fs = Math.max(0.3, 12 * px), hit = Math.max(0.3, (touch ? 22 : 14) * px);
+  const svg = sv("svg", { class: "plan", viewBox: `${frame.x} ${frame.y} ${frame.w} ${frame.h}`, role: "group", "aria-label": t("edit_h") });
+  svg.append(sv("defs", null, sv("pattern", { id: "hatch", width: .5, height: .5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, sv("line", { x1: 0, y1: 0, x2: 0, y2: .5, class: "hatch-line" }))));
+  if (edit) {
+    for (let x = Math.ceil(frame.x); x < frame.x + frame.w; x++) svg.append(sv("line", { x1: x, x2: x, y1: frame.y, y2: frame.y + frame.h, class: "grid-line" }));
+    for (let y = Math.ceil(frame.y); y < frame.y + frame.h; y++) svg.append(sv("line", { y1: y, y2: y, x1: frame.x, x2: frame.x + frame.w, class: "grid-line" }));
+  }
+  const pick = (k) => ({ "data-k": k, tabindex: 0, role: "button", "aria-pressed": sel === k ? "true" : "false" });
+  for (const r of plan.rooms) svg.append(sv("rect", { x: r.x, y: r.y, width: r.w, height: r.h, class: "room" + (r.fixed ? " fx" : "") + (sel === r.id ? " sel" : "") + (clashing && sel === r.id ? " clash" : ""), "aria-label": `${r.name}, ${num(r.w)} × ${num(r.h)} m`, ...pick(r.id) }));
+  const walls = wallsOf();
+  for (const w of walls) {
+    const at = { x1: w.from[0], y1: w.from[1], x2: w.to[0], y2: w.to[1] };
+    svg.append(sv("line", { ...at, class: "wall wall-" + w.mat + (sel === "w:" + w.key ? " sel" : "") }));
+    if (edit && !tool && w.inner) svg.append(sv("line", { ...at, class: "hit", "stroke-width": Math.min(0.5, hit), "data-k": "w:" + w.key }));
+  }
+  for (const d of plan.doors) {
+    const { from: [x1, y1], to: [x2, y2] } = doorLine(d), dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), o = [x1 + dy, y1 - dx], at = { x1, y1, x2, y2 };
+    svg.append(sv("line", { ...at, class: "door-gap" }), sv("path", { d: `M ${x2} ${y2} A ${len} ${len} 0 0 0 ${o[0]} ${o[1]}`, class: "door-arc" }), sv("line", { x1, y1, x2: o[0], y2: o[1], class: "door-leaf" + (sel === d.id ? " sel" : "") }));
+    if (edit && !tool) svg.append(sv("line", { ...at, class: "hit", "stroke-width": Math.min(0.6, hit * 1.4), "aria-label": t("door") + ", " + room(d.room).name, ...pick(d.id) }));
+  }
+  const chosen = sel && !sel.startsWith("w:") ? find(sel) : null, router = plan.points.find((p) => p.kind === "router");
+  if (!edit && chosen?.w && router) svg.append(sv("line", { x1: router.x, y1: router.y, x2: chosen.x + chosen.w / 2, y2: chosen.y + chosen.h / 2, class: "ray" }));
+  for (const r of plan.rooms) {
+    const size = Math.min(fs, r.w * 1.65 / Math.max(5, r.name.length)), cy = r.y + r.h / 2, two = edit && r.h > size * 3;
+    svg.append(sv("text", { x: r.x + r.w / 2, y: cy - (two ? size * .6 : 0), class: "room-name", "font-size": size, text: r.name }));
+    if (two) svg.append(sv("text", { x: r.x + r.w / 2, y: cy + size * .6, class: "room-sub", "font-size": size * .85, text: `${num(r.w)} × ${num(r.h)}` }));
+  }
+  for (const p of plan.points) {
+    svg.append(p.kind === "router" ? sv("rect", { x: p.x - .22, y: p.y - .22, width: .44, height: .44, class: "pt router", transform: `rotate(45 ${p.x} ${p.y})` }) : sv("circle", { cx: p.x, cy: p.y, r: .21, class: "pt" }));
+    if (sel === p.id) svg.append(sv("circle", { cx: p.x, cy: p.y, r: .42, class: "cur" }));
+    if (!tool) svg.append(sv("circle", { cx: p.x, cy: p.y, r: Math.max(.3, hit), class: "hit" + (sel === p.id ? " on" : ""), "aria-label": p.name, ...pick(p.id) }));
+  }
+  for (const [ax, c] of guides) svg.append(ax === "x" ? sv("line", { x1: c, x2: c, y1: frame.y, y2: frame.y + frame.h, class: "guide" }) : sv("line", { y1: c, y2: c, x1: frame.x, x2: frame.x + frame.w, class: "guide" }));
+  if (chosen?.w) svg.append(sv("rect", { x: chosen.x, y: chosen.y, width: chosen.w, height: chosen.h, class: "sel-line" + (clashing ? " clash" : "") }));
+  if (edit && chosen?.w && !tool) for (const c of ["nw", "ne", "sw", "se"]) {
+    // The grip stands outside the corner: the finger does not cover the corner.
+    const o = Math.min(.45, hit * .5), x = c[1] === "w" ? chosen.x : chosen.x + chosen.w, y = c[0] === "n" ? chosen.y : chosen.y + chosen.h, gx = x + (c[1] === "w" ? -o : o), gy = y + (c[0] === "n" ? -o : o);
+    svg.append(sv("circle", { cx: gx, cy: gy, r: Math.max(.13, 6 * px), class: "grip" }), sv("circle", { cx: gx, cy: gy, r: hit, class: "grip-hit", "data-grip": c }));
+  }
+  svg.addEventListener("pointerdown", (ev) => down(ev, svg, edit));
+  // `touch-action` has no effect on a shape inside an SVG, so the selected thing stops the scroll here.
+  svg.addEventListener("touchstart", (ev) => { const g = ev.target; if (edit && (tool || g.hasAttribute("data-grip") || (sel && g.getAttribute("data-k") === sel))) ev.preventDefault(); }, { passive: false });
+  return el("div", { class: "board" + (tool ? " tool" : "") + (edit ? "" : " view-only") }, svg);
+}
+/** Client pixels to metres. A drag keeps its first scale, so a text that wraps above the drawing cannot move the room. */
+function where(ev) { const m = drag?.m ?? document.querySelector("#main svg.plan").getScreenCTM().inverse(); return [m.a * ev.clientX + m.e, m.d * ev.clientY + m.f]; }
+function down(ev, svg, edit) {
+  if (ev.button !== 0) return;
+  if (touch !== (ev.pointerType === "touch")) touch = ev.pointerType === "touch";
+  const [x, y] = where(ev), g = ev.target.getAttribute("data-grip"), k = ev.target.getAttribute("data-k");
+  if (edit && tool && tool !== "room") { ev.preventDefault(); return tool === "door" ? placeDoor(x, y) : placePoint(tool, x, y); }
+  const old = copy(plan), base = { x, y, px: ev.clientX, py: ev.clientY, old, moved: false, m: svg.getScreenCTM().inverse() };
+  if (edit && tool === "room") { ev.preventDefault(); drag = { ...base, mode: "new" }; }
+  else if (g) drag = { ...base, mode: "size", c: g, id: sel, r0: { ...room(sel) } };
+  else if (k) {
+    // A finger that scrolls the page never moves a room: with touch, only the selected thing moves.
+    const may = edit && !k.startsWith("w:") && (ev.pointerType !== "touch" || sel === k), o = find(k);
+    drag = { ...base, mode: may && !o.side ? "move" : "tap", id: k, o0: { ...o }, pts: o.w ? plan.points.filter((p) => inside(o, p.x, p.y)).map((p) => p.id) : [] };
+  } else { if (sel) { sel = null; render(); } return; }
+  addEventListener("pointermove", moveTo); addEventListener("pointerup", up); addEventListener("pointercancel", cancel);
+}
+function moveTo(ev) {
+  const [x, y] = where(ev), d = drag; if (!d) return;
+  if (!d.moved && Math.hypot(ev.clientX - d.px, ev.clientY - d.py) < 5) return;
+  if (d.mode === "tap") return;
+  d.moved = true; guides = []; plan = copy(d.old); note = null;
+  if (d.mode === "new") {
+    const [ax, bx] = [snapTo(Math.min(d.x, x), "x"), snapTo(Math.max(d.x, x), "x")], [ay, by] = [snapTo(Math.min(d.y, y), "y"), snapTo(Math.max(d.y, y), "y")];
+    if (bx - ax >= MIN && by - ay >= MIN) { const r = newRoom(null, [ax, ay], r2(bx - ax), r2(by - ay)); sel = r?.id ?? null; clashing = r ? clash(r) : false; } else sel = null;
+  } else if (d.mode === "size") {
+    const r = room(d.id), z = d.r0; let [l, tp, rt, bt] = [z.x, z.y, z.x + z.w, z.y + z.h];
+    if (d.c[1] === "w") l = Math.min(snapTo(l + x - d.x, "x", r), rt - MIN); else rt = Math.max(snapTo(rt + x - d.x, "x", r), l + MIN);
+    if (d.c[0] === "n") tp = Math.min(snapTo(tp + y - d.y, "y", r), bt - MIN); else bt = Math.max(snapTo(bt + y - d.y, "y", r), tp + MIN);
+    Object.assign(r, { x: r2(l), y: r2(tp), w: r2(rt - l), h: r2(bt - tp) }); clashing = clash(r);
+  } else {
+    sel = d.id; const o = find(d.id), nx = d.o0.x + x - d.x, ny = d.o0.y + y - d.y;
+    if (o.w) {
+      const best = (v, len, ax) => { guides = guides.filter((g) => g[0] !== ax); const n0 = guides.length, a = snapTo(v, ax, o), hitA = guides.length > n0, b = snapTo(v + len, ax, o) - len, hitB = guides.length > n0 + (hitA ? 1 : 0); if (hitB && (!hitA || Math.abs(b - v) < Math.abs(a - v))) { if (hitA) guides.splice(n0, 1); return b; } if (hitB) guides.pop(); return a; };
+      o.x = r2(best(nx, o.w, "x")); o.y = r2(best(ny, o.h, "y")); clashing = clash(o);
+      for (const id of d.pts) { const p = find(id); p.x = r2(p.x + o.x - d.o0.x); p.y = r2(p.y + o.y - d.o0.y); }
+    } else if (roomAt(nx, ny)) { o.x = r2(nx); o.y = r2(ny); } else { const p = d.last ?? d.o0; o.x = p.x; o.y = p.y; }
+    d.last = { x: o.x, y: o.y };
+  }
+  render(false);
+}
+function end() { removeEventListener("pointermove", moveTo); removeEventListener("pointerup", up); removeEventListener("pointercancel", cancel); drag = null; guides = []; clashing = false; }
+function cancel() { const d = drag; end(); if (d) plan = d.old; render(); }
+function up(ev) {
+  const d = drag, bad = clashing; if (!d) return;
+  if (!d.moved && d.mode === "new") { const [x, y] = [grid(d.x - 1.5), grid(d.y - 1.5)]; end(); return change(() => { const r = newRoom(null, plan.rooms.some((o) => over(o, { x, y, w: 3, h: 3 })) ? null : [x, y]); sel = r?.id ?? null; tool = null; }); }
+  end();
+  if (!d.moved) { if (d.id) { sel = d.id; const o = find(sel); if (o?.name) say(t("sel_say", { r: o.name })); } return render(); }
+  if (bad) { plan = d.old; note = ["warn", t("clash")]; say(note[1]); if (d.mode === "new") sel = null; return render(); }
+  // A size change keeps each point inside its room.
+  if (d.mode === "size") { const r = room(d.id); for (const p of plan.points) if (inside(d.r0, p.x, p.y)) { p.x = r2(clamp(p.x, r.x + .1, r.x + r.w - .1)); p.y = r2(clamp(p.y, r.y + .1, r.y + r.h - .1)); } }
+  if (d.mode === "new") tool = null;
+  commit(d.old); render();
+}
+
+// ---------- panels of the editor ----------
+const arrows = () => el("div", { class: "nudge", role: "group", "aria-label": t("move") }, ...[["←", -1, 0, "n_l"], ["↑", 0, -1, "n_u"], ["↓", 0, 1, "n_d"], ["→", 1, 0, "n_r"]].map(([a, x, y, k]) => btn(a, () => nudge(x, y), { "aria-label": t(k), title: t(k), "data-k": "b" + k })));
+const nameField = (o) => input(t("name"), o.name, (v) => change(() => { if (v.trim()) o.name = v.trim(); }), { maxlength: 40, "data-k": "name" });
+function wallText(r) {
+  const c = crossed(r); if (!c) return t("no_router");
+  const known = c.every((w) => w.mat !== "unsure"), loss = c.reduce((a, w) => a + (LOSS[w.mat] ?? 0), 0);
+  return t("walls_n", { n: c.length }) + (c.length === 0 ? "" : " " + (known ? t("db", { d: Math.round(loss) }) : t("no_db")));
+}
+function details(o) {
+  const foot = (...x) => el("div", { class: "row" }, ...x, btn(t("done"), () => { sel = null; render(); }), o.key ? null : btn(t("del"), () => remove(sel), { class: "ctrl del" }));
+  if (o.key) {
+    const [a, b] = o.key.split("|"), nm = (x) => x === "out" ? t("outside") : room(x).name;
+    return [el("h2", { text: t("wall", { a: nm(a), b: nm(b) }) }), select(t("material"), plan.walls[o.key] ?? "", [["", t("as_all")], ...["unsure", ...MATS].map((m) => [m, t("m_" + m)])], (v) => change(() => { if (v) plan.walls[o.key] = v; else delete plan.walls[o.key]; }), { "data-k": "mat" }), foot()];
+  }
+  if (o.side) return [el("h2", { text: t("door") + " · " + room(o.room).name }), arrows(), foot()];
+  if (!o.w) return [el("h2", { text: o.name }), nameField(o), select(t("in_room"), roomAt(o.x, o.y)?.id ?? "", plan.rooms.map((r) => [r.id, r.name]), (v) => change(() => { const r = room(v); o.x = r2(r.x + r.w / 2); o.y = r2(r.y + r.h / 2); }), { "data-k": "inroom" }), arrows(), foot()];
+  const b = box(), others = plan.rooms.filter((r) => r !== o);
+  let near = "", side = "e", dside = "s";
+  const sides = ["e", "w", "n", "s"].map((s) => [s, t("s_" + s)]);
+  return [el("h2", { text: o.name }), nameField(o),
+    el("div", { class: "two" }, metre(t("width"), o.w, "w", (v) => tryRect(o, { w: v })), metre(t("depth"), o.h, "h", (v) => tryRect(o, { h: v }))), arrows(),
+    el("details", { open: openPart || null, ontoggle: (ev) => { openPart = ev.target.open; } }, el("summary", { text: t("exact"), "data-k": "sum" }), el("div", { class: "items" },
+      el("div", { class: "two" }, metre(t("left"), o.x - b.x0, "x", (v) => tryRect(o, { x: r2(v + b.x0) })), metre(t("top"), o.y - b.y0, "y", (v) => tryRect(o, { y: r2(v + b.y0) }))),
+      others.length ? el("div", { class: "two" }, select(t("next_to"), "", [["", t("choose")], ...others.map((r) => [r.id, r.name])], (v) => { near = v; }), select(t("side"), side, sides, (v) => { side = v; })) : null,
+      others.length ? btn(t("put"), () => { const r = room(near); if (r) tryRect(o, side === "e" ? { x: r2(r.x + r.w), y: r.y } : side === "w" ? { x: r2(r.x - o.w), y: r.y } : side === "n" ? { x: r.x, y: r2(r.y - o.h) } : { x: r.x, y: r2(r.y + r.h) }); }) : null,
+      el("div", { class: "two" }, select(t("door_on"), dside, sides, (v) => { dside = v; }), btn(t("add_a_door"), () => change(() => addDoor(o, dside, ((dside === "n" || dside === "s" ? o.w : o.h) - DOOR) / 2)))),
+      el("label", { class: "chk" }, (() => { const c = el("input", { type: "checkbox", "data-k": "fx" }); c.checked = o.fixed; c.addEventListener("change", () => change(() => { o.fixed = c.checked; })); return c; })(), t("fixed")))),
+    el("p", { class: "small muted", text: wallText(o) }), foot()];
+}
+let openPart = false, openFile = false;
+function itemList() {
+  const row = (o, mark, sub) => el("li", null, el("button", { type: "button", class: "it", "aria-pressed": sel === o.id ? "true" : "false", "data-k": "li-" + o.id, onclick: () => { sel = o.id; render(); if (innerWidth < 960) $("details")?.scrollIntoView({ block: "nearest" }); } }, el("span", { class: "mark " + mark }), el("b", { text: o.name }), el("span", { class: "small muted", text: sub })));
+  return el("ul", { class: "items", "aria-label": t("rooms_pts") }, ...plan.rooms.map((r) => row(r, "", screen === "guest" ? "" : `${num(r.w)} × ${num(r.h)} ${lang ? "м" : "m"}`)), ...plan.points.map((p) => row(p, p.kind, roomAt(p.x, p.y)?.name ?? "")));
+}
+const pickTool = (k) => () => { if (k !== "room" && !plan.rooms.length) { note = ["warn", t("need_room")]; return render(); } tool = tool === k ? null : k; sel = null; note = null; render(); };
+function editor() {
+  const tools = [["room", "add_room", "M4 5h16v14H4z"], ["router", "add_router", "M12 3l9 9-9 9-9-9z"], ["other", "add_point", "M12 7a5 5 0 100 10 5 5 0 000-10z"], ["door", "add_door", "M5 20V5h9l5 15M3 20h18"]];
+  const hint = { room: "h_room", router: "h_router", other: "h_point", door: "h_door" }[tool] ?? (touch ? "h_touch" : "h_sel"), o = sel ? find(sel) : null;
+  const live = clashing ? t("clash_now") : drag?.moved && o ? (o.w ? `${o.name}: ${num(o.w)} × ${num(o.h)} ${lang ? "м" : "m"}` : o.name + " · " + (roomAt(o.x, o.y)?.name ?? "")) : t(hint);
+  const pre = el("pre", { text: toml(), tabindex: 0, "aria-label": "TOML" });
+  return el("div", { class: "work" },
+    el("section", { class: "card-sec", "aria-labelledby": "h-edit" },
+      el("div", { class: "sec-head" }, el("h2", { id: "h-edit", text: t("edit_h") }), el("div", { class: "row" }, el("span", { class: "pill " + (dirty() ? "warn" : "ok"), text: t(dirty() ? "unsaved" : "saved_pill") }))),
+      el("div", { class: "row tools", role: "group", "aria-label": t("add") }, ...tools.map(([k, w, ico]) => btn(t(w), pickTool(k), { ico, "aria-pressed": tool === k ? "true" : "false", "data-k": "t-" + k }))),
+      el("p", { class: "readout" + (drag ? "" : " muted"), text: live }), drawing(true),
+      note ? message(note[0], note[1]) : null, el("p", { class: "small muted", text: t("scale") }),
+      el("div", { class: "savebar" }, btn("", undo, { ico: "M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2", "aria-label": t("undo"), title: t("undo") + " (Ctrl+Z)", disabled: !past.length, "data-k": "undo" }), btn("", redo, { ico: "M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2", "aria-label": t("redo"), title: t("redo") + " (Ctrl+Shift+Z)", disabled: !future.length, "data-k": "redo" }),
+        btn(t("save"), save, { class: "ctrl primary", "data-k": "save" }), btn(t("close"), () => go(saved ? "saved" : "none", true), { "data-k": "close" }))),
+    el("div", { class: "side" }, o ? el("section", { class: "card-sec", id: "details" }, ...details(o)) : null,
+      el("section", { class: "card-sec" }, el("h2", { text: t("rooms_pts") }), itemList(), select(t("walls_in"), plan.inside, ["unsure", ...MATS].map((m) => [m, t("m_" + m)]), (v) => change(() => { plan.inside = v; }), { "data-k": "inside" }),
+        el("details", { open: openFile || null, ontoggle: (ev) => { openFile = ev.target.open; } }, el("summary", { text: t("file"), "data-k": "file" }), el("p", { class: "small muted", text: t("file_p") }), pre))));
+}
+
+// ---------- the other screens ----------
+function starting() {
+  return el("section", { class: "card-sec narrow" }, el("h2", { text: t("none_h") }), el("p", { text: t("none_p") }), el("div", { class: "row" }, btn(t("begin"), () => go("list"), { class: "ctrl primary" })));
+}
+function roomNames() {
+  const have = new Set(plan.rooms.map((r) => r.name)), sug = ["r_living", "r_kitchen", "r_bed", "r_child", "r_hall", "r_office", "r_bath"].map((k) => t(k)).filter((n) => !have.has(n)), was = ["Balcony table", "Desk"].filter((n) => !plan.rooms.some((r) => r.was === n));
+  const chip = (n, fn) => el("button", { type: "button", class: "chip", text: "+ " + n, onclick: fn });
+  return el("section", { class: "card-sec narrow" }, el("div", { class: "sec-head" }, el("h2", { text: t("list_h") }), el("span", { class: "pill " + (dirty() ? "warn" : "neutral"), text: dirty() ? t("unsaved") : String(plan.rooms.length) })), el("p", { text: t("list_p") }),
+    el("ul", { class: "items", "aria-label": t("list_h") }, ...plan.rooms.map((r, i) => el("li", { class: "name-row" }, (() => { const x = el("input", { class: "inp", value: r.name, maxlength: 40, "aria-label": t("name") + " " + (i + 1), "data-k": "n-" + r.id }); x.addEventListener("change", () => change(() => { r.name = x.value.trim(); })); return x; })(), btn(t("remove"), () => change(() => { plan.rooms = plan.rooms.filter((q) => q !== r); }), { "aria-label": t("remove") + ": " + r.name })))),
+    was.length ? el("div", { class: "row" }, el("span", { class: "small muted", text: t("before") }), ...was.map((n) => chip(n, () => change(() => { newRoom(n).was = n; })))) : null,
+    el("div", { class: "row" }, el("span", { class: "small muted", text: t("common") }), ...sug.map((n) => chip(n, () => change(() => newRoom(n)))), chip(t("other_room"), () => { change(() => newRoom()); const i = document.querySelectorAll(".name-row input"); i[i.length - 1].select(); })),
+    note ? message(note[0], note[1]) : null,
+    el("div", { class: "row" }, btn(t("save_list"), save, { class: "ctrl primary", "data-k": "save" }), btn(t("draw"), toDrawing)), el("p", { class: "small muted", text: t("draw_p") }));
+}
+function toDrawing() { change(() => { plan.drawn = true; }); go("edit", true); }
+function finished() {
+  const r = sel ? room(sel) : null;
+  const info = el("section", { class: "card-sec" }, el("h2", { text: r?.name ?? t("rooms_pts") }), r ? (plan.drawn ? el("p", { text: wallText(r) }) : null) : el("p", { class: "muted", text: t("pick") }), r && !r.fixed ? el("div", { class: "row" }, btn(t("measure"), () => {}, { class: "ctrl primary" })) : null, itemList());
+  const head = el("div", { class: "sec-head" }, el("h2", { text: plan.drawn ? t("edit_h") : t("list_h") }), btn(plan.drawn ? t("change") : t("draw"), plan.drawn ? () => go("edit", true) : toDrawing, { "data-k": "change" }));
+  const old = before ? el("details", null, el("summary", { text: t("earlier") + " · 1" }), el("div", { class: "row" }, el("span", { text: t("today") }), btn(t("put_back"), unsave))) : null;
+  const ok = note ? message(note[0], note[1], note[2] ? btn(t("undo_save"), unsave) : null) : null;
+  return plan.drawn ? el("div", { class: "work" }, el("section", { class: "card-sec" }, head, ok, drawing(false), old), el("div", { class: "side" }, info)) : el("div", { class: "narrow side" }, ok, el("section", { class: "card-sec" }, head, old), info);
+}
+function byHand() {
+  return el("section", { class: "card-sec narrow" }, el("h2", { text: t("hand_h") }), el("p", { text: t("hand_p") }), el("p", { text: t("hand_q") }), el("div", { class: "row" }, btn(t("own"), () => { plan = empty(); go("list"); })));
+}
+const guest = () => el("section", { class: "card-sec narrow" }, el("h2", { text: t("guest_h") }), el("p", { text: t("guest_p") }), itemList());
+
+// ---------- save ----------
+function save() {
+  if (!plan.rooms.length) { note = ["warn", t("need_room")]; return render(); }
+  if (plan.rooms.some((r) => !r.name)) { note = ["warn", t("need_name")]; return render(); }
+  if (fail === "error") { note = ["bad", t("err")]; fail = ""; return render(); }
+  if (fail === "conflict") return ask(t("conf_h"), t("conf_p"), [[t("mine"), () => { fail = ""; store(); }, "primary"], [t("theirs"), () => { fail = ""; before = copy(plan); plan = demoPlan(); saved = copy(plan); past = []; future = []; go("saved", true); }], [t("back"), () => {}]]);
+  store();
+}
+function store() { before = saved ? copy(saved) : null; saved = copy(plan); past = []; future = []; sel = null; go("saved", true); note = ["ok", t("saved_ok"), true]; say(note[1]); render(); }
+function unsave() { const x = before; before = copy(saved); if (x) { plan = copy(x); saved = x; note = ["ok", t("back_ok")]; render(); } else { plan = empty(); saved = null; before = null; go("none"); } }
+
+// ---------- page ----------
+function go(s, keep) { screen = s; tool = null; if (!keep || s !== "edit") sel = null; note = null; frame = null; if (s === "saved" && saved) plan = copy(saved); render(); }
+function render(full = true) {
+  const f = document.activeElement?.getAttribute?.("data-k");
+  if (!full) { // while a drag runs, only the drawing and the line above it change
+    // The first drawing stays under the new one: a browser stops the touch when its target goes away.
+    const board = document.querySelector(".board"), first = board.firstChild; first.classList.add("held");
+    while (board.lastChild !== first) board.lastChild.remove();
+    board.append(drawing(true).firstChild);
+    const o = sel ? find(sel) : null, line = document.querySelector(".readout"); line.classList.remove("muted");
+    line.textContent = clashing ? t("clash_now") : o ? (o.w ? `${o.name}: ${num(o.w)} × ${num(o.h)} ${lang ? "м" : "m"}` : `${o.name} · ${roomAt(o.x, o.y)?.name ?? ""}`) : "";
+    return;
+  }
+  document.documentElement.lang = lang ? "uk" : "en";
+  $("main").replaceChildren({ none: starting, list: roomNames, edit: editor, saved: finished, hand: byHand, guest }[screen]());
+  $("ctx").textContent = t("r_kitchen") + (lang ? " · 2 год 10 хв" : " · 2 h 10 min"); $("verdict").textContent = t("good");
+  $("tabs").replaceChildren(...[["now", "M3 12h4l3-7 4 14 3-7h4"], ["sessions", "M4 6h16M4 12h16M4 18h10"], ["map", "M4 4h16v16H4zM4 12h9M13 4v16"], ["diag", "M11 5a6 6 0 100 12 6 6 0 000-12M16 16l5 5"]].map(([k, d]) => el("span", { class: "tab" + (k === "map" ? " on" : ""), "aria-current": k === "map" ? "page" : null }, icon(d), t(k))));
+  if (f) document.querySelector(`[data-k="${CSS.escape(f)}"]`)?.focus({ preventScroll: true });
+}
+function start(s) {
+  end(); past = []; future = []; saved = null; before = null; fail = ""; plan = empty();
+  if (s === "list") { ["r_living", "r_bed", "r_kitchen"].forEach((k) => newRoom(t(k))); }
+  if (["edit", "saved", "error", "conflict", "guest"].includes(s)) { plan = demoPlan(); saved = copy(plan); }
+  if (s === "error" || s === "conflict") { fail = s; const r = newRoom(t("r_living"), [10, 0], 3, 4); go("edit", true); sel = r.id; past = [copy(saved)]; return render(); }
+  go(s);
+}
+addEventListener("keydown", (ev) => {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(ev.target.tagName), k = ev.key.toLowerCase();
+  if (screen !== "edit" || $("dlg").open) { if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.(".plan [data-k]")) { ev.preventDefault(); sel = ev.target.getAttribute("data-k"); render(); } return; }
+  if ((ev.ctrlKey || ev.metaKey) && !typing && (k === "z" || k === "y")) { ev.preventDefault(); return k === "y" || ev.shiftKey ? redo() : undo(); }
+  if (ev.key === "Escape") { if (drag) return cancel(); if (tool) tool = null; else sel = null; return render(); }
+  if (!ev.target.matches?.(".plan [data-k]")) return;
+  const me = ev.target.getAttribute("data-k"), a = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+  if (a) { ev.preventDefault(); sel = me; nudge(a[0], a[1], ev.shiftKey); }
+  else if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); sel = me; const o = find(sel); render(); say(t("sel_say", { r: o?.name ?? t("door") })); }
+  else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); remove(me); }
+});
+let theme = hash.get("theme") ?? "";
+function demoBar() {
+  const s = (label, opts, v, fn) => { const x = el("select", null, ...opts.map(([a, b]) => el("option", { value: a, text: b }))); x.value = v; x.addEventListener("change", () => fn(x.value)); return el("label", null, label, x); };
+  const states = [["none", "No plan"], ["list", "List of rooms"], ["edit", "Editor"], ["saved", "Saved"], ["error", "Save fails one time"], ["conflict", "Two browsers"], ["hand", "File written by hand"], ["guest", "Guest"]];
+  $("demo").replaceChildren(el("span", { text: "Mockup, invented flat" }), s("State", states, hash.get("state") ?? "none", (v) => { hash.set("state", v); start(v); }), s("Language", [["0", "English"], ["1", "Українська"]], String(lang), (v) => { lang = Number(v); start(hash.get("state") ?? "none"); }), s("Theme", [["", "Auto"], ["light", "Light"], ["dark", "Dark"]], theme, setTheme));
+}
+function setTheme(v) { theme = v; if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; }
+setTheme(theme); demoBar(); start(hash.get("state") ?? "none");
+</script>
+</body>
+</html>

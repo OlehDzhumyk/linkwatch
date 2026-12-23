@@ -38,19 +38,7 @@ each platform ([design/collection-inventory.md](design/collection-inventory.md))
 
 ## 1. Visual Site Layout Editor (Web UI)
 
-**Goal:** Create and edit building/unit floor plans directly in the browser without hand-writing TOML coordinates, while keeping `site.toml` as the single clean source of truth.
-
-### Intended Workflow
-1. Add an optional **Edit layout** mode behind `[web] token` authentication on the **Map** tab.
-2. Provide interactive grid snapping (0.25 m / 0.5 m step) to:
-   - Draw or resize rectangular/polygonal rooms with `id` and `name`.
-   - Mark `fixed` non-testable blocks (bathrooms, lift shafts, stairwells).
-   - Draw `walls` along grid edges or point-to-point with selectable material (`drywall`, `glass`, `wood`, `brick`, `concrete`) and optional `thickness_cm`.
-   - Snap `doors` (`interior`, `exit`, `fire`, `balcony`) onto walls with hinge swing (`left`, `right`, `double`, `sliding`).
-   - Place `router`, `ap`, `booster`, and `probe` markers on the floor plan.
-3. **Export / Apply:**
-   - Generate valid deterministic TOML preview (`Export site.toml`) usable with zero server disk writes.
-   - Optionally persist via a token-guarded `POST /api/site` endpoint (validating the full schema through `Site::parse()` and performing atomic write + live reload).
+A person at home names the rooms in the browser and, if wanted, draws the plan. Specification: [design/site-editor.md](design/site-editor.md), mockup: [design/site-editor.html](design/site-editor.html). Draft for the owner, 2026-12-23, not started.
 
 ---
 
