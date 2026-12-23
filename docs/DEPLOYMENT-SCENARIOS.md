@@ -1,22 +1,23 @@
 # Linkwatch Deployment, Discovery & Onboarding Scenarios
 
-> Status: design reference (scoping future `doctor`, discovery, QR pairing, and multi-probe sync work)
-> Audience: future engineering agents, maintainers, operators
+> **Not a user document.** This page holds design ideas for developers. To install linkwatch, read [INSTALL.md](INSTALL.md).
+>
+> Only section 1 describes what exists. Sections 2 to 4 are proposals: `linkwatch doctor`, `linkwatch status`, `linkwatch bundle`, `--port-auto`, `--keep-awake`, `web.allowed_hosts`, `runtime.json`, the mDNS name and the `#token=` link do not exist, unless a line says "Built".
 
-This document captures how **linkwatch** is installed, discovered, secured, and operated across real home/apartment/field environments, where the current "random DHCP IP + port `:8080` + pasted bearer token + manual `scp`" workflow breaks down, and ten concrete branching scenarios (`D1`–`D10`) to guide implementation without re-inventing the analysis.
+The scenarios `D1`–`D10` show where installation, discovery and access can fail in a real home.
 
 ---
 
 ## 1. Current Baseline & Root Pain Points
 
 What happens today:
-1. `linkwatch run` records the session and serves the web UI. `[web] listen` sets the address (default `127.0.0.1:8080`); `[web] enabled = false` or `--no-web` turns the UI off.
-2. `[web] token` is optional and the operator writes it (16 or more characters of `A-Z a-z 0-9 _ -`). linkwatch generates no token. `[web] view = "token"` (default) or `"open"` (reads need no token, changes do).
-3. For LAN access the operator runs `sudo linkwatch web token`: it prints the token and the addresses where the UI answers (`--qr`: a terminal QR code of `http://<ip>:8080/?token=<token>`), or "port busy, change [web] listen". The operator opens `http://<ip>:8080/`. Without the token a sign-in page asks for it and says how to read it with sudo (task 0439). `?token=<token>` also works: the server sets a 90-day cookie and redirects to the same URL without the token. Scripts send `Authorization: Bearer <token>`.
+1. `linkwatch run` records the session and serves the web UI. `[web] enabled = false` or `--no-web` turns the UI off.
+2. The first install of the package makes a web token; `sudo linkwatch web token --new` makes a new one. With this token file and no `[web] listen`, the UI answers on the home network (`0.0.0.0:8080`), else only on the computer (`127.0.0.1:8080`).
+3. How a browser gets access (token, QR code, code of a new device, view-only access): [INSTALL.md](INSTALL.md#open-the-web-ui). Limits: [LIMITS.md](LIMITS.md#access-to-the-web-ui). Scripts send `Authorization: Bearer <token>`.
 4. A request without a token passes only with an allowed `Host` header: an IPv4 or bracketed IPv6 address, `localhost`, a name without a dot, or a name that ends in `.local`, `.lan`, `.home.arpa` or `.internal`. Others get `403`. A request with the correct token has no `Host` check.
-5. A busy port logs an error and the monitor runs without the UI. Firewall rules, Docker `bridge` isolation or laptop sleep fail silently or with opaque browser errors.
+5. A busy port logs an error and the monitor runs without the UI. `linkwatch check` and the `web` commands name the busy port. A firewall rule, Docker `bridge` isolation or sleep of the laptop gives only an error of the browser.
 6. Live data comes from the Server-Sent Events stream `GET /api/live`.
-7. Multi-probe runs (Ethernet anchor + roaming Wi-Fi laptop) require manual `scp` of `<data_dir>/<session>` folders before running `linkwatch compare`.
+7. To compare two computers, you copy the folder `<data_dir>/<session>` by hand (for example with `scp`), then run `linkwatch compare`.
 
 Design goals:
 - **Zero-guesswork startup:** Never silently collide on `8080`; print an actionable banner (URL, QR code in TTY, mDNS name, firewall hint) and persist the runtime endpoint in a state file.
@@ -118,7 +119,7 @@ Each scenario defines **Trigger**, **Branching Outcomes**, **Observed Signals**,
 - **Trigger:** Operator sends evidence outside the household (`Support`, landlord, neighbor, GitHub issue).
 - **Branches:**
   - *D9a (Raw Web UI screenshot or unfiltered `scp` folder):* Leaks LAN topology, device MACs, hostnames, SSIDs, or tokens.
-  - *D9b (`support-report` redaction pipeline):* `Standard` (default for ISP/Landlord/external) strips MACs, BSSIDs, hostnames, local RFC1918 IPs -> placeholders, keeping RF/RTT/packet-loss proof intact (`Strict` strips SSID/ISP name/timestamps too).
+  - *D9b (`support-report` redaction pipeline):* Built. `standard` (the default) hides the device half of MAC addresses, paths and tokens; it keeps Wi-Fi names and IP addresses. `strict` hides these too, with the host name and the point labels. Both keep the times and the numbers.
 
 ### D10. In-Place Upgrade & Config Schema Evolution
 - **Trigger:** User upgrades binary/`.deb` on a running probe after schema or Web UI changes.

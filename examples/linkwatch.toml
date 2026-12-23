@@ -17,6 +17,8 @@ profile = "standard"
 # Interfaces to monitor. When the list is empty, linkwatch picks the
 # physical interfaces it finds. role = "wifi" | "ethernet" | "other";
 # omit role to detect it from sysfs.
+# These two blocks are an example, not the default. Put your own names
+# (`ip link` shows them), or delete both blocks to use the empty list.
 [[interfaces]]
 name = "wlan0"
 role = "wifi"
