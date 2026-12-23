@@ -34,6 +34,7 @@ const MAX_SESSIONS: usize = 500;
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct SessionEventsResponse {
+    #[serde(serialize_with = "super::events_in_full")]
     pub events: Vec<Envelope>,
     /// Lines that could not be parsed.
     pub skipped_lines: u64,

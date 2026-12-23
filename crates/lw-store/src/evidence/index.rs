@@ -7,7 +7,8 @@
 use super::limits::{DAY_LIMIT_BYTES, MARK_BUNDLES_PER_DAY, PENDING_MAX};
 use super::{EVIDENCE_DIR, Trigger};
 use crate::model::{
-    EvidenceBundle, EvidenceEntry, EvidenceIndex, EvidenceKind, EvidenceRead, EvidenceStatus, NotWrittenReason, ReportState, evidence_read,
+    EvidenceBundle, EvidenceEntry, EvidenceIndex, EvidenceKind, EvidenceRead, EvidenceStatus, NotWrittenReason, ReportState, Verdict,
+    evidence_read,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use std::io;
@@ -23,13 +24,14 @@ pub(crate) fn dir_of(session_dir: &Path) -> PathBuf {
     session_dir.join(EVIDENCE_DIR)
 }
 
-/// The index of a session; empty when there is none or it is broken. `Err` for a newer format:
-/// this build must not write it.
+/// The index of a session; empty when there is none or it is broken. `Err` for a newer format, and
+/// for a verdict name of a later linkwatch: this build must not write over them.
 pub(crate) fn read(session_dir: &Path) -> io::Result<EvidenceIndex> {
     match std::fs::read(dir_of(session_dir).join(INDEX_FILE)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(EvidenceIndex::default()),
         Err(e) => Err(e),
         Ok(bytes) => match evidence_read::<EvidenceIndex>(&bytes) {
+            EvidenceRead::Read(_) if has_later_verdict(&bytes) => Err(io::Error::other("index with a verdict of a later linkwatch")),
             EvidenceRead::Read(i) => Ok(i),
             EvidenceRead::Newer(v) => Err(io::Error::other(format!("index of a newer bundle format (v {v})"))),
             EvidenceRead::Malformed => {
@@ -38,6 +40,14 @@ pub(crate) fn read(session_dir: &Path) -> io::Result<EvidenceIndex> {
             }
         },
     }
+}
+
+/// A report part names a verdict that this build does not know. It reads as `Unknown`, so a write
+/// would lose the name (task 0770).
+fn has_later_verdict(bytes: &[u8]) -> bool {
+    let index: serde_json::Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let mut names = index["entries"].as_array().into_iter().flatten().filter_map(|e| e["report"]["verdict"].as_str());
+    names.any(|n| Verdict::ALL.iter().all(|v| v.as_str() != n))
 }
 
 /// Reads, changes and writes the index under the process lock (`write_atomic`).

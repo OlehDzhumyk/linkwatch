@@ -143,7 +143,15 @@ fn slot_of(cause: Verdict, eps: &[Episode]) -> Option<usize> {
         Verdict::RouterProblem => Some(2),
         Verdict::Dns if incident_cause(eps) == Some(NetworkCause::DnsRouter) => Some(4),
         Verdict::Dns => Some(3),
-        _ => None,
+        // `RouterOrBeyond` proves no fault of the router and none of the provider: no ask quotes it.
+        Verdict::RouterOrBeyond
+        | Verdict::InternetProblem
+        | Verdict::WifiProblem
+        | Verdict::WiredProblem
+        | Verdict::Mixed
+        | Verdict::SinglePath
+        | Verdict::AllOk
+        | Verdict::Unknown => None,
     }
 }
 

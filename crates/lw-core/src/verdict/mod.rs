@@ -193,6 +193,7 @@ pub const CODES: &[&str] = &[
     "line",
     "internet",
     "upstream",
+    "router_or_beyond",
     "dns",
     "dns_router",
     "dns_router_or_upstream",
@@ -327,6 +328,10 @@ fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
             "upstream",
             "All paths reached the router but failed beyond it — the ISP hop was not seen, so the line and the internet cannot be told apart.",
         ),
+        Some(Verdict::RouterOrBeyond) => one(
+            "router_or_beyond",
+            "No path shows that the router answered through the outage — the fault is the router or the connection behind it, and they cannot be told apart.",
+        ),
         Some(Verdict::Dns) => dns_cause::headline(verdict, c.dns_cause),
         Some(Verdict::Mixed) => one("mixed", "Paths failed at different points at the same time — see the incidents for each path."),
         Some(Verdict::SinglePath) => single_path_headline(verdict, c),
@@ -436,16 +441,17 @@ fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
     let key_of = |v: Verdict| match v {
         Verdict::SinglePath => 0,
         Verdict::Mixed => 1,
-        Verdict::UpstreamProblem => 2,
-        Verdict::WifiProblem => 3,
-        Verdict::WiredProblem => 4,
-        Verdict::RouterProblem => 5,
-        Verdict::LineProblem => 6,
-        Verdict::InternetProblem => 7,
-        Verdict::Dns => 8,
+        Verdict::RouterOrBeyond => 2,
+        Verdict::UpstreamProblem => 3,
+        Verdict::WifiProblem => 4,
+        Verdict::WiredProblem => 5,
+        Verdict::RouterProblem => 6,
+        Verdict::LineProblem => 7,
+        Verdict::InternetProblem => 8,
+        Verdict::Dns => 9,
         // Never counted (skipped below); a key of their own keeps the match total.
-        Verdict::AllOk => 9,
-        Verdict::Unknown => 10,
+        Verdict::AllOk => 10,
+        Verdict::Unknown => 11,
     };
     // One vote per network incident, by the cause of its longest network-caused episode, as the
     // count line counts it (`Report::incidents`): a failure of two paths is one vote (task 0496).

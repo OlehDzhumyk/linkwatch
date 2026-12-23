@@ -3,7 +3,8 @@
 //! them. The bundle goes out as written (redacted by the writer, D5).
 
 use super::{BundleFile, EvidenceItem, EvidenceList, EvidenceView, path_layers};
-use crate::model::{PathState, ReportPart, Verdict};
+use crate::model::verdict_stored::in_full;
+use crate::model::{EvidenceBundle, PathState, ReportPart, Verdict};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
@@ -77,8 +78,15 @@ pub struct EvidenceViewBody {
     /// The `v` of a bundle of a newer format.
     pub newer_format: Option<u32>,
     pub layers: Vec<EvidenceLayerBody>,
-    /// The bundle as written, when `bundle_state` is `read`.
+    /// The bundle as written, when `bundle_state` is `read`; a verdict has its full name.
     pub bundle: Option<serde_json::Value>,
+}
+
+/// The bundle for the web API (`verdict_stored::in_full`).
+fn shown(b: &EvidenceBundle) -> Option<serde_json::Value> {
+    let mut v = serde_json::to_value(b).ok()?;
+    in_full(&mut v);
+    Some(v)
 }
 
 impl EvidenceReportBody {
@@ -130,7 +138,7 @@ impl EvidenceViewBody {
         let (state, newer, layers, bundle) = match &v.bundle {
             BundleFile::Read(b) => {
                 let layers = path_layers(b, &v.item.entry.paths).into_iter().map(|l| EvidenceLayerBody { iface: l.iface, state: l.state });
-                ("read", None, layers.collect(), serde_json::to_value(b.as_ref()).ok())
+                ("read", None, layers.collect(), shown(b))
             }
             BundleFile::Newer(n) => ("newer_format", Some(*n), Vec::new(), None),
             BundleFile::Missing => ("missing", None, Vec::new(), None),

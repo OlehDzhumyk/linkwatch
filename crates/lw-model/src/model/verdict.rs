@@ -5,7 +5,7 @@ use super::Verdict;
 
 impl Verdict {
     /// Every value, in declaration order.
-    pub const ALL: [Verdict; 11] = [
+    pub const ALL: [Verdict; 12] = [
         Verdict::AllOk,
         Verdict::WifiProblem,
         Verdict::WiredProblem,
@@ -13,6 +13,7 @@ impl Verdict {
         Verdict::LineProblem,
         Verdict::InternetProblem,
         Verdict::UpstreamProblem,
+        Verdict::RouterOrBeyond,
         Verdict::Dns,
         Verdict::Mixed,
         Verdict::SinglePath,
@@ -29,6 +30,7 @@ impl Verdict {
             Verdict::LineProblem => "line_problem",
             Verdict::InternetProblem => "internet_problem",
             Verdict::UpstreamProblem => "upstream_problem",
+            Verdict::RouterOrBeyond => "router_or_beyond",
             Verdict::Dns => "dns",
             Verdict::Mixed => "mixed",
             Verdict::SinglePath => "single_path",

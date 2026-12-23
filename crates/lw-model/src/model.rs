@@ -134,6 +134,10 @@ pub enum Verdict {
     /// All paths fail beyond the router, but the ISP hop was never seen, so the line and the
     /// internet cannot be told apart (ADR 0009).
     UpstreamProblem,
+    /// All paths fail beyond the first link, and on none of them the router answered through the
+    /// outage: the router and the connection behind it cannot be told apart (ADR 0027). On disk it
+    /// is `mixed` with a mark (`verdict_stored`).
+    RouterOrBeyond,
     Dns,
     /// Paths fail at different layers at the same time (for example Wi-Fi cannot reach the
     /// router while the cable reaches it but not the internet), so no single layer explains
@@ -141,6 +145,8 @@ pub enum Verdict {
     Mixed,
     /// Only one path monitored, cannot compare.
     SinglePath,
+    /// No verdict yet. Also a stored name that a later linkwatch wrote.
+    #[serde(other)]
     Unknown,
 }
 
@@ -249,6 +255,7 @@ pub enum EventKind {
         to: PathState,
         prev_duration_s: f64,
     },
+    #[serde(with = "verdict_stored::change")]
     VerdictChange {
         from: Verdict,
         to: Verdict,
@@ -256,7 +263,6 @@ pub enum EventKind {
         /// The new verdict shows the stall view (`LiveVerdict::host_stall_caveat`, task 0364):
         /// the measuring host stalled, the layer is not confirmed. Optional: absent is false
         /// (CONTRACTS "Session format": a new field with a default). The analyzer does not read it.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         host_stalled: bool,
     },
@@ -467,6 +473,7 @@ mod record;
 #[cfg(test)]
 mod tests;
 mod verdict;
+pub mod verdict_stored;
 mod wifi;
 pub use wifi::{ChannelLoad, ScanBss, ScanReport, SurveyEntry, WifiStation};
 mod lease;

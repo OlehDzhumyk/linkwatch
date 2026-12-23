@@ -56,6 +56,14 @@ impl Obj {
         self
     }
 
+    /// The fields of `ev` as the day file has them, without its kind (the type of the line).
+    fn put_event(mut self, ev: &EventKind) -> Self {
+        if let Ok(Value::Object(m)) = serde_json::to_value(ev) {
+            self.0.extend(m.into_iter().filter(|(k, _)| k != "kind"));
+        }
+        self
+    }
+
     fn done(self) -> Value {
         Value::Object(self.0)
     }
@@ -195,11 +203,8 @@ impl Redactor {
             EventKind::StateChange { iface, from, to, prev_duration_s } => {
                 o("state_change").put("iface", iface).put("from", from).put("to", to).put("prev_duration_s", prev_duration_s)
             }
-            EventKind::VerdictChange { from, to, prev_duration_s, host_stalled } => o("verdict_change")
-                .put("from", from)
-                .put("to", to)
-                .put("prev_duration_s", prev_duration_s)
-                .put("host_stalled", host_stalled),
+            // The event as stored: it holds the pairs of the two verdicts (`verdict_stored`), and no private data.
+            EventKind::VerdictChange { host_stalled, .. } => o("verdict_change").put_event(ev).put("host_stalled", host_stalled),
             EventKind::LinkChange { iface, from, to } => o("link_change").put("iface", iface).put("from", link(from)).put("to", link(to)),
             EventKind::Roam { iface, from_bssid, to_bssid, not_before } => o("roam")
                 .put("iface", iface)

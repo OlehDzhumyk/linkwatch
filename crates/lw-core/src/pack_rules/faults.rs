@@ -48,8 +48,11 @@ impl FaultRules {
             .is_some_and(|c| c.correlated.iter().any(|ci| matches!(ci.kind, CorrelatedKind::LocalOnly | CorrelatedKind::WifiOnlyOutage)));
 
         let of = |v: Verdict| f.incidents.of(v);
-        let no_upstream_outages =
-            of(Verdict::RouterProblem) == 0 && f.incidents.beyond_router() == 0 && of(Verdict::Dns) == 0 && !shared_or_line_corr;
+        let no_upstream_outages = of(Verdict::RouterProblem) == 0
+            && of(Verdict::RouterOrBeyond) == 0
+            && f.incidents.beyond_router() == 0
+            && of(Verdict::Dns) == 0
+            && !shared_or_line_corr;
         // Symptoms give Wi-Fi advice; only a network-caused Wi-Fi incident makes a Wi-Fi fault (task 0217).
         let weak_signal = f.worst_signal_dbm.is_some_and(is_weak_signal);
         let wifi_symptoms =

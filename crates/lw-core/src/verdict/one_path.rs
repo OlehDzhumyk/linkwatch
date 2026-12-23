@@ -56,7 +56,14 @@ pub(super) fn headline(v: Verdict) -> Option<Headline> {
             "The one path reached the router but failed beyond it. The provider's first hop was not seen, so the line and the internet cannot be told apart.",
         ),
         Verdict::Dns => ("single_dns", "On the one path IP probes worked, but name resolution (DNS) failed."),
-        _ => return None,
+        Verdict::AllOk
+        | Verdict::WifiProblem
+        | Verdict::WiredProblem
+        | Verdict::RouterProblem
+        | Verdict::RouterOrBeyond
+        | Verdict::Mixed
+        | Verdict::SinglePath
+        | Verdict::Unknown => return None,
     };
     Some(Headline { verdict: Some(v), code, args: BTreeMap::new(), text: format!("{saw} {ROUTER_NOT_EXCLUDED}") })
 }

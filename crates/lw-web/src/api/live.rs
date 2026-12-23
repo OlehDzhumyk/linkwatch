@@ -91,6 +91,7 @@ pub(crate) struct MinutesResponse<'a> {
 #[derive(Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub(crate) struct EventsResponse<'a> {
+    #[serde(serialize_with = "super::events_in_full")]
     pub events: Vec<&'a Envelope>,
     /// The recent outage alerts and recoveries, newest first (task 0420; empty after a restart).
     pub alerts: Vec<&'a AlertEntry>,

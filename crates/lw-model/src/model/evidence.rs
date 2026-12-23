@@ -95,6 +95,7 @@ pub enum ReportState {
 /// The report part: codes of the analyzer, stored by the daily summary job.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReportPart {
+    #[serde(flatten, with = "super::verdict_stored::verdict")]
     pub verdict: Verdict,
     /// The snake_case name of `analyze::attribution::Attribution`.
     pub attribution: String,
@@ -199,7 +200,7 @@ pub struct EvidenceAggregate {
 /// The live verdict at the window end and the 0435 live health mark, as the run gave them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EvidenceLive {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(flatten, with = "super::verdict_stored::verdict_if_any")]
     pub verdict: Option<Verdict>,
     /// Absent: canary health unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]

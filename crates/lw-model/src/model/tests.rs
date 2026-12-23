@@ -86,20 +86,7 @@ fn as_str_matches_serde_names() {
     for p in [Ok, Degraded, LinkDown, NoIp, LanDown, IspDown, WanDown, DnsDown, PathState::Unknown] {
         assert_eq!(serde_json::to_value(p).unwrap(), p.as_str());
     }
-    use Verdict::*;
-    for v in [
-        AllOk,
-        WifiProblem,
-        WiredProblem,
-        RouterProblem,
-        LineProblem,
-        InternetProblem,
-        UpstreamProblem,
-        Dns,
-        Mixed,
-        SinglePath,
-        Verdict::Unknown,
-    ] {
+    for v in Verdict::ALL {
         assert_eq!(serde_json::to_value(v).unwrap(), v.as_str());
     }
 }
