@@ -20,12 +20,12 @@ Two goals for every row:
 |---|---|---|---|
 | A1 | Wi-Fi drops 1–2 s ("freezes for a moment") | each lost probe in samples; micro-drop in report; no state flapping | tested (classify, analyze) |
 | A2 | Wi-Fi down for minutes, cable fine | `wifi_problem` verdict and episode cause | tested |
-| A3 | Router reboots | both paths LinkDown/NoIp/LanDown, DHCP renew, `router_problem`; recovery recorded | tested (`verdict`) |
-| A4 | DOCSIS line loss (T3/T4 timeouts, resync) | both paths fail beyond router, `line_problem` (`upstream_problem` when the ISP hop never answers); router log matched | tested (cause), handled (log match) |
+| A3 | Router reboots | both paths LinkDown/NoIp/LanDown, DHCP renew, `router_problem`; recovery recorded. This needs a router answer (or a link) in the same run of the monitor, see A19 | tested (`analyze`) |
+| A4 | DOCSIS line loss (T3/T4 timeouts, resync) | both paths fail beyond router, `line_problem` (`upstream_problem` when the ISP hop never answers); router log matched (±120 s) | tested (cause, log match) |
 | A5 | ISP core/internet beyond first hop down | `internet_problem` | tested (verdict) |
-| A6 | DNS only broken | `dns` verdict (2+ failed queries) | tested (verdict) |
-| A7 | Router ignores or rate-limits ICMP | path counts as up when TCP/internet answer | tested |
-| A8 | Evening congestion (high RTT, low speed, no loss) | Degraded state; hourly profile; evening speed finding | tested (degraded), handled (report) |
+| A6 | DNS only broken | `dns` verdict after 2 failed queries **in a row** (overall or for one server class; public servers never count). A partial failure: A28. A failure on one path only: A27 | tested (DNS memory, verdict) |
+| A7 | Router ignores or rate-limits ICMP | path counts as up when TCP/internet answer. Only this part is right today: when the internet fails too, the layer can be wrong (A20, A21) | tested (path up) |
+| A8 | Evening congestion (high RTT, low speed, no loss) | Degraded state only when the median RTT of the window is above 50 ms (router) or 150 ms (internet); hourly profile; evening RTT finding; evening speed finding (cable only) | tested (degraded, evening speed, evening RTT) |
 | A9 | Bufferbloat: latency rises only under load | RTT during speed test recorded, excluded from Degraded, reported; saturation by one host can induce RTT spikes/stalls on sibling observers and load-coincident micro-drops on the testing host, so episodes during `speedtest_active` must be distinguished from unprovoked idle line outages | tested (`is_load_provoked`, `load_incidents`, `support_report`) |
 | A10 | Client roams to an extender/booster with the same SSID | `roam` event at once from nl80211 `CMD_ROAM` or `CMD_CONNECT` to another AP (the station poll is the fallback, one event per roam; a poll event carries its window from the last poll, and the analysis matches the window; a connect without the AP address, as in a Wi-Fi 7 MLO connect, leaves it to the poll), context on episodes, roam count finding | tested (wifi, analyze) |
 | A11 | Router changes channel (auto channel, DFS radar on 5 GHz) | `channel_change` event (nl80211 multicast at once, polling as the fallback; one event per change; the new AP's channel after a roam is no channel change); only a change with an exact time is AP-side evidence; a change that only the poll saw gives the `channel_switch` hint line, not AP evidence | tested (wifi, analyze) |
@@ -33,9 +33,35 @@ Two goals for every row:
 | A13 | AP deauthenticates the client (reason code) | `wifi_disconnect` event with reason and initiator (`by_ap`) | tested (parser + analyze) |
 | A14 | DHCP lease change / IP change mid-run | `link_change` event, probes follow new address | tested (`tick`) |
 | A15 | Gateway MAC changes (router swap, ARP spoofing) | `security` event (`gateway_mac_change`) | tested (security) |
-| A16 | Second DHCP server / rogue gateway | `security` event (`rogue_gateway`) | tested (security) |
+| A16 | The default gateway or the DHCP server of this host changes (second DHCP server, rogue gateway) | `security` event (`rogue_gateway`), headline `dhcp_server_changed` for the DHCP server | tested (security) |
 | A17 | 2.4 GHz vs 5 GHz behave differently | per-band statistics in `analyze`; multi-adapter context; `compare` | tested (analyze, compare) |
 | A18 | Problem only in some rooms | `compare` with network fingerprint matching & ±tol time alignment | tested (compare) |
+
+### A, negative scenarios (audit 2026-12-23)
+
+A negative scenario is a fault that is easy to misread, or a healthy network that looks faulty. **WRONG**
+= the program gives the plausible wrong answer today. "Trial" = a throwaway test (classifier, analyzer
+and headline on synthetic samples, 2026-12-23) showed it; no test in the repository keeps it. "Code" =
+read in the code only.
+
+| ID | Scenario | Expected behaviour | Status |
+|---|---|---|---|
+| A19 | The router hangs and the links stay up (a switch, or its radio still works). The monitor starts, or starts again, in this outage. Two paths | Seen: no router answer in this run. Right: "the router or something behind it; the router did not answer". Wrong: "All paths reached the router but failed beyond it", `high` | partial (WRONG, trial: `upstream_problem`, also after a restart inside a `router_problem`) |
+| A20 | A router that never answers ping hangs, the links stay up. Two paths | Seen: router, ISP hop and internet silent. Right: router or line, not separated. Wrong: the line of the provider | partial (WRONG, trial: "All paths reached the router but failed at the ISP hop", `high`; M17 adds a limit line and changes no verdict) |
+| A21 | A router answers ping at first, then drops or limits it (update, load). Later the line fails | Seen: no router answer before and in the outage. Right: router or line, not separated. Wrong: the router | partial (WRONG, trial, two paths: `router_problem`, `high`; one answer in the run is enough for `lan_down`. One path: `single_path`, correct) |
+| A22 | Cable only: the router loses power, or the cable or port flaps | Seen: no carrier, so "not measured". Right: name the time without link in the first sentence. Wrong: "clean" | partial (WRONG, trial: half of the session without link gives "Monitoring a single path cleanly", 100 %; only the coverage line shows it. `little_measured` starts below 5 % measured time) |
+| A23 | Cable only: carrier, but no address (DHCP fails) | Seen: `no_ip`, for a cable "not measured". Right: no address, look at DHCP. Wrong: "clean" | partial (WRONG, trial: as A22. No address in the whole session: `nothing_measured`, correct) |
+| A24 | The cable or port flaps beside a good Wi-Fi | Seen: short times without carrier, `link_change` events. Right: check the cable. Wrong: all healthy | partial (WRONG, trial: 60 flaps of 5 s give "All monitored paths are healthy with no drops recorded") |
+| A25 | The ISP hop answers at first, then drops ping. Later the fault is farther away | Seen: the hop silent also in good ticks. Right: beyond the router, line or internet not separated. Wrong: the access line | partial (WRONG, trial: `line_problem`, `high` with two paths, `low` with one; the silence in good ticks is not read) |
+| A26 | Wi-Fi gets no internet, but the router answers over Wi-Fi (guest network, filter, address conflict). The cable is good | Seen: router answers in each bad tick. Right: the radio carried the answers; look at the router rules for Wi-Fi. Wrong: the wireless hop | partial (WRONG, trial: `wifi_problem`, "issue is on the wireless hop") |
+| A27 | DNS fails on one path only (its own server), the other path is good | Right: DNS of this path. Wrong: the wireless hop or the cable | partial (WRONG, trial with queries without a class: `wifi_problem`, "issue is on the wireless hop") |
+| A28 | Partial DNS failure: each second query is lost | Seen: failed queries, never two in a row. Right: name the share of lost queries. Wrong: all healthy | partial (WRONG, trial: "All monitored paths are healthy with no drops recorded") |
+| A29 | Captive portal or unpaid bill: the network answers for the internet hosts | Seen: a TCP connect or a refusal counts as an answer. Right: "a sign-in page can be in the way". Wrong: healthy when the portal accepts TCP; the provider when it drops all | partial (code: `internet_answered`, `probe/tcp.rs`; only a speed test sees the page, C8. Detection was dropped, task 0231) |
+| A30 | A network with IPv6 only, no IPv4 address; it works | Seen: `no_ip`. Right: "no IPv4; IPv6 is not judged". Wrong: a long outage | partial (WRONG, trial, Wi-Fi only: up 0 % of the time, one outage as long as the session. Cable only: `nothing_measured`) |
+| A31 | Only IPv6 fails, IPv4 is good | Seen: `state6` and the IPv6 probes, no reader. Right: name the IPv6 fault. Wrong: healthy | partial (code: known limit in LIMITS.md) |
+| A32 | Double NAT: the second (outer) router at home fails, the first one answers | Seen: the first hop outside the home silent. Right: outside the first router; the second router is not excluded. Wrong: the line of the provider | partial (code: a private hop less than 1 ms behind the gateway is skipped, so the hop of the provider is probed and its silence is `line_problem`; a slower box, for example over a Wi-Fi bridge, is taken as the ISP hop) |
+| A33 | Two causes at one time: a router outage inside a longer Wi-Fi outage | Right: two faults, or the shorter one named too. Wrong: only Wi-Fi | partial (code: the other path must cover a share of the episode, or the cause stays `wifi_problem`; its own episode is still listed. Fault lab M1–M6) |
+| A34 | Maintenance of the provider each night at the same hour | Right: the hour, and on how many nights. Wrong: a timer on this computer, or one bad night shown as a pattern | partial (code: `pt_hour` needs 4 outages, 40 % in one hour, and counts no days: task 0637) |
 
 ## B. The observer (must not be mistaken for the network)
 
@@ -60,7 +86,7 @@ Two goals for every row:
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
-| C1 | One internet target down (e.g. a public DNS anycast node) | internet down only if all targets fail | tested |
+| C1 | One internet target down (e.g. a public DNS anycast node) | internet down only if all targets fail. One target that stays dead makes the path `degraded` all the time, see C9 | tested (no outage) |
 | C2 | ICMP to the router deprioritised under load | not an outage when internet answers | tested |
 | C3 | Late replies after timeout | counted as loss, never matched to the next probe | tested (icmp) |
 | C4 | Probe interval longer than a drop (light profile) | report states time resolution per session (`tick_s` from meta) | tested (analyze) |
@@ -68,6 +94,10 @@ Two goals for every row:
 | C6 | ISP first hop changes (re-routing) | rediscovery, note event | tested (run) |
 | C7 | DNS cached by a local stub resolver | query servers directly, not 127.0.0.53 | tested (`resolvers`) |
 | C8 | Speed test server slow or down | fallback URL, error recorded, not an outage | tested (speed) |
+| C9 | One of three internet targets stays dead for days, the line is good | Seen: one lost answer in each tick. Right: name the target, no quality problem. Wrong: loss on the line | partial (WRONG, trial: "No outages, but … had loss or delay for 100% of the time") |
+| C10 | A healthy line with a long delay (satellite, far provider) | Right: the usual delay of this line. Wrong: a quality problem | partial (code: a median internet RTT above 150 ms is `degraded` in each tick; there is no usual level for each line) |
+| C11 | Short flaps: 1 s lost every few seconds | Seen: bad ticks closer than the merge gap. Right: many short losses, with the good time between them. Wrong: one long full outage | partial (code: one episode; its duration has the good seconds too, the availability has not) |
+| C12 | An outage is open when the session starts or ends | Right: its real length is not known. Wrong: the measured length as a fact, or a layer without earlier answers (A19) | partial (code: after a named monitor gap the start is marked (M9a); the first tick of a session and the end have no mark in the report) |
 
 ## D. Storage and data
 
@@ -107,10 +137,15 @@ Two goals for every row:
 
 ## How to test what is not tested yet
 
-1. **Network faults without touching the real network:** network namespaces with veth pairs and
-   `tc netem` (loss, delay, link down), a dnsmasq-like DHCP responder, and a fake "router" namespace.
-   Ubuntu restricts unprivileged user namespaces by default, so this harness runs with sudo or in a
-   VM/container in CI.
+1. **Rules (no network):** give synthetic samples to `PathClassifier`, then to `Analyzer`, then to
+   `verdict::headline`, and compare the exact sentence. A19 to A28, A30 and C9 fail this way today; the
+   helper `run_full` in `analyze/tests/one_path_evidence.rs` is the pattern. Whole sessions with the
+   exact sentences: task 0657; the generated `testdata/golden/synthetic-*` are the first ones.
+   A state that is set by hand (as in `samp`) skips the classifier and hides these defects.
+   **Network faults without touching the real network:** the fault lab
+   ([design](design/fault-lab.md), tasks 0740 to 0748, not built): network namespaces with veth pairs
+   and `tc netem`, a witness that proves that the fault occurred, and a scorer. It runs as a manual job
+   on a disposable machine. Its list does not have A19, A21, A22, A24 to A28 and A30 yet.
 2. **Observer faults:** `kill -9`, `kill -STOP` (hang → watchdog), memory limit, a slow disk
    (`dm-delay` or a FUSE throttle), clock steps with `faketime`-style injection in unit tests
    (the store already accepts an injected clock).
