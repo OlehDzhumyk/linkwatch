@@ -373,8 +373,8 @@ fn proven(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
     verdict_of(&paths, isp_known)
 }
 
-/// The router answered in each of 60 bad ticks.
-const FULL: GatewayEvidence = GatewayEvidence { bad_ticks: 60, answered: 60, ..GatewayEvidence::NONE };
+/// The router and the ISP hop answered in each of 60 bad ticks (`isp_down` reads only the router).
+const FULL: GatewayEvidence = GatewayEvidence { bad_ticks: 60, answered: 60, hop_answered: 60, ..GatewayEvidence::NONE };
 
 #[test]
 fn verdicts() {
@@ -529,15 +529,17 @@ fn two_failing_paths_name_a_layer_from_the_paths_with_the_proof() {
     type Side = (PathState, GatewayEvidence);
     let filled = |answered, filled| GatewayEvidence { filled, ..ev(100, answered) };
     let hop = |answered, filled| GatewayEvidence { filled, hop_answered: 60, ..ev(100, answered) };
-    let rows: [(Side, Side, Verdict, bool); 23] = [
+    let lost = |hop_answered, hop_no_result| GatewayEvidence { hop_answered, hop_no_result, ..ev(100, 100) };
+    let spoke = |bad_ticks, answered| GatewayEvidence { hop_answered: answered, ..ev(bad_ticks, answered) };
+    let rows: [(Side, Side, Verdict, bool); 35] = [
         ((IspDown, FULL), (IspDown, FULL), Verdict::LineProblem, false),
         ((IspDown, FULL), (IspDown, none), Verdict::LineProblem, true),
         ((IspDown, none), (WanDown, FULL), Verdict::InternetProblem, true),
         ((IspDown, FULL), (WanDown, FULL), Verdict::LineProblem, false),
         ((IspDown, none), (IspDown, none), Verdict::RouterOrBeyond, false),
         // One counted tick; the share of 95 % stays.
-        ((WanDown, ev(1, 1)), (WanDown, ev(1, 1)), Verdict::InternetProblem, false),
-        ((WanDown, ev(100, 95)), (WanDown, ev(100, 94)), Verdict::InternetProblem, true),
+        ((WanDown, spoke(1, 1)), (WanDown, spoke(1, 1)), Verdict::InternetProblem, false),
+        ((WanDown, spoke(100, 95)), (WanDown, spoke(100, 94)), Verdict::InternetProblem, true),
         ((WanDown, ev(100, 80)), (WanDown, ev(100, 80)), Verdict::RouterOrBeyond, false),
         // The answers of both paths together (task 0816): the paths with them name the layer.
         ((IspDown, filled(90, 10)), (IspDown, filled(90, 10)), Verdict::LineProblem, true),
@@ -557,8 +559,24 @@ fn two_failing_paths_name_a_layer_from_the_paths_with_the_proof() {
             true,
         ),
         ((IspDown, filled(90, 5)), (IspDown, ev(100, 90)), Verdict::LineProblem, true),
-        ((WanDown, filled(90, 10)), (IspDown, FULL), Verdict::LineProblem, true),
+        ((WanDown, filled(90, 10)), (IspDown, ev(100, 100)), Verdict::LineProblem, true),
         ((IspDown, GatewayEvidence { discounted_named_state: true, ..filled(90, 10) }), (IspDown, none), Verdict::RouterOrBeyond, false),
+        // The answers of a shorter outage must be 75 % of the ticks of the longest one (task 0819).
+        ((IspDown, ev(3, 3)), (IspDown, ev(300, 0)), Verdict::RouterOrBeyond, false),
+        ((IspDown, ev(224, 224)), (IspDown, ev(300, 0)), Verdict::RouterOrBeyond, false),
+        ((IspDown, ev(225, 225)), (IspDown, ev(300, 0)), Verdict::LineProblem, true),
+        ((IspDown, ev(230, 219)), (IspDown, ev(300, 0)), Verdict::RouterOrBeyond, false),
+        // The longest outage has the proof: the short one still speaks, as before.
+        ((IspDown, ev(3, 3)), (WanDown, spoke(300, 300)), Verdict::LineProblem, false),
+        // The longest has it only together with the short one: the layer comes from the longest.
+        ((WanDown, spoke(60, 60)), (IspDown, GatewayEvidence { filled: 90, ..ev(300, 210) }), Verdict::LineProblem, true),
+        ((WanDown, filled(90, 10)), (IspDown, FULL), Verdict::UpstreamProblem, true),
+        // A path with the proof alone and without a result of the hop does not vote (task 0819).
+        ((WanDown, ev(100, 100)), (IspDown, none), Verdict::UpstreamProblem, true),
+        ((WanDown, ev(100, 100)), (IspDown, ev(100, 100)), Verdict::LineProblem, false),
+        ((WanDown, ev(100, 100)), (WanDown, spoke(100, 100)), Verdict::InternetProblem, false),
+        ((WanDown, lost(50, 50)), (IspDown, none), Verdict::InternetProblem, true),
+        ((WanDown, lost(49, 51)), (IspDown, none), Verdict::UpstreamProblem, true),
         // Our own ticks named the state.
         ((WanDown, own), (WanDown, own), Verdict::RouterOrBeyond, false),
         // Not every path fails beyond the router: no change.
@@ -607,12 +625,11 @@ fn fs_c01_one_internet_target_down_is_not_an_outage_but_all_down_is() {
 /// gateway evidence; past the window the evidence names it.
 #[test]
 fn a_cable_that_just_lost_link_keeps_one_wifi_path_from_naming_a_layer() {
-    let full = GatewayEvidence { bad_ticks: 60, answered: 60, ..GatewayEvidence::NONE };
     let cable = VerdictPath::new(IfaceRole::Ethernet, PathState::LinkDown);
     for (state, alone) in
         [(PathState::WanDown, Verdict::InternetProblem), (PathState::IspDown, Verdict::LineProblem), (PathState::DnsDown, Verdict::Dns)]
     {
-        let wifi = VerdictPath { role: IfaceRole::Wifi, state, gateway: full, blind: false };
+        let wifi = VerdictPath { role: IfaceRole::Wifi, state, gateway: FULL, blind: false };
         assert_eq!(verdict_of(&[wifi, cable], true), Verdict::SinglePath, "{state:?}");
         assert_eq!(verdict_of(&[wifi], true), alone, "{state:?}");
     }

@@ -111,7 +111,7 @@ pub fn share_tick<'a, K: PartialEq + ?Sized + 'a>(key: &K, note: TickNote, paths
 
 #[cfg(test)]
 mod tests {
-    use super::super::EvidenceTick;
+    use super::super::{EvidenceTick, HopTick};
     use super::*;
 
     fn at(s: i64) -> DateTime<Utc> {
@@ -144,7 +144,7 @@ mod tests {
     fn an_answer_counts_only_for_the_same_tick_and_the_same_known_router() {
         use PathState::{DnsDown, IspDown, LanDown, Ok, WanDown};
         let silent =
-            EvidenceTick { at: at(0), state: LanDown, answered: false, hop_answered: false, discounted: false, router: addr(1, 20, 24) };
+            EvidenceTick { at: at(0), state: LanDown, answered: false, hop: HopTick::Silent, discounted: false, router: addr(1, 20, 24) };
         let answer = EvidenceTick { state: IspDown, answered: true, router: addr(1, 30, 24), ..silent };
         let rows = [
             ("the line, the same router", silent, answer, 1),
@@ -172,7 +172,7 @@ mod tests {
             at: at(0),
             state: PathState::IspDown,
             answered,
-            hop_answered: false,
+            hop: HopTick::Silent,
             discounted: false,
             router,
         };

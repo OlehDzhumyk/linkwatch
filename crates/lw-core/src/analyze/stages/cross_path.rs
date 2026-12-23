@@ -246,7 +246,7 @@ mod tests {
     fn dec_with(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], isp_known: bool, answered: u32) -> Verdict {
         let mut ep = closed("wlo1", role, 0, 60, state);
         ep.flags.isp_known = isp_known;
-        ep.flags.gateway = classify::GatewayEvidence { bad_ticks: 60, answered, ..classify::GatewayEvidence::NONE };
+        ep.flags.gateway = classify::GatewayEvidence { bad_ticks: 60, answered, hop_answered: answered, ..classify::GatewayEvidence::NONE };
         let others = others.iter().map(|(r, s)| VerdictPath { gateway: ep.flags.gateway, ..VerdictPath::new(*r, *s) });
         let paths: Vec<VerdictPath> = others.chain([verdict_path(&ep)]).collect();
         classify::verdict_of(&paths, isp_known)
@@ -308,9 +308,14 @@ mod tests {
         }
     }
 
-    /// `ep` with a router answer in each of its ticks.
+    /// `ep` with an answer of the router and of the ISP hop in each of its ticks.
     fn answered(mut ep: ClosedEp) -> ClosedEp {
-        ep.flags.gateway = classify::GatewayEvidence { bad_ticks: ep.ticks, answered: ep.ticks, ..classify::GatewayEvidence::NONE };
+        ep.flags.gateway = classify::GatewayEvidence {
+            bad_ticks: ep.ticks,
+            answered: ep.ticks,
+            hop_answered: ep.ticks,
+            ..classify::GatewayEvidence::NONE
+        };
         ep
     }
 
@@ -463,7 +468,8 @@ mod tests {
         // failed already), but it failed: the Wi-Fi is not alone and its evidence alone must not
         // blame the internet.
         let mut wifi = closed("wlo1", IfaceRole::Wifi, 100, 100, PathState::WanDown);
-        wifi.flags.gateway = classify::GatewayEvidence { bad_ticks: 100, answered: 100, ..classify::GatewayEvidence::NONE };
+        wifi.flags.gateway =
+            classify::GatewayEvidence { bad_ticks: 100, answered: 100, hop_answered: 100, ..classify::GatewayEvidence::NONE };
         let eps = [wifi, closed("eth0", IfaceRole::Ethernet, 100, 60, PathState::LanDown)];
         let out = analyze(&eps, &view(&cable_lost(160, 200)), 1.0);
         assert_eq!(out[0].cause, Verdict::Mixed);

@@ -129,13 +129,17 @@ fn a_path_that_appears_later_is_no_witness_for_an_earlier_outage() {
     let mut a = Analyzer::new(Opts::default());
     let day = 86_400;
     for sec in 0..600 {
-        a.push(&tick(sec, "wlo1", IfaceRole::Wifi, (100..160).contains(&sec)));
+        let mut wifi = tick(sec, "wlo1", IfaceRole::Wifi, (100..160).contains(&sec));
+        if let Record::Sample(s) = &mut wifi.rec {
+            s.isp = Some(ProbeResult::ok(5.0));
+        }
+        a.push(&wifi);
         a.push(&tick(2 * day + sec, "eth0", IfaceRole::Ethernet, false));
     }
     let r = a.finish(&[]);
     assert_eq!(r.episodes.len(), 1, "{:#?}", r.episodes);
-    // No witness: the cause comes from the Wi-Fi episode alone (ADR 0010). The gateway answered
-    // in every bad tick, so it names the layer; a witness would make it `WifiProblem`.
+    // No witness: the cause comes from the Wi-Fi episode alone (ADR 0010). The gateway and the
+    // ISP hop answered in every bad tick, so it names the layer; a witness would make it `WifiProblem`.
     let e = &r.episodes[0];
     assert!(e.one_path, "{e:#?}");
     assert_eq!(e.cause, Verdict::InternetProblem, "{e:#?}");
