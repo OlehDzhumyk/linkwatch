@@ -21,7 +21,7 @@ Updated: 2026-12-23 by coordinator thread 12
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
-| Text only, delegated agents: scenarios of the computer, scenarios of storage and web, installation | not yet named | coordinator | running; merge when each report is checked |
+| Text only, delegated agents: scenarios of storage and web, installation | not yet named | coordinator | running; merge when each report is checked |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
 Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, then enable the service (owner only).
@@ -56,6 +56,7 @@ Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3 (draft)
 | 18 | First work after the pause: 0769 and 0770 (false "clean" and false blame, audit of 2026-12-23), before new collectors | yes |
 | 19 | Plan editor, decisions 1-5 in `docs/design/site-editor.md` section 12, and its mockup `site-editor.html` (0778, 0779, 0781-0783) | the recommended column: list first, then look, then the drawing |
 | 20 | Screens of all planned features: mockup `docs/design/ui-pass.html`, decisions 1-5 in `ui-pass.md` section 13. The 10 steps of section 12 get task files after the yes; UI work stays last | the recommended column |
+| 21 | Two written rules change (INCIDENT-ATTRIBUTION): A28, a clock step alone explains no outage (0787); A20, two failing paths stay network, but with a second host sign the confidence is not `high` (0785) | yes to both |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps

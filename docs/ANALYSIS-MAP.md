@@ -8,7 +8,7 @@ Read first (this map does not repeat them):
 - Stage table and the rule "network-caused": [ARCHITECTURE.md](ARCHITECTURE.md) §3.1.
 - Detective: inputs, suspects, thresholds, masking rules M1–M16:
   [INCIDENT-ATTRIBUTION.md](INCIDENT-ATTRIBUTION.md) (§6a, §10).
-- Methods per signal: [DIAGNOSTICS-METHODS.md](DIAGNOSTICS-METHODS.md). Observer cases H1–H24:
+- Methods per signal: [DIAGNOSTICS-METHODS.md](DIAGNOSTICS-METHODS.md). Observer cases H1–H43:
   [HOST-ISOLATION-SCENARIOS.md](HOST-ISOLATION-SCENARIOS.md). Failure cases:
   [FAILURE-SCENARIOS.md](FAILURE-SCENARIOS.md). Advisor: [ADVISOR.md](ADVISOR.md).
 - Decisions: [ADR 0002](adr/0002-layer-verdict-and-attribution.md) (verdict and attribution),

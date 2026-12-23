@@ -88,6 +88,8 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
 
 - [ ] The open items of task 0229 (cable test in `check --deep --cable`).
 
+- [ ] (Audit 2026-12-23, H9 and H40.) The analyzer reads the `counters` record. When the driver gives no error counters, the report of a cable-only session says that the cable was not judged.
+
 ## How to check
 
 `TARGET_VOLUME=lw-target-0221 scripts/ci.sh --docker`.
