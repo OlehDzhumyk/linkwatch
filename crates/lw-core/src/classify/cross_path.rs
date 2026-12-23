@@ -137,7 +137,7 @@ impl<'a> Beyond<'a> {
         if !self.proven.is_empty() {
             beyond_router(self.proven.iter().any(isp_down), isp_known)
         } else if !self.together.is_empty() {
-            self.by_the_hop()
+            self.by_the_hop(isp_known)
         } else {
             Verdict::RouterOrBeyond
         }
@@ -146,12 +146,13 @@ impl<'a> Beyond<'a> {
     /// The layer from the ISP hop on the paths of `together`. An answer on one of them shows that the
     /// line works, so a silent hop on another one is no fact of the line. A path on which the hop
     /// has no result (its probe failed on the host) says nothing; when no path says a thing, the
-    /// line and the internet are not separated.
-    fn by_the_hop(&self) -> Verdict {
+    /// line and the internet are not separated. The same holds when the hop was not known in most of
+    /// the outage (`isp_known`): a first answer at its end says nothing about the time before.
+    fn by_the_hop(&self, isp_known: bool) -> Verdict {
         let answered = |p: &&VerdictPath| p.state == PathState::WanDown && p.gateway.hop_answered > 0;
         let hop_answered = self.together.iter().any(answered);
         let hop_silent = self.together.iter().any(|p| p.state == PathState::IspDown);
-        beyond_router(hop_silent && !hop_answered, hop_answered)
+        beyond_router(hop_silent && !hop_answered, hop_answered && isp_known)
     }
 
     /// The paths name a layer, but not each of them has the proof alone.

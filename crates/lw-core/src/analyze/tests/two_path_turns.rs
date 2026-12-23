@@ -177,5 +177,25 @@ fn the_isp_hop_speaks_only_where_it_has_a_result() {
             report: "upstream_part",
             ..OPEN
         },
+        // Live knows the hop of now; the report knew no hop in most of the outage (ADR 0027).
+        Case {
+            name: "r2 f5: a start in the line outage, the hop answers for the first time in the last 3 s",
+            tick: |p, i| match i {
+                0..200 if turn(p, i) => Some(LAN_DOWN),
+                0..197 => Some(LINE_DOWN),
+                197..200 => Some(WAN_DOWN),
+                _ => Some(FINE),
+            },
+            live: "internet_part",
+            offline: ("upstream_problem", High),
+            report: "upstream_part",
+            ..OPEN
+        },
+        // The hop answers of the first 10 s are no answer for an outage of the line.
+        Case {
+            name: "r2 f7: 10 s without internet, then 190 s without the line",
+            tick: |p, i| weak(i, turn(p, i), if i < 110 { WAN_DOWN } else { LINE_DOWN }),
+            ..TURNS
+        },
     ]);
 }
