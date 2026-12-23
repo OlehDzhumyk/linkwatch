@@ -251,6 +251,7 @@ const KNOWN_KEYS: [&str; 5] = ["version", "name", "kind", "secret", "created"];
 fn toml_error(text: &str, e: &toml::de::Error) -> String {
     const FORMAT: Format = Format {
         keys: &KNOWN_KEYS,
+        values: &[],
         unknown: Some("unknown key (this linkwatch reads only version, name, kind, secret, created)"),
         missing: Some("a key is missing (version = 1 and one [[credential]] with name, kind, secret, created)"),
     };
