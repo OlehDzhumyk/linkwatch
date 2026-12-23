@@ -26,9 +26,12 @@ has the right rule since ADR 0010.
    (task 0816, `classify::share_tick`): a router that answers one path does not hang in this tick. It
    counts only when both paths have a counted bad tick at the same time, the path with the answer failed at the
    ISP hop or beyond, and both have the same known gateway address and subnet. This proof of the paths
-   together (`proves_router_reached_together`) decides only when no path has the proof alone. Then a silent
-   ISP hop names the line only when it was silent on each of these paths. One path alone reads only its own
-   answers (ADR 0010).
+   together (`proves_router_reached_together`) decides only when no path has the proof alone, and only when
+   the path with the longest outage (the most counted bad ticks) has it: a short outage of one path
+   says nothing about the rest of a longer outage. Then the ISP hop names the layer by its real answers on these
+   paths. One answer: the internet. Only silence: the line. A path on which the hop has no result (its probe
+   failed on the host) says nothing; when no path has a result, the line and the internet are not
+   separated (`upstream_problem`). One path alone reads only its own answers (ADR 0010).
 2. **Fewer ticks beside another failing path.** One counted tick is enough
    (`MIN_COMPARED_EVIDENCE_TICKS`); one path alone needs three. The second path that fails at the same
    time already shows that the failure is not one lost reply of a radio.
@@ -55,7 +58,7 @@ has the right rule since ADR 0010.
 ### Differences between live and offline
 
 The rule is one. Live has the ticks of this run and the debounced state of now; the report has the whole
-episode. So these cases differ, and no result blames a wrong layer (test
+episode. So these cases differ. In each of them, a result names a layer only with the proof of its own ticks (test
 `live_and_offline_differ_only_as_adr_0027_says`, and row H2 of `fs_a19_…`):
 
 | Case | Live | Offline |
@@ -65,6 +68,14 @@ episode. So these cases differ, and no result blames a wrong layer (test
 | 60 s `wan_down`, then 140 s `isp_down` under our own speed test: our ticks never move the live state, but they change the state of the episode | `internet_problem` | `router_or_beyond` |
 | A line outage, then the router hangs in the last 8 % | `router_problem` | `router_or_beyond` |
 | Our own speed test runs in the whole outage: our ticks never move the live state, and none of them is evidence | no outage (`all_ok_clean`) | `router_or_beyond` |
+| A second path fails only in a part of the outage that is shorter than half of it, and the first path has no proof alone | the layer | `single_path` for the first path (`wifi_problem` or `wired_problem` when the second path worked before, `router_or_beyond` with a third path) |
+| The router was silent on one path in 25 % of its bad ticks or more: the nearer failure names that episode | the layer | `mixed`; `router_problem` when each path has this |
+| The line fails, then the hop answers and the internet does not (or the reverse) | the layer of now | the layer of the most ticks |
+| The ISP hop answers for the first time in the last part of the outage | `internet_problem` or `line_problem` | `upstream_problem` |
+| The reverse: at the end of the outage a path loses its link, its address or the router, or its state is not known | `single_path`, `mixed`, `router_problem`, `wifi_problem`, `wired_problem`, `router_or_beyond` or `unknown`, from the state of now | the layer |
+
+The last five rows come from a check of 12,000 generated sequences with two and three paths (task 0816). The
+test has one sequence of each.
 
 We do not split the episode at a restart.
 
@@ -87,8 +98,12 @@ The report JSON and the web API have `router_or_beyond` itself. A verdict name t
 * Bad / cost: a router that never answers ping, with a silent ISP hop, never proves a line outage. Two
   paths then say `router_or_beyond`. The advice says how to separate the two.
 * Good: two weak paths that lose router replies in different ticks keep the layer (task 0816).
-* Bad / cost: an outage in which the router is silent on all paths in more than 5 % of the bad ticks, for
-  example first the router and then its WAN, has no layer (as with one path since ADR 0010).
+* Bad / cost: when no path has the proof alone, an outage in which the router is silent on all paths in more
+  than 5 % of the bad ticks of the longest outage, for example first the router and then its WAN, has no layer
+  (as with one path since ADR 0010). Ticks in which only a path with a shorter outage failed do not count.
+  A count over the ticks of all paths behind one router needs one more counter, shared by the paths. In 12,000
+  generated sequences it changes 6 live results and 12 episodes, each with 90 % to 95 % of answers.
+* Bad / cost: a path that has the proof alone in a short outage names the layer of a longer one (task 0819).
 * Bad / cost: a sample has no MAC of the gateway, so "the same router" is the same gateway address and the same
   subnet (`target_network::same_target`, step 3). Two routers of two lines can have the same private address and subnet.
   When both lines fail at the same time, an answer of one router can then hide a silent tick of the other.

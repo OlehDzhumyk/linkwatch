@@ -51,6 +51,9 @@ is step 3 of `target_network::same_target`. Limit: two routers of two lines can 
 subnet. Then an answer of one can fill a tick of the other. This needs two lines that fail
 at the same time; ADR 0027 names it as a cost.
 
+Review round 1: the share counts over the longest outage. Rows E, A and F of the review (a short outage beside a
+longer one with a silent router) are `router_or_beyond`; tests are in `two_path_turns.rs`.
+
 Result: the rule changes. The sentences `*_part` say "not every path proves alone", because in H1 no path has the
 proof alone. The sentences of `router_or_beyond` say "no path proves": two paths with different gateways can still
 have answers in turn (H6).
