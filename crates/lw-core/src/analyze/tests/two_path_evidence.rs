@@ -111,14 +111,14 @@ fn in_outage(i: i64, bad: Tick, good: Tick) -> Option<Tick> {
 fn sentence(code: &str) -> Option<&'static str> {
     Some(match code {
         "router_or_beyond" => {
-            "No path shows that the router answered through the outage — the fault is the router or the connection behind it, and they cannot be told apart."
+            "All paths failed, and nothing proves that the router answered through the whole outage — the fault is the router or the connection behind it, and they cannot be told apart."
         }
         "line" => "All paths reached the router but failed at the ISP hop — issue is on the access line.",
         "line_part" => {
-            "All paths failed, but the router answered on some of them only. Where it answered, the ISP hop did not — issue is on the access line."
+            "All paths failed, but only some of them prove that the router answered through the whole outage. On those, the ISP hop did not answer — issue is on the access line."
         }
         "internet_part" => {
-            "All paths failed, but the router answered on some of them only. Where it answered, the ISP hop answered too, and external internet targets timed out."
+            "All paths failed, but only some of them prove that the router answered through the whole outage. On those, the ISP hop answered too, and external internet targets timed out."
         }
         "internet" => "Local network and ISP hop answered, but external internet targets timed out.",
         "router" => "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.",
@@ -192,6 +192,39 @@ fn router_answers_in_a_part_of_the_ticks_or_under_our_own_load_are_no_proof() {
             tick: |_, i| in_outage(i, LINE_DOWN, FINE),
             speed: outage,
             live: "all_ok_clean",
+            ..OPEN
+        },
+    ]);
+}
+
+/// One of ten router replies of path `p` is lost, in other ticks on each path.
+fn loses_replies(p: usize, i: i64) -> Option<Tick> {
+    in_outage(i, if i % 10 == 5 * p as i64 { LAN_DOWN } else { LINE_DOWN }, FINE)
+}
+
+/// The router answered in a part of the outage, under the share of the proof. No sentence says that
+/// it did not answer (review r1 f1).
+#[test]
+fn a_router_that_answered_in_a_part_of_the_outage_is_not_called_silent() {
+    check(&[
+        Case { name: "r1 a: each path loses 10 % of the router replies", tick: loses_replies, ..OPEN },
+        Case {
+            name: "r1 b: a start in a router hang of 100 s, then the WAN is down for 100 s",
+            tick: |_, i| {
+                Some(match i {
+                    0..100 => LAN_DOWN,
+                    100..200 => LINE_DOWN,
+                    _ => FINE,
+                })
+            },
+            ..OPEN
+        },
+        Case {
+            name: "r1 c: the Wi-Fi loses 10 % of the router replies, the cable none",
+            tick: |p, i| if p == 0 { loses_replies(p, i) } else { in_outage(i, LINE_DOWN, FINE) },
+            live: "line_part",
+            offline: ("line_problem", High),
+            report: "line_part",
             ..OPEN
         },
     ]);
