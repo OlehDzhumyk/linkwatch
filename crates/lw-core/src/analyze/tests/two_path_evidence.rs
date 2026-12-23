@@ -10,7 +10,8 @@ use crate::model::LiveVerdict;
 use crate::verdict::{Headline, headline, live_only};
 
 /// The paths of a run; a case takes the first [`Case::paths`] of them.
-const PATHS: [(&str, IfaceRole); 3] = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet), ("wlo2", IfaceRole::Wifi)];
+const PATHS: [(&str, IfaceRole); 4] =
+    [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet), ("wlo2", IfaceRole::Wifi), ("eth1", IfaceRole::Ethernet)];
 const T0: i64 = 1_800_000_000;
 /// The seconds of a run.
 const SECS: i64 = 400;
@@ -35,12 +36,14 @@ pub(super) struct Case {
     pub(super) no_hop: fn(usize, i64) -> bool,
     /// The monitor starts again here: a new run id, new classifiers, the ISP hop not known.
     pub(super) restart: Option<i64>,
-    /// The code of the live headline at the last bad tick.
+    /// The second at which the live headline is read; `None`: the last bad tick.
+    pub(super) live_at: Option<i64>,
+    /// The code of the live headline at [`Case::live_at`].
     pub(super) live: &'static str,
     /// The cause and the confidence of every network-caused episode of the report.
     pub(super) offline: (&'static str, Confidence),
-    /// The same for the episodes of the cable, when they differ.
-    pub(super) offline_cable: Option<(&'static str, Confidence)>,
+    /// The same for the episodes of the paths after the first one, when they differ.
+    pub(super) offline_rest: Option<(&'static str, Confidence)>,
     /// The code of the report headline.
     pub(super) report: &'static str,
 }
@@ -85,7 +88,7 @@ fn run(case: &Case) -> Outcome {
         for (p, s) in samples.iter_mut().enumerate() {
             s.state = live_paths[p].feed(s, hop_seen, at(i)).0;
             if let Some(note) = live_paths[p].evidence_mut().tick_note() {
-                share_tick(&p, note, [0, 1, 2].iter().zip(live_paths.iter_mut().map(PathClassifier::evidence_mut)));
+                share_tick(&p, note, [0, 1, 2, 3].iter().zip(live_paths.iter_mut().map(PathClassifier::evidence_mut)));
             }
         }
         for (s, c) in samples.iter().zip(&live_paths) {
@@ -96,7 +99,7 @@ fn run(case: &Case) -> Outcome {
                 states.push(VerdictPath { role: s.role, state: c.state(), gateway: c.gateway_evidence(), blind: false });
             }
         }
-        if bad {
+        if bad && case.live_at.is_none_or(|t| i <= t) {
             let part_proven = part_proven(&states);
             live = Some(LiveVerdict { part_proven, ..LiveVerdict::new(verdict_of(&states, hop_seen), one_path(&states)) });
         }
@@ -154,7 +157,7 @@ pub(super) fn check(rows: &[Case]) {
         let o = run(c);
         let got = (o.live.code, o.report.code);
         let wrong_episode = |(iface, cause, conf): &(String, &'static str, Confidence)| {
-            let want = c.offline_cable.filter(|_| iface == PATHS[1].0).unwrap_or(c.offline);
+            let want = c.offline_rest.filter(|_| iface != PATHS[0].0).unwrap_or(c.offline);
             (*cause, *conf) != want
         };
         if got != (c.live, c.report) || o.offline.is_empty() || o.offline.iter().any(wrong_episode) {
@@ -178,9 +181,10 @@ pub(super) const OPEN: Case = Case {
     speed: NEVER,
     no_hop: NEVER,
     restart: None,
+    live_at: None,
     live: "router_or_beyond",
     offline: ("router_or_beyond", Medium),
-    offline_cable: None,
+    offline_rest: None,
     report: "router_or_beyond",
 };
 
@@ -265,7 +269,7 @@ fn live_and_offline_differ_only_as_adr_0027_says() {
             },
             live: "line_part",
             offline: ("single_path", Low),
-            offline_cable: Some(("line_problem", High)),
+            offline_rest: Some(("line_problem", High)),
             report: "single_incidents",
             ..OPEN
         },
@@ -355,9 +359,10 @@ fn a_router_answer_on_one_path_keeps_the_layer_of_two_paths() {
         speed: NEVER,
         no_hop: NEVER,
         restart: None,
+        live_at: None,
         live: "line",
         offline: ("line_problem", High),
-        offline_cable: None,
+        offline_rest: None,
         report: "line",
     };
     const INTERNET: Case = Case { live: "internet", offline: ("internet_problem", High), report: "internet", ..LINE };

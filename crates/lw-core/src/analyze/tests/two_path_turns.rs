@@ -134,7 +134,7 @@ fn a_short_outage_does_not_prove_the_layer_of_a_long_one() {
                 297..300 => Some(if p == 0 { LAN_DOWN } else { LINE_DOWN }),
                 _ => Some(FINE),
             },
-            offline_cable: Some(("single_path", Low)),
+            offline_rest: Some(("single_path", Low)),
             report: "single_incidents",
             ..OPEN
         },
@@ -146,7 +146,7 @@ fn a_short_outage_does_not_prove_the_layer_of_a_long_one() {
                 280..300 => Some(if p == 0 { LAN_DOWN } else { LINE_DOWN }),
                 _ => Some(FINE),
             },
-            offline_cable: Some(("single_path", Low)),
+            offline_rest: Some(("single_path", Low)),
             report: "single_incidents",
             ..OPEN
         },
