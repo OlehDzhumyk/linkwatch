@@ -16,6 +16,7 @@ The workspace forbids `unsafe`. Without it a Mac gives no byte counters, no link
 ## Done when
 
 - [ ] An ADR names the crate, what it may hold, and the rule for each block: a safe function around it, a comment that proves it, a test. All other crates keep `forbid`.
+- [ ] README says the truth about `unsafe`: today it says that linkwatch has none of its own.
 - [ ] The crate holds only system calls: no rule, no format, no decision. Existing safe crates of other authors were compared first, with the reason for the choice.
 - [ ] Link state, address and route events, and interface counters of macOS come through it. Bytes come from `IFDATA_GENERAL`, because the other source cuts them to 32 bits (MF10). A row has a counter above 4 GiB.
 - [ ] V72: multicast, drops, collisions and MTU. V82: EEE and flow control flags (docs/design/collection-inventory.md).
