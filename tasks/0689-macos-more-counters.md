@@ -16,7 +16,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 
 ## Done when
 
-- [ ] V70, V71: counters of ARP, IP, UDP and ICMP. TCP of the whole system is never stored: it is always 0 on a Mac.
+- [ ] V70, V71: counters of ARP, IP, UDP and ICMP. TCP of the whole system is not stored: the kernel gives 0 to a program that is not root (docs/design/platform-facts.md, MF16).
 - [ ] V75: bytes of `awdl0` and `llw0`. V78: load of each CPU, swap, linkwatch itself.
 - [ ] V73, V74, V76, V77, V79, V80, V83, V84: each value first runs in a small program without extra rights. The report says "ran" or "refused". A value that is refused is `permission`.
 - [ ] V81: UPnP, path trace, path MTU, public address and speed test run on the Mac, or the signal set says `not_built`.
