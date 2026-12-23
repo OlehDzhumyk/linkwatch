@@ -88,7 +88,7 @@ function tonesOf(s) {
     const wan = s.router?.wan_status;
     const rtrBad = s.verdict === "router_problem" || Boolean(wan && wan.toLowerCase() !== "connected");
     const worst = paths.reduce((w, p) => worse(w, p.tone), "ok");
-    // Without a router answer on any path the router is a suspect, never "ok" (ADR 0027).
+    // When no path proves that the router answered, the router is a suspect, never "ok" (ADR 0027).
     const suspect = s.verdict === "router_or_beyond" || (worst === "bad" && names.length === 1);
     const router = rtrBad ? "bad" : suspect ? "warn" : "ok";
     return { host, paths, router, isp, net, dns };

@@ -400,7 +400,7 @@ fn verdicts() {
     assert_eq!(proven(&[(Wifi, WanDown), (Ethernet, WanDown)], true), Verdict::InternetProblem);
     // The ISP hop was never seen: beyond the router, but the line and the internet look alike.
     assert_eq!(proven(&[(Wifi, WanDown), (Ethernet, WanDown)], false), Verdict::UpstreamProblem);
-    // No path shows that the router answered: the router or the connection behind it (ADR 0027).
+    // No path proves that the router answered: the router or the connection behind it (ADR 0027).
     for isp_known in [true, false] {
         assert_eq!(verdict(&[(Wifi, WanDown), (Ethernet, IspDown)], isp_known), Verdict::RouterOrBeyond);
     }

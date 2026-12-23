@@ -197,6 +197,38 @@ fn router_answers_in_a_part_of_the_ticks_or_under_our_own_load_are_no_proof() {
     ]);
 }
 
+/// The differences between live and offline that ADR 0027 names: live has the ticks of this run and the
+/// state of now, the report has the whole episode.
+#[test]
+fn live_and_offline_differ_only_as_adr_0027_says() {
+    check(&[
+        // Our own ticks never move the live state; offline they change the state of the episode.
+        Case {
+            name: "60 s without internet, then the hop fails too under our own speed test",
+            tick: |_, i| in_outage(i, if i < 160 { WAN_DOWN } else { LINE_DOWN }, FINE),
+            speed: |i| (160..300).contains(&i),
+            live: "internet",
+            ..OPEN
+        },
+        Case {
+            name: "the line fails, the router hangs in the last 8 %",
+            tick: |_, i| in_outage(i, if i < 284 { LINE_DOWN } else { LAN_DOWN }, FINE),
+            live: "router",
+            ..OPEN
+        },
+        // The new run never saw the ISP hop.
+        Case {
+            name: "a restart inside a line outage",
+            tick: |_, i| in_outage(i, LINE_DOWN, FINE),
+            restart: Some(160),
+            live: "upstream",
+            offline: ("line_problem", High),
+            report: "line",
+            ..OPEN
+        },
+    ]);
+}
+
 /// One of ten router replies of path `p` is lost, in other ticks on each path.
 fn loses_replies(p: usize, i: i64) -> Option<Tick> {
     in_outage(i, if i % 10 == 5 * p as i64 { LAN_DOWN } else { LINE_DOWN }, FINE)
