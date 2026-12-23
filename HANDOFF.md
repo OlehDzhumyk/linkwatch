@@ -20,13 +20,13 @@ Updated: 2026-12-23 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
-| 0804 one text rule for configuration errors (the owner permitted it during the pause) | named by the worker | coordinator | review by Opus, merge, full CI. Private note: `.git/handover/private-2026-12-23-1.md` |
+| 0804 one text rule for configuration errors | `t3/config-errors-fixed-texts` | "0804" | reviewed by Opus (merge); full CI over the LAN, then merge. Then 0815. Private note: `.git/handover/private-2026-12-23-1.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
 Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, then enable the service (owner only).
 
-## 3. Next, only after the pause (ordered)
+## 3. Next (ordered). Owner 2026-12-23: ONE worker at a time may work; 0815 first
 Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3.
 The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old list; each task says it.
 1. False results first (owner 2026-12-23), before new collectors: 0769, 0770, 0784, 0787, 0799. They share `analyze/**`: one after another, or exact files in the brief.
