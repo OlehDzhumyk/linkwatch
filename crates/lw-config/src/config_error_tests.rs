@@ -147,17 +147,6 @@ fn the_error_says_what_to_correct() {
         ("web.FAKEVALUE-1 = 1", "line 1: unknown key"),
         ("web = { token = 5 }", "line 1, key web: wrong type of value; it must be a text in quotes"),
         ("web = { token = \"FAKEVALUE-1\" }", "line 1: web.token must be at least 16 characters"),
-        // A table in place of one of the permitted words.
-        ("[web]\nview = { open = 1 }", "line 2, key view: wrong type of value; it must be a text in quotes"),
-        ("[web]\nview = { open = 1, FAKEVALUE-1 = 1 }", "line 2, key view: wrong type of value; it must be a text in quotes"),
-        ("[web]\nview = {}", "line 2, key view: wrong type of value; it must be a text in quotes"),
-        // The wrong number of brackets.
-        ("[[web]]\nview = \"open\"", "line 1, key web: this table is in the file one time only: write [web], not [[web]]"),
-        (
-            "[[storage.retention]]\nmax_bytes = 1",
-            "line 1, key storage.retention: this table is in the file one time only: write [storage.retention], not",
-        ),
-        ("[interfaces]\nname = \"FAKEVALUE-1\"", "line 1, key interfaces: this table is one of a list: write [[interfaces]], not"),
         ("web = \"FAKEVALUE-1\"", "line 1, key web: wrong type of value; it must be a table"),
         ("[web]\n[web]", "line 2, key web: duplicate key"),
         ("[evidence]\nlevel = \"deep\"", "line 2, key level: evidence.level = \"deep\" is not allowed"),
@@ -165,17 +154,6 @@ fn the_error_says_what_to_correct() {
         // line of the real error.
         ("intervals = 5\n[web]\nenabled = 1", "line 3, key enabled: wrong type"),
         ("[router]\nnvd_api_key = 2026-01-01\n[web]\nview = \"FAKEVALUE-1\"", "line 4, key view: the value is not permitted"),
-        // The same kind of error, or another one, at a value that loads: the line is of the real error,
-        // or there is no line.
-        (
-            "[router]\nnvd_api_key = 2026-01-01\n[web]\nFAKEVALUE-1 = 5",
-            "unknown key; the keys of this table are enabled, listen, token, view",
-        ),
-        ("[router]\nnvd_api_key = 2026-01-01\n[web]\ntoken = 5", "line 4, key token: wrong type of value; it must be a text in quotes"),
-        (
-            "[alerts]\nbearer_token = 2026-01-01\n[[interfaces]]\nname = \"a\"\n[[interfaces]]\nname = 5",
-            "wrong type of value; it must be a text in quotes",
-        ),
         // Validation: the key that is not in the file gives the line of its table, or no line.
         ("# x\n[alerts]\nenabled = true", "line 2: alerts.webhook_url must be set"),
         ("[alerts]\nwebhook_url = \"https://FAKEVALUE-1@example.com/FAKEVALUE-1\"", "line 2: alerts.webhook_url: invalid host"),
@@ -195,6 +173,42 @@ fn the_error_says_what_to_correct() {
         ("[advisor]\naccept = [\"FAKEVALUE-1\"]", "line 2: advisor.accept[0] is not an acceptable risk code"),
         ("[storage.retention]\nmax_bytes = 77", "line 1: storage.retention is outside its limits; fix: set storage.retention.max_bytes"),
     ];
+    each_error_starts_with(rows);
+}
+
+/// Task 0815, review of 0804: a table in the wrong form, and the line of the error when the file has
+/// another value that only a direct read refuses.
+#[test]
+fn the_error_of_a_table_and_of_a_second_value_is_sure() {
+    let rows: &[(&str, &str)] = &[
+        // A table in place of one of the permitted words.
+        ("[web]\nview = { open = 1 }", "line 2, key view: wrong type of value; it must be a text in quotes"),
+        ("[web]\nview = { open = 1, FAKEVALUE-1 = 1 }", "line 2, key view: wrong type of value; it must be a text in quotes"),
+        ("[web]\nview = {}", "line 2, key view: wrong type of value; it must be a text in quotes"),
+        // The wrong number of brackets.
+        ("[[web]]\nview = \"open\"", "line 1, key web: this table is in the file one time only: write [web], not [[web]]"),
+        (
+            "[[storage.retention]]\nmax_bytes = 1",
+            "line 1, key storage.retention: this table is in the file one time only: write [storage.retention], not",
+        ),
+        ("[interfaces]\nname = \"FAKEVALUE-1\"", "line 1, key interfaces: this table is one of a list: write [[interfaces]], not"),
+        // The same kind of error, or another one, at a value that loads: the line is of the real error,
+        // or there is no line.
+        (
+            "[router]\nnvd_api_key = 2026-01-01\n[web]\nFAKEVALUE-1 = 5",
+            "unknown key; the keys of this table are enabled, listen, token, view",
+        ),
+        ("[router]\nnvd_api_key = 2026-01-01\n[web]\ntoken = 5", "line 4, key token: wrong type of value; it must be a text in quotes"),
+        (
+            "[alerts]\nbearer_token = 2026-01-01\n[[interfaces]]\nname = \"a\"\n[[interfaces]]\nname = 5",
+            "wrong type of value; it must be a text in quotes",
+        ),
+    ];
+    each_error_starts_with(rows);
+}
+
+/// (file, start of its error)
+fn each_error_starts_with(rows: &[(&str, &str)]) {
     let mut wrong = Vec::new();
     for (text, want) in rows {
         let got = load_error(text).unwrap_or_else(|| "loaded".into());
