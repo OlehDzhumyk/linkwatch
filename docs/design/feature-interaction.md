@@ -437,6 +437,7 @@ Owner 2026-12-22: accepted, with one change. **Collection is never delayed becau
 | 0652 | only the values that `compare` reads today | the others need no code before a second platform exists |
 | 0230, 0231, 0232, 0233, 0234 | not part of this plan | they add other faults, not another reason for the same second; 0232 waits for the owner. The rule of section 5 holds for them too |
 | 0708 to 0716 (load test between two own devices, [load-and-pair-tests.md](load-and-pair-tests.md)) | not part of this plan | after the collectors and the spec 0577. The window of the load is an act of the observer: it can only take blame from the network |
+| 0717 to 0726 (one console, several meters, [console-and-meters.md](console-and-meters.md), draft) | not part of this plan | they add no signal and no verdict. The notice of a test between two other devices has the same rule |
 
 ## 9. New Ukrainian texts
 
