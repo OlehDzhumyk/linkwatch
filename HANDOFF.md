@@ -21,7 +21,7 @@ Updated: 2026-12-23 by coordinator thread 12
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 | 0815 fixed error texts in the other modules | `t3/task-0815` | "0815" | worker repairs f1 to f5 of round 1 (`reviews/2026-12-23-0815-*`); then round 2 only for `position` and `brackets_text`; merge with `.git/briefs/0815.md`. Private note: `.git/handover/private-2026-12-23-1.md` |
-| 0770 a layer beyond the router needs an answer of the router | `t3/task-0770` (a13d2f71) | "0770" | full CI green; review by Opus runs (max 3 rounds). After the merge: `LINKWATCH_UPDATE_GOLDEN=1` for the private session `local-k-a` (accepted, decision 43), then `verify-changed.sh`. Merge with `.git/briefs/0770.md` |
+| 0770 a layer beyond the router needs an answer of the router | `t3/task-0770` (a13d2f71) | "0770" | full CI green; review round 1: back, f1 must (texts; words in the review thread). Send f1 to f5 to its thread when the worker of 0815 ends; round 2 only for texts, `summary.json`, documents. After the merge: `LINKWATCH_UPDATE_GOLDEN=1` for the private session `local-k-a` (accepted, decision 43), then `verify-changed.sh`. Merge with `.git/briefs/0770.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
