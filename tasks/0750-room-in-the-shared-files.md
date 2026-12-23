@@ -1,11 +1,11 @@
 ---
 id: 0750
 title: "Before the collectors: room in the files that each collector changes"
-status: todo
+status: done
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/task-0750
 ---
 
 ## Why
@@ -16,10 +16,10 @@ Kind: refactor (no golden file changes, no change of any output).
 
 ## Done when
 
-- [ ] `EventKind` lives in `crates/lw-model/src/model/event_kind.rs`; its users do not change their imports.
-- [ ] The bundle rules of records and of events are two files. The guest rules of records and of events are two files.
-- [ ] Each file that a new event kind changes has at least 100 free lines (`wc -l` before and after in the report).
-- [ ] No golden file, no compat list, no ts-rs binding and no bundle output changes. `git diff` shows moves only, no new rule.
+- [x] `EventKind` lives in `crates/lw-model/src/model/event_kind.rs`; its users do not change their imports.
+- [x] The bundle rules of records and of events are two files. The guest rules of records and of events are two files.
+- [x] Each file that a new event kind changes has at least 100 free lines (`wc -l` before and after in the report).
+- [x] No golden file, no compat list, no ts-rs binding and no bundle output changes. `git diff` shows moves only, no new rule.
 
 ## How to check
 

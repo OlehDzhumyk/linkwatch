@@ -135,7 +135,9 @@ Rules: no sockets, no files, no `Utc::now()`. Time comes in the data. Every thre
 named constant with a reason, in one `limits` module per area, or a `config` field.
 
 - `model`: shared types. Config targets are `IpAddr` (task 0235); the recorded `LinkState` addresses
-  stay `Ipv4Addr`, and IPv6 data comes as new fields (R10, task 0462).
+  stay `Ipv4Addr`, and IPv6 data comes as new fields (R10, task 0462). The event kinds are in
+  `model/event_kind.rs`. A new kind also needs a decision in the bundle rules (§3.4) and the guest
+  rules (§3.3).
 - `classify`: per-tick path state (`instant_state`, `PathClassifier`) and the instant layer
   verdict (`verdict`). Magic numbers move to `classify::limits` (P8). One path names a layer
   only with the gateway evidence of its episode (`one_path_verdict`, ADR 0010).
@@ -201,7 +203,8 @@ named constant with a reason, in one `limits` module per area, or a `config` fie
   report reads only new lines (ROADMAP §9) and has no line limit. The web cache (`REPORT_FRESH`)
   is in `crates/lw-web/src/api/report_cache.rs`.
 - `lw-run` (`crates/lw-run/src/`): live measurement. Tick logic (`tick.rs`, `tick/`) is apart from
-  the tasks. It uses `classify` and writes through `lw-store`.
+  the tasks. It uses `classify` and writes through `lw-store`. `lib.rs` has the shared context
+  (`Ctx`) and the run; `supervisor.rs` restarts and stops the tasks.
   `availability_pct` of `summary.json` follows the report's rule from its one place
   (`lw_core::analyze::availability`): a path counts from its first tick with link, every bad tick
   counts, and the session number is the lowest measured path (null without one). It covers the last
@@ -221,7 +224,9 @@ Surfaces format and transport. They hold no rules.
 - `lw-web` (`crates/lw-web/src/`): `api/mod.rs` has the route table, errors and shared helpers. One
   file per area: `live.rs`, `report.rs`, `sessions.rs`, `site.rs`, `router.rs`, `control.rs`; also
   `auth.rs` (token, same-origin, JSON and rate-limit checks), `index.rs` (the session index that
-  sessions, plan and control share), `report_cache.rs` and `report_types.rs`. Handlers call
+  sessions, plan and control share), `report_cache.rs` and `report_types.rs`. What a guest sees:
+  `guest_view.rs`, with the rules of the records in `guest_view/records.rs` and of the events in
+  `guest_view/events.rs`. Handlers call
   `lw-session` and `verdict::headline` (R7). Beside `api/`: `access.rs` (the guard of every
   request: token, cookie, Host check, security headers) and `signin.rs` (the sign-in page).
 - `lw-support-report` (`crates/lw-support-report/src/`): consumes `SessionResult` and `Headline`.
@@ -233,6 +238,8 @@ Surfaces format and transport. They hold no rules.
 
 `lw-sense` (`probe/`, `link.rs`, `wifi/`, `host.rs`, `lan.rs`), `lw-store` and `lw-clock` (`mono_ns`, `boot_ns`,
 `boot_id`; `lw_sense::clock` re-exports it).
+The copy rule of an evidence bundle is `lw-store/src/evidence/redact.rs`, with the rules of the records
+in `redact/records.rs` and of the events in `redact/events.rs`.
 `lw_store::read::iter` gives one iterator per stream. The time merge of samples and events is not
 in the store: it lives in `crates/lw-session/src/by_time.rs`. The probe API takes `IpAddr` (task
 0235): `ping` and `query_with_answers` give `ipv6_unsupported` for an IPv6 address, and
