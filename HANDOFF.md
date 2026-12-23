@@ -21,6 +21,7 @@ Updated: 2026-12-23 by coordinator thread 12
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
+| Text only, delegated agents: plan editor, screens of planned features, scenarios of the computer, scenarios of storage and web, installation | `t3/site-editor-design`, others not yet named | coordinator | running; merge when each report is checked |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
 Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, then enable the service (owner only).
@@ -51,6 +52,8 @@ Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3 (draft)
 | 14 | GitHub: no force push and no deletion of `master`, `v*` tags only by a deliberate step; `SECURITY.md` and private vulnerability reports; a linter for promises without `await` (research 2026-12-23). `cargo mutants`: 0111 was dropped by the owner on 2026-12-21, stays dropped | yes; after the pause |
 | 15 | Map of features: drop 0716, 0726, 0559; two collectors may run together when only the registration files are common (K9); one recording window of 7 days on lab after the last Linux collector (K21) | yes to all three |
 | 16 | Change of `.github/workflows`: macOS job at night and before a release, not for each push (0764: 9 false red runs of 58); run the packaged binary before publication (0765) | yes to both; after the pause |
+| 17 | One session of comparison by hand after the pause (0768): two Linux computers, `irtt`, `iperf3`, `tshark`, root (`docs/design/reference-tools.md`) | yes |
+| 18 | First work after the pause: 0769 and 0770 (false "clean" and false blame, audit of 2026-12-23), before new collectors | yes |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
