@@ -1,6 +1,6 @@
 ---
 id: 0677
-title: "Linux: the small values that lan-and-web-collection.md put to "later""
+title: "Linux: the small values that lan-and-web-collection.md put to 'later'"
 status: todo
 priority: p1
 size: s
@@ -22,4 +22,4 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 
 Tests, each red without the change; full CI on the CI host.
 
-Files you own: `crates/lw-sense/src/**`, `crates/lw-run/src/**`, `crates/lw-model/src/**`, `crates/lw-store/src/evidence/**`, `testdata/compat/**`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/CONTRACTS.md`, `docs/design/lan-and-web-collection.md`, `CHANGELOG.md`
+Files you own: `crates/lw-sense/src/run_counters.rs`, `crates/lw-sense/src/run_counters/host.rs`, `crates/lw-sense/src/run_counters/psi.rs`, `crates/lw-sense/src/run_counters/tests.rs`, `crates/lw-sense/src/managers/mod.rs`, `crates/lw-sense/src/managers/parse.rs`, `crates/lw-sense/src/managers/parse_tests.rs`, `crates/lw-run/src/managers_task.rs`, `crates/lw-run/src/managers_task_tests.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-model/src/manager_event.rs`, `crates/lw-model/src/model.rs` (exports only), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-store/src/evidence/redact_tests.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `crates/lw-store/src/compat_tests.rs`, `testdata/compat/session-fields.txt`, `testdata/compat/api-fields.txt`, `src/web/ui/src/api/**` (generated), `src/web/ui/dist/**` (generated), `docs/CONTRACTS.md`, `docs/design/lan-and-web-collection.md`, `CHANGELOG.md`, `tasks/0677-*.md`

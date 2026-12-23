@@ -25,9 +25,10 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
 - [ ] V18: count of echo answers with a wrong token (docs/design/collection-inventory.md).
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
 
-Files you own: `crates/lw-sense/src/probe/{icmp,icmp6}.rs`, `crates/lw-sense/src/probe/icmp/**`, new `crates/lw-sense/src/probe/late.rs`, `crates/lw-model/src/model/probe.rs`, new `crates/lw-model/src/model/probe_detail.rs`, new `crates/lw-run/src/tick/late.rs`, `crates/lw-run/src/tick.rs` (it must become smaller), `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0668-*.md`
+Files you own: `crates/lw-sense/src/probe/icmp.rs`, `crates/lw-sense/src/probe/icmp6.rs`, `crates/lw-sense/src/probe/icmp/**`, `crates/lw-sense/src/probe/echo.rs`, `crates/lw-sense/src/probe/echo_tests.rs`, `crates/lw-sense/src/probe/echo_stamp_tests.rs`, `crates/lw-sense/src/probe/stamp.rs`, `crates/lw-sense/src/probe/stamp_other.rs`, `crates/lw-sense/src/probe/stamp_tests.rs`, `crates/lw-sense/src/probe/v6.rs`, `crates/lw-sense/src/probe/mod.rs`, new `crates/lw-sense/src/probe/late.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-model/src/model/probe.rs`, new `crates/lw-model/src/model/probe_detail.rs`, `crates/lw-run/src/tick.rs` (it must become smaller), new `crates/lw-run/src/tick/late.rs`, `crates/lw-run/src/tick/echo4.rs`, `crates/lw-run/src/tick/ipv6.rs`, `crates/lw-model/src/model.rs` (two event kinds), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-store/src/evidence/redact_tests.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `crates/lw-store/src/compat_tests.rs`, `testdata/compat/session-fields.txt`, `testdata/compat/api-fields.txt`, `src/web/ui/src/api/**` (generated), `src/web/ui/dist/**` (generated), `docs/CONTRACTS.md`, `docs/LIMITS.md`, `CHANGELOG.md`, `tasks/0668-*.md`

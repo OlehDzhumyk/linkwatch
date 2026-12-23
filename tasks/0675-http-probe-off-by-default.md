@@ -25,9 +25,10 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] The text in the example config says what the server learns. CHANGELOG has the downgrade note.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
 
-Files you own: new `crates/lw-speed/src/http_probe.rs`, `crates/lw-speed/src/lib.rs` (only the module line), new `crates/lw-run/src/http_probe_task.rs`, `crates/lw-run/src/lib.rs`, new `crates/lw-model/src/model/http_probe.rs`, `crates/lw-config/src/**`, `testdata/compat/config-keys.txt`, `examples/linkwatch.toml`, `packaging/linkwatch.toml`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0675-*.md`
+Files you own: new `crates/lw-speed/src/http_probe.rs`, `crates/lw-speed/src/lib.rs` (only the module line), new `crates/lw-run/src/http_probe_task.rs`, `crates/lw-run/src/lib.rs`, new `crates/lw-model/src/model/http_probe.rs`, `crates/lw-config/src/**`, `testdata/compat/config-keys.txt`, `examples/linkwatch.toml`, `packaging/linkwatch.toml`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0675-*.md`

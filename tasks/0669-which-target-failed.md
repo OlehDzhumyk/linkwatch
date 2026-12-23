@@ -23,9 +23,10 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] The day size is measured with and without the new fields, and the report has both numbers.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
 
-Files you own: `crates/lw-run/src/tick.rs` (it must become smaller), new `crates/lw-run/src/tick/multi.rs`, `crates/lw-run/src/tick/ipv6.rs`, `crates/lw-sense/src/probe/{mod,tcp,tcp6}.rs`, `crates/lw-run/src/background.rs`, new `crates/lw-model/src/model/isp_hop_search.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0669-*.md`
+Files you own: `crates/lw-run/src/tick.rs` (it must become smaller), new `crates/lw-run/src/tick/multi.rs`, `crates/lw-run/src/tick/ipv6.rs`, `crates/lw-sense/src/probe/{mod,tcp,tcp6}.rs`, `crates/lw-run/src/background.rs`, new `crates/lw-model/src/model/isp_hop_search.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0669-*.md`

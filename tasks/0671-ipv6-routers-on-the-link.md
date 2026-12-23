@@ -23,9 +23,10 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] Table test: two routers with one metric; a router with lifetime 0; no IPv6; 9 routers; a cut answer of the kernel.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
 
-Files you own: new `crates/lw-sense/src/routers6.rs`, new `crates/lw-sense/src/routers6/**`, new `crates/lw-run/src/routers6_task.rs`, new `crates/lw-model/src/model/routers6.rs`, `crates/lw-sense/src/rtnl_events/{parse,socket}.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0671-*.md`
+Files you own: new `crates/lw-sense/src/routers6.rs`, new `crates/lw-sense/src/routers6/**`, new `crates/lw-run/src/routers6_task.rs`, new `crates/lw-model/src/model/routers6.rs`, `crates/lw-sense/src/rtnl_events/{parse,socket}.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0671-*.md`

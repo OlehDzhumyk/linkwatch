@@ -26,9 +26,10 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] V27, first half: this is a virtual machine, yes or no (docs/design/collection-inventory.md).
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated. The report has the measured time of each new read and the bytes per day of one real hour.
 
-Files you own: new `crates/lw-sense/src/run_counters/cpu_split.rs`, new `crates/lw-sense/src/run_counters/irq.rs`, new `crates/lw-sense/src/run_counters/own.rs`, `crates/lw-sense/src/run_counters.rs`, `crates/lw-sense/src/host.rs`, `crates/lw-sense/src/host/**`, `crates/lw-run/src/counters_task.rs`, new `crates/lw-model/src/model/cpu_counters.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0684-*.md`
+Files you own: `crates/lw-sense/src/run_counters.rs`, `crates/lw-sense/src/run_counters/host.rs`, `crates/lw-sense/src/run_counters/tests.rs`, new `crates/lw-sense/src/run_counters/cpu_split.rs`, new `crates/lw-sense/src/run_counters/irq.rs`, new `crates/lw-sense/src/run_counters/own.rs`, `crates/lw-sense/src/host.rs`, `crates/lw-sense/src/host/**`, `crates/lw-run/src/counters_task.rs`, new `crates/lw-model/src/model/cpu_counters.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-model/src/model.rs` (exports only), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-store/src/evidence/redact_tests.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `crates/lw-store/src/compat_tests.rs`, `testdata/compat/session-fields.txt`, `testdata/compat/api-fields.txt`, `src/web/ui/src/api/**` (generated), `src/web/ui/dist/**` (generated), `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0684-*.md`

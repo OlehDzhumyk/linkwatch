@@ -24,9 +24,10 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
 - [ ] F2: the clock offset does not come from `adjtimex`: the systemd unit blocks it. Use the chrony reply or D-Bus `timesync1` (docs/design/collection-inventory.md), section 3.0.
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
 
-Files you own: new `crates/lw-model/src/model/reader_state.rs`, `crates/lw-model/src/model/observer_samples.rs`, new `crates/lw-run/src/reader_state.rs`, `crates/lw-run/src/{observer,public_addr_task,wifi_tasks}.rs`, `crates/lw-sense/src/resolvers.rs`, `crates/lw-sense/src/{host,host/clock}.rs`, `crates/lw-router/src/lib.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0667-*.md`
+Files you own: new `crates/lw-model/src/model/reader_state.rs`, `crates/lw-model/src/model/observer_samples.rs`, new `crates/lw-run/src/reader_state.rs`, `crates/lw-run/src/{observer,public_addr_task,wifi_tasks}.rs`, `crates/lw-sense/src/resolvers.rs`, `crates/lw-sense/src/{host,host/clock}.rs`, `crates/lw-router/src/lib.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0667-*.md`
