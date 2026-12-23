@@ -27,4 +27,4 @@ Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), se
 
 The tests, each red without the rule; full CI on the CI host. The tests of the home rules do not change.
 
-Files you own: new `crates/lw-core/src/home_network/recording.rs`, `crates/lw-core/src/home_network.rs` (the module line and what it must share), `crates/lw-core/src/limits.rs`, `CHANGELOG.md`, `tasks/0693-*.md`
+Files you own: new `crates/lw-core/src/home_network/recording.rs`, new `crates/lw-core/src/home_network/recording_tests.rs`, `crates/lw-core/src/home_network.rs` (the module line and what it must share), `crates/lw-core/src/home_network/setup.rs` (visibility only), `crates/lw-core/src/home_network/subnet.rs` (visibility only), `crates/lw-core/src/limits.rs`, `CHANGELOG.md`, `tasks/0693-*.md`
