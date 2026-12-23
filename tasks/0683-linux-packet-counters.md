@@ -24,9 +24,10 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated. The report has the measured time of each new read and the bytes per day of one real hour.
 
-Files you own: `crates/lw-sense/src/run_counters/**`, new `crates/lw-sense/src/run_counters/transport.rs`, new `crates/lw-sense/src/probe/own_drops.rs`, `crates/lw-sense/src/probe/mod.rs`, `crates/lw-run/src/counters_task.rs`, `crates/lw-run/src/tick.rs` (only the call; it must not grow), new `crates/lw-model/src/model/transport_counters.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0683-*.md`
+Files you own: `crates/lw-sense/src/run_counters/**`, new `crates/lw-sense/src/run_counters/transport.rs`, new `crates/lw-sense/src/probe/own_drops.rs`, `crates/lw-sense/src/probe/mod.rs`, `crates/lw-run/src/counters_task.rs`, `crates/lw-run/src/tick.rs` (only the call; it must not grow), new `crates/lw-model/src/model/transport_counters.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0683-*.md`

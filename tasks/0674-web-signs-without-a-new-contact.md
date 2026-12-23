@@ -24,9 +24,10 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
 - [ ] V63: this host uses a proxy, yes or no; never the address (docs/design/collection-inventory.md).
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
 
-Files you own: `crates/lw-sense/src/managers/**`, new `crates/lw-sense/src/portal_option.rs`, `crates/lw-run/src/managers_task.rs`, new `crates/lw-model/src/model/web_state.rs`, `crates/lw-model/src/model/speed.rs`, `crates/lw-speed/src/lib.rs`, new `crates/lw-speed/src/stages.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0674-*.md`
+Files you own: `crates/lw-sense/src/managers/**`, new `crates/lw-sense/src/portal_option.rs`, `crates/lw-run/src/managers_task.rs`, new `crates/lw-model/src/model/web_state.rs`, `crates/lw-model/src/model/speed.rs`, `crates/lw-speed/src/lib.rs`, new `crates/lw-speed/src/stages.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0674-*.md`

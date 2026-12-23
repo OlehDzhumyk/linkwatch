@@ -24,9 +24,10 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
+- [ ] A guest sees no new address, name or raw total (test).
 
 ## How to check
 
 The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated. The report has the measured time of each new read and the bytes per day of one real hour.
 
-Files you own: `crates/lw-sense/src/wifi/{station,rate_info,nl80211,mod,mlme}.rs`, new `crates/lw-sense/src/wifi/radio_facts.rs`, new `crates/lw-sense/src/bluetooth.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-run/src/wifi_tasks.rs`, `crates/lw-model/src/model/wifi.rs`, new `crates/lw-model/src/model/radio_facts.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0685-*.md`
+Files you own: `crates/lw-sense/src/wifi/{station,rate_info,nl80211,mod,mlme}.rs`, new `crates/lw-sense/src/wifi/radio_facts.rs`, new `crates/lw-sense/src/bluetooth.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-run/src/wifi_tasks.rs`, `crates/lw-model/src/model/wifi.rs`, new `crates/lw-model/src/model/radio_facts.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0685-*.md`
