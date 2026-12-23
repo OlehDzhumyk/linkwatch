@@ -20,7 +20,7 @@ Updated: 2026-12-23 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
-| 0770 a layer beyond the router needs an answer of the router | `t3/task-0770` (5125b335) | "0770" | f1 to f5 repaired, full CI green; review round 2 runs (private note of 0804 and 0815: `.git/handover/private-2026-12-23-1.md`). Merge with `.git/briefs/0770.md`. After the merge: `LINKWATCH_UPDATE_GOLDEN=1` for the private session `local-k-a` (accepted, decision 43), then `verify-changed.sh`. Then 0816 |
+| 0816 one answer of the router counts for all failing paths | `t3/task-0816` | "0816" | one worker, brief `.git/briefs/0816.md`; state table before code; the task is dropped if the table says no. Then an Opus review (neon has no quota) and the merge over the LAN. Private note of 0804 and 0815: `.git/handover/private-2026-12-23-1.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
@@ -29,7 +29,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 ## 3. Next (ordered). Owner 2026-12-23: ONE worker at a time may work
 Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3.
 The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old list; each task says it.
-1. False results first (owner 2026-12-23), before new collectors: 0770, 0816 (brief `.git/briefs/0816.md`; set `@BASE@` after the merge of 0770), 0784, 0787, then 0703, 0769, 0799 (each needs the one before). They share `analyze/**`: one after another.
+1. False results first (owner 2026-12-23), before new collectors: 0816 (in work), 0784, 0787, then 0703, 0769, 0799 (each needs the one before). They share `analyze/**`: one after another.
 2. Preparation: 0750, then 0751; 0752 before 0668; 0753; 0184 (one test constructor).
 3. Collectors: 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Two at one time only by rule 3 of coordinator.md. Fill `@BASE@` and narrow `lw-run/src/**` in the briefs of 0642, 0643, 0649, 0650. 0760 before 0672. After the last one: one recording of 7 days on lab (0755), the owner names the day.
 4. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
