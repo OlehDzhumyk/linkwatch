@@ -1,6 +1,6 @@
 # Upload test and the delay under upload (spec for task 0232)
 
-Status: draft for the owner, 2026-12-22. Docs only. Base: af2635f4.
+Status: postponed by the owner, 2026-12-23: do not build it. Only step U1 (0635) stays; the owner accepted it with feature-interaction.md D5. Docs only. Base: af2635f4.
 Task: [0232](../../tasks/0232-n14-upload-throughput-and-upload-bufferbloat.md).
 Facts from the web carry a mark [W1]..[W15]: the list with links is section 9. All were read on 2026-12-22.
 "Unknown": no provider page answers the question. "Not checked": nobody looked. "Estimate": not a measurement.

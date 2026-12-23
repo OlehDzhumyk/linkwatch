@@ -1,7 +1,7 @@
 ---
 id: 0232
 title: N14: upload throughput test and bufferbloat under upload
-status: todo
+status: dropped
 priority: p3
 size: m
 depends: 0133
@@ -59,3 +59,7 @@ someone uploads photos.
 
 `TARGET_VOLUME=lw-target-0232 scripts/ci.sh --docker`.
 Files you own: `crates/lw-speed/src/{upload,lib}.rs`, `crates/lw-run/src/background.rs`, `crates/lw-config/src/**`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/analyze/{detect,limits}.rs`, `crates/lw-core/src/analyze/stages/iface_report.rs`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/**`, `src/web/ui/dist/**`, `CHANGELOG.md`, `tasks/0232-*.md`.
+
+## Dropped
+
+Owner 2026-12-23: postponed, do not build it. The spec docs/design/upload-test.md stays. Open it again only on the owner's word.

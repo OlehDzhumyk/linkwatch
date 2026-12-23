@@ -28,3 +28,6 @@ Files you own: `crates/lw-model/**`, test modules of `crates/lw-core/**` and `cr
 ## Dropped
 
 Code change with no user effect (owner yes, 2026-12-21).
+
+Proposal of the coordinator, 2026-12-23, not approved: open it again before the collectors. Architecture review 15:
+one new field in `Sample` changes about 50 files. The question is in HANDOFF.md, section 4.

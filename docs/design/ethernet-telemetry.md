@@ -1,6 +1,6 @@
 # Ethernet telemetry: bad cable, downshift, EEE (spec for task 0221)
 
-Status: draft for the owner, 2026-12-22. Docs only. Base: c0b2d260.
+Status: accepted by the owner, 2026-12-23: option a for D1 to D5, and step E3 (raw values) is a collector and does not wait. E1 is done (0633). Docs only. Base: c0b2d260.
 Task: [0221](../../tasks/0221-n3-ethernet-phy-telemetry-over-ethtool-netlink.md), with the open items of the dropped task
 [0229](../../tasks/0229-n11-ethernet-cable-test-in-check-deep.md) (cable test).
 Kernel facts carry a mark [K1]..[K12]: the list with links and dates is section 8.

@@ -4,7 +4,7 @@
      `ak handoff check` in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-22 by coordinator thread 12
+Updated: 2026-12-23 by coordinator thread 12
 
 ## 1. State
 - master HEAD: 0a8c5c85 — CI: green at 0a8c5c85 (CI host and GitHub), later commits change only text — last release: v1.1.1
@@ -26,11 +26,12 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 
 ## 3. Next, only after the pause (ordered)
 1. Lab update with the collectors 0641, 0648, 0698 and a new recording: only when the owner says so.
-2. Collectors (`docs/design/collection-inventory.md`): 0667, 0683, 0684, 0685; then 0642, 0643, 0649, 0650, 0682, 0686-0689. 0677 waits for 0667. Briefs exist for 0667, 0642, 0643, 0649, 0650.
-3. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
-4. macOS: 0678, 0679 after 0632. CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
-5. Home device history 0691-0697: the owner accepted all of it (ADR 0026, 2026-12-22). First 0691, 0692, 0693.
-6. Load test between two own devices 0708-0716 (`docs/design/load-and-pair-tests.md`, accepted 2026-12-22): after 0642, 0684 and the spec 0577 (the console approves the test).
+2. Proposed, not approved (section 4, #8): preparation before the collectors, 0750, then 0751; 0752 before 0668.
+3. Collectors (`docs/design/collection-inventory.md`): 0667, 0683, 0684, 0685; then 0642, 0643, 0649, 0650, 0682, 0686-0689. 0677 waits for 0667. Briefs exist for 0667, 0642, 0643, 0649, 0650.
+4. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
+5. macOS: 0678, 0679 after 0632. CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
+6. Home device history 0691-0697: the owner accepted all of it (ADR 0026, 2026-12-22). First 0691, 0692, 0693.
+7. Load test between two own devices 0708-0716 (`docs/design/load-and-pair-tests.md`, accepted 2026-12-22): after 0642, 0684 and the console 0717-0720 (no typed code: the console approves the test).
 
 ## 4. Needs owner
 | # | Question | Default |
@@ -38,7 +39,8 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 | 2 | Release after 1.1.1 | no release |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 5 | Paid signing certificates (0410, 0411) | none |
-| 7 | Load test without a console: a typed code as the same permit? (`load-and-pair-tests.md` 7.1) | yes |
+| 7 | Console and meters, D1-D4 in `docs/design/console-and-meters.md` | option a for each |
+| 8 | Preparation 0750-0753 before the collectors, and open 0184 again (one test constructor)? | yes to both |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
@@ -56,4 +58,4 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 
 ## 6. Pending
 - Neon re-review, only if a later change touches these risk paths: 0379 r2, w12-pack, 0383, w12-tests, w13 (Opus reviewed them).
-- Last architecture pass: review 14, 7/10, no must (`.git/handover/1-0-arch-review-14.md`); release reviews of 2026-12-10 came later. A new pass is due.
+- Last architecture pass: review 15, 7/10, base 26c2572c (`.git/handover/arch-review-15.md`). Follow-ups: 0750 to 0753. Not in a task: UI text of new event kinds (UI pass).

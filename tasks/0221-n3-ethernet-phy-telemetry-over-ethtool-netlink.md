@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Spec (2026-12-22, draft for the owner): [docs/design/ethernet-telemetry.md](../docs/design/ethernet-telemetry.md).
+Spec (accepted by the owner, 2026-12-23): [docs/design/ethernet-telemetry.md](../docs/design/ethernet-telemetry.md).
 The text below is older. Where the two differ, the spec is right: task 0422 stores the sysfs counters already.
 **Collection first: step E3 of the spec (link modes, EEE; raw values only) does not wait for E7.** Owner 2026-12-22: collect all possible data first, the analysis comes later. So this task does not wait for a reader.
 Order of the rest ([docs/design/feature-interaction.md](../docs/design/feature-interaction.md), S6 and section 8): the check with a real bad cable (E7) first. Then
