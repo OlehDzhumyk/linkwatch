@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Two copied sessions can be compared only when the difference of their clocks is in them. The console knows it; the meter must store it.
-No work before the owner accepts the draft and ends the pause.
+Accepted by the owner, 2026-12-23. No work before the pause ends.
 Specification: section 7 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

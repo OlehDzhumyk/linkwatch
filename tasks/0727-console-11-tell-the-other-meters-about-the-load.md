@@ -11,14 +11,14 @@ branch:
 ## Why
 
 A third device in the home can store a busy channel or a short fault of the network while two others test. With two devices in the home this task changes nothing, so the first load test does not wait for it.
-No work before the owner accepts the draft and ends the pause.
+Accepted by the owner, 2026-12-23. No work before the pause ends.
 Specification: section 6, "The notice", and row G5 of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
 
 - [ ] Before the load, the console sends `{id, from now, at most 75 s}` to each other paired meter. This meter stores `load_test` with the role `nearby`.
 - [ ] A meter that does not answer the notice does not stop or delay the test by more than 1 s. The text at the console names it.
-- [ ] The notice needs the right `load` (else 403). It counts for the limit of 6 per hour. Test: three permits and three notices, the seventh order is refused.
+- [ ] The notice needs the right `load` (else 403). Notices have their own limit of 6 per hour (K10 of `docs/design/feature-map.md`). Test: six notices do not stop a permit, the seventh notice is refused.
 - [ ] A notice that asks for more than 75 s gets 75 s. The own clock of the meter ends the window (row G5).
 - [ ] Test: in the window the router answers and the internet does not, for 6 s: still network evidence. The notice never adds blame.
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI layout.

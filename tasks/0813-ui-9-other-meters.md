@@ -15,7 +15,7 @@ Design and mockup, accepted by the owner on 2026-12-23: [docs/design/ui-pass.md]
 ## Done when
 
 - [ ] Without a meter the page has no change. The test shows its six results; "Stop" works. A guest sees nothing of the meters.
-- [ ] The console design (HANDOFF section 4, #7) is accepted before the start.
+- [ ] The page follows `docs/design/console-and-meters.md` (accepted 2026-12-23). A guest sees no meters.
 
 ## How to check
 

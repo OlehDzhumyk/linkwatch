@@ -1,8 +1,8 @@
 # One console, several meters
 
-Status: draft for the owner, 2026-12-22. Task [0577](../../tasks/0577-meters-agree-on-the-network.md). Docs only: no code, and nothing here was run. Base: `26c2572c`.
+Status: accepted by the owner, 2026-12-23: option a for D2, D3 and D4. D1 is changed: a code of 4 digits that changes each minute (section 4.1). With K10 and K13 of [feature-map.md](feature-map.md). Task [0577](../../tasks/0577-meters-agree-on-the-network.md). Docs only: no code, and nothing here was run. Base: `26c2572c`.
 Steps: tasks 0717 to 0727 (section 12). No work starts before the owner ends the pause.
-Facts from outside carry a mark [C1]..[C11]: section 15, all read on 2026-12-22. "Estimate": not a measurement. "Not checked": nobody looked. Paths without a prefix are below `crates/`.
+Facts from outside carry a mark [C1]..[C12]: section 15, read on 2026-12-22, the pairing sources again on 2026-12-23. "Estimate": not a measurement. "Not checked": nobody looked. Paths without a prefix are below `crates/`.
 
 ## 1. Result in short, and the decisions
 
@@ -18,7 +18,7 @@ four more tasks of size m than before (section 12).
 
 | # | Question for the owner | Options (recommended first) | Reason for the first option |
 |---|---|---|---|
-| D1 | How does a person confirm a new meter, one time? | **a) The new meter shows 16 characters, and you enter them at the console (copy and paste works).** b) The console shows 4 characters, and you confirm with a command on the meter | With a) the key never crosses the network, so nobody on the Wi-Fi can catch it, and we need no new library. b) is shorter to type, but it is only safe with a new cryptography library |
+| D1 | How does a person confirm a new meter, one time? | **Owner, 2026-12-23: the new meter shows 4 digits, they change each minute, and you enter them at the console.** The first proposal was 16 characters without a change | Quick to type. 4 digits are only safe with a password-authenticated key exchange, so 0717 gets one new library (section 4.1) |
 | D2 | How many consoles can a meter have? | **a) One. A new console replaces the old one, after a confirmation on the meter.** b) Several | With one, two consoles can never give opposite orders. Your phone and your laptop can still both open the same console |
 | D3 | How do finished measurements of two devices come together? | **a) The console copies a finished session when you ask for it. The meter keeps its own.** b) You copy the folder by hand, as today. c) The console copies all, always | a) makes "compare" one step. c) makes a second store of private data that nobody asked for |
 | D4 | May somebody who listens on your network read what console and meter say? | **a) Yes, as with the web page of linkwatch today. They cannot change or repeat an order.** b) No: encrypt all | b) needs a new library, and the web page beside it stays readable. The reason to change is a console outside the home |
@@ -26,7 +26,7 @@ four more tasks of size m than before (section 12).
 Main reason for the whole: two devices at two places show if a fault is in the home or behind the router, and one place must start them together.
 
 Fixed by the owner on 2026-12-22, not asked again: no typed code for a load test, also not as a second way. One confirmation when a device is added is accepted. Reading of the coordinator, used here: "no code" is about each
-test. D1 asks only which form the one confirmation has. Decided here, not asked: words, files, message format, limits, discovery by address, no automatic choice of a "better meter" yet.
+test. D1 asked only which form the one confirmation has. Decided here, not asked: words, files, message format, limits, discovery by address, no automatic choice of a "better meter" yet.
 
 ## 2. The model
 
@@ -96,15 +96,36 @@ that it knows. Presence on the network is never trust.
 
 ADR 0016 says: the new one shows, the owner approves. Here the new one is the meter. Its confirmation is a command on the meter itself, so ADR 0021 holds.
 
-1. On the new meter: `sudo linkwatch meters allow`. It prints its addresses and a code of 16 characters, and waits 5 minutes. If the web listener is only on `127.0.0.1`, it says so and stops: no other device could reach it.
+1. On the new meter: `sudo linkwatch meters allow`. It prints its addresses and a code of 4 digits, and waits 5 minutes. **Each 60 s a new code replaces the old one on the screen.** The old one works for 30 s more, so a person has time to walk and type. If the web listener is only on `127.0.0.1`, it says so and stops: no other device could reach it.
 2. On the console: `sudo linkwatch meters add 192.0.2.20`. It asks for the code. The code is never an argument, so it is not in the history of the shell.
-3. The console and the meter each send a random value. Both compute the same key:
-   `K = HMAC-SHA256(code, "linkwatch pair 1" | both random values | both ids | rights)`.
+3. The console and the meter do a SPAKE2 key exchange with the code as the password [C9]: one message each way. Both get the same strong secret Z only if both used the same code. Then both compute
+   `K = HMAC-SHA256(Z, "linkwatch pair 1" | both messages | both ids | rights)`.
 4. The console writes K as "not confirmed" and proves it. The meter checks the proof, writes K, and proves it too. **The code and K never cross the network.** The code is used up.
 5. Both screens show the result, with the name of the other device and the rights.
 
-A wrong code gives "wrong code", and the code stays valid until its end: 80 random bits cannot be guessed online. A person who recorded the pairing must try up to 2^80 codes: about 38 000 years at 10^12 tries per second
-(calculated). With the 8 characters of ADR 0016 (40 bits) the same machine needs one second. So this code is longer.
+**Why the change of the code is not enough alone.** There are only 10 000 codes. If K came from the code by HMAC, a person who recorded the pairing could try all of them on an own computer in less than a second, also after the code
+changed, and would have K for as long as the pairing lives. With SPAKE2 a recording gives nothing to try: each guess needs a new exchange with the meter while the code is open. The change each minute and the limit below stop those guesses.
+
+| Rule | Value | Reason |
+|---|---|---|
+| Code | 4 digits, `0000` to `9999`, each one random and independent of the last | Owner. The random source of the system, without a preference for some digits |
+| New code | each 60 s | The owner said 30 or 60 s. The two devices can be in two rooms, so 60 |
+| Old code | works for 30 s after the change | Else a person who types at second 59 always fails. So at most two codes are good at one time |
+| Wrong tries | 5 for one `meters allow`; then the window closes | An exchange can test both good codes: at most 5 × 2 of 10 000, so 0.1 % for a stranger (calculated) |
+| What counts as a try | Each exchange that the meter answered and that has no good proof, also a broken one | Else a stranger stops before the proof and guesses without a limit |
+| Exchanges at one time | one; without a proof it ends after 10 s | A stranger cannot open many |
+| End of the command | Ctrl-C or a closed terminal ends the window; without a new code the last one ends after 90 s | A code is good only while a person can see it |
+
+**How the exchange tests two codes.** The console sends two SPAKE2 messages, each with its own random value. The meter answers the first with the present code, and the second with the old code, if that still works. The console finds which
+of the two proofs fits. A random value is never used two times (RFC 9382 §7 forbids it).
+
+**A device in the middle** gets the same small chance on each side, for each code that the person types. After a wrong code the console asks again, at most 5 times. The rights and both ids are part of K, so a changed right breaks the proof.
+
+**What a stranger can still do**: use up the 5 tries. Then the pairing does not work, and nobody gets a right. The meter says that the tries are used up and that it can be another device.
+
+**The library.** `spake2` 0.4.0 of RustCrypto [C12]: only Rust, no `ring`, so `core-tree` stays green. It brings `curve25519-dalek` 4, `hkdf` 0.12 and `rand_core` 0.6. Two known weak points: it had no independent audit, and its own text says
+that it is probably not constant in time. Both are acceptable here: a code lives for 90 s, 5 tries are possible, and K is not the code. Its messages do not follow the final RFC exactly (it is older); both sides are linkwatch, so this
+costs nothing. `pake-cpace` [C12] is the second choice. We do not write a key exchange ourselves. 0717 looks at the versions again before the start.
 
 ### 4.2 The files
 
@@ -127,7 +148,7 @@ synchronized clock, as the keys of the browsers do.
 | **Signature of each request and answer** (HMAC-SHA-256 [C4]) | Reads the state of the meters, not the key | Can block or delay. Cannot change, repeat or invent | `hmac` 0.12.1 becomes a direct dependency. It is in `Cargo.lock` already, through `snmp2` | **recommended** (D4 a) |
 | TLS with a pinned key ([C5]; `rustls` accepts raw public keys [C6]) | Reads nothing | Can only block | Our provider is `ring`. The gate `core-tree` forbids it in the core build, and it needs a C compiler (ADR 0019) | refused: the core would lose its rule |
 | Noise with a shared key [C7], crate `snow` | Reads nothing | Can only block | `snow` and its cipher and curve crates; one audit, in 2024 [C8]. A second transport beside HTTP | **the next step** when D4 changes |
-| Short code with SPAKE2 [C9] | – (only for the pairing) | – | A new dependency; its RFC is informational | refused: 16 characters do the same without it |
+| Short code with SPAKE2 [C9] | – (only for the pairing) | – | One new dependency, `spake2`; its RFC is informational | **accepted for the pairing** (D1): 4 digits are not safe without it |
 
 RFC 9421 defines signed HTTP messages, also with HMAC-SHA-256 [C10]. We take its two rules: sign all parts that matter, and use a value that stops a repeat. We do not take its format: nobody else talks to this interface, and
 its parser is large.
@@ -172,7 +193,7 @@ same and connects. (4) Both prove S to each other with a random value of the oth
 
 - **One use**: S ends with the first good connection. **Only `peer` is read**: another address is closed at once. After 10 wrong proofs the port closes.
 - **Time**: all times are durations on the own clock. The time of day takes no part, so a clock difference has no effect.
-- **The limits of a meter**, in its code, not in a setting: 60 s, 5 GB, one test at a time, at most 6 tests per hour, and each refusal of load-and-pair-tests.md §7 (outage, own traffic, open Wi-Fi). 0713 needs 6 runs, so 6. Each permit that stored a window counts, also when no byte was sent: else a stolen key could hide faults behind empty windows.
+- **The limits of a meter**, in its code, not in a setting: 60 s, 5 GB, one test at a time, at most 6 tests per hour, and each refusal of load-and-pair-tests.md §7 (outage, own traffic, open Wi-Fi). 0713 has two sessions of three runs with an hour between them, so a blocked port does not stop it. Each permit that stored a window counts, also when no byte was sent: else a stolen key could hide faults behind empty windows.
 - **Stop**: Ctrl-C at the console, or `sudo linkwatch load-test stop` on any of the two meters. The other one notices within 2 s.
 - **A blocked port**: if the runner cannot connect within 3 s, the console changes the roles one time, with a new permit. So one open port of the two is enough, and nobody must know which. The console remembers the roles that worked, so the next test uses one permit for each meter.
 - **The own meter of the console** takes the same way through the same checks, without the network. There is no second set of rules.
@@ -197,8 +218,8 @@ The second device has no command that runs, because nobody types there. So **the
 | Shared scans, one store, one clock | **refused** | Each device must be able to measure alone. A shared store has two truths |
 
 **The notice.** A third meter gets `{id, from now, at most 75 s}`. It stores the event `load_test` with the role `nearby`. The effect is that of "another path of the same device" in load-and-pair-tests.md §9.2: the window is
-out of the usual channel load, and a short outage is own load only when the router itself did not answer. It can only take blame away. Because of this, a stolen key could hide faults with it. So the notice counts for the
-limit of 6 per hour.
+out of the usual channel load, and a short outage is own load only when the router itself did not answer. It can only take blame away. Because of this, a stolen key could hide faults with it. So notices have
+their own limit of 6 per hour (K10). They do not use up the tests of this meter.
 
 **The rule of 0726, fixed now so nobody invents it later.** Best first: cable, then Wi-Fi. Out: Observer Trust not clean, no answer in the last hour, on battery (when the platform gives it). A change only when another meter
 was better for 24 hours. A pin by hand wins; if the pinned meter is gone, the automatic choice holds until it is back. The list shows the reason. Without a console each meter tests as today.
@@ -221,8 +242,8 @@ round trip of the last ten. At home the error is some milliseconds (estimate; on
 - **Place**: each meter has a name (kitchen) and a place for the next measurement (`meters place`, 0723). The place goes into `point` of its own session, as today. A meter with a site file accepts only its own points and says so.
 - **The same time**: the sessions start within some seconds. `compare` uses the time that they share, so this is enough.
 - **Results** (D3). Today: copy the folder, then `linkwatch compare`. This stays and needs no console. With 0725: `sudo linkwatch meters fetch kitchen` copies one finished session to `<data_dir>/meters/<name>/`. The console
-  cannot read only a result: `SessionResult` is a type for one process (`lw-core/src/analyze/session_result.rs:11`). A copy is read-only for the console, is deleted with `meters forget --data`, and counts for the storage
-  limit.
+  cannot read only a result: `SessionResult` is a type for one process (`lw-core/src/analyze/session_result.rs:11`). A copy is read-only for the console, is deleted with `meters forget --data`, and has its own
+  storage limit, a part of the total (K13). When the total is too large, the oldest copy goes first, because the meter still has the original. A copy never makes linkwatch delete an own session.
 - **What never leaves the meter**: device history, keys, router passwords, settings, evidence bundles. The copy holds the files of one session and nothing beside it. The names of ADR 0026 are not in a session, so they do not
   travel.
 
@@ -251,7 +272,7 @@ round trip of the last ten. At home the error is some milliseconds (estimate; on
 | Firewall | Meter: 8080, as for its web page. Load test: one more port on one of the two devices | Incoming TCP needs no local network permission [L12]. The application firewall: not checked | "No" at the question makes a block rule that stays [L13] |
 
 **Commands reach their own service by request files**, as `mark` does (`lw-run/src/mark_intake.rs`): a folder that only root and the service can open. `web approve` uses the socket tables of Linux (LIMITS), so its way would
-lock out a Mac. The right is the same: root on this computer is the host. The code of `meters allow` is made by the command and lies in the request file until the service reads it. The service looks into this folder every 0.5
+lock out a Mac. The right is the same: root on this computer is the host. Each code of `meters allow` is made by the command, one each 60 s, and lies in the request file until the service reads it. The service looks into this folder every 0.5
 s (`mark`: 5 s), so a stop takes less than 2 s. A closed terminal stops nothing: the test then ends by its own limits.
 
 ## 11. State tables
@@ -262,7 +283,11 @@ s (`mark`: 5 s), so a stop takes less than 2 s. A closed terminal stops nothing:
 |---|---|---|---|
 | P1 | meter without a console | right code in time | both files written, both screens name the other |
 | P2 | the same | no `meters allow` | 404; the console says "run `meters allow` there first" |
-| P3 | code open | wrong code | refused, the code stays |
+| P3 | code open | wrong code | refused, one try less, the code stays until its change. The console asks again |
+| P3a | code open | the fifth wrong try, or a broken exchange as the fifth | the window closes, no code works. Both screens say it |
+| P3b | code changed less than 30 s ago | the old code | accepted, as P1 |
+| P3c | code changed more than 30 s ago | the old code | wrong code, as P3 |
+| P3d | code open | the command on the meter ends | the window closes at once; when the command was killed, after 90 s at most |
 | P4 | code open | 5 minutes over, or restart of the meter | the code is void; new `meters allow` |
 | P5 | code open | a second `meters allow` | a new code, the old one is void |
 | P6 | meter has console A | pairing with B | the command names A and asks. After the proof of B, A has no right |
@@ -336,7 +361,7 @@ web UI pages of the console come with the one UI pass at the end. No task here h
 |---|---|---|
 | measurer-quality.md, decision 4: devices do not talk for `calibrate --pair` | The console could start both halves in the same second | **No change.** The person must put the devices side by side and change their places anyway, so they are at both. Only the "within one minute" would go. Files keep working without a console. The owner can open it after 0722 |
 | ADR 0021: hashes only, only the host gives full access | K is stored readable; a new kind of key | Other files, other routes, no right over keys (2.1, 4.2). The rule stays word for word |
-| ADR 0016: a code of 8 characters | 16 here | Another purpose: K comes from this code. The browser code does not change |
+| ADR 0016: a code of 8 characters | 4 digits here | Another purpose and another method: here the code is the password of a key exchange. The browser code does not change |
 | load-and-pair-tests.md §9.1: the load is never in the service; a test runs without a service | Both change (5.1) | That text is corrected in this branch. A test now needs the service on both devices |
 | Draft in 0577: with two consoles the last one wins | One console per meter | D2. Two screens of one console: the last order wins, as today |
 | ADR 0026: history stays on its computer. ADR 0014: only the token file opens the listener | None | No route to the history (test in 0718). `meters allow` never changes the address |
@@ -356,11 +381,12 @@ web UI pages of the console come with the one UI pass at the end. No task here h
 
 | Text | English | Ukrainian |
 |---|---|---|
-| Code on the meter | On the console, run: sudo linkwatch meters add {address}. Then enter this code: {code}. It works for 5 minutes, one time. | На пульті виконайте: sudo linkwatch meters add {address}. Потім введіть цей код: {code}. Він діє 5 хвилин і лише один раз. |
+| Code on the meter | On the console, run: sudo linkwatch meters add {address}. Then enter this code: {code}. A new code comes in {n} s. | На пульті виконайте: sudo linkwatch meters add {address}. Потім введіть цей код: {code}. Новий код з'явиться через {n} с. |
 | Rights | This console can see this meter, start a new measurement and start a load test. It cannot change settings or access. | Цей пульт зможе бачити цей вимірювач, починати нове вимірювання і запускати тест навантаження. Змінювати налаштування чи доступ він не зможе. |
 | Replace | This meter already has a console: {name}. The new one replaces it. Continue? | Цей вимірювач уже має пульт: {name}. Новий його замінить. Продовжити? |
 | Paired | Added: {name}. You do not need a code for it again. | Додано: {name}. Код для нього більше не знадобиться. |
-| Wrong code | This code is not right. Check it and try again. | Код неправильний. Перевірте його і спробуйте ще раз. |
+| Wrong code | This code is not right. Enter the code that the meter shows now. Tries left: {n}. | Код неправильний. Введіть код, який вимірювач показує зараз. Залишилося спроб: {n}. |
+| No tries left | 5 wrong tries: adding is closed. If it was not you, another device on the network tried. To start again: sudo linkwatch meters allow | 5 невдалих спроб: додавання закрито. Якщо це були не ви, то пробував інший пристрій у мережі. Щоб почати знову: sudo linkwatch meters allow |
 | Not open | {address} does not wait for a console. Run there first: sudo linkwatch meters allow | {address} не чекає на пульт. Спершу виконайте там: sudo linkwatch meters allow |
 | Not reachable | Other devices cannot reach this meter: its web page is open only on this computer. | Інші пристрої не можуть з'єднатися з цим вимірювачем: його вебсторінка доступна лише на цьому комп'ютері. |
 | No answer | {name}: no answer since {t}. It measures alone if it is on. | {name}: не відповідає з {t}. Якщо він увімкнений, то вимірює сам. |
@@ -382,17 +408,18 @@ web UI pages of the console come with the one UI pass at the end. No task here h
 | Update of a meter from the console | It needs the right to install software | After a signed update exists |
 
 **Not checked**: all times and sizes on real devices; if desktop firewalls let the console reach 8080 of a meter; the application firewall of macOS; `linkwatch run` on a Mac with a second device; the MAC way of 0724 on a Mac
-(there the MAC is a placeholder, so it will not work); how large a session is on a slow Wi-Fi; if the load thread delays ticks on a small computer (0713). The signature format has no outside review: 0717 needs a security
-review before 0718.
+(there the MAC is a placeholder, so it will not work); how large a session is on a slow Wi-Fi; if the load thread delays ticks on a small computer (0713). The pairing and the signature format have no outside review: 0717 needs a security
+review before 0718. `spake2` was not built here.
 
 ## 15. Sources (all read 2026-12-22; [L12] and [L13] are in load-and-pair-tests.md §14)
 
 - [C1] Fetch, section "CORS protocol": sharing a response with another origin "needs to be an opt-in mechanism". [fetch.spec.whatwg.org](https://fetch.spec.whatwg.org/#http-cors-protocol)
 - [C2] Chrome, Local Network Access, from version 142: public pages need a permission; "In the future, we plan to extend these protections to cover all cross-origins requests going to destinations on the local network". [developer.chrome.com](https://developer.chrome.com/blog/local-network-access); specification [wicg.github.io](https://wicg.github.io/local-network-access/)
 - [C3] RFC 6762 §3 and §21 (mDNS), RFC 6763 §15 (DNS-SD). [rfc6762](https://www.rfc-editor.org/rfc/rfc6762.txt), [rfc6763](https://www.rfc-editor.org/rfc/rfc6763.txt)
-- [C4] RFC 2104, HMAC. Its section 3 discourages keys below the length of the hash. The code has 80 bits, so it is used only to make K; K has 256 bits, but its strength against a recorded pairing is 80. [rfc2104](https://www.rfc-editor.org/rfc/rfc2104.txt)
+- [C4] RFC 2104, HMAC. Its section 3 discourages keys below the length of the hash. Here the key is the 256-bit secret Z of the exchange, not the code. [rfc2104](https://www.rfc-editor.org/rfc/rfc2104.txt)
 - [C5] RFC 7250, raw public keys in TLS, bound "out-of-band". [rfc7250](https://www.rfc-editor.org/rfc/rfc7250.txt) [C6] `rustls`, `ServerCertVerifier::requires_raw_public_keys`; providers `aws-lc-rs` and `ring`. [docs.rs/rustls](https://docs.rs/rustls/latest/rustls/client/danger/trait.ServerCertVerifier.html)
 - [C7] Noise, section 9, pre-shared symmetric keys. [noiseprotocol.org](https://noiseprotocol.org/noise.html) [C8] `snow`, README, "Security": one audit by Trail of Bits (2024-03). [github.com/mcginty/snow](https://github.com/mcginty/snow)
-- [C9] RFC 9382, SPAKE2: a shared password gives a strong key without disclosing it; an individual opinion of members of the research group, not the winner of its selection. [rfc9382](https://www.rfc-editor.org/rfc/rfc9382.txt)
+- [C9] RFC 9382, SPAKE2: a shared password gives a strong key without disclosing it; an individual opinion of members of the research group, not the winner of its selection. §7: random values must not be reused, and received elements must be checked. Read again 2026-12-23. [rfc9382](https://www.rfc-editor.org/rfc/rfc9382.txt)
 - [C10] RFC 9421 §3.3.3 (HMAC) and §7.2.2 (replay). [rfc9421](https://www.rfc-editor.org/rfc/rfc9421.txt)
 - [C11] RFC 5905 §8: offset and delay; half of the delay is the part of the round trip in the maximum error. [rfc5905](https://www.rfc-editor.org/rfc/rfc5905.txt)
+- [C12] crates.io and the README of `spake2` ("never received an independent third party audit"; "probably not constant-time"), read 2026-12-23. [crates.io/crates/spake2](https://crates.io/crates/spake2), [github.com/RustCrypto/PAKEs](https://github.com/RustCrypto/PAKEs); `pake-cpace` 0.1.8 of 2026-12-10: [crates.io/crates/pake-cpace](https://crates.io/crates/pake-cpace) (only its page data was read)

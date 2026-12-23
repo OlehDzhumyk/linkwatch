@@ -11,7 +11,7 @@ branch:
 ## Why
 
 `compare` needs the same time at two places. Today a person must go to each device and start there.
-No work before the owner accepts the draft and ends the pause.
+Accepted by the owner, 2026-12-23. No work before the pause ends.
 Specification: section 8 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

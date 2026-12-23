@@ -1,7 +1,7 @@
 # A load test between two of your own devices
 
 Status: accepted by the owner, 2026-12-22: option a for D1, D2, D4 and D5. D3 is changed: the console approves (section 7.1), and no test needs a typed code.
-Docs only: no code, and nothing here was run. Base: `32efcef7`. The console and the permit: [console-and-meters.md](console-and-meters.md) (draft for the owner).
+Docs only: no code, and nothing here was run. Base: `32efcef7`. The console and the permit: [console-and-meters.md](console-and-meters.md) (accepted 2026-12-23).
 Tasks: 0708 to 0716 (section 11). No work starts before the owner ends the pause.
 Facts from outside carry a mark [L1]..[L16]: the list with links is section 14, all read on 2026-12-22. "Estimate": not a
 measurement. "Not checked": nobody looked. Paths without a prefix are below `crates/`.
@@ -305,7 +305,7 @@ Event `load_test`, all fields optional except the first three:
 | measurer-quality.md §5.1: no pair test for `tcp_info`, "two speed tests at one time disturb each other" | None | Here one test runs, with two ends. The entry stays |
 | upload-test.md, option C (a receiver on another computer; draft) | The same receiver would exist two times | The receiver is built here only. It measures the home. It never answers a question about the line, so D1 of upload-test.md does not change |
 | upload-test.md uses the protocol ndt7 | One protocol for both? | No. ndt7 does not define our code or the facts of the other end. Shared: the calculation and the rule "no receiver count, no speed" |
-| [console-and-meters.md](console-and-meters.md) (0577; draft) | Two places for trust | None here. Pairing, keys and permit are there; the protocol, the limits and the result are here |
+| [console-and-meters.md](console-and-meters.md) (0577; accepted) | Two places for trust | None here. Pairing, keys and permit are there; the protocol, the limits and the result are here |
 | feature-interaction.md §8: 0232 and others are outside the plan | One more function outside the plan | Same rule: after the collectors. Its event changes no conclusion about an outage except "own load" |
 | FAULT-LAB.md | Deliberate load is in both | The lab keeps faults and the score. Here the window has a known start, end and rate, so the scorer can read it as truth. The lab can use this command for "heavy traffic on the same link" |
 
@@ -357,7 +357,7 @@ Between steps 4 and 7 the screen prints rows 7 to 10 as "Cannot tell". ADR: "two
 **In CI, without root:** both ends on loopback (steps 1, 3, 4, 8), the table of 5.2 as a table test (steps 4 and 7), old and new reader (step 3). A slow end is a test receiver that reads slowly.
 **In CI, with root (network namespaces, a slow link by `tc`):** concept 2 of FAULT-LAB.md. Not necessary for steps 1 to 4.
 **Only real hardware:** the Wi-Fi hop, the driver counters, a firewall, a Mac (0713).
-**Only the owner:** the decisions of console-and-meters.md; the run of 0713 and 0716 in the home.
+**Only the owner:** the run of 0713 and 0716 in the home.
 
 Refused: **iperf3 as a program** (the product starts no other program). **iperf3 as a protocol**: a client could talk to any computer and to OpenWrt, but iperf3 asks for no
 permission by default, and it does not measure the delay to the router at the other end; we found no written protocol in its README and FAQ [L15]. Open it again when a router with the package exists.

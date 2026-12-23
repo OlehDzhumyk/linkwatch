@@ -10,8 +10,8 @@ branch:
 
 ## Why
 
-To compare two devices, a person copies a folder by hand today. Decision D3 of the draft: the console copies it when a person asks. With another answer to D3 this task is dropped.
-No work before the owner accepts the draft and ends the pause.
+To compare two devices, a person copies a folder by hand today. Decision D3 (accepted): the console copies it when a person asks.
+Accepted by the owner, 2026-12-23. No work before the pause ends.
 Specification: sections 7 and 8, decision D3 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
@@ -21,7 +21,8 @@ Specification: sections 7 and 8, decision D3 of [docs/design/console-and-meters.
 - [ ] The console accepts only plain names from this list. Test: a meter that sends `../x`, an absolute path or a link writes nothing outside the target folder.
 - [ ] The bytes are signed in parts, with the number of the part. Test: a changed, a missing and an exchanged part are found, and no half session stays.
 - [ ] A break in the copy goes on from the last good part. The copy waits while a load test runs or an outage is open on the meter.
-- [ ] The size is known before the start. No space, or above the storage limit: refused before the first byte. The copy counts for the storage limit.
+- [ ] The size is known before the start. No space, or above the storage limit: refused before the first byte. Copies have their own limit, a part of the total (K13 of `docs/design/feature-map.md`).
+- [ ] When the total is too large, the oldest copy goes first. Test: copies fill the store, and no own session or day is deleted. Red when copies count as other bytes.
 - [ ] The copy never appears as a session of this device: not in the list, the summaries or "usual here".
 - [ ] `meters forget <name> --data` deletes the copies. Without `--data` the text says that they stay.
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI layout.

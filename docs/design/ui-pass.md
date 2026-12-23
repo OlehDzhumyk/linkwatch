@@ -255,7 +255,7 @@ Order: 1, 2, 3, then each other step when its data exists. Steps 8 and 9 are lar
 3. **Ten states are many.** A person will not learn ⊘ against –. The word does the work; the sign only says "not known". If the owner finds it too much, join "not read" and "not possible" and keep the reason line.
 4. **A Mac says "partly known" each day.** This can train a person to skip the line. Then a true problem of the computer is skipped too.
 5. **The sign-in line is near a verdict.** It is a fact with a next step beside a headline that blames the internet. A finding in the core would be cleaner, but no collector task has one.
-6. **The card "Other meters" is drawn on a draft.** If the console changes, step 9 changes.
+6. **The card "Other meters" follows the console design, accepted 2026-12-23.** The pairing (4 digits, new each minute) is only on the command line; a page for it is not drawn.
 7. **The mockup is not the product.** It has 5 devices, not 40, and short names. Long lists, the real event texts and a real screen reader are not tested.
 
 ## 15. What was checked

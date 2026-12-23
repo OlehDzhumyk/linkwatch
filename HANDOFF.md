@@ -35,7 +35,7 @@ The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old 
 4. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 5. macOS: 0756, 0757, 0761, then 0678, 0679 after 0632. CVE: 0705, 0620 (UI part: 0810), 0621.
 6. Home device history 0691-0697 (ADR 0026, all fields accepted). First 0691, 0692, 0693. Briefs exist.
-7. Load test between two own devices 0708-0715: after 0642 and the console 0717-0720 (#7); 0684 only before 0713.
+7. Load test between two own devices 0708-0715: after 0642 and the console 0717-0720 (accepted 2026-12-23; pairing code 4 digits, new each 60 s, SPAKE2); 0684 only before 0713.
 8. CI and release: 0764, 0765, 0791, 0766. Fault lab 0740-0747 beside the collectors; 0768 with the owner. Installation 0758, 0790. UI last: 0805-0814.
 
 ## 4. Needs owner
@@ -43,7 +43,6 @@ The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old 
 |---|----------|---------|
 | 2 | Release after 1.1.1 | no release |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
-| 7 | Console and meters, D1-D4 in `docs/design/console-and-meters.md`, with the changes K10 and K13 of `docs/design/feature-map.md` | option a for each |
 | 12 | (Shown 2026-12-23, not chosen: no change until the owner asks) Support report for the provider and the landlord: hide IP addresses and Wi-Fi names by default (`strict`)? Today `standard` shows them | yes (0763) |
 | 14 | (Shown 2026-12-23, not chosen: no change until the owner asks) GitHub: no force push and no deletion of `master`, `v*` tags only by a deliberate step; `SECURITY.md` and private vulnerability reports; a linter for promises without `await` (research 2026-12-23). `cargo mutants`: 0111 was dropped by the owner on 2026-12-21, stays dropped | yes; after the pause |
 | 19 | (The owner did not look at the mockup yet) Plan editor, decisions 1-5 in `docs/design/site-editor.md` section 12, and its mockup `site-editor.html` (0778, 0779, 0781-0783) | the recommended column: list first, then look, then the drawing |

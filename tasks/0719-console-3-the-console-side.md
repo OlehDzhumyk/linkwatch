@@ -11,12 +11,12 @@ branch:
 ## Why
 
 The first useful step: two devices in one list, with state, version and clock difference. The first `add` makes the device the console.
-No work before the owner accepts the draft and ends the pause.
+Accepted by the owner, 2026-12-23. No work before the pause ends.
 Specification: sections 1 to 4, 7, 9 and the tables P, G1 and R of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
 
-- [ ] `sudo linkwatch meters` (list), `meters add <address>`, `meters forget <name>`, `meters rename <name> <new>`. Texts: section 14. The code is asked for, never an argument and never in a log (test).
+- [ ] `sudo linkwatch meters` (list), `meters add <address>`, `meters forget <name>`, `meters rename <name> <new>`. Texts: section 14. The code is asked for, never an argument and never in a log (test). After a wrong code it asks again and shows the tries left, at most 5.
 - [ ] `meters.toml`, 0600, written in one step. Without the file no loop runs and no request leaves the device (test: a home with one device sends nothing).
 - [ ] One look at each meter every 60 s, one request at a time for each meter. A meter that does not answer never delays a tick or the look at another meter (test with a meter that takes the connection and says nothing).
 - [ ] The list shows: name, place, state, version, last answer, clock difference with its error. No answer: "no answer since", never "good" and never 0.
