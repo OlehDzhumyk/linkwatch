@@ -16,7 +16,7 @@ Design: [docs/design/installation.md](../docs/design/installation.md), step I9 (
 
 - [ ] `check` gives GO, GO WITH CAVEATS or NO GO with texts for Windows.
 - [ ] The token file is closed for other accounts BEFORE any Windows package exists. Today nothing closes it (`crates/lw-config/src/credentials.rs`).
-- [ ] The service runs as `NT SERVICE\\linkwatch` if WT1 proves that it is enough.
+- [ ] The service runs as `NT SERVICE\linkwatch` if WT1 proves that it is enough.
 
 ## How to check
 
