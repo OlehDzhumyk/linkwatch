@@ -77,6 +77,7 @@ fn a_bad_file_names_the_key_and_never_the_secret() {
     let o = owner();
     let rows: Vec<(&str, String, &str)> = vec![
         ("later version", v1(&o).replace("version = 1", "version = 2"), "version"),
+        ("a long number as the version", v1(&o).replace("version = 1", "version = 1234567890123456"), "the version is not supported"),
         ("no version", v1(&o).replace("version = 1\n", ""), "version"),
         ("version as text", v1(&o).replace("version = 1", "version = \"1\""), "version"),
         ("two credentials", format!("{}\n[[credential]]\n{o}\n", v1(&o)), "credential"),
@@ -97,7 +98,7 @@ fn a_bad_file_names_the_key_and_never_the_secret() {
     for (case, text, key) in rows {
         let err = credentials::parse(&text).err().unwrap_or_else(|| panic!("{case}: accepted"));
         assert!(err.contains(key), "{case}: the message names {key:?}: {err}");
-        assert!(!err.contains(SECRET) && !err.contains("12345678901234567890"), "{case}: the message shows the secret: {err}");
+        assert!(!err.contains(SECRET) && !err.contains("1234567890"), "{case}: the message shows the secret: {err}");
     }
 }
 

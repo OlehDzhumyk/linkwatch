@@ -41,7 +41,8 @@ pub(crate) fn describe(text: &str, start: Option<usize>, msg: &str, format: &For
     let what = fixed_text(msg, format);
     let Some(start) = start else { return what };
     let line = line_no(text, start);
-    match known_key(text.lines().nth(line - 1).unwrap_or_default(), format.keys) {
+    let key = known_key(text.lines().nth(line - 1).unwrap_or_default(), format.keys);
+    match key.filter(|_| !in_multi_line_text(text, line)) {
         Some(key) => format!("line {line}, key {key}: {what}"),
         None => format!("line {line}: {what}"),
     }
@@ -51,6 +52,12 @@ pub(crate) fn describe(text: &str, start: Option<usize>, msg: &str, format: &For
 pub(crate) fn line_no(text: &str, start: usize) -> usize {
     let end = start.min(text.len().saturating_sub(1));
     text.bytes().take(end).filter(|b| *b == b'\n').count() + 1
+}
+
+/// True when `line` starts inside a multi-line text: its start is then no key.
+fn in_multi_line_text(text: &str, line: usize) -> bool {
+    let before: String = text.split_inclusive('\n').take(line - 1).collect();
+    ["\"\"\"", "'''"].iter().any(|quotes| before.matches(quotes).count() % 2 == 1)
 }
 
 /// The key or the table name at the start of `line`, only when the program knows each part of it.

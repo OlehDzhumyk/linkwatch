@@ -201,8 +201,8 @@ pub fn parse(text: &str) -> Result<Secret, String> {
     match table.get("version") {
         None => return Err("version is missing (this linkwatch reads version = 1)".into()),
         Some(toml::Value::Integer(FORMAT_VERSION)) => {}
-        Some(toml::Value::Integer(v)) => {
-            return Err(format!("version = {v} is not supported (this linkwatch reads version = 1; a newer linkwatch wrote it)"));
+        Some(toml::Value::Integer(_)) => {
+            return Err("the version is not supported (this linkwatch reads version = 1; a newer linkwatch wrote it)".into());
         }
         Some(_) => return Err("version must be the number 1".into()),
     }

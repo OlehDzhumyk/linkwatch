@@ -116,10 +116,9 @@ impl Config {
         anyhow::ensure!(sp.warmup_ms < sp.duration_s * 1000, "speed.warmup_ms must be < duration_s");
         anyhow::ensure!(sp.max_bytes >= 1024 * 1024, "speed.max_bytes must be >= 1 MiB");
         anyhow::ensure!(sp.first_after_s <= 7 * DAY_S, "speed.first_after_s must be <= 7 days");
-        anyhow::ensure!(
-            (1..=7 * 24 * 60).contains(&sp.interval_min) && (1..=7 * 24 * 60).contains(&sp.peak_interval_min),
-            "speed.interval_min and speed.peak_interval_min must be 1..=10080"
-        );
+        for (name, v) in [("interval_min", sp.interval_min), ("peak_interval_min", sp.peak_interval_min)] {
+            anyhow::ensure!((1..=7 * 24 * 60).contains(&v), "speed.{name} must be 1..=10080");
+        }
         anyhow::ensure!(!sp.enabled || !sp.urls.is_empty(), "speed.urls is empty while speed.enabled = true");
         anyhow::ensure!(st.critical_free_bytes <= st.min_free_bytes, "storage.critical_free_bytes must be <= min_free_bytes");
         anyhow::ensure!((1..=1_000_000).contains(&st.queue), "storage.queue must be 1..=1000000");
