@@ -10,7 +10,7 @@
 
 use super::limits;
 use super::shared_answer::{RouterAddr, TickNote};
-use crate::model::{PathState, ProbeResult, Sample, Verdict};
+use crate::model::{PathState, Sample, Verdict};
 use chrono::{DateTime, Utc};
 
 /// The bad ticks of one episode, and how many of them show that the path reached the router.
@@ -261,7 +261,7 @@ pub fn one_path_verdict(state: PathState, ev: GatewayEvidence, isp_known: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{LinkState, MultiResult};
+    use crate::model::{LinkState, MultiResult, ProbeResult};
 
     fn ev(bad_ticks: u32, answered: u32) -> GatewayEvidence {
         GatewayEvidence { bad_ticks, answered, ..GatewayEvidence::NONE }
