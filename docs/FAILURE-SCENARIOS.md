@@ -39,7 +39,7 @@ Two goals for every row:
 
 ## B. The observer (must not be mistaken for the network)
 
-> Extended host-isolation, hardware calibration, and self-check scenarios (`H1`–`H24`): see [HOST-ISOLATION-SCENARIOS.md](HOST-ISOLATION-SCENARIOS.md).
+> Extended host-isolation, hardware calibration, and self-check scenarios (`H1`–`H43`): see [HOST-ISOLATION-SCENARIOS.md](HOST-ISOLATION-SCENARIOS.md).
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
@@ -47,14 +47,17 @@ Two goals for every row:
 | B2 | Power-save of the observer's Wi-Fi adds latency | `power_save` read via nl80211, `HostAlert`, `check` & UI & report warning | tested (wifi, host, analyze) |
 | B3 | Raspberry Pi undervoltage / thermal throttling | `host` stream + `HostAlert`, lower Observer Trust. Near an outage it is a weak host suspect that explains at most 15 s; the incident is excluded from network totals only when host effects cover 80 % or more of it and nothing contradicts them | tested (host, analyze) |
 | B4 | CPU starvation: tick loop late | `overrun` flag (late start, long tick, or an RTT above the probe timeout); observer origin when late ticks (with other host effects) cover 80 % or more of the outage and nothing contradicts them; stalled loop stops watchdog | tested (analyze) |
-| B5 | Out of memory | `host` `low_memory` alert + systemd `MemoryMax`, restart, gap recorded | tested (host) |
-| B6 | Host suspends | `suspend_gap` event, episodes attributed to observer | tested (analyze) |
+| B5 | Out of memory | `host` `low_memory` alert + systemd `MemoryMax`, restart, gap recorded. Near an outage the alert is a weak host suspect for at most 15 s. The alert comes once: later outages with full memory get no suspect (H29) | tested (host, analyze) |
+| B6 | Host suspends | `suspend_gap` event (more than 2 s). It explains the recovery after the resume, at most 30 s. A longer outage is a network incident. A suspend of 2 s or less gives no event (H35) | tested (analyze) |
 | B7 | Power cut / hard reboot | next start records `gap_s` from heartbeat and `prev_boot_id` | tested (store) |
 | B8 | Observer's own speed test saturates the link | samples flagged `speedtest_active`, excluded from Degraded, context in episodes; speedtest-coincident timeouts must not inflate unprovoked idle line-outage counts | tested (`is_load_provoked`, `load_incidents`, `support_report`) |
-| B9 | Wi-Fi scan by the observer pauses traffic (off-channel) | dedicated `wifi_scan` thread, `scan_active` flag, excluded from Degraded & attributed to observer. A scan by another program (H6, task 0220): the nl80211 `scan` group parser and state (a start within 2 s of our trigger is ours; a lost end clears after 15 s) are tested; the listener thread and `scan_external` are not wired yet | tested (analyze, scan_listen) |
+| B9 | Wi-Fi scan by the observer pauses traffic (off-channel) | dedicated `wifi_scan` thread, `scan_active` flag, excluded from Degraded & attributed to observer. A scan by another program (H6, task 0220): the nl80211 `scan` group parser and state (a start within 2 s of our trigger is ours; a lost end clears after 15 s) feed the tick: `scan_active` for each scan, `scan_external` for a scan by another program. The incident text says "own scan" for both (task 0600) | tested (analyze, scan_listen, tick) |
 | B10 | Observer moved or cable unplugged by someone | `link_change`; wired no-link time reported separately; Wi-Fi disassociation is outage | tested (analyze) |
 | B11 | Both interfaces in one subnet: ARP flux mixes paths | sysctl set by package; `check` verifies; gateway MAC cross-iface check | tested (`check`, `run`, security) |
-| B12 | Observer clock not synced / steps | clock sync source (`timesyncd`/`chrony`/`ntpd`) in meta + `host` + `compare` warnings | tested (compare); `clock_jump` handled |
+| B12 | Observer clock not synced / steps | clock sync source (`timesyncd`/`chrony`/`ntpd`) in meta + `host` + `compare` warnings. A `clock_jump` within 5 s of an outage explains at most 5 s of it | tested (compare, analyze) |
+| B13 | A person turns Wi-Fi off or selects another network during a run | host, no network incident. Today: `wifi_problem`, `network` (H25; control: H26) | partial (event recorded, no rule reads who ended the connection) |
+| B14 | A dock resets the Wi-Fi and the cable adapter together | host. Today: `router_problem`, `host_and_network` (H27; control: H28) | partial (each reset alone is attributed) |
+| B15 | The clock steps at the end of a real outage or inside it | network, one outage with its true length. Today a short outage is hidden, or its length is wrong (H31, H32) | partial (`clock_jump` recorded) |
 
 ## C. Measurement artefacts (false positives / false negatives)
 
