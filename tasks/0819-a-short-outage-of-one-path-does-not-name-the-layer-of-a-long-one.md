@@ -17,6 +17,7 @@ Round 1 of the review of 0816 (`reviews/2026-12-23-0816-*`), a case that was the
 - [ ] A state table first: a short path with proof beside a long path without it, for short parts of 1 %, 20 %, 50 % and 100 % of the long outage, at its start, in its middle and at its end.
 - [ ] The long outage gets a layer only from ticks that cover it. The limit is a named constant with its reason.
 - [ ] The usual line outage, in which one path notices the fault some seconds later, keeps its layer and its confidence.
+- [ ] A path that has the proof alone, but no result of the ISP hop, does not give `internet_problem`: only a real answer of the hop counts (the counter `hop_answered` of 0816). Found by the worker of 0816 by reading the code.
 - [ ] Live and offline give the same answer, or ADR 0027 names the difference.
 
 ## How to check
