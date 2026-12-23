@@ -67,7 +67,7 @@ gives rights. Default at pairing: all three. `linkwatch meters allow --view` giv
 |---|---|---|---|
 | Command with `sudo` on this device; `host` key | yes | yes | yes |
 | `full` key | yes | yes | 403 |
-| `view` key | yes, masked as today | 403 | 403 |
+| `view` key | 403, the guest sees no meters (owner, 2026-12-23, [ui-pass.md](ui-pass.md) U4) | 403 | 403 |
 | "Everyone" at home, `view = "open"` | 403 | 403 | 403 |
 
 "Everyone" gets nothing here: that choice was a yes for one device, not for the others. The last three rows come with the web UI, in its one pass.
