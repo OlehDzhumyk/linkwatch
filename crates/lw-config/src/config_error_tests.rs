@@ -189,7 +189,7 @@ fn the_error_of_a_table_and_of_a_second_value_is_sure() {
         ("[[web]]\nview = \"open\"", "line 1, key web: this table is in the file one time only: write [web], not [[web]]"),
         (
             "[[storage.retention]]\nmax_bytes = 1",
-            "line 1, key storage.retention: this table is in the file one time only: write [storage.retention], not",
+            "line 1, key storage.retention: this is no list of tables: a table is written [storage.retention], a value",
         ),
         ("[interfaces]\nname = \"FAKEVALUE-1\"", "line 1, key interfaces: this table is one of a list: write [[interfaces]], not"),
         // The same kind of error, or another one, at a value that loads: the line is of the real error,
@@ -202,6 +202,33 @@ fn the_error_of_a_table_and_of_a_second_value_is_sure() {
         (
             "[alerts]\nbearer_token = 2026-01-01\n[[interfaces]]\nname = \"a\"\n[[interfaces]]\nname = 5",
             "wrong type of value; it must be a text in quotes",
+        ),
+        // Only the second table has the key; both tables have it, and the first value loads.
+        (
+            "[alerts]\nbearer_token = 2026-01-01\n[[interfaces]]\nname = \"a\"\n[[interfaces]]\nname = \"b\"\nrole = \"FAKEVALUE-1\"",
+            "line 7, key role: the value is not permitted; the permitted values are wifi",
+        ),
+        (
+            "data_dir = 2026-01-01\n[[interfaces]]\nname = \"a\"\n[[interfaces]]\nname = \"b\"\nrole = \"FAKEVALUE-1\"",
+            "line 6, key role: the value is not permitted; the permitted values are wifi",
+        ),
+        ("[[interfaces]]\nname = 2026-01-01\n[[interfaces]]\nname = 5", "wrong type of value; it must be a text in quotes"),
+        // The same message for a table and for a list of values: the text is correct for both.
+        (
+            "[[advisor]]\naccept = [\"FAKEVALUE-1\"]",
+            "line 1, key advisor: this table is in the file one time only: write [advisor], not [[advisor]]",
+        ),
+        (
+            "[[targets.internet]]\nname = \"FAKEVALUE-1\"",
+            "line 1, key targets.internet: this is no list of tables: a table is written [targets.internet], a value internet = ...",
+        ),
+        (
+            "[advisor.accept]\nname = \"FAKEVALUE-1\"",
+            "line 1, key advisor.accept: wrong form of a table name: a list of tables has [[ ]], a table has [ ]",
+        ),
+        (
+            "[web]\ntoken = 99999999999999999999999999999999999999999999999999",
+            "line 2, key token: the value is outside its limits: the number is too large",
         ),
     ];
     each_error_starts_with(rows);
@@ -229,6 +256,9 @@ fn without_a_position_the_error_is_the_fixed_text() {
     let msg = format!("unknown variant `x`, expected one of `token`, `{VALUE}`, `open`");
     let got = crate::toml_text::describe(&text, None, &msg, &format);
     assert_eq!(got, "the value is not permitted; the permitted values are token, open");
+    let msg = format!("unknown field `x`, expected one of `token`, `{VALUE}`, `view`");
+    let got = crate::toml_text::describe(&text, None, &msg, &format);
+    assert_eq!(got, "unknown key; the keys of this table are token, view");
     let got = crate::toml_text::describe(&text, Some(9999), VALUE, &format);
     assert_eq!(got, "line 2, key token: not valid TOML: check the quotes, the brackets and the = sign");
 }

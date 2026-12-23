@@ -57,14 +57,23 @@ pub(crate) fn line_no(text: &str, start: usize) -> usize {
     text.bytes().take(end).filter(|b| *b == b'\n').count() + 1
 }
 
-/// The text for a table name with the wrong number of brackets: `[[web]]` or `[building]`.
+/// The text for a table name in the wrong form: `[[web]]` or `[building]`. The message of the parser
+/// does not say if the fault is in this name or in the table above it (`[[building.units]]` with no
+/// `[[building]]`), nor if the key takes a table. So a name in two parts gets a text that is true
+/// for each of them.
 fn brackets_text(source: &str, key: &str, msg: &str) -> Option<String> {
     let expected = msg.strip_prefix("invalid type: map, expected ")?;
-    match (source.trim_start().starts_with("[["), source.trim_start().starts_with('['), expected) {
-        (true, ..) => Some(format!("this table is in the file one time only: write [{key}], not [[{key}]]")),
-        (false, true, "a sequence") => Some(format!("this table is one of a list: write [[{key}]], not [{key}]")),
-        _ => None,
-    }
+    let (one, two) = (source.trim_start().starts_with('['), source.trim_start().starts_with("[["));
+    Some(match (key.rsplit_once('.'), expected) {
+        (None, _) if two => format!("this table is in the file one time only: write [{key}], not [[{key}]]"),
+        (None, "a sequence") if one => format!("this table is one of a list: write [[{key}]], not [{key}]"),
+        (Some((above, _)), "a sequence") if one => format!(
+            "wrong form of a table name: a list of tables has [[ ]], a table has [ ], and the table above it ({above}) comes first; \
+             compare with the example file"
+        ),
+        (Some((_, last)), _) if two => format!("this is no list of tables: a table is written [{key}], a value {last} = ..."),
+        _ => return None,
+    })
 }
 
 /// True when `line` starts inside a multi-line text: its start is then no key.
@@ -232,7 +241,7 @@ fn at_path<'a>(root: &'a DeTable<'a>, path: &str) -> (Vec<&'a Spanned<DeValue<'a
 
 /// The position of a serde error `e` that has none, because the program changed the table before
 /// it read it. `typed` is the error of the same read straight from the text; its position counts
-/// only when it has the same fixed text and is at the keys that `e` names. Else these keys give the
+/// only when it is the same error and is at the keys that `e` names. Else these keys give the
 /// position, but not of an unknown key (`e` names only its table) and not in a list.
 pub(crate) fn position(
     text: &str,
@@ -251,9 +260,16 @@ pub(crate) fn position(
         let entry = |(k, v): (&Spanned<_>, &Spanned<_>)| (k.span().start..v.span().end).contains(at);
         values.iter().any(|v| v.span().contains(at)) || tables.iter().any(|t| t.iter().any(entry))
     };
-    let typed = typed.filter(|t| fixed_text(t.message(), format) == what).and_then(|t| t.span());
+    // The two reads use different words for a wrong type in place of a permitted word.
+    let same = |t: &str| t == e.message() || t == "wanted string or table" && fixed_text(t, format) == what;
+    let typed = typed.filter(|t| same(t.message())).and_then(|t| t.span());
     if let Some(at) = typed.map(|s| s.start).filter(holds) {
         return Some(at);
     }
-    if fault(e.message()) == Fault::UnknownKey || values.len() > 1 { None } else { locate(text, path) }
+    match values.as_slice() {
+        _ if fault(e.message()) == Fault::UnknownKey => None,
+        [] => locate(text, path),
+        [one] => Some(one.span().start),
+        _ => None,
+    }
 }

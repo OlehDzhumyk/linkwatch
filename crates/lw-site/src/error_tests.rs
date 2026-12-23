@@ -18,9 +18,19 @@ fn load_error(name: &str, text: &str) -> String {
     rest.unwrap_or_else(|| panic!("{name}: the error does not name the file: {shown}")).to_string()
 }
 
+/// Checks rows of (case, file, the start of the error).
+fn check(rows: &[(&str, &str, &str)]) {
+    let wrong: Vec<String> = rows
+        .iter()
+        .map(|(name, text, want)| (name, load_error(name, text), want))
+        .filter(|(_, got, want)| !got.starts_with(*want))
+        .map(|(name, got, want)| format!("{name}\n  got  {got}\n  want {want}"))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn a_toml_error_has_the_line_and_a_fixed_text() {
-    // (case, file, the start of the error)
     let rows: &[(&str, &str, &str)] = &[
         ("no closing quote", "[[building]]\nid = \"B1\"\nname = \"FAKE-1\n", "line 3, key name: the closing quote is missing"),
         ("no closing quote, CRLF", "[[building]]\r\nid = \"B1\"\r\nname = \"FAKE-1\r\n", "line 3, key name: the closing quote is missing"),
@@ -72,9 +82,14 @@ fn a_toml_error_has_the_line_and_a_fixed_text() {
         ("duplicate key", "[[building]]\nname = \"FAKE-1\"\nname = \"FAKE-2\"\n", "line 3, key name: duplicate key"),
         ("duplicate key in quotes", "[[building]]\nname = \"FAKE-1\"\n\"name\" = \"FAKE-2\"\n", "line 3: duplicate key"),
         (
-            "table with one bracket",
-            "[building]\nid = \"FAKE-1\"\n",
-            "line 1, key building: this table is one of a list: write [[building]], not [building]",
+            "rectangle too short",
+            "[[unit_type]]\nid = \"FAKE-1\"\nwidth_m = 9\ndepth_m = 9\nrooms = [{ rect = [0, 0] }]\n",
+            "line 5, key rooms: wrong number of values; it must be a list of 4 numbers in [ ]",
+        ),
+        (
+            "number of 50 digits",
+            "[[building]]\nid = 99999999999999999999999999999999999999999999999999\nname = \"FAKE-1\"\n",
+            "line 2, key id: the value is outside its limits: the number is too large",
         ),
         ("open multi-line text", "[[building]]\naddress = \"\"\"\nFAKE-1\nname = FAKE-2\n", "line 4: the closing quote is missing"),
         (
@@ -84,13 +99,40 @@ fn a_toml_error_has_the_line_and_a_fixed_text() {
         ),
         ("after a multi-line text", "[[building]]\naddress = \"\"\"\nFAKE-1\n\"\"\"\nname = 5\n", "line 5, key name: wrong type of value"),
     ];
-    let wrong: Vec<String> = rows
-        .iter()
-        .map(|(name, text, want)| (name, load_error(name, text), want))
-        .filter(|(_, got, want)| !got.starts_with(*want))
-        .map(|(name, got, want)| format!("{name}\n  got  {got}\n  want {want}"))
-        .collect();
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    check(rows);
+}
+
+/// The rows for a table name in the wrong form.
+#[test]
+fn the_error_of_a_table_name_is_true_for_each_cause() {
+    let rows: &[(&str, &str, &str)] = &[
+        (
+            "table with one bracket",
+            "[building]\nid = \"FAKE-1\"\n",
+            "line 1, key building: this table is one of a list: write [[building]], not [building]",
+        ),
+        (
+            "no table above, two brackets",
+            "[[building.units]]\nid = \"FAKE-1\"\n",
+            "line 1, key building.units: wrong form of a table name: a list of tables has [[ ]], a table has [ ], and the table above it (building) comes first",
+        ),
+        (
+            "no table above, one bracket",
+            "[building.units]\nid = \"FAKE-1\"\n",
+            "line 1, key building.units: wrong form of a table name: a list of tables has [[ ]], a table has [ ], and the table above it (building) comes first",
+        ),
+        (
+            "no table above, rooms",
+            "[[unit_type.rooms]]\nid = \"FAKE-1\"\n",
+            "line 1, key unit_type.rooms: wrong form of a table name: a list of tables has [[ ]], a table has [ ], and the table above it (unit_type) comes first",
+        ),
+        (
+            "one bracket below a table",
+            "[[building]]\nid = \"FAKE-1\"\n[building.units]\nid = \"F1\"\n",
+            "line 3, key building.units: wrong form of a table name: a list of tables has [[ ]], a table has [ ], and the table above it (building) comes first",
+        ),
+    ];
+    check(rows);
 }
 
 /// The names that the reader itself lists for an unknown key or word.
