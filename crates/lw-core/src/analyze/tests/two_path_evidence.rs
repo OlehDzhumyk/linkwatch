@@ -145,33 +145,20 @@ fn check(rows: &[Case]) {
 }
 
 /// No path has the proof: the router and the connection behind it are not separated.
+const OPEN: Case = Case {
+    name: "",
+    tick: |_, _| None,
+    speed: NO_TEST,
+    restart: None,
+    live: "router_or_beyond",
+    offline: ("router_or_beyond", Medium),
+    report: "router_or_beyond",
+};
+
 #[test]
-fn without_a_router_answer_two_paths_do_not_name_a_layer_beyond_the_router() {
-    const BASE: Case = Case {
-        name: "",
-        tick: |_, _| None,
-        speed: NO_TEST,
-        restart: None,
-        live: "router_or_beyond",
-        offline: ("router_or_beyond", Medium),
-        report: "router_or_beyond",
-    };
+fn fs_a19_a_run_that_starts_in_a_router_outage_names_no_layer_beyond_the_router() {
     check(&[
-        Case { name: "H1 the session starts in the outage", tick: |_, i| Some(if i < 200 { LAN_DOWN } else { FINE }), ..BASE },
-        Case { name: "H3, H4 a router that never answers ping, all silent", tick: |_, i| in_outage(i, LAN_DOWN, FINE_NO_PING), ..BASE },
-        Case {
-            name: "H7 20 % cannot reach the router, then the line",
-            tick: |_, i| in_outage(i, if i < 140 { LAN_DOWN } else { LINE_DOWN }, FINE),
-            ..BASE
-        },
-        // Live, our own ticks never move the state.
-        Case {
-            name: "H8 our speed test runs in the whole outage",
-            tick: |_, i| in_outage(i, LINE_DOWN, FINE),
-            speed: outage,
-            live: "all_ok_clean",
-            ..BASE
-        },
+        Case { name: "H1 the session starts in the outage", tick: |_, i| Some(if i < 200 { LAN_DOWN } else { FINE }), ..OPEN },
         // The new run keeps no answer of the run before. The report has the ticks of both runs in
         // one episode: its first 60 s are `lan_down` with a router that answered before.
         Case {
@@ -180,7 +167,32 @@ fn without_a_router_answer_two_paths_do_not_name_a_layer_beyond_the_router() {
             restart: Some(160),
             offline: ("router_problem", High),
             report: "router",
-            ..BASE
+            ..OPEN
+        },
+    ]);
+}
+
+#[test]
+fn fs_a20_a_router_that_never_answers_ping_is_not_told_from_the_line() {
+    // A dead router and a dead line give the same ticks: H3 and H4 are one row.
+    check(&[Case { name: "H3, H4 all silent", tick: |_, i| in_outage(i, LAN_DOWN, FINE_NO_PING), ..OPEN }]);
+}
+
+#[test]
+fn router_answers_in_a_part_of_the_ticks_or_under_our_own_load_are_no_proof() {
+    check(&[
+        Case {
+            name: "H7 20 % cannot reach the router, then the line",
+            tick: |_, i| in_outage(i, if i < 140 { LAN_DOWN } else { LINE_DOWN }, FINE),
+            ..OPEN
+        },
+        // Live, our own ticks never move the state.
+        Case {
+            name: "H8 our speed test runs in the whole outage",
+            tick: |_, i| in_outage(i, LINE_DOWN, FINE),
+            speed: outage,
+            live: "all_ok_clean",
+            ..OPEN
         },
     ]);
 }
