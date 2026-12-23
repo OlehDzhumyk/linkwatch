@@ -1,11 +1,11 @@
 ---
 id: 0804
 title: "A configuration error names the line, the key and a fixed text"
-status: todo
+status: doing
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/config-errors-fixed-texts
 ---
 
 ## Why
@@ -14,9 +14,9 @@ The credentials file already has this rule (`toml_error` in `crates/lw-config/sr
 
 ## Done when
 
-- [ ] An error of the main configuration has the file, the line, the known key and a fixed text. It has no text from the file except a known key.
-- [ ] The reader still learns what to correct: an unknown key, a missing quote, a wrong type and a value outside its limits have different texts.
-- [ ] One table test: each kind of error, for each table of the configuration.
+- [x] An error of the main configuration has the file, the line, the known key and a fixed text. It has no text from the file except a known key.
+- [x] The reader still learns what to correct: an unknown key, a missing quote, a wrong type and a value outside its limits have different texts.
+- [x] One table test: each kind of error, for each table of the configuration.
 
 ## How to check
 

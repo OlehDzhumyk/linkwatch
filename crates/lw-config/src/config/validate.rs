@@ -1,4 +1,5 @@
-//! Validation of a loaded [`Config`]: ranges and combinations, one message per rule.
+//! Validation of a loaded [`Config`]: ranges and combinations, one message per rule. A message
+//! starts with the dotted key (`Config::load` finds its line), then a fixed text.
 
 use super::{Config, parse_hhmm, parse_webhook_url};
 
@@ -22,17 +23,20 @@ impl Config {
         anyhow::ensure!(self.intervals.probe_timeout_ms < self.intervals.probe_ms, "intervals.probe_timeout_ms must be < probe_ms");
         anyhow::ensure!(self.classify.debounce.is_none_or(|v| v >= 1), "classify.debounce must be >= 1");
         anyhow::ensure!(self.classify.window.is_none_or(|v| v >= 1), "classify.window must be >= 1");
-        anyhow::ensure!(!self.targets.internet.is_empty() || !self.targets.tcp.is_empty(), "need at least one internet target");
+        anyhow::ensure!(
+            !self.targets.internet.is_empty() || !self.targets.tcp.is_empty(),
+            "targets.internet and targets.tcp are empty: give at least one internet target"
+        );
         let mut names = std::collections::HashSet::new();
-        for i in &self.interfaces {
-            anyhow::ensure!(!i.name.is_empty() && i.name.len() < 16, "invalid interface name {:?}", i.name);
-            anyhow::ensure!(names.insert(&i.name), "interface {} listed twice", i.name);
+        for (n, i) in self.interfaces.iter().enumerate() {
+            anyhow::ensure!(!i.name.is_empty() && i.name.len() < 16, "interfaces[{n}].name must be 1 to 15 bytes long");
+            anyhow::ensure!(names.insert(&i.name), "interfaces[{n}].name is the name of an earlier interface: list each interface once");
         }
-        for u in &self.speed.urls {
-            anyhow::ensure!(u.starts_with("http://"), "speed url must be plain http:// : {u}");
+        for (n, u) in self.speed.urls.iter().enumerate() {
+            anyhow::ensure!(u.starts_with("http://"), "speed.urls[{n}] must start with http://");
         }
-        parse_hhmm(&self.speed.peak_start)?;
-        parse_hhmm(&self.speed.peak_end)?;
+        parse_hhmm(&self.speed.peak_start).map_err(|e| anyhow::anyhow!("speed.peak_start: {e}"))?;
+        parse_hhmm(&self.speed.peak_end).map_err(|e| anyhow::anyhow!("speed.peak_end: {e}"))?;
         Ok(())
     }
 
@@ -47,14 +51,15 @@ impl Config {
             ("dns_servers", &t.dns_servers),
         ];
         for (key, list) in lists {
-            if let Some(ip) = list.iter().find(|ip| ip.is_ipv6()) {
-                anyhow::bail!("targets.{key}: {ip} is an IPv6 address; only IPv4 addresses work here");
+            if let Some(n) = list.iter().position(|ip| ip.is_ipv6()) {
+                let index = if matches!(key, "internet" | "dns_servers") { format!("[{n}]") } else { String::new() };
+                anyhow::bail!("targets.{key}{index} is an IPv6 address; only IPv4 addresses work here");
             }
         }
         // Task 0225: the STUN probe asks IPv4 servers only.
-        for s in &t.stun {
-            anyhow::ensure!(s.is_ipv4(), "targets.stun: {s} is an IPv6 address; only IPv4 addresses work here");
-            anyhow::ensure!(s.port() != 0, "targets.stun: {s} has port 0");
+        for (n, s) in t.stun.iter().enumerate() {
+            anyhow::ensure!(s.is_ipv4(), "targets.stun[{n}] is an IPv6 address; only IPv4 addresses work here");
+            anyhow::ensure!(s.port() != 0, "targets.stun[{n}] has port 0");
         }
         Ok(())
     }
@@ -111,16 +116,16 @@ impl Config {
         anyhow::ensure!(sp.warmup_ms < sp.duration_s * 1000, "speed.warmup_ms must be < duration_s");
         anyhow::ensure!(sp.max_bytes >= 1024 * 1024, "speed.max_bytes must be >= 1 MiB");
         anyhow::ensure!(sp.first_after_s <= 7 * DAY_S, "speed.first_after_s must be <= 7 days");
-        anyhow::ensure!(
-            (1..=7 * 24 * 60).contains(&sp.interval_min) && (1..=7 * 24 * 60).contains(&sp.peak_interval_min),
-            "speed interval_min and peak_interval_min must be 1..=10080"
-        );
+        for (name, v) in [("interval_min", sp.interval_min), ("peak_interval_min", sp.peak_interval_min)] {
+            anyhow::ensure!((1..=7 * 24 * 60).contains(&v), "speed.{name} must be 1..=10080");
+        }
         anyhow::ensure!(!sp.enabled || !sp.urls.is_empty(), "speed.urls is empty while speed.enabled = true");
         anyhow::ensure!(st.critical_free_bytes <= st.min_free_bytes, "storage.critical_free_bytes must be <= min_free_bytes");
         anyhow::ensure!((1..=1_000_000).contains(&st.queue), "storage.queue must be 1..=1000000");
         anyhow::ensure!((1..=3600).contains(&st.fsync_s), "storage.fsync_s must be 1..=3600");
-        if let Some((what, fix)) = st.retention.problem() {
-            anyhow::bail!("{what}; fix: {fix}");
+        // The fix names the key and the limit.
+        if let Some((_, fix)) = st.retention.problem() {
+            anyhow::bail!("storage.retention is outside its limits; fix: {fix}");
         }
         Ok(())
     }
@@ -132,26 +137,27 @@ impl Config {
         }
         anyhow::ensure!((5..=3600).contains(&self.router.interval_s), "router.interval_s must be 5..=3600");
         if let Some(u) = &self.router.upnp_url {
-            super::parse_http_url(u)?;
+            super::parse_http_url(u).map_err(|e| anyhow::anyhow!("router.upnp_url: {e}"))?;
         }
-        for code in &self.advisor.accept {
+        for (n, code) in self.advisor.accept.iter().enumerate() {
             anyhow::ensure!(
                 super::risks::is_acceptable(code),
-                "advisor.accept: {code:?} is not an acceptable risk code (acceptable: {})",
+                "advisor.accept[{n}] is not an acceptable risk code (acceptable: {})",
                 super::risks::acceptable_codes().join(", ")
             );
         }
         anyhow::ensure!((5..=86_400).contains(&self.alerts.min_outage_s), "alerts.min_outage_s must be 5..=86400");
         anyhow::ensure!((10..=86_400).contains(&self.alerts.cooldown_s), "alerts.cooldown_s must be 10..=86400");
+        let webhook = |url: &str| parse_webhook_url(url).map_err(|e| anyhow::anyhow!("alerts.webhook_url: {e}"));
         if self.alerts.enabled {
             let url = self
                 .alerts
                 .webhook_url
                 .as_deref()
                 .ok_or_else(|| anyhow::anyhow!("alerts.webhook_url must be set when alerts.enabled = true"))?;
-            parse_webhook_url(url)?;
+            webhook(url)?;
         } else if let Some(url) = &self.alerts.webhook_url {
-            parse_webhook_url(url)?;
+            webhook(url)?;
         }
         Ok(())
     }

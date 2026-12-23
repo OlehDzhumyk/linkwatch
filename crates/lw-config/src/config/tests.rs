@@ -29,11 +29,11 @@ fn target_addresses_are_ipv4_only() {
     for (key, line) in [
         ("gateway", "gateway = '2001:db8::1'"),
         ("isp_hop", "isp_hop = '2001:db8::1'"),
-        ("internet", "internet = ['203.0.113.1', '2001:db8::1']"),
-        ("dns_servers", "dns_servers = ['2001:db8::1']"),
+        ("internet[1]", "internet = ['203.0.113.1', '2001:db8::1']"),
+        ("dns_servers[0]", "dns_servers = ['2001:db8::1']"),
     ] {
         let err = Config::from_toml(&format!("[targets]\n{line}")).unwrap().validate().unwrap_err().to_string();
-        assert!(err.contains(&format!("targets.{key}: 2001:db8::1 is an IPv6 address")), "{key}: {err}");
+        assert!(err.contains(&format!("targets.{key} is an IPv6 address")) && !err.contains("2001:db8"), "{key}: {err}");
     }
 }
 
@@ -44,10 +44,9 @@ fn stun_servers_are_off_by_default_and_ipv4_only() {
     let c = Config::from_toml("[targets]\nstun = ['192.0.2.7:3478']").unwrap();
     c.validate().unwrap();
     assert_eq!(c.targets.stun, vec![std::net::SocketAddr::from(([192, 0, 2, 7], 3478))]);
-    for (line, want) in [
-        ("stun = ['[2001:db8::1]:3478']", "targets.stun: [2001:db8::1]:3478 is an IPv6 address"),
-        ("stun = ['192.0.2.7:0']", "targets.stun: 192.0.2.7:0 has port 0"),
-    ] {
+    for (line, want) in
+        [("stun = ['[2001:db8::1]:3478']", "targets.stun[0] is an IPv6 address"), ("stun = ['192.0.2.7:0']", "targets.stun[0] has port 0")]
+    {
         let err = Config::from_toml(&format!("[targets]\n{line}")).unwrap().validate().unwrap_err().to_string();
         assert!(err.contains(want), "{line}: {err}");
     }
