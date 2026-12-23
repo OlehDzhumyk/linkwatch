@@ -29,7 +29,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 ## 3. Next (ordered). Owner 2026-12-23: ONE worker at a time may work; 0815 first
 Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3.
 The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old list; each task says it.
-1. False results first (owner 2026-12-23), before new collectors: 0769, 0770, 0784, 0787, 0799. They share `analyze/**`: one after another, or exact files in the brief.
+1. False results first (owner 2026-12-23), before new collectors: 0770 (brief ready in `.git/briefs/0770.md`), 0784, 0787, then 0703, 0769, 0799 (each needs the one before). They share `analyze/**`: one after another.
 2. Preparation: 0750, then 0751; 0752 before 0668; 0753; 0184 (one test constructor).
 3. Collectors: 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Two at one time only by rule 3 of coordinator.md. Fill `@BASE@` and narrow `lw-run/src/**` in the briefs of 0642, 0643, 0649, 0650. 0760 before 0672. After the last one: one recording of 7 days on lab (0755), the owner names the day.
 4. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
@@ -41,7 +41,7 @@ The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old 
 ## 4. Needs owner
 | # | Question | Default |
 |---|----------|---------|
-| 2 | Release after 1.1.1 | no release |
+| 2 | Release after 1.1.1 (2026-12-23: the owner said no to 1.1.2) | no release |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 12 | (Shown 2026-12-23, not chosen: no change until the owner asks) Support report for the provider and the landlord: hide IP addresses and Wi-Fi names by default (`strict`)? Today `standard` shows them | yes (0763) |
 | 14 | (Shown 2026-12-23, not chosen: no change until the owner asks) GitHub: no force push and no deletion of `master`, `v*` tags only by a deliberate step; `SECURITY.md` and private vulnerability reports; a linter for promises without `await` (research 2026-12-23). `cargo mutants`: 0111 was dropped by the owner on 2026-12-21, stays dropped | yes; after the pause |
