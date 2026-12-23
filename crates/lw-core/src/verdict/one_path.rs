@@ -14,11 +14,14 @@ use std::collections::BTreeMap;
 /// The last sentence of every one-path layer headline, and of the live alert of one path.
 pub const ROUTER_NOT_EXCLUDED: &str = "With one path, the router itself is not excluded.";
 
-/// Which layers of a report come from one path alone.
+/// Which layers of a report come from one path alone, or from a part of the failing paths.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OnePath {
     /// The layers that a one-path episode named (`Episode::one_path`).
     pub layers: Vec<Verdict>,
+    /// The layers that only some of the failing paths prove (`Episode::part_proven`) in more than
+    /// half of the episodes that name them: the headline describes most of the outages.
+    pub part_layers: Vec<Verdict>,
     /// The live verdict and whether exactly one path takes part in it, as the monitor wrote
     /// them in the same tick (`classify::one_path`). `None` without a live verdict: then no
     /// sentence says "right now".
@@ -31,15 +34,21 @@ impl OnePath {
         let mut layers: Vec<Verdict> = report.episodes.iter().filter(|e| e.is_one_path_layer()).map(|e| e.cause).collect();
         layers.sort_by_key(|v| v.as_str());
         layers.dedup();
-        OnePath { layers, live: None }
+        OnePath { layers, part_layers: super::part_proven::layers(report), live: None }
     }
 
-    /// The layer that the sentence describes, and whether one path alone names it. A live
+    /// The layer that the sentence describes, and whether one path alone, or only a part of the
+    /// failing paths, names it. A live
     /// verdict wins over `recorded`, the layer of the report: the monitor says both
     /// ([`OnePath::live`]); the paths of now decide, not an earlier episode. Without it, the
     /// layer is `recorded`, from one path when a one-path episode named it.
     pub(super) fn says(&self, recorded: Option<Verdict>) -> Option<LiveVerdict> {
-        self.live.or_else(|| recorded.map(|verdict| LiveVerdict::new(verdict, self.layers.contains(&verdict))))
+        self.live.or_else(|| {
+            recorded.map(|verdict| LiveVerdict {
+                part_proven: self.part_layers.contains(&verdict),
+                ..LiveVerdict::new(verdict, self.layers.contains(&verdict))
+            })
+        })
     }
 }
 
@@ -56,7 +65,14 @@ pub(super) fn headline(v: Verdict) -> Option<Headline> {
             "The one path reached the router but failed beyond it. The provider's first hop was not seen, so the line and the internet cannot be told apart.",
         ),
         Verdict::Dns => ("single_dns", "On the one path IP probes worked, but name resolution (DNS) failed."),
-        _ => return None,
+        Verdict::AllOk
+        | Verdict::WifiProblem
+        | Verdict::WiredProblem
+        | Verdict::RouterProblem
+        | Verdict::RouterOrBeyond
+        | Verdict::Mixed
+        | Verdict::SinglePath
+        | Verdict::Unknown => return None,
     };
     Some(Headline { verdict: Some(v), code, args: BTreeMap::new(), text: format!("{saw} {ROUTER_NOT_EXCLUDED}") })
 }

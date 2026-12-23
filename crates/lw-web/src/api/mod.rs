@@ -162,6 +162,11 @@ impl IntoResponse for ApiError {
 
 type ApiResult = Result<Response, ApiError>;
 
+/// Events as the web API shows them: each verdict by its full name (`verdict_stored`, task 0770).
+fn events_in_full<S: serde::Serializer, E: std::borrow::Borrow<crate::model::Envelope>>(events: &[E], s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(events.iter().map(|e| crate::model::verdict_stored::InFull(e.borrow())))
+}
+
 /// JSON response from a body that may borrow the live state: serialise while the borrow lasts.
 fn json_body<T: Serialize>(v: &T) -> Response {
     match serde_json::to_vec(v) {

@@ -43,6 +43,8 @@
 //! A live verdict with the stall caveat (`LiveVerdict::host_stall_caveat`, task 0364) gets the
 //! stall sentence `live_host_stalled` in place of its layer sentence and its one-path sentence;
 //! `Headline::verdict` stays the layer.
+//! A layer beyond the router that only some of the failing paths prove has its own sentence
+//! (`part_proven`, ADR 0027).
 //! A live `SinglePath` with no network incident gets `single_failing`, never a clean sentence
 //! (task 0420). These live sentences are one rule (`live_only::own`); the outage alert uses the
 //! same rule with no report facts (`live_only::headline`).
@@ -87,6 +89,7 @@ pub mod limits;
 pub mod live_only;
 mod nothing_measured;
 mod one_path;
+mod part_proven;
 mod single;
 #[cfg(test)]
 mod tests;
@@ -193,6 +196,10 @@ pub const CODES: &[&str] = &[
     "line",
     "internet",
     "upstream",
+    "line_part",
+    "internet_part",
+    "upstream_part",
+    "router_or_beyond",
     "dns",
     "dns_router",
     "dns_router_or_upstream",
@@ -327,6 +334,10 @@ fn layer_sentence(verdict: Option<Verdict>, c: &Counts) -> Headline {
             "upstream",
             "All paths reached the router but failed beyond it — the ISP hop was not seen, so the line and the internet cannot be told apart.",
         ),
+        Some(Verdict::RouterOrBeyond) => one(
+            "router_or_beyond",
+            "All paths failed, and nothing proves that the router answered through the whole outage — the fault is the router or the connection behind it, and they cannot be told apart.",
+        ),
         Some(Verdict::Dns) => dns_cause::headline(verdict, c.dns_cause),
         Some(Verdict::Mixed) => one("mixed", "Paths failed at different points at the same time — see the incidents for each path."),
         Some(Verdict::SinglePath) => single_path_headline(verdict, c),
@@ -436,16 +447,17 @@ fn tally(rep: &Report) -> Vec<(Verdict, u32, f64)> {
     let key_of = |v: Verdict| match v {
         Verdict::SinglePath => 0,
         Verdict::Mixed => 1,
-        Verdict::UpstreamProblem => 2,
-        Verdict::WifiProblem => 3,
-        Verdict::WiredProblem => 4,
-        Verdict::RouterProblem => 5,
-        Verdict::LineProblem => 6,
-        Verdict::InternetProblem => 7,
-        Verdict::Dns => 8,
+        Verdict::RouterOrBeyond => 2,
+        Verdict::UpstreamProblem => 3,
+        Verdict::WifiProblem => 4,
+        Verdict::WiredProblem => 5,
+        Verdict::RouterProblem => 6,
+        Verdict::LineProblem => 7,
+        Verdict::InternetProblem => 8,
+        Verdict::Dns => 9,
         // Never counted (skipped below); a key of their own keeps the match total.
-        Verdict::AllOk => 9,
-        Verdict::Unknown => 10,
+        Verdict::AllOk => 10,
+        Verdict::Unknown => 11,
     };
     // One vote per network incident, by the cause of its longest network-caused episode, as the
     // count line counts it (`Report::incidents`): a failure of two paths is one vote (task 0496).

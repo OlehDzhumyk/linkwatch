@@ -63,7 +63,9 @@ pub(in crate::analyze) fn session_blinds(inp: &BlindInput) -> Vec<SessionBlind> 
 /// `Verdict::SinglePath` (one path alone) and `PathState::WanDown` is its state or its onset
 /// (task 0250: a `WanDown` that another verdict names, such as `wifi_problem`, is not). One
 /// outage is one incident group of [`incidents::groups`] (tasks 0209, 0250), so the count never
-/// exceeds the network incidents. `episodes` are sorted by start, as stage `incidents` takes them.
+/// exceeds the network incidents. `Verdict::RouterOrBeyond` is not counted: nothing proves that it is
+/// beyond the router, and its own line `f_router_or_beyond` says what is not separated (ADR 0027).
+/// `episodes` are sorted by start, as stage `incidents` takes them.
 pub(in crate::analyze) fn beyond_router_hop_unknown(episodes: &[Tracked]) -> usize {
     let wan_down = |e: &Episode| e.state == PathState::WanDown || e.onset_state == PathState::WanDown;
     let beyond = |e: &Episode| e.cause.is_beyond_router() || (e.cause == Verdict::SinglePath && wan_down(e));
@@ -343,10 +345,17 @@ mod tests {
         let mut obs = episode("eth0", IfaceRole::Ethernet, 105, 20, PathState::LanDown);
         obs.origin = IncidentOrigin::Observer;
         let obs = (obs, EpFlags::default());
-        let rows: [(&str, Vec<Tracked>, usize); 4] = [
+        let caused = |cause| {
+            let mut e = wan(100, false);
+            e.0.cause = cause;
+            vec![e]
+        };
+        let rows: [(&str, Vec<Tracked>, usize); 6] = [
             ("joined by an observer episode", vec![wan(100, false), obs.clone(), wan(120, false)], 1),
             ("apart", vec![wan(100, false), wan(120, false)], 2),
             ("the hop known for one of the two", vec![wan(100, true), wan(120, false)], 1),
+            ("beyond the router, the hop not seen", caused(Verdict::UpstreamProblem), 1),
+            ("the router or beyond it: another limit (ADR 0027)", caused(Verdict::RouterOrBeyond), 0),
             ("the hop known in one group only", vec![wan(100, true), obs, wan(200, false)], 1),
         ];
         for (name, eps, want) in rows {

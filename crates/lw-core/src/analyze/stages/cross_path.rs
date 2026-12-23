@@ -9,6 +9,7 @@ use super::super::*;
 use super::episodes::ClosedEp;
 use super::windows::overlapping;
 use crate::analyze::limits::CROSS_PATH_OVERLAP_SHARE;
+use crate::classify::{self, VerdictPath};
 
 /// The cross-path result for one episode.
 pub(in crate::analyze) struct PathContext {
@@ -23,6 +24,8 @@ pub(in crate::analyze) struct PathContext {
     /// No other path took part (none failing with it, none comparable, none that just lost link):
     /// the cause comes from this path alone (`classify::one_path_verdict`, ADR 0010).
     pub alone: bool,
+    /// Only some of the failing paths prove the layer (`classify::part_proven`, ADR 0027).
+    pub part_proven: bool,
 }
 
 /// One result per episode, in the order of `episodes`.
@@ -55,16 +58,26 @@ pub(in crate::analyze) fn analyze(episodes: &[ClosedEp], links: &Parts<LinkAcc>,
             }));
             // Every other path that took part: failing (also one whose link went away later in
             // the episode), just without link, or fine. Without any, the episode is alone.
-            let other = other_states(&failing, &fine, &lost, ep);
-            let witness = other.iter().any(|(_, state)| *state == PathState::Ok) || failing.iter().any(|o| router_answered(o));
-            PathContext { cause: decide(ep, &other), others, comparable: fine.len() as u32, witness, alone: other.is_empty() }
+            let other = other_paths(&failing, &fine, &lost, ep);
+            let witness = other.iter().any(|p| p.state == PathState::Ok) || failing.iter().any(|o| router_answered(o));
+            let alone = other.is_empty();
+            let paths: Vec<VerdictPath> = other.into_iter().chain([verdict_path(ep)]).collect();
+            PathContext {
+                // The rule of the live verdict. Without another path the episode is alone.
+                cause: classify::verdict_of(&paths, ep.flags.isp_known),
+                others,
+                comparable: fine.len() as u32,
+                witness,
+                alone,
+                part_proven: classify::part_proven(&paths),
+            }
         })
         .collect()
 }
 
 /// The episode failed beyond the router, and the router answered in it.
 fn router_answered(o: &ClosedEp) -> bool {
-    crate::classify::GatewayEvidence::is_beyond_router_state(o.state) && o.flags.gateway.answered > 0
+    classify::GatewayEvidence::is_beyond_router_state(o.state) && o.flags.gateway.answered > 0
 }
 
 /// The episodes that can overlap `ep`, in their order. With episodes sorted by start (as stage
@@ -125,54 +138,44 @@ fn link_lost_paths<'a>(ep: &ClosedEp, links: &Parts<'a, LinkAcc>, failing: &[&Cl
             let role = a.role.unwrap_or(IfaceRole::Other);
             // The earliest tick of the overlap is the most favourable one: the window only closes.
             overlapping(&a.no_link, (ep.start, ep.end), |(s, e, _)| (*s, *e))
-                .any(|(s, _, last)| crate::classify::takes_part_in_verdict(role, false, *last, (*s).max(ep.start)))
+                .any(|(s, _, last)| classify::takes_part_in_verdict(role, false, *last, (*s).max(ep.start)))
         })
         .map(|(n, a)| (*n, a.role.unwrap_or(IfaceRole::Other)))
         .collect()
 }
 
-/// The state of every other path during the episode: one entry per path. A path with a failing
-/// episode here shows that episode's state (the longest overlap wins when it has several); a
-/// path that just lost its link is `LinkDown`; every other comparable path is fine.
-fn other_states(
-    failing: &[&ClosedEp],
-    fine: &[(&str, IfaceRole)],
-    lost: &[(&str, IfaceRole)],
-    ep: &ClosedEp,
-) -> Vec<(IfaceRole, PathState)> {
-    let mut by_iface: BTreeMap<&str, (f64, IfaceRole, PathState)> = BTreeMap::new();
-    for o in failing {
-        let ov = overlap_s(o, ep);
-        let best = by_iface.entry(o.iface.as_str()).or_insert((ov, o.role, o.state));
-        if ov > best.0 {
-            *best = (ov, o.role, o.state);
-        }
-    }
-    let mut states: Vec<(IfaceRole, PathState)> = by_iface.values().map(|(_, r, s)| (*r, *s)).collect();
-    states.extend(fine.iter().filter(|(n, _)| !by_iface.contains_key(n)).map(|(_, r)| (*r, PathState::Ok)));
-    states.extend(lost.iter().map(|(_, r)| (*r, PathState::LinkDown)));
-    states
+/// An episode as a path of the verdict: its state with its own evidence (`EpFlags::gateway`).
+fn verdict_path(ep: &ClosedEp) -> VerdictPath {
+    VerdictPath { gateway: ep.flags.gateway, ..VerdictPath::new(ep.role, ep.state) }
 }
 
-/// The cause of one episode from the states of all other paths, failing and fine, by the rule of
-/// the live verdict (`classify::verdict_of`). Without another path the episode is alone, and
-/// only its own evidence (`EpFlags::gateway`) can name a layer (`classify::one_path_verdict`,
-/// ADR 0010).
-fn decide(ep: &ClosedEp, others: &[(IfaceRole, PathState)]) -> Verdict {
-    let me = crate::classify::VerdictPath { gateway: ep.flags.gateway, ..crate::classify::VerdictPath::new(ep.role, ep.state) };
-    let mut paths: Vec<crate::classify::VerdictPath> = others.iter().map(|(r, s)| crate::classify::VerdictPath::new(*r, *s)).collect();
-    paths.push(me);
-    crate::classify::verdict_of(&paths, ep.flags.isp_known)
+/// Every other path during the episode: one entry per path. A path with a failing episode here
+/// shows that episode's state and evidence (the longest overlap wins when it has several); a
+/// path that just lost its link is `LinkDown`; every other comparable path is fine.
+fn other_paths(failing: &[&ClosedEp], fine: &[(&str, IfaceRole)], lost: &[(&str, IfaceRole)], ep: &ClosedEp) -> Vec<VerdictPath> {
+    let mut by_iface: BTreeMap<&str, (f64, VerdictPath)> = BTreeMap::new();
+    for o in failing {
+        let ov = overlap_s(o, ep);
+        let best = by_iface.entry(o.iface.as_str()).or_insert((ov, verdict_path(o)));
+        if ov > best.0 {
+            *best = (ov, verdict_path(o));
+        }
+    }
+    let mut paths: Vec<VerdictPath> = by_iface.values().map(|(_, p)| *p).collect();
+    paths.extend(fine.iter().filter(|(n, _)| !by_iface.contains_key(n)).map(|(_, r)| VerdictPath::new(*r, PathState::Ok)));
+    paths.extend(lost.iter().map(|(_, r)| VerdictPath::new(*r, PathState::LinkDown)));
+    paths
 }
 
 impl Episode {
     /// Whether the fault of this episode is beyond the radio, from what this stage decided
     /// (ADR 0010, task 0375). One path alone with a state beyond the router gets `SinglePath` from
-    /// [`decide`] only when the router did not answer enough (`classify::proves_beyond_router`):
-    /// then the state is no proof. `dns_down` needs an answer over the radio, so it stays.
+    /// `classify::verdict_of` only when the router did not answer enough, and two paths get
+    /// `RouterOrBeyond` (ADR 0027): then the state is no proof. `dns_down` needs an answer over the radio, so it stays.
     pub(crate) fn failed_beyond_radio(&self) -> bool {
-        let unproven = self.one_path && self.cause == Verdict::SinglePath && self.state != PathState::DnsDown;
-        crate::classify::GatewayEvidence::is_beyond_router_state(self.state) && !unproven
+        let alone = self.one_path && self.cause == Verdict::SinglePath && self.state != PathState::DnsDown;
+        let unproven = alone || self.cause == Verdict::RouterOrBeyond;
+        classify::GatewayEvidence::is_beyond_router_state(self.state) && !unproven
     }
 }
 
@@ -233,18 +236,20 @@ mod tests {
         }
     }
 
-    /// [`decide`] for an episode of `role` in `state` (60 ticks, the hop known or not) without a
+    /// The cause of an episode of `role` in `state` (60 ticks, the hop known or not) without a
     /// router answer in its ticks.
     fn dec(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
         dec_with(role, state, others, isp_known, 0)
     }
 
-    /// [`dec`] with the router answering in `answered` of the 60 ticks.
+    /// [`dec`] with the router answering in `answered` of the 60 ticks of every failing path.
     fn dec_with(role: IfaceRole, state: PathState, others: &[(IfaceRole, PathState)], isp_known: bool, answered: u32) -> Verdict {
         let mut ep = closed("wlo1", role, 0, 60, state);
         ep.flags.isp_known = isp_known;
-        ep.flags.gateway = crate::classify::GatewayEvidence { bad_ticks: 60, answered, ..crate::classify::GatewayEvidence::NONE };
-        decide(&ep, others)
+        ep.flags.gateway = classify::GatewayEvidence { bad_ticks: 60, answered, ..classify::GatewayEvidence::NONE };
+        let others = others.iter().map(|(r, s)| VerdictPath { gateway: ep.flags.gateway, ..VerdictPath::new(*r, *s) });
+        let paths: Vec<VerdictPath> = others.chain([verdict_path(&ep)]).collect();
+        classify::verdict_of(&paths, isp_known)
     }
 
     /// Without a comparable path, only the episode's own evidence names a layer (ADR 0010):
@@ -288,8 +293,25 @@ mod tests {
     #[test]
     fn cause_of_a_joint_failure_comes_from_the_layer_verdict() {
         let others = [(IfaceRole::Ethernet, PathState::WanDown)];
-        assert_eq!(dec(IfaceRole::Wifi, PathState::WanDown, &others, true), Verdict::InternetProblem);
-        assert_eq!(dec(IfaceRole::Wifi, PathState::WanDown, &others, false), Verdict::UpstreamProblem);
+        // The hop known, the router answered in ticks (of 60), the cause (ADR 0027).
+        let rows = [
+            (true, 60, Verdict::InternetProblem),
+            (false, 60, Verdict::UpstreamProblem),
+            (true, 48, Verdict::RouterOrBeyond),
+            (false, 0, Verdict::RouterOrBeyond),
+        ];
+        for (known, answered, want) in rows {
+            let cause = dec_with(IfaceRole::Wifi, PathState::WanDown, &others, known, answered);
+            assert_eq!(cause, want, "hop known {known}, {answered}/60");
+            let ep = Episode { cause, ..episode("wlo1", IfaceRole::Wifi, 0, 60, PathState::WanDown) };
+            assert_eq!(ep.failed_beyond_radio(), want != Verdict::RouterOrBeyond, "hop known {known}, {answered}/60");
+        }
+    }
+
+    /// `ep` with a router answer in each of its ticks.
+    fn answered(mut ep: ClosedEp) -> ClosedEp {
+        ep.flags.gateway = classify::GatewayEvidence { bad_ticks: ep.ticks, answered: ep.ticks, ..classify::GatewayEvidence::NONE };
+        ep
     }
 
     #[test]
@@ -297,9 +319,9 @@ mod tests {
         let mut ifs = BTreeMap::new();
         ifs.insert("wlo1".to_string(), acc(100));
         ifs.insert("eth0".to_string(), acc(100));
-        let mut eth = closed("eth0", IfaceRole::Ethernet, 10, 8, PathState::IspDown);
+        let mut eth = answered(closed("eth0", IfaceRole::Ethernet, 10, 8, PathState::IspDown));
         eth.flags.own.self_traffic = 2;
-        let eps = [closed("wlo1", IfaceRole::Wifi, 10, 8, PathState::IspDown), eth];
+        let eps = [answered(closed("wlo1", IfaceRole::Wifi, 10, 8, PathState::IspDown)), eth];
         let out = analyze(&eps, &view(&ifs), 1.0);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].cause, Verdict::LineProblem);
@@ -316,7 +338,7 @@ mod tests {
         ifs.insert("wlo1".to_string(), acc(100));
         ifs.insert("eth0".to_string(), acc(100));
         let eps =
-            [closed("wlo1", IfaceRole::Wifi, 0, 600, PathState::WanDown), closed("eth0", IfaceRole::Ethernet, 0, 600, PathState::WanDown)];
+            [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)].map(|(n, r)| answered(closed(n, r, 0, 600, PathState::WanDown)));
         let mut unseen = eps.clone();
         unseen.iter_mut().for_each(|e| e.flags.isp_known = false);
         assert_eq!(analyze(&unseen, &view(&ifs), 1.0)[0].cause, Verdict::UpstreamProblem, "the hop was not known in the outage");
@@ -441,7 +463,7 @@ mod tests {
         // failed already), but it failed: the Wi-Fi is not alone and its evidence alone must not
         // blame the internet.
         let mut wifi = closed("wlo1", IfaceRole::Wifi, 100, 100, PathState::WanDown);
-        wifi.flags.gateway = crate::classify::GatewayEvidence { bad_ticks: 100, answered: 100, ..crate::classify::GatewayEvidence::NONE };
+        wifi.flags.gateway = classify::GatewayEvidence { bad_ticks: 100, answered: 100, ..classify::GatewayEvidence::NONE };
         let eps = [wifi, closed("eth0", IfaceRole::Ethernet, 100, 60, PathState::LanDown)];
         let out = analyze(&eps, &view(&cable_lost(160, 200)), 1.0);
         assert_eq!(out[0].cause, Verdict::Mixed);

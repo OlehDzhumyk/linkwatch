@@ -148,7 +148,7 @@ fn judge(f: &Facts<'_>, polluted: bool) -> CanaryHealth {
 /// - `Some(true)`: the verdict names one network layer and the canary is healthy.
 /// - `Some(false)`: the canary is not healthy, or the verdict is `all_ok` (no layer).
 /// - `None` (not known; a reader keeps it first, as network-caused): the health is unknown, or the
-///   verdict names no single layer (`mixed`, `single_path`, `unknown`).
+///   verdict names no single layer (`mixed`, `router_or_beyond`, `single_path`, `unknown`).
 pub fn network_caused(verdict: crate::model::Verdict, health: CanaryHealth) -> Option<bool> {
     use crate::model::Verdict as V;
     if health.is_not_healthy() || verdict == V::AllOk {

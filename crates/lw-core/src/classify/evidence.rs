@@ -1,4 +1,6 @@
-//! Gateway evidence of one episode, and the layer verdict of one path alone (ADR 0010).
+//! Gateway evidence of one episode, and the layer verdict of one path alone (ADR 0010). Two or
+//! more failing paths need the same evidence, with a lower minimum of ticks (ADR 0027,
+//! `cross_path`).
 //!
 //! The state of a tick is no proof for a whole episode: `isp_down` and `wan_down` come also from
 //! a gateway that never answers ICMP (`gw_seen` false) or from a run that starts inside an
@@ -7,7 +9,7 @@
 //! One counter ([`OutageEvidence`]) does it for the live classifier and the analyzer's episodes.
 
 use super::limits;
-use crate::model::{PathState, Sample, Verdict};
+use crate::model::{PathState, ProbeResult, Sample, Verdict};
 use chrono::{DateTime, Utc};
 
 /// The bad ticks of one episode, and how many of them show that the path reached the router.
@@ -46,8 +48,18 @@ impl GatewayEvidence {
     /// there are at least [`limits::MIN_GATEWAY_EVIDENCE_TICKS`] of them and at least the
     /// debounce (task 0316); discounted ticks did not name the state.
     pub fn proves_router_reached(self) -> bool {
+        self.proves_with(self.min_ticks.max(limits::MIN_GATEWAY_EVIDENCE_TICKS))
+    }
+
+    /// The same proof when another path fails too: [`limits::MIN_COMPARED_EVIDENCE_TICKS`] counted
+    /// ticks are enough (ADR 0027).
+    pub fn proves_router_reached_beside_another(self) -> bool {
+        self.proves_with(limits::MIN_COMPARED_EVIDENCE_TICKS)
+    }
+
+    fn proves_with(self, min_ticks: u32) -> bool {
         !self.discounted_named_state
-            && self.bad_ticks >= self.min_ticks.max(limits::MIN_GATEWAY_EVIDENCE_TICKS)
+            && self.bad_ticks >= min_ticks
             && f64::from(self.answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
     }
 }
@@ -173,10 +185,13 @@ impl OutageRun {
     }
 }
 
-/// The router answered through this path in this tick: the gateway answered ICMP, or an
-/// internet target answered by address (that traffic went through the router).
+/// The router answered through this path in this tick: the gateway answered ICMP, or the ISP hop
+/// or an internet target answered by address (that traffic went through the router, ADR 0027).
+/// Discovery never takes the gateway as the ISP hop; a hop set in the config to the gateway
+/// address is the router itself, so its answer is a router answer too.
 pub fn router_answered(s: &Sample) -> bool {
-    s.gw.as_ref().is_some_and(|g| g.ok) || s.net.ok > 0 || s.tcp.as_ref().is_some_and(|t| t.ok > 0)
+    let ok = |p: &Option<ProbeResult>| p.as_ref().is_some_and(|r| r.ok);
+    ok(&s.gw) || ok(&s.isp) || s.net.ok > 0 || s.tcp.as_ref().is_some_and(|t| t.ok > 0)
 }
 
 /// The episode proves that it failed beyond the radio and the router's LAN side: its state is
@@ -205,7 +220,7 @@ pub fn one_path_verdict(state: PathState, ev: GatewayEvidence, isp_known: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{LinkState, MultiResult, ProbeResult};
+    use crate::model::{LinkState, MultiResult};
 
     fn ev(bad_ticks: u32, answered: u32) -> GatewayEvidence {
         GatewayEvidence { bad_ticks, answered, ..GatewayEvidence::NONE }
@@ -292,6 +307,9 @@ mod tests {
             tcp: Some(MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0), host_ms: None }),
             ..base.clone()
         }));
+        // The ISP hop is beyond the router: its answer shows that the router forwards (task 0770).
+        assert!(router_answered(&Sample { isp: Some(ProbeResult::ok(9.0)), ..base.clone() }));
+        assert!(!router_answered(&Sample { isp: Some(ProbeResult::fail("timeout")), ..base.clone() }));
         assert!(!router_answered(&Sample { gw: None, ..base }), "no gateway probe");
     }
 

@@ -308,9 +308,12 @@ pub fn sessions(data_dir: &Path) -> Vec<(PathBuf, SessionMeta)> {
     out
 }
 
-/// summary.json of a session, if it exists and is valid JSON.
+/// summary.json of a session, if it exists and is valid JSON. Its verdicts have their full names
+/// (`verdict_stored`).
 pub fn summary(session_dir: &Path) -> Option<serde_json::Value> {
-    read_json_file(&session_dir.join(SUMMARY_FILE))
+    let mut v = read_json_file(&session_dir.join(SUMMARY_FILE))?;
+    crate::model::verdict_stored::in_full(&mut v);
+    Some(v)
 }
 
 /// Time of the last heartbeat written in a session (its `heartbeat` file).

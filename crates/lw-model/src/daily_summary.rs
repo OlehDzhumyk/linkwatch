@@ -91,6 +91,7 @@ pub struct DailyOutage {
     /// outage; the `verdict` of another kind names a layer, not a network cause.
     pub kind: String,
     /// The layer verdict of the episode that names the incident.
+    #[serde(flatten, with = "crate::model::verdict_stored::verdict")]
     pub verdict: Verdict,
     /// The attribution of that episode: the snake_case name of `analyze::attribution::Attribution`.
     pub attribution: String,

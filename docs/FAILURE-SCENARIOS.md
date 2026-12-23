@@ -24,7 +24,7 @@ Two goals for every row:
 | A4 | DOCSIS line loss (T3/T4 timeouts, resync) | both paths fail beyond router, `line_problem` (`upstream_problem` when the ISP hop never answers); router log matched (±120 s) | tested (cause, log match) |
 | A5 | ISP core/internet beyond first hop down | `internet_problem` | tested (verdict) |
 | A6 | DNS only broken | `dns` verdict after 2 failed queries **in a row** (overall or for one server class; public servers never count). A partial failure: A28. A failure on one path only: A27 | tested (DNS memory, verdict) |
-| A7 | Router ignores or rate-limits ICMP | path counts as up when TCP/internet answer. Only this part is right today: when the internet fails too, the layer can be wrong (A20, A21) | tested (path up) |
+| A7 | Router ignores or rate-limits ICMP | path counts as up when TCP/internet answer. Only this part is right today: when the internet fails too, the layer can be wrong (A21) or open (A20) | tested (path up) |
 | A8 | Evening congestion (high RTT, low speed, no loss) | Degraded state only when the median RTT of the window is above 50 ms (router) or 150 ms (internet); hourly profile; evening RTT finding; evening speed finding (cable only) | tested (degraded, evening speed, evening RTT) |
 | A9 | Bufferbloat: latency rises only under load | RTT during speed test recorded, excluded from Degraded, reported; saturation by one host can induce RTT spikes/stalls on sibling observers and load-coincident micro-drops on the testing host, so episodes during `speedtest_active` must be distinguished from unprovoked idle line outages | tested (`is_load_provoked`, `load_incidents`, `support_report`) |
 | A10 | Client roams to an extender/booster with the same SSID | `roam` event at once from nl80211 `CMD_ROAM` or `CMD_CONNECT` to another AP (the station poll is the fallback, one event per roam; a poll event carries its window from the last poll, and the analysis matches the window; a connect without the AP address, as in a Wi-Fi 7 MLO connect, leaves it to the poll), context on episodes, roam count finding | tested (wifi, analyze) |
@@ -46,8 +46,8 @@ read in the code only.
 
 | ID | Scenario | Expected behaviour | Status |
 |---|---|---|---|
-| A19 | The router hangs and the links stay up (a switch, or its radio still works). The monitor starts, or starts again, in this outage. Two paths | Seen: no router answer in this run. Right: "the router or something behind it; the router did not answer". Wrong: "All paths reached the router but failed beyond it", `high` | partial (WRONG, trial: `upstream_problem`, also after a restart inside a `router_problem`) |
-| A20 | A router that never answers ping hangs, the links stay up. Two paths | Seen: router, ISP hop and internet silent. Right: router or line, not separated. Wrong: the line of the provider | partial (WRONG, trial: "All paths reached the router but failed at the ISP hop", `high`; M17 adds a limit line and changes no verdict) |
+| A19 | The router hangs and the links stay up (a switch, or its radio still works). The monitor starts, or starts again, in this outage. Two paths | Seen: no router answer in this run. Right: "the router or something behind it", confidence medium. After a restart the live view says this too; the report uses the ticks of the first run and says `router_problem`. Wrong: "All paths reached the router but failed beyond it" | tested (`analyze/tests/two_path_evidence.rs`, ADR 0027) |
+| A20 | A router that never answers ping hangs, the links stay up. Two paths | Seen: router, ISP hop and internet silent. Right: router or line, not separated (`router_or_beyond`, medium). When only the line fails, the result is the same. Wrong: the line of the provider | tested (`analyze/tests/two_path_evidence.rs`, ADR 0027; M17 adds a limit line) |
 | A21 | A router answers ping at first, then drops or limits it (update, load). Later the line fails | Seen: no router answer before and in the outage. Right: router or line, not separated. Wrong: the router | partial (WRONG, trial, two paths: `router_problem`, `high`; one answer in the run is enough for `lan_down`. One path: `single_path`, correct) |
 | A22 | Cable only: the router loses power, or the cable or port flaps | Seen: no carrier, so "not measured". Right: name the time without link in the first sentence. Wrong: "clean" | partial (WRONG, trial: half of the session without link gives "Monitoring a single path cleanly", 100 %; only the coverage line shows it. `little_measured` starts below 5 % measured time) |
 | A23 | Cable only: carrier, but no address (DHCP fails) | Seen: `no_ip`, for a cable "not measured". Right: no address, look at DHCP. Wrong: "clean" | partial (WRONG, trial: as A22. No address in the whole session: `nothing_measured`, correct) |
@@ -156,7 +156,7 @@ read in the code only.
 ## How to test what is not tested yet
 
 1. **Rules (no network):** give synthetic samples to `PathClassifier`, then to `Analyzer`, then to
-   `verdict::headline`, and compare the exact sentence. A19 to A28, A30 and C9 fail this way today; the
+   `verdict::headline`, and compare the exact sentence. A21 to A28, A30 and C9 fail this way today; the
    helper `run_full` in `analyze/tests/one_path_evidence.rs` is the pattern. Whole sessions with the
    exact sentences: task 0657; the generated `testdata/golden/synthetic-*` are the first ones.
    A state that is set by hand (as in `samp`) skips the classifier and hides these defects.

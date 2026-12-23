@@ -28,6 +28,7 @@
 
 use crate::Role;
 use crate::live::LiveSnapshot;
+use crate::model::verdict_stored::InFull;
 use crate::model::{
     AdapterId, DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, NetworkFingerprint, PathTarget, Record, RouterSample,
     Sample, ScanReport, SessionMeta, SpeedResult, WifiStation,
@@ -361,9 +362,9 @@ pub(crate) fn feed_event(env: &Envelope, role: Role) -> Option<axum::response::s
     let seen = for_role(env, role);
     let event = axum::response::sse::Event::default();
     if role == Role::Owner {
-        return event.json_data(&*seen).ok();
+        return event.json_data(InFull(&seen)).ok();
     }
-    let mut value = serde_json::to_value(&*seen).ok()?;
+    let mut value = serde_json::to_value(InFull(&seen)).ok()?;
     alias_names(&mut value);
     event.json_data(&value).ok()
 }

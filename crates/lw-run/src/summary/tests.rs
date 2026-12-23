@@ -301,6 +301,24 @@ fn the_session_list_verdict_from_the_seconds_of_each_verdict() {
     }
 }
 
+/// Task 0770: v1.1.1 does not know `router_or_beyond`, so the file has `mixed`; the reader of the
+/// session list gets the full name and the exact seconds back.
+#[test]
+fn the_file_has_a_verdict_that_an_old_version_knows_and_the_list_has_the_full_name() {
+    let mut sum = Summary::default();
+    for (v, n) in [(Verdict::AllOk, 9), (Verdict::Mixed, 1), (Verdict::RouterOrBeyond, 5)] {
+        (0..n).for_each(|_| sum.verdict_tick(v, PERIOD));
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let stored = sum.json(&LiveSnapshot::default(), 0.0);
+    std::fs::write(tmp.path().join("summary.json"), stored.to_string()).unwrap();
+    assert_eq!((&stored["verdict"], &stored["verdict_seconds"]["mixed"]), (&serde_json::json!("mixed"), &serde_json::json!(6.0)));
+    assert!(stored["verdict_seconds"].get("router_or_beyond").is_none(), "{stored}");
+    let read = crate::store::read::summary(tmp.path()).unwrap();
+    assert_eq!(read["verdict"], "router_or_beyond");
+    assert_eq!(read["verdict_seconds"], serde_json::json!({"all_ok": 9.0, "mixed": 1.0, "router_or_beyond": 5.0}));
+}
+
 /// Task 0297 item 1 (owner 2026-12-08): a run in which no path was measured lists no
 /// availability (null), never 0.00; the report of the same samples has no measured path either.
 #[test]

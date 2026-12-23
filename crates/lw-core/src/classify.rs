@@ -17,7 +17,7 @@ mod scan_tail;
 
 pub use coverage::{TickClass, tick_class};
 use cross_path::beyond_router;
-pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, takes_part_in_verdict, verdict, verdict_of};
+pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, part_proven, takes_part_in_verdict, verdict, verdict_of};
 pub use debounce::Debounce;
 use dns::DnsMemory;
 pub use dns::internet_down;

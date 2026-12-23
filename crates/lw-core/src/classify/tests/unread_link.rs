@@ -128,13 +128,14 @@ fn a_blind_path_is_no_witness_in_the_hold() {
     let at = |role, state, blind| VerdictPath { blind, ..VerdictPath::new(role, state) };
     let wifi = |state| at(IfaceRole::Wifi, state, false);
     let eth = |state, blind| at(IfaceRole::Ethernet, state, blind);
+    let proven = |p| VerdictPath { gateway: FULL, ..p };
     use PathState::{IspDown, LanDown, Ok, WanDown};
     // (case, the paths, the verdict, one path alone)
     let rows = [
         ("Ethernet is measured and good", vec![wifi(LanDown), eth(Ok, false)], Verdict::WifiProblem, false),
         ("case 15: Ethernet holds a good state", vec![wifi(LanDown), eth(Ok, true)], Verdict::SinglePath, true),
         ("the other way round", vec![at(IfaceRole::Wifi, Ok, true), eth(LanDown, false)], Verdict::SinglePath, true),
-        ("a held outage stays open", vec![wifi(WanDown), eth(IspDown, true)], Verdict::LineProblem, false),
+        ("a held outage stays open", vec![proven(wifi(WanDown)), proven(eth(IspDown, true))], Verdict::LineProblem, false),
         ("a held outage against a good path", vec![wifi(Ok), eth(LanDown, true)], Verdict::WiredProblem, false),
         ("nothing fails", vec![wifi(Ok), eth(Ok, true)], Verdict::AllOk, false),
         ("each path is blind", vec![at(IfaceRole::Wifi, Ok, true), eth(Ok, true)], Verdict::AllOk, false),

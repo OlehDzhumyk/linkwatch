@@ -129,6 +129,7 @@ Existing keys keep their words. New keys (all in `locale_en.ts` and `locale_uk.t
 | `next.line_problem` | Call the provider: the line fails after your router. | Телефонуйте провайдеру: лінія обривається після вашого роутера. |
 | `next.internet_problem` | Wait 15 minutes. If it lasts, call the provider: your router and the line answer. | Зачекайте 15 хвилин. Якщо не минеться, телефонуйте провайдеру: ваш роутер і лінія відповідають. |
 | `next.upstream_problem` | Wait 15 minutes. If it lasts, call the provider: your router answers. | Зачекайте 15 хвилин. Якщо не минеться, телефонуйте провайдеру: ваш роутер відповідає. |
+| `next.router_or_beyond` | Look at the lights of the router and open its page from a device on a cable. No page: restart the router. The page opens: look at its internet (WAN) status. | Подивіться на індикатори роутера і відкрийте його сторінку з пристрою на кабелі. Не відкривається: перезапустіть роутер. Відкривається: перевірте на ній стан інтернету (WAN). |
 | `next.dns` | Restart the router. If names still fail, call the provider. | Перезапустіть роутер. Якщо імена й далі не розпізнаються, телефонуйте провайдеру. |
 | `next.mixed` | Look at each path below: they fail at different points. | Перегляньте кожен шлях нижче: вони обриваються в різних місцях. |
 | `next.single_path` | Connect a cable to tell Wi-Fi from the line. | Під'єднайте кабель, щоб відрізнити Wi-Fi від лінії. |

@@ -4,7 +4,9 @@
 use super::*;
 
 const OK_V: Verdict = Verdict::AllOk;
-const UP: Verdict = Verdict::UpstreamProblem;
+/// `UP_DEAD` ticks in a run that also has `DEAD` ticks: the router answered in a part of the bad
+/// ticks only, so the run proves no layer beyond the router (ADR 0027).
+const UP: Verdict = Verdict::RouterOrBeyond;
 const HS: &str = "outage:router_problem:host_stalled";
 const U: &str = "outage:router_problem";
 const REC: &str = "outage:recovery";
@@ -73,7 +75,7 @@ fn r5_a_long_tick_and_the_tick_after_it_do_not_hide_an_outage() {
 fn r6_a_layer_change_inside_a_periodic_outage_keeps_the_urgent_alert() {
     let run = live(3, &seq(&[(&[DEAD], 6), (&[STALL, UP_DEAD, UP_DEAD, UP_DEAD, UP_DEAD], 6)]));
     shown("R6", &run, &[(0, OK_V, false), (2, RP, false), (9, UP, false)]);
-    alerts("R6", &run, &[(12, "outage:upstream_problem", true)]);
+    alerts("R6", &run, &[(12, "outage:router_or_beyond", true)]);
 }
 
 /// Since review 0343 r1 neon f3 the scan tick does not end the run of late ticks (D3): the
@@ -280,7 +282,7 @@ fn r16_the_tight_pair_after_a_stall_does_not_show() {
 }
 
 /// Task 0362: the layer changes every 4 ticks (`DEAD` makes the router layer, `UP_DEAD` the
-/// upstream layer), so no verdict lasts `min_outage_s`. The outage time counts from the start of
+/// open layer "router or beyond"), so no verdict lasts `min_outage_s`. The outage time counts from the start of
 /// the bad run across the layer changes: one urgent alert, 10 s after the run began, with the
 /// layer of its tick. Before: no alert at all.
 #[test]

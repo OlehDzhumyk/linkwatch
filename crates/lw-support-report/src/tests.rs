@@ -92,6 +92,7 @@ fn mk_ep(
         context_msg: vec![],
         finding: crate::analyze::attribution::Finding::network(),
         one_path: false,
+        part_proven: false,
     }
 }
 

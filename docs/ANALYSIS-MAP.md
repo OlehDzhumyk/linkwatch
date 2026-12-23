@@ -41,7 +41,7 @@ Values are the values at the base commit.
    Optional replay of the classifier: `lw-core/src/analyze/reclassify.rs:Reclassifier`.
 7. Analyzer stages in order, `lw-core/src/analyze/engine.rs:Analyzer::report`:
    `lw-core/src/analyze/ingest.rs:push` -> `lw-core/src/analyze/stages/episodes.rs:finalize` -> `lw-core/src/analyze/stages/cross_path.rs:analyze` (layer
-   verdict of each episode, calls `classify::verdict`) -> `lw-core/src/analyze/stages/facts.rs:attribute` (facts, then
+   verdict of each episode, calls `classify::verdict_of`; `RouterOrBeyond` without the proof, ADR 0027) -> `lw-core/src/analyze/stages/facts.rs:attribute` (facts, then
    `lw-core/src/analyze/attribution.rs:attribute`) -> `lw-core/src/analyze/stages/context.rs:annotate` -> `lw-core/src/analyze/stages/iface_report.rs:build`
    -> `lw-core/src/analyze/stages/incidents.rs:merge` -> `lw-core/src/analyze/stages/telemetry.rs:router_report` ->
    `lw-core/src/analyze/stages/observer.rs:assess` -> `lw-core/src/analyze/stages/masking.rs:session_blinds`, `cap_polluted` ->
@@ -191,10 +191,10 @@ Columns: what changes, where, named constant. "path state" is `PathState`. "laye
 
 | Place | One path | Two or more paths |
 |---|---|---|
-| `lw-core/src/classify/cross_path.rs:verdict` | `SinglePath` if bad; `AllOk` if not | cross-path layer: `WifiProblem`, `WiredProblem`, `RouterProblem`, `Dns`, `Line/Internet/UpstreamProblem`, `Mixed`; needs `MIN_COMPARABLE_PATHS` = 2 known paths |
+| `lw-core/src/classify/cross_path.rs:verdict` | `SinglePath` if bad; `AllOk` if not | cross-path layer: `WifiProblem`, `WiredProblem`, `RouterProblem`, `Dns`, `Line/Internet/UpstreamProblem` with the proof that the router answered, else `RouterOrBeyond` (ADR 0027), `Mixed`; needs `MIN_COMPARABLE_PATHS` = 2 known paths |
 | Wired path without link | not a "known" path; leaves the verdict | counts for `WIRED_LINK_LOSS_WINDOW_S` (`takes_part_in_verdict`) |
 | Path that never had link | takes no part (`lw-core/src/classify/link_facts.rs:VerdictMember`) | an unused port does not make `RouterProblem` |
-| `lw-core/src/analyze/stages/cross_path.rs:decide` | no comparable path: `SinglePath` | `classify::verdict` over this path and the others |
+| `lw-core/src/analyze/stages/cross_path.rs:analyze` | no comparable path: `SinglePath` | `classify::verdict_of` over this path and the others, each with its own router answers; can give `RouterOrBeyond` (ADR 0027) |
 | Path that nobody knows in the outage (an unread link and failed probes, or only ticks without a result) | - | not comparable (`lw-core/src/analyze/witness.rs`; live: `VerdictPath::blind`) |
 | Attribution confidence (`lw-core/src/analyze/attribution/network.rs:collect`) | `Low` unless the router or AP or cable shows it | `Medium` with a comparable path; `High` with a failing other path |
 | Masking (`lw-core/src/analyze/attribution/blinding.rs`) | no independent path: Wi-Fi busy or weak gives `Inconclusive` | a comparable path unblinds |
@@ -272,7 +272,8 @@ Two code paths seem to apply different rules to one thing. Nothing here is fixed
 - **D9. Live verdict and analyzer use different inputs.** Live: debounced states of this tick
   (`lw-run/src/tick/paths.rs:take_part`). Recorded `Sample::state` is the instantaneous state
   (`lw-run/src/tick/paths.rs:record`). Analyzer: dominant state of each episode and an overlap rule
-  (`lw-core/src/analyze/stages/cross_path.rs:decide`). Both call `classify::verdict_of`. The headline lets
+  (`lw-core/src/analyze/stages/cross_path.rs:analyze`). Both call `classify::verdict_of`, so both can give
+  `RouterOrBeyond`; ADR 0027 lists where they differ. The headline lets
   the live verdict win (`lw-core/src/verdict/mod.rs:headline`).
 - **D10. Live alert ignores attribution and masking.** `lw-run/src/tick/outage_alert.rs:decide` raises an
   urgent alert for a failing live verdict (not `AllOk`, not `Unknown`). A Wi-Fi drop that the analyzer

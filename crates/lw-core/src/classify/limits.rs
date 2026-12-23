@@ -47,8 +47,8 @@ pub const MIN_COMPARABLE_PATHS: usize = ONE_PATH_COUNT + 1;
 /// Engineering estimate: a router failure drops all links within seconds, so a cable down for
 /// longer than this is an old unplug, not evidence against the router.
 pub const WIRED_LINK_LOSS_WINDOW_S: i64 = 15;
-/// One path alone names a layer beyond the router only when the router answered in at least
-/// this share of the episode's bad ticks (`classify::GatewayEvidence`, ADR 0010).
+/// A path has the proof of a layer beyond the router only when the router answered in at least
+/// this share of the episode's bad ticks (`classify::GatewayEvidence`, ADR 0010, ADR 0027).
 /// Rule plus estimate: it must be above `1 - NEAR_STATE_SHARE` (0.75 of the ticks, stage
 /// `episodes`), so an episode with a quarter of its ticks at the router or nearer never names a
 /// layer beyond it; a mixed episode with 20 % of such ticks does not either. 5 % is left for
@@ -61,6 +61,12 @@ pub const GATEWAY_EVIDENCE_SHARE: f64 = 0.95;
 /// such ticks, and this many when the debounce is lower (the `light` profile: 1 tick). It
 /// equals the default debounce (`DEFAULT_DEBOUNCE_TICKS`).
 pub const MIN_GATEWAY_EVIDENCE_TICKS: u32 = 3;
+/// When another path fails too, a path has the proof with at least this many counted bad ticks,
+/// whatever the debounce is (ADR 0027).
+/// Rule, not a measurement: with one path the ticks must also show that the failure is not one
+/// lost reply of the radio. Here the second path that fails at the same time shows it, so one
+/// tick with a router answer in that same tick is enough. No tick is never a proof.
+pub const MIN_COMPARED_EVIDENCE_TICKS: u32 = 1;
 /// A tick is `overrun` when it started later than this many periods after the previous tick
 /// start (after a long probe run of that tick: after the end of that run), or when its probes ran
 /// longer than this many periods (`run::tick`, `timing::TickClock::overrun`). The probe timeout is shorter than one period (`lw-config`
@@ -129,6 +135,8 @@ mod tests {
         const { assert!(GATEWAY_EVIDENCE_SHARE > 0.8 && GATEWAY_EVIDENCE_SHARE <= 1.0) };
         // A live outage after our own activity is recorded no earlier than its evidence counts.
         const { assert!(MIN_GATEWAY_EVIDENCE_TICKS >= crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS) };
+        // A path with a failing witness needs fewer ticks than a path alone, but never none.
+        const { assert!(MIN_COMPARED_EVIDENCE_TICKS >= 1 && MIN_COMPARED_EVIDENCE_TICKS <= MIN_GATEWAY_EVIDENCE_TICKS) };
         // The router is nearer than the internet, so its RTT limit is the lower one.
         const { assert!(DEGRADED_GW_RTT_MS < DEGRADED_NET_RTT_MS) };
         // The hold covers the measured tail (up to 2.9 s) and stays a few ticks long.

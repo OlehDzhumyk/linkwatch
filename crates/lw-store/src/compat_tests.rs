@@ -245,6 +245,8 @@ fn path_events() -> Vec<EventKind> {
     vec![
         StateChange { iface: text(), from: PathState::Ok, to: PathState::Ok, prev_duration_s: 1.0 },
         VerdictChange { from: Verdict::AllOk, to: Verdict::Dns, prev_duration_s: 1.0, host_stalled: true },
+        // The marks of the stored form (`verdict_stored`).
+        VerdictChange { from: Verdict::RouterOrBeyond, to: Verdict::RouterOrBeyond, prev_duration_s: 1.0, host_stalled: true },
         LinkChange { iface: text(), from: link(), to: link() },
         Roam { iface: text(), from_bssid: Some(text()), to_bssid: Some(text()), not_before: Some(at()) },
         ChannelChange { iface: text(), from_mhz: Some(5180), to_mhz: Some(5200), not_before: Some(at()) },

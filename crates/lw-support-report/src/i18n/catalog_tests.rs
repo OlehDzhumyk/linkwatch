@@ -73,6 +73,15 @@ fn a_layer_of_one_path_has_one_text_in_rust_and_on_the_page() {
         assert!(h.text.ends_with(crate::verdict::ROUTER_NOT_EXCLUDED), "{}", h.text);
         assert_eq!(en.get(key.as_str()), Some(&h.text), "{key}");
     }
+    // The layer that a part of the paths proves, and no proof at all (ADR 0027): the same texts.
+    for (v, part_proven) in
+        [(Verdict::LineProblem, true), (Verdict::InternetProblem, true), (Verdict::UpstreamProblem, true), (Verdict::RouterOrBeyond, false)]
+    {
+        let live = crate::verdict::LiveVerdict { part_proven, ..crate::verdict::LiveVerdict::new(v, false) };
+        let h = crate::verdict::headline(&crate::analyze::Report::default(), Some(live));
+        assert_eq!(h.code.ends_with("_part"), part_proven, "{v:?}: {}", h.code);
+        assert_eq!(en.get(format!("vc.{}", h.code).as_str()), Some(&h.text), "{}", h.code);
+    }
     // The live sentence of the page adds the same caveat (`now.ts`), and the pack reads it.
     assert_eq!(en.get("hero.one_path").map(String::as_str), Some(crate::verdict::ROUTER_NOT_EXCLUDED));
     assert!(uk("vc.single_line").unwrap().ends_with(crate::i18n::router_not_excluded(SupportLang::Uk)));

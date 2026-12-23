@@ -176,9 +176,11 @@ event.uevent.subsystem
 event.unknown
 event.verdict_change
 event.verdict_change.from
+event.verdict_change.from_router_unproven
 event.verdict_change.host_stalled
 event.verdict_change.prev_duration_s
 event.verdict_change.to
+event.verdict_change.to_router_unproven
 event.wifi_disconnect
 event.wifi_disconnect.bssid
 event.wifi_disconnect.by_ap

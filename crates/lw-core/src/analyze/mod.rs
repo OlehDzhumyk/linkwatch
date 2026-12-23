@@ -108,6 +108,10 @@ pub struct Episode {
     /// path" for the headline and the support pack; the configured interfaces do not count.
     #[serde(skip)]
     pub one_path: bool,
+    /// The cause is a layer beyond the router that only some of the failing paths prove
+    /// (`classify::part_proven`, ADR 0027): no text says that all paths reached the router.
+    #[serde(skip)]
+    pub part_proven: bool,
 }
 
 /// The one sort key of episodes, attributed or not: start, then interface name, then end.

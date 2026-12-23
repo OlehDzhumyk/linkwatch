@@ -19,7 +19,7 @@ pub fn takes_part_in_verdict(
 }
 
 /// One path in the cross-path verdict: its role, its debounced state and the evidence of its
-/// current episode ([`GatewayEvidence`]; only a path alone reads it).
+/// current episode ([`GatewayEvidence`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VerdictPath {
     pub role: IfaceRole,
@@ -31,7 +31,7 @@ pub struct VerdictPath {
 }
 
 impl VerdictPath {
-    /// A path without evidence: alone, it names no layer.
+    /// A path without evidence: it proves no layer beyond the router.
     pub fn new(role: IfaceRole, state: PathState) -> Self {
         Self { role, state, gateway: GatewayEvidence::NONE, blind: false }
     }
@@ -46,7 +46,8 @@ fn witnesses(paths: &[VerdictPath]) -> Vec<VerdictPath> {
     paths.iter().filter(|p| !(failing && p.blind && !is_bad(p.state))).copied().collect()
 }
 
-/// [`verdict_of`] for paths without evidence: one failing path alone is `SinglePath`.
+/// [`verdict_of`] for paths without evidence: one failing path alone is `SinglePath`, and paths
+/// that all fail beyond the first link are `RouterOrBeyond`.
 pub fn verdict(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
     let paths: Vec<VerdictPath> = states.iter().map(|(r, s)| VerdictPath::new(*r, *s)).collect();
     verdict_of(&paths, isp_known)
@@ -75,6 +76,9 @@ pub fn one_path(paths: &[VerdictPath]) -> bool {
 /// explains them: some paths are bad and some are fine on *both* roles, or every path is bad but
 /// the deepest failures differ (for example `LanDown` on one path and `WanDown` on another).
 ///
+/// Paths that all fail at the ISP hop or beyond name a layer only with the proof of at least one
+/// of them that the router answered ([`Beyond`], ADR 0027); without it, `RouterOrBeyond`.
+///
 /// One failing path left alone names a layer only with the evidence of its episode (`alone`).
 ///
 /// A path whose link nobody read and whose probes fail is no witness ([`witnesses`]).
@@ -94,8 +98,42 @@ pub fn verdict_of(paths: &[VerdictPath], isp_known: bool) -> Verdict {
     if known.len() < limits::MIN_COMPARABLE_PATHS {
         return alone(known[0], paths, isp_known);
     }
-    let states: Vec<(IfaceRole, PathState)> = known.iter().map(|p| (p.role, p.state)).collect();
-    compared(&states, isp_known)
+    compared(&known, isp_known)
+}
+
+/// Every known path fails at the ISP hop or beyond (`isp_down`, `wan_down`), and there are at
+/// least two of them: the paths, and those with the proof that the router answered
+/// ([`GatewayEvidence::proves_router_reached_beside_another`], ADR 0027).
+struct Beyond<'a> {
+    failing: usize,
+    proven: Vec<&'a VerdictPath>,
+}
+
+impl<'a> Beyond<'a> {
+    /// `None` when a known path is fine or fails at another place.
+    fn of(known: &[&'a VerdictPath]) -> Option<Self> {
+        let beyond =
+            known.len() >= limits::MIN_COMPARABLE_PATHS && known.iter().all(|p| matches!(p.state, PathState::IspDown | PathState::WanDown));
+        let proven = || known.iter().filter(|p| p.gateway.proves_router_reached_beside_another()).copied().collect();
+        beyond.then(|| Beyond { failing: known.len(), proven: proven() })
+    }
+
+    /// Only the paths with the proof tell the line from the internet: a path without it can fail
+    /// at the router.
+    fn verdict(&self, isp_known: bool) -> Verdict {
+        if self.proven.is_empty() {
+            return Verdict::RouterOrBeyond;
+        }
+        beyond_router(self.proven.iter().any(|p| p.state == PathState::IspDown), isp_known)
+    }
+}
+
+/// The paths name a layer beyond the router, but only some of them have the proof that the router
+/// answered: no text says that all paths reached the router (ADR 0027).
+pub fn part_proven(paths: &[VerdictPath]) -> bool {
+    let paths = witnesses(paths);
+    let known: Vec<&VerdictPath> = paths.iter().filter(|p| p.state.is_comparable(p.role)).collect();
+    Beyond::of(&known).is_some_and(|b| !b.proven.is_empty() && b.proven.len() < b.failing)
 }
 
 /// The verdict of one failing path `p` with no other path to compare ([`one_path_verdict`]). A
@@ -108,11 +146,11 @@ fn alone(p: &VerdictPath, paths: &[VerdictPath], isp_known: bool) -> Verdict {
 }
 
 /// The verdict of two or more known paths, at least one of them bad.
-fn compared(known: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
-    let bad: Vec<_> = known.iter().filter(|(_, s)| is_bad(*s)).collect();
+fn compared(known: &[&VerdictPath], isp_known: bool) -> Verdict {
+    let bad: Vec<_> = known.iter().filter(|p| is_bad(p.state)).collect();
     if bad.len() < known.len() {
-        let wifi_bad = bad.iter().any(|(r, _)| *r == IfaceRole::Wifi);
-        let wired_bad = bad.iter().any(|(r, _)| *r != IfaceRole::Wifi);
+        let wifi_bad = bad.iter().any(|p| p.role == IfaceRole::Wifi);
+        let wired_bad = bad.iter().any(|p| p.role != IfaceRole::Wifi);
         return match (wifi_bad, wired_bad) {
             (true, false) => Verdict::WifiProblem,
             (false, true) => Verdict::WiredProblem,
@@ -121,7 +159,7 @@ fn compared(known: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
         };
     }
     // Every path is bad: find where it breaks, using the deepest common failure.
-    let all = |f: &dyn Fn(PathState) -> bool| bad.iter().all(|(_, s)| f(*s));
+    let all = |f: &dyn Fn(PathState) -> bool| bad.iter().all(|p| f(p.state));
     if all(&|s| s == PathState::DnsDown) {
         return Verdict::Dns;
     }
@@ -129,15 +167,15 @@ fn compared(known: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
         // If even the cable cannot reach the router, the router (or its LAN side) is the problem.
         return Verdict::RouterProblem;
     }
-    if all(&|s| matches!(s, PathState::IspDown | PathState::WanDown)) {
-        return beyond_router(bad.iter().any(|(_, s)| *s == PathState::IspDown), isp_known);
+    if let Some(beyond) = Beyond::of(known) {
+        return beyond.verdict(isp_known);
     }
     // The failures sit at different layers (router side, ISP side, DNS, ...).
     Verdict::Mixed
 }
 
-/// Every failing path reaches the router and fails beyond it. Only the ISP hop tells the line
-/// from the internet: seen down on one path (`isp_down`), the line; seen and answering, the
+/// The failure lies beyond the router. Only the ISP hop tells the line
+/// from the internet: seen down on one path with the proof (`isp_down`), the line; seen and answering, the
 /// internet; never seen, neither can be named (ADR 0009).
 pub(super) fn beyond_router(isp_down: bool, isp_known: bool) -> Verdict {
     if isp_down {

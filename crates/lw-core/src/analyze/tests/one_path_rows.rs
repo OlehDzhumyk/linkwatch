@@ -28,6 +28,7 @@ fn outage(iface: &str, role: IfaceRole, state: PathState, cause: Verdict, one_pa
         context_msg: vec![],
         finding: attribution::Finding::network(),
         one_path,
+        part_proven: false,
     }
 }
 

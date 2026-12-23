@@ -37,3 +37,22 @@ fn a_higher_version_is_a_newer_format_and_an_unknown_field_is_ignored() {
     assert!(matches!(evidence_read::<EvidenceIndex>(v.to_string().as_bytes()), EvidenceRead::Read(i) if i.entries.len() == 3));
     assert!(matches!(evidence_read::<EvidenceIndex>(b"{\"v\":1,\"entries\":7}"), EvidenceRead::Malformed));
 }
+
+/// Task 0770: a report part with a verdict of a later linkwatch loads, and no write replaces its
+/// name; the other pinned index takes a write.
+#[test]
+fn an_index_with_a_later_verdict_is_read_and_never_written_over() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = super::index::dir_of(tmp.path()).join(super::index::INDEX_FILE);
+    std::fs::create_dir_all(super::index::dir_of(tmp.path())).unwrap();
+    std::fs::write(&file, INDEX).unwrap();
+    super::index::update(tmp.path(), |i| i.entries.truncate(3)).unwrap();
+    let later = INDEX.replace("wifi_problem", "from_a_later_version");
+    assert_ne!(later, INDEX);
+    std::fs::write(&file, &later).unwrap();
+    assert!(super::index::update(tmp.path(), |i| i.entries.clear()).is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), later, "the file has the bytes of the later version");
+    let Ok(EvidenceRead::Read(i)) = super::read_index(tmp.path()) else { panic!("the entries are shown") };
+    let verdicts: Vec<_> = i.entries.iter().filter_map(|e| e.report.as_ref()).map(|r| r.verdict).collect();
+    assert_eq!((i.entries.len(), verdicts[0]), (3, crate::model::Verdict::Unknown));
+}

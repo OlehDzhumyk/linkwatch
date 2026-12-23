@@ -224,8 +224,8 @@ fn m10_polluted_observer_caps_confidence_and_adds_one_blind() {
             if let Record::Sample(s) = &mut w {
                 s.overrun = late && i % 20 == 0 && !bad;
             }
-            a.push(&env(t, w));
-            a.push(&env(t, samp("eth0", IfaceRole::Ethernet, st, 1.0)));
+            a.push(&env(t, router_answers(w)));
+            a.push(&env(t, router_answers(samp("eth0", IfaceRole::Ethernet, st, 1.0))));
         }
         a.finish(&[])
     };
@@ -515,11 +515,12 @@ fn markdown_shows_the_onset_only_when_it_differs_from_the_state() {
 
 // ---------- one "ISP hop known" rule (live, --reclassify and analyzer) ----------
 
-/// A sample of `samp` with an ISP-hop result: `Some(true)` answered, `Some(false)` timed out.
+/// A sample of `samp` with a router answer and an ISP-hop result: `Some(true)` answered,
+/// `Some(false)` timed out.
 fn samp_isp(iface: &str, role: IfaceRole, state: PathState, isp_ok: Option<bool>) -> Record {
     let Record::Sample(mut s) = samp(iface, role, state, 3.0) else { unreachable!("samp gives a sample") };
     s.isp = isp_ok.map(|ok| if ok { ProbeResult::ok(9.0) } else { ProbeResult::fail("timeout") });
-    Record::Sample(s)
+    router_answers(Record::Sample(s))
 }
 
 /// Both paths lose the internet for 20 s, recorded as `down`. `isp(i)` is the ISP-hop result of

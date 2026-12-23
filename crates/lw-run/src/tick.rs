@@ -170,10 +170,12 @@ async fn probe_all<N: Net6 + Echo4>(
     futures::future::join_all(futs).await
 }
 
-/// The verdict of the paths of one tick, and whether exactly one path takes part in it. No stall
+/// The verdict of the paths of one tick, whether exactly one path takes part in it, and whether
+/// only some of the paths prove it. No stall
 /// mark: only the hold sets it ([`VerdictTrack::step`]).
 fn verdict_of_tick(states: &[classify::VerdictPath], isp_known: bool) -> LiveVerdict {
-    LiveVerdict::new(classify::verdict_of(states, isp_known), classify::one_path(states))
+    let part_proven = classify::part_proven(states);
+    LiveVerdict { part_proven, ..LiveVerdict::new(classify::verdict_of(states, isp_known), classify::one_path(states)) }
 }
 
 /// The event of a verdict change from `from` to `to`; `from` lasted `held`. It says when `to`

@@ -423,6 +423,7 @@ fn an_outage_keeps_the_blinds_of_the_episode_that_names_it() {
             context_msg: vec![],
             finding,
             one_path: false,
+            part_proven: false,
         }
     };
     let at = |h| Utc.with_ymd_and_hms(2026, 3, 2, h, 0, 0).unwrap();

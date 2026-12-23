@@ -1,11 +1,11 @@
 ---
 id: 0770
 title: "\"All paths reached the router\" needs an answer of the router"
-status: todo
+status: done
 priority: p1
 size: m
 depends:
-branch:
+branch: t3/task-0770
 ---
 
 ## Why
@@ -16,12 +16,12 @@ One path has the right rule since ADR 0010: it needs the proof that the router a
 
 ## Done when
 
-- [ ] Two or more paths use the same evidence rule as one path. Without it: router and line are not separated, confidence not `high`.
-- [ ] The decision about a restart is written down: what the new run may keep from the run before it, and for how long. An old answer never proves a new tick.
-- [ ] Cases: start inside the outage; restart 60 s into it; a router that never answers ping; one path with evidence and one without; the control (answer, then outage in the same run) stays `router_problem`.
-- [ ] ADR 0010 gets a follow-up or a new ADR.
-- [ ] A state table comes first in the report: one row for each sequence, before code.
-- [ ] Live and offline give the same answer. Every surface of AGENTS.md (headline, Markdown, pack, web text in English and Ukrainian, alerts) is named in the report.
+- [x] Two or more paths use the same evidence rule as one path. Without it: router and line are not separated, confidence not `high`.
+- [x] The decision about a restart is written down: what the new run may keep from the run before it, and for how long. An old answer never proves a new tick.
+- [x] Cases: start inside the outage; restart 60 s into it; a router that never answers ping; one path with evidence and one without; the control (answer, then outage in the same run) stays `router_problem`.
+- [x] ADR 0010 gets a follow-up or a new ADR.
+- [x] A state table comes first in the report: one row for each sequence, before code.
+- [x] Live and offline give the same answer. Every surface of AGENTS.md (headline, Markdown, pack, web text in English and Ukrainian, alerts) is named in the report.
 
 ## How to check
 

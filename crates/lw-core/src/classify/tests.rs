@@ -367,6 +367,15 @@ fn two_lost_router_probes_are_enough_for_router_loss_but_one_is_not() {
     assert_eq!(run(limits::MIN_LOST_GW_PROBES), PathState::Degraded);
 }
 
+/// The verdict of paths whose every bad tick had a router answer.
+fn proven(states: &[(IfaceRole, PathState)], isp_known: bool) -> Verdict {
+    let paths: Vec<VerdictPath> = states.iter().map(|(r, s)| VerdictPath { gateway: FULL, ..VerdictPath::new(*r, *s) }).collect();
+    verdict_of(&paths, isp_known)
+}
+
+/// The router answered in each of 60 bad ticks.
+const FULL: GatewayEvidence = GatewayEvidence { bad_ticks: 60, answered: 60, ..GatewayEvidence::NONE };
+
 #[test]
 fn verdicts() {
     use IfaceRole::*;
@@ -383,14 +392,18 @@ fn verdicts() {
     // Cable unplugged and Wi-Fi drops: one comparable path only.
     assert_eq!(verdict(&[(Wifi, LinkDown), (Ethernet, NoIp), (Ethernet, Ok)], true), Verdict::WifiProblem);
     assert_eq!(verdict(&[(Ethernet, LinkDown)], true), Verdict::Unknown);
-    assert_eq!(verdict(&[(Wifi, IspDown), (Ethernet, IspDown)], true), Verdict::LineProblem);
+    assert_eq!(proven(&[(Wifi, IspDown), (Ethernet, IspDown)], true), Verdict::LineProblem);
     // The ISP hop is seen down on one path: the line, whether or not the hop is known now.
-    assert_eq!(verdict(&[(Wifi, IspDown), (Ethernet, WanDown)], false), Verdict::LineProblem);
+    assert_eq!(proven(&[(Wifi, IspDown), (Ethernet, WanDown)], false), Verdict::LineProblem);
     // The router is unreachable over Wi-Fi but reachable over the cable: two layers.
     assert_eq!(verdict(&[(Wifi, LanDown), (Ethernet, IspDown)], true), Verdict::Mixed);
-    assert_eq!(verdict(&[(Wifi, WanDown), (Ethernet, WanDown)], true), Verdict::InternetProblem);
+    assert_eq!(proven(&[(Wifi, WanDown), (Ethernet, WanDown)], true), Verdict::InternetProblem);
     // The ISP hop was never seen: beyond the router, but the line and the internet look alike.
-    assert_eq!(verdict(&[(Wifi, WanDown), (Ethernet, WanDown)], false), Verdict::UpstreamProblem);
+    assert_eq!(proven(&[(Wifi, WanDown), (Ethernet, WanDown)], false), Verdict::UpstreamProblem);
+    // No path proves that the router answered: the router or the connection behind it (ADR 0027).
+    for isp_known in [true, false] {
+        assert_eq!(verdict(&[(Wifi, WanDown), (Ethernet, IspDown)], isp_known), Verdict::RouterOrBeyond);
+    }
     assert_eq!(verdict(&[(Wifi, LanDown), (Ethernet, LanDown)], true), Verdict::RouterProblem);
     assert_eq!(verdict(&[(Wifi, LanDown), (Ethernet, LinkDown)], true), Verdict::SinglePath);
     assert_eq!(verdict(&[(Wifi, DnsDown), (Ethernet, DnsDown)], true), Verdict::Dns);
@@ -416,6 +429,7 @@ fn verdicts() {
 /// - I with I, I with W: ISP hop down on at least one path, the rest beyond it: `LineProblem`.
 /// - W with W: `InternetProblem` when the ISP hop is known and answers, else `UpstreamProblem`
 ///   (the hop was never seen, so the line and the internet cannot be told apart).
+/// - I or W on both paths without the proof that the router answered: `RouterOrBeyond` (ADR 0027).
 /// - D with D: `Dns`. D with I or W: IP traffic works on one path and not on the other:
 ///   `Mixed`.
 /// - Degraded (G) is not bad: G with a bad path blames the bad role; G with G or O is `AllOk`.
@@ -452,11 +466,14 @@ fn verdict_for_every_pair_of_states() {
                 if want == Net && !isp_known {
                     want = Up;
                 }
-                assert_eq!(
-                    verdict(&[(Wifi, *wifi), (Ethernet, *wired)], isp_known),
-                    want,
-                    "wifi {wifi:?}, wired {wired:?}, isp_known {isp_known}"
-                );
+                let pair = [(Wifi, *wifi), (Ethernet, *wired)];
+                let case = format!("wifi {wifi:?}, wired {wired:?}, isp_known {isp_known}");
+                let beyond = matches!(want, Line | Net | Up);
+                assert_eq!(verdict(&pair, isp_known), if beyond { Verdict::RouterOrBeyond } else { want }, "{case}, no proof");
+                // One path with the proof names its layer: `evidence::tests`.
+                if want != Single {
+                    assert_eq!(proven(&pair, isp_known), want, "{case}, proof");
+                }
             }
         }
     }
@@ -494,10 +511,49 @@ fn three_paths_with_two_that_fail() {
         for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
             let paths = order.map(|i| paths[i]);
             for isp_known in [true, false] {
-                assert_eq!(verdict(&paths, isp_known), want, "{paths:?}, isp_known {isp_known}");
+                assert_eq!(proven(&paths, isp_known), want, "{paths:?}, isp_known {isp_known}");
             }
         }
     }
+}
+
+/// ADR 0027: only the paths with the proof decide between the line and the internet, one counted
+/// tick is enough beside another failing path, and the caller knows when a part of them has it.
+#[test]
+fn two_failing_paths_name_a_layer_from_the_paths_with_the_proof() {
+    use PathState::{Degraded, IspDown, LanDown, Ok, WanDown};
+    let ev = |bad_ticks, answered| GatewayEvidence { bad_ticks, answered, min_ticks: 3, ..GatewayEvidence::NONE };
+    let own = GatewayEvidence { discounted_named_state: true, ..FULL };
+    let none = GatewayEvidence::NONE;
+    // (Wi-Fi, cable, verdict with the hop known, only a part has the proof)
+    type Side = (PathState, GatewayEvidence);
+    let rows: [(Side, Side, Verdict, bool); 12] = [
+        ((IspDown, FULL), (IspDown, FULL), Verdict::LineProblem, false),
+        ((IspDown, FULL), (IspDown, none), Verdict::LineProblem, true),
+        ((IspDown, none), (WanDown, FULL), Verdict::InternetProblem, true),
+        ((IspDown, FULL), (WanDown, FULL), Verdict::LineProblem, false),
+        ((IspDown, none), (IspDown, none), Verdict::RouterOrBeyond, false),
+        // One counted tick; the share of 95 % stays.
+        ((WanDown, ev(1, 1)), (WanDown, ev(1, 1)), Verdict::InternetProblem, false),
+        ((WanDown, ev(100, 95)), (WanDown, ev(100, 94)), Verdict::InternetProblem, true),
+        ((WanDown, ev(100, 80)), (WanDown, ev(100, 80)), Verdict::RouterOrBeyond, false),
+        // Our own ticks named the state.
+        ((WanDown, own), (WanDown, own), Verdict::RouterOrBeyond, false),
+        // Not every path fails beyond the router: no change.
+        ((WanDown, FULL), (Ok, none), Verdict::WifiProblem, false),
+        ((WanDown, FULL), (Degraded, none), Verdict::WifiProblem, false),
+        ((WanDown, FULL), (LanDown, none), Verdict::Mixed, false),
+    ];
+    for ((wifi, a), (wired, b), want, part) in rows {
+        let paths = [
+            VerdictPath { gateway: a, ..VerdictPath::new(IfaceRole::Wifi, wifi) },
+            VerdictPath { gateway: b, ..VerdictPath::new(IfaceRole::Ethernet, wired) },
+        ];
+        assert_eq!((verdict_of(&paths, true), part_proven(&paths)), (want, part), "{paths:?}");
+    }
+    // One path alone keeps its own minimum (ADR 0010) and is never a part.
+    let one = [VerdictPath { gateway: ev(1, 1), ..VerdictPath::new(IfaceRole::Wifi, WanDown) }];
+    assert_eq!((verdict_of(&one, true), part_proven(&one)), (Verdict::SinglePath, false));
 }
 
 #[test]
@@ -511,7 +567,7 @@ fn median_works() {
 #[test]
 fn fs_a05_internet_down_beyond_the_first_hop_on_both_paths_is_an_internet_problem() {
     use IfaceRole::{Ethernet, Wifi};
-    assert_eq!(verdict(&[(Wifi, PathState::WanDown), (Ethernet, PathState::WanDown)], true), Verdict::InternetProblem);
+    assert_eq!(proven(&[(Wifi, PathState::WanDown), (Ethernet, PathState::WanDown)], true), Verdict::InternetProblem);
 }
 
 #[test]
