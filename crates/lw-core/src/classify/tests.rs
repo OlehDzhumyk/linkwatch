@@ -528,7 +528,8 @@ fn two_failing_paths_name_a_layer_from_the_paths_with_the_proof() {
     // (Wi-Fi, cable, verdict with the hop known, only a part has the proof)
     type Side = (PathState, GatewayEvidence);
     let filled = |answered, filled| GatewayEvidence { filled, ..ev(100, answered) };
-    let rows: [(Side, Side, Verdict, bool); 18] = [
+    let hop = |answered, filled| GatewayEvidence { filled, hop_answered: 60, ..ev(100, answered) };
+    let rows: [(Side, Side, Verdict, bool); 23] = [
         ((IspDown, FULL), (IspDown, FULL), Verdict::LineProblem, false),
         ((IspDown, FULL), (IspDown, none), Verdict::LineProblem, true),
         ((IspDown, none), (WanDown, FULL), Verdict::InternetProblem, true),
@@ -543,7 +544,19 @@ fn two_failing_paths_name_a_layer_from_the_paths_with_the_proof() {
         ((IspDown, filled(90, 4)), (IspDown, filled(90, 4)), Verdict::RouterOrBeyond, false),
         ((IspDown, filled(90, 5)), (IspDown, none), Verdict::LineProblem, true),
         // The hop answered on one of them; a path with the proof alone comes first.
-        ((WanDown, filled(90, 10)), (IspDown, filled(90, 10)), Verdict::InternetProblem, true),
+        ((WanDown, hop(90, 10)), (IspDown, filled(90, 10)), Verdict::InternetProblem, true),
+        // No result of the hop is no answer: that path says nothing about the line (review r1 f3).
+        ((WanDown, filled(90, 10)), (IspDown, filled(90, 10)), Verdict::LineProblem, true),
+        ((WanDown, filled(90, 10)), (WanDown, filled(90, 10)), Verdict::UpstreamProblem, true),
+        // The proof together needs a path with the longest outage (review r1 f1); of two, one is enough.
+        ((IspDown, GatewayEvidence { filled: 3, ..ev(3, 0) }), (IspDown, ev(300, 3)), Verdict::RouterOrBeyond, false),
+        (
+            (IspDown, GatewayEvidence { filled: 3, ..ev(3, 0) }),
+            (IspDown, GatewayEvidence { filled: 30, ..ev(300, 270) }),
+            Verdict::LineProblem,
+            true,
+        ),
+        ((IspDown, filled(90, 5)), (IspDown, ev(100, 90)), Verdict::LineProblem, true),
         ((WanDown, filled(90, 10)), (IspDown, FULL), Verdict::LineProblem, true),
         ((IspDown, GatewayEvidence { discounted_named_state: true, ..filled(90, 10) }), (IspDown, none), Verdict::RouterOrBeyond, false),
         // Our own ticks named the state.

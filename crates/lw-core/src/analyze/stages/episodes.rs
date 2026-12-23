@@ -86,6 +86,8 @@ pub(in crate::analyze) struct BadTick {
     pub hour: usize,
     /// The router answered through the path in this tick (`classify::router_answered`).
     pub router_answered: bool,
+    /// The ISP hop answered in this tick (`classify::hop_answered`).
+    pub hop_answered: bool,
     /// The router of the path in this tick (`classify::share_tick`).
     pub router: Option<RouterAddr>,
     /// Wi-Fi band of the tick, when known.
@@ -147,7 +149,14 @@ impl OpenEp {
         // The tick has link (ingest skips the others); a discounted tick is no evidence. The
         // caller closed a stale episode already, so no gap ends the outage here.
         let discounted = discounted(t.own.any(), t.late_s.is_some());
-        self.evidence.add(EvidenceTick { at: ts, state: t.state, answered: t.router_answered, discounted, router: t.router });
+        self.evidence.add(EvidenceTick {
+            at: ts,
+            state: t.state,
+            answered: t.router_answered,
+            hop_answered: t.hop_answered,
+            discounted,
+            router: t.router,
+        });
         self.add_dns(&t, discounted);
         self.hour_ticks[t.hour] += 1;
         if let Some(band) = t.band {

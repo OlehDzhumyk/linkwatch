@@ -106,7 +106,8 @@ pub fn verdict_of(paths: &[VerdictPath], isp_known: bool) -> Verdict {
 /// least two of them: the paths, and those with the proof that the router answered
 /// ([`GatewayEvidence::proves_router_reached_beside_another`], ADR 0027). `together` has the paths
 /// that have the proof only with the answers of the other paths behind their router
-/// ([`GatewayEvidence::proves_router_reached_together`], task 0816).
+/// ([`GatewayEvidence::proves_router_reached_together`], task 0816). It is empty when no path with
+/// the longest outage is in it: a short outage says nothing about the rest of a longer one.
 struct Beyond<'a> {
     failing: usize,
     proven: Vec<&'a VerdictPath>,
@@ -120,23 +121,37 @@ impl<'a> Beyond<'a> {
             known.len() >= limits::MIN_COMPARABLE_PATHS && known.iter().all(|p| matches!(p.state, PathState::IspDown | PathState::WanDown));
         beyond.then(|| {
             let (proven, rest): (Vec<_>, Vec<_>) = known.iter().copied().partition(|p| p.gateway.proves_router_reached_beside_another());
-            let together = rest.into_iter().filter(|p: &&VerdictPath| p.gateway.proves_router_reached_together()).collect();
+            let longest = known.iter().map(|p| p.gateway.bad_ticks).max();
+            let mut together: Vec<_> = rest.into_iter().filter(|p: &&VerdictPath| p.gateway.proves_router_reached_together()).collect();
+            if !together.iter().any(|p| Some(p.gateway.bad_ticks) == longest) {
+                together.clear();
+            }
             Beyond { failing: known.len(), proven, together }
         })
     }
 
     /// Only the paths with the proof tell the line from the internet: a path without it can fail
-    /// at the router. Without such a path, the paths with the proof together tell it: there a silent
-    /// ISP hop on one path is no fact of the line when the hop answered on another one.
+    /// at the router. Without such a path, the paths with the proof together tell it ([`Self::by_the_hop`]).
     fn verdict(&self, isp_known: bool) -> Verdict {
         let isp_down = |p: &&VerdictPath| p.state == PathState::IspDown;
         if !self.proven.is_empty() {
             beyond_router(self.proven.iter().any(isp_down), isp_known)
         } else if !self.together.is_empty() {
-            beyond_router(self.together.iter().all(isp_down), isp_known)
+            self.by_the_hop()
         } else {
             Verdict::RouterOrBeyond
         }
+    }
+
+    /// The layer from the ISP hop on the paths of `together`. An answer on one of them shows that the
+    /// line works, so a silent hop on another one is no fact of the line. A path on which the hop
+    /// has no result (its probe failed on the host) says nothing; when no path says a thing, the
+    /// line and the internet are not separated.
+    fn by_the_hop(&self) -> Verdict {
+        let answered = |p: &&VerdictPath| p.state == PathState::WanDown && p.gateway.hop_answered > 0;
+        let hop_answered = self.together.iter().any(answered);
+        let hop_silent = self.together.iter().any(|p| p.state == PathState::IspDown);
+        beyond_router(hop_silent && !hop_answered, hop_answered)
     }
 
     /// The paths name a layer, but not each of them has the proof alone.

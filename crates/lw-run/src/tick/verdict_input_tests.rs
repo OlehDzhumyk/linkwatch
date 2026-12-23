@@ -85,8 +85,8 @@ fn exactly_one_path_that_takes_part_gets_the_router_caveat() {
 }
 
 /// Task 0816 (ADR 0027): the router answer on the path fed last fills the silent tick of the path fed
-/// first, in the same tick. The cable fails 20 s earlier and has no proof (2 of 30 ticks silent on both
-/// sides); the Wi-Fi loses 2 of 10 ticks, one of them the last, and the cable has the answers.
+/// first, in the same tick. The Wi-Fi fails for 30 s and is silent in 2 of them: 28 of 30 is no proof. In
+/// the last tick the cable, which fails for 10 s, has the answer: 29 of 30 is the proof.
 #[test]
 fn an_answer_on_a_path_fed_later_counts_in_the_same_tick() {
     let verdict = |cable_gateway: u8| {
@@ -95,7 +95,7 @@ fn an_answer_on_a_path_fed_later_counts_in_the_same_tick() {
         for i in 0..40 {
             set.begin_tick();
             for (iface, role, fails, silent) in
-                [("wlan0", IfaceRole::Wifi, i >= 30, [33, 39].contains(&i)), ("eth0", IfaceRole::Ethernet, i >= 10, [12, 16].contains(&i))]
+                [("wlan0", IfaceRole::Wifi, i >= 10, [12, 39].contains(&i)), ("eth0", IfaceRole::Ethernet, i >= 30, i == 33)]
             {
                 let mut s = super::speedtest_tests::sample(iface, role, !fails);
                 if silent {

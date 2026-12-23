@@ -9,6 +9,7 @@ fn tick(state: PathState) -> BadTick {
         isp_known: true,
         hour: 3,
         router_answered: true,
+        hop_answered: false,
         router: None,
         band: None,
         late_s: None,

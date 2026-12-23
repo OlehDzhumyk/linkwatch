@@ -240,6 +240,7 @@ impl Ingested {
             isp_known: self.hop.at(run),
             hour: h,
             router_answered: crate::classify::router_answered(s),
+            hop_answered: crate::classify::hop_answered(s),
             router: crate::classify::RouterAddr::of(s.link.as_ref()),
             band: band.map(|(b, _)| b),
             late_s,

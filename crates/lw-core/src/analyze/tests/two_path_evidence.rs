@@ -31,12 +31,16 @@ pub(super) struct Case {
     pub(super) gateway: fn(usize) -> u8,
     /// Our own speed test runs on a path at a second.
     pub(super) speed: fn(usize, i64) -> bool,
+    /// The sample of a path has no result of the ISP hop at a second: the probe failed on the host.
+    pub(super) no_hop: fn(usize, i64) -> bool,
     /// The monitor starts again here: a new run id, new classifiers, the ISP hop not known.
     pub(super) restart: Option<i64>,
     /// The code of the live headline at the last bad tick.
     pub(super) live: &'static str,
     /// The cause and the confidence of every network-caused episode of the report.
     pub(super) offline: (&'static str, Confidence),
+    /// The same for the episodes of the cable, when they differ.
+    pub(super) offline_cable: Option<(&'static str, Confidence)>,
     /// The code of the report headline.
     pub(super) report: &'static str,
 }
@@ -44,7 +48,8 @@ pub(super) struct Case {
 /// What a case gives.
 struct Outcome {
     live: Headline,
-    offline: Vec<(&'static str, Confidence)>,
+    /// The path, the cause and the confidence of each network-caused episode.
+    offline: Vec<(String, &'static str, Confidence)>,
     report: Headline,
 }
 
@@ -66,6 +71,7 @@ fn run(case: &Case) -> Outcome {
                 s.link = Some(LinkState { carrier: false, ipv4: None, gateway: None, ..link });
                 (s.gw, s.isp) = (None, None);
             }
+            s.isp = s.isp.filter(|_| !(case.no_hop)(p, i));
             if let Some(l) = s.link.as_mut().filter(|l| l.carrier) {
                 l.gateway = Some(std::net::Ipv4Addr::new(192, 0, 2, (case.gateway)(p)));
             }
@@ -103,12 +109,14 @@ fn run(case: &Case) -> Outcome {
         }
     }
     let r = a.finish(&[]);
-    let offline = r.episodes.iter().filter(|e| e.is_network_caused()).map(|e| (e.cause.as_str(), e.finding.confidence)).collect();
+    let caused = r.episodes.iter().filter(|e| e.is_network_caused());
+    let offline = caused.map(|e| (e.iface.clone(), e.cause.as_str(), e.finding.confidence)).collect();
     let live = live_only::headline(live.expect("a bad tick")).expect("a live headline");
     Outcome { live, offline, report: headline(&r, None) }
 }
 
-const NO_TEST: fn(usize, i64) -> bool = |_, _| false;
+/// Our own speed test runs never, or the ISP hop always has a result.
+const NEVER: fn(usize, i64) -> bool = |_, _| false;
 
 /// The seconds of the outage, for a run that starts well.
 fn outage(i: i64) -> bool {
@@ -145,7 +153,11 @@ pub(super) fn check(rows: &[Case]) {
     for c in rows {
         let o = run(c);
         let got = (o.live.code, o.report.code);
-        if got != (c.live, c.report) || o.offline.is_empty() || o.offline.iter().any(|e| *e != c.offline) {
+        let wrong_episode = |(iface, cause, conf): &(String, &'static str, Confidence)| {
+            let want = c.offline_cable.filter(|_| iface == PATHS[1].0).unwrap_or(c.offline);
+            (*cause, *conf) != want
+        };
+        if got != (c.live, c.report) || o.offline.is_empty() || o.offline.iter().any(wrong_episode) {
             wrong.push(format!("{}: live {}, report {}, episodes {:?}", c.name, got.0, got.1, o.offline));
         }
         for h in [o.live, o.report] {
@@ -163,10 +175,12 @@ pub(super) const OPEN: Case = Case {
     tick: |_, _| None,
     paths: 2,
     gateway: |_| 1,
-    speed: NO_TEST,
+    speed: NEVER,
+    no_hop: NEVER,
     restart: None,
     live: "router_or_beyond",
     offline: ("router_or_beyond", Medium),
+    offline_cable: None,
     report: "router_or_beyond",
 };
 
@@ -241,6 +255,60 @@ fn live_and_offline_differ_only_as_adr_0027_says() {
             report: "line",
             ..OPEN
         },
+        // The report compares the cable with the Wi-Fi only when it fails in half of the outage.
+        Case {
+            name: "the cable gets link in the last 40 % of the outage, the Wi-Fi loses replies only there",
+            tick: |p, i| match p {
+                0 => in_outage(i, if i >= 220 && i % 5 == 0 { LAN_DOWN } else { LINE_DOWN }, FINE),
+                _ if i < 220 => None,
+                _ => loses_replies(1, i + 2),
+            },
+            live: "line_part",
+            offline: ("single_path", Low),
+            offline_cable: Some(("line_problem", High)),
+            report: "single_incidents",
+            ..OPEN
+        },
+        Case {
+            name: "the router is silent on the cable in 30 % of the outage",
+            tick: |p, i| in_outage(i, if p == 1 && i % 10 < 3 { LAN_DOWN } else { LINE_DOWN }, FINE),
+            live: "line_part",
+            offline: ("mixed", High),
+            report: "mixed",
+            ..OPEN
+        },
+        Case {
+            name: "the line fails for 120 s, then the hop answers and the internet does not",
+            tick: |_, i| in_outage(i, if i < 220 { LINE_DOWN } else { WAN_DOWN }, FINE),
+            live: "internet",
+            offline: ("line_problem", High),
+            report: "line",
+            ..OPEN
+        },
+        Case {
+            name: "the first answer of the ISP hop comes 120 s after a start in the outage",
+            tick: |_, i| {
+                Some(if i < 120 {
+                    LINE_DOWN
+                } else if i < 200 {
+                    WAN_DOWN
+                } else {
+                    FINE
+                })
+            },
+            live: "internet",
+            offline: ("upstream_problem", High),
+            report: "upstream",
+            ..OPEN
+        },
+        Case {
+            name: "the paths have answers in turn, the cable loses its link in the last 5 s",
+            tick: |p, i| if p == 1 && i >= 295 { None } else { loses_replies(p, i) },
+            live: "single_failing",
+            offline: ("line_problem", High),
+            report: "line_part",
+            ..OPEN
+        },
     ]);
 }
 
@@ -284,10 +352,12 @@ fn a_router_answer_on_one_path_keeps_the_layer_of_two_paths() {
         tick: |_, i| in_outage(i, LINE_DOWN, FINE),
         paths: 2,
         gateway: |_| 1,
-        speed: NO_TEST,
+        speed: NEVER,
+        no_hop: NEVER,
         restart: None,
         live: "line",
         offline: ("line_problem", High),
+        offline_cable: None,
         report: "line",
     };
     const INTERNET: Case = Case { live: "internet", offline: ("internet_problem", High), report: "internet", ..LINE };

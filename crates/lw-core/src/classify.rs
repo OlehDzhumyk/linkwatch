@@ -22,7 +22,9 @@ pub use cross_path::{VerdictPath, lost_link_on_every_path, one_path, part_proven
 pub use debounce::Debounce;
 use dns::DnsMemory;
 pub use dns::internet_down;
-pub use evidence::{EvidenceTick, GatewayEvidence, OutageEvidence, OutageRun, one_path_verdict, proves_beyond_router, router_answered};
+pub use evidence::{
+    EvidenceTick, GatewayEvidence, OutageEvidence, OutageRun, hop_answered, one_path_verdict, proves_beyond_router, router_answered,
+};
 pub use late::{Late, LateTrack, after_long_run, discounted};
 pub use link_facts::{VerdictMember, carrier_of, internet_answered, is_blind};
 pub use loss_window::{LossWindow, WindowTick};
@@ -201,8 +203,14 @@ impl PathClassifier {
         if !is_no_link_tick(s.role, inst, self.linked) {
             self.outage.end_if_stale(now, self.cfg.merge_gap_s);
             // A late tick is no evidence, as our own activity (tasks 0340, 0357).
-            let (answered, router) = (router_answered(s), RouterAddr::of(s.link.as_ref()));
-            self.outage.add(EvidenceTick { at: now, state: inst, answered, discounted: discounted(own, late), router });
+            self.outage.add(EvidenceTick {
+                at: now,
+                state: inst,
+                answered: router_answered(s),
+                hop_answered: hop_answered(s),
+                discounted: discounted(own, late),
+                router: RouterAddr::of(s.link.as_ref()),
+            });
         }
         // Our own activity: the debounce does not move to a failure ([`Debounce::feed`]), the
         // sample still records the instantaneous state.

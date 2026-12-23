@@ -23,6 +23,9 @@ pub struct GatewayEvidence {
     /// Bad ticks without a router answer on this path, in which another failing path behind the same
     /// router had one ([`super::share_tick`]). Only the proof of several paths together reads it.
     pub filled: u32,
+    /// Bad ticks in which the ISP hop answered on this path ([`hop_answered`]). The state `wan_down`
+    /// alone does not show it: a tick without a result of the hop has it too.
+    pub hop_answered: u32,
     /// The configured debounce in ticks (`Classify::debounce_ticks`): the proof needs at least
     /// this many bad ticks, and never fewer than [`limits::MIN_GATEWAY_EVIDENCE_TICKS`].
     pub min_ticks: u32,
@@ -34,12 +37,14 @@ pub struct GatewayEvidence {
 
 impl GatewayEvidence {
     /// No bad tick: proves nothing.
-    pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0, filled: 0, min_ticks: 0, discounted_named_state: false };
+    pub const NONE: GatewayEvidence =
+        GatewayEvidence { bad_ticks: 0, answered: 0, filled: 0, hop_answered: 0, min_ticks: 0, discounted_named_state: false };
 
-    /// Adds one bad tick; `answered` is [`router_answered`] of its sample.
-    fn add(&mut self, answered: bool) {
+    /// Adds one bad tick; `answered` is [`router_answered`] of its sample, `hop` [`hop_answered`].
+    fn add(&mut self, answered: bool, hop: bool) {
         self.bad_ticks += 1;
         self.answered += u32::from(answered);
+        self.hop_answered += u32::from(hop);
     }
 
     /// A failure in `state` lies beyond the router, when the router answered
@@ -82,6 +87,8 @@ pub struct EvidenceTick {
     pub state: PathState,
     /// [`router_answered`] of the tick.
     pub answered: bool,
+    /// [`hop_answered`] of the tick.
+    pub hop_answered: bool,
     /// The tick is no evidence ([`super::discounted`]): our own speed test, scan or scan tail ran
     /// in it, or the host was late (task 0340).
     pub discounted: bool,
@@ -153,7 +160,7 @@ impl OutageEvidence {
             self.first_counted = None;
         } else {
             self.first_counted.get_or_insert(t.at);
-            self.gateway.add(t.answered);
+            self.gateway.add(t.answered, t.hop_answered);
         }
     }
 
@@ -220,8 +227,12 @@ impl OutageRun {
 /// Discovery never takes the gateway as the ISP hop; a hop set in the config to the gateway
 /// address is the router itself, so its answer is a router answer too.
 pub fn router_answered(s: &Sample) -> bool {
-    let ok = |p: &Option<ProbeResult>| p.as_ref().is_some_and(|r| r.ok);
-    ok(&s.gw) || ok(&s.isp) || s.net.ok > 0 || s.tcp.as_ref().is_some_and(|t| t.ok > 0)
+    s.gw.as_ref().is_some_and(|r| r.ok) || hop_answered(s) || s.net.ok > 0 || s.tcp.as_ref().is_some_and(|t| t.ok > 0)
+}
+
+/// The ISP hop answered through this path in this tick. No result is no answer.
+pub fn hop_answered(s: &Sample) -> bool {
+    s.isp.as_ref().is_some_and(|r| r.ok)
 }
 
 /// The episode proves that it failed beyond the radio and the router's LAN side: its state is
@@ -348,7 +359,7 @@ mod tests {
     #[test]
     fn the_outage_run_starts_at_the_first_bad_tick_and_ends_after_the_merge_gap() {
         let t = |s: i64| DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap();
-        let tick = |s, state, discounted| EvidenceTick { at: t(s), state, answered: false, discounted, router: None };
+        let tick = |s, state, discounted| EvidenceTick { at: t(s), state, answered: false, hop_answered: false, discounted, router: None };
         let mut e = OutageEvidence::new(3);
         let mut feed = |s, state, discounted| {
             e.end_if_stale(t(s), 5);
@@ -373,7 +384,7 @@ mod tests {
         let mut e = GatewayEvidence::NONE;
         assert!(!e.proves_router_reached());
         for answered in [true, true, false] {
-            e.add(answered);
+            e.add(answered, false);
         }
         assert_eq!(e, ev(3, 2));
         assert!(!e.proves_router_reached());

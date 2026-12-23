@@ -143,7 +143,8 @@ mod tests {
     #[test]
     fn an_answer_counts_only_for_the_same_tick_and_the_same_known_router() {
         use PathState::{DnsDown, IspDown, LanDown, Ok, WanDown};
-        let silent = EvidenceTick { at: at(0), state: LanDown, answered: false, discounted: false, router: addr(1, 20, 24) };
+        let silent =
+            EvidenceTick { at: at(0), state: LanDown, answered: false, hop_answered: false, discounted: false, router: addr(1, 20, 24) };
         let answer = EvidenceTick { state: IspDown, answered: true, router: addr(1, 30, 24), ..silent };
         let rows = [
             ("the line, the same router", silent, answer, 1),
@@ -167,7 +168,14 @@ mod tests {
     /// Two answers in one tick fill it once, and a filled tick is no answer for a third path.
     #[test]
     fn a_silent_tick_is_filled_once_and_passes_nothing_on() {
-        let tick = |answered, router| EvidenceTick { at: at(0), state: PathState::IspDown, answered, discounted: false, router };
+        let tick = |answered, router| EvidenceTick {
+            at: at(0),
+            state: PathState::IspDown,
+            answered,
+            hop_answered: false,
+            discounted: false,
+            router,
+        };
         let feed = |ticks: [EvidenceTick; 3]| {
             let mut paths = [(); 3].map(|()| OutageEvidence::new(3));
             for (p, t) in ticks.into_iter().enumerate() {
