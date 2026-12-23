@@ -23,7 +23,7 @@ Updated: 2026-12-23 by coordinator thread 12
 | 0819 a short outage does not name the layer of a long one | `t3/task-0819` | "0819" | the one worker now; brief `.git/briefs/0819.md`; behaviour change, so 3 review rounds at most. 0750 is merged (f51a5f41). Then 0751. Private note of 0804 and 0815: `.git/handover/private-2026-12-23-1.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
-CI host sugarlap runs Windows 11 with Linux in WSL2 since 2026-12-23 (alias `sugarlap-ci`); until agent-kit reports a green trial, our CI goes to fox-lab only.
+CI host sugarlap runs Windows 11 with Linux in WSL2 since 2026-12-23 (alias `sugarlap-ci`); the trial of agent-kit is green, so it is first in `.git/handover/ci-hosts-lan.conf`; no linkwatch run there yet. fox-lab is the second host.
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
 Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, then enable the service (owner only).
 
