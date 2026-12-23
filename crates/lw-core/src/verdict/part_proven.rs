@@ -24,13 +24,15 @@ pub(super) fn layers(report: &Report) -> Vec<Verdict> {
 /// that needs no such proof.
 pub(super) fn headline(v: Verdict) -> Option<Headline> {
     let (code, saw) = match v {
-        Verdict::LineProblem => ("line_part", "Where the router answered, the ISP hop did not answer — issue is on the access line."),
+        Verdict::LineProblem => {
+            ("line_part", "The ISP hop did not answer on the paths that give this result — issue is on the access line.")
+        }
         Verdict::InternetProblem => {
             ("internet_part", "The ISP hop answered on one path at least, and external internet targets timed out.")
         }
         Verdict::UpstreamProblem => (
             "upstream_part",
-            "Nothing beyond the router answered — the ISP hop was not seen, so the line and the internet cannot be told apart.",
+            "On the paths that give this result, nothing beyond the router answered and the ISP hop was not seen, so the line and the internet cannot be told apart.",
         ),
         Verdict::AllOk
         | Verdict::WifiProblem

@@ -136,7 +136,7 @@ fn sentence(code: &str) -> Option<&'static str> {
         }
         "line" => "All paths reached the router but failed at the ISP hop — issue is on the access line.",
         "line_part" => {
-            "All paths failed, but not every path proves alone that the router answered through the whole outage. Where the router answered, the ISP hop did not answer — issue is on the access line."
+            "All paths failed, but not every path proves alone that the router answered through the whole outage. The ISP hop did not answer on the paths that give this result — issue is on the access line."
         }
         "internet_part" => {
             "All paths failed, but not every path proves alone that the router answered through the whole outage. The ISP hop answered on one path at least, and external internet targets timed out."
