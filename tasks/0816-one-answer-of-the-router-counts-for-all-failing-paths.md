@@ -1,7 +1,7 @@
 ---
 id: 0816
 title: "In one tick, a router answer on one failing path counts for the outage of all"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0770
@@ -14,11 +14,11 @@ Answer 4 of the review of 0770 (`reviews/2026-12-23-0770-*`). The line of the pr
 
 ## Done when
 
-- [ ] A state table first: both paths weak; one weak; one path through another access point; a hang of the router radio only; a cable and a Wi-Fi. It shows if one answer can speak for the other path.
-- [ ] If yes: the share is counted over ticks with an answer on any failing path; one rule for live and offline. If no: this file says why, and the task is dropped.
-- [ ] Rows H1 to H10 of 0770 keep their results.
-- [ ] The sentences with "nothing proves that the router answered through the whole outage" are true when two paths have answers in turn (review of 0770, round 2, f1). If the rule does not change, they say "no path proves that …" and "жоден шлях не доводить, що …".
-- [ ] The table of differences in ADR 0027 has the case "our own speed test runs in the whole outage": live `all_ok_clean`, report `router_or_beyond` (round 2, f4).
+- [x] A state table first: both paths weak; one weak; one path through another access point; a hang of the router radio only; a cable and a Wi-Fi. It shows if one answer can speak for the other path.
+- [x] If yes: the share is counted over ticks with an answer on any failing path; one rule for live and offline. If no: this file says why, and the task is dropped.
+- [x] Rows H1 to H10 of 0770 keep their results.
+- [x] The sentences with "nothing proves that the router answered through the whole outage" are true when two paths have answers in turn (review of 0770, round 2, f1). If the rule does not change, they say "no path proves that …" and "жоден шлях не доводить, що …".
+- [x] The table of differences in ADR 0027 has the case "our own speed test runs in the whole outage": live `all_ok_clean`, report `router_or_beyond` (round 2, f4).
 
 ## How to check
 
@@ -48,5 +48,9 @@ line fails for 200 s. "In turn" is 10 % lost router replies on each path, in dif
 What the data shows: each sample has the gateway address, the own address and the prefix of its path (`Sample::link`).
 It has no MAC of the gateway. So "the same router" is: the same gateway address and the same subnet, both known. This
 is step 3 of `target_network::same_target`. Limit: two routers of two lines can have the same private address and
-subnet. Then an answer of one can fill a tick of the other. The harm is small: a path that is silent in 25 % or
-more of its ticks after an answer is `lan_down`, and a path without the proof never adds more than it answered.
+subnet. Then an answer of one can fill a tick of the other. This needs two lines that fail
+at the same time; ADR 0027 names it as a cost.
+
+Result: the rule changes. The sentences `*_part` say "not every path proves alone", because in H1 no path has the
+proof alone. The sentences of `router_or_beyond` say "no path proves": two paths with different gateways can still
+have answers in turn (H6).
