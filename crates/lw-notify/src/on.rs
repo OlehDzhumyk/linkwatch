@@ -111,8 +111,7 @@ pub async fn post_alert(cfg: &Alerts, msg: &AlertMsg) -> anyhow::Result<u16> {
         let mut head_buf = Vec::with_capacity(2048);
         let mut chunk = [0u8; 1024];
         if let Some(name) = tls_name {
-            let connector = crate::tls::connector()?;
-            let mut tls = connector.connect(name, tcp).await.map_err(tls_host::handshake_error)?;
+            let mut tls = tls_host::handshake(name, tcp).await?;
             tls.write_all(&req).await?;
             while head_buf.len() < 8192 {
                 let n = tls.read(&mut chunk).await?;
