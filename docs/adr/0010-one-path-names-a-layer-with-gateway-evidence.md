@@ -1,6 +1,6 @@
 # 0010. One path names a layer only with the gateway evidence of its episode
 
-* Status: accepted, amended by [ADR 0027](0027-two-paths-need-a-router-answer-to-name-a-layer-beyond-it.md): two or more failing paths need the same evidence, and an answer of the ISP hop counts as a router answer
+* Status: accepted, amended by [ADR 0027](0027-two-paths-need-a-router-answer-to-name-a-layer-beyond-it.md): two or more failing paths need the same evidence, and an answer of the ISP hop counts as a router answer; also with one path, only a real answer of the hop gives `internet_problem`
 * Date: 2026-12-06
 
 ## Context
