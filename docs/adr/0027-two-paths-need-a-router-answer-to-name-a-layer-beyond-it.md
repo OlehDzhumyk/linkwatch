@@ -27,10 +27,12 @@ has the right rule since ADR 0010.
    time already shows that the failure is not one lost reply of a radio.
 3. **No path with the proof: `router_or_beyond`**, a new verdict. The router and the connection behind it
    are not separated. The attribution stays `network`. The confidence is medium, because the layer is
-   open; a fact of the router itself (a reboot, its log) still gives high. No text blames the provider,
+   open; a fact of the router itself (a reboot, its log) still gives high. The router can have
+   answered in a part of the outage, so no text says that it was silent: "nothing proves that the router
+   answered through the whole outage". No text blames the provider,
    and the support pack asks the provider for nothing.
 4. **A part of the paths with the proof:** that part names the layer, with its usual confidence. The
-   sentence then says that the router answered on some paths only (`line_part`, `internet_part`,
+   sentence then says that only some paths prove a router answer through the whole outage (`line_part`, `internet_part`,
    `upstream_part`). A report uses this sentence when more than half of the episodes of the layer are
    such episodes. When all paths have the proof, the sentence is the same as before.
 5. **An answer of the ISP hop is a router answer** (`classify::router_answered`). The hop is behind the
@@ -40,14 +42,22 @@ has the right rule since ADR 0010.
    answer too.
 6. **A new run keeps no router answer of the run before.** An old answer never proves a new tick: between
    the runs the router can hang, and the computer can move to another network. So a restart inside an
-   outage gives `router_or_beyond` live until the router answers.
+   outage gives `router_or_beyond` live until the new run has the proof.
 
-### One difference between live and offline
+### Differences between live and offline
 
-A run sees the router answer, the outage starts, and the monitor starts again inside it. Live, the new run
-says `router_or_beyond` (point 6). Offline, the ticks of the first run belong to the same episode and
-prove a dead router, so the report says `router_problem`. The report has more evidence, not another
-rule. We do not split the episode at the restart.
+The rule is one. Live has the ticks of this run and the debounced state of now; the report has the whole
+episode. So these cases differ, and no result blames a wrong layer (test
+`live_and_offline_differ_only_as_adr_0027_says`, and row H2 of `fs_a19_…`):
+
+| Case | Live | Offline |
+|---|---|---|
+| A restart inside a router outage: the ticks of the first run prove a dead router | `router_or_beyond` | `router_problem` |
+| A restart inside a line outage: the new run never saw the ISP hop | `upstream_problem` | `line_problem` |
+| 60 s `wan_down`, then 140 s `isp_down` under our own speed test: our ticks never move the live state, but they change the state of the episode | `internet_problem` | `router_or_beyond` |
+| A line outage, then the router hangs in the last 8 % | `router_problem` | `router_or_beyond` |
+
+We do not split the episode at a restart.
 
 ### Stored form
 
@@ -56,8 +66,9 @@ replace the evidence index with an empty one. So the stored files have `mixed` a
 `router_unproven` (daily summary, evidence index), `from_router_unproven` and `to_router_unproven`
 (`verdict_change`). An older reader shows `mixed`. This one reads `router_or_beyond` back. The field without
 `mixed`, or `mixed` without the field, is the plain stored value. The field is absent for each other
-verdict. The two directions are in one place, `crates/lw-model/src/model/verdict_stored.rs`. The report
-JSON and the web API have `router_or_beyond` itself. A verdict name that a reader does not know reads as
+verdict. The two directions are in one place, `crates/lw-model/src/model/verdict_stored.rs`. `summary.json` has the
+same form for `verdict`; in `verdict_seconds` the seconds are in `mixed`, and `mixed_seconds` has the parts.
+The report JSON and the web API have `router_or_beyond` itself. A verdict name that a reader does not know reads as
 `unknown`.
 
 ## Consequences

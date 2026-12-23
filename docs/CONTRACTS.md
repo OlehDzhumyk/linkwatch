@@ -41,7 +41,8 @@ is never counted as a kept line.
 - A new value of a stored enum needs a form that old readers can read: an old value and a new field beside
   it. `Verdict::RouterOrBeyond` is stored as `mixed` and `router_unproven` (ADR 0027,
   `crates/lw-model/src/model/verdict_stored.rs`; test
-  `an_old_reader_parses_every_stored_verdict_and_this_one_gets_it_back`).
+  `an_old_reader_parses_every_stored_verdict_and_this_one_gets_it_back`). Read `summary.json` only with
+  `store::read::summary`, which gives the full names back.
 - A new stream is optional for the loader: a session without its files loads.
 - A renamed or removed field, or a field that changes its meaning, needs a version step, and the
   reader of the new version keeps a reader for the old form.
