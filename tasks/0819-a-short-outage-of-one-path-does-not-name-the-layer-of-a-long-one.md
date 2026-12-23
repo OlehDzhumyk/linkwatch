@@ -21,6 +21,7 @@ Round 1 of the review of 0816 (`reviews/2026-12-23-0816-*`), a case that was the
 - [ ] Router answers in turn, 10 s without internet, then 190 s without the line, and the Wi-Fi has no hop result in the 190 s: `line_problem`, not `internet_problem` (0816, round 2, f4).
 - [ ] A row for two routers with two paths each: one router hangs, the internet behind the other one fails, equal lengths. The table says which result is right.
 - [ ] The sentence `upstream_part` says "the ISP hop was not seen". It is not exact when the hop answered for the first time in the last seconds of the outage. The new sentence is true for both cases, EN and UK.
+- [ ] ADR 0027, decision 1, "One answer: the internet": in a report the hop must also be known in at least half of the ticks that name the episode (0816, round 3, f1).
 - [ ] Live and offline give the same answer, or ADR 0027 names the difference.
 
 ## How to check
