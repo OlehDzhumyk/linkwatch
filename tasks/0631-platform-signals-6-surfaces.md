@@ -4,7 +4,7 @@ title: "Platform signals 6: canary, alerts, pack and guest view show missing sig
 status: todo
 priority: p3
 size: m
-depends: 0629
+depends: 0629, 0632
 branch:
 ---
 
