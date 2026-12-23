@@ -124,14 +124,14 @@ pub(super) fn in_outage(i: i64, bad: Tick, good: Tick) -> Option<Tick> {
 fn sentence(code: &str) -> Option<&'static str> {
     Some(match code {
         "router_or_beyond" => {
-            "All paths failed, and nothing proves that the router answered through the whole outage — the fault is the router or the connection behind it, and they cannot be told apart."
+            "All paths failed, and no path proves that the router answered through the whole outage — the fault is the router or the connection behind it, and they cannot be told apart."
         }
         "line" => "All paths reached the router but failed at the ISP hop — issue is on the access line.",
         "line_part" => {
-            "All paths failed, but only some of them prove that the router answered through the whole outage. On those, the ISP hop did not answer — issue is on the access line."
+            "All paths failed, but not every path proves alone that the router answered through the whole outage. Where the router answered, the ISP hop did not answer — issue is on the access line."
         }
         "internet_part" => {
-            "All paths failed, but only some of them prove that the router answered through the whole outage. On those, the ISP hop answered too, and external internet targets timed out."
+            "All paths failed, but not every path proves alone that the router answered through the whole outage. The ISP hop answered on one path at least, and external internet targets timed out."
         }
         "internet" => "Local network and ISP hop answered, but external internet targets timed out.",
         "router" => "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.",

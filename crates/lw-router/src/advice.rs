@@ -446,7 +446,7 @@ fn verdict_advice(v: Verdict) -> (&'static str, &'static str, &'static str) {
         Verdict::RouterOrBeyond => (
             "critical",
             "The fault is the router or the connection behind it",
-            "Nothing proves that the router answered through the whole outage, so the two cannot be told apart. Look at the lights of the router and open its page from a device on a cable. No page: restart the router. The page opens: the router works, so look at its internet (WAN) status.",
+            "No path proves that the router answered through the whole outage, so the two cannot be told apart. Look at the lights of the router and open its page from a device on a cable. No page: restart the router. The page opens: the router works, so look at its internet (WAN) status.",
         ),
         Verdict::Dns => (
             "warn",
