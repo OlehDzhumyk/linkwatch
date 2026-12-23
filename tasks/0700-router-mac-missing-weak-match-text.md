@@ -2,7 +2,7 @@
 id: 0700
 title: "Router MAC is missing: no \"confirmed\" for a weak match, and a group MAC of the gateway is a security fact"
 status: todo
-priority: p2
+priority: p1
 size: s
 depends: 0648
 branch:

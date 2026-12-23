@@ -4,7 +4,7 @@ title: "macOS observer, part 2: Wi-Fi, host, addresses, kernel TCP values (M4 to
 status: todo
 priority: p1
 size: m
-depends: 0678, 0642
+depends: 0678, 0642, 0700
 branch:
 ---
 

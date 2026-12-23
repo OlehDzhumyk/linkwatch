@@ -2,7 +2,7 @@
 id: 0488
 title: "After 1.0: release arch review 16 subtraction and seams"
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0133, 0537, 0598, 0599
 branch:

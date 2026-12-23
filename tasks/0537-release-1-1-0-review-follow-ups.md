@@ -2,7 +2,7 @@
 id: 0537
 title: "Web UI: the open findings of the backlog triage (0595)"
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0599
 branch:

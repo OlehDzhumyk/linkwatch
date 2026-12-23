@@ -2,7 +2,7 @@
 id: 0559
 title: Spec for airtime by network in monitor mode (clean and full mode)
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0558
 branch:

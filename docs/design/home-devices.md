@@ -325,6 +325,24 @@ Estimates; task 0691 measures the file with `synth` data.
 | Upgrade again | The first pass deletes by both ages |
 | `v` is newer than the program | Status "file of a newer version". No recording, no change of the file. "Delete all" works |
 
+### 7.3 Proposal: fields that the format needs too (not accepted yet)
+
+Found by the brief of 0691 (2026-12-23). The rules of this document need these values, but the example above has no place for them.
+They must be in `v` 1 from the first release, because an unknown field makes the file bad. No code exists, so nothing has to be converted.
+
+| For | Field | Reason |
+|---|---|---|
+| "The list says how many went" (limits) | network: `"dropped": {"devices": 0, "spans": 0}` | The count must live after a restart |
+| "Answers for other addresses too" (section 9) | device: `"many_ips": true`, else absent | The 9th address is not stored, so the mark cannot be calculated later |
+| No automatic delete | network: `"delete_after_days": "off"`; the field is always there | An absent field must never mean "keep forever": it makes the file bad |
+| A hidden network (6.1) | `router_id`, `wifi_ids`, `subnet_id` in place of `router_mac`, `wifi_names`, `subnet` | A field name says if the value is raw or a hash. Both forms together make the file bad |
+| "Device 3" | device: `"n": 3`; network: `"next_n": 4` | A number is never used again, so a deleted device does not give its number to another one |
+| Id of a network | `id` = 16 random bytes, made with the yes | The home list goes on under a new router. An id from the router MAC would change all device ids |
+| Id of a device | as in 6.1; "network" there is this random `id` | The same id before and after "hide the values" |
+| `no` | the first 16 bytes of SHA-256 (`mask_key`, the word `no`, the identity of 3.2) | A "no" has no network entry, so it cannot use the random id |
+| `ignored` | moves from the top into its network; the limit of 1024 stays for the file | "Delete one network" must remove these ids too |
+| A step of the clock over a restart (6.2) | top: `"clock": {"wall": 1798000000, "boot_s": 812345, "boot_id": "<hex>"}`, the last pair | With the same `boot_id`, a step is visible. With another one it is not, and `steady_s` starts again when the clock is behind `wall` |
+
 ## 8. Who can read it
 
 | | Host request | `full` key, Bearer, old cookie | "Everyone" without a key | `view` key | Nobody |

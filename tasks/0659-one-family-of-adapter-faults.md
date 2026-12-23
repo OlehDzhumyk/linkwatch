@@ -2,7 +2,7 @@
 id: 0659
 title: "An adapter that stops is one fault with one line, also when its driver reports it late"
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0650, 0656
 branch:

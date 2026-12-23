@@ -2,7 +2,7 @@
 id: 0276
 title: UI: screen card for the Now view and a screenshot script
 status: todo
-priority: p2
+priority: p3
 size: m
 depends:
 branch:

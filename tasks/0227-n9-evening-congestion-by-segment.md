@@ -2,7 +2,7 @@
 id: 0227
 title: N9: evening congestion finding by segment (home, provider, internet), free of own load
 status: todo
-priority: p2
+priority: p3
 size: s
 depends: 0636, 0637
 branch:

@@ -2,7 +2,7 @@
 id: 0645
 title: "Finding: large packets get lost behind the router without a message"
 status: todo
-priority: p2
+priority: p3
 size: s
 depends: 0643
 branch:

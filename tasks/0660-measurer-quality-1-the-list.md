@@ -2,7 +2,7 @@
 id: 0660
 title: "Measurer quality 1: one list says what is good, in doubt or not read"
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0639
 branch:
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-The report takes a doubtful value of this computer as a good one. Step S1 of [docs/design/measurer-quality.md](../docs/design/measurer-quality.md), section 7: the list (5.1), Q1, Q6, Q7 text, Q9, the five places of 3.2, the part "This device". It starts only after the owner accepts the five decisions of task 0639.
+The report takes a doubtful value of this computer as a good one. Step S1 of [docs/design/measurer-quality.md](../docs/design/measurer-quality.md), section 7: the list (5.1), Q1, Q6, Q7 text, Q9, the five places of 3.2, the part "This device". The owner accepted the five decisions of task 0639 on 2026-12-22.
 
 ## Done when
 

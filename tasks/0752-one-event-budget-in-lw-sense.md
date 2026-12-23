@@ -23,4 +23,4 @@ Architecture review 15 (2026-12-23). Proposal of the coordinator. Blocked: it wa
 
 Full CI on the CI host; no golden file changes.
 
-Files you own: `crates/lw-sense/src/rtnl_events/**`, `crates/lw-sense/src/sentinels/**`, new `crates/lw-sense/src/budget.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-run/src/managers_task.rs`, `tasks/0752-*.md`
+Files you own: `crates/lw-sense/src/rtnl_events.rs`, `crates/lw-sense/src/rtnl_events/**`, `crates/lw-sense/src/sentinels.rs`, `crates/lw-sense/src/sentinels/**`, new `crates/lw-sense/src/budget.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-run/src/managers_task.rs`, `tasks/0752-*.md`

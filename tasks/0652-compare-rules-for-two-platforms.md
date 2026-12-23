@@ -2,7 +2,7 @@
 id: 0652
 title: "`compare`: values with the same name and another meaning on two platforms"
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0648, 0630
 branch:

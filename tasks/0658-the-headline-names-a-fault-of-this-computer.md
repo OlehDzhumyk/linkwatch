@@ -2,7 +2,7 @@
 id: 0658
 title: "The headline names an outage that this computer caused"
 status: todo
-priority: p2
+priority: p3
 size: s
 depends: 0655
 branch:

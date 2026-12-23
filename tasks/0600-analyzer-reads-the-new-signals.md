@@ -1,11 +1,11 @@
 ---
 id: 0600
 title: "Analyzer reads the collected signals: power and VPN, external scan and soft reset, Wi-Fi rate, public address"
-status: todo
+status: doing
 priority: p2
 size: l
 depends: 0598, 0599
-branch:
+branch: t3/task-0600-1
 ---
 
 ## Why
@@ -13,6 +13,10 @@ branch:
 The collector parts of tasks 0219, 0220, 0223 and 0225 are on master. No analysis reads their data.
 The specification stays in those four files (scenarios, limits, surfaces). Read the file of your step first.
 Do the four steps in this order, one branch per step. They change the same files, so do not run them in parallel.
+
+**Corrected by the accepted `docs/design/feature-interaction.md` (section 6, X6 and X7, and the table of section 8). It wins over the lines below:**
+no blind M7, no `t_vpn`, no `t_on_battery` (step 2); `t_antenna_imbalance` belongs to 0661, not here (step 3); no `f_cgnat` now (step 4).
+Order: step 1, then tasks 0656 and 0659, then step 3, step 2, step 4. Paused by the owner at 6c438ec1 (step 1).
 
 ## Done when
 

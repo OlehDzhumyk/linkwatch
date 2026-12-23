@@ -23,7 +23,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] V85 only after a proof on a cable; without it the value is "not proved".
 - [ ] Never switch Wi-Fi off, never start a scan, never put the Mac to sleep.
 - [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
-- [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
+- [ ] Each reader works inside the LaunchDaemon, or gives `reader_state` with the reason.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] A guest sees no new address, name or raw total (test).

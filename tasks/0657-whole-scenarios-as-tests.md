@@ -2,7 +2,7 @@
 id: 0657
 title: "Whole scenarios as tests: the exact sentences that a person reads"
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0636
 branch:

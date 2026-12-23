@@ -2,7 +2,7 @@
 id: 0666
 title: "A busy time of more than 24 h is the new usual level"
 status: todo
-priority: p2
+priority: p3
 size: s
 depends: 0636
 branch:

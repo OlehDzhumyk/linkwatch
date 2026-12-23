@@ -4,7 +4,7 @@ title: "Linux: neighbour table, routes and address facts as counts"
 status: todo
 priority: p2
 size: m
-depends: 0667, 0670, 0671
+depends: 0667, 0670, 0671, 0692
 branch:
 ---
 

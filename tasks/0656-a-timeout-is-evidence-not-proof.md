@@ -2,9 +2,9 @@
 id: 0656
 title: "A timeout is evidence, not proof that the access point acted"
 status: todo
-priority: p2
+priority: p3
 size: m
-depends: 0636
+depends: 0636, 0657
 branch:
 ---
 

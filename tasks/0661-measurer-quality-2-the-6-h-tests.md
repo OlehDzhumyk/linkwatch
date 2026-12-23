@@ -2,7 +2,7 @@
 id: 0661
 title: "Measurer quality 2: the 6 h tests and the antenna imbalance"
 status: todo
-priority: p2
+priority: p3
 size: m
 depends: 0660
 branch:

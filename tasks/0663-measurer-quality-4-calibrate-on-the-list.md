@@ -2,7 +2,7 @@
 id: 0663
 title: "Measurer quality 4: `calibrate` uses the same list"
 status: todo
-priority: p2
+priority: p3
 size: s
 depends: 0660, 0662
 branch:

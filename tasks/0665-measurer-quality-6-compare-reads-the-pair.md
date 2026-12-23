@@ -4,7 +4,7 @@ title: "Measurer quality 6: `compare` shows the offset of a pair"
 status: todo
 priority: p3
 size: m
-depends: 0661, 0662, 0664
+depends: 0661, 0662, 0664, 0701
 branch:
 ---
 
