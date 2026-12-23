@@ -1,12 +1,17 @@
 ---
 id: 0577
 title: Several meters agree on the network; meter and console roles (spec)
-status: todo
+status: doing
 priority: p2
 size: m
 depends:
-branch:
+branch: t3/design-console-and-meters
 ---
+
+## State
+
+The spec is written: [docs/design/console-and-meters.md](../docs/design/console-and-meters.md), draft for the owner, 2026-12-22. It has four decisions (D1 to D4) at the top.
+The steps are tasks 0717 to 0727. It answers each case below; where it changes a draft answer, its section 13 says so. No code before the owner accepts it.
 
 ## Why
 
@@ -23,7 +28,7 @@ Owner 2026-12-21: several computers with linkwatch must agree on the network, wi
 
 ## Done when
 
-- [ ] A spec answers: discovery, trust, load announcement, election, clock offset, roles and names, installation of each role.
+- [x] A spec answers: discovery, trust, load announcement, election, clock offset, roles and names, installation of each role.
 - [ ] The owner approves the spec. No code before that.
 
 ## How to check
@@ -63,7 +68,7 @@ console gives this right too. Proposal: [docs/design/load-and-pair-tests.md](../
 | Trust between two meters | None. The console gives both a permit for one test |
 | The console disappears during a test | Each meter stops by its own clock |
 | The other meters of the home | The console tells them the time of the load |
-| The console is a browser and must reach two meters | Open: directly, or one meter passes the request on |
-| No console yet, or a meter that is not paired | Recommended: a typed code as the same permit. The owner has not decided |
+| The console is a browser and must reach two meters | The browser talks only to the console, a service on one device. That service talks to the meters (section 2 of the spec) |
+| No console yet, or a meter that is not paired | Closed (owner, 2026-12-22): **no typed code**, also not as a second way. One confirmation when a device is added to the console is accepted. A device that is not paired cannot take part |
 
 This spec comes before task 0708.

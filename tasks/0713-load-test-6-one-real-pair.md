@@ -21,7 +21,8 @@ Specification: section 5.1 of that document.
 - [ ] The table with the numbers of each run is in the spec, without addresses, names and models. Each limit of 5.1 is confirmed, changed or removed, with the number that decided.
 - [ ] The run with the slow device gives "At least N". If it does not, 0714 stays blocked and this file says why.
 - [ ] The missed ticks and late ticks of the service in the six runs are in the table. More than 1 late tick per run: the load needs a lower priority first.
-- [ ] The second device is a Linux computer, or a Mac after 0678.
+- [ ] The second device is a Linux computer, or a Mac after 0678. Both are paired (0719).
+- [ ] Written down for each run: which device had the open port, and if the roles changed.
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI layout.
 
 ## How to check
