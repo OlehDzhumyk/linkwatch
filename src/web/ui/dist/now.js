@@ -30,6 +30,8 @@ const LAYER_CODES = ["line", "internet", "upstream", "dns"];
 /** The report sentence of a layer disagrees with the live router caveat (task 0317). Other
  * sentences (evidence such as `dhcp_server_changed`) have no caveat to compare. */
 function caveatDiffers(code, caveat) {
+    if (code.endsWith("_part"))
+        return caveat; // a part of several paths proves the layer (ADR 0027)
     if (LAYER_CODES.includes(code))
         return caveat;
     return LAYER_CODES.some((c) => code === "single_" + c) && !caveat;

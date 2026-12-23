@@ -520,11 +520,24 @@ function checkFirstScreenNamedHop(ui, fail) {
   const { t } = ui.i18n;
   const rows = [["internet_problem", "now.internet", { net: { ok: 0, of: 3 } }], ["line_problem", "now.provider", { isp: { ok: false } }],
     ["upstream_problem", "now.internet", { net: { ok: 0, of: 3 } }], ["upstream_problem", "now.provider", { isp: { ok: false } }]];
+  // Task 0770: no path shows a router answer, so the router is a suspect too, never green.
+  rows.push(["router_or_beyond", "now.router", { gw: { ok: false }, net: { ok: 0, of: 3 } }]);
   for (const [verdict, hop, broken] of rows) {
     const ifaces = { wlo1: sampled("wlo1", "wifi", "wan_down", broken), eth0: sampled("eth0", "ethernet", "ok") };
     const got = firstScreen(ui, { verdict, ifaces }).hops.find((h) => h[0] === t(hop))?.[1];
     if (!/\bwarn\b/.test(got ?? "")) fail(`first screen: ${verdict} shows the ${hop} hop as "${got}"`);
   }
+}
+
+/** Task 0770: a router that is not proven to answer gets no "call the provider". */
+function checkFirstScreenRouterOrBeyond(ui, fail) {
+  const { t } = ui.i18n;
+  const ifaces = { wlo1: sampled("wlo1", "wifi", "wan_down", DEAD), eth0: sampled("eth0", "ethernet", "wan_down", DEAD) };
+  const view = firstScreen(ui, { verdict: "router_or_beyond", ifaces });
+  const got = ["hero-title", "verdict-explain", "hero-next-text"].map((id) => view.text(id));
+  const want = ["verdict", "hero.live", "next"].map((k) => t(k + ".router_or_beyond"));
+  if (got.join("|") !== want.join("|")) fail(`first screen: router_or_beyond shows ${got.join(" | ")}`);
+  if (/provider/i.test(got.join(" "))) fail(`first screen: router_or_beyond names the provider: ${got.join(" | ")}`);
 }
 
 /** Task 0270 test 5: a DNS failure under a Wi-Fi headline is not a second warning. */
@@ -573,7 +586,7 @@ export async function runViewTests(root, fail) {
   await checkStatsBoot(ui, fail); // task 0531
   await runPlaybookTests(ui, root, liveStatus, fail); // task 0433
   // Each case alone: a missing key or element fails its case and does not hide the others.
-  for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenDns]) {
+  for (const check of [checkFirstScreenWifi, checkFirstScreenAlert, checkFirstScreenOutage, checkFirstScreenStall, checkFirstScreenNamedHop, checkFirstScreenRouterOrBeyond, checkFirstScreenDns]) {
     try {
       check(ui, fail);
     } catch (e) {

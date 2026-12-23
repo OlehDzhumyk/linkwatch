@@ -65,6 +65,7 @@ function edge(tone) {
 /** Headlines that name one hop: a partial failure elsewhere is not a second warning (task 0270). */
 const NAMES_HOP = new Set([
     "wifi_problem", "wired_problem", "router_problem", "line_problem", "internet_problem", "upstream_problem",
+    "router_or_beyond",
 ]);
 const TONE_ORDER = ["neutral", "ok", "info", "warn", "bad"];
 const worse = (a, b) => (TONE_ORDER.indexOf(b) > TONE_ORDER.indexOf(a) ? b : a);
@@ -87,7 +88,9 @@ function tonesOf(s) {
     const wan = s.router?.wan_status;
     const rtrBad = s.verdict === "router_problem" || Boolean(wan && wan.toLowerCase() !== "connected");
     const worst = paths.reduce((w, p) => worse(w, p.tone), "ok");
-    const router = rtrBad ? "bad" : worst === "bad" && names.length === 1 ? "warn" : "ok";
+    // Without a router answer on any path the router is a suspect, never "ok" (ADR 0027).
+    const suspect = s.verdict === "router_or_beyond" || (worst === "bad" && names.length === 1);
+    const router = rtrBad ? "bad" : suspect ? "warn" : "ok";
     return { host, paths, router, isp, net, dns };
 }
 /** Stale or unknown data blames nothing. In the stall view only this device is marked: the layer
@@ -106,6 +109,7 @@ function confirmed(s, x) {
 /** The shared hops that a headline names; a partial failure there stays a warning. */
 const NAMED_SHARED = {
     line_problem: ["isp"], internet_problem: ["net"], upstream_problem: ["isp", "net"],
+    router_or_beyond: ["isp", "net"],
 };
 function chip(tone, text) {
     return el("span", { class: "chip-hop " + tone, role: "listitem", text });

@@ -83,6 +83,7 @@ function edge(tone: Tone): HTMLElement {
 /** Headlines that name one hop: a partial failure elsewhere is not a second warning (task 0270). */
 const NAMES_HOP: ReadonlySet<Verdict> = new Set<Verdict>([
   "wifi_problem", "wired_problem", "router_problem", "line_problem", "internet_problem", "upstream_problem",
+  "router_or_beyond",
 ]);
 
 const TONE_ORDER: readonly Tone[] = ["neutral", "ok", "info", "warn", "bad"];
@@ -123,7 +124,9 @@ function tonesOf(s: StatusResponse): Tones {
   const wan = s.router?.wan_status;
   const rtrBad = s.verdict === "router_problem" || Boolean(wan && wan.toLowerCase() !== "connected");
   const worst = paths.reduce<Tone>((w, p) => worse(w, p.tone), "ok");
-  const router: Tone = rtrBad ? "bad" : worst === "bad" && names.length === 1 ? "warn" : "ok";
+  // Without a router answer on any path the router is a suspect, never "ok" (ADR 0027).
+  const suspect = s.verdict === "router_or_beyond" || (worst === "bad" && names.length === 1);
+  const router: Tone = rtrBad ? "bad" : suspect ? "warn" : "ok";
   return { host, paths, router, isp, net, dns };
 }
 
@@ -143,6 +146,7 @@ function confirmed(s: StatusResponse, x: Tones): Tones {
 /** The shared hops that a headline names; a partial failure there stays a warning. */
 const NAMED_SHARED: Partial<Record<Verdict, readonly ("isp" | "net")[]>> = {
   line_problem: ["isp"], internet_problem: ["net"], upstream_problem: ["isp", "net"],
+  router_or_beyond: ["isp", "net"],
 };
 
 function chip(tone: Tone, text: string): HTMLElement {

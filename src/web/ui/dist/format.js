@@ -158,6 +158,7 @@ const VERDICT = {
     line_problem: ["verdict.line_problem", "bad"],
     internet_problem: ["verdict.internet_problem", "bad"],
     upstream_problem: ["verdict.upstream_problem", "bad"],
+    router_or_beyond: ["verdict.router_or_beyond", "bad"],
     dns: ["verdict.dns", "warn"],
     mixed: ["verdict.mixed", "warn"],
     single_path: ["verdict.single_path", "neutral"],
