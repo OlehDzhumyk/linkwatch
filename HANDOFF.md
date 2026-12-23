@@ -33,7 +33,7 @@ The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old 
 1. Owner 2026-12-23, evening: finish 0819 (0816 is merged), then the collection of data (items 2, 3, 5). The other corrections of the analysis (0784, 0787, 0703, 0769, 0799, in this order, one after another) come after the collectors.
 2. Preparation: 0750, then 0751; 0752 before 0668; 0753; 0184 (one test constructor).
 3. Collectors (each new field has a doc comment with its meaning, its unit and what "absent" means; put this into each brief): 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Two at one time only by rule 3 of coordinator.md. Fill `@BASE@` and narrow `lw-run/src/**` in the briefs of 0642, 0643, 0649, 0650. 0760 before 0672. After the last one: one recording of 7 days on lab (0755), the owner names the day.
-4. Export for an AI (0820): postponed by the owner until the collectors are done; the proposal is `docs/design/ai-export.md`. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
+4. Export for an AI (0820): postponed by the owner until the collectors are done; the proposal is `docs/design/ai-export.md` (branch `t3/task-0820-spec` holds the same text, nothing to merge). 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 5. macOS: 0756, 0757, 0761, then 0678, 0679 after 0632. CVE: 0705, 0620 (UI part: 0810), 0621.
 6. Home device history 0691-0697 (ADR 0026, all fields accepted). First 0691, 0692, 0693. Briefs exist.
 7. Load test between two own devices 0708-0715: after 0642 and the console 0717-0720 (accepted 2026-12-23; pairing code 4 digits, new each 60 s, SPAKE2); 0684 only before 0713.
