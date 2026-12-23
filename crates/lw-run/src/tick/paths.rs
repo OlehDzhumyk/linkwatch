@@ -204,7 +204,8 @@ impl PathSet {
         let c = &mut self.paths.get_mut(&s.iface)?.classifier;
         let (inst, transition) = classify_sample(c, hop, s, at);
         let note = c.evidence_mut().tick_note();
-        if let Some(note) = note.filter(|_| classify::is_bad(inst)) {
+        // After a good tick the note is an old one: its time is not this tick, so it changes nothing.
+        if let Some(note) = note {
             self.share_tick(&s.iface, note);
         }
         let Path { classifier: c, on_time, member, place } = self.paths.get_mut(&s.iface)?;
