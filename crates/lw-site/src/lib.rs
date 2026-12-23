@@ -887,7 +887,7 @@ kind = "probe"
         let e = err(&format!("{base}\n[[point]]\nid = \"B1/F1/R1\"\nat = [1, 1]\n"));
         assert!(e.contains("already used"), "{e}");
         let e = err(&base.replace("{ name = \"Bath\", rect = [0, 4, 4, 4] }", "{ name = \"Bath\" }"));
-        assert!(e.contains("fixed area \"Bath\""), "{e}");
+        assert!(e.contains("unit_type \"flat\" fixed area #1") && !e.contains("Bath"), "{e}");
         let e = err(&format!("{base}\n[[unit_type]]\nid = \"flat\"\nwidth_m = 1.0\ndepth_m = 1.0\n"));
         assert!(e.contains("defined twice"), "{e}");
     }
