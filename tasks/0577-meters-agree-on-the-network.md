@@ -11,7 +11,7 @@ branch: t3/design-console-and-meters
 ## State
 
 The spec is written: [docs/design/console-and-meters.md](../docs/design/console-and-meters.md), draft for the owner, 2026-12-22. It has four decisions (D1 to D4) at the top.
-The steps are tasks 0717 to 0726. It answers each case below; where it changes a draft answer, its section 13 says so. No code before the owner accepts it.
+The steps are tasks 0717 to 0727. It answers each case below; where it changes a draft answer, its section 13 says so. No code before the owner accepts it.
 
 ## Why
 

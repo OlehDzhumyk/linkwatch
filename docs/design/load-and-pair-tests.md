@@ -262,7 +262,7 @@ The reasons and the guards are in [console-and-meters.md](console-and-meters.md)
 - **Busy channel.** Each path of the device, also an idle Wi-Fi beside the cable under test, takes the window out of the busy readings: the load is ours.
 - **Blind time** is the window plus the merge gap, about one minute. Nothing else is removed.
 - **A third device in the home.** Without a notice it can store a busy channel or a short fault of the network (case A9 of [FAILURE-SCENARIOS.md](../FAILURE-SCENARIOS.md)). The console tells each paired
-  meter (0720). That meter stores the event with the role `nearby`, and the rule for "another path" holds for all its paths. A device that is not paired stays a known cost.
+  meter (0727). That meter stores the event with the role `nearby`, and the rule for "another path" holds for all its paths. A device that is not paired stays a known cost.
 
 The window is an **act** in the words of [feature-interaction.md](feature-interaction.md). It can only take blame away from the network, never add it.
 

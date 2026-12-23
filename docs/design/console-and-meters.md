@@ -1,7 +1,7 @@
 # One console, several meters
 
 Status: draft for the owner, 2026-12-22. Task [0577](../../tasks/0577-meters-agree-on-the-network.md). Docs only: no code, and nothing here was run. Base: `26c2572c`.
-Steps: tasks 0717 to 0726 (section 12). No work starts before the owner ends the pause.
+Steps: tasks 0717 to 0727 (section 12). No work starts before the owner ends the pause.
 Facts from outside carry a mark [C1]..[C11]: section 15, all read on 2026-12-22. "Estimate": not a measurement. "Not checked": nobody looked. Paths without a prefix are below `crates/`.
 
 ## 1. Result in short, and the decisions
@@ -190,7 +190,7 @@ The second device has no command that runs, because nobody types there. So **the
 
 | Idea of 0577 | Decision | Reason |
 |---|---|---|
-| Tell the other meters about a load test | **now**, 0720 | Else a third device stores a busy channel or a short fault of the network |
+| Tell the other meters about a load test | **directly after the first load test**, 0727. With two devices nobody else must know | Else a third device stores a busy channel or a short fault of the network |
 | One load test at a time | **now**, 0720 | The console starts one. Each meter refuses a second one by itself |
 | One internet speed test at a time | **later**, 0726 | Two devices test for 8 s, each 6 h. They meet in about 0.1 % of the cases (calculated for random starts) |
 | Choose the better meter | **later**, 0726, rule below | Needs two devices that ran for a week. A wrong choice loses the test on the good one |
@@ -314,17 +314,18 @@ s (`mark`: 5 s), so a stop takes less than 2 s. A closed terminal stops nothing:
 | 1 | [0717](../../tasks/0717-console-1-keys-and-signatures.md) keys, signature, permit (library) | m | – | tests only |
 | 2 | [0718](../../tasks/0718-console-2-the-meter-side.md) the meter: `meters allow`, `leave`, link routes | m | 0717 | a meter that can be paired |
 | 3 | [0719](../../tasks/0719-console-3-the-console-side.md) the console: `meters`, `add`, `forget`, `rename` | m | 0718 | **first useful step**: both devices in one list |
-| 4 | [0720](../../tasks/0720-console-4-permit-for-one-load-test.md) permit, order of the test, notice to the others | m | 0719, 0708, 0710 | tests on loopback |
+| 4 | [0720](../../tasks/0720-console-4-permit-for-one-load-test.md) permit, order of the test | m | 0719, 0708, 0710 | tests on loopback |
 | 5 | [0711](../../tasks/0711-load-test-4-commands.md) `linkwatch load-test` | m | 0709, 0720 | **first load test** |
-| 6 | [0721](../../tasks/0721-console-5-clock-difference-in-the-session.md) clock difference in the session | s | 0719 | |
-| 7 | [0722](../../tasks/0722-console-6-compare-uses-the-clock-difference.md) `compare` uses it | s | 0721 | |
-| 8 | [0723](../../tasks/0723-console-7-start-together.md) start together, places | s | 0719 | |
-| 9 | [0724](../../tasks/0724-console-8-new-address-and-other-network.md) new address, other network | s | 0719, 0692 | |
-| 10 | [0725](../../tasks/0725-console-9-fetch-a-finished-session.md) fetch a finished session | m | 0719 | D3 |
-| 11 | [0726](../../tasks/0726-console-10-one-speed-test-for-the-home.md) one speed test for the home | m | 0719 | blocked until two devices ran for a week |
+| 6 | [0727](../../tasks/0727-console-11-tell-the-other-meters-about-the-load.md) notice to the other meters | s | 0720 | needed from the third device on |
+| 7 | [0721](../../tasks/0721-console-5-clock-difference-in-the-session.md) clock difference in the session | s | 0719 | |
+| 8 | [0722](../../tasks/0722-console-6-compare-uses-the-clock-difference.md) `compare` uses it | s | 0721 | |
+| 9 | [0723](../../tasks/0723-console-7-start-together.md) start together, places | s | 0719 | |
+| 10 | [0724](../../tasks/0724-console-8-new-address-and-other-network.md) new address, other network | s | 0719, 0692 | |
+| 11 | [0725](../../tasks/0725-console-9-fetch-a-finished-session.md) fetch a finished session | m | 0719 | D3 |
+| 12 | [0726](../../tasks/0726-console-10-one-speed-test-for-the-home.md) one speed test for the home | m | 0719 | blocked until two devices ran for a week |
 
 **The price of "no code", honestly.** With a typed code the first load test needed 0642, 0684 and four tasks of size m (0708 to 0711). Now it needs eight: 0717, 0718, 0719 and 0720 are new. So the load test part is about
-twice as large (counted in tasks, not in days). 0717 to 0719 do not need a collector, but the order of the owner puts the collectors first. What the price buys: 0719 is useful alone, and steps 6 to 11 need the same base. The
+twice as large (counted in tasks, not in days). 0717 to 0719 do not need a collector, but the order of the owner puts the collectors first. What the price buys: 0719 is useful alone, and steps 6 to 12 need the same base. The
 web UI pages of the console come with the one UI pass at the end. No task here has a layout.
 
 **Later ADRs**: "One console, paired once, signed requests" (0718 writes it) and "Two devices talk for one test, after a permit" (0708).

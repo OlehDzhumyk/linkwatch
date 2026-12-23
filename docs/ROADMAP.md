@@ -26,7 +26,7 @@ each platform ([design/collection-inventory.md](design/collection-inventory.md))
 - The remaining collectors for Linux (tasks 0667 to 0688), then an observer for macOS (0678, 0679). Windows: maybe later.
 - A history of the devices in the home network ([design/home-devices.md](design/home-devices.md), tasks 0691 to 0697).
 - A load test between two of the owner's devices, started by a person ([design/load-and-pair-tests.md](design/load-and-pair-tests.md), tasks 0708 to 0716). Accepted 2026-12-22, not started. Refused ideas for later: section 15 there.
-- Several devices with linkwatch in one home: one is the console, each is a meter ([design/console-and-meters.md](design/console-and-meters.md), tasks 0717 to 0726). Draft for the owner. Tasks 0717 to 0720 come before the first load test.
+- Several devices with linkwatch in one home: one is the console, each is a meter ([design/console-and-meters.md](design/console-and-meters.md), tasks 0717 to 0727). Draft for the owner. Tasks 0717 to 0720 come before the first load test.
 - Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights, publish redacted real fixtures, and build the fault lab ([FAULT-LAB.md](FAULT-LAB.md)).
 - Measure memory and time on a Raspberry Pi (the numbers in section 9 are from amd64 and from a Docker VM on a Mac).
 - Verdicts that read the IPv6 probes.
