@@ -49,9 +49,11 @@ Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3 (draft)
 | 13 | Fault lab, decisions 1-5 in `docs/design/fault-lab.md` section 1 (1: new workflow file and one line in `scripts/ci.sh`); 0740-0748 are blocked until then | the recommended column |
 | 14 | GitHub: no force push and no deletion of `master`, `v*` tags only by a deliberate step; `SECURITY.md` and private vulnerability reports; a linter for promises without `await` (research 2026-12-23). `cargo mutants`: 0111 was dropped by the owner on 2026-12-21, stays dropped | yes; after the pause |
 | 15 | Map of features: drop 0716, 0726, 0559; two collectors may run together when only the registration files are common (K9); one recording window of 7 days on lab after the last Linux collector (K21) | yes to all three |
+| 16 | Change of `.github/workflows`: macOS job at night and before a release, not for each push (0764: 9 false red runs of 58); run the packaged binary before publication (0765) | yes to both; after the pause |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
+- A red `ci` on `master` with only `native (macos-26)` cancelled and 0 steps: no runner, not a code defect (0764). Look at the other jobs.
 - `ak merge` needs a clean main checkout: commit reviews before it starts; do not commit while it runs.
 - Before `ak merge` with CI: `set -a; . .git/handover/ci-host.txt; set +a`. Run it with `FULL=1 AK_CI_PASS_ENV=FULL caffeinate -is`.
 - Shell variables do not persist between tool calls: write full log paths.
