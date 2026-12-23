@@ -30,6 +30,7 @@ each platform ([design/collection-inventory.md](design/collection-inventory.md))
 - Several devices with linkwatch in one home: one is the console, each is a meter ([design/console-and-meters.md](design/console-and-meters.md), tasks 0717 to 0727). Draft for the owner. Tasks 0717 to 0720 come before the first load test.
 - Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights, publish redacted real fixtures, and build the fault lab (next line).
 - Fault lab: a score of the verdicts against known faults ([design/fault-lab.md](design/fault-lab.md), tasks 0740 to 0748). Draft for the owner, 2026-12-23, not started.
+- Check the numbers of linkwatch against trusted programs, `tcpdump`, `irtt`, `iperf3` and `tc netem` ([design/reference-tools.md](design/reference-tools.md)). Draft for the owner, 2026-12-23, not started, no task yet.
 - Measure memory and time on a Raspberry Pi (the numbers in section 9 are from amd64 and from a Docker VM on a Mac).
 - Verdicts that read the IPv6 probes.
 - A ready Raspberry Pi image for the technical home user (task 0430).
