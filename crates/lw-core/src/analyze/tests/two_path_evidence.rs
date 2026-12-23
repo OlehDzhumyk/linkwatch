@@ -4,8 +4,10 @@
 
 use super::one_path_evidence::{FINE, LAN_DOWN, Tick, WAN_DOWN, sample};
 use super::*;
+use crate::analyze::attribution::Confidence::{self, High, Low, Medium};
 use crate::classify::{PathClassifier, VerdictPath, one_path, verdict_of};
 use crate::model::LiveVerdict;
+use crate::verdict::{Headline, headline, live_only};
 
 const PATHS: [(&str, IfaceRole); 2] = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)];
 const T0: i64 = 1_800_000_000;
@@ -17,28 +19,28 @@ const FINE_NO_PING: Tick = Tick { gw: false, isp: true, net: true };
 /// The router answers, the ISP hop and the internet do not.
 const LINE_DOWN: Tick = Tick { gw: true, isp: false, net: false };
 
-/// One sequence of the state table.
+/// One sequence of the state table, with the correct result.
 struct Case {
     name: &'static str,
     /// The tick of a path (0: Wi-Fi, 1: cable) at a second; `None`: no link.
     tick: fn(usize, i64) -> Option<Tick>,
-    /// Our own speed test and scan at a second.
-    own: fn(i64) -> (bool, bool),
+    /// Our own speed test runs at a second.
+    speed: fn(i64) -> bool,
     /// The monitor starts again here: a new run id, new classifiers, the ISP hop not known.
     restart: Option<i64>,
-    /// The live headline code at the last bad tick.
+    /// The code of the live headline at the last bad tick.
     live: &'static str,
-    /// The cause and the confidence of each network-caused episode, Wi-Fi and cable by time.
-    offline: &'static [(&'static str, attribution::Confidence)],
+    /// The cause and the confidence of every network-caused episode of the report.
+    offline: (&'static str, Confidence),
     /// The code of the report headline.
     report: &'static str,
 }
 
 /// What a case gives.
 struct Outcome {
-    live: crate::verdict::Headline,
-    offline: Vec<(&'static str, attribution::Confidence)>,
-    report: crate::verdict::Headline,
+    live: Headline,
+    offline: Vec<(&'static str, Confidence)>,
+    report: Headline,
 }
 
 fn run(case: &Case) -> Outcome {
@@ -60,7 +62,7 @@ fn run(case: &Case) -> Outcome {
                 (s.gw, s.isp) = (None, None);
             }
             (s.t, s.iface, s.role) = (Some(at(i)), (*iface).into(), *role);
-            (s.speedtest_active, s.scan_active) = (case.own)(i);
+            s.speedtest_active = (case.speed)(i);
             hop_seen |= s.isp.as_ref().is_some_and(|h| h.ok);
             samples.push(s);
         }
@@ -88,100 +90,152 @@ fn run(case: &Case) -> Outcome {
     }
     let r = a.finish(&[]);
     let offline = r.episodes.iter().filter(|e| e.is_network_caused()).map(|e| (e.cause.as_str(), e.finding.confidence)).collect();
-    let live = crate::verdict::live_only::headline(live.expect("a bad tick")).expect("a live headline");
-    Outcome { live, offline, report: crate::verdict::headline(&r, None) }
+    let live = live_only::headline(live.expect("a bad tick")).expect("a live headline");
+    Outcome { live, offline, report: headline(&r, None) }
 }
 
-const NO_OWN: fn(i64) -> (bool, bool) = |_| (false, false);
-/// The code of "the router or something behind it".
-const UNPROVEN: &str = "router_or_beyond";
+const NO_TEST: fn(i64) -> bool = |_| false;
 
-/// The ticks of the outage, for a run that starts well.
+/// The seconds of the outage, for a run that starts well.
 fn outage(i: i64) -> bool {
     (100..300).contains(&i)
 }
 
-#[test]
-fn state_table_today() {
-    use attribution::Confidence::High;
-    let c = |name, tick, own, restart| Case { name, tick, own, restart, live: "", offline: &[("", High)], report: "" };
-    let speed: fn(i64) -> (bool, bool) = |i| (outage(i), false);
-    let part: fn(i64) -> (bool, bool) = |i| ((150..200).contains(&i), false);
-    let scan: fn(i64) -> (bool, bool) = |i| (false, (150..153).contains(&i));
-    let rows = [
-        c("H1 start inside", |_, i| Some(if i < 200 { LAN_DOWN } else { FINE }), NO_OWN, None),
-        c("H2 restart 60 s in", |_, i| Some(if outage(i) { LAN_DOWN } else { FINE }), NO_OWN, Some(160)),
-        c("H2b restart, router answers", |_, i| Some(if outage(i) { LINE_DOWN } else { FINE }), NO_OWN, Some(160)),
-        c("H3/H4 no ping, all silent", |_, i| Some(if outage(i) { LAN_DOWN } else { FINE_NO_PING }), NO_OWN, None),
-        c(
-            "H4b no ping, hop answers",
-            |_, i| Some(if outage(i) { Tick { net: false, ..FINE_NO_PING } } else { FINE_NO_PING }),
-            NO_OWN,
-            None,
-        ),
-        c("H5 wifi proof, cable no ping", |p, i| Some(Tick { gw: p == 0, ..if outage(i) { LAN_DOWN } else { FINE } }), NO_OWN, None),
-        c(
-            "H5b cable gw lost at start, wifi not",
-            |p, i| {
-                Some(match (p, i) {
-                    (1, 100..160) => LAN_DOWN,
-                    _ if outage(i) => LINE_DOWN,
-                    _ => FINE,
-                })
-            },
-            NO_OWN,
-            None,
-        ),
-        c(
-            "H6 both proof, other lost replies",
-            |p, i| {
-                Some(match (p, i) {
-                    _ if !outage(i) => FINE,
-                    (0, 120..123) | (1, 220..223) => LAN_DOWN,
-                    _ => LINE_DOWN,
-                })
-            },
-            NO_OWN,
-            None,
-        ),
-        c(
-            "H6b half and half",
-            |p, i| {
-                Some(match (p, i) {
-                    _ if !outage(i) => FINE,
-                    (0, ..200) | (1, 200..) => LINE_DOWN,
-                    _ => LAN_DOWN,
-                })
-            },
-            NO_OWN,
-            None,
-        ),
-        c(
-            "H7 20 % lan_down, then line",
-            |_, i| {
-                Some(match i {
-                    100..140 => LAN_DOWN,
-                    _ if outage(i) => LINE_DOWN,
-                    _ => FINE,
-                })
-            },
-            NO_OWN,
-            None,
-        ),
-        c("H8 speed test all the outage", |_, i| Some(if outage(i) { LINE_DOWN } else { FINE }), speed, None),
-        c("H8b speed test in a part", |_, i| Some(if outage(i) { LINE_DOWN } else { FINE }), part, None),
-        c("H8c scan in a part", |_, i| Some(if outage(i) { LINE_DOWN } else { FINE }), scan, None),
-        c("H9 cable without link", |p, i| (p == 0).then_some(if outage(i) { LINE_DOWN } else { FINE }), NO_OWN, None),
-        c("H9b cable without link, silent", |p, i| (p == 0).then_some(if i < 200 { LAN_DOWN } else { FINE }), NO_OWN, None),
-        c("H10 answer, then silence", |_, i| Some(if outage(i) { LAN_DOWN } else { FINE }), NO_OWN, None),
-        c("control line", |_, i| Some(if outage(i) { LINE_DOWN } else { FINE }), NO_OWN, None),
-        c("control internet", |_, i| Some(if outage(i) { WAN_DOWN } else { FINE }), NO_OWN, None),
-        c("2 answered ticks", |_, i| Some(if (100..102).contains(&i) { LINE_DOWN } else { FINE }), NO_OWN, None),
-    ];
-    for row in rows {
-        let o = run(&row);
-        println!("| {} | {} | {:?} | {} |", row.name, o.live.code, o.offline, o.report.code);
+/// `bad` in the outage, `good` else.
+fn in_outage(i: i64, bad: Tick, good: Tick) -> Option<Tick> {
+    Some(if outage(i) { bad } else { good })
+}
+
+/// The exact sentence of a headline code.
+fn sentence(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "router_or_beyond" => {
+            "No path shows that the router answered through the outage — the fault is the router or the connection behind it, and they cannot be told apart."
+        }
+        "line" => "The router answered, but all paths failed at the ISP hop — issue is on the access line.",
+        "internet" => "Local network and ISP hop answered, but external internet targets timed out.",
+        "router" => "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.",
+        _ => return None,
+    })
+}
+
+/// Runs the rows and names every one with a wrong result.
+fn check(rows: &[Case]) {
+    let mut wrong = Vec::new();
+    for c in rows {
+        let o = run(c);
+        let got = (o.live.code, o.report.code);
+        if got != (c.live, c.report) || o.offline.is_empty() || o.offline.iter().any(|e| *e != c.offline) {
+            wrong.push(format!("{}: live {}, report {}, episodes {:?}", c.name, got.0, got.1, o.offline));
+        }
+        for h in [o.live, o.report] {
+            if let Some(want) = sentence(h.code).filter(|t| *t != h.text) {
+                wrong.push(format!("{}: {:?}, want {want:?}", c.name, h.text));
+            }
+        }
     }
-    let _ = UNPROVEN;
-    panic!("table");
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// No path has the proof: the router and the connection behind it are not separated.
+#[test]
+fn without_a_router_answer_two_paths_do_not_name_a_layer_beyond_the_router() {
+    const BASE: Case = Case {
+        name: "",
+        tick: |_, _| None,
+        speed: NO_TEST,
+        restart: None,
+        live: "router_or_beyond",
+        offline: ("router_or_beyond", Medium),
+        report: "router_or_beyond",
+    };
+    check(&[
+        Case { name: "H1 the session starts in the outage", tick: |_, i| Some(if i < 200 { LAN_DOWN } else { FINE }), ..BASE },
+        Case { name: "H3, H4 a router that never answers ping, all silent", tick: |_, i| in_outage(i, LAN_DOWN, FINE_NO_PING), ..BASE },
+        Case {
+            name: "H7 20 % cannot reach the router, then the line",
+            tick: |_, i| in_outage(i, if i < 140 { LAN_DOWN } else { LINE_DOWN }, FINE),
+            ..BASE
+        },
+        // Live, our own ticks never move the state.
+        Case {
+            name: "H8 our speed test runs in the whole outage",
+            tick: |_, i| in_outage(i, LINE_DOWN, FINE),
+            speed: outage,
+            live: "all_ok_clean",
+            ..BASE
+        },
+        // The new run keeps no answer of the run before. The report has the ticks of both runs in
+        // one episode: its first 60 s are `lan_down` with a router that answered before.
+        Case {
+            name: "H2 a restart 60 s into the outage",
+            tick: |_, i| in_outage(i, LAN_DOWN, FINE),
+            restart: Some(160),
+            offline: ("router_problem", High),
+            report: "router",
+            ..BASE
+        },
+    ]);
+}
+
+/// The router answered, on one path at least: the layer, the attribution and the confidence stay.
+#[test]
+fn a_router_answer_on_one_path_keeps_the_layer_of_two_paths() {
+    const LINE: Case = Case {
+        name: "",
+        tick: |_, i| in_outage(i, LINE_DOWN, FINE),
+        speed: NO_TEST,
+        restart: None,
+        live: "line",
+        offline: ("line_problem", High),
+        report: "line",
+    };
+    const INTERNET: Case = Case { live: "internet", offline: ("internet_problem", High), report: "internet", ..LINE };
+    check(&[
+        Case { name: "control: the line", ..LINE },
+        Case { name: "control: the internet", tick: |_, i| in_outage(i, WAN_DOWN, FINE), ..INTERNET },
+        Case {
+            name: "H4b a router that never answers ping, the ISP hop answers in the outage",
+            tick: |_, i| in_outage(i, Tick { net: false, ..FINE_NO_PING }, FINE_NO_PING),
+            ..INTERNET
+        },
+        Case {
+            name: "H5 the router answers on the Wi-Fi, never on the cable",
+            tick: |p, i| in_outage(i, LINE_DOWN, FINE).map(|t| Tick { gw: p == 0, ..t }),
+            ..LINE
+        },
+        Case {
+            name: "H6 both have the proof, other lost replies on each",
+            tick: |p, i| {
+                let lost = if p == 0 { 120..123 } else { 220..223 };
+                in_outage(i, if lost.contains(&i) { LAN_DOWN } else { LINE_DOWN }, FINE)
+            },
+            ..LINE
+        },
+        Case { name: "H8b our speed test runs in a part of the outage", speed: |i| (150..200).contains(&i), ..LINE },
+        Case {
+            name: "H10 answers, then silence in the same run",
+            tick: |_, i| in_outage(i, LAN_DOWN, FINE),
+            live: "router",
+            offline: ("router_problem", High),
+            report: "router",
+            ..LINE
+        },
+        // One path alone: the answer of ADR 0010, as before.
+        Case {
+            name: "H9 a cable without link beside one Wi-Fi",
+            tick: |p, i| in_outage(i, LINE_DOWN, FINE).filter(|_| p == 0),
+            live: "single_line",
+            offline: ("line_problem", Low),
+            report: "single_line",
+            ..LINE
+        },
+        // Live, 2 ticks are below the debounce.
+        Case {
+            name: "a drop of 2 ticks, the router answers in both",
+            tick: |_, i| Some(if (100..102).contains(&i) { LINE_DOWN } else { FINE }),
+            live: "all_ok_clean",
+            ..LINE
+        },
+    ]);
 }
