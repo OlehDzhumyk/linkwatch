@@ -261,42 +261,27 @@ The routes `/api/pair*`, `/api/credentials*` and `/api/host/link` are for the we
 ## 12. CLI, Offline Analysis & Storage Format
 
 ### Subcommands
-- `linkwatch check [--deep]` — preflight checks: `CAP_NET_ADMIN`/scan capability, physical interfaces, ARP sysctls (`arp_ignore`, `arp_announce`, `rp_filter`), Wi-Fi `power_save`, NTP sync, disk space, web bind port, web token file, alert settings, gateway LAN admin ports, and UPnP IGD responsiveness (when enabled). `--deep` adds about 10 s of active self-tests (timer jitter, loopback RTT, CPU/IO pressure, path proof). `--lang uk` prints Ukrainian. `--alert-test` sends one test push and runs no check.
-- `linkwatch run [--point ID] [--label TXT] [--new-session] [--no-web]` — continuous monitor loop (systemd `Type=notify` watchdog; auto-resumes unfinished sessions `< 12 h` unless `--new-session`).
+
+The list of commands and options: [README, CLI Usage](../README.md#cli-usage). More about some of them:
+
+- `check` examines: the right to scan (`CAP_NET_ADMIN`), physical interfaces, ARP sysctls (`arp_ignore`, `arp_announce`, `rp_filter`), Wi-Fi power save, clock sync, disk space, web port, web token file, alert settings, the admin ports of the router, and UPnP (when enabled). `--deep` adds timer jitter, loopback RTT, CPU and IO pressure, and the path proof.
+- `run` continues an unfinished session that is less than 12 h old, with the same point, label, note and measurement settings. `--new-session` starts a new one.
+- `mark`: the running service accepts the mark within 5 s.
+- `calibrate` writes `<data_dir>/calibration.json`.
+- `analyze` also gives: modem T3/T4 lines of the router log beside the outages, results per band, delay under load against idle delay, and patterns by hour.
+- `compare` checks that the sessions are of the same network, and separates outages at the same time (within `--tolerance-s`) from faults of one room.
+
+### Pushes and digest
+
 - **Optional `ntfy` Alerts (`[alerts]`):** Non-blocking HTTP/HTTPS POST notifications (plain text, no JSON webhook) on sustained outage verdicts (`>= min_outage_s`), recovery back to `all_ok`, and security detector events (`security_events = true`), bounded by per-key cooldown (`cooldown_s`). A push never shows a MAC address or a non-public IPv4 address (they read `<mac>` and `<private address>`); the full text stays in the event record and the web UI.
 - **Optional digest (`[alerts] digest = "weekly"|"monthly"`, default `off`):** one short ntfy push per period with the numbers of the Statistics view (Monday 08:00 local time for the 7 days before; the 1st for the month before). It needs `enabled = true` and a `webhook_url`. It never shows the note of a mark.
-- `linkwatch mark [--note TEXT] [--ago SECONDS]` — mark "bad now" (the CLI form of the web button); runs as root or user `linkwatch`; the running service accepts it within 5 s.
-- *(Next release.)* `linkwatch web open` / `web devices` — sign in on this computer without the token; list each device with access.
-- *(Next release.)* `linkwatch web home [on|off|everyone on|everyone off] [--yes]` — show the home network and if this computer is at home; make the network of now the home (or confirm a new router); turn home mode off; give each device on the home network full access without a sign-in, or stop it. Needs sudo and the running service.
-- `linkwatch web token [--new] [--yes] [--qr] [--quiet]`, `web approve [CODE] [--view --name NAME]`, `web guests`, `web revoke NAME|--all` — the web token and the access of browsers ([INSTALL](INSTALL.md#open-the-web-ui)). Need sudo.
-- `linkwatch level [basic|diagnose|deep] [--hours N] [--off]` — show or set the [evidence level](INSTALL.md#evidence-level-basic-diagnose-deep-optional).
-- `linkwatch evidence [SESSION] [KEY] [--format text|json]` — list the evidence bundles of a session, or show one.
-- `linkwatch config` — print effective configuration as TOML. The web token, the alert token and URL and the NVD key show as `"<hidden>"`; `--show-secrets` prints them.
-- `linkwatch calibrate [--seconds 60]` — idle baseline of every path, written to `<data_dir>/calibration.json`. Informational: `analyze` and `compare` do not read it yet.
-- `linkwatch sessions` — list recorded session directories with timestamps, point IDs, and completion state.
-- `linkwatch analyze [SESSION] [--router-log FILE] [--json]` — single-session report with DOCSIS modem T3/T4 log correlation, per-band breakdown, bufferbloat vs idle RTT, median/MAD anomalies, and repeating hourly/period patterns.
-- `linkwatch compare S1 S2 [S3...] [--tolerance-s 2.0] [--json]` — multi-session comparison verifying network fingerprint overlap and isolating shared upstream outages (`±2 s` aligned) from room-local Wi-Fi defects.
-- `linkwatch support-report [SESSION...] [--audience isp|landlord|admin] [--lang en|uk] [--redact standard|strict|none] [--format text|md|html|json] [--router-log FILE] [--tolerance-s 2.0] [--evidence]` — redacted pack for a third party.
-- `analyze`, `compare` and `support-report` accept `--reclassify`: compute the path state of every sample again with the current classifier (default off).
-- Every command accepts `--config FILE` (or `LINKWATCH_CONFIG`) and `--data-dir DIR`. Without `--config`, only `level` and `mark` read `/etc/linkwatch/linkwatch.toml`; the others use the built-in defaults.
 
 ### Session Files (`<data_dir>/<session>/`)
-- `meta.json` — session ID, timestamps, observer hostname/`host_id`, point, label, note, full config, initial `NetworkFingerprint`.
-- `samples-YYYYMMDD.jsonl` — per-tick interface link + probe states.
-- `events-YYYYMMDD.jsonl` — state changes, verdicts, roaming, MLME disconnects, security events, heartbeats.
-- `wifi-YYYYMMDD.jsonl` — `WifiStation`, `Survey`, `ChannelLoad`, and `ScanReport` records.
-- `speed-YYYYMMDD.jsonl` — download throughput test results.
-- `host-YYYYMMDD.jsonl` — `HostSample`, `RouterSample` (UPnP), and `LanSample` records.
-- `heartbeat` — the last time the monitor was alive; the gap after a crash comes from it.
+
+The list of files: [README, Session Data Layout](../README.md#session-data-layout). Also:
+
+- `daily/` — one summary per UTC day; the Statistics view reads it.
 - `addr_salt` — the random salt of the public address hash (only with `targets.stun`; mode 0600; never in the API, a support pack or an evidence bundle).
-- `summary.json` — generated on graceful stop.
-- `evidence/` — the evidence bundles (the data around each outage and mark) and their `index.json`.
 - Old day `.jsonl` files are background-compressed to `.jsonl.gz` (`[storage] compress_old = true`), with disk-pressure degradation below `min_free_bytes` and `critical_free_bytes`.
-
----
-
-## 13. License
-
-Distributed under **[PolyForm Shield 1.0.0](../LICENSE.md)** (`Required Notice: Copyright (c) 2026 OlehDzhumyk`). Free to use, modify, and share for personal or internal business purposes, prohibiting competing products/services.
 
 What linkwatch cannot see: [LIMITS.md](LIMITS.md).
