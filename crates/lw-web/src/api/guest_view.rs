@@ -23,19 +23,24 @@
 //! that is added later and in text of an older writer. The table of every route and field: the
 //! report of task 0491.
 //!
-//! Every record type, event kind and response field is named below, with no `_` arm (tasks 0486,
-//! 0491): a new kind or field does not compile until it is decided here.
+//! Every record type (`guest_view/records.rs`), event kind (`guest_view/events.rs`) and response field
+//! (below) is named, with no `_` arm (tasks 0486, 0491): a new kind or field does not compile until it
+//! is decided there.
+
+mod events;
+mod records;
 
 use crate::Role;
 use crate::live::LiveSnapshot;
 use crate::model::verdict_stored::InFull;
 use crate::model::{
-    AdapterId, DhcpLeaseEvent, Envelope, EventKind, LeaseHost, Link6, LinkState, NetworkFingerprint, PathTarget, Record, RouterSample,
-    Sample, ScanReport, SessionMeta, SpeedResult, WifiStation,
+    AdapterId, Envelope, Link6, LinkState, NetworkFingerprint, PathTarget, RouterSample, Sample, ScanReport, SessionMeta, SpeedResult,
+    WifiStation,
 };
 use crate::site::{BuildingView, PointView};
 use crate::start_check::{FirstRun, StartCheck, StartCheckItem, StartCheckLine};
 use axum::response::IntoResponse;
+use records::{drop_network_ids, strip, strip_sample, strip_scan, strip_speed};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
@@ -132,100 +137,6 @@ fn by_name<S, T>(m: &BTreeMap<String, S>, copy: impl Fn(&S) -> Option<T>) -> BTr
     m.iter().filter_map(|(n, v)| copy(v).map(|c| (n.clone(), c))).collect()
 }
 
-/// Takes from `rec` every value that only the owner may see.
-fn strip(rec: &mut Record) {
-    match rec {
-        Record::Sample(s) => strip_sample(s),
-        Record::Event(ev) => strip_event(ev),
-        Record::Wifi(w) => drop_network_ids(w),
-        Record::Scan(r) => strip_scan(r),
-        Record::Router(r) => r.model = None,
-        Record::Speed(r) => strip_speed(r),
-        // As stored: radio, host and LAN counts hold no address, network name or model.
-        Record::Survey { .. }
-        | Record::ChannelLoad(_)
-        | Record::Heartbeat { .. }
-        | Record::Host(_)
-        | Record::Lan(_)
-        | Record::Counters(_)
-        | Record::Unknown => {}
-    }
-}
-
-/// The addresses of the link and the address of the DNS server asked.
-fn strip_sample(s: &mut Sample) {
-    // An unread link stays `null`: it has no address, and "no link" would be a wrong fact.
-    s.link.iter_mut().for_each(hide_addresses);
-    if let Some(d) = s.dns.as_mut() {
-        d.server = None;
-    }
-}
-
-/// The URL and the error can hold the address of the test server (a LAN host, task 0540 f10).
-fn strip_speed(r: &mut SpeedResult) {
-    scrub_in_place(&mut r.url);
-    r.err.iter_mut().for_each(scrub_in_place);
-}
-
-fn drop_network_ids(w: &mut WifiStation) {
-    (w.ssid, w.bssid) = (None, None);
-}
-
-/// Every network of a scan loses its name and BSSID (the BSSID becomes empty: it is not optional).
-fn strip_scan(r: &mut ScanReport) {
-    for b in &mut r.bss {
-        (b.ssid, b.bssid) = (None, String::new());
-    }
-}
-
-fn strip_event(ev: &mut EventKind) {
-    match ev {
-        EventKind::PathTrace(t) => {
-            t.hops.iter_mut().for_each(|h| h.addr = None);
-            t.target = Ipv4Addr::UNSPECIFIED; // task 0540 f10: a LAN host or the ISP hop
-        }
-        EventKind::Mark(m) => m.note = None,
-        EventKind::PublicAddr(p) => p.hash.clear(), // task 0225: a guest never compares public addresses
-        EventKind::LinkChange { from, to, .. } => [from, to].into_iter().for_each(hide_addresses),
-        EventKind::DhcpLease(d) => drop_lease_addresses(d),
-        EventKind::NetworkInfo { fingerprint } => drop_network_addresses(fingerprint),
-        EventKind::Roam { from_bssid, to_bssid, .. } => (*from_bssid, *to_bssid) = (None, None),
-        EventKind::Reconnect { bssid, .. } | EventKind::WifiDisconnect { bssid, .. } => *bssid = None,
-        // Free text: a note can name the ISP hop ("isp hop <addr> (was <prev>)"). No UI reads it.
-        EventKind::Note { text } => text.clear(),
-        // Free text: the gateway, its MACs, the DHCP and DNS servers, our SSID, a BSSID. The
-        // detector, the severity and the interface stay.
-        EventKind::Security { detail, .. } => detail.clear(),
-        EventKind::Manager(_) => {} // task 0426: codes and a path of the run only (no D-Bus path, SSID or MAC)
-        // Free text of the kernel and of an error: it can hold an address or a MAC (task 0491). The
-        // form rule takes those; the rest stays, so a guest still reads what failed.
-        EventKind::HostAlert { detail: text, .. } | EventKind::TaskRestart { error: text, .. } => scrub_in_place(text),
-        // Task 0626: codes only (a platform, signal names, reasons). A guest sees the set: it says
-        // what this report cannot know.
-        EventKind::Signals(_) => {}
-        // As stored: a guest saw these before task 0486; they hold no address, network name or
-        // model. `Unknown` holds no field.
-        EventKind::Start { .. }
-        | EventKind::Stop { .. }
-        | EventKind::StateChange { .. }
-        | EventKind::VerdictChange { .. }
-        | EventKind::ChannelChange { .. }
-        | EventKind::ClockJump { .. }
-        | EventKind::SuspendGap { .. }
-        | EventKind::DroppedRecords { .. }
-        | EventKind::DiskPressure { .. }
-        | EventKind::Rtnl(_)
-        | EventKind::Uevent(_)
-        | EventKind::NetworkChange(_)
-        | EventKind::Retention(_)
-        | EventKind::LogFact(_)
-        | EventKind::Readiness { .. }
-        | EventKind::EvidenceLevel(_)
-        | EventKind::Pmtu(_)
-        | EventKind::Unknown => {}
-    }
-}
-
 pub(super) fn scrub_in_place(text: &mut String) {
     if let Cow::Owned(t) = scrub_text(text) {
         *text = t;
@@ -274,12 +185,6 @@ fn hide_addresses(l: &mut LinkState) {
     for a in [&mut l.ipv4, &mut l.gateway].into_iter().flatten() {
         *a = Ipv4Addr::UNSPECIFIED;
     }
-}
-
-/// The addresses of the DHCP server, the DNS servers and the server before; their roles stay.
-fn drop_lease_addresses(d: &mut DhcpLeaseEvent) {
-    let lease = d.lease.iter_mut().flat_map(|l| l.server.iter_mut().chain(l.dns.iter_mut()));
-    lease.chain(d.prev_server.iter_mut()).for_each(|h: &mut LeaseHost| h.addr = None);
 }
 
 /// The site plan for a reader that is not the owner (task 0540 f2): a building loses its street
@@ -405,8 +310,9 @@ pub(crate) fn evidence_for<T: serde::Serialize>(v: &T, role: Role) -> axum::resp
 
 #[cfg(test)]
 mod tests {
+    use super::events::strip_event;
     use super::*;
-    use crate::model::{Platform, Signal, SignalMissing, SignalSet};
+    use crate::model::{EventKind, Platform, Signal, SignalMissing, SignalSet};
 
     /// Task 0626: a guest sees which signals a session lacks, in the meta and in the event.
     #[test]
