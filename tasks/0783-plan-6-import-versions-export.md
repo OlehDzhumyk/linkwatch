@@ -4,7 +4,7 @@ title: "Plan editor 6: import, earlier plans, export"
 status: blocked
 priority: p3
 size: m
-depends: 0779 0781
+depends: 0779, 0781
 branch:
 ---
 

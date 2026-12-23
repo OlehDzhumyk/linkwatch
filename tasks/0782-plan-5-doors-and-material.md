@@ -4,7 +4,7 @@ title: "Plan editor 5: doors and wall material"
 status: blocked
 priority: p3
 size: m
-depends: 0780 0781
+depends: 0780, 0781
 branch:
 ---
 

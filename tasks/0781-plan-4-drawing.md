@@ -4,7 +4,7 @@ title: "Plan editor 4: draw rooms, router and points"
 status: blocked
 priority: p3
 size: l
-depends: 0778 0779
+depends: 0778, 0779
 branch:
 ---
 
