@@ -1,7 +1,7 @@
 ---
 id: 0741
 title: "Fault lab 2: four namespaces, the witness and a healthy run"
-status: blocked
+status: todo
 priority: p2
 size: m
 depends:
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The real program must measure a real failure of packets, and no real interface may change.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 3.2 to 3.4, 5 and 7. No work before the pause ends and before the owner accepts the draft.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 3.2 to 3.4, 5 and 7. Accepted by the owner, 2026-12-23. Starts after the pause.
 
 ## Done when
 

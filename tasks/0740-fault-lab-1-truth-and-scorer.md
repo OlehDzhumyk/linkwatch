@@ -1,7 +1,7 @@
 ---
 id: 0740
 title: "Fault lab 1: the truth file and the scorer"
-status: blocked
+status: todo
 priority: p2
 size: m
 depends:
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Nobody knows how often linkwatch names the correct cause. The golden files show only that an answer did not change.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 2 to 4 and 5. No work before the pause ends and before the owner accepts the draft.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 2 to 4 and 5. Accepted by the owner, 2026-12-23. Starts after the pause.
 
 ## Done when
 

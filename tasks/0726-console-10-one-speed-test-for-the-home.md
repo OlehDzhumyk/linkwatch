@@ -1,7 +1,7 @@
 ---
 id: 0726
 title: "Console 10: one internet speed test for the home, on the better meter"
-status: blocked
+status: dropped
 priority: p3
 size: m
 depends: 0719
@@ -29,3 +29,7 @@ Specification: section 6, "The rule of 0726" of [docs/design/console-and-meters.
 Each check is a test that is red without the change; full CI on the CI host.
 
 Files you own: `crates/lw-run/src/meters/**`, `crates/lw-run/src/background.rs`, `crates/lw-core/src/**` (one new file for the choice), `src/cli/meters.rs`, `CHANGELOG.md`, `tasks/0726-*.md`
+
+## Dropped
+
+Owner yes, 2026-12-23 (docs/design/feature-map.md, section 4). Two devices meet in about 0.1 % of the cases, and a wrong choice costs more than it saves.

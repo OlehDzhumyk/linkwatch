@@ -1,6 +1,6 @@
 # Fault lab: how often does linkwatch name the correct cause?
 
-Status: **draft for the owner, 2026-12-23**. No code exists. No work starts before the pause ends.
+Status: **accepted by the owner, 2026-12-23** (the recommended column of section 1). No code exists. No work starts before the pause ends.
 Tasks: 0740 to 0748. The real router host and the known tools: [FAULT-LAB.md](../FAULT-LAB.md).
 
 A harness makes a known fault at a known place and time. It writes this truth to a file. linkwatch measures and does not know the truth. A separate program, the scorer, compares the two.

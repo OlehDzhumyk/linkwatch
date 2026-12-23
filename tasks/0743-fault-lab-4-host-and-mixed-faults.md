@@ -1,7 +1,7 @@
 ---
 id: 0743
 title: "Fault lab 4: host faults and two causes at one time"
-status: blocked
+status: todo
 priority: p2
 size: m
 depends: 0742
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The first rule of the project is: the network is never blamed falsely. No test with a real process checks it today.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 5.2 and 5.3. No work before the pause ends and before the owner accepts the draft.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 5.2 and 5.3. Accepted by the owner, 2026-12-23. Starts after the pause.
 
 ## Done when
 

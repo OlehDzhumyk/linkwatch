@@ -14,7 +14,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    empties its target volume over 8000 MB, the Mac does not. Local Docker only for the local golden
    fixtures, in the one volume `lw-target-local`; `ak heavy` (`heavy.slots`, default 2) serializes it.
    So three or four agents may work at once; the limit is how many branches the owner can read.
-3. Do not give two parallel agents the same file. Name the files each one owns. A chain of tasks
+3. Do not give two parallel agents the same file. Name the files each one owns. One exception (owner 2026-12-23): two collectors may run together when only registration files are common: the event list, the redaction and guest lists, module lines of `lib.rs`, compat lists, bindings, `CHANGELOG.md`, `LIMITS.md`. The second to merge rebases and generates again. A chain of tasks
    that depend on each other goes to one worker, in order, not to parallel workers.
 4. Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
    as a series: each with `ak merge <branch> --task <id> --brief <file> --no-ci`, then one

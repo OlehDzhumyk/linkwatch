@@ -1,7 +1,7 @@
 ---
 id: 0792
 title: "The page shows the version, its date and a link to the releases"
-status: blocked
+status: todo
 priority: p3
 size: s
 depends: 0766
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/installation.md](../docs/design/installation.md), step I3. Waits for the owner: HANDOFF section 4, #5. UI work is last.
+Design: [docs/design/installation.md](../docs/design/installation.md), step I3. Accepted by the owner, 2026-12-23. Starts after the pause. UI work is last.
 
 ## Done when
 

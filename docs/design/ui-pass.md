@@ -1,6 +1,6 @@
 # One pass for the web UI
 
-Status: draft for the owner, 2026-12-23. No code and no task starts before the owner approves the mockup.
+Status: accepted by the owner, 2026-12-23, with the mockup and the five recommendations of section 13. Tasks 0805 to 0814. UI work is last.
 Mockup: [ui-pass.html](ui-pass.html). Open the file in a browser. It has 40 scenarios, 4 readers, 2 languages, 2 themes and a phone view. All data is invented.
 Rules of the present UI stay: [UI-DESIGN.md](../UI-DESIGN.md). Not in this document: the editor of the home plan, the upload test.
 

@@ -1,7 +1,7 @@
 ---
 id: 0745
 title: "Fault lab 6: the first report"
-status: blocked
+status: todo
 priority: p2
 size: s
 depends: 0743, 0744
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 This is the purpose of the lab: a measured accuracy of today, before any rule changes.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 2 and 7, decision 4. No work before the pause ends and before the owner accepts the draft.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 2 and 7, decision 4. Accepted by the owner, 2026-12-23. Starts after the pause.
 
 ## Done when
 

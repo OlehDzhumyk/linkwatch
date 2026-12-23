@@ -1,7 +1,7 @@
 ---
 id: 0559
 title: Spec for airtime by network in monitor mode (clean and full mode)
-status: todo
+status: dropped
 priority: p3
 size: m
 depends: 0558
@@ -23,3 +23,7 @@ It answers one question that no other source answers: who used the air in scenar
 ## How to check
 
 Review of the spec. Model: Opus.
+
+## Dropped
+
+Owner yes, 2026-12-23 (docs/design/feature-map.md, section 4). It takes the Wi-Fi adapter away from the measurement (a guess, not tested).

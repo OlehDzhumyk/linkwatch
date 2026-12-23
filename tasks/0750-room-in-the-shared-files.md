@@ -1,7 +1,7 @@
 ---
 id: 0750
 title: "Before the collectors: room in the files that each collector changes"
-status: blocked
+status: todo
 priority: p1
 size: m
 depends: 
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Architecture review 15 (2026-12-23). Proposal of the coordinator. Blocked: it waits for the owner's yes and for the end of the pause.
+Architecture review 15 (2026-12-23). Proposal of the coordinator. Accepted by the owner, 2026-12-23. Starts after the pause.
 Each new event kind or field changes `model.rs` (493 lines), `evidence/redact.rs` (476), `lw-run/src/lib.rs` (475) and `guest_view.rs` (447). The limit is 500.
 Kind: refactor (no golden file changes, no change of any output).
 

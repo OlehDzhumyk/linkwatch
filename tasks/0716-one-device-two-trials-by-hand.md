@@ -1,7 +1,7 @@
 ---
 id: 0716
 title: "One device: two trials by hand, the numbers decide"
-status: blocked
+status: dropped
 priority: p3
 size: s
 depends:
@@ -29,3 +29,7 @@ Specification: section 8 of that document.
 The numbers in the spec. A person repeats trial A one time.
 
 Files you own: `docs/design/load-and-pair-tests.md`, `tasks/0716-*.md`
+
+## Dropped
+
+Owner yes, 2026-12-23 (docs/design/feature-map.md, section 4). No task waits for it.

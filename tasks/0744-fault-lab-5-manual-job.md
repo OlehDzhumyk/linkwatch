@@ -1,7 +1,7 @@
 ---
 id: 0744
 title: "Fault lab 5: the job that a person starts"
-status: blocked
+status: todo
 priority: p2
 size: s
 depends: 0740, 0741
@@ -10,8 +10,8 @@ branch:
 
 ## Why
 
-A disposable virtual machine keeps the lab away from each computer of the owner. The files are protected: this task needs the owner's yes to decision 1.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 6 and 7, decision 1. No work before the pause ends and before the owner accepts the draft.
+A disposable virtual machine keeps the lab away from each computer of the owner. The files are protected: the owner said yes to decision 1 on 2026-12-23.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 6 and 7, decision 1. Accepted by the owner, 2026-12-23. Starts after the pause.
 
 ## Done when
 

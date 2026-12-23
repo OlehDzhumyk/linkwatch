@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/installation.md](../docs/design/installation.md), step I14, section 6.3. Waits for the owner: HANDOFF section 4, #5. It needs a real Raspberry Pi.
+Design: [docs/design/installation.md](../docs/design/installation.md), step I14, section 6.3. Accepted by the owner, 2026-12-23. Blocked: it needs the hardware. It needs a real Raspberry Pi.
 
 ## Done when
 

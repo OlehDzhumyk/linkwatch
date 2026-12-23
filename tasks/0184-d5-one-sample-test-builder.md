@@ -1,7 +1,7 @@
 ---
 id: 0184
 title: D5: one Sample test builder; delete the hand-written Sample literals (review 2)
-status: dropped
+status: todo
 priority: p3
 size: m
 depends: 0179
@@ -25,9 +25,9 @@ Start after 0179 (same files). Model: Sonnet. Kind: refactor (no golden change).
 `TARGET_VOLUME=lw-target-0184 scripts/ci.sh --docker` passes.
 Files you own: `crates/lw-model/**`, test modules of `crates/lw-core/**` and `crates/lw-sense/**` and `src/**` that hold a `Sample` literal (list them in the report), `Cargo.toml`, `CHANGELOG.md`, `tasks/0184-*.md`.
 
-## Dropped
+## Dropped, then opened again
 
 Code change with no user effect (owner yes, 2026-12-21).
 
-Proposal of the coordinator, 2026-12-23, not approved: open it again before the collectors. Architecture review 15:
-one new field in `Sample` changes about 50 files. The question is in HANDOFF.md, section 4.
+Opened again (owner yes, 2026-12-23): before the collectors, after the pause. Architecture review 15:
+one new field in `Sample` changes about 50 files.

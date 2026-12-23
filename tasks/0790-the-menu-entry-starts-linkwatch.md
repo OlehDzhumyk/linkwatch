@@ -1,7 +1,7 @@
 ---
 id: 0790
 title: "Linux: the menu entry starts the measurement and opens the page signed in"
-status: blocked
+status: todo
 priority: p2
 size: m
 depends: 0758
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/installation.md](../docs/design/installation.md), step I1. Waits for the owner: HANDOFF section 4, #5.
+Design: [docs/design/installation.md](../docs/design/installation.md), step I1. Accepted by the owner, 2026-12-23. Starts after the pause.
 Today the entry opens a page that asks for a token, and the person needs a terminal to get it.
 
 ## Done when

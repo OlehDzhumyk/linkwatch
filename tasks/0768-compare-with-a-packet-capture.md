@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Nobody has compared the numbers of linkwatch with an independent program. The fault lab (0740 to 0748) tests the conclusions; this task tests the numbers under them.
-Blocked: the owner accepts the pass limits before the run, and takes part in it (HANDOFF section 4, #17). Specification: [docs/design/reference-tools.md](../docs/design/reference-tools.md), sections 3 to 6.
+The owner accepted the session and its limits on 2026-12-23. Blocked until the pause ends and the owner names the day: the owner takes part. Specification: [docs/design/reference-tools.md](../docs/design/reference-tools.md), sections 3 to 6.
 
 ## Done when
 

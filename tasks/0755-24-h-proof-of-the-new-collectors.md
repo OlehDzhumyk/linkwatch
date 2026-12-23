@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Replaces the last boxes of tasks 0230 and 0231 (owner 2026-12-23). One recording for all collectors, not one for each task.
-Blocked: only the owner permits a new recording on the lab host. It is a CI host now (HANDOFF section 2).
+The owner accepted one recording of 7 days on the lab host after the last Linux collector (2026-12-23). It also serves 0672 and 0644. Blocked until then; the owner names the day. It is a CI host now (HANDOFF section 2).
 
 ## Done when
 

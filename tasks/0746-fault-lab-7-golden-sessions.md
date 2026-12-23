@@ -1,7 +1,7 @@
 ---
 id: 0746
 title: "Fault lab 7: lab sessions as golden fixtures"
-status: blocked
+status: todo
 priority: p3
 size: s
 depends: 0745
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A golden file keeps what the program said. With the truth beside it, it also keeps what is correct.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 8. No work before the pause ends and before the owner accepts the draft.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 8. Accepted by the owner, 2026-12-23. Starts after the pause.
 
 ## Done when
 

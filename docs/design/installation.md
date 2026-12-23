@@ -1,6 +1,6 @@
 # Installation, start, update and removal on each platform
 
-Status: draft, 2026-12-23. The owner says yes or no to the five decisions in section 1.
+Status: accepted by the owner, 2026-12-23 (the recommendation of each decision in section 1).
 It is the base for tasks 0409, 0410, 0411 and 0430. It changes no code and no task file.
 External facts have a source number, for example [[a1]]. All sources were read on 2026-12-23.
 "Not verified" means that no primary source or test was found. Click counts of a design are targets, not measurements.

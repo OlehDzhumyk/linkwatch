@@ -1,7 +1,7 @@
 ---
 id: 0787
 title: "A clock step does not hide an outage and does not change its length"
-status: blocked
+status: todo
 priority: p1
 size: m
 depends:
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Found by the audit of the scenarios of the measuring computer (2026-12-23) with synthetic sessions; the coordinator repeated the trial with the same result. Rows: [docs/HOST-ISOLATION-SCENARIOS.md](../docs/HOST-ISOLATION-SCENARIOS.md).
-H31, H32. The line is cut for 5 s, NTP steps the clock when it returns: `observer_confirmed`, 0 network incidents. A real outage is hidden. A step inside an outage: 10 minutes back gives one episode of 1 s in place of 6 s; 1 hour forward gives two episodes. A small board without a clock battery has this at each start. Row A28 of INCIDENT-ATTRIBUTION asks for the first result: waits for the owner, HANDOFF section 4, #21.
+H31, H32. The line is cut for 5 s, NTP steps the clock when it returns: `observer_confirmed`, 0 network incidents. A real outage is hidden. A step inside an outage: 10 minutes back gives one episode of 1 s in place of 6 s; 1 hour forward gives two episodes. A small board without a clock battery has this at each start. Row A28 of INCIDENT-ATTRIBUTION asks for the first result; the owner accepted the change on 2026-12-23.
 
 ## Done when
 

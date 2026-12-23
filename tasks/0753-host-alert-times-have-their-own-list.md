@@ -1,7 +1,7 @@
 ---
 id: 0753
 title: "A flood of events does not push a host alert out of the canary mark"
-status: blocked
+status: todo
 priority: p2
 size: s
 depends: 0750
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Architecture review 15 (2026-12-23). Proposal of the coordinator. Blocked: it waits for the owner's yes and for the end of the pause.
+Architecture review 15 (2026-12-23). Proposal of the coordinator. Accepted by the owner, 2026-12-23. Starts after the pause.
 The canary mark reads the host alerts from the shared list of the last 2000 events (`crates/lw-live/src/lib.rs`, `crates/lw-run/src/bundle_task.rs`). Many events of one source can push an alert out. Then the bundle can call the run healthy. Not seen in real data: found by reading.
 
 ## Done when

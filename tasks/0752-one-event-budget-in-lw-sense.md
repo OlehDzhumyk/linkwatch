@@ -1,7 +1,7 @@
 ---
 id: 0752
 title: "One bound for the rate of events in lw-sense"
-status: blocked
+status: todo
 priority: p1
 size: s
 depends: 
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Architecture review 15 (2026-12-23). Proposal of the coordinator. Blocked: it waits for the owner's yes and for the end of the pause.
+Architecture review 15 (2026-12-23). Proposal of the coordinator. Accepted by the owner, 2026-12-23. Starts after the pause.
 `rtnl_events/budget.rs` and `sentinels/budget.rs` in `lw-sense` have the same logic, and `managers_task.rs` in `lw-run` has a third version. Task 0668 needs one more. Kind: refactor.
 
 ## Done when

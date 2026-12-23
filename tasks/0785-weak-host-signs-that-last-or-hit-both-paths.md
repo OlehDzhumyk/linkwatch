@@ -1,7 +1,7 @@
 ---
 id: 0785
 title: "Low memory that lasts, and a weak host sign when both paths fail"
-status: blocked
+status: todo
 priority: p2
 size: m
 depends: 0784
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Found by the audit of the scenarios of the measuring computer (2026-12-23) with synthetic sessions; the coordinator repeated the trial with the same result. Rows: [docs/HOST-ISOLATION-SCENARIOS.md](../docs/HOST-ISOLATION-SCENARIOS.md).
-H29, H30, H38. Memory at 97 % for hours: only the first outage has the host as a suspect, because the analyzer reads the alert and not the samples. Both paths fail 1 s after `low_memory`: `network_despite_host`, `high`. Row A20 of INCIDENT-ATTRIBUTION asks for the second result: waits for the owner, HANDOFF section 4, #21.
+H29, H30, H38. Memory at 97 % for hours: only the first outage has the host as a suspect, because the analyzer reads the alert and not the samples. Both paths fail 1 s after `low_memory`: `network_despite_host`, `high`. Row A20 of INCIDENT-ATTRIBUTION asks for the second result; the owner accepted the change on 2026-12-23.
 
 ## Done when
 

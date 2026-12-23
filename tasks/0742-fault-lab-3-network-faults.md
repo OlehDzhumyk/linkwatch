@@ -1,7 +1,7 @@
 ---
 id: 0742
 title: "Fault lab 3: network faults and near faults"
-status: blocked
+status: todo
 priority: p2
 size: m
 depends: 0740, 0741
@@ -11,7 +11,7 @@ branch:
 ## Why
 
 These rows give the layer accuracy and the false alarms.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 5.1 and 5.4. No work before the pause ends and before the owner accepts the draft.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 5.1 and 5.4. Accepted by the owner, 2026-12-23. Starts after the pause.
 
 ## Done when
 

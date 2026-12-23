@@ -325,7 +325,7 @@ Estimates; task 0691 measures the file with `synth` data.
 | Upgrade again | The first pass deletes by both ages |
 | `v` is newer than the program | Status "file of a newer version". No recording, no change of the file. "Delete all" works |
 
-### 7.3 Proposal: fields that the format needs too (not accepted yet)
+### 7.3 Fields that the format needs too (accepted by the owner, 2026-12-23)
 
 Found by the brief of 0691 (2026-12-23). The rules of this document need these values, but the example above has no place for them.
 They must be in `v` 1 from the first release, because an unknown field makes the file bad. No code exists, so nothing has to be converted.

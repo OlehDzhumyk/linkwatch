@@ -1,7 +1,7 @@
 ---
 id: 0764
 title: "A missing macOS runner does not make `master` red"
-status: blocked
+status: todo
 priority: p1
 size: s
 depends:
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Source: audit of CI and tests by the agent-workflows coordinator, 2026-12-23. Blocked: the owner permits the change of `.github/workflows` (HANDOFF section 4, #16).
+Source: audit of CI and tests by the agent-workflows coordinator, 2026-12-23. The owner permitted this change of `.github/workflows` on 2026-12-23. Starts after the pause.
 Checked on GitHub on 2026-12-23: of the last 58 finished `ci` runs on `master`, 9 are red. In each of the 9 the only job without success is `native (macos-26)`: `cancelled` after 15 minutes, 0 steps. No runner took it.
 A real failure is hard to see between them. `packaging/publish-release.sh` needs a green `ci` run on the commit, so a release can also stop for this reason.
 Why GitHub gave no runner is not known. Several pushes in a few minutes came before most of them.

@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/installation.md](../docs/design/installation.md), step I8, section 5. Waits for the owner: HANDOFF section 4, #5. It needs the paid Apple account (99 USD per year, read 2026-12-23).
+Design: [docs/design/installation.md](../docs/design/installation.md), step I8, section 5. The owner decided on 2026-12-23: pay Apple only when 0410 works. Blocked until the account exists. It needs the paid Apple account (99 USD per year, read 2026-12-23).
 
 ## Done when
 

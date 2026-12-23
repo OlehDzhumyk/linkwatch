@@ -1,7 +1,7 @@
 ---
 id: 0751
 title: "A new field does not compile until the guest view and the evidence bundle decide it"
-status: blocked
+status: todo
 priority: p1
 size: m
 depends: 0750
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Architecture review 15 (2026-12-23). Proposal of the coordinator. Blocked: it waits for the owner's yes and for the end of the pause.
+Architecture review 15 (2026-12-23). Proposal of the coordinator. Accepted by the owner, 2026-12-23. Starts after the pause.
 `guest_view.rs` promises this in its header, but it is true only for some types. In the bundle, `numbers()` copies each number of a record, and an `other` arm drops a new kind without a word. So a raw total or an address can reach a guest or an export and nobody sees it.
 
 ## Done when

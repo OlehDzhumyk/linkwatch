@@ -20,43 +20,33 @@ Updated: 2026-12-23 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
+| 0804 one text rule for configuration errors (the owner permitted it during the pause) | named by the worker | coordinator | review by Opus, merge, full CI. Private note: `.git/handover/private-2026-12-23-1.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 Lab does not record since 2026-12-22 22:33 UTC (owner): the service is stopped and disabled, the sessions stay on it. It is a CI host now.
 Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, then enable the service (owner only).
 
 ## 3. Next, only after the pause (ordered)
-Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3 (draft). First day without a decision: 0667, 0756, 0692, 0693, 0703. With #8: 0750 in place of 0667.
-1. Lab update with the collectors 0641, 0648, 0698 and a new recording: only when the owner says so.
-2. Proposed, not approved (section 4, #8): preparation before the collectors, 0750, then 0751; 0752 before 0668.
-3. Collectors, one after another (they share files): 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Briefs exist for the first ten. Fill `@BASE@` and the open decisions first, and narrow `lw-run/src/**` in 0642, 0643, 0649, 0650 to exact files. 0760 before 0672.
+Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3.
+The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old list; each task says it.
+1. False results first (owner 2026-12-23), before new collectors: 0769, 0770, 0784, 0787, 0799. They share `analyze/**`: one after another, or exact files in the brief.
+2. Preparation: 0750, then 0751; 0752 before 0668; 0753; 0184 (one test constructor).
+3. Collectors: 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Two at one time only by rule 3 of coordinator.md. Fill `@BASE@` and narrow `lw-run/src/**` in the briefs of 0642, 0643, 0649, 0650. 0760 before 0672. After the last one: one recording of 7 days on lab (0755), the owner names the day.
 4. 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
-5. macOS: 0756 (needs no decision), 0757 (section 4, #10), 0761, then 0678, 0679 after 0632 (split 2026-12-23: it does not wait for the analysis; 0754 has the rest). CVE: 0705, then 0620 (the owner looks at the UI before the merge), 0621.
-6. Home device history 0691-0697: the owner accepted all of it (ADR 0026, 2026-12-22). First 0691 (its stored format: section 4, #9), 0692, 0693. They do not wait for #2. Briefs exist.
-7. Load test between two own devices 0708-0716 (`docs/design/load-and-pair-tests.md`, accepted 2026-12-22): after 0642 and the console 0717-0720; 0684 only before 0713 (no typed code: the console approves the test).
+5. macOS: 0756, 0757, 0761, then 0678, 0679 after 0632. CVE: 0705, 0620 (UI part: 0810), 0621.
+6. Home device history 0691-0697 (ADR 0026, all fields accepted). First 0691, 0692, 0693. Briefs exist.
+7. Load test between two own devices 0708-0715: after 0642 and the console 0717-0720 (#7); 0684 only before 0713.
+8. CI and release: 0764, 0765, 0791, 0766. Fault lab 0740-0747 beside the collectors; 0768 with the owner. Installation 0758, 0790. UI last: 0805-0814.
 
 ## 4. Needs owner
 | # | Question | Default |
 |---|----------|---------|
 | 2 | Release after 1.1.1 | no release |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
-| 5 | Installation, D1-D5 in `docs/design/installation.md` section 1: signatures, first start, news of a version, Raspberry Pi image and its first sign-in (0790-0798, 0409-0411, 0430) | the recommended column; cost now 0, later 99 USD per year for Apple |
 | 7 | Console and meters, D1-D4 in `docs/design/console-and-meters.md`, with the changes K10 and K13 of `docs/design/feature-map.md` | option a for each |
-| 8 | Preparation 0750-0753 before the collectors, and open 0184 again (one test constructor)? | yes to both |
-| 9 | Device history file: the added fields in `docs/design/home-devices.md` section 7.3, before 0691 | yes |
-| 10 | macOS and Windows: one small crate may use `unsafe` (0757)? The macOS service runs as its own user, not as root? (`docs/design/platform-facts.md`, section 5) | yes to both |
-| 11 | Commands read the service configuration without `--config` (0758)? | yes |
-| 12 | Support report for the provider and the landlord: hide IP addresses and Wi-Fi names by default (`strict`)? Today `standard` shows them | yes (0763) |
-| 13 | Fault lab, decisions 1-5 in `docs/design/fault-lab.md` section 1 (1: new workflow file and one line in `scripts/ci.sh`); 0740-0748 are blocked until then | the recommended column |
-| 14 | GitHub: no force push and no deletion of `master`, `v*` tags only by a deliberate step; `SECURITY.md` and private vulnerability reports; a linter for promises without `await` (research 2026-12-23). `cargo mutants`: 0111 was dropped by the owner on 2026-12-21, stays dropped | yes; after the pause |
-| 15 | Map of features: drop 0716, 0726, 0559; two collectors may run together when only the registration files are common (K9); one recording window of 7 days on lab after the last Linux collector (K21) | yes to all three |
-| 16 | Change of `.github/workflows`: macOS job at night and before a release, not for each push (0764: 9 false red runs of 58); run the packaged binary before publication (0765) | yes to both; after the pause |
-| 17 | One session of comparison by hand after the pause (0768): two Linux computers, `irtt`, `iperf3`, `tshark`, root (`docs/design/reference-tools.md`) | yes |
-| 18 | First work after the pause: 0769, 0770, 0784, 0787, 0799 (false "clean" and false blame, audit of 2026-12-23), before new collectors | yes |
-| 19 | Plan editor, decisions 1-5 in `docs/design/site-editor.md` section 12, and its mockup `site-editor.html` (0778, 0779, 0781-0783) | the recommended column: list first, then look, then the drawing |
-| 20 | Screens of all planned features: mockup `docs/design/ui-pass.html`, decisions 1-5 in `ui-pass.md` section 13. The 10 steps of section 12 get task files after the yes; UI work stays last | the recommended column |
-| 21 | Two written rules change (INCIDENT-ATTRIBUTION): A28, a clock step alone explains no outage (0787); A20, two failing paths stay network, but with a second host sign the confidence is not `high` (0785) | yes to both |
-| 22 | One private finding of 2026-12-23 (`.git/handover/private-2026-12-23-1.md`): a small repair during the pause? | yes |
+| 12 | (Shown 2026-12-23, not chosen: no change until the owner asks) Support report for the provider and the landlord: hide IP addresses and Wi-Fi names by default (`strict`)? Today `standard` shows them | yes (0763) |
+| 14 | (Shown 2026-12-23, not chosen: no change until the owner asks) GitHub: no force push and no deletion of `master`, `v*` tags only by a deliberate step; `SECURITY.md` and private vulnerability reports; a linter for promises without `await` (research 2026-12-23). `cargo mutants`: 0111 was dropped by the owner on 2026-12-21, stays dropped | yes; after the pause |
+| 19 | (The owner did not look at the mockup yet) Plan editor, decisions 1-5 in `docs/design/site-editor.md` section 12, and its mockup `site-editor.html` (0778, 0779, 0781-0783) | the recommended column: list first, then look, then the drawing |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps

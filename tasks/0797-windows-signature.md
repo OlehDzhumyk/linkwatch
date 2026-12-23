@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/installation.md](../docs/design/installation.md), step I11, section 5. Waits for the owner: HANDOFF section 4, #5. It needs a paid certificate.
+Design: [docs/design/installation.md](../docs/design/installation.md), step I11, section 5. The owner decided on 2026-12-23: later than Apple. Blocked until the certificate exists. It needs a paid certificate.
 
 ## Done when
 
