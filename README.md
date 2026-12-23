@@ -24,7 +24,7 @@ You need a Linux computer with systemd that stays at home: a Raspberry Pi (64-bi
    sudo systemctl start linkwatch
    ```
 
-Open `http://127.0.0.1:8080/` on that computer. For a headless board, or to use your phone: the package makes a web token on the first install; `sudo linkwatch web token` shows it and the addresses to open (`--qr` for a phone camera): [INSTALL §4](docs/INSTALL.md#4-configure).
+Open `http://127.0.0.1:8080/` on that computer. The page asks for the web token: `sudo linkwatch web token` shows it, and the addresses for a phone or another computer (`--qr` for a phone camera). Then: [read the result, share the report, remove](docs/INSTALL.md#7-read-the-result).
 
 An Ethernet cable alone is enough to start, but it says less about the cause. Connect Wi-Fi in your OS, now or later: linkwatch never joins a network. Cable and Wi-Fi together can tell a Wi-Fi fault from a router or line fault.
 
@@ -36,12 +36,10 @@ An Ethernet cable alone is enough to start, but it says less about the cause. Co
 [![Release](https://github.com/OlehDzhumyk/linkwatch/actions/workflows/release.yml/badge.svg)](https://github.com/OlehDzhumyk/linkwatch/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-blue.svg)](LICENSE.md)
 ![Linux amd64 / arm64](https://img.shields.io/badge/Platform-Linux%20amd64%20%7C%20arm64-informational)
-![Pure Rust](https://img.shields.io/badge/Rust-Pure%20%23!%5Bforbid(unsafe_code)%5D-orange)
 
-**Continuous network path monitor & router security diagnostics for Linux.**  
-It compares the layers of each path: **Wi-Fi**, the **router**, the **ISP line**, **DNS**, and the **monitoring host itself**.
+linkwatch probes Wi-Fi and Ethernet at the same second and compares the layers of each path: the link, the **router**, the **ISP line**, the internet and **DNS**. It also watches the **measuring computer itself**, so that its own faults do not count as network faults.
 
-`linkwatch` runs continuously on a Raspberry Pi, mini PC, or Linux box next to your router — probing Wi-Fi and wired Ethernet concurrently every second, isolating ISP vs wireless faults, auditing your gateway, and turning raw telemetry into crisp incident reports.
+**This page describes the next release.** The newest release is 1.1.1. It does not have the parts with the mark *(next release)*; the [changelog](CHANGELOG.md) has the full list.
 
 > **Project origin.** This is a personal tool, written with heavy help from AI coding agents ("vibe-coded") to diagnose Wi-Fi drops in a shared flat. It is Rust with no `unsafe` of its own (`#![forbid(unsafe_code)]`) and no external shell calls (`ping`/`iw`/`curl`). Read the code and check it against your own needs before you rely on it.
 
@@ -49,17 +47,17 @@ It compares the layers of each path: **Wi-Fi**, the **router**, the **ISP line**
 
 ## How it tells causes apart
 
-Every configured interface (`SO_BINDTODEVICE`) is probed across 7 layers simultaneously. Comparing layers and comparing Wi-Fi against Ethernet at the exact same second pinpoints where packets are lost:
+Each measured interface is probed each second. The layer that fails first, and the comparison of Wi-Fi with Ethernet at the same second, tell where the packets are lost:
 
-| Layer | Target & Method | Failure Means |
+| Layer | Target and method | A failure means |
 |---|---|---|
-| **Link** | Kernel state via `sysfs` / `getifaddrs` | Unplugged cable, interface down, Wi-Fi disassociated |
-| **Wi-Fi** | `nl80211` netlink stats, airtime survey, beacon IEs | Weak RSSI, congested channel, retries, RSN/WPS posture |
-| **Router (GW)** | Unprivileged `SOCK_DGRAM` ICMP + optional UPnP IGD | Local Wi-Fi hop or gateway hang / reboot |
-| **ISP hop** | TTL-limited hop discovery (`IP_TTL 2..=4`, `IP_RECVERR`) | Access line / modem / DOCSIS / fibre fault |
-| **Internet** | Multiple public IPs (ICMP + TCP `:443`) | Upstream transit outage (only when all fail) |
-| **DNS** | Direct UDP A-record query to resolvers | Name resolution only |
-| **Speed** | Scheduled plain HTTP/1.1 download tests | Peak congestion / household bufferbloat under load |
+| **Link** | Kernel state | Unplugged cable, interface down, Wi-Fi disconnected |
+| **Wi-Fi** | `nl80211` statistics, channel survey, scans | Weak signal, busy channel, many retries |
+| **Router** | Ping | Fault of the local link, or the router hangs or restarts |
+| **ISP hop** | Ping of the first router of the ISP, if it answers | Fault of the access line or the modem |
+| **Internet** | Several public addresses (ping and TCP `:443`) | Fault beyond the ISP line (only when all fail) |
+| **DNS** | UDP query to the resolvers | Fault of name resolution only |
+| **Speed** | Download test, every 6 h | Slow line, or delay under load |
 
 | Wi-Fi Path | Cable Path | Verdict |
 |---|---|---|
@@ -70,27 +68,18 @@ Every configured interface (`SO_BINDTODEVICE`) is probed across 7 layers simulta
 
 ---
 
-## Feature Matrix
+## What it has
 
-- **Zero-subprocesses & Rust:** Unprivileged ICMP, TCP connect, DNS queries, `nl80211`, UPnP SOAP, SNMP v1/v2c, TR-064 HTTP Digest, OpenWrt `ubus`, MikroTik REST, and `rustls` HTTPS (crypto: `ring`, the one dependency with C and assembly code) all in memory with explicit timeouts.
-- **Observer vs network attribution (`host` stream):** Monitors CPU, RAM, disk, thermal throttling / Raspberry Pi undervoltage, NTP sync, Wi-Fi `power_save`, `ifindex` driver resets, clock jumps, and OS suspend. Observer-caused glitches are tagged `observer` and excluded from ISP outage totals.
-- **Privacy-preserving LAN sweep & UPnP telemetry (`host` stream):** Optional active LAN client counts (`[intervals] lan_s >= 60`, counts only — MACs hashed in RAM and never stored) plus UPnP IGD WAN throughput, link rate, and saturation alerts (`[router] enabled = true`).
-- **Router Diagnostics & Advisor (`Diagnostics` tab):**
-  - Read-only protocol adapters: **`auto`**, **`upnp`**, **`snmp`** (including IF-MIB interface error/discard counters), **`tr064`** (HTTP Digest), **`openwrt`** (`/ubus`), **`mikrotik`** (`/rest/system/*`), and **`http`**.
-  - Gateway LAN port risk check (`21/FTP`, `23/Telnet`, `80/HTTP`, `443/HTTPS`, `22/SSH`, `53/DNS`, `49000/TR-064`), RFC1918/loopback SSRF enforcement, and RAM-only credentials.
-  - Manual on-demand CVE + CISA KEV lookup (CIRCL + NIST NVD 2.0 + offline `cve-bundle.json[.gz]`, CPE query normalization, firmware version matching, 24 h cache).
-  - Rule-based Wi-Fi, security, router, and host recommendations (`/api/advice`) + passive Wi-Fi security IEs (`WPA2`, `WPA3`, `TKIP`, `Open`, `WPS`, `PMF`).
-- **4-Tab Web UI with multi-language support (`EN` / `UA`):**
-  - **Now:** the current verdict, the path strip, one card per path, the current measurement, speed tests, the last hour and recent incidents, and the **Bad now** button: one press marks a bad moment (`linkwatch mark` does the same on the command line). linkwatch keeps the data around it and says what it saw. A view-only guest cannot mark.
-  - **Sessions:** the **Statistics** panel (availability, outages and blame per day, week, month or all kept data, from the daily summaries; today is "in progress" and shows after its UTC day ends), session list, session report and incidents, `15 m`–`72 h` timeline, hourly loss profile, events, comparison of 2–8 sessions, Markdown/JSON export and the support report.
-  - **Map:** TOML floor plans (`[site] file`, example `examples/site.toml`) with wall materials, doors, floors above and below, a 5 GHz obstacle estimate, the measurement point switch, the plan and the points table.
-  - **Diagnostics:** recommendations, Wi-Fi links, channel spectrum and scan table with RSN/WPS badges, host/UPnP/LAN status, observer and security events, router audit and CVE lookup.
-  - Static i18n registry (`src/web/ui/src/i18n.ts`; see [docs/I18N.md](docs/I18N.md)). Strict offline CSP, zero CDNs.
-- **Offline CLI Analysis & Alerts:**
-  - `linkwatch analyze` (with `--router-log` DOCSIS matching) and `linkwatch compare` (cross-room fingerprint matching & `±2 s` alignment, plus `/api/compare`).
-  - Optional `[alerts]` `ntfy` notifications on sustained outages and passive security alerts (`gateway_mac_change`, `rogue_gateway`, `rogue_dhcp`, evil-twin OUI, DNS anomalies).
-  - Optional `[alerts] digest = "weekly"` or `"monthly"`: one short ntfy summary of the Statistics numbers. Daily set-up: [INSTALL, Daily use](docs/INSTALL.md#daily-use).
-  - Crash-safe append-only JSON Lines storage with gap-free `seq`, torn-tail recovery, background `.jsonl.gz` compression, disk-pressure guards, and `systemd` watchdog integration.
+- **Web UI** in English and Ukrainian, with four tabs: **Now**, **Sessions**, **Map** and **Diagnostics**. It loads nothing from the internet.
+- **Reports:** a report of one session, a comparison of 2 to 8 sessions, and a support report for the ISP, the landlord or the router admin.
+- **"Bad now":** one press, or `linkwatch mark`, marks a bad moment. The report says what linkwatch saw at that time.
+- **Statistics:** availability and outages per day, week or month.
+- **Pushes** (optional, off by default): outages, security events and a weekly or monthly digest through ntfy.
+- **Router check** (optional): read-only queries over UPnP, SNMP, TR-064, OpenWrt, MikroTik or HTTP, and a check of the open ports of the router.
+- **CVE lookup** (only when you press the button): a search by the router model in public databases. It is a hint, not a proof: see its limits in [Features §7](docs/FEATURES.md#7-on-demand-cve--cisa-kev-lookup-crateslw-routersrccvers-feature-cve).
+- **Home mode** *(next release)*: at home a sign-in does not end while you use it.
+
+Details of each part: [Features](docs/FEATURES.md). What linkwatch cannot see: [Limits](docs/LIMITS.md).
 
 ---
 
@@ -104,7 +93,7 @@ To install a release, use the 3 steps at the top. This section is for other CPU 
 cargo build --release --locked
 ```
 
-The features `cve` and `alerts` use the crate `ring`, which has C and assembly parts. The build needs a C compiler: `gcc` or `clang` of your system for a native build. A static cross-build to arm64 needs `clang` and `rust-lld`, and no musl or arm64 C library:
+*(Next release.)* The features `cve` and `alerts` use the crate `ring`, which has C and assembly parts. The build needs a C compiler: `gcc` or `clang` of your system for a native build. A static cross-build to arm64 needs `clang` and `rust-lld`, and no musl or arm64 C library:
 
 ```sh
 rustup target add aarch64-unknown-linux-musl
@@ -134,7 +123,7 @@ Three extensions are cargo features. All are in `default`, so a normal build has
 | `cve` | On-demand CVE / CISA KEV lookup over HTTPS | TLS stack |
 | `alerts` | ntfy alerts | TLS stack |
 
-The TLS stack is `rustls`, `ring`, `tokio-rustls` and `webpki-roots`. Only `cve` and `alerts` need it. To build the core alone, run `cargo build --release --locked --no-default-features`. To keep some features, run for example `cargo build --release --locked --no-default-features --features alerts`.
+The TLS stack is `rustls`, `ring` (1.1.1: `rustls-rustcrypto`), `tokio-rustls` and `webpki-roots`. Only `cve` and `alerts` need it. To build the core alone, run `cargo build --release --locked --no-default-features`. To keep some features, run for example `cargo build --release --locked --no-default-features --features alerts`.
 
 A config file works in every build. In a build without a feature, its section is still read. The web endpoint of that feature answers `404` with "not built with the `…` feature". `linkwatch check` skips the gateway port item, with a note.
 
@@ -153,14 +142,15 @@ scripts/ci.sh             # needs Rust with clippy and Node
 scripts/ci.sh --docker    # IMAGE=<image with Rust + Node>
 ```
 
-For manual service install (without `.deb`):
+To install the service without a package:
 
 ```sh
 cp target/release/linkwatch deploy/
-cp examples/linkwatch.toml deploy/linkwatch.toml
 sudo deploy/install.sh
 sudo systemctl start linkwatch
 ```
+
+The script installs the configuration `packaging/linkwatch.toml`, if there is none. To remove the service, run `sudo deploy/install.sh --uninstall`.
 
 > **Dual-interface routing on one subnet:** Running Wi-Fi and Ethernet in the same LAN subnet requires `arp_ignore=1`, `arp_announce=2`, and loose `rp_filter` (configured by `deploy/90-linkwatch.conf` and verified by `linkwatch check`). These ARP and `rp_filter` values apply to all interfaces of the host. See "Kernel settings" in [docs/INSTALL.md](docs/INSTALL.md) for what they change and how to remove them.
 
@@ -168,24 +158,33 @@ sudo systemctl start linkwatch
 
 ## CLI Usage
 
+The service reads `/etc/linkwatch/linkwatch.toml`. A command reads it only with `--config <file>` (or the variable `LINKWATCH_CONFIG`); without it, only `level` and `mark` read this file, and the others use the built-in defaults. `--data-dir <dir>` replaces `data_dir`. Only root and the user `linkwatch` can read the configuration and the data, so use `sudo`:
+
 ```sh
-linkwatch check [--deep]                               # preflight; --deep adds ~10 s of active self-tests
-                                                       # ends with a readiness block: what spoils which conclusion (docs/ADVISOR.md)
-linkwatch calibrate --seconds 60                       # idle baseline of every path -> calibration.json (informational; not yet used by analyze/compare)
-linkwatch run --point B1/F2/R3                         # start monitoring loop + Web UI
-linkwatch sessions                                     # list recorded sessions
-linkwatch config [--show-secrets]                      # print the effective configuration as TOML; secrets show as "<hidden>"
-linkwatch analyze /var/lib/linkwatch/<id> --router-log docsis.txt > report.md
-linkwatch compare /var/lib/linkwatch/<s1> /var/lib/linkwatch/<s2> > compare.md
-linkwatch analyze <session> --reclassify               # recompute the path state of every sample with the current classifier
-                                                       # (old sessions get classifier fixes; default off). Also: compare, support-report
-linkwatch support-report <session> --audience isp --lang uk --format md > ticket.md
-                                                       # redacted pack for isp | landlord | admin; en | uk; text | md | html | json
+sudo linkwatch --config /etc/linkwatch/linkwatch.toml sessions
 ```
 
-Every command accepts `--config <file>` (or `LINKWATCH_CONFIG`) and `--data-dir <dir>` (overrides `data_dir` of the config).
+| Command | What it does |
+|---|---|
+| `check [--deep] [--lang en\|uk]` | Checks the computer before a measurement, and says what spoils which conclusion ([Advisor](docs/ADVISOR.md)). `--deep` adds about 10 s of self-tests |
+| `check --alert-test` | Sends one test push |
+| `run [--point ID] [--label TXT] [--new-session] [--no-web]` | The measurement and the web UI; the service runs this |
+| `sessions` | Lists the recorded sessions |
+| `analyze [SESSION] [--router-log FILE] [--json]` | The report of one session, as Markdown or JSON |
+| `compare S1 S2 [S3...] [--tolerance-s 2.0] [--json]` | Compares sessions, for example of two rooms |
+| `support-report [SESSION...] [--audience isp\|landlord\|admin] [--lang en\|uk] [--redact standard\|strict\|none] [--format text\|md\|html\|json]` | The report for another person |
+| `mark [--note TEXT] [--ago SECONDS]` | Marks a bad moment |
+| `level [basic\|diagnose\|deep] [--hours N] [--off]` | Shows or sets the [evidence level](docs/INSTALL.md#evidence-level-basic-diagnose-deep-optional) |
+| `evidence [SESSION] [KEY] [--format text\|json]` | Lists the evidence bundles of a session, or shows one |
+| `calibrate [--seconds 60]` | Measures the idle noise of each path. No report uses it yet |
+| `config [--show-secrets]` | Prints the configuration in force. Secrets show as `"<hidden>"` |
+| `web token [--new] [--qr]` | Shows or replaces the web token, and shows the addresses to open |
+| `web approve [CODE] [--view --name NAME]`, `web guests`, `web revoke NAME\|--all` | Lets browsers in and ends their access |
+| `web open`, `web devices`, `web home [on\|off\|everyone on\|everyone off]` | *(next release)* Sign in on this computer, list devices, [home mode](docs/INSTALL.md#home-mode) |
 
-Default Web UI: on the home network (`0.0.0.0:8080`) when the token comes from the token file that the first install makes, else `http://127.0.0.1:8080/`; an explicit `[web] listen` wins. `sudo linkwatch web token` shows the token and the addresses; `--new` replaces it (the service uses it within 2 s). Without the token the UI shows a sign-in page that names that command. With a token, `[web] view = "open"` lets anyone on the network read the UI; changes still need the token.
+`analyze`, `compare` and `support-report` accept `--reclassify`: compute the path states of an old session again with the rules of this version. `linkwatch <command> --help` shows each option.
+
+The web UI listens on `0.0.0.0:8080` when the token comes from the token file that the first install makes, else on `127.0.0.1:8080`. `[web] listen` in the configuration wins.
 
 ---
 
@@ -199,9 +198,10 @@ samples-YYYYMMDD.jsonl    per-second interface probes & path state
 events-YYYYMMDD.jsonl     state/verdict changes, roaming, disconnects, security alerts, heartbeats
 wifi-YYYYMMDD.jsonl       station telemetry, channel survey, scans (with security/WPS/PMF IEs)
 speed-YYYYMMDD.jsonl      periodic download speed tests
-host-YYYYMMDD.jsonl       observer health, UPnP router telemetry, LAN device counts
-heartbeat                 atomic crash-recovery timestamp
-summary.json              clean shutdown summary
+host-YYYYMMDD.jsonl       state of the measuring computer, UPnP router data, LAN device counts
+heartbeat                 the last time the monitor was alive
+summary.json              written at a normal stop
+evidence/                 the data around each outage and mark
 ```
 
 Old daily files compress automatically to `.jsonl.gz`.
@@ -210,17 +210,18 @@ Old daily files compress automatically to `.jsonl.gz`.
 
 ## Documentation
 
-- [**Install and first measurement**](docs/INSTALL.md) — step-by-step guide for a new user.
-- [**Features**](docs/FEATURES.md) — reference for probing, router adapters, advisor rules, CVE engine, site geometry and every API endpoint.
-- [**Architecture**](docs/ARCHITECTURE.md), [**Module contracts**](docs/CONTRACTS.md) and [**Decisions**](docs/adr/) — structure, internal Rust boundaries and invariants.
-- [**Roadmap**](docs/ROADMAP.md) — planned work.
-- [**Adding a UI language**](docs/I18N.md) — 4 steps.
-- [**Failure scenarios**](docs/FAILURE-SCENARIOS.md), [**Host isolation scenarios**](docs/HOST-ISOLATION-SCENARIOS.md) and [**Diagnostics methods**](docs/DIAGNOSTICS-METHODS.md) — edge cases and measurement methods.
-- [**Incident attribution**](docs/INCIDENT-ATTRIBUTION.md), [**Advisor**](docs/ADVISOR.md) and [**Support report**](docs/SUPPORT-REPORT-DESIGN.md) — how conclusions are made and shared.
-- [**UI design**](docs/UI-DESIGN.md) and [**Deployment scenarios**](docs/DEPLOYMENT-SCENARIOS.md) — design references.
-- [**Changelog**](CHANGELOG.md) — release history.
+For users:
 
-See [examples/linkwatch.toml](examples/linkwatch.toml) and [examples/site.toml](examples/site.toml) for fully commented configuration templates.
+- [**Install and first measurement**](docs/INSTALL.md): install, first run, result, report, daily use, update, remove.
+- [**Playbooks**](docs/PLAYBOOKS.md): what to do for a symptom.
+- [**Limits**](docs/LIMITS.md): what linkwatch cannot see.
+- [**Features**](docs/FEATURES.md): reference of the probes, the router check, the configuration rules, the site file and the web API.
+- [**Advisor**](docs/ADVISOR.md): the codes of `linkwatch check`.
+- [**Changelog**](CHANGELOG.md).
+
+For developers: [Architecture](docs/ARCHITECTURE.md), [Module contracts](docs/CONTRACTS.md), [Decisions](docs/adr/), [Roadmap](docs/ROADMAP.md), [Adding a UI language](docs/I18N.md), [Failure scenarios](docs/FAILURE-SCENARIOS.md), [Host isolation scenarios](docs/HOST-ISOLATION-SCENARIOS.md), [Diagnostics methods](docs/DIAGNOSTICS-METHODS.md), [Incident attribution](docs/INCIDENT-ATTRIBUTION.md), [Support report design](docs/SUPPORT-REPORT-DESIGN.md), [UI design](docs/UI-DESIGN.md), [UI demo](docs/ui-demo.md), [Store limits](docs/STORE.md), [Deployment scenarios](docs/DEPLOYMENT-SCENARIOS.md).
+
+See [examples/linkwatch.toml](examples/linkwatch.toml) and [examples/site.toml](examples/site.toml) for commented configuration files.
 
 ---
 

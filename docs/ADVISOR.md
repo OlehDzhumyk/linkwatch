@@ -114,7 +114,7 @@ the `outages` of the daily summaries of the window, each with the blinds of its 
 (`DailyOutage.blinds`), the paths and the level in force, and `[advisor] accept`.
 
 - `linkwatch check`: one caveat line in the readiness block, with the evidence and the step.
-- The web: the System tab, from `GET /api/level` (`escalation`).
+- The web: the Diagnostics tab, from `GET /api/level` (`escalation`).
 - The run: one log line a day at most, each code once per session (`escalate_task.rs`).
 
 Only an `inconclusive` incident counts, and today only a busy channel or a weak signal makes an

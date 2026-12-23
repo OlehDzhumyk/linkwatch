@@ -4,15 +4,33 @@ This guide is for a person who does not know the project. Do the steps in order.
 The result is a monitor that records one night (or more) in one room and a report that tells
 where the connection breaks: Wi-Fi, router, line, or internet.
 
+**Version.** This guide is for the next release. The newest release is 1.1.1, and it does not have the
+parts with the mark *(next release)*. For 1.1.1, read
+[the guide of 1.1.1](https://github.com/OlehDzhumyk/linkwatch/blob/v1.1.1/docs/INSTALL.md) with these corrections:
+
+- In step 2, use `V=1.1.1`.
+- Put `sudo` before each `linkwatch` command of steps 7 and 8.
+- Put `--config /etc/linkwatch/linkwatch.toml` after `linkwatch` in each `check` command.
+
+`linkwatch --version` shows your version.
+
+**The configuration file and the commands.** The service reads `/etc/linkwatch/linkwatch.toml`. A command
+that you type reads it only with `--config /etc/linkwatch/linkwatch.toml`. Without this option, only
+`level` and `mark` read it; each other command uses the built-in defaults. So the short commands
+`sudo linkwatch web ...` in this guide are correct only while `[web] listen`, `[web] token` and
+`data_dir` have their defaults. If you changed one of them, add the option:
+`sudo linkwatch --config /etc/linkwatch/linkwatch.toml web token`.
+
 ## 1. What you need
 
 - A Linux computer that stays in the room under test: a mini-PC, a Raspberry Pi (64-bit OS),
-  or a laptop on mains power. Debian, Ubuntu, and Raspberry Pi OS are tested. The `.rpm` package
-  (Fedora, Rocky Linux and others) is tested only in containers with systemd, not on a real computer.
+  or a laptop on mains power. It needs systemd and Linux 5.7 or newer. Debian, Ubuntu, and Raspberry Pi OS are tested. The
+  `.rpm` package *(next release)* is tested only in containers with systemd, not on a real computer.
 - A connection to the network under test: Wi-Fi, an Ethernet cable to a router LAN port, or
   both. Use both if you can. With two paths, `linkwatch` can tell a Wi-Fi fault from a router or
   ISP fault. Without the cable, a support pack for the ISP gets low readiness.
-- About 1 GB of free disk space per week of measurement.
+- About 1 GB of free disk space. The package configuration keeps the data of at most 30 days and
+  at most 1 GiB (`[storage.retention]`).
 
 ### Ethernet only, Wi-Fi later (headless board)
 
@@ -52,14 +70,13 @@ Each release on [GitHub](https://github.com/OlehDzhumyk/linkwatch/releases) has 
 other rpm systems" below).
 
 1. Find your CPU type: `dpkg --print-architecture`. It prints `amd64` (most PCs) or `arm64`
-   (Raspberry Pi 4/5 with a 64-bit OS). For another value, build the package yourself (below).
+   (Raspberry Pi with a 64-bit OS). For another value, build the package yourself (below).
 2. Open the releases page and read the number of the newest version. Set it:
    ```sh
-   V=1.0.0                      # the newest version on the releases page
+   V=1.1.1                      # the newest version on the releases page
    ```
    A version with a suffix such as `-rc.1` is a release candidate. Its file is
-   `linkwatch_1.0.0-rc.1_amd64.deb`. Inside, its package version is `1.0.0~rc.1`, so that `dpkg`
-   puts it before `1.0.0`.
+   `linkwatch_1.0.0-rc.1_amd64.deb`.
 3. Download the package for your CPU type. Run one line:
    ```sh
    wget https://github.com/OlehDzhumyk/linkwatch/releases/download/v$V/linkwatch_${V}_amd64.deb   # amd64
@@ -74,14 +91,14 @@ other rpm systems" below).
 To build the package yourself (other CPU types, or local changes):
 
 1. Install Rust: `curl https://sh.rustup.rs -sSf | sh` (accept the defaults).
-2. Get the source code and go into its folder.
-3. Build: `cargo build --release --locked`
+2. Get the source code: `git clone https://github.com/OlehDzhumyk/linkwatch && cd linkwatch`.
+3. Build: `cargo build --release --locked`. It needs a C compiler (`gcc` or `clang`).
 4. Make the package: `packaging/build-deb.sh target/release/linkwatch`
 5. The package is in `target/deb/linkwatch_<version>_<arch>.deb`.
 
 ### Fedora, Rocky Linux and other rpm systems
 
-The releases after 1.1.1 have an `.rpm` file for `x86_64` and `aarch64`; 1.1.1 and older have none.
+*(Next release.)* 1.1.1 and older have no `.rpm` file. The releases after 1.1.1 have one for `x86_64` and `aarch64`.
 Find your CPU type with `uname -m`, set `V` as above, and run one line:
 
 ```sh
@@ -123,17 +140,18 @@ blocks port 8080, the web UI does not open from another device. To open the port
 The package:
 - creates the system user `linkwatch`,
 - installs `/etc/linkwatch/linkwatch.toml` (it never overwrites your copy),
-- on the first install (version 1.0 and later), makes a web token in
+- on the first install, makes a web token in
   `/etc/linkwatch/web-credentials.toml` (mode 0640, owner `root:linkwatch`). linkwatch refuses
   this file when it is wider than 0640 or not owned by root. It does not print
   the token, because apt writes its output to logs. It prints `sudo linkwatch web token`,
 - installs `/etc/sysctl.d/90-linkwatch.conf` and applies it (see "Kernel settings" below). If the
   system refuses it (for example in a container), the install goes on and prints one line,
-- installs a menu entry for a desktop (see "Open the web UI" in step 6). A computer without a
+- *(next release)* installs a menu entry for a desktop (see "Open the web UI" in step 6). A computer without a
   desktop needs nothing for it,
 - enables `linkwatch.service` on the first install and on an install after a removal, but does
   **not** start it. It enables the service also when systemd does not run, for example in an image
-  build. An update does not enable a service that you disabled.
+  build. An update does not enable a service that you disabled *(next release; an update to 1.1.1 or
+  older enables it again)*. An enabled service starts at the next boot, also when you did not start it.
 
 ### Kernel settings
 
@@ -165,6 +183,7 @@ TLS protects two things: the CVE lookup and the `[alerts]` webhooks. linkwatch u
 the crypto library `ring`. It checks the certificate and the host name against the public root
 certificates. A server with a certificate of your own CA is refused. A webhook bearer token travels
 over this TLS stack. Use a token that you can revoke. Do not reuse it elsewhere.
+1.1.1 uses another crypto library, `rustls-rustcrypto`: a pre-release with no audit.
 
 ## 4. Configure
 
@@ -191,7 +210,8 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
    ```sh
    sudo cp /usr/share/doc/linkwatch/examples/site.toml /etc/linkwatch/site.toml
    ```
-   Then add the file to the configuration:
+   Then add the file. Change the `[site]` block of point 2; do not add a second one. The service does
+   not start when the file has the same block two times:
    ```toml
    [site]
    file = "/etc/linkwatch/site.toml"
@@ -207,12 +227,13 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
      A global IPv6 address can be reachable from the internet.
    - Your own token (16 or more characters of `A-Z a-z 0-9 _ -`): `token = "..."`. It wins over
      the token file. Set `listen = "0.0.0.0:8080"` too: with your own token the default is this
-     computer only. `sudo linkwatch web token` shows your token, but `--new` does not change it.
+     computer only. `sudo linkwatch --config /etc/linkwatch/linkwatch.toml web token` shows your token,
+     but `--new` does not change it.
 
    With a token, `view = "open"` in `[web]` lets everyone on the network read the UI without the
    token. Changes still need the token. The UI shows addresses, Wi-Fi names and neighbour
    networks, so use `open` only on a network that you trust.
-5. Save the file.
+5. Save the file. If the service runs, restart it: `sudo systemctl restart linkwatch`.
 
 ### Evidence level: `basic`, `diagnose`, `deep` (optional)
 
@@ -247,7 +268,7 @@ sudo linkwatch level deep --hours 24   # 1 to 72 hours, default 48
 sudo linkwatch level deep --off        # end it before the time
 ```
 
-The owner can also set and end `deep` on the System tab of the web UI. At the end time, after
+The owner can also set and end `deep` in the **Diagnostics** tab of the web UI (**Evidence level**). At the end time, after
 72 h of uptime, or when the disk is low, the configured level comes back by itself.
 `linkwatch check` shows a level that is set but not met, for example
 `WARN evidence level diagnose: set, not met (journal not readable)`.
@@ -362,65 +383,56 @@ downloads during the run. If you do, the report marks that time as the observer'
 
 ### Open the web UI
 
-On the measuring computer itself:
-
-1. Run `sudo linkwatch web open`. It shows a link, for example `http://127.0.0.1:8080/open?code=...`.
-2. Open the link in a browser on this computer. It works once, for 60 seconds.
-
-This browser then has host rights: only it and the commands with sudo can give another browser full access,
-and it can end every sign-in. The sign-in works only on this computer and only at the address of the link
-(not at `localhost`). At most 4 browsers have it; a new one replaces the one with the oldest use. Limit: a program
-that another user of the computer runs on another port of the same address can get this sign-in when you open its page. With it, the program can also let in a new device with full
-access, and that device stays signed in when you end the first sign-in. If you think that this happened:
-
-1. Run `sudo linkwatch web devices`. Run `sudo linkwatch web revoke <name>` for each browser on this computer
-   (the list says "full access, this computer"; at most 4), not only for the one that you use.
-2. Run `sudo linkwatch web devices` again and revoke each device that you do not know.
-3. Run `sudo linkwatch web open` to sign in again.
-
-Or sign out everything at once: `sudo linkwatch web token --new`.
-
-On another device, or with the token:
+**With the token** (each version, each device):
 
 1. On the measuring computer, run `sudo linkwatch web token`. It shows the token and the
    addresses of the UI. A person who cannot run sudo asks a person who can.
 2. On a phone or a computer in the same network, open one of the addresses, for example
-   `http://<computer-address>:8080/`. On the measuring computer, `http://localhost:8080/` also works.
+   `http://<computer-address>:8080/`. On the measuring computer, `http://127.0.0.1:8080/` also works.
 3. Paste the token on the sign-in page (English or Ukrainian). The page shows no data.
 
-On a measuring computer with a desktop, the app menu has the entry **linkwatch**. It opens
-`http://127.0.0.1:8080/` in the browser. It needs no rights and holds no token, so a new browser
-gets the sign-in page. The entry knows only this address. If `[web] listen` has another port, or an
-address that does not include `127.0.0.1`, make a bookmark of your address in the browser.
+For a phone, `sudo linkwatch web token --qr` shows a QR code in the terminal: scan it with the camera.
 
-The browser gets a sign-in of its own (a key) and keeps it for 90 days; [home mode](#home-mode) renews it at home. The token is not in the
-cookie. `http://<computer-address>:8080/?token=<token>` also works: the server sets the cookie and opens the same address without the token. The browser
-history can still keep that first address with the token, so prefer the sign-in page on a shared
-device. Do not send the token in a chat: whoever has it controls the measurement.
+**On the measuring computer without the token** *(next release)*:
 
-If the address of the computer changes, open the new address and sign in again. A DHCP
-reservation in the router keeps the address. `http://<hostname>.local:8080/` works when the
-computer runs an mDNS responder (for example avahi). The package does not install one.
+1. Run `sudo linkwatch web open`. It shows a link, for example `http://127.0.0.1:8080/open?code=...`.
+2. Open the link in a browser on this computer. It works once, for 60 seconds.
 
-To sign out devices:
+This browser then has host rights: only it and the commands with sudo can give another browser full
+access, and it can end every sign-in. The sign-in works only on this computer and only at the address
+of the link (not at `localhost`). At most 4 browsers have it; a new one replaces the one with the
+oldest use. Read the limit about other ports of this computer in [LIMITS](LIMITS.md#access-to-the-web-ui).
 
-- One device: run `sudo linkwatch web devices`, then `sudo linkwatch web revoke <name>`. Its next
-  request gets the sign-in page, and an open live view stops within 1 second. The view-only devices
-  that it approved are signed out too.
-- All other devices: run `sudo linkwatch web revoke --all`. The token stays the same. Browsers on the
-  measuring computer that signed in with `web open` stay signed in: end one by its name. Only when
-  `web-guests.toml` was not valid, they are signed out too.
-- All devices and all browsers, when another person can know the token: run `sudo linkwatch web token --new`. No
-  restart is necessary.
+**The app menu** *(next release)*: on a desktop, the entry **linkwatch** opens `http://127.0.0.1:8080/`.
+It holds no token. If `[web] listen` has another port or address, make a bookmark in the browser.
 
-A signed-in device can end view-only devices and its own sign-in only. An open tab goes to the
-sign-in page at its next refused request.
+Good to know:
 
-A browser that signed in before each browser had its own key holds the token in its cookie. When it
-opens the UI, it gets its own key without a question. Such an old cookie works for 90 days after the
-update. At most 12 browsers get a key in this way; after that an old cookie works on without one.
-`sudo linkwatch web revoke --all` ends all old cookies at once. If you set your own `token`, change it
-in the configuration and run `sudo systemctl restart linkwatch`.
+- A browser keeps the sign-in for 90 days; [home mode](#home-mode) renews it at home.
+- Do not send the token in a chat: whoever has it controls the measurement.
+- `http://<computer-address>:8080/?token=<token>` also signs in. The browser history can keep this
+  address with the token, so use the sign-in page on a shared device.
+- If the address of the computer changes, open the new address and sign in again. A DHCP
+  reservation in the router keeps the address. `http://<hostname>.local:8080/` works when the
+  computer runs an mDNS responder (for example avahi). The package does not install one.
+
+#### Sign out devices
+
+In 1.1.1, all browsers with full access share the token: `sudo linkwatch web token --new` signs out all
+of them, and `web revoke` ends view-only access only. In the next release each browser has its own sign-in:
+
+- **One device:** run `sudo linkwatch web devices`, then `sudo linkwatch web revoke <name>`. Its next
+  request gets the sign-in page. The view-only devices that it approved are signed out too.
+- **All other devices:** run `sudo linkwatch web revoke --all`. The token stays the same. Browsers on
+  the measuring computer that signed in with `web open` stay signed in: end one by its name.
+- **Everything,** when another person can know the token: run `sudo linkwatch web token --new`. No
+  restart is necessary. If you set your own `token`, change it in the configuration and run
+  `sudo systemctl restart linkwatch`.
+
+The page **Access** (menu ⋯) does the same in the browser: see [FEATURES, Access page](FEATURES.md#access-page).
+
+After the update from 1.1.1, a browser that is signed in gets its own sign-in without a question. The
+old sign-in ends 90 days after the update.
 
 ### The Start check card
 
@@ -436,28 +448,24 @@ check** below "What to do". With a blocking problem the card stays longer.
 
 ### Sign in another browser
 
-A new browser signs in without the token text (task 0443). The first device signs in with the
-terminal QR code: `sudo linkwatch web token --qr`.
+A new browser can sign in without the token text.
 
 1. On the new browser, open the address of the UI. The sign-in page shows a code, for example
    `k7mq-2xfp`, and a QR code. The QR code shows only when the address is not `localhost`.
 2. Approve the code in one of two ways:
-   - For view-only access: scan the QR code with a phone that is signed in with full access. The phone
-     shows the code, the browser and its address. Make sure that it is the browser in front of you,
-     then press "Allow".
-   - For full access: on the measuring computer, run `sudo linkwatch web approve k7mq-2xfp`. The first
-     4 characters are enough: `sudo linkwatch web approve k7mq`. Without a
-     code, the command lists the browsers that wait. A browser that signed in there with
-     `sudo linkwatch web open` can do the same: open
-     `http://127.0.0.1:8080/pair?code=k7mq-2xfp` in it and select "Full access".
-3. The new browser opens the UI within 2 seconds. It keeps the sign-in for 90 days.
+   - Scan the QR code with a phone that is signed in with full access. The phone shows the code, the
+     browser and its address. Make sure that it is the browser in front of you, then press "Allow".
+     In the next release a phone gives view-only access only.
+   - On the measuring computer, run `sudo linkwatch web approve k7mq-2xfp`. This gives full access.
+     Without a code, the command lists the browsers that wait. In the next release the first 4
+     characters are enough, and a browser that signed in there with `sudo linkwatch web open` can do
+     the same on the page **Access**.
+3. The new browser opens the UI within 2 seconds.
 
-A code works for 5 minutes and only once. Only the browser that shows the code can use the
-approval. A restart of the service ends all codes: reload the sign-in page for a new one.
-"Full access" can control the measurement and approve other browsers for view only. To sign out this browser, run
-`sudo linkwatch web revoke <name>`; the command `web approve` shows the name.
-When a command says "the web token was not sent", another program holds the port or the command cannot see who holds it.
-The text names the reason and the next step. The token field stays on the page, under "Sign in with the token".
+A code works for 5 minutes and only once. A restart of the service ends all codes: reload the
+sign-in page for a new one. The token field stays on the page, under "Sign in with the token".
+When a command says "the web token was not sent", another program holds the port, or the command
+cannot see who holds it. The text names the reason and the next step.
 
 ### Give a guest view-only access
 
@@ -465,27 +473,21 @@ A guest (a second phone, a technician) can see the measurement but cannot change
 
 1. Approve the guest code as in "Sign in another browser". On the Allow page, "View only" is the
    default. Type a name for the device, for example `tablet`. Or, on the measuring computer, run
-   `sudo linkwatch web approve k7mq-2xfp --view --name tablet`. With home mode on, a phone can do it
-   only at home (see "Home mode").
-2. The guest browser shows the UI with the pill "View only". It keeps the access for 90 days, and longer
-   when it is used at home (see "Home mode").
+   `sudo linkwatch web approve k7mq-2xfp --view --name tablet`.
+2. The guest browser shows the UI with the pill "View only".
 3. To see the guests, run `sudo linkwatch web guests`.
 4. To end the access of one guest, run `sudo linkwatch web revoke tablet`. Its next request gets
    the sign-in page, and an open live view stops within 1 second.
-5. `sudo linkwatch web revoke --all` ends all guests and all devices with full access, but not the
-   browsers on the measuring computer (`web open`).
 
 A guest cannot approve a browser, see or revoke the guests, switch the session, start a check or
-mark "Bad now" (see "Daily use").
-At most 36 devices, with full or view-only access together, and 4 browsers on the measuring computer. A new token (`sudo linkwatch web token
---new`) signs all of them out. The service keeps only a SHA-256 hash of each key, in
-`web-guests.toml` in the data directory (mode 0600). When `linkwatch check` says that this file is
-not valid, no browser is signed in. The token still works for the commands on the computer: run
+mark "Bad now" (see "Daily use"). At most 36 devices can be signed in, with full or view-only access
+together (1.1.1: 20 guests). The service keeps only a SHA-256 hash of each key, in `web-guests.toml`
+in the data directory (mode 0600). When `linkwatch check` says that this file is not valid, run
 `sudo linkwatch web revoke --all`, then sign in again.
 
 ### Home mode
 
-Home mode is off until you turn it on. It tells linkwatch which network is your home. Then:
+*(Next release.)* Home mode is off until you turn it on. It tells linkwatch which network is your home. Then:
 
 - **At home**, linkwatch does not ask again for a device that you already let in: the first use on a day
   moves the end of its access to 90 days from then.
@@ -520,14 +522,14 @@ Your home is one router (its MAC address) and at most 4 of its Wi-Fi names. A ca
   `sudo systemctl restart linkwatch` and wait about 1 minute.
 - **"the router has a permanent neighbour entry":** find it with `ip neigh show nud permanent` and delete it with
   `sudo ip neigh del <router-address> dev <interface>`. If a program or a network configuration made it, remove it there too.
-- **"the file of the home network is not valid":** `sudo linkwatch check` names the reason. `sudo linkwatch web home on` writes a new file.
+- **"the file of the home network is not valid":** `sudo linkwatch --config /etc/linkwatch/linkwatch.toml check` names the reason. `sudo linkwatch web home on` writes a new file.
 
 The record is `web-home.toml` in the data directory (mode 0600). No log line and no support pack has the network name or the MAC
 address. What home mode cannot see: [LIMITS](LIMITS.md).
 
 #### Full access for everyone at home
 
-This choice is off until you turn it on. With it, **each device on your home network has full access without a sign-in**: it
+*(Next release.)* This choice is off until you turn it on. With it, **each device on your home network has full access without a sign-in**: it
 reads all data and controls the measurement. Use it only when you trust each device there.
 
 **In the web UI** on the measuring computer: turn home mode on, open its card, select "Full access for everyone on the home network" and press
@@ -572,48 +574,39 @@ admin of a host that other people use must decide on them:
 
 ### Web UI security: plain HTTP
 
-The UI uses plain HTTP, with no encryption. HTTPS is not in version 1.0.
+The UI uses plain HTTP, with no encryption. linkwatch has no HTTPS yet.
 
-- A device that can see the traffic of your network can capture the token: on a shared Wi-Fi
-  without client isolation, with ARP spoofing, or from a hacked smart device.
-- It can also capture the cookie of a browser. The cookie works as that browser until you revoke it
-  (`sudo linkwatch web revoke <name>`). It does not show the token.
+- A device that can see the traffic of your network can capture the token or the cookie of a
+  browser: on a shared Wi-Fi without client isolation, with ARP spoofing, or from a hacked smart device.
 - With the token it can start a new session (this closes the running one), run the router check
   and the CVE lookup, and read all that the UI shows (addresses, Wi-Fi names, neighbour
   networks). The UI cannot run commands on the computer.
-- A new token (`--new`) stops new requests with the old one within 2 seconds. A live data feed
-  that is already open closes within about 3 seconds.
-- After 10 wrong tokens in one minute from one address, that address gets `429 Too Many
-  Requests` until the minute ends, also for the right token. A browser that is signed in goes on:
-  its key is too long to guess. The commands on the measuring computer go on too: they connect from
-  a loopback address of their own. Limit: when `listen` is one IPv6 address, the commands use the
-  ordinary address and wait like the others, and a program that goes on can stop them again each
-  minute. Then set `listen` to an IPv4 address or to `[::]`. A program on the measuring computer has
-  many loopback addresses, so this limit does not stop it. The sign-in page still loads. An
-  old cookie that the browser sends with the sign-in page does not count as a wrong token, so the
-  browser can sign in again after the wait. Devices behind one address (a reverse proxy, a NAT
-  port forward, a VPN) share the count. When 256 addresses wait at the same time, a new address
-  with a wrong token waits too; a right token from a new address is never slowed.
-- This limit does not stop a device with many addresses (one IPv6 device can use many): with 9
-  wrong tokens for each address, no address waits. The length of the token protects against a
-  guess: a token that linkwatch makes has 130 random bits. If you set your own token, make it
-  long.
-- One IPv4 address, or one IPv6 /64 network (on a home LAN: all its IPv6 devices together),
-  holds at most 32 of the 64 web connections. Behind a reverse proxy or `tailscale serve` all
-  clients have the proxy address, so together they get 32. One browser with live views needs
-  about 22.
-- `linkwatch config` shows the token and the other secret values as `"<hidden>"`, so you can
-  paste its output into an issue. `--show-secrets` prints them.
+- A captured token works until `sudo linkwatch web token --new`. The old token then stops within
+  2 seconds. In 1.1.1 a live data feed that is already open can continue: restart the service.
+- A captured cookie works until you revoke that browser. In 1.1.1 the cookie holds the token.
 - `0.0.0.0:8080` means every IPv4 address of the computer: also a VPN, a container bridge, or a
   guest or public Wi-Fi that the computer joins. The sign-in page is reachable there. Data and
   control still need the token (with `view = "open"`, reading does not).
+- If you set your own token, make it long: the length is the protection against a guess.
+
+The limits for wrong tokens, connections and proxies are in [LIMITS](LIMITS.md#access-to-the-web-ui).
+
+`linkwatch config` shows the token and the other secret values as `"<hidden>"`, so you can paste its
+output into an issue. `--show-secrets` prints them.
 
 ## 7. Read the result
 
+In the web UI, open the **Sessions** tab, select the session and read **Session report**. The report is
+available after 60 seconds of data. **Export** saves it as Markdown or JSON.
+
+With commands (`sudo` is necessary: only root and the user `linkwatch` can read the configuration and the data):
+
 ```sh
-linkwatch --config /etc/linkwatch/linkwatch.toml sessions               # list sessions
-linkwatch --config /etc/linkwatch/linkwatch.toml analyze <session> > report.md
+sudo linkwatch --config /etc/linkwatch/linkwatch.toml sessions               # list sessions
+sudo linkwatch --config /etc/linkwatch/linkwatch.toml analyze <session> > report.md
 ```
+
+`<session>` is a name from the list. Without a name, `analyze` takes the newest session.
 
 In the report, look first at:
 - **Observer trust.** `clean`: the result is about the network. `caution`: short host
@@ -621,17 +614,30 @@ In the report, look first at:
   Correct the reasons and measure again.
 - **Incidents and their cause** (Wi-Fi, router, line, internet, DNS).
 
-A short report for the ISP or the landlord (with private data removed):
+What a good result does not cover: [LIMITS](LIMITS.md). What to do for a symptom: [PLAYBOOKS](PLAYBOOKS.md).
+
+### Share the report
+
+Do not send `report.md`: it can hold addresses and Wi-Fi names. Make a support report. It is a
+short text for the ISP, the landlord or the router admin.
+
+- In the web UI: **Sessions**, then **Support report**.
+- With a command:
 
 ```sh
-linkwatch --config /etc/linkwatch/linkwatch.toml support-report <session> --audience isp --lang uk --format md > ticket.md
+sudo linkwatch --config /etc/linkwatch/linkwatch.toml support-report <session> --audience isp --lang uk --format md > ticket.md
 ```
+
+`--audience` is `isp`, `landlord` or `admin`. `--lang` is `en` or `uk`. `--format` is `text`, `md`,
+`html` or `json`. Read the file before you send it: the default level (`standard`) hides
+passwords, tokens, file paths and the device half of MAC addresses, but a Wi-Fi name, an IP address or
+the name of the point can stay. `--redact strict` hides these too, and the name of the computer.
 
 ## Daily use
 
 After step 7, leave the service running. It watches the connection each day. This section sets
 up the pushes, the "Bad now" mark, the Statistics view and the digest.
-The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with an example value.
+The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` describes the keys.
 
 1. Set up the pushes (ntfy). Make a topic on an ntfy server, then add to
    `/etc/linkwatch/linkwatch.toml`:
@@ -645,9 +651,11 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
    ```
    Then run `sudo systemctl restart linkwatch`. A push shows no MAC address and no private
    address. Two pushes with the same key come at least `cooldown_s` (300) seconds apart.
-2. See that a push arrives. Run `sudo linkwatch check`. The `alerts` line says `ok` and the
+2. See that a push arrives. Run
+   `sudo linkwatch --config /etc/linkwatch/linkwatch.toml check`. The `alerts` line says `ok` and the
    host of your ntfy server when the settings are valid. It shows no path and no token. Then
-   run `sudo linkwatch check --alert-test`. It sends one test push with your URL, token and
+   run
+   `sudo linkwatch --config /etc/linkwatch/linkwatch.toml check --alert-test`. It sends one test push with your URL, token and
    `lang`, and prints `sent: 200` (the HTTP status) or `failed: <reason>`, for example
    `failed: webhook returned HTTP 401` for a wrong token. It exits with code 1 when the push
    fails, and it prints no URL path and no token. It sends nothing while `enabled = false`.
@@ -672,7 +680,8 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
    summaries, and the summary of a day exists only after that UTC day ends. So the numbers of
    today show only after the UTC day ends. Until then the view counts today as "in progress",
    not as "not measured". On day 1 it says "0 of 1 days measured" and that today is in progress.
-5. Turn on the digest (optional): one short push per week or month with the same numbers.
+5. Turn on the digest (optional): one short push per week or month with the same numbers. Add the
+   line to the `[alerts]` block of point 1; do not add a second block:
    ```toml
    [alerts]
    digest = "weekly"      # "weekly", "monthly" or "off" (default)
@@ -688,13 +697,14 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
 2. Move the computer.
 3. Change `point` and `label` in `/etc/linkwatch/linkwatch.toml`.
 4. Run the check (step 5), then start the service (step 6).
-5. Compare rooms: `linkwatch compare <session-1> <session-2> > compare.md`
+5. Compare rooms:
+   `sudo linkwatch --config /etc/linkwatch/linkwatch.toml compare <session-1> <session-2> > compare.md`
 
 ## 9. Update and remove
 
 - Update: download the new package (step 2) and install it with `sudo dpkg -i`. A running
-  service restarts and continues the same session. A stopped service stays stopped, and a disabled
-  service stays disabled. If you changed the configuration and the new package has a different
+  service restarts and continues the same session. A stopped service stays stopped. A disabled
+  service stays disabled *(next release)*. If you changed the configuration and the new package has a different
   default file, `dpkg` asks which one to use: press Enter to keep yours.
 - Remove the program, keep the data: `sudo dpkg -r linkwatch`. The folder `/etc/linkwatch` and the
   file `/etc/sysctl.d/90-linkwatch.conf` stay too. The system user `linkwatch` stays, with its
@@ -711,7 +721,7 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` shows every key with
   install then has the journal group again. Delete it with
   `sudo rm /etc/systemd/system/linkwatch.service.d/50-evidence-diagnose.conf`.
 
-With an `.rpm` package:
+With an `.rpm` package *(next release)*:
 
 - Update: `sudo dnf upgrade ./linkwatch_<version>.<arch>.rpm`. Your edited configuration stays.
   When the new package has a different default file, `rpm` puts it beside yours as `.rpmnew`.
@@ -727,6 +737,9 @@ With an `.rpm` package:
 - Install again after a removal: the package puts your `.rpmsave` file back as `linkwatch.toml`
   and writes the default file beside it as `.rpmnew`. It makes no new web token. So the UI listens
   where your configuration says.
+
+An installation with `deploy/install.sh` (no package): run `sudo deploy/install.sh --uninstall`. It removes
+the program, the service and the sysctl file. The configuration, the data and the user stay.
 
 ### Web token and listen address after an update
 
@@ -772,4 +785,6 @@ you update.
 | Service is not `active` | `journalctl -u linkwatch -n 50` shows the error |
 | Web UI does not open from the phone | Run `sudo linkwatch web token` and open an address that it shows. Use the same network (a guest Wi-Fi often blocks it). After an update from 0.x, see step 9 |
 | The token is lost, or the browser asks for it again | `sudo linkwatch web token` shows it |
+| `check` does not show your settings | Add `--config /etc/linkwatch/linkwatch.toml` after `linkwatch` |
+| The service does not start after a change of the configuration | `journalctl -u linkwatch -n 50` names the line. A usual cause: the same block, for example `[site]`, two times |
 | `cannot read config ... Permission denied` | Use `sudo`: the configuration can hold a token and only root and the `linkwatch` group can read it |

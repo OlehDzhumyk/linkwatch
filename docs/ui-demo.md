@@ -1,5 +1,7 @@
 # UI demo harness
 
+For developers of the web UI.
+
 See the web UI with no daemon, no network probing and no Rust build. It runs on the Mac.
 
 ## Start

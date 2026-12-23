@@ -21,7 +21,7 @@ Rules:
 
 - A playbook names no cause and changes no verdict. The analyzer decides the verdict.
 - The free physical step comes before `diagnose` and `deep`.
-- `deep` is time-limited: `linkwatch level deep --hours 48`, or the web UI (owner token).
+- `deep` is time-limited: `sudo linkwatch level deep --hours 48`, or the web UI (owner token).
 - `diagnose` needs root once: `sudo linkwatch level diagnose`, then restart the service.
 
 One typed table holds the rows, the codes, the physical steps and the level of each playbook:
@@ -30,7 +30,7 @@ One typed table holds the rows, the codes, the physical steps and the level of e
 differ, or when a row or an advisor code does not exist.
 
 Honest limit: the claim "about 90 % of home scenarios" is not measured. Only the fault lab
-([FAULT-LAB.md](FAULT-LAB.md), after 1.0) can score it against known faults.
+([FAULT-LAB.md](FAULT-LAB.md), not built yet) can score it against known faults.
 
 ## P1. Wi-Fi drops in the evening
 

@@ -1,17 +1,20 @@
 # linkwatch Features & Architecture
 
-Detailed technical reference of what `linkwatch` currently implements and how each subsystem works.
+Technical reference of what `linkwatch` does. To install it and to read a result, start with [INSTALL.md](INSTALL.md).
+
+This page describes the next release. The newest release, 1.1.1, does not have the parts with the mark *(next release)*.
 
 ---
 
 ## 1. Design Guarantees
 
-- **Pure Rust, zero `unsafe`, zero subprocesses:** `#![forbid(unsafe_code)]` across the crate. All probes, netlink Wi-Fi queries, sysfs/procfs reads, UPnP/SOAP, HTTP Digest, OpenWrt `ubus`, SNMP v1/v2c, and HTTPS CVE lookups run through typed sockets and Rust crates (`rustls` + `ring` for TLS). Never invokes `ping`, `iw`, `ip`, `curl`, or `snmpwalk`.
+- **No own `unsafe`, no subprocesses:** `#![forbid(unsafe_code)]` in each crate. The crypto library `ring` *(next release; 1.1.1 has `rustls-rustcrypto`)* has C and assembly parts. All probes, netlink Wi-Fi queries, sysfs/procfs reads, UPnP/SOAP, HTTP Digest, OpenWrt `ubus`, SNMP v2c, and HTTPS requests run through sockets and Rust crates. Never invokes `ping`, `iw`, `ip`, `curl`, or `snmpwalk`.
 - **Explicit timeouts & bounded memory:** Every socket read, connect, discovery, and channel queue is bounded. Slow web clients or full storage channels never stall the per-second monitor loop.
 - **Privacy by design:**
-  - LAN device sweeps (`lan_s`) store and transmit only integer counts (`probed`, `ping_alive`, `arp_alive`, `unique_seen`). MAC deduplication hashes addresses in memory using a per-run salted hasher (`DeviceCounter`, capped at 4096 entries); IP/MAC lists are never persisted.
+  - LAN device sweeps (`lan_s`) store and transmit only integer counts (`probed`, `ping_alive`, `arp_alive`, `unique_seen`). MAC deduplication hashes addresses in memory using a per-run salted hasher (`DeviceCounter`, capped at 4096 entries); the sweep stores no IP or MAC list. Other records do hold addresses: a session stores the MAC of the router, and the names and BSSIDs of the Wi-Fi networks in range.
   - Router probe credentials (`username`, `password`, `community`) live only in RAM during a single `POST /api/router/probe` call, are redacted from `Debug` formatting (`[redacted]`), and are never written to disk or returned in HTTP responses.
-- **Offline-first Web UI:** HTML, ES modules, and CSS are compiled in (`include_str!`), require no CDN or Node at runtime, and enforce strict Content Security Policy (`default-src 'self'`, `form-action 'none'`, no inline scripts/styles). External HTTPS connections occur **only** when the user explicitly triggers a manual CVE check.
+- **Offline-first Web UI:** HTML, ES modules, and CSS are compiled in (`include_str!`), require no CDN or Node at runtime, and enforce strict Content Security Policy (`default-src 'self'`, `form-action 'none'`, no inline scripts/styles).
+- **What goes to the internet:** the probes and the speed test (plain HTTP); the CVE lookup, only when you press the button; the pushes, only with `[alerts] enabled = true`; STUN, only with `targets.stun`. There is no telemetry and no version check.
 
 ---
 
@@ -24,10 +27,10 @@ For every configured or auto-detected physical interface (bound with `SO_BINDTOD
 | **Link** | `sysfs` / `getifaddrs` (`crates/lw-sense/src/link.rs`) | Unplugged cable, interface down, disassociated Wi-Fi |
 | **Wi-Fi** | `nl80211` generic netlink (`crates/lw-sense/src/wifi/`) | Weak RSSI, busy channel airtime, high TX retries, disconnects, roaming |
 | **Router (GW)** | Unprivileged `SOCK_DGRAM` ICMP + optional UPnP IGD | Local Wi-Fi hop or gateway hang/reboot |
-| **ISP hop** | TTL-limited probe (`IP_TTL 2..=4` via `IP_RECVERR`) to first public IPv4 hop that answers echo (silent BNG/BRAS hops and private/CGNAT second-NAT hops are not used) | Access modem / DOCSIS / DSL / FTTH line fault |
+| **ISP hop** | TTL-limited probe (`IP_TTL 2..=4` via `IP_RECVERR`) to the first IPv4 hop after the router that is not in your home. It must answer echo; else there is no ISP hop. A private address (10.x, for example) counts as the ISP unless it answers within 1 ms of the router: then it is a second router of the home | Access modem / DOCSIS / DSL / FTTH line fault |
 | **Internet** | Multiple public IPs (ICMP + TCP connect to `:443`) | Upstream transit outage (only `WanDown` when **all** internet targets fail) |
 | **DNS** | Hand-built UDP DNS A-record query to system or configured resolvers | DNS resolution fault independent of IP connectivity |
-| **Public address** (optional, task 0225) | A STUN Binding request (RFC 8489, UDP, bound to the interface, 1 s timeout) to the servers of `targets.stun`, every 5 min per good path and once after a path recovers. **Off by default** (empty list): a STUN server is a third party, and it sees the public address. Only a salted hash and a class (`public`, `cgnat`, `private`, `unknown`) are stored, in a `public_addr` event on the first answer of a run and on a change; never the address. No answer is no data, never an outage. Cost: about 24 packets per hour and 30–45 KB per day per path | Provider reconnect with a new address; CGNAT (collected only: no verdict reads it yet) |
+| **Public address** (optional) | A STUN Binding request (RFC 8489, UDP, bound to the interface, 1 s timeout) to the servers of `targets.stun`, every 5 min per good path and once after a path recovers. **Off by default** (empty list): a STUN server is a third party, and it sees the public address. Only a salted hash and a class (`public`, `cgnat`, `private`, `unknown`) are stored, in a `public_addr` event on the first answer of a run and on a change; never the address. No answer is no data, never an outage. Cost: about 24 packets per hour and 30–45 KB per day per path | Provider reconnect with a new address; CGNAT (collected only: no verdict reads it yet) |
 | **Speed** | Periodic plain HTTP/1.1 download (`crates/lw-speed/src/lib.rs`, one interface at a time, skipping TCP warmup window). The addresses of `speed.urls` are tried in order; a redirect to HTTPS or a web page in place of the file is a failed try, not a speed. Default: every 6 h, at most 8 s and 50 MiB per test (about 200 MiB per day per interface) | Evening / peak bandwidth throttling or bufferbloat under load |
 
 ### Debouncing & Cross-Path Verdicts
@@ -48,7 +51,7 @@ For every configured or auto-detected physical interface (bound with `SO_BINDTOD
 Implemented over hand-parsed `nl80211` generic netlink attributes and TLVs:
 - **Station stats:** RSSI (instant + signal average), TX/RX bitrates, cumulative TX retries and failures, connected BSSID, frequency/channel, channel width (20/40/80/160 MHz), and `power_save` state.
 - **Channel survey:** Airtime busy/noise ratios (`ChannelLoad`) handling driver counter resets.
-- **Busy channel against its usual level:** the report names the time when a channel was much busier than usual in this session, with both numbers, as a likely reason. An outage in this time blames neither the router nor the line without other evidence (ADR 0025).
+- **Busy channel against its usual level** *(next release)*: the report names the time when a channel was much busier than usual in this session, with both numbers, as a likely reason. An outage in this time blames neither the router nor the line without other evidence (ADR 0025).
 - **MLME kernel events:** Disconnections (`wifi_disconnect`) capture reason codes and whether initiated by the AP (`by_ap`) or locally, plus roaming across BSSIDs (`roam`) and AP channel switches (`channel_change`).
 - **Passive beacon / probe-response Security IEs (`ScanBss`):**
   - Parses RSN (`IE 48`), WPA1 (`IE 221` MS OUI `00:50:F2:01`), WPS (`IE 221` MS OUI `00:50:F2:04`), and `BSS_CAPABILITY` privacy bit (`IE` + NL80211 capability).
@@ -86,12 +89,12 @@ Read-only router auditing accessible from the **Diagnostics** tab and `/api/rout
 
 ### Modular Adapters
 1. **`upnp`** (no credentials): fetches IGDv1/v2 device XML + status + link properties (`vendor`, `model`, `firmware_hint`, `admin_url`, `uptime_s`, WAN rates).
-2. **`snmp`** (SNMP v1/v2c over UDP `:161`, default community `public`): queries standard MIB-II OIDs (`sysDescr`, `sysUpTime`, `sysName`, `ifNumber` under `1.3.6.1.2.1.*`) plus `ifDescr`, `ifInErrors`, `ifOutErrors`, and `ifOutDiscards` on interfaces `1..=8` to flag non-zero port errors.
+2. **`snmp`** (SNMP v2c over UDP `:161`, default community `public`): queries standard MIB-II OIDs (`sysDescr`, `sysUpTime`, `sysName`, `ifNumber` under `1.3.6.1.2.1.*`) plus `ifDescr`, `ifInErrors`, `ifOutErrors`, and `ifOutDiscards` on interfaces `1..=8` to flag non-zero port errors.
 3. **`tr064`** (HTTP SOAP on gateway port `49000`, `/upnp/control/deviceinfo`): queries `DeviceInfo:1#GetInfo` unauthenticated or with RFC 2617 HTTP Digest MD5 auth (`username`/`password`) for `NewManufacturerName`, `NewModelName`, `NewSoftwareVersion`, `NewUpTime`, `NewHardwareVersion`.
 4. **`openwrt`** (LuCI `ubus` JSON-RPC over HTTP `/ubus`): authenticates `session.login`, queries `system.board` (`model`, release description/version, kernel) and `system.info` (`uptime`).
 5. **`mikrotik`** (RouterOS REST over local HTTP `/rest/system/resource` and `/rest/system/routerboard`, optional Basic auth): reads board/model, RouterOS version, RouterBOARD firmware, uptime (`parse_mikrotik_uptime`), architecture, CPU load, and free memory.
 6. **`http`** (HTTP `GET /` on port `80`, optional Basic auth): reads `Server` response header and HTML `<title>` banner.
-7. **`auto`**: passively runs `upnp` -> `snmp` (when community given) -> `http` without credentials; with credentials, probes `tr064`, `openwrt`, and `mikrotik` (when firmware is still unknown).
+7. **`auto`**: runs `upnp`, then `http`, then `snmp` when a community is given. With a password it also runs `openwrt`, then `tr064`, then `mikrotik` (when the firmware is still unknown).
 
 ### Gateway LAN Port Scan
 Fast concurrent TCP connect check (650 ms timeout per port) on RFC1918/loopback gateway ports:
@@ -101,18 +104,25 @@ Fast concurrent TCP connect check (650 ms timeout per port) on RFC1918/loopback 
 
 ### Security Boundaries
 - `validate_local_host()` accepts **only** RFC1918 private, loopback, or link-local IPv4 addresses (rejecting public IPs like `8.8.8.8` with HTTP 400 to prevent SSRF).
-- Active `POST /api/router/probe` requires `[web] token` configured + authenticated request + same-origin check + `application/json` + 5 s rate limit (`429 Too Many Requests` with `Retry-After`). A device without a sign-in ("Full access for everyone") can probe only the router of the home network; another host in the request is a `403`. Its UPnP probe goes to `[router] upnp_url` when the owner set one.
+- Active `POST /api/router/probe` requires `[web] token` configured + authenticated request + same-origin check + `application/json` + 5 s rate limit (`429 Too Many Requests` with `Retry-After`). A device without a sign-in ("Full access for everyone", *next release*) can probe only the router of the home network; another host in the request is a `403`. Its UPnP probe goes to `[router] upnp_url` when the owner set one.
 
 ---
 
 ## 7. On-Demand CVE & CISA KEV Lookup (`crates/lw-router/src/cve.rs`, feature `cve`)
 
+**The result is a hint, not a proof.** Known limits ([CVE-ANALYZER.md](CVE-ANALYZER.md) §3):
+
+- The online result is a keyword search. It is not compared with your firmware version: a listed CVE can be corrected in your version, or be about another product.
+- NVD gives at most 25 entries, the oldest ones. A new CVE can be missing.
+- The CIRCL query gives no result today: linkwatch cannot read the format of the answer.
+- An empty result does not mean that the router is safe.
+
 Runs **only** when manually triggered via **Check CVEs** (`POST /api/router/cve`):
-1. Requires `[web] token` configured, authenticated caller, same-origin header, JSON body, validated `model` (1–128 non-control chars), and 5 s rate limit.
-2. Uses `rustls` TLS (`ring` + `webpki-roots`), bounded response limits (`2 MiB` API / `6 MiB` KEV feed, gzip decoding).
+1. Requires `[web] token` configured, authenticated caller, same-origin header, JSON body, validated `model` (1–120 ASCII characters), and 5 s rate limit.
+2. Uses `rustls` TLS, bounded response limits (`2 MiB` API / `6 MiB` KEV feed, gzip decoding).
 3. Normalizes noisy device strings via `normalize_device_query` (strips generic phrases like `"wireless router"`, removes duplicate vendor prefixes, infers common vendors like `tp-link`, `asus`, `mikrotik`, `avm`, `ubiquiti`, `netgear`, `d-link`, `openwrt`) and compares dotted versions via `version_lt`.
 4. Fetches and caches CISA Known Exploited Vulnerabilities (`<data_dir>/kev-cache.json`, 24 h TTL).
-5. Queries `https://vulnerability.circl.lu/api/vulnerability/search/<vendor>/<model>` first (when vendor is given), falling back to NIST NVD 2.0 (`https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=...`, optionally authenticating with `[router] nvd_api_key`).
+5. Sends the vendor and the model to `https://vulnerability.circl.lu/api/vulnerability/search/<vendor>/<model>` (when the vendor is given), then to NIST NVD 2.0 (`https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=...`, optionally authenticating with `[router] nvd_api_key`).
 6. If online APIs return no hits or are unreachable, falls back cleanly to an optional local offline bundle (`<data_dir>/cve-bundle.json.gz` or `cve-bundle.json`), skipping CVEs patched below the supplied `firmware` version (`affected_below`).
 7. Caches normalized results per `(vendor, model, firmware)` for 24 hours in `<data_dir>/cve-cache.json` (up to 64 entries) and tags any matching CISA KEV entry.
 
@@ -129,7 +139,7 @@ Pure rule engine combining `LiveSnapshot` and cached `RouterAudit` into prioriti
 | `wifi_wps_<if>` | Connected BSS advertises WPS IE | `security` | Disable WPS to prevent PIN brute-force attacks |
 | `port_high_<port>` | Gateway port `21` (FTP) or `23` (Telnet) open | `security` | Disable insecure cleartext service in router admin |
 | `port_http_<port>` | Gateway HTTP `80`/`8080` open while `443` closed | `security` | Enable HTTPS router management if supported |
-| `wifi_weak_<if>` | Connected RSSI `< -75 dBm` | `wifi` | Move closer, reposition clear of concrete/bath walls, or wire an AP |
+| `wifi_weak_<if>` | Connected RSSI `<= -75 dBm` | `wifi` | Move closer, reposition clear of concrete/bath walls, or wire an AP |
 | `wifi_ps_<if>` | Interface `power_save == true` | `wifi` | Disable with `iw dev <if> set power_save off` |
 | `wifi_24_overlap_<if>` | 2.4 GHz channel not in `{1, 6, 11}` | `wifi` | Switch to cleanest of `{1, 6, 11}` at 20 MHz |
 | `wifi_24_40mhz_<if>` | 2.4 GHz channel width is 40 MHz | `wifi` | Narrow 2.4 GHz width to 20 MHz |
@@ -138,6 +148,10 @@ Pure rule engine combining `LiveSnapshot` and cached `RouterAudit` into prioriti
 | `router_bufferbloat` | UPnP WAN traffic `> 50 Mbit/s` and internet RTT `> 80 ms` | `router` | Enable SQM / Smart Queue Management / QoS shaping |
 | `host_throttled` | Observer host reports active throttling/undervoltage | `observer` | Upgrade power supply for reliable telemetry |
 | `host_ntp` | `clock_synced == false` | `observer` | Fix NTP so multi-session comparisons align |
+| `verdict_<verdict>` | The live verdict is not healthy | `network` | By the layer of the verdict |
+| `verdict_host_stalled` | The live verdict can come from a stall of the measuring computer | `observer` | Reduce the load on the computer |
+| `verdict_one_path` | Only one path takes part in the live verdict | `network` | Connect a second path |
+| `all_clean` | No other item | `wifi` | – |
 | `host_temp` | Host CPU temperature `>= 75 °C` (`>= 85 °C` critical) | `observer` | Improve cooling/airflow around observer |
 
 ---
@@ -146,9 +160,11 @@ Pure rule engine combining `LiveSnapshot` and cached `RouterAudit` into prioriti
 
 Continuous detectors emitting `EventKind::Security` events onto the event stream:
 - **`gateway_mac_change`:** detects gateway MAC address changes on an interface or conflicting MACs for the same gateway IP across interfaces.
-- **`rogue_gateway` / `rogue_dhcp`:** detects unexpected default gateway or DHCP server transitions within a session.
-- **Evil-twin AP detection:** flags unknown OUI MAC prefixes broadcasting an already-known local SSID.
-- **DNS anomaly detection:** alerts when a public hostname resolves to RFC1918/private IP space or when resolvers return disjoint `/16` address prefixes consecutively.
+- **`rogue_gateway`:** detects unexpected default gateway or DHCP server transitions within a session.
+- **`evil_twin`:** flags unknown OUI MAC prefixes broadcasting an already-known local SSID.
+- **`dns_mismatch`:** a public name resolves to a private address (`high`), or two resolvers give disjoint `/16` prefixes in 3 checks in a row (`low`; a CDN can cause this).
+
+These are signs, not proofs: a mesh system or a new router can cause the first three.
 
 ---
 
@@ -175,43 +191,29 @@ Describes physical spaces cleanly in TOML without hard-coded buildings:
 3. **Map:** building and floor selector, unit floor plan with walls, doors and RF obstacle estimates (`RfPathEstimate`), optional floor above or below, measurement switch with confirmation, plan checklist and **Points table**. The plan needs `[site] file`; without it the points are free text.
 4. **Diagnostics:** **Recommendations**, Wi-Fi link details, Wi-Fi environment (scan filters, overlapping-channel spectrum, table with **Security** & **WPS** badges), observer and session, router UPnP telemetry, LAN sweep, observer and security events, and **Router audit & firmware CVEs**.
 
-- **Extensible i18n (`EN` / `UA`):** Header language selector (`#lang-sel`) switches static labels, tooltips, verdicts, path states, advisor chrome, and RF notes dynamically (`localStorage` key `lw-lang`, auto-detects `navigator.languages` on first visit; see [docs/I18N.md](I18N.md)).
+- **Languages (`EN` / `UA`):** the language selector in the ⋯ menu (`#lang-sel`) switches static labels, tooltips, verdicts, path states, advisor chrome, and RF notes dynamically (`localStorage` key `lw-lang`, auto-detects `navigator.languages` on first visit; see [docs/I18N.md](I18N.md)).
 - The header menu also selects the theme (`Auto`, `Light`, `Dark`).
 - Interactive `ⓘ` tooltips explain thresholds and causes on hover (desktop), tap (mobile), and `Esc` (close).
 
 ### Access page
 
-**Access** in the ⋯ menu (`#access`; English and Ukrainian) lets a new device in, refuses it and ends its access. A device with view-only access does not see the page; the service refuses its requests too.
+*(Next release.)* **Access** in the ⋯ menu (`#access`) lets a new device in, refuses it and ends its access. A device with view-only access does not see the page; the service refuses its requests too.
 
 1. The new device opens linkwatch and shows a code. The page lists each waiting device: browser and system, address, network, time. It gets no code from the service.
 2. Type the first 4 characters of the code. The page names the one device with this code; only then "Let in" works.
 3. "Devices with access" lists each device with its kind and last use, and "Revoke".
 
-| | Browser on the measuring computer (`sudo linkwatch web open`) | Other device with full access |
-|---|---|---|
-| Let in | view only or full access | view only |
-| Revoke | each other device, "Revoke all", "End old sign-ins" | view-only devices and itself |
+What each device can do:
 
-**Home mode** (the card "Home mode" of the web UI or `sudo linkwatch web home`, off by default): your home is one router MAC and at most 4 Wi-Fi names of it. Alone it gives no access without a sign-in.
-
-| Home mode | A sign-in that you use | Let in a device for viewing from a phone |
-|---|---|---|
-| off | ends 90 days after it was made | yes |
-| at home | ends 90 days after the last day of use | yes |
-| not home, another router, not known | the end stays | no, only on the measuring computer |
-
-**Home mode in the web UI:** a mark in the top bar ("Home", "Not home", "Router changed", or "Home · open to all" on every page while everyone has full access; a narrow page on the measuring computer shows the state in its place when the computer is not at home) opens the card.
-
-| In the web UI | Browser on the measuring computer | Other device with full access | Device without a sign-in ("everyone") | View only |
+| | Browser on the measuring computer (`sudo linkwatch web open`) | Other device with full access | Device without a sign-in ("everyone") | View only |
 |---|---|---|---|---|
-| The offer on "Now", "Turn on", "Yes, this is my new router", "Full access for everyone" on | yes | no | no | no |
-| "Turn off" of home mode and of "everyone" | yes | yes | yes | no |
-| The mark and the card | yes | yes | yes | yes, without the network and without buttons |
-| Devices and codes (page "Access") | yes | yes | no | no |
+| Let in | view only or full access | view only; with home mode on, only at home | no | no |
+| Revoke | each other device, "Revoke all", "End old sign-ins" | view-only devices and itself | no | no |
+| Turn on home mode or "Full access for everyone", confirm a new router | yes | no | no | no |
+| Turn them off | yes | yes | yes | no |
+| See the mark and the card of home mode | yes | yes | yes | yes, without the network and without buttons |
 
-**A new measurement at home** starts without the question "This closes the session …": the service waits 5 s, and each page with full access shows the time and "Cancel". It also starts when the page is closed. At the end of the 5 s the service checks again that the browser that asked has access and is at home. If the start fails, or gives no answer in 60 s, each page with full access says it until you close the line (1 h at most). Not at home the question stays.
-
-**Full access for everyone** (the same card, or `sudo linkwatch web home everyone on`, off by default): each device on the home network has full access without a sign-in. It has no right over devices and sign-ins, and gets no key. It can probe only the router of the home network (`POST /api/router/probe`). Each fact that is not known means "no access": the router, the password of the Wi-Fi, the interfaces in the same address range, the route back to the device.
+How to use home mode and "Full access for everyone": [INSTALL, Home mode](INSTALL.md#home-mode). Their limits: [LIMITS](LIMITS.md#access-to-the-web-ui).
 
 ### HTTP & SSE API Summary
 
@@ -235,52 +237,51 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 | `GET` | `/api/sessions/{id}/summary` | Token (if set) / Host | Stored or computed session summary |
 | `GET` | `/api/sessions/{id}/events` | Token (if set) / Host | Historical session events (`?limit=`) |
 | `GET` | `/api/live` | Token (if set) / Host | SSE stream of real-time `Envelope` records |
-| `GET` | `/api/control` | Token (if set) / Host | Check if UI control is enabled + known points; for an owner also `undo`: if a new measurement needs no question here (at home), and the one that waits or how the last one ended |
-| `POST` | `/api/control/session` | Token required + SameOrigin + JSON + 10 s limit | Switch measurement session `{point?, label?, note?}`; with `"undo": true` at home the answer is 202 and the switch starts after 5 s, not at home 409; with or without `undo` 409 while another switch waits or starts |
-| `POST` | `/api/control/cancel` | Token required + SameOrigin + JSON | Cancel the new measurement that waits `{"id": <from the answer>}`; 409 when it has started |
-| `GET` | `/api/router/audit` | Token (if set) / Host | Cached or passive UPnP/SNMP/HTTP audit + gateway ports |
+| `GET` | `/api/control` | Token (if set) / Host | Check if UI control is enabled + known points; for an owner also `undo` *(next release)*: if a new measurement needs no question here (at home), and the one that waits or how the last one ended |
+| `POST` | `/api/control/session` | Token required + SameOrigin + JSON + 10 s limit | Switch measurement session `{point?, label?, note?}`. *Next release:* with `"undo": true` at home the answer is 202 and the switch starts after 5 s, not at home 409; with or without `undo` 409 while another switch waits or starts |
+| `POST` | `/api/control/cancel` | Token required + SameOrigin + JSON | *(Next release.)* Cancel the new measurement that waits `{"id": <from the answer>}`; 409 when it has started |
+| `GET` | `/api/router/audit` | Token (if set) / Host | The result of the last probe. It sends nothing to the network |
 | `POST` | `/api/router/probe` | Token required + SameOrigin + JSON + 5 s limit | Active adapter probe `{adapter?, host?, username?, password?, community?}` |
 | `POST` | `/api/router/cve` | Token required + SameOrigin + JSON + 5 s limit | Manual CVE/KEV lookup `{vendor?, model, firmware?}` |
-| `GET` | `/api/home` | Sign-in required, also with `view = "open"` | State of home mode for this request (`off`, `home`, `router_changed`, `away`, `unknown`) and `everyone` (true: each device on the home network has full access); with full access also the saved home, the networks of now with the reason why one cannot be a home, and the offer to save |
-| `POST` | `/api/home` | Token required + SameOrigin + JSON | Only on the measuring computer: `{"on": true, "seen": "<hash of the offer>"}`, `{"everyone": true, "seen": "<hash of the saved home>"}` and `{"decline": true}`; `{"on": false}` and `{"everyone": false}` with full access; 409 when the network changed |
+| `GET` | `/api/home` | Sign-in required, also with `view = "open"` | *(Next release.)* State of home mode for this request (`off`, `home`, `router_changed`, `away`, `unknown`) and `everyone` (true: each device on the home network has full access); with full access also the saved home, the networks of now with the reason why one cannot be a home, and the offer to save |
+| `POST` | `/api/home` | Token required + SameOrigin + JSON | *(Next release.)* Only on the measuring computer: `{"on": true, "seen": "<hash of the offer>"}`, `{"everyone": true, "seen": "<hash of the saved home>"}` and `{"decline": true}`; `{"on": false}` and `{"everyone": false}` with full access; 409 when the network changed |
 | `GET` | `/api/advice` | Token (if set) / Host | Evaluated config & security recommendations |
+| `GET` | `/api/stats` | Token (if set) / Host | Statistics from the daily summaries (`?period=day\|week\|month\|all&end=YYYY-MM-DD`) |
+| `GET` | `/api/sessions/{id}/evidence` | Token (if set) / Host | Evidence bundles of a session; `/evidence/{key}` gives one |
+| `GET` | `/api/marks` | Token (if set) / Host | Marks of a session (`?session=`); the note only with full access |
+| `POST` | `/api/mark` | Token required + SameOrigin + JSON + 10 s limit | Mark "bad now" `{note?, ago_s?}` |
+| `GET` | `/api/level` | Token (if set) / Host | Evidence level in force and its end |
+| `POST` | `/api/level` | Token required + SameOrigin + JSON | `{"hours": N}` sets `deep`, `{"off": true}` ends it |
+| `POST` | `/api/start-check` | Token required + SameOrigin + JSON + 30 s limit | Run the start check again |
+
+The routes `/api/pair*`, `/api/credentials*` and `/api/host/link` are for the web UI and the `web` commands.
 
 ---
 
 ## 12. CLI, Offline Analysis & Storage Format
 
 ### Subcommands
-- `linkwatch check [--deep]` — preflight checks: `CAP_NET_ADMIN`/scan capability, physical interfaces, ARP sysctls (`arp_ignore`, `arp_announce`, `rp_filter`), Wi-Fi `power_save`, NTP sync, disk space, web bind port, gateway LAN admin ports, and UPnP IGD responsiveness (when enabled). `--deep` adds about 10 s of active self-tests (timer jitter, loopback RTT, CPU/IO pressure, path proof).
-- `linkwatch run [--point ID] [--label TXT] [--new-session] [--no-web]` — continuous monitor loop (systemd `Type=notify` watchdog; auto-resumes unfinished sessions `< 12 h` unless `--new-session`).
+
+The list of commands and options: [README, CLI Usage](../README.md#cli-usage). More about some of them:
+
+- `check` examines: the right to scan (`CAP_NET_ADMIN`), physical interfaces, ARP sysctls (`arp_ignore`, `arp_announce`, `rp_filter`), Wi-Fi power save, clock sync, disk space, web port, web token file, alert settings, the admin ports of the router, and UPnP (when enabled). `--deep` adds timer jitter, loopback RTT, CPU and IO pressure, and the path proof.
+- `run` continues an unfinished session that is less than 12 h old, with the same point, label, note and measurement settings. `--new-session` starts a new one.
+- `mark`: the running service accepts the mark within 5 s.
+- `calibrate` writes `<data_dir>/calibration.json`.
+- `analyze` also gives: modem T3/T4 lines of the router log beside the outages, results per band, delay under load against idle delay, and patterns by hour.
+- `compare` checks that the sessions are of the same network, and separates outages at the same time (within `--tolerance-s`) from faults of one room.
+
+### Pushes and digest
+
 - **Optional `ntfy` Alerts (`[alerts]`):** Non-blocking HTTP/HTTPS POST notifications (plain text, no JSON webhook) on sustained outage verdicts (`>= min_outage_s`), recovery back to `all_ok`, and security detector events (`security_events = true`), bounded by per-key cooldown (`cooldown_s`). A push never shows a MAC address or a non-public IPv4 address (they read `<mac>` and `<private address>`); the full text stays in the event record and the web UI.
 - **Optional digest (`[alerts] digest = "weekly"|"monthly"`, default `off`):** one short ntfy push per period with the numbers of the Statistics view (Monday 08:00 local time for the 7 days before; the 1st for the month before). It needs `enabled = true` and a `webhook_url`. It never shows the note of a mark.
-- `linkwatch mark [--note TEXT] [--ago SECONDS]` — mark "bad now" (the CLI form of the web button); runs as root or user `linkwatch`; the running service accepts it within 5 s.
-- `linkwatch web home [on|off|everyone on|everyone off] [--yes]` — show the home network and if this computer is at home; make the network of now the home (or confirm a new router); turn home mode off; give each device on the home network full access without a sign-in, or stop it. Needs sudo and the running service.
-- `linkwatch config` — print effective configuration as TOML. The web token, the alert token and URL and the NVD key show as `"<hidden>"`; `--show-secrets` prints them.
-- `linkwatch calibrate [--seconds 60]` — idle baseline of every path, written to `<data_dir>/calibration.json`. Informational: `analyze` and `compare` do not read it yet.
-- `linkwatch sessions` — list recorded session directories with timestamps, point IDs, and completion state.
-- `linkwatch analyze [SESSION] [--router-log FILE] [--json]` — single-session report with DOCSIS modem T3/T4 log correlation, per-band breakdown, bufferbloat vs idle RTT, median/MAD anomalies, and repeating hourly/period patterns.
-- `linkwatch compare S1 S2 [S3...] [--tolerance-s 2.0] [--json]` — multi-session comparison verifying network fingerprint overlap and isolating shared upstream outages (`±2 s` aligned) from room-local Wi-Fi defects.
-- `linkwatch support-report [SESSION...] [--audience isp|landlord|admin] [--lang en|uk] [--redact standard|strict|none] [--format text|md|html|json] [--router-log FILE] [--tolerance-s 2.0]` — redacted pack for a third party.
-- `analyze`, `compare` and `support-report` accept `--reclassify`: compute the path state of every sample again with the current classifier (default off).
-- Every command accepts `--config FILE` (or `LINKWATCH_CONFIG`) and `--data-dir DIR`.
 
 ### Session Files (`<data_dir>/<session>/`)
-- `meta.json` — session ID, timestamps, observer hostname/`host_id`, point, label, note, full config, initial `NetworkFingerprint`.
-- `samples-YYYYMMDD.jsonl` — per-tick interface link + probe states.
-- `events-YYYYMMDD.jsonl` — state changes, verdicts, roaming, MLME disconnects, security events, heartbeats.
-- `wifi-YYYYMMDD.jsonl` — `WifiStation`, `Survey`, `ChannelLoad`, and `ScanReport` records.
-- `speed-YYYYMMDD.jsonl` — download throughput test results.
-- `host-YYYYMMDD.jsonl` — `HostSample`, `RouterSample` (UPnP), and `LanSample` records.
-- `heartbeat` — atomically updated Unix-day sentinel for crash-gap measurement.
+
+The list of files: [README, Session Data Layout](../README.md#session-data-layout). Also:
+
+- `daily/` — one summary per UTC day; the Statistics view reads it.
 - `addr_salt` — the random salt of the public address hash (only with `targets.stun`; mode 0600; never in the API, a support pack or an evidence bundle).
-- `summary.json` — generated on graceful stop.
 - Old day `.jsonl` files are background-compressed to `.jsonl.gz` (`[storage] compress_old = true`), with disk-pressure degradation below `min_free_bytes` and `critical_free_bytes`.
-
----
-
-## 13. License
-
-Distributed under **[PolyForm Shield 1.0.0](../LICENSE.md)** (`Required Notice: Copyright (c) 2026 OlehDzhumyk`). Free to use, modify, and share for personal or internal business purposes, prohibiting competing products/services.
 
 What linkwatch cannot see: [LIMITS.md](LIMITS.md).

@@ -1,5 +1,7 @@
 # Store: accepted limits
 
+For developers. The limits that a user meets are in [LIMITS.md](LIMITS.md).
+
 The store (`crates/lw-store`) writes the files of a session. This page lists the limits that a
 review found and that the project accepts, each with its reason. The thresholds and their reasons
 are in `crates/lw-store/src/limits.rs`.
