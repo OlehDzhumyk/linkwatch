@@ -84,6 +84,37 @@ fn exactly_one_path_that_takes_part_gets_the_router_caveat() {
     assert_eq!(tick_of(&mut set, at(0), LinkDown, LinkDown), (Verdict::Unknown, false));
 }
 
+/// Task 0816 (ADR 0027): the router answer on the path fed last fills the silent tick of the path fed
+/// first, in the same tick. The cable fails 20 s earlier and has no proof (2 of 30 ticks silent on both
+/// sides); the Wi-Fi loses 2 of 10 ticks, one of them the last, and the cable has the answers.
+#[test]
+fn an_answer_on_a_path_fed_later_counts_in_the_same_tick() {
+    let verdict = |cable_gateway: u8| {
+        let (mut set, mut hop, mut live) =
+            (PathSet::new(&Classify::default(), ["wlan0", "eth0"].into_iter(), t0()), IspHop::new(None), None);
+        for i in 0..40 {
+            set.begin_tick();
+            for (iface, role, fails, silent) in
+                [("wlan0", IfaceRole::Wifi, i >= 30, [33, 39].contains(&i)), ("eth0", IfaceRole::Ethernet, i >= 10, [12, 16].contains(&i))]
+            {
+                let mut s = super::speedtest_tests::sample(iface, role, !fails);
+                if silent {
+                    s.gw = Some(ProbeResult::fail("timeout"));
+                }
+                if iface == "eth0" {
+                    s.link.as_mut().expect("a read link").gateway = Some(Ipv4Addr::new(192, 0, 2, cable_gateway));
+                }
+                set.feed(&mut hop, &mut s, false, t0() + CD::seconds(i)).expect("a path of the run");
+            }
+            live = Some(set.tick().of_tick(false));
+        }
+        let live = live.expect("a tick");
+        (live.verdict, live.part_proven)
+    };
+    assert_eq!(verdict(1), (Verdict::UpstreamProblem, true));
+    assert_eq!(verdict(2), (Verdict::RouterOrBeyond, false), "another router");
+}
+
 fn t0() -> chrono::DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap()
 }

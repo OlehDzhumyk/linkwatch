@@ -14,6 +14,7 @@ pub mod limits;
 mod link_facts;
 mod loss_window;
 mod scan_tail;
+mod shared_answer;
 
 pub use coverage::{TickClass, tick_class};
 use cross_path::beyond_router;
@@ -26,6 +27,7 @@ pub use late::{Late, LateTrack, after_long_run, discounted};
 pub use link_facts::{VerdictMember, carrier_of, internet_answered, is_blind};
 pub use loss_window::{LossWindow, WindowTick};
 pub use scan_tail::{OwnActivity, ScanTail};
+pub use shared_answer::{RouterAddr, TickNote, share_tick};
 
 /// Instantaneous state from one sample, before windowing and debouncing.
 /// `last_dns` is the most recent DNS result (DNS runs less often than ticks).
@@ -148,6 +150,12 @@ impl PathClassifier {
         self.outage.gateway()
     }
 
+    /// The counter behind [`Self::gateway_evidence`]: the caller shares each tick of the path with
+    /// the other paths ([`share_tick`]).
+    pub fn evidence_mut(&mut self) -> &mut OutageEvidence {
+        &mut self.outage
+    }
+
     /// The run of bad ticks of the current outage, by the same rule as the analyzer's episode:
     /// it starts at the first bad tick with link ([`has_link`], [`is_no_link_tick`]) and ends at
     /// a tick with link more than the merge gap after its last bad tick. The live open run reads
@@ -193,7 +201,8 @@ impl PathClassifier {
         if !is_no_link_tick(s.role, inst, self.linked) {
             self.outage.end_if_stale(now, self.cfg.merge_gap_s);
             // A late tick is no evidence, as our own activity (tasks 0340, 0357).
-            self.outage.add(EvidenceTick { at: now, state: inst, answered: router_answered(s), discounted: discounted(own, late) });
+            let (answered, router) = (router_answered(s), RouterAddr::of(s.link.as_ref()));
+            self.outage.add(EvidenceTick { at: now, state: inst, answered, discounted: discounted(own, late), router });
         }
         // Our own activity: the debounce does not move to a failure ([`Debounce::feed`]), the
         // sample still records the instantaneous state.

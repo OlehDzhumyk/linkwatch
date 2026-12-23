@@ -9,6 +9,7 @@
 //! One counter ([`OutageEvidence`]) does it for the live classifier and the analyzer's episodes.
 
 use super::limits;
+use super::shared_answer::{RouterAddr, TickNote};
 use crate::model::{PathState, ProbeResult, Sample, Verdict};
 use chrono::{DateTime, Utc};
 
@@ -19,6 +20,9 @@ pub struct GatewayEvidence {
     pub bad_ticks: u32,
     /// Bad ticks in which the router answered ([`router_answered`]).
     pub answered: u32,
+    /// Bad ticks without a router answer on this path, in which another failing path behind the same
+    /// router had one ([`super::share_tick`]). Only the proof of several paths together reads it.
+    pub filled: u32,
     /// The configured debounce in ticks (`Classify::debounce_ticks`): the proof needs at least
     /// this many bad ticks, and never fewer than [`limits::MIN_GATEWAY_EVIDENCE_TICKS`].
     pub min_ticks: u32,
@@ -30,7 +34,7 @@ pub struct GatewayEvidence {
 
 impl GatewayEvidence {
     /// No bad tick: proves nothing.
-    pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0, min_ticks: 0, discounted_named_state: false };
+    pub const NONE: GatewayEvidence = GatewayEvidence { bad_ticks: 0, answered: 0, filled: 0, min_ticks: 0, discounted_named_state: false };
 
     /// Adds one bad tick; `answered` is [`router_answered`] of its sample.
     fn add(&mut self, answered: bool) {
@@ -48,19 +52,26 @@ impl GatewayEvidence {
     /// there are at least [`limits::MIN_GATEWAY_EVIDENCE_TICKS`] of them and at least the
     /// debounce (task 0316); discounted ticks did not name the state.
     pub fn proves_router_reached(self) -> bool {
-        self.proves_with(self.min_ticks.max(limits::MIN_GATEWAY_EVIDENCE_TICKS))
+        self.proves_with(self.min_ticks.max(limits::MIN_GATEWAY_EVIDENCE_TICKS), self.answered)
     }
 
     /// The same proof when another path fails too: [`limits::MIN_COMPARED_EVIDENCE_TICKS`] counted
     /// ticks are enough (ADR 0027).
     pub fn proves_router_reached_beside_another(self) -> bool {
-        self.proves_with(limits::MIN_COMPARED_EVIDENCE_TICKS)
+        self.proves_with(limits::MIN_COMPARED_EVIDENCE_TICKS, self.answered)
     }
 
-    fn proves_with(self, min_ticks: u32) -> bool {
+    /// The same proof from the answers of all failing paths behind the router of this path: in each
+    /// tick one answer on any of them is enough (ADR 0027, task 0816). It does not say that the
+    /// router answered on this path.
+    pub fn proves_router_reached_together(self) -> bool {
+        self.proves_with(limits::MIN_COMPARED_EVIDENCE_TICKS, self.answered + self.filled)
+    }
+
+    fn proves_with(self, min_ticks: u32, answered: u32) -> bool {
         !self.discounted_named_state
             && self.bad_ticks >= min_ticks
-            && f64::from(self.answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
+            && f64::from(answered) >= limits::GATEWAY_EVIDENCE_SHARE * f64::from(self.bad_ticks)
     }
 }
 
@@ -74,6 +85,8 @@ pub struct EvidenceTick {
     /// The tick is no evidence ([`super::discounted`]): our own speed test, scan or scan tail ran
     /// in it, or the host was late (task 0340).
     pub discounted: bool,
+    /// The router of the path in this tick; `None`: not known.
+    pub router: Option<RouterAddr>,
 }
 
 /// The evidence of the current outage of one path: the one counter of the live classifier
@@ -94,6 +107,8 @@ pub struct OutageEvidence {
     first_counted: Option<DateTime<Utc>>,
     last_bad: Option<DateTime<Utc>>,
     gateway: GatewayEvidence,
+    /// The last bad tick, when it is evidence: the other paths of the same tick read it.
+    last_counted: Option<TickNote>,
 }
 
 impl OutageEvidence {
@@ -105,6 +120,7 @@ impl OutageEvidence {
             first_counted: None,
             last_bad: None,
             gateway: GatewayEvidence { min_ticks: debounce_ticks, ..GatewayEvidence::NONE },
+            last_counted: None,
         }
     }
 
@@ -130,6 +146,7 @@ impl OutageEvidence {
         }
         self.start.get_or_insert(t.at);
         self.last_bad = Some(t.at);
+        self.last_counted = (!t.discounted).then(|| TickNote::new(t.at, t.state, t.answered, t.router));
         if t.discounted {
             // As the debounce forgets its candidate on our own bad tick: the ticks before our
             // activity do not start a network run after it (task 0402 r3).
@@ -143,6 +160,19 @@ impl OutageEvidence {
     /// The bad ticks of the outage that are not our own activity, and those with a router answer.
     pub fn gateway(&self) -> GatewayEvidence {
         self.gateway
+    }
+
+    /// The last bad tick, when it is evidence, for [`super::share_tick`].
+    pub fn tick_note(&self) -> Option<TickNote> {
+        self.last_counted
+    }
+
+    /// The last tick of another path: its router answer fills the silent tick of this path.
+    pub(super) fn hear(&mut self, other: &TickNote) {
+        if let Some(mine) = self.last_counted.as_mut().filter(|m| other.answers(m)) {
+            mine.close();
+            self.gateway.filled += 1;
+        }
     }
 
     /// The time of the last bad tick of the outage.
@@ -318,7 +348,7 @@ mod tests {
     #[test]
     fn the_outage_run_starts_at_the_first_bad_tick_and_ends_after_the_merge_gap() {
         let t = |s: i64| DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap();
-        let tick = |s, state, discounted| EvidenceTick { at: t(s), state, answered: false, discounted };
+        let tick = |s, state, discounted| EvidenceTick { at: t(s), state, answered: false, discounted, router: None };
         let mut e = OutageEvidence::new(3);
         let mut feed = |s, state, discounted| {
             e.end_if_stale(t(s), 5);

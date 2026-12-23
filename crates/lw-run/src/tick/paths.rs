@@ -129,6 +129,8 @@ struct Path {
     on_time: OnTimePath,
     /// A path that never had link in this run (unused Ethernet port) takes no part in the verdict.
     member: classify::VerdictMember,
+    /// Its place in [`TickPaths`] in this tick; `None`: it takes no part (so far).
+    place: Option<usize>,
 }
 
 /// What one sample of a path gave ([`PathSet::feed`]).
@@ -185,25 +187,31 @@ impl PathSet {
         }
         let classifier = PathClassifier::new(cfg.clone(), now).with_unknown_hold(self.unknown_hold);
         let on_time = OnTimePath::new(cfg.debounce_ticks, self.unknown_hold);
-        self.paths.insert(iface.to_string(), Path { classifier, on_time, member: Default::default() });
+        self.paths.insert(iface.to_string(), Path { classifier, on_time, member: Default::default(), place: None });
         true
     }
 
     /// Starts a tick: no path takes part yet. A path without a sample in the tick takes no part.
     pub(crate) fn begin_tick(&mut self) {
         self.tick.clear();
+        self.paths.values_mut().for_each(|p| p.place = None);
     }
 
     /// One sample of a path in this tick: classifies it, writes the instant state into `s`, feeds
     /// the on-time state and, if the path takes part in the verdict ([`classify::VerdictMember`]), adds it to
     /// the tick. `None`: `s.iface` is no path of the run.
     pub(crate) fn feed(&mut self, hop: &mut IspHop, s: &mut Sample, host_late: bool, at: chrono::DateTime<chrono::Utc>) -> Option<Fed> {
-        let Path { classifier: c, on_time, member } = self.paths.get_mut(&s.iface)?;
+        let c = &mut self.paths.get_mut(&s.iface)?.classifier;
         let (inst, transition) = classify_sample(c, hop, s, at);
+        let note = c.evidence_mut().tick_note();
+        if let Some(note) = note.filter(|_| classify::is_bad(inst)) {
+            self.share_tick(&s.iface, note);
+        }
+        let Path { classifier: c, on_time, member, place } = self.paths.get_mut(&s.iface)?;
         on_time.feed(inst, c.own_activity(), host_late);
         s.state = inst;
         if member.note(s.role, classify::carrier_of(s), at) {
-            self.tick.take_part(c, on_time, s, inst);
+            *place = Some(self.tick.take_part(c, on_time, s, inst));
         }
         Some(Fed {
             inst,
@@ -213,6 +221,18 @@ impl PathSet {
             #[cfg(test)]
             own: c.own_activity(),
         })
+    }
+
+    /// A bad tick of the path `iface`: a router answer in it counts for the other failing paths of
+    /// the tick behind the same router, and theirs for it (`classify::share_tick`, ADR 0027). The
+    /// paths fed before in this tick get their new evidence.
+    fn share_tick(&mut self, iface: &str, note: classify::TickNote) {
+        classify::share_tick(iface, note, self.paths.iter_mut().map(|(n, p)| (n.as_str(), p.classifier.evidence_mut())));
+        for p in self.paths.values() {
+            if let Some(i) = p.place {
+                self.tick.set_evidence(i, p.classifier.gateway_evidence());
+            }
+        }
     }
 
     pub(crate) fn tick(&self) -> &TickPaths {
@@ -244,13 +264,21 @@ impl TickPaths {
 
     /// Adds a path: its debounced state and the evidence of its episode, its on-time state, and
     /// its instant state for the class of the tick (task 0343). The debounced states can come from the
-    /// ticks before, so the path also says if this tick was blind.
-    fn take_part(&mut self, c: &PathClassifier, on_time: &OnTimePath, s: &Sample, inst: PathState) {
+    /// ticks before, so the path also says if this tick was blind. Returns the place of the path.
+    fn take_part(&mut self, c: &PathClassifier, on_time: &OnTimePath, s: &Sample, inst: PathState) -> usize {
         let (gateway, blind) = (c.gateway_evidence(), classify::is_blind(s));
         let path = |state| classify::VerdictPath { role: s.role, state, gateway, blind };
         self.states.push(path(c.state()));
         self.on_time.push(path(on_time.state()));
         self.class.add(s.role, inst, c.own_activity());
+        self.states.len() - 1
+    }
+
+    /// The evidence of the path at `place` after another path of the tick was fed.
+    fn set_evidence(&mut self, place: usize, gateway: classify::GatewayEvidence) {
+        for paths in [&mut self.states, &mut self.on_time] {
+            paths[place].gateway = gateway;
+        }
     }
 
     #[cfg(test)]

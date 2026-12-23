@@ -77,7 +77,8 @@ pub fn one_path(paths: &[VerdictPath]) -> bool {
 /// the deepest failures differ (for example `LanDown` on one path and `WanDown` on another).
 ///
 /// Paths that all fail at the ISP hop or beyond name a layer only with the proof of at least one
-/// of them that the router answered ([`Beyond`], ADR 0027); without it, `RouterOrBeyond`.
+/// of them, or of the paths behind one router together, that the router answered ([`Beyond`],
+/// ADR 0027); without it, `RouterOrBeyond`.
 ///
 /// One failing path left alone names a layer only with the evidence of its episode (`alone`).
 ///
@@ -103,10 +104,13 @@ pub fn verdict_of(paths: &[VerdictPath], isp_known: bool) -> Verdict {
 
 /// Every known path fails at the ISP hop or beyond (`isp_down`, `wan_down`), and there are at
 /// least two of them: the paths, and those with the proof that the router answered
-/// ([`GatewayEvidence::proves_router_reached_beside_another`], ADR 0027).
+/// ([`GatewayEvidence::proves_router_reached_beside_another`], ADR 0027). `together` has the paths
+/// that have the proof only with the answers of the other paths behind their router
+/// ([`GatewayEvidence::proves_router_reached_together`], task 0816).
 struct Beyond<'a> {
     failing: usize,
     proven: Vec<&'a VerdictPath>,
+    together: Vec<&'a VerdictPath>,
 }
 
 impl<'a> Beyond<'a> {
@@ -114,26 +118,39 @@ impl<'a> Beyond<'a> {
     fn of(known: &[&'a VerdictPath]) -> Option<Self> {
         let beyond =
             known.len() >= limits::MIN_COMPARABLE_PATHS && known.iter().all(|p| matches!(p.state, PathState::IspDown | PathState::WanDown));
-        let proven = || known.iter().filter(|p| p.gateway.proves_router_reached_beside_another()).copied().collect();
-        beyond.then(|| Beyond { failing: known.len(), proven: proven() })
+        beyond.then(|| {
+            let (proven, rest): (Vec<_>, Vec<_>) = known.iter().copied().partition(|p| p.gateway.proves_router_reached_beside_another());
+            let together = rest.into_iter().filter(|p: &&VerdictPath| p.gateway.proves_router_reached_together()).collect();
+            Beyond { failing: known.len(), proven, together }
+        })
     }
 
     /// Only the paths with the proof tell the line from the internet: a path without it can fail
-    /// at the router.
+    /// at the router. Without such a path, the paths with the proof together tell it: there a silent
+    /// ISP hop on one path is no fact of the line when the hop answered on another one.
     fn verdict(&self, isp_known: bool) -> Verdict {
-        if self.proven.is_empty() {
-            return Verdict::RouterOrBeyond;
+        let isp_down = |p: &&VerdictPath| p.state == PathState::IspDown;
+        if !self.proven.is_empty() {
+            beyond_router(self.proven.iter().any(isp_down), isp_known)
+        } else if !self.together.is_empty() {
+            beyond_router(self.together.iter().all(isp_down), isp_known)
+        } else {
+            Verdict::RouterOrBeyond
         }
-        beyond_router(self.proven.iter().any(|p| p.state == PathState::IspDown), isp_known)
+    }
+
+    /// The paths name a layer, but not each of them has the proof alone.
+    fn in_part(&self) -> bool {
+        self.proven.len() < self.failing && !(self.proven.is_empty() && self.together.is_empty())
     }
 }
 
-/// The paths name a layer beyond the router, but only some of them have the proof that the router
-/// answered: no text says that all paths reached the router (ADR 0027).
+/// The paths name a layer beyond the router, but not each of them has the proof alone that the router
+/// answered (some have it, or the paths have it together): no text says that all paths reached the router (ADR 0027).
 pub fn part_proven(paths: &[VerdictPath]) -> bool {
     let paths = witnesses(paths);
     let known: Vec<&VerdictPath> = paths.iter().filter(|p| p.state.is_comparable(p.role)).collect();
-    Beyond::of(&known).is_some_and(|b| !b.proven.is_empty() && b.proven.len() < b.failing)
+    Beyond::of(&known).is_some_and(|b| b.in_part())
 }
 
 /// The verdict of one failing path `p` with no other path to compare ([`one_path_verdict`]). A

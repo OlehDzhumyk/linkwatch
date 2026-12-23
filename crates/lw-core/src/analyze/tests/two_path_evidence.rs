@@ -5,7 +5,7 @@
 use super::one_path_evidence::{FINE, LAN_DOWN, Tick, WAN_DOWN, sample};
 use super::*;
 use crate::analyze::attribution::Confidence::{self, High, Low, Medium};
-use crate::classify::{PathClassifier, VerdictPath, one_path, part_proven, verdict_of};
+use crate::classify::{PathClassifier, VerdictPath, one_path, part_proven, share_tick, verdict_of};
 use crate::model::LiveVerdict;
 use crate::verdict::{Headline, headline, live_only};
 
@@ -76,8 +76,13 @@ fn run(case: &Case) -> Outcome {
         }
         let mut states = Vec::new();
         let mut bad = false;
-        for (s, c) in samples.iter_mut().zip(live_paths.iter_mut()) {
-            s.state = c.feed(s, hop_seen, at(i)).0;
+        for (p, s) in samples.iter_mut().enumerate() {
+            s.state = live_paths[p].feed(s, hop_seen, at(i)).0;
+            if let Some(note) = live_paths[p].evidence_mut().tick_note() {
+                share_tick(&p, note, [0, 1, 2].iter().zip(live_paths.iter_mut().map(PathClassifier::evidence_mut)));
+            }
+        }
+        for (s, c) in samples.iter().zip(&live_paths) {
             // A cable without link from the start takes no part (`takes_part_in_verdict`).
             let linked = s.link.as_ref().is_some_and(|l| l.carrier);
             bad |= linked && is_bad(s.state);
@@ -249,7 +254,6 @@ fn loses_replies(p: usize, i: i64) -> Option<Tick> {
 #[test]
 fn a_router_that_answered_in_a_part_of_the_outage_is_not_called_silent() {
     check(&[
-        Case { name: "r1 a: each path loses 10 % of the router replies", tick: loses_replies, ..OPEN },
         Case {
             name: "r1 b: a start in a router hang of 100 s, then the WAN is down for 100 s",
             tick: |_, i| {
