@@ -2,9 +2,8 @@
 
 use crate::config::{Alerts, WebhookTarget, parse_webhook_url};
 use crate::limits::MAX_TOKEN_CHARS;
-use crate::{local_prefixes, redact, title};
+use crate::{local_prefixes, redact, title, tls_host};
 use chrono::{DateTime, TimeDelta, Utc};
-use rustls::pki_types::ServerName;
 use std::collections::HashMap;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -104,16 +103,16 @@ pub fn build_http_request(t: &WebhookTarget, bearer: Option<&str>, msg: &AlertMs
 pub async fn post_alert(cfg: &Alerts, msg: &AlertMsg) -> anyhow::Result<u16> {
     let url = cfg.webhook_url.as_deref().ok_or_else(|| anyhow::anyhow!("alerts.webhook_url is not set"))?;
     let target = parse_webhook_url(url)?;
+    let tls_name = target.https.then(|| tls_host::server_name(&target.host)).transpose()?;
     let req = build_http_request(&target, cfg.bearer_token.as_deref(), msg);
 
     tokio::time::timeout(POST_TIMEOUT, async {
         let tcp = TcpStream::connect((target.host.as_str(), target.port)).await?;
         let mut head_buf = Vec::with_capacity(2048);
         let mut chunk = [0u8; 1024];
-        if target.https {
+        if let Some(name) = tls_name {
             let connector = crate::tls::connector()?;
-            let sni = ServerName::try_from(target.host.clone()).map_err(|_| anyhow::anyhow!("invalid TLS host: {}", target.host))?;
-            let mut tls = connector.connect(sni, tcp).await?;
+            let mut tls = connector.connect(name, tcp).await.map_err(tls_host::handshake_error)?;
             tls.write_all(&req).await?;
             while head_buf.len() < 8192 {
                 let n = tls.read(&mut chunk).await?;
