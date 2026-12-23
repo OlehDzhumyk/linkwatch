@@ -76,14 +76,17 @@ pub(super) fn collect(f: &IncidentFacts, evidence: &mut Vec<Evidence>) -> Networ
     // A WAN uptime reset is a reconnect of the WAN, not a reboot of the router (task 0541): it
     // still contradicts host suspects, but alone it gives Medium, not High.
     let router_acted = router_hit || f.router_wan_down_near;
-    let confidence = if !f.other_failed.is_empty() || router_acted || ap_side || cable_side {
+    // Another path that failed too makes the network sure, but not when no path tells the router
+    // from the connection behind it (ADR 0027): then only a fact of the router gives High.
+    let others = !f.other_failed.is_empty();
+    let confidence = if (others && !f.layer_open) || router_acted || ap_side || cable_side {
         Confidence::High
-    } else if f.comparable_paths > 0 || f.router_reboot_near {
+    } else if others || f.comparable_paths > 0 || f.router_reboot_near {
         Confidence::Medium
     } else {
         Confidence::Low
     };
-    NetworkSignals { causes, confidence, router_side, ap_side, cable_side, other_failed: !f.other_failed.is_empty(), other_clean }
+    NetworkSignals { causes, confidence, router_side, ap_side, cable_side, other_failed: others, other_clean }
 }
 
 fn router_and_link_hints(f: &IncidentFacts, wifi: bool, causes: &mut Vec<NetworkCause>, evidence: &mut Vec<Evidence>) {

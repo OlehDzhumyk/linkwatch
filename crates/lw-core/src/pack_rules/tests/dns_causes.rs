@@ -32,6 +32,7 @@ fn dns_ep(min: i64, cause: Option<NetworkCause>, counts: Option<DnsClassCounts>)
         context_msg: vec![],
         finding,
         one_path: false,
+        part_proven: false,
     }
 }
 

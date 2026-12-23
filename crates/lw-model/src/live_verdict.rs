@@ -15,12 +15,14 @@ pub struct LiveVerdict {
     /// verdict can come from a stall of the measuring host. The same fact as the alert that names
     /// the host (task 0364). A surface reads [`LiveVerdict::host_stall_caveat`], not this field.
     pub host_stalled: bool,
+    /// Only some of the failing paths prove the layer (`classify::part_proven`, ADR 0027).
+    pub part_proven: bool,
 }
 
 impl LiveVerdict {
     /// A verdict of a tick without the host-stall mark.
     pub const fn new(verdict: Verdict, one_path: bool) -> Self {
-        Self { verdict, one_path, host_stalled: false }
+        Self { verdict, one_path, host_stalled: false, part_proven: false }
     }
 
     /// The verdict names a failure ([`Verdict::names_failure`]).

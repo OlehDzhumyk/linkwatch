@@ -30,6 +30,7 @@ fn ep(cause: Verdict, min: i64, secs: i64) -> Episode {
         context_msg: vec![],
         finding: Finding::network(),
         one_path: false,
+        part_proven: false,
     }
 }
 

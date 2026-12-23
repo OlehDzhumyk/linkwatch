@@ -168,6 +168,18 @@ fn a_gateway_that_never_answers_proves_no_layer() {
     assert_eq!((o.cause, o.live), (Verdict::SinglePath, Verdict::SinglePath));
 }
 
+/// ADR 0027: the ISP hop is beyond the router, so its answer proves that the router forwards. Before
+/// task 0770 this one path was `single_path`.
+#[test]
+fn an_answer_of_the_isp_hop_proves_that_a_silent_router_forwards() {
+    // The router never answers ping; the hop answers in the outage, the internet does not.
+    let o = run(500, |i| Tick { gw: false, ..outage(|_| Tick { gw: false, isp: true, net: false })(i) });
+    assert_eq!((o.state, o.cause, o.live), (PathState::WanDown, Verdict::InternetProblem, Verdict::InternetProblem));
+    // The hop answers in 3 of 4 ticks: under the share of the proof.
+    let o = run(500, |i| Tick { gw: false, ..outage(|i| Tick { gw: false, isp: i % 4 != 0, net: false })(i) });
+    assert_eq!((o.cause, o.live), (Verdict::SinglePath, Verdict::SinglePath));
+}
+
 #[test]
 fn a_run_that_starts_inside_an_outage_proves_no_layer() {
     // The router comes back from a reboot: silent for 30 s, then it answers while its WAN

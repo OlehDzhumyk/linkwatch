@@ -36,12 +36,23 @@ pub(super) fn samp(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) 
     })
 }
 
+/// `rec` with a router answer, also when the path fails beyond the router: two failing paths name
+/// such a layer only with this proof (ADR 0027).
+fn router_answers(rec: Record) -> Record {
+    let Record::Sample(mut s) = rec else { return rec };
+    s.gw = Some(ProbeResult::ok(3.0));
+    Record::Sample(s)
+}
+
 /// `rec` with an ISP-hop result: it answers when the path is fine and times out when the path
-/// fails. A recorded `isp_down` is evidence only after the hop answered (ADR 0009).
+/// fails. A recorded `isp_down` is evidence only after the hop answered (ADR 0009), and the live
+/// loop records it when the router answered.
 fn with_isp_hop(rec: Record) -> Record {
     let Record::Sample(mut s) = rec else { return rec };
     s.isp = Some(if is_bad(s.state) { ProbeResult::fail("timeout") } else { ProbeResult::ok(9.0) });
-    Record::Sample(s)
+    let beyond = s.state == PathState::IspDown;
+    let rec = Record::Sample(s);
+    if beyond { router_answers(rec) } else { rec }
 }
 
 #[test]
@@ -244,6 +255,7 @@ fn load_provoked_boundary_is_45_s_and_never_an_observer() {
             context_msg: vec![],
             finding: attribution::Finding::network(),
             one_path: false,
+            part_proven: false,
         };
         assert_eq!(is_load_provoked(&ep), load, "{origin:?} speed test {speedtest_active} {duration_s} s");
     }
@@ -270,6 +282,7 @@ fn periodic_pattern_found() {
             context_msg: vec![],
             finding: attribution::Finding::network(),
             one_path: false,
+            part_proven: false,
         })
         .collect();
     let p = patterns(&eps, 2.5, utc());

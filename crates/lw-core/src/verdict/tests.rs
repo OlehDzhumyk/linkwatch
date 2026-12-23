@@ -38,6 +38,7 @@ fn ep(cause: Verdict, secs: i64, origin: IncidentOrigin, speedtest: bool) -> Epi
         context_msg: vec![],
         finding: crate::analyze::attribution::Finding::network(),
         one_path: false,
+        part_proven: false,
     }
 }
 
@@ -594,6 +595,7 @@ fn codes_lists_every_code_that_explain_with_returns() {
         Some(Verdict::LineProblem),
         Some(Verdict::InternetProblem),
         Some(Verdict::UpstreamProblem),
+        Some(Verdict::RouterOrBeyond),
         Some(Verdict::Dns),
         Some(Verdict::Mixed),
         Some(Verdict::SinglePath),
@@ -613,9 +615,10 @@ fn codes_lists_every_code_that_explain_with_returns() {
                         // A report alone, then a live verdict of two or more paths and of one.
                         // With the stall mark too (task 0364).
                         let stalled = verdict.map(|v| LiveVerdict { host_stalled: true, ..LiveVerdict::new(v, false) });
-                        for now in [None, verdict.and_then(live), verdict.and_then(live_one), stalled] {
+                        let part = verdict.map(|v| LiveVerdict { part_proven: true, ..LiveVerdict::new(v, false) });
+                        for now in [None, verdict.and_then(live), verdict.and_then(live_one), part, stalled] {
                             let (degraded, single, evidence) = (degraded.clone(), single.clone(), evidence.clone());
-                            let one_path = OnePath { layers: vec![], live: now };
+                            let one_path = OnePath { live: now, ..OnePath::default() };
                             let c = Counts {
                                 net,
                                 observer,
@@ -713,6 +716,34 @@ fn a_layer_of_one_path_says_that_the_router_is_not_excluded() {
         let h = headline(&r, live);
         assert_eq!(h.code, code, "{live:?} {:?}", r.episodes);
         assert_eq!(h.text.ends_with(ROUTER_NOT_EXCLUDED), code.starts_with("single_"), "{}", h.text);
+    }
+}
+
+/// ADR 0027: the sentence of a layer that only a part of the paths proves does not say that all
+/// paths reached the router. A report says it when more than half of the outages of the layer are so.
+#[test]
+fn a_layer_that_a_part_of_the_paths_proves_does_not_say_that_all_paths_reached_the_router() {
+    let two = || vec![iface(IfaceRole::Ethernet, None), iface(IfaceRole::Wifi, None)];
+    let line = |part_proven| Episode { part_proven, ..net_ep(Verdict::LineProblem, 60) };
+    let now = |v, part_proven| Some(LiveVerdict { part_proven, ..LiveVerdict::new(v, false) });
+    let rows = [
+        (vec![line(true)], None, "line_part"),
+        (vec![line(true), line(true), line(false)], None, "line_part"),
+        (vec![line(true), line(false)], None, "line"),
+        // The live verdict decides alone, not an earlier outage.
+        (vec![line(true)], now(Verdict::LineProblem, false), "line"),
+        (vec![line(false)], now(Verdict::InternetProblem, true), "internet_part"),
+        (vec![], now(Verdict::UpstreamProblem, true), "upstream_part"),
+    ];
+    for (eps, live, code) in rows {
+        let h = headline(&report(two(), eps, 1, 0), live);
+        assert_eq!(h.code, code, "{live:?}");
+        assert_eq!(
+            h.text.starts_with("All paths failed, but the router answered on some of them only."),
+            code.ends_with("_part"),
+            "{}",
+            h.text
+        );
     }
 }
 

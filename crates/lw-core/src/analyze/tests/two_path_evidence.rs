@@ -5,7 +5,7 @@
 use super::one_path_evidence::{FINE, LAN_DOWN, Tick, WAN_DOWN, sample};
 use super::*;
 use crate::analyze::attribution::Confidence::{self, High, Low, Medium};
-use crate::classify::{PathClassifier, VerdictPath, one_path, verdict_of};
+use crate::classify::{PathClassifier, VerdictPath, one_path, part_proven, verdict_of};
 use crate::model::LiveVerdict;
 use crate::verdict::{Headline, headline, live_only};
 
@@ -78,7 +78,8 @@ fn run(case: &Case) -> Outcome {
             }
         }
         if bad {
-            live = Some(LiveVerdict::new(verdict_of(&states, hop_seen), one_path(&states)));
+            let part_proven = part_proven(&states);
+            live = Some(LiveVerdict { part_proven, ..LiveVerdict::new(verdict_of(&states, hop_seen), one_path(&states)) });
         }
         for s in samples {
             let mut e = env(at(i), Record::Sample(s));
@@ -112,7 +113,13 @@ fn sentence(code: &str) -> Option<&'static str> {
         "router_or_beyond" => {
             "No path shows that the router answered through the outage — the fault is the router or the connection behind it, and they cannot be told apart."
         }
-        "line" => "The router answered, but all paths failed at the ISP hop — issue is on the access line.",
+        "line" => "All paths reached the router but failed at the ISP hop — issue is on the access line.",
+        "line_part" => {
+            "All paths failed, but the router answered on some of them only. Where it answered, the ISP hop did not — issue is on the access line."
+        }
+        "internet_part" => {
+            "All paths failed, but the router answered on some of them only. Where it answered, the ISP hop answered too, and external internet targets timed out."
+        }
         "internet" => "Local network and ISP hop answered, but external internet targets timed out.",
         "router" => "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.",
         _ => return None,
@@ -202,7 +209,17 @@ fn a_router_answer_on_one_path_keeps_the_layer_of_two_paths() {
         Case {
             name: "H5 the router answers on the Wi-Fi, never on the cable",
             tick: |p, i| in_outage(i, LINE_DOWN, FINE).map(|t| Tick { gw: p == 0, ..t }),
+            live: "line_part",
+            report: "line_part",
             ..LINE
+        },
+        // The cable never reaches the router: its silent ISP hop is no fact of the line.
+        Case {
+            name: "H5 the ISP hop answers on the Wi-Fi, nothing answers on the cable",
+            tick: |p, i| in_outage(i, WAN_DOWN, FINE).map(|t| if p == 0 { t } else { Tick { gw: false, isp: t.isp && !outage(i), ..t } }),
+            live: "internet_part",
+            report: "internet_part",
+            ..INTERNET
         },
         Case {
             name: "H6 both have the proof, other lost replies on each",

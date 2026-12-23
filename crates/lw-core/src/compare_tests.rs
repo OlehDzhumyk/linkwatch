@@ -98,6 +98,7 @@ fn mk_ep(start: DateTime<Utc>, secs: i64, origin: IncidentOrigin, band: Option<&
         context_msg: vec![],
         finding: crate::analyze::attribution::Finding::network(),
         one_path: false,
+        part_proven: false,
     }
 }
 

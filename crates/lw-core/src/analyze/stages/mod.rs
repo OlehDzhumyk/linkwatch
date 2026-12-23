@@ -79,6 +79,7 @@ pub(super) mod fixtures {
             context_msg: vec![],
             finding: crate::analyze::attribution::Finding::network(),
             one_path: false,
+            part_proven: false,
         }
     }
 

@@ -54,6 +54,7 @@ pub(in crate::analyze) fn attribute(episodes: Vec<ClosedEp>, paths: Vec<PathCont
                 context_msg: ep.context,
                 finding,
                 one_path: path.alone,
+                part_proven: path.part_proven,
             };
             (episode, ep.flags)
         })
@@ -162,6 +163,7 @@ pub(super) fn incident_facts(ep: &ClosedEp, path: &PathContext, inp: &FactsInput
         others_on_busy_air: false,
         clock_unsynced: host.clock_unsynced,
         beyond_router_proven: crate::classify::proves_beyond_router(ep.state, ep.flags.gateway),
+        layer_open: path.cause == Verdict::RouterOrBeyond,
         dns: dns_facts(ep),
     };
     if let Some(a) = inp.radios.get(ep.iface.as_str()) {
@@ -198,7 +200,7 @@ mod tests {
     }
 
     fn no_path() -> PathContext {
-        PathContext { cause: Verdict::SinglePath, others: vec![], comparable: 0, witness: false, alone: true }
+        PathContext { cause: Verdict::SinglePath, others: vec![], comparable: 0, witness: false, alone: true, part_proven: false }
     }
 
     /// Facts of an 8 s Wi-Fi outage at t0+100 with the given events and host.
@@ -381,7 +383,8 @@ mod tests {
         let ifs = BTreeMap::new();
         let (host, re) = (HostAcc::default(), RouterEvents::default());
         let inp = FactsInput { events: &[], host: &host, router_events: &re, router_log: &[], radios: &ifs, tick_s: 1.0 };
-        let path = PathContext { cause: Verdict::WifiProblem, others: vec![], comparable: 1, witness: true, alone: false };
+        let path =
+            PathContext { cause: Verdict::WifiProblem, others: vec![], comparable: 1, witness: true, alone: false, part_proven: false };
         let out = attribute(vec![ep], vec![path], &inp);
         let (e, flags) = &out[0];
         assert_eq!((e.cause, e.state, e.ticks), (Verdict::WifiProblem, PathState::LanDown, 8));

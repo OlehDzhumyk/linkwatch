@@ -6,6 +6,7 @@
 
 use super::super::*;
 use crate::analyze::{Analyzer, Opts};
+use crate::classify::{GatewayEvidence, VerdictPath, verdict_of};
 use crate::model::{Envelope, EventKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
 use chrono::{DateTime, Utc};
 use std::net::Ipv4Addr;
@@ -162,8 +163,10 @@ impl Plan {
     /// outage that the report has not read yet (a cached report is up to a minute old).
     fn live(&self) -> LiveVerdict {
         let sec = if self.recover_at.is_some() { OUTAGE_S } else { self.end - 1 };
-        let states = PATHS.map(|(_, role)| (role, self.state(sec, role)));
-        LiveVerdict::new(crate::classify::verdict(&states, true), false)
+        // The router answers every tick of the line outage.
+        let gateway = GatewayEvidence { bad_ticks: 60, answered: 60, ..GatewayEvidence::NONE };
+        let paths = PATHS.map(|(_, role)| VerdictPath { gateway, ..VerdictPath::new(role, self.state(sec, role)) });
+        LiveVerdict::new(verdict_of(&paths, true), false)
     }
 }
 
@@ -242,6 +245,7 @@ fn only_a_live_failing_layer_keeps_its_sentence_over_an_old_dhcp_change() {
         (Verdict::LineProblem, "line"),
         (Verdict::InternetProblem, "internet"),
         (Verdict::UpstreamProblem, "upstream"),
+        (Verdict::RouterOrBeyond, "router_or_beyond"),
         (Verdict::Dns, "dns"),
         (Verdict::Mixed, "mixed"),
         (Verdict::SinglePath, "dhcp_server_changed"),

@@ -100,7 +100,7 @@ const LATE_PARTIAL: T = PARTIAL.late(LATE);
 const LONG: T = STALL;
 /// The tick on time after [`LONG`]: late for the hold, both paths dead.
 const AFTER: T = DEAD.late(AFTER_LONG);
-/// On time: the gateways answer, the internet is dead on both paths (`UpstreamProblem`).
+/// On time: the gateways answer, the internet is dead on both paths.
 const UP_DEAD: T = T { gw_only: true, ..DEAD };
 /// On time: our speed test runs, both paths dead (class own).
 const SPEEDTEST_DEAD: T = T { speedtest: true, ..DEAD };

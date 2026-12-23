@@ -117,6 +117,11 @@ mod tests {
         }
     }
 
+    /// The path as the live verdict reads it: its state and the router answers that `c` counted.
+    fn with_evidence(role: IfaceRole, state: PathState, c: &PathClassifier) -> classify::VerdictPath {
+        classify::VerdictPath { gateway: c.gateway_evidence(), ..classify::VerdictPath::new(role, state) }
+    }
+
     /// Both paths run 5 good ticks, then 10 ticks without internet. `isp_ok(i)`: the hop
     /// answered at tick `i`. Returns the last instantaneous state of each path and the verdict.
     fn run(isp_ok: impl Fn(u32) -> bool) -> (PathState, PathState, Verdict) {
@@ -132,8 +137,8 @@ mod tests {
                 inst[k] = classify_sample(c, &mut hop, &sample(name, *role, isp_ok(i), i < 5), at).0;
             }
         }
-        let states: Vec<_> = paths.iter().zip(&cs).map(|((_, r), c)| (*r, c.state())).collect();
-        (inst[0], inst[1], classify::verdict(&states, hop.known()))
+        let shown: Vec<_> = paths.iter().zip(&cs).map(|((_, r), c)| with_evidence(*r, c.state(), c)).collect();
+        (inst[0], inst[1], classify::verdict_of(&shown, hop.known()))
     }
 
     /// Task 0204 item 2: the live DNS memory ignores a query lost in the scan tail, as the
@@ -316,13 +321,13 @@ mod tests {
                 let mut s = sample(name, *role, answers, !c.net_down.contains(&i));
                 s.t = Some(at(i * 1000));
                 s.state = classify_sample(cl, &mut tick, &s, at(i * 1000)).0;
-                inst.push((*role, s.state));
+                inst.push(with_evidence(*role, s.state, cl));
                 samples += &line(at(i * 1000), Record::Sample(s));
             }
             hop.merge(tick);
             if c.net_down.contains(&i) {
-                *states.entry(format!("{:?}", inst[0].1)).or_insert(0) += 1;
-                *verdicts.entry(format!("{:?}", classify::verdict(&inst, tick.known()))).or_insert(0usize) += 1;
+                *states.entry(format!("{:?}", inst[0].state)).or_insert(0) += 1;
+                *verdicts.entry(format!("{:?}", classify::verdict_of(&inst, tick.known()))).or_insert(0usize) += 1;
             }
         }
         let want: std::collections::BTreeMap<_, _> = c.live.iter().map(|(s, n)| (format!("{s:?}"), *n)).collect();

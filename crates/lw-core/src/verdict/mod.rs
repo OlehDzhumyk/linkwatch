@@ -43,6 +43,8 @@
 //! A live verdict with the stall caveat (`LiveVerdict::host_stall_caveat`, task 0364) gets the
 //! stall sentence `live_host_stalled` in place of its layer sentence and its one-path sentence;
 //! `Headline::verdict` stays the layer.
+//! A layer beyond the router that only some of the failing paths prove has its own sentence
+//! (`part_proven`, ADR 0027).
 //! A live `SinglePath` with no network incident gets `single_failing`, never a clean sentence
 //! (task 0420). These live sentences are one rule (`live_only::own`); the outage alert uses the
 //! same rule with no report facts (`live_only::headline`).
@@ -87,6 +89,7 @@ pub mod limits;
 pub mod live_only;
 mod nothing_measured;
 mod one_path;
+mod part_proven;
 mod single;
 #[cfg(test)]
 mod tests;
@@ -193,6 +196,9 @@ pub const CODES: &[&str] = &[
     "line",
     "internet",
     "upstream",
+    "line_part",
+    "internet_part",
+    "upstream_part",
     "router_or_beyond",
     "dns",
     "dns_router",

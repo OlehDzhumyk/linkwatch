@@ -132,6 +132,9 @@ pub struct IncidentFacts {
     /// The episode proves that it failed beyond the router: the router answered in its bad ticks
     /// (`classify::proves_beyond_router`). A weak or busy radio cannot explain it (ADR 0010).
     pub beyond_router_proven: bool,
+    /// Every path failed and none shows that the router answered (`Verdict::RouterOrBeyond`): the
+    /// router and the connection behind it are not separated (ADR 0027).
+    pub layer_open: bool,
     /// The DNS queries of the episode by server class: only for a `dns_down` episode with classed
     /// queries (a lower layer wins, scenario 4 of task 0224).
     pub dns: Option<DnsFacts>,
@@ -172,6 +175,7 @@ impl IncidentFacts {
             others_on_busy_air: false,
             clock_unsynced: false,
             beyond_router_proven: false,
+            layer_open: false,
             dns: None,
         }
     }

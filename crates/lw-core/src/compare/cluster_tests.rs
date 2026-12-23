@@ -29,6 +29,7 @@ fn drop_of((from, to): (i64, i64)) -> Episode {
         context_msg: vec![],
         finding: crate::analyze::attribution::Finding::network(),
         one_path: false,
+        part_proven: false,
     }
 }
 
