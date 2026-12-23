@@ -47,14 +47,14 @@ Beside this table, the report gives:
 2. The percentage depends on the mix. Ten easy router faults hide one bad host fault.
 3. Healthy time is much longer than fault time. A program that always says "all is well" is right most of the time.
 4. A program that always says "cannot tell" is never wrong. Only the separate row shows it.
-5. Published tools do the same: Flock, 007 and NetBouncer report precision and recall separately ([S1] to [S3]).
+5. Published tools do the same: Flock and 007 report precision and recall separately [S1] [S2].
 
 **A simple opponent.** The scorer also scores one naive rule on the same samples: "gateway silent = home, else provider; the host is never guilty". One study found that simple rules equal the best
-tools on easy fault sets [S4]. If the naive rule equals linkwatch in a row, that row proves little.
+tools on easy fault sets [S3]. If the naive rule equals linkwatch in a row, that row proves little.
 
 ### How many runs
 
-An error rate from few runs is a wide range. 95 % ranges (Wilson method [S5]):
+An error rate from few runs is a wide range. 95 % ranges (Wilson method [S4]):
 
 | Runs of one row | All right: true rate is at least | 10 % wrong: true rate is between |
 |---|---|---|
@@ -84,7 +84,7 @@ An error rate from few runs is a wide range. 95 % ranges (Wilson method [S5]):
 ```
 
 - `start_mono_ns` is a pair: the time before and after the command. The true start is between them.
-- `accept` is a set. Equal answers are both right; a grader with one exact string rejects good answers [S6].
+- `accept` is a set. Equal answers are both right; a grader with one exact string rejects good answers [S5].
 - `accept` comes from the fault table in git. `table` is its hash, so nobody can adjust it after the run.
 - A mixed fault is two `fault` lines with the same `n`. Each has the `accept` of its row in section 5.3. They count as one fault.
 
@@ -96,7 +96,7 @@ its uncertainty, and the scorer makes its window larger by that amount.
 
 ### 3.3 The witness
 
-A command that ran is not a fault that occurred. In one study only 1,430 of 9,152 injections had a confirmed visible effect [S4]. In another, a probe before and after each injection was necessary [S6].
+A command that ran is not a fault that occurred. One study made 9,152 injections and got only 1,430 validated failures [S3]. In another, a probe before and after each injection was necessary [S5].
 
 - The witness is a small probe of the harness, not linkwatch. It tests each place before, during and after.
 - A run is **invalid** if the planned place did not fail, if another place failed, or if recovery did not come.
@@ -104,7 +104,7 @@ A command that ran is not a fault that occurred. In one study only 1,430 of 9,15
 
 ### 3.4 No trace for linkwatch, no private data
 
-Traces of the injection leaked the answer in one benchmark; without them the score fell by 22 points [S6]. So each network fault is made on the **far** side of the link. No interface, file, host name or
+Traces of the injection leaked the answer in one benchmark; without them the score fell by 22 points [S5]. So each network fault is made on the **far** side of the link. No interface, file, host name or
 session name in the monitor namespace names the fault. Each session starts from the same state and holds 5 runs of one row, so 20 runs are 4 sessions.
 
 **Privacy.** The lab uses only documentation addresses (RFC 5737) and invented names. The truth file has no field for a host name, a user name or a path. Level (d) output stays local, as `testdata/golden/local-*` does.
@@ -309,9 +309,9 @@ Sizes and "Done when" are in the task files. Order:
 ## 13. Sources
 
 Read 2026-12-23. Papers: [S1] Flock, [arXiv 2305.03348](https://arxiv.org/abs/2305.03348). [S2] 007, [arXiv 1802.07222](https://arxiv.org/abs/1802.07222).
-[S3] NetBouncer, [NSDI 2019](https://www.usenix.org/node/225977). [S4] Fault propagation-aware benchmark, FSE 2026,
-[arXiv 2510.04711](https://arxiv.org/abs/2510.04711). [S5] [NIST handbook 7.2.4.1](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm).
-[S6] NIKA, network arena, 2026-12-09, [arXiv 2512.16381](https://arxiv.org/abs/2512.16381).
+[S3] Fault propagation-aware benchmark, FSE 2026,
+[arXiv 2510.04711](https://arxiv.org/abs/2510.04711). [S4] [NIST handbook 7.2.4.1](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm).
+[S5] NIKA, network arena, 2026-12-09, [arXiv 2512.16381](https://arxiv.org/abs/2512.16381).
 
 Near work: NetPrints (NSDI 2009) varied the settings of home routers in a testbed ([copy](https://www.cs.princeton.edu/courses/archive/fall10/cos561/papers/NetPrints09.pdf)). "Home Network or Access Link?" (PAM 2016) checked its
 method with a link of known rate ([HAL](https://hal.archives-ouvertes.fr/hal-01294924); only the abstract was read).
