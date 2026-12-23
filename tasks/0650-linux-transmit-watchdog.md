@@ -4,7 +4,7 @@ title: "Linux: the transmit watchdog of the adapter"
 status: todo
 priority: p2
 size: s
-depends: 0640
+depends: 0640, 0667
 branch:
 ---
 
@@ -22,6 +22,7 @@ Owner 2026-12-22: get the maximum from each platform. Source: `docs/design/platf
 - [ ] A driver without a watchdog gives "missing", never 0 as good news.
 - [ ] Collect only; no golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI work.
+- [ ] A reader that cannot read says so with `reader_state` of 0667, not with a form of its own.
 
 ## How to check
 

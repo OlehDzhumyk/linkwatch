@@ -19,6 +19,8 @@ Blocked: only the owner permits a new recording on the lab host. It is a CI host
 - [ ] The report gives counts, bytes per day and the time of each read. It has no raw line and no address.
 - [ ] A follow-up task names the first reader of the data: the scenarios in `tasks/0230-*.md` and `tasks/0231-*.md` (section 3 of each).
 - [ ] The HTTP probe (0675) is off by default, so this proof does not need it.
+- [ ] One table adds up all collectors together: CPU time and MB per day.
+- [ ] The table names the first reader of each new event. An event with no reader after the analysis is a candidate to remove.
 
 ## How to check
 

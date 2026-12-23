@@ -4,7 +4,7 @@ title: "A small HTTP request for each path, off by default"
 status: todo
 priority: p3
 size: m
-depends: 0674
+depends: 0674, 0760
 branch:
 ---
 
@@ -26,6 +26,7 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
 - [ ] A guest sees no new address, name or raw total (test).
+- [ ] The keys are in a new table `[http_probe]`. `[web]` is the web server and stays as it is.
 
 ## How to check
 

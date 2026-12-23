@@ -268,9 +268,9 @@ The speed test gets optional fields: `dns_ms`, `connect_ms`, `first_byte_ms`, `s
 
 | Point | Decision |
 |---|---|
-| Config | `[web] urls = []` (off), `paths = []`, `interval_s = 300` (smallest 60). A value of `urls` is `http://…` or `system`. At most 3 |
+| Config | `[http_probe] urls = []` (off), `paths = []`, `interval_s = 300` (smallest 60). A value of `urls` is `http://…` or `system`. At most 3 |
 | Consent | The user writes a URL, or `system`, **and** the paths. Both lists empty means off. No update changes this. The text in the example config names what the server learns |
-| Expected answer | 204; or 200 with the header `X-NetworkManager-Status: online`; or 200 with the body `NetworkManager is online`; or 200 with the text of `[web] expect` |
+| Expected answer | 204; or 200 with the header `X-NetworkManager-Status: online`; or 200 with the body `NetworkManager is online`; or 200 with the text of `[http_probe] expect` |
 | Request | `GET`, `Host`, `User-Agent: linkwatch/<version>`, `Connection: close`. No cookie, no referrer, no query text |
 | Limits | 10 s in total, 3 s for the connection, 16 KiB of the answer. No redirect is followed |
 | Path | Socket bound to the path. The name is resolved once per probe, by the DNS server of that path |
@@ -289,7 +289,7 @@ class: ok | redirect | other_body | http_error | dns_failed | connect_failed | t
 ```
 
 - `url` is the index in the list. The event never has the URL, the target of a redirect, a header or a part of the page.
-- **`meta.json` stores the config. Each value of `[web] urls` and `expect` must be `<hidden>` there**, as a secret is (`run/config_json.rs:6`).
+- **`meta.json` stores the config. Each value of `[http_probe] urls` and `expect` must be `<hidden>` there**, as a secret is (`run/config_json.rs:6`).
 - A skipped probe gives no event. Its reason is a count in the next event: `skipped` with `speed_test`, `scan`, `metered`, `other_network`.
 - `first_byte_ms` with one URL never says "the line is slow": the server can be slow. A later reader needs two URLs with different servers.
 

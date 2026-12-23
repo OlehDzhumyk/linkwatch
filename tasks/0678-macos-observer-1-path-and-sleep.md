@@ -4,7 +4,7 @@ title: "macOS observer, part 1c: sleep, the signal set, and `run` starts on a Ma
 status: todo
 priority: p1
 size: m
-depends: 0612, 0632, 0756, 0757
+depends: 0612, 0632, 0756, 0757, 0761
 branch:
 ---
 
@@ -23,6 +23,8 @@ Split 2026-12-23: probes are in 0756, the link readers in 0757. This task joins 
 - [ ] From 0407: Clippy `-D warnings` passes on macOS (`drop(nl)` in `crates/lw-run/src/background.rs` gives `clippy::drop_non_drop`).
 - [ ] Sleep: `mono_ns` uses `CLOCK_UPTIME_RAW` and `boot_ns` `CLOCK_MONOTONIC_RAW` on macOS. With the clock of today a Mac never records a sleep (MF21). A pure test proves it; no real sleep on the development Mac.
 - [ ] The boot id is `kern.bootsessionuuid`. An unknown boot id or clock never permits age deletion.
+- [ ] First step: test MT5 of `docs/design/platform-facts.md` (which reads work without root). If a needed read fails, stop and report. Root is never a silent fallback.
+- [ ] The rule of 0761 is used: a Mac gives no router MAC, so no text says "the same network" across a change of the link.
 
 ## How to check
 

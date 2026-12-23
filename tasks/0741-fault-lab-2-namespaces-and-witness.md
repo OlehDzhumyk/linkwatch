@@ -24,6 +24,8 @@ Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections
 - [ ] Q0 for 5 min: no incident, both paths `ok`, no late tick. The result names the count of topologies that ran at one time.
 - [ ] No name in `mon` (interface, host name, file, config, environment) contains a fault id. Test: the harness searches for them.
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No product file changes.
+- [ ] No network of the lab uses `192.0.2.0/24`: test N of 0672 asks `192.0.2.1`, and an answer there means "interception".
+- [ ] The configuration of linkwatch in the lab names each active feature as on or off, and the report prints this list.
 
 ## How to check
 

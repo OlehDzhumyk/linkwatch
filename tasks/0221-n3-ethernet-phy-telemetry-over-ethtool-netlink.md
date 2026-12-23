@@ -4,7 +4,7 @@ title: Ethernet diagnostics: PHY telemetry and cable test
 status: todo
 priority: p2
 size: m
-depends: 
+depends: 0762
 branch:
 ---
 
@@ -12,7 +12,7 @@ branch:
 
 Spec (accepted by the owner, 2026-12-23): [docs/design/ethernet-telemetry.md](../docs/design/ethernet-telemetry.md).
 The text below is older. Where the two differ, the spec is right: task 0422 stores the sysfs counters already.
-**Collection first: step E3 of the spec (link modes, EEE; raw values only) does not wait for E7.** Owner 2026-12-22: collect all possible data first, the analysis comes later. So this task does not wait for a reader.
+**Collection first: step E3 of the spec (link modes, EEE; raw values only) is task 0762 since 2026-12-23. It does not wait for E7.** Owner 2026-12-22: collect all possible data first, the analysis comes later. So 0762 does not wait for a reader.
 Order of the rest ([docs/design/feature-interaction.md](../docs/design/feature-interaction.md), S6 and section 8): the check with a real bad cable (E7) first. Then
 the link speed (E3, E4). E2, E5 and E6 wait for the result of E7. E8 and `n_eee_active` are "not now". E1 is done (task 0633).
 
@@ -80,8 +80,8 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
 ## Done when
 
 - [ ] First: the check with a real bad cable (E7) says which cards count errors. No growth on common cards: the CRC rule stops, and only the link speed stays.
-- [ ] One generic netlink socket type serves nl80211 and ethtool; nl80211 tests still pass.
-- [ ] `HostSample.nic` deltas with counter-reset handling; old sessions load unchanged; golden files do not change.
+- [ ] The socket and the raw values of 0762 are used, not copied.
+- [ ] The field names are those of the specification (`common_max_mbps`, `eee_active` on the link counters), not `HostSample.nic`. Old sessions load unchanged; golden files do not change.
 - [ ] Cause `nic_errors`, trust reasons and `f_nic_downshift` with named limits; rows for scenarios 1, 3, 4 pass; scenario 1 fails on master.
 - [ ] `check` reads through the same code; its existing tests pass.
 - [ ] Every surface: headline cause, Markdown, support pack EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a and §9 rows 14 and 19 updated; HOST-ISOLATION H9, H20 updated; CHANGELOG.

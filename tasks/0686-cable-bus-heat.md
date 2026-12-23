@@ -4,7 +4,7 @@ title: "Linux: error kinds of the cable, sleep and speed of the bus, temperature
 status: todo
 priority: p2
 size: m
-depends: 0221, 0684
+depends: 0762, 0684
 branch:
 ---
 
@@ -12,14 +12,14 @@ branch:
 
 Owner 2026-12-22: collect all data that each platform can give; the analysis comes later.
 Only the highest temperature of all chips is stored today, so a hot adapter is hidden behind a hot CPU. An adapter that sleeps looks like a slow network.
-Specification: [docs/design/collection-inventory.md](../docs/design/collection-inventory.md), rows V9, V41 to V49, V56 and V57. Of 0221 only step E3 must be done first (the shared netlink socket).
+Specification: [docs/design/collection-inventory.md](../docs/design/collection-inventory.md), rows V9, V41 to V49, V56 and V57. Step E3 of 0221 is task 0762 (the shared netlink socket).
 
 ## Done when
 
 - [ ] V9, V41, V42: count of "link off" and the error kinds of the cable. `rx_frame_errors` is stored now; this replaces the refusal in `docs/design/ethernet-telemetry.md`.
 - [ ] V48: temperature of each measured adapter. V49: highest step of the cooling devices. V46: battery level.
 - [ ] V47, V56: sleep state and time asleep, ASPM rule, speed and width of the PCIe line, speed and version of USB.
-- [ ] V43, V44: link state and interrupt moderation over the netlink socket of 0221.
+- [ ] V43, V44: link state and interrupt moderation over the netlink socket of 0762.
 - [ ] V45 and V57: one step each. V45 starts with a measurement: the time of one read on Wi-Fi and cable. Above 1 ms it runs only at the levels `diagnose` and `deep`. V57 does not read the page with the serial number.
 - [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
 - [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.

@@ -1,7 +1,9 @@
 # Feature map: planned features, their conflicts, one order of work
 
 Status: draft for the owner, 2026-12-23. Docs only; no code, test or lab run was made for it. Base: c8573595.
-It changes no decision. The lines that it proposes for tasks and specs are not applied yet.
+It changes no decision. Applied by the coordinator on 2026-12-23: K2, K6, K14, K20, K22, K24, the dependencies of section 4 row 1, K19, and for K3 the text of `delete --all`.
+New tasks: the traffic lock (K5) is 0760, "same network" (K1) is 0761, E3 of 0221 (K19) is 0762, the stricter pack (K15) is 0763.
+Not applied, they wait for the owner: the console rows (K10, K13, the notice), the drops of section 4, the shared registration files (K9), the recording window (K21).
 
 - The analysis of the signals has its own map: [feature-interaction.md](feature-interaction.md) (accepted). This file does not repeat it.
 - The open decisions of the owner are in section 4 of [HANDOFF.md](../../HANDOFF.md). Here `#8` means row 8 of that table.

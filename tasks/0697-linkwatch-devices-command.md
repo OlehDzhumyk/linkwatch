@@ -22,6 +22,7 @@ Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), se
 - [ ] Each text from the network goes through `printed` (test with an escape sequence).
 - [ ] `linkwatch web home on` names the option after its own question and does not turn it on.
 - [ ] LIMITS has rows for: the passive list, "not seen" is not "left", hidden ids, VRRP and macOS, a copied network, about 1 minute after a move, `lan_s` with home mode on. STORE has the file. INSTALL has: remove, downgrade, backup. CONTRACTS has the rule "no raw value outside the file".
+- [ ] `delete --all` names the paired devices of `meters.toml`, if there are any, and the command that forgets them. It does not say that nothing stays.
 
 ## How to check
 

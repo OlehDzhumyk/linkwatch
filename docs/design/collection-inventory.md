@@ -591,7 +591,7 @@ A script made these reads. A Rust reader is not slower.
 | [0688](../../tasks/0688-clock-log-host-dns.md) | Clock, log templates, DNS of the host | V60–V65 | M | 0667, 0672 |
 | [0689](../../tasks/0689-macos-more-counters.md) | macOS: counters and portable readers | V70–V85 without V72, V82 | M | 0679 |
 
-Small values for open tasks: V72 and V82 to 0678, V27 to 0662, the answers of V18 to 0668, the proxy of V63 to 0674.
+Small values for open tasks: V72 and V82 to 0757, V27 to 0662, the answers of V18 to 0668, the proxy of V63 to 0674.
 **Changed by the coordinator:** 0677 waits only for 0667 (its rows B9 and B11 are in 0670 now); 0685 goes before 0673; V27 is in 0684 and 0686.
 **Order:** 0667, 0683, 0684, 0685, then 0682, 0686, 0687, 0688, 0689. The first three give the base for values that a session has today.
 

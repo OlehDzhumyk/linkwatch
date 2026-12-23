@@ -107,7 +107,7 @@ A command that ran is not a fault that occurred. One study made 9,152 injections
 Traces of the injection leaked the answer in one benchmark; without them the score fell by 22 points [S5]. So each network fault is made on the **far** side of the link. No interface, file, host name or
 session name in the monitor namespace names the fault. Each session starts from the same state and holds 5 runs of one row, so 20 runs are 4 sessions.
 
-**Privacy.** The lab uses only documentation addresses (RFC 5737) and invented names. The truth file has no field for a host name, a user name or a path. Level (d) output stays local, as `testdata/golden/local-*` does.
+**Privacy.** The lab uses only documentation addresses (RFC 5737) and invented names. It does not use `192.0.2.0/24`: the DNS test N asks `192.0.2.1`. The truth file has no field for a host name, a user name or a path. Level (d) output stays local, as `testdata/golden/local-*` does.
 
 ## 4. The scorer
 
