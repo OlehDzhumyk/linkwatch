@@ -1,6 +1,7 @@
 # A load test between two of your own devices
 
-Status: accepted by the owner, 2026-12-22: option a for D1, D2, D4 and D5. D3 is changed: the console approves (section 7.1). Docs only: no code, and nothing here was run. Base: `32efcef7`.
+Status: accepted by the owner, 2026-12-22: option a for D1, D2, D4 and D5. D3 is changed: the console approves (section 7.1), and no test needs a typed code.
+Docs only: no code, and nothing here was run. Base: `32efcef7`. The console and the permit: [console-and-meters.md](console-and-meters.md) (draft for the owner).
 Tasks: 0708 to 0716 (section 11). No work starts before the owner ends the pause.
 Facts from outside carry a mark [L1]..[L16]: the list with links is section 14, all read on 2026-12-22. "Estimate": not a
 measurement. "Not checked": nobody looked. Paths without a prefix are below `crates/`.
@@ -13,7 +14,7 @@ provider. If the Wi-Fi carries 300 Mbit/s and the internet test on the same Wi-F
 **With one device and the router** no true number is possible: an ordinary router does not count what it received.
 The delay to the router under a download is possible, and task 0635 already has it. Two other ideas need a trial first (section 8).
 
-**The first step** is small: one command on each device, one minute, TCP in both directions, one device on a cable and one on
+**The first step** is small: one command on the console, one minute, TCP in both directions, one device on a cable and one on
 Wi-Fi. The number comes only from the side that received. The first version gives the numbers and the facts of both ends. It
 names the slow part only after one real pair was measured.
 
@@ -21,9 +22,9 @@ Each result speaks about *these two devices at this place*. A slow second device
 
 | # | Question for the owner | Options (recommended first) | Reason for the first option |
 |---|---|---|---|
-| D1 | You decided that two devices do not talk to each other (decision 4 of [measurer-quality.md](measurer-quality.md)). May they talk for this one test? | **a) Yes, for at most 6 minutes, after a command on both. Decision 4 stays for `calibrate --pair`.** b) No: then no test between two devices | The number of received bytes exists only on the other device. Without it the sender counts what it put in its own queue |
+| D1 | You decided that two devices do not talk to each other (decision 4 of [measurer-quality.md](measurer-quality.md)). May they talk for this one test? | **a) Yes, for at most 6 minutes, after the yes of a person. Decision 4 stays for `calibrate --pair`.** (Accepted as "after a command on both". D3 then gave the yes to the console, so a test has at most 90 s: 30 s to start and 60 s of load) b) No: then no test between two devices | The number of received bytes exists only on the other device. Without it the sender counts what it put in its own queue |
 | D2 | What is in the first version? | **a) TCP in both directions, from the command line.** b) Also the call test of section 6. c) Everything in section 3 | a) shows how much the Wi-Fi carries, to compare with the internet test. Each other part needs a) first |
-| D3 | How does the second device agree? | **Owner: the console approves, with the same mechanism that makes a device the console (0577).** The first proposal was a new code for each test | One mechanism for trust, not two. Section 7.1 says how, and what stays open |
+| D3 | How does the second device agree? | **Owner: the console approves, with the same mechanism that makes a device the console (0577).** The first proposal was a new code for each test | One mechanism for trust, not two. No code for each test, also not as a second way (owner, 2026-12-22). Section 7.1 says how |
 | D4 | When is it built? | **a) After the collectors 0642 and 0684, before the web UI. A Mac can be the second device after 0678.** b) First after the pause | Without 0642 and 0684 the test cannot see that a *device* was the limit |
 | D5 | May we try the two one-device ideas by hand, one minute each, in your home? | **a) Yes, once, with you present; the numbers decide.** b) No, drop them | One of them would measure the Wi-Fi without a second device. Nobody knows if real adapters permit it |
 
@@ -68,13 +69,19 @@ the delay in the transfer against the idle delay [L5].
 
 ### 4.1 The commands
 
-1. On the second device: `linkwatch load-test receive`. It shows an address, a port and a code such as `k7mq-2xfp`, and waits 5 minutes.
-2. On the first device: `linkwatch load-test run <address> <code>`. It shows the question below and starts after "y".
-3. After about 45 seconds both screens show the result. Ctrl-C on **either** device stops the test within 2 s.
+One time, before the first test: add the second device to the console ([console-and-meters.md](console-and-meters.md) §4.1). Then, for each test:
+
+1. On the console: `sudo linkwatch load-test kitchen`. It tests between this device and the meter "kitchen". Nobody does anything at the other device.
+2. It shows the question below and starts after "y".
+3. After about 45 seconds the console shows the result. The sessions of both devices have it too.
+
+Other forms: `load-test kitchen attic` tests between two other meters. `kitchen:wifi` or `kitchen:cable` names a path, `--this wifi` the path of this device. A device with two
+paths and no name: the command asks. Ctrl-C at the console stops the test within 2 s. `sudo linkwatch load-test stop` does the same on **any** of the two devices.
+"this device" in the texts is the first one of the two, and with two other meters the texts have their names.
 
 | Text | English | Ukrainian |
 |---|---|---|
-| Question, on both screens | This test fills your home network for about 45 seconds. Calls and video in your home can stop. It uses no internet traffic. | Цей тест приблизно на 45 секунд повністю займе вашу домашню мережу. Дзвінки й відео вдома можуть перерватися. Інтернет-трафік не витрачається. |
+| Question, at the console | This test fills your home network for about 45 seconds. Calls and video in your home can stop. It uses no internet traffic. | Цей тест приблизно на 45 секунд повністю займе вашу домашню мережу. Дзвінки й відео вдома можуть перерватися. Інтернет-трафік не витрачається. |
 | Result | Between these two devices: {d} Mbit/s to this device, {u} Mbit/s from it. | Між цими двома пристроями: {d} Мбіт/с до цього пристрою, {u} Мбіт/с від нього. |
 | Delay | During the test the router answered this device in {b} ms. Before the test it was {a} ms. | Під час тесту роутер відповідав цьому пристрою за {b} мс, а до тесту за {a} мс. |
 | This device was the limit | At least {n} Mbit/s. This device could not go faster, so the network can be faster. | Щонайменше {n} Мбіт/с. Швидше не зміг сам цей пристрій, тож мережа може бути швидшою. |
@@ -100,7 +107,7 @@ the delay in the transfer against the idle delay [L5].
 | 29–44 | From the first device | The other direction |
 
 One TCP connection carries the data (RFC 6349 permits one or many [L5]). The first device opens **all** connections, also for the
-direction to itself. So only one device needs an open port. Take the device without a firewall as the receiver.
+direction to itself. So only one device needs an open port. The console tries one device as the receiver, and changes the roles one time when the port is blocked.
 
 At 1 Gbit/s this is about 3.8 GB inside the home (calculated) and nothing on the line of the provider.
 
@@ -125,7 +132,7 @@ internet delay that a person feels, this one only finds the place of a queue.
 
 | # | State | Text of 4.1 |
 |---|---|---|
-| 1 | No connection | Not measured. (A wrong code: Refused, with the reason) |
+| 1 | No connection | Not measured. (A refused permit: Refused, with the reason) |
 | 2 | The test stopped, or fewer than 5 s count | Stopped |
 | 3 | The receiver sent no byte count | Not measured. **No receiver count, no speed**, the rule of upload-test.md |
 | 4 | A device was at its limit | This / other device was the limit |
@@ -169,42 +176,41 @@ A packet that our own socket dropped is no network loss: the socket counter of t
 
 | Risk | Rule |
 |---|---|
-| A test without a person | Only the two commands start a test. No timer and no config key. A start from the console comes with 0577 (section 7.1) |
-| The other side did not agree | A permit for one test is necessary (section 7.1). With a typed code: a person started `receive` there and gave the code. 8 characters of the alphabet of ADR 0016, one use, 5 minutes. 3 wrong codes end the receiver |
+| A test without a person | Only a person at the console starts a test. No timer and no config key |
+| The other side did not agree | Its owner agreed one time, when they added it to the console, and gave the right "start a load test". Each test needs a permit with one use (section 7.1). A device that is not paired cannot take part |
 | **A load tool against others** | The address must be a private IPv4 address in the subnet of the chosen interface, not the gateway, not our own, not behind a tunnel. A name is refused: only an address. There is no option to go around this |
-| The receiver sends to a third party | It sends only on a TCP connection that was opened with the code. For UDP: only to the address of that connection, after it returned a random value (address check, as QUIC does [L11]) |
-| An open port | Open only on the one address of the chosen interface, and only while `receive` runs. It takes one connection with a good code, then closes the port |
+| The receiver sends to a third party | It sends only on a TCP connection that proved the permit. For UDP: only to the address of that connection, after it returned a random value (address check, as QUIC does [L11]) |
+| An open port | Open only on the one address of the chosen interface, for at most 30 s after the permit came. It reads only from the address in the permit, takes one test, then closes the port. 10 wrong proofs close it too |
 | Too long, too much | 60 s for the whole test and 5 GB per direction. Each end has its own clock and its own limit. Known limit: above about 5 Gbit/s the bytes end the test too early, so it gives no result |
 | Lost control | Each end sends a sign of life every 0.5 s. 2 s without one: both ends stop. RFC 9097 demands the same idea [L3] |
-| Guest or foreign network | A Wi-Fi without a password: refused, by the reading of E3 in [home-mode.md](home-mode.md). Security not read: the question says so, the person decides. With a running service: the path must be on the session network (`lw-run/src/target_watch.rs:62`). A guest network that isolates its clients gives "Not measured" |
+| Guest or foreign network | A Wi-Fi without a password: refused, by the reading of E3 in [home-mode.md](home-mode.md). Security not read: the question says so, the person decides. The path must be on the session network (`lw-run/src/target_watch.rs:62`). A guest network that isolates its clients gives "Not measured" |
 | Metered line | No block: the traffic stays in the home. A phone hotspot counts the same: the two devices talk through the phone, not through its line (estimate) |
 | A live call in the home | linkwatch cannot see it. The question names it. Own traffic above 1 Mbit/s (mean of 5 s) on either device: refused |
 | Open outage, or 60 s after it | Refused. A test would destroy the evidence |
 | Another speed test, scan or `calibrate` on either device | Refused, with the reason |
-| Someone listens on the LAN | The code goes over plain TCP, as the sign-in does (ADR 0016, a known cost). It is used up at once. The data are random bytes. Worst case: one unwanted minute of load inside the home |
+| Someone listens on the LAN | They see that a test runs and between which addresses. The secret of the permit never crosses the network readable, so they cannot start or join a test. The data are random bytes |
+| A stolen console | At most 6 tests in one hour, each with all limits of this table. Only from inside the home. The limit is in each meter |
 
 ### 7.1 Who approves: the console (owner, 2026-12-22)
 
-One program has two roles, meter and console (0577). A console is paired with each meter one time. This pairing is the consent of the owner.
+One program has two roles, meter and console. A console is paired with each meter one time, with one confirmation. This pairing is the consent of the owner. **No test needs a code.**
+One device can be console and meter, so two devices are enough. The exact permit, its checks and its state table: [console-and-meters.md](console-and-meters.md) §5 and §11.
 
-1. A person starts the test on the console and selects two meters.
-2. The console gives both meters the same **permit**: a random secret, the role (receive or run), the address of the other meter, the end time. One use, 5 minutes.
-3. The load goes directly between the two meters, never through the console. Both send the result to their own session; the console shows it.
+1. A person starts the test on the console and names one or two meters.
+2. The console gives each of the two its **permit**: a random secret, the role (receive or run), the address of the other one, the limits. One use, start within 30 s.
+3. The load goes directly between the two devices, never through a third one. Both store the result in their own session; the console shows it.
 
-Rules (proposal of the coordinator; the spec of 0577 confirms or changes them):
+Rules:
 - **The meters do not trust each other.** Each trusts the console. The permit ends with the test, so no meter keeps a right to load another one.
 - **"May start a load test" is a right of its own.** A console that can only view cannot start one.
 - **The limits stay in the meters**: address rule, time, bytes, refusal in an outage. A console cannot switch them off, so a stolen console key is no load tool.
 - **The console can disappear.** Each meter stops by its own clock. A stop on either meter always works.
 - **The console tells all its other meters about the window.** This solves the known cost of section 9.2 for each paired meter.
 
-**Open: the typed code.** Recommended: the code is the same permit, carried by a person. The protocol then has one form, and only the carrier is different.
-It is necessary while no console exists, and for a device that is not paired (a guest's laptop). The owner has not decided this.
-
-**Order.** The spec of 0577 comes before 0708, so the form of the permit is fixed before code.
+**Order.** The keys and the permit (0717) come before 0708. The console (0718 to 0720) comes before the command (0711).
 
 **The firewall.** linkwatch changes no firewall. That needs rights and an owner's yes that this plan does not have, and a rule that stays open is worse than
-no test. The screen of `receive` names the port. One fixed default port, so a person can permit it once; `--port` changes it.
+no test. The text on "Not measured" names the port. One fixed default port, so a person can permit it once; `--port` changes it.
 - **Linux**: many desktops block the port. The text on "Not measured" names the firewall.
 - **macOS**: the firewall has a list of permitted apps, and signed apps can enter it automatically [L12]. What a command line tool gets: not checked.
 - **Windows**: the first run asks the person. "No", or a person without admin rights, makes a **block rule that stays** [L13]. The text must say this.
@@ -229,13 +235,14 @@ the unit does not have. So the trial uses a small program outside the product, r
 
 ### 9.1 The load is marked before it starts
 
-1. The command writes a request file, as `mark` does (`lw-run/src/mark_intake.rs`), and waits up to 10 s for the answer.
-2. The service stores the event `load_test` with `phase: start` and an end time. Only then the load starts.
-3. At the end the command writes the result. The service stores `phase: result`.
-4. No result (the command died): the window ends at the end time of the start event.
-5. No service on a device: the test runs, the screen shows the result, and the text says that no session has it.
+1. The permit arrives. The service checks it and its own rules (section 7).
+2. The service stores the event `load_test` with `phase: start` and an end time. Only then it opens the port or connects.
+3. At the end the service stores `phase: result`.
+4. No result (a restart in the test): the window ends at the end time of the start event.
+5. No running service on one of the two devices: no test, and the text says how to start it.
 
-The load runs in the process of the command, never in the service. So the probe loop keeps its priority (`Nice=-5` in the unit) and its memory limit.
+**The load runs in the service, on its own thread** (changed 2026-12-22 with D3). The second device has no command, because nobody types there.
+The reasons and the guards are in [console-and-meters.md](console-and-meters.md) §5.1. The tick loop must stay on time: 0713 counts late ticks and is the stop point.
 
 ### 9.2 What the window does. Four traps in the code of today
 
@@ -254,8 +261,8 @@ The load runs in the process of the command, never in the service. So the probe 
   router answers and the internet does not, it is network evidence. The condition is added in that file, so the rule stays in one place.
 - **Busy channel.** Each path of the device, also an idle Wi-Fi beside the cable under test, takes the window out of the busy readings: the load is ours.
 - **Blind time** is the window plus the merge gap, about one minute. Nothing else is removed.
-- **A known cost: a third device in the home does not know about the test.** It can store a busy channel or a short fault of the network (case A9 of
-  [FAILURE-SCENARIOS.md](../FAILURE-SCENARIOS.md)). The announcement to other devices belongs to the console (section 7.1, 0577).
+- **A third device in the home.** Without a notice it can store a busy channel or a short fault of the network (case A9 of [FAILURE-SCENARIOS.md](../FAILURE-SCENARIOS.md)). The console tells each paired
+  meter (0720). That meter stores the event with the role `nearby`, and the rule for "another path" holds for all its paths. A device that is not paired stays a known cost.
 
 The window is an **act** in the words of [feature-interaction.md](feature-interaction.md). It can only take blame away from the network, never add it.
 
@@ -269,14 +276,14 @@ Event `load_test`, all fields optional except the first three:
 | Field | Content |
 |---|---|
 | `id`, `phase`, `until` | random, the same on both devices; `start` or `result`; planned end |
-| `role` | `ran` or `received` |
+| `role` | `ran`, `received`, or `nearby` (a test between two others: only `id`, `phase`, `until`, `role`) |
 | `to_me`, `from_me` | for each direction: `mbps` (receiver's count), `bytes`, `secs`, `resent_bytes`, `rwnd_limited_pct`, `row` (the row of 5.2) |
 | `me`, `other` | the facts of each end: `kind` (cable or Wi-Fi), `link_mbps`, `core_max_pct`, `late_ms`, `loopback_mbps`, `gw_idle_ms`, `gw_load_ms`, `os` |
 | `err`, `stopped_by` | code |
 
 - **`not read` is a missing field, never 0** (ADR 0024). Old readers know no `load_test` and read `Unknown`. For them the window is own heavy traffic
   (≥ 10 Mbit/s), so an old version discounts it too. Below 10 Mbit/s an old version can blame the network. Old sessions have no event: nothing changes.
-- **No address, no name, no Wi-Fi name, no code** in the event, the log or an export. The other device is "the other device". So masking has no work, and a test proves it.
+- **No address, no name, no Wi-Fi name, no secret** in the event, the log or an export. The other device is "the other device". So masking has no work, and a test proves it.
 - Size: below 1.5 KB per test (estimate). A file for each side is enough: `compare` joins two halves by `id`, and either half has the full result.
 
 ## 10. What is new, what is reused, and the conflicts
@@ -286,19 +293,19 @@ Event `load_test`, all fields optional except the first three:
 | Socket bound to the interface | `lw_sense::probe::tcp::bound_socket` | – |
 | Rate with warm-up | `lw-speed/src/lib.rs` (the calculation in `fetch`): move it to one function for both | – |
 | Receiver, control connection | – | module `pair` in `lw-speed` |
-| Code | `lw-web/src/pairing/code.rs`: **move** it to a crate that both can use, no second copy | – |
+| Permit, its secret and its proof | crate `lw-meters` (0717) | – |
 | Delay to the router, timer | `lw-check/src/calibrate.rs` | – |
 | TCP values, busiest core | 0642, 0684 | the sender values of section 5.1 |
-| Request file | the pattern of `mark_intake.rs` | one more kind |
+| From the command to the service | request files, the pattern of `mark_intake.rs` (0718) | one more kind |
 | Place of the slow part | the words of upload-test.md §5.3 | one pure file `analyze/load_place.rs`. `queue_place.rs` (0635) stays the owner of the queue under *internet* load |
 
 | Accepted decision or open spec | Conflict | Proposal |
 |---|---|---|
-| measurer-quality.md, decision 4: "Each service records a mark in its own session" and not "The devices talk to each other" | This test must talk: address, open port, code | Decision 4 stays, word for word, for `calibrate --pair`: a comparison of readings needs no talk. This test is another function, and D1 asks. The result still lies in each session, so `compare` works from files |
+| measurer-quality.md, decision 4: "Each service records a mark in its own session" and not "The devices talk to each other" | This test must talk: address, open port, permit | Decision 4 stays, word for word, for `calibrate --pair`: a comparison of readings needs no talk. This test is another function, and D1 asks. The result still lies in each session, so `compare` works from files |
 | measurer-quality.md §5.1: no pair test for `tcp_info`, "two speed tests at one time disturb each other" | None | Here one test runs, with two ends. The entry stays |
 | upload-test.md, option C (a receiver on another computer; draft) | The same receiver would exist two times | The receiver is built here only. It measures the home. It never answers a question about the line, so D1 of upload-test.md does not change |
 | upload-test.md uses the protocol ndt7 | One protocol for both? | No. ndt7 does not define our code or the facts of the other end. Shared: the calculation and the rule "no receiver count, no speed" |
-| 0577 (devices find and trust each other; not written) | A first piece of it by accident | No search, no lasting trust, no roles here. The console of 0577 gives the permit (section 7.1) |
+| [console-and-meters.md](console-and-meters.md) (0577; draft) | Two places for trust | None here. Pairing, keys and permit are there; the protocol, the limits and the result are here |
 | feature-interaction.md §8: 0232 and others are outside the plan | One more function outside the plan | Same rule: after the collectors. Its event changes no conclusion about an outage except "own load" |
 | FAULT-LAB.md | Deliberate load is in both | The lab keeps faults and the score. Here the window has a known start, end and rate, so the scorer can read it as truth. The lab can use this command for "heavy traffic on the same link" |
 
@@ -318,10 +325,11 @@ Event `load_test`, all fields optional except the first three:
 
 | Step | Task | Size | Depends | What exists after it |
 |---|---|---|---|---|
-| 1 | [0708](../../tasks/0708-load-test-1-receiver-and-protocol.md) receiver, protocol, limits (library) | m | 0642, 0577 | tests on loopback only |
+| 1 | [0708](../../tasks/0708-load-test-1-receiver-and-protocol.md) receiver, protocol, limits (library) | m | 0642, 0717 | tests on loopback only |
 | 2 | [0709](../../tasks/0709-load-test-2-facts-of-both-ends.md) facts of both ends | m | 0708, 0684 | – |
 | 3 | [0710](../../tasks/0710-load-test-3-window-in-the-session.md) window in the session | m | 0708 | the load is never blamed on the network |
-| 4 | [0711](../../tasks/0711-load-test-4-commands.md) the two commands; rows 1 to 6 | m | 0709, 0710 | **first useful version** |
+| – | [0717 to 0720](console-and-meters.md) pairing, console, permit | 4 × m | 0720: 0708, 0710 | the console can start a test |
+| 4 | [0711](../../tasks/0711-load-test-4-commands.md) the command on the console; rows 1 to 6 | m | 0709, 0720 | **first useful version** |
 | 5 | [0712](../../tasks/0712-load-test-5-against-the-internet-test.md) comparison with the internet test | s | 0711 | "the Wi-Fi was probably not the limit" |
 | 6 | [0713](../../tasks/0713-load-test-6-one-real-pair.md) one real pair, 6 runs | s | 0711 | the limits of 5.1 are measured. Stop point |
 | 7 | [0714](../../tasks/0714-load-test-7-name-the-slow-part.md) rows 7 to 10, report, `compare` | m | 0713 | the slow part has a name |
@@ -338,7 +346,7 @@ Between steps 4 and 7 the screen prints rows 7 to 10 as "Cannot tell". ADR: "two
 | **Linux** | TCP values with sender limits [L1]. Busiest core: 0684. Cable speed: read today. Retries: by driver. Smallest kernel for the sender limits: not checked; a short answer of the kernel is "not read" |
 | **macOS** | After 0678 (bind and link; today each bind fails: `lw-sense/src/probe/bind_other.rs`). Outgoing local connections need a permission, which a tool in Terminal and a launchd daemon get automatically [L12]. Repeated bytes and window are in `tcp_connection_info` (header read; not run). No time share of a closed window: the loopback number replaces it. Busiest core: V78 of the inventory, not built |
 | **Windows** | Later, no machine exists. `TCP_INFO_v1` has the sender limits (`SndLimTimeRwin`) from build 20348 on; `v0` does not [L13]. Ping gives whole ms, so a rise of 5 ms is at the edge. Busiest core: not checked |
-| Second device | Necessary. Its limits and facts are in the result. One without linkwatch cannot take part |
+| Second device | Necessary. Its limits and facts are in the result. One without a running and paired linkwatch cannot take part |
 | Cable and Wi-Fi | Section 2. A test names its interface; a device with both asks which one |
 | No data | A missing field; rows 1 to 3 and 7. "Not measured" never says something about the internet |
 | Something changed after the test | The comparison with the internet test needs the same access point and less than 1 hour. Nothing else reads an old test |
@@ -349,13 +357,13 @@ Between steps 4 and 7 the screen prints rows 7 to 10 as "Cannot tell". ADR: "two
 **In CI, without root:** both ends on loopback (steps 1, 3, 4, 8), the table of 5.2 as a table test (steps 4 and 7), old and new reader (step 3). A slow end is a test receiver that reads slowly.
 **In CI, with root (network namespaces, a slow link by `tc`):** concept 2 of FAULT-LAB.md. Not necessary for steps 1 to 4.
 **Only real hardware:** the Wi-Fi hop, the driver counters, a firewall, a Mac (0713).
-**Only the owner:** the open question of 7.1; the run of 0713 and 0716 in the home.
+**Only the owner:** the decisions of console-and-meters.md; the run of 0713 and 0716 in the home.
 
-Refused: **iperf3 as a program** (the product starts no other program). **iperf3 as a protocol**: a client could talk to any computer and to OpenWrt, but iperf3 has no
-code by default, and it does not measure the delay to the router at the other end; we found no written protocol in its README and FAQ [L15]. Open it again when a router with the package exists.
+Refused: **iperf3 as a program** (the product starts no other program). **iperf3 as a protocol**: a client could talk to any computer and to OpenWrt, but iperf3 asks for no
+permission by default, and it does not measure the delay to the router at the other end; we found no written protocol in its README and FAQ [L15]. Open it again when a router with the package exists.
 **A public service for the home**: it measures the line. **A timer**: section 7. The other refused ideas: section 15. **IPv6** in the first version: the address rule is simple only for IPv4.
 
-Not checked: the real speed of our receiver on a small computer; every limit of 5.1; if a normal user can bind to an interface (else the text says `sudo`); the free default port;
+Not checked: the real speed of our receiver on a small computer; every limit of 5.1; the free default port;
 the behaviour of the macOS and Windows firewalls with our program; echo limits of home routers; if routers bridge cable and Wi-Fi with their CPU.
 
 ## 14. Sources (all read 2026-12-22)
@@ -391,5 +399,6 @@ Not planned and no task. Each one has the event that opens it again. The reasons
 | Path MTU between two devices | A wrong MTU inside the home | 0643 finds an MTU fault that is not on the line |
 | One device outside the home | The line from outside, both directions | The user has an own server, or the console works outside the home |
 | iperf3 protocol | A test with a router or a computer without linkwatch | A router with the package exists (OpenWrt) |
+| **A typed code for each test**, also as a second way beside the console (the owner said no, 2026-12-22) | A test before a console exists, and with a device that is not paired, for example the laptop of a guest | The owner asks for it. Reason against it: a person must go to both devices for each test, and there would be two ways to give a permit. Cost: the first test needs the tasks 0717 to 0720 first |
 | Start by a timer | The home capacity over days | A person asks for it, and the load has a safe time of day |
 | Faults on purpose | A score of the verdicts against a known truth | [FAULT-LAB.md](../FAULT-LAB.md) starts |
