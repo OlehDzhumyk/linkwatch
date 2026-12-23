@@ -19,6 +19,8 @@ mod on;
 mod redact;
 #[cfg(feature = "alerts")]
 mod title;
+#[cfg(feature = "alerts")]
+mod tls_host;
 
 #[cfg(not(feature = "alerts"))]
 pub use off::*;

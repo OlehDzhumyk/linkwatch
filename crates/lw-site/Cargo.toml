@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow = { workspace = true }
+lw-config = { workspace = true }
 lw-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -17,6 +18,9 @@ ts-rs = { workspace = true, optional = true }
 
 [features]
 ts = ["dep:ts-rs", "lw-core/ts"]
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

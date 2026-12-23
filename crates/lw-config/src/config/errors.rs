@@ -93,7 +93,13 @@ pub(crate) const KEYS: &[&str] = &[
     "window_s",
 ];
 
-const FORMAT: Format = Format { keys: KEYS, unknown: None, missing: None };
+/// Each word of a key with a list of permitted values. The same test compares it with the reader.
+pub(crate) const VALUES: &[&str] = &[
+    "auto", "basic", "detailed", "diagnose", "en", "ethernet", "light", "monthly", "off", "open", "other", "standard", "token", "uk",
+    "weekly", "wifi",
+];
+
+const FORMAT: Format = Format { keys: KEYS, values: VALUES, unknown: None, missing: None };
 
 /// Reads and validates `text`. A validation message starts with its key, so its line is known when
 /// the key, or its table, is in the file.

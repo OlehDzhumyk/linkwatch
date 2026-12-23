@@ -48,7 +48,7 @@ fn validate_type(t: &UnitType) -> anyhow::Result<TypeGeom<'_>> {
     let mut fixed = Vec::new();
     for (i, f) in t.fixed.iter().enumerate() {
         let name = f.name.clone().or_else(|| f.id.clone()).unwrap_or_else(|| format!("fixed #{}", i + 1));
-        let fw = format!("{what} fixed area {name:?}");
+        let fw = format!("{what} fixed area #{}", i + 1);
         fixed.push((name, area_poly(&fw, f, w, d)?));
     }
     for (i, wall) in t.walls.iter().enumerate() {

@@ -1,12 +1,15 @@
 //! The one rule for the text of a TOML error: configuration errors name the line, the key and a
 //! fixed text. The key is one that the program knows.
 
-use toml::de::DeTable;
+use toml::Spanned;
+use toml::de::{DeTable, DeValue};
 
 /// What a file format adds to the rule.
-pub(crate) struct Format {
+pub struct Format {
     /// The keys that the program knows. An error names only these.
     pub keys: &'static [&'static str],
+    /// The words that a key with a list of permitted values takes. An error lists only these.
+    pub values: &'static [&'static str],
     /// The text for an unknown key. `None`: the error lists the keys of that table.
     pub unknown: Option<&'static str>,
     /// The text for an absent key. `None`: the error names the key.
@@ -37,13 +40,13 @@ pub(crate) fn fault(msg: &str) -> Fault {
 
 /// The error text: `line N, key K: <fixed text>`. `start` is the byte position in `text`; without
 /// it the result is the fixed text only.
-pub(crate) fn describe(text: &str, start: Option<usize>, msg: &str, format: &Format) -> String {
+pub fn describe(text: &str, start: Option<usize>, msg: &str, format: &Format) -> String {
     let what = fixed_text(msg, format);
     let Some(start) = start else { return what };
     let line = line_no(text, start);
-    let key = known_key(text.lines().nth(line - 1).unwrap_or_default(), format.keys);
-    match key.filter(|_| !in_multi_line_text(text, line)) {
-        Some(key) => format!("line {line}, key {key}: {what}"),
+    let source = text.lines().nth(line - 1).unwrap_or_default();
+    match known_key(source, format.keys).filter(|_| !in_multi_line_text(text, line)) {
+        Some(key) => format!("line {line}, key {key}: {}", brackets_text(source, &key, msg).unwrap_or(what)),
         None => format!("line {line}: {what}"),
     }
 }
@@ -52,6 +55,25 @@ pub(crate) fn describe(text: &str, start: Option<usize>, msg: &str, format: &For
 pub(crate) fn line_no(text: &str, start: usize) -> usize {
     let end = start.min(text.len().saturating_sub(1));
     text.bytes().take(end).filter(|b| *b == b'\n').count() + 1
+}
+
+/// The text for a table name in the wrong form: `[[web]]` or `[building]`. The message of the parser
+/// does not say if the fault is in this name or in the table above it (`[[building.units]]` with no
+/// `[[building]]`), nor if the key takes a table. So a name in two parts gets a text that is true
+/// for each of them.
+fn brackets_text(source: &str, key: &str, msg: &str) -> Option<String> {
+    let expected = msg.strip_prefix("invalid type: map, expected ")?;
+    let (one, two) = (source.trim_start().starts_with('['), source.trim_start().starts_with("[["));
+    Some(match (key.rsplit_once('.'), expected) {
+        (None, _) if two => format!("this table is in the file one time only: write [{key}], not [[{key}]]"),
+        (None, "a sequence") if one => format!("this table is one of a list: write [[{key}]], not [{key}]"),
+        (Some((above, _)), "a sequence") if one => format!(
+            "wrong form of a table name: a list of tables has [[ ]], a table has [ ], and the table above it ({above}) comes first; \
+             compare with the example file"
+        ),
+        (Some((_, last)), _) if two => format!("this is no list of tables: a table is written [{key}], a value {last} = ..."),
+        _ => return None,
+    })
 }
 
 /// True when `line` starts inside a multi-line text: its start is then no key.
@@ -88,7 +110,7 @@ fn fixed_text(msg: &str, format: &Format) -> String {
             String::from,
         ),
         Fault::DuplicateKey => "duplicate key: this key or table is in the file two times".into(),
-        Fault::Other => value_text(msg),
+        Fault::Other => value_text(msg, format),
     }
 }
 
@@ -100,23 +122,31 @@ fn permitted(msg: &str) -> Vec<String> {
 }
 
 /// The fixed text for a wrong value or a text that is not TOML.
-fn value_text(msg: &str) -> String {
+fn value_text(msg: &str, format: &Format) -> String {
     let expected = msg.rsplit_once(", expected ").map_or("", |(_, t)| t);
     if msg == crate::evidence::DEEP_REFUSED {
         return msg.into();
     }
     if msg.starts_with("unknown variant") {
-        return format!("the value is not permitted; the permitted values are {}", permitted(msg).join(", "));
+        let known: Vec<String> = permitted(msg).into_iter().filter(|v| format.values.contains(&v.as_str())).collect();
+        return format!("the value is not permitted; the permitted values are {}", known.join(", "));
     }
     if msg.starts_with("invalid value") {
         return format!("the value is outside its limits; it must be {}", type_text(expected));
     }
+    if msg.starts_with("invalid length") {
+        return format!("wrong number of values; it must be {}", type_text(expected));
+    }
     // An integer of more than 64 bits.
-    if msg.starts_with("invalid type: integer") && msg.contains("128, expected ") {
+    if msg.ends_with(" number overflowed") || msg.starts_with("invalid type: integer") && msg.contains("128, expected ") {
         return "the value is outside its limits: the number is too large".into();
     }
     if msg.starts_with("invalid type") || msg == "wanted string or table" {
         return format!("wrong type of value; it must be {}", type_text(expected));
+    }
+    // A table in place of one of the permitted words.
+    if ["expected table, found ", "expected empty table", "wanted exactly 1 element"].iter().any(|p| msg.starts_with(p)) {
+        return format!("wrong type of value; it must be {}", type_text("a string"));
     }
     address_text(msg).unwrap_or_else(|| syntax_text(msg, expected)).into()
 }
@@ -127,9 +157,12 @@ fn type_text(expected: &str) -> &'static str {
         "a boolean" => "true or false, without quotes",
         "u8" => "a whole number from 0 to 255, without quotes",
         "u32" => "a whole number from 0 to 4294967295, without quotes",
+        "i32" => "a whole number from -2147483648 to 2147483647, without quotes",
         "u64" | "usize" => "a whole number, 0 or more, without quotes",
         "f32" | "f64" => "a number, without quotes",
         "a sequence" => "a list in [ ]",
+        "an array of length 2" => "a list of 2 numbers in [ ]",
+        "an array of length 4" => "a list of 4 numbers in [ ]",
         // An enum gives "string only" or no name.
         "a string" | "path string" | "string only" | "" => "a text in quotes",
         t if t.ends_with(" address") => "a text in quotes",
@@ -194,9 +227,22 @@ pub(crate) fn locate(text: &str, path: &str) -> Option<usize> {
     at
 }
 
+/// The values at the keys `path` below `root`, and those of them that are tables. A path of serde has
+/// no index, so a list and each of its items is a value.
+fn at_path<'a>(root: &'a DeTable<'a>, path: &str) -> (Vec<&'a Spanned<DeValue<'a>>>, Vec<&'a DeTable<'a>>) {
+    let (mut values, mut tables) = (Vec::new(), vec![root]);
+    for part in path.split('.').filter(|p| !p.is_empty()) {
+        let next = tables.iter().flat_map(|t| t.iter()).filter(|(k, _)| k.get_ref().as_ref() == part).map(|(_, v)| v);
+        values = next.flat_map(|v| std::iter::once(v).chain(v.get_ref().as_array().into_iter().flat_map(|a| a.iter()))).collect();
+        tables = values.iter().filter_map(|v| v.get_ref().as_table()).collect();
+    }
+    (values, tables)
+}
+
 /// The position of a serde error `e` that has none, because the program changed the table before
 /// it read it. `typed` is the error of the same read straight from the text; its position counts
-/// only when it has the same fixed text. Else the path of keys that `e` holds gives the position.
+/// only when it is the same error and is at the keys that `e` names. Else these keys give the
+/// position, but not of an unknown key (`e` names only its table) and not in a list.
 pub(crate) fn position(
     text: &str,
     e: &toml::de::Error,
@@ -204,11 +250,26 @@ pub(crate) fn position(
     path: Option<&str>,
     format: &Format,
 ) -> Option<usize> {
-    let what = fixed_text(e.message(), format);
-    if let Some(t) = typed.filter(|t| fixed_text(t.message(), format) == what) {
-        return t.span().map(|s| s.start);
-    }
     let shown = e.to_string();
     let own = shown.trim_end().rsplit_once("\nin `").and_then(|(_, p)| p.strip_suffix('`'));
-    locate(text, path.or(own)?)
+    let path = path.or(own).unwrap_or_default();
+    let what = fixed_text(e.message(), format);
+    let root = DeTable::parse(text).ok()?;
+    let (values, tables) = at_path(root.get_ref(), path);
+    let holds = |at: &usize| {
+        let entry = |(k, v): (&Spanned<_>, &Spanned<_>)| (k.span().start..v.span().end).contains(at);
+        values.iter().any(|v| v.span().contains(at)) || tables.iter().any(|t| t.iter().any(entry))
+    };
+    // The two reads use different words for a wrong type in place of a permitted word.
+    let same = |t: &str| t == e.message() || t == "wanted string or table" && fixed_text(t, format) == what;
+    let typed = typed.filter(|t| same(t.message())).and_then(|t| t.span());
+    if let Some(at) = typed.map(|s| s.start).filter(holds) {
+        return Some(at);
+    }
+    match values.as_slice() {
+        _ if fault(e.message()) == Fault::UnknownKey => None,
+        [] => locate(text, path),
+        [one] => Some(one.span().start),
+        _ => None,
+    }
 }

@@ -21,6 +21,8 @@
 //! bound to the interface (acceptable: only the download itself must be).
 
 mod head;
+#[cfg(test)]
+mod log_tests;
 mod url;
 
 use head::{BodyKind, PageSniff, body_kind, parse_head};
@@ -52,14 +54,15 @@ pub struct Opts {
 
 /// Tries `urls` in order; returns the first result without error, else the
 /// last failure. Each URL gets its own `opts.timeout` (whole request incl. redirects).
+/// `urls` is the list `speed.urls`: the log names the position in it, not the address.
 pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult {
     let mut last = SpeedResult { iface: iface.to_string(), err: Some("no_urls".into()), ..Default::default() };
-    for url in urls {
+    for (i, url) in urls.iter().enumerate() {
         let r = fetch(iface, url, opts).await;
         if r.err.is_none() {
             return r;
         }
-        tracing::debug!(iface, url, err = ?r.err, "speed test url failed");
+        tracing::debug!(iface, url = %format_args!("speed.urls[{i}]"), err = ?r.err, "speed test url failed");
         last = r;
     }
     last

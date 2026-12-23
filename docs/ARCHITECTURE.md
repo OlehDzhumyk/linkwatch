@@ -89,7 +89,7 @@ What enforces this, and what does not:
 | extension | `lw-tls` | the TLS client of `cve` and `alerts` | none |
 | extension | `lw-notify` | alerts (feature `alerts`; without it the same API drops them) | model, config, tls |
 | extension | `lw-security` | passive security detectors | model |
-| extension | `lw-site` | the site model | core (compare types) |
+| extension | `lw-site` | the site model | core (compare types), config (the error rule `toml_text`) |
 | extension | `lw-speed` | the speed test | model, sense |
 | extension | `lw-router` | UPnP telemetry, the advisor; features `router-audit`, `cve` | model, config, live, tls (not core: `clippy.toml`) |
 | service | `lw-session` | `session::load`, `LiveSession` | model, core, store |

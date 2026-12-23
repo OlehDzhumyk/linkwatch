@@ -7,7 +7,7 @@ pub mod guests;
 pub mod home;
 mod redacted;
 mod service_file;
-mod toml_text;
+pub mod toml_text;
 
 pub use config::*;
 pub use redacted::HIDDEN;
