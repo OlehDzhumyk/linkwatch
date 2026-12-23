@@ -11,7 +11,7 @@ Updated: 2026-12-23 by coordinator thread 12
 - **PAUSE (owner 2026-12-22): all started work is finished. Start no task, no worker and no lab update until the owner says so.**
 - Mode: coordinator plus `delegate_task` workers. The coordinator writes no code. Briefs: `.git/briefs/`. Reviews: `reviews/`.
 - Models (owner 2026-12-22): Opus 5.6 for workers and reviewers.
-- Reviews: neon only. While neon has no quota, an Opus read-only reviewer. At most 3 rounds; back only for a must.
+- Reviews: neon only. While neon has no quota, an Opus read-only reviewer. At most 2 rounds, 3 for a risky task (owner 2026-12-23); open must after that: new brief. Back only for a must.
 - No tag, release or lab deploy without the owner's word.
 - Direction (owner 2026-12-22): first collect all possible data on each platform, then analysis, web UI last.
 - Work items: `ak tasks next`, `ak tasks list`. No task has the status `doing`, except 0600 (section 2).
@@ -57,7 +57,7 @@ Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3 (draft)
 - Shell variables do not persist between tool calls: write full log paths.
 - The report gate reads line 3 as `BRANCH: <name> (head ...)`: no comma after the name.
 - Each brief has a `Files you own:` line (backticked paths only) and `Base:`.
-- `review.max_rounds = 3`. The spelling hook also checks review files.
+- `review.max_rounds = 3` is the upper limit; the coordinator holds 2 for normal tasks. The spelling hook also checks review files.
 - Laptop: about 5 workers, one with local Docker (`lw-target-local`). Use image `rust:1.100.1-bookworm`.
 - Owner-only files: `.agent-kit.toml`, `ci/remote.conf`, `ci/Containerfile`, `scripts/ci.sh`, `.github/workflows`.
 - Workers: no rebase, merge or cherry-pick step in a brief.
