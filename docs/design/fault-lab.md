@@ -188,6 +188,9 @@ A tool that sees faults everywhere must fail here. Expected for each row: no net
 | Q4 | C6 | The provider hop gets another address |
 | Q5 | P | Constant delay +60 ms (a distant provider) |
 
+**Known before the first run (audit 2026-12-23).** The table says what is right, not what the program does. N2 will be red until task 0769: a cable without link gives no episode today. In Q1 the program calls the line `degraded` for the whole time (task 0774).
+Rows to add to the set, with the ids of FAILURE-SCENARIOS: A19 (start inside a router outage), A21 (the router stops to answer ping, later the line fails), A22 and A24 (cable without link, flaps), A25 (silent provider hop), A26 to A28 (one path beyond the router, DNS on one path, partial DNS), A30 (IPv6 only).
+
 Q0 for 5 min runs first in each job. If it is not clean, the lab is defective and no score is made. An incident in Q0 to Q5 is a false alarm.
 
 ## 6. Levels, cheapest first
