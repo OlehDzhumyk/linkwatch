@@ -1,7 +1,10 @@
-//! The nl80211 `mlme` multicast listener: disconnects, channel switches, connects and roams, at the
-//! time the kernel reports them.
+//! The nl80211 `mlme` multicast listener: disconnects, channel switches, connects, roams and the notices
+//! about the radio link (task 0649), at the time the kernel reports them. It only listens: it never sends
+//! `SET_CQM`, which needs administrator rights and changes the adapter for all programs.
 
 use super::*;
+use crate::model::RadioNotice;
+use crate::rtnl_events::Received;
 
 /// Kernel MLME multicast events received on the nl80211 `mlme` group.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +27,17 @@ pub enum MlmeEvent {
         bssid: Option<String>,
         roam: bool,
     },
+    /// The kernel saw a sign of a bad radio link on the interface ([`RadioNotice::BeaconLoss`] or
+    /// [`RadioNotice::PacketLoss`]). The address of the other side in the message is not read.
+    Notice {
+        ifindex: u32,
+        notice: RadioNotice,
+        /// `PacketLoss`: frames without an acknowledgement. None: not given, or not readable.
+        packets: Option<u32>,
+    },
+    /// Messages of this group are missing: the kernel dropped them, or a notice did not parse. It can be
+    /// a disconnect too.
+    Lost,
 }
 
 /// Non-blocking-friendly (timeout-bounded) nl80211 `mlme` multicast listener.
@@ -37,20 +51,28 @@ impl Nl80211Events {
     pub fn open(timeout: Duration) -> Result<Self> {
         let mut ctrl = GenlSocket::open(NL_TIMEOUT)?;
         let (family, groups) = ctrl.family_info("nl80211").context("nl80211 is not available")?;
-        let group_id =
-            groups.into_iter().find(|(n, _)| n == "mlme").map(|(_, id)| id).context("nl80211 multicast group 'mlme' not found")?;
+        let group = groups.into_iter().find(|(n, _)| n == "mlme");
+        let (_, group_id) =
+            group.ok_or(std::io::ErrorKind::NotFound).map_err(std::io::Error::from).context("nl80211 multicast group 'mlme'")?;
         let sock = GenlSocket::open_multicast(group_id, timeout)?;
         Ok(Self { sock, family })
     }
 
-    /// Waits up to the socket timeout for multicast events and returns all parsed events.
-    pub fn next_events(&mut self) -> Result<Vec<MlmeEvent>> {
-        let Some(buf) = self.sock.recv_datagram()? else {
-            return Ok(Vec::new());
-        };
-        let msgs = netlink::parse_messages(&buf)?;
-        Ok(msgs.into_iter().filter_map(|m| parse_mlme_msg(self.family, m)).collect())
+    /// Waits up to the socket timeout for one datagram and returns its events. None: nothing arrived.
+    pub fn next_events(&mut self) -> Result<Option<Vec<MlmeEvent>>> {
+        events_of(self.family, self.sock.recv_datagram()?)
     }
+}
+
+/// The events of one receive. Messages that the kernel dropped are [`MlmeEvent::Lost`], not "nothing arrived".
+fn events_of(family: u16, got: Received) -> Result<Option<Vec<MlmeEvent>>> {
+    let buf = match got {
+        Received::Datagram(buf) => buf,
+        Received::Idle => return Ok(None),
+        Received::Overrun => return Ok(Some(vec![MlmeEvent::Lost])),
+    };
+    let msgs = netlink::parse_messages(&buf)?;
+    Ok(Some(msgs.into_iter().filter_map(|m| parse_mlme_msg(family, m)).collect()))
 }
 
 pub(crate) fn parse_mlme_msg(family: u16, msg: netlink::Msg<'_>) -> Option<MlmeEvent> {
@@ -86,8 +108,20 @@ pub(crate) fn parse_mlme_msg(family: u16, msg: netlink::Msg<'_>) -> Option<MlmeE
             Some(MlmeEvent::ChannelSwitch { ifindex, freq_mhz })
         }
         CMD_CONNECT | CMD_ROAM => associated(cmd, ifindex, &attrs),
+        CMD_NOTIFY_CQM => radio_notice(ifindex, &attrs),
         _ => None,
     }
+}
+
+/// A notice about the connection quality. The kernel puts one notice in one message. A threshold notice
+/// (signal, share of failed frames) is of the program that set the threshold: None. A message without a
+/// readable content can be any of them, so it is [`MlmeEvent::Lost`].
+fn radio_notice(ifindex: u32, attrs: &[Attr<'_>]) -> Option<MlmeEvent> {
+    let Some(Ok(cqm)) = find(attrs, ATTR_CQM).map(|a| a.nested()) else { return Some(MlmeEvent::Lost) };
+    if let Some(count) = find(&cqm, CQM_PKT_LOSS_EVENT) {
+        return Some(MlmeEvent::Notice { ifindex, notice: RadioNotice::PacketLoss, packets: count.u32() });
+    }
+    find(&cqm, CQM_BEACON_LOSS_EVENT).map(|_| MlmeEvent::Notice { ifindex, notice: RadioNotice::BeaconLoss, packets: None })
 }
 
 /// A connect or a roam. The kernel sends `CMD_CONNECT` also for a failed connect: its status code
@@ -164,6 +198,46 @@ mod tests {
         // Wrong family or truncated payload must return None, never panic.
         assert_eq!(parse_mlme_msg(99, netlink::Msg { ty: 41, flags: 0, seq: 0, payload: &cs_payload }), None);
         assert_eq!(parse_mlme_msg(41, netlink::Msg { ty: 41, flags: 0, seq: 0, payload: &[CMD_DISCONNECT] }), None);
+    }
+
+    /// Task 0649 (H3): both notices, with the count of the frames. A value that is absent or cut is no 0.
+    #[test]
+    fn the_two_notices_of_the_radio_link_are_read() {
+        let ifx = nla(ATTR_IFINDEX, &4u32.to_ne_bytes());
+        // The address of the access point is in the message. The event has no field for it.
+        let mac = nla(ATTR_MAC, &[0x02, 0, 0, 0, 0, 7]);
+        let cqm = |inner: &[u8]| parse(CMD_NOTIFY_CQM, &[nla(ATTR_WIPHY, &[0; 4]), ifx.clone(), mac.clone(), nla(ATTR_CQM, inner)]);
+        let notice = |notice, packets| Some(MlmeEvent::Notice { ifindex: 4, notice, packets });
+        // The numbers of `enum nl80211_attr_cqm`, Linux 6.8: they must not follow a wrong constant.
+        assert_eq!(cqm(&nla(8, &[])), notice(RadioNotice::BeaconLoss, None));
+        assert_eq!(cqm(&nla(4, &50u32.to_ne_bytes())), notice(RadioNotice::PacketLoss, Some(50)));
+        assert_eq!(cqm(&nla(4, &[50, 0])), notice(RadioNotice::PacketLoss, None), "a count that is cut");
+        let with_unknown = [nla(77, &[1]), nla(8, &[])].concat();
+        assert_eq!(cqm(&with_unknown), notice(RadioNotice::BeaconLoss, None), "an unknown attribute beside it");
+
+        for (kind, what) in [(3, "signal threshold"), (6, "failed frames"), (77, "unknown")] {
+            assert_eq!(cqm(&nla(kind, &1u32.to_ne_bytes())), None, "{what}");
+        }
+        assert_eq!(cqm(&[9, 0, 8, 0]), Some(MlmeEvent::Lost), "a content that does not parse");
+        assert_eq!(parse(CMD_NOTIFY_CQM, &[ifx]), Some(MlmeEvent::Lost), "no content");
+        assert_eq!(parse(64, &[nla(ATTR_CQM, &nla(8, &[]))]), None, "no interface index");
+    }
+
+    /// Review 0649 f4: each kind of receive. An overrun is a loss, and "nothing arrived" is no empty datagram.
+    #[test]
+    fn an_overrun_is_a_loss_and_an_idle_receive_is_nothing() {
+        const FAMILY: u16 = 41;
+        let notice = |ty| {
+            let b = netlink::MsgBuilder::new(ty, 0, 0, CMD_NOTIFY_CQM, 1);
+            b.attr(ATTR_IFINDEX, &4u32.to_ne_bytes()).attr(ATTR_CQM, &nla(CQM_BEACON_LOSS_EVENT, &[])).finish()
+        };
+        let beacon = MlmeEvent::Notice { ifindex: 4, notice: RadioNotice::BeaconLoss, packets: None };
+        let of = |got| events_of(FAMILY, got).unwrap();
+        assert_eq!(of(Received::Datagram(notice(FAMILY))), Some(vec![beacon]));
+        assert_eq!(of(Received::Datagram(notice(FAMILY + 1))), Some(vec![]), "a message of another family");
+        assert_eq!(of(Received::Idle), None);
+        assert_eq!(of(Received::Overrun), Some(vec![MlmeEvent::Lost]));
+        assert!(events_of(FAMILY, Received::Datagram(vec![1; 20])).is_err(), "a datagram that does not parse");
     }
 
     #[test]

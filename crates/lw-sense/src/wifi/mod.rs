@@ -11,11 +11,13 @@ mod ies;
 mod mlme;
 pub mod netlink;
 pub mod nl80211;
+mod notices;
 mod rate_info;
 mod scan_listen;
 mod station;
 
 pub use mlme::{MlmeEvent, Nl80211Events};
+pub use notices::{NoticeBound, limits as notice_limits};
 pub use scan_listen::{ScanEdge, ScanEvent, ScanListener, ScanTracker, limits as scan_limits};
 pub use station::{mlme_change, poll_changes};
 
@@ -193,6 +195,11 @@ pub fn scan_runs_already(e: &anyhow::Error) -> bool {
 /// An error of [`Nl80211::start_scan`]: the kernel gave no answer, so the scan can run.
 pub fn scan_may_run(e: &anyhow::Error) -> bool {
     e.downcast_ref::<netlink::NoAnswer>().is_some()
+}
+
+/// The kernel answered a request, but the answer was cut or corrupt.
+pub fn reply_was_bad(e: &anyhow::Error) -> bool {
+    e.is::<netlink::BadReply>()
 }
 
 pub(crate) fn parse_power_save(attrs_buf: &[u8]) -> Result<Option<bool>> {

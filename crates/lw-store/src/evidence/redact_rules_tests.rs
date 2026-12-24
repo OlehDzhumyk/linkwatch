@@ -88,6 +88,22 @@ fn a_bundle_has_the_reader_states_and_no_raw_total_of_the_router() {
     assert_eq!(bundled(host), want);
 }
 
+/// Task 0649: the bundle says what the kernel saw on the radio link, and which notices are missing.
+#[test]
+fn a_bundle_has_the_radio_notices_with_their_counts() {
+    let rows = [
+        json!({"kind": "radio_notice", "notice": "packet_loss", "iface": "wlo1", "packets": 50}),
+        json!({"kind": "radio_notice", "notice": "gap", "iface": "wlo1", "of": "beacon_loss", "lost": 7}),
+        json!({"kind": "radio_notice", "notice": "gap"}),
+    ];
+    for event in rows {
+        let mut want = event.clone();
+        (want["type"], want["ts"]) = (want["kind"].take(), TS.into());
+        want.as_object_mut().unwrap().remove("kind");
+        assert_eq!(bundled(event), want);
+    }
+}
+
 /// Task 0751: a tick says if another program scanned, and how IPv6 was, with roles for addresses.
 #[test]
 fn a_sample_has_the_foreign_scan_and_the_state_of_ipv6_without_an_address() {

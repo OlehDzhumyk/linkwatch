@@ -30,7 +30,7 @@ mod limits {
 /// linkwatch reads the Wi-Fi over nl80211, which only Linux has.
 const WIFI_BUILT: bool = cfg!(target_os = "linux");
 
-const WIFI_READERS: [ReaderName; 3] = [ReaderName::WifiStation, ReaderName::WifiSurvey, ReaderName::WifiScan];
+const WIFI_READERS: [ReaderName; 4] = [ReaderName::WifiStation, ReaderName::WifiSurvey, ReaderName::WifiScan, ReaderName::WifiNotices];
 
 /// The result of one read, or what is known without one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +220,9 @@ fn wifi_why(wifi_built: bool, iface: &str, e: &anyhow::Error) -> ReaderWhy {
     }
     if let Some(why) = io_why(e) {
         return why;
+    }
+    if wifi::reply_was_bad(e) {
+        return ReaderWhy::Unreadable; // before the mark `NoAnswer`, which a cut reply has too
     }
     if wifi::scan_may_run(e) {
         return ReaderWhy::NoAnswer; // the mark `NoAnswer` of the netlink socket

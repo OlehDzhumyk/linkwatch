@@ -32,6 +32,8 @@ pub const CMD_ROAM: u8 = 47;
 pub const CMD_DISCONNECT: u8 = 48;
 /// NL80211_CMD_GET_POWER_SAVE
 pub const CMD_GET_POWER_SAVE: u8 = 62;
+/// NL80211_CMD_NOTIFY_CQM (multicast group `mlme`: a notice about the quality of the connection)
+pub const CMD_NOTIFY_CQM: u8 = 64;
 /// NL80211_CMD_CH_SWITCH_NOTIFY
 pub const CMD_CH_SWITCH_NOTIFY: u8 = 88;
 /// NL80211_CMD_CONN_FAILED
@@ -70,6 +72,8 @@ pub const ATTR_STATUS_CODE: u16 = 72;
 pub const ATTR_SURVEY_INFO: u16 = 84;
 /// NL80211_ATTR_PS_STATE (u32, enum nl80211_ps_state)
 pub const ATTR_PS_STATE: u16 = 93;
+/// NL80211_ATTR_CQM (nested, enum nl80211_attr_cqm)
+pub const ATTR_CQM: u16 = 94;
 /// NL80211_ATTR_WIPHY_ANTENNA_AVAIL_TX (u32, one bit for each antenna; 0: the driver does not say it)
 pub const ATTR_WIPHY_ANTENNA_AVAIL_TX: u16 = 113;
 /// NL80211_ATTR_WIPHY_ANTENNA_AVAIL_RX (the same form)
@@ -78,6 +82,12 @@ pub const ATTR_WIPHY_ANTENNA_AVAIL_RX: u16 = 114;
 pub const ATTR_SPLIT_WIPHY_DUMP: u16 = 174;
 /// NL80211_ATTR_CHANNEL_WIDTH (u32, enum nl80211_chan_width)
 pub const ATTR_CHANNEL_WIDTH: u16 = 159;
+
+// enum nl80211_attr_cqm. The others belong to thresholds that another program set: not read.
+/// NL80211_ATTR_CQM_PKT_LOSS_EVENT (u32, frames in sequence without an acknowledgement)
+pub const CQM_PKT_LOSS_EVENT: u16 = 4;
+/// NL80211_ATTR_CQM_BEACON_LOSS_EVENT (flag)
+pub const CQM_BEACON_LOSS_EVENT: u16 = 8;
 
 // enum nl80211_ps_state
 pub const PS_DISABLED: u32 = 0;

@@ -385,6 +385,14 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
             left_out_ipv6: Some(1),
             left_out_port: Some(0),
         })),
+        // Task 0649: codes and counts of the radio link; the kernel's address is never stored.
+        Record::Event(EventKind::RadioNotice(crate::model::RadioNoticeEvent {
+            notice: crate::model::RadioNotice::Gap,
+            iface: Some("wlo1".into()),
+            packets: Some(50),
+            of: Some(crate::model::RadioNotice::PacketLoss),
+            lost: Some(3),
+        })),
         Record::Router(RouterSample { counter_reset: Some(true), ..Default::default() }),
     ];
     for rec in usual.into_iter().chain(states.map(|s| Record::Router(router_texts(s)))) {

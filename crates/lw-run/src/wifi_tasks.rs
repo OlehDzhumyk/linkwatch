@@ -1,4 +1,4 @@
-//! Wi-Fi tasks on blocking threads: station/survey polling, active scans, nl80211 events.
+//! Wi-Fi tasks on blocking threads: station/survey polling and active scans here, nl80211 events in `events`.
 
 use super::*;
 use crate::busy_channel::own_scan::{begin_own_scan, limits as scan_limits, note_own_start, store_scan};
@@ -6,6 +6,9 @@ use crate::busy_channel::{BusyChannels, Now};
 use crate::model::{ReaderName, ReaderWhy};
 use crate::reader_state::Read;
 use lw_sense::reset_watch::{self, IfaceRead, ResetWatch};
+
+mod events;
+pub(super) use events::{build_ifindex_map, wifi_events_loop};
 
 mod limits {
     use std::time::Duration;
@@ -340,15 +343,15 @@ pub(super) fn log_scan_failed(iface: &str, e: &anyhow::Error) {
 
 /// Stores the scan results of `w`. Without the right to start a scan the results of the kernel stay
 /// readable: the reader is then on, and the record says `fresh: false`. When that list is empty too, nothing
-/// was read; after an own scan an empty list is a result.
-pub(super) fn read_scan(ctx: &Ctx, nl: &mut impl WifiRead, w: &str, fresh: bool) {
+/// was read; after an own scan an empty list is a result. `reason`: why an extra scan ran; None: the periodic one.
+pub(super) fn read_scan(ctx: &Ctx, nl: &mut impl WifiRead, w: &str, fresh: bool, reason: Option<&str>) {
     let read = nl.scan_results(w);
     match &read {
         Ok(bss) if bss.is_empty() && !fresh => ctx.note_read(ReaderName::WifiScan, Some(w), Read::Bad(ReaderWhy::Other)),
         read => ctx.note_wifi(ReaderName::WifiScan, w, read),
     }
     match read {
-        Ok(bss) => store_scan(ctx, ScanReport { iface: w.to_string(), bss, fresh, reason: None }),
+        Ok(bss) => store_scan(ctx, ScanReport { iface: w.to_string(), bss, fresh, reason: reason.map(str::to_string) }),
         Err(e) => log_scan_failed(w, &e),
     }
 }
@@ -399,80 +402,12 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
                 }
             };
             drop(guard);
-            read_scan(&ctx, &mut nl, w, fresh);
+            read_scan(&ctx, &mut nl, w, fresh, None);
         }
         if sleep_blocking_while(&ctx, Duration::from_secs(scan_s), || ctx.intervals().scan_s == scan_s) {
             return Ok(());
         }
     }
-}
-
-/// Kernel nl80211 MLME multicast listener: disconnect reason codes and initiator, channel switch,
-/// connect and roam at the time the kernel reports them.
-pub(super) async fn wifi_events_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let c = ctx.clone();
-    tokio::task::spawn_blocking(move || wifi_events_blocking(c)).await.context("wifi_events thread")?
-}
-
-pub(super) fn build_ifindex_map(ifaces: &[(String, IfaceRole)]) -> HashMap<u32, String> {
-    let mut map = HashMap::new();
-    for (name, role) in ifaces {
-        if *role == IfaceRole::Wifi
-            && let Some(idx) = link::ifindex_sysfs(name).known()
-        {
-            map.insert(idx, name.clone());
-        }
-    }
-    map
-}
-
-pub(super) fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
-    // Opened when the first Wi-Fi path is there (auto mode starts this task with none, task 0457).
-    let opened = open_when_wifi(&ctx, || wifi::Nl80211Events::open(Duration::from_millis(500)));
-    let mut evs = match opened {
-        Ok(Some(e)) => e,
-        Ok(None) => return Ok(()),
-        Err(e) => {
-            warn!("wifi_events listener disabled: {e:#}");
-            while !ctx.stopping() {
-                std::thread::sleep(Duration::from_millis(500));
-            }
-            return Ok(());
-        }
-    };
-    let mut ifmap = build_ifindex_map(&ctx.ifaces.get());
-    while !ctx.stopping() {
-        let batch = match evs.next_events() {
-            Ok(b) => b,
-            Err(e) => {
-                warn!("wifi_events read failed: {e:#}");
-                return Err(e);
-            }
-        };
-        for ev in batch {
-            match ev.clone() {
-                wifi::MlmeEvent::Disconnect { ifindex, bssid, reason_code, by_ap, timed_out } => {
-                    if !ifmap.contains_key(&ifindex) {
-                        ifmap = build_ifindex_map(&ctx.ifaces.get());
-                    }
-                    let Some(iface) = ifmap.get(&ifindex).cloned() else { continue };
-                    let reason = reason_code.map(|c| wifi::nl80211::reason_name(c).to_string());
-                    ctx.emit(EventKind::WifiDisconnect { iface, bssid, reason_code, reason, by_ap, timed_out });
-                }
-                wifi::MlmeEvent::ChannelSwitch { ifindex, .. } | wifi::MlmeEvent::Associated { ifindex, .. } => {
-                    if !ifmap.contains_key(&ifindex) {
-                        ifmap = build_ifindex_map(&ctx.ifaces.get());
-                    }
-                    let Some(iface) = ifmap.get(&ifindex).cloned() else { continue };
-                    // Under the lock of the live station, as the poll: one event per change.
-                    let change =
-                        ctx.live.update(|s| wifi::mlme_change(&iface, s.ifaces.get_mut(&iface).and_then(|i| i.wifi.as_mut()), &ev));
-                    ctx.emit_all(change.into_iter().collect());
-                }
-            }
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 //! any other start is external. Firmware-offloaded background scans send no event: not seen.
 
 use super::*;
+use crate::rtnl_events::Received;
 use std::collections::HashMap;
 
 pub mod limits {
@@ -70,7 +71,7 @@ impl ScanListener {
 
     /// Waits up to the socket timeout and returns the scan events received.
     pub fn next_events(&mut self) -> Result<Vec<ScanEvent>> {
-        let Some(buf) = self.sock.recv_datagram()? else {
+        let Received::Datagram(buf) = self.sock.recv_datagram()? else {
             return Ok(Vec::new());
         };
         let msgs = netlink::parse_messages(&buf)?;

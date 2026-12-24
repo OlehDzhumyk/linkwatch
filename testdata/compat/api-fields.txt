@@ -264,6 +264,8 @@ EventKind(kind="network_info").fingerprint
 EventKind(kind="network_info").kind
 EventKind(kind="note").kind
 EventKind(kind="note").text
+EventKind(kind="radio_notice") & RadioNoticeEvent
+EventKind(kind="radio_notice").kind
 EventKind(kind="reconnect").bssid
 EventKind(kind="reconnect").iface
 EventKind(kind="reconnect").kind
@@ -672,6 +674,18 @@ ProbeResult.host_ms
 ProbeResult.ok
 ProbeResult.rtt_ms
 ProbeResult.server
+RadioNotice
+RadioNotice = "beacon_loss"
+RadioNotice = "gap"
+RadioNotice = "other"
+RadioNotice = "packet_loss"
+RadioNoticeEvent
+RadioNoticeEvent.iface
+RadioNoticeEvent.lost
+RadioNoticeEvent.notice
+RadioNoticeEvent.of
+RadioNoticeEvent.packets
+ReaderName = "wifi_notices"
 ReadinessAssessment
 ReadinessAssessment.choose_recipient
 ReadinessAssessment.do_not_file_isp_line_ticket

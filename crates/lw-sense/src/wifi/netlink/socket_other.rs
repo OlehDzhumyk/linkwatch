@@ -1,6 +1,7 @@
 //! The pair of `socket.rs` for a system without netlink: the socket never opens, and the type has
 //! no value, so no call can give a result that was not read.
 
+use crate::rtnl_events::Received;
 use anyhow::{Result, bail};
 use std::convert::Infallible;
 use std::time::Duration;
@@ -22,7 +23,7 @@ impl GenlSocket {
         match self.0 {}
     }
 
-    pub fn recv_datagram(&mut self) -> Result<Option<Vec<u8>>> {
+    pub fn recv_datagram(&mut self) -> Result<Received> {
         match self.0 {}
     }
 

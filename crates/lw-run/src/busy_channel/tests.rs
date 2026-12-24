@@ -4,6 +4,7 @@
 use super::limits::*;
 use super::*;
 use crate::fs_network_facts::ctx_on;
+use crate::model::{ReaderName, ReaderState};
 use crate::scan_watch::{ScanSource, ScanWatch, listen_once};
 use crate::wifi_tasks::WifiPoll;
 use lw_sense::wifi::{ScanEdge, ScanEvent};
@@ -356,6 +357,12 @@ async fn the_poll_reads_a_busy_channel_every_second_and_scans_once() {
     let scans = ran.scan_records();
     assert_eq!(scans.len(), 1);
     assert_eq!((scans[0].fresh, scans[0].bss.len(), scans[0].reason.as_deref()), (true, 1, Some("busy_channel")), "why the scan ran");
+    // Review 0667 f14: the extra scan says that the scan reader works, as the periodic one does.
+    let scan_state = |r: &Record| match r {
+        Record::Event(EventKind::ReaderState(e)) if e.reader == ReaderName::WifiScan => Some((e.iface.clone(), e.state)),
+        _ => None,
+    };
+    assert_eq!(ran.records.iter().filter_map(scan_state).collect::<Vec<_>>(), [(Some(WLX.to_string()), ReaderState::On)]);
     // The analyzer takes medians over these records: a busy time has no more of them.
     let loads: Vec<u64> =
         ran.records.iter().filter_map(|r| if let Record::ChannelLoad(c) = r { Some(c.interval_ms) } else { None }).collect();
