@@ -58,16 +58,21 @@ impl Nl80211Events {
         Ok(Self { sock, family })
     }
 
-    /// Waits up to the socket timeout for multicast events and returns all parsed events.
-    pub fn next_events(&mut self) -> Result<Vec<MlmeEvent>> {
-        let buf = match self.sock.recv_datagram()? {
-            Received::Datagram(buf) => buf,
-            Received::Idle => return Ok(Vec::new()),
-            Received::Overrun => return Ok(vec![MlmeEvent::Lost]),
-        };
-        let msgs = netlink::parse_messages(&buf)?;
-        Ok(msgs.into_iter().filter_map(|m| parse_mlme_msg(self.family, m)).collect())
+    /// Waits up to the socket timeout for one datagram and returns its events. None: nothing arrived.
+    pub fn next_events(&mut self) -> Result<Option<Vec<MlmeEvent>>> {
+        events_of(self.family, self.sock.recv_datagram()?)
     }
+}
+
+/// The events of one receive. Messages that the kernel dropped are [`MlmeEvent::Lost`], not "nothing arrived".
+fn events_of(family: u16, got: Received) -> Result<Option<Vec<MlmeEvent>>> {
+    let buf = match got {
+        Received::Datagram(buf) => buf,
+        Received::Idle => return Ok(None),
+        Received::Overrun => return Ok(Some(vec![MlmeEvent::Lost])),
+    };
+    let msgs = netlink::parse_messages(&buf)?;
+    Ok(Some(msgs.into_iter().filter_map(|m| parse_mlme_msg(family, m)).collect()))
 }
 
 pub(crate) fn parse_mlme_msg(family: u16, msg: netlink::Msg<'_>) -> Option<MlmeEvent> {
@@ -216,6 +221,23 @@ mod tests {
         assert_eq!(cqm(&[9, 0, 8, 0]), Some(MlmeEvent::Lost), "a content that does not parse");
         assert_eq!(parse(CMD_NOTIFY_CQM, &[ifx]), Some(MlmeEvent::Lost), "no content");
         assert_eq!(parse(64, &[nla(ATTR_CQM, &nla(8, &[]))]), None, "no interface index");
+    }
+
+    /// Review 0649 f4: each kind of receive. An overrun is a loss, and "nothing arrived" is no empty datagram.
+    #[test]
+    fn an_overrun_is_a_loss_and_an_idle_receive_is_nothing() {
+        const FAMILY: u16 = 41;
+        let notice = |ty| {
+            let b = netlink::MsgBuilder::new(ty, 0, 0, CMD_NOTIFY_CQM, 1);
+            b.attr(ATTR_IFINDEX, &4u32.to_ne_bytes()).attr(ATTR_CQM, &nla(CQM_BEACON_LOSS_EVENT, &[])).finish()
+        };
+        let beacon = MlmeEvent::Notice { ifindex: 4, notice: RadioNotice::BeaconLoss, packets: None };
+        let of = |got| events_of(FAMILY, got).unwrap();
+        assert_eq!(of(Received::Datagram(notice(FAMILY))), Some(vec![beacon]));
+        assert_eq!(of(Received::Datagram(notice(FAMILY + 1))), Some(vec![]), "a message of another family");
+        assert_eq!(of(Received::Idle), None);
+        assert_eq!(of(Received::Overrun), Some(vec![MlmeEvent::Lost]));
+        assert!(events_of(FAMILY, Received::Datagram(vec![1; 20])).is_err(), "a datagram that does not parse");
     }
 
     #[test]

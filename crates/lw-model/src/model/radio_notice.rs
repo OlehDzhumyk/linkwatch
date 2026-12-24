@@ -19,8 +19,8 @@ pub enum RadioNotice {
     /// did not hear them: a lost acknowledgement looks the same. The other side is usually the access point; with
     /// a direct link (TDLS) it is another device.
     PacketLoss,
-    /// Notices are missing here: the kernel dropped them, linkwatch could not read them, or they were over the
-    /// rate bound.
+    /// Notices before this time are or can be missing: the kernel dropped them, linkwatch could not read them, the
+    /// listener was opened again (an adapter came back), or they were over the rate bound.
     Gap,
     /// A notice of a newer version.
     #[serde(other)]

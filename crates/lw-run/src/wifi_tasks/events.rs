@@ -3,6 +3,18 @@
 //!
 //! The reader state `wifi_notices` says for each Wi-Fi path that the group is open. It never says that the
 //! driver sends a notice: `radio_notice_support` keeps the two apart.
+//!
+//! When the module cfg80211 is loaded again, the kernel takes each open socket out of its group and sets no
+//! error: the socket is silent for ever. A reload makes each Wi-Fi interface again, so a path with another
+//! kernel index than at the open is the sign, and the group is opened again:
+//!
+//! | what happened | the listener |
+//! |---|---|
+//! | an adapter is back, without or with a reload | opens the group again and stores a `gap`; `on` after the next receive |
+//! | the same, and the open fails | stores a `gap`, ends, and the supervisor starts it again; never `on` until the group is open |
+//! | two adapters, one is back | as the first row; the other path is `not_here` |
+//! | a reload while no Wi-Fi adapter is there | nothing until one is there; then as the first row |
+//! | a path that was not there at the open | as the first row: a reload before it cannot be excluded |
 
 use super::*;
 use crate::model::{RadioNotice, RadioNoticeEvent};
@@ -22,40 +34,81 @@ mod limits {
 }
 
 pub(crate) async fn wifi_events_loop(ctx: Ctx) -> anyhow::Result<()> {
+    on_thread(ctx, wifi_events_blocking).await
+}
+
+/// Runs the listener on a blocking thread. A panic of it leaves a `gap`: its counts are lost with it.
+async fn on_thread(ctx: Ctx, listen: impl FnOnce(Ctx) -> anyhow::Result<()> + Send + 'static) -> anyhow::Result<()> {
     let c = ctx.clone();
-    tokio::task::spawn_blocking(move || wifi_events_blocking(c)).await.context("wifi_events thread")?
+    let end = tokio::task::spawn_blocking(move || listen(c)).await;
+    if end.as_ref().is_err_and(|e| e.is_panic()) {
+        ctx.emit(EventKind::RadioNotice(RadioNoticeEvent::new(RadioNotice::Gap, None)));
+    }
+    end.context("wifi_events thread")?
 }
 
 /// The kernel indexes of the Wi-Fi paths.
 pub(crate) fn build_ifindex_map(ifaces: &[(String, IfaceRole)]) -> HashMap<u32, String> {
-    index_map(ifaces, link::ifindex_sysfs)
-}
-
-fn index_map(ifaces: &[(String, IfaceRole)], index: impl Fn(&str) -> IfaceIndex) -> HashMap<u32, String> {
     let wifi = ifaces.iter().filter(|(_, role)| *role == IfaceRole::Wifi);
-    wifi.filter_map(|(name, _)| Some((index(name).known()?, name.clone()))).collect()
+    wifi.filter_map(|(name, _)| Some((link::ifindex_sysfs(name).known()?, name.clone()))).collect()
 }
 
 /// What the listener reads: the nl80211 group in use, a script in tests.
 trait MlmeSource {
-    fn next_events(&mut self) -> anyhow::Result<Vec<MlmeEvent>>;
+    /// None: nothing arrived.
+    fn next_events(&mut self) -> anyhow::Result<Option<Vec<MlmeEvent>>>;
+    /// Joins the group of now with a new socket.
+    fn reopen(&mut self) -> anyhow::Result<()>;
 }
 
 impl MlmeSource for wifi::Nl80211Events {
-    fn next_events(&mut self) -> anyhow::Result<Vec<MlmeEvent>> {
+    fn next_events(&mut self) -> anyhow::Result<Option<Vec<MlmeEvent>>> {
         wifi::Nl80211Events::next_events(self)
+    }
+    fn reopen(&mut self) -> anyhow::Result<()> {
+        *self = Self::open(limits::RECV_TIMEOUT)?;
+        Ok(())
     }
 }
 
 fn wifi_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let open = || wifi::Nl80211Events::open(limits::RECV_TIMEOUT);
-    let Some(mut src) = open_source(&ctx, open, |d| sleep_blocking_until_stop(&ctx, d)) else { return Ok(()) };
-    let mut listener = Listener::new(link::ifindex_sysfs);
+    match start(&ctx, link::ifindex_sysfs, open, |d| sleep_blocking_until_stop(&ctx, d)) {
+        Some((listener, src)) => listen(&ctx, listener, src, clock::mono_ns),
+        None => Ok(()),
+    }
+}
+
+/// A listener that knows the index of each path, with its open group. The index is read before the open: a
+/// reload between the two then shows as a new index. `None`: the stop request came first.
+fn start<I: Fn(&str) -> IfaceIndex, S>(
+    ctx: &Ctx,
+    index: I,
+    mut open: impl FnMut() -> anyhow::Result<S>,
+    sleep: impl FnMut(Duration) -> bool,
+) -> Option<(Listener<I>, S)> {
+    let mut listener = Listener::new(index);
+    let learn_and_open = || {
+        listener.learn(ctx);
+        open()
+    };
+    let src = open_source(ctx, learn_and_open, sleep)?;
+    listener.opened();
+    Some((listener, src))
+}
+
+/// Listens until the stop request or an error.
+fn listen<I: Fn(&str) -> IfaceIndex>(
+    ctx: &Ctx,
+    mut listener: Listener<I>,
+    mut src: impl MlmeSource,
+    now_ns: impl Fn() -> u64,
+) -> anyhow::Result<()> {
     let mut end = Ok(());
     while end.is_ok() && !ctx.stopping() {
-        end = listener.round(&ctx, &mut src, clock::mono_ns);
+        end = listener.round(ctx, &mut src, &now_ns);
     }
-    listener.finish(&ctx);
+    listener.finish(ctx);
     end
 }
 
@@ -81,12 +134,22 @@ fn open_source<S>(ctx: &Ctx, mut open: impl FnMut() -> anyhow::Result<S>, mut sl
     }
 }
 
+/// The kernel indexes of one path.
+#[derive(Debug)]
+struct Known {
+    /// The last one that was read. It stays when the adapter goes away: the kernel's last messages about the
+    /// adapter come after its files are gone.
+    now: u32,
+    before: Option<u32>,
+    /// `now` at the time of the open. None: the path had no index then.
+    at_open: Option<u32>,
+}
+
 struct Listener<I> {
     /// The kernel index of an interface name.
     index: I,
-    /// The Wi-Fi paths by index. An index that is not in it makes a new map: a path that joined, or an adapter
-    /// that came back with a new index.
-    paths: HashMap<u32, String>,
+    /// The Wi-Fi paths that had an index since the start.
+    paths: HashMap<String, Known>,
     bound: NoticeBound,
     /// The time and the count of the paths of the last look.
     looked: Option<(u64, usize)>,
@@ -97,6 +160,23 @@ impl<I: Fn(&str) -> IfaceIndex> Listener<I> {
         Self { index, paths: HashMap::new(), bound: NoticeBound::default(), looked: None }
     }
 
+    /// Reads the index of each Wi-Fi path.
+    fn learn(&mut self, ctx: &Ctx) -> Vec<(String, IfaceIndex)> {
+        let read: Vec<_> = wifi_paths(ctx).into_iter().map(|w| (w.clone(), (self.index)(&w))).collect();
+        for (w, idx) in read.iter().filter_map(|(w, i)| Some((w, i.known()?))) {
+            let k = self.paths.entry(w.clone()).or_insert(Known { now: idx, before: None, at_open: None });
+            if k.now != idx {
+                (k.before, k.now) = (Some(k.now), idx);
+            }
+        }
+        read
+    }
+
+    /// The group was opened after the last [`Self::learn`].
+    fn opened(&mut self) {
+        self.paths.values_mut().for_each(|k| k.at_open = Some(k.now));
+    }
+
     /// One receive. `now_ns`: the monotonic time, read after it. An error ends the listener: what comes until the
     /// next one is open is missing, so there is a `gap`.
     fn round(&mut self, ctx: &Ctx, src: &mut impl MlmeSource, now_ns: impl Fn() -> u64) -> anyhow::Result<()> {
@@ -105,17 +185,29 @@ impl<I: Fn(&str) -> IfaceIndex> Listener<I> {
         for gap in self.bound.due(now) {
             ctx.emit(EventKind::RadioNotice(gap));
         }
-        let events = got.inspect_err(|e| {
-            warn!("wifi_events read failed: {e:#}");
-            self.store(ctx, RadioNoticeEvent::new(RadioNotice::Gap, None), now);
-            ctx.note_wifi_closed(&[ReaderName::WifiNotices], e);
-        })?;
+        let events = got.inspect_err(|e| self.failed(ctx, e, now))?;
         // Only after a receive that worked: an open socket alone proves nothing.
-        self.look(ctx, now);
-        for ev in events {
+        if self.look(ctx, events.is_none(), now) {
+            src.reopen().inspect_err(|e| self.failed(ctx, e, now))?;
+            info!("wifi_events: a Wi-Fi interface is new, the group is open again");
+            self.opened();
+            self.lost(ctx, now);
+        }
+        for ev in events.into_iter().flatten() {
             self.take(ctx, ev, now);
         }
         Ok(())
+    }
+
+    fn failed(&mut self, ctx: &Ctx, e: &anyhow::Error, now: u64) {
+        warn!("wifi_events listener failed: {e:#}");
+        self.lost(ctx, now);
+        ctx.note_wifi_closed(&[ReaderName::WifiNotices], e);
+    }
+
+    /// Messages of the group can be missing before this time.
+    fn lost(&mut self, ctx: &Ctx, now: u64) {
+        self.store(ctx, RadioNoticeEvent::new(RadioNotice::Gap, None), now);
     }
 
     /// The counts of the notices over the bound that no event has yet.
@@ -125,30 +217,42 @@ impl<I: Fn(&str) -> IfaceIndex> Listener<I> {
         }
     }
 
-    /// Says for each Wi-Fi path that the source is open, or that its adapter is away.
-    fn look(&mut self, ctx: &Ctx, now: u64) {
-        let paths = wifi_paths(ctx);
+    /// Says for each Wi-Fi path that the source is open, or that its adapter is away. True: the group must be
+    /// opened again first, so nothing was said. That waits for an `idle` receive: a socket that still gives
+    /// messages is in its group, and what waits in it must not be lost.
+    fn look(&mut self, ctx: &Ctx, idle: bool, now: u64) -> bool {
+        let count = wifi_paths(ctx).len();
         let every = u64::try_from(limits::LOOK.as_nanos()).unwrap_or(u64::MAX);
-        if self.looked.is_some_and(|(at, count)| count == paths.len() && now.saturating_sub(at) < every) {
-            return;
+        if self.looked.is_some_and(|(at, before)| before == count && now.saturating_sub(at) < every) {
+            return false;
         }
-        self.looked = Some((now, paths.len()));
-        for w in &paths {
-            let read = match (self.index)(w) {
+        let paths = self.learn(ctx);
+        if self.paths.values().any(|k| k.at_open != Some(k.now)) {
+            return idle;
+        }
+        self.looked = Some((now, count));
+        for (w, index) in &paths {
+            let read = match index {
                 IfaceIndex::Known(_) => Read::Good,
                 IfaceIndex::Gone => Read::Bad(ReaderWhy::NoSource),
                 IfaceIndex::Unreadable => Read::Bad(ReaderWhy::Unreadable),
             };
             ctx.note_read(ReaderName::WifiNotices, Some(w), read);
         }
+        false
     }
 
     /// The Wi-Fi path of a kernel index. None: an interface that is not measured.
     fn path(&mut self, ctx: &Ctx, ifindex: u32) -> Option<String> {
-        if !self.paths.contains_key(&ifindex) {
-            self.paths = index_map(&ctx.ifaces.get(), &self.index);
-        }
-        self.paths.get(&ifindex).cloned()
+        self.known(ifindex).or_else(|| {
+            self.learn(ctx);
+            self.known(ifindex)
+        })
+    }
+
+    fn known(&self, ifindex: u32) -> Option<String> {
+        let by = |is: fn(&Known) -> Option<u32>| self.paths.iter().find(|(_, k)| is(k) == Some(ifindex));
+        by(|k| Some(k.now)).or_else(|| by(|k| k.before)).map(|(name, _)| name.clone())
     }
 
     fn store(&mut self, ctx: &Ctx, ev: RadioNoticeEvent, now: u64) {
@@ -174,7 +278,7 @@ impl<I: Fn(&str) -> IfaceIndex> Listener<I> {
                 let Some(iface) = self.path(ctx, ifindex) else { return };
                 self.store(ctx, RadioNoticeEvent { packets, ..RadioNoticeEvent::new(notice, Some(&iface)) }, now);
             }
-            MlmeEvent::Lost => self.store(ctx, RadioNoticeEvent::new(RadioNotice::Gap, None), now),
+            MlmeEvent::Lost => self.lost(ctx, now),
         }
     }
 }
