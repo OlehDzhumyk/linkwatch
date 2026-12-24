@@ -51,7 +51,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
      decides again). `gemini-4-neon` (Antigravity, `thought_level: high`) is only for
      cross-model work: the second-family review above (risky merges, before a release), an
      independent review of a spec, or research that needs an independent view. Never use neon or
-     any Antigravity model as a worker. Workers run on Opus 5.6 (owner 2026-12-22). Branch reviews: neon only;
+     any Antigravity model as a worker. Workers run on Opus 5.6 (owner 2026-12-22). Each `delegate_task` has `target.options.effort: "medium"`,
+     unless the brief names another level (owner 2026-12-24). Branch reviews: neon only;
      while neon has no quota, a read-only Opus 5.6 reviewer (owner 2026-12-21).
 6. A behaviour change goes in its own branch with its golden diff explained (ADR 0003); show the
    explanation to the owner before merging.
@@ -69,7 +70,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    A reversible choice is not listed: pick the default, say which, and proceed.
    Start each session from `HANDOFF.md` and `ak tasks next`. End each session by updating `HANDOFF.md`.
    At each wave end also read the canon `CHANGES.md` rows newer than [canon.md](canon.md); port or record each.
-   Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k; HANDOFF.md at most 80 lines.
+   Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k (the hook
+   `coordinator-context.py` warns; trial, owner 2026-12-24). HANDOFF.md: at most 80 lines and 6000 bytes, one rewrite at the end of a wave.
    Before a compaction the `PreCompact` hook (`ak hook precompact`) writes a git snapshot to
    `.git/agent-kit/state/handoff-snapshot-<time>.md`;
    read it after a compaction. Unattended runs (night): stop after the planned number of waves,

@@ -11,6 +11,7 @@ Updated: 2026-12-24 by coordinator thread 12
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
+- Hook trial (`.claude/hooks/coordinator-context.py`): after the first full wave send one report to the Workflow thread: number of warnings, how many changed the work, false ones, what was lost without HANDOFF updates during the wave. So far: 1 warning (212k tokens, correct).
 - Direction: first collect all possible data on each platform, then analysis, web UI last.
 
 ## 2. In flight
