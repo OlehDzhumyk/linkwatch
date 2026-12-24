@@ -1,5 +1,6 @@
 //! One poll of the UPnP services of a router: the SOAP actions, and what their answers say.
 
+use super::counter_reset::Totals;
 use super::{BadAnswer, HTTP_TIMEOUT, HttpUrl, IgdEndpoints, http_exchange, xml_tag_text};
 use lw_model::RouterSample;
 
@@ -46,12 +47,9 @@ fn xml_number(xml: &str, tag: &str) -> Option<u64> {
 }
 
 /// One poll. It is an error when no value parsed: a page with another content is no read (task 0667).
-pub(crate) async fn poll_endpoints(
-    eps: &IgdEndpoints,
-) -> anyhow::Result<(RouterSample, Option<u64>, Option<u64>, Option<u64>, Option<u64>)> {
+pub(crate) async fn poll_endpoints(eps: &IgdEndpoints) -> anyhow::Result<RouterSample> {
     let mut sample = RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone(), ..Default::default() };
     let mut answers = Answers { base: &eps.base, came: false, silent: None };
-    let (mut rx_b, mut tx_b, mut rx_p, mut tx_p) = (None, None, None, None);
 
     if let Some(svc) = &eps.wan_common {
         if let Some(xml) = answers.ask(svc, "GetCommonLinkProperties").await {
@@ -61,10 +59,10 @@ pub(crate) async fn poll_endpoints(
             sample.link_down_mbps = mbps("NewLayer1DownstreamMaxBitRate");
             sample.link_up_mbps = mbps("NewLayer1UpstreamMaxBitRate");
         }
-        rx_b = answers.total(svc, "TotalBytesReceived").await;
-        tx_b = answers.total(svc, "TotalBytesSent").await;
-        rx_p = answers.total(svc, "TotalPacketsReceived").await;
-        tx_p = answers.total(svc, "TotalPacketsSent").await;
+        sample.wan_rx_bytes = answers.total(svc, "TotalBytesReceived").await;
+        sample.wan_tx_bytes = answers.total(svc, "TotalBytesSent").await;
+        sample.wan_rx_pkts = answers.total(svc, "TotalPacketsReceived").await;
+        sample.wan_tx_pkts = answers.total(svc, "TotalPacketsSent").await;
     }
 
     let mut no_error = false;
@@ -80,13 +78,18 @@ pub(crate) async fn poll_endpoints(
     let texts = [&sample.wan_access, &sample.phy_status, &sample.wan_status, &sample.last_error];
     let read = no_error
         || texts.into_iter().any(Option::is_some)
-        || [rx_b, tx_b, rx_p, tx_p, sample.uptime_s].iter().any(Option::is_some)
+        || totals_of(&sample).iter().any(Option::is_some)
+        || sample.uptime_s.is_some()
         || sample.link_down_mbps.or(sample.link_up_mbps).is_some();
     if !read {
         return Err(answers.no_value());
     }
-    (sample.wan_rx_bytes, sample.wan_tx_bytes) = (rx_b, tx_b);
-    Ok((sample, rx_b, tx_b, rx_p, tx_p))
+    Ok(sample)
+}
+
+/// The totals that the rates and `counter_reset` come from: each of them is in the stored sample.
+pub(crate) fn totals_of(sample: &RouterSample) -> Totals {
+    [sample.wan_rx_bytes, sample.wan_tx_bytes, sample.wan_rx_pkts, sample.wan_tx_pkts]
 }
 
 async fn soap_call(base: &HttpUrl, control_path: &str, service_type: &str, action: &str) -> anyhow::Result<String> {

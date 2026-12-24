@@ -200,6 +200,8 @@ fn router() -> RouterSample {
         bytes_saturated: true,
         wan_rx_bytes: Some(1),
         wan_tx_bytes: Some(1),
+        wan_rx_pkts: Some(1),
+        wan_tx_pkts: Some(1),
         counter_reset: Some(true),
     }
 }

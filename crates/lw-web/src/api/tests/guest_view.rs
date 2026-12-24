@@ -296,14 +296,25 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
             vec![MODEL],
         ),
         (
-            "the volume of the home (task 0667)",
+            "the volume of the home (tasks 0667, 0824)",
             Record::Router(RouterSample {
                 wan_rx_bytes: Some(987_650_000_123),
                 wan_tx_bytes: Some(876_540_000_321),
+                wan_rx_pkts: Some(765_430_000_213),
+                wan_tx_pkts: Some(654_320_000_132),
                 uptime_s: Some(7),
                 ..Default::default()
             }),
-            vec!["987650000123", "876540000321", "wan_rx_bytes", "wan_tx_bytes"],
+            vec![
+                "987650000123",
+                "876540000321",
+                "765430000213",
+                "654320000132",
+                "wan_rx_bytes",
+                "wan_tx_bytes",
+                "wan_rx_pkts",
+                "wan_tx_pkts",
+            ],
         ),
         (
             "the texts of the router",

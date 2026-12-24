@@ -1078,6 +1078,7 @@ dependencies = [
  "chrono",
  "flate2",
  "futures",
+ "lw-clock",
  "lw-config",
  "lw-live",
  "lw-model",

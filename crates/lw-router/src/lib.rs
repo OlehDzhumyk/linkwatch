@@ -20,15 +20,15 @@ pub use ssdp::{discover_igd, ssdp_location};
 pub use types::{CveLookupResponse, PortCheck, RouterAudit};
 
 use anyhow::{Context, bail};
-use counter_reset::{At, ResetWatch};
-use igd_poll::poll_endpoints;
+use counter_reset::ResetWatch;
+use igd_poll::{poll_endpoints, totals_of};
 use lw_config::Router as RouterConfig;
 use lw_config::{HttpUrl, parse_http_url};
 use lw_model::RouterSample;
 use poll_time::{Now, PollTime};
 use ssdp::discover_igd_meta;
 use std::net::Ipv4Addr;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -90,8 +90,8 @@ pub struct Poller {
     endpoints: Option<IgdEndpoints>,
     prev: Option<wan_rates::Before>,
     resets: ResetWatch,
-    /// The start of the monotonic time of `resets`.
-    started: Instant,
+    /// The time of now; a test gives its own.
+    clock: Box<dyn Fn() -> Now + Send>,
     fail_streak: u32,
 }
 
@@ -103,12 +103,12 @@ impl Default for Poller {
 
 impl Poller {
     pub fn new() -> Self {
-        Self { endpoints: None, prev: None, resets: ResetWatch::default(), started: Instant::now(), fail_streak: 0 }
+        let started = Instant::now();
+        Self::with_clock(move || Now::read(started))
     }
 
-    fn now(&self) -> Now {
-        let awake = self.started.elapsed();
-        Now { real: awake, awake }
+    fn with_clock(clock: impl Fn() -> Now + Send + 'static) -> Self {
+        Self { endpoints: None, prev: None, resets: ResetWatch::default(), clock: Box::new(clock), fail_streak: 0 }
     }
 
     /// Discovers IGD endpoints if needed and polls read-only UPnP status & counters.
@@ -133,15 +133,14 @@ impl Poller {
             bail!("missing IGD endpoints");
         };
 
-        let start = self.now();
+        let start = (self.clock)();
         let res = poll_endpoints(&eps).await;
         match res {
-            Ok((mut sample, rx_b, tx_b, rx_p, tx_p)) => {
+            Ok(mut sample) => {
                 self.fail_streak = 0;
-                let totals = [rx_b, tx_b, rx_p, tx_p];
-                let time = PollTime { start, end: self.now() };
-                let wall = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
-                sample.counter_reset = self.resets.note(&eps.base.host, totals, At { mono: time.end.awake, wall });
+                let totals = totals_of(&sample);
+                let time = PollTime { start, end: (self.clock)() };
+                sample.counter_reset = self.resets.note(&eps.base.host, totals, time);
                 wan_rates::note(&mut self.prev, eps.base.base_string(), totals, time, &mut sample);
                 Ok(sample)
             }
@@ -202,7 +201,7 @@ pub async fn probe_upnp_meta(gateway: Ipv4Addr, upnp_url: Option<&str>) -> anyho
         ..Default::default()
     };
     if (eps.wan_common.is_some() || eps.wan_conn.is_some())
-        && let Ok((s, _, _, _, _)) = poll_endpoints(&eps).await
+        && let Ok(s) = poll_endpoints(&eps).await
     {
         meta.uptime_s = s.uptime_s;
         meta.wan_status = s.wan_status;
