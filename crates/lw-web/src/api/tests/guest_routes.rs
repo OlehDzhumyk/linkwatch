@@ -552,7 +552,7 @@ async fn fixture() -> Fixture {
 fn app(state: &AppState, role: Role) -> axum::Router {
     let ip = TARGET.parse().unwrap();
     let peer = Peer { ip, local: Some(IPV4.parse().unwrap()) };
-    crate::api::routes().layer(Extension(role)).layer(Extension(Caller::default())).layer(Extension(peer)).with_state(state.clone())
+    crate::api::routes(state).layer(Extension(role)).layer(Extension(Caller::default())).layer(Extension(peer)).with_state(state.clone())
 }
 
 /// The status code, and the head with the body: the name of a file is in the head.

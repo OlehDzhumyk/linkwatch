@@ -33,25 +33,33 @@ pub(crate) fn report_body(r: &ReportResponse, reader: &Reader) -> axum::response
 }
 
 /// The report of a session as a reader that is not the owner may see it (the export, the support
-/// pack): no router model, no DNS server address, the form rule on every text. Nested parts
-/// (episodes, paths) hold numbers, times and messages: their text gets the form rule at output.
-pub(crate) fn strip_report(r: &mut Report) {
+/// pack): no router model, no DNS server address; [`GuestNames::hide`] and the form rule on every text.
+/// The names go here, in the values: in a finished page a label could be a word of the page.
+pub(crate) fn strip_report(r: &mut Report, names: &GuestNames) {
     #[rustfmt::skip] // One line per few fields: the size rule counts lines.
     let Report {
-        from: _, to: _, hours: _, ifaces: _, episodes: _, causes: _, anomalies: _, patterns, monitor_gaps, router_log_matches,
+        from: _, to: _, hours: _, ifaces: _, episodes, causes: _, anomalies: _, patterns, monitor_gaps, router_log_matches,
         findings, findings_msg, patterns_msg, observer_findings_msg, incidents: _, tick_s: _, micro_max_s: _, observer_incidents: _,
         network_incidents: _, load_incidents: _, inconclusive_incidents: _, security_events, last_dhcp_server_change: _,
         outage_start: _, observer_findings, observer_trust: _, session_blinds: _, router, lan: _, dns_servers, tz_offset_s: _,
         kept_from: _, readiness: _
     } = r;
+    let hide = |t: &mut String| {
+        // The names first: the form rule can cut a part out of a name.
+        names.hide(t).into_iter().for_each(|seen| *t = seen);
+        scrub_in_place(t);
+    };
     router.iter_mut().for_each(|r| r.model = None);
     dns_servers.clear();
     for t in [patterns, monitor_gaps, router_log_matches, findings, security_events, observer_findings] {
-        t.iter_mut().for_each(scrub_in_place);
+        t.iter_mut().for_each(hide);
     }
-    for m in [findings_msg, patterns_msg, observer_findings_msg].into_iter().flatten() {
-        scrub_in_place(&mut m.text);
-        m.args.values_mut().for_each(scrub_in_place);
+    // The context of an episode holds the detail of a host alert.
+    episodes.iter_mut().flat_map(|e| &mut e.context).for_each(hide);
+    let context = episodes.iter_mut().flat_map(|e| &mut e.context_msg);
+    for m in [findings_msg, patterns_msg, observer_findings_msg].into_iter().flatten().chain(context) {
+        hide(&mut m.text);
+        m.args.values_mut().for_each(hide);
     }
 }
 
@@ -70,7 +78,7 @@ pub(crate) fn strip_session(s: &mut SessionResult, names: &GuestNames) {
         strip_meta(m, names);
         m.point.clone_from(&point);
     }
-    strip_report(report);
+    strip_report(report, names);
 }
 
 /// The comparison of sessions that [`strip_session`] changed: the points of the rows and of their

@@ -395,11 +395,11 @@ fn log_access(listen: SocketAddr, st: &AppState) {
 }
 
 pub(crate) fn router(state: AppState) -> Router {
-    routes().layer(axum::middleware::from_fn_with_state(state.clone(), access::guard)).with_state(state)
+    routes(&state).layer(axum::middleware::from_fn_with_state(state.clone(), access::guard)).with_state(state)
 }
 
 /// Every route, without the guard.
-fn routes() -> Router<AppState> {
+fn routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .route("/", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
         .route("/index.html", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
@@ -417,7 +417,7 @@ fn routes() -> Router<AppState> {
                 .post(pairing_routes::allow_post)
                 .layer(axum::extract::DefaultBodyLimit::max(api::CONTROL_BODY_LIMIT)),
         )
-        .merge(api::routes())
+        .merge(api::routes(state))
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })
 }
 

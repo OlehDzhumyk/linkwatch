@@ -94,5 +94,7 @@ pub(super) async fn marks_get(State(st): State<AppState>, Extension(role): Exten
         }
     }
     // Task 0540 f3: the incident, the line and its words name the path (`wlx...`) and can hold an address.
-    Ok(super::guest_view::json_for(&MarksResponse { session: reader.session_id(&id).into_owned(), marks: rows }, &reader))
+    let of = reader.clone();
+    let body = move || super::guest_view::json_for(&MarksResponse { session: of.session_id(&id).into_owned(), marks: rows }, &of);
+    Ok(super::guest_view::answer(&reader, body).await)
 }

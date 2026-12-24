@@ -2,7 +2,7 @@
 //! from session files: `live_history`. The SSE feed: `live_stream`.
 
 use super::guest_names::Reader;
-use super::guest_view::{LiveCopies, aliased_json_for, first_run_for, is_guest, speed_for};
+use super::guest_view::{LiveCopies, aliased_json_for, answer, first_run_for, is_guest, speed_for};
 use super::iface_filter::IfaceFilter;
 use super::live_history::{CachedMinutes, MinutesHistory, files_stamp, minutes_from_disk};
 use super::{ApiResult, LimitQuery, MAX_SCAN_LINES, blocking, session_dir};
@@ -138,11 +138,16 @@ pub(crate) struct ScanEntry<'a> {
 /// Live state without the large arrays (minute buckets, events, speed, scans).
 /// Serialised under the read lock from borrowed views: nothing large is copied.
 pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): axum::Extension<Role>) -> Response {
-    let has_site = st.site.is_some();
     let reader = Reader::of(&st, role).await;
+    let of = reader.clone();
+    answer(&reader, move || status_body(&st, role, &of)).await
+}
+
+fn status_body(st: &AppState, role: Role, reader: &Reader) -> Response {
+    let has_site = st.site.is_some();
     st.live.read(|snap| {
         // Tasks 0462, 0486, 0491: a guest gets the live state without the values that `guest_view` strips.
-        let g = LiveCopies::of(snap, &reader);
+        let g = LiveCopies::of(snap, reader);
         let body = StatusResponse {
             now: Utc::now(),
             guest: is_guest(role),
@@ -186,7 +191,7 @@ pub(super) async fn status(State(st): State<AppState>, axum::Extension(role): ax
             first_run: first_run_for(st.first_run(role.owner()), role),
             canary: snap.canary.as_ref(),
         };
-        aliased_json_for(&body, &reader)
+        aliased_json_for(&body, reader)
     })
 }
 
@@ -242,14 +247,18 @@ pub(super) async fn minutes(State(st): State<AppState>, Extension(role): Extensi
             }))
         }
     };
-    let body = MinutesResponse {
-        hours: resp_hours,
-        ifaces: &hist.ifaces,
-        lan: &hist.lan,
-        cut_lines: hist.cut_lines as u64,
-        newer_lines: hist.newer_lines,
+    let of = reader.clone();
+    let body = move || {
+        let body = MinutesResponse {
+            hours: resp_hours,
+            ifaces: &hist.ifaces,
+            lan: &hist.lan,
+            cut_lines: hist.cut_lines as u64,
+            newer_lines: hist.newer_lines,
+        };
+        aliased_json_for(&body, &of)
     };
-    Ok(aliased_json_for(&body, &reader))
+    Ok(answer(&reader, body).await)
 }
 
 /// Newest events first, from memory.
@@ -257,11 +266,13 @@ pub(super) async fn minutes(State(st): State<AppState>, Extension(role): Extensi
 pub(super) async fn events(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<LimitQuery>) -> Response {
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
     let reader = Reader::of(&st, role).await;
-    st.live.read(|snap| {
-        let seen: Vec<_> = snap.events.iter().rev().take(limit).map(|e| super::guest_view::for_role(e, &reader)).collect();
+    let of = reader.clone();
+    let body = move |snap: &LiveSnapshot| {
+        let seen: Vec<_> = snap.events.iter().rev().take(limit).map(|e| super::guest_view::for_role(e, &of)).collect();
         let body = EventsResponse { events: seen.iter().map(AsRef::as_ref).collect(), alerts: snap.alerts.iter().rev().collect() };
-        aliased_json_for(&body, &reader)
-    })
+        aliased_json_for(&body, &of)
+    };
+    answer(&reader, move || st.live.read(body)).await
 }
 
 /// Speed test results, newest first.
@@ -269,21 +280,24 @@ pub(super) async fn events(State(st): State<AppState>, Extension(role): Extensio
 /// address in the URL or the error (task 0540 f10).
 pub(super) async fn speed(State(st): State<AppState>, Extension(role): Extension<Role>) -> Response {
     let reader = Reader::of(&st, role).await;
-    st.live.read(|snap| {
+    let of = reader.clone();
+    let body = move |snap: &LiveSnapshot| {
         let seen: Vec<_> = snap.speed.iter().rev().map(|(t, r)| (*t, speed_for(r, role).map_or(Cow::Borrowed(r), Cow::Owned))).collect();
-        aliased_json_for(&SpeedResponse { speed: seen.iter().map(|(t, result)| SpeedRow { t: *t, result }).collect() }, &reader)
-    })
+        aliased_json_for(&SpeedResponse { speed: seen.iter().map(|(t, result)| SpeedRow { t: *t, result }).collect() }, &of)
+    };
+    answer(&reader, move || st.live.read(body)).await
 }
 
 /// The networks of the last scans per interface, with the channel the interface uses now.
 /// A guest gets no SSID or BSSID (task 0486 r2, `guest_view`): the lists merge before they lose them.
 pub(super) async fn scan(State(st): State<AppState>, Extension(role): Extension<Role>) -> Response {
     let reader = Reader::of(&st, role).await;
-    st.live.read(|snap| {
+    let of = reader.clone();
+    let body = move |snap: &LiveSnapshot| {
         let merged = snap.merged_scans(Utc::now());
         // The guest copy strips the merged lists, with the one rule of `guest_view`.
         let lists = LiveSnapshot { last_scan: merged.iter().map(|(i, m)| (i.clone(), m.report.clone())).collect(), ..Default::default() };
-        let g = LiveCopies::of(&lists, &reader);
+        let g = LiveCopies::of(&lists, &of);
         let scan = merged
             .iter()
             .map(|(iface, m)| {
@@ -300,8 +314,9 @@ pub(super) async fn scan(State(st): State<AppState>, Extension(role): Extension<
                 (iface.as_str(), entry)
             })
             .collect();
-        aliased_json_for(&ScanResponse { scan }, &reader)
-    })
+        aliased_json_for(&ScanResponse { scan }, &of)
+    };
+    answer(&reader, move || st.live.read(body)).await
 }
 
 /// Task 0550: the test sits here, not in `tests/`: that folder is not part of this task's files.

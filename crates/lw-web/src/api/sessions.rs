@@ -93,12 +93,13 @@ pub(super) async fn sessions(State(st): State<AppState>, Extension(role): Extens
     let data_dir = st.data_dir.clone();
     let cache = st.index.clone();
     let current = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()));
-    let mut list: Vec<SessionEntry> = blocking(&st, move || {
+    let reader = Reader::of(&st, role).await;
+    blocking(&st, move || {
         let now = Utc::now();
         let cur = current.as_deref();
         let sessions = index_sessions(&data_dir, &cache);
         let reports = report_numbers(&data_dir, &cache);
-        sessions
+        let mut list: Vec<SessionEntry> = sessions
             .iter()
             .rev()
             .filter(|s| !s.tiny(cur, now))
@@ -124,13 +125,14 @@ pub(super) async fn sessions(State(st): State<AppState>, Extension(role): Extens
                     summary: s.summary.clone(),
                 }
             })
-            .collect()
+            .collect();
+        // Here, not on the async thread: the copies of 500 sessions with their summaries take time.
+        if let Some(names) = reader.names() {
+            list.iter_mut().for_each(|e| guest_view::strip_session_entry(e, names));
+        }
+        json_body(&SessionsResponse { sessions: list })
     })
-    .await?;
-    if let Some(names) = Reader::of(&st, role).await.names() {
-        list.iter_mut().for_each(|e| guest_view::strip_session_entry(e, names));
-    }
-    Ok(json_body(&SessionsResponse { sessions: list }))
+    .await
 }
 
 /// summary.json of a session. It holds the ISP hop, the point and the label: a reader that is not the
@@ -142,10 +144,14 @@ pub(super) async fn session_summary(
 ) -> ApiResult {
     let reader = Reader::of(&st, role).await;
     let dir = session_dir(&st, &reader, &id)?;
-    let mut s = blocking(&st, move || read::summary(&dir)).await?;
-    if let Some(names) = reader.names() {
-        s.iter_mut().for_each(|v| guest_view::strip_summary(v, names));
-    }
+    let s = blocking(&st, move || {
+        let mut s = read::summary(&dir);
+        if let Some(names) = reader.names() {
+            s.iter_mut().for_each(|v| guest_view::strip_summary(v, names));
+        }
+        s
+    })
+    .await?;
     s.map(|v| Json(v).into_response()).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("session {id} has no summary yet")))
 }
 
@@ -180,13 +186,16 @@ pub(super) async fn session_events(
     let reader = Reader::of(&st, role).await;
     let dir = session_dir(&st, &reader, &id)?;
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
-    let mut events = blocking(&st, move || recent_events(&dir, limit, MAX_SCAN_LINES)).await?;
-    for e in &mut events.events {
-        if let std::borrow::Cow::Owned(seen) = super::guest_view::for_role(e, &reader) {
-            *e = seen;
+    blocking(&st, move || {
+        let mut events = recent_events(&dir, limit, MAX_SCAN_LINES);
+        for e in &mut events.events {
+            if let std::borrow::Cow::Owned(seen) = super::guest_view::for_role(e, &reader) {
+                *e = seen;
+            }
         }
-    }
-    Ok(super::guest_view::aliased_json_for(&events, &reader))
+        super::guest_view::aliased_json_for(&events, &reader)
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -249,6 +258,7 @@ pub(super) async fn compare_sessions(
     if !matches!(fmt, "json" | "md") {
         return Err(ApiError(StatusCode::BAD_REQUEST, "format must be json or md".into()));
     }
+    let markdown = fmt == "md";
     let tol = tolerance(q.tolerance_s)?;
     let reader = Reader::of(&st, role).await;
     let (dirs, _) = session_dirs(&st, &reader, &q.sessions)?;
@@ -257,27 +267,23 @@ pub(super) async fn compare_sessions(
     }
     let site = st.site.clone();
     let build = build_permit(&st).await?;
-    let of = reader.clone();
-    let rep = blocking_build(&st, build, move || {
-        let views = load_sessions(&dirs, &of)?;
+    blocking_build(&st, build, move || {
+        let views = load_sessions(&dirs, &reader)?;
         let mut rep = crate::compare::compare(views, &crate::compare::CompareOpts { tolerance_s: tol });
         if let Some(site) = site.as_deref() {
             site.attach_rf(&mut rep);
         }
-        if let Some(names) = of.names() {
+        if let Some(names) = reader.names() {
             guest_view::strip_compare(&mut rep, names);
         }
-        Ok::<_, anyhow::Error>(rep)
+        if markdown {
+            let md = guest_view::text_for(crate::compare::to_markdown(&rep), &reader);
+            return Ok(attachment_response("text/markdown; charset=utf-8", "linkwatch-compare.md", md.into_bytes()));
+        }
+        Ok::<_, anyhow::Error>(guest_view::json_for(&rep, &reader))
     })
     .await?
-    .map_err(internal)?;
-
-    if fmt == "md" {
-        let md = guest_view::text_for(crate::compare::to_markdown(&rep), &reader);
-        Ok(attachment_response("text/markdown; charset=utf-8", "linkwatch-compare.md", md.into_bytes()))
-    } else {
-        Ok(guest_view::json_for(&rep, &reader))
-    }
+    .map_err(internal)
 }
 
 #[derive(Deserialize)]
@@ -349,8 +355,8 @@ fn add_pack_evidence(pack: &mut SupportPack, dirs: &[PathBuf], lines: bool, owne
     }
 }
 
-/// The pack in the format of the request. A reader that is not the owner gets the rules
-/// of `guest_view::text_for` on the whole text (tasks 0491, 0840).
+/// The pack in the format of the request. A reader that is not the owner gets the form rule on the
+/// whole text (task 0491); the names of places went before the pack was built (task 0840).
 fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str, reader: &Reader) -> Response {
     let text = |t: String| guest_view::text_for(t, reader);
     match format {
@@ -402,17 +408,16 @@ pub(super) async fn support_report(
     let audit = if role.owner() { st.router_audit.lock().await.clone() } else { None };
     let site = st.site.clone();
     let build = build_permit(&st).await?;
-    let of = reader.clone();
-    let pack = blocking_build(&st, build, move || {
-        let owner = of.owner();
-        let views = load_sessions(&dirs, &of)?;
+    let slug = safe_slug(&slug_src, "session");
+    blocking_build(&st, build, move || {
+        let owner = reader.owner();
+        let views = load_sessions(&dirs, &reader)?;
         let input = SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] };
         let mut pack = build_pack(&input, &pack_opts);
         add_pack_evidence(&mut pack, &dirs, pack_opts.evidence.lines, owner);
         pack.add_session_marks(&dirs, &views, owner);
-        Ok::<_, anyhow::Error>(pack)
+        Ok::<_, anyhow::Error>(pack_response(&pack, format, &slug, &reader))
     })
     .await?
-    .map_err(internal)?;
-    Ok(pack_response(&pack, format, &safe_slug(&slug_src, "session"), &reader))
+    .map_err(internal)
 }

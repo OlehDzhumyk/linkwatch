@@ -2,6 +2,7 @@
 
 use super::canary_mark::CanaryMark;
 use super::guest_names::Reader;
+use super::guest_view::answer;
 use super::index::ListedNumbers;
 use super::report_cache::{CachedReport, Export, Monitor, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
@@ -220,7 +221,8 @@ pub(super) fn resolve_report_target(
 pub(super) async fn report(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<ReportQuery>) -> ApiResult {
     let reader = Reader::of(&st, role).await;
     let (built, live_verdict) = built_report(&st, &reader, q.session).await?;
-    Ok(built.json(live_verdict, &reader))
+    let of = reader.clone();
+    Ok(answer(&reader, move || built.json(live_verdict, &of)).await)
 }
 
 /// The built report of `session` (the running one when `None`) and the live verdict to put on it. It
@@ -307,8 +309,8 @@ fn markdown_with_marks(rep: &Report, dir: &Path, running: bool, lang: Lang) -> S
 /// The export body of `rep`: JSON or the Markdown of `lang`. A reader that is not the owner
 /// gets the copy of `guest_view::strip_report`, and the rules of `guest_view::json_for` on the text.
 fn export_body(mut rep: Report, dir: &Path, running: bool, json: bool, lang: Lang, reader: &Reader) -> anyhow::Result<Vec<u8>> {
-    if !reader.owner() {
-        super::guest_view::strip_report(&mut rep);
+    if let Some(names) = reader.names() {
+        super::guest_view::strip_report(&mut rep, names);
     }
     if let (true, Some(names)) = (json, reader.names()) {
         let mut v = serde_json::to_value(crate::analyze::with_headline(&rep))?;
@@ -341,7 +343,9 @@ pub(super) async fn report_export(State(st): State<AppState>, Extension(role): E
     let Some(dir) = dir else {
         return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
     };
-    let key = format!("{}|{fmt}|{lang:?}|{}", dir.display(), if reader.owner() { "owner" } else { "guest" });
+    // The number of a place can move: a copy of an older state of the names is not reused.
+    let who = reader.names().map_or("owner".to_string(), |n| format!("guest {:x}", n.state()));
+    let key = format!("{}|{fmt}|{lang:?}|{who}", dir.display());
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
     if let Some(hit) = hit {
         return Ok(hit.response());

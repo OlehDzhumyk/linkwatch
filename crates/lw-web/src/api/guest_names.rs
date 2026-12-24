@@ -5,41 +5,38 @@
 //! - A place of the site file becomes a kind and a number in the order of the file, in the same
 //!   hierarchy: `B1/F1/R1` is `building-1/unit-1/room-1`. Two places stay different.
 //! - A point that the site file does not hold (or no site file) becomes `place-<n>`, in the order of
-//!   the first session there.
-//! - A session id becomes its time stamp. More sessions of one stamp get `.2`, `.3`: a stored id
-//!   never holds a dot there. A route finds the session from that id only, so the answer for a
-//!   stored id with a guessed point is the answer for any wrong id.
+//!   the first session there. The number can move: after the first session of a place is deleted, a
+//!   later place can have the number of an earlier one. [`GuestNames::state`] names the state, so no
+//!   cached text keeps old numbers.
+//! - A session id becomes its time stamp when no other session has this stamp. When two or more
+//!   sessions have one stamp, each of them gets `<stamp>.<suffix>`, and the bare stamp opens none. The
+//!   suffix comes from the stored id and a random key of the process ([`SessionIds`]): without the
+//!   key, a guest could test a guessed point with it. So an id with a suffix can end at a restart of
+//!   the service, or when the other session is deleted; it then gives 404. An id that a guest got
+//!   never opens another session while the process runs.
+//!   A route finds the session from these ids only, so the answer for a stored id with a guessed
+//!   point, or for a wrong suffix, is the answer for any unknown id.
 //! - Free text: [`GuestNames::hide`]. It knows the names of the site file and of the stored
 //!   sessions. It does not find another spelling (another case, an inflected word), a name of
-//!   fewer than [`MIN_NAME`] characters, or one of [`COMMON`].
+//!   fewer than [`super::guest_words::MIN_NAME`] characters, or one of
+//!   [`super::guest_words::COMMON`] (docs/LIMITS.md).
 //!
 //! [`Reader`] is who reads an answer. Every guest copy of `guest_view` takes it, so a route cannot
 //! make a guest copy without the names.
 
+use super::guest_words::{HIDDEN, STAMP_LEN, Words, map_ids, stamp_at};
 use super::index::{IndexedSession, index_sessions};
 use crate::site::{DoorView, Site, UnitView};
 use crate::store::session_id;
 use crate::{AppState, Role};
 use chrono::{DateTime, Utc};
+use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// The shown text for a name with no neutral id (a label, a name of a door).
-const HIDDEN: &str = "[hidden]";
-/// The length of the time stamp of a session id (`20260301T120000Z`).
-const STAMP_LEN: usize = 16;
-/// Shorter names stay in free text: `H` or `F1` is also a part of many other words.
-const MIN_NAME: usize = 3;
-/// Names that stay in free text (any case): words of our own findings and of the neutral ids. They
-/// name a device or a moment, no place, and without them the text of a finding cannot be read.
-const COMMON: &[&str] = &[
-    "access", "after", "all", "area", "bad", "band", "before", "booster", "building", "cable", "channel", "day", "dns", "eth", "ethernet",
-    "gateway", "good", "home", "host", "internet", "isp", "lan", "level", "line", "link", "loss", "modem", "network", "night", "path",
-    "place", "point", "probe", "room", "router", "session", "signal", "speed", "test", "the", "time", "type", "unit", "wan", "wifi",
-    "wi-fi", "wired", "wireless",
-];
 /// How long the names are used before the stored sessions are read again. A new running session is
 /// seen at once.
 const FRESH: Duration = Duration::from_secs(30);
@@ -84,7 +81,34 @@ impl Reader {
 
 /// The names of one moment, kept for [`FRESH`] and for one running session.
 #[derive(Default)]
-pub(crate) struct GuestNamesCache(tokio::sync::Mutex<Option<Kept>>);
+pub(crate) struct GuestNamesCache(tokio::sync::Mutex<(Option<Kept>, SessionIds)>);
+
+/// What the ids of a guest need for the life of the process.
+#[derive(Default, Clone)]
+pub(crate) struct SessionIds {
+    /// The random key of the suffixes, made at the first use.
+    key: Option<[u8; 32]>,
+    /// The stored id of the session that had a bare stamp as its id: no other session gets it.
+    bare: HashMap<String, String>,
+}
+
+impl SessionIds {
+    fn with_key(mut self) -> Result<Self, getrandom::Error> {
+        if self.key.is_none() {
+            let mut key = [0; 32];
+            getrandom::fill(&mut key)?;
+            self.key = Some(key);
+        }
+        Ok(self)
+    }
+}
+
+/// `<stamp>.<suffix>`: 64 bits of the keyed hash of the stored id. Two sessions of one stamp with
+/// one suffix do not occur in practice.
+fn with_suffix(key: &[u8; 32], stamp: &str, stored: &str) -> String {
+    let hash = Sha256::new().chain_update(key).chain_update(stored).finalize();
+    hash.iter().take(8).fold(format!("{stamp}."), |id, b| format!("{id}{b:02x}"))
+}
 
 struct Kept {
     at: Instant,
@@ -94,23 +118,26 @@ struct Kept {
 }
 
 impl GuestNamesCache {
-    async fn get(&self, st: &AppState) -> Arc<GuestNames> {
+    pub(super) async fn get(&self, st: &AppState) -> Arc<GuestNames> {
         // One build at a time: the other readers wait for it.
-        let mut kept = self.0.lock().await;
+        let mut state = self.0.lock().await;
         let live = st.live.read(|s| s.session.as_ref().map(Known::of_live));
         let id = live.as_ref().map(|k| k.id.clone());
-        if let Some(k) = kept.as_ref().filter(|k| k.at.elapsed() < FRESH && k.live == id) {
+        if let Some(k) = state.0.as_ref().filter(|k| k.at.elapsed() < FRESH && k.live == id) {
             return k.names.clone();
         }
-        let (data_dir, index, site) = (st.data_dir.clone(), st.index.clone(), st.site.clone());
+        let (data_dir, index, site, ids) = (st.data_dir.clone(), st.index.clone(), st.site.clone(), state.1.clone());
         let build = move || {
             let mut known: Vec<Known> = index_sessions(&data_dir, &index).iter().map(|s| Known::of_stored(s)).collect();
             known.extend(live.filter(|l| known.iter().all(|k| k.id != l.id)));
-            GuestNames::new(site.as_deref(), known)
+            let mut ids = ids.with_key().inspect_err(|e| tracing::warn!("web: no names for guests: no random key: {e}")).ok()?;
+            Some((GuestNames::new(site.as_deref(), known, &mut ids), ids))
         };
-        // A build that panicked knows no name: every id and place then has its last form, no real one.
-        let names = Arc::new(tokio::task::spawn_blocking(build).await.unwrap_or_default());
-        *kept = Some(Kept { at: Instant::now(), live: id, names: names.clone() });
+        // Without a key or after a panic no name is known: no id opens, and a place has its last form.
+        let built = tokio::task::spawn_blocking(build).await.ok().flatten();
+        let (names, ids) = built.unwrap_or_else(|| (GuestNames::default(), state.1.clone()));
+        let names = Arc::new(names);
+        *state = (Some(Kept { at: Instant::now(), live: id, names: names.clone() }), ids);
         names
     }
 }
@@ -151,30 +178,60 @@ pub(crate) struct GuestNames {
     /// The id for a guest by the stored id, and back.
     guest_ids: HashMap<String, String>,
     stored_ids: HashMap<String, String>,
-    /// Names in free text and what a guest reads there, the longest first.
-    words: Vec<(String, String)>,
+    words: Words,
+    /// The key of [`SessionIds`]; `None` in the default.
+    key: Option<[u8; 32]>,
+    /// See [`Self::state`].
+    state: u64,
 }
 
 impl GuestNames {
-    pub(crate) fn new(site: Option<&Site>, mut sessions: Vec<Known>) -> Self {
-        let mut n = Self::default();
+    pub(crate) fn new(site: Option<&Site>, mut sessions: Vec<Known>, ids: &mut SessionIds) -> Self {
+        let mut n = Self { key: ids.key, ..Self::default() };
         site.into_iter().for_each(|s| n.add_site(s));
-        // An id that is a bare stamp keeps it, so a guest id in a text never reads as another session.
-        sessions.sort_by_cached_key(|s| (s.stamp() != s.id, s.started, s.id.clone()));
-        for s in &sessions {
-            n.add_session(s);
-        }
         sessions.sort_by(|a, b| (a.started, &a.id).cmp(&(b.started, &b.id)));
+        n.add_ids(&sessions, ids);
+        let mut state = std::hash::DefaultHasher::new();
         let mut free = 0;
         for s in sessions {
+            (&s.id, n.session_id(&s.id), &s.point, &s.label).hash(&mut state);
             if let Some(p) = s.point.filter(|p| !n.places.contains_key(p)) {
                 free += 1;
                 n.add_place(&p, &p, format!("place-{free}"));
             }
-            s.label.iter().for_each(|l| n.add_word(l, HIDDEN));
+            s.label.iter().for_each(|l| n.words.add(l, HIDDEN));
         }
-        n.words.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+        n.state = state.finish();
         n
+    }
+
+    /// The ids for a guest of all sessions.
+    fn add_ids(&mut self, sessions: &[Known], ids: &mut SessionIds) {
+        let mut of_stamp = HashMap::<String, u32>::new();
+        sessions.iter().for_each(|s| *of_stamp.entry(s.stamp()).or_default() += 1);
+        for s in sessions {
+            let stamp = s.stamp();
+            let alone = of_stamp.get(&stamp) == Some(&1) && ids.bare.get(&stamp).is_none_or(|first| *first == s.id);
+            let shown = if alone {
+                ids.bare.insert(stamp.clone(), s.id.clone());
+                stamp
+            } else {
+                // Without a key the session has no id that opens.
+                let Some(key) = &self.key else { continue };
+                with_suffix(key, &stamp, &s.id)
+            };
+            if stamp_at(&s.id).is_none() {
+                self.words.add(&s.id, &shown);
+            }
+            self.stored_ids.insert(shown.clone(), s.id.clone());
+            self.guest_ids.insert(s.id.clone(), shown);
+        }
+    }
+
+    /// The state of the sessions behind the names: a cached text of another state is old. The site
+    /// file does not change while the process runs.
+    pub(crate) fn state(&self) -> u64 {
+        self.state
     }
 
     fn add_site(&mut self, site: &Site) {
@@ -203,13 +260,13 @@ impl GuestNames {
     fn add_unit_parts(&mut self, u: &UnitView<'_>) {
         let next = format!("type-{}", self.types.len() + 1);
         let shown = self.types.entry(u.type_id.into()).or_insert(next).clone();
-        self.add_word(u.type_id, &shown);
+        self.words.add(u.type_id, &shown);
         for a in &u.fixed {
             let next = format!("area-{}", self.areas.len() + 1);
             let shown = self.areas.entry(a.name.into()).or_insert(next).clone();
-            self.add_word(a.name, &shown);
+            self.words.add(a.name, &shown);
         }
-        u.doors.iter().filter_map(|d| d.label.as_ref()).for_each(|l| self.add_word(l, HIDDEN));
+        u.doors.iter().filter_map(|d| d.label.as_ref()).for_each(|l| self.words.add(l, HIDDEN));
         let bare = u.doors.iter().map(|d| DoorView { label: None, ..d.clone() }).collect();
         self.doors.insert(u.full_id.clone(), bare);
     }
@@ -218,37 +275,12 @@ impl GuestNames {
     fn add_place(&mut self, id: &str, name: &str, shown: String) {
         let slug = session_id::build(DateTime::UNIX_EPOCH, Some(id)).split_off(STAMP_LEN + 1);
         for word in [id, &slug] {
-            self.add_word(word, &shown);
+            self.words.add(word, &shown);
         }
         for word in [name, last(id)] {
-            self.add_word(word, last(&shown));
+            self.words.add(word, last(&shown));
         }
         self.places.insert(id.into(), shown);
-    }
-
-    fn add_session(&mut self, s: &Known) {
-        let stamp = s.stamp();
-        let nth = |n: usize| if n == 1 { stamp.clone() } else { format!("{stamp}.{n}") };
-        let free = (1..).map(nth).find(|id| !self.stored_ids.contains_key(id)).unwrap_or_default();
-        if stamp_at(&s.id).is_none() {
-            self.add_word(&s.id, &free);
-        }
-        self.stored_ids.insert(free.clone(), s.id.clone());
-        self.guest_ids.insert(s.id.clone(), free);
-    }
-
-    /// `name` in free text. A name of two places (`Bedroom` in each flat) tells no one place.
-    fn add_word(&mut self, name: &str, shown: &str) {
-        let common = COMMON.iter().any(|c| c.eq_ignore_ascii_case(name));
-        let names_a_thing = name.chars().count() >= MIN_NAME && name.chars().any(char::is_alphabetic);
-        if !names_a_thing || common || is_neutral(name) {
-            return;
-        }
-        match self.words.iter_mut().find(|(w, _)| w == name) {
-            Some((_, first)) if first != shown => *first = HIDDEN.into(),
-            Some(_) => {}
-            None => self.words.push((name.into(), shown.into())),
-        }
     }
 
     /// The neutral id of a point, room, unit or building by its full id.
@@ -273,10 +305,17 @@ impl GuestNames {
         self.doors.get(unit).map_or(&[], Vec::as_slice)
     }
 
-    /// The stored id `id` for a guest. A session that is not known (deleted): its time stamp, or
-    /// nothing for a directory that a person named.
+    /// The stored id `id` for a guest. A session that is not known (deleted): its time stamp, with a
+    /// suffix when the bare stamp opens another session, or nothing for a directory that a person named.
     pub(crate) fn session_id(&self, id: &str) -> String {
-        self.guest_ids.get(id).cloned().unwrap_or_else(|| stamp_at(id).unwrap_or_default().to_string())
+        if let Some(shown) = self.guest_ids.get(id) {
+            return shown.clone();
+        }
+        let stamp = stamp_at(id).unwrap_or_default();
+        match &self.key {
+            Some(key) if self.stored_ids.contains_key(stamp) => with_suffix(key, stamp, id),
+            _ => stamp.to_string(),
+        }
     }
 
     /// A session at `point` for a comparison or a pack. The id is a part of it, so two sessions at
@@ -288,38 +327,28 @@ impl GuestNames {
     /// Free text: each stored session id as a guest reads it, and each known name as its neutral id
     /// (whole words). A text that is a code of ours (`wifi`, `all_ok`) loses the ids only.
     pub(crate) fn hide(&self, text: &str) -> Option<String> {
-        let ids = self.hide_ids(text);
-        let mut out = ids.clone().unwrap_or_else(|| text.to_string());
+        let ids = map_ids(text, |id, rest| self.id_in_text(id, rest));
         let code = text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b));
-        let mut changed = ids.is_some();
-        for (name, shown) in self.words.iter().filter(|_| !code) {
-            if let Some(t) = replace_word(&out, name, shown) {
-                (out, changed) = (t, true);
-            }
+        if !code && let Cow::Owned(out) = self.words.replace(&ids) {
+            return Some(out);
         }
-        changed.then_some(out)
+        match ids {
+            Cow::Owned(out) => Some(out),
+            Cow::Borrowed(_) => None,
+        }
     }
 
-    /// Each `<stamp>[_<slug>][-<n>]` of `text`: a known id as a guest reads it, else the bare stamp when a slug follows.
-    fn hide_ids(&self, text: &str) -> Option<String> {
-        let (mut out, mut kept, mut i) = (String::new(), 0, 0);
-        while i < text.len() {
-            let starts = !text.as_bytes()[..i].last().is_some_and(|b| is_id_byte(*b));
-            let Some(stamp) = text.get(i..).filter(|_| starts).and_then(stamp_at) else {
-                i += 1;
-                continue;
-            };
-            let end = text.as_bytes()[i..].iter().position(|b| !is_id_byte(*b)).map_or(text.len(), |n| i + n);
-            let id = &text[i..end];
-            let shown = self.guest_ids.get(id).map(String::as_str).or_else(|| id[STAMP_LEN..].starts_with('_').then_some(stamp));
-            if let Some(shown) = shown.filter(|s| *s != id) {
-                out.push_str(&text[kept..i]);
-                out.push_str(shown);
-                kept = end;
-            }
-            i = end;
-        }
-        (kept > 0).then(|| out + &text[kept..])
+    /// The id `id` of a text as a guest reads it; `rest`: the text after it. A stamp with no point
+    /// stays when it is no stored id, or when it is the start of an id that a guest copy has made.
+    fn id_in_text(&self, id: &str, rest: &str) -> Option<String> {
+        let made = rest.starts_with('.') && rest.get(..17).is_some_and(|s| self.stored_ids.contains_key(&format!("{id}{s}")));
+        let known = self.guest_ids.contains_key(id) || id[STAMP_LEN..].starts_with('_');
+        (known && !made).then(|| self.session_id(id))
+    }
+
+    /// The names of places and labels only, for a line of the journal: the ids there have their own rule.
+    pub(super) fn hide_words<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        self.words.replace(text)
     }
 
     /// [`Self::hide`] on every string of `v`.
@@ -337,43 +366,4 @@ impl GuestNames {
 /// The last part of a full id.
 fn last(id: &str) -> &str {
     id.rsplit('/').next().unwrap_or(id)
-}
-
-/// Whether `name` has the form of a neutral id. The site file may use it too (`unit-2`): in a text it
-/// then stays, because the text may hold our own `unit-2`.
-fn is_neutral(name: &str) -> bool {
-    let kind = |k: &str| matches!(k, "building" | "unit" | "room" | "point" | "place" | "type" | "area");
-    name.split('/').all(|p| p.rsplit_once('-').is_some_and(|(k, n)| kind(k) && n.bytes().all(|b| b.is_ascii_digit())))
-}
-
-fn is_id_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
-}
-
-/// The time stamp that `text` starts with, when a session id can start there.
-fn stamp_at(text: &str) -> Option<&str> {
-    let stamp = text.get(..STAMP_LEN)?;
-    let form = stamp.bytes().enumerate().all(|(i, b)| match i {
-        8 => b == b'T',
-        15 => b == b'Z',
-        0..=7 | 9..=14 => b.is_ascii_digit(),
-        _ => false,
-    });
-    let ends = text.as_bytes().get(STAMP_LEN).is_none_or(|b| !b.is_ascii_alphanumeric());
-    (form && ends).then_some(stamp)
-}
-
-/// `text` with each whole word `name` replaced; `None`: no such word.
-fn replace_word(text: &str, name: &str, shown: &str) -> Option<String> {
-    let in_word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-    let (mut out, mut kept) = (String::new(), 0);
-    for (at, _) in text.match_indices(name) {
-        let end = at + name.len();
-        if !in_word(text[..at].chars().next_back()) && !in_word(text[end..].chars().next()) {
-            out.push_str(&text[kept..at]);
-            out.push_str(shown);
-            kept = end;
-        }
-    }
-    (kept > 0).then(|| out + &text[kept..])
 }

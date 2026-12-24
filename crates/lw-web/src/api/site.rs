@@ -1,7 +1,7 @@
 //! Map & Plan tab: resolved site geometry and the measurement plan.
 
 use super::guest_names::Reader;
-use super::guest_view::aliased_json_for;
+use super::guest_view::{aliased_json_for, answer};
 use super::index::{IndexedSession, ListedNumbers, MIN_SESSION_S, index_sessions, report_numbers};
 use super::{ApiError, ApiResult, blocking};
 use crate::site::{BuildingView, Site};
@@ -24,15 +24,19 @@ pub(crate) struct SiteResponse<'a> {
 /// A reader that is not the owner gets no street address, MAC, BSSID or note (task 0540 f2), and
 /// neutral ids in place of the names (task 0840).
 pub(super) async fn site(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
-    let site = st.site.as_ref().ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no site file configured".into()))?;
+    let site = st.site.clone().ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no site file configured".into()))?;
     let reader = Reader::of(&st, role).await;
     let mut current_point = st.live.read(|s| s.session.as_ref().and_then(|m| m.point.clone()));
-    let mut buildings = site.view();
-    if let Some(names) = reader.names() {
-        super::guest_view::strip_site(&mut buildings, names);
-        current_point.iter_mut().for_each(|p| *p = names.place(p).into());
-    }
-    Ok(aliased_json_for(&SiteResponse { buildings, current_point }, &reader))
+    let of = reader.clone();
+    let body = move || {
+        let mut buildings = site.view();
+        if let Some(names) = of.names() {
+            super::guest_view::strip_site(&mut buildings, names);
+            current_point.iter_mut().for_each(|p| *p = names.place(p).into());
+        }
+        aliased_json_for(&SiteResponse { buildings, current_point }, &of)
+    };
+    Ok(answer(&reader, body).await)
 }
 
 /// Progress of one plan item.
@@ -200,8 +204,12 @@ pub(super) async fn plan(State(st): State<AppState>, Extension(role): Extension<
     .await?;
     let reader = Reader::of(&st, role).await;
     let mut body = PlanResponse { site: st.site.is_some(), current_point, min_session_s: MIN_SESSION_S, items };
-    if let Some(names) = reader.names() {
-        super::guest_view::strip_plan(&mut body, names);
-    }
-    Ok(aliased_json_for(&body, &reader))
+    let of = reader.clone();
+    let answered = move || {
+        if let Some(names) = of.names() {
+            super::guest_view::strip_plan(&mut body, names);
+        }
+        aliased_json_for(&body, &of)
+    };
+    Ok(answer(&reader, answered).await)
 }

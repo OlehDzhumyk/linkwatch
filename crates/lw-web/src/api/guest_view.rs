@@ -291,7 +291,7 @@ pub(crate) fn feed_event(env: &Envelope, reader: &Reader) -> Option<axum::respon
 // ---------- the copies of the session routes (task 0491) ----------
 
 /// `v` as JSON for `reader`: as it is for the owner; with [`GuestNames::hide`] and the form rule on
-/// every string for another reader.
+/// every string for another reader. An object key stays: it is a word of ours.
 pub(crate) fn json_for<T: serde::Serialize>(v: &T, reader: &Reader) -> axum::response::Response {
     let Some(names) = reader.names() else { return super::json_body(v) };
     match serde_json::to_value(v) {
@@ -305,21 +305,20 @@ pub(crate) fn json_for<T: serde::Serialize>(v: &T, reader: &Reader) -> axum::res
     }
 }
 
-/// A whole text (Markdown, HTML) for `reader`, with the two rules of [`json_for`].
+/// A whole text (Markdown, HTML) for `reader`, with the form rule. The names are not hidden here: a
+/// label can be a word of the page (`table`, `style`). The values that the text is made of lose them
+/// before (`strip_session`, `strip_report`).
 pub(crate) fn text_for(text: String, reader: &Reader) -> String {
-    let Some(names) = reader.names() else { return text };
-    scrub_text(&names.hide(&text).unwrap_or(text)).into_owned()
+    if reader.owner() { text } else { scrub_text(&text).into_owned() }
 }
 
-/// The answer to a reader that is not the owner names no cause of an internal error (task 0840): the
-/// text can hold the path of a session directory, and its name holds the point.
-pub(crate) async fn no_cause_for_guests(req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
-    let owner = req.extensions().get::<Role>().is_some_and(|r| r.owner());
-    let resp = next.run(req).await;
-    if owner || resp.status() != axum::http::StatusCode::INTERNAL_SERVER_ERROR {
-        return resp;
+/// The answer that `make` builds for `reader`. The copy for a guest walks the whole body, so it does not
+/// run on an async thread.
+pub(crate) async fn answer(reader: &Reader, make: impl FnOnce() -> axum::response::Response + Send + 'static) -> axum::response::Response {
+    if reader.owner() {
+        return make();
     }
-    super::internal("internal error").into_response()
+    tokio::task::spawn_blocking(make).await.unwrap_or_else(|e| super::internal(e).into_response())
 }
 
 /// An evidence body (`v`) for `reader`: as it is for the owner. Another reader gets the alias of

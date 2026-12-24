@@ -96,7 +96,9 @@ async fn router_audit_get(State(st): State<AppState>, axum::Extension(role): axu
     if !role.owner() {
         super::guest_view::strip_audit(&mut audit);
     }
-    Ok(super::guest_view::json_for(&audit, &super::Reader::of(&st, role).await))
+    let reader = super::Reader::of(&st, role).await;
+    let of = reader.clone();
+    Ok(super::guest_view::answer(&reader, move || super::guest_view::json_for(&audit, &of)).await)
 }
 
 /// The audit before the first probe: the gateway of the live state and a warning.
@@ -195,5 +197,7 @@ async fn router_cve_post(State(st): State<AppState>, headers: HeaderMap, body: a
 pub(super) async fn advice_get(State(st): State<AppState>, axum::Extension(role): axum::Extension<crate::Role>) -> ApiResult {
     let audit = st.router_audit.lock().await.clone();
     let resp = st.live.read(|snap| crate::router::advice::evaluate(snap, audit.as_ref()));
-    Ok(super::guest_view::json_for(&resp, &super::Reader::of(&st, role).await))
+    let reader = super::Reader::of(&st, role).await;
+    let of = reader.clone();
+    Ok(super::guest_view::answer(&reader, move || super::guest_view::json_for(&resp, &of)).await)
 }

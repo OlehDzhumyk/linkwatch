@@ -12,6 +12,7 @@ mod build_thread; // task 0508
 #[path = "tests/build_thread.rs"]
 mod build_thread_tests; // task 0508
 mod canary_mark;
+mod cause; // task 0840
 #[cfg(test)]
 mod compat_tests;
 mod control;
@@ -22,6 +23,7 @@ mod guest_names; // task 0840
 mod guest_places; // task 0840
 mod guest_sessions; // task 0540
 mod guest_view; // task 0483 f1
+mod guest_words; // task 0840
 mod home; // task 0571
 mod host; // task 0567
 mod iface_filter; // task 0528
@@ -86,7 +88,7 @@ fn web_load_opts() -> LoadOpts {
     LoadOpts { max_lines: Some(MAX_SCAN_LINES), ..Default::default() }
 }
 
-pub(super) fn routes() -> Router<AppState> {
+pub(super) fn routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .route("/api/status", get(status))
         .route("/api/limits", get(limits))
@@ -125,7 +127,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/marks", get(marks::marks_get))
         .merge(router_audit_routes())
         .merge(cve_routes())
-        .layer(axum::middleware::from_fn(guest_view::no_cause_for_guests))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), cause::note_cause))
 }
 
 /// [`auth::require_post_auth`] for a route that lives outside this module (`start_check`): the
@@ -161,7 +163,10 @@ struct ApiError(StatusCode, String);
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.0, Json(ErrorResponse { error: self.1 })).into_response()
+        let cause = (self.0 == StatusCode::INTERNAL_SERVER_ERROR).then(|| cause::Cause(self.1.clone()));
+        let mut resp = (self.0, Json(ErrorResponse { error: self.1 })).into_response();
+        cause.into_iter().for_each(|c| drop(resp.extensions_mut().insert(c)));
+        resp
     }
 }
 

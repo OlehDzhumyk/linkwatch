@@ -3,7 +3,7 @@
 
 use super::auth::{ControlAccess, ControlOff, NO_TOKEN, control_access, control_off, require_post_auth};
 use super::guest_names::Reader;
-use super::guest_view::aliased_json_for;
+use super::guest_view::{aliased_json_for, answer};
 use super::index::index_sessions;
 use super::undo::{self, UndoResponse};
 use super::{ApiError, ApiResult, blocking, json_body};
@@ -117,10 +117,14 @@ pub(super) async fn control_get(
     };
     // Review 0491 r1 f2, task 0840: the note, the label and the names of places are for the owner only.
     let reader = Reader::of(&st, role).await;
-    if let Some(names) = reader.names() {
-        super::guest_view::strip_control(&mut body, names);
-    }
-    Ok(aliased_json_for(&body, &reader))
+    let of = reader.clone();
+    let answered = move || {
+        if let Some(names) = of.names() {
+            super::guest_view::strip_control(&mut body, names);
+        }
+        aliased_json_for(&body, &of)
+    };
+    Ok(answer(&reader, answered).await)
 }
 
 /// The body of `POST /api/control/session`: a [`SessionRequest`], and whether it may wait for a cancel in place

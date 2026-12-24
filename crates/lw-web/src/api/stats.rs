@@ -4,7 +4,7 @@
 //! A reader that is not the owner gets a MAC-form path name as its alias (task 0528).
 
 use super::guest_names::Reader;
-use super::guest_view::aliased_json_for;
+use super::guest_view::{aliased_json_for, answer};
 use super::{ApiError, ApiResult, blocking};
 use crate::session::stats::{self, Period};
 use crate::{AppState, Role};
@@ -38,5 +38,7 @@ pub(super) async fn stats_get(State(st): State<AppState>, Extension(role): Exten
         stats::stats(&all, period, end)
     })
     .await?;
-    Ok(aliased_json_for(&body, &Reader::of(&st, role).await))
+    let reader = Reader::of(&st, role).await;
+    let of = reader.clone();
+    Ok(answer(&reader, move || aliased_json_for(&body, &of)).await)
 }
