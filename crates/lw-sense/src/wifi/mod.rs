@@ -7,6 +7,7 @@
 //! unprivileged; [`Nl80211::start_scan`] needs CAP_NET_ADMIN.
 
 mod akm;
+mod family;
 mod ies;
 mod mlme;
 pub mod netlink;
@@ -56,10 +57,17 @@ impl Nl80211 {
 
     fn request(&mut self, cmd: u8, iface: &str, dump: bool) -> Result<Vec<Vec<u8>>> {
         let ifindex = ifindex(iface)?;
-        let seq = self.sock.next_seq();
         let flags = NLM_F_REQUEST | if dump { NLM_F_DUMP } else { NLM_F_ACK };
-        let req = MsgBuilder::new(self.family, flags, seq, cmd, 0).attr_u32(ATTR_IFINDEX, ifindex).finish();
-        self.sock.request(&req, seq)
+        self.send(flags, cmd, |b| b.attr_u32(ATTR_IFINDEX, ifindex))
+    }
+
+    /// Sends one request; `attrs` adds its attributes. It works also after a reload of the module ([`family`]).
+    fn send(&mut self, flags: u16, cmd: u8, attrs: impl Fn(MsgBuilder) -> MsgBuilder) -> Result<Vec<Vec<u8>>> {
+        let send = |sock: &mut GenlSocket, id: u16| {
+            let seq = sock.next_seq();
+            sock.request(&attrs(MsgBuilder::new(id, flags, seq, cmd, 0)).finish(), seq)
+        };
+        family::with_family(&mut self.sock, &mut self.family, send, |sock| sock.family_id("nl80211"))
     }
 
     /// Station statistics of the AP we are associated with.
@@ -113,12 +121,8 @@ impl Nl80211 {
             .context("GET_INTERFACE")?
             .first()
             .and_then(|p| parse_attrs(genl_payload(p)).ok().and_then(|a| find(&a, ATTR_WIPHY).and_then(|x| x.u32())));
-        let seq = self.sock.next_seq();
-        let mut b = MsgBuilder::new(self.family, NLM_F_REQUEST | NLM_F_ACK, seq, CMD_GET_REG, 0);
-        if let Some(w) = wiphy {
-            b = b.attr_u32(ATTR_WIPHY, w);
-        }
-        let msgs = self.sock.request(&b.finish(), seq).context("GET_REG")?;
+        let ask = |b: MsgBuilder| if let Some(w) = wiphy { b.attr_u32(ATTR_WIPHY, w) } else { b };
+        let msgs = self.send(NLM_F_REQUEST | NLM_F_ACK, CMD_GET_REG, ask).context("GET_REG")?;
         Ok(msgs.first().and_then(|p| parse_reg_alpha2(genl_payload(p))))
     }
 
@@ -126,12 +130,9 @@ impl Nl80211 {
     /// must be a Wi-Fi interface: for another one the kernel answers with every radio.
     pub fn antennas(&mut self, iface: &str) -> Result<Option<u32>> {
         let ifindex = ifindex(iface)?;
-        let seq = self.sock.next_seq();
         // Split, as `iw` asks: a radio with many channels does not fit in one message.
-        let req = MsgBuilder::new(self.family, NLM_F_REQUEST | NLM_F_DUMP, seq, CMD_GET_WIPHY, 0)
-            .attr_u32(ATTR_IFINDEX, ifindex)
-            .attr(ATTR_SPLIT_WIPHY_DUMP, &[]);
-        let msgs = self.sock.request(&req.finish(), seq).context("GET_WIPHY")?;
+        let ask = |b: MsgBuilder| b.attr_u32(ATTR_IFINDEX, ifindex).attr(ATTR_SPLIT_WIPHY_DUMP, &[]);
+        let msgs = self.send(NLM_F_REQUEST | NLM_F_DUMP, CMD_GET_WIPHY, ask).context("GET_WIPHY")?;
         Ok(msgs.iter().find_map(|p| parse_antennas(genl_payload(p))))
     }
 
