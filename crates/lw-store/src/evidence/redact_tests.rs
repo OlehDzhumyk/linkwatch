@@ -3,9 +3,9 @@
 
 use super::*;
 use crate::model::{
-    DhcpLeaseEvent, EventKind, HopAnswer, HopClass, HostAlertKind, HostRole, IfaceRole, LeaseHost, LeaseInfo, LeaseSource, LinkState,
-    MultiResult, PathState, PathTrace, PmtuEvent, PmtuRole, PmtuTrigger, ProbeResult, Record, Sample, ScanBss, ScanReport, TraceHop,
-    TraceStop, TraceTrigger, WifiStation,
+    DhcpLeaseEvent, EventKind, HopAnswer, HopClass, HostAlertKind, HostRole, HostSample, IfaceRole, LeaseHost, LeaseInfo, LeaseSource,
+    LinkState, MultiResult, PathState, PathTrace, PmtuEvent, PmtuRole, PmtuTrigger, ProbeResult, Record, RouterSample, Sample, ScanBss,
+    ScanReport, TraceHop, TraceStop, TraceTrigger, WifiStation,
 };
 use crate::synth::{SynthSession, meta};
 use chrono::{TimeDelta, TimeZone};
@@ -36,7 +36,22 @@ const TRACE_PRIVATE: [u8; 4] = [10, 77, 0, 5];
 const TRACE_CGNAT: [u8; 4] = [100, 77, 0, 5];
 /// Task 0428: the note of a mark is person text.
 const MARK_NOTE: &str = "PlantedMarkNote";
-const PLANTED: [&str; 19] = [
+/// Task 0751: values of a host, a router, a start, a retention pass and a probe that a bundle never has.
+const POWER_PROFILE: &str = "PlantedPowerProfile";
+const ROUTER_MODEL: &str = "PlantedRouterModel";
+const ROUTER_ERROR: &str = "PlantedRouterError";
+const BOOT_ID: &str = "PlantedBootId";
+const PREV_BOOT_ID: &str = "PlantedBootBefore";
+const DELETED_SESSION: &str = "PlantedDeletedSession";
+const PROBE_HOST_MS: f64 = 0.040_717;
+const PLANTED: [&str; 26] = [
+    POWER_PROFILE,
+    ROUTER_MODEL,
+    ROUTER_ERROR,
+    BOOT_ID,
+    PREV_BOOT_ID,
+    DELETED_SESSION,
+    "0.040717", // PROBE_HOST_MS
     MARK_NOTE,
     SSID,
     OWN_BSSID,
@@ -97,7 +112,9 @@ pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample
 
 fn planted_records(at: DateTime<Utc>, i: i64) -> Vec<Record> {
     let state = if (0..10).contains(&i) { PathState::LanDown } else { PathState::Ok };
-    let mut v = vec![Record::Sample(sample("wlo1", state, at))];
+    let mut s = sample("wlo1", state, at);
+    s.gw = s.gw.map(|p| ProbeResult { host_ms: Some(PROBE_HOST_MS), ..p });
+    let mut v = vec![Record::Sample(s)];
     if i % 5 == 0 {
         v.push(Record::Wifi(WifiStation {
             iface: "wlo1".into(),
@@ -118,6 +135,7 @@ fn planted_records(at: DateTime<Utc>, i: i64) -> Vec<Record> {
         }));
     }
     match i {
+        1 => v.extend(planted_host_facts()),
         5 => v.push(Record::Event(EventKind::Mark(crate::model::Mark {
             id: "m-20260301T120005Z-0001".into(),
             at,
@@ -158,6 +176,23 @@ fn planted_records(at: DateTime<Utc>, i: i64) -> Vec<Record> {
         _ => {}
     }
     v
+}
+
+/// Task 0751: a host, a router, a start and a retention line, each with a value that a bundle never has.
+fn planted_host_facts() -> Vec<Record> {
+    let event = |kind: serde_json::Value| Record::Event(serde_json::from_value(kind).unwrap());
+    vec![
+        Record::Host(HostSample { cpu_pct: Some(7.0), power_profile: Some(POWER_PROFILE.into()), ..Default::default() }),
+        Record::Router(RouterSample {
+            uptime_s: Some(7),
+            model: Some(ROUTER_MODEL.into()),
+            last_error: Some(ROUTER_ERROR.into()),
+            ..Default::default()
+        }),
+        event(serde_json::json!({"kind": "start", "version": "1.0.0", "boot_id": BOOT_ID, "prev_boot_id": PREV_BOOT_ID})),
+        event(serde_json::json!({"kind": "retention", "clock": "ok", "age_backlog_days": 0,
+            "deleted": [{"session": DELETED_SESSION, "day": "2026-02-01", "rule": "age", "bytes": 1}]})),
+    ]
 }
 
 /// A `path_trace` with one row per address of `addrs`, classed as the record time would.
@@ -253,6 +288,10 @@ fn no_planted_private_item_reaches_the_bundle_or_the_index() {
         "\"note\"",
         "\"wlo1\"",
         "\"m-20260301T120005Z-0001\"",
+        "\"host\"",
+        "\"router\"",
+        "\"start\"",
+        "\"retention\"",
     ] {
         assert!(bundle.contains(role), "{role} stands in place of the private item");
     }
