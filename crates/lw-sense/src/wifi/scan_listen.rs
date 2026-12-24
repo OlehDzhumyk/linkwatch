@@ -69,14 +69,22 @@ impl ScanListener {
         Ok(Self { sock, family })
     }
 
-    /// Waits up to the socket timeout and returns the scan events received.
-    pub fn next_events(&mut self) -> Result<Vec<ScanEvent>> {
-        let Received::Datagram(buf) = self.sock.recv_datagram()? else {
-            return Ok(Vec::new());
-        };
-        let msgs = netlink::parse_messages(&buf)?;
-        Ok(msgs.into_iter().filter_map(|m| parse_scan_msg(self.family, m)).collect())
+    /// Waits up to the socket timeout for one datagram and returns its scan events. None: nothing arrived.
+    pub fn next_events(&mut self) -> Result<Option<Vec<ScanEvent>>> {
+        events_of(self.family, self.sock.recv_datagram()?)
     }
+}
+
+/// The scan events of one receive. Messages that the kernel dropped are an arrival without an event: the group
+/// is open, and a scan with a lost end closes after [`limits::EXTERNAL_SCAN_MAX_S`].
+fn events_of(family: u16, got: Received) -> Result<Option<Vec<ScanEvent>>> {
+    let buf = match got {
+        Received::Datagram(buf) => buf,
+        Received::Idle => return Ok(None),
+        Received::Overrun => return Ok(Some(Vec::new())),
+    };
+    let msgs = netlink::parse_messages(&buf)?;
+    Ok(Some(msgs.into_iter().filter_map(|m| parse_scan_msg(family, m)).collect()))
 }
 
 /// Times are monotonic (`clock::mono_ns` as a `Duration`), so a wall-clock step changes nothing.

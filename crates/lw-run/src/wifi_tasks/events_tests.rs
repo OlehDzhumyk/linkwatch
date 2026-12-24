@@ -19,7 +19,8 @@ struct Script {
     refuses_open: bool,
 }
 
-impl MlmeSource for Script {
+impl GroupSource for Script {
+    type Event = MlmeEvent;
     fn next_events(&mut self) -> anyhow::Result<Option<Vec<MlmeEvent>>> {
         self.steps.pop_front().transpose()
     }
@@ -206,12 +207,12 @@ async fn a_group_that_does_not_open_is_not_on_and_is_tried_again() {
         slept.borrow_mut().push(d);
         false
     };
-    assert_eq!(open_source(&ctx, open, sleep), Some(4));
-    assert_eq!(*slept.borrow(), [limits::RETRY_OPEN; 3]);
+    assert_eq!(group::open_source(&ctx, RULE, open, sleep), Some(4));
+    assert_eq!(*slept.borrow(), [group::limits::RETRY_OPEN; 3]);
     let why = if cfg!(target_os = "linux") { ReaderWhy::NoSource } else { ReaderWhy::NotBuilt };
     assert_eq!(states(&events_so_far(&ctx, &mut feed).await), [(some("wlx9"), ReaderState::NotHere, Some(why))]);
     // The stop request ends the wait.
-    assert_eq!(open_source(&ctx, || Err::<(), _>(anyhow!("closed")), |_| true), None);
+    assert_eq!(group::open_source(&ctx, RULE, || Err::<(), _>(anyhow!("closed")), |_| true), None);
 }
 
 /// Review 0649 f1: the kernel says the disconnect after the files of the adapter are gone.
@@ -381,8 +382,13 @@ async fn a_new_index_in_the_time_of_the_open_is_seen() {
         Ok(script([]))
     };
     let (mut l, mut src) = start(&ctx, |_: &str| index.get(), open, |_| true).unwrap();
+    let mut feed = ctx.live.feed.subscribe();
     l.round(&ctx, &mut src, || S).unwrap();
-    assert_eq!(src.reopened, 1);
+    assert_eq!((src.reopened, states(&events_so_far(&ctx, &mut feed).await)), (1, vec![]));
+    // The next receive proves the new socket. A reload during this open would also show here, not 10 s later.
+    l.round(&ctx, &mut src, || S + S / 2).unwrap();
+    let on = (some("wlx9"), ReaderState::On, None);
+    assert_eq!((src.reopened, states(&events_so_far(&ctx, &mut feed).await)), (1, vec![on]));
 }
 
 /// Review 0649 f2: the open is refused, and what waits in a socket that still works is read first.
@@ -404,6 +410,43 @@ async fn a_new_index_is_never_on_before_the_open() {
     let of = |notice, packets| (notice, some("wlx9"), packets, None, None);
     assert_eq!(notices(&events), [of(RadioNotice::BeaconLoss, None), of(RadioNotice::PacketLoss, Some(50)), GAP]);
     assert_eq!(states(&events), [], "not on, and not failed after one try");
+}
+
+/// Review 0649 r2 f3 (task 0825): messages come with no pause, and one adapter is new since the open. The states still
+/// come, after the open, and what was read before the open is kept.
+#[tokio::test]
+async fn a_flow_of_messages_does_not_delay_the_states() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], Config::default()).await;
+    add_wifi(&ctx, &["wlo1", "wlx9"]);
+    let mut feed = ctx.live.feed.subscribe();
+    let (stick, reads) = (Cell::new(4), Cell::new(0));
+    let mut l = opened(&ctx, |name: &str| {
+        reads.set(reads.get() + u32::from(name == "wlo1"));
+        IfaceIndex::Known(if name == "wlx9" { stick.get() } else { 3 })
+    });
+    stick.set(9);
+    reads.set(0);
+    // Each 100 ms a message that is no event: it reads no index, so each read is one of the looks.
+    let mut src = script([]);
+    let mut flow = |from_ds: u64, to_ds: u64, events: Vec<MlmeEvent>| {
+        for at in from_ds..to_ds {
+            src.steps.push_back(Ok(if at + 1 == to_ds { events.clone() } else { vec![] }));
+            l.round(&ctx, &mut src, || at * S / 10).unwrap();
+        }
+        src.reopened
+    };
+    assert_eq!(flow(0, 100, vec![]), 0, "what waits in the socket is read first");
+    assert_eq!((states(&events_so_far(&ctx, &mut feed).await), reads.get()), (vec![], 1));
+    assert_eq!(flow(100, 101, vec![lost_packets(9, Some(50))]), 1);
+    let events = events_so_far(&ctx, &mut feed).await;
+    assert_eq!(notices(&events), [(RadioNotice::PacketLoss, some("wlx9"), Some(50), None, None), GAP]);
+    assert_eq!(states(&events), [], "not on before a receive of the new socket");
+    reads.set(0);
+    assert_eq!(flow(101, 401, vec![]), 1);
+    let on = |name| (some(name), ReaderState::On, None);
+    assert_eq!(states(&events_so_far(&ctx, &mut feed).await), [on("wlo1"), on("wlx9")]);
+    assert_eq!(reads.get(), 3, "one look each 10 s");
 }
 
 /// Review 0649 f5: the stop request comes before the count of a burst is due.

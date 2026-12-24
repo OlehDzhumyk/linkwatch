@@ -349,7 +349,7 @@ pub(crate) fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut 
         }
         tasks.spawn(supervise("wifi_events", ctx.clone(), wifi_events_loop));
         // Also with `scan_s = 0`: the scans of other programs (task 0220, H6).
-        tasks.spawn(supervise("scan_events", ctx.clone(), scan_watch::scan_events_loop));
+        tasks.spawn(supervise("scan_events", ctx.clone(), scan_events_loop));
     }
     if cfg.intervals.host_s > 0 {
         tasks.spawn(supervise("host", ctx.clone(), host_loop));

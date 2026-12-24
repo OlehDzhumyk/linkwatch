@@ -1,0 +1,306 @@
+//! Task 0825: the scan listener after a reload of the Wi-Fi driver. The rows follow the state table of the task:
+//! what the tick stores for each path while the group is closed, and after it is open again.
+
+use super::*;
+use crate::config::Config;
+use crate::fs_network_facts::ctx_on;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+const MS: u64 = 1_000_000;
+
+/// The kernel side: the index of the two paths, and the one group with its members.
+#[derive(Clone)]
+struct Kernel(Rc<State>);
+
+struct State {
+    wlo1: Cell<IfaceIndex>,
+    wlx9: Cell<IfaceIndex>,
+    /// The socket of the listener is in the group. A reload ends it without an error.
+    member: Cell<bool>,
+    /// The messages that wait in the socket.
+    queue: RefCell<VecDeque<ScanEvent>>,
+    opens: Cell<u32>,
+    /// How many opens the kernel refuses from now on.
+    refuses: Cell<u32>,
+    /// Reads of the index of `wlo1`.
+    reads: Cell<u32>,
+}
+
+const K: fn(u32) -> IfaceIndex = IfaceIndex::Known;
+
+impl Kernel {
+    fn new(wlo1: IfaceIndex, wlx9: IfaceIndex) -> Self {
+        let (wlo1, wlx9) = (Cell::new(wlo1), Cell::new(wlx9));
+        let (queue, opens, refuses, reads) = (RefCell::default(), Cell::new(0), Cell::new(0), Cell::new(0));
+        Self(Rc::new(State { wlo1, wlx9, member: Cell::new(false), queue, opens, refuses, reads }))
+    }
+    fn set(&self, wlo1: IfaceIndex, wlx9: IfaceIndex) {
+        self.0.wlo1.set(wlo1);
+        self.0.wlx9.set(wlx9);
+    }
+    /// Another index for each path, and each open socket leaves the group.
+    fn reload(&self, wlo1: IfaceIndex, wlx9: IfaceIndex) {
+        self.0.member.set(false);
+        self.set(wlo1, wlx9);
+    }
+    fn index(&self) -> impl Fn(&str) -> IfaceIndex + use<> {
+        let k = self.clone();
+        move |name| {
+            if name != "wlo1" {
+                return k.0.wlx9.get();
+            }
+            k.0.reads.set(k.0.reads.get() + 1);
+            k.0.wlo1.get()
+        }
+    }
+    fn open(&self) -> anyhow::Result<()> {
+        self.0.opens.set(self.0.opens.get() + 1);
+        if self.0.refuses.get() > 0 {
+            self.0.refuses.set(self.0.refuses.get() - 1);
+            anyhow::bail!("refused");
+        }
+        self.0.member.set(true);
+        self.0.queue.borrow_mut().clear();
+        Ok(())
+    }
+    /// The kernel sends a scan start: only a member gets it.
+    fn scan(&self, ifindex: u32) {
+        if self.0.member.get() {
+            self.0.queue.borrow_mut().push_back(ScanEvent { ifindex, edge: ScanEdge::Start });
+        }
+    }
+}
+
+impl GroupSource for Kernel {
+    type Event = ScanEvent;
+    fn next_events(&mut self) -> anyhow::Result<Option<Vec<ScanEvent>>> {
+        Ok(self.0.queue.borrow_mut().pop_front().map(|ev| vec![ev]))
+    }
+    fn reopen(&mut self) -> anyhow::Result<()> {
+        self.open()
+    }
+}
+
+/// A run with the paths `wlo1` and `wlx9`, and its listener. The time goes on 500 ms with each receive.
+struct Run<I> {
+    ctx: Ctx,
+    kernel: Kernel,
+    listener: Option<Listener<I, Kernel>>,
+    now_ms: Cell<u64>,
+}
+
+fn new_listener(ctx: &Ctx, kernel: &Kernel) -> Option<Listener<impl Fn(&str) -> IfaceIndex + use<>, Kernel>> {
+    start(ctx, kernel.index(), || kernel.open().map(|()| kernel.clone()), |_| false)
+}
+
+async fn run(dir: &std::path::Path, wlo1: IfaceIndex, wlx9: IfaceIndex) -> (Run<impl Fn(&str) -> IfaceIndex + use<>>, watch::Sender<bool>) {
+    let mut cfg = Config::default();
+    (cfg.intervals.probe_ms, cfg.intervals.probe_timeout_ms) = (1000, 900);
+    let (ctx, stop) = ctx_on(dir, &["eth0"], cfg).await;
+    ctx.ifaces.add_new(["wlo1", "wlx9"].map(|n| (n.to_string(), IfaceRole::Wifi)).into());
+    let kernel = Kernel::new(wlo1, wlx9);
+    let listener = new_listener(&ctx, &kernel);
+    (Run { ctx, kernel, listener, now_ms: Cell::new(100_000) }, stop)
+}
+
+impl<I: Fn(&str) -> IfaceIndex> Run<I> {
+    /// One receive of `ms`. An error ends the listener, as in the task.
+    fn receive(&mut self, ms: u64) {
+        self.now_ms.set(self.now_ms.get() + ms);
+        let now = self.now_ms.get() * MS;
+        let end = self.listener.as_mut().map(|l| l.round(&self.ctx, || now));
+        if end.is_some_and(|e| e.is_err()) {
+            self.listener = None;
+        }
+    }
+    fn receives(&mut self, n: u32) {
+        (0..n).for_each(|_| self.receive(500));
+    }
+    /// What a tick of 900 ms that ends now stores as `scan_external` of `wlo1` and `wlx9`. Outer None: not known.
+    fn tick(&self) -> [Option<Option<bool>>; 2] {
+        let to = Duration::from_millis(self.now_ms.get());
+        let scans = self.ctx.scans.of_tick(to - Duration::from_millis(900), to);
+        ["wlo1", "wlx9"].map(|w| scans.of(w))
+    }
+}
+
+/// No scan; a scan of another program.
+const QUIET: Option<Option<bool>> = Some(None);
+const SCAN: Option<Option<bool>> = Some(Some(true));
+const NOT_KNOWN: Option<Option<bool>> = None;
+
+/// Done when 1, I2: the group is opened again on a silent source, the time between is "not known", and the next
+/// scan reaches the tick.
+#[tokio::test]
+async fn a_new_index_on_a_silent_source_opens_the_group_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.receives(4);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (1, [QUIET, QUIET]));
+    r.kernel.reload(K(8), K(9));
+    r.kernel.scan(8); // nobody hears it
+    r.receive(500);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (2, [NOT_KNOWN, NOT_KNOWN]), "the scan on wlo1 was not heard");
+    r.receives(3);
+    assert_eq!(r.tick(), [NOT_KNOWN, NOT_KNOWN], "a tick of 1.9 s can have begun before the open");
+    r.receive(500);
+    assert_eq!(r.tick(), [QUIET, QUIET]);
+    r.kernel.scan(9);
+    r.receive(20);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (2, [QUIET, SCAN]));
+}
+
+/// H1, H4: (case, the index of `wlo1` and `wlx9` in each second, the count of the opens after them, what the tick
+/// stores in the last of these seconds). A scan on `wlx9` is open at the start.
+#[tokio::test]
+async fn each_change_of_an_index_has_its_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let gone = IfaceIndex::Gone;
+    type Row<'a> = (&'a str, &'a [[IfaceIndex; 2]], u32, [Option<Option<bool>>; 2]);
+    let rows: [Row; 9] = [
+        ("no change", &[[K(3), K(4)]], 1, [QUIET, SCAN]),
+        ("one adapter away: the other path goes on", &[[K(3), gone]], 1, [QUIET, NOT_KNOWN]),
+        ("away, then back", &[[K(3), gone], [K(3), K(9)]], 2, [NOT_KNOWN, NOT_KNOWN]),
+        ("only one gets a new index", &[[K(3), K(9)]], 2, [NOT_KNOWN, NOT_KNOWN]),
+        ("a reload, both away", &[[gone, gone]], 1, [NOT_KNOWN, NOT_KNOWN]),
+        ("a reload, one is back", &[[gone, gone], [K(8), gone]], 2, [NOT_KNOWN, NOT_KNOWN]),
+        ("two changes, each with a look", &[[K(3), K(8)], [K(3), K(9)]], 3, [NOT_KNOWN, NOT_KNOWN]),
+        ("the old index goes to the other path", &[[K(4), K(9)]], 2, [NOT_KNOWN, NOT_KNOWN]),
+        ("unreadable is no new index", &[[K(3), IfaceIndex::Unreadable]], 1, [QUIET, SCAN]),
+    ];
+    for (case, seconds, opens, want) in rows {
+        let (mut r, _stop) = run(&dir.path().join(case), K(3), K(4)).await;
+        r.receives(2);
+        r.kernel.scan(4);
+        r.receives(2);
+        assert_eq!(r.tick(), [QUIET, SCAN], "{case}");
+        for [wlo1, wlx9] in seconds {
+            r.kernel.set(*wlo1, *wlx9);
+            r.receives(2);
+        }
+        assert_eq!((r.kernel.0.opens.get(), r.tick()), (opens, want), "{case}");
+        // The next scan of each path reaches the tick, and only its own path.
+        r.receives(6);
+        if let Some(idx) = r.kernel.0.wlx9.get().known() {
+            r.receives(30); // the scan at the start of the row is over
+            assert_eq!(r.tick(), [QUIET, QUIET], "{case}");
+            r.kernel.scan(idx);
+            r.receive(20);
+            assert_eq!(r.tick(), [QUIET, SCAN], "{case}");
+        }
+        assert_eq!(r.kernel.0.opens.get(), opens, "{case}: no open without a new index");
+    }
+}
+
+/// An event of an index that no path has: the names are read at once, not at the next look.
+#[tokio::test]
+async fn a_scan_of_a_new_index_has_its_path_before_the_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.receives(2);
+    r.kernel.set(K(3), K(9));
+    r.kernel.scan(9);
+    r.receive(20);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (1, [QUIET, SCAN]));
+}
+
+/// H1: two changes before one look are one open.
+#[tokio::test]
+async fn two_changes_before_the_look_are_one_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.receives(2);
+    r.kernel.reload(K(6), K(7));
+    r.kernel.reload(K(8), K(9));
+    r.receives(6);
+    r.kernel.scan(8);
+    r.receive(20);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (2, [SCAN, QUIET]));
+}
+
+/// H4: a scan of the adapter that is away is no scan of the path that has its index now.
+#[tokio::test]
+async fn an_open_scan_does_not_go_to_the_path_that_gets_the_index() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.receives(2);
+    r.kernel.scan(4);
+    r.receive(20);
+    assert_eq!(r.tick(), [QUIET, SCAN]);
+    r.kernel.reload(K(4), K(9));
+    r.receive(500);
+    r.receives(4);
+    assert_eq!(r.tick(), [QUIET, QUIET]);
+    // A scan that starts just after the open is a scan of the new adapter.
+    r.kernel.reload(K(5), K(4));
+    r.receive(500);
+    r.kernel.scan(4);
+    r.receive(20);
+    r.receives(5);
+    assert_eq!(r.tick(), [QUIET, SCAN]);
+}
+
+/// H2: an open that is refused is never "no scan", and the listener works after the first open that is not.
+#[tokio::test]
+async fn a_refused_open_is_not_known_until_an_open_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.receives(2);
+    r.kernel.reload(K(8), K(9));
+    r.kernel.0.refuses.set(1);
+    r.receive(500);
+    assert!(r.listener.is_none(), "the listener ends, and its supervisor starts it again");
+    assert_eq!(r.tick(), [NOT_KNOWN, NOT_KNOWN]);
+    // Four more tries fail, one each minute.
+    r.kernel.0.refuses.set(4);
+    let slept = RefCell::new(Vec::new());
+    let sleep = |d| {
+        assert_eq!(r.tick(), [NOT_KNOWN, NOT_KNOWN], "after {} refused tries", slept.borrow().len() + 1);
+        slept.borrow_mut().push(d);
+        false
+    };
+    let again = start(&r.ctx, r.kernel.index(), || r.kernel.open().map(|()| r.kernel.clone()), sleep);
+    assert_eq!(*slept.borrow(), [group::limits::RETRY_OPEN; 4]);
+    drop(slept);
+    let now = Cell::new(r.now_ms.get());
+    let mut l = again.expect("the fifth open works");
+    r.kernel.scan(9);
+    now.set(now.get() + 20);
+    l.round(&r.ctx, || now.get() * MS).unwrap();
+    r.now_ms.set(now.get());
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (7, [QUIET, SCAN]));
+    drop(l);
+    assert_eq!(r.tick(), [NOT_KNOWN, NOT_KNOWN], "a listener that ended hears nothing");
+    // The kernel refuses always: the stop request ends the tries.
+    r.kernel.0.refuses.set(u32::MAX);
+    assert!(start(&r.ctx, r.kernel.index(), || r.kernel.open().map(|()| r.kernel.clone()), |_| true).is_none());
+    assert_eq!(r.tick(), [NOT_KNOWN, NOT_KNOWN]);
+}
+
+/// H3: a scan event of `wlo1` each 20 ms, so no receive gives nothing. `wlx9` gets a new index.
+#[tokio::test]
+async fn a_flow_of_messages_does_not_delay_the_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.receives(2);
+    let flow = |r: &mut Run<_>, ms: u64| {
+        for _ in 0..ms / 20 {
+            r.kernel.scan(3);
+            r.receive(20);
+        }
+    };
+    r.kernel.0.reads.set(0);
+    flow(&mut r, 2_000);
+    assert_eq!((r.kernel.0.opens.get(), r.kernel.0.reads.get()), (1, 4), "one look each 500 ms");
+    r.kernel.set(K(3), K(9));
+    flow(&mut r, 500);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (1, [NOT_KNOWN, NOT_KNOWN]), "what waits in the socket is read first");
+    flow(&mut r, 500);
+    assert_eq!(r.kernel.0.opens.get(), 2, "after one period, also without a pause");
+    flow(&mut r, 2_500);
+    r.kernel.scan(9);
+    r.receive(20);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (2, [SCAN, SCAN]));
+}
