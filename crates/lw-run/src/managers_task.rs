@@ -294,6 +294,11 @@ impl State {
 }
 
 /// The events of one source in the window that started at `start`.
+///
+/// Not `lw_sense::budget` (task 0752): that one gives back one event each period, this one gives
+/// back all `PER_WINDOW` when the window of 10 minutes ends, so a flip loop would store other
+/// events. The window is also the one of the name lookups, and `lost` counts signals that never
+/// asked for a place (`State::lose`).
 struct Rate {
     start: tokio::time::Instant,
     stored: u32,
