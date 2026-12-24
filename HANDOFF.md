@@ -23,6 +23,7 @@ Updated: 2026-12-24 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`). Private notes, read before a release: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` |
+| 0840 a guest sees no names of places | `t3/task-0840` | "0840" | the one worker now; brief `.git/briefs/0840.md` |
 | 0825 scan listener after a driver reload | `t3/task-0825` | "0825" | round 2 done at 78e67a99; Opus review r2 runs (`.git/briefs/review-0825-r2.md`). It conflicts with 0827 in docs/LIMITS.md |
 | 0827 durations after a clock step | `t3/task-0827` | "0827" | worker done at edf0b329; Opus review runs, then the series merge with one full CI |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
@@ -36,7 +37,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 If `depends` of a task blocks it, `depends` wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
 1. Owner 2026-12-23, evening: 0816 and 0819 are merged; now the collection of data (items 2, 3, 5). The other corrections of the analysis (0784, 0787, 0703, 0769, 0799, 0821, 0823, in this order, one after another) come after the collectors.
 2. Preparation (0750 to 0753 and 0184 are merged). 0822 with the first collector that changes IPv6.
-3. Collectors (each new field has a doc comment with its meaning, its unit and what "absent" means; put this into each brief): 0840 first (a guest sees names of places; owner 2026-12-24), 0832 (a test that fails by chance), 0677, 0683, 0684, 0685, 0643, 0668; then 0687 (brief ready), 0670, 0671, 0682, 0686, 0688, 0689. Briefs of 0642 to 0685 agree with the rules of 2026-12-24; fill `@BASE@`. 0760 before 0672. After the last one: 0841 and one recording of 7 days on lab (0755), the owner names the day.
+3. Collectors (each new field has a doc comment with its meaning, its unit and what "absent" means; put this into each brief): 0840 (runs), 0832 (a test that fails by chance), 0677, 0683, 0684, 0685, 0643, 0668; then 0687 (brief ready), 0670, 0671, 0682, 0686, 0688, 0689. Briefs of 0642 to 0685 agree with the rules of 2026-12-24; fill `@BASE@`. 0760 before 0672. After the last one: 0841 and one recording of 7 days on lab (0755), the owner names the day.
 4. Export for an AI (0820): postponed by the owner until the collectors are done; the proposal is `docs/design/ai-export.md` (branch `t3/task-0820-spec` holds the same text, nothing to merge). 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 5. macOS: 0756, 0757, 0761, then 0678, 0679 after 0632. CVE: 0705, 0620 (UI part: 0810), 0621.
 6. Home device history 0691-0697 (ADR 0026, all fields accepted). First 0691, 0692, 0693. Briefs exist.
