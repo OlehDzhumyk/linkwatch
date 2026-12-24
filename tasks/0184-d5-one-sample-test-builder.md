@@ -1,7 +1,7 @@
 ---
 id: 0184
 title: D5: one Sample test builder; delete the hand-written Sample literals (review 2)
-status: doing
+status: done
 priority: p3
 size: m
 depends: 0179
@@ -18,7 +18,11 @@ Start after 0179 (same files). Model: Sonnet. Kind: refactor (no golden change).
 
 ## Done when
 
-- [ ] The builder exists; the 16 literals use it (count lines deleted); no `allow`. `--no-default-features` and full CI pass; the builder is not in a release build (check `cargo tree -e features`).
+- [x] The builder exists; the 16 literals use it (count lines deleted); no `allow`. `--no-default-features` and full CI pass; the builder is not in a release build (check `cargo tree -e features`).
+
+Result (2026-12-24): there were 44 literals in 41 test files, not 16. The branch removes 703 lines
+and adds 102 in the crates that use the builder. `crates/lw-store/src/compat_tests.rs` keeps its full
+literal: there a new field must stop the build. The product literal in `crates/lw-run/src/tick.rs` stays.
 
 ## How to check
 
