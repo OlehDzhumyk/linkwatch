@@ -19,10 +19,9 @@ Updated: 2026-12-24 by coordinator thread 12
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
-| 0667 the session says what was not read (collector 1) | `t3/task-0667` | "0667" | repaired at 528cb12b, CI green; the coordinator closes the findings with `ak review verify`, then the merge (`.git/handover/report-0667.md`). Private notes: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` (read before a release) |
-| 0642 TCP_INFO of our own connections (collector 2) | `t3/task-0642` | "0642" | f1 to f5 repaired at 80954e8d (no full CI on it; the merge runs it). Merge after 0667 |
-| 0649 kernel notices of the Wi-Fi link (collector 3) | `t3/task-0649` | "0649" | done at 52bd3985, CI green, in review round 1; at the merge add the row of the report (choice 7) to `docs/LIMITS.md`; stacked on 2646f0a5 (0667); brief `.git/briefs/0649.md`. Then 0650 |
+| 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`). Private notes, read before a release: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` |
+| 0642 TCP_INFO of our own connections (collector 2) | `t3/task-0642` | "0642" | the merge runs now (`.git/handover/0642-merge.log`) |
+| 0649 kernel notices of the Wi-Fi link (collector 3) | `t3/task-0649` | "0649" | review round 1 at 52bd3985: back for f1, f2; send `.git/briefs/0649-r2.md` to its worker when 0824 is done (one worker at a time). At the merge add the row of the report (choice 7) to `docs/LIMITS.md` |
 | 0824 a stored rate is true after a sleep | `t3/task-0824` | "0824" | the one worker now; stacked on 528cb12b (0667); brief `.git/briefs/0824.md`. Then 0650 from master |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
