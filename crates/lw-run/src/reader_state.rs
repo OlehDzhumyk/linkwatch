@@ -5,8 +5,8 @@
 //! never "on". The tracker lives in the `Ctx`, so a restarted task repeats nothing, and a new session, which
 //! has its own `Ctx`, says each state again.
 //!
-//! Nothing here waits: the lock is held for one map entry, never during a read, a write or a sleep. The tick
-//! does not use it.
+//! Nothing here waits: the lock is held for one map entry, and for a place in the queue of the store, which never
+//! blocks. The tick does not use it.
 
 use super::*;
 use crate::model::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy};
@@ -35,7 +35,7 @@ const WIFI_READERS: [ReaderName; 3] = [ReaderName::WifiStation, ReaderName::Wifi
 /// The result of one read, or what is known without one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Read {
-    /// The source answered, also with "no value".
+    /// The read gave a value.
     Good,
     /// The DNS files were read; the counts belong to the state.
     Dns(LeftOut),
@@ -100,26 +100,36 @@ struct Entry {
 pub(crate) struct Tracker(HashMap<(ReaderName, Option<String>), Entry>);
 
 impl Tracker {
-    /// Takes one result. An event comes out for the first state and for a change, but not sooner than
-    /// [`limits::EVENT_EVERY`] after the last one of this reader and path: then a later read brings it.
-    pub(crate) fn note(&mut self, reader: ReaderName, iface: Option<&str>, read: Read, at: At) -> Option<ReaderStateEvent> {
+    /// Takes one result, and gives `tell` an event for the first state and for a change, but not sooner than
+    /// [`limits::EVENT_EVERY`] after the last one of this reader and path: then a later read brings it. `tell`
+    /// returns whether the event has a place in the session; without one a later read brings it too.
+    pub(crate) fn note(
+        &mut self,
+        reader: ReaderName,
+        iface: Option<&str>,
+        read: Read,
+        at: At,
+        tell: impl FnOnce(ReaderStateEvent) -> bool,
+    ) {
         let e = self.0.entry((reader, iface.map(str::to_string))).or_default();
         e.fails = if matches!(read, Read::Bad(_)) { e.fails.saturating_add(1) } else { 0 };
         let known = e.fails == 0 || e.fails >= limits::FAILS;
         let said = Said::of(read);
-        if known && e.now.is_none_or(|(before, _)| before != said) {
+        if !known {
+            return; // one or two failed reads: neither a new state, nor a sign that the old one goes on
+        }
+        if e.now.is_none_or(|(before, _)| before != said) {
             e.now = Some((said, at.wall));
             e.changes = e.changes.saturating_add(1);
         }
-        let (said, since) = e.now?;
+        let Some((said, since)) = e.now else { return };
         let too_soon = e.event_at.is_some_and(|t| at.mono.saturating_sub(t) < limits::EVENT_EVERY);
         if e.changes == 0 || too_soon {
-            return None;
+            return;
         }
         // The change to the state of now is this event; the others stay a count.
-        let hidden = std::mem::take(&mut e.changes) - 1;
-        e.event_at = Some(at.mono);
-        Some(ReaderStateEvent {
+        let hidden = e.changes - 1;
+        let told = tell(ReaderStateEvent {
             reader,
             iface: iface.map(str::to_string),
             state: said.state,
@@ -128,7 +138,10 @@ impl Tracker {
             since: (since != at.wall).then_some(since),
             left_out_ipv6: said.left_out.map(|n| n.ipv6),
             left_out_port: said.left_out.map(|n| n.other_port),
-        })
+        });
+        if told {
+            (e.changes, e.event_at) = (0, Some(at.mono));
+        }
     }
 }
 
@@ -138,10 +151,15 @@ pub(crate) type Readers = Arc<Mutex<Tracker>>;
 impl Ctx {
     /// One result of `reader` on the path `iface` (None: a reader for the whole host).
     pub(crate) fn note_read(&self, reader: ReaderName, iface: Option<&str>, read: Read) {
-        let event = self.readers.lock().unwrap_or_else(|e| e.into_inner()).note(reader, iface, read, At::now());
-        if let Some(ev) = event {
-            self.emit(EventKind::ReaderState(ev));
-        }
+        let tell = |event| {
+            let ev = EventKind::ReaderState(event);
+            let taken = self.store.send(Record::Event(ev.clone()));
+            if taken {
+                log::event_line(&ev);
+            }
+            taken
+        };
+        self.readers.lock().unwrap_or_else(|e| e.into_inner()).note(reader, iface, read, At::now(), tell);
     }
 
     /// As [`Ctx::note_read`], for a Wi-Fi read of the path `iface`.
@@ -174,6 +192,8 @@ pub(crate) fn io_why(e: &anyhow::Error) -> Option<ReaderWhy> {
         | ErrorKind::WouldBlock
         | ErrorKind::ConnectionRefused
         | ErrorKind::ConnectionReset
+        | ErrorKind::ConnectionAborted
+        | ErrorKind::BrokenPipe
         | ErrorKind::HostUnreachable
         | ErrorKind::NetworkUnreachable
         | ErrorKind::NetworkDown
@@ -202,15 +222,16 @@ fn wifi_why(wifi_built: bool, iface: &str, e: &anyhow::Error) -> ReaderWhy {
     if link::ifindex_sysfs(iface) == link::IfaceIndex::Gone { ReaderWhy::NoSource } else { ReaderWhy::Unreadable }
 }
 
-/// The cause of a failed UPnP poll. Most errors are a gateway that is silent or has no UPnP: on the network
-/// both look the same.
+/// The cause of a failed UPnP poll. An answer has the mark `BadAnswer`. An error without it and without an I/O
+/// error is a timeout: a gateway that is silent or has no UPnP looks the same on the network.
 pub(crate) fn router_why(e: &anyhow::Error) -> ReaderWhy {
     if e.is::<router::BadAnswer>() {
         return ReaderWhy::Unreadable;
     }
     match io_why(e) {
+        None | Some(ReaderWhy::NoAnswer) => ReaderWhy::NoAnswer,
         Some(ReaderWhy::Permission) => ReaderWhy::Permission,
-        _ => ReaderWhy::NoAnswer,
+        Some(_) => ReaderWhy::Other, // this host could not ask
     }
 }
 
@@ -251,13 +272,14 @@ fn note_fixed_states(ctx: &Ctx, wifi_built: bool) {
     }
 }
 
-/// The DNS servers that the probes leave out (A12): two counts. None: no file with servers was read.
-fn dns_read(left_out: Option<LeftOut>) -> Read {
+/// The DNS servers that the probes leave out (A12): two counts. None: there is no file with servers.
+fn dns_read(left_out: std::io::Result<Option<LeftOut>>) -> Read {
     match left_out {
-        Some(n) => Read::Dns(n),
+        Err(e) => Read::Bad(io_why(&e.into()).unwrap_or(ReaderWhy::Other)),
+        Ok(Some(n)) => Read::Dns(n),
         // The files of the resolver are read on Linux only (`resolvers/sys_other.rs`).
-        None if cfg!(target_os = "linux") => Read::Bad(ReaderWhy::NoSource),
-        None => Read::NotHere(ReaderWhy::NotBuilt),
+        Ok(None) if cfg!(target_os = "linux") => Read::Bad(ReaderWhy::NoSource),
+        Ok(None) => Read::NotHere(ReaderWhy::NotBuilt),
     }
 }
 

@@ -3,7 +3,8 @@
 use super::*;
 use crate::busy_channel::own_scan::{begin_own_scan, limits as scan_limits, note_own_start, store_scan};
 use crate::busy_channel::{BusyChannels, Now};
-use crate::model::ReaderName;
+use crate::model::{ReaderName, ReaderWhy};
+use crate::reader_state::Read;
 use lw_sense::reset_watch::{self, IfaceRead, ResetWatch};
 
 mod limits {
@@ -249,7 +250,11 @@ impl WifiPoll {
             return;
         }
         let read = nl.survey(w);
-        ctx.note_wifi(ReaderName::WifiSurvey, w, &read);
+        match &read {
+            // The kernel answered and the driver lists no channel: nothing was read.
+            Ok(entries) if entries.is_empty() => ctx.note_read(ReaderName::WifiSurvey, Some(w), Read::Bad(ReaderWhy::NoSource)),
+            read => ctx.note_wifi(ReaderName::WifiSurvey, w, read),
+        }
         let used = read.as_ref().ok().and_then(|entries| entries.iter().find(|e| e.in_use));
         self.busy.seen(ctx, w, (self.clock)(), used.map(|e| e.freq_mhz));
         match read {
@@ -334,10 +339,14 @@ pub(super) fn log_scan_failed(iface: &str, e: &anyhow::Error) {
 }
 
 /// Stores the scan results of `w`. Without the right to start a scan the results of the kernel stay
-/// readable: the reader is then on, and the record says `fresh: false`.
+/// readable: the reader is then on, and the record says `fresh: false`. When that list is empty too, nothing
+/// was read; after an own scan an empty list is a result.
 pub(super) fn read_scan(ctx: &Ctx, nl: &mut impl WifiRead, w: &str, fresh: bool) {
     let read = nl.scan_results(w);
-    ctx.note_wifi(ReaderName::WifiScan, w, &read);
+    match &read {
+        Ok(bss) if bss.is_empty() && !fresh => ctx.note_read(ReaderName::WifiScan, Some(w), Read::Bad(ReaderWhy::Other)),
+        read => ctx.note_wifi(ReaderName::WifiScan, w, read),
+    }
     match read {
         Ok(bss) => store_scan(ctx, ScanReport { iface: w.to_string(), bss, fresh, reason: None }),
         Err(e) => log_scan_failed(w, &e),

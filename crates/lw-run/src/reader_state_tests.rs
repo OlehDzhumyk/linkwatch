@@ -4,7 +4,7 @@ use super::*;
 use crate::config::Config;
 use crate::fs_network_facts::{ctx_on, events_so_far};
 use crate::model::{IfaceRole, ScanBss, SurveyEntry, WifiStation};
-use crate::public_addr_task::{PathNet, PathPlan};
+use crate::public_addr_task::{PathNet, PathPlan, public_addr_loop};
 use crate::wifi_tasks::{WifiPoll, WifiRead, read_scan};
 use anyhow::anyhow;
 use std::io;
@@ -25,9 +25,19 @@ fn at(s: u64) -> At {
 /// State, cause, count of hidden changes and the time of the change of each event, with the second of its read.
 type Row = (u64, ReaderState, Option<ReaderWhy>, Option<u32>, Option<DateTime<Utc>>);
 
+/// The event of one read, with a place in the session.
+fn note(t: &mut Tracker, reader: ReaderName, iface: Option<&str>, read: Read, at: At) -> Option<ReaderStateEvent> {
+    let mut told = None;
+    t.note(reader, iface, read, at, |e| {
+        told = Some(e);
+        true
+    });
+    told
+}
+
 fn run(reads: impl IntoIterator<Item = (u64, Read)>) -> Vec<Row> {
     let mut t = Tracker::default();
-    let events = reads.into_iter().filter_map(|(s, read)| Some((s, t.note(R, None, read, at(s))?)));
+    let events = reads.into_iter().filter_map(|(s, read)| Some((s, note(&mut t, R, None, read, at(s))?)));
     events.map(|(s, e)| (s, e.state, e.why, e.changes, e.since)).collect()
 }
 
@@ -55,9 +65,9 @@ fn a_reader_that_changes_all_day_writes_one_event_in_10_minutes() {
     // 1000 changes in one minute, then silence, then one more read.
     let mut t = Tracker::default();
     let burst = |i: u64| At { mono: Duration::from_millis(i * 60), wall: wall(0) };
-    let early: Vec<_> = (0..1000).filter_map(|i| t.note(R, None, flap(i), burst(i))).collect();
+    let early: Vec<_> = (0..1000).filter_map(|i| note(&mut t, R, None, flap(i), burst(i))).collect();
     assert_eq!(early.len(), 1);
-    let late = t.note(R, None, flap(999), at(600)).unwrap();
+    let late = note(&mut t, R, None, flap(999), at(600)).unwrap();
     assert_eq!((late.state, late.changes), (ReaderState::Off, Some(998)), "999 changes after the first one: this one and 998");
 
     let day = run((0..86_400).map(|s| (s, flap(s))));
@@ -71,6 +81,10 @@ fn a_change_there_and_back_is_not_lost() {
     let reads = [(0, Read::Good), (10, Read::Off), (20, Read::Good), (600, Read::Good), (610, Read::Off)];
     let want = [(0, ReaderState::On, None, None, None), (600, ReaderState::On, None, Some(1), Some(wall(20)))];
     assert_eq!(run(reads), want);
+    // A failed read is no moment to say "on": the held-back change waits for the next good read.
+    let reads = [(0, Read::Good), (10, Read::Off), (20, Read::Good), (600, NO_ANSWER), (615, Read::Good)];
+    let want = [(0, ReaderState::On, None, None, None), (615, ReaderState::On, None, Some(1), Some(wall(20)))];
+    assert_eq!(run(reads), want);
 }
 
 /// H7: reads are counted, not time, so a night between two reads neither hides a failure nor makes one. The
@@ -80,7 +94,7 @@ fn a_sleep_between_two_reads_makes_no_state_of_its_own() {
     const NIGHT: u64 = 8 * 3600;
     let after = |s: u64| At { mono: Duration::from_secs(s), wall: wall(s + NIGHT) };
     let mut t = Tracker::default();
-    let mut note = |read, at| t.note(R, None, read, at).map(|e| (e.state, e.since));
+    let mut note = |read, at| note(&mut t, R, None, read, at).map(|e| (e.state, e.since));
     assert_eq!(note(Read::Good, at(0)), Some((ReaderState::On, None)));
     assert_eq!(note(NO_ANSWER, at(590)), None);
     assert_eq!(note(NO_ANSWER, after(595)), None, "the second lost answer, 8 hours later");
@@ -94,11 +108,11 @@ fn a_sleep_between_two_reads_makes_no_state_of_its_own() {
 fn a_new_count_of_dns_servers_is_a_change_and_each_path_has_its_own_state() {
     let mut t = Tracker::default();
     let dns = |ipv6| Read::Dns(LeftOut { ipv6, other_port: 1 });
-    let mut counts = |n, s| t.note(ReaderName::DnsServers, None, dns(n), at(s)).map(|e| (e.state, e.left_out_ipv6, e.left_out_port));
+    let mut counts = |n, s| note(&mut t, ReaderName::DnsServers, None, dns(n), at(s)).map(|e| (e.state, e.left_out_ipv6, e.left_out_port));
     assert_eq!(counts(0, 0), Some((ReaderState::On, Some(0), Some(1))));
     assert_eq!(counts(0, 700), None);
     assert_eq!(counts(2, 760), Some((ReaderState::On, Some(2), Some(1))));
-    let mut stun = |iface, read| t.note(ReaderName::Stun, Some(iface), read, at(760)).map(|e| (e.iface, e.state));
+    let mut stun = |iface, read| note(&mut t, ReaderName::Stun, Some(iface), read, at(760)).map(|e| (e.iface, e.state));
     assert_eq!(stun("wlo1", Read::Good), Some((Some("wlo1".into()), ReaderState::On)));
     assert_eq!(stun("eth0", Read::Off), Some((Some("eth0".into()), ReaderState::Off)));
 }
@@ -181,7 +195,7 @@ impl WifiRead for Radio {
         Err(io::Error::from(io::ErrorKind::Unsupported).into())
     }
     fn scan_results(&mut self, _: &str) -> anyhow::Result<Vec<ScanBss>> {
-        Ok(Vec::new())
+        Ok(vec![ScanBss::default()])
     }
 }
 
@@ -211,6 +225,65 @@ async fn a_refused_wifi_read_is_failed_with_the_cause_permission() {
     assert_eq!(states(events_so_far(&ctx, &mut feed).await), want);
 }
 
+/// An answer without a value is no read. After an own scan, an empty list is one: no network is in range.
+#[tokio::test]
+async fn an_empty_answer_of_the_radio_is_not_on() {
+    struct Empty;
+    impl WifiRead for Empty {
+        fn station(&mut self, _: &str) -> anyhow::Result<WifiStation> {
+            Ok(WifiStation::default())
+        }
+        fn survey(&mut self, _: &str) -> anyhow::Result<Vec<SurveyEntry>> {
+            Ok(Vec::new())
+        }
+        fn scan_results(&mut self, _: &str) -> anyhow::Result<Vec<ScanBss>> {
+            Ok(Vec::new())
+        }
+    }
+    let wlx = || Some("wlx9".to_string());
+    for (fresh, scan) in [(false, (ReaderState::Failed, Some(ReaderWhy::Other))), (true, (ReaderState::On, None))] {
+        let dir = tempfile::tempdir().unwrap();
+        let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], Config::default()).await;
+        wifi_path(&ctx);
+        let mut feed = ctx.live.feed.subscribe();
+        let mut poll = WifiPoll::new(&crate::config::Intervals { wifi_s: 1, survey_s: 1, ..Default::default() });
+        for _ in 0..3 {
+            poll.round(&ctx, &mut Empty);
+        }
+        (0..3).for_each(|_| read_scan(&ctx, &mut Empty, "wlx9", fresh));
+        let want = [
+            (ReaderName::WifiStation, wlx(), ReaderState::On, None),
+            (ReaderName::WifiSurvey, wlx(), ReaderState::NotHere, Some(ReaderWhy::NoSource)),
+            (ReaderName::WifiScan, wlx(), scan.0, scan.1),
+        ];
+        assert_eq!(states(events_so_far(&ctx, &mut feed).await), want, "fresh: {fresh}");
+    }
+}
+
+/// The store queue is full: the event has no place, so a later read of the same state says it.
+#[tokio::test]
+async fn a_state_without_a_place_in_the_queue_is_said_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = Config::default();
+    cfg.storage.queue = 1;
+    let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], cfg).await;
+    let mut feed = ctx.live.feed.subscribe();
+    // The writer runs only at an `await`, so this note holds the one place.
+    ctx.emit(EventKind::Note { text: "first".into() });
+    ctx.note_read(R, None, Read::Good);
+    while !matches!(&feed.recv().await.unwrap().rec, Record::Event(EventKind::Note { .. })) {}
+    ctx.note_read(R, None, Read::Good);
+    let said = async {
+        loop {
+            if let Record::Event(EventKind::ReaderState(e)) = &feed.recv().await.unwrap().rec {
+                break e.clone();
+            }
+        }
+    };
+    let e = tokio::time::timeout(Duration::from_secs(20), said).await.expect("the state is in the session");
+    assert_eq!((e.reader, e.state, e.changes, e.since.is_some()), (R, ReaderState::On, None, true));
+}
+
 #[test]
 fn each_error_has_the_class_of_its_cause() {
     let io = |k: io::ErrorKind| anyhow!(io::Error::from(k)).context("a text around it");
@@ -226,6 +299,8 @@ fn each_error_has_the_class_of_its_cause() {
         (router_why(&anyhow!("no UPnP IGD SSDP response")), ReaderWhy::NoAnswer),
         (router_why(&io(io::ErrorKind::ConnectionRefused)), ReaderWhy::NoAnswer),
         (router_why(&io(io::ErrorKind::PermissionDenied)), ReaderWhy::Permission),
+        (router_why(&io(io::ErrorKind::Other)), ReaderWhy::Other),
+        (router_why(&anyhow!("reset").context(router::BadAnswer("cut off".into()))), ReaderWhy::Unreadable),
         (stun_why("timeout"), ReaderWhy::NoAnswer),
         (stun_why("permission"), ReaderWhy::Permission),
         (stun_why("no_device"), ReaderWhy::NoSource),
@@ -234,33 +309,89 @@ fn each_error_has_the_class_of_its_cause() {
     for (i, (got, want)) in rows.into_iter().enumerate() {
         assert_eq!(got, want, "row {i}");
     }
+    let dns = |k: io::ErrorKind| dns_read(Err(k.into()));
+    assert_eq!(dns(io::ErrorKind::PermissionDenied), Read::Bad(ReaderWhy::Permission));
+    assert_eq!(dns(io::ErrorKind::InvalidData), Read::Bad(ReaderWhy::Unreadable));
     assert_eq!(wifi_why(false, "lw-none0", &io(io::ErrorKind::PermissionDenied)), ReaderWhy::NotBuilt);
 }
 
-/// A10: the router task itself. Nothing listens on the port, so each poll fails.
+/// Runs a task until `virtual_s` seconds of its pauses are over, which take no real time.
+async fn run_for(virtual_s: u64, task: impl Future<Output = anyhow::Result<()>>) {
+    tokio::time::pause();
+    let _ = tokio::time::timeout(Duration::from_secs(virtual_s), task).await;
+    tokio::time::resume();
+}
+
+/// A10: the router task itself. Nothing listens on the port, or the path has no gateway.
 #[tokio::test]
 async fn a_router_that_does_not_answer_is_failed_after_three_polls() {
     let port = {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.local_addr().unwrap().port()
     };
+    for gateway in [Some("127.0.0.1".parse().unwrap()), None] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = Config::default();
+        cfg.targets.gateway = gateway;
+        cfg.router = crate::config::Router {
+            enabled: true,
+            upnp_url: Some(format!("http://127.0.0.1:{port}/d.xml")),
+            interval_s: 5,
+            ..Default::default()
+        };
+        let (ctx, _stop) = ctx_on(dir.path(), &["lw-none0"], cfg).await;
+        let mut feed = ctx.live.feed.subscribe();
+        run_for(30, router_loop(ctx.clone())).await;
+        let want = [(R, None, ReaderState::Failed, Some(ReaderWhy::NoAnswer))];
+        assert_eq!(states(events_so_far(&ctx, &mut feed).await), want, "gateway {gateway:?}");
+    }
+}
+
+/// A9: the STUN task itself. A path that is down sends no request: this is not "on", and not silence. A path
+/// that is good is asked; the host has no such interface, so the request fails.
+#[tokio::test]
+async fn a_path_that_sends_no_stun_request_is_failed_after_three_periods() {
+    // Only Linux can name the missing interface.
+    let gone = if WIFI_BUILT { (ReaderState::NotHere, ReaderWhy::NoSource) } else { (ReaderState::Failed, ReaderWhy::Other) };
+    let down = (ReaderState::Failed, ReaderWhy::NoAnswer);
+    let rows = [(PathState::LinkDown, 890, None), (PathState::LinkDown, 920, Some(down)), (PathState::Ok, 620, Some(gone))];
+    for (path, seconds, want) in rows {
+        let dir = tempfile::tempdir().unwrap();
+        let mut cfg = Config::default();
+        cfg.targets.stun = vec!["127.0.0.1:9".parse().unwrap()];
+        let (ctx, _stop) = ctx_on(dir.path(), &["lw-none0"], cfg).await;
+        let meta = std::fs::read(dir.path().join("facts").join("meta.json")).unwrap();
+        ctx.live.update(|s| {
+            s.session = Some(serde_json::from_slice(&meta).unwrap());
+            s.ifaces.insert("lw-none0".into(), crate::live::IfaceLive { state: Some(path), ..Default::default() });
+        });
+        let mut feed = ctx.live.feed.subscribe();
+        run_for(seconds, public_addr_loop(ctx.clone())).await;
+        let want: Vec<_> = want.map(|(state, why)| (ReaderName::Stun, Some("lw-none0".into()), state, Some(why))).into_iter().collect();
+        assert_eq!(states(events_so_far(&ctx, &mut feed).await), want, "{path:?} for {seconds} s");
+    }
+}
+
+/// The session starts the task `readers`: only it says that the config turns the router off.
+#[tokio::test]
+async fn a_session_starts_the_task_that_says_the_fixed_states() {
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = Config::default();
-    cfg.targets.gateway = Some("127.0.0.1".parse().unwrap());
-    cfg.router = crate::config::Router {
-        enabled: true,
-        upnp_url: Some(format!("http://127.0.0.1:{port}/d.xml")),
-        interval_s: 5,
-        ..Default::default()
-    };
-    let (ctx, stop) = ctx_on(dir.path(), &["eth0"], cfg).await;
+    (cfg.intervals.host_s, cfg.intervals.lan_s, cfg.targets.isp_hop_auto) = (0, 0, false);
+    let (ctx, stop) = ctx_on(dir.path(), &["lw-none0"], cfg).await;
     let mut feed = ctx.live.feed.subscribe();
-    // The pause of 5 s between two polls takes no real time.
-    tokio::time::pause();
-    let _ = tokio::time::timeout(Duration::from_secs(30), router_loop(ctx.clone())).await;
-    tokio::time::resume();
-    drop(stop);
-    assert_eq!(states(events_so_far(&ctx, &mut feed).await), [(R, None, ReaderState::Failed, Some(ReaderWhy::NoAnswer))]);
+    let mut tasks = tokio::task::JoinSet::new();
+    crate::session_run::spawn_tasks(&ctx, &Default::default(), &mut tasks);
+    let off = async {
+        loop {
+            if let Record::Event(EventKind::ReaderState(e)) = &feed.recv().await.unwrap().rec {
+                break (e.reader, e.state);
+            }
+        }
+    };
+    let first = tokio::time::timeout(Duration::from_secs(20), off).await.expect("a reader state");
+    stop.send(true).unwrap();
+    assert_eq!(first, (R, ReaderState::Off));
 }
 
 /// A server with the last octet 1 is silent, every other one answers.
@@ -278,20 +409,20 @@ impl PathNet for Net {
     }
 }
 
-/// A9: a round fails when no server answered; a round without a request left is no read.
+/// A9: a round fails when no server answered, and when no request is left: a server is then not the cause.
 #[tokio::test]
 async fn a_stun_round_is_a_failed_read_only_when_no_server_answered() {
     let server = |n| SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, n), 3478);
     let mut p = PathPlan::new("wlo1", [7; 16]);
     p.round(&[server(1)], &Net).await;
-    assert_eq!(p.heard, Some(NO_ANSWER));
+    assert_eq!(p.heard, NO_ANSWER);
     p.round(&[server(1), server(2)], &Net).await;
-    assert_eq!(p.heard, Some(Read::Good));
+    assert_eq!(p.heard, Read::Good);
     for _ in 0..10 {
         p.round(&[server(1)], &Net).await;
     }
     p.round(&[server(1)], &Net).await;
-    assert_eq!(p.heard, None, "12 requests in this hour: nothing was asked");
+    assert_eq!(p.heard, Read::Bad(ReaderWhy::Other), "12 requests in this hour: nothing was asked");
 }
 
 /// I4: a radio that hangs in a read holds nothing that another reader needs.

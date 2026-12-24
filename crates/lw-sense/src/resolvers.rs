@@ -3,6 +3,7 @@
 use crate::model::as_v4;
 use crate::probe::dns_set::ResolverSet;
 use std::collections::BTreeSet;
+use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
@@ -13,6 +14,15 @@ mod sys;
 #[path = "resolvers/sys_other.rs"]
 mod sys;
 pub(crate) use sys::{link_file, resolv_confs};
+
+/// A read of a file that a host can be without. Only "not found" is None: a refused or damaged file stays an error.
+#[cfg(any(target_os = "linux", test))]
+fn if_exists(read: io::Result<String>) -> io::Result<Option<String>> {
+    match read {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        read => read.map(Some),
+    }
+}
 
 /// The port that every DNS probe asks.
 const DNS_PORT: u16 = 53;
@@ -65,27 +75,36 @@ pub struct LeftOut {
 }
 
 /// Counts the servers that are left out, for the paths `ifaces` and the list `public` of the config. None:
-/// no file with DNS servers can be read (or, on this system, linkwatch does not read them), so a 0 would be
-/// wrong. Reads files: not for the tick.
-pub fn left_out<'a>(ifaces: impl IntoIterator<Item = &'a str>, public: &[IpAddr]) -> Option<LeftOut> {
+/// there is no file with DNS servers (or, on this system, linkwatch does not read them), so a 0 would be
+/// wrong. An error: one file exists and cannot be read, so each count can be too small. Reads files: not for
+/// the tick.
+pub fn left_out<'a>(ifaces: impl IntoIterator<Item = &'a str>, public: &[IpAddr]) -> io::Result<Option<LeftOut>> {
     let links: Vec<u32> = ifaces.into_iter().filter_map(|i| crate::link::ifindex_sysfs(i).known()).collect();
-    left_out_in(Path::new("/run/systemd"), &links, &resolv_confs(), public)
+    let link_text = |dir: &str, index| sys::link_file_read(Path::new("/run/systemd"), dir, index);
+    left_out_in(link_text, &links, &sys::resolv_confs_read()?, public)
 }
 
-/// [`left_out`] with the files below `run_systemd`, the links `ifindexes` and the texts `confs`.
-fn left_out_in(run_systemd: &Path, ifindexes: &[u32], confs: &[String], public: &[IpAddr]) -> Option<LeftOut> {
+/// [`left_out`] with the state files that `link_text` reads (directory, link), the links `ifindexes` and the
+/// texts `confs`.
+fn left_out_in(
+    link_text: impl Fn(&str, u32) -> io::Result<Option<String>>,
+    ifindexes: &[u32],
+    confs: &[String],
+    public: &[IpAddr],
+) -> io::Result<Option<LeftOut>> {
     let mut read = !confs.is_empty();
     let mut servers: BTreeSet<(IpAddr, u16)> = confs.iter().flat_map(|t| name_servers(t)).filter_map(server_entry).collect();
     for index in ifindexes {
         for (dir, key) in LINK_FILES {
-            let Some(text) = link_file(run_systemd, dir, *index) else { continue };
+            let Some(text) = link_text(dir, *index)? else { continue };
             read = true;
             servers.extend(list_entries(&text, key).filter_map(server_entry));
         }
     }
     servers.extend(public.iter().filter(|a| as_v4(**a).is_none()).map(|a| (*a, DNS_PORT)));
     let count = |test: fn(&(IpAddr, u16)) -> bool| u32::try_from(servers.iter().filter(|s| test(s)).count()).unwrap_or(u32::MAX);
-    read.then(|| LeftOut { ipv6: count(|(a, port)| *port == DNS_PORT && a.is_ipv6()), other_port: count(|(_, port)| *port != DNS_PORT) })
+    let left_out = LeftOut { ipv6: count(|(a, port)| *port == DNS_PORT && a.is_ipv6()), other_port: count(|(_, port)| *port != DNS_PORT) };
+    Ok(read.then_some(left_out))
 }
 
 /// Address and port of a server entry: `address[:port][%iface][#name]`, an IPv6 address with a port in
@@ -277,20 +296,26 @@ mod tests {
     /// Task 0667 (A12): the servers that the IPv4 set does not ask, each one once, over all files.
     #[test]
     fn the_servers_that_are_left_out_are_counted_once_each() {
-        let run = std::env::temp_dir().join(format!("lw-sense-dns-{}", uuid::Uuid::new_v4()));
-        let (networkd, resolved) = (run.join("netif/links"), run.join("resolve/netif"));
-        std::fs::create_dir_all(&networkd).unwrap();
-        std::fs::create_dir_all(&resolved).unwrap();
-        std::fs::write(networkd.join("2"), "DNS=192.0.2.1 2001:db8::1 fe80::1%wlo1 192.0.2.2:5353#dns.example\n").unwrap();
-        let more = "SERVERS=127.0.0.53 [2001:db8::1]:53%wlo1 [2001:db8::2]:853#dns.example 192.0.2.2:53 192.0.2.9:x junk\n";
-        std::fs::write(resolved.join("2"), more).unwrap();
+        let networkd = "DNS=192.0.2.1 2001:db8::1 fe80::1%wlo1 192.0.2.2:5353#dns.example\n";
+        let resolved = "SERVERS=127.0.0.53 [2001:db8::1]:53%wlo1 [2001:db8::2]:853#dns.example 192.0.2.2:53 192.0.2.9:x junk\n";
+        let link_text = |dir: &str, index| {
+            let text = if dir == "netif/links" { networkd } else { resolved };
+            Ok((index == 2).then(|| text.to_string()))
+        };
         let conf = "nameserver 127.0.0.53\nnameserver ::1\nnameserver 2001:db8::3\nnameserver 192.0.2.1\n".to_string();
         let public: [IpAddr; 2] = [ip(8).into(), "2001:db8::4".parse().unwrap()];
-        let all = left_out_in(&run, &[2, 3], &[conf], &public);
-        let only_v4 = left_out_in(&run, &[], &["nameserver 192.0.2.1\n".into()], &[]);
+        let all = left_out_in(link_text, &[2, 3], std::slice::from_ref(&conf), &public).unwrap();
+        let only_v4 = left_out_in(link_text, &[], &["nameserver 192.0.2.1\n".into()], &[]).unwrap();
         // No file of the host: the entry of the config alone is no answer.
-        let nothing = left_out_in(&run, &[3], &[], &public);
-        std::fs::remove_dir_all(&run).unwrap();
+        let nothing = left_out_in(link_text, &[3], &[], &public).unwrap();
+        // One of the two files of the link is refused: the counts of the other one would look complete.
+        let refused = |dir: &str, _| match dir {
+            "netif/links" => Ok(Some(networkd.to_string())),
+            _ => if_exists(Err(io::ErrorKind::PermissionDenied.into())),
+        };
+        let half = left_out_in(refused, &[2], &[conf], &public);
+        assert_eq!(half.map_err(|e| e.kind()), Err(io::ErrorKind::PermissionDenied));
+        assert_eq!(if_exists(Err(io::ErrorKind::NotFound.into())).unwrap(), None);
         // IPv6: ::1 of the link, the link-local one, ::3 of the file, ::4 of the config. Port: .2:5353 and [::2]:853.
         assert_eq!(all, Some(LeftOut { ipv6: 4, other_port: 2 }));
         assert_eq!(only_v4, Some(LeftOut { ipv6: 0, other_port: 0 }));

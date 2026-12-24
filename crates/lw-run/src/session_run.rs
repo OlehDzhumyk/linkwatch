@@ -335,7 +335,7 @@ async fn open_store(
 }
 
 /// Starts the supervised tasks of a session that its configuration enables.
-fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>) {
+pub(crate) fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>) {
     let cfg = &ctx.cfg;
     {
         let s = summary.clone();

@@ -112,7 +112,8 @@ pub(super) fn clock_read_of(source: Option<&str>, tracking: impl FnOnce() -> Opt
 
 /// Milliseconds with three decimals (1 us): a longer number says nothing more and fills the disk.
 fn stored_ms(secs: f64) -> Option<f64> {
-    secs.is_finite().then(|| (secs * 1e6).round() / 1e3)
+    // `+ 0.0`: a very small negative offset is 0, not -0.
+    secs.is_finite().then(|| (secs * 1e6).round() / 1e3 + 0.0)
 }
 
 #[cfg(test)]
@@ -152,6 +153,7 @@ mod tests {
             (r.offset_ms, r.max_error_ms)
         };
         assert_eq!(numbers(Some("chrony"), t(true)), (Some(-0.25), Some(12.5)));
+        assert_eq!(stored_ms(-1e-9).map(f64::to_bits), Some(0), "0, never -0");
         for (source, answer) in [
             (Some("chrony"), t(false)),
             (Some("chrony"), None),
