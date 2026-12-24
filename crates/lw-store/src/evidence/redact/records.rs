@@ -161,6 +161,8 @@ fn host(ts: DateTime<Utc>, h: &HostSample) -> Value {
         rpi_throttled,
         throttled,
         clock_synced,
+        clock_offset_ms,
+        clock_max_error_ms,
         wifi_power_save,
         on_battery,
         power_profile: _, // a text of the firmware, not a code of ours
@@ -179,6 +181,8 @@ fn host(ts: DateTime<Utc>, h: &HostSample) -> Value {
         .put("rpi_throttled", rpi_throttled)
         .put_true("throttled", *throttled)
         .put("clock_synced", clock_synced)
+        .put("clock_offset_ms", clock_offset_ms)
+        .put("clock_max_error_ms", clock_max_error_ms)
         .put("wifi_power_save", power_save)
         .put("on_battery", on_battery)
         .put("tunnel_up", tunnel_up)
@@ -203,6 +207,10 @@ fn router(ts: DateTime<Utc>, r: &RouterSample) -> Value {
         wan_rx_pps,
         wan_tx_pps,
         bytes_saturated,
+        // The volume of the home, which no reader of a bundle needs (task 0667).
+        wan_rx_bytes: _,
+        wan_tx_bytes: _,
+        counter_reset,
     } = r;
     Obj::new(ts, "router")
         .put("uptime_s", uptime_s)
@@ -213,6 +221,7 @@ fn router(ts: DateTime<Utc>, r: &RouterSample) -> Value {
         .put("wan_rx_pps", wan_rx_pps)
         .put("wan_tx_pps", wan_tx_pps)
         .put_true("bytes_saturated", *bytes_saturated)
+        .put("counter_reset", counter_reset)
         .done()
 }
 

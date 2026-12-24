@@ -2,6 +2,7 @@
 
 use crate::model::as_v4;
 use crate::probe::dns_set::ResolverSet;
+use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
@@ -12,6 +13,12 @@ mod sys;
 #[path = "resolvers/sys_other.rs"]
 mod sys;
 pub(crate) use sys::{link_file, resolv_confs};
+
+/// The port that every DNS probe asks.
+const DNS_PORT: u16 = 53;
+
+/// The state files of one link, and the key of its servers: networkd, then resolved.
+const LINK_FILES: [(&str, &str); 2] = [("netif/links", "DNS="), ("resolve/netif", "SERVERS=")];
 
 /// The resolver set of the paths `ifaces` (task 0224). Provider servers: the first list that
 /// is not empty of
@@ -45,6 +52,55 @@ fn v4_only(servers: &[IpAddr]) -> (Vec<Ipv4Addr>, usize) {
     let v4: Vec<Ipv4Addr> = servers.iter().copied().filter_map(as_v4).collect();
     let dropped = servers.len() - v4.len();
     (v4, dropped)
+}
+
+/// The DNS servers of the host and of the config that the IPv4 set of [`for_paths`] leaves out (task 0667).
+/// Two counts, and never an address: the caller stores them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeftOut {
+    /// Different IPv6 servers on port 53.
+    pub ipv6: u32,
+    /// Different servers with another port, IPv4 and IPv6.
+    pub other_port: u32,
+}
+
+/// Counts the servers that are left out, for the paths `ifaces` and the list `public` of the config. None:
+/// no file with DNS servers can be read (or, on this system, linkwatch does not read them), so a 0 would be
+/// wrong. Reads files: not for the tick.
+pub fn left_out<'a>(ifaces: impl IntoIterator<Item = &'a str>, public: &[IpAddr]) -> Option<LeftOut> {
+    let links: Vec<u32> = ifaces.into_iter().filter_map(|i| crate::link::ifindex_sysfs(i).known()).collect();
+    left_out_in(Path::new("/run/systemd"), &links, &resolv_confs(), public)
+}
+
+/// [`left_out`] with the files below `run_systemd`, the links `ifindexes` and the texts `confs`.
+fn left_out_in(run_systemd: &Path, ifindexes: &[u32], confs: &[String], public: &[IpAddr]) -> Option<LeftOut> {
+    let mut read = !confs.is_empty();
+    let mut servers: BTreeSet<(IpAddr, u16)> = confs.iter().flat_map(|t| name_servers(t)).filter_map(server_entry).collect();
+    for index in ifindexes {
+        for (dir, key) in LINK_FILES {
+            let Some(text) = link_file(run_systemd, dir, *index) else { continue };
+            read = true;
+            servers.extend(list_entries(&text, key).filter_map(server_entry));
+        }
+    }
+    servers.extend(public.iter().filter(|a| as_v4(**a).is_none()).map(|a| (*a, DNS_PORT)));
+    let count = |test: fn(&(IpAddr, u16)) -> bool| u32::try_from(servers.iter().filter(|s| test(s)).count()).unwrap_or(u32::MAX);
+    read.then(|| LeftOut { ipv6: count(|(a, port)| *port == DNS_PORT && a.is_ipv6()), other_port: count(|(_, port)| *port != DNS_PORT) })
+}
+
+/// Address and port of a server entry: `address[:port][%iface][#name]`, an IPv6 address with a port in
+/// brackets. None: no address, or a loopback address (the stub of the host).
+fn server_entry(entry: &str) -> Option<(IpAddr, u16)> {
+    let entry = entry.split(['#', '%']).next()?;
+    let (addr, port) = match entry.strip_prefix('[') {
+        Some(rest) => rest.split_once(']').map_or((rest, ""), |(a, p)| (a, p.trim_start_matches(':'))),
+        // More than one colon is an IPv6 address without a port.
+        None if entry.matches(':').count() == 1 => entry.split_once(':')?,
+        None => (entry, ""),
+    };
+    let addr: IpAddr = addr.parse().ok()?;
+    let port = if port.is_empty() { DNS_PORT } else { port.parse().ok()? };
+    (!addr.is_loopback()).then_some((addr, port))
 }
 
 /// The provider servers of the links `ifindexes` (`None`: index not known) below `run_systemd`.
@@ -83,7 +139,7 @@ fn shared(lists: impl IntoIterator<Item = Vec<Ipv4Addr>>) -> Vec<Ipv4Addr> {
 /// networkd link state, else `SERVERS=` of resolved (links that networkd does not manage). Both
 /// are private systemd files: a missing or unreadable one gives no servers.
 fn per_link_in(run_systemd: &Path, ifindex: u32) -> Vec<Ipv4Addr> {
-    for (dir, key) in [("netif/links", "DNS="), ("resolve/netif", "SERVERS=")] {
+    for (dir, key) in LINK_FILES {
         let Some(text) = link_file(run_systemd, dir, ifindex) else { continue };
         let servers = parse_server_list(&text, key);
         if !servers.is_empty() {
@@ -96,15 +152,26 @@ fn per_link_in(run_systemd: &Path, ifindex: u32) -> Vec<Ipv4Addr> {
 /// The space-separated servers after `key`. An entry is `address[:port][%iface][#name]`; one with
 /// a port other than 53 is left out, because the probe asks port 53 only.
 fn parse_server_list(text: &str, key: &str) -> Vec<Ipv4Addr> {
-    text.lines()
-        .filter_map(|l| l.strip_prefix(key))
-        .flat_map(str::split_whitespace)
+    list_entries(text, key)
         .filter_map(|entry| {
             let addr = entry.split(['#', '%']).next()?;
             addr.strip_suffix(":53").unwrap_or(addr).parse::<Ipv4Addr>().ok()
         })
         .filter(|a| !a.is_loopback())
         .collect()
+}
+
+/// The entries of the lines that start with `key`.
+fn list_entries<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = &'a str> {
+    text.lines().filter_map(move |l| l.strip_prefix(key)).flat_map(str::split_whitespace)
+}
+
+/// The entries of the `nameserver` lines of a `resolv.conf` text.
+fn name_servers(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter_map(|l| {
+        let mut it = l.split_whitespace();
+        (it.next() == Some("nameserver")).then(|| it.next()).flatten()
+    })
 }
 
 /// IPv4 name servers from `/etc/resolv.conf`, plus the upstream servers of
@@ -121,14 +188,7 @@ pub fn resolv_conf_servers() -> Vec<Ipv4Addr> {
 }
 
 fn parse_resolv_conf(text: &str) -> Vec<Ipv4Addr> {
-    text.lines()
-        .filter_map(|l| {
-            let mut it = l.split_whitespace();
-            (it.next() == Some("nameserver")).then(|| it.next()).flatten()
-        })
-        .filter_map(|s| s.parse::<Ipv4Addr>().ok())
-        .filter(|a| !a.is_loopback())
-        .collect()
+    name_servers(text).filter_map(|s| s.parse::<Ipv4Addr>().ok()).filter(|a| !a.is_loopback()).collect()
 }
 
 #[cfg(test)]
@@ -212,5 +272,28 @@ mod tests {
         std::fs::remove_dir_all(&run).unwrap();
         // A server on another port is left out: the probe asks port 53 only.
         assert_eq!(got, [vec![ip(1), ip(2)], vec![ip(8)], Vec::new()]);
+    }
+
+    /// Task 0667 (A12): the servers that the IPv4 set does not ask, each one once, over all files.
+    #[test]
+    fn the_servers_that_are_left_out_are_counted_once_each() {
+        let run = std::env::temp_dir().join(format!("lw-sense-dns-{}", uuid::Uuid::new_v4()));
+        let (networkd, resolved) = (run.join("netif/links"), run.join("resolve/netif"));
+        std::fs::create_dir_all(&networkd).unwrap();
+        std::fs::create_dir_all(&resolved).unwrap();
+        std::fs::write(networkd.join("2"), "DNS=192.0.2.1 2001:db8::1 fe80::1%wlo1 192.0.2.2:5353#dns.example\n").unwrap();
+        let more = "SERVERS=127.0.0.53 [2001:db8::1]:53%wlo1 [2001:db8::2]:853#dns.example 192.0.2.2:53 192.0.2.9:x junk\n";
+        std::fs::write(resolved.join("2"), more).unwrap();
+        let conf = "nameserver 127.0.0.53\nnameserver ::1\nnameserver 2001:db8::3\nnameserver 192.0.2.1\n".to_string();
+        let public: [IpAddr; 2] = [ip(8).into(), "2001:db8::4".parse().unwrap()];
+        let all = left_out_in(&run, &[2, 3], &[conf], &public);
+        let only_v4 = left_out_in(&run, &[], &["nameserver 192.0.2.1\n".into()], &[]);
+        // No file of the host: the entry of the config alone is no answer.
+        let nothing = left_out_in(&run, &[3], &[], &public);
+        std::fs::remove_dir_all(&run).unwrap();
+        // IPv6: ::1 of the link, the link-local one, ::3 of the file, ::4 of the config. Port: .2:5353 and [::2]:853.
+        assert_eq!(all, Some(LeftOut { ipv6: 4, other_port: 2 }));
+        assert_eq!(only_v4, Some(LeftOut { ipv6: 0, other_port: 0 }));
+        assert_eq!(nothing, None);
     }
 }

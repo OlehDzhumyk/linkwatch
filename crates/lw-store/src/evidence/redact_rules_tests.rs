@@ -67,6 +67,26 @@ fn a_kind_that_the_bundle_does_not_carry_keeps_its_time_and_name() {
     }
 }
 
+/// Task 0667: the bundle says which reader did not work, that the router set its counters back, and how good
+/// the clock is. It does not say how much data the home moved.
+#[test]
+fn a_bundle_has_the_reader_states_and_no_raw_total_of_the_router() {
+    let reader = json!({"kind": "reader_state", "reader": "dns_servers", "iface": "wlo1", "state": "failed", "why": "unreadable",
+        "changes": 3, "since": "2026-03-01T11:59:00Z", "left_out_ipv6": 2, "left_out_port": 0});
+    let mut want = reader.clone();
+    (want["type"], want["ts"]) = (want["kind"].take(), TS.into());
+    want.as_object_mut().unwrap().remove("kind");
+    assert_eq!(bundled(reader), want);
+
+    let router = json!({"type": "router", "wan_rx_mbps": 1.5, "wan_rx_bytes": 987_650_000_123_u64, "wan_tx_bytes": 876_540_000_321_u64,
+        "counter_reset": true});
+    assert_eq!(bundled(router), json!({"ts": TS, "type": "router", "wan_rx_mbps": 1.5, "counter_reset": true}));
+    let host = json!({"type": "host", "clock_synced": true, "clock_offset_ms": -0.25, "clock_max_error_ms": 12.5});
+    let mut want = host.clone();
+    (want["ts"], want["wifi_power_save"]) = (TS.into(), json!({}));
+    assert_eq!(bundled(host), want);
+}
+
 /// Task 0751: a tick says if another program scanned, and how IPv6 was, with roles for addresses.
 #[test]
 fn a_sample_has_the_foreign_scan_and_the_state_of_ipv6_without_an_address() {

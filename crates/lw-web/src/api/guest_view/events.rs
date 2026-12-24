@@ -4,7 +4,7 @@
 use super::{drop_network_addresses, hide_addresses, scrub_in_place};
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace, PmtuEvent,
-    PmtuSize, PublicAddrEvent, RetentionDeletion, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
+    PmtuSize, PublicAddrEvent, ReaderStateEvent, RetentionDeletion, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
 };
 use std::net::Ipv4Addr;
 
@@ -55,6 +55,10 @@ pub(super) fn strip_event(ev: &mut EventKind) {
         // Task 0626: codes only (a platform, signal names, reasons). A guest sees the set: it says
         // what this report cannot know.
         | EventKind::Signals(SignalSet { platform: _, given: _, missing: _ })
+        // Task 0667: codes, counts and a time. The DNS servers are two counts, never an address.
+        | EventKind::ReaderState(ReaderStateEvent {
+            reader: _, iface: _, state: _, why: _, changes: _, since: _, left_out_ipv6: _, left_out_port: _,
+        })
         // `Unknown` holds no field.
         | EventKind::Unknown => {}
         EventKind::Manager(m) => keep_manager(m),

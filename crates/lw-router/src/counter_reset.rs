@@ -1,0 +1,212 @@
+//! Did the router set its WAN counters back? (task 0667, F1)
+//!
+//! A total that went back has two causes: a 32-bit counter started again at 0 (overflow), or the router
+//! cleared it (restart, new firmware, a button). Only the second one breaks the volume of a day. The mark says
+//! "yes" or "no" only when it is certain; the raw totals are in the record, so a reader can judge the rest.
+
+use std::time::Duration;
+
+/// The totals of one poll: received and sent bytes, received and sent packets.
+pub(crate) type Totals = [Option<u64>; 4];
+
+/// The fastest that each counter of [`Totals`] can grow in one second: as the rates of the poller.
+const MAX_RATES: [f64; 4] = [super::MAX_BYTE_RATE, super::MAX_BYTE_RATE, super::MAX_PKT_RATE, super::MAX_PKT_RATE];
+
+const U32_SPAN: u64 = 1 << 32;
+
+/// A counter that restarts at 0 is small at the next poll: below 1 % of the 32-bit range (43 MB). An
+/// overflow ends there in 1 of 100 cases, and two counters at once in 1 of 10 000.
+const SMALL_AFTER_RESET: u64 = U32_SPAN / 100;
+
+/// The time of a poll on both clocks, each from any fixed start. Only the wall clock counts the sleep of
+/// the host, and only the other one never jumps.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct At {
+    pub(crate) mono: Duration,
+    pub(crate) wall: Duration,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Seen {
+    total: u64,
+    at: At,
+}
+
+/// What two totals of one counter say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// It grew or stayed.
+    Forward,
+    /// It went back, and no overflow does that.
+    Reset,
+    /// It went back to a small value: a reset, or an overflow.
+    BackToSmall,
+    /// It went back, and the cause is open.
+    Back,
+}
+
+/// The last totals of the router. They outlive failed polls: a router that restarts does not answer for
+/// some polls, and that is the time of the reset.
+#[derive(Debug, Default)]
+pub(crate) struct ResetWatch {
+    host: String,
+    last: [Option<Seen>; 4],
+}
+
+impl ResetWatch {
+    /// Notes the totals of a poll that `host` answered. The result is `RouterSample::counter_reset`.
+    pub(crate) fn note(&mut self, host: &str, totals: Totals, at: At) -> Option<bool> {
+        if self.host != host {
+            *self = Self { host: host.to_string(), last: [None; 4] };
+        }
+        let mut steps = Vec::new();
+        for ((last, total), max_rate) in self.last.iter_mut().zip(totals).zip(MAX_RATES) {
+            let Some(total) = total else { continue };
+            let now = Seen { total, at };
+            steps.extend(last.replace(now).and_then(|before| step(before, now, max_rate)));
+        }
+        verdict(&steps)
+    }
+}
+
+/// None: the counter says nothing, because it stands at its limit.
+fn step(before: Seen, now: Seen, max_rate: f64) -> Option<Step> {
+    let at_limit = super::is_clamped(before.total);
+    if now.total >= before.total {
+        return (!at_limit).then_some(Step::Forward);
+    }
+    // A small step back is no reset: a router can add up its ports in another order.
+    if now.total > before.total / 2 {
+        return Some(Step::Back);
+    }
+    let gap = now.at.mono.saturating_sub(before.at.mono).max(now.at.wall.saturating_sub(before.at.wall)).as_secs_f64();
+    let overflow_possible = !at_limit && before.total < U32_SPAN && (U32_SPAN - before.total + now.total) as f64 <= max_rate * gap;
+    Some(match overflow_possible {
+        false => Step::Reset,
+        true if now.total < SMALL_AFTER_RESET => Step::BackToSmall,
+        true => Step::Back,
+    })
+}
+
+fn verdict(steps: &[Step]) -> Option<bool> {
+    let count = |s: Step| steps.iter().filter(|x| **x == s).count();
+    if count(Step::Reset) > 0 {
+        return Some(true);
+    }
+    // A reset clears every counter: one that went on says that the others had an overflow.
+    if count(Step::Forward) > 0 {
+        return Some(false);
+    }
+    (count(Step::BackToSmall) >= 2 && count(Step::Back) == 0).then_some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GB: u64 = 1_000_000_000;
+    const TOP: u64 = u32::MAX as u64;
+
+    fn at(mono_s: u64, wall_s: u64) -> At {
+        At { mono: Duration::from_secs(mono_s), wall: Duration::from_secs(1000 + wall_s) }
+    }
+
+    /// The mark of the second of two polls, `awake_s` apart on the monotonic clock and `asleep_s` more on the
+    /// wall clock.
+    fn mark(before: Totals, after: Totals, awake_s: u64, asleep_s: u64) -> Option<bool> {
+        let mut w = ResetWatch::default();
+        assert_eq!(w.note("r", before, at(0, 0)), None, "the first poll compares nothing");
+        w.note("r", after, at(awake_s, awake_s + asleep_s))
+    }
+
+    #[test]
+    fn a_reset_an_overflow_and_an_equal_counter_have_their_own_mark() {
+        let b = |rx: u64, tx: u64| [Some(rx), Some(tx), None, None];
+        let all = |rx, tx, rp, tp| [Some(rx), Some(tx), Some(rp), Some(tp)];
+        let rows = [
+            ("growth", b(GB, GB), b(2 * GB, GB + 1), Some(false)),
+            ("the same totals", b(GB, GB), b(GB, GB), Some(false)),
+            ("an overflow of one counter", b(TOP - 99, GB), b(900, GB + 5), Some(false)),
+            ("a 64-bit counter that went back", b(90 * GB, 9 * GB), b(5000, 4000), Some(true)),
+            ("both 32-bit byte counters start at 0", b(3 * GB, GB), b(5000, 4000), Some(true)),
+            ("one 32-bit counter is alone: not certain", [Some(3 * GB), None, None, None], [Some(5000), None, None, None], None),
+            ("two overflows under load, not near 0: not certain", b(3 * GB, 3 * GB), b(GB, GB), None),
+            ("packets cannot overflow in 15 s from there", all(3 * GB, GB, 2_000_000, 1_000_000), all(9 * GB, GB, 100, 90), Some(true)),
+            ("a small step back is no reset", b(90 * GB, 9 * GB), b(90 * GB - 7, 9 * GB - 7), None),
+            ("a counter at its limit says nothing", b(TOP, TOP), b(TOP, TOP), None),
+            ("a counter that leaves its limit was cleared", b(TOP, TOP), b(700, 800), Some(true)),
+            ("no totals", [None; 4], [None; 4], None),
+        ];
+        for (case, before, after, want) in rows {
+            assert_eq!(mark(before, after, 15, 0), want, "{case}");
+        }
+    }
+
+    /// H7: the monotonic clock stands still while the host sleeps, but the router counts on.
+    #[test]
+    fn a_night_of_sleep_leaves_time_for_an_overflow_of_the_packets() {
+        let (before, after) = ([None, None, Some(2_000_000_000), None], [None, None, Some(900_000_000), None]);
+        assert_eq!(mark(before, after, 15, 0), Some(true));
+        assert_eq!(mark(before, after, 15, 8 * 3600), None);
+    }
+
+    #[test]
+    fn another_router_starts_a_new_comparison() {
+        let mut w = ResetWatch::default();
+        w.note("a", [Some(90 * GB); 4], at(0, 0));
+        assert_eq!(w.note("b", [Some(1); 4], at(0, 0)), None);
+        assert_eq!(w.note("b", [Some(2); 4], at(0, 0)), Some(false));
+    }
+
+    const DESC: &str = "<root><device><modelName>GW</modelName><serviceList><service>\
+        <serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType>\
+        <controlURL>/c</controlURL></service></serviceList></device></root>";
+
+    /// A router on loopback: it answers with the two byte totals, or with an error when there are none.
+    async fn serve(l: tokio::net::TcpListener, totals: std::sync::Arc<std::sync::Mutex<Option<(u64, u64)>>>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        while let Ok((mut c, _)) = l.accept().await {
+            let mut req = Vec::new();
+            while !(req.starts_with(b"GET") && req.ends_with(b"\r\n\r\n")) && !req.ends_with(b"Envelope>") {
+                let mut part = [0u8; 2048];
+                match c.read(&mut part).await {
+                    Ok(n) if n > 0 => req.extend(&part[..n]),
+                    _ => break,
+                }
+            }
+            let req = String::from_utf8_lossy(&req).into_owned();
+            let now = *totals.lock().unwrap();
+            let body = match now {
+                Some(_) if req.starts_with("GET") => DESC.to_string(),
+                Some((rx, _)) if req.contains("GetTotalBytesReceived") => format!("<NewTotalBytesReceived>{rx}</NewTotalBytesReceived>"),
+                Some((_, tx)) if req.contains("GetTotalBytesSent") => format!("<NewTotalBytesSent>{tx}</NewTotalBytesSent>"),
+                _ => String::new(),
+            };
+            let status = if body.is_empty() { "500 Error" } else { "200 OK" };
+            let text = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let _ = c.write_all(text.as_bytes()).await;
+        }
+    }
+
+    /// F1: the record has the totals as the router gave them. A router that restarts misses some polls: the
+    /// first poll after them still says that the counters were set back.
+    #[tokio::test]
+    async fn a_poll_stores_the_totals_and_sees_a_reset_behind_failed_polls() {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let upnp_url = Some(format!("http://{}/desc.xml", l.local_addr().unwrap()));
+        let totals = std::sync::Arc::new(std::sync::Mutex::new(None));
+        tokio::spawn(serve(l, totals.clone()));
+        let cfg = lw_config::Router { upnp_url, ..Default::default() };
+        let mut poller = crate::Poller::new();
+        let mut got = Vec::new();
+        let answers = [Some((90 * GB, 9 * GB)), Some((91 * GB, 9 * GB)), None, None, None, None, Some((5000, 4000)), Some((6000, 4000))];
+        for now in answers {
+            *totals.lock().unwrap() = now;
+            let sample = poller.poll(std::net::Ipv4Addr::LOCALHOST, &cfg).await.ok();
+            got.push(sample.map(|s| (s.wan_rx_bytes.zip(s.wan_tx_bytes), s.counter_reset)));
+        }
+        let want = [None, Some(false), None, None, None, None, Some(true), Some(false)];
+        let want: Vec<_> = answers.into_iter().zip(want).map(|(t, reset)| t.map(|t| (Some(t), reset))).collect();
+        assert_eq!(got, want);
+    }
+}

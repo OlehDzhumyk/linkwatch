@@ -172,6 +172,8 @@ fn host() -> HostSample {
         rpi_throttled: Some(1),
         throttled: true,
         clock_synced: Some(true),
+        clock_offset_ms: Some(1.0),
+        clock_max_error_ms: Some(1.0),
         wifi_power_save: [(text(), true)].into(),
         on_battery: Some(true),
         power_profile: Some(text()),
@@ -196,6 +198,9 @@ fn router() -> RouterSample {
         wan_rx_pps: Some(1.0),
         wan_tx_pps: Some(1.0),
         bytes_saturated: true,
+        wan_rx_bytes: Some(1),
+        wan_tx_bytes: Some(1),
+        counter_reset: Some(true),
     }
 }
 
@@ -395,6 +400,16 @@ fn trace_events() -> Vec<EventKind> {
         Mark(crate::model::Mark { id: text(), at: at(), source: MarkSource::Web, note: Some(text()), late: true }),
         PublicAddr(PublicAddrEvent { iface: text(), source: PublicAddrSource::Stun, hash: text(), class: PublicAddrClass::Cgnat }),
         Signals(signals()),
+        ReaderState(crate::model::ReaderStateEvent {
+            reader: crate::model::ReaderName::DnsServers,
+            iface: Some(text()),
+            state: crate::model::ReaderState::Failed,
+            why: Some(crate::model::ReaderWhy::Permission),
+            changes: Some(1),
+            since: Some(at()),
+            left_out_ipv6: Some(1),
+            left_out_port: Some(1),
+        }),
     ]
 }
 
@@ -674,5 +689,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Manager(_) => "manager",
         E::PublicAddr(_) => "public_addr",
         E::Signals(_) => "signals",
+        E::ReaderState(_) => "reader_state",
     );
 }

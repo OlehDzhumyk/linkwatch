@@ -50,6 +50,8 @@ pub fn base_host_sample() -> HostSample {
         rpi_throttled: None,
         throttled: false,
         clock_synced: None,
+        clock_offset_ms: None,
+        clock_max_error_ms: None,
         wifi_power_save: Default::default(),
         on_battery: None,
         power_profile: None,
@@ -75,5 +77,8 @@ pub fn base_router_sample() -> RouterSample {
         wan_rx_pps: None,
         wan_tx_pps: None,
         bytes_saturated: false,
+        wan_rx_bytes: None,
+        wan_tx_bytes: None,
+        counter_reset: None,
     }
 }

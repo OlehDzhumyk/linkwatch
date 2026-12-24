@@ -122,6 +122,15 @@ event.network_info.fingerprint.isp_hop
 event.network_info.fingerprint.subnet
 event.note
 event.note.text
+event.reader_state
+event.reader_state.changes
+event.reader_state.iface
+event.reader_state.left_out_ipv6
+event.reader_state.left_out_port
+event.reader_state.reader
+event.reader_state.since
+event.reader_state.state
+event.reader_state.why
 event.reconnect
 event.reconnect.bssid
 event.reconnect.iface
@@ -194,6 +203,8 @@ heartbeat_file.boot_id
 heartbeat_file.mono_ns
 heartbeat_file.ts
 host
+host.clock_max_error_ms
+host.clock_offset_ms
 host.clock_synced
 host.cpu_pct
 host.disk_free_bytes
@@ -248,6 +259,7 @@ meta.v
 meta.version
 router
 router.bytes_saturated
+router.counter_reset
 router.last_error
 router.link_down_mbps
 router.link_up_mbps
@@ -256,9 +268,11 @@ router.phy_status
 router.source
 router.uptime_s
 router.wan_access
+router.wan_rx_bytes
 router.wan_rx_mbps
 router.wan_rx_pps
 router.wan_status
+router.wan_tx_bytes
 router.wan_tx_mbps
 router.wan_tx_pps
 sample

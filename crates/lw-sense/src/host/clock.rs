@@ -80,15 +80,39 @@ pub(super) fn parse_chrony_tracking(d: &[u8], seq: u32) -> Option<ChronyTracking
     })
 }
 
-/// [`super::clock_synced`] of a Linux host for the source `source`; `tracking` asks chrony.
-pub(super) fn clock_synced_of(source: Option<&str>, tracking: impl FnOnce() -> Option<ChronyTracking>) -> Option<bool> {
+/// One read of the clock state of the host. Default: nothing was read.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct ClockRead {
+    /// See [`super::clock_synced`].
+    pub synced: Option<bool>,
+    /// As `HostSample::clock_offset_ms`.
+    pub offset_ms: Option<f64>,
+    /// As `HostSample::clock_max_error_ms`.
+    pub max_error_ms: Option<f64>,
+}
+
+/// [`super::clock_read`] of a Linux host for the source `source`; `tracking` asks chrony, at most once.
+///
+/// Only chrony gives the two numbers (task 0667). `adjtimex` is no source: the systemd unit blocks it.
+pub(super) fn clock_read_of(source: Option<&str>, tracking: impl FnOnce() -> Option<ChronyTracking>) -> ClockRead {
+    let only = |synced| ClockRead { synced, ..ClockRead::default() };
     match source {
         // systemd-timesyncd writes this file only after a sync.
-        Some("systemd-timesyncd") => Some(true),
-        Some("chrony") => tracking().map(|t| t.synced),
-        Some(_) => None,
-        None => Some(false),
+        Some("systemd-timesyncd") => only(Some(true)),
+        Some("chrony") => tracking().map_or_else(ClockRead::default, |t| ClockRead {
+            synced: Some(t.synced),
+            // Without a time source the numbers are those of the last one, or 0.
+            offset_ms: t.synced.then(|| stored_ms(t.offset_s)).flatten(),
+            max_error_ms: t.synced.then(|| stored_ms(t.max_error_s)).flatten(),
+        }),
+        Some(_) => ClockRead::default(),
+        None => only(Some(false)),
     }
+}
+
+/// Milliseconds with three decimals (1 us): a longer number says nothing more and fills the disk.
+fn stored_ms(secs: f64) -> Option<f64> {
+    secs.is_finite().then(|| (secs * 1e6).round() / 1e3)
 }
 
 #[cfg(test)]
@@ -112,10 +136,30 @@ mod tests {
         ];
         for (case, source, answer, want) in rows {
             let got = match answer {
-                Some(s) => clock_synced_of(source, t(s)),
-                None => clock_synced_of(source, || None),
+                Some(s) => clock_read_of(source, t(s)).synced,
+                None => clock_read_of(source, || None).synced,
             };
             assert_eq!(got, want, "{case}");
+        }
+    }
+
+    /// Task 0667: only a synchronized chrony gives the offset and the largest error; no other state gives a 0.
+    #[test]
+    fn only_a_synchronized_chrony_gives_the_offset() {
+        let t = |synced| Some(ChronyTracking { synced, stratum: 3, offset_s: -0.000_250_4, max_error_s: 0.0125 });
+        let numbers = |source, answer| {
+            let r = clock_read_of(source, || answer);
+            (r.offset_ms, r.max_error_ms)
+        };
+        assert_eq!(numbers(Some("chrony"), t(true)), (Some(-0.25), Some(12.5)));
+        for (source, answer) in [
+            (Some("chrony"), t(false)),
+            (Some("chrony"), None),
+            (Some("systemd-timesyncd"), t(true)),
+            (Some("ntpd"), t(true)),
+            (None, t(true)),
+        ] {
+            assert_eq!(numbers(source, answer), (None, None), "{source:?} {answer:?}");
         }
     }
 }
