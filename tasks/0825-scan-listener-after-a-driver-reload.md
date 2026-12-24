@@ -18,6 +18,8 @@ Round 1 of the review of 0649 (`reviews/2026-12-24-0649-*`, f7). When the module
 - [ ] It uses the same rule as the listener of 0649. There is no second copy of that rule.
 - [ ] The time between is a stored gap, and the reader state is never "on" when the open fails.
 - [ ] A search for each other long-lived netlink socket of the program: one row each in this file, with "repaired" or why it is correct.
+- [ ] First step, review 0649 round 3, f1: a test that is red when the names are read only for an unknown index. In `a_message_goes_to_the_name_that_has_the_index_now`, send the unknown index 77 before `index.set`, not after it. Then f2: the module head says "only when the state changed between" and "the `gap` (and a `task_restart`, when the open failed)".
+- [ ] Review 0649 round 2, f3: a flow of messages with no pause of 500 ms delays the look of the notice listener without end. The states of the paths still come, and the look reads the index at most one time in its period. This limit is not for the read at a message: that read stays.
 
 ## How to check
 

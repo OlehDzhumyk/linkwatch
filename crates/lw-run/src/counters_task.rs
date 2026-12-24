@@ -90,6 +90,7 @@ fn host_read(root: impl Into<PathBuf>, ifaces: Vec<String>) -> impl FnMut() -> R
     let root = root.into();
     let (mut collector, mut sentinels) = (Collector::new(&root, ifaces.clone()), Sentinels::new(root, ifaces));
     move || {
+        // The counters of this host stand still while it sleeps, so their time (`secs`) has no sleep in it.
         let now = clock::mono_ns();
         let mut counters = collector.read(now);
         sentinels.add(now, &mut counters);

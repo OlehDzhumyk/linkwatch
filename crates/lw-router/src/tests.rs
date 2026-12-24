@@ -84,9 +84,14 @@ fn http_chunked_and_counter_deltas() {
     assert_eq!(counter_delta(0, 10_000_000_000_000, 1.0, 1e9), CounterDelta::Reset);
 }
 
-/// Task 0667: what one poll of a router gives that has the description, and answers the actions of the first
-/// service with `common` and that of the second one with `conn`.
+/// Task 0667: what one poll of [`router_of`] gives.
 async fn poll_of(common: &'static str, conn: &'static str) -> anyhow::Result<RouterSample> {
+    Poller::new().poll(Ipv4Addr::LOCALHOST, &router_of(common, conn).await).await
+}
+
+/// A router on loopback that has the description, and answers the actions of the first service with `common`
+/// and that of the second one with `conn`.
+async fn router_of(common: &'static str, conn: &'static str) -> RouterConfig {
     const DESC: &str = "HTTP/1.1 200 OK\r\n\r\n<root><service>\
         <serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType><controlURL>/c</controlURL></service><service>\
         <serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/i</controlURL></service></root>";
@@ -110,8 +115,39 @@ async fn poll_of(common: &'static str, conn: &'static str) -> anyhow::Result<Rou
             let _ = c.write_all(answer.as_bytes()).await;
         }
     });
-    let cfg = RouterConfig { upnp_url, ..Default::default() };
-    Poller::new().poll(Ipv4Addr::LOCALHOST, &cfg).await
+    RouterConfig { upnp_url, ..Default::default() }
+}
+
+/// The four totals of a poll. Each action finds its own tag.
+const TOTALS: &str = "HTTP/1.1 200 OK\r\n\r\n<NewTotalBytesReceived>70</NewTotalBytesReceived>\
+    <NewTotalBytesSent>60</NewTotalBytesSent><NewTotalPacketsReceived>7</NewTotalPacketsReceived>\
+    <NewTotalPacketsSent>6</NewTotalPacketsSent>";
+
+/// Task 0824: each total that can decide `counter_reset` is in the sample.
+#[tokio::test]
+async fn a_poll_stores_the_packet_totals_too() {
+    let s = poll_of(TOTALS, "").await.unwrap();
+    assert_eq!([s.wan_rx_bytes, s.wan_tx_bytes, s.wan_rx_pkts, s.wan_tx_pkts], [Some(70), Some(60), Some(7), Some(6)]);
+}
+
+/// Task 0824: the poller takes the time before and after the requests. The totals of a poll with a sleep in it
+/// are from an unknown time: the poll and the next one have no rate.
+#[tokio::test]
+async fn a_poll_with_a_sleep_in_it_gives_no_rate_until_the_second_poll_after_it() {
+    let night = 8 * 3600;
+    // The start and the end of each poll: seconds awake, seconds asleep.
+    let times = [[(0, 0), (1, 0)], [(15, 0), (16, 0)], [(30, 0), (31, night)], [(45, night), (46, night)], [(60, night), (61, night)]];
+    let reads = std::sync::Mutex::new(times.into_iter().flatten());
+    let mut poller = Poller::with_clock(move || {
+        let (awake, asleep) = reads.lock().unwrap().next().unwrap();
+        Now { real: Duration::from_secs(awake + asleep), awake: Duration::from_secs(awake) }
+    });
+    let cfg = router_of(TOTALS, "").await;
+    let mut rates = Vec::new();
+    for _ in times {
+        rates.push(poller.poll(Ipv4Addr::LOCALHOST, &cfg).await.unwrap().wan_rx_mbps);
+    }
+    assert_eq!(rates, [None, Some(0.0), None, None, Some(0.0)]);
 }
 
 /// Task 0667: a poll is a read only when a value came. The error says whether the router answered.

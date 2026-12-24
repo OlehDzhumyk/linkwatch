@@ -79,6 +79,7 @@ fn a_bundle_has_the_reader_states_and_no_raw_total_of_the_router() {
     assert_eq!(bundled(reader), want);
 
     let router = json!({"type": "router", "wan_rx_mbps": 1.5, "wan_rx_bytes": 987_650_000_123_u64, "wan_tx_bytes": 876_540_000_321_u64,
+        "wan_rx_pkts": 765_430_000_213_u64, "wan_tx_pkts": 654_320_000_132_u64,
         "counter_reset": true});
     assert_eq!(bundled(router), json!({"ts": TS, "type": "router", "wan_rx_mbps": 1.5, "counter_reset": true}));
     let host = json!({"type": "host", "clock_synced": true, "clock_offset_ms": -0.25, "clock_max_error_ms": 12.5});
@@ -102,6 +103,22 @@ fn a_bundle_has_the_transmit_watchdog_without_its_total() {
     assert_eq!(link(grew), json!({"queues": 4, "grew": 2, "why": "queues_changed", "meaning": "counts"}));
     let none = json!({"queues": 4, "total": 0, "grew": 0, "meaning": "not_known"});
     assert_eq!(link(none), json!({"queues": 4, "grew": 0, "meaning": "not_known"}));
+}
+
+/// Task 0649: the bundle says what the kernel saw on the radio link, and which notices are missing.
+#[test]
+fn a_bundle_has_the_radio_notices_with_their_counts() {
+    let rows = [
+        json!({"kind": "radio_notice", "notice": "packet_loss", "iface": "wlo1", "packets": 50}),
+        json!({"kind": "radio_notice", "notice": "gap", "iface": "wlo1", "of": "beacon_loss", "lost": 7}),
+        json!({"kind": "radio_notice", "notice": "gap"}),
+    ];
+    for event in rows {
+        let mut want = event.clone();
+        (want["type"], want["ts"]) = (want["kind"].take(), TS.into());
+        want.as_object_mut().unwrap().remove("kind");
+        assert_eq!(bundled(event), want);
+    }
 }
 
 /// Task 0751: a tick says if another program scanned, and how IPv6 was, with roles for addresses.

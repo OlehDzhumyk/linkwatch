@@ -128,6 +128,12 @@ event.network_info.fingerprint.isp_hop
 event.network_info.fingerprint.subnet
 event.note
 event.note.text
+event.radio_notice
+event.radio_notice.iface
+event.radio_notice.lost
+event.radio_notice.notice
+event.radio_notice.of
+event.radio_notice.packets
 event.reader_state
 event.reader_state.changes
 event.reader_state.iface
@@ -276,10 +282,12 @@ router.uptime_s
 router.wan_access
 router.wan_rx_bytes
 router.wan_rx_mbps
+router.wan_rx_pkts
 router.wan_rx_pps
 router.wan_status
 router.wan_tx_bytes
 router.wan_tx_mbps
+router.wan_tx_pkts
 router.wan_tx_pps
 sample
 sample.dns

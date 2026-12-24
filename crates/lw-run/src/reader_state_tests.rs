@@ -7,6 +7,7 @@ use crate::model::{IfaceRole, ScanBss, SurveyEntry, WifiStation};
 use crate::public_addr_task::{PathNet, PathPlan, public_addr_loop};
 use crate::wifi_tasks::{WifiPoll, WifiRead, read_scan};
 use anyhow::anyhow;
+use lw_sense::wifi::netlink::{BadReply, NoAnswer};
 use std::io;
 use std::net::SocketAddrV4;
 
@@ -130,7 +131,7 @@ fn wifi_path(ctx: &Ctx) {
 /// H4 (off, not here) and H8: what is known without a read has its own state, and a path without a reader too.
 #[tokio::test]
 async fn off_by_config_and_not_on_this_host_are_two_states() {
-    use ReaderName::{RouterUpnp, Stun, WifiScan, WifiStation, WifiSurvey};
+    use ReaderName::{RouterUpnp, Stun, WifiNotices, WifiScan, WifiStation, WifiSurvey};
     use ReaderState::{NotHere, Off};
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = Config::default();
@@ -143,12 +144,12 @@ async fn off_by_config_and_not_on_this_host_are_two_states() {
     // Twice: the task says it each minute, the session has it once.
     note_fixed_states(&ctx, true);
     note_fixed_states(&ctx, true);
-    let no_wifi = |why| [WifiStation, WifiSurvey, WifiScan].map(|r| (r, None, NotHere, Some(why)));
+    let no_wifi = |why| [WifiStation, WifiSurvey, WifiScan, WifiNotices].map(|r| (r, None, NotHere, Some(why)));
     let mut want = vec![(RouterUpnp, None, Off, None), (Stun, eth(), Off, None)];
     want.extend(no_wifi(ReaderWhy::NoSource));
     assert_eq!(states(events_so_far(&ctx, &mut feed).await), want);
 
-    // A Wi-Fi path joins: only the scan is off by config; the two others wait for their first read.
+    // A Wi-Fi path joins: only the scan is off by config; the others wait for their first read.
     wifi_path(&ctx);
     note_fixed_states(&ctx, true);
     assert_eq!(states(events_so_far(&ctx, &mut feed).await), [(Stun, wlx(), Off, None), (WifiScan, wlx(), Off, None)]);
@@ -173,7 +174,7 @@ async fn off_by_config_and_not_on_this_host_are_two_states() {
     wifi_path(&ctx);
     note_fixed_states(&ctx, false);
     let got = states(events_so_far(&ctx, &mut feed).await);
-    assert_eq!(got[1..], [WifiStation, WifiSurvey, WifiScan].map(|r| (r, wlx(), NotHere, Some(ReaderWhy::NotBuilt))));
+    assert_eq!(got[1..], [WifiStation, WifiSurvey, WifiScan, WifiNotices].map(|r| (r, wlx(), NotHere, Some(ReaderWhy::NotBuilt))));
 }
 
 /// H5: a restarted task keeps the tracker of its session; a new session has a new one.
@@ -221,7 +222,7 @@ async fn a_refused_wifi_read_is_failed_with_the_cause_permission() {
     }
     assert_eq!(states(events_so_far(&ctx, &mut feed).await), []);
     poll.round(&ctx, &mut Radio);
-    read_scan(&ctx, &mut Radio, "wlx9", false);
+    read_scan(&ctx, &mut Radio, "wlx9", false, None);
     let bad = |reader, state, why| {
         let (state, why) = if WIFI_BUILT { (state, why) } else { (ReaderState::NotHere, ReaderWhy::NotBuilt) };
         (reader, Some("wlx9".to_string()), state, Some(why))
@@ -259,7 +260,7 @@ async fn an_empty_answer_of_the_radio_is_not_on() {
         for _ in 0..3 {
             poll.round(&ctx, &mut Empty);
         }
-        (0..3).for_each(|_| read_scan(&ctx, &mut Empty, "wlx9", fresh));
+        (0..3).for_each(|_| read_scan(&ctx, &mut Empty, "wlx9", fresh, None));
         let want = [
             (ReaderName::WifiStation, wlx(), ReaderState::On, None),
             (ReaderName::WifiSurvey, wlx(), ReaderState::NotHere, Some(ReaderWhy::NoSource)),
@@ -320,12 +321,17 @@ fn each_error_has_the_class_of_its_cause() {
     let wifi = |e: &anyhow::Error| wifi_why(true, "lw-none0", e);
     // Only on Linux linkwatch can see that an interface is gone.
     let gone = if WIFI_BUILT { ReaderWhy::NoSource } else { ReaderWhy::Unreadable };
+    let cut_reply = anyhow!(BadReply("cut".into())).context(NoAnswer).context("GET_STATION");
+    assert!(wifi::scan_may_run(&cut_reply), "the kernel can have started the scan");
     let rows = [
         (wifi(&anyhow!(io::Error::from_raw_os_error(19))), ReaderWhy::NoSource),
         (wifi(&anyhow!("interface lw-none0 not found")), gone),
         (wifi(&io(io::ErrorKind::PermissionDenied)), ReaderWhy::Permission),
         (wifi(&io(io::ErrorKind::WouldBlock)), ReaderWhy::NoAnswer),
         (wifi(&io(io::ErrorKind::Other)), ReaderWhy::Other),
+        // Review 0667 f13: a cut reply is an answer, also with the mark of a request without one.
+        (wifi(&cut_reply), ReaderWhy::Unreadable),
+        (wifi(&anyhow!("netlink reply timed out").context(NoAnswer).context("GET_STATION")), ReaderWhy::NoAnswer),
         (router_why(&anyhow!("no UPnP IGD SSDP response")), ReaderWhy::NoAnswer),
         (router_why(&io(io::ErrorKind::ConnectionRefused)), ReaderWhy::NoAnswer),
         (router_why(&io(io::ErrorKind::PermissionDenied)), ReaderWhy::Permission),

@@ -5,7 +5,7 @@
 use super::{Obj, Redactor, Section, codes, link};
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, HopClass, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace,
-    PmtuEvent, PmtuSize, PublicAddrEvent, ReaderStateEvent, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
+    PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -80,6 +80,7 @@ impl Redactor {
             // show the same address. The class alone waits for a reader that asks for it.
             EventKind::PublicAddr(PublicAddrEvent { iface: _, source: _, hash: _, class: _ }) => o("public_addr"),
             EventKind::ReaderState(r) => reader_state(o("reader_state"), r),
+            EventKind::RadioNotice(n) => radio_notice(o("radio_notice"), n),
             // Codes and a time. They belong into `levels` of the bundle (ADR 0018 D3), which no version fills yet.
             EventKind::EvidenceLevel(EvidenceLevelEvent { level: _, configured: _, until: _, why: _, not_met: _ }) => o("evidence_level"),
             // A kind of a newer version: nobody knows what is in it.
@@ -132,6 +133,12 @@ fn reader_state(o: Obj, r: &ReaderStateEvent) -> Obj {
         .put("since", since)
         .put("left_out_ipv6", left_out_ipv6)
         .put("left_out_port", left_out_port)
+}
+
+/// Task 0649. Codes and counts: the kernel's address of the other side is never stored.
+fn radio_notice(o: Obj, n: &RadioNoticeEvent) -> Obj {
+    let RadioNoticeEvent { notice, iface, packets, of, lost } = n;
+    o.put("notice", notice).put("iface", iface).put("packets", packets).put("of", of).put("lost", lost)
 }
 
 fn pmtu(o: Obj, p: &PmtuEvent) -> Obj {

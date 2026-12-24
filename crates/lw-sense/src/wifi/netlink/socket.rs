@@ -2,10 +2,11 @@
 //! signatures there.
 
 use super::{
-    CTRL_ATTR_FAMILY_ID, CTRL_ATTR_FAMILY_NAME, CTRL_ATTR_MCAST_GROUPS, CTRL_CMD_GETFAMILY, GENL_HDRLEN, GENL_ID_CTRL, MsgBuilder,
-    NLM_F_ACK, NLM_F_DUMP, NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, NLMSG_NOOP, NoAnswer, error_code, find, parse_attrs,
-    parse_mcast_groups, parse_messages,
+    BadReply, CTRL_ATTR_FAMILY_ID, CTRL_ATTR_FAMILY_NAME, CTRL_ATTR_MCAST_GROUPS, CTRL_CMD_GETFAMILY, GENL_HDRLEN, GENL_ID_CTRL,
+    MsgBuilder, NLM_F_ACK, NLM_F_DUMP, NLM_F_MULTI, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR, NLMSG_NOOP, NoAnswer, error_code, find,
+    parse_attrs, parse_mcast_groups, parse_messages,
 };
+use crate::rtnl_events::Received;
 use anyhow::{Context, Result, anyhow, bail};
 use std::io;
 use std::os::fd::AsRawFd;
@@ -40,24 +41,13 @@ impl GenlSocket {
         self.seq
     }
 
-    /// Receives one netlink datagram, returning `Ok(None)` on receive timeout or ENOBUFS.
-    pub fn recv_datagram(&mut self) -> Result<Option<Vec<u8>>> {
+    /// Receives one netlink datagram of a multicast group.
+    pub fn recv_datagram(&mut self) -> Result<Received> {
         use nix::sys::socket::{MsgFlags, recv};
         loop {
-            match recv(self.sock.as_raw_fd(), &mut self.buf, MsgFlags::MSG_TRUNC) {
-                Ok(n) => {
-                    if n > self.buf.len() {
-                        bail!("netlink datagram truncated ({n} > {} bytes)", self.buf.len());
-                    }
-                    return Ok(Some(self.buf[..n].to_vec()));
-                }
-                Err(nix::errno::Errno::EINTR) => continue,
-                Err(nix::errno::Errno::EAGAIN) => return Ok(None),
-                Err(nix::errno::Errno::ENOBUFS) => {
-                    tracing::warn!("netlink multicast buffer overrun (ENOBUFS), continuing");
-                    return Ok(None);
-                }
-                Err(e) => return Err(io::Error::from(e)).context("netlink recv failed"),
+            let got = recv(self.sock.as_raw_fd(), &mut self.buf, MsgFlags::MSG_TRUNC);
+            if got != Err(nix::errno::Errno::EINTR) {
+                return received(got, &self.buf);
             }
         }
     }
@@ -87,12 +77,12 @@ impl GenlSocket {
                 Err(e) => return Err(io::Error::from(e)).context("netlink recv failed"),
             };
             if n > self.buf.len() {
-                bail!("netlink reply truncated ({n} > {} bytes)", self.buf.len());
+                bail!(BadReply(format!("cut: {n} of at most {} bytes", self.buf.len())));
             }
-            for m in parse_messages(&self.buf[..n])? {
+            for m in parse_messages(&self.buf[..n]).map_err(BadReply::of)? {
                 seen += 1;
                 if seen > MAX_MSGS {
-                    bail!("netlink reply has too many messages");
+                    bail!(BadReply("too many messages".into()));
                 }
                 if m.seq != seq {
                     continue; // stale reply of an earlier, timed-out request
@@ -100,7 +90,7 @@ impl GenlSocket {
                 match m.ty {
                     NLMSG_NOOP => {}
                     NLMSG_ERROR => {
-                        let code = error_code(m.payload)?;
+                        let code = error_code(m.payload).map_err(BadReply::of)?;
                         if code == 0 {
                             return Ok(Ok(out));
                         }
@@ -146,6 +136,26 @@ impl GenlSocket {
     }
 }
 
+/// What one receive of a multicast group gave.
+fn received(got: nix::Result<usize>, buf: &[u8]) -> Result<Received> {
+    use nix::errno::Errno;
+    match got {
+        Ok(n) => match buf.get(..n) {
+            Some(d) => Ok(Received::Datagram(d.to_vec())),
+            None => {
+                tracing::warn!("netlink multicast datagram cut ({n} > {} bytes), continuing", buf.len());
+                Ok(Received::Overrun)
+            }
+        },
+        Err(Errno::EAGAIN) => Ok(Received::Idle),
+        Err(Errno::ENOBUFS) => {
+            tracing::warn!("netlink multicast buffer overrun (ENOBUFS), continuing");
+            Ok(Received::Overrun)
+        }
+        Err(e) => Err(io::Error::from(e)).context("netlink recv failed"),
+    }
+}
+
 fn open_socket_with_timeout(group_id: Option<u32>, timeout: Duration, set_send_timeout: bool) -> Result<netlink_sys::Socket> {
     use nix::sys::socket::{setsockopt, sockopt};
     let mut sock = netlink_sys::Socket::new(netlink_sys::protocols::NETLINK_GENERIC).context("cannot open netlink socket")?;
@@ -163,4 +173,41 @@ fn open_socket_with_timeout(group_id: Option<u32>, timeout: Duration, set_send_t
 
 fn req_wants_no_ack(req: &[u8]) -> bool {
     req.get(6..8).is_some_and(|f| u16::from_ne_bytes([f[0], f[1]]) & NLM_F_ACK == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nix::errno::Errno;
+
+    /// Task 0649 (H2): lost messages are not "nothing arrived".
+    #[test]
+    fn an_overrun_and_a_cut_datagram_are_not_idle() {
+        let buf = [1, 2, 3, 4];
+        assert_eq!(received(Ok(3), &buf).unwrap(), Received::Datagram(vec![1, 2, 3]));
+        assert_eq!(received(Err(Errno::EAGAIN), &buf).unwrap(), Received::Idle);
+        assert_eq!(received(Err(Errno::ENOBUFS), &buf).unwrap(), Received::Overrun);
+        assert_eq!(received(Ok(5), &buf).unwrap(), Received::Overrun);
+        assert!(received(Err(Errno::EBADF), &buf).is_err());
+    }
+
+    /// Review 0667 f13, with a real answer of the kernel: the controller family is always there, and its
+    /// answer does not fit in 64 bytes.
+    #[test]
+    fn a_cut_reply_of_the_kernel_is_a_bad_reply() {
+        let mut sock = GenlSocket::open(Duration::from_secs(2)).unwrap();
+        sock.family_id("nlctrl").expect("the whole answer");
+        sock.buf.truncate(64);
+        let e = sock.family_id("nlctrl").unwrap_err();
+        assert!(e.is::<BadReply>() && e.is::<NoAnswer>(), "{e:#}");
+    }
+
+    #[test]
+    fn a_reply_that_does_not_come_is_no_bad_reply() {
+        let mut sock = GenlSocket::open(Duration::from_millis(20)).unwrap();
+        // A message without the request flag gets no answer.
+        let seq = sock.next_seq();
+        let e = sock.request(&MsgBuilder::new(GENL_ID_CTRL, 0, seq, CTRL_CMD_GETFAMILY, 1).finish(), seq).unwrap_err();
+        assert!(!e.is::<BadReply>() && e.is::<NoAnswer>(), "{e:#}");
+    }
 }

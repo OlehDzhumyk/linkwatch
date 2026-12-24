@@ -3,7 +3,14 @@
 /**
  * Read-only router telemetry collected via UPnP IGD (optional, disabled by default).
  */
-export type RouterSample = { source?: string, model?: string, wan_access?: string, phy_status?: string, wan_status?: string, last_error?: string, uptime_s?: number, link_down_mbps?: number, link_up_mbps?: number, wan_rx_mbps?: number, wan_tx_mbps?: number, wan_rx_pps?: number, wan_tx_pps?: number, 
+export type RouterSample = { source?: string, model?: string, wan_access?: string, phy_status?: string, wan_status?: string, last_error?: string, uptime_s?: number, link_down_mbps?: number, link_up_mbps?: number, 
+/**
+ * The mean rate of received data on the WAN side since the last poll with an answer, in Mbit/s. The time
+ * has the sleep of the host in it. Absent: not certain (no total before, less than 1 s or more than 300 s
+ * between the polls, a sleep in one of the two polls, a total that went back over a sleep). The other
+ * three rates have the same rule.
+ */
+wan_rx_mbps?: number, wan_tx_mbps?: number, wan_rx_pps?: number, wan_tx_pps?: number, 
 /**
  * True when the router's cumulative byte counter is clamped at i32/u32 MAX.
  */
@@ -18,6 +25,16 @@ wan_rx_bytes?: number,
  * As `wan_rx_bytes`, for sent bytes.
  */
 wan_tx_bytes?: number, 
+/**
+ * The counter of received packets on the WAN side as the router gave it: a running total, as
+ * `wan_rx_bytes`. It can decide `counter_reset` too. Absent: the router did not give it, or a version
+ * before task 0824 wrote the line. Not for guests and not for the evidence bundle.
+ */
+wan_rx_pkts?: number, 
+/**
+ * As `wan_rx_pkts`, for sent packets.
+ */
+wan_tx_pkts?: number, 
 /**
  * The router set its counters back since the last poll with an answer: true, a total went back and it is
  * not a 32-bit overflow; false, a total went on that no line reaches from 0 since that poll. Absent: not

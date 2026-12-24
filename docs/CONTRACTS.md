@@ -109,11 +109,27 @@ is never counted as a kept line.
   **What it does not say:** which side stopped the queue. Pause frames of the switch can stop it too (by reading, not
   tested), so a count alone does not clear the network. `mac80211` and `brcmfmac` have no `ndo_tx_timeout` in 6.12: such a
   Wi-Fi path gives 0 always.
-- `router.wan_rx_bytes` and `wan_tx_bytes` are the counters of the router as it gave them (32-bit ones
+- The event `radio_notice` (`RadioNoticeEvent`, `crates/lw-model/src/model/radio_notice.rs`, task 0649): the
+  kernel said "no beacon" or "no acknowledgement" on a Wi-Fi link (nl80211 CQM). It is a symptom of the link
+  between the adapter and the other radio. It does not say which side failed: the adapter, its driver, power save
+  or load of this host can cause it. No reader may name the access point from it. `wifi_notices` `on` in
+  `reader_state` says only that the source is open. Ask only `radio_notice_support`: `NotRead` (an older session,
+  or no open source), `NotKnown` (open, but this driver sent none yet) or `Sends`; the first two are never "no
+  loss". The kernel does not send "no beacon" in a scan, or on a link of Wi-Fi 7 with more than one radio link; "no
+  acknowledgement" can be about a direct peer (TDLS). At most 10 events in a burst for each path and kind, then
+  one in 10 s: the count of the others is `lost` of a `gap`. A `gap` without `lost` says that messages before it
+  can be missing: the kernel dropped them, they could not be read, or the group was opened again (an interface
+  has a new kernel index: a reload of cfg80211 ends each membership without an error). After such a
+  `gap` a second `on` is not stored when the state did not change: the `gap` and a `task_restart` mark the time.
+  linkwatch only listens: it never sets a CQM threshold.
+- `router.wan_rx_bytes`, `wan_tx_bytes`, `wan_rx_pkts` and `wan_tx_pkts` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that
   no line reaches from 0 since the poll before. A router with only 32-bit byte totals gets no mark, except
   when a total leaves the 32-bit limit where it stood; the raw totals are stored.
+- A rate over the counters of another device needs the real time with the sleep of the host
+  (`lw_clock::boot_ns`), never `Instant` and never the wall clock (`crates/lw-router/src/poll_time.rs`, task 0824). A
+  counter of this host stands still in a sleep: its time is `mono_ns`.
 - Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their
   own version `DAILY_SCHEMA_VERSION` (`crates/lw-model/src/daily_summary.rs`, `daily_readable`).
   A newer file is skipped and counted (`session::daily::read_all`), and never built again. Only

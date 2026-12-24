@@ -22,6 +22,8 @@ pub enum ReaderName {
     WifiSurvey,
     /// The scan results: the records `scan`.
     WifiScan,
+    /// The listener for the notices of the kernel about the radio link: the event `radio_notice` (task 0649).
+    WifiNotices,
     /// The list of DNS servers of the host, for the two counts of [`ReaderStateEvent`].
     DnsServers,
     /// The transmit watchdog counters of a path: `tx_watchdog` in the records `counters` (Linux). `on` says that
@@ -39,6 +41,8 @@ pub enum ReaderName {
 pub enum ReaderState {
     /// It reads: the last read gave at least one value. Another value of the same read can be absent, because
     /// the source does not have it or did not give it this time: the state does not tell these two apart.
+    /// A listener (`wifi_notices`) has no read with a value: `on` says that the source is open, and not that this
+    /// driver sends a notice. Ask `radio_notice_support` for that.
     On,
     /// The config turns it off.
     Off,

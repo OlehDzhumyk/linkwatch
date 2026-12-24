@@ -163,6 +163,8 @@ pub enum EventKind {
     Signals(crate::SignalSet),
     /// A reader of the host works, or does not (task 0667). No event: "not read", see `reader_state_at_end`.
     ReaderState(crate::ReaderStateEvent),
+    /// A notice of the kernel about the radio link (task 0649). No event: see `radio_notice_support`.
+    RadioNotice(crate::RadioNoticeEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,

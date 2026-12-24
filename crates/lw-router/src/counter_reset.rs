@@ -4,6 +4,7 @@
 //! cleared it (restart, new firmware, a button). Only the second one breaks the volume of a day. The mark says
 //! "yes" or "no" only when it is certain; the raw totals are in the record, so a reader can judge the rest.
 
+use super::poll_time::PollTime;
 use std::time::Duration;
 
 /// The totals of one poll: received and sent bytes, received and sent packets.
@@ -15,18 +16,11 @@ const MAX_RATES: [f64; 4] = [super::MAX_BYTE_RATE, super::MAX_BYTE_RATE, super::
 
 const U32_SPAN: u64 = 1 << 32;
 
-/// The time of a poll on both clocks, each from any fixed start. Only the wall clock counts the sleep of
-/// the host, and only the other one never jumps.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct At {
-    pub(crate) mono: Duration,
-    pub(crate) wall: Duration,
-}
-
+/// A total, and the start of its poll on the clock that counts the sleep of the host.
 #[derive(Debug, Clone, Copy)]
 struct Seen {
     total: u64,
-    at: At,
+    since: Duration,
 }
 
 /// What two totals of one counter say.
@@ -51,7 +45,7 @@ pub(crate) struct ResetWatch {
 
 impl ResetWatch {
     /// Notes the totals of a poll that `host` answered. The result is `RouterSample::counter_reset`.
-    pub(crate) fn note(&mut self, host: &str, totals: Totals, at: At) -> Option<bool> {
+    pub(crate) fn note(&mut self, host: &str, totals: Totals, time: PollTime) -> Option<bool> {
         if self.host != host {
             *self = Self { host: host.to_string(), last: [None; 4] };
         }
@@ -59,27 +53,33 @@ impl ResetWatch {
         for ((last, total), max_rate) in self.last.iter_mut().zip(totals).zip(MAX_RATES) {
             // An absent total forgets the one before: the reset can be in this poll, and the next total would
             // show it a second time.
-            let before = std::mem::replace(last, total.map(|total| Seen { total, at }));
-            steps.extend(before.zip(*last).and_then(|(before, now)| step(before, now, max_rate)));
+            let before = std::mem::replace(last, total.map(|total| Seen { total, since: time.start.real }));
+            // From the start of that poll to the end of this one: the longest time that the totals can be apart,
+            // also when the host slept in a poll.
+            steps.extend(before.zip(total).and_then(|(before, now)| step(before.total, now, max_rate * gap(before.since, time))));
         }
         verdict(&steps)
     }
 }
 
-/// None: the counter says nothing. It stands at its limit, it did not move (0 stays 0 after a reset too), or it
-/// can have grown to its new value from 0.
-fn step(before: Seen, now: Seen, max_rate: f64) -> Option<Step> {
-    let at_limit = super::is_clamped(before.total);
-    let gap = now.at.mono.saturating_sub(before.at.mono).max(now.at.wall.saturating_sub(before.at.wall)).as_secs_f64();
-    if now.total >= before.total {
-        let from_zero = now.total as f64 <= max_rate * gap;
-        return (!at_limit && now.total > before.total && !from_zero).then_some(Step::Forward);
+fn gap(since: Duration, time: PollTime) -> f64 {
+    time.end.real.saturating_sub(since).as_secs_f64()
+}
+
+/// `reach`: the most that the counter can grow between the two totals. None: the counter says nothing. It
+/// stands at its limit, it did not move (0 stays 0 after a reset too), or it can have grown to its new value
+/// from 0.
+fn step(before: u64, now: u64, reach: f64) -> Option<Step> {
+    let at_limit = super::is_clamped(before);
+    if now >= before {
+        let from_zero = now as f64 <= reach;
+        return (!at_limit && now > before && !from_zero).then_some(Step::Forward);
     }
     // A small step back is no reset: a router can add up its ports in another order.
-    if now.total > before.total / 2 {
+    if now > before / 2 {
         return Some(Step::Back);
     }
-    let overflow_possible = !at_limit && before.total < U32_SPAN && (U32_SPAN - before.total + now.total) as f64 <= max_rate * gap;
+    let overflow_possible = !at_limit && before < U32_SPAN && (U32_SPAN - before + now) as f64 <= reach;
     Some(if overflow_possible { Step::Back } else { Step::Reset })
 }
 
@@ -94,20 +94,22 @@ fn verdict(steps: &[Step]) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::poll_time::Now;
 
     const GB: u64 = 1_000_000_000;
     const TOP: u64 = u32::MAX as u64;
 
-    fn at(mono_s: u64, wall_s: u64) -> At {
-        At { mono: Duration::from_secs(mono_s), wall: Duration::from_secs(1000 + wall_s) }
+    /// A poll that takes no time, `awake_s` awake and `asleep_s` asleep after the start.
+    fn at(awake_s: u64, asleep_s: u64) -> PollTime {
+        let now = Now { real: Duration::from_secs(1000 + awake_s + asleep_s), awake: Duration::from_secs(awake_s) };
+        PollTime { start: now, end: now }
     }
 
-    /// The mark of the second of two polls, `awake_s` apart on the monotonic clock and `asleep_s` more on the
-    /// wall clock.
+    /// The mark of the second of two polls, `awake_s` and `asleep_s` apart.
     fn mark(before: Totals, after: Totals, awake_s: u64, asleep_s: u64) -> Option<bool> {
         let mut w = ResetWatch::default();
         assert_eq!(w.note("r", before, at(0, 0)), None, "the first poll compares nothing");
-        w.note("r", after, at(awake_s, awake_s + asleep_s))
+        w.note("r", after, at(awake_s, asleep_s))
     }
 
     #[test]
@@ -146,7 +148,7 @@ mod tests {
         }
     }
 
-    /// H7: the monotonic clock stands still while the host sleeps, but the router counts on.
+    /// H7: the router counts on while the host sleeps.
     #[test]
     fn a_night_of_sleep_leaves_time_for_an_overflow_of_the_packets() {
         let (before, after) = ([None, None, Some(2_000_000_000), None], [None, None, Some(900_000_000), None]);
@@ -156,6 +158,16 @@ mod tests {
         let more = [None, None, Some(2_000_000_100), None];
         assert_eq!(mark(before, more, 15, 0), Some(false));
         assert_eq!(mark(before, more, 15, 8 * 3600), None);
+    }
+
+    /// Task 0824: the total is from before the sleep in its poll, and the packets count in that night.
+    #[test]
+    fn a_sleep_in_a_poll_leaves_time_for_an_overflow_too() {
+        let mut w = ResetWatch::default();
+        let packets = |n: u64| [None, None, Some(n), None];
+        w.note("r", packets(2_000_000_000), PollTime { start: at(0, 0).start, end: at(1, 8 * 3600).end });
+        assert_eq!(w.note("r", packets(900_000_000), at(16, 8 * 3600)), None);
+        assert_eq!(w.note("r", packets(100), at(31, 8 * 3600)), Some(true), "the next poll is certain again");
     }
 
     /// Round 2, f2: a total that was absent in the poll of the reset does not give the same reset again.
@@ -168,7 +180,7 @@ mod tests {
             ([Some(5000), Some(4500), Some(40), Some(30)], None),
         ];
         for (i, (totals, want)) in (0..).zip(polls) {
-            assert_eq!(w.note("r", totals, at(15 * i, 15 * i)), want, "poll {i}");
+            assert_eq!(w.note("r", totals, at(15 * i, 0)), want, "poll {i}");
         }
     }
 

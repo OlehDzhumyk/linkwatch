@@ -201,6 +201,8 @@ fn router() -> RouterSample {
         bytes_saturated: true,
         wan_rx_bytes: Some(1),
         wan_tx_bytes: Some(1),
+        wan_rx_pkts: Some(1),
+        wan_tx_pkts: Some(1),
         counter_reset: Some(true),
     }
 }
@@ -417,6 +419,13 @@ fn trace_events() -> Vec<EventKind> {
             since: Some(at()),
             left_out_ipv6: Some(1),
             left_out_port: Some(1),
+        }),
+        RadioNotice(crate::model::RadioNoticeEvent {
+            notice: crate::model::RadioNotice::Gap,
+            iface: Some(text()),
+            packets: Some(1),
+            of: Some(crate::model::RadioNotice::PacketLoss),
+            lost: Some(1),
         }),
     ]
 }
@@ -698,5 +707,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::PublicAddr(_) => "public_addr",
         E::Signals(_) => "signals",
         E::ReaderState(_) => "reader_state",
+        E::RadioNotice(_) => "radio_notice",
     );
 }

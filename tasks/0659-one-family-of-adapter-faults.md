@@ -23,6 +23,8 @@ Step 1 of task 0600 must be merged first (not the whole task): it brings `driver
 - [ ] A carrier loss in the same tick as "interface gone" is a part of the reset and does not contradict it.
 - [ ] The family is "not known" only when none of its sources can be read. A session without the field gives the same result as before.
 - [ ] S3 gives the text of the document, with a control row without the count. Each changed golden entry is explained.
+- [ ] From 0650: the window goes back by the waiting time, its check and one reading interval of 10 s. Before kernel 6.10 the count can come about 11 s late with the default of 5 s (from the kernel code, not measured). A driver can change the time.
+- [ ] From 0650: a count alone does not clear the network. Pause frames of a switch can possibly stop a queue too (by reading, not tested). A total of 0 with `meaning: not_known` is no evidence.
 
 ## How to check
 
