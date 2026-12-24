@@ -119,7 +119,7 @@ fn many_names_do_not_make_a_text_slow() {
     for _ in 0..2000 {
         assert!(hidden(&n, &text).starts_with("place-2000, [hidden]: no name"));
     }
-    assert!(start.elapsed() < std::time::Duration::from_secs(20), "{:?}", start.elapsed());
+    assert!(start.elapsed() < std::time::Duration::from_secs(5), "{:?}", start.elapsed());
 }
 
 /// H4: free text loses the names that the service knows. The words of our findings stay.

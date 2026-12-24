@@ -131,6 +131,43 @@ async fn each_field_with_a_name_has_its_own_rule() {
     assert!(failed.is_empty(), "{} failures:\n{}", failed.len(), failed.join("\n"));
 }
 
+/// A full id (`Qb/Qf/Qp`) is long, so free text finds it. The ids of this site have the form of our
+/// neutral ids, and free text keeps those.
+#[tokio::test]
+async fn each_field_with_a_full_id_has_its_own_rule() {
+    let own = [("Qb", "building-9"), ("Qf", "unit-9"), ("Qg", "unit-8"), ("Qr", "room-9"), ("Qp", "point-9")];
+    let site = own.iter().fold(SITE.to_string(), |s, (from, to)| s.replace(from, to));
+    let dir = tempfile::tempdir().unwrap();
+    let room = "building-9/unit-9/room-9";
+    let (a, b) = (meta_of(ROOM, room, "Ql"), meta_of(SHELF, room, "Ql"));
+    let state = state_of(dir.path(), vec![a, b], None, Some(&site)).await;
+    let (router, seen_router) = ("building-9/unit-9/point-9", "building-1/unit-1/point-1");
+    let seen_room = "building-1/unit-1/room-1";
+    let in_site = "/buildings/0/floors/0/units/0/rooms/0";
+    let compare = "/api/compare?sessions=ROOM,SHELF";
+    let rows = [
+        (compare, "/sessions/0/point".to_string(), room, seen_room),
+        (compare, "/sessions/0/rf/router_point".into(), router, seen_router),
+        ("/api/site", format!("{in_site}/rf/router_point"), router, seen_router),
+        ("/api/site", format!("{in_site}/full_id"), room, seen_room),
+        ("/api/site", format!("{in_site}/above/0/point"), "building-9/unit-8/room-9", "building-1/unit-2/room-2"),
+        ("/api/plan", "/items/0/point".into(), room, seen_room),
+        ("/api/sessions", "/sessions/0/point".into(), room, seen_room),
+        ("/api/sessions", "/sessions/0/summary/point".into(), room, seen_room),
+    ];
+    let mut failed = Vec::new();
+    for (route, field, stored, shown) in rows {
+        let ask = async |role, a: &str, b: &str| body(&state, role, &route.replace("ROOM", a).replace("SHELF", b)).await.1;
+        let owner = ask(Role::Owner, ROOM, SHELF).await;
+        let guest = ask(Role::View, "20260301T120000Z", "20260301T130000Z").await;
+        let got = [&owner, &guest].map(|v| v.pointer(&field).and_then(|v| v.as_str()).map(str::to_string));
+        if got != [Some(stored.to_string()), Some(shown.to_string())] {
+            failed.push(format!("{route} {field}: {got:?}"));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 /// Review r1 f2: a page with a name such as `table` is, for a guest, the page with any other name.
 #[tokio::test]
 async fn a_name_that_is_a_word_of_the_page_changes_no_tag_no_style_and_no_key() {
