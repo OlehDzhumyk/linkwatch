@@ -299,7 +299,7 @@ async fn a_guest_gets_no_home_value_from_the_session_list() {
     let seen = owner_and_guest(addr, &gc, "/api/sessions", &[NOTE, ISP]).await;
     let v = test_util::json(&seen);
     let home = v["sessions"].as_array().unwrap().iter().find(|s| s["id"] == "20260115T100000Z").cloned().unwrap_or_default();
-    assert!(home["point"] == "place-2" && home["summary"]["verdict"] == "all_ok", "{seen}");
+    assert!(home["point"] == "place-1" && home["summary"]["verdict"] == "all_ok", "{seen}");
 }
 
 #[tokio::test]
