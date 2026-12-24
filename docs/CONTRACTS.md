@@ -92,6 +92,16 @@ is never counted as a kept line.
   between comes with a later read, with its time in `since` and the hidden changes in `changes`. A reader
   says each state again in each new session and after a restart. `dns_servers` has two counts and never
   an address. A new reader: a value in `ReaderName` and one call of `Ctx::note_read`.
+- The event `radio_notice` (`RadioNoticeEvent`, `crates/lw-model/src/model/radio_notice.rs`, task 0649): the
+  kernel said "no beacon" or "no acknowledgement" on a Wi-Fi link (nl80211 CQM). It is a symptom of the link
+  between the adapter and the other radio. It does not say which side failed: the adapter, its driver, power save
+  or load of this host can cause it. No reader may name the access point from it. `wifi_notices` `on` in
+  `reader_state` says only that the source is open. Ask only `radio_notice_support`: `NotRead` (an older session,
+  or no open source), `NotKnown` (open, but this driver sent none yet) or `Sends`; the first two are never "no
+  loss". The kernel does not send "no beacon" in a scan, or on a link of Wi-Fi 7 with more than one radio link; "no
+  acknowledgement" can be about a direct peer (TDLS). At most 10 events in a burst for each path and kind, then
+  one in 10 s: the count of the others is `lost` of a `gap`. A `gap` without `lost` is messages that the kernel
+  dropped or that could not be read. linkwatch only listens: it never sets a CQM threshold.
 - `router.wan_rx_bytes` and `wan_tx_bytes` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that
