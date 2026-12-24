@@ -93,7 +93,8 @@ pub(crate) struct SessionIds {
 }
 
 impl SessionIds {
-    fn with_key(mut self) -> Result<Self, getrandom::Error> {
+    /// These ids with a key; a key that is there stays.
+    pub(super) fn with_key(mut self) -> Result<Self, getrandom::Error> {
         if self.key.is_none() {
             let mut key = [0; 32];
             getrandom::fill(&mut key)?;

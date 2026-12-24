@@ -51,9 +51,9 @@ const FREE_POINT: &str = "Qfree nook";
 const LABEL_MARK: &str = "Qlabel";
 const LABEL: &str = "Qlabel evening";
 /// The stored ids: two sessions of one time stamp at one point, one at [`FREE_POINT`], the running one.
-const PAST: &str = "20260301T120000Z_Qhouse_Qflat_Qroom";
-const PAST2: &str = "20260301T120000Z_Qhouse_Qflat_Qroom-2";
-const FREE: &str = "20260301T130000Z_Qfree_nook";
+pub(super) const PAST: &str = "20260301T120000Z_Qhouse_Qflat_Qroom";
+pub(super) const PAST2: &str = "20260301T120000Z_Qhouse_Qflat_Qroom-2";
+pub(super) const FREE: &str = "20260301T130000Z_Qfree_nook";
 const CUR: &str = "20260301T140000Z_Qhouse_Qflat_Qspot";
 /// A session that the retention deleted: no answer can look it up.
 const GONE: &str = "20260201T080000Z_Qhouse_Qflat_Qspot";
@@ -88,12 +88,12 @@ const PRIVATE: [&str; 22] = [
 const SIGN_IN: [&str; 1] = ["/api/home"];
 
 /// `target` as the owner (`{past}` is the stored id) or a guest asks it: a guest has its own ids.
-fn target_for(target: &str, role: Role) -> String {
-    let ids = match role {
-        Role::Owner => [("{past2}", PAST2), ("{past}", PAST), ("{free}", FREE)],
-        Role::View | Role::Anonymous => [("{past2}", "20260301T120000Z.2"), ("{past}", "20260301T120000Z"), ("{free}", "20260301T130000Z")],
-    };
-    crate::test_util::guest_target(target, &ids)
+/// [`a_guest_opens_each_session_of_its_list`] proves that these are the ids of the list.
+async fn target_for(state: &AppState, target: &str, role: Role) -> String {
+    let reader = crate::api::guest_names::Reader::of(state, role).await;
+    [("{past2}", PAST2), ("{past}", PAST), ("{free}", FREE)]
+        .into_iter()
+        .fold(target.to_string(), |t, (name, id)| t.replace(name, &reader.session_id(id)))
 }
 
 /// How the test calls a route.
@@ -308,7 +308,7 @@ fn network() -> NetworkFingerprint {
     }
 }
 
-fn meta(id: &str) -> SessionMeta {
+pub(super) fn meta(id: &str) -> SessionMeta {
     let (start, point) = match id {
         FREE => (t(3600), FREE_POINT),
         CUR => (t(7200), LIVE_POINT),
@@ -434,9 +434,14 @@ fn live() -> Live {
 /// A stopped session `id` of 5 minutes on the path `WLX`: bad from 100 s to 160 s, a mark at
 /// 130 s, every record of [`records`] at 10 s.
 fn write_session(data: &Path, id: &str) {
-    let meta = meta(id);
+    write_meta(data, &meta(id));
+}
+
+/// [`write_session`] with this meta.
+pub(super) fn write_meta(data: &Path, meta: &SessionMeta) {
+    let id = meta.session.as_str();
     let at = |s: i64| meta.started + chrono::TimeDelta::seconds(s);
-    let mut s = SynthSession::create(data, &meta, at(0)).unwrap();
+    let mut s = SynthSession::create(data, meta, at(0)).unwrap();
     let mark = Mark { id: "m-20260301T120210Z-0001".into(), at: at(130), source: MarkSource::Web, note: None, late: false };
     for second in 0..300 {
         let mut recs = vec![Record::Sample(sample((100..160).contains(&second)))];
@@ -452,7 +457,7 @@ fn write_session(data: &Path, id: &str) {
     let beat = serde_json::json!({ "ts": at(299), "boot_id": "b", "mono_ns": 1 });
     std::fs::write(data.join(id).join(crate::store::HEARTBEAT_FILE), beat.to_string()).unwrap();
     // The summary of the live loop: the ISP hop, a map keyed by a server address and by the path.
-    let summary = serde_json::json!({ "session": id, "point": meta.point, "label": LABEL, "text": format!("the end of {id} in Qroom name"),
+    let summary = serde_json::json!({ "session": id, "point": meta.point, "label": meta.label, "text": format!("the end of {id} in Qroom name"),
         "verdict": "all_ok", "isp_hop": TARGET, "dns_servers": { IPV4: 3 }, "paths": { WLX: { "pct": 99.0 } } });
     std::fs::write(data.join(id).join("summary.json"), summary.to_string()).unwrap();
 }
@@ -524,13 +529,13 @@ fn start_check() -> (tokio::sync::watch::Sender<CheckRun>, StartCheckFeed) {
 }
 
 /// The server state over the fixture, and what must live as long as it.
-struct Fixture {
+pub(super) struct Fixture {
     _dir: tempfile::TempDir,
     _keep: (tokio::sync::watch::Sender<CheckRun>, tokio::sync::watch::Sender<bool>),
-    state: AppState,
+    pub(super) state: AppState,
 }
 
-async fn fixture() -> Fixture {
+pub(super) async fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().to_path_buf();
     tokio::task::spawn_blocking(move || {
@@ -556,7 +561,7 @@ fn app(state: &AppState, role: Role) -> axum::Router {
 }
 
 /// The status code, and the head with the body: the name of a file is in the head.
-async fn call(state: &AppState, role: Role, target: &str) -> (u16, String) {
+pub(super) async fn call(state: &AppState, role: Role, target: &str) -> (u16, String) {
     let req = axum::http::Request::builder().uri(target).body(axum::body::Body::empty()).unwrap();
     let resp = app(state, role).call(req).await.unwrap();
     let (code, head) = (resp.status().as_u16(), format!("{:?}", resp.headers()));
@@ -610,9 +615,9 @@ async fn no_guest_route_gives_an_address_a_mac_an_ssid_a_mac_form_name_or_the_na
                 (String::new(), &[][..])
             }
             Call::Get(target, code, owner_sees) => {
-                let (oc, owner) = call(&f.state, Role::Owner, &target_for(target, Role::Owner)).await;
+                let (oc, owner) = call(&f.state, Role::Owner, &target_for(&f.state, target, Role::Owner).await).await;
                 for role in [Role::View, Role::Anonymous] {
-                    let (gc, body) = call(&f.state, role, &target_for(target, role)).await;
+                    let (gc, body) = call(&f.state, role, &target_for(&f.state, target, role).await).await;
                     let want = if role == Role::Anonymous && SIGN_IN.contains(path) { 401 } else { *code };
                     if (oc, gc) != (*code, want) {
                         failed.push(format!("{target}: owner {oc}, {role:?} {gc}, want {code} and {want}: {owner}\n  guest: {body}"));
@@ -643,7 +648,7 @@ async fn no_guest_route_gives_an_address_a_mac_an_ssid_a_mac_form_name_or_the_na
 }
 
 /// The JSON body of [`call`].
-async fn body(state: &AppState, role: Role, target: &str) -> (u16, serde_json::Value) {
+pub(super) async fn body(state: &AppState, role: Role, target: &str) -> (u16, serde_json::Value) {
     let (code, text) = call(state, role, target).await;
     (code, text.split_once('\n').and_then(|(_, b)| serde_json::from_str(b).ok()).unwrap_or_default())
 }
@@ -657,7 +662,10 @@ async fn a_guest_opens_each_session_of_its_list() {
     let rows: Vec<(&str, &str)> =
         list["sessions"].as_array().unwrap().iter().map(|s| (s["id"].as_str().unwrap(), s["point"].as_str().unwrap())).collect();
     let room = "building-1/unit-1/room-1";
-    assert_eq!(rows, [("20260301T130000Z", "place-1"), ("20260301T120000Z.2", room), ("20260301T120000Z", room)]);
+    let [(free, "place-1"), (second, at2), (first, at1)] = rows[..] else { panic!("{rows:?}") };
+    assert_eq!((free, at1, at2), ("20260301T130000Z", room, room));
+    // Two sessions of one stamp: none has the bare stamp (review r1 f1).
+    assert!(first != second && [first, second].iter().all(|id| id.starts_with("20260301T120000Z.")), "{rows:?}");
     let (_, plan) = body(&f.state, Role::View, "/api/plan").await;
     let planned: Vec<_> = plan["items"].as_array().unwrap().iter().map(|i| i["point"].as_str().unwrap()).collect();
     assert!(rows.iter().all(|(_, p)| planned.contains(p)), "{plan}");
@@ -668,9 +676,9 @@ async fn a_guest_opens_each_session_of_its_list() {
             assert_eq!(body(&f.state, Role::View, &format!("/api/sessions/{id}/{part}")).await.0, 200, "{id} {part}");
         }
     }
-    let (_, cmp) = body(&f.state, Role::View, "/api/compare?sessions=20260301T120000Z,20260301T120000Z.2").await;
+    let (_, cmp) = body(&f.state, Role::View, &format!("/api/compare?sessions={first},{second}")).await;
     let labels: Vec<_> = cmp["sessions"].as_array().unwrap().iter().map(|r| r["label"].clone()).collect();
-    assert_eq!(labels, [format!("{room} (20260301T120000Z)"), format!("{room} (20260301T120000Z.2)")]);
+    assert_eq!(labels, [format!("{room} ({first})"), format!("{room} ({second})")]);
     assert_eq!(cmp["sessions"][0]["rf"]["router_point"], "building-1/unit-1/point-1", "the estimate of the site plan stays: {cmp}");
 }
 
@@ -697,6 +705,11 @@ async fn a_stored_session_id_is_as_unknown_to_a_guest_as_a_wrong_one() {
             let (_, other) = call(&f.state, role, &target.replace("ID", wrong)).await;
             let strip = |t: &str, id: &str| t.lines().last().unwrap_or_default().replace(id, "ID");
             assert_eq!((code, strip(&real, PAST)), (404, strip(&other, wrong)), "{target}");
+            // The bare stamp of two sessions, and a suffix that no session has.
+            for id in ["20260301T120000Z", "20260301T120000Z.0123456789abcdef", "20260301T120000Z.2"] {
+                let (code, text) = call(&f.state, role, &target.replace("ID", id)).await;
+                assert_eq!((code, strip(&text, id)), (404, strip(&other, wrong)), "{target} {id}");
+            }
         }
     }
 }
@@ -709,8 +722,15 @@ async fn a_guest_gets_no_cause_of_an_internal_error() {
     std::fs::remove_dir_all(&dir).unwrap();
     std::fs::write(&dir, "a file, not a directory").unwrap();
     let target = "/api/sessions/{free}/evidence";
-    let (code, owner) = body(&f.state, Role::Owner, &target_for(target, Role::Owner)).await;
+    let (code, owner) = body(&f.state, Role::Owner, &target_for(&f.state, target, Role::Owner).await).await;
     assert!(code == 500 && owner["error"].as_str().is_some_and(|e| !e.is_empty()), "{code}: {owner}");
-    let (code, seen) = body(&f.state, Role::View, &target_for(target, Role::View)).await;
+    let (lines, _g) = crate::pairing_routes::log_tests::capture();
+    let (code, seen) = body(&f.state, Role::View, &target_for(&f.state, target, Role::View).await).await;
     assert_eq!((code, seen), (500, serde_json::json!({ "error": "internal error" })));
+    // The host has the cause (review r1 f4), and the journal line has no point and no data directory.
+    let line = lines.visible().into_iter().find(|t| t.contains("/api/sessions/{id}/evidence")).expect("no line with the cause");
+    let os_error = std::fs::read_dir(&dir).unwrap_err().to_string();
+    assert!(line.contains(&os_error) && line.contains("20260301T130000Z"), "{line}");
+    let private = ["Qfree", "nook", &f.state.data_dir.to_string_lossy()];
+    assert!(private.iter().all(|p| !line.contains(*p)), "{line}");
 }

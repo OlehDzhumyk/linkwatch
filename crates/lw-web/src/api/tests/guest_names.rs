@@ -1,6 +1,6 @@
 //! Task 0840: the one mapping of places and sessions for a guest (`guest_names`).
 
-use crate::api::guest_names::{GuestNames, Known};
+use crate::api::guest_names::{GuestNames, Known, SessionIds};
 use crate::site::Site;
 use chrono::{DateTime, TimeDelta, Utc};
 
@@ -25,7 +25,7 @@ fn known(id: &str, at: i64, point: Option<&str>, label: Option<&str>) -> Known {
 }
 
 fn with_site(sessions: Vec<Known>) -> GuestNames {
-    GuestNames::new(Some(&Site::parse(SITE).unwrap()), sessions)
+    GuestNames::new(Some(&Site::parse(SITE).unwrap()), sessions, &mut SessionIds::default().with_key().unwrap())
 }
 
 /// What a guest reads for `text`.
@@ -65,15 +65,61 @@ fn a_new_session_moves_no_place_and_no_earlier_id() {
     assert_eq!(after.place("Sofa"), "place-2");
 }
 
+/// The names of the sessions `ids`, that all started at one time. `kept`: the ids of the process.
+fn of_one_stamp(ids: &[&str], kept: &mut SessionIds) -> GuestNames {
+    GuestNames::new(None, ids.iter().map(|id| known(id, 0, None, None)).collect(), kept)
+}
+
 #[test]
-fn sessions_of_one_stamp_get_different_ids() {
+fn sessions_of_one_stamp_get_different_ids_and_none_the_bare_stamp() {
     let ids = ["20260301T120000Z_Desk", "20260301T120000Z_Desk-2", "20260301T120000Z", "kitchen night"];
-    let n = GuestNames::new(None, ids.iter().map(|id| known(id, 0, None, None)).collect());
-    let shown: Vec<_> = ids.iter().map(|id| n.session_id(id)).collect();
-    // The bare stamp keeps its id; a directory that a person named shows its start.
-    assert_eq!(shown, ["20260301T120000Z.2", "20260301T120000Z.3", "20260301T120000Z", "20260301T120000Z.4"]);
+    let n = of_one_stamp(&ids, &mut SessionIds::default().with_key().unwrap());
+    let shown: std::collections::BTreeSet<_> = ids.iter().map(|id| n.session_id(id)).collect();
+    assert_eq!(shown.len(), ids.len(), "{shown:?}");
+    // A directory that a person named shows its start.
+    let form = |s: &String| s.strip_prefix("20260301T120000Z.").is_some_and(|x| x.len() == 16 && x.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert!(shown.iter().all(form), "{shown:?}");
+    // Another process has another key: nobody can calculate the suffix of a guessed point.
+    let other = of_one_stamp(&ids, &mut SessionIds::default().with_key().unwrap());
+    assert!(ids.iter().all(|id| other.session_id(id) != n.session_id(id)), "the suffix depends on the stored id only");
     assert_eq!(n.session_id("20260101T000000Z_Attic-3"), "20260101T000000Z", "a deleted session");
     assert_eq!(n.session_id("attic"), "", "a deleted directory that a person named");
+}
+
+/// Review r1 f1: whatever sessions come and go, an id that a guest got opens its session or nothing.
+#[test]
+fn an_old_guest_id_never_opens_another_session() {
+    let (a, b, c) = ("20260301T120000Z_Desk", "20260301T120000Z_Sofa", "20260301T120000Z_Attic");
+    let mut kept = SessionIds::default().with_key().unwrap();
+    let mut given = std::collections::HashMap::<String, &str>::new();
+    let states: [&[&str]; 8] = [&[a], &[a, b], &[b], &[b, c], &[c], &[a, b, c], &[a], &[c, a]];
+    for state in states {
+        let names = std::sync::Arc::new(of_one_stamp(state, &mut kept));
+        for id in state {
+            let first = given.entry(names.session_id(id)).or_insert(id);
+            assert_eq!(first, id, "{state:?}: one id for two sessions");
+        }
+        let reader = crate::api::guest_names::Reader::Guest(names);
+        for (shown, id) in &given {
+            assert!(reader.stored_id(shown).is_none_or(|now| now == *id), "{state:?}: {shown} opens another session");
+        }
+        assert!(state.iter().all(|id| reader.stored_id(&reader.session_id(id)) == Some(*id)), "{state:?}: a session does not open");
+    }
+    assert_eq!(given.get("20260301T120000Z"), Some(&a), "a session alone with its stamp has the bare stamp");
+}
+
+/// Review r1 f3: the work for a text does not grow with the number of names. The old way (each name
+/// searched in each text) takes minutes here in a debug build.
+#[test]
+fn many_names_do_not_make_a_text_slow() {
+    let many = (0..2000).map(|i| known(&format!("s{i}"), i, Some(&format!("Desk{i} east")), Some(&format!("evening {i}"))));
+    let n = with_site(many.collect());
+    let text = format!("Desk1999 east, evening 1500: {}", "no name of a place is here. ".repeat(10));
+    let start = std::time::Instant::now();
+    for _ in 0..2000 {
+        assert!(hidden(&n, &text).starts_with("place-2000, [hidden]: no name"));
+    }
+    assert!(start.elapsed() < std::time::Duration::from_secs(20), "{:?}", start.elapsed());
 }
 
 /// H4: free text loses the names that the service knows. The words of our findings stay.

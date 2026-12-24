@@ -211,7 +211,7 @@ fn home_session(data_dir: &Path, id: &str, gw_mac: &str) {
     for name in ["samples-20260115.jsonl", "events-20260115.jsonl", "speed-20260115.jsonl"] {
         std::fs::copy(golden.join(name), dir.join(name)).unwrap();
     }
-    let mut meta = meta_at(id, Some("P1"), "2026-01-15T10:00:00Z".parse().unwrap());
+    let mut meta = meta_at(id, Some("P1"), if id == "nest2" { "2026-01-15T10:00:01Z" } else { "2026-01-15T10:00:00Z" }.parse().unwrap());
     meta.note = Some(NOTE.into());
     meta.config = serde_json::json!({ "intervals": { "probe_ms": 1000 } });
     meta.network = Some(crate::model::NetworkFingerprint {
@@ -249,8 +249,8 @@ async fn home_server() -> (tempfile::TempDir, SocketAddr, Live, String) {
     (dir, addr, live, gc)
 }
 
-/// The sessions of [`home_server`] by the ids that a guest has for them (task 0840): one stamp.
-const IDS: [(&str, &str); 2] = [("nest2", "20260115T100000Z.2"), ("nest", "20260115T100000Z")];
+/// The sessions of [`home_server`] by the ids that a guest has for them (task 0840).
+const IDS: [(&str, &str); 2] = [("nest2", "20260115T100001Z"), ("nest", "20260115T100000Z")];
 
 /// The owner body of `target` holds each of `owner_has`; the guest body (`gc`) holds no value of
 /// [`PRIVATE`]. Gives the guest body.
