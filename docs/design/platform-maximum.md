@@ -61,7 +61,7 @@ Status of each row: **documentation only** (kernel source). Nobody ran them.
 | # | Source | Question and conclusion | Rights, minimum | Load, privacy |
 |---|---|---|---|---|
 | L1 | `NL80211_CMD_NOTIFY_CQM` in the `mlme` group [[k1]][[k2]][[k3]] | Did the radio link fail, and when? `BEACON_LOSS_EVENT`: the access point was not heard. `PKT_LOSS_EVENT`: N frames in a row got no acknowledgement. Conclusion: the fault is between the adapter and the access point, not the line. It does not say which of the two. | none; present in 5.7, our minimum | events only; no address needs to be stored |
-| L2 | `/sys/class/net/<if>/queues/tx-*/tx_timeout` [[k4]] | Did the adapter stop sending? Conclusion: this device (adapter or driver). It is direct evidence for `driver_reset`. | none; 3.3 | 1 small file per queue; no private data |
+| L2 | `/sys/class/net/<if>/queues/tx-*/tx_timeout` [[k4]] | Did the adapter stop sending? Conclusion: this device (adapter or driver). It is evidence for `driver_reset`, not a proof alone: pause frames of a switch can possibly stop a queue too (not tested). | none; 3.3 | 1 small file per queue; no private data |
 | L3 | Queue counters: `RTM_GETQDISC` [[k5]][[k6]] and `NL80211_ATTR_TXQ_STATS` of the radio [[k1]][[k7]] | Did packets wait or drop in this host? Conclusion: delay or loss before the packet left this device (own load). It clears the network for that part. | none for a read; 5.7 has both | 2 requests; proposal: each 10 s and at an incident; counters only |
 | L4 | `ACK_SIGNAL_AVG`, `BEACON_SIGNAL_AVG` in the station data [[k1]] | Is only one direction weak? The acknowledgement comes after our frame; the beacon does not depend on our traffic. Conclusion: a weak radio place, with a second value beside `signal`. | none; 5.7 has both | no new request: the reply already has them; no private data |
 | L5 | USB: `over_current_count` of the hub port, `power/control` of the adapter [[k8]][[k9]] | Did a USB adapter lose power, or may it sleep? Conclusion: this device. | none for a read; 2018 for the counter | 2 files each 60 s; do not store the serial number |
@@ -106,7 +106,7 @@ Traps:
 | Device and Ethernet driver | L2 watchdog | L6 pause statistics |
 |---|---|---|
 | Raspberry Pi 4, `genet` [[e1]] | yes | no |
-| Raspberry Pi 5, `macb` [[e2]] | yes | yes |
+| Raspberry Pi 5, `macb` [[e2]] | newer kernels only: not in 5.7 and 6.12 (review 0650) | yes |
 | USB adapter, `r8152` [[e3]] | yes | no |
 | PC, Realtek `r8169` [[e4]] | yes | only the RTL8125 family |
 | PC or laptop, Intel `e1000e` [[e6]], `igc` [[e5]] | yes | not checked |
