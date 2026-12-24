@@ -3,7 +3,8 @@
 use super::synth::SynthSession;
 use super::*;
 use crate::hooks::CompressFn;
-use crate::model::{EventKind, IfaceRole, LinkState, MultiResult, PathState, Sample};
+use crate::model::test_util::base_sample;
+use crate::model::{EventKind, IfaceRole, MultiResult, PathState, Sample};
 use chrono::TimeZone;
 use std::sync::Mutex;
 use tokio::sync::broadcast;
@@ -109,28 +110,11 @@ fn note(s: &str) -> Record {
 
 fn sample() -> Record {
     Record::Sample(Sample {
-        v6: Default::default(),
         iface: "eth0".into(),
         role: IfaceRole::Ethernet,
-        link: Some(LinkState::default()),
-        gw: None,
-        isp: None,
         net: MultiResult { ok: 1, of: 1, rtt_ms: Some(10.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: PathState::Ok,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     })
 }
 
