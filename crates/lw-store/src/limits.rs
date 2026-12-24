@@ -22,6 +22,11 @@ pub(crate) const OPEN_COMPRESS_WAIT: Duration = Duration::from_secs(10);
 /// The poll step of that wait: short against the wait, long enough to cost no CPU.
 pub(crate) const CLAIM_POLL: Duration = Duration::from_millis(20);
 
+/// The wall clock moved this much more or less than the boot clock over a restart: a step (task
+/// 0827). A restart takes seconds and an NTP slew moves both clocks, so the readings of one host
+/// differ by milliseconds. The same value as `CLOCK_STEP_S` of the tick loop (`lw-run`).
+pub(crate) const GAP_STEP_MIN: Duration = Duration::from_secs(2);
+
 // Retention (task 0326, ADR 0013). `RETENTION_MIN_BYTES` lives in lw-model (`retention_cfg`):
 // `lw-config` and `linkwatch check` refuse a smaller `max_bytes` with it.
 

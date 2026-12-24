@@ -4,6 +4,11 @@ use super::limits::{CLOCK_STEP_S, RTT_OVER_TIMEOUT_FRAC, RTT_OVER_TIMEOUT_MIN_MS
 use super::*;
 use classify::limits::OVERRUN_PERIODS;
 
+/// The time of now on both clocks: the durations of the run take the boot clock (task 0827).
+pub(super) fn now() -> Moment {
+    Moment::live(chrono::Utc::now(), boot_ns())
+}
+
 type Wall = chrono::DateTime<chrono::Utc>;
 
 /// The clocks at the start of the last tick: wall clock, monotonic and boot clock.

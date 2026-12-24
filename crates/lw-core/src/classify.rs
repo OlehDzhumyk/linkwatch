@@ -13,6 +13,7 @@ mod late;
 pub mod limits;
 mod link_facts;
 mod loss_window;
+mod moment;
 mod scan_tail;
 mod shared_answer;
 
@@ -28,6 +29,7 @@ pub use evidence::{
 pub use late::{Late, LateTrack, after_long_run, discounted};
 pub use link_facts::{VerdictMember, carrier_of, internet_answered, is_blind};
 pub use loss_window::{LossWindow, WindowTick};
+pub use moment::Moment;
 pub use scan_tail::{OwnActivity, ScanTail};
 pub use shared_answer::{RouterAddr, TickNote, share_tick};
 
@@ -91,7 +93,8 @@ pub struct PathClassifier {
     window: LossWindow,
     /// The debounced state ([`Debounce`]: the one rule, task 0394).
     debounce: Debounce,
-    since: chrono::DateTime<chrono::Utc>,
+    /// When the debounced state began.
+    since: Moment,
     /// The gateway answered ICMP at least once in this run.
     gw_seen: bool,
     /// The one scan tail of the path: the DNS memory and the classifier both take its result.
@@ -114,12 +117,13 @@ pub struct PathClassifier {
 pub struct Transition {
     pub from: PathState,
     pub to: PathState,
+    /// How long `from` lasted, a sleep of the host included ([`Moment::since`]).
     pub prev_duration_s: f64,
     pub at: chrono::DateTime<chrono::Utc>,
 }
 
 impl PathClassifier {
-    pub fn new(cfg: Cfg, now: chrono::DateTime<chrono::Utc>) -> Self {
+    pub fn new(cfg: Cfg, now: impl Into<Moment>) -> Self {
         let outage = OutageEvidence::new(cfg.debounce_ticks);
         let window = LossWindow::new(cfg.window_ticks);
         let debounce = Debounce::new(cfg.debounce_ticks);
@@ -127,7 +131,7 @@ impl PathClassifier {
             cfg,
             window,
             debounce,
-            since: now,
+            since: now.into(),
             gw_seen: false,
             scan_tail: ScanTail::default(),
             own: false,
@@ -171,7 +175,7 @@ impl PathClassifier {
     }
 
     pub fn since(&self) -> chrono::DateTime<chrono::Utc> {
-        self.since
+        self.since.at
     }
 
     /// Our own activity ([`OwnActivity::any`]) was in the last tick fed: the live hold reads it
@@ -182,14 +186,17 @@ impl PathClassifier {
 
     /// Feed one sample. Returns the instantaneous (windowed, not debounced) state
     /// and a transition if the debounced state changed. Call it on every tick of the path, in
-    /// time order: the live loop and `--reclassify` both do, so they agree.
+    /// time order: the live loop and `--reclassify` both do, so they agree. The live loop gives a
+    /// `now` with the boot clock, so a step of the wall clock does not change a duration (task 0827).
     ///
     /// The monitor's own activity in the tick and the lateness of the host ([`Late::host_late`]:
     /// overrun, or the tick right after a long tick, the one rule of the live hold and the
     /// analyzer; task 0357) are computed once here. The DNS memory, the loss window and the outage
     /// evidence all take them ([`discounted`]): a DNS query lost in such a tick does not count
     /// ([`DnsMemory::record`]).
-    pub fn feed(&mut self, s: &Sample, isp_known: bool, now: chrono::DateTime<chrono::Utc>) -> (PathState, Option<Transition>) {
+    pub fn feed(&mut self, s: &Sample, isp_known: bool, now: impl Into<Moment>) -> (PathState, Option<Transition>) {
+        let moment = now.into();
+        let now = moment.at;
         let own = self.scan_tail.feed(s, now).any();
         let late = self.late.feed(s, self.cfg.tick_s).0.host_late();
         self.own = own;
@@ -215,13 +222,13 @@ impl PathClassifier {
         // Our own activity: the debounce does not move to a failure ([`Debounce::feed`]), the
         // sample still records the instantaneous state.
         let from = self.debounce.feed(inst, own);
-        (inst, from.map(|from| self.transition(from, inst, now)))
+        (inst, from.map(|from| self.transition(from, inst, moment)))
     }
 
-    fn transition(&mut self, from: PathState, to: PathState, now: chrono::DateTime<chrono::Utc>) -> Transition {
-        let prev_duration_s = (now - self.since).num_milliseconds() as f64 / 1000.0;
+    fn transition(&mut self, from: PathState, to: PathState, now: Moment) -> Transition {
+        let prev_duration_s = now.since(self.since);
         self.since = now;
-        Transition { from, to, prev_duration_s, at: now }
+        Transition { from, to, prev_duration_s, at: now.at }
     }
 }
 

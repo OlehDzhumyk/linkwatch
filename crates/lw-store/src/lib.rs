@@ -9,7 +9,7 @@
 //!   only its `targets` and `adapters` change later ([`StoreHandle::set_targets`], [`StoreHandle::add_adapters`]);
 //! - `<stream>-YYYYMMDD.jsonl` — one [`Envelope`] per line, per UTC day and stream
 //!   (`samples`, `events`, `wifi`, `speed`, `host`); files of earlier days become `.jsonl.gz`;
-//! - `heartbeat` — last heartbeat (ts, boot id, monotonic ns), replaced atomically;
+//! - `heartbeat` — last heartbeat (ts, boot id, monotonic and boot clock ns), replaced atomically;
 //! - `summary.json` — written by [`StoreHandle::close`]; a run that continues the session leaves it
 //!   there until its own close ([`newest_run_stopped`]).
 //!
@@ -43,6 +43,7 @@ pub mod read;
 mod receipt; // task 0607
 pub use receipt::{NotSent, Receipt, Stored};
 mod recover;
+mod restart_clock; // task 0827
 pub mod retention;
 mod run_end; // task 0638
 pub use run_end::newest_run_stopped;
@@ -87,9 +88,15 @@ pub trait Sink: Send + Sync + 'static {
 
 impl Sink for () {}
 
-/// Source of wall-clock time for the writer (injectable for tests).
+/// The clocks of the host for the writer (injectable for tests); the boot clock counts the sleep.
 pub trait Clock: Send + Sync + 'static {
     fn now(&self) -> DateTime<Utc>;
+    fn boot_ns(&self) -> u64 {
+        clock::boot_ns()
+    }
+    fn boot_id(&self) -> String {
+        clock::boot_id()
+    }
 }
 
 /// The system clock.
@@ -104,9 +111,8 @@ impl Clock for SystemClock {
 /// Facts found while opening a session.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenInfo {
-    /// Seconds since a previous run of this session stopped: since the later of its last heartbeat
-    /// and the line with the highest `seq` of its stream files (a heartbeat comes only every
-    /// `heartbeat_s`, task 0331). `None` for a new session; 0 when the clock is behind that time.
+    /// Seconds since a previous run of this session stopped: since the later of its last heartbeat and
+    /// the line with the highest `seq`. `None`: a new session, or a value that a clock step made false.
     pub gap_s: Option<f64>,
     /// Boot id stored in that heartbeat.
     pub prev_boot_id: Option<String>,
@@ -276,13 +282,13 @@ fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Re
         write_atomic(&meta_path, &bytes).map_err(|e| anyhow::anyhow!("cannot write {}: {e}", journal_path(&meta_path)))?;
     }
 
-    let now = clock.now();
-    let rec = recover::recover_session(&session_dir, now.date_naive())
+    let clocks = restart_clock::Now::read(clock);
+    let rec = recover::recover_session(&session_dir, clocks.at.date_naive())
         .map_err(|e| anyhow::anyhow!("cannot recover session dir {}: {e}", journal_dir(&session_dir)))?;
     let hb = recover::latest_heartbeat(&session_dir);
     let stopped = hb.as_ref().map(|h| h.ts).max(rec.last_ts);
     let info = OpenInfo {
-        gap_s: stopped.map(|t| ((now - t).num_milliseconds() as f64 / 1000.0).max(0.0)),
+        gap_s: restart_clock::gap_s(hb.as_ref(), stopped, &clocks),
         prev_boot_id: hb.map(|h| h.boot_id),
         next_seq: rec.next_seq,
     };

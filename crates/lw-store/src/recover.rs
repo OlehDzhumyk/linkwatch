@@ -25,6 +25,10 @@ pub(crate) struct Heartbeat {
     pub ts: DateTime<Utc>,
     pub boot_id: String,
     pub mono_ns: u64,
+    /// CLOCK_BOOTTIME in ns at `ts` (counts the sleep). Absent: a version before task 0827 wrote
+    /// the file, or the clock was not readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot_ns: Option<u64>,
 }
 
 #[derive(Debug, Default, PartialEq)]

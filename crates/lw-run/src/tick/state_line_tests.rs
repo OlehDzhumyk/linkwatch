@@ -23,7 +23,7 @@ async fn a_path_that_falls_and_returns_gives_one_line_each_way() {
     let d = tempfile::tempdir().unwrap();
     let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap_or_default();
     let (ctx, _stop) = crate::fs_network_facts::ctx_on(d.path(), &["wlo1"], config::Config::default()).await;
-    let mut paths = Paths::new(&ctx, t0);
+    let mut paths = Paths::new(&ctx, t0.into());
     let (mut hop, mut sum) = (IspHop::new(None), Summary::default());
     let (lines, _g) = capture();
     let plan = [(true, 10), (false, 20), (true, 20)];
@@ -32,7 +32,7 @@ async fn a_path_that_falls_and_returns_gives_one_line_each_way() {
         for _ in 0..ticks {
             let at = t0 + chrono::Duration::seconds(i);
             let f = TickFacts {
-                at,
+                now: at.into(),
                 period: Duration::from_secs(1),
                 overrun: false,
                 host_late: false,

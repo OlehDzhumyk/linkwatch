@@ -12,6 +12,8 @@ pub(crate) struct Queued {
     pub rec: Record,
     pub ts: DateTime<Utc>,
     pub mono_ns: u64,
+    /// CLOCK_BOOTTIME in ns at the same time, for the heartbeat file (task 0827); 0: not read.
+    pub boot_ns: u64,
     /// The sender that waits for the answer of the writer ([`crate::StoreHandle::send_confirmed`]).
     pub reply: Option<Reply>,
 }
@@ -20,7 +22,7 @@ impl Queued {
     /// Stamps `rec` now with the wall time of `clock`.
     pub(crate) fn now(rec: Record, clock: &dyn crate::Clock) -> Self {
         let (ts, mono_ns) = stamp(clock);
-        Queued { rec, ts, mono_ns, reply: None }
+        Queued { rec, ts, mono_ns, boot_ns: clock.boot_ns(), reply: None }
     }
 }
 

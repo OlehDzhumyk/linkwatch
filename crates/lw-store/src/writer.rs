@@ -222,7 +222,8 @@ impl Writer {
 
     /// A record of the writer itself, with the time of the work that caused it.
     fn write_own(&mut self, rec: Record, (ts, mono_ns): Stamp) {
-        self.write_record(Queued { rec, ts, mono_ns, reply: None });
+        // Never a heartbeat, so nobody reads the boot clock of this record.
+        self.write_record(Queued { rec, ts, mono_ns, boot_ns: 0, reply: None });
     }
 
     fn write_record(&mut self, q: Queued) {
@@ -241,7 +242,7 @@ impl Writer {
                 self.io_lost += 1;
             }
             if matches!(env.rec, Record::Heartbeat { .. }) {
-                self.write_heartbeat(&env);
+                self.write_heartbeat(&env, q.boot_ns);
             }
         } else {
             self.disk_skipped += 1;
@@ -433,8 +434,9 @@ impl Writer {
         }
     }
 
-    fn write_heartbeat(&mut self, env: &Envelope) {
-        let hb = Heartbeat { ts: env.ts, boot_id: self.boot_id.clone(), mono_ns: env.mono_ns };
+    fn write_heartbeat(&mut self, env: &Envelope, boot_ns: u64) {
+        let boot_ns = (boot_ns > 0).then_some(boot_ns);
+        let hb = Heartbeat { ts: env.ts, boot_id: self.boot_id.clone(), mono_ns: env.mono_ns, boot_ns };
         let res = serde_json::to_vec(&hb).map_err(io::Error::other).and_then(|b| write_atomic(&self.dir.join(HEARTBEAT_FILE), &b));
         match res {
             Ok(()) => self.heartbeat_failing = false,

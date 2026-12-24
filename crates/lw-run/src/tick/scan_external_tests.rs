@@ -47,7 +47,7 @@ fn tick(w: &ScanWatch, ours: bool, from: Duration, to: Duration) -> (Sample, Sam
     let scanning = if ours { HashSet::from([WLO.to_string()]) } else { HashSet::new() };
     let at = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let facts = TickFacts {
-        at,
+        now: at.into(),
         period: Duration::from_secs(1),
         overrun: false,
         host_late: false,
@@ -184,7 +184,7 @@ fn feed_wifi(set: &mut PathSet, w: &ScanWatch, i: u64, linked: bool, external: b
     }
     let scanning = if ours { HashSet::from([WLO.to_string()]) } else { HashSet::new() };
     let facts = TickFacts {
-        at,
+        now: at.into(),
         period: Duration::from_secs(1),
         overrun: false,
         host_late: false,

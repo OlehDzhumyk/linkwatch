@@ -3,6 +3,7 @@ use crate::model::test_util::base_sample;
 use crate::model::{LinkState, MultiResult, Verdict};
 use std::net::Ipv4Addr;
 
+mod moments; // task 0827
 mod proptests;
 mod unread_link;
 
