@@ -34,7 +34,8 @@ pub enum ReaderName {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum ReaderState {
-    /// It reads: a value that is absent is a value that the source does not have.
+    /// It reads: the last read gave at least one value. Another value of the same read can be absent, because
+    /// the source does not have it or did not give it this time: the state does not tell these two apart.
     On,
     /// The config turns it off.
     Off,
@@ -54,7 +55,7 @@ pub enum ReaderState {
 pub enum ReaderWhy {
     /// The system refused the read.
     Permission,
-    /// The source did not answer, or cannot be reached.
+    /// No answer came: the source is silent, or it cannot be reached and was not asked.
     NoAnswer,
     /// An answer or a file came that the reader does not understand.
     Unreadable,
@@ -103,6 +104,10 @@ pub struct ReaderStateEvent {
 ///
 /// None is "not read": the session is older than the event, or the reader did not say anything yet. It
 /// never means "on". A `start` event ends the knowledge of the run before it.
+///
+/// Wi-Fi readers: without a Wi-Fi path the state has no `iface` (`not_here` of the whole host). A path can
+/// join later and never leaves the list of a run, so the first state with an `iface` ends the state of the
+/// host. No event marks the join itself: until its first state, ask for the path, which is "not read".
 pub fn reader_state_at_end<'a>(
     events: impl IntoIterator<Item = &'a EventKind>,
     reader: ReaderName,
@@ -113,6 +118,8 @@ pub fn reader_state_at_end<'a>(
         if let EventKind::ReaderState(e) = ev {
             if e.reader == reader && e.iface.as_deref() == iface {
                 last = Some(e.state);
+            } else if e.reader == reader && iface.is_none() {
+                last = None; // a path of this reader joined
             }
         } else if matches!(ev, EventKind::Start { .. }) {
             last = None;
@@ -159,6 +166,12 @@ mod tests {
         // Another path or another reader says nothing about this one.
         assert_eq!(stun(&[ev("wlo1", "on"), read(r#"{"kind":"reader_state","reader":"router_upnp","state":"on"}"#)]), None);
         assert_eq!(stun(&[ev("eth0", "on"), ev("eth0", "failed"), ev("wlo1", "on")]), Some(ReaderState::Failed));
+        // Wi-Fi: a path that joins ends the "not here" of the host, and does not take it.
+        let wifi = |iface: &str| read(&format!(r#"{{"kind":"reader_state","reader":"wifi_scan"{iface}}}"#));
+        let joined = [wifi(r#","state":"not_here","why":"no_source""#), wifi(r#","iface":"wlx9","state":"on""#)];
+        let scan = |events: &[EventKind], iface| reader_state_at_end(events, ReaderName::WifiScan, iface);
+        assert_eq!((scan(&joined[..1], None), scan(&joined[..1], Some("wlx9"))), (Some(ReaderState::NotHere), None));
+        assert_eq!((scan(&joined, None), scan(&joined, Some("wlx9"))), (None, Some(ReaderState::On)));
         // A restart in the same session: the run before says nothing about this run.
         assert_eq!(stun(&[ev("eth0", "on"), old[0].clone()]), None);
     }

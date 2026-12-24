@@ -96,8 +96,8 @@ pub struct RouterSample {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wan_tx_bytes: Option<u64>,
     /// The router set its counters back since the last poll with an answer: true, a total went back and it is
-    /// not a 32-bit overflow; false, none did. Absent: not compared (first poll, no totals), or a total went
-    /// back and the cause is not certain.
+    /// not a 32-bit overflow; false, a total went on that no line reaches from 0 since that poll. Absent: not
+    /// compared (first poll, no totals), or not certain, which is usual while the totals are small.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counter_reset: Option<bool>,
 }

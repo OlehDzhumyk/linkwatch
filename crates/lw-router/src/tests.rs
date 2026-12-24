@@ -83,3 +83,65 @@ fn http_chunked_and_counter_deltas() {
     // Bogus jump above max_rate
     assert_eq!(counter_delta(0, 10_000_000_000_000, 1.0, 1e9), CounterDelta::Reset);
 }
+
+/// Task 0667: what one poll of a router gives that has the description and answers each action with `answer`.
+async fn poll_of(answer: &'static str) -> anyhow::Result<RouterSample> {
+    const DESC: &str = "HTTP/1.1 200 OK\r\n\r\n<root><service>\
+        <serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType><controlURL>/c</controlURL></service><service>\
+        <serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/i</controlURL></service></root>";
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upnp_url = Some(format!("http://{}/desc.xml", l.local_addr().unwrap()));
+    tokio::spawn(async move {
+        while let Ok((mut c, _)) = l.accept().await {
+            let mut req = Vec::new();
+            while !(req.starts_with(b"GET") && req.ends_with(b"\r\n\r\n")) && !req.ends_with(b"Envelope>") {
+                let mut part = [0u8; 2048];
+                match c.read(&mut part).await {
+                    Ok(n) if n > 0 => req.extend(&part[..n]),
+                    _ => break,
+                }
+            }
+            let _ = c.write_all(if req.starts_with(b"GET") { DESC } else { answer }.as_bytes()).await;
+        }
+    });
+    let cfg = RouterConfig { upnp_url, ..Default::default() };
+    Poller::new().poll(Ipv4Addr::LOCALHOST, &cfg).await
+}
+
+/// Task 0667: a poll is a read only when a value came. The error says whether the router answered.
+#[tokio::test]
+async fn a_poll_without_a_value_is_an_error_that_says_if_an_answer_came() {
+    let rows = [
+        ("a page of the login", "HTTP/1.1 200 OK\r\n\r\n<html><title>Login</title></html>", true),
+        ("a total that is no number", "HTTP/1.1 200 OK\r\n\r\n<NewTotalBytesSent>many</NewTotalBytesSent>", true),
+        ("an error of the server", "HTTP/1.1 500 Error\r\n\r\n", true),
+        ("no HTTP", "hello", true),
+        ("a chunk that is cut off", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nff\r\nab", true),
+        ("the connection closes without a byte", "", false),
+    ];
+    for (case, answer, came) in rows {
+        let e = poll_of(answer).await.expect_err(case);
+        assert_eq!(e.is::<BadAnswer>(), came, "{case}: {e:#}");
+    }
+    let ok = poll_of("HTTP/1.1 200 OK\r\n\r\n<NewLastConnectionError>ERROR_NONE</NewLastConnectionError>").await.unwrap();
+    assert_eq!(ok.last_error, None, "the router says that it has no error: a value");
+}
+
+/// Task 0667: the first bytes came, then nothing until the time limit.
+#[tokio::test]
+async fn an_answer_that_stops_is_an_answer() {
+    for (part, came) in [("HTTP/1.1 200 OK\r\n", true), ("", false)] {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = parse_http_url(&format!("http://{}/d", l.local_addr().unwrap())).unwrap();
+        let server = async {
+            let (mut c, _) = l.accept().await.unwrap();
+            c.write_all(part.as_bytes()).await.unwrap();
+            std::future::pending::<()>().await;
+        };
+        let got = tokio::select! {
+            got = http_get(&url, Duration::from_millis(300)) => got,
+            () = server => unreachable!(),
+        };
+        assert_eq!(got.unwrap_err().is::<BadAnswer>(), came, "{part:?}");
+    }
+}

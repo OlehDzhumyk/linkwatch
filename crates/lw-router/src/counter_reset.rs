@@ -9,7 +9,8 @@ use std::time::Duration;
 /// The totals of one poll: received and sent bytes, received and sent packets.
 pub(crate) type Totals = [Option<u64>; 4];
 
-/// The fastest that each counter of [`Totals`] can grow in one second: as the rates of the poller.
+/// The fastest that each counter of [`Totals`] can grow in one second: as the rates of the poller. A total that
+/// no line can reach from 0 since the last poll was not cleared; a smaller one says nothing, also when it grew.
 const MAX_RATES: [f64; 4] = [super::MAX_BYTE_RATE, super::MAX_BYTE_RATE, super::MAX_PKT_RATE, super::MAX_PKT_RATE];
 
 const U32_SPAN: u64 = 1 << 32;
@@ -35,7 +36,7 @@ struct Seen {
 /// What two totals of one counter say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
-    /// It grew or stayed.
+    /// It grew, and nothing counts from 0 to there in this time.
     Forward,
     /// It went back, and no overflow does that.
     Reset,
@@ -69,17 +70,19 @@ impl ResetWatch {
     }
 }
 
-/// None: the counter says nothing, because it stands at its limit.
+/// None: the counter says nothing. It stands at its limit, it did not move (0 stays 0 after a reset too), or it
+/// can have grown to its new value from 0.
 fn step(before: Seen, now: Seen, max_rate: f64) -> Option<Step> {
     let at_limit = super::is_clamped(before.total);
+    let gap = now.at.mono.saturating_sub(before.at.mono).max(now.at.wall.saturating_sub(before.at.wall)).as_secs_f64();
     if now.total >= before.total {
-        return (!at_limit).then_some(Step::Forward);
+        let from_zero = now.total as f64 <= max_rate * gap;
+        return (!at_limit && now.total > before.total && !from_zero).then_some(Step::Forward);
     }
     // A small step back is no reset: a router can add up its ports in another order.
     if now.total > before.total / 2 {
         return Some(Step::Back);
     }
-    let gap = now.at.mono.saturating_sub(before.at.mono).max(now.at.wall.saturating_sub(before.at.wall)).as_secs_f64();
     let overflow_possible = !at_limit && before.total < U32_SPAN && (U32_SPAN - before.total + now.total) as f64 <= max_rate * gap;
     Some(match overflow_possible {
         false => Step::Reset,
@@ -121,12 +124,18 @@ mod tests {
 
     #[test]
     fn a_reset_an_overflow_and_an_equal_counter_have_their_own_mark() {
+        const MANY: u64 = 50_000_000;
         let b = |rx: u64, tx: u64| [Some(rx), Some(tx), None, None];
         let all = |rx, tx, rp, tp| [Some(rx), Some(tx), Some(rp), Some(tp)];
         let rows = [
-            ("growth", b(GB, GB), b(2 * GB, GB + 1), Some(false)),
-            ("the same totals", b(GB, GB), b(GB, GB), Some(false)),
-            ("an overflow of one counter", b(TOP - 99, GB), b(900, GB + 5), Some(false)),
+            ("growth that no line makes from 0 in 15 s", b(90 * GB, GB), b(91 * GB, GB + 1), Some(false)),
+            ("growth that can start at 0: not certain", b(GB, GB), b(2 * GB, GB + 1), None),
+            ("the same totals: not certain", b(90 * GB, GB), b(90 * GB, GB), None),
+            ("an overflow, and packets went on", all(TOP - 99, GB, MANY, MANY), all(900, GB + 5, MANY + 9, MANY + 9), Some(false)),
+            ("an overflow, and the other can start at 0", b(TOP - 99, GB), b(900, GB + 5), None),
+            ("a reset; the packets are always 0", all(3 * GB, GB, 0, 0), all(5000, 4000, 0, 0), Some(true)),
+            ("a reset; the sent bytes were small before", b(3 * GB, 1000), b(5000, 4000), None),
+            ("a reset; the packets are above their small old value", all(3 * GB, GB, 7, 9), all(5000, 4000, 40, 30), Some(true)),
             ("a 64-bit counter that went back", b(90 * GB, 9 * GB), b(5000, 4000), Some(true)),
             ("both 32-bit byte counters start at 0", b(3 * GB, GB), b(5000, 4000), Some(true)),
             ("one 32-bit counter is alone: not certain", [Some(3 * GB), None, None, None], [Some(5000), None, None, None], None),
@@ -148,6 +157,10 @@ mod tests {
         let (before, after) = ([None, None, Some(2_000_000_000), None], [None, None, Some(900_000_000), None]);
         assert_eq!(mark(before, after, 15, 0), Some(true));
         assert_eq!(mark(before, after, 15, 8 * 3600), None);
+        // Growth too: in a night the packets reach this total from 0.
+        let more = [None, None, Some(2_000_000_100), None];
+        assert_eq!(mark(before, more, 15, 0), Some(false));
+        assert_eq!(mark(before, more, 15, 8 * 3600), None);
     }
 
     #[test]
@@ -205,7 +218,7 @@ mod tests {
             let sample = poller.poll(std::net::Ipv4Addr::LOCALHOST, &cfg).await.ok();
             got.push(sample.map(|s| (s.wan_rx_bytes.zip(s.wan_tx_bytes), s.counter_reset)));
         }
-        let want = [None, Some(false), None, None, None, None, Some(true), Some(false)];
+        let want = [None, Some(false), None, None, None, None, Some(true), None];
         let want: Vec<_> = answers.into_iter().zip(want).map(|(t, reset)| t.map(|t| (Some(t), reset))).collect();
         assert_eq!(got, want);
     }
