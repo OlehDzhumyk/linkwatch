@@ -7,7 +7,7 @@
 Updated: 2026-12-24 by coordinator thread 12
 
 ## 1. State
-- master HEAD: b37c6487 — CI: green at b37c6487 (CI host), later commits change only text — last release: v1.1.1
+- master HEAD: a4bdbeb3 — CI: green at 5e3c90d9 (CI host); a series is open (0829 merged with `--no-ci`): do not push — last release: v1.1.1
 - **ONE code-writing worker at a time (owner 2026-12-23); read-only reviewers may run beside it. No lab update and no recording until the owner says so.**
 - Mode: coordinator plus `delegate_task` workers. The coordinator writes no code. Briefs: `.git/briefs/`. Reviews: `reviews/`.
 - Models (owner 2026-12-22): Opus 5.6 for workers and reviewers.
@@ -21,8 +21,7 @@ Updated: 2026-12-24 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`). Private notes, read before a release: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` |
-| 0825 scan listener after a driver reload | `t3/task-0825` | "0825" | worker done, CI green; Opus review runs |
-| 0829 router totals of 0 for one poll | `t3/task-0829` | "0829" | worker done, CI green; Opus review runs |
+| 0825 scan listener after a driver reload | `t3/task-0825` | "0825" | sent back for f1; round 2 starts after 0827: `.git/handover/fix-0825-r2.md` |
 | 0827 durations after a clock step | `t3/task-0827` | "0827" | the one worker now: `.git/briefs/0827.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
