@@ -6,19 +6,18 @@
 Updated: 2026-12-24 by coordinator thread 12
 
 ## 1. State
-- master HEAD: a4bdbeb3 — CI: green at 5e3c90d9 (CI host); a series is open (0829 merged with `--no-ci`): do not push — last release: v1.1.1
+- master HEAD: 302bfbc7 plus this file — CI: green at 9091a840 (0825, 0827, 0829 pushed). Full CI with 0840: `.git/handover/series-1224c-merge.log`; if `git status -sb` shows no "ahead", it is green and pushed — last release: v1.1.1
 - The coordinator writes no code. ONE code-writing worker at a time; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
-- Hook trial (`.claude/hooks/coordinator-context.py`): after the first full wave send one report to the Workflow thread: number of warnings, how many changed the work, false ones, what was lost without HANDOFF updates during the wave. So far: 1 warning (212k tokens, correct).
+- Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. `target.options.effort: "medium"` in each `delegate_task`.
 - Direction: first collect all possible data on each platform, then analysis, web UI last.
 
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0840 a guest sees no names of places | `t3/task-0840` | "0840" | done at f81d4fe5; Opus review r1 runs (`.git/briefs/review-0840-r1.md`) |
-| 0827 durations after a clock step | `t3/task-0827` | "0827" | done at edf0b329; Opus review r1 runs. Conflict with master in docs/LIMITS.md. Stored format: one full CI at the end of the series |
+| No worker and no reviewer runs | | | start 0832 (no brief yet) |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
@@ -28,7 +27,7 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Collectors: 0840 (runs), 0832, 0677, 0683, 0684, 0685, 0643, 0668, 0687, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0830, 0831, 0833, 0834.
+1. Collectors: 0832, 0677, 0683, 0684, 0685, 0643, 0668, 0687, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0830, 0831, 0833, 0834, 0842, 0843.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
@@ -44,6 +43,7 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 12 | Not chosen: support report hides IP addresses and Wi-Fi names by default (0763) | yes |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
+| 20 | Mac disk 99 % full (7.7 GB free): delete `target` in 3 old linkwatch worktrees (14.4 GB: `t3-b61b7ce0*`, `t3-54106b21*`, `t3-49418bd0*`)? | yes; no deletion without the answer |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
@@ -57,4 +57,6 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 
 ## 6. Pending
 - When neon has quota: one cumulative review of the risky changes since 2026-12-19.
+- 0764: when a night run of `macos.yml` on a commit after 2026-12-24 is green, tick its last box, `status: done`, and the box in 0831.
+- Briefs ready (`@BASE@` to fill) in `.git/briefs/`: 0677, 0683, 0684, 0685, 0643, 0668, 0687, 0678, 0691, 0692, 0693, 0784.
 - Last architecture pass: review 15, 7/10, base 26c2572c (`.git/handover/arch-review-15.md`).
