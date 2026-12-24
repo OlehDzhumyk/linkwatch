@@ -7,4 +7,20 @@ export type RouterSample = { source?: string, model?: string, wan_access?: strin
 /**
  * True when the router's cumulative byte counter is clamped at i32/u32 MAX.
  */
-bytes_saturated?: boolean, };
+bytes_saturated?: boolean, 
+/**
+ * The counter of received bytes on the WAN side as the router gave it: a running total since a time that
+ * the router does not say. Many routers count to 2^32 and start again. Absent: the router did not give
+ * it. The volume of a home: not for guests and not for the evidence bundle.
+ */
+wan_rx_bytes?: number, 
+/**
+ * As `wan_rx_bytes`, for sent bytes.
+ */
+wan_tx_bytes?: number, 
+/**
+ * The router set its counters back since the last poll with an answer: true, a total went back and it is
+ * not a 32-bit overflow; false, none did. Absent: not compared (first poll, no totals), or a total went
+ * back and the cause is not certain.
+ */
+counter_reset?: boolean, };
