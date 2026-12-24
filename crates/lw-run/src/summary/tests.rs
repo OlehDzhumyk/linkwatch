@@ -431,7 +431,7 @@ fn a_clock_step_is_no_time_without_data_in_summary_json() {
         for i in 0..1200u64 {
             let (off, slept) = if i < 600 { (0, 0) } else { (wall_off, slept) };
             let at = t0() + chrono::Duration::seconds((i + slept) as i64 + off);
-            let s = sample("wlo1", IfaceRole::Wifi, Probe::Up, at);
+            let s = Sample { state: PathState::Ok, ..sample("wlo1", IfaceRole::Wifi, Probe::Up, at) };
             sum.path_tick(&s, PathState::Ok, false, Moment::live(at, (500 + i + slept) * 1_000_000_000), PERIOD);
         }
         let c = sum.time["wlo1"].coverage();
