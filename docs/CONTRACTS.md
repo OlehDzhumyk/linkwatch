@@ -95,7 +95,8 @@ is never counted as a kept line.
 - `router.wan_rx_bytes` and `wan_tx_bytes` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that
-  no line reaches from 0 since the poll before.
+  no line reaches from 0 since the poll before. A router with only 32-bit byte totals gets no mark, except
+  when a total leaves the 32-bit limit where it stood; the raw totals are stored.
 - Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their
   own version `DAILY_SCHEMA_VERSION` (`crates/lw-model/src/daily_summary.rs`, `daily_readable`).
   A newer file is skipped and counted (`session::daily::read_all`), and never built again. Only

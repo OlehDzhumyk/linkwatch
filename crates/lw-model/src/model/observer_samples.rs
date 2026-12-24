@@ -97,7 +97,9 @@ pub struct RouterSample {
     pub wan_tx_bytes: Option<u64>,
     /// The router set its counters back since the last poll with an answer: true, a total went back and it is
     /// not a 32-bit overflow; false, a total went on that no line reaches from 0 since that poll. Absent: not
-    /// compared (first poll, no totals), or not certain, which is usual while the totals are small.
+    /// compared (first poll, no totals), or not certain, which is usual while the totals are small. A router
+    /// that gives only 32-bit byte totals gets no mark (one that leaves the 32-bit limit is the exception): the
+    /// raw totals are above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counter_reset: Option<bool>,
 }
