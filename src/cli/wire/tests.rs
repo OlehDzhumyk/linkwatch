@@ -131,8 +131,8 @@ async fn web_server_answers(addr: std::net::SocketAddr) {
 async fn the_commands_reach_the_running_service() {
     use crate::cli::web_token::Io;
     use crate::cli::{web_approve, web_guests, web_home, web_open};
-    let data = DataDir::new("own-service");
-    let mut cfg = loopback_config(&data.0);
+    let data = web_approve::test_util::memory_dir();
+    let mut cfg = loopback_config(data.path());
     let held = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
     let listen = held.local_addr().unwrap();
     let port = listen.port();
@@ -157,7 +157,7 @@ async fn the_commands_reach_the_running_service() {
         (|w, h, o, e| home(w, &web_home::Action::Off, h, o, e), "Home mode is off."),
     ];
     for (command, want) in rows {
-        let (web, host) = (cfg.web.clone(), web_approve::Host::real(&data.0));
+        let (web, host) = (cfg.web.clone(), web_approve::Host::real(data.path()));
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let ok = tokio::task::block_in_place(|| command(&web, &host, &mut out, &mut err));
         assert!(ok && String::from_utf8_lossy(&out).contains(want), "{want}: {}", String::from_utf8_lossy(&err));

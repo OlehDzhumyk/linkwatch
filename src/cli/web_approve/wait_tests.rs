@@ -1,7 +1,7 @@
 //! Task 0596: the commands and the real web server while another program on this computer, or a client
 //! of a proxy on it, sends wrong tokens from 127.0.0.1.
 
-use super::test_util::{TOKEN, good, host, web};
+use super::test_util::{TOKEN, good, host, memory_dir, web};
 use super::*;
 use crate::cli::{web_approve, web_guests, web_open};
 use std::io::Read as _;
@@ -38,7 +38,7 @@ async fn the_commands_work_while_wrong_tokens_come_from_this_computer() {
         (|w, h, o, e| web_guests::revoke(w, &web_guests::Revoke::All, h, o, e), "Revoked every device"),
     ];
     for ip in ["127.0.0.1", "0.0.0.0", "::"] {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = memory_dir();
         let listen = start(ip, dir.path()).await;
         tokio::task::block_in_place(|| {
             for i in 0..10 {
