@@ -174,7 +174,7 @@ Kernel `addrconf.c`: a manual address stays, with the flag "failed". An automati
 2. `RTM_DELADDR` with the flag gives `dad_failed`, also for an address that the tracker does not know.
 3. `ipv6_dad_failed` in `LinkState` does not change.
 
-When: at each message. The bound of the listener is enough (`sense/rtnl_events/budget.rs`). The address is not stored.
+When: at each message. The bound of the listener is enough (`crates/lw-sense/src/budget.rs`). The address is not stored.
 
 ### 3.3 IPv6 routers on the link
 
