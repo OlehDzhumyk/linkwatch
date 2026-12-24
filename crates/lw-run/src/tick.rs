@@ -407,32 +407,10 @@ mod verdict_input_tests;
 #[cfg(test)]
 mod probed_tests {
     use super::*;
+    use crate::model::test_util::base_sample;
 
     pub(super) fn empty_sample() -> Sample {
-        Sample {
-            v6: Default::default(),
-            iface: "wlo1".into(),
-            role: IfaceRole::Wifi,
-            link: Some(LinkState::default()),
-            gw: None,
-            isp: None,
-            net: MultiResult { ok: 0, of: 0, rtt_ms: None, host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
-            state: PathState::Unknown,
-            speedtest_active: false,
-            overrun: false,
-            scan_active: false,
-            scan_external: None,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
-        }
+        base_sample()
     }
 
     /// Task 0598: 256 targets that answer are not "no target", and a loss among many is not hidden.

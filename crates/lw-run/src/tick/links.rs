@@ -86,6 +86,7 @@ mod fs_e06_replug;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::test_util::base_sample;
     use analyze::attribution::Attribution;
     use link::{IfaceIndex, IfindexWatch};
 
@@ -94,28 +95,13 @@ mod tests {
     fn sample(iface: &str, role: IfaceRole, state: PathState) -> Sample {
         let bad = classify::is_bad(state);
         Sample {
-            v6: Default::default(),
             iface: iface.into(),
             role,
             link: Some(LinkState { present: true, up: true, carrier: true, ..LinkState::default() }),
             gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(3.0) }),
-            isp: None,
             net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state,
-            speedtest_active: false,
-            overrun: false,
-            scan_active: false,
-            scan_external: None,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         }
     }
 

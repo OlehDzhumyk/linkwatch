@@ -5,6 +5,7 @@
 use super::*;
 
 use crate::config::Classify;
+use crate::model::test_util::base_sample;
 use chrono::{Duration as CD, TimeZone, Utc};
 
 /// One tick of a path: the gateway and the internet answer (`up`), or neither does (with
@@ -15,7 +16,6 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
     let (partial, overrun) = (t.partial, t.late.overrun);
     let probe = if up || t.gw_only { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: Some(LinkState {
@@ -30,23 +30,11 @@ fn sample(iface: &str, role: IfaceRole, up: bool, t: T) -> Sample {
             tx_bytes: 0,
         }),
         gw: Some(probe),
-        isp: None,
         net: MultiResult { ok: if up { 3 - u8::from(partial) } else { 0 }, of: 3, rtt_ms: up.then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        state: PathState::Unknown,
         speedtest_active: t.speedtest,
         overrun,
         scan_active: t.scan && role == IfaceRole::Wifi,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

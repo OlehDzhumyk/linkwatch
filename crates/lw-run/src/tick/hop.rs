@@ -74,6 +74,7 @@ mod tests {
     use super::*;
     use crate::classify;
     use crate::config::Classify;
+    use crate::model::test_util::base_sample;
     use crate::model::{IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Verdict};
     use std::net::Ipv4Addr;
 
@@ -82,7 +83,6 @@ mod tests {
     fn sample(iface: &str, role: IfaceRole, isp: bool, net: bool) -> Sample {
         let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
         Sample {
-            v6: Default::default(),
             iface: iface.into(),
             role,
             link: Some(LinkState {
@@ -99,21 +99,7 @@ mod tests {
             gw: Some(probe(true)),
             isp: Some(probe(isp)),
             net: MultiResult { ok: if net { 3 } else { 0 }, of: 3, rtt_ms: net.then_some(15.0), host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
-            state: PathState::Unknown,
-            speedtest_active: false,
-            overrun: false,
-            scan_active: false,
-            scan_external: None,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         }
     }
 

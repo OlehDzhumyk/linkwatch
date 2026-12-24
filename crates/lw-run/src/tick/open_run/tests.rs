@@ -1,6 +1,7 @@
 //! The open run of a path against the report (tasks 0379, 0393, 0402).
 
 use super::*;
+use crate::model::test_util::base_sample;
 
 type T = chrono::DateTime<chrono::Utc>;
 
@@ -34,28 +35,13 @@ struct Path {
 fn live(name: &str, p: &Path, since: T) -> P {
     let link = LinkState { present: p.present, up: p.present, carrier: p.carrier, ..LinkState::default() };
     let s = Sample {
-        v6: Default::default(),
         iface: name.into(),
         role: p.role,
         link: Some(link),
-        gw: None,
-        isp: None,
         net: MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: p.state,
         speedtest_active: p.own,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     };
     let il = IfaceLive {
         name: name.into(),
@@ -183,28 +169,15 @@ fn measured(role: IfaceRole, net: Net, at: T) -> Sample {
     let gw = carrier.then(|| if net == Net::Lan { ProbeResult::fail("timeout") } else { ProbeResult::ok(2.0) });
     let ok = if net == Net::Ok { 3 } else { 0 };
     Sample {
-        v6: Default::default(),
         iface: if role == IfaceRole::Wifi { "wlo1" } else { "eth0" }.into(),
         role,
         link: Some(link),
         gw,
-        isp: None,
         net: MultiResult { ok, of: 3, rtt_ms: (ok > 0).then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        state: PathState::Unknown,
         speedtest_active: net == Net::OwnWan,
         overrun: net == Net::LateWan,
-        scan_active: false,
-        scan_external: None,
         t: Some(at),
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 
