@@ -364,6 +364,7 @@ fn collector_lines(i: i64) -> Vec<Record> {
             rx_crc_errors: Some(0),
             speed_mbps: Some(1000),
             duplex: Some("full".into()),
+            tx_watchdog: None,
         };
         out.push(Record::Counters(RunCounters { secs: Some(5.0), links: vec![link("wlo1"), link("eth0")], ..Default::default() }));
     }
