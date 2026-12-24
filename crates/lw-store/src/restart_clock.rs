@@ -224,6 +224,7 @@ mod tests {
             ("step back, line, sleep", &[Step(-HOUR), Wait(9), Line, Sleep(H8), Wait(3)], [slept, none, slept]),
             ("step forward, line, sleep", &[Step(HOUR), Wait(9), Line, Sleep(H8), Wait(3)], [slept, none, slept]),
             ("sleep, step, line, sleep", &[Sleep(H8), Step(5), Wait(9), Line, Sleep(HOUR), Wait(3)], [none, none, none]),
+            ("steps back and forward around the line", &[Step(-5), Wait(9), Line, Step(5), Wait(3)], [t, none, t]),
             ("steps that undo each other around the line", &[Step(HOUR), Wait(9), Line, Step(-HOUR), Wait(3)], [t, none, t]),
         ];
         let mut wrong = Vec::new();
@@ -258,6 +259,18 @@ mod tests {
         assert_eq!(open(NoBootClock, &[Wait(9), Line, Wait(3)]), Some(3.0));
         assert_eq!(open(NoBootClock, &[Wait(9), Line, Step(HOUR), Wait(3)]), None);
         assert_eq!(open(NoBootClock, &[Step(HOUR), Wait(3)]), None);
+    }
+
+    /// The lines after the heartbeat are lost in a crash, so the last line is of the boot before: its
+    /// monotonic time says nothing. The gap counts from the heartbeat.
+    #[test]
+    fn a_last_line_of_another_boot_does_not_count() {
+        let hb = Heartbeat { ts: at(0), boot_id: "b1".into(), mono_ns: 4000 * S, boot_ns: Some(4000 * S) };
+        for (step, line_mono) in [(0, 4001), (0, 90_000), (HOUR, 90_000)] {
+            let now = Now { at: at(3 + step), boot_id: "b1".into(), mono_ns: 4003 * S, boot_ns: 4003 * S };
+            let last = LineTime { ts: at(-100), mono_ns: line_mono * S };
+            assert_eq!(gap_s(Some(&hb), Some(last), &now), Some(3.0), "step {step}, line at {line_mono} s");
+        }
     }
 
     /// The limit of a step is 2 s.
