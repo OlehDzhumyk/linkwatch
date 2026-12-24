@@ -1,11 +1,11 @@
 ---
 id: 0667
 title: "The session says what was not read (event reader_state)"
-status: todo
+status: done
 priority: p1
 size: m
 depends: 
-branch:
+branch: t3/task-0667
 ---
 
 ## Why
@@ -15,16 +15,16 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 
 ## Done when
 
-- [ ] Event `reader_state` with the names, states, reasons and the bound of section 1.1. An unknown state reads as `other`.
-- [ ] Readers in this task: router UPnP poll, STUN, Wi-Fi station, survey and scan, DNS servers that are left out (two counts).
-- [ ] `failed` starts at the third failed read in sequence. One event says that the reader works again.
-- [ ] `RouterSample` has the raw totals and the mark of a counter reset (F1). `HostSample` has the clock offset and the largest error (F2). All are optional.
-- [ ] The guest view and the evidence bundle do not have the raw totals. One test for each.
-- [ ] An old session has no `reader_state`: a test shows that a reader takes this as "not read".
-- [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
-- [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
-- [ ] F2: the clock offset does not come from `adjtimex`: the systemd unit blocks it. Use the chrony reply or D-Bus `timesync1` (docs/design/collection-inventory.md), section 3.0.
-- [ ] A guest sees no new address, name or raw total (test).
+- [x] Event `reader_state` with the names, states, reasons and the bound of section 1.1. An unknown state reads as `other`.
+- [x] Readers in this task: router UPnP poll, STUN, Wi-Fi station, survey and scan, DNS servers that are left out (two counts).
+- [x] `failed` starts at the third failed read in sequence. One event says that the reader works again.
+- [x] `RouterSample` has the raw totals and the mark of a counter reset (F1). `HostSample` has the clock offset and the largest error (F2). All are optional.
+- [x] The guest view and the evidence bundle do not have the raw totals. One test for each.
+- [x] An old session has no `reader_state`: a test shows that a reader takes this as "not read".
+- [x] Collect only: no finding, no verdict, no web UI work. No golden file changes.
+- [x] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
+- [x] F2: the clock offset does not come from `adjtimex`: the systemd unit blocks it. Use the chrony reply or D-Bus `timesync1` (docs/design/collection-inventory.md), section 3.0.
+- [x] A guest sees no new address, name or raw total (test).
 
 ## How to check
 

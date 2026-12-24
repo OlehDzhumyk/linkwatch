@@ -68,7 +68,7 @@ fn a_reader_that_changes_all_day_writes_one_event_in_10_minutes() {
 
 #[test]
 fn a_change_there_and_back_is_not_lost() {
-    let reads = [(0, Read::Good), (10, Read::Off), (20, Read::Good), (600, Read::Good), (610, Read::Good)];
+    let reads = [(0, Read::Good), (10, Read::Off), (20, Read::Good), (600, Read::Good), (610, Read::Off)];
     let want = [(0, ReaderState::On, None, None, None), (600, ReaderState::On, None, Some(1), Some(wall(20)))];
     assert_eq!(run(reads), want);
 }
