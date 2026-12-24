@@ -4,7 +4,7 @@
      `ak handoff check` in the main checkout. Sections 1-6: max 80 lines.
      History: docs/process/history/handoff-2026-12.md, task files, CHANGELOG, git. No hand counters. -->
 
-Updated: 2026-12-23 by coordinator thread 12
+Updated: 2026-12-24 by coordinator thread 12
 
 ## 1. State
 - master HEAD: dc17b29a — CI: green at dc17b29a (CI host; on GitHub only the macOS job has no result, no runner), later commits change only text — last release: v1.1.1
