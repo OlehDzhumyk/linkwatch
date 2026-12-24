@@ -7,12 +7,12 @@
 Updated: 2026-12-24 by coordinator thread 12
 
 ## 1. State
-- master HEAD: 408a8800 — CI: green at 408a8800 (CI host), later commits change only text — last release: v1.1.1
+- master HEAD: b37c6487 — CI: green at b37c6487 (CI host), later commits change only text — last release: v1.1.1
 - **ONE code-writing worker at a time (owner 2026-12-23); read-only reviewers may run beside it. No lab update and no recording until the owner says so.**
 - Mode: coordinator plus `delegate_task` workers. The coordinator writes no code. Briefs: `.git/briefs/`. Reviews: `reviews/`.
 - Models (owner 2026-12-22): Opus 5.6 for workers and reviewers.
 - Reviews: neon only. While neon has no quota, an Opus read-only reviewer. At most 2 rounds, 3 for a risky task (owner 2026-12-23); open must after that: new brief. Back only for a must.
-- No tag, release or lab deploy without the owner's word.
+- No tag, release or lab deploy without the owner's word. Owner 2026-12-24: work until the backlog is empty, one worker at a time; `ak self-update` is permitted to the coordinator.
 - Direction (owner 2026-12-22): first collect all possible data on each platform, then analysis, web UI last.
 - Work items: `ak tasks next`, `ak tasks list`. No task has the status `doing`, except 0600 (section 2).
 
@@ -20,7 +20,7 @@ Updated: 2026-12-24 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
-| 0184 one builder for the test samples (refactor) | `t3/task-0184` | "0184" | review: merge, no finding; the merge runs. Then 0667 (brief ready, set `@BASE@`). Private notes: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` (read before a release) |
+| 0667 the session says what was not read (collector 1) | `t3/task-0667` | "0667" | the one worker now; brief `.git/briefs/0667.md`; then a review and the merge, then 0642. Private notes: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` (read before a release) |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 CI host sugarlap runs Windows 11 with Linux in WSL2 since 2026-12-23 (alias `sugarlap-ci`); the trial of agent-kit is green, so it is first in `.git/handover/ci-hosts-lan.conf`; the full CI of be368348 was green there. fox-lab is the second host.
@@ -31,8 +31,8 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3.
 The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old list; each task says it.
 1. Owner 2026-12-23, evening: 0816 and 0819 are merged; now the collection of data (items 2, 3, 5). The other corrections of the analysis (0784, 0787, 0703, 0769, 0799, 0821, 0823, in this order, one after another) come after the collectors.
-2. Preparation (0750 to 0753 are merged): 0184 (one test constructor). 0822 with the first collector that changes IPv6.
-3. Collectors (each new field has a doc comment with its meaning, its unit and what "absent" means; put this into each brief): 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Two at one time only by rule 3 of coordinator.md. Fill `@BASE@` and narrow `lw-run/src/**` in the briefs of 0642, 0643, 0649, 0650. 0760 before 0672. After the last one: one recording of 7 days on lab (0755), the owner names the day.
+2. Preparation (0750 to 0753 and 0184 are merged). 0822 with the first collector that changes IPv6.
+3. Collectors (each new field has a doc comment with its meaning, its unit and what "absent" means; put this into each brief): 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Two at one time only by rule 3 of coordinator.md. Briefs of 0642 to 0685 agree with the rules of 2026-12-24; fill `@BASE@`. 0760 before 0672. After the last one: one recording of 7 days on lab (0755), the owner names the day.
 4. Export for an AI (0820): postponed by the owner until the collectors are done; the proposal is `docs/design/ai-export.md` (branch `t3/task-0820-spec` holds the same text, nothing to merge). 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 5. macOS: 0756, 0757, 0761, then 0678, 0679 after 0632. CVE: 0705, 0620 (UI part: 0810), 0621.
 6. Home device history 0691-0697 (ADR 0026, all fields accepted). First 0691, 0692, 0693. Briefs exist.
