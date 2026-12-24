@@ -23,7 +23,13 @@ mod limits {
 }
 
 pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let read = with_watchdogs("/", following(ctx.ifaces.clone(), |names| host_read("/", names)));
+    counters_loop_in("/".into(), ctx).await
+}
+
+/// [`counters_loop`] with the files below `root`.
+async fn counters_loop_in(root: PathBuf, ctx: Ctx) -> anyhow::Result<()> {
+    let at = root.clone();
+    let read = with_watchdogs(root, following(ctx.ifaces.clone(), move |names| host_read(at.clone(), names)));
     let reads = reader(read, limits::EVERY)?;
     let limit = limits::EVERY + limits::READ_LIMIT;
     let note = |results| note_watchdogs(&ctx, cfg!(target_os = "linux"), results);
@@ -317,6 +323,39 @@ mod tests {
         assert_eq!(states(events_so_far(&ctx, &mut feed).await), want);
     }
 
+    /// Task 0650: the loop of the session joins the parts: its first line has the watchdog, and the state comes with it.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_loop_stores_the_watchdog_and_says_that_it_was_read() {
+        use crate::fs_network_facts::{ctx_on, next};
+        use crate::model::{ReaderState, WatchdogWhy};
+        let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        // Names that no real host has. `fake1` has no files: one read like this is no state yet.
+        put(root.path(), "sys/class/net/fake0/ifindex", "2\n");
+        put(root.path(), "sys/class/net/fake0/queues/tx-0/tx_timeout", "5\n");
+        let (ctx, stop) = ctx_on(data.path(), &["fake0", "fake1"], Config::default()).await;
+        let mut feed = ctx.live.feed.subscribe();
+        let mut states = Vec::new();
+        let first_line = async {
+            let line = next(&mut feed, |rec| match rec {
+                Record::Counters(c) => Some(c.clone()),
+                Record::Event(EventKind::ReaderState(e)) => {
+                    states.push((e.reader, e.iface.clone(), e.state));
+                    None
+                }
+                _ => None,
+            })
+            .await;
+            stop.send(true).unwrap();
+            line
+        };
+        let (done, line) = tokio::join!(counters_loop_in(root.path().into(), ctx.clone()), first_line);
+        done.unwrap();
+        let watchdog = line.links[0].tx_watchdog.as_ref().map(|w| (w.total, w.why));
+        assert_eq!(watchdog, Some((Some(5), Some(WatchdogWhy::FirstRead))));
+        assert_eq!(states, [(ReaderName::TxWatchdog, Some("fake0".to_string()), ReaderState::On)]);
+    }
+
     #[tokio::test]
     async fn a_read_that_hangs_is_stored_as_not_seen_and_the_stop_does_not_wait_for_it() {
         let data = tempfile::tempdir().unwrap();
@@ -385,12 +424,12 @@ mod tests {
             std::fs::read_dir("/sys/class/net").unwrap().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
         names.sort();
         names.truncate(2);
-        let mut read = host_read("/", names.clone());
-        let mut last = read();
+        let mut read = with_watchdogs("/", host_read("/", names.clone()));
+        let (mut last, _) = read();
         let per_hour = 3600 / limits::EVERY.as_secs();
         let (before, mut bytes) = (cpu_ns(), 0);
         for seq in 0..per_hour {
-            last = read();
+            (last, _) = read();
             let line = Envelope {
                 v: SCHEMA_VERSION,
                 run: "0123456789abcdef0123456789abcdef".into(),
