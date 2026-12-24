@@ -5,6 +5,9 @@ use super::super::poll_time::Now;
 use super::*;
 use std::time::Duration;
 
+#[path = "zero_totals_tests.rs"]
+mod zero_totals;
+
 const GB: u64 = 1_000_000_000;
 const HOUR: u64 = 3600;
 
