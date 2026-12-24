@@ -180,6 +180,19 @@ impl ScanTracker {
         open.map(|o| o.external).into_iter().chain(closed.map(|c| c.external)).max()
     }
 
+    /// The listener opened its group: the end of each scan that is open now can be lost. Without this, a scan of ours
+    /// that starts in such a scan would be external.
+    pub fn forget_open(&mut self) {
+        self.open.clear();
+    }
+
+    /// A scan of another program that started at `opened` or later was on `ifindex` in the time `from..=to`.
+    pub fn external_since(&self, ifindex: u32, opened: Duration, from: Duration, to: Duration) -> bool {
+        let heard = |external: bool, since: Duration, end: Duration| external && since >= opened && since <= to && end >= from;
+        self.open.get(&ifindex).is_some_and(|o| heard(o.external, o.since, o.since + limits::EXTERNAL_SCAN_MAX_S))
+            || self.closed.get(&ifindex).into_iter().flatten().any(|c| heard(c.external, c.since, c.end))
+    }
+
     fn open_at(&self, ifindex: u32, now: Duration) -> Option<OpenScan> {
         self.open.get(&ifindex).copied().filter(|o| now.saturating_sub(o.since) <= limits::EXTERNAL_SCAN_MAX_S)
     }

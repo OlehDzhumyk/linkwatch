@@ -52,14 +52,27 @@ struct Inner {
     tracker: ScanTracker,
     /// Interface name to index, of the Wi-Fi paths (from the listener's last map).
     index: HashMap<String, u32>,
-    /// The listener reads now. False: before it opened, after an error, or no nl80211.
-    up: bool,
+    hears: Hears,
     /// An event came for an index that the map does not have (a new or reset interface).
     stale: bool,
 }
 
-/// The scans of one tick per Wi-Fi interface: `None` no scan, `Some(external)`. Empty when the
-/// listener is down: every path is then unknown.
+/// What the tick can learn from the listener.
+#[derive(Debug, Clone, Copy, Default)]
+enum Hears {
+    /// It does not read: before it opened, after an error, or no nl80211. Each path is unknown.
+    #[default]
+    Nothing,
+    /// It opened at this time (monotonic), and scans from before can still run. A scan of another program that it
+    /// heard start since then is known. All else is unknown: "no scan", and also a scan of ours, because an older
+    /// scan of another program can run at the same time.
+    Since(Duration),
+    /// Each scan is known.
+    All,
+}
+
+/// The scans of one tick per Wi-Fi interface: `None` no scan, `Some(external)`. An interface that is not in it
+/// is unknown ([`Hears`]).
 #[derive(Debug, Default)]
 pub(crate) struct TickScans(HashMap<String, Option<bool>>);
 
@@ -77,7 +90,14 @@ impl ScanWatch {
     }
 
     pub(crate) fn set_up(&self, up: bool) {
-        self.lock().up = up;
+        self.lock().hears = if up { Hears::All } else { Hears::Nothing };
+    }
+
+    /// The listener opened its group at `at` (monotonic). [`Self::set_up`] says when each scan is known.
+    pub(crate) fn opened(&self, at: Duration) {
+        let mut g = self.lock();
+        g.tracker.forget_open();
+        g.hears = Hears::Since(at);
     }
 
     /// A new index map (index to name).
@@ -105,11 +125,16 @@ impl ScanWatch {
     /// The scans of the tick that ran from `from` to `to` (monotonic).
     pub(crate) fn of_tick(&self, from: Duration, to: Duration) -> TickScans {
         let mut g = self.lock();
-        if !g.up {
-            return TickScans::default();
-        }
-        let Inner { tracker, index, .. } = &mut *g;
-        TickScans(index.iter().map(|(name, &idx)| (name.clone(), tracker.during(idx, from, to))).collect())
+        let Inner { tracker, index, hears, .. } = &mut *g;
+        let index = index.iter();
+        TickScans(match *hears {
+            Hears::Nothing => HashMap::new(),
+            Hears::Since(opened) => {
+                let external = index.filter(|(_, idx)| tracker.external_since(**idx, opened, from, to));
+                external.map(|(name, _)| (name.clone(), Some(true))).collect()
+            }
+            Hears::All => index.map(|(name, &idx)| (name.clone(), tracker.during(idx, from, to))).collect(),
+        })
     }
 }
 

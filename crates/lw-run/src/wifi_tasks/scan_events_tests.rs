@@ -7,6 +7,7 @@ use crate::fs_network_facts::ctx_on;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
+use wifi::ScanEdge;
 
 const MS: u64 = 1_000_000;
 /// The receives of 500 ms after an open until the scans are known: 15 s for a scan, 1.9 s for the longest tick.
@@ -161,6 +162,8 @@ impl<I: Fn(&str) -> IfaceIndex> Run<I> {
 const QUIET: Option<Option<bool>> = Some(None);
 const SCAN: Option<Option<bool>> = Some(Some(true));
 const NOT_KNOWN: Option<Option<bool>> = None;
+/// Our own scan.
+const OURS: Option<Option<bool>> = Some(Some(false));
 
 /// Done when 1, I2: the group is opened again on a silent source, the time between is "not known", and the next
 /// scan reaches the tick.
@@ -257,8 +260,13 @@ async fn an_open_scan_does_not_go_to_the_path_that_gets_the_index() {
     r.kernel.scan(4);
     r.receive(20);
     assert_eq!(r.tick(), [QUIET, SCAN]);
+    r.kernel.send(4, ScanEdge::End);
+    r.receive(20);
+    r.kernel.scan(4);
+    r.receive(20);
     r.kernel.reload(K(4), K(9));
     r.receive(500);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (2, [NOT_KNOWN, NOT_KNOWN]), "one scan ended, and one is open");
     r.receives(WAIT);
     assert_eq!(r.tick(), [QUIET, QUIET]);
     // A scan that starts in the wait and still runs after it is a scan of the new adapter.
@@ -389,4 +397,96 @@ async fn a_session_that_starts_in_a_scan_does_not_say_no_scan() {
     let (mut r, _stop) = just_open(dir.path(), K(3), K(4)).await;
     assert_eq!(r.tick(), [NOT_KNOWN, NOT_KNOWN]);
     r.not_known_then_quiet("the first open");
+}
+
+/// Review 0825 r2 f1: only "no scan" is not known after an open. A scan of another program that starts 1 s after it is
+/// known at once, after the first open of a session and after a later one.
+#[tokio::test]
+async fn an_external_scan_that_starts_after_an_open_is_known_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    for case in ["the first open", "a later open"] {
+        let (mut r, _stop) = just_open(&dir.path().join(case), K(3), K(4)).await;
+        let idx = if case == "a later open" { 9 } else { 4 };
+        if idx == 9 {
+            r.receives(WAIT);
+            r.kernel.reload(K(8), K(9));
+            r.receive(500);
+        }
+        r.receives(2);
+        r.kernel.scan(idx);
+        r.receive(20);
+        assert_eq!(r.tick(), [NOT_KNOWN, SCAN], "{case}");
+        r.receives(4);
+        r.kernel.send(idx, ScanEdge::End);
+        r.receive(20);
+        assert_eq!(r.tick(), [NOT_KNOWN, SCAN], "{case}: the scan ended in this tick");
+        r.receives(2);
+        assert_eq!(r.tick(), [NOT_KNOWN, NOT_KNOWN], "{case}: after the end");
+    }
+}
+
+impl<I> Run<I> {
+    /// Our scan thread triggers a scan on `wlx9`, and the kernel starts it.
+    fn own_scan(&self, ifindex: u32) {
+        self.ctx.scans.own_trigger("wlx9", Duration::from_millis(self.now_ms.get()));
+        self.kernel.scan(ifindex);
+    }
+}
+
+/// Review 0825 r2 f2: the end of an external scan is lost in the open. Our scan starts less than 15 s after its start.
+#[tokio::test]
+async fn our_scan_after_a_lost_end_is_not_external() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.kernel.scan(4);
+    r.receive(20);
+    r.kernel.set(K(8), K(4));
+    r.receive(500); // the open: the end comes before the new socket is in the group
+    r.receives(26);
+    r.own_scan(4);
+    r.receive(20);
+    r.receives(WAIT - 26);
+    assert_eq!(r.tick(), [QUIET, OURS]);
+}
+
+/// Review 0825 r2: a scan of ours in the wait is no proof that no other program scans.
+#[tokio::test]
+async fn our_scan_in_the_wait_is_not_external_and_not_no_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = just_open(dir.path(), K(3), K(4)).await;
+    r.receives(2);
+    r.own_scan(4);
+    r.receive(20);
+    assert_eq!(r.tick(), [NOT_KNOWN, NOT_KNOWN]);
+    // Another program starts in our scan: it is known.
+    r.kernel.scan(4);
+    r.receive(20);
+    assert_eq!(r.tick(), [NOT_KNOWN, SCAN]);
+}
+
+/// Review 0825 r2 f3: the second open comes 5 s after the first one.
+#[tokio::test]
+async fn an_open_in_the_wait_starts_the_wait_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = just_open(dir.path(), K(3), K(4)).await;
+    r.receives(10);
+    r.kernel.reload(K(8), K(9));
+    r.receive(500);
+    assert_eq!(r.kernel.0.opens.get(), 2);
+    r.not_known_then_quiet("the second open");
+}
+
+/// Review 0825 r1 f6: the name of `wlx9` is away for one look and comes back with the same index. Its scan runs on.
+#[tokio::test]
+async fn a_name_that_comes_back_with_its_index_keeps_its_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.kernel.scan(4);
+    r.receive(20);
+    r.kernel.set(K(3), IfaceIndex::Gone);
+    r.receives(2);
+    assert_eq!(r.tick(), [QUIET, NOT_KNOWN]);
+    r.kernel.set(K(3), K(4));
+    r.receives(2);
+    assert_eq!((r.kernel.0.opens.get(), r.tick()), (1, [QUIET, SCAN]));
 }

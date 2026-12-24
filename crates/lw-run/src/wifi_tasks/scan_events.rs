@@ -2,15 +2,15 @@
 //! reads. The watch is down while the group is not open: a tick then has no `scan_external`, which is "not
 //! known", never "no scan". That is the stored gap of this listener.
 //!
-//! The watch stays down for [`known_from`] after each open, also the first one: the start or the end of a scan can
-//! be from before the open, and nobody heard it.
+//! Until [`known_from`] after each open, also the first one, the watch knows only the scans of other programs that
+//! started after the open. "No scan" is not known: a scan can have started before the open, and nobody heard it.
 //!
 //! The group is opened again when an adapter is back (the rule and its reason: `group`, task 0825):
 //!
 //! | what happened | the watch |
 //! |---|---|
 //! | an adapter is away | not known for its path; the other paths go on |
-//! | an adapter is back, or a path is new | down for all paths, until the group is open again and [`known_from`] |
+//! | an adapter is back, or a path is new | down for all paths, until the group is open again; then as after each open |
 //! | the same, and the open fails | down; the listener ends, and the supervisor starts it again |
 //! | the first open fails | down; one more try each minute |
 
@@ -18,7 +18,7 @@ use super::group::{self, GroupSource, Look, Paths, Rule};
 use super::*;
 use crate::scan_watch::{ScanSource, ScanWatch, listen_once};
 use lw_sense::link::IfaceIndex;
-use wifi::{ScanEdge, ScanEvent};
+use wifi::ScanEvent;
 
 mod limits {
     use std::time::Duration;
@@ -65,10 +65,9 @@ fn start<I: Fn(&str) -> IfaceIndex, S: GroupSource<Event = ScanEvent>>(
     now_ns: impl Fn() -> u64,
 ) -> Option<Listener<I, S>> {
     let (paths, from) = group::start(ctx, RULE, index, open, sleep)?;
-    let named = paths.present();
-    ctx.scans.reindex(named.clone());
-    let known_from = Some(known_from(ctx, now_ns()));
-    Some(Listener { paths, src: Heard { from, idle: false }, named, known_from, _down: DownAtEnd(ctx.scans.clone()) })
+    ctx.scans.reindex(paths.present());
+    let known_from = Some(opened(ctx, now_ns()));
+    Some(Listener { paths, src: Heard { from, idle: false }, known_from, _down: DownAtEnd(ctx.scans.clone()) })
 }
 
 /// Listens until the stop request or an error.
@@ -109,9 +108,7 @@ impl Drop for DownAtEnd {
 struct Listener<I, S> {
     paths: Paths<I>,
     src: Heard<S>,
-    /// The paths by index that the watch has.
-    named: HashMap<u32, String>,
-    /// The time of [`known_from`] of the last open. Until then the watch stays down. None: the watch can be up.
+    /// The time of [`known_from`] of the last open. None: each scan is known.
     known_from: Option<u64>,
     _down: DownAtEnd,
 }
@@ -125,11 +122,11 @@ impl<I: Fn(&str) -> IfaceIndex, S: GroupSource<Event = ScanEvent>> Listener<I, S
         if watch.needs_index() {
             // An event of an index that no path has: the names are read again, also when no look is due.
             self.paths.learn(ctx);
-            self.name(watch, now)?;
+            watch.reindex(self.paths.present());
         }
         let look = self.paths.look(ctx, self.src.idle, now);
         if look != Look::NotDue {
-            self.name(watch, now)?;
+            watch.reindex(self.paths.present());
         }
         match look {
             Look::NotDue => {}
@@ -137,7 +134,7 @@ impl<I: Fn(&str) -> IfaceIndex, S: GroupSource<Event = ScanEvent>> Listener<I, S
             Look::Reopen => {
                 watch.set_up(false);
                 self.paths.reopen(&mut self.src.from).inspect_err(|e| warn!("scan listener not open again: {e:#}"))?;
-                self.known_from = Some(known_from(ctx, now_ns()));
+                self.known_from = Some(opened(ctx, now_ns()));
             }
             Look::Seen(_) => {
                 if self.known_from.is_none_or(|from| now >= from) {
@@ -148,32 +145,17 @@ impl<I: Fn(&str) -> IfaceIndex, S: GroupSource<Event = ScanEvent>> Listener<I, S
         }
         Ok(())
     }
-
-    /// Gives the paths of now to the watch. The scan of an adapter that is away has ended: the kernel can give its
-    /// index to another path.
-    fn name(&mut self, watch: &ScanWatch, now: u64) -> anyhow::Result<()> {
-        let named = self.paths.present();
-        let away = self.named.iter().filter(|(ifindex, name)| named.get(ifindex) != Some(name));
-        let ends = away.map(|(&ifindex, _)| ScanEvent { ifindex, edge: ScanEdge::End }).collect();
-        listen_once(watch, &mut Ends(ends), || Duration::from_nanos(now))?;
-        watch.reindex(named.clone());
-        self.named = named;
-        Ok(())
-    }
 }
 
-/// Ends of scans that the kernel did not send.
-struct Ends(Vec<ScanEvent>);
-
-impl ScanSource for Ends {
-    fn next_events(&mut self) -> anyhow::Result<Vec<ScanEvent>> {
-        Ok(std::mem::take(&mut self.0))
-    }
+/// The group was opened at `at` (monotonic). Returns the time of [`known_from`].
+fn opened(ctx: &Ctx, at: u64) -> u64 {
+    ctx.scans.opened(Duration::from_nanos(at));
+    known_from(ctx, at)
 }
 
-/// The time from which the scans of a tick are known after an open at `opened` (monotonic). Each tick that ends then
+/// The time from which each scan of a tick is known after an open at `opened` (monotonic). Each tick that ends then
 /// began [`EXTERNAL_SCAN_MAX_S`](wifi::scan_limits::EXTERNAL_SCAN_MAX_S) or more after the open. So a scan that nobody
-/// heard start is over, and a scan that nobody heard end is closed in the tracker.
+/// heard start is over. A scan that nobody heard end is not in the tracker: each open removes the open scans.
 fn known_from(ctx: &Ctx, opened: u64) -> u64 {
     let iv = &ctx.cfg.intervals;
     // The longest tick: a probe waits for its timeout, and one period more for a busy host.
