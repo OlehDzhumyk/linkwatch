@@ -54,10 +54,21 @@ fn gap_ms(hb: Option<&Heartbeat>, last: Option<LineTime>, now: &Now) -> Option<i
         return Some(by_wall);
     };
     let (wall, awake) = ((now.at - hb.ts).num_milliseconds(), ms_between(hb.mono_ns, now.mono_ns));
-    // The rule of round 1; the fix is the next commit.
+    // With the sleep. `None`: not known.
     let passed = hb.boot_ns.and_then(|then| ms_between(then, now.boot_ns));
-    let _ = (LIMIT_MS, last.map(|l| l.mono_ns), settle(0, 0, None));
-    if (wall - if hb.boot_ns.is_some() { passed } else { awake }?).abs() < LIMIT_MS { Some(by_wall) } else { passed }
+    let no_step = passed.is_some_and(|p| (wall - p).abs() < LIMIT_MS);
+    let slept = match (passed, awake) {
+        (Some(p), Some(a)) => Some(p - a),
+        _ => ms_between(now.mono_ns, now.boot_ns),
+    };
+    // Without a step, a line with an older wall time is no newer line: it is of another boot.
+    let newer = |l: &LineTime| l.mono_ns > hb.mono_ns && l.mono_ns <= now.mono_ns && !(no_step && l.ts <= hb.ts);
+    let Some(line) = last.filter(newer) else {
+        return if no_step && by_wall >= 0 { Some(by_wall) } else { passed.or_else(|| settle(wall, awake?, slept)) };
+    };
+    let (wall, awake) = ((now.at - line.ts).num_milliseconds(), ms_between(line.mono_ns, now.mono_ns)?);
+    let possible = awake - LIMIT_MS + 1..awake + slept.unwrap_or(0) + LIMIT_MS;
+    if no_step && wall >= 0 && possible.contains(&wall) { Some(wall) } else { settle(wall, awake, slept) }
 }
 
 /// Both ids name one known boot, so its clocks can check a gap between them.
