@@ -25,6 +25,6 @@ Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), se
 
 ## How to check
 
-The tests; `npm run check` and `npm run build`; full CI on the CI host.
+The tests; `npm run check` and `npm run build`; the checks of AGENTS.md "Verifying".
 
 Files you own: new `crates/lw-web/src/api/devices.rs`, new `crates/lw-web/src/device_history_tests.rs`, `crates/lw-web/src/api/mod.rs`, `crates/lw-web/src/lib.rs`, `crates/lw-web/src/caller.rs`, `crates/lw-run/src/frontend.rs`, `src/web/ui/src/api/**` (generated), `src/web/ui/src/locale_en.ts`, `src/web/ui/src/locale_uk.ts`, `src/web/ui/dist/**`, `CHANGELOG.md`, `tasks/0696-*.md`

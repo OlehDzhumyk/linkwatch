@@ -24,6 +24,6 @@ Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 
 
 ## How to check
 
-Full CI on the CI host, and `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`.
+The checks of AGENTS.md "Verifying", and `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`.
 
 Files you own: `testdata/golden/lab-*/**` (new), `testdata/golden/README.md`, one new test file in `crates/lw-session/src/analysis_tests/`, `tasks/0746-*.md`

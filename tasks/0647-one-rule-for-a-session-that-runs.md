@@ -29,4 +29,4 @@ Task 0638 gave one rule for "the newest run stopped" (`lw_store::newest_run_stop
 
 ## How to check
 
-The tests; full CI.
+The tests; the checks of AGENTS.md "Verifying".

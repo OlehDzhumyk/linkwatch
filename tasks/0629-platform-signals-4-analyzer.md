@@ -27,4 +27,4 @@ crash dump, `driver_reset`, `driver_reset_soft`). "No signal set" means the sign
 
 ## How to check
 
-The tests of item 4; full CI.
+The tests of item 4; the checks of AGENTS.md "Verifying".

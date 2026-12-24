@@ -30,6 +30,6 @@ Specification: sections 4, 5.2 (rows 1 to 6) and 7 of that document.
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. One run in local Docker with two containers of an own network: pair, test, stop in the middle of a second test.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". One run in local Docker with two containers of an own network: pair, test, stop in the middle of a second test.
 
 Files you own: new `src/cli/load_test.rs`, `src/cli/mod.rs`, `src/main.rs`, new `crates/lw-core/src/analyze/load_place.rs`, `README.md`, `docs/**` for the command list, `CHANGELOG.md`, `tasks/0711-*.md`

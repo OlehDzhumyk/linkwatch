@@ -28,4 +28,4 @@ Task 0754 replaces the guard. This changes the order of section 8 of the spec: i
 
 ## How to check
 
-The rows above; full CI; the local-Docker check with the private sessions.
+The rows above; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

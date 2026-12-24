@@ -26,6 +26,6 @@ Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), se
 
 ## How to check
 
-The tests; full CI on the CI host. A run of 1 h on the lab host with an invented yes file only if the owner agrees; the report has numbers, no values.
+The tests; the checks of AGENTS.md "Verifying". A run of 1 h on the lab host with an invented yes file only if the owner agrees; the report has numbers, no values.
 
 Files you own: new `crates/lw-run/src/device_history_task.rs`, new `crates/lw-run/src/device_history_task/**`, `crates/lw-run/src/observer.rs`, `crates/lw-run/src/lib.rs`, `crates/lw-run/src/background.rs`, `crates/lw-run/src/session_run.rs`, `crates/lw-web/src/serve.rs`, `crates/lw-web/src/token_guard.rs`, `crates/lw-sense/src/probe/mod.rs`, `CHANGELOG.md`, `tasks/0694-*.md`

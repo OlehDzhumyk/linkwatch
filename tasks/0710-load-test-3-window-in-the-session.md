@@ -29,6 +29,6 @@ Specification: section 9 of that document.
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. Also the local-Docker check with the private sessions.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". Also the local-Docker check with the private sessions.
 
 Files you own: new `crates/lw-run/src/load_intake.rs`, `crates/lw-run/src/{speedtest_flag,background,busy_channel,wifi_tasks}.rs`, `crates/lw-run/src/tick/open_run.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-core/src/analyze/ingest/**`, `crates/lw-core/src/analyze/stages/shared_wan.rs`, `testdata/compat/**`, `CHANGELOG.md`, `tasks/0710-*.md`

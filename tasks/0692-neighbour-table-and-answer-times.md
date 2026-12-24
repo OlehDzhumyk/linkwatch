@@ -25,6 +25,6 @@ Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), se
 
 ## How to check
 
-The tests; full CI on the CI host. One read of the table on the lab host: the states and the time of the read go into the report, without addresses.
+The tests; the checks of AGENTS.md "Verifying". One read of the table on the lab host: the states and the time of the read go into the report, without addresses.
 
 Files you own: `crates/lw-sense/src/lan.rs`, `crates/lw-sense/src/lan/**`, new `crates/lw-sense/src/neighbours.rs`, new `crates/lw-sense/src/neighbours/**`, `crates/lw-sense/src/rtnl_events.rs` (visibility only), `crates/lw-sense/src/rtnl_events/**`, `crates/lw-sense/src/lib.rs`, `CHANGELOG.md`, `tasks/0692-*.md`

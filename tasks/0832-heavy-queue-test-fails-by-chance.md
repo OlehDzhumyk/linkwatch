@@ -21,6 +21,6 @@ The merge CI of 0828 was red on 2026-12-24 in `a_window_rebuild_on_the_heavy_que
 
 ## How to check
 
-Repeat runs on a CI host with load and without load; full CI.
+Repeat runs on a CI host with load and without load; the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-run/src/tests/heavy_queue.rs`, `CHANGELOG.md`, `tasks/0832-*.md`

@@ -30,6 +30,6 @@ Specification: sections 4.2, 7 and 10 of that document; the permit: section 5 of
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. No real network is used.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". No real network is used.
 
 Files you own: `crates/lw-speed/**`, `docs/adr/**`, `docs/ARCHITECTURE.md`, `tasks/0708-*.md`

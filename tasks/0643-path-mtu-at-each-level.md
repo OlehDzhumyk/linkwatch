@@ -23,4 +23,4 @@ The owner accepted this source on 2026-12-22 (task 0639). Specification: `docs/d
 
 ## How to check
 
-The tests of the step; full CI.
+The tests of the step; the checks of AGENTS.md "Verifying".

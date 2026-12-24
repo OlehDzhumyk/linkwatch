@@ -19,6 +19,6 @@ Design: [docs/design/installation.md](../docs/design/installation.md), step I3. 
 
 ## How to check
 
-Full CI. An installation test in CI where the design says so (section 9). A person at a real computer for the clicks.
+The checks of AGENTS.md "Verifying". An installation test in CI where the design says so (section 9). A person at a real computer for the clicks.
 
 Files you own: `crates/lw-web/**`, `src/web/ui/**`, `docs/INSTALL.md`, `CHANGELOG.md`, `tasks/0792-*.md`

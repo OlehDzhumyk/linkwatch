@@ -25,4 +25,4 @@ each `inconclusive` incident, also on Linux (busy channel, weak signal). The own
 
 ## How to check
 
-The tests of item 5; full CI.
+The tests of item 5; the checks of AGENTS.md "Verifying".

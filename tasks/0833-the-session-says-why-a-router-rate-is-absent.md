@@ -21,6 +21,6 @@ Review of 0826, f4. A rate of the router is absent for about ten causes (the doc
 
 ## How to check
 
-The tests, each red without the change; full CI on the CI host. No golden file changes.
+The tests, each red without the change; the checks of AGENTS.md "Verifying". No golden file changes.
 
 Files you own: `crates/lw-router/src/**`, `crates/lw-model/src/model/observer_samples.rs`, `crates/lw-store/src/evidence/redact/records.rs`, `crates/lw-web/src/api/guest_view/records.rs`, `src/web/ui/src/api/**`, `docs/LIMITS.md`, `CHANGELOG.md`, `tasks/0833-*.md`

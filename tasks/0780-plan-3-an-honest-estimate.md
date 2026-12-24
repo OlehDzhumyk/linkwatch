@@ -20,6 +20,6 @@ branch:
 
 ## How to check
 
-Each box is a test that is red without the change. Full CI on the CI host. UI: 390 px and 1440 px, both languages.
+Each box is a test that is red without the change. The checks of AGENTS.md "Verifying". UI: 390 px and 1440 px, both languages.
 
 Files you own: `crates/lw-site/**`, `crates/lw-support-report/src/points.rs`, `src/web/ui/src/site.ts`, `CHANGELOG.md`, `tasks/0780-*.md`

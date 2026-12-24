@@ -26,6 +26,6 @@ Owner, 2026-12-23: the raw data must be useful also when the analyzer is weak, f
 
 ## How to check
 
-A test with invented private values finds none of them in the archive. A test for each record kind. Full CI.
+A test with invented private values finds none of them in the archive. A test for each record kind. The checks of AGENTS.md "Verifying".
 
 Files you own: `docs/design/**` for step 1; the specification names the files of step 2.

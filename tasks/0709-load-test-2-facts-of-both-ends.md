@@ -25,6 +25,6 @@ Specification: sections 4.2, 5.1 and 9.3 of that document.
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-speed/**`, `crates/lw-check/src/calibrate.rs`, new `crates/lw-model/src/model/load_test.rs`, `tasks/0709-*.md`

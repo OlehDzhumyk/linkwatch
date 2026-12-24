@@ -25,6 +25,6 @@ So `sudo linkwatch check --alert-test` sends no push, and `web token` can show t
 
 ## How to check
 
-The rows above; full CI; `verify-linkwatch` on the built program.
+The rows above; the checks of AGENTS.md "Verifying"; `verify-linkwatch` on the built program.
 
 Files you own: `src/main.rs`, `src/cli/**`, `README.md`, `docs/INSTALL.md`, `CHANGELOG.md`, `tasks/0758-*.md`

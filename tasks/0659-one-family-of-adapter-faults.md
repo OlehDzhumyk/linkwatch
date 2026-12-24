@@ -29,4 +29,4 @@ Step 1 of task 0600 must be merged first (not the whole task): it brings `driver
 
 ## How to check
 
-Table test; full CI; the local-Docker check with the private sessions.
+Table test; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

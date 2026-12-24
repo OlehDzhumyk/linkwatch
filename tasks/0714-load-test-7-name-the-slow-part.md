@@ -26,6 +26,6 @@ Specification: section 5.2 (rows 7 to 10), section 10 of that document.
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. The local-Docker check with the private sessions: no report without a test changes.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". The local-Docker check with the private sessions: no report without a test changes.
 
 Files you own: `crates/lw-core/src/analyze/load_place.rs`, `crates/lw-core/src/analyze/markdown/**`, `crates/lw-core/src/compare/**`, `crates/lw-session/src/tests/agreement.rs`, `CHANGELOG.md`, `tasks/0714-*.md`

@@ -18,6 +18,6 @@ Design and mockup, accepted by the owner on 2026-12-23: [docs/design/ui-pass.md]
 
 ## How to check
 
-Full CI on the CI host.
+The checks of AGENTS.md "Verifying".
 
 Files you own: `src/web/ui/**`, `CHANGELOG.md`, `tasks/0814-*.md`

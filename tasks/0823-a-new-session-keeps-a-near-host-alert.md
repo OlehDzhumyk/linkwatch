@@ -20,6 +20,6 @@ Round 1 of the review of 0753 (`reviews/2026-12-24-0753-*`). The list of host al
 
 ## How to check
 
-The tests, each red without the change; full CI on the CI host. No golden file changes.
+The tests, each red without the change; the checks of AGENTS.md "Verifying". No golden file changes.
 
 Files you own: `crates/lw-live/src/**`, `crates/lw-run/src/session_run.rs`, `crates/lw-run/src/tick/canary_live_tests.rs`, `crates/lw-run/src/tick/verdict_track.rs`, `CHANGELOG.md`, `tasks/0823-*.md`

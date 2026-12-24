@@ -26,6 +26,6 @@ Specification: section 8 of [docs/design/console-and-meters.md](../docs/design/c
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-run/src/meters/**`, `crates/lw-web/src/link_routes.rs`, `src/cli/meters.rs`, `README.md`, `CHANGELOG.md`, `tasks/0723-*.md`

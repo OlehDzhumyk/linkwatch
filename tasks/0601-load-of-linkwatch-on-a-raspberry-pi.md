@@ -46,4 +46,4 @@ The bounded RTT lists (f7) are task 0238. A lower thread priority needs a depend
 
 ## How to check
 
-The numbers before and after, on the same Pi and the same session. Full CI on the CI host. No golden change.
+The numbers before and after, on the same Pi and the same session. The checks of AGENTS.md "Verifying". No golden change.

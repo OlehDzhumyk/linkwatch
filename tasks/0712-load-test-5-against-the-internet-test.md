@@ -25,6 +25,6 @@ Specification: section 5.2, rule "The comparison with the internet test" of that
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-core/src/analyze/load_place.rs`, `src/cli/load_test.rs`, `crates/lw-support-report/src/**`, `CHANGELOG.md`, `tasks/0712-*.md`
