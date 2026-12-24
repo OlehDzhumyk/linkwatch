@@ -6,7 +6,7 @@
 Updated: 2026-12-24 by coordinator thread 12
 
 ## 1. State
-- master HEAD: 302bfbc7 plus this file — CI: green at 9091a840 (0825, 0827, 0829 pushed). Full CI with 0840: `.git/handover/series-1224c-merge.log`; if `git status -sb` shows no "ahead", it is green and pushed — last release: v1.1.1
+- master HEAD: b0d0e4d1 plus the hook update and this file — CI: green at b0d0e4d1 (0825, 0827, 0829, 0840), pushed; no series is open — last release: v1.1.1
 - The coordinator writes no code. ONE code-writing worker at a time; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
