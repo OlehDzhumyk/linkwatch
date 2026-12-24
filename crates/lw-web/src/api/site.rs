@@ -1,7 +1,9 @@
 //! Map & Plan tab: resolved site geometry and the measurement plan.
 
+use super::guest_names::Reader;
+use super::guest_view::aliased_json_for;
 use super::index::{IndexedSession, ListedNumbers, MIN_SESSION_S, index_sessions, report_numbers};
-use super::{ApiError, ApiResult, blocking, json_body};
+use super::{ApiError, ApiResult, blocking};
 use crate::site::{BuildingView, Site};
 use crate::{AppState, Role};
 use axum::extract::{Extension, State};
@@ -19,15 +21,18 @@ pub(crate) struct SiteResponse<'a> {
     pub current_point: Option<String>,
 }
 
-/// A reader that is not the owner gets no street address, MAC, BSSID or note (task 0540 f2).
+/// A reader that is not the owner gets no street address, MAC, BSSID or note (task 0540 f2), and
+/// neutral ids in place of the names (task 0840).
 pub(super) async fn site(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
     let site = st.site.as_ref().ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no site file configured".into()))?;
-    let current_point = st.live.read(|s| s.session.as_ref().and_then(|m| m.point.clone()));
+    let reader = Reader::of(&st, role).await;
+    let mut current_point = st.live.read(|s| s.session.as_ref().and_then(|m| m.point.clone()));
     let mut buildings = site.view();
-    if role != Role::Owner {
-        super::guest_view::strip_site(&mut buildings);
+    if let Some(names) = reader.names() {
+        super::guest_view::strip_site(&mut buildings, names);
+        current_point.iter_mut().for_each(|p| *p = names.place(p).into());
     }
-    Ok(json_body(&SiteResponse { buildings, current_point }))
+    Ok(aliased_json_for(&SiteResponse { buildings, current_point }, &reader))
 }
 
 /// Progress of one plan item.
@@ -180,7 +185,8 @@ fn current_session(st: &AppState) -> Option<(String, Option<String>, DateTime<Ut
     st.live.read(|s| s.session.as_ref().map(|m| (m.session.clone(), m.point.clone(), m.started)))
 }
 
-pub(super) async fn plan(State(st): State<AppState>) -> ApiResult {
+/// A reader that is not the owner gets neutral places and no note (task 0840).
+pub(super) async fn plan(State(st): State<AppState>, Extension(role): Extension<Role>) -> ApiResult {
     let data_dir = st.data_dir.clone();
     let cache = st.index.clone();
     let site = st.site.clone();
@@ -192,5 +198,10 @@ pub(super) async fn plan(State(st): State<AppState>) -> ApiResult {
         build_plan(site.as_deref(), &all, &reports, cur.as_ref().map(|c| (c.0.as_str(), c.1.as_deref())), Utc::now())
     })
     .await?;
-    Ok(json_body(&PlanResponse { site: st.site.is_some(), current_point, min_session_s: MIN_SESSION_S, items }))
+    let reader = Reader::of(&st, role).await;
+    let mut body = PlanResponse { site: st.site.is_some(), current_point, min_session_s: MIN_SESSION_S, items };
+    if let Some(names) = reader.names() {
+        super::guest_view::strip_plan(&mut body, names);
+    }
+    Ok(aliased_json_for(&body, &reader))
 }

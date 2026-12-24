@@ -1,6 +1,7 @@
 //! Sessions tab: the session list, per-session summary and events, comparison and the
 //! support report.
 
+use super::guest_names::Reader;
 use super::guest_view;
 use super::index::{index_sessions, report_numbers};
 use super::report::resolve_report_target;
@@ -126,23 +127,24 @@ pub(super) async fn sessions(State(st): State<AppState>, Extension(role): Extens
             .collect()
     })
     .await?;
-    if !role.owner() {
-        list.iter_mut().for_each(guest_view::strip_session_entry);
+    if let Some(names) = Reader::of(&st, role).await.names() {
+        list.iter_mut().for_each(|e| guest_view::strip_session_entry(e, names));
     }
     Ok(json_body(&SessionsResponse { sessions: list }))
 }
 
-/// summary.json of a session. It holds the ISP hop: a reader that is not the owner gets the form
-/// rule on it (task 0491).
+/// summary.json of a session. It holds the ISP hop, the point and the label: a reader that is not the
+/// owner gets the copy of `guest_view::strip_summary` (tasks 0491, 0840).
 pub(super) async fn session_summary(
     State(st): State<AppState>,
     Extension(role): Extension<Role>,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult {
-    let dir = session_dir(&st, &id)?;
+    let reader = Reader::of(&st, role).await;
+    let dir = session_dir(&st, &reader, &id)?;
     let mut s = blocking(&st, move || read::summary(&dir)).await?;
-    if !role.owner() {
-        s.iter_mut().for_each(guest_view::scrub_value);
+    if let Some(names) = reader.names() {
+        s.iter_mut().for_each(|v| guest_view::strip_summary(v, names));
     }
     s.map(|v| Json(v).into_response()).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("session {id} has no summary yet")))
 }
@@ -175,15 +177,16 @@ pub(super) async fn session_events(
     UrlPath(id): UrlPath<String>,
     Query(q): Query<LimitQuery>,
 ) -> ApiResult {
-    let dir = session_dir(&st, &id)?;
+    let reader = Reader::of(&st, role).await;
+    let dir = session_dir(&st, &reader, &id)?;
     let limit = q.limit.unwrap_or(200).clamp(1, EVENTS_KEPT);
     let mut events = blocking(&st, move || recent_events(&dir, limit, MAX_SCAN_LINES)).await?;
     for e in &mut events.events {
-        if let std::borrow::Cow::Owned(seen) = super::guest_view::for_role(e, role) {
+        if let std::borrow::Cow::Owned(seen) = super::guest_view::for_role(e, &reader) {
             *e = seen;
         }
     }
-    Ok(super::guest_view::aliased_json_for(&events, role))
+    Ok(super::guest_view::aliased_json_for(&events, &reader))
 }
 
 #[derive(Deserialize)]
@@ -196,14 +199,14 @@ pub(super) struct CompareQuery {
 /// Most sessions in one comparison or support pack.
 const MAX_PACK_SESSIONS: usize = 8;
 
-/// The folders and the ids of the sessions in a comma-separated list. A repeated id is an error.
-fn session_dirs(st: &AppState, raw: &str) -> Result<(Vec<PathBuf>, Vec<String>), ApiError> {
+/// The folders and the ids (as `reader` reads them) of a comma-separated list. A repeated id is an error.
+fn session_dirs(st: &AppState, reader: &Reader, raw: &str) -> Result<(Vec<PathBuf>, Vec<String>), ApiError> {
     let (mut dirs, mut seen) = (Vec::new(), Vec::new());
     for part in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         if seen.iter().any(|s| s == part) {
             return Err(ApiError(StatusCode::BAD_REQUEST, format!("duplicate session id {part}")));
         }
-        dirs.push(session_dir(st, part)?);
+        dirs.push(session_dir(st, reader, part)?);
         seen.push(part.to_string());
     }
     Ok((dirs, seen))
@@ -212,13 +215,13 @@ fn session_dirs(st: &AppState, raw: &str) -> Result<(Vec<PathBuf>, Vec<String>),
 /// Loads the sessions one after the other. The analyzer of a session is freed before the next
 /// session is read, so only the results stay in memory: a request for 8 sessions holds 8 results
 /// and one analyzer, never more. Callers hold the build permit ([`build_permit`]), so no second
-/// request does the same at the same time. `guest`: the copies of `guest_view::strip_session`.
-fn load_sessions(dirs: &[PathBuf], guest: bool) -> anyhow::Result<Vec<session::SessionResult>> {
+/// request does the same at the same time. A guest gets the copies of `guest_view::strip_session`.
+fn load_sessions(dirs: &[PathBuf], reader: &Reader) -> anyhow::Result<Vec<session::SessionResult>> {
     let mut results = Vec::with_capacity(dirs.len());
     for d in dirs {
         let mut s = session::load(d, &web_load_opts())?;
-        if guest {
-            guest_view::strip_session(&mut s);
+        if let Some(names) = reader.names() {
+            guest_view::strip_session(&mut s, names);
         }
         results.push(s);
     }
@@ -247,18 +250,22 @@ pub(super) async fn compare_sessions(
         return Err(ApiError(StatusCode::BAD_REQUEST, "format must be json or md".into()));
     }
     let tol = tolerance(q.tolerance_s)?;
-    let (dirs, _) = session_dirs(&st, &q.sessions)?;
+    let reader = Reader::of(&st, role).await;
+    let (dirs, _) = session_dirs(&st, &reader, &q.sessions)?;
     if !(2..=MAX_PACK_SESSIONS).contains(&dirs.len()) {
         return Err(ApiError(StatusCode::BAD_REQUEST, "sessions must list 2..=8 session ids".into()));
     }
     let site = st.site.clone();
     let build = build_permit(&st).await?;
-    let guest = !role.owner();
+    let of = reader.clone();
     let rep = blocking_build(&st, build, move || {
-        let views = load_sessions(&dirs, guest)?;
+        let views = load_sessions(&dirs, &of)?;
         let mut rep = crate::compare::compare(views, &crate::compare::CompareOpts { tolerance_s: tol });
         if let Some(site) = site.as_deref() {
             site.attach_rf(&mut rep);
+        }
+        if let Some(names) = of.names() {
+            guest_view::strip_compare(&mut rep, names);
         }
         Ok::<_, anyhow::Error>(rep)
     })
@@ -266,11 +273,10 @@ pub(super) async fn compare_sessions(
     .map_err(internal)?;
 
     if fmt == "md" {
-        let md = crate::compare::to_markdown(&rep);
-        let md = if guest { guest_view::scrub_text(&md).into_owned() } else { md };
+        let md = guest_view::text_for(crate::compare::to_markdown(&rep), &reader);
         Ok(attachment_response("text/markdown; charset=utf-8", "linkwatch-compare.md", md.into_bytes()))
     } else {
-        Ok(guest_view::json_for(&rep, role))
+        Ok(guest_view::json_for(&rep, &reader))
     }
 }
 
@@ -343,12 +349,12 @@ fn add_pack_evidence(pack: &mut SupportPack, dirs: &[PathBuf], lines: bool, owne
     }
 }
 
-/// The pack in the format of the request. A reader that is not the owner gets the form rule on the
-/// whole text (task 0491).
-fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str, role: Role) -> Response {
-    let text = |t: String| if role.owner() { t } else { guest_view::scrub_text(&t).into_owned() };
+/// The pack in the format of the request. A reader that is not the owner gets the rules
+/// of `guest_view::text_for` on the whole text (tasks 0491, 0840).
+fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str, reader: &Reader) -> Response {
+    let text = |t: String| guest_view::text_for(t, reader);
     match format {
-        SupportFormat::Json => guest_view::json_for(pack, role),
+        SupportFormat::Json => guest_view::json_for(pack, reader),
         SupportFormat::Text => {
             ([(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))], text(pack.short_text.clone())).into_response()
         }
@@ -370,20 +376,21 @@ pub(super) async fn support_report(
 ) -> ApiResult {
     let PackRequest { opts: mut pack_opts, format } = pack_request(&q)?;
     guest_view::pack_opts(&mut pack_opts, role);
+    let reader = Reader::of(&st, role).await;
     let (mut dirs, seen) = match q.sessions.as_deref() {
-        Some(raw) => session_dirs(&st, raw)?,
+        Some(raw) => session_dirs(&st, &reader, raw)?,
         None => (Vec::new(), Vec::new()),
     };
     if dirs.len() > MAX_PACK_SESSIONS {
         return bad_request("sessions must list at most 8 session ids");
     }
     let slug_src = if dirs.is_empty() {
-        let (id, opt_dir) = resolve_report_target(&st, None)?;
+        let (id, opt_dir) = resolve_report_target(&st, &reader, None)?;
         let Some(dir) = opt_dir else {
             return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
         };
         dirs.push(dir);
-        id
+        reader.session_id(&id).into_owned()
     } else if seen.len() == 1 {
         seen[0].clone()
     } else {
@@ -395,9 +402,10 @@ pub(super) async fn support_report(
     let audit = if role.owner() { st.router_audit.lock().await.clone() } else { None };
     let site = st.site.clone();
     let build = build_permit(&st).await?;
-    let owner = role.owner();
+    let of = reader.clone();
     let pack = blocking_build(&st, build, move || {
-        let views = load_sessions(&dirs, !owner)?;
+        let owner = of.owner();
+        let views = load_sessions(&dirs, &of)?;
         let input = SupportInput { sessions: &views, site: site.as_deref(), router_audit: audit.as_ref(), cve: None, router_log: &[] };
         let mut pack = build_pack(&input, &pack_opts);
         add_pack_evidence(&mut pack, &dirs, pack_opts.evidence.lines, owner);
@@ -406,5 +414,5 @@ pub(super) async fn support_report(
     })
     .await?
     .map_err(internal)?;
-    Ok(pack_response(&pack, format, &safe_slug(&slug_src, "session"), role))
+    Ok(pack_response(&pack, format, &safe_slug(&slug_src, "session"), &reader))
 }

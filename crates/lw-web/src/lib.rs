@@ -153,6 +153,8 @@ pub(crate) struct AppState {
     pub switches: Arc<api::Switches>,
     /// Per-session facts (meta, last heartbeat, summary), reused while the files are unchanged.
     pub index: Arc<std::sync::Mutex<api::SessionIndex>>,
+    /// The names of places and sessions for readers that are not the owner (task 0840).
+    pub guest_names: Arc<api::GuestNamesCache>,
     /// Cached per-session analyzer reports, keyed by stream file stamps.
     pub reports: Arc<std::sync::Mutex<api::ReportCache>>,
     /// The running session, read incrementally for the report.
@@ -217,6 +219,7 @@ impl AppState {
             control,
             switches: Arc::default(),
             index: Arc::default(),
+            guest_names: Arc::default(),
             reports: Arc::default(),
             running: Arc::default(),
             report_build: Arc::default(),

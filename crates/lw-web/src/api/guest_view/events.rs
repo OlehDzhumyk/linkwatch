@@ -2,6 +2,7 @@
 //! Every kind and every field is named, with no `_` arm and no `..` (see the parent module).
 
 use super::{drop_network_addresses, hide_addresses, scrub_in_place};
+use crate::api::guest_names::GuestNames;
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace, PmtuEvent,
     PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionDeletion, RetentionEvent, RtnlEvent, SignalSet, TraceHop,
@@ -9,7 +10,7 @@ use crate::model::{
 };
 use std::net::Ipv4Addr;
 
-pub(super) fn strip_event(ev: &mut EventKind) {
+pub(super) fn strip_event(ev: &mut EventKind, names: &GuestNames) {
     match ev {
         EventKind::PathTrace(t) => strip_trace(t),
         EventKind::Mark(Mark { id: _, at: _, source: _, note, late: _ }) => *note = None, // person text
@@ -65,7 +66,7 @@ pub(super) fn strip_event(ev: &mut EventKind) {
         // `Unknown` holds no field.
         | EventKind::Unknown => {}
         EventKind::Manager(m) => keep_manager(m),
-        EventKind::Retention(r) => keep_retention(r),
+        EventKind::Retention(r) => strip_retention(r, names),
         EventKind::Pmtu(p) => keep_pmtu(p),
     }
 }
@@ -111,10 +112,12 @@ fn keep_manager(m: &ManagerEvent) {
     } = m;
 }
 
-/// As stored: times and sizes. The session list shows a guest the same session names.
-fn keep_retention(r: &RetentionEvent) {
+/// The times and sizes stay; the id of a deleted session loses its point (task 0840).
+fn strip_retention(r: &mut RetentionEvent, names: &GuestNames) {
     let RetentionEvent { clock: _, since: _, until: _, ahead_days: _, age_backlog_days: _, deleted, over_budget_bytes: _, ahead_at: _ } = r;
-    for RetentionDeletion { session: _, day: _, rule: _, bytes: _, bundle: _ } in deleted {}
+    for RetentionDeletion { session, day: _, rule: _, bytes: _, bundle: _ } in deleted {
+        *session = names.session_id(session);
+    }
 }
 
 /// As stored: the target is a role, the error a code.

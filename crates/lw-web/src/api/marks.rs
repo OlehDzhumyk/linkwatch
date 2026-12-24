@@ -4,6 +4,7 @@
 //! no rule. The note goes to the owner role only.
 
 use super::auth::{ControlOff, NO_TOKEN, control_off, require_post_auth};
+use super::guest_names::Reader;
 use super::report::{built_report, resolve_report_target};
 use super::{ApiError, ApiResult, blocking, json_body};
 use crate::model::{Mark, MarkRefusal};
@@ -81,9 +82,10 @@ pub(super) async fn mark_post(
 
 /// The marks of a session with what linkwatch saw at each; the owner also gets the notes.
 pub(super) async fn marks_get(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<MarksQuery>) -> ApiResult {
-    let (built, _) = built_report(&st, q.session.clone()).await?;
+    let reader = Reader::of(&st, role).await;
+    let (built, _) = built_report(&st, &reader, q.session.clone()).await?;
     let mut rows = built.response.marks.clone().unwrap_or_default();
-    let (id, dir) = resolve_report_target(&st, q.session)?;
+    let (id, dir) = resolve_report_target(&st, &reader, q.session)?;
     if let (Role::Owner, Some(dir)) = (role, dir) {
         // The kept facts of the running session: no full read of its events per request (review 0428 r1 f2).
         let notes = blocking(&st, move || super::report::running_marks().marks(&dir)).await?;
@@ -92,5 +94,5 @@ pub(super) async fn marks_get(State(st): State<AppState>, Extension(role): Exten
         }
     }
     // Task 0540 f3: the incident, the line and its words name the path (`wlx...`) and can hold an address.
-    Ok(super::guest_view::json_for(&MarksResponse { session: id, marks: rows }, role))
+    Ok(super::guest_view::json_for(&MarksResponse { session: reader.session_id(&id).into_owned(), marks: rows }, &reader))
 }

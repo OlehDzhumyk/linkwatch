@@ -2,6 +2,8 @@
 //! The switch that waits 5 s for a cancel is in `undo`.
 
 use super::auth::{ControlAccess, ControlOff, NO_TOKEN, control_access, control_off, require_post_auth};
+use super::guest_names::Reader;
+use super::guest_view::aliased_json_for;
 use super::index::index_sessions;
 use super::undo::{self, UndoResponse};
 use super::{ApiError, ApiResult, blocking, json_body};
@@ -98,14 +100,13 @@ pub(super) async fn control_get(
         Some((id, p, l, n, t)) => (Some(id), p, l, n, Some(t)),
         None => (None, None, None, None, None),
     };
-    Ok(json_body(&ControlResponse {
+    let mut body = ControlResponse {
         enabled: off.is_none(),
         reason: off.map(|o| o.reason().to_string()),
         off,
         point,
         label,
-        // Review 0491 r1 f2: the owner note is for the owner only (as `/api/status`, `/api/marks`).
-        note: note.filter(|_| role.owner()),
+        note,
         session,
         started,
         site: st.site.is_some(),
@@ -113,7 +114,13 @@ pub(super) async fn control_get(
         min_interval_s: SWITCH_MIN_INTERVAL.as_secs() as u32,
         access: control_access(&st, role),
         undo,
-    }))
+    };
+    // Review 0491 r1 f2, task 0840: the note, the label and the names of places are for the owner only.
+    let reader = Reader::of(&st, role).await;
+    if let Some(names) = reader.names() {
+        super::guest_view::strip_control(&mut body, names);
+    }
+    Ok(aliased_json_for(&body, &reader))
 }
 
 /// The body of `POST /api/control/session`: a [`SessionRequest`], and whether it may wait for a cancel in place

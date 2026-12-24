@@ -3,16 +3,17 @@
 
 use super::events::strip_event;
 use super::{hide_addresses, holds_private, scrub_in_place};
+use crate::api::guest_names::GuestNames;
 use crate::model::{
     ChannelLoad, HostCounters, HostSample, LanSample, LinkCounters, MultiResult, PcieErrors, PowerSupply, ProbeResult, Record, RfkillRadio,
     RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SpeedResult, SurveyEntry, TxWatchdog, WifiStation,
 };
 
-/// Takes from `rec` every value that only the owner may see.
-pub(super) fn strip(rec: &mut Record) {
+/// Takes from `rec` every value that only the owner may see; `names`: the names of places.
+pub(super) fn strip(rec: &mut Record, names: &GuestNames) {
     match rec {
         Record::Sample(s) => strip_sample(s),
-        Record::Event(ev) => strip_event(ev),
+        Record::Event(ev) => strip_event(ev, names),
         Record::Wifi(w) => drop_network_ids(w),
         Record::Scan(r) => strip_scan(r),
         Record::Router(r) => strip_router(r),

@@ -18,6 +18,8 @@ mod control;
 mod credentials;
 mod escalate; // task 0432
 mod evidence; // task 0427 part b
+mod guest_names; // task 0840
+mod guest_places; // task 0840
 mod guest_sessions; // task 0540
 mod guest_view; // task 0483 f1
 mod home; // task 0571
@@ -53,6 +55,7 @@ use axum::routing::{get, post};
 pub(crate) use control::CONTROL_BODY_LIMIT;
 use control::{control_cancel, control_get, control_session};
 use credentials::{credentials_list, credentials_revoke};
+use guest_names::Reader;
 use limits::limits;
 use live::{events, minutes, scan, speed, status};
 use live_stream::live_sse;
@@ -65,6 +68,7 @@ use site::{plan, site};
 use std::path::PathBuf;
 
 pub(crate) use auth::{is_json, same_origin};
+pub(crate) use guest_names::GuestNamesCache;
 pub(crate) use index::SessionIndex;
 pub(crate) use live_history::HistoryCache;
 pub(crate) use pair::pairing_off;
@@ -121,6 +125,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/marks", get(marks::marks_get))
         .merge(router_audit_routes())
         .merge(cve_routes())
+        .layer(axum::middleware::from_fn(guest_view::no_cause_for_guests))
 }
 
 /// [`auth::require_post_auth`] for a route that lives outside this module (`start_check`): the
@@ -244,8 +249,9 @@ struct LimitQuery {
     limit: Option<usize>,
 }
 
-/// Session directory for an id from the URL. Only plain names of existing sessions.
-fn session_dir(st: &AppState, id: &str) -> Result<PathBuf, ApiError> {
+/// Session directory for an id from the URL. Only plain names of existing sessions. `reader`: a guest
+/// has its own ids (`guest_names`); a stored id is then as unknown as any other text.
+fn session_dir(st: &AppState, reader: &Reader, id: &str) -> Result<PathBuf, ApiError> {
     let ok = !id.is_empty()
         && id.len() <= 128
         && !id.starts_with('.')
@@ -253,11 +259,8 @@ fn session_dir(st: &AppState, id: &str) -> Result<PathBuf, ApiError> {
     if !ok {
         return Err(ApiError(StatusCode::BAD_REQUEST, "invalid session id".into()));
     }
-    let dir = st.data_dir.join(id);
-    if !dir.join("meta.json").is_file() {
-        return Err(ApiError(StatusCode::NOT_FOUND, format!("no session {id}")));
-    }
-    Ok(dir)
+    let dir = reader.stored_id(id).map(|stored| st.data_dir.join(stored));
+    dir.filter(|d| d.join("meta.json").is_file()).ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("no session {id}")))
 }
 
 fn attachment_response(content_type: &'static str, filename: &str, body: Vec<u8>) -> Response {
