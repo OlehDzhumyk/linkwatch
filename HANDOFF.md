@@ -23,8 +23,8 @@ Updated: 2026-12-24 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`). Private notes, read before a release: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` |
-| 0825 scan listener after a driver reload | `t3/task-0825` | "0825" | sent back for f1; round 2 starts after 0827: `.git/handover/fix-0825-r2.md` |
-| 0827 durations after a clock step | `t3/task-0827` | "0827" | the one worker now: `.git/briefs/0827.md` |
+| 0825 scan listener after a driver reload | `t3/task-0825` | "0825" | the one worker now: round 2 for f1, `.git/handover/fix-0825-r2.md` |
+| 0827 durations after a clock step | `t3/task-0827` | "0827" | worker done at edf0b329; Opus review runs, then the series merge with one full CI |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 CI host sugarlap runs Windows 11 with Linux in WSL2 since 2026-12-23 (alias `sugarlap-ci`); the trial of agent-kit is green, so it is first in `.git/handover/ci-hosts-lan.conf`; the full CI of be368348 was green there. fox-lab is the second host.
