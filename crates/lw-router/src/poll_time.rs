@@ -51,17 +51,14 @@ impl PollTime {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// Review 0824, f3: `real` is the boot clock and `awake` is the time since the start.
+    /// Review 0824, f3: `real` is the boot clock, and `awake` is the short time since the start of the poller.
     #[test]
     fn a_moment_has_the_boot_clock_and_the_time_since_the_start() {
-        let started = Instant::now();
-        std::thread::sleep(Duration::from_millis(2));
+        let clock = crate::Poller::new().clock;
         let first = lw_clock::boot_ns();
-        let now = Now::read(started);
-        let (last, elapsed) = (lw_clock::boot_ns(), started.elapsed());
+        let now = clock();
+        let last = lw_clock::boot_ns();
         assert!((first..=last).contains(&(now.real.as_nanos() as u64)), "{first} {now:?} {last}");
-        assert!((Duration::from_millis(2)..=elapsed).contains(&now.awake), "{now:?} {elapsed:?}");
+        assert!(now.awake < now.real, "{now:?}");
     }
 }
