@@ -18,6 +18,7 @@ Review of 0764 (`reviews/2026-12-24-0764-*`, f1 to f5). None of them lets `relea
 - [ ] f2: `docs/ops/release.md` says who reads a red night run and when. `ak` does not show it. Until the release only this run finds a macOS error in `lw-tls`, `cve` and `alerts`.
 - [ ] f3: these texts say that the macOS check is in `macos.yml`: `docs/design/platform-seam.md` section 6, `scripts/check-portable.sh`, `docs/design/installation.md`, `docs/RELEASE-1.0.md` (2 places). The comments in `scripts/ci.sh` and `release.yml` need the owner's yes: name them in the report, do not change them.
 - [ ] f4, f5: the comment of the gate says that the runner image can change between two runs, and why the rule is still safe. The release step names `gh workflow enable macos.yml`.
+- [ ] Coordinator, moved from 0764 (boxes 1 and 3): one green run by hand, one red run on a probe branch with a macOS compile error, and the first night run on the newest commit. Commands: the report of 0764. Then tick the boxes of 0764.
 
 ## How to check
 
