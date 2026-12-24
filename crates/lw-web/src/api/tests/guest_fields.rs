@@ -215,7 +215,7 @@ async fn an_export_has_the_names_of_now() {
     // A text of the report that names the point.
     let restart = EventKind::TaskRestart { task: "store".into(), error: "nothing at Qhouse/Qflat/Qspot".into() };
     let line = Envelope { v: 1, run: "r".into(), seq: 9000, ts: last, mono_ns: 0, rec: Record::Event(restart) };
-    let file = dir.path().join(kept).join(crate::store::stream_file_name(crate::store::Stream::Events, last.date_naive()));
+    let file = dir.path().join(kept).join(crate::store::stream_file_name(crate::model::Stream::Events, last.date_naive()));
     let mut file = std::fs::OpenOptions::new().append(true).open(file).unwrap();
     std::io::Write::write_all(&mut file, (serde_json::to_string(&line).unwrap() + "\n").as_bytes()).unwrap();
     let export = async || call(&state, Role::View, "/api/report/export?session=20260301T130000Z&format=json").await.1;
