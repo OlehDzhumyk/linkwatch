@@ -88,6 +88,16 @@ fn a_kernel_below_5_4_is_not_asked() {
     }
 }
 
+/// A file that cannot be read now must not switch the source off for the whole run.
+#[test]
+fn a_failed_read_of_the_release_is_asked_again_and_an_answer_is_kept() {
+    let answer = OnceLock::new();
+    let (missing, real) = (Path::new("/proc/no-such-file"), Path::new(RELEASE_FILE));
+    assert!(!known_or_look(&answer, missing), "no answer now");
+    assert!(known_or_look(&answer, real), "the next probe looks again");
+    assert!(known_or_look(&answer, missing), "the answer is kept");
+}
+
 sockopt_impl!(
     /// More bytes than a kernel has: its answer is shorter than the type, as 104 bytes are for 232.
     TooLong,

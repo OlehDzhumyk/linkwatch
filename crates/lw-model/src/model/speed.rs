@@ -22,13 +22,14 @@ pub struct SpeedResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub err: Option<String>,
     /// What the kernel counted on the connection of this download (task 0642). Absent: not read (an
-    /// older version or kernel, another system, or no body came), never "no packet out of order".
+    /// older version or kernel, another system, no body came, or the answer was refused: `html_page`,
+    /// `bad_chunk`), never "no packet out of order".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tcp: Option<SpeedTcp>,
 }
 
-/// `TCP_INFO` of the connection of one download, read after its last byte (task 0642). Collected
-/// only. Retransmissions are not here: the server repeats the packets of a download, and this host
+/// `TCP_INFO` of the connection of one download, read at the end of the measurement (task 0642).
+/// Collected only. Retransmissions are not here: the server repeats the packets of a download, and this host
 /// cannot see its counter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
@@ -36,15 +37,16 @@ pub struct SpeedTcp {
     /// The smallest round trip that the kernel saw on this connection, in ms.
     pub min_rtt_ms: f64,
     /// The round trip that the kernel estimates from the received data, in ms: with the queue that the
-    /// download makes. Absent: the kernel has no estimate, never "0 ms".
+    /// download makes. It is an estimate, and a wait of the server can be in it. Absent: the kernel has no estimate, never "0 ms".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rcv_rtt_ms: Option<f64>,
-    /// Data segments that came out of order (a count). They were lost or changed places before this
-    /// host. A measured 0 is 0.
+    /// Data segments that came after a gap (a count). An earlier segment was late or lost: on the way,
+    /// or in this host. A measured 0 is 0.
     pub out_of_order: u32,
-    /// All data segments that came (a count): the base of `out_of_order`.
+    /// All data segments that came (a count): the base of `out_of_order`. The HTTP head and data that
+    /// we did not read are in it too.
     pub segments_in: u32,
-    /// The segment size that the kernel sees in the received data, in bytes.
+    /// The segment size that the kernel estimates from the received data, in bytes.
     pub rcv_mss: u32,
     /// The path MTU that the kernel uses for this connection, in bytes.
     pub pmtu: u32,

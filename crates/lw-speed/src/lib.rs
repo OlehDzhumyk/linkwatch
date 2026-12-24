@@ -17,7 +17,7 @@
 //!   whole body and `warmup_excluded_s` is absent. `mbps_all` is always the whole-body rate.
 //!   DNS, connect and server think time never count.
 //!
-//! After the last byte the result gets what the kernel counted on the connection (`tcp`, task 0642,
+//! At the end of the measurement the result gets what the kernel counted on the connection (`tcp`, task 0642,
 //! collect only). A value that was not read never changes the rest of the result.
 //!
 //! The host name is resolved with `tokio::net::lookup_host`, which is not

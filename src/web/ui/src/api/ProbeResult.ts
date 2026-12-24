@@ -17,8 +17,9 @@ server?: string,
 /**
  * The part of `rtt_ms` that this host itself took, in ms. Echo probe (task 0641): from our send
  * call to the queue of the interface, and from the kernel to our read of the reply. TCP probe
- * (task 0642): the connect time without the time of the kernel from SYN to SYN-ACK. No DNS probe
- * has it. Absent: not measured (a refused connection too), never "0 ms". The adapter and its
+ * (task 0642): the connect time without the time of the kernel from SYN to SYN-ACK. For TCP, the
+ * wait in the queue of the interface and a late soft interrupt are not in the value, so a small
+ * value does not prove a fast host. No DNS probe has it. Absent: not measured (a refused connection too), never "0 ms". The adapter and its
  * driver are not in it.
  */
 host_ms?: number, };

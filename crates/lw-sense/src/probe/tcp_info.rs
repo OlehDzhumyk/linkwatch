@@ -17,6 +17,7 @@ use nix::{getsockopt_impl, sockopt_impl};
 use socket2::{Domain, Socket, Type};
 use std::os::fd::AsFd;
 use std::panic::{UnwindSafe, catch_unwind};
+use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -54,7 +55,7 @@ pub(super) fn handshake<S: AsFd>(sock: &S) -> Option<Duration> {
     read(sock)?.handshake()
 }
 
-/// The counters of the connection of a download. Call it after the last byte, before the close.
+/// The counters of the connection of a download. Call it at the end of the measurement, before the close.
 pub fn of_download<S: AsFd>(sock: &S) -> Option<SpeedTcp> {
     read(sock)?.download()
 }
@@ -70,19 +71,30 @@ fn read<S: AsFd>(sock: &S) -> Option<Info> {
 /// asked one time.
 fn kernel_gives_all() -> bool {
     static ANSWER: OnceLock<bool> = OnceLock::new();
-    if let Some(known) = ANSWER.get() {
+    known_or_look(&ANSWER, Path::new(RELEASE_FILE))
+}
+
+/// The known answer, or a first look. A look with no answer is `false` for now and is not kept: the
+/// next probe looks again.
+fn known_or_look(answer: &OnceLock<bool>, release_file: &Path) -> bool {
+    if let Some(known) = answer.get() {
         return *known;
     }
-    let new_enough = std::fs::read_to_string(RELEASE_FILE).is_ok_and(|r| release_is_new_enough(&r));
-    // No free socket is a fault of this moment and not an answer: the next probe asks again.
-    let Ok(sock) = Socket::new(Domain::IPV4, Type::STREAM, None) else { return false };
-    *ANSWER.get_or_init(|| {
-        let all = new_enough && answers_in_full(|| getsockopt(&sock, TcpInfo));
+    let Some(all) = look(release_file) else { return false };
+    *answer.get_or_init(|| {
         if !all {
             tracing::debug!("this kernel gives no full TCP_INFO: no host part of the TCP probes, no counters of a download");
         }
         all
     })
+}
+
+/// `None`: the release file cannot be read or there is no free socket (for example, too many open
+/// files). That is a fault of this moment and says nothing about the kernel.
+fn look(release_file: &Path) -> Option<bool> {
+    let release = std::fs::read_to_string(release_file).ok()?;
+    let sock = Socket::new(Domain::IPV4, Type::STREAM, None).ok()?;
+    Some(release_is_new_enough(&release) && answers_in_full(|| getsockopt(&sock, TcpInfo)))
 }
 
 /// `6.8.0-45-generic` is 6.8. A text that is no kernel release is not new enough.

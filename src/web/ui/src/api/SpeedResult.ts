@@ -16,6 +16,7 @@ mbps_all?: number,
 warmup_excluded_s?: number, err?: string, 
 /**
  * What the kernel counted on the connection of this download (task 0642). Absent: not read (an
- * older version or kernel, another system, or no body came), never "no packet out of order".
+ * older version or kernel, another system, no body came, or the answer was refused: `html_page`,
+ * `bad_chunk`), never "no packet out of order".
  */
 tcp?: SpeedTcp, };

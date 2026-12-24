@@ -37,6 +37,7 @@ The tests of the step; full CI.
 | 6 | `tcpi_rtt` 0, `tcpi_rcv_rtt` 0, `tcpi_min_rtt` at its largest number | not measured: no `host_ms`, no `rcv_rtt_ms`, no `tcp` |
 | 7 | `tcpi_rtt` above the connect time | by less than 0.01 ms (rounding): `host_ms` 0. By more: no `host_ms`. |
 | 8 | one of several TCP targets refuses | no `MultiResult.host_ms` (rule of 0641) |
+| 9 | the kernel release cannot be read now, or no socket is free | no field now; the next probe asks again |
 
 ## Not proved
 

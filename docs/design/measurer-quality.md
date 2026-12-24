@@ -331,7 +331,7 @@ the limit is accepted only with 0 `t_host_delay` on a day with no late tick.
 **What it proves:**
 
 - `tcpi_rtt` after the handshake: the kernel's own time from SYN to SYN-ACK. The rest of the connect time is our program.
-- `out_of_order / segments_in`: packets of the download came late or twice, so some were lost or changed places **before this host**.
+- `out_of_order / segments_in`: data segments of the download came after a gap, so an earlier segment was late or lost: on the way, **or in this host**.
 - `rcv_rtt_ms - min_rtt_ms`: the delay that the download itself made (a queue in the line, the router or the air).
 
 **What it does not prove:**
