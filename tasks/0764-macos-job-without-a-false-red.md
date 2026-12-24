@@ -1,11 +1,11 @@
 ---
 id: 0764
 title: "A missing macOS runner does not make `master` red"
-status: todo
+status: doing
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/task-0764
 ---
 
 ## Why
@@ -18,10 +18,10 @@ Why GitHub gave no runner is not known. Several pushes in a few minutes came bef
 ## Done when
 
 - [ ] Recommended way: the macOS job runs at night and on a manual start, not for each push. The check of 0612 stays (all features compile on macOS). The Windows job stays for each push.
-- [ ] The release still needs one green macOS run on the same commit. `publish-release.sh` checks it and names the missing run. A `cancelled` or missing run is not green. Rows in `publish-release.test.sh`, red without the change.
+- [x] The release still needs one green macOS run on the same commit. `publish-release.sh` checks it and names the missing run. A `cancelled` or missing run is not green. Rows in `publish-release.test.sh`, red without the change.
 - [ ] The night run checks the newest commit of `master`. A real compile error there is red, and the text of the job says how to start it by hand.
-- [ ] `docs/ops/release.md` has the step "start the macOS run and wait" before the tag.
-- [ ] Rejected: `continue-on-error` alone. It hides a real error too.
+- [x] `docs/ops/release.md` has the step "start the macOS run and wait" before the tag.
+- [x] Rejected: `continue-on-error` alone. It hides a real error too.
 
 ## How to check
 
