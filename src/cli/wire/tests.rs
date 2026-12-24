@@ -104,13 +104,18 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     monitor.abort();
 }
 
-/// Waits until the web server of linkwatch answers on `addr`.
+/// Waits until the web server of linkwatch answers on `addr`, where a listener is open already: one
+/// question waits up to 1 s for its answer. No listener, or another answer, is a failure at once.
 #[cfg(target_os = "linux")]
 async fn web_server_answers(addr: std::net::SocketAddr) {
     use lw_check::web_access::{UiAnswer, ui_answers};
     let up = async {
-        while tokio::task::spawn_blocking(move || ui_answers(addr)).await.unwrap() != UiAnswer::Linkwatch {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+        loop {
+            match tokio::task::spawn_blocking(move || ui_answers(addr)).await.unwrap() {
+                UiAnswer::Linkwatch => return,
+                UiAnswer::Unknown => {}
+                wrong @ (UiAnswer::Other | UiAnswer::Nothing) => panic!("the web server of the service ended: {wrong:?}"),
+            }
         }
     };
     tokio::time::timeout(PATIENCE, up).await.expect("the web server of the service does not answer");
