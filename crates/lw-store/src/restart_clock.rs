@@ -36,9 +36,18 @@ impl Now {
 /// Seconds since `stopped` (the last sign of the run before), or `None` for a new session and for
 /// a value that a clock step can have made false.
 pub(crate) fn gap_s(hb: Option<&Heartbeat>, stopped: Option<DateTime<Utc>>, now: &Now) -> Option<f64> {
-    // The old rule; the fix is the next commit.
-    let _ = (hb.map(|h| h.boot_ns), now.boot_ns, now.mono_ns, &now.boot_id, GAP_STEP_MIN, between(0, 0));
-    stopped.map(|t| ((now.at - t).num_milliseconds() as f64 / 1000.0).max(0.0))
+    let wall_ms = (now.at - stopped?).num_milliseconds();
+    let by_wall = (wall_ms >= 0).then_some(wall_ms as f64 / 1000.0);
+    let Some(hb) = hb.filter(|h| h.boot_id == now.boot_id && !matches!(h.boot_id.as_str(), "" | "unknown")) else {
+        return by_wall;
+    };
+    let boot = hb.boot_ns.and_then(|then| between(then, now.boot_ns));
+    let passed = if hb.boot_ns.is_some() { boot } else { between(hb.mono_ns, now.mono_ns) }?;
+    let step_ms = (now.at - hb.ts).num_milliseconds() - i64::try_from(passed.as_millis()).unwrap_or(i64::MAX);
+    if step_ms.unsigned_abs() < GAP_STEP_MIN.as_millis() as u64 {
+        return by_wall;
+    }
+    boot.map(|b| b.as_millis() as f64 / 1000.0)
 }
 
 /// The time between two readings of one clock in ns; `None` when one was not read (0) or it went back.

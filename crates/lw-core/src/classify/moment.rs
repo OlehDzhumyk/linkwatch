@@ -23,8 +23,8 @@ impl Moment {
     /// counts and a step of the wall clock does not. Without a boot time on both sides it is the
     /// difference of the wall clock.
     pub fn since(self, start: Self) -> f64 {
-        // The old rule; the fix is the next commit.
-        let ms = (self.at - start.at).num_milliseconds() as f64;
+        let boot = self.boot.zip(start.boot).and_then(|(now, start)| now.checked_sub(start));
+        let ms = boot.map_or_else(|| (self.at - start.at).num_milliseconds() as f64, |d| d.as_millis() as f64);
         ms / 1000.0
     }
 }
