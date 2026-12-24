@@ -172,6 +172,17 @@ fn parser_takes_only_scan_commands_of_nl80211() {
     assert_eq!(parse(&truncated), vec![], "truncated: no panic");
 }
 
+/// Task 0825: "nothing arrived" is not an arrival without a scan event; the look at the paths needs the two apart.
+#[test]
+fn an_idle_receive_is_not_an_arrival_without_an_event() {
+    let of = |got| events_of(FAMILY, got).unwrap();
+    assert_eq!(of(Received::Idle), None);
+    assert_eq!(of(Received::Overrun), Some(vec![]));
+    assert_eq!(of(Received::Datagram(datagram(CMD_CONNECT, 3))), Some(vec![]));
+    assert_eq!(of(Received::Datagram(datagram(START, 5))), Some(vec![ScanEvent { ifindex: 5, edge: ScanEdge::Start }]));
+    assert!(events_of(FAMILY, Received::Datagram(vec![1; 20])).is_err(), "a datagram that does not parse");
+}
+
 #[test]
 fn a_tick_counts_every_scan_open_in_it_also_one_that_ended() {
     let ms = Duration::from_millis;
