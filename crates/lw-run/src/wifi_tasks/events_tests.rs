@@ -263,8 +263,9 @@ async fn a_message_goes_to_the_name_that_has_the_index_now() {
         };
         round(vec![]);
         for now in then {
-            index.set(*now);
+            // The names are read at this message, and not again before message 3: that one must read them itself.
             round(vec![gone(77)]);
+            index.set(*now);
         }
         for (ifindex, want) in [3, 4].into_iter().zip(want) {
             round(vec![gone(ifindex)]);

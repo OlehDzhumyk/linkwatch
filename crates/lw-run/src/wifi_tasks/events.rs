@@ -16,8 +16,8 @@
 //! | a reload while no Wi-Fi adapter is there | nothing until one is there; then as the first row |
 //! | a path that was not there at the open | as the first row: a reload before it cannot be excluded |
 //!
-//! The session has a second `on` only when another state was stored between: without one, the `gap` and a
-//! `task_restart` mark the time.
+//! The session has a second `on` only when the state changed between: without a change, the `gap` (and a
+//! `task_restart`, when the open failed) marks the time.
 
 use super::*;
 use crate::model::{RadioNotice, RadioNoticeEvent};
