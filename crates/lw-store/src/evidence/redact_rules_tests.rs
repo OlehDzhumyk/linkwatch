@@ -8,9 +8,9 @@ const TS: &str = "2026-03-01T12:00:00.000Z";
 const ADDR: &str = "192.0.2.7";
 const ADDR6: &str = "2001:db8::7";
 
-/// Each free text of an event: the copy has the typed fields and not the text (review 0750 f2).
+/// Each free text and free key: the copy has the typed fields and not the text (review 0750 f2).
 #[test]
-fn no_free_text_of_an_event_brings_an_address_into_the_bundle() {
+fn no_free_text_brings_an_address_into_the_bundle() {
     let text = format!("connect {ADDR}:53 via {ADDR6} refused");
     let rows = [
         (
@@ -27,6 +27,10 @@ fn no_free_text_of_an_event_brings_an_address_into_the_bundle() {
         ),
         (json!({"kind": "note", "text": text}), json!({"ts": TS, "type": "note"})),
         (json!({"kind": "stop", "reason": text}), json!({"ts": TS, "type": "stop"})),
+        (
+            json!({"type": "host", "clock_synced": true, "wifi_power_save": {"wlo1": true, (ADDR): true, (ADDR6): false}}),
+            json!({"ts": TS, "type": "host", "clock_synced": true, "wifi_power_save": {"wlo1": true}}),
+        ),
     ];
     for (event, want) in rows {
         assert_eq!(bundled(event), want);
@@ -49,4 +53,16 @@ fn a_disconnect_keeps_its_reason_code_and_a_station_its_signal() {
     (station["type"], station["bssid"], station["ssid"]) = ("wifi".into(), "02:00:00:00:00:aa".into(), "PlantedHomeNet".into());
     (want["type"], want["bssid"], want["ts"]) = ("wifi".into(), "ap1".into(), TS.into());
     assert_eq!(bundled(station), want);
+}
+
+/// The kinds that the bundle does not carry: the line says that there was one, and no more.
+#[test]
+fn a_kind_that_the_bundle_does_not_carry_keeps_its_time_and_name() {
+    let rows = [
+        json!({"kind": "public_addr", "iface": "wlo1", "source": "wan_ip", "hash": "a1b2c3d4", "class": "public"}),
+        json!({"kind": "evidence_level", "level": "basic", "configured": "basic", "why": "start"}),
+    ];
+    for event in rows {
+        assert_eq!(bundled(event.clone()), json!({"ts": TS, "type": event["kind"]}));
+    }
 }

@@ -1,22 +1,29 @@
-//! The bundle rules of the events: one allow-list per `EventKind` (the parent module has the rules
-//! for names and addresses). An event kind with no rule is copied as `{ts, type}` only.
+//! The bundle rules of the events: one allow-list per `EventKind` (the parent module has the
+//! shared rules for names and addresses, and says how to add a field). Every kind and every field is
+//! named, with no `_` arm and no `..`.
 
-use super::{Obj, Redactor, Section, bare, link};
-use crate::model::{DhcpLeaseEvent, EventKind, HopClass, LeaseHost, ManagerEvent, PathTrace};
+use super::{Obj, Redactor, Section, link};
+use crate::model::{
+    DhcpLeaseEvent, EventKind, EvidenceLevelEvent, HopClass, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace,
+    PmtuEvent, PmtuSize, PublicAddrEvent, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
+};
 use chrono::{DateTime, Utc};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 impl Redactor {
     pub(super) fn event(&self, ts: DateTime<Utc>, ev: &EventKind) -> (Section, Value) {
         let o = |ty: &str| Obj::new(ts, ty);
         let v = match ev {
-            EventKind::Start { version, gap_s, .. } => o("start").put("version", version).put("gap_s", gap_s),
-            EventKind::Stop { .. } => o("stop"),
+            // The boot ids name one boot of this host.
+            EventKind::Start { version, gap_s, boot_id: _, prev_boot_id: _ } => o("start").put("version", version).put("gap_s", gap_s),
+            EventKind::Stop { reason: _ } => o("stop"), // free text
             EventKind::StateChange { iface, from, to, prev_duration_s } => {
                 o("state_change").put("iface", iface).put("from", from).put("to", to).put("prev_duration_s", prev_duration_s)
             }
-            // The event as stored: it holds the pairs of the two verdicts (`verdict_stored`), and no private data.
-            EventKind::VerdictChange { host_stalled, .. } => o("verdict_change").put_event(ev).put("host_stalled", host_stalled),
+            // As stored: a verdict can be two keys on disk, and only `verdict_stored` knows them.
+            &EventKind::VerdictChange { from, to, prev_duration_s, host_stalled } => o("verdict_change")
+                .put_event(&EventKind::VerdictChange { from, to, prev_duration_s, host_stalled })
+                .put("host_stalled", host_stalled),
             EventKind::LinkChange { iface, from, to } => o("link_change").put("iface", iface).put("from", link(from)).put("to", link(to)),
             EventKind::Roam { iface, from_bssid, to_bssid, not_before } => o("roam")
                 .put("iface", iface)
@@ -31,24 +38,29 @@ impl Redactor {
             }
             EventKind::SuspendGap { secs } => o("suspend_gap").put("secs", secs),
             EventKind::DroppedRecords { count } => o("dropped_records").put("count", count),
-            EventKind::TaskRestart { task, .. } => o("task_restart").put("task", task),
+            EventKind::TaskRestart { task, error: _ } => o("task_restart").put("task", task), // `error` is free text
             EventKind::DiskPressure { free_bytes, mode } => o("disk_pressure").put("free_bytes", free_bytes).put("mode", mode),
-            EventKind::Note { .. } => o("note"),
+            EventKind::Note { text: _ } => o("note"), // free text
             EventKind::Reconnect { iface, bssid, not_before } => {
                 o("reconnect").put("iface", iface).put("bssid", self.ap_name(bssid.as_ref())).put("not_before", not_before)
             }
-            EventKind::WifiDisconnect { iface, bssid, reason_code, by_ap, timed_out, .. } => o("wifi_disconnect")
+            // `reason` is text; its code stays.
+            EventKind::WifiDisconnect { iface, bssid, reason_code, reason: _, by_ap, timed_out } => o("wifi_disconnect")
                 .put("iface", iface)
                 .put("bssid", self.ap_name(bssid.as_ref()))
                 .put("reason_code", reason_code)
                 .put("by_ap", by_ap)
                 .put("timed_out", timed_out),
-            EventKind::HostAlert { alert, iface, cause, .. } => o("host_alert").put("alert", alert).put("iface", iface).put("cause", cause),
-            EventKind::Security { detector, severity, iface, .. } => {
+            // `detail` is free text, here and in the next kind.
+            EventKind::HostAlert { alert, detail: _, iface, cause } => {
+                o("host_alert").put("alert", alert).put("iface", iface).put("cause", cause)
+            }
+            EventKind::Security { detector, severity, iface, detail: _ } => {
                 o("security").put("detector", detector).put("severity", severity).put("iface", iface)
             }
-            EventKind::NetworkInfo { .. } => o("network_info"),
-            EventKind::NetworkChange(_) => o("network_change"),
+            EventKind::NetworkInfo { fingerprint: _ } => o("network_info"), // the whole value names the home network
+            // Only the time: ADR 0018 D5 table.
+            EventKind::NetworkChange(NetworkChange { iface: _, step: _ }) => o("network_change"),
             EventKind::Rtnl(r) => rtnl(o("rtnl"), r),
             EventKind::DhcpLease(d) => lease(o("dhcp_lease"), d),
             EventKind::Uevent(u) => uevent(o("uevent"), u),
@@ -57,17 +69,20 @@ impl Redactor {
             EventKind::Readiness { level } => o("readiness").put("level", level),
             EventKind::PathTrace(p) => self.path_trace(o("path_trace"), p),
             // Task 0428 (ADR 0018 D5 table): `mark_id` and time only; the note is person text.
-            EventKind::Mark(m) => o("mark").put("mark_id", &m.id).put("at", m.at),
+            EventKind::Mark(Mark { id, at, source: _, note: _, late: _ }) => o("mark").put("mark_id", id).put("at", at),
             EventKind::Manager(m) => manager(o("manager"), m),
             // Codes only: a name or a reason that this version does not know was dropped or read as `other`.
-            EventKind::Signals(s) => o("signals").put("platform", s.platform).put("given", &s.given).put("missing", &s.missing),
-            EventKind::Pmtu(p) => o("pmtu")
-                .put("iface", &p.iface)
-                .put("trigger", p.trigger)
-                .put("target_role", p.target_role)
-                .put("sizes", &p.sizes)
-                .put("error", p.error.as_deref().map(probe_error)),
-            other => return (Section::Events, bare(ts, other, "kind")),
+            EventKind::Signals(SignalSet { platform, given, missing }) => {
+                o("signals").put("platform", platform).put("given", given).put("missing", missing)
+            }
+            EventKind::Pmtu(p) => pmtu(o("pmtu"), p),
+            // The hash stands for one public address: two bundles of a session with the same hash
+            // show the same address. The class alone waits for a reader that asks for it.
+            EventKind::PublicAddr(PublicAddrEvent { iface: _, source: _, hash: _, class: _ }) => o("public_addr"),
+            // Codes and a time. They belong into `levels` of the bundle (ADR 0018 D3), which no version fills yet.
+            EventKind::EvidenceLevel(EvidenceLevelEvent { level: _, configured: _, until: _, why: _, not_met: _ }) => o("evidence_level"),
+            // A kind of a newer version: nobody knows what is in it.
+            EventKind::Unknown => o("unknown"),
         };
         (Section::Events, v.done())
     }
@@ -77,85 +92,109 @@ impl Redactor {
     /// A trace with roles for addresses (spec path-trace §6.1): the target is `internet`, a public
     /// hop is its `pubN` name, every other hop address is left out (the class stays).
     fn path_trace(&self, o: Obj, p: &PathTrace) -> Obj {
-        let hops: Vec<Value> = p
-            .hops
-            .iter()
-            .map(|h| {
-                let alias =
-                    h.addr.filter(|_| h.class == HopClass::Public).map(|a| self.pubs.get(&a).cloned().unwrap_or_else(|| "pub?".into()));
-                Obj(Map::new())
-                    .put("ttl", h.ttl)
-                    .put("class", h.class)
-                    .put("addr", alias)
-                    .put("sent", h.sent)
-                    .put("answered", h.answered)
-                    .put("kind", h.kind)
-                    .put("rtt_ms", h.rtt_ms)
-                    .put("other", h.other)
-                    .done()
-            })
-            .collect();
-        o.put("iface", &p.iface)
-            .put("trigger", p.trigger)
-            .put("onset", p.onset)
-            .put("state", p.state)
+        let PathTrace { iface, trigger, onset, state, target: _, stop, duration_ms, hops, error } = p;
+        o.put("iface", iface)
+            .put("trigger", trigger)
+            .put("onset", onset)
+            .put("state", state)
             .put("target", "internet")
-            .put("stop", p.stop)
-            .put("duration_ms", p.duration_ms)
-            .put("hops", hops)
-            .put("error", p.error.as_deref().map(probe_error))
+            .put("stop", stop)
+            .put("duration_ms", duration_ms)
+            .put("hops", hops.iter().map(|h| self.trace_hop(h)).collect::<Vec<_>>())
+            .put("error", error.as_deref().map(probe_error))
+    }
+
+    fn trace_hop(&self, h: &TraceHop) -> Value {
+        let TraceHop { ttl, class, addr, sent, answered, kind, rtt_ms, other } = h;
+        let alias = addr.filter(|_| *class == HopClass::Public).map(|a| self.pubs.get(&a).cloned().unwrap_or_else(|| "pub?".into()));
+        Obj::part()
+            .put("ttl", ttl)
+            .put("class", class)
+            .put("addr", alias)
+            .put("sent", sent)
+            .put("answered", answered)
+            .put("kind", kind)
+            .put("rtt_ms", rtt_ms)
+            .put("other", other)
+            .done()
     }
 }
 
+fn pmtu(o: Obj, p: &PmtuEvent) -> Obj {
+    let PmtuEvent { iface, trigger, target_role, sizes, error } = p;
+    o.put("iface", iface)
+        .put("trigger", trigger)
+        .put("target_role", target_role)
+        .put("sizes", sizes.iter().map(pmtu_size).collect::<Vec<_>>())
+        .put("error", error.as_deref().map(probe_error))
+}
+
+fn pmtu_size(s: &PmtuSize) -> Value {
+    let PmtuSize { size, sent, answered, local_emsgsize, frag_needed_mtu } = s;
+    Obj::part()
+        .put("size", size)
+        .put("sent", sent)
+        .put("answered", answered)
+        .put_true("local_emsgsize", *local_emsgsize)
+        .put("frag_needed_mtu", frag_needed_mtu)
+        .done()
+}
+
+/// The role only: the address is of the DHCP server or of a DNS server.
 fn host_role(h: &LeaseHost) -> Value {
-    Obj(Map::new()).put("role", h.role).done()
+    let LeaseHost { role, addr: _ } = h;
+    Obj::part().put("role", role).done()
 }
 
 fn lease(o: Obj, d: &DhcpLeaseEvent) -> Obj {
-    let info = d.lease.as_ref().map(|l| {
-        Obj(Map::new())
-            .put("source", l.source)
-            .put("server", l.server.as_ref().map(host_role))
-            .put("dns", l.dns.iter().map(host_role).collect::<Vec<_>>())
-            .put("start", l.start)
-            .put("lease_s", l.lease_s)
-            .put("renew_s", l.renew_s)
-            .put("rebind_s", l.rebind_s)
-            .done()
-    });
-    o.put("iface", &d.iface)
-        .put("lease", info)
-        .put("changed", &d.changed)
-        .put("prev_server", d.prev_server.as_ref().map(host_role))
-        .put("not_seen", d.not_seen)
+    let DhcpLeaseEvent { iface, lease, changed, prev_server, not_seen } = d;
+    o.put("iface", iface)
+        .put("lease", lease.as_ref().map(lease_info))
+        .put("changed", changed)
+        .put("prev_server", prev_server.as_ref().map(host_role))
+        .put("not_seen", not_seen)
 }
 
-fn rtnl(o: Obj, r: &crate::model::RtnlEvent) -> Obj {
-    o.put("change", r.change)
-        .put("iface", &r.iface)
-        .put("family", r.family)
-        .put("gateway_mac_hash", &r.gateway_mac_hash)
-        .put("lost", r.lost)
+fn lease_info(l: &LeaseInfo) -> Value {
+    let LeaseInfo { source, server, dns, start, lease_s, renew_s, rebind_s } = l;
+    Obj::part()
+        .put("source", source)
+        .put("server", server.as_ref().map(host_role))
+        .put("dns", dns.iter().map(host_role).collect::<Vec<_>>())
+        .put("start", start)
+        .put("lease_s", lease_s)
+        .put("renew_s", renew_s)
+        .put("rebind_s", rebind_s)
+        .done()
 }
 
-fn uevent(o: Obj, u: &crate::model::UeventEvent) -> Obj {
-    o.put("action", u.action).put("subsystem", u.subsystem).put("iface", &u.iface).put("driver", &u.driver).put("lost", u.lost)
+/// `gateway_mac_hash` stays on purpose: its random key lives for one listener run and is not
+/// stored, so it says "the same device" in this run only.
+fn rtnl(o: Obj, r: &RtnlEvent) -> Obj {
+    let RtnlEvent { change, iface, family, gateway_mac_hash, lost } = r;
+    o.put("change", change).put("iface", iface).put("family", family).put("gateway_mac_hash", gateway_mac_hash).put("lost", lost)
+}
+
+fn uevent(o: Obj, u: &UeventEvent) -> Obj {
+    let UeventEvent { action, subsystem, iface, driver, lost } = u;
+    o.put("action", action).put("subsystem", subsystem).put("iface", iface).put("driver", driver).put("lost", lost)
 }
 
 /// A signal of a network manager (task 0426): codes only. A code word that this version does not
 /// know was read as `other`, so no text of the line is copied; `iface` as in every other line.
 fn manager(o: Obj, m: &ManagerEvent) -> Obj {
-    o.put("source", m.source)
-        .put("change", m.change)
-        .put("iface", &m.iface)
-        .put("role", m.role)
-        .put("new_state", m.new_state)
-        .put("old_state", m.old_state)
-        .put("reason", m.reason)
-        .put("disconnect_reason", m.disconnect_reason)
-        .put("state", m.state)
-        .put("why", m.why)
-        .put("lost", m.lost)
+    let ManagerEvent { source, change, iface, role, new_state, old_state, reason, disconnect_reason, state, why, lost } = m;
+    o.put("source", source)
+        .put("change", change)
+        .put("iface", iface)
+        .put("role", role)
+        .put("new_state", new_state)
+        .put("old_state", old_state)
+        .put("reason", reason)
+        .put("disconnect_reason", disconnect_reason)
+        .put("state", state)
+        .put("why", why)
+        .put("lost", lost)
 }
 
 /// The socket error codes that a trace or a Path MTU probe can store (lw-sense: `probe::err_code`,
@@ -182,21 +221,25 @@ fn probe_error(code: &str) -> &'static str {
     PROBE_ERRORS.into_iter().find(|c| *c == code).unwrap_or("other")
 }
 
-fn retention(o: Obj, r: &crate::model::RetentionEvent) -> Obj {
-    o.put("clock", r.clock)
-        .put("since", r.since)
-        .put("until", r.until)
-        .put("ahead_days", r.ahead_days)
-        .put("age_backlog_days", r.age_backlog_days)
-        .put("over_budget_bytes", r.over_budget_bytes)
+/// `deleted` names other sessions, and a session name can hold a point. `ahead_at` is harmless, but
+/// no reader of a bundle asked for it yet.
+fn retention(o: Obj, r: &RetentionEvent) -> Obj {
+    let RetentionEvent { clock, since, until, ahead_days, age_backlog_days, deleted: _, over_budget_bytes, ahead_at: _ } = r;
+    o.put("clock", clock)
+        .put("since", since)
+        .put("until", until)
+        .put("ahead_days", ahead_days)
+        .put("age_backlog_days", age_backlog_days)
+        .put("over_budget_bytes", over_budget_bytes)
 }
 
-fn log_fact(o: Obj, f: &crate::model::LogFact) -> Obj {
-    o.put("template", f.template)
-        .put("at", f.at)
-        .put("driver", &f.driver)
-        .put("iface", &f.iface)
-        .put("role", f.role)
-        .put("reason_code", f.reason_code)
-        .put("why", f.why)
+fn log_fact(o: Obj, f: &LogFact) -> Obj {
+    let LogFact { template, at, driver, iface, role, reason_code, why } = f;
+    o.put("template", template)
+        .put("at", at)
+        .put("driver", driver)
+        .put("iface", iface)
+        .put("role", role)
+        .put("reason_code", reason_code)
+        .put("why", why)
 }
