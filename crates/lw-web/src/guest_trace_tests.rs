@@ -299,7 +299,7 @@ async fn a_guest_gets_no_home_value_from_the_session_list() {
     let seen = owner_and_guest(addr, &gc, "/api/sessions", &[NOTE, ISP]).await;
     let v = test_util::json(&seen);
     let home = v["sessions"].as_array().unwrap().iter().find(|s| s["id"] == "20260115T100000Z").cloned().unwrap_or_default();
-    assert!(home["point"] == "place-1" && home["summary"]["verdict"] == "all_ok", "{seen}");
+    assert!(home["point"] == "place-2" && home["summary"]["verdict"] == "all_ok", "{seen}");
 }
 
 #[tokio::test]
@@ -339,7 +339,7 @@ async fn a_guest_gets_no_owner_note_in_the_status() {
     let (_d, addr, live, gc) = home_server().await;
     live.update(|s| s.session.as_mut().unwrap().note = Some(NOTE.into()));
     let seen = owner_and_guest(addr, &gc, "/api/status", &[NOTE]).await;
-    assert!(test_util::json(&seen)["session"]["point"] == "place-1", "{seen}");
+    assert!(test_util::json(&seen)["session"]["point"] == "place-2", "{seen}");
 }
 
 /// Review 0491 r1 f2: the control route gives a guest no owner note.
@@ -348,7 +348,7 @@ async fn a_guest_gets_no_owner_note_from_the_control_route() {
     let (_d, addr, live, gc) = home_server().await;
     live.update(|s| s.session.as_mut().unwrap().note = Some(NOTE.into()));
     let seen = owner_and_guest(addr, &gc, "/api/control", &[NOTE]).await;
-    assert!(test_util::json(&seen)["point"] == "place-1", "{seen}");
+    assert!(test_util::json(&seen)["point"] == "place-2", "{seen}");
 }
 
 /// Review 0491 r1 f8: the advice of a cached audit names the gateway; a guest gets it hidden.

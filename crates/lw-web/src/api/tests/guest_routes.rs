@@ -84,6 +84,9 @@ const PRIVATE: [&str; 22] = [
     LABEL_MARK,
 ];
 
+/// The routes that ask a reader without a credential to sign in.
+const SIGN_IN: [&str; 1] = ["/api/home"];
+
 /// `target` as the owner (`{past}` is the stored id) or a guest asks it: a guest has its own ids.
 fn target_for(target: &str, role: Role) -> String {
     let ids = match role {
@@ -446,6 +449,8 @@ fn write_session(data: &Path, id: &str) {
         s.write(at(second), recs);
     }
     s.finish().unwrap();
+    let beat = crate::store::Heartbeat { ts: at(299), boot_id: "b".into(), mono_ns: 1 };
+    std::fs::write(data.join(id).join(crate::store::HEARTBEAT_FILE), serde_json::to_vec(&beat).unwrap()).unwrap();
     // The summary of the live loop: the ISP hop, a map keyed by a server address and by the path.
     let summary = serde_json::json!({ "session": id, "point": meta.point, "label": LABEL, "text": format!("the end of {id} in Qroom name"),
         "verdict": "all_ok", "isp_hop": TARGET, "dns_servers": { IPV4: 3 }, "paths": { WLX: { "pct": 99.0 } } });
@@ -608,8 +613,9 @@ async fn no_guest_route_gives_an_address_a_mac_an_ssid_a_mac_form_name_or_the_na
                 let (oc, owner) = call(&f.state, Role::Owner, &target_for(target, Role::Owner)).await;
                 for role in [Role::View, Role::Anonymous] {
                     let (gc, body) = call(&f.state, role, &target_for(target, role)).await;
-                    if (oc, gc) != (*code, *code) {
-                        failed.push(format!("{target}: owner {oc}, {role:?} {gc}, want {code}: {owner}\n  guest: {body}"));
+                    let want = if role == Role::Anonymous && SIGN_IN.contains(path) { 401 } else { *code };
+                    if (oc, gc) != (*code, want) {
+                        failed.push(format!("{target}: owner {oc}, {role:?} {gc}, want {code} and {want}: {owner}\n  guest: {body}"));
                     }
                     seen.push((role, body));
                 }
@@ -699,7 +705,9 @@ async fn a_stored_session_id_is_as_unknown_to_a_guest_as_a_wrong_one() {
 #[tokio::test]
 async fn a_guest_gets_no_cause_of_an_internal_error() {
     let f = fixture().await;
-    std::fs::write(f.state.data_dir.join(FREE).join("evidence"), "a file, not a directory").unwrap();
+    let dir = f.state.data_dir.join(FREE).join("evidence");
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, "a file, not a directory").unwrap();
     let target = "/api/sessions/{free}/evidence";
     let (code, owner) = body(&f.state, Role::Owner, &target_for(target, Role::Owner)).await;
     assert!(code == 500 && owner["error"].as_str().is_some_and(|e| !e.is_empty()), "{code}: {owner}");
