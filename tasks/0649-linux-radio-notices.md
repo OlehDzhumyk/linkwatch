@@ -19,6 +19,7 @@ Owner 2026-12-22: get the maximum from each platform. Source: `docs/design/platf
 - [ ] A driver that sent no event yet is "supported: not known", never "no loss".
 - [ ] The session stores that the source is open, with `reader_state` of 0667 and no mark of its own. An old session reads as "not known", never as "no event".
 - [ ] Collect only. A later reader takes both notices as symptoms, never as an act of the access point (task 0656). The reader is a step of task 0600 or a new task after data from two drivers (test LT1).
+- [ ] Review 0667, f13 and f14: a truncated netlink reply is `unreadable`, not `no_answer`; the extra scan of `busy_channel.rs` notes its state, or the report says why not.
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI work.
 
 ## How to check

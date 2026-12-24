@@ -17,6 +17,7 @@ Found by the worker of 0667, by reading. The time between two polls of the route
 - [ ] A red test first: two polls with a sleep between them. If the test is green on the base, write why here and close the task.
 - [ ] The rate uses the real time between the two polls, or it is absent after a sleep. It is never too high.
 - [ ] The report names each other rate that is stored and uses a clock that stops in a sleep (link counters, host counters): repaired in the same way, or why it is correct.
+- [ ] Review 0667, f15: the packet totals that can decide the mark `counter_reset` are stored too, or they no longer decide it.
 - [ ] macOS and Windows: the report says what their clock does in a sleep.
 - [ ] No golden file changes.
 

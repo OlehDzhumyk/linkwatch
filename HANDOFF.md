@@ -20,7 +20,7 @@ Updated: 2026-12-24 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
-| 0667 the session says what was not read (collector 1) | `t3/task-0667` | "0667" | done at 03f59214, CI green, in review round 1; then the merge (`.git/handover/report-0667.md`). Private notes: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` (read before a release) |
+| 0667 the session says what was not read (collector 1) | `t3/task-0667` | "0667" | review round 1: back for f1 to f4 (false states). The repair waits until the worker of 0642 is done (one worker at a time), text: `.git/handover/repair-0667-r1.md`; then round 2, merge. Private notes: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` (read before a release) |
 | 0642 TCP_INFO of our own connections (collector 2) | `t3/task-0642` | "0642" | the one worker now; stacked on the head of 0667; brief `.git/briefs/0642.md`. Merge 0667 first. Then 0649 |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
