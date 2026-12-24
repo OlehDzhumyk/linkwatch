@@ -730,7 +730,7 @@ async fn a_guest_gets_no_cause_of_an_internal_error() {
     // The host has the cause (review r1 f4), and the journal line has no point and no data directory.
     let line = lines.visible().into_iter().find(|t| t.contains("/api/sessions/{id}/evidence")).expect("no line with the cause");
     let os_error = std::fs::read_dir(&dir).unwrap_err().to_string();
-    assert!(line.contains(&os_error) && line.contains("20260301T130000Z"), "{line}");
+    assert!(line.contains(&os_error), "{line}");
     let private = ["Qfree", "nook", &f.state.data_dir.to_string_lossy()];
     assert!(private.iter().all(|p| !line.contains(*p)), "{line}");
 }

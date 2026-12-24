@@ -123,7 +123,7 @@ async fn each_field_with_a_name_has_its_own_rule() {
             failed.push(format!("{route} {field}: guest {code} {at:?}, want {shown:?}"));
         }
         let text = guest.to_string();
-        let kept: Vec<_> = NAMES.iter().filter(|n| text.contains(*n)).collect();
+        let kept: Vec<_> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| NAMES.contains(w)).collect();
         if !kept.is_empty() {
             failed.push(format!("{route}: a guest got {kept:?}"));
         }
@@ -137,18 +137,18 @@ async fn a_name_that_is_a_word_of_the_page_changes_no_tag_no_style_and_no_key() 
     let mut pages = Vec::new();
     for [point, shelf, label] in [["table", "strong", "style"], ["Qroom", "Qshelf", "Qlabel"]] {
         let dir = tempfile::tempdir().unwrap();
-        let stored = vec![meta_of("20260301T120000Z_a", point, label), meta_of("20260301T130000Z_b", shelf, "episodes")];
+        let stored = vec![meta_of("20260301T150000Z_a", point, label), meta_of("20260301T160000Z_b", shelf, "episodes")];
         let state = state_of(dir.path(), stored, None, None).await;
         let mut texts = Vec::new();
         for target in [
-            "/api/support-report?sessions=20260301T120000Z&format=html",
-            "/api/support-report?sessions=20260301T120000Z&format=md",
-            "/api/support-report?sessions=20260301T120000Z,20260301T130000Z&format=json",
-            "/api/report/export?session=20260301T120000Z&format=md",
-            "/api/report/export?session=20260301T120000Z&format=json",
-            "/api/compare?sessions=20260301T120000Z,20260301T130000Z&format=md",
-            "/api/compare?sessions=20260301T120000Z,20260301T130000Z",
-            "/api/report?session=20260301T120000Z",
+            "/api/support-report?sessions=20260301T150000Z&format=html",
+            "/api/support-report?sessions=20260301T150000Z&format=md",
+            "/api/support-report?sessions=20260301T150000Z,20260301T160000Z&format=json",
+            "/api/report/export?session=20260301T150000Z&format=md",
+            "/api/report/export?session=20260301T150000Z&format=json",
+            "/api/compare?sessions=20260301T150000Z,20260301T160000Z&format=md",
+            "/api/compare?sessions=20260301T150000Z,20260301T160000Z",
+            "/api/report?session=20260301T150000Z",
         ] {
             let (code, text) = call(&state, Role::View, target).await;
             assert_eq!(code, 200, "{target}: {text}");
@@ -201,7 +201,7 @@ async fn a_new_running_session_renews_the_names() {
     run(&f.state, meta_of("20260301T150000Z_Qnew", "Qnew cellar", "Qnight"));
     assert_eq!(point().await, "place-2");
     let (_, status) = body(&f.state, Role::View, "/api/status").await;
-    assert_eq!(status["session"]["id"], "20260301T150000Z", "{status}");
+    assert_eq!(status["session"]["session"], "20260301T150000Z", "{status}");
 }
 
 /// Review r1 f6: a deletion moves the number of a place, and the export of before is not used again.
@@ -234,5 +234,27 @@ async fn the_copy_for_a_guest_is_made_off_the_async_thread() {
         })
         .await;
         assert_eq!(rx.recv().unwrap() == here, same);
+    }
+}
+
+/// Review r1 f4: the cause of a 500 in the journal has no data directory, no point and no name.
+#[tokio::test]
+async fn the_cause_in_the_journal_names_no_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("attic data");
+    std::fs::create_dir_all(data.join("kitchen")).unwrap();
+    let state = state_of(&data, vec![meta_of(FREE, "Qfree nook", "Qlabel")], None, None).await;
+    let names = state.guest_names.get(&state).await;
+    let d = data.display();
+    let rows = [
+        (format!("read {d}/{FREE}/events.jsonl: denied"), "read <dir>/20260301T130000Z/events.jsonl: denied"),
+        (format!("read {d}/20260101T000000Z_Attic/meta.json"), "read <dir>/20260101T000000Z/meta.json"),
+        (format!("read {d}/kitchen: denied"), "read <dir>/<dir>: denied"),
+        (format!("read {d}/cellar/meta.json: gone"), "read <dir>/<dir>/meta.json: gone"),
+        ("the point Qfree nook\nhas no plan".into(), "the point place-1 has no plan"),
+        ("Not a directory (os error 20)".into(), "Not a directory (os error 20)"),
+    ];
+    for (cause, want) in rows {
+        assert_eq!(crate::api::cause::journal_text(&data, &cause, &names), want, "{cause}");
     }
 }

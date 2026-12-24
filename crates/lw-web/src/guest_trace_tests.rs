@@ -41,7 +41,8 @@ fn trace_env(seq: u64) -> Envelope {
 fn past_session(data_dir: &Path) -> chrono::DateTime<chrono::Utc> {
     let dir = data_dir.join("past");
     std::fs::create_dir_all(&dir).unwrap();
-    let now = chrono::Utc::now();
+    // Not the second of the running session of `start_with`: two sessions of one stamp have other ids.
+    let now = chrono::Utc::now() - chrono::TimeDelta::hours(1);
     std::fs::write(dir.join("meta.json"), serde_json::to_vec(&meta_at("past", None, now)).unwrap()).unwrap();
     let line = serde_json::to_string(&trace_env(1)).unwrap() + "\n";
     std::fs::write(dir.join(store::stream_file_name(Stream::Events, now.date_naive())), line).unwrap();
