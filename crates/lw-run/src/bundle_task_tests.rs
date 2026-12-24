@@ -101,3 +101,33 @@ fn the_run_facts_come_from_the_live_readiness_and_the_recent_live_events() {
     let f = run_facts(&live);
     assert_eq!((f.readiness, f.host_alerts), (Some(StartReadiness::GoWithCaveats), vec![t(5)]), "the event left the ring");
 }
+
+fn written(live: &Live, s: i64, kind: EventKind) {
+    let env = Envelope { v: 1, run: "r".into(), seq: 0, ts: t(s), mono_ns: 0, rec: Record::Event(kind) };
+    crate::store::Sink::written(live, std::sync::Arc::new(env));
+}
+
+fn reset() -> EventKind {
+    EventKind::host_alert(HostAlertKind::DriverReset, "d", None)
+}
+
+/// The mark of an outage from 0 s to `end` with the facts of `live`: its health and its cause.
+fn outage(live: &Live, end: i64) -> (Option<bool>, Option<bool>) {
+    let mut b = BundleTask::default();
+    b.see(failing(Verdict::InternetProblem), ["wlo1".to_owned()]);
+    let tr = b.finish(t(0), t(end), &run_facts(live)).unwrap();
+    (tr.live.and_then(|l| l.canary).map(|c| c.healthy), tr.network_caused)
+}
+
+/// Task 0753: other events fill the shared list; the host alert in the outage still blames the host.
+#[test]
+fn a_flood_of_other_events_does_not_hide_a_host_alert() {
+    let live = Live::new();
+    live.update(|s| s.readiness = Some(StartReadiness::Go));
+    written(&live, 10, reset());
+    for _ in 0..=crate::live::EVENTS_KEPT {
+        written(&live, 20, EventKind::Note { text: "n".into() });
+    }
+    assert_eq!(run_facts(&live).host_alerts, vec![t(10)]);
+    assert_eq!(outage(&live, 30), (Some(false), Some(false)), "never a healthy canary");
+}
