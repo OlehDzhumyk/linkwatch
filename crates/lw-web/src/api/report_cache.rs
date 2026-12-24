@@ -50,9 +50,9 @@ impl CachedReport {
         Cow::Owned(r)
     }
 
-    /// The JSON response for the monitor at the moment `live`, as `role` may see it (task 0491).
-    pub(crate) fn json(&self, live: Monitor, role: crate::Role) -> Response {
-        super::guest_view::report_body(&self.with_live(live), role)
+    /// The JSON response for the monitor at the moment `live`, as `reader` may see it (task 0491).
+    pub(crate) fn json(&self, live: Monitor, reader: &super::Reader) -> Response {
+        super::guest_view::report_body(&self.with_live(live), reader)
     }
 }
 

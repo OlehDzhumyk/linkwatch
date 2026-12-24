@@ -3,6 +3,7 @@
 //! counts (ADR 0017, tasks 0566, 0576).
 
 use super::ApiError;
+use super::guest_names::Reader;
 use crate::AppState;
 use crate::caller::{Caller, signed_out};
 use axum::extract::State;
@@ -33,11 +34,15 @@ pub(super) async fn live_sse(
     let revoked = signed_out(st.clone(), caller);
     let switches = WatchStream::from_changes(st.switches.changes())
         .filter_map(move |()| async move { role.owner().then(|| Ok(Event::default().event("control").data("{}"))) });
-    let feed = BroadcastStream::new(rx).filter_map(move |r| async move {
+    let feed = BroadcastStream::new(rx).then(move |r| {
+        let st = st.clone();
+        async move { (r, Reader::of(&st, role).await) }
+    });
+    let feed = feed.filter_map(move |(r, reader)| async move {
         match r {
             // Task 0483 f1: no hop address of a `path_trace` event for a reader that is not the owner.
             // Task 0527: a MAC-form interface name goes out as its alias.
-            Ok(env) => super::guest_view::feed_event(&env, role).map(Ok),
+            Ok(env) => super::guest_view::feed_event(&env, &reader).map(Ok),
             Err(_) => Some(Ok(Event::default().event("lagged").data("{}"))),
         }
     });

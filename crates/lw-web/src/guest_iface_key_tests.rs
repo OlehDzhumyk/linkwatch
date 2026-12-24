@@ -5,7 +5,7 @@
 //! r1 f1, f2, f3): also `/api/stats`, `/api/speed`, `?iface=` and the events of a session.
 
 use super::guest_tests::{cookie, get, guest, start_with};
-use super::test_util::{AUTH, json, meta_at};
+use super::test_util::{AUTH, guest_target, json, meta_at};
 use super::*;
 use crate::live::{IfaceLive, MinuteBucket};
 use crate::model::{Envelope, EventKind, IfaceRole, Record, ScanBss, ScanReport};
@@ -32,11 +32,14 @@ fn assert_alias_for_guest(target: &str, owner: &str, seen: &str) {
     assert!(seen.contains(ALIAS), "{target}: the guest lost the path: {seen}");
 }
 
+/// The sessions of [`summary_session`] by the ids that a guest has for them (task 0840).
+const IDS: [(&str, &str); 2] = [("sessions/two/", "sessions/20260115T100000Z/"), ("dongle", "20260115T100000Z")];
+
 /// `target` for the owner and for the guest `gc`; both answer 200. Gives (owner body, guest body).
 async fn both(addr: SocketAddr, gc: &str, target: &str) -> (String, String) {
     let (c, owner) = get(addr, target, AUTH).await;
     assert_eq!(c, 200, "{target}: {owner}");
-    let (c, seen) = get(addr, target, gc).await;
+    let (c, seen) = get(addr, &guest_target(target, &IDS), gc).await;
     assert_eq!(c, 200, "{target}: {seen}");
     (owner, seen)
 }
@@ -187,7 +190,7 @@ async fn a_guest_keeps_the_entry_of_a_mac_form_path_in_the_session_list() {
     let (owner, seen) = both(addr, &gc, "/api/sessions").await;
     assert!(owner.contains(WLX), "the owner view changed: {owner}");
     let v = json(&seen);
-    let row = v["sessions"].as_array().and_then(|r| r.iter().find(|s| s["id"] == "dongle")).cloned().unwrap_or_default();
+    let row = v["sessions"].as_array().and_then(|r| r.iter().find(|s| s["id"] == "20260115T100000Z")).cloned().unwrap_or_default();
     assert_eq!(row["summary"]["transitions"], j!({ ALIAS: 4, "wlo1": 2 }), "{seen}");
     assert!(!seen.contains("wlx"), "{seen}");
 }
@@ -334,8 +337,9 @@ async fn a_guest_filters_the_minutes_of_a_session_by_the_alias() {
     let (addr, _) = start_with(dir.path(), false, Live::new()).await;
     let gc = cookie(&guest(addr, "guest-mn01").await);
     let by = |q: &str| format!("/api/minutes?session=dongle&{q}");
-    assert_eq!(iface_keys(addr, &gc, &by(&format!("iface={ALIAS}"))).await, [ALIAS]);
-    assert!(iface_keys(addr, &gc, &by(&format!("iface={WLX}"))).await.is_empty(), "a raw name matches nothing for a guest");
+    let as_guest = |q: &str| guest_target(&by(q), &IDS);
+    assert_eq!(iface_keys(addr, &gc, &as_guest(&format!("iface={ALIAS}"))).await, [ALIAS]);
+    assert!(iface_keys(addr, &gc, &as_guest(&format!("iface={WLX}"))).await.is_empty(), "a raw name matches nothing for a guest");
     assert_eq!(iface_keys(addr, AUTH, &by(&format!("iface={WLX}"))).await, [WLX], "the owner view changed");
 }
 

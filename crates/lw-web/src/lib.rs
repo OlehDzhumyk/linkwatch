@@ -153,6 +153,8 @@ pub(crate) struct AppState {
     pub switches: Arc<api::Switches>,
     /// Per-session facts (meta, last heartbeat, summary), reused while the files are unchanged.
     pub index: Arc<std::sync::Mutex<api::SessionIndex>>,
+    /// The names of places and sessions for readers that are not the owner (task 0840).
+    pub guest_names: Arc<api::GuestNamesCache>,
     /// Cached per-session analyzer reports, keyed by stream file stamps.
     pub reports: Arc<std::sync::Mutex<api::ReportCache>>,
     /// The running session, read incrementally for the report.
@@ -217,6 +219,7 @@ impl AppState {
             control,
             switches: Arc::default(),
             index: Arc::default(),
+            guest_names: Arc::default(),
             reports: Arc::default(),
             running: Arc::default(),
             report_build: Arc::default(),
@@ -392,11 +395,11 @@ fn log_access(listen: SocketAddr, st: &AppState) {
 }
 
 pub(crate) fn router(state: AppState) -> Router {
-    routes().layer(axum::middleware::from_fn_with_state(state.clone(), access::guard)).with_state(state)
+    routes(&state).layer(axum::middleware::from_fn_with_state(state.clone(), access::guard)).with_state(state)
 }
 
 /// Every route, without the guard.
-fn routes() -> Router<AppState> {
+fn routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .route("/", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
         .route("/index.html", get(|| async { asset("text/html; charset=utf-8", INDEX_HTML) }))
@@ -414,7 +417,7 @@ fn routes() -> Router<AppState> {
                 .post(pairing_routes::allow_post)
                 .layer(axum::extract::DefaultBodyLimit::max(api::CONTROL_BODY_LIMIT)),
         )
-        .merge(api::routes())
+        .merge(api::routes(state))
         .fallback(|| async { (StatusCode::NOT_FOUND, "not found") })
 }
 

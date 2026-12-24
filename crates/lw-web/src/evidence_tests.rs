@@ -3,7 +3,7 @@
 //! `/` or `..` never names another file (404).
 
 use super::guest_tests::{cookie, guest, start};
-use super::test_util::{AUTH, TOK, json, meta_at};
+use super::test_util::{AUTH, TOK, guest_target, json, meta_at};
 use super::*;
 use std::io::Write;
 use std::path::Path;
@@ -11,6 +11,9 @@ use std::path::Path;
 const BUNDLE: &str = include_str!("../../../testdata/compat/evidence/bundle-v1.json");
 const INDEX: &str = include_str!("../../../testdata/compat/evidence/index-v1.json");
 const KEY: &str = "outage-20260301T120000Z";
+
+/// The sessions `s1` and [`DUAL`] by the ids that a guest has for them (task 0840).
+const IDS: [(&str, &str); 2] = [("/s1/", "/20260225T061320Z/"), (DUAL, "20260115T100000Z")];
 
 /// The session `s1` in `data_dir` with the pinned index and bundle, and the dirs that the run makes.
 fn session(data_dir: &Path, index: &str, bundle: &str) -> PathBuf {
@@ -43,10 +46,10 @@ async fn a_guest_get_leaves_no_read_mark_and_an_owner_get_makes_it() {
     let gc = cookie(&guest(addr, "guest-k7mq").await);
     let one = format!("/api/sessions/s1/evidence/{KEY}");
     for target in ["/api/sessions/s1/evidence", one.as_str()] {
-        let (c, b) = get_with(addr, target, &gc).await;
+        let (c, b) = get_with(addr, &guest_target(target, &IDS), &gc).await;
         assert_eq!(c, 200, "{target}: {b}");
     }
-    let v = json(&get_with(addr, &one, &gc).await.1);
+    let v = json(&get_with(addr, &guest_target(&one, &IDS), &gc).await.1);
     assert_eq!(
         (v["entry"]["key"].as_str(), v["bundle_state"].as_str(), v["entry"]["read"].as_bool()),
         (Some(KEY), Some("read"), Some(false))
@@ -55,7 +58,7 @@ async fn a_guest_get_leaves_no_read_mark_and_an_owner_get_makes_it() {
     let (c, b) = get_with(addr, &one, AUTH).await;
     assert_eq!(c, 200, "{b}");
     assert!(mark(&dir).exists(), "an owner GET makes the read mark");
-    let list = json(&get_with(addr, "/api/sessions/s1/evidence", &gc).await.1);
+    let list = json(&get_with(addr, &guest_target("/api/sessions/s1/evidence", &IDS), &gc).await.1);
     assert_eq!(list["entries"][0]["read"], true, "{list}");
     assert_eq!(std::fs::read_dir(dir.join("evidence").join("read")).unwrap().count(), 1, "only the mark of the owner GET");
 }
@@ -69,7 +72,7 @@ async fn an_open_view_get_leaves_no_read_mark() {
     let opts = WebRouterOpts { open_view: true, ..Default::default() };
     let data = d.path().to_path_buf();
     tokio::spawn(serve_on_with_opts(listener, Live::new(), data, None, Some(TOK.to_string()), None, opts, std::future::pending()));
-    let (c, b) = get_with(addr, &format!("/api/sessions/s1/evidence/{KEY}"), "X-None: 1").await;
+    let (c, b) = get_with(addr, &guest_target(&format!("/api/sessions/s1/evidence/{KEY}"), &IDS), "X-None: 1").await;
     assert_eq!(c, 200, "{b}");
     assert!(!mark(&dir).exists(), "an open-view GET wrote the read mark");
 }
@@ -159,7 +162,8 @@ async fn only_an_owner_admin_pack_marks_its_bundles_as_read() {
     let gc = cookie(&guest(addr, "guest-p3xw").await);
     let pack = |audience: &str| format!("/api/support-report?sessions={DUAL}&audience={audience}&format=json");
     for (who, auth, audience) in [("guest", gc.as_str(), "admin"), ("owner", AUTH, "isp")] {
-        let (c, b) = get_with(addr, &pack(audience), auth).await;
+        let target = if auth == AUTH { pack(audience) } else { guest_target(&pack(audience), &IDS) };
+        let (c, b) = get_with(addr, &target, auth).await;
         assert_eq!(c, 200, "{who} {audience}: {b}");
         assert!(!marked(&dir, LISTED), "a {who} {audience} pack wrote a read mark");
     }

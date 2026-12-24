@@ -1,6 +1,8 @@
 //! Report tab: the structured session report, its cache and the report export.
 
 use super::canary_mark::CanaryMark;
+use super::guest_names::Reader;
+use super::guest_view::answer;
 use super::index::ListedNumbers;
 use super::report_cache::{CachedReport, Export, Monitor, RunningSession, all_stream_files_stamp};
 use super::report_types::{ReportEpisode, ReportHour, ReportIface, ReportLan, ReportResponse, ReportRouter};
@@ -194,9 +196,17 @@ fn running_dir(st: &AppState) -> Option<(String, PathBuf)> {
     dir.join(crate::store::META_FILE).is_file().then_some((id, dir))
 }
 
-pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> Result<(String, Option<PathBuf>), ApiError> {
+/// The stored id and the folder of `session` (an id as `reader` reads it), or of the running session.
+pub(super) fn resolve_report_target(
+    st: &AppState,
+    reader: &Reader,
+    session: Option<String>,
+) -> Result<(String, Option<PathBuf>), ApiError> {
     match session {
-        Some(id) => Ok((id.clone(), Some(session_dir(st, &id)?))),
+        Some(id) => {
+            let dir = session_dir(st, reader, &id)?;
+            Ok((reader.stored_id(&id).unwrap_or_default().to_string(), Some(dir)))
+        }
         None => {
             let cur_id = st.live.read(|s| s.session.as_ref().map(|m| m.session.clone()));
             Ok(match cur_id {
@@ -209,14 +219,21 @@ pub(super) fn resolve_report_target(st: &AppState, session: Option<String>) -> R
 }
 
 pub(super) async fn report(State(st): State<AppState>, Extension(role): Extension<Role>, Query(q): Query<ReportQuery>) -> ApiResult {
-    let (built, live_verdict) = built_report(&st, q.session).await?;
-    Ok(built.json(live_verdict, role))
+    let reader = Reader::of(&st, role).await;
+    let (built, live_verdict) = built_report(&st, &reader, q.session).await?;
+    let of = reader.clone();
+    Ok(answer(&reader, move || built.json(live_verdict, &of)).await)
 }
 
-/// The built report of `session` (the running one when `None`) and the live verdict to put on it.
-pub(super) async fn built_report(st: &AppState, session: Option<String>) -> Result<(Arc<CachedReport>, Monitor), ApiError> {
+/// The built report of `session` (the running one when `None`) and the live verdict to put on it. It
+/// is as stored, for all readers: `reader` only gives the meaning of the id.
+pub(super) async fn built_report(
+    st: &AppState,
+    reader: &Reader,
+    session: Option<String>,
+) -> Result<(Arc<CachedReport>, Monitor), ApiError> {
     let monitor_verdict = st.live.read(|s| Monitor { verdict: s.verdict });
-    let (id, dir) = resolve_report_target(st, session)?;
+    let (id, dir) = resolve_report_target(st, reader, session)?;
     let Some(dir) = dir else {
         // The running session before its first file, or no session at all.
         return Ok((Arc::new(build_report(Report::default(), id, monitor_verdict)), monitor_verdict));
@@ -290,13 +307,14 @@ fn markdown_with_marks(rep: &Report, dir: &Path, running: bool, lang: Lang) -> S
 }
 
 /// The export body of `rep`: JSON or the Markdown of `lang`. A reader that is not the owner
-/// (`guest`) gets the copy of `guest_view::strip_report`, and the form rule on the whole text.
-fn export_body(mut rep: Report, dir: &Path, running: bool, json: bool, lang: Lang, guest: bool) -> anyhow::Result<Vec<u8>> {
-    if guest {
-        super::guest_view::strip_report(&mut rep);
+/// gets the copy of `guest_view::strip_report`, and the rules of `guest_view::json_for` on the text.
+fn export_body(mut rep: Report, dir: &Path, running: bool, json: bool, lang: Lang, reader: &Reader) -> anyhow::Result<Vec<u8>> {
+    if let Some(names) = reader.names() {
+        super::guest_view::strip_report(&mut rep, names);
     }
-    if json && guest {
+    if let (true, Some(names)) = (json, reader.names()) {
         let mut v = serde_json::to_value(crate::analyze::with_headline(&rep))?;
+        names.hide_value(&mut v);
         super::guest_view::scrub_value(&mut v);
         return Ok(serde_json::to_vec_pretty(&v)?);
     }
@@ -304,7 +322,7 @@ fn export_body(mut rep: Report, dir: &Path, running: bool, json: bool, lang: Lan
         return Ok(serde_json::to_vec_pretty(&crate::analyze::with_headline(&rep))?);
     }
     let md = markdown_with_marks(&rep, dir, running, lang);
-    Ok(if guest { super::guest_view::scrub_text(&md).into_owned() } else { md }.into_bytes())
+    Ok(super::guest_view::text_for(md, reader).into_bytes())
 }
 
 /// `GET /api/report/export`: the report as Markdown or JSON. It is built like the report itself:
@@ -320,12 +338,14 @@ pub(super) async fn report_export(State(st): State<AppState>, Extension(role): E
         "uk" => Lang::Uk,
         _ => return Err(ApiError(StatusCode::BAD_REQUEST, "lang must be en or uk".into())),
     };
-    let (id, dir) = resolve_report_target(&st, q.session)?;
+    let reader = Reader::of(&st, role).await;
+    let (id, dir) = resolve_report_target(&st, &reader, q.session)?;
     let Some(dir) = dir else {
         return Err(ApiError(StatusCode::NOT_FOUND, "session has no recorded data yet".into()));
     };
-    let guest = !role.owner();
-    let key = format!("{}|{fmt}|{lang:?}|{}", dir.display(), if guest { "guest" } else { "owner" });
+    // The number of a place can move: a copy of an older state of the names is not reused.
+    let who = reader.names().map_or("owner".to_string(), |n| format!("guest {:x}", n.state()));
+    let key = format!("{}|{fmt}|{lang:?}|{who}", dir.display());
     let hit = st.reports.lock().unwrap_or_else(|e| e.into_inner()).get_export(&key);
     if let Some(hit) = hit {
         return Ok(hit.response());
@@ -340,8 +360,8 @@ pub(super) async fn report_export(State(st): State<AppState>, Extension(role): E
     let export = blocking_build(&st, build, move || {
         let is_running = running.as_deref() == Some(dir.as_path());
         let rep = analyze_report(&running_slot, &dir, running.as_deref())?;
-        let slug = safe_slug(&id, "session");
-        let body = export_body(rep, &dir, is_running, json, lang, guest)?;
+        let slug = safe_slug(&reader.session_id(&id), "session");
+        let body = export_body(rep, &dir, is_running, json, lang, &reader)?;
         let export = Arc::new(if json {
             Export { content_type: "application/json", filename: format!("linkwatch-{slug}.json"), body }
         } else {

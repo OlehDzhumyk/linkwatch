@@ -73,6 +73,12 @@ pub(super) const TOK: &str = "abcdefghijklmnop1234";
 pub(super) const AUTH: &str = "Authorization: Bearer abcdefghijklmnop1234";
 pub(super) const JSON: &str = "Content-Type: application/json";
 
+/// `target` as a guest asks it (task 0840): each stored session id of `ids` becomes the id that a
+/// guest has for it. A longer id stands before one that is a part of it.
+pub(super) fn guest_target(target: &str, ids: &[(&str, &str)]) -> String {
+    ids.iter().fold(target.to_string(), |t, (stored, shown)| t.replace(stored, shown))
+}
+
 pub(super) fn meta_at(id: &str, point: Option<&str>, started: chrono::DateTime<chrono::Utc>) -> SessionMeta {
     SessionMeta {
         v: 1,

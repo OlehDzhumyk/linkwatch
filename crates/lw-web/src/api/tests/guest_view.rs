@@ -2,6 +2,7 @@
 //! owner gets the line as stored; a guest gets no address of a lease, a trace, a link or the ISP hop.
 
 use crate::Role;
+use crate::api::guest_names::Reader;
 use crate::api::guest_view::{for_role, sample_for};
 use crate::model::{
     DhcpLeaseEvent, Envelope, EventKind, HostRole, IfaceRole, LeaseField, LeaseHost, LeaseInfo, LeaseSource, Link6, LinkState,
@@ -22,6 +23,11 @@ const HOST4: [u8; 4] = [192, 0, 2, 10];
 const PLANTED4: &str = "192.0.2.7";
 const PLANTED6: &str = "2001:db8::7";
 const TRACED: [u8; 4] = [198, 51, 100, 7];
+
+/// A guest of a service that knows no place.
+fn guest() -> Reader {
+    Reader::Guest(Default::default())
+}
 
 fn network_ids() -> NetworkFingerprint {
     NetworkFingerprint {
@@ -212,9 +218,9 @@ fn wifi_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
 fn a_guest_gets_no_address_of_a_lease_a_link_or_the_isp_hop() {
     for (case, kind, hidden) in hidden_rows() {
         let e = env(kind);
-        assert_eq!(*for_role(&e, Role::Owner), e, "{case}: the owner gets the line as stored");
+        assert_eq!(*for_role(&e, &Reader::Owner), e, "{case}: the owner gets the line as stored");
         let owner = json(&e);
-        let seen = for_role(&e, Role::View);
+        let seen = for_role(&e, &guest());
         let text = json(&seen);
         for h in &hidden {
             assert!(owner.contains(h.as_str()), "{case}: the owner gets {h}: {owner}");
@@ -234,7 +240,7 @@ fn a_guest_gets_no_address_of_a_lease_a_link_or_the_isp_hop() {
 #[test]
 fn a_guest_keeps_the_roles_of_a_lease() {
     let e = env(lease(public(SERVER), vec![role(HostRole::Gateway), public(RESOLVER)], Some(public(RESOLVER))));
-    let seen = for_role(&e, Role::View);
+    let seen = for_role(&e, &guest());
     let want = env(lease(role(HostRole::Public), vec![role(HostRole::Gateway), role(HostRole::Public)], Some(role(HostRole::Public))));
     assert_eq!(*seen, want);
 }
@@ -332,9 +338,9 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
     ];
     for (case, rec, hidden) in rows {
         let e = Envelope { rec, ..env(EventKind::Unknown) };
-        assert_eq!(*for_role(&e, Role::Owner), e, "{case}: the owner gets the line as stored");
+        assert_eq!(*for_role(&e, &Reader::Owner), e, "{case}: the owner gets the line as stored");
         let owner = json(&e);
-        let text = json(&for_role(&e, Role::View));
+        let text = json(&for_role(&e, &guest()));
         for h in hidden {
             assert!(owner.contains(h) && !text.contains(h), "{case}: a guest got {h}: {text}");
         }
@@ -397,7 +403,7 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
     ];
     for rec in usual.into_iter().chain(states.map(|s| Record::Router(router_texts(s)))) {
         let e = Envelope { rec, ..env(EventKind::Unknown) };
-        assert_eq!(*for_role(&e, Role::View), e);
+        assert_eq!(*for_role(&e, &guest()), e);
     }
 }
 
@@ -410,8 +416,8 @@ fn a_guest_gets_the_watchdog_without_its_total() {
         let link = LinkCounters { iface: "eth0".into(), tx_errors: Some(3), tx_watchdog: Some(w), ..Default::default() };
         Envelope { rec: Record::Counters(RunCounters { links: vec![link], ..Default::default() }), ..env(EventKind::Unknown) }
     };
-    assert_eq!(*for_role(&line(Some(977)), Role::Owner), line(Some(977)), "the owner gets the line as stored");
-    assert_eq!(*for_role(&line(Some(977)), Role::View), line(None));
+    assert_eq!(*for_role(&line(Some(977)), &Reader::Owner), line(Some(977)), "the owner gets the line as stored");
+    assert_eq!(*for_role(&line(Some(977)), &guest()), line(None));
 }
 
 /// Task 0491: the form rule of free text. The rows of each form are the table of

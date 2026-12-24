@@ -3,7 +3,7 @@
 //! Task 0462: a guest reads no IPv6 address of the host.
 
 use super::guest_tests::{cookie, get, guest, start_with};
-use super::test_util::{AUTH, meta_at};
+use super::test_util::{AUTH, guest_target, meta_at};
 use super::*;
 use crate::model::{Envelope, EventKind, HopAnswer, HopClass, PathTrace, Record, Stream, TraceHop, TraceStop, TraceTrigger};
 use std::path::Path;
@@ -37,14 +37,16 @@ fn trace_env(seq: u64) -> Envelope {
     Envelope { v: 1, run: "r".into(), seq, ts: chrono::Utc::now(), mono_ns: 0, rec: Record::Event(EventKind::PathTrace(trace)) }
 }
 
-/// A stopped session `past` with one `path_trace` event line.
-fn past_session(data_dir: &Path) {
+/// A stopped session `past` with one `path_trace` event line. Gives its start.
+fn past_session(data_dir: &Path) -> chrono::DateTime<chrono::Utc> {
     let dir = data_dir.join("past");
     std::fs::create_dir_all(&dir).unwrap();
-    let now = chrono::Utc::now();
+    // Not the second of the running session of `start_with`: two sessions of one stamp have other ids.
+    let now = chrono::Utc::now() - chrono::TimeDelta::hours(1);
     std::fs::write(dir.join("meta.json"), serde_json::to_vec(&meta_at("past", None, now)).unwrap()).unwrap();
     let line = serde_json::to_string(&trace_env(1)).unwrap() + "\n";
     std::fs::write(dir.join(store::stream_file_name(Stream::Events, now.date_naive())), line).unwrap();
+    now
 }
 
 /// The first `data:` line of the live feed of a reader with `auth`, after `send` puts one record
@@ -74,7 +76,7 @@ async fn first_live_data(addr: SocketAddr, auth: &str, live: &Live) -> String {
 #[tokio::test]
 async fn a_guest_gets_path_trace_events_without_hop_addresses_and_the_owner_with_them() {
     let dir = tempfile::tempdir().unwrap();
-    past_session(dir.path());
+    let started = past_session(dir.path());
     let live = Live::new();
     live.update(|s| s.events.push_back(trace_env(5)));
     let (addr, _) = start_with(dir.path(), false, live.clone()).await;
@@ -83,7 +85,8 @@ async fn a_guest_gets_path_trace_events_without_hop_addresses_and_the_owner_with
         let (c, owner) = get(addr, target, AUTH).await;
         assert_eq!(c, 200, "{target}: {owner}");
         assert!(owner.contains("path_trace") && owner.contains(HOP), "{target}: the owner keeps the hop: {owner}");
-        let (c, seen) = get(addr, target, &gc).await;
+        let stamp = started.format("%Y%m%dT%H%M%SZ").to_string();
+        let (c, seen) = get(addr, &guest_target(target, &[("past", &stamp)]), &gc).await;
         assert_eq!(c, 200, "{target}: {seen}");
         assert!(seen.contains("path_trace") && seen.contains("isp_hop"), "{target}: the event and its hop class stay: {seen}");
         assert!(!seen.contains(HOP), "{target}: a guest got a hop address: {seen}");
@@ -209,7 +212,7 @@ fn home_session(data_dir: &Path, id: &str, gw_mac: &str) {
     for name in ["samples-20260115.jsonl", "events-20260115.jsonl", "speed-20260115.jsonl"] {
         std::fs::copy(golden.join(name), dir.join(name)).unwrap();
     }
-    let mut meta = meta_at(id, Some("P1"), "2026-01-15T10:00:00Z".parse().unwrap());
+    let mut meta = meta_at(id, Some("P1"), if id == "nest2" { "2026-01-15T10:00:01Z" } else { "2026-01-15T10:00:00Z" }.parse().unwrap());
     meta.note = Some(NOTE.into());
     meta.config = serde_json::json!({ "intervals": { "probe_ms": 1000 } });
     meta.network = Some(crate::model::NetworkFingerprint {
@@ -247,6 +250,9 @@ async fn home_server() -> (tempfile::TempDir, SocketAddr, Live, String) {
     (dir, addr, live, gc)
 }
 
+/// The sessions of [`home_server`] by the ids that a guest has for them (task 0840).
+const IDS: [(&str, &str); 2] = [("nest2", "20260115T100001Z"), ("nest", "20260115T100000Z")];
+
 /// The owner body of `target` holds each of `owner_has`; the guest body (`gc`) holds no value of
 /// [`PRIVATE`]. Gives the guest body.
 async fn owner_and_guest(addr: SocketAddr, gc: &str, target: &str, owner_has: &[&str]) -> String {
@@ -255,7 +261,7 @@ async fn owner_and_guest(addr: SocketAddr, gc: &str, target: &str, owner_has: &[
     for v in owner_has {
         assert!(owner.contains(v), "{target}: the owner lost {v}: {owner}");
     }
-    let (c, seen) = get(addr, target, gc).await;
+    let (c, seen) = get(addr, &guest_target(target, &IDS), gc).await;
     assert_eq!(c, 200, "{target}: {seen}");
     let leaked: Vec<_> = PRIVATE.iter().filter(|v| seen.contains(**v)).collect();
     assert!(leaked.is_empty(), "{target}: a guest got {leaked:?}: {seen}");
@@ -293,8 +299,8 @@ async fn a_guest_gets_no_home_value_from_the_session_list() {
     let (_d, addr, _, gc) = home_server().await;
     let seen = owner_and_guest(addr, &gc, "/api/sessions", &[NOTE, ISP]).await;
     let v = test_util::json(&seen);
-    let home = v["sessions"].as_array().unwrap().iter().find(|s| s["id"] == "nest").cloned().unwrap_or_default();
-    assert!(home["point"] == "P1" && home["summary"]["verdict"] == "all_ok", "{seen}");
+    let home = v["sessions"].as_array().unwrap().iter().find(|s| s["id"] == "20260115T100000Z").cloned().unwrap_or_default();
+    assert!(home["point"] == "place-1" && home["summary"]["verdict"] == "all_ok", "{seen}");
 }
 
 #[tokio::test]
@@ -334,7 +340,7 @@ async fn a_guest_gets_no_owner_note_in_the_status() {
     let (_d, addr, live, gc) = home_server().await;
     live.update(|s| s.session.as_mut().unwrap().note = Some(NOTE.into()));
     let seen = owner_and_guest(addr, &gc, "/api/status", &[NOTE]).await;
-    assert_eq!(test_util::json(&seen)["session"]["point"], "B1/F2/R3", "{seen}");
+    assert!(test_util::json(&seen)["session"]["point"] == "place-2", "{seen}");
 }
 
 /// Review 0491 r1 f2: the control route gives a guest no owner note.
@@ -343,7 +349,7 @@ async fn a_guest_gets_no_owner_note_from_the_control_route() {
     let (_d, addr, live, gc) = home_server().await;
     live.update(|s| s.session.as_mut().unwrap().note = Some(NOTE.into()));
     let seen = owner_and_guest(addr, &gc, "/api/control", &[NOTE]).await;
-    assert_eq!(test_util::json(&seen)["point"], "B1/F2/R3", "{seen}");
+    assert!(test_util::json(&seen)["point"] == "place-2", "{seen}");
 }
 
 /// Review 0491 r1 f8: the advice of a cached audit names the gateway; a guest gets it hidden.

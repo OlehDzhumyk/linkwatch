@@ -27,6 +27,9 @@ fn sample(bad: bool) -> Record {
     Record::Sample(serde_json::from_value(s).unwrap())
 }
 
+/// The session `past` as a guest names it (task 0840).
+const PAST: &str = "20260301T120000Z";
+
 /// A stopped session `past`: 5 minutes, one path, good; a mark with a note at 60 s. The synthetic
 /// store runs its own runtime, so a test makes the session on a blocking thread.
 async fn past_session(data: &Path) {
@@ -102,11 +105,11 @@ async fn the_note_reaches_the_owner_only_and_the_report_lists_the_mark() {
     let (c, owner) = get(addr, "/api/marks?session=past", AUTH).await;
     assert_eq!(c, 200, "{owner}");
     assert!(owner.contains(NOTE) && owner.contains("no_fault"), "{owner}");
-    let (c, seen) = get(addr, "/api/marks?session=past", &gc).await;
+    let (c, seen) = get(addr, &format!("/api/marks?session={PAST}"), &gc).await;
     assert_eq!(c, 200, "{seen}");
     assert!(seen.contains("no_fault") && !seen.contains(NOTE), "a guest got the note: {seen}");
-    for auth in [AUTH, gc.as_str()] {
-        let (c, rep) = get(addr, "/api/report?session=past", auth).await;
+    for (auth, id) in [(AUTH, "past"), (gc.as_str(), PAST)] {
+        let (c, rep) = get(addr, &format!("/api/report?session={id}"), auth).await;
         assert_eq!(c, 200, "{rep}");
         let v = test_util::json(&rep);
         assert_eq!(v["marks"][0]["msg"]["code"], "mk_no_fault", "{rep}");
@@ -114,7 +117,7 @@ async fn the_note_reaches_the_owner_only_and_the_report_lists_the_mark() {
     }
     let (_, owner) = get(addr, "/api/sessions/past/events", AUTH).await;
     assert!(owner.contains(NOTE), "{owner}");
-    let (_, seen) = get(addr, "/api/sessions/past/events", &gc).await;
+    let (_, seen) = get(addr, &format!("/api/sessions/{PAST}/events"), &gc).await;
     assert!(seen.contains("\"mark\"") && !seen.contains(NOTE), "a guest got the note in the events: {seen}");
 }
 
@@ -126,13 +129,13 @@ async fn the_note_reaches_only_the_owner_admin_pack() {
     past_session(dir.path()).await;
     let (addr, _) = start_with(dir.path(), false, Live::new()).await;
     let gc = cookie(&guest(addr, "guest-k7mq").await);
-    let pack = |aud: &str, fmt: &str| format!("/api/support-report?sessions=past&audience={aud}&format={fmt}");
-    let (c, b) = get(addr, &pack("admin", "json"), AUTH).await;
+    let pack_of = |id: &str, aud: &str, fmt: &str| format!("/api/support-report?sessions={id}&audience={aud}&format={fmt}");
+    let (c, b) = get(addr, &pack_of("past", "admin", "json"), AUTH).await;
     assert_eq!(c, 200, "{b}");
     assert!(b.contains(NOTE), "the owner admin pack: {b}");
     for fmt in ["json", "md", "html", "text"] {
-        for (aud, auth) in [("admin", gc.as_str()), ("isp", AUTH), ("landlord", AUTH)] {
-            let (c, b) = get(addr, &pack(aud, fmt), auth).await;
+        for (id, aud, auth) in [(PAST, "admin", gc.as_str()), ("past", "isp", AUTH), ("past", "landlord", AUTH)] {
+            let (c, b) = get(addr, &pack_of(id, aud, fmt), auth).await;
             assert_eq!(c, 200, "{aud} {fmt}: {b}");
             assert!(b.contains("12:01:00") && !b.contains(NOTE), "{aud} {fmt}: {b}");
         }

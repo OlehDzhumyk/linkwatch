@@ -5,7 +5,8 @@
 //! address that a newer one writes as a role (task 0491), and an interface name made from a MAC
 //! that a newer one writes as its alias (review 0491 r1 f3).
 
-use super::guest_view::evidence_for;
+use super::guest_names::Reader;
+use super::guest_view::{answer, evidence_for};
 use super::{ApiError, ApiResult, blocking, internal, session_dir};
 use crate::session::evidence::{self, EvidenceListBody, EvidenceViewBody, Marked};
 use crate::{AppState, Role};
@@ -15,9 +16,11 @@ use axum::http::StatusCode;
 
 /// `GET /api/sessions/{id}/evidence`: the entries, oldest first. A newer index is no error.
 pub(super) async fn evidence_list(State(st): State<AppState>, Extension(role): Extension<Role>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    let dir = session_dir(&st, &id)?;
+    let reader = Reader::of(&st, role).await;
+    let dir = session_dir(&st, &reader, &id)?;
     let list = blocking(&st, move || evidence::list(&dir)).await?.map_err(internal)?;
-    Ok(evidence_for(&EvidenceListBody::of(&list), role))
+    let of = reader.clone();
+    Ok(answer(&reader, move || evidence_for(&EvidenceListBody::of(&list), &of)).await)
 }
 
 /// `GET /api/sessions/{id}/evidence/{key}`: one bundle with its entry. 404 for a key that is not a
@@ -31,7 +34,8 @@ pub(super) async fn evidence_one(
     if !evidence::valid_key(&key) {
         return Err(not_found());
     }
-    let dir = session_dir(&st, &id)?;
+    let reader = Reader::of(&st, role).await;
+    let dir = session_dir(&st, &reader, &id)?;
     let owner = role.owner();
     let view = blocking(&st, move || {
         let Some(mut v) = evidence::one(&dir, &key)? else { return Ok(None) };
@@ -48,5 +52,6 @@ pub(super) async fn evidence_one(
     .await?
     .map_err(internal)?;
     let v = view.ok_or_else(not_found)?;
-    Ok(evidence_for(&EvidenceViewBody::of(&v), role))
+    let of = reader.clone();
+    Ok(answer(&reader, move || evidence_for(&EvidenceViewBody::of(&v), &of)).await)
 }

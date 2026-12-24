@@ -23,6 +23,9 @@
 //! that is added later and in text of an older writer. The table of every route and field: the
 //! report of task 0491.
 //!
+//! Task 0840: no copy holds the name of a place, a session label or the point in a session id. The
+//! mapping is in `guest_names`; its rule for free text runs in each JSON body here.
+//!
 //! Every record type (`guest_view/records.rs`), event kind (`guest_view/events.rs`) and response field
 //! (below) is named, with no `_` arm (tasks 0486, 0491): a new kind or field does not compile until it
 //! is decided there. **To add a field of a record or an event** (task 0751): the build stops in
@@ -40,6 +43,7 @@
 mod events;
 mod records;
 
+use super::guest_names::{GuestNames, Reader};
 use crate::Role;
 use crate::live::LiveSnapshot;
 use crate::model::verdict_stored::InFull;
@@ -47,7 +51,6 @@ use crate::model::{
     AdapterId, Envelope, Link6, LinkState, NetworkFingerprint, PathTarget, RouterSample, Sample, ScanReport, SessionMeta, SpeedResult,
     WifiStation,
 };
-use crate::site::{BuildingView, PointView};
 use crate::start_check::{FirstRun, StartCheck, StartCheckItem, StartCheckLine};
 use axum::response::IntoResponse;
 use records::{drop_network_ids, strip, strip_router, strip_sample, strip_scan, strip_speed};
@@ -55,15 +58,16 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
+pub(crate) use super::guest_places::{strip_control, strip_plan, strip_site};
 #[cfg(feature = "router-audit")]
 pub(crate) use super::guest_sessions::strip_audit;
-pub(crate) use super::guest_sessions::{pack_opts, report_body, strip_report, strip_session, strip_session_entry};
+pub(crate) use super::guest_sessions::{
+    pack_opts, report_body, strip_compare, strip_report, strip_session, strip_session_entry, strip_summary,
+};
 
-/// `env` as `role` may see it. No copy when nothing is taken away.
-pub(crate) fn for_role(env: &Envelope, role: Role) -> Cow<'_, Envelope> {
-    if role == Role::Owner {
-        return Cow::Borrowed(env);
-    }
+/// `env` as `reader` may see it. No copy when nothing is taken away.
+pub(crate) fn for_role<'a>(env: &'a Envelope, reader: &Reader) -> Cow<'a, Envelope> {
+    let Some(names) = reader.names() else { return Cow::Borrowed(env) };
     let mut out = env.clone();
     let Envelope {
         v: _,       // the version of the format
@@ -73,12 +77,12 @@ pub(crate) fn for_role(env: &Envelope, role: Role) -> Cow<'_, Envelope> {
         mono_ns: _, // the time since the start of the host
         rec,
     } = &mut out;
-    strip(rec);
+    strip(rec, names);
     if out == *env { Cow::Borrowed(env) } else { Cow::Owned(out) }
 }
 
 /// `v` as a reader that is not the owner may see it, with `strip` applied; `None`: as stored.
-fn copy_for<T: Clone + PartialEq>(v: &T, role: Role, strip: fn(&mut T)) -> Option<T> {
+fn copy_for<T: Clone + PartialEq>(v: &T, role: Role, strip: impl Fn(&mut T)) -> Option<T> {
     if role == Role::Owner {
         return None;
     }
@@ -136,16 +140,15 @@ pub(crate) fn is_guest(role: Role) -> bool {
 }
 
 impl LiveCopies {
-    pub(crate) fn of(snap: &LiveSnapshot, role: Role) -> Self {
-        if !is_guest(role) {
-            return Self::default();
-        }
+    pub(crate) fn of(snap: &LiveSnapshot, reader: &Reader) -> Self {
+        let Some(names) = reader.names() else { return Self::default() };
+        let role = Role::View; // each role but the owner gets the same copy
         Self {
             last: by_name(&snap.ifaces, |i| i.last.as_ref().and_then(|s| sample_for(s, role))),
             wifi: by_name(&snap.ifaces, |i| i.wifi.as_ref().and_then(|w| copy_for(w, role, drop_network_ids))),
             scan: by_name(&snap.last_scan, |r| copy_for(r, role, strip_scan)),
             router: snap.router.as_ref().and_then(|r| copy_for(r, role, strip_router)),
-            meta: snap.session.as_ref().and_then(|m| copy_for(m, role, strip_meta)),
+            meta: snap.session.as_ref().and_then(|m| copy_for(m, role, |m| strip_meta(m, names))),
         }
     }
 }
@@ -163,16 +166,19 @@ pub(super) fn scrub_in_place(text: &mut String) {
 
 /// The meta of a session (task 0491): the owner note (free text: it may name a place or a person),
 /// the addresses of the network and of each path, the SSID of a path. The config gets the form
-/// rule. The point and label stay: the guest page and the site plan show them. The signal set stays:
-/// it holds codes only (task 0626). Of an adapter the driver, the bus, the numbers and the antennas
+/// rule. The label goes; the point and the session id become those of `names` (task 0840). The signal
+/// set stays: it holds codes only (task 0626). Of an adapter the driver, the bus, the numbers and the antennas
 /// stay; the kernel release and the driver version do not: they tell which holes this host has (task 0662).
-pub(super) fn strip_meta(m: &mut SessionMeta) {
+pub(super) fn strip_meta(m: &mut SessionMeta, names: &GuestNames) {
     #[rustfmt::skip] // One line per few fields: the size rule counts lines.
     let SessionMeta {
-        v: _, session: _, started: _, host: _, version: _, point: _, label: _, note, config, host_id: _, tz_offset_s: _,
+        v: _, session, started: _, host: _, version: _, point, label, note, config, host_id: _, tz_offset_s: _,
         clock_synced: _, network, targets, signals: _, adapters
     } = m;
-    *note = None;
+    (*label, *note) = (None, None);
+    *session = names.session_id(session);
+    point.iter_mut().for_each(|p| *p = names.place(p).into());
+    names.hide_value(config);
     scrub_value(config);
     network.iter_mut().for_each(drop_network_addresses);
     for t in targets {
@@ -205,20 +211,6 @@ fn hide_addresses(l: &mut LinkState) {
     (*ipv6, *gateway6) = (None, None);
     for a in [ipv4, gateway].into_iter().flatten() {
         *a = Ipv4Addr::UNSPECIFIED;
-    }
-}
-
-/// The site plan for a reader that is not the owner (task 0540 f2): a building loses its street
-/// address; a point its MAC, its BSSIDs and its notes. The geometry, the names and the kinds stay:
-/// the map needs them.
-pub(crate) fn strip_site(buildings: &mut [BuildingView<'_>]) {
-    for b in buildings {
-        let BuildingView { id: _, name: _, address, floors } = b;
-        *address = None;
-        for p in floors.iter_mut().flat_map(|f| f.units.iter_mut()).flat_map(|u| u.points.iter_mut()) {
-            let PointView { id: _, full_id: _, name: _, kind: _, at: _, mac, bssids, notes } = p;
-            (*mac, *bssids, *notes) = (None, &[], None);
-        }
     }
 }
 
@@ -268,15 +260,15 @@ fn rekey(m: &mut serde_json::Map<String, serde_json::Value>, shown: impl Fn(&str
 /// 0527): the one walk of a JSON value lives in `lw-model` (review 0545 f1).
 pub(crate) use lw_model::alias_names;
 
-/// `v` as JSON for `role` in a live route (status, minutes, scan, events): as it is for the owner;
-/// another reader gets the aliases of [`alias_names`] and no other change (the form rule of
-/// [`json_for`] would hide the subnet that these routes show).
-pub(crate) fn aliased_json_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response::Response {
-    if role == Role::Owner {
-        return super::json_body(v);
-    }
+/// `v` as JSON for `reader` in a live route (status, minutes, scan, events, site, plan): as it is for
+/// the owner; another reader gets the names of [`GuestNames::hide`] and the aliases of
+/// [`alias_names`], and no other change (the form rule of [`json_for`] would hide the subnet that
+/// these routes show).
+pub(crate) fn aliased_json_for<T: serde::Serialize>(v: &T, reader: &Reader) -> axum::response::Response {
+    let Some(names) = reader.names() else { return super::json_body(v) };
     match serde_json::to_value(v) {
         Ok(mut value) => {
+            names.hide_value(&mut value);
             alias_names(&mut value);
             super::json_body(&value)
         }
@@ -284,29 +276,28 @@ pub(crate) fn aliased_json_for<T: serde::Serialize>(v: &T, role: Role) -> axum::
     }
 }
 
-/// An envelope of the live feed as JSON `data` of `role`: [`for_role`] and, for a reader that is
-/// not the owner, [`alias_names`]. The owner gets the line as it was.
-pub(crate) fn feed_event(env: &Envelope, role: Role) -> Option<axum::response::sse::Event> {
-    let seen = for_role(env, role);
+/// An envelope of the live feed as JSON `data` of `reader`: [`for_role`] and, for a reader that is
+/// not the owner, [`GuestNames::hide`] and [`alias_names`]. The owner gets the line as it was.
+pub(crate) fn feed_event(env: &Envelope, reader: &Reader) -> Option<axum::response::sse::Event> {
+    let seen = for_role(env, reader);
     let event = axum::response::sse::Event::default();
-    if role == Role::Owner {
-        return event.json_data(InFull(&seen)).ok();
-    }
+    let Some(names) = reader.names() else { return event.json_data(InFull(&seen)).ok() };
     let mut value = serde_json::to_value(InFull(&seen)).ok()?;
+    names.hide_value(&mut value);
     alias_names(&mut value);
     event.json_data(&value).ok()
 }
 
 // ---------- the copies of the session routes (task 0491) ----------
 
-/// `v` as JSON for `role`: as it is for the owner; with the form rule on every string for another
-/// reader.
-pub(crate) fn json_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response::Response {
-    if role == Role::Owner {
-        return super::json_body(v);
-    }
+/// `v` as JSON for `reader`: as it is for the owner; with [`GuestNames::hide`] and the form rule on
+/// every string for another reader. An object key stays: it is a word of ours.
+pub(crate) fn json_for<T: serde::Serialize>(v: &T, reader: &Reader) -> axum::response::Response {
+    let Some(names) = reader.names() else { return super::json_body(v) };
     match serde_json::to_value(v) {
         Ok(mut value) => {
+            // The names first: the form rule can cut a part out of a name.
+            names.hide_value(&mut value);
             scrub_value(&mut value);
             super::json_body(&value)
         }
@@ -314,18 +305,34 @@ pub(crate) fn json_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response
     }
 }
 
-/// An evidence body (`v`) for `role`: as it is for the owner. Another reader gets the alias of
+/// A whole text (Markdown, HTML) for `reader`, with the form rule. The names are not hidden here: a
+/// label can be a word of the page (`table`, `style`). The values that the text is made of lose them
+/// before (`strip_session`, `strip_report`).
+pub(crate) fn text_for(text: String, reader: &Reader) -> String {
+    if reader.owner() { text } else { scrub_text(&text).into_owned() }
+}
+
+/// The answer that `make` builds for `reader`. The copy for a guest walks the whole body, so it does not
+/// run on an async thread.
+pub(crate) async fn answer(reader: &Reader, make: impl FnOnce() -> axum::response::Response + Send + 'static) -> axum::response::Response {
+    if reader.owner() {
+        return make();
+    }
+    tokio::task::spawn_blocking(make).await.unwrap_or_else(|e| super::internal(e).into_response())
+}
+
+/// An evidence body (`v`) for `reader`: as it is for the owner. Another reader gets the alias of
 /// every interface name made from a MAC ([`alias_names`]: an `iface` field, the names of `paths`,
 /// any other string or key; a bundle of a writer before task 0486 keeps them, review 0491 r1 f3),
 /// then [`json_for`].
-pub(crate) fn evidence_for<T: serde::Serialize>(v: &T, role: Role) -> axum::response::Response {
-    if role == Role::Owner {
+pub(crate) fn evidence_for<T: serde::Serialize>(v: &T, reader: &Reader) -> axum::response::Response {
+    if reader.owner() {
         return super::json_body(v);
     }
     match serde_json::to_value(v) {
         Ok(mut value) => {
             alias_names(&mut value);
-            json_for(&value, role)
+            json_for(&value, reader)
         }
         Err(e) => super::internal(e).into_response(),
     }
@@ -346,10 +353,10 @@ mod tests {
             missing: [(Signal::WifiId, SignalMissing::Permission)].into(),
         };
         let mut ev = EventKind::Signals(set.clone());
-        strip_event(&mut ev);
+        strip_event(&mut ev, &GuestNames::default());
         assert_eq!(ev, EventKind::Signals(set.clone()));
         let mut meta = SessionMeta { signals: Some(set.clone()), ..crate::test_util::meta_at("s", None, chrono::DateTime::UNIX_EPOCH) };
-        strip_meta(&mut meta);
+        strip_meta(&mut meta, &GuestNames::default());
         assert_eq!(meta.signals, Some(set));
     }
 
@@ -365,7 +372,7 @@ mod tests {
             adapters: vec![serde_json::from_value(stored).unwrap()],
             ..crate::test_util::meta_at("s", None, chrono::DateTime::UNIX_EPOCH)
         };
-        strip_meta(&mut meta);
+        strip_meta(&mut meta, &GuestNames::default());
         let mut seen = serde_json::to_value(&meta).unwrap();
         alias_names(&mut seen);
         let want = serde_json::json!({

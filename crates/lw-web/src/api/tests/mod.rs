@@ -3,6 +3,8 @@
 
 mod canary;
 mod control;
+mod guest_fields; // task 0840
+mod guest_names; // task 0840
 mod guest_routes; // task 0540
 mod guest_view; // task 0486
 mod level; // task 0431
