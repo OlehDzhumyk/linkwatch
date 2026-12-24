@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::analyze::{Analyzer, Opts};
-use lw_model::{Envelope, HostSample, LinkState, MultiResult, ProbeResult, Record, Sample, SpeedResult};
+use crate::model::test_util::base_sample;
+use lw_model::{Envelope, HostSample, MultiResult, ProbeResult, Record, Sample, SpeedResult};
 
 /// Ten minutes of the path `eth0` with a sample per second and the speed tests `speeds` (Mbit/s).
 fn session(id: &str, label: &str, speeds: &[f64]) -> SessionResult {
@@ -36,28 +37,12 @@ fn judged_by(id: &str, label: &str, tick: impl Fn(i64) -> Sample, more: Vec<Reco
 /// One tick in which every probe answered.
 fn sample() -> Sample {
     Sample {
-        v6: Default::default(),
         iface: "eth0".into(),
         role: IfaceRole::Ethernet,
-        link: Some(LinkState::default()),
         gw: Some(ProbeResult::ok(1.0)),
-        isp: None,
         net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: PathState::Ok,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 
