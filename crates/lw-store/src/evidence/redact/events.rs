@@ -14,8 +14,11 @@ impl Redactor {
     pub(super) fn event(&self, ts: DateTime<Utc>, ev: &EventKind) -> (Section, Value) {
         let o = |ty: &str| Obj::new(ts, ty);
         let v = match ev {
-            // The boot ids name one boot of this host.
-            EventKind::Start { version, gap_s, boot_id: _, prev_boot_id: _ } => o("start").put("version", version).put("gap_s", gap_s),
+            // The boot ids name one boot of this host. The flag stands in their place: no clock could check the gap.
+            EventKind::Start { version, gap_s, boot_id, prev_boot_id } => {
+                let checked = prev_boot_id.as_deref().is_some_and(|prev| crate::restart_clock::same_boot(prev, boot_id));
+                o("start").put("version", version).put("gap_s", gap_s).put_true("gap_unchecked", gap_s.is_some() && !checked)
+            }
             EventKind::Stop { reason: _ } => o("stop"), // free text
             EventKind::StateChange { iface, from, to, prev_duration_s } => {
                 o("state_change").put("iface", iface).put("from", from).put("to", to).put("prev_duration_s", prev_duration_s)

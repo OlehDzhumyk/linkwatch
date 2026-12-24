@@ -47,7 +47,7 @@ fn tick(w: &ScanWatch, ours: bool, from: Duration, to: Duration) -> (Sample, Sam
     let scanning = if ours { HashSet::from([WLO.to_string()]) } else { HashSet::new() };
     let at = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let facts = TickFacts {
-        at,
+        now: at.into(),
         period: Duration::from_secs(1),
         overrun: false,
         host_late: false,
@@ -184,7 +184,7 @@ fn feed_wifi(set: &mut PathSet, w: &ScanWatch, i: u64, linked: bool, external: b
     }
     let scanning = if ours { HashSet::from([WLO.to_string()]) } else { HashSet::new() };
     let facts = TickFacts {
-        at,
+        now: at.into(),
         period: Duration::from_secs(1),
         overrun: false,
         host_late: false,
@@ -270,4 +270,48 @@ fn the_scan_thread_trigger_step_marks_its_scan_as_ours() {
     trigger_own_scan(&w, &mut nl, WLO, || ms(40_000)).unwrap();
     let (wifi, _) = tick(&w, false, ms(40_000), ms(40_900));
     assert_eq!((wifi.scan_active, wifi.scan_external), (true, Some(false)), "our trigger step: never external");
+}
+
+/// Records 60 ticks of `wlo1` and `eth0` into `dir`. In the ticks 3..8 the internet of `wlo1` is dead. Another program
+/// scans `wlo1` from 2.1 s to 8.8 s. Returns the origin and the attribution of each `wlo1` episode in the report.
+fn wlo1_episodes(dir: &std::path::Path, w: &ScanWatch) -> Vec<String> {
+    use crate::model::{Envelope, Record};
+    let t0 = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut lines = String::new();
+    for i in 0..60u64 {
+        for (tick, edge) in [(2, start(WLO_IDX)), (8, end(WLO_IDX))] {
+            if tick == i {
+                listen_once(w, &mut FakeScans(VecDeque::from([Ok(vec![edge])])), || ms(i * 1000 + 100 * (i - 1))).unwrap();
+            }
+        }
+        let at = t0 + chrono::Duration::seconds(i as i64);
+        let scans = w.of_tick(ms(i * 1000), ms(i * 1000 + 900));
+        let period = Duration::from_secs(1);
+        let facts = TickFacts { at, period, overrun: false, host_late: false, speedtest_iface: None, scanning: HashSet::new(), scans };
+        for (n, (name, role)) in [(WLO, IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)].into_iter().enumerate() {
+            let mut s = sample(name, role, !(name == WLO && (3..8).contains(&i)));
+            facts.stamp(&mut s);
+            let env = Envelope { v: 1, run: "r1".into(), seq: 2 * i + 1 + n as u64, ts: at, mono_ns: 0, rec: Record::Sample(s) };
+            lines += &(serde_json::to_string(&env).unwrap() + "\n");
+        }
+    }
+    std::fs::write(dir.join("samples-20270115.jsonl"), lines).unwrap();
+    let opts = lw_session::LoadOpts { reclassify: true, ..Default::default() };
+    let episodes = lw_session::load(dir, &opts).unwrap().report.episodes;
+    episodes.iter().filter(|e| e.iface == WLO).map(|e| format!("{:?} {:?}", e.origin, e.finding.attribution)).collect()
+}
+
+/// Review 0825 r2 f1: a scan of another program breaks the Wi-Fi in the first seconds of a session. The listener is
+/// open for 1 s then. The report blames this host as in a later second, not the network.
+#[test]
+fn a_bad_time_in_a_scan_just_after_the_open_is_not_the_network() {
+    let result = |w: ScanWatch| wlo1_episodes(tempfile::tempdir().unwrap().path(), &w);
+    let just_open = watch();
+    just_open.opened(ms(1_000));
+    let deaf = watch();
+    deaf.set_up(false);
+    let known = result(watch());
+    assert!(known.len() == 1 && known[0].starts_with("Observer"), "{known:?}");
+    assert_eq!(result(just_open), known);
+    assert!(result(deaf)[0].starts_with("Network"), "control: the scan decides");
 }

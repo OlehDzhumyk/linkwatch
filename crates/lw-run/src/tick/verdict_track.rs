@@ -21,7 +21,8 @@ pub(super) struct CanaryInput {
 /// The live verdict with its one-path fact, its start, the hold and the open alert.
 pub(super) struct VerdictTrack {
     live: LiveVerdict,
-    since: chrono::DateTime<chrono::Utc>,
+    /// When the live verdict began.
+    since: Moment,
     /// The start of the run of failing verdicts that shows now, across layer changes (task
     /// 0362); `None` while the verdict is not failing.
     bad_since: Option<chrono::DateTime<chrono::Utc>>,
@@ -42,8 +43,8 @@ pub(super) struct VerdictTrack {
 pub(super) struct Step {
     /// The live verdict after the tick.
     pub(super) live: LiveVerdict,
-    /// The layer changed: the old layer and how long it lasted.
-    pub(super) change: Option<(Verdict, chrono::TimeDelta)>,
+    /// The layer changed: the old layer and how many seconds it lasted ([`Moment::since`]).
+    pub(super) change: Option<(Verdict, f64)>,
     /// The outage alert or its recovery that this tick sends.
     pub(super) alert: Option<notify::AlertMsg>,
     /// The same alert in every language, for the web UI (task 0420).
@@ -53,7 +54,7 @@ pub(super) struct Step {
 }
 
 impl VerdictTrack {
-    pub(super) fn new(debounce_ticks: u32, min_outage_s: u64, now: chrono::DateTime<chrono::Utc>) -> Self {
+    pub(super) fn new(debounce_ticks: u32, min_outage_s: u64, now: Moment) -> Self {
         Self {
             live: LiveVerdict::new(Verdict::Unknown, false),
             since: now,
@@ -79,22 +80,16 @@ impl VerdictTrack {
     /// alert here, the headline, the advisor and the web read the same value (ADR 0010 rule 3,
     /// tasks 0317, 0364). `on_time` is the verdict of the on-time states ([`TickPaths::on_time`]):
     /// after a host stall the urgent alert needs its proof ([`ProofGate::gate`], task 0371).
-    pub(super) fn step(
-        &mut self,
-        of_tick: LiveVerdict,
-        on_time: Verdict,
-        late: Late,
-        class: TickClass,
-        at: chrono::DateTime<chrono::Utc>,
-    ) -> Step {
+    pub(super) fn step(&mut self, of_tick: LiveVerdict, on_time: Verdict, late: Late, class: TickClass, now: Moment) -> Step {
+        let at = now.at;
         self.proof.step(late.host_late(), class, on_time, at);
         let mut v = self.hold.verdict(self.live, of_tick, late, class, at);
         // Task 0364 rule 1: the mark of this tick travels with the verdict. The hold never reads
         // it; a mark change is no verdict change (only `.verdict` is compared below).
         v.host_stalled = self.hold.host_stalled();
-        let change = (v.verdict != self.live.verdict).then(|| (self.live.verdict, at - self.since));
+        let change = (v.verdict != self.live.verdict).then(|| (self.live.verdict, now.since(self.since)));
         if change.is_some() {
-            self.since = at;
+            self.since = now;
         }
         self.live = v;
         self.bad_since = if v.failing() { Some(self.bad_since.unwrap_or(at)) } else { None };
@@ -140,7 +135,7 @@ impl VerdictTrack {
     /// the bad run, not of its current layer. An outage whose layer changes every few seconds
     /// still lasts `min_outage_s` (task 0362).
     pub(super) fn outage_since(&self) -> chrono::DateTime<chrono::Utc> {
-        self.hold.outage_since(self.bad_since.unwrap_or(self.since))
+        self.hold.outage_since(self.bad_since.unwrap_or(self.since.at))
     }
 
     /// The live verdict can come from a host stall ([`OverrunHold::host_stalled`]).
@@ -172,7 +167,7 @@ impl VerdictTrack {
         if let (Some(tx), Some(msg)) = (&ctx.notifier, step.alert) {
             tx.send(msg);
         }
-        let (live, since, canary) = (self.live, self.since, step.canary);
+        let (live, since, canary) = (self.live, self.since.at, step.canary);
         ctx.live.update(|snap| {
             if let Some(entry) = step.entry {
                 snap.push_alert(entry);

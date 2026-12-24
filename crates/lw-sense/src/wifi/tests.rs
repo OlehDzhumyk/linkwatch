@@ -365,3 +365,12 @@ fn fs_b02_power_save_parse() {
     assert_eq!(parse_power_save(&nla(ATTR_PS_STATE, &PS_DISABLED.to_ne_bytes())).unwrap(), Some(false));
     assert_eq!(parse_power_save(&[]).unwrap(), None);
 }
+
+/// Review 0825 f5, with a real answer of the kernel: the controller family is always there. No family has the old number.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_request_with_an_old_family_number_works() {
+    let mut nl = Nl80211 { sock: GenlSocket::open(NL_TIMEOUT).unwrap(), name: "nlctrl", family: u16::MAX };
+    let families = nl.send(NLM_F_REQUEST | NLM_F_DUMP, netlink::CTRL_CMD_GETFAMILY, |b| b).unwrap();
+    assert_eq!((families.is_empty(), nl.family), (false, netlink::GENL_ID_CTRL));
+}

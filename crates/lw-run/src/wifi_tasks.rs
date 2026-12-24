@@ -1,4 +1,4 @@
-//! Wi-Fi tasks on blocking threads: station/survey polling and active scans here, nl80211 events in `events`.
+//! Wi-Fi tasks on blocking threads: station/survey polling and active scans here, nl80211 events in `events` and `scan_events`.
 
 use super::*;
 use crate::busy_channel::own_scan::{begin_own_scan, limits as scan_limits, note_own_start, store_scan};
@@ -8,7 +8,10 @@ use crate::reader_state::Read;
 use lw_sense::reset_watch::{self, IfaceRead, ResetWatch};
 
 mod events;
-pub(super) use events::{build_ifindex_map, wifi_events_loop};
+mod group;
+mod scan_events;
+pub(super) use events::wifi_events_loop;
+pub(super) use scan_events::scan_events_loop;
 
 mod limits {
     use std::time::Duration;

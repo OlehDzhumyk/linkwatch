@@ -1,6 +1,7 @@
 //! Per-tick probing of every interface, classification and live/state updates.
 
 use super::*;
+use crate::classify::Moment;
 use crate::clock::{boot_ns, mono_ns};
 use lw_sense::counters::Traffic;
 use lw_sense::probe::v6::Net6;
@@ -61,7 +62,7 @@ async fn tick_loop_on<N: Net6 + Echo4>(net: &N, ctx: Ctx, summary: Arc<Mutex<Sum
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut rx = ctx.shutdown.clone();
 
-    let now = chrono::Utc::now();
+    let now = timing::now();
     let mut paths = Paths::new(&ctx, now);
     let mut links = LinkTrack::default();
     let mut runs = open_run::Runs::default();
@@ -83,7 +84,8 @@ async fn tick_loop_on<N: Net6 + Echo4>(net: &N, ctx: Ctx, summary: Arc<Mutex<Sum
             r = rx.changed() => { if r.is_err() || *rx.borrow() { return Ok(()); } continue; }
         }
         let tick_start_mono = mono_ns();
-        let at = chrono::Utc::now();
+        let now = timing::now();
+        let at = now.at;
 
         let started_late = clock.start(&ctx, tick, at, tick_start_mono);
 
@@ -96,7 +98,7 @@ async fn tick_loop_on<N: Net6 + Echo4>(net: &N, ctx: Ctx, summary: Arc<Mutex<Sum
 
         let plan = TickPlan { isp: hop.addr(), do_tcp, timeout, dns6_round: ipv6::dns6_round(&ctx, tick, dns_every) };
         let ifaces = ctx.ifaces.get(); // in auto mode a new interface is a path from this tick on (task 0434)
-        paths.adopt(&ctx, &ifaces, at);
+        paths.adopt(&ctx, &ifaces, now);
         let samples = probe_all(&ctx, net, &ifaces, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
         dns_slot::note_tries(&mut router_dns, samples.iter().filter_map(|p| p.router_try));
         let end_mono = mono_ns();
@@ -107,12 +109,12 @@ async fn tick_loop_on<N: Net6 + Echo4>(net: &N, ctx: Ctx, summary: Arc<Mutex<Sum
         sum.ticks += 1;
         let late = clock.late(overrun);
         let scans = ctx.scans.of_tick(Duration::from_nanos(tick_start_mono), Duration::from_nanos(end_mono));
-        let facts = TickFacts { at, period, overrun, host_late: late.host_late(), speedtest_iface, scanning, scans };
+        let facts = TickFacts { now, period, overrun, host_late: late.host_late(), speedtest_iface, scanning, scans };
         let tp = paths.record(&ctx, &mut hop, &mut sum, samples, &facts);
 
         ctx.isp_hop.write().unwrap_or_else(|e| e.into_inner()).merge(hop);
         verdict.read_canary(&ctx.live, at); // the canary health facts: memory only (task 0461)
-        let step = verdict.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), late, tp.class(), at);
+        let step = verdict.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), late, tp.class(), now);
         sum.verdict_tick(step.live.verdict, period);
         drop(sum);
         incident.note(&ctx, step.live, verdict.outage_since(), at);
@@ -178,10 +180,9 @@ fn verdict_of_tick(states: &[classify::VerdictPath], isp_known: bool) -> LiveVer
     LiveVerdict { part_proven, ..LiveVerdict::new(classify::verdict_of(states, isp_known), classify::one_path(states)) }
 }
 
-/// The event of a verdict change from `from` to `to`; `from` lasted `held`. It says when `to`
+/// The event of a verdict change from `from` to `to`; `from` lasted `prev_duration_s`. It says when `to`
 /// shows the stall view (task 0364 Q1).
-fn emit_verdict_change(ctx: &Ctx, from: Verdict, to: LiveVerdict, held: chrono::TimeDelta) {
-    let prev_duration_s = held.num_milliseconds() as f64 / 1000.0;
+fn emit_verdict_change(ctx: &Ctx, from: Verdict, to: LiveVerdict, prev_duration_s: f64) {
     ctx.emit(EventKind::VerdictChange { from, to: to.verdict, prev_duration_s, host_stalled: to.host_stall_caveat() });
 }
 
@@ -387,6 +388,8 @@ fn counts(ok: usize, of: usize) -> (u8, u8) {
     }
 }
 
+#[cfg(test)]
+mod duration_tests; // task 0827
 #[cfg(test)]
 mod scan_external_tests;
 #[cfg(test)]

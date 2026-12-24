@@ -151,7 +151,7 @@ fn live_on(paths: &[(&str, IfaceRole)], debounce_ticks: u32, ticks: &[T], min_ou
     let t0 = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
     let cfg = Classify { debounce_ticks, ..Classify::default() };
     let mut set = PathSet::new(&cfg, paths.iter().map(|(name, _)| *name), t0);
-    let (mut hop, mut track) = (IspHop::new(None), VerdictTrack::new(debounce_ticks, min_outage_s, t0));
+    let (mut hop, mut track) = (IspHop::new(None), VerdictTrack::new(debounce_ticks, min_outage_s, t0.into()));
     let mut run = Run { shown: vec![], alerts: vec![], degraded: vec![], alerts_at: vec![], stall_view: vec![], outage_since: vec![] };
     for (i, t) in (0i64..).zip(std::iter::repeat_n(OK, 10).chain(ticks.iter().copied())) {
         let at = t0 + CD::seconds(i);
@@ -162,7 +162,7 @@ fn live_on(paths: &[(&str, IfaceRole)], debounce_ticks: u32, ticks: &[T], min_ou
             set.feed(&mut hop, &mut s, t.late.host_late(), at).expect("a path of the run");
         }
         let tp = set.tick();
-        let step = track.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), t.late, tp.class(), at);
+        let step = track.step(tp.of_tick(hop.known()), tp.on_time(hop.known()), t.late, tp.class(), at.into());
         let msg = step.alert;
         if let Some(m) = &msg
             && i >= 10

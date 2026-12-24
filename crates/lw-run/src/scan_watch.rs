@@ -1,26 +1,14 @@
 //! Every Wi-Fi scan on the host, for the tick (task 0220 item 2, H6): the nl80211 `scan` listener
-//! thread feeds the [`ScanTracker`], our scan thread notes its own triggers, and the tick reads the
-//! scans of its time. The tick never waits for the listener: one short lock per tick.
+//! thread (`wifi_tasks/scan_events.rs`) feeds the [`ScanTracker`], our scan thread notes its own
+//! triggers, and the tick reads the scans of its time. The tick never waits for the listener: one
+//! short lock per tick.
 
 use super::*;
 use lw_sense::wifi::{ScanEvent, ScanTracker};
 
-mod limits {
-    use std::time::Duration;
-    /// The receive timeout of the listener socket: the longest time before the thread sees a
-    /// stop request or a new Wi-Fi path.
-    pub(super) const RECV_TIMEOUT: Duration = Duration::from_millis(500);
-}
-
-/// Where the listener reads scan events: the nl80211 socket in use, a fake in tests.
+/// Where the listener reads scan events: the nl80211 group in use, a fake in tests.
 pub(crate) trait ScanSource {
     fn next_events(&mut self) -> anyhow::Result<Vec<ScanEvent>>;
-}
-
-impl ScanSource for wifi::ScanListener {
-    fn next_events(&mut self) -> anyhow::Result<Vec<ScanEvent>> {
-        wifi::ScanListener::next_events(self)
-    }
 }
 
 /// Where our scan thread triggers a scan: nl80211 in use, a fake in tests.
@@ -64,14 +52,27 @@ struct Inner {
     tracker: ScanTracker,
     /// Interface name to index, of the Wi-Fi paths (from the listener's last map).
     index: HashMap<String, u32>,
-    /// The listener reads now. False: before it opened, after an error, or no nl80211.
-    up: bool,
+    hears: Hears,
     /// An event came for an index that the map does not have (a new or reset interface).
     stale: bool,
 }
 
-/// The scans of one tick per Wi-Fi interface: `None` no scan, `Some(external)`. Empty when the
-/// listener is down: every path is then unknown.
+/// What the tick can learn from the listener.
+#[derive(Debug, Clone, Copy, Default)]
+enum Hears {
+    /// It does not read: before it opened, after an error, or no nl80211. Each path is unknown.
+    #[default]
+    Nothing,
+    /// It opened at this time (monotonic), and scans from before can still run. A scan of another program that it
+    /// heard start since then is known. All else is unknown: "no scan", and also a scan of ours, because an older
+    /// scan of another program can run at the same time.
+    Since(Duration),
+    /// Each scan is known.
+    All,
+}
+
+/// The scans of one tick per Wi-Fi interface: `None` no scan, `Some(external)`. An interface that is not in it
+/// is unknown ([`Hears`]).
 #[derive(Debug, Default)]
 pub(crate) struct TickScans(HashMap<String, Option<bool>>);
 
@@ -89,10 +90,17 @@ impl ScanWatch {
     }
 
     pub(crate) fn set_up(&self, up: bool) {
-        self.lock().up = up;
+        self.lock().hears = if up { Hears::All } else { Hears::Nothing };
     }
 
-    /// A new index map (`build_ifindex_map`: index to name).
+    /// The listener opened its group at `at` (monotonic). [`Self::set_up`] says when each scan is known.
+    pub(crate) fn opened(&self, at: Duration) {
+        let mut g = self.lock();
+        g.tracker.forget_open();
+        g.hears = Hears::Since(at);
+    }
+
+    /// A new index map (index to name).
     pub(crate) fn reindex(&self, map: HashMap<u32, String>) {
         let mut g = self.lock();
         g.index = map.into_iter().map(|(i, n)| (n, i)).collect();
@@ -117,11 +125,16 @@ impl ScanWatch {
     /// The scans of the tick that ran from `from` to `to` (monotonic).
     pub(crate) fn of_tick(&self, from: Duration, to: Duration) -> TickScans {
         let mut g = self.lock();
-        if !g.up {
-            return TickScans::default();
-        }
-        let Inner { tracker, index, .. } = &mut *g;
-        TickScans(index.iter().map(|(name, &idx)| (name.clone(), tracker.during(idx, from, to))).collect())
+        let Inner { tracker, index, hears, .. } = &mut *g;
+        let index = index.iter();
+        TickScans(match *hears {
+            Hears::Nothing => HashMap::new(),
+            Hears::Since(opened) => {
+                let external = index.filter(|(_, idx)| tracker.external_since(**idx, opened, from, to));
+                external.map(|(name, _)| (name.clone(), Some(true))).collect()
+            }
+            Hears::All => index.map(|(name, &idx)| (name.clone(), tracker.during(idx, from, to))).collect(),
+        })
     }
 }
 
@@ -146,43 +159,6 @@ pub(crate) fn listen_once(watch: &ScanWatch, src: &mut impl ScanSource, now: imp
         }
         g.tracker.on_event(ev, at);
     }
-    Ok(())
-}
-
-/// The nl80211 `scan` listener on a blocking thread (supervised: an error ends the task and its
-/// supervisor starts it again; the ticks in between are unknown).
-pub(super) async fn scan_events_loop(ctx: Ctx) -> anyhow::Result<()> {
-    let c = ctx.clone();
-    tokio::task::spawn_blocking(move || scan_events_blocking(c)).await.context("scan_events thread")?
-}
-
-fn scan_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
-    let opened = open_when_wifi(&ctx, || wifi::ScanListener::open(limits::RECV_TIMEOUT));
-    let mut src = match opened {
-        Ok(Some(s)) => s,
-        Ok(None) => return Ok(()),
-        Err(e) => {
-            // As the MLME listener: no nl80211 or no `scan` group stays so; the ticks stay unknown.
-            warn!("scan listener disabled: {e:#}");
-            while !ctx.stopping() {
-                std::thread::sleep(limits::RECV_TIMEOUT);
-            }
-            return Ok(());
-        }
-    };
-    let watch = &ctx.scans;
-    let mut paths = usize::MAX;
-    watch.set_up(true);
-    while !ctx.stopping() {
-        let ifaces = ctx.ifaces.get();
-        if ifaces.len() != paths || watch.needs_index() {
-            watch.reindex(build_ifindex_map(&ifaces));
-            paths = ifaces.len();
-        }
-        listen_once(watch, &mut src, || Duration::from_nanos(clock::mono_ns()))
-            .inspect_err(|e| warn!("scan listener read failed: {e:#}"))?;
-    }
-    watch.set_up(false);
     Ok(())
 }
 
