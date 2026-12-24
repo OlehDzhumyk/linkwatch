@@ -1,9 +1,12 @@
 //! The guest rules of the records: what a reader that is not the owner loses of each record type.
-//! Every type is named, with no `_` arm (see the parent module).
+//! Every type and every field is named, with no `_` arm and no `..` (see the parent module).
 
 use super::events::strip_event;
-use super::{hide_addresses, scrub_in_place};
-use crate::model::{Record, Sample, ScanReport, SpeedResult, WifiStation};
+use super::{hide_addresses, holds_private, scrub_in_place};
+use crate::model::{
+    ChannelLoad, HostCounters, HostSample, LanSample, LinkCounters, MultiResult, PcieErrors, PowerSupply, ProbeResult, Record, RfkillRadio,
+    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SpeedResult, SurveyEntry, WifiStation,
+};
 
 /// Takes from `rec` every value that only the owner may see.
 pub(super) fn strip(rec: &mut Record) {
@@ -12,41 +15,220 @@ pub(super) fn strip(rec: &mut Record) {
         Record::Event(ev) => strip_event(ev),
         Record::Wifi(w) => drop_network_ids(w),
         Record::Scan(r) => strip_scan(r),
-        Record::Router(r) => r.model = None,
+        Record::Router(r) => strip_router(r),
         Record::Speed(r) => strip_speed(r),
-        // As stored: radio, host and LAN counts hold no address, network name or model.
-        Record::Survey { .. }
-        | Record::ChannelLoad(_)
-        | Record::Heartbeat { .. }
-        | Record::Host(_)
-        | Record::Lan(_)
-        | Record::Counters(_)
+        Record::Host(h) => strip_host(h),
+        Record::Counters(c) => strip_counters(c),
+        // As stored: numbers of the radio and of the LAN, with no address and no network name.
+        Record::Survey { iface: _, entries } => {
+            for SurveyEntry { freq_mhz: _, in_use: _, noise_dbm: _, active_ms: _, busy_ms: _, rx_ms: _, tx_ms: _ } in entries {}
+        }
+        Record::ChannelLoad(ChannelLoad { iface: _, freq_mhz: _, noise_dbm: _, busy_pct: _, rx_pct: _, tx_pct: _, interval_ms: _ })
+        | Record::Heartbeat { uptime_s: _ }
+        | Record::Lan(LanSample { iface: _, prefix_len: _, probed: _, ping_alive: _, arp_alive: _, unique_seen: _ })
+        // `Unknown` holds no field.
         | Record::Unknown => {}
     }
 }
 
 /// The addresses of the link and the address of the DNS server asked.
 pub(super) fn strip_sample(s: &mut Sample) {
+    let Sample {
+        link,
+        gw,
+        isp,
+        net,
+        tcp,
+        dns,
+        v6,
+        // As stored: the path, its state, codes, flags, times and counts of this host.
+        iface: _,
+        role: _,
+        dns_class: _,
+        dns_answer: _,
+        dns_used: _,
+        rx_delta: _,
+        tx_delta: _,
+        state: _,
+        speedtest_active: _,
+        overrun: _,
+        scan_active: _,
+        scan_external: _,
+        t: _,
+        freq_mhz: _,
+        pkt_delta: _,
+    } = s;
+    let Sample6 { gw6, net6, tcp6, dns6, dns6_class: _, state6: _ } = v6;
     // An unread link stays `null`: it has no address, and "no link" would be a wrong fact.
-    s.link.iter_mut().for_each(hide_addresses);
-    if let Some(d) = s.dns.as_mut() {
-        d.server = None;
+    link.iter_mut().for_each(hide_addresses);
+    [gw, isp, dns, gw6, dns6].into_iter().flatten().for_each(strip_probe);
+    // As stored: counts and times of several targets, with no address of one.
+    for MultiResult { ok: _, of: _, rtt_ms: _, host_ms: _ } in [Some(net), tcp.as_mut(), net6.as_mut(), tcp6.as_mut()].into_iter().flatten()
+    {
     }
+}
+
+/// The server names the resolver of the home. The rest is a result, a time and an error code.
+fn strip_probe(p: &mut ProbeResult) {
+    let ProbeResult { ok: _, rtt_ms: _, err: _, server, host_ms: _ } = p;
+    *server = None;
 }
 
 /// The URL and the error can hold the address of the test server (a LAN host, task 0540 f10).
 pub(super) fn strip_speed(r: &mut SpeedResult) {
-    scrub_in_place(&mut r.url);
-    r.err.iter_mut().for_each(scrub_in_place);
+    let SpeedResult { iface: _, url, bytes: _, secs: _, mbps: _, mbps_all: _, warmup_excluded_s: _, err } = r;
+    scrub_in_place(url);
+    err.iter_mut().for_each(scrub_in_place);
 }
 
 pub(super) fn drop_network_ids(w: &mut WifiStation) {
-    (w.ssid, w.bssid) = (None, None);
+    let WifiStation {
+        // They name the network and its access point.
+        ssid,
+        bssid,
+        // As stored: the radio values and counters of our own station.
+        iface: _,
+        connected: _,
+        freq_mhz: _,
+        channel: _,
+        width_mhz: _,
+        signal_dbm: _,
+        signal_avg_dbm: _,
+        tx_bitrate_mbps: _,
+        rx_bitrate_mbps: _,
+        tx_retries: _,
+        tx_failed: _,
+        beacon_loss: _,
+        connected_s: _,
+        power_save: _,
+        tx_mcs: _,
+        tx_nss: _,
+        tx_rate_width_mhz: _,
+        expected_tput_mbps: _,
+        beacon_rx: _,
+        rx_drop_misc: _,
+        chain_signal_dbm: _,
+        inactive_ms: _,
+        fcs_errors: _,
+    } = w;
+    (*ssid, *bssid) = (None, None);
 }
 
 /// Every network of a scan loses its name and BSSID (the BSSID becomes empty: it is not optional).
 pub(super) fn strip_scan(r: &mut ScanReport) {
-    for b in &mut r.bss {
-        (b.ssid, b.bssid) = (None, String::new());
+    let ScanReport { iface: _, bss, fresh: _, reason: _ } = r;
+    for b in bss {
+        let ScanBss {
+            bssid,
+            ssid,
+            // As stored: what each access point sends of its radio and its security, as codes and numbers.
+            freq_mhz: _,
+            channel: _,
+            width_mhz: _,
+            signal_dbm: _,
+            seen_ms_ago: _,
+            associated: _,
+            security: _,
+            wps: _,
+            pmf: _,
+            bss_load_stations: _,
+            bss_load_util_255: _,
+            // Never serialized (task 0570).
+            password: _,
+        } = b;
+        (*ssid, *bssid) = (None, String::new());
     }
+}
+
+/// The model names the router of the home.
+pub(super) fn strip_router(r: &mut RouterSample) {
+    let RouterSample {
+        model,
+        // As stored: the UPnP state words, the rates and the uptime.
+        source: _,
+        wan_access: _,
+        phy_status: _,
+        wan_status: _,
+        last_error: _,
+        uptime_s: _,
+        link_down_mbps: _,
+        link_up_mbps: _,
+        wan_rx_mbps: _,
+        wan_tx_mbps: _,
+        wan_rx_pps: _,
+        wan_tx_pps: _,
+        bytes_saturated: _,
+    } = r;
+    *model = None;
+}
+
+/// The load and the power state of the host stay. The power save map has free keys: only names of
+/// interfaces stay.
+fn strip_host(h: &mut HostSample) {
+    let HostSample {
+        wifi_power_save,
+        cpu_pct: _,
+        load1: _,
+        mem_used_pct: _,
+        mem_avail_mb: _,
+        disk_free_bytes: _,
+        temp_c: _,
+        rpi_throttled: _,
+        throttled: _,
+        clock_synced: _,
+        on_battery: _,
+        power_profile: _,
+        tunnel_up: _,
+        vpn_default_route: _,
+    } = h;
+    wifi_power_save.retain(|name, _| !holds_private(name));
+}
+
+/// The counters stay. `not_seen` is a list of free texts: an entry that holds an address goes.
+fn strip_counters(c: &mut RunCounters) {
+    let RunCounters { secs: _, links, host, not_seen } = c;
+    for LinkCounters {
+        iface: _,
+        carrier_changes: _,
+        rx_errors: _,
+        tx_errors: _,
+        rx_dropped: _,
+        tx_dropped: _,
+        rx_crc_errors: _,
+        speed_mbps: _,
+        duplex: _,
+    } in links
+    {}
+    keep_host_counters(host);
+    not_seen.retain(|source| !holds_private(source));
+}
+
+/// As stored: counts and states of this host, and the names that the kernel gives to kinds of
+/// radios and power supplies. No serial number and no address is in them.
+fn keep_host_counters(h: &HostCounters) {
+    let HostCounters {
+        rfkill,
+        power_supplies,
+        pcie_errors,
+        icmp_in_errors: _,
+        tcp_retrans: _,
+        udp_rcvbuf_errors: _,
+        softnet_dropped: _,
+        oom_kills: _,
+        swap_in: _,
+        swap_out: _,
+        cpu_stall_us: _,
+        io_stall_us: _,
+        memory_stall_us: _,
+        cpu_khz: _,
+        cpu_max_khz: _,
+        core_throttles: _,
+        package_throttles: _,
+        tunnel_up: _,
+        vpn_active: _,
+        trace_dropped: _,
+    } = h;
+    for RfkillRadio { kind: _, soft: _, hard: _ } in rfkill.iter().flatten() {}
+    for PowerSupply { kind: _, online: _, status: _ } in power_supplies.iter().flatten() {}
+    for PcieErrors { iface: _, correctable: _, nonfatal: _, fatal: _ } in pcie_errors.iter().flatten() {}
 }

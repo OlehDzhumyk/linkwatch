@@ -18,6 +18,9 @@ const GW_MAC: &str = "02:00:00:00:00:cc";
 const BSSID_A: &str = "02:00:00:00:00:aa";
 const BSSID_B: &str = "02:00:00:00:00:bb";
 const HOST4: [u8; 4] = [192, 0, 2, 10];
+/// Invented addresses in a place for a name or a code.
+const PLANTED4: &str = "192.0.2.7";
+const PLANTED6: &str = "2001:db8::7";
 const TRACED: [u8; 4] = [198, 51, 100, 7];
 
 fn network_ids() -> NetworkFingerprint {
@@ -292,6 +295,13 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
             Record::Router(RouterSample { model: Some(MODEL.into()), uptime_s: Some(7), ..Default::default() }),
             vec![MODEL],
         ),
+        // Task 0751: a map with free keys and a list of free texts. An address goes; the paths and the codes stay.
+        ("the keys of the power save map", Record::Host(power_save_of([PLANTED4, PLANTED6, "wlo1"])), vec![PLANTED4, PLANTED6]),
+        (
+            "the sources that a read did not see",
+            Record::Counters(not_seen_of([PLANTED4, "[2001:db8::7]:duplex", "wlo1:duplex"])),
+            vec![PLANTED4, PLANTED6],
+        ),
     ];
     for (case, rec, hidden) in rows {
         let e = Envelope { rec, ..env(EventKind::Unknown) };
@@ -305,6 +315,28 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
     }
     let seen = sample_for(&s, Role::View).expect("a copy for a guest");
     assert_eq!(seen.dns.map(|d| (d.ok, d.server)), Some((true, None)), "the last sample of a path");
+}
+
+fn power_save_of(names: [&str; 3]) -> crate::model::HostSample {
+    crate::model::HostSample { wifi_power_save: names.map(|n| (n.to_string(), true)).into(), ..Default::default() }
+}
+
+fn not_seen_of(sources: [&str; 3]) -> crate::model::RunCounters {
+    crate::model::RunCounters { not_seen: sources.map(String::from).into(), ..Default::default() }
+}
+
+/// Task 0751: the check of the free keys and sources takes nothing from the values that a session
+/// has. A MAC-form name stays here; [`crate::api::guest_view::alias_names`] gives it its alias.
+#[test]
+fn a_guest_keeps_the_interface_names_and_the_source_codes() {
+    let usual = [
+        Record::Host(power_save_of(["wlo1", "wlx00c0ca123456", "eth0:1"])),
+        Record::Counters(not_seen_of(["rfkill", "wlx00c0ca123456:duplex", "eth0.7:pcie_errors"])),
+    ];
+    for rec in usual {
+        let e = Envelope { rec, ..env(EventKind::Unknown) };
+        assert_eq!(*for_role(&e, Role::View), e);
+    }
 }
 
 /// Task 0491: the form rule of free text. The rows of each form are the table of
