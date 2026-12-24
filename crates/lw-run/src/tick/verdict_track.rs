@@ -14,7 +14,7 @@ type Time = chrono::DateTime<chrono::Utc>;
 pub(super) struct CanaryInput {
     /// The readiness of the newest start check (`LiveSnapshot::readiness`).
     pub(super) readiness: Option<StartReadiness>,
-    /// The times of the recent `HostAlert` events (`LiveSnapshot::events`).
+    /// The times of the recent host alerts (`LiveSnapshot::host_alerts`, the list of the bundle too).
     pub(super) host_alerts: Vec<Time>,
 }
 
@@ -125,20 +125,14 @@ impl VerdictTrack {
     /// Reads the facts of the canary health mark from the live state, before [`VerdictTrack::step`]
     /// at `at`: the readiness, and the host alerts from [`HOST_NEAR_BEFORE_S`] before the start of
     /// the bad run (the start of the outage of the alert) or before `at` when no run is bad. The
-    /// look reads the whole ring (memory, once per tick): an NTP step back puts newer events
+    /// look reads the whole list (memory, once per tick): an NTP step back puts newer alerts
     /// before older times, so a stop at the first older one could miss an alert (task 0481 f3).
+    /// Other events cannot push an alert out of this list (task 0753).
     pub(super) fn read_canary(&mut self, live: &Live, at: Time) {
         let from = if self.bad_since.is_some() { self.outage_since().min(at) } else { at };
         let from = from - chrono::Duration::seconds(HOST_NEAR_BEFORE_S);
-        let input = live.read(|s| CanaryInput {
-            readiness: s.readiness,
-            host_alerts: s
-                .events
-                .iter()
-                .filter(|e| e.ts >= from && matches!(e.rec, Record::Event(EventKind::HostAlert { alert, .. }) if alert.affects_canary()))
-                .map(|e| e.ts)
-                .collect(),
-        });
+        let input =
+            live.read(|s| CanaryInput { readiness: s.readiness, host_alerts: s.host_alerts.iter().filter(|t| *t >= from).collect() });
         self.set_canary(input);
     }
 

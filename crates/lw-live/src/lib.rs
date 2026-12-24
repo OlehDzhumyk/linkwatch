@@ -9,8 +9,10 @@
 #![deny(unreachable_pub)]
 
 pub mod agg;
+mod host_alerts;
 mod open_run;
 pub mod scan_merge;
+pub use host_alerts::{HOST_ALERT_THIN_S, HOST_ALERTS_KEPT, HostAlertTimes};
 pub use open_run::{OpenRun, RunOrigin};
 pub use scan_merge::{MergedScan, ScanLog, Sighting};
 
@@ -149,6 +151,10 @@ pub struct LiveSnapshot {
     pub home: HomeFacts,
     pub speed: VecDeque<(chrono::DateTime<chrono::Utc>, SpeedResult)>,
     pub events: VecDeque<Envelope>,
+    /// The times of the host alerts that count for the canary mark (task 0753), kept by the store
+    /// sink. Empty after a restart, as `events` is. Not in any API answer.
+    #[serde(skip)]
+    pub host_alerts: HostAlertTimes,
     pub dropped_records: u64,
     pub isp_hop: Option<std::net::Ipv4Addr>,
     pub host: Option<HostSample>,
@@ -201,14 +207,17 @@ impl Default for Live {
 }
 
 /// The live view of what the store wrote: every envelope goes to `feed`, and the newest
-/// `EVENTS_KEPT` events stay in the snapshot.
+/// `EVENTS_KEPT` events and the times of the host alerts stay in the snapshot.
 impl crate::store::Sink for Live {
     fn written(&self, env: Arc<Envelope>) {
         if let Record::Scan(rep) = &env.rec {
             self.update(|s| s.scan_log.entry(rep.iface.clone()).or_default().push(env.ts, rep.clone()));
         }
-        if matches!(env.rec, Record::Event(_)) {
+        if let Record::Event(kind) = &env.rec {
             self.update(|s| {
+                if matches!(kind, EventKind::HostAlert { alert, .. } if alert.affects_canary()) {
+                    s.host_alerts.push(env.ts);
+                }
                 s.events.push_back((*env).clone());
                 while s.events.len() > EVENTS_KEPT {
                     s.events.pop_front();
