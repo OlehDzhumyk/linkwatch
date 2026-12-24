@@ -134,32 +134,19 @@ pub fn next_speed_test(cfg: &Speed, last: Option<DateTime<Utc>>, started: DateTi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{IfaceRole, LinkState, MultiResult, ProbeResult};
+    use crate::model::test_util::base_sample;
+    use crate::model::{IfaceRole, MultiResult, ProbeResult};
 
     fn s(gw: Option<f64>) -> Sample {
         Sample {
-            v6: Default::default(),
             iface: "x".into(),
             role: IfaceRole::Ethernet,
-            link: Some(LinkState::default()),
             gw: Some(gw.map(ProbeResult::ok).unwrap_or_else(|| ProbeResult::fail("timeout"))),
-            isp: None,
             net: MultiResult { ok: 3, of: 3, rtt_ms: Some(10.0), host_ms: None },
-            tcp: None,
-            dns: None,
             rx_delta: Some(100),
             tx_delta: Some(10),
             state: PathState::Ok,
-            speedtest_active: false,
-            overrun: false,
-            scan_active: false,
-            scan_external: None,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         }
     }
 
