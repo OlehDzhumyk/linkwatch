@@ -1,8 +1,8 @@
 //! The kernel device events of one source, as the events to store.
 
-use super::budget::Budget;
-use super::limits::{BURST, BURST_MONITORED};
+use super::limits::{BURST, BURST_MONITORED, GAP_REPORT_NS, REFILL_NS};
 use super::{sys, uevent};
+use crate::budget::{Bound, Budget};
 use crate::model::{EventKind, HostAlertCause, HostAlertKind, UeventAction, UeventEvent, UeventSubsystem, iface_alias};
 use crate::rtnl_events::Received;
 use anyhow::Result;
@@ -18,6 +18,15 @@ fn removed(iface: &str) -> EventKind {
         iface: Some(iface.to_string()),
         cause: Some(HostAlertCause::Gone),
     }
+}
+
+fn bounded(burst: u32) -> Budget {
+    Budget::new(Bound { burst, refill_ns: REFILL_NS, report_ns: GAP_REPORT_NS })
+}
+
+/// The mark of `lost` events over a rate bound.
+fn over_bound(lost: u64) -> EventKind {
+    EventKind::Uevent(UeventEvent { lost: Some(lost), ..UeventEvent::new(UeventAction::Gap, None, None) })
 }
 
 /// The kernel side of the listener: the uevent socket, or a script in a test.
@@ -47,8 +56,8 @@ impl<S: Source> Listener<S> {
             root: root.to_path_buf(),
             ifaces: ifaces.to_vec(),
             drivers: HashMap::new(),
-            monitored: Budget::new(BURST_MONITORED),
-            others: Budget::new(BURST),
+            monitored: bounded(BURST_MONITORED),
+            others: bounded(BURST),
         };
         ifaces.iter().for_each(|i| this.read_driver(i));
         this
@@ -64,8 +73,7 @@ impl<S: Source> Listener<S> {
     pub fn next_events(&mut self) -> Result<Vec<EventKind>> {
         let received = self.source.receive()?;
         let now = self.source.now_ns();
-        let mut out: Vec<EventKind> =
-            [self.monitored.due(now), self.others.due(now)].into_iter().flatten().map(EventKind::Uevent).collect();
+        let mut out: Vec<EventKind> = [self.monitored.due(now), self.others.due(now)].into_iter().flatten().map(over_bound).collect();
         match received {
             Received::Datagram(d) => {
                 if let Some(event) = uevent::parse(&d) {
@@ -107,7 +115,7 @@ impl<S: Source> Listener<S> {
 
     /// The counts of the events that the rate bounds refused and no `gap` has counted yet.
     pub fn flush(&mut self) -> Vec<EventKind> {
-        [self.monitored.flush(), self.others.flush()].into_iter().flatten().map(EventKind::Uevent).collect()
+        [self.monitored.flush(), self.others.flush()].into_iter().flatten().map(over_bound).collect()
     }
 }
 

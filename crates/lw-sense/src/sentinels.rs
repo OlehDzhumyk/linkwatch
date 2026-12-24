@@ -24,7 +24,6 @@ use crate::model::{HostCounters, RfkillRadio, RunCounters};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-mod budget;
 mod cpu;
 #[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "some constants are only for the Linux socket"))]
 mod limits;

@@ -17,12 +17,11 @@
 //! | Socket buffer overflow (`ENOBUFS`), datagram cut or not parsable | `gap`, then a new snapshot; each difference to the state before is a change (a link that went down and stays down gives `link_down`; one that came back gives nothing) |
 //! | The socket cannot open | `not_seen` once (the run task); the run goes on |
 
+use crate::budget::{Bound, Budget};
 use crate::model::{RtnlChange, RtnlEvent};
 use anyhow::Result;
-use budget::Budget;
 use tracker::Tracker;
 
-mod budget;
 #[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "some constants are only for the Linux socket"))]
 mod limits;
 #[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "some constants are only for the Linux socket"))]
@@ -41,6 +40,9 @@ mod tracker;
 pub use socket::Socket;
 #[cfg(target_os = "linux")]
 pub(crate) use socket::bound;
+
+/// The bound of all changes of one listener.
+const BOUND: Bound = Bound { burst: limits::BURST, refill_ns: limits::REFILL_NS, report_ns: limits::GAP_REPORT_NS };
 
 /// What one receive gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +78,11 @@ pub fn open(ifaces: &[String]) -> Result<Listener<Socket>> {
     Listener::new(Socket::open()?, ifaces)
 }
 
+/// The mark of `lost` events over the rate bound.
+fn over_bound(lost: u64) -> RtnlEvent {
+    RtnlEvent { lost: Some(lost), ..RtnlEvent::new(RtnlChange::Gap, None) }
+}
+
 fn facts(datagrams: &[Vec<u8>]) -> Result<Vec<parse::Kernel>> {
     let mut out = Vec::new();
     for d in datagrams {
@@ -87,7 +94,7 @@ fn facts(datagrams: &[Vec<u8>]) -> Result<Vec<parse::Kernel>> {
 impl<S: Source> Listener<S> {
     /// Takes the current state of `ifaces`, so that only changes are reported later.
     pub fn new(source: S, ifaces: &[String]) -> Result<Self> {
-        let mut this = Self { source, tracker: Tracker::new(ifaces), budget: Budget::default(), stale: false };
+        let mut this = Self { source, tracker: Tracker::new(ifaces), budget: Budget::new(BOUND), stale: false };
         // The first state is not a change.
         this.resnapshot()?;
         Ok(this)
@@ -113,7 +120,10 @@ impl<S: Source> Listener<S> {
             Received::Idle if self.stale => found = self.resnapshot()?,
             Received::Idle => {}
         }
-        Ok(self.budget.admit(self.source.now_ns(), found))
+        let now = self.source.now_ns();
+        let mut out: Vec<RtnlEvent> = self.budget.due(now).map(over_bound).into_iter().collect();
+        out.extend(found.into_iter().filter(|_| self.budget.admit(now)));
+        Ok(out)
     }
 
     fn lost(&mut self, found: &mut Vec<RtnlEvent>) {
@@ -123,7 +133,7 @@ impl<S: Source> Listener<S> {
 
     /// The mark of the events that the rate bound dropped and no `gap` has counted yet.
     pub fn flush(&mut self) -> Option<RtnlEvent> {
-        self.budget.flush()
+        self.budget.flush().map(over_bound)
     }
 
     #[cfg(test)]
