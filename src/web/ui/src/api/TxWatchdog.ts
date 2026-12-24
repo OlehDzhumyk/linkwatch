@@ -3,7 +3,7 @@ import type { WatchdogMeaning } from "./WatchdogMeaning.js";
 import type { WatchdogWhy } from "./WatchdogWhy.js";
 
 /**
- * The counters `queues/tx-*/tx_timeout` of one interface at one read. The field is absent in a line when no
+ * The counters `queues/tx-<n>/tx_timeout` of one interface at one read. The field is absent in a line when no
  * counter was read: the event `reader_state` of `tx_watchdog` says if the source is missing or did not read.
  */
 export type TxWatchdog = { 

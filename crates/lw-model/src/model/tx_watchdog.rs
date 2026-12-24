@@ -6,7 +6,7 @@
 
 use super::*;
 
-/// The counters `queues/tx-*/tx_timeout` of one interface at one read. The field is absent in a line when no
+/// The counters `queues/tx-<n>/tx_timeout` of one interface at one read. The field is absent in a line when no
 /// counter was read: the event `reader_state` of `tx_watchdog` says if the source is missing or did not read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
