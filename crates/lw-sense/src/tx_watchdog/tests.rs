@@ -126,6 +126,9 @@ mod files {
         put(at, "bad0", "queues/tx-0/tx_timeout", "\n");
         put(at, "half0", "queues/tx-0/tx_timeout", "7\n"); // one queue of two is no sum
         put(at, "half0", "queues/tx-1/tx_timeout", "x\n");
+        // A name that leads out of the directory of the interfaces is not read, also when the files are there.
+        put(at, "../eth0", "ifindex", "2\n");
+        put(at, "../eth0", "queues/tx-0/tx_timeout", "7\n");
         let rows = [
             ("gone0", ErrorKind::NotFound),
             ("bare0", ErrorKind::NotFound),
