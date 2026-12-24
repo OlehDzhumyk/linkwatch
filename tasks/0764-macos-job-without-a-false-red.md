@@ -17,11 +17,13 @@ Why GitHub gave no runner is not known. Several pushes in a few minutes came bef
 
 ## Done when
 
-- [ ] Recommended way: the macOS job runs at night and on a manual start, not for each push. The check of 0612 stays (all features compile on macOS). The Windows job stays for each push.
+- [x] Recommended way: the macOS job runs at night and on a manual start, not for each push. The check of 0612 stays (all features compile on macOS). The Windows job stays for each push.
 - [x] The release still needs one green macOS run on the same commit. `publish-release.sh` checks it and names the missing run. A `cancelled` or missing run is not green. Rows in `publish-release.test.sh`, red without the change.
 - [ ] The night run checks the newest commit of `master`. A real compile error there is red, and the text of the job says how to start it by hand.
 - [x] `docs/ops/release.md` has the step "start the macOS run and wait" before the tag.
 - [x] Rejected: `continue-on-error` alone. It hides a real error too.
+
+Coordinator, 2026-12-24: the run by hand on `master` is green (GitHub run 51617906295). A probe branch with a macOS compile error is red and its text names a fault of the code (51620598037). One run without a runner is red and says "nothing about the code" (51617978046). Open: the first night run on the newest commit (box in 0831).
 
 ## How to check
 
