@@ -10,6 +10,7 @@ mod counter_reset; // task 0667
 #[cfg(feature = "cve")]
 pub mod cve;
 mod igd_poll;
+mod limits;
 mod poll_time; // task 0824
 mod ssdp;
 pub mod types;
@@ -21,7 +22,7 @@ pub use types::{CveLookupResponse, PortCheck, RouterAudit};
 
 use anyhow::{Context, bail};
 use counter_reset::ResetWatch;
-use igd_poll::{poll_endpoints, totals_of};
+use igd_poll::{Clock, poll_endpoints};
 use lw_config::Router as RouterConfig;
 use lw_config::{HttpUrl, parse_http_url};
 use lw_model::RouterSample;
@@ -35,9 +36,6 @@ use tokio::net::TcpStream;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_HTTP_BYTES: usize = 128 * 1024;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
-/// 10 Gbit/s: no home connection is faster.
-const MAX_BYTE_RATE: f64 = 10_000_000_000.0 / 8.0;
-const MAX_PKT_RATE: f64 = 2_000_000.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IgdEndpoints {
@@ -91,7 +89,7 @@ pub struct Poller {
     prev: Option<wan_rates::Before>,
     resets: ResetWatch,
     /// The time of now; a test gives its own.
-    clock: Box<dyn Fn() -> Now + Send>,
+    clock: Box<Clock>,
     fail_streak: u32,
 }
 
@@ -107,7 +105,7 @@ impl Poller {
         Self::with_clock(move || Now::read(started))
     }
 
-    fn with_clock(clock: impl Fn() -> Now + Send + 'static) -> Self {
+    fn with_clock(clock: impl Fn() -> Now + Send + Sync + 'static) -> Self {
         Self { endpoints: None, prev: None, resets: ResetWatch::default(), clock: Box::new(clock), fail_streak: 0 }
     }
 
@@ -134,14 +132,14 @@ impl Poller {
         };
 
         let start = (self.clock)();
-        let res = poll_endpoints(&eps).await;
+        let res = poll_endpoints(&eps, &*self.clock).await;
         match res {
-            Ok(mut sample) => {
+            Ok((mut sample, readings)) => {
                 self.fail_streak = 0;
-                let totals = totals_of(&sample);
+                let totals = readings.map(|r| r.map(|r| r.total));
                 let time = PollTime { start, end: (self.clock)() };
                 sample.counter_reset = self.resets.note(&eps.base.host, totals, time);
-                wan_rates::note(&mut self.prev, eps.base.base_string(), totals, time, &mut sample);
+                wan_rates::note(&mut self.prev, eps.base.base_string(), readings, self.resets.certain(), &mut sample);
                 Ok(sample)
             }
             Err(e) => {
@@ -200,8 +198,9 @@ pub async fn probe_upnp_meta(gateway: Ipv4Addr, upnp_url: Option<&str>) -> anyho
         admin_url: eps.presentation_url.clone(),
         ..Default::default()
     };
+    let started = Instant::now();
     if (eps.wan_common.is_some() || eps.wan_conn.is_some())
-        && let Ok(s) = poll_endpoints(&eps).await
+        && let Ok((s, _)) = poll_endpoints(&eps, &move || Now::read(started)).await
     {
         meta.uptime_s = s.uptime_s;
         meta.wan_status = s.wan_status;

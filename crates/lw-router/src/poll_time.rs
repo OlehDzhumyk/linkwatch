@@ -1,20 +1,13 @@
-//! The time of one poll of the router (task 0824).
+//! The time of one poll of the router, and of each request in it (task 0824).
 //!
 //! The router counts on while the host sleeps, so a rate needs a clock that counts the sleep, and one that
 //! no time service and no person sets: not the wall clock. `lw_clock::boot_ns` is that clock on each system:
 //! `CLOCK_BOOTTIME` on Linux, `CLOCK_MONOTONIC` on macOS (it runs in a sleep there) and the performance
 //! counter on Windows. `Instant` stops in a sleep on Linux and macOS: the difference is the sleep. On Windows
-//! `Instant` counts it too, so there only the limit [`POLL_MAX`] shows a sleep.
+//! `Instant` counts it too: a sleep in a request shows there only as a long answer (`ANSWER_SHARE_MAX`).
 
-use super::HTTP_TIMEOUT;
+use super::limits::SLEEP_MIN;
 use std::time::{Duration, Instant};
-
-/// Two clocks give a sleep that is longer than this. It is above their drift in the longest time of a rate
-/// (300 s at 500 ppm: 0.15 s), and no router restarts in it.
-const SLEEP_MIN: Duration = Duration::from_secs(1);
-
-/// The longest poll of a host that is awake: six requests, each with the time limit, and 2 s for the host.
-const POLL_MAX: Duration = Duration::from_secs(6 * HTTP_TIMEOUT.as_secs() + 2);
 
 /// One moment on two clocks, each from any fixed start.
 #[derive(Debug, Clone, Copy)]
@@ -37,7 +30,7 @@ impl Now {
     }
 }
 
-/// The start and the end of one poll. The router gave its totals somewhere between them.
+/// The start and the end of one poll, or of one request. The router read its totals somewhere between them.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PollTime {
     pub(crate) start: Now,
@@ -45,8 +38,27 @@ pub(crate) struct PollTime {
 }
 
 impl PollTime {
-    /// The host slept in the poll: nobody knows if a total is from before the sleep or from after it.
+    /// The host slept between them: nobody knows if a total is from before the sleep or from after it.
     pub(crate) fn has_sleep(&self) -> bool {
-        self.end.slept_since(self.start) || self.end.real.saturating_sub(self.start.real) > POLL_MAX
+        self.end.slept_since(self.start)
+    }
+
+    /// The real time between them.
+    pub(crate) fn length(&self) -> Duration {
+        self.end.real.saturating_sub(self.start.real)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Review 0824, f3: `real` is the boot clock, and `awake` is the short time since the start of the poller.
+    #[test]
+    fn a_moment_has_the_boot_clock_and_the_time_since_the_start() {
+        let clock = crate::Poller::new().clock;
+        let first = lw_clock::boot_ns();
+        let now = clock();
+        let last = lw_clock::boot_ns();
+        assert!((first..=last).contains(&(now.real.as_nanos() as u64)), "{first} {now:?} {last}");
+        assert!(now.awake < now.real, "{now:?}");
     }
 }

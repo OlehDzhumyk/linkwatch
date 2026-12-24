@@ -3,7 +3,9 @@
 //! A total that went back has two causes: a 32-bit counter started again at 0 (overflow), or the router
 //! cleared it (restart, new firmware, a button). Only the second one breaks the volume of a day. The mark says
 //! "yes" or "no" only when it is certain; the raw totals are in the record, so a reader can judge the rest.
+//! The rates follow the same rule ([`ResetWatch::certain`], task 0826).
 
+use super::limits::{MAX_BYTE_RATE, MAX_PKT_RATE};
 use super::poll_time::PollTime;
 use std::time::Duration;
 
@@ -12,7 +14,7 @@ pub(crate) type Totals = [Option<u64>; 4];
 
 /// The fastest that each counter of [`Totals`] can grow in one second: as the rates of the poller. A total that
 /// no line can reach from 0 since the last poll was not cleared; a smaller one says nothing, also when it grew.
-const MAX_RATES: [f64; 4] = [super::MAX_BYTE_RATE, super::MAX_BYTE_RATE, super::MAX_PKT_RATE, super::MAX_PKT_RATE];
+const MAX_RATES: [f64; 4] = [MAX_BYTE_RATE, MAX_BYTE_RATE, MAX_PKT_RATE, MAX_PKT_RATE];
 
 const U32_SPAN: u64 = 1 << 32;
 
@@ -30,7 +32,10 @@ enum Step {
     Forward,
     /// It went back, and no overflow does that.
     Reset,
-    /// It went back: a reset or an overflow, also when it is near 0 now. Two counters that go back do not
+    /// It went back by less than its half. It can be a router that adds up its ports in another order, so it is
+    /// never a certain overflow.
+    SmallBack,
+    /// It went back by more: a reset or an overflow, also when it is near 0 now. Two counters that go back do not
     /// change this: under load both can have an overflow between two polls.
     Back,
 }
@@ -41,24 +46,33 @@ enum Step {
 pub(crate) struct ResetWatch {
     host: String,
     last: [Option<Seen>; 4],
+    certain: [bool; 4],
 }
 
 impl ResetWatch {
     /// Notes the totals of a poll that `host` answered. The result is `RouterSample::counter_reset`.
     pub(crate) fn note(&mut self, host: &str, totals: Totals, time: PollTime) -> Option<bool> {
         if self.host != host {
-            *self = Self { host: host.to_string(), last: [None; 4] };
+            *self = Self { host: host.to_string(), ..Self::default() };
         }
-        let mut steps = Vec::new();
-        for ((last, total), max_rate) in self.last.iter_mut().zip(totals).zip(MAX_RATES) {
+        let mut steps = [None; 4];
+        for (((last, total), max_rate), step_of) in self.last.iter_mut().zip(totals).zip(MAX_RATES).zip(&mut steps) {
             // An absent total forgets the one before: the reset can be in this poll, and the next total would
             // show it a second time.
             let before = std::mem::replace(last, total.map(|total| Seen { total, since: time.start.real }));
             // From the start of that poll to the end of this one: the longest time that the totals can be apart,
             // also when the host slept in a poll.
-            steps.extend(before.zip(total).and_then(|(before, now)| step(before.total, now, max_rate * gap(before.since, time))));
+            *step_of = before.zip(total).and_then(|(before, now)| step(before.total, now, max_rate * gap(before.since, time)));
         }
-        verdict(&steps)
+        let mark = verdict(&steps);
+        self.certain = certain(&steps, mark);
+        mark
+    }
+
+    /// For each counter: the growth between the last two totals is certain, so it can give a rate. Without a
+    /// total that went back it is. With one, a reset cleared all counters, also one that grew after it.
+    pub(crate) fn certain(&self) -> [bool; 4] {
+        self.certain
     }
 }
 
@@ -77,18 +91,37 @@ fn step(before: u64, now: u64, reach: f64) -> Option<Step> {
     }
     // A small step back is no reset: a router can add up its ports in another order.
     if now > before / 2 {
-        return Some(Step::Back);
+        return Some(Step::SmallBack);
     }
     let overflow_possible = !at_limit && before < U32_SPAN && (U32_SPAN - before + now) as f64 <= reach;
     Some(if overflow_possible { Step::Back } else { Step::Reset })
 }
 
-fn verdict(steps: &[Step]) -> Option<bool> {
-    if steps.contains(&Step::Reset) {
+fn verdict(steps: &[Option<Step>; 4]) -> Option<bool> {
+    if steps.contains(&Some(Step::Reset)) {
         return Some(true);
     }
     // A reset clears every counter: one that went on says that the others had an overflow.
-    steps.contains(&Step::Forward).then_some(false)
+    steps.contains(&Some(Step::Forward)).then_some(false)
+}
+
+/// See [`ResetWatch::certain`]; `mark` is the verdict of `steps`.
+fn certain(steps: &[Option<Step>; 4], mark: Option<bool>) -> [bool; 4] {
+    let went_back = |step: &Step| match step {
+        Step::Forward => false,
+        Step::Reset | Step::SmallBack | Step::Back => true,
+    };
+    if !steps.iter().flatten().any(went_back) {
+        return [true; 4];
+    }
+    // The poll asks for the totals one after the other. A counter that went on says nothing about a reset after
+    // its answer, so it is a proof only for itself and for the totals before it.
+    let proof = steps.iter().rposition(|step| *step == Some(Step::Forward)).filter(|_| mark == Some(false));
+    let known = |step: Option<Step>| match step {
+        Some(Step::Reset | Step::SmallBack) => false,
+        Some(Step::Forward | Step::Back) | None => true,
+    };
+    std::array::from_fn(|i| proof.is_some_and(|proof| i <= proof) && known(steps[i]))
 }
 
 #[cfg(test)]

@@ -6,9 +6,14 @@
 export type RouterSample = { source?: string, model?: string, wan_access?: string, phy_status?: string, wan_status?: string, last_error?: string, uptime_s?: number, link_down_mbps?: number, link_up_mbps?: number, 
 /**
  * The mean rate of received data on the WAN side since the last poll with an answer, in Mbit/s. The time
- * has the sleep of the host in it. Absent: not certain (no total before, less than 1 s or more than 300 s
- * between the polls, a sleep in one of the two polls, a total that went back over a sleep). The other
- * three rates have the same rule.
+ * goes from answer to answer, with the sleep of the host in it. The other three rates have the same rule.
+ * Absent: not certain, for one of these causes:
+ * - This poll or the one before has no such total: the first poll, no answer, or an answer without it.
+ * - Another router, or three failed polls in sequence.
+ * - Less than 1 s or more than 300 s between the two answers.
+ * - The host slept during one of the two requests, or an answer took more than a fifth of the time.
+ * - One of the four totals went back, and it is not certain that this counter only had a 32-bit overflow.
+ * - The total stands at the 32-bit limit, or it grew faster than 10 Gbit/s (2 million packets per second).
  */
 wan_rx_mbps?: number, wan_tx_mbps?: number, wan_rx_pps?: number, wan_tx_pps?: number, 
 /**

@@ -1,11 +1,19 @@
 //! One poll of the UPnP services of a router: the SOAP actions, and what their answers say.
 
-use super::counter_reset::Totals;
+use super::poll_time::{Now, PollTime};
+use super::wan_rates::{Reading, Readings};
 use super::{BadAnswer, HTTP_TIMEOUT, HttpUrl, IgdEndpoints, http_exchange, xml_tag_text};
 use lw_model::RouterSample;
 
+/// The clock of a poll. A test gives its own.
+pub(crate) type Clock = dyn Fn() -> Now + Send + Sync;
+
+/// The actions `Get<name>` of the totals, in the order of [`Readings`].
+const TOTALS: [&str; 4] = ["TotalBytesReceived", "TotalBytesSent", "TotalPacketsReceived", "TotalPacketsSent"];
+
 /// The answers to the SOAP actions of one poll.
 struct Answers<'a> {
+    clock: &'a Clock,
     base: &'a HttpUrl,
     /// One answer came, also one that is not usable.
     came: bool,
@@ -26,10 +34,12 @@ impl Answers<'_> {
         None
     }
 
-    /// The number in the tag `New<name>` of the answer to `Get<name>`.
-    async fn total(&mut self, svc: &(String, String), name: &str) -> Option<u64> {
+    /// The number in the tag `New<name>` of the answer to `Get<name>`, with the time of this one request.
+    async fn total(&mut self, svc: &(String, String), name: &str) -> Option<Reading> {
+        let start = (self.clock)();
         let xml = self.ask(svc, &format!("Get{name}")).await?;
-        xml_number(&xml, &format!("New{name}"))
+        let time = PollTime { start, end: (self.clock)() };
+        Some(Reading { total: xml_number(&xml, &format!("New{name}"))?, time })
     }
 
     /// The error of a poll without one value.
@@ -47,9 +57,11 @@ fn xml_number(xml: &str, tag: &str) -> Option<u64> {
 }
 
 /// One poll. It is an error when no value parsed: a page with another content is no read (task 0667).
-pub(crate) async fn poll_endpoints(eps: &IgdEndpoints) -> anyhow::Result<RouterSample> {
+/// Each total of the readings is in the sample too.
+pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow::Result<(RouterSample, Readings)> {
     let mut sample = RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone(), ..Default::default() };
-    let mut answers = Answers { base: &eps.base, came: false, silent: None };
+    let mut readings: Readings = [None; 4];
+    let mut answers = Answers { clock, base: &eps.base, came: false, silent: None };
 
     if let Some(svc) = &eps.wan_common {
         if let Some(xml) = answers.ask(svc, "GetCommonLinkProperties").await {
@@ -59,10 +71,10 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints) -> anyhow::Result<RouterS
             sample.link_down_mbps = mbps("NewLayer1DownstreamMaxBitRate");
             sample.link_up_mbps = mbps("NewLayer1UpstreamMaxBitRate");
         }
-        sample.wan_rx_bytes = answers.total(svc, "TotalBytesReceived").await;
-        sample.wan_tx_bytes = answers.total(svc, "TotalBytesSent").await;
-        sample.wan_rx_pkts = answers.total(svc, "TotalPacketsReceived").await;
-        sample.wan_tx_pkts = answers.total(svc, "TotalPacketsSent").await;
+        for (reading, name) in readings.iter_mut().zip(TOTALS) {
+            *reading = answers.total(svc, name).await;
+        }
+        [sample.wan_rx_bytes, sample.wan_tx_bytes, sample.wan_rx_pkts, sample.wan_tx_pkts] = readings.map(|r| r.map(|r| r.total));
     }
 
     let mut no_error = false;
@@ -78,18 +90,13 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints) -> anyhow::Result<RouterS
     let texts = [&sample.wan_access, &sample.phy_status, &sample.wan_status, &sample.last_error];
     let read = no_error
         || texts.into_iter().any(Option::is_some)
-        || totals_of(&sample).iter().any(Option::is_some)
+        || readings.iter().any(Option::is_some)
         || sample.uptime_s.is_some()
         || sample.link_down_mbps.or(sample.link_up_mbps).is_some();
     if !read {
         return Err(answers.no_value());
     }
-    Ok(sample)
-}
-
-/// The totals that the rates and `counter_reset` come from: each of them is in the stored sample.
-pub(crate) fn totals_of(sample: &RouterSample) -> Totals {
-    [sample.wan_rx_bytes, sample.wan_tx_bytes, sample.wan_rx_pkts, sample.wan_tx_pkts]
+    Ok((sample, readings))
 }
 
 async fn soap_call(base: &HttpUrl, control_path: &str, service_type: &str, action: &str) -> anyhow::Result<String> {
