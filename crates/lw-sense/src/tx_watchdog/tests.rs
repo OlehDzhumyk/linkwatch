@@ -45,6 +45,11 @@ fn the_growth_is_a_fact_or_it_has_a_cause() {
             (1, 7, Some(2), Some(QueuesChanged), Counts),
         ),
         (
+            "a queue comes in a gap",
+            vec![reading(2, &[(0, 5)]), failed(), reading(2, &[(0, 7), (1, 40)])],
+            (2, 47, None, Some(QueuesChanged), Counts),
+        ),
+        (
             "the same count of other queues",
             vec![reading(2, &[(0, 5), (1, 4)]), reading(2, &[(0, 5), (2, 6)])],
             (2, 11, None, Some(QueuesChanged), Counts),

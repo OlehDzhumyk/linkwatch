@@ -5,7 +5,7 @@
 use super::{Obj, Redactor, Section, codes, holds_private, link};
 use crate::model::{
     ChannelLoad, Envelope, HostCounters, HostRole, HostSample, Ipv4Scope, LanSample, LinkCounters, MultiResult, ProbeResult, Record,
-    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SurveyEntry, WifiStation,
+    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SurveyEntry, TxWatchdog, WifiStation,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -263,6 +263,7 @@ fn link_counters(l: &LinkCounters) -> Value {
         rx_crc_errors,
         speed_mbps,
         duplex: _, // a text of the kernel, not a code of ours
+        tx_watchdog,
     } = l;
     Obj::part()
         .put("iface", iface)
@@ -273,7 +274,20 @@ fn link_counters(l: &LinkCounters) -> Value {
         .put("tx_dropped", tx_dropped)
         .put("rx_crc_errors", rx_crc_errors)
         .put("speed_mbps", speed_mbps)
+        .put("tx_watchdog", tx_watchdog.as_ref().map(tx_watchdog_part))
         .done()
+}
+
+/// The growth and its limits (task 0650). An unknown meaning or cause is `other`, a code of ours too.
+fn tx_watchdog_part(w: &TxWatchdog) -> Value {
+    let TxWatchdog {
+        queues,
+        total: _, // a raw total, as for the router (docs/CONTRACTS.md)
+        grew,
+        why,
+        meaning,
+    } = w;
+    Obj::part().put("queues", queues).put("grew", grew).put("why", why).put("meaning", meaning).done()
 }
 
 fn host_counters(h: &HostCounters) -> Value {

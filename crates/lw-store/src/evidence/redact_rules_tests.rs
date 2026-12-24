@@ -87,6 +87,23 @@ fn a_bundle_has_the_reader_states_and_no_raw_total_of_the_router() {
     assert_eq!(bundled(host), want);
 }
 
+/// Task 0650: the bundle has the change of the transmit watchdog, why it is not known, and what 0 can say. It has no
+/// raw total, as for the router.
+#[test]
+fn a_bundle_has_the_transmit_watchdog_without_its_total() {
+    let link = |watchdog: Value| {
+        let line = json!({"type": "counters", "secs": 10.0, "links": [{"iface": "eth0", "tx_watchdog": watchdog}], "host": {},
+            "not_seen": ["eth0:tx_watchdog"]});
+        let got = bundled(line);
+        assert_eq!(got["not_seen"], json!(["eth0:tx_watchdog"]));
+        got["links"][0]["tx_watchdog"].clone()
+    };
+    let grew = json!({"queues": 4, "total": 977, "grew": 2, "why": "queues_changed", "meaning": "counts"});
+    assert_eq!(link(grew), json!({"queues": 4, "grew": 2, "why": "queues_changed", "meaning": "counts"}));
+    let none = json!({"queues": 4, "total": 0, "grew": 0, "meaning": "not_known"});
+    assert_eq!(link(none), json!({"queues": 4, "grew": 0, "meaning": "not_known"}));
+}
+
 /// Task 0751: a tick says if another program scanned, and how IPv6 was, with roles for addresses.
 #[test]
 fn a_sample_has_the_foreign_scan_and_the_state_of_ipv6_without_an_address() {

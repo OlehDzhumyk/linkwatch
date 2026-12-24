@@ -6,9 +6,9 @@
 //! them: add a new word here by hand.
 
 /// The sources that a counters read can miss: the texts of `lw-sense` (`run_counters.rs`,
-/// `sentinels.rs`) and of the counters task of `lw-run` (`read_timeout`). A new source goes into
+/// `sentinels.rs`, `tx_watchdog.rs`) and of the counters task of `lw-run` (`read_timeout`). A new source goes into
 /// this list too; without that a bundle shows it as `other`.
-const SOURCES: [&str; 28] = [
+const SOURCES: [&str; 29] = [
     "carrier_changes",
     "rx_errors",
     "tx_errors",
@@ -17,6 +17,7 @@ const SOURCES: [&str; 28] = [
     "rx_crc_errors",
     "speed_mbps",
     "duplex",
+    "tx_watchdog",
     "pcie_errors",
     "icmp_in_errors",
     "tcp_retrans",

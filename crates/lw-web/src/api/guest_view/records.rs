@@ -5,7 +5,7 @@ use super::events::strip_event;
 use super::{hide_addresses, holds_private, scrub_in_place};
 use crate::model::{
     ChannelLoad, HostCounters, HostSample, LanSample, LinkCounters, MultiResult, PcieErrors, PowerSupply, ProbeResult, Record, RfkillRadio,
-    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SpeedResult, SurveyEntry, WifiStation,
+    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SpeedResult, SurveyEntry, TxWatchdog, WifiStation,
 };
 
 /// Takes from `rec` every value that only the owner may see.
@@ -195,7 +195,7 @@ fn strip_host(h: &mut HostSample) {
     wifi_power_save.retain(|name, _| !holds_private(name));
 }
 
-/// The counters stay. `not_seen` is a list of free texts: an entry that holds an address goes.
+/// The changes stay, a raw total goes. `not_seen` is a list of free texts: an entry that holds an address goes.
 fn strip_counters(c: &mut RunCounters) {
     let RunCounters { secs: _, links, host, not_seen } = c;
     for LinkCounters {
@@ -208,8 +208,13 @@ fn strip_counters(c: &mut RunCounters) {
         rx_crc_errors: _,
         speed_mbps: _,
         duplex: _,
+        tx_watchdog,
     } in links
-    {}
+    {
+        if let Some(TxWatchdog { queues: _, total, grew: _, why: _, meaning: _ }) = tx_watchdog {
+            *total = None; // a raw total, as for the router
+        }
+    }
     keep_host_counters(host);
     not_seen.retain(|source| !holds_private(source));
 }

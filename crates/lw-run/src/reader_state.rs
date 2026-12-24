@@ -264,6 +264,12 @@ fn note_fixed_states(ctx: &Ctx, wifi_built: bool) {
             ctx.note_read(ReaderName::Stun, Some(name), Read::Off);
         }
     }
+    if cfg.intervals.host_s == 0 {
+        // The counters task does not run (`session_run`).
+        for (name, _) in ctx.ifaces.get().iter() {
+            ctx.note_read(ReaderName::TxWatchdog, Some(name), Read::Off);
+        }
+    }
     let wifi = wifi_paths(ctx);
     if wifi.is_empty() {
         let why = if wifi_built { ReaderWhy::NoSource } else { ReaderWhy::NotBuilt };

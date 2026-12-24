@@ -92,6 +92,23 @@ is never counted as a kept line.
   between comes with a later read, with its time in `since` and the hidden changes in `changes`. A reader
   says each state again in each new session and after a restart. `dns_servers` has two counts and never
   an address. A new reader: a value in `ReaderName` and one call of `Ctx::note_read`.
+- `counters.links[].tx_watchdog` (`TxWatchdog`, `crates/lw-model/src/model/tx_watchdog.rs`, task 0650, Linux): the counters
+  `/sys/class/net/<iface>/queues/tx-*/tx_timeout`. Absent is "not read"; `reader_state` of `tx_watchdog` says if the source
+  is missing (`not_here`, `no_source`) or did not read (`failed`). The first value is stored with `why: first_read`. `grew` is
+  a change only between two reads of the same interface index; a lower value is a restart, never a repair. `meaning:
+  not_known` (total 0) is never "the adapter works": a driver without a watchdog gives the same 0, and no file of the kernel
+  tells the two apart. A list of drivers would be false: `macb` has a watchdog in the master branch and none in Linux 6.12.
+  Guests and evidence bundles never get `total`.
+  **When the kernel counts** (`dev_watchdog` in `net/sched/sch_generic.c`, read in 3.3, 4.19, 5.7 and 6.12): the driver has
+  `ndo_tx_timeout`, the interface has a carrier, a transmit queue is stopped, and its last packet started longer ago than
+  `dev->watchdog_timeo`. A check adds 1 to one queue only, and a queue that stays stopped adds more: the count is no number
+  of outages. **The waiting time** is 5 s by default (`__netdev_watchdog_up`: a value of 0 or less becomes `5*HZ`). A driver
+  changes it when it sets `watchdog_timeo`: `genet` 2 s; `e1000e`, `igc` and `r8152` set 5 s. No file gives the value in use.
+  The count comes after the waiting time and up to about 1 s of timer rounding. Before Linux 6.10 the check runs only once
+  in each waiting time, so it comes after up to two of them (10 s) and the rounding; a kernel of a distribution can differ.
+  **What it does not say:** which side stopped the queue. Pause frames of the switch can stop it too (by reading, not
+  tested), so a count alone does not clear the network. `mac80211` and `brcmfmac` have no `ndo_tx_timeout` in 6.12: such a
+  Wi-Fi path gives 0 always.
 - `router.wan_rx_bytes` and `wan_tx_bytes` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that

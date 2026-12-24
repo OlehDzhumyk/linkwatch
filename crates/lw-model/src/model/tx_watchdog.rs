@@ -41,7 +41,7 @@ pub enum WatchdogWhy {
     /// without a value is the difference of `total` to the last line that has the field.
     AfterGap,
     /// Queues came or went. `grew` has only the queues of both reads, so it is a lower limit; it is absent
-    /// when that is 0.
+    /// when that is 0, and after a read that gave no value. A difference of `total` says nothing here.
     QueuesChanged,
     /// A cause of a newer version.
     #[serde(other)]

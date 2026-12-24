@@ -1769,3 +1769,22 @@ ReaderWhy = "not_built"
 ReaderWhy = "other"
 ReaderWhy = "permission"
 ReaderWhy = "unreadable"
+LinkCounters.tx_watchdog
+ReaderName = "tx_watchdog"
+TxWatchdog
+TxWatchdog.grew
+TxWatchdog.meaning
+TxWatchdog.queues
+TxWatchdog.total
+TxWatchdog.why
+WatchdogMeaning
+WatchdogMeaning = "counts"
+WatchdogMeaning = "not_known"
+WatchdogMeaning = "other"
+WatchdogWhy
+WatchdogWhy = "after_gap"
+WatchdogWhy = "counter_restart"
+WatchdogWhy = "first_read"
+WatchdogWhy = "new_adapter"
+WatchdogWhy = "other"
+WatchdogWhy = "queues_changed"

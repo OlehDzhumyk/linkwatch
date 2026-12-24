@@ -153,6 +153,15 @@ async fn off_by_config_and_not_on_this_host_are_two_states() {
     note_fixed_states(&ctx, true);
     assert_eq!(states(events_so_far(&ctx, &mut feed).await), [(Stun, wlx(), Off, None), (WifiScan, wlx(), Off, None)]);
 
+    // Task 0650: without the host period the counters task does not run.
+    let dir2 = tempfile::tempdir().unwrap();
+    let mut cfg = Config::default();
+    cfg.intervals.host_s = 0;
+    let (ctx, _stop) = ctx_on(dir2.path(), &["eth0"], cfg).await;
+    let mut feed = ctx.live.feed.subscribe();
+    note_fixed_states(&ctx, true);
+    assert!(states(events_so_far(&ctx, &mut feed).await).contains(&(ReaderName::TxWatchdog, eth(), Off, None)));
+
     // H8: a system without nl80211.
     let dir = tempfile::tempdir().unwrap();
     let (ctx, _stop) = ctx_on(dir.path(), &[], Config::default()).await;

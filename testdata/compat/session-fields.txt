@@ -50,6 +50,12 @@ counters.links[].rx_errors
 counters.links[].speed_mbps
 counters.links[].tx_dropped
 counters.links[].tx_errors
+counters.links[].tx_watchdog
+counters.links[].tx_watchdog.grew
+counters.links[].tx_watchdog.meaning
+counters.links[].tx_watchdog.queues
+counters.links[].tx_watchdog.total
+counters.links[].tx_watchdog.why
 counters.not_seen
 counters.secs
 event.channel_change

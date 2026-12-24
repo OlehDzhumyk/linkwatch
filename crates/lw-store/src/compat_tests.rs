@@ -220,6 +220,13 @@ fn counters() -> RunCounters {
         rx_crc_errors: Some(1),
         speed_mbps: Some(1000),
         duplex: Some(text()),
+        tx_watchdog: Some(TxWatchdog {
+            queues: 1,
+            total: Some(1),
+            grew: Some(1),
+            why: Some(WatchdogWhy::QueuesChanged),
+            meaning: WatchdogMeaning::Counts,
+        }),
     };
     let host = HostCounters {
         icmp_in_errors: Some(1),
