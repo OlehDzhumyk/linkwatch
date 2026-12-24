@@ -20,6 +20,7 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 - [ ] The session loads in `analyze` on Linux; the signal set marks each value that is missing.
 - [ ] From 0408: the own IPv6 prefixes reach the alert redaction before the first push; the token file has access protection, or there is no web token; the boot clock is real before the sync check can be true (`docs/design/platform-seam.md`, section 9).
 - [ ] From 0407: Clippy `-D warnings` passes on Windows.
+- [ ] From 0824: on Windows `boot_ns` and `Instant` both count the sleep, so a sleep in a router poll is seen only over 20 s. Add a clock that stops in a sleep (`QueryUnbiasedInterruptTime`).
 
 ## How to check
 
