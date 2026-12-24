@@ -279,11 +279,12 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
         iface: "wlo1".into(),
         url: "http://192.0.2.20:8080/10MB.bin".into(),
         err: Some("connect 192.0.2.20:8080 refused".into()),
+        tcp: Some(crate::model::SpeedTcp { out_of_order: 71, segments_in: 48_123, pmtu: 1492, ..Default::default() }),
         ..Default::default()
     };
     let rows: Vec<(&str, Record, Vec<&str>)> = vec![
         ("the DNS server of a sample", Record::Sample(s.clone()), vec!["9.9.9.9"]),
-        ("the server of a speed test", Record::Speed(speed), vec!["192.0.2.20"]),
+        ("the server of a speed test", Record::Speed(speed), vec!["192.0.2.20", "\"tcp\"", "segments_in", "48123", "1492"]),
         ("the network of a station", Record::Wifi(wifi), vec!["planted-ssid", "02:00:00:00:00:aa"]),
         (
             "the networks of a scan",

@@ -158,6 +158,7 @@ fn speed() -> SpeedResult {
         mbps_all: Some(1.0),
         warmup_excluded_s: Some(1.0),
         err: Some(text()),
+        tcp: Some(SpeedTcp { min_rtt_ms: 1.0, rcv_rtt_ms: Some(1.0), out_of_order: 1, segments_in: 1, rcv_mss: 1, pmtu: 1 }),
     }
 }
 

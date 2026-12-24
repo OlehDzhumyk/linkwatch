@@ -353,6 +353,13 @@ speed.iface
 speed.mbps
 speed.mbps_all
 speed.secs
+speed.tcp
+speed.tcp.min_rtt_ms
+speed.tcp.out_of_order
+speed.tcp.pmtu
+speed.tcp.rcv_mss
+speed.tcp.rcv_rtt_ms
+speed.tcp.segments_in
 speed.url
 speed.warmup_excluded_s
 survey

@@ -18,9 +18,11 @@ pub struct ProbeResult {
     /// before task 0303 have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<Ipv4Addr>,
-    /// The part of `rtt_ms` that this host itself took (task 0641): from our send call to the queue of
-    /// the interface, and from the kernel to our read of the reply. Echo probes only. Absent: not
-    /// measured, never "0 ms". The adapter and its driver are not in it.
+    /// The part of `rtt_ms` that this host itself took, in ms. Echo probe (task 0641): from our send
+    /// call to the queue of the interface, and from the kernel to our read of the reply. TCP probe
+    /// (task 0642): the connect time without the time of the kernel from SYN to SYN-ACK. No DNS probe
+    /// has it. Absent: not measured (a refused connection too), never "0 ms". The adapter and its
+    /// driver are not in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_ms: Option<f64>,
 }
