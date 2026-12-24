@@ -10,9 +10,11 @@ mod counter_reset; // task 0667
 #[cfg(feature = "cve")]
 pub mod cve;
 mod igd_poll;
+mod poll_time; // task 0824
 mod ssdp;
 pub mod types;
 pub mod vuln;
+mod wan_rates; // task 0824
 
 pub use ssdp::{discover_igd, ssdp_location};
 pub use types::{CveLookupResponse, PortCheck, RouterAudit};
@@ -23,6 +25,7 @@ use igd_poll::poll_endpoints;
 use lw_config::Router as RouterConfig;
 use lw_config::{HttpUrl, parse_http_url};
 use lw_model::RouterSample;
+use poll_time::{Now, PollTime};
 use ssdp::discover_igd_meta;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant, SystemTime};
@@ -70,16 +73,6 @@ pub enum CounterDelta {
     Reset,
 }
 
-#[derive(Debug, Clone)]
-struct PrevCounters {
-    base: String,
-    at: Instant,
-    rx_bytes: Option<u64>,
-    tx_bytes: Option<u64>,
-    rx_pkts: Option<u64>,
-    tx_pkts: Option<u64>,
-}
-
 /// The router answered, and the answer is not one of a UPnP gateway. The other errors of [`Poller::poll`]
 /// mean that it did not answer (or that the host refused the request: an I/O error is then in the chain). The text is the message of the error.
 #[derive(Debug)]
@@ -95,7 +88,7 @@ impl std::error::Error for BadAnswer {}
 
 pub struct Poller {
     endpoints: Option<IgdEndpoints>,
-    prev: Option<PrevCounters>,
+    prev: Option<wan_rates::Before>,
     resets: ResetWatch,
     /// The start of the monotonic time of `resets`.
     started: Instant,
@@ -111,6 +104,11 @@ impl Default for Poller {
 impl Poller {
     pub fn new() -> Self {
         Self { endpoints: None, prev: None, resets: ResetWatch::default(), started: Instant::now(), fail_streak: 0 }
+    }
+
+    fn now(&self) -> Now {
+        let awake = self.started.elapsed();
+        Now { real: awake, awake }
     }
 
     /// Discovers IGD endpoints if needed and polls read-only UPnP status & counters.
@@ -135,47 +133,16 @@ impl Poller {
             bail!("missing IGD endpoints");
         };
 
+        let start = self.now();
         let res = poll_endpoints(&eps).await;
         match res {
             Ok((mut sample, rx_b, tx_b, rx_p, tx_p)) => {
                 self.fail_streak = 0;
-                let now = Instant::now();
+                let totals = [rx_b, tx_b, rx_p, tx_p];
+                let time = PollTime { start, end: self.now() };
                 let wall = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
-                let at = At { mono: now.duration_since(self.started), wall };
-                sample.counter_reset = self.resets.note(&eps.base.host, [rx_b, tx_b, rx_p, tx_p], at);
-                let base_key = eps.base.base_string();
-                if let Some(prev) = &self.prev
-                    && prev.base == base_key
-                {
-                    let dt = now.duration_since(prev.at).as_secs_f64();
-                    if (1.0..=300.0).contains(&dt) {
-                        if let (Some(p), Some(c)) = (prev.rx_bytes, rx_b) {
-                            match counter_delta(p, c, dt, MAX_BYTE_RATE) {
-                                CounterDelta::Rate(r) => sample.wan_rx_mbps = Some(r * 8.0 / 1e6),
-                                CounterDelta::Saturated => sample.bytes_saturated = true,
-                                CounterDelta::Reset => {}
-                            }
-                        }
-                        if let (Some(p), Some(c)) = (prev.tx_bytes, tx_b) {
-                            match counter_delta(p, c, dt, MAX_BYTE_RATE) {
-                                CounterDelta::Rate(r) => sample.wan_tx_mbps = Some(r * 8.0 / 1e6),
-                                CounterDelta::Saturated => sample.bytes_saturated = true,
-                                CounterDelta::Reset => {}
-                            }
-                        }
-                        if let (Some(p), Some(c)) = (prev.rx_pkts, rx_p)
-                            && let CounterDelta::Rate(r) = counter_delta(p, c, dt, MAX_PKT_RATE)
-                        {
-                            sample.wan_rx_pps = Some(r);
-                        }
-                        if let (Some(p), Some(c)) = (prev.tx_pkts, tx_p)
-                            && let CounterDelta::Rate(r) = counter_delta(p, c, dt, MAX_PKT_RATE)
-                        {
-                            sample.wan_tx_pps = Some(r);
-                        }
-                    }
-                }
-                self.prev = Some(PrevCounters { base: base_key, at: now, rx_bytes: rx_b, tx_bytes: tx_b, rx_pkts: rx_p, tx_pkts: tx_p });
+                sample.counter_reset = self.resets.note(&eps.base.host, totals, At { mono: time.end.awake, wall });
+                wan_rates::note(&mut self.prev, eps.base.base_string(), totals, time, &mut sample);
                 Ok(sample)
             }
             Err(e) => {
