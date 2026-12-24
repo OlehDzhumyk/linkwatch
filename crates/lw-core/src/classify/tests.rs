@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::test_util::base_sample;
 use crate::model::{LinkState, MultiResult, Verdict};
 use std::net::Ipv4Addr;
 
@@ -30,28 +31,13 @@ fn link_of(s: &mut Sample) -> &mut LinkState {
 }
 fn sample(gw: bool, isp: bool, net: u8) -> Sample {
     Sample {
-        v6: Default::default(),
         iface: "wlo1".into(),
         role: IfaceRole::Wifi,
         link: Some(link_ok()),
         gw: Some(if gw { ProbeResult::ok(3.0) } else { ProbeResult::fail("timeout") }),
         isp: Some(if isp { ProbeResult::ok(10.0) } else { ProbeResult::fail("timeout") }),
         net: MultiResult { ok: net, of: 3, rtt_ms: if net > 0 { Some(15.0) } else { None }, host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        state: PathState::Unknown,
-        speedtest_active: false,
-        scan_active: false,
-        scan_external: None,
-        overrun: false,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

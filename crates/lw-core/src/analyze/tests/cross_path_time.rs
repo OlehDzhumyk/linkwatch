@@ -4,6 +4,7 @@
 //! during the episode.
 use super::*;
 use crate::analyze::reclassify::Reclassifier;
+use crate::model::test_util::base_sample;
 use std::net::Ipv4Addr;
 use std::ops::Range;
 
@@ -26,28 +27,14 @@ fn link_ok() -> LinkState {
 pub(super) fn tick(sec: i64, iface: &str, role: IfaceRole, outage: bool) -> Envelope {
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     let s = Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: Some(link_ok()),
         gw: Some(probe(true)),
         isp: Some(probe(!outage)),
         net: MultiResult { ok: if outage { 0 } else { 3 }, of: 3, rtt_ms: (!outage).then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: if outage { PathState::WanDown } else { PathState::Ok },
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     };
     env(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap(), Record::Sample(s))
 }

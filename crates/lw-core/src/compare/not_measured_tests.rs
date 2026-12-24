@@ -2,6 +2,7 @@
 //! measurement, and `compare` does not take them as proof. Synthetic data only.
 use super::*;
 use crate::analyze::{Analyzer, Opts};
+use crate::model::test_util::base_sample;
 use crate::model::{Envelope, LinkState, MultiResult, ProbeResult, Record, Sample};
 
 /// What one path did in one tick.
@@ -27,21 +28,7 @@ fn sample(role: IfaceRole, sec: i64, tick: Tick) -> Envelope {
         net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0), host_ms: None },
         state,
         t: Some(t(sec)),
-        v6: Default::default(),
-        isp: None,
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     };
     Envelope { v: 1, run: "r".into(), seq: 0, ts: t(sec), mono_ns: 0, rec: Record::Sample(s) }
 }

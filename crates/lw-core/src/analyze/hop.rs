@@ -121,32 +121,19 @@ impl HopKnown {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::test_util::base_sample;
     use crate::model::{IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Sample};
 
     fn sample(run: &str, sec: i64, isp_ok: Option<bool>) -> Envelope {
         let s = Sample {
-            v6: Default::default(),
             iface: "eth0".into(),
             role: IfaceRole::Ethernet,
             link: Some(LinkState { present: true, up: true, carrier: true, ..Default::default() }),
-            gw: None,
             isp: isp_ok.map(|ok| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") }),
             net: MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state: PathState::Ok,
-            speedtest_active: false,
-            scan_active: false,
-            scan_external: None,
-            overrun: false,
             t: Some(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap()),
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         };
         let ts = DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap();
         Envelope { v: 1, run: run.into(), seq: 0, ts, mono_ns: 0, rec: Record::Sample(s) }

@@ -323,6 +323,7 @@ pub fn one_path_verdict(state: PathState, ev: GatewayEvidence, isp_known: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::test_util::base_sample;
     use crate::model::{LinkState, MultiResult, ProbeResult};
 
     fn ev(bad_ticks: u32, answered: u32) -> GatewayEvidence {
@@ -379,28 +380,13 @@ mod tests {
     fn the_router_answered_when_the_gateway_or_the_internet_answered() {
         let link = LinkState { present: true, up: true, carrier: true, ..LinkState::default() };
         let base = Sample {
-            v6: Default::default(),
             iface: "wlo1".into(),
             role: crate::model::IfaceRole::Wifi,
             link: Some(link),
             gw: Some(ProbeResult::fail("timeout")),
-            isp: None,
             net: MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state: PathState::WanDown,
-            speedtest_active: false,
-            overrun: false,
-            scan_active: false,
-            scan_external: None,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         };
         assert!(!router_answered(&base), "a silent gateway and no internet: no answer");
         assert!(router_answered(&Sample { gw: Some(ProbeResult::ok(4.0)), ..base.clone() }));

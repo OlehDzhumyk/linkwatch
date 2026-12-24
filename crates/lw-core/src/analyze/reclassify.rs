@@ -84,6 +84,7 @@ impl Reclassifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::test_util::base_sample;
     use crate::model::{IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Sample};
     use std::net::Ipv4Addr;
 
@@ -105,28 +106,14 @@ mod tests {
     fn env(n: u64, gw: Option<bool>, isp: Option<bool>, net: u8, recorded: PathState) -> Envelope {
         let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
         let s = Sample {
-            v6: Default::default(),
             iface: "eth0".into(),
             role: IfaceRole::Ethernet,
             link: Some(link_ok()),
             gw: gw.map(probe),
             isp: isp.map(probe),
             net: MultiResult { ok: net, of: 3, rtt_ms: if net > 0 { Some(15.0) } else { None }, host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state: recorded,
-            speedtest_active: false,
-            scan_active: false,
-            scan_external: None,
-            overrun: false,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         };
         Envelope {
             v: 1,

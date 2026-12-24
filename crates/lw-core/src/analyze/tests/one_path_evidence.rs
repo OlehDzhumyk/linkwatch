@@ -7,6 +7,7 @@ use super::*;
 use crate::analyze::attribution::{Attribution, Element};
 use crate::classify::{GatewayEvidence, PathClassifier, VerdictPath, verdict_of};
 use crate::model::WifiStation;
+use crate::model::test_util::base_sample;
 use std::net::Ipv4Addr;
 
 /// What answered in one tick of `wlo1`.
@@ -33,28 +34,13 @@ pub(super) fn sample(t: Tick) -> Sample {
     };
     let probe = |ok: bool, rtt: f64| if ok { ProbeResult::ok(rtt) } else { ProbeResult::fail("timeout") };
     Sample {
-        v6: Default::default(),
         iface: "wlo1".into(),
         role: IfaceRole::Wifi,
         link: Some(link),
         gw: Some(probe(t.gw, 4.0)),
         isp: Some(probe(t.isp, 9.0)),
         net: MultiResult { ok: if t.net { 3 } else { 0 }, of: 3, rtt_ms: t.net.then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        state: PathState::Unknown,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

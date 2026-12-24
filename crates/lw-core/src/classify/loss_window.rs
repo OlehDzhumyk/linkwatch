@@ -126,32 +126,17 @@ impl LossWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{IfaceRole, LinkState, MultiResult, ProbeResult};
+    use crate::model::test_util::base_sample;
+    use crate::model::{IfaceRole, MultiResult, ProbeResult};
 
     fn tick(gw: Option<bool>) -> Sample {
         Sample {
-            v6: Default::default(),
             iface: "wlo1".into(),
             role: IfaceRole::Wifi,
-            link: Some(LinkState::default()),
             gw: gw.map(|ok| if ok { ProbeResult::ok(3.0) } else { ProbeResult::fail("timeout") }),
-            isp: None,
             net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0), host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state: PathState::Ok,
-            speedtest_active: false,
-            overrun: false,
-            scan_active: false,
-            scan_external: None,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         }
     }
 

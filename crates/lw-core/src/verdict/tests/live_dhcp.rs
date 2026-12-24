@@ -7,6 +7,7 @@
 use super::super::*;
 use crate::analyze::{Analyzer, Opts};
 use crate::classify::{GatewayEvidence, VerdictPath, verdict_of};
+use crate::model::test_util::base_sample;
 use crate::model::{Envelope, EventKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
 use chrono::{DateTime, Utc};
 use std::net::Ipv4Addr;
@@ -35,28 +36,14 @@ fn tick(run: &str, sec: i64, (iface, role): (&str, IfaceRole), state: PathState)
         tx_bytes: 0,
     };
     let s = Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: Some(link),
         gw: Some(probe(state != PathState::LanDown)),
         isp: Some(probe(ok)),
         net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     };
     env(run, sec, Record::Sample(s))
 }
