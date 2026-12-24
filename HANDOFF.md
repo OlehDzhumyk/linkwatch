@@ -20,7 +20,6 @@ Updated: 2026-12-24 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`). Private notes, read before a release: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` |
-| 0764 macOS job at night | `t3/task-0764` | "0764" | reviewed; merge, then the two manual GitHub runs of `.git/handover/report-0764.md` |
 | 0825 scan listener after a driver reload | `t3/task-0825` | "0825" | the one worker now: `.git/briefs/0825.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
@@ -52,7 +51,7 @@ The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old 
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
-- A red `ci` on `master` with only `native (macos-26)` cancelled and 0 steps: no runner, not a code defect (0764). Look at the other jobs.
+- macOS: `macos.yml` runs at 01:23 UTC and by hand, not for each push (0764). A red night run can mean "no runner": read its job `result`. It does not stop `ak merge`.
 - `ak merge` needs a clean main checkout: commit reviews before it starts; do not commit while it runs.
 - Before `ak merge` with CI: `set -a; . .git/handover/ci-host.txt; set +a`. Run it with `FULL=1 AK_CI_PASS_ENV=FULL caffeinate -is`.
 - Shell variables do not persist between tool calls: write full log paths.
