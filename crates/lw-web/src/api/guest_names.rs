@@ -84,7 +84,14 @@ impl Reader {
 
 /// The names of one moment, kept for [`FRESH`] and for one running session.
 #[derive(Default)]
-pub(crate) struct GuestNamesCache(tokio::sync::Mutex<Option<(Instant, Option<String>, Arc<GuestNames>)>>);
+pub(crate) struct GuestNamesCache(tokio::sync::Mutex<Option<Kept>>);
+
+struct Kept {
+    at: Instant,
+    /// The running session of that moment.
+    live: Option<String>,
+    names: Arc<GuestNames>,
+}
 
 impl GuestNamesCache {
     async fn get(&self, st: &AppState) -> Arc<GuestNames> {
@@ -92,11 +99,8 @@ impl GuestNamesCache {
         let mut kept = self.0.lock().await;
         let live = st.live.read(|s| s.session.as_ref().map(Known::of_live));
         let id = live.as_ref().map(|k| k.id.clone());
-        if let Some((at, of, names)) = kept.as_ref()
-            && at.elapsed() < FRESH
-            && *of == id
-        {
-            return names.clone();
+        if let Some(k) = kept.as_ref().filter(|k| k.at.elapsed() < FRESH && k.live == id) {
+            return k.names.clone();
         }
         let (data_dir, index, site) = (st.data_dir.clone(), st.index.clone(), st.site.clone());
         let build = move || {
@@ -106,7 +110,7 @@ impl GuestNamesCache {
         };
         // A build that panicked knows no name: every id and place then has its last form, no real one.
         let names = Arc::new(tokio::task::spawn_blocking(build).await.unwrap_or_default());
-        *kept = Some((Instant::now(), id, names.clone()));
+        *kept = Some(Kept { at: Instant::now(), live: id, names: names.clone() });
         names
     }
 }
@@ -169,7 +173,7 @@ impl GuestNames {
             }
             s.label.iter().for_each(|l| n.add_word(l, HIDDEN));
         }
-        n.words.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        n.words.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
         n
     }
 

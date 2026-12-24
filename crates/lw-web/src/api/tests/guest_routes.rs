@@ -1,7 +1,8 @@
 //! Task 0540: every JSON route that a guest may call, over one fixture that holds each kind of
 //! private value (an IPv4 address, a gateway, a MAC, a BSSID, an SSID, an IPv6 address with a zone,
-//! a MAC-form interface name, a street address and a note of the site file). No guest body holds
-//! one of them; the owner body of each route still holds the values of its row. A route that is
+//! a MAC-form interface name, a street address and a note of the site file) and, since task 0840, the
+//! name of each kind of place, a session label and the point in a session id. No guest answer (head
+//! and body) holds one of them; the owner body of each route still holds the values of its row. A route that is
 //! added to the route table fails [`every_route_of_the_table_is_listed`] until it gets a row here.
 //!
 //! The requests go to the API routes with the role set as the guard sets it (`Extension<Role>`):
@@ -40,12 +41,61 @@ const ADDRESS: &str = "12 Planted Lane";
 const SITE_NOTE: &str = "PLANTED-SITE-NOTE";
 const KEY: &str = "outage-20260301T120000Z";
 
-/// What no guest body may hold, in any form that a guest copy leaves.
-const PRIVATE: [&str; 12] = [IPV4, GATEWAY, TARGET, V6, "fe80::a1b2", MAC, BSSID, SSID, MAC_PART, "wlx", ADDRESS, SITE_NOTE];
+/// The point of `past` and `past2`, and the point of the running session. Each part is a marker of
+/// [`PRIVATE`] that occurs nowhere else; the names of [`site`] start with the marker of their id.
+const POINT: &str = "Qhouse/Qflat/Qroom";
+const LIVE_POINT: &str = "Qhouse/Qflat/Qspot";
+/// A point that the site file does not know.
+const FREE_POINT: &str = "Qfree nook";
+/// The part of [`LABEL`] that is a marker.
+const LABEL_MARK: &str = "Qlabel";
+const LABEL: &str = "Qlabel evening";
+/// The stored ids: two sessions of one time stamp at one point, one at [`FREE_POINT`], the running one.
+const PAST: &str = "20260301T120000Z_Qhouse_Qflat_Qroom";
+const PAST2: &str = "20260301T120000Z_Qhouse_Qflat_Qroom-2";
+const FREE: &str = "20260301T130000Z_Qfree_nook";
+const CUR: &str = "20260301T140000Z_Qhouse_Qflat_Qspot";
+/// A session that the retention deleted: no answer can look it up.
+const GONE: &str = "20260201T080000Z_Qhouse_Qflat_Qspot";
+
+/// What no guest answer may hold, in any form that a guest copy leaves.
+const PRIVATE: [&str; 22] = [
+    IPV4,
+    GATEWAY,
+    TARGET,
+    V6,
+    "fe80::a1b2",
+    MAC,
+    BSSID,
+    SSID,
+    MAC_PART,
+    "wlx",
+    ADDRESS,
+    SITE_NOTE,
+    "Qhouse",
+    "Qflat",
+    "Qroom",
+    "Qspot",
+    "Qtype",
+    "Qbath",
+    "Qdoor",
+    "Qplan",
+    "Qfree",
+    LABEL_MARK,
+];
+
+/// `target` as the owner (`{past}` is the stored id) or a guest asks it: a guest has its own ids.
+fn target_for(target: &str, role: Role) -> String {
+    let ids = match role {
+        Role::Owner => [("{past2}", PAST2), ("{past}", PAST), ("{free}", FREE)],
+        Role::View | Role::Anonymous => [("{past2}", "20260301T120000Z.2"), ("{past}", "20260301T120000Z"), ("{free}", "20260301T130000Z")],
+    };
+    crate::test_util::guest_target(target, &ids)
+}
 
 /// How the test calls a route.
 enum Call {
-    /// A GET as the owner and as a guest: both get the status code; the guest body holds nothing
+    /// A GET as the owner and as each guest role: all get the status code; the guest answer holds nothing
     /// of [`PRIVATE`]; the owner body holds each value of the list (review 0540 f4: an error body
     /// of both would pass the leak check).
     Get(&'static str, u16, &'static [&'static str]),
@@ -77,26 +127,44 @@ const ROUTES: &[(&str, Call)] = &[
     ("/signin/pair/done", Call::Page("/signin/pair/done")),
     ("/pair", Call::Page("/pair")),
     ("/open", Call::Page("/open?code=abc")),
-    ("/api/status", Call::Get("/api/status", 200, &[IPV4, GATEWAY, V6, WLX, SSID, BSSID, MAC])),
+    ("/api/status", Call::Get("/api/status", 200, &[IPV4, GATEWAY, V6, WLX, SSID, BSSID, MAC, CUR, LIVE_POINT, LABEL])),
     ("/api/limits", Call::Get("/api/limits", 200, &[])),
     ("/api/minutes", Call::Get("/api/minutes", 200, &[WLX])),
-    ("/api/events", Call::Get("/api/events", 200, &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC])),
+    ("/api/minutes", Call::Get("/api/minutes?session={past}", 200, &[WLX])),
+    ("/api/events", Call::Get("/api/events", 200, &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC, GONE, PAST, "Qroom", LABEL])),
     ("/api/speed", Call::Get("/api/speed", 200, &[IPV4, WLX])),
     ("/api/scan", Call::Get("/api/scan", 200, &[SSID, BSSID, WLX])),
-    ("/api/site", Call::Get("/api/site", 200, &[ADDRESS, MAC, BSSID, SITE_NOTE])),
-    ("/api/sessions", Call::Get("/api/sessions", 200, &[])),
-    ("/api/report", Call::Get("/api/report?session=past", 200, &[WLX])),
-    ("/api/report/export", Call::Get("/api/report/export?session=past&format=md", 200, &[])),
-    ("/api/compare", Call::Get("/api/compare?sessions=past,past2", 200, &[])),
-    ("/api/support-report", Call::Get("/api/support-report?sessions=past&audience=admin&format=json&evidence=1", 200, &[])),
-    ("/api/sessions/{id}/summary", Call::Get("/api/sessions/past/summary", 200, &[TARGET, IPV4, WLX])),
-    ("/api/sessions/{id}/events", Call::Get("/api/sessions/past/events", 200, &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC])),
-    ("/api/sessions/{id}/evidence", Call::Get("/api/sessions/past/evidence", 200, &[WLX])),
-    ("/api/sessions/{id}/evidence/{key}", Call::Get("/api/sessions/past/evidence/outage-20260301T120000Z", 200, &[WLX])),
-    ("/api/live", Call::Feed(&[IPV4, TARGET, V6_ZONE, WLX])),
+    (
+        "/api/site",
+        Call::Get(
+            "/api/site",
+            200,
+            &[ADDRESS, MAC, BSSID, SITE_NOTE, POINT, LIVE_POINT, "Qhouse name", "Qroom name", "Qtype", "Qbath", "Qdoor"],
+        ),
+    ),
+    ("/api/sessions", Call::Get("/api/sessions", 200, &[PAST, PAST2, FREE, POINT, FREE_POINT, LABEL])),
+    ("/api/report", Call::Get("/api/report?session={past}", 200, &[WLX, PAST])),
+    ("/api/report", Call::Get("/api/report?session={past2}", 200, &[WLX, PAST2])),
+    ("/api/report/export", Call::Get("/api/report/export?session={past}&format=md", 200, &[PAST])),
+    ("/api/report/export", Call::Get("/api/report/export?session={past}&format=json", 200, &[PAST])),
+    (
+        "/api/compare",
+        Call::Get("/api/compare?sessions={past},{past2},{free}", 200, &[PAST, POINT, FREE_POINT, "Qhouse/Qflat/Qrouter", LABEL]),
+    ),
+    ("/api/compare", Call::Get("/api/compare?sessions={past},{free}&format=md", 200, &[POINT, FREE_POINT, LABEL])),
+    ("/api/support-report", Call::Get("/api/support-report?sessions={past}&audience=admin&format=json&evidence=1", 200, &[])),
+    ("/api/support-report", Call::Get("/api/support-report?sessions={past},{free}&redact=none&format=json", 200, &[LABEL_MARK])),
+    ("/api/support-report", Call::Get("/api/support-report?sessions={past}&redact=none&format=md", 200, &[PAST])),
+    ("/api/support-report", Call::Get("/api/support-report?sessions={past}&redact=none&format=html", 200, &[PAST])),
+    ("/api/support-report", Call::Get("/api/support-report?sessions={past},{past2}&redact=none&format=text", 200, &[])),
+    ("/api/sessions/{id}/summary", Call::Get("/api/sessions/{past}/summary", 200, &[TARGET, IPV4, WLX, PAST, POINT, LABEL])),
+    ("/api/sessions/{id}/events", Call::Get("/api/sessions/{past}/events", 200, &[IPV4, GATEWAY, TARGET, V6_ZONE, MAC, GONE, PAST])),
+    ("/api/sessions/{id}/evidence", Call::Get("/api/sessions/{past}/evidence", 200, &[WLX])),
+    ("/api/sessions/{id}/evidence/{key}", Call::Get("/api/sessions/{past}/evidence/outage-20260301T120000Z", 200, &[WLX])),
+    ("/api/live", Call::Feed(&[IPV4, TARGET, V6_ZONE, WLX, GONE, PAST, LABEL])),
     ("/api/stats", Call::Get("/api/stats", 200, &[])),
-    ("/api/plan", Call::Get("/api/plan", 200, &[])),
-    ("/api/control", Call::Get("/api/control", 200, &[])),
+    ("/api/plan", Call::Get("/api/plan", 200, &[POINT, LIVE_POINT, FREE_POINT, "Qhouse name", "Qflat label", "Qplan note", PAST2])),
+    ("/api/control", Call::Get("/api/control", 200, &[CUR, POINT, LIVE_POINT, FREE_POINT, LABEL])),
     ("/api/control/session", Call::Refused),
     ("/api/control/cancel", Call::Refused),
     ("/api/advice", Call::Get("/api/advice", 200, &[])),
@@ -111,7 +179,7 @@ const ROUTES: &[(&str, Call)] = &[
     ("/api/start-check", Call::Refused),
     ("/api/level", Call::Get("/api/level", 200, &[])),
     ("/api/mark", Call::Refused),
-    ("/api/marks", Call::Get("/api/marks?session=past", 200, &[WLX])),
+    ("/api/marks", Call::Get("/api/marks?session={past}", 200, &[WLX, PAST])),
     ("/api/router/audit", Call::Get("/api/router/audit", ROUTER_AUDIT, &[])),
     ("/api/router/probe", Call::Refused),
     ("/api/router/cve", Call::Refused),
@@ -238,10 +306,16 @@ fn network() -> NetworkFingerprint {
 }
 
 fn meta(id: &str) -> SessionMeta {
-    let mut m = synth::meta(id, t(0));
-    m.point = Some("B1/F1/H".into());
+    let (start, point) = match id {
+        FREE => (t(3600), FREE_POINT),
+        CUR => (t(7200), LIVE_POINT),
+        _ => (t(0), POINT),
+    };
+    let mut m = synth::meta(id, start);
+    m.point = Some(point.into());
+    m.label = Some(LABEL.into());
     m.note = Some(format!("measured at {ADDRESS}"));
-    m.config = serde_json::json!({ "targets": { "internet": [TARGET] }, "gateway": GATEWAY });
+    m.config = serde_json::json!({ "targets": { "internet": [TARGET] }, "gateway": GATEWAY, "plan": format!("measure {POINT}") });
     m.network = Some(network());
     let gateway_ip = Some(GATEWAY.parse().unwrap());
     m.targets = vec![PathTarget {
@@ -276,10 +350,15 @@ fn records() -> Vec<Record> {
         err: Some(format!("connect {IPV4}:8080 refused")),
         ..Default::default()
     };
+    let retention = serde_json::json!({
+        "clock": "ok", "age_backlog_days": 0, "deleted": [{ "session": GONE, "day": "2026-02-01", "rule": "age", "bytes": 10 }]
+    });
     vec![
         Record::Event(EventKind::LinkChange { iface: WLX.into(), from: LinkState::default(), to: link() }),
         Record::Event(EventKind::PathTrace(trace)),
         Record::Event(EventKind::TaskRestart { task: "probe".into(), error: format!("connect [{V6_ZONE}]:53 refused") }),
+        Record::Event(EventKind::TaskRestart { task: "store".into(), error: format!("open {PAST}/events.jsonl: no space") }),
+        Record::Event(EventKind::Retention(serde_json::from_value(retention).unwrap())),
         Record::Event(EventKind::NetworkInfo { fingerprint: network() }),
         Record::Event(EventKind::Security {
             detector: "gateway_mac_change".into(),
@@ -289,7 +368,7 @@ fn records() -> Vec<Record> {
         }),
         Record::Event(EventKind::HostAlert {
             alert: HostAlertKind::DriverReset,
-            detail: format!("{WLX}: reset by {MAC}, SSID \"{SSID}\""),
+            detail: format!("{WLX}: reset by {MAC}, SSID \"{SSID}\", moved from Qroom name to {LIVE_POINT} ({LABEL})"),
             iface: Some(WLX.into()),
             cause: None,
         }),
@@ -326,11 +405,11 @@ fn home_path() -> HomePath {
     }
 }
 
-/// A live state of the running session `cur` with every record of [`records`].
+/// A live state of the running session [`CUR`] with every record of [`records`].
 fn live() -> Live {
     let live = Live::new();
     live.update(|s| {
-        s.session = Some(meta("cur"));
+        s.session = Some(meta(CUR));
         let wifi = WifiStation { iface: WLX.into(), ssid: Some(SSID.into()), bssid: Some(BSSID.into()), ..Default::default() };
         let minutes = std::iter::once(MinuteBucket { t: t(0), ticks: 60, ..Default::default() }).collect();
         let path = IfaceLive { name: WLX.into(), last: Some(sample(false)), wifi: Some(wifi), minutes, ..Default::default() };
@@ -352,8 +431,10 @@ fn live() -> Live {
 /// A stopped session `id` of 5 minutes on the path `WLX`: bad from 100 s to 160 s, a mark at
 /// 130 s, every record of [`records`] at 10 s.
 fn write_session(data: &Path, id: &str) {
-    let mut s = SynthSession::create(data, &meta(id), t(0)).unwrap();
-    let mark = Mark { id: "m-20260301T120210Z-0001".into(), at: t(130), source: MarkSource::Web, note: None, late: false };
+    let meta = meta(id);
+    let at = |s: i64| meta.started + chrono::TimeDelta::seconds(s);
+    let mut s = SynthSession::create(data, &meta, at(0)).unwrap();
+    let mark = Mark { id: "m-20260301T120210Z-0001".into(), at: at(130), source: MarkSource::Web, note: None, late: false };
     for second in 0..300 {
         let mut recs = vec![Record::Sample(sample((100..160).contains(&second)))];
         if second == 10 {
@@ -362,19 +443,19 @@ fn write_session(data: &Path, id: &str) {
         if second == 131 {
             recs.push(Record::Event(EventKind::Mark(mark.clone())));
         }
-        s.write(t(second), recs);
+        s.write(at(second), recs);
     }
     s.finish().unwrap();
     // The summary of the live loop: the ISP hop, a map keyed by a server address and by the path.
-    let summary =
-        serde_json::json!({ "verdict": "all_ok", "isp_hop": TARGET, "dns_servers": { IPV4: 3 }, "paths": { WLX: { "pct": 99.0 } } });
+    let summary = serde_json::json!({ "session": id, "point": meta.point, "label": LABEL, "text": format!("the end of {id} in Qroom name"),
+        "verdict": "all_ok", "isp_hop": TARGET, "dns_servers": { IPV4: 3 }, "paths": { WLX: { "pct": 99.0 } } });
     std::fs::write(data.join(id).join("summary.json"), summary.to_string()).unwrap();
 }
 
-/// The evidence bundle of `past`: the pinned bundle of a writer before task 0486 (raw path names),
+/// The evidence bundle of [`PAST`]: the pinned bundle of a writer before task 0486 (raw path names),
 /// with the path `WLX` and its power save map.
 fn write_bundle(data: &Path) {
-    let ev = data.join("past").join("evidence");
+    let ev = data.join(PAST).join("evidence");
     std::fs::create_dir_all(ev.join("read")).unwrap();
     let index = include_str!("../../../../../testdata/compat/evidence/index-v1.json").replace("wlo1", WLX);
     let bundle = include_str!("../../../../../testdata/compat/evidence/bundle-v1.json")
@@ -390,23 +471,31 @@ fn site() -> Arc<crate::site::Site> {
     let spec = format!(
         r#"
 [[unit_type]]
-id = "flat"
+id = "Qtype"
 width_m = 10.0
 depth_m = 8.0
-rooms = [{{ id = "H", rect = [0, 0, 10, 8] }}]
-points = [{{ id = "router", at = [9.0, 7.0], kind = "router", mac = "{MAC}" }}]
+rooms = [{{ id = "Qroom", name = "Qroom name", rect = [0, 0, 10, 8] }}]
+points = [{{ id = "Qrouter", at = [9.0, 7.0], kind = "router", mac = "{MAC}" }}]
+fixed = [{{ name = "Qbath", rect = [8, 0, 2, 3] }}]
+doors = [{{ from = [0, 3], to = [0, 4], kind = "exit", label = "Qdoor out" }}]
 
 [[building]]
-id = "B1"
+id = "Qhouse"
+name = "Qhouse name"
 address = "{ADDRESS}"
-units = [{{ id = "F1", type = "flat", floor = 0 }}]
+units = [{{ id = "Qflat", type = "Qtype", floor = 0, label = "Qflat label" }}, {{ id = "Qflat2", type = "Qtype", floor = 1 }}]
 
 [[point]]
-id = "B1/F1/boost1"
+id = "{LIVE_POINT}"
 at = [2.0, 2.0]
 kind = "booster"
 bssids = ["{BSSID}"]
 notes = "{SITE_NOTE}"
+
+[[plan]]
+point = "{POINT}"
+hours = 8
+note = "Qplan note"
 "#
     );
     Arc::new(crate::site::Site::parse(&spec).unwrap())
@@ -414,7 +503,7 @@ notes = "{SITE_NOTE}"
 
 /// A start check that failed at the gateway: its lines name the host and the gateway address.
 fn start_check() -> (tokio::sync::watch::Sender<CheckRun>, StartCheckFeed) {
-    let detail = format!("{IPV4}, gateway {GATEWAY}: timeout");
+    let detail = format!("{IPV4}, gateway {GATEWAY}: timeout at {POINT}");
     let item = StartCheckItem {
         code: "gateway_silent".into(),
         spoils: "every answer".into(),
@@ -440,8 +529,7 @@ async fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().to_path_buf();
     tokio::task::spawn_blocking(move || {
-        write_session(&data, "past");
-        write_session(&data, "past2");
+        [PAST, PAST2, FREE].into_iter().for_each(|id| write_session(&data, id));
         write_bundle(&data);
     })
     .await
@@ -462,12 +550,13 @@ fn app(state: &AppState, role: Role) -> axum::Router {
     crate::api::routes().layer(Extension(role)).layer(Extension(Caller::default())).layer(Extension(peer)).with_state(state.clone())
 }
 
+/// The status code, and the head with the body: the name of a file is in the head.
 async fn call(state: &AppState, role: Role, target: &str) -> (u16, String) {
     let req = axum::http::Request::builder().uri(target).body(axum::body::Body::empty()).unwrap();
     let resp = app(state, role).call(req).await.unwrap();
-    let code = resp.status().as_u16();
+    let (code, head) = (resp.status().as_u16(), format!("{:?}", resp.headers()));
     let body = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-    (code, String::from_utf8_lossy(&body).into_owned())
+    (code, format!("{head}\n{}", String::from_utf8_lossy(&body)))
 }
 
 /// The events of the live feed for `role` after every record of [`records`] goes on it.
@@ -504,25 +593,40 @@ fn leaks(body: &str) -> Vec<&'static str> {
 }
 
 #[tokio::test]
-async fn no_guest_route_gives_an_address_a_mac_an_ssid_or_a_mac_form_name() {
+async fn no_guest_route_gives_an_address_a_mac_an_ssid_a_mac_form_name_or_the_name_of_a_place() {
     let f = fixture().await;
     let mut failed = Vec::new();
     for (path, how) in ROUTES {
-        let (owner, seen, owner_sees) = match how {
+        let mut seen = Vec::new();
+        let (owner, owner_sees) = match how {
             Call::Refused => continue,
-            Call::Page(target) => (String::new(), page(&f.state, target).await, &[][..]),
-            Call::Get(target, code, owner_sees) => {
-                let ((oc, owner), (gc, seen)) = (call(&f.state, Role::Owner, target).await, call(&f.state, Role::View, target).await);
-                if (oc, gc) != (*code, *code) {
-                    failed.push(format!("{target}: owner {oc}, guest {gc}, want {code}: {owner}\n  guest: {seen}"));
-                }
-                (owner, seen, *owner_sees)
+            Call::Page(target) => {
+                seen.push((Role::Anonymous, page(&f.state, target).await));
+                (String::new(), &[][..])
             }
-            Call::Feed(owner_sees) => (feed(&f.state, Role::Owner).await, feed(&f.state, Role::View).await, *owner_sees),
+            Call::Get(target, code, owner_sees) => {
+                let (oc, owner) = call(&f.state, Role::Owner, &target_for(target, Role::Owner)).await;
+                for role in [Role::View, Role::Anonymous] {
+                    let (gc, body) = call(&f.state, role, &target_for(target, role)).await;
+                    if (oc, gc) != (*code, *code) {
+                        failed.push(format!("{target}: owner {oc}, {role:?} {gc}, want {code}: {owner}\n  guest: {body}"));
+                    }
+                    seen.push((role, body));
+                }
+                (owner, *owner_sees)
+            }
+            Call::Feed(owner_sees) => {
+                for role in [Role::View, Role::Anonymous] {
+                    seen.push((role, feed(&f.state, role).await));
+                }
+                (feed(&f.state, Role::Owner).await, *owner_sees)
+            }
         };
-        let leaked = leaks(&seen);
-        if !leaked.is_empty() {
-            failed.push(format!("{path}: a guest got {leaked:?}: {seen}"));
+        for (role, body) in seen {
+            let leaked = leaks(&body);
+            if !leaked.is_empty() {
+                failed.push(format!("{path}: {role:?} got {leaked:?}: {body}"));
+            }
         }
         let lost: Vec<_> = owner_sees.iter().filter(|v| !owner.contains(**v)).collect();
         if !lost.is_empty() {
@@ -530,4 +634,75 @@ async fn no_guest_route_gives_an_address_a_mac_an_ssid_or_a_mac_form_name() {
         }
     }
     assert!(failed.is_empty(), "{} failures:\n{}", failed.len(), failed.join("\n\n"));
+}
+
+/// The JSON body of [`call`].
+async fn body(state: &AppState, role: Role, target: &str) -> (u16, serde_json::Value) {
+    let (code, text) = call(state, role, target).await;
+    (code, text.split_once('\n').and_then(|(_, b)| serde_json::from_str(b).ok()).unwrap_or_default())
+}
+
+/// Task 0840, I3 and H3: a guest opens each session of its list; two sessions of one stamp at one
+/// point are two sessions; the points of the list are places of the plan.
+#[tokio::test]
+async fn a_guest_opens_each_session_of_its_list() {
+    let f = fixture().await;
+    let (_, list) = body(&f.state, Role::View, "/api/sessions").await;
+    let rows: Vec<(&str, &str)> =
+        list["sessions"].as_array().unwrap().iter().map(|s| (s["id"].as_str().unwrap(), s["point"].as_str().unwrap())).collect();
+    let room = "building-1/unit-1/room-1";
+    assert_eq!(rows, [("20260301T130000Z", "place-1"), ("20260301T120000Z.2", room), ("20260301T120000Z", room)]);
+    let (_, plan) = body(&f.state, Role::View, "/api/plan").await;
+    let planned: Vec<_> = plan["items"].as_array().unwrap().iter().map(|i| i["point"].as_str().unwrap()).collect();
+    assert!(rows.iter().all(|(_, p)| planned.contains(p)), "{plan}");
+    for (id, _) in rows {
+        let (code, rep) = body(&f.state, Role::View, &format!("/api/report?session={id}")).await;
+        assert_eq!((code, rep["session"].as_str()), (200, Some(id)));
+        for part in ["summary", "events", "evidence"] {
+            assert_eq!(body(&f.state, Role::View, &format!("/api/sessions/{id}/{part}")).await.0, 200, "{id} {part}");
+        }
+    }
+    let (_, cmp) = body(&f.state, Role::View, "/api/compare?sessions=20260301T120000Z,20260301T120000Z.2").await;
+    let labels: Vec<_> = cmp["sessions"].as_array().unwrap().iter().map(|r| r["label"].clone()).collect();
+    assert_eq!(labels, [format!("{room} (20260301T120000Z)"), format!("{room} (20260301T120000Z.2)")]);
+    assert_eq!(cmp["sessions"][0]["rf"]["router_point"], "building-1/unit-1/point-1", "the estimate of the site plan stays: {cmp}");
+}
+
+/// Task 0840, H2: the answer to an id with a point does not say whether the point is real.
+#[tokio::test]
+async fn a_stored_session_id_is_as_unknown_to_a_guest_as_a_wrong_one() {
+    let f = fixture().await;
+    let wrong = "20260301T120000Z_Qhouse_Qflat_Nowhere";
+    let targets = [
+        "/api/report?session=ID",
+        "/api/report/export?session=ID",
+        "/api/minutes?session=ID",
+        "/api/marks?session=ID",
+        "/api/compare?sessions=ID,20260301T130000Z",
+        "/api/support-report?sessions=ID",
+        "/api/sessions/ID/summary",
+        "/api/sessions/ID/events",
+        "/api/sessions/ID/evidence",
+        "/api/sessions/ID/evidence/outage-20260301T120000Z",
+    ];
+    for role in [Role::View, Role::Anonymous] {
+        for target in targets {
+            let (code, real) = call(&f.state, role, &target.replace("ID", PAST)).await;
+            let (_, other) = call(&f.state, role, &target.replace("ID", wrong)).await;
+            let strip = |t: &str, id: &str| t.lines().last().unwrap_or_default().replace(id, "ID");
+            assert_eq!((code, strip(&real, PAST)), (404, strip(&other, wrong)), "{target}");
+        }
+    }
+}
+
+/// Task 0840: the text of an internal error can hold the path of a session directory.
+#[tokio::test]
+async fn a_guest_gets_no_cause_of_an_internal_error() {
+    let f = fixture().await;
+    std::fs::write(f.state.data_dir.join(FREE).join("evidence"), "a file, not a directory").unwrap();
+    let target = "/api/sessions/{free}/evidence";
+    let (code, owner) = body(&f.state, Role::Owner, &target_for(target, Role::Owner)).await;
+    assert!(code == 500 && owner["error"].as_str().is_some_and(|e| !e.is_empty()), "{code}: {owner}");
+    let (code, seen) = body(&f.state, Role::View, &target_for(target, Role::View)).await;
+    assert_eq!((code, seen), (500, serde_json::json!({ "error": "internal error" })));
 }

@@ -66,7 +66,7 @@ pub(crate) fn strip_session(s: &mut SessionResult, names: &GuestNames) {
     let point = meta.as_ref().and_then(|m| m.point.clone());
     *label = names.session_label(id, point.as_deref(), host);
     *id = names.session_id(id);
-    for m in meta {
+    if let Some(m) = meta {
         strip_meta(m, names);
         m.point.clone_from(&point);
     }
