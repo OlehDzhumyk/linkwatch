@@ -6,12 +6,16 @@
 //! outage within the 60 s keeps the first onset, so it makes one bundle.
 
 use crate::live::Live;
-use crate::model::{EventKind, EvidenceKind, EvidenceLive, LiveVerdict, Record, StartReadiness, Verdict};
+use crate::model::{EvidenceKind, EvidenceLive, LiveVerdict, StartReadiness, Verdict};
 use chrono::{DateTime, TimeDelta, Utc};
+use lw_core::analyze::{HOST_NEAR_AFTER_S, HOST_NEAR_BEFORE_S};
 use lw_core::classify;
 use lw_core::verdict::canary_health::{self, Facts};
 use lw_store::evidence::{BUNDLE_MIN_OUTAGE_S, Trigger};
 use std::collections::BTreeSet;
+
+// The list leaves out an alert only when the near window of the mark cannot see the difference.
+const _: () = assert!(lw_live::HOST_ALERT_THIN_S <= HOST_NEAR_BEFORE_S + HOST_NEAR_AFTER_S);
 
 /// What the ticks of one open incident showed.
 #[derive(Debug, Default)]
@@ -62,17 +66,9 @@ pub(crate) fn bad_paths(live: &Live) -> Vec<String> {
 }
 
 /// The readiness of the run (`LiveSnapshot::readiness`, the value the tick reads: task 0481 f6)
-/// and the host alert times of the recent events of the live snapshot (the last `EVENTS_KEPT`).
+/// and the host alert times of their own list: other events cannot push one out (task 0753).
 pub(crate) fn run_facts(live: &Live) -> RunFacts {
-    live.read(|s| RunFacts {
-        readiness: s.readiness,
-        host_alerts: s
-            .events
-            .iter()
-            .filter(|e| matches!(e.rec, Record::Event(EventKind::HostAlert { alert, .. }) if alert.affects_canary()))
-            .map(|e| e.ts)
-            .collect(),
-    })
+    live.read(|s| RunFacts { readiness: s.readiness, host_alerts: s.host_alerts.iter().collect() })
 }
 
 #[cfg(test)]
