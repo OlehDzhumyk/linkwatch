@@ -15,10 +15,14 @@
 //! | two adapters, one is back | as the first row; the other path is `not_here` |
 //! | a reload while no Wi-Fi adapter is there | nothing until one is there; then as the first row |
 //! | a path that was not there at the open | as the first row: a reload before it cannot be excluded |
+//!
+//! The session has a second `on` only when another state was stored between: without one, the `gap` and a
+//! `task_restart` mark the time.
 
 use super::*;
 use crate::model::{RadioNotice, RadioNoticeEvent};
 use lw_sense::link::IfaceIndex;
+use std::collections::BTreeMap;
 use wifi::{MlmeEvent, NoticeBound};
 
 mod limits {
@@ -148,8 +152,8 @@ struct Known {
 struct Listener<I> {
     /// The kernel index of an interface name.
     index: I,
-    /// The Wi-Fi paths that had an index since the start.
-    paths: HashMap<String, Known>,
+    /// The Wi-Fi paths that had an index since the start. An index, also one from before, is at one path only.
+    paths: BTreeMap<String, Known>,
     bound: NoticeBound,
     /// The time and the count of the paths of the last look.
     looked: Option<(u64, usize)>,
@@ -157,13 +161,19 @@ struct Listener<I> {
 
 impl<I: Fn(&str) -> IfaceIndex> Listener<I> {
     fn new(index: I) -> Self {
-        Self { index, paths: HashMap::new(), bound: NoticeBound::default(), looked: None }
+        Self { index, paths: BTreeMap::new(), bound: NoticeBound::default(), looked: None }
     }
 
-    /// Reads the index of each Wi-Fi path.
+    /// Reads the index of each Wi-Fi path. A rename keeps the index: it then belongs to the new name.
     fn learn(&mut self, ctx: &Ctx) -> Vec<(String, IfaceIndex)> {
         let read: Vec<_> = wifi_paths(ctx).into_iter().map(|w| (w.clone(), (self.index)(&w))).collect();
         for (w, idx) in read.iter().filter_map(|(w, i)| Some((w, i.known()?))) {
+            self.paths.retain(|name, k| {
+                if name != w {
+                    k.before = k.before.filter(|b| *b != idx);
+                }
+                name == w || k.now != idx
+            });
             let k = self.paths.entry(w.clone()).or_insert(Known { now: idx, before: None, at_open: None });
             if k.now != idx {
                 (k.before, k.now) = (Some(k.now), idx);
@@ -242,17 +252,12 @@ impl<I: Fn(&str) -> IfaceIndex> Listener<I> {
         false
     }
 
-    /// The Wi-Fi path of a kernel index. None: an interface that is not measured.
+    /// The Wi-Fi path of a kernel index. None: an interface that is not measured. It reads the names of now: a
+    /// rename since the last look must not give the message to another adapter.
     fn path(&mut self, ctx: &Ctx, ifindex: u32) -> Option<String> {
-        self.known(ifindex).or_else(|| {
-            self.learn(ctx);
-            self.known(ifindex)
-        })
-    }
-
-    fn known(&self, ifindex: u32) -> Option<String> {
-        let by = |is: fn(&Known) -> Option<u32>| self.paths.iter().find(|(_, k)| is(k) == Some(ifindex));
-        by(|k| Some(k.now)).or_else(|| by(|k| k.before)).map(|(name, _)| name.clone())
+        self.learn(ctx);
+        let mut paths = self.paths.iter();
+        paths.find(|(_, k)| k.now == ifindex || k.before == Some(ifindex)).map(|(name, _)| name.clone())
     }
 
     fn store(&mut self, ctx: &Ctx, ev: RadioNoticeEvent, now: u64) {

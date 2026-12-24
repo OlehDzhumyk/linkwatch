@@ -102,7 +102,9 @@ is never counted as a kept line.
   acknowledgement" can be about a direct peer (TDLS). At most 10 events in a burst for each path and kind, then
   one in 10 s: the count of the others is `lost` of a `gap`. A `gap` without `lost` says that messages before it
   can be missing: the kernel dropped them, they could not be read, or the group was opened again (an interface
-  has a new kernel index: a reload of cfg80211 ends each membership without an error). linkwatch only listens: it never sets a CQM threshold.
+  has a new kernel index: a reload of cfg80211 ends each membership without an error). After such a
+  `gap` a second `on` is not stored when the state did not change: the `gap` and a `task_restart` mark the time.
+  linkwatch only listens: it never sets a CQM threshold.
 - `router.wan_rx_bytes`, `wan_tx_bytes`, `wan_rx_pkts` and `wan_tx_pkts` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that

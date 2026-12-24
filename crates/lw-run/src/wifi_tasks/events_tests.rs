@@ -69,6 +69,16 @@ fn some(name: &str) -> Option<String> {
 
 const GAP: Row = (RadioNotice::Gap, None, None, None, None);
 
+fn gone(ifindex: u32) -> MlmeEvent {
+    MlmeEvent::Disconnect { ifindex, bssid: None, reason_code: Some(3), by_ap: Some(false), timed_out: false }
+}
+
+/// The path of each disconnect.
+fn disconnected(events: &[EventKind]) -> Vec<String> {
+    let path = |e: &EventKind| if let EventKind::WifiDisconnect { iface, .. } = e { Some(iface.clone()) } else { None };
+    events.iter().filter_map(path).collect()
+}
+
 fn add_wifi(ctx: &Ctx, names: &[&str]) {
     ctx.ifaces.add_new(names.iter().map(|n| (n.to_string(), IfaceRole::Wifi)).collect());
 }
@@ -213,7 +223,6 @@ async fn the_last_disconnect_of_an_adapter_is_kept() {
     let mut feed = ctx.live.feed.subscribe();
     let index = Cell::new(IfaceIndex::Known(4));
     let mut l = opened(&ctx, |_: &str| index.get());
-    let gone = |ifindex| MlmeEvent::Disconnect { ifindex, bssid: None, reason_code: Some(3), by_ap: Some(false), timed_out: false };
     index.set(IfaceIndex::Gone);
     l.round(&ctx, &mut script([vec![gone(4), gone(7)]]), || S).unwrap();
     // An index that a look learned, and the one before it.
@@ -221,9 +230,61 @@ async fn the_last_disconnect_of_an_adapter_is_kept() {
     l.round(&ctx, &mut script([]), || 12 * S).unwrap();
     index.set(IfaceIndex::Gone);
     l.round(&ctx, &mut script([vec![gone(5), gone(4)]]), || 13 * S).unwrap();
-    let of = |e: &EventKind| if let EventKind::WifiDisconnect { iface, .. } = e { Some(iface.clone()) } else { None };
-    let paths: Vec<_> = events_so_far(&ctx, &mut feed).await.iter().filter_map(of).collect();
+    let paths = disconnected(&events_so_far(&ctx, &mut feed).await);
     assert_eq!(paths, ["wlx9"; 3], "one before the first look, two after it, and none of an interface that is not measured");
+}
+
+/// Review 0649 r2 f1: an index belongs to the name of now, also when the old name stays a path. The wrong name
+/// is the first or the last one in the map.
+#[tokio::test]
+async fn a_message_goes_to_the_name_that_has_the_index_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let (k, away) = (IfaceIndex::Known, IfaceIndex::Gone);
+    // (case, the index of wlan0 and wlx9 at the open, then in each second; the paths of messages 3 and 4)
+    let rows: [(&str, _, &[[IfaceIndex; 2]], [&str; 2]); 6] = [
+        ("wlan0 gets the name wlx9", [k(4), away], &[[away, k(4)]], ["-", "wlx9"]),
+        ("wlx9 gets the name wlan0", [away, k(4)], &[[k(4), away]], ["-", "wlan0"]),
+        ("the two exchange their names", [k(3), k(4)], &[[k(4), k(3)]], ["wlx9", "wlan0"]),
+        ("the old name has a new adapter", [k(4), away], &[[k(3), k(4)]], ["wlan0", "wlx9"]),
+        ("the previous index of wlan0", [k(4), away], &[[k(3), away], [k(3), k(4)]], ["wlan0", "wlx9"]),
+        ("the previous index of wlx9", [away, k(4)], &[[away, k(3)], [k(4), k(3)]], ["wlx9", "wlan0"]),
+    ];
+    for (case, at_open, then, want) in rows {
+        let (ctx, _stop) = ctx_on(&dir.path().join(case), &["eth0"], Config::default()).await;
+        add_wifi(&ctx, &["wlan0", "wlx9"]);
+        let mut feed = ctx.live.feed.subscribe();
+        let index = Cell::new(at_open);
+        let mut l = opened(&ctx, |name: &str| index.get()[usize::from(name == "wlx9")]);
+        let mut at = 0;
+        let mut round = |events| {
+            at += S;
+            l.round(&ctx, &mut script([events]), || at).unwrap();
+        };
+        round(vec![]);
+        for now in then {
+            index.set(*now);
+            round(vec![gone(77)]);
+        }
+        for (ifindex, want) in [3, 4].into_iter().zip(want) {
+            round(vec![gone(ifindex)]);
+            let got = disconnected(&events_so_far(&ctx, &mut feed).await);
+            assert_eq!(got.first().map_or("-", String::as_str), want, "{case}: index {ifindex}");
+        }
+    }
+}
+
+/// Review 0649 r2 f4: a path that joins between two looks does not wait for the next one.
+#[tokio::test]
+async fn a_path_that_joins_is_looked_at_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], Config::default()).await;
+    add_wifi(&ctx, &["wlo1"]);
+    let mut l = opened(&ctx, |name: &str| IfaceIndex::Known(if name == "wlo1" { 3 } else { 4 }));
+    let mut src = script([]);
+    l.round(&ctx, &mut src, || S).unwrap();
+    add_wifi(&ctx, &["wlx9"]);
+    l.round(&ctx, &mut src, || 2 * S).unwrap();
+    assert_eq!(src.reopened, 1);
 }
 
 /// Review 0649 f3: the content and the order of the events that are no notice.
@@ -243,7 +304,10 @@ async fn a_disconnect_and_an_association_keep_their_content_and_order() {
         MlmeEvent::Associated { ifindex: 3, bssid: ap(2), roam: true },
         MlmeEvent::Associated { ifindex: 7, bssid: ap(3), roam: true },
     ];
-    let second = vec![MlmeEvent::Disconnect { ifindex: 3, bssid: ap(2), reason_code: Some(4), by_ap: Some(true), timed_out: false }];
+    let second = vec![
+        MlmeEvent::Disconnect { ifindex: 3, bssid: ap(2), reason_code: Some(4), by_ap: Some(true), timed_out: false },
+        MlmeEvent::Disconnect { ifindex: 3, bssid: None, reason_code: None, by_ap: None, timed_out: true },
+    ];
     let mut src = script([first, second]);
     for at in 0..3 {
         l.round(&ctx, &mut src, || at * S).unwrap();
@@ -255,6 +319,7 @@ async fn a_disconnect_and_an_association_keep_their_content_and_order() {
         EventKind::ChannelChange { iface: "wlo1".into(), from_mhz: Some(5180), to_mhz: Some(5500), not_before: None },
         EventKind::Roam { iface: "wlo1".into(), from_bssid: ap(1), to_bssid: ap(2), not_before: None },
         EventKind::WifiDisconnect { iface: "wlo1".into(), bssid: ap(2), reason_code: Some(4), reason, by_ap: Some(true), timed_out: false },
+        EventKind::WifiDisconnect { iface: "wlo1".into(), bssid: None, reason_code: None, reason: None, by_ap: None, timed_out: true },
     ];
     assert_eq!(serde_json::to_value(&got).unwrap(), serde_json::to_value(want).unwrap());
 }
