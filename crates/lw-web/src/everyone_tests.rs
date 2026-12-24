@@ -295,7 +295,7 @@ async fn past_the_guard(st: &AppState, t: &Try, caller: Caller) -> Response {
     r.extensions_mut().insert(Peer { ip, local: t.local.parse().ok() });
     r.extensions_mut().insert(Role::Owner);
     r.extensions_mut().insert(caller);
-    routes().with_state(st.clone()).call(r).await.unwrap()
+    routes(st).with_state(st.clone()).call(r).await.unwrap()
 }
 
 fn everyone_caller() -> Caller {
