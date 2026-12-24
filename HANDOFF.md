@@ -31,7 +31,7 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 1. Collectors: 0840 (runs), 0832, 0677, 0683, 0684, 0685, 0643, 0668, 0687, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0830, 0831, 0833, 0834.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
-3. Export for an AI (0820): postponed until the collectors are done. 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
+3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
 4. macOS: 0756, 0757, 0761, then 0678, 0679 after 0632. CVE: 0705, 0620, 0621.
 5. Home device history 0691-0697 (ADR 0026); briefs exist for 0691, 0692, 0693.
 6. Load test between two own devices 0708-0715: after 0642 and the console 0717-0720.
@@ -53,7 +53,7 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 - Report line 3 is `BRANCH: <name> (head ...)`: no comma after the name. A brief has `Files you own:` (backticked paths only) and `Base:`.
 - Owner-only files: `.agent-kit.toml`, `ci/remote.conf`, `ci/Containerfile`, `scripts/ci.sh`, `.github/workflows`.
 - Held branches, do not merge or delete: `t3/w45-0326-2b-red`, `t3/task-0612-red`, `t3/w8-tick`, `t3/task-0340-on-base`, `t3/task-0316-f3`, `t3/task-0320`.
-- Unmerged, owner decides: `t3/718c924f`, `t3/ed7720a7` (uncommitted test edits), `t3/implement-task-0247`, `-0283`, `-0292-on-base`, `t3/review-0316-f3-restart-episode`, `t3/review-0322-verdict-refactor`, `t3/review-one-path-verdict-0323`.
+- Unmerged, owner decides: `t3/718c924f`, `t3/ed7720a7` (uncommitted test edits), `t3/implement-task-0247`, `t3/implement-task-0283`, `t3/implement-task-0292-on-base`, `t3/review-0316-f3-restart-episode`, `t3/review-0322-verdict-refactor`, `t3/review-one-path-verdict-0323`.
 
 ## 6. Pending
 - When neon has quota: one cumulative review of the risky changes since 2026-12-19.
