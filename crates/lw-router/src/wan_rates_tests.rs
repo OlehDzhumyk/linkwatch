@@ -85,6 +85,13 @@ fn a_total_that_went_back_over_a_sleep_gives_no_rate() {
     assert_eq!(rx_mbps(&polls), [None, None, Some(0.8)]);
 }
 
+/// Task 0826: the router cleared its counters while the host was awake. An overflow would be 691 Mbit/s.
+#[test]
+fn a_total_that_went_back_and_can_be_a_reset_gives_no_rate() {
+    let polls = [(rx(3 * GB), at(0, 0)), (rx(5000), at(15, 0)), (rx(5000 + 1_500_000), at(30, 0))];
+    assert_eq!(rx_mbps(&polls), [None, None, Some(0.8)]);
+}
+
 /// I3: the values of the version before task 0824, for a host that does not sleep.
 #[test]
 fn a_host_that_does_not_sleep_has_the_rates_as_before() {
