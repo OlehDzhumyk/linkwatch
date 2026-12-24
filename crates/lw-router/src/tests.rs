@@ -84,8 +84,9 @@ fn http_chunked_and_counter_deltas() {
     assert_eq!(counter_delta(0, 10_000_000_000_000, 1.0, 1e9), CounterDelta::Reset);
 }
 
-/// Task 0667: what one poll of a router gives that has the description and answers each action with `answer`.
-async fn poll_of(answer: &'static str) -> anyhow::Result<RouterSample> {
+/// Task 0667: what one poll of a router gives that has the description, and answers the actions of the first
+/// service with `common` and that of the second one with `conn`.
+async fn poll_of(common: &'static str, conn: &'static str) -> anyhow::Result<RouterSample> {
     const DESC: &str = "HTTP/1.1 200 OK\r\n\r\n<root><service>\
         <serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType><controlURL>/c</controlURL></service><service>\
         <serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/i</controlURL></service></root>";
@@ -101,7 +102,12 @@ async fn poll_of(answer: &'static str) -> anyhow::Result<RouterSample> {
                     _ => break,
                 }
             }
-            let _ = c.write_all(if req.starts_with(b"GET") { DESC } else { answer }.as_bytes()).await;
+            let answer = match &req {
+                r if r.starts_with(b"GET") => DESC,
+                r if r.starts_with(b"POST /c") => common,
+                _ => conn,
+            };
+            let _ = c.write_all(answer.as_bytes()).await;
         }
     });
     let cfg = RouterConfig { upnp_url, ..Default::default() };
@@ -120,10 +126,12 @@ async fn a_poll_without_a_value_is_an_error_that_says_if_an_answer_came() {
         ("the connection closes without a byte", "", false),
     ];
     for (case, answer, came) in rows {
-        let e = poll_of(answer).await.expect_err(case);
+        let e = poll_of(answer, answer).await.expect_err(case);
         assert_eq!(e.is::<BadAnswer>(), came, "{case}: {e:#}");
     }
-    let ok = poll_of("HTTP/1.1 200 OK\r\n\r\n<NewLastConnectionError>ERROR_NONE</NewLastConnectionError>").await.unwrap();
+    let e = poll_of("", "HTTP/1.1 500 Error\r\n\r\n").await.expect_err("silence, then an error");
+    assert!(e.is::<BadAnswer>(), "one answer came: {e:#}");
+    let ok = poll_of("", "HTTP/1.1 200 OK\r\n\r\n<NewLastConnectionError>ERROR_NONE</NewLastConnectionError>").await.unwrap();
     assert_eq!(ok.last_error, None, "the router says that it has no error: a value");
 }
 
