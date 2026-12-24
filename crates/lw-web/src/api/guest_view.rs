@@ -25,7 +25,17 @@
 //!
 //! Every record type (`guest_view/records.rs`), event kind (`guest_view/events.rs`) and response field
 //! (below) is named, with no `_` arm (tasks 0486, 0491): a new kind or field does not compile until it
-//! is decided there.
+//! is decided there. **To add a field of a record or an event** (task 0751): the build stops in
+//! those two files until you name it.
+//! 1. A number, a flag, a time or a code of ours that a guest may see: write `field: _`. It goes
+//!    out as stored.
+//! 2. A value that names the home, a person, a device or the ISP (an address, a network name, a
+//!    hash, an identifier): name the field and clear it, with a short reason.
+//! 3. A free text or a map with free keys: clear it, or drop the entries that [`holds_private`]
+//!    finds.
+//! 4. Decide the same field in `crates/lw-store/src/evidence/redact/`, and add it to a test of both.
+//!
+//! Never write `..` or a `(_)` arm for a value with fields: then the build does not stop.
 
 mod events;
 mod records;
@@ -40,7 +50,7 @@ use crate::model::{
 use crate::site::{BuildingView, PointView};
 use crate::start_check::{FirstRun, StartCheck, StartCheckItem, StartCheckLine};
 use axum::response::IntoResponse;
-use records::{drop_network_ids, strip, strip_sample, strip_scan, strip_speed};
+use records::{drop_network_ids, strip, strip_router, strip_sample, strip_scan, strip_speed};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
@@ -55,7 +65,15 @@ pub(crate) fn for_role(env: &Envelope, role: Role) -> Cow<'_, Envelope> {
         return Cow::Borrowed(env);
     }
     let mut out = env.clone();
-    strip(&mut out.rec);
+    let Envelope {
+        v: _,       // the version of the format
+        run: _,     // a random identifier of one run of the service: it names no place and no device
+        seq: _,     // a count of lines
+        ts: _,      // the time of the line
+        mono_ns: _, // the time since the start of the host
+        rec,
+    } = &mut out;
+    strip(rec);
     if out == *env { Cow::Borrowed(env) } else { Cow::Owned(out) }
 }
 
@@ -126,7 +144,7 @@ impl LiveCopies {
             last: by_name(&snap.ifaces, |i| i.last.as_ref().and_then(|s| sample_for(s, role))),
             wifi: by_name(&snap.ifaces, |i| i.wifi.as_ref().and_then(|w| copy_for(w, role, drop_network_ids))),
             scan: by_name(&snap.last_scan, |r| copy_for(r, role, strip_scan)),
-            router: snap.router.as_ref().and_then(|r| copy_for(r, role, |r| r.model = None)),
+            router: snap.router.as_ref().and_then(|r| copy_for(r, role, strip_router)),
             meta: snap.session.as_ref().and_then(|m| copy_for(m, role, strip_meta)),
         }
     }
@@ -173,16 +191,19 @@ pub(super) fn strip_meta(m: &mut SessionMeta) {
 /// The gateway address and MAC, the BSSIDs and the ISP hop. The subnet stays: a LAN prefix that
 /// many homes share.
 fn drop_network_addresses(f: &mut NetworkFingerprint) {
-    *f = NetworkFingerprint { subnet: f.subnet.take(), ..NetworkFingerprint::default() };
+    let NetworkFingerprint { gateway_ip, gateway_mac, subnet: _, bssids, isp_hop } = f;
+    (*gateway_ip, *gateway_mac, *isp_hop) = (None, None, None);
+    bssids.clear();
 }
 
-/// Every IPv6 address of the link goes: the IPv6 part is cleared as a whole, so a later address
-/// field goes too (fails closed). The flag of a failed DAD stays: it is an observer fact. The IPv4
-/// address and the gateway become `0.0.0.0` when they are there (task 0540 f1): a guest still
-/// sees whether the path has an address.
+/// Every IPv6 address of the link goes. The flag of a failed DAD stays: it is an observer fact. The
+/// IPv4 address and the gateway become `0.0.0.0` when they are there (task 0540 f1): a guest still
+/// sees whether the path has an address. The link flags, the prefix length and the byte counts stay.
 fn hide_addresses(l: &mut LinkState) {
-    l.v6 = Link6 { ipv6_dad_failed: l.v6.ipv6_dad_failed, ..Link6::default() };
-    for a in [&mut l.ipv4, &mut l.gateway].into_iter().flatten() {
+    let LinkState { present: _, up: _, carrier: _, ipv4, prefix_len: _, gateway, rx_bytes: _, tx_bytes: _, v6 } = l;
+    let Link6 { ipv6, ipv6_dad_failed: _, gateway6 } = v6;
+    (*ipv6, *gateway6) = (None, None);
+    for a in [ipv4, gateway].into_iter().flatten() {
         *a = Ipv4Addr::UNSPECIFIED;
     }
 }
@@ -209,6 +230,12 @@ pub(crate) fn scrub_text(s: &str) -> Cow<'_, str> {
     lw_model::mask_text(s, lw_model::Audience::Guest)
 }
 
+/// Whether the form rule hides a part of `text`. An interface name made from a MAC does not count:
+/// it leaves the host under its alias ([`alias_names`]).
+fn holds_private(text: &str) -> bool {
+    matches!(scrub_text(&lw_model::alias_mac_names(text)), Cow::Owned(_))
+}
+
 /// [`scrub_text`] on every string of `v`. An object key that is an address goes with its value
 /// (`dns_servers` of a report is keyed by the server address). A key made from a MAC-form interface
 /// name stays under its alias ([`alias_names`]): a `summary.json` map is keyed by the path
@@ -219,11 +246,7 @@ pub(crate) fn scrub_value(v: &mut serde_json::Value) {
         Value::String(s) => scrub_in_place(s),
         Value::Array(a) => a.iter_mut().for_each(scrub_value),
         Value::Object(m) => {
-            rekey(m, |k| {
-                let aliased = lw_model::alias_mac_names(k);
-                let clean = matches!(scrub_text(&aliased), Cow::Borrowed(_));
-                clean.then(|| aliased.into_owned())
-            });
+            rekey(m, |k| (!holds_private(k)).then(|| lw_model::alias_mac_names(k).into_owned()));
             m.values_mut().for_each(scrub_value);
         }
         Value::Null | Value::Bool(_) | Value::Number(_) => {}

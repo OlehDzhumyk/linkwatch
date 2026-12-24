@@ -1,10 +1,15 @@
-//! The bundle rules of the records: one allow-list per record type (the parent module has the rules
-//! for names and addresses). A record type with no rule is copied as `{ts, type}` only.
+//! The bundle rules of the records: one allow-list per record type (the parent module has the
+//! shared rules for names and addresses, and says how to add a field). Every type and every field
+//! is named, with no `_` arm and no `..`.
 
-use super::{Obj, Redactor, Section, bare, link, numbers};
-use crate::model::{Envelope, HostRole, Ipv4Scope, ProbeResult, Record, Sample, ScanReport, WifiStation};
+use super::{Obj, Redactor, Section, codes, holds_private, link};
+use crate::model::{
+    ChannelLoad, Envelope, HostCounters, HostRole, HostSample, Ipv4Scope, LanSample, LinkCounters, MultiResult, ProbeResult, Record,
+    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SurveyEntry, WifiStation,
+};
 use chrono::{DateTime, Utc};
-use serde_json::{Map, Value};
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
 impl Redactor {
@@ -14,68 +19,297 @@ impl Redactor {
             Record::Sample(s) => (Section::Samples, sample(ts, s)),
             Record::Event(ev) => self.event(ts, ev),
             Record::Wifi(w) => (Section::Wifi, self.station(ts, w)),
-            Record::Survey { iface, entries } => (Section::Wifi, Obj::new(ts, "survey").put("iface", iface).put("entries", entries).done()),
-            Record::ChannelLoad(c) => (Section::Wifi, Obj::new(ts, "channel_load").put("value", c).done()),
+            Record::Survey { iface, entries } => {
+                let entries: Vec<Value> = entries.iter().map(survey_entry).collect();
+                (Section::Wifi, Obj::new(ts, "survey").put("iface", iface).put("entries", entries).done())
+            }
+            Record::ChannelLoad(c) => (Section::Wifi, Obj::new(ts, "channel_load").put("value", channel_load(c)).done()),
             Record::Scan(s) => (Section::Scan, self.scan(ts, s)),
-            Record::Host(h) => (Section::Host, numbers(Obj::new(ts, "host"), h).put("wifi_power_save", &h.wifi_power_save).done()),
-            Record::Router(r) => (Section::Host, numbers(Obj::new(ts, "router"), r).done()),
-            Record::Lan(l) => (Section::Host, numbers(Obj::new(ts, "lan"), l).put("iface", &l.iface).done()),
+            Record::Host(h) => (Section::Host, host(ts, h)),
+            Record::Router(r) => (Section::Host, router(ts, r)),
+            Record::Lan(l) => (Section::Host, lan(ts, l)),
             Record::Counters(c) => (Section::Counters, counters(ts, c)),
-            Record::Speed(_) | Record::Heartbeat { .. } => return None,
-            other => (Section::Host, bare(ts, other, "type")),
+            // No section holds them: a speed test has its URL, a heartbeat has no fact of the network.
+            Record::Speed(_) | Record::Heartbeat { uptime_s: _ } => return None,
+            // A type of a newer version: nobody knows what is in it.
+            Record::Unknown => (Section::Host, Obj::new(ts, "unknown").done()),
         })
     }
 
     fn station(&self, ts: DateTime<Utc>, w: &WifiStation) -> Value {
+        let WifiStation {
+            iface,
+            connected,
+            bssid,
+            ssid: _, // the name of a network
+            freq_mhz,
+            channel,
+            width_mhz,
+            signal_dbm,
+            signal_avg_dbm,
+            tx_bitrate_mbps,
+            rx_bitrate_mbps,
+            tx_retries,
+            tx_failed,
+            beacon_loss,
+            connected_s,
+            power_save,
+            // Harmless, but no reader of a bundle asked for them yet.
+            tx_mcs: _,
+            tx_nss: _,
+            tx_rate_width_mhz: _,
+            expected_tput_mbps: _,
+            beacon_rx: _,
+            rx_drop_misc: _,
+            chain_signal_dbm: _,
+            inactive_ms: _,
+            fcs_errors: _,
+        } = w;
         Obj::new(ts, "wifi")
-            .put("iface", &w.iface)
-            .put("connected", w.connected)
-            .put("bssid", self.ap_name(w.bssid.as_ref()))
-            .put("freq_mhz", w.freq_mhz)
-            .put("channel", w.channel)
-            .put("width_mhz", w.width_mhz)
-            .put("signal_dbm", w.signal_dbm)
-            .put("signal_avg_dbm", w.signal_avg_dbm)
-            .put("tx_bitrate_mbps", w.tx_bitrate_mbps)
-            .put("rx_bitrate_mbps", w.rx_bitrate_mbps)
-            .put("tx_retries", w.tx_retries)
-            .put("tx_failed", w.tx_failed)
-            .put("beacon_loss", w.beacon_loss)
-            .put("connected_s", w.connected_s)
-            .put("power_save", w.power_save)
+            .put("iface", iface)
+            .put("connected", connected)
+            .put("bssid", self.ap_name(bssid.as_ref()))
+            .put("freq_mhz", freq_mhz)
+            .put("channel", channel)
+            .put("width_mhz", width_mhz)
+            .put("signal_dbm", signal_dbm)
+            .put("signal_avg_dbm", signal_avg_dbm)
+            .put("tx_bitrate_mbps", tx_bitrate_mbps)
+            .put("rx_bitrate_mbps", rx_bitrate_mbps)
+            .put("tx_retries", tx_retries)
+            .put("tx_failed", tx_failed)
+            .put("beacon_loss", beacon_loss)
+            .put("connected_s", connected_s)
+            .put("power_save", power_save)
             .done()
     }
 
     fn scan(&mut self, ts: DateTime<Utc>, s: &ScanReport) -> Value {
-        let bss: Vec<Value> = s
-            .bss
-            .iter()
-            .map(|b| {
-                let mut o = Map::new();
-                o.insert("bssid".into(), Value::String(self.scan_name(&b.bssid)));
-                let rest = Obj(Map::new())
-                    .put("freq_mhz", b.freq_mhz)
-                    .put("channel", b.channel)
-                    .put("width_mhz", b.width_mhz)
-                    .put("signal_dbm", b.signal_dbm)
-                    .put("seen_ms_ago", b.seen_ms_ago)
-                    .put("associated", b.associated)
-                    .put("security", &b.security)
-                    .put("wps", b.wps)
-                    .put("pmf", &b.pmf)
-                    .put("bss_load_stations", b.bss_load_stations)
-                    .put("bss_load_util_255", b.bss_load_util_255);
-                o.extend(rest.0);
-                Value::Object(o)
-            })
-            .collect();
-        Obj::new(ts, "scan").put("iface", &s.iface).put("fresh", s.fresh).put("reason", &s.reason).put("bss", bss).done()
+        let ScanReport { iface, bss, fresh, reason } = s;
+        let bss: Vec<Value> = bss.iter().map(|b| self.bss(b)).collect();
+        Obj::new(ts, "scan").put("iface", iface).put("fresh", fresh).put("reason", reason).put("bss", bss).done()
+    }
+
+    fn bss(&mut self, b: &ScanBss) -> Value {
+        let ScanBss {
+            bssid,
+            ssid: _, // the name of a network
+            freq_mhz,
+            channel,
+            width_mhz,
+            signal_dbm,
+            seen_ms_ago,
+            associated,
+            security,
+            wps,
+            pmf,
+            bss_load_stations,
+            bss_load_util_255,
+            password: _, // for home mode in the process only (task 0570)
+        } = b;
+        Obj::part()
+            .put("bssid", self.scan_name(bssid))
+            .put("freq_mhz", freq_mhz)
+            .put("channel", channel)
+            .put("width_mhz", width_mhz)
+            .put("signal_dbm", signal_dbm)
+            .put("seen_ms_ago", seen_ms_ago)
+            .put("associated", associated)
+            .put("security", security)
+            .put("wps", wps)
+            .put("pmf", pmf)
+            .put("bss_load_stations", bss_load_stations)
+            .put("bss_load_util_255", bss_load_util_255)
+            .done()
     }
 }
 
-fn counters(ts: DateTime<Utc>, c: &crate::model::RunCounters) -> Value {
-    let links: Vec<Value> = c.links.iter().map(|l| numbers(Obj(Map::new()), l).put("iface", &l.iface).done()).collect();
-    Obj::new(ts, "counters").put("secs", c.secs).put("links", links).put("host", numbers(Obj(Map::new()), &c.host).done()).done()
+fn survey_entry(e: &SurveyEntry) -> Value {
+    let SurveyEntry { freq_mhz, in_use, noise_dbm, active_ms, busy_ms, rx_ms, tx_ms } = e;
+    Obj::part()
+        .put("freq_mhz", freq_mhz)
+        .put("in_use", in_use)
+        .put("noise_dbm", noise_dbm)
+        .put("active_ms", active_ms)
+        .put("busy_ms", busy_ms)
+        .put("rx_ms", rx_ms)
+        .put("tx_ms", tx_ms)
+        .done()
+}
+
+fn channel_load(c: &ChannelLoad) -> Value {
+    let ChannelLoad { iface, freq_mhz, noise_dbm, busy_pct, rx_pct, tx_pct, interval_ms } = c;
+    Obj::part()
+        .put("iface", iface)
+        .put("freq_mhz", freq_mhz)
+        .put("noise_dbm", noise_dbm)
+        .put("busy_pct", busy_pct)
+        .put("rx_pct", rx_pct)
+        .put("tx_pct", tx_pct)
+        .put("interval_ms", interval_ms)
+        .done()
+}
+
+fn host(ts: DateTime<Utc>, h: &HostSample) -> Value {
+    let HostSample {
+        cpu_pct,
+        load1,
+        mem_used_pct,
+        mem_avail_mb,
+        disk_free_bytes,
+        temp_c,
+        rpi_throttled,
+        throttled,
+        clock_synced,
+        wifi_power_save,
+        on_battery,
+        power_profile: _, // a text of the firmware, not a code of ours
+        tunnel_up,
+        vpn_default_route,
+    } = h;
+    // The keys are free text: only names of interfaces stay.
+    let power_save: BTreeMap<_, _> = wifi_power_save.iter().filter(|(name, _)| !holds_private(name)).collect();
+    Obj::new(ts, "host")
+        .put("cpu_pct", cpu_pct)
+        .put("load1", load1)
+        .put("mem_used_pct", mem_used_pct)
+        .put("mem_avail_mb", mem_avail_mb)
+        .put("disk_free_bytes", disk_free_bytes)
+        .put("temp_c", temp_c)
+        .put("rpi_throttled", rpi_throttled)
+        .put_true("throttled", *throttled)
+        .put("clock_synced", clock_synced)
+        .put("wifi_power_save", power_save)
+        .put("on_battery", on_battery)
+        .put("tunnel_up", tunnel_up)
+        .put("vpn_default_route", vpn_default_route)
+        .done()
+}
+
+fn router(ts: DateTime<Utc>, r: &RouterSample) -> Value {
+    let RouterSample {
+        // Texts of the router: the model names it, and the others are not codes of ours.
+        source: _,
+        model: _,
+        wan_access: _,
+        phy_status: _,
+        wan_status: _,
+        last_error: _,
+        uptime_s,
+        link_down_mbps,
+        link_up_mbps,
+        wan_rx_mbps,
+        wan_tx_mbps,
+        wan_rx_pps,
+        wan_tx_pps,
+        bytes_saturated,
+    } = r;
+    Obj::new(ts, "router")
+        .put("uptime_s", uptime_s)
+        .put("link_down_mbps", link_down_mbps)
+        .put("link_up_mbps", link_up_mbps)
+        .put("wan_rx_mbps", wan_rx_mbps)
+        .put("wan_tx_mbps", wan_tx_mbps)
+        .put("wan_rx_pps", wan_rx_pps)
+        .put("wan_tx_pps", wan_tx_pps)
+        .put_true("bytes_saturated", *bytes_saturated)
+        .done()
+}
+
+fn lan(ts: DateTime<Utc>, l: &LanSample) -> Value {
+    let LanSample { iface, prefix_len, probed, ping_alive, arp_alive, unique_seen } = l;
+    Obj::new(ts, "lan")
+        .put("iface", iface)
+        .put("prefix_len", prefix_len)
+        .put("probed", probed)
+        .put("ping_alive", ping_alive)
+        .put("arp_alive", arp_alive)
+        .put("unique_seen", unique_seen)
+        .done()
+}
+
+fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
+    let RunCounters { secs, links, host, not_seen } = c;
+    let ifaces: Vec<&str> = links.iter().map(|l| l.iface.as_str()).collect();
+    let not_seen: Vec<String> = not_seen.iter().map(|text| codes::not_seen(text, &ifaces)).collect();
+    let links: Vec<Value> = links.iter().map(link_counters).collect();
+    Obj::new(ts, "counters")
+        .put("secs", secs)
+        .put("links", links)
+        .put("host", host_counters(host))
+        // The sources that this read could not see, as codes. Absent: each source was seen. In a
+        // bundle from an older version: not known.
+        .put("not_seen", (!not_seen.is_empty()).then_some(not_seen))
+        .done()
+}
+
+fn link_counters(l: &LinkCounters) -> Value {
+    let LinkCounters {
+        iface,
+        carrier_changes,
+        rx_errors,
+        tx_errors,
+        rx_dropped,
+        tx_dropped,
+        rx_crc_errors,
+        speed_mbps,
+        duplex: _, // a text of the kernel, not a code of ours
+    } = l;
+    Obj::part()
+        .put("iface", iface)
+        .put("carrier_changes", carrier_changes)
+        .put("rx_errors", rx_errors)
+        .put("tx_errors", tx_errors)
+        .put("rx_dropped", rx_dropped)
+        .put("tx_dropped", tx_dropped)
+        .put("rx_crc_errors", rx_crc_errors)
+        .put("speed_mbps", speed_mbps)
+        .done()
+}
+
+fn host_counters(h: &HostCounters) -> Value {
+    let HostCounters {
+        icmp_in_errors,
+        tcp_retrans,
+        udp_rcvbuf_errors,
+        softnet_dropped,
+        oom_kills,
+        swap_in,
+        swap_out,
+        cpu_stall_us,
+        io_stall_us,
+        memory_stall_us,
+        // Lists with texts of the kernel; no reader of a bundle asked for them yet.
+        rfkill: _,
+        power_supplies: _,
+        pcie_errors: _,
+        cpu_khz,
+        cpu_max_khz,
+        core_throttles,
+        package_throttles,
+        tunnel_up,
+        vpn_active,
+        trace_dropped,
+    } = h;
+    Obj::part()
+        .put("icmp_in_errors", icmp_in_errors)
+        .put("tcp_retrans", tcp_retrans)
+        .put("udp_rcvbuf_errors", udp_rcvbuf_errors)
+        .put("softnet_dropped", softnet_dropped)
+        .put("oom_kills", oom_kills)
+        .put("swap_in", swap_in)
+        .put("swap_out", swap_out)
+        .put("cpu_stall_us", cpu_stall_us)
+        .put("io_stall_us", io_stall_us)
+        .put("memory_stall_us", memory_stall_us)
+        .put("cpu_khz", cpu_khz)
+        .put("cpu_max_khz", cpu_max_khz)
+        .put("core_throttles", core_throttles)
+        .put("package_throttles", package_throttles)
+        .put("tunnel_up", tunnel_up)
+        .put("vpn_active", vpn_active)
+        .put("trace_dropped", trace_dropped)
+        .done()
 }
 
 /// The role of a DNS server address: the gateway of the path, else the lease role of its scope
@@ -92,39 +326,71 @@ fn dns_role(server: Ipv4Addr, gateway: Option<Ipv4Addr>) -> &'static str {
 }
 
 fn probe(p: Option<&ProbeResult>, gateway: Option<Ipv4Addr>) -> Option<Value> {
-    p.map(|p| {
-        Obj(Map::new())
-            .put("ok", p.ok)
-            .put("rtt_ms", p.rtt_ms)
-            .put("err", &p.err)
-            .put("server", p.server.map(|s| dns_role(s, gateway)))
-            .done()
-    })
+    // `host_ms`: task 0702 decides it.
+    let ProbeResult { ok, rtt_ms, err, server, host_ms: _ } = p?;
+    let server = server.map(|s| dns_role(s, gateway));
+    Some(Obj::part().put("ok", ok).put("rtt_ms", rtt_ms).put("err", err).put("server", server).done())
+}
+
+fn multi(m: &MultiResult) -> Value {
+    let MultiResult { ok, of, rtt_ms, host_ms } = m;
+    Obj::part().put("ok", ok).put("of", of).put("rtt_ms", rtt_ms).put("host_ms", host_ms).done()
 }
 
 fn sample(ts: DateTime<Utc>, s: &Sample) -> Value {
+    let Sample {
+        iface,
+        role,
+        link: link_state,
+        gw,
+        isp,
+        net,
+        tcp,
+        dns,
+        dns_class,
+        dns_answer,
+        dns_used,
+        rx_delta,
+        tx_delta,
+        state,
+        speedtest_active,
+        overrun,
+        scan_active,
+        scan_external,
+        t,
+        freq_mhz,
+        pkt_delta,
+        v6,
+    } = s;
+    // The IPv6 probe results: no reader of a bundle asked for them yet.
+    let Sample6 { gw6: _, net6: _, tcp6: _, dns6: _, dns6_class: _, state6 } = v6;
     // Without a read link the gateway is not known: a DNS server then gets the role of its scope.
-    let gw = s.link.as_ref().and_then(|l| l.gateway);
+    let gateway = link_state.as_ref().and_then(|l| l.gateway);
     Obj::new(ts, "sample")
-        .put("t", s.t)
-        .put("iface", &s.iface)
-        .put("role", s.role)
-        .put("state", s.state)
-        .put_read("link", s.link.as_ref().map(link))
-        .put("gw", probe(s.gw.as_ref(), gw))
-        .put("isp", probe(s.isp.as_ref(), gw))
-        .put("net", &s.net)
-        .put("tcp", &s.tcp)
-        .put("dns", probe(s.dns.as_ref(), gw))
-        .put("dns_class", s.dns_class)
-        .put("dns_answer", s.dns_answer)
-        .put("dns_used", s.dns_used)
-        .put_read("rx_delta", s.rx_delta)
-        .put_read("tx_delta", s.tx_delta)
-        .put("speedtest_active", s.speedtest_active)
-        .put("overrun", s.overrun)
-        .put("scan_active", s.scan_active)
-        .put("freq_mhz", s.freq_mhz)
-        .put("pkt_delta", s.pkt_delta)
+        .put("t", t)
+        .put("iface", iface)
+        .put("role", role)
+        .put("state", state)
+        .put_read("link", link_state.as_ref().map(link))
+        .put("gw", probe(gw.as_ref(), gateway))
+        .put("isp", probe(isp.as_ref(), gateway))
+        .put("net", multi(net))
+        .put("tcp", tcp.as_ref().map(multi))
+        .put("dns", probe(dns.as_ref(), gateway))
+        .put("dns_class", dns_class)
+        .put("dns_answer", dns_answer)
+        .put("dns_used", dns_used)
+        .put_read("rx_delta", *rx_delta)
+        .put_read("tx_delta", *tx_delta)
+        .put("speedtest_active", speedtest_active)
+        .put("overrun", overrun)
+        .put("scan_active", scan_active)
+        // `true`: another program scanned in this tick; `false`: none did. Absent: not known (no
+        // listener, a cable, an older session).
+        .put("scan_external", scan_external)
+        .put("freq_mhz", freq_mhz)
+        .put("pkt_delta", pkt_delta)
+        // The IPv6 state of the path, with the words of `state`. Absent: IPv6 was not measured.
+        .put("state6", state6)
         .done()
 }

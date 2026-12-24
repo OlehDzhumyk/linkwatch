@@ -1,0 +1,108 @@
+//! The bundle rules field by field (task 0751): what a line keeps, and that no free text brings an
+//! address into the bundle. The addresses are invented (documentation ranges).
+
+use super::redact_tests::bundled;
+use serde_json::{Value, json};
+
+const TS: &str = "2026-03-01T12:00:00.000Z";
+const ADDR: &str = "192.0.2.7";
+const ADDR6: &str = "2001:db8::7";
+
+/// Each free text and free key: the copy has the typed fields and not the text (review 0750 f2).
+#[test]
+fn no_free_text_brings_an_address_into_the_bundle() {
+    let text = format!("connect {ADDR}:53 via {ADDR6} refused");
+    let rows = [
+        (
+            json!({"kind": "task_restart", "task": "wlo1 probe", "error": text}),
+            json!({"ts": TS, "type": "task_restart", "task": "wlo1 probe"}),
+        ),
+        (
+            json!({"kind": "host_alert", "alert": "driver_reset", "detail": text, "iface": "wlo1", "cause": "gone"}),
+            json!({"ts": TS, "type": "host_alert", "alert": "driver_reset", "iface": "wlo1", "cause": "gone"}),
+        ),
+        (
+            json!({"kind": "security", "detector": "rogue_gateway", "severity": "high", "detail": text}),
+            json!({"ts": TS, "type": "security", "detector": "rogue_gateway", "severity": "high"}),
+        ),
+        (json!({"kind": "note", "text": text}), json!({"ts": TS, "type": "note"})),
+        (json!({"kind": "stop", "reason": text}), json!({"ts": TS, "type": "stop"})),
+        (
+            json!({"type": "host", "clock_synced": true, "wifi_power_save": {"wlo1": true, (ADDR): true, (ADDR6): false}}),
+            json!({"ts": TS, "type": "host", "clock_synced": true, "wifi_power_save": {"wlo1": true}}),
+        ),
+    ];
+    for (event, want) in rows {
+        assert_eq!(bundled(event), want);
+    }
+}
+
+/// Review 0750 f4: the harmless fields stay in the copy. The text of the reason and the SSID do not.
+#[test]
+fn a_disconnect_keeps_its_reason_code_and_a_station_its_signal() {
+    let disconnect = json!({"kind": "wifi_disconnect", "iface": "wlo1", "bssid": "02:00:00:00:00:aa", "reason_code": 3,
+        "reason": ADDR, "by_ap": true, "timed_out": true});
+    let want = json!({"ts": TS, "type": "wifi_disconnect", "iface": "wlo1", "bssid": "ap1", "reason_code": 3, "by_ap": true,
+        "timed_out": true});
+    assert_eq!(bundled(disconnect), want);
+
+    let shown: Value = json!({"iface": "wlo1", "connected": true, "freq_mhz": 5180, "channel": 36, "width_mhz": 80, "signal_dbm": -61,
+        "signal_avg_dbm": -62, "tx_bitrate_mbps": 433.3, "rx_bitrate_mbps": 390.0, "tx_retries": 5, "tx_failed": 1,
+        "beacon_loss": 2, "connected_s": 77, "power_save": false});
+    let (mut station, mut want) = (shown.clone(), shown);
+    (station["type"], station["bssid"], station["ssid"]) = ("wifi".into(), "02:00:00:00:00:aa".into(), "PlantedHomeNet".into());
+    (want["type"], want["bssid"], want["ts"]) = ("wifi".into(), "ap1".into(), TS.into());
+    assert_eq!(bundled(station), want);
+}
+
+/// The kinds that the bundle does not carry: the line says that there was one, and no more.
+#[test]
+fn a_kind_that_the_bundle_does_not_carry_keeps_its_time_and_name() {
+    let rows = [
+        json!({"kind": "public_addr", "iface": "wlo1", "source": "wan_ip", "hash": "a1b2c3d4", "class": "public"}),
+        json!({"kind": "evidence_level", "level": "basic", "configured": "basic", "why": "start"}),
+    ];
+    for event in rows {
+        assert_eq!(bundled(event.clone()), json!({"ts": TS, "type": event["kind"]}));
+    }
+}
+
+/// Task 0751: a tick says if another program scanned, and how IPv6 was, with roles for addresses.
+#[test]
+fn a_sample_has_the_foreign_scan_and_the_state_of_ipv6_without_an_address() {
+    let sample = |link: Value, more: Value| {
+        let mut s = json!({"type": "sample", "iface": "wlo1", "role": "wifi", "link": link, "net": {"ok": 0, "of": 3},
+            "rx_delta": null, "tx_delta": null, "state": "ok", "speedtest_active": false, "overrun": false});
+        s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        bundled(s)
+    };
+    let link = json!({"present": true, "up": true, "carrier": true, "ipv4": null, "prefix_len": null, "gateway": null,
+        "rx_bytes": 1, "tx_bytes": 2});
+    let mut link6 = link.clone();
+    (link6["ipv6"], link6["gateway6"], link6["ipv6_dad_failed"]) = (ADDR6.into(), "fe80::7".into(), true.into());
+
+    let got = sample(link6, json!({"scan_external": true, "state6": "isp_down"}));
+    assert_eq!((&got["scan_external"], &got["state6"]), (&json!(true), &json!("isp_down")));
+    let l = &got["link"];
+    assert_eq!((&l["ipv6"], &l["gateway6"], &l["ipv6_dad_failed"]), (&json!("self"), &json!("gateway"), &json!(true)));
+
+    // `false` is an answer; an absent value stays absent.
+    assert_eq!(sample(link.clone(), json!({"scan_external": false}))["scan_external"], json!(false));
+    let got = sample(link, json!({}));
+    for (part, key) in [(&got, "scan_external"), (&got, "state6"), (&got["link"], "ipv6"), (&got["link"], "gateway6")] {
+        assert_eq!(part.get(key), None, "{key}");
+    }
+    assert_eq!(got["link"].get("ipv6_dad_failed"), None);
+}
+
+/// Task 0751: the sources that a read did not see are codes; a text that is no code of ours is `other`.
+#[test]
+fn the_sources_that_were_not_seen_are_codes() {
+    let counters = |not_seen: Value| {
+        bundled(json!({"type": "counters", "secs": 60.0, "links": [{"iface": "wlo1"}, {"iface": "eth0"}], "host": {},
+            "not_seen": not_seen}))
+    };
+    let got = counters(json!(["eth0", "wlo1:pcie_errors", "rfkill", ADDR, ADDR6, "wlan7:duplex", format!("wlo1:{ADDR}")]));
+    assert_eq!(got["not_seen"], json!(["eth0", "wlo1:pcie_errors", "rfkill", "other", "other", "other", "other"]));
+    assert_eq!(counters(json!([])).get("not_seen"), None);
+}

@@ -90,8 +90,10 @@ is never counted as a kept line.
 - Evidence bundles (`<session>/evidence/<key>.json.gz` and `index.json`, ADR 0018): the same
   rules with their own version `EVIDENCE_SCHEMA_VERSION` (`crates/lw-model/src/model/evidence.rs`,
   `evidence_read`). Lines are redacted at write time by the allow-list of
-  `crates/lw-store/src/evidence/redact.rs`: a record or event kind with no rule keeps only `ts` and
-  `type`. Only `lw-store` `evidence/index.rs` writes the index; only `session::evidence` reads
+  `crates/lw-store/src/evidence/redact.rs`: a record or event kind of a newer version keeps only `ts`
+  and `type`. A new field or kind does not compile until this list and the guest view
+  (`crates/lw-web/src/api/guest_view.rs`) name it; the header of each file has the steps (task
+  0751). Only `lw-store` `evidence/index.rs` writes the index; only `session::evidence` reads
   bundles for a surface, and a file of a higher `v` is skipped as "newer bundle format".
   `testdata/compat/evidence/` pins one v1 bundle and one v1 index: never write them again.
   Retention (`crates/lw-store/src/retention/bundles.rs`) lists the bundles of a session from its
