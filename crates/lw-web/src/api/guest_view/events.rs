@@ -4,7 +4,8 @@
 use super::{drop_network_addresses, hide_addresses, scrub_in_place};
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace, PmtuEvent,
-    PmtuSize, PublicAddrEvent, ReaderStateEvent, RetentionDeletion, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
+    PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionDeletion, RetentionEvent, RtnlEvent, SignalSet, TraceHop,
+    UeventEvent,
 };
 use std::net::Ipv4Addr;
 
@@ -59,6 +60,8 @@ pub(super) fn strip_event(ev: &mut EventKind) {
         | EventKind::ReaderState(ReaderStateEvent {
             reader: _, iface: _, state: _, why: _, changes: _, since: _, left_out_ipv6: _, left_out_port: _,
         })
+        // Task 0649: codes and counts of the radio link, without an address or a name of a network.
+        | EventKind::RadioNotice(RadioNoticeEvent { notice: _, iface: _, packets: _, of: _, lost: _ })
         // `Unknown` holds no field.
         | EventKind::Unknown => {}
         EventKind::Manager(m) => keep_manager(m),
