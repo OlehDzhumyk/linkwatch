@@ -6,7 +6,7 @@
 
 use super::guest_routes::{FREE, PAST, PAST2, body, call, fixture, meta, write_meta};
 use crate::live::Live;
-use crate::model::SessionMeta;
+use crate::model::{Envelope, EventKind, Record, SessionMeta};
 use crate::{AppState, Role, WebRouterOpts};
 use std::path::Path;
 use std::sync::Arc;
@@ -209,9 +209,15 @@ async fn a_new_running_session_renews_the_names() {
 async fn an_export_has_the_names_of_now() {
     let dir = tempfile::tempdir().unwrap();
     let (gone, kept) = ("20260301T120000Z_Qone", "20260301T130000Z_Qb_Qf_Qspot");
-    // The records of the test session name this point in a host alert.
     let stored = vec![meta_of(gone, "Qone", "Qlabel"), meta_of(kept, "Qhouse/Qflat/Qspot", "Qlabel")];
+    let last = stored[1].started + chrono::TimeDelta::seconds(299);
     let state = state_of(dir.path(), stored, None, None).await;
+    // A text of the report that names the point.
+    let restart = EventKind::TaskRestart { task: "store".into(), error: "nothing at Qhouse/Qflat/Qspot".into() };
+    let line = Envelope { v: 1, run: "r".into(), seq: 9000, ts: last, mono_ns: 0, rec: Record::Event(restart) };
+    let file = dir.path().join(kept).join(crate::store::stream_file_name(crate::store::Stream::Events, last.date_naive()));
+    let mut file = std::fs::OpenOptions::new().append(true).open(file).unwrap();
+    std::io::Write::write_all(&mut file, (serde_json::to_string(&line).unwrap() + "\n").as_bytes()).unwrap();
     let export = async || call(&state, Role::View, "/api/report/export?session=20260301T130000Z&format=json").await.1;
     let before = export().await;
     assert!(before.contains("place-2") && !before.contains("place-1"), "{before}");
