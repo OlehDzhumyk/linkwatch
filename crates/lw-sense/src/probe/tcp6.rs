@@ -8,8 +8,9 @@
 //! [`super::tcp`].
 
 use super::bind::bind_socket;
+use super::tcp::connected;
 use super::v6::{Stage, code_at, is_local_error};
-use super::{err_code, errno, ms};
+use super::{err_code, errno, ms, tcp_info};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::io;
@@ -57,7 +58,8 @@ pub async fn connect(iface: &str, dst: SocketAddrV6, timeout_d: Duration) -> Pro
     let scope = if super::icmp6::is_link_local(*dst.ip()) { crate::link::ifindex_sysfs(iface).known().unwrap_or(0) } else { 0 };
     let start = Instant::now();
     match begun(&sock.connect(&SockAddr::from(SocketAddrV6::new(*dst.ip(), dst.port(), 0, scope)))) {
-        Begun::Connected | Begun::Refused => return ProbeResult::ok(ms(start.elapsed())),
+        Begun::Connected => return connected(start.elapsed(), tcp_info::handshake(&sock)),
+        Begun::Refused => return ProbeResult::ok(ms(start.elapsed())),
         Begun::Failed(code) => return ProbeResult::fail(code),
         Begun::Pending => {}
     }
@@ -72,7 +74,7 @@ pub async fn connect(iface: &str, dst: SocketAddrV6, timeout_d: Duration) -> Pro
         Ok(Ok(())) => stream.take_error().unwrap_or_else(Some),
     };
     match after {
-        None => ProbeResult::ok(ms(start.elapsed())),
+        None => connected(start.elapsed(), tcp_info::handshake(&stream)),
         Some(e) if e.kind() == io::ErrorKind::ConnectionRefused => ProbeResult::ok(ms(start.elapsed())),
         Some(e) => ProbeResult::fail(code_at(Stage::TcpConnect, &e)),
     }
