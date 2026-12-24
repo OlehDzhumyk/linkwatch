@@ -2,12 +2,15 @@
 //! reads. The watch is down while the group is not open: a tick then has no `scan_external`, which is "not
 //! known", never "no scan". That is the stored gap of this listener.
 //!
+//! The watch stays down for [`known_from`] after each open, also the first one: the start or the end of a scan can
+//! be from before the open, and nobody heard it.
+//!
 //! The group is opened again when an adapter is back (the rule and its reason: `group`, task 0825):
 //!
 //! | what happened | the watch |
 //! |---|---|
 //! | an adapter is away | not known for its path; the other paths go on |
-//! | an adapter is back, or a path is new | down for all paths, until the group is open again and a whole tick can follow |
+//! | an adapter is back, or a path is new | down for all paths, until the group is open again and [`known_from`] |
 //! | the same, and the open fails | down; the listener ends, and the supervisor starts it again |
 //! | the first open fails | down; one more try each minute |
 
@@ -46,24 +49,26 @@ impl GroupSource for wifi::ScanListener {
 
 fn scan_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
     let open = || wifi::ScanListener::open(group::limits::RECV_TIMEOUT);
-    match start(&ctx, link::ifindex_sysfs, open, |d| sleep_blocking_until_stop(&ctx, d)) {
+    match start(&ctx, link::ifindex_sysfs, open, |d| sleep_blocking_until_stop(&ctx, d), clock::mono_ns) {
         Some(listener) => listen(&ctx, listener, clock::mono_ns),
         None => Ok(()),
     }
 }
 
-/// The listener with its open group. `None`: the stop request came first.
+/// The listener with its open group. `None`: the stop request came first. `now_ns`: the monotonic time, read after
+/// the open.
 fn start<I: Fn(&str) -> IfaceIndex, S: GroupSource<Event = ScanEvent>>(
     ctx: &Ctx,
     index: I,
     open: impl FnMut() -> anyhow::Result<S>,
     sleep: impl FnMut(Duration) -> bool,
+    now_ns: impl Fn() -> u64,
 ) -> Option<Listener<I, S>> {
     let (paths, from) = group::start(ctx, RULE, index, open, sleep)?;
     let named = paths.present();
     ctx.scans.reindex(named.clone());
-    ctx.scans.set_up(true);
-    Some(Listener { paths, src: Heard { from, idle: false }, named, whole_from: None, _down: DownAtEnd(ctx.scans.clone()) })
+    let known_from = Some(known_from(ctx, now_ns()));
+    Some(Listener { paths, src: Heard { from, idle: false }, named, known_from, _down: DownAtEnd(ctx.scans.clone()) })
 }
 
 /// Listens until the stop request or an error.
@@ -106,9 +111,8 @@ struct Listener<I, S> {
     src: Heard<S>,
     /// The paths by index that the watch has.
     named: HashMap<u32, String>,
-    /// After an open during the run: the time from which each tick that ends began after the open. Until then the
-    /// watch stays down. None: the watch can be up.
-    whole_from: Option<u64>,
+    /// The time of [`known_from`] of the last open. Until then the watch stays down. None: the watch can be up.
+    known_from: Option<u64>,
     _down: DownAtEnd,
 }
 
@@ -133,11 +137,11 @@ impl<I: Fn(&str) -> IfaceIndex, S: GroupSource<Event = ScanEvent>> Listener<I, S
             Look::Reopen => {
                 watch.set_up(false);
                 self.paths.reopen(&mut self.src.from).inspect_err(|e| warn!("scan listener not open again: {e:#}"))?;
-                self.whole_from = Some(now_ns().saturating_add(longest_tick_ns(ctx)));
+                self.known_from = Some(known_from(ctx, now_ns()));
             }
             Look::Seen(_) => {
-                if self.whole_from.is_none_or(|from| now >= from) {
-                    self.whole_from = None;
+                if self.known_from.is_none_or(|from| now >= from) {
+                    self.known_from = None;
                     watch.set_up(true);
                 }
             }
@@ -167,11 +171,15 @@ impl ScanSource for Ends {
     }
 }
 
-/// The longest time from the start of a tick to its look at the scans: a probe waits for its timeout, and one
-/// period more for a busy host.
-fn longest_tick_ns(ctx: &Ctx) -> u64 {
+/// The time from which the scans of a tick are known after an open at `opened` (monotonic). Each tick that ends then
+/// began [`EXTERNAL_SCAN_MAX_S`](wifi::scan_limits::EXTERNAL_SCAN_MAX_S) or more after the open. So a scan that nobody
+/// heard start is over, and a scan that nobody heard end is closed in the tracker.
+fn known_from(ctx: &Ctx, opened: u64) -> u64 {
     let iv = &ctx.cfg.intervals;
-    iv.probe_ms.saturating_add(iv.probe_timeout_ms).saturating_mul(1_000_000)
+    // The longest tick: a probe waits for its timeout, and one period more for a busy host.
+    let tick = Duration::from_millis(iv.probe_ms.saturating_add(iv.probe_timeout_ms));
+    let wait = tick.saturating_add(wifi::scan_limits::EXTERNAL_SCAN_MAX_S);
+    opened.saturating_add(u64::try_from(wait.as_nanos()).unwrap_or(u64::MAX))
 }
 
 #[cfg(test)]

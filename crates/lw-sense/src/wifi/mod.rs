@@ -36,6 +36,8 @@ pub const NL_TIMEOUT: Duration = Duration::from_secs(2);
 #[derive(Debug)]
 pub struct Nl80211 {
     sock: GenlSocket,
+    /// The name of the family: "nl80211", another one only in a test.
+    name: &'static str,
     family: u16,
 }
 
@@ -50,9 +52,9 @@ struct IfaceInfo {
 impl Nl80211 {
     /// Opens a netlink socket and resolves the "nl80211" family.
     pub fn open() -> Result<Self> {
-        let mut sock = GenlSocket::open(NL_TIMEOUT)?;
-        let family = sock.family_id("nl80211").context("nl80211 is not available (no Wi-Fi driver loaded?)")?;
-        Ok(Self { sock, family })
+        let (mut sock, name) = (GenlSocket::open(NL_TIMEOUT)?, "nl80211");
+        let family = sock.family_id(name).context("nl80211 is not available (no Wi-Fi driver loaded?)")?;
+        Ok(Self { sock, name, family })
     }
 
     fn request(&mut self, cmd: u8, iface: &str, dump: bool) -> Result<Vec<Vec<u8>>> {
@@ -67,7 +69,7 @@ impl Nl80211 {
             let seq = sock.next_seq();
             sock.request(&attrs(MsgBuilder::new(id, flags, seq, cmd, 0)).finish(), seq)
         };
-        family::with_family(&mut self.sock, &mut self.family, send, |sock| sock.family_id("nl80211"))
+        family::with_family(&mut self.sock, &mut self.family, send, |sock| sock.family_id(self.name))
     }
 
     /// Station statistics of the AP we are associated with.
