@@ -460,8 +460,9 @@ fn a_scan_keeps_the_announced_load_of_an_access_point() {
     }
 }
 
-/// The bundle copy of a stored event line, as a reader loads the line.
-fn bundled(event: serde_json::Value) -> serde_json::Value {
+/// The bundle copy of a stored event line, as a reader loads the line. A `type` key makes it a line of
+/// another record type.
+pub(super) fn bundled(event: serde_json::Value) -> serde_json::Value {
     let mut line = serde_json::json!({"v": 1, "run": "r", "seq": 1, "ts": t0(), "mono_ns": 0, "type": "event"});
     line.as_object_mut().unwrap().extend(event.as_object().unwrap().clone());
     let e: crate::model::Envelope = serde_json::from_value(line).unwrap();

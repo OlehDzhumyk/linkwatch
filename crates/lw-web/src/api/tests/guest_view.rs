@@ -87,6 +87,15 @@ fn trace_to(target: [u8; 4]) -> EventKind {
     })
 }
 
+fn public_addr(hash: &str) -> EventKind {
+    EventKind::PublicAddr(crate::model::PublicAddrEvent {
+        iface: "wlo1".into(),
+        source: crate::model::PublicAddrSource::Stun,
+        hash: hash.into(),
+        class: crate::model::PublicAddrClass::Cgnat,
+    })
+}
+
 fn json(e: &Envelope) -> String {
     serde_json::to_string(e).unwrap()
 }
@@ -160,6 +169,8 @@ fn hidden_rows() -> Vec<(&'static str, EventKind, Vec<String>)> {
             EventKind::TaskRestart { task: "wlo1 probe".into(), error: format!("connect {}:53 refused", addr(GW)) },
             vec![addr(GW)],
         ),
+        // Task 0751 (review 0750 f3): the hash names one public address, so a guest could compare two.
+        ("the hash of the public address", public_addr("0123456789abcdef"), vec!["0123456789abcdef".into()]),
     ];
     rows.extend(wifi_rows());
     rows

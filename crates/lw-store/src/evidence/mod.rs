@@ -389,6 +389,8 @@ mod driver_tests;
 #[cfg(test)]
 mod log_tests;
 #[cfg(test)]
+mod redact_rules_tests; // task 0751
+#[cfg(test)]
 mod redact_tests;
 #[cfg(test)]
 mod report_tests;
