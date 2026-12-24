@@ -71,7 +71,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    Start each session from `HANDOFF.md` and `ak tasks next`. End each session by updating `HANDOFF.md`.
    At each wave end also read the canon `CHANGES.md` rows newer than [canon.md](canon.md); port or record each.
    Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k (the hook
-   `coordinator-context.py` warns; trial, owner 2026-12-24). HANDOFF.md: at most 80 lines and 6000 bytes, one rewrite at the end of a wave.
+   `coordinator-context.py` warns; trial, owner 2026-12-24). HANDOFF.md: at most 80 lines and 6000 bytes, one rewrite at the end of a wave, and one when the hook gives the context warning.
    Before a compaction the `PreCompact` hook (`ak hook precompact`) writes a git snapshot to
    `.git/agent-kit/state/handoff-snapshot-<time>.md`;
    read it after a compaction. Unattended runs (night): stop after the planned number of waves,

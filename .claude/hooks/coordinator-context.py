@@ -3,7 +3,7 @@
 
 A coordinator = a main session (not a subagent) that started 3 or more agents; other sessions get nothing.
 A T3 worker that itself started 3 agents also counts: the hook cannot tell it from a coordinator.
-1. A tool result over COORD_READ_BYTES (5000): "send long reads to a subagent". At most once in COORD_REPEAT_SEC (300).
+1. A tool result over COORD_READ_BYTES (10000): "send long reads to a subagent". At most once in COORD_REPEAT_SEC (300).
    HANDOFF.md, AGENTS.md, CLAUDE.md and files in tasks/, reviews/, .briefs/ are its own work: no warning.
 2. A context over COORD_CONTEXT_TOKENS (200000): "finish the wave". Again only 50000 tokens later.
 Any error: no output, exit 0. The hook must never stop work.
@@ -65,7 +65,7 @@ def own(tool_input):
 
 def main():
     read_bytes, context, repeat = (int(os.environ.get(k, d)) for k, d in
-                                   (("COORD_READ_BYTES", 5000), ("COORD_CONTEXT_TOKENS", 200000), ("COORD_REPEAT_SEC", 300)))
+                                   (("COORD_READ_BYTES", 10000), ("COORD_CONTEXT_TOKENS", 200000), ("COORD_REPEAT_SEC", 300)))
     call = json.load(sys.stdin)
     if call.get("agent_id"):
         return
