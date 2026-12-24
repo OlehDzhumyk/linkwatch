@@ -11,9 +11,16 @@ export type RouterSample = { source?: string, model?: string, wan_access?: strin
  * - This poll or the one before has no such total: the first poll, no answer, or an answer without it.
  * - Another router, or three failed polls in sequence.
  * - Less than 1 s or more than 300 s between the two answers.
- * - The host slept during one of the two requests, or an answer took more than a fifth of the time.
+ * - The host slept during one of the two requests, or an answer took more than a fifth of the time. The
+ *   second one needs a pause between the polls under 12 s; with 5 s it is an answer of more than 1.25 s.
  * - One of the four totals went back, and it is not certain that this counter only had a 32-bit overflow.
+ * - One of the two totals is 0, and one total of this counter was above 0: a router can answer 0 when it
+ *   cannot read the counter. After a real start at 0 the second total above 0 has a rate again.
  * - The total stands at the 32-bit limit, or it grew faster than 10 Gbit/s (2 million packets per second).
+ *
+ * Three assumptions; without them the rate can be wrong: the router reads its counters during the request
+ * (one that caches them has a larger error than 20 %), a reset clears all four totals, and a 32-bit counter
+ * starts again at 2^32.
  */
 wan_rx_mbps?: number, wan_tx_mbps?: number, wan_rx_pps?: number, wan_tx_pps?: number, 
 /**
@@ -22,8 +29,9 @@ wan_rx_mbps?: number, wan_tx_mbps?: number, wan_rx_pps?: number, wan_tx_pps?: nu
 bytes_saturated?: boolean, 
 /**
  * The counter of received bytes on the WAN side as the router gave it: a running total since a time that
- * the router does not say. Many routers count to 2^32 and start again. Absent: the router did not give
- * it. The volume of a home: not for guests and not for the evidence bundle.
+ * the router does not say. Many routers count to 2^32 and start again. 0 can also be the answer of a
+ * router that could not read the counter. Absent: the router did not give it. The volume of a home: not
+ * for guests and not for the evidence bundle.
  */
 wan_rx_bytes?: number, 
 /**
@@ -45,6 +53,8 @@ wan_tx_pkts?: number,
  * not a 32-bit overflow; false, a total went on that no line reaches from 0 since that poll. Absent: not
  * compared (first poll, no totals), or not certain, which is usual while the totals are small. A router
  * that gives only 32-bit byte totals gets no mark (one that leaves the 32-bit limit is the exception): the
- * raw totals are above.
+ * raw totals are above. A total of 0 gives no mark, because the read can have failed in the router: the next
+ * total above 0 is compared with the one before the 0, so the mark of a real reset comes in that poll.
+ * Assumptions: a reset clears all four totals, and a 32-bit counter starts again at 2^32.
  */
 counter_reset?: boolean, };

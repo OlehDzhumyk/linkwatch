@@ -19,4 +19,4 @@ Wi-Fi and a cable fail at the same layer beside a healthy third path. The verdic
 
 ## How to check
 
-A row in the test table of `verdict::headline` for each case; full CI.
+A row in the test table of `verdict::headline` for each case; the checks of AGENTS.md "Verifying".

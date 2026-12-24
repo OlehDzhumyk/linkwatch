@@ -22,4 +22,4 @@ Findings f1 to f5 of `reviews/2026-12-22-0648-claude-opus-5-6-r1.md`. They must 
 
 ## How to check
 
-Tests, each red without the change; full CI on the CI host; private sessions, because a comparison text changes.
+Tests, each red without the change; the checks of AGENTS.md "Verifying"; private sessions, because a comparison text changes.

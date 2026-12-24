@@ -27,7 +27,7 @@ Default: the smallest place that answers a question of a person. "Tap" means beh
 | The yes, delete, hide | dialog | From that card. The first question also comes after home mode is on | A banner on Now: a private question must not push |
 | Meters and console (0717 to 0725) | card | Now, card "Other meters", only with one meter or more | An empty console; add and remove by button |
 | Test between two devices (0708 to 0715) | dialog | Meter detail → question → run → result. Last result: a row in "Speed tests" | A schedule; a word such as "good" |
-| One speed test for the home, load notice (0726, 0727) | no | Nothing; an event line if they are built | [feature-map.md](feature-map.md) proposes to drop them |
+| Load notice (0727) | no | Nothing; an event line if it is built | – |
 | Sign-in page of a network (0674) | line | One line in the hero, only while it is true | A portal card; the address of the page |
 | DNS, addresses, second router (0670 to 0672) | rows | Diagnostics, card "Router": five rows | Router identity over IPv6, addresses of others |
 | Who refused, late answers, failed target (0668, 0669) | rows | "Details" of one outage | Packets out of order: no person can act on them |
@@ -130,7 +130,7 @@ This proposal keeps the view and the name of the button "Edit plan / Зміни�
 | Devices: turn on, show again, keep longer | yes | a text says where | nothing | nothing |
 | Devices: turn off, hide, delete, name | yes | yes | nothing | nothing |
 | Other meters; test at home | yes | yes, no add or remove | nothing | nothing |
-| Names of places in Sessions | yes | yes | proposed: "this session", "older session" | as the guest |
+| Names of places in Sessions | yes | yes | "this session", "older session" (accepted 2026-12-24, task 0840) | as the guest |
 
 - **Nothing** means: no card, no section button, no count, no text "hidden". A text about a hidden list tells a guest that the list exists.
 - "Hidden for you" is only for a value in a row that the guest sees anyway, for example the address of the router.
@@ -262,4 +262,4 @@ Order: 1, 2, 3, then each other step when its data exists. Steps 8 and 9 are lar
 
 - Mockup in a headless Chromium browser that was present (Brave): 40 scenarios × 4 readers × (390 px Ukrainian, 390 px English, 1440 px Ukrainian) = 480 states. No script error, no network request, no sideways scroll, no target under 44 px at 390 px. No invented address, name or model appeared for a guest.
 - Seen with the eyes: 16 pictures, light and dark, both widths.
-- Not checked: Firefox and Safari, a screen reader, a real phone, zoom 200 %, the text with a person who does not know linkwatch. The present HTML and CSS were read in full; of the code only `system.ts`, `home_text.ts` and the texts were read, not `now.ts`, `sessions.ts` and `site.ts`. If a guest sees names of places today is not proved.
+- Not checked: Firefox and Safari, a screen reader, a real phone, zoom 200 %, the text with a person who does not know linkwatch. The present HTML and CSS were read in full; of the code only `system.ts`, `home_text.ts` and the texts were read, not `now.ts`, `sessions.ts` and `site.ts`. A guest sees names of places today (read in `guest_view.rs` and `guest_sessions.rs`, 2026-12-24): task 0840.

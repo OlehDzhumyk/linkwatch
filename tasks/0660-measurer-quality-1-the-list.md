@@ -21,4 +21,4 @@ The report takes a doubtful value of this computer as a good one. Step S1 of [do
 
 ## How to check
 
-The rows above, each red without the change; full CI; the local-Docker check with the private sessions.
+The rows above, each red without the change; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

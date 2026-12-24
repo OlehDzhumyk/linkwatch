@@ -3,7 +3,12 @@
 //! A total that went back has two causes: a 32-bit counter started again at 0 (overflow), or the router
 //! cleared it (restart, new firmware, a button). Only the second one breaks the volume of a day. The mark says
 //! "yes" or "no" only when it is certain; the raw totals are in the record, so a reader can judge the rest.
-//! The rates follow the same rule ([`ResetWatch::certain`], task 0826).
+//! The rates follow the same rule ([`ResetWatch::certain`], task 0826). Two assumptions: a reset clears all four
+//! totals (one that clears only some of them can give a false mark and a false rate), and a 32-bit counter starts
+//! again at 2^32 (one that does it at 2^31 can give a false rate).
+//!
+//! A total of 0 proves nothing (task 0829): some routers answer 0 when they cannot read the interface, and one
+//! that restarted answers 0 too. The comparison goes on with the total before it.
 
 use super::limits::{MAX_BYTE_RATE, MAX_PKT_RATE};
 use super::poll_time::PollTime;
@@ -38,6 +43,8 @@ enum Step {
     /// It went back by more: a reset or an overflow, also when it is near 0 now. Two counters that go back do not
     /// change this: under load both can have an overflow between two polls.
     Back,
+    /// It is 0 for the first time after a larger total: a reset, or a read that failed in the router.
+    Zero,
 }
 
 /// The last totals of the router. They outlive failed polls: a router that restarts does not answer for
@@ -45,8 +52,39 @@ enum Step {
 #[derive(Debug, Default)]
 pub(crate) struct ResetWatch {
     host: String,
-    last: [Option<Seen>; 4],
+    counters: [Counter; 4],
     certain: [bool; 4],
+}
+
+/// What the watch knows of one counter.
+#[derive(Debug, Clone, Copy, Default)]
+struct Counter {
+    /// The last total. A 0 does not take the place of a larger one.
+    last: Option<Seen>,
+    /// The last answer was 0.
+    at_zero: bool,
+    /// One total was above 0. Without it, 0 and 0 again is a counter without growth.
+    was_above_zero: bool,
+    /// The answer before the last one was a 0 that proves nothing, so the growth from it is not known.
+    after_zero: bool,
+}
+
+impl Counter {
+    /// Notes the answer of a poll. The result is the step from the total before it.
+    fn note(&mut self, total: Option<u64>, max_rate: f64, time: PollTime) -> Option<Step> {
+        let was_at_zero = std::mem::replace(&mut self.at_zero, total == Some(0));
+        self.was_above_zero |= total.is_some_and(|total| total > 0);
+        self.after_zero = self.was_above_zero && was_at_zero;
+        if self.at_zero && self.last.is_some_and(|last| last.total > 0) {
+            return (!was_at_zero).then_some(Step::Zero);
+        }
+        // An absent total forgets the one before: the reset can be in this poll, and the next total would
+        // show it a second time.
+        let before = std::mem::replace(&mut self.last, total.map(|total| Seen { total, since: time.start.real }));
+        // From the start of that poll to the end of this one: the longest time that the totals can be apart,
+        // also when the host slept in a poll.
+        before.zip(total).and_then(|(before, now)| step(before.total, now, max_rate * gap(before.since, time)))
+    }
 }
 
 impl ResetWatch {
@@ -56,21 +94,23 @@ impl ResetWatch {
             *self = Self { host: host.to_string(), ..Self::default() };
         }
         let mut steps = [None; 4];
-        for (((last, total), max_rate), step_of) in self.last.iter_mut().zip(totals).zip(MAX_RATES).zip(&mut steps) {
-            // An absent total forgets the one before: the reset can be in this poll, and the next total would
-            // show it a second time.
-            let before = std::mem::replace(last, total.map(|total| Seen { total, since: time.start.real }));
-            // From the start of that poll to the end of this one: the longest time that the totals can be apart,
-            // also when the host slept in a poll.
-            *step_of = before.zip(total).and_then(|(before, now)| step(before.total, now, max_rate * gap(before.since, time)));
+        for (((counter, total), max_rate), step_of) in self.counters.iter_mut().zip(totals).zip(MAX_RATES).zip(&mut steps) {
+            *step_of = counter.note(total, max_rate, time);
         }
         let mark = verdict(&steps);
-        self.certain = certain(&steps, mark);
+        if mark == Some(true) {
+            // This reset cleared a counter that is at 0 now too: its next total must not show it a second time.
+            self.counters.iter_mut().filter(|counter| counter.at_zero).for_each(|counter| counter.last = None);
+        }
+        let known = certain(&steps, mark);
+        self.certain = std::array::from_fn(|i| known[i] && !self.counters[i].after_zero);
         mark
     }
 
     /// For each counter: the growth between the last two totals is certain, so it can give a rate. Without a
-    /// total that went back it is. With one, a reset cleared all counters, also one that grew after it.
+    /// total that went back it is. With one, a reset can have cleared all counters, also one that grew after it.
+    /// A total of 0 gives no rate, also in the next poll. So a router that really starts at 0 has a rate again
+    /// from its second total above 0. A counter that was never above 0 has the rate 0.
     pub(crate) fn certain(&self) -> [bool; 4] {
         self.certain
     }
@@ -109,7 +149,7 @@ fn verdict(steps: &[Option<Step>; 4]) -> Option<bool> {
 fn certain(steps: &[Option<Step>; 4], mark: Option<bool>) -> [bool; 4] {
     let went_back = |step: &Step| match step {
         Step::Forward => false,
-        Step::Reset | Step::SmallBack | Step::Back => true,
+        Step::Reset | Step::SmallBack | Step::Back | Step::Zero => true,
     };
     if !steps.iter().flatten().any(went_back) {
         return [true; 4];
@@ -118,7 +158,7 @@ fn certain(steps: &[Option<Step>; 4], mark: Option<bool>) -> [bool; 4] {
     // its answer, so it is a proof only for itself and for the totals before it.
     let proof = steps.iter().rposition(|step| *step == Some(Step::Forward)).filter(|_| mark == Some(false));
     let known = |step: Option<Step>| match step {
-        Some(Step::Reset | Step::SmallBack) => false,
+        Some(Step::Reset | Step::SmallBack | Step::Zero) => false,
         Some(Step::Forward | Step::Back) | None => true,
     };
     std::array::from_fn(|i| proof.is_some_and(|proof| i <= proof) && known(steps[i]))

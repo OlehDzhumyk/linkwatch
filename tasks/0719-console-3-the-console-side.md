@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The first useful step: two devices in one list, with state, version and clock difference. The first `add` makes the device the console.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 1 to 4, 7, 9 and the tables P, G1 and R of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
@@ -29,6 +29,6 @@ Specification: sections 1 to 4, 7, 9 and the tables P, G1 and R of section 11 of
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. One run in local Docker with two containers of an own network: `allow`, `add`, list, `forget`.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". One run in local Docker with two containers of an own network: `allow`, `add`, list, `forget`.
 
 Files you own: `crates/lw-run/src/meters/**`, `crates/lw-config/src/**` (new file for `meters.toml`), `src/cli/meters.rs`, `README.md`, `docs/**` for the command list, `CHANGELOG.md`, `tasks/0719-*.md`

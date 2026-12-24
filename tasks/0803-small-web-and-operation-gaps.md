@@ -22,6 +22,6 @@ E7, F10, F11, F12.
 
 ## How to check
 
-Each box is a test, red without the change. Full CI.
+Each box is a test, red without the change. The checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-web/**`, `src/web/ui/**`, `docs/INSTALL.md`, `docs/FAILURE-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0803-*.md`

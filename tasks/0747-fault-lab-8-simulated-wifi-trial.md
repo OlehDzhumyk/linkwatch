@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The namespaces have no Wi-Fi events. `mac80211_hwsim` can give a roam and a deauth, but it needs a kernel module.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 6, level (c). Accepted by the owner, 2026-12-23. Starts after the pause.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 6, level (c). Accepted by the owner, 2026-12-23.
 
 ## Done when
 

@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The confirmation of a new meter is a command on the meter itself. So ADR 0021 stays: only the host gives rights.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 2.1, 3, 4, 10 and the tables P and R of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
@@ -33,6 +33,6 @@ Specification: sections 2.1, 3, 4, 10 and the tables P and R of section 11 of [d
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. One run in local Docker with `verify-linkwatch`: a service without a console gives the same result as before.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". One run in local Docker with `verify-linkwatch`: a service without a console gives the same result as before.
 
 Files you own: `crates/lw-config/src/**` (new file for `console.toml`), new `crates/lw-run/src/meters/**`, new `crates/lw-web/src/link_routes.rs`, `crates/lw-web/src/access.rs`, `crates/lw-web/src/api/mod.rs`, new `src/cli/meters.rs`, `src/cli/mod.rs`, `src/main.rs`, `docs/adr/**`, `docs/LIMITS.md`, `CHANGELOG.md`, `tasks/0718-*.md`

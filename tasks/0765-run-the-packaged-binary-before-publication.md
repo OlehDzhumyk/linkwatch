@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Source: audit of CI and tests by the agent-workflows coordinator, 2026-12-23. The owner permitted this change of `.github/workflows` on 2026-12-23. Starts after the pause.
+Source: audit of CI and tests by the agent-workflows coordinator, 2026-12-23. The owner permitted this change of `.github/workflows` on 2026-12-23.
 The release job tests a glibc build (`cargo test --release`). Then another job builds the static musl binaries, and these are published. `check-deb.sh` and `check-rpm.sh` read the packages and never start the program.
 Task 0597 ran one musl binary by hand, only on aarch64 and only once.
 

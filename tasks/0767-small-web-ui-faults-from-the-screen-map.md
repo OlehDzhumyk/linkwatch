@@ -22,11 +22,11 @@ Part of the UI pass, which is last (owner 2026-12-22). Lines are in `src/web/ui/
 - [ ] The demo data has the fields of today: `canary` in `report.json`, `sightings` in `scan.json`, `access` in `control.json`. Today three views stop with a script error (`report.ts:198`, `wifi.ts:45,150`, `site_live.ts:25`). A check fails when a needed field is missing again.
 - [ ] The answer of an older service without these fields: the report says if a real page can meet it. If yes, the view shows "no data" and does not stop.
 - [ ] The hint in the note field of a mark is not cut (`mark.ts:39`, `locale_en.ts:1409`). A door label on the map is not cut at 1440 px.
-- [ ] `docs/design/first-screen.md:29-30,45` and the page say the same about "Canary not healthy" (`now.ts:63-74` shows one line). `docs/design/first-run.md:3` says "built", not "spec".
-- [ ] The owner decides: do the path cards keep their colours when the data is old? Recommended: no. A colour says "this is so now".
+- [ ] A fault of the measuring computer without `host_stalled` does not leave the network verdict as the title (`docs/design/first-screen.md`, rule 2; ui-pass U7). The words are those of ui-pass U1, not "canary".
+- [ ] The path cards have no colours when the data is old (`pathRow` in `cards.ts`). Decided: ui-pass, decision 5.
 
 ## How to check
 
 Each view with the demo data has no script error. UI check and build from AGENTS.md; `dist` is committed.
 
-Files you own: `src/web/ui/**`, `scripts/ui-demo/**`, `scripts/ui-demo.mjs`, `docs/design/first-screen.md`, `docs/design/first-run.md`, `CHANGELOG.md`, `tasks/0767-*.md`
+Files you own: `src/web/ui/**`, `scripts/ui-demo/**`, `scripts/ui-demo.mjs`, `docs/design/first-screen.md`, `CHANGELOG.md`, `tasks/0767-*.md`

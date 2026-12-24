@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The console approves a load test (owner, 2026-12-22). No test needs a typed code. The limits stay in the meters.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 5 and 5.1 and the tables T and G of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
@@ -30,6 +30,6 @@ Specification: sections 5 and 5.1 and the tables T and G of section 11 of [docs/
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. No real network. Late ticks on real devices: 0713.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". No real network. Late ticks on real devices: 0713.
 
 Files you own: `crates/lw-run/src/meters/**`, new `crates/lw-run/src/load_run.rs`, `crates/lw-run/src/load_intake.rs`, `crates/lw-web/src/link_routes.rs`, `crates/lw-meters/**`, `docs/LIMITS.md`, `CHANGELOG.md`, `tasks/0720-*.md`

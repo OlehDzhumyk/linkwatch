@@ -20,6 +20,6 @@ D12. A damaged `.gz` and a good plain file of the same day: after a new start th
 
 ## How to check
 
-Each box is a test, red without the change. Full CI.
+Each box is a test, red without the change. The checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-store/**`, `docs/FAILURE-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0802-*.md`

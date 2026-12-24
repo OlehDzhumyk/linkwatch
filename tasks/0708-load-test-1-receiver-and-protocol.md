@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The bytes that arrived are known only on the other device. linkwatch has no receiver today, so it cannot say how much the home network carries.
-The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: sections 4.2, 7 and 10 of that document; the permit: section 5 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
@@ -30,6 +30,6 @@ Specification: sections 4.2, 7 and 10 of that document; the permit: section 5 of
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. No real network is used.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". No real network is used.
 
 Files you own: `crates/lw-speed/**`, `docs/adr/**`, `docs/ARCHITECTURE.md`, `tasks/0708-*.md`

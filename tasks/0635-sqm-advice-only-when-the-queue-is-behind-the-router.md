@@ -23,4 +23,4 @@ The owner accepted it as D5 of [docs/design/feature-interaction.md](../docs/desi
 
 ## How to check
 
-The table test of the rows; full CI; the local-Docker check with the private sessions.
+The table test of the rows; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

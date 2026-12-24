@@ -53,4 +53,4 @@ Not owned: `crates/lw-core/src/analyze/ingest.rs`, and `facts.rs` and `i18n.rs` 
 
 ## How to check
 
-Full CI on the CI host. Then `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`. Explain each golden entry (ADR 0003).
+The checks of AGENTS.md "Verifying". Then `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`. Explain each golden entry (ADR 0003).

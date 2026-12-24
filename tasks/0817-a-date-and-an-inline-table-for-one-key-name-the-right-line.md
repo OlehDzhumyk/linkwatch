@@ -20,6 +20,6 @@ Round 2 of the review of 0815 (`reviews/2026-12-23-0815-claude-opus-5-6-r2.md`, 
 
 ## How to check
 
-`cargo test -p lw-config`, then full CI on the CI host.
+`cargo test -p lw-config`, then the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-config/src/toml_text.rs`, `crates/lw-config/src/config_error_tests.rs`, `CHANGELOG.md`, `tasks/0817-*.md`

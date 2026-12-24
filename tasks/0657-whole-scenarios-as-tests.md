@@ -24,4 +24,4 @@ The golden files compare numbers and codes. Nobody checks that the few sentences
 
 ## How to check
 
-The tests; full CI. A changed sentence must make one test red.
+The tests; the checks of AGENTS.md "Verifying". A changed sentence must make one test red.

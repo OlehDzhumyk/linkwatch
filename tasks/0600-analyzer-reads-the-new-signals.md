@@ -46,4 +46,4 @@ Each step
 
 ## How to check
 
-Per step: full CI on the CI host, then `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`.
+Per step: the checks of AGENTS.md "Verifying", then `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`.

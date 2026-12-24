@@ -243,10 +243,10 @@ in `redact/records.rs` and of the events in `redact/events.rs`.
 `lw_store::read::iter` gives one iterator per stream. The time merge of samples and events is not
 in the store: it lives in `crates/lw-session/src/by_time.rs`. The probe API takes `IpAddr` (task
 0235): `ping` and `query_with_answers` give `ipv6_unsupported` for an IPv6 address, and
-`discover_isp_hop` gives no hop. IPv6 probes are in `probe/v6.rs`; no tick calls them yet (R10,
+`discover_isp_hop` gives no hop. IPv6 probes are in `probe/v6.rs`; each tick calls them (`crates/lw-run/src/tick.rs`,
 task 0462).
 
-Portability (owner 2026-12-08): macOS and Windows observers come after 1.0 (tasks 0404-0411). Until
+Portability (owner 2026-12-08): macOS and Windows observers are tasks 0678 to 0681. Until
 then, when the portable way costs nothing extra, new code takes it: Linux-only calls (netlink,
 nl80211, `/proc`, `/sys`, socket options) stay inside `lw-sense` and `lw-check`; model, core and
 surfaces use no Linux-only types; a signal that a host may not give is optional, and its absence
@@ -258,15 +258,15 @@ compiles for the two other systems. It runs `cargo check` with `-D warnings` on 
 included, once with `router-audit` and the test features and once with no features. It does not cover:
 
 - a test run or a link: it finds a call that does not compile there, not a path such as `/proc/..` that is
-  missing at run time (tasks 0407 and 0408 need the real systems);
+  missing at run time (tasks 0678 to 0681 need the real systems);
 - `lw-tls` and the code behind `cve` and `alerts`: `ring` needs the SDK of the target (ADR 0019, task 0612).
 
 `cargo deny` checks the dependencies of both targets with all features (`deny.toml`).
 
-### 3.5 Extensions (frozen until the verdict is validated)
+### 3.5 Extensions
 
-ROADMAP "Before 1.0" freezes the RF wall model, CVE/KEV, SNMP/MikroTik and rogue DHCP. The
-architecture makes the freeze real:
+The RF wall model, CVE/KEV, SNMP/MikroTik and rogue DHCP are extensions. The owner ended their freeze on
+2026-12-21 (ADR 0004). The core never depends on them:
 
 - The router code is one crate, `lw-router`.
   **Done in R6 and task 0213:** `crates/lw-router/src/lib.rs`, `crates/lw-router/src/audit.rs`, `crates/lw-router/src/advice.rs`, `crates/lw-router/src/cve.rs`, `crates/lw-router/src/types.rs`. `types.rs` holds the result types
@@ -275,8 +275,7 @@ architecture makes the freeze real:
 - Put each extension behind a cargo feature: `router-audit` (with `snmp2`), `cve` and `alerts`
   (both with the TLS stack). **Done in R6:** `router-audit`,
   `cve`, `alerts`. The TLS crates are optional and turn on with `cve` or `alerts` (internal
-  crate `crates/lw-tls`). `lw-site`, `lw-security` and `lw-speed` are crates without a feature yet
-  (open).
+  crate `crates/lw-tls`). `lw-site`, `lw-security` and `lw-speed` are crates without a feature.
   Without `alerts`, `crates/lw-notify/src/off.rs` gives `run` the same API and drops the alerts.
 - In 0.x all features stay on by default, so no user loses a function. Before 1.0, decide
   which features the release files have. The core build must not need the TLS stack (`rustls`, `ring`; ADR 0019).
@@ -290,9 +289,8 @@ golden diff that a person reviews. The state of each item follows its number.
 1. **Full golden snapshots (P5).** *Done (R0).* `expect.json` holds every episode (start, end, state,
    cause), every incident with its `Finding`, the headline and the session blinds, not only
    counts. Keep the files small: drop fields that only repeat input data.
-2. **Public real-pattern fixtures.** *Open: the public fixtures are synthetic; the real ones
-   are local only (`testdata/golden/local-*`).* Use `scripts/make-fixture.py` to make two or three
-   redacted fixtures from real nights. A person reviews each one before commit. CI runs them.
+2. **Public fixtures are synthetic only (owner 2026-12-22, task 0135).** Real sessions stay local
+   (`testdata/golden/local-*`); no redacted copy of a real night is made public.
 3. **Labelled nights.** *Open: no `labels.json` exists.* Each real fixture gets `labels.json`: the cause known from outside
    (router log, ISP ticket, a planned cable pull). A test prints a confusion table of
    headline layer against label. It does not fail on a miss at first; it shows the error rate.
@@ -317,7 +315,7 @@ Rules for every step:
 
 | Step | Work | Size | Needs | Status |
 |---|---|---|---|---|
-| R0 | Full golden snapshots (§4.1). Add one public real-pattern fixture (§4.2). | M | — | Done (snapshots). Open: the public real-pattern fixture. |
+| R0 | Full golden snapshots (§4.1). | M | — | Done |
 | R1 | `session/` loader. CLI, compare, web and support pack use it. Web gets `reclassify` parity; the line limit becomes a documented `LoadOpts` field. | M | R0 | Done. The web has no `reclassify` option. |
 | R2 | `verdict/` module: `headline()` with message codes. Web, Markdown and support pack use it. | M | R1 | Done |
 | R3 | Split `Analyzer::finish` into the stages of §3.1. Key episode states by `PathState`. | L | R0 | Done |
@@ -327,7 +325,7 @@ Rules for every step:
 | R7 | Split `web/api.rs` by tab. | M | R1, R2 | Done |
 | R8 | Behaviour change: mixed and degraded verdicts (§4.4), onset in episodes (§4.5). Built: `Verdict::Mixed`, the `f_degraded` finding, the headline counts only network-caused attributions, `Episode::onset_state`. | M | R3, R4 | Done |
 | R9 | Incremental live report; measure a 7-day session. Built: `session::LiveSession` (read positions per stream, `Analyzer::report`), the web report uses it, numbers in ROADMAP §9. | L | R1, R3 | Done. Open: the measurement on a Pi. |
-| R10 | Behaviour change: IPv6 probes as additive fields of the same sample (ADR 0012; collect only before 1.0, owner D2). Probes and config: task 0228 part A; fields and tick wiring: task 0462. | L | R3 | Open |
+| R10 | Behaviour change: IPv6 probes as additive fields of the same sample (ADR 0012; collect only before 1.0, owner D2). Probes and config: task 0228 part A; fields and tick wiring: task 0462. | L | R3 | Done. No verdict reads IPv6 yet. |
 | R11 | Replace `chrono` with `jiff` (ROADMAP §5). | M | R3 | Open |
 
 R0 first: without full snapshots, no refactor step is safe. R5 and R6 do not touch the

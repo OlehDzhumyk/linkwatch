@@ -11,7 +11,7 @@ branch:
 ## Why
 
 To compare two devices, a person copies a folder by hand today. Decision D3 (accepted): the console copies it when a person asks.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 7 and 8, decision D3 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
@@ -29,6 +29,6 @@ Specification: sections 7 and 8, decision D3 of [docs/design/console-and-meters.
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. One run in local Docker with two containers: `fetch`, then `compare` gives the same text as with a folder copied by hand.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". One run in local Docker with two containers: `fetch`, then `compare` gives the same text as with a folder copied by hand.
 
 Files you own: `crates/lw-run/src/meters/**`, `crates/lw-web/src/link_routes.rs`, `crates/lw-store/src/**` (list of the files, storage limit), `src/cli/meters.rs`, `README.md`, `CHANGELOG.md`, `tasks/0725-*.md`

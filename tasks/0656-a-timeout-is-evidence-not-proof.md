@@ -28,4 +28,4 @@ Do this after step 1 of task 0600 is merged (the same files) and before its step
 
 ## How to check
 
-Table and property tests; full CI; the local-Docker check with the private sessions.
+Table and property tests; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

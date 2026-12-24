@@ -22,4 +22,4 @@ Findings f2, f3, f4 and f6 of `reviews/2026-12-22-0628-claude-opus-5-6-r1.md`. N
 
 ## How to check
 
-A table of the live verdict and the report for the same ticks; each row red without the change. Full CI, private sessions. No golden file changes.
+A table of the live verdict and the report for the same ticks; each row red without the change. The checks of AGENTS.md "Verifying", private sessions. No golden file changes.

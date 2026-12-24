@@ -21,4 +21,4 @@ Findings f1 to f6 of `reviews/2026-12-22-0641-claude-opus-5-6-r1.md`. The bundle
 
 ## How to check
 
-Tests, each red without the change; full CI on the CI host. No golden file changes.
+Tests, each red without the change; the checks of AGENTS.md "Verifying". No golden file changes.

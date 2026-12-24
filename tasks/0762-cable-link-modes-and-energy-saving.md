@@ -23,6 +23,6 @@ Source: [docs/design/feature-map.md](../docs/design/feature-map.md), K19. Step E
 
 ## How to check
 
-The tests, each red without the change; full CI on the CI host. Bindings are generated.
+The tests, each red without the change; the checks of AGENTS.md "Verifying". Bindings are generated.
 
 Files you own: `crates/lw-sense/src/genl/**`, `crates/lw-sense/src/wifi/netlink.rs`, new `crates/lw-sense/src/ethtool/**`, `crates/lw-sense/src/lib.rs`, `crates/lw-sense/src/run_counters/link.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-store/src/evidence/redact.rs`, `crates/lw-store/src/evidence/redact/**`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/guest_view/**`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**`, `CHANGELOG.md`, `tasks/0762-*.md`

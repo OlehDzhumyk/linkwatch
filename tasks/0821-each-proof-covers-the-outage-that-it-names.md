@@ -25,6 +25,6 @@ Round 1 of the review of 0819 (`reviews/2026-12-23-0819-*`, f3). The check of th
 
 ## How to check
 
-A generated check with one to three paths, before and after. Full CI, then `scripts/verify-changed.sh` with the local fixtures.
+A generated check with one to three paths, before and after. The checks of AGENTS.md "Verifying", then `scripts/verify-changed.sh` with the local fixtures.
 
 Files you own: `crates/lw-core/src/classify/**`, `crates/lw-core/src/analyze/**`, `docs/adr/**`, `CHANGELOG.md`, `tasks/0821-*.md`

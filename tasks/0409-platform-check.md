@@ -20,5 +20,5 @@ Owner 2026-12-08: macOS and Windows hosts as second and third observation points
 
 ## How to check
 
-Full CI; for 0407-0411 also a run on the real platform.
+The checks of AGENTS.md "Verifying"; for 0407-0411 also a run on the real platform.
 

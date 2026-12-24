@@ -4,6 +4,7 @@ Status: plan, 2026-12-03. This page lists the network diagnostic methods that a 
 monitor can use, says which ones linkwatch already uses, and which task adds the others. Tasks are
 files in [tasks/](../tasks/README.md) (ids 0219-0234). Rules for new work:
 [CONTRACTS.md](CONTRACTS.md), [ARCHITECTURE.md](ARCHITECTURE.md) §3.0, AGENTS.md "Hit every surface".
+Dropped task ids in this file: 0230 is now 0670 to 0674 (proof: 0755); 0231 is now 0674 and 0675 (proof: 0755); 0229 is part of 0221; 0232 is postponed.
 
 ## How to read the tables
 

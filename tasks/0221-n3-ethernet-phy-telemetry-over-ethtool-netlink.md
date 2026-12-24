@@ -36,12 +36,8 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
      `ETHTOOL_MSG_EEE_GET` (`ETHTOOL_A_EEE_ENABLED`, `_ACTIVE`, `_TX_LPI_ENABLED`);
      `ETHTOOL_MSG_LINKSTATE_GET` (`ETHTOOL_A_LINKSTATE_EXT_STATE`, `_EXT_SUBSTATE`, `_EXT_DOWN_CNT`
      when present); `ETHTOOL_MSG_STATS_GET` group `ETH_MAC` (`FrameCheckSequenceErrors`) when present.
-   - Code: move the generic netlink socket out of `wifi/netlink.rs` into
-     `crates/lw-sense/src/genl.rs` (one socket type for nl80211 and ethtool); new
-     `crates/lw-sense/src/ethtool/{mod,attrs}.rs` (requests and TLV parser) and
-     `crates/lw-sense/src/nic.rs` (sysfs deltas). Model: `HostSample.nic: BTreeMap<String, NicSample>`
-     with `crc_delta`, `frame_delta`, `carrier_down_delta`, `speed_mbps`, `duplex_full`,
-     `downshift`, `eee_active` (all optional).
+   - Code and model: the socket and the raw values are those of task 0762; `common_max_mbps` and `eee_active` are fields of
+     `LinkCounters` (`crates/lw-model/src/model/run_counters.rs`, spec section 3.1). There is no field `downshift`.
    - Core rule (`attribution/network.rs`): new network cause `nic_errors` on a wired episode when CRC
      or frame errors grow in `[start − 30 s, end + 15 s]`, or speed or duplex changed in that window.
      It does not contradict a host suspect: the network card is a part of this computer (spec 4.2).
@@ -92,5 +88,5 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
 
 ## How to check
 
-`TARGET_VOLUME=lw-target-0221 scripts/ci.sh --docker`.
-Files you own: `crates/lw-sense/src/{genl,nic,lib,host}.rs`, `crates/lw-sense/src/ethtool/**`, `crates/lw-sense/src/wifi/netlink.rs`, `crates/lw-check/src/host.rs`, `crates/lw-model/src/model.rs`, `crates/lw-core/src/analyze/attribution/**`, `crates/lw-core/src/analyze/attribution_tests.rs`, `crates/lw-core/src/analyze/stages/observer.rs`, `crates/lw-core/src/analyze/detect.rs`, `crates/lw-core/src/verdict/**`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/{locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/{HOST-ISOLATION-SCENARIOS,INCIDENT-ATTRIBUTION}.md`, `CHANGELOG.md`, `tasks/0221-*.md`.
+The checks of AGENTS.md "Verifying".
+Files you own: `crates/lw-sense/src/{lib,host}.rs`, `crates/lw-sense/src/run_counters/**`, `crates/lw-check/src/host.rs`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/run_counters.rs`, `crates/lw-core/src/analyze/attribution/**`, `crates/lw-core/src/analyze/attribution_tests.rs`, `crates/lw-core/src/analyze/stages/observer.rs`, `crates/lw-core/src/analyze/detect.rs`, `crates/lw-core/src/verdict/**`, `crates/lw-router/src/advice.rs`, `crates/lw-support-report/src/**`, `src/web/ui/src/{locale_en,locale_uk}.ts`, `src/web/ui/src/api/**`, `src/web/ui/dist/**`, `docs/{HOST-ISOLATION-SCENARIOS,INCIDENT-ATTRIBUTION}.md`, `CHANGELOG.md`, `tasks/0221-*.md`.

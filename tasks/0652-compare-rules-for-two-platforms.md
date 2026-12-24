@@ -23,4 +23,4 @@ Owner 2026-12-22: get the maximum from each platform. Source: `docs/design/platf
 
 ## How to check
 
-The tests, each red without the change; full CI.
+The tests, each red without the change; the checks of AGENTS.md "Verifying".

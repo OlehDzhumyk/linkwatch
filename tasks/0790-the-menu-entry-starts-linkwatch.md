@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/installation.md](../docs/design/installation.md), step I1. Accepted by the owner, 2026-12-23. Starts after the pause.
+Design: [docs/design/installation.md](../docs/design/installation.md), step I1. Accepted by the owner, 2026-12-23.
 Today the entry opens a page that asks for a token, and the person needs a terminal to get it.
 
 ## Done when

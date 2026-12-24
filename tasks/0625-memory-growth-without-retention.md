@@ -22,4 +22,4 @@ day (calculated). The rest is not explained. With retention (7-day window) nothi
 
 ## How to check
 
-The 60-day memory test of task 0238; full CI; no golden diff.
+The 60-day memory test of task 0238; the checks of AGENTS.md "Verifying"; no golden diff.

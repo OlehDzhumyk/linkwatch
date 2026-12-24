@@ -11,7 +11,7 @@ branch:
 ## Why
 
 All limits of section 5.1 are estimates. One real pair shows if they separate a slow device, the cable and the Wi-Fi. This is a stop point: 0714 and 0715 wait for it.
-The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: section 5.1 of that document.
 
 ## Done when

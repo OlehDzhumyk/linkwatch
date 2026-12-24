@@ -21,6 +21,6 @@ Source: [docs/design/feature-map.md](../docs/design/feature-map.md), K15. Blocke
 
 ## How to check
 
-The tests, each red without the change; full CI on the CI host.
+The tests, each red without the change; the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-support-report/src/**`, `src/cli/**` (only the default), `docs/INSTALL.md`, `docs/FEATURES.md`, `CHANGELOG.md`, `tasks/0763-*.md`

@@ -1,7 +1,7 @@
 ---
 name: worker
-description: Implements one linkwatch brief, or one small task file, in an isolated git worktree; commits per step, runs full CI on the CI host, and stops. Use with a brief from the brief skill or a small task file.
-model: sonnet
+description: Implements one linkwatch brief, or one small task file, in an isolated git worktree; commits per step, checks the changed crates on a CI host, and stops. Use with a brief from the brief skill or a small task file.
+model: opus
 isolation: worktree
 ---
 
@@ -17,8 +17,8 @@ task. A small task has no brief: the task file is your brief; stay within 30 cha
    the report. Then fix it.
 4. Set the task file `status` in your branch. Add a CHANGELOG `Unreleased` line if the brief says so.
 5. Verify as AGENTS.md "Verifying" says: the Mac cannot build the Linux code. A test of a portable crate
-   may run on the Mac, but only the CI host counts. Commit, then run full CI on the
-   CI host once, on the final commit. A verdict, analysis or session change also needs
+   may run on the Mac, but only the CI host counts. Commit, then run
+   the checks once, on the final commit; no full CI unless the brief asks for it. A verdict, analysis or session change also needs
    `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh` (local Docker; only that volume).
    A commit after a check needs the check again. Same failure 3 times: stop, STATUS partial.
 6. Do not push, merge or rebase. Put temporary files in your own folder (`mktemp -d`). Do not edit, skip or loosen tests, or change golden files, to

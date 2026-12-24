@@ -20,6 +20,6 @@ Round 1 of the review of 0751 (`reviews/2026-12-24-0751-*`, f6 and f9), and a fo
 
 ## How to check
 
-Full CI on the CI host. The guest output of a normal interface name stays equal.
+The checks of AGENTS.md "Verifying". The guest output of a normal interface name stays equal.
 
 Files you own: `crates/lw-model/src/**`, `crates/lw-store/src/evidence/**`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/guest_view/**`, `crates/lw-web/src/api/tests/**`, `CHANGELOG.md`, `tasks/0822-*.md`

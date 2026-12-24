@@ -1,6 +1,6 @@
 # 0005. Verify in Docker CI, not on the measuring host
 
-* Status: accepted
+* Status: accepted; the place of the builds changed on 2026-12-22 (owner)
 * Date: 2026-11-28
 
 ## Context
@@ -10,8 +10,9 @@ session; a build there loads the CPU and makes observer incidents in the data we
 
 ## Decision
 
-All builds and tests run in `scripts/ci.sh --docker` (own target volume, `JOBS=2` by default so
-several agents fit in memory) or in GitHub CI. `lab` is used only to deploy a release: the `.deb` from the GitHub release files, copied over
+Builds and tests run on the CI hosts (`ak ci remote`, `ak heavy run --remote`), in `scripts/ci.sh --docker` or in
+GitHub CI, never on a host while it records a session. `lab` is a CI host only while it does not record
+(HANDOFF.md section 2). A release reaches it as the `.deb` from the GitHub release files, copied over
 ssh, never a build on `lab`. No hook blocks builds over `ssh lab`: the owner removed the `guard.sh` hook on 2026-12-06. The rule stays a convention; the Claude Code permission classifier and green CI are the checks.
 
 ## Consequences

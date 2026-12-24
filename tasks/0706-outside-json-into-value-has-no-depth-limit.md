@@ -24,4 +24,4 @@ Known place on master: the old `lookup_cves` (`crates/lw-router/src/cve.rs`), wh
 
 ## How to check
 
-The table in the report; tests; full CI. No golden file changes.
+The table in the report; tests; the checks of AGENTS.md "Verifying". No golden file changes.

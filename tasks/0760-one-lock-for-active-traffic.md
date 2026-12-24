@@ -24,6 +24,6 @@ The DNS tests, the HTTP probe, the sweep and the load test come next. Without on
 
 ## How to check
 
-The tests, each red without the change; full CI on the CI host.
+The tests, each red without the change; the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-run/src/speedtest_flag.rs` and its callers in `crates/lw-run/src/**`, `crates/lw-check/src/**` (only the question to the service), `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0760-*.md`

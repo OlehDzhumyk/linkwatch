@@ -28,4 +28,4 @@ Only `verdict::headline` makes the headline.
 
 ## How to check
 
-Table test with the scenarios; full CI; the local-Docker check with the private sessions.
+Table test with the scenarios; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

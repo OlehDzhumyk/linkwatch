@@ -1,6 +1,6 @@
 # First screen: the canary answer (design 0270, step 1)
 
-Status: built (task 0270 is done); the draft is of 2026-12-08.
+Status: built (task 0270 is done); the draft is of 2026-12-08. **Words and the mark of the measuring computer: [ui-pass.md](ui-pass.md) U1 and U7 are right**; the word "canary" leaves the page, and the mockup still shows it.
 Task: [tasks/done/0270-ux3-a-person-without-network-knowledge-sees-one-problem-and.md](../../tasks/done/0270-ux3-a-person-without-network-knowledge-sees-one-problem-and.md).
 Mockup: [first-screen.html](first-screen.html), screenshots `first-screen-1-ok.png` to
 `first-screen-4-host.png`. All values are synthetic (demo host `canary-demo`, 192.0.2.0/24).
@@ -10,7 +10,7 @@ The first screen is the top of the Now view. It answers the canary question of
 
 1. **Where** is the problem (one problem only)?
 2. **Since when and for how long?**
-3. **Can I trust it?** (the canary health mark of 0435)
+3. **Can I trust it?** (the health of the measuring computer, 0435)
 4. **What do I do next?** (one step)
 
 Fixed limits:
@@ -26,7 +26,7 @@ Fixed limits:
 
 | # | Part | Answers | Words (EN key) | Source field |
 |---|---|---|---|---|
-| 1 | Title (1-3 words), tone colour | where | `verdict.<v>`, `headline.<code>`, new `canary.title_bad` | `status.verdict`, `status.host_stalled`, `report.verdict_code` (today: `headlineLabel`, `liveLabel`); `status.canary.healthy` (new, 0435) |
+| 1 | Title (1-3 words), tone colour | where | `verdict.<v>`, `headline.<code>` | `status.verdict`, `status.host_stalled`, `report.verdict_code` (today: `headlineLabel`, `liveLabel`); `status.canary.healthy` (new, 0435) |
 | 2 | Trust mark (pill next to the title) | trust | new `canary.ok`, `canary.bad`, `canary.pending`, `canary.reason.<code>` | new: `status.canary: CanaryMark \| null` (0435) |
 | 3 | First sentence | where | `hero.live.<v>` (+ `hero.one_path`), `vc.live_host_stalled`, `vc.<code>` for the evidence codes of `HEADLINE` in `format.ts` | `status.verdict`, `status.router_not_excluded`, `status.host_stalled`, `report.verdict_code` |
 | 4 | When line | since when, how long | `hero.since` (exists), new `hero.for` | `status.verdict_since`, `status.now`; when not healthy: new `status.canary.since` (0435) |
@@ -42,10 +42,9 @@ Rules of the layout (formatting only, no rule of the analyzer):
 
 1. The title and the first sentence tell one story. They come from the same source as today
    (`renderHero`: the report sentence only when it agrees with the live verdict).
-2. When `status.canary.healthy` is `false`, the title is "Canary not healthy" for every verdict.
-   The first sentence is `vc.live_host_stalled` when `host_stalled`, else new
-   `canary.not_confirmed` ("The paths show: {layer}. This is not confirmed as a network fault.").
-   The next step is `next.canary_bad`. Nothing on the first screen blames the network.
+2. The host is stalled: the title is `headline.live_host_stalled`, the first sentence `vc.live_host_stalled`. Another
+   fault of the measuring computer has its own line with a link "Show why" (ui-pass U7). Nothing on the first
+   screen blames the network. Today the title keeps the network verdict in that second case (open: 0767).
 3. The open outage alert of 0420 is one line inside the hero (part 6), not a second banner with
    the same words. The full alert text stays in the event list.
 4. The strip colours the hop of the headline. Under a Wi-Fi, cable, router, line or internet
@@ -61,8 +60,8 @@ Times are synthetic. "now" = 14:25.
 | | 1. All good | 2. Wi-Fi of this device bad, cable good | 3. Internet down on all paths | 4. Canary not healthy (host stalled) |
 |---|---|---|---|---|
 | Live facts | `all_ok`, canary healthy | `wifi_problem`, since 14:18, canary healthy | `internet_problem`, since 14:11, alert open since 14:12, canary healthy | `host_stalled`, paths show `internet_problem`, canary not healthy since 14:23 (reason `host_stalled`) |
-| Title EN | All OK | Wi-Fi problem | Internet problem | Canary not healthy |
-| Title UK | Усе гаразд | Проблема Wi-Fi | Проблема інтернету | Канарка несправна |
+| Title EN | All OK | Wi-Fi problem | Internet problem | Measuring host stalled |
+| Title UK | Усе гаразд | Проблема Wi-Fi | Проблема інтернету | Вимірювальний пристрій гальмує |
 | Mark EN | Canary healthy | Canary healthy | Canary healthy | The measuring host runs late |
 | Mark UK | Канарка справна | Канарка справна | Канарка справна | Вимірювальний пристрій запізнюється |
 | Sentence EN | All monitored paths answer normally. | The cable path works, Wi-Fi fails: the fault is on the wireless hop. | The provider answers, internet targets do not. | The measuring host ran late, so its probes can have timed out on the host. The paths show: Internet problem. This is not confirmed as a network fault. |
@@ -113,15 +112,6 @@ Existing keys keep their words. New keys (all in `locale_en.ts` and `locale_uk.t
 | `hero.details` | Details | Подробиці |
 | `strip.wifi` | Wi-Fi | Wi-Fi |
 | `strip.cable` | Cable | Кабель |
-| `canary.ok` | Canary healthy | Канарка справна |
-| `canary.pending` | Canary check not done yet | Перевірку канарки ще не завершено |
-| `canary.bad` | Canary not healthy: {reason} | Канарка несправна: {reason} |
-| `canary.title_bad` | Canary not healthy | Канарка несправна |
-| `canary.not_confirmed` | The paths show: {layer}. This is not confirmed as a network fault. | Шляхи показують: {layer}. Збій мережі не підтверджено. |
-| `canary.reason.host_stalled` | The measuring host runs late | Вимірювальний пристрій запізнюється |
-| `canary.reason.readiness_no_go` | The start check found a blocking problem | Перевірка на старті знайшла блокувальну проблему |
-| `canary.reason.host_alert` | A host alert is open: {kind} | Відкрите сповіщення пристрою: {kind} |
-| `canary.help` | The canary is this measuring device. Its answer counts only while it runs well. | Канарка — це цей вимірювальний пристрій. Його відповідь чогось варта, лише поки він працює справно. |
 | `next.all_ok` | Nothing to do. linkwatch keeps watching. | Нічого робити не треба. linkwatch і далі стежить. |
 | `next.wifi_problem` | Restart the Wi-Fi on the router, or move this device closer. Do not call the provider: the cable works. | Перезапустіть Wi-Fi на роутері або перенесіть пристрій ближче. Не телефонуйте провайдеру: кабель працює. |
 | `next.wired_problem` | Check the cable and the router port. The Wi-Fi works. | Перевірте кабель і порт роутера. Wi-Fi працює. |

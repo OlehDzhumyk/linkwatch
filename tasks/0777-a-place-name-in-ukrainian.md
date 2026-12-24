@@ -20,6 +20,6 @@ Without a site file, `check_free_point` (`crates/lw-run/src/control.rs`) takes o
 
 ## How to check
 
-Each box is a test that is red without the change. Full CI on the CI host. UI: 390 px and 1440 px, both languages.
+Each box is a test that is red without the change. The checks of AGENTS.md "Verifying". UI: 390 px and 1440 px, both languages.
 
 Files you own: `crates/lw-run/src/control.rs`, `crates/lw-config/**`, `crates/lw-store/src/session_id.rs`, `CHANGELOG.md`, `tasks/0777-*.md`

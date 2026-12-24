@@ -19,6 +19,6 @@ Waits for the owner: HANDOFF section 4, #19. Step 5 of [docs/design/site-editor.
 
 ## How to check
 
-Each box is a test that is red without the change. Full CI on the CI host. UI: 390 px and 1440 px, both languages.
+Each box is a test that is red without the change. The checks of AGENTS.md "Verifying". UI: 390 px and 1440 px, both languages.
 
 Files you own: `src/web/ui/src/plan_*.ts`, `crates/lw-site/**`, `CHANGELOG.md`, `tasks/0782-*.md`

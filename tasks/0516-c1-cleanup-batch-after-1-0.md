@@ -128,5 +128,5 @@ Owner boxes also stay in tasks 0127, 0152, 0264, 0530 and 0534.
 ## How to check
 
 Per box: the test that failed on master now passes. Docs boxes: the quoted file shows the line.
-Full CI on the CI host. A golden diff: `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`, and
+The checks of AGENTS.md "Verifying". A golden diff: `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`, and
 the `golden-diff-explainer` agent before the merge. CHANGELOG `Unreleased` has one line per user-visible change.

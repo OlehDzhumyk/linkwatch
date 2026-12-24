@@ -10,11 +10,10 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    the owner's yes, for: database and report formats, config keys, CLI flags, the golden output
    format, anything a user or a stored file depends on. Write no plan for an internal refactor
    (a task file and the brief are enough). In between: a short plan in the task file.
-2. Full CI, when a brief asks for it, runs on the CI host (AGENTS.md "Verifying"), not in local Docker: the host
-   empties its target volume over 8000 MB, the Mac does not. Local Docker only for the local golden
+2. ONE agent writes code at a time (owner 2026-12-23); read-only reviewers and readers may run beside it.
+   Builds and tests run on a CI host, not in local Docker. Local Docker only for the local golden
    fixtures, in the one volume `lw-target-local`; `ak heavy` (`heavy.slots`, default 2) serializes it.
-   So three or four agents may work at once; the limit is how many branches the owner can read.
-3. Do not give two parallel agents the same file. Name the files each one owns. One exception (owner 2026-12-23): two collectors may run together when only registration files are common: the event list, the redaction and guest lists, module lines of `lib.rs`, compat lists, bindings, `CHANGELOG.md`, `LIMITS.md`. The second to merge rebases and generates again. A chain of tasks
+3. Do not give two parallel agents the same file. Name the files each one owns. A chain of tasks
    that depend on each other goes to one worker, in order, not to parallel workers.
 4. Tests in three levels (owner 2026-12-24). A worker checks only the changed crates and their dependents: `sh scripts/verify-changed.sh --plan` names them; clippy and nextest run on a CI host with `ak heavy run --remote`. The coordinator merges with `--no-ci` and does not push. One `ak merge --finish` with `FULL=1` at the end of the day, or after 5 merges, then the push. Full CI at once for: stored formats, `Cargo.lock`, CI and packaging files, code of one platform, and before a release.
    Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
@@ -31,8 +30,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    (`git diff`, `git log --stat`, `ak privacy` output) to files and name the files in their brief.
    - Subtraction: every `architecture-reviewer` report has a
      "Subtraction" section: workarounds that built up, code that rewrites what a dependency
-     already gives, dead code. The coordinator turns each item into a task that deletes (p2,
-     Sonnet). A review with no item says so.
+     already gives, dead code. The coordinator turns each item into a task that deletes (p2). A review with no item says so.
    - Each finding is `CONFIRMED` (reproduced) or `PLAUSIBLE`. The agent that fixes reproduces it
      first (a test or a command). Only the coordinator rejects a `CONFIRMED` finding, and only
      after running the agent's proof command itself; without proof the finding goes to a fix.
@@ -53,8 +51,9 @@ themselves are in [AGENTS.md](../../AGENTS.md).
      decides again). `gemini-4-neon` (Antigravity, `thought_level: high`) is only for
      cross-model work: the second-family review above (risky merges, before a release), an
      independent review of a spec, or research that needs an independent view. Never use neon or
-     any Antigravity model as a worker. Workers, normal reviewers and researchers run on Claude:
-     Sonnet by default, Opus where the brief says.
+     any Antigravity model as a worker. Workers run on Opus 5.6 (owner 2026-12-22). Each `delegate_task` has `target.options.effort: "medium"`,
+     unless the brief names another level (owner 2026-12-24). Branch reviews: neon only;
+     while neon has no quota, a read-only Opus 5.6 reviewer (owner 2026-12-21).
 6. A behaviour change goes in its own branch with its golden diff explained (ADR 0003); show the
    explanation to the owner before merging.
 7. Deploy to lab from the GitHub release files, never by building on lab (ADR 0005). Never
@@ -71,7 +70,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    A reversible choice is not listed: pick the default, say which, and proceed.
    Start each session from `HANDOFF.md` and `ak tasks next`. End each session by updating `HANDOFF.md`.
    At each wave end also read the canon `CHANGES.md` rows newer than [canon.md](canon.md); port or record each.
-   Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k; HANDOFF.md at most 80 lines.
+   Start a new coordinator session from HANDOFF.md after a merge series; keep context under 200k (the hook
+   `coordinator-context.py` warns; trial, owner 2026-12-24). HANDOFF.md: at most 80 lines and 6000 bytes, one rewrite at the end of a wave.
    Before a compaction the `PreCompact` hook (`ak hook precompact`) writes a git snapshot to
    `.git/agent-kit/state/handoff-snapshot-<time>.md`;
    read it after a compaction. Unattended runs (night): stop after the planned number of waves,
@@ -90,9 +90,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 13. Workers run in auto mode (owner, 2026-12-02; agent-workflows WORKFLOW section 7, rule 6):
     `delegate_task` with provider `claudeAgent`, `runtimeMode: "auto"`, `isolation: "worktree"`.
     A worker report names each false stop (the mode blocked a safe action) on a `false stop:`
-    line. More than 1 per 10 tasks in the reports: report it to the owner. Model: Opus if any one of: risk path (keys,
-    data, migrations, CI, hooks, release), unknown cause, open design choice; else Sonnet. Size
-    alone is not a reason. UI task: Opus makes the mockup, the owner approves it (docs/design/).
+    line. More than 1 per 10 tasks in the reports: report it to the owner. UI task: Opus makes the mockup, the owner approves it (docs/design/).
 14. Fewer round-1 findings (owner via agent-workflows, 2026-12-07). Most round-1 musts checked
     product rules that the brief did not name.
     - Take `Invariants:` and `Hard cases:` from the reviewer prompts and the last reviews of the
@@ -113,19 +111,21 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 
 ## Tools
 
+- Tool feedback: when a merge, review or task command blocks for a tool reason or needs a hand fix (conflict, edited brief,
+  rewritten report), add one line to `.git/ak-feedback.md` at once, before the next merge.
 - `sh scripts/verify-changed.sh` (task 0272): clippy `-D warnings` and the tests of the crates changed
   against the base and of every crate that depends on them, in Docker; also uncommitted files.
   `--plan` shows the selection without Docker. A path it does not know checks the whole workspace.
   Clippy runs with and without default features, each with and without `--all-targets`. It does not
   check each extension feature alone.
   A worker runs it before the report, not in a Stop hook: the hook has a limit of 120 s, and a run
-  can wait for an `ak heavy` slot. It does not replace full CI. Tests: `scripts/verify-changed.test.sh`.
+  can wait for an `ak heavy` slot. It does not replace the full CI of a series. Tests: `scripts/verify-changed.test.sh`.
   Each worktree has its own build folder in the volume (task 0360): about 4 GB for 5 crates, and
   its first run builds everything. A run removes the folders of removed worktrees.
 - `ak merge` (agent-kit): rules 4 and 10 (task 0327 replaced the merge-agent skill). Rule 11 is by hand.
   Before a series: `ak merge --plan --build <b1> <b2> ...` (order, conflicts and one build of the merged plan in a temp worktree; on the device CI with `merge.ci_host = "auto"`; no ref changes). Then `ak merge <b> --no-ci` in that order and `ak merge --finish` once.
   A conflict: `ak merge` undoes it. Resolve it in the branch worktree `<W>`: `git -C <W> merge --no-ff --no-commit master`,
-  resolve, `git -C <W> commit --cleanup=strip --no-edit`, full CI on the new head, then a new review round or
+  resolve, `git -C <W> commit --cleanup=strip --no-edit`, the checks of rule 4 on the new head, then a new review round or
   `ak merge <b> --merge-resolution "<reason>"`. Never finish a merge by hand in the main checkout.
   A must finding closes only by `ak review verify` (a test that fails without the fix), not by a reviewer note.
   The gate reads review files committed on master only, `outcome` one of `sent-back`, `merged`, `open`. Copy the reviewer's file to master and `git rm` it on the branch before any other branch commit (the merge subject is the branch tip subject).
@@ -155,15 +155,14 @@ Items (one commit each):
 1. <what, where (files), done when (test or observable result)>
 Files you own: `<path or glob>`, `<path or glob>` (with the follow-on files: brief skill step 3)
 Other agents work on: <list>; do not edit those.
-Verify: full CI on the CI host (AGENTS.md "Verifying"); for a verdict, analysis or session rule
-also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh. If the base has no task 0366, run
-`git ls-files | xargs touch -c` first and only one such run at a time (else a false green).
+Verify: AGENTS.md "Verifying" (changed crates and dependents on a CI host; no full CI, or the reason of rule 4);
+for a verdict, analysis or session rule also TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh.
 WIP: the first WIP commit within about 10 minutes (rule 8). Temporary files: your own folder from `mktemp -d`; agents share `$TMPDIR`. Resume: with commits, read
 `git log --oneline <commit>..HEAD` and `git status`, commit what is left, continue from the first open item.
 Set status: done in the task file (design: doing). Commit; do not push or merge.
-Stop when: all items are committed and CI is green; or the same check fails 3 times, or an
+Stop when: all items are committed and the checks are green; or the same check fails 3 times, or an
 item needs a file you do not own or a decision the brief lacks.
-Report (`STATUS:` and `NOT DONE:` each on its own line): `STATUS: done (...)` or blocked, commits, Base check, CI result, Rejects output, golden diff,
+Report (`STATUS:` and `NOT DONE:` each on its own line): `STATUS: done (...)` or blocked, commits, Base check, result of each check, Rejects output, golden diff,
 surfaces hit, `false stop:` (none, or each blocked safe action), `SELF-REVIEW:` one row for each id, no table: `I1: yes, <test or file:line>`,
 `I1: no` or `I1: not checked (<reason>)` ("yes" without evidence = "not checked"), then `NOT DONE:` (none, or each "no").
 ```

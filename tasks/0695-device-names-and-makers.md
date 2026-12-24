@@ -24,6 +24,6 @@ Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), se
 
 ## How to check
 
-The tests; full CI on the CI host.
+The tests; the checks of AGENTS.md "Verifying".
 
 Files you own: new `crates/lw-sense/src/device_name.rs`, new `crates/lw-sense/src/maker.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-run/src/device_history_task.rs`, `crates/lw-run/src/device_history_task/**`, `CHANGELOG.md`, `tasks/0695-*.md`

@@ -20,4 +20,4 @@ A fault of the adapter that lasts for hours is not seen. Step S2 of [docs/design
 
 ## How to check
 
-The rows above, each red without the change; full CI; the local-Docker check with the private sessions.
+The rows above, each red without the change; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

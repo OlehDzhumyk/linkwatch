@@ -39,11 +39,11 @@ A `done` task has all its "Done when" boxes checked.
 2. Do not edit a task that another branch changes.
 3. A done task stays in `tasks/` until the next release. Then move it to `tasks/done/`.
 4. A new task takes the next free id.
+5. "The checks" in a task are those of AGENTS.md "Verifying". "Full CI" in an old task means coordinator.md rule 4.
 
 ## Tool
 
-The tool is `ak tasks` of agent-kit (a private repository; install the `ak-cli` crate at
-rev cc8e37c with `cargo install --git <agent-kit URL> --rev cc8e37c ak-cli --locked`).
+The tool is `ak tasks` of agent-kit (a private repository).
 
 - `ak tasks list` shows the open tasks; `ak tasks next` shows the best task to start: the highest
   priority `todo` task whose `depends` are all `done` (`--all` for every ready task).

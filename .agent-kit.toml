@@ -110,7 +110,7 @@ count_pattern = '^docpaths: ok \((\d+) paths'
 # The agent context files: every session reads them (was tools/agent-context-bytes.sh and its
 # budget file). To raise the budget, change the number here (a coordinator change).
 [check.gates.context-bytes]
-command = ["sh", "-c", "cat AGENTS.md CLAUDE.md >/dev/null || exit 1; n=$(cat AGENTS.md CLAUDE.md | wc -c | tr -d ' '); echo \"context-bytes: $n of 5644 bytes, 2 files\"; [ \"$n\" -le 5644 ]"]
+command = ["sh", "-c", "cat AGENTS.md CLAUDE.md >/dev/null || exit 1; n=$(cat AGENTS.md CLAUDE.md | wc -c | tr -d ' '); echo \"context-bytes: $n of 4100 bytes, 2 files\"; [ \"$n\" -le 4100 ]"]
 count_pattern = '^context-bytes: \d+ of \d+ bytes, (\d+) files'
 
 # ARCHITECTURE 3.5 (R6, tasks 0315, 0320): the build without extension features has no
