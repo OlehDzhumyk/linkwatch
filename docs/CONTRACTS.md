@@ -297,7 +297,8 @@ impl Site {
 pub async fn serve(listen: SocketAddr, live: Live, data_dir: PathBuf, site: Option<Arc<Site>>,
                    token: Option<String>, control: Option<ControlHandle>,
                    shutdown: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()>;
-pub async fn serve_with_router(..., opts: WebRouterOpts, shutdown: ...) -> anyhow::Result<()>;
+pub async fn bind(listen: SocketAddr) -> anyhow::Result<TcpListener>;
+pub async fn serve_on_with_opts(listener: TcpListener, ..., opts: WebRouterOpts, shutdown: ...) -> anyhow::Result<()>;
 // The binary starts the server (src/cli/wire.rs) as the `Frontend` of `run`; `run` imports no web.
 // API (JSON / downloads):
 //   GET  /api/status, /api/minutes?iface=&hours=|minutes=&session=, /api/events?limit=,

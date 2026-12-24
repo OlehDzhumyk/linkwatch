@@ -295,7 +295,7 @@ const MAX_DISK_READS: usize = 2;
 const MAX_SSE: usize = 16;
 
 /// Serves the UI and API on `listen` until `shutdown` completes. Tests only: the binary calls
-/// [`serve_with_router`].
+/// [`bind`] and [`serve_on_with_opts`].
 ///
 /// Returns an error when the address cannot be bound (the caller logs it and the
 /// monitor keeps running).
@@ -309,23 +309,12 @@ pub async fn serve(
     control: Option<ControlHandle>,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> anyhow::Result<()> {
-    serve_with_router(listen, live, data_dir, site, token, control, WebRouterOpts::default(), shutdown).await
+    serve_on(bind(listen).await?, live, data_dir, site, token, control, shutdown).await
 }
 
-/// Serves the UI and API on `listen` with router diagnostics options until `shutdown` completes.
-#[expect(clippy::too_many_arguments, reason = "the server settings are passed one by one; a struct is not worth it yet")]
-pub async fn serve_with_router(
-    listen: SocketAddr,
-    live: Live,
-    data_dir: PathBuf,
-    site: Option<Arc<Site>>,
-    token: Option<String>,
-    control: Option<ControlHandle>,
-    opts: WebRouterOpts,
-    shutdown: impl Future<Output = ()> + Send + 'static,
-) -> anyhow::Result<()> {
-    let listener = TcpListener::bind(listen).await.map_err(|e| anyhow::anyhow!("web: cannot listen on {listen}: {e}"))?;
-    serve_on_with_opts(listener, live, data_dir, site, token, control, opts, shutdown).await
+/// The listener of the web server. An error names the address.
+pub async fn bind(listen: SocketAddr) -> anyhow::Result<TcpListener> {
+    TcpListener::bind(listen).await.map_err(|e| anyhow::anyhow!("web: cannot listen on {listen}: {e}"))
 }
 
 #[cfg(test)]
@@ -341,8 +330,9 @@ pub(crate) async fn serve_on(
     serve_on_with_opts(listener, live, data_dir, site, token, control, WebRouterOpts::default(), shutdown).await
 }
 
+/// Serves the UI and API on `listener` with router diagnostics options until `shutdown` completes.
 #[expect(clippy::too_many_arguments, reason = "the server settings are passed one by one; a struct is not worth it yet")]
-pub(crate) async fn serve_on_with_opts(
+pub async fn serve_on_with_opts(
     listener: TcpListener,
     live: Live,
     data_dir: PathBuf,

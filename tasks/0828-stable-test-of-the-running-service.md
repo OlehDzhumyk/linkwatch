@@ -1,11 +1,11 @@
 ---
 id: 0828
 title: "The test of the commands and the running service does not fail by chance"
-status: todo
+status: doing
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0828
 ---
 
 ## Why
