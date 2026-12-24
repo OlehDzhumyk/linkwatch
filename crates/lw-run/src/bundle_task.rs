@@ -14,7 +14,9 @@ use lw_core::verdict::canary_health::{self, Facts};
 use lw_store::evidence::{BUNDLE_MIN_OUTAGE_S, Trigger};
 use std::collections::BTreeSet;
 
-// The list leaves out an alert only when the near window of the mark cannot see the difference.
+// The list leaves out an alert only when no window of a mark can see the difference. The shortest
+// window is the one of a single moment: the Now mark (`tick::verdict_track`) and a person's mark
+// (`mark_intake`). An outage, in its alert and in its bundle, has the same edges around a span.
 const _: () = assert!(lw_live::HOST_ALERT_THIN_S <= HOST_NEAR_BEFORE_S + HOST_NEAR_AFTER_S);
 
 /// What the ticks of one open incident showed.

@@ -24,15 +24,17 @@ const NETWORK_WORDS: [&str; 4] = ["linkwatch: network outage", "Blame: the netwo
 /// A live state with the readiness `readiness` and a driver reset alert at each second of `alerts`.
 fn live(readiness: Option<StartReadiness>, alerts: &[i64]) -> Live {
     let live = Live::new();
-    live.update(|s| {
-        s.readiness = readiness;
-        for (i, a) in alerts.iter().enumerate() {
-            let alert =
-                EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some("wlo1".into()), detail: String::new(), cause: None };
-            s.events.push_back(Envelope { v: 1, run: "r".into(), seq: i as u64, ts: at(*a), mono_ns: 0, rec: Record::Event(alert) });
-        }
-    });
+    live.update(|s| s.readiness = readiness);
+    for a in alerts {
+        written(&live, *a, EventKind::host_alert(HostAlertKind::DriverReset, "", Some("wlo1")));
+    }
     live
+}
+
+/// The store sink writes an event at second `s`, as in the run.
+fn written(live: &Live, s: i64, kind: EventKind) {
+    let env = Envelope { v: 1, run: "r".into(), seq: 0, ts: at(s), mono_ns: 0, rec: Record::Event(kind) };
+    crate::store::Sink::written(live, Arc::new(env));
 }
 
 /// What the ticks gave: the alert entries, and the mark of the last tick.
@@ -181,34 +183,23 @@ fn a_vpn_or_power_alert_near_the_outage_leaves_the_canary_healthy() {
     use StartReadiness::Go;
     for kind in [HostAlertKind::VpnDown, HostAlertKind::VpnUp, HostAlertKind::AcPowerLost, HostAlertKind::AcPowerBack] {
         let live = live(Some(Go), &[]);
-        live.update(|s| {
-            let alert = EventKind::host_alert(kind, "d", None);
-            s.events.push_back(Envelope { v: 1, run: "r".into(), seq: 1, ts: at(0), mono_ns: 0, rec: Record::Event(alert) });
-        });
+        written(&live, 0, EventKind::host_alert(kind, "d", None));
         let got = outage(&live);
         assert_eq!(got.entries.iter().map(|e| e.canary.clone()).collect::<Vec<_>>(), vec![HEALTHY], "{}", kind.as_str());
         assert_eq!(got.tick, HEALTHY, "{}: the Now view", kind.as_str());
     }
 }
 
-/// Task 0481 f3 (0461 r1 f3): an NTP step back of 40 s during the outage. The newest events of the
-/// live state then have a time older than a driver reset of 10 s before the outage; the look
-/// still finds the reset, so the alert is not "Canary healthy".
+/// Task 0481 f3 (0461 r1 f3): an NTP step back of 40 s during the outage. The newest events and
+/// host alerts of the live state then have a time older than a driver reset of 10 s before the
+/// outage; the look still finds the reset, so the alert is not "Canary healthy".
 #[test]
 fn a_clock_step_back_does_not_hide_a_host_alert() {
     let live = live(Some(StartReadiness::Go), &[-10]);
-    live.update(|s| {
-        let note = EventKind::Note { text: "after the step".into() };
-        s.events.push_back(Envelope { v: 1, run: "r".into(), seq: 9, ts: at(-50), mono_ns: 0, rec: Record::Event(note) });
-    });
+    written(&live, -50, EventKind::Note { text: "after the step".into() });
+    written(&live, -100, EventKind::host_alert(HostAlertKind::DriverReset, "", Some("wlo1")));
     let got = outage(&live);
     assert_eq!(got.entries.iter().map(|e| e.canary.clone()).collect::<Vec<_>>(), vec![not_healthy("host_alert")]);
-}
-
-/// The store sink writes an event at second `s`, as in the run.
-fn written(live: &Live, s: i64, kind: EventKind) {
-    let env = Envelope { v: 1, run: "r".into(), seq: 0, ts: at(s), mono_ns: 0, rec: Record::Event(kind) };
-    crate::store::Sink::written(live, Arc::new(env));
 }
 
 /// Task 0753: other events fill the shared list after a driver reset in the outage. The Now mark,
