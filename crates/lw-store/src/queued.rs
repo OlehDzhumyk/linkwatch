@@ -1,6 +1,5 @@
 //! A record on its way to the writer, with the time its sender made it (task 0287).
 
-use crate::clock::mono_ns;
 use crate::model::Record;
 use crate::receipt::Reply;
 use chrono::{DateTime, SubsecRound, Utc};
@@ -21,8 +20,9 @@ pub(crate) struct Queued {
 impl Queued {
     /// Stamps `rec` now with the wall time of `clock`.
     pub(crate) fn now(rec: Record, clock: &dyn crate::Clock) -> Self {
-        let (ts, mono_ns) = stamp(clock);
-        Queued { rec, ts, mono_ns, boot_ns: clock.boot_ns(), reply: None }
+        let ts = clock.now().trunc_subsecs(3);
+        let (mono_ns, boot_ns) = clock.host_ns();
+        Queued { rec, ts, mono_ns, boot_ns, reply: None }
     }
 }
 
@@ -31,5 +31,5 @@ pub(crate) type Stamp = (DateTime<Utc>, u64);
 
 /// The [`Stamp`] of now, with the wall time of `clock`.
 pub(crate) fn stamp(clock: &dyn crate::Clock) -> Stamp {
-    (clock.now().trunc_subsecs(3), mono_ns())
+    (clock.now().trunc_subsecs(3), clock.host_ns().0)
 }

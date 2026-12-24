@@ -88,11 +88,11 @@ pub trait Sink: Send + Sync + 'static {
 
 impl Sink for () {}
 
-/// The clocks of the host for the writer (injectable for tests); the boot clock counts the sleep.
+/// The clocks of the host for the writer (injectable for tests). `host_ns`: monotonic and boot clock.
 pub trait Clock: Send + Sync + 'static {
     fn now(&self) -> DateTime<Utc>;
-    fn boot_ns(&self) -> u64 {
-        clock::boot_ns()
+    fn host_ns(&self) -> (u64, u64) {
+        (clock::mono_ns(), clock::boot_ns())
     }
     fn boot_id(&self) -> String {
         clock::boot_id()
@@ -286,9 +286,8 @@ fn prepare(data_dir: &Path, meta: &SessionMeta, clock: &dyn Clock) -> anyhow::Re
     let rec = recover::recover_session(&session_dir, clocks.at.date_naive())
         .map_err(|e| anyhow::anyhow!("cannot recover session dir {}: {e}", journal_dir(&session_dir)))?;
     let hb = recover::latest_heartbeat(&session_dir);
-    let stopped = hb.as_ref().map(|h| h.ts).max(rec.last_ts);
     let info = OpenInfo {
-        gap_s: restart_clock::gap_s(hb.as_ref(), stopped, &clocks),
+        gap_s: restart_clock::gap_s(hb.as_ref(), rec.last, &clocks),
         prev_boot_id: hb.map(|h| h.boot_id),
         next_seq: rec.next_seq,
     };

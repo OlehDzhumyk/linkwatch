@@ -69,8 +69,11 @@ is never counted as a kept line.
   `gap_s`.
 - `start.gap_s` and a clock step (task 0827, `lw-store/src/restart_clock.rs`): with the same known
   boot id in `prev_boot_id` and `boot_id` the store checks the value against the boot clock (the
-  optional `boot_ns` of the `heartbeat` file). With different ids, or none, it is a wall clock
-  difference that nobody checked. It is absent when a step made it false; never negative.
+  optional `boot_ns` of the `heartbeat` file) and the monotonic clock of the last line. With
+  different ids, or none, it is a wall clock difference that nobody checked; an evidence bundle has
+  no boot id and says `gap_unchecked: true`. It is absent when a step can have made it false and the
+  true time is not known; never negative. Equal ids prove a check only for a `start` written since
+  0827: a reader cannot tell an older one, whose value can be false after a step.
 - `meta.signals` and the event `signals` (`SignalSet`, `crates/lw-model/src/signals.rs`, ADR 0024): the
   signals that the platform gives. No field: the full Linux set. Ask only
   `SessionMeta::missing_signal` and `SignalSet::why_missing`: a signal in neither list, or in both,

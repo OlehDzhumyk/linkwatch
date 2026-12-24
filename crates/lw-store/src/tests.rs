@@ -32,9 +32,9 @@ impl Clock for TestClock {
     fn now(&self) -> DateTime<Utc> {
         *self.0.lock().unwrap()
     }
-    /// It moves with the time that the test sets: no clock step.
-    fn boot_ns(&self) -> u64 {
-        self.now().timestamp_nanos_opt().unwrap() as u64
+    /// The boot clock moves with the time that the test sets: no clock step.
+    fn host_ns(&self) -> (u64, u64) {
+        (clock::mono_ns(), self.now().timestamp_nanos_opt().unwrap() as u64)
     }
 }
 
@@ -366,7 +366,7 @@ async fn fs_b07_heartbeat_gives_gap_on_next_open() {
     h.send(Record::Heartbeat { uptime_s: 1.0 });
     h.close(serde_json::json!({})).await.unwrap();
     let hb = recover::latest_heartbeat(&d.path().join("s1")).unwrap();
-    assert_eq!(hb.boot_ns, Some(clock.boot_ns()), "the next open can check the wall clock (task 0827)");
+    assert_eq!(hb.boot_ns, Some(clock.host_ns().1), "the next open can check the wall clock (task 0827)");
 
     clock.set(t(2026, 3, 1, 12, 1, 40));
     // A new session must not report another session's downtime as its own gap.

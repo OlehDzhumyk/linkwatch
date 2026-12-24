@@ -34,12 +34,15 @@ Review of 0824, f7 (`reviews/2026-12-24-0824-*`). `prev_duration_s` of `StateCha
 | H4: replay; or the boot clock is not readable (0) | the wall difference, as before | no boot time on one side | `moments::a_replay_counts_by_the_wall_time`, `a_moment_has_milliseconds_and_knows_a_failed_read` |
 | `summary.json` coverage | a step is no time, a sleep is "no data" | first and last tick are `Moment`s | `summary::tests::a_clock_step_is_no_time_without_data_in_summary_json` |
 | restart, same boot, no step | `gap_s` as before | the clocks agree within 2 s | `restart_clock::the_gap_of_a_restart_is_true_or_absent` |
-| restart, same boot, a step | `gap_s` by the boot clock since the heartbeat | `heartbeat` holds `boot_ns` (new, optional) | same; `an_open_checks_the_gap_against_the_boot_clock` |
-| H2: restart after a new boot | `gap_s` by the wall clock; the mark: `prev_boot_id` is not `boot_id` | the boot clock started at 0 | same, rows H2 |
+| restart, same boot, a step, the last sign is the heartbeat | `gap_s` by the boot clock | `heartbeat` holds `boot_ns` (new, optional) | same, rows "heartbeat last" |
+| restart, same boot, a step before the last line | `gap_s` by the wall clock since the line | wall and monotonic clock agree since the line | same, rows "step ..., line" |
+| restart, same boot, a step after the last line, no sleep | `gap_s` by the monotonic clock since the line | the clock did not stand still | same, rows "line, step ..." |
+| restart, same boot, a step and a sleep, the clocks do not agree since the line | absent | a line has no boot clock: nobody can tell the sleep from the step | same, rows "sleep, line, step ..." |
+| H2: restart after a new boot | `gap_s` by the wall clock; the mark: `prev_boot_id` is not `boot_id`, `gap_unchecked` in a bundle | the boot clock started at 0 | `a_gap_that_nobody_can_check_is_the_wall_time_or_absent`, `a_bundle_says_when_the_gap_of_a_restart_is_not_checked` |
 | restart, no heartbeat or boot id not known | by the wall clock; the mark: `prev_boot_id` absent or "unknown" | nothing to check with | same |
 | restart, a wall time before the stop, not measurable | absent | a step is proved; never negative, never 0 | same; `restart_gap_counts_from_the_later_of_heartbeat_and_last_line` |
-| restart, heartbeat of an older version, CLOCK_MONOTONIC differs | absent | a sleep or a step | same, rows "old heartbeat" |
-| restart, same boot, a clock is not readable | absent | a step cannot be excluded | same, last rows |
+| restart, heartbeat of an older version, CLOCK_MONOTONIC differs | absent; by the monotonic clock when the host never slept | a sleep or a step | `the_gap_of_a_restart_is_true_or_absent`, columns 2 and 3 |
+| restart, same boot, the boot clock is not readable | by the wall clock when the monotonic clock agrees, else absent | a step cannot be excluded | `a_boot_clock_that_is_not_readable_proves_no_step` |
 
 ## How to check
 

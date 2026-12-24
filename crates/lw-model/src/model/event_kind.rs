@@ -10,9 +10,8 @@ use super::*;
 pub enum EventKind {
     /// Monitor started. `gap_s` (s): the store writes the time since the last heartbeat or line of any stream of the run before
     /// (before task 0331: the heartbeat). The reader (`session::restart_gap`) cuts it to the last sample or event line, as the report.
-    /// Task 0827: in one boot (`prev_boot_id` is `boot_id`, and known) it is checked against the boot clock; after a clock step it is
-    /// the time since the heartbeat. With another or no `prev_boot_id` it is a wall time that a clock step can have made false. Absent:
-    /// a new session, or a clock step made it false.
+    /// Task 0827: in one boot (`prev_boot_id` is `boot_id`, and known) it is checked against the clocks that nobody moves. With another
+    /// or no `prev_boot_id` it is a wall time that a clock step can have made false. Absent: a new session, or the true time is not known.
     Start {
         version: String,
         #[serde(skip_serializing_if = "Option::is_none")]

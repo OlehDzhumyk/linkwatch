@@ -22,9 +22,9 @@ fn tick_sample(up: bool) -> Probed {
     probed(Sample { link: Some(link), ..empty_sample() }, a)
 }
 
-/// The stored `prev_duration_s` of the state changes, then of the verdict changes, of ticks at
-/// the moments that `time` gives.
-async fn stored(time: impl Fn(i64) -> Moment) -> (Vec<f64>, Vec<f64>) {
+/// The stored `prev_duration_s` of the state changes, then of the verdict changes, and the time
+/// without data in `summary.json`, of ticks at the moments that `time` gives.
+async fn stored(time: impl Fn(i64) -> Moment) -> (Vec<f64>, Vec<f64>, Option<u64>) {
     let d = tempfile::tempdir().unwrap();
     let mut cfg = config::Config::default();
     cfg.classify.debounce_ticks = 3;
@@ -48,6 +48,7 @@ async fn stored(time: impl Fn(i64) -> Moment) -> (Vec<f64>, Vec<f64>) {
         let step = track.step(LiveVerdict::new(v, false), v, ON_TIME, class, now);
         track.publish(&ctx, step, None);
     }
+    let no_data_s = sum.to_json(&ctx)["coverage"]["no_data_s"].as_u64();
     (*ctx.store).clone().close(serde_json::json!({})).await.unwrap();
     let (mut states, mut verdicts) = (vec![], vec![]);
     for e in lw_store::read::iter(&d.path().join("facts"), Stream::Events) {
@@ -57,7 +58,7 @@ async fn stored(time: impl Fn(i64) -> Moment) -> (Vec<f64>, Vec<f64>) {
             _ => {}
         }
     }
-    (states, verdicts)
+    (states, verdicts, no_data_s)
 }
 
 /// `true_s` after the start, with the wall clock `off_s` away from the right time.
@@ -72,7 +73,7 @@ async fn a_clock_step_does_not_change_a_stored_duration() {
         // From second 1, and (H1) in the tick of the change.
         for from in [1, DOWN_SEEN_S] {
             let got = stored(|i| live(i, if i >= from { step } else { 0 })).await;
-            assert_eq!(got, (vec![0.0, 10.0], vec![0.0, 10.0]), "step {step} at second {from}: (states, verdicts)");
+            assert_eq!(got, (vec![0.0, 10.0], vec![0.0, 10.0], Some(0)), "step {step} at second {from}: (states, verdicts, no data)");
         }
     }
 }
@@ -80,7 +81,7 @@ async fn a_clock_step_does_not_change_a_stored_duration() {
 #[tokio::test]
 async fn a_sleep_stays_in_a_stored_duration() {
     let got = stored(|i| live(if i >= 5 { i + 2 * HOUR_S } else { i }, 0)).await;
-    assert_eq!(got, (vec![0.0, 7210.0], vec![0.0, 7210.0]), "(states, verdicts)");
+    assert_eq!(got, (vec![0.0, 7210.0], vec![0.0, 7210.0], Some(7200)), "(states, verdicts, no data)");
 }
 
 /// The tick loop reads the boot clock too, and the two clocks run together.

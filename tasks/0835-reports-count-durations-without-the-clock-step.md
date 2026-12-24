@@ -18,6 +18,9 @@ Each line has `mono_ns` (stops in a sleep). The events `clock_jump` and `suspend
 
 - [ ] A red test first: a session with a `clock_jump` of 1 h back and of 1 h forward in an episode. The episode length and the coverage of the report are the true time.
 - [ ] `summary.json` and the report give the same coverage for this session.
+- [ ] The daily summary of this session has the true time: `longest_s`, `bad_s` and `monitor_gaps_s`.
+- [ ] `monitor_gaps` of the report has the true length of each gap. After a step back of 1 h, a gap of 60 s does not lie on the measured time of the run before and does not touch an old outage there. (Before 0827 the stored gap was 0, so the report named none.)
+- [ ] The evidence bundle of an incident with a `clock_jump` has the true durations, or it says that they are not known.
 - [ ] A `start` without `gap_s` after a clock step: the reader (`session::restart_gap`) does not fill a false wall time, or says that it is not known.
 - [ ] Sessions without a `clock_jump` give the same report. No golden file changes.
 
