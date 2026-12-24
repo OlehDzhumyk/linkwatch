@@ -331,8 +331,9 @@ pub async fn serve_on_with_opts(listener: TcpListener, ..., opts: WebRouterOpts,
 //        /api/sessions/{id}/summary, /api/sessions/{id}/events, /api/live (SSE),
 //        /api/control, /api/router/audit, /api/advice
 //        A reader that is not the owner (task 0840) gets neutral place ids (building-1/unit-1/room-2,
-//        place-1), no label, and session ids <UTC stamp>[.<n>]; these routes accept only those ids
-//        from it. The one mapping: crates/lw-web/src/api/guest_names.rs. A new handler makes a
+//        place-1), no label, and session ids <UTC stamp>, or <UTC stamp>.<16 hex> when two or more
+//        sessions have this stamp (a random key of the process: the id can end at a restart). These
+//        routes accept only those ids from it. The one mapping: crates/lw-web/src/api/guest_names.rs. A new handler makes a
 //        `Reader` first.
 //   POST /api/control/session, /api/control/cancel, /api/router/probe, /api/router/cve
 //        (POST mutations require [web] token + SameOrigin + application/json + rate limit)

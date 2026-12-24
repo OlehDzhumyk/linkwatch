@@ -32,4 +32,4 @@ Files you own: `crates/lw-web/src/**`, `crates/lw-support-report/src/**`, `src/w
 
 - `docs/ARCHITECTURE.md` (the list of the `lw-web` files) does not name `guest_names.rs` and `guest_places.rs`.
 - A link `#sessions/<stored id>` that the owner sends to a guest does not open. The UI could make the link with the time stamp only (UI pass, 0808 or 0813).
-- The free-text rule keeps a name of fewer than 3 characters, a common word (`router`, `room`), another case or an inflected form, and a text that is one lower-case word.
+- The names that can stay in free text are in `docs/LIMITS.md`.
