@@ -20,7 +20,8 @@ Updated: 2026-12-24 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
-| 0753 a flood of events does not hide a host alert | `t3/task-0753` | "0753" | the one worker now; brief `.git/briefs/0753.md`; then a review and the merge. Then 0184 (brief ready, set `@BASE@`), then 0667. Private notes: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` (read before a release) |
+| 0753 a flood of events does not hide a host alert | `t3/task-0753` | "0753" | done at d98e0e84, in review round 1; then the merge (`.git/handover/report-0753.md`; the lint needs a reason for one renamed test). Private notes: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` (read before a release) |
+| 0184 one builder for the test samples (refactor) | `t3/task-0184` | "0184" | the one worker now; brief `.git/briefs/0184.md`; then a review and the merge. Then 0667 (brief ready, set `@BASE@`) |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 CI host sugarlap runs Windows 11 with Linux in WSL2 since 2026-12-23 (alias `sugarlap-ci`); the trial of agent-kit is green, so it is first in `.git/handover/ci-hosts-lan.conf`; the full CI of be368348 was green there. fox-lab is the second host.
