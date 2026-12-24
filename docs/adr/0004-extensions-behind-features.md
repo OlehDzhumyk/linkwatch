@@ -1,6 +1,6 @@
-# 0004. Extensions sit behind cargo features and are frozen until the verdict is validated
+# 0004. Extensions sit behind cargo features
 
-* Status: accepted
+* Status: accepted; the freeze ended on 2026-12-21 (owner). The rest holds.
 * Date: 2026-11-28
 
 ## Context
@@ -10,9 +10,8 @@ the core was validated. CVE and webhooks pull in a pre-release TLS stack.
 
 ## Decision
 
-`router-audit`, `cve`, `alerts` (and later `site`, `security`, `speed`) are cargo features, on by
-default in 0.x. The core never imports an extension. No new extension features until real
-nights validate the verdicts. CI builds, lints and tests without features.
+`router-audit`, `cve` and `alerts` are cargo features, on by default. `lw-site`, `lw-security` and
+`lw-speed` are crates without a feature. The core never imports an extension. CI builds, lints and tests without features.
 
 ## Consequences
 

@@ -2,7 +2,7 @@
 
 Status: accepted by the owner, 2026-12-22: option a for D1, D2, D4 and D5. D3 is changed: the console approves (section 7.1), and no test needs a typed code.
 Docs only: no code, and nothing here was run. Base: `32efcef7`. The console and the permit: [console-and-meters.md](console-and-meters.md) (accepted 2026-12-23).
-Tasks: 0708 to 0716 (section 11). No work starts before the owner ends the pause.
+Tasks: 0708 to 0715 (section 11). One code-writing worker, in the order of HANDOFF.md section 3. The two trials by hand (0716) are dropped (owner 2026-12-23).
 Facts from outside carry a mark [L1]..[L16]: the list with links is section 14, all read on 2026-12-22. "Estimate": not a
 measurement. "Not checked": nobody looked. Paths without a prefix are below `crates/`.
 
@@ -223,8 +223,8 @@ simultaneous tests, and a rate limit [L3]. The rules above give the first three.
 | Idea | What it gives | What stays unknown | Decision |
 |---|---|---|---|
 | Delay to the router, idle and under a download | Is the queue in the own Wi-Fi or behind the router? | How much the Wi-Fi carries: the line is usually the narrow part | **Exists**: 0635 (rows 8 to 13 of upload-test.md §5.3). No new task |
-| Send UDP to the router and read the own retry counter (`NL80211_STA_INFO_TX_RETRIES`, `TX_FAILED` [L14]) | An estimate for one direction, away from the device | What arrived; the direction to the device, which matters more. No retries from `brcmfmac`, macOS. A router can treat it as an attack | **Trial by hand** (0716), D5 |
-| **One device with a cable and Wi-Fi sends to itself through the router** | The Wi-Fi hop in both directions, loss, and a **true one-way delay**: one clock at both ends | If real adapters and routers permit it | **Trial by hand** (0716), D5 |
+| Send UDP to the router and read the own retry counter (`NL80211_STA_INFO_TX_RETRIES`, `TX_FAILED` [L14]) | An estimate for one direction, away from the device | What arrived; the direction to the device, which matters more. No retries from `brcmfmac`, macOS. A router can treat it as an attack | **Dropped** (0716) |
+| **One device with a cable and Wi-Fi sends to itself through the router** | The Wi-Fi hop in both directions, loss, and a **true one-way delay**: one clock at both ends | If real adapters and routers permit it | **Dropped** (0716) |
 | A router with its own receiver | The same as two devices, without the second one | – | **Later.** OpenWrt has an `iperf3` package [L15]. The owner has no such router (0233 is blocked for the same reason) |
 
 About the third row. Linux sends a packet for an own address back inside the kernel. The kernel text names `accept_local` "in combination with
@@ -326,15 +326,14 @@ Event `load_test`, all fields optional except the first three:
 | Step | Task | Size | Depends | What exists after it |
 |---|---|---|---|---|
 | 1 | [0708](../../tasks/0708-load-test-1-receiver-and-protocol.md) receiver, protocol, limits (library) | m | 0642, 0717 | tests on loopback only |
-| 2 | [0709](../../tasks/0709-load-test-2-facts-of-both-ends.md) facts of both ends | m | 0708, 0684 | – |
+| 2 | [0709](../../tasks/0709-load-test-2-facts-of-both-ends.md) facts of both ends | m | 0708 | – |
 | 3 | [0710](../../tasks/0710-load-test-3-window-in-the-session.md) window in the session | m | 0708 | the load is never blamed on the network |
 | – | [0717 to 0720](console-and-meters.md) pairing, console, permit | 4 × m | 0720: 0708, 0710 | the console can start a test |
 | 4 | [0711](../../tasks/0711-load-test-4-commands.md) the command on the console; rows 1 to 6 | m | 0709, 0720 | **first useful version** |
 | 5 | [0712](../../tasks/0712-load-test-5-against-the-internet-test.md) comparison with the internet test | s | 0711 | "the Wi-Fi was probably not the limit" |
 | 6 | [0713](../../tasks/0713-load-test-6-one-real-pair.md) one real pair, 6 runs | s | 0711 | the limits of 5.1 are measured. Stop point |
 | 7 | [0714](../../tasks/0714-load-test-7-name-the-slow-part.md) rows 7 to 10, report, `compare` | m | 0713 | the slow part has a name |
-| 8 | [0715](../../tasks/0715-load-test-8-call-packets.md) call test | m | 0713 | loss per direction |
-| – | [0716](../../tasks/0716-one-device-two-trials-by-hand.md) one device: two trials by hand | s | – | two numbers that decide |
+| 8 | [0715](../../tasks/0715-load-test-8-call-packets.md) call test | m | 0713, 0683 | loss per direction |
 
 Between steps 4 and 7 the screen prints rows 7 to 10 as "Cannot tell". ADR: "two devices talk for one test, after a permit". Task 0708 writes it.
 
@@ -357,7 +356,7 @@ Between steps 4 and 7 the screen prints rows 7 to 10 as "Cannot tell". ADR: "two
 **In CI, without root:** both ends on loopback (steps 1, 3, 4, 8), the table of 5.2 as a table test (steps 4 and 7), old and new reader (step 3). A slow end is a test receiver that reads slowly.
 **In CI, with root (network namespaces, a slow link by `tc`):** concept 2 of FAULT-LAB.md. Not necessary for steps 1 to 4.
 **Only real hardware:** the Wi-Fi hop, the driver counters, a firewall, a Mac (0713).
-**Only the owner:** the run of 0713 and 0716 in the home.
+**Only the owner:** the run of 0713 in the home.
 
 Refused: **iperf3 as a program** (the product starts no other program). **iperf3 as a protocol**: a client could talk to any computer and to OpenWrt, but iperf3 asks for no
 permission by default, and it does not measure the delay to the router at the other end; we found no written protocol in its README and FAQ [L15]. Open it again when a router with the package exists.

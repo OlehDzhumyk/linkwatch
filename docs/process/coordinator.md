@@ -109,6 +109,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
 
 ## Tools
 
+- Tool feedback: when a merge, review or task command blocks for a tool reason or needs a hand fix (conflict, edited brief,
+  rewritten report), add one line to `.git/ak-feedback.md` at once, before the next merge.
 - `sh scripts/verify-changed.sh` (task 0272): clippy `-D warnings` and the tests of the crates changed
   against the base and of every crate that depends on them, in Docker; also uncommitted files.
   `--plan` shows the selection without Docker. A path it does not know checks the whole workspace.

@@ -23,15 +23,15 @@ State at 1.0.0-rc.1 (2026-12-11); 1.1.1 is the last release (2026-12-20):
 The full list is in [tasks/](../tasks/README.md) (`ak tasks list`). Order (owner 2026-12-22): first collect all possible data on
 each platform ([design/collection-inventory.md](design/collection-inventory.md)), then the analysis, the web UI last. The main items:
 
-- **The map of all planned features, their conflicts and one order of work (draft): [design/feature-map.md](design/feature-map.md).**
+- **The map of all planned features, their conflicts and one order of work: [design/feature-map.md](design/feature-map.md).**
 - The remaining collectors for Linux (tasks 0667 to 0688), then an observer for macOS (0756, 0757, 0678, 0679). Windows: maybe later.
 - A history of the devices in the home network ([design/home-devices.md](design/home-devices.md), tasks 0691 to 0697).
-- A load test between two of the owner's devices, started by a person ([design/load-and-pair-tests.md](design/load-and-pair-tests.md), tasks 0708 to 0716). Accepted 2026-12-22, not started. Refused ideas for later: section 15 there.
-- Several devices with linkwatch in one home: one is the console, each is a meter ([design/console-and-meters.md](design/console-and-meters.md), tasks 0717 to 0727). Draft for the owner. Tasks 0717 to 0720 come before the first load test.
-- One pass for the web UI: the place of each planned feature, a clickable mockup and 10 steps ([design/ui-pass.md](design/ui-pass.md)). Draft for the owner, 2026-12-23, not started.
-- Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights, publish redacted real fixtures, and build the fault lab (next line).
-- Fault lab: a score of the verdicts against known faults ([design/fault-lab.md](design/fault-lab.md), tasks 0740 to 0748). Draft for the owner, 2026-12-23, not started.
-- Check the numbers of linkwatch against trusted programs, `tcpdump`, `irtt`, `iperf3` and `tc netem` ([design/reference-tools.md](design/reference-tools.md)). Draft for the owner, 2026-12-23, not started, no task yet.
+- A load test between two of the owner's devices, started by a person ([design/load-and-pair-tests.md](design/load-and-pair-tests.md), tasks 0708 to 0715). Accepted 2026-12-22, not started. Refused ideas for later: section 15 there.
+- Several devices with linkwatch in one home: one is the console, each is a meter ([design/console-and-meters.md](design/console-and-meters.md), tasks 0717 to 0725 and 0727). Accepted 2026-12-23, not started. Tasks 0717 to 0720 come before the first load test.
+- One pass for the web UI: the place of each planned feature, a clickable mockup and 10 steps ([design/ui-pass.md](design/ui-pass.md), tasks 0805 to 0814). Accepted 2026-12-23, last in the order.
+- Validate verdicts on real recorded nights. The real fixtures are local only (`testdata/golden/local-*`) and have no labels of the true cause; the committed fixtures are synthetic. Label the nights (local only) and build the fault lab (next line). No real night is made public (owner 2026-12-22).
+- Fault lab: a score of the verdicts against known faults ([design/fault-lab.md](design/fault-lab.md), tasks 0740 to 0748). Accepted 2026-12-23, not started.
+- Check the numbers of linkwatch against trusted programs, `tcpdump`, `irtt`, `iperf3` and `tc netem` ([design/reference-tools.md](design/reference-tools.md)). Task 0768, with the owner.
 - Measure memory and time on a Raspberry Pi (the numbers in section 9 are from amd64 and from a Docker VM on a Mac).
 - Verdicts that read the IPv6 probes.
 - A ready Raspberry Pi image for the technical home user (task 0430).

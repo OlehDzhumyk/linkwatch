@@ -4,6 +4,7 @@ Status: accepted, 2026-12-22: the owner asked for all data of each platform; the
 It extends [platform-signals.md](platform-signals.md): that document says what happens when a signal is missing, this one
 says which sources each platform has. Code citations are for master `112f9320`.
 Proved and refuted facts, first versions and rights (2026-12-23): [platform-facts.md](platform-facts.md). If a fact differs, that file is correct.
+Dropped task ids in this file: 0407 is now 0678 and 0679; 0408 is now 0680 and 0681; 0653 is now 0685 and 0686.
 
 ## 1. Result in short
 

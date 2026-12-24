@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A console must prove itself to a meter, and a listener on the Wi-Fi must not get its rights. All later steps use this one library.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 4.1, 4.3 and 5 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

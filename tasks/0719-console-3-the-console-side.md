@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The first useful step: two devices in one list, with state, version and clock difference. The first `add` makes the device the console.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 1 to 4, 7, 9 and the tables P, G1 and R of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

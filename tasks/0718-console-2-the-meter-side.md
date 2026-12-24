@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The confirmation of a new meter is a command on the meter itself. So ADR 0021 stays: only the host gives rights.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 2.1, 3, 4, 10 and the tables P and R of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

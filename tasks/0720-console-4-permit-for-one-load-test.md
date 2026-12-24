@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The console approves a load test (owner, 2026-12-22). No test needs a typed code. The limits stay in the meters.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 5 and 5.1 and the tables T and G of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

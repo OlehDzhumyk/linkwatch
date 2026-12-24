@@ -11,7 +11,7 @@ branch:
 ## Why
 
 "Is it my Wi-Fi?" has an answer when the same Wi-Fi carried two times more inside the home than from the internet.
-The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: section 5.2, rule "The comparison with the internet test" of that document.
 
 ## Done when

@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Split from 0678 (coordinator, 2026-12-23). Accepted by the owner, 2026-12-23: one small crate may use `unsafe`, and the macOS service runs as its own user. Starts after the pause ([docs/design/platform-facts.md](../docs/design/platform-facts.md), section 5).
+Split from 0678 (coordinator, 2026-12-23). Accepted by the owner, 2026-12-23: one small crate may use `unsafe`, and the macOS service runs as its own user. See ([docs/design/platform-facts.md](../docs/design/platform-facts.md), section 5).
 The workspace forbids `unsafe`. Without it a Mac gives no byte counters, no link state, no boot id, no TCP values, no Wi-Fi and no CPU load, and Windows gives almost nothing.
 
 ## Done when

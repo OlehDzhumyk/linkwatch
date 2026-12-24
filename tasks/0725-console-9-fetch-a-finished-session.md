@@ -11,7 +11,7 @@ branch:
 ## Why
 
 To compare two devices, a person copies a folder by hand today. Decision D3 (accepted): the console copies it when a person asks.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 7 and 8, decision D3 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

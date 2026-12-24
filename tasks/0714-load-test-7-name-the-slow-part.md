@@ -11,7 +11,7 @@ branch:
 ## Why
 
 The first version says "we cannot tell" where the facts of both ends give an answer.
-The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: section 5.2 (rows 7 to 10), section 10 of that document.
 
 ## Done when

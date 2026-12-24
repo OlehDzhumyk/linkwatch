@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A golden file keeps what the program said. With the truth beside it, it also keeps what is correct.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 8. Accepted by the owner, 2026-12-23. Starts after the pause.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 8. Accepted by the owner, 2026-12-23.
 
 ## Done when
 

@@ -1,6 +1,6 @@
 # Feature map: planned features, their conflicts, one order of work
 
-Status: draft for the owner, 2026-12-23. Docs only; no code, test or lab run was made for it. Base: c8573595.
+Status: in use as the map of conflicts; the drops and decisions below are accepted (owner 2026-12-23). The order of work is HANDOFF.md section 3, and `depends` in the task files wins. Row numbers of HANDOFF section 4 are those of 2026-12-23. Docs only. Base: c8573595.
 It changes no decision. Applied by the coordinator on 2026-12-23: K2, K6, K14, K20, K22, K24, the dependencies of section 4 row 1, K19, and for K3 the text of `delete --all`.
 New tasks: the traffic lock (K5) is 0760, "same network" (K1) is 0761, E3 of 0221 (K19) is 0762, the stricter pack (K15) is 0763.
 Accepted by the owner, 2026-12-23: the drops 0716, 0726 and 0559, the shared registration files (K9), the recording window (K21), and the console rows (K10, K13, the notice): applied to console-and-meters.md, 0725 and 0727.

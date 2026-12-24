@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A router gives a device a new address after some days. The person must not add the meter again.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 3 and 9 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

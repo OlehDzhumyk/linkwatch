@@ -11,7 +11,7 @@ branch:
 ## Why
 
 These rows give the layer accuracy and the false alarms.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 5.1 and 5.4. Accepted by the owner, 2026-12-23. Starts after the pause.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 5.1 and 5.4. Accepted by the owner, 2026-12-23.
 
 ## Done when
 

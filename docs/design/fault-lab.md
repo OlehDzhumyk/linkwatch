@@ -1,6 +1,6 @@
 # Fault lab: how often does linkwatch name the correct cause?
 
-Status: **accepted by the owner, 2026-12-23** (the recommended column of section 1). No code exists. No work starts before the pause ends.
+Status: **accepted by the owner, 2026-12-23** (the recommended column of section 1). No code exists. It may start, in the order of HANDOFF.md section 3.
 Tasks: 0740 to 0748. The real router host and the known tools: [FAULT-LAB.md](../FAULT-LAB.md).
 
 A harness makes a known fault at a known place and time. It writes this truth to a file. linkwatch measures and does not know the truth. A separate program, the scorer, compares the two.
@@ -10,7 +10,7 @@ A harness makes a known fault at a known place and time. It writes this truth to
 | # | Question | Recommended | Other options |
 |---|---|---|---|
 | 1 | Where does the first level run? | A job on GitHub that a person starts by hand. Each run gets a new virtual machine, so no computer of yours changes. It needs one new workflow file and one line in `scripts/ci.sh`. | A container on the Mac: Docker must run, and no clock fault is possible. The home Linux computer: your yes each time. |
-| 2 | When? | After the pause, beside the collectors. The lab changes no product file. Measure once now and once after the collectors. | After all collectors. Then nobody knows what the collectors improved. |
+| 2 | When? | Beside the collectors. The lab changes no product file. Measure once now and once after the collectors. | After all collectors. Then nobody knows what the collectors improved. |
 | 3 | Which error is the worst? | "The network is blamed, but the computer was guilty" comes first (ADR 0010). There is no total percentage. | One weighted number. It is easy to read and hides the bad row. |
 | 4 | Is the result public? | Yes: one report file with the weak rows. All data is artificial. | Only local. |
 | 5 | Real hardware (level d)? | Not now. Decide when the first report shows which questions stay open. | Prepare the router host at once. |

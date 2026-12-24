@@ -1,7 +1,7 @@
 # One console, several meters
 
 Status: accepted by the owner, 2026-12-23: option a for D2, D3 and D4. D1 is changed: a code of 4 digits that changes each minute (section 4.1). With K10 and K13 of [feature-map.md](feature-map.md). Task [0577](../../tasks/0577-meters-agree-on-the-network.md). Docs only: no code, and nothing here was run. Base: `26c2572c`.
-Steps: tasks 0717 to 0727 (section 12). No work starts before the owner ends the pause.
+Steps: tasks 0717 to 0727 (section 12). One code-writing worker, in the order of HANDOFF.md section 3.
 Facts from outside carry a mark [C1]..[C12]: section 15, read on 2026-12-22, the pairing sources again on 2026-12-23. "Estimate": not a measurement. "Not checked": nobody looked. Paths without a prefix are below `crates/`.
 
 ## 1. Result in short, and the decisions
@@ -213,16 +213,13 @@ The second device has no command that runs, because nobody types there. So **the
 |---|---|---|
 | Tell the other meters about a load test | **directly after the first load test**, 0727. With two devices nobody else must know | Else a third device stores a busy channel or a short fault of the network |
 | One load test at a time | **now**, 0720 | The console starts one. Each meter refuses a second one by itself |
-| One internet speed test at a time | **later**, 0726 | Two devices test for 8 s, each 6 h. They meet in about 0.1 % of the cases (calculated for random starts) |
-| Choose the better meter | **later**, 0726, rule below | Needs two devices that ran for a week. A wrong choice loses the test on the good one |
+| One internet speed test at a time | **dropped** (0726, owner 2026-12-23) | Two devices test for 8 s, each 6 h. They meet in about 0.1 % of the cases (calculated for random starts) |
+| Choose the better meter | **dropped** (0726, owner 2026-12-23) | Needs two devices that ran for a week. A wrong choice loses the test on the good one |
 | Shared scans, one store, one clock | **refused** | Each device must be able to measure alone. A shared store has two truths |
 
 **The notice.** A third meter gets `{id, from now, at most 75 s}`. It stores the event `load_test` with the role `nearby`. The effect is that of "another path of the same device" in load-and-pair-tests.md §9.2: the window is
 out of the usual channel load, and a short outage is own load only when the router itself did not answer. It can only take blame away. Because of this, a stolen key could hide faults with it. So notices have
 their own limit of 6 per hour (K10). They do not use up the tests of this meter.
-
-**The rule of 0726, fixed now so nobody invents it later.** Best first: cable, then Wi-Fi. Out: Observer Trust not clean, no answer in the last hour, on battery (when the platform gives it). A change only when another meter
-was better for 24 hours. A pin by hand wins; if the pinned meter is gone, the automatic choice holds until it is back. The list shows the reason. Without a console each meter tests as today.
 
 ## 7. The clocks
 
@@ -253,7 +250,7 @@ round trip of the last ten. At home the error is some milliseconds (estimate; on
 |---|---|
 | Another version | `/api/link/state` says `v` and a list of what the meter can do. Unknown fields are ignored. No common entry for an action: "update linkwatch on {name}". Both keep measuring. The console offers no update in this version |
 | Meter offline or asleep | "No answer since 21:40". No shared work, no error in its session. Its own sleep is an event as today |
-| Laptop on battery | A person can start a test: they are there. No automatic work (0726) |
+| Laptop on battery | A person can start a test: they are there. No automatic work |
 | Meter in another network | It stays paired and measures. The console compares the router MAC, else subnet and router address. Different: "in another network", no load test, no shared start |
 | Other subnet, client isolation | By address, if the router lets it through. A load test needs one subnet and says so. With isolation: "does not answer" |
 | Meter with cable and Wi-Fi | `kitchen:cable` or `kitchen:wifi`. Without the word and with two paths: the command asks |
@@ -336,7 +333,7 @@ s (`mark`: 5 s), so a stop takes less than 2 s. A closed terminal stops nothing:
 
 | Step | Task | Size | Depends | What exists after it |
 |---|---|---|---|---|
-| 1 | [0717](../../tasks/0717-console-1-keys-and-signatures.md) keys, signature, permit (library) | m | – | tests only |
+| 1 | [0717](../../tasks/0717-console-1-keys-and-signatures.md) keys, signature, permit (library) | m | 0577 (done) | tests only |
 | 2 | [0718](../../tasks/0718-console-2-the-meter-side.md) the meter: `meters allow`, `leave`, link routes | m | 0717 | a meter that can be paired |
 | 3 | [0719](../../tasks/0719-console-3-the-console-side.md) the console: `meters`, `add`, `forget`, `rename` | m | 0718 | **first useful step**: both devices in one list |
 | 4 | [0720](../../tasks/0720-console-4-permit-for-one-load-test.md) permit, order of the test | m | 0719, 0708, 0710 | tests on loopback |
@@ -347,7 +344,6 @@ s (`mark`: 5 s), so a stop takes less than 2 s. A closed terminal stops nothing:
 | 9 | [0723](../../tasks/0723-console-7-start-together.md) start together, places | s | 0719 | |
 | 10 | [0724](../../tasks/0724-console-8-new-address-and-other-network.md) new address, other network | s | 0719, 0692 | |
 | 11 | [0725](../../tasks/0725-console-9-fetch-a-finished-session.md) fetch a finished session | m | 0719 | D3 |
-| 12 | [0726](../../tasks/0726-console-10-one-speed-test-for-the-home.md) one speed test for the home | m | 0719 | blocked until two devices ran for a week |
 
 **The price of "no code", honestly.** With a typed code the first load test needed 0642, 0684 and four tasks of size m (0708 to 0711). Now it needs eight: 0717, 0718, 0719 and 0720 are new. So the load test part is about
 twice as large (counted in tasks, not in days). 0717 to 0719 do not need a collector, but the order of the owner puts the collectors first. What the price buys: 0719 is useful alone, and steps 6 to 12 need the same base. The

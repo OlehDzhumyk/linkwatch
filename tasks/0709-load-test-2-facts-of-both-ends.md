@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A slow second device looks like a slow network. Each end must say if it was at its own limit, and how late the router answered.
-The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: sections 4.2, 5.1 and 9.3 of that document.
 
 ## Done when

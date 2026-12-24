@@ -381,7 +381,7 @@ The names I1 to I14 are not task ids. Each one is at most one agent and one bran
 |---|---|---|---|---|---|
 | I1 | Linux: the menu entry **linkwatch** asks for the password, starts the service and opens the page signed in | 0758, D2 | No | Person at a Linux desktop | New |
 | I2 | Release: attestation for each file; the packaged program runs once | 0765; owner yes for the workflow file | No | No | New |
-| I3 | The page shows version, date and the link to releases | D3; the pause of UI work | No | No | New |
+| I3 | The page shows version, date and the link to releases | D3; UI work is last | No | No | New |
 | I4 | macOS: folders, account, rights of the token file | 0678 | No | No; the Mac is there | New, before 0410 |
 | I5 | `web open` on macOS: prove which program holds the port without the Linux tables. The code does not appear in a list of processes | I4 | No | No | New, before 0410 |
 | I6 | `check` on macOS, with texts for this platform | 0679 | No | No | **0409**, macOS half |
@@ -395,7 +395,7 @@ The names I1 to I14 are not task ids. Each one is at most one agent and one bran
 | I14 | First start: password file, texts, guide; first boot on a real Pi | I13, D5, I12 | No | **Raspberry Pi** | **0430**, part 2 |
 
 Order: I1, I2 and I12 first, because they help the platform that works today. Then I13 and I14. I4 to I7 follow the Mac observer. I9 to I11 wait for a Windows computer.
-I1, I3, I4 to I7 and I13 to I14 are product work: they start only after the pause ends.
+I1, I3, I4 to I7 and I13 to I14 are product work: one worker, in the order of HANDOFF.md section 3.
 
 If I9 is too large for one branch, split it into `check` and the rights of the files.
 The `.msi` tool WiX asks for a fee only from users with revenue of 10 000 USD or more from work with it [[m8]]. We read this as no fee for us today.

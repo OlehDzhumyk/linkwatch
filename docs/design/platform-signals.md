@@ -2,6 +2,7 @@
 
 Status: accepted by the owner, 2026-12-22: option a) for D1 to D5. Items 1 (0626), 2 (0627) and 3 (0628) are built; items 4 to 7 are tasks 0629 to 0632. Task: [tasks/0405](../../tasks/0405-platform-capabilities.md).
 Owner, 2026-12-22: "first the specification". Code citations are for master `31460ec1`.
+Dropped task ids in this file: 0407 is now 0678 and 0679; 0408 is now 0680 and 0681.
 
 ## 1. Result in short
 

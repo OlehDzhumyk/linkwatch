@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A third device in the home can store a busy channel or a short fault of the network while two others test. With two devices in the home this task changes nothing, so the first load test does not wait for it.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: section 6, "The notice", and row G5 of section 11 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

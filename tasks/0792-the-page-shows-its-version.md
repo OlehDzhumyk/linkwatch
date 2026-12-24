@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/installation.md](../docs/design/installation.md), step I3. Accepted by the owner, 2026-12-23. Starts after the pause. UI work is last.
+Design: [docs/design/installation.md](../docs/design/installation.md), step I3. Accepted by the owner, 2026-12-23. UI work is last.
 
 ## Done when
 

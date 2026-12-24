@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A clock can be wrong and say "synchronized". Then `compare` joins the wrong seconds without a word.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: section 7 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when

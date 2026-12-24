@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Our own load must not be a fault of the network. The marks of the internet speed test cannot be used: they would make a false `f_bufferbloat` and a false "turn on SQM".
-The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: section 9 of that document.
 
 ## Done when
