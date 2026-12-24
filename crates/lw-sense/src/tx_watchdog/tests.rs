@@ -160,99 +160,17 @@ mod files {
         let root = tempfile::tempdir().unwrap();
         put(root.path(), "eth0", "queues/tx-0/tx_timeout", "");
         // The interface index before the queue, the counter of the queue, and the index after it.
+        let (two, five) = (Ok("2\n"), Ok("5\n"));
         let rows = [
-            (
-                [
-                    Ok("2
-"),
-                    Ok("5
-"),
-                    Ok("2
-"),
-                ],
-                Ok(5),
-            ),
-            (
-                [
-                    Ok("2
-"),
-                    Ok("5
-"),
-                    Ok("9
-"),
-                ],
-                Err(ErrorKind::InvalidData),
-            ), // another adapter took the name
-            (
-                [
-                    Err(ENODEV),
-                    Ok("5
-"),
-                    Ok("2
-"),
-                ],
-                Err(ErrorKind::NotFound),
-            ),
-            (
-                [
-                    Ok("2
-"),
-                    Err(ENODEV),
-                    Ok("2
-"),
-                ],
-                Err(ErrorKind::NotFound),
-            ),
-            (
-                [
-                    Ok("2
-"),
-                    Ok("5
-"),
-                    Err(ENODEV),
-                ],
-                Err(ErrorKind::NotFound),
-            ),
-            (
-                [
-                    Err(EINVAL),
-                    Ok("5
-"),
-                    Ok("2
-"),
-                ],
-                Err(ErrorKind::NotFound),
-            ),
-            (
-                [
-                    Ok("2
-"),
-                    Ok("5
-"),
-                    Err(EINVAL),
-                ],
-                Err(ErrorKind::NotFound),
-            ),
-            (
-                [
-                    Ok("2
-"),
-                    Err(EINVAL),
-                    Ok("2
-"),
-                ],
-                Err(ErrorKind::InvalidInput),
-            ), // only the index says "gone" with it
-            (
-                [
-                    Err(EACCES),
-                    Ok("5
-"),
-                    Ok("2
-"),
-                ],
-                Err(ErrorKind::PermissionDenied),
-            ),
+            ([two, five, two], Ok(5)),
+            ([two, five, Ok("9\n")], Err(ErrorKind::InvalidData)), // another adapter took the name
+            ([Err(ENODEV), five, two], Err(ErrorKind::NotFound)),
+            ([two, Err(ENODEV), two], Err(ErrorKind::NotFound)),
+            ([two, five, Err(ENODEV)], Err(ErrorKind::NotFound)),
+            ([Err(EINVAL), five, two], Err(ErrorKind::NotFound)),
+            ([two, five, Err(EINVAL)], Err(ErrorKind::NotFound)),
+            ([two, Err(EINVAL), two], Err(ErrorKind::InvalidInput)), // only the index says "gone" with it
+            ([Err(EACCES), five, two], Err(ErrorKind::PermissionDenied)),
         ];
         for (reads, want) in rows {
             let mut next = reads.into_iter();
