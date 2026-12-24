@@ -47,11 +47,11 @@ struct Run {
 /// One tick per second from second 0: `ticks` gives the live verdict, the lateness and the class of
 /// each tick. The bad run starts at second 0; the alert comes after `min_outage_s` = 30 s.
 fn run(live: &Live, ticks: impl IntoIterator<Item = (LiveVerdict, Late, TickClass)>) -> Run {
-    let mut track = VerdictTrack::new(crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS, 30, at(0)).with_lang(Lang::En);
+    let mut track = VerdictTrack::new(crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS, 30, at(0).into()).with_lang(Lang::En);
     let mut out = Run { entries: vec![], msgs: vec![], tick: None };
     for (i, (v, late, class)) in (0i64..).zip(ticks) {
         track.read_canary(live, at(i));
-        let step = track.step(v, v.verdict, late, class, at(i));
+        let step = track.step(v, v.verdict, late, class, at(i).into());
         out.entries.extend(step.entry);
         out.msgs.extend(step.alert);
         out.tick = step.canary;

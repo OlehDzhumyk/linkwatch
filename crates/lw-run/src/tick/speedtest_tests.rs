@@ -48,7 +48,7 @@ fn record(dir: &std::path::Path, speedtest: Option<&str>) -> Vec<bool> {
         let at = t0 + chrono::Duration::seconds(i);
         let speedtest_iface = speedtest.filter(|_| (30..60).contains(&i)).map(str::to_string);
         let facts = TickFacts {
-            at,
+            now: at.into(),
             period: Duration::from_secs(1),
             overrun: false,
             host_late: false,

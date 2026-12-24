@@ -67,6 +67,28 @@ fn a_kind_that_the_bundle_does_not_carry_keeps_its_time_and_name() {
     }
 }
 
+/// Task 0827: after a start of the computer nothing checks the gap against a clock step. The bundle says so
+/// without the boot ids.
+#[test]
+fn a_bundle_says_when_the_gap_of_a_restart_is_not_checked() {
+    let rows = [
+        ("one boot", json!({"gap_s": 20.0, "boot_id": "b1", "prev_boot_id": "b1"}), json!({"gap_s": 20.0})),
+        ("another boot", json!({"gap_s": 20.0, "boot_id": "b2", "prev_boot_id": "b1"}), json!({"gap_s": 20.0, "gap_unchecked": true})),
+        ("no heartbeat", json!({"gap_s": 20.0, "boot_id": "b2"}), json!({"gap_s": 20.0, "gap_unchecked": true})),
+        (
+            "boots without a name",
+            json!({"gap_s": 20.0, "boot_id": "unknown", "prev_boot_id": "unknown"}),
+            json!({"gap_s": 20.0, "gap_unchecked": true}),
+        ),
+        ("no gap", json!({"boot_id": "b2", "prev_boot_id": "b1"}), json!({})),
+    ];
+    for (row, mut line, mut want) in rows {
+        (line["kind"], line["version"]) = ("start".into(), "1.0.0".into());
+        (want["ts"], want["type"], want["version"]) = (TS.into(), "start".into(), "1.0.0".into());
+        assert_eq!(bundled(line), want, "{row}");
+    }
+}
+
 /// Task 0667: the bundle says which reader did not work, that the router set its counters back, and how good
 /// the clock is. It does not say how much data the home moved.
 #[test]

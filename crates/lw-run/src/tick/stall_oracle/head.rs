@@ -78,7 +78,7 @@ pub(super) fn sent_of(m: Option<&notify::AlertMsg>) -> Sent {
 pub(super) fn drive(ticks: &[Letter], d: u32, min_outage_s: u64) -> (Vec<Seen>, Vec<TickOut>) {
     let cfg = Classify { debounce_ticks: d, ..Classify::default() };
     let mut set = PathSet::new(&cfg, PATHS.iter().map(|(name, _)| *name), t0());
-    let (mut hop, mut track) = (IspHop::new(None), VerdictTrack::new(d, min_outage_s, t0()));
+    let (mut hop, mut track) = (IspHop::new(None), VerdictTrack::new(d, min_outage_s, t0().into()));
     let (mut seen, mut outs) = (Vec::with_capacity(WARM + ticks.len()), Vec::with_capacity(WARM + ticks.len()));
     for (i, t) in std::iter::repeat_n(Letter::Ok, WARM).chain(ticks.iter().copied()).enumerate() {
         let now = at(i);
@@ -91,7 +91,7 @@ pub(super) fn drive(ticks: &[Letter], d: u32, min_outage_s: u64) -> (Vec<Seen>, 
         }
         let tp = set.tick();
         let tick = Seen { late: t.late(), paths, of_tick: tp.of_tick(hop.known()), class: tp.class() };
-        let step = track.step(tick.of_tick, tp.on_time(hop.known()), tick.late_flag(), tick.class, now);
+        let step = track.step(tick.of_tick, tp.on_time(hop.known()), tick.late_flag(), tick.class, now.into());
         seen.push(tick);
         outs.push(TickOut { shown: step.live.verdict, mark: step.live.host_stalled, alert: sent_of(step.alert.as_ref()) });
     }

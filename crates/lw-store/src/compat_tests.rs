@@ -545,7 +545,7 @@ fn current() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     records().into_iter().for_each(|r| line_paths(r, &mut out));
     paths(&Value::Object(json(&meta())), "meta", &mut out);
-    paths(&Value::Object(json(&Heartbeat { ts: at(), boot_id: text(), mono_ns: 1 })), "heartbeat_file", &mut out);
+    paths(&Value::Object(json(&Heartbeat { ts: at(), boot_id: text(), mono_ns: 1, boot_ns: Some(1) })), "heartbeat_file", &mut out);
     out
 }
 

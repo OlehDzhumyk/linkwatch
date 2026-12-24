@@ -11,7 +11,7 @@
 //! (used by the analyzer and `--reclassify`) reads it. The tests below feed one input to this
 //! loop and to the session loader and compare the answers.
 
-use crate::classify::{PathClassifier, Transition};
+use crate::classify::{Moment, PathClassifier, Transition};
 use crate::model::Sample;
 use std::net::Ipv4Addr;
 
@@ -63,10 +63,10 @@ pub(crate) fn classify_sample(
     c: &mut PathClassifier,
     hop: &mut IspHop,
     s: &Sample,
-    at: chrono::DateTime<chrono::Utc>,
+    now: impl Into<Moment>,
 ) -> (crate::model::PathState, Option<Transition>) {
     hop.seen |= s.isp.as_ref().is_some_and(|i| i.ok);
-    c.feed(s, hop.known(), at)
+    c.feed(s, hop.known(), now)
 }
 
 #[cfg(test)]

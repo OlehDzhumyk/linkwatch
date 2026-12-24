@@ -212,6 +212,7 @@ event.wifi_disconnect.timed_out
 heartbeat
 heartbeat.uptime_s
 heartbeat_file.boot_id
+heartbeat_file.boot_ns
 heartbeat_file.mono_ns
 heartbeat_file.ts
 host

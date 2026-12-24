@@ -77,10 +77,10 @@ struct Fed {
 /// Feeds ticks (`(verdict of the tick, late, class)`, one per second) to the step of the tick
 /// loop ([`VerdictTrack::step`]), from a shown `Unknown`.
 fn feed(ticks: impl IntoIterator<Item = (LiveVerdict, Late, TickClass)>, min_outage_s: u64) -> Fed {
-    let mut track = VerdictTrack::new(crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS, min_outage_s, t0());
+    let mut track = VerdictTrack::new(crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS, min_outage_s, t0().into());
     let mut fed = Fed { shown: vec![], alerts: vec![] };
     for (i, (of_tick, late, class)) in (0i64..).zip(ticks) {
-        let step = track.step(of_tick, of_tick.verdict, late, class, t0() + Duration::seconds(i));
+        let step = track.step(of_tick, of_tick.verdict, late, class, (t0() + Duration::seconds(i)).into());
         fed.alerts.extend(step.alert.map(|m| (i, m)));
         fed.shown.push((step.live, track.host_stalled()));
     }

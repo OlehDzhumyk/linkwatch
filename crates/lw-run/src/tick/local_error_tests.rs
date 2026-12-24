@@ -228,7 +228,7 @@ async fn the_live_paths_take_the_unknown_hold_from_the_tcp_period() {
     cfg.intervals = crate::config::Intervals { probe_ms: 1000, tcp_s: 30, ..crate::config::Intervals::default() };
     let dir = tempfile::tempdir().unwrap();
     let (ctx, _stop) = crate::fs_network_facts::ctx_on(dir.path(), &["wlo1"], cfg).await;
-    let mut paths = super::super::paths::Paths::new(&ctx, t0);
+    let mut paths = super::super::paths::Paths::new(&ctx, t0.into());
     let set = paths.set_mut();
     let mut hop = IspHop::new(Some(Ipv4Addr::new(198, 51, 100, 1)));
     let mut states = vec![];

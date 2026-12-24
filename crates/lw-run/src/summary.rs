@@ -6,8 +6,8 @@
 //! is null, never 0 (task 0297 item 1). So does the verdict of a run that measured too little to be
 //! called healthy (`lw_core::verdict::unmeasured`, task 0390). Which ticks are measured is the one
 //! rule `lw_core::classify::tick_class` (task 0470): `coverage`, `measured_pct` and `no_link_s` say
-//! how much of the run was not measured, also the time inside the run with no tick (a host suspend,
-//! a clock step), so no list shows the availability without it.
+//! how much of the run was not measured, also the time inside the run with no tick (a host suspend),
+//! so no list shows the availability without it.
 
 use super::Ctx;
 use crate::clock;
@@ -15,7 +15,7 @@ use crate::live::LiveSnapshot;
 use crate::model::*;
 use lw_core::analyze::Coverage;
 use lw_core::analyze::availability::{self, PathTicks};
-use lw_core::classify::carrier_of;
+use lw_core::classify::{Moment, carrier_of};
 use lw_core::verdict::Seen;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -48,15 +48,15 @@ pub(crate) struct Summary {
 }
 
 impl Summary {
-    /// One sample of one path: its debounced state, and whether that state just changed.
-    pub(crate) fn path_tick(&mut self, s: &Sample, debounced: PathState, changed: bool, period: Duration) {
+    /// One sample of one path in the tick at `now`: its debounced state, and whether that state just changed.
+    pub(crate) fn path_tick(&mut self, s: &Sample, debounced: PathState, changed: bool, now: impl Into<Moment>, period: Duration) {
         // The instantaneous state, as recorded: every bad tick counts, also one that the debounce hides.
         let path = self.paths.entry(s.iface.clone()).or_default();
         path.role = Some(s.role);
         let p = &mut path.ticks;
         let before = *p;
         p.add(s.role, carrier_of(s), s.state);
-        self.time.entry(s.iface.clone()).or_default().add(&before, p, s.t, period);
+        self.time.entry(s.iface.clone()).or_default().add(&before, p, now.into(), period);
         if changed {
             *self.transitions.entry(s.iface.clone()).or_default() += 1;
         }

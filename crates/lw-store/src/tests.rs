@@ -32,6 +32,10 @@ impl Clock for TestClock {
     fn now(&self) -> DateTime<Utc> {
         *self.0.lock().unwrap()
     }
+    /// The boot clock moves with the time that the test sets: no clock step.
+    fn host_ns(&self) -> (u64, u64) {
+        (clock::mono_ns(), self.now().timestamp_nanos_opt().unwrap() as u64)
+    }
 }
 
 fn hooks(clock: Arc<TestClock>) -> Hooks {
@@ -361,7 +365,8 @@ async fn fs_b07_heartbeat_gives_gap_on_next_open() {
     let (h, _) = open_with(d.path(), meta("s1"), &cfg(), Live::new(), hooks(clock.clone())).await.unwrap();
     h.send(Record::Heartbeat { uptime_s: 1.0 });
     h.close(serde_json::json!({})).await.unwrap();
-    assert!(d.path().join("s1").join(HEARTBEAT_FILE).exists());
+    let hb = recover::latest_heartbeat(&d.path().join("s1")).unwrap();
+    assert_eq!(hb.boot_ns, Some(clock.host_ns().1), "the next open can check the wall clock (task 0827)");
 
     clock.set(t(2026, 3, 1, 12, 1, 40));
     // A new session must not report another session's downtime as its own gap.
@@ -390,8 +395,8 @@ fn restart_gap_counts_from_the_later_of_heartbeat_and_last_line() {
         ("lines, no heartbeat file", vec![(7, note("last"))], next, Some(53.0)),
         ("new session", vec![], next, None),
         ("clock step back: the highest seq counts", vec![(30, note("last")), (5, sample())], next, Some(55.0)),
-        // Task 0506 (review 0497 r2 f1 case A): a start with a past clock gives no negative gap.
-        ("restart with a clock behind the last line", vec![(0, hb()), (7, note("last"))], t(2026, 3, 1, 11, 0, 0), Some(0.0)),
+        // Task 0506 (review 0497 r2 f1 case A): a start with a past clock gives no negative gap; task 0827: and no 0.
+        ("restart with a clock behind the last line", vec![(0, hb()), (7, note("last"))], t(2026, 3, 1, 11, 0, 0), None),
     ];
     for (row, lines, restart, want) in rows {
         let d = tempfile::tempdir().unwrap();

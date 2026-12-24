@@ -72,7 +72,7 @@ fn record(paths: &[Path_], ticks: u64) -> (Summary, Vec<Envelope>) {
         for (iface, role, probe) in paths {
             let mut s = sample(iface, *role, probe(i), at);
             let fed = set.feed(&mut hop, &mut s, false, at).expect("a path of the run");
-            sum.path_tick(&s, fed.debounced, fed.transition.is_some(), PERIOD);
+            sum.path_tick(&s, fed.debounced, fed.transition.is_some(), at, PERIOD);
             let seq = recorded.len() as u64 + 1;
             recorded.push(Envelope {
                 v: SCHEMA_VERSION,
@@ -400,7 +400,7 @@ fn time_inside_a_run_with_no_tick_is_not_measured_in_summary_json() {
         let mut s = sample("wlo1", IfaceRole::Wifi, Probe::Up, at);
         s.state = PathState::Ok;
         sum.ticks += 1;
-        sum.path_tick(&s, PathState::Ok, false, PERIOD);
+        sum.path_tick(&s, PathState::Ok, false, at, PERIOD);
         sum.verdict_tick(Verdict::AllOk, PERIOD);
         recorded.push(Envelope {
             v: SCHEMA_VERSION,
@@ -421,4 +421,24 @@ fn time_inside_a_run_with_no_tick_is_not_measured_in_summary_json() {
     // 1200 measured of 12 000 s.
     assert_eq!((json["measured_pct"].as_u64(), json["not_measured_s"].as_u64()), (Some(10), Some(10_800)));
     assert_eq!(serde_json::from_value::<lw_core::analyze::Coverage>(json["coverage"].clone()).unwrap(), first.coverage);
+}
+
+/// Task 0827: a step of the wall clock is no time without a tick; a sleep is. The boot clock says which.
+#[test]
+fn a_clock_step_is_no_time_without_data_in_summary_json() {
+    let coverage = |wall_off: i64, slept: u64| {
+        let mut sum = Summary::default();
+        for i in 0..1200u64 {
+            let (off, slept) = if i < 600 { (0, 0) } else { (wall_off, slept) };
+            let at = t0() + chrono::Duration::seconds((i + slept) as i64 + off);
+            let s = Sample { state: PathState::Ok, ..sample("wlo1", IfaceRole::Wifi, Probe::Up, at) };
+            sum.path_tick(&s, PathState::Ok, false, Moment::live(at, (500 + i + slept) * 1_000_000_000), PERIOD);
+        }
+        let c = sum.time["wlo1"].coverage();
+        (c.measured_s, c.no_data_s)
+    };
+    assert_eq!(coverage(0, 0), (1200, 0), "control");
+    assert_eq!(coverage(3600, 0), (1200, 0), "1 h forward");
+    assert_eq!(coverage(-3600, 0), (1200, 0), "1 h back");
+    assert_eq!(coverage(-3600, 10_800), (1200, 10_800), "a sleep of 3 h with a step back");
 }

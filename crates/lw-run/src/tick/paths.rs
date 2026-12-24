@@ -5,7 +5,8 @@ use crate::config::Classify;
 
 /// The facts of one tick that every sample of the tick gets.
 pub(super) struct TickFacts {
-    pub(super) at: chrono::DateTime<chrono::Utc>,
+    /// The start of the tick; `now.at` is the time that the samples carry.
+    pub(super) now: Moment,
     pub(super) period: Duration,
     pub(super) overrun: bool,
     /// The host was late in this tick ([`Late::host_late`]): the on-time view skips the tick.
@@ -36,7 +37,7 @@ impl TickFacts {
         s.scan_active = ours || (linked && heard.flatten() == Some(true));
         s.scan_external = heard.map(|scan| scan == Some(true));
         s.overrun = self.overrun;
-        s.t = Some(self.at);
+        s.t = Some(self.now.at);
     }
 }
 
@@ -47,7 +48,7 @@ pub(super) struct Paths {
 }
 
 impl Paths {
-    pub(super) fn new(ctx: &Ctx, now: chrono::DateTime<chrono::Utc>) -> Self {
+    pub(super) fn new(ctx: &Ctx, now: Moment) -> Self {
         let ifaces = ctx.ifaces.get();
         let set = PathSet::for_intervals(&ctx.cfg.classify, &ctx.cfg.intervals, ifaces.iter().map(|(n, _)| n.as_str()), now);
         Self { set, accs: HashMap::new() }
@@ -60,13 +61,13 @@ impl Paths {
     }
 
     /// Adopts the paths of `ifaces` that are new in the run (task 0434: the list only grows): a
-    /// classifier from `at`, and a live row when the session has none.
-    pub(super) fn adopt(&mut self, ctx: &Ctx, ifaces: &[(String, IfaceRole)], at: chrono::DateTime<chrono::Utc>) {
+    /// classifier from `now`, and a live row when the session has none.
+    pub(super) fn adopt(&mut self, ctx: &Ctx, ifaces: &[(String, IfaceRole)], now: Moment) {
         if ifaces.len() == self.set.paths.len() {
             return;
         }
         for (name, role) in ifaces {
-            if self.set.add(&ctx.cfg.classify, name, at) {
+            if self.set.add(&ctx.cfg.classify, name, now) {
                 ctx.live.update(|s| {
                     s.ifaces.entry(name.clone()).or_insert_with(|| IfaceLive {
                         name: name.clone(),
@@ -86,13 +87,13 @@ impl Paths {
         for Probed { mut s, dns_ans, .. } in samples {
             f.stamp(&mut s);
             check_dns_answers(ctx, &s.iface, dns_ans);
-            let Some(fed) = self.set.feed(hop, &mut s, f.host_late, f.at) else { continue };
+            let Some(fed) = self.set.feed(hop, &mut s, f.host_late, f.now) else { continue };
             if let Some(t) = &fed.transition {
                 ctx.emit(EventKind::StateChange { iface: s.iface.clone(), from: t.from, to: t.to, prev_duration_s: t.prev_duration_s });
             }
-            sum.path_tick(&s, fed.debounced, fed.transition.is_some(), f.period);
+            sum.path_tick(&s, fed.debounced, fed.transition.is_some(), f.now, f.period);
             let acc = self.accs.entry(s.iface.clone()).or_default();
-            let path = LivePath { inst: fed.inst, deb: fed.debounced, since: fed.since, at: f.at, period: f.period };
+            let path = LivePath { inst: fed.inst, deb: fed.debounced, since: fed.since, at: f.now.at, period: f.period };
             ctx.live.update(|snap| {
                 if let Some(il) = snap.ifaces.get_mut(&s.iface) {
                     update_live_path(il, acc, &mut s, path);
@@ -150,8 +151,8 @@ pub(crate) struct Fed {
 impl PathSet {
     /// A set with the minimum hold of mid-run `Unknown` ticks (the test harnesses).
     #[cfg(test)]
-    pub(crate) fn new<'a>(cfg: &Classify, ifaces: impl Iterator<Item = &'a str>, now: chrono::DateTime<chrono::Utc>) -> Self {
-        Self::with_unknown_hold(cfg, ifaces, now, classify::limits::MIN_UNKNOWN_HOLD_TICKS)
+    pub(crate) fn new<'a>(cfg: &Classify, ifaces: impl Iterator<Item = &'a str>, now: impl Into<Moment>) -> Self {
+        Self::with_unknown_hold(cfg, ifaces, now.into(), classify::limits::MIN_UNKNOWN_HOLD_TICKS)
     }
 
     /// The set of the live run: the hold of mid-run `Unknown` ticks comes from the TCP period and
@@ -160,19 +161,14 @@ impl PathSet {
         cfg: &Classify,
         iv: &crate::config::Intervals,
         ifaces: impl Iterator<Item = &'a str>,
-        now: chrono::DateTime<chrono::Utc>,
+        now: Moment,
     ) -> Self {
         Self::with_unknown_hold(cfg, ifaces, now, classify::limits::unknown_hold_ticks(iv.tcp_s, iv.probe_ms))
     }
 
     /// The same, with a hold of `unknown_hold` mid-run `Unknown` ticks for every path
     /// (`classify::limits::unknown_hold_ticks`: from the TCP period).
-    fn with_unknown_hold<'a>(
-        cfg: &Classify,
-        ifaces: impl Iterator<Item = &'a str>,
-        now: chrono::DateTime<chrono::Utc>,
-        unknown_hold: u32,
-    ) -> Self {
+    fn with_unknown_hold<'a>(cfg: &Classify, ifaces: impl Iterator<Item = &'a str>, now: Moment, unknown_hold: u32) -> Self {
         let mut set = Self { paths: HashMap::new(), tick: TickPaths::default(), unknown_hold };
         for n in ifaces {
             set.add(cfg, n, now);
@@ -181,7 +177,7 @@ impl PathSet {
     }
 
     /// Adds the path `iface` with a classifier from `now`. False: it is a path already.
-    pub(crate) fn add(&mut self, cfg: &Classify, iface: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
+    pub(crate) fn add(&mut self, cfg: &Classify, iface: &str, now: Moment) -> bool {
         if self.paths.contains_key(iface) {
             return false;
         }
@@ -200,9 +196,10 @@ impl PathSet {
     /// One sample of a path in this tick: classifies it, writes the instant state into `s`, feeds
     /// the on-time state and, if the path takes part in the verdict ([`classify::VerdictMember`]), adds it to
     /// the tick. `None`: `s.iface` is no path of the run.
-    pub(crate) fn feed(&mut self, hop: &mut IspHop, s: &mut Sample, host_late: bool, at: chrono::DateTime<chrono::Utc>) -> Option<Fed> {
+    pub(crate) fn feed(&mut self, hop: &mut IspHop, s: &mut Sample, host_late: bool, now: impl Into<Moment>) -> Option<Fed> {
+        let now = now.into();
         let c = &mut self.paths.get_mut(&s.iface)?.classifier;
-        let (inst, transition) = classify_sample(c, hop, s, at);
+        let (inst, transition) = classify_sample(c, hop, s, now);
         let note = c.evidence_mut().tick_note();
         // After a good tick the note is an old one: its time is not this tick, so it changes nothing.
         if let Some(note) = note {
@@ -211,7 +208,7 @@ impl PathSet {
         let Path { classifier: c, on_time, member, place } = self.paths.get_mut(&s.iface)?;
         on_time.feed(inst, c.own_activity(), host_late);
         s.state = inst;
-        if member.note(s.role, classify::carrier_of(s), at) {
+        if member.note(s.role, classify::carrier_of(s), now.at) {
             *place = Some(self.tick.take_part(c, on_time, s, inst));
         }
         Some(Fed {
