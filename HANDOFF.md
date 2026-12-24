@@ -14,6 +14,7 @@ Updated: 2026-12-24 by coordinator thread 12
 - Reviews: neon only. While neon has no quota, an Opus read-only reviewer. At most 2 rounds, 3 for a risky task (owner 2026-12-23); open must after that: new brief. Back only for a must.
 - No tag, release or lab deploy without the owner's word. Owner 2026-12-24: work until the backlog is empty, one worker at a time; `ak self-update` is permitted to the coordinator.
 - Direction (owner 2026-12-22): first collect all possible data on each platform, then analysis, web UI last.
+- Tests (owner 2026-12-24): a worker checks only the changed crates; merges with `--no-ci`, NO push of `master` while a series is open; one full CI (`ak merge --finish`) at the end of the day or after 5 merges (coordinator.md rule 4).
 - Work items: `ak tasks next`, `ak tasks list`. No task has the status `doing`, except 0600 (section 2).
 
 ## 2. In flight

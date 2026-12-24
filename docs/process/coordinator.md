@@ -10,13 +10,14 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    the owner's yes, for: database and report formats, config keys, CLI flags, the golden output
    format, anything a user or a stored file depends on. Write no plan for an internal refactor
    (a task file and the brief are enough). In between: a short plan in the task file.
-2. Full CI of a worker runs on the CI host (AGENTS.md "Verifying"), not in local Docker: the host
+2. Full CI, when a brief asks for it, runs on the CI host (AGENTS.md "Verifying"), not in local Docker: the host
    empties its target volume over 8000 MB, the Mac does not. Local Docker only for the local golden
    fixtures, in the one volume `lw-target-local`; `ak heavy` (`heavy.slots`, default 2) serializes it.
    So three or four agents may work at once; the limit is how many branches the owner can read.
 3. Do not give two parallel agents the same file. Name the files each one owns. One exception (owner 2026-12-23): two collectors may run together when only registration files are common: the event list, the redaction and guest lists, module lines of `lib.rs`, compat lists, bindings, `CHANGELOG.md`, `LIMITS.md`. The second to merge rebases and generates again. A chain of tasks
    that depend on each other goes to one worker, in order, not to parallel workers.
-4. Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
+4. Tests in three levels (owner 2026-12-24). A worker checks only the changed crates and their dependents: `sh scripts/verify-changed.sh --plan` names them; clippy and nextest run on a CI host with `ak heavy run --remote`. The coordinator merges with `--no-ci` and does not push. One `ak merge --finish` with `FULL=1` at the end of the day, or after 5 merges, then the push. Full CI at once for: stored formats, `Cargo.lock`, CI and packaging files, code of one platform, and before a release.
+   Merge one branch at a time into `master`. When 2–4 agents finish close together, merge them
    as a series: each with `ak merge <branch> --task <id> --brief <file> --no-ci`, then one
    `ak merge --finish` (one full CI, push, worktree removal). A red series is bisected per merge
    (`git bisect start --first-parent`) and only the bad merge is reverted and sent back. CI on GitHub must be green before the next release. Save
