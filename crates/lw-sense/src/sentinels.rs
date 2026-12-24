@@ -31,6 +31,8 @@ mod limits;
 mod listener;
 mod pcie;
 mod power;
+#[cfg(test)]
+mod rate_tests;
 mod rfkill;
 #[cfg(target_os = "linux")]
 mod socket;
