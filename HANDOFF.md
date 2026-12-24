@@ -43,7 +43,7 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 12 | Not chosen: support report hides IP addresses and Wi-Fi names by default (0763) | yes |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
-| 20 | Mac disk 99 % full (7.7 GB free): delete `target` in 3 old linkwatch worktrees (14.4 GB: `t3-b61b7ce0*`, `t3-54106b21*`, `t3-49418bd0*`)? | yes; no deletion without the answer |
+| 20 | Mac disk 91 % full (39 GB free on 2026-12-24 evening; 7.7 GB one hour before): delete `target` in 3 old linkwatch worktrees (14.4 GB: `t3-b61b7ce0*`, `t3-54106b21*`, `t3-49418bd0*`)? | yes; no deletion without the answer |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
