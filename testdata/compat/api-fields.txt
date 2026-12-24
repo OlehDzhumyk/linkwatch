@@ -414,6 +414,8 @@ HostRole = "public"
 HostRole = "reserved"
 HostRole = "self"
 HostSample
+HostSample.clock_max_error_ms
+HostSample.clock_offset_ms
 HostSample.clock_synced
 HostSample.cpu_pct
 HostSample.disk_free_bytes
@@ -850,6 +852,7 @@ RouterAudit.vendor
 RouterAudit.warnings
 RouterSample
 RouterSample.bytes_saturated
+RouterSample.counter_reset
 RouterSample.last_error
 RouterSample.link_down_mbps
 RouterSample.link_up_mbps
@@ -858,9 +861,11 @@ RouterSample.phy_status
 RouterSample.source
 RouterSample.uptime_s
 RouterSample.wan_access
+RouterSample.wan_rx_bytes
 RouterSample.wan_rx_mbps
 RouterSample.wan_rx_pps
 RouterSample.wan_status
+RouterSample.wan_tx_bytes
 RouterSample.wan_tx_mbps
 RouterSample.wan_tx_pps
 RunCounters
@@ -1680,6 +1685,8 @@ ApproveRefused.code
 ApproveRefused.error
 EventKind(kind="signals") & SignalSet
 EventKind(kind="signals").kind
+EventKind(kind="reader_state") & ReaderStateEvent
+EventKind(kind="reader_state").kind
 Platform
 Platform = "linux"
 Platform = "macos"
@@ -1723,3 +1730,33 @@ SignalSet.given
 SignalSet.missing
 SignalSet.missing{}
 SignalSet.platform
+ReaderName
+ReaderName = "dns_servers"
+ReaderName = "other"
+ReaderName = "router_upnp"
+ReaderName = "stun"
+ReaderName = "wifi_scan"
+ReaderName = "wifi_station"
+ReaderName = "wifi_survey"
+ReaderState
+ReaderState = "failed"
+ReaderState = "not_here"
+ReaderState = "off"
+ReaderState = "on"
+ReaderState = "other"
+ReaderStateEvent
+ReaderStateEvent.changes
+ReaderStateEvent.iface
+ReaderStateEvent.left_out_ipv6
+ReaderStateEvent.left_out_port
+ReaderStateEvent.reader
+ReaderStateEvent.since
+ReaderStateEvent.state
+ReaderStateEvent.why
+ReaderWhy
+ReaderWhy = "no_answer"
+ReaderWhy = "no_source"
+ReaderWhy = "not_built"
+ReaderWhy = "other"
+ReaderWhy = "permission"
+ReaderWhy = "unreadable"

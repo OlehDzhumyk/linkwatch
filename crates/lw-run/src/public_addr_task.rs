@@ -15,6 +15,8 @@
 //! address that it sees ([`PathPlan::hop_of`], task 0598).
 
 use super::*;
+use crate::model::{ReaderName, ReaderWhy};
+use crate::reader_state::{Read, io_why, stun_why};
 use lw_sense::probe::public_addr::{Next, SALT_LEN, Tracker, addr_hash};
 use lw_sense::probe::stun;
 use std::collections::VecDeque;
@@ -66,7 +68,12 @@ async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
             return Ok(());
         }
     };
-    let salt = store::addr_salt::load_or_create(&dir).context("cannot read or make the addr_salt file")?;
+    let salt = store::addr_salt::load_or_create(&dir).context("cannot read or make the addr_salt file").inspect_err(|e| {
+        // Without the salt no path can be asked (task 0667).
+        for (name, _) in ctx.ifaces.get().iter() {
+            ctx.note_read(ReaderName::Stun, Some(name), Read::Bad(io_why(e).unwrap_or(ReaderWhy::Other)));
+        }
+    })?;
     // Validation refuses an IPv6 server; `filter_map` only keeps the type.
     let servers: Vec<SocketAddrV4> =
         ctx.cfg.targets.stun.iter().filter_map(|s| if let SocketAddr::V4(v) = s { Some(*v) } else { None }).collect();
@@ -86,6 +93,9 @@ async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
                 ev = plan.round(&servers, &net) => {
                     if let Some(ev) = ev {
                         ctx.emit(EventKind::PublicAddr(ev));
+                    }
+                    if let Some(read) = plan.heard {
+                        ctx.note_read(ReaderName::Stun, Some(name), read);
                     }
                 }
                 _ = rx.wait_for(|stop| *stop) => return Ok(()),
@@ -157,6 +167,9 @@ pub(crate) struct PathPlan {
     last: Option<Duration>,
     /// The times of the requests of the last [`limits::HOUR`] to each server.
     asked: HashMap<SocketAddrV4, VecDeque<Duration>>,
+    /// The result of the last round for the event `reader_state` (task 0667): good when one server answered.
+    /// None: no request left, so nothing was read.
+    pub(crate) heard: Option<Read>,
 }
 
 /// The result of one search for the ISP hop.
@@ -167,7 +180,7 @@ struct FoundHop {
 
 impl PathPlan {
     pub(crate) fn new(iface: &str, salt: [u8; SALT_LEN]) -> Self {
-        Self { tracker: Tracker::new(iface, salt), salt, hops: HashMap::new(), last: None, asked: HashMap::new() }
+        Self { tracker: Tracker::new(iface, salt), salt, hops: HashMap::new(), last: None, asked: HashMap::new(), heard: None }
     }
 
     /// Whether to ask now (`now`: the time since the start of the task): never while the path is
@@ -183,6 +196,7 @@ impl PathPlan {
     /// Asks the servers in order until one answers; a change is asked of the same server once more
     /// ([`Next::Reprobe`]). No answer from any server: no event.
     pub(crate) async fn round(&mut self, servers: &[SocketAddrV4], net: &impl PathNet) -> Option<PublicAddrEvent> {
+        self.heard = None;
         for &server in servers {
             let next = match self.ask(server, net).await {
                 Ok(mapped) => self.answer(server, mapped, net).await,
@@ -215,7 +229,13 @@ impl PathPlan {
             return Err("asked_enough");
         }
         asked.push_back(now);
-        net.ask(server).await
+        let answer = net.ask(server).await;
+        match answer {
+            Ok(_) => self.heard = Some(Read::Good),
+            Err(code) if self.heard != Some(Read::Good) => self.heard = Some(Read::Bad(stun_why(code))),
+            Err(_) => {}
+        }
+        answer
     }
 
     /// Gives one answer to the tracker, with the ISP hop of this path.

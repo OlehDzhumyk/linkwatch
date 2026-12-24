@@ -82,6 +82,16 @@ is never counted as a kept line.
   Ask only `SessionMeta::adapter_at`: `None` is "adapter not known" (an older session, or a time before the first read), never "the same adapter". A value
   without its key was not read. No serial number, no MAC, no USB path in the values; `iface` is the
   path name, as in `targets`. Guests get no `kernel` and no `driver_version`; the support pack has none of it.
+- The event `reader_state` (`ReaderStateEvent`, `crates/lw-model/src/model/reader_state.rs`, task 0667): a reader
+  of the host is `on`, `off` (config), `not_here` or `failed` (three failed reads in sequence). Ask only
+  `reader_state_at_end`: `None` is "not read" (an older session, or no result yet), never "on". An unknown
+  name, state or cause reads as `other`. At most one event per reader and path in 10 minutes: a change in
+  between comes with a later read, with its time in `since` and the hidden changes in `changes`. A reader
+  says each state again in each new session and after a restart. `dns_servers` has two counts and never
+  an address. A new reader: a value in `ReaderName` and one call of `Ctx::note_read`.
+- `router.wan_rx_bytes` and `wan_tx_bytes` are the counters of the router as it gave them (32-bit ones
+  overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
+  "not compared, or not certain", never "no reset".
 - Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their
   own version `DAILY_SCHEMA_VERSION` (`crates/lw-model/src/daily_summary.rs`, `daily_readable`).
   A newer file is skipped and counted (`session::daily::read_all`), and never built again. Only

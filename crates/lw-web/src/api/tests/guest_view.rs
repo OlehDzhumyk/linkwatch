@@ -369,7 +369,7 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
             state: crate::model::ReaderState::On,
             why: None,
             changes: Some(2),
-            since: Some(at()),
+            since: Some(chrono::DateTime::UNIX_EPOCH),
             left_out_ipv6: Some(1),
             left_out_port: Some(0),
         })),

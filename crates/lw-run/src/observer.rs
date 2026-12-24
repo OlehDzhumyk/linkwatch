@@ -1,6 +1,8 @@
 //! Observer host health and optional router (UPnP) telemetry.
 
 use super::*;
+use crate::model::{ReaderName, ReaderWhy};
+use crate::reader_state::{Read, router_why};
 
 /// Host health monitor (`host` stream) on a dedicated blocking thread.
 pub(super) async fn host_loop(ctx: Ctx) -> anyhow::Result<()> {
@@ -72,9 +74,11 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
     let every = Duration::from_secs(ctx.cfg.router.interval_s.max(5));
 
     loop {
+        let mut read = Read::Bad(ReaderWhy::NoAnswer); // no gateway: the router cannot be reached
         if let Some(gw) = router_gateway(&ctx) {
             match poller.poll(gw, &ctx.cfg.router).await {
                 Ok(sample) => {
+                    read = Read::Good;
                     err_logged = false;
                     if let (Some(prev), Some(cur)) = (prev_uptime, sample.uptime_s)
                         && cur + 30 < prev
@@ -88,6 +92,7 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
                     ctx.store.send(Record::Router(sample));
                 }
                 Err(e) => {
+                    read = Read::Bad(router_why(&e));
                     if !err_logged {
                         // The error text names the gateway address: it goes to DEBUG only (task 0542).
                         warn!("router UPnP poll failed (the cause is in the DEBUG log)");
@@ -97,6 +102,7 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
                 }
             }
         }
+        ctx.note_read(ReaderName::RouterUpnp, None, read);
         if sleep_or_stop(&mut rx, every).await {
             return Ok(());
         }

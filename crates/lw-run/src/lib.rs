@@ -116,6 +116,8 @@ struct Ctx {
     notifier: Option<notify::Notifier>,
     /// The sources of the evidence level in force (task 0431): the `deep` intervals.
     evidence: level_task::LevelNow,
+    /// The state of each reader (task 0667): here, so a restarted task repeats no event.
+    readers: reader_state::Readers,
 }
 
 impl Ctx {
@@ -384,3 +386,4 @@ pub mod mark_intake;
 // Task 0426: network manager signals (D-Bus).
 mod managers_task;
 mod public_addr_task; // task 0225: the public address of each path (STUN)
+mod reader_state; // task 0667
