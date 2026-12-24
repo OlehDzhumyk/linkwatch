@@ -204,3 +204,28 @@ fn a_clock_step_back_does_not_hide_a_host_alert() {
     let got = outage(&live);
     assert_eq!(got.entries.iter().map(|e| e.canary.clone()).collect::<Vec<_>>(), vec![not_healthy("host_alert")]);
 }
+
+/// The store sink writes an event at second `s`, as in the run.
+fn written(live: &Live, s: i64, kind: EventKind) {
+    let env = Envelope { v: 1, run: "r".into(), seq: 0, ts: at(s), mono_ns: 0, rec: Record::Event(kind) };
+    crate::store::Sink::written(live, Arc::new(env));
+}
+
+/// Task 0753: other events fill the shared list after a driver reset in the outage. The Now mark,
+/// the outage alert and the bundle of the outage all still blame the host.
+#[test]
+fn a_flood_of_other_events_does_not_hide_a_host_alert_from_the_live_mark() {
+    let live = live(Some(StartReadiness::Go), &[]);
+    written(&live, 20, EventKind::host_alert(HostAlertKind::DriverReset, "d", Some("wlo1")));
+    for _ in 0..=crate::live::EVENTS_KEPT {
+        written(&live, 21, EventKind::Note { text: "n".into() });
+    }
+    let got = outage(&live);
+    let mut bundle = crate::bundle_task::BundleTask::default();
+    bundle.see(WIFI, ["wlo1".to_owned()]);
+    let trigger = bundle.finish(at(0), at(40), &crate::bundle_task::run_facts(&live)).unwrap();
+    let want = not_healthy("host_alert");
+    assert_eq!(trigger.live.and_then(|l| l.canary), want, "the bundle");
+    assert_eq!(got.tick, want, "the Now mark");
+    assert_eq!(got.entries.iter().map(|e| e.canary.clone()).collect::<Vec<_>>(), vec![want], "the outage alert");
+}
