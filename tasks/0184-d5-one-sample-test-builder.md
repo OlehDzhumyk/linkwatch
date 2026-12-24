@@ -1,11 +1,11 @@
 ---
 id: 0184
 title: D5: one Sample test builder; delete the hand-written Sample literals (review 2)
-status: todo
+status: doing
 priority: p3
 size: m
 depends: 0179
-branch:
+branch: t3/task-0184
 ---
 
 ## Why
