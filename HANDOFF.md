@@ -20,7 +20,7 @@ Updated: 2026-12-24 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`). Private notes, read before a release: `.git/handover/private-2026-12-23-1.md`, `private-2026-12-24-1.md` |
-| 0649 kernel notices of the Wi-Fi link (collector 3) | `t3/task-0649` | "0649" | findings of rounds 1 and 2 closed; the gate asks for a review of the last commits: review round 3 runs; then the merge |
+| 0649 kernel notices of the Wi-Fi link (collector 3) | `t3/task-0649` | "0649" | review round 3: merge; the merge runs now (`.git/handover/0649-merge.log`) |
 | 0650 transmit watchdog of the adapter (collector 4) | `t3/task-0650` | "0650" | done (head in the report), CI green; review round 1: merge, no must. After the merge of 0649 its worker does `.git/briefs/0650-r2.md` (merge `master`, small repairs), then the merge |
 | 0826 router rates without a false value | `t3/task-0826` | "0826" | the one worker now; base 26cf3dda; brief `.git/briefs/0826.md`. After it: 0650 round 2, then 0825 |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
