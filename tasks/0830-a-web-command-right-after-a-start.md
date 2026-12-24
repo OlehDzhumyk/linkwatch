@@ -15,6 +15,8 @@ Task 0828 forced two cases in which the service runs and `web open`, `web approv
 1. The command comes before the web server listens. `run` starts the web server in a task of its own, and the service sends READY to systemd without a wait for it. So `systemctl start` can return first. The window was not measured; it is normally short.
 2. The port was busy when the service started. The service logs "web UI not available" one time, measures on and does not try the port again. When the other program is gone, nothing listens. `web token` names this case; the other commands do not.
 
+Lower: on a very slow disk (over 1 s for two `fsync`) `web revoke` says "no full answer from the service in 1 s" although the key ends. The text says that already ("A change can be done already").
+
 ## Done when
 
 - [ ] Case 2: the text of the commands names both causes (the service is stopped, or its port was busy at the start) and the step for each. One text for all commands, with a test.
