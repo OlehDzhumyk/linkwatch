@@ -1,0 +1,72 @@
+# The workspace compiles on macOS with all features (task 0764; the job was in ci.yml, task 0612).
+# Not for each push: GitHub often has no macOS runner. It then stops the job after 15 minutes ("not
+# acquired by Runner"), and the run is red with no fault in the code. The job "portable" of ci.yml
+# still checks most of the code for macOS on each push.
+# By hand: gh workflow run macos.yml --ref master
+# A release needs one green run of this file on its commit (packaging/publish-release.sh), so each job
+# must run each time: a run whose check is skipped would be green too.
+name: macos
+
+on:
+  # Each night, on the newest commit of master, also when that commit did not change. Not at a full
+  # hour: GitHub is busy then.
+  schedule:
+    - cron: "23 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # Each crate and each feature, tests included: `ring` (lw-tls, cve, alerts) compiles C in
+  # `cargo check`, and that needs the SDK of macOS. Nothing links or runs.
+  native:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: |
+          rustup toolchain install --profile minimal
+          rustc -vV
+      # Restore only: the job "test" of ci.yml saves this cache on Linux. The archive has paths relative
+      # to the workspace, so the files land in ../../../.cargo.
+      - name: Restore the cargo registry
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-registry-v1-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-registry-v1-
+          enableCrossOsArchive: true
+      # --keep-going: a red run names the errors of each crate, not only of the first one.
+      - name: The workspace compiles with all features
+        env:
+          CARGO_HOME: ${{ github.workspace }}/../../../.cargo
+        run: cargo check --locked --workspace --all-targets --all-features --keep-going
+
+  # Says what to do, also when no runner took the job "native": that job then has no step and no text.
+  result:
+    needs: native
+    if: ${{ always() && needs.native.result != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: What to do now
+        env:
+          NATIVE: ${{ needs.native.result }}
+        run: |
+          case $NATIVE in
+            failure) why="A step of the job native failed. A compile error is a real fault: read its log and correct the code." ;;
+            *) why="The job native did not finish ($NATIVE): no macOS runner took it, it was too slow, or a person stopped it. This says nothing about the code." ;;
+          esac
+          echo "::error title=No green macOS check on this commit::$why Start it by hand: gh workflow run macos.yml --ref $GITHUB_REF_NAME"
+          exit 1
