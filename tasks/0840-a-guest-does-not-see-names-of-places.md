@@ -30,6 +30,6 @@ Files you own: `crates/lw-web/src/**`, `crates/lw-support-report/src/**`, `src/w
 
 ## Follow-ups
 
-- `docs/ARCHITECTURE.md` (the list of the `lw-web` files) does not name `guest_names.rs` and `guest_places.rs`.
+- `docs/ARCHITECTURE.md` (the list of the `lw-web` files) does not name `guest_names.rs`, `guest_words.rs`, `guest_places.rs` and `cause.rs`.
 - A link `#sessions/<stored id>` that the owner sends to a guest does not open. The UI could make the link with the time stamp only (UI pass, 0808 or 0813).
 - The names that can stay in free text are in `docs/LIMITS.md`.
