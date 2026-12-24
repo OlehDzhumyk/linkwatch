@@ -65,7 +65,8 @@ pub fn mlme_change(iface: &str, known: Option<&mut WifiStation>, ev: &MlmeEvent)
                 not_before: None,
             })
         }
-        MlmeEvent::Disconnect { .. } => None,
+        // No change of the association.
+        MlmeEvent::Disconnect { .. } | MlmeEvent::Notice { .. } | MlmeEvent::Lost => None,
     }
 }
 

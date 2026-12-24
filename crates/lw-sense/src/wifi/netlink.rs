@@ -227,6 +227,27 @@ impl std::fmt::Display for NoAnswer {
     }
 }
 
+/// The mark of a reply that came and cannot be read: it did not fit the buffer, or it is corrupt. Inside a
+/// request it has the mark [`NoAnswer`] around it too: what the kernel did stays unknown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BadReply(pub String);
+
+impl BadReply {
+    /// From an error of the parser. Used by the Linux socket only.
+    #[cfg_attr(not(target_os = "linux"), expect(dead_code, reason = "only the Linux socket parses a reply"))]
+    fn of(e: anyhow::Error) -> anyhow::Error {
+        Self(format!("{e:#}")).into()
+    }
+}
+
+impl std::fmt::Display for BadReply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "netlink reply not readable: {}", self.0)
+    }
+}
+
+impl std::error::Error for BadReply {}
+
 /// Errno of a kernel error returned by [`GenlSocket::request`], if any.
 pub fn errno(e: &anyhow::Error) -> Option<i32> {
     e.chain().find_map(|c| c.downcast_ref::<io::Error>()).and_then(|io| io.raw_os_error())
