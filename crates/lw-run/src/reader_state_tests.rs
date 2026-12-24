@@ -28,7 +28,7 @@ type Row = (u64, ReaderState, Option<ReaderWhy>, Option<u32>, Option<DateTime<Ut
 /// The event of one read, with a place in the session.
 fn note(t: &mut Tracker, reader: ReaderName, iface: Option<&str>, read: Read, at: At) -> Option<ReaderStateEvent> {
     let mut told = None;
-    t.note(reader, iface, read, at, |e| {
+    t.note(reader, iface, read, at, |e, _| {
         told = Some(e);
         true
     });
@@ -282,6 +282,27 @@ async fn a_state_without_a_place_in_the_queue_is_said_again() {
     };
     let e = tokio::time::timeout(Duration::from_secs(20), said).await.expect("the state is in the session");
     assert_eq!((e.reader, e.state, e.changes, e.since.is_some()), (R, ReaderState::On, None, true));
+}
+
+/// The tries of one state are one lost record; another state is another one.
+#[tokio::test]
+async fn a_state_that_is_refused_many_times_counts_as_one_lost_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = Config::default();
+    cfg.storage.queue = 1;
+    let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], cfg).await;
+    let mut feed = ctx.live.feed.subscribe();
+    ctx.emit(EventKind::Note { text: "first".into() });
+    (0..50).for_each(|_| ctx.note_read(R, None, Read::Good));
+    (0..50).for_each(|_| ctx.note_read(R, None, Read::Off));
+    let lost = async {
+        loop {
+            if let Record::Event(EventKind::DroppedRecords { count }) = &feed.recv().await.unwrap().rec {
+                break *count;
+            }
+        }
+    };
+    assert_eq!(tokio::time::timeout(Duration::from_secs(20), lost).await.expect("the lost records"), 2);
 }
 
 #[test]

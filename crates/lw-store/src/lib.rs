@@ -138,11 +138,17 @@ impl StoreHandle {
     /// time of the write. Returns whether the queue took the record: a caller that writes a change only
     /// once says it again otherwise.
     pub fn send(&self, rec: Record) -> bool {
-        let taken = self.tx.try_send(Queued::now(rec, self.clock.as_ref())).is_ok();
+        let taken = self.send_again(rec);
         if !taken {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
         taken
+    }
+
+    /// As [`StoreHandle::send`], for a record that the queue refused before: a new refusal is not one more
+    /// lost record.
+    pub fn send_again(&self, rec: Record) -> bool {
+        self.tx.try_send(Queued::now(rec, self.clock.as_ref())).is_ok()
     }
 
     /// Gives the targets of all paths for `meta.json` (task 0446). Never blocks. The writer puts

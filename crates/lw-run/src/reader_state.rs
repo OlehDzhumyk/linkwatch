@@ -93,6 +93,8 @@ struct Entry {
     changes: u32,
     /// The time of the last event.
     event_at: Option<Duration>,
+    /// The state of now had no place in the session at an earlier read.
+    refused: bool,
 }
 
 /// Which reader states the session knows already.
@@ -102,14 +104,15 @@ pub(crate) struct Tracker(HashMap<(ReaderName, Option<String>), Entry>);
 impl Tracker {
     /// Takes one result, and gives `tell` an event for the first state and for a change, but not sooner than
     /// [`limits::EVENT_EVERY`] after the last one of this reader and path: then a later read brings it. `tell`
-    /// returns whether the event has a place in the session; without one a later read brings it too.
+    /// returns whether the event has a place in the session; without one a later read brings it too, and the
+    /// second argument of `tell` is then true.
     pub(crate) fn note(
         &mut self,
         reader: ReaderName,
         iface: Option<&str>,
         read: Read,
         at: At,
-        tell: impl FnOnce(ReaderStateEvent) -> bool,
+        tell: impl FnOnce(ReaderStateEvent, bool) -> bool,
     ) {
         let e = self.0.entry((reader, iface.map(str::to_string))).or_default();
         e.fails = if matches!(read, Read::Bad(_)) { e.fails.saturating_add(1) } else { 0 };
@@ -119,7 +122,7 @@ impl Tracker {
             return; // one or two failed reads: neither a new state, nor a sign that the old one goes on
         }
         if e.now.is_none_or(|(before, _)| before != said) {
-            e.now = Some((said, at.wall));
+            (e.now, e.refused) = (Some((said, at.wall)), false);
             e.changes = e.changes.saturating_add(1);
         }
         let Some((said, since)) = e.now else { return };
@@ -129,7 +132,7 @@ impl Tracker {
         }
         // The change to the state of now is this event; the others stay a count.
         let hidden = e.changes - 1;
-        let told = tell(ReaderStateEvent {
+        let event = ReaderStateEvent {
             reader,
             iface: iface.map(str::to_string),
             state: said.state,
@@ -138,9 +141,11 @@ impl Tracker {
             since: (since != at.wall).then_some(since),
             left_out_ipv6: said.left_out.map(|n| n.ipv6),
             left_out_port: said.left_out.map(|n| n.other_port),
-        });
-        if told {
+        };
+        if tell(event, e.refused) {
             (e.changes, e.event_at) = (0, Some(at.mono));
+        } else {
+            e.refused = true;
         }
     }
 }
@@ -151,9 +156,10 @@ pub(crate) type Readers = Arc<Mutex<Tracker>>;
 impl Ctx {
     /// One result of `reader` on the path `iface` (None: a reader for the whole host).
     pub(crate) fn note_read(&self, reader: ReaderName, iface: Option<&str>, read: Read) {
-        let tell = |event| {
+        let tell = |event, again| {
             let ev = EventKind::ReaderState(event);
-            let taken = self.store.send(Record::Event(ev.clone()));
+            let rec = Record::Event(ev.clone());
+            let taken = if again { self.store.send_again(rec) } else { self.store.send(rec) };
             if taken {
                 log::event_line(&ev);
             }
