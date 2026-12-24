@@ -241,7 +241,8 @@ async fn a_message_goes_to_the_name_that_has_the_index_now() {
     let dir = tempfile::tempdir().unwrap();
     let (k, away) = (IfaceIndex::Known, IfaceIndex::Gone);
     // (case, the index of wlan0 and wlx9 at the open, then in each second; the paths of messages 3 and 4)
-    let rows: [(&str, _, &[[IfaceIndex; 2]], [&str; 2]); 6] = [
+    type Row<'a> = (&'a str, [IfaceIndex; 2], &'a [[IfaceIndex; 2]], [&'a str; 2]);
+    let rows: [Row; 6] = [
         ("wlan0 gets the name wlx9", [k(4), away], &[[away, k(4)]], ["-", "wlx9"]),
         ("wlx9 gets the name wlan0", [away, k(4)], &[[k(4), away]], ["-", "wlan0"]),
         ("the two exchange their names", [k(3), k(4)], &[[k(4), k(3)]], ["wlx9", "wlan0"]),
