@@ -449,8 +449,8 @@ fn write_session(data: &Path, id: &str) {
         s.write(at(second), recs);
     }
     s.finish().unwrap();
-    let beat = crate::store::Heartbeat { ts: at(299), boot_id: "b".into(), mono_ns: 1 };
-    std::fs::write(data.join(id).join(crate::store::HEARTBEAT_FILE), serde_json::to_vec(&beat).unwrap()).unwrap();
+    let beat = serde_json::json!({ "ts": at(299), "boot_id": "b", "mono_ns": 1 });
+    std::fs::write(data.join(id).join(crate::store::HEARTBEAT_FILE), beat.to_string()).unwrap();
     // The summary of the live loop: the ISP hop, a map keyed by a server address and by the path.
     let summary = serde_json::json!({ "session": id, "point": meta.point, "label": LABEL, "text": format!("the end of {id} in Qroom name"),
         "verdict": "all_ok", "isp_hop": TARGET, "dns_servers": { IPV4: 3 }, "paths": { WLX: { "pct": 99.0 } } });
