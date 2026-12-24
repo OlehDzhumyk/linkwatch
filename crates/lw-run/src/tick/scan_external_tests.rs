@@ -287,7 +287,8 @@ fn wlo1_episodes(dir: &std::path::Path, w: &ScanWatch) -> Vec<String> {
         let at = t0 + chrono::Duration::seconds(i as i64);
         let scans = w.of_tick(ms(i * 1000), ms(i * 1000 + 900));
         let period = Duration::from_secs(1);
-        let facts = TickFacts { at, period, overrun: false, host_late: false, speedtest_iface: None, scanning: HashSet::new(), scans };
+        let facts =
+            TickFacts { now: at.into(), period, overrun: false, host_late: false, speedtest_iface: None, scanning: HashSet::new(), scans };
         for (n, (name, role)) in [(WLO, IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet)].into_iter().enumerate() {
             let mut s = sample(name, role, !(name == WLO && (3..8).contains(&i)));
             facts.stamp(&mut s);
