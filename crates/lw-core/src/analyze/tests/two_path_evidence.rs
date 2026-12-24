@@ -34,6 +34,8 @@ pub(super) struct Case {
     pub(super) speed: fn(usize, i64) -> bool,
     /// The sample of a path has no result of the ISP hop at a second: the probe failed on the host.
     pub(super) no_hop: fn(usize, i64) -> bool,
+    /// The DNS queries of a path fail at a second.
+    pub(super) no_dns: fn(usize, i64) -> bool,
     /// The monitor starts again here: a new run id, new classifiers, the ISP hop not known.
     pub(super) restart: Option<i64>,
     /// The second at which the live headline is read; `None`: the last bad tick.
@@ -75,6 +77,9 @@ fn run(case: &Case) -> Outcome {
                 (s.gw, s.isp) = (None, None);
             }
             s.isp = s.isp.filter(|_| !(case.no_hop)(p, i));
+            // DNS is behind the router too: it answers when the internet does, except in `no_dns`.
+            let dns = t.is_some_and(|t| t.net) && !(case.no_dns)(p, i);
+            s.dns = Some(if dns { ProbeResult::ok(12.0) } else { ProbeResult::fail("timeout") });
             if let Some(l) = s.link.as_mut().filter(|l| l.carrier) {
                 l.gateway = Some(std::net::Ipv4Addr::new(192, 0, 2, (case.gateway)(p)));
             }
@@ -145,13 +150,13 @@ fn sentence(code: &str) -> Option<&'static str> {
             "All paths failed, but not every path proves alone that the router answered through the whole outage. The ISP hop answered on one path at least, and external internet targets timed out."
         }
         "upstream" => {
-            "All paths reached the router but failed beyond it — the ISP hop was not seen in most of the outage, so the line and the internet cannot be told apart."
+            "All paths reached the router but failed beyond it — the answers of the ISP hop do not show whether the line or the internet failed."
         }
         "upstream_part" => {
-            "All paths failed, but not every path proves alone that the router answered through the whole outage. On the paths that give this result, the internet did not answer and the ISP hop was not seen in most of the outage, so the line and the internet cannot be told apart."
+            "All paths failed, but not every path proves alone that the router answered through the whole outage. The paths that give this result failed beyond the router, and the answers of the ISP hop do not show whether the line or the internet failed."
         }
         "single_upstream" => {
-            "The one path reached the router but failed beyond it. The provider's first hop was not seen in most of the outage, so the line and the internet cannot be told apart. With one path, the router itself is not excluded."
+            "The one path reached the router but failed beyond it. The answers of the provider's first hop do not show whether the line or the internet failed. With one path, the router itself is not excluded."
         }
         "internet" => "Local network and ISP hop answered, but external internet targets timed out.",
         "router" => "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.",
@@ -189,6 +194,7 @@ pub(super) const OPEN: Case = Case {
     gateway: |_| 1,
     speed: NEVER,
     no_hop: NEVER,
+    no_dns: NEVER,
     restart: None,
     live_at: None,
     live: "router_or_beyond",
@@ -367,6 +373,7 @@ fn a_router_answer_on_one_path_keeps_the_layer_of_two_paths() {
         gateway: |_| 1,
         speed: NEVER,
         no_hop: NEVER,
+        no_dns: NEVER,
         restart: None,
         live_at: None,
         live: "line",

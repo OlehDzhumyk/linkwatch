@@ -348,7 +348,7 @@ episode: a cable without link or address has none, so its causes are named only 
 | 5 | DFS radar channel switch on 5 GHz | Wi-Fi | yes (`channel_switch`) |
 | 6 | Router reboot / firmware crash | router | partial (layer `router_problem` with two paths; `router_reboot` names a WAN reconnect, not a reboot, section 5a. A start of the monitor in the outage: FS A19) |
 | 7 | Router WAN / modem sync loss (DOCSIS T3/T4, DSL resync) | line | yes (`router_wan_down`, `router_log`) |
-| 8 | ISP outage or maintenance | ISP | partial (cause `line_problem` / `internet_problem`; `upstream_problem` when the ISP hop is not seen in most of the outage) |
+| 8 | ISP outage or maintenance | ISP | partial (cause `line_problem` / `internet_problem`; `upstream_problem` when the answers of the ISP hop do not show which of the two failed) |
 | 9 | DHCP lease failure | router | Wi-Fi: yes (`dhcp`); cable: no, the time is "not measured" (FS A23) |
 | 10 | Bufferbloat under load | line | yes (load incidents, loaded RTT) |
 | 11 | Evening congestion | ISP | partial (peak/off-peak RTT, evening speed on a cable, hourly profile) |

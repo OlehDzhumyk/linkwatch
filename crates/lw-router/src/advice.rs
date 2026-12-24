@@ -441,7 +441,7 @@ fn verdict_advice(v: Verdict) -> (&'static str, &'static str, &'static str) {
         Verdict::UpstreamProblem => (
             "critical",
             "The connection fails beyond the router",
-            "The router answers but the internet does not; the provider's first hop was not seen in most of the outage, so line and internet look alike: report the times to the ISP.",
+            "The router answers but the connection fails beyond it; the answers of the provider's first hop do not show whether the line or the internet failed: report the times to the ISP.",
         ),
         Verdict::RouterOrBeyond => (
             "critical",

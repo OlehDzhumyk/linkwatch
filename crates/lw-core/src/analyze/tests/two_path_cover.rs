@@ -269,11 +269,13 @@ fn a_path_without_a_hop_result_does_not_name_the_internet() {
     ]);
 }
 
-/// The hop answered, but in less than half of the outage. No sentence says that it was not seen at all
-/// (review of 0819, r1 f1).
+/// The hop answered in a part of the outage, also in most of it. No sentence says that it was not seen,
+/// and none names a share of the time (review of 0819, r1 f1 and r2 f1).
 #[test]
 fn a_hop_that_answered_in_a_part_of_the_outage_is_not_called_unseen() {
     const UPSTREAM: Case = Case { live: "upstream", offline: ("upstream_problem", High), report: "upstream", ..OPEN };
+    const START_THEN_DNS: Case =
+        Case { tick: |_, i| Some(if i < 40 { LINE_DOWN } else { FINE }), no_dns: |_, i| (40..140).contains(&i), ..UPSTREAM };
     let no_internet = |_: usize, i: i64| Some(if (100..300).contains(&i) { WAN_DOWN } else { FINE });
     check(&[
         Case {
@@ -288,6 +290,27 @@ fn a_hop_that_answered_in_a_part_of_the_outage_is_not_called_unseen() {
             no_hop: |_, i| (100..201).contains(&i),
             tick: no_internet,
             ..UPSTREAM
+        },
+        // The hop answers in 100 of the 140 bad ticks, and the internet too: the sentence blames neither.
+        Case { name: "r2 f1: a start in a WAN outage of 40 s, then only DNS fails for 100 s", live: "dns", ..START_THEN_DNS },
+        Case {
+            name: "r2 f1: the same with one path",
+            paths: 1,
+            live: "single_dns",
+            offline: ("upstream_problem", Low),
+            report: "single_upstream",
+            ..START_THEN_DNS
+        },
+        Case {
+            name: "r2 f1: the same, the router answers no ping on the Wi-Fi",
+            tick: |p, i| match (p, i) {
+                (0, 0..40) => Some(LAN_DOWN),
+                (0, _) => Some(FINE_NO_PING),
+                _ => (START_THEN_DNS.tick)(p, i),
+            },
+            live: "dns",
+            report: "upstream_part",
+            ..START_THEN_DNS
         },
     ]);
 }

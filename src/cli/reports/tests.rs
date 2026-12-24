@@ -9,7 +9,8 @@ use lw_support_report::{RedactionLevel, SupportFormat, SupportOpts};
 use std::path::Path;
 
 /// The headline of `synthetic-dual-path`.
-const HEADLINE: &str = "All paths reached the router but failed beyond it — the ISP hop was not seen in most of the outage, so the line and the internet cannot be told apart.";
+const HEADLINE: &str =
+    "All paths reached the router but failed beyond it — the answers of the ISP hop do not show whether the line or the internet failed.";
 
 /// The synthetic sessions as the data folder: a session argument is then a session id.
 fn config() -> Config {

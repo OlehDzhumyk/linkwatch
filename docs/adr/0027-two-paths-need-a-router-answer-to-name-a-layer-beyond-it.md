@@ -40,8 +40,10 @@ has the right rule since ADR 0010.
 2. **Fewer ticks beside another failing path.** One counted tick is enough
    (`MIN_COMPARED_EVIDENCE_TICKS`); one path alone needs three. The second path that fails at the same
    time already shows that the failure is not one lost reply of a radio. This proof gives a
-   path a voice; it does not always give its own outage a layer. All failing paths get one result, and when another
-   path has a longer outage without proof, decision 4 limits it.
+   path a voice; it does not always give its own outage a layer. Live, all failing paths get one result, and when another
+   path has a longer outage without proof, decision 4 limits it. A report judges each episode with the paths that failed in at least half
+   of it. So it can give two results: when the short outage covers less than half of the long one, the long episode does not
+   count the short path (`single_path`, or `wifi_problem` / `wired_problem`), and the short one is `router_or_beyond`.
 3. **No path with the proof: `router_or_beyond`**, a new verdict. The router and the connection behind it
    are not separated. The attribution stays `network`. The confidence is medium, because the layer is
    open; a fact of the router itself (a reboot, its log) still gives high. The router can have
@@ -142,7 +144,8 @@ The report JSON and the web API have `router_or_beyond` itself. A verdict name t
   cable fails (14 of 15 ticks are less than 95 %) is `router_or_beyond`; before, it was the line. Two short outages of
   one path in one long outage are not added: each must cover the long one alone.
 * Bad / cost: an alert with a small `min_outage_s` can go in the time before the layer is known. It names
-  `router_or_beyond`, and no second alert goes when the layer appears.
+  `router_or_beyond`, or only the first path (`wifi_problem` or `wired_problem`) when the second one has not failed
+  yet. No second alert goes when the layer appears.
 * Bad / cost: the cover rule does not run when a path with the proof has the most counted bad ticks, or an equal
   count. That path then names the layer also for an outage of another path that it covers little or not at all. The
   report can say the line, high, with 0 % to 52 % of the other outage covered: our own speed test removes most
