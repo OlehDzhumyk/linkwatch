@@ -16,9 +16,9 @@ Updated: 2026-12-24 by coordinator thread 12
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0840 a guest sees no names of places | `t3/task-0840` | "0840" | the one worker now; brief `.git/briefs/0840.md` |
-| 0825 scan listener after a driver reload | `t3/task-0825` | "0825" | sent back (r2: f1, f2 must). Round 3, the last one, starts when 0840 stops: `.git/handover/fix-0825-r3.md` |
-| 0827 durations after a clock step | `t3/task-0827` | "0827" | done at edf0b329; Opus review r1 runs. Stored format: one full CI at the end of the series |
+| 0840 a guest sees no names of places | `t3/task-0840` | "0840" | done at f81d4fe5; Opus review r1 runs (`.git/briefs/review-0840-r1.md`) |
+| 0825 scan listener after a driver reload | `t3/task-0825` | "0825" | the one worker now: round 3, the last one, `.git/handover/fix-0825-r3.md` |
+| 0827 durations after a clock step | `t3/task-0827` | "0827" | done at edf0b329; Opus review r1 runs. Conflict with master in docs/LIMITS.md. Stored format: one full CI at the end of the series |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
