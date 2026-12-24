@@ -320,6 +320,7 @@ mod lease;
 mod rtnl_event;
 mod run_counters;
 mod session_meta;
+mod tx_watchdog;
 pub use lease::{DhcpLeaseEvent, HostRole, LeaseField, LeaseHost, LeaseInfo, LeaseNotSeen, LeaseSource};
 pub use session_meta::SessionMeta;
 mod sentinels;
@@ -334,6 +335,7 @@ pub(crate) mod log_fact;
 pub use evidence::*;
 pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
 pub use run_counters::{HostCounters, LinkCounters, RunCounters};
+pub use tx_watchdog::{TxWatchdog, WatchdogMeaning, WatchdogWhy};
 mod reader_state; // task 0667
 pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
 mod speed;

@@ -51,3 +51,6 @@ pub mod managers;
 
 // Task 0662.
 pub mod adapter_id;
+
+// Task 0650.
+pub mod tx_watchdog;

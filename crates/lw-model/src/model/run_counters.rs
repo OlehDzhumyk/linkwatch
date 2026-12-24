@@ -47,6 +47,9 @@ pub struct LinkCounters {
     /// Duplex now, as the kernel names it (`full`, `half`, `unknown`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duplex: Option<String>,
+    /// The transmit watchdog of the kernel (task 0650). Absent: not read, no such source, or an older version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_watchdog: Option<TxWatchdog>,
 }
 
 /// The counters of the measuring host.
