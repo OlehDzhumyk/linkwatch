@@ -140,16 +140,17 @@ pub(super) fn strip_scan(r: &mut ScanReport) {
     }
 }
 
-/// The model names the router of the home.
+/// The model names the router of the home. The state words are texts of the router: the form rule
+/// keeps the UPnP words as they are.
 pub(super) fn strip_router(r: &mut RouterSample) {
     let RouterSample {
         model,
-        // As stored: the UPnP state words, the rates and the uptime.
+        wan_access,
+        phy_status,
+        wan_status,
+        last_error,
+        // As stored: the source is a code of ours; the rates and the uptime are numbers.
         source: _,
-        wan_access: _,
-        phy_status: _,
-        wan_status: _,
-        last_error: _,
         uptime_s: _,
         link_down_mbps: _,
         link_up_mbps: _,
@@ -160,6 +161,7 @@ pub(super) fn strip_router(r: &mut RouterSample) {
         bytes_saturated: _,
     } = r;
     *model = None;
+    [wan_access, phy_status, wan_status, last_error].into_iter().flatten().for_each(scrub_in_place);
 }
 
 /// The load and the power state of the host stay. The power save map has free keys: only names of

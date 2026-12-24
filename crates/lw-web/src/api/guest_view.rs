@@ -65,7 +65,15 @@ pub(crate) fn for_role(env: &Envelope, role: Role) -> Cow<'_, Envelope> {
         return Cow::Borrowed(env);
     }
     let mut out = env.clone();
-    strip(&mut out.rec);
+    let Envelope {
+        v: _,       // the version of the format
+        run: _,     // a random identifier of one run of the service: it names no place and no device
+        seq: _,     // a count of lines
+        ts: _,      // the time of the line
+        mono_ns: _, // the time since the start of the host
+        rec,
+    } = &mut out;
+    strip(rec);
     if out == *env { Cow::Borrowed(env) } else { Cow::Owned(out) }
 }
 

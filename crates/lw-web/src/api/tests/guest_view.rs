@@ -5,7 +5,7 @@ use crate::Role;
 use crate::api::guest_view::{for_role, sample_for};
 use crate::model::{
     DhcpLeaseEvent, Envelope, EventKind, HostRole, IfaceRole, LeaseField, LeaseHost, LeaseInfo, LeaseSource, Link6, LinkState,
-    NetworkFingerprint, Record,
+    NetworkFingerprint, Record, RouterSample,
 };
 
 const RESOLVER: [u8; 4] = [9, 9, 9, 9];
@@ -263,7 +263,7 @@ fn a_guest_gets_the_last_sample_without_ipv6_addresses() {
 /// A guest gets no SSID, BSSID, router model or DNS server address; the rest of the line stays.
 #[test]
 fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
-    use crate::model::{ProbeResult, RouterSample, ScanBss, ScanReport, WifiStation};
+    use crate::model::{ProbeResult, ScanBss, ScanReport, WifiStation};
     const MODEL: &str = "RT-PLANTED-9";
     let mut s = crate::demo::sample("wlo1", IfaceRole::Wifi);
     s.dns = Some(ProbeResult::ok(5.0).from_server(RESOLVER.into()));
@@ -295,6 +295,11 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
             Record::Router(RouterSample { model: Some(MODEL.into()), uptime_s: Some(7), ..Default::default() }),
             vec![MODEL],
         ),
+        (
+            "the texts of the router",
+            Record::Router(router_texts([PLANTED4, PLANTED6, "02:00:00:00:00:cc", "via 192.0.2.44 refused"])),
+            vec![PLANTED4, PLANTED6, "02:00:00:00:00:cc", "192.0.2.44"],
+        ),
         // Task 0751: a map with free keys and a list of free texts. An address goes; the paths and the codes stay.
         ("the keys of the power save map", Record::Host(power_save_of([PLANTED4, PLANTED6, "wlo1"])), vec![PLANTED4, PLANTED6]),
         (
@@ -317,6 +322,12 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
     assert_eq!(seen.dns.map(|d| (d.ok, d.server)), Some((true, None)), "the last sample of a path");
 }
 
+/// The physical link, the connection, the access type and the last error of a router.
+fn router_texts(texts: [&str; 4]) -> RouterSample {
+    let [phy_status, wan_status, wan_access, last_error] = texts.map(|t| Some(t.to_string()));
+    RouterSample { phy_status, wan_status, wan_access, last_error, uptime_s: Some(7), ..Default::default() }
+}
+
 fn power_save_of(names: [&str; 3]) -> crate::model::HostSample {
     crate::model::HostSample { wifi_power_save: names.map(|n| (n.to_string(), true)).into(), ..Default::default() }
 }
@@ -325,15 +336,24 @@ fn not_seen_of(sources: [&str; 3]) -> crate::model::RunCounters {
     crate::model::RunCounters { not_seen: sources.map(String::from).into(), ..Default::default() }
 }
 
-/// Task 0751: the check of the free keys and sources takes nothing from the values that a session
-/// has. A MAC-form name stays here; [`crate::api::guest_view::alias_names`] gives it its alias.
+/// Task 0751: the check of the free keys, the sources and the router texts takes nothing from the
+/// values that a session has. A MAC-form name stays here; [`crate::api::guest_view::alias_names`] gives it its alias.
 #[test]
-fn a_guest_keeps_the_interface_names_and_the_source_codes() {
+fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
+    // The words of the UPnP WAN services.
+    let states = [
+        ["Up", "Connected", "Ethernet", "ERROR_ISP_TIME_OUT"],
+        ["Down", "Disconnected", "DSL", "ERROR_NO_CARRIER"],
+        ["Initializing", "Connecting", "Cable", "ERROR_IP_CONFIGURATION"],
+        ["Unavailable", "PendingDisconnect", "POTS", "ERROR_NOT_ENABLED_FOR_INTERNET"],
+        ["Up", "Unconfigured", "Ethernet", "ERROR_UNKNOWN"],
+        ["Up", "Disconnecting", "Ethernet", "ERROR_USER_DISCONNECT"],
+    ];
     let usual = [
         Record::Host(power_save_of(["wlo1", "wlx00c0ca123456", "eth0:1"])),
         Record::Counters(not_seen_of(["rfkill", "wlx00c0ca123456:duplex", "eth0.7:pcie_errors"])),
     ];
-    for rec in usual {
+    for rec in usual.into_iter().chain(states.map(|s| Record::Router(router_texts(s)))) {
         let e = Envelope { rec, ..env(EventKind::Unknown) };
         assert_eq!(*for_role(&e, Role::View), e);
     }
