@@ -25,7 +25,7 @@ Split 2026-12-23: probes are in 0756, the link readers in 0757. This task joins 
 - [ ] The boot id is `kern.bootsessionuuid`. An unknown boot id or clock never permits age deletion.
 - [ ] First step: test MT5 of `docs/design/platform-facts.md` (which reads work without root). If a needed read fails, stop and report. Root is never a silent fallback.
 - [ ] The rule of 0761 is used: a Mac gives no router MAC, so no text says "the same network" across a change of the link.
-- [ ] From 0824: `lw_clock::boot_ns` calls `mono_ns` on macOS. If `mono_ns` changes to a clock that stops in a sleep, `boot_ns` gets its own clock that goes on (`CLOCK_MONOTONIC`). The rates of the router need it.
+- [ ] From 0824: `lw_clock::boot_ns` calls `mono_ns` on macOS. If `mono_ns` changes to a clock that stops in a sleep, `boot_ns` gets its own clock that goes on: `CLOCK_MONOTONIC_RAW`, because `CLOCK_MONOTONIC` can be wrong for a moment at a clock step there (review 0824, f5). The rates of the router need it. The rule "sleep = boot clock minus awake clock" becomes one function of `lw-clock` for `poll_time.rs` and `tick/timing.rs` (f8).
 
 ## How to check
 

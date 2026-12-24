@@ -207,9 +207,11 @@ fn router(ts: DateTime<Utc>, r: &RouterSample) -> Value {
         wan_rx_pps,
         wan_tx_pps,
         bytes_saturated,
-        // The volume of the home, which no reader of a bundle needs (task 0667).
+        // The volume of the home, which no reader of a bundle needs (tasks 0667, 0824).
         wan_rx_bytes: _,
         wan_tx_bytes: _,
+        wan_rx_pkts: _,
+        wan_tx_pkts: _,
         counter_reset,
     } = r;
     Obj::new(ts, "router")

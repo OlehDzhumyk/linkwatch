@@ -79,6 +79,8 @@ pub fn base_router_sample() -> RouterSample {
         bytes_saturated: false,
         wan_rx_bytes: None,
         wan_tx_bytes: None,
+        wan_rx_pkts: None,
+        wan_tx_pkts: None,
         counter_reset: None,
     }
 }

@@ -45,13 +45,17 @@ const BOOT_ID: &str = "PlantedBootId";
 const PREV_BOOT_ID: &str = "PlantedBootBefore";
 const DELETED_SESSION: &str = "PlantedDeletedSession";
 const PROBE_HOST_MS: f64 = 0.040_717;
-/// Task 0667: the raw byte totals of the router (invented).
+/// Tasks 0667, 0824: the raw totals of the router (invented).
 const ROUTER_RX_BYTES: u64 = 987_650_000_123;
 const ROUTER_TX_BYTES: u64 = 876_540_000_321;
+const ROUTER_RX_PKTS: u64 = 765_430_000_213;
+const ROUTER_TX_PKTS: u64 = 654_320_000_132;
 
-const PLANTED: [&str; 28] = [
+const PLANTED: [&str; 30] = [
     "987650000123", // ROUTER_RX_BYTES
     "876540000321", // ROUTER_TX_BYTES
+    "765430000213", // ROUTER_RX_PKTS
+    "654320000132", // ROUTER_TX_PKTS
     POWER_PROFILE,
     ROUTER_MODEL,
     ROUTER_ERROR,
@@ -184,6 +188,8 @@ fn planted_host_facts() -> Vec<Record> {
             last_error: Some(ROUTER_ERROR.into()),
             wan_rx_bytes: Some(ROUTER_RX_BYTES),
             wan_tx_bytes: Some(ROUTER_TX_BYTES),
+            wan_rx_pkts: Some(ROUTER_RX_PKTS),
+            wan_tx_pkts: Some(ROUTER_TX_PKTS),
             ..Default::default()
         }),
         event(serde_json::json!({"kind": "start", "version": "1.0.0", "boot_id": BOOT_ID, "prev_boot_id": PREV_BOOT_ID})),

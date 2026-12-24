@@ -103,11 +103,14 @@ is never counted as a kept line.
   one in 10 s: the count of the others is `lost` of a `gap`. A `gap` without `lost` says that messages before it
   can be missing: the kernel dropped them, they could not be read, or the group was opened again (an interface
   has a new kernel index: a reload of cfg80211 ends each membership without an error). linkwatch only listens: it never sets a CQM threshold.
-- `router.wan_rx_bytes` and `wan_tx_bytes` are the counters of the router as it gave them (32-bit ones
+- `router.wan_rx_bytes`, `wan_tx_bytes`, `wan_rx_pkts` and `wan_tx_pkts` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that
   no line reaches from 0 since the poll before. A router with only 32-bit byte totals gets no mark, except
   when a total leaves the 32-bit limit where it stood; the raw totals are stored.
+- A rate over the counters of another device needs the real time with the sleep of the host
+  (`lw_clock::boot_ns`), never `Instant` and never the wall clock (`crates/lw-router/src/poll_time.rs`, task 0824). A
+  counter of this host stands still in a sleep: its time is `mono_ns`.
 - Daily summaries (`<session>/daily/YYYYMMDD.json`, ADR 0013 D6): the same rules with their
   own version `DAILY_SCHEMA_VERSION` (`crates/lw-model/src/daily_summary.rs`, `daily_readable`).
   A newer file is skipped and counted (`session::daily::read_all`), and never built again. Only

@@ -276,10 +276,12 @@ router.uptime_s
 router.wan_access
 router.wan_rx_bytes
 router.wan_rx_mbps
+router.wan_rx_pkts
 router.wan_rx_pps
 router.wan_status
 router.wan_tx_bytes
 router.wan_tx_mbps
+router.wan_tx_pkts
 router.wan_tx_pps
 sample
 sample.dns
