@@ -237,7 +237,8 @@ fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
         .put("secs", secs)
         .put("links", links)
         .put("host", host_counters(host))
-        // The sources that this read could not see, as codes. Absent: each source was seen.
+        // The sources that this read could not see, as codes. Absent: each source was seen. In a
+        // bundle from an older version: not known.
         .put("not_seen", (!not_seen.is_empty()).then_some(not_seen))
         .done()
 }

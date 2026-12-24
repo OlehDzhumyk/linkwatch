@@ -173,8 +173,10 @@ analyzer runs in one place, and the report part outlives the summary.
 ### D5. Redaction at write time (allow-list)
 
 One function owns the copy: `crates/lw-store/src/evidence/redact.rs`. Each record type and each
-`EventKind` has an explicit copy rule there. **A kind with no rule (a later variant, `Unknown`)
-is copied as `{ts, type}` only.** The admin pack takes bundles as written; it does not run the
+`EventKind` has an explicit copy rule there, which names every field: a new field or kind does not
+compile until it has a rule (task 0751). **A record type or kind of a newer version (`Unknown`) is
+copied as `{ts, type}` only**, and so is a kind whose rule keeps nothing (`evidence_level`,
+`public_addr`). The admin pack takes bundles as written; it does not run the
 pack `Redactor` (`crates/lw-support-report/src/redact.rs`) again, because the bundle holds
 nothing that redactor masks.
 

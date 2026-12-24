@@ -8,13 +8,18 @@
 //!
 //! **To add a field or a kind** (task 0751): the build stops in the rule files until you name it.
 //! 1. A number, a flag, a time or a code of ours that a reader needs: name it in the pattern and add
-//!    one `put` line. Absent must stay absent: `put` leaves `None` out.
+//!    one line in the copy. Absent must stay absent:
+//!    - `put`: the usual one; `None` is left out, `false` and 0 stay.
+//!    - `put_true`: a flag that the session line leaves out when it is `false`.
+//!    - `put_read`: a value that the session line writes as `null` when nobody read it.
 //! 2. Any other value: write `field: _` with a short reason (a kind: `{ts, type}` with a reason).
 //!    That is so for each free text, address, name of a network, and for a number that names a
 //!    thing (a hash, an identifier). A role or a name per bundle can take its place.
 //! 3. A new BSSID or public address goes into `own_bssids` or `public_hops` too. Without that it
 //!    shows as `ap?` or `pub?`.
-//! 4. Decide the same field in `crates/lw-web/src/api/guest_view/`, and add it to a test of both.
+//! 4. A new source of `not_seen` goes into `SOURCES`, a new probe error code into `PROBE_ERRORS`
+//!    (`redact/codes.rs`). The build does not stop for these two: without it the bundle has `other`.
+//! 5. Decide the same field in `crates/lw-web/src/api/guest_view/`, and add it to a test of both.
 //!
 //! Never write `..` or a `_` arm in the rule files: then the build does not stop. A record type or
 //! kind of a newer version (`Unknown`) is copied as `{ts, type}` only.

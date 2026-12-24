@@ -33,6 +33,8 @@ pub(super) fn strip_event(ev: &mut EventKind) {
         }
         // As stored: a guest saw these before task 0486; they are times, counts, states and codes
         // of the path or of the service. They hold no address, network name or model.
+        // The boot ids are identifiers: a random value of the kernel for one boot. They stay
+        // because the UI compares the two to say "the computer restarted".
         EventKind::Start { version: _, gap_s: _, boot_id: _, prev_boot_id: _ }
         | EventKind::Stop { reason: _ }
         | EventKind::StateChange { iface: _, from: _, to: _, prev_duration_s: _ }

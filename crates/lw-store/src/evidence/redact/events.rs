@@ -2,7 +2,7 @@
 //! shared rules for names and addresses, and says how to add a field). Every kind and every field is
 //! named, with no `_` arm and no `..`.
 
-use super::{Obj, Redactor, Section, link};
+use super::{Obj, Redactor, Section, codes, link};
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, HopClass, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace,
     PmtuEvent, PmtuSize, PublicAddrEvent, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
@@ -101,7 +101,7 @@ impl Redactor {
             .put("stop", stop)
             .put("duration_ms", duration_ms)
             .put("hops", hops.iter().map(|h| self.trace_hop(h)).collect::<Vec<_>>())
-            .put("error", error.as_deref().map(probe_error))
+            .put("error", error.as_deref().map(codes::probe_error))
     }
 
     fn trace_hop(&self, h: &TraceHop) -> Value {
@@ -126,7 +126,7 @@ fn pmtu(o: Obj, p: &PmtuEvent) -> Obj {
         .put("trigger", trigger)
         .put("target_role", target_role)
         .put("sizes", sizes.iter().map(pmtu_size).collect::<Vec<_>>())
-        .put("error", error.as_deref().map(probe_error))
+        .put("error", error.as_deref().map(codes::probe_error))
 }
 
 fn pmtu_size(s: &PmtuSize) -> Value {
@@ -195,30 +195,6 @@ fn manager(o: Obj, m: &ManagerEvent) -> Obj {
         .put("state", state)
         .put("why", why)
         .put("lost", lost)
-}
-
-/// The socket error codes that a trace or a Path MTU probe can store (lw-sense: `probe::err_code`,
-/// `probe::icmp::echo_detailed`, `probe::trace`). A code that is new there is `other` in a bundle
-/// until it is in this list.
-const PROBE_ERRORS: [&str; 13] = [
-    "timeout",
-    "unreachable",
-    "net_down",
-    "no_device",
-    "permission",
-    "refused",
-    "no_addr",
-    "fd_limit",
-    "bind_failed",
-    "socket_failed",
-    "send_failed",
-    "recv_failed",
-    "emsgsize",
-];
-
-/// The `error` of a stored line is text: a bundle holds it only when it is a known code word.
-fn probe_error(code: &str) -> &'static str {
-    PROBE_ERRORS.into_iter().find(|c| *c == code).unwrap_or("other")
 }
 
 /// `deleted` names other sessions, and a session name can hold a point. `ahead_at` is harmless, but
