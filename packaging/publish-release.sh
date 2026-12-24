@@ -3,6 +3,7 @@
 #   packaging/publish-release.sh v1.2.3 dist-release
 # Stops (exit 1) when the release exists already (a published release is never replaced) or
 # when the commit has no green run of the CI workflow (a tag must not publish what CI rejects),
+# or when the commit has no green run of the macOS workflow (task 0764),
 # or when an asset name would change on upload or differ from SHA256SUMS.txt,
 # or when the folder does not hold exactly the packages of this version (task 0582).
 # A malformed tag exits 2. Needs `gh` with GH_TOKEN. Rollback: docs/ops/release.md.
@@ -54,6 +55,21 @@ green=$(gh run list --workflow ci.yml --commit "$sha" --status success --json da
 case $green in ''|*[!0-9]*) echo "publish-release: unexpected answer from gh run list: '$green'"; exit 1 ;; esac
 if [ "$green" -lt 1 ]; then
   echo "publish-release: no green CI run on $sha; push the commit to master and wait for CI first"
+  exit 1
+fi
+# One finished green macOS run on exactly this commit (task 0764): the run is not part of CI, because
+# GitHub often has no macOS runner. A red run beside the green one does not stop the release: the
+# commit, Cargo.lock and the toolchain are the same, so the code did compile.
+macos=$(gh run list --workflow macos.yml --commit "$sha" --limit 100 --json databaseId,status,conclusion \
+  --jq '.[] | "\(.databaseId) \(.status) \(.conclusion)"') || {
+  echo "publish-release: cannot read the macOS runs of $sha (gh run list --workflow macos.yml)"
+  exit 1
+}
+if ! printf '%s\n' "$macos" | grep -Eqx '[0-9]+ completed success'; then
+  found="there is no run"
+  [ -z "$macos" ] || found=$(printf '%s\n' "$macos" | sed 's/^/run /; s/ *$//' | paste -s -d , -)
+  echo "publish-release: no green macOS run on $sha: $found"
+  echo "start it and wait: gh workflow run macos.yml --ref <branch or tag at this commit> (docs/ops/release.md)"
   exit 1
 fi
 # A tag with a suffix (v1.0.0-rc.1) is a pre-release: it never becomes "Latest" for users.
