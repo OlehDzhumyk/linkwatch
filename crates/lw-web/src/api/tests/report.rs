@@ -7,7 +7,8 @@ use crate::api::report_cache::{Monitor, REPORT_FRESH, RUNNING_IDLE_MAX, sweep};
 use crate::api::{ReportCache, RunningSession};
 use crate::demo::write_session;
 use crate::live::Live;
-use crate::model::{EventKind, HostAlertKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
+use crate::model::test_util::base_sample;
+use crate::model::{EventKind, HostAlertKind, IfaceRole, MultiResult, PathState, ProbeResult, Record, Sample};
 use crate::model::{LiveVerdict, Verdict};
 use crate::store::synth::{self, SynthSession};
 use crate::test_util::*;
@@ -104,28 +105,13 @@ fn sample(state: PathState) -> Record {
 fn sample_on(iface: &str, role: IfaceRole, state: PathState) -> Record {
     let bad = state == PathState::LanDown;
     Record::Sample(Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
-        link: Some(LinkState::default()),
         gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(4.0) }),
-        isp: None,
         net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(12.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
         freq_mhz: Some(5180),
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     })
 }
 
