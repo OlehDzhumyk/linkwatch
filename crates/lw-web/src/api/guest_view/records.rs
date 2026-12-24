@@ -151,9 +151,11 @@ pub(super) fn strip_router(r: &mut RouterSample) {
         phy_status,
         wan_status,
         last_error,
-        // The volume of the home (task 0667).
+        // The volume of the home (tasks 0667, 0824).
         wan_rx_bytes,
         wan_tx_bytes,
+        wan_rx_pkts,
+        wan_tx_pkts,
         // As stored: the source is a code of ours; the rates and the uptime are numbers.
         source: _,
         uptime_s: _,
@@ -168,6 +170,7 @@ pub(super) fn strip_router(r: &mut RouterSample) {
     } = r;
     *model = None;
     (*wan_rx_bytes, *wan_tx_bytes) = (None, None);
+    (*wan_rx_pkts, *wan_tx_pkts) = (None, None);
     [wan_access, phy_status, wan_status, last_error].into_iter().flatten().for_each(scrub_in_place);
 }
 

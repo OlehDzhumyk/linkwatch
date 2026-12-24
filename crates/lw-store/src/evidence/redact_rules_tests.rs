@@ -79,6 +79,7 @@ fn a_bundle_has_the_reader_states_and_no_raw_total_of_the_router() {
     assert_eq!(bundled(reader), want);
 
     let router = json!({"type": "router", "wan_rx_mbps": 1.5, "wan_rx_bytes": 987_650_000_123_u64, "wan_tx_bytes": 876_540_000_321_u64,
+        "wan_rx_pkts": 765_430_000_213_u64, "wan_tx_pkts": 654_320_000_132_u64,
         "counter_reset": true});
     assert_eq!(bundled(router), json!({"ts": TS, "type": "router", "wan_rx_mbps": 1.5, "counter_reset": true}));
     let host = json!({"type": "host", "clock_synced": true, "clock_offset_ms": -0.25, "clock_max_error_ms": 12.5});

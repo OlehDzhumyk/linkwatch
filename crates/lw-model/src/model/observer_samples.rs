@@ -75,6 +75,10 @@ pub struct RouterSample {
     pub link_down_mbps: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_up_mbps: Option<f64>,
+    /// The mean rate of received data on the WAN side since the last poll with an answer, in Mbit/s. The time
+    /// has the sleep of the host in it. Absent: not certain (no total before, less than 1 s or more than 300 s
+    /// between the polls, a sleep in one of the two polls, a total that went back over a sleep). The other
+    /// three rates have the same rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wan_rx_mbps: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -95,6 +99,14 @@ pub struct RouterSample {
     /// As `wan_rx_bytes`, for sent bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wan_tx_bytes: Option<u64>,
+    /// The counter of received packets on the WAN side as the router gave it: a running total, as
+    /// `wan_rx_bytes`. It can decide `counter_reset` too. Absent: the router did not give it, or a version
+    /// before task 0824 wrote the line. Not for guests and not for the evidence bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_rx_pkts: Option<u64>,
+    /// As `wan_rx_pkts`, for sent packets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_tx_pkts: Option<u64>,
     /// The router set its counters back since the last poll with an answer: true, a total went back and it is
     /// not a 32-bit overflow; false, a total went on that no line reaches from 0 since that poll. Absent: not
     /// compared (first poll, no totals), or not certain, which is usual while the totals are small. A router
