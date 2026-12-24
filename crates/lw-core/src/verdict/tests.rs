@@ -316,7 +316,7 @@ fn layer_causes_name_their_code() {
         (
             Verdict::UpstreamProblem,
             "upstream",
-            "All paths reached the router but failed beyond it — the ISP hop was not seen, so the line and the internet cannot be told apart.",
+            "All paths reached the router but failed beyond it — the answers of the ISP hop do not show whether the line or the internet failed.",
         ),
         (Verdict::Dns, "dns", "IP probes succeeded, but DNS name resolution failed."),
     ];

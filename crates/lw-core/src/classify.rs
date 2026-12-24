@@ -23,7 +23,7 @@ pub use debounce::Debounce;
 use dns::DnsMemory;
 pub use dns::internet_down;
 pub use evidence::{
-    EvidenceTick, GatewayEvidence, OutageEvidence, OutageRun, hop_answered, one_path_verdict, proves_beyond_router, router_answered,
+    EvidenceTick, GatewayEvidence, HopTick, OutageEvidence, OutageRun, one_path_verdict, proves_beyond_router, router_answered,
 };
 pub use late::{Late, LateTrack, after_long_run, discounted};
 pub use link_facts::{VerdictMember, carrier_of, internet_answered, is_blind};
@@ -207,7 +207,7 @@ impl PathClassifier {
                 at: now,
                 state: inst,
                 answered: router_answered(s),
-                hop_answered: hop_answered(s),
+                hop: HopTick::of(s, isp_known),
                 discounted: discounted(own, late),
                 router: RouterAddr::of(s.link.as_ref()),
             });

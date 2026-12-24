@@ -67,6 +67,13 @@ pub const MIN_GATEWAY_EVIDENCE_TICKS: u32 = 3;
 /// lost reply of the radio. Here the second path that fails at the same time shows it, so one
 /// tick with a router answer in that same tick is enough. No tick is never a proof.
 pub const MIN_COMPARED_EVIDENCE_TICKS: u32 = 1;
+/// A path that does not have the longest outage names a layer only when its ticks with a router answer
+/// are at least this share of the counted bad ticks of the longest one (`classify::cross_path`,
+/// ADR 0027, task 0819).
+/// Rule plus estimate: [`GATEWAY_EVIDENCE_SHARE`] (0.95) minus 0.20 for the time in which a second path
+/// notices the same fault: 5 s of an outage of 25 s. It equals `1 - NEAR_STATE_SHARE` (stage
+/// `episodes`): a router that is silent in a quarter of an outage or more can be its cause.
+pub const LONGEST_OUTAGE_COVER_SHARE: f64 = 0.75;
 /// A tick is `overrun` when it started later than this many periods after the previous tick
 /// start (after a long probe run of that tick: after the end of that run), or when its probes ran
 /// longer than this many periods (`run::tick`, `timing::TickClock::overrun`). The probe timeout is shorter than one period (`lw-config`
@@ -137,6 +144,8 @@ mod tests {
         const { assert!(MIN_GATEWAY_EVIDENCE_TICKS >= crate::model::classify_cfg::DEFAULT_DEBOUNCE_TICKS) };
         // A path with a failing witness needs fewer ticks than a path alone, but never none.
         const { assert!(MIN_COMPARED_EVIDENCE_TICKS >= 1 && MIN_COMPARED_EVIDENCE_TICKS <= MIN_GATEWAY_EVIDENCE_TICKS) };
+        // The answers of a part of an outage never prove more than the answers of all of it.
+        const { assert!(LONGEST_OUTAGE_COVER_SHARE > 0.5 && LONGEST_OUTAGE_COVER_SHARE < GATEWAY_EVIDENCE_SHARE) };
         // The router is nearer than the internet, so its RTT limit is the lower one.
         const { assert!(DEGRADED_GW_RTT_MS < DEGRADED_NET_RTT_MS) };
         // The hold covers the measured tail (up to 2.9 s) and stays a few ticks long.

@@ -572,8 +572,8 @@ fn an_isp_hop_that_never_answered_is_not_known() {
 
 #[test]
 fn an_isp_hop_that_answered_once_is_known_for_the_rest_of_the_run() {
-    // It answers before the outage and times out during it.
-    assert_eq!(joint_wan_outage_cause(|i| Some(i < 40)), Verdict::InternetProblem);
+    // It answers before the outage (40..60) and in the last 8 of its 20 ticks. It is known in all of them.
+    assert_eq!(joint_wan_outage_cause(|i| Some(!(40..52).contains(&i))), Verdict::InternetProblem);
 }
 
 // ---------- cross_path sees the paths that are still fine (3+ paths) ----------

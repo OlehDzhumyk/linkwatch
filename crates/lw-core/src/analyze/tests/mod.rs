@@ -307,6 +307,7 @@ mod open_outage;
 mod speed_tests;
 mod time_zone;
 mod trust_masking_episodes;
+mod two_path_cover;
 mod two_path_evidence;
 mod two_path_turns;
 mod unread_link;

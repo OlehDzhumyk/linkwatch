@@ -62,7 +62,7 @@ pub(super) fn headline(v: Verdict) -> Option<Headline> {
         }
         Verdict::UpstreamProblem => (
             "single_upstream",
-            "The one path reached the router but failed beyond it. The provider's first hop was not seen, so the line and the internet cannot be told apart.",
+            "The one path reached the router but failed beyond it. The answers of the provider's first hop do not show whether the line or the internet failed.",
         ),
         Verdict::Dns => ("single_dns", "On the one path IP probes worked, but name resolution (DNS) failed."),
         Verdict::AllOk

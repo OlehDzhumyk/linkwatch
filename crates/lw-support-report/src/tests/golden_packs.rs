@@ -21,7 +21,8 @@ fn fnv1a(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
-/// One line per audience and language: the ask codes and the hash of each format.
+/// One line per audience and language: the hash of each format, then the ask codes. `asks=` is last:
+/// a word like "access" in an ask code directly before a hash looks like a key to a secret scan.
 fn pack_lines(sv: &SessionResult) -> String {
     let input = SupportInput { sessions: std::slice::from_ref(sv), site: None, router_audit: None, cve: None, router_log: &[] };
     let mut out = String::new();
@@ -30,14 +31,14 @@ fn pack_lines(sv: &SessionResult) -> String {
             let mut pack = build_pack(&input, &SupportOpts { audience, lang, ..Default::default() });
             pack.generated_at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
             let asks: Vec<&str> = pack.asks.iter().map(|a| a.code.as_str()).collect();
-            let _ = write!(out, "{audience:?} {lang:?} asks={}", asks.join(","));
+            let _ = write!(out, "{audience:?} {lang:?}");
             let json = serde_json::to_string(&pack).unwrap();
             for (format, text) in
                 [("text", &pack.short_text), ("md", &render_markdown(&pack)), ("html", &render_html(&pack)), ("json", &json)]
             {
                 let _ = write!(out, " {format}={:016x}", fnv1a(text));
             }
-            out.push('\n');
+            let _ = writeln!(out, " asks={}", asks.join(","));
         }
     }
     out

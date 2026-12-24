@@ -9,7 +9,7 @@ fn tick(state: PathState) -> BadTick {
         isp_known: true,
         hour: 3,
         router_answered: true,
-        hop_answered: false,
+        hop: HopTick::Silent,
         router: None,
         band: None,
         late_s: None,
@@ -34,7 +34,8 @@ fn a_closed_episode_counts_its_ticks_with_a_router_answer() {
     }
     let ep = o.close("wlo1", Some(IfaceRole::Wifi), Duration::seconds(1), 1.0).expect("episode");
     assert_eq!(ep.state, PathState::WanDown, "20 % lan_down is below the near-state share");
-    assert_eq!(ep.flags.gateway, GatewayEvidence { bad_ticks: 100, answered: 80, ..GatewayEvidence::NONE });
+    let span = Some((at(0), at(99)));
+    assert_eq!(ep.flags.gateway, GatewayEvidence { bad_ticks: 100, answered: 80, span, ..GatewayEvidence::NONE });
     assert!(!ep.flags.gateway.proves_router_reached());
 }
 

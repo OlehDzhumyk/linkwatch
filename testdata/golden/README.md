@@ -17,7 +17,7 @@ then shows up as a diff of `expect.json` in review.
 The test fails when no fixture with `expect.json` runs.
 
 `pack-hashes.txt` (task 0369) holds, for each audience and language of the support pack of the
-session, the ask codes and a hash of each format (short text, Markdown, HTML, JSON). The test
+session, a hash of each format (short text, Markdown, HTML, JSON) and then the ask codes. The test
 `lw-support-report` `tests::golden_packs` compares it; a refactor of the pack must not change it.
 `LINKWATCH_UPDATE_GOLDEN=1` rewrites it too.
 

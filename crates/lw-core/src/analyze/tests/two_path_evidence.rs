@@ -10,7 +10,8 @@ use crate::model::LiveVerdict;
 use crate::verdict::{Headline, headline, live_only};
 
 /// The paths of a run; a case takes the first [`Case::paths`] of them.
-const PATHS: [(&str, IfaceRole); 3] = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet), ("wlo2", IfaceRole::Wifi)];
+const PATHS: [(&str, IfaceRole); 4] =
+    [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet), ("wlo2", IfaceRole::Wifi), ("eth1", IfaceRole::Ethernet)];
 const T0: i64 = 1_800_000_000;
 /// The seconds of a run.
 const SECS: i64 = 400;
@@ -33,14 +34,18 @@ pub(super) struct Case {
     pub(super) speed: fn(usize, i64) -> bool,
     /// The sample of a path has no result of the ISP hop at a second: the probe failed on the host.
     pub(super) no_hop: fn(usize, i64) -> bool,
+    /// The DNS queries of a path fail at a second.
+    pub(super) no_dns: fn(usize, i64) -> bool,
     /// The monitor starts again here: a new run id, new classifiers, the ISP hop not known.
     pub(super) restart: Option<i64>,
-    /// The code of the live headline at the last bad tick.
+    /// The second at which the live headline is read; `None`: the last bad tick.
+    pub(super) live_at: Option<i64>,
+    /// The code of the live headline at [`Case::live_at`].
     pub(super) live: &'static str,
     /// The cause and the confidence of every network-caused episode of the report.
     pub(super) offline: (&'static str, Confidence),
-    /// The same for the episodes of the cable, when they differ.
-    pub(super) offline_cable: Option<(&'static str, Confidence)>,
+    /// The same for the episodes of the paths after the first one, when they differ.
+    pub(super) offline_rest: Option<(&'static str, Confidence)>,
     /// The code of the report headline.
     pub(super) report: &'static str,
 }
@@ -72,6 +77,9 @@ fn run(case: &Case) -> Outcome {
                 (s.gw, s.isp) = (None, None);
             }
             s.isp = s.isp.filter(|_| !(case.no_hop)(p, i));
+            // DNS is behind the router too: it answers when the internet does, except in `no_dns`.
+            let dns = t.is_some_and(|t| t.net) && !(case.no_dns)(p, i);
+            s.dns = Some(if dns { ProbeResult::ok(12.0) } else { ProbeResult::fail("timeout") });
             if let Some(l) = s.link.as_mut().filter(|l| l.carrier) {
                 l.gateway = Some(std::net::Ipv4Addr::new(192, 0, 2, (case.gateway)(p)));
             }
@@ -85,7 +93,7 @@ fn run(case: &Case) -> Outcome {
         for (p, s) in samples.iter_mut().enumerate() {
             s.state = live_paths[p].feed(s, hop_seen, at(i)).0;
             if let Some(note) = live_paths[p].evidence_mut().tick_note() {
-                share_tick(&p, note, [0, 1, 2].iter().zip(live_paths.iter_mut().map(PathClassifier::evidence_mut)));
+                share_tick(&p, note, [0, 1, 2, 3].iter().zip(live_paths.iter_mut().map(PathClassifier::evidence_mut)));
             }
         }
         for (s, c) in samples.iter().zip(&live_paths) {
@@ -96,7 +104,7 @@ fn run(case: &Case) -> Outcome {
                 states.push(VerdictPath { role: s.role, state: c.state(), gateway: c.gateway_evidence(), blind: false });
             }
         }
-        if bad {
+        if bad && case.live_at.is_none_or(|t| i <= t) {
             let part_proven = part_proven(&states);
             live = Some(LiveVerdict { part_proven, ..LiveVerdict::new(verdict_of(&states, hop_seen), one_path(&states)) });
         }
@@ -141,6 +149,15 @@ fn sentence(code: &str) -> Option<&'static str> {
         "internet_part" => {
             "All paths failed, but not every path proves alone that the router answered through the whole outage. The ISP hop answered on one path at least, and external internet targets timed out."
         }
+        "upstream" => {
+            "All paths reached the router but failed beyond it — the answers of the ISP hop do not show whether the line or the internet failed."
+        }
+        "upstream_part" => {
+            "All paths failed, but not every path proves alone that the router answered through the whole outage. The paths that give this result failed beyond the router, and the answers of the ISP hop do not show whether the line or the internet failed."
+        }
+        "single_upstream" => {
+            "The one path reached the router but failed beyond it. The answers of the provider's first hop do not show whether the line or the internet failed. With one path, the router itself is not excluded."
+        }
         "internet" => "Local network and ISP hop answered, but external internet targets timed out.",
         "router" => "All monitored paths failed at the router — router rebooted, stalled, or LAN stopped responding.",
         _ => return None,
@@ -154,7 +171,7 @@ pub(super) fn check(rows: &[Case]) {
         let o = run(c);
         let got = (o.live.code, o.report.code);
         let wrong_episode = |(iface, cause, conf): &(String, &'static str, Confidence)| {
-            let want = c.offline_cable.filter(|_| iface == PATHS[1].0).unwrap_or(c.offline);
+            let want = c.offline_rest.filter(|_| iface != PATHS[0].0).unwrap_or(c.offline);
             (*cause, *conf) != want
         };
         if got != (c.live, c.report) || o.offline.is_empty() || o.offline.iter().any(wrong_episode) {
@@ -177,10 +194,12 @@ pub(super) const OPEN: Case = Case {
     gateway: |_| 1,
     speed: NEVER,
     no_hop: NEVER,
+    no_dns: NEVER,
     restart: None,
+    live_at: None,
     live: "router_or_beyond",
     offline: ("router_or_beyond", Medium),
-    offline_cable: None,
+    offline_rest: None,
     report: "router_or_beyond",
 };
 
@@ -265,7 +284,7 @@ fn live_and_offline_differ_only_as_adr_0027_says() {
             },
             live: "line_part",
             offline: ("single_path", Low),
-            offline_cable: Some(("line_problem", High)),
+            offline_rest: Some(("line_problem", High)),
             report: "single_incidents",
             ..OPEN
         },
@@ -354,10 +373,12 @@ fn a_router_answer_on_one_path_keeps_the_layer_of_two_paths() {
         gateway: |_| 1,
         speed: NEVER,
         no_hop: NEVER,
+        no_dns: NEVER,
         restart: None,
+        live_at: None,
         live: "line",
         offline: ("line_problem", High),
-        offline_cable: None,
+        offline_rest: None,
         report: "line",
     };
     const INTERNET: Case = Case { live: "internet", offline: ("internet_problem", High), report: "internet", ..LINE };
