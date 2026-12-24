@@ -25,7 +25,17 @@
 //!
 //! Every record type (`guest_view/records.rs`), event kind (`guest_view/events.rs`) and response field
 //! (below) is named, with no `_` arm (tasks 0486, 0491): a new kind or field does not compile until it
-//! is decided there.
+//! is decided there. **To add a field of a record or an event** (task 0751): the build stops in
+//! those two files until you name it.
+//! 1. A number, a flag, a time or a code of ours that a guest may see: write `field: _`. It goes
+//!    out as stored.
+//! 2. A value that names the home, a person, a device or the ISP (an address, a network name, a
+//!    hash, an identifier): name the field and clear it, with a short reason.
+//! 3. A free text or a map with free keys: clear it, or drop the entries that [`holds_private`]
+//!    finds.
+//! 4. Decide the same field in `crates/lw-store/src/evidence/redact/`, and add it to a test of both.
+//!
+//! Never write `..` or a `(_)` arm for a value with fields: then the build does not stop.
 
 mod events;
 mod records;
