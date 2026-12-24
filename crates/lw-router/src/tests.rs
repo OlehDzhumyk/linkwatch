@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod poll_rates;
+
 #[tokio::test]
 async fn oversized_http_response_is_refused() {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -128,26 +130,6 @@ const TOTALS: &str = "HTTP/1.1 200 OK\r\n\r\n<NewTotalBytesReceived>70</NewTotal
 async fn a_poll_stores_the_packet_totals_too() {
     let s = poll_of(TOTALS, "").await.unwrap();
     assert_eq!([s.wan_rx_bytes, s.wan_tx_bytes, s.wan_rx_pkts, s.wan_tx_pkts], [Some(70), Some(60), Some(7), Some(6)]);
-}
-
-/// Task 0824: the poller takes the time before and after the requests. The totals of a poll with a sleep in it
-/// are from an unknown time: the poll and the next one have no rate.
-#[tokio::test]
-async fn a_poll_with_a_sleep_in_it_gives_no_rate_until_the_second_poll_after_it() {
-    let night = 8 * 3600;
-    // The start and the end of each poll: seconds awake, seconds asleep.
-    let times = [[(0, 0), (1, 0)], [(15, 0), (16, 0)], [(30, 0), (31, night)], [(45, night), (46, night)], [(60, night), (61, night)]];
-    let reads = std::sync::Mutex::new(times.into_iter().flatten());
-    let mut poller = Poller::with_clock(move || {
-        let (awake, asleep) = reads.lock().unwrap().next().unwrap();
-        Now { real: Duration::from_secs(awake + asleep), awake: Duration::from_secs(awake) }
-    });
-    let cfg = router_of(TOTALS, "").await;
-    let mut rates = Vec::new();
-    for _ in times {
-        rates.push(poller.poll(Ipv4Addr::LOCALHOST, &cfg).await.unwrap().wan_rx_mbps);
-    }
-    assert_eq!(rates, [None, Some(0.0), None, None, Some(0.0)]);
 }
 
 /// Task 0667: a poll is a read only when a value came. The error says whether the router answered.

@@ -1,0 +1,22 @@
+//! Limits of the router rates and of the reset mark, each with its reason.
+
+use std::time::Duration;
+
+/// 10 Gbit/s: no home connection is faster.
+pub(crate) const MAX_BYTE_RATE: f64 = 10_000_000_000.0 / 8.0;
+
+/// Packets per second: 10 Gbit/s in packets of 625 bytes.
+pub(crate) const MAX_PKT_RATE: f64 = 2_000_000.0;
+
+/// The shortest and the longest time between two totals that gives a rate, in seconds. A shorter time has a
+/// large error; the mean of a longer one says nothing about the line now.
+pub(crate) const RATE_WINDOW_S: std::ops::RangeInclusive<f64> = 1.0..=300.0;
+
+/// The longest answer that gives a rate, as a part of the time between the two totals. The router read its
+/// counter at an unknown moment between the request and the answer, so this is also the largest error of a rate.
+/// An answer comes in 3 s (`HTTP_TIMEOUT`) and the default pause between two polls is 15 s: with them no rate is lost.
+pub(crate) const ANSWER_SHARE_MAX: f64 = 0.2;
+
+/// Two clocks give a sleep that is longer than this. It is above their drift in the longest time of a rate
+/// (300 s at 500 ppm: 0.15 s), and no router restarts in it.
+pub(crate) const SLEEP_MIN: Duration = Duration::from_secs(1);
