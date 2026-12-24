@@ -20,7 +20,7 @@ Updated: 2026-12-23 by coordinator thread 12
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the pause: step 1, then 0656 and 0659, step 3, step 2, step 4 (`.git/handover/report-0654.md`) |
-| 0819 a short outage does not name the layer of a long one | `t3/task-0819` | "0819" | the one worker now; brief `.git/briefs/0819.md`; behaviour change, so 3 review rounds at most. 0750 is merged (f51a5f41). Then 0751. Private note of 0804 and 0815: `.git/handover/private-2026-12-23-1.md` |
+| 0751 a new field needs a privacy decision | `t3/task-0751` | "0751" | the one worker now; brief `.git/briefs/0751.md`; then a review with `privacy-auditor` questions and the merge. 0819 is merged. Private note of 0804 and 0815: `.git/handover/private-2026-12-23-1.md` |
 | Trial of UI documents for `ak ui` (text only, `docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | done at 3762a96d, not pushed; keep the branch and its worktree. The owner decides the merge, not urgent. Its findings: 0767 |
 
 CI host sugarlap runs Windows 11 with Linux in WSL2 since 2026-12-23 (alias `sugarlap-ci`); the trial of agent-kit is green, so it is first in `.git/handover/ci-hosts-lan.conf`; no linkwatch run there yet. fox-lab is the second host.
@@ -30,7 +30,7 @@ Before a new recording: take lab out of the CI hosts file, `ci-devices.sh off`, 
 ## 3. Next (ordered). Owner 2026-12-23: ONE worker at a time may work
 Waves, conflicts, shortest paths: `docs/design/feature-map.md` section 3.
 The owner accepted on 2026-12-23: #5, #8-#11, #13, #15-#18, #20, #21 of the old list; each task says it.
-1. Owner 2026-12-23, evening: finish 0819 (0816 is merged), then the collection of data (items 2, 3, 5). The other corrections of the analysis (0784, 0787, 0703, 0769, 0799, 0821, in this order, one after another) come after the collectors.
+1. Owner 2026-12-23, evening: 0816 and 0819 are merged; now the collection of data (items 2, 3, 5). The other corrections of the analysis (0784, 0787, 0703, 0769, 0799, 0821, in this order, one after another) come after the collectors.
 2. Preparation (0750 is merged): 0751; 0752 before 0668; 0753; 0184 (one test constructor).
 3. Collectors (each new field has a doc comment with its meaning, its unit and what "absent" means; put this into each brief): 0667, 0642, 0649, 0650, 0677, 0683, 0684, 0685, 0643, 0668; then 0682, 0686-0689. Two at one time only by rule 3 of coordinator.md. Fill `@BASE@` and narrow `lw-run/src/**` in the briefs of 0642, 0643, 0649, 0650. 0760 before 0672. After the last one: one recording of 7 days on lab (0755), the owner names the day.
 4. Export for an AI (0820): postponed by the owner until the collectors are done; the proposal is `docs/design/ai-export.md` (branch `t3/task-0820-spec` holds the same text, nothing to merge). 0703 before the writer 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
