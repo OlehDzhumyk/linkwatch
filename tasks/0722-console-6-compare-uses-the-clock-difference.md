@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A clock can be wrong and say "synchronized". Then `compare` joins the wrong seconds without a word.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: section 7 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
@@ -26,6 +26,6 @@ Specification: section 7 of [docs/design/console-and-meters.md](../docs/design/c
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. Also the local-Docker check with the private sessions.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". Also the local-Docker check with the private sessions.
 
 Files you own: `crates/lw-core/src/compare.rs`, `crates/lw-core/src/compare/**`, `CHANGELOG.md`, `tasks/0722-*.md`

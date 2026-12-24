@@ -21,6 +21,6 @@ D11. The coordinator repeated the first part: with a cut `meta.json` the list ha
 
 ## How to check
 
-Each box is a test, red without the change. Full CI.
+Each box is a test, red without the change. The checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-store/**`, `crates/lw-session/**`, `docs/FAILURE-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0800-*.md`

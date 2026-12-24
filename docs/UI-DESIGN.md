@@ -1,10 +1,14 @@
 # linkwatch web UI: design specification
 
+**The next design is [design/ui-pass.md](design/ui-pass.md) (accepted 2026-12-23; tasks 0805 to 0814).** This file describes
+the page of today. Where the two differ, `ui-pass.md` is right for new work: the parts of Diagnostics, the words
+("canary" and "observer" go away), the states, and the look of old data (no colours).
+
 Status: **stage 2 complete + stage 3 interactions implemented** (27.11.2026). The owner accepted D1–D9 and §11.6a.
 
 Each section has a mark. **Built**: the current UI does this, except where the mark says otherwise.
 **Historical**: a record of the design work; do not read it as a description of the current UI.
-Marks checked against `src/web/ui/` at task 0312. This introduction is **built**.
+Marks checked against `src/web/ui/` at task 0312; some corrected by the audit of 2026-12-24. Sections 1, 9, 11.5 and 11.6 (audit of v0.4.0, answered questions, rejected options) are deleted: see git history.
 
 Remaining from §11.7: item 5 (visual site layout editor with snapping), deferred as its own module. Shared UI primitives (`kv`, `emptyState`, `errorState`, disclosure persistence, accessible `wireDialog`) live in `src/web/ui/src/ui.ts` because modules under `src/web/ui/src/` are kept flat so `/js/:name` serves them without a bundler.
 
@@ -30,84 +34,6 @@ Hard constraints (unchanged):
 
 ---
 
-## 1. Audit of the current UI (v0.4.0 + commits 60e14a4..0e5cd6c)
-
-> **Historical.** The state before the redesign. Do not read it as a description of the current UI.
-
-Checked on the demo server (`demo_ui_server`) at 1440×900 dark and 390×844 light.
-
-### 1.1 What works
-
-> **Historical.**
-
-- Solid base: typed API, `el()`/`sv()` helpers, no unsafe DOM, theme tokens, keyboard tabs,
-  `prefers-reduced-motion`, tabular numbers.
-- The data is rich and correct enough to answer the real question ("where do drops come from").
-
-### 1.2 Problems, by severity
-
-> **Historical.**
-
-**Contradicting signals (worst UX issue).** One screen tells different stories at once:
-
-| Place | Says |
-|---|---|
-| Header pill | "Wi-Fi problem" (amber) |
-| Wi-Fi card | "Router not answering" (red) but Router RTT "3.2 ms" in green |
-| Report | "Wi-Fi failed" sentence, then "Incidents 0 — no outage detected" |
-| System › Recommendations | "No common configuration or security issues detected" (green) |
-| Timeline | red failure ticks every ~1.5 h |
-
-A user cannot tell which one is true. Cause: every panel derives its own status from a
-different source (live state, last sample, analyzer, advisor), with different colours.
-
-**No hierarchy.** Everything is a panel of the same weight. The first screen spends its space on a
-topology drawing and two large interface cards; the answer ("is it fine, and if not, where") is a
-small pill in the corner. The timeline, the report and the events all have the same visual rank.
-
-**Session context is ambiguous.** The session selector on Live changes the timeline, events and
-report, but not the topology, cards, header or speed table. After a switch, half the page is
-history and half is live.
-
-**Mobile (390 px) is broken.**
-- The page is 506 px wide: the topology SVG has a fixed 860-unit viewBox with labels that do
-  not scale, so the page scrolls sideways (`scrollWidth` 506 at `innerWidth` 390).
-- The sticky header takes ~40 % of the first screen (brand, subtitle, three controls, verdict,
-  tabs on five rows).
-- Tooltips open past the right edge.
-- The plan, the form and the points table stack into one very long page.
-
-**Visual system drift.**
-- 9 font sizes (9–16 px; most text is 11–12 px, too small for a dashboard read at a distance).
-- 13 spacing values (1–18 px), 9 radii, 6 breakpoints (520/640/820/900/960/1020).
-- Dark tokens are written twice (media query and `[data-theme=dark]`).
-- Duplicate helpers (`kv()` exists in `cards.ts` and `system.ts`), per-module ad-hoc chips.
-- Mono font is used for prose (timeline hint, topology labels).
-
-**i18n is partial.**
-- With UK selected, the Map tab still shows ~40 English strings: legend, plan states,
-  "Floor 1", "Ground", form labels ("Point", "Label", "Note"), placeholders, the points table
-  header, "Measure here next", "Sessions at this point", "not planned".
-- Static HTML labels without `data-i18n`: the measurement form, the points table, many
-  `aria-label`s.
-- Units and composites are built by string concatenation (`"(+" + n + " micro)"`,
-  `" · busy " + n + "%"`), so word order and plurals cannot be translated.
-- **The server sends English prose**: `verdict_summary`, `findings`, `patterns`,
-  `observer_findings`, advice `title/evidence/recommendation`, audit `warnings`, episode
-  `context`, event text. The UI cannot translate these at all (see decision D5).
-
-**Panels that are always visible but rarely needed.** Router audit form with six adapters and
-credential fields, CVE lookup, port chips, 8-row BSSID table, the "details" checkbox on events,
-Export MD/JSON buttons. They push the useful content down.
-
-**Ready backend features with no or weak UI.**
-- `/api/compare` (cross-session, cross-point correlation): not used at all.
-- RF estimate through walls: shown only as one grey sentence in the point info.
-- Report export: two equal buttons at the top of the report, also for the live session where
-  the file changes every second.
-
----
-
 ## 2. Design goals
 
 > **Built.** The goals apply to the current UI. Exception: no single function of goal 2 exists (see §5).
@@ -130,7 +56,7 @@ Export MD/JSON buttons. They push the useful content down.
 
 ## 3. Information architecture
 
-> **Built.** The section chips of Diagnostics are: Recommendations, Wi-Fi, Router & observer, Events, Audit.
+> **Built.** The section chips of Diagnostics are: Recommendations, Wi-Fi, Router & observer, Events, Audit, I have this problem. A fifth route, `#access`, has no tab: the menu opens it (task 0569). `ui-pass.md` replaces the parts of Diagnostics.
 
 Four top-level views (hash routes, as now). Names change to describe the task, not the data:
 
@@ -173,7 +99,7 @@ One row, 56 px, sticky:
 
 ### 4.1 Now (`#now`)
 
-> **Built.** Not built: "What to try" in the hero.
+> **Built.** The hero shows one next step ("What to do", task 0270).
 
 Desktop grid (12 columns, max 1200 px):
 
@@ -307,7 +233,7 @@ Rules:
 
 ## 6. Design tokens
 
-> **Built.** Differences: the surface tokens have other names (`--panel`, `--panel-alt`); some chart labels use 10 px.
+> **Built.** The names and values in force are in `src/web/ui/style.css`; they differ from this table in names (`--panel`, `--fg`, `--muted`), some sizes, gaps and radii.
 
 Defined once in `:root` using `light-dark()` (decision D3), with `[data-theme]` forcing
 `color-scheme`.
@@ -367,7 +293,7 @@ it loads data.
 
 ## 8. Interaction rules
 
-> **Built.** Not built: toasts after an action. The stale mark is on the last-hour card only.
+> **Built.** Not built: toasts after an action; the stale mark at 2× the refresh time (one limit of 60 s, `STALE_AFTER_MS`); the hint "Point at the timeline" stays after the first use.
 
 - **Click a KPI** → scroll to and highlight the chart or list that explains it.
 - **Click an incident** → in Sessions: highlight on the timeline and scroll to it; from Now:
@@ -393,24 +319,6 @@ it loads data.
 
 ---
 
-## 9. Decisions for the owner
-
-> **Historical.** The owner accepted D1 to D9. The table keeps the questions.
-
-| # | Question | Proposal |
-|---|---|---|
-| D1 | Merge Wi-Fi + System into one **Diagnostics** view, and add a **Sessions** view (history out of Live)? | Yes |
-| D2 | Phone navigation: bottom tab bar or top scrollable tabs? | Bottom bar (thumb reach, header stays one row) |
-| D3 | Use CSS `light-dark()` (Chrome 123+, Safari 17.5+, Firefox 120+) to define colours once? Old browsers would get the light theme only. | Yes |
-| D4 | Replace the topology SVG with an HTML path strip (wraps on phone, translatable labels)? | Yes |
-| D5 | Server prose (verdict summary, findings, advice, warnings, event text) → add stable `code` + `args` to the API next to the English `text`, and translate in the UI. This is a backend change in `crates/lw-web/src/api/`, `crates/lw-router/src/advice.rs`, `crates/lw-core/src/analyze/`, `crates/lw-router/src/audit.rs`. | Yes, in a separate step before the UI rewrite |
-| D6 | Read access: today a configured token gates **everything**. Earlier the owner wanted open viewing and token-only control. Add `[web] view = "open" \| "token"` (default `token`)? | Yes |
-| D7 | Router audit + CVE lookup: keep in the UI under Diagnostics › Audit (collapsed, token only), or remove from the UI and keep as CLI? | Keep, collapsed |
-| D8 | Masked BSSIDs/MACs on screen by default (click to reveal)? | Yes |
-| D9 | Implementation order: (1) backend fixes from the review, (2) codes for i18n (D5), (3) tokens + components, (4) Now, (5) Sessions + compare, (6) Map, (7) Diagnostics, (8) a11y/contrast/CSP checks. Each step: `npm run check`, `npm run build`, CSP grep, screenshots at 1440 dark / 390 light. | Yes |
-
----
-
 ## 10. Acceptance checks (stage 2)
 
 > **Historical.** The checks of stage 2. `npm run check` still runs the CSP, contrast and i18n checks (`scripts/check-ui.mjs`); a missing UK key fails. The phone width, keyboard and screenshot checks are manual.
@@ -419,7 +327,7 @@ it loads data.
 - CSP grep in CI: no `innerHTML|outerHTML|insertAdjacentHTML|eval(|new Function|\.style\.|style=`
   in `src/web/ui/src` and `index.html`.
 - i18n check: a script fails when a string literal with letters reaches `text:`/`textContent`
-  or a child argument of `el()` without `t()`, and when a UK key is missing (warning, not error).
+  or a child argument of `el()` without `t()`, and when a UK key is missing.
 - At 390 px: `document.documentElement.scrollWidth === innerWidth` on every view.
 - Contrast: every text/background token pair ≥ 4.5:1 in both themes.
 - Keyboard: every action reachable with Tab; visible focus ring; dialogs trap focus.
@@ -433,7 +341,7 @@ it loads data.
 
 Stage 2 fixed *what* is on each screen. This section decides *how it behaves*: what a click,
 a drag, a hover and a key do, and which changes move. It is built with the choices of §11.6a,
-except the layout editor (§11.7, item 5). §11.5 and §11.6 keep the other options as history.
+except the layout editor (§11.7, item 5).
 
 ### 11.1 Principles
 
@@ -491,38 +399,6 @@ except the layout editor (§11.7, item 5). §11.5 and §11.6 keep the other opti
 | Dialog / sheet | fade + scale 0.98 → 1 (desktop), slide up (phone) | 150 ms |
 | Menu, tooltip | fade only | 100 ms |
 | Data refresh | none (values change in place); a stale dot after 2× refresh time | — |
-
-### 11.5 Technical options (historical)
-
-> **Historical.**
-
-Decided in §11.6a: option A. The recommendation below was not taken.
-
-The CSP and the "no `.style`" rule shape what is possible:
-
-| Option | How | Pros | Cons |
-|---|---|---|---|
-| **A. CSS-only** | state classes + `transition`; drag only in SVG (`transform` attribute) | no new rules, smallest code | no FLIP list animations; HTML elements cannot follow the pointer |
-| **B. A + Web Animations API** | `element.animate()` for FLIP and sheets; CSP does not cover it | smooth list and sheet motion, still no inline styles | relaxes our own "no `.style`" rule in spirit; needs a small `motion.ts` with a reduced-motion guard |
-| **C. B + view transitions** | `document.startViewTransition()` for view switches | native cross-fades between views | Chrome/Safari only; Firefox falls back to instant |
-
-Recommendation: **B** (with A as the fallback when the API is missing). It keeps the CSP strict and
-puts all motion in one audited module.
-
-### 11.6 Component layer (historical)
-
-> **Historical.**
-
-Decided in §11.6a: no reactive framework and no signals. The recommendation below was not taken.
-
-| Option | Idea | Fit |
-|---|---|---|
-| **1. Keep functions + `el()`** (today) | components are functions that return elements; full re-render per update | simplest; re-renders lose focus/scroll and make animation hard |
-| **2. Small keyed renderer + signals** | ~300 lines: `signal()`, `effect()`, keyed list patching | animations and focus survive updates; still no framework |
-| **3. Web Components** | custom elements with constructable stylesheets | native encapsulation, CSP-friendly; heavier boilerplate, styling across shadow roots is harder |
-
-Recommendation: **2**. Motion (11.4) needs elements that survive updates; a keyed patch is the
-smallest way to get that.
 
 ### 11.6a Decision after review (27.11)
 

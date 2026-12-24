@@ -11,7 +11,7 @@ branch:
 ## Why
 
 A router gives a device a new address after some days. The person must not add the meter again.
-Accepted by the owner, 2026-12-23. No work before the pause ends.
+Accepted by the owner, 2026-12-23.
 Specification: sections 3 and 9 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
 ## Done when
@@ -27,6 +27,6 @@ Specification: sections 3 and 9 of [docs/design/console-and-meters.md](../docs/d
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-run/src/meters/**`, `src/cli/meters.rs`, `docs/LIMITS.md`, `CHANGELOG.md`, `tasks/0724-*.md`

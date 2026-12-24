@@ -24,7 +24,7 @@ The echo code of Linux reads each IPv4 answer on a Mac as a loss, because the an
 
 ## How to check
 
-The tests of `lw-sense` on the development Mac (loopback only; Wi-Fi stays on); `sh scripts/check-portable.sh aarch64-apple-darwin` and the Windows target; full CI.
+The tests of `lw-sense` on the development Mac (loopback only; Wi-Fi stays on); `sh scripts/check-portable.sh aarch64-apple-darwin` and the Windows target; the checks of AGENTS.md "Verifying".
 Brief: items 1 and 2 of the brief of 0678.
 
 Files you own: `crates/lw-sense/src/probe/**`, `docs/design/platform-facts.md`, `CHANGELOG.md`, `tasks/0756-*.md`

@@ -188,3 +188,19 @@ async fn three_failed_polls_in_sequence_give_no_rate() {
     let none = [None; 4];
     assert_eq!(rates(&got), [none, none, none, FULL, none, none, none, none, FULL]);
 }
+
+/// Task 0829, H4: a 0 at the second poll, and one or three failed polls after it.
+#[tokio::test]
+async fn a_0_and_a_failed_poll_after_it_give_no_rate() {
+    fn one_zero(real: Duration) -> [u64; 4] {
+        if (1014..1029).contains(&real.as_secs()) { [0; 4] } else { constant(real) }
+    }
+    let silent = || Script { costs: Vec::new(), fails: Some(ALL) };
+    let none = [None; 4];
+    let got = samples_of(one_zero, vec![slow(&[]), slow(&[]), silent(), slow(&[]), slow(&[])]).await;
+    assert_eq!(got[1].wan_tx_bytes, Some(0), "the session keeps the answer of the router");
+    assert_eq!(rates(&got), [none, none, none, none, FULL]);
+    let got = samples_of(one_zero, vec![slow(&[]), slow(&[]), silent(), silent(), silent(), slow(&[]), slow(&[])]).await;
+    assert_eq!(rates(&got), [none, none, none, none, none, none, FULL]);
+    assert_eq!(got.iter().filter(|s| s.counter_reset == Some(true)).count(), 0);
+}

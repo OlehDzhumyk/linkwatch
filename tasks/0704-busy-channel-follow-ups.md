@@ -22,4 +22,4 @@ Finding f8 of `reviews/2026-12-22-0636-claude-opus-5-6-r1.md` and the follow-ups
 
 ## How to check
 
-Tests, each red without the change; full CI and private sessions. A golden change only where the text of the pack changes.
+Tests, each red without the change; the checks of AGENTS.md "Verifying" and the private sessions. A golden change only where the text of the pack changes.

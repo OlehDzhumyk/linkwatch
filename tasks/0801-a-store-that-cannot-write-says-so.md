@@ -20,6 +20,6 @@ D16. A read-only session folder or day file: the start is OK, the lines are lost
 
 ## How to check
 
-Each box is a test, red without the change. Full CI.
+Each box is a test, red without the change. The checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-store/**`, `crates/lw-run/**`, `crates/lw-check/**`, `docs/FAILURE-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0801-*.md`

@@ -11,7 +11,7 @@ branch:
 ## Why
 
 TCP repeats lost packets, so it hides what a call feels. A small stream with numbers shows the loss for each direction. It needs no common clock.
-The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: section 6 of that document.
 
 ## Done when
@@ -26,6 +26,6 @@ Specification: section 6 of that document.
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-speed/**`, `crates/lw-model/src/model/load_test.rs`, `src/cli/load_test.rs`, `CHANGELOG.md`, `tasks/0715-*.md`

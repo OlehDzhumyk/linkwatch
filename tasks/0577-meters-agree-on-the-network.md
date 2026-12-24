@@ -1,7 +1,7 @@
 ---
 id: 0577
 title: Several meters agree on the network; meter and console roles (spec)
-status: doing
+status: done
 priority: p2
 size: m
 depends:
@@ -10,8 +10,8 @@ branch: t3/design-console-and-meters
 
 ## State
 
-The spec is written: [docs/design/console-and-meters.md](../docs/design/console-and-meters.md), draft for the owner, 2026-12-22. It has four decisions (D1 to D4) at the top.
-The steps are tasks 0717 to 0727. It answers each case below; where it changes a draft answer, its section 13 says so. No code before the owner accepts it.
+The spec is written: [docs/design/console-and-meters.md](../docs/design/console-and-meters.md), accepted by the owner, 2026-12-23. It has four decisions (D1 to D4) at the top.
+The steps are tasks 0717 to 0727. It answers each case below; where it changes a draft answer, its section 13 says so.
 
 ## Why
 
@@ -29,7 +29,7 @@ Owner 2026-12-21: several computers with linkwatch must agree on the network, wi
 ## Done when
 
 - [x] A spec answers: discovery, trust, load announcement, election, clock offset, roles and names, installation of each role.
-- [ ] The owner approves the spec. No code before that.
+- [x] The owner approves the spec (2026-12-23).
 
 ## How to check
 

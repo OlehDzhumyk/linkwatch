@@ -11,7 +11,7 @@ branch:
 ## Why
 
 This is the purpose of the lab: a measured accuracy of today, before any rule changes.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 2 and 7, decision 4. Accepted by the owner, 2026-12-23. Starts after the pause.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 2 and 7, decision 4. Accepted by the owner, 2026-12-23.
 
 ## Done when
 

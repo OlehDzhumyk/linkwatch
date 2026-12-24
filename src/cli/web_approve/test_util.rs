@@ -17,6 +17,13 @@ pub(crate) fn good(_: &Path) -> FileToken {
     FileToken::Good(Secret::new(TOKEN.into()))
 }
 
+/// A data folder in memory. A revoke writes its file with `fsync` before the service answers, and a
+/// command waits 1 s for the answer: on the busy disk of a CI host that failed by chance (task 0828).
+pub(crate) fn memory_dir() -> tempfile::TempDir {
+    let memory = Path::new("/dev/shm");
+    if memory.is_dir() { tempfile::tempdir_in(memory).unwrap() } else { tempfile::tempdir().unwrap() }
+}
+
 /// The user of this test is the service user: it owns `/proc/self`.
 pub(crate) fn host(read: fn(&Path) -> FileToken) -> Host {
     let path = PathBuf::from("/nonexistent/web-credentials.toml");

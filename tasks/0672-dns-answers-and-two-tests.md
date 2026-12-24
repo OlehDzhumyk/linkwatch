@@ -28,6 +28,6 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 
 ## How to check
 
-The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated.
+The tests, each red without the change; the checks of AGENTS.md "Verifying". `--no-default-features` still passes. Bindings are generated.
 
 Files you own: new `crates/lw-sense/src/probe/{dns_facts,dns_tests}.rs`, `crates/lw-sense/src/probe/dns.rs`, new `crates/lw-run/src/dns_tests_task.rs`, `crates/lw-run/src/tick.rs` (only the call), `crates/lw-run/src/lib.rs`, new `crates/lw-model/src/model/dns_facts.rs`, `crates/lw-config/src/**`, `testdata/compat/config-keys.txt`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/event_kind.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-store/src/evidence/redact/**`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/guest_view/**`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0672-*.md`

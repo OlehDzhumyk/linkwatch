@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Our own load must not be a fault of the network. The marks of the internet speed test cannot be used: they would make a false `f_bufferbloat` and a false "turn on SQM".
-The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22). No work before the pause ends.
+The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: section 9 of that document.
 
 ## Done when
@@ -29,6 +29,6 @@ Specification: section 9 of that document.
 
 ## How to check
 
-Each check is a test that is red without the change; full CI on the CI host. Also the local-Docker check with the private sessions.
+Each check is a test that is red without the change; the checks of AGENTS.md "Verifying". Also the local-Docker check with the private sessions.
 
 Files you own: new `crates/lw-run/src/load_intake.rs`, `crates/lw-run/src/{speedtest_flag,background,busy_channel,wifi_tasks}.rs`, `crates/lw-run/src/tick/open_run.rs`, `crates/lw-model/src/model.rs` (one event kind), `crates/lw-core/src/analyze/ingest/**`, `crates/lw-core/src/analyze/stages/shared_wan.rs`, `testdata/compat/**`, `CHANGELOG.md`, `tasks/0710-*.md`

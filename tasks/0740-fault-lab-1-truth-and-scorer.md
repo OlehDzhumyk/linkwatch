@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Nobody knows how often linkwatch names the correct cause. The golden files show only that an answer did not change.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 2 to 4 and 5. Accepted by the owner, 2026-12-23. Starts after the pause.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), sections 2 to 4 and 5. Accepted by the owner, 2026-12-23.
 
 ## Done when
 

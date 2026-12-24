@@ -26,6 +26,6 @@ Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), se
 
 ## How to check
 
-The tests; full CI on the CI host; the skill `verify-linkwatch` with a fake network.
+The tests; the checks of AGENTS.md "Verifying"; the skill `verify-linkwatch` with a fake network.
 
 Files you own: new `src/cli/devices.rs`, new `src/cli/devices/**`, `src/cli/mod.rs`, `src/cli/web_home.rs`, `src/cli/web_approve.rs`, `src/main.rs`, `docs/LIMITS.md`, `docs/STORE.md`, `docs/INSTALL.md`, `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0697-*.md`

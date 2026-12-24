@@ -32,6 +32,5 @@ Behaviour: an unknown name in a Ukrainian pack becomes "інше", not the raw c
 
 ## How to check
 
-Add a variant for a moment, run `cargo check -p lw-support-report`, put the compiler error in the report, remove the variant. Then the tests of `lw-support-report` and full CI.
+Add a variant for a moment, run `cargo check -p lw-support-report`, put the compiler error in the report, remove the variant. Then the tests of `lw-support-report` and the checks of AGENTS.md "Verifying".
 
-Starts only after the pause (owner 2026-12-22).

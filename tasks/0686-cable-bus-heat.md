@@ -31,6 +31,6 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 
 ## How to check
 
-The tests, each red without the change; full CI on the CI host. `--no-default-features` still passes. Bindings are generated. The report has the measured time of each new read and the bytes per day of one real hour.
+The tests, each red without the change; the checks of AGENTS.md "Verifying". `--no-default-features` still passes. Bindings are generated. The report has the measured time of each new read and the bytes per day of one real hour.
 
 Files you own: `crates/lw-sense/src/run_counters/link.rs`, new `crates/lw-sense/src/bus_power.rs`, new `crates/lw-sense/src/adapter_heat.rs`, new `crates/lw-sense/src/driver_counters.rs`, `crates/lw-sense/src/genl/**`, `crates/lw-sense/src/sentinels/power.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-check/src/host.rs` (it uses the same readers), `crates/lw-run/src/counters_task.rs`, new `crates/lw-model/src/model/adapter_facts.rs`, `crates/lw-model/src/model/run_counters.rs`, `docs/design/ethernet-telemetry.md`, `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/event_kind.rs` (one event kind), `crates/lw-store/src/evidence/redact.rs`, `crates/lw-store/src/evidence/redact/**`, `crates/lw-web/src/api/guest_view.rs`, `crates/lw-web/src/api/guest_view/**`, `crates/lw-web/src/api/tests/guest_view.rs`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `CHANGELOG.md`, `tasks/0686-*.md`

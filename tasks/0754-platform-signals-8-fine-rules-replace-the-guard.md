@@ -23,4 +23,4 @@ When rule M18 (0629), `compare` (0630) and the other surfaces (0631) are ready, 
 
 ## How to check
 
-The rows above; full CI; the local-Docker check with the private sessions.
+The rows above; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

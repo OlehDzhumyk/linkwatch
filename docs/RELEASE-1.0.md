@@ -1,5 +1,7 @@
 # linkwatch 1.0: definition and checklist
 
+**Historical: 1.0.0, 1.1.0 and 1.1.1 are released. Do not read the states below as open work; the open work is in [tasks/](../tasks/README.md).**
+
 Status: 2026-12-06, after one independent Opus review of the draft; states updated after the
 merges at 1704908 (CI green on the device CI host). Kept by the 1.0 coordinator.
 

@@ -23,6 +23,6 @@ D9, D10. The coordinator repeated it: a session of 25 h with a Wi-Fi outage of 3
 
 ## How to check
 
-Each box is a test, red without the change. Full CI.
+Each box is a test, red without the change. The checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-session/**`, `crates/lw-store/src/read.rs`, `crates/lw-core/src/{analyze,verdict}/**`, `crates/lw-support-report/**`, `src/web/ui/**`, `docs/FAILURE-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0799-*.md`

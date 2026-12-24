@@ -30,4 +30,4 @@ Also from 0521: a host condition that clears while the service is down gets no "
 
 ## How to check
 
-`git grep -n "fn parse" -- crates/*/src/**/locale* crates/*/src/i18n` finds one reader; full CI.
+`git grep -n "fn parse" -- crates/*/src/**/locale* crates/*/src/i18n` finds one reader; the checks of AGENTS.md "Verifying".

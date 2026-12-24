@@ -34,8 +34,20 @@ echo "$*" >> "$STUB_LOG"
 case "$1 $2" in
   "release view") [ "$STUB_EXISTS" = 1 ] ;;
   "run list")
-    # The gate must ask for green runs of ci.yml on this commit, nothing broader.
-    case "$*" in *"--workflow ci.yml"*"--commit abc"*"--status success"*) echo "$STUB_GREEN" ;; *) exit 9 ;; esac ;;
+    case "$*" in
+      # The gate must ask for green runs of ci.yml on this commit, nothing broader.
+      *"--workflow ci.yml"*"--commit abc"*"--status success"*) echo "$STUB_GREEN" ;;
+      # macOS runs (task 0764): as GitHub does, only the runs of the commit asked for, or of all commits.
+      *"--workflow macos.yml"*)
+        [ "$STUB_MACOS" != error ] || exit 1
+        id=0
+        for run in $STUB_MACOS; do
+          id=$((id + 1)); rest=${run#*/}
+          case "$* " in *"--commit ${run%%/*} "*) ;; *"--commit "*) continue ;; esac
+          echo "$id ${rest%%/*} ${rest#*/}"
+        done ;;
+      *) exit 9 ;;
+    esac ;;
   "release create")
     case "$*" in *--clobber*) exit 9 ;; esac
     case "$*" in *"--verify-tag"*) ;; *) exit 9 ;; esac
@@ -47,33 +59,48 @@ esac
 STUB
 chmod +x "$work/bin/gh"
 fails=0
-# name | tag | release exists | green runs | files | want exit | want a create call (yes/no) | pre-release (yes/no) | text of the refusal
-while IFS='|' read -r name tag exists green files want create pre text; do
+# macOS runs: `<commit>/<status>/<conclusion>` for each run, newest first; the release commit is `abc`.
+# name | tag | release exists | green ci runs | macOS runs | files | want exit | want a create call (yes/no) | pre-release (yes/no) | text of the refusal
+while IFS='|' read -r name tag exists green macos files want create pre text; do
   log="$work/$name.log"; : > "$log"
   ver=${tag#v}; [ "$tag" = master ] && ver=1.0.0
   dist "$name" "$files" "$ver"
   rc=0
-  PATH="$work/bin:$PATH" STUB_LOG="$log" STUB_EXISTS=$exists STUB_GREEN=$green STUB_VER=$ver GITHUB_SHA=abc \
+  PATH="$work/bin:$PATH" STUB_LOG="$log" STUB_EXISTS=$exists STUB_GREEN=$green STUB_MACOS=$macos STUB_VER=$ver GITHUB_SHA=abc \
     sh "$root/packaging/publish-release.sh" "$tag" "$work/dist-$name" > "$work/out" 2>&1 || rc=$?
   made=no; grep -q '^release create' "$log" && made=yes
   isp=no; grep -q '^release create.*--prerelease' "$log" && isp=yes
   if [ "$rc" != "$want" ] || [ "$made" != "$create" ] || [ "$isp" != "$pre" ] || { [ -n "$text" ] && ! grep -q "$text" "$work/out"; }; then
     echo "FAIL $name: exit $rc (want $want), create $made (want $create), pre-release $isp (want $pre), want the text '$text'"; cat "$work/out"; fails=$((fails + 1))
+  elif [ "$made" = yes ] && ! grep -q '^run list --workflow macos\.yml --commit abc ' "$log"; then
+    echo "FAIL $name: published, and nobody asked for the macOS run of the commit"; fails=$((fails + 1))
   fi
 done <<'TABLE'
-new release, green CI|v1.0.0|0|1|ok|0|yes|no|
-release exists|v1.0.0|1|1|ok|1|no|no|it is not replaced
-no green CI run|v1.0.0|0|0|ok|1|no|no|no green CI run
-not a version tag|master|0|1|ok|2|no|no|is not a v
-pre-release tag|v1.0.0-rc.1|0|2|ok|0|yes|yes|
-gh answers no number|v1.0.0|0|oops|ok|1|no|no|unexpected answer
-asset name with tilde|v1.0.0-rc.1|0|1|tilde|1|no|no|GitHub renames
-sums list a name not uploaded|v1.0.0|0|1|stale|1|no|no|SHA256SUMS.txt does not list
-sums do not list an rpm|v1.0.0|0|1|unlisted|1|no|no|SHA256SUMS.txt does not list
-an rpm was not built|v1.0.0|0|1|no-rpm|1|no|no|exactly the packages of v1.0.0
-an rpm of an older version|v1.0.0|0|1|old|1|no|no|exactly the packages of v1.0.0
+new release, green CI|v1.0.0|0|1|abc/completed/success|ok|0|yes|no|
+release exists|v1.0.0|1|1|abc/completed/success|ok|1|no|no|it is not replaced
+no green CI run|v1.0.0|0|0|abc/completed/success|ok|1|no|no|no green CI run
+not a version tag|master|0|1|abc/completed/success|ok|2|no|no|is not a v
+pre-release tag|v1.0.0-rc.1|0|2|abc/completed/success|ok|0|yes|yes|
+gh answers no number|v1.0.0|0|oops|abc/completed/success|ok|1|no|no|unexpected answer
+asset name with tilde|v1.0.0-rc.1|0|1|abc/completed/success|tilde|1|no|no|GitHub renames
+sums list a name not uploaded|v1.0.0|0|1|abc/completed/success|stale|1|no|no|SHA256SUMS.txt does not list
+sums do not list an rpm|v1.0.0|0|1|abc/completed/success|unlisted|1|no|no|SHA256SUMS.txt does not list
+an rpm was not built|v1.0.0|0|1|abc/completed/success|no-rpm|1|no|no|exactly the packages of v1.0.0
+an rpm of an older version|v1.0.0|0|1|abc/completed/success|old|1|no|no|exactly the packages of v1.0.0
+macOS run missing|v1.0.0|0|1||ok|1|no|no|no green macOS run on abc: there is no run
+macOS run cancelled|v1.0.0|0|1|abc/completed/cancelled|ok|1|no|no|no green macOS run on abc: run 1 completed cancelled
+macOS run queued|v1.0.0|0|1|abc/queued/|ok|1|no|no|no green macOS run on abc: run 1 queued
+macOS run in progress|v1.0.0|0|1|abc/in_progress/|ok|1|no|no|no green macOS run on abc: run 1 in_progress
+macOS run red|v1.0.0|0|1|abc/completed/failure|ok|1|no|no|no green macOS run on abc: run 1 completed failure
+macOS run skipped|v1.0.0|0|1|abc/completed/skipped|ok|1|no|no|no green macOS run on abc: run 1 completed skipped
+macOS run green on another commit|v1.0.0|0|1|def/completed/success|ok|1|no|no|no green macOS run on abc: there is no run
+macOS runs cancelled and red|v1.0.0|0|1|abc/completed/cancelled abc/completed/failure|ok|1|no|no|run 2 completed failure
+gh does not answer for macOS|v1.0.0|0|1|error|ok|1|no|no|cannot read the macOS runs
+macOS run green on this commit|v1.0.0|0|1|abc/completed/success|ok|0|yes|no|
+macOS runs green after red|v1.0.0|0|1|abc/completed/success abc/completed/failure|ok|0|yes|no|
+macOS runs red after green|v1.0.0|0|1|abc/completed/failure abc/completed/success|ok|0|yes|no|
 TABLE
-[ "$fails" = 0 ] && echo "publish-release.test: 11 rows OK"
+[ "$fails" = 0 ] && echo "publish-release.test: 23 rows OK"
 
 # build-deb.sh needs GNU install (-D); CI runs on Linux. Elsewhere (macOS) say so and stop.
 if ! install --version >/dev/null 2>&1; then

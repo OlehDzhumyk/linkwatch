@@ -24,4 +24,4 @@ The owner accepted the spec `docs/design/platform-signals.md` on 2026-12-22 (opt
 
 ## How to check
 
-The tests of item 6; full CI.
+The tests of item 6; the checks of AGENTS.md "Verifying".

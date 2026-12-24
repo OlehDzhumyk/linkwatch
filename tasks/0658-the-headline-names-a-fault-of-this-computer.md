@@ -25,4 +25,4 @@ Scenarios S2, S3, S7 of [docs/design/feature-interaction.md](../docs/design/feat
 
 ## How to check
 
-Table test; full CI; the local-Docker check with the private sessions.
+Table test; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

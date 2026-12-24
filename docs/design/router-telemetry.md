@@ -7,6 +7,7 @@ Tasks: [0239](../../tasks/0239-a8-telemetry-source-trait.md) (types),
 [0234](../../tasks/0234-n16-access-line-stats-from-the-modem.md) (access line).
 Vendor facts carry a mark [S1]..[S16]: the list with links and dates is section 8.
 "Unknown" means that no source was found. "Not checked" means that nobody looked.
+Dropped task ids in this file: 0239 is part of 0233.
 
 ## 1. What a user gets
 

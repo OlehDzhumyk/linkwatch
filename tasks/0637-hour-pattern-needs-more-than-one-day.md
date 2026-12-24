@@ -25,4 +25,4 @@ The evening speed finding has such a limit already (`EVENING_SPEED_MIN_DAYS`).
 
 ## How to check
 
-Table test; full CI; the local-Docker check with the private sessions.
+Table test; the checks of AGENTS.md "Verifying"; the local-Docker check with the private sessions.

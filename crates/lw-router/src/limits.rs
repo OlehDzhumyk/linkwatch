@@ -12,9 +12,14 @@ pub(crate) const MAX_PKT_RATE: f64 = 2_000_000.0;
 /// large error; the mean of a longer one says nothing about the line now.
 pub(crate) const RATE_WINDOW_S: std::ops::RangeInclusive<f64> = 1.0..=300.0;
 
-/// The longest answer that gives a rate, as a part of the time between the two totals. The router read its
-/// counter at an unknown moment between the request and the answer, so this is also the largest error of a rate.
-/// An answer comes in 3 s (`HTTP_TIMEOUT`) and the default pause between two polls is 15 s: with them no rate is lost.
+/// The longest answer that gives a rate, as a part of the time between the two totals. If the router reads its
+/// counter between the request and the answer, this is also the largest error of a rate. That is an assumption:
+/// a router that caches its totals gives an older value, and the error is larger (32 % in a model with a cache
+/// of 2 s and a pause of 15 s).
+///
+/// An answer comes in 3 s (`HTTP_TIMEOUT`) and the default pause between two polls is 15 s: with them no rate is
+/// lost. A rate can be lost when the pause is under 12 s. With the shortest pause (5 s) that is an answer of more
+/// than 1.25 s, when the rest of the poll is fast. The router, the link or this host can make an answer slow.
 pub(crate) const ANSWER_SHARE_MAX: f64 = 0.2;
 
 /// Two clocks give a sleep that is longer than this. It is above their drift in the longest time of a rate

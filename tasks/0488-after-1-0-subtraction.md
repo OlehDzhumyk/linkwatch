@@ -44,4 +44,4 @@ Moved here by the triage 0595
 
 ## How to check
 
-`ak check fast`; full CI; no golden file changes.
+`ak check fast`; the checks of AGENTS.md "Verifying"; no golden file changes.

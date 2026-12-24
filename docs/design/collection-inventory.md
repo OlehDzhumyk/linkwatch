@@ -4,6 +4,7 @@ Status: in use, 2026-12-22. The coordinator took the defaults D1 b, D2 b, D3 a, 
 Scope (owner 2026-12-22): the network, and the hardware as far as it touches the connection. Other host values only when they can disturb a measurement.
 The two earlier specifications start from a question: "which fault does this prove". This one starts from the interfaces of the kernel and of macOS.
 Related: [lan-and-web-collection.md](lan-and-web-collection.md) (rows A1 to F7), [platform-maximum.md](platform-maximum.md) (L1 to L6, M1 to M10, W1 to W10), [ethernet-telemetry.md](ethernet-telemetry.md).
+Dropped task ids in this file: 0653 is now 0685 and 0686; 0232 is postponed.
 
 **The main results**
 

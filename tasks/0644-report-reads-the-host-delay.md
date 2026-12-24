@@ -27,4 +27,4 @@ outage, so this suspect could never act. The value belongs to the very late answ
 
 ## How to check
 
-The tests of the step; full CI.
+The tests of the step; the checks of AGENTS.md "Verifying".

@@ -25,6 +25,6 @@ A Mac gives no router MAC and no Wi-Fi name. Two homes with equal private addres
 
 ## How to check
 
-The tests, each red without the change; full CI, then `scripts/verify-changed.sh` with the local fixtures (a session rule changes).
+The tests, each red without the change; the checks of AGENTS.md "Verifying", then `scripts/verify-changed.sh` with the local fixtures (a session rule changes).
 
 Files you own: `crates/lw-core/src/target_network.rs`, `crates/lw-core/src/compare.rs`, `crates/lw-run/src/{session_choice,next_start,target_watch}.rs`, `docs/design/target-network.md`, `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0761-*.md`

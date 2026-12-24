@@ -1,6 +1,6 @@
 # Release and rollback
 
-Tasks 0265, 0243. Files: `.github/workflows/release.yml`, `packaging/build-deb.sh`,
+Tasks 0265, 0243, 0764. Files: `.github/workflows/release.yml`, `.github/workflows/macos.yml`, `packaging/build-deb.sh`,
 `packaging/check-deb.sh`, `packaging/build-rpm.sh`, `packaging/check-rpm.sh`,
 `packaging/publish-release.sh`. Only the owner makes a release or a deploy (`docs/process/coordinator.md`).
 
@@ -9,11 +9,23 @@ Tasks 0265, 0243. Files: `.github/workflows/release.yml`, `packaging/build-deb.s
 1. CHANGELOG: the `Unreleased` section becomes the version section.
 2. `Cargo.toml` `version` is the new version. The verify job stops when the tag and this differ.
 3. GitHub CI on that commit is green. The publish step checks this and stops without a green run.
-4. Push the tag `v<version>`. `release.yml` verifies, builds the musl binaries and the `.deb`,
+4. Start the macOS run and wait. It is not part of CI: it runs at night and by hand.
+   1. The commit of the release is the newest commit of `master` on GitHub. If it is not, push a
+      branch at that commit and use its name in place of `master`.
+   2. `gh workflow run macos.yml --ref master`
+   3. `gh run list --workflow macos.yml --commit <full sha>` shows the run. A green night run on
+      the same commit is also good; then do not start one.
+   4. `gh run watch <run id> --exit-status` ends with 0. The job takes about 2 minutes on a runner.
+   5. Red with "did not finish" in the job `result`: GitHub had no macOS runner (it stops the job
+      after 15 minutes). Do step 2 again. Red with "A step of the job native failed": read the
+      log. A compile error needs a new commit.
+5. Push the tag `v<version>`. `release.yml` verifies, builds the musl binaries and the `.deb`,
    `.rpm` and `.tar.gz` files for amd64 and arm64, checks each `.deb` and
    `.rpm` with `packaging/check-deb.sh` or `packaging/check-rpm.sh`, and creates the GitHub release with
    `SHA256SUMS.txt`. The publish step stops when one of the six files is missing, when
    `SHA256SUMS.txt` does not list it, or when another file is in the folder.
+   It also stops without a green macOS run on exactly this commit, and names the runs that it
+   found. Then do step 4 with `--ref v<version>`, and re-run the failed job of `release.yml`.
 
 A manual start of `release.yml` (`workflow_dispatch`) is a dry run: it verifies and builds, and
 publishes nothing. The publish step stops when the release of the tag exists already: a

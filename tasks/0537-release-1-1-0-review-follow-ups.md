@@ -57,4 +57,4 @@ Not owned: `src/web/ui/src/wifi.ts` (task 0548) and `src/web/ui/src/api/**`.
 
 ## How to check
 
-`npm ci --ignore-scripts && npm run check && npm run build` from the repo root; commit `dist`. Full CI on the CI host. Check phone width.
+`npm ci --ignore-scripts && npm run check && npm run build` from the repo root; commit `dist`. The checks of AGENTS.md "Verifying". Check phone width.

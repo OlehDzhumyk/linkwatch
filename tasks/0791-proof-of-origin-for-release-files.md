@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Design: [docs/design/installation.md](../docs/design/installation.md), step I2. Changes `.github/workflows`: the owner permitted it on 2026-12-23. Starts after the pause.
+Design: [docs/design/installation.md](../docs/design/installation.md), step I2. Changes `.github/workflows`: the owner permitted it on 2026-12-23.
 Today the files have only `SHA256SUMS.txt`.
 
 ## Done when

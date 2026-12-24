@@ -25,4 +25,4 @@ Lower: on a very slow disk (over 1 s for two `fsync`) `web revoke` says "no full
 
 ## How to check
 
-A test for each case that is red before the change. Full CI.
+A test for each case that is red before the change. The checks of AGENTS.md "Verifying".

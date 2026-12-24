@@ -126,7 +126,11 @@ mod tests {
         let asked = taken.accept().map(|_| ()).map_err(|e| e.kind());
         assert_eq!(asked, Err(std::io::ErrorKind::WouldBlock), "the start check connected to the web port");
 
-        let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        // Held but not listening: no other test gets this port, and a web server can still take it.
+        let held = tokio::net::TcpSocket::new_v4().unwrap();
+        held.set_reuseaddr(true).unwrap();
+        held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let free = held.local_addr().unwrap();
         cfg.web.listen = Some(free);
         let items = check_at_start(&cfg).await;
         assert!(items.iter().all(|i| i.name != "web port"), "a free port: {:?}", names(&items));
