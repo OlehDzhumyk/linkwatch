@@ -66,3 +66,43 @@ fn a_kind_that_the_bundle_does_not_carry_keeps_its_time_and_name() {
         assert_eq!(bundled(event.clone()), json!({"ts": TS, "type": event["kind"]}));
     }
 }
+
+/// Task 0751: a tick says if another program scanned, and how IPv6 was, with roles for addresses.
+#[test]
+fn a_sample_has_the_foreign_scan_and_the_state_of_ipv6_without_an_address() {
+    let sample = |link: Value, more: Value| {
+        let mut s = json!({"type": "sample", "iface": "wlo1", "role": "wifi", "link": link, "net": {"ok": 0, "of": 3},
+            "rx_delta": null, "tx_delta": null, "state": "ok", "speedtest_active": false, "overrun": false});
+        s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        bundled(s)
+    };
+    let link = json!({"present": true, "up": true, "carrier": true, "ipv4": null, "prefix_len": null, "gateway": null,
+        "rx_bytes": 1, "tx_bytes": 2});
+    let mut link6 = link.clone();
+    (link6["ipv6"], link6["gateway6"], link6["ipv6_dad_failed"]) = (ADDR6.into(), "fe80::7".into(), true.into());
+
+    let got = sample(link6, json!({"scan_external": true, "state6": "isp_down"}));
+    assert_eq!((&got["scan_external"], &got["state6"]), (&json!(true), &json!("isp_down")));
+    let l = &got["link"];
+    assert_eq!((&l["ipv6"], &l["gateway6"], &l["ipv6_dad_failed"]), (&json!("self"), &json!("gateway"), &json!(true)));
+
+    // `false` is an answer; an absent value stays absent.
+    assert_eq!(sample(link.clone(), json!({"scan_external": false}))["scan_external"], json!(false));
+    let got = sample(link, json!({}));
+    for (part, key) in [(&got, "scan_external"), (&got, "state6"), (&got["link"], "ipv6"), (&got["link"], "gateway6")] {
+        assert_eq!(part.get(key), None, "{key}");
+    }
+    assert_eq!(got["link"].get("ipv6_dad_failed"), None);
+}
+
+/// Task 0751: the sources that a read did not see are codes; a text that is no code of ours is `other`.
+#[test]
+fn the_sources_that_were_not_seen_are_codes() {
+    let counters = |not_seen: Value| {
+        bundled(json!({"type": "counters", "secs": 60.0, "links": [{"iface": "wlo1"}, {"iface": "eth0"}], "host": {},
+            "not_seen": not_seen}))
+    };
+    let got = counters(json!(["eth0", "wlo1:pcie_errors", "rfkill", ADDR, ADDR6, "wlan7:duplex", format!("wlo1:{ADDR}")]));
+    assert_eq!(got["not_seen"], json!(["eth0", "wlo1:pcie_errors", "rfkill", "other", "other", "other", "other"]));
+    assert_eq!(counters(json!([])).get("not_seen"), None);
+}

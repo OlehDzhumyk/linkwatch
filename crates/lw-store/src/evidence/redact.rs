@@ -19,10 +19,11 @@
 //! Never write `..` or a `_` arm in the rule files: then the build does not stop. A record type or
 //! kind of a newer version (`Unknown`) is copied as `{ts, type}` only.
 
+mod codes;
 mod events;
 mod records;
 
-use crate::model::{Audience, Envelope, EventKind, HopClass, LinkState, Record, alias_mac_names, alias_names, mask_text};
+use crate::model::{Audience, Envelope, EventKind, HopClass, Link6, LinkState, Record, alias_mac_names, alias_names, mask_text};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -170,7 +171,8 @@ fn holds_private(text: &str) -> bool {
 }
 
 fn link(l: &LinkState) -> Value {
-    let LinkState { present, up, carrier, ipv4, prefix_len, gateway, rx_bytes, tx_bytes, v6: _ } = l;
+    let LinkState { present, up, carrier, ipv4, prefix_len, gateway, rx_bytes, tx_bytes, v6 } = l;
+    let Link6 { ipv6, ipv6_dad_failed, gateway6 } = v6;
     Obj::part()
         .put("present", present)
         .put("up", up)
@@ -180,5 +182,12 @@ fn link(l: &LinkState) -> Value {
         .put("gateway", gateway.map(|_| "gateway"))
         .put("rx_bytes", rx_bytes)
         .put("tx_bytes", tx_bytes)
+        // `self`: the interface had a global IPv6 address for the probes. Absent: none was read.
+        .put("ipv6", ipv6.map(|_| "self"))
+        // `true`: the own IPv6 address failed duplicate address detection, a fault of this host.
+        // Absent: no such failure was read.
+        .put_true("ipv6_dad_failed", *ipv6_dad_failed)
+        // `gateway`: the interface had an IPv6 default route. Absent: none was read.
+        .put("gateway6", gateway6.map(|_| "gateway"))
         .done()
 }

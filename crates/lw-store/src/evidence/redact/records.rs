@@ -2,10 +2,10 @@
 //! shared rules for names and addresses, and says how to add a field). Every type and every field
 //! is named, with no `_` arm and no `..`.
 
-use super::{Obj, Redactor, Section, holds_private, link};
+use super::{Obj, Redactor, Section, codes, holds_private, link};
 use crate::model::{
     ChannelLoad, Envelope, HostCounters, HostRole, HostSample, Ipv4Scope, LanSample, LinkCounters, MultiResult, ProbeResult, Record,
-    RouterSample, RunCounters, Sample, ScanBss, ScanReport, SurveyEntry, WifiStation,
+    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SurveyEntry, WifiStation,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -229,9 +229,17 @@ fn lan(ts: DateTime<Utc>, l: &LanSample) -> Value {
 }
 
 fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
-    let RunCounters { secs, links, host, not_seen: _ } = c;
+    let RunCounters { secs, links, host, not_seen } = c;
+    let ifaces: Vec<&str> = links.iter().map(|l| l.iface.as_str()).collect();
+    let not_seen: Vec<String> = not_seen.iter().map(|text| codes::not_seen(text, &ifaces)).collect();
     let links: Vec<Value> = links.iter().map(link_counters).collect();
-    Obj::new(ts, "counters").put("secs", secs).put("links", links).put("host", host_counters(host)).done()
+    Obj::new(ts, "counters")
+        .put("secs", secs)
+        .put("links", links)
+        .put("host", host_counters(host))
+        // The sources that this read could not see, as codes. Absent: each source was seen.
+        .put("not_seen", (!not_seen.is_empty()).then_some(not_seen))
+        .done()
 }
 
 fn link_counters(l: &LinkCounters) -> Value {
@@ -347,12 +355,14 @@ fn sample(ts: DateTime<Utc>, s: &Sample) -> Value {
         speedtest_active,
         overrun,
         scan_active,
-        scan_external: _,
+        scan_external,
         t,
         freq_mhz,
         pkt_delta,
-        v6: _,
+        v6,
     } = s;
+    // The IPv6 probe results: no reader of a bundle asked for them yet.
+    let Sample6 { gw6: _, net6: _, tcp6: _, dns6: _, dns6_class: _, state6 } = v6;
     // Without a read link the gateway is not known: a DNS server then gets the role of its scope.
     let gateway = link_state.as_ref().and_then(|l| l.gateway);
     Obj::new(ts, "sample")
@@ -374,7 +384,12 @@ fn sample(ts: DateTime<Utc>, s: &Sample) -> Value {
         .put("speedtest_active", speedtest_active)
         .put("overrun", overrun)
         .put("scan_active", scan_active)
+        // `true`: another program scanned in this tick; `false`: none did. Absent: not known (no
+        // listener, a cable, an older session).
+        .put("scan_external", scan_external)
         .put("freq_mhz", freq_mhz)
         .put("pkt_delta", pkt_delta)
+        // The IPv6 state of the path, with the words of `state`. Absent: IPv6 was not measured.
+        .put("state6", state6)
         .done()
 }
