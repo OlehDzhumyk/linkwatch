@@ -1,11 +1,11 @@
 ---
 id: 0752
 title: "One bound for the rate of events in lw-sense"
-status: todo
+status: done
 priority: p1
 size: s
 depends: 
-branch:
+branch: t3/task-0752
 ---
 
 ## Why
@@ -15,9 +15,9 @@ Architecture review 15 (2026-12-23). Proposal of the coordinator. Accepted by th
 
 ## Done when
 
-- [ ] One generic budget in `lw-sense` returns if an event passes and how many were lost. Each caller makes its own gap event.
-- [ ] The two old files are gone. The rates and the texts of the gap events stay equal (tests of both callers pass without a change).
-- [ ] The window version of the manager events uses it too, or a comment gives the reason for its 10 minutes.
+- [x] One generic budget in `lw-sense` returns if an event passes and how many were lost. Each caller makes its own gap event.
+- [x] The two old files are gone. The rates and the texts of the gap events stay equal (tests of both callers pass without a change).
+- [x] The window version of the manager events uses it too, or a comment gives the reason for its 10 minutes.
 
 ## How to check
 
