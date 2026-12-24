@@ -104,6 +104,7 @@ pub(crate) async fn run_session(
         fingerprint: watch.view,
         notifier,
         evidence: Default::default(),
+        readers: Default::default(),
     };
     let summary = Arc::new(Mutex::new(Summary::default()));
     let mut tasks = JoinSet::new();
@@ -334,7 +335,7 @@ async fn open_store(
 }
 
 /// Starts the supervised tasks of a session that its configuration enables.
-fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>) {
+pub(crate) fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>) {
     let cfg = &ctx.cfg;
     {
         let s = summary.clone();
@@ -386,6 +387,7 @@ fn spawn_tasks(ctx: &Ctx, summary: &Arc<Mutex<Summary>>, tasks: &mut JoinSet<()>
     }
     tasks.spawn(supervise("managers", ctx.clone(), crate::managers_task::managers_loop)); // task 0426: every level
     tasks.spawn(supervise("adapters", ctx.clone(), adapters::adapters_loop)); // task 0662
+    tasks.spawn(supervise("readers", ctx.clone(), crate::reader_state::readers_loop)); // task 0667
     crate::public_addr_task::spawn(ctx, tasks); // task 0225: opt-in (`targets.stun`)
 }
 

@@ -51,6 +51,7 @@ pub(crate) async fn ctx_on(dir: &Path, ifaces: &[&str], mut cfg: Config) -> (Ctx
         fingerprint: Default::default(),
         notifier: None,
         evidence: Default::default(),
+        readers: Default::default(),
     };
     (ctx, stop)
 }

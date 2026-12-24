@@ -5,7 +5,7 @@
 use super::{Obj, Redactor, Section, codes, link};
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, HopClass, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace,
-    PmtuEvent, PmtuSize, PublicAddrEvent, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
+    PmtuEvent, PmtuSize, PublicAddrEvent, ReaderStateEvent, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -79,6 +79,7 @@ impl Redactor {
             // The hash stands for one public address: two bundles of a session with the same hash
             // show the same address. The class alone waits for a reader that asks for it.
             EventKind::PublicAddr(PublicAddrEvent { iface: _, source: _, hash: _, class: _ }) => o("public_addr"),
+            EventKind::ReaderState(r) => reader_state(o("reader_state"), r),
             // Codes and a time. They belong into `levels` of the bundle (ADR 0018 D3), which no version fills yet.
             EventKind::EvidenceLevel(EvidenceLevelEvent { level: _, configured: _, until: _, why: _, not_met: _ }) => o("evidence_level"),
             // A kind of a newer version: nobody knows what is in it.
@@ -118,6 +119,19 @@ impl Redactor {
             .put("other", other)
             .done()
     }
+}
+
+/// Task 0667. Codes, counts and a time: they say which values of the bundle nobody read.
+fn reader_state(o: Obj, r: &ReaderStateEvent) -> Obj {
+    let ReaderStateEvent { reader, iface, state, why, changes, since, left_out_ipv6, left_out_port } = r;
+    o.put("reader", reader)
+        .put("iface", iface)
+        .put("state", state)
+        .put("why", why)
+        .put("changes", changes)
+        .put("since", since)
+        .put("left_out_ipv6", left_out_ipv6)
+        .put("left_out_port", left_out_port)
 }
 
 fn pmtu(o: Obj, p: &PmtuEvent) -> Obj {

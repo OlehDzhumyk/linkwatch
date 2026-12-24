@@ -208,6 +208,7 @@ mod tests {
             fingerprint: Default::default(),
             notifier: None,
             evidence: Default::default(),
+            readers: Default::default(),
         };
         (ctx, stop)
     }

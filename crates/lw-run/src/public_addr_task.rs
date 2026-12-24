@@ -15,11 +15,14 @@
 //! address that it sees ([`PathPlan::hop_of`], task 0598).
 
 use super::*;
+use crate::model::{ReaderName, ReaderWhy};
+use crate::reader_state::{Read, io_why, stun_why};
 use lw_sense::probe::public_addr::{Next, SALT_LEN, Tracker, addr_hash};
 use lw_sense::probe::stun;
 use std::collections::VecDeque;
 use std::net::{SocketAddr, SocketAddrV4};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use tokio::time::Instant;
 
 mod limits {
     use std::time::Duration;
@@ -44,6 +47,9 @@ mod limits {
     pub(super) const HOPS: usize = 16;
 }
 
+/// The result of a round whose requests of the hour are used up: nothing was read, and the server is not the cause.
+const NOT_SENT: Read = Read::Bad(ReaderWhy::Other);
+
 /// The task runs only with at least one STUN server.
 pub(crate) fn wanted(cfg: &config::Config) -> bool {
     !cfg.targets.stun.is_empty()
@@ -56,7 +62,7 @@ pub(super) fn spawn(ctx: &Ctx, tasks: &mut tokio::task::JoinSet<()>) {
     }
 }
 
-async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
+pub(crate) async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut rx = ctx.shutdown.clone();
     let dir = loop {
         if let Some(d) = ctx.live.read(|s| s.session.as_ref().map(|m| ctx.cfg.data_dir.join(&m.session))) {
@@ -66,7 +72,13 @@ async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
             return Ok(());
         }
     };
-    let salt = store::addr_salt::load_or_create(&dir).context("cannot read or make the addr_salt file")?;
+    let salt = store::addr_salt::load_or_create(&dir).context("cannot read or make the addr_salt file").inspect_err(|e| {
+        // Without the salt no path can be asked (task 0667). The other causes of a file are not those of a server.
+        let why = io_why(e).filter(|w| *w == ReaderWhy::Permission).unwrap_or(ReaderWhy::Other);
+        for (name, _) in ctx.ifaces.get().iter() {
+            ctx.note_read(ReaderName::Stun, Some(name), Read::Bad(why));
+        }
+    })?;
     // Validation refuses an IPv6 server; `filter_map` only keeps the type.
     let servers: Vec<SocketAddrV4> =
         ctx.cfg.targets.stun.iter().filter_map(|s| if let SocketAddr::V4(v) = s { Some(*v) } else { None }).collect();
@@ -78,7 +90,11 @@ async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
         let ifaces = ctx.ifaces.get();
         for (name, _) in ifaces.iter() {
             let plan = plans.entry(name.clone()).or_insert_with(|| PathPlan::new(name, salt));
-            if !plan.due(start.elapsed(), good.contains(name)) {
+            let now = start.elapsed();
+            if !plan.due(now, good.contains(name)) {
+                if plan.not_asked(now) {
+                    ctx.note_read(ReaderName::Stun, Some(name), plan.heard);
+                }
                 continue;
             }
             let net = Kernel { iface: name, start, targets: &ctx.cfg.targets, only_path: ifaces.len() == 1 };
@@ -87,6 +103,7 @@ async fn public_addr_loop(ctx: Ctx) -> anyhow::Result<()> {
                     if let Some(ev) = ev {
                         ctx.emit(EventKind::PublicAddr(ev));
                     }
+                    ctx.note_read(ReaderName::Stun, Some(name), plan.heard);
                 }
                 _ = rx.wait_for(|stop| *stop) => return Ok(()),
             }
@@ -157,6 +174,11 @@ pub(crate) struct PathPlan {
     last: Option<Duration>,
     /// The times of the requests of the last [`limits::HOUR`] to each server.
     asked: HashMap<SocketAddrV4, VecDeque<Duration>>,
+    /// The result of the last period of [`limits::EVERY`] for the event `reader_state` (task 0667): good only
+    /// when one server answered.
+    pub(crate) heard: Read,
+    /// The start of the period of now: the last round, or the end of a period without one.
+    period: Option<Duration>,
 }
 
 /// The result of one search for the ISP hop.
@@ -167,7 +189,8 @@ struct FoundHop {
 
 impl PathPlan {
     pub(crate) fn new(iface: &str, salt: [u8; SALT_LEN]) -> Self {
-        Self { tracker: Tracker::new(iface, salt), salt, hops: HashMap::new(), last: None, asked: HashMap::new() }
+        let tracker = Tracker::new(iface, salt);
+        Self { tracker, salt, hops: HashMap::new(), last: None, asked: HashMap::new(), heard: NOT_SENT, period: None }
     }
 
     /// Whether to ask now (`now`: the time since the start of the task): never while the path is
@@ -175,14 +198,25 @@ impl PathPlan {
     pub(crate) fn due(&mut self, now: Duration, good: bool) -> bool {
         let due = good && self.last.is_none_or(|t| now.saturating_sub(t) >= limits::EVERY);
         if due {
-            self.last = Some(now);
+            (self.last, self.period) = (Some(now), Some(now));
         }
         due
+    }
+
+    /// Whether a period ended in which no request was sent, because the path is not good: a failed read, one for
+    /// each period. Without it the last state would stay true for a path that is down all night (task 0667).
+    pub(crate) fn not_asked(&mut self, now: Duration) -> bool {
+        let over = now.saturating_sub(*self.period.get_or_insert(now)) >= limits::EVERY;
+        if over {
+            (self.period, self.heard) = (Some(now), Read::Bad(ReaderWhy::NoAnswer));
+        }
+        over
     }
 
     /// Asks the servers in order until one answers; a change is asked of the same server once more
     /// ([`Next::Reprobe`]). No answer from any server: no event.
     pub(crate) async fn round(&mut self, servers: &[SocketAddrV4], net: &impl PathNet) -> Option<PublicAddrEvent> {
+        self.heard = NOT_SENT;
         for &server in servers {
             let next = match self.ask(server, net).await {
                 Ok(mapped) => self.answer(server, mapped, net).await,
@@ -215,7 +249,13 @@ impl PathPlan {
             return Err("asked_enough");
         }
         asked.push_back(now);
-        net.ask(server).await
+        let answer = net.ask(server).await;
+        match answer {
+            Ok(_) => self.heard = Read::Good,
+            Err(code) if self.heard != Read::Good => self.heard = Read::Bad(stun_why(code)),
+            Err(_) => {}
+        }
+        answer
     }
 
     /// Gives one answer to the tracker, with the ISP hop of this path.

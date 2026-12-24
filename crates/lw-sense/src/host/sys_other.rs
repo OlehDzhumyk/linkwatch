@@ -26,7 +26,12 @@ pub fn clock_sync_source() -> Option<&'static str> {
 
 /// Unknown, never `Some(false)`: nobody looked for the time service of this system.
 pub fn clock_synced() -> Option<bool> {
-    None
+    clock_read().synced
+}
+
+/// Nothing was read (task 0667).
+pub(super) fn clock_read() -> super::clock::ClockRead {
+    super::clock::ClockRead::default()
 }
 
 /// Portable code, so the Linux CI runs this test.

@@ -199,7 +199,7 @@ impl HostMonitor {
         };
         let temp_c = read_max_temp_c();
         let rpi_throttled = read_rpi_throttled();
-        let clock_synced = clock_synced();
+        let clock = sys::clock_read();
         self.note_monitored(monitored);
         let (power, vpn) = (crate::power::read(Path::new("/")), crate::tunnel::read(monitored));
         self.evaluate(HostSample {
@@ -211,7 +211,9 @@ impl HostMonitor {
             temp_c,
             rpi_throttled,
             throttled: false,
-            clock_synced,
+            clock_synced: clock.synced,
+            clock_offset_ms: clock.offset_ms,
+            clock_max_error_ms: clock.max_error_ms,
             wifi_power_save,
             on_battery: power.on_battery,
             power_profile: power.profile,

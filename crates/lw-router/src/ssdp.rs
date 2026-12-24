@@ -1,5 +1,6 @@
 //! SSDP: finds the UPnP IGD description URL of the gateway, and of no other host.
 
+use crate::BadAnswer;
 use anyhow::Context;
 use lw_config::parse_http_url;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -19,7 +20,8 @@ pub(crate) async fn discover_igd_meta(gateway: Ipv4Addr, timeout: Duration) -> a
         let msg = format!("M-SEARCH * HTTP/1.1\r\nHOST: {gateway}:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n");
         let _ = sock.send_to(msg.as_bytes(), SocketAddr::V4(SocketAddrV4::new(gateway, 1900))).await;
     }
-    if let Some(hit) = recv_ssdp_location(&sock, gateway, half).await {
+    let mut answered = false;
+    if let Some(hit) = recv_ssdp_location(&sock, gateway, half, &mut answered).await {
         return Ok(hit);
     }
 
@@ -29,7 +31,19 @@ pub(crate) async fn discover_igd_meta(gateway: Ipv4Addr, timeout: Duration) -> a
         let msg = format!("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n");
         let _ = sock.send_to(msg.as_bytes(), mcast).await;
     }
-    recv_ssdp_location(&sock, gateway, half).await.ok_or_else(|| anyhow::anyhow!("no UPnP IGD SSDP response from {gateway}"))
+    if let Some(hit) = recv_ssdp_location(&sock, gateway, half, &mut answered).await {
+        return Ok(hit);
+    }
+    Err(no_location(gateway, answered))
+}
+
+/// The error of a search without an address. `answered`: the gateway sent a reply that is not usable, so it is
+/// not silent.
+fn no_location(gateway: Ipv4Addr, answered: bool) -> anyhow::Error {
+    if answered {
+        return BadAnswer(format!("SSDP response of {gateway} without a usable LOCATION")).into();
+    }
+    anyhow::anyhow!("no UPnP IGD SSDP response from {gateway}")
 }
 
 /// Discovers the gateway's UPnP IGD device description URL via SSDP M-SEARCH.
@@ -37,17 +51,19 @@ pub async fn discover_igd(gateway: Ipv4Addr, timeout: Duration) -> anyhow::Resul
     discover_igd_meta(gateway, timeout).await.map(|(loc, _)| loc)
 }
 
-async fn recv_ssdp_location(sock: &UdpSocket, gateway: Ipv4Addr, wait: Duration) -> Option<(String, Option<String>)> {
+/// Waits for a usable reply. `answered`: the gateway sent one that is not usable.
+async fn recv_ssdp_location(sock: &UdpSocket, gateway: Ipv4Addr, wait: Duration, answered: &mut bool) -> Option<(String, Option<String>)> {
     let deadline = tokio::time::Instant::now() + wait;
     let mut buf = [0u8; 4096];
     while tokio::time::Instant::now() < deadline {
         let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(rem, sock.recv_from(&mut buf)).await {
-            Ok(Ok((n, _from))) => {
+            Ok(Ok((n, from))) => {
                 let text = String::from_utf8_lossy(&buf[..n]);
                 if let Some(loc) = ssdp_location(&text, gateway) {
                     return Some((loc, ssdp_server(&text)));
                 }
+                *answered |= from.ip() == gateway;
             }
             _ => break,
         }
@@ -87,4 +103,23 @@ pub fn ssdp_location(resp: &str, gateway: Ipv4Addr) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Task 0667: a reply of the gateway without a usable address is an answer; one of another host is not.
+    #[tokio::test]
+    async fn a_reply_without_an_address_is_an_answer_of_the_gateway_only() {
+        let from = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for (gateway, want) in [(Ipv4Addr::LOCALHOST, true), (Ipv4Addr::new(192, 0, 2, 1), false)] {
+            let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            from.send_to(b"HTTP/1.1 200 OK\r\nST: x\r\n\r\n", sock.local_addr().unwrap()).await.unwrap();
+            let mut answered = false;
+            assert_eq!(recv_ssdp_location(&sock, gateway, Duration::from_millis(300), &mut answered).await, None);
+            assert_eq!(answered, want, "{gateway}");
+            assert_eq!(no_location(gateway, answered).is::<BadAnswer>(), want, "{gateway}");
+        }
+    }
 }

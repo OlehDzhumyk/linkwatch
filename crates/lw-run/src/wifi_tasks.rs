@@ -3,6 +3,8 @@
 use super::*;
 use crate::busy_channel::own_scan::{begin_own_scan, limits as scan_limits, note_own_start, store_scan};
 use crate::busy_channel::{BusyChannels, Now};
+use crate::model::{ReaderName, ReaderWhy};
+use crate::reader_state::Read;
 use lw_sense::reset_watch::{self, IfaceRead, ResetWatch};
 
 mod limits {
@@ -53,7 +55,9 @@ pub(super) async fn wifi_loop(ctx: Ctx) -> anyhow::Result<()> {
 }
 
 pub(super) fn wifi_blocking(ctx: Ctx) -> anyhow::Result<()> {
-    let Some(mut nl) = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211"))? else { return Ok(()) };
+    let opened = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211"))
+        .inspect_err(|e| ctx.note_wifi_closed(&[ReaderName::WifiStation, ReaderName::WifiSurvey], e))?;
+    let Some(mut nl) = opened else { return Ok(()) };
     let mut iv = ctx.intervals();
     let mut poll = WifiPoll::new(&iv);
     loop {
@@ -193,7 +197,9 @@ impl WifiPoll {
         self.busy.finish(ctx, nl, (self.clock)());
         for w in &paths {
             if self.n.is_multiple_of(self.station_every) {
-                match nl.station(w) {
+                let read = nl.station(w);
+                ctx.note_wifi(ReaderName::WifiStation, w, &read);
+                match read {
                     Ok(st) => {
                         self.failing.ok("station read", w);
                         self.station(ctx, w, st);
@@ -244,6 +250,11 @@ impl WifiPoll {
             return;
         }
         let read = nl.survey(w);
+        match &read {
+            // The kernel answered and the driver lists no channel: nothing was read.
+            Ok(entries) if entries.is_empty() => ctx.note_read(ReaderName::WifiSurvey, Some(w), Read::Bad(ReaderWhy::NoSource)),
+            read => ctx.note_wifi(ReaderName::WifiSurvey, w, read),
+        }
         let used = read.as_ref().ok().and_then(|entries| entries.iter().find(|e| e.in_use));
         self.busy.seen(ctx, w, (self.clock)(), used.map(|e| e.freq_mhz));
         match read {
@@ -327,8 +338,25 @@ pub(super) fn log_scan_failed(iface: &str, e: &anyhow::Error) {
     warn!(iface = %iface_alias(iface), "scan results failed: {}", crate::log::error_text(e));
 }
 
+/// Stores the scan results of `w`. Without the right to start a scan the results of the kernel stay
+/// readable: the reader is then on, and the record says `fresh: false`. When that list is empty too, nothing
+/// was read; after an own scan an empty list is a result.
+pub(super) fn read_scan(ctx: &Ctx, nl: &mut impl WifiRead, w: &str, fresh: bool) {
+    let read = nl.scan_results(w);
+    match &read {
+        Ok(bss) if bss.is_empty() && !fresh => ctx.note_read(ReaderName::WifiScan, Some(w), Read::Bad(ReaderWhy::Other)),
+        read => ctx.note_wifi(ReaderName::WifiScan, w, read),
+    }
+    match read {
+        Ok(bss) => store_scan(ctx, ScanReport { iface: w.to_string(), bss, fresh, reason: None }),
+        Err(e) => log_scan_failed(w, &e),
+    }
+}
+
 pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
-    let Some(mut nl) = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211 for scan"))? else { return Ok(()) };
+    let opened = open_when_wifi(&ctx, || wifi::Nl80211::open().context("cannot open nl80211 for scan"))
+        .inspect_err(|e| ctx.note_wifi_closed(&[ReaderName::WifiScan], e))?;
+    let Some(mut nl) = opened else { return Ok(()) };
     let mut scan_denied_logged = false;
     if sleep_blocking_until_stop(&ctx, Duration::from_secs(30)) {
         return Ok(());
@@ -371,10 +399,7 @@ pub(super) fn wifi_scan_blocking(ctx: Ctx) -> anyhow::Result<()> {
                 }
             };
             drop(guard);
-            match nl.scan_results(w) {
-                Ok(bss) => store_scan(&ctx, ScanReport { iface: w.clone(), bss, fresh, reason: None }),
-                Err(e) => log_scan_failed(w, &e),
-            }
+            read_scan(&ctx, &mut nl, w, fresh);
         }
         if sleep_blocking_while(&ctx, Duration::from_secs(scan_s), || ctx.intervals().scan_s == scan_s) {
             return Ok(());

@@ -1,7 +1,7 @@
 //! The host reads of Linux: `/proc`, `/sys`, the machine id and the runtime markers of the NTP
 //! daemons. The pair for the other systems is `sys_other.rs`.
 
-use super::clock::{chrony_tracking, clock_synced_of};
+use super::clock::{ClockRead, chrony_tracking, clock_read_of};
 use super::{known_thermal_hwmon, parse_rpi_throttled};
 use std::path::Path;
 
@@ -96,5 +96,10 @@ pub fn clock_sync_source() -> Option<&'static str> {
 /// clock). A daemon that cannot be asked (chrony with `cmdport 0`, ntpd) is `None`, unknown,
 /// not synchronized (task 0541, audit f6). No daemon at all: `Some(false)`.
 pub fn clock_synced() -> Option<bool> {
-    clock_synced_of(clock_sync_source(), chrony_tracking)
+    clock_read().synced
+}
+
+/// [`clock_synced`] with the numbers of chrony, from one request (task 0667).
+pub(super) fn clock_read() -> ClockRead {
+    clock_read_of(clock_sync_source(), chrony_tracking)
 }

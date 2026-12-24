@@ -296,6 +296,16 @@ fn a_guest_gets_no_network_name_router_model_or_dns_server_of_a_record() {
             vec![MODEL],
         ),
         (
+            "the volume of the home (task 0667)",
+            Record::Router(RouterSample {
+                wan_rx_bytes: Some(987_650_000_123),
+                wan_tx_bytes: Some(876_540_000_321),
+                uptime_s: Some(7),
+                ..Default::default()
+            }),
+            vec!["987650000123", "876540000321", "wan_rx_bytes", "wan_tx_bytes"],
+        ),
+        (
             "the texts of the router",
             Record::Router(router_texts([PLANTED4, PLANTED6, "02:00:00:00:00:cc", "via 192.0.2.44 refused"])),
             vec![PLANTED4, PLANTED6, "02:00:00:00:00:cc", "192.0.2.44"],
@@ -352,6 +362,18 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
     let usual = [
         Record::Host(power_save_of(["wlo1", "wlx00c0ca123456", "eth0:1"])),
         Record::Counters(not_seen_of(["rfkill", "wlx00c0ca123456:duplex", "eth0.7:pcie_errors"])),
+        // Task 0667: codes and counts; a guest sees what was not read.
+        Record::Event(EventKind::ReaderState(crate::model::ReaderStateEvent {
+            reader: crate::model::ReaderName::DnsServers,
+            iface: None,
+            state: crate::model::ReaderState::On,
+            why: None,
+            changes: Some(2),
+            since: Some(chrono::DateTime::UNIX_EPOCH),
+            left_out_ipv6: Some(1),
+            left_out_port: Some(0),
+        })),
+        Record::Router(RouterSample { counter_reset: Some(true), ..Default::default() }),
     ];
     for rec in usual.into_iter().chain(states.map(|s| Record::Router(router_texts(s)))) {
         let e = Envelope { rec, ..env(EventKind::Unknown) };

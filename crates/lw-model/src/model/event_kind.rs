@@ -161,6 +161,8 @@ pub enum EventKind {
     PublicAddr(crate::PublicAddrEvent), // task 0225
     /// The signals that the platform gives from this time on (ADR 0024). No event: `SessionMeta::signals`.
     Signals(crate::SignalSet),
+    /// A reader of the host works, or does not (task 0667). No event: "not read", see `reader_state_at_end`.
+    ReaderState(crate::ReaderStateEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,

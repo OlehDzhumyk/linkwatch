@@ -25,6 +25,14 @@ pub struct HostSample {
     pub throttled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clock_synced: Option<bool>,
+    /// Offset of the system clock from the true time in ms, as chrony gives it. Positive: the clock is ahead.
+    /// Absent: not read (no chrony, or no answer), or chrony has no time source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_offset_ms: Option<f64>,
+    /// The largest error that the system clock can have in ms, as chrony gives it (always 0 or more). Absent:
+    /// as `clock_offset_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_max_error_ms: Option<f64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub wifi_power_save: BTreeMap<String, bool>,
@@ -79,6 +87,21 @@ pub struct RouterSample {
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub bytes_saturated: bool,
+    /// The counter of received bytes on the WAN side as the router gave it: a running total since a time that
+    /// the router does not say. Many routers count to 2^32 and start again. Absent: the router did not give
+    /// it. The volume of a home: not for guests and not for the evidence bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_rx_bytes: Option<u64>,
+    /// As `wan_rx_bytes`, for sent bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wan_tx_bytes: Option<u64>,
+    /// The router set its counters back since the last poll with an answer: true, a total went back and it is
+    /// not a 32-bit overflow; false, a total went on that no line reaches from 0 since that poll. Absent: not
+    /// compared (first poll, no totals), or not certain, which is usual while the totals are small. A router
+    /// that gives only 32-bit byte totals gets no mark (one that leaves the 32-bit limit is the exception): the
+    /// raw totals are above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counter_reset: Option<bool>,
 }
 
 impl RouterSample {

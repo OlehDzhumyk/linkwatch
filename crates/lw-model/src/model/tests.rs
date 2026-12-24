@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_util::{base_host_sample, base_router_sample};
 
 /// A fixed time with nanoseconds (crates/lw-model/clippy.toml bans the clock, also in tests).
 fn t0() -> chrono::DateTime<chrono::Utc> {
@@ -130,13 +131,13 @@ fn host_and_new_events_roundtrip() {
         disk_free_bytes: Some(10_000_000),
         temp_c: Some(45.2),
         rpi_throttled: Some(0),
-        throttled: false,
         clock_synced: Some(true),
         wifi_power_save: ps,
         on_battery: Some(true),
         power_profile: Some("low-power".into()),
         tunnel_up: Some(true),
         vpn_default_route: Some(false),
+        ..base_host_sample()
     };
     let rec = Record::Host(h.clone());
     assert_eq!(rec.stream(), Stream::Host);
@@ -190,15 +191,13 @@ fn router_sample_roundtrip_on_host_stream() {
         wan_access: Some("Ethernet".into()),
         phy_status: Some("Up".into()),
         wan_status: Some("Connected".into()),
-        last_error: None,
         uptime_s: Some(3600),
         link_down_mbps: Some(100.0),
         link_up_mbps: Some(100.0),
-        wan_rx_mbps: None,
-        wan_tx_mbps: None,
         wan_rx_pps: Some(120.5),
         wan_tx_pps: Some(40.2),
         bytes_saturated: true,
+        ..base_router_sample()
     };
     let rec = Record::Router(r);
     assert_eq!(rec.stream(), Stream::Host);

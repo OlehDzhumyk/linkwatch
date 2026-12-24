@@ -6,8 +6,10 @@
 pub mod advice;
 #[cfg(feature = "router-audit")]
 pub mod audit;
+mod counter_reset; // task 0667
 #[cfg(feature = "cve")]
 pub mod cve;
+mod igd_poll;
 mod ssdp;
 pub mod types;
 pub mod vuln;
@@ -16,18 +18,23 @@ pub use ssdp::{discover_igd, ssdp_location};
 pub use types::{CveLookupResponse, PortCheck, RouterAudit};
 
 use anyhow::{Context, bail};
+use counter_reset::{At, ResetWatch};
+use igd_poll::poll_endpoints;
 use lw_config::Router as RouterConfig;
 use lw_config::{HttpUrl, parse_http_url};
 use lw_model::RouterSample;
 use ssdp::discover_igd_meta;
 use std::net::Ipv4Addr;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_HTTP_BYTES: usize = 128 * 1024;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
+/// 10 Gbit/s: no home connection is faster.
+const MAX_BYTE_RATE: f64 = 10_000_000_000.0 / 8.0;
+const MAX_PKT_RATE: f64 = 2_000_000.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IgdEndpoints {
@@ -73,9 +80,25 @@ struct PrevCounters {
     tx_pkts: Option<u64>,
 }
 
+/// The router answered, and the answer is not one of a UPnP gateway. The other errors of [`Poller::poll`]
+/// mean that it did not answer (or that the host refused the request: an I/O error is then in the chain). The text is the message of the error.
+#[derive(Debug)]
+pub struct BadAnswer(pub String);
+
+impl std::fmt::Display for BadAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for BadAnswer {}
+
 pub struct Poller {
     endpoints: Option<IgdEndpoints>,
     prev: Option<PrevCounters>,
+    resets: ResetWatch,
+    /// The start of the monotonic time of `resets`.
+    started: Instant,
     fail_streak: u32,
 }
 
@@ -87,7 +110,7 @@ impl Default for Poller {
 
 impl Poller {
     pub fn new() -> Self {
-        Self { endpoints: None, prev: None, fail_streak: 0 }
+        Self { endpoints: None, prev: None, resets: ResetWatch::default(), started: Instant::now(), fail_streak: 0 }
     }
 
     /// Discovers IGD endpoints if needed and polls read-only UPnP status & counters.
@@ -103,7 +126,7 @@ impl Poller {
             let xml = http_get(&desc_url, HTTP_TIMEOUT).await?;
             let eps = parse_igd_xml(&xml, &desc_url);
             if eps.wan_common.is_none() && eps.wan_conn.is_none() {
-                bail!("router IGD XML contained neither WANCommonInterfaceConfig nor WANIP/PPPConnection");
+                bail!(BadAnswer("router IGD XML contained neither WANCommonInterfaceConfig nor WANIP/PPPConnection".into()));
             }
             self.endpoints = Some(eps);
         }
@@ -117,14 +140,15 @@ impl Poller {
             Ok((mut sample, rx_b, tx_b, rx_p, tx_p)) => {
                 self.fail_streak = 0;
                 let now = Instant::now();
+                let wall = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
+                let at = At { mono: now.duration_since(self.started), wall };
+                sample.counter_reset = self.resets.note(&eps.base.host, [rx_b, tx_b, rx_p, tx_p], at);
                 let base_key = eps.base.base_string();
                 if let Some(prev) = &self.prev
                     && prev.base == base_key
                 {
                     let dt = now.duration_since(prev.at).as_secs_f64();
                     if (1.0..=300.0).contains(&dt) {
-                        const MAX_BYTE_RATE: f64 = 10_000_000_000.0 / 8.0;
-                        const MAX_PKT_RATE: f64 = 2_000_000.0;
                         if let (Some(p), Some(c)) = (prev.rx_bytes, rx_b) {
                             match counter_delta(p, c, dt, MAX_BYTE_RATE) {
                                 CounterDelta::Rate(r) => sample.wan_rx_mbps = Some(r * 8.0 / 1e6),
@@ -166,65 +190,9 @@ impl Poller {
     }
 }
 
-async fn poll_endpoints(eps: &IgdEndpoints) -> anyhow::Result<(RouterSample, Option<u64>, Option<u64>, Option<u64>, Option<u64>)> {
-    let mut sample = RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone(), ..Default::default() };
-    let mut any_ok = false;
-    let mut rx_b = None;
-    let mut tx_b = None;
-    let mut rx_p = None;
-    let mut tx_p = None;
-
-    if let Some((svc, ctrl)) = &eps.wan_common {
-        if let Ok(xml) = soap_call(&eps.base, ctrl, svc, "GetCommonLinkProperties").await {
-            any_ok = true;
-            sample.wan_access = xml_tag_text(&xml, "NewWANAccessType");
-            sample.phy_status = xml_tag_text(&xml, "NewPhysicalLinkStatus");
-            sample.link_down_mbps = xml_tag_text(&xml, "NewLayer1DownstreamMaxBitRate")
-                .and_then(|s| s.parse::<u64>().ok())
-                .filter(|&v| v > 0)
-                .map(|v| v as f64 / 1e6);
-            sample.link_up_mbps = xml_tag_text(&xml, "NewLayer1UpstreamMaxBitRate")
-                .and_then(|s| s.parse::<u64>().ok())
-                .filter(|&v| v > 0)
-                .map(|v| v as f64 / 1e6);
-        }
-        if let Ok(xml) = soap_call(&eps.base, ctrl, svc, "GetTotalBytesReceived").await
-            && let Some(v) = xml_tag_text(&xml, "NewTotalBytesReceived").and_then(|s| s.parse::<u64>().ok())
-        {
-            any_ok = true;
-            rx_b = Some(v);
-        }
-        if let Ok(xml) = soap_call(&eps.base, ctrl, svc, "GetTotalBytesSent").await
-            && let Some(v) = xml_tag_text(&xml, "NewTotalBytesSent").and_then(|s| s.parse::<u64>().ok())
-        {
-            any_ok = true;
-            tx_b = Some(v);
-        }
-        if let Ok(xml) = soap_call(&eps.base, ctrl, svc, "GetTotalPacketsReceived").await
-            && let Some(v) = xml_tag_text(&xml, "NewTotalPacketsReceived").and_then(|s| s.parse::<u64>().ok())
-        {
-            any_ok = true;
-            rx_p = Some(v);
-        }
-        if let Ok(xml) = soap_call(&eps.base, ctrl, svc, "GetTotalPacketsSent").await
-            && let Some(v) = xml_tag_text(&xml, "NewTotalPacketsSent").and_then(|s| s.parse::<u64>().ok())
-        {
-            any_ok = true;
-            tx_p = Some(v);
-        }
-    }
-
-    if let Some((svc, ctrl)) = &eps.wan_conn
-        && let Ok(xml) = soap_call(&eps.base, ctrl, svc, "GetStatusInfo").await
-    {
-        any_ok = true;
-        sample.wan_status = xml_tag_text(&xml, "NewConnectionStatus");
-        sample.last_error = xml_tag_text(&xml, "NewLastConnectionError").filter(|e| !e.eq_ignore_ascii_case("ERROR_NONE"));
-        sample.uptime_s = xml_tag_text(&xml, "NewUptime").and_then(|s| s.parse::<u64>().ok());
-    }
-
-    anyhow::ensure!(any_ok, "no UPnP SOAP action succeeded on {}", eps.base.base_string());
-    Ok((sample, rx_b, tx_b, rx_p, tx_p))
+/// The value where a 32-bit counter stops, on a router that does not start again at 0.
+fn is_clamped(total: u64) -> bool {
+    total == i32::MAX as u64 || total == u32::MAX as u64
 }
 
 /// Computes per-second rate between two cumulative counters, handling 32-bit wraparound and
@@ -233,7 +201,7 @@ pub fn counter_delta(prev: u64, cur: u64, dt_s: f64, max_rate: f64) -> CounterDe
     if dt_s <= 0.0 || !dt_s.is_finite() {
         return CounterDelta::Reset;
     }
-    if cur == prev && (cur == i32::MAX as u64 || cur == u32::MAX as u64) {
+    if cur == prev && is_clamped(cur) {
         return CounterDelta::Saturated;
     }
     let delta = if cur >= prev {
@@ -283,53 +251,43 @@ async fn http_get(url: &HttpUrl, timeout: Duration) -> anyhow::Result<String> {
     http_exchange(url, req.as_bytes(), timeout).await
 }
 
-async fn soap_call(base: &HttpUrl, control_path: &str, service_type: &str, action: &str) -> anyhow::Result<String> {
-    let target = base.with_path(control_path);
-    let body = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
-<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\
-<s:Body><u:{action} xmlns:u=\"{service_type}\"/></s:Body></s:Envelope>"
-    );
-    let req = format!(
-        "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nSOAPAction: \"{service_type}#{action}\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        target.path,
-        target.host,
-        target.port,
-        body.len()
-    );
-    http_exchange(&target, req.as_bytes(), HTTP_TIMEOUT).await
-}
-
 async fn http_exchange(target: &HttpUrl, req: &[u8], timeout: Duration) -> anyhow::Result<String> {
     let (code, head, body) = http_exchange_raw(target, req, timeout).await?;
     let status_line = head.lines().next().unwrap_or_default();
-    anyhow::ensure!((200..300).contains(&code), "HTTP {code}: {status_line}");
+    anyhow::ensure!((200..300).contains(&code), BadAnswer(format!("HTTP {code}: {status_line}")));
     Ok(body)
 }
 
 pub(crate) async fn http_exchange_raw(target: &HttpUrl, req: &[u8], timeout: Duration) -> anyhow::Result<(u16, String, String)> {
-    tokio::time::timeout(timeout, async {
-        let mut s = TcpStream::connect((target.host.as_str(), target.port))
-            .await
-            .with_context(|| format!("connect {}:{}", target.host, target.port))?;
-        s.write_all(req).await.context("send HTTP request")?;
-        let mut buf = Vec::with_capacity(4096);
-        let mut chunk = [0u8; 4096];
-        loop {
-            let n = s.read(&mut chunk).await.context("read HTTP response")?;
-            if n == 0 {
-                break;
-            }
-            if buf.len() + n > MAX_HTTP_BYTES {
-                // A cut-off XML/SOAP body would parse into wrong or missing values: refuse it.
-                bail!("HTTP response from {}:{} larger than {} bytes", target.host, target.port, MAX_HTTP_BYTES);
-            }
-            buf.extend_from_slice(&chunk[..n]);
+    let mut buf = Vec::with_capacity(4096);
+    let read = tokio::time::timeout(timeout, http_read(target, req, &mut buf)).await;
+    match read.unwrap_or_else(|_| Err(anyhow::anyhow!("HTTP timeout to {}:{}", target.host, target.port))) {
+        Ok(()) if buf.is_empty() => bail!("no HTTP answer from {}:{}", target.host, target.port),
+        Ok(()) => parse_http_raw(&buf),
+        Err(e) if buf.is_empty() || e.is::<BadAnswer>() => Err(e),
+        // A part of an answer came: the router is not silent.
+        Err(e) => Err(e.context(BadAnswer("HTTP answer cut off".into()))),
+    }
+}
+
+/// Sends `req` and reads into `buf` until the end of the answer.
+async fn http_read(target: &HttpUrl, req: &[u8], buf: &mut Vec<u8>) -> anyhow::Result<()> {
+    let mut s = TcpStream::connect((target.host.as_str(), target.port))
+        .await
+        .with_context(|| format!("connect {}:{}", target.host, target.port))?;
+    s.write_all(req).await.context("send HTTP request")?;
+    let mut chunk = [0u8; 4096];
+    loop {
+        let n = s.read(&mut chunk).await.context("read HTTP response")?;
+        if n == 0 {
+            return Ok(());
         }
-        parse_http_raw(&buf)
-    })
-    .await
-    .map_err(|_| anyhow::anyhow!("HTTP timeout to {}:{}", target.host, target.port))?
+        if buf.len() + n > MAX_HTTP_BYTES {
+            // A cut-off XML/SOAP body would parse into wrong or missing values: refuse it.
+            bail!(BadAnswer(format!("HTTP response from {}:{} larger than {MAX_HTTP_BYTES} bytes", target.host, target.port)));
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    }
 }
 
 pub fn parse_http_raw(raw: &[u8]) -> anyhow::Result<(u16, String, String)> {
@@ -337,7 +295,7 @@ pub fn parse_http_raw(raw: &[u8]) -> anyhow::Result<(u16, String, String)> {
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
         .filter(|&p| p <= MAX_HEADER_BYTES)
-        .ok_or_else(|| anyhow::anyhow!("malformed HTTP response"))?;
+        .ok_or_else(|| BadAnswer("malformed HTTP response".into()))?;
     let head = String::from_utf8_lossy(&raw[..sep]).into_owned();
     let status_line = head.lines().next().unwrap_or_default();
     let code: u16 = status_line.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
@@ -346,7 +304,7 @@ pub fn parse_http_raw(raw: &[u8]) -> anyhow::Result<(u16, String, String)> {
             .is_some_and(|(k, v)| k.trim().eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked"))
     });
     let body = &raw[sep + 4..];
-    let decoded = if chunked { decode_chunked(body).ok_or_else(|| anyhow::anyhow!("invalid chunked HTTP body"))? } else { body.to_vec() };
+    let decoded = if chunked { decode_chunked(body).ok_or_else(|| BadAnswer("invalid chunked HTTP body".into()))? } else { body.to_vec() };
     Ok((code, head, String::from_utf8_lossy(&decoded).into_owned()))
 }
 

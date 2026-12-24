@@ -334,6 +334,8 @@ pub(crate) mod log_fact;
 pub use evidence::*;
 pub use rtnl_event::{IpFamily, RtnlChange, RtnlEvent};
 pub use run_counters::{HostCounters, LinkCounters, RunCounters};
+mod reader_state; // task 0667
+pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
 mod speed;
 pub use speed::SpeedResult;
 pub mod mark; // task 0428
