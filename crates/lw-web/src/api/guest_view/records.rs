@@ -74,9 +74,11 @@ fn strip_probe(p: &mut ProbeResult) {
     *server = None;
 }
 
-/// The URL and the error can hold the address of the test server (a LAN host, task 0540 f10).
+/// The URL and the error can hold the address of the test server (a LAN host, task 0540 f10). The
+/// counters of the connection are raw values of the kernel (task 0642): a guest gets none of them.
 pub(super) fn strip_speed(r: &mut SpeedResult) {
-    let SpeedResult { iface: _, url, bytes: _, secs: _, mbps: _, mbps_all: _, warmup_excluded_s: _, err } = r;
+    let SpeedResult { iface: _, url, bytes: _, secs: _, mbps: _, mbps_all: _, warmup_excluded_s: _, err, tcp } = r;
+    *tcp = None;
     scrub_in_place(url);
     err.iter_mut().for_each(scrub_in_place);
 }

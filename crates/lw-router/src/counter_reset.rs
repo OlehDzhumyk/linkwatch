@@ -15,10 +15,6 @@ const MAX_RATES: [f64; 4] = [super::MAX_BYTE_RATE, super::MAX_BYTE_RATE, super::
 
 const U32_SPAN: u64 = 1 << 32;
 
-/// A counter that restarts at 0 is small at the next poll: below 1 % of the 32-bit range (43 MB). An
-/// overflow ends there in 1 of 100 cases, and two counters at once in 1 of 10 000.
-const SMALL_AFTER_RESET: u64 = U32_SPAN / 100;
-
 /// The time of a poll on both clocks, each from any fixed start. Only the wall clock counts the sleep of
 /// the host, and only the other one never jumps.
 #[derive(Debug, Clone, Copy)]
@@ -40,9 +36,8 @@ enum Step {
     Forward,
     /// It went back, and no overflow does that.
     Reset,
-    /// It went back to a small value: a reset, or an overflow.
-    BackToSmall,
-    /// It went back, and the cause is open.
+    /// It went back: a reset or an overflow, also when it is near 0 now. Two counters that go back do not
+    /// change this: under load both can have an overflow between two polls.
     Back,
 }
 
@@ -62,9 +57,10 @@ impl ResetWatch {
         }
         let mut steps = Vec::new();
         for ((last, total), max_rate) in self.last.iter_mut().zip(totals).zip(MAX_RATES) {
-            let Some(total) = total else { continue };
-            let now = Seen { total, at };
-            steps.extend(last.replace(now).and_then(|before| step(before, now, max_rate)));
+            // An absent total forgets the one before: the reset can be in this poll, and the next total would
+            // show it a second time.
+            let before = std::mem::replace(last, total.map(|total| Seen { total, at }));
+            steps.extend(before.zip(*last).and_then(|(before, now)| step(before, now, max_rate)));
         }
         verdict(&steps)
     }
@@ -84,23 +80,15 @@ fn step(before: Seen, now: Seen, max_rate: f64) -> Option<Step> {
         return Some(Step::Back);
     }
     let overflow_possible = !at_limit && before.total < U32_SPAN && (U32_SPAN - before.total + now.total) as f64 <= max_rate * gap;
-    Some(match overflow_possible {
-        false => Step::Reset,
-        true if now.total < SMALL_AFTER_RESET => Step::BackToSmall,
-        true => Step::Back,
-    })
+    Some(if overflow_possible { Step::Back } else { Step::Reset })
 }
 
 fn verdict(steps: &[Step]) -> Option<bool> {
-    let count = |s: Step| steps.iter().filter(|x| **x == s).count();
-    if count(Step::Reset) > 0 {
+    if steps.contains(&Step::Reset) {
         return Some(true);
     }
     // A reset clears every counter: one that went on says that the others had an overflow.
-    if count(Step::Forward) > 0 {
-        return Some(false);
-    }
-    (count(Step::BackToSmall) >= 2 && count(Step::Back) == 0).then_some(true)
+    steps.contains(&Step::Forward).then_some(false)
 }
 
 #[cfg(test)]
@@ -133,11 +121,18 @@ mod tests {
             ("the same totals: not certain", b(90 * GB, GB), b(90 * GB, GB), None),
             ("an overflow, and packets went on", all(TOP - 99, GB, MANY, MANY), all(900, GB + 5, MANY + 9, MANY + 9), Some(false)),
             ("an overflow, and the other can start at 0", b(TOP - 99, GB), b(900, GB + 5), None),
-            ("a reset; the packets are always 0", all(3 * GB, GB, 0, 0), all(5000, 4000, 0, 0), Some(true)),
+            ("both bytes near 0, the packets always 0: not certain", all(3 * GB, GB, 0, 0), all(5000, 4000, 0, 0), None),
+            ("two overflows", b(TOP - 99, TOP - 99), b(9000, 9000), None),
+            (
+                "two overflows, few packets",
+                all(TOP - 99, TOP - 99, MANY / 10, MANY / 10),
+                all(9000, 9000, MANY / 10 + 20, MANY / 10 + 20),
+                None,
+            ),
             ("a reset; the sent bytes were small before", b(3 * GB, 1000), b(5000, 4000), None),
-            ("a reset; the packets are above their small old value", all(3 * GB, GB, 7, 9), all(5000, 4000, 40, 30), Some(true)),
+            ("a reset; the packets are above their small old value", all(3 * GB, GB, 7, 9), all(5000, 4000, 40, 30), None),
             ("a 64-bit counter that went back", b(90 * GB, 9 * GB), b(5000, 4000), Some(true)),
-            ("both 32-bit byte counters start at 0", b(3 * GB, GB), b(5000, 4000), Some(true)),
+            ("both 32-bit byte counters start at 0: not certain", b(3 * GB, GB), b(5000, 4000), None),
             ("one 32-bit counter is alone: not certain", [Some(3 * GB), None, None, None], [Some(5000), None, None, None], None),
             ("two overflows under load, not near 0: not certain", b(3 * GB, 3 * GB), b(GB, GB), None),
             ("packets cannot overflow in 15 s from there", all(3 * GB, GB, 2_000_000, 1_000_000), all(9 * GB, GB, 100, 90), Some(true)),
@@ -161,6 +156,20 @@ mod tests {
         let more = [None, None, Some(2_000_000_100), None];
         assert_eq!(mark(before, more, 15, 0), Some(false));
         assert_eq!(mark(before, more, 15, 8 * 3600), None);
+    }
+
+    /// Round 2, f2: a total that was absent in the poll of the reset does not give the same reset again.
+    #[test]
+    fn one_reset_is_marked_one_time_after_a_partial_answer() {
+        let mut w = ResetWatch::default();
+        let polls = [
+            ([Some(90 * GB); 4], None),
+            ([None, Some(4000), None, None], Some(true)),
+            ([Some(5000), Some(4500), Some(40), Some(30)], None),
+        ];
+        for (i, (totals, want)) in (0..).zip(polls) {
+            assert_eq!(w.note("r", totals, at(15 * i, 15 * i)), want, "poll {i}");
+        }
     }
 
     #[test]

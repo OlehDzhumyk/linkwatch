@@ -1,7 +1,7 @@
 ---
 id: 0649
 title: "Linux: read the kernel notices 'no beacon' and 'no acknowledgement' of the Wi-Fi link"
-status: done
+status: doing
 priority: p1
 size: m
 depends: 0640, 0628, 0667

@@ -34,8 +34,16 @@ pub(crate) async fn discover_igd_meta(gateway: Ipv4Addr, timeout: Duration) -> a
     if let Some(hit) = recv_ssdp_location(&sock, gateway, half, &mut answered).await {
         return Ok(hit);
     }
-    anyhow::ensure!(!answered, BadAnswer(format!("SSDP response of {gateway} without a usable LOCATION")));
-    anyhow::bail!("no UPnP IGD SSDP response from {gateway}")
+    Err(no_location(gateway, answered))
+}
+
+/// The error of a search without an address. `answered`: the gateway sent a reply that is not usable, so it is
+/// not silent.
+fn no_location(gateway: Ipv4Addr, answered: bool) -> anyhow::Error {
+    if answered {
+        return BadAnswer(format!("SSDP response of {gateway} without a usable LOCATION")).into();
+    }
+    anyhow::anyhow!("no UPnP IGD SSDP response from {gateway}")
 }
 
 /// Discovers the gateway's UPnP IGD device description URL via SSDP M-SEARCH.
@@ -111,6 +119,7 @@ mod tests {
             let mut answered = false;
             assert_eq!(recv_ssdp_location(&sock, gateway, Duration::from_millis(300), &mut answered).await, None);
             assert_eq!(answered, want, "{gateway}");
+            assert_eq!(no_location(gateway, answered).is::<BadAnswer>(), want, "{gateway}");
         }
     }
 }

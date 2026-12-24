@@ -339,6 +339,6 @@ pub use radio_notice::{RadioNotice, RadioNoticeEvent, RadioNoticeSupport, radio_
 mod reader_state; // task 0667
 pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
 mod speed;
-pub use speed::SpeedResult;
+pub use speed::{SpeedResult, SpeedTcp};
 pub mod mark; // task 0428
 pub use mark::{Mark, MarkRefusal, MarkRequest, MarkSource, check_mark_input, mark_id, mark_limits};

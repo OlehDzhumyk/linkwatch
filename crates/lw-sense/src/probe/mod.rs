@@ -3,6 +3,7 @@
 //! * [`icmp`]: unprivileged ICMP echo (`SOCK_DGRAM`/`IPPROTO_ICMP`) and a
 //!   TTL-limited variant for hop discovery.
 //! * [`tcp`]: TCP connect; a refused connection still proves reachability.
+//! * [`tcp_info`]: what the kernel counted on one of our own connections.
 //! * [`dns`]: a hand-built DNS A query over UDP.
 //! * [`dns_set`]: the resolver set of a path (router, provider, public) and its rotation.
 //! * [`v6`]: the IPv6 probes of a path ([`icmp6`], [`dns6`], [`tcp6`]), collect only (task 0228).
@@ -51,6 +52,14 @@ mod stamp;
 #[cfg(all(test, target_os = "linux"))]
 #[expect(unreachable_pub, reason = "on Linux the pair is compiled only for its test")]
 mod stamp_other;
+#[cfg(target_os = "linux")]
+pub mod tcp_info;
+#[cfg(not(target_os = "linux"))]
+#[path = "tcp_info_other.rs"]
+pub mod tcp_info;
+#[cfg(all(test, target_os = "linux"))]
+#[expect(unreachable_pub, reason = "on Linux the pair is compiled only for its test")]
+mod tcp_info_other;
 
 #[cfg(not(windows))]
 pub(crate) use errno_posix as errno;

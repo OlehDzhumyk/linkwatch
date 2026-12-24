@@ -71,11 +71,14 @@ pub enum Signal {
     /// The delay of the host in an echo probe (`ProbeResult.host_ms`, task 0641). A Linux session of an
     /// older version has no set and no value: a reader also asks the field.
     ProbeHostDelay,
+    /// The `TCP_INFO` of our own connections (`SpeedResult.tcp`, and `host_ms` of the TCP probe, task
+    /// 0642). As `ProbeHostDelay`: a reader also asks the field.
+    TcpInfo,
 }
 
 impl Signal {
     /// Every signal that this version knows.
-    pub const ALL: [Signal; 26] = [
+    pub const ALL: [Signal; 27] = [
         Signal::Suspend,
         Signal::DriverReset,
         Signal::Throttling,
@@ -102,6 +105,7 @@ impl Signal {
         Signal::IspHop,
         Signal::Ipv6,
         Signal::ProbeHostDelay,
+        Signal::TcpInfo,
     ];
 
     /// The signal of a stored name; `None` for a name that this version does not know.

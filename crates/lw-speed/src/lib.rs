@@ -17,17 +17,25 @@
 //!   whole body and `warmup_excluded_s` is absent. `mbps_all` is always the whole-body rate.
 //!   DNS, connect and server think time never count.
 //!
+//! At the end of the measurement the result gets what the kernel counted on the connection (`tcp`, task 0642,
+//! collect only). A value that was not read never changes the rest of the result.
+//!
 //! The host name is resolved with `tokio::net::lookup_host`, which is not
 //! bound to the interface (acceptable: only the download itself must be).
 
+mod body;
 mod head;
 #[cfg(test)]
 mod log_tests;
+#[cfg(test)]
+mod tcp_tests;
 mod url;
 
-use head::{BodyKind, PageSniff, body_kind, parse_head};
-use lw_model::SpeedResult;
+use body::BodyCounter;
+use head::{PageSniff, body_kind, parse_head};
+use lw_model::{SpeedResult, SpeedTcp};
 use lw_sense::probe::tcp::bound_socket;
+use lw_sense::probe::tcp_info;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -38,7 +46,6 @@ use url::{parse_url, public_target, resolve_location};
 pub const MAX_REDIRECTS: usize = 3;
 const MAX_HEADER: usize = 16 * 1024;
 const READ_BUF: usize = 64 * 1024;
-const MAX_CHUNK_LINE: usize = 1024;
 
 /// Limits of one speed test.
 #[derive(Debug, Clone)]
@@ -89,6 +96,7 @@ async fn fetch(iface: &str, url: &str, opts: &Opts) -> SpeedResult {
                     _ => all,
                 };
                 res.err = b.err;
+                res.tcp = b.tcp;
                 return res;
             }
             Ok(Outcome::Redirect(next)) => {
@@ -114,6 +122,8 @@ struct BodyStats {
     /// Bytes and seconds (since the first body byte) at the end of the warm-up.
     warm: Option<(u64, f64)>,
     err: Option<String>,
+    /// The counters of the kernel for this connection; None: not read.
+    tcp: Option<SpeedTcp>,
 }
 
 #[derive(Debug)]
@@ -176,7 +186,8 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
     if head.is_html() {
         return Err("html_page".into());
     }
-    let mut body = BodyCounter { sniff: PageSniff::of(&head), ..BodyCounter::new(body_kind(&head)?) };
+    let mut body = BodyCounter::new(body_kind(&head)?);
+    body.sniff = PageSniff::of(&head);
     let mut t0: Option<Instant> = None;
     let mut warm: Option<(u64, f64)> = None;
     let leftover = &head_buf[head_end..];
@@ -217,7 +228,9 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
         let complete = eof || body.done();
         err = Some(if complete { "empty_body" } else { "timeout" }.into());
     }
-    Ok(Outcome::Body(BodyStats { bytes: body.bytes, secs, warm, err }))
+    // The socket is still open here, also after the time limit and after an error of the server.
+    let tcp = tcp_info::of_download(&stream);
+    Ok(Outcome::Body(BodyStats { bytes: body.bytes, secs, warm, err, tcp }))
 }
 
 /// Reads up to the end of the response head: the bytes read (the start of the body may follow the
@@ -255,113 +268,10 @@ fn find_subslice(h: &[u8], n: &[u8]) -> Option<usize> {
     h.windows(n.len()).position(|w| w == n)
 }
 
-#[derive(Debug, PartialEq)]
-enum ChunkState {
-    /// Reading the hex size line (accumulated bytes).
-    Size(Vec<u8>),
-    Data(u64),
-    /// CRLF after chunk data; number of bytes still expected.
-    DataEnd(u8),
-    Done,
-}
-
-/// Counts payload bytes of a body as it streams in.
-#[derive(Debug)]
-struct BodyCounter {
-    kind: BodyKind,
-    chunk: ChunkState,
-    sniff: PageSniff,
-    bytes: u64,
-}
-
-impl BodyCounter {
-    fn new(kind: BodyKind) -> Self {
-        Self { kind, chunk: ChunkState::Size(Vec::new()), sniff: PageSniff::default(), bytes: 0 }
-    }
-
-    fn done(&self) -> bool {
-        match self.kind {
-            BodyKind::Length(l) => self.bytes >= l,
-            BodyKind::Chunked => self.chunk == ChunkState::Done,
-            BodyKind::UntilClose => false,
-        }
-    }
-
-    /// Called at EOF; true if the body is complete.
-    fn finish_on_eof(&self) -> bool {
-        self.kind == BodyKind::UntilClose || self.done()
-    }
-
-    fn feed(&mut self, data: &[u8]) -> Result<(), String> {
-        let left = match self.kind {
-            BodyKind::Length(l) => l.saturating_sub(self.bytes),
-            BodyKind::UntilClose => u64::MAX,
-            BodyKind::Chunked => return self.feed_chunked(data),
-        };
-        self.count(&data[..(data.len() as u64).min(left) as usize])
-    }
-
-    fn count(&mut self, payload: &[u8]) -> Result<(), String> {
-        self.bytes += payload.len() as u64;
-        self.sniff.feed(payload)
-    }
-
-    fn feed_chunked(&mut self, mut data: &[u8]) -> Result<(), String> {
-        while !data.is_empty() {
-            match &mut self.chunk {
-                ChunkState::Done => return Ok(()),
-                ChunkState::Size(line) => {
-                    let nl = data.iter().position(|&b| b == b'\n');
-                    let end = nl.map(|i| i + 1).unwrap_or(data.len());
-                    line.extend_from_slice(&data[..end]);
-                    data = &data[end..];
-                    if line.len() > MAX_CHUNK_LINE {
-                        return Err("bad_chunk".into());
-                    }
-                    if nl.is_some() {
-                        let size = parse_chunk_size(line)?;
-                        self.chunk = if size == 0 { ChunkState::Done } else { ChunkState::Data(size) };
-                    }
-                }
-                ChunkState::Data(left) => {
-                    let take = (data.len() as u64).min(*left);
-                    *left -= take;
-                    if *left == 0 {
-                        self.chunk = ChunkState::DataEnd(2);
-                    }
-                    self.count(&data[..take as usize])?;
-                    data = &data[take as usize..];
-                }
-                ChunkState::DataEnd(left) => {
-                    let expect: &[u8] = if *left == 2 { b"\r\n" } else { b"\n" };
-                    if data[0] != expect[0] {
-                        return Err("bad_chunk".into());
-                    }
-                    data = &data[1..];
-                    *left -= 1;
-                    if *left == 0 {
-                        self.chunk = ChunkState::Size(Vec::new());
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// "1a2b;ext=1\r\n" -> 0x1a2b.
-fn parse_chunk_size(line: &[u8]) -> Result<u64, String> {
-    let s = std::str::from_utf8(line).map_err(|_| "bad_chunk".to_string())?;
-    let hex = s.split(';').next().unwrap_or_default().trim();
-    if hex.is_empty() || hex.len() > 16 {
-        return Err("bad_chunk".into());
-    }
-    u64::from_str_radix(hex, 16).map_err(|_| "bad_chunk".to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use head::BodyKind;
     use tokio::net::TcpListener;
 
     #[test]
