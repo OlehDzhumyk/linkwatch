@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-The merge CI of 0828 was red on 2026-12-24 in `a_window_rebuild_on_the_heavy_queue_makes_no_host_late_tick` (`crates/lw-run/src/tests/heavy_queue.rs`): "a host-late tick ... while the queue worked". The same tree was green in the next run. The branch did not change `lw-run`. The cause is not proved. Possible: another program or test took the CPU of the CI host.
+The merge CI of 0828 was red on 2026-12-24 in `a_window_rebuild_on_the_heavy_queue_makes_no_host_late_tick` (`crates/lw-run/src/tests/heavy_queue.rs`): "a host-late tick ... while the queue worked". The same tree was green in the next run. The branch did not change `lw-run`. The cause is not proved. Possible: another program or test took the CPU of the CI host. In the red run the test took 72 s; the nextest config says 25 s on a fast host.
 
 ## Done when
 
