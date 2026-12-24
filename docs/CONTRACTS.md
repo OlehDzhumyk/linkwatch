@@ -150,7 +150,12 @@ pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult;
 // `pub(super) probe_ttl`: internal to `probe`, no public contract.
 
 // crates/lw-sense/src/probe/tcp.rs — TCP connect bound to interface; refused counts as ok (host reachable).
+// `host_ms` (task 0642, Linux; tcp6.rs too): connect time - the time of the kernel from SYN to SYN-ACK. None = not
+// read: refused, a repeated SYN, a kernel below 5.4 or with a short answer. Never negative.
 pub async fn connect(iface: &str, dst: SocketAddr, timeout: Duration) -> ProbeResult;
+
+// crates/lw-sense/src/probe/tcp_info.rs — `TCP_INFO` of a socket that the caller has open; no `sock_diag`.
+pub fn of_download<S: AsFd>(sock: &S) -> Option<SpeedTcp>; // None: not read
 
 // crates/lw-sense/src/probe/dns.rs — minimal hand-built DNS A query over UDP bound to interface.
 // IPv4 server only: an IPv6 server => fail("ipv6_unsupported"), no socket opened.
@@ -200,6 +205,8 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
 // crates/lw-speed/src/lib.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,
 // stops at max_bytes, duration or timeout; handles Content-Length, chunked, redirects (max 3, http only),
 // non-200 => err, a web page => err `html_page`. Tries urls in order until one gives a result.
+// `SpeedResult.tcp` (task 0642, Linux): the counters of the kernel, also after the time limit or a server error.
+// None = not read, no body came, or a refused answer (`html_page`, `bad_chunk`); the rest of the result is the same. A guest never gets it.
 pub struct Opts { pub max_bytes: u64, pub timeout: Duration, pub duration: Duration, pub warmup: Duration }
 pub async fn download(iface: &str, urls: &[String], opts: &Opts) -> SpeedResult;
 ```
@@ -370,7 +377,7 @@ One line each. The code and its doc comments are the contract.
   `Sample.overrun`: the measuring host was late in this tick (rule: `classify/limits.rs` `OVERRUN_PERIODS`).
   The live verdict holds over it, and the analysis never counts it as a network stall, degraded
   time or an RTT of a percentile. Sessions of older versions flag only the late start.
-  `ProbeResult.host_ms` and `MultiResult.host_ms` (task 0641): see `probe/icmp.rs` below. Collected only: nothing
+  `ProbeResult.host_ms` and `MultiResult.host_ms` (tasks 0641, 0642): see `probe/icmp.rs` and `probe/tcp.rs` below. Collected only: nothing
   reads them yet. Of several targets it is median(RTT) - median(RTT - host part), and absent when one
   answered probe has none. Absent (also in each older session): "not measured".
   DNS (task 0224): each path asks one server per DNS slot, the classes in turn: router (the

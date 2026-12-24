@@ -261,6 +261,7 @@ fn evening_report(self_share_pct: i64, speed_tests: i64) -> Report {
             mbps_all: None,
             warmup_excluded_s: None,
             err: None,
+            tcp: None,
         };
         a.push(&env(t0 + Duration::seconds(k * 10), Record::Speed(res)));
     }

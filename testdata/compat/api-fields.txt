@@ -1004,8 +1004,16 @@ SpeedResult.iface
 SpeedResult.mbps
 SpeedResult.mbps_all
 SpeedResult.secs
+SpeedResult.tcp
 SpeedResult.url
 SpeedResult.warmup_excluded_s
+SpeedTcp
+SpeedTcp.min_rtt_ms
+SpeedTcp.out_of_order
+SpeedTcp.pmtu
+SpeedTcp.rcv_mss
+SpeedTcp.rcv_rtt_ms
+SpeedTcp.segments_in
 SpeedRow
 SpeedRow.result
 SpeedRow.t
@@ -1709,6 +1717,7 @@ Signal = "probe_host_delay"
 Signal = "resolvers"
 Signal = "scan_external"
 Signal = "suspend"
+Signal = "tcp_info"
 Signal = "temperature"
 Signal = "throttling"
 Signal = "traffic"
