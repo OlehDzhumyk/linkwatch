@@ -17,6 +17,9 @@
 //!   whole body and `warmup_excluded_s` is absent. `mbps_all` is always the whole-body rate.
 //!   DNS, connect and server think time never count.
 //!
+//! After the last byte the result gets what the kernel counted on the connection (`tcp`, task 0642,
+//! collect only). A value that was not read never changes the rest of the result.
+//!
 //! The host name is resolved with `tokio::net::lookup_host`, which is not
 //! bound to the interface (acceptable: only the download itself must be).
 
@@ -24,12 +27,15 @@ mod body;
 mod head;
 #[cfg(test)]
 mod log_tests;
+#[cfg(test)]
+mod tcp_tests;
 mod url;
 
 use body::BodyCounter;
 use head::{PageSniff, body_kind, parse_head};
-use lw_model::SpeedResult;
+use lw_model::{SpeedResult, SpeedTcp};
 use lw_sense::probe::tcp::bound_socket;
+use lw_sense::probe::tcp_info;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -90,6 +96,7 @@ async fn fetch(iface: &str, url: &str, opts: &Opts) -> SpeedResult {
                     _ => all,
                 };
                 res.err = b.err;
+                res.tcp = b.tcp;
                 return res;
             }
             Ok(Outcome::Redirect(next)) => {
@@ -115,6 +122,8 @@ struct BodyStats {
     /// Bytes and seconds (since the first body byte) at the end of the warm-up.
     warm: Option<(u64, f64)>,
     err: Option<String>,
+    /// The counters of the kernel for this connection; None: not read.
+    tcp: Option<SpeedTcp>,
 }
 
 #[derive(Debug)]
@@ -219,7 +228,9 @@ async fn get_once(iface: &str, url: &str, opts: &Opts, deadline: Instant, pin: &
         let complete = eof || body.done();
         err = Some(if complete { "empty_body" } else { "timeout" }.into());
     }
-    Ok(Outcome::Body(BodyStats { bytes: body.bytes, secs, warm, err }))
+    // The socket is still open here, also after the time limit and after an error of the server.
+    let tcp = tcp_info::of_download(&stream);
+    Ok(Outcome::Body(BodyStats { bytes: body.bytes, secs, warm, err, tcp }))
 }
 
 /// Reads up to the end of the response head: the bytes read (the start of the body may follow the
