@@ -1,7 +1,7 @@
 ---
 id: 0827
 title: "A stored duration is not false after a clock step"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0824
@@ -14,11 +14,11 @@ Review of 0824, f7 (`reviews/2026-12-24-0824-*`). `prev_duration_s` of `StateCha
 
 ## Done when
 
-- [ ] A red test first: a state change, a clock step back of 1 h, the next change 10 s later. `prev_duration_s` is 10. If the test is green on the base, write why here and close the task.
-- [ ] Durations in one run use the clock that counts the sleep (`lw_clock::boot_ns`). A sleep stays in the duration, as today.
-- [ ] `gap_s` of a restart: the process has no older clock value. When the clock step cannot be excluded, the value is absent or has a mark. No negative value.
-- [ ] A search for each other stored time difference; one row each in the report, repaired or why it is correct.
-- [ ] Without a clock step each value is the same as before. No golden file changes.
+- [x] A red test first: a state change, a clock step back of 1 h, the next change 10 s later. `prev_duration_s` is 10. If the test is green on the base, write why here and close the task.
+- [x] Durations in one run use the clock that counts the sleep (`lw_clock::boot_ns`). A sleep stays in the duration, as today.
+- [x] `gap_s` of a restart: the process has no older clock value. When the clock step cannot be excluded, the value is absent or has a mark. No negative value.
+- [x] A search for each other stored time difference; one row each in the report, repaired or why it is correct.
+- [x] Without a clock step each value is the same as before. No golden file changes.
 
 ## State table
 

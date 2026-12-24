@@ -50,9 +50,9 @@ pub(crate) fn gap_s(hb: Option<&Heartbeat>, stopped: Option<DateTime<Utc>>, now:
     boot.map(|b| b.as_millis() as f64 / 1000.0)
 }
 
-/// The time between two readings of one clock in ns; `None` when one was not read (0) or it went back.
+/// The time between two readings of one clock in ns; `None` when it went back, or `now` was not read (0).
 fn between(then: u64, now: u64) -> Option<Duration> {
-    if then == 0 || now == 0 { None } else { now.checked_sub(then).map(Duration::from_nanos) }
+    now.checked_sub(then).map(Duration::from_nanos)
 }
 
 #[cfg(test)]
