@@ -87,12 +87,12 @@ async fn each_notice_goes_to_its_path() {
     stick.set(IfaceIndex::Gone);
     l.round(&ctx, &mut script([]), || 12 * S).unwrap();
     stick.set(IfaceIndex::Known(9));
-    l.round(&ctx, &mut script([vec![beacon(9), beacon(4)]]), || 13 * S).unwrap();
+    l.round(&ctx, &mut script([vec![lost_packets(9, Some(60)), beacon(4)]]), || 13 * S).unwrap();
     let want = [
         (RadioNotice::BeaconLoss, some("wlo1"), None, None, None),
         (RadioNotice::PacketLoss, some("wlx9"), Some(50), None, None),
         (RadioNotice::PacketLoss, some("wlo1"), None, None, None),
-        (RadioNotice::BeaconLoss, some("wlx9"), None, None, None),
+        (RadioNotice::PacketLoss, some("wlx9"), Some(60), None, None),
     ];
     assert_eq!(notices(&events_so_far(&ctx, &mut feed).await), want);
 }
