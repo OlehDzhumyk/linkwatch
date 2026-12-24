@@ -104,30 +104,43 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     monitor.abort();
 }
 
+/// Waits until the web server of linkwatch answers on `addr`, where a listener is open already: one
+/// question waits up to 1 s for its answer. No listener, or another answer, is a failure at once.
+#[cfg(target_os = "linux")]
+async fn web_server_answers(addr: std::net::SocketAddr) {
+    use lw_check::web_access::{UiAnswer, ui_answers};
+    let up = async {
+        loop {
+            match tokio::task::spawn_blocking(move || ui_answers(addr)).await.unwrap() {
+                UiAnswer::Linkwatch => return,
+                UiAnswer::Unknown => {}
+                wrong @ (UiAnswer::Other | UiAnswer::Nothing) => panic!("the web server of the service ended: {wrong:?}"),
+            }
+        }
+    };
+    tokio::time::timeout(PATIENCE, up).await.expect("the web server of the service does not answer");
+}
+
 /// Task 0575: a command and the real service, as after a normal install (`0.0.0.0`). The server
 /// keeps the connection open after the marker question, the kernel shows the user of the service
 /// behind it, and the request with the token gets its answer on the same connection.
+/// Task 0828: the test holds the port from the start. A port that was free on `127.0.0.1` can be
+/// taken on `0.0.0.0`, for example by a command of another test (`own_source`).
 #[cfg(target_os = "linux")]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_commands_reach_the_running_service() {
     use crate::cli::web_token::Io;
     use crate::cli::{web_approve, web_guests, web_home, web_open};
-    let data = DataDir::new("own-service");
-    let mut cfg = loopback_config(&data.0);
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    cfg.web.listen = Some(([0, 0, 0, 0], port).into());
+    let data = web_approve::test_util::memory_dir();
+    let mut cfg = loopback_config(data.path());
+    let held = tokio::net::TcpListener::bind("0.0.0.0:0").await.unwrap();
+    let listen = held.local_addr().unwrap();
+    let port = listen.port();
+    cfg.web.listen = Some(listen);
     cfg.web.token = Some("config-token-0123456789".into());
-    let web = web_frontend(&cfg);
-    let (feed_tx, feed_rx) = oneshot::channel();
-    let frontend: StartFrontend = Box::new(move |f: Frontend| {
-        let _ = feed_tx.send(f.live.feed.subscribe());
-        web(f)
-    });
-    let monitor = tokio::spawn(lw_run::run(cfg.clone(), RunOpts::default(), Some(frontend)));
-    let mut feed = feed_rx.await.unwrap();
-    // The web server starts beside the monitor; it listens long before the second measurement.
-    next_sample(&mut feed).await;
-    next_sample(&mut feed).await;
+    let web = super::web_frontend_on(&cfg, None, held);
+    let monitor = tokio::spawn(lw_run::run(cfg.clone(), RunOpts::default(), Some(web)));
+    web_server_answers(listen).await;
 
     type Command = fn(&lw_config::Web, &web_approve::Host, &mut Vec<u8>, &mut Vec<u8>) -> bool;
     let link = format!("  http://127.0.0.1:{port}/open?code=");
@@ -144,7 +157,7 @@ async fn the_commands_reach_the_running_service() {
         (|w, h, o, e| home(w, &web_home::Action::Off, h, o, e), "Home mode is off."),
     ];
     for (command, want) in rows {
-        let (web, host) = (cfg.web.clone(), web_approve::Host::real(&data.0));
+        let (web, host) = (cfg.web.clone(), web_approve::Host::real(data.path()));
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let ok = tokio::task::block_in_place(|| command(&web, &host, &mut out, &mut err));
         assert!(ok && String::from_utf8_lossy(&out).contains(want), "{want}: {}", String::from_utf8_lossy(&err));

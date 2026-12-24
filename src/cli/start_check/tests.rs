@@ -1,6 +1,6 @@
 use super::*;
 use crate::cli::test_log::Log;
-use crate::cli::wire::web_frontend_with;
+use crate::cli::wire::web_frontend_on;
 use lw_check::readiness::ReadyItem;
 use lw_config::IfaceConfig;
 use lw_model::{EventKind, IfaceRole, Record};
@@ -91,13 +91,14 @@ async fn a_no_go_start_check_never_stops_the_run() {
     let _capture = log.capture();
     let data = tempfile::tempdir().unwrap();
     let mut cfg = loopback_config(data.path());
-    let listen = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let held = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listen = held.local_addr().unwrap();
     cfg.web.listen = Some(listen);
     let (check, _) = fake(vec![|| vec![icmp_fail()]]);
     let runner = Runner::new(&cfg, check, PATIENCE);
     runner.start();
 
-    let web = web_frontend_with(&cfg, Some(runner.feed()));
+    let web = web_frontend_on(&cfg, Some(runner.feed()), held);
     let (feed_tx, feed_rx) = oneshot::channel();
     let frontend: StartFrontend = Box::new(move |f: Frontend| {
         let _ = feed_tx.send(f.live.feed.subscribe());

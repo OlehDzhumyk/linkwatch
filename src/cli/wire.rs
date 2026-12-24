@@ -11,6 +11,7 @@ use lw_store::session_id::journal_error;
 use lw_web as web;
 use std::path::Path;
 use std::time::Duration;
+use tokio::net::TcpListener;
 
 /// The web UI without a start check.
 #[cfg(test)]
@@ -18,9 +19,20 @@ pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
     web_frontend_with(cfg, None)
 }
 
+/// The web UI on a port that the test holds from the start: no other program can take it (task 0828).
+#[cfg(test)]
+pub(crate) fn web_frontend_on(cfg: &Config, start_check: Option<web::StartCheckFeed>, held: TcpListener) -> StartFrontend {
+    frontend(cfg, start_check, Some(held))
+}
+
 /// The web UI as the frontend of `run`. A port conflict must not stop monitoring: the error is
 /// logged and the monitor goes on.
 pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartCheckFeed>) -> StartFrontend {
+    frontend(cfg, start_check, None)
+}
+
+/// `held`: a listener that is open already. None: the server takes the port of the config.
+fn frontend(cfg: &Config, start_check: Option<web::StartCheckFeed>, held: Option<TcpListener>) -> StartFrontend {
     let path = Path::new(credentials::CREDENTIALS_PATH);
     let plan = cfg.web.resolve(&credentials::read(path));
     let (listen, token) = (plan.listen, cfg.web.token.clone());
@@ -46,7 +58,14 @@ pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartChec
             let stop = async move {
                 let _ = stop_rx.wait_for(|v| *v).await;
             };
-            if let Err(e) = web::serve_with_router(listen, f.live, f.data_dir, f.site, token, Some(f.control), router_opts, stop).await {
+            let served = async {
+                let listener = match held {
+                    Some(l) => l,
+                    None => web::bind(listen).await?,
+                };
+                web::serve_on_with_opts(listener, f.live, f.data_dir, f.site, token, Some(f.control), router_opts, stop).await
+            };
+            if let Err(e) = served.await {
                 tracing::error!("web UI not available: {e:#}");
             }
         })
