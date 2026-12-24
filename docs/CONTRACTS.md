@@ -94,8 +94,14 @@ is never counted as a kept line.
   an address. A new reader: a value in `ReaderName` and one call of `Ctx::note_read`.
 - `counters.links[].tx_watchdog` (`TxWatchdog`, `crates/lw-model/src/model/tx_watchdog.rs`, task 0650, Linux): the counters
   `/sys/class/net/<iface>/queues/tx-*/tx_timeout`. Absent is "not read"; `reader_state` of `tx_watchdog` says if the source
-  is missing (`not_here`, `no_source`) or did not read (`failed`). The first value is stored with `why: first_read`. `grew` is
-  a change only between two reads of the same interface index; a lower value is a restart, never a repair. `meaning:
+  is missing (`not_here`, `no_source`) or did not read (`failed`). `grew` is the growth
+  since the last line that has the field: `secs` of the line does not apply to it. It is exact for the queues that sysfs
+  shows at both reads; a queue that comes, counts and goes between them is not in it. `why` absent: no other limit.
+  `first_read`: the first value of this name since the reader started, so no `grew`. `new_adapter`: the interface index is
+  another one, so no `grew`. `counter_restart`: a counter is lower than before; no `grew`, and it is never a repair.
+  `after_gap`: reads between gave no value; `grew` covers the whole gap, and no line says when in it the kernel counted.
+  `queues_changed`: queues came or went; `grew` is a lower limit from the queues of both reads, and it is absent when that is
+  0 or when there was a gap too. `other`: a cause of a newer version; take `grew` as not known. `meaning:
   not_known` (total 0) is never "the adapter works": a driver without a watchdog gives the same 0, and no file of the kernel
   tells the two apart. A list of drivers would be false: `macb` has a watchdog in the master branch and none in Linux 6.12.
   Guests and evidence bundles never get `total`.

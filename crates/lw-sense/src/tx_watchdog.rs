@@ -2,8 +2,8 @@
 //! `/sys/class/net/<iface>/queues/tx-<n>/tx_timeout`.
 //!
 //! The kernel adds 1 when a transmit queue was stopped for longer than the waiting time of its driver. The first
-//! value is stored too, and each value without a growth says why. What the counter can say, and the waiting time:
-//! docs/CONTRACTS.md, `tx_watchdog`.
+//! value is stored too, and a growth that is not known, not complete or not of one interval says why. What the
+//! counter can say, and the waiting time: docs/CONTRACTS.md, `tx_watchdog`.
 //!
 //! | Case | Stored | Result for `reader_state` |
 //! |---|---|---|
@@ -101,8 +101,8 @@ impl Known {
     }
 }
 
-/// The growth from `before` to `now`, and why it is not known or not complete. The strongest cause wins: a new
-/// adapter makes each other comparison false. `gap`: a read between the two gave no value.
+/// The growth from `before` to `now`, and why it is not known, not complete or not of one interval. The strongest
+/// cause wins: a new adapter makes each other comparison false. `gap`: a read between the two gave no value.
 fn growth(before: &Reading, now: &Reading, gap: bool) -> (Option<u64>, Option<WatchdogWhy>) {
     if before.ifindex != now.ifindex {
         return (None, Some(WatchdogWhy::NewAdapter));
@@ -114,9 +114,9 @@ fn growth(before: &Reading, now: &Reading, gap: bool) -> (Option<u64>, Option<Wa
     let grew = both.iter().fold(0, |sum: u64, n| sum.saturating_add(*n));
     match (before.queues.keys().eq(now.queues.keys()), gap) {
         (true, false) => (Some(grew), None),
-        (true, true) => (None, Some(WatchdogWhy::AfterGap)),
+        (true, true) => (Some(grew), Some(WatchdogWhy::AfterGap)), // the growth of the whole gap
         (false, false) => (Some(grew).filter(|n| *n > 0), Some(WatchdogWhy::QueuesChanged)),
-        // Not `AfterGap`: the difference of the totals is no growth here.
+        // Two causes, and `why` has room for one: it cannot say "a part of the queues, over a longer time".
         (false, true) => (None, Some(WatchdogWhy::QueuesChanged)),
     }
 }

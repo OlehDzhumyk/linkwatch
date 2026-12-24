@@ -16,11 +16,14 @@ queues: number,
  */
 total?: number, 
 /**
- * Watchdog counts since the line before that has this field for the interface. Absent: not known, and
- * `why` has the cause. Never negative. 0 with the meaning `not_known` is no good news.
+ * Watchdog counts since the last line that has `tx_watchdog` for the interface; `secs` of the line can be
+ * another time. Exact for the queues that sysfs shows at both reads: a queue that came and went between
+ * them is not in it. Absent: not known, and `why` has the cause. Never negative. 0 with the meaning
+ * `not_known` is no good news.
  */
 grew?: number, 
 /**
- * Why `grew` is absent, or is only a lower limit (`queues_changed`). Absent: `grew` is exact.
+ * Why `grew` is absent, covers a longer time (`after_gap`) or is only a lower limit (`queues_changed`).
+ * Absent: `grew` is the growth since the read before, exact for the queues that sysfs shows at both reads.
  */
 why?: WatchdogWhy, meaning: WatchdogMeaning, };

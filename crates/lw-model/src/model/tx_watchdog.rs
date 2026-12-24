@@ -16,17 +16,20 @@ pub struct TxWatchdog {
     /// Sum of the counters of these queues since the interface exists, not a change. Absent: removed for a guest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<u64>,
-    /// Watchdog counts since the line before that has this field for the interface. Absent: not known, and
-    /// `why` has the cause. Never negative. 0 with the meaning `not_known` is no good news.
+    /// Watchdog counts since the last line that has `tx_watchdog` for the interface; `secs` of the line can be
+    /// another time. Exact for the queues that sysfs shows at both reads: a queue that came and went between
+    /// them is not in it. Absent: not known, and `why` has the cause. Never negative. 0 with the meaning
+    /// `not_known` is no good news.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grew: Option<u64>,
-    /// Why `grew` is absent, or is only a lower limit (`queues_changed`). Absent: `grew` is exact.
+    /// Why `grew` is absent, covers a longer time (`after_gap`) or is only a lower limit (`queues_changed`).
+    /// Absent: `grew` is the growth since the read before, exact for the queues that sysfs shows at both reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<WatchdogWhy>,
     pub meaning: WatchdogMeaning,
 }
 
-/// Why the growth of a watchdog counter is not known, or not complete.
+/// Why the growth of a watchdog counter is not known, not complete, or not of one interval.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
@@ -37,11 +40,11 @@ pub enum WatchdogWhy {
     NewAdapter,
     /// The same interface index, and a counter is lower than before: the count started again. No repair.
     CounterRestart,
-    /// The same interface, but one or more reads before this one gave no value. The growth of the whole time
-    /// without a value is the difference of `total` to the last line that has the field.
+    /// The same interface and the same queues, but one or more reads before this one gave no value. `grew` covers
+    /// the whole gap, from the last read with a value to this one: not only the time since the line before.
     AfterGap,
     /// Queues came or went. `grew` has only the queues of both reads, so it is a lower limit; it is absent
-    /// when that is 0, and after a read that gave no value. A difference of `total` says nothing here.
+    /// when that is 0, and when a read before this one gave no value. A difference of `total` says nothing here.
     QueuesChanged,
     /// A cause of a newer version.
     #[serde(other)]

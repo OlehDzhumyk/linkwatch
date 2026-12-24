@@ -28,7 +28,13 @@ fn the_growth_is_a_fact_or_it_has_a_cause() {
         ("one goes down", vec![reading(2, &[(0, 5), (1, 1)]), reading(2, &[(0, 2), (1, 9)])], (2, 11, None, Some(CounterRestart), Counts)),
         ("a new adapter at 0", vec![reading(2, &[(0, 5)]), reading(9, &[(0, 0)])], (1, 0, None, Some(NewAdapter), NotKnown)),
         ("a new adapter, higher", vec![reading(2, &[(0, 5)]), reading(9, &[(0, 6)])], (1, 6, None, Some(NewAdapter), Counts)),
-        ("after a gap", vec![reading(2, &[(0, 5)]), failed(), reading(2, &[(0, 6)])], (1, 6, None, Some(AfterGap), Counts)),
+        // The growth of the whole gap. A bundle has no total, so the growth is its only trace.
+        (
+            "growth in a gap",
+            vec![reading(2, &[(0, 5), (1, 1)]), failed(), failed(), reading(2, &[(0, 6), (1, 4)])],
+            (2, 10, Some(4), Some(AfterGap), Counts),
+        ),
+        ("no growth in a gap", vec![reading(2, &[(0, 5)]), failed(), reading(2, &[(0, 5)])], (1, 5, Some(0), Some(AfterGap), Counts)),
         (
             "one gap, one mark",
             vec![reading(2, &[(0, 5)]), failed(), reading(2, &[(0, 6)]), reading(2, &[(0, 8)])],
@@ -148,12 +154,112 @@ mod files {
 
     #[test]
     fn an_adapter_that_goes_away_during_the_read_gives_no_value() {
-        let queues = || BTreeMap::from([(0, 5)]);
-        assert_eq!(sys::of_one_adapter(2, queues(), 2).unwrap(), reading(2, &[(0, 5)]).unwrap());
-        assert_eq!(sys::of_one_adapter(2, queues(), 9).unwrap_err().kind(), ErrorKind::InvalidData);
-        // An open file of an interface that is gone gives ENODEV: a missing source, not a failed read.
-        assert_eq!(sys::gone(Error::from_raw_os_error(19)).kind(), ErrorKind::NotFound);
-        assert_eq!(sys::gone(Error::from_raw_os_error(13)).kind(), ErrorKind::PermissionDenied);
+        const ENODEV: i32 = 19;
+        const EINVAL: i32 = 22;
+        const EACCES: i32 = 13;
+        let root = tempfile::tempdir().unwrap();
+        put(root.path(), "eth0", "queues/tx-0/tx_timeout", "");
+        // The interface index before the queue, the counter of the queue, and the index after it.
+        let rows = [
+            (
+                [
+                    Ok("2
+"),
+                    Ok("5
+"),
+                    Ok("2
+"),
+                ],
+                Ok(5),
+            ),
+            (
+                [
+                    Ok("2
+"),
+                    Ok("5
+"),
+                    Ok("9
+"),
+                ],
+                Err(ErrorKind::InvalidData),
+            ), // another adapter took the name
+            (
+                [
+                    Err(ENODEV),
+                    Ok("5
+"),
+                    Ok("2
+"),
+                ],
+                Err(ErrorKind::NotFound),
+            ),
+            (
+                [
+                    Ok("2
+"),
+                    Err(ENODEV),
+                    Ok("2
+"),
+                ],
+                Err(ErrorKind::NotFound),
+            ),
+            (
+                [
+                    Ok("2
+"),
+                    Ok("5
+"),
+                    Err(ENODEV),
+                ],
+                Err(ErrorKind::NotFound),
+            ),
+            (
+                [
+                    Err(EINVAL),
+                    Ok("5
+"),
+                    Ok("2
+"),
+                ],
+                Err(ErrorKind::NotFound),
+            ),
+            (
+                [
+                    Ok("2
+"),
+                    Ok("5
+"),
+                    Err(EINVAL),
+                ],
+                Err(ErrorKind::NotFound),
+            ),
+            (
+                [
+                    Ok("2
+"),
+                    Err(EINVAL),
+                    Ok("2
+"),
+                ],
+                Err(ErrorKind::InvalidInput),
+            ), // only the index says "gone" with it
+            (
+                [
+                    Err(EACCES),
+                    Ok("5
+"),
+                    Ok("2
+"),
+                ],
+                Err(ErrorKind::PermissionDenied),
+            ),
+        ];
+        for (reads, want) in rows {
+            let mut next = reads.into_iter();
+            let read = |_: &Path| next.next().unwrap().map(String::from).map_err(Error::from_raw_os_error);
+            let got = sys::reading_with(&root.path().join("sys/class/net/eth0"), read);
+            assert_eq!(got.map(|r| r.queues[&0]).map_err(|e| e.kind()), want, "{reads:?}");
+        }
     }
 
     /// The interface was not there for the other counters of the line: the line says it one time, and it has no
