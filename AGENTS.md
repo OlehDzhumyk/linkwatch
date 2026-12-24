@@ -1,91 +1,65 @@
 # linkwatch: notes for AI agents
 
-Read the linked docs; do not ask for a recap.
-This file has a byte budget (gate `context-bytes`, `.agent-kit.toml`): cut text before you add text.
-
 ## What this is
 
 A Linux service that measures a home connection for days on Wi-Fi and Ethernet at the same
-second, and names where it fails (a layer, or the measuring
-host itself). Pure Rust, no subprocesses, explicit timeouts.
-Structure and plan: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Module rules:
-[docs/CONTRACTS.md](docs/CONTRACTS.md). Decisions: [docs/adr/](docs/adr/).
+second, and names where it fails (a layer, or the measuring host).
+Pure Rust, no subprocesses, explicit timeouts. Structure: [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Module rules: [CONTRACTS.md](docs/CONTRACTS.md). Decisions: [docs/adr/](docs/adr/).
 
 ## Glossary
 
-- **path**: one interface (`wlo1`, `eth0`) probed every tick (1 s) to gateway, ISP hop, internet, DNS.
-- **path state**: one path in one tick (`PathState`).
+- **path**: one interface (`wlo1`, `eth0`) probed every tick (1 s) to gateway, ISP hop, internet, DNS. `PathState`: one path in one tick.
 - **layer verdict** (`Verdict`): *where* the paths broke. `classify::verdict`.
 - **attribution** (`Attribution`): *whether the network is to blame* and how sure. `analyze::attribution`.
 - **episode**: a run of bad ticks on one path. **incident**: overlapping episodes of different paths.
-- **observer**: the measuring host. Its own faults (CPU, power save, USB resets) must never be blamed on the network.
+- **observer**: the measuring host. Never blame its faults (CPU, power save, USB resets) on the network.
 - **masking**: a condition (busy channel, power save, gaps) that blinds a conclusion; the finding becomes `inconclusive`.
-- **headline**: the one sentence a person reads first. Only `verdict::headline` makes it.
+- **headline**: the sentence a person reads first. Only `verdict::headline` makes it.
 - **golden fixture**: a recorded session in `testdata/golden/<name>/` with `expect.json` and `snapshot.json`.
 
-## Layers (who may import whom)
+## Structure and size rules
 
-Each layer is crates (`lw-*`, list: ARCHITECTURE §3.0); Cargo and each `clippy.toml` enforce it.
-Pure core: `crates/lw-model`, `crates/lw-core`. Config: `lw-config`. State: `lw-live`.
-Services: `session` (the only session loader), `run` (live measurement), `check` (preflight).
-Surfaces: `main.rs` and `cli/` (CLI), `web`, `support_report`. They format; they hold no rules.
-Adapters: `probe`, `link`, `wifi`, `host`, `lan`, `store`.
-Extensions: `lw-router`, `lw-notify`, `lw-tls`, `lw-site`, `lw-security`, `lw-speed`.
-Only `router-audit`, `cve` and `alerts` are cargo features.
-A rule lives in exactly one place; search before you write one.
-
-## Size rules (CI enforces them)
-
-- A function: at most 80 lines (`clippy.toml`). A file: at most 500 lines (800 for test files).
-- Old long functions: `tools/size-baseline.json`; files: `ratchet-baseline.toml`. When you touch one, make it smaller.
-- Before you add a branch to a long `match` or a step to a long function, extract a function.
-- New code: one concept per file; small structs with typed fields, not maps of strings.
-- Thresholds are named constants in a `limits` module, each with a reason.
+Crates and import order: ARCHITECTURE §3.0. Core crates are pure. Surfaces (CLI, web, support report) hold no rules.
+A rule lives in exactly one place; search before you write one. A threshold is a named constant with a reason.
+Limits: a function 80 lines, a file 500, a test file 800. When you touch an old long one, make it smaller; do not raise a baseline.
 
 ## Ways to hurt yourself
 
-Each rule and what enforces it: [docs/process/rules-map.md](docs/process/rules-map.md).
+Enforcers: [rules-map.md](docs/process/rules-map.md).
 
-1. **Leaking private data.** The repository is public. Real sessions only in
-   `testdata/golden/local-*` (gitignored); never commit or print their raw lines. No home paths,
-   LAN IPs, SSIDs, place names, router models in commits or fixtures.
-2. **Loading the measuring host.** While `ssh lab` records a live session, run no build or test
-   there: it makes observer incidents. Owner 2026-12-22: it does not record; it is a CI host.
-3. **Changing golden files to make a test pass.** A refactor must not change any
-   `expect*.json` / `snapshot*.json`. Only an intended behaviour change may; explain each diff
-   entry.
-4. **Touching other Docker containers or volumes.** Locally use only volume `lw-target-local`.
+1. **Leaking private data.** The repository is public. Real sessions only in `testdata/golden/local-*`
+   (gitignored); never commit or print their raw lines, or send them to a CI host. No home paths, LAN IPs, SSIDs,
+   place names, router models in commits or fixtures.
+2. **Loading the measuring host.** No build, test or heavy work on it while it records. `ssh lab` does not record now: it is a CI host.
+3. **Changing golden files to make a test pass.** Only an intended behaviour change may change
+   `expect*.json` / `snapshot*.json`; explain each diff entry.
+4. **Touching other Docker containers or volumes.** Use only volume `lw-target-local`.
 5. **Pushing or merging.** Agents commit on their branch and stop. The owner's session merges.
-6. **Secrets.** Never read `.env` files (deny rows and the classifier block it). Never echo a password or token, or put one in a task text or commit.
+6. **Secrets.** Never read `.env` files. No password or token in output, a task text or a commit.
 
 ## Hit every surface
 
-A fix on one path only is the common defect. Say which applied:
+The common defect is a fix on one path only. Say which applied:
 
 - **Entry points**: CLI, web API, live monitor.
 - **Verdicts**: a new `Verdict` or `Attribution` value reaches `verdict::headline`, Markdown,
   support pack, web UI, advisor, alerts.
 - **Strings**: message codes (`Msg`) with English text; UI strings in
-  `src/web/ui/src/locale_en.ts` and `locale_uk.ts` (natural Ukrainian; never Russian).
-- **API types**: ts-rs bindings in `src/web/ui/src/api/` are generated by `cargo test`; commit them.
+  `src/web/ui/src/locale_en.ts` and `locale_uk.ts` (natural Ukrainian, never Russian).
+- **API types**: `cargo test` generates `src/web/ui/src/api/`; commit it.
   UI: from the repo root `npm ci --ignore-scripts && npm run check && npm run build`; commit `dist`.
 - **Features**: `--no-default-features` still passes.
 - **Docs**: CHANGELOG `Unreleased`; a new decision gets an ADR.
 
 ## Verifying
 
-- The Mac cannot build the Linux code (netlink), only portable crates. Commit, run `sh scripts/ci.sh --host-checks`, then
-  clippy and tests of the changed crates and their dependents on a CI host. Full CI: once for a series
-  (when at once: coordinator.md rule 4).
-- `testdata/golden/local-*` never reach the host. A change to a verdict, analysis or session rule
-  also needs `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh` (local Docker).
-- Test behaviour, not implementation: a test must fail when the user-visible result is wrong.
-  Never test for a known defect; fix it, or leave it untested and say so.
-- Test at the lowest layer that fails without your fix. Extend an existing table before adding a test.
-- Copy local fixtures into a worktree first: `cp -R <main checkout>/testdata/golden/local-* testdata/golden/`.
+- The Mac builds only portable crates (netlink). Commit, run `sh scripts/ci.sh --host-checks`, then
+  clippy and tests of the changed crates and their dependents on a CI host. Full CI: coordinator.md rule 4.
+- A change to a verdict, analysis or session rule also needs `TARGET_VOLUME=lw-target-local sh scripts/verify-changed.sh`
+  (local Docker). First: `cp -R <main checkout>/testdata/golden/local-* testdata/golden/`.
+- A test fails when the user-visible result is wrong. Never test for a known defect: fix it, or say that it is untested.
 
 ## Hand-off
 
-Coordinator rules and brief template: [docs/process/coordinator.md](docs/process/coordinator.md).
-Your task is a file in [tasks/](tasks/README.md): set its `status` in your branch.
-Small commits (what and why). Leave no scratch notes.
+Coordinator, briefs: [coordinator.md](docs/process/coordinator.md). Tasks: [tasks/](tasks/README.md); set `status` in your branch.
