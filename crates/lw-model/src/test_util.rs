@@ -1,7 +1,7 @@
 //! Test helpers for the tests of every crate (task 0184), behind the feature `test-util`. The other
 //! crates turn it on in their dev-dependencies; a release build has none.
 
-use crate::{IfaceRole, LinkState, MultiResult, PathState, Sample};
+use crate::{HostSample, IfaceRole, LinkState, MultiResult, PathState, RouterSample, Sample};
 
 /// The one place where the tests write each field of a [`Sample`]: a new field gets its value here.
 ///
@@ -35,5 +35,45 @@ pub fn base_sample() -> Sample {
         freq_mhz: None,
         pkt_delta: None,
         v6: Default::default(),
+    }
+}
+
+/// As [`base_sample`], for a [`HostSample`]: one round of the host monitor in which nothing was read.
+pub fn base_host_sample() -> HostSample {
+    HostSample {
+        cpu_pct: None,
+        load1: None,
+        mem_used_pct: None,
+        mem_avail_mb: None,
+        disk_free_bytes: None,
+        temp_c: None,
+        rpi_throttled: None,
+        throttled: false,
+        clock_synced: None,
+        wifi_power_save: Default::default(),
+        on_battery: None,
+        power_profile: None,
+        tunnel_up: None,
+        vpn_default_route: None,
+    }
+}
+
+/// As [`base_sample`], for a [`RouterSample`]: one poll in which the router gave no value.
+pub fn base_router_sample() -> RouterSample {
+    RouterSample {
+        source: None,
+        model: None,
+        wan_access: None,
+        phy_status: None,
+        wan_status: None,
+        last_error: None,
+        uptime_s: None,
+        link_down_mbps: None,
+        link_up_mbps: None,
+        wan_rx_mbps: None,
+        wan_tx_mbps: None,
+        wan_rx_pps: None,
+        wan_tx_pps: None,
+        bytes_saturated: false,
     }
 }
