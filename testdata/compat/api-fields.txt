@@ -515,6 +515,7 @@ LinkCounters.rx_errors
 LinkCounters.speed_mbps
 LinkCounters.tx_dropped
 LinkCounters.tx_errors
+LinkCounters.tx_watchdog
 LinkState
 LinkState.carrier
 LinkState.gateway
@@ -1744,6 +1745,7 @@ ReaderName = "dns_servers"
 ReaderName = "other"
 ReaderName = "router_upnp"
 ReaderName = "stun"
+ReaderName = "tx_watchdog"
 ReaderName = "wifi_scan"
 ReaderName = "wifi_station"
 ReaderName = "wifi_survey"
@@ -1769,8 +1771,6 @@ ReaderWhy = "not_built"
 ReaderWhy = "other"
 ReaderWhy = "permission"
 ReaderWhy = "unreadable"
-LinkCounters.tx_watchdog
-ReaderName = "tx_watchdog"
 TxWatchdog
 TxWatchdog.grew
 TxWatchdog.meaning

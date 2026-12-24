@@ -143,6 +143,16 @@ mod files {
         }
     }
 
+    #[test]
+    fn an_adapter_that_goes_away_during_the_read_gives_no_value() {
+        let queues = || BTreeMap::from([(0, 5)]);
+        assert_eq!(sys::of_one_adapter(2, queues(), 2).unwrap(), reading(2, &[(0, 5)]).unwrap());
+        assert_eq!(sys::of_one_adapter(2, queues(), 9).unwrap_err().kind(), ErrorKind::InvalidData);
+        // An open file of an interface that is gone gives ENODEV: a missing source, not a failed read.
+        assert_eq!(sys::gone(Error::from_raw_os_error(19)).kind(), ErrorKind::NotFound);
+        assert_eq!(sys::gone(Error::from_raw_os_error(13)).kind(), ErrorKind::PermissionDenied);
+    }
+
     /// The interface was not there for the other counters of the line: the line says it one time, and it has no
     /// watchdog value beside "not there", also when the interface is back.
     #[test]

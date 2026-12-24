@@ -21,11 +21,16 @@ pub(super) fn reading(base: &Path) -> Result<Reading> {
     if queues.is_empty() {
         return Err(Error::new(ErrorKind::NotFound, "no transmit queue"));
     }
-    // The name can go to another adapter while the files are read: then the values have no owner.
-    if number(&base.join("ifindex"))? != ifindex {
+    of_one_adapter(ifindex, queues, number(&base.join("ifindex"))?)
+}
+
+/// The name can go to another adapter while the files are read: then the values have no owner. `first` and `last`
+/// are the interface index before and after the queues.
+pub(super) fn of_one_adapter(first: u64, queues: BTreeMap<u32, u64>, last: u64) -> Result<Reading> {
+    if first != last {
         return Err(Error::new(ErrorKind::InvalidData, "another interface took the name"));
     }
-    Ok(Reading { ifindex, queues })
+    Ok(Reading { ifindex: first, queues })
 }
 
 fn number(file: &Path) -> Result<u64> {
@@ -34,7 +39,7 @@ fn number(file: &Path) -> Result<u64> {
 }
 
 /// A file of an interface that went away after the open gives ENODEV: the source is not there.
-fn gone(e: Error) -> Error {
+pub(super) fn gone(e: Error) -> Error {
     /// `ENODEV`, for which `ErrorKind` has no stable name.
     const NO_DEVICE: i32 = 19;
     if e.raw_os_error() == Some(NO_DEVICE) { Error::from(ErrorKind::NotFound) } else { e }
