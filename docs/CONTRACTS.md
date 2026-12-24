@@ -100,8 +100,9 @@ is never counted as a kept line.
   or no open source), `NotKnown` (open, but this driver sent none yet) or `Sends`; the first two are never "no
   loss". The kernel does not send "no beacon" in a scan, or on a link of Wi-Fi 7 with more than one radio link; "no
   acknowledgement" can be about a direct peer (TDLS). At most 10 events in a burst for each path and kind, then
-  one in 10 s: the count of the others is `lost` of a `gap`. A `gap` without `lost` is messages that the kernel
-  dropped or that could not be read. linkwatch only listens: it never sets a CQM threshold.
+  one in 10 s: the count of the others is `lost` of a `gap`. A `gap` without `lost` says that messages before it
+  can be missing: the kernel dropped them, they could not be read, or the group was opened again (an interface
+  has a new kernel index: a reload of cfg80211 ends each membership without an error). linkwatch only listens: it never sets a CQM threshold.
 - `router.wan_rx_bytes` and `wan_tx_bytes` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that
