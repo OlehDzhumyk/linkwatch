@@ -1,5 +1,6 @@
 //! A random model of a router and a host (task 0826, I5): no stored rate is above the true one. It has sleeps,
-//! failed polls and answers, slow answers, resets at any moment, and overflows.
+//! failed polls and answers, slow answers, resets at any moment, and overflows. A second run has a router that
+//! answers 0 for a total that it cannot read (task 0829).
 
 use super::super::counter_reset::ResetWatch;
 use super::super::limits::{ANSWER_SHARE_MAX, MAX_BYTE_RATE, MAX_PKT_RATE};
@@ -8,6 +9,7 @@ use super::*;
 use std::time::Duration;
 
 const SEQUENCES: u64 = 40_000;
+const SEQUENCES_WITH_ZEROS: u64 = 10_000;
 const POLLS: usize = 12;
 
 /// xorshift64*: a fixed sequence of numbers, so a failure comes again.
@@ -38,10 +40,12 @@ struct World {
     /// The end of each time with one rate, and the rates in it.
     history: Vec<(Duration, [f64; 4])>,
     resets: bool,
+    /// The router answers 0 for a total that it cannot read.
+    zeros: bool,
 }
 
 impl World {
-    fn new(seed: u64) -> Self {
+    fn new(seed: u64, zeros: bool) -> Self {
         let mut random = Random(seed * 2 + 1);
         let u32_span = (1u64 << 32) as f64;
         let bytes = if random.one_in(2) { u32_span } else { f64::MAX };
@@ -58,7 +62,7 @@ impl World {
         let resets = random.one_in(2);
         let fastest = [MAX_BYTE_RATE, MAX_BYTE_RATE, MAX_PKT_RATE, MAX_PKT_RATE].map(|max| max * line);
         let now = Now { real: Duration::from_secs(1000), awake: Duration::ZERO };
-        Self { random, now, counters, spans: [bytes, bytes, u32_span, u32_span], fastest, history: Vec::new(), resets }
+        Self { random, now, counters, spans: [bytes, bytes, u32_span, u32_span], fastest, history: Vec::new(), resets, zeros }
     }
 
     /// `ms` pass, sometimes with a sleep, and the router counts on. It can clear its counters before.
@@ -87,7 +91,8 @@ impl World {
         let (before, after) = (self.random.below(longest), self.random.below(longest));
         let start = self.now;
         self.pass(before);
-        let total = self.counters[i] as u64;
+        let failed = self.zeros && self.random.one_in(8);
+        let total = if failed { 0 } else { self.counters[i] as u64 };
         self.pass(after);
         (!self.random.one_in(25)).then_some(Reading { total, time: PollTime { start, end: self.now } })
     }
@@ -100,9 +105,21 @@ impl World {
 
 #[test]
 fn no_rate_is_above_the_highest_true_rate() {
+    let overflows = run(SEQUENCES, false);
+    assert!(overflows > 1000, "the model has certain overflows: {overflows}");
+}
+
+/// Task 0829. Without a reset no poll has the mark of one.
+#[test]
+fn a_router_that_answers_0_gives_no_rate_above_the_true_one_and_no_false_reset() {
+    run(SEQUENCES_WITH_ZEROS, true);
+}
+
+/// Checks each rate and each reset mark. The result is the number of rates over an overflow.
+fn run(sequences: u64, zeros: bool) -> u64 {
     let (mut rates, mut overflows, mut largest) = (0u64, 0u64, 0.0f64);
-    for seed in 0..SEQUENCES {
-        let mut world = World::new(seed);
+    for seed in 0..sequences {
+        let mut world = World::new(seed, zeros);
         let (mut before, mut resets) = (None, ResetWatch::default());
         let mut last: Readings = [None; 4];
         for _ in 0..POLLS {
@@ -115,7 +132,8 @@ fn no_rate_is_above_the_highest_true_rate() {
             let readings: Readings = std::array::from_fn(|i| world.reading(i));
             let time = PollTime { start, end: world.now };
             let mut sample = RouterSample::default();
-            resets.note("r", readings.map(|r| r.map(|r| r.total)), time);
+            let mark = resets.note("r", readings.map(|r| r.map(|r| r.total)), time);
+            assert!(mark != Some(true) || world.resets, "seed {seed}: a reset mark without a reset");
             note(&mut before, "r".into(), readings, resets.certain(), &mut sample);
             let bytes = |mbps: Option<f64>| mbps.map(|r| r * 1e6 / 8.0);
             let got = [bytes(sample.wan_rx_mbps), bytes(sample.wan_tx_mbps), sample.wan_rx_pps, sample.wan_tx_pps];
@@ -132,6 +150,6 @@ fn no_rate_is_above_the_highest_true_rate() {
             last = readings;
         }
     }
-    println!("{SEQUENCES} sequences, {rates} rates, {overflows} of overflows, largest rate / true rate {largest:.3}");
-    assert!(overflows > 1000, "the model has certain overflows: {overflows}");
+    println!("{sequences} sequences, {rates} rates, {overflows} of overflows, largest rate / true rate {largest:.3}");
+    overflows
 }

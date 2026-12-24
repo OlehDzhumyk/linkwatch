@@ -5,6 +5,9 @@ use super::super::poll_time::Now;
 use super::*;
 use std::time::Duration;
 
+#[path = "zero_totals_tests.rs"]
+mod zero_totals;
+
 const GB: u64 = 1_000_000_000;
 const HOUR: u64 = 3600;
 
@@ -189,11 +192,12 @@ fn a_host_that_does_not_sleep_has_the_rates_as_before() {
         ("a 32-bit total that went back", rx(3 * GB), rx(5000), 15_000, none),
         ("a 64-bit total that went back", rx(90 * GB), rx(5000), 15_000, none),
         ("a total at its limit", rx(TOP), rx(TOP), 15_000, (None, None, None, None, true)),
-        ("faster than each line", rx(0), rx(90 * GB), 15_000, none),
+        // Task 0829: these two rows started at 0. A 0 can be a failed read, so it gives no rate at all now.
+        ("faster than each line", rx(1), rx(90 * GB), 15_000, none),
         (
             "more packets than each line",
-            [None, None, Some(0), Some(0)],
-            [None, None, Some(30_000_001), Some(30_000_000)],
+            [None, None, Some(1), Some(1)],
+            [None, None, Some(30_000_002), Some(30_000_001)],
             15_000,
             (None, None, None, Some(2e6), false),
         ),
@@ -209,6 +213,24 @@ fn a_host_that_does_not_sleep_has_the_rates_as_before() {
         let s = samples(&[(before, time(0)), (after, time(ms))]).remove(1);
         let got = (s.wan_rx_mbps, s.wan_tx_mbps, s.wan_rx_pps, s.wan_tx_pps, s.bytes_saturated);
         assert_eq!(got, want, "{case}");
+    }
+}
+
+/// Task 0829: each of the two byte totals sets the mark, and no packet total does.
+#[test]
+fn a_byte_total_at_its_limit_sets_the_mark_for_both_directions() {
+    let (top, free) = (Some(u64::from(u32::MAX)), Some(7));
+    let rows = [
+        ("received", [top, free, free, free], true),
+        ("sent", [free, top, free, free], true),
+        ("received packets", [free, free, top, free], false),
+        ("sent packets", [free, free, free, top], false),
+    ];
+    for (case, totals, want) in rows {
+        let last = samples(&[(totals, at(0, 0)), (totals, at(15, 0))]).remove(1);
+        let rates = [last.wan_rx_mbps, last.wan_tx_mbps, last.wan_rx_pps, last.wan_tx_pps];
+        assert_eq!(last.bytes_saturated, want, "{case}");
+        assert_eq!(rates, totals.map(|total| (total == free).then_some(0.0)), "{case}: no rate only at the limit");
     }
 }
 
