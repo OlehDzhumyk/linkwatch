@@ -92,6 +92,29 @@ is never counted as a kept line.
   between comes with a later read, with its time in `since` and the hidden changes in `changes`. A reader
   says each state again in each new session and after a restart. `dns_servers` has two counts and never
   an address. A new reader: a value in `ReaderName` and one call of `Ctx::note_read`.
+- `counters.links[].tx_watchdog` (`TxWatchdog`, `crates/lw-model/src/model/tx_watchdog.rs`, task 0650, Linux): the counters
+  `/sys/class/net/<iface>/queues/tx-*/tx_timeout`. Absent is "not read"; `reader_state` of `tx_watchdog` says if the source
+  is missing (`not_here`, `no_source`) or did not read (`failed`). `grew` is the growth
+  since the last line that has the field: `secs` of the line does not apply to it. It is exact for the queues that sysfs
+  shows at both reads; a queue that comes, counts and goes between them is not in it. `why` absent: no other limit.
+  `first_read`: the first value of this name since the reader started, so no `grew`. `new_adapter`: the interface index is
+  another one, so no `grew`. `counter_restart`: a counter is lower than before; no `grew`, and it is never a repair.
+  `after_gap`: reads between gave no value; `grew` covers the whole gap, and no line says when in it the kernel counted.
+  `queues_changed`: queues came or went; `grew` is a lower limit from the queues of both reads, and it is absent when that is
+  0 or when there was a gap too. `other`: a cause of a newer version; take `grew` as not known. `meaning:
+  not_known` (total 0) is never "the adapter works": a driver without a watchdog gives the same 0, and no file of the kernel
+  tells the two apart. A list of drivers would be false: `macb` has a watchdog in the master branch and none in Linux 6.12.
+  Guests and evidence bundles never get `total`.
+  **When the kernel counts** (`dev_watchdog` in `net/sched/sch_generic.c`, read in 3.3, 4.19, 5.7 and 6.12): the driver has
+  `ndo_tx_timeout`, the interface has a carrier, a transmit queue is stopped, and its last packet started longer ago than
+  `dev->watchdog_timeo`. A check adds 1 to one queue only, and a queue that stays stopped adds more: the count is no number
+  of outages. **The waiting time** is 5 s by default (`__netdev_watchdog_up`: a value of 0 or less becomes `5*HZ`). A driver
+  changes it when it sets `watchdog_timeo`: `genet` 2 s; `e1000e`, `igc` and `r8152` set 5 s. No file gives the value in use.
+  The count comes after the waiting time and up to about 1 s of timer rounding. Before Linux 6.10 the check runs only once
+  in each waiting time, so it comes after up to two of them (10 s) and the rounding; a kernel of a distribution can differ.
+  **What it does not say:** which side stopped the queue. Pause frames of the switch can stop it too (by reading, not
+  tested), so a count alone does not clear the network. `mac80211` and `brcmfmac` have no `ndo_tx_timeout` in 6.12: such a
+  Wi-Fi path gives 0 always.
 - The event `radio_notice` (`RadioNoticeEvent`, `crates/lw-model/src/model/radio_notice.rs`, task 0649): the
   kernel said "no beacon" or "no acknowledgement" on a Wi-Fi link (nl80211 CQM). It is a symptom of the link
   between the adapter and the other radio. It does not say which side failed: the adapter, its driver, power save

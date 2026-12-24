@@ -57,7 +57,7 @@ pub(crate) async fn ctx_on(dir: &Path, ifaces: &[&str], mut cfg: Config) -> (Ctx
 }
 
 /// The next record of the feed that `pick` takes.
-async fn next<T>(feed: &mut Feed, mut pick: impl FnMut(&Record) -> Option<T>) -> T {
+pub(crate) async fn next<T>(feed: &mut Feed, mut pick: impl FnMut(&Record) -> Option<T>) -> T {
     let wait = async {
         loop {
             if let Some(found) = pick(&feed.recv().await.expect("the live feed").rec) {

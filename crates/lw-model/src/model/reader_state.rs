@@ -26,6 +26,9 @@ pub enum ReaderName {
     WifiNotices,
     /// The list of DNS servers of the host, for the two counts of [`ReaderStateEvent`].
     DnsServers,
+    /// The transmit watchdog counters of a path: `tx_watchdog` in the records `counters` (Linux). `on` says that
+    /// the counters were read, not that the driver has a watchdog.
+    TxWatchdog,
     /// A name of a newer version.
     #[serde(other)]
     Other,

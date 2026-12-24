@@ -517,6 +517,7 @@ LinkCounters.rx_errors
 LinkCounters.speed_mbps
 LinkCounters.tx_dropped
 LinkCounters.tx_errors
+LinkCounters.tx_watchdog
 LinkState
 LinkState.carrier
 LinkState.gateway
@@ -1760,6 +1761,7 @@ ReaderName = "dns_servers"
 ReaderName = "other"
 ReaderName = "router_upnp"
 ReaderName = "stun"
+ReaderName = "tx_watchdog"
 ReaderName = "wifi_scan"
 ReaderName = "wifi_station"
 ReaderName = "wifi_survey"
@@ -1785,3 +1787,20 @@ ReaderWhy = "not_built"
 ReaderWhy = "other"
 ReaderWhy = "permission"
 ReaderWhy = "unreadable"
+TxWatchdog
+TxWatchdog.grew
+TxWatchdog.meaning
+TxWatchdog.queues
+TxWatchdog.total
+TxWatchdog.why
+WatchdogMeaning
+WatchdogMeaning = "counts"
+WatchdogMeaning = "not_known"
+WatchdogMeaning = "other"
+WatchdogWhy
+WatchdogWhy = "after_gap"
+WatchdogWhy = "counter_restart"
+WatchdogWhy = "first_read"
+WatchdogWhy = "new_adapter"
+WatchdogWhy = "other"
+WatchdogWhy = "queues_changed"

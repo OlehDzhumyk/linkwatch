@@ -401,6 +401,19 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
     }
 }
 
+/// Task 0650: a guest sees the change of the transmit watchdog and its limits, never the raw total.
+#[test]
+fn a_guest_gets_the_watchdog_without_its_total() {
+    use crate::model::{LinkCounters, RunCounters, TxWatchdog, WatchdogMeaning, WatchdogWhy};
+    let line = |total| {
+        let w = TxWatchdog { queues: 4, total, grew: Some(2), why: Some(WatchdogWhy::QueuesChanged), meaning: WatchdogMeaning::Counts };
+        let link = LinkCounters { iface: "eth0".into(), tx_errors: Some(3), tx_watchdog: Some(w), ..Default::default() };
+        Envelope { rec: Record::Counters(RunCounters { links: vec![link], ..Default::default() }), ..env(EventKind::Unknown) }
+    };
+    assert_eq!(*for_role(&line(Some(977)), Role::Owner), line(Some(977)), "the owner gets the line as stored");
+    assert_eq!(*for_role(&line(Some(977)), Role::View), line(None));
+}
+
 /// Task 0491: the form rule of free text. The rows of each form are the table of
 /// `lw_model::mask_text` (task 0492); this one pins that the guest view reads the guest audience.
 #[test]

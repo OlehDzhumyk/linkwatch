@@ -85,6 +85,7 @@ fn link_change(d: Option<u64>) -> LinkCounters {
         rx_crc_errors: d,
         speed_mbps: Some(1000),
         duplex: Some("full".into()),
+        tx_watchdog: None,
     }
 }
 
