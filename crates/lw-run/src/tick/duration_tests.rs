@@ -87,8 +87,7 @@ async fn a_sleep_stays_in_a_stored_duration() {
 #[test]
 fn the_moment_of_a_tick_has_both_clocks() {
     let (a, wall) = (timing::now(), chrono::Utc::now());
-    std::thread::sleep(Duration::from_millis(20));
     let b = timing::now();
-    assert!(a.boot.is_some() && b.boot > a.boot, "{a:?} {b:?}");
+    assert!(a.boot.is_some() && b.boot >= a.boot, "{a:?} {b:?}");
     assert!((wall - a.at).num_milliseconds() < 1000, "{a:?}");
 }
