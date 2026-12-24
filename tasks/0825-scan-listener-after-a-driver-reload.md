@@ -18,7 +18,7 @@ Round 1 of the review of 0649 (`reviews/2026-12-24-0649-*`, f7). When the module
 - [ ] It uses the same rule as the listener of 0649. There is no second copy of that rule.
 - [ ] The time between is a stored gap, and the reader state is never "on" when the open fails.
 - [ ] A search for each other long-lived netlink socket of the program: one row each in this file, with "repaired" or why it is correct.
-- [ ] Review 0649 round 2, f10: a flow of messages with no pause of 500 ms delays the look of the notice listener without end. The states of the paths still come, and the index is read at most one time in the look period.
+- [ ] Review 0649 round 2, f3: a flow of messages with no pause of 500 ms delays the look of the notice listener without end. The states of the paths still come, and the index is read at most one time in the look period.
 
 ## How to check
 
