@@ -54,6 +54,7 @@ fn fingerprint() -> NetworkFingerprint {
     NetworkFingerprint { gateway_ip: Some(IP), gateway_mac: Some(text()), subnet: Some(text()), bssids: vec![text()], isp_hop: Some(IP) }
 }
 
+/// In full on purpose, not from `base_sample`: a new field must stop the build here (task 0184).
 fn sample() -> Sample {
     Sample {
         v6: Sample6 {

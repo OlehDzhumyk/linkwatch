@@ -6,6 +6,7 @@
 use super::*;
 use crate::analyze::attribution::NetworkCause;
 use crate::analyze::reclassify::Reclassifier;
+use crate::model::test_util::base_sample;
 use crate::model::{ClassTally, Classify, DnsAnswer, DnsClass};
 use std::net::Ipv4Addr;
 
@@ -44,7 +45,6 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Sample {
     let dns = asked.then(|| if answer.is_answer() { ProbeResult::ok(12.0) } else { ProbeResult::fail("dns_servfail") });
     let net_ok = if out && !o.internet { 0 } else { 3 };
     Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: Some(LinkState {
@@ -63,16 +63,7 @@ fn sample_at(iface: &str, role: IfaceRole, i: i64, o: Outage) -> Sample {
         dns_answer: asked.then_some(answer),
         dns_used: asked.then_some(class != DnsClass::Public),
         dns,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        state: PathState::Unknown,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

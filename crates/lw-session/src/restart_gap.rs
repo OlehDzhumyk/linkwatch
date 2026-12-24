@@ -125,6 +125,7 @@ fn written_before(start: LineKey, line: LineKey) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::test_util::base_sample;
     use crate::model::{IfaceRole, PathState, Sample};
 
     fn at(s: f64) -> DateTime<Utc> {
@@ -156,28 +157,11 @@ mod tests {
 
     fn sample() -> Record {
         Record::Sample(Sample {
-            v6: Default::default(),
             iface: "eth0".into(),
             role: IfaceRole::Ethernet,
             link: Default::default(),
-            gw: None,
-            isp: None,
-            net: Default::default(),
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state: PathState::Ok,
-            speedtest_active: false,
-            scan_active: false,
-            scan_external: None,
-            overrun: false,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         })
     }
 

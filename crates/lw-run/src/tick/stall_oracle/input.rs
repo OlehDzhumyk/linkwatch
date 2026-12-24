@@ -2,6 +2,7 @@
 //! both with carrier and an address. Every probe of a dead path times out.
 
 use super::*;
+use crate::model::test_util::base_sample;
 
 /// One tick of both paths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,7 +91,6 @@ pub(super) fn sample(iface: &str, role: IfaceRole, t: Letter) -> Sample {
     let up = t.up(role);
     let probe = if up || t == Letter::UpDead { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: Some(LinkState {
@@ -105,22 +105,9 @@ pub(super) fn sample(iface: &str, role: IfaceRole, t: Letter) -> Sample {
             tx_bytes: 0,
         }),
         gw: Some(probe),
-        isp: None,
         net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        state: PathState::Unknown,
-        speedtest_active: false,
         overrun: t.late(),
         scan_active: matches!(t, Letter::Scan | Letter::ScanDead) && role == IfaceRole::Wifi,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }

@@ -2,6 +2,7 @@
 
 use super::dns::DnsMemory;
 use crate::model::DnsClass::{Provider, Public, Router};
+use crate::model::test_util::base_sample;
 use crate::model::{DnsClass, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Sample};
 
 /// (case, DNS queries in order as (class, answered), `dns_used` of the router queries, the path
@@ -22,28 +23,13 @@ fn query(class: Option<DnsClass>, ok: bool, router_used: Option<bool>) -> Sample
 
 fn sample(class: Option<DnsClass>, ok: bool) -> Sample {
     Sample {
-        v6: Default::default(),
         iface: "wlo1".into(),
         role: IfaceRole::Wifi,
         link: Some(LinkState { carrier: true, ..LinkState::default() }),
-        gw: None,
-        isp: None,
-        net: MultiResult::default(),
-        tcp: None,
         dns: Some(if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("dns_servfail") }),
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: PathState::Ok,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
         dns_class: class,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

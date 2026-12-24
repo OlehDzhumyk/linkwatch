@@ -36,6 +36,7 @@ sd-notify = "0.5.0"
 alerts = ["lw-notify/alerts"]
 
 [dev-dependencies]
+lw-model = { workspace = true, features = ["test-util"] }
 lw-session = { workspace = true }
 # Holds the bundle job of a closed session (task 0607).
 lw-store = { workspace = true, features = ["test-util"] }

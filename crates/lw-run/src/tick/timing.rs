@@ -95,6 +95,7 @@ impl TickClock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::test_util::base_sample;
 
     const S: u64 = 1_000_000_000;
 
@@ -174,28 +175,14 @@ mod tests {
     /// A good Wi-Fi tick with the gateway RTT `gw_ms` and the flag `overrun`.
     fn sample(gw_ms: f64, overrun: bool) -> Sample {
         Sample {
-            v6: Default::default(),
             iface: "wlo1".into(),
             role: IfaceRole::Wifi,
             link: Some(LinkState { present: true, up: true, carrier: true, ..LinkState::default() }),
             gw: Some(ProbeResult::ok(gw_ms)),
-            isp: None,
             net: MultiResult { ok: 3, of: 3, rtt_ms: Some(15.0), host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state: PathState::Ok,
-            speedtest_active: false,
             overrun,
-            scan_active: false,
-            scan_external: None,
-            t: None,
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         }
     }
 

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::config::Classify;
+use crate::model::test_util::base_sample;
 use crate::tick::{IspHop, PathSet};
 use chrono::{DateTime, TimeZone, Utc};
 use lw_session as session;
@@ -39,7 +40,6 @@ fn sample(iface: &str, role: IfaceRole, p: Probe, at: DateTime<Utc>) -> Sample {
     let read = !matches!(p, Probe::UnreadUp | Probe::Blind);
     let gw = linked.then(|| ProbeResult::ok(2.0));
     Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: read.then(|| LinkState {
@@ -51,23 +51,9 @@ fn sample(iface: &str, role: IfaceRole, p: Probe, at: DateTime<Utc>) -> Sample {
             ..LinkState::default()
         }),
         gw,
-        isp: None,
         net: MultiResult { ok: if up { 3 } else { 0 }, of: 3, rtt_ms: up.then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        state: PathState::Unknown,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
         t: Some(at),
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

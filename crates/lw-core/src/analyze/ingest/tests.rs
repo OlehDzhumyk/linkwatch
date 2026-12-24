@@ -2,6 +2,7 @@
 
 use super::super::rtt_counts::RttCounts;
 use super::*;
+use crate::model::test_util::base_sample;
 
 fn at(s: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000 + s, 0).unwrap()
@@ -9,28 +10,13 @@ fn at(s: i64) -> DateTime<Utc> {
 
 fn sample(iface: &str, state: PathState) -> Sample {
     Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role: if iface.starts_with('w') { IfaceRole::Wifi } else { IfaceRole::Ethernet },
         link: Some(LinkState { carrier: true, ..LinkState::default() }),
         gw: Some(if is_bad(state) { ProbeResult::fail("timeout") } else { ProbeResult::ok(2.0) }),
-        isp: None,
         net: MultiResult { ok: if is_bad(state) { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state,
-        speedtest_active: false,
-        scan_active: false,
-        scan_external: None,
-        overrun: false,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

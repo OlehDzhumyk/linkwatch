@@ -63,3 +63,6 @@ pub use signals::{Platform, Signal, SignalMissing, SignalSet};
 // Task 0662: which adapter, driver and kernel measured a path.
 mod adapter_id;
 pub use adapter_id::AdapterId;
+// Task 0184: the base `Sample` of the tests of every crate.
+#[cfg(any(test, feature = "test-util"))]
+pub mod test_util;

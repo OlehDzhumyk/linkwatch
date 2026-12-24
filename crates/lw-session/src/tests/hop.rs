@@ -2,6 +2,7 @@
 //! hop address, and the web line cap (task 0187).
 
 use super::*;
+use crate::model::test_util::base_sample;
 use crate::model::{Envelope, EventKind, IfaceRole, LinkState, MultiResult, PathState, ProbeResult, Record, Sample, Verdict};
 use chrono::{DateTime, Utc};
 
@@ -15,7 +16,6 @@ pub(super) fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, sta
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     let role = if iface == "eth0" { IfaceRole::Ethernet } else { IfaceRole::Wifi };
     let s = Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: Some(LinkState {
@@ -29,21 +29,9 @@ pub(super) fn sample(iface: &str, sec: i64, mono: u64, isp: bool, net: bool, sta
         gw: Some(probe(true)),
         isp: Some(probe(isp)),
         net: MultiResult { ok: if net { 3 } else { 0 }, of: 3, rtt_ms: net.then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state,
-        speedtest_active: false,
-        scan_active: false,
-        scan_external: None,
-        overrun: false,
         t: Some(at(sec)),
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     };
     Envelope { v: 1, run: "r1".into(), seq: mono, ts: at(sec), mono_ns: mono * 1_000_000_000, rec: Record::Sample(s) }
 }

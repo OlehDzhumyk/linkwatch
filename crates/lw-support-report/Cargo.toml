@@ -25,6 +25,7 @@ ts = ["dep:ts-rs", "lw-core/ts", "lw-router/ts", "lw-session/ts", "lw-site/ts"]
 
 [dev-dependencies]
 lw-core = { workspace = true, features = ["test-util"] }
+lw-model = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

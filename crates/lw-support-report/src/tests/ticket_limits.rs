@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::analyze::{Analyzer, Opts};
-use lw_model::{Envelope, LinkState, MultiResult, ProbeResult, Record, Sample};
+use crate::model::test_util::base_sample;
+use lw_model::{Envelope, MultiResult, ProbeResult, Record, Sample};
 
 const POINTS: [&str; 5] = ["kitchen", "bedroom", "hall", "office", "balcony"];
 const DOWN: std::ops::Range<i64> = 300..360;
@@ -13,10 +14,8 @@ const DOWN: std::ops::Range<i64> = 300..360;
 fn tick(iface: &str, role: IfaceRole, up: bool, proof: bool) -> Sample {
     let fail = || ProbeResult::fail("timeout");
     Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
-        link: Some(LinkState::default()),
         gw: Some(if proof && !up { ProbeResult::ok(2.0) } else { fail() }),
         isp: Some(if up { ProbeResult::ok(5.0) } else { fail() }),
         net: if up {
@@ -24,21 +23,8 @@ fn tick(iface: &str, role: IfaceRole, up: bool, proof: bool) -> Sample {
         } else {
             MultiResult { ok: 0, of: 3, rtt_ms: None, host_ms: None }
         },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: if up { PathState::Ok } else { PathState::IspDown },
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

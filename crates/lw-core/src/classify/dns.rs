@@ -109,7 +109,8 @@ impl DnsMemory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{IfaceRole, LinkState, MultiResult, PathState};
+    use crate::model::test_util::base_sample;
+    use crate::model::{IfaceRole, LinkState, PathState};
 
     fn fail() -> ProbeResult {
         ProbeResult::fail("timeout")
@@ -129,28 +130,13 @@ mod tests {
 
         fn tick(&mut self, dns: Option<ProbeResult>, own_activity: bool, carrier: bool) -> &DnsMemory {
             let s = Sample {
-                v6: Default::default(),
                 iface: "wlo1".into(),
                 role: IfaceRole::Wifi,
                 link: Some(LinkState { carrier, ..LinkState::default() }),
-                gw: None,
-                isp: None,
-                net: MultiResult::default(),
-                tcp: None,
                 dns,
-                rx_delta: Some(0),
-                tx_delta: Some(0),
                 state: PathState::Ok,
-                speedtest_active: false,
-                scan_active: false,
-                scan_external: None,
                 overrun: self.late,
-                t: None,
-                freq_mhz: None,
-                dns_class: None,
-                dns_answer: None,
-                dns_used: None,
-                pkt_delta: None,
+                ..base_sample()
             };
             self.m.record(&s, super::super::discounted(own_activity, self.late));
             &self.m

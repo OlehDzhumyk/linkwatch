@@ -19,5 +19,5 @@ check() {
   echo "check-portable: $target $*"
   cargo check --locked --workspace --exclude lw-tls --all-targets --no-default-features "$@" --target "$target"
 }
-check --features linkwatch/router-audit,lw-core/clap,lw-core/test-util,lw-store/test-util,lw-web/ts
+check --features linkwatch/router-audit,lw-core/clap,lw-core/test-util,lw-model/test-util,lw-store/test-util,lw-web/ts
 check

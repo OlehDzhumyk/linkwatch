@@ -7,6 +7,7 @@
 
 use crate::limits::BUILD_RSS_BOUND_KB;
 use crate::live::Live;
+use crate::model::test_util::base_sample;
 use crate::model::*;
 use crate::store::synth::{self, SynthSession};
 use crate::test_util::start_with_state;
@@ -50,28 +51,12 @@ fn rss_kb() -> u64 {
 fn sample(iface: &str, role: IfaceRole, state: PathState, gw_rtt: f64) -> Record {
     let bad = matches!(state, PathState::LanDown | PathState::IspDown);
     Record::Sample(Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
-        link: Some(LinkState::default()),
         gw: Some(if bad { ProbeResult::fail("timeout") } else { ProbeResult::ok(gw_rtt) }),
-        isp: None,
         net: MultiResult { ok: if bad { 0 } else { 3 }, of: 3, rtt_ms: Some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     })
 }
 

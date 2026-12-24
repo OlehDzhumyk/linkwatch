@@ -17,6 +17,9 @@ ts-rs = { workspace = true, optional = true }
 
 [features]
 ts = ["dep:ts-rs"]
+# Test helpers that the tests of other crates use too (`test_util::base_sample`). They turn it on
+# in their dev-dependencies; a release build has none.
+test-util = []
 
 [lints]
 workspace = true

@@ -2,6 +2,7 @@
 
 use crate::api::iface_filter::IfaceFilter;
 use crate::live::Live;
+use crate::model::test_util::base_sample;
 use crate::model::{Envelope, Record, SessionMeta};
 use crate::test_util::*;
 use std::sync::Arc;
@@ -74,28 +75,14 @@ fn write_old_session(data_dir: &std::path::Path) {
         ts: old_t,
         mono_ns: 0,
         rec: Record::Sample(crate::model::Sample {
-            v6: Default::default(),
             iface: "wlo1".into(),
             role: crate::model::IfaceRole::Wifi,
-            link: Some(crate::model::LinkState::default()),
             gw: Some(crate::model::ProbeResult::ok(4.0)),
-            isp: None,
             net: crate::model::MultiResult { ok: 3, of: 3, rtt_ms: Some(12.0), host_ms: None },
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state: crate::model::PathState::Ok,
-            speedtest_active: false,
-            overrun: false,
-            scan_active: false,
-            scan_external: None,
             t: Some(old_t),
             freq_mhz: Some(5180),
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         }),
     };
     let day_name = format!("samples-{}.jsonl", old_t.format("%Y%m%d"));
@@ -149,28 +136,14 @@ async fn old_session_minutes_still_readable() {
 /// A samples line of `wlo1` at `ts`.
 fn sample_line(seq: u64, ts: chrono::DateTime<chrono::Utc>) -> String {
     let rec = Record::Sample(crate::model::Sample {
-        v6: Default::default(),
         iface: "wlo1".into(),
         role: crate::model::IfaceRole::Wifi,
-        link: Some(crate::model::LinkState::default()),
         gw: Some(crate::model::ProbeResult::ok(4.0)),
-        isp: None,
         net: crate::model::MultiResult { ok: 3, of: 3, rtt_ms: Some(12.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: crate::model::PathState::Ok,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
         t: Some(ts),
         freq_mhz: Some(5180),
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     });
     serde_json::to_string(&Envelope { v: 1, run: "r".into(), seq, ts, mono_ns: 0, rec }).unwrap()
 }

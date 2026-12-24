@@ -25,6 +25,7 @@ ts = ["dep:ts-rs", "lw-model/ts", "lw-core/ts"]
 [dev-dependencies]
 flate2 = { workspace = true }
 lw-core = { workspace = true, features = ["test-util"] }
+lw-model = { workspace = true, features = ["test-util"] }
 lw-store = { workspace = true, features = ["test-util"] }
 proptest = { workspace = true }
 tempfile = { workspace = true }

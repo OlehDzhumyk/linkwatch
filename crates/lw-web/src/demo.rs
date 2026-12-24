@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::live::{IfaceLive, MinuteBucket, OpenRun, RunOrigin};
+use crate::model::test_util::base_sample;
 use crate::model::*;
 use chrono::{DurationRound, TimeDelta, Utc};
 
@@ -31,7 +32,6 @@ fn wifi_minutes(now: chrono::DateTime<Utc>, wifi: bool) -> std::collections::Vec
 
 pub(crate) fn sample(name: &str, role: IfaceRole) -> Sample {
     Sample {
-        v6: Default::default(),
         iface: name.into(),
         role,
         link: Some(LinkState {
@@ -44,23 +44,10 @@ pub(crate) fn sample(name: &str, role: IfaceRole) -> Sample {
             ..Default::default()
         }),
         gw: Some(ProbeResult::ok(3.2)),
-        isp: None,
         net: MultiResult { ok: 3, of: 3, rtt_ms: Some(17.5), host_ms: None },
-        tcp: None,
         dns: Some(ProbeResult::fail("timeout")),
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: PathState::Ok,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

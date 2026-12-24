@@ -4,13 +4,13 @@
 
 use super::*;
 use crate::config::Classify;
+use crate::model::test_util::base_sample;
 use crate::model::{Envelope, LinkState, MultiResult, ProbeResult, Record};
 
 /// One tick of a path: the gateway answers; the internet answers when `net` is true.
 pub(super) fn sample(iface: &str, role: IfaceRole, net: bool) -> Sample {
     let probe = |ok: bool| if ok { ProbeResult::ok(5.0) } else { ProbeResult::fail("timeout") };
     Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: Some(LinkState {
@@ -25,23 +25,8 @@ pub(super) fn sample(iface: &str, role: IfaceRole, net: bool) -> Sample {
             tx_bytes: 0,
         }),
         gw: Some(probe(true)),
-        isp: None,
         net: MultiResult { ok: if net { 3 } else { 0 }, of: 3, rtt_ms: net.then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
-        state: PathState::Unknown,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

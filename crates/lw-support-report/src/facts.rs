@@ -323,6 +323,7 @@ fn measured_paths(ifaces: &[IfaceReport]) -> impl Iterator<Item = &IfaceReport> 
 #[cfg(test)]
 mod power_save_tests {
     use super::*;
+    use crate::model::test_util::base_sample;
     use crate::model::{Envelope, HostSample, LinkState, MultiResult, PathState, ProbeResult, Record, Sample};
     use crate::{RedactionLevel, analyze};
     use pack_rules::RuledOutItem;
@@ -338,24 +339,11 @@ mod power_save_tests {
                 role: IfaceRole::Wifi,
                 link: Some(link),
                 gw: Some(ProbeResult::ok(3.0)),
-                isp: None,
                 net: MultiResult { ok: 3, of: 3, rtt_ms: Some(20.0), host_ms: None },
-                tcp: None,
                 dns: Some(ProbeResult::ok(10.0)),
-                dns_class: None,
-                dns_answer: None,
-                dns_used: None,
-                rx_delta: Some(0),
-                tx_delta: Some(0),
                 state: PathState::Ok,
-                speedtest_active: false,
-                overrun: false,
-                scan_active: false,
-                scan_external: None,
-                t: None,
                 freq_mhz: Some(5180),
-                pkt_delta: None,
-                v6: Default::default(),
+                ..base_sample()
             };
             let env = |rec| Envelope { v: 1, run: "r".into(), seq: i as u64, ts, mono_ns: i as u64 * 1_000_000_000, rec };
             a.push(&env(Record::Sample(s)));

@@ -12,6 +12,7 @@
 //! does not see that cost.
 
 use super::*;
+use crate::model::test_util::base_sample;
 use chrono::Duration;
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -56,28 +57,14 @@ fn envelope(ts: DateTime<Utc>, rec: Record) -> Envelope {
 fn sample(iface: &str, role: IfaceRole, gw_ms: Option<f64>) -> Envelope {
     let ok = gw_ms.is_some();
     let sample = Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role,
         link: Some(LinkState { present: true, up: true, carrier: true, ..Default::default() }),
         gw: Some(gw_ms.map_or_else(|| ProbeResult::fail("timeout"), ProbeResult::ok)),
-        isp: None,
         net: MultiResult { ok: if ok { 3 } else { 0 }, of: 3, rtt_ms: ok.then_some(15.0), host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state: if ok { PathState::Ok } else { PathState::LanDown },
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
         freq_mhz: (role == IfaceRole::Wifi).then_some(5180),
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: None,
+        ..base_sample()
     };
     envelope(start(), Record::Sample(sample))
 }

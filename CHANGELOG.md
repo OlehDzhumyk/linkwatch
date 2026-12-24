@@ -153,6 +153,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 
+- **The tests make each `Sample` from one base value (task 0184):** `lw_model::test_util::base_sample`, behind the feature `test-util`, replaces 44 literals that named every field, in 41 files. A new field of a sample now needs one value for the tests. Product code and the test of the stored format still name every field, so a new field stops the build there. A release build has no `test-util`. No change of behaviour.
 - **A new field stops the build until the guest view and the evidence bundle decide it (task 0751):** both rule sets name every field of a record and of an event. Before, the bundle copied each new number of a record and dropped a new event kind without a word. In the power save map of a host line (`wifi_power_save`), both keep only the keys that hold no address, MAC or network name.
 - **GitHub checks each crate and each feature on macOS and Windows (task 0612):** the new CI job `native` runs `cargo check` with all features on both systems, so a Linux-only call in `lw-tls` or behind `cve` or `alerts` makes it red. It runs no test there.
 - **Each failure scenario that is not `partial` needs a test (task 0152):** `tools/check-scenarios.py` skipped every row of `docs/FAILURE-SCENARIOS.md` without the word "tested", so a new `handled` row had no check. Now it skips only a row whose status, the first word of the last cell, is `partial` (today D6 and D8). An unknown or empty status fails too.

@@ -2,6 +2,7 @@
 //! names stand in their place.
 
 use super::*;
+use crate::model::test_util::base_sample;
 use crate::model::{
     DhcpLeaseEvent, EventKind, HopAnswer, HopClass, HostAlertKind, HostRole, HostSample, IfaceRole, LeaseHost, LeaseInfo, LeaseSource,
     LinkState, MultiResult, PathState, PathTrace, PmtuEvent, PmtuRole, PmtuTrigger, ProbeResult, Record, RouterSample, Sample, ScanBss,
@@ -75,7 +76,6 @@ const PLANTED: [&str; 26] = [
 
 pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample {
     Sample {
-        v6: Default::default(),
         iface: iface.into(),
         role: IfaceRole::Wifi,
         link: Some(LinkState {
@@ -90,23 +90,12 @@ pub(super) fn sample(iface: &str, state: PathState, ts: DateTime<Utc>) -> Sample
             tx_bytes: 2,
         }),
         gw: Some(if state == PathState::Ok { ProbeResult::ok(2.0) } else { ProbeResult::fail("timeout") }),
-        isp: None,
         net: MultiResult { ok: 1, of: 1, rtt_ms: Some(20.0), host_ms: None },
-        tcp: None,
         dns: Some(ProbeResult::ok(9.0).from_server(GATEWAY.into())),
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        rx_delta: Some(0),
-        tx_delta: Some(0),
         state,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
         t: Some(ts),
         freq_mhz: Some(5180),
-        pkt_delta: None,
+        ..base_sample()
     }
 }
 

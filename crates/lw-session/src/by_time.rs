@@ -33,6 +33,7 @@ impl<S: Iterator<Item = Envelope>, E: Iterator<Item = Envelope>> Iterator for By
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::test_util::base_sample;
     use crate::model::{EventKind, Record};
     use chrono::DateTime;
 
@@ -44,28 +45,12 @@ mod tests {
     fn sample(sec: i64, written: i64) -> Envelope {
         let mut e = note(written);
         let s = crate::model::Sample {
-            v6: Default::default(),
             iface: format!("s{sec}"),
             role: crate::model::IfaceRole::Ethernet,
             link: Default::default(),
-            gw: None,
-            isp: None,
-            net: Default::default(),
-            tcp: None,
-            dns: None,
-            rx_delta: Some(0),
-            tx_delta: Some(0),
             state: crate::model::PathState::Ok,
-            speedtest_active: false,
-            scan_active: false,
-            scan_external: None,
-            overrun: false,
             t: Some(DateTime::from_timestamp(1_800_000_000 + sec, 0).unwrap()),
-            freq_mhz: None,
-            dns_class: None,
-            dns_answer: None,
-            dns_used: None,
-            pkt_delta: None,
+            ..base_sample()
         };
         e.rec = Record::Sample(s);
         e

@@ -21,6 +21,9 @@ ts-rs = { workspace = true, optional = true }
 [features]
 ts = ["dep:ts-rs", "lw-model/ts"]
 
+[dev-dependencies]
+lw-model = { workspace = true, features = ["test-util"] }
+
 [lints]
 workspace = true
 

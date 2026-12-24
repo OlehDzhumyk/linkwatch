@@ -30,6 +30,7 @@ clap = ["dep:clap"]
 test-util = []
 
 [dev-dependencies]
+lw-model = { workspace = true, features = ["test-util"] }
 proptest = { workspace = true }
 
 [lints]
