@@ -37,14 +37,29 @@ const HIDDEN_MAC: [u8; 6] = [0x02, 0, 0, 0, 0, 0];
 /// (an incomplete ARP entry), a group address (multicast and broadcast) and [`HIDDEN_MAC`] name none. A
 /// locally administered MAC is a real one: a mesh and a phone have it.
 pub fn names_device(mac: [u8; 6]) -> bool {
-    let group = mac[0] & 1 == 1;
-    !group && mac != [0; 6] && mac != HIDDEN_MAC
+    !is_group(mac) && mac != [0; 6] && mac != HIDDEN_MAC
+}
+
+/// Multicast and broadcast: the lowest bit of the first octet.
+fn is_group(mac: [u8; 6]) -> bool {
+    mac[0] & 1 == 1
 }
 
 /// The MAC of a router or of an access point as 6 octets, `:` or `-` between them. A MAC that names no
 /// device ([`names_device`]) and any other text are missing: `None` is never "the same" and never
 /// "another one".
 pub fn mac_octets(text: &str) -> Option<[u8; 6]> {
+    parse_mac(text).filter(|m| names_device(*m))
+}
+
+/// The group MAC (multicast or broadcast) in `text`. It names no device, so [`mac_octets`] has no answer
+/// for it. A gateway that gives one in ARP is a fact of its own (task 0700).
+pub fn group_mac(text: &str) -> Option<[u8; 6]> {
+    parse_mac(text).filter(|m| is_group(*m))
+}
+
+/// 6 octets of 2 hex digits, `:` or `-` between them. No rule on what the MAC names.
+fn parse_mac(text: &str) -> Option<[u8; 6]> {
     let mut octets = [0u8; 6];
     let mut parts = text.trim().split([':', '-']);
     for o in &mut octets {
@@ -55,7 +70,7 @@ pub fn mac_octets(text: &str) -> Option<[u8; 6]> {
         }
         *o = u8::from_str_radix(p, 16).ok()?;
     }
-    (parts.next().is_none() && names_device(octets)).then_some(octets)
+    parts.next().is_none().then_some(octets)
 }
 
 /// The one text form of a MAC: lower case, with `:`.
@@ -116,6 +131,24 @@ mod tests {
             ("", None),
         ] {
             assert_eq!(mac_octets(text), want, "{text}");
+        }
+    }
+
+    /// Task 0700: a group MAC has its own answer, and it never names a device.
+    #[test]
+    fn a_group_mac_is_multicast_or_broadcast() {
+        for (text, want) in [
+            ("01:00:5e:00:00:01", Some([1, 0, 0x5e, 0, 0, 1])),
+            ("03-BF-00-00-00-01", Some([3, 0xbf, 0, 0, 0, 1])),
+            ("ff:ff:ff:ff:ff:ff", Some([0xff; 6])),
+            ("00:00:00:00:00:00", None),
+            ("02:00:00:00:00:00", None),
+            ("02:00:00:00:00:0a", None),
+            ("01:00:5e:00:00", None),
+            ("", None),
+        ] {
+            assert_eq!(group_mac(text), want, "{text}");
+            assert!(want.is_none() || mac_octets(text).is_none(), "{text} names no device");
         }
     }
 }

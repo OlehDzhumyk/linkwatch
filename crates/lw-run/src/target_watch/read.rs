@@ -11,6 +11,9 @@ use std::net::Ipv4Addr;
 pub(crate) struct GatewayRead {
     pub ip: Option<Ipv4Addr>,
     pub mac: Option<String>,
+    /// The gateway answered ARP with this group MAC (task 0700). It is no identity: only the security
+    /// check reads it. None for a permanent entry: a person wrote it, no device answered.
+    pub group_mac: Option<String>,
     /// The MAC is from a permanent entry: it does not say which router answers now (task 0570).
     pub mac_permanent: bool,
     /// The subnet in its one normal form: the network address and the prefix.
@@ -24,12 +27,14 @@ impl GatewayRead {
         let Some(l) = l.filter(|l| l.carrier && l.ipv4.is_some()) else { return Self::default() };
         let ip = cfg.targets.gateway.and_then(as_v4).or(l.gateway);
         let entry = ip.and_then(|g| link::arp_entry(g, Some(name)));
-        Self {
-            ip,
-            mac_permanent: entry.as_ref().is_some_and(|e| e.permanent),
-            mac: entry.map(|e| e.mac),
-            subnet: l.ipv4.zip(l.prefix_len).map(|(a, p)| subnet_cidr(a.into(), p)),
-        }
+        let subnet = l.ipv4.zip(l.prefix_len).map(|(a, p)| subnet_cidr(a.into(), p));
+        Self { ip, subnet, ..Self::default() }.with_entry(entry)
+    }
+
+    /// The read with the neighbour entry of its gateway.
+    pub(crate) fn with_entry(self, entry: Option<link::ArpEntry>) -> Self {
+        let Some(link::ArpEntry { mac, group_mac, permanent, .. }) = entry else { return self };
+        Self { mac_permanent: permanent && mac.is_some(), group_mac: group_mac.filter(|_| !permanent), mac, ..self }
     }
 
     /// The read of path `name` as a target, with the SSID read at the same moment. A MAC that names no

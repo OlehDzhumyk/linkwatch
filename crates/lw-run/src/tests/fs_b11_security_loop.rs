@@ -51,12 +51,15 @@ pub(super) fn link_of(name: &str, real: Option<LinkState>) -> Option<LinkState> 
     })
 }
 
-/// The gateway read that the loop sees: a faked path has its MAC in the ARP table.
+/// The gateway read that the loop sees: a faked path has its MAC in the ARP table. The ARP reader has no
+/// entry for a MAC that names nothing; there the MAC is in the read as it is, as another system can give it.
 pub(super) fn gateway_of(name: &str, mut read: GatewayRead) -> GatewayRead {
-    if let Some(f) = fake(name) {
+    let Some(f) = fake(name) else { return read };
+    let entry = link::ArpEntry::of(f.gw, f.mac, name, f.permanent);
+    if entry.is_none() {
         (read.mac, read.mac_permanent) = (Some(f.mac.into()), f.permanent);
     }
-    read
+    read.with_entry(entry)
 }
 
 /// The DHCP server that the loop sees: the one of the faked path, else the one in the lease files.
@@ -208,6 +211,49 @@ async fn a_placeholder_router_mac_is_no_change_and_is_not_stored() {
             }
         }
     }
+}
+
+/// Task 0700 f2: a gateway that answers ARP with a group MAC is one security event. The MAC is never the
+/// router: no MAC change, no new session, not in the record. A permanent entry is what a person wrote.
+#[tokio::test]
+async fn fs_a15_a_group_mac_of_the_gateway_is_an_event_and_no_router() {
+    const MULTI: Fake = Fake { mac: "03:bf:00:00:00:01", ..ROUTER_A };
+    const BROAD: Fake = Fake { mac: "ff:ff:ff:ff:ff:ff", ..ROUTER_A };
+    const WRITTEN: Fake = Fake { permanent: true, ..MULTI };
+    const ZERO: Fake = Fake { mac: "00:00:00:00:00:00", ..ROUTER_A };
+    let real = Some(ROUTER_A.mac);
+    let rows = [
+        ("real, group, real", ROUTER_A, vec![ROUTER_A, MULTI, MULTI, ROUTER_A], vec![MULTI.mac], real),
+        ("group from the first read", MULTI, vec![MULTI, MULTI, MULTI], vec![MULTI.mac], None),
+        ("group from the first read, then real", MULTI, vec![MULTI, MULTI, ROUTER_A, ROUTER_A], vec![MULTI.mac], real),
+        ("broadcast", ROUTER_A, vec![ROUTER_A, BROAD, BROAD], vec![BROAD.mac], real),
+        ("multicast and broadcast", ROUTER_A, vec![ROUTER_A, MULTI, BROAD, MULTI, BROAD], vec![MULTI.mac, BROAD.mac], real),
+        ("permanent", ROUTER_A, vec![ROUTER_A, WRITTEN, WRITTEN], vec![], real),
+        ("all zeros", ROUTER_A, vec![ROUTER_A, ZERO, ZERO], vec![], real),
+    ];
+    for (case, on, reads, want, router) in rows {
+        let (events, split, mac) = all_of_passes(on, &reads, |_, _| ()).await;
+        assert_eq!((split, mac.as_deref()), (false, router), "{case}");
+        let mut seen = Vec::new();
+        for ev in events {
+            match ev {
+                EventKind::Security { detector, severity, detail, .. } => seen.push((detector, severity, detail)),
+                EventKind::NetworkChange(_) => panic!("{case}: {ev:?}"),
+                EventKind::NetworkInfo { fingerprint } => {
+                    assert!([None, real].contains(&fingerprint.gateway_mac.as_deref()), "{case}: {:?}", fingerprint.gateway_mac);
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(seen.len(), want.len(), "{case}: {seen:?}");
+        for ((detector, severity, detail), mac) in seen.iter().zip(want) {
+            assert_eq!((detector.as_str(), severity.as_str()), ("gateway_group_mac", "medium"), "{case}");
+            assert!(detail.contains(mac), "{case}: {detail}");
+        }
+    }
+    // Home mode: a group MAC is a router that is not known, also in a permanent entry.
+    let read = |f: Fake| GatewayRead::default().with_entry(link::ArpEntry::of(f.gw, f.mac, f.name, f.permanent));
+    assert_eq!([MULTI, WRITTEN].map(|f| (read(f).mac, read(f).mac_permanent)), [(None, false), (None, false)]);
 }
 
 /// Task 0498 (f2): the gateway/DHCP detector reports only a change on the network of the session.

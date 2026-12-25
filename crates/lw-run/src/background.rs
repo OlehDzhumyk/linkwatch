@@ -61,7 +61,7 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
         let read = GatewayRead::of(name, l, &ctx.cfg);
         #[cfg(test)]
         let read = fs_b11_security_loop::gateway_of(name, read);
-        let (gw_ip, mac, sub) = (read.ip, read.mac.clone(), read.subnet.clone());
+        let (gw_ip, mac, group, sub) = (read.ip, read.mac.clone(), read.group_mac.clone(), read.subnet.clone());
         let station = station_of(name, *role, nl.as_mut());
         #[cfg(test)]
         let station = fs_b11_security_loop::station_of(name, station);
@@ -79,6 +79,9 @@ async fn security_pass(ctx: &Ctx, servers: &LeaseServers) {
             let mut evs = if on_lan { sec.check_gateway_dhcp(name, l.gateway, dhcp) } else { Vec::new() };
             if let (Some(g), Some(m)) = (gw_ip, mac.as_deref()) {
                 evs.extend(sec.check_gateway_mac(name, g, m));
+            }
+            if let (Some(g), Some(m)) = (gw_ip, group.as_deref()) {
+                evs.extend(sec.check_gateway_group_mac(name, g, m));
             }
             evs
         };

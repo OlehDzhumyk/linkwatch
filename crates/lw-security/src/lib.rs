@@ -1,11 +1,11 @@
 //! Passive security detectors running over already-collected network signals:
-//! gateway MAC changes (ARP spoofing), rogue DHCP/gateway switches, same-SSID evil-twin APs,
+//! gateway MAC changes (ARP spoofing), a group MAC as the gateway MAC, rogue DHCP/gateway switches, same-SSID evil-twin APs,
 //! and DNS answer anomalies. Pure state machine; bounded dedup sets; fully unit-tested.
 
 // `crate::model::..` keeps the path it had in the root crate.
 use lw_model as model;
 
-use crate::model::{EventKind, ScanReport, mac_octets, mac_text};
+use crate::model::{EventKind, ScanReport, group_mac, mac_octets, mac_text};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::net::Ipv4Addr;
@@ -26,6 +26,7 @@ fn insert_bounded<T: Eq + Hash>(set: &mut HashSet<T>, val: T, cap: usize) -> boo
 pub struct SecurityMonitor {
     gw_macs: HashMap<(String, Ipv4Addr), String>,
     gw_mac_alerted: HashSet<(String, Ipv4Addr, String, String)>,
+    gw_group_alerted: HashSet<(String, Ipv4Addr, String)>,
     cross_iface_alerted: HashSet<(Ipv4Addr, String, String)>,
     iface_gw: HashMap<String, Ipv4Addr>,
     rogue_gw_alerted: HashSet<(String, Ipv4Addr, Ipv4Addr)>,
@@ -82,6 +83,25 @@ impl SecurityMonitor {
             }
         }
         out
+    }
+
+    /// Reports a gateway that answered ARP with a group MAC (task 0700), once per path, gateway and MAC.
+    /// Medium: a load balancer in multicast mode does this and is no attack. The MAC is no identity, so
+    /// the last real one of [`Self::check_gateway_mac`] stays.
+    pub fn check_gateway_group_mac(&mut self, iface: &str, gw_ip: Ipv4Addr, mac: &str) -> Option<EventKind> {
+        let octets = group_mac(mac)?;
+        let mac = mac_text(octets);
+        let what = if octets == [0xff; 6] {
+            format!("the broadcast MAC {mac}, which names no device")
+        } else {
+            format!("the multicast MAC {mac}, which names no device (a load balancer in multicast mode can cause this)")
+        };
+        insert_bounded(&mut self.gw_group_alerted, (iface.to_string(), gw_ip, mac), CAP_TRANSITIONS).then(|| EventKind::Security {
+            detector: "gateway_group_mac".into(),
+            severity: "medium".into(),
+            iface: Some(iface.to_string()),
+            detail: format!("gateway {gw_ip} answered ARP with {what}"),
+        })
     }
 
     /// Detects mid-session default-gateway IP or DHCP server changes (deduplicated per transition).
@@ -295,6 +315,51 @@ mod tests {
             let alerts: Vec<_> = reads.iter().flat_map(|(i, mac)| m.check_gateway_mac(i, Ipv4Addr::new(192, 0, 2, 1), mac)).collect();
             assert_eq!(alerts.len(), want, "{case}: {alerts:?}");
         }
+    }
+
+    /// Task 0700: a group MAC is one event of its own for each path, gateway and MAC. It is no change of
+    /// the router MAC, before or after a real one.
+    #[test]
+    fn a_group_mac_of_the_gateway_is_one_event_and_no_mac_change() {
+        const REAL: &str = "02:11:22:33:44:55";
+        const MULTI: &str = "03:BF:00:00:00:01";
+        const BROAD: &str = "ff:ff:ff:ff:ff:ff";
+        let gw = Ipv4Addr::new(192, 0, 2, 1);
+        let mut m = SecurityMonitor::new();
+        let mut read = |iface: &str, gw, mac: &str| {
+            let mut evs = m.check_gateway_mac(iface, gw, mac);
+            evs.extend(m.check_gateway_group_mac(iface, gw, mac));
+            let of = |ev| match ev {
+                EventKind::Security { detector, severity, iface, detail } => format!("{detector} {severity} {}: {detail}", iface.unwrap()),
+                other => panic!("{other:?}"),
+            };
+            evs.into_iter().map(of).collect::<Vec<_>>()
+        };
+        let multicast = |iface: &str, gw: &str| {
+            vec![format!(
+                "gateway_group_mac medium {iface}: gateway {gw} answered ARP with the multicast MAC 03:bf:00:00:00:01, which names \
+                 no device (a load balancer in multicast mode can cause this)"
+            )]
+        };
+        let broadcast = "gateway_group_mac medium wlo1: gateway 192.0.2.1 answered ARP with the broadcast MAC ff:ff:ff:ff:ff:ff, \
+                         which names no device";
+        assert_eq!(read("wlo1", gw, MULTI), multicast("wlo1", "192.0.2.1"), "the first read");
+        for mac in [REAL, MULTI, "03-bf-00-00-00-01", REAL, "00:00:00:00:00:00", "02:00:00:00:00:00", ""] {
+            assert!(read("wlo1", gw, mac).is_empty(), "{mac}");
+        }
+        assert_eq!(read("wlo1", gw, BROAD), [broadcast], "another group MAC");
+        assert_eq!(read("eth0", gw, MULTI), multicast("eth0", "192.0.2.1"), "another path");
+        assert_eq!(read("wlo1", Ipv4Addr::new(192, 0, 2, 2), MULTI), multicast("wlo1", "192.0.2.2"), "another gateway");
+        // Control: the last real MAC stayed, so another real one is a change.
+        assert!(read("wlo1", gw, "02:11:22:33:44:66")[0].starts_with("gateway_mac_change high"));
+    }
+
+    #[test]
+    fn the_group_mac_events_have_a_bound() {
+        let mut m = SecurityMonitor::new();
+        let macs = (0..=u8::MAX).flat_map(|a| [1, 2].map(|b| format!("03:bf:00:00:{b:02x}:{a:02x}")));
+        let n: usize = macs.map(|mac| m.check_gateway_group_mac("wlo1", Ipv4Addr::new(192, 0, 2, 1), &mac).iter().len()).sum();
+        assert_eq!(n, CAP_TRANSITIONS);
     }
 
     #[test]

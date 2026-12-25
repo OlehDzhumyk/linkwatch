@@ -81,3 +81,26 @@ fn a_pack_with_an_unknown_router_mac_does_not_confirm_the_network() {
         assert!(render_markdown(&pack).contains(&want.replace("{n}", "3")), "{lang:?}");
     }
 }
+
+/// Task 0700 f2: the group MAC of a gateway is in the security notes of the pack in each language, with
+/// the cause that is no attack. The strict pack shows no address.
+#[test]
+fn a_pack_shows_the_group_mac_of_the_gateway_as_a_security_note() {
+    const CAUSE: &str = "which names no device (a load balancer in multicast mode can cause this)";
+    let [mut session, _] = sessions();
+    session.report.security_events.push(format!(
+        "01-01 12:00:00 [medium] gateway_group_mac (eth0): gateway 192.0.2.1 answered ARP with the multicast MAC 03:bf:00:00:00:01, {CAUSE}"
+    ));
+    for lang in [SupportLang::En, SupportLang::Uk] {
+        for redaction in [RedactionLevel::Standard, RedactionLevel::Strict] {
+            let input =
+                SupportInput { sessions: std::slice::from_ref(&session), site: None, router_audit: None, cve: None, router_log: &[] };
+            let pack = build_pack(&input, &SupportOpts { lang, redaction, ..Default::default() });
+            let md = render_markdown(&pack);
+            for text in ["gateway_group_mac", CAUSE] {
+                assert!(md.contains(text), "{lang:?} {redaction:?}: {:#?}", pack.security_notes);
+            }
+            assert!(!md.contains("03:bf:00:00:00:01"), "{lang:?} {redaction:?}: {:#?}", pack.security_notes);
+        }
+    }
+}

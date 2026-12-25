@@ -65,6 +65,16 @@ fn a_push_body_has_no_non_public_address() {
     );
 }
 
+/// Task 0700: the push of a group MAC still tells what happened and what can cause it.
+#[test]
+fn the_push_of_a_group_mac_keeps_its_cause() {
+    let &(_, title, body) = ALERTS.iter().find(|(key, ..)| *key == "security:gateway_group_mac").unwrap();
+    assert_eq!(
+        push(title, body).1,
+        "[eth0] gateway <private address> answered ARP with the multicast MAC <mac>, which names no device (a load balancer in multicast mode can cause this)"
+    );
+}
+
 #[test]
 fn a_long_non_ascii_title_stays_under_one_bound_in_header_bytes() {
     let uk = "Збій".repeat(50);
@@ -92,6 +102,11 @@ const ALERTS: &[(&str, &str, &str)] = &[
         "security:gateway_mac_change",
         "linkwatch security alert: gateway_mac_change (high)",
         "[wlo1] gateway 10.0.0.1 has different MACs across interfaces: eth0=02:00:00:00:00:01 vs wlo1=02:00:00:00:00:02",
+    ),
+    (
+        "security:gateway_group_mac",
+        "linkwatch security alert: gateway_group_mac (medium)",
+        "[eth0] gateway 192.168.1.1 answered ARP with the multicast MAC 03:bf:00:00:00:01, which names no device (a load balancer in multicast mode can cause this)",
     ),
     (
         "security:rogue_gateway",
@@ -134,6 +149,7 @@ fn no_alert_kind_shows_a_token_a_mac_a_lan_address_or_the_ssid() {
         "02:00:00:aa:bb",
         "02:00:00:00:00:0",
         "02:aa:bb:cc:dd:ee",
+        "03:bf:",
         "fe80::",
         "fd12:3456",
         "192.168.",
