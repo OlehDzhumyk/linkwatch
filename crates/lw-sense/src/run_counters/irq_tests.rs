@@ -122,7 +122,7 @@ fn the_record_is_the_same_for_1_cpu_and_64_cpus_and_names_no_device() {
             counts[0] = secs * 50;
             t.put("proc/interrupts", &table(&cpus, &[(44, &counts, "nvme0q1"), (45, &counts, "eth0")]));
             if secs == 2 {
-                return serde_json::to_string(&c.read(secs * S).links).unwrap();
+                return serde_json::to_string(&c.read(secs * S)).unwrap();
             }
             c.read(secs * S);
         }
