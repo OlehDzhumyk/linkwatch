@@ -5,8 +5,8 @@
 use super::transport::{igmp_level, link_packets, packet_counters, socket_levels, tcp_settings_part};
 use super::{Obj, Redactor, Section, codes, holds_private, link};
 use crate::model::{
-    ChannelLoad, Envelope, HostCounters, HostRole, HostSample, Ipv4Scope, LanSample, LinkCounters, MultiResult, ProbeResult, Record,
-    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SurveyEntry, TxWatchdog, WifiStation,
+    ChannelLoad, Envelope, HostCounters, HostRole, HostSample, Ipv4Scope, LanSample, LinkCounters, MultiResult, ProbeRefusal, ProbeResult,
+    Record, RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SurveyEntry, TxWatchdog, WifiStation,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -282,7 +282,7 @@ fn lan(ts: DateTime<Utc>, l: &LanSample) -> Value {
 }
 
 fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
-    let RunCounters { secs, links, host, packets, sockets, tcp_settings, not_seen } = c;
+    let RunCounters { secs, links, host, packets, sockets, tcp_settings, echo_wrong_token, not_seen } = c;
     let ifaces: Vec<&str> = links.iter().map(|l| l.iface.as_str()).collect();
     let not_seen: Vec<String> = not_seen.iter().map(|text| codes::not_seen(text, &ifaces)).collect();
     let links: Vec<Value> = links.iter().map(link_counters).collect();
@@ -295,6 +295,7 @@ fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
         // Absent: not due in this round, or not read.
         .put("sockets", sockets.as_deref().map(socket_levels))
         .put("tcp_settings", tcp_settings.as_deref().map(tcp_settings_part))
+        .put("echo_wrong_token", echo_wrong_token)
         // The sources that this read could not see, as codes. Absent: each source was seen. In a
         // bundle from an older version: not known.
         .put("not_seen", (!not_seen.is_empty()).then_some(not_seen))
@@ -423,9 +424,16 @@ fn dns_role(server: Ipv4Addr, gateway: Option<Ipv4Addr>) -> &'static str {
 
 fn probe(p: Option<&ProbeResult>, gateway: Option<Ipv4Addr>) -> Option<Value> {
     // `host_ms`: task 0702 decides it.
-    let ProbeResult { ok, rtt_ms, err, server, host_ms: _ } = p?;
+    let ProbeResult { ok, rtt_ms, err, server, host_ms: _, refused } = p?;
     let server = server.map(|s| dns_role(s, gateway));
-    Some(Obj::part().put("ok", ok).put("rtt_ms", rtt_ms).put("err", err).put("server", server).done())
+    let refused = refused.as_ref().map(refusal);
+    Some(Obj::part().put("ok", ok).put("rtt_ms", rtt_ms).put("err", err).put("server", server).put("refused", refused).done())
+}
+
+/// Task 0668: a role and two numbers of the message. The address of the sender is never stored.
+fn refusal(r: &ProbeRefusal) -> Value {
+    let ProbeRefusal { by, icmp_type, code } = r;
+    Obj::part().put("by", by).put("icmp_type", icmp_type).put("code", code).done()
 }
 
 fn multi(m: &MultiResult) -> Value {

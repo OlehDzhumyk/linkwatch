@@ -30,7 +30,8 @@ fn text() -> String {
 }
 
 fn probe() -> ProbeResult {
-    ProbeResult { ok: true, rtt_ms: Some(1.0), err: Some(text()), server: Some(IP), host_ms: Some(1.0) }
+    let refused = Some(ProbeRefusal { by: RefusedBy::Own, icmp_type: 3, code: 1 });
+    ProbeResult { ok: true, rtt_ms: Some(1.0), err: Some(text()), server: Some(IP), host_ms: Some(1.0), refused }
 }
 
 fn multi() -> MultiResult {
@@ -330,6 +331,7 @@ fn counters() -> RunCounters {
             tcp_wmem: Some([1; 3]),
             tcp_mem: Some([1; 3]),
         })),
+        echo_wrong_token: Some(1),
         not_seen: vec![text()],
     }
 }

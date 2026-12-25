@@ -193,3 +193,22 @@ fn a_bundle_has_only_the_path_of_the_facts_of_the_router() {
         "restart_number": 1_772_366_400, "no_value": {"outside_addr": "refused"}});
     assert_eq!(bundled(line), json!({"ts": TS, "type": "router_facts", "iface": "eth0"}));
 }
+
+/// Task 0668: a refusal is a role and two ICMP numbers, so the bundle has it whole; and the count of the answers to
+/// another echo.
+#[test]
+fn a_bundle_has_the_refusal_of_a_probe_and_the_wrong_answers() {
+    let refused = json!({"by": "isp_hop", "icmp_type": 3, "code": 1});
+    let lost = json!({"ok": false, "rtt_ms": null, "err": "timeout", "refused": refused});
+    let sample = json!({"type": "sample", "iface": "wlo1", "role": "wifi", "link": null, "gw": lost, "isp": lost,
+        "net": {"ok": 0, "of": 3}, "rx_delta": null, "tx_delta": null, "state": "ok", "speedtest_active": false, "overrun": false});
+    let got = bundled(sample);
+    assert_eq!((&got["gw"]["refused"], &got["isp"]["refused"]), (&refused, &refused));
+    // A role of a newer version.
+    let newer = json!({"type": "sample", "iface": "wlo1", "role": "wifi", "link": null, "gw": {"ok": false, "rtt_ms": null,
+        "err": "timeout", "refused": {"by": ADDR, "icmp_type": 3, "code": 1}}, "net": {"ok": 0, "of": 3}, "rx_delta": null,
+        "tx_delta": null, "state": "ok", "speedtest_active": false, "overrun": false});
+    assert_eq!(bundled(newer)["gw"]["refused"]["by"], json!("other"));
+    let counters = json!({"type": "counters", "secs": 10.0, "links": [], "host": {}, "echo_wrong_token": 4});
+    assert_eq!(bundled(counters)["echo_wrong_token"], json!(4));
+}

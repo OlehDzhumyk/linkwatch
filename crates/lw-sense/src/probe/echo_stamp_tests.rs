@@ -1,6 +1,7 @@
 //! The echo and its kernel time stamps on real sockets of the loopback interface. UDP, not ICMP: the
 //! CI container refuses ping sockets. The option, the stamps and this code are the same for both.
 
+use crate::model::{ProbeRefusal, RefusedBy};
 use crate::probe::KeepOn;
 use crate::probe::echo::*;
 use nix::sys::socket::{TimestampingFlag, setsockopt, sockopt};
@@ -51,7 +52,7 @@ async fn echo_to<F: Future<Output = ()>>(
         let (_, from) = peer.recv_from(&mut [0u8; 32]).await.unwrap();
         answer(peer, from).await;
     };
-    tokio::join!(echo_with(&stamps, sock, PING, deadline, |p| p == PONG), answered).0
+    tokio::join!(echo_with(stamps, sock, PING, deadline, |p| p == PONG), answered).0
 }
 
 async fn at_once(peer: UdpSocket, to: SocketAddr) {
@@ -150,13 +151,14 @@ async fn a_failed_echo_is_the_same_with_and_without_stamps() {
     let _keep = KeepOn::open().unwrap();
     let silent = UdpSocket::bind((V4, 0)).await.unwrap();
     let closed = UdpSocket::bind((V4, 0)).await.unwrap().local_addr().unwrap();
-    let ask: [fn(&Socket) -> Stamps; 2] = [Stamps::ask, refused];
+    let ask: [fn(&Socket) -> Stamps; 3] = [Stamps::ask, refused, |s| Stamps::ask_all(s).0];
     for ask in ask {
         for (peer, want) in [(silent.local_addr().unwrap(), "timeout"), (closed, "refused")] {
             let sock = socket_to(peer);
             let stamps = ask(&sock);
             let deadline = deadline_after(Duration::from_millis(100));
-            assert_eq!(echo_with(&stamps, sock, PING, deadline, |p| p == PONG).await, ProbeResult::fail(want), "{stamps:?}");
+            let case = format!("{stamps:?}");
+            assert_eq!(echo_with(stamps, sock, PING, deadline, |p| p == PONG).await, ProbeResult::fail(want), "{case}");
         }
     }
     measured(V4, at_once).await;
@@ -178,10 +180,78 @@ async fn an_icmp_error_before_the_send_stamp_does_not_hide_it() {
         wait(Duration::from_millis(1)).await;
     }
     assert!(refused.is_some(), "the ICMP error is in the queue");
-    let stamps = Stamps::ask(&sock);
+    let mut stamps = Stamps::ask(&sock);
     sock.send(PING).unwrap();
     let sock = UdpSocket::from_std(sock.into()).unwrap();
     assert!(stamps.sent(&sock).is_some());
+}
+
+/// Task 0668: an echo of the tick over UDP, and what it said beside the result.
+async fn in_tick(sock: Socket, wait: Duration) -> Echoed {
+    let at = EchoAt { hops: Default::default() };
+    echo_in_tick(sock, PING, deadline_after(wait), |p| p == PONG, at).await
+}
+
+/// The refusal of a real error queue: the port of a peer that is gone. The sender is this host.
+#[tokio::test]
+async fn an_echo_of_the_tick_says_who_refused_it() {
+    let _keep = KeepOn::open().unwrap();
+    for (ip, icmp_type, code) in [(V4, 3, 3), (V6, 1, 4)] {
+        let closed = UdpSocket::bind((ip, 0)).await.unwrap().local_addr().unwrap();
+        let r = in_tick(socket_to(closed), Duration::from_secs(2)).await;
+        assert_eq!(r.errors, Some(Ok(())), "{ip}");
+        let refused = Some(ProbeRefusal { by: RefusedBy::Own, icmp_type, code });
+        assert_eq!(r.result, ProbeResult { refused, ..ProbeResult::fail("refused") }, "{ip}");
+        let silent = UdpSocket::bind((ip, 0)).await.unwrap();
+        let r = in_tick(socket_to(silent.local_addr().unwrap()), Duration::from_millis(50)).await;
+        assert_eq!(r.result, ProbeResult::fail("timeout"), "{ip}: nobody refused");
+    }
+}
+
+/// H1 on a real queue: with the ICMP errors on, the host part is still there.
+#[tokio::test]
+async fn an_echo_of_the_tick_has_its_host_part() {
+    let _keep = KeepOn::open().unwrap();
+    for ip in [V4, V6] {
+        let mut with_host = None;
+        for _ in 0..TRIES {
+            let r = echo_to(ip, |s| Stamps::ask_all(s).0, at_once).await;
+            assert!(r.ok, "{r:?}");
+            with_host = with_host.or(r.host_ms);
+            if with_host.is_some() {
+                break;
+            }
+            wait(Duration::from_millis(1)).await;
+        }
+        assert!(with_host.is_some(), "{ip}");
+    }
+}
+
+/// H6: a socket whose kernel refuses the option (a pair of local sockets has no IP option) answers as before.
+#[tokio::test]
+async fn a_refused_option_does_not_change_the_probe() {
+    let (ours, peer) = Socket::pair(Domain::UNIX, Type::DGRAM, None).unwrap();
+    ours.set_nonblocking(true).unwrap();
+    peer.send(PONG).unwrap();
+    let r = in_tick(ours, Duration::from_secs(2)).await;
+    assert!(matches!(r.errors, Some(Err(_))), "{r:?}");
+    assert!(r.result.ok && r.result.rtt_ms.is_some() && r.result.refused.is_none(), "{r:?}");
+}
+
+/// V18: an answer to another echo is ignored and counted.
+#[tokio::test]
+async fn an_answer_to_another_echo_is_counted() {
+    let before = WRONG_TOKENS.load(Ordering::Relaxed);
+    let r = echo_to(V4, Stamps::ask, async |peer, to| {
+        for _ in 0..3 {
+            peer.send_to(b"another echo", to).await.unwrap();
+        }
+        at_once(peer, to).await;
+    })
+    .await;
+    assert!(r.ok, "{r:?}");
+    // The other tests of this process can count too.
+    assert!(WRONG_TOKENS.load(Ordering::Relaxed) - before >= 3);
 }
 
 /// CPU time of this thread (ns) and the times it slept, from the kernel.

@@ -6,8 +6,9 @@ use super::transport::{keep_link_packets, keep_packet_counters, keep_socket_leve
 use super::{hide_addresses, holds_private, scrub_in_place};
 use crate::api::guest_names::GuestNames;
 use crate::model::{
-    ChannelLoad, HostCounters, HostSample, LanSample, LinkCounters, MultiResult, PcieErrors, PowerSupply, ProbeResult, Record, RfkillRadio,
-    RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SpeedResult, SurveyEntry, TxWatchdog, WifiStation,
+    ChannelLoad, HostCounters, HostSample, LanSample, LinkCounters, MultiResult, PcieErrors, PowerSupply, ProbeRefusal, ProbeResult,
+    Record, RfkillRadio, RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SpeedResult, SurveyEntry, TxWatchdog,
+    WifiStation,
 };
 
 /// Takes from `rec` every value that only the owner may see; `names`: the names of places.
@@ -78,9 +79,11 @@ pub(super) fn strip_sample(s: &mut Sample) {
     }
 }
 
-/// The server names the resolver of the home. The rest is a result, a time and an error code.
+/// The server names the resolver of the home. The rest is a result, a time, an error code, and the role of the sender of
+/// a refusal with two numbers of its message (task 0668).
 fn strip_probe(p: &mut ProbeResult) {
-    let ProbeResult { ok: _, rtt_ms: _, err: _, server, host_ms: _ } = p;
+    let ProbeResult { ok: _, rtt_ms: _, err: _, server, host_ms: _, refused } = p;
+    if let Some(ProbeRefusal { by: _, icmp_type: _, code: _ }) = refused {}
     *server = None;
 }
 
@@ -255,7 +258,7 @@ fn strip_host(h: &mut HostSample) {
 
 /// The changes stay, a raw total goes. `not_seen` is a list of free texts: an entry that holds an address goes.
 fn strip_counters(c: &mut RunCounters) {
-    let RunCounters { secs: _, links, host, packets, sockets, tcp_settings, not_seen } = c;
+    let RunCounters { secs: _, links, host, packets, sockets, tcp_settings, echo_wrong_token: _, not_seen } = c;
     for LinkCounters {
         iface: _,
         carrier_changes: _,

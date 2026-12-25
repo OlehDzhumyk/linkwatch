@@ -2,6 +2,17 @@
 # Test: crates/lw-web/src/api/compat_tests.rs. Add one line for a new field.
 # A line leaves this file only with an owner decision.
 AdapterExtra
+RefusedBy
+RefusedBy = "gateway"
+RefusedBy = "isp_hop"
+RefusedBy = "other"
+RefusedBy = "own"
+RefusedBy = "private"
+RefusedBy = "public"
+ProbeRefusal
+ProbeRefusal.by
+ProbeRefusal.code
+ProbeRefusal.icmp_type
 AdapterExtra.label
 AdapterExtra.value
 AdviceItem
@@ -783,6 +794,7 @@ ProbeResult
 ProbeResult.err
 ProbeResult.host_ms
 ProbeResult.ok
+ProbeResult.refused
 ProbeResult.rtt_ms
 ProbeResult.server
 PublicAddrSource = "upnp"
@@ -1023,6 +1035,7 @@ RouterSample.wan_tx_mbps
 RouterSample.wan_tx_pkts
 RouterSample.wan_tx_pps
 RunCounters
+RunCounters.echo_wrong_token
 RunCounters.host
 RunCounters.links
 RunCounters.not_seen
@@ -1921,6 +1934,7 @@ SignalSet.missing{}
 SignalSet.platform
 ReaderName
 ReaderName = "dns_servers"
+ReaderName = "echo_errors"
 ReaderName = "other"
 ReaderName = "router_upnp"
 ReaderName = "stun"

@@ -44,6 +44,9 @@ pub enum ReaderName {
     /// The files `/proc/sys/net/ipv4/tcp_*`: `tcp_settings`, one time for each run. One setting that was read is
     /// enough for `on`; the absent ones have no cause.
     TcpSettings,
+    /// The error queue of the echo sockets of the tick, one state for all paths and both families: `refused` of a probe
+    /// (Linux, task 0668). `failed`: the kernel refused the option, and the probes run without it.
+    EchoErrors,
     /// A name of a newer version.
     #[serde(other)]
     Other,

@@ -2,6 +2,7 @@
 //!
 //! * [`icmp`]: unprivileged ICMP echo (`SOCK_DGRAM`/`IPPROTO_ICMP`) and a
 //!   TTL-limited variant for hop discovery.
+//! * [`late`]: what only an echo of the tick keeps (task 0668).
 //! * [`tcp`]: TCP connect; a refused connection still proves reachability.
 //! * [`tcp_info`]: what the kernel counted on one of our own connections.
 //! * [`dns`]: a hand-built DNS A query over UDP.
@@ -22,6 +23,7 @@ pub mod dns_set;
 mod echo;
 pub mod icmp;
 pub mod icmp6;
+pub mod late;
 pub mod pmtu;
 pub mod public_addr; // task 0225
 pub mod stun; // task 0225
@@ -61,6 +63,7 @@ pub mod tcp_info;
 #[expect(unreachable_pub, reason = "on Linux the pair is compiled only for its test")]
 mod tcp_info_other;
 
+pub use echo::{Echoed, WRONG_TOKENS};
 #[cfg(not(windows))]
 pub(crate) use errno_posix as errno;
 #[cfg(windows)]

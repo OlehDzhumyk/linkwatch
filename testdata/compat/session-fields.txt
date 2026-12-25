@@ -9,6 +9,7 @@ channel_load.noise_dbm
 channel_load.rx_pct
 channel_load.tx_pct
 counters
+counters.echo_wrong_token
 counters.host
 counters.host.core_throttles
 counters.host.cpu_full_stall_us
@@ -374,6 +375,10 @@ sample.dns
 sample.dns.err
 sample.dns.host_ms
 sample.dns.ok
+sample.dns.refused
+sample.dns.refused.by
+sample.dns.refused.code
+sample.dns.refused.icmp_type
 sample.dns.rtt_ms
 sample.dns.server
 sample.dns_answer
@@ -384,6 +389,10 @@ sample.gw
 sample.gw.err
 sample.gw.host_ms
 sample.gw.ok
+sample.gw.refused
+sample.gw.refused.by
+sample.gw.refused.code
+sample.gw.refused.icmp_type
 sample.gw.rtt_ms
 sample.gw.server
 sample.iface
@@ -391,6 +400,10 @@ sample.isp
 sample.isp.err
 sample.isp.host_ms
 sample.isp.ok
+sample.isp.refused
+sample.isp.refused.by
+sample.isp.refused.code
+sample.isp.refused.icmp_type
 sample.isp.rtt_ms
 sample.isp.server
 sample.link
@@ -568,6 +581,10 @@ sample.dns6
 sample.dns6.err
 sample.dns6.host_ms
 sample.dns6.ok
+sample.dns6.refused
+sample.dns6.refused.by
+sample.dns6.refused.code
+sample.dns6.refused.icmp_type
 sample.dns6.rtt_ms
 sample.dns6.server
 sample.dns6_class
@@ -575,6 +592,10 @@ sample.gw6
 sample.gw6.err
 sample.gw6.host_ms
 sample.gw6.ok
+sample.gw6.refused
+sample.gw6.refused.by
+sample.gw6.refused.code
+sample.gw6.refused.icmp_type
 sample.gw6.rtt_ms
 sample.gw6.server
 sample.net6
