@@ -5,7 +5,8 @@
  * network is at fault: this host can make most of them too, and the text of the value says so.
  *
  * Two causes can be true in one poll. The first one in the order of the values here is stored: first what this
- * host did, then what the comparison lacks, then the time, then the totals themselves (a cause of this counter
- * before one that another counter makes).
+ * host did, then what the comparison lacks, then the time, then the totals themselves. There a cause that this
+ * counter shows alone goes before `total_went_back`, which another counter can make. `too_fast` is the last one:
+ * it needs a growth that nothing else puts in doubt.
  */
 export type NoRateCause = "first_poll" | "host_slept" | "new_address" | "failed_polls" | "no_answer" | "no_total" | "no_total_before" | "short_gap" | "long_gap" | "slow_answer" | "zero_total" | "at_limit" | "total_went_back" | "too_fast" | "other";
