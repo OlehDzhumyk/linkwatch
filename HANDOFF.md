@@ -6,7 +6,7 @@
 Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 
 ## 1. State
-- master HEAD: 0848 merged with `--no-ci`, plus task files — CI: green at c9147563 (0830, 0802), pushed. A series is open: do not push before `ak merge --finish` — last release: v1.1.1
+- master HEAD: 0848 and 0685 merged with `--no-ci`, plus task files — CI: green at c9147563 (0830, 0802), pushed. A series is open: do not push before `ak merge --finish` — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
@@ -17,9 +17,9 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | review r3 back for a text only. review r4 (texts) runs; merge with `--not-done-moved 0847` |
+| 0851 unstable route test | `t3/task-0851` | "0851" | worker runs |
 | 0758 each command reads the service file | `t3/task-0758` | "0758" | review r1 runs |
-| 0687 router over UPnP | `t3/task-0687` | "0687" | worker does round 2 (message: `.git/handover/msg-0687-r2.md`). Store the r1 record only with the merge |
+| 0687 router over UPnP | `t3/task-0687` | "0687" | review r2 runs; merge with `--not-done-moved 0852`. Store the r1 and r2 records only with the merge |
 | 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | review r1: merge, but f1-f7 first. Worker does round 2 (message: `.git/handover/msg-0846-r2.md`). Store the r1 record with the merge |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
@@ -30,7 +30,7 @@ Before a release read each `.git/handover/private-*.md`.
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Collectors: 0668, 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0801, 0831, 0842, 0845, 0700, 0850, 0851.
+1. Collectors: 0668, 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0801, 0831, 0842, 0845, 0700, 0850, 0852.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.

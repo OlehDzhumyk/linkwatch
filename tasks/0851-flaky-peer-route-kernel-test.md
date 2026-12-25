@@ -1,11 +1,11 @@
 ---
 id: 0851
 title: "The test that asks the kernel for a route fails sometimes"
-status: todo
+status: doing
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0851
 ---
 
 ## Why
