@@ -132,7 +132,8 @@ is never counted as a kept line.
   status codes) and `roam_ms`. A code that is absent was 0 (success) or was not in the signal. `auth_status` is no proof of a
   refusal: with WPA3, 126 and 127 are a normal first step and 76 asks for a token. **No `connect_status` never means "no failed
   connection":** the standard unit may not read wpa_supplicant (`not_seen` with `permission`), and iwd sends none. A `gap`
-  can hide some: at most 30 in 10 minutes are stored, beside the 60 other events of the source.
+  can hide some: at most 30 in 10 minutes are stored, beside the 60 other events of the source; each bound has its own `gap`.
+  No `roam_ms` never means "no roam": wpa_supplicant gives it only for a roam that it started itself, not for one of the driver.
 - The event `radio_notice` (`RadioNoticeEvent`, `crates/lw-model/src/model/radio_notice.rs`, task 0649): the
   kernel said "no beacon" or "no acknowledgement" on a Wi-Fi link (nl80211 CQM). It is a symptom of the link
   between the adapter and the other radio. It does not say which side failed: the adapter, its driver, power save

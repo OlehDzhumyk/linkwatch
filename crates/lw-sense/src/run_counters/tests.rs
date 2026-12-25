@@ -231,6 +231,23 @@ fn psi_full_is_absent_without_its_line_and_0_only_when_the_kernel_says_0() {
     assert_eq!(read(21, "full avg10=x total=x\n", 7), (Some(0), None, missing()), "not a number");
 }
 
+/// Task 0677 round 2 (f2): each PSI field has its own file and its own line.
+#[test]
+fn each_psi_field_reads_its_own_file_and_line() {
+    let t = Tree::new();
+    let mut c = t.collector();
+    let mut read = |growth: [u64; 6], secs: u64| {
+        for (name, g) in ["cpu", "io", "memory"].into_iter().zip(growth.chunks(2)) {
+            let line = |kind: &str, g: u64| format!("{kind} avg10=0.00 avg60=0.00 avg300=0.00 total={}\n", 100 + g);
+            t.put(&format!("proc/pressure/{name}"), &(line("some", g[0]) + &line("full", g[1])));
+        }
+        let h = c.read(secs * S).host;
+        [h.cpu_stall_us, h.cpu_full_stall_us, h.io_stall_us, h.io_full_stall_us, h.memory_stall_us, h.memory_full_stall_us]
+    };
+    read([0; 6], 1);
+    assert_eq!(read([1, 2, 3, 4, 5, 6], 2), [1, 2, 3, 4, 5, 6].map(Some));
+}
+
 /// Task 0677, F4: each field has its own counter; one that this kernel does not have, or no file at all, is
 /// "not read" and never 0.
 #[test]

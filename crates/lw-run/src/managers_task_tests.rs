@@ -371,13 +371,96 @@ async fn a_disconnect_and_a_refused_association_in_one_signal_are_two_events() {
     assert_eq!(rig.lookups.get(), 1, "one signal, one lookup");
     let text = serde_json::to_string(&stored).unwrap();
     assert!(!text.contains('/') && !text.contains("BSS"), "{text}");
-    // The lookup fails: both events are in the count.
-    rig.fail.set(1);
-    assert_eq!(rig.run(vec![both()]).await, [ManagerEvent::gap(ManagerSource::WpaSupplicant, 2)]);
+    // Each lookup fails: both events are counted, each in its own share.
+    rig.fail.set(2);
+    let lost = || ManagerEvent::gap(ManagerSource::WpaSupplicant, 1);
+    assert_eq!(rig.run(vec![both()]).await, [lost(), lost()]);
+}
+
+fn disconnects(stored: &[ManagerEvent]) -> usize {
+    stored.iter().filter(|e| e.change == ManagerChange::Disconnect && e.disconnect_reason == Some(2)).count()
+}
+
+/// Task 0677 round 2 (f1): failed lookups for status codes, and the time they took, stop no lookup of a disconnect.
+#[tokio::test(start_paused = true)]
+async fn failed_lookups_for_status_codes_do_not_lose_the_disconnect_after_them() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.names.borrow_mut().insert(WPA_PATH.into(), "wlo1".into());
+    rig.fail.set(limits::FAILED_LOOKUPS as usize);
+    let mut steps: Vec<_> = (0..limits::FAILED_LOOKUPS + 1).map(|_| Step::Msg(wpa(&[("AuthStatusCode", 1)]))).collect();
+    steps.push(Step::Msg(wpa(&[("DisconnectReason", 2)])));
+    let stored = rig.run(steps).await;
+    assert_eq!(disconnects(&stored), 1, "{stored:?}");
+    assert_eq!(stored.last(), Some(&ManagerEvent::gap(ManagerSource::WpaSupplicant, 6)), "the codes are bounded and counted");
+    assert_eq!(rig.lookups.get(), limits::FAILED_LOOKUPS as usize + 1);
+}
+
+/// Task 0677 round 2 (f1): the source has no name yet when a status code asks. The disconnect asks for itself.
+#[tokio::test(start_paused = true)]
+async fn an_answer_without_a_name_for_a_status_code_does_not_lose_the_disconnect_after_it() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    let steps = vec![Step::Msg(wpa(&[("AuthStatusCode", 1)])), Step::Rename(WPA_PATH, "wlo1"), Step::Msg(wpa(&[("DisconnectReason", 2)]))];
+    let stored = rig.run(steps).await;
+    assert_eq!((stored.len(), disconnects(&stored)), (1, 1), "{stored:?}");
+}
+
+/// Task 0677 round 2 (f1): a status code does not start the window of the disconnects. The two groups of 60 are in
+/// two windows, counted from the first disconnect.
+#[tokio::test(start_paused = true)]
+async fn a_status_code_does_not_move_the_window_of_the_disconnects() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.names.borrow_mut().insert(WPA_PATH.into(), "wlo1".into());
+    let some = |n: u32| (0..n).map(|_| Step::Msg(wpa(&[("DisconnectReason", 2)])));
+    let mut steps = vec![Step::Msg(wpa(&[("AuthStatusCode", 1)])), Step::Sleep(limits::WINDOW - Duration::from_secs(10))];
+    steps.extend(some(1));
+    steps.push(Step::Sleep(limits::WINDOW - Duration::from_secs(5)));
+    steps.extend(some(limits::PER_WINDOW - 1));
+    steps.push(Step::Sleep(Duration::from_secs(10)));
+    steps.extend(some(limits::PER_WINDOW));
+    let stored = rig.run(steps).await;
+    assert_eq!(disconnects(&stored), 2 * limits::PER_WINDOW as usize);
+    assert!(stored.iter().all(|e| e.change != ManagerChange::Gap), "nothing is lost");
+}
+
+/// Task 0677 round 2 (f3): each of the three values reaches the stored event, in its own field.
+#[tokio::test]
+async fn a_stored_connect_status_has_the_status_codes_and_the_roam_time() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.names.borrow_mut().insert(WPA_PATH.into(), "wlo1".into());
+    // `RoamTime` is a `u`, the codes are an `i`.
+    let props = HashMap::from([
+        ("AuthStatusCode", Variant::from(1_i32)),
+        ("AssocStatusCode", Variant::from(17_i32)),
+        ("RoamTime", Variant::from(84_u32)),
+    ]);
+    let body = ("fi.w1.wpa_supplicant1.Interface", props, Vec::<String>::new());
+    let msg = Message::signal(WPA_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged").build(&body).unwrap();
+    let want = ManagerEvent {
+        iface: Some("wlo1".into()),
+        role: Some(IfaceRole::Wifi),
+        auth_status: Some(1),
+        assoc_status: Some(17),
+        roam_ms: Some(84),
+        ..ManagerEvent::new(ManagerSource::WpaSupplicant, ManagerChange::ConnectStatus)
+    };
+    assert_eq!(rig.run(vec![Step::Msg(msg)]).await, [want]);
+}
+
+/// Task 0677 round 2 (f4): the bound of the status codes is for one window; the next one stores again.
+#[tokio::test(start_paused = true)]
+async fn the_bound_of_the_status_codes_starts_again_in_the_next_window() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.names.borrow_mut().insert(WPA_PATH.into(), "wlo1".into());
+    let flood = || (0..limits::CONNECT_PER_WINDOW + 7).map(|_| Step::Msg(wpa(&[("AssocStatusCode", 17)])));
+    let stored = rig.run(flood().chain([Step::Sleep(limits::WINDOW)]).chain(flood()).collect()).await;
+    let codes = stored.iter().filter(|e| e.change == ManagerChange::ConnectStatus).count();
+    assert_eq!(codes, 2 * limits::CONNECT_PER_WINDOW as usize);
+    let gaps: Vec<_> = stored.iter().filter(|e| e.change == ManagerChange::Gap).collect();
+    assert_eq!(gaps, [&ManagerEvent::gap(ManagerSource::WpaSupplicant, 7); 2]);
 }
 
 /// Task 0677, I4: each property comes alone, in a loop of refused connections. The status codes have their own
-/// bound, so each disconnect reason has the place that it had before; the rest is one count.
+/// bound, so each disconnect reason has the place that it had before; the rest is counted.
 #[tokio::test(start_paused = true)]
 async fn a_loop_of_refused_connections_is_bounded_and_takes_no_place_of_a_disconnect() {
     let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
@@ -388,9 +471,10 @@ async fn a_loop_of_refused_connections_is_bounded_and_takes_no_place_of_a_discon
     let count = |change| stored.iter().filter(|e| e.change == change).count();
     assert_eq!(count(ManagerChange::Disconnect), limits::PER_WINDOW as usize);
     assert_eq!(count(ManagerChange::ConnectStatus), limits::CONNECT_PER_WINDOW as usize);
-    let lost = 300 - u64::from(limits::PER_WINDOW + limits::CONNECT_PER_WINDOW);
-    assert_eq!(stored.last(), Some(&ManagerEvent::gap(ManagerSource::WpaSupplicant, lost)));
-    assert_eq!(count(ManagerChange::Gap), 1);
+    let mut lost: Vec<_> = stored.iter().filter_map(|e| e.lost).collect();
+    lost.sort_unstable();
+    let rest = |events: u32, bound: u32| u64::from(events - bound);
+    assert_eq!(lost, [rest(100, limits::PER_WINDOW), rest(200, limits::CONNECT_PER_WINDOW)], "one `gap` for each bound");
 }
 
 fn gap(lost: u64) -> ManagerEvent {

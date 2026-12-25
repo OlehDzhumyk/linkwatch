@@ -37,6 +37,9 @@
 //! name. The answer "no name" is kept for `NAME_UNSURE`: until then a signal of this device gives no event and no
 //! `gap`, as at the lookup. It is not used when it is too old: the signal is lost.
 //!
+//! `connect_status` has its own places, window, lookups and kept names (`Share`), so it takes nothing from the other
+//! events of wpa_supplicant (task 0677). Each share of a source gives its own `gap`.
+//!
 //! An owner change of a source name gives `service_up` or `service_down` and forgets the device
 //! names of that source (NetworkManager numbers its devices again after a restart). A signal about
 //! an interface that is not a path of the run gives no event. A path added during the run (hot add)
@@ -44,6 +47,9 @@
 
 use super::*;
 use lw_sense::managers::{self, Code, Reader, Received, SOURCES, Signal};
+
+mod rate;
+use rate::{Rate, Share, Who};
 
 mod limits {
     use std::time::Duration;
@@ -56,8 +62,8 @@ mod limits {
     /// keeps about 7 connects; a flip loop of all 4 sources writes about 9 MB a day.
     pub(super) const WINDOW: Duration = Duration::from_secs(600);
     pub(super) const PER_WINDOW: u32 = 60;
-    /// The own bound of `connect_status`: an access point that refuses each try must not take the places of the
-    /// disconnect reasons. A WPA3 roam gives about 2, so 30 keep 15 roams; a loop writes about 1 MB more a day.
+    /// The own bound of `connect_status` (`Share`): an access point that refuses each try must not take the places of
+    /// the disconnect reasons. A WPA3 roam gives about 2, so 30 keep 15 roams; a loop writes about 1 MB more a day.
     pub(super) const CONNECT_PER_WINDOW: u32 = 30;
     /// Failed name lookups of one source in a row, before the next ones wait for a new window. A
     /// lookup can take 2 s: this is at most 10 s of waits in 10 minutes, and a source that is slow
@@ -182,8 +188,8 @@ struct State {
     /// The last open failed (its `not_seen` lines were given).
     no_bus: bool,
     /// The answer of the source for each device path.
-    names: HashMap<(ManagerSource, String), Name>,
-    rate: HashMap<ManagerSource, Rate>,
+    names: HashMap<(Who, String), Name>,
+    rate: HashMap<Who, Rate>,
 }
 
 /// The answer of a source for a device path.
@@ -244,95 +250,45 @@ impl State {
         self.refused.remove(&source);
     }
 
-    /// Stores `ev` when its source is under the rate bound.
+    /// Stores `ev` when its share of the source is under the rate bound.
     fn store(&mut self, ev: ManagerEvent, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
-        if self.rate(ev.source, now, emit).take(ev.change) {
+        let who = (ev.source, Share::of(ev.change));
+        if self.rate(who, now, emit).take(who.1.bound()) {
             emit(ev);
         }
     }
 
-    /// The rate of `source` in the window of `now`; the `gap` of a window that ended is given.
-    fn rate(&mut self, source: ManagerSource, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) -> &mut Rate {
-        let rate = self.rate.entry(source).or_insert_with(|| Rate::new(now));
+    /// The rate of `who` in the window of `now`; the `gap` of a window that ended is given.
+    fn rate(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) -> &mut Rate {
+        let rate = self.rate.entry(who).or_insert_with(|| Rate::new(now));
         if let Some(lost) = rate.roll(now) {
-            emit(ManagerEvent::gap(source, lost));
+            emit(ManagerEvent::gap(who.0, lost));
         }
         rate
     }
 
-    /// Whether a name lookup for `events` can give one that is stored, and does not hold the reader again and again.
-    fn may_ask(&mut self, events: &[ManagerEvent], now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) -> bool {
-        events.iter().any(|ev| {
-            let rate = self.rate(ev.source, now, emit);
-            let (stored, bound) = rate.places(ev.change);
-            *stored < bound && rate.failed_lookups < limits::FAILED_LOOKUPS && rate.lookup_time < limits::LOOKUP_TIME
-        })
+    /// Whether a name lookup for `who` can give an event that is stored, and does not hold the reader again and again.
+    fn may_ask(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) -> bool {
+        let rate = self.rate(who, now, emit);
+        rate.stored < who.1.bound() && rate.failed_lookups < limits::FAILED_LOOKUPS && rate.lookup_time < limits::LOOKUP_TIME
     }
 
-    /// Counts one event of `source` that the task could not store (no device name, or the sender is
+    /// Counts one event of `who` that the task could not store (no device name, or the sender is
     /// not known). It is in the same count as the events over the rate bound: one `gap` line.
-    fn lose(&mut self, source: ManagerSource, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
-        self.rate(source, now, emit).lost += 1;
+    fn lose(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
+        self.rate(who, now, emit).lost += 1;
     }
 
-    /// At the stop request: one `gap` for each source with a lost count over 0 (also in an open window).
+    /// At the stop request: one `gap` for each share with a lost count over 0 (also in an open window).
     fn drain(&mut self, emit: &mut impl FnMut(ManagerEvent)) {
-        let lost = self.rate.iter_mut().map(|(source, rate)| (*source, std::mem::take(&mut rate.lost)));
+        let lost = self.rate.iter_mut().map(|((source, _), rate)| (*source, std::mem::take(&mut rate.lost)));
         lost.filter(|(_, lost)| *lost > 0).for_each(|(source, lost)| emit(ManagerEvent::gap(source, lost)));
     }
 
     /// The `gap` lines of the windows that ended before `now` with events over the bound.
     fn flush(&mut self, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
-        let lost = self.rate.iter_mut().filter_map(|(source, rate)| Some((*source, rate.roll(now)?)));
+        let lost = self.rate.iter_mut().filter_map(|((source, _), rate)| Some((*source, rate.roll(now)?)));
         lost.for_each(|(source, lost)| emit(ManagerEvent::gap(source, lost)));
-    }
-}
-
-/// The events of one source in the window that started at `start`.
-///
-/// Not `lw_sense::budget` (task 0752): that one gives back one event each period, this one gives
-/// back all `PER_WINDOW` when the window of 10 minutes ends, so a flip loop would store other
-/// events. The window is also the one of the name lookups, and `lost` counts signals that never
-/// asked for a place (`State::lose`).
-struct Rate {
-    start: tokio::time::Instant,
-    stored: u32,
-    /// The `connect_status` events, which have their own bound.
-    connect: u32,
-    lost: u64,
-    /// Name lookups that failed since the last one that worked.
-    failed_lookups: u32,
-    /// The time that the reader waited for name lookups.
-    lookup_time: Duration,
-}
-
-impl Rate {
-    fn new(now: tokio::time::Instant) -> Self {
-        Self { start: now, stored: 0, connect: 0, lost: 0, failed_lookups: 0, lookup_time: Duration::ZERO }
-    }
-    /// Starts a new window when the old one ended; returns its lost count when it is not 0.
-    fn roll(&mut self, now: tokio::time::Instant) -> Option<u64> {
-        if now.duration_since(self.start) < limits::WINDOW {
-            return None;
-        }
-        let lost = std::mem::take(&mut self.lost);
-        *self = Self::new(now);
-        (lost > 0).then_some(lost)
-    }
-    /// The count and the bound for an event of this kind.
-    fn places(&mut self, change: ManagerChange) -> (&mut u32, u32) {
-        if change == ManagerChange::ConnectStatus {
-            return (&mut self.connect, limits::CONNECT_PER_WINDOW);
-        }
-        (&mut self.stored, limits::PER_WINDOW)
-    }
-    /// Counts one event: true when it is under the bound.
-    fn take(&mut self, change: ManagerChange) -> bool {
-        let (stored, bound) = self.places(change);
-        *stored += 1;
-        let free = *stored <= bound;
-        self.lost += u64::from(!free);
-        free
     }
 }
 
@@ -362,7 +318,7 @@ async fn follow<B: Bus>(
         match msg {
             None => return Some(()),
             Some(Err(e)) => tracing::debug!("D-Bus message not read: {e:#}"),
-            Some(Ok(Received::Lost(source))) => st.lose(source, tokio::time::Instant::now(), emit),
+            Some(Ok(Received::Lost(source))) => st.lose((source, Share::Codes), tokio::time::Instant::now(), emit),
             Some(Ok(Received::Signal(m))) => {
                 if let Some(sig) = managers::parse(&m) {
                     until_stop(stop, handle(&bus, sig, ifaces, emit, st)).await?;
@@ -397,9 +353,10 @@ async fn handle<B: Bus>(
     let now = tokio::time::Instant::now();
     match sig {
         Signal::Owner { source, up } => {
-            st.names.retain(|(s, _), _| *s != source);
-            let rate = st.rate(source, now, emit);
-            (rate.failed_lookups, rate.lookup_time) = (0, Duration::ZERO);
+            st.names.retain(|((s, _), _), _| *s != source);
+            for (_, rate) in st.rate.iter_mut().filter(|((s, _), _)| *s == source) {
+                (rate.failed_lookups, rate.lookup_time) = (0, Duration::ZERO);
+            }
             let change = if up { ManagerChange::ServiceUp } else { ManagerChange::ServiceDown };
             st.store(ManagerEvent::new(source, change), now, emit);
             match if up { bus.health(source).await } else { Err(ManagerNotSeen::NotRunning) } {
@@ -408,54 +365,58 @@ async fn handle<B: Bus>(
             }
         }
         Signal::Device { source, path, codes } => {
-            let events: Vec<ManagerEvent> = codes.into_iter().map(|code| event(source, code)).collect();
-            let name = match device_name(bus, source, path, &events, now, emit, st).await {
-                Ok(Some(name)) => name,
-                Ok(None) => return,
-                Err(()) => return events.iter().for_each(|_| st.lose(source, now, emit)),
-            };
-            // Only a path of the run is stored (privacy: no other interface name).
-            let Some(role) = ifaces().iter().find(|(n, _)| *n == name).map(|(_, r)| *r) else { return };
-            for ev in events {
-                st.store(ManagerEvent { iface: Some(name.clone()), role: Some(role), ..ev }, now, emit);
+            for ev in codes.into_iter().map(|code| event(source, code)) {
+                let (who, now) = ((source, Share::of(ev.change)), tokio::time::Instant::now());
+                let name = match device_name(bus, who, &path, now, emit, st).await {
+                    Ok(Some(name)) => name,
+                    Ok(None) => continue,
+                    Err(()) => {
+                        st.lose(who, now, emit);
+                        continue;
+                    }
+                };
+                // Only a path of the run is stored (privacy: no other interface name).
+                let Some(role) = ifaces().iter().find(|(n, _)| *n == name).map(|(_, r)| *r) else { continue };
+                st.store(ManagerEvent { iface: Some(name), role: Some(role), ..ev }, now, emit);
             }
         }
     }
 }
 
-/// The interface name of the device at `path` for `events`, from the answers kept or from the source. Err: the
-/// lookup failed or may not run (not kept, the next signal asks again), and there is no old name of
+/// The interface name of the device at `path` for an event of `who`, from the answers kept or from the source. Err:
+/// the lookup failed or may not run (not kept, the next signal asks again), and there is no old name of
 /// the same interface; the caller counts the event as lost.
 async fn device_name<B: Bus>(
     bus: &B,
-    source: ManagerSource,
-    path: String,
-    events: &[ManagerEvent],
+    who: Who,
+    path: &str,
     now: tokio::time::Instant,
     emit: &mut impl FnMut(ManagerEvent),
     st: &mut State,
 ) -> Result<Option<String>, ()> {
-    let key = (source, path);
     let index_now = |n: &Name| n.name.as_deref().and_then(|n| bus.index_of(n));
-    if let Some(kept) = st.names.get(&key).filter(|n| n.holds(index_now(n), now)) {
-        return Ok(kept.name.clone());
+    let keys: Vec<_> = who.1.names().iter().map(|share| ((who.0, *share), path.to_string())).collect();
+    let kept =
+        |st: &State, good: &dyn Fn(&Name) -> bool| keys.iter().find_map(|k| st.names.get(k).filter(|n| good(n))).map(|n| n.name.clone());
+    if let Some(name) = kept(st, &|n| n.holds(index_now(n), now)) {
+        return Ok(name);
     }
     // Without a new answer, a name that is only too old is still the best one.
-    let old = |st: &State| st.names.get(&key).filter(|n| n.same_interface(index_now(n))).map(|n| n.name.clone()).ok_or(());
-    if !st.may_ask(events, now, emit) {
+    let old = |st: &State| kept(st, &|n| n.same_interface(index_now(n))).ok_or(());
+    if !st.may_ask(who, now, emit) {
         return old(st);
     }
-    let answer = bus.device_name(source, &key.1).await;
-    let rate = st.rate(source, now, emit);
+    let answer = bus.device_name(who.0, path).await;
+    let rate = st.rate(who, now, emit);
     rate.lookup_time += now.elapsed();
     match answer {
         Ok(name) => {
             rate.failed_lookups = 0;
-            if st.names.len() >= limits::NAMES {
-                st.names.clear();
+            if st.names.keys().filter(|((_, share), _)| *share == who.1).count() >= limits::NAMES {
+                st.names.retain(|((_, share), _), _| *share != who.1);
             }
             let index = name.as_deref().and_then(|n| bus.index_of(n));
-            st.names.insert(key, Name { name: name.clone(), index, at: now });
+            st.names.insert((who, path.to_string()), Name { name: name.clone(), index, at: now });
             Ok(name)
         }
         Err(e) => {
