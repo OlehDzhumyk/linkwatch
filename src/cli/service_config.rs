@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// What a person does when they may not read the file (mode 0640, group linkwatch).
 const DENIED_STEP: &str = if cfg!(windows) { "run the command as administrator" } else { "run the command with sudo" };
 
-/// The file of the service and how to open it. A test gives its own: never the file of the host,
+/// The file of the service, and how to open a configuration file. A test gives its own: never the file of the host,
 /// and root, who may read each file, can ask what another user gets.
 pub(crate) struct Service<'a> {
     pub(crate) path: &'a Path,
@@ -37,8 +37,8 @@ pub(crate) struct Given<'a> {
 pub(crate) enum Need<'a> {
     /// The settings: without the file the result is wrong.
     Settings,
-    /// Only the folder of the sessions; these are the session arguments. A session folder, or
-    /// `--data-dir`, gives it without the file.
+    /// Only the folder of the sessions; these are the session arguments. `--data-dir`, or arguments
+    /// that name their folder without the data folder, give it without the file.
     Sessions(Vec<&'a str>),
 }
 
@@ -46,9 +46,15 @@ impl Need<'_> {
     fn met_without_file(&self, given: &Given) -> bool {
         match self {
             Self::Settings => false,
-            Self::Sessions(args) => given.data_dir.is_some() || (!args.is_empty() && args.iter().all(|a| Path::new(a).is_dir())),
+            Self::Sessions(args) => given.data_dir.is_some() || (!args.is_empty() && args.iter().all(|a| names_its_folder(a))),
         }
     }
+}
+
+/// Does the session argument name the same folder for each data folder? Then a wrong path is "session
+/// not found" and no error of the file. An id can be in the data folder that only the file names.
+fn names_its_folder(arg: &str) -> bool {
+    lw_session::session_path(Path::new("any-data-folder"), arg) == Path::new(arg)
 }
 
 /// Where the configuration comes from.
@@ -84,10 +90,11 @@ fn with_step(e: anyhow::Error, kind: ErrorKind) -> anyhow::Error {
 }
 
 impl Source {
-    /// The configuration, with the folder of `--data-dir`.
-    pub(crate) fn load(&self, given: &Given) -> anyhow::Result<Config> {
+    /// The configuration, with the folder of `--data-dir`. After an error `service.open` says if
+    /// the file is closed, also for a file of `--config`.
+    pub(crate) fn load(&self, given: &Given, service: &Service) -> anyhow::Result<Config> {
         let mut cfg = match self {
-            Self::Given(p) | Self::Service(p) => Config::load(Some(p)).map_err(|e| match open(p) {
+            Self::Given(p) | Self::Service(p) => Config::load(Some(p)).map_err(|e| match (service.open)(p) {
                 Err(why) => with_step(e, why.kind()),
                 Ok(()) => e,
             })?,

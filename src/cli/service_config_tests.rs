@@ -4,7 +4,7 @@
 use super::{DENIED_STEP, Given, Need, Service, Source, find, open};
 use crate::{Cli, configure, dispatch};
 use clap::builder::Resettable;
-use clap::{CommandFactory, FromArgMatches};
+use clap::{ArgMatches, Command, CommandFactory, FromArgMatches};
 use lw_config::Config;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -17,10 +17,13 @@ fn denied(_: &Path) -> io::Result<()> {
 }
 
 /// The arguments as the program reads them, without the variable of the host.
-fn cli(args: &[&str]) -> Cli {
+fn matches(args: &[&str]) -> ArgMatches {
     let cmd = Cli::command().mut_arg("config", |a| a.env(Resettable::Reset));
-    let matches = cmd.try_get_matches_from(std::iter::once(&"linkwatch").chain(args)).unwrap();
-    Cli::from_arg_matches(&matches).unwrap()
+    cmd.try_get_matches_from(std::iter::once(&"linkwatch").chain(args)).unwrap()
+}
+
+fn cli(args: &[&str]) -> Cli {
+    Cli::from_arg_matches(&matches(args)).unwrap()
 }
 
 /// What a command got, and all text that it printed before it started.
@@ -244,5 +247,162 @@ fn a_bad_file_is_an_error_without_its_values() {
             assert!(e.contains(&path.display().to_string()) && e.contains("line 2"), "{args:?}: {e}");
             assert!(![e, got.out, got.err].concat().contains(SECRET), "{args:?}");
         }
+    }
+}
+
+/// The text between `before` and `after` (empty: the end of the line) in a line of a file of the repository. `$etc` has its
+/// value in the script.
+fn text_in(file: &str, before: &str, after: &str) -> String {
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
+    let etc = text.lines().find_map(|l| l.strip_prefix("etc=$root")).unwrap_or("$etc");
+    let text = text.replace("$etc", etc);
+    let found = text.lines().find_map(|l| {
+        let rest = l.trim_start().strip_prefix(before)?;
+        if after.is_empty() { Some(rest) } else { rest.split_once(after).map(|(path, _)| path) }
+    });
+    found.unwrap_or_else(|| panic!("{file}: no line with {before:?} and {after:?}")).to_owned()
+}
+
+/// Review 0758 f1: the commands read the file that the unit gives to the service and that each
+/// package and `deploy/install.sh` install. A wrong path gives the defaults without a word.
+#[test]
+fn the_service_file_is_the_one_of_the_unit_and_the_packages() {
+    let service = Service::installed();
+    let rows = [
+        ("deploy/linkwatch.service", "ExecStart=/usr/local/bin/linkwatch --config ", " run"),
+        ("deploy/install.sh", "install -m 0640 -g linkwatch \"$conf\" ", ""),
+        ("deploy/install.sh", "/usr/local/bin/linkwatch --config ", " web token"),
+        ("packaging/stage.sh", "install -D -m 0640 \"$root/packaging/linkwatch.toml\" \"$stage", "\""),
+        ("packaging/build-deb.sh", "printf '", "\\n"),
+        ("packaging/deb/postinst", "if [ -f \"", "\""),
+        ("packaging/deb/postinst", "\"$root/usr/bin/linkwatch\" --config \"", "\""),
+        ("packaging/rpm/pre.sh", "conf=$root", ""),
+        ("packaging/rpm/post.sh", "conf=$root", ""),
+        ("packaging/rpm/linkwatch.spec", "%config(noreplace) %attr(0640,root,root) ", ""),
+    ];
+    for (file, before, after) in rows {
+        assert_eq!(Path::new(&text_in(file, before, after)), service.path, "{file}");
+    }
+}
+
+/// The names of all commands that a person can type below `cmd`, for example `web home on`.
+fn all_commands(cmd: &Command, name: &str, out: &mut Vec<String>) {
+    for sub in cmd.get_subcommands() {
+        let name = format!("{name} {}", sub.get_name()).trim_start().to_owned();
+        all_commands(sub, &name, out);
+        if !sub.is_subcommand_required_set() {
+            out.push(name);
+        }
+    }
+}
+
+/// The name of the command in `args`, as in [`all_commands`].
+fn command_name(args: &[&str]) -> String {
+    let (mut m, mut names) = (&matches(args), Vec::new());
+    while let Some((name, sub)) = m.subcommand() {
+        names.push(name);
+        m = sub;
+    }
+    names.join(" ")
+}
+
+/// Review 0758 f2: each command that needs the settings stops at a closed service file, also with
+/// `--data-dir`. The others stop only without it. A command without a row makes the test red.
+#[test]
+fn each_command_has_its_need_of_the_service_file() {
+    let (settings, sessions) = (true, false);
+    let rows: [(&[&str], bool); 23] = [
+        (&["run"], settings),
+        (&["check"], settings),
+        (&["config"], settings),
+        (&["calibrate"], settings),
+        (&["level"], settings),
+        (&["mark"], settings),
+        (&["web", "open"], settings),
+        (&["web", "token"], settings),
+        (&["web", "approve"], settings),
+        (&["web", "revoke", "--all"], settings),
+        (&["web", "devices"], settings),
+        (&["web", "guests"], settings),
+        (&["web", "home"], settings),
+        (&["web", "home", "on"], settings),
+        (&["web", "home", "off"], settings),
+        (&["web", "home", "everyone", "on"], settings),
+        (&["web", "home", "everyone", "off"], settings),
+        (&["sessions"], sessions),
+        (&["analyze"], sessions),
+        (&["compare", "id-1", "id-2"], sessions),
+        (&["support-report"], sessions),
+        (&["evidence"], sessions),
+        (&["evidence", "id-1", "outage-20260301T120000Z"], sessions),
+    ];
+    let mut all = Vec::new();
+    all_commands(&Cli::command(), "", &mut all);
+    all.sort();
+    let mut named: Vec<_> = rows.iter().map(|(args, _)| command_name(args)).collect();
+    named.sort();
+    named.dedup();
+    assert_eq!(named, all, "each command has a row");
+    let service = Service { path: Path::new("/service-fixture/linkwatch.toml"), open: denied };
+    for (args, needs_settings) in rows {
+        let e = run(args, &service).cfg.unwrap_err();
+        assert!(e.contains("/service-fixture/linkwatch.toml") && e.contains(DENIED_STEP), "{args:?}: {e}");
+        let with_dir = run(&[args, &["--data-dir", "/flag"]].concat(), &service).cfg;
+        assert_eq!(with_dir.is_err(), needs_settings, "{args:?} --data-dir /flag");
+        if let Err(e) = with_dir {
+            assert!(e.contains("/service-fixture/linkwatch.toml") && e.contains(DENIED_STEP), "{args:?}: {e}");
+        }
+    }
+}
+
+/// Review 0758 f3: a service file that is there and does not open for another reason is an error
+/// for each command, also when the command needs only the sessions. `sudo` does not help.
+#[test]
+fn another_open_error_is_an_error_without_the_sudo_step() {
+    let service = Service { path: Path::new("/service-fixture/linkwatch.toml"), open: |_| Err(io::Error::other("fixture fault")) };
+    let copied = format!("{GOLDEN}/one-path-wifi");
+    for args in [&["check"][..], &["web", "token"], &["sessions", "--data-dir", "/flag"], &["analyze", &copied]] {
+        let e = run(args, &service).cfg.unwrap_err();
+        assert_eq!(e, "cannot read config /service-fixture/linkwatch.toml: fixture fault", "{args:?}");
+    }
+}
+
+/// Review 0758 f3: a closed file of `--config` has the `sudo` step too; a file that is not there
+/// has none. The path does not exist, so the test does not depend on the rights of root.
+#[test]
+fn a_closed_config_option_names_the_sudo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("own.toml");
+    let own = own.to_str().unwrap();
+    let error = |open| run(&["check", "--config", own], &Service { path: Path::new("unused"), open }).cfg.unwrap_err();
+    let (closed, missing) = (error(denied), error(open));
+    assert!(closed.contains(own) && closed.contains(DENIED_STEP), "{closed}");
+    assert!(missing.contains(own) && !missing.contains(DENIED_STEP), "{missing}");
+}
+
+/// Review 0758 f6: the service file is closed. A wrong path of a copied session is "session not
+/// found"; a right path gives the report; without a path the command needs the file.
+#[tokio::test]
+async fn a_wrong_path_of_a_copied_session_is_not_an_error_of_the_service_file() {
+    let service = Service { path: Path::new("/service-fixture/linkwatch.toml"), open: denied };
+    let (right, wrong) = (format!("{GOLDEN}/one-path-wifi"), format!("{GOLDEN}/no-such-session"));
+    let (right, wrong) = (right.as_str(), wrong.as_str());
+    let not_found: [&[&str]; 4] = [&["analyze", wrong], &["compare", right, wrong], &["compare", wrong, wrong], &["support-report", wrong]];
+    for args in not_found {
+        let cfg = run(args, &service).cfg.unwrap_or_else(|e| panic!("{args:?}: {e}"));
+        let e = dispatch(cfg, cli(args).cmd, service.path).await.unwrap_err().to_string();
+        assert!(e.starts_with("session not found: ") && e.ends_with(wrong), "{args:?}: {e}");
+    }
+    // The current folder of a test is the one of the package.
+    for found in [right, "testdata/golden/one-path-wifi", "./testdata/golden/one-path-wifi"] {
+        let cfg = run(&["analyze", found], &service).cfg.unwrap_or_else(|e| panic!("{found}: {e}"));
+        assert!(dispatch(cfg, cli(&["analyze", found]).cmd, service.path).await.unwrap(), "{found}: the report");
+    }
+    // An id, also as `./id`, can be in the data folder that only the file names.
+    let needs_file: [&[&str]; 5] =
+        [&["analyze"], &["support-report"], &["analyze", "id-1"], &["analyze", "./id-1"], &["compare", wrong, "id-1"]];
+    for args in needs_file {
+        let e = run(args, &service).cfg.unwrap_err();
+        assert!(e.starts_with("cannot read config ") && !e.contains("not found"), "{args:?}: {e}");
     }
 }

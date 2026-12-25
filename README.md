@@ -72,7 +72,7 @@ Each measured interface is probed each second. The layer that fails first, and t
 
 - **Web UI** in English and Ukrainian, with four tabs: **Now**, **Sessions**, **Map** and **Diagnostics**. It loads nothing from the internet.
 - **Reports:** a report of one session, a comparison of 2 to 8 sessions, and a support report for the ISP, the landlord or the router admin.
-- **"Bad now":** one press, or `linkwatch mark`, marks a bad moment. The report says what linkwatch saw at that time.
+- **"Bad now":** one press, or `sudo linkwatch mark`, marks a bad moment. The report says what linkwatch saw at that time.
 - **Statistics:** availability and outages per day, week or month.
 - **Pushes** (optional, off by default): outages, security events and a weekly or monthly digest through ntfy.
 - **Router check** (optional): read-only queries over UPnP, SNMP, TR-064, OpenWrt, MikroTik or HTTP, and a check of the open ports of the router.
@@ -125,7 +125,7 @@ Three extensions are cargo features. All are in `default`, so a normal build has
 
 The TLS stack is `rustls`, `ring` (1.1.1: `rustls-rustcrypto`), `tokio-rustls` and `webpki-roots`. Only `cve` and `alerts` need it. To build the core alone, run `cargo build --release --locked --no-default-features`. To keep some features, run for example `cargo build --release --locked --no-default-features --features alerts`.
 
-A config file works in every build. In a build without a feature, its section is still read. The web endpoint of that feature answers `404` with "not built with the `…` feature". `linkwatch check` skips the gateway port item, with a note.
+A config file works in every build. In a build without a feature, its section is still read. The web endpoint of that feature answers `404` with "not built with the `…` feature". `sudo linkwatch check` skips the gateway port item, with a note.
 
 To develop the Web UI (Node 20+):
 
@@ -152,13 +152,13 @@ sudo systemctl start linkwatch
 
 The script installs the configuration `packaging/linkwatch.toml`, if there is none. To remove the service, run `sudo deploy/install.sh --uninstall`.
 
-> **Dual-interface routing on one subnet:** Running Wi-Fi and Ethernet in the same LAN subnet requires `arp_ignore=1`, `arp_announce=2`, and loose `rp_filter` (configured by `deploy/90-linkwatch.conf` and verified by `linkwatch check`). These ARP and `rp_filter` values apply to all interfaces of the host. See "Kernel settings" in [docs/INSTALL.md](docs/INSTALL.md) for what they change and how to remove them.
+> **Dual-interface routing on one subnet:** Running Wi-Fi and Ethernet in the same LAN subnet requires `arp_ignore=1`, `arp_announce=2`, and loose `rp_filter` (configured by `deploy/90-linkwatch.conf` and verified by `sudo linkwatch check`). These ARP and `rp_filter` values apply to all interfaces of the host. See "Kernel settings" in [docs/INSTALL.md](docs/INSTALL.md) for what they change and how to remove them.
 
 ---
 
 ## CLI Usage
 
-The service reads `/etc/linkwatch/linkwatch.toml`. Each command reads it too (1.1.1: only with `--config`). `--config <file>` (or the variable `LINKWATCH_CONFIG`) names another file. `--data-dir <dir>` replaces `data_dir`. Only root and the user `linkwatch` can read the configuration and the data, so use `sudo`:
+The service reads `/etc/linkwatch/linkwatch.toml`. Each command reads it too (1.1.1: only `level` and `mark`; the others need `--config`). `--config <file>` (or the variable `LINKWATCH_CONFIG`) names another file. `--data-dir <dir>` replaces `data_dir`. Only root and the user `linkwatch` can read the configuration and the data, so use `sudo`:
 
 ```sh
 sudo linkwatch sessions
@@ -216,7 +216,7 @@ For users:
 - [**Playbooks**](docs/PLAYBOOKS.md): what to do for a symptom.
 - [**Limits**](docs/LIMITS.md): what linkwatch cannot see.
 - [**Features**](docs/FEATURES.md): reference of the probes, the router check, the configuration rules, the site file and the web API.
-- [**Advisor**](docs/ADVISOR.md): the codes of `linkwatch check`.
+- [**Advisor**](docs/ADVISOR.md): the codes of `sudo -u linkwatch linkwatch check`.
 - [**Changelog**](CHANGELOG.md).
 
 For developers: [Architecture](docs/ARCHITECTURE.md), [Module contracts](docs/CONTRACTS.md), [Decisions](docs/adr/), [Roadmap](docs/ROADMAP.md), [Adding a UI language](docs/I18N.md), [Failure scenarios](docs/FAILURE-SCENARIOS.md), [Host isolation scenarios](docs/HOST-ISOLATION-SCENARIOS.md), [Diagnostics methods](docs/DIAGNOSTICS-METHODS.md), [Incident attribution](docs/INCIDENT-ATTRIBUTION.md), [Support report design](docs/SUPPORT-REPORT-DESIGN.md), [UI design](docs/UI-DESIGN.md), [UI demo](docs/ui-demo.md), [Store limits](docs/STORE.md), [Deployment scenarios](docs/DEPLOYMENT-SCENARIOS.md).

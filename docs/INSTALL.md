@@ -157,7 +157,8 @@ The package:
 
 The file `/etc/sysctl.d/90-linkwatch.conf` sets these values:
 - `net.ipv4.ping_group_range = 0 2147483647`. This lets the service send ICMP echo without
-  root rights. `linkwatch check` reports `icmp permission` FAIL if this value is missing.
+  root rights. `sudo -u linkwatch linkwatch check` reports `icmp permission` FAIL if this
+  value is missing. `sudo linkwatch check` runs as root and never shows this FAIL.
 - `net.ipv4.conf.all.arp_ignore = 1` and `net.ipv4.conf.all.arp_announce = 2`. The kernel
   answers ARP only on the interface that owns the address.
 - `net.ipv4.conf.all.rp_filter = 2` and `net.ipv4.conf.default.rp_filter = 2`. The kernel
@@ -238,7 +239,7 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
 ### Evidence level: `basic`, `diagnose`, `deep` (optional)
 
 The level sets what extra evidence the service collects. The default is `basic`: no extra
-permission. `linkwatch level` shows the level in force.
+permission. `sudo linkwatch level` shows the level in force.
 
 **`diagnose`: the system journal.** At `basic` the service does not read the system journal. Each
 session then has one `log_fact` entry `not_seen` (`why: permission`): kernel and network-service
@@ -270,7 +271,7 @@ sudo linkwatch level deep --off        # end it before the time
 
 The owner can also set and end `deep` in the **Diagnostics** tab of the web UI (**Evidence level**). At the end time, after
 72 h of uptime, or when the disk is low, the configured level comes back by itself.
-`linkwatch check` shows a level that is set but not met, for example
+`sudo linkwatch check` shows a level that is set but not met, for example
 `WARN evidence level diagnose: set, not met (journal not readable)`.
 
 ### The group `netdev` (optional, with a risk)
@@ -493,7 +494,7 @@ A guest (a second phone, a technician) can see the measurement but cannot change
 A guest cannot approve a browser, see or revoke the guests, switch the session, start a check or
 mark "Bad now" (see "Daily use"). At most 36 devices can be signed in, with full or view-only access
 together (1.1.1: 20 guests). The service keeps only a SHA-256 hash of each key, in `web-guests.toml`
-in the data directory (mode 0600). When `linkwatch check` says that this file is not valid, run
+in the data directory (mode 0600). When `sudo linkwatch check` says that this file is not valid, run
 `sudo linkwatch web revoke --all`, then sign in again.
 
 ### Home mode
@@ -553,7 +554,7 @@ reads all data and controls the measurement. Use it only when you trust each dev
    For a script: `sudo linkwatch web home everyone on --yes`. It starts in some seconds.
 3. To turn it off, run `sudo linkwatch web home everyone off`. It does not ask.
 
-`sudo linkwatch web home` and `linkwatch check` say when it is on.
+`sudo linkwatch web home` and `sudo linkwatch check` say when it is on.
 
 - **"Each device" is also** a guest, a TV, a camera, and **a device that you revoked**. To keep one out, turn the choice off, or
   change the Wi-Fi password.
@@ -602,7 +603,7 @@ The UI uses plain HTTP, with no encryption. linkwatch has no HTTPS yet.
 
 The limits for wrong tokens, connections and proxies are in [LIMITS](LIMITS.md#access-to-the-web-ui).
 
-`linkwatch config` shows the token and the other secret values as `"<hidden>"`, so you can paste its
+`sudo linkwatch config` shows the token and the other secret values as `"<hidden>"`, so you can paste its
 output into an issue. `--show-secrets` prints them.
 
 ## 7. Read the result
