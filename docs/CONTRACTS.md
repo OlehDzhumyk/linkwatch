@@ -122,6 +122,17 @@ is never counted as a kept line.
   **What it does not say:** which side stopped the queue. Pause frames of the switch can stop it too (by reading, not
   tested), so a count alone does not clear the network. `mac80211` and `brcmfmac` have no `ndo_tx_timeout` in 6.12: such a
   Wi-Fi path gives 0 always.
+- `counters.host` (`HostCounters`, task 0677, Linux): each value is the change since the read before; absent is "not read", never 0,
+  and the name is then in `not_seen` (not for the first read, a lower value or another set of CPUs: the source is there).
+  `softnet_time_squeeze` counts times, not packets, and nothing was lost. `cpu_full_stall_us` is 0 on each kernel since 5.13:
+  the kernel does not define it for a whole host, so 0 is no result. `icmp6_*`, `udp6_*` and `ip6_*` come from
+  `/proc/net/snmp6`: no file means that IPv6 is not in the kernel or is off since boot. With `disable_ipv6` the file stays,
+  and 0 is what the kernel says. `udp6_in_errors` includes `udp6_rcvbuf_errors`.
+- The manager event `connect_status` (task 0677) has the codes of wpa_supplicant: `auth_status`, `assoc_status` (IEEE 802.11
+  status codes) and `roam_ms`. A code that is absent was 0 (success) or was not in the signal. `auth_status` is no proof of a
+  refusal: with WPA3, 126 and 127 are a normal first step and 76 asks for a token. **No `connect_status` never means "no failed
+  connection":** the standard unit may not read wpa_supplicant (`not_seen` with `permission`), and iwd sends none. A `gap`
+  can hide some: at most 30 in 10 minutes are stored, beside the 60 other events of the source.
 - The event `radio_notice` (`RadioNoticeEvent`, `crates/lw-model/src/model/radio_notice.rs`, task 0649): the
   kernel said "no beacon" or "no acknowledgement" on a Wi-Fi link (nl80211 CQM). It is a symptom of the link
   between the adapter and the other radio. It does not say which side failed: the adapter, its driver, power save
