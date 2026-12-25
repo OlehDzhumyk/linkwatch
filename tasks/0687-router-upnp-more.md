@@ -22,7 +22,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [x] A router that refuses an action is asked again only after the next start of the run. The answers obey the size and time limits of today.
 - [x] linkwatch never writes to the router: a test lists the actions that the code can send.
 - [x] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
-- [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
+- [x] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
 - [x] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [x] The brief has the context list of `docs/process/coordinator.md`.
 - [x] A guest sees no new address, name or raw total (test).
