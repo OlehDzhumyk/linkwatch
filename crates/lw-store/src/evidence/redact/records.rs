@@ -2,7 +2,7 @@
 //! shared rules for names and addresses, and says how to add a field). Every type and every field
 //! is named, with no `_` arm and no `..`.
 
-use super::cpu::cpu_counters;
+use super::cpu::{cpu_counters, link_interrupts};
 use super::probe::{multi, probe};
 use super::transport::{igmp_level, link_packets, packet_counters, socket_levels, tcp_settings_part};
 use super::{Obj, Redactor, Section, codes, holds_private, link};
@@ -319,6 +319,7 @@ fn link_counters(l: &LinkCounters) -> Value {
         tx_watchdog,
         packets,
         igmp,
+        interrupts,
     } = l;
     Obj::part()
         .put("iface", iface)
@@ -332,6 +333,7 @@ fn link_counters(l: &LinkCounters) -> Value {
         .put("tx_watchdog", tx_watchdog.as_ref().map(tx_watchdog_part))
         .put("packets", packets.as_ref().map(link_packets))
         .put("igmp", igmp.as_ref().map(igmp_level))
+        .put("interrupts", interrupts.as_ref().map(link_interrupts))
         .done()
 }
 

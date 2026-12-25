@@ -45,6 +45,9 @@ pub(crate) const COUNTER_READERS: [ReaderName; 9] = [
     ReaderName::TcpSettings,
 ];
 
+/// The readers of `counters_task` with a state for each path.
+pub(crate) const PATH_COUNTER_READERS: [ReaderName; 2] = [ReaderName::TxWatchdog, ReaderName::Interrupts];
+
 /// The result of one read, or what is known without one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Read {
@@ -293,7 +296,7 @@ fn note_fixed_states(ctx: &Ctx, wifi_built: bool) {
     if cfg.intervals.host_s == 0 {
         // The counters task does not run (`session_run`).
         for (name, _) in ctx.ifaces.get().iter() {
-            ctx.note_read(ReaderName::TxWatchdog, Some(name), Read::Off);
+            PATH_COUNTER_READERS.into_iter().for_each(|r| ctx.note_read(r, Some(name), Read::Off));
         }
         COUNTER_READERS.into_iter().for_each(|r| ctx.note_read(r, None, Read::Off));
     }
@@ -374,10 +377,11 @@ mod counter_tests {
             let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], cfg).await;
             let mut feed = ctx.live.feed.subscribe();
             note_fixed_states(&ctx, wifi_built);
-            let state = |e| if let EventKind::ReaderState(e) = e { Some((e.reader, e.state, e.why)) } else { None };
+            let state = |e| if let EventKind::ReaderState(e) = e { Some((e.reader, e.iface, e.state, e.why)) } else { None };
             let mut said: Vec<_> = events_so_far(&ctx, &mut feed).await.into_iter().filter_map(state).collect();
-            said.retain(|(reader, ..)| COUNTER_READERS.contains(reader));
-            assert_eq!(said, COUNTER_READERS.map(|r| (r, ReaderState::Off, None)));
+            said.retain(|(reader, ..)| COUNTER_READERS.contains(reader) || PATH_COUNTER_READERS.contains(reader));
+            let paths = PATH_COUNTER_READERS.map(|r| (r, Some("eth0".to_string()), ReaderState::Off, None));
+            assert_eq!(said, [&paths[..], &COUNTER_READERS.map(|r| (r, None, ReaderState::Off, None))].concat());
         }
     }
 }

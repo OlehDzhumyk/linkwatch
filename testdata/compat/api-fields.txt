@@ -2055,3 +2055,9 @@ ReaderName = "irq_pressure"
 ReaderName = "proc_stat"
 ReaderName = "softirqs"
 RunCounters.cpu
+LinkCounters.interrupts
+LinkInterrupts
+LinkInterrupts.busiest_cpu
+LinkInterrupts.busiest_pct
+LinkInterrupts.count
+ReaderName = "interrupts"

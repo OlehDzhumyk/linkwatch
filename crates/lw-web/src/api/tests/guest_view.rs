@@ -493,6 +493,7 @@ fn a_guest_keeps_what_the_host_did() {
     let mut line: serde_json::Value = serde_json::from_str(
         r#"{
         "type": "counters", "secs": 10.0, "host": {},
+        "links": [{"iface": "eth0", "interrupts": {"count": 0, "busiest_cpu": 11, "busiest_pct": 12.5}}],
         "cpu": {
             "cpu_busiest_pct": 0.0, "cpu_irq_pct": 1.5, "cpu_softirq_pct": 2.5, "cpu_iowait_pct": 3.5, "cpu_steal_pct": 4.5,
             "procs_running": 0, "procs_blocked": 6, "net_softirqs": 7, "net_softirqs_busiest_pct": 8.5, "irq_stall_us": 9
@@ -503,6 +504,7 @@ fn a_guest_keeps_what_the_host_did() {
     // Each value but one is a source of `not_seen` too.
     let mut names: Vec<String> = line["cpu"].as_object().unwrap().keys().cloned().collect();
     names.retain(|n| n != "net_softirqs_busiest_pct");
+    names.push("eth0:interrupts".into());
     line["not_seen"] = serde_json::json!(names);
     let e = Envelope { rec: serde_json::from_value(line.clone()).unwrap(), ..env(EventKind::Unknown) };
     assert_eq!(serde_json::to_value(&e.rec).unwrap(), line, "the test names each field that the record has");

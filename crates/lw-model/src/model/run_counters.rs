@@ -83,6 +83,9 @@ pub struct LinkCounters {
     /// `<iface>:igmp` is in `not_seen`, for example for an interface without IPv4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub igmp: Option<IgmpLevel>,
+    /// The interrupts of the adapter (task 0684). Absent: not read, as `packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interrupts: Option<LinkInterrupts>,
 }
 
 /// The counters of the measuring host.

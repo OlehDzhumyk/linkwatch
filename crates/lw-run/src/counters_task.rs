@@ -48,6 +48,8 @@ async fn counters_loop_in(root: PathBuf, ctx: Ctx) -> anyhow::Result<()> {
 struct Results {
     /// The watchdog read of each path (task 0650).
     watchdogs: Vec<PathRead>,
+    /// The read of the interrupts of each path (task 0684).
+    interrupts: Vec<PathRead>,
     /// The sources that were due in this round (task 0683).
     sources: Vec<SourceRead>,
 }
@@ -59,22 +61,24 @@ type HostReads = (RunCounters, Results);
 /// does not end the comparison of the others, and does not bring the settings a second time.
 fn with_watchdogs(
     root: impl Into<PathBuf>,
-    mut read: impl FnMut() -> (RunCounters, Vec<SourceRead>) + Send + 'static,
+    mut read: impl FnMut() -> HostReads + Send + 'static,
 ) -> impl FnMut() -> HostReads + Send + 'static {
     let root = root.into();
     let (mut levels, mut watchdogs) = (HostLevels::new(&root), TxWatchdogs::new(root));
     move || {
-        let (mut counters, mut sources) = read();
-        let watchdogs = watchdogs.add(&mut counters);
-        sources.extend(levels.add(clock::mono_ns(), &mut counters));
-        (counters, Results { watchdogs, sources })
+        let (mut counters, mut results) = read();
+        results.watchdogs = watchdogs.add(&mut counters);
+        results.sources.extend(levels.add(clock::mono_ns(), &mut counters));
+        (counters, results)
     }
 }
 
 /// Says what each reader of a round does. None: the read did not come in time.
 fn note_results(ctx: &Ctx, linux: bool, results: Option<Results>) {
-    let (watchdogs, sources) = results.map(|r| (r.watchdogs, r.sources)).unzip();
-    note_watchdogs(ctx, linux, watchdogs);
+    let (paths, sources) = results.map(|r| ([r.watchdogs, r.interrupts], r.sources)).unzip();
+    let [watchdogs, interrupts] = paths.map_or([None, None], |p| p.map(Some));
+    note_paths(ctx, linux, ReaderName::TxWatchdog, watchdogs);
+    note_paths(ctx, linux, ReaderName::Interrupts, interrupts);
     if !linux {
         // The lines of this system leave the names out, so each round says it: the tracker writes it one time.
         return COUNTER_READERS.into_iter().for_each(|r| ctx.note_read(r, None, Read::NotHere(ReaderWhy::NotBuilt)));
@@ -89,9 +93,9 @@ fn note_results(ctx: &Ctx, linux: bool, results: Option<Results>) {
     }
 }
 
-/// Says what the watchdog reader does on each path. None: the read did not come in time, so no path was read.
-fn note_watchdogs(ctx: &Ctx, linux: bool, results: Option<Vec<PathRead>>) {
-    let note = |iface: &str, read| ctx.note_read(ReaderName::TxWatchdog, Some(iface), read);
+/// Says what `reader` does on each path. None: the read did not come in time, so no path was read.
+fn note_paths(ctx: &Ctx, linux: bool, reader: ReaderName, results: Option<Vec<PathRead>>) {
+    let note = |iface: &str, read| ctx.note_read(reader, Some(iface), read);
     match results {
         Some(results) => results.into_iter().for_each(|(iface, r)| note(&iface, source_read(linux, r))),
         None => ctx.ifaces.get().iter().for_each(|(iface, _)| note(iface, Read::Bad(ReaderWhy::NoAnswer))),
@@ -118,7 +122,7 @@ fn following<T, R: FnMut() -> T + Send + 'static>(
 }
 
 /// One read of the counters and of the sentinels (task 0424) below `root`.
-fn host_read(root: impl Into<PathBuf>, ifaces: Vec<String>) -> impl FnMut() -> (RunCounters, Vec<SourceRead>) + Send + 'static {
+fn host_read(root: impl Into<PathBuf>, ifaces: Vec<String>) -> impl FnMut() -> HostReads + Send + 'static {
     let root = root.into();
     let (mut collector, mut sentinels) = (Collector::new(&root, ifaces.clone()), Sentinels::new(root, ifaces));
     move || {
@@ -126,7 +130,7 @@ fn host_read(root: impl Into<PathBuf>, ifaces: Vec<String>) -> impl FnMut() -> (
         let now = clock::mono_ns();
         let mut counters = collector.read(now);
         sentinels.add(now, &mut counters);
-        (counters, collector.sources().to_vec())
+        (counters, Results { interrupts: collector.interrupts(), sources: collector.sources().to_vec(), ..Default::default() })
     }
 }
 

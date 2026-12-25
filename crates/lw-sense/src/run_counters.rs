@@ -5,6 +5,7 @@
 //! The state table of the hard cases is in the task file `tasks/0422-collect-run-counters.md`.
 
 use crate::model::{HostCounters, LinkCounters, LinkPackets, ReaderName, RunCounters};
+use crate::tx_watchdog::PathRead;
 use std::path::{Path, PathBuf};
 
 mod cpu_split;
@@ -12,6 +13,10 @@ mod cpu_split;
 #[cfg(target_os = "linux")]
 mod cpu_split_tests;
 mod host;
+mod irq;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod irq_tests;
 mod levels;
 mod link;
 #[cfg(test)]
@@ -33,6 +38,7 @@ mod transport_tests;
 
 use cpu_split::CpuRead;
 use host::HostRead;
+use irq::IrqRead;
 pub use levels::HostLevels;
 pub use link::LinkRead;
 pub use psi::Psi;
@@ -57,6 +63,7 @@ struct Reading {
     host: HostRead,
     packets: PacketRead,
     cpu: CpuRead,
+    irq: IrqRead,
 }
 
 impl Collector {
@@ -79,6 +86,8 @@ impl Collector {
                 let link = now.links.get(n).and_then(Option::as_ref);
                 let mut out = link_counters(iface, &base, link, old, &mut not_seen);
                 out.packets = link.map(|link| link_packets(iface, link, before.map(|_| old), &mut not_seen));
+                let same = link.zip(old).is_some_and(|(now, old)| now.ifindex == old.ifindex);
+                out.interrupts = link.map(|_| now.irq.since(n, iface, before.map(|b| &b.irq), same, &mut not_seen));
                 out
             })
             .collect();
@@ -97,6 +106,12 @@ impl Collector {
         &self.sources
     }
 
+    /// What the last read said about the interrupts of each path, for `reader_state`.
+    pub fn interrupts(&self) -> Vec<PathRead> {
+        let Some(last) = &self.before else { return Vec::new() };
+        self.ifaces.iter().enumerate().map(|(n, iface)| (iface.clone(), last.irq.result(n).map_err(Into::into))).collect()
+    }
+
     /// Reads each file one time: `/proc/net/snmp` is for the host counters and for the packet counters.
     fn reading(&mut self, mono_ns: u64) -> Reading {
         let files = ["snmp", "netstat"].map(|name| sys::read(&self.root.join("proc/net").join(name)));
@@ -110,7 +125,14 @@ impl Collector {
             (ReaderName::ProcNetstat, outcome(netstat_file, packets.has_netstat())),
         ];
         self.sources.extend(cpu_sources);
-        Reading { mono_ns, links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(), host, packets, cpu }
+        Reading {
+            mono_ns,
+            links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(),
+            host,
+            packets,
+            cpu,
+            irq: IrqRead::read(&self.root, &self.ifaces),
+        }
     }
 }
 

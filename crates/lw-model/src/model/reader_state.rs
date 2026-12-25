@@ -58,6 +58,9 @@ pub enum ReaderName {
     Softirqs,
     /// The file `/proc/pressure/irq`: `irq_stall_us` in `cpu`. `no_source`: this kernel does not have it.
     IrqPressure,
+    /// The interrupts of a path in `/proc/interrupts`: `interrupts` of the path in the records `counters`. `no_source`: no
+    /// line is certainly of this adapter, as for a USB adapter.
+    Interrupts,
     /// A name of a newer version.
     #[serde(other)]
     Other,

@@ -23,6 +23,7 @@ pub(super) fn counters() -> RunCounters {
         }),
         packets: Some(LinkPackets { tx_packets: Some(1), rx_multicast: Some(1) }),
         igmp: Some(IgmpLevel { groups: 1, querier: IgmpQuerier::V2 }),
+        interrupts: Some(LinkInterrupts { count: Some(1), busiest_cpu: Some(1), busiest_pct: Some(1.0) }),
     };
     let host = HostCounters {
         icmp_in_errors: Some(1),

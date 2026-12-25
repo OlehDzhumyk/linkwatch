@@ -49,6 +49,7 @@ impl Tree {
         t.link(2, 5);
         t.host(100, &[(0, 7), (1, 0)]);
         t.idle_cpu(0);
+        t.put("proc/interrupts", "      CPU0\n 45:   7   IO-APIC   45-edge   eth0\n");
         t.put(
             "proc/softirqs",
             "                    CPU0       CPU1\n      NET_TX:          1          2\n      NET_RX:          3          4\n",
@@ -159,9 +160,9 @@ impl Drop for Tree {
     }
 }
 
-/// The first path without its packets, which `transport_tests.rs` checks.
+/// The first path without its packets and interrupts, which `transport_tests.rs` and `irq_tests.rs` check.
 fn eth0(c: &RunCounters) -> LinkCounters {
-    LinkCounters { packets: None, ..c.links.first().cloned().unwrap_or_default() }
+    LinkCounters { packets: None, interrupts: None, ..c.links.first().cloned().unwrap_or_default() }
 }
 
 /// Every counter of the path has the change `d`.
@@ -179,6 +180,7 @@ fn link_change(d: Option<u64>) -> LinkCounters {
         tx_watchdog: None,
         packets: None,
         igmp: None,
+        interrupts: None,
     }
 }
 

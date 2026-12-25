@@ -1,7 +1,7 @@
 //! The guest rules of what the measuring host did (task 0684): shares, changes and levels of the whole host, without a name
 //! of a device, disk or program. The build stops here at a new field.
 
-use crate::model::CpuCounters;
+use crate::model::{CpuCounters, LinkInterrupts};
 
 pub(super) fn keep_cpu_counters(c: &CpuCounters) {
     let CpuCounters {
@@ -16,4 +16,9 @@ pub(super) fn keep_cpu_counters(c: &CpuCounters) {
         net_softirqs_busiest_pct: _,
         irq_stall_us: _,
     } = c;
+}
+
+/// The number of a CPU says nothing about the adapter.
+pub(super) fn keep_link_interrupts(i: Option<&LinkInterrupts>) {
+    if let Some(LinkInterrupts { count: _, busiest_cpu: _, busiest_pct: _ }) = i {}
 }

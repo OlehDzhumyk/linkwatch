@@ -148,7 +148,7 @@ fn the_packets_of_a_path_are_changes_and_another_adapter_gives_none() {
     let mut read = |secs: u64| {
         let r = c.read(secs * S);
         let packets = r.links[0].packets.as_ref().map(|p| (p.tx_packets, p.rx_multicast));
-        (packets, r.not_seen)
+        (packets, r.not_seen.into_iter().filter(|n| n != "eth0:interrupts").collect::<Vec<_>>())
     };
     let both = || ["eth0:tx_packets", "eth0:rx_multicast"].map(String::from).to_vec();
     assert_eq!(read(1), (Some((Some(0), Some(0))), vec![]));

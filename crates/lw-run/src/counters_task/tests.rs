@@ -134,13 +134,13 @@ async fn the_session_says_for_each_path_if_the_watchdog_was_read() {
     let watchdogs = || vec![("eth0".to_string(), Ok(())), ("eth1".to_string(), Err(std::io::ErrorKind::PermissionDenied.into()))];
     let (tx, rx) = mpsc::channel(3);
     for _ in 0..3 {
-        tx.send((RunCounters::default(), Results { watchdogs: watchdogs(), sources: Vec::new() })).await.unwrap();
+        tx.send((RunCounters::default(), Results { watchdogs: watchdogs(), ..Default::default() })).await.unwrap();
     }
     let dropped = AtomicU64::new(0);
     let noted = AtomicU64::new(0);
     let note = |r: Option<Results>| {
         assert_eq!(r.is_none(), noted.fetch_add(1, Ordering::Relaxed) >= 3, "None only for a read that did not come");
-        note_watchdogs(&ctx, true, r.map(|r| r.watchdogs));
+        note_paths(&ctx, true, ReaderName::TxWatchdog, r.map(|r| r.watchdogs));
         if noted.load(Ordering::Relaxed) == 6 {
             stop_tx.send(true).unwrap();
         }
@@ -153,7 +153,7 @@ async fn the_session_says_for_each_path_if_the_watchdog_was_read() {
     let dir = tempfile::tempdir().unwrap();
     let (ctx, _stop) = ctx_on(dir.path(), &["eth0", "eth1"], Config::default()).await;
     let mut feed = ctx.live.feed.subscribe();
-    (0..3).for_each(|_| note_watchdogs(&ctx, true, None));
+    (0..3).for_each(|_| note_paths(&ctx, true, ReaderName::TxWatchdog, None));
     let want = ["eth0", "eth1"].map(|i| watchdog(i, ReaderState::Failed, Some(ReaderWhy::NoAnswer)));
     assert_eq!(states(events_so_far(&ctx, &mut feed).await), want);
 }
@@ -197,6 +197,7 @@ async fn the_loop_stores_the_watchdog_and_says_that_each_source_was_read() {
         ("proc/sys/net/netfilter/nf_conntrack_count", "5\n"),
         ("proc/net/igmp", "Idx\n"),
         ("proc/stat", "cpu0 1 2 3 4\n"),
+        ("proc/interrupts", "  CPU0\n 45: 7 IO-APIC 45-edge fake0\n"),
         ("proc/softirqs", "  CPU0\nNET_TX: 1\nNET_RX: 2\n"),
         ("proc/pressure/irq", "full avg10=0.00 avg60=0.00 avg300=0.00 total=9\n"),
         ("proc/sys/net/ipv4/tcp_ecn", "2\n"),
@@ -223,7 +224,8 @@ async fn the_loop_stores_the_watchdog_and_says_that_each_source_was_read() {
     let watchdog = line.links[0].tx_watchdog.as_ref().map(|w| (w.total, w.why));
     assert_eq!(watchdog, Some((Some(5), Some(WatchdogWhy::FirstRead))));
     let host = COUNTER_READERS.map(|r| (r, None, ReaderState::On));
-    assert_eq!(states, [&[(ReaderName::TxWatchdog, Some("fake0".to_string()), ReaderState::On)][..], &host].concat());
+    let paths = crate::reader_state::PATH_COUNTER_READERS.map(|r| (r, Some("fake0".to_string()), ReaderState::On));
+    assert_eq!(states, [&paths[..], &host].concat());
 }
 
 #[tokio::test]

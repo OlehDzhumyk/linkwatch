@@ -2,7 +2,7 @@
 //! system or program is in the record.
 
 use super::Obj;
-use crate::model::CpuCounters;
+use crate::model::{CpuCounters, LinkInterrupts};
 use serde_json::Value;
 
 pub(super) fn cpu_counters(c: &CpuCounters) -> Value {
@@ -30,4 +30,9 @@ pub(super) fn cpu_counters(c: &CpuCounters) -> Value {
         .put("net_softirqs_busiest_pct", net_softirqs_busiest_pct)
         .put("irq_stall_us", irq_stall_us)
         .done()
+}
+
+pub(super) fn link_interrupts(i: &LinkInterrupts) -> Value {
+    let LinkInterrupts { count, busiest_cpu, busiest_pct } = i;
+    Obj::part().put("count", count).put("busiest_cpu", busiest_cpu).put("busiest_pct", busiest_pct).done()
 }

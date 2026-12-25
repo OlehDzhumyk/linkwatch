@@ -53,3 +53,25 @@ pub struct CpuCounters {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub irq_stall_us: Option<u64>,
 }
+
+/// The interrupts of one adapter since the read before (`/proc/interrupts`), in each line of 10 s. It has only the lines
+/// that are certainly of this adapter: those of its PCI device, which a second port of the same device can share, or
+/// those with the name of the interface.
+///
+/// An empty group says that no interrupt came, if `not_seen` does not have `<iface>:interrupts`. With that name the
+/// count is not known: no line of the adapter (for example a USB adapter, whose interrupts are those of the USB
+/// controller), other lines or CPUs than at the read before, or a lower counter. In a line without `secs` `count` is 0:
+/// the comparison starts there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct LinkInterrupts {
+    /// Interrupts on all CPUs. One can stand for many packets, and an adapter can work without them (NAPI polling).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u64>,
+    /// The number of the CPU that had the most of them. Absent when `count` is 0 or absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busiest_cpu: Option<u32>,
+    /// Percent of `count` on that CPU, with two decimals. Absent as `busiest_cpu`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busiest_pct: Option<f64>,
+}

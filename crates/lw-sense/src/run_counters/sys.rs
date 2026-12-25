@@ -23,6 +23,11 @@ thread_local! {
     pub(super) static READS: std::cell::RefCell<Vec<std::path::PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The names in a directory.
+pub(super) fn names(dir: &Path) -> std::io::Result<Vec<String>> {
+    Ok(std::fs::read_dir(dir)?.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect())
+}
+
 /// The source is there, also when its read gives an error.
 pub(super) fn exists(file: &Path) -> bool {
     file.exists()

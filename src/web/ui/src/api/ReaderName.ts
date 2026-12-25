@@ -3,4 +3,4 @@
 /**
  * A reader that says when it does not work. A new reader is a new value here.
  */
-export type ReaderName = "router_upnp" | "stun" | "wifi_station" | "wifi_survey" | "wifi_scan" | "wifi_notices" | "dns_servers" | "tx_watchdog" | "proc_snmp" | "proc_netstat" | "sockets" | "conntrack" | "igmp_groups" | "tcp_settings" | "echo_errors" | "echo_ttl" | "proc_stat" | "softirqs" | "irq_pressure" | "other";
+export type ReaderName = "router_upnp" | "stun" | "wifi_station" | "wifi_survey" | "wifi_scan" | "wifi_notices" | "dns_servers" | "tx_watchdog" | "proc_snmp" | "proc_netstat" | "sockets" | "conntrack" | "igmp_groups" | "tcp_settings" | "echo_errors" | "echo_ttl" | "proc_stat" | "softirqs" | "irq_pressure" | "interrupts" | "other";

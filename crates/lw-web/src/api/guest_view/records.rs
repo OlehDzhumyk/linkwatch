@@ -1,7 +1,7 @@
 //! The guest rules of the records: what a reader that is not the owner loses of each record type.
 //! Every type and every field is named, with no `_` arm and no `..` (see the parent module).
 
-use super::cpu::keep_cpu_counters;
+use super::cpu::{keep_cpu_counters, keep_link_interrupts};
 use super::events::strip_event;
 use super::transport::{keep_link_packets, keep_packet_counters, keep_socket_levels, keep_tcp_settings};
 use super::{hide_addresses, holds_private, scrub_in_place};
@@ -274,12 +274,14 @@ fn strip_counters(c: &mut RunCounters) {
         tx_watchdog,
         packets,
         igmp,
+        interrupts,
     } in links
     {
         if let Some(TxWatchdog { queues: _, total, grew: _, why: _, meaning: _ }) = tx_watchdog {
             *total = None; // a raw total, as for the router
         }
         keep_link_packets(packets.as_ref(), igmp.as_ref());
+        keep_link_interrupts(interrupts.as_ref());
     }
     keep_host_counters(host);
     if let Some(p) = packets {
