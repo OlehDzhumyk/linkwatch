@@ -104,6 +104,49 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     monitor.abort();
 }
 
+/// Task 0830: the service takes the port of the config itself, as in real use (the other tests hold it),
+/// and a port that was busy at the start stays without a server also when it is free again. A command
+/// then names this cause, and the monitor measures.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_service_takes_its_port_or_a_command_says_that_it_was_busy() {
+    use crate::cli::{web_approve, web_down, web_open};
+    let log = Log::default();
+    let _capture = log.capture();
+    let data = DataDir::new("own-port");
+    let mut cfg = loopback_config(&data.0);
+    cfg.web.token = Some("config-token-0123456789".into());
+    cfg.web.listen = Some("127.0.0.1:0".parse().unwrap());
+    let monitor = tokio::spawn(lw_run::run(cfg.clone(), RunOpts::default(), Some(web_frontend(&cfg))));
+    assert!(log.holds("web: UI on port ", PATIENCE).await, "no web server: {}", log.text());
+    let line = log.lines_with("web: UI on port ").remove(0);
+    let port = line.split("web: UI on port ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
+    web_server_answers((Ipv4Addr::LOCALHOST, port).into()).await;
+    monitor.abort();
+    let _ = monitor.await;
+
+    // The socket holds the port but never listens: busy for the service, silent for the command.
+    let (_other, addr) = web_approve::test_util::port_without_listener();
+    let data = DataDir::new("was-busy");
+    cfg.data_dir = data.0.clone();
+    cfg.web.listen = Some(addr);
+    let (feed_tx, feed_rx) = oneshot::channel();
+    let web = web_frontend(&cfg);
+    let frontend: StartFrontend = Box::new(move |f: Frontend| {
+        let _ = feed_tx.send(f.live.feed.subscribe());
+        web(f)
+    });
+    let monitor = tokio::spawn(lw_run::run(cfg.clone(), RunOpts::default(), Some(frontend)));
+    let mut feed = feed_rx.await.unwrap();
+    assert!(log.holds("web UI not available", PATIENCE).await, "the port was not busy: {}", log.text());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let ok = web_open::run(&cfg.web, &web_approve::Host::real(&data.0), &mut out, &mut err);
+    assert!(!ok);
+    assert_eq!(String::from_utf8(err).unwrap(), format!("{}\n", web_down::not_listening(addr)));
+    next_sample(&mut feed).await;
+    monitor.abort();
+}
+
 /// Waits until the web server of linkwatch answers on `addr`, where a listener is open already: one
 /// question waits up to 1 s for its answer. No listener, or another answer, is a failure at once.
 #[cfg(target_os = "linux")]

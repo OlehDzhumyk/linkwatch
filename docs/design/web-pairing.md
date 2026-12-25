@@ -138,8 +138,9 @@ counts only while that key is in the list (home-mode.md §4).
 - Answers: 200 → `Approved k7mq-2xfp (Firefox on Android, 192.0.2.30): full access. The browser
   opens the UI within 2 s.` exit 0. 404 → `No waiting sign-in with code k7mq-2xfp. Codes live 5
   minutes: reload the sign-in page for a new code.` exit 1. 409 → `Code k7mq-2xfp is already
-  approved.` exit 1. No answer → `The linkwatch service does not answer on 127.0.0.1:8080:
-  sudo systemctl start linkwatch` exit 1. No token (open UI) or bad token file → the 0440
+  approved.` exit 1. Nothing listens → `The linkwatch service does not answer on 127.0.0.1:8080. ...`
+  exit 1: the text names both causes (the service is stopped; its port was busy at its start) and the
+  step for each. It is one text for all `web` commands (`src/cli/web_down.rs`, task 0830). No token (open UI) or bad token file → the 0440
   messages, exit 1, no request sent. Port held by another program → 0440 "port busy" text.
 
 ## 7. Routes (step 2)

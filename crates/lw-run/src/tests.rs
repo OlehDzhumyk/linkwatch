@@ -15,6 +15,7 @@ mod hot_add_run;
 mod hot_add_targets;
 mod hot_add_wifi;
 mod meta_fill;
+mod ready_after_web;
 mod session_log;
 mod site_log;
 

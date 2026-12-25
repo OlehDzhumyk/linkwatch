@@ -1,7 +1,7 @@
 //! `linkwatch web approve` (task 0443 step 2, docs/design/web-pairing.md §6, §12 row 16): the
 //! service and the token file are fakes (`test_util`), the socket tables are of the kernel (task 0575).
 
-use super::test_util::{TOKEN, answer, good, host, linkwatch_style, read_request, serve, service, web};
+use super::test_util::{TOKEN, answer, good, host, linkwatch_style, port_without_listener, read_request, serve, service, web};
 use super::*;
 use std::net::TcpListener;
 
@@ -10,11 +10,6 @@ fn missing(_: &Path) -> FileToken {
 }
 fn bad(_: &Path) -> FileToken {
     FileToken::Bad("unknown key".into())
-}
-
-/// A free port where nothing listens.
-fn nobody() -> SocketAddr {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap()
 }
 
 fn go(web: &lw_config::Web, code: Option<&str>, host: &Host) -> (bool, String, String) {
@@ -74,12 +69,42 @@ fn unknown_and_used_codes_fail_with_their_reason() {
     assert!(err.contains("Code k7mq-2xfp is already approved."), "{err}");
 }
 
+/// Task 0830: nothing listens. Each command says the same: both causes, each with its step.
 #[test]
-fn no_service_is_said_with_the_start_command() {
-    let addr = nobody();
-    let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
+fn every_command_says_the_same_when_nothing_listens() {
+    use crate::cli::web_token::Io;
+    use crate::cli::{web_guests, web_home, web_open};
+    type Command = fn(&Web, &Host, &mut Vec<u8>, &mut Vec<u8>) -> bool;
+    let rows: [(&str, Command); 6] = [
+        ("open", |w, h, o, e| web_open::run(w, h, o, e)),
+        ("approve", |w, h, o, e| run(w, Some("k7mq-2xfp"), h, o, e)),
+        ("devices", |w, h, o, e| web_guests::list(w, web_guests::Show::All, h, o, e)),
+        ("guests", |w, h, o, e| web_guests::list(w, web_guests::Show::Guests, h, o, e)),
+        ("revoke", |w, h, o, e| web_guests::revoke(w, &web_guests::Revoke::All, h, o, e)),
+        ("home", |w, h, o, e| web_home::run(w, &web_home::Action::Show, h, &mut Io { out: o, err: e, input: &mut std::io::empty() })),
+    ];
+    let (_reserved, addr) = port_without_listener();
+    let want = format!("{}\n", not_listening(addr));
+    assert!(want.contains("sudo systemctl start linkwatch") && want.contains("busy when it started"), "{want}");
+    for (name, command) in rows {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let ok = command(&web(addr), &host(good), &mut out, &mut err);
+        assert!(!ok && out.is_empty(), "{name}");
+        assert_eq!(String::from_utf8(err).unwrap(), want, "{name}");
+    }
+}
+
+/// Task 0830: a listener that says nothing for 1 s is no stopped service, and it gets no token.
+#[test]
+fn a_listener_that_is_slow_is_not_called_stopped() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (ok, _, err) = go(&web(l.local_addr().unwrap()), Some("k7mq-2xfp"), &host(good));
     assert!(!ok);
-    assert!(err.contains(&format!("does not answer on {addr}: sudo systemctl start linkwatch")), "{err}");
+    assert!(err.contains("did not answer in 1 s") && err.contains("run the command again"), "{err}");
+    assert!(!err.contains("systemctl"), "{err}");
+    let (mut s, _) = l.accept().unwrap();
+    let question = read_request(&mut s);
+    assert!(question.starts_with("GET /signin.css ") && !question.contains(TOKEN), "{question}");
 }
 
 /// No token, a bad file or a bad code: nothing is sent.

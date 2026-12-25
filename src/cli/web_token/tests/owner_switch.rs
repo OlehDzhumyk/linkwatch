@@ -50,15 +50,18 @@ fn new_writes_a_v1_file_with_mode_0640_and_prints_the_new_token() {
 }
 
 #[test]
-fn when_the_ui_does_not_answer_the_command_says_port_busy_and_shows_no_address() {
-    for answer in [other as fn(SocketAddr) -> UiAnswer, nothing] {
+fn when_the_ui_does_not_answer_the_command_says_why_and_shows_no_address() {
+    // Nothing listens: the text of the other `web` commands (task 0830).
+    let down = crate::cli::web_down::not_listening("192.0.2.10:8080".parse().unwrap());
+    let rows: [(fn(SocketAddr) -> UiAnswer, &str); 2] = [(other, "port busy, change [web] listen"), (nothing, &down)];
+    for (answer, want) in rows {
         let mut c = case();
         write_old(&c);
         c.host.answer = answer;
         let (ok, out, _) = go(&c, &opts(false, false), "");
         assert!(ok);
         assert!(out.contains(&format!("Token: {OLD}")), "{out}");
-        assert!(out.contains("port busy, change [web] listen"), "{out}");
+        assert!(out.contains(want), "{out}");
         assert!(!out.contains("http://"), "no address: {out}");
     }
 }
@@ -178,7 +181,7 @@ fn before_the_restart_a_later_command_shows_no_lan_address_as_open_now() {
     c.host.answer = nothing;
     let (ok, out, err) = go(&c, &opts(true, true), "");
     assert!(ok, "{err}");
-    assert!(!out.contains("http://") && out.contains("systemctl start linkwatch"), "{out}");
+    assert!(!out.contains("http://") && out.contains("does not answer on 192.0.2.10:8080. If the service is stopped, start it"), "{out}");
     // No answer in time: "unknown", no address.
     c.host.answer = too_slow;
     let (ok, out, err) = go(&c, &opts(false, false), "");
