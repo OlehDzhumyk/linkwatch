@@ -11,6 +11,7 @@ use tokio::sync::broadcast;
 
 mod disk_window;
 mod fs_d07_clock_step;
+mod fs_d12_damaged_gz; // task 0802
 mod late_writer;
 mod later_bundle;
 mod meta_adapters; // task 0662
