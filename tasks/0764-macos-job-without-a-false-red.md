@@ -1,7 +1,7 @@
 ---
 id: 0764
 title: "A missing macOS runner does not make `master` red"
-status: doing
+status: done
 priority: p1
 size: s
 depends:
@@ -19,7 +19,7 @@ Why GitHub gave no runner is not known. Several pushes in a few minutes came bef
 
 - [x] Recommended way: the macOS job runs at night and on a manual start, not for each push. The check of 0612 stays (all features compile on macOS). The Windows job stays for each push.
 - [x] The release still needs one green macOS run on the same commit. `publish-release.sh` checks it and names the missing run. A `cancelled` or missing run is not green. Rows in `publish-release.test.sh`, red without the change.
-- [ ] The night run checks the newest commit of `master`. A real compile error there is red, and the text of the job says how to start it by hand.
+- [x] The night run checks the newest commit of `master`. A real compile error there is red, and the text of the job says how to start it by hand.
 - [x] `docs/ops/release.md` has the step "start the macOS run and wait" before the tag.
 - [x] Rejected: `continue-on-error` alone. It hides a real error too.
 
@@ -30,3 +30,5 @@ Coordinator, 2026-12-24: the run by hand on `master` is green (GitHub run 516179
 One manual run with a runner is green. One branch with a macOS compile error is red. `sh packaging/publish-release.test.sh`.
 
 Files you own: `.github/workflows/**`, `packaging/publish-release.sh`, `packaging/publish-release.test.sh`, `docs/ops/release.md`, `CHANGELOG.md`, `tasks/0764-*.md`
+
+Coordinator, 2026-12-25: the first night run was green on 6fd8d3f3, the newest pushed commit at that time.
