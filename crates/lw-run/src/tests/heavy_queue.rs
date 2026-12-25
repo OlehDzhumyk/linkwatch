@@ -1,21 +1,36 @@
 //! Task 0326 round 2b reject (d), review r1 f2/f3: the run loop makes no host-late tick while the
 //! heavy queue rebuilds the analysis window of a multi-day session, and the rebuild runs on the
 //! thread of the queue, not on the thread of the request (ADR 0013 D5 rules 8 and 9).
+//!
+//! Task 0832: a host that stops (a paused virtual machine) also makes a late tick. Threads beside
+//! the run loop ([`Witness`]) see such a stop; [`judge`] tells it from a tick that we made late.
 
 use crate::config::{Config, IfaceConfig};
 use crate::model::{Envelope, IfaceRole, LinkState, PathState, Record, SCHEMA_VERSION, Stream};
 use crate::{RunOpts, control, heavy_queue, live::Live, store};
 use chrono::{DateTime, Duration as Dur, NaiveDate, Utc};
+use lw_core::classify::{Late, LateTrack, limits::OVERRUN_PERIODS};
 use lw_session::windowed::WindowedSession;
 use std::io::Write;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
 
 /// Days of the synthetic session that the window rebuild reads (2 paths, 1 s ticks).
 const DAYS: i64 = 2;
+/// The tick of the run loop in seconds (the default of `probe_ms`).
+const TICK_S: f64 = 1.0;
+/// The fewest ticks that must start while the rebuild runs. With fewer the test proves nothing.
+const MIN_TICKS_IN_REBUILD: usize = 5;
+/// The nap of a witness thread: short against the half tick that makes a tick late.
+const NAP: Duration = Duration::from_millis(20);
+
+/// A time from the first moment to the second.
+type Span = (DateTime<Utc>, DateTime<Utc>);
 
 fn config(data_dir: &Path) -> Config {
     let mut cfg = Config {
@@ -84,6 +99,113 @@ fn synthetic_session(data: &Path, today: NaiveDate) -> PathBuf {
     dir
 }
 
+/// Threads that do nothing but nap, one for each CPU. They share no lock and no thread with the run
+/// loop, so a nap that ends late means that the host did not run the thread.
+struct Witness {
+    stop: Arc<AtomicBool>,
+    threads: Vec<JoinHandle<Vec<Span>>>,
+}
+
+impl Witness {
+    fn start() -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let nap = |stop: Arc<AtomicBool>| {
+            move || {
+                let mut naps = Vec::new();
+                while !stop.load(Ordering::Relaxed) {
+                    let from = Utc::now();
+                    std::thread::park_timeout(NAP);
+                    naps.push((from, Utc::now()));
+                }
+                naps
+            }
+        };
+        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+        let threads = (0..cpus).map(|_| std::thread::spawn(nap(stop.clone()))).collect();
+        Self { stop, threads }
+    }
+
+    /// Every nap of every thread.
+    fn end(self) -> Vec<Span> {
+        self.stop.store(true, Ordering::Relaxed);
+        self.threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    }
+}
+
+/// Who made a tick late.
+#[derive(Debug, PartialEq)]
+enum Tick {
+    OnTime,
+    /// The host ran nothing for these seconds; without them the tick is on time by the same limit.
+    HostStopped(f64),
+    /// The host ran the witness threads, or stopped for too short a time: our own work did it.
+    Ours,
+}
+
+/// Judges the tick that started at `t`, `gap_s` after the tick before it, by the longest nap in the gap.
+fn judge(late: Late, t: DateTime<Utc>, gap_s: Option<f64>, naps: &[Span]) -> Tick {
+    if !late.host_late() {
+        return Tick::OnTime;
+    }
+    let limit = OVERRUN_PERIODS * TICK_S;
+    // Late for another reason than its start (a long probe run): no gap that a stop can explain.
+    let Some(gap) = gap_s.filter(|g| *g > limit) else { return Tick::Ours };
+    let before = t - Dur::microseconds((gap * 1e6) as i64);
+    // Only the time over the nap itself: a nap on time is no stop.
+    let nap = Dur::from_std(NAP).unwrap();
+    let over = |(from, to): &Span| (*to.min(&t) - *from.max(&before) - nap).as_seconds_f64();
+    let stopped = naps.iter().map(over).fold(0.0, f64::max);
+    if gap - stopped <= limit { Tick::HostStopped(stopped) } else { Tick::Ours }
+}
+
+/// The table of [`judge`]: the limit for "late" does not move, and a stop excuses only its own time.
+#[test]
+fn a_late_tick_is_ours_unless_the_host_stopped_long_enough() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = |ms: i64| t0 + Dur::milliseconds(ms);
+    let late = Late { overrun: true, after_long_run: false };
+    // The tick before started at 0 ms. (start of the tick, naps, verdict)
+    let rows: [(i64, &[(i64, i64)], Tick); 7] = [
+        (1900, &[(0, 20), (980, 1900)], Tick::HostStopped(0.9)),
+        (1900, &[(980, 1000), (1000, 1020), (1880, 1900)], Tick::Ours),
+        // A busy host wakes the witness late too, but a rebuild on the tick thread takes longer.
+        (11_000, &[(1000, 1800), (3000, 3900)], Tick::Ours),
+        // Many short waits are no stop: they do not add up.
+        (1900, &[(900, 1200), (1200, 1500), (1500, 1800)], Tick::Ours),
+        // A stop before or after the gap does not count.
+        (1900, &[(-2000, 20), (1890, 4000)], Tick::Ours),
+        // Not late by its start: a stop does not explain it. A nap on time is no stop.
+        (1400, &[(980, 1400)], Tick::Ours),
+        (1501, &[(1000, 1020)], Tick::Ours),
+    ];
+    for (start, naps, want) in rows {
+        let naps: Vec<Span> = naps.iter().map(|(a, b)| (at(*a), at(*b))).collect();
+        assert_eq!(judge(late, at(start), Some(start as f64 / 1000.0), &naps), want, "start {start} ms, {naps:?}");
+    }
+    assert_eq!(judge(Late::default(), at(1000), Some(1.0), &[]), Tick::OnTime);
+    assert_eq!(judge(late, at(0), None, &[(at(0), at(9000))]), Tick::Ours, "no gap to judge");
+}
+
+/// Reads the ticks of the session in `dir`. Red for a tick that we made late, and when fewer than
+/// [`MIN_TICKS_IN_REBUILD`] ticks started in `rebuild`. Returns the ticks that the host made late.
+fn host_stops(dir: &Path, rebuild: Span, naps: &[Span]) -> Vec<String> {
+    let mut track = LateTrack::default();
+    let (mut in_rebuild, mut stops) = (0, Vec::new());
+    for env in store::read::iter(dir, Stream::Samples) {
+        let Record::Sample(s) = &env.rec else { continue };
+        let t = s.t.expect("a tick time");
+        let (late, gap) = track.feed(s, TICK_S);
+        match judge(late, t, gap, naps) {
+            Tick::OnTime => {}
+            Tick::HostStopped(secs) => stops.push(format!("{t} (gap {gap:?} s, the host stopped for {secs:.2} s)")),
+            Tick::Ours => panic!("a host-late tick at {t} while the queue worked: gap {gap:?} s, and the host did not stop for that long"),
+        }
+        in_rebuild += usize::from(rebuild.0 <= t && t <= rebuild.1);
+    }
+    assert!(in_rebuild >= MIN_TICKS_IN_REBUILD, "only {in_rebuild} ticks started in the rebuild: it proves nothing, make DAYS larger");
+    stops
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_window_rebuild_on_the_heavy_queue_makes_no_host_late_tick() {
     let _desk = crate::desk_lock::own_desk().await;
@@ -91,6 +213,7 @@ async fn a_window_rebuild_on_the_heavy_queue_makes_no_host_late_tick() {
     let other = tempfile::tempdir().unwrap();
     let today = Utc::now().date_naive();
     let big = synthetic_session(other.path(), today);
+    let witness = Witness::start();
     let live = Live::new();
     let mut feed = live.feed.subscribe();
     let (ctl, ctl_rx) = control::channel();
@@ -100,37 +223,32 @@ async fn a_window_rebuild_on_the_heavy_queue_makes_no_host_late_tick() {
     let session = live.read(|s| s.session.clone()).expect("a session").session;
 
     // The real caller of the web report: the window of the big session, built through the queue of
-    // the process; the job notes the thread it ran on.
+    // the process; the job notes the thread it ran on, and its start and end.
     let queue = heavy_queue::shared().unwrap();
-    let ran_on = Arc::new(Mutex::new(None::<String>));
-    let submit: lw_session::windowed::Submit = {
-        let ran_on = ran_on.clone();
-        Arc::new(move |job| {
-            let ran_on = ran_on.clone();
-            queue.submit(Box::new(move || {
-                *ran_on.lock().unwrap() = std::thread::current().name().map(str::to_string);
-                job();
-            }))
-        })
-    };
+    let (ran_tx, ran_on) = std::sync::mpsc::channel::<(Option<String>, Span)>();
+    let submit: lw_session::windowed::Submit = Arc::new(move |job| {
+        let ran_tx = ran_tx.clone();
+        queue.submit(Box::new(move || {
+            let from = Utc::now();
+            job();
+            let thread = std::thread::current().name().map(str::to_string);
+            let _ = ran_tx.send((thread, (from, Utc::now())));
+        }))
+    });
     let request = tokio::task::spawn_blocking(move || {
         let mut w = WindowedSession::new(&big, 7, submit);
         w.report_at(Utc::now()).map(|r| r.episodes.len())
     });
     let episodes = tokio::time::timeout(Duration::from_secs(600), request).await.expect("the rebuild ended").unwrap().unwrap();
-    assert_eq!(ran_on.lock().unwrap().as_deref(), Some("lw-heavy"), "the window was built off the heavy queue");
+    let (thread, rebuild) = ran_on.recv_timeout(Duration::from_secs(30)).expect("the queue ran the rebuild");
+    assert_eq!(thread.as_deref(), Some("lw-heavy"), "the window was built off the heavy queue");
     assert!(episodes >= 40, "the rebuild read the whole window: {episodes} episodes");
     samples(&mut feed, 2).await;
     stop_tx.send("test").await.unwrap();
     run.await.unwrap().unwrap();
 
-    let mut track = lw_core::classify::LateTrack::default();
-    let mut ticks = 0;
-    for env in store::read::iter(&d.path().join(&session), Stream::Samples) {
-        let Record::Sample(s) = &env.rec else { continue };
-        let (late, _) = track.feed(s, 1.0);
-        assert!(!late.overrun && !late.after_long_run, "a host-late tick at {:?} while the queue worked", s.t);
-        ticks += 1;
+    let stops = host_stops(&d.path().join(&session), rebuild, &witness.end());
+    if !stops.is_empty() {
+        eprintln!("NOT PROVED: the host stopped, so this run does not say if the rebuild makes a tick late. Late ticks: {stops:#?}");
     }
-    assert!(ticks >= 5, "{ticks} ticks");
 }
