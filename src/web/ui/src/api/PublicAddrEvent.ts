@@ -5,7 +5,12 @@ import type { PublicAddrSource } from "./PublicAddrSource.js";
 /**
  * The public address of one path changed, or was first seen in this run.
  */
-export type PublicAddrEvent = { iface: string, source: PublicAddrSource, 
+export type PublicAddrEvent = { 
+/**
+ * The path. With the source `upnp`: the path whose gateway is the router, a wired one before Wi-Fi; empty when
+ * no path of the run has it as its gateway now.
+ */
+iface: string, source: PublicAddrSource, 
 /**
  * The first 16 hex digits of SHA-256(salt || address octets). The port is not part of it.
  * Empty in a guest view.
