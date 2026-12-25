@@ -217,16 +217,12 @@ fn send_stamp(entry: impl Iterator<Item = ControlMessageOwned>) -> Option<System
     at.filter(|_| ours)
 }
 
-/// The TTL or the hop limit with which the packet arrived. nix has no name for the message of IPv4.
+/// The TTL or the hop limit with which the packet arrived.
 fn arrival_ttl(c: &ControlMessageOwned) -> Option<u8> {
-    let ttl = match c {
-        ControlMessageOwned::Ipv6HopLimit(n) => *n,
-        ControlMessageOwned::Unknown(u) if (u.cmsg_header.cmsg_level, u.cmsg_header.cmsg_type) == (libc::IPPROTO_IP, libc::IP_TTL) => {
-            i32::from_ne_bytes(u.data_bytes.first_chunk().copied()?)
-        }
-        _ => return None,
-    };
-    u8::try_from(ttl).ok()
+    match c {
+        ControlMessageOwned::Ipv4Ttl(n) | ControlMessageOwned::Ipv6HopLimit(n) => u8::try_from(*n).ok(),
+        _ => None,
+    }
 }
 
 /// The software stamp of an `SCM_TIMESTAMPING` message. The kernel writes 0 for "no stamp".
