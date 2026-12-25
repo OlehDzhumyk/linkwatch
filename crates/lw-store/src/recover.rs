@@ -2,7 +2,7 @@
 //! files and duplicate day files, finds the last valid `seq`, and reads heartbeat files.
 
 use super::claim::claim;
-use super::compress::source_of_tmp;
+use super::compress::{is_copy, source_of_tmp};
 use super::limits::STEP_DAYS;
 use super::read::{Line, open_lines};
 use super::session_id::{journal_error, journal_path};
@@ -222,11 +222,7 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
         }
         if let Some(g) = gz_last.get(&f.path) {
             // Both exist: a crash hit between rename of the .gz and removal of the .jsonl.
-            if rep.last_seq.is_none() || rep.last_seq <= *g {
-                tracing::info!(path = %journal_path(&f.path), "store: removing day file already in .gz");
-                if let Err(e) = fs::remove_file(&f.path) {
-                    tracing::warn!(path = %journal_path(&f.path), error = %journal_error(&f.path, &e), "store: cannot remove duplicate");
-                }
+            if (rep.last_seq.is_none() || rep.last_seq <= *g) && remove_copy(&f.path) {
                 continue;
             }
         }
@@ -241,6 +237,25 @@ pub(crate) fn recover_session(dir: &Path, today: NaiveDate) -> io::Result<Recove
     let current = out.last_day.map_or(today, |d| d.max(today));
     out.old_files = plain.into_iter().filter(|f| f.day < current || is_step(today, f.day)).map(|f| f.path.clone()).collect();
     Ok(out)
+}
+
+/// Removes the plain day file `path` when its `.gz` is whole and has every line of it (task 0802).
+/// Else it stays, and the compression puts the lines of both files together. It also stays while
+/// a compression that outlived its store holds it: that one removes the file by its name, so a
+/// new file of the writer must not be there.
+fn remove_copy(path: &Path) -> bool {
+    let removed = claim(path).and_then(|held| {
+        let copy = held.is_some() && is_copy(path)?;
+        if copy {
+            tracing::info!(path = %journal_path(path), "store: removing day file already in .gz");
+            fs::remove_file(path)?;
+        }
+        Ok(copy)
+    });
+    removed.unwrap_or_else(|e| {
+        tracing::warn!(path = %journal_path(path), error = %journal_error(path, &e), "store: cannot remove duplicate");
+        false
+    })
 }
 
 /// True when `day` is more than [`STEP_DAYS`] after `today`: its day file is from a clock step
