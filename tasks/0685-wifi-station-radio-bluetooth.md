@@ -1,11 +1,11 @@
 ---
 id: 0685
 title: "Linux Wi-Fi: frames sent and received, received rate, airtime, radio rules, Bluetooth count"
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0649, 0667
-branch:
+branch: t3/task-0685
 ---
 
 ## Why
@@ -17,15 +17,14 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 ## Done when
 
 - [ ] V30 to V36: from the station and survey answers of today, with no new request. A field that the driver does not fill is "missing".
-- [ ] V37: a change of the country rules as cause and kind, without the country. V38 only on a channel change. V39: count and kind of other interfaces on this radio.
-- [ ] V40: count of Bluetooth connections from `/sys/class/bluetooth`. No socket and no address. V40b (bytes) is not in this task: owner decision D3.
-- [ ] One recorded answer of a real driver, without BSSID and MAC, is the test input for V30 to V36.
+- V37 to V40 moved to 0847.
+- [ ] The test input for V30 to V36 is an answer built from the kernel format (`nl80211.h`), with the driver differences named. The recorded answer of a real driver is a box of 0847.
 - [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
 - [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] A guest sees no new address, name or raw total (test).
-- [ ] From 0653, own branch: L4 of `docs/design/platform-maximum.md` (section 3), the second signal value, from the same station answer. A constant or absent value is "missing".
+- [ ] From 0653, own commit: L4 of `docs/design/platform-maximum.md` (section 3), the second signal value, from the same station answer. A constant or absent value is "missing".
 
 ## How to check
 

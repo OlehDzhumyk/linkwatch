@@ -1,0 +1,28 @@
+---
+id: 0847
+title: "Linux Wi-Fi: change of the radio rules, other interfaces of the radio, count of Bluetooth connections"
+status: todo
+priority: p2
+size: m
+depends: 0685
+branch:
+---
+
+## Why
+
+Items V37 to V40 of `docs/design/collection-inventory.md` section 3.4, split from 0685.
+
+## Done when
+
+- [ ] V37: a change of the country rules as cause and kind, without the country. A notice without an interface index is not dropped. A burst has a bound with a count.
+- [ ] V38 only on a channel change. V39: count and kind of other interfaces on this radio.
+- [ ] V40: count of Bluetooth connections from `/sys/class/bluetooth`. No socket and no address. V40b (bytes) is not in this task: owner decision D3.
+- [ ] Each value has three states: value, missing, not read. Each reader works inside the systemd unit, or gives `reader_state` with the reason.
+- [ ] One recorded station and survey answer of a real driver, without BSSID and MAC, is a test input for V30 to V36. The capture on a real host needs the yes of the owner; without it, name the gap in `docs/LIMITS.md`.
+- [ ] Collect only: no finding, no verdict, no web UI work, no golden change. A guest sees no new address, name or raw total (test).
+
+## How to check
+
+Tests, each red without the change; the checks of AGENTS.md "Verifying". Hard cases H3 and H4: `.git/briefs/0685.md`.
+
+Files you own: `crates/lw-sense/src/wifi/**`, new `crates/lw-sense/src/bluetooth.rs`, `crates/lw-sense/src/lib.rs`, `crates/lw-run/src/wifi_tasks.rs`, `crates/lw-model/src/**`, `crates/lw-store/src/**`, `crates/lw-web/src/api/**`, `testdata/compat/**`, `src/web/ui/src/api/**`, `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0847-*.md`
