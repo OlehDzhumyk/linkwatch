@@ -520,29 +520,37 @@ fn disconnect_at(stored: &[(Duration, ManagerEvent)]) -> Option<Duration> {
     stored.iter().find(|(_, e)| e.change == ManagerChange::Disconnect).map(|(at, _)| *at)
 }
 
-/// Task 0677 round 3 (f1): the lookup of a status code hangs, or is slow, and a disconnect comes 100 ms later. The
-/// store gives the time at the write, so the disconnect must be written at its signal. Tolerance: 1 ms, the clock.
+/// A status code whose lookup takes 2 s and then fails or works, and a disconnect 100 ms after it. The store gives the
+/// time at the write, so the disconnect must be written at its signal. Tolerance: 1 ms, the step of the clock.
+async fn check_disconnect_during_a_lookup(lookup_fails: bool) {
+    let (signal, call) = (Duration::from_millis(100), managers::limits::CALL);
+    let rig = Rig::wpa();
+    rig.fail.set(lookup_fails.into());
+    rig.slow.borrow_mut().push_back(call);
+    let steps = vec![
+        Step::Msg(wpa(&[("AssocStatusCode", 17)])),
+        Step::Sleep(signal),
+        Step::Msg(wpa(&[("DisconnectReason", 2)])),
+        Step::Sleep(call),
+    ];
+    let stored = rig.run_timed(steps).await;
+    let at = disconnect_at(&stored).unwrap_or_else(|| panic!("no disconnect in {stored:?}"));
+    assert!(at >= signal && at - signal <= Duration::from_millis(1), "{at:?}");
+    let status = stored.iter().filter(|(_, e)| e.assoc_status == Some(17)).count();
+    let lost: u64 = stored.iter().filter_map(|(_, e)| e.lost).sum();
+    assert_eq!((status, lost), if lookup_fails { (0, 1) } else { (1, 0) }, "the code is stored, or counted: {stored:?}");
+}
+
+/// Task 0677 round 3 (f1 a).
 #[tokio::test(start_paused = true)]
-async fn a_lookup_of_a_status_code_that_hangs_or_is_slow_does_not_delay_a_disconnect() {
-    let signal = Duration::from_millis(100);
-    let call = managers::limits::CALL;
-    for (case, fails) in [("hangs", 1), ("slow", 0)] {
-        let rig = Rig::wpa();
-        rig.fail.set(fails);
-        rig.slow.borrow_mut().push_back(call);
-        let steps = vec![
-            Step::Msg(wpa(&[("AssocStatusCode", 17)])),
-            Step::Sleep(signal),
-            Step::Msg(wpa(&[("DisconnectReason", 2)])),
-            Step::Sleep(call),
-        ];
-        let stored = rig.run_timed(steps).await;
-        let at = disconnect_at(&stored).unwrap_or_else(|| panic!("{case}: no disconnect in {stored:?}"));
-        assert!(at >= signal && at - signal <= Duration::from_millis(1), "{case}: {at:?}");
-        let status = stored.iter().filter(|(_, e)| e.assoc_status == Some(17)).count();
-        let lost: u64 = stored.iter().filter_map(|(_, e)| e.lost).sum();
-        assert_eq!((status, lost), (1 - fails, fails as u64), "{case}: the code is stored, or counted: {stored:?}");
-    }
+async fn a_lookup_of_a_status_code_that_hangs_does_not_delay_a_disconnect() {
+    check_disconnect_during_a_lookup(true).await;
+}
+
+/// Task 0677 round 3 (f1 b).
+#[tokio::test(start_paused = true)]
+async fn a_slow_lookup_of_a_status_code_does_not_delay_a_disconnect() {
+    check_disconnect_during_a_lookup(false).await;
 }
 
 /// Task 0677 round 3: a flood of status codes that wait for a name is bounded and counted, and the stop request
