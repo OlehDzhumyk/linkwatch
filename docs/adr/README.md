@@ -18,12 +18,12 @@ A new record starts from [0000-template.md](0000-template.md), takes the next nu
 | [0011](0011-an-episode-cut-by-a-monitor-gap-is-marked-not-joined.md) | An episode cut at its start by a monitor gap is marked, not joined | accepted |
 | [0012](0012-ipv6-is-additive.md) | IPv6 results are additive fields of the same sample, judged as separate evidence | accepted |
 | [0013](0013-continuous-mode-retention-and-daily-summaries.md) | Continuous mode keeps a data dir inside an age and a byte budget; daily summaries and bundles outlive day files | accepted |
-| [0014](0014-automatic-token-and-home-network-listen-by-default.md) | A new install makes its own web token and listens on the home network by default | accepted |
+| [0014](0014-automatic-token-and-home-network-listen-by-default.md) | A new install makes its own web token and listens on the home network by default | accepted; changed in part by ADR 0021 |
 | [0015](0015-network-change-splits-the-session.md) | A network change splits the session | accepted |
-| [0016](0016-pairing-by-code-the-new-browser-shows-the-owner-approves.md) | Pairing by code: the new browser shows, the owner approves | accepted |
-| [0017](0017-guest-credentials-in-a-service-written-file.md) | Guest credentials in a service-written file | accepted |
+| [0016](0016-pairing-by-code-the-new-browser-shows-the-owner-approves.md) | Pairing by code: the new browser shows, the owner approves | accepted; changed in part by ADR 0021 |
+| [0017](0017-guest-credentials-in-a-service-written-file.md) | Guest credentials in a service-written file | accepted; changed in part by ADR 0021 |
 | [0018](0018-evidence-bundle.md) | An incident evidence bundle is a versioned, redacted copy of the raw facts around an incident | approved by the owner 2026-12-09 (every owner question: answer a, the recommended one) |
-| [0019](0019-tls-provider-pre-release-until-after-1-0.md) | The TLS provider stays the pinned pre-release `rustls-rustcrypto` for 1.0; a change to `ring` comes after 1.0 | decided by the coordinator 2026-12-10 on the owner's mandate (owner may revert). |
+| [0019](0019-tls-provider-pre-release-until-after-1-0.md) | The TLS provider stays the pinned pre-release `rustls-rustcrypto` for 1.0; a change to `ring` comes after 1.0 | decided by the coordinator 2026-12-10 on the owner's mandate (owner may revert); decision 3 done in task 0495, 2026-12-22: the provider is `ring` |
 | [0020](0020-one-build-thread.md) | All whole-session web builds run on one long-lived thread | decided by the coordinator 2026-12-11 (owner may revert) |
 | [0021](0021-own-key-for-each-browser-full-access-only-on-the-host.md) | Each browser has its own key; only the host gives full access | accepted (owner, 2026-12-21: decisions 2A and 3A of task 0564, the spec, and full access for everyone at home) |
 | [0022](0022-rtt-percentiles-from-bounded-counts.md) | RTT percentiles come from bounded counts per value | accepted (task 0238; decided by the coordinator, 2026-12-22) |
