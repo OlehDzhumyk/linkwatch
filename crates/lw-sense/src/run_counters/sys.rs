@@ -4,7 +4,20 @@
 use std::path::Path;
 
 pub(super) fn text(file: &Path) -> Option<String> {
-    std::fs::read_to_string(file).ok()
+    read(file).ok()
+}
+
+/// As [`text`], with the cause when there is no text.
+pub(super) fn read(file: &Path) -> std::io::Result<String> {
+    #[cfg(test)]
+    READS.with_borrow_mut(|reads| reads.push(file.to_path_buf()));
+    std::fs::read_to_string(file)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The files that this thread read, for the tests that count the reads.
+    pub(super) static READS: std::cell::RefCell<Vec<std::path::PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The source is there, also when its read gives an error.

@@ -128,6 +128,19 @@ is never counted as a kept line.
   the kernel does not define it for a whole host, so 0 is no result. `icmp6_*`, `udp6_*` and `ip6_*` come from
   `/proc/net/snmp6`: no file means that IPv6 is not in the kernel or is off since boot. With `disable_ipv6` the file stays,
   and 0 is what the kernel says. `udp6_in_errors` includes `udp6_rcvbuf_errors`.
+- `counters.packets` (`PacketCounters`, `crates/lw-model/src/model/transport_counters.rs`, task 0683, Linux): the packets of the
+  whole host, sums of all programs. Read an absent field in this order. No `packets` in the line: nothing is known (an older
+  version, or `read_timeout`). The name in `not_seen`: the change is not known (no source, no right, a lower value than
+  before, or no value at the read before). Else the counter did not change. A line without `secs` has 0 for each counter that
+  was read: the comparison starts there (also when a path joins). `tcp_curr_estab` is a level and is in each line.
+  `tcp_out_segs` is the base of `host.tcp_retrans`; the two come from one read of the file.
+  `links[].packets` has the same rule, with `<iface>:<name>` in `not_seen`; it has no own `reader_state`.
+- `counters.sockets` and `counters.links[].igmp` (task 0683, Linux) are levels, read each 60 s. No `sockets` in a line: not due.
+  In a line with `sockets`, an absent field and an absent `igmp` have their name in `not_seen` (or `<iface>`: no such path), 0 is a value. No
+  `conntrack_count` means that the firewall of the kernel has no table of connections, or no right to read it: never "0
+  connections". `igmp.groups` is a count; the address of a group is never stored. `counters.tcp_settings` is in one line of a
+  run. The `reader_state` of `proc_snmp`, `proc_netstat`, `sockets`, `conntrack`, `igmp_groups` and `tcp_settings` says why a
+  source gave nothing.
 - The manager event `connect_status` (task 0677) has the codes of wpa_supplicant: `auth_status`, `assoc_status` (IEEE 802.11
   status codes) and `roam_ms`. A code that is absent was 0 (success) or was not in the signal. `auth_status` is no proof of a
   refusal: with WPA3, 126 and 127 are a normal first step and 76 asks for a token. **No `connect_status` never means "no failed

@@ -2,6 +2,7 @@
 //! Every type and every field is named, with no `_` arm and no `..` (see the parent module).
 
 use super::events::strip_event;
+use super::transport::{keep_link_packets, keep_packet_counters, keep_socket_levels, keep_tcp_settings};
 use super::{hide_addresses, holds_private, scrub_in_place};
 use crate::api::guest_names::GuestNames;
 use crate::model::{
@@ -202,7 +203,7 @@ fn strip_host(h: &mut HostSample) {
 
 /// The changes stay, a raw total goes. `not_seen` is a list of free texts: an entry that holds an address goes.
 fn strip_counters(c: &mut RunCounters) {
-    let RunCounters { secs: _, links, host, not_seen } = c;
+    let RunCounters { secs: _, links, host, packets, sockets, tcp_settings, not_seen } = c;
     for LinkCounters {
         iface: _,
         carrier_changes: _,
@@ -214,13 +215,25 @@ fn strip_counters(c: &mut RunCounters) {
         speed_mbps: _,
         duplex: _,
         tx_watchdog,
+        packets,
+        igmp,
     } in links
     {
         if let Some(TxWatchdog { queues: _, total, grew: _, why: _, meaning: _ }) = tx_watchdog {
             *total = None; // a raw total, as for the router
         }
+        keep_link_packets(packets.as_ref(), igmp.as_ref());
     }
     keep_host_counters(host);
+    if let Some(p) = packets {
+        keep_packet_counters(p);
+    }
+    if let Some(s) = sockets {
+        keep_socket_levels(s);
+    }
+    if let Some(s) = tcp_settings {
+        keep_tcp_settings(s);
+    }
     not_seen.retain(|source| !holds_private(source));
 }
 

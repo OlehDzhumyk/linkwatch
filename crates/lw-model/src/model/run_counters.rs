@@ -17,8 +17,19 @@ pub struct RunCounters {
     pub links: Vec<LinkCounters>,
     #[serde(default)]
     pub host: HostCounters,
+    /// The packet counters of the host (task 0683). Absent: not read (an older version, or `read_timeout`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packets: Option<Box<PacketCounters>>,
+    /// The sockets and the connection table now. Absent: not due in this round (each 60 s), or not read as `packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sockets: Option<Box<SocketLevels>>,
+    /// The TCP settings. Only in one line of a run; absent in the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tcp_settings: Option<Box<TcpSettings>>,
     /// The sources that this read did not see: no file, no permission, not Linux. `<source>` for
-    /// the host, `<iface>:<source>` for a path. Not seen is unknown, never good.
+    /// the host, `<iface>:<source>` for a path. Not seen is unknown, never good. For the counters of
+    /// `packets` also: the source was read, but its change is not known (a lower value than before, or
+    /// no value at the read before).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub not_seen: Vec<String>,
@@ -50,6 +61,13 @@ pub struct LinkCounters {
     /// The transmit watchdog of the kernel (task 0650). Absent: not read, no such source, or an older version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tx_watchdog: Option<TxWatchdog>,
+    /// Packets of the interface (task 0683). Absent: not read (an older version, or no such interface now).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packets: Option<LinkPackets>,
+    /// The multicast groups now. Absent: not due in this round (each 60 s). Not read in a round that was due:
+    /// `<iface>:igmp` is in `not_seen`, for example for an interface without IPv4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub igmp: Option<IgmpLevel>,
 }
 
 /// The counters of the measuring host.

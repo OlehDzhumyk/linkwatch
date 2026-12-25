@@ -13,30 +13,57 @@ fn snmp6(values: &[(&str, u64)]) -> String {
     others.iter().chain(values).map(|(name, v)| format!("{name:<32}\t{v}\n")).collect()
 }
 
+/// The other names of `/proc/net/snmp` that are read, by protocol.
+const SNMP: [(&str, &str); 4] = [
+    ("Ip", "InHdrErrors InDiscards OutDiscards OutNoRoutes"),
+    (
+        "Icmp",
+        "InDestUnreachs InTimeExcds InParmProbs InSrcQuenchs InRedirects OutDestUnreachs OutTimeExcds OutParmProbs OutSrcQuenchs OutRedirects",
+    ),
+    ("Tcp", "AttemptFails EstabResets CurrEstab InSegs OutSegs OutRsts"),
+    ("Udp", "NoPorts InErrors SndbufErrors InCsumErrors"),
+];
+
+/// The names of `/proc/net/netstat` that are read.
+const NETSTAT: [(&str, &str); 2] = [
+    (
+        "TcpExt",
+        "ListenDrops TCPLostRetransmit TCPTimeouts TCPAbortOnMemory TCPAbortOnTimeout TCPBacklogDrop TCPRcvQDrop TCPOFOQueue TCPSynRetrans",
+    ),
+    ("IpExt", "InNoRoutes InMcastPkts InBcastPkts InCsumErrors InCEPkts"),
+];
+
+/// The two lines of `protocol`, as the kernel writes them.
+fn two_lines(protocol: &str, columns: &[(&str, i64)]) -> String {
+    let names: String = columns.iter().map(|(name, _)| format!(" {name}")).collect();
+    let values: String = columns.iter().map(|(_, v)| format!(" {v}")).collect();
+    format!("{protocol}:{names}\n{protocol}:{values}\n")
+}
+
 /// A fake `/` with one interface `eth0` and every source of the host.
-struct Tree(PathBuf);
+pub(super) struct Tree(pub(super) PathBuf);
 
 impl Tree {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let t = Tree(std::env::temp_dir().join(format!("lw-sense-run-counters-{}", uuid::Uuid::new_v4())));
         t.link(2, 5);
         t.host(100, &[(0, 7), (1, 0)]);
         t
     }
 
-    fn put(&self, path: &str, text: &str) {
+    pub(super) fn put(&self, path: &str, text: &str) {
         let p = self.0.join(path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
     }
 
-    fn remove(&self, path: &str) {
+    pub(super) fn remove(&self, path: &str) {
         let p = self.0.join(path);
         if p.is_dir() { std::fs::remove_dir_all(p).unwrap() } else { std::fs::remove_file(p).unwrap() }
     }
 
     /// `eth0` with the interface index `ifindex`; every counter has the value `n`.
-    fn link(&self, ifindex: u64, n: u64) {
+    pub(super) fn link(&self, ifindex: u64, n: u64) {
         let base = "sys/class/net/eth0";
         self.put(&format!("{base}/ifindex"), &format!("{ifindex}\n"));
         self.put(&format!("{base}/carrier_changes"), &format!("{n}\n"));
@@ -45,17 +72,36 @@ impl Tree {
         for name in ["rx_errors", "tx_errors", "rx_dropped", "tx_dropped", "rx_crc_errors", "rx_frame_errors"] {
             self.put(&format!("{base}/statistics/{name}"), &format!("{n}\n"));
         }
+        self.packets(700, 70);
+    }
+
+    /// The packets of `eth0`: sent, and multicast received.
+    pub(super) fn packets(&self, sent: u64, multicast: u64) {
+        self.put("sys/class/net/eth0/statistics/tx_packets", &format!("{sent}\n"));
+        self.put("sys/class/net/eth0/statistics/multicast", &format!("{multicast}\n"));
+    }
+
+    /// `/proc/net/snmp` and `/proc/net/netstat`: each packet counter has the value that `value` gives for its protocol
+    /// and name, and each host counter the value `n`.
+    pub(super) fn proc_net(&self, n: i64, value: impl Fn(&str, &str) -> i64) {
+        let group = |(protocol, names): &(&'static str, &'static str)| {
+            let mut columns = match *protocol {
+                "Icmp" => vec![("InMsgs", 9), ("InErrors", n)],
+                "Tcp" => vec![("MaxConn", -1), ("RetransSegs", n)],
+                "Udp" => vec![("InDatagrams", 9), ("RcvbufErrors", n)],
+                _ => Vec::new(),
+            };
+            columns.extend(names.split(' ').map(|name| (name, value(protocol, name))));
+            two_lines(protocol, &columns)
+        };
+        let lite = two_lines("UdpLite", &[("InDatagrams", 0), ("RcvbufErrors", 0)]);
+        self.put("proc/net/snmp", &(SNMP.iter().map(group).collect::<String>() + &lite));
+        self.put("proc/net/netstat", &NETSTAT.iter().map(group).collect::<String>());
     }
 
     /// Every host counter has the value `n`; `softnet` is `(cpu, dropped)`, and `time_squeeze` of each CPU is 17.
     fn host(&self, n: u64, softnet: &[(u32, u32)]) {
-        self.put(
-            "proc/net/snmp",
-            &format!(
-                "Icmp: InMsgs InErrors\nIcmp: 9 {n}\nTcp: MaxConn RetransSegs\nTcp: -1 {n}\n\
-                 Udp: InDatagrams RcvbufErrors\nUdp: 9 {n}\nUdpLite: InDatagrams RcvbufErrors\nUdpLite: 0 0\n"
-            ),
-        );
+        self.proc_net(i64::try_from(n).unwrap(), |_, _| 55);
         self.put("proc/net/snmp6", &snmp6(&SNMP6.map(|name| (name, n))));
         self.softnet(&softnet.iter().map(|(cpu, dropped)| (*cpu, *dropped, 17)).collect::<Vec<_>>());
         self.put("proc/vmstat", &format!("nr_free_pages 4\npswpin {n}\npswpout {n}\noom_kill {n}\n"));
@@ -73,7 +119,7 @@ impl Tree {
         self.put("proc/net/softnet_stat", &cpus.iter().map(line).collect::<String>());
     }
 
-    fn collector(&self) -> Collector {
+    pub(super) fn collector(&self) -> Collector {
         Collector::new(&self.0, vec!["eth0".into()])
     }
 }
@@ -84,8 +130,9 @@ impl Drop for Tree {
     }
 }
 
+/// The first path without its packets, which `transport_tests.rs` checks.
 fn eth0(c: &RunCounters) -> LinkCounters {
-    c.links.first().cloned().unwrap_or_default()
+    LinkCounters { packets: None, ..c.links.first().cloned().unwrap_or_default() }
 }
 
 /// Every counter of the path has the change `d`.
@@ -101,6 +148,8 @@ fn link_change(d: Option<u64>) -> LinkCounters {
         speed_mbps: Some(1000),
         duplex: Some("full".into()),
         tx_watchdog: None,
+        packets: None,
+        igmp: None,
     }
 }
 
@@ -306,5 +355,5 @@ fn a_host_without_the_sources_lists_them_as_not_seen() {
     none.read(S);
     let no_linux = none.read(2 * S);
     assert_eq!(no_linux.host, HostCounters::default());
-    assert_eq!(no_linux.not_seen.len(), 21, "the interface and 20 host sources: {:?}", no_linux.not_seen);
+    assert_eq!(no_linux.not_seen.len(), 59, "the interface, 20 host sources and 38 packet counters: {:?}", no_linux.not_seen);
 }

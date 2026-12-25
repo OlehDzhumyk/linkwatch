@@ -339,6 +339,11 @@ pub use run_counters::{HostCounters, LinkCounters, RunCounters};
 pub use tx_watchdog::{TxWatchdog, WatchdogMeaning, WatchdogWhy};
 mod radio_notice; // task 0649
 pub use radio_notice::{RadioNotice, RadioNoticeEvent, RadioNoticeSupport, radio_notice_support};
+mod transport_counters; // task 0683
+pub use transport_counters::{
+    CongestionControl, IcmpCounters, IgmpLevel, IgmpQuerier, IpCounters, LinkPackets, PacketCounters, SocketLevels, TcpCounters,
+    TcpExtCounters, TcpSettings, UdpCounters,
+};
 mod reader_state; // task 0667
 pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
 mod speed;

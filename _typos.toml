@@ -21,6 +21,9 @@ extend-ignore-re = ["7099afe7"]
 UPnP = "UPnP"
 # The Linux netlink group name (ND = neighbour discovery).
 RTNLGRP_ND_USEROPT = "RTNLGRP_ND_USEROPT"
+# Column names of /proc/net/snmp, as the kernel writes them (task 0683).
+InParmProbs = "InParmProbs"
+OutParmProbs = "OutParmProbs"
 
 [default.extend-words]
 # Short variable names and placeholders.

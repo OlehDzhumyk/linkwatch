@@ -7,6 +7,10 @@ pub(super) fn text(_file: &Path) -> Option<String> {
     None
 }
 
+pub(super) fn read(_file: &Path) -> std::io::Result<String> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 pub(super) fn exists(_file: &Path) -> bool {
     false
 }
