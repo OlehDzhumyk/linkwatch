@@ -24,7 +24,8 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    merge, `ak merge` stops on a file outside "Files you own", a removed test, an empty branch, a
    raised ratchet baseline, or changed lint or compiler config (also `[lints]` in a Cargo.toml).
    An `--allow-*` flag only with the owner's yes. Such a branch goes back, not a fix on master (tests that pass are not proof of a mergeable change).
-5. After every 4–5 merged branches, and before every release, run the `architecture-reviewer`
+5. **Who reviews a branch:** `gemini-4-neon`; while neon has no quota, a read-only Opus 5.6 reviewer takes its place (owner 2026-12-21).
+   After every 4–5 merged branches, and before every release, run the `architecture-reviewer`
    and `quality-reviewer` agents (Opus, `.claude/agents/`) on the range. Fix must-fix findings
    before new work. Reviewers are read-only (no `Bash`): save the git output they need
    (`git diff`, `git log --stat`, `ak privacy` output) to files and name the files in their brief.
@@ -52,8 +53,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
      cross-model work: the second-family review above (risky merges, before a release), an
      independent review of a spec, or research that needs an independent view. Never use neon or
      any Antigravity model as a worker. Workers run on Opus 5.6 (owner 2026-12-22). Each `delegate_task` has `target.options.effort: "medium"`,
-     unless the brief names another level (owner 2026-12-24). Branch reviews: neon only;
-     while neon has no quota, a read-only Opus 5.6 reviewer (owner 2026-12-21).
+     unless the brief names another level (owner 2026-12-24). Branch reviews: the first sentence of this rule.
 6. A behaviour change goes in its own branch with its golden diff explained (ADR 0003); show the
    explanation to the owner before merging.
 7. Deploy to lab from the GitHub release files, never by building on lab (ADR 0005). Never
