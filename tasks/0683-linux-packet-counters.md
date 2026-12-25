@@ -1,7 +1,7 @@
 ---
 id: 0683
 title: "Linux: packet counters of the host (IP, ICMP, UDP, TCP), and packets that our own probes lost"
-status: doing
+status: blocked
 priority: p1
 size: m
 depends: 0677
@@ -22,9 +22,9 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - V17 moved to 0844 (own task: it is the only item in the probe files).
 - [x] No group address and no address of a connection is in the record.
 - [x] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
-- [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
+- [x] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
 - [x] Collect only: no finding, no verdict, no web UI work. No golden file changes.
-- [ ] The brief has the context list of `docs/process/coordinator.md`.
+- [x] The brief has the context list of `docs/process/coordinator.md`.
 - [x] A guest sees no new address, name or raw total (test).
 
 ## How to check
