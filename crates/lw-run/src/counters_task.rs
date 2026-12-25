@@ -49,7 +49,7 @@ struct Results {
 type HostReads = (RunCounters, Results);
 
 /// Adds the transmit watchdog and the levels of 60 s to each read. They are outside of [`following`]: a path that joins
-/// does not end the comparison of the others.
+/// does not end the comparison of the others, and does not bring the settings a second time.
 fn with_watchdogs(
     root: impl Into<PathBuf>,
     mut read: impl FnMut() -> (RunCounters, Vec<SourceRead>) + Send + 'static,
@@ -69,7 +69,9 @@ fn note_results(ctx: &Ctx, linux: bool, results: Option<Results>) {
     let (watchdogs, sources) = results.map(|r| (r.watchdogs, r.sources)).unzip();
     note_watchdogs(ctx, linux, watchdogs);
     let Some(sources) = sources else {
-        return COUNTER_READERS.into_iter().for_each(|r| ctx.note_read(r, None, Read::Bad(ReaderWhy::NoAnswer)));
+        // The settings are read one time: a later read that hangs says nothing about them.
+        let periodic = COUNTER_READERS.into_iter().filter(|r| *r != ReaderName::TcpSettings);
+        return periodic.for_each(|r| ctx.note_read(r, None, Read::Bad(ReaderWhy::NoAnswer)));
     };
     for (reader, result) in sources {
         ctx.note_read(reader, None, source_read(linux, result.map_err(Into::into)));
@@ -267,7 +269,7 @@ mod tests {
     }
 
     /// Task 0650: a path that joins gives the other counters a new first read. The watchdog of the paths before goes on.
-    /// Task 0683: and it brings no levels before their 60 s.
+    /// Task 0683: and it brings no second settings and no levels before their 60 s.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_path_that_joins_does_not_end_the_watchdog_comparison() {
@@ -278,19 +280,20 @@ mod tests {
             put(root.path(), &format!("sys/class/net/{iface}/ifindex"), index);
             watchdog(iface, n);
         }
+        put(root.path(), "proc/sys/net/ipv4/tcp_ecn", "2\n");
         let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
         let at = root.path().to_path_buf();
         let mut read = with_watchdogs(root.path(), following(list.clone(), move |names| host_read(at.clone(), names)));
         let mut line = || {
             let c = read().0;
             let watchdogs = c.links.into_iter().map(|l| l.tx_watchdog.map(|w| (w.total, w.grew, w.why))).collect::<Vec<_>>();
-            (watchdogs, c.sockets.is_some())
+            (watchdogs, c.sockets.is_some(), c.tcp_settings.is_some())
         };
-        assert_eq!(line(), (vec![Some((Some(5), None, Some(WatchdogWhy::FirstRead)))], true));
+        assert_eq!(line(), (vec![Some((Some(5), None, Some(WatchdogWhy::FirstRead)))], true, true));
         list.add_new(vec![("eth1".into(), IfaceRole::Wifi)]);
         watchdog("eth0", "7\n");
         let watchdogs = vec![Some((Some(7), Some(2), None)), Some((Some(40), None, Some(WatchdogWhy::FirstRead)))];
-        assert_eq!(line(), (watchdogs, false));
+        assert_eq!(line(), (watchdogs, false, false));
     }
 
     /// Task 0650, I3: the cause of a watchdog read that gave no value.
@@ -359,7 +362,7 @@ mod tests {
         use crate::model::ReaderState::{Failed, NotHere, On};
         let sources = || vec![(ReaderName::ProcSnmp, Ok(())), (ReaderName::Conntrack, Err(std::io::ErrorKind::NotFound))];
         let good = [(ReaderName::ProcSnmp, On, None), (ReaderName::Conntrack, NotHere, Some(ReaderWhy::NoSource))];
-        let hang = COUNTER_READERS.iter().map(|r| (*r, Failed, Some(ReaderWhy::NoAnswer)));
+        let hang = COUNTER_READERS[..5].iter().map(|r| (*r, Failed, Some(ReaderWhy::NoAnswer)));
         for (reads, want) in [(true, good.to_vec()), (false, hang.collect())] {
             let dir = tempfile::tempdir().unwrap();
             let (ctx, _stop) = ctx_on(dir.path(), &[], Config::default()).await;

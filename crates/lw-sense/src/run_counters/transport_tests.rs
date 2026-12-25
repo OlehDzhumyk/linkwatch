@@ -1,8 +1,8 @@
-//! The packet counters, and the levels of 60 s (task 0683).
+//! The packet counters, the levels of 60 s and the settings (task 0683).
 
 use super::tests::Tree;
 use super::*;
-use crate::model::{IgmpLevel, IgmpQuerier, SocketLevels};
+use crate::model::{CongestionControl, IgmpLevel, IgmpQuerier, SocketLevels, TcpSettings};
 use serde_json::{Value, json};
 use std::io::ErrorKind;
 
@@ -182,6 +182,14 @@ fn levels_tree() -> Tree {
     t.put("proc/sys/net/netfilter/nf_conntrack_count", "41\n");
     t.put("proc/sys/net/netfilter/nf_conntrack_max", "65536\n");
     t.put("proc/net/igmp", IGMP);
+    let settings = [
+        ("tcp_congestion_control", "cubic\n"),
+        ("tcp_ecn", "2\n"),
+        ("tcp_rmem", "4096\t131072\t6291456\n"),
+        ("tcp_wmem", "4096\t16384\t4194304\n"),
+        ("tcp_mem", "91875\t122502\t183750\n"),
+    ];
+    settings.iter().for_each(|(name, text)| t.put(&format!("proc/sys/net/ipv4/{name}"), text));
     t
 }
 
@@ -194,7 +202,7 @@ fn round(levels: &mut HostLevels, secs: u64, ifaces: &[&str]) -> (RunCounters, V
 }
 
 #[test]
-fn the_levels_come_each_60_s() {
+fn the_levels_come_each_60_s_and_the_settings_one_time() {
     let t = levels_tree();
     let mut levels = HostLevels::new(&t.0);
     let (first, sources) = round(&mut levels, 5, &["eth0"]);
@@ -213,14 +221,22 @@ fn the_levels_come_each_60_s() {
         conntrack_max: Some(65536),
     };
     assert_eq!((first.sockets.as_deref(), &first.not_seen), (Some(&want), &vec![]));
+    let settings = TcpSettings {
+        tcp_congestion: Some(CongestionControl::Cubic),
+        tcp_ecn: Some(2),
+        tcp_rmem: Some([4096, 131_072, 6_291_456]),
+        tcp_wmem: Some([4096, 16384, 4_194_304]),
+        tcp_mem: Some([91875, 122_502, 183_750]),
+    };
+    assert_eq!(first.tcp_settings.as_deref(), Some(&settings));
     let periodic = [ReaderName::Sockets, ReaderName::Conntrack, ReaderName::IgmpGroups].map(|r| (r, Ok(())));
-    assert_eq!(sources, periodic);
+    assert_eq!(sources, [&periodic[..], &[(ReaderName::TcpSettings, Ok(()))]].concat());
     for secs in [15, 25, 64] {
         let bare = RunCounters { links: vec![LinkCounters { iface: "eth0".into(), ..Default::default() }], ..Default::default() };
         assert_eq!(round(&mut levels, secs, &["eth0"]), (bare, vec![]), "not due: no group and no name in not_seen");
     }
     let (next, sources) = round(&mut levels, 65, &["eth0"]);
-    assert_eq!(next.sockets.as_deref(), Some(&want), "a level that did not change is there again");
+    assert_eq!((next.sockets.as_deref(), &next.tcp_settings), (Some(&want), &None), "a level that did not change is there again");
     assert_eq!(sources, periodic);
 }
 
@@ -240,7 +256,7 @@ fn a_level_without_its_source_is_missing_and_not_0() {
     assert_eq!(sources[..2], [(ReaderName::Sockets, Ok(())), (ReaderName::Conntrack, Err(ErrorKind::NotFound))]);
     // Nothing at all: the group says that the round was due.
     let (line, _) = round(&mut HostLevels::new(t.0.join("none")), 1, &[]);
-    assert_eq!((line.sockets, line.not_seen.len()), (Some(Box::default()), 12));
+    assert_eq!((line.sockets, line.not_seen.len()), (Some(Box::default()), 12 + 5));
 }
 
 /// I3, H5: the groups are counted, and no address, reporter or other interface is in the line.
@@ -261,4 +277,29 @@ fn the_multicast_groups_of_a_path_are_a_count_without_an_address() {
     gone.links[0].igmp = None;
     levels.add(100 * S, &mut gone);
     assert_eq!((&gone.links[0].igmp, &gone.not_seen), (&None, &vec!["eth0".to_string()]));
+}
+
+#[test]
+fn settings_that_are_not_read_get_three_tries_and_one_value_ends_them() {
+    let t = levels_tree();
+    let settings = "proc/sys/net/ipv4";
+    t.remove(settings);
+    let mut levels = HostLevels::new(&t.0);
+    let mut read = |secs: u64| {
+        let (line, sources) = round(&mut levels, secs, &[]);
+        (line.tcp_settings, line.not_seen, sources.into_iter().find(|(r, _)| *r == ReaderName::TcpSettings).map(|(_, r)| r))
+    };
+    let names = ["tcp_congestion", "tcp_ecn", "tcp_rmem", "tcp_wmem", "tcp_mem"].map(String::from).to_vec();
+    for secs in [0, 60, 120] {
+        assert_eq!(read(secs), (None, names.clone(), Some(Err(ErrorKind::NotFound))), "{secs}");
+    }
+    t.put(&format!("{settings}/tcp_ecn"), "1\n");
+    assert_eq!(read(180), (None, vec![], None), "no fourth try");
+    // A control of another name is a class, not a text; two numbers are no buffer limits.
+    t.put(&format!("{settings}/tcp_congestion_control"), "my_module\n");
+    t.put(&format!("{settings}/tcp_rmem"), "4096 131072\n");
+    let (line, sources) = round(&mut HostLevels::new(&t.0), 1, &[]);
+    let want = TcpSettings { tcp_congestion: Some(CongestionControl::Other), tcp_ecn: Some(1), ..Default::default() };
+    assert_eq!((line.tcp_settings.as_deref(), &line.not_seen[..]), (Some(&want), &names[2..]));
+    assert_eq!(sources.last(), Some(&(ReaderName::TcpSettings, Ok(()))));
 }

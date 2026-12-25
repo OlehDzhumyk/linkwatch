@@ -1,33 +1,38 @@
-//! The levels of the host that are read each 60 s (task 0683): the sockets, the connection table of the firewall
-//! and the multicast groups.
+//! The levels of the host that are read each 60 s, and the TCP settings (task 0683): the sockets, the connection
+//! table of the firewall and the multicast groups.
 //!
 //! | Case | Stored | `not_seen` |
 //! |---|---|---|
 //! | Not due in this round | no group | - |
 //! | Due, a value | the group with the value, 0 also | - |
 //! | Due, no file, no right, or no such value | the group without the field; for `igmp` no group | the name |
+//! | Settings: a value was read | the group, in this one line of the run | the names of the others |
+//! | Settings: nothing was read | no group; a new try in the next round, at most `SETTINGS_TRIES` | each name |
 
 use super::sys;
 use super::transport::{SourceRead, outcome};
-use crate::model::{IgmpLevel, IgmpQuerier, ReaderName, RunCounters, SocketLevels};
+use crate::model::{CongestionControl, IgmpLevel, IgmpQuerier, ReaderName, RunCounters, SocketLevels, TcpSettings};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 /// A level moves slowly, and one number each 60 s costs a sixth of one each 10 s (inventory, section 3).
 const EVERY_NS: u64 = 60_000_000_000;
+/// The tries to read the settings. `reader_state` says that a reader failed only after three failed reads.
+const SETTINGS_TRIES: u8 = 3;
 
-/// Reads the levels. It lives for the whole run: a path that joins does not start it again.
+/// Reads the levels and the settings. It lives for the whole run: a path that joins does not start it again.
 pub struct HostLevels {
     root: PathBuf,
     /// The monotonic time of the last round that was due.
     read_at: Option<u64>,
+    settings_tries: u8,
 }
 
 impl HostLevels {
     /// `root` is `/` in use, a fake tree in tests.
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), read_at: None }
+        Self { root: root.into(), read_at: None, settings_tries: SETTINGS_TRIES }
     }
 
     /// Adds the levels at the monotonic time `mono_ns` to `out` when they are due, and gives the result of each source
@@ -39,6 +44,11 @@ impl HostLevels {
         self.read_at = Some(mono_ns);
         let mut sources = add_sockets(&self.root, out).to_vec();
         sources.push((ReaderName::IgmpGroups, add_igmp(&self.root, out)));
+        if self.settings_tries > 0 {
+            let read = add_settings(&self.root, out);
+            self.settings_tries = if read.is_ok() { 0 } else { self.settings_tries - 1 };
+            sources.push((ReaderName::TcpSettings, read));
+        }
         sources
     }
 }
@@ -128,5 +138,44 @@ fn querier(word: Option<&str>) -> IgmpQuerier {
         Some("V2") => IgmpQuerier::V2,
         Some("V3") => IgmpQuerier::V3,
         Some(_) | None => IgmpQuerier::Other,
+    }
+}
+
+/// `Ok`: at least one setting was read. An error is that of the first file.
+fn add_settings(root: &Path, out: &mut RunCounters) -> Result<(), io::ErrorKind> {
+    let file = |name: &str| root.join("proc/sys/net/ipv4").join(name);
+    let congestion = value::<String>(&file("tcp_congestion_control"));
+    let [rmem, wmem, mem] = ["tcp_rmem", "tcp_wmem", "tcp_mem"].map(|name| three(&sys::read(&file(name)).ok()?));
+    let not_seen = &mut out.not_seen;
+    let settings = TcpSettings {
+        tcp_congestion: seen("tcp_congestion", congestion.as_deref().ok().map(control), not_seen),
+        tcp_ecn: seen("tcp_ecn", value(&file("tcp_ecn")).ok(), not_seen),
+        tcp_rmem: seen("tcp_rmem", rmem, not_seen),
+        tcp_wmem: seen("tcp_wmem", wmem, not_seen),
+        tcp_mem: seen("tcp_mem", mem, not_seen),
+    };
+    if settings == TcpSettings::default() {
+        return outcome(&congestion, false);
+    }
+    out.tcp_settings = Some(Box::new(settings));
+    Ok(())
+}
+
+/// Exactly three numbers.
+fn three(text: &str) -> Option<[u64; 3]> {
+    let numbers: Vec<u64> = text.split_whitespace().map(str::parse).collect::<Result<_, _>>().ok()?;
+    numbers.try_into().ok()
+}
+
+fn control(name: &str) -> CongestionControl {
+    match name {
+        "cubic" => CongestionControl::Cubic,
+        "bbr" => CongestionControl::Bbr,
+        "reno" => CongestionControl::Reno,
+        "dctcp" => CongestionControl::Dctcp,
+        "westwood" => CongestionControl::Westwood,
+        "htcp" => CongestionControl::Htcp,
+        "vegas" => CongestionControl::Vegas,
+        _ => CongestionControl::Other,
     }
 }
