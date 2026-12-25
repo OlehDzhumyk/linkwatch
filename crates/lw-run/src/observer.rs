@@ -1,8 +1,9 @@
 //! Observer host health and optional router (UPnP) telemetry.
 
 use super::*;
-use crate::model::{ReaderName, ReaderWhy};
+use crate::model::{PublicAddrClass, PublicAddrEvent, PublicAddrSource, ReaderName, ReaderWhy, RouterFactsEvent};
 use crate::reader_state::{Read, router_why};
+use lw_sense::probe::public_addr::{SALT_LEN, addr_hash, class_of};
 
 /// Host health monitor (`host` stream) on a dedicated blocking thread.
 pub(super) async fn host_loop(ctx: Ctx) -> anyhow::Result<()> {
@@ -66,16 +67,79 @@ pub(super) fn router_gateway(ctx: &Ctx) -> Option<Ipv4Addr> {
     None
 }
 
+/// The monitored path whose default gateway is `gw`; a wired one goes before Wi-Fi.
+fn path_of_gateway(ctx: &Ctx, gw: Ipv4Addr) -> Option<String> {
+    let ifaces = ctx.ifaces.get();
+    let mut order: Vec<_> = ifaces.iter().collect();
+    order.sort_by_key(|(_, r)| *r == IfaceRole::Wifi);
+    let has_gw = |name: &str| link::read_with(name, false).is_some_and(|l| l.carrier && l.gateway == Some(gw));
+    order.into_iter().find(|(name, _)| has_gw(name)).map(|(name, _)| name.clone())
+}
+
+/// When the outside address of the router becomes an event (task 0687): the first one of a run, and another one
+/// that two answers in sequence have. A router with two lines can change the address in each answer, and that must
+/// not write an event for each poll. No `Debug`: the salt must not reach a log line.
+#[derive(Default)]
+struct OutsideWatch {
+    salt: Option<[u8; SALT_LEN]>,
+    told: Option<(String, PublicAddrClass)>,
+    pending: Option<(String, PublicAddrClass)>,
+}
+
+impl OutsideWatch {
+    /// The hash and the class to write now. The raw address ends here.
+    fn note(&mut self, salt: &[u8; SALT_LEN], addr: router::OutsideAddr) -> Option<(String, PublicAddrClass)> {
+        // No ISP hop: nobody on the internet saw this address, so a global one is `unknown`, never `public`.
+        let seen = (addr_hash(salt, addr.raw()), class_of(addr.raw(), None));
+        let before = self.pending.take();
+        if self.told.as_ref() == Some(&seen) {
+            return None;
+        }
+        if self.told.is_some() && before.as_ref() != Some(&seen) {
+            self.pending = Some(seen);
+            return None;
+        }
+        self.told = Some(seen.clone());
+        Some(seen)
+    }
+
+    /// The salt of the live session. Without a session or its file there is no hash, so no event.
+    fn salt(&mut self, ctx: &Ctx) -> Option<[u8; SALT_LEN]> {
+        if self.salt.is_none() {
+            let made = store::addr_salt::load_or_create(&live_session_dir(ctx)?);
+            self.salt = made.inspect_err(|e| debug!("no salt for the outside address of the router: {e}")).ok();
+        }
+        self.salt
+    }
+}
+
+/// Writes what the router said in the pause after a poll.
+fn record_pause(ctx: &Ctx, gw: Ipv4Addr, watch: &mut OutsideWatch, read: router::PauseRead) {
+    let router::PauseRead { outside, facts } = read;
+    if let Some(addr) = outside
+        && let Some(salt) = watch.salt(ctx)
+        && let Some((hash, class)) = watch.note(&salt, addr)
+    {
+        let iface = path_of_gateway(ctx, gw).unwrap_or_default();
+        ctx.emit(EventKind::PublicAddr(PublicAddrEvent { iface, source: PublicAddrSource::Upnp, hash, class }));
+    }
+    if let Some(facts) = facts {
+        ctx.emit(EventKind::RouterFacts(RouterFactsEvent { iface: path_of_gateway(ctx, gw), ..facts }));
+    }
+}
+
 pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
     let mut rx = ctx.shutdown.clone();
     let mut poller = router::Poller::new();
     let mut prev_uptime: Option<u64> = None;
     let mut err_logged = false;
+    let mut outside = OutsideWatch::default();
     let every = Duration::from_secs(ctx.cfg.router.interval_s.max(5));
 
     loop {
         let mut read = Read::Bad(ReaderWhy::NoAnswer); // no gateway: the router cannot be reached
-        if let Some(gw) = router_gateway(&ctx) {
+        let gateway = router_gateway(&ctx);
+        if let Some(gw) = gateway {
             match poller.poll(gw, &ctx.cfg.router).await {
                 Ok(sample) => {
                     read = Read::Good;
@@ -103,7 +167,16 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
             }
         }
         ctx.note_read(ReaderName::RouterUpnp, None, read);
-        if sleep_or_stop(&mut rx, every).await {
+        // The other requests go into the pause and end before it does, so the next poll keeps its time.
+        let next = tokio::time::Instant::now() + every;
+        if let (Read::Good, Some(gw)) = (read, gateway) {
+            let more = tokio::select! {
+                more = poller.read_in_pause(every) => more,
+                _ = rx.wait_for(|stop| *stop) => return Ok(()),
+            };
+            record_pause(&ctx, gw, &mut outside, more);
+        }
+        if sleep_or_stop(&mut rx, next.saturating_duration_since(tokio::time::Instant::now())).await {
             return Ok(());
         }
     }
@@ -240,3 +313,7 @@ pub(super) async fn lan_loop(ctx: Ctx) -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "tests/b3_observer_stop.rs"]
 mod b3_observer_stop;
+
+#[cfg(test)]
+#[path = "tests/router_facts.rs"]
+mod router_facts;
