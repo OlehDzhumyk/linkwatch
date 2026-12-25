@@ -63,6 +63,8 @@ fn frontend(cfg: &Config, start_check: Option<web::StartCheckFeed>, held: Option
                     Some(l) => l,
                     None => web::bind(listen).await?,
                 };
+                // The kernel takes connections from here on: a command finds the server (task 0830).
+                drop(f.starting);
                 web::serve_on_with_opts(listener, f.live, f.data_dir, f.site, token, Some(f.control), router_opts, stop).await
             };
             if let Err(e) = served.await {

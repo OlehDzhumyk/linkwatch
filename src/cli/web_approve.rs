@@ -3,6 +3,7 @@
 //! command asks its own listener over HTTP with `Authorization: Bearer <owner token>`. The token
 //! goes only to a socket of the service user ([`Service::exchange`]) and is never printed.
 
+use super::web_down::not_listening;
 use super::web_token::{PORT_BUSY, SUDO_LINE};
 use lw_check::service_socket::{Refusal, ServiceUser, Sockets};
 use lw_check::web_access::{self, UiAnswer};
@@ -86,7 +87,7 @@ impl Service<'_> {
     /// token does it here, on a connection that [`Service::connect`] checked.
     pub(super) fn exchange(&self, method: &str, path: &str, json: Option<&str>) -> Result<Answer, String> {
         let mut s = self.connect()?;
-        s.write_all(request(method, path, self.addr, &self.token, json).as_bytes()).map_err(|_| no_service(self.addr))?;
+        s.write_all(request(method, path, self.addr, &self.token, json).as_bytes()).map_err(|_| not_listening(self.addr))?;
         read_answer(s, self.addr)
     }
 
@@ -103,14 +104,17 @@ impl Service<'_> {
         let v4 = self.v4.filter(|to| now.listeners(*to, user).is_ok());
         let (mut s, to) = match v4.and_then(|to| Some((own_source::connect(to)?, to))) {
             Some(connected) => connected,
-            None => (web_access::connect(addr).map_err(|_| no_service(addr))?, addr),
+            None => {
+                (web_access::connect(addr).map_err(|why| if why == UiAnswer::Unknown { slow(addr) } else { not_listening(addr) })?, addr)
+            }
         };
         match web_access::ui_on(&mut s, addr) {
             UiAnswer::Linkwatch => {}
             UiAnswer::Other => return Err(port_busy(addr)),
-            UiAnswer::Nothing | UiAnswer::Unknown => return Err(no_service(addr)),
+            UiAnswer::Nothing => return Err(not_listening(addr)),
+            UiAnswer::Unknown => return Err(slow(addr)),
         }
-        let own = s.local_addr().map_err(|_| no_service(addr))?;
+        let own = s.local_addr().map_err(|_| not_listening(addr))?;
         // The marker came, so the connection is accepted. Its row must have the service user. Uid 0
         // counts only when root listens on the address: a socket that the kernel accepted for
         // another user shows uid 0 too. The limit that stays: root started the service by hand.
@@ -237,8 +241,14 @@ pub(super) struct Answer {
     pub(super) body: String,
 }
 
-fn no_service(addr: SocketAddr) -> String {
-    format!("The linkwatch service does not answer on {addr}: sudo systemctl start linkwatch")
+/// Something listens on `addr`, as the socket tables say, but its answer did not come in time: the
+/// service is slow, not stopped. The token is not sent yet.
+fn slow(addr: SocketAddr) -> String {
+    let limit = web_access::ANSWER_TIMEOUT.as_secs();
+    format!(
+        "error: a program of the service user or of root listens on {addr}, but it did not answer in {limit} s. Nothing was sent or \
+         changed: run the command again in some seconds"
+    )
 }
 
 /// The request is sent and the answer did not come in time: a change can be done already.
@@ -261,7 +271,7 @@ fn port_busy(addr: SocketAddr) -> String {
 fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
     let port = addr.port();
     let (cause, fix) = match why {
-        Refusal::NoListener => return no_service(addr),
+        Refusal::NoListener => return not_listening(addr),
         Refusal::Foreign { uid, service } => (
             format!(
                 "a program of user id {uid} holds port {port}, but the owner of the data directory, who must run the service, has user id {service}"
@@ -298,7 +308,7 @@ fn read_answer(mut s: TcpStream, addr: SocketAddr) -> Result<Answer, String> {
     }
     let text = String::from_utf8_lossy(&buf);
     let busy = || port_busy(addr);
-    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { no_service(addr) } else { busy() })?;
+    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { not_listening(addr) } else { busy() })?;
     let status = head.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or_else(busy)?;
     Ok(Answer { status, body: body.to_string() })
 }

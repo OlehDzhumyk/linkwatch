@@ -1,7 +1,7 @@
 ---
 id: 0830
 title: "A web command says the true cause when the service runs but its web server does not answer"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0828
@@ -19,9 +19,9 @@ Lower: on a very slow disk (over 1 s for two `fsync`) `web revoke` says "no full
 
 ## Done when
 
-- [ ] Case 2: the text of the commands names both causes (the service is stopped, or its port was busy at the start) and the step for each. One text for all commands, with a test.
-- [ ] Case 1: READY goes out after the web server listens or gave up, or the text says to try again after some seconds. A web server that cannot start never stops the monitor (`fs_e03`).
-- [ ] Decide if the service tries a busy port again. If yes: its own task.
+- [x] Case 2: the text of the commands names both causes (the service is stopped, or its port was busy at the start) and the step for each. One text for all commands, with a test.
+- [x] Case 1: READY goes out after the web server listens or gave up, or the text says to try again after some seconds. A web server that cannot start never stops the monitor (`fs_e03`).
+- [x] Decide if the service tries a busy port again. If yes: its own task. Decided: not in this task; task 0846.
 
 ## How to check
 

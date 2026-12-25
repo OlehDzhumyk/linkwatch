@@ -5,6 +5,7 @@
 
 mod qr;
 
+use super::web_down::not_listening;
 use lw_check::web_access::{self, Reach, UiAnswer, UpAddresses};
 use lw_config::credentials::{self, FileToken};
 use lw_config::{Config, LAN_LISTEN, Web};
@@ -255,15 +256,7 @@ fn reach_and_addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, i
             "After the restart, open one of these addresses"
         }
         Reach::Other => return say(io.out, &format!("Another program answers on {asked}: {PORT_BUSY}, then restart the service.")),
-        Reach::Nothing => {
-            return say(
-                io.out,
-                &format!(
-                    "The UI does not answer on {asked}. Start the service: sudo systemctl start linkwatch. \
-                     If it runs, the port was busy at its start: {PORT_BUSY}."
-                ),
-            );
-        }
+        Reach::Nothing => return say(io.out, &not_listening(asked)),
         Reach::Unknown => {
             return say(io.out, &format!("Unknown if the UI is open: {asked} did not answer in time. Run this command again."));
         }

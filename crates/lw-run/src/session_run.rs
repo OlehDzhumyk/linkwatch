@@ -5,6 +5,7 @@ use crate::store::StoreHandle;
 use crate::target_watch::read::read_targets;
 use crate::target_watch::task::{watch_loop, watch_parts};
 use futures::future::BoxFuture;
+use tokio::sync::oneshot;
 use tokio::task::JoinSet;
 
 mod adapters;
@@ -117,20 +118,10 @@ pub(crate) async fn run_session(
     }
     let task = watch.task;
     tasks.spawn(supervise("target_watch", ctx.clone(), move |c| watch_loop(c, task.clone())));
-    let mut split = watch.split;
-
-    crate::service_notice::ready();
     let stamp = store::session_id::stamp_of(&session); // the point names a place (task 0552)
     info!(session = %stamp, "monitor running");
 
-    // Biased: a stop, then a switch, win over a split ready in the same poll (review r2 f2), so no
-    // network session opens only to close at once. The split dies with this session.
-    let end = tokio::select! {
-        biased;
-        r = stop_rx.recv() => SessionEnd::Stop(r.unwrap_or("stop")),
-        Some(control::Command::StartSession { req, reply }) = ctl_rx.recv() => SessionEnd::Switch(req, reply),
-        Ok(change) = &mut split => SessionEnd::NetworkChanged { previous: session.clone(), change },
-    };
+    let end = session_end(p, session, watch.split, stop_rx, ctl_rx).await;
     let reason = end.reason();
     info!(reason, session = %stamp, "stopping session");
     let bundles_until = matches!(end, SessionEnd::Stop(_)).then(|| {
@@ -152,6 +143,36 @@ pub(crate) async fn run_session(
         (SessionEnd::Switch(..) | SessionEnd::NetworkChanged { .. }, Err(e)) => error!("closing the session failed: {e:#}"),
     }
     Ok(end)
+}
+
+/// Tells the service manager that the service is ready, and waits for what ends the session.
+/// "Ready" comes when the surface listens or gave up (task 0830): a command after `systemctl start`
+/// finds the web server. The measurement runs already, and an end of the session ends this wait too.
+async fn session_end(
+    p: &Process,
+    session: String,
+    mut split: oneshot::Receiver<NetworkChange>,
+    stop_rx: &mut mpsc::Receiver<&'static str>,
+    ctl_rx: &mut mpsc::Receiver<control::Command>,
+) -> SessionEnd {
+    // Biased: a stop, then a switch, win over a split ready in the same poll (review r2 f2), so no
+    // network session opens only to close at once. The split dies with this session.
+    let end = async {
+        tokio::select! {
+            biased;
+            r = stop_rx.recv() => SessionEnd::Stop(r.unwrap_or("stop")),
+            Some(control::Command::StartSession { req, reply }) = ctl_rx.recv() => SessionEnd::Switch(req, reply),
+            Ok(change) = &mut split => SessionEnd::NetworkChanged { previous: session, change },
+        }
+    };
+    tokio::pin!(end);
+    // Biased: no "ready" after a stop.
+    tokio::select! {
+        biased;
+        end = &mut end => return end,
+        () = p.surface.over() => crate::service_notice::ready(),
+    }
+    end.await
 }
 
 /// [`open_store`]. When it fails and no switch waits for the answer, the run ends: it waits for the
