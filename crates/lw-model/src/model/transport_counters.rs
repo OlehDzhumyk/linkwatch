@@ -11,6 +11,8 @@ use super::*;
 /// if `not_seen` does not have its name. With its name in `not_seen` the change is not known: no such source, no
 /// right to read it, or a lower value than before. In a line without `secs` each counter that was read is 0: the
 /// comparison starts there.
+///
+/// The groups are flat in the record, so only this type has a TypeScript binding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PacketCounters {
@@ -28,7 +30,7 @@ pub struct PacketCounters {
 
 /// IPv4 packets (`Ip` of `/proc/net/snmp`, `IpExt` of `/proc/net/netstat`). Absent: see [`PacketCounters`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct IpCounters {
     /// Good packets that this host dropped on arrival, for example without memory (`InDiscards`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -62,7 +64,7 @@ pub struct IpCounters {
 /// ICMP error messages by type (`Icmp` of `/proc/net/snmp`). `out`: this host sent them. The type "parameter problem"
 /// is not read. Absent: see [`PacketCounters`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct IcmpCounters {
     /// "Destination unreachable" messages received (`InDestUnreachs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -92,7 +94,7 @@ pub struct IcmpCounters {
 
 /// UDP datagrams over IPv4 (`Udp` of `/proc/net/snmp`). Absent: see [`PacketCounters`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct UdpCounters {
     /// Datagrams that arrived and were not given to a program (`InErrors`). It includes `host.udp_rcvbuf_errors` and
     /// `udp_in_csum_errors`.
@@ -111,7 +113,7 @@ pub struct UdpCounters {
 
 /// TCP segments and connections, IPv4 and IPv6 (`Tcp` of `/proc/net/snmp`). Absent: see [`PacketCounters`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct TcpCounters {
     /// Segments sent, without the repeated ones (`OutSegs`). The base for a share of `host.tcp_retrans`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,7 +138,7 @@ pub struct TcpCounters {
 
 /// More counters of TCP (`TcpExt` of `/proc/net/netstat`). Absent: see [`PacketCounters`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct TcpExtCounters {
     /// Times that the retransmission timer ended without an acknowledgement (`TCPTimeouts`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

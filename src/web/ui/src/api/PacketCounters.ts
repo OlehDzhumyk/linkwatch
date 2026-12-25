@@ -7,6 +7,8 @@
  * if `not_seen` does not have its name. With its name in `not_seen` the change is not known: no such source, no
  * right to read it, or a lower value than before. In a line without `secs` each counter that was read is 0: the
  * comparison starts there.
+ *
+ * The groups are flat in the record, so only this type has a TypeScript binding.
  */
 export type PacketCounters = { 
 /**
