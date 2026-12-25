@@ -20,6 +20,7 @@ Review of 0758, round 1 (`reviews/*-0758-*-r1.md`, f1 to f7). The code is right,
 - [ ] f6: a wrong path of a copied session says "session not found".
 - [ ] f4, f5, f7: README, `docs/INSTALL.md` and `docs/PLAYBOOKS.md` have `sudo` where a command now needs it, and the note about 1.1.1 is exact. CHANGELOG names exit code 2.
 - [ ] The place of the service file on Windows is decided before a Windows release.
+- [ ] Rest of 0758: the built program runs one time with a service file and one time with a closed one (`verify-linkwatch`).
 
 ## How to check
 
