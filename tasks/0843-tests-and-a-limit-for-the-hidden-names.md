@@ -1,11 +1,11 @@
 ---
 id: 0843
 title: "Tests and a journal limit for the hidden names of places"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0840
-branch:
+branch: t3/task-0843
 ---
 
 ## Why
