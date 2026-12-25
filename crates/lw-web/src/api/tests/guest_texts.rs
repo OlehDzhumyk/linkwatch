@@ -60,7 +60,7 @@ async fn the_markdown_export_names_no_place_to_a_guest() {
     let dir = tempfile::tempdir().unwrap();
     let restart = EventKind::TaskRestart { task: "store".into(), error: format!("moved to {POINT}") };
     let state = state_with(dir.path(), restart).await;
-    owner_and_guest_read(&state, "/api/report/export?session=ID&format=md", "task store restarted").await;
+    owner_and_guest_read(&state, "/api/report/export?session=ID&format=md", "store restarted: moved").await;
 }
 
 /// f2: the names are built again for each change of the sessions, and the ids of before keep their
