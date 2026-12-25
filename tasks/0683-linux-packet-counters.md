@@ -18,7 +18,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 
 - [ ] V10 to V14: the named counters of `/proc/net/snmp` and `/proc/net/netstat`. The first file is read one time for all readers.
 - [ ] V15 and V16: sockets and the connection table, each 60 s. V18: the TCP settings, one time per run. V19: packets sent, multicast, groups as a count.
-- [ ] V17: lost packets of each own probe socket (`SO_MEMINFO`), by path and probe. A test fills the buffer of a socket and gets a count above 0.
+- [ ] V17 moved to 0844 (own task: it is the only item in the probe files).
 - [ ] No group address and no address of a connection is in the record.
 - [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
 - [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
