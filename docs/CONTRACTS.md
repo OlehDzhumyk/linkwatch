@@ -130,17 +130,25 @@ is never counted as a kept line.
   and 0 is what the kernel says. `udp6_in_errors` includes `udp6_rcvbuf_errors`.
 - `counters.packets` (`PacketCounters`, `crates/lw-model/src/model/transport_counters.rs`, task 0683, Linux): the packets of the
   whole host, sums of all programs. Read an absent field in this order. No `packets` in the line: nothing is known (an older
-  version, or `read_timeout`). The name in `not_seen`: the change is not known (no source, no right, a lower value than
+  version, `read_timeout`, or a system that is not Linux). The name in `not_seen`: the change is not known (no source, no right, a lower value than
   before, or no value at the read before). Else the counter did not change. A line without `secs` has 0 for each counter that
   was read: the comparison starts there (also when a path joins). `tcp_curr_estab` is a level and is in each line.
-  `tcp_out_segs` is the base of `host.tcp_retrans`; the two come from one read of the file.
+  `tcp_out_segs` is the base of `host.tcp_retrans`; the two come from one read of the file, and both count segments.
+  **`tcp_in_segs` counts packets after GRO joined segments that came together, so a share of `tcp_in_segs` and
+  `tcp_out_segs` is not a loss.** `tcp_estab_resets` also counts open connections that ended without a reset.
   `links[].packets` has the same rule, with `<iface>:<name>` in `not_seen`; it has no own `reader_state`.
-- `counters.sockets` and `counters.links[].igmp` (task 0683, Linux) are levels, read each 60 s. No `sockets` in a line: not due.
+- `counters.sockets` and `counters.links[].igmp` (task 0683, Linux) are levels, read each 60 s. No `sockets` in a line: not
+  due, or not read as `packets`.
   In a line with `sockets`, an absent field and an absent `igmp` have their name in `not_seen` (or `<iface>`: no such path), 0 is a value. No
   `conntrack_count` means that the firewall of the kernel has no table of connections, or no right to read it: never "0
   connections". `igmp.groups` is a count; the address of a group is never stored. `counters.tcp_settings` is in one line of a
   run. The `reader_state` of `proc_snmp`, `proc_netstat`, `sockets`, `conntrack`, `igmp_groups` and `tcp_settings` says why a
-  source gave nothing.
+  source gave nothing. Three cases have only the name in `not_seen` and no cause: `sockstat6` (`tcp6_inuse`, `udp6_inuse`),
+  `conntrack_max`, and one absent TCP setting beside another that was read.
+- **A system without the files of task 0683** (each one that is not Linux, task 0848): no line has `packets`, `sockets`,
+  `igmp` or `tcp_settings`, and `not_seen` does not have their names. The one statement for the run is `reader_state` of the
+  six readers: `not_here` with `not_built`. Linux without one of the files is another case: the names stay in `not_seen` of
+  each line that was due, and the cause is `no_source`. With `host_s = 0` the state is `off`, and there is no line.
 - The manager event `connect_status` (task 0677) has the codes of wpa_supplicant: `auth_status`, `assoc_status` (IEEE 802.11
   status codes) and `roam_ms`. A code that is absent was 0 (success) or was not in the signal. `auth_status` is no proof of a
   refusal: with WPA3, 126 and 127 are a normal first step and 76 asks for a token. **No `connect_status` never means "no failed

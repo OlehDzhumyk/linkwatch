@@ -1,7 +1,7 @@
 ---
 id: 0848
 title: "Rests of the packet counters: units, size on other systems, tests"
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0683
@@ -14,12 +14,12 @@ Review of 0683, round 1 (`reviews/*-0683-*-r1.md`, f1 to f10). No stored value i
 
 ## Done when
 
-- [ ] f2: the comments, the binding and `docs/CONTRACTS.md` say that `tcp_in_segs` counts packets after GRO joined them and `tcp_out_segs` counts segments: a share of the two is not a loss.
-- [ ] f3: a system without these files does not write all names in each `not_seen` (about 6.6 MB for one day). One line for a run says it, and a reader can still tell "not built" from "not read".
-- [ ] f1: a test fails when the result of one of the six new readers does not reach `reader_state`.
-- [ ] f4: a test fails when the cause of a failed read is lost (permission against no source).
-- [ ] f5 to f8: the texts are exact; `sockstat6`, `nf_conntrack_max` and one absent TCP setting have a cause, or the text says that they have none.
-- [ ] f9, f10: tests for the state `off`, querier V1 and `htcp`.
+- [x] f2: the comments, the binding and `docs/CONTRACTS.md` say that `tcp_in_segs` counts packets after GRO joined them and `tcp_out_segs` counts segments: a share of the two is not a loss.
+- [x] f3: a system without these files does not write all names in each `not_seen` (about 6.6 MB for one day). One line for a run says it, and a reader can still tell "not built" from "not read".
+- [x] f1: a test fails when the result of one of the six new readers does not reach `reader_state`.
+- [x] f4: a test fails when the cause of a failed read is lost (permission against no source).
+- [x] f5 to f8: the texts are exact; `sockstat6`, `nf_conntrack_max` and one absent TCP setting have a cause, or the text says that they have none.
+- [x] f9, f10: tests for the state `off`, querier V1 and `htcp`.
 
 ## How to check
 

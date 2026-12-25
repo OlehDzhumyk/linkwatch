@@ -3,7 +3,8 @@ import type { CongestionControl } from "./CongestionControl.js";
 
 /**
  * The TCP settings of the host (`/proc/sys/net/ipv4/tcp_*`), read one time for each run of the reader. An absent
- * field was not read, and its name is in `not_seen` of that line. No line of a run has the group: not read.
+ * field was not read, and its name is in `not_seen` of that line; no cause is stored. No line of a run has the group: not
+ * read, and `reader_state` says why.
  */
 export type TcpSettings = { 
 /**

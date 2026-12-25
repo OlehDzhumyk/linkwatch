@@ -10,7 +10,8 @@ use super::*;
 /// Each field is the count since the read before, except `tcp_curr_estab`. A field that is absent did not change,
 /// if `not_seen` does not have its name. With its name in `not_seen` the change is not known: no such source, no
 /// right to read it, or a lower value than before. In a line without `secs` each counter that was read is 0: the
-/// comparison starts there.
+/// comparison starts there. A system that is not Linux has no such group and no such name in any line: `reader_state` says
+/// `not_built`.
 ///
 /// The groups are flat in the record, so only this type has a TypeScript binding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -41,7 +42,8 @@ pub struct IpCounters {
     /// Packets that this host did not send, because it had no route (`OutNoRoutes`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ip_out_no_routes: Option<u64>,
-    /// Packets that arrived with a damaged or wrong header (`InHdrErrors`).
+    /// Packets that arrived with a damaged or wrong header (`InHdrErrors`). On a host that forwards packets it also counts
+    /// those whose time to live ended here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ip_in_hdr_errors: Option<u64>,
     /// Packets that arrived and had no route (`IpExt: InNoRoutes`).
@@ -121,16 +123,20 @@ pub struct UdpCounters {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct TcpCounters {
-    /// Segments sent, without the repeated ones (`OutSegs`). The base for a share of `host.tcp_retrans`.
+    /// Segments sent, without the repeated ones (`OutSegs`). Each segment counts, also when the kernel sent many as one
+    /// large packet. The base for a share of `host.tcp_retrans`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tcp_out_segs: Option<u64>,
-    /// Segments received, damaged ones also (`InSegs`).
+    /// Packets with TCP that arrived, damaged ones also (`InSegs`). Not segments: the kernel counts after it joined
+    /// segments that came together (GRO), so 1 can be many segments. `tcp_out_segs` counts segments: a share of the two is
+    /// not a loss.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tcp_in_segs: Option<u64>,
     /// Connections that ended before they were open (`AttemptFails`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tcp_attempt_fails: Option<u64>,
-    /// Open connections that ended with a reset (`EstabResets`).
+    /// Connections that went directly from open to closed (`EstabResets`: from ESTABLISHED or CLOSE_WAIT to CLOSE). A reset
+    /// does this, and also an end without a reset, for example after too many repeats without an answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tcp_estab_resets: Option<u64>,
     /// Segments sent with a reset (`OutRsts`).
@@ -214,7 +220,8 @@ pub enum IgmpQuerier {
 }
 
 /// The sockets and the connection table of the host now. Levels, 0 also: the group is only in the line of a round
-/// that read it (each 60 s). An absent field of the group was not read, and its name is in `not_seen`.
+/// that read it (each 60 s). An absent field of the group was not read, and its name is in `not_seen`. The cause is in
+/// `reader_state` for `sockstat` and `nf_conntrack_count` only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct SocketLevels {
@@ -242,7 +249,7 @@ pub struct SocketLevels {
     /// Memory of the UDP buffers, in pages of the kernel (`UDP: mem`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub udp_mem_pages: Option<u64>,
-    /// TCP sockets over IPv6 in use (`/proc/net/sockstat6`). Absent also when IPv6 is not in the kernel.
+    /// TCP sockets over IPv6 in use (`/proc/net/sockstat6`). Absent also when IPv6 is not in the kernel. No cause is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tcp6_inuse: Option<u64>,
     /// UDP sockets over IPv6 in use.
@@ -252,13 +259,14 @@ pub struct SocketLevels {
     /// right to read it. That is never 0 connections.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conntrack_count: Option<u64>,
-    /// The limit of that table (`nf_conntrack_max`).
+    /// The limit of that table (`nf_conntrack_max`). Absent: no cause is stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conntrack_max: Option<u64>,
 }
 
 /// The TCP settings of the host (`/proc/sys/net/ipv4/tcp_*`), read one time for each run of the reader. An absent
-/// field was not read, and its name is in `not_seen` of that line. No line of a run has the group: not read.
+/// field was not read, and its name is in `not_seen` of that line; no cause is stored. No line of a run has the group: not
+/// read, and `reader_state` says why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct TcpSettings {

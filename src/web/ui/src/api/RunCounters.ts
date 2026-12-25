@@ -14,7 +14,8 @@ export type RunCounters = {
  */
 secs?: number, links?: Array<LinkCounters>, host: HostCounters, 
 /**
- * The packet counters of the host (task 0683). Absent: not read (an older version, or `read_timeout`).
+ * The packet counters of the host (task 0683). Absent: not read (an older version, `read_timeout`, or a system that is
+ * not Linux).
  */
 packets?: PacketCounters, 
 /**
@@ -29,6 +30,7 @@ tcp_settings?: TcpSettings,
  * The sources that this read did not see: no file, no permission, not Linux. `<source>` for
  * the host, `<iface>:<source>` for a path. Not seen is unknown, never good. For the counters of
  * `packets` also: the source was read, but its change is not known (a lower value than before, or
- * no value at the read before).
+ * no value at the read before). A system that is not Linux does not name the sources of `packets`,
+ * `sockets`, `igmp` and `tcp_settings` here: `reader_state` says `not_built` one time for the run.
  */
 not_seen?: Array<string>, };
