@@ -7,12 +7,12 @@ Updated: 2026-12-25 by coordinator thread 13 (wave 0668 + 0700 runs)
 
 ## 1. State
 - master HEAD: 0fef7bef plus task files — CI: green at 0fef7bef, pushed 2026-12-25. Two workers run (section 2) — last release: v1.1.1
-- The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; read-only reviewers may run beside it. Opus 5.6 for both.
+- The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; reviewers may run beside. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
 - Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. A worker that changes tests in `src/cli` also checks macOS and Windows (`cargo check` lines of `scripts/check-portable.sh`), because only the full CI does it. `target.options.effort: "medium"` in each `delegate_task`.
-- Direction: first collect all possible data on each platform, then analysis, web UI last.
+- Direction: collectors, then analysis, web UI last.
 
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
