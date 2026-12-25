@@ -86,7 +86,8 @@ struct Seen<'a> {
     scan: usize,
     place: usize,
     at: DateTime<Utc>,
-    /// `None`: no BSSID that names an access point. Such a row is never the same network as another one.
+    /// `None`: no BSSID that names an access point. Such a row is never the same network as another one,
+    /// and it is of the last scan: of an older one, no one can tell whether the last scan has it too.
     ap: Option<[u8; 6]>,
     bss: &'a ScanBss,
 }
@@ -106,6 +107,9 @@ fn merge(scans: &[(DateTime<Utc>, &ScanReport)], now: DateTime<Utc>) -> MergedSc
         }
         for (n, b) in rep.bss.iter().enumerate() {
             let ap = mac_octets(&b.bssid);
+            if ap.is_none() && i < newest {
+                continue;
+            }
             // A newer scan replaces the values of the same BSSID: channel and signal change.
             match seen.iter_mut().find(|s| ap.is_some() && s.ap == ap) {
                 // Twice in one scan: the first place, the last values.
@@ -155,7 +159,8 @@ mod tests {
     }
 
     /// Task 0700 f4: a platform can hide the BSSID. Two networks without one are two rows, each at its
-    /// place in the last scan; a known BSSID is still one row.
+    /// place in the last scan; a known BSSID is still one row. Such a row of an older scan (channel 3)
+    /// is not in the list.
     #[test]
     fn two_networks_without_a_bssid_stay_two_rows() {
         let now = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
@@ -169,7 +174,7 @@ mod tests {
             log.push(at(0, now), last.clone());
             let m = log.merged(&last, now);
             let rows: Vec<_> = m.report.bss.iter().zip(&m.sightings).map(|(b, s)| (b.channel, s.in_last)).collect();
-            assert_eq!(rows, [(Some(1), true), (Some(6), true), (Some(11), true), (Some(3), false)], "{missing:?}");
+            assert_eq!(rows, [(Some(1), true), (Some(6), true), (Some(11), true)], "{missing:?}");
         }
     }
 
