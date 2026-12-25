@@ -19,6 +19,7 @@ Item V17 of `docs/design/collection-inventory.md`, split from 0683. A full recei
 - [ ] An echo socket is read before its close, also on a timeout and an error.
 - [ ] A TCP socket and macOS give `not_built` or missing, never 0.
 - [ ] No probe result changes and no tick waits for the read. Collect only: no finding, no golden change.
+- [ ] Rest of 0848 (`reviews/*-0848-*-r1.md`): f1: a test is red when another system says `not_built` later than in its first round. f2, f3: `docs/CONTRACTS.md` and `reader_state.rs` name all absent counters without a cause, and the state of `sockstat` with `sockstat6` exactly. f4: a test for a `sockstat` and an `igmp` file of unknown form.
 
 ## How to check
 
