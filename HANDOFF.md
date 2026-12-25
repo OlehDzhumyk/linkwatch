@@ -3,13 +3,13 @@
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run `ak handoff check`
      in the main checkout. Max 80 lines, 6000 bytes. No history: git, task files, CHANGELOG. -->
 
-Updated: 2026-12-24 by coordinator thread 12
+Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 
 ## 1. State
-- master HEAD: b0d0e4d1 plus the hook update and this file — CI: green at b0d0e4d1 (0825, 0827, 0829, 0840), pushed; no series is open — last release: v1.1.1
+- master HEAD: 4f0456a1 plus this file — CI: green at 1c8834fc (0677, 0843), pushed. A series is open: 0832 is merged with `--no-ci`; do not push before `ak merge --finish` — last release: v1.1.1
 - The coordinator writes no code. ONE code-writing worker at a time; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
-- Owner 2026-12-24: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
+- Owner 2026-12-24 and 2026-12-25: work with one worker until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
 - Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. `target.options.effort: "medium"` in each `delegate_task`.
 - Direction: first collect all possible data on each platform, then analysis, web UI last.
@@ -17,7 +17,8 @@ Updated: 2026-12-24 by coordinator thread 12
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| No worker and no reviewer runs | | | start 0832 (no brief yet) |
+| 0683 packet counters of the Linux host | `t3/task-0683` | "0683" | worker round 1 runs; then an Opus review. The owner permitted the two names in `_typos.toml` (2026-12-25): merge with `--allow-config-change` |
+| 0833 and 0834 why a router rate is absent | `t3/task-0833` | "0833 and 0834" | after 0683: send the worker `.git/handover/fix-0833-r2.md` (takes back the code of 0834 f4), review r2, then the conflict in `guest_view.rs` (coordinator.md, "A conflict"; keep both sides) |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
@@ -27,7 +28,7 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Collectors: 0832, 0677, 0683, 0684, 0685, 0643, 0668, 0687, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0830, 0831, 0833, 0834, 0842, 0843.
+1. Collectors: 0844, 0684, 0685, 0643, 0668, 0687, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0830, 0831, 0842, 0845.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
@@ -43,12 +44,13 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 12 | Not chosen: support report hides IP addresses and Wi-Fi names by default (0763) | yes |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
-| 20 | Mac disk 91 % full (39 GB free on 2026-12-24 evening; 7.7 GB one hour before): delete `target` in 3 old linkwatch worktrees (14.4 GB: `t3-b61b7ce0*`, `t3-54106b21*`, `t3-49418bd0*`)? | yes; no deletion without the answer |
+| 20 | Mac disk (31 GB free on 2026-12-25): delete `target` in 3 old linkwatch worktrees (14.4 GB: `t3-b61b7ce0*`, `t3-54106b21*`, `t3-49418bd0*`)? | yes; no deletion without the answer |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
 - `macos.yml` runs at 01:23 UTC, not for each push. A red run can mean "no runner": read the job `result`.
+- A change of a check configuration (`.config/nextest.toml`, `_typos.toml`) in a branch needs the yes of the owner, each time.
 - `ak merge` needs a clean main checkout; do not commit while it runs. With CI: first `set -a; . .git/handover/ci-host.txt; set +a`, then `FULL=1 AK_CI_PASS_ENV=FULL caffeinate -is ak merge ...`.
 - Report line 3 is `BRANCH: <name> (head ...)`: no comma after the name. A brief has `Files you own:` (backticked paths only) and `Base:`.
 - Owner-only files: `.agent-kit.toml`, `ci/remote.conf`, `ci/Containerfile`, `scripts/ci.sh`, `.github/workflows`.
@@ -57,6 +59,5 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 
 ## 6. Pending
 - When neon has quota: one cumulative review of the risky changes since 2026-12-19.
-- 0764: when a night run of `macos.yml` on a commit after 2026-12-24 is green, tick its last box, `status: done`, and the box in 0831.
-- Briefs ready (`@BASE@` to fill) in `.git/briefs/`: 0677, 0683, 0684, 0685, 0643, 0668, 0687, 0678, 0691, 0692, 0693, 0784.
+- Briefs ready (`@BASE@` to fill) in `.git/briefs/`: 0684, 0685, 0643, 0668, 0687, 0678, 0691, 0692, 0693, 0784.
 - Last architecture pass: review 15, 7/10, base 26c2572c (`.git/handover/arch-review-15.md`).
