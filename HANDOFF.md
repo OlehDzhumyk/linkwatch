@@ -17,8 +17,8 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | review r3 back for a text only. First free slot: send `.git/handover/msg-0685-r4.md` to its worker, then a short review; merge with `--not-done-moved 0847` |
-| 0758 each command reads the service file | `t3/task-0758` | "0758" | worker runs |
+| 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | review r3 back for a text only. worker does round 4 (text only), then a short review; merge with `--not-done-moved 0847` |
+| 0758 each command reads the service file | `t3/task-0758` | "0758" | review r1 runs |
 | 0687 router over UPnP | `t3/task-0687` | "0687" | worker does round 2 (message: `.git/handover/msg-0687-r2.md`). Store the r1 record only with the merge |
 | 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | review r1: merge, but f1-f7 first. When a slot is free send `.git/handover/msg-0846-r2.md` to its worker. Store the r1 record with the merge |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
