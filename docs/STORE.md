@@ -97,7 +97,7 @@ How to read the table:
 | File | Content | Who deletes it | Pack | Bundle |
 |---|---|---|---|---|
 | `meta.json` | session id, start, host name, version, point, label, note, config, facts of the host (`SessionMeta`) | nobody | results | no |
-| `samples-<day>.jsonl`, then `.jsonl.gz` | one line for each tick (stream `samples`) | plain file: the store after the gzip; `.gz`: retention | results | lines of the window |
+| `samples-<day>.jsonl`, then `.jsonl.gz` | one line for each tick (stream `samples`) | plain file: the store after the gzip; plain file and `.gz`: retention | results | lines of the window |
 | `events-<day>.jsonl[.gz]` | events (stream `events`) | as `samples` | results | lines of the window |
 | `wifi-<day>.jsonl[.gz]` | Wi-Fi records (stream `wifi`) | as `samples` | results | lines of the window |
 | `host-<day>.jsonl[.gz]` | records of the measuring host (stream `host`) | as `samples` | results | lines of the window |
@@ -105,12 +105,13 @@ How to read the table:
 | `heartbeat` | the last time when the monitor was alive, and the boot | nobody; each beat replaces it | no | no |
 | `summary.json` | the summary that the store writes at the close of the session | nobody; the next close replaces it | no | no |
 | `addr_salt` | the salt of the address hashes, mode 0600 (section 4) | nobody | no | no |
-| `daily/<day>.json` | the summary of one UTC day (`DailySummary`) | nobody, also when retention deleted the day | no | no |
+| `daily/<day>.json` | the summary of one UTC day (`DailySummary`) | nobody, also when retention deleted the day. The key `storage.retention.daily_max_age_days` promises it, but no code reads the key (task 0860 corrects this) | no | no |
 | `evidence/index.json` | the list of bundles: key, window, state, paths, report part | nobody | picks the bundles of the listed incidents | is the index |
 | `evidence/<key>.json.gz` | one bundle; `<key>` starts with `outage`, `report` or `mark` | retention | yes: `admin` gets it as written, `isp` and `landlord` a short time line | is the bundle |
 | `evidence/<key>.head.json.gz` | the first part of the bundle of a long outage | the store after it handles the bundle | no | its lines go into the bundle |
 | `evidence/read/<key>` | empty; a person read the bundle | nobody | no | no |
-| `*.tmp`, also in `evidence/` | a write that a crash stopped | the next open of the session; a pass over a closed session for its bundles | no | no |
+| `*.tmp` in the session folder and in `evidence/` | a write that a crash stopped | the next open of the session; for `evidence/` also a pass over a closed session | no | no |
+| `*.tmp` in `daily/` and in `evidence/read/` | a write that a crash stopped | nobody; the next write of the same file replaces it | no | no |
 
 ### 5.2 In the data folder itself
 
