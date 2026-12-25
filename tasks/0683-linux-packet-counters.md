@@ -1,7 +1,7 @@
 ---
 id: 0683
 title: "Linux: packet counters of the host (IP, ICMP, UDP, TCP), and packets that our own probes lost"
-status: blocked
+status: done
 priority: p1
 size: m
 depends: 0677
@@ -16,8 +16,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 
 ## Done when
 
-- [ ] V10 to V14: the named counters of `/proc/net/snmp` and `/proc/net/netstat`. The first file is read one time for all readers.
-  Open: the ICMP type "parameter problem", received and sent (V11). The spelling check refuses its two kernel names; two lines in `_typos.toml` need a yes of the owner. The rest is done.
+- [x] V10 to V14: the named counters of `/proc/net/snmp` and `/proc/net/netstat`. The first file is read one time for all readers.
 - [x] V15 and V16: sockets and the connection table, each 60 s. V18: the TCP settings, one time per run. V19: packets sent, multicast, groups as a count.
 - V17 moved to 0844 (own task: it is the only item in the probe files).
 - [x] No group address and no address of a connection is in the record.

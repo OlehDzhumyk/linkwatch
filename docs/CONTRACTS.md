@@ -133,7 +133,7 @@ is never counted as a kept line.
   version, or `read_timeout`). The name in `not_seen`: the change is not known (no source, no right, a lower value than
   before, or no value at the read before). Else the counter did not change. A line without `secs` has 0 for each counter that
   was read: the comparison starts there (also when a path joins). `tcp_curr_estab` is a level and is in each line.
-  `tcp_out_segs` is the base of `host.tcp_retrans`; the two come from one read of the file. The ICMP type "parameter problem" is not read.
+  `tcp_out_segs` is the base of `host.tcp_retrans`; the two come from one read of the file.
   `links[].packets` has the same rule, with `<iface>:<name>` in `not_seen`; it has no own `reader_state`.
 - `counters.sockets` and `counters.links[].igmp` (task 0683, Linux) are levels, read each 60 s. No `sockets` in a line: not due.
   In a line with `sockets`, an absent field and an absent `igmp` have their name in `not_seen` (or `<iface>`: no such path), 0 is a value. No

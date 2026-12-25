@@ -75,10 +75,12 @@ counters.links[].tx_watchdog.why
 counters.not_seen
 counters.packets
 counters.packets.icmp_in_dest_unreachs
+counters.packets.icmp_in_param_probs
 counters.packets.icmp_in_redirects
 counters.packets.icmp_in_src_quenchs
 counters.packets.icmp_in_time_excds
 counters.packets.icmp_out_dest_unreachs
+counters.packets.icmp_out_param_probs
 counters.packets.icmp_out_redirects
 counters.packets.icmp_out_src_quenchs
 counters.packets.icmp_out_time_excds

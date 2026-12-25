@@ -8,7 +8,7 @@
 /// The sources that a counters read can miss: the texts of `lw-sense` (`run_counters.rs`,
 /// `run_counters/`, `sentinels.rs`, `tx_watchdog.rs`) and of the counters task of `lw-run` (`read_timeout`). A new source goes into
 /// this list too; without that a bundle shows it as `other`.
-const SOURCES: [&str; 95] = [
+const SOURCES: [&str; 97] = [
     "carrier_changes",
     "rx_errors",
     "tx_errors",
@@ -60,10 +60,12 @@ const SOURCES: [&str; 95] = [
     "ip_in_bcast_pkts",
     "icmp_in_dest_unreachs",
     "icmp_in_time_excds",
+    "icmp_in_param_probs",
     "icmp_in_src_quenchs",
     "icmp_in_redirects",
     "icmp_out_dest_unreachs",
     "icmp_out_time_excds",
+    "icmp_out_param_probs",
     "icmp_out_src_quenchs",
     "icmp_out_redirects",
     "udp_in_errors",

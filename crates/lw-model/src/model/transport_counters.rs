@@ -61,8 +61,8 @@ pub struct IpCounters {
     pub ip_in_bcast_pkts: Option<u64>,
 }
 
-/// ICMP error messages by type (`Icmp` of `/proc/net/snmp`). `out`: this host sent them. The type "parameter problem"
-/// is not read. Absent: see [`PacketCounters`].
+/// ICMP error messages of each type (`Icmp` of `/proc/net/snmp`). `out`: this host sent them. Absent: see
+/// [`PacketCounters`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(optional_fields))]
 pub struct IcmpCounters {
@@ -72,6 +72,9 @@ pub struct IcmpCounters {
     /// "Time exceeded" messages received (`InTimeExcds`). The path trace of linkwatch causes some.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icmp_in_time_excds: Option<u64>,
+    /// "Parameter problem" messages received (`InParmProbs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icmp_in_param_probs: Option<u64>,
     /// "Source quench" messages received, an old type (`InSrcQuenchs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icmp_in_src_quenchs: Option<u64>,
@@ -84,6 +87,9 @@ pub struct IcmpCounters {
     /// "Time exceeded" messages sent (`OutTimeExcds`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icmp_out_time_excds: Option<u64>,
+    /// "Parameter problem" messages sent (`OutParmProbs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icmp_out_param_probs: Option<u64>,
     /// "Source quench" messages sent (`OutSrcQuenchs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icmp_out_src_quenchs: Option<u64>,

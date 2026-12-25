@@ -44,19 +44,23 @@ fn icmp_part(o: Obj, c: &IcmpCounters) -> Obj {
     let IcmpCounters {
         icmp_in_dest_unreachs,
         icmp_in_time_excds,
+        icmp_in_param_probs,
         icmp_in_src_quenchs,
         icmp_in_redirects,
         icmp_out_dest_unreachs,
         icmp_out_time_excds,
+        icmp_out_param_probs,
         icmp_out_src_quenchs,
         icmp_out_redirects,
     } = c;
     o.put("icmp_in_dest_unreachs", icmp_in_dest_unreachs)
         .put("icmp_in_time_excds", icmp_in_time_excds)
+        .put("icmp_in_param_probs", icmp_in_param_probs)
         .put("icmp_in_src_quenchs", icmp_in_src_quenchs)
         .put("icmp_in_redirects", icmp_in_redirects)
         .put("icmp_out_dest_unreachs", icmp_out_dest_unreachs)
         .put("icmp_out_time_excds", icmp_out_time_excds)
+        .put("icmp_out_param_probs", icmp_out_param_probs)
         .put("icmp_out_src_quenchs", icmp_out_src_quenchs)
         .put("icmp_out_redirects", icmp_out_redirects)
 }

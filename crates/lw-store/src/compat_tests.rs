@@ -293,8 +293,8 @@ fn packets() -> PacketCounters {
             ip_in_csum_errors ip_in_ce_pkts ip_in_mcast_pkts ip_in_bcast_pkts
         ],
         icmp: ones![
-            IcmpCounters: icmp_in_dest_unreachs icmp_in_time_excds icmp_in_src_quenchs
-            icmp_in_redirects icmp_out_dest_unreachs icmp_out_time_excds icmp_out_src_quenchs
+            IcmpCounters: icmp_in_dest_unreachs icmp_in_time_excds icmp_in_param_probs icmp_in_src_quenchs
+            icmp_in_redirects icmp_out_dest_unreachs icmp_out_time_excds icmp_out_param_probs icmp_out_src_quenchs
             icmp_out_redirects
         ],
         udp: ones![

@@ -16,7 +16,10 @@ fn snmp6(values: &[(&str, u64)]) -> String {
 /// The other names of `/proc/net/snmp` that are read, by protocol.
 const SNMP: [(&str, &str); 4] = [
     ("Ip", "InHdrErrors InDiscards OutDiscards OutNoRoutes"),
-    ("Icmp", "InDestUnreachs InTimeExcds InSrcQuenchs InRedirects OutDestUnreachs OutTimeExcds OutSrcQuenchs OutRedirects"),
+    (
+        "Icmp",
+        "InDestUnreachs InTimeExcds InParmProbs InSrcQuenchs InRedirects OutDestUnreachs OutTimeExcds OutParmProbs OutSrcQuenchs OutRedirects",
+    ),
     ("Tcp", "AttemptFails EstabResets CurrEstab InSegs OutSegs OutRsts"),
     ("Udp", "NoPorts InErrors SndbufErrors InCsumErrors"),
 ];
@@ -352,5 +355,5 @@ fn a_host_without_the_sources_lists_them_as_not_seen() {
     none.read(S);
     let no_linux = none.read(2 * S);
     assert_eq!(no_linux.host, HostCounters::default());
-    assert_eq!(no_linux.not_seen.len(), 57, "the interface, 20 host sources and 36 packet counters: {:?}", no_linux.not_seen);
+    assert_eq!(no_linux.not_seen.len(), 59, "the interface, 20 host sources and 38 packet counters: {:?}", no_linux.not_seen);
 }

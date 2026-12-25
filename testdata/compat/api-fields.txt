@@ -630,10 +630,12 @@ OpenRun.origin
 OpenRun.since
 PacketCounters
 PacketCounters.icmp_in_dest_unreachs
+PacketCounters.icmp_in_param_probs
 PacketCounters.icmp_in_redirects
 PacketCounters.icmp_in_src_quenchs
 PacketCounters.icmp_in_time_excds
 PacketCounters.icmp_out_dest_unreachs
+PacketCounters.icmp_out_param_probs
 PacketCounters.icmp_out_redirects
 PacketCounters.icmp_out_src_quenchs
 PacketCounters.icmp_out_time_excds

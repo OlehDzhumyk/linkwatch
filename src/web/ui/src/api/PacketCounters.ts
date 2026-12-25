@@ -56,6 +56,10 @@ icmp_in_dest_unreachs?: number,
  */
 icmp_in_time_excds?: number, 
 /**
+ * "Parameter problem" messages received (`InParmProbs`).
+ */
+icmp_in_param_probs?: number, 
+/**
  * "Source quench" messages received, an old type (`InSrcQuenchs`).
  */
 icmp_in_src_quenchs?: number, 
@@ -71,6 +75,10 @@ icmp_out_dest_unreachs?: number,
  * "Time exceeded" messages sent (`OutTimeExcds`).
  */
 icmp_out_time_excds?: number, 
+/**
+ * "Parameter problem" messages sent (`OutParmProbs`).
+ */
+icmp_out_param_probs?: number, 
 /**
  * "Source quench" messages sent (`OutSrcQuenchs`).
  */

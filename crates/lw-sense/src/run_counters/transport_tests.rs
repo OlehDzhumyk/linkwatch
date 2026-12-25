@@ -9,7 +9,7 @@ use std::io::ErrorKind;
 const S: u64 = 1_000_000_000;
 
 /// Field, protocol and name of each counter that is a change.
-const COUNTERS: [[&str; 3]; 35] = [
+const COUNTERS: [[&str; 3]; 37] = [
     ["ip_in_hdr_errors", "Ip", "InHdrErrors"],
     ["ip_in_discards", "Ip", "InDiscards"],
     ["ip_out_discards", "Ip", "OutDiscards"],
@@ -21,10 +21,12 @@ const COUNTERS: [[&str; 3]; 35] = [
     ["ip_in_bcast_pkts", "IpExt", "InBcastPkts"],
     ["icmp_in_dest_unreachs", "Icmp", "InDestUnreachs"],
     ["icmp_in_time_excds", "Icmp", "InTimeExcds"],
+    ["icmp_in_param_probs", "Icmp", "InParmProbs"],
     ["icmp_in_src_quenchs", "Icmp", "InSrcQuenchs"],
     ["icmp_in_redirects", "Icmp", "InRedirects"],
     ["icmp_out_dest_unreachs", "Icmp", "OutDestUnreachs"],
     ["icmp_out_time_excds", "Icmp", "OutTimeExcds"],
+    ["icmp_out_param_probs", "Icmp", "OutParmProbs"],
     ["icmp_out_src_quenchs", "Icmp", "OutSrcQuenchs"],
     ["icmp_out_redirects", "Icmp", "OutRedirects"],
     ["udp_in_errors", "Udp", "InErrors"],

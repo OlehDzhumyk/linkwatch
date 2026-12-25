@@ -22,10 +22,12 @@ pub(super) fn keep_packet_counters(p: &PacketCounters) {
     let IcmpCounters {
         icmp_in_dest_unreachs: _,
         icmp_in_time_excds: _,
+        icmp_in_param_probs: _,
         icmp_in_src_quenchs: _,
         icmp_in_redirects: _,
         icmp_out_dest_unreachs: _,
         icmp_out_time_excds: _,
+        icmp_out_param_probs: _,
         icmp_out_src_quenchs: _,
         icmp_out_redirects: _,
     } = icmp;

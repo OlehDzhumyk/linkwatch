@@ -439,8 +439,8 @@ fn a_guest_keeps_the_packets_the_sockets_and_the_settings() {
         "packets": {
             "ip_in_discards": 0, "ip_out_discards": 11, "ip_out_no_routes": 12, "ip_in_hdr_errors": 13, "ip_in_no_routes": 14,
             "ip_in_csum_errors": 15, "ip_in_ce_pkts": 16, "ip_in_mcast_pkts": 17, "ip_in_bcast_pkts": 18,
-            "icmp_in_dest_unreachs": 19, "icmp_in_time_excds": 20, "icmp_in_src_quenchs": 22,
-            "icmp_in_redirects": 23, "icmp_out_dest_unreachs": 24, "icmp_out_time_excds": 25,
+            "icmp_in_dest_unreachs": 19, "icmp_in_time_excds": 20, "icmp_in_param_probs": 21, "icmp_in_src_quenchs": 22,
+            "icmp_in_redirects": 23, "icmp_out_dest_unreachs": 24, "icmp_out_time_excds": 25, "icmp_out_param_probs": 26,
             "icmp_out_src_quenchs": 27, "icmp_out_redirects": 28, "udp_in_errors": 29, "udp_no_ports": 30, "udp_sndbuf_errors": 31,
             "udp_in_csum_errors": 32, "tcp_out_segs": 33, "tcp_in_segs": 34, "tcp_attempt_fails": 35, "tcp_estab_resets": 36,
             "tcp_out_rsts": 37, "tcp_curr_estab": 38, "tcp_timeouts": 39, "tcp_syn_retrans": 40, "tcp_lost_retransmit": 41,
