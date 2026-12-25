@@ -354,3 +354,28 @@ fn each_command_has_its_need_of_the_service_file() {
         }
     }
 }
+
+/// Review 0758 f3: a service file that is there and does not open for another reason is an error
+/// for each command, also when the command needs only the sessions. `sudo` does not help.
+#[test]
+fn another_open_error_is_an_error_without_the_sudo_step() {
+    let service = Service { path: Path::new("/service-fixture/linkwatch.toml"), open: |_| Err(io::Error::other("fixture fault")) };
+    let copied = format!("{GOLDEN}/one-path-wifi");
+    for args in [&["check"][..], &["web", "token"], &["sessions", "--data-dir", "/flag"], &["analyze", &copied]] {
+        let e = run(args, &service).cfg.unwrap_err();
+        assert_eq!(e, "cannot read config /service-fixture/linkwatch.toml: fixture fault", "{args:?}");
+    }
+}
+
+/// Review 0758 f3: a closed file of `--config` has the `sudo` step too; a file that is not there
+/// has none. The path does not exist, so the test does not depend on the rights of root.
+#[test]
+fn a_closed_config_option_names_the_sudo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("own.toml");
+    let own = own.to_str().unwrap();
+    let error = |open| run(&["check", "--config", own], &Service { path: Path::new("unused"), open }).cfg.unwrap_err();
+    let (closed, missing) = (error(denied), error(open));
+    assert!(closed.contains(own) && closed.contains(DENIED_STEP), "{closed}");
+    assert!(missing.contains(own) && !missing.contains(DENIED_STEP), "{missing}");
+}

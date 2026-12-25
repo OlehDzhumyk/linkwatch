@@ -329,7 +329,7 @@ fn configure(cli: &Cli, service: &Service, out: &mut dyn Write, err: &mut dyn Wr
     if let Some(note) = source.note() {
         let _ = writeln!(err, "{note}");
     }
-    Ok((source.load(&given)?, source.file().to_path_buf()))
+    Ok((source.load(&given, service)?, source.file().to_path_buf()))
 }
 
 fn main() -> ExitCode {

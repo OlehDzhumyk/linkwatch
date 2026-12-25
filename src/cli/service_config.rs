@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// What a person does when they may not read the file (mode 0640, group linkwatch).
 const DENIED_STEP: &str = if cfg!(windows) { "run the command as administrator" } else { "run the command with sudo" };
 
-/// The file of the service and how to open it. A test gives its own: never the file of the host,
+/// The file of the service, and how to open a configuration file. A test gives its own: never the file of the host,
 /// and root, who may read each file, can ask what another user gets.
 pub(crate) struct Service<'a> {
     pub(crate) path: &'a Path,
@@ -84,10 +84,11 @@ fn with_step(e: anyhow::Error, kind: ErrorKind) -> anyhow::Error {
 }
 
 impl Source {
-    /// The configuration, with the folder of `--data-dir`.
-    pub(crate) fn load(&self, given: &Given) -> anyhow::Result<Config> {
+    /// The configuration, with the folder of `--data-dir`. After an error `service.open` says if
+    /// the file is closed, also for a file of `--config`.
+    pub(crate) fn load(&self, given: &Given, service: &Service) -> anyhow::Result<Config> {
         let mut cfg = match self {
-            Self::Given(p) | Self::Service(p) => Config::load(Some(p)).map_err(|e| match open(p) {
+            Self::Given(p) | Self::Service(p) => Config::load(Some(p)).map_err(|e| match (service.open)(p) {
                 Err(why) => with_step(e, why.kind()),
                 Ok(()) => e,
             })?,
