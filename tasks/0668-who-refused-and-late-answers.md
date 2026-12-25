@@ -39,4 +39,3 @@ Files you own: `crates/lw-sense/src/budget.rs`, `crates/lw-sense/src/probe/icmp.
 - The CI container refuses ping sockets, so no test sees a real ICMP error of a router on a real ping socket. The tests use an error from the kernel (a closed UDP port) and built entries.
 - `refused` of the internet targets has no field: task 0669 decides on results for each target.
 - The IPv6 probe results are not in the evidence bundle (an older decision), so `refused` of `gw6` is not there.
-- A session after a split does not repeat the TTL of each target.

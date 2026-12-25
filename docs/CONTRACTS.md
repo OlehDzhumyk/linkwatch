@@ -180,7 +180,7 @@ is never counted as a kept line.
   - `late_reply`: the answer came in the 3 s after the time limit. The sample keeps `timeout`. At most 64 echoes wait at a time; the
     counters line has the count of the others (`echo_late_unwatched`) and of the answers with a wrong token (`echo_wrong_token`).
   - `reply_ttl`: three equal values in sequence that differ from the last stored one. Ask `reader_state` of `echo_ttl` first. The first
-    value of a target in a run is an event too, without `before`; a session after a split does not repeat it.
+    value of a target in a session is an event too, without `before`; also after a new address or a restart of the service.
   - Both events share one bound for each path: 60, then 1 in 10 s; `left_out` has the count of the others.
 - `router.wan_rx_bytes`, `wan_tx_bytes`, `wan_rx_pkts` and `wan_tx_pkts` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
