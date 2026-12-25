@@ -1,7 +1,7 @@
 ---
 id: 0802
 title: "Compression checks the old `.gz` before it deletes the plain file"
-status: doing
+status: done
 priority: p2
 size: s
 depends:
@@ -15,11 +15,11 @@ D12. A damaged `.gz` and a good plain file of the same day: after a new start th
 
 ## Done when
 
-- [ ] The plain file goes away only after the new `.gz` was read back and has all its lines.
-- [ ] A stop at each step of the exchange loses no line (table).
+- [x] The plain file goes away only after the new `.gz` was read back and has all its lines.
+- [x] A stop at each step of the exchange loses no line (table).
 
 ## How to check
 
 Each box is a test, red without the change. The checks of AGENTS.md "Verifying".
 
-Files you own: `crates/lw-store/**`, `docs/FAILURE-SCENARIOS.md`, `CHANGELOG.md`, `tasks/0802-*.md`
+Files you own: `crates/lw-store/**`, `docs/FAILURE-SCENARIOS.md`, `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0802-*.md`
