@@ -170,6 +170,22 @@ is never counted as a kept line.
   has a new kernel index: a reload of cfg80211 ends each membership without an error). After such a
   `gap` a second `on` is not stored when the state did not change: the `gap` and a `task_restart` mark the time.
   linkwatch only listens: it never sets a CQM threshold.
+- The events `late_reply` and `reply_ttl` (`LateReply`, `ReplyTtl`, `crates/lw-model/src/model/probe_detail.rs`, task 0668) and the
+  field `ProbeResult.refused`: the detail of the echoes of the tick. Collected only: nothing reads them yet, and `ok`, `err`,
+  `rtt_ms` and the path state are the same without them. No address is stored: `refused.by` is the role of the sender, `probe` and
+  `index` name the target.
+  - `refused` is stored for `gw`, `isp` and `gw6` only: `net` and `net6` keep counts of all targets. Of two refusals the one that
+    ended the probe is stored, else the first. `refused` can stand beside `ok: true` (an answer came after it). No `refused` never means "nobody refused": ask
+    `reader_state` of `echo_errors` first.
+  - `late_reply`: the answer came in the 3 s after the time limit. The sample keeps `timeout`. At most 64 echoes wait at a time; the
+    counters line has the count of the others (`echo_late_unwatched`) and of the answers with a wrong token (`echo_wrong_token`).
+  - `reply_ttl`: three equal values in sequence that differ from the last stored one. Ask `reader_state` of `echo_ttl` first. The first
+    value of a target in a session is an event too, without `before`; also after a new address or a restart of the service.
+    `tick` is the tick of the first answer with the new value. The event can come long after it, so sort by `tick`. The stop
+    stores the last stable value of each target that no event has yet: the last event of a target is its state at the end. It
+    is not known after a crash (no `stop`), before a `task_restart` of the probes, and when the values changed with each answer.
+  - Both events share one bound for each path: 60, then 1 in 10 s. `left_out` counts the tries that the bound refused; a change
+    of the TTL that stays is tried again, so it is not a count of changes. The last values at the stop are over the bound.
 - `router.wan_rx_bytes`, `wan_tx_bytes`, `wan_rx_pkts` and `wan_tx_pkts` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that
@@ -246,6 +262,8 @@ pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult;
 // RTT that this host took, from kernel time stamps. None = not measured (a stamp is missing or
 // impossible), never 0. ok, rtt_ms and err never depend on a stamp.
 // `probe::KeepOn` (held by the run) keeps the stamps of the kernel on between two echoes.
+// `ping_in_tick` (task 0668; icmp6.rs too) is the echo of the tick, and only of the tick: the same result, who refused
+// it, the TTL of the answer, and after a timeout the open socket (`probe::late::Waiting`) for a late answer.
 // The TTL-limited probe of ISP-hop discovery (IP_TTL + IP_RECVERR / MSG_ERRQUEUE) is
 // `pub(super) probe_ttl`: internal to `probe`, no public contract.
 

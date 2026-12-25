@@ -380,6 +380,25 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
     let usual = [
         Record::Host(power_save_of(["wlo1", "wlx00c0ca123456", "eth0:1"])),
         Record::Counters(not_seen_of(["rfkill", "wlx00c0ca123456:duplex", "eth0.7:pcie_errors"])),
+        // Task 0668: counts, and a target by its place in the config.
+        Record::Counters(crate::model::RunCounters { echo_wrong_token: Some(4), echo_late_unwatched: Some(9), ..Default::default() }),
+        Record::Event(EventKind::LateReply(crate::model::LateReply {
+            iface: "wlo1".into(),
+            probe: crate::model::EchoKind::Internet,
+            index: 2,
+            tick: chrono::DateTime::UNIX_EPOCH,
+            rtt_ms: 1312.5,
+            left_out: Some(7),
+        })),
+        Record::Event(EventKind::ReplyTtl(crate::model::ReplyTtl {
+            iface: "wlo1".into(),
+            probe: crate::model::EchoKind::Gw,
+            index: 0,
+            tick: chrono::DateTime::UNIX_EPOCH,
+            ttl: 63,
+            before: Some(64),
+            left_out: Some(3),
+        })),
         // Task 0667: codes and counts; a guest sees what was not read.
         Record::Event(EventKind::ReaderState(crate::model::ReaderStateEvent {
             reader: crate::model::ReaderName::DnsServers,
@@ -647,4 +666,16 @@ async fn an_evidence_bundle_has_only_the_path_of_what_the_router_says() {
             assert!(!text.contains(&format!("\"{key}")), "{role:?} {key}: {text}");
         }
     }
+}
+
+/// Task 0668: a refusal of a probe has a role and no address, so a guest gets it as stored.
+#[test]
+fn a_guest_gets_the_refusal_of_a_probe() {
+    use crate::model::{ProbeRefusal, ProbeResult, RefusedBy};
+    let probe = |by| Some(ProbeResult { refused: Some(ProbeRefusal { by, icmp_type: 3, code: 1 }), ..ProbeResult::fail("timeout") });
+    let mut s = crate::demo::sample("wlo1", IfaceRole::Wifi);
+    (s.gw, s.isp, s.v6.gw6) = (probe(RefusedBy::Own), probe(RefusedBy::Gateway), probe(RefusedBy::Private));
+    let e = Envelope { rec: Record::Sample(s.clone()), ..env(EventKind::Unknown) };
+    let Record::Sample(seen) = for_role(&e, &guest()).into_owned().rec else { panic!("a sample") };
+    assert_eq!((seen.gw, seen.isp, seen.v6.gw6), (s.gw, s.isp, s.v6.gw6));
 }

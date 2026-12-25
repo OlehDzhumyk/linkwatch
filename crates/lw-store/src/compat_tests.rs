@@ -30,7 +30,8 @@ fn text() -> String {
 }
 
 fn probe() -> ProbeResult {
-    ProbeResult { ok: true, rtt_ms: Some(1.0), err: Some(text()), server: Some(IP), host_ms: Some(1.0) }
+    let refused = Some(ProbeRefusal { by: RefusedBy::Own, icmp_type: 3, code: 1 });
+    ProbeResult { ok: true, rtt_ms: Some(1.0), err: Some(text()), server: Some(IP), host_ms: Some(1.0), refused }
 }
 
 fn multi() -> MultiResult {
@@ -330,6 +331,8 @@ fn counters() -> RunCounters {
             tcp_wmem: Some([1; 3]),
             tcp_mem: Some([1; 3]),
         })),
+        echo_wrong_token: Some(1),
+        echo_late_unwatched: Some(1),
         not_seen: vec![text()],
     }
 }
@@ -546,6 +549,23 @@ fn trace_events() -> Vec<EventKind> {
             lost: Some(1),
         }),
         RouterFacts(router_facts()),
+        ReplyTtl(crate::model::ReplyTtl {
+            iface: text(),
+            probe: crate::model::EchoKind::Gw,
+            index: 1,
+            tick: at(),
+            ttl: 1,
+            before: Some(1),
+            left_out: Some(1),
+        }),
+        LateReply(crate::model::LateReply {
+            iface: text(),
+            probe: crate::model::EchoKind::Gw,
+            index: 1,
+            tick: at(),
+            rtt_ms: 1.5,
+            left_out: Some(1),
+        }),
     ]
 }
 
@@ -765,6 +785,8 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Signals(_) => "signals",
         E::ReaderState(_) => "reader_state",
         E::RadioNotice(_) => "radio_notice",
+        E::LateReply(_) => "late_reply",
+        E::ReplyTtl(_) => "reply_ttl",
         E::RouterFacts(_) => "router_facts",
     );
 }

@@ -11,9 +11,13 @@
 //! Do not set `SO_TIMESTAMP` or `SO_TIMESTAMPNS` on these sockets: when the kernel has no stamp of
 //! the arrival, it then makes one in the read call, and a slow host looks like "0 ms".
 
+use super::icmp::refusal::{Entry, IcmpError, Packet, Queues, Seen, role};
+use super::late::{Asked, Hops};
+use crate::model::ProbeRefusal;
 use nix::sys::socket::{ControlMessageOwned, MsgFlags, SockaddrStorage, TimestampingFlag, recvmsg, setsockopt, sockopt};
 use socket2::{Domain, Socket, Type};
 use std::io;
+use std::net::IpAddr;
 use std::os::fd::AsRawFd;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::Interest;
@@ -21,6 +25,9 @@ use tokio::net::UdpSocket;
 
 /// `SO_EE_ORIGIN_TIMESTAMPING` of `<linux/errqueue.h>`: the queue entry is a stamp, not an ICMP error.
 const ORIGIN_TIMESTAMPING: u8 = 4;
+/// `SO_EE_ORIGIN_ICMP` and `SO_EE_ORIGIN_ICMP6`: an ICMP error of the network for our packet.
+const ORIGIN_ICMP: u8 = 2;
+const ORIGIN_ICMP6: u8 = 3;
 /// `SCM_TSTAMP_SCHED` of `<linux/errqueue.h>`: the stamp of the entry into the interface queue.
 const TSTAMP_SCHED: u32 = 1;
 /// The number (`OPT_ID`) of the only packet that an echo socket sends.
@@ -68,11 +75,16 @@ impl KeepOn {
     }
 }
 
-/// The time stamps of one echo socket. One socket sends one echo, so a stamp of another echo cannot
-/// be in its queue.
+/// The time stamps of one echo socket, and for an echo of the tick the ICMP errors too: both are in one error queue.
+/// One socket sends one echo, so an entry of another echo cannot be in its queue.
 #[derive(Debug)]
 pub(super) struct Stamps {
     on: bool,
+    /// The kernel gives the ICMP errors to this socket (`IP_RECVERR`, `IPV6_RECVERR`).
+    errors: bool,
+    /// The kernel gives the TTL of the answer (`IP_RECVTTL`, `IPV6_RECVHOPLIMIT`).
+    ttl: bool,
+    seen: Seen,
 }
 
 impl Stamps {
@@ -82,43 +94,112 @@ impl Stamps {
     }
 
     pub(super) fn ask_for(sock: &Socket, flags: TimestampingFlag) -> Self {
-        Self { on: setsockopt(sock, sockopt::Timestamping, &flags).is_ok() }
+        Self { on: setsockopt(sock, sockopt::Timestamping, &flags).is_ok(), errors: false, ttl: false, seen: Seen::default() }
     }
 
-    /// `UdpSocket::recv`, and the reply stamp when there is one.
-    pub(super) async fn recv(&self, sock: &UdpSocket, buf: &mut [u8]) -> io::Result<(usize, Option<SystemTime>)> {
-        if !self.on {
-            return sock.recv(buf).await.map(|n| (n, None));
+    /// As [`Self::ask`], and asks for the ICMP errors and the TTL, with the answers of the kernel to that.
+    pub(super) fn ask_all(sock: &Socket) -> (Self, Asked) {
+        let six = sock.domain().is_ok_and(|d| d == Domain::IPV6);
+        let (errors, ttl) = if six {
+            (setsockopt(sock, sockopt::Ipv6RecvErr, &true), setsockopt(sock, sockopt::Ipv6RecvHopLimit, &true))
+        } else {
+            (setsockopt(sock, sockopt::Ipv4RecvErr, &true), setsockopt(sock, sockopt::Ipv4RecvTtl, &true))
+        };
+        let [errors, ttl] = [errors, ttl].map(|r| r.map_err(|e| io::Error::from(e).kind()));
+        (Self { errors: errors.is_ok(), ttl: ttl.is_ok(), ..Self::ask(sock) }, Asked { errors, ttl })
+    }
+
+    /// `UdpSocket::recv`, and the reply stamp and the TTL when there is one.
+    pub(super) async fn recv(&mut self, sock: &UdpSocket, buf: &mut [u8]) -> io::Result<Packet> {
+        if !self.on && !self.errors && !self.ttl {
+            return sock.recv(buf).await.map(|len| Packet { len, stamp: None, ttl: None });
         }
         // `ERROR` as in `UdpSocket::recv`: an ICMP error (unreachable, refused) wakes only this interest.
         // The send stamp wakes it too, so this closure can run one time more and find no packet.
         sock.async_io(Interest::READABLE | Interest::ERROR, || {
-            let mut cmsg = nix::cmsg_space!([libc::timespec; 3]);
-            let mut iov = [io::IoSliceMut::new(buf)];
-            let msg = recvmsg::<SockaddrStorage>(sock.as_raw_fd(), &mut iov, Some(&mut cmsg), MsgFlags::MSG_DONTWAIT)?;
-            Ok((msg.bytes, msg.cmsgs().ok().and_then(|mut c| c.find_map(|c| software_stamp(&c)))))
+            if self.errors { self.seen.next(&mut Kernel(sock), buf) } else { Kernel(sock).packet(buf) }
         })
         .await
     }
 
     /// The send stamp of the echo, from the error queue. Call it after the reply: the kernel queues
-    /// the stamp in the send call, so it is there. An ICMP error in the queue is passed over; the
-    /// probe already has its result.
-    pub(super) fn sent(&self, sock: &UdpSocket) -> Option<SystemTime> {
+    /// the stamp in the send call, so it is there. An ICMP error in the queue does not hide it.
+    pub(super) fn sent(&mut self, sock: &UdpSocket) -> Option<SystemTime> {
+        if self.errors {
+            self.seen.rest(&mut Kernel(sock));
+            return self.seen.sent;
+        }
         if !self.on {
             return None;
         }
         for _ in 0..MAX_QUEUE_READS {
-            let mut cmsg = nix::cmsg_space!([libc::timespec; 3], libc::sock_extended_err, libc::sockaddr_in6);
-            let flags = MsgFlags::MSG_ERRQUEUE | MsgFlags::MSG_DONTWAIT;
-            // An error is an empty queue, or a socket that gives no stamp.
-            let msg = recvmsg::<SockaddrStorage>(sock.as_raw_fd(), &mut [], Some(&mut cmsg), flags).ok()?;
-            if let Some(at) = msg.cmsgs().ok().and_then(send_stamp) {
+            if let Entry::Sent(at) = Kernel(sock).entry()? {
                 return Some(at);
             }
         }
         None
     }
+
+    /// Who refused the echo so far; `hops`: the addresses that have a role.
+    pub(super) fn refused(&mut self, sock: &UdpSocket, hops: &Hops) -> Option<ProbeRefusal> {
+        if !self.errors {
+            return None;
+        }
+        self.seen.rest(&mut Kernel(sock));
+        let e = self.seen.refusal?;
+        let own = sock.local_addr().ok().map(|a| a.ip());
+        Some(ProbeRefusal { by: role(e.from, own, hops), icmp_type: e.icmp_type, code: e.code })
+    }
+}
+
+/// The queues of a real socket.
+struct Kernel<'a>(&'a UdpSocket);
+
+impl Queues for Kernel<'_> {
+    fn entry(&mut self) -> Option<Entry> {
+        // An ICMP error has the TTL of its own packet too, before the error itself.
+        let mut cmsg = nix::cmsg_space!([libc::timespec; 3], libc::c_int, libc::sock_extended_err, libc::sockaddr_in6);
+        let flags = MsgFlags::MSG_ERRQUEUE | MsgFlags::MSG_DONTWAIT;
+        // An error is an empty queue, or a socket that gives no stamp.
+        let msg = recvmsg::<SockaddrStorage>(self.0.as_raw_fd(), &mut [], Some(&mut cmsg), flags).ok()?;
+        Some(msg.cmsgs().map_or(Entry::Else, entry_of))
+    }
+
+    fn packet(&mut self, buf: &mut [u8]) -> io::Result<Packet> {
+        let mut cmsg = nix::cmsg_space!([libc::timespec; 3], libc::c_int);
+        let mut iov = [io::IoSliceMut::new(buf)];
+        let msg = recvmsg::<SockaddrStorage>(self.0.as_raw_fd(), &mut iov, Some(&mut cmsg), MsgFlags::MSG_DONTWAIT)?;
+        let mut packet = Packet { len: msg.bytes, stamp: None, ttl: None };
+        for c in msg.cmsgs().into_iter().flatten() {
+            packet.stamp = packet.stamp.or(software_stamp(&c));
+            packet.ttl = packet.ttl.or(arrival_ttl(&c));
+        }
+        Ok(packet)
+    }
+}
+
+/// What one entry of the error queue is.
+fn entry_of(entry: impl Iterator<Item = ControlMessageOwned>) -> Entry {
+    let entry: Vec<_> = entry.collect();
+    if let Some(e) = entry.iter().find_map(icmp_error) {
+        return Entry::Icmp(e);
+    }
+    send_stamp(entry.into_iter()).map_or(Entry::Else, Entry::Sent)
+}
+
+/// The ICMP error of a control message. `None` for a stamp, and for an error that this host made without a message.
+fn icmp_error(c: &ControlMessageOwned) -> Option<IcmpError> {
+    let (ee, from) = match c {
+        ControlMessageOwned::Ipv4RecvErr(ee, from) => (ee, from.map(|a| IpAddr::from(u32::from_be(a.sin_addr.s_addr).to_be_bytes()))),
+        ControlMessageOwned::Ipv6RecvErr(ee, from) => (ee, from.map(|a| IpAddr::from(a.sin6_addr.s6_addr))),
+        _ => return None,
+    };
+    let v6 = match ee.ee_origin {
+        ORIGIN_ICMP => false,
+        ORIGIN_ICMP6 => true,
+        _ => return None,
+    };
+    Some(IcmpError { v6, icmp_type: ee.ee_type, code: ee.ee_code, errno: i32::try_from(ee.ee_errno).ok()?, from })
 }
 
 /// The send stamp in one entry of the error queue: a stamp entry of the type `SCHED` for the first
@@ -134,6 +215,14 @@ fn send_stamp(entry: impl Iterator<Item = ControlMessageOwned>) -> Option<System
         }
     }
     at.filter(|_| ours)
+}
+
+/// The TTL or the hop limit with which the packet arrived.
+fn arrival_ttl(c: &ControlMessageOwned) -> Option<u8> {
+    match c {
+        ControlMessageOwned::Ipv4Ttl(n) | ControlMessageOwned::Ipv6HopLimit(n) => u8::try_from(*n).ok(),
+        _ => None,
+    }
 }
 
 /// The software stamp of an `SCM_TIMESTAMPING` message. The kernel writes 0 for "no stamp".

@@ -12,7 +12,8 @@
 //! our echo request to the ping socket that sent it.
 
 use super::bind::bind_socket;
-use super::echo::{deadline_after, echo};
+use super::echo::{Echoed, NotSent, connect, deadline_after, echo, echo_in_tick};
+use super::late::EchoAt;
 use super::{IPV6_UNSUPPORTED, err_code, errno, random_bytes};
 use crate::model::ProbeResult;
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
@@ -29,6 +30,9 @@ mod errqueue;
 #[cfg(all(test, target_os = "linux"))]
 mod errqueue_other;
 
+#[cfg(target_os = "linux")]
+pub(super) mod refusal;
+
 use errqueue::ErrQueue;
 
 const ICMP_ECHO_REPLY: u8 = 0;
@@ -41,22 +45,40 @@ const HDR_LEN: usize = 8;
 /// Sends one ICMP echo to `dst` through `iface` and waits up to `timeout`.
 /// IPv4 only: an IPv6 `dst` fails with [`IPV6_UNSUPPORTED`] and opens no socket.
 pub async fn ping(iface: &str, dst: IpAddr, timeout: Duration) -> ProbeResult {
-    let IpAddr::V4(dst) = dst else {
-        return ProbeResult::fail(IPV6_UNSUPPORTED);
-    };
     let deadline = deadline_after(timeout);
-    let sock = match open(iface) {
+    let sock = match open_to(iface, dst) {
         Ok(s) => s,
-        Err(code) => return ProbeResult::fail(code),
+        Err(why) => return ProbeResult::fail(why.code()),
     };
-    // Connecting lets the kernel report hard ICMP errors (host unreachable)
+    let (pkt, is_ours) = request();
+    echo(sock, &pkt, deadline, is_ours).await
+}
+
+/// As [`ping`], with the same result, and with the detail that only a probe of the tick keeps (task 0668).
+pub async fn ping_in_tick(iface: &str, dst: IpAddr, timeout: Duration, at: EchoAt) -> Echoed {
+    let deadline = deadline_after(timeout);
+    let sock = match open_to(iface, dst) {
+        Ok(s) => s,
+        Err(why) => return Echoed::not_sent(why),
+    };
+    let (pkt, is_ours) = request();
+    echo_in_tick(sock, &pkt, deadline, is_ours, at).await
+}
+
+/// A socket through `iface` that gives only the answers of `dst`.
+fn open_to(iface: &str, dst: IpAddr) -> Result<Socket, NotSent> {
+    let IpAddr::V4(dst) = dst else { return Err(NotSent::Target(IPV6_UNSUPPORTED)) };
+    let sock = open(iface).map_err(NotSent::Socket)?;
+    // Connecting lets the kernel report hard ICMP errors (port unreachable, prohibited)
     // as a recv error instead of only a timeout.
-    if let Err(e) = sock.connect(&SockAddr::from(SocketAddrV4::new(dst, 0))) {
-        return ProbeResult::fail(err_code(&e, "connect_failed"));
-    }
+    connect(sock, &SockAddr::from(SocketAddrV4::new(dst, 0)))
+}
+
+/// A new echo request, and the check for its answer.
+fn request() -> ([u8; HDR_LEN + TOKEN_LEN], impl Fn(&[u8]) -> bool + Send + Sync + 'static) {
     let token = random_bytes();
     let seq = u16::from_be_bytes([token[0], token[1]]);
-    echo(sock, &echo_request(seq, &token), deadline, |pkt| is_our_reply(pkt, seq, &token)).await
+    (echo_request(seq, &token), move |pkt: &[u8]| is_our_reply(pkt, seq, &token))
 }
 
 /// Sends one echo with IP TTL `ttl` and returns the address that answered:

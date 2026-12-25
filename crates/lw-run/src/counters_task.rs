@@ -10,6 +10,8 @@ use lw_sense::sentinels::Sentinels;
 use lw_sense::tx_watchdog::{PathRead, TxWatchdogs};
 use std::path::PathBuf;
 
+mod echo;
+
 mod limits {
     use std::time::Duration;
 
@@ -29,8 +31,13 @@ pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
 /// [`counters_loop`] with the files below `root`.
 async fn counters_loop_in(root: PathBuf, ctx: Ctx) -> anyhow::Result<()> {
     let at = root.clone();
-    let read = with_watchdogs(root, following(ctx.ifaces.clone(), move |names| host_read(at.clone(), names)));
-    let reads = reader(read, limits::EVERY)?;
+    let mut read = with_watchdogs(root, following(ctx.ifaces.clone(), move |names| host_read(at.clone(), names)));
+    let with_echoes = move || {
+        let mut now = read();
+        echo::add(&mut now.0);
+        now
+    };
+    let reads = reader(with_echoes, limits::EVERY)?;
     let limit = limits::EVERY + limits::READ_LIMIT;
     let note = |results| note_results(&ctx, cfg!(target_os = "linux"), results);
     record(reads, limit, &ctx.store, ctx.shutdown.clone(), &crate::trace_task::TRACE_DROPPED, note).await

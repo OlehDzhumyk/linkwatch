@@ -2,6 +2,39 @@
 # Test: crates/lw-web/src/api/compat_tests.rs. Add one line for a new field.
 # A line leaves this file only with an owner decision.
 AdapterExtra
+ReplyTtl
+ReplyTtl.before
+ReplyTtl.iface
+ReplyTtl.index
+ReplyTtl.left_out
+ReplyTtl.probe
+ReplyTtl.tick
+ReplyTtl.ttl
+LateReply
+LateReply.iface
+LateReply.index
+LateReply.left_out
+LateReply.probe
+LateReply.rtt_ms
+LateReply.tick
+EchoKind
+EchoKind = "gw"
+EchoKind = "gw6"
+EchoKind = "internet"
+EchoKind = "internet6"
+EchoKind = "isp"
+EchoKind = "other"
+RefusedBy
+RefusedBy = "gateway"
+RefusedBy = "isp_hop"
+RefusedBy = "other"
+RefusedBy = "own"
+RefusedBy = "private"
+RefusedBy = "public"
+ProbeRefusal
+ProbeRefusal.by
+ProbeRefusal.code
+ProbeRefusal.icmp_type
 AdapterExtra.label
 AdapterExtra.value
 AdviceItem
@@ -783,6 +816,7 @@ ProbeResult
 ProbeResult.err
 ProbeResult.host_ms
 ProbeResult.ok
+ProbeResult.refused
 ProbeResult.rtt_ms
 ProbeResult.server
 PublicAddrSource = "upnp"
@@ -1023,6 +1057,8 @@ RouterSample.wan_tx_mbps
 RouterSample.wan_tx_pkts
 RouterSample.wan_tx_pps
 RunCounters
+RunCounters.echo_late_unwatched
+RunCounters.echo_wrong_token
 RunCounters.host
 RunCounters.links
 RunCounters.not_seen
@@ -1567,6 +1603,8 @@ LogTemplate = "usb_disconnect"
 LogTemplate = "usb_reset"
 EventKind(kind="evidence_level") & EvidenceLevelEvent
 EventKind(kind="evidence_level").kind
+EventKind(kind="late_reply") & LateReply
+EventKind(kind="late_reply").kind
 EvidenceLevel
 EvidenceLevel = "basic"
 EvidenceLevel = "deep"
@@ -1875,6 +1913,8 @@ EventKind(kind="signals") & SignalSet
 EventKind(kind="signals").kind
 EventKind(kind="reader_state") & ReaderStateEvent
 EventKind(kind="reader_state").kind
+EventKind(kind="reply_ttl") & ReplyTtl
+EventKind(kind="reply_ttl").kind
 Platform
 Platform = "linux"
 Platform = "macos"
@@ -1921,6 +1961,8 @@ SignalSet.missing{}
 SignalSet.platform
 ReaderName
 ReaderName = "dns_servers"
+ReaderName = "echo_errors"
+ReaderName = "echo_ttl"
 ReaderName = "other"
 ReaderName = "router_upnp"
 ReaderName = "stun"

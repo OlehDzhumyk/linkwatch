@@ -8,6 +8,31 @@ use std::time::UNIX_EPOCH;
 #[path = "echo_stamp_tests.rs"]
 mod real_sockets;
 
+/// Task 0668, review 2 f3 and f4: only a refused socket says that this host does not give the detail. No device, no route
+/// and a refused target do not.
+#[test]
+fn only_a_refused_socket_says_that_the_options_are_refused() {
+    let no = Err(std::io::ErrorKind::PermissionDenied);
+    let mut rows = vec![(NotSent::Socket("permission"), Some(Asked { errors: no, ttl: no })), (NotSent::Target("permission"), None)];
+    for code in ["no_device", "unreachable", "net_down", "no_addr", "bind_failed", "socket_failed", crate::probe::FD_LIMIT] {
+        rows.extend([(NotSent::Socket(code), None), (NotSent::Target(code), None)]);
+    }
+    for (why, asked) in rows {
+        let e = Echoed::not_sent(why);
+        assert_eq!((e.asked, e.result), (asked, ProbeResult::fail(why.code())), "{why:?}");
+    }
+}
+
+/// Review 2 f4: the kernel refuses a target of an open socket (a broadcast address) with the error of a refused socket.
+/// macOS takes this address.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_refused_target_is_not_a_refused_socket() {
+    let sock = Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, None).unwrap();
+    let broadcast = std::net::SocketAddr::from(([255, 255, 255, 255], 9));
+    assert_eq!(connect(sock, &broadcast.into()).unwrap_err(), NotSent::Target("permission"));
+}
+
 /// A wall clock time: `ms` after the start of the echo.
 fn wall(ms: f64) -> SystemTime {
     let start = UNIX_EPOCH + Duration::from_secs(1_800_000_000);

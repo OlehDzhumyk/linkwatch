@@ -1,5 +1,6 @@
 //! The result of one active probe: the type that every probe answer of a [`super::Sample`] has.
 
+use super::ProbeRefusal;
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
 
@@ -26,6 +27,12 @@ pub struct ProbeResult {
     /// driver are not in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_ms: Option<f64>,
+    /// Who said that the echo cannot be delivered (task 0668): the message that ended the probe, else the first one that
+    /// came. Only `gw`, `isp` and `gw6` of a sample have it, on Linux. It does not change the result: a probe with a
+    /// refusal can be `timeout`, and also `ok`, when the answer came after it. Absent: nobody refused within the time
+    /// limit; or not read, see `reader_state` of `echo_errors` (without that event: an older version).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<ProbeRefusal>,
 }
 
 /// A host delay is stored in steps of 0.01 ms: smaller steps only make the line longer.
@@ -35,10 +42,10 @@ pub fn host_ms_step(ms: f64) -> f64 {
 
 impl ProbeResult {
     pub fn ok(rtt_ms: f64) -> Self {
-        Self { ok: true, rtt_ms: Some(rtt_ms), err: None, server: None, host_ms: None }
+        Self { ok: true, rtt_ms: Some(rtt_ms), err: None, server: None, host_ms: None, refused: None }
     }
     pub fn fail(err: impl Into<String>) -> Self {
-        Self { ok: false, rtt_ms: None, err: Some(err.into()), server: None, host_ms: None }
+        Self { ok: false, rtt_ms: None, err: Some(err.into()), server: None, host_ms: None, refused: None }
     }
     /// This result, asked of the DNS server `server`.
     #[must_use]

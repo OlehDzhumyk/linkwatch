@@ -4,8 +4,6 @@ use super::*;
 use nix::sys::socket::{Timestamps, getsockopt};
 use nix::sys::time::TimeSpec;
 
-const ORIGIN_ICMP: u8 = 2;
-const ORIGIN_ICMP6: u8 = 3;
 /// `SCM_TSTAMP_SND` and `SCM_TSTAMP_ACK`.
 const TSTAMP_SND: u32 = 0;
 const TSTAMP_ACK: u32 = 2;
@@ -50,7 +48,9 @@ fn only_the_queue_stamp_of_the_first_packet_is_the_send_stamp() {
         ("nothing", vec![], None),
     ];
     for (case, cmsgs, want) in rows {
-        assert_eq!(send_stamp(cmsgs.into_iter()), want, "{case}");
+        let want = want.map(Entry::Sent);
+        let sent = Some(entry_of(cmsgs.into_iter())).filter(|e| matches!(e, Entry::Sent(_)));
+        assert_eq!(sent, want, "{case}");
     }
 }
 
@@ -67,4 +67,61 @@ fn no_socket_asks_for_a_stamp_of_the_read_call() {
         assert!(!getsockopt(sock, sockopt::ReceiveTimestampns).unwrap(), "{name}");
     }
     assert!(keep.local_addr().unwrap().as_socket().is_none_or(|a| a.port() == 0), "no port: no packet can come");
+}
+
+/// Task 0668, H1: the origin says what an entry is. An error that this host made itself (origin 1) is no refusal.
+#[test]
+fn an_icmp_error_has_its_type_its_code_and_its_sender() {
+    let ee = |ee_origin, ee_errno: i32, ee_type, ee_code| libc::sock_extended_err {
+        ee_errno: ee_errno as u32,
+        ee_origin,
+        ee_type,
+        ee_code,
+        ee_pad: 0,
+        ee_info: 0,
+        ee_data: 0,
+    };
+    let from4 = libc::sockaddr_in {
+        sin_family: libc::AF_INET as libc::sa_family_t,
+        sin_port: 0,
+        sin_addr: libc::in_addr { s_addr: u32::from_ne_bytes([192, 0, 2, 1]) },
+        sin_zero: [0; 8],
+    };
+    let ip6: std::net::Ipv6Addr = "fe80::1".parse().unwrap();
+    let from6 = libc::sockaddr_in6 {
+        sin6_family: libc::AF_INET6 as libc::sa_family_t,
+        sin6_port: 0,
+        sin6_flowinfo: 0,
+        sin6_addr: libc::in6_addr { s6_addr: ip6.octets() },
+        sin6_scope_id: 2,
+    };
+    let (host, port) = (libc::EHOSTUNREACH, libc::ECONNREFUSED);
+    let v4 = |origin| entry_of([stamp(100), ControlMessageOwned::Ipv4RecvErr(ee(origin, host, 3, 1), Some(from4))].into_iter());
+    let want = IcmpError { v6: false, icmp_type: 3, code: 1, errno: host, from: Some(IpAddr::from([192, 0, 2, 1])) };
+    assert_eq!(v4(ORIGIN_ICMP), Entry::Icmp(want));
+    assert_eq!(v4(1), Entry::Else, "made by this host without a message");
+    let v6 = entry_of([ControlMessageOwned::Ipv6RecvErr(ee(ORIGIN_ICMP6, port, 1, 4), Some(from6))].into_iter());
+    assert_eq!(v6, Entry::Icmp(IcmpError { v6: true, icmp_type: 1, code: 4, errno: port, from: Some(ip6.into()) }));
+}
+
+/// Task 0668, I2: only an echo of the tick asks for the ICMP errors. The LAN sweep, `check`, the calibration and the hop
+/// search use [`Stamps::ask`].
+#[test]
+fn only_an_echo_of_the_tick_asks_for_the_icmp_errors() {
+    let four = |ask: fn(&Socket)| {
+        let sock = Socket::new(Domain::IPV4, Type::DGRAM, None).unwrap();
+        ask(&sock);
+        getsockopt(&sock, sockopt::Ipv4RecvErr).unwrap()
+    };
+    let six = |ask: fn(&Socket)| {
+        let sock = Socket::new(Domain::IPV6, Type::DGRAM, None).unwrap();
+        ask(&sock);
+        getsockopt(&sock, sockopt::Ipv6RecvErr).unwrap()
+    };
+    let plain = |s: &Socket| {
+        let stamps = Stamps::ask(s);
+        assert!(!stamps.errors && !stamps.ttl);
+    };
+    let tick = |s: &Socket| assert_eq!(Stamps::ask_all(s).1, Asked { errors: Ok(()), ttl: Ok(()) });
+    assert_eq!((four(plain), six(plain), four(tick), six(tick)), (false, false, true, true));
 }

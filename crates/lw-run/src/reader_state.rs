@@ -6,7 +6,7 @@
 //! has its own `Ctx`, says each state again.
 //!
 //! Nothing here waits: the lock is held for one map entry, and for a place in the queue of the store, which never
-//! blocks. The tick does not use it.
+//! blocks. The tick gives one result, of its echo sockets (task 0668).
 
 use super::*;
 use crate::model::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy};

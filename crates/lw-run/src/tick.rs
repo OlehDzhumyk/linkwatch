@@ -12,6 +12,7 @@ mod echo4;
 mod hop;
 mod host_part;
 mod ipv6;
+mod late;
 mod limits;
 mod links;
 mod local_error;
@@ -27,9 +28,11 @@ mod timing;
 pub(crate) mod trace_trigger;
 mod verdict_track;
 use dns_slot::{DnsAsk, DnsRound, RouterTry};
-use echo4::Echo4;
+use echo4::{Echo4, probe_v4};
 pub(super) use hop::IspHop;
 use hop::*;
+pub(crate) use late::LATE_UNWATCHED;
+use late::TickNet;
 pub(crate) use limits::TRACE_QUEUE;
 use links::LinkTrack;
 use on_time::OnTimePath;
@@ -50,7 +53,7 @@ pub(super) fn link_key(l: &LinkState) -> (bool, bool, bool, Option<Ipv4Addr>, Op
 }
 
 pub(super) async fn tick_loop(ctx: Ctx, summary: Arc<Mutex<Summary>>) -> anyhow::Result<()> {
-    tick_loop_on(&probe::v6::Kernel, ctx, summary).await
+    tick_loop_on(&TickNet::default(), ctx, summary).await
 }
 
 /// [`tick_loop`] with the probe sockets `net`: a test gives a fake.
@@ -81,12 +84,13 @@ async fn tick_loop_on<N: Net6 + Echo4>(net: &N, ctx: Ctx, summary: Arc<Mutex<Sum
     loop {
         tokio::select! {
             _ = ticker.tick() => {},
-            r = rx.changed() => { if r.is_err() || *rx.borrow() { return Ok(()); } continue; }
+            r = rx.changed() => { if r.is_err() || *rx.borrow() { net.end_of_run(&ctx); return Ok(()); } continue; }
         }
         let tick_start_mono = mono_ns();
         let now = timing::now();
         let at = now.at;
 
+        net.start_of_tick(at);
         let started_late = clock.start(&ctx, tick, at, tick_start_mono);
 
         let dns = DnsRound::of_tick(&ctx, tick, dns_every);
@@ -102,6 +106,7 @@ async fn tick_loop_on<N: Net6 + Echo4>(net: &N, ctx: Ctx, summary: Arc<Mutex<Sum
         let samples = probe_all(&ctx, net, &ifaces, &mut links, plan, DnsPlan { round: dns.as_ref(), routers: &router_dns }).await;
         dns_slot::note_tries(&mut router_dns, samples.iter().filter_map(|p| p.router_try));
         let end_mono = mono_ns();
+        net.end_of_tick(&ctx);
         let slowest = samples.iter().filter_map(|p| p.slowest_rtt_ms).reduce(f64::max);
         let overrun = clock.overrun(started_late, tick_start_mono, end_mono, slowest);
 
@@ -273,72 +278,6 @@ pub(super) async fn probe_iface<N: Net6 + Echo4>(net: &N, cfg: Arc<Config>, plan
     let (mut p, round) = ipv6::beside_v4(v4, ipv6::round(net, &iface, &want), probe::v6::round_limit(plan.timeout)).await;
     p.s.v6 = ipv6::sample6(&want, round);
     p
-}
-
-/// The IPv4 probes of one path.
-async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan, it: IfaceTick) -> Probed {
-    let TickPlan { isp, do_tcp, timeout, .. } = plan;
-    let IfaceTick { iface, role, link, traffic, dns, .. } = it;
-    let t = &cfg.targets;
-    // An unread link can be fine, so the probes go out: their answers are all that the tick knows.
-    let usable = link.as_ref().is_none_or(|l| l.present && l.up && l.carrier && l.ipv4.is_some());
-    let gw_target = t.gateway.or(link.as_ref().and_then(|l| l.gateway).map(Into::into));
-    let [rx_delta, tx_delta] = traffic.stored_bytes();
-    let s = Sample {
-        v6: Default::default(),
-        iface: iface.clone(),
-        role,
-        link,
-        gw: None,
-        isp: None,
-        // No probe sent yet: `of` counts what was sent ([`probed`]), so a path without link
-        // stores "not measured" (0 of 0), not loss (task 0541).
-        net: MultiResult { ok: 0, of: 0, rtt_ms: None, host_ms: None },
-        tcp: None,
-        dns: None,
-        rx_delta,
-        tx_delta,
-        state: PathState::Unknown,
-        speedtest_active: false,
-        overrun: false,
-        scan_active: false,
-        scan_external: None,
-        t: None,
-        freq_mhz: None,
-        dns_class: None,
-        dns_answer: None,
-        dns_used: None,
-        pkt_delta: traffic.packets,
-    };
-    if !usable {
-        return Probed { s, dns_ans: None, slowest_rtt_ms: None, router_try: None };
-    }
-    let gw_f = async {
-        match gw_target {
-            Some(g) => Some(net.echo4(&iface, g, timeout).await),
-            None => None,
-        }
-    };
-    let isp_f = async {
-        match isp {
-            Some(h) => Some(net.echo4(&iface, h.into(), timeout).await),
-            None => None,
-        }
-    };
-    let net_f = futures::future::join_all(t.internet.iter().map(|ip| net.echo4(&iface, *ip, timeout)));
-    let tcp_f = async {
-        if do_tcp && !t.tcp.is_empty() {
-            Some(futures::future::join_all(t.tcp.iter().map(|a| probe::tcp::connect(&iface, *a, timeout))).await)
-        } else {
-            None
-        }
-    };
-    let dns_f = async {
-        let ask = dns?;
-        Some((ask, probe::dns::query_with_answers(&iface, ask.pick.server.into(), &t.dns_name, timeout).await))
-    };
-    let (gw, isp, net, tcp, dns) = tokio::join!(gw_f, isp_f, net_f, tcp_f, dns_f);
-    probed(s, Answers { gw, isp, net, tcp, dns })
 }
 
 /// The answers of the probes of one interface in a tick.

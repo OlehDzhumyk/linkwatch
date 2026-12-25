@@ -12,9 +12,10 @@
 //!   [`is_local_error`], [`Round6::all_local`], [`Round6::lost`].
 
 use super::dns6::Dns6Reply;
+use super::late::{EchoAt, Hops};
 /// The local-error rule is one for both families (task 0500): [`super::is_local_error`].
 pub use super::{counts_as_loss, failed_locally, is_local_error};
-use crate::model::ProbeResult;
+use crate::model::{EchoKind, ProbeResult};
 use std::future::Future;
 use std::net::{Ipv6Addr, SocketAddrV6};
 use std::time::Duration;
@@ -35,6 +36,10 @@ pub fn round_limit(timeout: Duration) -> Duration {
 pub trait Net6: Sync {
     /// One ICMPv6 echo to `dst` through `iface`.
     fn echo(&self, iface: &str, dst: Ipv6Addr, timeout: Duration) -> impl Future<Output = ProbeResult> + Send;
+    /// As [`Self::echo`], for the probe `at` of the tick (task 0668). A net that keeps no detail needs no own one.
+    fn echo_at(&self, iface: &str, dst: Ipv6Addr, timeout: Duration, _at: EchoAt) -> impl Future<Output = ProbeResult> + Send {
+        self.echo(iface, dst, timeout)
+    }
     /// One TCP connect to `dst` through `iface`.
     fn connect(&self, iface: &str, dst: SocketAddrV6, timeout: Duration) -> impl Future<Output = ProbeResult> + Send;
     /// One AAAA query for `name` to `server` through `iface`.
@@ -152,13 +157,15 @@ pub async fn round<N: Net6>(net: &N, mode: Ipv6Mode, iface: &str, plan: &Plan6<'
         return None;
     }
     let t = plan.timeout;
+    let hops = Hops { gateway: plan.gateway6.map(Into::into), isp_hop: None };
     let gw = async {
         match plan.gateway6 {
-            Some(g) => Some(net.echo(iface, g, t).await),
+            Some(g) => Some(net.echo_at(iface, g, t, EchoAt::new(EchoKind::Gw6, 0, hops)).await),
             None => None,
         }
     };
-    let internet = join_all(plan.internet6.iter().map(|ip| net.echo(iface, *ip, t)));
+    let internet =
+        join_all(plan.internet6.iter().enumerate().map(|(n, ip)| net.echo_at(iface, *ip, t, EchoAt::new(EchoKind::Internet6, n, hops))));
     let tcp = join_all(plan.tcp6.iter().map(|a| net.connect(iface, *a, t)));
     let dns = async {
         match plan.dns6 {
