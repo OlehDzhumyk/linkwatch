@@ -87,6 +87,7 @@ fn a_value_that_the_kernel_does_not_count_is_missing_and_each_reader_says_why() 
 #[cfg(target_os = "linux")]
 fn the_kernel_gives_two_values_of_the_main_thread_only() {
     use super::own::{OwnRead, cpu_ticks};
+    use std::io::{Read, Write};
     let numbers = |file: &str| -> Vec<u64> {
         let text = std::fs::read_to_string(file).unwrap();
         text.split_whitespace().map(|w| w.parse().unwrap()).collect()
@@ -98,15 +99,29 @@ fn the_kernel_gives_two_values_of_the_main_thread_only() {
     let main = || (numbers("/proc/self/schedstat")[0], sleeps("/proc/self/status"));
     let process = || cpu_ticks(&std::fs::read_to_string("/proc/self/stat").unwrap()).unwrap();
     let (main_before, process_before) = (main(), process());
-    let work = || {
+    let (asks, answers) = std::os::unix::net::UnixStream::pair().unwrap();
+    let (numbers, sleeps) = (&numbers, &sleeps);
+    let work = move || {
         let mine = || (numbers("/proc/thread-self/schedstat")[0], sleeps("/proc/thread-self/status"));
         let before = mine();
         while mine().0 - before.0 < 200_000_000 {}
-        (0..100).for_each(|_| std::thread::sleep(std::time::Duration::from_micros(200)));
+        // Each answer comes from the thread of the test: the read sleeps until then.
+        while mine().1 - before.1 < 100 {
+            (&asks).write_all(&[1]).unwrap();
+            (&asks).read_exact(&mut [0]).unwrap();
+        }
+        drop(asks);
         let after = mine();
         (after.0 - before.0, after.1 - before.1)
     };
-    let (worked_ns, slept) = std::thread::scope(|s| s.spawn(work).join().unwrap());
+    let (worked_ns, slept) = std::thread::scope(|s| {
+        let worker = s.spawn(work);
+        // Until the worker ends and closes its side.
+        while (&answers).read_exact(&mut [0]).is_ok() {
+            let _ = (&answers).write_all(&[1]);
+        }
+        worker.join().unwrap()
+    });
     let (main_after, ticks) = (main(), process() - process_before);
     assert!(worked_ns >= 200_000_000 && slept >= 100, "{worked_ns} {slept}");
     assert!(main_after.0 - main_before.0 < worked_ns / 2, "schedstat of the process is that of the main thread");
