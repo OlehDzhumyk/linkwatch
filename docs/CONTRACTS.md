@@ -160,6 +160,17 @@ is never counted as a kept line.
   first after `first_poll`. No cause blames the router or the network: `failed_polls`, `no_answer` and `slow_answer` can come
   from this host too. An unknown cause reads as `other`. Size for one week at a poll each 15 s: 0 bytes for a poll with four
   rates, 3.8 MB for a router without counters (with the shortest pause, 5 s: 11.4 MB). Guests and evidence bundles get the codes as they are.
+- The event `router_facts` (`RouterFactsEvent`, `crates/lw-model/src/model/router_facts.rs`, task 0687): what the
+  router says over UPnP: NAT, kind of connection, idle time, count of port rules, IPv6 firewall, `BOOTID.UPNP.ORG`.
+  The full set, at the first whole read of a run and at each change; one read each hour. A value is in the event
+  or has a cause in `no_value`: `not_offered`, `refused` and `no_value` are "the router does not have it",
+  `no_answer` and `not_asked` are "not read". A cause is never 0 or "off". `port_rules_at_least`: the count is the
+  limit of one read (64). It is a statement of the router and not a measurement. Guests get only `iface`; the
+  bundle has all but `restart_number`.
+- The event `public_addr` with the source `upnp` (task 0687): the outside address that the router says, asked after
+  each poll. The hash has the salt of the session, so it compares with a hash of the source `stun`. The class is
+  `cgnat`, `private`, or `unknown` for a global address; never `public`, which the analysis reads as "seen from the
+  internet". A new address is an event when two answers in sequence have it.
 - A rate over the counters of another device needs the real time with the sleep of the host
   (`lw_clock::boot_ns`), never `Instant` and never the wall clock (`crates/lw-router/src/poll_time.rs`, task 0824). A
   counter of this host stands still in a sleep: its time is `mono_ns`.
