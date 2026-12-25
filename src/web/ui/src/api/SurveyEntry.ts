@@ -7,4 +7,18 @@ export type SurveyEntry = { freq_mhz: number,
 /**
  * True for the channel the interface currently uses.
  */
-in_use: boolean, noise_dbm?: number, active_ms?: number, busy_ms?: number, rx_ms?: number, tx_ms?: number, };
+in_use: boolean, noise_dbm?: number, active_ms?: number, busy_ms?: number, rx_ms?: number, tx_ms?: number, 
+/**
+ * Time that the second half of a wider channel was busy. Absent: the driver does not give it, or did not
+ * give it for this channel; never 0.
+ */
+ext_busy_ms?: number, 
+/**
+ * Time of receiving frames of the own network (`rx_ms` counts the frames of every network). Absent: as `ext_busy_ms`.
+ */
+bss_rx_ms?: number, 
+/**
+ * Time that the radio spent in scans, on this channel or on all of them: the driver decides which. Absent: as
+ * `ext_busy_ms`.
+ */
+scan_ms?: number, };

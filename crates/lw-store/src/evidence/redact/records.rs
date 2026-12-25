@@ -65,6 +65,28 @@ impl Redactor {
             chain_signal_dbm: _,
             inactive_ms: _,
             fcs_errors: _,
+            rx_mcs: _,
+            rx_nss: _,
+            rx_rate_width_mhz: _,
+            rx_guard_ns: _,
+            chain_signal_avg_dbm: _,
+            wmm: _,
+            mfp: _,
+            short_slot: _,
+            dtim_period: _,
+            // Two more views of the signal, beside `signal_avg_dbm` (task 0685).
+            ack_signal_avg_dbm,
+            beacon_signal_avg_dbm,
+            // Raw totals of the traffic of the home, as `TxWatchdog::total`: a guest reads the same bundle.
+            tx_packets: _,
+            rx_packets: _,
+            tx_bytes: _,
+            rx_bytes: _,
+            tx_class_frames: _,
+            tx_class_retries: _,
+            tx_class_failed: _,
+            tx_airtime_us: _,
+            rx_airtime_us: _,
         } = w;
         Obj::new(ts, "wifi")
             .put("iface", iface)
@@ -75,6 +97,8 @@ impl Redactor {
             .put("width_mhz", width_mhz)
             .put("signal_dbm", signal_dbm)
             .put("signal_avg_dbm", signal_avg_dbm)
+            .put("ack_signal_avg_dbm", ack_signal_avg_dbm)
+            .put("beacon_signal_avg_dbm", beacon_signal_avg_dbm)
             .put("tx_bitrate_mbps", tx_bitrate_mbps)
             .put("rx_bitrate_mbps", rx_bitrate_mbps)
             .put("tx_retries", tx_retries)
@@ -126,7 +150,19 @@ impl Redactor {
 }
 
 fn survey_entry(e: &SurveyEntry) -> Value {
-    let SurveyEntry { freq_mhz, in_use, noise_dbm, active_ms, busy_ms, rx_ms, tx_ms } = e;
+    let SurveyEntry {
+        freq_mhz,
+        in_use,
+        noise_dbm,
+        active_ms,
+        busy_ms,
+        rx_ms,
+        tx_ms,
+        // Raw totals (task 0685): the two shares of `channel_load` are in the bundle.
+        ext_busy_ms: _,
+        bss_rx_ms: _,
+        scan_ms: _,
+    } = e;
     Obj::part()
         .put("freq_mhz", freq_mhz)
         .put("in_use", in_use)
@@ -139,7 +175,7 @@ fn survey_entry(e: &SurveyEntry) -> Value {
 }
 
 fn channel_load(c: &ChannelLoad) -> Value {
-    let ChannelLoad { iface, freq_mhz, noise_dbm, busy_pct, rx_pct, tx_pct, interval_ms } = c;
+    let ChannelLoad { iface, freq_mhz, noise_dbm, busy_pct, rx_pct, tx_pct, interval_ms, ext_busy_pct, bss_rx_pct } = c;
     Obj::part()
         .put("iface", iface)
         .put("freq_mhz", freq_mhz)
@@ -148,6 +184,8 @@ fn channel_load(c: &ChannelLoad) -> Value {
         .put("rx_pct", rx_pct)
         .put("tx_pct", tx_pct)
         .put("interval_ms", interval_ms)
+        .put("ext_busy_pct", ext_busy_pct)
+        .put("bss_rx_pct", bss_rx_pct)
         .done()
 }
 

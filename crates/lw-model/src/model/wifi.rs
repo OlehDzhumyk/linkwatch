@@ -1,5 +1,6 @@
 //! Wi-Fi records: station statistics, channel survey and load, and scan results.
 
+use super::radio_facts::TxClassCounts;
 use super::*;
 
 /// Wi-Fi station statistics (nl80211 GET_STATION + GET_INTERFACE).
@@ -67,6 +68,88 @@ pub struct WifiStation {
     /// Frames received with a bad checksum (cumulative).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fcs_errors: Option<u32>,
+    /// Frames sent to the access point since the association, as the driver counts them: the base of `tx_retries`
+    /// and `tx_failed`. Those two count the parts of a frame, so a share can pass 100 %. 32 bits: after 4294967295
+    /// comes 0. A new association starts it again, also one with the same `bssid`. Compare two lines only
+    /// when `connected_s` increased by the time between them (allow some seconds). A `reconnect` or `roam` event between
+    /// them says the same: a new start.
+    /// Absent: the driver does not give it, never 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_packets: Option<u32>,
+    /// Frames received from the access point since the association. Same limits and same "absent" as `tx_packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_packets: Option<u32>,
+    /// Bytes sent to the access point since the association (64 bits). Absent: the driver does not give it, or it gives
+    /// only the 32-bit counter (`brcmfmac`), which wraps at 4 GiB and is not stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_bytes: Option<u64>,
+    /// Bytes received from the access point since the association. Same "absent" as `tx_bytes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_bytes: Option<u64>,
+    /// MCS of the received rate, in the form of `tx_mcs`. Absent: a legacy rate, or the driver gives no MCS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_mcs: Option<u8>,
+    /// Spatial streams of the received rate. Absent: as `rx_mcs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_nss: Option<u8>,
+    /// Channel width of the received rate in MHz, from its own width flags. Absent: no MCS, or the frame used only a
+    /// part of the channel (an OFDMA resource unit) or a 5 or 10 MHz channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_rate_width_mhz: Option<u16>,
+    /// Guard interval of the received rate in nanoseconds: 400, 800, 1600 or 3200. Absent: no MCS, or the driver does
+    /// not give it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_guard_ns: Option<u16>,
+    /// Average signal per antenna chain in dBm, in the order of `chain_signal_dbm`, at most 4 values. The position is
+    /// not the number of the antenna when the driver skips one. Absent: the driver does not give it for each chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_signal_avg_dbm: Option<Vec<i32>>,
+    /// Whether the connection uses WMM (priority classes). Absent: the driver does not say it, never "off".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wmm: Option<bool>,
+    /// Whether management frames are protected (802.11w). Absent: the driver does not say it, never "off".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mfp: Option<bool>,
+    /// Whether the network uses the short slot time. Absent: the driver does not say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_slot: Option<bool>,
+    /// Beacons from one DTIM to the next one. Absent: the driver does not give it, or did not learn it yet (the kernel
+    /// then says 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dtim_period: Option<u8>,
+    /// Frames sent per priority class since the association: the base of the two fields below. A 0 of one
+    /// class is a count, with one limit: when the driver sends frames past the per-class count, the first lines after
+    /// an association can, rarely, have counts that are too low, also 0. Compare with later lines of the same
+    /// association: if they have no counts, do not use the first ones.
+    /// Absent, for one of these causes:
+    /// - The driver gives no counts per class, or no `tx_packets` to compare them with.
+    /// - Too few frames to know: `tx_packets` is below 1024, after a new association or after its wrap. A later line
+    ///   of the same association has the earlier frames too. An association that ends before 1024 frames has no counts.
+    /// - The driver sends frames past the per-class count: the sum of the classes was far below `tx_packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_class_frames: Option<TxClassCounts>,
+    /// Repeated sends per priority class since the association, without the first try. Absent: as
+    /// `tx_class_frames`, or the driver does not report acknowledgements.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_class_retries: Option<TxClassCounts>,
+    /// Frames per priority class that were not delivered, since the association. Absent: as `tx_class_retries`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_class_failed: Option<TxClassCounts>,
+    /// Airtime of the frames sent to the access point since the association, in microseconds. Absent: the driver does
+    /// not measure it. The kernel then says 0, so 0 is never stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_airtime_us: Option<u64>,
+    /// Airtime of the frames received from the access point, in microseconds. Same "absent" as `tx_airtime_us`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_airtime_us: Option<u64>,
+    /// Average signal of the acknowledgements from the access point, in dBm. Absent: the driver does not measure it. Some
+    /// drivers give one constant value: a reader compares it over time before it uses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack_signal_avg_dbm: Option<i32>,
+    /// Average signal of the beacons alone, in dBm; `signal_avg_dbm` has the data frames too. Absent: the driver does not
+    /// give it, or no beacon was measured (the kernel then says 0). It can be constant, as `ack_signal_avg_dbm`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beacon_signal_avg_dbm: Option<i32>,
 }
 
 /// Channel survey for one frequency (nl80211 GET_SURVEY). Times are cumulative ms.
@@ -86,6 +169,17 @@ pub struct SurveyEntry {
     pub rx_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tx_ms: Option<u64>,
+    /// Time that the second half of a wider channel was busy. Absent: the driver does not give it, or did not
+    /// give it for this channel; never 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ext_busy_ms: Option<u64>,
+    /// Time of receiving frames of the own network (`rx_ms` counts the frames of every network). Absent: as `ext_busy_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bss_rx_ms: Option<u64>,
+    /// Time that the radio spent in scans, on this channel or on all of them: the driver decides which. Absent: as
+    /// `ext_busy_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_ms: Option<u64>,
 }
 
 /// Derived utilisation over the interval between two surveys of the in-use channel.
@@ -106,6 +200,13 @@ pub struct ChannelLoad {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tx_pct: Option<f64>,
     pub interval_ms: u64,
+    /// Percent of time that the second half of a wider channel was busy. Absent: one of the two surveys has no such
+    /// counter, or it started again between them. The other shares do not depend on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ext_busy_pct: Option<f64>,
+    /// Percent of time receiving frames of the own network. Absent: as `ext_busy_pct`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bss_rx_pct: Option<f64>,
 }
 
 /// One neighbouring network from a scan.

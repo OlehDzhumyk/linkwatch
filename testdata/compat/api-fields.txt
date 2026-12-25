@@ -1929,3 +1929,34 @@ WatchdogWhy = "first_read"
 WatchdogWhy = "new_adapter"
 WatchdogWhy = "other"
 WatchdogWhy = "queues_changed"
+TxClassCounts
+TxClassCounts.be
+TxClassCounts.bk
+TxClassCounts.other
+TxClassCounts.vi
+TxClassCounts.vo
+WifiStation.chain_signal_avg_dbm
+WifiStation.dtim_period
+WifiStation.mfp
+WifiStation.rx_airtime_us
+WifiStation.rx_bytes
+WifiStation.rx_guard_ns
+WifiStation.rx_mcs
+WifiStation.rx_nss
+WifiStation.rx_packets
+WifiStation.rx_rate_width_mhz
+WifiStation.short_slot
+WifiStation.tx_airtime_us
+WifiStation.tx_bytes
+WifiStation.tx_class_failed
+WifiStation.tx_class_frames
+WifiStation.tx_class_retries
+WifiStation.tx_packets
+WifiStation.wmm
+ChannelLoad.bss_rx_pct
+ChannelLoad.ext_busy_pct
+SurveyEntry.bss_rx_ms
+SurveyEntry.ext_busy_ms
+SurveyEntry.scan_ms
+WifiStation.ack_signal_avg_dbm
+WifiStation.beacon_signal_avg_dbm

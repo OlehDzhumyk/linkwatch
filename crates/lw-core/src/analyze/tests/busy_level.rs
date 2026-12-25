@@ -117,6 +117,7 @@ fn load(iface: &str, freq_mhz: u32, busy_pct: f64, every_s: i64) -> Record {
         rx_pct: Some(busy_pct + 3.0),
         tx_pct: Some(0.1),
         interval_ms: every_s as u64 * 1000,
+        ..Default::default()
     })
 }
 

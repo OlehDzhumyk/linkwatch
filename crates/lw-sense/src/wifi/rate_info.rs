@@ -22,19 +22,19 @@ mod limits {
     pub(super) const DEFAULT_RATE_WIDTH_MHZ: u16 = 20;
 }
 
-/// MCS, streams and width of one TX rate.
+/// MCS, streams and width of one rate.
 #[derive(Debug, Default, PartialEq)]
-struct TxRate {
-    mcs: Option<u8>,
-    nss: Option<u8>,
-    width_mhz: Option<u16>,
+pub(super) struct Rate {
+    pub(super) mcs: Option<u8>,
+    pub(super) nss: Option<u8>,
+    pub(super) width_mhz: Option<u16>,
 }
 
 /// Sets the new optional fields of `st` from the STA_INFO attributes `info`.
 pub(super) fn apply_details(info: &[Attr<'_>], st: &mut WifiStation) {
     let u32_of = |k| find(info, k).and_then(|a| a.u32());
     let u64_of = |k| find(info, k).and_then(|a| a.u64());
-    let rate = find(info, STA_INFO_TX_BITRATE).and_then(|a| a.nested().ok()).map(|r| tx_rate(&r)).unwrap_or_default();
+    let rate = find(info, STA_INFO_TX_BITRATE).and_then(|a| a.nested().ok()).map(|r| rate_of(&r)).unwrap_or_default();
     (st.tx_mcs, st.tx_nss, st.tx_rate_width_mhz) = (rate.mcs, rate.nss, rate.width_mhz);
     st.expected_tput_mbps = u32_of(STA_INFO_EXPECTED_THROUGHPUT).map(|kbit| f64::from(kbit) / 1000.0);
     st.beacon_rx = u64_of(STA_INFO_BEACON_RX);
@@ -49,13 +49,13 @@ pub(super) fn apply_details(info: &[Attr<'_>], st: &mut WifiStation) {
 /// values 0 and 1). The index is not kept, because the stored list has no place for a gap, and the
 /// imbalance check compares the values with each other only. `None` for an empty list or a bad
 /// entry: a list without the bad chain would look like a radio with fewer chains.
-fn chain_signals(a: &Attr<'_>) -> Option<Vec<i32>> {
+pub(super) fn chain_signals(a: &Attr<'_>) -> Option<Vec<i32>> {
     let chains: Vec<i32> = a.nested().ok()?.iter().take(limits::MAX_CHAINS).map(|c| c.i8().map(i32::from)).collect::<Option<_>>()?;
     (!chains.is_empty()).then_some(chains)
 }
 
 /// The rate fields of a nested `nl80211_rate_info`. A rate has one MCS family; the newest present wins.
-fn tx_rate(r: &[Attr<'_>]) -> TxRate {
+pub(super) fn rate_of(r: &[Attr<'_>]) -> Rate {
     let u8_of = |k| find(r, k).and_then(|a| a.u8());
     let family = [(RATE_INFO_EHT_MCS, RATE_INFO_EHT_NSS), (RATE_INFO_HE_MCS, RATE_INFO_HE_NSS), (RATE_INFO_VHT_MCS, RATE_INFO_VHT_NSS)]
         .into_iter()
@@ -64,7 +64,7 @@ fn tx_rate(r: &[Attr<'_>]) -> TxRate {
         Some((m, n)) => (u8_of(m), u8_of(n)),
         None => ht_mcs_nss(u8_of(RATE_INFO_MCS)),
     };
-    TxRate { mcs, nss, width_mhz: mcs.map(|_| width_mhz(r)) }
+    Rate { mcs, nss, width_mhz: mcs.map(|_| width_mhz(r)) }
 }
 
 /// HT index 0-31 is MCS `idx % 8` on `idx / 8 + 1` streams, so MCS compares at the same NSS.

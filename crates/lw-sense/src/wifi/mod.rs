@@ -13,6 +13,7 @@ mod mlme;
 pub mod netlink;
 pub mod nl80211;
 mod notices;
+mod radio_facts;
 mod rate_info;
 mod scan_listen;
 mod station;
@@ -273,6 +274,7 @@ fn parse_station(attrs_buf: &[u8], st: &mut WifiStation) -> Result<()> {
     st.beacon_loss = u32_of(STA_INFO_BEACON_LOSS);
     st.connected_s = u32_of(STA_INFO_CONNECTED_TIME);
     rate_info::apply_details(&info, st);
+    radio_facts::apply(&info, st);
     Ok(())
 }
 
@@ -311,6 +313,9 @@ fn parse_survey(attrs_buf: &[u8]) -> Result<Option<SurveyEntry>> {
         busy_ms: u64_of(SURVEY_INFO_TIME_BUSY),
         rx_ms: u64_of(SURVEY_INFO_TIME_RX),
         tx_ms: u64_of(SURVEY_INFO_TIME_TX),
+        ext_busy_ms: u64_of(SURVEY_INFO_TIME_EXT_BUSY),
+        bss_rx_ms: u64_of(SURVEY_INFO_TIME_BSS_RX),
+        scan_ms: u64_of(SURVEY_INFO_TIME_SCAN),
     }))
 }
 
@@ -376,7 +381,7 @@ fn parse_bss(attrs_buf: &[u8]) -> Result<Option<ScanBss>> {
 /// Utilisation between two surveys of the same frequency.
 /// `None` when the frequency differs, the time or busy counter is missing, a counter went
 /// backwards (driver reset), or no time passed. A missing RX or TX counter leaves only that share
-/// unknown.
+/// unknown, and so does a missing or lower counter of the second half or of the own network.
 pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad> {
     if prev.freq_mhz != cur.freq_mhz {
         return None;
@@ -391,6 +396,9 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
     let busy = delta(prev.busy_ms, cur.busy_ms)??;
     let rx = delta(prev.rx_ms, cur.rx_ms)?;
     let tx = delta(prev.tx_ms, cur.tx_ms)?;
+    // A lower value of these two costs its own share only (task 0685).
+    let ext_busy = delta(prev.ext_busy_ms, cur.ext_busy_ms).flatten();
+    let bss_rx = delta(prev.bss_rx_ms, cur.bss_rx_ms).flatten();
     if interval == 0 {
         return None;
     }
@@ -403,6 +411,8 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
         rx_pct: rx.map(pct),
         tx_pct: tx.map(pct),
         interval_ms: interval,
+        ext_busy_pct: ext_busy.map(pct),
+        bss_rx_pct: bss_rx.map(pct),
     })
 }
 
