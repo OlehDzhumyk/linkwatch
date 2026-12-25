@@ -23,6 +23,16 @@ fn iwd_state(path: &str, state: &str) -> Message {
     Message::signal(path, "org.freedesktop.DBus.Properties", "PropertiesChanged").build(&body).unwrap()
 }
 
+const WPA_PATH: &str = "/fi/w1/wpa_supplicant1/Interfaces/1";
+
+/// One property change of the wpa_supplicant interface at [`WPA_PATH`], with the network beside the codes.
+fn wpa(codes: &[(&'static str, i32)]) -> Message {
+    let private = ("CurrentBSS", Variant::from("/fi/w1/wpa_supplicant1/Interfaces/1/BSSs/7"));
+    let props: HashMap<_, _> = codes.iter().map(|(k, v)| (*k, Variant::from(*v))).chain([private]).collect();
+    let body = ("fi.w1.wpa_supplicant1.Interface", props, Vec::<String>::new());
+    Message::signal(WPA_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged").build(&body).unwrap()
+}
+
 /// One step of a scripted connection.
 enum Step {
     Msg(Message),
@@ -342,8 +352,49 @@ async fn a_signal_flood_is_bounded_and_the_rest_is_one_gap_with_its_count() {
     assert_eq!((gaps[0].source, gaps[0].lost), (ManagerSource::NetworkManager, Some(300 - u64::from(limits::PER_WINDOW))));
 }
 
+/// Task 0677, D7: a refused association that comes with the disconnect is a second event, not a lost code; the
+/// line has no path of the bus.
+#[tokio::test]
+async fn a_disconnect_and_a_refused_association_in_one_signal_are_two_events() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.names.borrow_mut().insert(WPA_PATH.into(), "wlo1".into());
+    let both = || Step::Msg(wpa(&[("DisconnectReason", -3), ("AssocStatusCode", 17)]));
+    let stored = rig.run(vec![both()]).await;
+    let ev = |change| ManagerEvent {
+        iface: Some("wlo1".into()),
+        role: Some(IfaceRole::Wifi),
+        ..ManagerEvent::new(ManagerSource::WpaSupplicant, change)
+    };
+    let disconnect = ManagerEvent { disconnect_reason: Some(-3), ..ev(ManagerChange::Disconnect) };
+    let refused = ManagerEvent { assoc_status: Some(17), ..ev(ManagerChange::ConnectStatus) };
+    assert_eq!(stored, [disconnect, refused]);
+    assert_eq!(rig.lookups.get(), 1, "one signal, one lookup");
+    let text = serde_json::to_string(&stored).unwrap();
+    assert!(!text.contains('/') && !text.contains("BSS"), "{text}");
+    // The lookup fails: both events are in the count.
+    rig.fail.set(1);
+    assert_eq!(rig.run(vec![both()]).await, [ManagerEvent::gap(ManagerSource::WpaSupplicant, 2)]);
+}
+
+/// Task 0677, I4: each property comes alone, in a loop of refused connections. The status codes have their own
+/// bound, so each disconnect reason has the place that it had before; the rest is one count.
+#[tokio::test(start_paused = true)]
+async fn a_loop_of_refused_connections_is_bounded_and_takes_no_place_of_a_disconnect() {
+    let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
+    rig.names.borrow_mut().insert(WPA_PATH.into(), "wlo1".into());
+    let alone = |code| Step::Msg(wpa(&[code]));
+    let round = |_| [alone(("AuthStatusCode", 1)), alone(("AssocStatusCode", 17)), alone(("DisconnectReason", 2))];
+    let stored = rig.run((0..100).flat_map(round).collect()).await;
+    let count = |change| stored.iter().filter(|e| e.change == change).count();
+    assert_eq!(count(ManagerChange::Disconnect), limits::PER_WINDOW as usize);
+    assert_eq!(count(ManagerChange::ConnectStatus), limits::CONNECT_PER_WINDOW as usize);
+    let lost = 300 - u64::from(limits::PER_WINDOW + limits::CONNECT_PER_WINDOW);
+    assert_eq!(stored.last(), Some(&ManagerEvent::gap(ManagerSource::WpaSupplicant, lost)));
+    assert_eq!(count(ManagerChange::Gap), 1);
+}
+
 fn gap(lost: u64) -> ManagerEvent {
-    ManagerEvent { lost: Some(lost), ..ManagerEvent::new(ManagerSource::NetworkManager, ManagerChange::Gap) }
+    ManagerEvent::gap(ManagerSource::NetworkManager, lost)
 }
 
 /// Task 0426 round 2 (f1): the disconnect of wlo1 is lost when the name lookup fails; the session says so.

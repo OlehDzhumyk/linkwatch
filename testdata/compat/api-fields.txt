@@ -1562,6 +1562,7 @@ ReportIface.network_last_end
 EventKind(kind="manager") & ManagerEvent
 EventKind(kind="manager").kind
 ManagerChange
+ManagerChange = "connect_status"
 ManagerChange = "device_state"
 ManagerChange = "disconnect"
 ManagerChange = "gap"
@@ -1572,6 +1573,8 @@ ManagerChange = "service_down"
 ManagerChange = "service_up"
 ManagerChange = "station_state"
 ManagerEvent
+ManagerEvent.assoc_status
+ManagerEvent.auth_status
 ManagerEvent.change
 ManagerEvent.disconnect_reason
 ManagerEvent.iface
@@ -1579,6 +1582,7 @@ ManagerEvent.lost
 ManagerEvent.new_state
 ManagerEvent.old_state
 ManagerEvent.reason
+ManagerEvent.roam_ms
 ManagerEvent.role
 ManagerEvent.source
 ManagerEvent.state

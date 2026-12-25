@@ -520,6 +520,8 @@ sample.tcp6.ok
 sample.tcp6.rtt_ms
 sample.state6
 event.manager
+event.manager.assoc_status
+event.manager.auth_status
 event.manager.change
 event.manager.disconnect_reason
 event.manager.iface
@@ -527,6 +529,7 @@ event.manager.lost
 event.manager.new_state
 event.manager.old_state
 event.manager.reason
+event.manager.roam_ms
 event.manager.role
 event.manager.source
 event.manager.state

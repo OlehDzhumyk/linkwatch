@@ -1,5 +1,5 @@
 //! Network manager signals on the D-Bus system bus (task 0426): NetworkManager device states and
-//! reasons, the wpa_supplicant disconnect reason, the iwd station state and the systemd-networkd
+//! reasons, the wpa_supplicant disconnect reason, status codes and roam time, the iwd station state and the systemd-networkd
 //! link state. One connection, a match rule for each signal, and a bounded queue for each rule.
 //!
 //! Each method call has a timeout (`limits::CALL`). A queue that is full makes the bus reader of

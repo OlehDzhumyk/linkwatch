@@ -536,7 +536,10 @@ fn a_manager_event_keeps_its_codes_and_no_text() {
     let gap = serde_json::json!({"kind": "manager", "source": "networkd", "change": "gap", "lost": 3});
     let left = serde_json::json!({"kind": "manager", "source": "wpa_supplicant", "change": "disconnect", "iface": "wlx020000000001",
         "disconnect_reason": -3});
-    for (event, iface) in [(state, Some("wlo1")), (not_seen, None), (gap, None), (left, Some("wifi-usb"))] {
+    // Task 0677: 65535 is the highest status code.
+    let refused = serde_json::json!({"kind": "manager", "source": "wpa_supplicant", "change": "connect_status", "iface": "wlo1",
+        "auth_status": 1, "assoc_status": 65535, "roam_ms": 84});
+    for (event, iface) in [(state, Some("wlo1")), (not_seen, None), (gap, None), (left, Some("wifi-usb")), (refused, Some("wlo1"))] {
         let mut want = event.clone();
         let o = want.as_object_mut().unwrap();
         o.remove("kind");

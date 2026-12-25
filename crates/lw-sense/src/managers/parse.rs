@@ -33,8 +33,9 @@ pub const SOURCES: [(ManagerSource, &str); 4] = [
 /// What one signal says, before the device path is turned into an interface name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Signal {
-    /// A signal about one device of a source; `path` is its object path.
-    Device { source: ManagerSource, path: String, code: Code },
+    /// A signal about one device of a source; `path` is its object path. `codes` has at least one entry: one
+    /// property change of wpa_supplicant can hold two.
+    Device { source: ManagerSource, path: String, codes: Vec<Code> },
     /// The bus name of a source got an owner (`up`) or lost it.
     Owner { source: ManagerSource, up: bool },
 }
@@ -46,6 +47,9 @@ pub enum Code {
     DeviceState { new: u32, old: u32, reason: u32 },
     /// wpa_supplicant `DisconnectReason` (not 0).
     Disconnect(i32),
+    /// wpa_supplicant `AuthStatusCode`, `AssocStatusCode` and `RoamTime` (ms) of one message; at least one is there,
+    /// and none is 0.
+    ConnectStatus { auth: Option<u16>, assoc: Option<u16>, roam_ms: Option<u32> },
     /// iwd `Station.State`.
     Station(ManagerState),
     /// systemd-networkd `Link.OperationalState`.
@@ -63,8 +67,8 @@ pub fn parse(msg: &Message) -> Option<Signal> {
     match (iface, member) {
         (NM_DEVICE, "StateChanged") => {
             let (new, old, reason) = msg.body().deserialize::<(u32, u32, u32)>().ok()?;
-            let code = Code::DeviceState { new, old, reason };
-            Some(Signal::Device { source: ManagerSource::NetworkManager, path, code })
+            let codes = vec![Code::DeviceState { new, old, reason }];
+            Some(Signal::Device { source: ManagerSource::NetworkManager, path, codes })
         }
         (PROPERTIES, "PropertiesChanged") => properties(msg, path),
         (BUS, "NameOwnerChanged") => {
@@ -82,16 +86,32 @@ type Changed = (String, HashMap<String, OwnedVariant>, Vec<String>);
 fn properties(msg: &Message, path: String) -> Option<Signal> {
     let (iface, mut changed, _) = msg.body().deserialize::<Changed>().ok()?;
     let mut take = |key: &str| changed.remove(key);
-    let (source, code) = match iface.as_str() {
-        WPA_IFACE => {
-            let reason = i32::try_from(take("DisconnectReason")?).ok().filter(|r| *r != 0)?;
-            (ManagerSource::WpaSupplicant, Code::Disconnect(reason))
-        }
-        IWD_STATION => (ManagerSource::Iwd, Code::Station(state(take("State")?)?)),
-        NETWORKD_LINK => (ManagerSource::Networkd, Code::Link(state(take("OperationalState")?)?)),
+    let (source, codes) = match iface.as_str() {
+        WPA_IFACE => (ManagerSource::WpaSupplicant, wpa_codes(take)),
+        IWD_STATION => (ManagerSource::Iwd, vec![Code::Station(state(take("State")?)?)]),
+        NETWORKD_LINK => (ManagerSource::Networkd, vec![Code::Link(state(take("OperationalState")?)?)]),
         _ => return None,
     };
-    Some(Signal::Device { source, path, code })
+    (!codes.is_empty()).then_some(Signal::Device { source, path, codes })
+}
+
+/// The codes of one property change of a wpa_supplicant interface. wpa_supplicant 2.10 (`wpas_dbus_interface_properties`
+/// in `dbus/dbus_new.c`, the getters in `dbus/dbus_new_handlers.c`) gives:
+/// - `DisconnectReason`, type `i`: the IEEE 802.11 reason; negative when this host ended the link.
+/// - `AuthStatusCode`, `AssocStatusCode`, type `i`: an IEEE 802.11 status code (`u16` inside). `events.c` sends the
+///   first at each authentication answer, also with 0 (success), and the second only at a refused association. Each
+///   signal is an answer, so the same code two times is two answers.
+/// - `RoamTime`, type `u`: milliseconds, sent only when a roam ended well (`wpa_supplicant_set_state`).
+///
+/// A 0 is "no disconnect", "success" or "no roam", so it gives no code.
+fn wpa_codes(mut take: impl FnMut(&str) -> Option<OwnedVariant>) -> Vec<Code> {
+    let mut int = |key: &str| i32::try_from(take(key)?).ok().filter(|v| *v != 0);
+    let disconnect = int("DisconnectReason").map(Code::Disconnect);
+    let mut status = |key: &str| u16::try_from(int(key)?).ok();
+    let (auth, assoc) = (status("AuthStatusCode"), status("AssocStatusCode"));
+    let roam_ms = take("RoamTime").and_then(|v| u32::try_from(v).ok()).filter(|ms| *ms != 0);
+    let connect = (auth.is_some() || assoc.is_some() || roam_ms.is_some()).then_some(Code::ConnectStatus { auth, assoc, roam_ms });
+    disconnect.into_iter().chain(connect).collect()
 }
 
 fn state(v: OwnedVariant) -> Option<ManagerState> {
