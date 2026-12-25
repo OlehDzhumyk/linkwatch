@@ -1,11 +1,11 @@
 ---
 id: 0677
 title: "Linux: the small values that lan-and-web-collection.md put to 'later'"
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0667
-branch:
+branch: t3/task-0677
 ---
 
 ## Why
