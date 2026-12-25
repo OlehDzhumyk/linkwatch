@@ -22,6 +22,7 @@ Finding f5 of `reviews/2026-12-22-0648-claude-opus-5-6-r1.md`, split from 0700 (
 - [ ] f3: with the placeholder as each BSSID, the web UI does not mark each row as the connected one (`src/web/ui/src/format.ts`).
 - [ ] Review 0668 r1, f5: the list `passed` in `crates/lw-sense/src/probe/icmp/refusal.rs` has a limit, also in a flood of ICMP errors.
 - [ ] f6: an answer with a wrong token in the late wait is counted, or the text of the counter says that it is not.
+- [ ] Follow-up of 0853: the UI text `pb.p9.start` (en, uk) says `sudo -u linkwatch linkwatch check --deep`, as `docs/PLAYBOOKS.md` P9; as root the check hides faults of the service user.
 
 ## How to check
 
