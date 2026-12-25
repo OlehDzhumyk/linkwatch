@@ -11,7 +11,6 @@ use super::netlink::{Attr, find};
 use super::nl80211::*;
 use super::rate_info::{Rate, chain_signals, rate_of};
 use crate::model::{TxClassCounts, WifiStation};
-use std::ops::RangeInclusive;
 
 /// Traffic numbers (TID) of each class: the user priorities of IEEE 802.1D as the kernel maps them (`ieee802_1d_to_ac`).
 const BE_TIDS: [u16; 2] = [0, 3];
@@ -19,7 +18,7 @@ const BK_TIDS: [u16; 2] = [1, 2];
 const VI_TIDS: [u16; 2] = [4, 5];
 const VO_TIDS: [u16; 2] = [6, 7];
 /// The rest: 8 to 15 have no class, 16 is the entry for frames without a TID (`IEEE80211_NUM_TIDS`).
-const OTHER_TIDS: RangeInclusive<u16> = 8..=16;
+const OTHER_TIDS: [u16; 9] = [8, 9, 10, 11, 12, 13, 14, 15, 16];
 
 /// Sets the fields of task 0685 in `st` from the STA_INFO attributes `info`.
 pub(super) fn apply(info: &[Attr<'_>], st: &mut WifiStation) {
@@ -101,13 +100,7 @@ fn tid_stats<'a>(a: &Attr<'a>) -> Option<Vec<(u16, Vec<Attr<'a>>)>> {
 fn class_counts(tids: &[(u16, Vec<Attr<'_>>)], kind: u16) -> Option<TxClassCounts> {
     let one = |tid: u16| find(&tids.iter().find(|(t, _)| *t == tid)?.1, kind)?.u64();
     // One missing part makes the sum of the class unknown.
-    let sum = |class: &mut dyn Iterator<Item = u16>| class.try_fold(0u64, |n, tid| n.checked_add(one(tid)?));
-    let counts = TxClassCounts {
-        be: sum(&mut BE_TIDS.into_iter()),
-        bk: sum(&mut BK_TIDS.into_iter()),
-        vi: sum(&mut VI_TIDS.into_iter()),
-        vo: sum(&mut VO_TIDS.into_iter()),
-        other: sum(&mut OTHER_TIDS),
-    };
+    let sum = |class: &[u16]| class.iter().try_fold(0u64, |n, &tid| n.checked_add(one(tid)?));
+    let counts = TxClassCounts { be: sum(&BE_TIDS), bk: sum(&BK_TIDS), vi: sum(&VI_TIDS), vo: sum(&VO_TIDS), other: sum(&OTHER_TIDS) };
     (counts != TxClassCounts::default()).then_some(counts)
 }

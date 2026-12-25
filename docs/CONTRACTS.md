@@ -259,7 +259,12 @@ impl Nl80211 {
     pub fn start_scan(&mut self, iface: &str) -> anyhow::Result<()>;         // EPERM => Err with clear message; a running scan (EBUSY) => Err, see `scan_runs_already`
     pub fn scan_results(&mut self, iface: &str) -> anyhow::Result<Vec<ScanBss>>;
 }
-pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad>; // handles counter reset; no RX or TX counter => that share is None, never 0
+pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Option<ChannelLoad>; // handles counter reset; no RX, TX, second half or own network counter => that share is None, never 0
+// crates/lw-sense/src/wifi/radio_facts.rs — more fields of the same station answer (task 0685, collect only).
+// A field is absent when the driver does not give it or its attribute is bad; the other fields stay. A 0 is stored as
+// 0, except where the kernel says 0 for "no value": airtime, DTIM period, signal. Counters start again at a new
+// association; `tx_packets` and `rx_packets` have 32 bits and wrap. brcmfmac gives no `tx_bytes` and no `rx_bytes`.
+// "Not read" is the `reader_state` of the station or the survey. A guest gets no new total.
 // freq_to_channel (2.4, 5, 6 GHz) lives in crates/lw-model; wifi imports it from there, no re-export.
 
 // crates/lw-speed/src/lib.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,
