@@ -152,7 +152,7 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 /// Every state of the two files. After a start one whole `.gz` has each readable line one time, in
-/// order. `None` for the lines: the cut `.gz` alone, where only the first part can be read.
+/// order. A damaged `.gz` alone is in the next test.
 #[test]
 fn fs_d12_a_start_puts_every_readable_line_of_both_files_in_one_gz() {
     use Gz::*;
@@ -315,7 +315,7 @@ fn fs_d12_a_gz_that_the_os_cannot_read_is_not_replaced() {
     let d = day(Gz::Absent, Plain::Lines(0, 100));
     let src = d.path().join(DAY_FILE);
     fs::create_dir(compress::gz_path(&src)).unwrap();
-    let e = compress::compress_file(&src).unwrap_err();
+    let e = compress::compress_observed(&src, &|at| panic!("a new file was started: {at:?}")).unwrap_err();
     assert_eq!(e.kind(), io::ErrorKind::IsADirectory);
     assert_eq!(names(d.path()), [DAY_FILE.to_string(), format!("{DAY_FILE}.gz")]);
 }

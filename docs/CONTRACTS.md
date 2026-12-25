@@ -308,7 +308,8 @@ impl StoreHandle {
 // File layout per session dir:
 //   meta.json, <stream>-YYYYMMDD.jsonl (UTC day; streams: samples, events, wifi, speed),
 //   previous days gzip-compressed (<name>.jsonl.gz) in background, heartbeat (atomic rename),
-//   summary.json.
+//   summary.json. The .jsonl goes only after the new .gz was read back whole with each line of the
+//   .jsonl and of an older .gz of that day (task 0802).
 // Each line = serde_json of model::Envelope. Writer assigns seq; ts and mono_ns are stamped at
 //   StoreHandle::send (the sender's time, not the later write; task 0287). The writer's own events
 //   take the stamp of the first record of the batch in work, or the start of the periodic work,

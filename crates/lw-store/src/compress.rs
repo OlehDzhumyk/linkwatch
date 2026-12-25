@@ -59,8 +59,8 @@ pub(crate) fn compress_observed(src: &Path, at: &dyn Fn(Stage)) -> io::Result<Pa
     Ok(gz)
 }
 
-/// Whether the `.gz` of the plain file `src` is whole and has every line of `src`: only then `src`
-/// is a copy that a stopped compression left.
+/// Whether `src` is a copy that a stopped compression left, or an empty file: its `.gz` is whole and
+/// has every line of it.
 pub(crate) fn is_copy(src: &Path) -> io::Result<bool> {
     OldGz::read(&gz_path(src))?.map_or(Ok(false), |old| old.holds_all(src))
 }

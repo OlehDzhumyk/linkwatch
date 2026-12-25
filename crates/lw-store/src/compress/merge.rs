@@ -81,7 +81,7 @@ impl OldGz {
         Ok(Some(Self { keys, damage: source.damage }))
     }
 
-    /// Whether the plain file `src` has nothing that this whole `.gz` does not have.
+    /// Whether `src` can go: it is empty, or this `.gz` is whole and has every line of it.
     pub(super) fn holds_all(&self, src: &Path) -> io::Result<bool> {
         if fs::metadata(src)?.len() == 0 {
             return Ok(true);
