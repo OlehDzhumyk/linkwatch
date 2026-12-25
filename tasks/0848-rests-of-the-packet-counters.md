@@ -1,11 +1,11 @@
 ---
 id: 0848
 title: "Rests of the packet counters: units, size on other systems, tests"
-status: todo
+status: doing
 priority: p1
 size: s
 depends: 0683
-branch:
+branch: t3/task-0848
 ---
 
 ## Why
