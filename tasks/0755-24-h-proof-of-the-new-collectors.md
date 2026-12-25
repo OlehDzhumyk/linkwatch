@@ -23,6 +23,7 @@ The owner accepted one recording of 7 days on the lab host after the last Linux 
 - [ ] The table names the first reader of each new event. An event with no reader after the analysis is a candidate to remove.
 - [ ] Proof on a real host, moved here from the code tasks (2026-12-25), so that a code task closes at its merge. Each line has a result or "not checked":
 - [ ] 0682, 0684, 0686, 0688: each new reader ran inside the systemd unit, or gave `reader_state` with the reason.
+- [ ] 0684: the time of each new read and the bytes of one real hour on a host with `cpufreq`, `cpuidle` and a real adapter (measured only for 10 minutes in a container).
 - [ ] 0668: an ICMP error on a ping socket, a sleep and a full load give the stored values that the tests expect.
 - [ ] 0692: one read of the neighbour table: the states and the time of the read, without addresses.
 - [ ] 0841: a real reload of the driver on Wi-Fi shows the values of the ticks around it.
