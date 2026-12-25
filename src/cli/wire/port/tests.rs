@@ -1,0 +1,115 @@
+//! The tries for the port of the web UI, with a clock that jumps over the pauses and results that the
+//! test chooses.
+
+use super::*;
+use crate::cli::test_log::Log;
+use lw_run::SurfaceStart;
+use std::cell::RefCell;
+use tokio::sync::oneshot;
+use tokio::time::{Instant, timeout};
+
+/// What one try gives; None is a free port.
+type Try = Option<ErrorKind>;
+
+async fn result_of(t: Try) -> io::Result<TcpListener> {
+    match t {
+        None => TcpListener::bind("127.0.0.1:0").await,
+        Some(kind) => Err(io::Error::new(kind, "test cause")),
+    }
+}
+
+/// Task 0849 f2: "ready" waits for the first try, and for nothing after it.
+#[tokio::test(start_paused = true)]
+async fn the_start_is_over_directly_after_the_first_try() {
+    for first in [None, Some(ErrorKind::AddrInUse), Some(ErrorKind::PermissionDenied)] {
+        let (starting, start) = SurfaceStart::begin();
+        let (_stop, stop) = watch::channel(false);
+        let (bound, mut gate) = oneshot::channel::<Try>();
+        let open = move || {
+            let gate = std::mem::replace(&mut gate, oneshot::channel().1);
+            // The later tries of a busy port: the gate of the test is used, so they stay busy.
+            async move { result_of(gate.await.unwrap_or(Some(ErrorKind::AddrInUse))).await }
+        };
+        let server = tokio::spawn(async move {
+            let _listener = listen(open, starting, stop).await;
+            std::future::pending::<()>().await // the server runs on
+        });
+        assert!(timeout(Duration::from_secs(1), start.over()).await.is_err(), "{first:?}: over before the port was tried");
+        bound.send(first).unwrap();
+        assert!(timeout(Duration::from_millis(100), start.over()).await.is_ok(), "{first:?}: the start waits for more than the first try");
+        server.abort();
+    }
+}
+
+/// Runs the tries with the results `plan`: the listener, the pauses in seconds, and the log.
+async fn run(plan: &[Try]) -> (Option<TcpListener>, Vec<u64>, Log) {
+    let log = Log::default();
+    let _capture = log.capture();
+    let (starting, _start) = SurfaceStart::begin();
+    let (_stop, stop) = watch::channel(false);
+    let at = RefCell::new(Vec::new());
+    let open = || {
+        let next = plan[at.borrow().len()];
+        at.borrow_mut().push(Instant::now());
+        result_of(next)
+    };
+    let listener = listen(open, starting, stop).await;
+    assert_eq!(at.borrow().len(), plan.len(), "the tries ended early");
+    let pauses = at.borrow().windows(2).map(|w| (w[1] - w[0]).as_secs()).collect();
+    (listener, pauses, log)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_busy_port_is_tried_until_it_is_free_with_one_line() {
+    let mut plan = vec![Some(ErrorKind::AddrInUse); 8];
+    plan.push(None);
+    let (listener, pauses, log) = run(&plan).await;
+    assert!(listener.is_some());
+    assert_eq!(pauses, [2, 4, 8, 16, 32, 60, 60, 60]);
+    let lines = log.lines_with("web UI not available");
+    assert!(lines.len() == 1 && lines[0].contains("test cause; the service tries again, at most 60 s apart"), "{lines:?}");
+}
+
+/// The address comes, but another program has the port there: the journal has both causes, once each.
+#[tokio::test(start_paused = true)]
+async fn an_address_that_comes_later_gets_the_server() {
+    let (absent, busy) = (Some(ErrorKind::AddrNotAvailable), Some(ErrorKind::AddrInUse));
+    let (listener, _, log) = run(&[absent, absent, busy, absent, busy, None]).await;
+    assert!(listener.is_some());
+    assert_eq!(log.lines_with("web UI not available").len(), 2, "{}", log.text());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_error_that_no_try_repairs_has_one_line_and_no_next_try() {
+    for kind in [ErrorKind::PermissionDenied, ErrorKind::InvalidInput, ErrorKind::Unsupported] {
+        let (listener, _, log) = run(&[Some(kind)]).await;
+        assert!(listener.is_none());
+        let lines = log.lines_with("web UI not available");
+        assert!(lines.len() == 1 && lines[0].contains("test cause; the service does not try again"), "{kind}: {lines:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_ends_the_pause_at_once() {
+    let (starting, start) = SurfaceStart::begin();
+    let (stop_tx, stop) = watch::channel(false);
+    let tries = tokio::spawn(listen(|| result_of(Some(ErrorKind::AddrInUse)), starting, stop));
+    start.over().await;
+    tokio::time::sleep(Duration::from_secs(300)).await; // the pause is 60 s now
+    let stopped = Instant::now();
+    stop_tx.send(true).unwrap();
+    assert!(tries.await.unwrap().is_none());
+    assert_eq!(stopped.elapsed(), Duration::ZERO, "the stop waits for the pause");
+}
+
+/// The kinds that decide come from the kernel, through the error that names the address.
+#[tokio::test]
+async fn the_bind_of_the_web_server_gives_the_cause() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let rows = [(taken.local_addr().unwrap(), ErrorKind::AddrInUse), ("192.0.2.1:0".parse().unwrap(), ErrorKind::AddrNotAvailable)];
+    for (addr, kind) in rows {
+        let e = lw_web::bind(addr).await.unwrap_err();
+        assert_eq!(e.kind(), kind, "{e}");
+        assert!(passes(e.kind()) && e.to_string().contains(&format!("cannot listen on {addr}")), "{e}");
+    }
+}

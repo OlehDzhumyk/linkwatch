@@ -13,6 +13,8 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::net::TcpListener;
 
+pub(crate) mod port;
+
 /// The web UI without a start check.
 #[cfg(test)]
 pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
@@ -26,7 +28,7 @@ pub(crate) fn web_frontend_on(cfg: &Config, start_check: Option<web::StartCheckF
 }
 
 /// The web UI as the frontend of `run`. A port conflict must not stop monitoring: the error is
-/// logged and the monitor goes on.
+/// logged, the monitor goes on, and the port is tried again ([`port::listen`]).
 pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartCheckFeed>) -> StartFrontend {
     frontend(cfg, start_check, None)
 }
@@ -54,19 +56,22 @@ fn frontend(cfg: &Config, start_check: Option<web::StartCheckFeed>, held: Option
     };
     Box::new(move |f: Frontend| {
         tokio::spawn(async move {
+            let mut held = held;
+            let open = || {
+                let held = held.take();
+                async move {
+                    match held {
+                        Some(l) => Ok(l),
+                        None => web::bind(listen).await,
+                    }
+                }
+            };
             let mut stop_rx = f.stop;
+            let Some(listener) = port::listen(open, f.starting, stop_rx.clone()).await else { return };
             let stop = async move {
                 let _ = stop_rx.wait_for(|v| *v).await;
             };
-            let served = async {
-                let listener = match held {
-                    Some(l) => l,
-                    None => web::bind(listen).await?,
-                };
-                // The kernel takes connections from here on: a command finds the server (task 0830).
-                drop(f.starting);
-                web::serve_on_with_opts(listener, f.live, f.data_dir, f.site, token, Some(f.control), router_opts, stop).await
-            };
+            let served = web::serve_on_with_opts(listener, f.live, f.data_dir, f.site, token, Some(f.control), router_opts, stop);
             if let Err(e) = served.await {
                 tracing::error!("web UI not available: {e:#}");
             }
