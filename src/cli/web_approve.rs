@@ -3,8 +3,9 @@
 //! command asks its own listener over HTTP with `Authorization: Bearer <owner token>`. The token
 //! goes only to a socket of the service user ([`Service::exchange`]) and is never printed.
 
-use super::web_down::not_listening;
-use super::web_token::{PORT_BUSY, SUDO_LINE};
+use super::web_down::{not_listening, other_program};
+use super::web_token::SUDO_LINE;
+use super::wire::port::LONGEST_PAUSE;
 use lw_check::service_socket::{Refusal, ServiceUser, Sockets};
 use lw_check::web_access::{self, UiAnswer};
 use lw_config::credentials::{self, FileToken};
@@ -110,7 +111,7 @@ impl Service<'_> {
         };
         match web_access::ui_on(&mut s, addr) {
             UiAnswer::Linkwatch => {}
-            UiAnswer::Other => return Err(port_busy(addr)),
+            UiAnswer::Other => return Err(other_program(addr)),
             UiAnswer::Nothing => return Err(not_listening(addr)),
             UiAnswer::Unknown => return Err(slow(addr)),
         }
@@ -275,10 +276,6 @@ const LOOK_FIRST: &str = "sudo linkwatch web devices, or sudo linkwatch web home
 /// A 404 for the route of a command.
 pub(super) const OLDER_SERVICE: &str = "error: the running service is older than this command: sudo systemctl restart linkwatch";
 
-fn port_busy(addr: SocketAddr) -> String {
-    format!("Another program answers on {addr}: {PORT_BUSY}, then restart the service.")
-}
-
 /// Why nothing was sent and what to do.
 fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
     let port = addr.port();
@@ -292,7 +289,9 @@ fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
             // say "if it is linkwatch" or advise a new owner for the directory.
             format!(
                 "Find its process id: sudo ss -ltnp 'sport = :{port}'. Compare it with MainPID of the service: systemctl show -p \
-                 MainPID,User linkwatch. If they differ, stop that program; its name proves nothing. Then: sudo systemctl restart linkwatch"
+                 MainPID,User linkwatch. If they differ, stop that program; its name proves nothing. If the service runs, it then takes the \
+                 port itself after at most {} s; if it is stopped: sudo systemctl start linkwatch",
+                LONGEST_PAUSE.as_secs()
             ),
         ),
         Refusal::NotAccepted => (
@@ -319,7 +318,7 @@ fn read_answer(mut s: TcpStream, addr: SocketAddr) -> Result<Answer, String> {
         return Err(no_answer(addr));
     }
     let text = String::from_utf8_lossy(&buf);
-    let busy = || port_busy(addr);
+    let busy = || other_program(addr);
     let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { closed(addr) } else { busy() })?;
     let status = head.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or_else(busy)?;
     Ok(Answer { status, body: body.to_string() })
@@ -353,7 +352,7 @@ pub(super) fn error_text(addr: SocketAddr, a: &Answer, out_err: &mut dyn Write) 
         (401, _) => say(out_err, "error: the service refused the token; if it changed in the last 2 s, run the command again"),
         (429, None) => say(out_err, &too_many_wrong(&a.body)),
         (_, Some(why)) if !why.is_empty() => say(out_err, &format!("error: the service on {addr} said: {why}")),
-        _ => say(out_err, &port_busy(addr)),
+        _ => say(out_err, &other_program(addr)),
     }
 }
 
@@ -361,7 +360,7 @@ fn approved(code: &str, addr: SocketAddr, a: &Answer, out: &mut dyn Write, err: 
     match a.status {
         200 => {
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&a.body) else {
-                say(err, &port_busy(addr));
+                say(err, &other_program(addr));
                 return false;
             };
             let (ua, ip) = (printable(field(&v, "user_agent")), printable(field(&v, "ip")));

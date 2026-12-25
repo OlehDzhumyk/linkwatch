@@ -1,9 +1,10 @@
-//! The one text for "nothing listens where the web UI of the service should be" (task 0830): each
+//! The texts for a port that is not of the service. The one text for "nothing listens where the web UI of the service should be" (task 0830): each
 //! `web` command that asks the service uses it. A command cannot see why nothing listens, so the text
 //! names the usual causes as possible, each with its step, and points to the journal for the real one.
 
 use super::wire::port::LONGEST_PAUSE;
 use std::net::SocketAddr;
+use std::path::Path;
 
 /// How a person starts and restarts the service on this system.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,18 +19,25 @@ enum Manager {
 const SYSTEMD_RUNS: &str = "/run/systemd/system";
 
 impl Manager {
-    fn here() -> Self {
-        Self::of(cfg!(target_os = "linux") && std::path::Path::new(SYSTEMD_RUNS).is_dir())
-    }
-
-    fn of(systemd_runs: bool) -> Self {
-        if systemd_runs { Self::Systemd } else { Self::NoService }
+    /// `systemd_runs`: [`SYSTEMD_RUNS`]; a test gives another folder.
+    fn here(systemd_runs: &Path) -> Self {
+        if cfg!(target_os = "linux") && systemd_runs.is_dir() { Self::Systemd } else { Self::NoService }
     }
 }
 
 /// Nothing listens on `addr`: the causes and the steps.
 pub(crate) fn not_listening(addr: SocketAddr) -> String {
-    text(addr, Manager::here())
+    text(addr, Manager::here(Path::new(SYSTEMD_RUNS)))
+}
+
+/// Another program answers on `addr`. The service takes the port itself when it is free (task 0846), so
+/// only a change of the config needs a restart.
+pub(crate) fn other_program(addr: SocketAddr) -> String {
+    format!(
+        "Another program answers on {addr}: port busy. Stop that program: if the service runs, it takes the port itself after at most \
+         {} s. Or change [web] listen in the config, then restart the service.",
+        LONGEST_PAUSE.as_secs()
+    )
 }
 
 fn text(addr: SocketAddr, manager: Manager) -> String {
@@ -80,9 +88,9 @@ mod tests {
     /// Task 0849 f4: Linux with another init, or in a container, has no `systemctl`.
     #[test]
     fn the_commands_of_systemd_are_only_for_a_system_that_runs_it() {
-        assert_eq!((Manager::of(true), Manager::of(false)), (Manager::Systemd, Manager::NoService));
-        if cfg!(not(target_os = "linux")) {
-            assert_eq!(Manager::here(), Manager::NoService);
-        }
+        let there = tempfile::tempdir().unwrap();
+        let linux = cfg!(target_os = "linux");
+        assert_eq!(Manager::here(there.path()), if linux { Manager::Systemd } else { Manager::NoService });
+        assert_eq!(Manager::here(&there.path().join("none")), Manager::NoService);
     }
 }

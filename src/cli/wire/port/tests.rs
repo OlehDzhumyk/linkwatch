@@ -30,7 +30,7 @@ async fn the_start_is_over_directly_after_the_first_try() {
             async move { result_of(gate.await.unwrap_or(Some(ErrorKind::AddrInUse))).await }
         };
         let server = tokio::spawn(async move {
-            let _listener = listen(open, starting, stop).await;
+            let _taken = listen(open, starting, stop).await;
             std::future::pending::<()>().await // the server runs on
         });
         assert!(timeout(Duration::from_secs(1), start.over()).await.is_err(), "{first:?}: over before the port was tried");
@@ -40,8 +40,8 @@ async fn the_start_is_over_directly_after_the_first_try() {
     }
 }
 
-/// Runs the tries with the results `plan`: the listener, and the log. Each try is told on `tried`.
-async fn run(plan: &[Try], tried: mpsc::UnboundedSender<()>) -> (Option<TcpListener>, Log) {
+/// Runs the tries with the results `plan`: the port, and the log. Each try is told on `tried`.
+async fn run(plan: &[Try], tried: mpsc::UnboundedSender<()>) -> (Option<Taken>, Log) {
     let log = Log::default();
     let _capture = log.capture();
     let (starting, _start) = SurfaceStart::begin();
@@ -51,9 +51,9 @@ async fn run(plan: &[Try], tried: mpsc::UnboundedSender<()>) -> (Option<TcpListe
         tried.send(()).unwrap();
         result_of(*rest.next().expect("a try after the last one of the plan"))
     };
-    let listener = listen(open, starting, stop).await;
+    let taken = listen(open, starting, stop).await;
     assert_eq!(rest.len(), 0, "the tries ended early");
-    (listener, log)
+    (taken, log)
 }
 
 #[tokio::test(start_paused = true)]
@@ -69,10 +69,18 @@ async fn a_busy_port_is_tried_until_it_is_free_with_one_line() {
             assert!(timeout(near * 2, tried.recv()).await.is_ok(), "no try after {pause:?}");
         }
     };
-    let ((listener, log), ()) = tokio::join!(run(&plan, told), pauses);
-    assert!(listener.is_some());
+    let ((taken, log), ()) = tokio::join!(run(&plan, told), pauses);
+    assert!(taken.expect("no server").late);
     let lines = log.lines_with("web UI not available");
     assert!(lines.len() == 1 && lines[0].contains("test cause; the service tries again, at most 60 s apart"), "{lines:?}");
+}
+
+#[tokio::test]
+async fn a_port_that_is_free_at_the_start_is_not_late_and_has_no_line() {
+    let (told, _tried) = mpsc::unbounded_channel();
+    let (taken, log) = run(&[None], told).await;
+    assert!(!taken.expect("no server").late);
+    assert!(log.text().is_empty(), "{}", log.text());
 }
 
 /// The address comes, but another program has the port there: the journal has both causes, once each.
@@ -80,17 +88,22 @@ async fn a_busy_port_is_tried_until_it_is_free_with_one_line() {
 async fn an_address_that_comes_later_gets_the_server() {
     let (absent, busy) = (Some(ErrorKind::AddrNotAvailable), Some(ErrorKind::AddrInUse));
     let (told, _tried) = mpsc::unbounded_channel();
-    let (listener, log) = run(&[absent, absent, busy, absent, busy, None], told).await;
-    assert!(listener.is_some());
-    assert_eq!(log.lines_with("web UI not available").len(), 2, "{}", log.text());
+    let (taken, log) = run(&[absent, absent, busy, absent, busy, None], told).await;
+    assert!(taken.is_some());
+    let lines = log.lines_with("web UI not available");
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    // A wrong address looks the same: its line has the step for it.
+    assert!(lines[0].contains("not on this computer yet, or it is wrong") && lines[0].contains("[web] listen"), "{lines:?}");
+    assert!(lines[0].contains("tries again, at most 60 s apart") && lines[0].contains("then restart the service"), "{lines:?}");
+    assert!(!lines[1].contains("restart"), "{lines:?}");
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_error_that_no_try_repairs_has_one_line_and_no_next_try() {
     for kind in [ErrorKind::PermissionDenied, ErrorKind::InvalidInput, ErrorKind::Unsupported] {
         let (told, _tried) = mpsc::unbounded_channel();
-        let (listener, log) = run(&[Some(kind)], told).await;
-        assert!(listener.is_none());
+        let (taken, log) = run(&[Some(kind)], told).await;
+        assert!(taken.is_none());
         let lines = log.lines_with("web UI not available");
         assert!(lines.len() == 1 && lines[0].contains("test cause; the service does not try again"), "{kind}: {lines:?}");
     }
@@ -107,14 +120,28 @@ async fn a_stop_ends_the_pause_at_once() {
     assert!(ended.unwrap().is_none());
 }
 
-/// The kinds that decide come from the kernel, through the error that names the address.
+/// Review 0846 r1 f7: the stop is there already, for example a stop directly after the start.
 #[tokio::test]
-async fn the_bind_of_the_web_server_gives_the_cause() {
+async fn no_try_comes_after_a_stop() {
+    let (starting, _start) = SurfaceStart::begin();
+    let (_stop, stop) = watch::channel(true);
+    let open = || -> std::future::Ready<io::Result<TcpListener>> { panic!("a try after the stop") };
+    assert!(listen(open, starting, stop).await.is_none());
+}
+
+/// The kinds that decide come from the kernel. The journal goes into public bug reports (task 0552), so
+/// what it gets names the port and not the address.
+#[tokio::test]
+async fn the_bind_of_the_web_server_gives_the_cause_and_not_the_address() {
+    let log = Log::default();
+    let _capture = log.capture();
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let rows = [(taken.local_addr().unwrap(), ErrorKind::AddrInUse), ("192.0.2.1:0".parse().unwrap(), ErrorKind::AddrNotAvailable)];
     for (addr, kind) in rows {
         let e = lw_web::bind(addr).await.unwrap_err();
         assert_eq!(e.kind(), kind, "{e}");
-        assert!(passes(e.kind()) && e.to_string().contains(&format!("cannot listen on {addr}")), "{e}");
+        assert!(e.to_string().contains(&format!("cannot listen on port {}", addr.port())), "{e}");
+        log_failed(&e, &mut Vec::new());
+        assert!(!log.text().contains(&addr.ip().to_string()), "{}", log.text());
     }
 }

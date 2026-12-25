@@ -134,6 +134,39 @@ fn a_service_that_closes_after_the_request_can_have_done_the_change() {
     assert!(!err.contains("port") && !err.contains("busy") && !err.contains("systemctl"), "{err}");
 }
 
+/// Task 0849 f1, review 0846 r1 f5: the connection breaks between the last check and the request, so the
+/// write fails. A part can be out, so the text is the same as after a request with no answer.
+#[test]
+fn a_write_that_fails_can_have_done_the_change() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    let (break_it, breaks) = std::sync::mpsc::channel::<()>();
+    let (broken, is_broken) = std::sync::mpsc::channel::<()>();
+    let service = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        // One byte only: a close with bytes that nobody read resets the connection.
+        std::io::Read::read_exact(&mut s, &mut [0]).unwrap();
+        s.write_all(linkwatch_style().as_bytes()).unwrap();
+        breaks.recv().unwrap();
+        drop(s);
+        broken.send(()).unwrap();
+    });
+    let asked = std::cell::Cell::new(0);
+    let sockets = move || {
+        let now = Sockets::read();
+        asked.set(asked.get() + 1);
+        if asked.get() == 2 {
+            break_it.send(()).unwrap(); // the last check has its table: the request is next
+            is_broken.recv().unwrap();
+        }
+        now
+    };
+    let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &Host { sockets: Box::new(sockets), ..host(good) });
+    service.join().unwrap();
+    assert!(!ok);
+    assert!(err.contains("closed the connection") && err.contains("can be done already"), "{err}");
+}
+
 /// No token, a bad file or a bad code: nothing is sent.
 #[test]
 fn without_a_token_or_a_code_no_request_is_sent() {
@@ -177,7 +210,10 @@ fn another_program_on_the_port_is_named_and_gets_no_token() {
     let (addr, h) = serve(vec!["HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".to_string()]);
     let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
     assert!(!ok);
-    assert!(err.contains("port busy"), "{err}");
+    // The service takes a free port itself; only the change of the config needs a restart.
+    let (stop, change) = err.split_once("Or change [web] listen").expect("two ways");
+    assert!(stop.contains("port busy") && stop.contains("itself after at most 60 s") && !stop.contains("restart"), "{err}");
+    assert!(change.contains("restart the service"), "{err}");
     let (l, reqs) = h.join().unwrap();
     assert!(reqs[0].starts_with("GET /signin.css HTTP/1.0\r\n") && !reqs[0].contains(TOKEN), "{}", reqs[0]);
     assert_eq!(reqs[1], "", "a second request was sent on the connection");
@@ -276,7 +312,7 @@ fn a_listener_of_another_user_gets_no_connection() {
     let (ok, _, err) = go(&web(l.local_addr().unwrap()), Some("k7mq-2xfp"), &h);
     assert!(!ok);
     assert!(err.contains("the web token was not sent") && err.contains(&format!("holds port {port}")), "{err}");
-    assert!(err.contains("sudo ss -ltnp") && err.contains("sudo systemctl restart linkwatch"), "{err}");
+    assert!(err.contains("sudo ss -ltnp") && err.contains("takes the port itself after at most 60 s") && !err.contains("restart"), "{err}");
     // The process id decides, not the name; no advice to give the directory to the shown user.
     assert!(err.contains("systemctl show -p MainPID,User linkwatch"), "{err}");
     assert!(!err.contains("if it is linkwatch") && !err.contains("wrong owner") && !err.contains("chown"), "{err}");

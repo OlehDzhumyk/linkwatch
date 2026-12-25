@@ -103,7 +103,7 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
 
     let errors = log.lines_with("web UI not available");
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].contains(&format!("cannot listen on {}", taken.local_addr().unwrap())), "{errors:?}");
+    assert!(errors[0].contains(&format!("cannot listen on port {}:", taken.local_addr().unwrap().port())), "{errors:?}");
     monitor.abort();
 }
 
@@ -126,6 +126,7 @@ async fn the_start_is_over_when_the_web_server_listens_or_its_port_is_busy() {
             web_frontend(&cfg)(Frontend { live: Default::default(), data_dir: data.0.clone(), site: None, control, stop, starting });
         start.over().await;
         assert_eq!(log.lines_with(line).len(), 1, "{line}: {}", log.text());
+        assert!(!log.text().contains("127.0.0.1"), "the journal has the listen address: {}", log.text());
         assert!(log.lines_with("did not start within").is_empty(), "the start ends only at the limit: {}", log.text());
         stop_tx.send(true).unwrap();
         tokio::time::timeout(PATIENCE, server).await.expect("a stop does not end the web server").unwrap();

@@ -5,7 +5,7 @@
 
 mod qr;
 
-use super::web_down::not_listening;
+use super::web_down::{not_listening, other_program};
 use lw_check::web_access::{self, Reach, UiAnswer, UpAddresses};
 use lw_config::credentials::{self, FileToken};
 use lw_config::{Config, LAN_LISTEN, Web};
@@ -15,7 +15,6 @@ use std::path::{Path, PathBuf};
 
 const CONFIG_LINE: &str = "this token comes from the config file; `--new` does not change it";
 pub(super) const SUDO_LINE: &str = "run with sudo (the token file is readable by root and the linkwatch group)";
-pub(super) const PORT_BUSY: &str = "port busy, change [web] listen";
 const UNREAD_LINE: &str = "The network interfaces of this computer cannot be read: it can have addresses that are not listed \
                            here. Look for them in the network settings of the system.";
 const CHAT_LINE: &str = "Do not send this token in a chat: whoever has it controls the measurement.";
@@ -255,7 +254,7 @@ fn reach_and_addresses(token: &str, listen: SocketAddr, o: &Opts, host: &Host, i
             say(io.out, "The service listens on the home network after its next start: sudo systemctl restart linkwatch");
             "After the restart, open one of these addresses"
         }
-        Reach::Other => return say(io.out, &format!("Another program answers on {asked}: {PORT_BUSY}, then restart the service.")),
+        Reach::Other => return say(io.out, &other_program(asked)),
         Reach::Nothing => return say(io.out, &not_listening(asked)),
         Reach::Unknown => {
             return say(io.out, &format!("Unknown if the UI is open: {asked} did not answer in time. Run this command again."));
