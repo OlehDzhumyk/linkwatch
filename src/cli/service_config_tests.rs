@@ -379,3 +379,27 @@ fn a_closed_config_option_names_the_sudo_step() {
     assert!(closed.contains(own) && closed.contains(DENIED_STEP), "{closed}");
     assert!(missing.contains(own) && !missing.contains(DENIED_STEP), "{missing}");
 }
+
+/// Review 0758 f6: the service file is closed. A wrong path of a copied session is "session not
+/// found"; a right path gives the report; without a path the command needs the file.
+#[tokio::test]
+async fn a_wrong_path_of_a_copied_session_is_not_an_error_of_the_service_file() {
+    let service = Service { path: Path::new("/service-fixture/linkwatch.toml"), open: denied };
+    let (right, wrong) = (format!("{GOLDEN}/one-path-wifi"), format!("{GOLDEN}/no-such-session"));
+    let (right, wrong) = (right.as_str(), wrong.as_str());
+    let not_found: [&[&str]; 4] = [&["analyze", wrong], &["compare", right, wrong], &["compare", wrong, wrong], &["support-report", wrong]];
+    for args in not_found {
+        let cfg = run(args, &service).cfg.unwrap_or_else(|e| panic!("{args:?}: {e}"));
+        let e = dispatch(cfg, cli(args).cmd, service.path).await.unwrap_err().to_string();
+        assert!(e.starts_with("session not found: ") && e.ends_with(wrong), "{args:?}: {e}");
+    }
+    let got = run(&["analyze", right], &service);
+    assert!(dispatch(got.cfg.unwrap(), cli(&["analyze", right]).cmd, service.path).await.unwrap(), "the report");
+    // An id, also as `./id`, can be in the data folder that only the file names.
+    let needs_file: [&[&str]; 5] =
+        [&["analyze"], &["support-report"], &["analyze", "id-1"], &["analyze", "./id-1"], &["compare", wrong, "id-1"]];
+    for args in needs_file {
+        let e = run(args, &service).cfg.unwrap_err();
+        assert!(e.starts_with("cannot read config ") && !e.contains("not found"), "{args:?}: {e}");
+    }
+}

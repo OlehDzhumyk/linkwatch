@@ -37,8 +37,8 @@ pub(crate) struct Given<'a> {
 pub(crate) enum Need<'a> {
     /// The settings: without the file the result is wrong.
     Settings,
-    /// Only the folder of the sessions; these are the session arguments. A session folder, or
-    /// `--data-dir`, gives it without the file.
+    /// Only the folder of the sessions; these are the session arguments. `--data-dir`, or arguments
+    /// that name their folder without the data folder, give it without the file.
     Sessions(Vec<&'a str>),
 }
 
@@ -46,9 +46,15 @@ impl Need<'_> {
     fn met_without_file(&self, given: &Given) -> bool {
         match self {
             Self::Settings => false,
-            Self::Sessions(args) => given.data_dir.is_some() || (!args.is_empty() && args.iter().all(|a| Path::new(a).is_dir())),
+            Self::Sessions(args) => given.data_dir.is_some() || (!args.is_empty() && args.iter().all(|a| names_its_folder(a))),
         }
     }
+}
+
+/// Does the session argument name the same folder for each data folder? Then a wrong path is "session
+/// not found" and no error of the file. An id can be in the data folder that only the file names.
+fn names_its_folder(arg: &str) -> bool {
+    lw_session::session_path(Path::new("any-data-folder"), arg) == Path::new(arg)
 }
 
 /// Where the configuration comes from.
