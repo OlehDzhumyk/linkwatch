@@ -114,7 +114,8 @@ async fn a_stop_or_a_switch_during_the_wait_works_at_once() {
     let mut m = start(Some(surface));
     let _hangs = starting.await.unwrap();
     next_sample(&mut m.feed).await;
-    m.ctl.start_session(SessionRequest { point: Some("Desk".into()), ..Default::default() }).await.unwrap();
+    let switch = m.ctl.start_session(SessionRequest { point: Some("Desk".into()), ..Default::default() });
+    tokio::time::timeout(PATIENCE, switch).await.expect("the switch waits for the web server").unwrap();
     assert_eq!(told_now(), [], "a switch is no start of the web server");
     m.stop().await;
     assert_eq!(told_now(), [State::Stopping]);
