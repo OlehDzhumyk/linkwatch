@@ -174,8 +174,8 @@ is never counted as a kept line.
   field `ProbeResult.refused`: the detail of the echoes of the tick. Collected only: nothing reads them yet, and `ok`, `err`,
   `rtt_ms` and the path state are the same without them. No address is stored: `refused.by` is the role of the sender, `probe` and
   `index` name the target.
-  - `refused` is stored for `gw`, `isp` and `gw6` only: `net` and `net6` keep counts of all targets. Of two refusals the one that says
-    more is stored. `refused` can stand beside `ok: true` (an answer came after it). No `refused` never means "nobody refused": ask
+  - `refused` is stored for `gw`, `isp` and `gw6` only: `net` and `net6` keep counts of all targets. Of two refusals the one that
+    ended the probe is stored, else the first. `refused` can stand beside `ok: true` (an answer came after it). No `refused` never means "nobody refused": ask
     `reader_state` of `echo_errors` first.
   - `late_reply`: the answer came in the 3 s after the time limit. The sample keeps `timeout`. At most 64 echoes wait at a time; the
     counters line has the count of the others (`echo_late_unwatched`) and of the answers with a wrong token (`echo_wrong_token`).
