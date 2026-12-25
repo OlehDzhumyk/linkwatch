@@ -1,6 +1,6 @@
-# Feature map: planned features, their conflicts, one order of work
+# Feature map: planned features and their conflicts
 
-Status: in use as the map of conflicts; the drops and decisions below are accepted (owner 2026-12-23). The order of work is HANDOFF.md section 3, and `depends` in the task files wins. Row numbers of HANDOFF section 4 are those of 2026-12-23. Docs only. Base: c8573595.
+Status: in use as the map of conflicts; the drops and decisions below are accepted (owner 2026-12-23). The order of work is HANDOFF.md section 3, and `depends` in the task files wins. Row numbers of HANDOFF section 4 are those of 2026-12-23. Docs only. Base: c8573595; the states of sections 1 and 3 are of 2026-12-25, base ec6a67a9 (task 0856).
 It changes no decision. Applied by the coordinator on 2026-12-23: K2, K6, K14, K20, K22, K24, the dependencies of section 4 row 1, K19, and for K3 the text of `delete --all`.
 New tasks: the traffic lock (K5) is 0760, "same network" (K1) is 0761, E3 of 0221 (K19) is 0762, the stricter pack (K15) is 0763.
 Accepted by the owner, 2026-12-23: the drops 0716, 0726 and 0559, the shared registration files (K9), the recording window (K21), and the console rows (K10, K13, the notice): applied to console-and-meters.md, 0725 and 0727.
@@ -23,26 +23,26 @@ Platforms: L = Linux, M = macOS, W = Windows. "2nd" = what a second device with 
 
 | # | What a person gets | Spec | Tasks | State | Waits for | Platform | 2nd |
 |---|---|---|---|---|---|---|---|
-| F1 | Room in the shared files, one bound for events | architecture review 15 | 0750 to 0753 | proposed | #8 | all | – |
-| F2 | "Not read" is visible in the session | [lan-and-web](lan-and-web-collection.md) 1.1 | 0667 | accepted | – | L, later all | `compare` can trust an empty value |
-| F3 | Who refused a probe, late answers, which target failed, path MTU | same, group A; [path-trace](path-trace.md) | 0642, 0643, 0668, 0669 | accepted | 0667; 0668 also F1 | L; M in 0756, 0679 | – |
-| F4 | Addresses, lease, IPv6 routers, neighbour and route counts | same, group B; [inventory](collection-inventory.md) V1 to V8 | 0670, 0671, 0682 | accepted | 0667; 0682: 0692 | L; M part in 0689 | same LAN facts from two places |
-| F5 | DNS: invented answers, interception | lan-and-web 3.4 | 0672 | accepted | 0667, one day of test N | L | – |
-| F6 | Captive portal, metered line, stages of the speed test; an HTTP probe (off) | lan-and-web 4 | 0674, 0675 | accepted | 0667 | L | – |
-| F7 | Wi-Fi: kernel notices, airtime, failed connections (Wi-Fi only) | [platform-maximum](platform-maximum.md), inventory | 0649, 0673, 0685 | accepted | 0667 | L; M in 0679 | two radios see the same channel |
-| F8 | The own computer: counters, CPU, queues, bus, heat, clock, watchdog | inventory | 0650, 0651, 0677, 0683, 0684, 0686, 0688 | accepted | 0667; 0686: E3 of 0221 | L; M in 0689 | – |
-| F9 | Cable: speed that both sides offer, energy saving (cable only) | [ethernet](ethernet-telemetry.md) | 0221 | E3 ready; the rest waits | #4 (bad cable) for E7 | L | – |
-| F10 | Router: second NAT, open ports, restart | [router](router-telemetry.md), inventory | 0687; 0233, 0234 | 0687 accepted; others blocked | a router with OpenWrt | all | – |
-| F11 | A Mac records a session | [facts](platform-facts.md), platform-maximum 4 | 0756, 0757, 0678, 0679, 0689 | accepted; 0757 blocked | #10; 0632, 0700 | M | a second place in the home |
+| F1 | Room in the shared files, one bound for events | architecture review 15 | 0750 to 0753 | built | – | all | – |
+| F2 | "Not read" is visible in the session | [lan-and-web](lan-and-web-collection.md) 1.1 | 0667 | built | – | L, later all | `compare` can trust an empty value |
+| F3 | Who refused a probe, late answers, which target failed, path MTU | same, group A; [path-trace](path-trace.md) | 0642, 0643, 0668, 0669 | 0642, 0668 built; 0643, 0669 open | – | L; M in 0756, 0679 | – |
+| F4 | Addresses, lease, IPv6 routers, neighbour and route counts | same, group B; [inventory](collection-inventory.md) V1 to V8 | 0670, 0671, 0682 | accepted, open | 0670: 0763; 0682: 0670, 0671, 0692 | L; M part in 0689 | same LAN facts from two places |
+| F5 | DNS: invented answers, interception | lan-and-web 3.4 | 0672 | accepted | 0760, one day of test N | L | – |
+| F6 | Captive portal, metered line, stages of the speed test; an HTTP probe (off) | lan-and-web 4 | 0674, 0675 | accepted | 0675: 0674, 0760 | L | – |
+| F7 | Wi-Fi: kernel notices, airtime, failed connections (Wi-Fi only) | [platform-maximum](platform-maximum.md), inventory | 0649, 0673, 0685 | 0649, 0685 built; 0673 open (the rest of 0685: 0847) | 0673: 0763 | L; M in 0679 | two radios see the same channel |
+| F8 | The own computer: counters, CPU, queues, bus, heat, clock, watchdog | inventory | 0650, 0651, 0677, 0683, 0684, 0686, 0688 | 0650, 0677, 0683 built; 0651, 0684, 0686, 0688 open (the rest of 0683: 0844) | 0686: 0684, 0762 | L; M in 0689 | – |
+| F9 | Cable: speed that both sides offer, energy saving (cable only) | [ethernet](ethernet-telemetry.md) | 0762 (step E3), 0221 (the rest) | 0762 accepted, open; 0221 blocked | 0221: #4 (a bad cable) for E7, and 0762 | L | – |
+| F10 | Router: second NAT, open ports, restart | [router](router-telemetry.md), inventory | 0687; 0233, 0234 | 0687 built; others blocked | a router with OpenWrt | all | – |
+| F11 | A Mac records a session | [facts](platform-facts.md), platform-maximum 4 | 0756, 0757, 0678, 0679, 0689 | accepted, open | 0678: 0632, 0756, 0757, 0761 | M | a second place in the home |
 | F12 | Windows records a session | platform-maximum 5 | 0680, 0681 | blocked | #4 | W | same |
-| F13 | A session says which signals it has | [signals](platform-signals.md) | 0703, 0632; then 0629 to 0631, 0754 | accepted | 0703 before 0632 | all | `compare` of two platforms |
-| F14 | A list of the devices at home, with a yes, delete, hiding | [home-devices](home-devices.md) | 0691 to 0697 | accepted; 7.3 is a proposal | #9 for 0691 | L; on M no yes is possible | each device has its own list |
-| F15 | Several devices, one console | [console](console-and-meters.md) | 0717 to 0727 | draft | #7 | L, M | is the feature |
-| F16 | A load test between two own devices | [load test](load-and-pair-tests.md) | 0708 to 0715 (0716 blocked) | accepted | F15, 0642, 0684 | L, M | is the feature |
+| F13 | A session says which signals it has | [signals](platform-signals.md) | 0703, 0632; then 0629 to 0631, 0754 | 0626 to 0628 built; the rest accepted, open | 0703 before 0632 | all | `compare` of two platforms |
+| F14 | A list of the devices at home, with a yes, delete, hiding | [home-devices](home-devices.md) | 0691 to 0697 | accepted, open | – | L; on M no yes is possible | each device has its own list |
+| F15 | Several devices, one console | [console](console-and-meters.md) | 0717 to 0725 (0726 dropped, 0727 blocked) | accepted (owner 2026-12-23), open | 0717 first | L, M | is the feature |
+| F16 | A load test between two own devices | [load test](load-and-pair-tests.md) | 0708 to 0715 (0716 dropped; 0713 blocked: a real pair) | accepted, open | F15; 0713 also 0684 | L, M | is the feature |
 | F17 | Is a reading of this adapter good; two devices side by side | [measurer](measurer-quality.md) | 0660, 0661, 0663 to 0666 | accepted | 0660 first; 0664 a real pair | L | `calibrate --pair` |
-| F18 | How often is the verdict right | [fault lab](fault-lab.md) | 0740 to 0748 | draft | #13 | L | level (d), later |
+| F18 | How often is the verdict right | [fault lab](fault-lab.md) | 0740 to 0746 (0747, 0748 blocked) | accepted (owner 2026-12-23), open | 0740 first | L | level (d), later |
 | F19 | The analysis reads the new data | feature-interaction | 0600, 0599, 0629, 0635, 0637, 0644 to 0646, 0652, 0655 to 0659, 0704 | accepted; paused | the collectors | all | see that file |
-| F20 | Upload test | [upload](upload-test.md) | 0232 | **postponed: not planned** | – | – | – |
+| F20 | Upload test | [upload](upload-test.md) | 0232 (dropped) | **postponed: not planned** | – | – | – |
 | F21 | Packages, images, phone, CVE, web UI rest | – | 0409 to 0411, 0430, 0485, 0537, 0605, 0617 to 0621, 0601 and others | later | #4, #5 | – | – |
 
 ## 2. The conflicts
@@ -108,10 +108,10 @@ The proposed table. A higher row wins; a lower row waits or is skipped with a co
 |---|---|---|---|---|
 | K9 | C | **Collectors share files.** Each adds a kind in `lw-model/src/model.rs`, a rule in `redact.rs` and `guest_view.rs`, fixtures and bindings (`lan:356`). All 120 pairs of the 16 tasks with a list overlap. The briefs of 0642, 0643, 0649, 0650 and 0667 own `crates/lw-run/src/**`, so they block even more | 0750 and 0751 first (#8). Then name a closed list of **registration files**: the event list, the redaction list, the guest list, `lib.rs` module lines, compat lists, bindings, `CHANGELOG.md`, `LIMITS.md`. Two collectors may run together when only these are common. The second one to merge rebases and generates again. Narrow the five briefs | 0750; the briefs |
 | K17 | C | **0678 and 0679 own `lw-sense/**`, `lw-run/src/**`, `lw-check/src/**`.** 0757 owns `lw-sense/**` without `probe/`. Each of them blocks every collector | 0757 and 0679: new files for macOS and the module lines. 0678 must gate about 50 Linux tests, so it runs with no collector beside it | 0757, 0678, 0679 |
-| K18 | C | **F16 is accepted, its base F15 is a draft.** `load:210,331`: 0717 to 0720 come before the first command. Without #7 only 0642 and the collectors of F16 can move | Decide #7 as a part of F16, not as an extra | 0708 to 0715 |
+| K18 | C | **F16 needs F15.** `load:210,331`: 0717 to 0720 come before the first command. Both are accepted (F15: owner 2026-12-23), so this is only an order now | `depends` holds it: 0708 waits for 0717, 0711 for 0720 | 0708 to 0715 |
 | K19 | C | **0686 waits for all of 0221.** Its header has `depends: 0221`; its text says "only step E3". 0221 needs a really bad cable (#4) | E3 becomes its own task | 0221, 0686 |
 | K20 | **A** | **0600 still asks for removed work.** Its "Done when" has the blind M7, `t_vpn`, `t_on_battery`, `t_antenna_imbalance` and `f_cgnat` (lines 31, 32, 36, 41). `fi:372,373,429,430` removes them, because M7 is false | Delete these items. A worker follows the boxes, not the text above them | 0600 |
-| K21 | C | **Three tasks need a recording of the lab host, but it is a CI host now.** 0755 (24 h), 0672 (one day of test N), 0644 (7 days of host delay) | One window of 7 days after the last Linux collector gives all three. Test N stays off by default until then. The day before a wave of CI jobs is not usable | 0755, 0672, 0644 |
+| K21 | C | **Three tasks need a recording of the lab host, but it is a CI host now.** 0755 (7 days), 0672 (one day of test N), 0644 (7 days of host delay) | One window of 7 days after the last Linux collector gives all three. Test N stays off by default until then. The day before a wave of CI jobs is not usable | 0755, 0672, 0644 |
 | K22 | C | **Root or own user on a Mac.** The recommendation needs test MT5 (`platform-facts.md:151-154`), and no task has MT5. If it fails, root is the fallback, and a web server then runs as root | MT5 is the first step of 0678, with a stop point | 0678 |
 | K23 | B | **The lab and the analysis change the same words.** 0740 stops at an unknown word; 0655, 0656 and 0659 add words. 0746 (truth) and 0657 (sentences) are different tests, so no conflict there (`lab:268`) | The first report comes before the analysis tasks: it is the zero line. Each task that adds a word also changes `scenarios.json` | 0745, 0655, 0656, 0659 |
 | K24 | B | **`ethernet` and 0221 name different fields.** 0221: `HostSample.nic`. The accepted spec: `common_max_mbps`, `eee_active` on the link counters (`ethernet-telemetry.md:69-70`) | The spec wins; correct the box | 0221 |
@@ -119,70 +119,40 @@ The proposed table. A higher row wins; a lower row waits or is skipped with a co
 
 **No conflict found:** 0664 against F15. The mark of `calibrate --pair` needs no open port (`measurer-quality.md:25`), and `load:304` keeps that. The console can start both sides later; that is not planned here.
 
-## 3. One order of work
+## 3. Conflicts between open tasks
 
-**Rules.** At most 5 workers. Two tasks of one wave have no common file except the registration files of K9. At most two collectors at one time. The lists were compared by a script; 0632, 0642, 0643, 0649 to 0651, 0700 and 0703 have no list in the task, so their lists are my guess.
+This section holds only conflicts. The order of work and the number of workers are in section 3 of [HANDOFF.md](../../HANDOFF.md).
+`depends` in the task files wins. The files are compared by the lists "Files you own" of 2026-12-25; 0632, 0643, 0651 and 0703 have no list.
+Common registration files (K9) are no conflict: the second task to merge generates them again.
 
-### 3.1 The first day, without any decision
+### 3.1 The same files: not at the same time
 
-| Task | Files | Note |
+| Tasks | Common files |
+|---|---|
+| 0678, 0679, 0757 against each open collector | `crates/lw-sense/**`; 0678 and 0679 also `crates/lw-run/src/**` and `crates/lw-check/src/**` (K17) |
+| 0689, 0760 against each open collector that changes a task of the run | `crates/lw-run/src/**` |
+| 0669, 0672, 0688, 0756, 0844 | `crates/lw-sense/src/probe/` |
+| 0670, 0671, 0692 | `crates/lw-sense/src/rtnl_events/` |
+| 0670, 0682 | `crates/lw-sense/src/lease.rs` |
+| 0673, 0847 | the Wi-Fi reader and `crates/lw-run/src/wifi_tasks.rs` |
+| 0684, 0686, 0762 | the run counters (`run_counters.rs` of `lw-model`; `counters_task.rs`) |
+| 0686, 0762 | `crates/lw-sense/src/genl/`; 0651 needs the same generic netlink reader (section 4, row 10) |
+| 0684, 0688 | `crates/lw-sense/src/host/clock.rs` |
+| 0674, 0688 | `crates/lw-sense/src/managers/` |
+| 0678, 0679, 0689, 0760, 0761 | `session_choice.rs`, `next_start.rs`, `target_watch.rs` of `lw-run` |
+
+### 3.2 The same subject: one must know the other
+
+| Tasks | Conflict | Rule |
 |---|---|---|
-| 0667 | its own list in the task file | not the list of the brief (`lw-run/src/**`, `lw-sense/src/**`) |
-| 0756 | `lw-sense/src/probe/**` | needs no `unsafe` |
-| 0692 | `lan`, `neighbours`, `rtnl_events` | the callers in `lw-run` stay as they are |
-| 0693 | `lw-core/src/home_network/**`, `limits.rs` | a pure rule |
-| 0703 | verdict, live state, witness | its limit goes to `analyze/limits.rs`, not to `limits.rs` of 0693 |
-
-With a yes to #8 before that day, 0750 takes the place of 0667.
-
-### 3.2 The waves
-
-This table assumes a yes to #7 to #11 and #13. If one is missing, only its lane is empty; the others go on.
-
-| Wave | Collectors | Mac and signals | History | Two devices | Lab and other |
-|---|---|---|---|---|---|
-| 1 | 0750 | 0756, 0703 | 0692, 0693 | – | – |
-| 2 | 0751, 0752 | 0700 | 0691 | – | 0740 |
-| 3 | 0667 | 0757 | – | – | 0741, 0758 |
-| 4 | – | 0632 | – | 0717 | 0742, 0744 |
-| 5 | – | **0678: first Mac recording** (K1, K22 first) | – | 0718 | 0743 |
-| 6 | 0649, 0677 | – | 0694 | 0719 | **0745: first lab report** |
-| 7 | 0642, 0685 | – | 0696 | – | lock of K5 (new) |
-| 8 | 0670, 0683 | – | 0695 | 0708 | – |
-| 9 | 0668, 0684 | – | 0697 | 0710 | – |
-| 10 | 0669, 0671 | – | – | 0709, 0720 | – |
-| 11 | 0672, 0674 | – | – | **0711: first load test** | – |
-| 12 | 0643, 0673 | 0679 | – | 0713 (a person) | – |
-| 13 | 0682, 0687, or 0651 in place of one | – | – | 0721 | – |
-| 14 | 0688, E3 of 0221, or 0650 in place of one | – | – | 0724 | – |
-| 15 | 0686, and what is left of 0650, 0651 | 0689 | – | 0722 | – |
-| 16 | **the recording window (K21): 0755, 0644, test N** | – | – | – | 0660, 0637 |
-
-Then the analysis in the order of `fi`: 0600 step 1, 0656, 0659, step 3, step 2, step 4, and the lab report again. The web UI is last. 0675 can go in any wave after 11.
-The task 0694 must use the lock of K5: in wave 6 it takes the flag of today, and the lock task moves it in wave 7.
-
-### 3.3 The shortest path to each first result
-
-| Goal | Tasks in order | Decision |
-|---|---|---|
-| (i) All Linux data | 0750, 0751, 0752, 0667, then the collectors of waves 6 to 15, then 0755. 25 to 27 tasks, because of K9 | #8 (else one collector at a time) |
-| (ii) First Mac recording | 0756 and 0703 together; 0757; 0632; 0678. **5 tasks, 4 steps** (with K1 as a part of 0678) | #10 |
-| (iii) First load test | today: 0667, 0677, 0683, 0684, 0642, 0717, 0708, 0718, 0719, 0710, 0709, 0720, 0711. **13 tasks**. With section 4, row 1: **9 tasks** | #7 |
-| (iv) First lab report | 0740 and 0741 together; 0742; 0743 and 0744 together; 0745. **6 tasks, 4 steps**. It needs no collector | #13 |
-
-### 3.4 What each open decision unlocks
-
-| Decision | Unlocks | Without it |
-|---|---|---|
-| #8 preparation | 0750 to 0753; two collectors at one time | 0667 and then one collector at a time; 0668 without a bound for events |
-| #7 console | 0717 to 0727 and so 0708 to 0715 | no load test |
-| #10 `unsafe`, own user | 0757, 0678, 0679, 0689 | 0756 only |
-| #9 fields of 7.3 | 0691, then 0694 to 0697 | 0692 and 0693 only |
-| #13 fault lab | 0740 to 0748 | no number for "how often right" |
-| #11 one configuration | 0758 | commands and service can read different files |
-| #12 stricter pack | a new task (K15) | addresses stay in the pack |
-| #4 computers | 0680, 0681, E7 of 0221, 0601, 0576 | wait |
-| #5, #2, #6 | certificates, release, history of git | nothing here waits |
+| 0760 with 0663, 0672, 0675, 0694, 0710 | each sends its own heavy traffic (K5) | 0760 first. 0694 has no `depends` on it: without 0760 it takes the flag of today |
+| 0761 with 0678, 0710, 0719, 0724 | "the same network" (K1) | they use the rule of 0761 |
+| 0763 with 0670, 0673, 0682 | a new private value can reach the pack (K15) | 0763 first |
+| 0682 with 0692 | two readers of the neighbour table (K8) | 0682 counts from the reader of 0692 |
+| 0703 with 0632 | an unread link needs one answer before a platform writes the set | 0703 first |
+| 0740, 0745 with 0655, 0656, 0659 | the lab stops at an unknown word (K23) | a task that adds a word also changes `scenarios.json` |
+| 0644, 0672, 0755 | each needs a recording, and the lab host is a CI host now (K21) | one window of 7 days for all three |
+| 0600 with 0656, 0659 | they change the same attribution | step 1 of 0600, then 0656, 0659, then the other steps ([feature-interaction.md](feature-interaction.md)) |
 
 ## 4. Stop, merge, make smaller
 
@@ -219,6 +189,5 @@ The task 0694 must use the lock of K5: in wave 6 it takes the flag of today, and
 - K1 on a real Mac: read in the code and in `platform-maximum.md`, not run. The number of homes with equal private addresses is not known.
 - K8: the effect of the sweep on the counters is a guess.
 - The file lists of the tasks without a "Files you own" line are guesses. The script compares paths, not content, so a changed function that another crate uses is not found.
-- The number of waves is a plan, not a time. No duration was estimated.
 - Small tasks of F21 and cells 131 to 351 of the inventory were not compared one by one.
 - Windows: only the state of the tasks. No conflict was searched there, because no Windows task can start.

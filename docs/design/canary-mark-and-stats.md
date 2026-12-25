@@ -1,6 +1,7 @@
 # Canary mark, statistics view and digest; removal of `CompareReport.blinds`
 
-Status: approved by the owner 2026-12-09 (every owner question: answer a, the recommended one), 2026-12-09 (spec pack 0451). Docs only.
+Status: sections 1 and 2 are built (0428, 0429). Section 3 is not built: its task 0403 is dropped, and `CompareReport.blinds` is still in `crates/lw-core/src/compare.rs`.
+Approved by the owner 2026-12-09 (every owner question: answer a, the recommended one; spec pack 0451).
 Specs for tasks [0428](../../tasks/done/0428-canary-bad-now-mark.md) (mark),
 [0429](../../tasks/done/0429-canary-statistics-view.md) (statistics view and digest) and one item of
 [0403](../../tasks/0403-arch-review-14-small-follow-ups.md) (`CompareReport.blinds`).
