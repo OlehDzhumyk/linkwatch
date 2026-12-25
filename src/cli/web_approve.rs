@@ -3,9 +3,8 @@
 //! command asks its own listener over HTTP with `Authorization: Bearer <owner token>`. The token
 //! goes only to a socket of the service user ([`Service::exchange`]) and is never printed.
 
-use super::web_down::{not_listening, other_program};
+use super::web_down::{not_listening, other_program, tries_again};
 use super::web_token::SUDO_LINE;
-use super::wire::port::LONGEST_PAUSE;
 use lw_check::service_socket::{Refusal, ServiceUser, Sockets};
 use lw_check::web_access::{self, UiAnswer};
 use lw_config::credentials::{self, FileToken};
@@ -289,9 +288,9 @@ fn refusal_text(addr: SocketAddr, why: &Refusal) -> String {
             // say "if it is linkwatch" or advise a new owner for the directory.
             format!(
                 "Find its process id: sudo ss -ltnp 'sport = :{port}'. Compare it with MainPID of the service: systemctl show -p \
-                 MainPID,User linkwatch. If they differ, stop that program; its name proves nothing. If the service runs, it then takes the \
-                 port itself after at most {} s; if it is stopped: sudo systemctl start linkwatch",
-                LONGEST_PAUSE.as_secs()
+                 MainPID,User linkwatch. If they differ, stop that program; its name proves nothing. If the service runs, {}. If it is \
+                 stopped: sudo systemctl start linkwatch",
+                tries_again()
             ),
         ),
         Refusal::NotAccepted => (

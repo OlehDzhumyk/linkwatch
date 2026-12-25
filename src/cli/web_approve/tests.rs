@@ -20,6 +20,10 @@ fn go(web: &lw_config::Web, code: Option<&str>, host: &Host) -> (bool, String, S
     (ok, out, err)
 }
 
+/// The service can have stopped its tries: the text says how to see that, and promises nothing.
+const TRIES: &str = "the service tries the port again, at most 60 s apart, unless its journal line \"web UI not available\" says that it \
+                     does not try again";
+
 const APPROVED: &str =
     r#"{"code":"k7mq-2xfp","ip":"192.0.2.30","user_agent":"Firefox on Android","kind":"full","name":"firefox-android-k7mq"}"#;
 
@@ -210,9 +214,9 @@ fn another_program_on_the_port_is_named_and_gets_no_token() {
     let (addr, h) = serve(vec!["HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".to_string()]);
     let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
     assert!(!ok);
-    // The service takes a free port itself; only the change of the config needs a restart.
+    // The service tries a free port itself, but it can have stopped that; only the change of the config needs a restart.
     let (stop, change) = err.split_once("Or change [web] listen").expect("two ways");
-    assert!(stop.contains("port busy") && stop.contains("itself after at most 60 s") && !stop.contains("restart"), "{err}");
+    assert!(stop.contains("port busy") && stop.contains(TRIES) && !stop.contains("takes the port") && !stop.contains("restart"), "{err}");
     assert!(change.contains("restart the service"), "{err}");
     let (l, reqs) = h.join().unwrap();
     assert!(reqs[0].starts_with("GET /signin.css HTTP/1.0\r\n") && !reqs[0].contains(TOKEN), "{}", reqs[0]);
@@ -312,7 +316,7 @@ fn a_listener_of_another_user_gets_no_connection() {
     let (ok, _, err) = go(&web(l.local_addr().unwrap()), Some("k7mq-2xfp"), &h);
     assert!(!ok);
     assert!(err.contains("the web token was not sent") && err.contains(&format!("holds port {port}")), "{err}");
-    assert!(err.contains("sudo ss -ltnp") && err.contains("takes the port itself after at most 60 s") && !err.contains("restart"), "{err}");
+    assert!(err.contains("sudo ss -ltnp") && err.contains(TRIES) && !err.contains("takes the port") && !err.contains("restart"), "{err}");
     // The process id decides, not the name; no advice to give the directory to the shown user.
     assert!(err.contains("systemctl show -p MainPID,User linkwatch"), "{err}");
     assert!(!err.contains("if it is linkwatch") && !err.contains("wrong owner") && !err.contains("chown"), "{err}");

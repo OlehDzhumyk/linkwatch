@@ -119,10 +119,10 @@ async fn a_no_go_start_check_never_stops_the_run() {
     monitor.abort();
 }
 
-/// Review 0846 r1 f3: the check at the start saw another program on the web port. The server gets the port
-/// later, and a new check replaces the old line, so the card does not call the port of this UI busy.
+/// Review 0846 r2 f1: a UI that gets its port late starts no second check. That check could see an
+/// outage of this moment and mark the healthy run as NO-GO. The run is wired as in `main.rs`.
 #[tokio::test]
-async fn a_late_start_of_the_ui_repeats_the_check_that_saw_the_port_busy() {
+async fn a_late_start_of_the_ui_leaves_one_start_check() {
     let log = Log::default();
     let _capture = log.capture();
     let taken = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -130,23 +130,23 @@ async fn a_late_start_of_the_ui_repeats_the_check_that_saw_the_port_busy() {
     let data = tempfile::tempdir().unwrap();
     let mut cfg = loopback_config(data.path());
     cfg.web.listen = Some(listen);
-    let (check, calls) = fake(vec![|| vec![line(Level::Warn, "", "web port", "busy", Some("change [web] listen"))], Vec::new]);
+    let (check, calls) = fake(vec![Vec::new, || vec![icmp_fail()]]);
     let runner = Runner::new(&cfg, check, PATIENCE);
     runner.start();
-    let seen = wait_for(&runner, StartCheckPhase::Done).await;
-    assert_eq!(seen.check.unwrap().lines.len(), 1);
+    wait_for(&runner, StartCheckPhase::Done).await;
+    // From here on each new check changes the state at once, before its thread starts.
+    let state = runner.state.subscribe();
 
-    let web = web_frontend_with(&cfg, Some(runner.feed()), Some(runner.new_check()));
-    let monitor = tokio::spawn(lw_run::run(cfg.clone(), RunOpts::default(), Some(web)));
+    let web = web_frontend_with(&cfg, Some(runner.feed()));
+    let opts = RunOpts { readiness: Some(runner.readiness()), new_check: Some(runner.new_check()), ..RunOpts::default() };
+    let monitor = tokio::spawn(lw_run::run(cfg.clone(), opts, Some(web)));
     assert!(log.holds("web UI not available", PATIENCE).await, "the port was not busy: {}", log.text());
-    assert_eq!(calls.load(Ordering::SeqCst), 1, "a new check while the port is busy");
     drop(taken);
     assert!(log.holds("web: UI on port ", PATIENCE).await, "no web server: {}", log.text());
-    let mut state = runner.state.subscribe();
-    let clean = state.wait_for(|r| r.phase == StartCheckPhase::Done && r.check.as_ref().is_some_and(|c| c.lines.is_empty()));
-    tokio::time::timeout(PATIENCE, clean).await.expect("the old line stays").unwrap();
     let card = status(listen).await["first_run"].clone();
-    assert_eq!(card["check"]["lines"].as_array().map(Vec::len), Some(0), "{card}");
+    assert_eq!(card["check"]["level"], "go", "{card}");
+    assert!(!state.has_changed().unwrap(), "a second start check: {:?}", state.borrow());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
     monitor.abort();
 }
 

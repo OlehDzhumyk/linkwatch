@@ -1,6 +1,7 @@
-//! The texts for a port that is not of the service. The one text for "nothing listens where the web UI of the service should be" (task 0830): each
-//! `web` command that asks the service uses it. A command cannot see why nothing listens, so the text
-//! names the usual causes as possible, each with its step, and points to the journal for the real one.
+//! The texts of the `web` commands when the service does not answer on its port (tasks 0830, 0846).
+//!
+//! Nothing listens there, or another program does. A command cannot see why nothing listens, so that
+//! text names the usual causes as possible, each with its step, and points to the journal for the real one.
 
 use super::wire::port::LONGEST_PAUSE;
 use std::net::SocketAddr;
@@ -30,13 +31,22 @@ pub(crate) fn not_listening(addr: SocketAddr) -> String {
     text(addr, Manager::here(Path::new(SYSTEMD_RUNS)))
 }
 
-/// Another program answers on `addr`. The service takes the port itself when it is free (task 0846), so
-/// only a change of the config needs a restart.
+/// What a running service does about a port that it did not get (task 0846). A command cannot see if the
+/// service stopped its tries, for example without a permission, so the text promises no server.
+pub(crate) fn tries_again() -> String {
+    format!(
+        "the service tries the port again, at most {} s apart, unless its journal line \"web UI not available\" says that it does not \
+         try again",
+        LONGEST_PAUSE.as_secs()
+    )
+}
+
+/// Another program answers on `addr`. A free port alone needs no restart, a change of the config does.
 pub(crate) fn other_program(addr: SocketAddr) -> String {
     format!(
-        "Another program answers on {addr}: port busy. Stop that program: if the service runs, it takes the port itself after at most \
-         {} s. Or change [web] listen in the config, then restart the service.",
-        LONGEST_PAUSE.as_secs()
+        "Another program answers on {addr}: port busy. Stop that program: if the service runs, {}. Or change [web] \
+         listen in the config, then restart the service.",
+        tries_again()
     )
 }
 

@@ -41,7 +41,7 @@ async fn the_start_is_over_directly_after_the_first_try() {
 }
 
 /// Runs the tries with the results `plan`: the port, and the log. Each try is told on `tried`.
-async fn run(plan: &[Try], tried: mpsc::UnboundedSender<()>) -> (Option<Taken>, Log) {
+async fn run(plan: &[Try], tried: mpsc::UnboundedSender<()>) -> (Option<TcpListener>, Log) {
     let log = Log::default();
     let _capture = log.capture();
     let (starting, _start) = SurfaceStart::begin();
@@ -70,16 +70,16 @@ async fn a_busy_port_is_tried_until_it_is_free_with_one_line() {
         }
     };
     let ((taken, log), ()) = tokio::join!(run(&plan, told), pauses);
-    assert!(taken.expect("no server").late);
+    assert!(taken.is_some());
     let lines = log.lines_with("web UI not available");
     assert!(lines.len() == 1 && lines[0].contains("test cause; the service tries again, at most 60 s apart"), "{lines:?}");
 }
 
 #[tokio::test]
-async fn a_port_that_is_free_at_the_start_is_not_late_and_has_no_line() {
+async fn a_port_that_is_free_at_the_start_has_no_line() {
     let (told, _tried) = mpsc::unbounded_channel();
     let (taken, log) = run(&[None], told).await;
-    assert!(!taken.expect("no server").late);
+    assert!(taken.is_some());
     assert!(log.text().is_empty(), "{}", log.text());
 }
 

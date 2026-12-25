@@ -15,17 +15,10 @@ const FIRST_PAUSE: Duration = Duration::from_secs(2);
 /// in a minute costs the measurement nothing.
 pub(crate) const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 
-/// The port that the server got.
-pub(super) struct Taken {
-    pub(super) listener: TcpListener,
-    /// The first try failed: what the start check says about the port is old.
-    pub(super) late: bool,
-}
-
 /// The listener that `open` gives, after as many tries as it needs. None: a stop came, or an error that
 /// more tries do not repair. `starting` ends with the first try, so "ready" never waits for a later one.
 /// Each cause that is tried again has one line in the journal, not one for each try.
-pub(super) async fn listen<F, Fut>(open: F, starting: Starting, mut stop: watch::Receiver<bool>) -> Option<Taken>
+pub(super) async fn listen<F, Fut>(open: F, starting: Starting, mut stop: watch::Receiver<bool>) -> Option<TcpListener>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = io::Result<TcpListener>>,
@@ -38,7 +31,7 @@ where
     }
 }
 
-async fn tries<F, Fut>(mut open: F, starting: Starting) -> Option<Taken>
+async fn tries<F, Fut>(mut open: F, starting: Starting) -> Option<TcpListener>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = io::Result<TcpListener>>,
@@ -48,14 +41,13 @@ where
     let mut logged = Vec::new(); // at most one entry for each `Passes`
     loop {
         let tried = open().await;
-        let late = starting.is_none();
         if let Err(e) = &tried {
             log_failed(e, &mut logged);
         }
         // The kernel takes connections from here on, or the first try failed (task 0830).
         drop(starting.take());
         match tried {
-            Ok(listener) => return Some(Taken { listener, late }),
+            Ok(listener) => return Some(listener),
             Err(e) if Passes::of(e.kind()).is_none() => return None,
             Err(_) => tokio::time::sleep(pause).await,
         }

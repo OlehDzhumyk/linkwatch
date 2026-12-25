@@ -6,7 +6,7 @@ use lw_config::guests::{self, Guest, GuestsFile, GuestsRead, Kind};
 use lw_config::home::{self, HomeRead};
 use lw_config::{Config, TokenSource, ViewAccess};
 use lw_model::HomeRecord;
-use lw_run::{Frontend, NewCheck, StartFrontend};
+use lw_run::{Frontend, StartFrontend};
 use lw_store::session_id::journal_error;
 use lw_web as web;
 use std::path::Path;
@@ -18,29 +18,23 @@ pub(crate) mod port;
 /// The web UI without a start check.
 #[cfg(test)]
 pub(crate) fn web_frontend(cfg: &Config) -> StartFrontend {
-    web_frontend_with(cfg, None, None)
+    web_frontend_with(cfg, None)
 }
 
 /// The web UI on a port that the test holds from the start: no other program can take it (task 0828).
 #[cfg(test)]
 pub(crate) fn web_frontend_on(cfg: &Config, start_check: Option<web::StartCheckFeed>, held: TcpListener) -> StartFrontend {
-    frontend(cfg, start_check, None, Some(held))
+    frontend(cfg, start_check, Some(held))
 }
 
 /// The web UI as the frontend of `run`. A port conflict must not stop monitoring: the error is
 /// logged, the monitor goes on, and the port is tried again ([`port::listen`]).
-/// `new_check` runs when the server starts after a failed try: the check at the start saw the port busy.
-pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartCheckFeed>, new_check: Option<NewCheck>) -> StartFrontend {
-    frontend(cfg, start_check, new_check, None)
+pub(crate) fn web_frontend_with(cfg: &Config, start_check: Option<web::StartCheckFeed>) -> StartFrontend {
+    frontend(cfg, start_check, None)
 }
 
 /// `held`: a listener that is open already. None: the server takes the port of the config.
-fn frontend(
-    cfg: &Config,
-    start_check: Option<web::StartCheckFeed>,
-    new_check: Option<NewCheck>,
-    held: Option<TcpListener>,
-) -> StartFrontend {
+fn frontend(cfg: &Config, start_check: Option<web::StartCheckFeed>, held: Option<TcpListener>) -> StartFrontend {
     let path = Path::new(credentials::CREDENTIALS_PATH);
     let plan = cfg.web.resolve(&credentials::read(path));
     let (listen, token) = (plan.listen, cfg.web.token.clone());
@@ -73,10 +67,7 @@ fn frontend(
                 }
             };
             let mut stop_rx = f.stop;
-            let Some(port::Taken { listener, late }) = port::listen(open, f.starting, stop_rx.clone()).await else { return };
-            if let Some(check) = new_check.filter(|_| late) {
-                tokio::spawn(check.start()); // beside the server: the check asks it who holds the port
-            }
+            let Some(listener) = port::listen(open, f.starting, stop_rx.clone()).await else { return };
             let stop = async move {
                 let _ = stop_rx.wait_for(|v| *v).await;
             };
