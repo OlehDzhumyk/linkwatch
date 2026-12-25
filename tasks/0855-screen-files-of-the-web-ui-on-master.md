@@ -1,0 +1,28 @@
+---
+id: 0855
+title: "The screen files of the web UI are on master and `ak ui check` reads them"
+status: todo
+priority: p2
+size: s
+depends:
+branch:
+---
+
+## Why
+
+Owner, 2026-12-25: yes to the merge of `docs/ui/` (branch `trial/ak-ui-docs`) and to the change of `.agent-kit.toml`. The UI work comes much later, so this is preparation only: no change of the UI.
+A trial on master passed with three config lines: 198 scenarios, 101 with a test, 25 by hand, 30 not built, 42 with no proof.
+
+## Done when
+
+- [ ] `docs/ui/` is on master. Each row that the UI changes since `ccd1d162` touch is compared with the code and is true.
+- [ ] `.agent-kit.toml` has `ui.dir`, `ui.platforms.web.tests` and `ui.platforms.web.test_name` (values: the trial report of the coordinator). No other key changes.
+- [ ] `ak ui check` stops with 0. The report lists the rows with no proof; it writes no new UI test.
+- [ ] `AGENTS.md` or `docs/process/coordinator.md` says in one line when a brief uses `ak ui for`.
+- [ ] Not in this task: `ak ui go`, `ak ui for --tests`, a CI gate, a repair of the UI (0767).
+
+## How to check
+
+`ak ui check`, `ak check fast`, `ak privacy`.
+
+Files you own: `docs/ui/**`, `.agent-kit.toml`, `AGENTS.md`, `docs/process/coordinator.md`, `tasks/0855-*.md`
