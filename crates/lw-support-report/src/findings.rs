@@ -64,9 +64,9 @@ fn with_match_reasons(m: &Msg, cmp: Option<&CompareReport>, lang: SupportLang) -
     let mut out = m.clone();
     let Some(cmp) = cmp.filter(|_| lang != SupportLang::En) else { return out };
     match m.code.as_str() {
-        "cf_same_net" => {
-            if let Some(first) = cmp.network_matches.first() {
-                out.args.insert("reason".into(), i18n::message(lang, &first.reason_msg));
+        "cf_same_net" | "cf_likely_net" => {
+            if let Some(weakest) = cmp.weakest_match() {
+                out.args.insert("reason".into(), i18n::message(lang, &weakest.reason_msg));
             }
         }
         "cf_diff_net" => {

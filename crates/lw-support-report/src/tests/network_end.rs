@@ -50,3 +50,34 @@ fn a_pack_of_two_sessions_shows_which_one_a_network_change_ended() {
         }
     }
 }
+
+/// Task 0700 f1: with a router MAC that one session does not know, the pack says "probably" in each
+/// language, with the reason of the weakest pair and not of the first one.
+#[test]
+fn a_pack_with_an_unknown_router_mac_does_not_confirm_the_network() {
+    let session = |id: &str, mac: Option<&str>| {
+        let mut s = mk_session(id, id, None, 8.0, vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 0, Some(-55.0), None)], vec![]);
+        (s.network.gateway_mac, s.network.bssids) = (mac.map(Into::into), Vec::new());
+        s
+    };
+    let real = Some("02:11:22:33:44:55");
+    let sessions = [session("p1", real), session("p2", real), session("p3", Some("02:00:00:00:00:00"))];
+    let rows = [
+        (
+            SupportLang::En,
+            "All 3 sessions are probably from the same network, but the router MAC is not known in at least one of them \
+             (same gateway IP, subnet and ISP hop (gateway MAC unknown)).",
+        ),
+        (
+            SupportLang::Uk,
+            "Усі сеанси ({n}), ймовірно, з тієї самої мережі, але щонайменше в одному з них MAC шлюзу невідомий \
+             (той самий IP шлюзу, підмережа і вузол провайдера (MAC шлюзу невідомий)).",
+        ),
+    ];
+    for (lang, want) in rows {
+        let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
+        let pack = build_pack(&input, &SupportOpts { lang, ..Default::default() });
+        assert!(pack.findings.contains(&want.replace("{n}", "3")), "{lang:?}: {:#?}", pack.findings);
+        assert!(render_markdown(&pack).contains(&want.replace("{n}", "3")), "{lang:?}");
+    }
+}

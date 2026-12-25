@@ -5,27 +5,7 @@ use crate::analyze::SessionResult;
 
 /// Adds the network, overlap and tally findings to `rep`.
 pub(super) fn say_findings(rep: &mut CompareReport, sessions: &[SessionResult], tally: kind::Tallies, opts: &CompareOpts) {
-    if !rep.network_matches.is_empty() {
-        let all_same = rep.network_matches.iter().all(|m| matches!(m.match_kind, NetworkMatch::Same | NetworkMatch::Likely));
-        let any_diff = rep.network_matches.iter().any(|m| m.match_kind == NetworkMatch::Different);
-        if any_diff {
-            let diffs: Vec<String> = rep
-                .network_matches
-                .iter()
-                .filter(|m| m.match_kind == NetworkMatch::Different)
-                .map(|m| format!("{} vs {}: {}", m.a, m.b, m.reason))
-                .collect();
-            rep.say(crate::msg!("cf_diff_net", "Warning: sessions may be from DIFFERENT networks ({list}).", list = diffs.join("; ")));
-        } else if all_same {
-            let reason = rep.network_matches[0].reason.clone();
-            rep.say(crate::msg!(
-                "cf_same_net",
-                "Network match confirmed across all {n} sessions ({reason}).",
-                n = sessions.len(),
-                reason = reason
-            ));
-        }
-    }
+    say_network(rep, sessions.len());
 
     if rep.overlap_hours > 0.0 {
         let (h, tol) = (format!("{:.2}", rep.overlap_hours), format!("{:.1}", opts.tolerance_s));
@@ -67,4 +47,30 @@ pub(super) fn say_findings(rep: &mut CompareReport, sessions: &[SessionResult], 
             "Sessions do not overlap in time — showing side-by-side comparison of rates and signal/speed."
         ));
     }
+}
+
+/// The finding about the networks of all `n` sessions, from the weakest pair
+/// ([`CompareReport::weakest_match`]). "Confirmed" needs each pair to be `Same` (task 0700). A pair with
+/// too few facts gives no finding.
+fn say_network(rep: &mut CompareReport, n: usize) {
+    let Some(weakest) = rep.weakest_match() else { return };
+    let reason = weakest.reason.clone();
+    let finding = match weakest.match_kind {
+        NetworkMatch::Different => {
+            let diffs = rep.network_matches.iter().filter(|m| m.match_kind == NetworkMatch::Different);
+            let list: Vec<String> = diffs.map(|m| format!("{} vs {}: {}", m.a, m.b, m.reason)).collect();
+            crate::msg!("cf_diff_net", "Warning: sessions may be from DIFFERENT networks ({list}).", list = list.join("; "))
+        }
+        NetworkMatch::Unknown => return,
+        NetworkMatch::Likely => crate::msg!(
+            "cf_likely_net",
+            "All {n} sessions are probably from the same network, but the router MAC is not known in at least one of them ({reason}).",
+            n = n,
+            reason = reason
+        ),
+        NetworkMatch::Same => {
+            crate::msg!("cf_same_net", "Network match confirmed across all {n} sessions ({reason}).", n = n, reason = reason)
+        }
+    };
+    rep.say(finding);
 }

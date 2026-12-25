@@ -54,6 +54,9 @@ pub enum NetworkMatch {
     Unknown,
 }
 
+/// The reason code of a `Likely` pair that also has the same ISP hop.
+const LIKELY_WITH_ISP: &str = "n_likely_isp";
+
 /// Compares two sessions' network fingerprints to tell whether they tested the same network. A MAC that
 /// names no device ([`mac_octets`]) is missing: it decides nothing (task 0648).
 pub(crate) fn match_networks(a: &NetworkFingerprint, b: &NetworkFingerprint) -> (NetworkMatch, Msg) {
@@ -209,7 +212,26 @@ pub struct CompareReport {
     pub tz_offset_s: i32,
 }
 
+impl PairMatch {
+    /// How much the pair proves, the least first. A likely pair without the ISP hop proves less than one
+    /// with it.
+    fn strength(&self) -> u8 {
+        match self.match_kind {
+            NetworkMatch::Different => 0,
+            NetworkMatch::Unknown => 1,
+            NetworkMatch::Likely if self.reason_msg.code != LIKELY_WITH_ISP => 2,
+            NetworkMatch::Likely => 3,
+            NetworkMatch::Same => 4,
+        }
+    }
+}
+
 impl CompareReport {
+    /// The pair that decides the network finding and gives its reason: the weakest one, the first of
+    /// equal ones. The support report takes the same pair (task 0700).
+    pub fn weakest_match(&self) -> Option<&PairMatch> {
+        self.network_matches.iter().min_by_key(|m| m.strength())
+    }
     /// The time zone of the Markdown times (UTC when the first session has none).
     fn tz(&self) -> FixedOffset {
         FixedOffset::east_opt(self.tz_offset_s).unwrap_or_else(crate::analyze::utc)

@@ -102,6 +102,50 @@ fn mk_ep(start: DateTime<Utc>, secs: i64, origin: IncidentOrigin, band: Option<&
     }
 }
 
+/// Task 0700 f1: the finding is "confirmed" only when each pair is `Same`. Else it says "probably", with
+/// the reason of the weakest pair, for each order of the sessions.
+#[test]
+fn only_pairs_that_are_all_the_same_confirm_the_network() {
+    let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let net = Some("192.168.0.0/24");
+    let real = || mk_fp(Some("02:11:22:33:44:55"), None, net);
+    let hidden = || mk_fp(Some("02:00:00:00:00:00"), None, net);
+    let no_hop = || NetworkFingerprint { isp_hop: None, ..hidden() };
+    let other = || mk_fp(Some("00:00:5e:00:53:01"), None, net);
+    let nothing = NetworkFingerprint::default;
+    let (mac, hop, ip) = (
+        "same gateway MAC (02:11:22:33:44:55)",
+        "same gateway IP, subnet and ISP hop (gateway MAC unknown)",
+        "same gateway IP, subnet (gateway MAC unknown)",
+    );
+    let confirmed = |n: usize, why: &str| Some(("cf_same_net", format!("Network match confirmed across all {n} sessions ({why}).")));
+    let probably = |n: usize, why: &str| {
+        let text = format!(
+            "All {n} sessions are probably from the same network, but the router MAC is not known in at least one of them ({why})."
+        );
+        Some(("cf_likely_net", text))
+    };
+    let different = "Warning: sessions may be from DIFFERENT networks (";
+    let rows = [
+        ("all the same", vec![real(), real(), real()], confirmed(3, mac)),
+        ("two real MACs, then the placeholder", vec![real(), real(), hidden()], probably(3, hop)),
+        ("the placeholder first", vec![hidden(), real(), real()], probably(3, hop)),
+        ("all likely", vec![hidden(), hidden()], probably(2, hop)),
+        ("the weaker of two likely reasons", vec![real(), hidden(), no_hop()], probably(3, ip)),
+        ("the weaker reason first", vec![no_hop(), hidden(), real()], probably(3, ip)),
+        ("one pair is unknown: no text", vec![real(), real(), nothing()], None),
+        ("one pair is different", vec![real(), hidden(), other()], Some(("cf_diff_net", different.into()))),
+    ];
+    for (case, prints, want) in rows {
+        let session = |(i, fp)| mk_session(&format!("s{i}"), t0, t0 + Duration::hours(1), "5 GHz", 100.0, vec![], fp);
+        let rep = compare(prints.into_iter().enumerate().map(session).collect(), &CompareOpts::default());
+        let got = rep.findings_msg.iter().find(|m| m.code.ends_with("_net"));
+        assert_eq!(got.map(|m| m.code.as_str()), want.as_ref().map(|w| w.0), "{case}");
+        let (got, want) = (got.map_or("", |m| &m.text), want.map_or(String::new(), |w| w.1));
+        assert!(if want == different { got.starts_with(different) } else { got == want }, "{case}: {got}");
+    }
+}
+
 #[test]
 fn fs_a18_fingerprint_matching() {
     let a = mk_fp(Some("02:00:00:00:00:04"), Some("02:00:00:00:00:10"), Some("192.168.0.0/24"));
