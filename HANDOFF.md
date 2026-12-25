@@ -18,7 +18,7 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | worker does round 3 (r2 f1, f2); merge with `--not-done-moved 0847` |
-| 0687 router over UPnP | `t3/task-0687` | "0687" | review r1 runs; line 2 of the report names a rest: needs a new task |
+| 0687 router over UPnP | `t3/task-0687` | "0687" | review r1 back (f1-f6). When a slot is free send `.git/handover/msg-0687-r2.md` to its worker. Store the r1 record only with the merge |
 | 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | worker runs, one branch for both |
 | 0848 rests of the packet counters | `t3/task-0848` | "0848" | review r1 runs; merge with `--test-change` for one renamed test |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
