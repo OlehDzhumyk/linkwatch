@@ -145,9 +145,28 @@ is never counted as a kept line.
   run. The `reader_state` of `proc_snmp`, `proc_netstat`, `sockets`, `conntrack`, `igmp_groups` and `tcp_settings` says why a
   source gave nothing. Three cases have only the name in `not_seen` and no cause: `sockstat6` (`tcp6_inuse`, `udp6_inuse`),
   `conntrack_max`, and one absent TCP setting beside another that was read.
-- **A system without the files of task 0683** (each one that is not Linux, task 0848): no line has `packets`, `sockets`,
-  `igmp` or `tcp_settings`, and `not_seen` does not have their names. The one statement for the run is `reader_state` of the
-  six readers: `not_here` with `not_built`. Linux without one of the files is another case: the names stay in `not_seen` of
+- `counters.cpu`, `counters.own`, `counters.links[].interrupts` and `counters.system` (`crates/lw-model/src/model/cpu_counters.rs`,
+  task 0684, Linux): what the measuring host did. No field grows with the count of CPUs, and no name of a device, disk or
+  program is stored. An absent field has the rule of `packets`: first the group, then `not_seen`, then "it did not change" (for
+  a share: 0 %). Levels are in each group, 0 also: `procs_running`, `procs_blocked`, `own_rss_kb`, and in `system` all but `disk_*`.
+  - `cpu_busiest_pct` is one CPU; the other shares are of the time of all CPUs. Waiting for a disk is idle time, stolen time is
+    busy time, and `guest` counts one time. After a CPU went off or came back, each share is not known for one line.
+    `net_softirqs_busiest_pct` is a part of `net_softirqs`; it is absent with it and is never in `not_seen`.
+  - `interrupts` has only lines of `/proc/interrupts` that are certainly of this adapter. `<iface>:interrupts` in `not_seen` is
+    "not known", never 0: the interrupts of a USB adapter are those of the USB controller, which other devices share. Two ports
+    of one PCI device can share a count. An adapter under load can work without interrupts (NAPI), so 0 is no fault.
+  - `own_cpu_wait_us` and `own_forced_switches` are sums over the threads: the files of the process have only the main thread.
+    A thread that ended between two reads takes its last part with it, so both are lower limits.
+  - `system` comes each 60 s; its own `secs` is the time of `disk_*`. The disk is the block device with the session, and it counts
+    the work of all programs. A session on tmpfs, btrfs or overlay has no such device: the names are in `not_seen`. On an
+    encrypted volume or LVM the values are those of the mapped device. `fs_errors` is a total of ext4 that can be older than the run;
+    guests and evidence bundles never get it.
+  - `virtual_machine` is in one line of a run. Absent in all lines is "not known" (ARM has no such flag), never "no".
+  - `reader_state` of `proc_stat`, `softirqs`, `irq_pressure`, `interrupts` (for each path), `own_cpu`, `own_wait`, `own_status`,
+    `cpu_governor`, `cpu_idle`, `swap`, `session_disk`, `fs_errors` and `virtual_machine` has the cause.
+- **A system without the files of tasks 0683 and 0684** (each one that is not Linux, task 0848): no line has `packets`, `cpu`, `own`,
+  `sockets`, `igmp`, `system`, `virtual_machine` or `tcp_settings`, and `not_seen` does not have their names. The one statement for the run is `reader_state` of the
+  readers that these two entries name: `not_here` with `not_built`. Linux without one of the files is another case: the names stay in `not_seen` of
   each line that was due, and the cause is `no_source`. With `host_s = 0` the state is `off`, and there is no line.
 - The manager event `connect_status` (task 0677) has the codes of wpa_supplicant: `auth_status`, `assoc_status` (IEEE 802.11
   status codes) and `roam_ms`. A code that is absent was 0 (success) or was not in the signal. `auth_status` is no proof of a
