@@ -5,8 +5,8 @@ use super::{drop_network_addresses, hide_addresses, scrub_in_place};
 use crate::api::guest_names::GuestNames;
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace, PmtuEvent,
-    PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionDeletion, RetentionEvent, RtnlEvent, SignalSet, TraceHop,
-    UeventEvent,
+    PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionDeletion, RetentionEvent, RouterFactsEvent, RtnlEvent,
+    SignalSet, TraceHop, UeventEvent,
 };
 use std::net::Ipv4Addr;
 
@@ -16,6 +16,7 @@ pub(super) fn strip_event(ev: &mut EventKind, names: &GuestNames) {
         EventKind::Mark(Mark { id: _, at: _, source: _, note, late: _ }) => *note = None, // person text
         // Task 0225: a guest never compares public addresses.
         EventKind::PublicAddr(PublicAddrEvent { iface: _, source: _, hash, class: _ }) => hash.clear(),
+        EventKind::RouterFacts(f) => strip_router_facts(f),
         EventKind::LinkChange { iface: _, from, to } => [from, to].into_iter().for_each(hide_addresses),
         EventKind::DhcpLease(d) => drop_lease_addresses(d),
         EventKind::NetworkInfo { fingerprint } => drop_network_addresses(fingerprint),
@@ -79,6 +80,25 @@ fn strip_trace(t: &mut PathTrace) {
     for TraceHop { ttl: _, class: _, addr, sent: _, answered: _, kind: _, rtt_ms: _, other: _ } in hops {
         *addr = None;
     }
+}
+
+/// Task 0687: only the path stays. An open firewall, a count of open ports and the restart number tell a stranger
+/// how to reach this home; the causes tell which of them the router has.
+fn strip_router_facts(f: &mut RouterFactsEvent) {
+    let RouterFactsEvent {
+        iface: _,
+        nat,
+        connection,
+        idle_disconnect_s,
+        port_rules,
+        port_rules_at_least,
+        ipv6_firewall,
+        ipv6_pinholes,
+        restart_number,
+        no_value,
+    } = f;
+    (*nat, *connection, *idle_disconnect_s, *port_rules, *port_rules_at_least) = (None, None, None, None, false);
+    (*ipv6_firewall, *ipv6_pinholes, *restart_number, *no_value) = (None, None, None, Default::default());
 }
 
 /// The addresses of the DHCP server, the DNS servers and the server before; their roles stay.

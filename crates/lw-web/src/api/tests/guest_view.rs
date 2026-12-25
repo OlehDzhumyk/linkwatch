@@ -495,3 +495,30 @@ fn the_alias_rule_changes_only_mac_form_names_in_keys_and_strings() {
     });
     assert_eq!(v, want);
 }
+
+/// Task 0687: a guest gets the path only: no hash, no count of open ports, no state of the firewall, no restart
+/// number, and not which of them the router has.
+#[test]
+fn a_guest_gets_nothing_of_what_the_router_says() {
+    use crate::model::{NoFactCause, NoFacts, RouterConnection, RouterFactsEvent};
+    let mine = Some("eth0".to_string());
+    let facts = env(EventKind::RouterFacts(RouterFactsEvent {
+        iface: mine.clone(),
+        nat: Some(true),
+        connection: Some(RouterConnection::Routed),
+        idle_disconnect_s: Some(0),
+        port_rules: Some(64),
+        port_rules_at_least: true,
+        ipv6_firewall: Some(false),
+        ipv6_pinholes: Some(true),
+        restart_number: Some(7),
+        no_value: NoFacts { outside_addr: Some(NoFactCause::Refused), ..Default::default() },
+    }));
+    assert_eq!(*for_role(&facts, &Reader::Owner), facts);
+    assert_eq!(*for_role(&facts, &guest()), env(EventKind::RouterFacts(RouterFactsEvent { iface: mine, ..Default::default() })));
+
+    let mut outside = public_addr("0123456789abcdef");
+    let EventKind::PublicAddr(p) = &mut outside else { unreachable!() };
+    p.source = crate::model::PublicAddrSource::Upnp;
+    assert!(!json(&for_role(&env(outside), &guest())).contains("0123456789abcdef"));
+}

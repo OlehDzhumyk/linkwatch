@@ -446,7 +446,33 @@ fn trace_events() -> Vec<EventKind> {
             of: Some(crate::model::RadioNotice::PacketLoss),
             lost: Some(1),
         }),
+        RouterFacts(router_facts()),
     ]
+}
+
+fn router_facts() -> crate::model::RouterFactsEvent {
+    use crate::model::NoFactCause::*;
+    crate::model::RouterFactsEvent {
+        iface: Some(text()),
+        nat: Some(true),
+        connection: Some(crate::model::RouterConnection::Routed),
+        idle_disconnect_s: Some(1),
+        port_rules: Some(64),
+        port_rules_at_least: true,
+        ipv6_firewall: Some(true),
+        ipv6_pinholes: Some(true),
+        restart_number: Some(1),
+        no_value: crate::model::NoFacts {
+            outside_addr: Some(Refused),
+            nat: Some(NotOffered),
+            connection: Some(NoValue),
+            idle_disconnect_s: Some(NoAnswer),
+            port_rules: Some(NotAsked),
+            ipv6_firewall: Some(Refused),
+            ipv6_pinholes: Some(Refused),
+            restart_number: Some(NotOffered),
+        },
+    }
 }
 
 fn records() -> Vec<Record> {
@@ -727,5 +753,6 @@ fn the_samples_have_every_record_and_event_kind() {
         E::Signals(_) => "signals",
         E::ReaderState(_) => "reader_state",
         E::RadioNotice(_) => "radio_notice",
+        E::RouterFacts(_) => "router_facts",
     );
 }

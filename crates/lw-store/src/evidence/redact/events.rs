@@ -5,7 +5,8 @@
 use super::{Obj, Redactor, Section, codes, link};
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, HopClass, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace,
-    PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
+    PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionEvent, RouterFactsEvent, RtnlEvent, SignalSet,
+    TraceHop, UeventEvent,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -84,6 +85,7 @@ impl Redactor {
             EventKind::PublicAddr(PublicAddrEvent { iface: _, source: _, hash: _, class: _ }) => o("public_addr"),
             EventKind::ReaderState(r) => reader_state(o("reader_state"), r),
             EventKind::RadioNotice(n) => radio_notice(o("radio_notice"), n),
+            EventKind::RouterFacts(f) => router_facts(o("router_facts"), f),
             // Codes and a time. They belong into `levels` of the bundle (ADR 0018 D3), which no version fills yet.
             EventKind::EvidenceLevel(EvidenceLevelEvent { level: _, configured: _, until: _, why: _, not_met: _ }) => o("evidence_level"),
             // A kind of a newer version: nobody knows what is in it.
@@ -142,6 +144,32 @@ fn reader_state(o: Obj, r: &ReaderStateEvent) -> Obj {
 fn radio_notice(o: Obj, n: &RadioNoticeEvent) -> Obj {
     let RadioNoticeEvent { notice, iface, packets, of, lost } = n;
     o.put("notice", notice).put("iface", iface).put("packets", packets).put("of", of).put("lost", lost)
+}
+
+/// Task 0687. Codes, flags and counts of the router. The restart number stays out: it is a number of one router, and
+/// some routers use the time of their start. Its cause stays, so "the router has none" is in the bundle.
+fn router_facts(o: Obj, f: &RouterFactsEvent) -> Obj {
+    let RouterFactsEvent {
+        iface,
+        nat,
+        connection,
+        idle_disconnect_s,
+        port_rules,
+        port_rules_at_least,
+        ipv6_firewall,
+        ipv6_pinholes,
+        restart_number: _,
+        no_value,
+    } = f;
+    o.put("iface", iface)
+        .put("nat", nat)
+        .put("connection", connection)
+        .put("idle_disconnect_s", idle_disconnect_s)
+        .put("port_rules", port_rules)
+        .put_true("port_rules_at_least", *port_rules_at_least)
+        .put("ipv6_firewall", ipv6_firewall)
+        .put("ipv6_pinholes", ipv6_pinholes)
+        .put("no_value", (!no_value.is_empty()).then_some(no_value))
 }
 
 fn pmtu(o: Obj, p: &PmtuEvent) -> Obj {
