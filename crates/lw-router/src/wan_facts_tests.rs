@@ -368,6 +368,10 @@ async fn an_address_in_each_answer_and_error_is_in_no_text() {
         texts.push(format!("{:#}", home.poller.poll(Ipv4Addr::LOCALHOST, &home.cfg).await.unwrap_err()));
         home.pass(3600);
         texts.push(format!("{:?}", home.poller.read_in_pause(PAUSE).await));
+        // The error of the description too: a new run asks for it first.
+        let error = format!("HTTP/1.1 {head}\r\n\r\n{ADDR}");
+        let new = Home::new(move |_, _| error.clone()).await;
+        texts.push(format!("{:#}", Poller::new().poll(Ipv4Addr::LOCALHOST, &new.cfg).await.unwrap_err()));
     }
     for text in texts {
         assert!(!text.contains(ADDR), "{text}");
