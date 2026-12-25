@@ -158,14 +158,17 @@ fn judge(late: Late, t: DateTime<Utc>, gap_s: Option<f64>, naps: &[Span]) -> Tic
     if gap - stopped <= limit { Tick::HostStopped(stopped) } else { Tick::Ours }
 }
 
+/// The start of a tick, the naps (from, to) and the verdict; times in ms.
+type Row = (i64, &'static [(i64, i64)], Tick);
+
 /// The table of [`judge`]: the limit for "late" does not move, and a stop excuses only its own time.
 #[test]
 fn a_late_tick_is_ours_unless_the_host_stopped_long_enough() {
     let t0 = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
     let at = |ms: i64| t0 + Dur::milliseconds(ms);
     let late = Late { overrun: true, after_long_run: false };
-    // The tick before started at 0 ms. (start of the tick, naps, verdict)
-    let rows: [(i64, &[(i64, i64)], Tick); 7] = [
+    // The tick before started at 0 ms.
+    let rows: [Row; 7] = [
         (1900, &[(0, 20), (980, 1900)], Tick::HostStopped(0.9)),
         (1900, &[(980, 1000), (1000, 1020), (1880, 1900)], Tick::Ours),
         // A busy host wakes the witness late too, but a rebuild on the tick thread takes longer.
