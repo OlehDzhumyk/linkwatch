@@ -5,12 +5,11 @@ use crate::Role;
 use crate::api::CauseLimit;
 use crate::limits::{CAUSE_LINES_MAX, CAUSE_WINDOW};
 use std::time::Duration;
-use tokio::time::Instant;
 
 /// H1: the route and the cause make a line; the count is of the lines left out since the last one.
 #[test]
 fn each_route_and_cause_has_one_line_in_the_window() {
-    let (limit, start) = (CauseLimit::default(), Instant::now());
+    let limit = CauseLimit::default();
     let second = Duration::from_secs(1);
     let rows = [
         ("/a", "denied", Duration::ZERO, Some(0)),
@@ -25,7 +24,7 @@ fn each_route_and_cause_has_one_line_in_the_window() {
         ("/a", "denied", CAUSE_WINDOW * 5, Some(0)),
     ];
     for (i, (route, cause, at, want)) in rows.into_iter().enumerate() {
-        assert_eq!(limit.line(route, cause, start + at), want, "row {i}: {route} {cause}");
+        assert_eq!(limit.line_at(route, cause, at), want, "row {i}: {route} {cause}");
     }
 }
 
@@ -33,15 +32,15 @@ fn each_route_and_cause_has_one_line_in_the_window() {
 /// it still knows stay limited.
 #[test]
 fn endless_causes_all_appear_and_take_bounded_memory() {
-    let (limit, start) = (CauseLimit::default(), Instant::now());
+    let limit = CauseLimit::default();
     let all = CAUSE_LINES_MAX * 3;
-    let at = |i: usize| start + Duration::from_millis(i as u64);
+    let at = |i: usize| Duration::from_millis(i as u64);
     for i in 0..all {
-        assert_eq!(limit.line("/a", &format!("cause {i}"), at(i)), Some(0), "cause {i}");
+        assert_eq!(limit.line_at("/a", &format!("cause {i}"), at(i)), Some(0), "cause {i}");
         assert!(limit.len() <= CAUSE_LINES_MAX, "{} entries", limit.len());
     }
     for i in all - CAUSE_LINES_MAX..all {
-        assert_eq!(limit.line("/a", &format!("cause {i}"), at(all)), None, "cause {i} was forgotten");
+        assert_eq!(limit.line_at("/a", &format!("cause {i}"), at(all)), None, "cause {i} was forgotten");
     }
 }
 

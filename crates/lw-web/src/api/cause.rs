@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
 use std::sync::Mutex;
+use std::time::Duration;
 use tokio::time::Instant;
 
 /// The text of a 500, for [`note_cause`]. `ApiError` puts it in the extensions of its response.
@@ -26,8 +27,8 @@ pub(super) struct Cause(pub String);
 /// One journal line for each route and cause in [`CAUSE_WINDOW`]. The next line of the same cause after
 /// this time has the count of the lines that were left out. `lw_run::log::Repeats` is no fit: it counts the
 /// failed polls of a path until a good one, and has no time.
-#[derive(Default)]
 pub(crate) struct CauseLimit {
+    epoch: Instant,
     /// Random keys of the hash, new for each process.
     keys: RandomState,
     /// By the hash of the route and the cause, so the length of a cause takes no memory.
@@ -36,18 +37,25 @@ pub(crate) struct CauseLimit {
 
 /// The last written line of one route and cause.
 struct Line {
-    at: Instant,
+    /// Time since the start of the server.
+    at: Duration,
     left_out: u64,
 }
 
+impl Default for CauseLimit {
+    fn default() -> Self {
+        Self { epoch: Instant::now(), keys: RandomState::new(), lines: Mutex::default() }
+    }
+}
+
 impl CauseLimit {
-    /// Whether the line of `cause` is written `now`: the count of the lines left out before it, or
+    /// Whether the line of `cause` is written `now` (time since the server start): the count of the lines left out before it, or
     /// `None` when this one is left out too. The first line of a cause is always written: a full table
     /// forgets the oldest line, with its count.
-    pub(super) fn line(&self, route: &str, cause: &str, now: Instant) -> Option<u64> {
+    pub(super) fn line_at(&self, route: &str, cause: &str, now: Duration) -> Option<u64> {
         let key = self.keys.hash_one((route, cause));
         let mut lines = self.lines.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(l) = lines.get_mut(&key).filter(|l| now.saturating_duration_since(l.at) < CAUSE_WINDOW) {
+        if let Some(l) = lines.get_mut(&key).filter(|l| now.saturating_sub(l.at) < CAUSE_WINDOW) {
             l.left_out += 1;
             return None;
         }
@@ -56,6 +64,11 @@ impl CauseLimit {
             oldest.and_then(|k| lines.remove(&k));
         }
         Some(lines.insert(key, Line { at: now, left_out: 0 }).map_or(0, |l| l.left_out))
+    }
+
+    /// [`Self::line_at`] now.
+    fn line(&self, route: &str, cause: &str) -> Option<u64> {
+        self.line_at(route, cause, self.epoch.elapsed())
     }
 
     /// The number of lines in the table.
@@ -76,7 +89,7 @@ pub(super) async fn note_cause(State(st): State<AppState>, req: Request, next: N
         return resp;
     }
     let cause = resp.extensions().get::<Cause>().map_or("not known", |c| c.0.as_str());
-    if let Some(left_out) = st.causes.line(&route, cause, Instant::now()) {
+    if let Some(left_out) = st.causes.line(&route, cause) {
         let names = st.guest_names.get(&st).await;
         let more = if left_out > 0 { format!(" ({left_out} more since the last line)") } else { String::new() };
         tracing::warn!("web: internal error of {route}: {}{more}", journal_text(&st.data_dir, cause, &names));
