@@ -69,7 +69,7 @@ fn unknown_and_used_codes_fail_with_their_reason() {
     assert!(err.contains("Code k7mq-2xfp is already approved."), "{err}");
 }
 
-/// Task 0830: nothing listens. Each command says the same: both causes, each with its step.
+/// Task 0830: nothing listens. Each command says the same: the causes, each with its step.
 #[test]
 fn every_command_says_the_same_when_nothing_listens() {
     use crate::cli::web_token::Io;
@@ -85,7 +85,7 @@ fn every_command_says_the_same_when_nothing_listens() {
     ];
     let (_reserved, addr) = port_without_listener();
     let want = format!("{}\n", not_listening(addr));
-    assert!(want.contains("sudo systemctl start linkwatch") && want.contains("busy when it started"), "{want}");
+    assert!(want.contains("If the service is stopped") && want.contains("possibly could not take the port"), "{want}");
     for (name, command) in rows {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let ok = command(&web(addr), &host(good), &mut out, &mut err);
@@ -105,6 +105,33 @@ fn a_listener_that_is_slow_is_not_called_stopped() {
     let (mut s, _) = l.accept().unwrap();
     let question = read_request(&mut s);
     assert!(question.starts_with("GET /signin.css ") && !question.contains(TOKEN), "{question}");
+}
+
+/// Task 0849 f6: the kernel holds the port of the service, but its queue is full, so the connect gets no
+/// answer. That is slow too, not stopped.
+#[tokio::test]
+async fn a_connect_that_is_slow_is_not_called_stopped() {
+    let (socket, addr) = port_without_listener();
+    let _listener = socket.listen(0).unwrap(); // nobody accepts
+    let mut queue = Vec::new();
+    while let Ok(s) = TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)) {
+        queue.push(s);
+        assert!(queue.len() < 16, "the queue of the listener has no end");
+    }
+    let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
+    assert!(!ok);
+    assert!(err.contains("did not answer in 1 s") && err.contains("Nothing was sent or changed"), "{err}");
+}
+
+/// Task 0849 f1: the service took the request with the token and closed the connection with no answer.
+#[test]
+fn a_service_that_closes_after_the_request_can_have_done_the_change() {
+    let (addr, req) = service(String::new());
+    let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
+    assert!(!ok);
+    assert!(req.join().unwrap().contains(TOKEN), "the request did not go out");
+    assert!(err.contains("closed the connection") && err.contains("can be done already") && err.contains("web devices"), "{err}");
+    assert!(!err.contains("port") && !err.contains("busy") && !err.contains("systemctl"), "{err}");
 }
 
 /// No token, a bad file or a bad code: nothing is sent.

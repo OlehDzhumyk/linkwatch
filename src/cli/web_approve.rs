@@ -87,7 +87,7 @@ impl Service<'_> {
     /// token does it here, on a connection that [`Service::connect`] checked.
     pub(super) fn exchange(&self, method: &str, path: &str, json: Option<&str>) -> Result<Answer, String> {
         let mut s = self.connect()?;
-        s.write_all(request(method, path, self.addr, &self.token, json).as_bytes()).map_err(|_| not_listening(self.addr))?;
+        s.write_all(request(method, path, self.addr, &self.token, json).as_bytes()).map_err(|_| closed(self.addr))?;
         read_answer(s, self.addr)
     }
 
@@ -256,9 +256,21 @@ fn no_answer(addr: SocketAddr) -> String {
     let limit = web_access::ANSWER_TIMEOUT.as_secs();
     format!(
         "error: no full answer from the service on {addr} in {limit} s. A change can be done already: look before you try again: \
-         sudo linkwatch web devices, or sudo linkwatch web home"
+         {LOOK_FIRST}"
     )
 }
+
+/// The request with the token went out, or a part of it, and the service closed the connection with no
+/// answer (task 0849 f1). It held the port a moment ago, so this is no busy port.
+fn closed(addr: SocketAddr) -> String {
+    format!(
+        "error: the service on {addr} closed the connection and gave no answer; possibly it stopped or restarted just now. A change can \
+         be done already: look before you try again: {LOOK_FIRST}"
+    )
+}
+
+/// The commands that show if a change is done.
+const LOOK_FIRST: &str = "sudo linkwatch web devices, or sudo linkwatch web home";
 
 /// A 404 for the route of a command.
 pub(super) const OLDER_SERVICE: &str = "error: the running service is older than this command: sudo systemctl restart linkwatch";
@@ -308,7 +320,7 @@ fn read_answer(mut s: TcpStream, addr: SocketAddr) -> Result<Answer, String> {
     }
     let text = String::from_utf8_lossy(&buf);
     let busy = || port_busy(addr);
-    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { not_listening(addr) } else { busy() })?;
+    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| if buf.is_empty() { closed(addr) } else { busy() })?;
     let status = head.split(' ').nth(1).and_then(|c| c.parse().ok()).ok_or_else(busy)?;
     Ok(Answer { status, body: body.to_string() })
 }
