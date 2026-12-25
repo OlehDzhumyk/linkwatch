@@ -51,8 +51,13 @@ const SEQ: u32 = 1;
 /// The route of an answer of this TCP connection, now. None: not known, so no access.
 #[must_use]
 pub fn read(peer: SocketAddr, local: SocketAddr) -> Option<PeerRoute> {
+    route_of(&sys::ask(&question(peer, local)?)?)
+}
+
+/// The question for the two ends of a connection. None: an IPv6 address that is not IPv4-mapped.
+fn question(peer: SocketAddr, local: SocketAddr) -> Option<Vec<u8>> {
     let v4 = |a: SocketAddr| Some((as_v4(a.ip().to_canonical())?, a.port()));
-    route_of(&sys::ask(&request(v4(peer)?, v4(local)?))?)
+    Some(request(v4(peer)?, v4(local)?))
 }
 
 /// The route in an answer of the kernel, with the name that the interface has now.
@@ -124,6 +129,12 @@ mod tests {
     }
 
     #[test]
+    fn the_question_keeps_the_ends_and_takes_ipv4_mapped_addresses() {
+        let mapped = |(ip, port): (Ipv4Addr, u16)| SocketAddr::new(ip.to_ipv6_mapped().into(), port);
+        assert_eq!(question(mapped(PEER), mapped(LOCAL)), Some(request(PEER, LOCAL)));
+    }
+
+    #[test]
     fn only_a_unicast_route_gives_an_interface() {
         let out = || nla(RTA_OUT_IFACE, &3u32.to_ne_bytes());
         let other_seq = {
@@ -135,9 +146,10 @@ mod tests {
         ipv6[16] = 10;
         let mut cut = route(RTN_UNICAST, &[out()]);
         cut.truncate(cut.len() - 2);
+        // The literals 1 (unicast) and 5 (gateway) are the numbers of the kernel: they prove the constants.
         let rows = [
-            ("on the network of the interface", route(RTN_UNICAST, &[nla(RTA_DST, &[192, 0, 2, 50]), out()]), Some((3, false))),
-            ("a gateway", route(RTN_UNICAST, &[out(), nla(RTA_GATEWAY, &[192, 0, 2, 1])]), Some((3, true))),
+            ("on the network of the interface", route(1, &[nla(RTA_DST, &[192, 0, 2, 50]), out()]), Some((3, false))),
+            ("a gateway", route(RTN_UNICAST, &[out(), nla(5, &[192, 0, 2, 1])]), Some((3, true))),
             ("an IPv6 gateway", route(RTN_UNICAST, &[out(), nla(RTA_VIA, &[0; 18])]), Some((3, true))),
             ("a tunnel header", route(RTN_UNICAST, &[out(), nla(RTA_ENCAP, &[0; 4])]), Some((3, true))),
             ("more than one next hop", route(RTN_UNICAST, &[out(), nla(RTA_MULTIPATH, &[0; 8])]), Some((3, true))),
