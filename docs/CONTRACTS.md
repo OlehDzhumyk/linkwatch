@@ -162,11 +162,13 @@ is never counted as a kept line.
   rates, 3.8 MB for a router without counters (with the shortest pause, 5 s: 11.4 MB). Guests and evidence bundles get the codes as they are.
 - The event `router_facts` (`RouterFactsEvent`, `crates/lw-model/src/model/router_facts.rs`, task 0687): what the
   router says over UPnP: NAT, kind of connection, idle time, count of port rules, IPv6 firewall, `BOOTID.UPNP.ORG`.
-  The full set, at the first whole read of a run and at each change; one read each hour. A value is in the event
+  The full set, at the first whole read of each router and at each change; one read each hour. All of it, `iface` too, is
+  of the router that answered: another host in the address of its description is another router, and nothing of the one
+  before stays. A new `restart_number` comes with values that can be from before the restart (up to one hour old). A value is in the event
   or has a cause in `no_value`: `not_offered`, `refused` and `no_value` are "the router does not have it",
   `no_answer` and `not_asked` are "not read". A cause is never 0 or "off". `port_rules_at_least`: the count is the
-  limit of one read (64). It is a statement of the router and not a measurement. Guests get only `iface`; the
-  bundle has all but `restart_number`.
+  limit of one read (64). It is a statement of the router and not a measurement. Guests and evidence
+  bundles get only `iface`.
 - The event `public_addr` with the source `upnp` (task 0687): the outside address that the router says, asked after
   each poll. The hash has the salt of the session, so it compares with a hash of the source `stun`. The class is
   `cgnat`, `private`, or `unknown` for a global address; never `public`, which the analysis reads as "seen from the

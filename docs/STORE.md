@@ -60,11 +60,13 @@ this does not occur there.
 
 ## 4. The salt file `addr_salt` can test addresses
 
-Source: task 0225. File: `crates/lw-store/src/addr_salt.rs`.
+Source: tasks 0225 and 0687. File: `crates/lw-store/src/addr_salt.rs`.
 
-With `targets.stun`, each session has a file `addr_salt` (128 random bits, mode 0600). A
+A session has a file `addr_salt` (128 random bits, mode 0600) when linkwatch saw a public address in it: with
+`targets.stun` (the address that a server saw), or with `router.enabled` (the outside address that the router says
+over UPnP; it can also be a private one). Both use the same file. A
 `public_addr` event holds the first 16 hex digits of SHA-256(salt || address). Who holds the salt
-and the events can test every IPv4 address (2^32 hashes, seconds of work) and find the public
+and the events can test every IPv4 address (2^32 hashes, seconds of work) and find the
 address.
 
 Reason to accept: the salt never leaves the host. It is not in `meta.json`, and no API answer,

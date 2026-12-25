@@ -75,6 +75,7 @@ Measures the monitoring box itself (`host-YYYYMMDD.jsonl`, default every 10 s):
 ### UPnP IGD Poller (`crates/lw-router/src/lib.rs`)
 - Disabled by default (`[router] enabled = false`). When enabled, discovers the gateway's IGDv1/IGDv2 description XML via SSDP (`M-SEARCH` restricted to the gateway IP) or explicit `upnp_url`.
 - Polls SOAP `GetStatusInfo`, `GetCommonLinkProperties`, `GetTotalBytesReceived`/`Sent` (and `GetTotalPacketsReceived`/`Sent`), computing WAN Mbit/s, packet/s rates, uptime, physical link status, and `bytes_saturated` (when 32-bit router counters clamp at `i32`/`u32::MAX`).
+- In the pause after a poll, asks what the router says about itself (*next release*, event `router_facts`): `GetExternalIPAddress` after each poll (stored only as a class and a salted hash, event `public_addr`), and each hour `GetNATRSIPStatus`, `GetConnectionTypeInfo`, `GetIdleDisconnectTime`, `GetFirewallStatus` (IPv6) and `GetGenericPortMappingEntry` (a count, at most 64 requests). It only reads: it never adds or deletes a port rule. No report uses these values yet.
 
 ### Active LAN Device Count (`crates/lw-sense/src/lan.rs`)
 - Disabled by default (`[intervals] lan_s = 0`; valid `0` or `>= 60` s).
