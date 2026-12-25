@@ -17,7 +17,7 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | review r2 runs; merge with `--not-done-moved 0847` |
+| 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | review r2 back (f1 must, f2 nit): send round 3 to its worker when one of the two slots is free; merge with `--not-done-moved 0847` |
 | 0802 compression never deletes a good day file | `t3/task-0802` | "0802" | review r2 runs; the rest is in 0850 |
 | 0687 router over UPnP | `t3/task-0687` | "0687" | review r1 runs; line 2 of the report names a rest: needs a new task |
 | 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | worker runs, one branch for both |
