@@ -29,7 +29,7 @@ pub struct HostLevels {
     read_at: Option<u64>,
     settings_tries: u8,
     /// `sys::BUILT`; a test can say no.
-    built: bool,
+    pub(super) built: bool,
 }
 
 impl HostLevels {

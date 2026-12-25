@@ -314,7 +314,8 @@ fn a_system_without_the_files_has_no_group_and_no_name() {
     let root = t.0.join("none");
     for (built, names) in [(false, [21, 21, 21]), (true, [21 + 38 + 17, 21 + 38, 21 + 38 + 17])] {
         let mut c = Collector { built, ..Collector::new(&root, vec!["eth0".into()]) };
-        let mut levels = HostLevels { built, ..HostLevels::new(&root) };
+        let mut levels = HostLevels::new(&root);
+        levels.built = built;
         for (secs, names) in [1, 11, 61].into_iter().zip(names) {
             let mut line = c.read(secs * S);
             levels.add(secs * S, &mut line);
