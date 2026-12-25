@@ -22,7 +22,8 @@ type Cost = (&'static str, u64, u64);
 struct World {
     now: Now,
     costs: Vec<Cost>,
-    /// The request that gets an error, or no answer at all when a `!` is before its name.
+    /// The request that gets an error, no answer at all when a `!` is before its name, or an
+    /// answer without a value when a `?` is there.
     fails: Option<&'static str>,
     /// The four totals at a real time.
     totals: fn(Duration) -> [u64; 4],
@@ -47,6 +48,9 @@ impl World {
         }
         if self.fails.and_then(|name| name.strip_prefix('!')).is_some_and(asks) {
             return String::new();
+        }
+        if self.fails.and_then(|name| name.strip_prefix('?')).is_some_and(asks) {
+            return "HTTP/1.1 200 OK\r\n\r\n<Response></Response>".into();
         }
         if self.fails.is_some_and(|name| name == ALL || asks(name)) {
             return "HTTP/1.1 500 Error\r\n\r\n".into();
@@ -224,10 +228,12 @@ fn causes(samples: &[RouterSample]) -> Vec<[Option<NoRateCause>; 4]> {
 async fn a_total_that_did_not_come_has_its_cause() {
     use NoRateCause::*;
     let silent = ["!TotalBytesReceived", "!TotalBytesSent", "!TotalPacketsReceived", "!TotalPacketsSent"];
-    for (i, (name, silent)) in [RX, TX, RP, TP].into_iter().zip(silent).enumerate() {
+    let empty = ["?TotalBytesReceived", "?TotalBytesSent", "?TotalPacketsReceived", "?TotalPacketsSent"];
+    for (i, ((name, silent), empty)) in [RX, TX, RP, TP].into_iter().zip(silent).zip(empty).enumerate() {
         let one = |cause| std::array::from_fn(|k| (k == i).then_some(cause));
         let rows = [
             ("an error", Script { costs: Vec::new(), fails: Some(name) }, NoTotal, NoTotalBefore),
+            ("an answer without the total", Script { costs: Vec::new(), fails: Some(empty) }, NoTotal, NoTotalBefore),
             ("no answer", Script { costs: Vec::new(), fails: Some(silent) }, NoAnswer, NoTotalBefore),
             ("no answer in time", Script { costs: vec![(name, 3000, 0)], fails: Some(silent) }, NoAnswer, NoTotalBefore),
             ("no answer over a sleep", Script { costs: vec![(name, 100, 5000)], fails: Some(silent) }, HostSlept, HostSlept),
@@ -259,5 +265,21 @@ async fn failed_polls_have_their_cause_in_the_next_poll() {
         let night = failed(&[(LINK, 0, asleep)]);
         let got = samples_of(constant, vec![slow(&[]), night, failed(&[]), failed(&[]), slow(&[]), slow(&[])]).await;
         assert_eq!(causes(&got), [[Some(FirstPoll); 4], none, none, none, [Some(want); 4], none], "{asleep} ms asleep");
+    }
+}
+
+/// Review 0833, f4: after three failed polls nobody knows if the totals at the limit are of the same router.
+#[tokio::test]
+async fn totals_at_the_limit_are_not_marked_over_three_failed_polls() {
+    fn at_limit(_: Duration) -> [u64; 4] {
+        [u64::from(u32::MAX); 4]
+    }
+    let failed = || Script { costs: Vec::new(), fails: Some(ALL) };
+    for (failures, want) in [(2, true), (3, false)] {
+        let mut polls = vec![slow(&[])];
+        polls.extend((0..failures).map(|_| failed()));
+        polls.extend([slow(&[]), slow(&[])]);
+        let marks: Vec<bool> = samples_of(at_limit, polls).await.iter().rev().take(2).map(|s| s.bytes_saturated).collect();
+        assert_eq!(marks, [true, want], "{failures} failed polls, the last poll first");
     }
 }

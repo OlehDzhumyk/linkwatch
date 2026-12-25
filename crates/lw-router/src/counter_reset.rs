@@ -103,7 +103,7 @@ impl ResetWatch {
             // This reset cleared a counter that is at 0 now too: its next total must not show it a second time.
             self.counters.iter_mut().filter(|counter| counter.at_zero).for_each(|counter| counter.last = None);
         }
-        let known = certain(&steps, self.counters.map(|counter| counter.after_zero), mark);
+        let known = certain(&steps, mark);
         // A cause of this counter before one that another counter can make.
         self.doubts = std::array::from_fn(|i| {
             let zero = self.counters[i].after_zero || steps[i] == Some(Step::Zero);
@@ -113,8 +113,8 @@ impl ResetWatch {
     }
 
     /// For each counter: why the growth between the last two totals is not certain, so it gives no rate. None: it
-    /// is certain. Without a total that went back it is. With one, a reset can have cleared all counters, also one that grew after it.
-    /// A total of 0 gives no rate, also in the next poll. So a router that really starts at 0 has a rate again
+    /// is certain. Without a total that went back it is. With one, a reset can have cleared all counters, also one
+    /// that grew after it. A total of 0 gives no rate, also in the next poll. So a router that really starts at 0 has a rate again
     /// from its second total above 0. A counter that was never above 0 has the rate 0.
     pub(crate) fn doubts(&self) -> [Option<NoRateCause>; 4] {
         self.doubts
@@ -150,15 +150,15 @@ fn verdict(steps: &[Option<Step>; 4]) -> Option<bool> {
     steps.contains(&Some(Step::Forward)).then_some(false)
 }
 
-/// For [`ResetWatch::doubts`]; `mark` is the verdict of `steps`. `after_zero`: the counter was 0 in the poll
-/// before, so its step goes over that 0. It says nothing new about the last interval: the 0 took the rates of the
-/// others already (task 0834).
-fn certain(steps: &[Option<Step>; 4], after_zero: [bool; 4], mark: Option<bool>) -> [bool; 4] {
+/// For [`ResetWatch::doubts`]; `mark` is the verdict of `steps`. A step over a 0 counts too, so a counter that
+/// comes back from 0 with a small total takes the rates of all four a second time: the 0 can have been a failed
+/// read, and then the reset is in this interval (task 0834).
+fn certain(steps: &[Option<Step>; 4], mark: Option<bool>) -> [bool; 4] {
     let went_back = |step: &Step| match step {
         Step::Forward => false,
         Step::Reset | Step::SmallBack | Step::Back | Step::Zero => true,
     };
-    if !steps.iter().zip(after_zero).any(|(step, after_zero)| !after_zero && step.as_ref().is_some_and(went_back)) {
+    if !steps.iter().flatten().any(went_back) {
         return [true; 4];
     }
     // The poll asks for the totals one after the other. A counter that went on says nothing about a reset after

@@ -112,6 +112,18 @@ fn a_total_that_gives_no_rate_has_its_cause_and_leaves_the_others() {
     }
 }
 
+/// Task 0834: the small total after a 0 can hide a reset, so the others have a cause a second time.
+#[test]
+fn a_counter_that_comes_back_from_0_has_a_cause_for_all_four() {
+    for i in 0..4 {
+        let small = |n, total| with(grown(SMALL, n), i, Some(total));
+        let polls: Vec<_> = [grown(SMALL, 0), small(1, 0), small(2, 0), small(3, 5), small(4, 6)].into();
+        let polls: Vec<_> = (0..).zip(polls).map(|(n, totals)| (totals, at(15 * n, 0))).collect();
+        let all_four = one(i, ZeroTotal, Some(TotalWentBack));
+        assert_eq!(causes(&polls), [all(FirstPoll), all_four, one(i, ZeroTotal, None), all_four, NONE], "counter {i}");
+    }
+}
+
 /// A total that went a little back proves nothing about the others: they went on after it, or not. The last
 /// counter that went on is a proof only for the ones before it.
 #[test]

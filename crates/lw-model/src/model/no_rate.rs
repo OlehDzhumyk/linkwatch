@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 /// Why one WAN rate of a [`RouterSample`](super::RouterSample) is absent. No cause says that the router or the
 /// network is at fault: this host can make most of them too, and the text of the value says so.
 ///
-/// Two causes can be true in one poll. The first one in the order of the values here is stored: first what this
-/// host did, then what the comparison lacks, then the time, then the totals themselves. There a cause that this
+/// Two causes can be true in one poll. The first one in the order of the values here is stored: first
+/// `first_poll`, then a sleep of this host, then what the comparison lacks, then the time, then the totals themselves. There a cause that this
 /// counter shows alone goes before `total_went_back`, which another counter can make. `too_fast` is the last one:
 /// it needs a growth that nothing else puts in doubt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -46,8 +46,9 @@ pub enum NoRateCause {
     ZeroTotal,
     /// The total did not move from the 32-bit limit: the counter can have stopped there.
     AtLimit,
-    /// One of the four totals went back, and it is not certain that this counter only had a 32-bit overflow. A
-    /// total that comes back from 0 does not count here for the others: the 0 took their rates already.
+    /// One of the four totals went back, and it is not certain that this counter only had a 32-bit overflow. That
+    /// is so too for a counter that comes back from 0 with a small total: it has `zero_total`, and the other three
+    /// have this cause.
     TotalWentBack,
     /// The total grew faster than 10 Gbit/s, or than 2 million packets per second.
     TooFast,
