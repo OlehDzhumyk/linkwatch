@@ -585,3 +585,8 @@ wifi.tx_class_retries.vi
 wifi.tx_class_retries.vo
 wifi.tx_packets
 wifi.wmm
+channel_load.bss_rx_pct
+channel_load.ext_busy_pct
+survey.entries[].bss_rx_ms
+survey.entries[].ext_busy_ms
+survey.entries[].scan_ms

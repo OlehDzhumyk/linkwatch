@@ -146,7 +146,7 @@ impl Redactor {
 }
 
 fn survey_entry(e: &SurveyEntry) -> Value {
-    let SurveyEntry { freq_mhz, in_use, noise_dbm, active_ms, busy_ms, rx_ms, tx_ms } = e;
+    let SurveyEntry { freq_mhz, in_use, noise_dbm, active_ms, busy_ms, rx_ms, tx_ms, ext_busy_ms, bss_rx_ms, scan_ms } = e;
     Obj::part()
         .put("freq_mhz", freq_mhz)
         .put("in_use", in_use)
@@ -155,11 +155,14 @@ fn survey_entry(e: &SurveyEntry) -> Value {
         .put("busy_ms", busy_ms)
         .put("rx_ms", rx_ms)
         .put("tx_ms", tx_ms)
+        .put("ext_busy_ms", ext_busy_ms)
+        .put("bss_rx_ms", bss_rx_ms)
+        .put("scan_ms", scan_ms)
         .done()
 }
 
 fn channel_load(c: &ChannelLoad) -> Value {
-    let ChannelLoad { iface, freq_mhz, noise_dbm, busy_pct, rx_pct, tx_pct, interval_ms } = c;
+    let ChannelLoad { iface, freq_mhz, noise_dbm, busy_pct, rx_pct, tx_pct, interval_ms, ext_busy_pct, bss_rx_pct } = c;
     Obj::part()
         .put("iface", iface)
         .put("freq_mhz", freq_mhz)
@@ -168,6 +171,8 @@ fn channel_load(c: &ChannelLoad) -> Value {
         .put("rx_pct", rx_pct)
         .put("tx_pct", tx_pct)
         .put("interval_ms", interval_ms)
+        .put("ext_busy_pct", ext_busy_pct)
+        .put("bss_rx_pct", bss_rx_pct)
         .done()
 }
 

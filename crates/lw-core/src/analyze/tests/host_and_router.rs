@@ -194,6 +194,7 @@ fn congestion_airtime_and_router_telemetry_findings() {
                 tx_pct: Some(2.0),
                 noise_dbm: None,
                 interval_ms: 10_000,
+                ..Default::default()
             }),
         ));
     }

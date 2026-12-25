@@ -1842,3 +1842,8 @@ WifiStation.tx_class_frames
 WifiStation.tx_class_retries
 WifiStation.tx_packets
 WifiStation.wmm
+ChannelLoad.bss_rx_pct
+ChannelLoad.ext_busy_pct
+SurveyEntry.bss_rx_ms
+SurveyEntry.ext_busy_ms
+SurveyEntry.scan_ms

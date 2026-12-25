@@ -16,4 +16,13 @@ rx_pct?: number,
 /**
  * Percent of time we transmitted. Absent: not known, as `rx_pct`.
  */
-tx_pct?: number, interval_ms: number, };
+tx_pct?: number, interval_ms: number, 
+/**
+ * Percent of time that the second half of a wider channel was busy. Absent: one of the two surveys has no such
+ * counter, or it started again between them. The other shares do not depend on it.
+ */
+ext_busy_pct?: number, 
+/**
+ * Percent of time receiving frames of the own network. Absent: as `ext_busy_pct`.
+ */
+bss_rx_pct?: number, };

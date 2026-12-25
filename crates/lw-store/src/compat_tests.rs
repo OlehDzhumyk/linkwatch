@@ -142,11 +142,32 @@ fn class_counts() -> TxClassCounts {
 }
 
 fn survey() -> SurveyEntry {
-    SurveyEntry { freq_mhz: 5180, in_use: true, noise_dbm: Some(-90), active_ms: Some(1), busy_ms: Some(1), rx_ms: Some(1), tx_ms: Some(1) }
+    SurveyEntry {
+        freq_mhz: 5180,
+        in_use: true,
+        noise_dbm: Some(-90),
+        active_ms: Some(1),
+        busy_ms: Some(1),
+        rx_ms: Some(1),
+        tx_ms: Some(1),
+        ext_busy_ms: Some(1),
+        bss_rx_ms: Some(1),
+        scan_ms: Some(1),
+    }
 }
 
 fn channel_load() -> ChannelLoad {
-    ChannelLoad { iface: text(), freq_mhz: 5180, noise_dbm: Some(-90), busy_pct: 1.0, rx_pct: Some(1.0), tx_pct: Some(1.0), interval_ms: 1 }
+    ChannelLoad {
+        iface: text(),
+        freq_mhz: 5180,
+        noise_dbm: Some(-90),
+        busy_pct: 1.0,
+        rx_pct: Some(1.0),
+        tx_pct: Some(1.0),
+        interval_ms: 1,
+        ext_busy_pct: Some(1.0),
+        bss_rx_pct: Some(1.0),
+    }
 }
 
 fn scan() -> ScanReport {

@@ -530,6 +530,25 @@ fn a_station_keeps_the_frame_count_and_no_volume() {
     }
 }
 
+/// Task 0685: the bundle has the new survey counters and shares, 0 also; an absent one stays absent.
+#[test]
+fn a_survey_and_a_channel_load_keep_the_new_counters() {
+    let survey = |entry: serde_json::Value| {
+        bundled(serde_json::json!({"type": "survey", "iface": "wlo1", "entries": [entry]}))["entries"][0].clone()
+    };
+    let load = |value: &serde_json::Value| {
+        let mut line = value.clone();
+        line.as_object_mut().unwrap().insert("type".into(), "channel_load".into());
+        bundled(line)["value"].clone()
+    };
+    let old = serde_json::json!({"freq_mhz": 5180, "in_use": true});
+    let new = serde_json::json!({"freq_mhz": 5180, "in_use": true, "ext_busy_ms": 5, "bss_rx_ms": 0, "scan_ms": 3});
+    assert_eq!((survey(old.clone()), survey(new.clone())), (old, new));
+    let old = serde_json::json!({"iface": "wlo1", "freq_mhz": 5180, "busy_pct": 9.0, "interval_ms": 10_000});
+    let new = serde_json::json!({"iface": "wlo1", "freq_mhz": 5180, "busy_pct": 9.0, "interval_ms": 10_000, "ext_busy_pct": 3.0, "bss_rx_pct": 0.0});
+    assert_eq!((load(&old), load(&new)), (old, new));
+}
+
 /// The bundle copy of a stored event line, as a reader loads the line. A `type` key makes it a line of
 /// another record type.
 pub(super) fn bundled(event: serde_json::Value) -> serde_json::Value {

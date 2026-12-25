@@ -153,6 +153,17 @@ pub struct SurveyEntry {
     pub rx_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tx_ms: Option<u64>,
+    /// Time that the second half of a wider channel was busy. Absent: the driver does not give it, or did not
+    /// give it for this channel; never 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ext_busy_ms: Option<u64>,
+    /// Time of receiving frames of the own network (`rx_ms` counts the frames of every network). Absent: as `ext_busy_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bss_rx_ms: Option<u64>,
+    /// Time that the radio spent in scans, on this channel or on all of them: the driver decides which. Absent: as
+    /// `ext_busy_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_ms: Option<u64>,
 }
 
 /// Derived utilisation over the interval between two surveys of the in-use channel.
@@ -173,6 +184,13 @@ pub struct ChannelLoad {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tx_pct: Option<f64>,
     pub interval_ms: u64,
+    /// Percent of time that the second half of a wider channel was busy. Absent: one of the two surveys has no such
+    /// counter, or it started again between them. The other shares do not depend on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ext_busy_pct: Option<f64>,
+    /// Percent of time receiving frames of the own network. Absent: as `ext_busy_pct`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bss_rx_pct: Option<f64>,
 }
 
 /// One neighbouring network from a scan.

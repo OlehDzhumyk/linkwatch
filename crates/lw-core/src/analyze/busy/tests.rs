@@ -17,6 +17,7 @@ fn path(minutes: impl IntoIterator<Item = (i64, f64)>) -> IfAcc {
             rx_pct: None,
             tx_pct: None,
             interval_ms: 10_000,
+            ..Default::default()
         };
         record_load(&mut a.radio, at(60 * m + 30), &c);
     }
@@ -182,6 +183,7 @@ fn a_minute_with_two_busy_channels_leaves_the_other_time_right() {
         rx_pct: None,
         tx_pct: None,
         interval_ms: 10_000,
+        ..Default::default()
     };
     for (i, o) in a.radio.channel.on.iter_mut().enumerate() {
         o.1 = on(i as i64);

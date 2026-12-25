@@ -20,11 +20,19 @@ pub(super) fn strip(rec: &mut Record, names: &GuestNames) {
         Record::Speed(r) => strip_speed(r),
         Record::Host(h) => strip_host(h),
         Record::Counters(c) => strip_counters(c),
+        Record::Survey { iface: _, entries } => entries.iter_mut().for_each(strip_survey),
         // As stored: numbers of the radio and of the LAN, with no address and no network name.
-        Record::Survey { iface: _, entries } => {
-            for SurveyEntry { freq_mhz: _, in_use: _, noise_dbm: _, active_ms: _, busy_ms: _, rx_ms: _, tx_ms: _ } in entries {}
-        }
-        Record::ChannelLoad(ChannelLoad { iface: _, freq_mhz: _, noise_dbm: _, busy_pct: _, rx_pct: _, tx_pct: _, interval_ms: _ })
+        Record::ChannelLoad(ChannelLoad {
+            iface: _,
+            freq_mhz: _,
+            noise_dbm: _,
+            busy_pct: _,
+            rx_pct: _,
+            tx_pct: _,
+            interval_ms: _,
+            ext_busy_pct: _,
+            bss_rx_pct: _,
+        })
         | Record::Heartbeat { uptime_s: _ }
         | Record::Lan(LanSample { iface: _, prefix_len: _, probed: _, ping_alive: _, arp_alive: _, unique_seen: _ })
         // `Unknown` holds no field.
@@ -138,6 +146,25 @@ pub(super) fn drop_network_ids(w: &mut WifiStation) {
     (*tx_packets, *rx_packets, *tx_bytes, *rx_bytes) = (None, None, None, None);
     (*tx_class_frames, *tx_class_retries, *tx_class_failed) = (None, None, None);
     (*tx_airtime_us, *rx_airtime_us) = (None, None);
+}
+
+/// The totals of task 0685 go: the time of the own network follows the traffic of the home. The shares of
+/// `channel_load` stay.
+fn strip_survey(e: &mut SurveyEntry) {
+    let SurveyEntry {
+        ext_busy_ms,
+        bss_rx_ms,
+        scan_ms,
+        // As stored: numbers of the radio, with no address and no network name.
+        freq_mhz: _,
+        in_use: _,
+        noise_dbm: _,
+        active_ms: _,
+        busy_ms: _,
+        rx_ms: _,
+        tx_ms: _,
+    } = e;
+    (*ext_busy_ms, *bss_rx_ms, *scan_ms) = (None, None, None);
 }
 
 /// Every network of a scan loses its name and BSSID (the BSSID becomes empty: it is not optional).

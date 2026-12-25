@@ -459,6 +459,27 @@ fn a_guest_gets_the_radio_facts_without_the_totals() {
     assert_eq!(serde_json::to_value(seen).unwrap(), kept);
 }
 
+/// Task 0685: a guest sees the shares of the channel, and of a survey only the values of before.
+#[test]
+fn a_guest_gets_the_channel_shares_without_the_new_totals() {
+    let seen = |line: &serde_json::Value| -> serde_json::Value {
+        let rec: Record = serde_json::from_value(line.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&rec).unwrap(), *line, "each name is a field");
+        let e = Envelope { rec, ..env(EventKind::Unknown) };
+        assert_eq!(*for_role(&e, &Reader::Owner), e, "the owner gets the line as stored");
+        serde_json::to_value(&for_role(&e, &guest()).rec).unwrap()
+    };
+    let load = serde_json::json!({"type": "channel_load", "iface": "wlo1", "freq_mhz": 5180, "busy_pct": 9.0, "rx_pct": 4.0,
+        "tx_pct": 1.0, "interval_ms": 10_000, "ext_busy_pct": 3.0, "bss_rx_pct": 2.0});
+    assert_eq!(seen(&load), load);
+    let survey = |entry: serde_json::Value| serde_json::json!({"type": "survey", "iface": "wlo1", "entries": [entry]});
+    let old = serde_json::json!({"freq_mhz": 5180, "in_use": true, "active_ms": 9, "busy_ms": 8, "rx_ms": 7, "tx_ms": 6});
+    let mut stored = old.clone();
+    let new = serde_json::json!({"ext_busy_ms": 5, "bss_rx_ms": 4, "scan_ms": 3});
+    stored.as_object_mut().unwrap().extend(new.as_object().unwrap().clone());
+    assert_eq!(seen(&survey(stored)), survey(old));
+}
+
 /// Task 0491: the form rule of free text. The rows of each form are the table of
 /// `lw_model::mask_text` (task 0492); this one pins that the guest view reads the guest audience.
 #[test]

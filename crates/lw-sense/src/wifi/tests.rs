@@ -16,6 +16,7 @@ fn survey(t: u64, busy: u64, rx: u64, tx: u64) -> SurveyEntry {
         busy_ms: Some(busy),
         rx_ms: Some(rx),
         tx_ms: Some(tx),
+        ..Default::default()
     }
 }
 
@@ -81,6 +82,48 @@ fn a_missing_rx_or_tx_counter_is_an_unknown_share() {
         let l = channel_load(&at(1000, 100, first), &at(2000, 400, second), "w").unwrap();
         assert_eq!((l.rx_pct, l.tx_pct), want, "{case}");
         assert_eq!(l.busy_pct, 30.0, "{case}");
+    }
+}
+
+/// Task 0685 (V36). The ids are literals of `include/uapi/linux/nl80211.h` (Linux 6.8). A counter that is absent or
+/// of a bad length is absent in the entry, and the values of before stay.
+#[test]
+fn the_survey_has_the_second_half_the_own_network_and_the_scans() {
+    const NEW: [(u16, &str); 3] = [(6, "ext_busy_ms"), (11, "bss_rx_ms"), (9, "scan_ms")];
+    let entry = |more: &[Vec<u8>]| {
+        let info =
+            [&[nla(1, &5180u32.to_ne_bytes()), nla(4, &900u64.to_ne_bytes()), nla(5, &90u64.to_ne_bytes())][..], more].concat().concat();
+        serde_json::to_value(parse_survey(&nla(0x8000 | ATTR_SURVEY_INFO, &info)).unwrap().unwrap()).unwrap()
+    };
+    let old = serde_json::json!({"freq_mhz": 5180, "in_use": false, "active_ms": 900, "busy_ms": 90});
+    assert_eq!(entry(&[]), old);
+    for (id, key) in NEW {
+        for (data, want) in [(7u64.to_ne_bytes().to_vec(), Some(7)), (vec![0; 8], Some(0)), (vec![1, 2, 3], None)] {
+            let mut line = old.clone();
+            line.as_object_mut().unwrap().extend(want.map(|ms: u64| (key.to_string(), ms.into())));
+            assert_eq!(entry(&[nla(id, &data)]), line, "{key}: {data:?}");
+        }
+    }
+}
+
+/// Task 0685 (V36): the two new shares. A counter that is absent or lower costs its own share only.
+#[test]
+fn the_shares_of_the_second_half_and_of_the_own_network() {
+    type Pair = (Option<u64>, Option<u64>);
+    type Row = (&'static str, Pair, Pair, (Option<f64>, Option<f64>));
+    // (case, second half and own network of the first survey, of the second one, the shares)
+    let rows: [Row; 5] = [
+        ("both", (Some(0), Some(10)), (Some(250), Some(110)), (Some(25.0), Some(10.0))),
+        ("no change: a measured zero", (Some(5), Some(5)), (Some(5), Some(5)), (Some(0.0), Some(0.0))),
+        ("neither", (None, None), (None, None), (None, None)),
+        ("each in one survey only", (None, Some(1)), (Some(1), None), (None, None)),
+        ("the second half started again", (Some(500), Some(0)), (Some(3), Some(100)), (None, Some(10.0))),
+    ];
+    for (case, first, second, want) in rows {
+        let at = |t, busy, (ext_busy_ms, bss_rx_ms)| SurveyEntry { ext_busy_ms, bss_rx_ms, ..survey(t, busy, 0, 0) };
+        let l = channel_load(&at(1000, 100, first), &at(2000, 400, second), "w").unwrap();
+        assert_eq!((l.ext_busy_pct, l.bss_rx_pct), want, "{case}");
+        assert_eq!((l.busy_pct, l.rx_pct, l.tx_pct), (30.0, Some(0.0), Some(0.0)), "{case}: the shares of before");
     }
 }
 
