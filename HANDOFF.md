@@ -19,7 +19,7 @@ Updated: 2026-12-25 by coordinator thread 13 (wave closed: 0700, 0853, 0668 merg
 |------|--------|-----------|-------------|
 | Analysis concept (owner 2026-12-25) | – | – | first the clean-up of documents and tasks (section 3, row 0), then recheck paths and ids of the draft `.git/briefs/analysis-concept.md`, then Fable 5.2 (`claude-fable-5-2`, `high`). It must not see the audit |
 | 0684 CPU, interrupts, own load | `t3/task-0684` | "0684" (child of coordinator thread 14) | report `.git/handover/report-0684.md`, then review |
-| 0856 documents say what is true | `t3/task-0856` | "0856" (child of coordinator thread 14) | report `.git/handover/report-0856.md`, then review; after the merge 0855 and the concept |
+| 0856 documents say what is true | `t3/task-0856` | "0856" (child of coordinator thread 14) | round 2: f1 of `reviews/*-0856-*-r1.md`; after the merge 0855 and the concept |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
@@ -31,7 +31,7 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
 0. Clean-up of 2026-12-25: tasks and reviews are done; documents are 0856. Then 0855 (owner: yes), then the concept, then 0857 (before 0755).
 1. Collectors: 0763 first (before 0670, 0673), 0844, 0643, 0651, 0669, 0670, 0671, 0673, 0674, 0760 (before 0672), 0762 (before 0686), 0847, 0688, 0692 (before 0682), 0686 (split it: heat and power; cable and bus; L5; L6). 0822 with the first collector that changes IPv6.
-   Small: 0699, 0854, 0801, 0831, 0841, 0845, 0850, 0852, 0859 (before a release), 0858.
+   Small: 0699, 0854, 0801, 0831, 0841, 0845, 0850, 0852, 0860, 0859 (before a release), 0858.
    Then one recording of 7 days on lab (0755); the owner names the day. 0675 is off by default and does not block it.
 2. Analysis (not before the concept): 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0701 before 0644 and before an analysis reads `adapter_at`.
