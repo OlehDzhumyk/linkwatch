@@ -3,7 +3,7 @@
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run `ak handoff check`
      in the main checkout. Max 80 lines, 6000 bytes. No history: git, task files, CHANGELOG. -->
 
-Updated: 2026-12-25 by coordinator thread 13 (wave 0668 + 0700 runs)
+Updated: 2026-12-25 by coordinator thread 13 (wave: 0700 merged, no CI yet)
 
 ## 1. State
 - master HEAD: 0fef7bef plus task files — CI: green at 0fef7bef, pushed 2026-12-25. Two workers run (section 2) — last release: v1.1.1
@@ -18,7 +18,7 @@ Updated: 2026-12-25 by coordinator thread 13 (wave 0668 + 0700 runs)
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0668 who refused, late answers | `t3/task-0668` | "0668 who refused, late answers" | read `.git/handover/report-0668.md`; Opus review, merge `--no-ci` |
-| 0700 router MAC is missing (f1-f4) | `t3/task-0700` | "0700 router MAC is missing" | read `.git/handover/report-0700.md`; review; the owner sees the golden diff; merge |
+| 0853 tests and texts of the service file | `t3/task-0853` | "0853 service file tests" | read `.git/handover/report-0853.md`, review, merge |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
@@ -28,7 +28,7 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Collectors: 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0854 (after 0668 and 0700), 0801, 0831, 0842, 0845, 0850, 0852, 0853.
+1. Collectors: 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0854 (after 0668), 0801, 0831, 0842, 0845, 0850, 0852.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.

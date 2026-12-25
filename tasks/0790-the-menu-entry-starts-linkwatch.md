@@ -18,6 +18,7 @@ Today the entry opens a page that asks for a token, and the person needs a termi
 - [ ] A window says what linkwatch sends and how much, then asks for the password. The service starts and the page opens signed in. Cancel starts nothing.
 - [ ] The token or code is in no list of processes, no log and no browser history.
 - [ ] A second account without rights gets a clear text and no data (section 10). A server without a desktop has no change.
+- [ ] From 0853: the built program runs one time with a service file and one time with a closed one (`verify-linkwatch`).
 
 ## How to check
 
