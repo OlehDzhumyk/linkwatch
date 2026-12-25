@@ -2,7 +2,7 @@
 //! system or program is in the record.
 
 use super::Obj;
-use crate::model::{CpuCounters, LinkInterrupts, OwnCounters};
+use crate::model::{CpuCounters, LinkInterrupts, OwnCounters, SystemLevels};
 use serde_json::Value;
 
 pub(super) fn cpu_counters(c: &CpuCounters) -> Value {
@@ -44,5 +44,31 @@ pub(super) fn own_counters(o: &OwnCounters) -> Value {
         .put("own_cpu_wait_us", own_cpu_wait_us)
         .put("own_forced_switches", own_forced_switches)
         .put("own_rss_kb", own_rss_kb)
+        .done()
+}
+
+pub(super) fn system_levels(s: &SystemLevels) -> Value {
+    let SystemLevels {
+        secs,
+        cpu_governor,
+        cpu_idle_exit_us,
+        swap_total_kb,
+        swap_used_kb,
+        disk_reads,
+        disk_read_ms,
+        disk_writes,
+        disk_write_ms,
+        fs_errors: _, // a raw total since the file system was made, as `TxWatchdog::total`
+    } = s;
+    Obj::part()
+        .put("secs", secs)
+        .put("cpu_governor", cpu_governor)
+        .put("cpu_idle_exit_us", cpu_idle_exit_us)
+        .put("swap_total_kb", swap_total_kb)
+        .put("swap_used_kb", swap_used_kb)
+        .put("disk_reads", disk_reads)
+        .put("disk_read_ms", disk_read_ms)
+        .put("disk_writes", disk_writes)
+        .put("disk_write_ms", disk_write_ms)
         .done()
 }

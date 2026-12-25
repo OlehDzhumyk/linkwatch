@@ -4,7 +4,7 @@
 use super::*;
 use crate::hot_add::IfaceList;
 use crate::model::{ReaderName, ReaderWhy};
-use crate::reader_state::{COUNTER_READERS, Read, source_read};
+use crate::reader_state::{COUNTER_READERS, ONE_TIME_READERS, Read, source_read};
 use lw_sense::run_counters::{Collector, HostLevels, SourceRead};
 use lw_sense::sentinels::Sentinels;
 use lw_sense::tx_watchdog::{PathRead, TxWatchdogs};
@@ -31,7 +31,7 @@ pub(super) async fn counters_loop(ctx: Ctx) -> anyhow::Result<()> {
 /// [`counters_loop`] with the files below `root`.
 async fn counters_loop_in(root: PathBuf, ctx: Ctx) -> anyhow::Result<()> {
     let at = root.clone();
-    let mut read = with_watchdogs(root, following(ctx.ifaces.clone(), move |names| host_read(at.clone(), names)));
+    let mut read = with_watchdogs(root, ctx.cfg.data_dir.clone(), following(ctx.ifaces.clone(), move |names| host_read(at.clone(), names)));
     let with_echoes = move || {
         let mut now = read();
         echo::add(&mut now.0);
@@ -57,14 +57,15 @@ struct Results {
 /// The counters of one read, and what each reader says.
 type HostReads = (RunCounters, Results);
 
-/// Adds the transmit watchdog and the levels of 60 s to each read. They are outside of [`following`]: a path that joins
+/// Adds the transmit watchdog and the levels of 60 s to each read. `data` is the folder with the sessions. They are outside of [`following`]: a path that joins
 /// does not end the comparison of the others, and does not bring the settings a second time.
 fn with_watchdogs(
     root: impl Into<PathBuf>,
+    data: impl Into<PathBuf>,
     mut read: impl FnMut() -> HostReads + Send + 'static,
 ) -> impl FnMut() -> HostReads + Send + 'static {
     let root = root.into();
-    let (mut levels, mut watchdogs) = (HostLevels::new(&root), TxWatchdogs::new(root));
+    let (mut levels, mut watchdogs) = (HostLevels::new(&root, data), TxWatchdogs::new(root));
     move || {
         let (mut counters, mut results) = read();
         results.watchdogs = watchdogs.add(&mut counters);
@@ -84,8 +85,7 @@ fn note_results(ctx: &Ctx, linux: bool, results: Option<Results>) {
         return COUNTER_READERS.into_iter().for_each(|r| ctx.note_read(r, None, Read::NotHere(ReaderWhy::NotBuilt)));
     }
     let Some(sources) = sources else {
-        // The settings are read one time: a later read that hangs says nothing about them.
-        let periodic = COUNTER_READERS.into_iter().filter(|r| *r != ReaderName::TcpSettings);
+        let periodic = COUNTER_READERS.into_iter().filter(|r| !ONE_TIME_READERS.contains(r));
         return periodic.for_each(|r| ctx.note_read(r, None, Read::Bad(ReaderWhy::NoAnswer)));
     };
     for (reader, result) in sources {

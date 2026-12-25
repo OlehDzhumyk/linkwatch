@@ -106,7 +106,7 @@ fn the_kernel_gives_two_values_of_the_main_thread_only() {
         let after = mine();
         (after.0 - before.0, after.1 - before.1)
     };
-    let (worked_ns, slept) = std::thread::spawn(work).join().unwrap();
+    let (worked_ns, slept) = std::thread::scope(|s| s.spawn(work).join().unwrap());
     let (main_after, ticks) = (main(), process() - process_before);
     assert!(worked_ns >= 200_000_000 && slept >= 100, "{worked_ns} {slept}");
     assert!(main_after.0 - main_before.0 < worked_ns / 2, "schedstat of the process is that of the main thread");

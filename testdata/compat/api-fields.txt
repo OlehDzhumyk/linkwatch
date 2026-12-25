@@ -2070,3 +2070,31 @@ ReaderName = "own_cpu"
 ReaderName = "own_status"
 ReaderName = "own_wait"
 RunCounters.own
+CpuGovernor
+CpuGovernor = "conservative"
+CpuGovernor = "mixed"
+CpuGovernor = "ondemand"
+CpuGovernor = "other"
+CpuGovernor = "performance"
+CpuGovernor = "powersave"
+CpuGovernor = "schedutil"
+CpuGovernor = "userspace"
+ReaderName = "cpu_governor"
+ReaderName = "cpu_idle"
+ReaderName = "fs_errors"
+ReaderName = "session_disk"
+ReaderName = "swap"
+ReaderName = "virtual_machine"
+RunCounters.system
+RunCounters.virtual_machine
+SystemLevels
+SystemLevels.cpu_governor
+SystemLevels.cpu_idle_exit_us
+SystemLevels.disk_read_ms
+SystemLevels.disk_reads
+SystemLevels.disk_write_ms
+SystemLevels.disk_writes
+SystemLevels.fs_errors
+SystemLevels.secs
+SystemLevels.swap_total_kb
+SystemLevels.swap_used_kb

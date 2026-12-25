@@ -347,7 +347,7 @@ pub use transport_counters::{
     TcpExtCounters, TcpSettings, UdpCounters,
 };
 mod cpu_counters; // task 0684
-pub use cpu_counters::{CpuCounters, LinkInterrupts, OwnCounters};
+pub use cpu_counters::{CpuCounters, CpuGovernor, LinkInterrupts, OwnCounters, SystemLevels};
 mod reader_state; // task 0667
 pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
 mod probe_detail; // task 0668

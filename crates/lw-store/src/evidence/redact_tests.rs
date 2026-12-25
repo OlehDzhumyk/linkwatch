@@ -617,17 +617,24 @@ fn a_counters_line_keeps_what_the_host_did() {
             "cpu_busiest_pct": 0.0, "cpu_irq_pct": 1.5, "cpu_softirq_pct": 2.5, "cpu_iowait_pct": 3.5, "cpu_steal_pct": 4.5,
             "procs_running": 0, "procs_blocked": 6, "net_softirqs": 7, "net_softirqs_busiest_pct": 8.5, "irq_stall_us": 9
         },
-        "own": {"own_cpu_ms": 0, "own_cpu_wait_us": 21, "own_forced_switches": 22, "own_rss_kb": 23}
+        "own": {"own_cpu_ms": 0, "own_cpu_wait_us": 21, "own_forced_switches": 22, "own_rss_kb": 23},
+        "system": {
+            "secs": 60.0, "cpu_governor": "schedutil", "cpu_idle_exit_us": 31, "swap_total_kb": 32, "swap_used_kb": 0,
+            "disk_reads": 33, "disk_read_ms": 34, "disk_writes": 35, "disk_write_ms": 36, "fs_errors": 37
+        },
+        "virtual_machine": false
     }"#,
     )
     .unwrap();
-    // Each value but one is a source of `not_seen` too.
-    let groups = ["cpu", "own"];
+    // Each value but two is a source of `not_seen` too.
+    let groups = ["cpu", "own", "system"];
     let mut names: Vec<String> = groups.iter().flat_map(|g| line[*g].as_object().unwrap().keys().cloned()).collect();
-    names.retain(|n| n != "net_softirqs_busiest_pct");
-    names.push("eth0:interrupts".into());
+    names.retain(|n| n != "net_softirqs_busiest_pct" && n != "secs");
+    names.extend(["eth0:interrupts", "virtual_machine"].map(String::from));
     line["not_seen"] = serde_json::json!(names);
     let mut want = line.clone();
+    // A raw total stays in the session.
+    want["system"].as_object_mut().unwrap().remove("fs_errors");
     want["ts"] = bundled(line.clone())["ts"].clone();
     assert_eq!(bundled(line), want);
 }

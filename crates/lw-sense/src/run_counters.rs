@@ -33,6 +33,10 @@ mod sys;
 #[cfg(not(target_os = "linux"))]
 #[path = "run_counters/sys_other.rs"]
 mod sys;
+mod system;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod system_tests;
 #[cfg(test)]
 mod tests;
 mod transport;

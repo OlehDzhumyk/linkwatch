@@ -1,7 +1,7 @@
 //! The guest rules of what the measuring host did (task 0684): shares, changes and levels of the whole host, without a name
 //! of a device, disk or program. The build stops here at a new field.
 
-use crate::model::{CpuCounters, LinkInterrupts, OwnCounters};
+use crate::model::{CpuCounters, LinkInterrupts, OwnCounters, SystemLevels};
 
 pub(super) fn keep_cpu_counters(c: &CpuCounters) {
     let CpuCounters {
@@ -25,4 +25,21 @@ pub(super) fn keep_link_interrupts(i: Option<&LinkInterrupts>) {
 
 pub(super) fn keep_own_counters(o: &OwnCounters) {
     let OwnCounters { own_cpu_ms: _, own_cpu_wait_us: _, own_forced_switches: _, own_rss_kb: _ } = o;
+}
+
+/// The error count of the file system is a raw total: it goes, as that of the transmit watchdog.
+pub(super) fn strip_system_levels(s: &mut SystemLevels) {
+    let SystemLevels {
+        secs: _,
+        cpu_governor: _,
+        cpu_idle_exit_us: _,
+        swap_total_kb: _,
+        swap_used_kb: _,
+        disk_reads: _,
+        disk_read_ms: _,
+        disk_writes: _,
+        disk_write_ms: _,
+        fs_errors,
+    } = s;
+    *fs_errors = None;
 }

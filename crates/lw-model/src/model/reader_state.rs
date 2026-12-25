@@ -68,6 +68,20 @@ pub enum ReaderName {
     /// The files `status` of the process and of its threads: `own_rss_kb` and `own_forced_switches` in `own`. The state is
     /// that of `/proc/self/status`.
     OwnStatus,
+    /// The files `scaling_governor`: `cpu_governor` in `system` of the records `counters` (Linux, task 0684).
+    CpuGovernor,
+    /// The files of `cpuidle`: `cpu_idle_exit_us` in `system`.
+    CpuIdle,
+    /// The swap lines of `/proc/meminfo`: `swap_total_kb` and `swap_used_kb` in `system`.
+    Swap,
+    /// The line of the disk with the session in `/proc/diskstats`: `disk_*` in `system`. `no_source`: the file system has no
+    /// such line, as tmpfs, btrfs and overlay.
+    SessionDisk,
+    /// The error count of ext4: `fs_errors` in `system`. `no_source`: another file system.
+    FsErrors,
+    /// The flags in `/proc/cpuinfo`: `virtual_machine` in the records `counters`, one time for each run. `no_source`: this
+    /// processor has no such list, as ARM.
+    VirtualMachine,
     /// A name of a newer version.
     #[serde(other)]
     Other,

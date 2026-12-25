@@ -1,5 +1,5 @@
 //! The levels of the host that are read each 60 s, and the TCP settings (task 0683): the sockets, the connection
-//! table of the firewall and the multicast groups.
+//! table of the firewall and the multicast groups. `system.rs` has the levels of task 0684, read in the same rounds.
 //!
 //! | Case | Stored | `not_seen` |
 //! |---|---|---|
@@ -7,10 +7,12 @@
 //! | Due, a value | the group with the value, 0 also | - |
 //! | Due, no file, no right, or no such value | the group without the field; for `igmp` no group | the name |
 //! | Settings: a value was read | the group, in this one line of the run | the names of the others |
-//! | Settings: nothing was read | no group; a new try in the next round, at most `SETTINGS_TRIES` | each name |
+//! | Settings: nothing was read | no group; a new try in the next round, at most `TRIES` | each name |
+//! | `virtual_machine` | as the settings | its name |
 //! | A system without these files (`sys::BUILT`) | no group | - |
 
 use super::sys;
+use super::system::{SystemRead, virtual_machine};
 use super::transport::{SourceRead, outcome};
 use crate::model::{CongestionControl, IgmpLevel, IgmpQuerier, ReaderName, RunCounters, SocketLevels, TcpSettings};
 use std::io;
@@ -19,8 +21,8 @@ use std::str::FromStr;
 
 /// A level moves slowly, and one number each 60 s costs a sixth of one each 10 s (inventory, section 3).
 const EVERY_NS: u64 = 60_000_000_000;
-/// The tries to read the settings. `reader_state` says that a reader failed only after three failed reads.
-const SETTINGS_TRIES: u8 = 3;
+/// The tries to read a value that is read one time for a run. `reader_state` says that a reader failed only after three failed reads.
+const TRIES: u8 = 3;
 
 /// Reads the levels and the settings. It lives for the whole run: a path that joins does not start it again.
 pub struct HostLevels {
@@ -28,14 +30,17 @@ pub struct HostLevels {
     /// The monotonic time of the last round that was due.
     read_at: Option<u64>,
     settings_tries: u8,
+    virtual_tries: u8,
+    system: SystemRead,
     /// `sys::BUILT`; a test can say no.
     pub(super) built: bool,
 }
 
 impl HostLevels {
-    /// `root` is `/` in use, a fake tree in tests.
-    pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), read_at: None, settings_tries: SETTINGS_TRIES, built: sys::BUILT }
+    /// `root` is `/` in use, a fake tree in tests. `data` is the folder with the sessions.
+    pub fn new(root: impl Into<PathBuf>, data: impl Into<PathBuf>) -> Self {
+        let system = SystemRead::new(data.into());
+        Self { root: root.into(), read_at: None, settings_tries: TRIES, virtual_tries: TRIES, system, built: sys::BUILT }
     }
 
     /// Adds the levels at the monotonic time `mono_ns` to `out` when they are due, and gives the result of each source
@@ -47,10 +52,17 @@ impl HostLevels {
         self.read_at = Some(mono_ns);
         let mut sources = add_sockets(&self.root, out).to_vec();
         sources.push((ReaderName::IgmpGroups, add_igmp(&self.root, out)));
+        sources.extend(self.system.add(&self.root, mono_ns, out));
         if self.settings_tries > 0 {
             let read = add_settings(&self.root, out);
             self.settings_tries = if read.is_ok() { 0 } else { self.settings_tries - 1 };
             sources.push((ReaderName::TcpSettings, read));
+        }
+        if self.virtual_tries > 0 {
+            let read = virtual_machine(&self.root);
+            self.virtual_tries = if read.is_ok() { 0 } else { self.virtual_tries - 1 };
+            sources.push((ReaderName::VirtualMachine, outcome(&read, true)));
+            out.virtual_machine = seen("virtual_machine", read.ok(), &mut out.not_seen);
         }
         sources
     }

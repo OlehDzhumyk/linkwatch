@@ -18,6 +18,10 @@ pub(super) fn names(_dir: &Path) -> std::io::Result<Vec<String>> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
+pub(super) fn device(_path: &Path) -> std::io::Result<(u32, u32)> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 pub(super) fn exists(_file: &Path) -> bool {
     false
 }

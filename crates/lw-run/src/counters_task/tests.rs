@@ -103,7 +103,7 @@ fn a_path_that_joins_does_not_end_the_watchdog_comparison() {
     put(root.path(), "proc/sys/net/ipv4/tcp_ecn", "2\n");
     let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
     let at = root.path().to_path_buf();
-    let mut read = with_watchdogs(root.path(), following(list.clone(), move |names| host_read(at.clone(), names)));
+    let mut read = with_watchdogs(root.path(), root.path(), following(list.clone(), move |names| host_read(at.clone(), names)));
     let mut line = || {
         let c = read().0;
         let watchdogs = c.links.into_iter().map(|l| l.tx_watchdog.map(|w| (w.total, w.grew, w.why))).collect::<Vec<_>>();
@@ -166,7 +166,7 @@ async fn the_session_says_for_each_source_of_the_packet_counters_if_it_was_read(
     use crate::model::ReaderState::{Failed, NotHere, On};
     let sources = || vec![(ReaderName::ProcSnmp, Ok(())), (ReaderName::Conntrack, Err(std::io::ErrorKind::NotFound))];
     let good = [(ReaderName::ProcSnmp, On, None), (ReaderName::Conntrack, NotHere, Some(ReaderWhy::NoSource))];
-    let hang = COUNTER_READERS.into_iter().filter(|r| *r != ReaderName::TcpSettings).map(|r| (r, Failed, Some(ReaderWhy::NoAnswer)));
+    let hang = COUNTER_READERS.into_iter().filter(|r| !ONE_TIME_READERS.contains(r)).map(|r| (r, Failed, Some(ReaderWhy::NoAnswer)));
     let not_built = || COUNTER_READERS.map(|r| (r, NotHere, Some(ReaderWhy::NotBuilt))).to_vec();
     let rows = [(true, true, good.to_vec()), (true, false, hang.collect()), (false, true, not_built()), (false, false, not_built())];
     for (linux, reads, want) in rows {
@@ -204,8 +204,18 @@ async fn the_loop_stores_the_watchdog_and_says_that_each_source_was_read() {
         ("proc/softirqs", "  CPU0\nNET_TX: 1\nNET_RX: 2\n"),
         ("proc/pressure/irq", "full avg10=0.00 avg60=0.00 avg300=0.00 total=9\n"),
         ("proc/sys/net/ipv4/tcp_ecn", "2\n"),
+        ("sys/devices/system/cpu/cpufreq/policy0/scaling_governor", "schedutil\n"),
+        ("sys/devices/system/cpu/cpu0/cpuidle/state0/disable", "0\n"),
+        ("sys/devices/system/cpu/cpu0/cpuidle/state0/latency", "0\n"),
+        ("proc/meminfo", "SwapTotal: 0 kB\nSwapFree: 0 kB\n"),
+        ("sys/fs/ext4/fake-disk/errors_count", "0\n"),
+        ("proc/cpuinfo", "flags : fpu hypervisor\n"),
     ];
     files.iter().for_each(|(file, text)| put(root.path(), file, text));
+    // The disk with the session is that of the test folder: its number is the one of the mount list.
+    let device = std::os::unix::fs::MetadataExt::dev(&std::fs::metadata(data.path()).unwrap());
+    let (major, minor) = ((device >> 8) & 0xfff, (device & 0xff) | ((device >> 12) & 0xf_ff00));
+    put(root.path(), "proc/diskstats", &format!("{major} {minor} fake-disk 1 2 3 4 5 6 7 8 9 10 11\n"));
     let (ctx, stop) = ctx_on(data.path(), &["fake0", "fake1"], Config::default()).await;
     let mut feed = ctx.live.feed.subscribe();
     let mut states = Vec::new();
@@ -285,11 +295,12 @@ async fn a_dropped_trace_request_is_in_the_session() {
     assert!(stored.iter().skip(1).all(Option::is_none), "{stored:?}");
 }
 
-/// The cost of one hour of reads on this host with two paths, as stored lines.
-/// `cargo test -p lw-run counters_cost -- --ignored --nocapture`.
+/// The cost of the reads on this host with two paths, at their real pace for 10 minutes: the changes and the levels of
+/// 60 s are those of a run. `cargo test -p lw-run counters_cost -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement on a Linux host, not a check"]
 fn counters_cost() {
+    const READS: u64 = 60;
     // The CPU time of this thread in ns: the first field of its schedstat.
     let cpu_ns = || -> u64 {
         let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
@@ -299,23 +310,36 @@ fn counters_cost() {
         std::fs::read_dir("/sys/class/net").unwrap().filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
     names.sort();
     names.truncate(2);
-    let mut read = with_watchdogs("/", host_read("/", names.clone()));
-    let (mut last, _) = read();
-    let per_hour = 3600 / limits::EVERY.as_secs();
-    let (before, mut bytes) = (cpu_ns(), 0);
-    for seq in 0..per_hour {
-        (last, _) = read();
+    let mut read = with_watchdogs("/", ".", host_read("/", names.clone()));
+    read();
+    let bytes = |c: &RunCounters| serde_json::to_vec(c).unwrap().len();
+    let (mut all, mut of_0684, mut cpu, mut not_seen) = (0, 0, 0, Vec::new());
+    for seq in 0..READS {
+        std::thread::sleep(limits::EVERY);
+        let start = cpu_ns();
+        let (counters, _) = read();
+        cpu += cpu_ns() - start;
+        let mut old = RunCounters { cpu: None, own: None, system: None, virtual_machine: None, ..counters.clone() };
+        old.links.iter_mut().for_each(|l| l.interrupts = None);
+        old.not_seen.retain(|n| !n.starts_with("own_") && !n.starts_with("cpu_") && !n.starts_with("disk_") && !n.ends_with(":interrupts"));
         let line = Envelope {
             v: SCHEMA_VERSION,
             run: "0123456789abcdef0123456789abcdef".into(),
             seq: 100_000 + seq,
             ts: chrono::Utc::now(),
             mono_ns: clock::mono_ns(),
-            rec: Record::Counters(last.clone()),
+            rec: Record::Counters(counters.clone()),
         };
-        bytes += serde_json::to_vec(&line).unwrap().len() + 1;
+        all += serde_json::to_vec(&line).unwrap().len() + 1;
+        of_0684 += bytes(&counters) - bytes(&old);
+        not_seen = counters.not_seen;
     }
-    let cpu_ms = (cpu_ns() - before) as f64 / 1e6;
-    println!("interfaces {names:?}; not seen {:?}", last.not_seen);
-    println!("cost: {cpu_ms:.1} ms CPU per hour; {} bytes per day ({} bytes per line)", bytes * 24, bytes / per_hour as usize);
+    let per_day = 86_400 / limits::EVERY.as_secs() / READS;
+    println!("{} interfaces; not seen in the last read: {not_seen:?}", names.len());
+    println!(
+        "cost: {:.2} ms CPU per read; {} bytes per day, {} of them of task 0684",
+        cpu as f64 / 1e6 / READS as f64,
+        all as u64 * per_day,
+        of_0684 as u64 * per_day
+    );
 }

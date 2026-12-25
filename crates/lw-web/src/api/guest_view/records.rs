@@ -1,7 +1,7 @@
 //! The guest rules of the records: what a reader that is not the owner loses of each record type.
 //! Every type and every field is named, with no `_` arm and no `..` (see the parent module).
 
-use super::cpu::{keep_cpu_counters, keep_link_interrupts, keep_own_counters};
+use super::cpu::{keep_cpu_counters, keep_link_interrupts, keep_own_counters, strip_system_levels};
 use super::events::strip_event;
 use super::transport::{keep_link_packets, keep_packet_counters, keep_socket_levels, keep_tcp_settings};
 use super::{hide_addresses, holds_private, scrub_in_place};
@@ -268,6 +268,8 @@ fn strip_counters(c: &mut RunCounters) {
         own,
         sockets,
         tcp_settings,
+        system,
+        virtual_machine: _,
         echo_wrong_token: _,
         echo_late_unwatched: _,
         not_seen,
@@ -309,6 +311,9 @@ fn strip_counters(c: &mut RunCounters) {
     }
     if let Some(s) = tcp_settings {
         keep_tcp_settings(s);
+    }
+    if let Some(s) = system {
+        strip_system_levels(s);
     }
     not_seen.retain(|source| !holds_private(source));
 }

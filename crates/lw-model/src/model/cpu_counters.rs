@@ -99,3 +99,66 @@ pub struct OwnCounters {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_rss_kb: Option<u64>,
 }
+
+/// The clock rule, the sleep of the CPUs, swap and the disk with the session, only in the lines of a round that read them
+/// (each 60 s).
+///
+/// `disk_*` are changes since the round before, which `secs` covers, with the rule of [`PacketCounters`] for an absent
+/// field. The other values are those of now: they are in each group, 0 also, and an absent one has its name in `not_seen`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct SystemLevels {
+    /// Seconds that `disk_*` cover. Absent: the first round of the run. It is not the `secs` of the line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secs: Option<f64>,
+    /// The rule by which the kernel sets the clock of the CPUs (`scaling_governor`). Its meaning depends on the driver:
+    /// `powersave` of `intel_pstate` also raises the clock under load. Absent also in most virtual machines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_governor: Option<CpuGovernor>,
+    /// Microseconds to leave the deepest sleep that is on (`latency` of `cpuidle`, a number of the driver, not a
+    /// measurement), of the CPU with the longest one. 0: only the waiting loop is on. Absent: no driver for sleep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_idle_exit_us: Option<u64>,
+    /// Swap space, in KiB (`SwapTotal`). 0: this host has no swap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swap_total_kb: Option<u64>,
+    /// Used swap space, in KiB (`SwapTotal` less `SwapFree`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swap_used_kb: Option<u64>,
+    /// Reads that the block device with the session completed, of all programs (`/proc/diskstats`). For this and the next
+    /// three: a session on tmpfs, btrfs or overlay has no such line, so they are not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_reads: Option<u64>,
+    /// Milliseconds that these reads took, the wait in the queue included, the sum of all reads: with many at the same time
+    /// it can be more than `secs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_read_ms: Option<u64>,
+    /// Writes that this device completed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_writes: Option<u64>,
+    /// Milliseconds that these writes took, as `disk_read_ms`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_write_ms: Option<u64>,
+    /// Errors that ext4 noted on the file system with the session since the last `fsck` that cleared them (`errors_count`):
+    /// a total, not a change. Absent: another file system, or not read. Not in the bundle, and not for a guest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fs_errors: Option<u64>,
+}
+
+/// A clock rule of Linux. A class, not the text of the kernel: a module can have any name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum CpuGovernor {
+    Performance,
+    Powersave,
+    Ondemand,
+    Conservative,
+    Schedutil,
+    Userspace,
+    /// Two groups of CPUs have different rules.
+    Mixed,
+    /// Another name, or a value of a newer version.
+    #[serde(other)]
+    Other,
+}

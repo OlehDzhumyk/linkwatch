@@ -33,7 +33,7 @@ const WIFI_BUILT: bool = cfg!(target_os = "linux");
 const WIFI_READERS: [ReaderName; 4] = [ReaderName::WifiStation, ReaderName::WifiSurvey, ReaderName::WifiScan, ReaderName::WifiNotices];
 
 /// The readers of the packet counters, the levels and the settings of the host (task 0683), and of the host itself (task 0684), all in `counters_task`.
-pub(crate) const COUNTER_READERS: [ReaderName; 12] = [
+pub(crate) const COUNTER_READERS: [ReaderName; 18] = [
     ReaderName::ProcSnmp,
     ReaderName::ProcNetstat,
     ReaderName::ProcStat,
@@ -45,8 +45,17 @@ pub(crate) const COUNTER_READERS: [ReaderName; 12] = [
     ReaderName::Sockets,
     ReaderName::Conntrack,
     ReaderName::IgmpGroups,
+    ReaderName::CpuGovernor,
+    ReaderName::CpuIdle,
+    ReaderName::Swap,
+    ReaderName::SessionDisk,
+    ReaderName::FsErrors,
     ReaderName::TcpSettings,
+    ReaderName::VirtualMachine,
 ];
+
+/// Those of [`COUNTER_READERS`] that read one time for a run: a later read that hangs says nothing about them.
+pub(crate) const ONE_TIME_READERS: [ReaderName; 2] = [ReaderName::TcpSettings, ReaderName::VirtualMachine];
 
 /// The readers of `counters_task` with a state for each path.
 pub(crate) const PATH_COUNTER_READERS: [ReaderName; 2] = [ReaderName::TxWatchdog, ReaderName::Interrupts];

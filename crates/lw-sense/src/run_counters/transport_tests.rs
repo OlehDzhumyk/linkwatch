@@ -1,5 +1,6 @@
 //! The packet counters, the levels of 60 s and the settings (task 0683).
 
+use super::system_tests::SYSTEM_READERS;
 use super::tests::Tree;
 use super::*;
 use crate::model::{CongestionControl, IgmpLevel, IgmpQuerier, SocketLevels, TcpSettings};
@@ -129,7 +130,7 @@ fn a_missing_file_or_a_broken_pair_of_lines_names_each_counter_of_it() {
 #[test]
 fn snmp_is_read_one_time_in_each_round() {
     let t = Tree::new();
-    let (mut c, mut levels) = (t.collector(), HostLevels::new(&t.0));
+    let (mut c, mut levels) = (t.collector(), new_levels(&t));
     sys::READS.with_borrow_mut(Vec::clear);
     for round in 1..=3 {
         let mut line = c.read(round * 60 * S);
@@ -184,6 +185,7 @@ fn levels_tree() -> Tree {
     t.put("proc/sys/net/netfilter/nf_conntrack_count", "41\n");
     t.put("proc/sys/net/netfilter/nf_conntrack_max", "65536\n");
     t.put("proc/net/igmp", IGMP);
+    t.system();
     let settings = [
         ("tcp_congestion_control", "cubic\n"),
         ("tcp_ecn", "2\n"),
@@ -195,18 +197,23 @@ fn levels_tree() -> Tree {
     t
 }
 
+fn new_levels(t: &Tree) -> HostLevels {
+    HostLevels::new(&t.0, &t.0)
+}
+
 /// One round of the levels alone, on a line with the paths `ifaces`.
 fn round(levels: &mut HostLevels, secs: u64, ifaces: &[&str]) -> (RunCounters, Vec<SourceRead>) {
     let links = ifaces.iter().map(|i| LinkCounters { iface: i.to_string(), ..Default::default() }).collect();
     let mut line = RunCounters { links, ..Default::default() };
-    let sources = levels.add(secs * S, &mut line);
+    let mut sources = levels.add(secs * S, &mut line);
+    sources.retain(|(r, _)| !SYSTEM_READERS.contains(r));
     (line, sources)
 }
 
 #[test]
 fn the_levels_come_each_60_s_and_the_settings_one_time() {
     let t = levels_tree();
-    let mut levels = HostLevels::new(&t.0);
+    let mut levels = new_levels(&t);
     let (first, sources) = round(&mut levels, 5, &["eth0"]);
     let want = SocketLevels {
         sockets_used: Some(331),
@@ -248,7 +255,7 @@ fn a_level_without_its_source_is_missing_and_not_0() {
     let t = levels_tree();
     t.remove("proc/sys/net/netfilter");
     t.remove("proc/net/sockstat6");
-    let mut levels = HostLevels::new(&t.0);
+    let mut levels = new_levels(&t);
     let (line, sources) = round(&mut levels, 1, &["eth0"]);
     let sockets = serde_json::to_value(line.sockets).unwrap();
     for name in ["tcp6_inuse", "udp6_inuse", "conntrack_count", "conntrack_max"] {
@@ -257,15 +264,15 @@ fn a_level_without_its_source_is_missing_and_not_0() {
     assert_eq!(line.not_seen, ["tcp6_inuse", "udp6_inuse", "conntrack_count", "conntrack_max"]);
     assert_eq!(sources[..2], [(ReaderName::Sockets, Ok(())), (ReaderName::Conntrack, Err(ErrorKind::NotFound))]);
     // Nothing at all: the group says that the round was due.
-    let (line, _) = round(&mut HostLevels::new(t.0.join("none")), 1, &[]);
-    assert_eq!((line.sockets, line.not_seen.len()), (Some(Box::default()), 12 + 5));
+    let (line, _) = round(&mut HostLevels::new(t.0.join("none"), t.0.join("none")), 1, &[]);
+    assert_eq!((line.sockets, line.not_seen.len()), (Some(Box::default()), 12 + 9 + 5 + 1));
 }
 
 /// I3, H5: the groups are counted, and no address, reporter or other interface is in the line.
 #[test]
 fn the_multicast_groups_of_a_path_are_a_count_without_an_address() {
     let t = levels_tree();
-    let mut levels = HostLevels::new(&t.0);
+    let mut levels = new_levels(&t);
     let (line, _) = round(&mut levels, 1, &["eth0", "eth", "Device"]);
     let groups: Vec<_> = line.links.iter().map(|l| l.igmp.clone()).collect();
     assert_eq!(groups, [Some(IgmpLevel { groups: 3, querier: IgmpQuerier::V2 }), None, None]);
@@ -286,7 +293,7 @@ fn settings_that_are_not_read_get_three_tries_and_one_value_ends_them() {
     let t = levels_tree();
     let settings = "proc/sys/net/ipv4";
     t.remove(settings);
-    let mut levels = HostLevels::new(&t.0);
+    let mut levels = new_levels(&t);
     let mut read = |secs: u64| {
         let (line, sources) = round(&mut levels, secs, &[]);
         (line.tcp_settings, line.not_seen, sources.into_iter().find(|(r, _)| *r == ReaderName::TcpSettings).map(|(_, r)| r))
@@ -300,7 +307,7 @@ fn settings_that_are_not_read_get_three_tries_and_one_value_ends_them() {
     // A control of another name is a class, not a text; two numbers are no buffer limits.
     t.put(&format!("{settings}/tcp_congestion_control"), "my_module\n");
     t.put(&format!("{settings}/tcp_rmem"), "4096 131072\n");
-    let (line, sources) = round(&mut HostLevels::new(&t.0), 1, &[]);
+    let (line, sources) = round(&mut new_levels(&t), 1, &[]);
     let want = TcpSettings { tcp_congestion: Some(CongestionControl::Other), tcp_ecn: Some(1), ..Default::default() };
     assert_eq!((line.tcp_settings.as_deref(), &line.not_seen[..]), (Some(&want), &names[2..]));
     assert_eq!(sources.last(), Some(&(ReaderName::TcpSettings, Ok(()))));
@@ -312,9 +319,9 @@ fn settings_that_are_not_read_get_three_tries_and_one_value_ends_them() {
 fn a_system_without_the_files_has_no_group_and_no_name() {
     let t = Tree::new();
     let root = t.0.join("none");
-    for (built, names) in [(false, [21, 21, 21]), (true, [21 + 51 + 17, 21 + 51, 21 + 51 + 17])] {
+    for (built, names) in [(false, [21, 21, 21]), (true, [21 + 51 + 27, 21 + 51, 21 + 51 + 27])] {
         let mut c = Collector { built, ..Collector::new(&root, vec!["eth0".into()]) };
-        let mut levels = HostLevels::new(&root);
+        let mut levels = HostLevels::new(&root, &root);
         levels.built = built;
         for (secs, names) in [1, 11, 61].into_iter().zip(names) {
             let mut line = c.read(secs * S);
@@ -345,7 +352,8 @@ fn the_cause_of_a_failed_read_is_kept() {
     t.remove("proc/net/sockstat6");
     let mut c = t.collector();
     let mut line = c.read(S);
-    let sources = [c.sources()[..2].to_vec(), HostLevels::new(&t.0).add(S, &mut line)].concat();
+    let mut sources = [c.sources()[..2].to_vec(), new_levels(&t).add(S, &mut line)].concat();
+    sources.retain(|(r, _)| !SYSTEM_READERS.contains(r));
     use ReaderName::*;
     let readers = [ProcSnmp, ProcNetstat, Sockets, Conntrack, IgmpGroups, TcpSettings];
     assert_eq!(sources, readers.map(|r| (r, Err(ErrorKind::IsADirectory))));
@@ -358,7 +366,7 @@ fn the_cause_of_a_failed_read_is_kept() {
 fn each_querier_and_each_congestion_control_has_its_own_class() {
     use CongestionControl::*;
     let t = levels_tree();
-    let read = || round(&mut HostLevels::new(&t.0), 1, &["eth0"]).0;
+    let read = || round(&mut new_levels(&t), 1, &["eth0"]).0;
     let queriers = [("V1", IgmpQuerier::V1), ("V2", IgmpQuerier::V2), ("V3", IgmpQuerier::V3), ("V4", IgmpQuerier::Other)];
     for (word, want) in queriers {
         t.put("proc/net/igmp", &IGMP.replace("V2", word));
