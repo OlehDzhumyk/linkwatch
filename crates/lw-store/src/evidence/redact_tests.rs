@@ -611,7 +611,7 @@ fn a_counters_line_keeps_the_packets_the_sockets_and_the_settings() {
 fn a_counters_line_keeps_what_the_host_did() {
     let mut line: serde_json::Value = serde_json::from_str(
         r#"{
-        "type": "counters", "secs": 10.0, "host": {},
+        "type": "counters", "secs": 10.0, "host": {}, "links": [],
         "cpu": {
             "cpu_busiest_pct": 0.0, "cpu_irq_pct": 1.5, "cpu_softirq_pct": 2.5, "cpu_iowait_pct": 3.5, "cpu_steal_pct": 4.5,
             "procs_running": 0, "procs_blocked": 6, "net_softirqs": 7, "net_softirqs_busiest_pct": 8.5, "irq_stall_us": 9
