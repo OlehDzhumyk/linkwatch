@@ -2,7 +2,7 @@
 //! (task 0515). One scan misses weak and 5 GHz networks, so a short list reads as "linkwatch sees
 //! less". The scan frequency does not change; the live state only keeps the scans it gets.
 
-use crate::model::{ScanBss, ScanReport};
+use crate::model::{ScanBss, ScanReport, mac_octets};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -80,6 +80,17 @@ pub fn merged_last_only(last: &ScanReport) -> MergedScan {
     MergedScan { report: last.clone(), sightings }
 }
 
+/// The newest sighting of one network.
+struct Seen<'a> {
+    /// The scan, and the place of the network in it.
+    scan: usize,
+    place: usize,
+    at: DateTime<Utc>,
+    /// `None`: no BSSID that names an access point. Such a row is never the same network as another one.
+    ap: Option<[u8; 6]>,
+    bss: &'a ScanBss,
+}
+
 /// `scans` is oldest first and ends with the last scan, which always counts.
 fn merge(scans: &[(DateTime<Utc>, &ScanReport)], now: DateTime<Utc>) -> MergedScan {
     let Some(&(_, last)) = scans.last() else {
@@ -87,28 +98,30 @@ fn merge(scans: &[(DateTime<Utc>, &ScanReport)], now: DateTime<Utc>) -> MergedSc
     };
     let newest = scans.len() - 1;
     let limit = TimeDelta::seconds(limits::SCAN_AGE_LIMIT_S);
-    // Each BSSID once: the scan index, the time and the values of its newest sighting.
-    let mut seen: Vec<(usize, DateTime<Utc>, &ScanBss)> = Vec::new();
+    // Each known BSSID once.
+    let mut seen: Vec<Seen> = Vec::new();
     for (i, (at, rep)) in scans.iter().enumerate() {
         if i < newest && now - *at > limit {
             continue;
         }
-        for b in &rep.bss {
+        for (n, b) in rep.bss.iter().enumerate() {
+            let ap = mac_octets(&b.bssid);
             // A newer scan replaces the values of the same BSSID: channel and signal change.
-            match seen.iter_mut().find(|(_, _, o)| o.bssid == b.bssid) {
-                Some(slot) => *slot = (i, *at, b),
-                None => seen.push((i, *at, b)),
+            match seen.iter_mut().find(|s| ap.is_some() && s.ap == ap) {
+                // Twice in one scan: the first place, the last values.
+                Some(slot) => *slot = Seen { scan: i, place: if slot.scan == i { slot.place } else { n }, at: *at, ap, bss: b },
+                None => seen.push(Seen { scan: i, place: n, at: *at, ap, bss: b }),
             }
         }
     }
     // The networks of the last scan keep their order; the others follow, the newest sighting first.
-    let (mut here, mut gone): (Vec<_>, Vec<_>) = seen.into_iter().partition(|(i, ..)| *i == newest);
-    here.sort_by_key(|(_, _, b)| last.bss.iter().position(|o| o.bssid == b.bssid));
-    gone.sort_by_key(|(i, ..)| std::cmp::Reverse(*i));
+    let (mut here, mut gone): (Vec<_>, Vec<_>) = seen.into_iter().partition(|s| s.scan == newest);
+    here.sort_by_key(|s| s.place);
+    gone.sort_by_key(|s| std::cmp::Reverse(s.scan));
     let rows: Vec<_> = here.into_iter().chain(gone).collect();
     let age = |at: &DateTime<Utc>| u32::try_from((now - *at).num_seconds().max(0)).unwrap_or(u32::MAX);
-    let sightings = rows.iter().map(|(i, at, _)| Sighting { age_s: age(at), in_last: *i == newest }).collect();
-    let bss = rows.into_iter().map(|(.., b)| b.clone()).collect();
+    let sightings = rows.iter().map(|s| Sighting { age_s: age(&s.at), in_last: s.scan == newest }).collect();
+    let bss = rows.into_iter().map(|s| s.bss.clone()).collect();
     MergedScan { report: ScanReport { bss, iface: last.iface.clone(), fresh: last.fresh, reason: last.reason.clone() }, sightings }
 }
 
@@ -116,8 +129,19 @@ fn merge(scans: &[(DateTime<Utc>, &ScanReport)], now: DateTime<Utc>) -> MergedSc
 mod tests {
     use super::*;
 
+    /// The access points of the tests by a short name. A text that is no MAC is a missing BSSID (task 0700).
+    const APS: [(&str, &str); 7] = [
+        ("a", "02:00:00:00:00:0a"),
+        ("b", "02:00:00:00:00:0b"),
+        ("c", "02:00:00:00:00:0c"),
+        ("d", "02:00:00:00:00:0d"),
+        ("e", "02:00:00:00:00:0e"),
+        ("old", "02:00:00:00:00:01"),
+        ("x", "02:00:00:00:00:02"),
+    ];
     fn bss(id: &str, ch: u32) -> ScanBss {
-        ScanBss { bssid: id.into(), channel: Some(ch), ..Default::default() }
+        let bssid = APS.iter().find(|(name, _)| *name == id).unwrap().1;
+        ScanBss { bssid: bssid.into(), channel: Some(ch), ..Default::default() }
     }
     fn scan(list: &[(&str, u32)]) -> ScanReport {
         ScanReport { iface: "w".into(), bss: list.iter().map(|&(i, c)| bss(i, c)).collect(), fresh: true, reason: None }
@@ -126,7 +150,27 @@ mod tests {
         now - TimeDelta::minutes(mins_ago)
     }
     fn ids(m: &MergedScan) -> Vec<(&str, bool)> {
-        m.report.bss.iter().zip(&m.sightings).map(|(b, s)| (b.bssid.as_str(), s.in_last)).collect()
+        let name = |b: &ScanBss| APS.iter().find(|(_, mac)| *mac == b.bssid).unwrap().0;
+        m.report.bss.iter().zip(&m.sightings).map(|(b, s)| (name(b), s.in_last)).collect()
+    }
+
+    /// Task 0700 f4: a platform can hide the BSSID. Two networks without one are two rows, each at its
+    /// place in the last scan; a known BSSID is still one row.
+    #[test]
+    fn two_networks_without_a_bssid_stay_two_rows() {
+        let now = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let row = |bssid: &str, ch| ScanBss { bssid: bssid.into(), channel: Some(ch), ..Default::default() };
+        let of = |bss| ScanReport { iface: "w".into(), bss, fresh: true, reason: None };
+        const AP: &str = "02:00:00:00:00:0a";
+        for missing in ["", "02:00:00:00:00:00", "00:00:00:00:00:00"] {
+            let mut log = ScanLog::default();
+            log.push(at(10, now), of(vec![row(missing, 3), row(AP, 4)]));
+            let last = of(vec![row(missing, 1), row(AP, 6), row(missing, 11)]);
+            log.push(at(0, now), last.clone());
+            let m = log.merged(&last, now);
+            let rows: Vec<_> = m.report.bss.iter().zip(&m.sightings).map(|(b, s)| (b.channel, s.in_last)).collect();
+            assert_eq!(rows, [(Some(1), true), (Some(6), true), (Some(11), true), (Some(3), false)], "{missing:?}");
+        }
     }
 
     #[test]
