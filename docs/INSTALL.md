@@ -10,16 +10,15 @@ parts with the mark *(next release)*. For 1.1.1, read
 
 - In step 2, use `V=1.1.1`.
 - Put `sudo` before each `linkwatch` command of steps 7 and 8.
-- Put `--config /etc/linkwatch/linkwatch.toml` after `linkwatch` in each `check` command.
+- Put `--config /etc/linkwatch/linkwatch.toml` after `linkwatch` in each command.
 
 `linkwatch --version` shows your version.
 
-**The configuration file and the commands.** The service reads `/etc/linkwatch/linkwatch.toml`. A command
-that you type reads it only with `--config /etc/linkwatch/linkwatch.toml`. Without this option, only
-`level` and `mark` read it; each other command uses the built-in defaults. So the short commands
-`sudo linkwatch web ...` in this guide are correct only while `[web] listen`, `[web] token` and
-`data_dir` have their defaults. If you changed one of them, add the option:
-`sudo linkwatch --config /etc/linkwatch/linkwatch.toml web token`.
+**The configuration file and the commands.** The service and each command read
+`/etc/linkwatch/linkwatch.toml`. `--config <file>` (or the variable `LINKWATCH_CONFIG`) names another
+file, and `--data-dir <dir>` replaces only `data_dir`. Only root and the group `linkwatch` can read the
+file, so use `sudo`. Without the permission a command stops and says so. Only a report on a session folder that
+you name, or with `--data-dir`, works without the file, and it prints a note.
 
 ## 1. What you need
 
@@ -228,7 +227,7 @@ Open the configuration: `sudo nano /etc/linkwatch/linkwatch.toml`
      A global IPv6 address can be reachable from the internet.
    - Your own token (16 or more characters of `A-Z a-z 0-9 _ -`): `token = "..."`. It wins over
      the token file. Set `listen = "0.0.0.0:8080"` too: with your own token the default is this
-     computer only. `sudo linkwatch --config /etc/linkwatch/linkwatch.toml web token` shows your token,
+     computer only. `sudo linkwatch web token` shows your token,
      but `--new` does not change it.
 
    With a token, `view = "open"` in `[web]` lets everyone on the network read the UI without the
@@ -337,7 +336,7 @@ Wi-Fi scan) and shows the result in the web UI, in the **Start check** card (ste
 hand before the first start, so that you can correct the host first:
 
 ```sh
-sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check
+sudo -u linkwatch linkwatch check
 ```
 
 Each line starts with `ok`, `info`, `WARN`, or `FAIL`. Every `WARN` and `FAIL` line has a `fix:`
@@ -526,7 +525,7 @@ Your home is one router (its MAC address) and at most 4 of its Wi-Fi names. A ca
   `sudo systemctl restart linkwatch` and wait about 1 minute.
 - **"the router has a permanent neighbour entry":** find it with `ip neigh show nud permanent` and delete it with
   `sudo ip neigh del <router-address> dev <interface>`. If a program or a network configuration made it, remove it there too.
-- **"the file of the home network is not valid":** `sudo linkwatch --config /etc/linkwatch/linkwatch.toml check` names the reason. `sudo linkwatch web home on` writes a new file.
+- **"the file of the home network is not valid":** `sudo linkwatch check` names the reason. `sudo linkwatch web home on` writes a new file.
 
 The record is `web-home.toml` in the data directory (mode 0600). No log line and no support pack has the network name or the MAC
 address. What home mode cannot see: [LIMITS](LIMITS.md).
@@ -606,8 +605,8 @@ available after 60 seconds of data. **Export** saves it as Markdown or JSON.
 With commands (`sudo` is necessary: only root and the user `linkwatch` can read the configuration and the data):
 
 ```sh
-sudo linkwatch --config /etc/linkwatch/linkwatch.toml sessions               # list sessions
-sudo linkwatch --config /etc/linkwatch/linkwatch.toml analyze <session> > report.md
+sudo linkwatch sessions               # list sessions
+sudo linkwatch analyze <session> > report.md
 ```
 
 `<session>` is a name from the list. Without a name, `analyze` takes the newest session.
@@ -629,7 +628,7 @@ short text for the ISP, the landlord or the router admin.
 - With a command:
 
 ```sh
-sudo linkwatch --config /etc/linkwatch/linkwatch.toml support-report <session> --audience isp --lang uk --format md > ticket.md
+sudo linkwatch support-report <session> --audience isp --lang uk --format md > ticket.md
 ```
 
 `--audience` is `isp`, `landlord` or `admin`. `--lang` is `en` or `uk`. `--format` is `text`, `md`,
@@ -656,10 +655,10 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` describes the keys.
    Then run `sudo systemctl restart linkwatch`. A push shows no MAC address and no private
    address. Two pushes with the same key come at least `cooldown_s` (300) seconds apart.
 2. See that a push arrives. Run
-   `sudo linkwatch --config /etc/linkwatch/linkwatch.toml check`. The `alerts` line says `ok` and the
+   `sudo linkwatch check`. The `alerts` line says `ok` and the
    host of your ntfy server when the settings are valid. It shows no path and no token. Then
    run
-   `sudo linkwatch --config /etc/linkwatch/linkwatch.toml check --alert-test`. It sends one test push with your URL, token and
+   `sudo linkwatch check --alert-test`. It sends one test push with your URL, token and
    `lang`, and prints `sent: 200` (the HTTP status) or `failed: <reason>`, for example
    `failed: webhook returned HTTP 401` for a wrong token. It exits with code 1 when the push
    fails, and it prints no URL path and no token. It sends nothing while `enabled = false`.
@@ -702,7 +701,7 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` describes the keys.
 3. Change `point` and `label` in `/etc/linkwatch/linkwatch.toml`.
 4. Run the check (step 5), then start the service (step 6).
 5. Compare rooms:
-   `sudo linkwatch --config /etc/linkwatch/linkwatch.toml compare <session-1> <session-2> > compare.md`
+   `sudo linkwatch compare <session-1> <session-2> > compare.md`
 
 ## 9. Update and remove
 
@@ -789,6 +788,5 @@ you update.
 | Service is not `active` | `journalctl -u linkwatch -n 50` shows the error |
 | Web UI does not open from the phone | Run `sudo linkwatch web token` and open an address that it shows. Use the same network (a guest Wi-Fi often blocks it). After an update from 0.x, see step 9 |
 | The token is lost, or the browser asks for it again | `sudo linkwatch web token` shows it |
-| `check` does not show your settings | Add `--config /etc/linkwatch/linkwatch.toml` after `linkwatch` |
 | The service does not start after a change of the configuration | `journalctl -u linkwatch -n 50` names the line. A usual cause: the same block, for example `[site]`, two times |
 | `cannot read config ... Permission denied` | Use `sudo`: the configuration can hold a token and only root and the `linkwatch` group can read it |

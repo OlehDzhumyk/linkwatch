@@ -14,13 +14,16 @@ use lw_run as run;
 use lw_support_report as support_report;
 
 use clap::{Parser, Subcommand};
+use cli::service_config::{self, Given, Need, Service};
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(name = "linkwatch", version, about = "Find out where a network connection breaks: Wi-Fi, router, line or internet.")]
 struct Cli {
-    /// Config file (TOML). Defaults apply when omitted.
+    /// Config file (TOML). Default: the file of the service, /etc/linkwatch/linkwatch.toml, when it
+    /// exists; else the built-in defaults.
     #[arg(short, long, global = true, env = "LINKWATCH_CONFIG")]
     config: Option<PathBuf>,
     /// Override data_dir from the config.
@@ -270,6 +273,27 @@ enum EveryoneCmd {
     },
 }
 
+impl Cmd {
+    /// What the command takes from the configuration (task 0758).
+    fn need(&self) -> Need<'_> {
+        match self {
+            Self::Sessions => Need::Sessions(Vec::new()),
+            // The key of `evidence` is no session.
+            Self::Analyze { session, .. } | Self::Evidence { session, .. } => Need::Sessions(session.as_deref().into_iter().collect()),
+            Self::Compare { sessions, .. } | Self::SupportReport { sessions, .. } => {
+                Need::Sessions(sessions.iter().map(String::as_str).collect())
+            }
+            Self::Run { .. }
+            | Self::Check { .. }
+            | Self::Config { .. }
+            | Self::Calibrate { .. }
+            | Self::Web { .. }
+            | Self::Level { .. }
+            | Self::Mark { .. } => Need::Settings,
+        }
+    }
+}
+
 impl HomeCmd {
     fn action(&self) -> cli::web_home::Action {
         use cli::web_home::Action;
@@ -294,20 +318,31 @@ fn init_logging() {
 /// Each such file is written to a temporary name first, so an end in the middle leaves no half file.
 const EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// The configuration of the command and its file. `run` says on its first line (`out`) which file it
+/// uses, also when the file is not valid.
+fn configure(cli: &Cli, service: &Service, out: &mut dyn Write, err: &mut dyn Write) -> anyhow::Result<(lw_config::Config, PathBuf)> {
+    let given = Given { config: cli.config.as_deref(), data_dir: cli.data_dir.as_deref() };
+    let source = service_config::find(&given, service, &cli.cmd.need())?;
+    if matches!(cli.cmd, Cmd::Run { .. }) {
+        let _ = writeln!(out, "{}", source.line());
+    }
+    if let Some(note) = source.note() {
+        let _ = writeln!(err, "{note}");
+    }
+    Ok((source.load(&given)?, source.file().to_path_buf()))
+}
+
 fn main() -> ExitCode {
     init_logging();
     run::install_panic_hook();
     let cli = Cli::parse();
-    let mut cfg = match lw_config::Config::load(cli.config.as_deref()) {
+    let (cfg, file) = match configure(&cli, &Service::installed(), &mut std::io::stdout(), &mut std::io::stderr()) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: {e:#}");
             return ExitCode::from(2);
         }
     };
-    if let Some(d) = cli.data_dir {
-        cfg.data_dir = d;
-    }
     let rt = match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
         Ok(r) => r,
         Err(e) => {
@@ -315,7 +350,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let res = rt.block_on(dispatch(cfg, cli.cmd, cli.config.as_deref()));
+    let res = rt.block_on(dispatch(cfg, cli.cmd, &file));
     rt.shutdown_timeout(EXIT_WAIT);
     match res {
         Ok(true) => ExitCode::SUCCESS,
@@ -327,8 +362,9 @@ fn main() -> ExitCode {
     }
 }
 
-/// Runs one command. `Ok(false)` is a failed check: exit code 1 without an error text.
-async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::Path>) -> anyhow::Result<bool> {
+/// Runs one command; `file` is the config file that `level` edits. `Ok(false)` is a failed check:
+/// exit code 1 without an error text.
+async fn dispatch(cfg: lw_config::Config, cmd: Cmd, file: &std::path::Path) -> anyhow::Result<bool> {
     match cmd {
         Cmd::Run { point, label, new_session, no_web } => {
             run::require_observer()?; // before the start check: no OS without an observer records
@@ -383,12 +419,9 @@ async fn dispatch(cfg: lw_config::Config, cmd: Cmd, config: Option<&std::path::P
         }
         Cmd::Calibrate { seconds } => cli::calibrate::run(&cfg, seconds).await,
         Cmd::Web { cmd } => web(&cfg, cmd),
-        Cmd::Level { level, hours, off } => cli::level::main(&cfg, config, &cli::level::Opts { level, hours, off }),
+        Cmd::Level { level, hours, off } => cli::level::main(&cfg, file, &cli::level::Opts { level, hours, off }),
         Cmd::Evidence { session, key, format } => cli::evidence::main(&cfg, session, key, format),
-        Cmd::Mark { note, ago } => {
-            let (cfg, _) = cli::level::resolve(&cfg, config, std::path::Path::new(cli::level::DEFAULT_CONFIG))?;
-            cli::mark::main(&cfg.data_dir, cli::mark::Opts { note, ago_s: ago })
-        }
+        Cmd::Mark { note, ago } => cli::mark::main(&cfg.data_dir, cli::mark::Opts { note, ago_s: ago }),
         Cmd::Sessions => cli::reports::sessions(&cfg),
     }
 }
