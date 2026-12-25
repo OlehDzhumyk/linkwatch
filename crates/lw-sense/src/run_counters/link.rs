@@ -15,6 +15,9 @@ pub struct LinkRead {
     pub tx_dropped: Option<u64>,
     pub rx_crc_errors: Option<u64>,
     pub rx_frame_errors: Option<u64>,
+    pub tx_packets: Option<u64>,
+    /// Multicast packets received.
+    pub rx_multicast: Option<u64>,
     /// Negotiated speed. The kernel gives an error or -1 without a carrier and on Wi-Fi.
     pub speed_mbps: Option<u32>,
     pub duplex: Option<String>,
@@ -35,6 +38,8 @@ impl LinkRead {
             tx_dropped: stat("tx_dropped"),
             rx_crc_errors: stat("rx_crc_errors"),
             rx_frame_errors: stat("rx_frame_errors"),
+            tx_packets: stat("tx_packets"),
+            rx_multicast: stat("multicast"),
             speed_mbps: text("speed").and_then(|s| s.parse().ok()).filter(|v| *v > 0),
             duplex: text("duplex"),
         }

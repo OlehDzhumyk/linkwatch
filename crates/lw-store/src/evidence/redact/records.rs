@@ -2,6 +2,7 @@
 //! shared rules for names and addresses, and says how to add a field). Every type and every field
 //! is named, with no `_` arm and no `..`.
 
+use super::transport::{igmp_level, link_packets, packet_counters, socket_levels, tcp_settings_part};
 use super::{Obj, Redactor, Section, codes, holds_private, link};
 use crate::model::{
     ChannelLoad, Envelope, HostCounters, HostRole, HostSample, Ipv4Scope, LanSample, LinkCounters, MultiResult, ProbeResult, Record,
@@ -244,6 +245,7 @@ fn router(ts: DateTime<Utc>, r: &RouterSample) -> Value {
         wan_tx_mbps,
         wan_rx_pps,
         wan_tx_pps,
+        no_rate,
         bytes_saturated,
         // The volume of the home, which no reader of a bundle needs (tasks 0667, 0824).
         wan_rx_bytes: _,
@@ -260,6 +262,8 @@ fn router(ts: DateTime<Utc>, r: &RouterSample) -> Value {
         .put("wan_tx_mbps", wan_tx_mbps)
         .put("wan_rx_pps", wan_rx_pps)
         .put("wan_tx_pps", wan_tx_pps)
+        // Codes of ours. Absent: all four rates are here. In a bundle from an older version: not known.
+        .put("no_rate", (!no_rate.is_empty()).then_some(no_rate))
         .put_true("bytes_saturated", *bytes_saturated)
         .put("counter_reset", counter_reset)
         .done()
@@ -278,7 +282,7 @@ fn lan(ts: DateTime<Utc>, l: &LanSample) -> Value {
 }
 
 fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
-    let RunCounters { secs, links, host, not_seen } = c;
+    let RunCounters { secs, links, host, packets, sockets, tcp_settings, not_seen } = c;
     let ifaces: Vec<&str> = links.iter().map(|l| l.iface.as_str()).collect();
     let not_seen: Vec<String> = not_seen.iter().map(|text| codes::not_seen(text, &ifaces)).collect();
     let links: Vec<Value> = links.iter().map(link_counters).collect();
@@ -286,6 +290,11 @@ fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
         .put("secs", secs)
         .put("links", links)
         .put("host", host_counters(host))
+        // Absent: not read. An empty group says that it was read and that no counter changed (task 0683).
+        .put("packets", packets.as_deref().map(packet_counters))
+        // Absent: not due in this round, or not read.
+        .put("sockets", sockets.as_deref().map(socket_levels))
+        .put("tcp_settings", tcp_settings.as_deref().map(tcp_settings_part))
         // The sources that this read could not see, as codes. Absent: each source was seen. In a
         // bundle from an older version: not known.
         .put("not_seen", (!not_seen.is_empty()).then_some(not_seen))
@@ -304,6 +313,8 @@ fn link_counters(l: &LinkCounters) -> Value {
         speed_mbps,
         duplex: _, // a text of the kernel, not a code of ours
         tx_watchdog,
+        packets,
+        igmp,
     } = l;
     Obj::part()
         .put("iface", iface)
@@ -315,6 +326,8 @@ fn link_counters(l: &LinkCounters) -> Value {
         .put("rx_crc_errors", rx_crc_errors)
         .put("speed_mbps", speed_mbps)
         .put("tx_watchdog", tx_watchdog.as_ref().map(tx_watchdog_part))
+        .put("packets", packets.as_ref().map(link_packets))
+        .put("igmp", igmp.as_ref().map(igmp_level))
         .done()
 }
 

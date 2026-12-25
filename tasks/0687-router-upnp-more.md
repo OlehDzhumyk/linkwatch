@@ -1,11 +1,11 @@
 ---
 id: 0687
 title: "Router over UPnP: second NAT, open ports, IPv6 firewall, restart number"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0667
-branch:
+branch: t3/task-0687
 ---
 
 ## Why

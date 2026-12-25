@@ -30,6 +30,14 @@ pub(crate) fn host(read: fn(&Path) -> FileToken) -> Host {
     Host { path, read, data_dir: PathBuf::from("/proc/self"), sockets: Box::new(Sockets::read) }
 }
 
+/// A port of 127.0.0.1 that nobody listens on. No other program can take it while the socket lives.
+pub(crate) fn port_without_listener() -> (tokio::net::TcpSocket, SocketAddr) {
+    let s = tokio::net::TcpSocket::new_v4().unwrap();
+    s.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = s.local_addr().unwrap();
+    (s, addr)
+}
+
 pub(crate) fn web(listen: SocketAddr) -> Web {
     Web { listen: Some(listen), ..Default::default() }
 }

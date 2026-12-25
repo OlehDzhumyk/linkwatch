@@ -137,6 +137,7 @@ Do not send this token in a chat: whoever has it controls the measurement.
   For `0.0.0.0` it asks the first up LAN address. The token file only says where the next start
   listens. When only `127.0.0.1` answers, it prints the restart command and "After the restart,
   open ...". When the address does not answer within 1 s, it prints "unknown" and no address.
+  When nothing listens, it prints the text of the other `web` commands (`src/cli/web_down.rs`, task 0830).
 - No `--json` in 1.0 (no consumer yet).
 
 The sign-in page (0439 `TOKEN_COMMAND`) changes from `sudo grep token ...` to

@@ -301,11 +301,13 @@ pub struct Envelope {
 mod event;
 mod event_kind;
 mod host_alert;
+mod no_rate; // task 0833
 mod observer_samples;
 pub(crate) mod probe;
 pub(crate) mod readiness;
 pub use event_kind::EventKind;
 pub use host_alert::{HostAlertCause, HostAlertKind, host_alert_iface};
+pub use no_rate::{NoRateCause, NoRates};
 pub use observer_samples::{HostSample, LanSample, RouterSample};
 mod path_state;
 mod record;
@@ -339,6 +341,11 @@ mod radio_notice; // task 0649
 pub use radio_notice::{RadioNotice, RadioNoticeEvent, RadioNoticeSupport, radio_notice_support};
 mod radio_facts; // task 0685
 pub use radio_facts::TxClassCounts;
+mod transport_counters; // task 0683
+pub use transport_counters::{
+    CongestionControl, IcmpCounters, IgmpLevel, IgmpQuerier, IpCounters, LinkPackets, PacketCounters, SocketLevels, TcpCounters,
+    TcpExtCounters, TcpSettings, UdpCounters,
+};
 mod reader_state; // task 0667
 pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
 mod speed;

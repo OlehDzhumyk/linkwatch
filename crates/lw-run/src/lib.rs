@@ -31,7 +31,7 @@ mod wifi_tasks;
 
 pub use alert_test::alert_test;
 pub use config_json::config_json;
-pub use frontend::{Frontend, StartFrontend};
+pub use frontend::{Frontend, StartFrontend, Starting, SurfaceStart};
 use ifaces::find_ifaces_in;
 pub use ifaces::{Candidates, NoPath, auto_mode, find_ifaces, no_path, resolve_ifaces};
 pub use log::panic::install_hook as install_panic_hook;
@@ -183,6 +183,8 @@ struct Process {
     level_stale: Arc<AtomicBool>,
     /// The longest wait for the evidence bundles at the end of the run (tests make it short).
     bundle_wait: Duration,
+    /// The "ready" notice waits for it, the measurement does not (task 0830).
+    surface: SurfaceStart,
     /// Keeps the kernel time stamps of the echo probes on between two echoes (task 0641).
     _echo_stamps: Option<lw_sense::probe::KeepOn>,
 }
@@ -193,8 +195,9 @@ impl Process {
         let ifaces = ifaces.into();
         let (readiness, new_check, level_stale) = (None, None, Default::default());
         let (hot_add, watch_tap, bundle_wait) = (None, Default::default(), session_run::STOP_BUNDLE_WAIT);
+        let surface = SurfaceStart::default();
         let _echo_stamps = lw_sense::probe::KeepOn::open();
-        Self { cfg, ifaces, hot_add, live, config_json, watch_tap, readiness, new_check, level_stale, bundle_wait, _echo_stamps }
+        Self { cfg, ifaces, hot_add, live, config_json, watch_tap, readiness, new_check, level_stale, bundle_wait, surface, _echo_stamps }
     }
 }
 
@@ -304,7 +307,10 @@ pub(crate) async fn run_on(
     // and its SSE clients across session switches. The binary starts it (`frontend`).
     let (web_stop_tx, web_stop_rx) = watch::channel(false);
     let web_task = frontend.map(|start| {
-        start(Frontend { live: live.clone(), data_dir: cfg.data_dir.clone(), site: site.clone(), control: ctl.clone(), stop: web_stop_rx })
+        let (starting, surface) = SurfaceStart::begin();
+        p.surface = surface;
+        let (live, data_dir, site, control) = (live.clone(), cfg.data_dir.clone(), site.clone(), ctl.clone());
+        start(Frontend { live, data_dir, site, control, stop: web_stop_rx, starting })
     });
     drop(ctl);
 

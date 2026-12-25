@@ -136,17 +136,18 @@ impl Poller {
         match res {
             Ok((mut sample, readings)) => {
                 self.fail_streak = 0;
-                let totals = readings.map(|r| r.map(|r| r.total));
+                let totals = readings.map(|r| r.total.ok());
                 let time = PollTime { start, end: (self.clock)() };
                 sample.counter_reset = self.resets.note(&eps.base.host, totals, time);
-                wan_rates::note(&mut self.prev, eps.base.base_string(), readings, self.resets.certain(), &mut sample);
+                wan_rates::note(&mut self.prev, eps.base.base_string(), readings, self.resets.doubts(), &mut sample);
                 Ok(sample)
             }
             Err(e) => {
                 self.fail_streak += 1;
                 if self.fail_streak >= 3 {
                     self.endpoints = None;
-                    self.prev = None;
+                    // Nobody knows if the next answers are of the same router: no rate over this.
+                    self.prev.iter_mut().for_each(|before| before.lost = true);
                 }
                 Err(e)
             }

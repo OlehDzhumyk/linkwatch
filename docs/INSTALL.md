@@ -467,6 +467,9 @@ A code works for 5 minutes and only once. A restart of the service ends all code
 sign-in page for a new one. The token field stays on the page, under "Sign in with the token".
 When a command says "the web token was not sent", another program holds the port, or the command
 cannot see who holds it. The text names the reason and the next step.
+When a command says "The linkwatch service does not answer", the service is stopped, or another program
+had the port when the service started. The measurement runs in the second case, but the web UI does not:
+the service does not try the port again. Restart it: `sudo systemctl restart linkwatch`.
 
 ### Give a guest view-only access
 

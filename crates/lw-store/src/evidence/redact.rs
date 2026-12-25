@@ -27,6 +27,7 @@
 mod codes;
 mod events;
 mod records;
+mod transport;
 
 use crate::model::{Audience, Envelope, EventKind, HopClass, Link6, LinkState, Record, alias_mac_names, alias_names, mask_text};
 use chrono::{DateTime, Utc};
