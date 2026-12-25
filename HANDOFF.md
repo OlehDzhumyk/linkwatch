@@ -6,7 +6,7 @@
 Updated: 2026-12-25 by coordinator thread 13 (wave 0668 + 0700 runs)
 
 ## 1. State
-- master HEAD: 0fef7bef plus task files — CI: green at 0fef7bef (0848, 0685, 0758, 0846 with 0849, 0687, 0851), pushed 2026-12-25. Two workers run (section 2) — last release: v1.1.1
+- master HEAD: 0fef7bef plus task files — CI: green at 0fef7bef, pushed 2026-12-25. Two workers run (section 2) — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
@@ -17,8 +17,8 @@ Updated: 2026-12-25 by coordinator thread 13 (wave 0668 + 0700 runs)
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0668 who refused, late answers | `t3/task-0668` | "0668 who refused, late answers" | read `.git/handover/report-0668.md`, Opus review (max 3 rounds), merge `--no-ci` |
-| 0700 router MAC is missing (f1-f4) | `t3/task-0700` | "0700 router MAC is missing" | read `.git/handover/report-0700.md`; show the owner the text and golden changes; review, merge |
+| 0668 who refused, late answers | `t3/task-0668` | "0668 who refused, late answers" | read `.git/handover/report-0668.md`; Opus review, merge `--no-ci` |
+| 0700 router MAC is missing (f1-f4) | `t3/task-0700` | "0700 router MAC is missing" | read `.git/handover/report-0700.md`; review; the owner sees the golden diff; merge |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
