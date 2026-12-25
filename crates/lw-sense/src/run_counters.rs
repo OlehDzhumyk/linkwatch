@@ -4,7 +4,7 @@
 //! `root` (`/` in use, a fake tree in tests). A source that is not there is unknown, never 0.
 //! The state table of the hard cases is in the task file `tasks/0422-collect-run-counters.md`.
 
-use crate::model::{HostCounters, LinkCounters, RunCounters};
+use crate::model::{HostCounters, LinkCounters, LinkPackets, ReaderName, RunCounters};
 use std::path::{Path, PathBuf};
 
 mod host;
@@ -21,16 +21,23 @@ mod sys;
 mod sys;
 #[cfg(test)]
 mod tests;
+mod transport;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod transport_tests;
 
 use host::HostRead;
 pub use link::LinkRead;
 pub use psi::Psi;
+pub use transport::SourceRead;
+use transport::{PacketRead, Table, growth, outcome};
 
 /// Reads the counters of the monitored interfaces and of the host, and keeps the read before.
 pub struct Collector {
     root: PathBuf,
     ifaces: Vec<String>,
     before: Option<Reading>,
+    sources: Vec<SourceRead>,
 }
 
 /// The raw values of one read.
@@ -39,17 +46,17 @@ struct Reading {
     /// One entry per monitored interface; None: the interface is not there.
     links: Vec<Option<LinkRead>>,
     host: HostRead,
+    packets: PacketRead,
 }
 
 impl Collector {
     pub fn new(root: impl Into<PathBuf>, ifaces: Vec<String>) -> Self {
-        Self { root: root.into(), ifaces, before: None }
+        Self { root: root.into(), ifaces, before: None, sources: Vec::new() }
     }
 
     /// The counters at the monotonic time `mono_ns`, with the changes since the call before.
     pub fn read(&mut self, mono_ns: u64) -> RunCounters {
-        let now =
-            Reading { mono_ns, links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(), host: HostRead::read(&self.root) };
+        let now = self.reading(mono_ns);
         let before = self.before.as_ref();
         let mut not_seen = Vec::new();
         let links = self
@@ -59,13 +66,36 @@ impl Collector {
             .map(|(n, iface)| {
                 let old = before.and_then(|b| b.links.get(n)?.as_ref());
                 let base = self.root.join("sys/class/net").join(iface);
-                link_counters(iface, &base, now.links.get(n).and_then(Option::as_ref), old, &mut not_seen)
+                let link = now.links.get(n).and_then(Option::as_ref);
+                let mut out = link_counters(iface, &base, link, old, &mut not_seen);
+                out.packets = link.map(|link| link_packets(iface, link, before.map(|_| old), &mut not_seen));
+                out
             })
             .collect();
         let host = host_counters(&now.host, before.map(|b| &b.host), &mut not_seen);
+        let packets = now.packets.since(before.map(|b| &b.packets), &mut not_seen);
         let secs = before.map(|b| mono_ns.saturating_sub(b.mono_ns) as f64 / 1e9);
         self.before = Some(now);
-        RunCounters { secs, links, host, not_seen }
+        RunCounters { secs, links, host, packets: Some(Box::new(packets)), not_seen, ..Default::default() }
+    }
+
+    /// What the last read of each source of the packet counters gave, for `reader_state`.
+    pub fn sources(&self) -> &[SourceRead] {
+        &self.sources
+    }
+
+    /// Reads each file one time: `/proc/net/snmp` is for the host counters and for the packet counters.
+    fn reading(&mut self, mono_ns: u64) -> Reading {
+        let files = ["snmp", "netstat"].map(|name| sys::read(&self.root.join("proc/net").join(name)));
+        let [snmp, netstat] = files.each_ref().map(|f| Table::parse(f.as_deref().unwrap_or_default()));
+        let packets = PacketRead::of(&snmp, &netstat);
+        let host = HostRead::read(&self.root, &snmp);
+        let [snmp_file, netstat_file] = &files;
+        self.sources = vec![
+            (ReaderName::ProcSnmp, outcome(snmp_file, packets.has_snmp())),
+            (ReaderName::ProcNetstat, outcome(netstat_file, packets.has_netstat())),
+        ];
+        Reading { mono_ns, links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(), host, packets }
     }
 }
 
@@ -104,6 +134,17 @@ fn link_counters(iface: &str, base: &Path, now: Option<&LinkRead>, before: Optio
     out.speed_mbps = now.speed_mbps;
     out.duplex = now.duplex.clone();
     out
+}
+
+/// The packets of an interface that is there. `before` None: the first read; `Some(None)`: no such interface at the
+/// read before.
+fn link_packets(iface: &str, now: &LinkRead, before: Option<Option<&LinkRead>>, not_seen: &mut Vec<String>) -> LinkPackets {
+    // A new interface index is a new interface: its totals say nothing about the change.
+    let before = before.map(|old| old.filter(|b| b.ifindex == now.ifindex));
+    let mut counter = |name: &str, get: fn(&LinkRead) -> Option<u64>| {
+        growth(get(now), before.map(|old| old.and_then(get)), || format!("{iface}:{name}"), not_seen)
+    };
+    LinkPackets { tx_packets: counter("tx_packets", |l| l.tx_packets), rx_multicast: counter("rx_multicast", |l| l.rx_multicast) }
 }
 
 fn host_counters(now: &HostRead, before: Option<&HostRead>, not_seen: &mut Vec<String>) -> HostCounters {

@@ -4,8 +4,8 @@
 use super::*;
 use crate::hot_add::IfaceList;
 use crate::model::{ReaderName, ReaderWhy};
-use crate::reader_state::{Read, io_why};
-use lw_sense::run_counters::Collector;
+use crate::reader_state::{COUNTER_READERS, Read, io_why};
+use lw_sense::run_counters::{Collector, SourceRead};
 use lw_sense::sentinels::Sentinels;
 use lw_sense::tx_watchdog::{PathRead, TxWatchdogs};
 use std::path::PathBuf;
@@ -32,24 +32,46 @@ async fn counters_loop_in(root: PathBuf, ctx: Ctx) -> anyhow::Result<()> {
     let read = with_watchdogs(root, following(ctx.ifaces.clone(), move |names| host_read(at.clone(), names)));
     let reads = reader(read, limits::EVERY)?;
     let limit = limits::EVERY + limits::READ_LIMIT;
-    let note = |results| note_watchdogs(&ctx, cfg!(target_os = "linux"), results);
+    let note = |results| note_results(&ctx, cfg!(target_os = "linux"), results);
     record(reads, limit, &ctx.store, ctx.shutdown.clone(), &crate::trace_task::TRACE_DROPPED, note).await
 }
 
-/// The counters of one read, and the result of the watchdog read of each path (task 0650).
-type HostReads = (RunCounters, Vec<PathRead>);
+/// What the readers of one round say, for `reader_state`.
+#[derive(Default)]
+struct Results {
+    /// The watchdog read of each path (task 0650).
+    watchdogs: Vec<PathRead>,
+    /// The sources that were due in this round (task 0683).
+    sources: Vec<SourceRead>,
+}
 
-/// Adds the transmit watchdog to each read. It is outside of [`following`]: a path that joins does not end the
-/// comparison of the others.
+/// The counters of one read, and what each reader says.
+type HostReads = (RunCounters, Results);
+
+/// Adds the transmit watchdog to each read. It is outside of [`following`]: a path that joins
+/// does not end the comparison of the others.
 fn with_watchdogs(
     root: impl Into<PathBuf>,
-    mut read: impl FnMut() -> RunCounters + Send + 'static,
+    mut read: impl FnMut() -> (RunCounters, Vec<SourceRead>) + Send + 'static,
 ) -> impl FnMut() -> HostReads + Send + 'static {
+    let root = root.into();
     let mut watchdogs = TxWatchdogs::new(root);
     move || {
-        let mut counters = read();
-        let results = watchdogs.add(&mut counters);
-        (counters, results)
+        let (mut counters, sources) = read();
+        let watchdogs = watchdogs.add(&mut counters);
+        (counters, Results { watchdogs, sources })
+    }
+}
+
+/// Says what each reader of a round does. None: the read did not come in time.
+fn note_results(ctx: &Ctx, linux: bool, results: Option<Results>) {
+    let (watchdogs, sources) = results.map(|r| (r.watchdogs, r.sources)).unzip();
+    note_watchdogs(ctx, linux, watchdogs);
+    let Some(sources) = sources else {
+        return COUNTER_READERS.into_iter().for_each(|r| ctx.note_read(r, None, Read::Bad(ReaderWhy::NoAnswer)));
+    };
+    for (reader, result) in sources {
+        ctx.note_read(reader, None, source_read(linux, result.map_err(Into::into)));
     }
 }
 
@@ -57,14 +79,14 @@ fn with_watchdogs(
 fn note_watchdogs(ctx: &Ctx, linux: bool, results: Option<Vec<PathRead>>) {
     let note = |iface: &str, read| ctx.note_read(ReaderName::TxWatchdog, Some(iface), read);
     match results {
-        Some(results) => results.into_iter().for_each(|(iface, r)| note(&iface, watchdog_read(linux, r))),
+        Some(results) => results.into_iter().for_each(|(iface, r)| note(&iface, source_read(linux, r))),
         None => ctx.ifaces.get().iter().for_each(|(iface, _)| note(iface, Read::Bad(ReaderWhy::NoAnswer))),
     }
 }
 
 /// `linux`: this system has the counter. An interface that is not there now can come back, so a missing source
 /// is `not_here` only after the usual count of reads.
-fn watchdog_read(linux: bool, result: std::io::Result<()>) -> Read {
+fn source_read(linux: bool, result: std::io::Result<()>) -> Read {
     match result {
         Ok(()) => Read::Good,
         Err(_) if !linux => Read::NotHere(ReaderWhy::NotBuilt),
@@ -72,12 +94,12 @@ fn watchdog_read(linux: bool, result: std::io::Result<()>) -> Read {
     }
 }
 
-/// The read of the paths of now. A path added during the run (task 0457) makes a new read with the
+/// The read `R` of the paths of now. A path added during the run (task 0457) makes a new read with the
 /// full list: its first read has no changes, as the first read of a session. The list only grows.
-fn following<R: FnMut() -> RunCounters + Send + 'static>(
+fn following<T, R: FnMut() -> T + Send + 'static>(
     list: IfaceList,
     make: impl Fn(Vec<String>) -> R + Send + 'static,
-) -> impl FnMut() -> RunCounters + Send + 'static {
+) -> impl FnMut() -> T + Send + 'static {
     let names = |l: &IfaceList| l.get().iter().map(|(name, _)| name.clone()).collect::<Vec<String>>();
     let mut known = names(&list);
     let mut read = make(known.clone());
@@ -92,7 +114,7 @@ fn following<R: FnMut() -> RunCounters + Send + 'static>(
 }
 
 /// One read of the counters and of the sentinels (task 0424) below `root`.
-fn host_read(root: impl Into<PathBuf>, ifaces: Vec<String>) -> impl FnMut() -> RunCounters + Send + 'static {
+fn host_read(root: impl Into<PathBuf>, ifaces: Vec<String>) -> impl FnMut() -> (RunCounters, Vec<SourceRead>) + Send + 'static {
     let root = root.into();
     let (mut collector, mut sentinels) = (Collector::new(&root, ifaces.clone()), Sentinels::new(root, ifaces));
     move || {
@@ -100,7 +122,7 @@ fn host_read(root: impl Into<PathBuf>, ifaces: Vec<String>) -> impl FnMut() -> R
         let now = clock::mono_ns();
         let mut counters = collector.read(now);
         sentinels.add(now, &mut counters);
-        counters
+        (counters, collector.sources().to_vec())
     }
 }
 
@@ -119,14 +141,14 @@ fn reader(mut read: impl FnMut() -> HostReads + Send + 'static, every: Duration)
 
 /// Stores each read until the session stops. After `limit` without a read, it stores that nothing
 /// was seen. Each line takes the trace requests dropped since the line before from `trace_dropped`. `note`
-/// gets the watchdog results of each read, and None for a read that did not come.
+/// gets the results of each read, and None for a read that did not come.
 async fn record(
     mut reads: mpsc::Receiver<HostReads>,
     limit: Duration,
     store: &store::StoreHandle,
     mut stop: watch::Receiver<bool>,
     trace_dropped: &AtomicU64,
-    note: impl Fn(Option<Vec<PathRead>>),
+    note: impl Fn(Option<Results>),
 ) -> anyhow::Result<()> {
     loop {
         let next = tokio::select! {
@@ -191,7 +213,7 @@ mod tests {
         let (handle, mut written) = open(data.path()).await;
         let (stop_tx, stop) = watch::channel(false);
         let mut collector = Collector::new(root.path(), vec!["eth0".into()]);
-        let reads = reader(move || (collector.read(clock::mono_ns()), Vec::new()), Duration::from_millis(20)).unwrap();
+        let reads = reader(move || (collector.read(clock::mono_ns()), Results::default()), Duration::from_millis(20)).unwrap();
         let observe = async {
             assert_eq!(written.recv().await.unwrap().links[0].carrier_changes, None, "the first read");
             put(root.path(), "sys/class/net/eth0/carrier_changes", "7\n");
@@ -258,10 +280,11 @@ mod tests {
         let at = root.path().to_path_buf();
         let mut read = with_watchdogs(root.path(), following(list.clone(), move |names| host_read(at.clone(), names)));
         let mut line = || read().0.links.into_iter().map(|l| l.tx_watchdog.map(|w| (w.total, w.grew, w.why))).collect::<Vec<_>>();
-        assert_eq!(line(), [Some((Some(5), None, Some(WatchdogWhy::FirstRead)))]);
+        assert_eq!(line(), vec![Some((Some(5), None, Some(WatchdogWhy::FirstRead)))]);
         list.add_new(vec![("eth1".into(), IfaceRole::Wifi)]);
         watchdog("eth0", "7\n");
-        assert_eq!(line(), [Some((Some(7), Some(2), None)), Some((Some(40), None, Some(WatchdogWhy::FirstRead)))]);
+        let watchdogs = vec![Some((Some(7), Some(2), None)), Some((Some(40), None, Some(WatchdogWhy::FirstRead)))];
+        assert_eq!(line(), watchdogs);
     }
 
     /// Task 0650, I3: the cause of a watchdog read that gave no value.
@@ -277,7 +300,7 @@ mod tests {
             (false, Err(ErrorKind::Unsupported), Read::NotHere(ReaderWhy::NotBuilt)),
         ];
         for (linux, result, want) in rows {
-            assert_eq!(watchdog_read(linux, result.map_err(Error::from)), want, "{linux} {result:?}");
+            assert_eq!(source_read(linux, result.map_err(Error::from)), want, "{linux} {result:?}");
         }
     }
 
@@ -296,16 +319,16 @@ mod tests {
         let (ctx, _stop) = ctx_on(dir.path(), &["eth0", "eth1"], Config::default()).await;
         let mut feed = ctx.live.feed.subscribe();
         let (stop_tx, stop) = watch::channel(false);
-        let results = || vec![("eth0".to_string(), Ok(())), ("eth1".to_string(), Err(std::io::ErrorKind::PermissionDenied.into()))];
+        let watchdogs = || vec![("eth0".to_string(), Ok(())), ("eth1".to_string(), Err(std::io::ErrorKind::PermissionDenied.into()))];
         let (tx, rx) = mpsc::channel(3);
         for _ in 0..3 {
-            tx.send((RunCounters::default(), results())).await.unwrap();
+            tx.send((RunCounters::default(), Results { watchdogs: watchdogs(), sources: Vec::new() })).await.unwrap();
         }
         let dropped = AtomicU64::new(0);
         let noted = AtomicU64::new(0);
-        let note = |r: Option<Vec<PathRead>>| {
+        let note = |r: Option<Results>| {
             assert_eq!(r.is_none(), noted.fetch_add(1, Ordering::Relaxed) >= 3, "None only for a read that did not come");
-            note_watchdogs(&ctx, true, r);
+            note_watchdogs(&ctx, true, r.map(|r| r.watchdogs));
             if noted.load(Ordering::Relaxed) == 6 {
                 stop_tx.send(true).unwrap();
             }
@@ -321,6 +344,24 @@ mod tests {
         (0..3).for_each(|_| note_watchdogs(&ctx, true, None));
         let want = ["eth0", "eth1"].map(|i| watchdog(i, ReaderState::Failed, Some(ReaderWhy::NoAnswer)));
         assert_eq!(states(events_so_far(&ctx, &mut feed).await), want);
+    }
+
+    /// Task 0683, I1: a source that is missing is `not_here`; after reads that hang, each periodic source is `failed`.
+    #[tokio::test]
+    async fn the_session_says_for_each_source_of_the_packet_counters_if_it_was_read() {
+        use crate::fs_network_facts::{ctx_on, events_so_far};
+        use crate::model::ReaderState::{Failed, NotHere, On};
+        let sources = || vec![(ReaderName::ProcSnmp, Ok(())), (ReaderName::Conntrack, Err(std::io::ErrorKind::NotFound))];
+        let good = [(ReaderName::ProcSnmp, On, None), (ReaderName::Conntrack, NotHere, Some(ReaderWhy::NoSource))];
+        let hang = COUNTER_READERS.iter().map(|r| (*r, Failed, Some(ReaderWhy::NoAnswer)));
+        for (reads, want) in [(true, good.to_vec()), (false, hang.collect())] {
+            let dir = tempfile::tempdir().unwrap();
+            let (ctx, _stop) = ctx_on(dir.path(), &[], Config::default()).await;
+            let mut feed = ctx.live.feed.subscribe();
+            (0..3).for_each(|_| note_results(&ctx, true, reads.then(|| Results { sources: sources(), ..Default::default() })));
+            let state = |e| if let EventKind::ReaderState(e) = e { Some((e.reader, e.state, e.why)) } else { None };
+            assert_eq!(events_so_far(&ctx, &mut feed).await.into_iter().filter_map(state).collect::<Vec<_>>(), want);
+        }
     }
 
     /// Task 0650: the loop of the session joins the parts: its first line has the watchdog, and the state comes with it.

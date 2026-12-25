@@ -42,6 +42,7 @@
 
 mod events;
 mod records;
+mod transport;
 
 use super::guest_names::{GuestNames, Reader};
 use crate::Role;

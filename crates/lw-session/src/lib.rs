@@ -201,7 +201,7 @@ mod counters_tests {
                 let host = HostCounters { vpn_active: Some(true), core_throttles: Some(3), ..host };
                 let usb = UeventEvent::new(UeventAction::Remove, Some(UeventSubsystem::Usb), None);
                 records.push(Record::Event(EventKind::Uevent(usb)));
-                records.push(Record::Counters(RunCounters { secs: Some(10.0), links: vec![link], host, not_seen: Vec::new() }));
+                records.push(Record::Counters(RunCounters { secs: Some(10.0), links: vec![link], host, ..Default::default() }));
             }
             s.write(at(second), records);
         }

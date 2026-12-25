@@ -2,6 +2,7 @@
 
 use super::Psi;
 use super::sys::text;
+use super::transport::Table;
 use std::path::Path;
 
 /// The field of a `softnet_stat` line with the packets that the backlog dropped.
@@ -40,17 +41,17 @@ pub(super) struct HostRead {
 }
 
 impl HostRead {
-    pub(super) fn read(root: &Path) -> Self {
-        let snmp = text(&root.join("proc/net/snmp")).unwrap_or_default();
+    /// `snmp`: the values of `/proc/net/snmp`, which the packet counters use too.
+    pub(super) fn read(root: &Path, snmp: &Table) -> Self {
         let snmp6 = text(&root.join("proc/net/snmp6")).unwrap_or_default();
         let vmstat = text(&root.join("proc/vmstat")).unwrap_or_default();
         let softnet_stat = text(&root.join("proc/net/softnet_stat")).unwrap_or_default();
         let stall = |name: &str| Psi::read(&root.join("proc/pressure").join(name)).unwrap_or_default();
         let (cpu, io, memory) = (stall("cpu"), stall("io"), stall("memory"));
         Self {
-            icmp_in_errors: snmp_value(&snmp, "Icmp", "InErrors"),
-            tcp_retrans: snmp_value(&snmp, "Tcp", "RetransSegs"),
-            udp_rcvbuf_errors: snmp_value(&snmp, "Udp", "RcvbufErrors"),
+            icmp_in_errors: snmp.get("Icmp", "InErrors"),
+            tcp_retrans: snmp.get("Tcp", "RetransSegs"),
+            udp_rcvbuf_errors: snmp.get("Udp", "RcvbufErrors"),
             icmp6_in_errors: snmp6_value(&snmp6, "Icmp6InErrors"),
             udp6_in_errors: snmp6_value(&snmp6, "Udp6InErrors"),
             udp6_rcvbuf_errors: snmp6_value(&snmp6, "Udp6RcvbufErrors"),
@@ -70,14 +71,6 @@ impl HostRead {
             memory_full_stall_us: memory.full_total_us,
         }
     }
-}
-
-/// A value of `/proc/net/snmp`: a line of names and then a line of values for each protocol.
-fn snmp_value(text: &str, protocol: &str, field: &str) -> Option<u64> {
-    let mut lines = text.lines().filter_map(|l| l.strip_prefix(protocol)?.strip_prefix(':'));
-    let (names, values) = (lines.next()?, lines.next()?);
-    let at = names.split_whitespace().position(|n| n == field)?;
-    values.split_whitespace().nth(at)?.parse().ok()
 }
 
 /// A value of `/proc/net/snmp6`: one `name value` pair in a line, with padding between them.

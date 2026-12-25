@@ -94,6 +94,15 @@ Confidence
 Confidence = "high"
 Confidence = "low"
 Confidence = "medium"
+CongestionControl
+CongestionControl = "bbr"
+CongestionControl = "cubic"
+CongestionControl = "dctcp"
+CongestionControl = "htcp"
+CongestionControl = "other"
+CongestionControl = "reno"
+CongestionControl = "vegas"
+CongestionControl = "westwood"
 ControlOff
 ControlOff = "bad_token_file"
 ControlOff = "no_token"
@@ -461,6 +470,14 @@ IfaceStatus.state
 IfaceStatus.state_since
 IfaceStatus.ticks
 IfaceStatus.wifi
+IgmpLevel
+IgmpLevel.groups
+IgmpLevel.querier
+IgmpQuerier
+IgmpQuerier = "other"
+IgmpQuerier = "v1"
+IgmpQuerier = "v2"
+IgmpQuerier = "v3"
 IncidentOrigin
 IncidentOrigin = "network"
 IncidentOrigin = "observer"
@@ -521,6 +538,8 @@ LinkCounters
 LinkCounters.carrier_changes
 LinkCounters.duplex
 LinkCounters.iface
+LinkCounters.igmp
+LinkCounters.packets
 LinkCounters.rx_crc_errors
 LinkCounters.rx_dropped
 LinkCounters.rx_errors
@@ -528,6 +547,9 @@ LinkCounters.speed_mbps
 LinkCounters.tx_dropped
 LinkCounters.tx_errors
 LinkCounters.tx_watchdog
+LinkPackets
+LinkPackets.rx_multicast
+LinkPackets.tx_packets
 LinkState
 LinkState.carrier
 LinkState.gateway
@@ -606,6 +628,43 @@ ObserverTrust.reasons
 OpenRun
 OpenRun.origin
 OpenRun.since
+PacketCounters
+PacketCounters.icmp_in_dest_unreachs
+PacketCounters.icmp_in_redirects
+PacketCounters.icmp_in_src_quenchs
+PacketCounters.icmp_in_time_excds
+PacketCounters.icmp_out_dest_unreachs
+PacketCounters.icmp_out_redirects
+PacketCounters.icmp_out_src_quenchs
+PacketCounters.icmp_out_time_excds
+PacketCounters.ip_in_bcast_pkts
+PacketCounters.ip_in_ce_pkts
+PacketCounters.ip_in_csum_errors
+PacketCounters.ip_in_discards
+PacketCounters.ip_in_hdr_errors
+PacketCounters.ip_in_mcast_pkts
+PacketCounters.ip_in_no_routes
+PacketCounters.ip_out_discards
+PacketCounters.ip_out_no_routes
+PacketCounters.tcp_abort_on_memory
+PacketCounters.tcp_abort_on_timeout
+PacketCounters.tcp_attempt_fails
+PacketCounters.tcp_backlog_drop
+PacketCounters.tcp_curr_estab
+PacketCounters.tcp_estab_resets
+PacketCounters.tcp_in_segs
+PacketCounters.tcp_listen_drops
+PacketCounters.tcp_lost_retransmit
+PacketCounters.tcp_out_of_order
+PacketCounters.tcp_out_rsts
+PacketCounters.tcp_out_segs
+PacketCounters.tcp_rcvq_drop
+PacketCounters.tcp_syn_retrans
+PacketCounters.tcp_timeouts
+PacketCounters.udp_in_csum_errors
+PacketCounters.udp_in_errors
+PacketCounters.udp_no_ports
+PacketCounters.udp_sndbuf_errors
 PairMatch
 PairMatch.a
 PairMatch.b
@@ -696,6 +755,12 @@ RadioNoticeEvent.lost
 RadioNoticeEvent.notice
 RadioNoticeEvent.of
 RadioNoticeEvent.packets
+ReaderName = "conntrack"
+ReaderName = "igmp_groups"
+ReaderName = "proc_netstat"
+ReaderName = "proc_snmp"
+ReaderName = "sockets"
+ReaderName = "tcp_settings"
 ReaderName = "wifi_notices"
 ReadinessAssessment
 ReadinessAssessment.choose_recipient
@@ -899,7 +964,10 @@ RunCounters
 RunCounters.host
 RunCounters.links
 RunCounters.not_seen
+RunCounters.packets
 RunCounters.secs
+RunCounters.sockets
+RunCounters.tcp_settings
 RunOrigin
 RunOrigin = "network"
 RunOrigin = "not_in_verdict"
@@ -1022,6 +1090,19 @@ Sighting.in_last
 SiteResponse
 SiteResponse.buildings
 SiteResponse.current_point
+SocketLevels
+SocketLevels.conntrack_count
+SocketLevels.conntrack_max
+SocketLevels.sockets_used
+SocketLevels.tcp6_inuse
+SocketLevels.tcp_alloc
+SocketLevels.tcp_inuse
+SocketLevels.tcp_mem_pages
+SocketLevels.tcp_orphan
+SocketLevels.tcp_tw
+SocketLevels.udp6_inuse
+SocketLevels.udp_inuse
+SocketLevels.udp_mem_pages
 SpeedResponse
 SpeedResponse.speed
 SpeedResult
@@ -1180,6 +1261,12 @@ Suspect = "self_traffic"
 Suspect = "speed_test"
 Suspect = "suspend"
 Suspect = "throttling"
+TcpSettings
+TcpSettings.tcp_congestion
+TcpSettings.tcp_ecn
+TcpSettings.tcp_mem
+TcpSettings.tcp_rmem
+TcpSettings.tcp_wmem
 TrustLevel
 TrustLevel = "caution"
 TrustLevel = "clean"

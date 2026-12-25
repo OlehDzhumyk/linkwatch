@@ -29,6 +29,19 @@ pub enum ReaderName {
     /// The transmit watchdog counters of a path: `tx_watchdog` in the records `counters` (Linux). `on` says that
     /// the counters were read, not that the driver has a watchdog.
     TxWatchdog,
+    /// The file `/proc/net/snmp` of this host: `packets` in the records `counters` (Linux, task 0683).
+    ProcSnmp,
+    /// The file `/proc/net/netstat`: `packets` in the records `counters`.
+    ProcNetstat,
+    /// The files `/proc/net/sockstat` and `sockstat6`: `sockets` in the records `counters`.
+    Sockets,
+    /// The connection table of the firewall: `conntrack_count` and `conntrack_max` in `sockets`. `not_here`: the
+    /// kernel module is not loaded.
+    Conntrack,
+    /// The file `/proc/net/igmp`: `igmp` of each path in the records `counters`.
+    IgmpGroups,
+    /// The files `/proc/sys/net/ipv4/tcp_*`: `tcp_settings`, one time for each run.
+    TcpSettings,
     /// A name of a newer version.
     #[serde(other)]
     Other,

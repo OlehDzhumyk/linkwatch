@@ -526,6 +526,45 @@ fn a_counters_line_keeps_the_small_values_of_the_host() {
     assert_eq!((&none["host"], &none["not_seen"]), (&serde_json::json!({}), &serde_json::json!(sources)), "absent stays absent");
 }
 
+/// Task 0683: the bundle has each packet counter, level and setting of the host, 0 also, and the name of each one that
+/// was not read. An empty group stays: it says that the counters were read and did not change.
+#[test]
+fn a_counters_line_keeps_the_packets_the_sockets_and_the_settings() {
+    let mut line: serde_json::Value = serde_json::from_str(
+        r#"{
+        "type": "counters", "secs": 10.0, "host": {},
+        "links": [{"iface": "eth0", "packets": {"tx_packets": 0, "rx_multicast": 2}, "igmp": {"groups": 3, "querier": "v2"}}],
+        "packets": {
+            "ip_in_discards": 0, "ip_out_discards": 11, "ip_out_no_routes": 12, "ip_in_hdr_errors": 13, "ip_in_no_routes": 14,
+            "ip_in_csum_errors": 15, "ip_in_ce_pkts": 16, "ip_in_mcast_pkts": 17, "ip_in_bcast_pkts": 18,
+            "icmp_in_dest_unreachs": 19, "icmp_in_time_excds": 20, "icmp_in_src_quenchs": 22,
+            "icmp_in_redirects": 23, "icmp_out_dest_unreachs": 24, "icmp_out_time_excds": 25,
+            "icmp_out_src_quenchs": 27, "icmp_out_redirects": 28, "udp_in_errors": 29, "udp_no_ports": 30, "udp_sndbuf_errors": 31,
+            "udp_in_csum_errors": 32, "tcp_out_segs": 33, "tcp_in_segs": 34, "tcp_attempt_fails": 35, "tcp_estab_resets": 36,
+            "tcp_out_rsts": 37, "tcp_curr_estab": 38, "tcp_timeouts": 39, "tcp_syn_retrans": 40, "tcp_lost_retransmit": 41,
+            "tcp_listen_drops": 42, "tcp_backlog_drop": 43, "tcp_rcvq_drop": 44, "tcp_abort_on_timeout": 45,
+            "tcp_abort_on_memory": 46, "tcp_out_of_order": 47
+        },
+        "sockets": {
+            "sockets_used": 0, "tcp_inuse": 61, "tcp_orphan": 62, "tcp_tw": 63, "tcp_alloc": 64, "tcp_mem_pages": 65,
+            "udp_inuse": 66, "udp_mem_pages": 67, "tcp6_inuse": 68, "udp6_inuse": 69, "conntrack_count": 70, "conntrack_max": 71
+        },
+        "tcp_settings": {"tcp_congestion": "cubic", "tcp_ecn": 2, "tcp_rmem": [1, 2, 3], "tcp_wmem": [4, 5, 6], "tcp_mem": [7, 8, 9]}
+    }"#,
+    )
+    .unwrap();
+    // Each name of a new field is a source of `not_seen` too.
+    let group = |v: &serde_json::Value| -> Vec<String> { v.as_object().unwrap().keys().cloned().collect() };
+    let link = ["eth0:tx_packets", "eth0:rx_multicast", "eth0:igmp"].map(String::from).to_vec();
+    line["not_seen"] = serde_json::json!([group(&line["packets"]), group(&line["sockets"]), group(&line["tcp_settings"]), link].concat());
+    let mut want = line.clone();
+    want["ts"] = bundled(line.clone())["ts"].clone();
+    assert_eq!(bundled(line), want);
+    let quiet = bundled(serde_json::json!({"type": "counters", "host": {}, "links": [{"iface": "eth0", "packets": {}}], "packets": {}}));
+    assert_eq!((&quiet["packets"], &quiet["links"][0]["packets"]), (&serde_json::json!({}), &serde_json::json!({})));
+    assert_eq!((quiet.get("sockets"), quiet.get("tcp_settings"), quiet["links"][0].get("igmp")), (None, None, None));
+}
+
 /// Task 0598 (0534 f4): the copy of a `manager` event keeps its codes. A code word that this
 /// version does not know, and a key that it does not know, bring no text into the bundle.
 #[test]

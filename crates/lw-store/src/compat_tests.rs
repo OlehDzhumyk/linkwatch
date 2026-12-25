@@ -229,6 +229,8 @@ fn counters() -> RunCounters {
             why: Some(WatchdogWhy::QueuesChanged),
             meaning: WatchdogMeaning::Counts,
         }),
+        packets: Some(LinkPackets { tx_packets: Some(1), rx_multicast: Some(1) }),
+        igmp: Some(IgmpLevel { groups: 1, querier: IgmpQuerier::V2 }),
     };
     let host = HostCounters {
         icmp_in_errors: Some(1),
@@ -262,7 +264,57 @@ fn counters() -> RunCounters {
         pcie_errors: Some(vec![PcieErrors { iface: text(), correctable: Some(1), nonfatal: Some(1), fatal: Some(1) }]),
         trace_dropped: Some(1),
     };
-    RunCounters { secs: Some(10.0), links: vec![link], host, not_seen: vec![text()] }
+    RunCounters {
+        secs: Some(10.0),
+        links: vec![link],
+        host,
+        packets: Some(Box::new(packets())),
+        sockets: Some(Box::new(sockets())),
+        tcp_settings: Some(Box::new(TcpSettings {
+            tcp_congestion: Some(CongestionControl::Cubic),
+            tcp_ecn: Some(1),
+            tcp_rmem: Some([1; 3]),
+            tcp_wmem: Some([1; 3]),
+            tcp_mem: Some([1; 3]),
+        })),
+        not_seen: vec![text()],
+    }
+}
+
+/// A literal with each field set to 1: a new field does not compile until it is here.
+macro_rules! ones {
+    ($group:ident: $($field:ident)+) => { $group { $($field: Some(1)),+ } };
+}
+
+fn packets() -> PacketCounters {
+    PacketCounters {
+        ip: ones![
+            IpCounters: ip_in_discards ip_out_discards ip_out_no_routes ip_in_hdr_errors ip_in_no_routes
+            ip_in_csum_errors ip_in_ce_pkts ip_in_mcast_pkts ip_in_bcast_pkts
+        ],
+        icmp: ones![
+            IcmpCounters: icmp_in_dest_unreachs icmp_in_time_excds icmp_in_src_quenchs
+            icmp_in_redirects icmp_out_dest_unreachs icmp_out_time_excds icmp_out_src_quenchs
+            icmp_out_redirects
+        ],
+        udp: ones![
+            UdpCounters: udp_in_errors udp_no_ports udp_sndbuf_errors udp_in_csum_errors
+        ],
+        tcp: ones![
+            TcpCounters: tcp_out_segs tcp_in_segs tcp_attempt_fails tcp_estab_resets tcp_out_rsts tcp_curr_estab
+        ],
+        tcp_ext: ones![
+            TcpExtCounters: tcp_timeouts tcp_syn_retrans tcp_lost_retransmit tcp_listen_drops tcp_backlog_drop
+            tcp_rcvq_drop tcp_abort_on_timeout tcp_abort_on_memory tcp_out_of_order
+        ],
+    }
+}
+
+fn sockets() -> SocketLevels {
+    ones![
+        SocketLevels: sockets_used tcp_inuse tcp_orphan tcp_tw tcp_alloc tcp_mem_pages udp_inuse udp_mem_pages
+        tcp6_inuse udp6_inuse conntrack_count conntrack_max
+    ]
 }
 
 /// The events about one path or the radio.

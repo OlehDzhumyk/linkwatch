@@ -32,6 +32,9 @@ const WIFI_BUILT: bool = cfg!(target_os = "linux");
 
 const WIFI_READERS: [ReaderName; 4] = [ReaderName::WifiStation, ReaderName::WifiSurvey, ReaderName::WifiScan, ReaderName::WifiNotices];
 
+/// The readers of the packet counters of the host (task 0683), all in `counters_task`.
+pub(crate) const COUNTER_READERS: [ReaderName; 2] = [ReaderName::ProcSnmp, ReaderName::ProcNetstat];
+
 /// The result of one read, or what is known without one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Read {
@@ -272,6 +275,7 @@ fn note_fixed_states(ctx: &Ctx, wifi_built: bool) {
         for (name, _) in ctx.ifaces.get().iter() {
             ctx.note_read(ReaderName::TxWatchdog, Some(name), Read::Off);
         }
+        COUNTER_READERS.into_iter().for_each(|r| ctx.note_read(r, None, Read::Off));
     }
     let wifi = wifi_paths(ctx);
     if wifi.is_empty() {
