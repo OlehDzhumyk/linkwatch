@@ -155,6 +155,8 @@ pub(crate) struct AppState {
     pub index: Arc<std::sync::Mutex<api::SessionIndex>>,
     /// The names of places and sessions for readers that are not the owner (task 0840).
     pub guest_names: Arc<api::GuestNamesCache>,
+    /// Limits the journal lines with the cause of a 500 (task 0843).
+    pub causes: Arc<api::CauseLimit>,
     /// Cached per-session analyzer reports, keyed by stream file stamps.
     pub reports: Arc<std::sync::Mutex<api::ReportCache>>,
     /// The running session, read incrementally for the report.
@@ -220,6 +222,7 @@ impl AppState {
             switches: Arc::default(),
             index: Arc::default(),
             guest_names: Arc::default(),
+            causes: Arc::default(),
             reports: Arc::default(),
             running: Arc::default(),
             report_build: Arc::default(),

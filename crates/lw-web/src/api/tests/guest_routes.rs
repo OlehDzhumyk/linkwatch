@@ -89,7 +89,7 @@ const SIGN_IN: [&str; 1] = ["/api/home"];
 
 /// `target` as the owner (`{past}` is the stored id) or a guest asks it: a guest has its own ids.
 /// [`a_guest_opens_each_session_of_its_list`] proves that these are the ids of the list.
-async fn target_for(state: &AppState, target: &str, role: Role) -> String {
+pub(super) async fn target_for(state: &AppState, target: &str, role: Role) -> String {
     let reader = crate::api::guest_names::Reader::of(state, role).await;
     [("{past2}", PAST2), ("{past}", PAST), ("{free}", FREE)]
         .into_iter()
@@ -722,9 +722,10 @@ async fn a_guest_gets_no_cause_of_an_internal_error() {
     std::fs::remove_dir_all(&dir).unwrap();
     std::fs::write(&dir, "a file, not a directory").unwrap();
     let target = "/api/sessions/{free}/evidence";
+    // Before the first request: the cause has one line for all readers (task 0843).
+    let (lines, _g) = crate::pairing_routes::log_tests::capture();
     let (code, owner) = body(&f.state, Role::Owner, &target_for(&f.state, target, Role::Owner).await).await;
     assert!(code == 500 && owner["error"].as_str().is_some_and(|e| !e.is_empty()), "{code}: {owner}");
-    let (lines, _g) = crate::pairing_routes::log_tests::capture();
     let (code, seen) = body(&f.state, Role::View, &target_for(&f.state, target, Role::View).await).await;
     assert_eq!((code, seen), (500, serde_json::json!({ "error": "internal error" })));
     // The host has the cause (review r1 f4), and the journal line has no point and no data directory.

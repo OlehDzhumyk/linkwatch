@@ -70,6 +70,7 @@ use site::{plan, site};
 use std::path::PathBuf;
 
 pub(crate) use auth::{is_json, same_origin};
+pub(crate) use cause::CauseLimit;
 pub(crate) use guest_names::GuestNamesCache;
 pub(crate) use index::SessionIndex;
 pub(crate) use live_history::HistoryCache;
@@ -199,7 +200,13 @@ async fn blocking<T: Send + 'static>(st: &AppState, f: impl FnOnce() -> T + Send
         f()
     })
     .await
-    .map_err(internal)
+    .map_err(|e| stopped(&e))
+}
+
+/// The 500 for blocking work that panicked. The text of a `JoinError` holds a task number, so each
+/// request would be a new cause for the journal ([`cause::CauseLimit`]); the panic has its own line there.
+fn stopped(_: &tokio::task::JoinError) -> ApiError {
+    internal("the work stopped before its end (a panic)")
 }
 
 /// One of the `MAX_DISK_READS` permits for a blocking read; 503 after 10 s of waiting.
