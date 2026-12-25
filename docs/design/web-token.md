@@ -229,8 +229,9 @@ it, **[not checked]** = not verified.
    with one `SocketAddr`, `lw-web/src/lib.rs`]. `0.0.0.0` means every IPv4 address of the
    device: Ethernet, Wi-Fi, a VPN tunnel, container bridges. If the device joins a guest or
    public Wi-Fi, the sign-in page is reachable there too; data and control still need the token
-   [code: 0439 `guard`]. To limit it, set `listen` to one address; that address must exist at
-   start or the service web part fails to start [code: "cannot listen" error]. Per-interface
+   [code: 0439 `guard`]. To limit it, set `listen` to one address; while that address
+   does not exist on the device, the web part does not listen and tries again, at most 60 s apart
+   [code: `src/cli/wire/port.rs`, task 0846]. Per-interface
    listen is after 1.0 (access-model.md §7). A VPN on the measuring device is already a
    readiness risk (`vpn_active`) [code: `risks.rs`].
 7. **The network name or the address changes during a measurement.** The token and the
