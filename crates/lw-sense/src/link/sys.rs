@@ -1,11 +1,9 @@
 //! The interface reads of Linux: sysfs, procfs and `getifaddrs(3)`. The pair for the other systems
 //! is `sys_other.rs`.
 
+use super::arp::{parse_arp_entries, pick_arp_entry};
 use super::ipv6::{parse_if_inet6, parse_route_gateway6};
-use super::{
-    ArpEntry, IfaceIndex, SYS_NET, is_virtual_name, parse_arp_entries, parse_hex_u32, parse_route_gateway, pick_arp_entry, pick_ipv4,
-    prefix_from_mask, valid_name,
-};
+use super::{ArpEntry, IfaceIndex, SYS_NET, is_virtual_name, parse_hex_u32, parse_route_gateway, pick_ipv4, prefix_from_mask, valid_name};
 use crate::model::{IfaceRole, Link6, LinkState};
 use std::net::Ipv4Addr;
 use std::path::Path;
