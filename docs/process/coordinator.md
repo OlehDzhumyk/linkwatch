@@ -10,7 +10,7 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    the owner's yes, for: database and report formats, config keys, CLI flags, the golden output
    format, anything a user or a stored file depends on. Write no plan for an internal refactor
    (a task file and the brief are enough). In between: a short plan in the task file.
-2. ONE agent writes code at a time (owner 2026-12-23); read-only reviewers and readers may run beside it.
+2. At most TWO agents write code at a time (owner 2026-12-25), never in the same files; read-only reviewers and readers may run beside it.
    Builds and tests run on a CI host, not in local Docker. Local Docker only for the local golden
    fixtures, in the one volume `lw-target-local`; `ak heavy` (`heavy.slots`, default 2) serializes it.
 3. Do not give two parallel agents the same file. Name the files each one owns. A chain of tasks

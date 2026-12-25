@@ -7,9 +7,9 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 
 ## 1. State
 - master HEAD: 4f0456a1 plus this file — CI: green at 1c8834fc (0677, 0843), pushed. A series is open: 0832 is merged with `--no-ci`; do not push before `ak merge --finish` — last release: v1.1.1
-- The coordinator writes no code. ONE code-writing worker at a time; read-only reviewers may run beside it. Opus 5.6 for both.
+- The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
-- Owner 2026-12-24 and 2026-12-25: work with one worker until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
+- Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
 - Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. `target.options.effort: "medium"` in each `delegate_task`.
 - Direction: first collect all possible data on each platform, then analysis, web UI last.
@@ -18,7 +18,7 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0683 packet counters of the Linux host | `t3/task-0683` | "0683" | worker round 1 runs; then an Opus review. The owner permitted the two names in `_typos.toml` (2026-12-25): merge with `--allow-config-change` |
-| 0833 and 0834 why a router rate is absent | `t3/task-0833` | "0833 and 0834" | after 0683: send the worker `.git/handover/fix-0833-r2.md` (takes back the code of 0834 f4), review r2, then the conflict in `guest_view.rs` (coordinator.md, "A conflict"; keep both sides) |
+| 0833 and 0834 why a router rate is absent | `t3/task-0833` | "0833 and 0834" | round 2 runs (`.git/handover/fix-0833-r2.md`), review r2, then the conflict in `guest_view.rs` (coordinator.md, "A conflict"; keep both sides) |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
@@ -60,4 +60,4 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 ## 6. Pending
 - When neon has quota: one cumulative review of the risky changes since 2026-12-19.
 - Briefs ready (`@BASE@` to fill) in `.git/briefs/`: 0684, 0685, 0643, 0668, 0687, 0678, 0691, 0692, 0693, 0784.
-- Last architecture pass: review 15, 7/10, base 26c2572c (`.git/handover/arch-review-15.md`).
+- Last architecture pass: `.git/handover/arch-review-15.md` (base 26c2572c).
