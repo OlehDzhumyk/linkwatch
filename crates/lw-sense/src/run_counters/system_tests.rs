@@ -139,6 +139,29 @@ fn a_session_without_a_disk_line_is_missing_and_each_reader_says_why() {
     assert_eq!(round(&mut none, 61).1, SYSTEM_READERS.map(|r| (r, Err(ErrorKind::IsADirectory))));
 }
 
+/// A disk with `queue/iostats` = 0 has a line of zeros, although the session is written to it: missing, not 0.
+#[test]
+fn a_disk_that_the_kernel_does_not_count_is_missing_and_its_errors_stay() {
+    let t = Tree::new();
+    t.system();
+    t.disk([0; 4]);
+    let mut levels = HostLevels::new(&t.0, &t.0);
+    let disk = |r: &[SourceRead]| r.iter().find(|(r, _)| *r == ReaderName::SessionDisk).unwrap().1;
+    for secs in [1, 61] {
+        let (line, sources) = round(&mut levels, secs);
+        let system = line.system.unwrap();
+        assert_eq!((system.disk_reads, system.disk_writes, system.fs_errors), (None, None, Some(0)), "{secs}");
+        assert!(DISK_NAMES.iter().all(|n| line.not_seen.iter().any(|s| s == n)), "{:?}", line.not_seen);
+        assert_eq!(disk(&sources), Err(ErrorKind::Unsupported));
+    }
+    // Somebody switches the count on.
+    t.disk([500, 0, 9, 0]);
+    assert_eq!(system(&mut levels, 121).1, DISK_NAMES, "no total as a change");
+    t.disk([501, 0, 9, 0]);
+    let (now, not_seen) = system(&mut levels, 181);
+    assert_eq!((now.disk_reads, now.disk_writes, not_seen), (Some(1), None, vec![]), "one total above 0 is a count");
+}
+
 #[test]
 fn the_clock_rule_and_the_sleep_are_one_value_for_all_cpus() {
     let t = Tree::new();

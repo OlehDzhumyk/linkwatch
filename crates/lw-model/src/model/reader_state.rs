@@ -59,7 +59,7 @@ pub enum ReaderName {
     /// The file `/proc/pressure/irq`: `irq_stall_us` in `cpu`. `no_source`: this kernel does not have it.
     IrqPressure,
     /// The interrupts of a path in `/proc/interrupts`: `interrupts` of the path in the records `counters`. `no_source`: no
-    /// line is certainly of this adapter, as for a USB adapter.
+    /// line is certainly of this adapter, as for a USB adapter, or beside an interface with a longer name (`lan` and `lan-2`).
     Interrupts,
     /// The file `/proc/self/stat`: `own_cpu_ms` in `own` of the records `counters`.
     OwnCpu,
@@ -75,7 +75,7 @@ pub enum ReaderName {
     /// The swap lines of `/proc/meminfo`: `swap_total_kb` and `swap_used_kb` in `system`.
     Swap,
     /// The line of the disk with the session in `/proc/diskstats`: `disk_*` in `system`. `no_source`: the file system has no
-    /// such line, as tmpfs, btrfs and overlay.
+    /// such line, as tmpfs, btrfs and overlay, or the kernel does not count for this disk.
     SessionDisk,
     /// The error count of ext4: `fs_errors` in `system`. `no_source`: another file system.
     FsErrors,

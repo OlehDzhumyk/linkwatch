@@ -6,6 +6,7 @@
 //! | Not due in this round | no group | - |
 //! | A level with a value | the value, 0 also | - |
 //! | A change (`disk_*`) | by the table in `transport.rs`, against the round before that was due | by the same table |
+//! | The disk line has only zeros (`queue/iostats` = 0): the kernel does not count | no `disk_*` | the names |
 //! | No file, no right, or no such value; the session is on tmpfs, btrfs or overlay, which have no line in `diskstats` | no field | the name |
 //!
 //! The name of the disk is only used to find its error count. It is in no record.
@@ -48,7 +49,10 @@ impl SystemRead {
                 .and_then(|text| text.trim().parse::<u64>().map_err(|_| io::ErrorKind::InvalidData.into())),
             Err(e) => Err(e.kind().into()),
         };
-        let totals = disk.as_ref().ok().map(|(_, totals)| *totals);
+        // The session is written to this disk, so zeros alone are no count.
+        let counted =
+            disk.as_ref().map_err(io::Error::kind).and_then(|(_, t)| if *t == [0; 4] { Err(io::ErrorKind::Unsupported) } else { Ok(*t) });
+        let totals = counted.ok();
         let not_seen = &mut out.not_seen;
         let mut change = |name: &str, n: usize| {
             let at = |t: Option<DiskTotals>| t.and_then(|t| t.get(n).copied());
@@ -66,7 +70,7 @@ impl SystemRead {
             (ReaderName::CpuGovernor, outcome(&governor, true)),
             (ReaderName::CpuIdle, outcome(&idle, true)),
             (ReaderName::Swap, outcome(&meminfo, total.is_some())),
-            (ReaderName::SessionDisk, outcome(&disk, true)),
+            (ReaderName::SessionDisk, counted.map(|_| ())),
             (ReaderName::FsErrors, outcome(&errors, true)),
         ];
         levels.cpu_governor = governor.ok();

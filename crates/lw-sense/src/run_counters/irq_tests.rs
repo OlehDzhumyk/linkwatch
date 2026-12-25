@@ -86,6 +86,46 @@ fn a_line_is_found_by_the_exact_name_and_never_by_a_part_of_it() {
     }
 }
 
+/// The growth of the interrupts of each path, without `msi_irqs`. `others`: interfaces of this host that are not measured.
+/// Each line grows by its number. None: not known.
+fn grown<const N: usize>(paths: [&str; N], others: &[&str], names: &[&str]) -> [Option<u64>; N] {
+    let t = Tree::new();
+    others.iter().for_each(|o| t.put(&format!("sys/class/net/{o}/ifindex"), "90\n"));
+    paths.iter().for_each(|p| t.put(&format!("sys/class/net/{p}/ifindex"), "91\n"));
+    let mut c = Collector::new(&t.0, paths.map(String::from).to_vec());
+    let mut read = |times: u64| {
+        let counts: Vec<[u64; 1]> = (1..=names.len() as u64).map(|irq| [1_000 + irq * times]).collect();
+        let rows: Vec<(u32, &[u64], &str)> = (1..).zip(&counts).zip(names).map(|((irq, c), name)| (irq, &c[..], *name)).collect();
+        t.put("proc/interrupts", &table(&[0], &rows));
+        c.read((1 + times) * S)
+    };
+    read(0);
+    let line = read(1);
+    let mut n = 0;
+    paths.map(|p| {
+        let count = line.links[n].interrupts.as_ref().and_then(|i| i.count);
+        n += 1;
+        assert_eq!(count.is_none(), line.not_seen.contains(&format!("{p}:interrupts")), "{p}: {:?}", line.not_seen);
+        count
+    })
+}
+
+/// H3: an interface can have the name of another one with an ending that looks like a queue. A line that two interfaces of
+/// the host can own is of neither, and the sum of an adapter with such a line is not known.
+#[test]
+fn a_line_that_two_interfaces_can_own_is_not_known() {
+    // Line 1 grows by 1, line 2 by 2, line 3 by 3.
+    assert_eq!(grown(["eth0", "eth1"], &["lo"], &["eth0-rx-0", "eth0-TxRx-1", "eth1"]), [Some(3), Some(3)], "whole names");
+    assert_eq!(grown(["lan"], &[], &["lan-2"]), [Some(1)], "a queue: no such interface");
+    assert_eq!(grown(["lan", "lan-2"], &[], &["lan-2"]), [None, None]);
+    assert_eq!(grown(["lan", "lan-2"], &[], &["lan", "lan-2"]), [None, None], "queue 2 of `lan`, or the other adapter");
+    assert_eq!(grown(["lan"], &["lan-2"], &["lan-2-rx-0"]), [None], "the other one is not measured");
+    assert_eq!(grown(["lan"], &["lan-2"], &["lan-rx-0"]), [Some(1)], "certainly not of `lan-2`");
+    assert_eq!(grown(["lan"], &["lan_b"], &["lan_b:tx"]), [None]);
+    assert_eq!(grown(["eth1", "eth10", "eth1.5"], &[], &["eth1-rx-0", "eth10-rx-0", "eth1.5-rx-0"]), [Some(1), Some(2), Some(3)]);
+    assert_eq!(grown(["PCI"], &[], &["nvme0q1"]), [None], "the name of the controller is not that of a driver");
+}
+
 /// H1, H3: the adapter comes back with new numbers, a CPU goes off, or a counter starts again.
 #[test]
 fn other_lines_other_cpus_or_a_lower_counter_are_not_known() {

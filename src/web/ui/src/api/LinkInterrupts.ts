@@ -7,7 +7,7 @@
  *
  * An empty group says that no interrupt came, if `not_seen` does not have `<iface>:interrupts`. With that name the
  * count is not known: no line of the adapter (for example a USB adapter, whose interrupts are those of the USB
- * controller), other lines or CPUs than at the read before, or a lower counter. In a line without `secs` `count` is 0:
+ * controller), a line that another interface of this host can also own (`lan-2` beside `lan`), other lines or CPUs than at the read before, or a lower counter. In a line without `secs` `count` is 0:
  * the comparison starts there.
  */
 export type LinkInterrupts = { 

@@ -4,8 +4,8 @@
  * What linkwatch itself used and waited for, in each line of 10 s: all threads of the process, since the read before,
  * except `own_rss_kb`. The rule for an absent field is that of [`PacketCounters`].
  *
- * `own_cpu_wait_us` and `own_forced_switches` are lower limits: what a thread had after the read before is lost when it
- * ended before this read.
+ * `own_cpu_wait_us` and `own_forced_switches` are lower limits: a thread counts only between two reads in a row that both
+ * have it. The part of a new thread before its first read, and the last part of one that ended, are not in the sum.
  */
 export type OwnCounters = { 
 /**

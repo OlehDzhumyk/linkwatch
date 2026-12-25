@@ -45,14 +45,62 @@ fn the_values_are_those_of_all_threads_also_when_one_comes_or_ends() {
     thread(&t, 8, 5_002_000, 23);
     assert_eq!(round(&mut c, 11), (own(Some(50), Some(42), Some(3)), vec![]), "5 ticks; the sum of both threads");
     assert_eq!(round(&mut c, 21), (own(None, None, None), vec![]), "unchanged; the memory is a level");
-    // Thread 8 ended with a high total, thread 9 is new. The totals of the threads are lower than before.
+    // Thread 8 ended with a high total. The totals of the threads are lower than before.
     t.remove("proc/self/task/8");
-    thread(&t, 9, 6_000, 2);
-    assert_eq!(round(&mut c, 31), (own(None, Some(6), Some(2)), vec![]), "never negative, and thread 9 counts from 0");
-    thread(&t, 9, 1_000, 1);
-    assert_eq!(round(&mut c, 41), (own(None, Some(1), Some(1)), vec![]), "the number 9 is another thread now");
+    thread(&t, 7, 1_046_000, 12);
+    assert_eq!(round(&mut c, 31), (own(None, Some(6), Some(2)), vec![]), "never negative");
     process(&t, 1, 1);
-    assert_eq!(round(&mut c, 51), (own(None, None, None), vec!["own_cpu_ms".to_string()]), "lower than before");
+    assert_eq!(round(&mut c, 41), (own(None, None, None), vec!["own_cpu_ms".to_string()]), "lower than before");
+}
+
+/// Both sums are lower limits: a thread counts only between two reads in a row that both have it. Thread 7 is always there
+/// and grows by 1 us and 1 switch in each round.
+#[test]
+fn the_total_of_a_thread_is_never_its_change() {
+    let t = Tree::new();
+    let mut c = Collector::new(&t.0, vec![]);
+    process(&t, 1, 1);
+    let mut at = 0;
+    let mut next = |other: Option<(u64, u64)>| {
+        at += 1;
+        thread(&t, 7, at * 1_000, at);
+        match other {
+            Some((wait_us, forced)) => thread(&t, 8, wait_us * 1_000, forced),
+            None => t.remove("proc/self/task/8"),
+        }
+        let (own, not_seen) = round(&mut c, at * 10);
+        assert_eq!(not_seen, [""; 0]);
+        (own.own_cpu_wait_us, own.own_forced_switches)
+    };
+    let got = |wait, forced| (Some(wait), Some(forced));
+    assert_eq!(next(Some((5_000_000, 7_000))), got(0, 0));
+    assert_eq!(next(Some((5_000_002, 7_003))), got(3, 4), "read two times in a row");
+    // The kernel cut the list, or the files did not open.
+    assert_eq!(next(None), got(1, 1), "not read one time");
+    assert_eq!(next(Some((5_000_003, 7_004))), got(1, 1), "read again: 5 s are not the change of this round");
+    assert_eq!(next(Some((5_000_005, 7_007))), got(3, 4));
+    assert_eq!(next(Some((900, 90))), got(1, 1), "another thread has the number now, with a lower total");
+    assert_eq!(next(Some((901, 91))), got(2, 2));
+    assert_eq!(next(None), got(1, 1), "ended");
+    assert_eq!(next(Some((40, 4))), got(1, 1), "a new thread that worked before its first read");
+    assert_eq!(next(Some((41, 5))), got(2, 2));
+}
+
+/// No thread was read: not known in that round and in the next one, and no total comes after it.
+#[test]
+fn a_round_without_any_thread_is_not_known_and_neither_is_the_next_one() {
+    let t = Tree::new();
+    let mut c = Collector::new(&t.0, vec![]);
+    process(&t, 1, 1);
+    thread(&t, 7, 5_000_000, 50);
+    round(&mut c, 1);
+    let names = || vec!["own_cpu_wait_us".to_string(), "own_forced_switches".to_string()];
+    t.remove("proc/self/task");
+    assert_eq!(round(&mut c, 11), (own(None, None, None), names()));
+    thread(&t, 7, 5_001_000, 51);
+    assert_eq!(round(&mut c, 21), (own(None, None, None), names()), "nothing to compare with");
+    thread(&t, 7, 5_003_000, 53);
+    assert_eq!(round(&mut c, 31), (own(None, Some(2), Some(2)), vec![]));
 }
 
 /// A thread that ends during the read is no failure. A kernel without the accounting gives zeros: missing, not 0.

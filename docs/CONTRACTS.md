@@ -152,11 +152,14 @@ is never counted as a kept line.
   - `cpu_busiest_pct` is one CPU; the other shares are of the time of all CPUs. Waiting for a disk is idle time, stolen time is
     busy time, and `guest` counts one time. After a CPU went off or came back, each share is not known for one line.
     `net_softirqs_busiest_pct` is a part of `net_softirqs`; it is absent with it and is never in `not_seen`.
-  - `interrupts` has only lines of `/proc/interrupts` that are certainly of this adapter. `<iface>:interrupts` in `not_seen` is
+  - `interrupts` has the lines of `/proc/interrupts` that `msi_irqs` of the adapter names, or else those with its whole name,
+    alone or with a queue (`eth0-rx-1`). When another interface of the host can also own such a line (`lan-2` beside `lan`), the
+    count of both is not known. `<iface>:interrupts` in `not_seen` is
     "not known", never 0: the interrupts of a USB adapter are those of the USB controller, which other devices share. Two ports
     of one PCI device can share a count. An adapter under load can work without interrupts (NAPI), so 0 is no fault.
   - `own_cpu_wait_us` and `own_forced_switches` are sums over the threads: the files of the process have only the main thread.
-    A thread that ended between two reads takes its last part with it, so both are lower limits.
+    Both are lower limits: a thread counts only between two reads in a row that both have it, and its total is never a change.
+    The part of a new thread before its first read, and the last part of one that ended, are not in the sum.
   - `system` comes each 60 s; its own `secs` is the time of `disk_*`. The disk is the block device with the session, and it counts
     the work of all programs. A session on tmpfs, btrfs or overlay has no such device: the names are in `not_seen`. On an
     encrypted volume or LVM the values are those of the mapped device. `fs_errors` is a total of ext4 that can be older than the run;

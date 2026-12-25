@@ -2,14 +2,15 @@
 //!
 //! A line is that of the adapter when its number is in `device/msi_irqs` of the interface, or else when its only driver
 //! name is the name of the interface, alone or with a queue (`eth0`, `eth0-rx-1`). A line that devices share says nothing
-//! about one of them.
+//! about one of them. `lan-2` can be a queue of `lan` or another interface: when this host has both, the line is of
+//! neither, and the sum of each of them is not known.
 //!
 //! | Case | Stored | `not_seen` |
 //! |---|---|---|
 //! | First read | `count` 0 | - |
 //! | More interrupts | `count`, and the CPU with the most | - |
 //! | The same | an empty group | - |
-//! | No line of the adapter, or no file | an empty group | `<iface>:interrupts` |
+//! | No line of the adapter, one that another interface can also own, or no file | an empty group | `<iface>:interrupts` |
 //! | Other lines, other CPUs, another adapter, or a lower counter | an empty group | `<iface>:interrupts` |
 //! | No such interface now | no group | `<iface>` |
 
@@ -42,6 +43,7 @@ impl IrqRead {
         let table = parse(file.as_deref().unwrap_or_default());
         let understood = outcome(&file, table.is_some());
         let (cpus, rows) = table.unwrap_or_default();
+        let of_host = sys::names(&root.join("sys/class/net")).map_err(|e| e.kind());
         let lines = |iface: &String| {
             understood?;
             let of_device = sys::names(&root.join("sys/class/net").join(iface).join("device/msi_irqs")).unwrap_or_default();
@@ -49,7 +51,15 @@ impl IrqRead {
             let pick =
                 |mine: &dyn Fn(&Row) -> bool| -> Lines { rows.iter().filter(|r| mine(r)).map(|r| (r.irq, r.counts.clone())).collect() };
             let found = Some(pick(&|r| of_device.contains(&r.irq))).filter(|l| !l.is_empty());
-            let found = found.unwrap_or_else(|| pick(&|r| r.is_of(iface)));
+            if let Some(found) = found {
+                return Ok(found);
+            }
+            let others = of_host.as_ref().map_err(|e| *e)?;
+            let shared = |r: &Row| others.iter().any(|o| o != iface && r.can_be_of(o));
+            if rows.iter().any(|r| r.can_be_of(iface) && shared(r)) {
+                return Err(io::ErrorKind::NotFound);
+            }
+            let found = pick(&|r| r.can_be_of(iface));
             if found.is_empty() { Err(io::ErrorKind::NotFound) } else { Ok(found) }
         };
         let adapters = ifaces.iter().map(lines).collect();
@@ -109,10 +119,11 @@ struct Row {
 }
 
 impl Row {
-    fn is_of(&self, iface: &str) -> bool {
-        // Two drivers on one line are in a list with `, `.
+    /// The only driver name is `iface`, alone or with an ending that looks like a queue.
+    fn can_be_of(&self, iface: &str) -> bool {
+        // Two drivers on one line are in a list with `, `. The words before the last one are of the controller.
         let named = |w: &str| w.strip_prefix(iface).is_some_and(|rest| rest.is_empty() || rest.starts_with(QUEUE_MARKS));
-        !self.text.contains(", ") && self.text.split_whitespace().any(named)
+        !self.text.contains(", ") && self.text.split_whitespace().last().is_some_and(named)
     }
 }
 

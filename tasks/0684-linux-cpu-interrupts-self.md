@@ -39,5 +39,6 @@ Files you own: `crates/lw-sense/src/run_counters.rs`, `crates/lw-sense/src/run_c
 - The count of CPUs is not in the record. An analysis that wants "one CPU of N" needs it from `meta.json` or from a new field.
 - The interrupts of a virtio adapter are "missing": its interrupts belong to the virtio device, one folder above the interface.
 - Two ports of one PCI device can share the interrupts of `device/msi_irqs`: each port then has the sum of both.
-- `own_cpu_wait_us` and `own_forced_switches` lose the last part of a thread that ended between two reads (lower limits).
+- `own_cpu_wait_us` and `own_forced_switches` lose the part of a thread before its first read and after its last one (lower limits).
+- A disk whose `queue/iostats` was set to 0 after some work keeps its old totals: `disk_*` then say "did not change". A read of `iostats` would tell.
 - On a system that is not Linux, a round without a read says `no_answer` and not `not_built` for the readers of a path (`note_paths`, as before 0684).

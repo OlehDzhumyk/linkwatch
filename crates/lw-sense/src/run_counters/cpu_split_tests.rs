@@ -85,6 +85,18 @@ fn each_share_has_its_column_and_guest_time_is_not_counted_two_times() {
     assert_eq!((shares, not_seen), ([Some(0.01), Some(0.01), None, None, None], vec![]));
 }
 
+/// The hypervisor took the CPU while this system had work: that time is not free.
+#[test]
+fn stolen_time_makes_a_cpu_busy() {
+    let t = Tree::new();
+    let mut c = Collector::new(&t.0, vec![]);
+    put_stat(&t, &[(0, vec![0; 10])]);
+    read(&mut c, 1);
+    put_stat(&t, &[(0, vec![100, 0, 0, 600, 0, 0, 0, 300, 0, 0])]);
+    let (now, not_seen) = read(&mut c, 11);
+    assert_eq!((now.cpu_busiest_pct, now.cpu_steal_pct, not_seen), (Some(40.0), Some(30.0), vec![]));
+}
+
 /// H1: the values of the wrong CPU are not compared, and no share is negative.
 #[test]
 fn another_set_of_cpus_or_a_lower_counter_is_not_known_and_the_next_read_is() {
@@ -144,9 +156,16 @@ fn network_soft_interrupts_wrap_at_32_bits_and_another_set_of_cpus_is_not_known(
     assert_eq!(round(&[(1, 8), (5, 0)], 2), (Some(4), Some(75.0), vec![]), "2 over the wrap and 1 sent, and 1 of the other CPU");
     assert_eq!(round(&[(1, 8), (5, 0)], 3), (None, None, vec![]), "unchanged");
     assert_eq!(round(&[(9, 9)], 4), (None, None, vec!["net_softirqs".to_string()]));
-    t.put("proc/softirqs", "                    CPU0\n      NET_RX:         12\n");
-    assert_eq!(c.read(5 * S).not_seen, ["net_softirqs"], "no line NET_TX");
-    assert!(c.sources().contains(&(ReaderName::Softirqs, Err(ErrorKind::InvalidData))));
+    let bad = [
+        ("CPU0\n NET_RX: 12\n", "no line NET_TX"),
+        ("CPU0 CPU1\n NET_TX: 1 2\n NET_RX: 12\n", "no value of CPU 1"),
+        ("CPU0 CPU1\n NET_TX: 1 2 3\n NET_RX: 12 13\n", "a value of no CPU"),
+    ];
+    for (secs, (text, why)) in (5..).zip(bad) {
+        t.put("proc/softirqs", text);
+        assert_eq!(c.read(secs * S).not_seen, ["net_softirqs"], "{why}");
+        assert!(c.sources().contains(&(ReaderName::Softirqs, Err(ErrorKind::InvalidData))), "{why}");
+    }
 }
 
 #[test]

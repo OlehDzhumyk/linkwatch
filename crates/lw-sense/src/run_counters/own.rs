@@ -99,9 +99,20 @@ fn each_thread<T>(own: &Path, file: &str, parse: impl Fn(&str) -> Option<T>) -> 
     if found.is_empty() { Err(failed.unwrap_or(io::ErrorKind::InvalidData.into())) } else { Ok(found) }
 }
 
-/// The growth of the threads of now. A lower value is a new thread with an old number: its whole value is new.
+/// The growth of the threads that both reads have: a lower limit in each case. A thread without a value before is new, or
+/// it was not read then, and nothing tells the two apart: its total is only where the next comparison starts. The same is
+/// true for a lower value, which is a new thread with an old number.
+///
+/// | Thread | Counted in this round |
+/// |---|---|
+/// | In both reads | the growth |
+/// | New, with work before its first read | 0, then the growth |
+/// | Ended, or not read in this round | 0 |
+/// | Read again after a round without it | 0, then the growth |
+/// | Another thread with an old number | 0 when its total is lower, else the part above the old total |
+/// | No thread read at all | not known, in this round and the next one |
 fn threads_between(now: &Threads, before: &Threads) -> u64 {
-    now.iter().map(|(id, n)| before.get(id).and_then(|b| n.checked_sub(*b)).unwrap_or(*n)).sum()
+    now.iter().filter_map(|(id, n)| n.checked_sub(*before.get(id)?)).sum()
 }
 
 /// `utime` and `stime` of `/proc/self/stat`.
