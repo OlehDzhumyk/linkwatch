@@ -22,8 +22,10 @@ pub(super) const OPEN_INCIDENT_AFTER: chrono::TimeDelta = chrono::TimeDelta::sec
 /// Task 0668: an echo waits for its answer this much longer than its time limit. An answer is seldom later: the queue of a
 /// slow line or a radio link holds a packet for seconds, not for ten.
 pub(super) const LATE_WINDOW: Duration = Duration::from_secs(3);
-/// At most this many sockets wait for a late answer. A path without any answer sends 9 echoes per second (the gateway, the
-/// hop, 3 targets, and 4 over IPv6), so 27 wait: two paths fit, and of a third a part. More would take from the file limit.
+/// At most this many sockets of the program wait for a late answer. A path without any answer sends 9 echoes per second
+/// (the gateway, the hop, 3 targets, and 4 over IPv6). The waits of a tick end just after those of the third tick after it
+/// start, so 36 wait: one such path fits, and two do not. More targets or a shorter tick need more. The echoes over the
+/// bound are counted ([`super::late::LATE_UNWATCHED`]). A larger bound would take from the file limit.
 pub(super) const LATE_SOCKETS: usize = 64;
 /// A new TTL is stored after this many equal values in sequence: a provider with two routes gives two values in turn.
 pub(super) const TTL_EQUAL: u32 = 3;
