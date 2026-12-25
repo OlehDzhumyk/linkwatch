@@ -70,8 +70,9 @@ pub struct WifiStation {
     pub fcs_errors: Option<u32>,
     /// Frames sent to the access point since the association, as the driver counts them: the base of `tx_retries`
     /// and `tx_failed`. Those two count the parts of a frame, so a share can pass 100 %. 32 bits: after 4294967295
-    /// comes 0. A new association starts it again: compare two lines only when `bssid` is the same and
-    /// `connected_s` did not go down.
+    /// comes 0. A new association starts it again, also one with the same `bssid`. Compare two lines only
+    /// when `connected_s` increased by the time between them (allow some seconds). A `reconnect` or `roam` event between
+    /// them says the same: a new start.
     /// Absent: the driver does not give it, never 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tx_packets: Option<u32>,
@@ -117,11 +118,12 @@ pub struct WifiStation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dtim_period: Option<u8>,
     /// Frames sent per priority class since the association: the base of the two fields below. Absent: the driver
-    /// gives no counts per class.
+    /// gives no counts per class, or it sends frames past the per-class count: the sum of the classes was then far
+    /// below `tx_packets`. A 0 of one class is a count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tx_class_frames: Option<TxClassCounts>,
-    /// Repeated sends per priority class since the association, without the first try. Absent: the driver gives none;
-    /// one that does not report acknowledgements never does.
+    /// Repeated sends per priority class since the association, without the first try. Absent: as
+    /// `tx_class_frames`, or the driver does not report acknowledgements.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tx_class_retries: Option<TxClassCounts>,
     /// Frames per priority class that were not delivered, since the association. Absent: as `tx_class_retries`.

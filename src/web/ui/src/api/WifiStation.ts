@@ -54,8 +54,9 @@ fcs_errors?: number,
 /**
  * Frames sent to the access point since the association, as the driver counts them: the base of `tx_retries`
  * and `tx_failed`. Those two count the parts of a frame, so a share can pass 100 %. 32 bits: after 4294967295
- * comes 0. A new association starts it again: compare two lines only when `bssid` is the same and
- * `connected_s` did not go down.
+ * comes 0. A new association starts it again, also one with the same `bssid`. Compare two lines only
+ * when `connected_s` increased by the time between them (allow some seconds). A `reconnect` or `roam` event between
+ * them says the same: a new start.
  * Absent: the driver does not give it, never 0.
  */
 tx_packets?: number, 
@@ -114,12 +115,13 @@ short_slot?: boolean,
 dtim_period?: number, 
 /**
  * Frames sent per priority class since the association: the base of the two fields below. Absent: the driver
- * gives no counts per class.
+ * gives no counts per class, or it sends frames past the per-class count: the sum of the classes was then far
+ * below `tx_packets`. A 0 of one class is a count.
  */
 tx_class_frames?: TxClassCounts, 
 /**
- * Repeated sends per priority class since the association, without the first try. Absent: the driver gives none;
- * one that does not report acknowledgements never does.
+ * Repeated sends per priority class since the association, without the first try. Absent: as
+ * `tx_class_frames`, or the driver does not report acknowledgements.
  */
 tx_class_retries?: TxClassCounts, 
 /**

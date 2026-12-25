@@ -264,7 +264,9 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
 // A field is absent when the driver does not give it or its attribute is bad; the other fields stay. A 0 is stored as
 // 0, except where the kernel says 0 for "no value": airtime, DTIM period, signal. Counters start again at a new
 // association; `tx_packets` and `rx_packets` have 32 bits and wrap. brcmfmac gives no `tx_bytes` and no `rx_bytes`.
-// "Not read" is the `reader_state` of the station or the survey. A guest gets no new total.
+// "Not read" is the `reader_state` of the station or the survey. A guest and an evidence bundle get no new
+// total. The class counts are also absent when the driver sends frames past the per-class count (transmit offload): the
+// sum of the classes is then far below `tx_packets` (`MAX_FRAMES_PER_CLASS_FRAME`).
 // freq_to_channel (2.4, 5, 6 GHz) lives in crates/lw-model; wifi imports it from there, no re-export.
 
 // crates/lw-speed/src/lib.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,

@@ -385,7 +385,15 @@ fn the_counts_per_class_are_whole_or_absent() {
     let frames = serde_json::json!({"be": 0b1001, "bk": 0b110, "vi": 0b11_0000, "vo": 0b1100_0000, "other": 0x1_ff00});
     let failed = serde_json::json!({"be": 3, "bk": 3, "vi": 9, "vo": 13, "other": 108});
     let zero = serde_json::json!({"be": 0, "bk": 0, "vi": 0, "vo": 0, "other": 0});
-    let good = all(&|n| tid(n, each(n)));
+    // One entry in full, as mac80211 sends it: RX_MSDU (1), the padding (5) and the queue statistics (6), whose own
+    // numbers 2 to 4 are not counters of the TID.
+    let queue: Vec<u8> = (1u16..=10).flat_map(|k| nla(k, &77u32.to_ne_bytes())).collect();
+    let full = |n: u16| {
+        let [sent, again, failed] = [2u16, 3, 4].map(|k| nla(k, &each(n)[usize::from(k) - 2].unwrap().to_ne_bytes()));
+        let parts = [nla(1, &99u64.to_ne_bytes()), nla(5, &[]), sent, nla(5, &[]), again, failed, nla(0x8000 | 6, &queue)];
+        nla(0x8000 | (n + 1), &parts.concat())
+    };
+    let good = all(&|n| if n == 4 { full(n) } else { tid(n, each(n)) });
     assert_eq!(good, serde_json::json!({"tx_class_frames": frames, "tx_class_retries": zero, "tx_class_failed": failed}));
     // A driver that does not report acknowledgements: only the frames.
     assert_eq!(all(&|n| tid(n, [each(n)[0], None, None])), serde_json::json!({"tx_class_frames": frames}));
@@ -403,6 +411,59 @@ fn the_counts_per_class_are_whole_or_absent() {
     );
     assert_eq!(all(&|n| tid(n, [Some(u64::MAX), None, None])), serde_json::json!({}), "a sum that does not fit");
     assert_eq!(classes(vec![]), serde_json::json!({}));
+}
+
+/// Review 0685 r1 f2: the class counts are there only when their sum has the frames of TX_PACKETS.
+#[test]
+fn class_counts_far_below_the_frame_count_are_absent() {
+    const WRAP: u64 = 1 << 32;
+    // (case, frames of best effort, frames without a class, TX_PACKETS, the counts are there)
+    let rows: [(&str, u64, u64, Option<u64>, bool); 16] = [
+        ("the same count, a true 0 in three classes", 1000, 0, Some(1000), true),
+        ("offload: no frame has a class", 0, 0, Some(1_000_000), false),
+        ("offload: the frames before the keys have one", 2, 38, Some(1_000_000), false),
+        ("control and null frames beside the classes", 1000, 5, Some(1100), true),
+        ("at the limit", 200, 50, Some(1000), true),
+        ("one above the limit", 200, 50, Some(1001), false),
+        ("just after the association", 1, 4, Some(6), true),
+        ("just after the association, only a null frame", 0, 0, Some(1), false),
+        ("both 0", 0, 0, Some(0), true),
+        ("large packets: more segments than packets", 45_000, 0, Some(1000), true),
+        ("before the wrap", WRAP - 1, 0, Some(WRAP - 1), true),
+        ("after the wrap", WRAP + 1000, 0, Some(1000), true),
+        ("after the wrap, TX_PACKETS is 0", WRAP, 0, Some(0), true),
+        ("offload, a count near the wrap", 2, 38, Some(WRAP - 1), false),
+        ("the largest sum", u64::MAX, 0, Some(WRAP - 1), true),
+        ("no TX_PACKETS: nothing to compare", 0, 5, None, true),
+    ];
+    for (case, be, other, packets, there) in rows {
+        let frames = |n| {
+            if n == 0 {
+                be
+            } else if n == 16 {
+                other
+            } else {
+                0
+            }
+        };
+        let tids: Vec<u8> = (0..17).flat_map(|n| tid(n, [Some(frames(n)), Some(0), Some(0)])).collect();
+        let mut info = vec![nla(0x8000 | TID_STATS, &tids)];
+        info.extend(packets.map(|n| nla(TX_PACKETS, &u32::try_from(n).unwrap().to_ne_bytes())));
+        let zero = serde_json::json!({"be": 0, "bk": 0, "vi": 0, "vo": 0, "other": 0});
+        let mut want = serde_json::json!({});
+        if there {
+            let sent = serde_json::json!({"be": be, "bk": 0, "vi": 0, "vo": 0, "other": other});
+            want = serde_json::json!({"tx_class_frames": sent, "tx_class_retries": zero, "tx_class_failed": zero});
+        }
+        want.as_object_mut().unwrap().extend(packets.map(|n| ("tx_packets".to_string(), n.into())));
+        assert_eq!(new_keys(&parse(&info)), want, "{case}");
+    }
+    // A bad entry: the other classes stay when they have the frames without it, else nothing proves them.
+    for (packets, there) in [(1000u32, true), (1_000_000, false)] {
+        let tids = (0..17).flat_map(|n| if n == 5 { nla(0x8000 | 6, &[9, 0, 2, 0]) } else { tid(n, [Some(100), Some(0), Some(0)]) });
+        let st = parse(&[nla(0x8000 | TID_STATS, &tids.collect::<Vec<u8>>()), nla(TX_PACKETS, &packets.to_ne_bytes())]);
+        assert_eq!(st.tx_class_frames.map(|c| (c.be, c.vi)), there.then_some((Some(200), None)), "{packets}");
+    }
 }
 
 /// A bad length of each attribute of task 0685 costs only its own field.

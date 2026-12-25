@@ -4,7 +4,8 @@ use super::*;
 
 /// One counter for each priority class (WMM access category) of the sent frames, since the association.
 /// A class is absent when the driver did not give the counter of each traffic number of the class: a sum
-/// without one of them would be too low. 0 is a value of the driver.
+/// without one of them would be too low. 0 is a value of the driver. The whole struct is absent when the driver sends
+/// frames past this count (see `WifiStation::tx_class_frames`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct TxClassCounts {

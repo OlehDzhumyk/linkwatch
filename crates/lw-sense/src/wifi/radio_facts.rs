@@ -21,6 +21,12 @@ const VO_TIDS: [u16; 2] = [6, 7];
 /// The rest: 8 to 15 have no class, 16 is the entry for frames without a TID (`IEEE80211_NUM_TIDS`).
 const OTHER_TIDS: [u16; 9] = [8, 9, 10, 11, 12, 13, 14, 15, 16];
 
+/// The frame count can be this many times the sum of the classes; above it the class counts are not the frames sent.
+/// With transmit encapsulation offload (`mt7921`, `ath11k`) the kernel counts a data frame in TX_PACKETS and in no
+/// class (`ieee80211_8023_xmit`), and the factor grows with the traffic. In a good answer only control and QoS null
+/// frames are outside the classes: power save of the kernel sends two null frames around a burst, so 3 is possible.
+const MAX_FRAMES_PER_CLASS_FRAME: u64 = 4;
+
 /// Sets the fields of task 0685 in `st` from the STA_INFO attributes `info`.
 pub(super) fn apply(info: &[Attr<'_>], st: &mut WifiStation) {
     let u32_of = |k| find(info, k).and_then(|a| a.u32());
@@ -43,7 +49,9 @@ pub(super) fn apply(info: &[Attr<'_>], st: &mut WifiStation) {
     let flag = |bit| find(info, STA_INFO_STA_FLAGS).and_then(|a| sta_flag(&a, bit));
     (st.wmm, st.mfp) = (flag(STA_FLAG_WME), flag(STA_FLAG_MFP));
     (st.short_slot, st.dtim_period) = find(info, STA_INFO_BSS_PARAM).map(|a| bss_param(&a)).unwrap_or_default();
-    if let Some(tids) = find(info, STA_INFO_TID_STATS).and_then(|a| tid_stats(&a)) {
+    if let Some(tids) =
+        find(info, STA_INFO_TID_STATS).and_then(|a| tid_stats(&a)).filter(|tids| classes_have_the_frames(tids, st.tx_packets))
+    {
         st.tx_class_frames = class_counts(&tids, TID_STATS_TX_MSDU);
         st.tx_class_retries = class_counts(&tids, TID_STATS_TX_MSDU_RETRIES);
         st.tx_class_failed = class_counts(&tids, TID_STATS_TX_MSDU_FAILED);
@@ -95,6 +103,15 @@ fn bss_param(a: &Attr<'_>) -> (Option<bool>, Option<u8>) {
 fn tid_stats<'a>(a: &Attr<'a>) -> Option<Vec<(u16, Vec<Attr<'a>>)>> {
     let entries = a.nested().ok()?;
     Some(entries.iter().filter_map(|e| Some((e.kind.checked_sub(1)?, e.nested().unwrap_or_default()))).collect())
+}
+
+/// Whether the classes have the frames that the station sent. The sum can be larger than `tx_packets`: the kernel counts
+/// each segment of a large packet in the class, and `tx_packets` wraps at 32 bits. A part that is missing makes the sum
+/// too low, never too high. Without `tx_packets` nothing speaks against the classes: they stay.
+/// Limit: with offload, `tx_packets` is below the limit for a moment after a new association and after its wrap.
+fn classes_have_the_frames(tids: &[(u16, Vec<Attr<'_>>)], tx_packets: Option<u32>) -> bool {
+    let sum = tids.iter().filter_map(|(_, counts)| find(counts, TID_STATS_TX_MSDU)?.u64()).fold(0, u64::saturating_add);
+    tx_packets.is_none_or(|n| u64::from(n) <= sum.saturating_mul(MAX_FRAMES_PER_CLASS_FRAME))
 }
 
 /// The sums of the counter `kind` per class. `None` when no class has it.
