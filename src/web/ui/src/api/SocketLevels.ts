@@ -2,7 +2,8 @@
 
 /**
  * The sockets and the connection table of the host now. Levels, 0 also: the group is only in the line of a round
- * that read it (each 60 s). An absent field of the group was not read, and its name is in `not_seen`.
+ * that read it (each 60 s). An absent field of the group was not read, and its name is in `not_seen`. The cause is in
+ * `reader_state` for `sockstat` and `nf_conntrack_count` only.
  */
 export type SocketLevels = { 
 /**
@@ -38,7 +39,7 @@ udp_inuse?: number,
  */
 udp_mem_pages?: number, 
 /**
- * TCP sockets over IPv6 in use (`/proc/net/sockstat6`). Absent also when IPv6 is not in the kernel.
+ * TCP sockets over IPv6 in use (`/proc/net/sockstat6`). Absent also when IPv6 is not in the kernel. No cause is stored.
  */
 tcp6_inuse?: number, 
 /**
@@ -51,6 +52,6 @@ udp6_inuse?: number,
  */
 conntrack_count?: number, 
 /**
- * The limit of that table (`nf_conntrack_max`).
+ * The limit of that table (`nf_conntrack_max`). Absent: no cause is stored.
  */
 conntrack_max?: number, };

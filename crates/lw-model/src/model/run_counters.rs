@@ -1,7 +1,8 @@
 //! The link and host counters of one read during the run (task 0422).
 //!
 //! A counter is the change since the read before. `None` is unknown (first read, source not read,
-//! counter went down), never 0.
+//! counter went down), never 0. `packets` has another rule: an absent counter did not change, if
+//! `not_seen` does not have its name ([`PacketCounters`], [`LinkPackets`]).
 
 use super::*;
 
@@ -17,7 +18,8 @@ pub struct RunCounters {
     pub links: Vec<LinkCounters>,
     #[serde(default)]
     pub host: HostCounters,
-    /// The packet counters of the host (task 0683). Absent: not read (an older version, or `read_timeout`).
+    /// The packet counters of the host (task 0683). Absent: not read (an older version, `read_timeout`, or a system that is
+    /// not Linux).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packets: Option<Box<PacketCounters>>,
     /// The sockets and the connection table now. Absent: not due in this round (each 60 s), or not read as `packets`.
@@ -29,7 +31,8 @@ pub struct RunCounters {
     /// The sources that this read did not see: no file, no permission, not Linux. `<source>` for
     /// the host, `<iface>:<source>` for a path. Not seen is unknown, never good. For the counters of
     /// `packets` also: the source was read, but its change is not known (a lower value than before, or
-    /// no value at the read before).
+    /// no value at the read before). A system that is not Linux does not name the sources of `packets`,
+    /// `sockets`, `igmp` and `tcp_settings` here: `reader_state` says `not_built` one time for the run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub not_seen: Vec<String>,

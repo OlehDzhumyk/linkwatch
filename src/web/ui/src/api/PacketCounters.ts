@@ -6,7 +6,8 @@
  * Each field is the count since the read before, except `tcp_curr_estab`. A field that is absent did not change,
  * if `not_seen` does not have its name. With its name in `not_seen` the change is not known: no such source, no
  * right to read it, or a lower value than before. In a line without `secs` each counter that was read is 0: the
- * comparison starts there.
+ * comparison starts there. A system that is not Linux has no such group and no such name in any line: `reader_state` says
+ * `not_built`.
  *
  * The groups are flat in the record, so only this type has a TypeScript binding.
  */
@@ -24,7 +25,8 @@ ip_out_discards?: number,
  */
 ip_out_no_routes?: number, 
 /**
- * Packets that arrived with a damaged or wrong header (`InHdrErrors`).
+ * Packets that arrived with a damaged or wrong header (`InHdrErrors`). On a host that forwards packets it also counts
+ * those whose time to live ended here.
  */
 ip_in_hdr_errors?: number, 
 /**
@@ -105,11 +107,14 @@ udp_sndbuf_errors?: number,
  */
 udp_in_csum_errors?: number, 
 /**
- * Segments sent, without the repeated ones (`OutSegs`). The base for a share of `host.tcp_retrans`.
+ * Segments sent, without the repeated ones (`OutSegs`). Each segment counts, also when the kernel sent many as one
+ * large packet. The base for a share of `host.tcp_retrans`.
  */
 tcp_out_segs?: number, 
 /**
- * Segments received, damaged ones also (`InSegs`).
+ * Packets with TCP that arrived, damaged ones also (`InSegs`). Not segments: the kernel counts after it joined
+ * segments that came together (GRO), so 1 can be many segments. `tcp_out_segs` counts segments: a share of the two is
+ * not a loss.
  */
 tcp_in_segs?: number, 
 /**
@@ -117,7 +122,8 @@ tcp_in_segs?: number,
  */
 tcp_attempt_fails?: number, 
 /**
- * Open connections that ended with a reset (`EstabResets`).
+ * Connections that went directly from open to closed (`EstabResets`: from ESTABLISHED or CLOSE_WAIT to CLOSE). A reset
+ * does this, and also an end without a reset, for example after too many repeats without an answer.
  */
 tcp_estab_resets?: number, 
 /**

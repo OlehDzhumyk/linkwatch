@@ -33,14 +33,16 @@ pub enum ReaderName {
     ProcSnmp,
     /// The file `/proc/net/netstat`: `packets` in the records `counters`.
     ProcNetstat,
-    /// The files `/proc/net/sockstat` and `sockstat6`: `sockets` in the records `counters`.
+    /// The files `/proc/net/sockstat` and `sockstat6`: `sockets` in the records `counters`. The state is that of
+    /// `sockstat`: a failed read of `sockstat6` has its names in `not_seen` and no cause.
     Sockets,
-    /// The connection table of the firewall: `conntrack_count` and `conntrack_max` in `sockets`. `not_here`: the
-    /// kernel module is not loaded.
+    /// The connection table of the firewall: `conntrack_count` and `conntrack_max` in `sockets`. `no_source`: the
+    /// kernel module is not loaded. The state is that of `conntrack_count`: `conntrack_max` has no cause.
     Conntrack,
     /// The file `/proc/net/igmp`: `igmp` of each path in the records `counters`.
     IgmpGroups,
-    /// The files `/proc/sys/net/ipv4/tcp_*`: `tcp_settings`, one time for each run.
+    /// The files `/proc/sys/net/ipv4/tcp_*`: `tcp_settings`, one time for each run. One setting that was read is
+    /// enough for `on`; the absent ones have no cause.
     TcpSettings,
     /// A name of a newer version.
     #[serde(other)]
