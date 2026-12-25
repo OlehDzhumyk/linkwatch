@@ -1,7 +1,7 @@
 ---
 id: 0758
 title: "Each command reads the configuration of the service, as `level` and `mark` do"
-status: doing
+status: done
 priority: p1
 size: s
 depends:
@@ -16,12 +16,12 @@ So `sudo linkwatch check --alert-test` sends no push, and `web token` can show t
 
 ## Done when
 
-- [ ] Without `--config` and `LINKWATCH_CONFIG`, each command reads the service file when it exists. One function does it: `resolve` of `src/cli/level.rs` moves to a common place; no second copy.
-- [ ] Without the file, the defaults apply as today. `--config` and `--data-dir` win.
-- [ ] The file exists but this user cannot read it: the command says so and names `sudo`. It never goes on with the defaults without a word.
-- [ ] `run` is decided on purpose: the unit gives `--config`. A person who types `linkwatch run` reads on the first line which file is used.
-- [ ] A row for each command class (check, report, web, config), red without the change.
-- [ ] README and INSTALL lose the text about this trap. CHANGELOG.
+- [x] Without `--config` and `LINKWATCH_CONFIG`, each command reads the service file when it exists. One function does it: `resolve` of `src/cli/level.rs` moves to a common place; no second copy.
+- [x] Without the file, the defaults apply as today. `--config` and `--data-dir` win.
+- [x] The file exists but this user cannot read it: the command says so and names `sudo`. It never goes on with the defaults without a word.
+- [x] `run` is decided on purpose: the unit gives `--config`. A person who types `linkwatch run` reads on the first line which file is used.
+- [x] A row for each command class (check, report, web, config), red without the change.
+- [x] README and INSTALL lose the text about this trap. CHANGELOG.
 
 ## How to check
 
