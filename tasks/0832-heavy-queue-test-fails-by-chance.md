@@ -1,11 +1,11 @@
 ---
 id: 0832
 title: "The test of the heavy queue tells our own load from the load of the CI host"
-status: todo
+status: in-progress
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0832
 ---
 
 ## Why
