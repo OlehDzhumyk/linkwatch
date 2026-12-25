@@ -6,7 +6,7 @@
 Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 
 ## 1. State
-- master HEAD: merge of 0851 plus task files — CI: full CI of 0848, 0685, 0758, 0846 with 0849, 0687, 0851 started 2026-12-25; result: `.git/handover/series-1225d-merge.log` (green = pushed, no series open) — last release: v1.1.1
+- master HEAD: merge of 0851 plus task files — CI: the full CI of 0848, 0685, 0758, 0846 with 0849, 0687, 0851 was red (unused import on macOS, `src/cli/wire/tests.rs`); nothing pushed, the series is open. Fix: `t3/task-0846-fix`, brief `.git/briefs/0846-fix.md`; merge it, then `ak merge --finish` — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
