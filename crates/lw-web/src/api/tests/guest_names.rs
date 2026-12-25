@@ -127,9 +127,9 @@ fn runs_during(n: usize, work: impl Fn(), meanwhile: impl Fn() + Sync) -> usize 
 }
 
 /// Review r1 f3, r2 f5: the work for a text does not grow with the number of names. The test compares
-/// two sizes, so the speed of the host does not count: with 8000 names a text may take the time of
-/// at most [`FACTOR`] texts with 2 names. Good code takes about 1; a search of each name takes
-/// hundreds. A pause of one thread can only spoil a round, so one good round of 5 is enough.
+/// two sizes, so the speed of the host does not count: with 4000 sessions a text may take the time
+/// of at most [`FACTOR`] texts with one session. Good code takes about 1; a search of each name takes
+/// about 105 (measured on two CI hosts). A pause of one thread can only spoil a round, so one good round of 5 is enough.
 #[test]
 fn many_names_do_not_make_a_text_slow() {
     const FACTOR: usize = 15;
