@@ -20,7 +20,7 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 | 0851 unstable route test | `t3/task-0851` | "0851" | worker runs |
 | 0758 each command reads the service file | `t3/task-0758` | "0758" | review r1 runs |
 | 0687 router over UPnP | `t3/task-0687` | "0687" | review r2 runs; merge with `--not-done-moved 0852`. Store the r1 and r2 records only with the merge |
-| 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | review r1: merge, but f1-f7 first. Worker does round 2 (message: `.git/handover/msg-0846-r2.md`). Store the r1 record with the merge |
+| 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | review r2 runs; merge with `--test-change` (three replaced tests, r1 answer 8). Store the r1 and r2 records only with the merge |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
@@ -30,7 +30,7 @@ Before a release read each `.git/handover/private-*.md`.
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Collectors: 0668, 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0801, 0831, 0842, 0845, 0700, 0850, 0852.
+1. First close the table above, one full CI, push. Then collectors: 0668 (needs 0687 merged; decisions a, b, c of its brief: as recommended; fill `@BASE@` and the Base line), 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small, next 0700 (p1): 0801, 0831, 0842, 0845, 0850, 0852.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
