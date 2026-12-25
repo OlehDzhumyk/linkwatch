@@ -6,7 +6,7 @@
 Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 
 ## 1. State
-- master HEAD: 7b193c2d plus task files — CI: green at 2ddd4fd4 (0832, 0833, 0834, 0683), pushed. A series is open: 0830 and 0802 are merged with `--no-ci`; do not push before `ak merge --finish` — last release: v1.1.1
+- master HEAD: 7b193c2d plus task files — CI: green at c9147563 (0830, 0802), pushed. No series is open — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
