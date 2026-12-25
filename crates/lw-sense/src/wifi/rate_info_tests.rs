@@ -423,13 +423,16 @@ fn the_counts_per_class_are_whole_or_absent() {
 fn class_counts_far_below_the_frame_count_are_absent() {
     const WRAP: u64 = 1 << 32;
     // (case, frames of best effort, frames without a class, TX_PACKETS, the counts are there)
-    let rows: [(&str, u64, u64, Option<u64>, bool); 21] = [
+    let rows: [(&str, u64, u64, Option<u64>, bool); 22] = [
         ("the same count, a true 0 in three classes", 5000, 0, Some(5000), true),
         ("offload: no frame has a class", 0, 0, Some(1_000_000), false),
         ("offload: the frames before the keys have one", 2, 38, Some(1_000_000), false),
         ("offload: 5 frames with a class, 15 without", 0, 5, Some(20), false),
         ("offload: the largest sum at the start, below the minimum", 155, 100, Some(1020), false),
         ("offload: the largest sum at the start, at the minimum", 155, 100, Some(1024), false),
+        // The accepted limit (review 0685 r3 f1): one lost answer makes the start of a block acknowledgement session 1 s
+        // long. 790 frames have no class, but the counts are stored. No fixed minimum removes this case.
+        ("offload: a slow session start, the accepted limit", 300, 10, Some(1100), true),
         ("just below the minimum", 1023, 0, Some(1023), false),
         ("at the minimum", 1024, 0, Some(1024), true),
         ("control and null frames beside the classes", 5000, 5, Some(5500), true),

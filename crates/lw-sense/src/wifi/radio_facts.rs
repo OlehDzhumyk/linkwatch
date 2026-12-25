@@ -33,7 +33,11 @@ const MAX_FRAMES_PER_CLASS_FRAME: u64 = 4;
 /// are few, and a class would show a false 0. The minimum must be more than `MAX_FRAMES_PER_CLASS_FRAME` times that sum:
 /// 1024 is right for a sum up to 255. The paths are from the source of Linux 6.8. The 255 is an estimate, not a
 /// measurement: about 10 frames for the connection, and two session starts of 10 ms at 100 Mbit/s with 80 frames each.
-/// No count is lost: the counters are cumulative, so the first stored line has the earlier frames too.
+/// Accepted limit: when one answer of the access point is lost, a session start takes 1 s (`ADDBA_RESP_INTERVAL`). From
+/// about 250 frames per second the sum then passes 255, and lines with too low counts are stored until `tx_packets` is
+/// 4 times the sum. No fixed minimum removes this, because the sum grows with the traffic.
+/// The counters are cumulative in one association: its first line with counts has the earlier frames too. An
+/// association that ends before 1024 frames has no class counts.
 const MIN_FRAMES_TO_JUDGE_CLASSES: u64 = 1024;
 
 /// Sets the fields of task 0685 in `st` from the STA_INFO attributes `info`.

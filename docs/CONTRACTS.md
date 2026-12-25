@@ -287,6 +287,8 @@ pub fn channel_load(prev: &SurveyEntry, cur: &SurveyEntry, iface: &str) -> Optio
 // total. The class counts are absent for one of three causes. Not given: no counts, or no `tx_packets` to compare them
 // with. Too few frames to know: `tx_packets` is below `MIN_FRAMES_TO_JUDGE_CLASSES` (a new association, its wrap). Sent
 // past the per-class count (transmit offload): their sum is far below `tx_packets` (`MAX_FRAMES_PER_CLASS_FRAME`).
+// Limit: with such a driver the first lines after an association can, rarely, have class counts that are too low, also 0.
+// A reader compares with later lines of the same association: if they have no counts, the first ones are not used.
 // freq_to_channel (2.4, 5, 6 GHz) lives in crates/lw-model; wifi imports it from there, no re-export.
 
 // crates/lw-speed/src/lib.rs — plain HTTP/1.1 GET over a TCP socket bound to the interface; counts body bytes,
