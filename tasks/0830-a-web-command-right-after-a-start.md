@@ -1,11 +1,11 @@
 ---
 id: 0830
 title: "A web command says the true cause when the service runs but its web server does not answer"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0828
-branch:
+branch: t3/task-0830
 ---
 
 ## Why
