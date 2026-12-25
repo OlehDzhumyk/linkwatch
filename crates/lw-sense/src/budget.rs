@@ -2,15 +2,15 @@
 //! bound is counted, never lost in silence. The budget gives only counts: each caller has its own
 //! budget for each group of events and makes its own `gap` event.
 //!
-//! Every `now_ns` is a time of `CLOCK_MONOTONIC`, never the wall clock. That clock stops while the
-//! host sleeps, so a sleep earns no events.
+//! Every `now_ns` is a time of `CLOCK_MONOTONIC`, never the wall clock, and must not go back from one
+//! call to the next. On Linux that clock stops while the host sleeps, so a sleep earns no events.
 
 /// The numbers of one bound. The caller keeps them in its `limits`, each with a reason.
 #[derive(Debug, Clone, Copy)]
 pub struct Bound {
     /// Events that can be stored at once.
     pub burst: u32,
-    /// One more event can be stored each period.
+    /// One more event can be stored each period, over 0.
     pub refill_ns: u64,
     /// Longest wait, after the first refused event, before the count of the refused events is due.
     pub report_ns: u64,
@@ -32,6 +32,7 @@ impl Budget {
     }
 
     /// Whether one event can be stored now. A refused event is counted.
+    #[must_use]
     pub fn admit(&mut self, now_ns: u64) -> bool {
         self.refill(now_ns);
         if self.tokens > 0 {
@@ -47,6 +48,7 @@ impl Budget {
 
     /// The count of the refused events, when it is due. Ask before the new events are admitted, and
     /// also when there are none: without a call no count comes.
+    #[must_use]
     pub fn due(&mut self, now_ns: u64) -> Option<u64> {
         if now_ns.saturating_sub(self.lost_since_ns) < self.bound.report_ns {
             return None;
@@ -55,6 +57,7 @@ impl Budget {
     }
 
     /// The count of the refused events that is not reported yet, over 0 (at the stop).
+    #[must_use]
     pub fn flush(&mut self) -> Option<u64> {
         let lost = std::mem::take(&mut self.lost);
         (lost > 0).then_some(lost)
