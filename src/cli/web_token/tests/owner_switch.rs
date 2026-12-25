@@ -53,7 +53,8 @@ fn new_writes_a_v1_file_with_mode_0640_and_prints_the_new_token() {
 fn when_the_ui_does_not_answer_the_command_says_why_and_shows_no_address() {
     // Nothing listens: the text of the other `web` commands (task 0830).
     let down = crate::cli::web_down::not_listening("192.0.2.10:8080".parse().unwrap());
-    let rows: [(fn(SocketAddr) -> UiAnswer, &str); 2] = [(other, "port busy, change [web] listen"), (nothing, &down)];
+    type Answers = fn(SocketAddr) -> UiAnswer;
+    let rows: [(Answers, &str); 2] = [(other, "port busy, change [web] listen"), (nothing, &down)];
     for (answer, want) in rows {
         let mut c = case();
         write_old(&c);

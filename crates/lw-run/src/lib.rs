@@ -31,8 +31,7 @@ mod wifi_tasks;
 
 pub use alert_test::alert_test;
 pub use config_json::config_json;
-use frontend::SurfaceStart;
-pub use frontend::{Frontend, StartFrontend, Starting};
+pub use frontend::{Frontend, StartFrontend, Starting, SurfaceStart};
 use ifaces::find_ifaces_in;
 pub use ifaces::{Candidates, NoPath, auto_mode, find_ifaces, no_path, resolve_ifaces};
 pub use log::panic::install_hook as install_panic_hook;

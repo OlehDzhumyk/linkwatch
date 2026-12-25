@@ -104,6 +104,29 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     monitor.abort();
 }
 
+/// Task 0830: the start of the web server is over when it listens or gave up, not before. One thread:
+/// the wait ends only after the server task did its step, so its log line is there.
+#[tokio::test]
+async fn the_start_is_over_when_the_web_server_listens_or_gave_up() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    for (listen, line) in [("127.0.0.1:0".parse().unwrap(), "web: UI on port "), (taken.local_addr().unwrap(), "web UI not available")] {
+        let log = Log::default();
+        let _capture = log.capture();
+        let data = DataDir::new("start-over");
+        let mut cfg = loopback_config(&data.0);
+        cfg.web.listen = Some(listen);
+        let (starting, start) = lw_run::SurfaceStart::begin();
+        let (stop_tx, stop) = tokio::sync::watch::channel(false);
+        let (control, _commands) = lw_run::control::channel();
+        let server =
+            web_frontend(&cfg)(Frontend { live: Default::default(), data_dir: data.0.clone(), site: None, control, stop, starting });
+        start.over().await;
+        assert_eq!(log.lines_with(line).len(), 1, "{line}: {}", log.text());
+        let _ = stop_tx.send(true);
+        server.abort();
+    }
+}
+
 /// Task 0830: the service takes the port of the config itself, as in real use (the other tests hold it),
 /// and a port that was busy at the start stays without a server also when it is free again. A command
 /// then names this cause, and the monitor measures.

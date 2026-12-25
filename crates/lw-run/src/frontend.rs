@@ -40,17 +40,17 @@ pub struct Starting {
 
 /// The monitor's side of [`Starting`]. The default is a run without a surface: nothing to wait for.
 #[derive(Clone, Default)]
-pub(crate) struct SurfaceStart(Option<(watch::Receiver<()>, Instant)>);
+pub struct SurfaceStart(Option<(watch::Receiver<()>, Instant)>);
 
 impl SurfaceStart {
     /// The start of a surface begins now.
-    pub(crate) fn begin() -> (Starting, Self) {
+    pub fn begin() -> (Starting, Self) {
         let (alive, seen) = watch::channel(());
         (Starting { _alive: alive }, Self(Some((seen, Instant::now() + limit()))))
     }
 
     /// Ends when the surface listens or gave up, and at the latest [`START_LIMIT`] after the begin.
-    pub(crate) async fn over(&self) {
+    pub async fn over(&self) {
         let Some((seen, until)) = &self.0 else { return };
         let mut seen = seen.clone();
         let dropped = async { while seen.changed().await.is_ok() {} };
