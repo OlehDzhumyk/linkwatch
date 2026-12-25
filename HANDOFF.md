@@ -11,7 +11,7 @@ Updated: 2026-12-25 by coordinator thread 13 (wave: 0700 merged, no CI yet)
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
-- Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. A worker that changes tests in `src/cli` also checks macOS and Windows (`cargo check` lines of `scripts/check-portable.sh`), because only the full CI does it. `target.options.effort: "medium"` in each `delegate_task`.
+- Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. A worker that changes tests in `src/cli` also checks macOS and Windows (`cargo check` lines of `scripts/check-portable.sh`), because only the full CI does it.
 - Direction: collectors, then analysis, web UI last.
 
 ## 2. In flight
@@ -19,6 +19,7 @@ Updated: 2026-12-25 by coordinator thread 13 (wave: 0700 merged, no CI yet)
 |------|--------|-----------|-------------|
 | 0668 who refused, late answers | `t3/task-0668` | "Review 0668 r1" | read `.git/handover/review-0668-r1.md`, merge `--no-ci` |
 | 0853 tests and texts of the service file | `t3/task-0853` | "0853 service file tests" | read `.git/handover/report-0853.md`, review, merge |
+| Analysis concept (owner 2026-12-25) | – | – | after the audit: Fable 5.2, effort `max`, read-only; brief `.git/briefs/analysis-concept.md` |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
