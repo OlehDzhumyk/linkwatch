@@ -3,10 +3,10 @@
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run `ak handoff check`
      in the main checkout. Max 80 lines, 6000 bytes. No history: git, task files, CHANGELOG. -->
 
-Updated: 2026-12-25 by coordinator thread 13 (wave: 0700 and 0853 merged, no CI yet)
+Updated: 2026-12-25 by coordinator thread 13 (wave: 0700, 0853 and 0668 merged; full CI runs)
 
 ## 1. State
-- master HEAD: 0fef7bef plus task files — CI: green at 0fef7bef, pushed 2026-12-25. One worker runs: 0668 (section 2) — last release: v1.1.1
+- master HEAD: 0fef7bef plus task files — CI: green at 0fef7bef, pushed 2026-12-25. No worker runs — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; reviewers may run beside. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
@@ -17,7 +17,6 @@ Updated: 2026-12-25 by coordinator thread 13 (wave: 0700 and 0853 merged, no CI 
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0668 who refused, late answers | `t3/task-0668` | round 3 (last) at the worker: f1-f5 of r2 | read "Round 3" of `report-0668.md`, check the small diff, merge `--no-ci`, full CI, push |
 | Analysis concept (owner 2026-12-25) | – | – | order: audit, clean-up, then Fable 5.2 (`high`); it does not see the audit. Draft: `.git/briefs/analysis-concept.md` |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
