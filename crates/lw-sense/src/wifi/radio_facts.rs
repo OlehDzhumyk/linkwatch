@@ -1,5 +1,6 @@
 //! More facts of the GET_STATION reply that linkwatch asks for (task 0685): frames, bytes and airtime, the
-//! received rate, the average signal per antenna, of the acknowledgements and of the beacons, the flags of the connection, and the counts per priority class.
+//! received rate, the average signal per antenna, of the acknowledgements and of the beacons, the flags of the
+//! connection, and the counts per priority class.
 //!
 //! No request is new: the kernel sends these attributes today. The rule of `rate_info` applies: an absent or bad
 //! attribute costs its own field only. What the kernel sends (`net/wireless/nl80211.c` and
