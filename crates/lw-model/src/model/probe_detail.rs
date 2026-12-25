@@ -97,7 +97,8 @@ pub struct ReplyTtl {
     /// The value before. Absent: the first one of this run for the target, or its address changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<u8>,
-    /// As in [`LateReply`].
+    /// As in [`LateReply`]. A change that the bound left out is tried again with the next three equal values, and each try
+    /// counts. The event can come up to a minute after the change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_out: Option<u64>,
 }

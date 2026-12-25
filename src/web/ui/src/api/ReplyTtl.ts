@@ -21,6 +21,7 @@ ttl: number,
  */
 before?: number, 
 /**
- * As in [`LateReply`].
+ * As in [`LateReply`]. A change that the bound left out is tried again with the next three equal values, and each try
+ * counts. The event can come up to a minute after the change.
  */
 left_out?: number, };

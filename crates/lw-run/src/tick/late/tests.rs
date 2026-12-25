@@ -334,6 +334,74 @@ fn a_ttl_that_the_bound_left_out_comes_later() {
     assert_eq!([later, later, later].map(ttl), [None, None, Some(EventKind::ReplyTtl(want))]);
 }
 
+/// Review f1: the run stops after a change of the TTL that the bound left out, and no late answer is held.
+#[tokio::test]
+async fn the_end_of_the_run_stores_the_held_change_of_the_ttl() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], Config::default()).await;
+    let mut feed = ctx.live.feed.subscribe();
+    let net = TickNet::default();
+    net.said().replies = (0..60).map(|i| reply("eth0", i)).collect();
+    net.end_of_tick(&ctx);
+    assert_eq!(stored(&ctx, &mut feed).await.len(), 60, "the burst");
+    for _ in 0..3 {
+        net.keep("eth0", GW, place(), Echoed { result: ProbeResult::ok(1.0), asked: None, ttl: Some(63), waiting: None });
+        net.end_of_tick(&ctx);
+    }
+    assert_eq!(events_so_far(&ctx, &mut feed).await, [], "over the bound");
+    net.end_of_run(&ctx);
+    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Internet, index: 2, ttl: 63, before: None, left_out: None };
+    assert_eq!(events_so_far(&ctx, &mut feed).await, [EventKind::ReplyTtl(want)]);
+}
+
+/// Review f1: the TTL goes back after a change that the bound left out, and no other event comes. The change is stored
+/// when its count is due, and the way back is a change too.
+#[test]
+fn a_held_change_of_the_ttl_is_stored_when_the_ttl_goes_back() {
+    const S: u64 = 1_000_000_000;
+    let start = 1_000 * S;
+    let event = |ttl, before, left_out| {
+        EventKind::ReplyTtl(ReplyTtl { iface: "eth0".into(), probe: EchoKind::Gw, index: 0, ttl, before, left_out })
+    };
+    let three = |k: &mut Keeper, ttl, at| [0; 3].map(|_| k.ttl(&ttl_of("eth0", EchoKind::Gw, 0, GW, ttl), at));
+    // The path stored 64 and has no place left. The change to 63 is refused.
+    let full = || {
+        let mut k = Keeper::default();
+        assert_eq!(three(&mut k, 64, start), [None, None, Some(event(64, None, None))]);
+        assert_eq!((0..59).filter_map(|i| k.late(reply("eth0", i), start)).count(), 59);
+        assert_eq!(three(&mut k, 63, start), [None, None, None]);
+        k
+    };
+    let mut k = full();
+    assert_eq!(three(&mut k, 64, start + S), [None, None, None]);
+    assert_eq!(k.due(start + 59 * S), []);
+    assert_eq!(k.due(start + 60 * S), [event(63, Some(64), None)]);
+    assert_eq!(three(&mut k, 64, start + 61 * S), [None, None, Some(event(64, Some(63), None))]);
+    assert_eq!(k.flush(), [], "one time");
+    // Both kinds are refused, in both orders: the last one is stored, with the count of the other one.
+    let mut k = full();
+    assert_eq!(k.late(reply("eth0", 60), start), None);
+    assert_eq!(k.flush(), [EventKind::LateReply(LateReply { left_out: Some(1), ..reply("eth0", 60) })]);
+    let mut k = Keeper::default();
+    assert_eq!((0..61).filter_map(|i| k.late(reply("eth0", i), start)).count(), 60);
+    assert_eq!(three(&mut k, 63, start), [None, None, None]);
+    assert_eq!(k.flush(), [event(63, None, Some(1))]);
+}
+
+/// A held change of an address that the target no longer has is stored, and says nothing about the new address.
+#[test]
+fn a_held_change_of_an_old_address_does_not_touch_the_new_one() {
+    let mut k = Keeper::default();
+    assert_eq!((0..60).filter_map(|i| k.late(reply("eth0", i), 0)).count(), 60);
+    assert_eq!([0; 3].map(|_| k.ttl(&ttl_of("eth0", EchoKind::Gw, 0, GW, 63), 0)), [None, None, None]);
+    assert_eq!(k.ttl(&ttl_of("eth0", EchoKind::Gw, 0, HOP.into(), 63), 0), None);
+    let of = |e: &EventKind| if let EventKind::ReplyTtl(t) = e { (t.before, t.ttl) } else { panic!("{e:?}") };
+    let later = 100_000_000_000;
+    assert_eq!(k.due(later).iter().map(of).collect::<Vec<_>>(), [(None, 63)], "of the old address");
+    let new = [0; 2].map(|_| k.ttl(&ttl_of("eth0", EchoKind::Gw, 0, HOP.into(), 63), later));
+    assert_eq!(new.iter().flatten().map(of).collect::<Vec<_>>(), [(None, 63)], "of the new address");
+}
+
 /// The TTL of an answer goes from the echo to the session.
 #[tokio::test]
 async fn the_ttl_of_three_ticks_is_an_event() {
