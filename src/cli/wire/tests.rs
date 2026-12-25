@@ -4,7 +4,7 @@ use super::{guests_store, home_store, read_guests, web_frontend};
 use crate::cli::test_log::Log;
 use lw_config::{Config, IfaceConfig};
 use lw_model::{IfaceRole, Record};
-use lw_run::control::{ControlHandle, SessionRequest};
+use lw_run::control::ControlHandle;
 use lw_run::{Frontend, RunOpts, StartFrontend};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -157,6 +157,7 @@ async fn the_service_takes_its_port() {
 #[tokio::test]
 async fn a_port_that_is_free_later_gets_the_ui_without_a_restart() {
     use crate::cli::{web_approve, web_down, web_open};
+    use lw_run::control::SessionRequest;
     let log = Log::default();
     let _capture = log.capture();
     // The socket holds the port but never listens: busy for the service, silent for the command.
