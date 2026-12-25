@@ -32,7 +32,7 @@ Two goals for every row:
 | A12 | Co-channel interference from neighbours | scan shows same-channel networks; busy %; Wi-Fi retry rate delta | tested (retry rate in analyze) |
 | A13 | AP deauthenticates the client (reason code) | `wifi_disconnect` event with reason and initiator (`by_ap`) | tested (parser + analyze) |
 | A14 | DHCP lease change / IP change mid-run | `link_change` event, probes follow new address | tested (`tick`) |
-| A15 | Gateway MAC changes (router swap, ARP spoofing) | `security` event (`gateway_mac_change`) | tested (security) |
+| A15 | Gateway MAC changes (router swap, ARP spoofing), or the gateway answers ARP with a group MAC (a load balancer in multicast mode, a forged reply) | `security` event (`gateway_mac_change`, high or medium; `gateway_group_mac`, medium). A group MAC is no MAC change, no new network and never the identity of the router | tested (security, `fs_b11_security_loop.rs`) |
 | A16 | The default gateway or the DHCP server of this host changes (second DHCP server, rogue gateway) | `security` event (`rogue_gateway`), headline `dhcp_server_changed` for the DHCP server | tested (security) |
 | A17 | 2.4 GHz vs 5 GHz behave differently | per-band statistics in `analyze`; multi-adapter context; `compare` | tested (analyze, compare) |
 | A18 | Problem only in some rooms | `compare` with network fingerprint matching & ±tol time alignment | tested (compare) |

@@ -161,11 +161,12 @@ Pure rule engine combining `LiveSnapshot` and cached `RouterAudit` into prioriti
 
 Continuous detectors emitting `EventKind::Security` events onto the event stream:
 - **`gateway_mac_change`:** detects gateway MAC address changes on an interface or conflicting MACs for the same gateway IP across interfaces.
+- **`gateway_group_mac`:** the gateway answered ARP with a multicast or broadcast MAC, which names no device (`medium`; a load balancer in multicast mode can cause this). The MAC is never taken as the MAC of the router. A permanent ARP entry gives no event.
 - **`rogue_gateway`:** detects unexpected default gateway or DHCP server transitions within a session.
 - **`evil_twin`:** flags unknown OUI MAC prefixes broadcasting an already-known local SSID.
 - **`dns_mismatch`:** a public name resolves to a private address (`high`), or two resolvers give disjoint `/16` prefixes in 3 checks in a row (`low`; a CDN can cause this).
 
-These are signs, not proofs: a mesh system or a new router can cause the first three.
+These are signs, not proofs: a mesh system or a new router can cause `gateway_mac_change`, `rogue_gateway` and `evil_twin`.
 
 ---
 
