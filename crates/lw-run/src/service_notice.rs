@@ -25,7 +25,7 @@ pub(crate) enum State {
 
 fn tell(state: State) {
     #[cfg(test)]
-    seen::TOLD.with(|told| told.borrow_mut().push(state));
+    seen::add(state);
     send(state);
 }
 
@@ -47,17 +47,25 @@ fn send(_state: State) {}
 pub(crate) mod seen {
     use super::State;
     use std::cell::RefCell;
+    use tokio::sync::watch;
 
     thread_local! {
-        pub(super) static TOLD: RefCell<Vec<State>> = const { RefCell::new(Vec::new()) };
+        static TOLD: RefCell<watch::Sender<Vec<State>>> = RefCell::new(watch::Sender::new(Vec::new()));
+    }
+
+    /// The watchdog feeds are left out: their number depends on the time.
+    pub(super) fn add(state: State) {
+        if state != State::Watchdog {
+            TOLD.with_borrow(|told| told.send_modify(|all| all.push(state)));
+        }
     }
 
     pub(crate) fn clear() {
-        TOLD.with(|told| told.borrow_mut().clear());
+        TOLD.with_borrow(|told| told.send_modify(Vec::clear));
     }
 
-    /// The notices but the watchdog feeds, in their order.
-    pub(crate) fn told() -> Vec<State> {
-        TOLD.with(|told| told.borrow().iter().copied().filter(|s| *s != State::Watchdog).collect())
+    /// The notices in their order, and each change of them.
+    pub(crate) fn told() -> watch::Receiver<Vec<State>> {
+        TOLD.with_borrow(watch::Sender::subscribe)
     }
 }

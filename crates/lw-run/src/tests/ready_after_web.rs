@@ -3,14 +3,18 @@
 //! `NOTIFY_SOCKET`, as `linkwatch run` by hand.
 
 use super::*;
+use crate::frontend::tests::LIMIT;
 use crate::service_notice::State;
-use crate::service_notice::seen::told;
-use std::time::Instant;
+use crate::service_notice::seen::{clear, told};
+
+/// The limit of the wait in a test that must not reach it.
+const NEVER: Duration = Duration::from_secs(3600);
+/// The longest wait for something that comes within a few seconds.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 /// A run of the monitor in this thread.
 struct Running {
     _data: tempfile::TempDir,
-    begin: Instant,
     feed: broadcast::Receiver<Arc<Envelope>>,
     ctl: control::ControlHandle,
     stop: mpsc::Sender<&'static str>,
@@ -23,15 +27,14 @@ fn start(surface: Option<StartFrontend>) -> Running {
     let feed = live.feed.subscribe();
     let (ctl, ctl_rx) = control::channel();
     let (stop, stop_rx) = mpsc::channel(1);
-    let begin = Instant::now();
     let run = tokio::spawn(run_with(test_config(data.path()), RunOpts::default(), live, (ctl.clone(), ctl_rx), stop_rx, surface));
-    Running { _data: data, begin, feed, ctl, stop, run }
+    Running { _data: data, feed, ctl, stop, run }
 }
 
 impl Running {
     async fn stop(self) {
         self.stop.send("test").await.unwrap();
-        self.run.await.unwrap().unwrap();
+        tokio::time::timeout(PATIENCE, self.run).await.expect("the stop waits for the web server").unwrap().unwrap();
     }
 }
 
@@ -48,54 +51,55 @@ fn slow_surface() -> (StartFrontend, oneshot::Receiver<Starting>) {
     (surface, rx)
 }
 
-async fn ready_comes(limit: Duration) {
-    let ready = async {
-        while told().is_empty() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(limit, ready).await.expect("no notice to the service manager");
-    assert_eq!(told(), [State::Ready]);
+fn told_now() -> Vec<State> {
+    told().borrow().clone()
+}
+
+async fn ready_comes() {
+    let mut told = told();
+    let ready = tokio::time::timeout(PATIENCE, told.wait_for(|t| !t.is_empty())).await.expect("no notice to the service manager");
+    assert_eq!(*ready.unwrap(), [State::Ready]);
 }
 
 #[tokio::test]
 async fn ready_waits_for_the_web_server_and_the_measurement_does_not() {
     let _desk = crate::desk_lock::own_desk().await;
+    LIMIT.set(NEVER);
     let (surface, starting) = slow_surface();
     let mut m = start(Some(surface));
     let starting = starting.await.unwrap();
     next_sample(&mut m.feed).await;
-    assert!(m.begin.elapsed() < Duration::from_secs(5), "the test host is too slow: the limit passed");
-    assert_eq!(told(), [], "ready before the web server listens");
+    assert_eq!(told_now(), [], "ready before the web server listens");
     drop(starting);
-    ready_comes(Duration::from_secs(2)).await;
+    ready_comes().await;
     m.stop().await;
-    assert_eq!(told(), [State::Ready, State::Stopping]);
+    assert_eq!(told_now(), [State::Ready, State::Stopping]);
 }
 
 /// The web server is off, or it gave up at once (a busy port): nothing to wait for.
 #[tokio::test]
 async fn ready_comes_at_once_without_a_web_server() {
     let _desk = crate::desk_lock::own_desk().await;
+    LIMIT.set(NEVER);
     let gave_up: StartFrontend = Box::new(|_: Frontend| tokio::spawn(async {}));
     for surface in [None, Some(gave_up)] {
-        crate::service_notice::seen::clear();
+        clear();
         let mut m = start(surface);
-        ready_comes(Duration::from_secs(4)).await;
+        ready_comes().await;
         next_sample(&mut m.feed).await;
         m.stop().await;
     }
 }
 
 #[tokio::test]
-async fn ready_comes_after_5_s_when_the_web_server_hangs() {
+async fn ready_comes_at_the_limit_when_the_web_server_hangs() {
     let _desk = crate::desk_lock::own_desk().await;
+    LIMIT.set(Duration::from_millis(200));
     let (surface, starting) = slow_surface();
     let mut m = start(Some(surface));
     let _hangs = starting.await.unwrap();
     next_sample(&mut m.feed).await;
-    ready_comes(Duration::from_secs(15)).await;
-    assert!(m.begin.elapsed() >= Duration::from_secs(5), "ready after {:?}", m.begin.elapsed());
+    ready_comes().await;
     next_sample(&mut m.feed).await;
     m.stop().await;
 }
@@ -105,14 +109,13 @@ async fn ready_comes_after_5_s_when_the_web_server_hangs() {
 #[tokio::test]
 async fn a_stop_or_a_switch_during_the_wait_works_at_once() {
     let _desk = crate::desk_lock::own_desk().await;
+    LIMIT.set(NEVER);
     let (surface, starting) = slow_surface();
     let mut m = start(Some(surface));
     let _hangs = starting.await.unwrap();
     next_sample(&mut m.feed).await;
     m.ctl.start_session(SessionRequest { point: Some("Desk".into()), ..Default::default() }).await.unwrap();
-    assert_eq!(told(), [], "a switch is no start of the web server");
-    let begin = m.begin;
+    assert_eq!(told_now(), [], "a switch is no start of the web server");
     m.stop().await;
-    assert!(begin.elapsed() < Duration::from_secs(5), "the stop waited for the web server: {:?}", begin.elapsed());
-    assert_eq!(told(), [State::Stopping]);
+    assert_eq!(told_now(), [State::Stopping]);
 }

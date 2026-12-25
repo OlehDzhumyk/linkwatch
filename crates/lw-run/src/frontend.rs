@@ -46,7 +46,7 @@ impl SurfaceStart {
     /// The start of a surface begins now.
     pub(crate) fn begin() -> (Starting, Self) {
         let (alive, seen) = watch::channel(());
-        (Starting { _alive: alive }, Self(Some((seen, Instant::now() + START_LIMIT))))
+        (Starting { _alive: alive }, Self(Some((seen, Instant::now() + limit()))))
     }
 
     /// Ends when the surface listens or gave up, and at the latest [`START_LIMIT`] after the begin.
@@ -62,3 +62,35 @@ impl SurfaceStart {
 
 /// Starts the surface as a task. `run` waits a short time for the task after it set `stop`.
 pub type StartFrontend = Box<dyn FnOnce(Frontend) -> JoinHandle<()> + Send>;
+
+#[cfg(not(test))]
+fn limit() -> Duration {
+    START_LIMIT
+}
+
+/// A test can set another limit for its thread, so that a slow host changes no result.
+#[cfg(test)]
+fn limit() -> Duration {
+    tests::LIMIT.get()
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use tokio::time::timeout;
+
+    thread_local! {
+        pub(crate) static LIMIT: Cell<Duration> = const { Cell::new(START_LIMIT) };
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_start_of_a_surface_that_hangs_is_over_after_5_s() {
+        let (hangs, start) = SurfaceStart::begin();
+        assert!(timeout(Duration::from_millis(4_900), start.over()).await.is_err(), "over before the limit");
+        assert!(timeout(Duration::from_millis(200), start.over()).await.is_ok(), "no limit");
+        // The next session asks again: the limit counts from the start of the surface.
+        assert!(timeout(Duration::ZERO, start.over()).await.is_ok(), "a second wait");
+        drop(hangs);
+    }
+}
