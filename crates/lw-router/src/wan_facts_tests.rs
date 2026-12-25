@@ -251,7 +251,8 @@ async fn the_count_of_rules_is_whole_or_absent() {
         let f = facts_with(RULES, list(len)).await;
         assert_eq!((f.port_rules, f.port_rules_at_least, f.no_value.port_rules), (Some(count), at_least, None), "{len} rules");
     }
-    let bad: [(&str, fn(u32) -> String, NoFactCause); 5] = [
+    type Reply = fn(u32) -> String;
+    let bad: [(&str, Reply, NoFactCause); 5] = [
         ("an error in the middle", |i| if i < 5 { rule(i) } else { fault(501) }, NoFactCause::NoValue),
         ("silence in the middle", |i| if i < 5 { rule(i) } else { String::new() }, NoFactCause::NoAnswer),
         ("a refusal in the middle", |i| if i < 5 { rule(i) } else { fault(606) }, NoFactCause::Refused),
