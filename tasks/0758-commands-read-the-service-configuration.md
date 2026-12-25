@@ -1,11 +1,11 @@
 ---
 id: 0758
 title: "Each command reads the configuration of the service, as `level` and `mark` do"
-status: todo
+status: doing
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/task-0758
 ---
 
 ## Why
