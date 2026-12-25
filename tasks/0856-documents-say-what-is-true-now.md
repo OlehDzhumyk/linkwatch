@@ -32,9 +32,9 @@ Files you own: `docs/design/**`, `docs/FAILURE-SCENARIOS.md`, `docs/EVIDENCE-AND
 ## Follow-ups
 
 - No open task has these: a second STUN server (V55, decision D1 b allows it); the count of devices and of wrong-token replies on macOS; the access audit log, the `api` key kind and `listen_interfaces` of `access-model.md`; the removal of `CompareReport.blinds`.
-- 0857 has no box for scenario C13 (own probes and collectors that load the line and the host together). No analysis and no report reads `reader_state` (B16 to B18).
+- The box for scenario C13 is in 0857 on master (review round 1, f3). No analysis and no report reads `reader_state` (B16 to B18).
 - `docs/design/0371-stall-hold.md` and `docs/audit/collector-analyzer-2026-12.md` are 4-line pointers to the moved files. Comments in `crates/lw-run/src/tick/` name the old path. Change these comments, then delete the pointers.
 - `HANDOFF.md` sends the reader to feature-map section 3 for the waves, and `docs/ROADMAP.md` for the order of work. Section 3 now has conflicts only.
 - 0694 has no `depends` on 0760.
-- `docs/STORE.md` section 5: nobody deletes a session folder, `daily/`, `summary.json` and `addr_salt`, also with retention on.
+- `docs/STORE.md` section 5: nobody deletes a session folder, `daily/`, `summary.json` and `addr_salt`, also with retention on. Task 0860 (on master) adds the age limit of `daily/`.
 - `docs/README.md` does not exist, so no index links `docs/adr/README.md`.
