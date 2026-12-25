@@ -52,7 +52,12 @@ const SEQ: u32 = 1;
 #[must_use]
 pub fn read(peer: SocketAddr, local: SocketAddr) -> Option<PeerRoute> {
     let v4 = |a: SocketAddr| Some((as_v4(a.ip().to_canonical())?, a.port()));
-    let (index, via_gateway) = parse(&sys::ask(&request(v4(peer)?, v4(local)?))?)?;
+    route_of(&sys::ask(&request(v4(peer)?, v4(local)?))?)
+}
+
+/// The route in an answer of the kernel, with the name that the interface has now.
+fn route_of(answer: &[u8]) -> Option<PeerRoute> {
+    let (index, via_gateway) = parse(answer)?;
     Some(PeerRoute { iface: sys::name_of(index)?, via_gateway })
 }
 
@@ -153,26 +158,22 @@ mod tests {
         }
     }
 
-    /// The kernel of the test host: loopback has a route of the type "local", so it is no route to a peer.
-    /// An address in the subnet of an own address leaves by an interface of the host.
+    /// Only the kernel can prove that it takes the question from a program without rights, and what the bytes
+    /// of its answer are. The question is about loopback: the only address that each host has. A neighbour
+    /// of another own address can be a broadcast address, which has no route to a peer (task 0851).
     #[cfg(target_os = "linux")]
     #[test]
     fn the_kernel_answers_a_program_without_rights() {
+        use crate::wifi::netlink::NLMSG_HDRLEN;
         let lo = (Ipv4Addr::LOCALHOST, 1);
-        let answer = sys::ask(&request(lo, lo)).unwrap();
+        let mut answer = sys::ask(&request(lo, lo)).unwrap();
         assert_eq!(parse_messages(&answer).unwrap()[0].ty, RTM_NEWROUTE, "a route, not an error");
+        assert_eq!(route_of(&answer), None, "the type is local: no route to a peer");
         assert_eq!(read(lo.into(), lo.into()), None);
         let v6 = |s: &str| SocketAddr::new(s.parse().unwrap(), 1);
         assert_eq!(read(v6("2001:db8::50"), v6("2001:db8::10")), None);
-        let own = crate::own_addrs::read().unwrap();
-        for a in own.iter().filter(|a| !a.ip.is_loopback() && a.prefix.is_some_and(|p| (8..=30).contains(&p))) {
-            // The other address of the smallest subnet with this one in it.
-            let peer = Ipv4Addr::from(u32::from(a.ip) ^ 3);
-            if own.iter().any(|o| o.ip == peer) {
-                continue;
-            }
-            let route = read((peer, 50_000).into(), (a.ip, 8080).into());
-            assert!(route.is_some_and(|r| own.iter().any(|o| o.iface == r.iface)), "by an interface of this host: {}", a.iface);
-        }
+        // The same answer with the type of a route to a peer: the interface and its name are of the kernel.
+        answer[NLMSG_HDRLEN + 7] = RTN_UNICAST;
+        assert_eq!(route_of(&answer), Some(PeerRoute { iface: "lo".into(), via_gateway: false }));
     }
 }
