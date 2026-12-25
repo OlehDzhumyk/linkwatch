@@ -1,11 +1,11 @@
 ---
 id: 0684
 title: "Linux: busiest CPU, interrupts of the adapter, and the load of linkwatch itself"
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0683
-branch:
+branch: t3/task-0684
 ---
 
 ## Why
