@@ -1,15 +1,22 @@
 //! One poll of the UPnP services of a router: the SOAP actions, and what their answers say.
 
 use super::poll_time::{Now, PollTime};
+use super::soap::{Action, Service};
 use super::wan_rates::{Reading, Readings};
 use super::{BadAnswer, HTTP_TIMEOUT, HttpUrl, IgdEndpoints, http_exchange, xml_tag_text};
 use lw_model::{NoRateCause, RouterSample};
+use std::net::Ipv4Addr;
 
 /// The clock of a poll. A test gives its own.
 pub(crate) type Clock = dyn Fn() -> Now + Send + Sync;
 
-/// The actions `Get<name>` of the totals, in the order of [`Readings`].
-const TOTALS: [&str; 4] = ["TotalBytesReceived", "TotalBytesSent", "TotalPacketsReceived", "TotalPacketsSent"];
+/// The action and the tag of each total, in the order of [`Readings`].
+const TOTALS: [(Action, &str); 4] = [
+    (Action::BytesReceived, "NewTotalBytesReceived"),
+    (Action::BytesSent, "NewTotalBytesSent"),
+    (Action::PacketsReceived, "NewTotalPacketsReceived"),
+    (Action::PacketsSent, "NewTotalPacketsSent"),
+];
 
 /// The answers to the SOAP actions of one poll.
 struct Answers<'a> {
@@ -23,8 +30,8 @@ struct Answers<'a> {
 
 impl Answers<'_> {
     /// The answer, or why the total in it is not known.
-    async fn ask(&mut self, (svc, ctrl): &(String, String), action: &str) -> Result<String, NoRateCause> {
-        match soap_call(self.base, ctrl, svc, action).await {
+    async fn ask(&mut self, service: &Service, action: Action) -> Result<String, NoRateCause> {
+        match soap_call(self.base, service, action).await {
             Ok(xml) => {
                 self.came = true;
                 Ok(xml)
@@ -40,12 +47,12 @@ impl Answers<'_> {
         }
     }
 
-    /// The number in the tag `New<name>` of the answer to `Get<name>`, with the time of this one request.
-    async fn total(&mut self, svc: &(String, String), name: &str) -> Reading {
+    /// The number in `tag` of the answer to `action`, with the time of this one request.
+    async fn total(&mut self, service: &Service, (action, tag): (Action, &str)) -> Reading {
         let start = (self.clock)();
-        let answer = self.ask(svc, &format!("Get{name}")).await;
+        let answer = self.ask(service, action).await;
         let time = PollTime { start, end: (self.clock)() };
-        let total = answer.and_then(|xml| xml_number(&xml, &format!("New{name}")).ok_or(NoRateCause::NoTotal));
+        let total = answer.and_then(|xml| xml_number(&xml, tag).ok_or(NoRateCause::NoTotal));
         Reading { total, time }
     }
 
@@ -73,25 +80,25 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow:
     let mut answers = Answers { clock, base: &eps.base, came: false, silent: None };
 
     if let Some(svc) = &eps.wan_common {
-        if let Ok(xml) = answers.ask(svc, "GetCommonLinkProperties").await {
+        if let Ok(xml) = answers.ask(svc, Action::LinkProperties).await {
             let mbps = |tag| xml_number(&xml, tag).filter(|&v| v > 0).map(|v| v as f64 / 1e6);
-            sample.wan_access = xml_tag_text(&xml, "NewWANAccessType");
-            sample.phy_status = xml_tag_text(&xml, "NewPhysicalLinkStatus");
+            sample.wan_access = state_text(&xml, "NewWANAccessType");
+            sample.phy_status = state_text(&xml, "NewPhysicalLinkStatus");
             sample.link_down_mbps = mbps("NewLayer1DownstreamMaxBitRate");
             sample.link_up_mbps = mbps("NewLayer1UpstreamMaxBitRate");
         }
-        for (reading, name) in readings.iter_mut().zip(TOTALS) {
-            *reading = answers.total(svc, name).await;
+        for (reading, total) in readings.iter_mut().zip(TOTALS) {
+            *reading = answers.total(svc, total).await;
         }
         [sample.wan_rx_bytes, sample.wan_tx_bytes, sample.wan_rx_pkts, sample.wan_tx_pkts] = readings.map(|r| r.total.ok());
     }
 
     let mut no_error = false;
     if let Some(svc) = &eps.wan_conn
-        && let Ok(xml) = answers.ask(svc, "GetStatusInfo").await
+        && let Ok(xml) = answers.ask(svc, Action::StatusInfo).await
     {
-        sample.wan_status = xml_tag_text(&xml, "NewConnectionStatus");
-        sample.last_error = xml_tag_text(&xml, "NewLastConnectionError");
+        sample.wan_status = state_text(&xml, "NewConnectionStatus");
+        sample.last_error = state_text(&xml, "NewLastConnectionError");
         no_error = sample.last_error.take_if(|e| e.eq_ignore_ascii_case("ERROR_NONE")).is_some();
         sample.uptime_s = xml_number(&xml, "NewUptime");
     }
@@ -108,19 +115,15 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow:
     Ok((sample, readings))
 }
 
-async fn soap_call(base: &HttpUrl, control_path: &str, service_type: &str, action: &str) -> anyhow::Result<String> {
-    let target = base.with_path(control_path);
-    let body = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
-<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\
-<s:Body><u:{action} xmlns:u=\"{service_type}\"/></s:Body></s:Envelope>"
-    );
-    let req = format!(
-        "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nSOAPAction: \"{service_type}#{action}\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        target.path,
-        target.host,
-        target.port,
-        body.len()
-    );
-    http_exchange(&target, req.as_bytes(), HTTP_TIMEOUT).await
+async fn soap_call(base: &HttpUrl, service: &Service, action: Action) -> anyhow::Result<String> {
+    let (target, request) = action.request(base, service);
+    http_exchange(&target, request.as_bytes(), HTTP_TIMEOUT).await
+}
+
+/// A state word of the router. A text with an IPv4 address in it is no state, and it must not reach the session: the
+/// address can be the outside address of the home (task 0687).
+fn state_text(xml: &str, tag: &str) -> Option<String> {
+    let has_addr =
+        |text: &str| text.split(|c: char| !c.is_ascii_digit() && c != '.').any(|part| part.trim_matches('.').parse::<Ipv4Addr>().is_ok());
+    xml_tag_text(xml, tag).filter(|text| !has_addr(text))
 }

@@ -12,20 +12,23 @@ pub mod cve;
 mod igd_poll;
 mod limits;
 mod poll_time; // task 0824
+mod soap; // task 0687
 mod ssdp;
 pub mod types;
 pub mod vuln;
+mod wan_facts; // task 0687
 mod wan_rates; // task 0824
 
-pub use ssdp::{discover_igd, ssdp_location};
+pub use ssdp::ssdp_location;
 pub use types::{CveLookupResponse, PortCheck, RouterAudit};
+pub use wan_facts::{OutsideAddr, PauseRead};
 
 use anyhow::{Context, bail};
 use counter_reset::ResetWatch;
 use igd_poll::{Clock, poll_endpoints};
 use lw_config::Router as RouterConfig;
 use lw_config::{HttpUrl, parse_http_url};
-use lw_model::RouterSample;
+use lw_model::{NoFactCause, RouterSample};
 use poll_time::{Now, PollTime};
 use ssdp::discover_igd_meta;
 use std::net::Ipv4Addr;
@@ -48,6 +51,8 @@ pub struct IgdEndpoints {
     pub presentation_url: Option<String>,
     pub wan_common: Option<(String, String)>,
     pub wan_conn: Option<(String, String)>,
+    /// The service `WANIPv6FirewallControl` (task 0687).
+    pub ipv6_firewall: Option<(String, String)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -91,6 +96,9 @@ pub struct Poller {
     /// The time of now; a test gives its own.
     clock: Box<Clock>,
     fail_streak: u32,
+    facts: wan_facts::FactsReader,
+    /// `BOOTID.UPNP.ORG` of the last search, or why there is none.
+    restart_number: Result<u32, NoFactCause>,
 }
 
 impl Default for Poller {
@@ -106,7 +114,24 @@ impl Poller {
     }
 
     fn with_clock(clock: impl Fn() -> Now + Send + Sync + 'static) -> Self {
-        Self { endpoints: None, prev: None, resets: ResetWatch::default(), clock: Box::new(clock), fail_streak: 0 }
+        Self {
+            endpoints: None,
+            prev: None,
+            resets: ResetWatch::default(),
+            clock: Box::new(clock),
+            fail_streak: 0,
+            facts: Default::default(),
+            restart_number: Err(NoFactCause::NotAsked),
+        }
+    }
+
+    /// Reads what the router says next to its counters, in the pause of the length `pause` after a poll that gave a
+    /// sample. It ends before the pause does. After a failed poll do not call it: the router has a problem.
+    pub async fn read_in_pause(&mut self, pause: Duration) -> PauseRead {
+        match &self.endpoints {
+            Some(eps) => self.facts.read(eps, self.restart_number, &*self.clock, pause).await,
+            None => PauseRead::default(),
+        }
     }
 
     /// Discovers IGD endpoints if needed and polls read-only UPnP status & counters.
@@ -115,8 +140,9 @@ impl Poller {
             let desc_url = match &cfg.upnp_url {
                 Some(u) => parse_http_url(u)?,
                 None => {
-                    let found = discover_igd(gateway, Duration::from_millis(2400)).await?;
-                    parse_http_url(&found)?
+                    let found = discover_igd_meta(gateway, Duration::from_millis(2400)).await?;
+                    self.restart_number = found.restart_number;
+                    parse_http_url(&found.location)?
                 }
             };
             let xml = http_get(&desc_url, HTTP_TIMEOUT).await?;
@@ -185,8 +211,8 @@ pub async fn probe_upnp_meta(gateway: Ipv4Addr, upnp_url: Option<&str>) -> anyho
     let (desc_url, server) = match upnp_url {
         Some(u) => (parse_http_url(u)?, None),
         None => {
-            let (found, srv) = discover_igd_meta(gateway, Duration::from_millis(2000)).await?;
-            (parse_http_url(&found)?, srv)
+            let found = discover_igd_meta(gateway, Duration::from_millis(2000)).await?;
+            (parse_http_url(&found.location)?, found.server)
         }
     };
     let xml = http_get(&desc_url, HTTP_TIMEOUT).await?;
@@ -218,9 +244,9 @@ async fn http_get(url: &HttpUrl, timeout: Duration) -> anyhow::Result<String> {
 }
 
 async fn http_exchange(target: &HttpUrl, req: &[u8], timeout: Duration) -> anyhow::Result<String> {
-    let (code, head, body) = http_exchange_raw(target, req, timeout).await?;
-    let status_line = head.lines().next().unwrap_or_default();
-    anyhow::ensure!((200..300).contains(&code), BadAnswer(format!("HTTP {code}: {status_line}")));
+    let (code, _, body) = http_exchange_raw(target, req, timeout).await?;
+    // The code only: the text of the router can hold its outside address, and an error goes to the log.
+    anyhow::ensure!((200..300).contains(&code), BadAnswer(format!("HTTP {code}")));
     Ok(body)
 }
 
@@ -317,6 +343,7 @@ pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints {
 
     let mut wan_common = None;
     let mut wan_conn = None;
+    let mut ipv6_firewall = None;
     for svc in xml_blocks(xml, "service") {
         let Some(stype) = xml_tag_text(svc, "serviceType") else {
             continue;
@@ -328,10 +355,22 @@ pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints {
             wan_common = Some((stype, ctrl));
         } else if wan_conn.is_none() && (stype.contains(":service:WANIPConnection:") || stype.contains(":service:WANPPPConnection:")) {
             wan_conn = Some((stype, ctrl));
+        } else if ipv6_firewall.is_none() && stype.contains(":service:WANIPv6FirewallControl:") {
+            ipv6_firewall = Some((stype, ctrl));
         }
     }
 
-    IgdEndpoints { base: base.clone(), model, friendly_name, manufacturer: mfg, model_number, presentation_url, wan_common, wan_conn }
+    IgdEndpoints {
+        base: base.clone(),
+        model,
+        friendly_name,
+        manufacturer: mfg,
+        model_number,
+        presentation_url,
+        wan_common,
+        wan_conn,
+        ipv6_firewall,
+    }
 }
 
 fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {

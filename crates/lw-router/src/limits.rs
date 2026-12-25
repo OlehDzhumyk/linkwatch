@@ -25,3 +25,11 @@ pub(crate) const ANSWER_SHARE_MAX: f64 = 0.2;
 /// Two clocks give a sleep that is longer than this. It is above their drift in the longest time of a rate
 /// (300 s at 500 ppm: 0.15 s), and no router restarts in it.
 pub(crate) const SLEEP_MIN: Duration = Duration::from_secs(1);
+
+/// The pause between two reads of NAT, the connection, the port rules and the IPv6 firewall. They change when a
+/// person or a program changes them, not with the line.
+pub(crate) const FACTS_EVERY: Duration = Duration::from_secs(3600);
+
+/// The most requests for port rules in one read, so in one hour. A home has few rules, and a router that never ends
+/// its list must not get more load.
+pub(crate) const MAX_PORT_RULES: u32 = 64;
