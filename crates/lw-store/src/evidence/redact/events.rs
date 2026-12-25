@@ -156,8 +156,14 @@ fn late_reply(o: Obj, l: &LateReply) -> Obj {
 
 /// Task 0668, as [`late_reply`].
 fn reply_ttl(o: Obj, t: &ReplyTtl) -> Obj {
-    let ReplyTtl { iface, probe, index, ttl, before, left_out } = t;
-    o.put("iface", iface).put("probe", probe).put("index", index).put("ttl", ttl).put("before", before).put("left_out", left_out)
+    let ReplyTtl { iface, probe, index, tick, ttl, before, left_out } = t;
+    o.put("iface", iface)
+        .put("probe", probe)
+        .put("index", index)
+        .put("tick", tick)
+        .put("ttl", ttl)
+        .put("before", before)
+        .put("left_out", left_out)
 }
 
 /// Task 0687: only the path. A guest reads the same bundle, and an open firewall, a count of open ports or their

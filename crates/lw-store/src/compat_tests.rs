@@ -553,6 +553,7 @@ fn trace_events() -> Vec<EventKind> {
             iface: text(),
             probe: crate::model::EchoKind::Gw,
             index: 1,
+            tick: at(),
             ttl: 1,
             before: Some(1),
             left_out: Some(1),

@@ -59,6 +59,8 @@ struct Arrived {
     iface: String,
     at: EchoAt,
     from: IpAddr,
+    /// The start of the tick that sent the echo.
+    tick: DateTime<Utc>,
     ttl: u8,
 }
 
@@ -94,7 +96,8 @@ impl TickNet {
         let mut said = self.said();
         said.errors = worst(said.errors, e.asked.map(|a| a.errors));
         said.ttl = worst(said.ttl, e.asked.map(|a| a.ttl));
-        said.ttls.extend(e.ttl.map(|ttl| Arrived { iface: iface.to_string(), at, from: dst, ttl }));
+        let tick = said.tick;
+        said.ttls.extend(e.ttl.map(|ttl| Arrived { iface: iface.to_string(), at, from: dst, tick, ttl }));
         if let Some(w) = e.waiting {
             said.wait_for(iface, at, w.answer(LATE_WINDOW));
         }

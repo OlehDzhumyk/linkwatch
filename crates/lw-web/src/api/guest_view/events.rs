@@ -66,7 +66,7 @@ pub(super) fn strip_event(ev: &mut EventKind, names: &GuestNames) {
         | EventKind::RadioNotice(RadioNoticeEvent { notice: _, iface: _, packets: _, of: _, lost: _ })
         // Task 0668: numbers and a place in the config, without the address of the target.
         | EventKind::LateReply(LateReply { iface: _, probe: _, index: _, tick: _, rtt_ms: _, left_out: _ })
-        | EventKind::ReplyTtl(ReplyTtl { iface: _, probe: _, index: _, ttl: _, before: _, left_out: _ })
+        | EventKind::ReplyTtl(ReplyTtl { iface: _, probe: _, index: _, tick: _, ttl: _, before: _, left_out: _ })
         // `Unknown` holds no field.
         | EventKind::Unknown => {}
         EventKind::Manager(m) => keep_manager(m),

@@ -4,6 +4,7 @@
 use super::super::limits::{ECHO_EVENTS, TTL_EQUAL};
 use super::Arrived;
 use crate::model::{EchoKind, EventKind, LateReply, ReplyTtl};
+use chrono::{DateTime, Utc};
 use lw_sense::budget::Budget;
 use std::collections::BTreeMap;
 use std::net::IpAddr;
@@ -33,22 +34,43 @@ struct TargetTtl {
     from: IpAddr,
     /// The value of the last event.
     stored: Option<u8>,
-    /// Another value, and how many answers in sequence had it.
-    new: Option<(u8, u32)>,
+    /// The answers in sequence with one value, up to now.
+    now: Option<Equal>,
+    /// The last value that [`TTL_EQUAL`] answers in sequence had, and the tick of the first of them.
+    stable: Option<(u8, DateTime<Utc>)>,
+}
+
+/// Answers in sequence with the value `ttl`: their count, and the tick of the first one.
+#[derive(Clone, Copy)]
+struct Equal {
+    ttl: u8,
+    count: u32,
+    since: DateTime<Utc>,
 }
 
 impl TargetTtl {
-    /// Whether `ttl` is a new value that [`TTL_EQUAL`] answers in sequence had. The count then starts again.
-    fn changed(&mut self, ttl: u8) -> bool {
-        let equal = match self.new.take() {
-            _ if self.stored == Some(ttl) => return false,
-            Some((new, n)) if new == ttl => n + 1,
-            _ => 1,
+    fn new(from: IpAddr) -> Self {
+        Self { from, stored: None, now: None, stable: None }
+    }
+
+    /// Takes the answer `ttl` of the tick `tick`. Whether an event is to try: each [`TTL_EQUAL`] answers in sequence with a
+    /// value that the last event does not have.
+    fn answer(&mut self, ttl: u8, tick: DateTime<Utc>) -> bool {
+        let e = match self.now {
+            Some(e) if e.ttl == ttl => Equal { count: e.count.saturating_add(1), ..e },
+            _ => Equal { ttl, count: 1, since: tick },
         };
-        if equal < TTL_EQUAL {
-            self.new = Some((ttl, equal));
+        self.now = Some(e);
+        if e.count >= TTL_EQUAL {
+            self.stable = Some((ttl, e.since));
         }
-        equal >= TTL_EQUAL
+        self.stored != Some(ttl) && e.count.is_multiple_of(TTL_EQUAL)
+    }
+
+    /// The event of the stable value of the target `probe`, `index`, when the last event has another one.
+    fn change(&self, iface: &str, (probe, index): (EchoKind, u32)) -> Option<ReplyTtl> {
+        let (ttl, tick) = self.stable.filter(|(ttl, _)| self.stored != Some(*ttl))?;
+        Some(ReplyTtl { iface: iface.to_string(), probe, index, tick, ttl, before: self.stored, left_out: None })
     }
 }
 
@@ -74,16 +96,15 @@ impl Keeper {
     /// more answers with it; each try counts.
     pub(super) fn ttl(&mut self, a: &Arrived, now_ns: u64) -> Option<EventKind> {
         let path = self.paths.entry(a.iface.clone()).or_default();
-        let new = || TargetTtl { from: a.from, stored: None, new: None };
-        let target = path.ttls.entry((a.at.probe, a.at.index)).or_insert_with(new);
+        let place = (a.at.probe, a.at.index);
+        let target = path.ttls.entry(place).or_insert_with(|| TargetTtl::new(a.from));
         if target.from != a.from {
-            *target = new(); // The value of another address says nothing about this one.
+            *target = TargetTtl::new(a.from); // The value of another address says nothing about this one.
         }
-        if !target.changed(a.ttl) {
+        if !target.answer(a.ttl, a.tick) {
             return None;
         }
-        let (iface, probe, index) = (a.iface.clone(), a.at.probe, a.at.index);
-        let change = ReplyTtl { iface, probe, index, ttl: a.ttl, before: target.stored, left_out: None };
+        let change = target.change(&a.iface, place)?;
         if !path.budget.admit(now_ns) {
             path.held = Some(Held::Ttl(a.from, change));
             return None;
@@ -98,9 +119,19 @@ impl Keeper {
         self.held(|b| b.due(now_ns))
     }
 
-    /// Every held event, at the end of the run.
+    /// The end of the run: every held event, and then the TTL of each target whose last event has another one. So the last
+    /// event of a target has its last stable value. That is over the bound, but at most one event for each target.
     pub(super) fn flush(&mut self) -> Vec<EventKind> {
-        self.held(Budget::flush)
+        let mut events = self.held(Budget::flush);
+        for (iface, path) in &mut self.paths {
+            for (place, target) in &mut path.ttls {
+                if let Some(change) = target.change(iface, *place) {
+                    target.stored = Some(change.ttl);
+                    events.push(EventKind::ReplyTtl(change));
+                }
+            }
+        }
+        events
     }
 
     fn held(&mut self, mut count: impl FnMut(&mut Budget) -> Option<u64>) -> Vec<EventKind> {

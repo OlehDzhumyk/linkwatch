@@ -638,6 +638,7 @@ event.reply_ttl.iface
 event.reply_ttl.index
 event.reply_ttl.left_out
 event.reply_ttl.probe
+event.reply_ttl.tick
 event.reply_ttl.ttl
 event.router_facts
 event.router_facts.connection

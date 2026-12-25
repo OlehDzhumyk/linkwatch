@@ -181,7 +181,11 @@ is never counted as a kept line.
     counters line has the count of the others (`echo_late_unwatched`) and of the answers with a wrong token (`echo_wrong_token`).
   - `reply_ttl`: three equal values in sequence that differ from the last stored one. Ask `reader_state` of `echo_ttl` first. The first
     value of a target in a session is an event too, without `before`; also after a new address or a restart of the service.
-  - Both events share one bound for each path: 60, then 1 in 10 s; `left_out` has the count of the others.
+    `tick` is the tick of the first answer with the new value. The event can come long after it, so sort by `tick`. The stop
+    stores the last stable value of each target that no event has yet: the last event of a target is its state at the end. It
+    is not known after a crash (no `stop`), before a `task_restart` of the probes, and when the values changed with each answer.
+  - Both events share one bound for each path: 60, then 1 in 10 s. `left_out` counts the tries that the bound refused; a change
+    of the TTL that stays is tried again, so it is not a count of changes. The last values at the stop are over the bound.
 - `router.wan_rx_bytes`, `wan_tx_bytes`, `wan_rx_pkts` and `wan_tx_pkts` are the counters of the router as it gave them (32-bit ones
   overflow or stop at the limit); guests and evidence bundles never get them. `counter_reset` absent is
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that

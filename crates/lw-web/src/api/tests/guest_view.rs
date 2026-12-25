@@ -394,6 +394,7 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
             iface: "wlo1".into(),
             probe: crate::model::EchoKind::Gw,
             index: 0,
+            tick: chrono::DateTime::UNIX_EPOCH,
             ttl: 63,
             before: Some(64),
             left_out: Some(3),

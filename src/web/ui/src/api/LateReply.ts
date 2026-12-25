@@ -22,6 +22,8 @@ tick: string,
  */
 rtt_ms: number, 
 /**
- * Count of the events `late_reply` and `reply_ttl` of this path since the one before that the bound left out. Absent: none.
+ * How often the bound left out an event `late_reply` or `reply_ttl` of this path since the one before. Absent: never. A
+ * change of the TTL that stays is tried again with each three equal values, and each try counts. So it is not a count of
+ * different changes.
  */
 left_out?: number, };

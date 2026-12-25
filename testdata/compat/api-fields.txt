@@ -8,6 +8,7 @@ ReplyTtl.iface
 ReplyTtl.index
 ReplyTtl.left_out
 ReplyTtl.probe
+ReplyTtl.tick
 ReplyTtl.ttl
 LateReply
 LateReply.iface

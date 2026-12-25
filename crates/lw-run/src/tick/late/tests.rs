@@ -271,7 +271,7 @@ async fn the_end_of_the_run_stores_the_held_answer() {
 }
 
 fn ttl_of(iface: &str, probe: EchoKind, index: usize, from: IpAddr, ttl: u8) -> Arrived {
-    Arrived { iface: iface.into(), at: EchoAt::new(probe, index, Hops::default()), from, ttl }
+    Arrived { iface: iface.into(), at: EchoAt::new(probe, index, Hops::default()), from, tick: at(0), ttl }
 }
 
 /// H5: three equal values in sequence that differ from the stored one give one event.
@@ -330,7 +330,7 @@ fn a_ttl_that_the_bound_left_out_comes_later() {
     let mut ttl = |at| k.ttl(&ttl_of("eth0", EchoKind::Gw, 0, GW, 64), at);
     assert_eq!([start, start, start].map(&mut ttl), [None, None, None]);
     let later = start + 11 * S;
-    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Gw, index: 0, ttl: 64, before: None, left_out: Some(1) };
+    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Gw, index: 0, tick: at(0), ttl: 64, before: None, left_out: Some(1) };
     assert_eq!([later, later, later].map(ttl), [None, None, Some(EventKind::ReplyTtl(want))]);
 }
 
@@ -344,13 +344,14 @@ async fn the_end_of_the_run_stores_the_held_change_of_the_ttl() {
     net.said().replies = (0..60).map(|i| reply("eth0", i)).collect();
     net.end_of_tick(&ctx);
     assert_eq!(stored(&ctx, &mut feed).await.len(), 60, "the burst");
-    for _ in 0..3 {
+    for n in 7..10 {
+        net.start_of_tick(at(n));
         net.keep("eth0", GW, place(), Echoed { result: ProbeResult::ok(1.0), asked: None, ttl: Some(63), waiting: None });
         net.end_of_tick(&ctx);
     }
     assert_eq!(events_so_far(&ctx, &mut feed).await, [], "over the bound");
     net.end_of_run(&ctx);
-    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Internet, index: 2, ttl: 63, before: None, left_out: None };
+    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Internet, index: 2, tick: at(7), ttl: 63, before: None, left_out: None };
     assert_eq!(events_so_far(&ctx, &mut feed).await, [EventKind::ReplyTtl(want)]);
 }
 
@@ -361,7 +362,7 @@ fn a_held_change_of_the_ttl_is_stored_when_the_ttl_goes_back() {
     const S: u64 = 1_000_000_000;
     let start = 1_000 * S;
     let event = |ttl, before, left_out| {
-        EventKind::ReplyTtl(ReplyTtl { iface: "eth0".into(), probe: EchoKind::Gw, index: 0, ttl, before, left_out })
+        EventKind::ReplyTtl(ReplyTtl { iface: "eth0".into(), probe: EchoKind::Gw, index: 0, tick: at(0), ttl, before, left_out })
     };
     let three = |k: &mut Keeper, ttl, at| [0; 3].map(|_| k.ttl(&ttl_of("eth0", EchoKind::Gw, 0, GW, ttl), at));
     // The path stored 64 and has no place left. The change to 63 is refused.
@@ -381,11 +382,61 @@ fn a_held_change_of_the_ttl_is_stored_when_the_ttl_goes_back() {
     // Both kinds are refused, in both orders: the last one is stored, with the count of the other one.
     let mut k = full();
     assert_eq!(k.late(reply("eth0", 60), start), None);
-    assert_eq!(k.flush(), [EventKind::LateReply(LateReply { left_out: Some(1), ..reply("eth0", 60) })]);
+    let late = EventKind::LateReply(LateReply { left_out: Some(1), ..reply("eth0", 60) });
+    assert_eq!(k.flush(), [late, event(63, Some(64), None)], "and the TTL at the stop");
     let mut k = Keeper::default();
     assert_eq!((0..61).filter_map(|i| k.late(reply("eth0", i), start)).count(), 60);
     assert_eq!(three(&mut k, 63, start), [None, None, None]);
     assert_eq!(k.flush(), [event(63, None, Some(1))]);
+}
+
+/// The events of a gateway whose TTL in second n is `ttls[n]`, on a path that has a place for the first event only; the
+/// last list: what the stop stores.
+fn ttls_over_the_bound(ttls: &[u8]) -> (Vec<EventKind>, Vec<EventKind>) {
+    const S: u64 = 1_000_000_000;
+    let (mut k, mut run) = (Keeper::default(), Vec::new());
+    assert_eq!((0..59).filter_map(|i| k.late(reply("eth0", i), 0)).count(), 59);
+    for (n, ttl) in (0..).zip(ttls) {
+        let now = n as u64 * S / 100; // No new place comes in the test.
+        run.extend(k.due(now));
+        run.extend(k.ttl(&Arrived { tick: at(n), ..ttl_of("eth0", EchoKind::Gw, 0, GW, *ttl) }, now));
+    }
+    (run, k.flush())
+}
+
+/// Review 2 f1: 64, then 63 for 3 s, then 64 for 47 s, then the stop. The change has its own tick, and the last event has the
+/// TTL at the end.
+#[test]
+fn the_last_event_of_a_target_has_its_ttl_at_the_stop() {
+    let event = |tick, ttl, before| {
+        EventKind::ReplyTtl(ReplyTtl { iface: "eth0".into(), probe: EchoKind::Gw, index: 0, tick: at(tick), ttl, before, left_out: None })
+    };
+    let first = event(0, 64, None);
+    let back = [[64; 10].as_slice(), &[63; 3], &[64; 47]].concat();
+    assert_eq!(ttls_over_the_bound(&back), (vec![first.clone()], vec![event(10, 63, Some(64)), event(13, 64, Some(63))]));
+    // A value that did not come three times in sequence is not a state.
+    let short = [[64; 10].as_slice(), &[63; 2]].concat();
+    assert_eq!(ttls_over_the_bound(&short), (vec![first.clone()], vec![]));
+    // A change that stays is stored one time, with the tick of its first answer and not of its last try.
+    let stays = [[64; 10].as_slice(), &[63; 9]].concat();
+    let (run, end) = ttls_over_the_bound(&stays);
+    let EventKind::ReplyTtl(last) = &end[0] else { panic!("{end:?}") };
+    assert_eq!((run, end.len(), last.tick, last.ttl, last.left_out), (vec![first], 1, at(10), 63, Some(2)));
+}
+
+/// Review 2 f1: each target gets its last event at the stop, also when the bound held an event of another target.
+#[test]
+fn the_stop_stores_the_last_ttl_of_each_target() {
+    let mut k = Keeper::default();
+    assert_eq!((0..60).filter_map(|i| k.late(reply("eth0", i), 0)).count(), 60);
+    for index in [0, 1, 2] {
+        for _ in 0..3 {
+            assert_eq!(k.ttl(&ttl_of("eth0", EchoKind::Internet, index, GW, 57), 0), None);
+        }
+    }
+    let of = |e| if let EventKind::ReplyTtl(t) = e { (t.index, t.ttl, t.left_out) } else { panic!("{e:?}") };
+    assert_eq!(k.flush().into_iter().map(of).collect::<Vec<_>>(), [(2, 57, Some(2)), (0, 57, None), (1, 57, None)]);
+    assert_eq!(k.flush(), [], "one time");
 }
 
 /// A held change of an address that the target no longer has is stored, and says nothing about the new address.
@@ -409,11 +460,12 @@ async fn the_ttl_of_three_ticks_is_an_event() {
     let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], Config::default()).await;
     let mut feed = ctx.live.feed.subscribe();
     let net = TickNet::default();
-    for _ in 0..3 {
+    for n in 7..10 {
+        net.start_of_tick(at(n));
         net.keep("eth0", GW, place(), Echoed { result: ProbeResult::ok(1.0), asked: None, ttl: Some(63), waiting: None });
         net.end_of_tick(&ctx);
     }
-    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Internet, index: 2, ttl: 63, before: None, left_out: None };
+    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Internet, index: 2, tick: at(7), ttl: 63, before: None, left_out: None };
     assert_eq!(events_so_far(&ctx, &mut feed).await, [EventKind::ReplyTtl(want)]);
 }
 

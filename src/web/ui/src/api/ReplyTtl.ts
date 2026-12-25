@@ -4,13 +4,20 @@ import type { EchoKind } from "./EchoKind.js";
 /**
  * The TTL of the answers of one target changed: another route, or another device behind the address. Stored after three
  * equal values in sequence that differ from the last stored one, so a route that changes with each packet gives no event.
- * No event does not say that the TTL stayed: ask `reader_state` of `echo_ttl` first. Shares the bound of [`LateReply`].
+ * No event does not say that the TTL stayed: ask `reader_state` of `echo_ttl` first. Shares the bound of [`LateReply`], so
+ * it can come long after the change: `tick` has the time. The stop of a run stores the last value of each target that no
+ * event has yet, also over the bound. A run that crashed has no such last events.
  */
 export type ReplyTtl = { iface: string, probe: EchoKind, 
 /**
  * The place of the target in its list of the config, from 0; 0 for a kind with one target.
  */
 index: number, 
+/**
+ * The start of the tick that sent the first echo with the new value: `t` of its sample. The value stayed for three answers
+ * or more from there. When it changed again later, that is an event of its own.
+ */
+tick: string, 
 /**
  * The TTL (IPv6: the hop limit) with which the answer arrived. Each router on the way takes 1 from the value that the
  * target sent, usually 64, 128 or 255.
@@ -21,7 +28,6 @@ ttl: number,
  */
 before?: number, 
 /**
- * As in [`LateReply`]. A change that the bound left out is tried again with the next three equal values, and each try
- * counts. The event can come up to a minute after the change.
+ * As in [`LateReply`].
  */
 left_out?: number, };

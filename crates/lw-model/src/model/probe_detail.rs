@@ -76,14 +76,18 @@ pub struct LateReply {
     pub tick: DateTime<Utc>,
     /// From the send to the answer, in ms: more than the time limit of the probe. It has no host part.
     pub rtt_ms: f64,
-    /// Count of the events `late_reply` and `reply_ttl` of this path since the one before that the bound left out. Absent: none.
+    /// How often the bound left out an event `late_reply` or `reply_ttl` of this path since the one before. Absent: never. A
+    /// change of the TTL that stays is tried again with each three equal values, and each try counts. So it is not a count of
+    /// different changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_out: Option<u64>,
 }
 
 /// The TTL of the answers of one target changed: another route, or another device behind the address. Stored after three
 /// equal values in sequence that differ from the last stored one, so a route that changes with each packet gives no event.
-/// No event does not say that the TTL stayed: ask `reader_state` of `echo_ttl` first. Shares the bound of [`LateReply`].
+/// No event does not say that the TTL stayed: ask `reader_state` of `echo_ttl` first. Shares the bound of [`LateReply`], so
+/// it can come long after the change: `tick` has the time. The stop of a run stores the last value of each target that no
+/// event has yet, also over the bound. A run that crashed has no such last events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct ReplyTtl {
@@ -91,14 +95,16 @@ pub struct ReplyTtl {
     pub probe: EchoKind,
     /// The place of the target in its list of the config, from 0; 0 for a kind with one target.
     pub index: u32,
+    /// The start of the tick that sent the first echo with the new value: `t` of its sample. The value stayed for three answers
+    /// or more from there. When it changed again later, that is an event of its own.
+    pub tick: DateTime<Utc>,
     /// The TTL (IPv6: the hop limit) with which the answer arrived. Each router on the way takes 1 from the value that the
     /// target sent, usually 64, 128 or 255.
     pub ttl: u8,
     /// The value before. Absent: the first one of this run for the target, or its address changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<u8>,
-    /// As in [`LateReply`]. A change that the bound left out is tried again with the next three equal values, and each try
-    /// counts. The event can come up to a minute after the change.
+    /// As in [`LateReply`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_out: Option<u64>,
 }
