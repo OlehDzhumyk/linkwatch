@@ -6,8 +6,8 @@
 Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 
 ## 1. State
-- master HEAD: 6e9e726f plus task files — CI: green at 1c8834fc (0677, 0843), pushed. A series is open: 0832 and 0833 with 0834 are merged with `--no-ci`; do not push before `ak merge --finish` — last release: v1.1.1
-- The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; read-only reviewers may run beside it. Opus 5.6 for both.
+- master HEAD: ba4a121b plus task files — CI: green at 2ddd4fd4 (0832, 0833, 0834, 0683), pushed. A series is open: 0830 is merged with `--no-ci`; do not push before `ak merge --finish` — last release: v1.1.1
+- The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
@@ -18,7 +18,6 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | r1 back (f1, f2), worker does round 2; merge with `--not-done-moved 0847`; conflict with 0683 in `model.rs` |
-| 0830 a web command says the true cause | `t3/task-0830` | "0830" | review r1 runs; two old tests replaced |
 | 0802 compression never deletes a good day file | `t3/task-0802` | "0802" | worker runs |
 | 0687 router over UPnP | `t3/task-0687` | "0687" | worker runs |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
@@ -30,7 +29,7 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Collectors: 0848, 0668, 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0801, 0831, 0842, 0845, 0846, 0700, 0758.
+1. Collectors: 0848, 0668, 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0801, 0831, 0842, 0845, 0846 with 0849, 0700, 0758.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
