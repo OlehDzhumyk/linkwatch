@@ -1,11 +1,11 @@
 ---
 id: 0846
 title: "The service tries a busy web port again"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0830
-branch:
+branch: t3/task-0846
 ---
 
 ## Why

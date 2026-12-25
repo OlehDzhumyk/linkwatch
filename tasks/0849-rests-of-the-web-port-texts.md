@@ -1,11 +1,11 @@
 ---
 id: 0849
 title: "Rests of the web port texts: a closed connection, the true cause, tests"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0830
-branch:
+branch: t3/task-0846
 ---
 
 ## Why
