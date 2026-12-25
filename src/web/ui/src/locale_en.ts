@@ -1225,6 +1225,7 @@ export const EN = {
   "m.cw_ntp": "{label}: clock was NOT NTP-synchronized; concurrent overlap alignment may drift beyond ±{tol}s",
   "m.cw_jumps": "{label}: recorded {n} clock jump(s) during the session",
   "m.cf_diff_net": "Warning: sessions may be from DIFFERENT networks ({list}).",
+  "m.cf_likely_net": "All {n} sessions are probably from the same network, but the router MAC is not known in at least one of them ({reason}).",
   "m.cf_same_net": "Network match confirmed across all {n} sessions ({reason}).",
   "m.cf_window": "Concurrent observation window (2+ points active at once): {h} h (clock tolerance ±{tol} s).",
   "m.cf_shared": "{n} shared outage(s) hit every active observer at the same time — router, cable line, or ISP problem.",

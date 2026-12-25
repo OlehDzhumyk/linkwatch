@@ -1,15 +1,17 @@
-//! Interface link state from sysfs, procfs and `getifaddrs(3)`; the IPv6 part in [`ipv6`].
+//! Interface link state from sysfs, procfs and `getifaddrs(3)`; the IPv6 part in [`ipv6`],
+//! the neighbour table in [`arp`].
 //!
 //! Everything here is synchronous and cheap (a few small file reads), so it is
 //! safe to call from async code once per tick. Nothing panics: a missing
 //! interface or unreadable file gives `present = false` or default values. A list, a role or an
 //! index that this system does not give has its own answer (task 0627).
 
-use crate::model::{EventKind, HostAlertCause, HostAlertKind, IfaceRole, LinkState, mac_octets, mac_text};
+use crate::model::{EventKind, HostAlertCause, HostAlertKind, IfaceRole, LinkState};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::Path;
 
+mod arp;
 mod found;
 mod ipv6;
 // The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
@@ -23,6 +25,7 @@ mod sys;
 mod sys_other;
 mod tether;
 
+pub use arp::{ArpEntry, arp_mac, parse_arp_table};
 pub use found::{AddressNames, Candidates};
 pub use sys::{READS_LINKS, arp_entry, detect_role_in, ifindex_sysfs, read_with, rx_packets};
 pub(crate) use sys::{ifindex_in, index_of, name_of, read_u64};
@@ -242,49 +245,6 @@ fn driver_reset(iface: &str, cause: HostAlertCause, detail: String) -> EventKind
     EventKind::HostAlert { alert: HostAlertKind::DriverReset, iface: Some(iface.to_string()), detail, cause: Some(cause) }
 }
 
-/// A complete entry of `/proc/net/arp` whose MAC names a device ([`mac_octets`]).
-#[derive(Clone, PartialEq, Eq)]
-pub struct ArpEntry {
-    pub ip: Ipv4Addr,
-    /// In lower case.
-    pub mac: String,
-    pub iface: String,
-    /// `ATF_PERM`: a person or a program wrote the entry. The kernel never asks the network for it, so
-    /// it does not say which device has the address now.
-    pub permanent: bool,
-}
-
-/// MAC address of `ip` from `/proc/net/arp`, optionally filtered to `iface`.
-pub fn arp_mac(ip: Ipv4Addr, iface: Option<&str>) -> Option<String> {
-    arp_entry(ip, iface).map(|e| e.mac)
-}
-
-/// Parses `/proc/net/arp` lines into `(ip, mac_lowercase, iface)` for valid complete entries.
-pub fn parse_arp_table(text: &str) -> Vec<(Ipv4Addr, String, String)> {
-    parse_arp_entries(text).into_iter().map(|e| (e.ip, e.mac, e.iface)).collect()
-}
-
-fn parse_arp_entries(text: &str) -> Vec<ArpEntry> {
-    /// `ATF_COM` and `ATF_PERM` from `<net/if_arp.h>`.
-    const COMPLETE: u32 = 0x2;
-    const PERMANENT: u32 = 0x4;
-    let mut out = Vec::new();
-    for line in text.lines().skip(1) {
-        let f: Vec<&str> = line.split_whitespace().collect();
-        if f.len() < 6 {
-            continue;
-        }
-        let Ok(ip) = f[0].parse::<Ipv4Addr>() else { continue };
-        let Some(flags) = parse_hex_u32(f[2]) else { continue };
-        if flags & COMPLETE == 0 {
-            continue;
-        }
-        let Some(mac) = mac_octets(f[3]).map(mac_text) else { continue };
-        out.push(ArpEntry { ip, mac, iface: f[5].to_string(), permanent: flags & PERMANENT != 0 });
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -420,33 +380,6 @@ bad line\n";
             (HostAlertKind::DriverReset, Some("wlo1"), "wlo1: kernel ifindex changed 3 -> 7", Some(HostAlertCause::IndexChange))
         );
         assert!(w.observe("eth0", Known(9)).is_none(), "each interface has its own index");
-    }
-
-    #[test]
-    fn arp_parsing() {
-        let arp = "\
-IP address       HW type     Flags       HW address            Mask     Device
-192.168.0.1      0x1         0x2         02:00:00:00:00:04     *        wlo1
-1.1.1.1          0x1         0x0         00:00:00:00:00:00     *        enp1s0
-192.168.0.1      0x1         0x2         02:00:00:00:00:04     *        enp1s0
-192.0.2.1        0x1         0x6         02:00:00:00:00:05     *        enp1s0
-192.0.2.2        0x1         0x4         00:00:00:00:00:00     *        enp1s0
-192.0.2.3        0x1         0x2         02:00:00:00:00:00     *        enp1s0
-192.0.2.4        0x1         0x6         ff:ff:ff:ff:ff:ff     *        enp1s0
-192.0.2.5        0x1         0x6         01:00:5e:00:00:01     *        enp1s0
-bad line
-";
-        let entries = parse_arp_table(arp);
-        assert_eq!(
-            entries,
-            vec![
-                (Ipv4Addr::new(192, 168, 0, 1), "02:00:00:00:00:04".into(), "wlo1".into()),
-                (Ipv4Addr::new(192, 168, 0, 1), "02:00:00:00:00:04".into(), "enp1s0".into()),
-                (Ipv4Addr::new(192, 0, 2, 1), "02:00:00:00:00:05".into(), "enp1s0".into()),
-            ]
-        );
-        // Only the entry with the flag 0x4 is permanent (task 0570).
-        assert_eq!(parse_arp_entries(arp).iter().map(|e| e.permanent).collect::<Vec<_>>(), [false, false, true]);
     }
 
     #[test]

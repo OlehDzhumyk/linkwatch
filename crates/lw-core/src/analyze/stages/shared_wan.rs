@@ -45,6 +45,12 @@ pub(in crate::analyze) fn add_gateway(keys: &mut WanKeysByPath, iface: &str, g: 
 /// Whether `meta.json` has a router MAC that names no router (task 0648). The host then hid the MAC, and
 /// a hash of the session can be the one of the placeholder, equal on each path. The key of the hash is
 /// not stored, so no one can tell which: no hash of this session counts.
+///
+/// The answer depends on what `meta.json` holds at the time of the analysis, not on what the host saw
+/// during the session. The first real MAC replaces a stored placeholder (`fill_mac`). What follows: the
+/// answer is then `false`, a hash of the placeholder from before counts again, and it can join two
+/// paths with different routers as one WAN. So two analyses of one session can differ. Only a session
+/// that a version before task 0648 recorded can have such a hash: `rtnl_events` hashes no placeholder now.
 pub(in crate::analyze) fn mac_hidden(meta: &SessionMeta) -> bool {
     let of_paths = meta.targets.iter().map(|t| &t.gateway_mac);
     let mut stored = of_paths.chain(meta.network.iter().map(|n| &n.gateway_mac)).flatten();

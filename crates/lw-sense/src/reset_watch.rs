@@ -17,7 +17,7 @@
 //! wrap. Needs no capability: sysfs reads only.
 
 use crate::link::read_u64;
-use crate::model::{EventKind, HostAlertKind, WifiStation};
+use crate::model::{EventKind, HostAlertKind, WifiStation, mac_octets};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -143,7 +143,9 @@ fn soft_sign(prev: &IfaceRead, now: &IfaceRead, explained: bool) -> Option<Strin
     }
     let carrier = matches!((prev.carrier_changes, now.carrier_changes), (Some(a), Some(b)) if b > a);
     let rejoined = matches!((prev.connected_s, now.connected_s), (Some(a), Some(b)) if b < a && b <= limits::SOFT_CONNECTED_MAX_S);
-    let same_ap = prev.bssid.is_some() && prev.bssid == now.bssid;
+    // Two missing BSSIDs are not one access point (task 0700).
+    let ap = |r: &IfaceRead| r.bssid.as_deref().and_then(mac_octets);
+    let same_ap = ap(prev).is_some() && ap(prev) == ap(now);
     (carrier && rejoined && same_ap && !explained).then(|| {
         let (a, b) = (prev.connected_s.unwrap_or(0), now.connected_s.unwrap_or(0));
         format!("carrier changed and the connected time went back ({a} s -> {b} s) with the same access point")
@@ -228,7 +230,9 @@ mod tests {
     #[test]
     fn h2_soft_signs_of_a_restart_with_the_same_interface() {
         let ap = "02:00:00:00:00:01";
+        const HIDDEN: &str = "02:00:00:00:00:00";
         const WRAP: u64 = 1 << 32;
+        let hide = |r: IfaceRead| IfaceRead { bssid: None, ..r };
         let new_index = |r: IfaceRead| IfaceRead { ifindex: Some(4), ..r };
         let rows: &[(&str, IfaceRead, IfaceRead, bool, Option<&str>)] = &[
             (
@@ -275,6 +279,10 @@ mod tests {
             ("rx packets of a new interface index", read(4, 900, ap, 600), new_index(read(4, 12, ap, 601)), false, None),
             ("carrier of a new interface index", read(1, 900, ap, 600), new_index(read(2, 950, ap, 3)), false, None),
             ("not connected before: no BSSID", IfaceRead { bssid: None, ..read(4, 900, ap, 600) }, read(6, 950, ap, 3), false, None),
+            ("an empty BSSID on both sides is no access point", read(4, 900, "", 600), read(6, 950, "", 3), false, None),
+            ("the placeholder on both sides", read(4, 900, HIDDEN, 600), read(6, 950, HIDDEN, 3), false, None),
+            ("the placeholder on one side", read(4, 900, HIDDEN, 600), read(6, 950, ap, 3), false, None),
+            ("no BSSID on both sides", hide(read(4, 900, ap, 600)), hide(read(6, 950, ap, 3)), false, None),
             ("unreadable counters", IfaceRead::default(), IfaceRead::default(), false, None),
         ];
         for (name, prev, now, mlme, want) in rows {

@@ -134,6 +134,8 @@ const BSSID: &str = "02:11:22:33:44:55";
 /// The gateway of the samples of `synthetic-dual-path`.
 const GW: &str = "192.0.2.1";
 const GW_MAC: &str = "02:aa:bb:cc:dd:ee";
+/// A group MAC that the gateway answered ARP with (task 0700).
+const GROUP_MAC: &str = "03:bf:00:00:00:01";
 const ISP: &str = "203.0.113.1";
 const DNS: &str = "198.51.100.53";
 const MODEL: &str = "RouterModel-X9";
@@ -141,7 +143,7 @@ const NOTE: &str = "Note-Kitchen-Window";
 /// An SSID that ends in a backslash (`Cafe\`): its Debug form ends in `\\"` (review 0491 r1 f1).
 const CAFE: &str = "Cafe";
 /// Every value that names the home, the ISP or the router (task 0491 Rejects).
-const PRIVATE: [&str; 9] = [SSID, BSSID, GW, GW_MAC, ISP, DNS, MODEL, NOTE, CAFE];
+const PRIVATE: [&str; 10] = [SSID, BSSID, GW, GW_MAC, GROUP_MAC, ISP, DNS, MODEL, NOTE, CAFE];
 /// An adapter name made from a MAC in a bundle of an older writer (review 0491 r1 f3).
 const WLX: &str = "wlx00c0ca123456";
 const WLX_MAC: &str = "00c0ca123456";
@@ -155,7 +157,7 @@ fn security(detector: &str, detail: String) -> Record {
     Record::Event(EventKind::Security { detector: detector.into(), severity: "high".into(), iface: Some("wlo1".into()), detail })
 }
 
-/// The events that hold the values: the ISP hop note, three security findings, a roam next to the
+/// The events that hold the values: the ISP hop note, the security findings, a roam next to the
 /// outage at 10:01:40.
 fn home_events() -> String {
     let roam = EventKind::Roam {
@@ -177,6 +179,11 @@ fn home_events() -> String {
             security("evil_twin", format!("unknown BSSID {BSSID} (ch Some(6), Some(-40) dBm) advertising our SSID {SSID:?}")),
         ),
         at("2026-01-15T10:00:08Z", 5, security("dns_hijack", format!("DNS {DNS} returned non-public IP 10.0.0.1 for example.com"))),
+        at(
+            "2026-01-15T10:00:09Z",
+            8,
+            security("gateway_group_mac", format!("gateway {GW} answered ARP with the multicast MAC {GROUP_MAC}, which names no device")),
+        ),
         at("2026-01-15T10:01:38Z", 6, Record::Event(roam)),
         at(
             "2026-01-15T10:01:39Z",
@@ -280,7 +287,7 @@ async fn a_guest_gets_no_home_value_from_the_report() {
 #[tokio::test]
 async fn a_guest_gets_no_home_value_from_the_report_export() {
     let (_d, addr, _, gc) = home_server().await;
-    let has = [MODEL, BSSID, SSID, GW, GW_MAC, DNS, CAFE];
+    let has = [MODEL, BSSID, SSID, GW, GW_MAC, GROUP_MAC, "gateway_group_mac", DNS, CAFE];
     let seen = owner_and_guest(addr, &gc, "/api/report/export?session=nest&format=json", &has).await;
     assert!(test_util::json(&seen)["episodes"].as_array().is_some_and(|e| !e.is_empty()), "{seen}");
     let seen = owner_and_guest(addr, &gc, "/api/report/export?session=nest&format=md", &has).await;

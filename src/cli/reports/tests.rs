@@ -41,7 +41,8 @@ fn analyze_of_one_path_names_the_layer_and_keeps_the_router_open() {
 fn compare_starts_with_the_network_match() {
     let sessions = vec!["synthetic-dual-path".into(), "synthetic-three-paths".into()];
     let out = compare_text(&config(), sessions, 2.0, false, false).unwrap();
-    let network = "- Network match confirmed across all 2 sessions (same gateway IP, subnet (gateway MAC unknown)).";
+    let network = "- All 2 sessions are probably from the same network, but the router MAC is not known in at least one of them \
+                   (same gateway IP, subnet (gateway MAC unknown)).";
     assert_eq!(first_lines(&out, 5), ["# linkwatch comparison report", "", "## Findings", "", network]);
 }
 
@@ -358,7 +359,7 @@ fn an_argument_that_names_no_session_never_gives_a_report_on_the_data_folder() {
         let (opts, both) = (SupportOpts::default(), vec![arg.to_string(), "synthetic-three-paths".to_string()]);
         [
             ("analyze", HEADLINE, analyze_text(&cfg, Some(arg.into()), None, false, false)),
-            ("compare", "Network match confirmed across all 2 sessions", compare_text(&cfg, both, 2.0, false, false)),
+            ("compare", "All 2 sessions are probably from the same network", compare_text(&cfg, both, 2.0, false, false)),
             ("support-report", HEADLINE, support_report_text(&cfg, vec![arg.into()], &opts, SupportFormat::Text, None, false)),
         ]
     };

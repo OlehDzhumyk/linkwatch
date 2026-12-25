@@ -12,23 +12,34 @@
 //! channel (the event has none), so the next poll does not report the new AP's channel either.
 
 use super::MlmeEvent;
-use crate::model::{EventKind, WifiStation};
+use crate::model::{EventKind, WifiStation, known_mac, mac_octets};
+
+/// The access point of a stored BSSID; `None` when the text names none.
+fn ap(bssid: Option<&str>) -> Option<[u8; 6]> {
+    bssid.and_then(mac_octets)
+}
 
 /// The events of a station poll `st` of `iface`, against the last known station `known`. A roam
 /// is another AP; a reconnect is the same AP with a younger connection (it re-associated between
 /// two polls). Both need a connection at the last known state and now. A channel change needs the
-/// same AP and a known last channel.
+/// same AP and a known last channel. Without the AP address on both sides nothing says that it is the
+/// same AP: no event (task 0700). One missing address is another AP.
 pub fn poll_changes(iface: &str, known: Option<&WifiStation>, st: &WifiStation) -> Vec<EventKind> {
     let Some(p) = known.filter(|p| p.connected && st.connected) else { return Vec::new() };
+    let (from, to) = (ap(p.bssid.as_deref()), ap(st.bssid.as_deref()));
     let mut out = Vec::new();
-    if p.bssid != st.bssid {
-        out.push(EventKind::Roam { iface: iface.to_string(), from_bssid: p.bssid.clone(), to_bssid: st.bssid.clone(), not_before: None });
+    if from.is_none() && to.is_none() {
+        return out;
+    }
+    if from != to {
+        let (from_bssid, to_bssid) = (known_mac(p.bssid.clone()), known_mac(st.bssid.clone()));
+        out.push(EventKind::Roam { iface: iface.to_string(), from_bssid, to_bssid, not_before: None });
     } else if let (Some(a), Some(b)) = (p.connected_s, st.connected_s)
         && b < a
     {
         out.push(EventKind::Reconnect { iface: iface.to_string(), bssid: st.bssid.clone(), not_before: None });
     }
-    if p.bssid == st.bssid && p.freq_mhz.is_some() && p.freq_mhz != st.freq_mhz {
+    if from == to && p.freq_mhz.is_some() && p.freq_mhz != st.freq_mhz {
         out.push(EventKind::ChannelChange { iface: iface.to_string(), from_mhz: p.freq_mhz, to_mhz: st.freq_mhz, not_before: None });
     }
     out
@@ -44,12 +55,12 @@ pub fn poll_changes(iface: &str, known: Option<&WifiStation>, st: &WifiStation) 
 pub fn mlme_change(iface: &str, known: Option<&mut WifiStation>, ev: &MlmeEvent) -> Option<EventKind> {
     let k = known?;
     match ev {
-        MlmeEvent::Associated { bssid: None, .. } => None,
+        MlmeEvent::Associated { bssid, .. } if ap(bssid.as_deref()).is_none() => None,
         MlmeEvent::Associated { bssid, .. } => {
-            let was = k.connected.then(|| k.bssid.clone());
+            let was = k.connected.then(|| known_mac(k.bssid.clone()));
             (k.connected, k.bssid, k.connected_s) = (true, bssid.clone(), Some(0));
             match was? {
-                from if from != *bssid => {
+                from if ap(from.as_deref()) != ap(bssid.as_deref()) => {
                     k.freq_mhz = None;
                     Some(EventKind::Roam { iface: iface.to_string(), from_bssid: from, to_bssid: bssid.clone(), not_before: None })
                 }
@@ -74,11 +85,16 @@ pub fn mlme_change(iface: &str, known: Option<&mut WifiStation>, ev: &MlmeEvent)
 mod tests {
     use super::*;
 
+    /// The MAC of the access point `id`: a text that is no MAC is a missing BSSID (task 0700).
+    fn mac(id: &str) -> String {
+        format!("02:00:00:00:00:{id}")
+    }
+
     fn station(bssid: &str, connected_s: u32, freq: u32) -> WifiStation {
         WifiStation {
             iface: "wlo1".into(),
             connected: true,
-            bssid: Some(bssid.into()),
+            bssid: Some(mac(bssid)),
             freq_mhz: Some(freq),
             connected_s: Some(connected_s),
             ..WifiStation::default()
@@ -86,7 +102,7 @@ mod tests {
     }
 
     fn assoc(bssid: &str) -> MlmeEvent {
-        MlmeEvent::Associated { ifindex: 3, bssid: Some(bssid.into()), roam: true }
+        MlmeEvent::Associated { ifindex: 3, bssid: Some(mac(bssid)), roam: true }
     }
 
     fn kinds(evs: &[EventKind]) -> Vec<&'static str> {
@@ -133,7 +149,7 @@ mod tests {
         else {
             panic!("a roam")
         };
-        assert_eq!((from_bssid.as_deref(), to_bssid.as_deref()), (Some("aa"), Some("bb")));
+        assert_eq!((from_bssid, to_bssid), (Some(mac("aa")), Some(mac("bb"))));
         assert_eq!(k.mlme(MlmeEvent::ChannelSwitch { ifindex: 3, freq_mhz: 5500 }), Vec::<&str>::new(), "the poll saw this channel");
         assert_eq!(k.mlme(MlmeEvent::ChannelSwitch { ifindex: 3, freq_mhz: 5260 }), ["channel"]);
         assert!(k.poll(station("bb", 30, 5260)).is_empty(), "the listener saw this channel");
@@ -159,7 +175,7 @@ mod tests {
         k.poll(station("aa", 100, 5180));
         let mlo = MlmeEvent::Associated { ifindex: 3, bssid: None, roam: true };
         assert!(k.mlme(mlo.clone()).is_empty(), "no roam from aa to an unknown AP");
-        assert_eq!(k.0.as_ref().and_then(|s| s.bssid.as_deref()), Some("aa"), "the known AP stays");
+        assert_eq!(k.0.as_ref().and_then(|s| s.bssid.clone()), Some(mac("aa")), "the known AP stays");
         assert_eq!(k.poll(station("bb", 4, 6115)), ["roam"], "the poll sees the new AP");
         assert!(k.mlme(mlo).is_empty());
         assert_eq!(k.poll(station("bb", 2, 6115)), ["reconnect"], "the poll sees a younger link to the same AP");
@@ -172,5 +188,26 @@ mod tests {
         assert!(k.mlme(assoc("bb")).is_empty(), "the poll saw no connection: the connect is no roam");
         assert!(k.poll(station("bb", 3, 5180)).is_empty(), "the listener stored the new AP");
         assert_eq!(k.poll(station("bb", 1, 5180)), ["reconnect"], "a younger connection to the same AP");
+    }
+
+    /// Task 0700 f4: with no access point address on both sides nothing says that it is the same one: no
+    /// reconnect and no channel change. One missing address stays a roam.
+    #[test]
+    fn two_missing_access_points_are_not_the_same_one() {
+        let with =
+            |bssid: Option<&str>, connected_s, freq| WifiStation { bssid: bssid.map(Into::into), ..station("aa", connected_s, freq) };
+        let missing = [None, Some(""), Some("02:00:00:00:00:00")];
+        let ap = Some("02:00:00:00:00:aa");
+        for a in missing {
+            for b in missing {
+                assert!(kinds(&poll_changes("wlo1", Some(&with(a, 100, 5180)), &with(b, 3, 5500))).is_empty(), "{a:?} then {b:?}");
+                let ev = MlmeEvent::Associated { ifindex: 3, bssid: b.map(Into::into), roam: false };
+                assert_eq!(mlme_change("wlo1", Some(&mut with(a, 100, 5180)), &ev), None, "the listener: {a:?} then {b:?}");
+            }
+            assert_eq!(kinds(&poll_changes("wlo1", Some(&with(a, 100, 5180)), &with(ap, 3, 5500))), ["roam"], "{a:?}, then known");
+            assert_eq!(kinds(&poll_changes("wlo1", Some(&with(ap, 100, 5180)), &with(a, 3, 5500))), ["roam"], "known, then {a:?}");
+            assert_eq!(kinds(mlme_change("wlo1", Some(&mut with(a, 100, 5180)), &assoc("aa")).as_slice()), ["roam"], "the listener, {a:?}");
+        }
+        assert_eq!(kinds(&poll_changes("wlo1", Some(&with(ap, 100, 5180)), &with(ap, 3, 5500))), ["reconnect", "channel"], "both known");
     }
 }
