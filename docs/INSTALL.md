@@ -471,8 +471,11 @@ When a command says "The linkwatch service does not answer", the service is stop
 the port. The measurement runs in the second case, but the web UI does not. See the cause:
 `sudo journalctl -u linkwatch | grep "web UI not available"`.
 
-- Another program holds the port, or the address of `[web] listen` is not on this computer yet: the
-  service tries again, at most 60 seconds apart. Stop the other program and wait. No restart is necessary.
+- Another program holds the port: stop it and wait. The service tries again, at most 60 seconds apart. No
+  restart is necessary.
+- The address of `[web] listen` is not on this computer: it comes later (for example with the network), or
+  it is wrong. The service tries again too, and needs no restart when the address comes. Correct a wrong
+  address in the configuration, then run `sudo systemctl restart linkwatch`.
 - Another cause, for example no permission for the port: the service does not try again. Correct the cause
   or change `[web] listen`, then run `sudo systemctl restart linkwatch`.
 
