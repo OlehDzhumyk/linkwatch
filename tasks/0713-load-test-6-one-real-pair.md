@@ -1,7 +1,7 @@
 ---
 id: 0713
 title: "Load test 6: one real pair, six runs, then fix the limits"
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0711, 0684
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for two real devices (owner).
 
 All limits of section 5.1 are estimates. One real pair shows if they separate a slow device, the cable and the Wi-Fi. This is a stop point: 0714 and 0715 wait for it.
 The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).

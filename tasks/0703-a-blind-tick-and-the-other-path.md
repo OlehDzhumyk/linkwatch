@@ -2,7 +2,7 @@
 id: 0703
 title: "An unread link beside another path: the report, the live verdict and the hold agree"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends: 0628
 branch:

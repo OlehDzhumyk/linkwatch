@@ -2,7 +2,7 @@
 id: 0784
 title: "A person turned Wi-Fi off: this is no network fault"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends: 0770
 branch:

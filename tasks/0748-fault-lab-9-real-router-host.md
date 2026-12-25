@@ -11,7 +11,7 @@ branch:
 ## Why
 
 Only real hardware shows drivers, radio, suspend and a Mac as the measured computer. It needs decision 5 and the owner's yes for each run.
-Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 6, level (d), and [docs/FAULT-LAB.md](../docs/FAULT-LAB.md), concept 1. No work before the owner accepts the draft.
+Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 6, level (d), and [docs/FAULT-LAB.md](../docs/FAULT-LAB.md), concept 1. The owner accepted the design on 2026-12-23. It waits for a second computer.
 
 ## Done when
 

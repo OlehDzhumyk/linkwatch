@@ -1,7 +1,7 @@
 ---
 id: 0727
 title: "Console 11: tell the other meters about a load test"
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0720
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for the console 0720 and a second meter.
 
 A third device in the home can store a busy channel or a short fault of the network while two others test. With two devices in the home this task changes nothing, so the first load test does not wait for it.
 Accepted by the owner, 2026-12-23.

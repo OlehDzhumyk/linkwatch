@@ -1,7 +1,7 @@
 ---
 id: 0485
 title: "After 1.0: one ARMv6 build check (Raspberry Pi Zero W)"
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0133
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for a Raspberry Pi or the yes of the owner.
 
 A tester has a Raspberry Pi Zero W (ARMv6, 32-bit OS only, 512 MB RAM, Wi-Fi 2.4 GHz only, no
 Ethernet). Releases are amd64 and arm64 only, and Debian `armhf` is ARMv7. Goal: one check that

@@ -1,14 +1,16 @@
 ---
 id: 0644
 title: "The report uses the delay of this host (`t_host_delay`)"
-status: todo
+status: blocked
 priority: p3
 size: m
-depends: 0641, 0639, 0702
+depends: 0641, 0639, 0755, 0701
 branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for the recording 0755.
 
 The stored value must clear the network when this device was late.
 The owner accepted this source on 2026-12-22 (task 0639). Specification: `docs/design/measurer-quality.md`, section 6.2, step A2 of section 6.5.

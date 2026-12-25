@@ -1,7 +1,7 @@
 ---
 id: 0430
 title: After 1.0: ready Raspberry Pi image
-status: todo
+status: blocked
 priority: p3
 size: m
 depends: 0419
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for a Raspberry Pi.
 
 Design: [docs/design/installation.md](../docs/design/installation.md), step I13; the first start is 0798. Decision D4 (accepted by the owner, 2026-12-23) replaces the Wi-Fi form below: Raspberry Pi Imager sets the Wi-Fi, and linkwatch never reads its password.
 Design: [docs/design/EVIDENCE-AND-CANARY.md](../docs/design/EVIDENCE-AND-CANARY.md), section 3 step 2, gap G13. Owner 2026-12-08: technical home user first; a ready

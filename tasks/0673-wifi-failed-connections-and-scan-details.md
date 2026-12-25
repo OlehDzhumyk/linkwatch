@@ -2,9 +2,9 @@
 id: 0673
 title: "Wi-Fi: failed connections with their code, channel switch, details of the scan"
 status: todo
-priority: p2
+priority: p1
 size: m
-depends: 0685
+depends: 0685, 0763
 branch:
 ---
 

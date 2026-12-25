@@ -1,7 +1,7 @@
 ---
 id: 0842
 title: "Tests and one text of the gap of a restart"
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 0827
@@ -25,3 +25,7 @@ Review of 0827, round 2 (f1 to f3) and round 1 (f6). The code is correct; some m
 Each row is red with its mutation (`restart_clock.rs`). No golden file changes.
 
 Files you own: `crates/lw-store/src/restart_clock.rs`, `crates/lw-run/src/tick/**`, `docs/CONTRACTS.md`, `docs/LIMITS.md`, `CHANGELOG.md`, `tasks/0842-*.md`
+
+## Dropped
+
+2026-12-25: moved to 0845

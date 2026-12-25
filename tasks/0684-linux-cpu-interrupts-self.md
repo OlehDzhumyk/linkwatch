@@ -22,7 +22,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] V24, V26, V28: clock rule, deepest CPU sleep, swap, waiting time of the session disk, file system errors; each 60 s or on a change.
 - [ ] A host with 1 CPU and a host with 64 CPUs: one test each. The size of a record does not grow with the count of CPUs.
 - [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
-- [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
+- [ ] No line of the systemd unit blocks a reader (read section 3.0 of the inventory and `deploy/linkwatch.service`), or it gives `reader_state` with the reason. The run inside the unit is in 0755.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] V27, first half: this is a virtual machine, yes or no (docs/design/collection-inventory.md).

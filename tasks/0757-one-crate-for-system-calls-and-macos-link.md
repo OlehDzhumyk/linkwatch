@@ -2,7 +2,7 @@
 id: 0757
 title: "macOS observer, part 1b: one small crate for system calls, and the link readers"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends: 0612
 branch:

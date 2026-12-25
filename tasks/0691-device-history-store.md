@@ -2,7 +2,7 @@
 id: 0691
 title: "The device history file: spans, limits, delete, hiding, automatic delete"
 status: todo
-priority: p1
+priority: p2
 size: l
 depends: 0690
 branch:

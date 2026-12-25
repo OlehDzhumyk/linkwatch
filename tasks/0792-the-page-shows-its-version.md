@@ -4,7 +4,7 @@ title: "The page shows the version, its date and a link to the releases"
 status: todo
 priority: p3
 size: s
-depends: 0766
+depends:
 branch:
 ---
 

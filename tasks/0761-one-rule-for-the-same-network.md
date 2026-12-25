@@ -2,7 +2,7 @@
 id: 0761
 title: "'The same network' is proved or not proved, by one rule"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends:
 branch:

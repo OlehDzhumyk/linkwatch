@@ -2,7 +2,7 @@
 id: 0669
 title: "Probe answers: which target failed, and what the ISP hop search found"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0641, 0667
 branch:

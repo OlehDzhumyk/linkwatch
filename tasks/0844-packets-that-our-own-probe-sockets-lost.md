@@ -2,7 +2,7 @@
 id: 0844
 title: "Linux: packets that our own probe sockets lost"
 status: todo
-priority: p2
+priority: p1
 size: s
 depends: 0683
 branch:

@@ -2,7 +2,7 @@
 id: 0760
 title: "One lock for the traffic that linkwatch makes itself"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends:
 branch:

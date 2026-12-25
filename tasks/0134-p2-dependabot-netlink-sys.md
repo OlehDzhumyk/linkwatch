@@ -1,7 +1,7 @@
 ---
 id: 0134
 title: P2: Dependabot netlink-sys 0.9 (needs a real-host test)
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for a real host for the test.
 
 A netlink change cannot be tested on the Mac or in Docker alone.
 

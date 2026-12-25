@@ -2,7 +2,7 @@
 id: 0688
 title: "Linux: clock source, more kernel log templates, DNS mode and cache of the host"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0667, 0672
 branch:
@@ -21,7 +21,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] V63, V64: DNS over TLS and DNSSEC mode as a class; sums of the local cache. A host without `systemd-resolved` gives `reader_state`.
 - [ ] V65, own step: NSID in our own DNS question, stored as a salted hash and only on a change. First a test: which public resolvers answer, and that the answer time does not change.
 - [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
-- [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
+- [ ] No line of the systemd unit blocks a reader (read section 3.0 of the inventory and `deploy/linkwatch.service`), or it gives `reader_state` with the reason. The run inside the unit is in 0755.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] A guest sees no new address, name or raw total (test).

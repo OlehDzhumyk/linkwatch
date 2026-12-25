@@ -2,7 +2,7 @@
 id: 0693
 title: "The rule: which network is it, and may linkwatch store its devices"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends: 0690
 branch:

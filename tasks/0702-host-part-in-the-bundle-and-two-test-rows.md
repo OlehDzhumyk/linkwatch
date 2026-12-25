@@ -1,7 +1,7 @@
 ---
 id: 0702
 title: "host_ms: the same rule for each probe in the evidence bundle, and the missing test row"
-status: todo
+status: dropped
 priority: p2
 size: s
 depends: 0641
@@ -22,3 +22,7 @@ Findings f1 to f6 of `reviews/2026-12-22-0641-claude-opus-5-6-r1.md`. The bundle
 ## How to check
 
 Tests, each red without the change; the checks of AGENTS.md "Verifying". No golden file changes.
+
+## Dropped
+
+2026-12-25: moved to 0701

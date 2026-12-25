@@ -18,6 +18,9 @@ Findings r1 to r7 of `reviews/2026-12-22-0698-claude-opus-5-6-r1.md` (f1 to f7 t
 - [ ] f2: a stop during the second or third antenna question does not lose the entry that waits, and the stop does not wait. A test covers the last step of `follow`.
 - [ ] f3: an antenna count that only one of two entries has does not make them different for the limit; the entry with the count stays.
 - [ ] f4 to f7: CONTRACTS and the comments name the limits: one thread for each hung path and session, no save after a crash on a full disk, no limit for all paths together, other failed reads are not asked again in the run.
+- [ ] From 0702 (reviews/2026-12-22-0641-claude-opus-5-6-r1.md): f1: the evidence bundle has `host_ms` for `gw`, `isp`, `net` and `tcp` when the session has it. A test row has a value in each. This must be closed before 0644.
+- [ ] From 0702, f2: the table of `echo_tests.rs` has a reply stamp that is later than the read, with no clock step; the result is no field. Red with `unwrap_or_default`.
+- [ ] From 0702, f3 to f6: the reason of the 1 ms limit is right (a slew turns both clocks at the same rate); correct each nit that costs one line, and say why the others stay.
 
 ## How to check
 

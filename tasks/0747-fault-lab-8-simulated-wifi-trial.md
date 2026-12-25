@@ -1,7 +1,7 @@
 ---
 id: 0747
 title: "Fault lab 8: trial of simulated Wi-Fi"
-status: todo
+status: blocked
 priority: p3
 size: s
 depends: 0745
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for a host that can load the simulated Wi-Fi driver.
 
 The namespaces have no Wi-Fi events. `mac80211_hwsim` can give a roam and a deauth, but it needs a kernel module.
 Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 6, level (c). Accepted by the owner, 2026-12-23.

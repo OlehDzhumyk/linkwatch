@@ -1,8 +1,8 @@
 ---
 id: 0763
 title: "The report for the provider and the landlord hides addresses and Wi-Fi names by default"
-status: blocked
-priority: p2
+status: todo
+priority: p1
 size: s
 depends:
 branch:
@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-Source: [docs/design/feature-map.md](../docs/design/feature-map.md), K15. Blocked: the owner decides (HANDOFF section 4, #12). The pack goes to other people, but `standard` shows more than a guest of the web page sees.
+Source: [docs/design/feature-map.md](../docs/design/feature-map.md), K15. The pack goes to other people, but `standard` shows more than a guest of the web page sees.
 
 Owner, 2026-12-25: yes. The support report hides IP addresses and Wi-Fi names by default. Do it before 0670 and 0673 are merged.
 

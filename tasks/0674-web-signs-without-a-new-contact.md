@@ -2,7 +2,7 @@
 id: 0674
 title: "Web signs without a new contact: captive portal, metered, stages of the speed test"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0667
 branch:

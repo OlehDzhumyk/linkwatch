@@ -1,7 +1,7 @@
 ---
 id: 0221
 title: Ethernet diagnostics: PHY telemetry and cable test
-status: todo
+status: blocked
 priority: p2
 size: m
 depends: 0762
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for a cable for the test on a real host (owner; HANDOFF section 4).
 
 Spec (accepted by the owner, 2026-12-23): [docs/design/ethernet-telemetry.md](../docs/design/ethernet-telemetry.md).
 The text below is older. Where the two differ, the spec is right: task 0422 stores the sysfs counters already.
@@ -71,7 +73,6 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
    1, 3, 4; Observer Trust rows. Fails on master: scenario 1 has no `nic_errors` cause and medium
    confidence.
 5. **Core** (verdict accuracy for wired incidents; observer blind spots H9, H20). Order: third.
-   0229 (cable test) depends on it.
 
 ## Done when
 
@@ -82,7 +83,7 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
 - [ ] `check` reads through the same code; its existing tests pass.
 - [ ] Every surface: headline cause, Markdown, support pack EN and natural UK, advice, alert, locales, ts-rs bindings, `dist`; INCIDENT-ATTRIBUTION §5a and §9 rows 14 and 19 updated; HOST-ISOLATION H9, H20 updated; CHANGELOG.
 
-- [ ] The open items of task 0229 (cable test in `check --deep --cable`).
+- [ ] The cable test in `check --deep --cable` (from the dropped task 0229).
 
 - [ ] (Audit 2026-12-23, H9 and H40.) The analyzer reads the `counters` record. When the driver gives no error counters, the report of a cable-only session says that the cable was not judged.
 

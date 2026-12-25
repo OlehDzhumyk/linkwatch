@@ -1,7 +1,7 @@
 ---
 id: 0706
 title: "Outside JSON that is read into `Value` can hold one more level of JSON when `raw_value` is on"
-status: todo
+status: dropped
 priority: p3
 size: s
 depends:
@@ -25,3 +25,7 @@ Known place on master: the old `lookup_cves` (`crates/lw-router/src/cve.rs`), wh
 ## How to check
 
 The table in the report; tests; the checks of AGENTS.md "Verifying". No golden file changes.
+
+## Dropped
+
+2026-12-25: moved to 0620

@@ -113,7 +113,7 @@ Process and scripts
 This task now holds only decisions. Each line waits for the owner. No code without a yes.
 
 - Not selected (Owner, 2026-12-22), stays a known limit: D19, the reason of an unmeasured IPv4 tick: a new `Sample` field or a host alert kind (0500 r1 f3; stored format).
-- [ ] Owner, 2026-12-22: yes, add the flag. `linkwatch analyze` has no `--lang` flag, so the Markdown is English only (0482, from 0428 r1 f3; new CLI flag).
+- Moved to 0858: Owner, 2026-12-22: yes, add the flag. `linkwatch analyze` has no `--lang` flag, so the Markdown is English only (0482, from 0428 r1 f3; new CLI flag).
 - Not selected (Owner, 2026-12-22), the field stays: delete `CompareReport.blinds` (`crates/lw-core/src/compare.rs:194`, JSON only) (0403; output format).
 - [ ] owner: a clear step name at `scripts/ci.sh:175` (0403, 0312 nits; CI file).
 - [ ] owner: labelled nights and the masking count (`docs/RELEASE-1.0.md:112`, arch review A f5): the owner writes the labels.

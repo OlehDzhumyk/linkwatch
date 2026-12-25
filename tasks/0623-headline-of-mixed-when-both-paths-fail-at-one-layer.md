@@ -1,7 +1,7 @@
 ---
 id: 0623
 title: "Headline of mixed: the words are not exact when both paths fail at the same layer"
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 0127
@@ -20,3 +20,7 @@ Wi-Fi and a cable fail at the same layer beside a healthy third path. The verdic
 ## How to check
 
 A row in the test table of `verdict::headline` for each case; the checks of AGENTS.md "Verifying".
+
+## Dropped
+
+2026-12-25: moved to 0655

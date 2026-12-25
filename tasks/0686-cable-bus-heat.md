@@ -2,7 +2,7 @@
 id: 0686
 title: "Linux: error kinds of the cable, sleep and speed of the bus, temperature of each adapter"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0762, 0684
 branch:
@@ -22,7 +22,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] V43, V44: link state and interrupt moderation over the netlink socket of 0762.
 - [ ] V45 and V57: one step each. V45 starts with a measurement: the time of one read on Wi-Fi and cable. Above 1 ms it runs only at the levels `diagnose` and `deep`. V57 does not read the page with the serial number.
 - [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
-- [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
+- [ ] No line of the systemd unit blocks a reader (read section 3.0 of the inventory and `deploy/linkwatch.service`), or it gives `reader_state` with the reason. The run inside the unit is in 0755.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] V27, second half: version of the adapter firmware (`ETHTOOL_GDRVINFO`, no right needed), in `adapters` of `meta.json` (docs/design/collection-inventory.md).

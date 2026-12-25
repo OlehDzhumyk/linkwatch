@@ -1,7 +1,7 @@
 ---
 id: 0276
 title: UI: screen card for the Now view and a screenshot script
-status: todo
+status: dropped
 priority: p3
 size: m
 depends:
@@ -25,3 +25,7 @@ Owner yes, 2026-12-06. Start after task 0265. A UI worker needs a written target
 ## How to check
 
 The owner reads the card; the command gives the screenshot.
+
+## Dropped
+
+2026-12-25: the screen files docs/ui (0855) replace the card; the picture and the advice of the hero are in 0814

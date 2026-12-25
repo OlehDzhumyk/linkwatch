@@ -50,6 +50,7 @@ Not owned: `crates/lw-core/src/analyze/ingest.rs`, and `facts.rs` and `i18n.rs` 
 - [ ] The Ukrainian words for a silent router are true for 0 answers too (`src/web/ui/src/locale_uk.ts:460`, `:1123`): "роутер не відповів на достатню кількість запитів" (0295 r2 R2-2).
 - [x] The method line of a pack with different tick times does not claim the smallest tick for all sessions: "every 1.0 s or slower" (`crates/lw-support-report/src/i18n.rs:138`; the file has 498 of 500 lines, so split it first) (0548 r1 f3).
 - [x] `docs/SUPPORT-REPORT-DESIGN.md:43-45` names the unknown clock state at `medium` (0548 r1 f4).
+- [ ] From 0529: `docs/LIMITS.md` says that a host condition that clears while the service is down gets no "cleared" push.
 
 ## How to check
 

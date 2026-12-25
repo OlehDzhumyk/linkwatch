@@ -25,6 +25,7 @@ Only `verdict::headline` makes the headline.
 - [ ] D1 of the document: an outage with `network`, `low` on Wi-Fi without a busy share has the line "Channel load: not read. A busy channel is not excluded."
 - [ ] Every surface: headline list, Markdown, web texts, support pack, advisor, alerts; English and natural Ukrainian. No new layout in the web UI.
 - [ ] S1 and S14 give exactly the text of the document (red on master). Each changed golden entry is explained.
+- [ ] From 0623: Wi-Fi and a cable fail at the same layer beside a healthy third path. The headline of `mixed` is true for both cases, in each language, and it blames no layer. The verdict does not change.
 
 ## How to check
 

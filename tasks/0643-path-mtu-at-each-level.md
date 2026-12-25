@@ -2,7 +2,7 @@
 id: 0643
 title: "Path MTU: one probe at each evidence level, with an honest answer"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0641
 branch:

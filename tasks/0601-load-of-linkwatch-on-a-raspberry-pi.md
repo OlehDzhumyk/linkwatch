@@ -1,7 +1,7 @@
 ---
 id: 0601
 title: "Load of linkwatch on a Raspberry Pi: measure first, then fix the confirmed groups"
-status: todo
+status: blocked
 priority: p2
 size: l
 depends: 0598
@@ -9,6 +9,8 @@ branch:
 ---
 
 ## Why
+
+Blocked, 2026-12-25: it waits for a Raspberry Pi and an rpm host (owner).
 
 The audit of 2026-12-20 (perf groups) and the release architecture review found these costs by reading. All the named code
 is still on master (b841f044). No one measured the effect. A slow host makes late ticks, and a late tick is an observer fault.

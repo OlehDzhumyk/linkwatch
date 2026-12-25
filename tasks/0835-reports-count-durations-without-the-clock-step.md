@@ -4,7 +4,7 @@ title: "A report does not count a clock step as time"
 status: todo
 priority: p3
 size: m
-depends: 0827
+depends: 0827, 0787
 branch:
 ---
 

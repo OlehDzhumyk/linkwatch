@@ -2,7 +2,7 @@
 id: 0787
 title: "A clock step does not hide an outage and does not change its length"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends:
 branch:

@@ -2,7 +2,7 @@
 id: 0682
 title: "Linux: neighbour table, routes and address facts as counts"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0667, 0670, 0671, 0692
 branch:
@@ -21,7 +21,7 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [ ] V6 to V8: kind of the own MAC, lease options as "present" and counts, operating state, count of virtual interfaces for each kind.
 - [ ] No address, MAC, domain or interface name of another device or VPN is in the record. One test for each. The list of devices is task 0690, not this one.
 - [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
-- [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
+- [ ] No line of the systemd unit blocks a reader (read section 3.0 of the inventory and `deploy/linkwatch.service`), or it gives `reader_state` with the reason. The run inside the unit is in 0755.
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
 - [ ] A guest sees no new address, name or raw total (test).

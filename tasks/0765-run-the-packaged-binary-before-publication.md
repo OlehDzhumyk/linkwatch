@@ -2,7 +2,7 @@
 id: 0765
 title: "The packaged binary runs once before it is published"
 status: todo
-priority: p1
+priority: p2
 size: s
 depends:
 branch:

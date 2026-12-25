@@ -2,7 +2,7 @@
 id: 0756
 title: "macOS observer, part 1a: the probes bind to an interface and read their answers"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends: 0612
 branch:

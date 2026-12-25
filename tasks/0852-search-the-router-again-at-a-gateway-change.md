@@ -19,7 +19,7 @@ The rest of 0687 is here too: the values were read from one test router only.
 - [ ] A new gateway of a path starts one new search, with a limit for a path that changes often. The poll of the counters stays on time.
 - [ ] The counters do not mix two routers: the reset mark is set at the change, and `reader_state` stays right.
 - [ ] `router.upnp_url` wins: no search.
-- [ ] Rest of 0687: the bytes of one real hour are measured. The time of `GetFirewallStatus` and of a real rule list is measured, or `docs/LIMITS.md` says that it is not. One run inside the systemd unit.
+- [ ] `docs/LIMITS.md` says that the time of `GetFirewallStatus` and of a real rule list is not measured yet; the measurement is in 0755.
 
 ## How to check
 

@@ -2,9 +2,9 @@
 id: 0670
 title: "Addresses: failed duplicate check on IPv6, scope, age, MTU, lease renewals"
 status: todo
-priority: p2
+priority: p1
 size: m
-depends: 0667
+depends: 0667, 0763
 branch:
 ---
 

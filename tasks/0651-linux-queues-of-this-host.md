@@ -2,7 +2,7 @@
 id: 0651
 title: "Linux: packets that wait or drop in the queues of this host"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0641
 branch:

@@ -2,7 +2,7 @@
 id: 0771
 title: "A silence that is there in good ticks proves nothing in an outage"
 status: todo
-priority: p1
+priority: p2
 size: m
 depends: 0770
 branch:

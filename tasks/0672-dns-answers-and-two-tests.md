@@ -2,7 +2,7 @@
 id: 0672
 title: "DNS answers: what an answer held, invented addresses, interception"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0667, 0760
 branch:

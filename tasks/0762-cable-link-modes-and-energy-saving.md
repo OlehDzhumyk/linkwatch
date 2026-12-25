@@ -2,7 +2,7 @@
 id: 0762
 title: "Cable: link modes and energy saving, raw values (step E3 of 0221)"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0667
 branch:

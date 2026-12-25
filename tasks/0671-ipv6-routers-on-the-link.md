@@ -2,7 +2,7 @@
 id: 0671
 title: "IPv6 routers on the link: how many, from which source"
 status: todo
-priority: p2
+priority: p1
 size: m
 depends: 0670
 branch:

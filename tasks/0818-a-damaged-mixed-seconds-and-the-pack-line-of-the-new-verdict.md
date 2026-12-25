@@ -1,7 +1,7 @@
 ---
 id: 0818
 title: "A damaged mixed_seconds keeps the total, and a pack of sessions keeps the line of the new verdict"
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 0770
@@ -23,3 +23,7 @@ Round 2 of the review of 0770 (`reviews/2026-12-23-0770-claude-opus-5-6-r2.md`, 
 `cargo test -p lw-model -p lw-support-report`, then the checks of AGENTS.md "Verifying".
 
 Files you own: `crates/lw-model/src/model/verdict_stored.rs`, `crates/lw-model/src/model/verdict_stored_tests.rs`, `crates/lw-support-report/src/**`, `CHANGELOG.md`, `tasks/0818-*.md`
+
+## Dropped
+
+2026-12-25: moved to 0817

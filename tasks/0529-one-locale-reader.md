@@ -1,7 +1,7 @@
 ---
 id: 0529
 title: "One locale reader for Rust crates; push and check texts from locale keys"
-status: todo
+status: dropped
 priority: p3
 size: s
 depends: 0521
@@ -31,3 +31,7 @@ Also from 0521: a host condition that clears while the service is down gets no "
 ## How to check
 
 `git grep -n "fn parse" -- crates/*/src/**/locale* crates/*/src/i18n` finds one reader; the checks of AGENTS.md "Verifying".
+
+## Dropped
+
+2026-12-25: 2 of 5 boxes are done; the others moved to 0537 and 0599

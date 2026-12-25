@@ -54,6 +54,8 @@ Units, names and phone (0271)
 - [ ] Owned files: `src/web/ui/src/**`, `src/web/ui/index.html`, `src/web/ui/style.css`, `src/web/ui/test/**`, `src/web/ui/dist/**`, `CHANGELOG.md`, `tasks/0537-*.md`
 
 Not owned: `src/web/ui/src/wifi.ts` (task 0548) and `src/web/ui/src/api/**`.
+- [ ] From 0529: "джитер" has one spelling in `locale_uk.ts`; the dash is right; dist is rebuilt.
+- [ ] From 0529 (review 0520 r1 f1, f2, f4): in a build without `alerts`, `check` does not say that pushes go out. The Ukrainian check texts say "сповіщення". The test push text (`crates/lw-run/src/alert_test.rs`) comes from locale keys, with no literal backticks.
 
 ## How to check
 
