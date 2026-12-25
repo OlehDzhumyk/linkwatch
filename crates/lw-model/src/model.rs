@@ -302,11 +302,13 @@ pub struct Envelope {
 mod event;
 mod event_kind;
 mod host_alert;
+mod no_rate; // task 0833
 mod observer_samples;
 pub(crate) mod probe;
 pub(crate) mod readiness;
 pub use event_kind::EventKind;
 pub use host_alert::{HostAlertCause, HostAlertKind, host_alert_iface};
+pub use no_rate::{NoRateCause, NoRates};
 pub use observer_samples::{HostSample, LanSample, RouterSample};
 mod path_state;
 mod record;

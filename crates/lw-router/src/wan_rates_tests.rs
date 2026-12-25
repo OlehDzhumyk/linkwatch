@@ -8,6 +8,9 @@ use std::time::Duration;
 #[path = "zero_totals_tests.rs"]
 mod zero_totals;
 
+#[path = "no_rate_tests.rs"]
+mod no_rate;
+
 const GB: u64 = 1_000_000_000;
 const HOUR: u64 = 3600;
 
@@ -26,8 +29,8 @@ fn samples(polls: &[(Totals, PollTime)]) -> Vec<RouterSample> {
     let (mut before, mut resets) = (None, ResetWatch::default());
     let one = |(totals, time): &(Totals, PollTime)| {
         let mut sample = RouterSample { counter_reset: resets.note("r", *totals, *time), ..Default::default() };
-        let readings = totals.map(|total| total.map(|total| Reading { total, time: *time }));
-        note(&mut before, "r".into(), readings, resets.certain(), &mut sample);
+        let readings = totals.map(|total| Reading { total: total.ok_or(NoRateCause::NoTotal), time: *time });
+        note(&mut before, "r".into(), readings, resets.doubts(), &mut sample);
         sample
     };
     polls.iter().map(one).collect()
@@ -247,8 +250,9 @@ fn another_router_starts_a_new_comparison() {
     let mut before = None;
     let mut rate = |base: &str, total, s| {
         let mut sample = RouterSample::default();
-        let reading = Reading { total, time: at(s, 0) };
-        note(&mut before, base.into(), [Some(reading), None, None, None], [true; 4], &mut sample);
+        let reading = |total| Reading { total, time: at(s, 0) };
+        let none = reading(Err(NoRateCause::NoTotal));
+        note(&mut before, base.into(), [reading(Ok(total)), none, none, none], [None; 4], &mut sample);
         sample.wan_rx_mbps
     };
     assert_eq!([rate("a", GB, 0), rate("b", 2 * GB, 15), rate("b", 2 * GB + 1_500_000, 30)], [None, None, Some(0.8)]);

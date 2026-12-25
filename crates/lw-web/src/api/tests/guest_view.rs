@@ -399,7 +399,11 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
             of: Some(crate::model::RadioNotice::PacketLoss),
             lost: Some(3),
         })),
-        Record::Router(RouterSample { counter_reset: Some(true), ..Default::default() }),
+        Record::Router(RouterSample {
+            counter_reset: Some(true),
+            no_rate: crate::model::NoRates { rx_mbps: Some(crate::model::NoRateCause::HostSlept), ..Default::default() },
+            ..Default::default()
+        }),
     ];
     for rec in usual.into_iter().chain(states.map(|s| Record::Router(router_texts(s)))) {
         let e = Envelope { rec, ..env(EventKind::Unknown) };

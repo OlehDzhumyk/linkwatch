@@ -3,7 +3,7 @@
 //! A total that went back has two causes: a 32-bit counter started again at 0 (overflow), or the router
 //! cleared it (restart, new firmware, a button). Only the second one breaks the volume of a day. The mark says
 //! "yes" or "no" only when it is certain; the raw totals are in the record, so a reader can judge the rest.
-//! The rates follow the same rule ([`ResetWatch::certain`], task 0826). Two assumptions: a reset clears all four
+//! The rates follow the same rule ([`ResetWatch::doubts`], task 0826). Two assumptions: a reset clears all four
 //! totals (one that clears only some of them can give a false mark and a false rate), and a 32-bit counter starts
 //! again at 2^32 (one that does it at 2^31 can give a false rate).
 //!
@@ -12,6 +12,7 @@
 
 use super::limits::{MAX_BYTE_RATE, MAX_PKT_RATE};
 use super::poll_time::PollTime;
+use lw_model::NoRateCause;
 use std::time::Duration;
 
 /// The totals of one poll: received and sent bytes, received and sent packets.
@@ -19,7 +20,7 @@ pub(crate) type Totals = [Option<u64>; 4];
 
 /// The fastest that each counter of [`Totals`] can grow in one second: as the rates of the poller. A total that
 /// no line can reach from 0 since the last poll was not cleared; a smaller one says nothing, also when it grew.
-const MAX_RATES: [f64; 4] = [MAX_BYTE_RATE, MAX_BYTE_RATE, MAX_PKT_RATE, MAX_PKT_RATE];
+pub(crate) const MAX_RATES: [f64; 4] = [MAX_BYTE_RATE, MAX_BYTE_RATE, MAX_PKT_RATE, MAX_PKT_RATE];
 
 const U32_SPAN: u64 = 1 << 32;
 
@@ -53,7 +54,7 @@ enum Step {
 pub(crate) struct ResetWatch {
     host: String,
     counters: [Counter; 4],
-    certain: [bool; 4],
+    doubts: [Option<NoRateCause>; 4],
 }
 
 /// What the watch knows of one counter.
@@ -103,16 +104,20 @@ impl ResetWatch {
             self.counters.iter_mut().filter(|counter| counter.at_zero).for_each(|counter| counter.last = None);
         }
         let known = certain(&steps, self.counters.map(|counter| counter.after_zero), mark);
-        self.certain = std::array::from_fn(|i| known[i] && !self.counters[i].after_zero);
+        // A cause of this counter before one that another counter can make.
+        self.doubts = std::array::from_fn(|i| {
+            let zero = self.counters[i].after_zero || steps[i] == Some(Step::Zero);
+            if zero { Some(NoRateCause::ZeroTotal) } else { (!known[i]).then_some(NoRateCause::TotalWentBack) }
+        });
         mark
     }
 
-    /// For each counter: the growth between the last two totals is certain, so it can give a rate. Without a
-    /// total that went back it is. With one, a reset can have cleared all counters, also one that grew after it.
+    /// For each counter: why the growth between the last two totals is not certain, so it gives no rate. None: it
+    /// is certain. Without a total that went back it is. With one, a reset can have cleared all counters, also one that grew after it.
     /// A total of 0 gives no rate, also in the next poll. So a router that really starts at 0 has a rate again
     /// from its second total above 0. A counter that was never above 0 has the rate 0.
-    pub(crate) fn certain(&self) -> [bool; 4] {
-        self.certain
+    pub(crate) fn doubts(&self) -> [Option<NoRateCause>; 4] {
+        self.doubts
     }
 }
 
@@ -145,7 +150,7 @@ fn verdict(steps: &[Option<Step>; 4]) -> Option<bool> {
     steps.contains(&Some(Step::Forward)).then_some(false)
 }
 
-/// See [`ResetWatch::certain`]; `mark` is the verdict of `steps`. `after_zero`: the counter was 0 in the poll
+/// For [`ResetWatch::doubts`]; `mark` is the verdict of `steps`. `after_zero`: the counter was 0 in the poll
 /// before, so its step goes over that 0. It says nothing new about the last interval: the 0 took the rates of the
 /// others already (task 0834).
 fn certain(steps: &[Option<Step>; 4], after_zero: [bool; 4], mark: Option<bool>) -> [bool; 4] {

@@ -590,6 +590,27 @@ NetworkMatch = "different"
 NetworkMatch = "likely"
 NetworkMatch = "same"
 NetworkMatch = "unknown"
+NoRateCause
+NoRateCause = "at_limit"
+NoRateCause = "failed_polls"
+NoRateCause = "first_poll"
+NoRateCause = "host_slept"
+NoRateCause = "long_gap"
+NoRateCause = "new_address"
+NoRateCause = "no_answer"
+NoRateCause = "no_total"
+NoRateCause = "no_total_before"
+NoRateCause = "other"
+NoRateCause = "short_gap"
+NoRateCause = "slow_answer"
+NoRateCause = "too_fast"
+NoRateCause = "total_went_back"
+NoRateCause = "zero_total"
+NoRates
+NoRates.rx_mbps
+NoRates.rx_pps
+NoRates.tx_mbps
+NoRates.tx_pps
 ObserverTrust
 ObserverTrust.level
 ObserverTrust.reasons
@@ -872,6 +893,7 @@ RouterSample.last_error
 RouterSample.link_down_mbps
 RouterSample.link_up_mbps
 RouterSample.model
+RouterSample.no_rate
 RouterSample.phy_status
 RouterSample.source
 RouterSample.uptime_s

@@ -1,6 +1,7 @@
 //! The rates of whole polls (task 0826): a router on loopback moves the fake clock of the host while it works.
 
 use super::*;
+use lw_model::NoRateCause;
 use std::sync::{Arc, Mutex};
 
 const NIGHT: u64 = 8 * 3600 * 1000;
@@ -12,6 +13,8 @@ const LINK: &str = "CommonLinkProperties";
 const STATUS: &str = "StatusInfo";
 /// Each request of the poll fails.
 const ALL: &str = "*";
+/// The router has no service of the totals.
+const NO_SERVICE: &str = "no service";
 
 /// What one request costs before the router reads its counter, in ms: awake and asleep.
 type Cost = (&'static str, u64, u64);
@@ -19,6 +22,7 @@ type Cost = (&'static str, u64, u64);
 struct World {
     now: Now,
     costs: Vec<Cost>,
+    /// The request that gets an error, or no answer at all when a `!` is before its name.
     fails: Option<&'static str>,
     /// The four totals at a real time.
     totals: fn(Duration) -> [u64; 4],
@@ -31,14 +35,18 @@ impl World {
     }
 
     fn answer(&mut self, request: &str) -> String {
-        const DESC: &str = "<root><service>\
-            <serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType><controlURL>/c</controlURL></service><service>\
-            <serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/i</controlURL></service></root>";
+        const TOTALS: &str = "<service>\
+            <serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType><controlURL>/c</controlURL></service>";
+        const LINE: &str = "<service>\
+            <serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/i</controlURL></service>";
         let asks = |name: &str| request.contains(&format!("#Get{name}\""));
         for (name, awake, asleep) in self.costs.clone() {
             if asks(name) {
                 self.pass(awake, asleep);
             }
+        }
+        if self.fails.and_then(|name| name.strip_prefix('!')).is_some_and(asks) {
+            return String::new();
         }
         if self.fails.is_some_and(|name| name == ALL || asks(name)) {
             return "HTTP/1.1 500 Error\r\n\r\n".into();
@@ -46,7 +54,8 @@ impl World {
         let totals = [RX, TX, RP, TP].into_iter().zip((self.totals)(self.now.real));
         let body = match totals.into_iter().find(|(name, _)| asks(name)) {
             Some((name, total)) => format!("<New{name}>{total}</New{name}>"),
-            None if request.starts_with("GET") => DESC.into(),
+            None if request.starts_with("GET") && self.fails == Some(NO_SERVICE) => format!("<root>{LINE}</root>"),
+            None if request.starts_with("GET") => format!("<root>{TOTALS}{LINE}</root>"),
             None => "<NewConnectionStatus>Connected</NewConnectionStatus>".into(),
         };
         format!("HTTP/1.1 200 OK\r\n\r\n{body}")
@@ -203,4 +212,52 @@ async fn a_0_and_a_failed_poll_after_it_give_no_rate() {
     let got = samples_of(one_zero, vec![slow(&[]), slow(&[]), silent(), silent(), silent(), slow(&[]), slow(&[])]).await;
     assert_eq!(rates(&got), [none, none, none, none, none, none, FULL]);
     assert_eq!(got.iter().filter(|s| s.counter_reset == Some(true)).count(), 0);
+}
+
+/// The causes of the four absent rates of each sample. A failed poll has none.
+fn causes(samples: &[RouterSample]) -> Vec<[Option<NoRateCause>; 4]> {
+    samples.iter().map(|s| [s.no_rate.rx_mbps, s.no_rate.tx_mbps, s.no_rate.rx_pps, s.no_rate.tx_pps]).collect()
+}
+
+/// Task 0833, H1, H3: an error of the router for one total, no answer to one request, and a sleep in it.
+#[tokio::test]
+async fn a_total_that_did_not_come_has_its_cause() {
+    use NoRateCause::*;
+    let silent = ["!TotalBytesReceived", "!TotalBytesSent", "!TotalPacketsReceived", "!TotalPacketsSent"];
+    for (i, (name, silent)) in [RX, TX, RP, TP].into_iter().zip(silent).enumerate() {
+        let one = |cause| std::array::from_fn(|k| (k == i).then_some(cause));
+        let rows = [
+            ("an error", Script { costs: Vec::new(), fails: Some(name) }, NoTotal, NoTotalBefore),
+            ("no answer", Script { costs: Vec::new(), fails: Some(silent) }, NoAnswer, NoTotalBefore),
+            ("no answer in time", Script { costs: vec![(name, 3000, 0)], fails: Some(silent) }, NoAnswer, NoTotalBefore),
+            ("no answer over a sleep", Script { costs: vec![(name, 100, 5000)], fails: Some(silent) }, HostSlept, HostSlept),
+        ];
+        for (case, script, now, next) in rows {
+            let got = samples_of(constant, vec![slow(&[]), script, slow(&[]), slow(&[])]).await;
+            assert_eq!(causes(&got), [[Some(FirstPoll); 4], one(now), one(next), [None; 4]], "{case}: {name}");
+        }
+    }
+}
+
+/// H3: a router without the service of the totals.
+#[tokio::test]
+async fn a_router_without_totals_says_so_in_each_poll() {
+    use NoRateCause::*;
+    let polls = (0..3).map(|_| Script { costs: Vec::new(), fails: Some(NO_SERVICE) }).collect();
+    assert_eq!(causes(&samples_of(constant, polls).await), [[Some(FirstPoll); 4], [Some(NoTotal); 4], [Some(NoTotal); 4]]);
+}
+
+/// Two failed polls take no rate; three have their own cause, and a sleep of this host goes before it.
+#[tokio::test]
+async fn failed_polls_have_their_cause_in_the_next_poll() {
+    use NoRateCause::*;
+    let failed = |costs: &[Cost]| Script { costs: costs.to_vec(), fails: Some(ALL) };
+    let none = [None; 4];
+    let got = samples_of(constant, vec![slow(&[]), failed(&[]), failed(&[]), slow(&[]), slow(&[])]).await;
+    assert_eq!(causes(&got), [[Some(FirstPoll); 4], none, none, none, none]);
+    for (asleep, want) in [(0, FailedPolls), (NIGHT, HostSlept)] {
+        let night = failed(&[(LINK, 0, asleep)]);
+        let got = samples_of(constant, vec![slow(&[]), night, failed(&[]), failed(&[]), slow(&[]), slow(&[])]).await;
+        assert_eq!(causes(&got), [[Some(FirstPoll); 4], none, none, none, [Some(want); 4], none], "{asleep} ms asleep");
+    }
 }

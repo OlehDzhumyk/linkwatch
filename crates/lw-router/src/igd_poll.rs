@@ -3,7 +3,7 @@
 use super::poll_time::{Now, PollTime};
 use super::wan_rates::{Reading, Readings};
 use super::{BadAnswer, HTTP_TIMEOUT, HttpUrl, IgdEndpoints, http_exchange, xml_tag_text};
-use lw_model::RouterSample;
+use lw_model::{NoRateCause, RouterSample};
 
 /// The clock of a poll. A test gives its own.
 pub(crate) type Clock = dyn Fn() -> Now + Send + Sync;
@@ -22,24 +22,31 @@ struct Answers<'a> {
 }
 
 impl Answers<'_> {
-    async fn ask(&mut self, (svc, ctrl): &(String, String), action: &str) -> Option<String> {
+    /// The answer, or why the total in it is not known.
+    async fn ask(&mut self, (svc, ctrl): &(String, String), action: &str) -> Result<String, NoRateCause> {
         match soap_call(self.base, ctrl, svc, action).await {
             Ok(xml) => {
                 self.came = true;
-                return Some(xml);
+                Ok(xml)
             }
-            Err(e) if e.is::<BadAnswer>() => self.came = true,
-            Err(e) => self.silent = self.silent.take().or(Some(e)),
+            Err(e) if e.is::<BadAnswer>() => {
+                self.came = true;
+                Err(NoRateCause::NoTotal)
+            }
+            Err(e) => {
+                self.silent = self.silent.take().or(Some(e));
+                Err(NoRateCause::NoAnswer)
+            }
         }
-        None
     }
 
     /// The number in the tag `New<name>` of the answer to `Get<name>`, with the time of this one request.
-    async fn total(&mut self, svc: &(String, String), name: &str) -> Option<Reading> {
+    async fn total(&mut self, svc: &(String, String), name: &str) -> Reading {
         let start = (self.clock)();
-        let xml = self.ask(svc, &format!("Get{name}")).await?;
+        let answer = self.ask(svc, &format!("Get{name}")).await;
         let time = PollTime { start, end: (self.clock)() };
-        Some(Reading { total: xml_number(&xml, &format!("New{name}"))?, time })
+        let total = answer.and_then(|xml| xml_number(&xml, &format!("New{name}")).ok_or(NoRateCause::NoTotal));
+        Reading { total, time }
     }
 
     /// The error of a poll without one value.
@@ -60,11 +67,13 @@ fn xml_number(xml: &str, tag: &str) -> Option<u64> {
 /// Each total of the readings is in the sample too.
 pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow::Result<(RouterSample, Readings)> {
     let mut sample = RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone(), ..Default::default() };
-    let mut readings: Readings = [None; 4];
+    // A router without the service of the totals offers none of them.
+    let now = clock();
+    let mut readings: Readings = [Reading { total: Err(NoRateCause::NoTotal), time: PollTime { start: now, end: now } }; 4];
     let mut answers = Answers { clock, base: &eps.base, came: false, silent: None };
 
     if let Some(svc) = &eps.wan_common {
-        if let Some(xml) = answers.ask(svc, "GetCommonLinkProperties").await {
+        if let Ok(xml) = answers.ask(svc, "GetCommonLinkProperties").await {
             let mbps = |tag| xml_number(&xml, tag).filter(|&v| v > 0).map(|v| v as f64 / 1e6);
             sample.wan_access = xml_tag_text(&xml, "NewWANAccessType");
             sample.phy_status = xml_tag_text(&xml, "NewPhysicalLinkStatus");
@@ -74,12 +83,12 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow:
         for (reading, name) in readings.iter_mut().zip(TOTALS) {
             *reading = answers.total(svc, name).await;
         }
-        [sample.wan_rx_bytes, sample.wan_tx_bytes, sample.wan_rx_pkts, sample.wan_tx_pkts] = readings.map(|r| r.map(|r| r.total));
+        [sample.wan_rx_bytes, sample.wan_tx_bytes, sample.wan_rx_pkts, sample.wan_tx_pkts] = readings.map(|r| r.total.ok());
     }
 
     let mut no_error = false;
     if let Some(svc) = &eps.wan_conn
-        && let Some(xml) = answers.ask(svc, "GetStatusInfo").await
+        && let Ok(xml) = answers.ask(svc, "GetStatusInfo").await
     {
         sample.wan_status = xml_tag_text(&xml, "NewConnectionStatus");
         sample.last_error = xml_tag_text(&xml, "NewLastConnectionError");
@@ -90,7 +99,7 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow:
     let texts = [&sample.wan_access, &sample.phy_status, &sample.wan_status, &sample.last_error];
     let read = no_error
         || texts.into_iter().any(Option::is_some)
-        || readings.iter().any(Option::is_some)
+        || readings.iter().any(|r| r.total.is_ok())
         || sample.uptime_s.is_some()
         || sample.link_down_mbps.or(sample.link_up_mbps).is_some();
     if !read {

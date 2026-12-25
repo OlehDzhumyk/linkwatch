@@ -77,18 +77,7 @@ pub struct RouterSample {
     pub link_up_mbps: Option<f64>,
     /// The mean rate of received data on the WAN side since the last poll with an answer, in Mbit/s. The time
     /// goes from answer to answer, with the sleep of the host in it. The other three rates have the same rule.
-    /// Absent: not certain, for one of these causes:
-    /// - This poll or the one before has no such total: the first poll, no answer, or an answer without it.
-    /// - Another router, or three failed polls in sequence.
-    /// - Less than 1 s or more than 300 s between the two answers.
-    /// - The host slept during one of the two requests, or an answer took more than a fifth of the time. The
-    ///   second one needs a pause between the polls under 12 s; with 5 s it is an answer of more than 1.25 s.
-    /// - One of the four totals went back, and it is not certain that this counter only had a 32-bit overflow. A
-    ///   total that comes back from 0 takes only its own rate: the 0 took the others already.
-    /// - One of the two totals is 0, and one total of this counter was above 0: a router can answer 0 when it
-    ///   cannot read the counter. After a real start at 0 the second total above 0 has a rate again; a counter
-    ///   that stays 0 has none until it moves. A counter that was never above 0 has the rate 0.
-    /// - The total stands at the 32-bit limit, or it grew faster than 10 Gbit/s (2 million packets per second).
+    /// Absent: not certain, or not known. `no_rate` names the cause; the causes are the values of [`NoRateCause`].
     ///
     /// Three assumptions; without them the rate can be wrong: the router reads its counters during the request
     /// (one that caches them has a larger error than 20 %), a reset clears all four totals, and a 32-bit counter
@@ -101,6 +90,11 @@ pub struct RouterSample {
     pub wan_rx_pps: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wan_tx_pps: Option<f64>,
+    /// Why each of the four rates is absent in this poll. Absent: all four rates are here, or a version before
+    /// task 0833 wrote the line: a rate that is absent then has no known cause.
+    #[serde(default, skip_serializing_if = "NoRates::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub no_rate: NoRates,
     /// True when the router's cumulative byte counter is clamped at i32/u32 MAX.
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
