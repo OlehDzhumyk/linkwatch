@@ -89,7 +89,7 @@ const SIGN_IN: [&str; 1] = ["/api/home"];
 
 /// `target` as the owner (`{past}` is the stored id) or a guest asks it: a guest has its own ids.
 /// [`a_guest_opens_each_session_of_its_list`] proves that these are the ids of the list.
-async fn target_for(state: &AppState, target: &str, role: Role) -> String {
+pub(super) async fn target_for(state: &AppState, target: &str, role: Role) -> String {
     let reader = crate::api::guest_names::Reader::of(state, role).await;
     [("{past2}", PAST2), ("{past}", PAST), ("{free}", FREE)]
         .into_iter()

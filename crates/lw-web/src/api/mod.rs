@@ -70,6 +70,7 @@ use site::{plan, site};
 use std::path::PathBuf;
 
 pub(crate) use auth::{is_json, same_origin};
+pub(crate) use cause::CauseLimit;
 pub(crate) use guest_names::GuestNamesCache;
 pub(crate) use index::SessionIndex;
 pub(crate) use live_history::HistoryCache;
