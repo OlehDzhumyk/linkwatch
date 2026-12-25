@@ -53,7 +53,8 @@ pub static WRONG_TOKENS: AtomicU64 = AtomicU64::new(0);
 pub struct Echoed {
     /// The result, as [`super::icmp::ping`] gives it, and who refused the echo.
     pub result: ProbeResult,
-    /// What the kernel said to the options; `None`: no echo was sent, so nobody asked.
+    /// What the kernel said to the options. A host that may not open an echo socket refuses them too. `None`: no echo was
+    /// sent for another cause, so nobody asked.
     pub asked: Option<Asked>,
     /// The TTL of the answer. `None`: no answer in time, or the kernel does not give it.
     pub ttl: Option<u8>,
@@ -63,7 +64,9 @@ pub struct Echoed {
 
 impl Echoed {
     pub(super) fn not_sent(code: &'static str) -> Self {
-        Self { result: ProbeResult::fail(code), asked: None, ttl: None, waiting: None }
+        let no = Err(std::io::ErrorKind::PermissionDenied);
+        let asked = (code == "permission").then_some(Asked { errors: no, ttl: no });
+        Self { result: ProbeResult::fail(code), asked, ttl: None, waiting: None }
     }
 }
 

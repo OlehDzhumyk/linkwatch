@@ -416,3 +416,114 @@ async fn the_ttl_of_three_ticks_is_an_event() {
     let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Internet, index: 2, ttl: 63, before: None, left_out: None };
     assert_eq!(events_so_far(&ctx, &mut feed).await, [EventKind::ReplyTtl(want)]);
 }
+
+/// Records the hooks that the tick loop calls. Each echo is answered at once.
+#[derive(Default)]
+struct Hooks {
+    called: Mutex<Vec<&'static str>>,
+    ticks: Mutex<Vec<DateTime<Utc>>>,
+}
+
+impl Echo4 for Hooks {
+    async fn echo4(&self, _: &str, _: IpAddr, _: Duration) -> ProbeResult {
+        self.called.lock().unwrap().push("echo");
+        ProbeResult::ok(1.0)
+    }
+    fn start_of_tick(&self, at: DateTime<Utc>) {
+        self.called.lock().unwrap().push("start");
+        self.ticks.lock().unwrap().push(at);
+    }
+    fn end_of_tick(&self, _: &Ctx) {
+        self.called.lock().unwrap().push("end");
+    }
+    fn end_of_run(&self, _: &Ctx) {
+        self.called.lock().unwrap().push("stop");
+    }
+}
+
+impl Net6 for Hooks {
+    async fn echo(&self, _: &str, _: Ipv6Addr, _: Duration) -> ProbeResult {
+        ProbeResult::fail("timeout")
+    }
+    async fn connect(&self, _: &str, _: SocketAddrV6, _: Duration) -> ProbeResult {
+        ProbeResult::fail("timeout")
+    }
+    async fn aaaa(&self, _: &str, _: Ipv6Addr, _: &str, _: Duration) -> Dns6Reply {
+        Dns6Reply { answer: None, result: ProbeResult::fail("timeout") }
+    }
+}
+
+/// A config with one probe: an echo to this host.
+fn one_echo() -> Config {
+    let mut cfg = Config::default();
+    cfg.targets.gateway = None;
+    cfg.targets.internet = vec![Ipv4Addr::LOCALHOST.into()];
+    cfg.targets.internet6 = Vec::new();
+    cfg.targets.tcp = Vec::new();
+    cfg.targets.dns_servers = Vec::new();
+    cfg.targets.isp_hop_auto = false;
+    cfg.intervals.probe_ms = 200;
+    cfg.intervals.probe_timeout_ms = 100;
+    cfg
+}
+
+/// The time of the first sample of `n` on the feed.
+async fn sample_times(feed: &mut tokio::sync::broadcast::Receiver<Arc<Envelope>>, n: usize) -> Vec<DateTime<Utc>> {
+    let mut times = Vec::new();
+    while times.len() < n {
+        if let crate::model::Record::Sample(s) = &feed.recv().await.unwrap().rec {
+            times.push(s.t.unwrap());
+        }
+    }
+    times
+}
+
+/// Review f2: the tick loop calls the hooks around the echoes of each tick, with the time of its samples, and at the stop.
+#[tokio::test]
+async fn the_tick_loop_calls_the_hooks() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, stop) = ctx_on(dir.path(), &["lo"], one_echo()).await;
+    let mut feed = ctx.live.feed.subscribe();
+    let net = Hooks::default();
+    let summary = Arc::new(Mutex::new(crate::Summary::default()));
+    let two_ticks = async {
+        let times = sample_times(&mut feed, 2).await;
+        stop.send(true).unwrap();
+        times
+    };
+    let (run, times) = tokio::join!(tick_loop_on(&net, ctx.clone(), summary), two_ticks);
+    run.unwrap();
+    let (called, ticks) = (net.called.into_inner().unwrap(), net.ticks.into_inner().unwrap());
+    assert_eq!(ticks[..2], times, "the time of a tick is that of its sample");
+    let (last, rounds) = called.split_last().unwrap();
+    assert_eq!(*last, "stop");
+    assert!(rounds.len() >= 6 && rounds.chunks(3).all(|c| c == ["start", "echo", "end"]), "{called:?}");
+}
+
+/// Review f2: the run itself uses the sockets that keep the detail. Its real start point says if the kernel gives the
+/// ICMP errors: `on` where this host may send an echo, `failed` where it may not (the CI container).
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_run_reads_the_detail_of_its_echoes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, stop) = ctx_on(dir.path(), &["lo"], one_echo()).await;
+    let mut feed = ctx.live.feed.subscribe();
+    let summary = Arc::new(Mutex::new(crate::Summary::default()));
+    let said = async {
+        let mut said = std::collections::BTreeMap::new();
+        while said.len() < 2 {
+            if let crate::model::Record::Event(EventKind::ReaderState(e)) = &feed.recv().await.unwrap().rec
+                && matches!(e.reader, ReaderName::EchoErrors | ReaderName::EchoTtl)
+            {
+                said.insert(e.reader, (e.state, e.why));
+            }
+        }
+        said
+    };
+    let run = tokio::spawn(tick_loop(ctx.clone(), summary));
+    let said = tokio::time::timeout(Duration::from_secs(10), said).await.expect("the run says nothing about its echoes");
+    stop.send(true).unwrap();
+    run.await.unwrap().unwrap();
+    let states = [(ReaderState::On, None), (ReaderState::Failed, Some(crate::model::ReaderWhy::Permission))];
+    assert!(said.values().all(|s| states.contains(s)), "{said:?}");
+}

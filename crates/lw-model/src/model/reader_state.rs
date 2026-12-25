@@ -45,7 +45,8 @@ pub enum ReaderName {
     /// enough for `on`; the absent ones have no cause.
     TcpSettings,
     /// The error queue of the echo sockets of the tick, one state for all paths and both families: `refused` of a probe
-    /// (Linux, task 0668). `failed`: the kernel refused the option, and the probes run without it.
+    /// (Linux, task 0668). `failed`: the kernel refused the option, and the probes run without it; or it refused the echo
+    /// socket itself (cause `permission`).
     EchoErrors,
     /// The TTL of the answers to the echoes of the tick, one state for all paths and both families: the event `reply_ttl`
     /// (Linux, task 0668).
