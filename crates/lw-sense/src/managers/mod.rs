@@ -1,5 +1,5 @@
 //! Network manager signals on the D-Bus system bus (task 0426): NetworkManager device states and
-//! reasons, the wpa_supplicant disconnect reason, the iwd station state and the systemd-networkd
+//! reasons, the wpa_supplicant disconnect reason, status codes and roam time, the iwd station state and the systemd-networkd
 //! link state. One connection, a match rule for each signal, and a bounded queue for each rule.
 //!
 //! Each method call has a timeout (`limits::CALL`). A queue that is full makes the bus reader of
@@ -144,21 +144,25 @@ impl Reader {
         seen(ping, get)
     }
 
-    /// The interface name of the device at `path`. None: the source does not know it now.
-    pub async fn device_name(&self, source: ManagerSource, path: &str) -> anyhow::Result<Option<String>> {
-        let (name, iface, prop) = match source {
-            ManagerSource::NetworkManager => (NM, NM_DEVICE, "Interface"),
-            ManagerSource::WpaSupplicant => (WPA, WPA_IFACE, "Ifname"),
-            ManagerSource::Iwd => (IWD, IWD_DEVICE, "Name"),
-            ManagerSource::Networkd => {
-                let Some(index) = networkd_index(path) else { return Ok(None) };
-                return Ok(crate::link::name_of(index));
-            }
-            ManagerSource::Other => return Ok(None),
-        };
-        let reply = call(&self.conn, name, path, PROPERTIES, "Get", &(iface, prop)).await?;
-        let value = reply.body().deserialize::<OwnedVariant>()?;
-        Ok(String::try_from(value).ok().filter(|s| !s.is_empty()))
+    /// The interface name of the device at `path`. None: the source does not know it now. The call does not borrow
+    /// the reader, so the caller can take signals during it.
+    pub fn device_name(&self, source: ManagerSource, path: &str) -> impl Future<Output = anyhow::Result<Option<String>>> + use<> {
+        let (conn, path) = (self.conn.clone(), path.to_string());
+        async move {
+            let (name, iface, prop) = match source {
+                ManagerSource::NetworkManager => (NM, NM_DEVICE, "Interface"),
+                ManagerSource::WpaSupplicant => (WPA, WPA_IFACE, "Ifname"),
+                ManagerSource::Iwd => (IWD, IWD_DEVICE, "Name"),
+                ManagerSource::Networkd => {
+                    let Some(index) = networkd_index(&path) else { return Ok(None) };
+                    return Ok(crate::link::name_of(index));
+                }
+                ManagerSource::Other => return Ok(None),
+            };
+            let reply = call(&conn, name, &path, PROPERTIES, "Get", &(iface, prop)).await?;
+            let value = reply.body().deserialize::<OwnedVariant>()?;
+            Ok(String::try_from(value).ok().filter(|s| !s.is_empty()))
+        }
     }
 }
 

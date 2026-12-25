@@ -65,6 +65,26 @@ pub struct HostCounters {
     /// UDP datagrams dropped for a full socket buffer (`Udp: RcvbufErrors`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub udp_rcvbuf_errors: Option<u64>,
+    /// ICMPv6 messages that arrived damaged (`Icmp6InErrors` of `/proc/net/snmp6`, task 0677). For this and the next five
+    /// counts, absent is: not read (IPv6 is not in this kernel, or it was turned off at boot), the first read, or a lower value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icmp6_in_errors: Option<u64>,
+    /// UDP datagrams over IPv6 that arrived and were not given to a program (`Udp6InErrors`). It includes
+    /// `udp6_rcvbuf_errors`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp6_in_errors: Option<u64>,
+    /// UDP datagrams over IPv6 dropped for a full socket buffer (`Udp6RcvbufErrors`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp6_rcvbuf_errors: Option<u64>,
+    /// Good IPv6 packets that this host dropped on arrival, for example without memory (`Ip6InDiscards`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip6_in_discards: Option<u64>,
+    /// Good IPv6 packets that this host dropped before it sent them (`Ip6OutDiscards`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip6_out_discards: Option<u64>,
+    /// IPv6 packets that this host did not send, because it had no route (`Ip6OutNoRoutes`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip6_out_no_routes: Option<u64>,
     /// Packets that the receive backlog of a CPU dropped (`softnet_stat`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub softnet_dropped: Option<u64>,
@@ -85,6 +105,22 @@ pub struct HostCounters {
     /// Microseconds in which some task waited for memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_stall_us: Option<u64>,
+    /// Times that a CPU stopped its receive work with packets left, because its packet budget or its time was used up
+    /// (`time_squeeze` of `softnet_stat`, all CPUs, task 0677). The packets waited; they are not lost. Absent: not read,
+    /// the first read, or another set of CPUs than at the read before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub softnet_time_squeeze: Option<u64>,
+    /// Microseconds in which all tasks that were not idle waited for a CPU at once (PSI `full total`, task 0677). Linux
+    /// does not define this value for a whole host: since 5.13 it gives 0 always, so 0 says nothing. Absent: not read
+    /// (a kernel without the line), or the first read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_full_stall_us: Option<u64>,
+    /// Microseconds in which all tasks that were not idle waited for IO at once. Absent: not read, or the first read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io_full_stall_us: Option<u64>,
+    /// Microseconds in which all tasks that were not idle waited for memory at once. Absent: not read, or the first read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_full_stall_us: Option<u64>,
     // Task 0424. The next fields are states at the read, except where they say "since the read
     // before". None: not read (the source is in `not_seen`), or it does not apply to this host.
     /// None also on a host without a radio switch.

@@ -108,7 +108,7 @@ Each "today" cell was read in the code at the base commit.
 | D4 | Radio rules: "world" domain, and "the access point names another country" | Only `check` reads the country (`sense/wifi/mod.rs:108`) | It explains missing channels and low power | nl80211, and the country element of the scan | None; free. On a change | **The country is private: store two bits** | L; S | **now**, 0673 |
 | D5 | Beacon interval, DTIM, 802.11k/v/r, second channel, Wi-Fi 7 width of an access point | Not in `ParsedIes` (`sense/wifi/ies.rs:7-19`) | The access point can change | The scan that runs today | None; free. About 70 bytes per access point and scan | Numbers | L; S | **now**, 0673 |
 | D6 | Centre frequency and transmit power of the own link | Not read (`sense/wifi/mod.rs:255-262`) | It can change with the channel | `CMD_GET_INTERFACE`, which is read today | None; free. On a change | Numbers | L; XS | **now**, 0673 |
-| D7 | Association codes and roam time of wpa_supplicant | Only `DisconnectReason` (`sense/managers/parse.rs:81-88`) | One signal | D-Bus `AssocStatusCode`, `AuthStatusCode`, `RoamTime` [S16] | None; free | Numbers | L; XS | later: D1 gives the code without a manager |
+| D7 | Association codes and roam time of wpa_supplicant | Only `DisconnectReason` (`sense/managers/parse.rs:81-88`) | One signal | D-Bus `AssocStatusCode`, `AuthStatusCode`, `RoamTime` [S16] | None; free | Numbers | L; XS | **now**, 0677 |
 
 ### 2.5 Group E: web
 
@@ -130,9 +130,9 @@ Each "today" cell was read in the code at the base commit.
 |---|---|---|---|---|---|---|---|---|
 | F1 | A counter reset of the router, and its raw totals | Only rates are stored; a reset gives nothing (`lw-router/src/lib.rs:128-141`) | `uptime_s` shows a new connection, not a cleared counter. The volume of a day needs the totals | The poll of today | None; free. 40 bytes per poll, 0.2 MB per day | Volume of the home: **not for guests or the support pack** | All; XS | **now**, 0667 |
 | F2 | Offset and largest error of the clock | Calculated, then only `synced` is stored (`sense/host/clock.rs:71-88`) | Two sessions need it to share one time line | chrony, as today | None; free. 30 bytes per host sample | Numbers | L with chrony; XS | **now**, 0667 |
-| F3 | Packets that waited because the CPU had no time (`time_squeeze`) | Only `dropped` is read (`sense/run_counters/host.rs:8`) | A counter without a time | The file of today | None; free | A number | L; XS | later: 0641 measures the effect |
-| F4 | IPv6 error counters of the host | `/proc/net/snmp6` is not read (`run_counters/host.rs:33-35`) | As F3 | That file | None; free | Numbers | L; XS | later: no reader is planned |
-| F5 | Share of the time in which all programs waited (PSI `full`) | Only `some` (`run_counters/host.rs:35`) | As F3 | The file of today | None; free | A number | L; XS | later: `some` answers the question |
+| F3 | Packets that waited because the CPU had no time (`time_squeeze`) | Only `dropped` is read (`sense/run_counters/host.rs:8`) | A counter without a time | The file of today | None; free | A number | L; XS | **now**, 0677 |
+| F4 | IPv6 error counters of the host | `/proc/net/snmp6` is not read (`run_counters/host.rs:33-35`) | As F3 | That file | None; free | Numbers | L; XS | **now**, 0677 |
+| F5 | Share of the time in which all programs waited (PSI `full`) | Only `some` (`run_counters/host.rs:35`) | As F3 | The file of today | None; free | A number | L; XS | **now**, 0677 |
 | F6 | `rx_frame_errors` | Read, not stored | – | – | – | – | L | never: decided in `ethernet-telemetry.md:75` |
 | F7 | RTT of each device in the home | Dropped (`sense/lan.rs:63-67`) | – | – | – | **Shows who is at home** | L | **now, after a yes for each network**, [home-devices.md](home-devices.md), task 0690 |
 

@@ -390,11 +390,18 @@ HostAlertKind = "vpn_up"
 HostAlertKind = "wifi_power_save"
 HostCounters
 HostCounters.core_throttles
+HostCounters.cpu_full_stall_us
 HostCounters.cpu_khz
 HostCounters.cpu_max_khz
 HostCounters.cpu_stall_us
+HostCounters.icmp6_in_errors
 HostCounters.icmp_in_errors
+HostCounters.io_full_stall_us
 HostCounters.io_stall_us
+HostCounters.ip6_in_discards
+HostCounters.ip6_out_discards
+HostCounters.ip6_out_no_routes
+HostCounters.memory_full_stall_us
 HostCounters.memory_stall_us
 HostCounters.oom_kills
 HostCounters.package_throttles
@@ -402,10 +409,13 @@ HostCounters.pcie_errors
 HostCounters.power_supplies
 HostCounters.rfkill
 HostCounters.softnet_dropped
+HostCounters.softnet_time_squeeze
 HostCounters.swap_in
 HostCounters.swap_out
 HostCounters.tcp_retrans
 HostCounters.tunnel_up
+HostCounters.udp6_in_errors
+HostCounters.udp6_rcvbuf_errors
 HostCounters.udp_rcvbuf_errors
 HostCounters.vpn_active
 HostRole
@@ -1552,6 +1562,7 @@ ReportIface.network_last_end
 EventKind(kind="manager") & ManagerEvent
 EventKind(kind="manager").kind
 ManagerChange
+ManagerChange = "connect_status"
 ManagerChange = "device_state"
 ManagerChange = "disconnect"
 ManagerChange = "gap"
@@ -1562,6 +1573,8 @@ ManagerChange = "service_down"
 ManagerChange = "service_up"
 ManagerChange = "station_state"
 ManagerEvent
+ManagerEvent.assoc_status
+ManagerEvent.auth_status
 ManagerEvent.change
 ManagerEvent.disconnect_reason
 ManagerEvent.iface
@@ -1569,6 +1582,7 @@ ManagerEvent.lost
 ManagerEvent.new_state
 ManagerEvent.old_state
 ManagerEvent.reason
+ManagerEvent.roam_ms
 ManagerEvent.role
 ManagerEvent.source
 ManagerEvent.state

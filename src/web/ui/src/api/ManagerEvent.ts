@@ -26,6 +26,22 @@ reason?: number,
  */
 disconnect_reason?: number, 
 /**
+ * `connect_status`: the IEEE 802.11 status code of the last authentication answer (`AuthStatusCode`). Not each
+ * one is a refusal: with WPA3, 126 and 127 are a normal first step and 76 asks for a token. Absent: this signal
+ * had no such code, or it had 0 (success); with a `not_seen` event of the source it is not read.
+ */
+auth_status?: number, 
+/**
+ * `connect_status`: the IEEE 802.11 status code of an association that the access point or the driver refused
+ * (`AssocStatusCode`). Absent: as for `auth_status`.
+ */
+assoc_status?: number, 
+/**
+ * `connect_status`: milliseconds from the start of the change to another access point of the same network until
+ * the connection was complete (`RoamTime`). Absent: this signal had no roam that ended well, never "a roam of 0 ms".
+ */
+roam_ms?: number, 
+/**
  * `station_state`, `link_state`.
  */
 state?: ManagerState, 

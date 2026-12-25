@@ -1,7 +1,7 @@
 ---
 id: 0677
 title: "Linux: the small values that lan-and-web-collection.md put to 'later'"
-status: doing
+status: done
 priority: p1
 size: s
 depends: 0667
@@ -14,9 +14,9 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 
 ## Done when
 
-- [ ] Rows F3 (`time_squeeze`), F4 (IPv6 error counters), F5 (PSI `full`), D7 (codes and roam time of wpa_supplicant).
-- [ ] Each value is optional: "not read" is different from 0. Collect only: no finding, no golden change.
-- [ ] Guests and the support pack get no address.
+- [x] Rows F3 (`time_squeeze`), F4 (IPv6 error counters), F5 (PSI `full`), D7 (codes and roam time of wpa_supplicant).
+- [x] Each value is optional: "not read" is different from 0. Collect only: no finding, no golden change.
+- [x] Guests and the support pack get no address.
 
 ## How to check
 

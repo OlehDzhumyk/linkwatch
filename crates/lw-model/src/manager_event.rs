@@ -32,6 +32,9 @@ pub enum ManagerChange {
     DeviceState,
     /// wpa_supplicant `DisconnectReason`: `disconnect_reason`.
     Disconnect,
+    /// wpa_supplicant, one signal about a connection: a refused one (`auth_status`, `assoc_status`) or a roam that
+    /// ended well (`roam_ms`). A version before task 0677 reads it as `other`.
+    ConnectStatus,
     /// iwd `Station.State`: `state`.
     StationState,
     /// systemd-networkd `Link.OperationalState`: `state`.
@@ -135,6 +138,19 @@ pub struct ManagerEvent {
     /// `disconnect`: the IEEE 802.11 reason code; negative when this host ended the link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disconnect_reason: Option<i32>,
+    /// `connect_status`: the IEEE 802.11 status code of the last authentication answer (`AuthStatusCode`). Not each
+    /// one is a refusal: with WPA3, 126 and 127 are a normal first step and 76 asks for a token. Absent: this signal
+    /// had no such code, or it had 0 (success); with a `not_seen` event of the source it is not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_status: Option<u16>,
+    /// `connect_status`: the IEEE 802.11 status code of an association that the access point or the driver refused
+    /// (`AssocStatusCode`). Absent: as for `auth_status`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assoc_status: Option<u16>,
+    /// `connect_status`: milliseconds from the start of the change to another access point of the same network until
+    /// the connection was complete (`RoamTime`). Absent: this signal had no roam that ended well, never "a roam of 0 ms".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roam_ms: Option<u32>,
     /// `station_state`, `link_state`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<ManagerState>,
@@ -159,10 +175,18 @@ impl ManagerEvent {
             old_state: None,
             reason: None,
             disconnect_reason: None,
+            auth_status: None,
+            assoc_status: None,
+            roam_ms: None,
             state: None,
             why: None,
             lost: None,
         }
+    }
+
+    /// The `gap` entry of `lost` events of a source that were not stored.
+    pub fn gap(source: ManagerSource, lost: u64) -> Self {
+        Self { lost: Some(lost), ..Self::new(source, ManagerChange::Gap) }
     }
 
     /// The `not_seen` entry of a source that could not be read.
@@ -174,6 +198,16 @@ impl ManagerEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Task 0677: the words of the stored line, and no key for a code that did not come.
+    #[test]
+    fn a_connect_status_has_its_codes_and_leaves_out_the_absent_ones() {
+        let line = r#"{"source":"wpa_supplicant","change":"connect_status","assoc_status":17}"#;
+        let ev: ManagerEvent = serde_json::from_str(line).unwrap();
+        assert_eq!(ev.change, ManagerChange::ConnectStatus);
+        assert_eq!((ev.auth_status, ev.assoc_status, ev.roam_ms), (None, Some(17), None));
+        assert_eq!(serde_json::to_string(&ev).unwrap(), line);
+    }
 
     #[test]
     fn a_state_name_is_a_code_and_an_unknown_name_is_other() {

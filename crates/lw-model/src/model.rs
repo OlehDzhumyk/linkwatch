@@ -236,7 +236,6 @@ fn is_false(b: &bool) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(tag = "type", rename_all = "snake_case")]
-#[expect(clippy::large_enum_variant, reason = "almost each record is a Sample: a box would add one allocation per path and second")]
 pub enum Record {
     Sample(Sample),
     Event(EventKind),

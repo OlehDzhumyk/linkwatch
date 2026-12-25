@@ -207,7 +207,22 @@ fn uevent(o: Obj, u: &UeventEvent) -> Obj {
 /// A signal of a network manager (task 0426): codes only. A code word that this version does not
 /// know was read as `other`, so no text of the line is copied; `iface` as in every other line.
 fn manager(o: Obj, m: &ManagerEvent) -> Obj {
-    let ManagerEvent { source, change, iface, role, new_state, old_state, reason, disconnect_reason, state, why, lost } = m;
+    let ManagerEvent {
+        source,
+        change,
+        iface,
+        role,
+        new_state,
+        old_state,
+        reason,
+        disconnect_reason,
+        auth_status,
+        assoc_status,
+        roam_ms,
+        state,
+        why,
+        lost,
+    } = m;
     o.put("source", source)
         .put("change", change)
         .put("iface", iface)
@@ -216,6 +231,9 @@ fn manager(o: Obj, m: &ManagerEvent) -> Obj {
         .put("old_state", old_state)
         .put("reason", reason)
         .put("disconnect_reason", disconnect_reason)
+        .put("auth_status", auth_status)
+        .put("assoc_status", assoc_status)
+        .put("roam_ms", roam_ms)
         .put("state", state)
         .put("why", why)
         .put("lost", lost)
