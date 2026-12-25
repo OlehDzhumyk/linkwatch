@@ -1,6 +1,7 @@
 # Evidence levels `basic`, `diagnose`, `deep` (spec for task 0431)
 
-Status: approved by the owner 2026-12-09 (every owner question: answer a, the recommended one), 2026-12-09 (spec pack 0451). Docs only.
+Status: built (0431; the journal reader: 0423; the trace of level `deep`: 0226). Open: the path MTU probe at each level (0643).
+Approved by the owner 2026-12-09 (every owner question: answer a, the recommended one; spec pack 0451).
 Source: docs/design/EVIDENCE-AND-CANARY.md section 7.2 (levels) and section 6 (owner answer on
 journal access: option a). Task: [tasks/done/0431-evidence-levels.md](../../tasks/done/0431-evidence-levels.md).
 

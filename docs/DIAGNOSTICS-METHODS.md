@@ -1,7 +1,8 @@
 # Network diagnostic methods in linkwatch
 
-Status: plan, 2026-12-03. This page lists the network diagnostic methods that a home-connection
-monitor can use, says which ones linkwatch already uses, and which task adds the others. Tasks are
+Status: history. This is the plan of 2026-12-03 and nobody keeps its column "Status" and section 10 up to date.
+What linkwatch collects now, and which open task adds the rest: [collection-inventory.md](design/collection-inventory.md).
+The page lists the network diagnostic methods that a home-connection monitor can use, and why some are not planned. Tasks are
 files in [tasks/](../tasks/README.md) (ids 0219-0234). Rules for new work:
 [CONTRACTS.md](CONTRACTS.md), [ARCHITECTURE.md](ARCHITECTURE.md) §3.0, AGENTS.md "Hit every surface".
 Dropped task ids in this file: 0230 is now 0670 to 0674 (proof: 0755); 0231 is now 0674 and 0675 (proof: 0755); 0229 is part of 0221; 0232 is postponed.

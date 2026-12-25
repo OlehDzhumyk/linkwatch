@@ -1,7 +1,7 @@
 # Fault lab: overview
 
-The specification is [design/fault-lab.md](design/fault-lab.md) (draft for the owner, 2026-12-23): the score, the truth
-file, the fault table, the levels, safety and the steps (tasks 0740 to 0748). Nothing is built.
+The specification is [design/fault-lab.md](design/fault-lab.md) (accepted by the owner, 2026-12-23): the score, the truth
+file, the fault table, the levels, safety and the steps (tasks 0740 to 0748). Nothing is built: 0740 to 0746 are open, 0747 and 0748 are blocked.
 This file keeps the names of the four concepts of 2026-12-08, because other documents use them, and
 the details of the real router host, which the specification does not repeat.
 

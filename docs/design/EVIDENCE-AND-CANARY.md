@@ -1,6 +1,7 @@
 # Evidence collection and the canary journey (design 0417)
 
-Status: round 3, 2026-12-08. The owner answered the questions of round 1 (section 6). Docs only.
+Status: built. Tasks: 0418 to 0429 and 0431 to 0435 (the gaps G1 to G12 and G14 to G18 of section 4). Not built: G13, the Raspberry Pi image (0430, blocked).
+Round 3, 2026-12-08; the owner answered the questions of round 1 (section 6). The text below describes the state before these tasks.
 Task: [tasks/done/0417-design-evidence-and-canary.md](../../tasks/done/0417-design-evidence-and-canary.md).
 
 Owner frame (2026-12-08): first finish 0224 and 0414. Then focus on two things:

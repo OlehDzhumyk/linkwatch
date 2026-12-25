@@ -1,7 +1,7 @@
 # ICMP path trace and Path MTU: collection only (spec for task 0226a)
 
-Status: approved by the coordinator under the owner's 2026-12-10 overnight mandate; owner may revert.
-Docs only. Spec for the collection part of task
+Status: built (0226, follow-ups 0483), collection only: no rule reads the events. Open: the path MTU probe at each level (0643), a finding from it (0645).
+Approved by the coordinator under the owner's 2026-12-10 overnight mandate; owner may revert. Spec for the collection part of task
 [0226](../../tasks/done/0226-n8-icmp-path-trace-on-incident-and-pmtu-black-hole.md).
 Owner answer 2026-12-09: "collect only". Sources: ADR 0018 (evidence bundle, D5 redaction),
 docs/design/evidence-levels.md (level `deep`), docs/CONTRACTS.md "Session format".

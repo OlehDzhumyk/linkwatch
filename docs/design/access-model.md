@@ -1,6 +1,8 @@
 # Access model: credential kinds, rotation, more devices, sign-in without sudo, audit log (task 0441)
 
-Status: design only, no code. Named full-access keys: [home-mode.md](home-mode.md) (task 0564) replaces §3 v2 and §5. Code is after 1.0. Owner decisions of 2026-12-08 (task 0441) are
+Status: built in part, in another form. Built: the owner token and the sign-in page (0439, 0440), pairing by code and QR and view-only access ([web-pairing.md](web-pairing.md)),
+own named keys with their own revocation (0565, 0566) and the page "Access" (0569). [home-mode.md](home-mode.md) (task 0564, ADR 0021) replaces §3 v2 and §5.
+Not built and no open task: the kind `api`, the audit log (§6), `[web] listen_interfaces` and `[web] hosts` (§7). Owner decisions of 2026-12-08 (task 0441) are
 final; this document builds on them. The 1.0 step: [web-token.md](web-token.md) (task 0440).
 
 ## 1. Scope
