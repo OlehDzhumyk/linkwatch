@@ -502,52 +502,45 @@ fn a_scan_keeps_the_announced_load_of_an_access_point() {
     }
 }
 
-/// Task 0685: the bundle has the base of the retries, 0 also, and no other new field of the station.
+/// Task 0685: of the new station fields the bundle has the two signal values. A raw total is never in it.
 #[test]
-fn a_station_keeps_the_frame_count_and_no_volume() {
+fn a_station_has_the_two_signals_and_no_new_total() {
     let class = serde_json::json!({"be": 1, "bk": 0, "vi": 0, "vo": 0, "other": 0});
-    let left_out = serde_json::json!({"rx_packets": 1, "tx_bytes": 1, "rx_bytes": 1, "rx_mcs": 9, "rx_nss": 2, "rx_rate_width_mhz": 80,
-        "rx_guard_ns": 800, "chain_signal_avg_dbm": [-50], "wmm": true, "mfp": true, "short_slot": true, "dtim_period": 2,
-        "tx_class_frames": class, "tx_class_retries": class, "tx_class_failed": class, "tx_airtime_us": 1, "rx_airtime_us": 1});
-    let station: WifiStation = serde_json::from_value({
-        let mut line = serde_json::json!({"iface": "wlo1", "connected": true, "ack_signal_avg_dbm": -51, "beacon_signal_avg_dbm": -52});
-        line.as_object_mut().unwrap().extend(left_out.as_object().unwrap().clone());
-        line
-    })
-    .unwrap();
-    assert_eq!(serde_json::to_value(&station).unwrap().as_object().unwrap().len(), 4 + left_out.as_object().unwrap().len());
-    for tx_packets in [None, Some(0), Some(70)] {
-        let rec = Record::Wifi(WifiStation { tx_packets, tx_retries: Some(7), ..station.clone() });
-        let e = crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
-        let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
-        let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        let mut want = vec!["ack_signal_avg_dbm", "beacon_signal_avg_dbm", "connected", "iface", "ts", "tx_retries", "type"];
-        want.extend(tx_packets.map(|_| "tx_packets"));
-        want.sort_unstable();
-        assert_eq!(keys, want);
-        assert_eq!((&v["ack_signal_avg_dbm"], &v["beacon_signal_avg_dbm"]), (&(-51).into(), &(-52).into()));
-        assert_eq!(v.get("tx_packets").and_then(|n| n.as_u64()), tx_packets.map(u64::from));
-    }
+    let kept = serde_json::json!({"type": "wifi", "iface": "wlo1", "connected": true, "tx_retries": 7, "ack_signal_avg_dbm": -51,
+        "beacon_signal_avg_dbm": -52});
+    let left_out = serde_json::json!({"tx_packets": 1, "rx_packets": 1, "tx_bytes": 1, "rx_bytes": 1, "rx_mcs": 9, "rx_nss": 2,
+        "rx_rate_width_mhz": 80, "rx_guard_ns": 800, "chain_signal_avg_dbm": [-50], "wmm": true, "mfp": true, "short_slot": true,
+        "dtim_period": 2, "tx_class_frames": class, "tx_class_retries": class, "tx_class_failed": class, "tx_airtime_us": 1,
+        "rx_airtime_us": 1});
+    assert_eq!(kept_by_the_bundle(&kept, &left_out), kept);
 }
 
-/// Task 0685: the bundle has the new survey counters and shares, 0 also; an absent one stays absent.
+/// Task 0685: the bundle has the two new shares, 0 also, and none of the new survey totals.
 #[test]
-fn a_survey_and_a_channel_load_keep_the_new_counters() {
-    let survey = |entry: serde_json::Value| {
-        bundled(serde_json::json!({"type": "survey", "iface": "wlo1", "entries": [entry]}))["entries"][0].clone()
-    };
-    let load = |value: &serde_json::Value| {
-        let mut line = value.clone();
-        line.as_object_mut().unwrap().insert("type".into(), "channel_load".into());
-        bundled(line)["value"].clone()
-    };
-    let old = serde_json::json!({"freq_mhz": 5180, "in_use": true});
-    let new = serde_json::json!({"freq_mhz": 5180, "in_use": true, "ext_busy_ms": 5, "bss_rx_ms": 0, "scan_ms": 3});
-    assert_eq!((survey(old.clone()), survey(new.clone())), (old, new));
-    let old = serde_json::json!({"iface": "wlo1", "freq_mhz": 5180, "busy_pct": 9.0, "interval_ms": 10_000});
-    let new = serde_json::json!({"iface": "wlo1", "freq_mhz": 5180, "busy_pct": 9.0, "interval_ms": 10_000, "ext_busy_pct": 3.0, "bss_rx_pct": 0.0});
-    assert_eq!((load(&old), load(&new)), (old, new));
+fn a_channel_load_has_the_new_shares_and_a_survey_no_new_total() {
+    let load = serde_json::json!({"type": "channel_load", "iface": "wlo1", "freq_mhz": 5180, "busy_pct": 9.0, "interval_ms": 10_000,
+        "ext_busy_pct": 3.0, "bss_rx_pct": 0.0});
+    let mut seen = bundled(load.clone())["value"].clone();
+    seen.as_object_mut().unwrap().insert("type".into(), "channel_load".into());
+    assert_eq!(seen, load);
+    let entry = serde_json::json!({"freq_mhz": 5180, "in_use": true, "busy_ms": 8});
+    let mut stored = entry.clone();
+    let totals = serde_json::json!({"ext_busy_ms": 5, "bss_rx_ms": 0, "scan_ms": 3});
+    stored.as_object_mut().unwrap().extend(totals.as_object().unwrap().clone());
+    let read: crate::model::SurveyEntry = serde_json::from_value(stored.clone()).unwrap();
+    assert_eq!(serde_json::to_value(read).unwrap(), stored, "each name is a field");
+    assert_eq!(bundled(serde_json::json!({"type": "survey", "iface": "wlo1", "entries": [stored]}))["entries"][0], entry);
+}
+
+/// The bundle copy, without its time, of the station line with the keys `kept` and `left_out`. Each key is a field.
+fn kept_by_the_bundle(kept: &serde_json::Value, left_out: &serde_json::Value) -> serde_json::Value {
+    let mut line = kept.clone();
+    line.as_object_mut().unwrap().extend(left_out.as_object().unwrap().clone());
+    let rec: Record = serde_json::from_value(line.clone()).unwrap();
+    assert_eq!(serde_json::to_value(rec).unwrap(), line, "each name is a field");
+    let mut seen = bundled(line);
+    seen.as_object_mut().unwrap().remove("ts");
+    seen
 }
 
 /// The bundle copy of a stored event line, as a reader loads the line. A `type` key makes it a line of

@@ -73,20 +73,19 @@ impl Redactor {
             mfp: _,
             short_slot: _,
             dtim_period: _,
+            // Two more views of the signal, beside `signal_avg_dbm` (task 0685).
+            ack_signal_avg_dbm,
+            beacon_signal_avg_dbm,
+            // Raw totals of the traffic of the home, as `TxWatchdog::total`: a guest reads the same bundle.
+            tx_packets: _,
+            rx_packets: _,
+            tx_bytes: _,
+            rx_bytes: _,
             tx_class_frames: _,
             tx_class_retries: _,
             tx_class_failed: _,
             tx_airtime_us: _,
             rx_airtime_us: _,
-            // Two more views of the signal, beside `signal_avg_dbm` (task 0685).
-            ack_signal_avg_dbm,
-            beacon_signal_avg_dbm,
-            // The base of `tx_retries` and `tx_failed` (task 0685).
-            tx_packets,
-            // The volume of the home: no value of this line needs it.
-            rx_packets: _,
-            tx_bytes: _,
-            rx_bytes: _,
         } = w;
         Obj::new(ts, "wifi")
             .put("iface", iface)
@@ -103,7 +102,6 @@ impl Redactor {
             .put("rx_bitrate_mbps", rx_bitrate_mbps)
             .put("tx_retries", tx_retries)
             .put("tx_failed", tx_failed)
-            .put("tx_packets", tx_packets)
             .put("beacon_loss", beacon_loss)
             .put("connected_s", connected_s)
             .put("power_save", power_save)
@@ -151,7 +149,19 @@ impl Redactor {
 }
 
 fn survey_entry(e: &SurveyEntry) -> Value {
-    let SurveyEntry { freq_mhz, in_use, noise_dbm, active_ms, busy_ms, rx_ms, tx_ms, ext_busy_ms, bss_rx_ms, scan_ms } = e;
+    let SurveyEntry {
+        freq_mhz,
+        in_use,
+        noise_dbm,
+        active_ms,
+        busy_ms,
+        rx_ms,
+        tx_ms,
+        // Raw totals (task 0685): the two shares of `channel_load` are in the bundle.
+        ext_busy_ms: _,
+        bss_rx_ms: _,
+        scan_ms: _,
+    } = e;
     Obj::part()
         .put("freq_mhz", freq_mhz)
         .put("in_use", in_use)
@@ -160,9 +170,6 @@ fn survey_entry(e: &SurveyEntry) -> Value {
         .put("busy_ms", busy_ms)
         .put("rx_ms", rx_ms)
         .put("tx_ms", tx_ms)
-        .put("ext_busy_ms", ext_busy_ms)
-        .put("bss_rx_ms", bss_rx_ms)
-        .put("scan_ms", scan_ms)
         .done()
 }
 
