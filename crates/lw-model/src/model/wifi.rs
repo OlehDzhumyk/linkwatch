@@ -134,6 +134,14 @@ pub struct WifiStation {
     /// Airtime of the frames received from the access point, in microseconds. Same "absent" as `tx_airtime_us`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rx_airtime_us: Option<u64>,
+    /// Average signal of the acknowledgements from the access point, in dBm. Absent: the driver does not measure it. Some
+    /// drivers give one constant value: a reader compares it over time before it uses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack_signal_avg_dbm: Option<i32>,
+    /// Average signal of the beacons alone, in dBm; `signal_avg_dbm` has the data frames too. Absent: the driver does not
+    /// give it, or no beacon was measured (the kernel then says 0). It can be constant, as `ack_signal_avg_dbm`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beacon_signal_avg_dbm: Option<i32>,
 }
 
 /// Channel survey for one frequency (nl80211 GET_SURVEY). Times are cumulative ms.

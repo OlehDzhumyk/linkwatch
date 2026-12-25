@@ -1847,3 +1847,5 @@ ChannelLoad.ext_busy_pct
 SurveyEntry.bss_rx_ms
 SurveyEntry.ext_busy_ms
 SurveyEntry.scan_ms
+WifiStation.ack_signal_avg_dbm
+WifiStation.beacon_signal_avg_dbm

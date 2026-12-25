@@ -448,7 +448,8 @@ fn a_guest_gets_the_radio_facts_without_the_totals() {
     let totals = serde_json::json!({"tx_packets": 921, "rx_packets": 922, "tx_bytes": 923, "rx_bytes": 924, "tx_class_frames": class,
         "tx_class_retries": class, "tx_class_failed": class, "tx_airtime_us": 925, "rx_airtime_us": 926});
     let kept = serde_json::json!({"iface": "wlo1", "connected": true, "tx_retries": 5, "rx_mcs": 9, "rx_nss": 2, "rx_rate_width_mhz": 80,
-        "rx_guard_ns": 800, "chain_signal_avg_dbm": [-50, -53], "wmm": true, "mfp": false, "short_slot": true, "dtim_period": 2});
+        "rx_guard_ns": 800, "chain_signal_avg_dbm": [-50, -53], "wmm": true, "mfp": false, "short_slot": true, "dtim_period": 2,
+        "ack_signal_avg_dbm": -51, "beacon_signal_avg_dbm": -52});
     let mut stored = kept.clone();
     stored.as_object_mut().unwrap().extend(totals.as_object().unwrap().clone());
     let station: crate::model::WifiStation = serde_json::from_value(stored.clone()).unwrap();

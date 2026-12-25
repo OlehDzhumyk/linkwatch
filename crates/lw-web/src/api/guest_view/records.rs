@@ -141,6 +141,8 @@ pub(super) fn drop_network_ids(w: &mut WifiStation) {
         mfp: _,
         short_slot: _,
         dtim_period: _,
+        ack_signal_avg_dbm: _,
+        beacon_signal_avg_dbm: _,
     } = w;
     (*ssid, *bssid) = (None, None);
     (*tx_packets, *rx_packets, *tx_bytes, *rx_bytes) = (None, None, None, None);

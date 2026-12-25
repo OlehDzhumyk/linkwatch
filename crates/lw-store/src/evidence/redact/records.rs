@@ -78,6 +78,9 @@ impl Redactor {
             tx_class_failed: _,
             tx_airtime_us: _,
             rx_airtime_us: _,
+            // Two more views of the signal, beside `signal_avg_dbm` (task 0685).
+            ack_signal_avg_dbm,
+            beacon_signal_avg_dbm,
             // The base of `tx_retries` and `tx_failed` (task 0685).
             tx_packets,
             // The volume of the home: no value of this line needs it.
@@ -94,6 +97,8 @@ impl Redactor {
             .put("width_mhz", width_mhz)
             .put("signal_dbm", signal_dbm)
             .put("signal_avg_dbm", signal_avg_dbm)
+            .put("ack_signal_avg_dbm", ack_signal_avg_dbm)
+            .put("beacon_signal_avg_dbm", beacon_signal_avg_dbm)
             .put("tx_bitrate_mbps", tx_bitrate_mbps)
             .put("rx_bitrate_mbps", rx_bitrate_mbps)
             .put("tx_retries", tx_retries)

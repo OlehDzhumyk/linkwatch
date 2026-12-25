@@ -510,22 +510,23 @@ fn a_station_keeps_the_frame_count_and_no_volume() {
         "rx_guard_ns": 800, "chain_signal_avg_dbm": [-50], "wmm": true, "mfp": true, "short_slot": true, "dtim_period": 2,
         "tx_class_frames": class, "tx_class_retries": class, "tx_class_failed": class, "tx_airtime_us": 1, "rx_airtime_us": 1});
     let station: WifiStation = serde_json::from_value({
-        let mut line = serde_json::json!({"iface": "wlo1", "connected": true});
+        let mut line = serde_json::json!({"iface": "wlo1", "connected": true, "ack_signal_avg_dbm": -51, "beacon_signal_avg_dbm": -52});
         line.as_object_mut().unwrap().extend(left_out.as_object().unwrap().clone());
         line
     })
     .unwrap();
-    assert_eq!(serde_json::to_value(&station).unwrap().as_object().unwrap().len(), 2 + left_out.as_object().unwrap().len());
+    assert_eq!(serde_json::to_value(&station).unwrap().as_object().unwrap().len(), 4 + left_out.as_object().unwrap().len());
     for tx_packets in [None, Some(0), Some(70)] {
         let rec = Record::Wifi(WifiStation { tx_packets, tx_retries: Some(7), ..station.clone() });
         let e = crate::model::Envelope { v: 1, run: "r".into(), seq: 1, ts: t0(), mono_ns: 0, rec };
         let (_, v) = redact::Redactor::new([&e]).line(&e).unwrap();
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        let mut want = vec!["connected", "iface", "ts", "tx_retries", "type"];
+        let mut want = vec!["ack_signal_avg_dbm", "beacon_signal_avg_dbm", "connected", "iface", "ts", "tx_retries", "type"];
         want.extend(tx_packets.map(|_| "tx_packets"));
         want.sort_unstable();
         assert_eq!(keys, want);
+        assert_eq!((&v["ack_signal_avg_dbm"], &v["beacon_signal_avg_dbm"]), (&(-51).into(), &(-52).into()));
         assert_eq!(v.get("tx_packets").and_then(|n| n.as_u64()), tx_packets.map(u64::from));
     }
 }

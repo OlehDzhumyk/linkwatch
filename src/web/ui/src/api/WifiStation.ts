@@ -134,4 +134,14 @@ tx_airtime_us?: number,
 /**
  * Airtime of the frames received from the access point, in microseconds. Same "absent" as `tx_airtime_us`.
  */
-rx_airtime_us?: number, };
+rx_airtime_us?: number, 
+/**
+ * Average signal of the acknowledgements from the access point, in dBm. Absent: the driver does not measure it. Some
+ * drivers give one constant value: a reader compares it over time before it uses it.
+ */
+ack_signal_avg_dbm?: number, 
+/**
+ * Average signal of the beacons alone, in dBm; `signal_avg_dbm` has the data frames too. Absent: the driver does not
+ * give it, or no beacon was measured (the kernel then says 0). It can be constant, as `ack_signal_avg_dbm`.
+ */
+beacon_signal_avg_dbm?: number, };

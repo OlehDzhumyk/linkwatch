@@ -134,6 +134,8 @@ fn station() -> WifiStation {
         tx_class_failed: Some(class_counts()),
         tx_airtime_us: Some(1),
         rx_airtime_us: Some(1),
+        ack_signal_avg_dbm: Some(-50),
+        beacon_signal_avg_dbm: Some(-50),
     }
 }
 

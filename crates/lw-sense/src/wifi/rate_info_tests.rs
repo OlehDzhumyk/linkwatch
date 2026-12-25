@@ -217,6 +217,8 @@ const CHAIN_SIGNAL_AVG: u16 = 26;
 const TID_STATS: u16 = 31;
 const RX_DURATION: u16 = 32;
 const TX_DURATION: u16 = 39;
+const BEACON_SIGNAL_AVG: u16 = 30;
+const ACK_SIGNAL_AVG: u16 = 35;
 const R_SHORT_GI: u16 = 4;
 const R_5: u16 = 12;
 const R_HE_GI: u16 = 15;
@@ -225,7 +227,7 @@ const R_EHT_GI: u16 = 21;
 
 /// The keys of task 0685 in the stored line of `st`, with their values.
 fn new_keys(st: &WifiStation) -> serde_json::Value {
-    const NEW: [&str; 18] = [
+    const NEW: [&str; 20] = [
         "tx_packets",
         "rx_packets",
         "tx_bytes",
@@ -244,6 +246,8 @@ fn new_keys(st: &WifiStation) -> serde_json::Value {
         "tx_class_failed",
         "tx_airtime_us",
         "rx_airtime_us",
+        "ack_signal_avg_dbm",
+        "beacon_signal_avg_dbm",
     ];
     let mut line = serde_json::to_value(st).unwrap();
     line.as_object_mut().unwrap().retain(|k, _| NEW.contains(&k.as_str()));
@@ -327,6 +331,16 @@ fn the_average_of_each_chain_is_there_for_all_or_absent() {
     assert_eq!(avg(&[]).chain_signal_avg_dbm, None);
 }
 
+/// L4 of the platform maximum: the signal of the acknowledgements and of the beacons. 0 is no measurement.
+#[test]
+fn the_second_signal_values_are_a_signal_or_absent() {
+    let st = |ack: i8, beacon: i8| new_keys(&parse(&[nla(ACK_SIGNAL_AVG, &[ack as u8]), nla(BEACON_SIGNAL_AVG, &[beacon as u8])]));
+    assert_eq!(st(-61, -128), serde_json::json!({"ack_signal_avg_dbm": -61, "beacon_signal_avg_dbm": -128}));
+    assert_eq!(st(0, -48), serde_json::json!({"beacon_signal_avg_dbm": -48}));
+    assert_eq!(st(-48, 0), serde_json::json!({"ack_signal_avg_dbm": -48}));
+    assert_eq!(st(5, 127), serde_json::json!({}), "a value above 0 dBm is no signal of an access point");
+}
+
 /// V33. WME is bit 3 and MFP is bit 4 of the mask and of the set.
 #[test]
 fn a_flag_without_its_mask_bit_is_not_known() {
@@ -403,6 +417,8 @@ fn a_bad_attribute_of_task_0685_loses_only_its_field() {
         (RX_DURATION, 1u64.to_ne_bytes().to_vec(), &["rx_airtime_us"]),
         (RX_RATE, [byte(R_VHT_MCS, 1), byte(R_VHT_NSS, 1)].concat(), &["rx_mcs", "rx_nss", "rx_rate_width_mhz", "rx_guard_ns"]),
         (CHAIN_SIGNAL_AVG, byte(0, (-50i8) as u8), &["chain_signal_avg_dbm"]),
+        (ACK_SIGNAL_AVG, vec![(-50i8) as u8], &["ack_signal_avg_dbm"]),
+        (BEACON_SIGNAL_AVG, vec![(-50i8) as u8], &["beacon_signal_avg_dbm"]),
         (STA_FLAGS, [0x18u32.to_ne_bytes(), 0u32.to_ne_bytes()].concat(), &["wmm", "mfp"]),
         (BSS_PARAM, byte(4, 1), &["short_slot", "dtim_period"]),
         (TID_STATS, (0..17).flat_map(|n| tid(n, [Some(1); 3])).collect(), &["tx_class_frames", "tx_class_retries", "tx_class_failed"]),
@@ -413,7 +429,7 @@ fn a_bad_attribute_of_task_0685_loses_only_its_field() {
         parse(&info)
     };
     let whole = new_keys(&station(None));
-    assert_eq!(whole.as_object().unwrap().len(), 18, "each new field is in the row that must lose it: {whole}");
+    assert_eq!(whole.as_object().unwrap().len(), 20, "each new field is in the row that must lose it: {whole}");
     for (kind, _, fields) in &good {
         let st = station(Some(*kind));
         let mut want = whole.clone();

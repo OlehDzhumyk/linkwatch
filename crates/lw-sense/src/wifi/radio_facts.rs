@@ -1,5 +1,5 @@
 //! More facts of the GET_STATION reply that linkwatch asks for (task 0685): frames, bytes and airtime, the
-//! received rate, the average signal per antenna, the flags of the connection, and the counts per priority class.
+//! received rate, the average signal per antenna, of the acknowledgements and of the beacons, the flags of the connection, and the counts per priority class.
 //!
 //! No request is new: the kernel sends these attributes today. The rule of `rate_info` applies: an absent or bad
 //! attribute costs its own field only. What the kernel sends (`net/wireless/nl80211.c` and
@@ -37,6 +37,9 @@ pub(super) fn apply(info: &[Attr<'_>], st: &mut WifiStation) {
     }
     st.chain_signal_avg_dbm =
         find(info, STA_INFO_CHAIN_SIGNAL_AVG).and_then(|a| chain_signals(&a)).filter(|chains| chains.iter().all(|&dbm| dbm < 0));
+    let signal = |k| find(info, k).and_then(|a| a.i8()).filter(|&dbm| dbm < 0).map(i32::from);
+    st.ack_signal_avg_dbm = signal(STA_INFO_ACK_SIGNAL_AVG);
+    st.beacon_signal_avg_dbm = signal(STA_INFO_BEACON_SIGNAL_AVG);
     let flag = |bit| find(info, STA_INFO_STA_FLAGS).and_then(|a| sta_flag(&a, bit));
     (st.wmm, st.mfp) = (flag(STA_FLAG_WME), flag(STA_FLAG_MFP));
     (st.short_slot, st.dtim_period) = find(info, STA_INFO_BSS_PARAM).map(|a| bss_param(&a)).unwrap_or_default();

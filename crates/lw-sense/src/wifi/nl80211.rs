@@ -165,6 +165,10 @@ pub const STA_INFO_TID_STATS: u16 = 31;
 pub const STA_INFO_RX_DURATION: u16 = 32;
 /// NL80211_STA_INFO_TX_DURATION (u64, microseconds)
 pub const STA_INFO_TX_DURATION: u16 = 39;
+/// NL80211_STA_INFO_BEACON_SIGNAL_AVG (u8, signed dBm)
+pub const STA_INFO_BEACON_SIGNAL_AVG: u16 = 30;
+/// NL80211_STA_INFO_ACK_SIGNAL_AVG (u8, signed dBm)
+pub const STA_INFO_ACK_SIGNAL_AVG: u16 = 35;
 
 // enum nl80211_sta_flags: the bit numbers in mask and set
 /// NL80211_STA_FLAG_WME
