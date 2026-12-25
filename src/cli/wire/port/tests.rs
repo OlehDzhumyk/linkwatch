@@ -4,9 +4,8 @@
 use super::*;
 use crate::cli::test_log::Log;
 use lw_run::SurfaceStart;
-use std::cell::RefCell;
-use tokio::sync::oneshot;
-use tokio::time::{Instant, timeout};
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::timeout;
 
 /// What one try gives; None is a free port.
 type Try = Option<ErrorKind>;
@@ -41,31 +40,37 @@ async fn the_start_is_over_directly_after_the_first_try() {
     }
 }
 
-/// Runs the tries with the results `plan`: the listener, the pauses in seconds, and the log.
-async fn run(plan: &[Try]) -> (Option<TcpListener>, Vec<u64>, Log) {
+/// Runs the tries with the results `plan`: the listener, and the log. Each try is told on `tried`.
+async fn run(plan: &[Try], tried: mpsc::UnboundedSender<()>) -> (Option<TcpListener>, Log) {
     let log = Log::default();
     let _capture = log.capture();
     let (starting, _start) = SurfaceStart::begin();
     let (_stop, stop) = watch::channel(false);
-    let at = RefCell::new(Vec::new());
+    let mut rest = plan.iter();
     let open = || {
-        let next = plan[at.borrow().len()];
-        at.borrow_mut().push(Instant::now());
-        result_of(next)
+        tried.send(()).unwrap();
+        result_of(*rest.next().expect("a try after the last one of the plan"))
     };
     let listener = listen(open, starting, stop).await;
-    assert_eq!(at.borrow().len(), plan.len(), "the tries ended early");
-    let pauses = at.borrow().windows(2).map(|w| (w[1] - w[0]).as_secs()).collect();
-    (listener, pauses, log)
+    assert_eq!(rest.len(), 0, "the tries ended early");
+    (listener, log)
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_busy_port_is_tried_until_it_is_free_with_one_line() {
     let mut plan = vec![Some(ErrorKind::AddrInUse); 8];
     plan.push(None);
-    let (listener, pauses, log) = run(&plan).await;
+    let (told, mut tried) = mpsc::unbounded_channel();
+    let near = Duration::from_millis(100);
+    let pauses = async {
+        tried.recv().await.unwrap();
+        for pause in [2, 4, 8, 16, 32, 60, 60, 60].map(Duration::from_secs) {
+            assert!(timeout(pause - near, tried.recv()).await.is_err(), "a try before {pause:?}");
+            assert!(timeout(near * 2, tried.recv()).await.is_ok(), "no try after {pause:?}");
+        }
+    };
+    let ((listener, log), ()) = tokio::join!(run(&plan, told), pauses);
     assert!(listener.is_some());
-    assert_eq!(pauses, [2, 4, 8, 16, 32, 60, 60, 60]);
     let lines = log.lines_with("web UI not available");
     assert!(lines.len() == 1 && lines[0].contains("test cause; the service tries again, at most 60 s apart"), "{lines:?}");
 }
@@ -74,7 +79,8 @@ async fn a_busy_port_is_tried_until_it_is_free_with_one_line() {
 #[tokio::test(start_paused = true)]
 async fn an_address_that_comes_later_gets_the_server() {
     let (absent, busy) = (Some(ErrorKind::AddrNotAvailable), Some(ErrorKind::AddrInUse));
-    let (listener, _, log) = run(&[absent, absent, busy, absent, busy, None]).await;
+    let (told, _tried) = mpsc::unbounded_channel();
+    let (listener, log) = run(&[absent, absent, busy, absent, busy, None], told).await;
     assert!(listener.is_some());
     assert_eq!(log.lines_with("web UI not available").len(), 2, "{}", log.text());
 }
@@ -82,7 +88,8 @@ async fn an_address_that_comes_later_gets_the_server() {
 #[tokio::test(start_paused = true)]
 async fn an_error_that_no_try_repairs_has_one_line_and_no_next_try() {
     for kind in [ErrorKind::PermissionDenied, ErrorKind::InvalidInput, ErrorKind::Unsupported] {
-        let (listener, _, log) = run(&[Some(kind)]).await;
+        let (told, _tried) = mpsc::unbounded_channel();
+        let (listener, log) = run(&[Some(kind)], told).await;
         assert!(listener.is_none());
         let lines = log.lines_with("web UI not available");
         assert!(lines.len() == 1 && lines[0].contains("test cause; the service does not try again"), "{kind}: {lines:?}");
@@ -95,11 +102,9 @@ async fn a_stop_ends_the_pause_at_once() {
     let (stop_tx, stop) = watch::channel(false);
     let tries = tokio::spawn(listen(|| result_of(Some(ErrorKind::AddrInUse)), starting, stop));
     start.over().await;
-    tokio::time::sleep(Duration::from_secs(300)).await; // the pause is 60 s now
-    let stopped = Instant::now();
     stop_tx.send(true).unwrap();
-    assert!(tries.await.unwrap().is_none());
-    assert_eq!(stopped.elapsed(), Duration::ZERO, "the stop waits for the pause");
+    let ended = timeout(Duration::from_millis(100), tries).await.expect("the stop waits for the pause of 2 s");
+    assert!(ended.unwrap().is_none());
 }
 
 /// The kinds that decide come from the kernel, through the error that names the address.
