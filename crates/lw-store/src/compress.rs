@@ -7,8 +7,10 @@
 //! When the day has a `.gz` already (a stop before the delete, or a new plain file after a
 //! restart on the same day), its lines and those of the `.jsonl` go into the new file, each one
 //! time ([`merge`]). A damaged `.gz` gives the lines that can be read; the journal says what was
-//! dropped (task 0802).
+//! dropped (task 0802). A line longer than `read::MAX_LINE`, which no reader takes, stays when the day
+//! has no `.gz` yet. When two files are joined it is dropped, and the journal gives the count.
 
+use crate::read::MAX_LINE;
 use crate::session_id::journal_path;
 use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
@@ -27,6 +29,8 @@ pub(crate) enum Stage {
     Created,
     /// The temporary file is complete, not read back and not renamed yet.
     Written,
+    /// The temporary file was read back and is not renamed yet.
+    ReadBack,
     /// The new `.gz` is in place and the `.jsonl` is still there.
     Renamed,
 }
@@ -77,19 +81,35 @@ fn replace_gz(src: &Path, gz: &Path, tmp: &Path, old: Option<OldGz>, at: &dyn Fn
     if read_back(tmp)? != written {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the new .gz does not read back as it was written"));
     }
+    at(Stage::ReadBack);
     fs::rename(tmp, gz)?;
-    if damage.is_some() || merged.unreadable > 0 {
+    log_dropped(gz, old_bytes, damage.as_deref(), &merged);
+    Ok(())
+}
+
+/// Says in the journal what the new `.gz` does not have.
+fn log_dropped(gz: &Path, old_bytes: u64, damage: Option<&str>, merged: &Merged) {
+    if let Some(damage) = damage {
         tracing::warn!(
             path = %journal_path(gz),
-            damage = damage.as_deref().unwrap_or("none"),
+            damage,
             old_bytes,
             lines_only_there = merged.only_in_gz,
             unreadable_lines = merged.unreadable,
-            "store: damaged .gz of a day replaced: its readable lines and the plain file are in the new one, the rest of it is dropped"
+            "store: damaged .gz of a day replaced: the new one also has its readable lines, the rest of it is dropped"
         );
     }
-    Ok(())
+    if merged.too_long_plain + merged.too_long_gz > 0 {
+        tracing::warn!(
+            path = %journal_path(gz),
+            in_plain_file = merged.too_long_plain,
+            in_old_gz = merged.too_long_gz,
+            max_bytes = MAX_LINE,
+            "store: dropped lines that are too long for each reader while the two files of a day were joined"
+        );
+    }
 }
+
 /// The CRC-32 and the length of uncompressed data.
 type Digest = (u32, u32);
 
@@ -116,6 +136,7 @@ fn read_back(gz: &Path) -> io::Result<Digest> {
     io::copy(&mut MultiGzDecoder::new(BufReader::new(File::open(gz)?)), &mut out)?;
     Ok((out.crc().sum(), out.crc().amount()))
 }
+
 /// `samples-20260101.jsonl` -> `samples-20260101.jsonl.gz`.
 pub(crate) fn gz_path(src: &Path) -> PathBuf {
     let mut s = src.as_os_str().to_owned();

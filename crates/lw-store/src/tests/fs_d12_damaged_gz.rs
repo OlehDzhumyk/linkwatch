@@ -10,9 +10,13 @@ use std::ops::Range;
 const DAY_FILE: &str = "events-20260201.jsonl";
 
 fn line(seq: u64) -> String {
+    line_of("r", seq)
+}
+
+fn line_of(run: &str, seq: u64) -> String {
     let env = Envelope {
         v: 1,
-        run: "r".into(),
+        run: run.into(),
         seq,
         ts: t(2026, 2, 1, 10, 0, 0) + chrono::TimeDelta::seconds(seq as i64),
         mono_ns: seq,
@@ -120,6 +124,8 @@ enum Plain {
     Lines(u64, u64),
     /// These seqs, and then the first half of the next line.
     Cut(u64, u64),
+    /// These seqs, written by another run: other lines than those of the `.gz` with the same seq.
+    OtherRun(u64, u64),
 }
 
 /// A session folder with the two files.
@@ -132,6 +138,7 @@ fn day(gz: Gz, plain: Plain) -> tempfile::TempDir {
     match plain {
         Plain::Absent => {}
         Plain::Lines(from, to) => fs::write(&src, lines(from..to)).unwrap(),
+        Plain::OtherRun(from, to) => fs::write(&src, (from..to).map(|s| line_of("q", s)).collect::<String>()).unwrap(),
         Plain::Cut(from, to) => fs::write(&src, lines(from..to) + &line(to)[..30]).unwrap(),
     }
     d
@@ -156,8 +163,8 @@ fn names(dir: &Path) -> Vec<String> {
 #[test]
 fn fs_d12_a_start_puts_every_readable_line_of_both_files_in_one_gz() {
     use Gz::*;
-    use Plain::{Cut as Torn, Lines as Good};
-    let rows: [(Gz, Plain, Range<u64>); 26] = [
+    use Plain::{Cut as Torn, Lines as Good, OtherRun};
+    let rows: [(Gz, Plain, Range<u64>); 28] = [
         (Absent, Good(0, 100), 0..100),
         (Absent, Torn(0, 100), 0..100),
         (Lines(0, 100), Plain::Absent, 0..100),
@@ -184,6 +191,8 @@ fn fs_d12_a_start_puts_every_readable_line_of_both_files_in_one_gz() {
         (Empty, Good(0, 100), 0..100),
         (Empty, Torn(0, 100), 0..100),
         (Tail, Good(90, 120), 0..120),
+        (Lines(0, 100), OtherRun(90, 110), 0..110),
+        (Checksum, OtherRun(90, 110), 0..110),
     ];
     for (gz, plain, want) in rows {
         let d = day(gz, plain);
@@ -192,7 +201,11 @@ fn fs_d12_a_start_puts_every_readable_line_of_both_files_in_one_gz() {
         once.dedup();
         assert_eq!(once, before, "{gz:?} {plain:?}: a line is read two times before the start");
         start(d.path());
-        let want: Vec<u64> = want.collect();
+        let mut want: Vec<u64> = want.collect();
+        if let OtherRun(from, _) = plain {
+            want.extend(from..100); // both runs have a line with these seqs
+            want.sort_unstable();
+        }
         assert_eq!(read_day(d.path()), (want.clone(), 0), "{gz:?} {plain:?}");
         assert!(before.iter().all(|s| want.contains(s)), "{gz:?} {plain:?}: a line was readable only before the start");
         assert_eq!(names(d.path()), [format!("{DAY_FILE}.gz")], "{gz:?} {plain:?}");
@@ -219,6 +232,7 @@ fn fs_d12_a_damaged_gz_without_a_plain_file_is_not_touched() {
 /// next start, and that start ends the exchange. A temporary file of an old run is there too.
 #[test]
 fn fs_d12_a_stop_at_each_step_of_the_exchange_loses_no_line() {
+    use compress::Stage::{ReadBack, Renamed};
     let rows = [
         (Gz::Absent, Plain::Lines(0, 100)),
         (Gz::Cut, Plain::Lines(5, 100)),
@@ -240,7 +254,8 @@ fn fs_d12_a_stop_at_each_step_of_the_exchange_loses_no_line() {
         })
         .unwrap();
         let stops = stops.into_inner().unwrap();
-        assert!(stops.iter().any(|(at, _)| *at == compress::Stage::Renamed));
+        let reached: Vec<_> = stops.iter().map(|(at, _)| *at).collect();
+        assert!(reached.ends_with(&[ReadBack, Renamed]) || reached == [Renamed], "{reached:?}");
         for (at, copy) in stops {
             assert_eq!(read_day(copy.path()).0, want, "{gz:?} {plain:?}: read after a stop at {at:?}");
             start(copy.path());
@@ -345,4 +360,42 @@ fn fs_d12_the_journal_says_what_was_dropped_of_a_damaged_gz() {
     assert_named(&log, d.path(), "damaged .gz of a day replaced", &format!("{STAMP}/{DAY_FILE}.gz"), &gz);
     let shown = log.visible().join("\n");
     assert!(shown.contains("lines_only_there=49") && shown.contains("unreadable_lines=1"), "{shown}");
+}
+
+/// Review 0802 r1 f1: a line longer than a reader takes is dropped when two files are joined. The
+/// journal says it in its own words, and calls a `.gz` damaged only when it is.
+#[test]
+fn fs_d12_a_dropped_long_line_is_not_called_a_damaged_gz() {
+    use crate::session_id::log_tests::SESSION;
+    let with_long = |a: Range<u64>, b: Range<u64>| lines(a) + &"x".repeat(read::MAX_LINE + 5) + "\n" + &lines(b);
+    let whole = |text: &str| gzip(text, Compression::fast());
+    let damaged = |text: &str| [whole(text), b"no gzip".to_vec()].concat();
+    // The .gz, the plain file; the long lines dropped of the plain file and of a whole .gz; the lines
+    // dropped of a damaged .gz.
+    let rows = [
+        (whole(&lines(0..100)), with_long(100..110, 110..120), Some((1, 0)), None),
+        (damaged(&lines(0..100)), with_long(100..110, 110..120), Some((1, 0)), Some(0)),
+        (whole(&with_long(0..50, 50..100)), lines(100..120), Some((0, 1)), None),
+        (damaged(&with_long(0..50, 50..100)), lines(100..120), None, Some(1)),
+    ];
+    for (n, (gz, plain, long, unreadable)) in rows.into_iter().enumerate() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(SESSION);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(DAY_FILE), plain).unwrap();
+        fs::write(compress::gz_path(&dir.join(DAY_FILE)), gz).unwrap();
+        let (log, _g) = crate::session_id::capture::capture();
+        start(&dir);
+        assert_eq!(read_day(&dir), ((0..120).collect(), 0), "row {n}");
+        let shown: Vec<String> = log.visible();
+        let one = |text: &str| shown.iter().filter(|l| l.contains(text)).cloned().collect::<Vec<_>>();
+        let (of_damage, of_long) = (one("damaged .gz"), one("too long for each reader"));
+        assert_eq!((of_damage.len(), of_long.len()), (unreadable.iter().len(), long.iter().len()), "row {n}: {shown:?}");
+        if let Some(count) = unreadable {
+            assert!(of_damage[0].contains(&format!("unreadable_lines={count}")), "row {n}: {of_damage:?}");
+        }
+        if let Some((plain, gz)) = long {
+            assert!(of_long[0].contains(&format!("in_plain_file={plain} in_old_gz={gz}")), "row {n}: {of_long:?}");
+        }
+    }
 }

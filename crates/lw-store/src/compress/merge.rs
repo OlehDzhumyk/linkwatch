@@ -38,7 +38,7 @@ struct Source {
     gz: bool,
     /// Why the `.gz` ended before its end.
     damage: Option<io::Error>,
-    /// Lines longer than `read::MAX_LINE`: no reader takes them.
+    /// Lines longer than `read::MAX_LINE`: no reader takes them, and [`merge`] drops them.
     too_long: u64,
 }
 
@@ -107,11 +107,17 @@ fn keys(source: &mut Source) -> io::Result<HashSet<u64>> {
     Ok(keys)
 }
 
-/// What [`merge`] did not take over from the damaged `.gz`, and what it took only from there.
+/// The counts of [`merge`] for the journal.
 #[derive(Debug, Default)]
 pub(super) struct Merged {
+    /// Lines that only the damaged `.gz` had.
     pub only_in_gz: u64,
+    /// Lines of the damaged `.gz` that no reader takes: dropped.
     pub unreadable: u64,
+    /// Lines longer than `read::MAX_LINE` of the plain file: dropped.
+    pub too_long_plain: u64,
+    /// The same for a whole `.gz`.
+    pub too_long_gz: u64,
 }
 
 /// Writes each line of the two files to `out` one time, in the order of `seq`. Of a line in both
@@ -131,8 +137,6 @@ pub(super) fn merge(gz: &Path, src: &Path, old: OldGz, out: &mut impl Write) -> 
                 return Ok(Some(line));
             }
         }
-        done.unreadable += second.too_long;
-        second.too_long = 0;
         Ok(None)
     };
     let (mut a, mut b) = (first.next()?, next_new(&mut done)?);
@@ -150,6 +154,12 @@ pub(super) fn merge(gz: &Path, src: &Path, old: OldGz, out: &mut impl Write) -> 
             out.write_all(b"\n")?;
         }
     }
-    done.unreadable += first.too_long;
+    if damaged {
+        done.too_long_plain = first.too_long;
+        done.unreadable += second.too_long;
+    } else {
+        done.too_long_gz = first.too_long;
+        done.too_long_plain = second.too_long;
+    }
     Ok(done)
 }
