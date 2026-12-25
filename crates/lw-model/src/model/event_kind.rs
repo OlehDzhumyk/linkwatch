@@ -169,6 +169,8 @@ pub enum EventKind {
     ReaderState(crate::ReaderStateEvent),
     /// A notice of the kernel about the radio link (task 0649). No event: see `radio_notice_support`.
     RadioNotice(crate::RadioNoticeEvent),
+    /// What the router says over UPnP: NAT, port rules, IPv6 firewall, restart number (task 0687). No event: not read.
+    RouterFacts(crate::RouterFactsEvent),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,

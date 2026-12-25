@@ -341,6 +341,8 @@ mod radio_notice; // task 0649
 pub use radio_notice::{RadioNotice, RadioNoticeEvent, RadioNoticeSupport, radio_notice_support};
 mod reader_state; // task 0667
 pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
+mod router_facts; // task 0687
+pub use router_facts::{NoFactCause, NoFacts, RouterConnection, RouterFactsEvent};
 mod speed;
 pub use speed::{SpeedResult, SpeedTcp};
 pub mod mark; // task 0428

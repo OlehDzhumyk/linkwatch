@@ -13,6 +13,10 @@ use serde::{Deserialize, Serialize};
 pub enum PublicAddrSource {
     /// A STUN Binding answer (RFC 8489) from a server of `targets.stun`.
     Stun,
+    /// The outside address that the router of the path says over UPnP (`GetExternalIPAddress`, task 0687). The class
+    /// `cgnat` or `private`: one more NAT is behind the router. `unknown` here: a global address. The router says it
+    /// and nobody on the internet saw it, so the class is never `public`.
+    Upnp,
     /// A source this version does not know (for example from a newer version).
     #[serde(other)]
     Other,
@@ -38,6 +42,8 @@ pub enum PublicAddrClass {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct PublicAddrEvent {
+    /// The path. With the source `upnp`: the path whose gateway is the router, a wired one before Wi-Fi; empty when
+    /// no path of the run has it as its gateway now.
     pub iface: String,
     pub source: PublicAddrSource,
     /// The first 16 hex digits of SHA-256(salt || address octets). The port is not part of it.
