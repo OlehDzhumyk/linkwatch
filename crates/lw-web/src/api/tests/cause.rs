@@ -1,10 +1,14 @@
 //! Task 0843 (review 0840 r2 f3): the limit of the journal lines with the cause of a 500.
 
 use super::guest_routes::{FREE, body, fixture, target_for};
-use crate::Role;
-use crate::api::CauseLimit;
+use crate::api::guest_names::Reader;
+use crate::api::{ApiResult, CauseLimit, blocking, cause::note_cause, guest_view::answer, internal};
 use crate::limits::{CAUSE_LINES_MAX, CAUSE_WINDOW};
+use crate::{AppState, Role};
+use axum::extract::State;
+use axum::routing::get;
 use std::time::Duration;
+use tower_service::Service;
 
 /// H1: the route and the cause make a line; the count is of the lines left out since the last one.
 #[test]
@@ -44,8 +48,8 @@ fn endless_causes_all_appear_and_take_bounded_memory() {
     }
 }
 
-/// H2: a guest that asks 500 times. Each answer is as before; the journal has one line for the route and
-/// one for another route, and after the window one more with the count.
+/// H2: a guest that asks 500 times. Each answer is as before; the journal has one line, and
+/// after the window one more with the count.
 #[tokio::test]
 async fn many_requests_of_a_guest_write_one_line_with_the_cause() {
     let f = fixture().await;
@@ -69,4 +73,50 @@ async fn many_requests_of_a_guest_write_one_line_with_the_cause() {
     ask().await;
     let shown = written();
     assert!(shown.len() == 2 && shown[1].contains(&os_error) && shown[1].contains("(499 more since the last line)"), "{shown:?}");
+}
+
+/// The status code of `path` from routes that fail, behind [`note_cause`]: at once, with a panic in a
+/// blocking read, and with a panic in the copy for a guest.
+async fn failing(st: &AppState, path: &str) -> u16 {
+    let read = async |State(st): State<AppState>| -> ApiResult { blocking(&st, || panic!("a planted panic")).await };
+    let copy = async || answer(&Reader::Guest(Default::default()), || panic!("a planted panic")).await;
+    let mut app = axum::Router::new()
+        .route("/fails", get(async || internal("disk error")))
+        .route("/read", get(read))
+        .route("/copy", get(copy))
+        .layer(axum::middleware::from_fn_with_state(st.clone(), note_cause))
+        .with_state(st.clone());
+    let req = axum::http::Request::builder().uri(path).body(axum::body::Body::empty()).unwrap();
+    app.call(req).await.unwrap().status().as_u16()
+}
+
+/// Review r1 f1: a client that goes away while its request waits for the names takes no line with it:
+/// the next request writes the first line of the cause.
+#[tokio::test]
+async fn a_client_that_disconnects_hides_no_cause() {
+    let f = fixture().await;
+    let (lines, _g) = crate::pairing_routes::log_tests::capture();
+    let held = f.state.guest_names.hold().await;
+    {
+        let mut gone = std::pin::pin!(failing(&f.state, "/fails"));
+        assert!(futures::poll!(gone.as_mut()).is_pending(), "the request does not wait for the names");
+    }
+    drop(held);
+    assert_eq!(failing(&f.state, "/fails").await, 500);
+    let shown = lines.visible();
+    assert_eq!(shown.iter().filter(|t| t.contains("internal error of /fails: disk error")).count(), 1, "{shown:?}");
+}
+
+/// Review r1 f2: a panic of our code is one cause, whatever task it was in.
+#[tokio::test]
+async fn a_panic_is_one_cause() {
+    let f = fixture().await;
+    let (lines, _g) = crate::pairing_routes::log_tests::capture();
+    for path in ["/read", "/copy"] {
+        for _ in 0..50 {
+            assert_eq!(failing(&f.state, path).await, 500, "{path}");
+        }
+        let shown: Vec<_> = lines.visible().into_iter().filter(|t| t.contains(&format!("internal error of {path}:"))).collect();
+        assert!(shown.len() == 1 && shown[0].contains("(a panic)"), "{path}: {shown:?}");
+    }
 }

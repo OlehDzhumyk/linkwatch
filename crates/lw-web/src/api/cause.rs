@@ -49,9 +49,9 @@ impl Default for CauseLimit {
 }
 
 impl CauseLimit {
-    /// Whether the line of `cause` is written `now` (time since the server start): the count of the lines left out before it, or
-    /// `None` when this one is left out too. The first line of a cause is always written: a full table
-    /// forgets the oldest line, with its count.
+    /// Whether the line of `cause` is written `now` (time since the server start): the count of the lines
+    /// left out before it, or `None` when this one is left out too. The first line of a cause is always
+    /// written: a full table forgets the oldest line, with its count.
     pub(super) fn line_at(&self, route: &str, cause: &str, now: Duration) -> Option<u64> {
         let key = self.keys.hash_one((route, cause));
         let mut lines = self.lines.lock().unwrap_or_else(|e| e.into_inner());
@@ -89,8 +89,10 @@ pub(super) async fn note_cause(State(st): State<AppState>, req: Request, next: N
         return resp;
     }
     let cause = resp.extensions().get::<Cause>().map_or("not known", |c| c.0.as_str());
+    // Before the limit counts the line: a client that goes away in this wait drops the request here. No
+    // `await` between the count and the line, or a line that nobody wrote hides the next ones.
+    let names = st.guest_names.get(&st).await;
     if let Some(left_out) = st.causes.line(&route, cause) {
-        let names = st.guest_names.get(&st).await;
         let more = if left_out > 0 { format!(" ({left_out} more since the last line)") } else { String::new() };
         tracing::warn!("web: internal error of {route}: {}{more}", journal_text(&st.data_dir, cause, &names));
     }

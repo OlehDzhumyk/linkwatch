@@ -143,6 +143,14 @@ impl GuestNamesCache {
     }
 }
 
+#[cfg(test)]
+impl GuestNamesCache {
+    /// While the guard lives, each reader waits for the names.
+    pub(super) async fn hold(&self) -> impl Sized + '_ {
+        self.0.lock().await
+    }
+}
+
 /// What the mapping needs of one session.
 pub(crate) struct Known {
     pub id: String,
