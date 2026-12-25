@@ -7,6 +7,10 @@
 use crate::model::{HostCounters, LinkCounters, LinkPackets, ReaderName, RunCounters};
 use std::path::{Path, PathBuf};
 
+mod cpu_split;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod cpu_split_tests;
 mod host;
 mod levels;
 mod link;
@@ -27,6 +31,7 @@ mod transport;
 #[cfg(target_os = "linux")]
 mod transport_tests;
 
+use cpu_split::CpuRead;
 use host::HostRead;
 pub use levels::HostLevels;
 pub use link::LinkRead;
@@ -51,6 +56,7 @@ struct Reading {
     links: Vec<Option<LinkRead>>,
     host: HostRead,
     packets: PacketRead,
+    cpu: CpuRead,
 }
 
 impl Collector {
@@ -80,12 +86,13 @@ impl Collector {
         // On a system without these files the group is absent and no line repeats the names: `reader_state` says
         // `not_built` one time for the run.
         let packets = self.built.then(|| Box::new(now.packets.since(before.map(|b| &b.packets), &mut not_seen)));
+        let cpu = self.built.then(|| Box::new(now.cpu.since(before.map(|b| &b.cpu), &mut not_seen)));
         let secs = before.map(|b| mono_ns.saturating_sub(b.mono_ns) as f64 / 1e9);
         self.before = Some(now);
-        RunCounters { secs, links, host, packets, not_seen, ..Default::default() }
+        RunCounters { secs, links, host, packets, cpu, not_seen, ..Default::default() }
     }
 
-    /// What the last read of each source of the packet counters gave, for `reader_state`.
+    /// What the last read of each source of the packet counters and of the CPUs gave, for `reader_state`.
     pub fn sources(&self) -> &[SourceRead] {
         &self.sources
     }
@@ -97,11 +104,13 @@ impl Collector {
         let packets = PacketRead::of(&snmp, &netstat);
         let host = HostRead::read(&self.root, &snmp);
         let [snmp_file, netstat_file] = &files;
+        let (cpu, cpu_sources) = CpuRead::read(&self.root);
         self.sources = vec![
             (ReaderName::ProcSnmp, outcome(snmp_file, packets.has_snmp())),
             (ReaderName::ProcNetstat, outcome(netstat_file, packets.has_netstat())),
         ];
-        Reading { mono_ns, links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(), host, packets }
+        self.sources.extend(cpu_sources);
+        Reading { mono_ns, links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(), host, packets, cpu }
     }
 }
 

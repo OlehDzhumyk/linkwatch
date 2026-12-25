@@ -487,6 +487,28 @@ fn a_guest_keeps_the_packets_the_sockets_and_the_settings() {
     assert_eq!(serde_json::to_value(&for_role(&e, &guest()).rec).unwrap(), line);
 }
 
+/// Task 0684: a guest gets each share, change and level of the host, 0 also.
+#[test]
+fn a_guest_keeps_what_the_host_did() {
+    let mut line: serde_json::Value = serde_json::from_str(
+        r#"{
+        "type": "counters", "secs": 10.0, "host": {},
+        "cpu": {
+            "cpu_busiest_pct": 0.0, "cpu_irq_pct": 1.5, "cpu_softirq_pct": 2.5, "cpu_iowait_pct": 3.5, "cpu_steal_pct": 4.5,
+            "procs_running": 0, "procs_blocked": 6, "net_softirqs": 7, "net_softirqs_busiest_pct": 8.5, "irq_stall_us": 9
+        }
+    }"#,
+    )
+    .unwrap();
+    // Each value but one is a source of `not_seen` too.
+    let mut names: Vec<String> = line["cpu"].as_object().unwrap().keys().cloned().collect();
+    names.retain(|n| n != "net_softirqs_busiest_pct");
+    line["not_seen"] = serde_json::json!(names);
+    let e = Envelope { rec: serde_json::from_value(line.clone()).unwrap(), ..env(EventKind::Unknown) };
+    assert_eq!(serde_json::to_value(&e.rec).unwrap(), line, "the test names each field that the record has");
+    assert_eq!(serde_json::to_value(&for_role(&e, &guest()).rec).unwrap(), line);
+}
+
 /// Task 0650: a guest sees the change of the transmit watchdog and its limits, never the raw total.
 #[test]
 fn a_guest_gets_the_watchdog_without_its_total() {

@@ -1,7 +1,7 @@
 //! The link and host counters of one read during the run (task 0422).
 //!
 //! A counter is the change since the read before. `None` is unknown (first read, source not read,
-//! counter went down), never 0. `packets` has another rule: an absent counter did not change, if
+//! counter went down), never 0. `packets` and the groups of task 0684 have another rule: an absent counter did not change, if
 //! `not_seen` does not have its name ([`PacketCounters`], [`LinkPackets`]).
 
 use super::*;
@@ -22,6 +22,9 @@ pub struct RunCounters {
     /// not Linux).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packets: Option<Box<PacketCounters>>,
+    /// The work of the CPUs of this host (task 0684). Absent: not read, as `packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<Box<CpuCounters>>,
     /// The sockets and the connection table now. Absent: not due in this round (each 60 s), or not read as `packets`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sockets: Option<Box<SocketLevels>>,
@@ -39,8 +42,8 @@ pub struct RunCounters {
     pub echo_late_unwatched: Option<u64>,
     /// The sources that this read did not see: no file, no permission, not Linux. `<source>` for
     /// the host, `<iface>:<source>` for a path. Not seen is unknown, never good. For the counters of
-    /// `packets` also: the source was read, but its change is not known (a lower value than before, or
-    /// no value at the read before). A system that is not Linux does not name the sources of `packets`,
+    /// `packets` and `cpu` also: the source was read, but its change is not known (a lower value than before, or
+    /// no value at the read before). A system that is not Linux does not name the sources of `packets`, `cpu`,
     /// `sockets`, `igmp` and `tcp_settings` here: `reader_state` says `not_built` one time for the run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]

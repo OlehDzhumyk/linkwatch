@@ -40,6 +40,7 @@
 //!
 //! Never write `..` or a `(_)` arm for a value with fields: then the build does not stop.
 
+mod cpu;
 mod events;
 mod records;
 mod transport;

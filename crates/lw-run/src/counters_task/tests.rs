@@ -166,7 +166,7 @@ async fn the_session_says_for_each_source_of_the_packet_counters_if_it_was_read(
     use crate::model::ReaderState::{Failed, NotHere, On};
     let sources = || vec![(ReaderName::ProcSnmp, Ok(())), (ReaderName::Conntrack, Err(std::io::ErrorKind::NotFound))];
     let good = [(ReaderName::ProcSnmp, On, None), (ReaderName::Conntrack, NotHere, Some(ReaderWhy::NoSource))];
-    let hang = COUNTER_READERS[..5].iter().map(|r| (*r, Failed, Some(ReaderWhy::NoAnswer)));
+    let hang = COUNTER_READERS.into_iter().filter(|r| *r != ReaderName::TcpSettings).map(|r| (r, Failed, Some(ReaderWhy::NoAnswer)));
     let not_built = || COUNTER_READERS.map(|r| (r, NotHere, Some(ReaderWhy::NotBuilt))).to_vec();
     let rows = [(true, true, good.to_vec()), (true, false, hang.collect()), (false, true, not_built()), (false, false, not_built())];
     for (linux, reads, want) in rows {
@@ -196,6 +196,9 @@ async fn the_loop_stores_the_watchdog_and_says_that_each_source_was_read() {
         ("proc/net/sockstat", "sockets: used 5\n"),
         ("proc/sys/net/netfilter/nf_conntrack_count", "5\n"),
         ("proc/net/igmp", "Idx\n"),
+        ("proc/stat", "cpu0 1 2 3 4\n"),
+        ("proc/softirqs", "  CPU0\nNET_TX: 1\nNET_RX: 2\n"),
+        ("proc/pressure/irq", "full avg10=0.00 avg60=0.00 avg300=0.00 total=9\n"),
         ("proc/sys/net/ipv4/tcp_ecn", "2\n"),
     ];
     files.iter().for_each(|(file, text)| put(root.path(), file, text));

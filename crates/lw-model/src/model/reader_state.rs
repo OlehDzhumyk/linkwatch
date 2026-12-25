@@ -51,6 +51,13 @@ pub enum ReaderName {
     /// The TTL of the answers to the echoes of the tick, one state for all paths and both families: the event `reply_ttl`
     /// (Linux, task 0668).
     EchoTtl,
+    /// The file `/proc/stat` of this host: the shares and the waiting programs of `cpu` in the records `counters` (Linux,
+    /// task 0684).
+    ProcStat,
+    /// The file `/proc/softirqs`: `net_softirqs` in `cpu`.
+    Softirqs,
+    /// The file `/proc/pressure/irq`: `irq_stall_us` in `cpu`. `no_source`: this kernel does not have it.
+    IrqPressure,
     /// A name of a newer version.
     #[serde(other)]
     Other,

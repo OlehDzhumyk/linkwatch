@@ -32,10 +32,13 @@ const WIFI_BUILT: bool = cfg!(target_os = "linux");
 
 const WIFI_READERS: [ReaderName; 4] = [ReaderName::WifiStation, ReaderName::WifiSurvey, ReaderName::WifiScan, ReaderName::WifiNotices];
 
-/// The readers of the packet counters, the levels and the settings of the host (task 0683), all in `counters_task`.
-pub(crate) const COUNTER_READERS: [ReaderName; 6] = [
+/// The readers of the packet counters, the levels and the settings of the host (task 0683), and of the host itself (task 0684), all in `counters_task`.
+pub(crate) const COUNTER_READERS: [ReaderName; 9] = [
     ReaderName::ProcSnmp,
     ReaderName::ProcNetstat,
+    ReaderName::ProcStat,
+    ReaderName::Softirqs,
+    ReaderName::IrqPressure,
     ReaderName::Sockets,
     ReaderName::Conntrack,
     ReaderName::IgmpGroups,

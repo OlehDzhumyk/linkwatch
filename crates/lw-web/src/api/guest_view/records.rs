@@ -1,6 +1,7 @@
 //! The guest rules of the records: what a reader that is not the owner loses of each record type.
 //! Every type and every field is named, with no `_` arm and no `..` (see the parent module).
 
+use super::cpu::keep_cpu_counters;
 use super::events::strip_event;
 use super::transport::{keep_link_packets, keep_packet_counters, keep_socket_levels, keep_tcp_settings};
 use super::{hide_addresses, holds_private, scrub_in_place};
@@ -258,7 +259,8 @@ fn strip_host(h: &mut HostSample) {
 
 /// The changes stay, a raw total goes. `not_seen` is a list of free texts: an entry that holds an address goes.
 fn strip_counters(c: &mut RunCounters) {
-    let RunCounters { secs: _, links, host, packets, sockets, tcp_settings, echo_wrong_token: _, echo_late_unwatched: _, not_seen } = c;
+    let RunCounters { secs: _, links, host, packets, cpu, sockets, tcp_settings, echo_wrong_token: _, echo_late_unwatched: _, not_seen } =
+        c;
     for LinkCounters {
         iface: _,
         carrier_changes: _,
@@ -282,6 +284,9 @@ fn strip_counters(c: &mut RunCounters) {
     keep_host_counters(host);
     if let Some(p) = packets {
         keep_packet_counters(p);
+    }
+    if let Some(c) = cpu {
+        keep_cpu_counters(c);
     }
     if let Some(s) = sockets {
         keep_socket_levels(s);

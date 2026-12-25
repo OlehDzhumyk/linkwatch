@@ -61,6 +61,7 @@ pub(super) fn counters() -> RunCounters {
         links: vec![link],
         host,
         packets: Some(Box::new(packets())),
+        cpu: Some(Box::new(cpu())),
         sockets: Some(Box::new(sockets())),
         tcp_settings: Some(Box::new(TcpSettings {
             tcp_congestion: Some(CongestionControl::Cubic),
@@ -101,6 +102,21 @@ fn packets() -> PacketCounters {
             TcpExtCounters: tcp_timeouts tcp_syn_retrans tcp_lost_retransmit tcp_listen_drops tcp_backlog_drop
             tcp_rcvq_drop tcp_abort_on_timeout tcp_abort_on_memory tcp_out_of_order
         ],
+    }
+}
+
+fn cpu() -> CpuCounters {
+    CpuCounters {
+        cpu_busiest_pct: Some(1.0),
+        cpu_irq_pct: Some(1.0),
+        cpu_softirq_pct: Some(1.0),
+        cpu_iowait_pct: Some(1.0),
+        cpu_steal_pct: Some(1.0),
+        procs_running: Some(1),
+        procs_blocked: Some(1),
+        net_softirqs: Some(1),
+        net_softirqs_busiest_pct: Some(1.0),
+        irq_stall_us: Some(1),
     }
 }
 

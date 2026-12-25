@@ -170,10 +170,18 @@ pub(super) fn growth(
         None => now.map(|_| 0),
         Some(before) => super::change(now, before),
     };
-    match grew {
-        None => not_seen.push(name()),
-        Some(0) if before.is_some() => return None, // it did not change
-        Some(_) => {}
+    kept(grew, before.is_none(), name, not_seen)
+}
+
+/// The stored form of a change that is known (`grew`) or not (None), by the same table. `first`: the first read.
+pub(super) fn kept<T: Default + PartialEq>(
+    grew: Option<T>,
+    first: bool,
+    name: impl FnOnce() -> String,
+    not_seen: &mut Vec<String>,
+) -> Option<T> {
+    if grew.is_none() {
+        not_seen.push(name());
     }
-    grew
+    grew.filter(|g| first || *g != T::default()) // 0 later: it did not change
 }

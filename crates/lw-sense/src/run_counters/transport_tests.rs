@@ -100,7 +100,7 @@ fn a_missing_file_or_a_broken_pair_of_lines_names_each_counter_of_it() {
     let t = Tree::new();
     let mut c = t.collector();
     c.read(S);
-    assert_eq!(c.sources(), [(ReaderName::ProcSnmp, Ok(())), (ReaderName::ProcNetstat, Ok(()))]);
+    assert_eq!(c.sources()[..2], [(ReaderName::ProcSnmp, Ok(())), (ReaderName::ProcNetstat, Ok(()))]);
     let names = |protocols: &[&str]| -> Vec<&str> {
         let mut n: Vec<&str> = COUNTERS.iter().filter(|[_, p, _]| protocols.contains(p)).map(|[field, ..]| *field).collect();
         n.sort_unstable();
@@ -112,7 +112,7 @@ fn a_missing_file_or_a_broken_pair_of_lines_names_each_counter_of_it() {
     };
     t.remove("proc/net/netstat");
     assert_eq!(sorted(c.read(2 * S)), names(&["IpExt", "TcpExt"]));
-    assert_eq!(c.sources(), [(ReaderName::ProcSnmp, Ok(())), (ReaderName::ProcNetstat, Err(ErrorKind::NotFound))]);
+    assert_eq!(c.sources()[..2], [(ReaderName::ProcSnmp, Ok(())), (ReaderName::ProcNetstat, Err(ErrorKind::NotFound))]);
     // A value too few: nobody knows which name lost it. The other protocols are read.
     t.proc_net(4, |_, _| 55);
     c.read(3 * S);
@@ -306,13 +306,13 @@ fn settings_that_are_not_read_get_three_tries_and_one_value_ends_them() {
     assert_eq!(sources.last(), Some(&(ReaderName::TcpSettings, Ok(()))));
 }
 
-/// Task 0848: a system without these files names none of the 55 sources of this module, and no group of a line looks
+/// Task 0848: a system without these files names none of these sources, and no group of a line looks
 /// like "unchanged". The same tree on Linux names each of them.
 #[test]
 fn a_system_without_the_files_has_no_group_and_no_name() {
     let t = Tree::new();
     let root = t.0.join("none");
-    for (built, names) in [(false, [21, 21, 21]), (true, [21 + 38 + 17, 21 + 38, 21 + 38 + 17])] {
+    for (built, names) in [(false, [21, 21, 21]), (true, [21 + 47 + 17, 21 + 47, 21 + 47 + 17])] {
         let mut c = Collector { built, ..Collector::new(&root, vec!["eth0".into()]) };
         let mut levels = HostLevels::new(&root);
         levels.built = built;
@@ -320,7 +320,7 @@ fn a_system_without_the_files_has_no_group_and_no_name() {
             let mut line = c.read(secs * S);
             levels.add(secs * S, &mut line);
             assert_eq!(line.not_seen.len(), names, "{built} {secs}: {:?}", line.not_seen);
-            assert_eq!((line.packets.is_some(), line.sockets.is_some()), (built, built && secs != 11), "{secs}");
+            assert_eq!((line.packets.is_some(), line.cpu.is_some(), line.sockets.is_some()), (built, built, built && secs != 11), "{secs}");
             assert_eq!((line.tcp_settings, &line.links[0].igmp), (None, &None), "{built} {secs}");
         }
     }
@@ -341,7 +341,7 @@ fn the_cause_of_a_failed_read_is_kept() {
     t.remove("proc/net/sockstat6");
     let mut c = t.collector();
     let mut line = c.read(S);
-    let sources = [c.sources().to_vec(), HostLevels::new(&t.0).add(S, &mut line)].concat();
+    let sources = [c.sources()[..2].to_vec(), HostLevels::new(&t.0).add(S, &mut line)].concat();
     use ReaderName::*;
     let readers = [ProcSnmp, ProcNetstat, Sockets, Conntrack, IgmpGroups, TcpSettings];
     assert_eq!(sources, readers.map(|r| (r, Err(ErrorKind::IsADirectory))));

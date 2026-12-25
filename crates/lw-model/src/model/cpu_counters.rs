@@ -1,0 +1,55 @@
+//! What the measuring host itself did (task 0684): the CPUs, the interrupts, linkwatch, the clock rule, swap and the disk
+//! of the session. The size of a record does not depend on the count of CPUs. No name of a device, disk, file system or
+//! program is in it.
+//!
+//! How to read a value that is absent: docs/CONTRACTS.md, `counters.cpu`.
+
+use super::*;
+
+/// The work of the CPUs, in each line of 10 s that a version with task 0684 read.
+///
+/// A value is the one since the read before, except `procs_running` and `procs_blocked`. The rule for an absent field is
+/// that of [`PacketCounters`], with a share of 0 % as "no change": it is left out, except in the first line of a run.
+/// With its name in `not_seen` the value is not known: no such source, a lower counter, or another set of CPUs than at the
+/// read before (a CPU went off or came back). Percent have two decimals; a share above 0 is never written as 0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct CpuCounters {
+    /// Percent of the time in which the busiest CPU was not idle (`/proc/stat`). Waiting for a disk is idle time; stolen
+    /// time is busy time, because the CPU could not do other work. The mean of all CPUs is `cpu_pct` of the host sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_busiest_pct: Option<f64>,
+    /// Percent of the time of all CPUs that hardware interrupts took (`irq`). A kernel without the accounting of
+    /// interrupt time counts by samples, and can give 0 for many short interrupts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_irq_pct: Option<f64>,
+    /// Percent of the time of all CPUs that soft interrupts took (`softirq`), for example the receive work of the network.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_softirq_pct: Option<f64>,
+    /// Percent of the time of all CPUs that was idle while a program of that CPU waited for a disk (`iowait`). The kernel
+    /// can lower this counter: the share is then not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_iowait_pct: Option<f64>,
+    /// Percent of the time of all CPUs that the host of this virtual machine gave to others (`steal`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_steal_pct: Option<f64>,
+    /// Threads that run or wait for a CPU now, the reader itself included (`procs_running`). A level: it is in each line, 0
+    /// also. Absent: not read, and its name is in `not_seen`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub procs_running: Option<u64>,
+    /// Threads that wait for a disk now (`procs_blocked`). A level, as `procs_running`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub procs_blocked: Option<u64>,
+    /// Soft interrupts of the network, received and sent, on all CPUs (`NET_RX` and `NET_TX` of `/proc/softirqs`). One can
+    /// handle many packets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net_softirqs: Option<u64>,
+    /// Percent of `net_softirqs` on the CPU that had the most. Absent when `net_softirqs` is 0 or absent; its name is
+    /// never in `not_seen`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net_softirqs_busiest_pct: Option<f64>,
+    /// Microseconds in which interrupts took a CPU from a program that wanted to run (`full total` of
+    /// `/proc/pressure/irq`, Linux 6.1 and later). Many kernels do not have the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub irq_stall_us: Option<u64>,
+}

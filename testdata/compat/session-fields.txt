@@ -9,6 +9,17 @@ channel_load.noise_dbm
 channel_load.rx_pct
 channel_load.tx_pct
 counters
+counters.cpu
+counters.cpu.cpu_busiest_pct
+counters.cpu.cpu_iowait_pct
+counters.cpu.cpu_irq_pct
+counters.cpu.cpu_softirq_pct
+counters.cpu.cpu_steal_pct
+counters.cpu.irq_stall_us
+counters.cpu.net_softirqs
+counters.cpu.net_softirqs_busiest_pct
+counters.cpu.procs_blocked
+counters.cpu.procs_running
 counters.echo_late_unwatched
 counters.echo_wrong_token
 counters.host

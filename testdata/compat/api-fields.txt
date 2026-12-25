@@ -2040,3 +2040,18 @@ SurveyEntry.ext_busy_ms
 SurveyEntry.scan_ms
 WifiStation.ack_signal_avg_dbm
 WifiStation.beacon_signal_avg_dbm
+CpuCounters
+CpuCounters.cpu_busiest_pct
+CpuCounters.cpu_iowait_pct
+CpuCounters.cpu_irq_pct
+CpuCounters.cpu_softirq_pct
+CpuCounters.cpu_steal_pct
+CpuCounters.irq_stall_us
+CpuCounters.net_softirqs
+CpuCounters.net_softirqs_busiest_pct
+CpuCounters.procs_blocked
+CpuCounters.procs_running
+ReaderName = "irq_pressure"
+ReaderName = "proc_stat"
+ReaderName = "softirqs"
+RunCounters.cpu
