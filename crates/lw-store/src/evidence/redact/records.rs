@@ -64,6 +64,26 @@ impl Redactor {
             chain_signal_dbm: _,
             inactive_ms: _,
             fcs_errors: _,
+            rx_mcs: _,
+            rx_nss: _,
+            rx_rate_width_mhz: _,
+            rx_guard_ns: _,
+            chain_signal_avg_dbm: _,
+            wmm: _,
+            mfp: _,
+            short_slot: _,
+            dtim_period: _,
+            tx_class_frames: _,
+            tx_class_retries: _,
+            tx_class_failed: _,
+            tx_airtime_us: _,
+            rx_airtime_us: _,
+            // The base of `tx_retries` and `tx_failed` (task 0685).
+            tx_packets,
+            // The volume of the home: no value of this line needs it.
+            rx_packets: _,
+            tx_bytes: _,
+            rx_bytes: _,
         } = w;
         Obj::new(ts, "wifi")
             .put("iface", iface)
@@ -78,6 +98,7 @@ impl Redactor {
             .put("rx_bitrate_mbps", rx_bitrate_mbps)
             .put("tx_retries", tx_retries)
             .put("tx_failed", tx_failed)
+            .put("tx_packets", tx_packets)
             .put("beacon_loss", beacon_loss)
             .put("connected_s", connected_s)
             .put("power_save", power_save)

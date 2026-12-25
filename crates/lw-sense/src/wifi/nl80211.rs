@@ -145,6 +145,46 @@ pub const STA_INFO_RX_DROP_MISC: u16 = 28;
 pub const STA_INFO_BEACON_RX: u16 = 29;
 /// NL80211_STA_INFO_FCS_ERROR_COUNT (u32)
 pub const STA_INFO_FCS_ERROR_COUNT: u16 = 37;
+/// NL80211_STA_INFO_RX_PACKETS (u32)
+pub const STA_INFO_RX_PACKETS: u16 = 9;
+/// NL80211_STA_INFO_TX_PACKETS (u32)
+pub const STA_INFO_TX_PACKETS: u16 = 10;
+/// NL80211_STA_INFO_BSS_PARAM (nested, enum nl80211_sta_bss_param)
+pub const STA_INFO_BSS_PARAM: u16 = 15;
+/// NL80211_STA_INFO_STA_FLAGS (struct nl80211_sta_flag_update: u32 mask, u32 set)
+pub const STA_INFO_STA_FLAGS: u16 = 17;
+/// NL80211_STA_INFO_RX_BYTES64 (u64)
+pub const STA_INFO_RX_BYTES64: u16 = 23;
+/// NL80211_STA_INFO_TX_BYTES64 (u64)
+pub const STA_INFO_TX_BYTES64: u16 = 24;
+/// NL80211_STA_INFO_CHAIN_SIGNAL_AVG (nested, the form of CHAIN_SIGNAL)
+pub const STA_INFO_CHAIN_SIGNAL_AVG: u16 = 26;
+/// NL80211_STA_INFO_TID_STATS (nested; entry type = TID + 1, each one nested, enum nl80211_tid_stats)
+pub const STA_INFO_TID_STATS: u16 = 31;
+/// NL80211_STA_INFO_RX_DURATION (u64, microseconds)
+pub const STA_INFO_RX_DURATION: u16 = 32;
+/// NL80211_STA_INFO_TX_DURATION (u64, microseconds)
+pub const STA_INFO_TX_DURATION: u16 = 39;
+
+// enum nl80211_sta_flags: the bit numbers in mask and set
+/// NL80211_STA_FLAG_WME
+pub const STA_FLAG_WME: u32 = 3;
+/// NL80211_STA_FLAG_MFP
+pub const STA_FLAG_MFP: u32 = 4;
+
+// enum nl80211_sta_bss_param
+/// NL80211_STA_BSS_PARAM_SHORT_SLOT_TIME (flag)
+pub const STA_BSS_PARAM_SHORT_SLOT_TIME: u16 = 3;
+/// NL80211_STA_BSS_PARAM_DTIM_PERIOD (u8)
+pub const STA_BSS_PARAM_DTIM_PERIOD: u16 = 4;
+
+// enum nl80211_tid_stats
+/// NL80211_TID_STATS_TX_MSDU (u64)
+pub const TID_STATS_TX_MSDU: u16 = 2;
+/// NL80211_TID_STATS_TX_MSDU_RETRIES (u64)
+pub const TID_STATS_TX_MSDU_RETRIES: u16 = 3;
+/// NL80211_TID_STATS_TX_MSDU_FAILED (u64)
+pub const TID_STATS_TX_MSDU_FAILED: u16 = 4;
 
 // enum nl80211_rate_info
 /// NL80211_RATE_INFO_BITRATE (u16, 100 kbit/s)
@@ -176,6 +216,20 @@ pub const RATE_INFO_320_MHZ_WIDTH: u16 = 18;
 pub const RATE_INFO_EHT_MCS: u16 = 19;
 /// NL80211_RATE_INFO_EHT_NSS (u8)
 pub const RATE_INFO_EHT_NSS: u16 = 20;
+/// NL80211_RATE_INFO_SHORT_GI (flag, HT and VHT)
+pub const RATE_INFO_SHORT_GI: u16 = 4;
+/// NL80211_RATE_INFO_10_MHZ_WIDTH (flag)
+pub const RATE_INFO_10_MHZ_WIDTH: u16 = 11;
+/// NL80211_RATE_INFO_5_MHZ_WIDTH (flag)
+pub const RATE_INFO_5_MHZ_WIDTH: u16 = 12;
+/// NL80211_RATE_INFO_HE_GI (u8, enum nl80211_he_gi)
+pub const RATE_INFO_HE_GI: u16 = 15;
+/// NL80211_RATE_INFO_HE_RU_ALLOC (u8; there only when the frame used a part of the channel)
+pub const RATE_INFO_HE_RU_ALLOC: u16 = 17;
+/// NL80211_RATE_INFO_EHT_GI (u8, enum nl80211_eht_gi: the values of nl80211_he_gi)
+pub const RATE_INFO_EHT_GI: u16 = 21;
+/// NL80211_RATE_INFO_EHT_RU_ALLOC (u8, as HE_RU_ALLOC)
+pub const RATE_INFO_EHT_RU_ALLOC: u16 = 22;
 
 // enum nl80211_survey_info
 /// NL80211_SURVEY_INFO_FREQUENCY (u32, MHz)

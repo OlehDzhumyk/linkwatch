@@ -116,7 +116,29 @@ fn station() -> WifiStation {
         chain_signal_dbm: Some(vec![-50]),
         inactive_ms: Some(1),
         fcs_errors: Some(1),
+        tx_packets: Some(1),
+        rx_packets: Some(1),
+        tx_bytes: Some(1),
+        rx_bytes: Some(1),
+        rx_mcs: Some(1),
+        rx_nss: Some(1),
+        rx_rate_width_mhz: Some(20),
+        rx_guard_ns: Some(800),
+        chain_signal_avg_dbm: Some(vec![-50]),
+        wmm: Some(true),
+        mfp: Some(true),
+        short_slot: Some(true),
+        dtim_period: Some(1),
+        tx_class_frames: Some(class_counts()),
+        tx_class_retries: Some(class_counts()),
+        tx_class_failed: Some(class_counts()),
+        tx_airtime_us: Some(1),
+        rx_airtime_us: Some(1),
     }
+}
+
+fn class_counts() -> TxClassCounts {
+    TxClassCounts { be: Some(1), bk: Some(1), vi: Some(1), vo: Some(1), other: Some(1) }
 }
 
 fn survey() -> SurveyEntry {

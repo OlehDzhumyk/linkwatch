@@ -13,6 +13,7 @@ mod mlme;
 pub mod netlink;
 pub mod nl80211;
 mod notices;
+mod radio_facts;
 mod rate_info;
 mod scan_listen;
 mod station;
@@ -273,6 +274,7 @@ fn parse_station(attrs_buf: &[u8], st: &mut WifiStation) -> Result<()> {
     st.beacon_loss = u32_of(STA_INFO_BEACON_LOSS);
     st.connected_s = u32_of(STA_INFO_CONNECTED_TIME);
     rate_info::apply_details(&info, st);
+    radio_facts::apply(&info, st);
     Ok(())
 }
 

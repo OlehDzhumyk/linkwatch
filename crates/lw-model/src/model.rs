@@ -337,6 +337,8 @@ pub use run_counters::{HostCounters, LinkCounters, RunCounters};
 pub use tx_watchdog::{TxWatchdog, WatchdogMeaning, WatchdogWhy};
 mod radio_notice; // task 0649
 pub use radio_notice::{RadioNotice, RadioNoticeEvent, RadioNoticeSupport, radio_notice_support};
+mod radio_facts; // task 0685
+pub use radio_facts::TxClassCounts;
 mod reader_state; // task 0667
 pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
 mod speed;

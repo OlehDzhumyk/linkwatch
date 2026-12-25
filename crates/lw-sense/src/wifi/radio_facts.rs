@@ -1,0 +1,110 @@
+//! More facts of the GET_STATION reply that linkwatch asks for (task 0685): frames, bytes and airtime, the
+//! received rate, the average signal per antenna, the flags of the connection, and the counts per priority class.
+//!
+//! No request is new: the kernel sends these attributes today. The rule of `rate_info` applies: an absent or bad
+//! attribute costs its own field only. What the kernel sends (`net/wireless/nl80211.c` and
+//! `net/mac80211/sta_info.c` of Linux 6.8): an attribute is there only when the driver or `mac80211` fills it.
+//! `mac80211` fills some with 0 when the driver has no value. Such a 0 is "not given" here: airtime, the DTIM period
+//! and an average signal. A driver without `mac80211` (`brcmfmac`) fills few.
+
+use super::netlink::{Attr, find};
+use super::nl80211::*;
+use super::rate_info::{Rate, chain_signals, rate_of};
+use crate::model::{TxClassCounts, WifiStation};
+use std::ops::RangeInclusive;
+
+/// Traffic numbers (TID) of each class: the user priorities of IEEE 802.1D as the kernel maps them (`ieee802_1d_to_ac`).
+const BE_TIDS: [u16; 2] = [0, 3];
+const BK_TIDS: [u16; 2] = [1, 2];
+const VI_TIDS: [u16; 2] = [4, 5];
+const VO_TIDS: [u16; 2] = [6, 7];
+/// The rest: 8 to 15 have no class, 16 is the entry for frames without a TID (`IEEE80211_NUM_TIDS`).
+const OTHER_TIDS: RangeInclusive<u16> = 8..=16;
+
+/// Sets the fields of task 0685 in `st` from the STA_INFO attributes `info`.
+pub(super) fn apply(info: &[Attr<'_>], st: &mut WifiStation) {
+    let u32_of = |k| find(info, k).and_then(|a| a.u32());
+    let u64_of = |k| find(info, k).and_then(|a| a.u64());
+    (st.tx_packets, st.rx_packets) = (u32_of(STA_INFO_TX_PACKETS), u32_of(STA_INFO_RX_PACKETS));
+    (st.tx_bytes, st.rx_bytes) = (u64_of(STA_INFO_TX_BYTES64), u64_of(STA_INFO_RX_BYTES64));
+    // An association has frames in both directions, so a true airtime is never 0.
+    let airtime = |k| u64_of(k).filter(|&us| us > 0);
+    (st.tx_airtime_us, st.rx_airtime_us) = (airtime(STA_INFO_TX_DURATION), airtime(STA_INFO_RX_DURATION));
+    if let Some(r) = find(info, STA_INFO_RX_BITRATE).and_then(|a| a.nested().ok()) {
+        let rate = rx_rate(&r);
+        (st.rx_mcs, st.rx_nss, st.rx_rate_width_mhz) = (rate.mcs, rate.nss, rate.width_mhz);
+        st.rx_guard_ns = rate.mcs.and_then(|_| guard_ns(&r));
+    }
+    st.chain_signal_avg_dbm =
+        find(info, STA_INFO_CHAIN_SIGNAL_AVG).and_then(|a| chain_signals(&a)).filter(|chains| chains.iter().all(|&dbm| dbm < 0));
+    let flag = |bit| find(info, STA_INFO_STA_FLAGS).and_then(|a| sta_flag(&a, bit));
+    (st.wmm, st.mfp) = (flag(STA_FLAG_WME), flag(STA_FLAG_MFP));
+    (st.short_slot, st.dtim_period) = find(info, STA_INFO_BSS_PARAM).map(|a| bss_param(&a)).unwrap_or_default();
+    if let Some(tids) = find(info, STA_INFO_TID_STATS).and_then(|a| tid_stats(&a)) {
+        st.tx_class_frames = class_counts(&tids, TID_STATS_TX_MSDU);
+        st.tx_class_retries = class_counts(&tids, TID_STATS_TX_MSDU_RETRIES);
+        st.tx_class_failed = class_counts(&tids, TID_STATS_TX_MSDU_FAILED);
+    }
+}
+
+/// The received rate. The access point can send to several stations at once, each in a part of the channel: the
+/// kernel then gives no width flag, and "no flag" is not 20 MHz.
+fn rx_rate(r: &[Attr<'_>]) -> Rate {
+    let other_width = [RATE_INFO_HE_RU_ALLOC, RATE_INFO_EHT_RU_ALLOC, RATE_INFO_5_MHZ_WIDTH, RATE_INFO_10_MHZ_WIDTH];
+    let rate = rate_of(r);
+    Rate { width_mhz: rate.width_mhz.filter(|_| other_width.iter().all(|&k| find(r, k).is_none())), ..rate }
+}
+
+/// The guard interval of a rate with an MCS. HE and EHT have a code. HT and VHT have a flag for the short one.
+fn guard_ns(r: &[Attr<'_>]) -> Option<u16> {
+    let has = |k| find(r, k).is_some();
+    let coded = |k| match find(r, k)?.u8()? {
+        0 => Some(800),
+        1 => Some(1600),
+        2 => Some(3200),
+        _ => None,
+    };
+    if has(RATE_INFO_EHT_MCS) {
+        coded(RATE_INFO_EHT_GI)
+    } else if has(RATE_INFO_HE_MCS) {
+        coded(RATE_INFO_HE_GI)
+    } else {
+        Some(if has(RATE_INFO_SHORT_GI) { 400 } else { 800 })
+    }
+}
+
+/// A flag of `nl80211_sta_flag_update`. A flag that is not in the mask is not known, whatever `set` says.
+fn sta_flag(a: &Attr<'_>, bit: u32) -> Option<bool> {
+    let mask = a.u32()?;
+    let set = u32::from_ne_bytes(a.data.get(4..8)?.try_into().ok()?);
+    (mask & (1 << bit) != 0).then_some(set & (1 << bit) != 0)
+}
+
+/// Short slot time and DTIM period. The kernel sends a flag only when it is set, so "off" needs a nest that has
+/// something in it.
+fn bss_param(a: &Attr<'_>) -> (Option<bool>, Option<u8>) {
+    let Some(p) = a.nested().ok().filter(|p| !p.is_empty()) else { return (None, None) };
+    let dtim = find(&p, STA_BSS_PARAM_DTIM_PERIOD).and_then(|a| a.u8()).filter(|&n| n > 0);
+    (Some(find(&p, STA_BSS_PARAM_SHORT_SLOT_TIME).is_some()), dtim)
+}
+
+/// The entries of TID_STATS: the TID and its counters. An entry with a bad nest has no counters.
+fn tid_stats<'a>(a: &Attr<'a>) -> Option<Vec<(u16, Vec<Attr<'a>>)>> {
+    let entries = a.nested().ok()?;
+    Some(entries.iter().filter_map(|e| Some((e.kind.checked_sub(1)?, e.nested().unwrap_or_default()))).collect())
+}
+
+/// The sums of the counter `kind` per class. `None` when no class has it.
+fn class_counts(tids: &[(u16, Vec<Attr<'_>>)], kind: u16) -> Option<TxClassCounts> {
+    let one = |tid: u16| find(&tids.iter().find(|(t, _)| *t == tid)?.1, kind)?.u64();
+    // One missing part makes the sum of the class unknown.
+    let sum = |class: &mut dyn Iterator<Item = u16>| class.try_fold(0u64, |n, tid| n.checked_add(one(tid)?));
+    let counts = TxClassCounts {
+        be: sum(&mut BE_TIDS.into_iter()),
+        bk: sum(&mut BK_TIDS.into_iter()),
+        vi: sum(&mut VI_TIDS.into_iter()),
+        vo: sum(&mut VO_TIDS.into_iter()),
+        other: sum(&mut OTHER_TIDS),
+    };
+    (counts != TxClassCounts::default()).then_some(counts)
+}

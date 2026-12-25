@@ -204,3 +204,221 @@ fn a_truncated_rate_nest_keeps_the_signal_the_counters_and_the_other_rate() {
         assert_eq!((st.signal_dbm, st.tx_retries, st.beacon_rx), (Some(-52), Some(12), Some(90)), "{case}: the rest stays");
     }
 }
+
+// Task 0685. More numbers of `include/uapi/linux/nl80211.h` (Linux 6.8), again as literals.
+const RX_PACKETS: u16 = 9;
+const TX_PACKETS: u16 = 10;
+const RX_RATE: u16 = 14;
+const BSS_PARAM: u16 = 15;
+const STA_FLAGS: u16 = 17;
+const RX_BYTES64: u16 = 23;
+const TX_BYTES64: u16 = 24;
+const CHAIN_SIGNAL_AVG: u16 = 26;
+const TID_STATS: u16 = 31;
+const RX_DURATION: u16 = 32;
+const TX_DURATION: u16 = 39;
+const R_SHORT_GI: u16 = 4;
+const R_5: u16 = 12;
+const R_HE_GI: u16 = 15;
+const R_HE_RU: u16 = 17;
+const R_EHT_GI: u16 = 21;
+
+/// The keys of task 0685 in the stored line of `st`, with their values.
+fn new_keys(st: &WifiStation) -> serde_json::Value {
+    const NEW: [&str; 18] = [
+        "tx_packets",
+        "rx_packets",
+        "tx_bytes",
+        "rx_bytes",
+        "rx_mcs",
+        "rx_nss",
+        "rx_rate_width_mhz",
+        "rx_guard_ns",
+        "chain_signal_avg_dbm",
+        "wmm",
+        "mfp",
+        "short_slot",
+        "dtim_period",
+        "tx_class_frames",
+        "tx_class_retries",
+        "tx_class_failed",
+        "tx_airtime_us",
+        "rx_airtime_us",
+    ];
+    let mut line = serde_json::to_value(st).unwrap();
+    line.as_object_mut().unwrap().retain(|k, _| NEW.contains(&k.as_str()));
+    line
+}
+
+/// The state table of the counters (V30, V35): absent, 0, a value, a bad length, the wrap, a new association.
+#[test]
+fn a_counter_is_a_value_or_absent_and_zero_airtime_is_absent() {
+    let all = |v32: u32, v64: u64| {
+        let (a, b) = (v32.to_ne_bytes(), v64.to_ne_bytes());
+        parse(&[
+            nla(TX_PACKETS, &a),
+            nla(RX_PACKETS, &a),
+            nla(TX_BYTES64, &b),
+            nla(RX_BYTES64, &b),
+            nla(TX_DURATION, &b),
+            nla(RX_DURATION, &b),
+        ])
+    };
+    assert_eq!(new_keys(&parse(&[nla(11, &12u32.to_ne_bytes())])), serde_json::json!({}), "retries without a frame count: no 0 as a base");
+    assert_eq!(
+        new_keys(&all(7, 5_000_000_000)),
+        serde_json::json!({"tx_packets": 7, "rx_packets": 7, "tx_bytes": 5_000_000_000u64, "rx_bytes": 5_000_000_000u64,
+            "tx_airtime_us": 5_000_000_000u64, "rx_airtime_us": 5_000_000_000u64})
+    );
+    // mac80211 gives 0 for the airtime of a driver that does not measure it. A frame count of 0 is a count.
+    assert_eq!(new_keys(&all(0, 0)), serde_json::json!({"tx_packets": 0, "rx_packets": 0, "tx_bytes": 0, "rx_bytes": 0}));
+    // The last value before the wrap, then after it or after a new association: each one as the kernel gives it.
+    assert_eq!((all(u32::MAX, 1).tx_packets, all(3, 1).tx_packets), (Some(u32::MAX), Some(3)));
+    // brcmfmac: only the 32-bit byte counters (2 and 3), which wrap.
+    assert_eq!(new_keys(&parse(&[nla(2, &9u32.to_ne_bytes()), nla(3, &9u32.to_ne_bytes())])), serde_json::json!({}));
+}
+
+#[test]
+fn each_direction_goes_to_its_own_field() {
+    let st = parse(&[
+        nla(TX_PACKETS, &1u32.to_ne_bytes()),
+        nla(RX_PACKETS, &2u32.to_ne_bytes()),
+        nla(TX_BYTES64, &3u64.to_ne_bytes()),
+        nla(RX_BYTES64, &4u64.to_ne_bytes()),
+        nla(TX_DURATION, &5u64.to_ne_bytes()),
+        nla(RX_DURATION, &6u64.to_ne_bytes()),
+    ]);
+    assert_eq!((st.tx_packets, st.rx_packets, st.tx_bytes, st.rx_bytes), (Some(1), Some(2), Some(3), Some(4)));
+    assert_eq!((st.tx_airtime_us, st.rx_airtime_us), (Some(5), Some(6)));
+}
+
+/// V31: (MCS, streams, width, guard interval) of the received rate; the sent rate stays as it was.
+#[test]
+fn received_rate_state_table() {
+    let rx = |parts: &[Vec<u8>]| {
+        let st = parse(&[nla(0x8000 | RX_RATE, &parts.concat())]);
+        assert_eq!((st.tx_mcs, st.tx_nss, st.tx_rate_width_mhz), (None, None, None), "the received rate is not the sent one");
+        (st.rx_mcs, st.rx_nss, st.rx_rate_width_mhz, st.rx_guard_ns)
+    };
+    let he = |more: &[Vec<u8>]| rx(&[&[byte(R_HE_MCS, 9), byte(R_HE_NSS, 2)][..], more].concat());
+    assert_eq!(rx(&[byte(R_HT_MCS, 15), flag(R_40), flag(R_SHORT_GI)]), (Some(7), Some(2), Some(40), Some(400)));
+    assert_eq!(rx(&[byte(R_VHT_MCS, 0), byte(R_VHT_NSS, 1)]), (Some(0), Some(1), Some(20), Some(800)), "no flag: the long interval");
+    assert_eq!(he(&[flag(R_80), byte(R_HE_GI, 0)]), (Some(9), Some(2), Some(80), Some(800)));
+    assert_eq!(he(&[flag(R_160), byte(R_HE_GI, 1)]), (Some(9), Some(2), Some(160), Some(1600)));
+    assert_eq!(he(&[byte(R_HE_GI, 3)]).3, None, "a code that the kernel does not have");
+    assert_eq!(he(&[]).3, None, "HE without the attribute: not known, not 800");
+    assert_eq!(he(&[byte(R_HE_GI, 2), byte(R_HE_RU, 4)]), (Some(9), Some(2), None, Some(3200)), "a part of the channel is not 20 MHz");
+    assert_eq!(rx(&[byte(R_HT_MCS, 3), flag(R_5)]).2, None, "5 MHz is not 20 MHz");
+    assert_eq!(rx(&[byte(R_EHT_MCS, 13), byte(R_EHT_NSS, 2), flag(R_320), byte(R_EHT_GI, 1)]), (Some(13), Some(2), Some(320), Some(1600)));
+    assert_eq!(rx(&[nla(R_BITRATE32, &540u32.to_ne_bytes()), flag(R_SHORT_GI)]), (None, None, None, None), "a legacy rate");
+    assert_eq!(rx(&[byte(R_HT_MCS, 32)]), (None, None, None, None), "no single MCS");
+}
+
+/// V32: as the last signal per chain. An average of 0 is a chain without a measurement.
+#[test]
+fn the_average_of_each_chain_is_there_for_all_or_absent() {
+    let avg = |chains: &[(u16, i8)]| {
+        let list: Vec<u8> = chains.iter().flat_map(|&(i, dbm)| byte(i, dbm as u8)).collect();
+        parse(&[nla(0x8000 | CHAIN_SIGNAL_AVG, &list)])
+    };
+    assert_eq!(avg(&[(0, -50), (2, -61)]).chain_signal_avg_dbm, Some(vec![-50, -61]));
+    assert_eq!(avg(&[(0, -50), (2, -61)]).chain_signal_dbm, None, "the last signal is another attribute");
+    assert_eq!(avg(&[(0, -50), (1, 0)]).chain_signal_avg_dbm, None);
+    assert_eq!(avg(&[]).chain_signal_avg_dbm, None);
+}
+
+/// V33. WME is bit 3 and MFP is bit 4 of the mask and of the set.
+#[test]
+fn a_flag_without_its_mask_bit_is_not_known() {
+    let flags = |mask: u32, set: u32| {
+        let st = parse(&[nla(STA_FLAGS, &[mask.to_ne_bytes(), set.to_ne_bytes()].concat())]);
+        (st.wmm, st.mfp)
+    };
+    assert_eq!(flags(0b11000, 0b01000), (Some(true), Some(false)));
+    assert_eq!(flags(0b11000, 0b10000), (Some(false), Some(true)));
+    assert_eq!(flags(0b01000, 0b11000), (Some(true), None), "brcmfmac: MFP is not in the mask");
+    assert_eq!(flags(0, 0), (None, None));
+    let st = parse(&[nla(STA_FLAGS, &0b11000u32.to_ne_bytes())]);
+    assert_eq!((st.wmm, st.mfp), (None, None), "a mask without a set");
+}
+
+#[test]
+fn the_slot_time_and_the_dtim_period_of_the_network() {
+    let bss = |parts: &[Vec<u8>]| {
+        let st = parse(&[nla(0x8000 | BSS_PARAM, &parts.concat())]);
+        (st.short_slot, st.dtim_period)
+    };
+    let interval = nla(5, &100u16.to_ne_bytes());
+    assert_eq!(bss(&[flag(3), byte(4, 2), interval.clone()]), (Some(true), Some(2)));
+    assert_eq!(bss(&[flag(1), flag(2), byte(4, 0), interval.clone()]), (Some(false), None), "a DTIM period of 0: no beacon was read yet");
+    assert_eq!(bss(&[flag(3), nla(4, &[]), interval]), (Some(true), None), "a bad DTIM period costs only itself");
+    assert_eq!(bss(&[]), (None, None), "an empty nest says nothing");
+}
+
+/// The nest of one TID: (frames, repeated, failed). The kernel numbers the entries from TID + 1.
+fn tid(n: u16, counts: [Option<u64>; 3]) -> Vec<u8> {
+    let parts: Vec<u8> = (2u16..).zip(counts).filter_map(|(k, v)| v.map(|v| nla(k, &v.to_ne_bytes()))).flatten().collect();
+    nla(0x8000 | (n + 1), &parts)
+}
+
+/// V34: 17 entries become four classes and the rest. A class with a missing part is not known.
+#[test]
+fn the_counts_per_class_are_whole_or_absent() {
+    let classes = |tids: Vec<Vec<u8>>| new_keys(&parse(&[nla(0x8000 | TID_STATS, &tids.concat())]));
+    let each = |n: u16| [Some(1u64 << n), Some(0), Some(u64::from(n))];
+    // Each TID has its own bit, so a TID in a wrong class shows.
+    let all = |with: &dyn Fn(u16) -> Vec<u8>| classes((0..17).map(with).collect());
+    let frames = serde_json::json!({"be": 0b1001, "bk": 0b110, "vi": 0b11_0000, "vo": 0b1100_0000, "other": 0x1_ff00});
+    let failed = serde_json::json!({"be": 3, "bk": 3, "vi": 9, "vo": 13, "other": 108});
+    let zero = serde_json::json!({"be": 0, "bk": 0, "vi": 0, "vo": 0, "other": 0});
+    let good = all(&|n| tid(n, each(n)));
+    assert_eq!(good, serde_json::json!({"tx_class_frames": frames, "tx_class_retries": zero, "tx_class_failed": failed}));
+    // A driver that does not report acknowledgements: only the frames.
+    assert_eq!(all(&|n| tid(n, [each(n)[0], None, None])), serde_json::json!({"tx_class_frames": frames}));
+    let without = |class: &str| {
+        let mut want = frames.clone();
+        want.as_object_mut().unwrap().remove(class);
+        want
+    };
+    let cut = |n: u16| nla(0x8000 | (n + 1), &[9, 0, 2, 0]); // an inner attribute longer than its nest
+    assert_eq!(all(&|n| if n == 5 { cut(n) } else { tid(n, each(n)) })["tx_class_frames"], without("vi"), "one bad entry");
+    assert_eq!(
+        classes((0..16).map(|n| tid(n, each(n))).collect())["tx_class_frames"],
+        without("other"),
+        "no entry for frames without a TID"
+    );
+    assert_eq!(all(&|n| tid(n, [Some(u64::MAX), None, None])), serde_json::json!({}), "a sum that does not fit");
+    assert_eq!(classes(vec![]), serde_json::json!({}));
+}
+
+/// A bad length of each attribute of task 0685 costs only its own field.
+#[test]
+fn a_bad_attribute_of_task_0685_loses_only_its_field() {
+    let good: Vec<(u16, Vec<u8>, &[&str])> = vec![
+        (TX_PACKETS, 1u32.to_ne_bytes().to_vec(), &["tx_packets"]),
+        (RX_PACKETS, 1u32.to_ne_bytes().to_vec(), &["rx_packets"]),
+        (TX_BYTES64, 1u64.to_ne_bytes().to_vec(), &["tx_bytes"]),
+        (RX_BYTES64, 1u64.to_ne_bytes().to_vec(), &["rx_bytes"]),
+        (TX_DURATION, 1u64.to_ne_bytes().to_vec(), &["tx_airtime_us"]),
+        (RX_DURATION, 1u64.to_ne_bytes().to_vec(), &["rx_airtime_us"]),
+        (RX_RATE, [byte(R_VHT_MCS, 1), byte(R_VHT_NSS, 1)].concat(), &["rx_mcs", "rx_nss", "rx_rate_width_mhz", "rx_guard_ns"]),
+        (CHAIN_SIGNAL_AVG, byte(0, (-50i8) as u8), &["chain_signal_avg_dbm"]),
+        (STA_FLAGS, [0x18u32.to_ne_bytes(), 0u32.to_ne_bytes()].concat(), &["wmm", "mfp"]),
+        (BSS_PARAM, byte(4, 1), &["short_slot", "dtim_period"]),
+        (TID_STATS, (0..17).flat_map(|n| tid(n, [Some(1); 3])).collect(), &["tx_class_frames", "tx_class_retries", "tx_class_failed"]),
+    ];
+    let station = |bad: Option<u16>| {
+        let mut info = vec![nla(SIGNAL, &[(-52i8) as u8]), nla(11, &12u32.to_ne_bytes())];
+        info.extend(good.iter().map(|(k, data, _)| nla(*k, if bad == Some(*k) { &[7, 0, 1] } else { data })));
+        parse(&info)
+    };
+    let whole = new_keys(&station(None));
+    assert_eq!(whole.as_object().unwrap().len(), 18, "each new field is in the row that must lose it: {whole}");
+    for (kind, _, fields) in &good {
+        let st = station(Some(*kind));
+        let mut want = whole.clone();
+        want.as_object_mut().unwrap().retain(|k, _| !fields.contains(&k.as_str()));
+        assert_eq!(new_keys(&st), want, "attribute {kind}");
+        assert_eq!((st.signal_dbm, st.tx_retries), (Some(-52), Some(12)), "attribute {kind}: the values of before stay");
+    }
+}
