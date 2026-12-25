@@ -25,6 +25,7 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
 - [ ] Rows B9 (options of a router advertisement) and B11 (count of IPv4 addresses): counts only (moved from 0677).
 - [ ] A guest sees no new address, name or raw total (test).
+- [ ] No value of this task enters the `standard` support report before 0763 is done (owner, 2026-12-25).
 
 ## How to check
 

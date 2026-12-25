@@ -43,10 +43,9 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 |---|----------|---------|
 | 2 | Release after 1.1.1 | no release |
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
-| 12 | Not chosen: support report hides IP addresses and Wi-Fi names by default (0763) | yes |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
-| 21 | Clean-up by `.git/handover/audit-2026-12-25.md`: sections 2.1 to 2.5 (section 6: A5 is false) | wait for the yes |
+| 21 | Clean-up (owner: yes to 2.2-2.5; the queue stays: no mass deferral, only update, merge or delete what is out of date or double). Section 6 of `.git/handover/audit-2026-12-25.md`: A5 is false. The tool check blocks my removal: the owner runs it, lists `cleanup-2026-12-25-*.txt` | keep the files |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps

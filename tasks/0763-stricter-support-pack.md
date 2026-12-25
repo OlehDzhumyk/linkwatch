@@ -12,6 +12,8 @@ branch:
 
 Source: [docs/design/feature-map.md](../docs/design/feature-map.md), K15. Blocked: the owner decides (HANDOFF section 4, #12). The pack goes to other people, but `standard` shows more than a guest of the web page sees.
 
+Owner, 2026-12-25: yes. The support report hides IP addresses and Wi-Fi names by default. Do it before 0670 and 0673 are merged.
+
 ## Done when
 
 - [ ] The default for these two readers is `strict`. A person can still choose `standard`; the text says what it shows.
