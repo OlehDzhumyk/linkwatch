@@ -1,11 +1,11 @@
 ---
 id: 0802
 title: "Compression checks the old `.gz` before it deletes the plain file"
-status: todo
+status: doing
 priority: p2
 size: s
 depends:
-branch:
+branch: t3/task-0802
 ---
 
 ## Why
