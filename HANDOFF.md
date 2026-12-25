@@ -19,7 +19,7 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 |------|--------|-----------|-------------|
 | 0851 unstable route test | `t3/task-0851` | "0851" | worker runs |
 | 0687 router over UPnP | `t3/task-0687` | "0687" | review r2 runs; merge with `--not-done-moved 0852`. Store the r1 and r2 records only with the merge |
-| 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | review r2 runs; merge with `--test-change` (three replaced tests, r1 answer 8). Store the r1 and r2 records only with the merge |
+| 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | worker does round 3 (r2 f1: remove the late start check), then the last short review; merge with `--test-change` (three replaced tests, r1 answer 8). Store the r1 to r3 records only with the merge |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
