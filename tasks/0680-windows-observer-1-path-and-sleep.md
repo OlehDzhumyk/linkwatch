@@ -22,6 +22,7 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 - [ ] From 0407: Clippy `-D warnings` passes on Windows.
 - [ ] From 0824: on Windows `boot_ns` and `Instant` both count the sleep, so a sleep in a router poll is seen only over 20 s. Add a clock that stops in a sleep (`QueryUnbiasedInterruptTime`).
 - [ ] From 0853: the place of the service file on Windows is decided before a Windows release.
+- [ ] The TCP and DNS probes over IPv6 (`tcp6`, `dns6`, `dns6_class`) run too, or the signal set marks them as missing.
 
 ## How to check
 
